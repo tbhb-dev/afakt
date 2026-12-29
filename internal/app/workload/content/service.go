@@ -55,6 +55,9 @@ type OutputRecords interface {
 	// CommitOutput appends a written part and makes its content available.
 	CommitOutput(ctx context.Context, part workload.OutputPart, contentID, nuid string,
 		now time.Time) (workload.OutputAnswer, error)
+	// OutputParts returns a stream with the parts that have bytes of the range.
+	OutputParts(ctx context.Context, query workload.OutputQuery) (
+		workload.Output, []workload.StoredPart, error)
 }
 
 // Objects is the object store that holds the bytes.

@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"strconv"
 	"time"
 
 	serverv1 "go.tbhb.dev/afakt/api/server/v1"
@@ -54,9 +55,7 @@ func secretRoutes(mux *http.ServeMux, log *slog.Logger, uid int) func(string, se
 
 			writer.Header().Set("Cache-Control", "no-store")
 
-			if err == nil && status == http.StatusNoContent {
-				writer.WriteHeader(status)
-
+			if err == nil && writeUnencoded(writer, status, body) {
 				return
 			}
 
@@ -73,6 +72,30 @@ func secretRoutes(mux *http.ServeMux, log *slog.Logger, uid int) func(string, se
 			_ = json.NewEncoder(writer).Encode(body) //nolint:errchkjson // Only the API's types.
 		})
 	}
+}
+
+// rawBody is an answer of bytes that the server doesn't interpret.
+type rawBody []byte
+
+// writeUnencoded writes an answer that has no JSON: one without a body, or one of
+// raw bytes. It says whether this was one.
+func writeUnencoded(writer http.ResponseWriter, status int, body any) bool {
+	data, raw := body.(rawBody)
+
+	switch {
+	case status == http.StatusNoContent:
+		writer.WriteHeader(status)
+	case raw:
+		writer.Header().Set("Content-Type", "application/octet-stream")
+		writer.Header().Set("X-Content-Type-Options", "nosniff")
+		writer.Header().Set("Content-Length", strconv.Itoa(len(data)))
+		writer.WriteHeader(status)
+		_, _ = writer.Write(data) // The caller has gone if this fails.
+	default:
+		return false
+	}
+
+	return true
 }
 
 // SecretService shows the records of secrets that aren't deleted.
@@ -187,6 +210,10 @@ var secretProblems = []struct {
 		"can't use the store for workload content, see its log"},
 	{workload.ErrContentDamaged, http.StatusInternalServerError, "content-damaged", "stored " +
 		"content is damaged or gone"},
+	{
+		workload.ErrOutputOffset, http.StatusRequestedRangeNotSatisfiable, "output-offset-past-end",
+		"the offset is behind what's stored of the stream",
+	},
 	{workload.ErrNoImageToken, unprocessable, "image-token-missing", "The server has no usable " +
 		"checked token. As tbhb-agent, create a classic GitHub token with only read:packages " +
 		"and an end date. Store it as afakt-secret-create(1) describes, using a new name if " +

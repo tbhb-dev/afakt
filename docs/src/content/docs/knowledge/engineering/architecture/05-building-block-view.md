@@ -76,7 +76,7 @@ Services and containers start `afakt-server` and `afakt-worker` directly. In the
 | Connection endpoint | Accepts supervisor connections. The design adds worker links, and binds each stream to a running launch by its certificate and launch token (proposed). It also takes the supervisors' signed [audit records](audit/writing.md#from-a-supervisor-to-the-server), and answers with a signed receipt (proposed). |
 | Certificate authority | (Proposed) Issues and renews SPIFFE X.509 SVIDs. |
 | Secrets service | Creates, refreshes, and lends secrets. See [Secrets](secrets/index.md). |
-| Content service | Keeps a record in the database for each object of workload content, and sweeps what nothing refers to. It's in `internal/app/workload/content`. |
+| Content service | Stores the inputs that the owner uploads and the output that workers send, and returns output to the owner. It keeps a record in the database for each object, and sweeps what nothing refers to. It's in `internal/app/workload/content`. |
 | Fault manager | (Proposed) Correlates fault reports and starts recovery. New work needs its permit. See [Fault management](fdir/index.md). |
 | Telemetry collector | Collects telemetry from commands, the web UI, workers, supervisors, and the server (proposed). See [Observability](observability/index.md). |
 | Forge proxy | Adds a read-only token to fetch the workload's repository (proposed). See [Network credentials](workloads/network-credentials.md). |

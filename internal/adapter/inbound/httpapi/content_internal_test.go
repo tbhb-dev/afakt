@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -49,6 +50,30 @@ func (f *contentFake) Put(_ context.Context, _ string, data []byte) (string, err
 
 func (f *contentFake) Get(context.Context, string, string, int64) ([]byte, error) {
 	return f.stored, nil
+}
+
+// OutputParts has one stored part on standard output: the bytes of stored.
+func (f *contentFake) OutputParts(
+	_ context.Context, asked workload.OutputQuery,
+) (workload.Output, []workload.StoredPart, error) {
+	var output workload.Output
+
+	if asked.Stream != workload.Stdout || len(f.stored) == 0 {
+		return output, nil, f.fails
+	}
+
+	size := int64(len(f.stored))
+	output.Size = size
+
+	return output, []workload.StoredPart{
+		{
+			Offset:     0,
+			Size:       size,
+			Digest:     workload.Digest(f.stored),
+			ObjectName: "name",
+			ObjectNUID: "nuid",
+		},
+	}, f.fails
 }
 
 func contentOver(fake *contentFake) *content.Service {
@@ -116,5 +141,68 @@ func TestUpload(t *testing.T) {
 
 	if fake.completed != 2 {
 		t.Errorf("got %d complete inputs, want 2", fake.completed)
+	}
+}
+
+// The bytes of a guest come back as they are, with a type that no browser may
+// guess over, and never into a log.
+func TestReadOutput(t *testing.T) {
+	t.Parallel()
+
+	const script = "<script>alert(1)</script>\x00\xff"
+
+	var logged strings.Builder
+
+	fake := &contentFake{nil, nil, nil, []byte(script), 0}
+	server := new(Server)
+	server.Content, server.Project = contentOver(fake), testProject
+	mux := http.NewServeMux()
+	server.registerContent(t.Context(), mux, slog.New(slog.NewTextHandler(&logged, nil)), 0)
+
+	get := func(path string) *httptest.ResponseRecorder {
+		ctx := context.WithValue(t.Context(), callerKey{}, 0)
+		recorder := httptest.NewRecorder()
+		mux.ServeHTTP(recorder, httptest.NewRequestWithContext(ctx, http.MethodGet,
+			"/api/v1/workloads/"+parentID+"/starts/"+startID+"/output/"+path, nil))
+
+		return recorder
+	}
+
+	recorder := get("stdout?offset=1&size=1048576")
+	headers := recorder.Header()
+
+	for name, want := range map[string]string{
+		"Content-Type": "application/octet-stream", "X-Content-Type-Options": "nosniff",
+		"Afakt-Output-End": strconv.Itoa(len(script)), "Afakt-Output-State": "open",
+		"Cache-Control": "no-store",
+	} {
+		if headers.Get(name) != want {
+			t.Errorf("%s: got %q, want %q", name, headers.Get(name), want)
+		}
+	}
+
+	if recorder.Code != http.StatusOK || recorder.Body.String() != script[1:] {
+		t.Errorf("got %d %q", recorder.Code, recorder.Body)
+	}
+
+	for _, path := range []string{
+		"stdin?offset=0&size=1", "stdout", "stdout?offset=0", "stdout?size=1",
+		"stdout?offset=-1&size=1", "stdout?offset=0&size=0", "stdout?offset=0&size=1048577",
+		"stdout?offset=0&size=1&size=1", "stdout?offset=0&size=1&more=1", "stdout?offset=%zz&size=1",
+	} {
+		if refused := get(path); refused.Code != http.StatusBadRequest {
+			t.Errorf("%s: got %d %s", path, refused.Code, refused.Body)
+		}
+	}
+
+	// A part that isn't what its record says never reaches the caller.
+	fake.fails = errors.ErrUnsupported
+
+	if failed := get("stdout?offset=0&size=1"); failed.Code != http.StatusInternalServerError {
+		t.Errorf("got %d %s", failed.Code, failed.Body)
+	}
+
+	if strings.Contains(logged.String(), "script") {
+		t.Errorf("a log line has the output: %s", logged.String())
 	}
 }

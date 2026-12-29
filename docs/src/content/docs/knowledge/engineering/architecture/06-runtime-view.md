@@ -34,6 +34,8 @@ A start has two output streams, `stdout` and `stderr`. Each is `open` until it's
 
 A worker sends one part at a time to `POST /v1/starts/{id}/output` on `link.sock`, with its ID, its run, the reservation number, the stream, the offset and the digest. The server takes it only from the worker that has claimed the start, and each part has to follow directly on the last one. The same part again gets the same answer. A part has at most 128 KiB, a stream 320 parts and 8 MiB, and a start 12 MiB. A part beyond a limit marks its stream as missing, and the answer says to stop sending it. No worker sends output yet. The results of agent launches go their own way.
 
+The server's owner reads a stream with `GET /api/v1/workloads/{id}/starts/{start}/output/{stream}` and an offset and size, also after the worker is gone. One answer has at most 1 MiB of raw bytes. Its `Afakt-Output-End` header says where it ends, and `Afakt-Output-State` whether the stream is open, complete, empty or missing something. The server checks the size and digest of every part before the first byte goes out. A part that's damaged or gone gives `content-damaged`, never a shorter answer. The bytes come from a guest, so the answer is `application/octet-stream` with `nosniff`, and no log line has any of them.
+
 ## Model request
 
 ![Model request path from the harness through the guest connection and the model endpoint to the LLM gateway](./model-request.d2)

@@ -71,3 +71,28 @@ const (
 	// ErrOutputConflict means that the offset leaves a gap, or has other bytes.
 	ErrOutputConflict Error = "output-conflict"
 )
+
+// OutputQuery asks for the bytes of one stream of a start from Offset.
+type OutputQuery struct {
+	ProjectID, WorkloadID, StartID string
+	Stream                         Stream
+	Offset, Size                   int64
+}
+
+// StoredPart is a stored part of a stream and the object that has its bytes.
+type StoredPart struct {
+	Offset, Size           int64
+	Digest                 string
+	ObjectName, ObjectNUID string
+}
+
+// OutputSlice is what one read of a stream returns.
+type OutputSlice struct {
+	Data []byte
+	// End is the offset after the last byte of Data.
+	End   int64
+	State StreamState
+}
+
+// ErrOutputOffset means that a read starts behind what's stored of the stream.
+const ErrOutputOffset Error = "output-offset-past-end"

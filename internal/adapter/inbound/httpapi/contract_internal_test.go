@@ -72,6 +72,9 @@ type asked struct {
 	status             int   // Without one, any success does.
 }
 
+// broken is an ID that does not parse.
+const broken = "broken"
+
 // otherAnswers has the requests that get each operation's answers beside its success.
 func otherAnswers() map[string][]asked {
 	const failed, down = http.StatusInternalServerError, http.StatusServiceUnavailable
@@ -87,12 +90,12 @@ func otherAnswers() map[string][]asked {
 	return map[string][]asked{
 		"getWorkload": append([]asked{
 			{"01kc000000e008000000000002", false, false, nil, http.StatusOK},
-			{"broken", false, false, nil, http.StatusBadRequest},
+			{broken, false, false, nil, http.StatusBadRequest},
 			{"worker_01kc000000e008000000000001", false, false, nil, http.StatusBadRequest},
 			{"", false, false, workload.ErrNotFound, http.StatusNotFound},
 		}, common...),
 		"getWorkloadStart": append([]asked{
-			{"broken", false, false, nil, http.StatusBadRequest},
+			{broken, false, false, nil, http.StatusBadRequest},
 			{"/broken", false, false, nil, http.StatusBadRequest},
 			{"", false, false, workload.ErrNotFound, http.StatusNotFound},
 		}, common...),
@@ -107,6 +110,13 @@ func otherAnswers() map[string][]asked {
 			},
 			{"", false, false, workload.ErrContentBusy, http.StatusTooManyRequests},
 			{"", false, false, workload.ErrContentStoreFull, http.StatusInsufficientStorage},
+			{"", false, false, workload.ErrContentStoreUnavailable, down},
+		}, common...),
+		"readWorkloadOutput": append([]asked{
+			{broken, false, false, nil, http.StatusBadRequest},
+			{"", false, false, workload.ErrNotFound, http.StatusNotFound},
+			{"", false, false, workload.ErrOutputOffset, http.StatusRequestedRangeNotSatisfiable},
+			{"", false, false, workload.ErrContentDamaged, failed},
 			{"", false, false, workload.ErrContentStoreUnavailable, down},
 		}, common...),
 		"listLLMProfiles": append([]asked{
@@ -224,6 +234,10 @@ func answer(t *testing.T, method, route string, ask asked) (*httptest.ResponseRe
 		id, start, _ := strings.Cut(ask.query, "/")
 		target = strings.Replace(route, "{id}", cmp.Or(id, parentID), 1)
 		target = strings.Replace(target, "{start}", cmp.Or(start, startID), 1)
+
+		if strings.Contains(target, "{stream}") {
+			target = strings.Replace(target, "{stream}", "stdout", 1) + "?offset=0&size=1"
+		}
 	}
 
 	if route == "/api/v1/workload-inputs" && ask.query == "" {
@@ -242,7 +256,7 @@ func matches(checker *wirecheck.Checker, name, media, body string) error {
 		err   error
 	)
 
-	if media == "text/plain" {
+	if media == "text/plain" || media == "application/octet-stream" {
 		value = body
 	} else {
 		err = json.Unmarshal([]byte(body), &value)

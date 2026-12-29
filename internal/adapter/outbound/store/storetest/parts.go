@@ -93,6 +93,7 @@ func OutputParts(t *testing.T, store records.Store, database *sql.DB, postgres b
 	checkAtOnce(t, fixture)
 	checkFloods(t, fixture)
 	checkWritesCount(t, fixture)
+	checkRead(t, fixture)
 }
 
 func checkWhoMaySend(t *testing.T, fixture *partFixture) {
@@ -402,4 +403,113 @@ func checkWritesCount(t *testing.T, fixture *partFixture) {
 	if _, size := fixture.stored(ctx, t, start); size != workload.MaxOutputStartSize {
 		t.Errorf("got %d bytes, want %d", size, workload.MaxOutputStartSize)
 	}
+}
+
+// A read returns exact bytes across the borders of parts, also after the worker
+// is gone, and an explicit error for a part that's damaged or gone.
+func checkRead(t *testing.T, fixture *partFixture) {
+	t.Helper()
+
+	ctx := t.Context()
+	fixture.empty(t)
+
+	start := fixture.claimed(ctx, t)
+	whole := ""
+
+	for _, data := range []string{"first ", "second ", "third"} {
+		sent := part(start, workload.Stdout, len(whole), []byte(data))
+		_, err := fixture.send(ctx, sent, []byte(data))
+		must(t, err)
+
+		whole += data
+	}
+
+	// The worker is gone.
+	execute(t, fixture.database,
+		"UPDATE workers SET removed_at='2026-12-02T00:00:00.000000Z' WHERE name='eight'")
+
+	var asked workload.OutputQuery
+
+	asked.ProjectID, asked.StartID, asked.Stream = defaultProject, start, workload.Stdout
+	asked.WorkloadID = fixture.parents[start]
+
+	read := func(offset, size int) (workload.OutputSlice, error) {
+		asked.Offset, asked.Size = int64(offset), int64(size)
+		slice, err := fixture.service.ReadOutput(ctx, asked)
+
+		return slice, errors.Join(err)
+	}
+
+	for offset := range len(whole) + 1 {
+		for size := 1; size <= len(whole); size++ {
+			slice, err := read(offset, size)
+			must(t, err)
+
+			want := whole[offset:min(offset+size, len(whole))]
+			if string(slice.Data) != want || slice.End != int64(offset+len(want)) ||
+				slice.State != workload.StreamOpen {
+				t.Fatalf("%d bytes at %d: got %q up to %d", size, offset, slice.Data, slice.End)
+			}
+		}
+	}
+
+	_, err := read(len(whole)+1, 1)
+	wantError(t, err, workload.ErrOutputOffset)
+
+	checkReadRefusals(t, fixture, asked)
+	checkDamage(t, fixture, read)
+}
+
+// A read finds only a start of its project and workload. A stream without output
+// is empty so far.
+func checkReadRefusals(t *testing.T, fixture *partFixture, asked workload.OutputQuery) {
+	t.Helper()
+
+	ctx := t.Context()
+	asked.Offset, asked.Size = 0, workload.MaxOutputPartSize
+
+	other := asked
+	other.Stream = workload.Stderr
+	slice, err := fixture.service.ReadOutput(ctx, other)
+	must(t, err)
+
+	if len(slice.Data) != 0 || slice.End != 0 || slice.State != workload.StreamOpen {
+		t.Errorf("a stream without output: got %+v", slice)
+	}
+
+	for _, change := range []func(*workload.OutputQuery){
+		func(q *workload.OutputQuery) { q.ProjectID = "project_01kc000000e008000000000002" },
+		func(q *workload.OutputQuery) { q.WorkloadID = workloadPrefix + "z" },
+		func(q *workload.OutputQuery) { q.StartID = startPrefix + "z" },
+	} {
+		other = asked
+		change(&other)
+
+		_, err = fixture.service.ReadOutput(ctx, other)
+		wantError(t, err, workload.ErrNotFound)
+	}
+}
+
+func checkDamage(
+	t *testing.T, fixture *partFixture,
+	read func(offset, size int) (workload.OutputSlice, error),
+) {
+	t.Helper()
+
+	for _, remove := range []bool{false, true} {
+		fixture.objects.damage(remove)
+
+		slice, err := read(0, workload.MaxOutputPartSize)
+		wantError(t, err, workload.ErrContentDamaged)
+
+		if len(slice.Data) != 0 {
+			t.Errorf("removed %t: got %q beside the error", remove, slice.Data)
+		}
+	}
+
+	// A part whose record is gone leaves a gap, which is damage too.
+	execute(t, fixture.database, "DELETE FROM workload_output_parts WHERE part_offset=0")
+
+	_, err := read(0, workload.MaxOutputPartSize)
+	wantError(t, err, workload.ErrContentDamaged)
 }

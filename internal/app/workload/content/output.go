@@ -5,6 +5,8 @@ package content
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"io"
 
 	"go.tbhb.dev/afakt/internal/domain/workload"
@@ -51,4 +53,62 @@ func (s *Service) StoreOutput(
 	}
 
 	return answer, nil
+}
+
+// ReadOutput returns the bytes of a stream from the query's offset, at most as
+// many as it asks for. It checks the size and digest of every part that it takes
+// bytes from. A part that's damaged or gone is an error, never a shorter answer.
+func (s *Service) ReadOutput(
+	ctx context.Context, query workload.OutputQuery,
+) (workload.OutputSlice, error) {
+	var none workload.OutputSlice
+
+	output, parts, err := s.records.OutputParts(ctx, query)
+	if err != nil {
+		return none, err
+	}
+
+	if query.Offset > output.Size {
+		return none, workload.ErrOutputOffset
+	}
+
+	end := min(query.Offset+query.Size, output.Size)
+	data := make([]byte, 0, end-query.Offset)
+	next := query.Offset
+
+	for _, part := range parts {
+		// Each part has to go on where the bytes so far end.
+		if next >= end || part.Offset > next {
+			break
+		}
+
+		stored, err := s.readPart(ctx, part)
+		if err != nil {
+			return none, fmt.Errorf("read the part at %d: %w", part.Offset, err)
+		}
+
+		upTo := min(end, part.Offset+part.Size)
+		data = append(data, stored[next-part.Offset:upTo-part.Offset]...)
+		next = upTo
+	}
+
+	if next != end {
+		return none, fmt.Errorf("no part at %d: %w", next, workload.ErrContentDamaged)
+	}
+
+	return workload.OutputSlice{Data: data, End: end, State: output.State()}, nil
+}
+
+// readPart returns a part's bytes once they have its size and digest.
+func (s *Service) readPart(ctx context.Context, part workload.StoredPart) ([]byte, error) {
+	data, err := s.objects.Get(ctx, part.ObjectName, part.ObjectNUID, part.Size)
+	if err != nil {
+		return nil, errors.Join(err)
+	}
+
+	if int64(len(data)) != part.Size || workload.Digest(data) != part.Digest {
+		return nil, workload.ErrContentDamaged
+	}
+
+	return data, nil
 }

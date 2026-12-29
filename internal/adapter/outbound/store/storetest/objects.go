@@ -163,3 +163,21 @@ func (o *objects) count() int {
 
 	return len(o.stored)
 }
+
+// damage changes the bytes of every object, or removes each one.
+func (o *objects) damage(remove bool) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+
+	for name, found := range o.stored {
+		if remove {
+			delete(o.stored, name)
+
+			continue
+		}
+
+		found.data = slices.Clone(found.data)
+		found.data[0]++
+		o.stored[name] = found
+	}
+}
