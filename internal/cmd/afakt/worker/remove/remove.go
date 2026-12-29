@@ -27,6 +27,7 @@ const anew = "A worker that still runs registers again, with a new ID and withou
 type Options struct {
 	Name   string // Its name or its ID.
 	DryRun bool
+	Force  bool // Remove it with its workloads, which are then lost.
 	Out    io.Writer
 }
 
@@ -39,17 +40,21 @@ func NewCmdRemove(deps factory.Factory, run Runner) *cobra.Command {
 	cmd.Use, cmd.Short = "remove NAME", "Remove a worker that doesn't come back"
 	cmd.Long = "Remove a worker from the server on this computer, such as one whose computer " +
 		"is gone for good. Its name is free at once. NAME is its name or its ID.\n\n" + anew +
-		"\n\nThe command asks no question. --dry-run shows which worker it would remove.\n\n" +
+		"\n\nThe command lists the workloads that the server has on the worker, and removes " +
+		"nothing. --force removes the worker all the same, and marks them as lost. Their " +
+		"disks stay on its computer.\n\n" +
+		"The command asks no question. --dry-run shows what it would do.\n\n" +
 		"Exit status: 0 on success or help, 1 on failure, 2 on an interrupt."
 	cmd.Example = "  afakt worker remove studio --dry-run\n  afakt worker remove studio"
 	cmd.Args = cmdutil.WrapArgs(cobra.ExactArgs(1))
 	dryRun := cmd.Flags().
-		Bool("dry-run", false, "Show which worker it would remove, and change nothing")
+		Bool("dry-run", false, "Show what it would remove, and change nothing")
+	force := cmd.Flags().Bool("force", false, "Remove the worker and mark its workloads as lost")
 
 	server := deps.Server
 	cmd.RunE = func(command *cobra.Command, args []string) error {
 		return run(command.Context(), server,
-			Options{Name: args[0], DryRun: *dryRun, Out: command.OutOrStdout()})
+			Options{Name: args[0], DryRun: *dryRun, Force: *force, Out: command.OutOrStdout()})
 	}
 
 	return cmd
@@ -67,14 +72,17 @@ func Run(ctx context.Context, server factory.ServerWorkers, opts Options) error 
 	which := fmt.Sprintf("the worker %s (%s, last report %s)", name,
 		cmdutil.Escape(found.Id), cmdutil.Escape(found.Status.ReportedAt))
 
-	held := heldBy(found)
+	var held worker.Held
+	if found.Workloads != nil {
+		held = heldBy(*found.Workloads)
+	}
 	if opts.DryRun {
 		return errors.Join(preview(opts, which, held))
 	}
 
-	err = server.DeleteWorker(ctx, found.Id, tag)
+	removed, err := server.DeleteWorker(ctx, found.Id, tag, opts.Force)
 	if code, _ := cmdutil.ErrorCode(err); code == "revision-mismatch" {
-		err = again(ctx, server, found.Id)
+		removed, err = again(ctx, server, found.Id, opts.Force)
 	}
 
 	if code, _ := cmdutil.ErrorCode(err); code == "worker-not-found" {
@@ -90,7 +98,7 @@ func Run(ctx context.Context, server factory.ServerWorkers, opts Options) error 
 
 		return errors.Join(cmdutil.NewCodeError("worker-has-workloads", "The server still has "+
 			"workloads on "+which+", so this command removed nothing. Their disks are on "+
-			"that computer."))
+			"that computer. --force removes the worker all the same, and marks them as lost."))
 	}
 
 	if err != nil {
@@ -98,21 +106,26 @@ func Run(ctx context.Context, server factory.ServerWorkers, opts Options) error 
 	}
 
 	_, err = fmt.Fprintf(opts.Out, "Removed %s. %s\n", which, anew)
+	if err != nil || removed.Workloads.Total == 0 {
+		return errors.Join(err)
+	}
+
+	err = list(opts.Out, heldBy(removed.Workloads))
+	if err != nil {
+		return err
+	}
+
+	_, err = fmt.Fprintf(opts.Out, "These workloads are now lost. Their disks are still on the "+
+		"computer of %s, and afakt deleted no file there.\n", name)
 
 	return errors.Join(err)
 }
 
-// heldBy is what the view of a worker says that the server has on it.
-func heldBy(found factory.Worker) worker.Held {
-	var held worker.Held
+// heldBy turns the server's list of workloads into the domain's.
+func heldBy(listed factory.WorkerWorkloads) worker.Held {
+	held := worker.Held{Total: listed.Total, Workloads: nil}
 
-	if found.Workloads == nil {
-		return held
-	}
-
-	held.Total = found.Workloads.Total
-
-	for _, item := range found.Workloads.Items {
+	for _, item := range listed.Items {
 		one := worker.HeldWorkload{ID: item.Id, Name: "", State: string(item.State)}
 		if item.Name != nil {
 			one.Name = *item.Name
@@ -137,8 +150,14 @@ func preview(opts Options, which string, held worker.Held) error {
 		return err
 	}
 
-	_, err = fmt.Fprintf(opts.Out, "Would not remove %s, because the server still has these "+
-		"workloads on it.\n", which)
+	says := "Would not remove %s, because the server still has these workloads on it. " +
+		"--force removes it, and marks them as lost.\n"
+	if opts.Force {
+		says = "Would remove %s and mark these workloads as lost. Their disks would stay on " +
+			"its computer.\n"
+	}
+
+	_, err = fmt.Fprintf(opts.Out, says, which)
 
 	return errors.Join(err)
 }
@@ -165,11 +184,15 @@ func list(out io.Writer, held worker.Held) error {
 }
 
 // again removes the worker with this ID as it is now.
-func again(ctx context.Context, server factory.ServerWorkers, identifier string) error {
+func again(
+	ctx context.Context, server factory.ServerWorkers, identifier string, force bool,
+) (factory.WorkerRemoval, error) {
 	_, tag, err := server.Worker(ctx, identifier)
 	if err != nil {
-		return errors.Join(err)
+		return factory.WorkerRemoval{}, errors.Join(err)
 	}
 
-	return errors.Join(server.DeleteWorker(ctx, identifier, tag))
+	removed, err := server.DeleteWorker(ctx, identifier, tag, force)
+
+	return removed, errors.Join(err)
 }

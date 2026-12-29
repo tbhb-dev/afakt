@@ -43,6 +43,7 @@ go_library(
         "migrations/0026_add_workload_start_request_namespace.up.sql",
         "migrations/0027_add_workload_start_creation_marker.up.sql",
         "migrations/0028_add_workload_start_stop.up.sql",
+        "migrations/0029_add_workload_reason.up.sql",
     ],
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/store/postgres",
     visibility = ["//:__subpackages__"],

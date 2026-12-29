@@ -43,15 +43,22 @@ func (f workerFixture) Get(_ context.Context, ref string) (workers.Worker, error
 }
 
 // Remove takes only what the view of the fixture says.
-func (f workerFixture) Remove(_ context.Context, ref, id string, revision uint64) error {
-	switch {
-	case ref != fixtureName && ref != fixtureWorker:
-		return worker.ErrNotFound
-	case id != fixtureWorker || revision != 1:
-		return worker.ErrStale
+func (f workerFixture) Remove(
+	_ context.Context, ref, id string, revision uint64, force bool,
+) (worker.Removal, error) {
+	removed := worker.Removal{ID: id, Name: fixtureName, Lost: worker.Held{}}
+	if force {
+		removed.Lost.Total = 1
 	}
 
-	return f.err
+	switch {
+	case ref != fixtureName && ref != fixtureWorker:
+		return removed, worker.ErrNotFound
+	case id != fixtureWorker || revision != 1:
+		return removed, worker.ErrStale
+	}
+
+	return removed, f.err
 }
 
 func (f workerFixture) worker() workers.Worker {
@@ -133,10 +140,12 @@ func (u untouched) List(context.Context) ([]workers.Worker, error) {
 	return nil, nil
 }
 
-func (u untouched) Remove(context.Context, string, string, uint64) error {
+func (u untouched) Remove(
+	context.Context, string, string, uint64, bool,
+) (worker.Removal, error) {
 	u.t.Error("a refused caller reached the table")
 
-	return nil
+	return worker.Removal{}, nil
 }
 
 func (u untouched) Get(context.Context, string) (workers.Worker, error) {
@@ -240,7 +249,9 @@ func TestWorkerRemoval(t *testing.T) {
 		status       int
 		tags         []string
 	}{
-		{route, "", http.StatusNoContent, []string{tag}},
+		{route, `"total":0`, http.StatusOK, []string{tag}},
+		{route + "?force=true", `"total":1`, http.StatusOK, []string{tag}},
+		{route + "?force=false", badRequest, http.StatusBadRequest, []string{tag}},
 		{route, "precondition-required", http.StatusPreconditionRequired, nil},
 		{
 			route, "revision-mismatch", http.StatusPreconditionFailed,
@@ -252,8 +263,7 @@ func TestWorkerRemoval(t *testing.T) {
 		{route + "?dry_run=true", badRequest, http.StatusBadRequest, []string{tag}},
 	} {
 		status, body := removal(t, test.target, test.tags...)
-		if status != test.status || (test.code == "") != (body == "") ||
-			!strings.Contains(body, test.code) {
+		if status != test.status || !strings.Contains(body, test.code) {
 			t.Errorf("%s %q: %d %s, want %d %s",
 				test.target, test.tags, status, body, test.status, test.code)
 		}

@@ -49,10 +49,13 @@ func (s *Server) registerWorkloads(mux *http.ServeMux, log *slog.Logger, uid int
 
 			view := serverv1.Workload{
 				Id: record.ID, Name: nil, Spec: spec, State: serverv1.WorkloadState(record.State),
+				Reason: nil,
 			}
 			if record.Name != "" {
 				view.Name = &record.Name
 			}
+
+			view.Reason = optional(record.Reason)
 
 			return http.StatusOK, view, nil
 		},

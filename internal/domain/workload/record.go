@@ -15,6 +15,8 @@ type Record struct {
 	LastReservation        uint64
 	WorkerID               string
 	State                  State
+	// Reason says why the server ended the workload without a plan.
+	Reason                 string
 	TerminationRequestedAt time.Time
 	TerminatedAt, EndedAt  time.Time
 	Revision               uint64

@@ -35,7 +35,7 @@ func (s Store) loseAbsent(
 	}
 
 	for _, start := range absent {
-		err = s.lose(ctx, transaction, start)
+		err = s.lose(ctx, transaction, start, "")
 		if err != nil {
 			return err
 		}
@@ -91,7 +91,10 @@ func (s Store) absentStarts(
 // lose ends a start that its worker no longer has. An outcome that's already
 // known stays, and nobody learns whether the command ran. What a stream still
 // waited for is missing. No file is deleted.
-func (s Store) lose(ctx context.Context, transaction *sql.Tx, start absentStart) error {
+// The reason, if there is one, counts only with a new outcome.
+func (s Store) lose(
+	ctx context.Context, transaction *sql.Tx, start absentStart, reason string,
+) error {
 	err := s.lockWorkload(ctx, transaction, start.parent)
 	if err != nil {
 		return err
@@ -110,8 +113,9 @@ func (s Store) lose(ctx context.Context, transaction *sql.Tx, start absentStart)
 	}
 
 	_, err = transaction.ExecContext(ctx, `UPDATE workload_starts SET state='ended',
-		outcome=coalesce(outcome, $2), ended_at=$3, revision=revision+1 WHERE id=$1`,
-		start.key, worker.Lost, s.timeValue(time.Now()))
+		outcome=coalesce(outcome, $2), reason=CASE WHEN outcome IS NULL THEN $4 ELSE reason END,
+		ended_at=$3, revision=revision+1 WHERE id=$1`,
+		start.key, worker.Lost, s.timeValue(time.Now()), optional(reason))
 	if err != nil {
 		return fmt.Errorf("end the lost start: %w", err)
 	}

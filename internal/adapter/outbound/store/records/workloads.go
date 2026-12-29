@@ -25,18 +25,18 @@ func (s workloadReader) Record(ctx context.Context, projectID, id string) (workl
 	}
 
 	const query = `SELECT name, spec, created_at, first_claimed_at, ttl, last_reservation,
-		worker_id, state, termination_requested_at, terminated_at, ended_at, revision
+		worker_id, state, reason, termination_requested_at, terminated_at, ended_at, revision
 		FROM workloads WHERE project_id=$1 AND id=$2`
 
 	var (
 		record                                         workload.Record
-		name, worker                                   sql.NullString
+		name, worker, reason                           sql.NullString
 		created, claimed, requested, terminated, ended storedTime
 	)
 
 	err = s.db.QueryRowContext(ctx, query, project, key).Scan(
 		&name, &record.Spec, &created, &claimed, &record.TTL, &record.LastReservation,
-		&worker, &record.State, &requested, &terminated, &ended, &record.Revision,
+		&worker, &record.State, &reason, &requested, &terminated, &ended, &record.Revision,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return workload.Record{}, workload.ErrNotFound
@@ -46,6 +46,7 @@ func (s workloadReader) Record(ctx context.Context, projectID, id string) (workl
 		return workload.Record{}, fmt.Errorf("read workload: %w", err)
 	}
 
+	record.Reason = reason.String
 	record.ID, keyErr = s.publicID("workload", key)
 	record.ProjectID, projectErr = s.publicID("project", project)
 	record.Name, record.CreatedAt, record.FirstClaimedAt = name.String, created.Time, claimed.Time

@@ -21,8 +21,9 @@ type Registry interface {
 	ReadWorker(ctx context.Context, ref string) (worker.Record, error)
 	// RemoveWorker fails with worker.ErrStale unless the worker with this ID is at
 	// this revision and not removed.
-	// It also fails with a [worker.HasWorkloadsError] while the worker has workloads.
-	RemoveWorker(ctx context.Context, id string, revision uint64) error
+	// While the worker has workloads, it fails with a [worker.HasWorkloadsError],
+	// unless force marks them as lost, which it returns.
+	RemoveWorker(ctx context.Context, id string, revision uint64, force bool) (worker.Held, error)
 	// HeldWorkloads returns what the server has on the worker with this ID.
 	HeldWorkloads(ctx context.Context, id string) (worker.Held, error)
 }
@@ -91,37 +92,44 @@ func (d *Directory) Get(ctx context.Context, ref string) (Worker, error) {
 
 // Remove removes the worker that ref names, if it still has this ID and revision, and
 // ends its open report. It fails with worker.ErrStale if it changed or ref now means
-// another worker, and with worker.ErrNotFound if ref means none.
-func (d *Directory) Remove(ctx context.Context, ref, identifier string, revision uint64) error {
+// another worker, and with worker.ErrNotFound if ref means none. While the worker has
+// workloads, it needs force, which marks them as lost.
+func (d *Directory) Remove(
+	ctx context.Context, ref, identifier string, revision uint64, force bool,
+) (worker.Removal, error) {
+	var lost worker.Held
+
 	current, err := d.registry.ReadWorker(ctx, ref)
 	if err == nil && (current.ID != identifier || current.Revision != revision) {
 		err = worker.ErrStale
 	}
 
 	if err == nil {
-		err = d.remove(ctx, identifier, revision)
+		lost, err = d.remove(ctx, identifier, revision, force)
 	}
 
 	if err != nil {
-		return fmt.Errorf("remove worker: %w", err)
+		return worker.Removal{}, fmt.Errorf("remove worker: %w", err)
 	}
 
 	d.reports.remove(identifier) // After the row, so that a later report finds it removed.
 
-	return nil
+	return worker.Removal{ID: identifier, Name: current.Name, Lost: lost}, nil
 }
 
-func (d *Directory) remove(ctx context.Context, identifier string, revision uint64) error {
-	err := d.registry.RemoveWorker(ctx, identifier, revision)
+func (d *Directory) remove(
+	ctx context.Context, identifier string, revision uint64, force bool,
+) (worker.Held, error) {
+	lost, err := d.registry.RemoveWorker(ctx, identifier, revision, force)
 	if !errors.Is(err, worker.ErrStale) {
-		return errors.Join(err)
+		return lost, errors.Join(err)
 	}
 
 	// Somebody else can have removed it since the read.
 	_, gone := d.registry.ReadWorker(ctx, identifier)
 	if errors.Is(gone, worker.ErrNotFound) {
-		return errors.Join(gone)
+		return lost, errors.Join(gone)
 	}
 
-	return errors.Join(err)
+	return lost, errors.Join(err)
 }

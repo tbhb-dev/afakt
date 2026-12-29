@@ -16,7 +16,8 @@
           "description": "The current state. Only terminated and lost are final.",
           "type": "string",
           "enum": ["waiting", "provisioning", "created", "running", "exited", "terminating", "terminated", "quarantined", "lost"]
-        }
+        },
+        "reason": {"description": "Why the server ended the workload without a plan, such as unconfirmed.", "type": "string", "maxLength": 63, "pattern": "^[a-z]+(-[a-z]+)*$"}
       }
     },
     "WorkloadSpec": {

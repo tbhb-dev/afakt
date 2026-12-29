@@ -41,7 +41,9 @@ func (r registry) ReadWorker(_ context.Context, ref string) (worker.Record, erro
 	return worker.Record{}, errors.Join(worker.ErrNotFound, r.err)
 }
 
-func (r registry) RemoveWorker(context.Context, string, uint64) error { return r.err }
+func (r registry) RemoveWorker(context.Context, string, uint64, bool) (worker.Held, error) {
+	return worker.Held{}, r.err
+}
 
 func record(name, version, reason string) worker.Record {
 	var found worker.Record

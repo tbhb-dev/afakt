@@ -38,7 +38,7 @@ func (s Store) claimant(
 	}
 
 	return s.transaction(ctx, func(transaction *sql.Tx) error {
-		err := s.lockRun(ctx, transaction, workerKey, claim.Run)
+		removed, err := s.lockRun(ctx, transaction, workerKey, claim.Run)
 		if err != nil {
 			return err
 		}
@@ -58,7 +58,9 @@ func (s Store) claimant(
 		}
 
 		if holder != workerKey || reservation != claim.Reservation ||
-			start.state != workload.StartClaimed && start.state != workload.StartEnded {
+			start.state != workload.StartClaimed && start.state != workload.StartEnded ||
+			// A removed worker only learns what stands.
+			removed && start.state != workload.StartEnded {
 			return worker.ErrClaimRefused
 		}
 
@@ -66,16 +68,17 @@ func (s Store) claimant(
 	})
 }
 
-// lockRun holds the row of a worker that isn't removed and whose current run is
-// this one.
-func (s Store) lockRun(ctx context.Context, transaction *sql.Tx, key string, run uint64) error {
+// lockRun holds the row of a worker whose last run is this one, and says whether
+// somebody removed the worker.
+func (s Store) lockRun(
+	ctx context.Context, transaction *sql.Tx, key string, run uint64,
+) (bool, error) {
 	last, err := s.lockWorker(ctx, transaction, key)
-	if errors.Is(err, sql.ErrNoRows) ||
-		err == nil && (last.removed || uint64(max(last.run, 0)) != run) {
-		return worker.ErrClaimRefused
+	if errors.Is(err, sql.ErrNoRows) || err == nil && uint64(max(last.run, 0)) != run {
+		return false, worker.ErrClaimRefused
 	}
 
-	return err
+	return last.removed, err
 }
 
 // startWorkload returns the workload of a start, which never changes.

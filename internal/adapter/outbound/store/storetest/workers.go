@@ -362,7 +362,8 @@ func reportSequences(
 				removed[identifier] = true
 			}
 
-			expect(run, "remove", store.RemoveWorker(run.Context(), identifier, 1), refused)
+			_, err := store.RemoveWorker(run.Context(), identifier, 1, false)
+			expect(run, "remove", err, refused)
 			got := readReports(run, database, driver)
 			expectSame(run, "workers", maps.Equal(got, want), got, want)
 		}, "report": func(run *rapid.T) {

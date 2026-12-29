@@ -60,7 +60,11 @@ func (s *server) Worker(_ context.Context, ref string) (factory.Worker, string, 
 	return found, one.tag(), nil
 }
 
-func (s *server) DeleteWorker(_ context.Context, identifier, tag string) error {
+func (s *server) DeleteWorker(
+	_ context.Context, identifier, tag string, force bool,
+) (factory.WorkerRemoval, error) {
+	var removed factory.WorkerRemoval
+
 	if len(s.before) > 0 {
 		next := s.before[0]
 		s.before = s.before[1:]
@@ -71,16 +75,18 @@ func (s *server) DeleteWorker(_ context.Context, identifier, tag string) error {
 
 	switch {
 	case index < 0:
-		return missing()
+		return removed, missing()
 	case s.workers[index].tag() != tag:
-		return cmdutil.NewCodeError("revision-mismatch", "the worker changed")
-	case len(s.workers[index].workloads) > 0:
-		return refusal(s.workers[index].workloads)
+		return removed, cmdutil.NewCodeError("revision-mismatch", "the worker changed")
+	case len(s.workers[index].workloads) > 0 && !force:
+		return removed, refusal(s.workers[index].workloads)
 	}
+
+	removed.Workloads = *listed(s.workers[index].workloads)
 
 	s.workers = slices.Delete(s.workers, index, index+1)
 
-	return nil
+	return removed, nil
 }
 
 func (s *server) names() []string {
@@ -301,5 +307,18 @@ func TestRemoveWithWorkloads(t *testing.T) {
 		!strings.Contains(output, "Would not remove the worker studio") ||
 		strings.ContainsRune(output, '\x1b') || len(stand.names()) != 1 {
 		t.Errorf("a dry run got %d %q", status, output)
+	}
+
+	status, output = execute(t, stand, name, "--dry-run", "--force")
+	if status != 0 || !strings.Contains(output, "Would remove the worker studio") ||
+		!strings.Contains(output, "mark these workloads as lost") || len(stand.names()) != 1 {
+		t.Errorf("a forced dry run got %d %q", status, output)
+	}
+
+	status, output = execute(t, stand, name, "--force")
+	if status != 0 || !strings.Contains(output, "Removed the worker studio") ||
+		!strings.Contains(output, "still on the computer of studio") ||
+		strings.ContainsRune(output, '\x1b') || len(stand.names()) != 0 {
+		t.Errorf("a forced removal got %d %q", status, output)
 	}
 }

@@ -41,18 +41,20 @@ func (t *table) ReadWorker(_ context.Context, ref string) (worker.Record, error)
 
 func (t *table) ListWorkers(context.Context) ([]worker.Record, error) { return nil, nil }
 
-func (t *table) RemoveWorker(_ context.Context, id string, revision uint64) error {
+func (t *table) RemoveWorker(
+	_ context.Context, id string, revision uint64, _ bool,
+) (worker.Held, error) {
 	if t.fails != nil {
-		return t.fails
+		return worker.Held{}, t.fails
 	}
 
 	if t.gone || id != t.row.ID || revision != t.row.Revision {
-		return worker.ErrStale
+		return worker.Held{}, worker.ErrStale
 	}
 
 	t.gone = true
 
-	return nil
+	return worker.Held{}, nil
 }
 
 func (t *table) HeldWorkloads(context.Context, string) (worker.Held, error) {
@@ -98,7 +100,7 @@ func TestRemoveRefused(t *testing.T) {
 		directory := workers.NewDirectory(rows, "dev", workers.New(rows))
 		already := rows.gone
 
-		err := directory.Remove(t.Context(), test.ref, test.id, test.revision)
+		_, err := directory.Remove(t.Context(), test.ref, test.id, test.revision, false)
 		if !errors.Is(err, test.want) ||
 			(rows.gone != already && test.name != "removed since the read") {
 			t.Errorf("%s: %v, removed %t", test.name, err, rows.gone)
@@ -151,7 +153,7 @@ func TestRemoveEndsReports(t *testing.T) {
 		start := time.Now()
 		ended := startWait(open)
 
-		err := directory.Remove(t.Context(), studio, "a", 1)
+		_, err := directory.Remove(t.Context(), studio, "a", 1, false)
 		if err != nil {
 			t.Fatal(err)
 		}
