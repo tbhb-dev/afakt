@@ -17,7 +17,7 @@ The agents layer has one Temporal workflow of its own. It runs on the server, an
 
 | Workflow | One run takes care of | It ends when |
 | --- | --- | --- |
-| [Agent dispatcher](agent-dispatcher.md) | One launch of an agent | The server has its result |
+| [Agent dispatcher](agent-dispatcher/index.md) | One launch of an agent | The server has its result |
 
 [Agent execution](../execution.md) says what a launch is, and what each step means.
 
@@ -26,7 +26,7 @@ The agents layer has one Temporal workflow of its own. It runs on the server, an
 | Start | Only starter | When |
 | --- | --- | --- |
 | Agent dispatcher | The API server, or `CreateAgent` in a calling workflow. The server also starts a missing one | A launch is `queued`, or has no open workflow |
-| [Workload dispatcher](../../workloads/workflows/workload-dispatcher.md) | The agent dispatcher, through `StartWorkload` | The launch has a spec |
+| [Workload dispatcher](../../workloads/workflows/workload-dispatcher/index.md) | The agent dispatcher, through `StartWorkload` | The launch has a spec |
 
 ## How they work
 
@@ -37,7 +37,7 @@ The agents layer has one Temporal workflow of its own. It runs on the server, an
 
 ## Pauses, stops, and cancellation
 
-To stop a launch, afakt marks its row. If somebody cancels a calling workflow, its code stops the agent this way and then waits. The [page of the workflow](agent-dispatcher.md#stop-cancellation-restarts-and-upgrades) has each case.
+To stop a launch, afakt marks its row. If somebody cancels a calling workflow, its code stops the agent this way and then waits. The [page of the workflow](agent-dispatcher/faults.md#stop-cancellation-restarts-and-upgrades) has each case.
 
 ## Time limits
 
@@ -51,7 +51,7 @@ The numbers are proposals.
 
 ## Common faults
 
-The [page of the workflow](agent-dispatcher.md#faults) has its faults. The workload's own faults are on the pages of [its workflows](../../workloads/workflows/index.md).
+The [page of the workflow](agent-dispatcher/faults.md#faults) has its faults. The workload's own faults are on the pages of [its workflows](../../workloads/workflows/index.md).
 
 ## Earlier workflows
 
@@ -59,9 +59,9 @@ An earlier design of this factory had more workflows, and so did the first desig
 
 | Earlier workflow | Now |
 | --- | --- |
-| `run` | The agent dispatcher, the [workload dispatcher](../../workloads/workflows/workload-dispatcher.md), and the [workload runner](../../workloads/workflows/workload-runner.md) |
+| `run` | The agent dispatcher, the [workload dispatcher](../../workloads/workflows/workload-dispatcher/index.md), and the [workload runner](../../workloads/workflows/workload-runner/index.md) |
 | `account` | Only a part. The agent dispatcher waits or switches when an account is at its limit. It isn't a workflow |
-| Agent launcher, on the worker | The agent dispatcher and the [workload runner](../../workloads/workflows/workload-runner.md). Its last step ended the access to the gateway, and `StoreResult` does that now |
+| Agent launcher, on the worker | The agent dispatcher and the [workload runner](../../workloads/workflows/workload-runner/index.md). Its last step ended the access to the gateway, and `StoreResult` does that now |
 | Session, one for each conversation | Later. The [session owner](../execution.md#sessions-and-agent-start) passes on the messages and writes the transcript. Whether a workflow keeps the waiting ones is up to the design of sessions |
 
 ### Parts that come later
