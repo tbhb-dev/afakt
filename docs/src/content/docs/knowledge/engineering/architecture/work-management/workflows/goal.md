@@ -29,9 +29,9 @@ It never starts a build, because a goal has no pulls. It doesn't start the workf
 
 ## States
 
-![A goal starts in checking, which leads to writing and back until it has an approval. Then it's ready. When nothing holds it back, planning makes a list of children, and checking-plan has it judged. After an approval, splitting writes the children, and following waits for them. Once they're all over, verifying looks at the goal's own criteria. A failed one leads back to planning. If all hold, judging compares the result with what somebody needed. A no leads back to planning, a yes to done, and a change below the goal back to following.](./goal.d2)
+![A goal starts in checking, which leads to writing and back until it has an approval. Then it's ready. When nothing holds it back, planning makes a list of children, and checking-plan has it judged. After an approval, splitting writes the children, and following waits for them. Once they're all over, verifying looks at the goal's own criteria. A failed one leads back to planning. If all hold, judging compares the result with what somebody needed. A no leads back to planning, or to writing if the goal itself was wrong. After a yes it's done, and a change below the goal leads back to following.](./goal.d2)
 
-`checking`, `writing`, and `ready` work as [for any other item](work-item.md#states), and so do `asking` and `dropped`, which the diagram leaves out. The others are different:
+`checking`, `writing`, and `ready` work as [for any other item](work-item.md#states), and so do `asking` and `dropped`, which the diagram leaves out. It also leaves out the way back to `checking` after a change to the goal, because that can happen in any state. The others are different:
 
 | State | What happens |
 | --- | --- |
@@ -62,7 +62,8 @@ The first time, the workflow creates an agent for `write` and another one for `p
 | `judging` | The answer is yes | `done` | Stores the validation, and runs `FinishItem` |
 | `judging` | The answer is no | `planning` | Stores the validation, and starts `plan` with the reason |
 | `judging` | The answer is no because the goal itself was wrong | `writing` | Starts `write`, or waits for the person who wrote the goal |
-| `judging` | The goal or something below it changed | `following` | Withdraws the open question. An earlier yes no longer counts |
+| `judging` | Something below the goal changed | `following` | Withdraws the open question. An earlier yes no longer counts |
+| Any | The goal's intent, description, or a criterion changed | `checking` | Withdraws an open question about the result, and opens a review of the new version. An earlier yes no longer counts. The children go on |
 
 The moves at the start, and those to and from `asking` and `dropped`, are the ones on the [page for work items](work-item.md#moves). After the third failed round of `verifying` or `judging`, the operator gets a question. Otherwise, it could write children forever.
 

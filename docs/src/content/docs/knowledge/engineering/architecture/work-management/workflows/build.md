@@ -50,7 +50,7 @@ The agent that makes the code is the maker. It stays from the first build to the
 
 ## States
 
-![The build starts in working, after the commit and the inputs are fixed. When the maker's launch has ended, checking looks at the result. If only a draft is invalid, the build goes back to working once. With a usable patch, committing comes next. Without a patch, the build ends as explained if there are answers or a reason, and as failed if there's nothing usable. A patch over the size limit ends it as too-big. After committing comes pushing. If the branch has moved, the build is outdated. A head for an open pull ends it as delivered. For a first head, opening makes the pull, and then it's delivered too.](./build.d2)
+![The build starts in working, after the commit and the inputs are fixed. When the maker's launch has ended, checking looks at the result. If only a draft is invalid, the build goes back to working once. With a usable patch, committing comes next. Without a patch, the build ends as explained if there are answers or a reason. A short report ends it as delivered, and nothing usable as failed. A patch over the size limit ends it as too-big. After committing comes pushing. If the branch has moved, the build is outdated. A head for an open pull ends it as delivered. For a first head, opening makes the pull, and then it's delivered too.](./build.d2)
 
 | From | When | To | What the workflow does |
 | --- | --- | --- | --- |
@@ -59,6 +59,7 @@ The agent that makes the code is the maker. It stays from the first build to the
 | `checking` | The patch is good, but a draft is missing or invalid | `working` | Gives the same agent the drafts alone, once, with `Send`. It ignores any change to the code from then on |
 | `checking` | There's a usable patch | `committing` | Makes the commit in afakt's own copy of the repository |
 | `checking` | A `fix` has no patch, but an answer to each finding or a reason outside the pull | `explained` | Stores the answers |
+| `checking` | A `research` has no patch, but a [short report](#open-questions) | `delivered` | Stores the report as a comment on the item |
 | `checking` | The patch is [over the limit for its size](#before-the-commit) | `too-big` | Keeps the patch with the launch, and pushes nothing |
 | `checking` | None of these | `failed` | Stores the reason |
 | `committing` | The commit is there | `pushing` | Pushes it |
@@ -71,7 +72,7 @@ The agent that makes the code is the maker. It stays from the first build to the
 
 | Result | What the starter does next |
 | --- | --- |
-| `delivered` | Nothing more. The pull has a new head, and the pull workflow goes on |
+| `delivered` | Nothing more, if the pull has a new head. The pull workflow goes on. After a short report, the work item workflow has the criteria verified |
 | `explained` | The pull workflow opens another review with the answers, or repeats the check or the merge that failed for a reason outside |
 | `too-big` | The work item workflow goes back to the plan. For a `fix`, the operator gets a question |
 | `outdated` | The pull workflow looks at the head that somebody else has pushed |
@@ -99,9 +100,11 @@ A program checks what came back, because so far it's only the agent's claim:
 2. It leaves the files alone that this kind of work [may not change](../origins.md#risk-of-an-improvement).
 3. It doesn't contain a secret.
 4. The title, the description, and the commit message have the form that the project's settings require.
-5. Its size, counted from the patch itself, is at most twice the estimate. Without a plan, the project's limit for one pull takes the place of the estimate.
+5. Its size, counted from the patch itself, is at most twice the estimate. Without a plan, the project's limit for one pull takes the place of the estimate. If the operator has allowed more in an answer, that number counts.
 
-A patch with a secret never leaves the server. The build ends as `failed`, and the operator gets a message with the name of the file and the kind of secret, but without the secret itself.
+A short report only has to pass the third check, because it never becomes a commit.
+
+A patch or a report with a secret never leaves the server. The build ends as `failed`, and the operator gets a message with the name of the file and the kind of secret, but without the secret itself.
 
 ## Activities
 
@@ -115,9 +118,10 @@ A patch with a secret never leaves the server. The build ends as `failed`, and t
 | `Commit` | Makes one signed commit. The workflow fixes its author, time, and parent before the first try | It makes the same commit again, with the same ID |
 | `Push` | Moves the source branch to that commit, if the branch is where the build expects it | The branch is there already |
 | `OpenPull` | Opens the pull, and switches on [merging by the forge](pull.md#merges-by-the-forge) | It finds the open pull of that source branch |
+| `StoreText` | Writes the answers of a `fix` to their findings, or a short report as a comment on the item | It finds the text of that launch |
 | `StoreHead` | Records the head, the pull with its maker, and the links to its work items | It finds the head |
 
-**The link exists while the agent works,** and not only afterward. Otherwise, the item would look as if nobody had started. `CreateAgent` returns the agent's ID at once, and `RecordAgent` runs before `Wait`. With that ID, everybody can read the launch's ID too. `Send` returns only at the end of the launch, and `RecordAgent` runs beside it.
+**The link exists while the agent works,** and not only afterward. Otherwise, the item would look as if nobody had started. `CreateAgent` returns the agent's ID at once, and `RecordAgent` runs before `Wait`. With that ID, everybody can read the launch's ID too. `Send` returns only at the end of the launch, so `RecordAgent` runs beside it. The record has the agent's ID already. With that ID, `RecordAgent` looks for the agent's open launch, and tries again until there is one. It's the right one, because an agent has at most one, and `MayStart` found none before. What if the launch is over before `RecordAgent` finds it? Then the result of `Send` has the launch's ID.
 
 ## Signals and waits
 
@@ -153,7 +157,7 @@ It writes the head, the pull, and the pull's links to the work items. The maker'
 | The pull is open, but the server ends before it has a record | The pull belongs to no item | `StoreHead` runs again after the restart. Without the workflow, the comparison with the forge finds the pull | Record it with the item from its source branch | 2 × 2 = 4 |
 | The search finds somebody else's pull with the same branch name | A stranger's code counts as the agent's | The pull has to come from afakt's own account, and from the same repository | Refuse it, and end as `failed` | 3 × 2 = 6, critical |
 | The forge refuses the push | The work waits | [Refused credentials](../faults.md#integration-service) | Keep the commit, and push it once the forge accepts the credentials | 2 × 2 = 4 |
-| The agent says that it's finished, and the patch is empty | The item still needs its code, and nobody notices | `CheckResult` | End as `failed` | 1 × 3 = 3 |
+| The agent says that it's finished, but there's no patch, answer, or short report | The item still needs its result, and nobody notices | `CheckResult` | End as `failed` | 1 × 3 = 3 |
 
 ## Open questions
 

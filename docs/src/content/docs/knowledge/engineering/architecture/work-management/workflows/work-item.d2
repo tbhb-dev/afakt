@@ -13,15 +13,17 @@ done: done {
 }
 
 start -> checking: opens
+delivering -> verifying: "all is over"
 checking -> writing: "changes requested,\nor parts missing"
 writing -> checking: new version
 checking -> ready: approved
-ready -> planning: "needs a plan"
 ready -> delivering: "needs no plan"
 planning -> checking-plan: new version
 checking-plan -> planning: changes requested
-checking-plan -> delivering: approved
+checking-plan -> delivering: "approved,\nwith pulls"
+checking-plan -> writing: "approved,\nwith children"
+writing -> delivering: children written
 delivering -> planning: "a build is too big"
-delivering -> verifying: "pulls and children\nare over"
 verifying -> delivering: "a criterion failed"
 verifying -> done: conditions hold
+ready -> planning: "needs a plan"

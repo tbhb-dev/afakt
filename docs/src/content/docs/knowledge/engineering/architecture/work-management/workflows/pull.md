@@ -29,7 +29,7 @@ A pull without a work item takes the same way. Its reviewer compares it only wit
 
 ## States
 
-![An open pull starts in checking. A draft or a stranger's pull starts in draft, until it's ready or accepted. Once all checks have passed, reviewing follows. A failed check or a conflict leads to fixing, and so does the verdict `changes-requested`. After an approval, the pull is approved, until the forge has merged it. A changed item or plan leads from there back to reviewing, and a failed merge to fixing. From fixing, a new head or a repeated check goes to checking, and answers to the findings go to reviewing.](./pull.d2)
+![An open pull starts in checking. A draft or a stranger's pull starts in draft, until it's ready or accepted. Once all checks have passed, reviewing follows. A failed check or a conflict leads to fixing, and so does the verdict `changes-requested`. After an approval, the pull is approved, until the forge has merged it. A changed item or plan leads from there back to reviewing, and a failed merge to fixing. From fixing, a new head or a repeated check goes to checking, and answers to the findings go to reviewing. If a merge failed for a reason outside the pull, fixing leads back to approved.](./pull.d2)
 
 | State | What happens |
 | --- | --- |
@@ -54,13 +54,16 @@ A pull without a work item takes the same way. Its reviewer compares it only wit
 | `reviewing` | `approved` | `approved` | Works out the conditions, and reports afakt's check |
 | `reviewing` | `changes-requested` | `fixing` | Starts a `fix` with all findings. The same maker gets it, or a new one after the second refusal in a row |
 | `approved` | A merge failed, or a conflict appeared | `fixing` | Takes the pull out of the queue, and starts a `fix` with the cause |
-| `approved` | An item, the plan, or a blocker changed so that the verdict no longer counts | `reviewing` | Takes back afakt's check, and opens a review of the same head |
+| `approved` | An item, the plan, or a blocker changed so that the verdict no longer counts | `reviewing` | Takes back afakt's check, and takes the pull out of the queue. Then it opens a review of the same head |
 | `approved` | The forge has merged it | `merged` | Runs `CompareMerge`, and ends |
 | `fixing` | There's a new head | `checking` | Starts from the beginning |
 | `fixing` | Each finding has an answer | `reviewing` | Opens a review with the answers |
-| `fixing` | The reason was outside the pull | `checking` | Has the check repeated, or switches automatic merging on again |
+| `fixing` | A check failed for a reason outside the pull | `checking` | Has the check repeated |
+| `fixing` | A merge failed for a reason outside the pull | `approved` | Works out the conditions again, and switches automatic merging on. While the verdict still counts, there's no other review |
+| `fixing` | The build ended as [`too-big`](build.md#results) | `asking` | Shows the operator the measured size, and asks what to do |
 | Any | Somebody pushed a new head | `checking` | Takes back afakt's check. The old review ends as outdated |
-| Any | The pull needs a fix for the third time | `asking` | Asks the operator, with a recommendation |
+| Any | The pull needs a fix for the third time, or an agent's question holds it up | `asking` | In the first case, asks the operator, with a recommendation |
+| `asking` | An answer is there | `fixing` | Starts a `fix` with the question and the answer among its inputs. The count of fixes starts again |
 | Any | The pull merges or closes on the forge | `merged` or `closed` | Cancels the review or the fix that runs, and ends |
 
 If a person wrote the pull, the workflow doesn't start a `fix`. It waits for them, and they can hand the pull over to an agent. The first `fix` then creates the pull's maker.
@@ -120,6 +123,7 @@ Because of that, the workflow looks at the target branch. If the same check has 
 | The merge queue | A wake after the merge | 1 hour |
 | A target branch that fails a check | A wake after it passes | 1 hour |
 | The end of a draft | A wake after the change | 7 days |
+| An answer | A wake after it | 1 day |
 
 ## Pauses and stops
 

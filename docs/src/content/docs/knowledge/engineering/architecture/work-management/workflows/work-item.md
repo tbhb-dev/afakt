@@ -27,12 +27,12 @@ This workflow takes one [work item](../work-items.md) from `open` to `done`. It 
 
 ## States
 
-![An item starts in checking. After the verdict changes-requested, or if parts are missing, it goes to writing, and back to checking with a new version. After an approval it's ready. From there it goes to planning if it needs a plan, and otherwise straight to delivering. A new version of the plan goes to checking-plan, which leads back to planning or on to delivering. A build that's too big leads from delivering back to planning. Once the pulls and children are over, verifying follows. A failed criterion leads back to delivering. When the conditions hold, the item is done.](./work-item.d2)
+![An item starts in checking. After the verdict changes-requested, or if parts are missing, it goes to writing, and back to checking with a new version. After an approval it's ready. From there it goes to planning if it needs a plan, and otherwise straight to delivering. A new version of the plan goes to checking-plan, which leads back to planning or on to delivering. If the approved plan lists children, writing comes first, and then delivering. A build that's too big leads from delivering back to planning. Once the pulls and children are over, verifying follows. A failed criterion leads back to delivering. When the conditions hold, the item is done.](./work-item.d2)
 
 | State | What happens |
 | --- | --- |
 | `checking` | A program looks for missing parts, and then a [review](review.md) judges the item's current version |
-| `writing` | The agent for `write` corrects the item, or says why a finding is wrong. It can also write children |
+| `writing` | The agent for `write` corrects the item, or says why a finding is wrong. It also writes the children of an approved plan |
 | `ready` | The item has its approval. It may still wait for a blocker or for the operator's yes |
 | `planning` | The agent for `plan` writes a version of the plan |
 | `checking-plan` | A review judges that version |
@@ -40,7 +40,7 @@ This workflow takes one [work item](../work-items.md) from `open` to `done`. It 
 | `verifying` | Programs and new agents for `verify` look at the merged result |
 | `asking` | The work waits for the answer to a [question](question.md). It isn't in the diagram, because each state can lead there and back |
 
-The diagram also leaves out `dropped`, which can follow any state.
+The diagram also leaves out `dropped` and the way back to `checking` after a change to the item. Both can follow any state.
 
 An item without an intent or criteria goes to `writing` at once (proposed). An agent as its reviewer would only say what a program already knows. If the text comes from a stranger, nothing starts until somebody with access [accepts it](../../project-management/integrations.md#edits-from-outside).
 
@@ -54,18 +54,18 @@ An item without an intent or criteria goes to `writing` at once (proposed). An a
 | `checking` | A part is missing, or the verdict is `changes-requested` | `writing` | Starts `write` with the missing parts or the findings. If a person wrote the item, it waits for them instead |
 | `checking` | The verdict is `approved` | `ready` | Waits for blockers and for a yes, if the item needs them |
 | `writing` | There's a new version, or an answer to each finding | `checking` | Opens the next review |
-| `writing` | The launch wrote children | `delivering` | Leaves them to their own workflows |
+| `writing` | The launch wrote the children of the approved plan | `delivering` | Leaves them to their own workflows |
 | `ready` | The item has no more waits, and needs a plan | `planning` | Starts `plan` with the item, its requirements, and the known faults of its systems |
 | `ready` | The item has no more waits, and doesn't need a plan | `delivering` | Starts one build |
 | `planning` | There's a version | `checking-plan` | Opens a review of the plan |
-| `planning` | The plan says that the item needs children | `writing` | Starts `write` with the plan |
 | `planning` | The plan says that the work costs more than it gains | `asking` | Asks the operator, with that as the recommendation |
 | `checking-plan` | `changes-requested` | `planning` | Starts `plan` with the findings, for the same agent |
-| `checking-plan` | `approved` | `delivering` | Starts the builds that can begin. If the plan has changed, each gets a new maker |
+| `checking-plan` | `approved`, and the plan lists children | `writing` | Starts `write` with the approved version |
+| `checking-plan` | `approved`, and the plan lists pulls | `delivering` | Starts the builds that can begin. If the plan has changed, each gets a new maker |
 | `delivering` | A pull that others need has merged | `delivering` | Starts the next builds of the plan |
 | `delivering` | A build ended as [`too-big`](build.md#results) | `planning` | Starts `plan` with the measured size |
 | `delivering` | Somebody closed a pull without a merge | `asking` | Gives the operator the choice between another build, another plan, and dropping the item |
-| `delivering` | Every pull of the plan and every child is over | `verifying` | Starts what the criteria need |
+| `delivering` | Every pull of the plan and every child is over, or a short report is there | `verifying` | Starts what the criteria need |
 | `verifying` | A verification failed | `delivering` | Starts a build with the evidence of the failure, for the same maker |
 | `verifying` | All [conditions for done](../work-items.md#conditions-for-done) hold | `done` | Runs `FinishItem` |
 | Any | The intent, the description, or a criterion changed | `checking` | Opens a review of the new version. Builds that run already can finish |
@@ -73,13 +73,15 @@ An item without an intent or criteria goes to `writing` at once (proposed). An a
 | `asking` | An answer is there | The state before | Goes on with the question and the answer among the inputs. An agent that asked gets them itself, with `Send` |
 | Any | Somebody drops the item | `dropped` | Cancels its builds and reviews, and waits until their agents have stopped |
 
+**Children only come from an approved plan** (proposed). After a refused review, `write` corrects the item and nothing else, because the item could otherwise get to `delivering` without an approval. If it's too big, its new version says that it needs a plan.
+
 ### Items without a plan
 
 A small fix [doesn't need a plan](../work-items.md#plan), but the model doesn't say who decides that. The proposal is a field on the item, “needs a plan”, which its author sets. The reviewer can disagree with it in a finding. A program sets it to yes if the item's product has two or more repositories, because the item alone doesn't say which one to change.
 
 ### Pulls of a plan
 
-A plan leads to one or more pulls. For each of them, it says (proposed):
+A plan leads to one or more pulls. If the item is too big for that, the plan lists children instead, and says which criteria each of them serves. For each pull, it says (proposed):
 
 - the repository and the target branch,
 - what it delivers, and which of the plan's other pulls have to merge first,
@@ -100,7 +102,7 @@ Only a merged result counts. For each criterion without a current verification, 
 - **Whoever built it doesn't verify it.** Each verification gets a new agent that had no part in the work.
 - **After another merge for the item, everything starts over,** because the [evidence was about an older result](../requirements.md#verifications).
 
-An item of the type `research` takes the same way. Its [build](build.md#kinds) leaves a report instead of code.
+An item of the type `research` takes the same way. Its [build](build.md#kinds) leaves a report instead of code. A short one is a comment on the item, so nothing merges, and the verification looks at that comment.
 
 ## Activities
 
@@ -113,7 +115,7 @@ An item of the type `research` takes the same way. Its [build](build.md#kinds) l
 | `CreateAgent`, `Wait`, `Send` | The [calls for an agent](index.md#agents-and-their-launches) | They find the agent or the launch of that step |
 | `RecordAgent` | Writes the ID of the agent for `write` or `plan` to the item, as soon as `CreateAgent` returns. For each kind of work, it writes the [link to the launch](../launches.md#parts-of-the-link) | It finds the ID and the link |
 | `StoreDraft` | Checks what a launch wrote, and stores it as a version of the item, of the plan, or as children | It finds the records of that launch |
-| `StoreVerification` | Stores the result for one version of a criterion and one commit | It finds the result of that launch |
+| `StoreVerification` | Stores the result for one version of a criterion, and one commit or the comment with a short report | It finds the result of that launch |
 | `Ask` | Writes a question, with the work that waits for it | It finds the question of that step |
 | `FinishItem` | Checks all conditions again and sets `done`, in one transaction | The item is `done` already |
 

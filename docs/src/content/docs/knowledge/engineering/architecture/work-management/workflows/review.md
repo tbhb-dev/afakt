@@ -31,19 +31,22 @@ A review that somebody writes on the forge doesn't need this workflow, because i
 
 ## States
 
-![A review starts in choosing. Once an agent has the work or a person has taken it, judging begins. After a day without a verdict from that person, choosing comes again. When the reviewer is finished, checking looks at the verdict, and goes back to choosing if it isn't usable. With a verdict for the current version, the review is finished. During choosing and judging, a change to the subject makes it outdated.](./review.d2)
+![A review starts in choosing. Once an agent has the work or a person has taken it, judging begins. After a day without a verdict from that person, choosing comes again. When the reviewer is finished, checking looks at the verdict, and goes back to choosing if it isn't usable. After three failed launches, or if nobody may judge the version, choosing leads to asking. An answer leads back. With a verdict for the current version, the review is finished. A change to the subject makes it outdated in each of the four states before that.](./review.d2)
 
 | From | When | To | What the workflow does |
 | --- | --- | --- | --- |
 | Start | The version is current | `choosing` | Works out who [may judge it](#who-may-review) |
-| `choosing` | A provider is free, and `MayStart` says yes | `judging` | Creates an agent with the [fixed inputs](#inputs-for-the-reviewer) |
+| `choosing` | There's a free provider that may judge it, and `MayStart` says yes | `judging` | Creates an agent with the [fixed inputs](#inputs-for-the-reviewer) |
 | `choosing` | This review's agent hasn't left a valid verdict yet, and `MayStart` says yes | `judging` | Gives the same agent the review again with `Send`, and says what's missing |
-| `choosing` | A person takes the review | `judging` | Waits for them |
+| `choosing` | A person takes the review, or [only a person may judge it](#who-may-review) | `judging` | Waits for them |
+| `choosing` | The third launch in a row has failed, or nobody may judge it | `asking` | Asks the operator, with a recommendation |
+| `asking` | An answer is there, or a person takes the review | `choosing` | Goes on with that. The count of failed launches starts again |
 | `judging` | The launch has ended, or the person has judged | `checking` | Reads the verdict |
-| `judging` | A person hasn't judged within a day | `choosing` | Gives the review to an agent |
+| `judging` | A person hasn't judged within a day, and an agent may | `choosing` | Gives the review to an agent |
+| `judging` | A day has passed, but no agent may judge it | `judging` | Marks the review as late, and goes on waiting |
 | `checking` | The verdict is valid, and the version is still current | `finished` | Stores the verdict and closes the review, in one transaction |
-| `checking` | There's no verdict, or an invalid one | `choosing` | Counts a failed launch. After the third, it asks the operator |
-| `choosing`, `judging` | The subject has a new version | `outdated` | Marks the review as `withdrawn` at once. If an agent is at work, the workflow stays for its verdict |
+| `checking` | There's no verdict, or an invalid one | `choosing` | Counts a failed launch |
+| `choosing`, `asking`, `judging`, `checking` | The subject has a new version | `outdated` | Marks the review as `withdrawn` at once. If an agent is at work, the workflow stays for its verdict. It stores that one, but doesn't count it |
 
 **An outdated review doesn't stop its agent.** The starter opens the next review at once, with another agent, and doesn't wait. The agent can finish, and its verdict stays in the history without counting. If the pull or the item is over, the starter cancels the review instead, and the agent stops.
 
@@ -52,6 +55,7 @@ A review that somebody writes on the forge doesn't need this workflow, because i
 - **Never the maker.** For an agent, that means another agent, another session, and [a provider that didn't help](../../agents/identity.md#providers) with this version.
 - **Each review gets a new agent,** also when it's about the same subject as the last one. It [doesn't need the old conversation](index.md#who-gets-the-work), because it gets all earlier findings.
 - **The same agent comes back only for its own verdict,** if that's missing or invalid. If the agent is gone, its provider is down, or it may not judge this version, the workflow creates another one.
+- **An answer to a person's finding goes back to a person.** If the maker disputes the finding in place of a new version, only its author or the operator [can approve](../reviews.md#verdicts). No agent gets that review, not even after a day.
 - **The records say who made it.** A plan or an item has no commit, so afakt takes the provider from the link to the launch. It never reads that from a signature or a text.
 - **The workflow picks the reviewer.** Neither the maker nor the starter has a say in that.
 - **There's no fallback.** If every other provider is busy or down, the review waits. If each of them helped with the version, or if afakt doesn't know who made it, the operator gets a question.
@@ -97,6 +101,7 @@ The [model](../reviews.md#reviews) has one question for each kind of subject. Th
 | `MayStart` | Says whether [the launch can begin](index.md#before-each-launch) | It only reads |
 | `CreateAgent`, `Wait`, `Send` | The [calls for the reviewer](index.md#agents-and-their-launches) | They find the agent or the launch of that step |
 | `RecordAgent` | Writes the agent's ID to the review as soon as `CreateAgent` returns, and the link to the launch | It finds the ID and the link |
+| `Ask` | The same as [for a work item](work-item.md#activities) | |
 | `CheckVerdict` | Compares the draft with the rules in the next list | It only reads |
 | `StoreVerdict` | Stores the verdict with its findings, if the version is still current. Otherwise, it stores the verdict and withdraws the review | It finds the verdict of that launch |
 
@@ -112,13 +117,14 @@ An agent's verdict is a draft in its launch's result until `StoreVerdict` accept
 
 ## Signals and waits
 
-A `wake` comes when the subject has changed, or when a person has taken the review or judged. The result of an agent comes straight from `Wait` or `Send`.
+A `wake` comes when the subject has changed, when a person has taken the review or judged, or when there's an answer. The result of an agent comes straight from `Wait` or `Send`.
 
 | It waits for | Ends with | Limit |
 | --- | --- | --- |
 | A reviewer with room | Another look, every minute | 1 hour, together with the agent's work. Then afakt says that it's late |
 | The agent | The launch's result | The launch's own time limit |
-| A person | A wake after their verdict | 1 day, and then an agent takes over |
+| A person | A wake after their verdict | 1 day. Then an agent takes over, if one may judge this |
+| An answer | A wake after it | 1 day |
 
 ## Pause, cancel, and failure
 
@@ -129,7 +135,7 @@ A review has no pause of its own. If one [covers its subject](index.md#pauses-st
 
 ## Records
 
-It writes the verdict and its findings, the outcome of earlier findings, the reviewer, the state of the review, and the link to the launch. The review itself comes from the starter. This workflow never changes the subject.
+It writes the verdict and its findings, the outcome of earlier findings, the reviewer, the state of the review, its questions, and the link to the launch. The review itself comes from the starter. This workflow never changes the subject.
 
 ## Faults
 
