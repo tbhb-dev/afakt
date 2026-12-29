@@ -92,7 +92,7 @@ x-afakt-rules:
   bazel-012:
     level: must
     rule: Leave tests in the job `checks` of `.github/workflows/ci.yml`, and keep every other job with `bazel test` on the list in `ci/workflows/own-jobs.yml`. A slow test is no reason for a job of its own.
-    reason: That job picks the tests that a change affects. It is fast even without the cache.
+    reason: That job picks the tests that a change affects. It's fast even without the cache.
     verification:
       - method: test
         program: //ci/workflows:outside_bazel_test
