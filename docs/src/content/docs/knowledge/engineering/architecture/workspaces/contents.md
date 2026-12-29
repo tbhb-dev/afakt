@@ -56,7 +56,7 @@ The guest agent makes the folders on these two disks when it first mounts them. 
 | | | `seed.json` | Root | The image that the home folder started from |
 
 - **The workspace is an overlay when there's a workspace image:** the image below, and the workspace disk on top. Without an image, `upper/` is the workspace itself. The disk only makes sense on the image that it started with, so a resume always uses that one.
-- **`/output` is on the workspace disk,** so a suspend and a lost workload don't lose what a launch left there. What goes in, and when it's emptied, belongs to the design for agents.
+- **`/output` is on the workspace disk,** so a suspend and a lost workload don't lose what an agent left there. What goes in, and when it's emptied, belongs to the design for agents.
 - **The files on these disks are the guest's.** afakt reads them only through the guest agent, and a hostile guest can write anything there. [Trust](trust.md) has what follows from that.
 
 ## Sources
@@ -256,7 +256,7 @@ Changes leave a workspace as patches and as files, and never as a push. If the w
 
 - **The patch** goes from the start commit to the current files, with `workspaceDiff`. Only a workspace with a repository has one.
 - **The [archive of the files](#the-archive-of-the-files)** takes its place without a repository, with `workspace.archive` (proposed).
-- **The archive of `/output`** has what a launch left for its caller, with `extractChanges`.
+- **The archive of `/output`** has what an agent left for its caller, with `extractChanges`.
 - **Commits as patches** come from `git.run` with `format-patch`, in a workspace with a repository, between a commit that the server recorded and the agent's head. [VM control API](../workloads/vm-control-api.md#files-and-repository-operations) has the rules.
 
 ### The patch

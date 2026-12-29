@@ -3,7 +3,7 @@ type: Index
 title: Audit log architecture
 description: What afakt's audit log answers, what an audit record is, and which parts exist, for people and agents who build it.
 status: draft
-updated: "2026-12-28"
+updated: "2026-12-29"
 tags: [afakt, audit, architecture]
 sidebar: {label: Overview, order: 0}
 ---
@@ -23,7 +23,7 @@ Everything in this design has to help answer one of these. What helps with none 
 
 | Question | Example |
 | --- | --- |
-| Which agent did this, and who had it started? | A commit looks wrong. Which launch pushed it, and which person or program asked for that launch? |
+| Which agent did this, and who had it started? | A commit looks wrong. Which launch pushed it, and which person or program created its agent? |
 | Which credential did it use? | A key leaked. Which launches had it since May? |
 | Was it allowed, and which rule decided? | A connection failed. Which row of the rules refused it? |
 | What left a workload, and for where? | A site turns out to be hostile. Which workloads connected to it, and how much did they send? |

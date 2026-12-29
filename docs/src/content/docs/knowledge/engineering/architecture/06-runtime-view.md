@@ -9,7 +9,7 @@ generated:
     session: sha-256-64:6b1619eb031cf87a
     at: "2026-12-20T17:00:41Z"
 status: draft
-updated: "2026-12-28"
+updated: "2026-12-29"
 tags: [afakt, architecture]
 title: Runtime view
 type: Architecture Overview
@@ -20,7 +20,7 @@ sidebar: {order: 6}
 
 ## Agent launch
 
-[Agent execution](agents/execution.md) has the steps of a launch. In the planned design, three workflows share the work:
+A caller creates an agent, and afakt creates each of its launches. [Agent execution](agents/execution.md) has the steps of a launch. In the planned design, three workflows share the work:
 
 1. The [agent dispatcher](../../terms/agent-dispatcher.md) in the server checks the launch and writes the spec of its workload. At the end, it makes the result.
 2. The [workload dispatcher](../../terms/workload-dispatcher.md) in the server gets the workload a worker, as [Workload scheduling](workloads/scheduling.md) describes.
@@ -32,7 +32,7 @@ sidebar: {order: 6}
 
 1. Configure the harness's base URL to point at `llm.afakt.internal`. A DNS stub in the guest returns a synthetic address, and `afakt-guest-agent` captures the connection and opens `CONNECT` on the hop.
 2. The [model endpoint](../../terms/model-endpoint.md) ends the harness's Transport Layer Security (TLS) session with a certificate from the [workload certificate authority](../../terms/workload-certificate-authority.md). Its signing key stays in the supervisor. Before sending the request, the proxy checks that the `CONNECT` authority, the TLS server name, and `Host` agree, then sends one `POST /v1/llm/requests` on the supervisor connection with the harness's request as its body.
-3. The LLM gateway binds the request to the launch of this workload and boot. It finds that launch from the link's SPIFFE Verifiable Identity Document (SVID) and its own records, and writes the request record before it routes. If it can't write the record, nothing goes upstream.
+3. The LLM gateway binds the request to the launch of this workload and boot. It finds that launch, and with it the agent, from the link's SPIFFE Verifiable Identity Document (SVID) and its own records. It writes the request record before it routes. If it can't write the record, nothing goes upstream.
 4. Next, the gateway reads the body to its end and checks the account's state, the spend caps and the launch's model.
 5. It puts the credential in place of the placeholder and forwards the request with every other byte unchanged. It takes any method and path, but only ever connects to the provider's own host. While the response streams back, compressed or not, the gateway passes on each chunk unchanged as it arrives. afakt doesn't search the response for secrets. After a response that breaks off, the gateway resets the stream, so that no part looks complete. When the response ends, the gateway bills the usage and completes the record.
 
@@ -77,7 +77,7 @@ Ending the launch cuts every stream within a second of the commit, and later req
 
 1. The code that runs into a fault reports it, or a [detector](fdir/detectors.md) finds it. The system that handles the fault tries to fix it, and the [fault manager](fdir/index.md) responds if it affects others. Both of these are proposals.
 2. If that fails or can't apply, `RaiseAlarm` opens or updates the alarm occurrence for its subject in one transaction and starts `RespondToAlarm`.
-3. The first responder in the alarm's chain takes a turn. An agent responder launches with the alarm's procedure as its skill and acts within its authority levels.
+3. The first responder in the alarm's chain takes a turn. An agent responder starts with the alarm's procedure as its skill and acts within its authority levels.
 4. A responder that declines, fails verification, runs out of time or needs more authority passes the alarm to the next responder. The chain ends with the operator. The detector clears an occurrence. A responder can't.
 
 Quarantine is the strongest automatic response. It records a latch outside the guest and pauses the VM. Next, it refuses new connections and cancels upstream calls. After that, it revokes the launch's authority and closes the session. Last, it snapshots the VM and destroys it or holds it.

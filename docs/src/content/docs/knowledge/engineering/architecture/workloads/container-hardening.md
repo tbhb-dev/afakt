@@ -192,7 +192,7 @@ Ports that a container declares in the spec join this list for all launches and 
 
 **A server in a task can listen on** the ports for development, databases, caches, and debuggers, and on the ephemeral ones. That way, a local database works on the port that its clients expect. It can also ask for port 0, which means that the kernel picks one. For UDP, port 0 is the only choice. A [preview](network-ingress.md) needs a port from this list too.
 
-**Port 0 is in every list.** A profile or a launch can't remove it. Some harnesses open a server for themselves that way, and exit if they can't.
+**Port 0 is in every list.** A profile or a request for an agent can't remove it. Some harnesses open a server for themselves that way, and exit if they can't.
 
 ### Reserved ports
 
@@ -209,7 +209,7 @@ The server refuses a list with one of them as an entry, with the error `sandbox-
 
 ### Other port lists
 
-An agent's profile can set `sandbox.ports`, and so can a request for a launch. The value of the launch replaces the one from the profile.
+An agent's profile can set `sandbox.ports`, and so can the request that creates an agent. The value of the request replaces the one from the profile.
 
 | Value | Effect |
 | --- | --- |
@@ -252,9 +252,9 @@ afakt's tests ran agents, browsers, package managers, and databases as launches.
 | A server on an unusual port, such as 6006 | The port isn't in the list | Add it to `add_bind` in `sandbox.ports`, and to `add_connect` if another task has to reach it |
 | A port that Docker publishes in the guest, such as 9999 | The task can't connect to it, if it isn't in the list | Publish on a port for development, or add it to `add_connect` |
 
-**Without its own sandbox, Chrome doesn't separate web pages from the task.** A page that takes over the browser has the rights of the launch, which include its workspace and its network. The task's limits and the virtual machine still hold.
+**Without its own sandbox, Chrome doesn't separate web pages from the task.** A page that takes over the browser has the rights of the agent, which include its workspace and its network. The task's limits and the virtual machine still hold.
 
-**afakt doesn't loosen its limits for these programs.** Chrome's sandbox would also need to write to `/proc`. A launch with that right could change the files of other tasks there. Docker without root would need `no_new_privs` off.
+**afakt doesn't loosen its limits for these programs.** Chrome's sandbox would also need to write to `/proc`. An agent with that right could change the files of other tasks there. Docker without root would need `no_new_privs` off.
 
 ## Docker
 
@@ -286,7 +286,7 @@ For that reason, a container with the Docker add-on counts as `privileged` for a
 | Situation | Result |
 | --- | --- |
 | The kernel has no Landlock, or less than ABI 6 | The task doesn't start: `landlock-unavailable`. afakt never runs it without the rules |
-| A list has a reserved port, or has more than 256 entries | The server refuses the profile or the launch: `sandbox-ports-invalid` |
+| A list has a reserved port, or has more than 256 entries | The server refuses the profile or the spec of the agent: `sandbox-ports-invalid` |
 | A program touches a forbidden file or port | The program gets `Permission denied`, as with file permissions. afakt doesn't get a report |
 | `sudo` in a command | `sudo` fails with a message about the `no new privileges` flag |
 | The guest's settings differ from the ones that the host sent | The host notices when it compares them, and the create fails (proposed). A hostile guest can lie about that |
