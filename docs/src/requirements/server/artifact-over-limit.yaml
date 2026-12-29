@@ -1,0 +1,23 @@
+---
+type: Requirement
+tags:
+  - artifacts
+x-afakt-id: 01mb1byvw6f91r585t0y8m3pxy
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: a publish goes over a limit for artifacts
+  system: server
+  shall: refuse the publish without a new version, and give the name of the limit
+x-afakt-reason: One agent in a loop could otherwise fill the disk that the rest of afakt needs too.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/keeps-running.yaml"
+x-afakt-verification:
+  wrong-size:
+    method: test
+    level: part
+    shows: A client announces 1 KB and sends 100 MB. The server stops at the limit, and has no more than that on its disk.
+  each-limit:
+    method: test
+    level: part
+    shows: For each limit, a publish of that size works. One more byte, file, or artifact fails, and the error has the name of the limit.

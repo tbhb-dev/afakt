@@ -1,0 +1,16 @@
+---
+type: Constraint
+sources:
+  - resource: https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html#ConsistencyModel
+    title: "Amazon S3, data consistency model"
+x-afakt-id: 01mb1byvykfzzac5xnc9vttg21
+x-afakt-constraint-status: draft
+x-afakt-constraint:
+  imposed-by: Amazon S3
+  fact: doesn't provide a change of two objects in one step
+x-afakt-consequence: afakt can't store the files of a version all at once, or together with its record in the database. It writes the files first and the record last. A crash can leave files without a record, and a later run removes them.
+x-afakt-platforms:
+  - macOS
+  - Linux
+  - Windows
+x-afakt-look-again: A new kind of store for artifacts
