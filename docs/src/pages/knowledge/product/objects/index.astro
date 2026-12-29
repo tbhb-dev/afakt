@@ -20,7 +20,7 @@ const headings = all.map(({ id, title }) => ({ depth: 2, slug: id, text: title }
           <h3>{table.title}</h3>
           <table>
             <thead><tr>{table.columns.map(column => <th>{column}</th>)}</tr></thead>
-            <tbody>{table.rows.map(row => <tr>{row.map(cell => <td><Prose parts={parts(cell, id)} /></td>)}</tr>)}</tbody>
+            <tbody>{table.rows.map(row => <tr id={row.id}>{row.cells.map(cell => <td><Prose parts={parts(cell, id)} /></td>)}</tr>)}</tbody>
           </table>
         </>
       ))}

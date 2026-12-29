@@ -12,8 +12,10 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
-// ReadWorkload returns a project's workload even after it has ended.
-func (s Store) ReadWorkload(ctx context.Context, projectID, id string) (workload.Record, error) {
+type workloadReader struct{ connection }
+
+// Record returns a project's workload even after it has ended.
+func (s workloadReader) Record(ctx context.Context, projectID, id string) (workload.Record, error) {
 	project, projectErr := s.databaseID("project", projectID)
 	key, keyErr := s.databaseID("workload", id)
 
