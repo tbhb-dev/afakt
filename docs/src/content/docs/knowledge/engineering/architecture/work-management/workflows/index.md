@@ -98,7 +98,7 @@ The [link between a launch and its record](../launches.md#parts-of-the-link) kee
 | Somebody stops a launch | The launch returns `cancelled`. The server has paused the work behind it, and the workflow waits for the end of that pause. This doesn't count as a failure |
 | The operator stops everything | Each launch ends, also with `cancelled`. The workflows stay and start nothing until the operator ends safe mode and says what stays paused |
 | Its starter cancels it, because the item is `dropped` or the pull is over | It passes that on to its launch and waits until the agent has stopped. Then it writes what it knows, and ends |
-| It fails | [Its agent goes on](../../../../rfcs/0005-workload-placement/launches.md#failures) and finishes. The next wake starts the workflow again, and `MayStart` holds back a second launch until the first one has ended |
+| It fails | [Its agent goes on](../../../../rfcs/0005-workload-placement/launches.md#a-failed-calling-workflow) and finishes. The next wake starts the workflow again, and `MayStart` holds back a second launch until the first one has ended |
 
 **Nobody cancels a work item, goal, pull, or question workflow by hand.** The next wake would start it again. Whoever wants the work to stop pauses or drops the record.
 
@@ -109,7 +109,7 @@ The [link between a launch and its record](../launches.md#parts-of-the-link) kee
 | An activity that uses only afakt's database | 10 seconds | 1 minute |
 | A call to a forge | 30 seconds | 10 minutes |
 | Work on a copy of a repository, such as a commit or a push | 5 minutes, with a heartbeat | 30 minutes |
-| A launch | Its own time limit | The next try is a new launch, and the third failure in a row leads to a question |
+| A launch | Its own time limit. If its worker stops reporting, the workflow waits until the worker is back or a person ends the launch | The next try is a new launch, and the third failure in a row leads to a question |
 | A wait | None | None. After [its limit](../waiting.md#kinds-of-wait), afakt tells somebody, and the workflow goes on waiting |
 
 The numbers are first guesses. When an activity has used up its tries, the workflow does what [Faults in workflows](../../fdir/workflows.md#after-the-last-try) says for work that can wait. Taking a pull out of the merge queue is the exception, because that has to finish.
@@ -172,5 +172,5 @@ The workflows need more than the model has today. Each is a proposal, with its r
 
 ## Open questions
 
-1. **Should a new run of a workflow use the result of a launch that the failed run had started?** The proposal is no at first. It waits for the end of that launch and starts another one, and people can still [read the first result](../../../../rfcs/0005-workload-placement/launches.md#failures). If this happens often, using that result would save hours of work.
+1. **Should a new run of a workflow use the result of a launch that the failed run had started?** RFC 0005 says no [for the first version](../../../../rfcs/0005-workload-placement/launches.md#a-failed-calling-workflow). The new run waits for the end of that launch and starts another one, and people can still read the first result. If this happens often, using that result would save hours of work.
 2. **Does a review wait for the checks?** The proposal is yes. An agent then never judges a head that a program would refuse, but each pull takes longer by the time of its checks.
