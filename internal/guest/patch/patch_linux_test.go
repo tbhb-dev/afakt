@@ -588,6 +588,62 @@ func TestFrom(t *testing.T) {
 	}
 }
 
+// wrapGit has a shell run first before each Git that the test starts.
+func wrapGit(t *testing.T, first string) {
+	t.Helper()
+
+	program, err := exec.LookPath("git")
+	must(t, err)
+
+	folder := t.TempDir()
+	path := filepath.Join(folder, "git")
+	must(t, os.WriteFile(path, []byte("#!/bin/sh\n"+first+"\nexec "+program+" \"$@\"\n"), 0o600))
+	chmod(t, path, 0o700)
+	t.Setenv("PATH", folder+":"+os.Getenv("PATH"))
+}
+
+// Property: when the time is over while Git looks for the commit, no other Git
+// starts, and the commit isn't the reason. Without a submodule, no Git starts
+// that changes nothing in the index.
+func TestSteps(t *testing.T) {
+	repo := newWorkspace(t)
+	repo.write("a", "changed\n")
+
+	calls := filepath.Join(t.TempDir(), "calls")
+	slow := filepath.Join(filepath.Dir(calls), "slow")
+
+	// The name of the command follows two settings.
+	wrapGit(t, `echo "$5" >>`+calls+`; [ "$5" != cat-file ] || [ ! -e `+slow+` ] || exec sleep 60`)
+
+	_, err := repo.source.Write(context.Background(), repo.from, io.Discard)
+	must(t, err)
+
+	steps, err := os.ReadFile(calls) //nolint:gosec // The test's own file.
+	must(t, err)
+
+	const want = "init cat-file read-tree ls-files ls-files add ls-files ls-files diff"
+	if got := strings.Join(strings.Fields(string(steps)), " "); got != want {
+		t.Errorf("Git ran %s, want %s", got, want)
+	}
+
+	must(t, errors.Join(os.Remove(calls), os.WriteFile(slow, nil, 0o600)))
+
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+
+	_, err = repo.source.Write(ctx, repo.from, io.Discard)
+	if !errors.Is(err, context.DeadlineExceeded) || errors.Is(err, patch.ErrBadFrom) {
+		t.Errorf("got %v", err)
+	}
+
+	steps, err = os.ReadFile(calls) //nolint:gosec // As above.
+	if err != nil || string(steps) != "init\ncat-file\n" {
+		t.Errorf("Git ran %q, %v", steps, err)
+	}
+
+	repo.clean()
+}
+
 // Property: a patch from the one pack of a copied repository is whole, also for
 // a Git that sees another owner everywhere, as root does in a workspace.
 func TestPackOfAnotherOwner(t *testing.T) {
@@ -600,16 +656,9 @@ func TestPackOfAnotherOwner(t *testing.T) {
 		t.Fatalf("objects outside the pack: %q, %v", loose, err)
 	}
 
-	real, err := exec.LookPath("git")
-	must(t, err)
-
-	folder := t.TempDir()
-	script := "#!/bin/sh\nGIT_TEST_ASSUME_DIFFERENT_OWNER=1 exec " + real + " \"$@\"\n"
-	must(t, os.WriteFile(filepath.Join(folder, "git"), []byte(script), 0o600))
-	chmod(t, filepath.Join(folder, "git"), 0o700)
-
 	path := os.Getenv("PATH")
-	t.Setenv("PATH", folder+":"+path)
+
+	wrapGit(t, "export GIT_TEST_ASSUME_DIFFERENT_OWNER=1")
 	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull) // It could trust every folder.
 
 	_, err = run(t, repo.source.Workspace, "status")
