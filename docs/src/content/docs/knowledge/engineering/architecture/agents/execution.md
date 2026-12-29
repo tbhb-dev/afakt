@@ -151,7 +151,7 @@ Each change of a launch's state commits in one transaction with an agent launch 
 
 ### A repository
 
-For a launch on a repository, the agents layer first gets a workspace from the workspaces layer, made from one commit of the repository. Then it requests a workload with that workspace, and records the workspace's ID with the launch. Nothing in a workspace's record points back. The agent profile can set a lower limit for the time that a request names (proposed).
+For a launch on a repository, the agents layer first gets a workspace from the workspaces layer, made from one commit of the repository. Then it requests a workload with that workspace, and records the workspace's ID with the launch. Nothing in a workspace's record points back. Each request can bring its own time limit, and the agent profile a lower one (proposed).
 
 These steps are the same for an agent that works on one task alone, and for one that a client controls through the Agent Client Protocol:
 
