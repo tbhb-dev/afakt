@@ -99,7 +99,7 @@ const below = (path: string) => sections.filter(section => section.path.startsWi
                 </div>
                 <p class="muted">
                   <span class="part" data-best hidden>{row.part ?? capital(title)}</span>
-                  {row.facts.map(fact => <span class="fact">{fact}</span>)}
+                  {row.facts.map(fact => <span>{fact}</span>)}
                 </p>
               </li>
             ))}
@@ -249,12 +249,10 @@ const below = (path: string) => sections.filter(section => section.path.startsWi
   li .muted { display: flex; flex-wrap: wrap; align-items: center; gap: var(--afakt-docs-content-title-gap); }
   .line { display: flex; justify-content: space-between; align-items: start; gap: var(--afakt-docs-content-title-gap); }
   .line .page-status-badge { flex: none; }
-  .part { color: var(--afakt-docs-text-default); }
-  .fact { padding-inline: var(--afakt-docs-popover-gap); border: var(--afakt-docs-stroke-rule) solid var(--sl-color-hairline); border-radius: var(--afakt-docs-shape-control); }
   .count { display: flex; justify-content: space-between; align-items: center; gap: var(--afakt-docs-content-title-gap); margin-block-start: var(--afakt-docs-content-gap-y); }
   .count p { margin: 0; }
   button { min-block-size: var(--afakt-target-pointer); }
-  .catalog :global(::highlight(catalog-match)) { background-color: Mark; color: MarkText; }
+  .catalog :global(::highlight(catalog-match)) { background-color: var(--afakt-docs-nav-item-current-bg); }
   h2 { font: var(--afakt-docs-text-h2); }
   h3 { font: var(--afakt-docs-text-h3); }
   h4 { font: var(--afakt-docs-text-h4); }
