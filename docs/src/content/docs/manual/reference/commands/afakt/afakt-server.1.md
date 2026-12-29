@@ -34,7 +34,7 @@ afakt server start [OPTION...]
 
 ## Description
 
-`afakt server` on its own does the same as [`afakt server start`](afakt-server-start.1.md) and takes the same options. On `SIGHUP`, the server stops at the first moment without a request.
+`afakt server` on its own does the same as [`afakt server start`](afakt-server-start.1.md) and takes the same options. On `SIGHUP`, the server stops at the first moment without a counted API or model request.
 
 ## Commands
 

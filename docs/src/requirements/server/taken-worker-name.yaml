@@ -5,7 +5,7 @@ tags:
 x-afakt-id: 01mb0k2mm4egsbm7hnwzx5pdfs
 x-afakt-requirement-status: draft
 x-afakt-ears:
-  if: a worker tries to register or change its name with a report that gives the name of another registered worker
+  if: a worker's first report or a newer report gives the name of another registered worker
   system: server
   shall: refuse the report and leave both workers unchanged
 x-afakt-reason: A person who looks up a worker by name needs to know which computer has that name.
