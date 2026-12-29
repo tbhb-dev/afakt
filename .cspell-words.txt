@@ -419,7 +419,6 @@ msgfile
 mshv
 msvc
 MSYS
-multiarch
 multitenancy
 mutmut
 nakedret

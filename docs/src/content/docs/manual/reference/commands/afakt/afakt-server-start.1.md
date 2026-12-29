@@ -141,7 +141,7 @@ The `afakt workload` commands run workloads on this computer with `--local`. The
 `repository`
 : Optional: an object with the strings `folder`, the absolute path of a Git repository on the server's computer, and `commit`, the whole ID of one of its commits. The agent then starts in a checkout of that commit. All files of the commit go into the workload, without its history, the repository's settings, uncommitted changes, and the files of submodules. Leave the folder and the commit in place until the agent runs, because the worker fetches them only when it starts the launch. If they're gone by then, the launch fails with `repository-unavailable`. It also fails like that if the server restarts before the worker has fetched them, because the server keeps the folder and the commit only in memory.
 
-**No image qualifies for a list yet.** Until afakt has tested the hook in a workload with that image, a request with a list, even `[]`, gets status 400 with `harness_settings.allowed_commands` in `errors[].field`. Leave the list out to start a launch.
+**A list needs an image that afakt has tested.** Each release knows the digests of the images whose hook passed the tests in a workload, so far only for `arm64`. Give the digest of the `arm64` image, and not the one of the index for both CPU types. With any other digest, a request with a list, even `[]`, gets status 400 with `harness_settings.allowed_commands` in `errors[].field`. Leave the list out to start a launch with that image.
 
 Update the workers first, then the server. To go back, change the server first, then the workers. An [older worker](../../../../knowledge/engineering/faults/worker-older-than-server.md) can miss a restriction.
 
