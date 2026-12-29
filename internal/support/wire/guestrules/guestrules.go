@@ -10,6 +10,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"path"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -17,9 +18,18 @@ import (
 	"go.tbhb.dev/afakt/internal/support/wire"
 )
 
-// maxCertificate is the schema's limit on ca_certificate. The validator would
-// quote a longer one.
-const maxCertificate = 8192
+const (
+	// maxCertificate is the schema's limit on ca_certificate. The validator would
+	// quote a longer one.
+	maxCertificate = 8192
+	// maxBundle is the schema's limit on the size of a checkout's bundle.
+	maxBundle = 512 << 20
+	// The hexadecimal digits of a whole object ID of each format.
+	sha1Digits, sha256Digits = 40, 64
+)
+
+// taskID is the schema's pattern of a task's id, which also names files.
+var taskID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
 
 var (
 	errTarget = errors.New("signal names one of container and task_id")
@@ -33,6 +43,10 @@ var (
 	errStatus = errors.New("truncated has only missed_bytes")
 	errNoMiss = errors.New("exit has no missed_bytes")
 	errCA     = errors.New("ca_certificate isn't just one PEM certificate of an authority")
+	errID     = errors.New("id isn't a task's id")
+	errFormat = errors.New("format isn't sha1 or sha256")
+	errCommit = errors.New("commit isn't a whole object ID of its format")
+	errSize   = errors.New("size is out of range")
 )
 
 var errTtyStdin = errors.New("tty requires stdin")
@@ -139,6 +153,27 @@ func Exec(params guestv1.ExecParams) error {
 		value(params.Command.Env),
 		[]string{value(params.Command.Dir)},
 	)
+}
+
+// WorkspaceCheckout checks the limits of each field, which a guest has no schema
+// validator for. A missing one has its zero value, which is refused too.
+func WorkspaceCheckout(params guestv1.WorkspaceCheckoutParams) error {
+	digits := map[guestv1.ObjectFormat]int{
+		guestv1.ObjectFormatSha1: sha1Digits, guestv1.ObjectFormatSha256: sha256Digits,
+	}[params.Format]
+
+	switch {
+	case !taskID.MatchString(params.Id):
+		return invalid(errID)
+	case digits == 0:
+		return invalid(errFormat)
+	case len(params.Commit) != digits || strings.Trim(params.Commit, "0123456789abcdef") != "":
+		return invalid(errCommit)
+	case params.Size < 1 || params.Size > maxBundle:
+		return invalid(errSize)
+	}
+
+	return tunnel(&params.Tunnel)
 }
 
 // Attach checks the streams.

@@ -8,8 +8,6 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"strings"
-	"time"
 
 	serverv1 "go.tbhb.dev/afakt/api/server/v1"
 	"go.tbhb.dev/afakt/internal/domain/typeid"
@@ -75,19 +73,7 @@ func (s *Server) getWorkloadStart(checker *wirecheck.Checker) secretHandler {
 			return 0, nil, &profileError{"read workload start " + identifier, "", err}
 		}
 
-		view := serverv1.WorkloadStart{
-			Id:             start.ID,
-			WorkloadId:     start.WorkloadID,
-			CreatedAt:      start.CreatedAt.UTC().Format(time.RFC3339Nano),
-			Command:        nil,
-			ActiveDeadline: nil,
-			Exclusive:      start.Exclusive,
-			ExclusiveText:  start.ExclusiveText,
-		}
-		if start.ActiveDeadline > 0 {
-			deadline := strings.Replace(start.ActiveDeadline.String(), "h0m0s", "h", 1)
-			view.ActiveDeadline = &deadline
-		}
+		view := startView(start)
 
 		// Check the original values before a typed decode can turn null into "".
 		var command any

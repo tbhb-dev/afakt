@@ -14,7 +14,6 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"go.tbhb.dev/afakt/internal/domain/llmprofile"
 	"go.tbhb.dev/afakt/internal/domain/typeid"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
@@ -60,23 +59,18 @@ func (e *FieldError) Error() string { return string(ErrInvalidLaunch) + ": " + e
 
 func (e *FieldError) Unwrap() error { return ErrInvalidLaunch }
 
-const (
-	maxPrompt = 256 << 10 // Bytes. Temporal keeps up to 2 MiB, and JSON can make 6 of one.
-	// agy cuts a longer message at about 191,500 bytes, and still reports success.
-	maxAgyPrompt = 184 << 10
-	// maxFieldName is how many bytes of an unknown field's name an error repeats.
-	maxFieldName = 64
-)
+// maxFieldName is how many bytes of an unknown field's name an error repeats.
+const maxFieldName = 64
 
-var (
-	imageDigest = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
-	// A model's name can be left out, and can't start like an option of a command.
-	modelName = regexp.MustCompile(`^([A-Za-z0-9][A-Za-z0-9._:/\[\]-]{0,63})?$`)
-)
+var imageDigest = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
 
 // CommandImages returns the digests tested with the command hook in a workload.
 func CommandImages() []string {
-	return []string{}
+	return []string{
+		// The arm64 manifest of afakt-workload-agents v0.1.0-dev.8462_77d2579. Its index isn't
+		// here, because that would let in the image for amd64, which hasn't passed the tests.
+		"sha256:578f28ba0712493b2eaa7f4c2cc9d13d87b63d98cab9ad8442f63de961f59452",
+	}
 }
 
 // AllowedCommandsField names the list in a request and in a stored launch.
@@ -185,13 +179,17 @@ func unknownField(data []byte, options jsontext.Options) string {
 
 // CommandList returns the JSON for the hook, or nothing without a list.
 func (l Launch) CommandList() string {
-	if l.HarnessSettings.AllowedCommands == nil {
+	return commandList(l.HarnessSettings.AllowedCommands)
+}
+
+func commandList(list []AllowedCommand) string {
+	if list == nil {
 		return ""
 	}
 
-	data, err := json.Marshal(l.HarnessSettings.AllowedCommands)
+	data, err := json.Marshal(list)
 	if err != nil {
-		return "" // ParseAllowedCommands refuses this in Validate.
+		return "" // ParseAllowedCommands refuses this.
 	}
 
 	return string(data)
@@ -216,22 +214,26 @@ type Result struct {
 // doesn't repeat what's in a field.
 func (l Launch) Validate() error {
 	launchID, idErr := typeid.Parse("agent_launch", l.LaunchID)
-	profile, profileErr := llmprofile.ParseRef(l.LLMProfile)
-	provider := providerOf(l.Harness)
 
-	for _, field := range []struct {
-		valid bool
-		name  string
-	}{
+	err := firstInvalid([]fieldCheck{
 		// First: an older afakt can't tell what the rest means.
 		{l.invalidField == "", l.invalidField},
 		{idErr == nil && launchID == l.LaunchID, "launch_id"},
 		{workload.ValidWorkerName(l.Worker), "worker name"},
-		{provider != "", "harness"},
-		{profileErr == nil && profile.Provider == provider, "llm_profile"},
-		{modelName.MatchString(l.Model), "model"},
-		{slices.Contains([]string{"", "low", "medium", "high", "xhigh", "max"}, l.Effort), "effort"},
-		{l.validCommands(), AllowedCommandsField},
+	})
+	if err != nil {
+		return err
+	}
+
+	err = ValidateExecutionSettings(ExecutionSettings{
+		Harness: l.Harness, LLMProfile: l.LLMProfile, Model: l.Model, Effort: l.Effort,
+		AllowedCommands: l.HarnessSettings.AllowedCommands,
+	})
+	if err != nil {
+		return err
+	}
+
+	err = firstInvalid([]fieldCheck{
 		{imageDigest.MatchString(l.ImageDigest), "image_digest"},
 		{
 			l.RepositoryCommit == "" || workload.CommitFormat(l.RepositoryCommit) != "",
@@ -242,53 +244,18 @@ func (l Launch) Validate() error {
 				!strings.ContainsRune(l.Prompt, 0),
 			"prompt",
 		},
-		{l.TimeLimitSeconds >= MinTimeLimit && l.TimeLimitSeconds <= MaxTimeLimit, "time_limit_seconds"},
-	} {
-		if !field.valid {
-			return &FieldError{Field: field.name}
-		}
+		{
+			l.TimeLimitSeconds >= MinTimeLimit && l.TimeLimitSeconds <= MaxTimeLimit,
+			"time_limit_seconds",
+		},
+	})
+	if err != nil {
+		return err
 	}
 
-	if len(l.Prompt) > l.promptLimit() {
+	if len(l.Prompt) > promptLimit(l.Harness) {
 		return ErrPromptTooLarge
 	}
 
 	return nil
-}
-
-func (l Launch) promptLimit() int {
-	if l.Harness == Agy {
-		return maxAgyPrompt
-	}
-
-	return maxPrompt
-}
-
-func (l Launch) validCommands() bool {
-	if l.HarnessSettings.AllowedCommands == nil {
-		return true
-	}
-
-	if l.Harness == Agy {
-		return false // Nothing enforces a list in agy.
-	}
-
-	_, err := ParseAllowedCommands(l.CommandList())
-
-	return err == nil
-}
-
-// providerOf returns the LLM provider that a harness needs, or nothing for a harness
-// that no launch can run.
-func providerOf(harness string) llmprofile.Provider {
-	switch harness {
-	case Claude:
-		return llmprofile.ClaudeCode
-	case Codex:
-		return llmprofile.Codex
-	case Agy:
-		return llmprofile.Agy
-	default:
-		return ""
-	}
 }

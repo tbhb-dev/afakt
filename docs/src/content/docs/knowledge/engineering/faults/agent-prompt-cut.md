@@ -22,6 +22,8 @@ x-afakt-relations:
 x-afakt-code:
   - file: internal/domain/agent/launch.go
     names: [Validate]
+  - file: internal/domain/agent/settings.go
+    names: [promptLimit]
   - file: internal/app/agent/agy.go
     names: [agyInput]
 ---

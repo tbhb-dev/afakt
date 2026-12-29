@@ -46,7 +46,7 @@ A call can end in more than one way, such as a refusal or a dry run. Each of the
 | **Does nothing** | None | | |
 | **Refuses** | One | Effect first | It's refused anyway |
 | **`after`**: ends something that runs or is valid, or finds out what has happened already | One | Effect first | It has happened anyway |
-| **`change`**: only changes rows in the server's database | One | Together | Neither happens |
+| **`change`**: only changes rows in the server's database | One. A long list can have [more than one part](#limits), each in a record of its own | Together | Neither happens |
 | **`hand-over`**: gives somebody a right or a value, or shows private content. There's no result to wait for | One | Record first | It fails with `audit-unavailable` |
 | **`act`**: does something outside the database, and has a result later | An [intent and an outcome](record.md#intent-and-outcome) | Record first | The same. A missing outcome never holds anything up |
 
@@ -169,6 +169,7 @@ The same times count if the connection works and only the receipts are missing:
 | Records that the server keeps in memory while its database is down | 10,000, all from Effect first | An `audit.gap` |
 
 - **The largest record of a connection has about 6 KB.** It has a long path and a check for each claim. A record can't get much larger, because the guest's [information about a process](../workloads/process-identity.md#process-information) has a limit of its own.
+- **Some lists don't fit into one record.** [`audit.expire`](storage.md#expiry) and [`agents.delete`](actions.md#life-of-a-workload) divide theirs into parts, and write them in one transaction. Then the limit doesn't stop the action.
 - **The supervisor measures the file,** and doesn't rely on an average. In a [test](storage.md#growth), a connection with its lookup took 3.6 KB, so 10,000 of them need 36 MB. With the longest names and paths, a hostile guest fills the file sooner. Then only its own connections fail.
 - **The worker counts the 64 MiB with the disk that a workload needs,** so it doesn't start one without the room. Other programs can still fill the disk. The reserve is there for that.
 - **The server takes one batch from each supervisor, and then the next,** so a busy one doesn't delay the others.
