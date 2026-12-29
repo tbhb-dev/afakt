@@ -191,8 +191,9 @@ One transaction makes each change, and it checks the state before it writes:
 | `waiting` | `held` | Launcher | It isn't stopped | Scheduler |
 | `waiting` | `reserved` | Scheduler | It isn't stopped, and the worker still has the room. The reservation's number is one higher than the last of this workload | `AwaitPlacement` |
 | `reserved` | `withdrawn` | Server, the worker that can't take it, or a launcher through a hold | The number is the current one | `AwaitClaim`, and the worker through the next answer |
-| `withdrawn` | `waiting`, or `held` if it has a hold | Workload dispatcher, after it has terminated the runner | It isn't stopped | Scheduler |
+| `withdrawn` | `waiting`, or `held` if it has a hold | Workload dispatcher, once this number has no runner that's still open | It isn't stopped | Scheduler |
 | `reserved` | `claimed` | Worker | It isn't stopped. The number is the current one, and it belongs to this worker | `AwaitClaim` |
+| `reserved` | `ended` | Server, after the worker has sent a reason that [no worker can get past](#a-worker-that-cant-take-a-workload) | The number is the current one | `AwaitClaim` |
 | `claimed` | `ended` | See [the end](#the-end-of-a-start) | The number is the current one | `AwaitEnd` |
 | Any other | `ended` | Server | Somebody stopped it, or no registered worker fits anymore | The activity that waits at that moment |
 
@@ -221,16 +222,16 @@ A start that doesn't fit now stays on the list with the reason. The pass goes on
 
 ## From the reservation to the start
 
-1. The workload dispatcher waits in the activity `AwaitPlacement`. It ends with the worker and the number of the reservation.
+1. The workload dispatcher waits in the activity `AwaitPlacement`. It ends with the worker and the number of the reservation. A hold or a stop can be faster than the next step, so it can also end with `withdrawn` or `ended`.
 2. On the task queue of that worker, the dispatcher starts the workload runner with this number.
 3. The worker prepares the start. It checks the disk space and downloads the images that it doesn't have. Its reports have the start as `preparing` meanwhile, with the progress.
 4. It writes the number into the workload's folder and claims it on `link.sock`. Only after the answer does it create the virtual machine.
 5. Meanwhile, the dispatcher waits in `AwaitClaim`. That ends when the start is `claimed`, `withdrawn`, or already `ended`.
 6. After a claim, the dispatcher waits in `AwaitEnd` for the end of the start, and returns that to its caller.
 
-**After a withdrawal, the dispatcher first terminates the runner,** which Temporal does without the worker. Only then does it change the row back to `waiting`. The caller only sees that the workload still waits, because the dispatcher handles the second try by itself.
+**After a withdrawal, the dispatcher first makes sure that the runner has ended.** It terminates it, which Temporal does without the worker. A runner that never started, or that has already ended, is fine too. Only then does it change the row back to `waiting`, or to `held` if a launcher has set a hold. The caller only sees that the workload still waits, because the dispatcher handles the second try by itself.
 
-**After a claim, the runner no longer decides anything about the workload.** The dispatcher starts it with the parent close policy `ABANDON`. If the runner or the dispatcher fails, the workload goes on. Its end still comes from the worker. Only a stop in the answer to a report ends it.
+**After a claim, the runner no longer decides anything about the workload.** The dispatcher starts it with the parent close policy `ABANDON`. If the runner or the dispatcher fails, the workload goes on. The worker's program cleans up and sends the end, from the folders of its workloads, and the runner waits for that. Without a runner, it works the same way. To end the workload before that, somebody has to stop it, which the worker learns from the answer to a report.
 
 ### Restart of a worker
 
@@ -244,7 +245,7 @@ A start that doesn't fit now stays on the list with the reason. The pass goes on
 | Only the number and the answer to the claim | Makes sure that the old virtual machine is gone, and prepares the workload again under the same number |
 | Only the number and the marker | Reports `lost`, and never starts it again under this number |
 
-If the preparation fails three times, the start ends as failed with the last reason. Once the server has confirmed an end, the worker notes that in the folder. Its reports then leave out this start, even if the workload keeps its files.
+If the preparation after a claim fails three times, the start ends as failed with the last reason. Once the server has confirmed an end, the worker notes that in the folder. Its reports then leave out this start, even if the workload keeps its files.
 
 **A long wait doesn't fill the history in Temporal.** `AwaitPlacement`, `AwaitClaim`, and `AwaitEnd` send heartbeats while they wait in the server, and after a restart they read the current state from the row. Neither the heartbeats nor these retries add to the workflow's history, so a day of waiting has only the start and the end of an activity. A withdrawal does add to it. After 100 of them, the dispatcher starts over with an empty history, at a moment without an open child workflow.
 
@@ -257,7 +258,7 @@ If the preparation fails three times, the start ends as failed with the last rea
 
 `START` is the ID of the start, and `NUMBER` that of the reservation. At most one dispatcher is open for a start. Its reuse policy, `ALLOW_DUPLICATE_FAILED_ONLY`, permits another one after the last has failed or somebody has terminated it. A runner's ID never comes back.
 
-**A caller waits for the row.** If the server's check was faster, the caller's child can't start, because another workflow has its ID. The dispatcher can also fail and get a successor. In both cases, the caller goes on with `AwaitEnd` for the same start.
+**A caller depends on the row, and not on its child.** If the server's check was faster, the caller's child can't start, because another dispatcher already has its ID. `StartWorkload` and `StartAgain` then return the same IDs as always. A hold stays, and the caller goes on to its `Release` like after any other start. Only `Wait` waits for the end. It uses `AwaitEnd` if the child belongs to somebody else, or has failed and got a successor.
 
 ### Updates
 
@@ -269,7 +270,7 @@ Workflows that start workloads have steps of their own in their history. CI repl
 
 If the preparation in step 3 fails, the worker sends the reason instead of a claim. There are different kinds:
 
-- **It can never work,** for example because the registry says that the image doesn't exist. The start ends as failed with this reason. Another worker couldn't boot it either. The worker only sends the reason, and the choice between the two kinds is the server's.
+- **It can never work,** for example because the registry says that the image doesn't exist. In one transaction, the server ends the start as failed with this reason and frees the room. Another worker couldn't boot it either. A repeated message with the reason gets the same answer. The workload is then `terminated`, or `exited` if it has [files from an earlier boot](lifecycle.md). The worker only sends the reason, and the choice between the two kinds is the server's.
 - **It doesn't work here now,** because the disk is full, the registry doesn't answer, or an image exists only in the cache of another worker. The server withdraws the reservation and leaves this worker out for this start. Another worker that fits gets it in the next pass.
 
 The server lets the worker back in after a minute. If the same worker fails again for this start, the time doubles, up to 10 minutes. Without this rule, a worker with a full disk could win every pass, because it has the most room on paper.
@@ -326,8 +327,8 @@ The server can also run with everything in memory, for example to try it out. Th
 
 | Step | Contents | Needs |
 | --- | --- | --- |
-| 1. Workers | The table of workers, their reports on `link.sock`, and the commands of `afakt worker`. The server opens the socket on Linux too, and without the LLM gateway | Nothing |
-| 2. Split | [Everything goes into files](#data-that-has-to-stay) first. The embedded Temporal and the database do that on every system, and the embedded NATS gets JetStream, which is off today. Then the tables for workloads and starts, and the store for inputs and outputs. Next the Temporal worker in the server, the workload dispatcher, and the workload runner with the claim. It works on macOS and Linux from the start. From this step on, a workload keeps running through a restart of its worker. That needs the marker and the search through the folders, and also the adoption with an output that continues. A plain workload without an agent proves this step. Last come the tables for agents and their launches, `POST /agents`, and the agent dispatcher. The request still has the field `worker`, and the workload dispatcher writes the reservation for that one | 1 |
+| 1. Workers | The table of workers, their reports on `link.sock`, and the commands of `afakt worker`. The server opens the socket on Linux too, and without the LLM gateway. A worker on Linux reports, but gets its first work in step 2 | Nothing |
+| 2. Split | [New workflows](#the-split) for workloads and agents replace the one of `main` | 1 |
 | 3. Placement | The waiting list, the scheduler, and the exclusion of a worker. The field for the worker goes from the request | 1 and 2 |
 | 4. More than one workload on a worker | A higher number of `workloads`, and [what that needs](#more-than-one-workload-on-a-worker) | 3 |
 | 5. Launches from workflows | [A workflow starts an agent](../agents/execution.md#agents-in-a-workflow) and uses its result | 3, and also the prepared workspace, the patch, the export of drafts, and stored results |
@@ -338,6 +339,22 @@ The server can also run with everything in memory, for example to try it out. Th
 Steps 4 and 5 don't depend on each other. Because the claim is part of step 2, every worker of step 3 already has it.
 
 **Only step 6 completes an approved requirement.** [`worker-that-fits`](../../../../../../requirements/server/worker-that-fits.yaml) also covers a worker whose memory is full because of other programs. Until then, the scheduler knows only what workloads have reserved, and a full disk shows at the worker's check.
+
+### The split
+
+Step 2 works on macOS and Linux from the start, and comes in this order:
+
+1. **[Everything goes into files.](#data-that-has-to-stay)** The embedded Temporal and the database do that on every system. The embedded NATS gets JetStream, which is off today.
+2. **The tables for workloads and starts,** and the store for inputs and outputs.
+3. **The workload dispatcher and the workload runner,** with the claim, and the Temporal worker in the server. A plain workload without an agent proves this part.
+4. **A workload keeps running through a restart of its worker.** That needs the marker, the search through the folders, and the adoption with an output that continues. The supervisor enforces `active_deadline` by itself. On Linux, it gets [a systemd unit of its own](supervision.md).
+5. **The tables for agents and their launches,** `POST /agents`, and the agent dispatcher.
+
+**Until step 3, the caller names the worker,** and `AwaitPlacement` makes the reservation. It tries every five seconds, in the same transaction that the scheduler uses later, with the same check of the room. While an older start that's ready waits for the same worker, a newer one has to wait too. Otherwise, small workloads could keep passing a large one.
+
+**A workload can start in one commit of a repository.** The spec has the folder and the commit, as the request on `main` has them. The worker gets the commit from the server with the ID of the start, once it has claimed that start. Workspaces as objects come later.
+
+Step 2 has the start, the hold, the input, the stored output, the deadline, the stop, and the waits. Other [operations for launchers](launchers.md#operations) come when somebody needs them.
 
 ### More than one workload on a worker
 
