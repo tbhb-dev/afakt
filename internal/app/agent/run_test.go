@@ -306,7 +306,9 @@ func checkRepository(
 			var info workload.BundleInfo
 
 			info.Source = commit
-			if launchID != request.LaunchID || commit != request.RepositoryCommit {
+
+			asked := [2]string{launchID, commit}
+			if asked != [2]string{request.LaunchID, request.RepositoryCommit} {
 				t.Errorf("asked for %q of %q", commit, launchID)
 			}
 
@@ -314,8 +316,7 @@ func checkRepository(
 		},
 		Run: func(
 			_ context.Context, _ workload.LocalOptions, bundle *workload.BundleInfo,
-			data io.ReadSeeker, _ []string,
-			_ io.Reader, _, _ io.Writer,
+			data io.ReadSeeker, _ []string, _ io.Reader, _, _ io.Writer,
 		) (string, int, error) {
 			runs++
 
