@@ -72,7 +72,7 @@ The answer has a name and `true` or `false` for each check. The screen turns the
 | `temporal` | Temporal | No agent launch can start, and nobody can read a result | [A launch without an answer](../../engineering/faults/agent-launch-unacknowledged.md#what-to-do) |
 | `nats` | NATS | The server has lost its message bus. The help says when it comes back by itself, and what to save before a restart | [NATS is away](../../engineering/faults/nats-down.md#what-to-do) |
 | `socket` | Socket for commands | Commands such as `afakt llm profile create` can't get to the server | [Deleted files](../../engineering/faults/server-folder-deleted.md#what-to-do) |
-| `model_socket` | Socket for model requests | Agents in local workloads can't use their model | [The socket is missing](../../engineering/faults/model-socket-missing.md#what-to-do) |
+| `model_socket` | Socket for workloads and workers | New connections for model requests and repository downloads fail | [The socket is missing](../../engineering/faults/model-socket-missing.md#what-to-do) |
 
 - **A name that isn't in the answer** is a service or a file that this server doesn't check. The screen leaves it out, because that's no failure. A service inside the server and a database in memory have no check, because they stop together with the server.
 - **A name that isn't in this table** still shows up, as the server wrote it.
