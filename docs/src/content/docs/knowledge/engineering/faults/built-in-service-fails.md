@@ -74,9 +74,9 @@ It answers those requests with an error. It doesn't start the service again.
 
 1. If the disk is full, [free some space](mac-disk-full.md#what-to-do) and try again. A restart doesn't free any.
 2. If that doesn't help, read the results that you need, if the server still returns them. Without a folder for data, a restart deletes all agent launches in the built-in Temporal and [their results](agent-result-lost.md). With one, their history is in a file, but no test shows yet that a finished launch keeps its result.
-3. Before you go on: restart the workers of the built-in Temporal after the server, because no test shows yet that they go on without that. It ends the runs that they still have, so wait for those if Temporal still works.
+3. The workers of the built-in Temporal have to restart after the server, because no test shows yet that they go on without that. That ends what they run. [Check each worker for a running launch](../../../manual/reference/commands/afakt/afakt-worker-start.1.md#before-you-restart-a-worker) now, even if Temporal doesn't answer, because its agent can still be at work. Save its files, and wait until it ends.
 4. Restart the server.
-5. With the built-in Temporal, [restart the workers](../../../manual/reference/commands/afakt/afakt-worker-start.1.md#connecting-a-remote-mac-worker) with `temporal` and `namespace` from the server's log. The namespace is always `afakt`. The address is new if the server has no folder for data, or if another program has the port. With a Temporal service of your own, leave the workers alone.
+5. Follow [the steps for launches and workers](agent-result-lost.md#what-to-do) if the server uses the built-in Temporal. They start with another look at each worker. Leave the workers alone if you have a Temporal service of your own.
 
 ### Not built yet
 

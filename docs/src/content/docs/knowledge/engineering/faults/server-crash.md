@@ -1,7 +1,7 @@
 ---
 type: Fault
 title: The server process crashes
-description: The server's process ends, and the API and the jobs end with it.
+description: The server's process ends, and the API and the built-in services end with it.
 x-afakt-id: 01mafp26z0e48s4ypf8qzfcx8m
 x-afakt-fault-status: draft
 generated:
@@ -29,6 +29,8 @@ x-afakt-code:
     names: [Start]
   - file: internal/cmd/afakt/llm/profile/create/create.go
     names: [Run, load]
+  - file: internal/app/agent/repositories.go
+    names: [Repositories]
 ---
 
 # The server process crashes
@@ -43,7 +45,7 @@ By default, one process runs the API, the built-in Temporal, the message bus, an
 
 No API and no new agent launches until the server starts again. The [model requests of running agents](server-away-during-request.md) fail too. If the server is away for too long, an agent gives up, and afakt removes the workload of its launch with the files. Severity is 4, because people lose that work.
 
-The built-in Temporal keeps the history of the launches in the server's folder for data. No test has ended the server by force yet, so nobody knows if a crash loses a part of it. Without such a folder, a crash [loses all launches and their results](agent-result-lost.md). With a separate Temporal service, as in the Docker deployment, the launches stay.
+The built-in Temporal keeps the history of the launches in the server's folder for data. No test has ended the server by force yet, so nobody knows if a crash loses a part of it. Without such a folder, a crash [loses all launches and their results](agent-result-lost.md). With a separate Temporal service, as in the Docker deployment, the launches stay. But each restart, also after a normal stop, loses the repositories of the queued launches, because the server keeps only in memory which commit each one gets. When a worker takes such a launch, it fails with `repository-unavailable` before its agent starts. This comes from reading the code.
 
 A server with the built-in NATS and no folder for its data also leaves the temporary folder of NATS behind, as `afakt-nats-` and a number.
 
@@ -79,7 +81,7 @@ The process ends with a Go crash report. afakt doesn't start it again. In the Do
 
 1. Outside the Docker deployment, start the server again.
 2. If a command failed with `server-stopped`, do what its message says.
-3. If the server uses the built-in Temporal, follow [the steps after a restart](agent-result-lost.md#what-to-do) for its launches and workers.
+3. If the server uses the built-in Temporal, follow [the steps after a restart](agent-result-lost.md#what-to-do) for its launches and workers. They start with a check of each worker. An agent can still be at work after the crash, and a restart of its worker deletes its files.
 
 ### Not built yet
 

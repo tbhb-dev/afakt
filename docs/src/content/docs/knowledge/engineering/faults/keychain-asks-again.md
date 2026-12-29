@@ -81,7 +81,7 @@ curl --unix-socket ~/Library/Application\ Support/dev.afakt/run/server.sock \
 
 If the window names `afakt`, and you changed the program since the last time, choose **Always Allow**. With **Allow**, macOS asks again after the server's next start. For an `agy` or `codex` profile, expect that at the next [renewal of the sign-in](sign-in-not-renewed.md) too, because it reads the keychain again. If nobody answers then, model requests fail with `sign-in-not-renewed` once the access token has expired.
 
-Is the window gone? Wait a minute, and send the request again. That doesn't help a server without a desktop session, which needs a restart. With the built-in Temporal, a restart can also end a running agent launch. Without a folder for data, it [loses all launches and their results](agent-result-lost.md#what-to-do). Save the results that you need first. Then start the server again from a terminal on the Mac's desktop.
+Is the window gone? Wait a minute, and send the request again. That doesn't help a server without a desktop session, which needs a restart. With the built-in Temporal, a restart can also end a running agent launch. Without a folder for data, it [loses all launches and their results](agent-result-lost.md#what-to-do). Save the results that you need first. Then start the server again from a terminal on the Mac's desktop. With the built-in Temporal, follow [the steps for its launches and workers](agent-result-lost.md#what-to-do) after it.
 
 ### Not built yet
 
