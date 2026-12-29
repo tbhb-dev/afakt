@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -98,6 +99,7 @@ type stopProbe struct {
 	queue, sum string
 	openErr    error
 	waiting    chan struct{} // Closes once the worker waits for the slot.
+	waited     func()
 	dial       client.Options
 	poller     *fakePoller
 }
@@ -107,6 +109,7 @@ func newProbe(name string) *stopProbe {
 
 	probe.events, probe.name = make(chan string, 16), name
 	probe.waiting = make(chan struct{})
+	probe.waited = sync.OnceFunc(func() { close(probe.waiting) })
 	probe.poller = new(fakePoller)
 	probe.poller.events, probe.poller.started = probe.events, make(chan struct{})
 
@@ -123,7 +126,7 @@ func (p *stopProbe) Open(context.Context) error {
 func (p *stopProbe) Wait(ctx context.Context) error {
 	p.events <- "wait"
 
-	close(p.waiting)
+	p.waited()
 
 	if strings.HasPrefix(p.name, "held") {
 		<-ctx.Done()
@@ -208,7 +211,8 @@ func TestWorkerStop(t *testing.T) {
 			probe.openErr = errFakeOpen
 		}
 
-		ctx, cancel := context.WithCancel(t.Context())
+		// Without the deadline, a wait that keeps serve from running would hang this test.
+		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 		defer cancel()
 
 		var lines bytes.Buffer

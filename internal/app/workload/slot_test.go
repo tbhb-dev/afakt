@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"maps"
 	"slices"
@@ -28,7 +29,10 @@ const (
 	soon = 5 * time.Second
 )
 
-var errUnread, errNoFolder = errors.New("unreadable lock"), errors.New("no folder")
+var (
+	errUnread, errNoFolder = errors.New("unreadable lock"), errors.New("no folder")
+	errNoPermit            = errors.New("a waiting poll got no permit")
+)
 
 // fakeSlot stands in for the locks in the state folder.
 type fakeSlot struct {
@@ -217,6 +221,9 @@ type gateRun struct {
 	running bool
 }
 
+// gateEvent is one thing that happens to a gate, or to the locks of its slot.
+type gateEvent struct{ what, lock string }
+
 func (r *gateRun) poll(ctx context.Context) {
 	if r.waiting == 2 {
 		return
@@ -238,16 +245,12 @@ func (r *gateRun) release() {
 	}
 }
 
-func (r *gateRun) step(ctx context.Context, draw *rapid.T) {
-	name := rapid.SampledFrom([]string{"old", "own"}).Draw(draw, "lock")
-
-	switch rapid.SampledFrom([]string{
-		"hold", "free", "break", "mend", "poll", "launch", "end", "pass",
-	}).Draw(draw, "event") {
+func (r *gateRun) step(ctx context.Context, event gateEvent) {
+	switch event.what {
 	case "hold":
-		r.slot.set(func() { r.slot.held[name] = true })
+		r.slot.set(func() { r.slot.held[event.lock] = true })
 	case "free":
-		r.slot.set(func() { delete(r.slot.held, name) })
+		r.slot.set(func() { delete(r.slot.held, event.lock) })
 	case "break":
 		r.slot.set(func() { r.slot.unread = errUnread })
 	case "mend":
@@ -268,12 +271,12 @@ func (r *gateRun) step(ctx context.Context, draw *rapid.T) {
 
 // check is the safety of one moment: at most one permit, none while a lock was held, and
 // busy exactly while a launch runs or a lock is held.
-func (r *gateRun) check(ctx context.Context, draw *rapid.T) {
+func (r *gateRun) check(ctx context.Context) error {
 	synctest.Wait()
 
 	for len(r.granted) > 0 {
 		if free := <-r.granted; r.out || !free {
-			draw.Fatalf("a permit while one was out: %t, with free locks: %t", r.out, free)
+			return fmt.Errorf("a permit while one was out: %t, with free locks: %t", r.out, free)
 		}
 
 		r.out = true
@@ -281,8 +284,42 @@ func (r *gateRun) check(ctx context.Context, draw *rapid.T) {
 	}
 
 	if busy := r.gate.Busy(ctx); busy != (r.running || !r.slot.free()) {
-		draw.Fatalf("busy %t with a launch: %t, and free locks: %t", busy, r.running, r.slot.free())
+		return fmt.Errorf("busy %t with a launch: %t, and free locks: %t",
+			busy, r.running, r.slot.free())
 	}
+
+	return nil
+}
+
+// play runs the events, and then ends the last launch and frees every lock.
+func (r *gateRun) play(ctx context.Context, events []gateEvent) error {
+	for _, event := range events {
+		r.step(ctx, event)
+
+		err := r.check(ctx)
+		if err != nil {
+			return fmt.Errorf("after %+v: %w", event, err)
+		}
+	}
+
+	r.release()
+	r.slot.set(func() { clear(r.slot.held); r.slot.unread = nil })
+
+	err := r.check(ctx)
+	if err != nil {
+		return err
+	}
+
+	waiting := r.waiting
+
+	time.Sleep(soon)
+
+	err = r.check(ctx)
+	if err == nil && waiting > 0 && !r.out {
+		err = errNoPermit
+	}
+
+	return err
 }
 
 // Safety: over any order of polls, launches, ends and held locks, there are never two
@@ -292,7 +329,20 @@ func (r *gateRun) check(ctx context.Context, draw *rapid.T) {
 func TestGateOrders(t *testing.T) {
 	t.Parallel()
 
+	event := rapid.Custom(func(draw *rapid.T) gateEvent {
+		return gateEvent{
+			what: rapid.SampledFrom([]string{
+				"hold", "free", "break", "mend", "poll", "launch", "end", "pass",
+			}).Draw(draw, "what"),
+			lock: rapid.SampledFrom([]string{"old", "own"}).Draw(draw, "lock"),
+		}
+	})
+
 	rapid.Check(t, func(draw *rapid.T) {
+		events := rapid.SliceOfN(event, 1, 30).Draw(draw, "events")
+
+		var failed error
+
 		synctest.Test(t, func(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
@@ -302,24 +352,11 @@ func TestGateOrders(t *testing.T) {
 				slot: slot, gate: app.NewGate(slot, mac, slog.New(slog.DiscardHandler)),
 				granted: make(chan bool, 2), waiting: 0, out: false, running: false,
 			}
-
-			for range rapid.IntRange(1, 30).Draw(draw, "events") {
-				run.step(ctx, draw)
-				run.check(ctx, draw)
-			}
-
-			run.release()
-			slot.set(func() { clear(slot.held); slot.unread = nil })
-			run.check(ctx, draw)
-
-			waiting := run.waiting
-
-			time.Sleep(soon)
-			run.check(ctx, draw)
-
-			if waiting > 0 && !run.out {
-				draw.Fatal("a waiting poll got no permit")
-			}
+			failed = run.play(ctx, events)
 		})
+
+		if failed != nil {
+			draw.Fatal(failed)
+		}
 	})
 }
