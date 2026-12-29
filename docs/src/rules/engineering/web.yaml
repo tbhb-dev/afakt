@@ -2,6 +2,13 @@
 type: Rules
 title: Web
 description: Accessible and fast browser apps and static sites, served with safe headers.
+x-afakt-paths:
+  - web/
+  - design/
+  - docs/src/components/
+  - docs/src/pages/
+  - docs/astro.config.mjs
+  - internal/adapter/inbound/web/
 x-afakt-id: 01mamj1dr1es2awdde4051bajf
 x-afakt-rules-status: approved
 x-afakt-scope: "This standard applies to any web project in this repository, including React apps, static sites, Storybook, and documentation sites. Rules that name React, React Router, or Radix apply to browser apps. A static site without client-side routing follows the rest. An app whose browser code calls a same-origin backend for frontend also follows the [backend for frontend pattern](web-bff.yaml), which holds the session, token, and contract rules for that architecture. That pattern is one option, and an app without a backend follows this page alone. Localization doesn't apply yet: every page here is in English, and no project offers a second language. A project that adds one amends this page first."

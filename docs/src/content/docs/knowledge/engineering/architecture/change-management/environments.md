@@ -110,7 +110,7 @@ Often, files in a repository say how an environment should look, and a program s
 - **A question to the operator comes before the merge,** because the program doesn't wait for one afterward.
 - **The merge waits for its turn at the target,** like the start of an attempt. Otherwise, the program would apply the files while something else is under way there. A pull that's a step or a way back of the attempt at that target doesn't wait.
 - **For a new release, the change comes first.** One of its steps is a pull that edits the version. It needs a verdict, like any other pull.
-- **A hold on the target also keeps new pulls from merging.** A pull can still merge if it's for an incident, or if it's a step of a running attempt or of its way back.
+- **A hold on the target also keeps new pulls from merging.** A pull can still merge if it's for an incident and afakt [has saved the logs](../incident-management/workflows/incident/steps.md#evidence-before-a-step), or if it's a step of a running attempt or of its way back.
 - **The way back doesn't wait for a pull.** The program stops applying the files, and the earlier state comes back at once. A pull with its verdict then corrects the files, and the attempt isn't over before that.
 
 ## Changes to the same target

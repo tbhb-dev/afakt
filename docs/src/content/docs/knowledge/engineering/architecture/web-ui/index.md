@@ -2,6 +2,9 @@
 type: Index
 title: Web UI architecture
 description: The parts of afakt's web UI, how they get to the browser, and the order of the work.
+x-afakt-paths:
+  - web/
+  - internal/adapter/inbound/web/
 status: draft
 updated: "2026-12-28"
 tags: [afakt, web-ui, architecture]

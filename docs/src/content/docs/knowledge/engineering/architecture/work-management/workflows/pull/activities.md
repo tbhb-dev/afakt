@@ -33,7 +33,7 @@ This page lists what the [pull workflow](index.md) calls, what it waits for, and
 | `FreeTargets` | Frees the targets of a pull that hasn't merged, after afakt's check is back | They're free already, or belong to somebody else |
 | `ReturnFailure` | Stores the failure of a [pull of an attempt](index.md#pulls-of-an-attempt) with the step or the way back, for the attempt to read | It finds the failure for that head |
 | `CompareMerge` | Compares a merge with the conditions, and records what was missing | It finds its own result |
-| `OpenDefect` | Writes one `defect` for the findings that block a merged head, with their review as its origin. The item [waits for the operator's yes](../../origins.md#rights-of-each-origin), because that origin has no row of its own | It finds the `defect` of that review |
+| `OpenDefect` | Writes one `defect` for the findings that block a merged head, with their review as its origin. The item [needs the operator's yes](../../origins.md#rights-of-each-origin) only if its risk is `high`, or if the fix does more than repair what merged | It finds the `defect` of that review |
 
 ## Signals and waits
 
@@ -48,7 +48,7 @@ This page lists what the [pull workflow](index.md) calls, what it waits for, and
 | The merge queue | A wake after the merge | 1 hour |
 | A target branch that fails a check | A wake after it passes. The [work service](../index.md#a-failed-check-on-a-target-branch) has it repeated and repaired | 1 hour |
 | A target that somebody else has | A wake when it's free | 1 hour |
-| The end of a hold on a target | A wake after it | 1 day |
+| The end of a hold on a target, or the saved logs if the pull is for an incident | A wake after it | 1 day |
 | The attempt, after a failure of its pull | A wake after it has closed the pull | None |
 | The end of a draft | A wake after the change | 7 days |
 | An answer | A wake after it | 1 day |

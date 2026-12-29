@@ -2,6 +2,9 @@
 type: Rules
 title: Browser apps with a same-origin backend for frontend
 description: Session, token, contract, and error rules for a browser app whose server calls go through a same-origin backend for frontend.
+x-afakt-paths:
+  - web/
+  - internal/adapter/inbound/web/
 x-afakt-id: 01mamj1drfeqer2arnmhmek17b
 x-afakt-rules-status: approved
 x-afakt-scope: This standard applies to any web project in this repository whose browser code calls a server only through a backend for frontend (`BFF`) on the app's own origin, together with the `BFF` contract that this code calls. The `BFF` stores the session and every upstream credential, and browser code gets a typed client and a cookie. This standard adds to the [web standard](web.yaml), which still applies in full. It's one architecture, not the default. A static site doesn't follow this page, and neither does an app without its own backend.

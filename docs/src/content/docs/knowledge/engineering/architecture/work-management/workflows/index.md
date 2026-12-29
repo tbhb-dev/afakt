@@ -20,7 +20,7 @@ The [work model](../index.md) says which records there are. These pages say what
 | [Work item](work-item/index.md) | One item that isn't a goal | The item is `done` or `dropped` |
 | [Goal](goal/index.md) | One goal, with its children in view | The goal is `done` or `dropped` |
 | [Build](build/index.md) | One attempt at the code of an item, or at the fix of a pull | There's a head, or a reason why not |
-| [Pull](pull/index.md) | One pull | It's `closed`, or `merged` and judged |
+| [Pull](pull/index.md) | One pull | It's `closed`, or `merged` and judged, or somebody has removed its integration |
 | [Review](review/index.md) | One version of something | It has a verdict, or the version is out of date |
 | [Question](question/index.md) | One question | It has an answer, or nobody needs one any more |
 
@@ -43,11 +43,11 @@ Each kind of start has one starter, and no other workflow does it:
 | Start | Only starter | When |
 | --- | --- | --- |
 | Work item or goal workflow | The work service | An item opens, also when it opens again |
-| Pull workflow | The work service | A pull is there, whether the build workflow opened it or somebody on the forge did |
+| Pull workflow | The work service | A pull is there, whether the build workflow opened it or somebody on the forge did. Also when the approval of a merged one stops counting, and a release waits for it (proposed). None starts after somebody has removed its integration |
 | Question workflow | The work service | An agent or a workflow asks, or an answered question gets another answer |
 | Review of a work item or its plan | The work item workflow | A version needs a verdict |
 | Review of a goal or its plan | The goal workflow | A version needs a verdict |
-| Review of a head | The pull workflow | The head has passed its checks, or has merged without an approval |
+| Review of a head | The pull workflow | The head has passed its checks, or has merged and lacks an approval that counts |
 | Build of the kind `build` or `research` | The work item workflow | An approved item needs a pull that it doesn't have, or a report |
 | Build of the kind `fix` | The pull workflow | A verdict, a check, or a merge calls for one, and the pull [doesn't belong to an attempt](pull/index.md#pulls-of-an-attempt) |
 | Work of the kind `write`, `plan`, or `verify` | The workflow of the item, or of the goal | Its page says when |

@@ -66,7 +66,7 @@ Another release of the factory can contain the withdrawn one, such as an app wit
 
 ### An undone withdrawal
 
-A withdrawal can turn out to be a mistake. The operator can undo it, or a [change](../../../change-management/index.md) with its review. The release is `released` again, or `open` if no destination ever had it. With the next wake, this workflow starts in `offering`.
+A withdrawal can turn out to be a mistake. The operator can undo it, or a [change](../../../change-management/index.md) with its review. The release is `released` again, or `open` if no destination ever had it. In the same transaction, the warning of `WarnUsers` goes out of the notes. With the next wake, this workflow starts in `offering`.
 
 **Every verdict and every yes from before the withdrawal is void.** The release needs them again for each channel, and otherwise an undo would get around them.
 

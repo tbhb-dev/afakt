@@ -22,7 +22,7 @@ This workflow follows one [pull](../../pulls.md) from its first head to the merg
 | --- | --- |
 | Started by | The [work service](../index.md#who-starts-what), for each pull in a repository of a project. It doesn't matter who opened it |
 | ID | `pull/PULL`, with the ID of the pull's record and not its number on the forge |
-| Ends | With the pull `closed`, or `merged` and judged. If somebody opens it again, the next wake starts a new run |
+| Ends | With the pull `closed`, or `merged` and judged. If somebody opens it again, or a release [needs a new approval](#moves) of it, the next wake starts a new run. It also ends when somebody removes the integration, which the diagram leaves out |
 | Starts | Reviews of its heads, and builds of the kind `fix` |
 
 A pull without a work item takes the same way. Its reviewer compares it only with its own description.
@@ -35,7 +35,7 @@ These pages have the rest:
 
 ## States
 
-![An open pull starts in checking. A draft or a stranger's pull starts in draft, until it's ready or accepted. Once all checks have passed, reviewing follows. A failed check or a conflict leads to fixing, and so does the verdict `changes-requested`. After an approval, the pull is approved, until the forge has merged it. A changed item or plan leads from there back to reviewing, and a failed merge to fixing. From fixing, a new head or a repeated check goes to checking, and answers to the findings go to reviewing. If a merge failed for a reason outside the pull, fixing leads back to approved. If the forge merges the pull without an approval that counts, reviewing-merged comes before merged.](./states.d2)
+![An open pull starts in checking. A draft or a stranger's pull starts in draft, until it's ready or accepted. Once all checks have passed, reviewing follows. A failed check or a conflict leads to fixing, and so does the verdict `changes-requested`. After an approval, the pull is approved, until the forge has merged it. A changed item or plan leads from there back to reviewing, and a failed merge to fixing. From fixing, a new head or a repeated check goes to checking, and answers to the findings go to reviewing. If a merge failed for a reason outside the pull, fixing leads back to approved. If the forge merges the pull without an approval that counts, reviewing-merged comes before merged. A merged pull starts there again if its approval stops counting and a release waits for it.](./states.d2)
 
 | State | What happens |
 | --- | --- |
@@ -44,7 +44,7 @@ These pages have the rest:
 | `reviewing` | A [review](../review/index.md) judges the head |
 | `approved` | The verdict is there. The pull merges as soon as the [conditions](merges.md#conditions-for-the-merge) hold |
 | `fixing` | A [build](../build/index.md) of the kind `fix` runs with [the maker](../build/maker.md#the-maker) of the pull, or the person who wrote the pull works on it |
-| `reviewing-merged` | The forge has merged the pull without an approval that counts. A review judges the merged head afterward (proposed). Any state can lead there, and the diagram shows only the usual one |
+| `reviewing-merged` | The forge has merged the pull without an approval that counts, or the approval stopped counting later. A review judges the merged head afterward (proposed). Any state can lead there, and the diagram shows only the usual one |
 | `returned` | Only for a [pull of an attempt](#pulls-of-an-attempt). The attempt has the failure, and closes the pull. The diagram leaves this out |
 | `asking` | A [question](../question/index.md) is open. The diagram leaves this out, because each state can lead there |
 
@@ -56,6 +56,7 @@ These pages have the rest:
 | --- | --- | --- | --- |
 | Start | The pull is open | `checking` | Switches on merging by the forge, if it isn't yet |
 | Start | It's a draft, or a stranger's | `draft` | Waits |
+| Start | It has merged, its approval has stopped counting since then, and a release waits for it (proposed) | `reviewing-merged` | Opens a review of the merged head |
 | `draft` | It's ready, and accepted if necessary | `checking` | The same as at the start |
 | `checking` | Each check that the merge needs has passed, apart from afakt's own | `reviewing` | Opens a review of this head, the items, and the plan |
 | `checking` | A check failed, or the head conflicts with the target branch | `fixing` | Looks for a [correction on the target branch](merges.md#a-check-that-was-wrong) first, and then starts a `fix` |
@@ -75,8 +76,9 @@ These pages have the rest:
 | `asking` | An answer is there | `fixing` | Starts a `fix` with the question and the answer among its inputs. The count of fixes starts again |
 | Any | The forge has merged it, and the approval of its head counts | `merged` | Runs `CompareMerge`, cancels a fix that runs, and ends |
 | Any | The forge has merged it without an approval that counts | `reviewing-merged` | Runs `CompareMerge`, and cancels a fix that runs. If this head has neither an open review nor a verdict that counts, opens a review without waiting for the checks |
-| `reviewing-merged` | The verdict is there | `merged` | Runs `OpenDefect` if a finding blocks, and ends |
+| `reviewing-merged` | The verdict is there | `merged` | Runs `OpenDefect` if a finding blocks, and ends. For a [release](../../../release-management/workflows/release/build-and-notes.md#proof-for-the-commits), the pull then counts as judged once that `defect` is `done`, or its repair has merged and only criteria about a release or an environment are still open |
 | Any | The pull closes on the forge | `closed` | Cancels the review or the fix that runs, and ends |
+| Any | Somebody [removed the integration](../../../project-management/integrations.md#open-questions) | The end | Cancels the review or the fix that runs. The pull keeps its last state |
 
 **A pull of an attempt [never goes to `fixing`](#pulls-of-an-attempt).**
 
