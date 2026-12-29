@@ -393,7 +393,7 @@
           "items": {"description": "A port.", "type": "integer", "minimum": 1, "maximum": 65535}
         },
         "restartPolicy": {
-          "description": "Replaces the policy of the workload. always on an init container makes a sidecar.",
+          "description": "Replaces the policy of the workload. Always on an init container makes a sidecar.",
           "type": "string",
           "enum": ["Never", "OnFailure", "Always"]
         },

@@ -82,7 +82,7 @@
               "enum": ["Strict", "Standard", "Privileged"]
             },
             "max": {
-              "description": "The highest level. Root needs standard or higher.",
+              "description": "The highest level. Root needs Standard or higher.",
               "type": "string",
               "enum": ["Strict", "Standard", "Privileged"]
             }
@@ -145,7 +145,7 @@
           "maximum": 10
         },
         "continuationPolicy": {
-          "description": "What a launch after a crash, a provider's limit, or an outage gets from the launches before it. session by default.",
+          "description": "What a launch after a crash, a provider's limit, or an outage gets from the launches before it. Session by default.",
           "type": "string",
           "enum": ["None", "Memory", "Session"]
         },
@@ -170,7 +170,7 @@
           "type": "string",
           "enum": ["Queued", "Running", "Blocked", "Succeeded", "Failed", "Cancelled", "TimedOut", "Lost", "Refused", "Terminating"]
         },
-        "reason": {"description": "Why, in kebab case.", "type": "string", "maxLength": 63},
+        "reason": {"description": "Why, in CamelCase.", "type": "string", "maxLength": 63},
         "agent": {"$ref": "#/$defs/AgentStatus"},
         "interruptions": {
           "description": "How often a crash interrupted it.",
@@ -263,7 +263,7 @@
           "pattern": "^([0-9]+(ms|s|m|h))+$"
         },
         "continuationPolicy": {
-          "description": "What a changed harness, provider, model, or effort gets from the launches before it. session by default.",
+          "description": "What a changed harness, provider, model, or effort gets from the launches before it. Session by default.",
           "type": "string",
           "enum": ["None", "Memory", "Session"]
         },
@@ -294,7 +294,7 @@
           "type": "string",
           "enum": ["Idle", "Working", "Blocked", "Lost", "Expired", "Terminating"]
         },
-        "reason": {"description": "Why, in kebab case.", "type": "string", "maxLength": 63},
+        "reason": {"description": "Why, in CamelCase.", "type": "string", "maxLength": 63},
         "agent": {"$ref": "#/$defs/AgentStatus"},
         "queuedMessages": {"description": "Messages that wait for a turn.", "type": "integer", "minimum": 0, "maximum": 9007199254740991},
         "conditions": {

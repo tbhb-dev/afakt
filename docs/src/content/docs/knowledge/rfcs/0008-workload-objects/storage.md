@@ -102,7 +102,7 @@ Each row compares a statement of the pages under `workspaces/` with this RFC.
 | The workspace's record has the home folder's image and the spec of the last workload | The workload has both |
 | `afakt workload delete` suspends the workspace | Without `--discard`, it lets the workspace go |
 | A save that isn't confirmed stops a suspend, and the next `start` repairs the disks | The next instance repairs them |
-| An attached workspace is `Lost` with its workload | The workload becomes `Blocked`, and a person decides. A workspace is `Lost` only if no copy exists |
+| An attached workspace is `lost` with its workload | The workload becomes `Blocked`, and a person decides. A workspace is `Lost` only if no copy exists |
 | A delete of a workspace deletes its data key | The same for its disk. A delete of a workload deletes the keys of its own disks |
 | One live workload for each workspace | One workload at a time for each workspace, and one instance at a time for each workload |
 | A resume may run on any hypervisor | Unchanged, for the next instance. Saved memory only works on the same one |
