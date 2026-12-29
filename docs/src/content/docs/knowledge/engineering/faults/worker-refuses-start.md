@@ -55,13 +55,13 @@ Keep free space on the worker's disk, and check the image reference before you u
 
 ## Detection
 
-None from the server's log. `GET` on the start shows it as `waiting` or `ended`, with `refusal`: the worker's name, the reason, such as `disk-full`, its text, and the number of failed tries. `retryAfter` says when the next try is due.
+None from the server's log. `GET` on the start shows it as `waiting` or `ended`, with `refusal`. That object has the worker's name, the reason (such as `disk-full`), the worker's text, and a count of failed tries. `retryAfter` says when the next try is due.
 
 ## Handling
 
 ### What afakt does
 
-The server frees the room. For a reason that another try can get past, it withdraws the reservation, and sets the next try a minute later, doubling with each failure up to ten minutes. A preparation that gets no further for two minutes counts the same way, with the reason `no-progress`.
+The server frees the room. For a reason that another try can get past, it withdraws the reservation and sets the next try a minute later. The delay doubles with each failure, up to ten minutes. A preparation that gets no further for two minutes counts the same way, with the reason `no-progress`.
 
 ### What to do
 

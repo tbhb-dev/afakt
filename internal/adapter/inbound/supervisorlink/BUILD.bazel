@@ -10,6 +10,7 @@ go_library(
     name = "supervisorlink",
     srcs = [
         "claim.go",
+        "input.go",
         "output.go",
         "preparation.go",
         "refusals.go",
@@ -39,6 +40,7 @@ go_test(
     srcs = [
         "claim_internal_test.go",
         "export_test.go",
+        "input_internal_test.go",
         "output_internal_test.go",
         "output_test.go",
         "preparation_internal_test.go",

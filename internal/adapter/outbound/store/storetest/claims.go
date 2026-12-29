@@ -40,6 +40,7 @@ func Claims(t *testing.T, first, second records.Store, database *sql.DB, postgre
 	checkPreparation(t, fixture)
 	checkRefusals(t, fixture)
 	checkStale(t, fixture)
+	checkClaimedInput(t, fixture)
 }
 
 // reservationLimit is the active deadline of a reserved start in these tests.

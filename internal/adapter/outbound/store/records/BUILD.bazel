@@ -16,6 +16,7 @@ go_library(
         "deployment.go",
         "ends.go",
         "id.go",
+        "input.go",
         "llmprofile.go",
         "lost.go",
         "migrate.go",

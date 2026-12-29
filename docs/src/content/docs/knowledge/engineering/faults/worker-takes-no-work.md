@@ -45,11 +45,11 @@ The start waits again, without a delay before its next try. The worker gets no f
 
 ## Cause
 
-The worker can reach the server's socket for reports, but not Temporal, or its program that takes work from the queue has stopped. Probability is 1, a guess.
+Reports go through the server's socket, and work comes through Temporal. Either the worker lost its connection to Temporal, or the part of its program that polls the queue has stopped. Probability is 1, a guess.
 
 ## Prevention
 
-Make sure that the worker's computer can reach Temporal.
+Keep the connection from the worker's computer to Temporal open.
 
 ## Detection
 
@@ -63,11 +63,11 @@ false (NotPolling)
 
 ### What afakt does
 
-Two minutes after the reservation, the server withdraws it and marks the worker. It asks Temporal when the worker last polled its queue, and removes the mark after a later poll. While Temporal doesn't answer, it marks and clears no worker.
+Two minutes after the reservation, the server withdraws it, and marks the worker. The mark stays until Temporal reports a later poll of the worker's queue, so an outage of Temporal leaves it in place.
 
 ### What to do
 
-Check the worker's connection to Temporal, and restart `afakt-worker` on that computer. The mark goes away by itself once the worker asks for work.
+Check the worker's connection to Temporal, and restart `afakt-worker` on that computer. The mark goes away by itself after the next poll.
 
 ### Not built yet
 

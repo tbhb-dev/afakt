@@ -17,6 +17,7 @@ go_library(
         "deployment.go",
         "doc.go",
         "ends.go",
+        "input.go",
         "late.go",
         "lifecycle.go",
         "llmprofiles.go",

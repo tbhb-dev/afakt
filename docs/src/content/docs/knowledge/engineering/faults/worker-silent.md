@@ -39,7 +39,7 @@ A worker has a reservation or a claimed start, and the server doesn't get its re
 
 ## Effect
 
-Before the claim, the start waits again, and nothing is lost. After the claim, the start keeps its room, and nobody else gets it, however long the silence lasts. Severity is 2, because it costs time and no work.
+Before the claim, the start waits again, before any command has run. After the claim, the start keeps its room for as long as the worker doesn't report. Severity is 2, because it costs time and no work.
 
 ## Cause
 
@@ -61,7 +61,7 @@ Every five seconds, the server with the database lock looks at the reservations 
 
 ### What to do
 
-Look at the worker's computer, and restart `afakt-worker` there. If that computer doesn't come back, run [`afakt worker remove NAME --force`](../../../manual/reference/commands/afakt/afakt-worker-remove.1.md), which marks its workloads as `lost`.
+Start by checking the worker's computer and restarting `afakt-worker` on it. For a computer that's lost, there's [`afakt worker remove NAME --force`](../../../manual/reference/commands/afakt/afakt-worker-remove.1.md). Each of its workloads is then `lost`.
 
 ### Not built yet
 

@@ -17,4 +17,6 @@ The [`afakt worker`](afakt-worker.md) program is the daemon for a worker. The ho
 
 A person sees the workers that nobody has removed with [`afakt worker list`](../../manual/reference/commands/afakt/afakt-worker-list.1.md): each one's labels, readiness, and last report. [`afakt worker remove`](../../manual/reference/commands/afakt/afakt-worker-remove.1.md) removes one that doesn't come back, which frees its name. While the server has workloads on it, that takes `--force`, which marks them as `lost`. A removed worker that still runs registers again as a new one, with another ID.
 
+A worker can also claim or refuse a reserved start, and one that reports but takes no work shows as `NotPolling`. No worker claims a start yet.
+
 afakt plans for each worker to enroll, even on the server's own machine, and to keep the server up to date on how much room it has.
