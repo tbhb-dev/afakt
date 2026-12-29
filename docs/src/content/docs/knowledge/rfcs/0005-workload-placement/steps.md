@@ -26,7 +26,7 @@ sidebar: {label: Order of work, order: 4}
 | Step | Contents | Needs |
 | --- | --- | --- |
 | 1. Workers | A new table with an object for each worker. A worker reports on `link.sock`. `afakt worker` has the commands `list`, `label`, `cordon`, `uncordon`, and `remove`. The server opens the socket on Linux too, and without the LLM gateway | Nothing |
-| 2. Split | A Temporal worker in the server, with the two dispatchers. The workload runner replaces `AgentLauncher` and `RunHarness` on the worker, and the adapters of the harnesses move to the server. From the [operations for launchers](launchers.md#operations), this needs `active_deadline`, `stop`, the outcome, and the stream to the main process. The launch request keeps the field `worker` | Nothing |
+| 2. Split | A Temporal worker in the server, with the two dispatchers. The workload runner replaces `AgentLauncher` and `RunHarness` on the worker, and [each part of `RunHarness`](#what-happens-to-runharness) gets its new place. The step also builds the [operations](launchers.md#operations) that a headless launch needs: `StartWorkload`, the stored input, the stored output, `active_deadline`, `stop`, and the outcome. The live stream comes with the first launches over the Agent Client Protocol. The launch request keeps the field `worker` | Nothing. On a Mac, `link.sock` is already there, and the worker already gets repositories through it |
 | 3. Placement | The waiting list, the scheduler, the reservations, and the claim. The launch request gets the field `workload` with a part of the spec, and loses the field `worker` | 1, 2, and a Temporal history that's still there after a restart of the server. Today, the built-in Temporal keeps it in memory |
 | 4. Launches from workflows | `ExecuteAgentLaunch`, and a first workflow that uses it for a build and a review of the result | 3 |
 | 5. Free memory | Workers also report the memory and disk space that are free, with the conditions `MemoryPressure` and `DiskPressure`. The scheduler compares with that | A trial of how to measure it on macOS, Linux, and Windows, and of the overhead of a virtual machine |
@@ -38,9 +38,29 @@ Nobody names a worker anymore after step 3, and that doesn't have to wait for th
 
 Preferences, closeness to a cached image, and quotas come when somebody needs them.
 
+## What happens to RunHarness
+
+Today, `RunHarness` and `Runner.Launch` do this work on the worker. After step 2, each part has one owner:
+
+| Part | Owner after step 2 |
+| --- | --- |
+| Check of the launch | Agent dispatcher |
+| Check that the launch is for this worker | Goes. The workload dispatcher uses the task queue of the worker in the request, and from step 3 on, the claim decides |
+| Command of the harness, image, and LLM profile | The agents layer writes them into the spec |
+| Prompt | The agents layer stores it. The workload runner reads it from the server and passes it on as the input |
+| Repository | The spec names it with its commit. The runner gets it from the server with the workload's ID. The route `/v1/agent-launches/{launch}/repository` goes, because the worker's connection must not know launches |
+| Heartbeat, boot, and removal with its check | Workload runner |
+| Time limit | Workload runner, as `active_deadline` |
+| Output | The runner sends it to the server while the process runs, up to a limit of the workload. The server stores it |
+| Meaning of the output, its limits in the result, and later the usage | Adapter of the harness, in an activity on the server |
+| Outcome | The runner says how the workload ended. The agent dispatcher makes the launch's outcome from that and the output |
+
+The files for `/input` and `/context`, the patch, and `/output` aren't on `main` yet. They come as `run_files` and from the workspaces layer, and never as part of the runner's knowledge about agents.
+
 ## Tests
 
 - **A lint rule** refuses an import of the agents layer in code of the workloads layer, and in the code of `afakt-worker`.
+- **A plain workload on a worker,** for example one that only prints a line, runs through the workload dispatcher without any code for agents.
 - **A workload without an agent** passes the same tests of waiting, placement, and failure as one with an agent.
 - **The scheduler is a function** from the list, the workers, and the reservations to new reservations. Tests with random input check that it never reserves more than a worker offers, that every need matches, and that a workload that could start isn't left behind.
 - **A busy worker beside a free one:** the next workload starts on the free one.

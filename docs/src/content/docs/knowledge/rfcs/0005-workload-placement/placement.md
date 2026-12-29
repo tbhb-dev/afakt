@@ -142,7 +142,7 @@ A workload that doesn't fit now stays in the list with the reason. The pass goes
 2. On the task queue of that worker, the workload dispatcher starts the workload runner.
 3. The worker checks that it can boot the workload. Then it claims the reservation with this number on `link.sock`, and boots only after the answer. Only the current number counts, and only from that worker.
 4. Meanwhile, the workload dispatcher waits in a second activity, `AwaitClaim`. It ends with a claim of this number, or with its withdrawal.
-5. After the end of the workload and its virtual machine, the worker gives the room back with the same number. It repeats this until the server answers.
+5. When nothing of the workload runs anymore, the worker gives the room back with the same number. It repeats this until the server answers.
 6. The runner ends with the exit code, or with the reason why there's none. The workload dispatcher returns that to its caller.
 
 Whoever started the workload doesn't notice if it had to wait for a second place.
