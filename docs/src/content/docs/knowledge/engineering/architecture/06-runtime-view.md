@@ -51,11 +51,19 @@ For reading, the owner calls `GET /api/v1/workloads/{id}/starts/{start}/output/{
 
 ## A claimed start
 
+### Entries in a report
+
 In each report on `link.sock`, a named worker can list the starts that it has. For each one, it gives the ID, the reservation number, and a phase: `preparing`, `starting`, `running`, or `ending`. After the main process has started, the entry also has that time. A list has at most 128 entries. If it's longer, the server refuses the whole report. Two more fields say whether the list is complete, and which control number the worker stored last. Today's workers send none of these.
 
 The server keeps the first time that it gets for a main process, and neither a later report nor an older one can move it. It accepts a report with a start that it doesn't know, or that belongs to another worker. The database has no column for the phase or for the progress of a preparation yet. No route claims a start yet.
 
+### Outcome and end
+
 Sometimes a worker knows how the main process ended, but can't confirm that the virtual machine is gone. It then posts the outcome to `/v1/starts/{id}/outcome`, with its own ID, run, and reservation number. The message has the exit code or the reason why there's none, the times, and for each output stream the size and whether something is missing. `GET` on the start shows the outcome at once. Because the virtual machine may still exist, the start stays `claimed` and keeps its room. A deadline, a stop, or a loss that the host saw counts in place of the guest's exit code. The first outcome stays, and a repeated message gets the same answer.
+
+Once the virtual machine is gone, the worker posts the end to `/v1/starts/{id}/end`. Beside what an outcome message has, it says whether a marker for the creation of the machine existed. In one transaction, the server closes both output streams and ends the start, which gives the room back. An outcome that's already stored stays. Otherwise, the end brings it. The server also compares each stream's stored bytes with the expected size. If some didn't arrive, the stream is `missing`, whatever the worker says.
+
+A late or repeated end doesn't change anything, so a newer start of the same workload keeps its room.
 
 ## Model request
 

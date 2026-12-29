@@ -21,6 +21,8 @@ type Records interface {
 type Starts interface {
 	// RecordOutcome stores how a main process ended. The start keeps its room.
 	RecordOutcome(ctx context.Context, report worker.OutcomeReport) error
+	// ConfirmEnd ends a start and gives its room back.
+	ConfirmEnd(ctx context.Context, report worker.EndReport) error
 }
 
 // Service takes reports on the server that holds the database lock.

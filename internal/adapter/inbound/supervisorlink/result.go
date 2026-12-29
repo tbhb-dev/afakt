@@ -134,6 +134,41 @@ func decodeOutcome(
 	return report, errors.Join(claimErr, resultErr) == nil
 }
 
+// end takes the end of a claimed start, after its virtual machine is gone.
+func end(log *slog.Logger, starts workers.Starts, timeout time.Duration) http.HandlerFunc {
+	route := claimRoute{log: log, timeout: timeout, refused: "end-not-accepted"}
+
+	return route.serve(starts != nil, func(start string, checker *wirecheck.Checker, raw []byte) (
+		worker.Claim, func(context.Context) error,
+	) {
+		report, valid := decodeEnd(start, checker, raw)
+		if !valid {
+			return report.Claim, nil
+		}
+
+		return report.Claim, func(ctx context.Context) error {
+			return starts.ConfirmEnd(ctx, report)
+		}
+	})
+}
+
+func decodeEnd(start string, checker *wirecheck.Checker, raw []byte) (worker.EndReport, bool) {
+	var report worker.EndReport
+
+	msg, err := wirecheck.Decode[serverv1.StartEndReport](checker, "StartEndReport", raw)
+	if err != nil {
+		return report, false
+	}
+
+	var claimErr, resultErr error
+
+	report.Claim, claimErr = decodeClaim(start, msg.Id, msg.Run, msg.Reservation)
+	report.Result, resultErr = decodeResult(msg.Result)
+	report.CreationMarker = msg.CreationMarker
+
+	return report, errors.Join(claimErr, resultErr) == nil
+}
+
 func decodeClaim(start, sender string, run, reservation int) (worker.Claim, error) {
 	startID, startErr := typeid.Parse("workload_start", start)
 	workerID, workerErr := typeid.Parse("worker", sender)

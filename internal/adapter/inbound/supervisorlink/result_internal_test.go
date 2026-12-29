@@ -28,7 +28,14 @@ const (
 // startsFake answers each message with err, and keeps what it got.
 type startsFake struct {
 	outcome worker.OutcomeReport
+	end     worker.EndReport
 	err     error
+}
+
+func (s *startsFake) ConfirmEnd(_ context.Context, report worker.EndReport) error {
+	s.end = report
+
+	return s.err
 }
 
 func (s *startsFake) RecordOutcome(_ context.Context, report worker.OutcomeReport) error {
@@ -132,4 +139,35 @@ func TestOutcomeRefusals(t *testing.T) {
 	if fake.outcome.StartID != "" {
 		t.Errorf("a refused message got through: %+v", fake.outcome)
 	}
+}
+
+// The end has what the outcome has, and says whether a marker for the creation
+// existed.
+func TestEndRoute(t *testing.T) {
+	t.Parallel()
+
+	const route = "POST /v1/starts/{id}/end"
+
+	body := strings.Replace(outcomeBody, `"run":3`, `"run":3,"creation_marker":true`, 1)
+	fake := new(startsFake)
+	post := func(body string) (int, string) {
+		return postTo(t, route, end(quiet(), fake, time.Minute), body)
+	}
+
+	code, answer := post(body)
+	if code != http.StatusOK || answer != "{}" || !fake.end.CreationMarker ||
+		fake.end.Reservation != 4 || fake.end.Result.Stdout.Size != 9 {
+		t.Errorf("got %d %s for %+v", code, answer, fake.end)
+	}
+
+	// An outcome isn't an end, and a sender without the claim gets another answer.
+
+	status, _ := post(outcomeBody)
+	assertRefusal(t, status)
+
+	fake.err = worker.ErrClaimRefused
+
+	checkRefused(t, http.StatusConflict, "end-not-accepted", func() (int, string) {
+		return post(body)
+	})
 }

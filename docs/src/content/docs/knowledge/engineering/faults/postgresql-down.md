@@ -32,9 +32,9 @@ x-afakt-code:
   - file: internal/bootstrap/server/server.go
     names: [lockCheckInterval]
   - file: internal/adapter/outbound/store/records/ends.go
-    names: [RecordOutcome, claimant]
+    names: [RecordOutcome, ConfirmEnd, claimant]
   - file: internal/adapter/inbound/supervisorlink/result.go
-    names: [outcome, refuseClaim]
+    names: [outcome, end, refuseClaim]
 ---
 
 # PostgreSQL goes away while the server runs

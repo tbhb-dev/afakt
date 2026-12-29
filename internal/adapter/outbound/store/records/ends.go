@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"time"
 
 	"go.tbhb.dev/afakt/internal/domain/worker"
 	"go.tbhb.dev/afakt/internal/domain/workload"
@@ -134,6 +135,95 @@ func (s Store) RecordOutcome(ctx context.Context, report worker.OutcomeReport) e
 
 		return expectOutput(ctx, transaction, start.key, report.Result)
 	})
+}
+
+// ConfirmEnd ends a claimed start in one transaction. It stores the outcome if
+// there's none yet, closes both output streams and ends the start, which gives
+// its room back. A repeated end changes nothing.
+func (s Store) ConfirmEnd(ctx context.Context, report worker.EndReport) error {
+	return s.claimant(ctx, report.Claim, func(transaction *sql.Tx, start claimedStart) error {
+		if start.state == workload.StartEnded {
+			return nil
+		}
+
+		if !start.hasOutcome {
+			err := s.writeResult(ctx, transaction, start.key, report.Result)
+			if err != nil {
+				return err
+			}
+		}
+
+		err := s.closeStreams(ctx, transaction, start.key, report.Result)
+		if err != nil {
+			return err
+		}
+
+		_, err = transaction.ExecContext(ctx, `UPDATE workload_starts SET state='ended',
+			ended_at=$2, had_creation_marker=$3, started_at=coalesce(started_at, $4),
+			finished_at=coalesce(finished_at, $5), revision=revision+1 WHERE id=$1`,
+			start.key, s.timeValue(time.Now()), report.CreationMarker,
+			s.timeValue(report.Result.StartedAt), s.timeValue(report.Result.FinishedAt))
+		if err != nil {
+			return fmt.Errorf("end the start: %w", err)
+		}
+
+		return nil
+	})
+}
+
+// closeStreams seals both output streams of a start that ends. It works out for
+// each whether something is missing, and doesn't take the worker's word that
+// nothing is.
+func (s Store) closeStreams(
+	ctx context.Context, transaction *sql.Tx, start string, result worker.Result,
+) error {
+	for stream, reported := range streams(result) {
+		var (
+			complete int64
+			expected sql.NullInt64
+			missing  bool
+		)
+
+		err := transaction.QueryRowContext(ctx, `SELECT complete_size, expected_size, is_missing
+			FROM workload_outputs WHERE start_id=$1 AND stream=$2`, start, string(stream)).
+			Scan(&complete, &expected, &missing)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("read output stream: %w", err)
+		}
+
+		// An earlier outcome can count more bytes than the end does.
+		size := max(expected.Int64, reported.Size)
+		gone := worker.MissingOutput(missing, reported.Missing, complete, size)
+
+		err = s.sealStream(ctx, transaction, start, stream, size, gone)
+		if err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+// sealStream takes no more of a stream, and records its expected size.
+func (s Store) sealStream(
+	ctx context.Context, transaction *sql.Tx, start string, stream workload.Stream,
+	expected any, missing bool,
+) error {
+	_, err := transaction.ExecContext(ctx, `INSERT INTO workload_outputs
+		(start_id, stream, complete_size, expected_size, is_missing, sealed_at)
+		VALUES ($1, $2, 0, $3, $4, $5) ON CONFLICT (start_id, stream) DO UPDATE SET
+		expected_size=excluded.expected_size, is_missing=excluded.is_missing,
+		sealed_at=excluded.sealed_at`,
+		start, string(stream), expected, missing, s.timeValue(time.Now()))
+	if err != nil {
+		return fmt.Errorf("seal output stream: %w", err)
+	}
+
+	if missing {
+		return markMissing(ctx, transaction, start, stream)
+	}
+
+	return nil
 }
 
 // writeResult stores the outcome of a locked start that has none, and each of

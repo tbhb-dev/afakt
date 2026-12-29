@@ -57,6 +57,24 @@ type OutcomeReport struct {
 	Result Result
 }
 
+// EndReport says that the virtual machine of a claimed start is gone.
+type EndReport struct {
+	Claim
+
+	Result Result
+	// CreationMarker says whether the worker had a marker for the creation of the
+	// virtual machine. Only this proves later that a command never ran.
+	CreationMarker bool
+}
+
+// MissingOutput says whether something of an output stream is gone for good at
+// the end of its start. previous and reported are what the server knew and what
+// the end says. complete is up to where the stream is stored, and expected is
+// the size that it should have.
+func MissingOutput(previous, reported bool, complete, expected int64) bool {
+	return previous || reported || complete < expected
+}
+
 // Verdict returns the outcome of a result, and the exit code that stands.
 func (r Result) Verdict() (string, *int) {
 	switch {

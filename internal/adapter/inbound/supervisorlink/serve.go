@@ -84,6 +84,7 @@ func serve(
 	}
 
 	mux.Handle("POST /v1/starts/{id}/outcome", opts.counting(outcome(log, starts, timeout)))
+	mux.Handle("POST /v1/starts/{id}/end", opts.counting(end(log, starts, timeout)))
 
 	server := &http.Server{ //nolint:exhaustruct_v5 // Go's defaults for the rest.
 		Handler:           mux,
