@@ -1,14 +1,14 @@
 ---
 type: Threat
-title: "Telemetry read by others (R13)"
+title: "Telemetry read by others (R5)"
 sidebar:
-  order: 13
+  order: 5
 description: "Somebody else gets the records that afakt sends to a collector, or the token for it."
 tags: [afakt, security, threat-model]
 status: draft
-updated: "2026-12-26"
+updated: "2026-12-28"
 x-afakt-id: 01map30ha1fvdszb5e6p9kbstr
-x-afakt-label: R13
+x-afakt-label: R5
 x-afakt-threat-severity: low
 x-afakt-threat-likelihood: unlikely
 x-afakt-threat-risk: low
@@ -16,23 +16,23 @@ x-afakt-layers: [L5]
 x-afakt-asi: [T9]
 x-afakt-relations:
   carried-out-by:
-    - ../actors/another-account.md
+    - ../actors/network-reader.md
 ---
 
-# Telemetry read by others (R13)
+# Telemetry read by others (R5)
 
 | Severity | Likelihood | Risk | Layers | Taxonomy | Actors |
 | --- | --- | --- | --- | --- | --- |
-| Low | `Unlikely` | Low | L5 | T9 | [TA4](../actors/another-account.md) |
+| Low | `Unlikely` | Low | L5 | T9 | [TA4](../actors/network-reader.md) |
 
 ## Attack
 
-This needs an address in `OTEL_EXPORTER_OTLP_ENDPOINT` that starts with `http://`. If the collector runs on the same computer, another account can listen on its port while it's down. It then gets the records and the token for the collector. On the way to another computer, anyone on the network can read them too.
+This needs an address in `OTEL_EXPORTER_OTLP_ENDPOINT` that starts with `http://` and leads to another computer. Anyone on the network between the two can read the records, and the token for the collector.
 
 ## Controls
 
-Telemetry is off by default, and a record has a fixed set of fields ([C19](../controls/telemetry-off-by-default.md)).
+Telemetry is off by default, and a record has a fixed set of fields ([C13](../controls/telemetry-off-by-default.md)).
 
 ## Residual
 
-With `http://`, `afakt` can't tell the user's collector from another program. A certificate in OpenTelemetry's variables turns on encryption for such an address too. Use an `https://` address if the collector needs a token. The records show which registries the user downloads from, and when.
+`afakt` accepts `http://` for any address. A certificate in OpenTelemetry's variables turns on encryption for such an address too. Use an `https://` address if the collector runs on another computer. The records show which registries the user downloads from, and when.

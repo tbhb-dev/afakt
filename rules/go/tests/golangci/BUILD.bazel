@@ -135,6 +135,8 @@ fixture_lint_test(
         FIXTURE + "/b:repo_files",
         FIXTURE + "/builds:repo_files",
         FIXTURE + "/builds/pure:repo_files",
+        FIXTURE + "/system:repo_files",
+        FIXTURE + "/system/tagged:repo_files",
         FIXTURE + "/targets:repo_files",
     ],
 )
@@ -257,6 +259,37 @@ expect_failure_test(
     name = "proof_builds_finding_count",
     pattern = "reported 6 issues in 3 linted targets",
     test = ":proof_builds",
+)
+
+# Lint for Windows what Linux leaves out: the findings in the files that only
+# Windows builds, and not the one in the shared file.
+fixture_lint_test(
+    name = "proof_system",
+    srcs = [
+        FIXTURE + "/system:system_test",
+        FIXTURE + "/system/tagged",
+    ],
+    linted_build = "linux/amd64/1",
+    platform = "@rules_go//go/toolchain:windows_amd64",
+    tags = PROOF_TAGS,
+)
+
+[
+    expect_failure_test(
+        name = "proof_system_{}_fails".format(name),
+        pattern = "{}.go:[0-9]+:11: Error return value of `os.Remove` is not checked".format(path),
+        test = ":proof_system",
+    )
+    for name, path in {
+        "build_line": "system/tagged/remove",
+        "file_name": "system/system_windows",
+    }.items()
+]
+
+expect_failure_test(
+    name = "proof_system_finding_count",
+    pattern = "reported 2 issues in 2 linted targets",
+    test = ":proof_system",
 )
 
 PROOF_REASONS = {

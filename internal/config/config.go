@@ -207,6 +207,9 @@ func (l Loader) loadFolders(
 		return err
 	}
 
+	// Before the default socket, which depends on the allowlist that wins.
+	overrideServer(&cfg.Server, lookup)
+
 	override, _ := lookup(assetsEnv)
 	assets := folders.Assets{File: cfg.Folders.Assets, Env: override}
 

@@ -17,3 +17,7 @@ x-afakt-verification:
     method: test
     level: part
     shows: The head of a pull has an approval, and then a criterion of its work item changes. The pull waits for a review again, without a new head.
+  in-the-merge-queue:
+    method: test
+    level: part
+    shows: A criterion changes while an approved pull is in the merge queue. The pull leaves the queue. If the forge merges it first, the operator gets a message that the merge had no approval.

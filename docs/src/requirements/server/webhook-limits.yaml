@@ -1,0 +1,28 @@
+---
+type: Requirement
+tags:
+  - events
+x-afakt-id: 01maykfpyhekwb1j37jmxdtkt1
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: more or larger webhooks arrive than the server's limits allow
+  system: server
+  shall: refuse the excess, and go on with its other work
+x-afakt-reason: Anybody can send requests to a public address, and the same server runs the agents.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/unattended-without-risk.yaml"
+    - "../../needs/keeps-running.yaml"
+x-afakt-verification:
+  slow-connections:
+    method: test
+    level: part
+    shows: The server's API still answers while a thousand clients each send one byte every second. Once they're gone, a webhook with a valid signature gets through.
+  without-signature:
+    method: test
+    level: part
+    shows: A hundred clients at once send large bodies with a wrong signature. The server's memory grows by less than 100 MiB, and its API still answers.
+  with-signature:
+    method: test
+    level: part
+    shows: Webhooks with a valid signature arrive at ten times the limit. The server refuses the excess, and readers still get the events about afakt's own records.

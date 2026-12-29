@@ -31,7 +31,6 @@ import (
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/app/watchdog"
 	"go.tbhb.dev/afakt/internal/domain/ownership"
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/driver/service"
 )
@@ -52,8 +51,8 @@ func signIn() string {
 // fakeClaude keeps the value that it gets, and hands the home of a check to the test.
 type fakeClaude func(home string)
 
-func (fakeClaude) Clean(value port.SecretValue) (port.SecretResult, error) {
-	var result port.SecretResult
+func (fakeClaude) Clean(value secret.Bytes) (secret.Result, error) {
+	var result secret.Result
 
 	result.Value = value
 
@@ -61,11 +60,11 @@ func (fakeClaude) Clean(value port.SecretValue) (port.SecretResult, error) {
 }
 
 func (f fakeClaude) Check(
-	_ context.Context, home string, _ port.SecretValue,
-) (port.SecretAccount, error) {
+	_ context.Context, home string, _ secret.Bytes,
+) (secret.Account, error) {
 	f(home)
 
-	return port.SecretAccount{Name: "", Expires: time.Time{}}, nil
+	return secret.Account{Name: "", Expires: time.Time{}}, nil
 }
 
 func (f fakeClaude) Prepare(_ context.Context, home string) (string, error) {
@@ -260,7 +259,7 @@ func checkRestart(
 	}
 
 	_, pulled := send("POST /api/v1/image-pulls", `{"reference":"latest"}`)
-	if !strings.Contains(pulled, secrets.ErrNoImageToken.Error()) {
+	if !strings.Contains(pulled, "image-token-missing") {
 		t.Errorf("a pull without a token for images: %s", pulled)
 	}
 
@@ -402,6 +401,8 @@ func TestSignInSurvivesRestart(t *testing.T) {
 	)
 
 	values, state := secretstoretest.NewFake(0), stateFolder(t)
+	// A group can write above the data folder, and the server still creates the secret.
+	requireOK(t, os.Chmod(filepath.Dir(state), 0o775)) // #nosec G302 -- A group writes above it.
 	send, stop := startSignIns(t, &logs, state, values, func(folder string) {
 		info, err := os.Stat(folder)
 		if err == nil {

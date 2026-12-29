@@ -47,8 +47,7 @@ func (SecretValue) MarshalText() ([]byte, error) { return []byte(mask), nil }
 
 // Secret shows prompt as it is, and returns what the person types or pastes, up to
 // 32 KiB. It shows nothing of the input, and drops line breaks and other control
-// characters, so a wrapped token is one value. The caller owns the value, and has
-// to clear it after use.
+// characters, so a wrapped token is one value. The caller owns the value.
 //
 // Ctrl+D ends the input. Enter ends it only after a paste that the terminal put
 // marks around, because without marks it can be a line break of the paste. So the
@@ -65,8 +64,7 @@ func (s *Session) Secret(ctx context.Context, prompt string) (SecretValue, error
 	return typed.result(s.run(ctx, prompt, typed.take))
 }
 
-// entry collects the text of a secret. Its value never moves in memory, so that no
-// copy is left behind.
+// entry collects the text of a secret, up to maxSecret bytes.
 type entry struct {
 	value   SecretValue
 	tooLong bool
@@ -108,11 +106,7 @@ func (e *entry) add(char byte) {
 // erase removes the last character, which can have several bytes.
 func (e *entry) erase() {
 	_, size := utf8.DecodeLastRune(e.value)
-	kept := len(e.value) - size
-
-	clear(e.value[kept:])
-
-	e.value = e.value[:kept]
+	e.value = e.value[:len(e.value)-size]
 }
 
 // check returns the error for a finished input that isn't a secret.
@@ -127,12 +121,9 @@ func (e *entry) check() error {
 	return nil
 }
 
-// result returns the value itself, or after an error of the prompt, clears all of
-// its memory.
+// result returns the value itself, or nil after an error of the prompt.
 func (e *entry) result(err error) (SecretValue, error) {
 	if err != nil {
-		clear(e.value[:cap(e.value)])
-
 		return nil, err
 	}
 

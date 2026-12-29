@@ -44,10 +44,5 @@ func killGroup(pid int) error {
 	return fmt.Errorf("kill process group %d: %w", pid, errors.ErrUnsupported)
 }
 
-// No caller checks Windows signatures yet.
-func signed(_ context.Context, path, _ string) (bool, error) {
-	return false, fmt.Errorf("check the signature of %q: %w", path, errors.ErrUnsupported)
-}
-
 // Windows has no state for a paused process.
 func paused(context.Context, int) bool { return false }

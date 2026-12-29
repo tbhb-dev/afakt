@@ -10,6 +10,7 @@ go_library(
     name = "agent",
     srcs = [
         "launch.go",
+        "limits.go",
         "outcome.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/domain/agent",
@@ -23,7 +24,15 @@ go_library(
 
 go_test(
     name = "agent_test",
-    srcs = ["launch_test.go"],
+    srcs = [
+        "launch_test.go",
+        "limits_test.go",
+    ],
+    # A failure then prints its seed, and no file that ends with the sandbox.
+    args = ["-rapid.nofailfile"],
     visibility = ["//internal/domain:__pkg__"],
-    deps = [":agent"],
+    deps = [
+        ":agent",
+        "//vendor/pgregory.net/rapid",
+    ],
 )

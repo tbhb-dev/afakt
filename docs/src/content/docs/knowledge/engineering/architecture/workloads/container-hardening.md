@@ -15,6 +15,13 @@ generated:
       at: "2026-12-23T06:34:53Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 15}
+x-afakt-relations:
+  describes:
+    - ../../../../../../systems/workload.yaml
+    - ../../../../../../requirements/workload/workspace-writable.yaml
+    - ../../../../../../constraints/landlock-no-addresses.yaml
+    - ../../../../../../constraints/landlock-single-ports.yaml
+    - ../../../../../../constraints/landlock-versions.yaml
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->

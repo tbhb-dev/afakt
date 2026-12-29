@@ -18,7 +18,6 @@ import (
 )
 
 const (
-	agentTimeout   = 5 * time.Minute
 	agentHeartbeat = 10 * time.Second
 	removalCheck   = 5 * time.Second
 )
@@ -65,7 +64,7 @@ func (a AgentHarness) RunHarness(
 		}()
 	}
 
-	work, cancel := context.WithTimeout(ctx, agentTimeout)
+	work, cancel := context.WithTimeout(ctx, launch.Limits(0).Work)
 	defer cancel()
 
 	result = a.Run(work, launch)

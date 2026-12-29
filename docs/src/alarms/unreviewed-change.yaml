@@ -1,0 +1,15 @@
+---
+type: Alarm
+title: Someone changed rights without a review
+description: Permissions or the definitions of alarms have changed, and no approved change explains it.
+tags:
+  - security
+x-afakt-id: 01mayj7w74fg2vmaesycrx7p6e
+x-afakt-alarm-status: draft
+x-afakt-alarm-level: now
+x-afakt-alarm-affects-users: false
+x-afakt-alarm-needs-person: Only the operator can say whether they made the change themselves.
+x-afakt-alarm-raised-by: server
+x-afakt-alarm-ends-when: the operator has confirmed or undone the change
+x-afakt-consequence: An attacker can give an agent more rights, or turn off the alarms about it.
+x-afakt-alarm-without-fault: It's something that a person or an agent did, and not a condition that afakt runs into.

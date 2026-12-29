@@ -190,6 +190,14 @@ def test_every_checkout_gives_up_on_a_slow_connection() -> None:
     assert [name for name, step in steps if step.get("env") != CHECKOUT_LIMIT] == []
 
 
+def test_the_last_job_fetches_only_its_action() -> None:
+    # Every other job has passed by then, and a slow checkout would lose them all.
+    checkout = step("conclusion", "Check out the repository")["with"]
+    action = step("conclusion", "Require successful checks")["uses"]
+    assert checkout["sparse-checkout"] == action.removeprefix(".") + "/"
+    assert checkout["sparse-checkout-cone-mode"] is False
+
+
 @pytest.mark.parametrize("event", ["pull_request", "merge_group", "push"])
 def test_the_other_jobs_all_count(event: str) -> None:
     jobs = ci()["jobs"]
@@ -217,7 +225,7 @@ def test_only_a_pull_request_leaves_jobs_to_its_merge_group() -> None:
 
 
 @pytest.mark.parametrize("event", ["pull_request", "merge_group", "push"])
-@pytest.mark.parametrize("name", ["lint", "docs", "smoke"])
+@pytest.mark.parametrize("name", ["lint", "docs"])
 @pytest.mark.parametrize("result", ["failure", "cancelled", "skipped", "abandoned"])
 def test_a_job_beside_the_tests_must_pass(event: str, name: str, result: str) -> None:
     assert "if" not in ci()["jobs"][name]
@@ -229,7 +237,7 @@ def run_bazel(
     where: tuple[str, str],
     selection: list[str] | None,
     status: int = 0,
-    system: str = "",
+    matrix: dict[str, str] | None = None,
 ) -> tuple[int, list[str]]:
     """Run a job's step that builds and tests, with a stand-in for Bazel.
 
@@ -257,14 +265,19 @@ def run_bazel(
         "LINT_TARGETS": workflow_env["LINT_TARGETS"],
         "DOCS_TARGETS": workflow_env["DOCS_TARGETS"],
         "VET_TARGETS": workflow_env["VET_TARGETS"],
-        "SMOKE_TARGETS": workflow_env["SMOKE_TARGETS"],
         "RUNNER_TEMP": str(tmp_path),
         "TARGETS": str(tmp_path / "targets"),
     }
     run = re.sub(
         r"\$\{\{ env\.(\w+) \}\}",
         lambda name: workflow_env[name[1]],
-        step(*where)["run"].replace("${{ matrix.system }}", system),
+        step(*where)["run"],
+    )
+    # As in Actions, a value that a machine's matrix doesn't set is empty.
+    run = re.sub(
+        r"\$\{\{ matrix\.(\w+) \}\}",
+        lambda name: (matrix or {}).get(name[1], ""),
+        run,
     )
     code = bash(run, env, tmp_path)[0]
     return code, (tmp_path / "got").read_text().splitlines()
@@ -272,10 +285,15 @@ def run_bazel(
 
 def vet_targets(tmp_path: Path, selection: list[str] | None) -> list[str]:
     """List what the machines of the job `vet` test, one after another."""
+    matrix = ci()["jobs"]["vet"]["strategy"]["matrix"]
+    # An `include` entry adds its values to the machine for its system.
+    machines = {system: {"system": system} for system in matrix["system"]}
+    for extra in matrix["include"]:
+        machines[extra["system"]] |= extra
     return [
         target
-        for system in ci()["jobs"]["vet"]["strategy"]["matrix"]["system"]
-        for target in run_bazel(tmp_path / system, VET, selection, system=system)[1]
+        for system, machine in machines.items()
+        for target in run_bazel(tmp_path / system, VET, selection, matrix=machine)[1]
     ]
 
 
@@ -283,7 +301,6 @@ TESTS = ("checks", "Build and test affected targets")
 LINT = ("lint", "Lint Go code")
 DOCS = ("docs", "Build and test the docs")
 VET = ("vet", "Vet the code for another system")
-SMOKE = ("smoke", "Smoke-test the rules")
 
 
 @pytest.mark.parametrize(
@@ -293,13 +310,12 @@ def test_no_target_falls_between_the_jobs(tmp_path: Path, selection: list[str]) 
     lint = run_bazel(tmp_path / "lint", LINT, selection)
     docs = run_bazel(tmp_path / "docs", DOCS, selection)
     vet = vet_targets(tmp_path, selection)
-    smoke = run_bazel(tmp_path / "smoke", SMOKE, selection)
     assert "//:golangci_lint_test" in lint[1]
     assert "//docs/..." in docs[1]
     assert "//:nogo_windows_amd64_test" in vet
-    assert smoke == (0, ["//test/rules:rules_smoke"])
+    assert "//:golangci_lint_linux_arm64_test" in vet
     assert "_LINT_PACKAGES=only:a\n" in (tmp_path / "lint/all").read_text()
-    others = [f"-{target}" for target in lint[1] + docs[1] + smoke[1] + vet]
+    others = [f"-{target}" for target in lint[1] + docs[1] + vet]
     got = run_bazel(tmp_path / "tests", TESTS, selection)
     assert got == (0, [*selection, *others])
 
@@ -308,17 +324,16 @@ def test_main_tests_every_target_in_one_of_the_jobs(tmp_path: Path) -> None:
     lint = run_bazel(tmp_path / "lint", LINT, None)
     docs = run_bazel(tmp_path / "docs", DOCS, None)
     vet = vet_targets(tmp_path, None)
-    smoke = run_bazel(tmp_path / "smoke", SMOKE, None)
     assert "//:golangci_lint_test" in lint[1]
     assert "--repo_env=AFAKT_LINT_PACKAGES=all" in (
         (tmp_path / "lint/all").read_text().splitlines()
     )
-    others = [f"-{target}" for target in lint[1] + docs[1] + smoke[1] + vet]
+    others = [f"-{target}" for target in lint[1] + docs[1] + vet]
     got = run_bazel(tmp_path / "tests", ("checks", "Run all tests"), None)
     assert got == (0, ["//...", *others])
 
 
-DISK_JOBS = [("ci.yml", name) for name in ("checks", "lint", "docs", "smoke")]
+DISK_JOBS = [("ci.yml", name) for name in ("checks", "lint", "docs")]
 DISK_JOBS += [("mac-cache.yml", "build"), ("mac-cache.yml", "windows")]
 
 
@@ -431,7 +446,7 @@ def builds(job: dict[str, Any], *, by_line: bool = True) -> set[str]:
     return found
 
 
-@pytest.mark.parametrize("job", ["checks", "lint", "files", "choose"])
+@pytest.mark.parametrize("job", ["checks", "lint", "choose"])
 def test_ci_base(job: str) -> None:
     workflow = yaml.safe_load(Path(".github/workflows/ci.yml").read_text())
     bases = f"{PR_BASE} || {QUEUE_BASE} || {PUSH_BASE}"
@@ -488,7 +503,7 @@ def test_new_commits_are_scanned() -> None:
     workflow = yaml.safe_load(Path(".github/workflows/ci.yml").read_text())
     steps = [
         step
-        for step in workflow["jobs"]["files"]["steps"]
+        for step in workflow["jobs"]["lint"]["steps"]
         if "//:gitleaks_history_test" in step.get("run", "")
     ]
     assert len(steps) == 1
@@ -600,6 +615,13 @@ def test_only_main_image_publishers_can_sign() -> None:
         assert "latest" not in runs
 
 
+def test_a_push_waits_for_the_images_before_it() -> None:
+    # select-image.sh compares with `latest`, so it has to run after the last publish.
+    workflow = yaml.safe_load(Path(".github/workflows/base-images.yml").read_text())
+    turns = {"group": "base-images", "cancel-in-progress": False}
+    assert workflow["concurrency"] == turns
+
+
 def test_pruning_images_only_lists_them() -> None:
     workflow = yaml.safe_load(Path(".github/workflows/prune-images.yml").read_text())
     assert workflow[True] == {"schedule": [{"cron": "27 * * * *"}]}
@@ -630,7 +652,6 @@ def check_agent_image(name: str, text: str) -> None:
             "LINT_TARGETS",
             "OTHER_TARGETS",
             "OUTPUTS",
-            "SMOKE_TARGETS",
             "VET_TARGETS",
         }
         assert workflow["env"]["GO_ACTION_ENV"] == "--action_env=GOPROXY=off"

@@ -9,6 +9,7 @@ repo_files()
 go_library(
     name = "factory",
     srcs = [
+        "disks.go",
         "factory.go",
         "llmprofile.go",
         "output.go",

@@ -22,13 +22,14 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/webhook"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/imagecache"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/releasebundle"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/serverfiles"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage/vmimagetest"
 	"go.tbhb.dev/afakt/internal/app/secrets"
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/support/faults"
 )
@@ -45,7 +46,9 @@ func serveImagePulls(
 	ctx, stop := context.WithCancel(context.WithoutCancel(t.Context()))
 	done := make(chan error, 1)
 
-	api := newAPI(cfg, serverfiles.New(nil))
+	api, err := newAPI(cfg, serverfiles.New(nil))
+	requireOK(t, err)
+
 	api.Webhook = webhook.Handler(ctx, log, nil)
 	api.Pull = pull
 
@@ -96,6 +99,16 @@ func imageTokenService(
 	return service
 }
 
+// signedImages returns the pulls of a server that can pull.
+func signedImages(pull secrets.Pull, service *secrets.Service, cache string) *secrets.SignedImages {
+	signed := pull.Signed(service, defaultProject, cache)
+	if signed == nil {
+		panic("no pulls") // nilaway doesn't know that t.Fatal ends the test.
+	}
+
+	return signed
+}
+
 // Only the registry is a stand-in here. An image without a good signature fails, no part of it
 // arrives, and neither an answer nor the log shows the token or an address with a signature.
 func TestImagePull(t *testing.T) {
@@ -125,7 +138,7 @@ func TestImagePull(t *testing.T) {
 	)
 
 	fetcher.Transport = site
-	pull := privateImage(log, fetcher).Route(service, defaultProject, cache)
+	pull := signedImages(privateImage(log, fetcher), service, cache).Fetch
 
 	answers := serveImagePulls(t, log, addresses, pull, "latest", "v9")
 	got := regexp.MustCompile(`(?m)^\d+|image-[a-z-]+`).FindAllString(answers, -1)
@@ -176,7 +189,7 @@ func TestImagePullStoreFails(t *testing.T) {
 
 	values.Fail(fmt.Errorf("%s %s from the vendor: %w", token, encoded, errors.ErrUnsupported))
 
-	pull := privateImage(log, fetcher).Route(service, defaultProject, t.TempDir())
+	pull := signedImages(privateImage(log, fetcher), service, t.TempDir()).Fetch
 	answers := serveImagePulls(t, log, addresses, pull, "latest")
 
 	if !strings.HasPrefix(answers, "500 ") {
@@ -203,7 +216,7 @@ func TestImagePullWithoutTrustedRoot(t *testing.T) {
 	var fetcher vmimage.Fetcher
 
 	fetcher.Transport = site
-	token := port.NewSecretValue([]byte(vmimagetest.PrivateToken))
+	token := secret.NewBytes([]byte(vmimagetest.PrivateToken))
 
 	pull := privateImage(slog.New(slog.DiscardHandler), fetcher)
 
@@ -211,4 +224,63 @@ func TestImagePullWithoutTrustedRoot(t *testing.T) {
 	if err == nil || err.Error() != "image-pull-failed: Sigstore's trusted root can't be loaded" {
 		t.Errorf("without a trusted root: %v", err)
 	}
+}
+
+// Only the files of the checked image open. A file on the list that's gone, one that isn't on
+// the list though the cache has it, and each file of a refused image give the same error.
+func TestUnlistedPartReadsAsMissing(t *testing.T) {
+	t.Parallel()
+
+	cache, site := t.TempDir(), vmimagetest.PrivateSite(t, runtime.GOARCH)
+	manifest, layer := site.Registry.Image(t, vmimagetest.PrivateRepo, runtime.GOARCH)
+	log, values := slog.New(slog.DiscardHandler), secretstoretest.NewFake(0)
+
+	var fetcher vmimage.Fetcher
+
+	var verdict error
+
+	fetcher.Transport = site
+	images := vmimage.Private{
+		Fetcher: fetcher, Signature: releasebundle.ErrSignature, Root: releasebundle.ErrTrustedRoot,
+		Verify: func(context.Context, string, [][]byte, string) error { return verdict },
+	}
+	pull := secrets.Pull{Cache: imagecache.Cache{}, Images: images, Unsupported: nil}
+	signed := signedImages(pull, imageTokenService(t, log, values, vmimagetest.PrivateToken), cache)
+
+	digest, err := signed.Fetch(t.Context(), "latest")
+	requireOK(t, err)
+
+	expect := func(want string, parts ...string) {
+		for _, part := range parts {
+			file, err := signed.Open(part)
+			got := "open " + file.MediaType
+
+			if err != nil {
+				got = err.Error()
+			} else {
+				requireOK(t, file.Close())
+			}
+
+			if got != want {
+				t.Errorf("%s: %s, want %s", part, got, want)
+			}
+		}
+	}
+
+	expect("open "+manifest.MediaType, manifest.Digest.String())
+	expect("open ", layer.Digest.String())
+
+	other := strings.Repeat("0", 64)
+	requireOK(t, os.WriteFile(filepath.Join(cache, "blobs", other), []byte("another"), 0o400))
+	requireOK(t, os.Remove(filepath.Join(cache, "blobs", layer.Digest.Encoded())))
+	expect("image-not-found", "sha256:"+other, layer.Digest.String())
+
+	verdict = releasebundle.ErrSignature
+
+	_, err = signed.Fetch(t.Context(), digest)
+	if err == nil || err.Error() != "image-not-signed" {
+		t.Errorf("refused: %v", err)
+	}
+
+	expect("image-not-found", digest, manifest.Digest.String())
 }
