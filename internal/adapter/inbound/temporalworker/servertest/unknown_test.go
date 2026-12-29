@@ -16,7 +16,6 @@ import (
 
 	sdkworkflow "go.temporal.io/sdk/workflow"
 
-	"go.tbhb.dev/afakt/internal/adapter/outbound/temporalserver"
 	"go.tbhb.dev/afakt/internal/domain/agent"
 	"go.tbhb.dev/afakt/internal/workflow"
 	"go.tbhb.dev/afakt/internal/workflow/activities"
@@ -45,7 +44,7 @@ func TestAgentUnknownField(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), slotTestLimit)
 	t.Cleanup(cancel)
 
-	conn := startTemporal(t, "agent-unknown").GetDefaultClient()
+	conn := startTemporal(t, "agent-unknown").Client
 
 	for _, path := range []struct {
 		worker, workflow string
