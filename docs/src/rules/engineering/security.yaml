@@ -129,7 +129,7 @@ x-afakt-rules:
       - method: inspection
         shows: No variable, setting, or argument that afakt gives a harness changes its traffic, and the gateway refuses only what it can't read or carry.
 x-afakt-exceptions:
-  - "`security-010`: `files.MakePrivate` and `files.OwnedDir` in the files driver for Windows make a new folder first and set its access list right after. For that moment, the list of the folder above it applies, so another account that it lets in could open the new folder. afakt hasn't put anything there yet. Go's `os` package can't set a list, so a fix has to call Windows directly. This exception ends with the fix in tbhb-dev/afakt#1533."
+  - "`security-010`: on Windows, `files.MakePrivate` and `files.OwnedDir` make an empty folder first and set its access list right after, before afakt puts anything private there. For that moment, the list of the folder above it applies. Go's `os` package can't set a list, and the user [trusts every account](../../content/docs/knowledge/engineering/security/assumptions/trusted-computers.md) on the computer."
 x-afakt-relations:
   explained-by:
     - ../../content/docs/knowledge/engineering/guides/security.md
