@@ -14,6 +14,18 @@ generated:
       at: "2026-12-25T03:39:33Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 17}
+x-afakt-relations:
+  describes:
+    - ../../../../../../systems/workload-commands.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/changed-files.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/exec-command/exec-lost-output.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/exec-command/exec-no-time-limit.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/exec-command/exec-own-failure.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/exec-command/interrupted-input.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/stop-command.yaml
+    - ../../../../../../requirements/supervisor/cut-input.yaml
+    - ../../../../../../requirements/supervisor/exec-disconnect.yaml
+    - ../../../../../../requirements/workload/not-root.yaml
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
