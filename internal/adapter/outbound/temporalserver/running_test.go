@@ -4,6 +4,7 @@
 package temporalserver_test
 
 import (
+	"context"
 	"log/slog"
 	"net"
 	"testing"
@@ -45,6 +46,21 @@ func TestStopTemporal(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A stop that arrives during the start doesn't fail it, so the caller stops as usual.
+//
+//nolint:paralleltest // Start sets the process's worker name, which TestStartNamesBuild reads.
+func TestStartDuringStop(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	run, err := temporalserver.Open(ctx, "", "", "test", t.TempDir(), slog.Default())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	run.Stop()
 }
 
 // With an address, Open dials that Temporal and reports on it. Stopping ends only the

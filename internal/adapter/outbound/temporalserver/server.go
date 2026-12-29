@@ -42,6 +42,9 @@ func Start(ctx context.Context, version, folder string, log *slog.Logger) (*Serv
 	// one. Temporal has workers of its own, so the name has to come first.
 	worker.SetBinaryChecksum(version)
 
+	// A stop during the start is for the caller, which then stops in the usual way.
+	ctx = context.WithoutCancel(ctx)
+
 	database, err := history(ctx, folder)
 	if err != nil {
 		return nil, fmt.Errorf("history: %w", err)
@@ -85,8 +88,7 @@ func Start(ctx context.Context, version, folder string, log *slog.Logger) (*Serv
 	opts.HostPort, opts.Namespace = server.address, namespace
 	opts.Logger = sdklog.NewStructuredLogger(slog.New(slog.DiscardHandler))
 
-	// A stop during the start is for the caller, which then stops in the usual way.
-	dial, cancel := context.WithTimeout(context.WithoutCancel(ctx), dialLimit)
+	dial, cancel := context.WithTimeout(ctx, dialLimit)
 	defer cancel()
 
 	server.conn, err = client.DialContext(dial, opts)
