@@ -1,0 +1,42 @@
+---
+type: Component Reference
+title: Structured list
+description: Read a short list of labels and values in two aligned columns.
+tags: [design-system, components, records]
+status: experimental
+updated: "2026-12-28"
+---
+
+import Example from "../../../../../../../components/Example.astro"
+import ServerChecks from "@afakt/ui/StructuredList/ServerChecks.example.tsx"
+import serverChecksSource from "@afakt/ui/StructuredList/ServerChecks.example.tsx?raw"
+
+Show facts about one subject, such as a server's version, or the results of its checks.
+
+<Example source={serverChecksSource}>
+  <ServerChecks client:visible />
+</Example>
+
+## When to use
+
+Use it for a short list that a person reads from top to bottom and doesn't need to sort or filter.
+
+## When not to use
+
+To compare records by their fields, use the [Data table](/knowledge/design/components/records/data-table/). The list has no selection.
+
+## Anatomy
+
+Each row has a label, a value, and, if needed, a detail below the value. A rule separates the rows.
+
+## States
+
+The list has no state of its own. Every row looks the same, so put a mark such as a [State chip](/knowledge/design/components/status/state-chip/) into the value. Leave the mark out when a result is old.
+
+## Content
+
+Put the rows in the order that a person needs them, such as failed checks first. The list keeps that order. Put a link to the next step in the detail.
+
+## Phone
+
+The value goes below the label.

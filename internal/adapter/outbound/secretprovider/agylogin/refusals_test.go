@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/agylogin"
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 )
 
@@ -43,7 +42,7 @@ func TestCleanRefuses(t *testing.T) {
 		"not unified": strings.Replace(wholeFile, `,"unified":true`, "", 1),
 		"empty":       "",
 	} {
-		_, err := provider.Clean(port.NewSecretValue([]byte(file)))
+		_, err := provider.Clean(secret.NewBytes([]byte(file)))
 		text := detail(t, err, secret.ValueInvalid)
 
 		for _, part := range []string{
@@ -56,7 +55,7 @@ func TestCleanRefuses(t *testing.T) {
 		}
 	}
 
-	cleaned, err := provider.Clean(port.NewSecretValue([]byte("\n" + wholeFile + "\n")))
+	cleaned, err := provider.Clean(secret.NewBytes([]byte("\n" + wholeFile + "\n")))
 	if err != nil || string(cleaned.Value.Reveal()) != wholeFile {
 		t.Errorf("a whole file: %v", err)
 	}
@@ -67,7 +66,7 @@ func TestCleanRefuses(t *testing.T) {
 func TestCheckFails(t *testing.T) {
 	t.Parallel()
 
-	file := port.NewSecretValue([]byte(wholeFile))
+	file := secret.NewBytes([]byte(wholeFile))
 	provider := agylogin.New(agylogin.Agy(""))
 
 	_, err := provider.Check(t.Context(), "", file)

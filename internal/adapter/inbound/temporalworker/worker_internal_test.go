@@ -141,7 +141,7 @@ func (p *stopProbe) serve(
 		launch := agent.Launch{
 			LaunchID: "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz", Worker: testWorker,
 			Harness: "claude", LLMProfile: "claude-code:primary",
-			ImageDigest: "sha256:" + strings.Repeat("a", 64), Prompt: "hi",
+			ImageDigest: "sha256:" + strings.Repeat("a", 64), Prompt: "hi", TimeLimitSeconds: 60,
 		}
 
 		go cancel()

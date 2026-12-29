@@ -1,0 +1,27 @@
+---
+type: Requirement
+tags:
+  - agents
+x-afakt-id: 01maynsh6ff0wte227ntj8bhqm
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: a request comes from a workload that an agent has used, and no launch runs in the request's boot
+  system: server
+  shall: refuse it with `403 launch-not-running` unless it reports ports or telemetry
+x-afakt-reason: A program that stays after its launch would otherwise use the model for whoever created the workload, and the boot would change its principal.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  after-the-end:
+    method: test
+    level: whole
+    shows: A program that keeps running after its launch's end gets `403 launch-not-running` for a model request.
+  held-start:
+    method: test
+    level: whole
+    shows: After `start --hold` on an agent's workload, a model request gets `403 launch-not-running`, and a report of a port still goes through.
+  never-used:
+    method: test
+    level: part
+    shows: Before any agent uses a workload, its model requests go through with its LLM profile.

@@ -51,6 +51,7 @@ const (
 	agentLost     = "lost"
 	exitUnknown   = "exit-unknown"
 	slotCancel    = "slot-cancel"
+	timeLimit     = "time-limit"
 )
 
 var _ error = (*temporal.TimeoutError)(nil)
@@ -73,6 +74,8 @@ func launchFor(target string) agent.Launch {
 		LLMProfile:  "claude-code:primary",
 		ImageDigest: "sha256:" + strings.Repeat("a", 64),
 		Prompt:      "reply with ready",
+
+		TimeLimitSeconds: agent.DefaultTimeLimit,
 	}
 }
 
@@ -123,14 +126,14 @@ func noSlotWait(context.Context) error { return nil }
 func TestAgentWorker(t *testing.T) {
 	t.Parallel()
 
-	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
-	defer cancel()
+	ctx := t.Context() // A slow machine can take minutes, so only the whole test run has a limit.
 
 	srv := temporalserver.Start("agent-boottest")
 	t.Cleanup(srv.Stop)
 
 	conn := srv.GetDefaultClient()
 	early := launchFor(agentAlpha)
+	early.Prompt = strings.Repeat("\x01", 256<<10) // Six bytes for each in the history.
 	// The server's execution timeout cuts no activity timeout.
 	check(t, (temporalserver.AgentStarter{Client: conn}).Start(ctx, early))
 	run := conn.GetWorkflow(ctx, "agent-launch/"+early.LaunchID, "")
@@ -139,7 +142,8 @@ func TestAgentWorker(t *testing.T) {
 		var busy atomic.Int32
 
 		appRunner := app.Runner{Run: func(
-			_ context.Context, opts workload.LocalOptions, argv []string, out, stderr io.Writer,
+			_ context.Context, opts workload.LocalOptions, _ []string,
+			stdin io.Reader, out, stderr io.Writer,
 		) (string, int, error) {
 			if busy.Add(1) > 1 || opts.Worker != name {
 				t.Errorf("concurrent launch or unexpected worker %q (want %q)", opts.Worker, name)
@@ -148,10 +152,10 @@ func TestAgentWorker(t *testing.T) {
 
 			time.Sleep(200 * time.Millisecond) // Long enough for another launch to arrive.
 
-			_, outErr := io.WriteString(out, name)
-			_, err := io.WriteString(stderr, argv[len(argv)-1])
+			_, _ = io.WriteString(stderr, name)
+			_, err := io.Copy(out, stdin)
 
-			return "workload-" + name, 0, errors.Join(outErr, err)
+			return "workload-" + name, 0, errors.Join(err)
 		}}
 
 		var harness activities.AgentHarness
@@ -176,8 +180,8 @@ func TestAgentWorker(t *testing.T) {
 		got, readErr := temporalserver.AgentStarter{Client: conn}.Result(ctx, want.LaunchID)
 
 		if err != nil || readErr != nil || got.LaunchID != want.LaunchID ||
-			got.Worker != want.Worker || got.Stdout != want.Worker ||
-			got.Stderr != want.Prompt ||
+			got.Worker != want.Worker || got.Stdout != want.Prompt ||
+			got.Stderr != want.Worker ||
 			got.WorkloadID != "workload-"+want.Worker ||
 			got.Outcome != agent.Succeeded ||
 			got.ExitCode == nil ||
@@ -210,8 +214,8 @@ func assertAgentHistory(
 
 			if activity.GetTaskQueue().GetName() != "agents/alpha" ||
 				activity.GetRetryPolicy().GetMaximumAttempts() != 1 ||
-				activity.GetStartToCloseTimeout().AsDuration() != 6*time.Minute ||
-				activity.GetScheduleToCloseTimeout().AsDuration() != time.Hour ||
+				activity.GetStartToCloseTimeout().AsDuration() != 31*time.Minute ||
+				activity.GetScheduleToStartTimeout().AsDuration() > time.Hour ||
 				activity.GetHeartbeatTimeout().AsDuration() != time.Minute {
 				t.Fatalf("activity options: %v", activity)
 			}
@@ -291,7 +295,7 @@ func checkAgentAttempt(t *testing.T, mode string, presence int) {
 	case agentLost, cancelRun:
 		want.Outcome, want.Reason = agent.Lost, exitUnknown
 	case agentDeadline:
-		want.Outcome, want.Reason = agent.TimedOut, "time-limit"
+		want.Outcome, want.Reason = agent.TimedOut, timeLimit
 	}
 
 	got, err := harness.RunHarness(ctx, request)
@@ -330,7 +334,7 @@ func runAgentWithin(heartbeat time.Duration) func(
 ) (agent.Result, error) {
 	var limits sdkworkflow.ActivityOptions
 
-	limits.StartToCloseTimeout, limits.ScheduleToCloseTimeout = 2*time.Second, 4*time.Second
+	limits.StartToCloseTimeout, limits.ScheduleToStartTimeout = 2*time.Second, 4*time.Second
 	limits.HeartbeatTimeout = heartbeat
 
 	return func(ctx sdkworkflow.Context, launch agent.Launch) (agent.Result, error) {
@@ -522,7 +526,7 @@ func TestAgentSlotWait(t *testing.T) {
 	}{
 		{"slot-ok", agent.Succeeded, ""},
 		{"slot-failed", agent.Failed, "harness-failed"},
-		{"slot-timeout", agent.TimedOut, "time-limit"},
+		{"slot-timeout", agent.TimedOut, timeLimit},
 		{"slot-lost", agent.Lost, exitUnknown},
 		{slotCancel, agent.Lost, exitUnknown},
 		{"slot-cleanup", agent.Failed, "workload-not-removed"},

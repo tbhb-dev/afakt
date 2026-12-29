@@ -305,7 +305,7 @@ func rightRead(after, spent time.Duration, hung, same bool, err error) bool {
 }
 
 // A launch starts one workflow on its worker's queue, that nobody retries or repeats, and
-// that ends an hour and a minute later, a minute after the launcher gives up waiting.
+// that ends at the workflow limit of the launch.
 func TestStartOptions(t *testing.T) {
 	t.Parallel()
 
@@ -316,7 +316,7 @@ func TestStartOptions(t *testing.T) {
 	var want client.StartWorkflowOptions
 
 	want.ID, want.TaskQueue = "agent-launch/agent_launch_01h", "agents/beta"
-	want.WorkflowExecutionTimeout = time.Hour + time.Minute
+	want.WorkflowExecutionTimeout = launch.Limits(0).Workflow
 	want.WorkflowIDReusePolicy = enums.WORKFLOW_ID_REUSE_POLICY_REJECT_DUPLICATE
 	want.WorkflowExecutionErrorWhenAlreadyStarted = true
 

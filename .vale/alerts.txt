@@ -9,7 +9,3 @@
 7 docs/src/content/docs/knowledge/processes/fault-management/fault-pages.md
 1 docs/src/content/docs/manual/reference/commands/afakt/afakt-secret.1.md
 1 docs/src/content/docs/manual/reference/commands/afakt/afakt-workload.1.md
-2 docs/src/needs/agents-have-what-they-need.yaml
-1 docs/src/needs/asked-only-when-needed.yaml
-1 docs/src/needs/say-it-and-get-it-built.yaml
-2 docs/src/needs/unattended-without-risk.yaml

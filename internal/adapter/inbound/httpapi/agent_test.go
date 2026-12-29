@@ -236,10 +236,10 @@ func TestLaunchAdmission(t *testing.T) {
 		{`"worker":"alpha",`, "", ready, nil, 400, invalid},
 		{`"worker":"alpha",`, `"worker":"alpha","worker":"beta",`, ready, nil, 400, invalid},
 		{"{", `{"extra":true,`, ready, nil, 400, invalid},
-		{"- Reply", strings.Repeat("é", 2049), ready, nil, 400, invalid},
+		{"- Reply", strings.Repeat("a", 256<<10+1), ready, nil, 413, "prompt-too-large"},
 		{"sha256:", "sha512:", ready, nil, 400, invalid},
 		{"claude-code:primary", "codex:primary", ready, nil, 400, invalid},
-		{"}", "}" + strings.Repeat(" ", 64<<10), ready, nil, 413, ""},
+		{"}", "}" + strings.Repeat(" ", 1600<<10), ready, nil, 413, ""},
 		{"", "", llmprofile.StateUnavailable, nil, 422, profileNotReady},
 		{"", "", "", llmprofile.ErrNotFound, 404, "profile-not-found"},
 		{"", "", "", errStorage, 500, internal},
@@ -307,7 +307,10 @@ func TestLaunchSubmission(t *testing.T) {
 
 	rapid.Check(t, func(trial *rapid.T) {
 		worker := rapid.SampledFrom([]string{"alpha", "beta", "alpha-1"}).Draw(trial, "worker")
-		prompt := "- \"quoted\"\n" + rapid.StringMatching("[a-z]{1,30}").Draw(trial, "prompt")
+		// A quotation mark takes two bytes in the request, so a long prompt needs 500 KiB.
+		quotes := rapid.SampledFrom([]int{0, 250 << 10}).Draw(trial, "quotes")
+		prompt := "- \"quoted\"\n" + rapid.StringMatching("[a-z]{1,30}").Draw(trial, "prompt") +
+			strings.Repeat(`"`, quotes)
 		peer := rapid.IntRange(0, 1).Draw(trial, "acknowledgement")
 		asked := strings.Replace(launchBody, "alpha", worker, 1)
 		asked = strings.Replace(asked, `"- Reply"`, strconv.Quote(prompt), 1)
@@ -326,6 +329,71 @@ func TestLaunchSubmission(t *testing.T) {
 
 		expectLaunchReply(trial, checker, peer == 1, status, body, servers[peer].logs.String(), got)
 	})
+}
+
+// Safety: a launch starts only with a limit from 60 to 7200 seconds, and one that names
+// none gets 1800. A null or a number that isn't a whole one within them is refused.
+func TestLaunchTimeLimit(t *testing.T) {
+	t.Parallel()
+
+	started := make(chan agent.Launch, 1)
+	srv := startLaunches(t, unixNetwork, os.Geteuid(), false,
+		func(_ context.Context, call string) (llmprofile.View, error) {
+			return profileView(call), nil
+		}, func(_ context.Context, launch agent.Launch) error {
+			started <- launch
+
+			return nil
+		})
+
+	rapid.Check(t, func(trial *rapid.T) {
+		field := rapid.OneOf(
+			rapid.SampledFrom([]string{
+				"", "60", "7200", "0", "59", "7201", "-1", "null", "60.5", "1e30",
+				"99999999999999999999", `"60"`,
+			}),
+			rapid.Map(rapid.IntRange(-9000, 9000), strconv.Itoa),
+		).Draw(trial, "limit")
+
+		for len(started) > 0 {
+			<-started // A failed draw leaves its launch, which would block the next one.
+		}
+
+		asked := limitedBody(field)
+		status, _, body := send(srv.dial(t), postLaunch, len(asked), asked)
+		want, starts := startedLimit(field)
+
+		switch {
+		case !starts && status == http.StatusBadRequest && len(started) == 0:
+		case starts && status == http.StatusAccepted && len(started) == 1:
+			if got := <-started; got.TimeLimitSeconds != want {
+				trial.Fatalf("%q started with %d", field, got.TimeLimitSeconds)
+			}
+		default:
+			trial.Fatalf("%q got %d %s and %d starts", field, status, body, len(started))
+		}
+	})
+}
+
+// limitedBody is a request with this text as its time limit, or with none.
+func limitedBody(field string) string {
+	if field == "" {
+		return launchBody
+	}
+
+	return strings.Replace(launchBody, "{", `{"time_limit_seconds":`+field+",", 1)
+}
+
+// startedLimit returns the limit of the launch that a request with this field starts, and
+// whether it starts one.
+func startedLimit(field string) (int, bool) {
+	if field == "" {
+		return 1800, true
+	}
+
+	seconds, err := strconv.Atoi(field)
+
+	return seconds, err == nil && seconds >= 60 && seconds <= 7200
 }
 
 func expectLaunchReply(

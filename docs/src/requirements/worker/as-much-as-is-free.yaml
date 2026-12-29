@@ -1,0 +1,25 @@
+---
+type: Requirement
+tags:
+  - agents
+x-afakt-id: 01mayh42m8eaxr4apadqppyzb5
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  while:
+    - the computer doesn't have enough free memory, processor time, and disk space for another workload
+  system: worker
+  shall: take no new launch
+x-afakt-reason: A fixed number of jobs wastes a free computer, and slows a busy one down for the person who works on it.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/desktop-and-commodity-compute.yaml"
+    - "../../content/docs/knowledge/engineering/security/threats/host-exhaustion.md"
+x-afakt-verification:
+  busy-computer:
+    method: test
+    level: part
+    shows: Another program uses most of the memory. A launch waits, and starts after that program has ended.
+  free-computer:
+    method: test
+    level: part
+    shows: With room for three workloads, three launches run together, and a fourth one waits.

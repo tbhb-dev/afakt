@@ -1,0 +1,19 @@
+---
+type: Requirement
+tags:
+  - audit
+x-afakt-id: 01mayhfwvrfy89j18nnt6aa8p0
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: an action changes only the database
+  system: server
+  shall: save the change and its audit record in one transaction
+x-afakt-reason: After a crash, there's neither a change without a record, nor a record without its change.
+x-afakt-relations:
+  derived-from:
+    - ../../needs/see-whats-going-on.yaml
+x-afakt-verification:
+  crash:
+    method: test
+    level: part
+    shows: The server ends between the two writes. After the next start, the database has neither of them.

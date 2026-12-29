@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+type: Requirement
+tags:
+  - work
+x-afakt-id: 01maytqjewe54vjwg52hsms3at
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: a new link would make a work item or a pull wait for itself, through any mix of children, pulls, and blockers
+  system: work service
+  shall: refuse the link, and say which ones form the circle
+x-afakt-reason: Everything in the circle would wait forever, and nothing would fail.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/see-whats-going-on.yaml"
+x-afakt-verification:
+  through-a-goal:
+    method: test
+    level: part
+    shows: An item waits for a goal. Somebody makes it a blocker of a child of that goal. That fails, and the answer lists the goal, the child, and the item.
+  move:
+    method: test
+    level: part
+    shows: An item waits for a goal, and somebody moves it below that goal. That fails too.

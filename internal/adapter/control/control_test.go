@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package control //nolint:testpackage // Exercise the private pending limit.
+package control_test
 
 import (
 	"bytes"
@@ -14,6 +14,8 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"go.tbhb.dev/afakt/internal/adapter/control"
 )
 
 var errAccept = errors.New("injected accept error")
@@ -52,7 +54,7 @@ func TestControlAuthentication(t *testing.T) {
 			Listener: nil, done: ctx.Done(), connections: make(chan net.Conn), failed: false,
 		}
 
-		key := make([]byte, KeySize)
+		key := make([]byte, control.KeySize)
 
 		_, err := rand.Read(key)
 		if err != nil {
@@ -61,7 +63,7 @@ func TestControlAuthentication(t *testing.T) {
 
 		var log bytes.Buffer
 
-		go Accept(ctx, listener, key, &log,
+		go control.Accept(ctx, listener, key, &log,
 			func(conn net.Conn, opcode byte) {
 				_, _ = conn.Write([]byte{opcode})
 			})
@@ -105,9 +107,9 @@ func TestControlAuthentication(t *testing.T) {
 	})
 }
 
-// Connections without a key can hold only pendingLimit slots, and each slot
-// comes free at the read deadline.
-func TestControlPendingLimit(t *testing.T) {
+// A connection that doesn't send a whole request is closed after one second, and however
+// many there are, none delays a client that has the key.
+func TestControlSilentConnections(t *testing.T) {
 	t.Parallel()
 
 	synctest.Test(t, func(t *testing.T) {
@@ -117,48 +119,49 @@ func TestControlPendingLimit(t *testing.T) {
 		listener := &failingListener{
 			Listener: nil, done: ctx.Done(), connections: make(chan net.Conn), failed: true,
 		}
-		key := make([]byte, KeySize)
+		key := make([]byte, control.KeySize)
 
-		go Accept(ctx, listener, key, io.Discard,
+		go control.Accept(ctx, listener, key, io.Discard,
 			func(conn net.Conn, opcode byte) {
 				_, _ = conn.Write([]byte{opcode})
 			})
 
 		start := time.Now()
+		silent := make([]net.Conn, 0, 200)
 
-		// One more than the limit: the listener holds it while it waits for a slot.
-		for range pendingLimit + 1 {
-			stalled := dialControl(t, listener)
-			defer func() { _ = stalled.Close() }()
+		for range cap(silent) {
+			conn := dialControl(t, listener)
+			defer func() { _ = conn.Close() }()
+
+			silent = append(silent, conn)
 		}
 
-		client, server := net.Pipe()
+		// The key without the opcode isn't a whole request.
+		partial := dialControl(t, listener)
+		defer func() { _ = partial.Close() }()
+
+		client := dialControl(t, listener)
 		defer func() { _ = client.Close() }()
-		defer func() { _ = server.Close() }()
 
-		select {
-		case listener.connections <- server:
-		case <-time.After(3 * time.Second):
-			t.Fatal("no slot came free")
-		}
+		var reply [1]byte
 
-		if time.Since(start) < time.Second {
-			t.Fatal("accepted beyond the pending limit")
-		}
-
-		err := client.SetDeadline(time.Now().Add(3 * time.Second))
+		_, err := partial.Write(key)
 		if err == nil {
 			_, err = client.Write(append(bytes.Clone(key), 'R'))
 		}
-
-		var reply [1]byte
 
 		if err == nil {
 			_, err = io.ReadFull(client, reply[:])
 		}
 
-		if err != nil || reply[0] != 'R' {
-			t.Fatal("authenticated control request failed", err)
+		if err != nil || reply[0] != 'R' || time.Since(start) != 0 {
+			t.Fatalf("the client with the key after %v: %v", time.Since(start), err)
+		}
+
+		requireControlClosed(t, append(silent, partial)...)
+
+		if took := time.Since(start); took != time.Second {
+			t.Fatalf("closed after %v, want one second", took)
 		}
 	})
 }

@@ -32,12 +32,11 @@ func vendor(t *testing.T) vendortool.Vendor {
 	answer := regexp.MustCompile(`(v?[^ ]+) \(fixture\)`)
 
 	return vendortool.Vendor{
-		Name:        "fixture",
-		Folders:     []string{t.TempDir(), t.TempDir()},
-		Answer:      answer,
-		Oldest:      "v1.2.3",
-		Before:      "v2.0.0",
-		Requirement: "",
+		Name:    "fixture",
+		Folders: []string{t.TempDir(), t.TempDir()},
+		Answer:  answer,
+		Oldest:  "v1.2.3",
+		Before:  "v2.0.0",
 	}
 }
 
@@ -92,38 +91,27 @@ func TestFind(t *testing.T) {
 		requireCode(t, err, secret.ToolUntested)
 	}
 
-	script(t, path, `touch "$HOME/ran"; echo '1.2.3 (fixture)'`)
+	// Who else can write to the program doesn't count, only that it's a file, and its version.
+	for body, want := range map[string]secret.Code{
+		"echo '2.0.0 (fixture)'": secret.ToolUntested,
+		"echo '1.2.3 (fixture)'": "",
+	} {
+		script(t, path, body)
+		//nolint:gosec // A program that the group and others can write to.
+		must(t, os.Chmod(path, 0o777))
 
-	const requirement = `anchor apple generic and identifier "fixture.invalid"`
-
-	_, unsupported := process.Signed(t.Context(), path, requirement)
-	if unsupported == nil {
-		spec.Requirement = requirement
-		_, err = spec.Find(t.Context(), home)
-		requireCode(t, err, secret.ToolUntested)
-
-		spec.Requirement = ""
+		tool, err := spec.Find(t.Context(), home)
+		if want != "" {
+			requireCode(t, err, want)
+		} else if err != nil || filepath.Base(tool.Path()) != spec.Name {
+			t.Fatalf("a program that others can write to: %q, %v", tool.Path(), err)
+		}
 	}
 
-	//nolint:gosec // Exercise rejection of writable executables.
-	must(t, os.Chmod(path, 0o722))
+	must(t, os.Remove(path))
+	must(t, os.Mkdir(path, fixtureMode))
 	_, err = spec.Find(t.Context(), home)
 	requireCode(t, err, secret.ToolUntested)
-
-	_, err = os.Stat(filepath.Join(home, "ran"))
-	if !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("unverified tool ran: %v", err)
-	}
-
-	// A system without signatures relies on the other checks.
-	if errors.Is(unsupported, errors.ErrUnsupported) {
-		must(t, os.Remove(path))
-		script(t, path, `echo '1.2.3 (fixture)'`)
-
-		spec.Requirement = requirement
-		_, err = spec.Find(t.Context(), home)
-		must(t, err)
-	}
 }
 
 // The version can come late, from a child of the tool, and then it still counts. Without one, the

@@ -92,7 +92,6 @@ import (
 
 var _ = []any{a.Cause, b.Text, c.Open, d.Parse, e.ParseIP, f.StatusText, g.Getpid, h.Command}
 GO
-imports internal/domain/port/bans.go crypto/rand database/sql flag net/http os os/exec
 imports internal/domain/typeid/id.go crypto/rand
 afakt=go.tbhb.dev/afakt/internal
 app_bans=(adapter/outbound/other driver/files config cmd/af/af bootstrap/server)
@@ -211,7 +210,7 @@ no_local="usage of time.Local (gosmopolitan)"
 banned() {
   echo "internal/$1:$2: import '$4' is not allowed from list '$3'${5:+: $5} (depguard)"
 }
-bans=domain/workload/bans.go port=domain/port/bans.go app=app/workload/bans.go
+bans=domain/workload/bans.go app=app/workload/bans.go
 beside="declare the interface that the use case needs beside it"
 no_state="forbidden because \"Take it from the command's factory\" (forbidigo)"
 {
@@ -223,12 +222,6 @@ no_state="forbidden because \"Take it from the command's factory\" (forbidigo)"
   banned $bans 9 domain net/http
   banned $bans 10 domain os
   banned $bans 11 domain os/exec
-  banned $port 4 domain crypto/rand
-  banned $port 5 domain database/sql
-  banned $port 6 domain flag
-  banned $port 7 domain net/http
-  banned $port 8 domain os
-  banned $port 9 domain os/exec
   banned domain/typeid/id.go 4 domain crypto/rand
   banned $app 4 application "$afakt/${app_bans[0]}" "$beside"
   banned $app 5 application "$afakt/${app_bans[1]}" "$beside"

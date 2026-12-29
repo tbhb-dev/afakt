@@ -79,7 +79,7 @@ It keeps the folder and the disks, and says so. With a shared lock, it first tri
    - **A `T` in the `STAT` column** means that it's suspended. Continue it with `fg` in its terminal, or with `kill -CONT PID`.
    - **Another `delete`** may still be removing files, so wait.
    - **`afakt-workload`** is a supervisor. [Follow its page](supervisor-hangs.md#what-to-do).
-5. If it still holds the lock, `kill PID` ends it, along with its other work. Then run `delete` again. That removes the workload's files, and you can't undo it.
+5. If it still holds the lock, first save what you need from the workload's folder. The next steps remove its files, and you can't undo that. `kill PID` ends the process, along with its other work. Then run `delete` again.
 
 Don't delete the file `owner` to get around the lock. `delete` then removes the workload at once, although the other process still has the old file locked. The trial showed that.
 

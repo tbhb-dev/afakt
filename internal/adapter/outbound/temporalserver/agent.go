@@ -7,7 +7,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"time"
 
 	"go.temporal.io/api/enums/v1"
 	"go.temporal.io/api/serviceerror"
@@ -41,14 +40,12 @@ func (s AgentStarter) Start(ctx context.Context, launch agent.Launch) error {
 }
 
 // startOptions are for one launch: its own ID and its worker's queue, run once, and cut
-// off a minute after the hour that AgentLauncher gives a launch to wait and run.
+// off at the workflow limit of the launch.
 func startOptions(launch agent.Launch) client.StartWorkflowOptions {
-	const launchExecutionLimit = time.Hour + time.Minute
-
 	var opts client.StartWorkflowOptions
 
 	opts.ID, opts.TaskQueue = agentWorkflowID(launch.LaunchID), "agents/"+launch.Worker
-	opts.WorkflowExecutionTimeout = launchExecutionLimit
+	opts.WorkflowExecutionTimeout = launch.Limits(0).Workflow
 	opts.WorkflowIDReusePolicy = enums.WORKFLOW_ID_REUSE_POLICY_REJECT_DUPLICATE
 	opts.WorkflowExecutionErrorWhenAlreadyStarted = true
 	// The nil RetryPolicy disables workflow retries.
