@@ -42,6 +42,8 @@ type Options struct {
 	// Checks gets the socket's readiness check, which is false until the socket is open
 	// and tracked.
 	Checks map[string]func(context.Context) bool
+	// Repositories has the repositories of the launches that wait for a worker.
+	Repositories Repositories
 }
 
 // counted counts each model request until its answer ends, and refuses it as count does.
@@ -94,7 +96,7 @@ func Start(ctx context.Context, log *slog.Logger, opts Options, gateway Gateway)
 	go func() {
 		defer close(done)
 
-		err := Serve(ctx, log, listener, opts.Own, counted{gateway, opts.Count}, nil)
+		err := Serve(ctx, log, listener, opts.Own, counted{gateway, opts.Count}, opts.Repositories)
 		// ast-grep-ignore: fault-handling-002 -- The server works without it. See the fault model-socket-missing.
 		if err != nil {
 			log.WarnContext(ctx, "model requests from local workloads ended", "error", err)

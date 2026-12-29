@@ -87,9 +87,14 @@ func asked() domain.Launch {
 func submit(t *testing.T, fake *outside, asked domain.Launch) (string, error) {
 	t.Helper()
 
-	service := agent.Service{ProjectID: projectID, Profiles: fake, Launches: fake}
+	service := agent.Service{
+		ProjectID:    projectID,
+		Profiles:     fake,
+		Launches:     fake,
+		Repositories: nil,
+	}
 
-	launchID, err := service.Submit(t.Context(), asked)
+	launchID, err := service.Submit(t.Context(), asked, "")
 	if err != nil {
 		return launchID, fmt.Errorf("submit: %w", err)
 	}
@@ -157,7 +162,10 @@ func TestLimits(t *testing.T) {
 		began := time.Now()
 		launchID, err := submit(t, fake, asked())
 
-		if took := time.Since(began); launchID == "" || took != agent.SubmitLimit-time.Second ||
+		if took := time.Since(
+			began,
+		); launchID == "" ||
+			took != llmprofile.LoadLimit+4*time.Second ||
 			!errors.Is(err, domain.ErrLaunchUnacknowledged) {
 			t.Errorf("got %q, %v after %v", launchID, err, took)
 		}
@@ -194,14 +202,19 @@ func TestSilentProfile(t *testing.T) {
 	} {
 		synctest.Test(t, func(t *testing.T) {
 			fake := &silent{outside{"", nil, nil, false, nil, nil}}
-			service := agent.Service{ProjectID: projectID, Profiles: fake, Launches: fake}
+			service := agent.Service{
+				ProjectID:    projectID,
+				Profiles:     fake,
+				Launches:     fake,
+				Repositories: nil,
+			}
 
 			ctx, leave := context.WithCancel(t.Context())
 			defer time.AfterFunc(test.leaves, leave).Stop()
 			defer leave()
 
 			began := time.Now()
-			launchID, err := service.Submit(ctx, asked())
+			launchID, err := service.Submit(ctx, asked(), "")
 
 			if took := time.Since(began); launchID != "" || took != test.took ||
 				!errors.Is(err, test.want) || len(fake.started) != 0 {
@@ -220,7 +233,12 @@ func TestSilentProfile(t *testing.T) {
 func read(t *testing.T, fake *outside, launchID string) (domain.Result, error) {
 	t.Helper()
 
-	service := agent.Service{ProjectID: projectID, Profiles: fake, Launches: fake}
+	service := agent.Service{
+		ProjectID:    projectID,
+		Profiles:     fake,
+		Launches:     fake,
+		Repositories: nil,
+	}
 
 	result, err := service.Result(t.Context(), launchID)
 	if err != nil {

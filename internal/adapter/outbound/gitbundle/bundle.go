@@ -48,6 +48,18 @@ func (Repository) Bundle(
 	return made.BundleInfo, made.file, nil
 }
 
+// Check says why the repository in folder can't give the commit with this whole ID.
+func (Repository) Check(ctx context.Context, folder, commit string) error {
+	found, err := find(ctx)
+	if err != nil {
+		return err
+	}
+
+	_, err = found.head(ctx, folder, commit)
+
+	return err
+}
+
 // packed is a bundle with the files of one commit.
 type packed struct {
 	workload.BundleInfo
