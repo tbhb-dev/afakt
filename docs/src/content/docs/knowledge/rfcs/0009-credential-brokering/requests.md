@@ -32,10 +32,10 @@ These rules are for the kind `http`. The kinds for Git and GitHub compare whole 
 | Unusual | Such as |
 | --- | --- |
 | A segment `.` or `..`, also written with `%2e` | `/acme/widgets.git/../other.git/info/refs` |
-| An empty segment | `//acme/widgets.git/info/refs` |
+| An empty segment, except after a slash at the end | `//acme/widgets.git/info/refs` |
 | A backslash or a semicolon | `/acme/..;/other` |
 | An encoded letter, digit, hyphen, underscore, or tilde, none of which ever needs encoding | `git-receive-pac%6b` |
-| An encoded slash, backslash, dot, percent sign, or control byte, unless it's a `%2f` that the entry's path has at the same place | `%2f`, `%5c`, `%252e`, `%00` |
+| An encoded slash, backslash, semicolon, dot, percent sign, or control byte, unless it's a `%2f` that the entry's path has at the same place. That one separates segments, as a slash does | `%2f`, `%5c`, `%3b`, `%252e`, `/@acme%2f../other` |
 | Escapes that don't decode to valid UTF-8 | `%c0%af` |
 
 **The prefix `/` is the exception.** It covers the whole host, so a path can't lead outside it, and every path matches.
@@ -48,7 +48,7 @@ A clone and a fetch over HTTPS use `GET /OWNER/REPO.git/info/refs` and `POST /OW
 
 - **A renamed repository.** GitHub [says](https://docs.github.com/en/repositories/creating-and-managing-repositories/renaming-a-repository) that the old address keeps working after a rename, and the entry has only the old paths. If GitHub answers with a redirect, Git asks at the new path without a credential, and a private repository fails. Somebody then changes the address in the spec, which needs a new instance.
 - **A name without `.git`.** In a trial, GitHub answered `/OWNER/REPO/info/refs` too, and also other capital letters. The kinds for Git cover both names. An `http` entry covers what its paths say.
-- **The upload of a push** can't get a credential, even if an entry covers it. For this one test, afakt decodes every escape and drops slashes at the end, without regard to the case of letters. A path that then ends with `/git-receive-pack` goes without a credential. Without this check, a prefix would cover a push too. Pushing is [later](changes.md#work-left-out).
+- **The upload of a push** can't get a credential, even if an entry covers it. For this one test, afakt decodes every escape and resolves `.`, `..`, and repeated slashes, without regard to the case of letters. A path that has a segment `git-receive-pack` before or after that goes without a credential. Without this check, a prefix would cover a push too. Pushing is [later](changes.md#work-left-out).
 
 ## A request that doesn't match
 

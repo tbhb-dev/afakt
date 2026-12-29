@@ -100,10 +100,10 @@ credentials:
 
 **The server requests a new token for each instance.** Neither the App's key nor the token goes to a worker, or into a workload.
 
-1. At the first match, the server signs a short statement with the App's key. GitHub then tells it the App's installation at that owner.
+1. At the first match, the server signs a short statement with the App's key. GitHub then tells it the App's installation at that owner, which is an organization or a person.
 2. The next step [requests a token](https://docs.github.com/en/rest/apps/apps#create-an-installation-access-token-for-an-app) with only `contents: read`, and only for the listed repositories. With `OWNER/*`, the token covers what the installation covers.
 3. GitHub gets the token as `Basic` with the user `x-access-token`. A token works for an hour, and the server gets the next one 10 minutes before the end (proposed).
-4. When the instance ends, or somebody removes the entry, the server [revokes the token](https://docs.github.com/en/rest/apps/installations#revoke-an-installation-access-token).
+4. When the instance ends, or somebody removes the entry or one of its repositories, the server [revokes the token](https://docs.github.com/en/rest/apps/installations#revoke-an-installation-access-token).
 
 An installation belongs to one owner. For a list with two owners, the server requests two tokens. They're only in its memory, and after a restart it requests new ones. The old ones run out. A renewal doesn't revoke the old token, because a clone may still use it. Step 4 revokes each token that hasn't run out.
 
