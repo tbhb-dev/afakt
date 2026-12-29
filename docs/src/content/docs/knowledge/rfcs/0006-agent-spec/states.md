@@ -36,7 +36,7 @@ A launch has a `state`. Once it has ended, it also has an `outcome`, and most ou
 | `succeeded` | None | Exit code 0, the output fits, there's an [answer](fields.md#the-result), and with Codex and `agy` the last turn is complete |
 | `failed` | `harness-failed` | Another exit code, or a turn that failed |
 | `failed` | `output-missing` | The harness ended without an error, and there's no answer |
-| `failed` | `output-too-large` | The answer or an output went over its limit |
+| `failed` | `output-too-large` | The answer or the standard output went over its limit |
 | `failed` | `output-incomplete` | A part of the stored output is missing, so nobody can tell whether there was an answer |
 | `failed` | `workload-not-started` | The harness never started |
 | `failed` | `repository-unavailable` | The worker didn't get the commit from the server |

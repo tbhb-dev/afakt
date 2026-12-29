@@ -1,7 +1,7 @@
 ---
 type: RFC Page
 title: Agent spec and routes
-description: Each field of the agent spec, the routes that create an agent and give it more work, what the server refuses, and the files that a launch starts with.
+description: Each field of the agent spec, the routes that create an agent and stop it, what the server refuses, and the files that a launch starts with.
 x-afakt-id: 01mb031s55e30b1mfws1h49zkq
 generated:
   by: claude-code/claude-sonnet-5-6
@@ -102,10 +102,10 @@ While a launch waits, its `reason` says for what, and `created_at` since when. I
 | Field | Value |
 | --- | --- |
 | `answer` | The harness's final message, up to 256 KiB. The harness's [adapter](rendering.md#the-answer) takes it from the stored output |
-| `exit_code`, `stderr` | As on `main`, with up to 16 KiB of `stderr` |
-| `ran_with` | Harness, version of the image, profile, model, effort, and the digests of the files and arguments that the harness got |
+| `exit_code`, `stderr` | As on `main`. afakt cuts `stderr` after 16 KiB, and the launch doesn't fail because of that |
+| `ran_with` | Harness, digest of the image, profile, model, effort, and the digests of the files and arguments that the harness got |
 
-**A launch without an answer has failed.** If the harness ends without an error and the final message is empty, the outcome is `failed` with `output-missing`. A reached time limit stays `timed-out`. afakt can't tell yet whether an answer has the verdict that the prompt asked for. The caller checks that, until declared drafts exist.
+**A launch without an answer has failed.** If the harness ends without an error and the final message is empty or only has spaces and line breaks, the outcome is `failed` with `output-missing`. A reached time limit stays `timed-out`. afakt can't tell yet whether an answer has the verdict that the prompt asked for. The caller checks that, until declared drafts exist.
 
 **The server stores the complete output,** up to the workload's limit. For Codex and `agy` that's every event, so it's the transcript too. For Claude Code, it's only the answer in this mode.
 
@@ -116,10 +116,10 @@ While a launch waits, its `reason` says for what, and `created_at` since when. I
 The server checks the whole spec before it stores anything. For a bad value, it answers `400 invalid-request` with the field in `errors[].field`, such as `harness_settings.denied_tools`. A key that the schema doesn't know, a `null`, or a wrong JSON type also gets `400`, without the field. An unknown agent gets `404`.
 
 - **A restriction without a test** for this harness, mode, and image gets an error with the restriction's field.
-- **An unknown field in a stored launch** ends it as `failed` with `invalid-launch`. Until step 4 of the [order of work](steps.md), the worker gets the launch through Temporal, whose own decoding drops unknown fields. For that reason, the activity takes the bytes and decodes them strictly by itself.
+- **An unknown field in a stored launch** ends it as `failed` with `invalid-launch`. Until step 4 of the [order of work](steps.md), the worker gets the launch through Temporal, which drops unknown fields when it decodes a typed value. For that reason, the workflow takes the launch as raw bytes and decodes them strictly before anything else. It passes the same bytes to the activity, which does that again. A worker and a guest do the same with the fields of a workload, such as `files`.
 
 ## Files that afakt writes
 
 To give the harness its settings, the workloads layer needs one general operation: [`files`](../../engineering/architecture/workloads/model.md#files-of-a-launcher). Each has a path, an owner, and a reference to its content, and the guest writes it before the main process starts. Every launcher can use it.
 
-The harness runs as the run user. It can't change a file of `root`, or a file in a folder of `root`. **afakt puts restrictions only into such a file or into the harness's arguments.** What's in the home folder only expresses a wish, because that folder belongs to the run user.
+The harness runs as the run user. It can't change a file of `root` whose folder belongs to `root` too. **afakt puts restrictions only into such a file or into the harness's arguments.** What's in the home folder only expresses a wish, because that folder belongs to the run user.

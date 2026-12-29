@@ -71,6 +71,7 @@ Inputs, files, and outputs never go through a workflow. Temporal keeps everythin
 | Give its main process an input that's complete before the start | A reference in the spec. The worker passes the content to the process and closes the input | New. On `main`, the prompt goes to the worker through Temporal |
 | Talk to its main process | A stream with input and output, [`attach`](command-execution.md). It can close the input, and continue after a lost connection. A lost connection never closes the input by itself. A launcher can also keep the input to itself, and then everybody else only reads. A new owner of the input shuts out the one before | Designed. On `main`, only the worker has it |
 | Read the output later | The stored output of the main process, also after the end | Designed |
+| Find a start that an earlier try made | A lookup by the key of the creation, which only reads | New |
 | Follow it, for example until the main process runs | `WaitRunning`, state and [conditions](model.md#status), such as `Placed` with its reason | Designed, the reason is new |
 | Limit its time | `active_deadline`, from the claim on. The supervisor enforces it, and a restart of the worker doesn't change it | Designed |
 | Stop it | `stop`, or a cancellation of the call. Both end only when nothing of the workload runs anymore. If its worker is silent, a person can [end it by force](scheduling.md#commands-for-workers) | Designed |
