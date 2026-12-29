@@ -39,7 +39,6 @@ third_party/** -pr-size
 # Remove these lines once both are on main, so that the limit holds again.
 /api/guest/** -pr-size
 /api/server/** -pr-size
-/cmd/afakt/** -pr-size
 /internal/adapter/control/** -pr-size
 /internal/adapter/inbound/guestconn/** -pr-size
 /internal/adapter/inbound/httpapi/** -pr-size
@@ -69,16 +68,23 @@ third_party/** -pr-size
 /internal/app/workerreport/** -pr-size
 /internal/app/workers/** -pr-size
 /internal/app/workload/** -pr-size
-/internal/bootstrap/** -pr-size
-/internal/cmd/afakt/** -pr-size
+/internal/bootstrap/server/** -pr-size
+/internal/bootstrap/worker/** -pr-size
+/internal/cmd/afakt/server/** -pr-size
+/internal/cmd/afakt/worker/** -pr-size
+/internal/cmd/afakt/workload/** -pr-size
 /internal/domain/agent/** -pr-size
 /internal/domain/worker/** -pr-size
 /internal/domain/workload/** -pr-size
-/internal/driver/** -pr-size
+/internal/driver/linux/** -pr-size
+/internal/driver/macos/** -pr-size
+/internal/driver/memory/** -pr-size
+/internal/driver/process/** -pr-size
+/internal/driver/service/** -pr-size
 /internal/guest/** -pr-size
 /internal/support/atomicfile/** -pr-size
 /internal/workflow/** -pr-size
-/test/e2e/** -pr-size
+/test/e2e/afakt/** -pr-size
 
 # `af pr coverage` skips paths with -pr-coverage.
 # Test helpers, build tools, and rule modules that the tests here don't measure.
