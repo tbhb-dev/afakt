@@ -68,7 +68,7 @@ previews-deploy.yml:
   Record a failed deployment: Deploying.
   Refresh the preview comment: Deploying; writes the comment on the pull request.
 prune-images.yml:
-  List the old images and their signatures: Publishing; lists what pruning would delete.
+  Delete the old images and their signatures: Publishing; prunes what was published.
 prune.yml:
   Delete old development releases: Publishing; prunes what was published.
 release.yml:
