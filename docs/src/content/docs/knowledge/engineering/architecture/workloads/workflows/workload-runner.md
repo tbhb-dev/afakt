@@ -59,17 +59,20 @@ The design doesn't give the runner's activities, so these names are proposals.
 | --- | --- | --- |
 | `PrepareStart` | Checks the disk, downloads images | Downloads only what's missing |
 | `ClaimStart` | Writes the number into the folder, and claims | The server gives the same answer |
+| `SendRefusal` | Sends the reason why the preparation failed, and removes what it left | The server has the reason already, so nothing changes |
 | `AwaitReported` | Waits, from the claim until the program has the server's answer to the end | It reads the folder again, and goes on waiting |
 
 | Activity (proposed) | Longest try | Heartbeat | Tries |
 | --- | --- | --- | --- |
 | `PrepareStart` | 24 hours, because a download can be long | Every 10 seconds with the progress, timeout 1 minute | 3 |
-| `ClaimStart` | 10 seconds | None | No limit |
+| `ClaimStart`, `SendRefusal` | 10 seconds | None | 1 minute in all, then [one try at a time](../../fdir/workflows.md#after-the-last-try) |
 | `AwaitReported` | 24 hours, then the next try goes on | Every 10 seconds, timeout 1 minute | No limit |
 
 All numbers in this table are proposals. The design's only limit for a preparation is on the server: two minutes without progress make it [withdraw the reservation](../scheduling.md#failures).
 
-**`ClaimStart` and `AwaitReported` have no limit on their tries** (proposed), as the [exception for waits](../../fdir/workflows.md#the-rules-in-a-workflow) allows. A limit would end the watch over a workload that still runs.
+**Only `AwaitReported` has no limit on its tries** (proposed), as the [exception for waits](../../fdir/workflows.md#the-rules-in-a-workflow) allows. A limit would end the watch over a workload that still runs.
+
+**A claim without an answer for a minute becomes a fault.** The runner reports it as `unresolved`, and then tries once every 30 seconds (proposed). It ends with the server's answer. If the server has withdrawn the reservation meanwhile, that answer is a refusal, and nothing boots.
 
 **The room comes back only with a confirmed cleanup.** When the program knows the outcome but can't confirm the end of the virtual machine, it sends the outcome alone, and the start stays `claimed` until the second message. It goes on trying at a slow, fixed interval, and reports the fault as `unresolved`, as for [work that has to finish](../../fdir/workflows.md#after-the-last-try) (proposed).
 
@@ -80,7 +83,7 @@ All numbers in this table are proposals. The design's only limit for a preparati
 | A stop before the claim | The server marks the row, the start ends, and the workload dispatcher terminates the runner. The next answer to a report tells the worker to stop the preparation |
 | A stop after the claim | The open report gets its answer at once, because the stop is new to the worker. The program stops the workload, and the runner goes on waiting |
 | Somebody cancels the runner | It ignores the cancellation, because only a stop ends a workload (proposed) |
-| The server restarts | The runner is on the worker, and goes on. It repeats a claim without an answer, and the program repeats the end |
+| The server restarts | The runner is on the worker, and goes on. It repeats a claim that the server didn't answer, and the program repeats the end |
 | The worker restarts | Before its first report, the program goes through the workload folders and [adopts](../supervision.md#adoption) running supervisors. Anything slow comes after that report. A new preparation is one example. The [restart table](../scheduling.md#restart-of-a-worker) has each case. The next try of the runner's activity only waits again |
 | An update of the worker | It terminates the open runners, and leaves supervisors and workloads alone (proposed). Before a claim, the server [withdraws the reservation](../scheduling.md#failures), and the start gets a worker again. After a claim, the program goes on from its folders |
 | The runner fails or somebody terminates it | A claimed workload goes on. The program cleans up and sends the end in the same way |

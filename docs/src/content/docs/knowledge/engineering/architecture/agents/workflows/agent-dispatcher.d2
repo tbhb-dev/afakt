@@ -19,7 +19,10 @@ account-wait -> checking: reset
 checking -> preparing: checks pass
 preparing -> binding: spec ready
 binding -> queued: "bound and\nreleased"
-queued -> binding: another account
+queued -> switching: another account
+switching -> binding: "old start ended,\nnew number"
+switching -> queued: claimed already
+switching -> collecting: a stop
 queued -> running: the harness runs
 queued -> queued: hold until reset
 queued -> collecting: the start ends first

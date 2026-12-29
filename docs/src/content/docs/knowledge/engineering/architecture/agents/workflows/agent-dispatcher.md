@@ -30,7 +30,7 @@ The API server or `CreateAgent` creates the agent and its launch before the agen
 
 ## States
 
-![The agent dispatcher starts in checking. From there, an account at its limit leads to account-wait, and a reset leads back to checking. Once the checks pass, the launch goes through preparing and binding to queued. It's running while the harness runs. Whenever the start ends, queued or running leads to collecting, also after a stop, and collecting leads to finished. On a switch of account, queued leads back to binding, and a hold leaves it in queued. Before queued, a stop or a refusal leads straight to finished.](./agent-dispatcher.d2)
+![The agent dispatcher starts in checking. From there, an account at its limit leads to account-wait, and a reset leads back to checking. Once the checks pass, the launch goes through preparing and binding to queued. It's running while the harness runs. Whenever the start ends, queued or running leads to collecting, also after a stop, and collecting leads to finished. For another account, queued leads to switching, and from there back to binding. If a worker has claimed the workload already, switching leads back to queued. After a stop, it leads to collecting. A hold leaves the launch in queued. Before queued, a stop or a refusal leads straight to finished.](./agent-dispatcher.d2)
 
 A state here is a step of the workflow. The launch's row has only `queued`, `running`, and the end with its outcome.
 
@@ -43,14 +43,29 @@ A state here is a step of the workflow. The launch's row has only `queued`, `run
 | `preparing` | `queued` | The workspace and the spec are ready | `binding` | Gets a workspace, and writes the spec. In [the split](../../workloads/scheduling.md#the-split), the spec has the folder and the commit of the repository instead |
 | `binding` | `queued` | The launch is bound and released | `queued` | Writes the binding number, starts the workload on hold, binds, and releases |
 | `queued` | `queued` | The harness runs | `running` | Marks the launch as `running`. A launch over the Agent Client Protocol (ACP) gets its session owner |
-| `queued` | `queued` | The account reaches its limit, and another one on the list is free | `binding` | `AwaitAccount` says so. The dispatcher stops the waiting workload, then raises the binding number and starts another |
+| `queued` | `queued` | The account reaches its limit, and another one on the list is free | `switching` | Gets that from `AwaitAccount` |
+| `switching` | `queued` | The old start has ended, and nothing of it has run | `binding` | Goes through the [steps of a switch](#a-switch-to-another-account) |
+| `switching` | `queued` | The hold fails with `already-started` | `queued` | Leaves the workload alone, because a worker has it |
+| `switching` | `queued` | A stop | `collecting` | Waits for the end of the old start, and doesn't start another |
 | `queued` | `queued` | The account reaches its limit, and no other one is free | `queued` | Nothing. The agents layer in the server sets the hold, and releases it after the reset. The dispatcher only reads the result (proposed) |
-| `queued` | `queued` | The start ends before the harness runs, as for a guest that doesn't boot | `collecting` | Gets the end from `WaitRunning`. The launch is never `running`, and ends with that reason |
+| `queued` | `queued` | The start ends before the harness runs, as for a guest that doesn't boot | `collecting` | `WaitRunning` returns `false`, and `Wait` has the end with its reason. The launch is never `running`, and ends with that reason |
 | `running` | `running` | The workload ends, also after a stop | `collecting` | Waits in `Wait` |
 | `collecting` | `queued` or `running`, then ended | The server has the result | finished | Reads the output and checks the drafts. After that, it ends the access to the gateway and stores one outcome |
 | Any before `queued` | ended | A stop, or a refusal | finished | Stops a held workload, and stores `cancelled` or `refused` |
 
 A launch ends as `succeeded`, `failed`, `cancelled`, `timed-out`, `lost`, or `refused`. To decide, the workflow reads [the end of the workload](../../workloads/scheduling.md#the-end-of-a-start) and the output.
+
+### A switch to another account
+
+The [LLM profile of a workload is final](../execution.md#an-account-at-its-limit), so another account needs another workload. Only one of the two may ever run. The proposed way there has five steps, and a dispatcher that fails between two of them can go on later:
+
+1. **Hold.** The dispatcher sets a hold on the old start. If a worker has claimed that start in the meantime, the hold fails with `already-started`, and the launch stays with its account.
+2. **Note the switch.** It writes the new LLM profile into the launch's row as the next one. From here on, the end of the old start isn't the end of the launch.
+3. **Stop.** The dispatcher stops the old start and waits for its end.
+4. **Unbind.** One transaction removes the old binding and raises the binding number. The next profile becomes the current one. With a stop mark, the transaction fails, and the launch ends as `cancelled`.
+5. **Start again.** The dispatcher goes on in `binding`, with the new number.
+
+A new dispatcher that finds a next profile in the row goes on with step 3. Without one, it can't take the end of a stopped start for a switch.
 
 ## Activities
 
@@ -64,6 +79,9 @@ A launch ends as `succeeded`, `failed`, `cancelled`, `timed-out`, `lost`, or `re
 | `WriteBindingNumber` (proposed) | Writes the number before the creation | It finds the number |
 | `StartWorkload` | Creates the workload on hold, and starts the workload dispatcher as a child | The launch ID and the number are the key, so it finds the same start. It also returns the IDs if the server has already started the dispatcher |
 | `BindLaunch` (proposed) | Writes the workload and the start in one transaction, unless a stop is there | It finds the binding |
+| `HoldForSwitch` (proposed) | Sets the hold, and notes the next profile | It finds the note |
+| `StopForSwitch` (proposed) | Stops the old start | It's stopped already |
+| `Unbind` (proposed) | Removes the old binding and raises the number, in one transaction | It doesn't find a next profile, and leaves the row alone |
 | `Release` | Lifts the hold | An old release can't lift a newer hold |
 | `WaitRunning` | Waits until the row has the time of `running`, or the start has ended without it | It reads the row again |
 | `MarkRunning` (proposed) | Changes the launch to `running`, and sends the event | The guarded update fails |
@@ -83,7 +101,15 @@ Every number in this table is a proposal.
 
 **The waits have no limit on their tries or their total time** (proposed), as the [exception for waits](../../fdir/workflows.md#the-rules-in-a-workflow) allows. The launch's `time_limit` counts only from the claim, as the workload's `active_deadline`.
 
-When an activity has used up its tries, the launch ends as `failed` with the fault's name (proposed). Whoever waits for the launch then gets an answer.
+**After the last try, the dispatcher first stops what it started** (proposed). The one exception is a harness that runs already:
+
+| Activity | After its last try |
+| --- | --- |
+| `MarkRunning` | The dispatcher goes on to `Wait`. The launch shows as `queued` until it ends |
+| Any other that has a start | The dispatcher stops the start with one try at a time, and waits for its end. The launch then ends as `failed` with the fault's name |
+| One without a start | The launch ends as `failed` with the fault's name |
+
+Whoever waits for the launch gets an answer in each case.
 
 ## Stop, cancellation, restarts, and upgrades
 
@@ -100,7 +126,7 @@ When an activity has used up its tries, the launch ends as `failed` with the fau
 | It fails or goes missing | Every minute, and at its start, the server compares open launches with open agent dispatchers, and starts the missing ones. For a launch with a stop mark, the new dispatcher first looks for a start with the key of the binding. If there is one, it stops it and waits for its end. The launch's end comes after that |
 | An update of the server | The update ends the open ones, and the server starts them again. Each step first looks for what an earlier try stored (proposed) |
 
-**An agent dispatcher that starts again reads the launch's row** and goes on from there. With a binding number and no binding, it creates under that key, unless a stop mark is there. With a binding, it releases or waits.
+**An agent dispatcher that starts again reads the launch's row** and goes on from there. With a binding number and no binding, it creates under that key, unless a stop mark is there. With a next profile, it finishes the switch. With a binding and no next profile, it releases or waits.
 
 ## Waiting in a calling workflow
 

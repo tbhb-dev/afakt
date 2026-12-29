@@ -30,7 +30,7 @@ It runs on the server, because there's no worker until the [scheduler](../schedu
 
 ## States
 
-![The workload dispatcher starts in placing, and goes to claiming after a reservation. A claim leads on to watching, while a withdrawal goes through withdrawing and back to placing, where the next reservation can come from another worker. Placing, claiming, and watching lead to finished when the start ends.](./workload-dispatcher.d2)
+![The workload dispatcher starts in placing, and goes to claiming after a reservation. A claim leads on to watching, while a withdrawal goes through withdrawing and back to placing, where the next reservation can come from another worker. Every state leads to finished when the start ends.](./workload-dispatcher.d2)
 
 A state here is a step of the workflow. The [state of the start](../scheduling.md#the-states-of-a-start) is in the row, and the server changes it in one transaction each time.
 
