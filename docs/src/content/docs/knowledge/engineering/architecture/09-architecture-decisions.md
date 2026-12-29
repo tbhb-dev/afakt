@@ -41,7 +41,7 @@ afakt records each decision as its own file, as the [guide on decision records](
 - The public API is REST and JSON under `/api/v1`, written OpenAPI first.
 - The database's outbox is the event record, and NATS fans events out without keeping them as the record.
 - The JetStream key-value store holds the link registry.
-- Every API operation [specifies](audit/adding-an-event.md#statement-of-an-api-operation) the audit records it writes, or why it has none.
+- Every API operation [specifies](audit/adding-an-action.md#statement-of-an-api-operation) the audit records it writes, or why it has none.
 - Each grant of a credential has one audit record, and each model request points to its grant's.
 - State machine columns use the names `state`, `from_state`, and `to_state`.
 - Errors include a W3C trace ID, and that ID is the request ID the web UI shows.

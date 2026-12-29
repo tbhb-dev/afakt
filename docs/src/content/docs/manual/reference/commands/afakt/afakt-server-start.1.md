@@ -188,7 +188,7 @@ If the workflow ended without a result from a worker, the server gives one of th
 
 After `timed-out` and `lost`, look at how the reason ends. With `workload-may-still-run`, nobody has confirmed the removal, so check the worker and follow [a workload left running](../../../../knowledge/engineering/faults/workload-left-running.md). Any other reason means that the workload has ended or never started.
 
-The status is 404 with `launch-not-found` when the ID isn't a launch ID, or when Temporal doesn't know the launch, as after [a restart of the server with its built-in Temporal](../../../../knowledge/engineering/faults/agent-result-lost.md), which forgets every earlier one. You may also see 503 with `temporal-unavailable`, which means that Temporal didn't answer the server and that a later read may work.
+The status is 404 with `launch-not-found` when the ID isn't a launch ID, or when Temporal doesn't know the launch, as after [a restart of a server whose built-in Temporal keeps its history in memory](../../../../knowledge/engineering/faults/agent-result-lost.md), which forgets every earlier one. You may also see 503 with `temporal-unavailable`, which means that Temporal didn't answer the server and that a later read may work.
 
 ## Options
 
@@ -353,6 +353,9 @@ An option takes precedence over its variable, and a variable takes precedence ov
 : The built-in database on Windows. The server asks Windows for the folder for local data. Only `AFAKT_STORAGE_ASSETS` moves the database.
 
 The server keeps `server.db.lock`, `sign-ins` and its stack dumps beside the database. If it can't find a folder for the database, it refuses to start. Set `HOME` on Linux or macOS, or set `AFAKT_STORAGE_ASSETS` on any system. Use an absolute path. With `--postgres-url`, the server can run without a folder.
+
+`builtin-temporal.db` and `builtin-temporal.port`, in the server's folder for data, where `server.db` is
+: The history of the built-in Temporal, with prompts and answers in readable form, and the port that it listens on. A server without such a folder keeps the history in memory and has neither file.
 
 `~/Library/Application Support/dev.afakt/run/server.sock`
 : The default socket on a Mac. There's none if `HOME` isn't an absolute path, if the path would be longer than 103 bytes, or if `unauthenticated_binds` doesn't have `unix`.

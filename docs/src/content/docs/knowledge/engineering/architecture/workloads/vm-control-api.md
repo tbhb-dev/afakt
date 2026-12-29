@@ -1059,7 +1059,7 @@ An honest guest can be slow, but it doesn't break the format. The host tells the
 | Wrong order | A stream before the hello, a second control stream, `GET` on the control path, a request from the guest | Yes |
 | Too much | Frames above their rate, or an answer without a pending or retained abandoned call | Yes |
 
-Each violation ends the session, and gets an [audit record](../audit/events.md#life-of-a-workload) with the workload and the launch. **The third one in 10 minutes puts the workload into [quarantine](containment.md).** The supervisor counts them, and starts again with each boot (proposed).
+Each violation ends the session, and gets an [audit record](../audit/actions.md#life-of-a-workload) with the workload and the launch. **The third one in 10 minutes puts the workload into [quarantine](containment.md).** The supervisor counts them, and starts again with each boot (proposed).
 
 **In an [egress block](containment.md#egress-block), the session stays:**
 
