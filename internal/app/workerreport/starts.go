@@ -34,6 +34,8 @@ type Folders interface {
 	Scan(ctx context.Context) worker.Folders
 	// Clean deletes what the supervisor of a dead start has left. It can be slow.
 	Clean(ctx context.Context, start worker.Folder) error
+	// Answered records the server's last word about a start, so that it lasts.
+	Answered(ctx context.Context, start worker.Folder, answer string) error
 }
 
 // entries returns the entries of a report, and whether they're all of them.
@@ -73,38 +75,6 @@ func sayUnread(ctx context.Context, log *slog.Logger, said *string, unread []err
 	}
 
 	*said = now
-}
-
-// tidy does the work that the folders call for, from the first report on, until
-// ctx ends.
-func (r Reporter) tidy(ctx context.Context, log *slog.Logger, reported <-chan struct{}) {
-	select {
-	case <-reported:
-	case <-ctx.Done():
-		return
-	}
-
-	var work attempts
-	defer work.wait()
-
-	for ctx.Err() == nil {
-		for _, start := range r.Folders.Scan(ctx).Starts {
-			if start.Held || start.Gone {
-				continue
-			}
-
-			work.start(ctx, start.Dir, func() error { return r.Folders.Clean(ctx, start) },
-				func(err error) {
-					log.WarnContext(ctx, "virtual machine not proven gone",
-						"folder", start.Dir, "error", err)
-				})
-		}
-
-		select {
-		case <-ctx.Done():
-		case <-time.After(glance):
-		}
-	}
 }
 
 // attempts runs work by key, one at a time for each key and each beside the
@@ -161,3 +131,27 @@ func (a *attempts) start(ctx context.Context, key string, run func() error, fail
 
 // wait returns once no work runs.
 func (a *attempts) wait() { a.group.Wait() }
+
+// marks is a set of folders that several goroutines use.
+type marks struct {
+	mu  sync.Mutex
+	set map[string]bool
+}
+
+func (m *marks) add(key string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	if m.set == nil {
+		m.set = make(map[string]bool)
+	}
+
+	m.set[key] = true
+}
+
+func (m *marks) has(key string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	return m.set[key]
+}

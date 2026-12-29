@@ -622,3 +622,88 @@ func answeringLink(t *testing.T, answer string) (*Client, <-chan []byte) {
 
 	return client, bodies
 }
+
+// An outcome and an end arrive with their claim and result, and only a final
+// refusal of the server is one for the worker.
+func TestStartMessages(t *testing.T) {
+	t.Parallel()
+
+	const startID = "workload_start_01kc000000e008000000000001"
+
+	var (
+		outcome worker.OutcomeReport
+		end     worker.EndReport
+	)
+
+	outcome.StartID, outcome.WorkerID, outcome.Run, outcome.Reservation = startID, workerID, 2, 3
+	outcome.Result.ExitCode = new(3)
+	outcome.Result.StartedAt = time.Date(2026, 12, 29, 1, 2, 3, 0, time.UTC)
+	outcome.Result.Stdout.Missing, outcome.Result.Stderr.Size = true, 5
+	end.Claim, end.CreationMarker = outcome.Claim, true
+	end.Result.Reason = worker.LostReason
+
+	checker, err := wirecheck.New(serverv1.Schemas)
+	requireOK(t, err)
+
+	client, bodies := answeringLink(t, `{}`)
+	requireOK(t, client.Outcome(t.Context(), outcome))
+
+	sent, err := wirecheck.Decode[serverv1.StartOutcomeReport](
+		checker, "StartOutcomeReport", <-bodies,
+	)
+	requireOK(t, err)
+
+	result := sent.Result
+	if sent.Id != workerID || sent.Run != 2 || sent.Reservation != 3 || *result.ExitCode != 3 ||
+		*result.StartedAt != "2026-12-29T01:02:03Z" || result.FinishedAt != nil ||
+		result.Reason != nil || !result.Stdout.Missing || result.Stderr.Size != 5 {
+		t.Errorf("outcome %+v", sent)
+	}
+
+	checkEndMessage(t, client, bodies, checker, end)
+}
+
+// checkEndMessage wants the end of TestStartMessages on the wire.
+func checkEndMessage(
+	t *testing.T, client *Client, bodies <-chan []byte, checker *wirecheck.Checker,
+	end worker.EndReport,
+) {
+	t.Helper()
+
+	requireOK(t, client.End(t.Context(), end))
+
+	ended, err := wirecheck.Decode[serverv1.StartEndReport](checker, "StartEndReport", <-bodies)
+	requireOK(t, err)
+
+	if !ended.CreationMarker || *ended.Result.Reason != worker.LostReason ||
+		ended.Result.ExitCode != nil || ended.Result.StartedAt != nil {
+		t.Errorf("end %+v", ended)
+	}
+}
+
+func TestStartRefusals(t *testing.T) {
+	t.Parallel()
+
+	for code, test := range map[string]struct {
+		status int
+		final  bool
+	}{
+		"not-found":            {404, true},
+		"end-not-accepted":     {409, true},
+		"outcome-not-accepted": {409, true},
+		"invalid-request":      {400, false},
+		"database-unavailable": {503, false},
+		"server-draining":      {503, false},
+	} {
+		stand := &standIn{[]response{{test.status, "", `{"code":"` + code + `"}`}}, nil}
+
+		var end worker.EndReport
+
+		err := stand.serve(t).End(t.Context(), end)
+
+		refusal, final := errors.AsType[worker.RefusalError](err)
+		if err == nil || final != test.final || final && refusal.Answer != code {
+			t.Errorf("%s: %v", code, err)
+		}
+	}
+}

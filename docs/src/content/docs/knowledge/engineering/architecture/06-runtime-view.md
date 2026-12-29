@@ -135,7 +135,7 @@ On `main`, a restarted worker doesn't adopt a supervisor yet, and a launch ends 
 A named worker also keeps the workloads that come from the server, in folders of their own beside those of local ones. After a restart, and before each report:
 
 1. It stores the control number of the last answer.
-2. It reads each of these folders: the lock first, then the records. A folder or a record that it can't read, or that contradicts another, is no evidence. The report then says that its list isn't complete, and the worker isn't ready, with `WorkloadFoldersUnread`.
+2. It reads each of these folders: the lock first, then the records. Whatever it can't read, or finds contradicting another record, is no evidence, and the report then says that its list isn't complete and the worker isn't ready, with `WorkloadFoldersUnread`.
 3. It sends an entry for each start, until the server has had its last word and the virtual machine is gone. A virtual machine that isn't proven gone takes the worker's slot.
 
 The supervisor of such a workload records what happens to its command, each record before the step that it allows:
@@ -145,7 +145,13 @@ The supervisor of such a workload records what happens to its command, each reco
 3. At the first successful answer to `container.start`, or at `container.exited` if that comes first, it takes the start time from the host's clock. It writes that once, and tries again after a failure.
 4. The exit status and the end time follow the start time onto the disk, once the main process has exited. The guest's own times don't count anywhere.
 
-Slow work on the folders, such as deleting the boot files of a dead supervisor, starts after the first report. `--local` commands refuse these workloads. The folders of local ones are none of the worker's business, apart from their locks of its slot.
+Slow work on the folders, such as deleting the boot files of a dead supervisor, starts after the first report. The worker then tells the server how each start ran, from the folders alone:
+
+1. An exit status goes to the server at once, as an outcome. The server keeps the room of the start, because its virtual machine may still run.
+2. To prove that the virtual machine has ended, the worker checks that no process holds the folder's lock or still runs as its supervisor, and that the boot files don't exist anymore. Only then does the end go, with a note whether there's a marker. With a marker and no exit status, its reason is `lost`. Without a marker, it's `not-started`. The worker never starts such a command again.
+3. The worker repeats a message with a pause that grows up to a minute, also after its own restart. Once the server answers, it writes the answer into the folder and leaves the start out of its reports. The files stay.
+
+For these workloads, `--local` commands answer with a refusal. In the folders of local ones, the worker looks only at the locks of its slot.
 
 The design goes further:
 

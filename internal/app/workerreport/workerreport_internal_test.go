@@ -146,6 +146,7 @@ func (s *server) reporter() Reporter {
 		Host:     s,
 		Sender:   s,
 		Folders:  noFolders{},
+		Ends:     newStandIn(),
 		Reserve:  worker.Resources{CPUs: 0, MemoryBytes: reserved, Workloads: 0},
 		Busy:     s.Busy,
 		Open: func(context.Context) (*Identity, error) {
@@ -239,7 +240,7 @@ func TestDescribe(t *testing.T) {
 			want.OS, want.Architecture, want.Hypervisor = test.system, test.arch, test.hypervisor
 			reporter := Reporter{
 				Name: want.Name, Version: want.Version, Platform: test.platform,
-				Open: nil, Host: nil, Sender: nil, Folders: nil, Busy: nil,
+				Open: nil, Host: nil, Sender: nil, Folders: nil, Ends: nil, Busy: nil,
 				Reserve: worker.Resources{CPUs: 0, MemoryBytes: 0, Workloads: 0},
 			}
 

@@ -9,6 +9,7 @@ repo_files()
 go_library(
     name = "workerreport",
     srcs = [
+        "ends.go",
         "starts.go",
         "workerreport.go",
     ],
@@ -23,6 +24,7 @@ go_library(
 go_test(
     name = "workerreport_test",
     srcs = [
+        "ends_internal_test.go",
         "removed_internal_test.go",
         "starts_internal_test.go",
         "workerreport_internal_test.go",

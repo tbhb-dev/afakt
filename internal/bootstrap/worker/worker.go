@@ -70,11 +70,12 @@ func run(
 				var reserve worker.Resources
 
 				reserve.CPUs, reserve.MemoryBytes = cfg.Worker.ReservedCPUs, cfg.Worker.ReservedBytes
+				server := link(ctx, lookup)
 				reporter := workerreport.Reporter{
 					Name: cfg.WorkerName, Version: cfg.Version, Platform: platform,
 					Reserve: reserve, Open: open,
-					Host: hostresources.Host{}, Sender: link(ctx, lookup), Busy: gate.Busy,
-					Folders: localworkload.Server(lookup),
+					Host: hostresources.Host{}, Sender: server, Busy: gate.Busy,
+					Folders: localworkload.Server(lookup), Ends: server,
 				}
 
 				return serve(ctx, own, reporter, probes)

@@ -34,6 +34,8 @@ func (noFolders) Scan(context.Context) worker.Folders {
 
 func (noFolders) Clean(context.Context, worker.Folder) error { return nil }
 
+func (noFolders) Answered(context.Context, worker.Folder, string) error { return nil }
+
 // disks stands in for the folders of the workloads from the server.
 type disks struct {
 	mu      sync.Mutex
@@ -42,6 +44,7 @@ type disks struct {
 	clean   func(ctx context.Context, start worker.Folder) error
 	cleaned []string
 	scanned func()
+	answer  func(start worker.Folder, answer string) error
 }
 
 func (d *disks) Scan(context.Context) worker.Folders {
@@ -66,6 +69,27 @@ func (d *disks) Clean(ctx context.Context, start worker.Folder) error {
 	}
 
 	return clean(ctx, start)
+}
+
+// Answered writes the server's last word into the folder, if answer allows it.
+func (d *disks) Answered(_ context.Context, start worker.Folder, answer string) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+
+	if d.answer != nil {
+		err := d.answer(start, answer)
+		if err != nil {
+			return err
+		}
+	}
+
+	for index := range d.starts {
+		if d.starts[index].Dir == start.Dir {
+			d.starts[index].Answer = answer
+		}
+	}
+
+	return nil
 }
 
 func (d *disks) set(change func()) {

@@ -13,6 +13,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/domain/worker"
@@ -69,6 +70,7 @@ type Reporter struct {
 	Host                    Host
 	Sender                  Sender
 	Folders                 Folders
+	Ends                    Ends
 	// Busy says, at each report of a worker on a Mac, whether a workload has its slot.
 	Busy func(context.Context) bool
 }
@@ -84,14 +86,16 @@ func (r Reporter) Run(ctx context.Context, log *slog.Logger) {
 	// The last report has returned by then. Close only gives up the lock.
 	defer func() { _ = identity.Close() }()
 
-	// Slow work on the folders waits for the first report.
-	reported := make(chan struct{})
+	// The work on the folders waits for the first report.
+	var (
+		reported = make(chan struct{})
+		claim    atomic.Pointer[worker.Claim]
+		group    sync.WaitGroup
+	)
 
-	var group sync.WaitGroup
+	group.Go(func() { r.deliver(ctx, log, reported, claim.Load) })
 
-	group.Go(func() { r.tidy(ctx, log, reported) })
-
-	r.send(ctx, log, identity, sync.OnceFunc(func() { close(reported) }))
+	r.send(ctx, log, identity, &claim, sync.OnceFunc(func() { close(reported) }))
 	group.Wait()
 }
 
@@ -159,7 +163,8 @@ func (r Reporter) describe(identity *Identity) worker.Report {
 // send has one report open at a time. A removed worker gets a new ID, and reports it
 // as [answers.next] says.
 func (r Reporter) send(
-	ctx context.Context, log *slog.Logger, identity *Identity, reported func(),
+	ctx context.Context, log *slog.Logger, identity *Identity,
+	claim *atomic.Pointer[worker.Claim], reported func(),
 ) {
 	var (
 		last   answers
@@ -181,6 +186,7 @@ func (r Reporter) send(
 
 		removed := errors.Is(err, worker.ErrRemoved)
 		next := last.next(ctx, log, began, err)
+		claimAs(claim, report, err)
 
 		if removed {
 			log.WarnContext(ctx, "the server removed this worker, so it registers with a new ID",
@@ -197,6 +203,20 @@ func (r Reporter) send(
 		case <-ctx.Done():
 		case <-time.After(time.Until(next)):
 		}
+	}
+}
+
+// claimAs says who the worker is to the server after a report with the outcome
+// err: the server takes messages about starts only of the run that it has saved.
+func claimAs(claim *atomic.Pointer[worker.Claim], report worker.Report, err error) {
+	switch {
+	case errors.Is(err, worker.ErrRemoved):
+		claim.Store(nil)
+	case err == nil:
+		var sender worker.Claim
+
+		sender.WorkerID, sender.Run = report.ID, uint64(max(report.Run, 0))
+		claim.Store(&sender)
 	}
 }
 

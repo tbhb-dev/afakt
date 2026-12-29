@@ -101,6 +101,7 @@ func run(t *testing.T, server *registry, length time.Duration) string {
 		Host:     server,
 		Sender:   server,
 		Folders:  noFolders{},
+		Ends:     newStandIn(),
 		Reserve:  worker.Resources{CPUs: 0, MemoryBytes: 0, Workloads: 0},
 		Open:     server.disk.open,
 		Busy:     nil,
