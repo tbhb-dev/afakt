@@ -330,7 +330,7 @@ func TestRunnerCancelled(t *testing.T) {
 
 // runEnd is how one run of a main process ends.
 type runEnd struct {
-	ctx    context.Context //nolint:containedctx // The launch's, one of the drawn inputs.
+	launch int // Its context: live, canceled, or expired.
 	code   int
 	reason string
 }
@@ -354,13 +354,15 @@ func TestRunnerLeftover(t *testing.T) {
 	expired, stop := context.WithDeadline(t.Context(), time.Unix(0, 0))
 	defer stop()
 
+	contexts := []context.Context{t.Context(), canceled, expired}
+
 	rapid.Check(t, func(trial *rapid.T) {
 		end := rapid.SampledFrom([]runEnd{
-			{t.Context(), 0, ""},
-			{expired, 7, harnessFailed},
-			{t.Context(), -1, exitUnknown},
-			{canceled, -1, exitUnknown},
-			{expired, -1, timeLimit},
+			{0, 0, ""},
+			{2, 7, harnessFailed},
+			{0, -1, exitUnknown},
+			{1, -1, exitUnknown},
+			{2, -1, timeLimit},
 		}).Draw(trial, "end")
 		found := rapid.SampledFrom([]lookup{
 			{"", fs.ErrNotExist, ""},
@@ -370,11 +372,13 @@ func TestRunnerLeftover(t *testing.T) {
 		}).Draw(trial, "lookup")
 		workloadID := rapid.SampledFrom([]string{"", "id"}).Draw(trial, "workload")
 
-		checkLeftover(trial, end, workloadID, found)
+		checkLeftover(trial, contexts[end.launch], end, workloadID, found)
 	})
 }
 
-func checkLeftover(trial *rapid.T, end runEnd, workloadID string, found lookup) {
+func checkLeftover(
+	trial *rapid.T, launchCtx context.Context, end runEnd, workloadID string, found lookup,
+) {
 	var log strings.Builder
 
 	asked := []string{}
@@ -399,7 +403,7 @@ func checkLeftover(trial *rapid.T, end runEnd, workloadID string, found lookup) 
 		) (string, int, error) {
 			return workloadID, end.code, nil
 		},
-	}.Launch(end.ctx, launch("secret prompt"))
+	}.Launch(launchCtx, launch("secret prompt"))
 
 	// Only a run without an exit status gets a lookup, and only with a workload.
 	lookups, reason, warning := []string{}, end.reason, ""
