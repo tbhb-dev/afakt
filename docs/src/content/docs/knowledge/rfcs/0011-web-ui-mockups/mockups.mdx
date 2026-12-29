@@ -1,0 +1,45 @@
+---
+type: RFC Page
+title: An example, the LLM profiles screen
+description: The LLM profiles screen in each state of its experience page, as frames that a reader can use.
+x-afakt-id: 01mb1vzq27ejm9e60p42wn4x18
+generated:
+  by: claude-code/claude-sonnet-5-6
+  at: "2026-12-29T21:41:00Z"
+x-afakt-relations: {part-of: [index.md]}
+tags: [web-ui, design-system]
+sidebar: {label: Example, order: 1}
+---
+
+import Mockup from "../../../../../components/Mockup.astro"
+
+{/* SPDX-License-Identifier: Apache-2.0 */}
+{/* Copyright Tony Burns */}
+
+The data is invented. The frames follow the states on the [LLM profiles](../../product/experiences/llm-profiles.md#states-of-the-screen) page.
+
+## A profile needs a person
+
+<Mockup name="0011-web-ui-mockups/llm-profiles" title="One of four profiles needs a person" />
+
+<Mockup name="0011-web-ui-mockups/llm-profiles" title="The same, on a phone" phone />
+
+## Quiet
+
+<Mockup name="0011-web-ui-mockups/llm-profiles" state="quiet" title="After a restart of the server, nothing needs a person" />
+
+## Loading
+
+<Mockup name="0011-web-ui-mockups/llm-profiles" state="loading" title="No answer has arrived" />
+
+## Empty
+
+<Mockup name="0011-web-ui-mockups/llm-profiles" state="empty" title="There are no profiles" />
+
+## Error
+
+<Mockup name="0011-web-ui-mockups/llm-profiles" state="error" title="The request failed" />
+
+## Stale
+
+<Mockup name="0011-web-ui-mockups/llm-profiles" state="stale" title="A refresh failed" />
