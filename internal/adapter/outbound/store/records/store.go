@@ -13,9 +13,15 @@ import (
 
 // Store owns a migrated database.
 type Store struct {
-	db             *sql.DB
-	postgres       bool
+	connection
+
+	ReadWorkload   workloadReader
 	workerConflict func(error) string
+}
+
+type connection struct {
+	db       *sql.DB
+	postgres bool
 }
 
 // Open opens the database and runs migrate on it.
@@ -44,7 +50,13 @@ func Open(
 		return Store{}, errors.Join(err, database.Close())
 	}
 
-	return Store{db: database, postgres: driver == "pgx", workerConflict: workerConflict}, nil
+	conn := connection{db: database, postgres: driver == "pgx"}
+
+	return Store{
+		connection:     conn,
+		ReadWorkload:   workloadReader{conn},
+		workerConflict: workerConflict,
+	}, nil
 }
 
 // Close releases the database connection.

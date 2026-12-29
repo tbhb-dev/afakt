@@ -62,7 +62,10 @@ type Server struct {
 	// OpenPart opens a file of an image that Pull has checked. It's empty when Pull is.
 	OpenPart func(digest string) (workload.ImagePart, error)
 
-	ReadWorkload func(ctx context.Context, projectID, id string) (workload.Record, error)
+	ReadWorkload interface {
+		Record(ctx context.Context, projectID, id string) (workload.Record, error)
+		Start(ctx context.Context, projectID, workloadID, id string) (workload.Start, error)
+	}
 
 	Requests *Requests
 	Checks   Checks

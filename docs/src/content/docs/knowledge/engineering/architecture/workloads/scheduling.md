@@ -332,7 +332,7 @@ A workload with `--local` doesn't go through the server, so the scheduler doesn'
 | 2. Split | [New workflows](#the-split) for workloads and agents replace the one of `main` | 1 |
 | 3. Placement | The waiting list, the scheduler, and the exclusion of a worker. The field for the worker goes from the request | 1 and 2 |
 | 4. More than one workload on a worker | A higher number of `workloads`, and [what that needs](#more-than-one-workload-on-a-worker) | 3 |
-| 5. Launches from workflows | [A workflow starts an agent](../agents/execution.md#agents-in-a-workflow) and uses its result | 3, and also the prepared workspace, the patch, the export of drafts, and stored results |
+| 5. Agents from workflows | [A workflow starts an agent](../agents/execution.md#agents-in-a-workflow) and uses its result | 3, and also the prepared workspace, the patch, the export of drafts, and stored results |
 | 6. Free memory | Workers also report the memory and disk space that are free, with the conditions `MemoryPressure` and `DiskPressure`. The scheduler compares with that | 3, and a trial of how to measure it on macOS, Linux, and Windows |
 | 7. Workers of the version before | The server also gives work to workers that are one release behind, so an update doesn't hold up new starts. It's open how the server knows that release. Either the build of the release sets it, or the server remembers which version it ran before | 2, and a trial of both ways |
 

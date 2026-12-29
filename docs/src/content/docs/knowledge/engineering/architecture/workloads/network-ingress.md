@@ -385,7 +385,7 @@ On refusal, `afakt-term` prints the reason (such as `workload-busy`) and exits 1
 - **The command opens a page of the dashboard,** `/previews/enter?to=HOST/`, and not the editor's address. The dashboard makes the code and sends it on, so no address has a credential in it.
 - **Its domain has a setting of its own,** `editor_domain`, such as `editor.localhost` or `editor.example.com`. A cookie that a preview sets for `preview.example.com` never reaches it that way. Only a domain that isn't under the same parent as the others separates it fully.
 - **It uses the same checks as a preview:** the code and cookie, plus the rule for each request. Unlike previews, a preview of the same workload can't send requests to the editor. An agent could otherwise control it with a page.
-- **Fixed rules apply:** nobody can share an editor. Launches can't unpublish it, and opening it needs `workloads.editor.start`.
+- **Fixed rules apply:** nobody can share an editor. Agents can't unpublish it, and opening it needs `workloads.editor.start`.
 
 ### End of the editor
 
@@ -450,7 +450,7 @@ The calls count as the launch's. The server finds out which launch it's, and the
 
 1. Workload B connects to `NAME.port.afakt.internal`. That's an internal name, so it gets a virtual IP address and never a real one.
 2. B's supervisor checks its rule `connect`, and the stream goes over B's supervisor connection.
-3. The server checks the rule `open`, with B's launch as the one who asks, and `via` set to `service`.
+3. The server checks the rule `open`, with B's agent as the one who asks, and `via` set to `service`.
 4. The server connects the stream to a tunnel on A's supervisor connection. From there, it's a connection like any other.
 
 Both sides have a say that way. B's rules can forbid the connection, and A's published port has to allow B. Each leaves an [audit record](../audit/actions.md#network): `network.connect` at B's supervisor, and `ports.open` at the server.
@@ -469,9 +469,9 @@ Both sides have a say that way. B's rules can forbid the connection, and A's pub
 
 | Rule | Who can ask | When |
 | --- | --- | --- |
-| `publish`, `unpublish` | A person, or a launch for its own workload | When the request arrives at the API |
+| `publish`, `unpublish` | A person, or an agent for its own workload | When the request arrives at the API |
 | `open` | A person. Later, also another workload | When the server makes a code, when a session starts, and for each new connection. The answer is valid for 30 seconds in a session |
-| `share` | A person. A launch can only ask one | When the request arrives at the API |
+| `share` | A person. An agent can only ask one | When the request arrives at the API |
 
 **Some checks are in the code,** and come before the rules:
 

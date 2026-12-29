@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: Call to Action
+title: Delete
+x-afakt-id: 01mb108rcsen7aw9e7tmv4b84y
+x-afakt-call-to-action-status: draft
+x-afakt-relations:
+  part-of: [../objects/llm-profile.yaml]
+x-afakt-call-to-action:
+  who: operator

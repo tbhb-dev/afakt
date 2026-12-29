@@ -45,14 +45,15 @@ The process has [four rounds](https://ooux.com/masterclass-ooux-certification), 
 | Round | What you do | What comes out for afakt |
 | --- | --- | --- |
 | Discovery | Collect the nouns in the need, the terms, and the API, and find out how they connect | The objects and their relationships, with a first list of actions and attributes |
-| Requirements | Say what each part means, how it works, and when it changes | The object's record, with a route and a field for each attribute and words for each state |
+| Requirements | Say what each part means, how it works, and when it changes | The object's records, with a route and a field for each attribute and words for each state |
 | Prioritization | First decide what comes now, later, or never. Then put the rest in the order that helps the person | Attributes in order, and actions marked as first version or later |
 | Representation | Make the screen from the parts of the [design system](../../design/index.mdx), and try it with a real server's answers | The screen, and what the trial changes on its page |
 
 ## Objects come from the domain model
 
 - **Each object is a [term](/knowledge/terms/) or a [system](/knowledge/engineering/systems/) of afakt.** An experience adds none of its own.
-- **Each object has one record in the [catalog](/knowledge/product/objects/),** in `docs/src/objects/`. Whatever is true on each screen goes there: relationships, calls to action, and attributes. A record says `{}` where there are none. It also has the API's fields, the words for each value, and anything that no screen may show.
+- **The [catalog](/knowledge/product/objects/) has a record for each object,** in `docs/src/objects/`. Every part of an object has a record of its own too, in a folder of `docs/src/` that's named for its type: `relationships`, `calls-to-action`, or `attributes`. An object has at least one of each.
+- **Whatever is true on each screen goes into those records.** That includes the API's fields, the words for each value, and anything that no screen may show.
 - **An experience has the rest,** which is true of one screen only. It ranks the attributes and says where each goes. It also marks the first version, and has the words for loading and for errors.
 - **If a screen needs another object, the domain model changes first,** in a pull request before the experience.
 - **The code has the same names.** For example, `llm-profiles` is the name of the page here, of the folder in `web/src/features/`, and of the file in `web/src/data/`.
