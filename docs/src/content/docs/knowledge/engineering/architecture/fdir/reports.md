@@ -102,7 +102,7 @@ Only afakt's own long-running processes report. Each reports on itself and on wh
 | --- | --- |
 | `afakt` commands that use the server | They show the person the fault that the server names. If they can't reach the server, they say so. The [watchdog](watchdog.md) raises the alarm. |
 | The web UI | The same. Errors in the browser itself go to the server as logs, and a detector can look for a pattern. |
-| Workloads, and the agents in them | Because they may be hostile, it's up to the supervisor what a message or a silence means. An agent that finds a problem files an issue. |
+| Workloads, and the agents in them | Because they may be hostile, it's up to the supervisor what a message or a silence means. An agent that finds something wrong files a work item. |
 | Agents and people who answer an alarm | They confirm or reject the probable cause. They can't report a fault, or end one. |
 
 **Silence is a fault too.** When a worker's or a supervisor's connection ends, the server reports that itself. It doesn't assume that the workload has ended.

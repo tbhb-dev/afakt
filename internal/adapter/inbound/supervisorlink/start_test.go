@@ -62,10 +62,11 @@ func newFakes(t *testing.T, listener net.Listener) *fakes {
 
 			return listener, nil
 		},
-		Add:     func(string, string) error { return nil },
-		Present: func(context.Context, ...string) bool { return true },
-		Count:   func(next http.Handler) http.Handler { return next },
-		Checks:  map[string]func(context.Context) bool{},
+		Add:          func(string, string) error { return nil },
+		Present:      func(context.Context, ...string) bool { return true },
+		Count:        func(next http.Handler) http.Handler { return next },
+		Checks:       map[string]func(context.Context) bool{},
+		Repositories: nil,
 	}
 
 	return fake
@@ -99,25 +100,44 @@ func quiet() (*slog.Logger, *bytes.Buffer) {
 	return slog.New(slog.NewTextHandler(&logs, nil)), &logs
 }
 
-// Without a gateway, or when the server doesn't take model requests, there's no socket and
-// no check, and the function that stops it does nothing.
+// Disabled listeners leave the socket and readiness checks alone.
 func TestStartOff(t *testing.T) {
 	t.Parallel()
 
-	for name, test := range map[string]struct {
-		gateway supervisorlink.Gateway
-		enabled bool
-	}{"no gateway": {nil, true}, "disabled": {gateway(echo), false}} {
-		fake := newFakes(t, nil)
-		fake.Enabled = test.enabled
+	fake := newFakes(t, new(listening))
+	fake.Enabled = false
 
-		log, logs := quiet()
-		supervisorlink.Start(t.Context(), log, fake.Options, test.gateway)()
+	log, logs := quiet()
+	supervisorlink.Start(t.Context(), log, fake.Options, gateway(echo))()
 
-		if fake.listened.Load() || len(fake.Checks) != 0 || logs.Len() != 0 {
-			t.Errorf("%s: listened %t, checks %d, log %q",
-				name, fake.listened.Load(), len(fake.Checks), logs)
-		}
+	if fake.listened.Load() || len(fake.Checks) != 0 || logs.Len() != 0 {
+		t.Errorf("listened %t, checks %d, log %q", fake.listened.Load(), len(fake.Checks), logs)
+	}
+}
+
+// A repository still downloads when the server can't answer model requests.
+func TestStartWithoutGateway(t *testing.T) {
+	t.Setenv("TMPDIR", "/tmp")
+
+	fake := newFakes(t, nil)
+	fake.Listen = listenUnix
+	fake.Repositories = repositories(func(context.Context, string) (*bundle, error) {
+		return bundleOf("the bundle"), nil
+	})
+
+	log, _ := quiet()
+	defer supervisorlink.Start(t.Context(), log, fake.Options, nil)()
+
+	worker := new(link)
+	worker.client = clientTo(fake.Path)
+
+	defer worker.client.CloseIdleConnections()
+
+	status, body := worker.ask(t, http.MethodGet)
+	data, err := io.ReadAll(body)
+
+	if err != nil || !strings.HasPrefix(status, "200 ") || string(data) != "the bundle" {
+		t.Errorf("repository: %s %q, %v", status, data, err)
 	}
 }
 
@@ -152,7 +172,8 @@ func TestStartRefused(t *testing.T) {
 
 		check, has := fake.Checks[key]
 
-		if !has || check(t.Context()) || !strings.Contains(logs.String(), "no model requests") ||
+		if !has || check(t.Context()) ||
+			!strings.Contains(logs.String(), "could not open link.sock") ||
 			listener.closed.Load() != test.closed {
 			t.Errorf("%s: check present %t, closed %t, log %q",
 				name, has, listener.closed.Load(), logs)
@@ -160,7 +181,7 @@ func TestStartRefused(t *testing.T) {
 	}
 }
 
-// A socket that stops accepting ends only the model requests: the server logs it, and
+// A socket that stops accepting ends only the supervisor link: the server logs it, and
 // stopping doesn't wait for anything.
 func TestStartServeFails(t *testing.T) {
 	t.Parallel()
@@ -170,7 +191,7 @@ func TestStartServeFails(t *testing.T) {
 	log := slog.New(slog.NewTextHandler(logs, nil))
 	stop := supervisorlink.Start(t.Context(), log, fake.Options, gateway(echo))
 
-	for !strings.Contains(logs.String(), "model requests from local workloads ended") {
+	for !strings.Contains(logs.String(), "stopped listening on link.sock") {
 		select {
 		case <-t.Context().Done():
 			t.Fatalf("no warning: %s", logs)

@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+vars: {
+  d2-config: {
+    layout-engine: elk
+  }
+}
+
+classes: {
+  other: {
+    style.stroke-dash: 5
+  }
+}
+
+direction: right
+
+service: Work service {
+  class: other
+}
+item: Work item
+goal: Goal
+pull: Pull
+question: Question
+build: Build
+review: Review
+forge: Forge {
+  class: other
+}
+
+service -> item: "item opens"
+service -> goal: "goal opens"
+service -> pull: "pull appears"
+service -> question: "somebody asks"
+item -> build: "each new pull"
+pull -> build: "each fix"
+item -> review: "item and plan"
+goal -> review: "goal and plan"
+pull -> review: "each head"
+build -> forge: "opens the pull"
+pull -> forge: "allows the merge"

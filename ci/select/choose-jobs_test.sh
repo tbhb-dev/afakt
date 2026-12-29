@@ -46,9 +46,6 @@ bazel() {
     printf '%s\n' "$*" >"$RUNNER_TEMP/binary-query"
     ;;
   *//cmd/afakt\ +*) printf '%s\n' //internal/app:app.go //internal/app:BUILD.bazel ;;
-  *//images/kernel:*) printf '%s\n' //images/kernel:common.config //images/kernel:amd64.config \
-    //images/vm-base:build.sh //internal/guest/hostconn:session.go \
-    //internal/driver/linux/cloudhypervisor:{vm,vm_test}.go ;;
   *//images/vm-base:amd64*) printf '%s\n' //images/kernel:common.config //images/kernel:amd64.config \
     //images/vm-base:build.sh //internal/guest/hostconn:session.go ;;
   *//images/vm-base:arm64*) printf '%s\n' //images/kernel:common.config //images/kernel:vz-arm64.config \
@@ -68,7 +65,7 @@ bazel() {
 }
 export -f bazel
 
-checks=(binary mac kernel amd64_image arm_image hostile boot agents)
+checks=(binary mac amd64_image arm_image hostile boot agents)
 git init -q "$scratch/repo"
 cd "$scratch/repo"
 git config user.name Test
@@ -130,10 +127,7 @@ change internal/adapter/inbound/temporalworker/servertest/agent_test.go binary m
 # One page.
 change docs/src/content/docs/page.md
 # The guest in the VM images, and the hypervisor's driver.
-change internal/guest/hostconn/session.go kernel amd64_image arm_image
-# The host's code boots the kernel, but it isn't in the image.
-change internal/driver/linux/cloudhypervisor/vm.go kernel
-change internal/driver/linux/cloudhypervisor/vm_test.go kernel
+change internal/guest/hostconn/session.go amd64_image arm_image
 change internal/driver/linux/vmsandbox/launcher.go hostile boot
 change internal/adapter/outbound/cloudhypervisor/boottest/images.txt boot
 change test/e2e/workload/workload_test.go boot
@@ -162,7 +156,7 @@ change .go-arch-lint.yml
 change README.md
 # A push to main picks everything except the images, which other workflows build there.
 GITHUB_EVENT_NAME=push GITHUB_REF=refs/heads/main \
-  chosen binary mac kernel hostile boot agents
+  chosen binary mac hostile boot agents
 # A push of another branch chooses by its diff and still picks mac.
 GITHUB_EVENT_NAME=push GITHUB_REF=refs/heads/topic chosen mac
 
@@ -251,12 +245,12 @@ cat "$workflow" >.github/workflows/ci.yml
 git commit -qam restore
 # A failed query or a missing base runs everything that it can't rule out.
 change internal/leaf/leaf.go
-FAIL_QUERY=1 chosen binary mac kernel amd64_image arm_image hostile boot agents
+FAIL_QUERY=1 chosen binary mac amd64_image arm_image hostile boot agents
 BASE_SHA=missing chosen "${checks[@]}" 2>/dev/null
 
 # A pull request leaves these jobs to its merge group, unless it changes files of their
 # own. That needs no query.
-checks=(binary mac kernel amd64_image arm_image agents)
+checks=(binary mac arm_image agents)
 export OWN_FILES_ONLY=true FAIL_QUERY=1
 change internal/app/app.go
 change internal/guest/hostconn/session.go
@@ -268,9 +262,8 @@ change internal/byname/disk_windows_test.go binary
 change internal/driver/macos/programs/programs_darwin.go binary mac
 change internal/byname/disk_darwin_arm64_test.go binary mac
 change ci/release/macos-sign.sh binary mac
-change internal/driver/linux/cloudhypervisor/vm.go kernel
-change images/vm-base/build.sh kernel amd64_image arm_image
-change images/kernel/hyperv-amd64.config kernel amd64_image arm_image
+change images/vm-base/build.sh arm_image
+change images/kernel/hyperv-amd64.config arm_image
 change images/base-alpine/BUILD.bazel agents
 change images/workload-agents/BUILD.bazel agents
 change .github/workflows/ci.yml "${checks[@]}"

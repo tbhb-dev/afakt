@@ -1,0 +1,29 @@
+---
+type: Requirement
+tags:
+  - work
+x-afakt-id: 01maz17f23ezza1d0ecsz560bt
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  while:
+    - a place with a case lacks the fix for a cause that has to go, or the time to watch isn't over
+  system: work service
+  shall: refuse to call the problem solved
+x-afakt-reason: A merged fix doesn't help anybody before it's in use, and may not be the right one.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/trust-finished-work.yaml"
+    - "../../../needs/learn-and-improve.yaml"
+x-afakt-verification:
+  only-merged:
+    method: test
+    level: part
+    shows: The fix has merged, but no deployment has it. For that reason, the problem stays `open`.
+  no-rate:
+    method: test
+    level: part
+    shows: Nobody can say how often the failure happens, because it's too rare. Only a test that failed with the cause, and passes now, can end the problem.
+  watched:
+    method: test
+    level: part
+    shows: Every place that had a case has the fix, and no new one came during the time to watch. That makes it `solved`.

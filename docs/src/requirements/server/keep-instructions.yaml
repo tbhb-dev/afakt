@@ -5,7 +5,7 @@ tags:
 x-afakt-id: 01mak76y9pe08shvehdtrkd10v
 x-afakt-requirement-status: approved
 x-afakt-ears:
-  if: the server can't save the prompt or a file of a launch request
+  if: the server can't save the prompt or a file of a new agent
   system: server
   shall: refuse the request with an error that says to try again
 x-afakt-reason: A job that starts without its instructions can give a convincing answer to the wrong question.

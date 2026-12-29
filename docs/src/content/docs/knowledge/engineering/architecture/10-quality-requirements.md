@@ -29,7 +29,7 @@ The first five qualities are the quality goals in [section 1](01-introduction-an
 | Record | Records before effects, the event relay |
 | End | Launch end, cancellation |
 | Keep serving and tell | Restarts, upgrades, failover, alarms |
-| Start fast | Start latency, park, and resume |
+| Start fast | Start latency, suspend, and resume |
 | Serve people | Web UI budgets, accessibility |
 
 ## Scenarios
@@ -63,7 +63,7 @@ The first five qualities are the quality goals in [section 1](01-introduction-an
 | --- | --- | --- |
 | The gateway can't write a model request record or a tool call intent. | The gateway doesn't send the request upstream. | Gateway tests. A spike measured the intent record 3.8 to 12.2 ms ahead of a remote upstream's call. |
 | A transaction commits late. | The relay publishes it on its next pass and never skips it. | Relay tests. Proposed: a row pending over 5 minutes raises `event-relay-stalled`. |
-| The object store is down when a launch request arrives. | A retryable 503, and the server commits nothing. | API tests. |
+| The object store is down when somebody creates an agent. | A retryable 503, and the server commits nothing. | API tests. |
 
 ### End
 
@@ -79,10 +79,10 @@ Spikes measured Linux on Firecracker, before `cloud-hypervisor` became the Linux
 
 | Stimulus | Response | Measure |
 | --- | --- | --- |
-| The server restarts during a run. | The run finishes. `RunHarness` adopts the guest and continues the transcript with no duplicates. | Acceptance checks. |
+| The server restarts during a run. | A headless run finishes. The worker keeps the guest and continues the output with no duplicates. Over the Agent Client Protocol (ACP), the restart [interrupts the running turn](agents/execution.md#a-lost-session-owner), and the next message continues the conversation (proposed). | Acceptance checks. |
 | The server upgrades. | On macOS and Linux, clients see a pause, not refused connections. On Windows, the listeners close and reopen, and clients retry. A failed handover leaves the old process serving. | Target: under 2 s for the embedded services. A Temporal restart gap measured once at 26 s counts as an outage. |
 | A server in hosted mode dies. | Another server takes its owner leases. | Recommended: a lease Time To Live (TTL) of 15 s with renewal every 5 s and a 3 s margin. |
-| A worker stops sending heartbeats. | Proposed: the launch ends `lost` with `worker-lost`. | Proposed: 10 minutes without a heartbeat. `launch-stuck` at 20 minutes. |
+| A worker stops reporting during a launch. | Proposed: the launch shows as unreachable and goes on. The server never starts a second copy. Only a person ends it, or removes the worker. | Proposed: unreachable after 1 minute. `launch-stuck` at 20 minutes. |
 | The server goes down. | A probe outside the server raises the alarm. | Proposed: the probe fails for 5 minutes, and the operator acknowledges within 5 minutes. |
 | A detector raises an alarm. | The first responder in its chain takes a turn within the window of the alarm's level. | Proposed windows. Target: every active alarm has a detector. |
 

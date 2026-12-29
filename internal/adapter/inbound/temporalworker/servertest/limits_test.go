@@ -43,8 +43,8 @@ func TestAgentTimeLimit(t *testing.T) {
 			defer cancel()
 
 			runner := app.Runner{Run: func(
-				work context.Context, _ workload.LocalOptions, _ []string,
-				_ io.Reader, _, _ io.Writer,
+				work context.Context, _ workload.LocalOptions, _ *workload.BundleInfo,
+				_ io.ReadSeeker, _ []string, _ io.Reader, _, _ io.Writer,
 			) (string, int, error) {
 				<-work.Done()
 				time.Sleep(30 * time.Second) // The removal.
@@ -117,10 +117,9 @@ func TestAgentLaunchNumbers(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), slotTestLimit)
 	t.Cleanup(cancel)
 
-	srv := temporalserver.Start("agent-boottest")
-	t.Cleanup(srv.Stop)
+	srv := startTemporal(t, "agent-boottest")
 
-	conn := srv.GetDefaultClient()
+	conn := srv.Client
 	limits := []int{agent.MinTimeLimit, agent.DefaultTimeLimit, agent.MaxTimeLimit}
 	launched := make([]agent.Launch, len(limits))
 
@@ -173,10 +172,9 @@ func TestAgentUncheckedLimit(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), slotTestLimit)
 	t.Cleanup(cancel)
 
-	srv := temporalserver.Start("agent-boottest")
-	t.Cleanup(srv.Stop)
+	srv := startTemporal(t, "agent-boottest")
 
-	conn := srv.GetDefaultClient()
+	conn := srv.Client
 
 	var harness activities.AgentHarness
 
@@ -240,10 +238,9 @@ func TestAgentWait(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), slotTestLimit)
 	t.Cleanup(cancel)
 
-	srv := temporalserver.Start("agent-boottest")
-	t.Cleanup(srv.Stop)
+	srv := startTemporal(t, "agent-boottest")
 
-	conn := srv.GetDefaultClient()
+	conn := srv.Client
 
 	var limits sdkworkflow.ActivityOptions
 

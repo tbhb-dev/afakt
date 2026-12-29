@@ -16,4 +16,4 @@ x-afakt-verification:
   each-kind:
     method: test
     level: part
-    shows: The test changes, deletes, and swaps records, and cuts off the end before the last checkpoint. `afakt audit verify` ends with 1, and names the first wrong record.
+    shows: The test changes, deletes, and swaps records, and cuts off a supervisor's chain before its last checkpoint. `afakt audit verify` ends with 1, and names the first wrong record.

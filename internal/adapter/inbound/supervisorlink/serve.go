@@ -112,6 +112,16 @@ func serve(
 
 func handler(gateway Gateway) http.HandlerFunc {
 	return func(writer http.ResponseWriter, request *http.Request) {
+		if gateway == nil {
+			writer.Header().Set("Content-Type", "application/json")
+			writer.Header().Set("Afakt-Llm-Gateway-Error", "gateway-unavailable")
+			writer.WriteHeader(http.StatusServiceUnavailable)
+			_, _ = io.WriteString(writer, `{"type":"error","error":{"type":"api_error","message":`+
+				`"afakt LLM gateway: gateway-unavailable: this server takes no model requests"}}`+"\n")
+
+			return
+		}
+
 		// The gateway can wait minutes for a secret before it reads, and for the
 		// model before it writes, so it sets its own limits. This is net/http's
 		// writer in the handler's goroutine, so neither call can fail.

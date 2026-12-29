@@ -17,6 +17,12 @@ generated:
       at: "2026-12-24T02:47:06Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 7}
+x-afakt-relations:
+  describes:
+    - ../../../../../../systems/workload.yaml
+    - ../../../../../../requirements/supervisor/shutdown-writes.yaml
+    - ../../../../../../requirements/workload/memory-used-up.yaml
+    - ../../../../../../constraints/landlock-single-ports.yaml
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -214,7 +220,7 @@ The choice of the init matters less than this order. In tests, the host cut the 
 | 4 | End everything that's left in the containers' cgroups with [`cgroup.kill`](https://docs.kernel.org/admin-guide/cgroup-v2.html), and wait until the cgroups are empty |
 | 5 | Stop the services of add-ons with `s6-rc`, and all containers that they started |
 | 6 | Delete the tasks in containerd, so nothing keeps a mount busy |
-| 7 | Give free blocks back to the host with [`fstrim`](https://man7.org/linux/man-pages/man8/fstrim.8.html), for 3 seconds at most (proposed). Then write the next [disk generation](lifecycle.md#suspend) to the workspace disk |
+| 7 | Give free blocks back to the host with [`fstrim`](https://man7.org/linux/man-pages/man8/fstrim.8.html), for 3 seconds at most (proposed). Then write the next [disk generation](../workspaces/suspend-and-resume.md#disk-generation) to the workspace disk |
 | 8 | Unmount the overlay of the workspace, and then the workspace, home, and scratch disks. Never with a lazy unmount, which reports success while files are still open |
 | 9 | Sync, and check for errors |
 | 10 | Answer |

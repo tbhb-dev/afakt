@@ -1,0 +1,32 @@
+---
+type: Requirement
+tags:
+  - work
+x-afakt-id: 01maz17f6jesqsq5bkmbhetc7a
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: somebody withdraws a release
+  system: work service
+  shall: take it out of each channel, and open a change in each environment where it runs
+x-afakt-reason: As long as somebody can still get a bad version, it can lose more data or let more attackers in.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/stop-anything.yaml"
+    - "../../../needs/keeps-running.yaml"
+x-afakt-verification:
+  earlier-one:
+    method: test
+    level: part
+    shows: Each channel offers the release before it, where its destination allows that.
+  new-deployment:
+    method: test
+    level: part
+    shows: Somebody asks for a deployment of the withdrawn release. It doesn't start, and the answer says why.
+  destination-down:
+    method: test
+    level: part
+    shows: One destination is down during the withdrawal. It gets the withdrawal as soon as it answers.
+  everywhere:
+    method: test
+    level: part
+    shows: The release runs in two environments. A change opens in each one.

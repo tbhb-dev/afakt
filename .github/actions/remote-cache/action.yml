@@ -86,6 +86,8 @@ runs:
         # Bazel renews a file's time when it uses it, so older files are unused.
         touch "${RUNNER_TEMP}/bazel-disk-start"
         disk="${HOME}/.cache/bazel-disk"
+        # save-disk-cache counts what the run adds to these.
+        find "${disk}" -type f | sort > "${RUNNER_TEMP}/bazel-disk-restored"
         # A .bazelrc line reads a backslash as an escape, so use forward slashes.
         [[ "${RUNNER_OS}" != "Windows" ]] || disk="$(cygpath -m "${disk}")"
         printf '\ncommon --disk_cache=%s\n' "${disk}" >> "${HOME}/.bazelrc"

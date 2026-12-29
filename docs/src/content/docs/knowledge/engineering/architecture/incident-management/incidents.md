@@ -67,6 +67,7 @@ With a responder each, two incidents in one place would get in each other's way.
 | [Environments](../change-management/environments.md) | Where it fails | Any, and none for a library |
 | [Releases](../release-management/releases.md) | The versions that have the fault | Any |
 | [Level](#level) | How soon the operator has to know | 1 |
+| [Budget used](../service-levels/budgets.md#incidents) | The number of failures that it cost, for each objective. A program counts them | Any |
 | [State](#states) | One of the four states | 1 |
 | Times | When it began, when afakt noticed, and when the product worked again | Up to 3 |
 | [End condition](#end-condition) | The checks that show that it's over | 1 or more |
@@ -119,7 +120,7 @@ The end condition is a list of checks. For each alarm, it has the one that [ends
 
 Copies that people installed earlier still have the fault. afakt can't replace them, but it can tell their users.
 
-**The responder never says that it's over.** That comes from a program, or from a [verification](../work-management/requirements.md#verifications) by another launch.
+**The responder never says that it's over.** That comes from a program, or from a [verification](../work-management/requirements.md#verifications) by another agent.
 
 **If a check fails again while afakt watches, the incident is `open` again.** The time to watch is one day (proposed), because the load on a product often repeats every day.
 

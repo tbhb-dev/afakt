@@ -16,6 +16,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/inbound/web"
 	"go.tbhb.dev/afakt/internal/adapter/inbound/webhook"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/egress"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/gitbundle"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/imagecache"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmupstream"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/nats"
@@ -34,6 +35,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vendortool"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider/local"
+	"go.tbhb.dev/afakt/internal/app/agent"
 	"go.tbhb.dev/afakt/internal/app/llmgateway"
 	"go.tbhb.dev/afakt/internal/app/llmprofiles"
 	"go.tbhb.dev/afakt/internal/app/ownership"
@@ -211,6 +213,7 @@ func newAPI(cfg config.Config, files *serverfiles.Files) (*httpapi.Server, error
 	api := new(httpapi.Server)
 
 	api.Version, api.Project, api.Launches.ProjectID = cfg.Version, defaultProject, defaultProject
+	api.Launches.Repositories = agent.NewRepositories(gitbundle.Repository{})
 	api.Host, api.Port = cfg.Server.API, cfg.Port
 	api.WebAddresses = cfg.Server.WebListen()
 	api.Socket, api.Runtime = cfg.Server.Socket, cfg.Folders.Runtime
@@ -257,7 +260,7 @@ func runServer(
 	api.Webhook = webhook.Handler(ctx, log, secret)
 	api.Launches.Launches = srv.AgentStarter()
 
-	models := modelOptions(cfg, api.Requests, files, api.Checks)
+	models := modelOptions(cfg, api.Requests, files, api.Checks, api.Launches.Repositories)
 	stopModels := supervisorlink.Start(ctx, log, models, gateway)
 	err = api.Serve(ctx, log)
 
@@ -280,12 +283,14 @@ func runServer(
 // parts of other adapters that the listener uses.
 func modelOptions(
 	cfg config.Config, requests *httpapi.Requests, files *serverfiles.Files, checks httpapi.Checks,
+	repositories supervisorlink.Repositories,
 ) supervisorlink.Options {
 	return supervisorlink.Options{
 		Enabled: cfg.ModelsEnabled(), Path: cfg.Folders.Link, API: cfg.Server.Socket,
 		Key: serverfiles.ModelSocket, Validate: config.CheckModelSocket,
 		Own: sockets.New().SameUser, Listen: sockets.New().Listen,
 		Add: files.Add, Present: files.Present, Count: requests.Count, Checks: checks,
+		Repositories: repositories,
 	}
 }
 

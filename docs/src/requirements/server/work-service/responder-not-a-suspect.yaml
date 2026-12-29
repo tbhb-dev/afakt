@@ -1,0 +1,24 @@
+---
+type: Requirement
+tags:
+  - work
+x-afakt-id: 01maz17f0qf2w8g8qegbhbn3pp
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: an agent is behind a suspect of an incident
+  system: work service
+  shall: give the incident to another agent
+x-afakt-reason: An agent overlooks its own mistake, and could hide it.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/trust-finished-work.yaml"
+    - "../../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  last-deployment:
+    method: test
+    level: part
+    shows: The agent that asked for the last deployment is free when the incident opens. A different one starts.
+  later-suspect:
+    method: test
+    level: part
+    shows: An agent already works on the incident when one of its own changes becomes a suspect. Another one takes over, with the notes so far.

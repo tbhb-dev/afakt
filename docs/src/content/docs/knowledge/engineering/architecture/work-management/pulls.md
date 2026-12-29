@@ -79,7 +79,7 @@ A **merge** is one attempt to bring one head of a pull into the target branch. W
 
 The queue can test two or more pulls together. Their merges then have the same tested commit, so afakt doesn't need a record for the group. If it fails, they all fail. Without a queue, a merge goes straight to `merged` or `failed`.
 
-The forge does the merging. afakt asks for it, and then reads what happened. A merge that somebody starts on the forge gets a record too.
+The forge does the merging. afakt asks for it, and then reads what happened. The request contains the head that the verdicts are about. If somebody has pushed another one since then, GitHub [refuses it](https://docs.github.com/en/rest/pulls/pulls#merge-a-pull-request). A merge that somebody starts on the forge gets a record too.
 
 **afakt can't undo a merge.** On GitHub, administrators can [merge without an approval](../../../../../../constraints/github-merge-without-approval.yaml). Suppose that somebody does that although a verdict asked for changes. Then the pull is `merged` with a record of what was missing, and afakt tells the operator. That doesn't hold up its work items, which only have to meet [their conditions](work-items.md#conditions-for-done).
 

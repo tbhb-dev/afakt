@@ -145,12 +145,16 @@ func TestPooledStart(t *testing.T) {
 
 		go func() { _, _ = io.Copy(io.Discard, reader) }()
 
-		// Without the lock, there's a warning and no socket for model requests.
+		// Both servers listen, but only the one with the lock can use secrets.
 		links, _ := filepath.Glob(cfg.Folders.Link)
 		got := [2]int{strings.Count(logged.String(), "AFAKT_POSTGRES_DIRECT_URL"), len(links)}
 
-		if got != [2]int{warnings, 1 - warnings} {
+		if got != [2]int{warnings, 1} {
 			t.Errorf("direct %q: %d warnings and sockets, log %s", directURL, got, &logged)
+		}
+
+		if directURL == "" {
+			checkNoGateway(t, cfg.Folders.Link)
 		}
 
 		checkRefused(t, cfg)

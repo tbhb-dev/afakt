@@ -28,6 +28,7 @@ go_test(
         "command_test.go",
         "disks_test.go",
         "images_test.go",
+        "local_test.go",
         "private_test.go",
         "privateimage_test.go",
         "worker_test.go",
