@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: Attribute
+title: Reason
+x-afakt-id: 01mb1s9v96e8hv950xfbe74snb
+x-afakt-attribute-status: draft
+x-afakt-relations:
+  part-of: [../objects/worker.yaml]
+x-afakt-attribute:
+  kind: metadata
+  from: {route: GET /api/v1/workers, fields: [status]}
+  values:
+    NoReports:
+      words: Not reporting
+      means: The server has had no report for more than 30 seconds.
+      needs-person: "yes"
+      help: ../content/docs/knowledge/engineering/faults/remote-worker-unavailable.md#cause
+    VersionMismatch:
+      words: Has another version than the server
+      means: A launch can still reach the worker, and then fail or run with other settings.
+      needs-person: "yes"
+      help: ../content/docs/knowledge/engineering/faults/worker-older-than-server.md#what-to-do
+    TakesNoLaunchesYet:
+      words: Takes no launches yet
+      means: A worker on Linux can't run agents yet.
+      needs-person: "no"

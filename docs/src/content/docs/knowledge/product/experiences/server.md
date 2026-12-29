@@ -39,6 +39,7 @@ A check is an attribute of the server. Nobody does anything with a check alone, 
 | A server | How a person gets there |
 | --- | --- |
 | Keeps any number of [LLM profiles](llm-profiles.md) | The navigation, on every screen |
+| Keeps any number of [workers](workers.md) | The navigation, on every screen |
 
 This screen always shows one server and never a list, because each server has a web UI of its own at its own address.
 
