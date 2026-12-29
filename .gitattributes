@@ -70,7 +70,8 @@ third_party/** -pr-size
 /internal/app/workload/** -pr-size
 /internal/bootstrap/server/** -pr-size
 /internal/bootstrap/worker/** -pr-size
-/internal/cmd/afakt/server/** -pr-size
+/internal/cmd/afakt/server/* -pr-size
+/internal/cmd/afakt/server/start/** -pr-size
 /internal/cmd/afakt/worker/** -pr-size
 /internal/cmd/afakt/workload/** -pr-size
 /internal/domain/agent/** -pr-size
