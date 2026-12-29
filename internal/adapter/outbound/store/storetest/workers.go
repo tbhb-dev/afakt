@@ -37,8 +37,7 @@ func checkWorkerColumns(t *testing.T, database *sql.DB, query string) {
 		"id": identifier, "created_at": instant + "=" + now, "updated_at": instant + "=" + now,
 		"revision": count, "name": text, "is_unschedulable": flag, "user_labels": labels,
 		"os": text, "architecture": text, "hypervisor": text, "version": text,
-		"worker_not_ready_reason": text, "is_ready": flag, "ready_reason": text,
-		"ready_since_at": instant, "reported_at": instant, "removed_at": instant,
+		"worker_not_ready_reason": text, "reported_at": instant, "removed_at": instant,
 	}
 
 	for column := range strings.FieldsSeq(workerCounts) {
@@ -87,9 +86,8 @@ func Workers(t *testing.T, database *sql.DB, columns string) {
 		nameLimit   = 63
 		reasonLimit = 128
 		insert      = `INSERT INTO workers (id, name, revision, is_unschedulable, user_labels, os,
-			architecture, hypervisor, version, worker_not_ready_reason, is_ready, ready_reason,
-			ready_since_at, reported_at) VALUES ($1, $2, 1, false, '{}', 'linux', 'amd64', '',
-			'dev', '', true, '', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`
+			architecture, hypervisor, version, worker_not_ready_reason, reported_at)
+			VALUES ($1, $2, 1, false, '{}', 'linux', 'amd64', '', 'dev', '', CURRENT_TIMESTAMP)`
 		first  = "01980000-0000-7000-8000-000000000001"
 		second = "01980000-0000-7000-8000-000000000002"
 	)
@@ -107,13 +105,12 @@ func Workers(t *testing.T, database *sql.DB, columns string) {
 	bad := map[string]any{
 		"revision": 0, "user_labels": "[]", "os": "", "architecture": "", "version": "",
 		"hypervisor": name + "c", "worker_not_ready_reason": strings.Repeat("x", reasonLimit+1),
-		"ready_reason": strings.Repeat("x", reasonLimit+1),
 	}
 
 	duplicate := "workers_name_key"
 
 	if columns == SQLiteWorkerColumns {
-		bad["is_ready"], bad["is_unschedulable"] = 2, 2
+		bad["is_unschedulable"] = 2
 		duplicate = "workers.name"
 	}
 
