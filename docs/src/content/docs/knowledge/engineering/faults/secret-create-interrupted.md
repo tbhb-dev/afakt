@@ -19,7 +19,7 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/app/secrets/creator_test.go#TestCreatorCancelAndShutdown"
     shows: stand-in
-  - test: "internal/bootstrap/server/signin_internal_test.go#TestStopWaitsForSave"
+  - test: "internal/bootstrap/server/secrets_internal_test.go#TestStopWaitsForSave"
     shows: stand-in
   - test: "internal/app/secrets/service_test.go#TestRecover"
     shows: stand-in
