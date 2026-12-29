@@ -31,7 +31,7 @@ func launch(prompt string) domain.Launch {
 	return domain.Launch{
 		LaunchID: "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz", Worker: "alpha", Harness: claude,
 		LLMProfile: profile, ImageDigest: "sha256:" + strings.Repeat("a", 64),
-		Prompt: prompt,
+		Prompt: prompt, TimeLimitSeconds: 60,
 	}
 }
 

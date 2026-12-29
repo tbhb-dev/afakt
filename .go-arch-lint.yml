@@ -397,7 +397,9 @@ deps:
   cmdutil: {mayDependOn: [cmdutil, s_errs], canUse: [cobra]}
   service: {mayDependOn: [service, cmdutil, cmdutiltest, config], canUse: [cobra]}
   # rapid's target is testonly, so only a test in domain and app can use it.
-  domain_agent: {mayDependOn: [domain_agent, domain_llmprofile, domain_typeid, domain_workload]}
+  domain_agent:
+    mayDependOn: [domain_agent, domain_llmprofile, domain_typeid, domain_workload]
+    canUse: [rapid]
   domain_kb: {mayDependOn: [domain_kb], canUse: [rapid]}
   domain_kblint: {mayDependOn: [domain_kb, domain_kblint]}
   domain_kblint_rules: {mayDependOn: [domain_kb, domain_kblint, domain_kblint_rules], canUse: [rapid]}

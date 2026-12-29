@@ -80,7 +80,7 @@ func (o *outside) Result(ctx context.Context, _ string) (domain.Result, error) {
 func asked() domain.Launch {
 	return domain.Launch{
 		LaunchID: "", Worker: "alpha", Harness: "claude", LLMProfile: profile,
-		ImageDigest: "sha256:" + strings.Repeat("a", 64), Prompt: "Reply",
+		ImageDigest: "sha256:" + strings.Repeat("a", 64), Prompt: "Reply", TimeLimitSeconds: 0,
 	}
 }
 
@@ -136,7 +136,7 @@ func TestSubmit(t *testing.T) {
 		launchID, err := submit(t, fake, asked())
 
 		want := asked()
-		want.LaunchID = launchID
+		want.LaunchID, want.TimeLimitSeconds = launchID, 30*60
 
 		if len(fake.started) != 1 || fake.started[0] != want || want.Validate() != nil ||
 			!errors.Is(

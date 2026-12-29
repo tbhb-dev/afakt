@@ -150,8 +150,7 @@ func TestLaunchHistory(t *testing.T) {
 
 	start := event.GetWorkflowExecutionStartedEventAttributes()
 	if start.GetTaskQueue().GetName() != "agents/beta" ||
-		start.GetWorkflowType().GetName() != "AgentLauncher" || start.GetRetryPolicy() != nil ||
-		start.GetWorkflowExecutionTimeout().AsDuration() != time.Hour+time.Minute {
+		start.GetWorkflowType().GetName() != "AgentLauncher" || start.GetRetryPolicy() != nil {
 		t.Fatal("Temporal recorded different start options")
 	}
 

@@ -6,6 +6,7 @@
 package agent
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -50,6 +51,7 @@ type Service struct {
 // the ID as soon as the launch may run, so also with [agent.ErrLaunchUnacknowledged].
 func (s Service) Submit(ctx context.Context, launch agent.Launch) (string, error) {
 	launch.LaunchID = typeid.New(idPrefix, time.Now(), idbytes.New())
+	launch.TimeLimitSeconds = cmp.Or(launch.TimeLimitSeconds, agent.DefaultTimeLimit)
 
 	err := launch.Validate()
 	if err != nil {
@@ -141,7 +143,7 @@ func ending(err error) (agent.Outcome, string) {
 	case errors.Is(err, agent.ErrLaunchOverran):
 		return agent.TimedOut, "execution-timeout-workload-may-still-run"
 	case errors.Is(err, agent.ErrLaunchNotTaken):
-		return agent.TimedOut, "activity-not-started"
+		return agent.TimedOut, agent.NotTaken
 	default:
 		return "", ""
 	}

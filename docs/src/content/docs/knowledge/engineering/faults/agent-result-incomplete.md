@@ -56,7 +56,7 @@ After afakt removes the workload, its files and any missing output are gone. Wit
 
 - The capture test uses a stand-in runner to exceed the 256 KiB standard output limit and the 16 KiB standard error limit. In each case, afakt keeps only the bytes within the limit. These are the limits for Claude Code.
 - **Codex's answer is over 256 KiB.** For Codex, the limit of standard output counts its last answer alone, not its events. The result keeps the first 16 KiB of standard error, and more than that doesn't make it incomplete. afakt skips a line of events over 2 MiB, so an answer on such a line is missing from the result.
-- **The caller cancels the run or its time limit of 5 minutes passes.** afakt stops reading and stops the workload. Canceling a run in a real guest reproduced this fault.
+- **The caller cancels the run or its time limit passes.** afakt stops reading and stops the workload. Canceling a run in a real guest reproduced this fault.
 - **The output stream ends without an exit status,** for example because [it breaks](main-output-stream-breaks.md) or [the workload ends](workload-ends-during-command.md).
 
 Probability is 2, a guess.
