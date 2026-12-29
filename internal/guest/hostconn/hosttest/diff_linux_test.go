@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -172,8 +173,8 @@ func same(t *testing.T, one, other string, names ...string) {
 	t.Helper()
 
 	for _, name := range names {
-		got, failed := os.ReadFile(filepath.Join(one, name)) //nolint:gosec // The test's own.
-		want, err := os.ReadFile(filepath.Join(other, name)) //nolint:gosec // As above.
+		got, failed := fs.ReadFile(os.DirFS(one), name)
+		want, err := fs.ReadFile(os.DirFS(other), name)
 
 		if errors.Join(failed, err) != nil || !bytes.Equal(got, want) {
 			t.Errorf("%s has %d bytes, want %d", name, len(got), len(want))
@@ -208,8 +209,8 @@ func TestDiffRefused(t *testing.T) {
 	_, _ = first.ReadFrame() // Process 1 now takes the signal.
 
 	guest.refused(t.Context(), t, guest.from, 1<<20, "container_running")
-	guest.ask(t, "signal", guestv1.SignalParams{ //nolint:exhaustruct_v5 // The container.
-		Container: new(main), Signal: guestv1.SignalNameTERM,
+	guest.ask(t, "signal", guestv1.SignalParams{
+		UnderscoreMeta: nil, Container: new(main), Signal: guestv1.SignalNameTERM, TaskId: nil,
 	})
 	<-guest.exits
 
@@ -255,6 +256,7 @@ func TestDiffEnds(t *testing.T) {
 	// Git refuses a link with this name, and the host gets nothing of its target.
 	outside := t.TempDir()
 	link := filepath.Join(guest.workspace, ".gitmodules")
+
 	write(t, outside, "secret", []byte("root:secret"))
 
 	err := errors.Join(os.RemoveAll(filepath.Join(guest.workspace, "a")),

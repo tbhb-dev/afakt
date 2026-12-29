@@ -625,7 +625,7 @@ func TestSteps(t *testing.T) {
 	_, err := repo.source.Write(context.Background(), repo.from, io.Discard)
 	must(t, err)
 
-	steps, err := os.ReadFile(calls) //nolint:gosec // The test's own file.
+	steps, err := fs.ReadFile(os.DirFS(filepath.Dir(calls)), "calls")
 	must(t, err)
 
 	const list = "ls-files"
@@ -645,7 +645,7 @@ func TestSteps(t *testing.T) {
 		t.Errorf("got %v", err)
 	}
 
-	steps, err = os.ReadFile(calls) //nolint:gosec // As above.
+	steps, err = fs.ReadFile(os.DirFS(filepath.Dir(calls)), "calls")
 	if err != nil || string(steps) != "init\ncat-file\n" {
 		t.Errorf("Git ran %q, %v", steps, err)
 	}

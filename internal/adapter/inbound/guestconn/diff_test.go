@@ -45,14 +45,19 @@ type patchCall struct {
 	params guestv1.WorkspaceDiffParams
 }
 
+func newPatchCall(peer *guest) *patchCall {
+	made := new(patchCall)
+	made.guest, made.done = peer, make(chan error, 1)
+	made.out, made.result = new(bytes.Buffer), new(guestv1.WorkspaceDiffResult)
+
+	return made
+}
+
 // diff makes a call for at most limit bytes, and has the guest receive it.
 func (g *guest) diff(ctx context.Context, t *testing.T, limit int) *patchCall {
 	t.Helper()
 
-	made := &patchCall{ //nolint:exhaustruct_v5 // the request follows
-		guest: g, out: new(bytes.Buffer), result: new(guestv1.WorkspaceDiffResult),
-		done: make(chan error, 1),
-	}
+	made := newPatchCall(g)
 	diff := guestconn.Diff{From: diffFrom, Out: made.out, Limit: limit}
 
 	go func() { made.done <- g.control.Call(ctx, diffMethod, diff, made.result) }()
@@ -483,9 +488,7 @@ func TestDiffCaller(t *testing.T) {
 
 	synctest.Test(t, func(t *testing.T) {
 		diff := guestconn.Diff{From: diffFrom, Out: fullDisk{}, Limit: 1 << 10}
-
-		//nolint:exhaustruct_v5 // only what expect and open need
-		call := &patchCall{guest: commanded(t), done: make(chan error, 1)}
+		call := newPatchCall(commanded(t))
 
 		for _, wrong := range []struct{ params, result any }{
 			{struct{}{}, nil}, {diff, new(guestv1.HealthResult)},

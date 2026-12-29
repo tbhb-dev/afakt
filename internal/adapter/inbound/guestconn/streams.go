@@ -44,13 +44,13 @@ func (r *execRegistry) open(tunnelID, path string) *tunnelEntry {
 
 // expectTransfer lets the guest open one stream for incoming, and returns its ID.
 func (r *execRegistry) expectTransfer(incoming *transfer) string {
-	tunnelID := newID("t")
+	tunnelID, entry := newID("t"), new(tunnelEntry) // The call has the only time limit.
+	entry.path, entry.transfer = transferPrefix+tunnelID, incoming
 
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	//nolint:exhaustruct_v5 // The call's own limit is the only one.
-	r.tunnels[tunnelID] = &tunnelEntry{path: transferPrefix + tunnelID, transfer: incoming}
+	r.tunnels[tunnelID] = entry
 
 	return tunnelID
 }

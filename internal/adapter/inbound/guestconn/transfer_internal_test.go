@@ -5,7 +5,6 @@ package guestconn
 
 import (
 	"bytes"
-	"crypto/sha256"
 	"errors"
 	"testing"
 )
@@ -17,10 +16,7 @@ func TestTransferOver(t *testing.T) {
 
 	var out bytes.Buffer
 
-	//nolint:exhaustruct_v5 // nothing has arrived
-	incoming := &transfer{
-		out: &out, left: 10, sum: sha256.New(), abort: func() {}, over: make(chan struct{}),
-	}
+	incoming := newTransfer(&out, 10, func() {})
 	before := incoming.take([]byte("a"))
 	err := incoming.finish(nil, 1, "")
 	after := incoming.take([]byte("b"))

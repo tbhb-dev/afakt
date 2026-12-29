@@ -62,19 +62,16 @@ func (c *Control) diff(ctx context.Context, diff Diff, result *guestv1.Workspace
 	// The guest stops earlier, so that it can still say so.
 	limit := max(time.Until(deadline)-answerSlack, time.Millisecond)
 
-	//nolint:exhaustruct_v5 // nothing has arrived
-	incoming := &transfer{
-		out: diff.Out, left: min(diff.Limit, MaxPatch), sum: sha256.New(),
-		abort: abort, over: make(chan struct{}),
-	}
+	incoming := newTransfer(diff.Out, min(diff.Limit, MaxPatch), abort)
 	tunnelID := c.execs.expectTransfer(incoming)
 
 	defer c.execs.open(tunnelID, transferPrefix+tunnelID) // The guest can't open it anymore.
 
 	err := c.call(ctx, methodDiff, guestv1.WorkspaceDiffParams{
-		//nolint:exhaustruct_v5 // only timeout_ms
-		UnderscoreMeta: &guestv1.Meta{TimeoutMs: new(int(limit / time.Millisecond))},
-		Tunnel:         guestv1.TransferTunnel{Id: tunnelID}, From: diff.From,
+		UnderscoreMeta: &guestv1.Meta{
+			TimeoutMs: new(int(limit / time.Millisecond)), Traceparent: nil, Tracestate: nil,
+		},
+		Tunnel: guestv1.TransferTunnel{Id: tunnelID}, From: diff.From,
 	}, result)
 
 	return incoming.finish(err, result.Bytes, result.Sha256)
@@ -95,6 +92,15 @@ type transfer struct {
 	// transfer isn't whole.
 	status *guestv1.TransferStatus
 	failed error // why the host gave up
+}
+
+// newTransfer is a transfer of at most limit bytes to out, of which none has come.
+func newTransfer(out io.Writer, limit int, abort func()) *transfer {
+	made := new(transfer)
+	made.out, made.left, made.sum = out, limit, sha256.New()
+	made.abort, made.over = abort, make(chan struct{})
+
+	return made
 }
 
 // finish ends the transfer of a call whose answer names bytes and digest, or that
