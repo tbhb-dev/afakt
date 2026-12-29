@@ -367,11 +367,11 @@ func TestRunMainEnd(t *testing.T) {
 func TestRunMainBundleSize(t *testing.T) {
 	t.Parallel()
 
-	for _, size := range []int64{2, 4} {
+	for size, data := range map[int64]io.ReadSeeker{0: nil, 2: allThree(), 4: allThree()} {
 		host := newStarter("")
 
 		_, code, err := host.service().RunMain(t.Context(), startOptions(), sized(size),
-			allThree(), nil, strings.NewReader("l"), io.Discard, io.Discard)
+			data, nil, strings.NewReader("l"), io.Discard, io.Discard)
 		if code != UnknownStatus || !errors.Is(err, workload.ErrNotStarted) ||
 			len(host.steps) != 0 {
 			t.Errorf("%d bytes: %d, %v after %q", size, code, err, host.steps)
