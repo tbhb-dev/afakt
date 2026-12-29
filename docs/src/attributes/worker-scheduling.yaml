@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: Attribute
+title: Scheduling
+x-afakt-id: 01mb1s9xwcf3kreajqdb0xgtrw
+x-afakt-attribute-status: draft
+x-afakt-relations:
+  part-of: [../objects/worker.yaml]
+x-afakt-attribute:
+  kind: metadata
+  from: {route: GET /api/v1/workers, fields: [spec]}
+  values:
+    "false": {words: Takes new workloads, needs-person: "no"}
+    "true":
+      words: Cordoned
+      means: The worker takes no new workloads.
+      needs-person: "no"

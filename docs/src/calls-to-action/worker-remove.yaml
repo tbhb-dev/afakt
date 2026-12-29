@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: Call to Action
+title: Remove
+x-afakt-id: 01mb1s9z5gf5v828drnp1n9n6s
+x-afakt-call-to-action-status: draft
+x-afakt-relations:
+  part-of: [../objects/worker.yaml]
+x-afakt-call-to-action:
+  who: operator
+  says: Takes a worker off the server's list, and frees its name.
+  command: afakt worker remove
