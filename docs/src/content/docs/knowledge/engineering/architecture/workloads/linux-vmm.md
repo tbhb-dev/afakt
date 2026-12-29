@@ -122,7 +122,7 @@ afakt-workload launch-hypervisor $HYPERVISOR $VM/ro $VM/disks $VM/run <options>
   /launcher confine-hypervisor <options>
 ```
 
-- **`bubblewrap` always comes from `/usr/bin/bwrap`.** The launcher refuses a file that anyone but root can write to. From 24.04 on, Ubuntu [gives a program without an AppArmor profile no capabilities in a user namespace](https://documentation.ubuntu.com/release-notes/24.04/). From 25.04 on, it has an active profile for that path alone.
+- **`bubblewrap` always comes from `/usr/bin/bwrap`.** The launcher refuses anything there that isn't a regular file. From 24.04 on, Ubuntu [gives a program without an AppArmor profile no capabilities in a user namespace](https://documentation.ubuntu.com/release-notes/24.04/). From 25.04 on, it has an active profile for that path alone.
 - **The environment is empty.** The supervisor passes in one open file, the pipe for the console.
 - **Both binaries are static,** because the sandbox has no libraries.
 - **`--die-with-parent`** ends everything in the sandbox when the supervisor ends.

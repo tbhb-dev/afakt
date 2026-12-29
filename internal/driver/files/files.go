@@ -27,10 +27,6 @@ func OwnedDir(folder string) error { return ownedDir(folder) }
 // changes nothing. On Windows, it always returns [errors.ErrUnsupported].
 func CheckOwnedDir(folder string) error { return checkOwnedDir(folder) }
 
-// Owner returns the ID of the user that a file belongs to, if it's known. It never is
-// on Windows, because nothing there asks for it yet.
-func Owner(info os.FileInfo) (int, bool) { return owner(info) }
-
 // SocketOwner returns the user ID that owns the Unix socket at path. Any other file,
 // also a symbolic link to a socket, gives [os.ErrInvalid]. An unknown owner gives
 // [errors.ErrUnsupported].
