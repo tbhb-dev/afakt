@@ -6,6 +6,7 @@ package httpapi
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -52,13 +53,28 @@ func (s *Server) registerContent(
 		//nolint:contextcheck // The request's context, which ctx also ends.
 		ref, err := s.Content.StoreInput(use, size, digest, request.Body)
 		if err != nil {
-			return 0, nil, &profileError{"store a workload input", "", err}
+			return 0, nil, loggable("store a workload input", err)
 		}
 
 		return http.StatusCreated, serverv1.WorkloadContentRef{
 			Id: ref.ID, Size: int(ref.Size), Digest: ref.Digest,
 		}, nil
 	})
+}
+
+// loggable lets the log say why a request for content failed, if the cause is one
+// of afakt's own texts. The content store's errors keep a remote server's words
+// and the bytes out. Another cause, such as a database's, stays out of the log.
+func loggable(failed string, err error) error {
+	for _, own := range []error{
+		workload.ErrContentStoreFull, workload.ErrContentStoreUnavailable, workload.ErrContentDamaged,
+	} {
+		if errors.Is(err, own) {
+			return fmt.Errorf("%s: %w", failed, err)
+		}
+	}
+
+	return &profileError{failed, "", err}
 }
 
 // inputQuery returns the size and digest that the caller gives for the body.
@@ -96,7 +112,7 @@ func (s *Server) readOutput(
 
 	slice, err := s.Content.ReadOutput(use, asked)
 	if err != nil {
-		return 0, nil, &profileError{"read the output of " + asked.StartID, "", err}
+		return 0, nil, loggable("read the output of "+asked.StartID, err)
 	}
 
 	writer.Header().Set("Afakt-Output-End", strconv.FormatInt(slice.End, 10))

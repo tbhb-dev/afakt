@@ -173,6 +173,11 @@ func refusePart(
 ) {
 	for _, known := range outputProblems {
 		if errors.Is(err, known.cause) {
+			// The store's own errors say why, and have no bytes of the output.
+			if known.status >= http.StatusInternalServerError {
+				log = log.With("error", err)
+			}
+
 			refuse(ctx, log, writer, worker, known.status, known.code, known.detail)
 
 			return

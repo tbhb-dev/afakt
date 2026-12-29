@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -204,5 +205,27 @@ func TestReadOutput(t *testing.T) {
 
 	if strings.Contains(logged.String(), "script") {
 		t.Errorf("a log line has the output: %s", logged.String())
+	}
+}
+
+var errDatabase = errors.New("a database's words, because")
+
+// The log says why the content store failed, and nothing of another cause.
+func TestContentCauseInTheLog(t *testing.T) {
+	t.Parallel()
+
+	for _, row := range []struct {
+		err    error
+		logged bool
+	}{
+		{fmt.Errorf("%w: because", workload.ErrContentStoreFull), true},
+		{fmt.Errorf("%w: because", workload.ErrContentStoreUnavailable), true},
+		{fmt.Errorf("%w: because", workload.ErrContentDamaged), true},
+		{errDatabase, false},
+	} {
+		got := loggable("read", row.err).Error()
+		if strings.Contains(got, "because") != row.logged {
+			t.Errorf("%v: got %q", row.err, got)
+		}
 	}
 }
