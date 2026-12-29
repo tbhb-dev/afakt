@@ -18,8 +18,6 @@ import (
 	"testing/iotest"
 	"time"
 
-	"pgregory.net/rapid"
-
 	"go.tbhb.dev/afakt/internal/adapter/outbound/gitbundle"
 	app "go.tbhb.dev/afakt/internal/app/workload"
 	"go.tbhb.dev/afakt/internal/domain/workload"
@@ -28,6 +26,7 @@ import (
 
 const (
 	failedAtEnd = "error after last byte"
+	failedRead  = "read error"
 	shellKilled = "killed"
 )
 
@@ -63,6 +62,8 @@ type copyGuest struct {
 
 	folder string
 	killed bool // Stops the shell after the checkout, before it can publish the ref.
+	// shell, when set, stands in for the real shell. It starts no process.
+	shell func(context.Context) app.Process
 }
 
 //nolint:ireturn // It wraps a guest, so it has to be one itself.
@@ -70,6 +71,10 @@ func (g copyGuest) Start(
 	ctx context.Context, cmd workload.Command, out, stderr io.Writer,
 ) (app.Process, error) {
 	const checkout = "\ngit read-tree --reset -u \"$3\"\n"
+
+	if g.shell != nil {
+		return g.shell(ctx), nil
+	}
 
 	args := slices.Clone(cmd.Args)
 
@@ -112,7 +117,7 @@ type madeBundle struct {
 }
 
 func (m madeBundle) Bundle(
-	context.Context, string,
+	context.Context, string, string,
 ) (workload.BundleInfo, io.ReadCloser, error) {
 	return m.info, io.NopCloser(m.data), nil
 }
@@ -177,14 +182,14 @@ func copyFixture(t *testing.T) (copyGuest, string) {
 	copyGit(t, src, "config", "user.email", "fixture@example.invalid")
 	copyGit(t, src, "commit", "-qm", "fixture")
 
-	return copyGuest{Guest: nil, folder: "", killed: false}, src
+	return copyGuest{Guest: nil, folder: "", killed: false, shell: nil}, src
 }
 
 // readBundle returns the bundle of the repository in source, with its bytes.
 func readBundle(t *testing.T, source string) (workload.BundleInfo, []byte) {
 	t.Helper()
 
-	info, bundle, err := gitbundle.Repository{}.Bundle(t.Context(), source)
+	info, bundle, err := gitbundle.Repository{}.Bundle(t.Context(), source, "")
 	if err != nil || bundle == nil {
 		t.Fatal(err)
 
@@ -202,6 +207,10 @@ func readBundle(t *testing.T, source string) (workload.BundleInfo, []byte) {
 	return info, data
 }
 
+// TestSendRepository runs the real shell and Git for one good copy and for a few
+// interruptions at the places where they differ. Every run starts about ten
+// processes, so the many cases of an interruption are in
+// TestSendRepositoryEndsWhenInterrupted, which starts none.
 func TestSendRepository(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 
@@ -209,14 +218,15 @@ func TestSendRepository(t *testing.T) {
 	info, data := readBundle(t, source)
 	checkCopiedRepository(t, guest, source, info.Commit)
 
-	rapid.Check(t, func(run *rapid.T) {
-		checkInterruptedCopy(
-			run,
-			guest.in(t.TempDir()),
-			info,
-			data,
-		)
-	})
+	for _, mode := range []string{"truncated", failedRead} {
+		for _, cut := range []int{0, 1, len(data) / 2, len(data) - 1} {
+			checkInterruptedCopy(t, guest.in(t.TempDir()), info, data, cut, mode)
+		}
+	}
+
+	for _, mode := range []string{failedAtEnd, shellKilled} {
+		checkInterruptedCopy(t, guest.in(t.TempDir()), info, data, len(data), mode)
+	}
 }
 
 func checkCopiedRepository(t *testing.T, guest copyGuest, source, commit string) {
@@ -253,38 +263,67 @@ func checkCopiedRepository(t *testing.T, guest copyGuest, source, commit string)
 }
 
 func checkInterruptedCopy(
-	run *rapid.T, guest copyGuest, info workload.BundleInfo, data []byte,
+	t *testing.T, guest copyGuest, info workload.BundleInfo, data []byte, cut int, mode string,
 ) {
-	run.Helper()
-
-	cut := rapid.IntRange(0, len(data)-1).Draw(run, "cut")
-	mode := rapid.SampledFrom([]string{"truncated", "read error", failedAtEnd, shellKilled}).
-		Draw(run, "mode")
+	t.Helper()
 
 	var input io.Reader = bytes.NewReader(data[:cut])
 	if mode == failedAtEnd || mode == shellKilled {
 		input = bytes.NewReader(data)
 	}
 
-	if mode == "read error" || mode == failedAtEnd {
+	if mode == failedRead || mode == failedAtEnd {
 		input = io.MultiReader(input, iotest.ErrReader(io.ErrUnexpectedEOF))
 	}
 
 	guest.killed = mode == shellKilled
 
-	ctx, cancel := context.WithTimeout(run.Context(), 30*time.Second)
+	// A hung copy fails the test, a slow one doesn't: a machine can be busy.
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 
 	err := copyInto(ctx, madeBundle{info: info, data: input}, "", guest)
 	if err == nil || ctx.Err() != nil {
-		run.Fatalf("copy must fail before the test deadline, got %v", err)
+		t.Fatalf("%s at %d: copy must fail before the test deadline, got %v", mode, cut, err)
 	}
 
 	ref := filepath.Join(guest.folder, ".git", "refs", "heads", gitbundle.Branch)
 
 	_, err = os.Stat(ref)
 	if !errors.Is(err, os.ErrNotExist) {
-		run.Fatalf("copy ref must be absent, stat returned %v", err)
+		t.Fatalf("%s at %d: copy ref must be absent, stat returned %v", mode, cut, err)
+	}
+}
+
+// slowFailure fails to read after a delay, as a read does on a busy machine.
+type slowFailure struct{ delay time.Duration }
+
+func (s slowFailure) Read([]byte) (int, error) {
+	time.Sleep(s.delay)
+
+	return 0, io.ErrUnexpectedEOF
+}
+
+// The read fails when the shell already waits for the bundle in a child. Ending the
+// shell alone would leave that child with the output open, and the copy would wait
+// for it forever, so the test gives it a time and reports a hang.
+func TestSendRepositoryEndsWhenReadFailsLate(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+
+	guest, source := copyFixture(t)
+	info, _ := readBundle(t, source)
+	late := madeBundle{info: info, data: slowFailure{delay: time.Second}}
+	done := make(chan error, 1)
+
+	go func() { done <- copyInto(t.Context(), late, "", guest.in(t.TempDir())) }()
+
+	select {
+	case err := <-done:
+		if err == nil || !strings.Contains(err.Error(), "read bundle") {
+			t.Fatalf("a failed read: %v", err)
+		}
+	case <-time.After(30 * time.Second):
+		t.Fatal("the copy hangs after a failed read")
 	}
 }
 

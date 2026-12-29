@@ -31,6 +31,15 @@ type Options struct {
 	Limit   time.Duration  // Ten minutes when zero.
 }
 
+// updater is what afaktup's commands do.
+type updater interface {
+	Check(ctx context.Context) (release.Status, error)
+	Install(ctx context.Context) (string, error)
+	Update(ctx context.Context) (string, error)
+	EnableUpdater(ctx context.Context) (string, error)
+	DisableUpdater(ctx context.Context) (string, error)
+}
+
 // Main runs afaktup and returns its process status.
 func Main(ctx context.Context, options Options, args []string, stdout, stderr io.Writer) int {
 	// expired says whether the newest limit has ended what it bounded.
@@ -49,33 +58,16 @@ func Main(ctx context.Context, options Options, args []string, stdout, stderr io
 		return cmdutil.Exit(err, stderr, mode)
 	}
 
+	connect := func() (updater, error) {
+		return afaktup.New(options.Source, os.LookupEnv, notices{stderr}, limit)
+	}
 	cmd := root.NewCmdRoot(factory.Factory{
 		Stdout: stdout, Stderr: stderr, Version: cmp.Or(options.Version, "dev"), Getenv: os.Getenv,
-		Check: func(ctx context.Context) (release.Status, error) {
-			// Only a command that needs the environment reads it.
-			updater, err := afaktup.New(options.Source, os.LookupEnv, notices{stderr}, limit)
-			if err != nil {
-				return release.Status{}, errors.Join(err)
-			}
-
-			return updater.Check(ctx)
-		},
-		Install: func(ctx context.Context) (string, error) {
-			updater, err := afaktup.New(options.Source, os.LookupEnv, notices{stderr}, limit)
-			if err != nil {
-				return "", errors.Join(err)
-			}
-
-			return updater.Install(ctx)
-		},
-		Update: func(ctx context.Context) (string, error) {
-			updater, err := afaktup.New(options.Source, os.LookupEnv, notices{stderr}, limit)
-			if err != nil {
-				return "", errors.Join(err)
-			}
-
-			return updater.Update(ctx)
-		},
+		Check:          run(connect, updater.Check),
+		Install:        run(connect, updater.Install),
+		Update:         run(connect, updater.Update),
+		EnableUpdater:  run(connect, updater.EnableUpdater),
+		DisableUpdater: run(connect, updater.DisableUpdater),
 	})
 	cmd.SetArgs(append([]string{}, args...))
 
@@ -90,4 +82,21 @@ func Main(ctx context.Context, options Options, args []string, stdout, stderr io
 	}
 
 	return cmdutil.Exit(err, stderr, mode)
+}
+
+// run connects afaktup for one command. Only a command that needs the environment reads it.
+func run[T any](
+	connect func() (updater, error),
+	command func(updater, context.Context) (T, error),
+) func(context.Context) (T, error) {
+	return func(ctx context.Context) (T, error) {
+		connected, err := connect()
+		if err != nil {
+			var none T
+
+			return none, errors.Join(err)
+		}
+
+		return command(connected, ctx)
+	}
 }

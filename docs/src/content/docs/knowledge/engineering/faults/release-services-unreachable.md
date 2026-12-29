@@ -101,7 +101,7 @@ Each command of `afaktup` also ends after ten minutes, not counting the download
 
 `afaktup` deletes the part that it downloaded. A failed download doesn't change the installed version. `afaktup` doesn't try again by itself. The next run starts the download from the beginning.
 
-If the registry or the signature service fails, `afaktup update` refuses to try that release again for 10 minutes, and after more failures for up to an hour. A list of releases that it can't read doesn't start such a wait.
+If the registry or the signature service fails, `afaktup update` refuses to try that release again for 10 minutes, and after more failures for up to an hour. A list of releases that it can't read doesn't start such a wait. On a Mac, `afaktup service enable updater` lets the system run `afaktup update` every five minutes, and each run follows the same rule.
 
 ### What to do
 
@@ -111,4 +111,4 @@ A download that needs more than six hours fails again on the same connection, so
 
 ### Not built yet
 
-The plan is a service that checks for updates at an interval, which makes up for a failed run.
+Unattended scheduling for Linux and Windows isn't wired up yet.

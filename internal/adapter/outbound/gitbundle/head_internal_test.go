@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"pgregory.net/rapid"
 )
 
 const second = "commit -q --allow-empty -m second"
@@ -26,6 +28,9 @@ func TestCommit(t *testing.T) { //nolint:paralleltest // repository sets HOME.
 			t.Run(name+" "+format, func(t *testing.T) { checkCommit(t, format, name, commands) })
 		}
 	}
+
+	checkNamedCommit(t, "sha1")
+	checkNamedCommit(t, "sha256")
 }
 
 // readHead finds Git and reads the commit of folder.
@@ -37,7 +42,7 @@ func readHead(t *testing.T, folder string) (Head, error) {
 		return Head{}, err
 	}
 
-	return found.head(t.Context(), folder)
+	return found.head(t.Context(), folder, "")
 }
 
 // checkCommit reads the folder called name in a repository after the commands.
@@ -83,6 +88,60 @@ func TestCommitRefusals(t *testing.T) { //nolint:paralleltest // repository sets
 			t.Errorf("want %q: %+v, %v", want, head, err)
 		}
 	}
+}
+
+// Safety: a copy gets the commit that its caller names, whatever is checked out, and
+// nothing else that Git finds under that name.
+func checkNamedCommit(t *testing.T, format string) {
+	t.Helper()
+
+	root := repository(t, format)
+	first := do(t, root, "rev-parse", "HEAD")
+	do(t, root, strings.Fields(second)...)
+	do(t, root, "tag", "-a", "-m", "tag", "v1", first)
+	do(t, root, "replace", first, "HEAD")
+
+	found, err := find(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	head, err := found.head(t.Context(), root, first)
+	if err != nil || head.Commit != first || head.Format != format {
+		t.Errorf("%s: %+v, %v, want %s", format, head, err, first)
+	}
+
+	for name, commit := range map[string]string{
+		"tag": do(t, root, "rev-parse", "v1"), "tree": do(t, root, "rev-parse", first+"^{tree}"),
+		"missing": strings.Repeat("a", len(first)), "other format": (first + first)[:104-len(first)],
+	} {
+		head, err = found.head(t.Context(), root, commit)
+		if err == nil || head.Commit != "" {
+			t.Errorf("%s, %s: %+v, %v", format, name, head, err)
+		}
+	}
+}
+
+// Safety: Git never sees a name that isn't a whole ID, such as one that's an option.
+func TestCommitName(t *testing.T) {
+	t.Parallel()
+
+	var none git // It can't start.
+
+	rapid.Check(t, func(trial *rapid.T) {
+		name := rapid.OneOf(
+			rapid.StringN(1, -1, -1),
+			rapid.StringMatching("--output=[a-z]+|HEAD|[0-9a-f]{1,39}|[0-9a-f]{41,63}"),
+			rapid.StringMatching(
+				"[0-9A-F]{39}[A-F]|[0-9a-f]{40}[\n^~: ]|-[0-9a-f]{39}|[0-9a-f]{65}",
+			),
+		).Draw(trial, "name")
+
+		_, err := none.head(trial.Context(), "/", name)
+		if !errors.Is(err, errNotCommit) {
+			trial.Fatalf("%q: %v", name, err)
+		}
+	})
 }
 
 // hostile makes a repository whose settings can name a program, which writes the
@@ -140,7 +199,7 @@ func TestNothingRuns(t *testing.T) { //nolint:paralleltest // repository sets HO
 	)
 	root, ran, set := hostile(t, keys)
 	head := filepath.Join(root, ".git", "HEAD")
-	born := read(head)
+	born, commit := read(head), do(t, root, "rev-parse", "HEAD")
 
 	// All settings together, and each one alone.
 	cases := append(make([][]string, 0, len(keys)+1), keys)
@@ -155,7 +214,8 @@ func TestNothingRuns(t *testing.T) { //nolint:paralleltest // repository sets HO
 
 		for _, named := range cases {
 			set(named)
-			checkNothingRuns(t, root, ran, unborn)
+			checkNothingRuns(t, root, "", ran, unborn)
+			checkNothingRuns(t, root, commit, ran, false)
 		}
 	}
 
@@ -186,10 +246,10 @@ func TestNothingRuns(t *testing.T) { //nolint:paralleltest // repository sets HO
 	}
 }
 
-func checkNothingRuns(t *testing.T, root, ran string, unborn bool) {
+func checkNothingRuns(t *testing.T, root, commit, ran string, unborn bool) {
 	t.Helper()
 
-	bundle, err := makeBundle(t.Context(), root)
+	bundle, err := makeBundle(t.Context(), root, commit)
 
 	if bundle != nil {
 		_ = bundle.file.Close()

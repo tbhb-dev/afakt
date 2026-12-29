@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/support/atomicfile"
 	"go.tbhb.dev/afakt/internal/support/cow"
@@ -18,9 +19,7 @@ import (
 
 const (
 	workspaceDisk = "workspace.ext4"
-	diskSize      = 2 << 30
-	workspaceSize = 32 << 30
-	scratchSize   = 64 << 30
+	diskSize      = workload.MinDiskSize
 	newMark       = ".new" // Marks a workspace disk that afakt made empty.
 	maxSocketPath = 103    // The longest Unix socket path that every system takes.
 	dirNameLength = 24     // The characters of a hash that name a workload directory.
@@ -144,4 +143,23 @@ func blankDisk(path string) (bool, error) {
 	empty, err := cow.Blank(file)
 
 	return empty, errors.Join(err)
+}
+
+// growDisk enlarges a sparse disk file to size bytes if it is smaller. It
+// never shrinks a disk.
+func growDisk(path string, size int64) error {
+	if size < workload.MinDiskSize || size > workload.MaxDiskSize {
+		return fmt.Errorf("disk size %d bytes must be from 2 GiB to 1 TiB: %w", size, os.ErrInvalid)
+	}
+
+	info, err := os.Stat(path)
+	if err != nil {
+		return errors.Join(err)
+	}
+
+	if info.Size() >= size {
+		return nil
+	}
+
+	return errors.Join(os.Truncate(path, size))
 }

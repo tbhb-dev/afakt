@@ -25,7 +25,7 @@ func New(
 ) (app.Service, *serverapi.Client) {
 	server := serverapi.New(version, sync.OnceValues(func() (string, error) {
 		// The port only matters to a server.
-		cfg, err := config.LoadFlags(nil, lookup, 0, io.Discard)
+		cfg, err := config.LoadFlags(nil, config.WithoutServerVariables(lookup), 0, io.Discard)
 
 		return cfg.Server.Socket, err
 	}))

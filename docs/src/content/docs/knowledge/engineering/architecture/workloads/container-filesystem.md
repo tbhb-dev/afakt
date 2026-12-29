@@ -15,6 +15,12 @@ generated:
       at: "2026-12-24T08:13:19Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 14}
+x-afakt-relations:
+  describes:
+    - ../../../../../../systems/workload.yaml
+    - ../../../../../../requirements/supervisor/no-computer-files.yaml
+    - ../../../../../../requirements/worker/files-of-this-launch.yaml
+    - ../../../../../../requirements/workload/workspace-writable.yaml
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -74,18 +80,7 @@ Paths in memory last until the container ends. After a restart, `/run` and `/dev
 
 ### Input, context, and output
 
-A launch gets its material and leaves its results in these folders:
-
-| Folder | Contents | Variable |
-| --- | --- | --- |
-| `/input` | What the task works on, such as an attachment, a data file, or a specification. It comes from the caller | `AFAKT_INPUT_DIR` |
-| `/context` | Background, so that the agent understands the task. That's a copy of the issue, the data of the pull request, and earlier reviews | `AFAKT_CONTEXT_DIR` |
-| `/output` | What the launch leaves for the caller. That's a draft such as `commit-msg.md`, `pr-body.md`, or `pr-review.json`, and each file that the agent's profile declares | `AFAKT_OUTPUT_DIR` |
-
-- **They're outside the repository,** so nothing in them gets into a commit by accident.
-- **`/input` and `/context` are read-only and belong to one launch.** Before the next one in the same workload, the guest agent replaces both. Only the log of the setup script stays, `/context/setup.log`.
-- **`/output` is on the workspace disk.** A suspend keeps it, and a later launch sees the files of an earlier one.
-- **None of them has a credential.** Credentials stay on the host. See [Network credentials](network-credentials.md).
+Main containers get `/input`, `/context`, and `/output`. [The run's folders](../agents/execution.md#the-runs-folders) says what goes into them.
 
 ### Root filesystem
 
@@ -245,7 +240,7 @@ At a `start` of an `exited` workload, steps 2 and 3 find everything there alread
 
 ## In the first iteration
 
-- **A workload has two writable disks,** a work disk with 32 GiB and a scratch disk with 64 GiB. The guest's own files are on scratch too.
+- **A workload has two writable disks,** a workspace disk with 32 GiB by default and a scratch disk with 64 GiB. The guest's own files are on scratch too.
 - **A full scratch disk stops commands** for the whole workload. [Issue 646](https://github.com/tbhb-dev/afakt/issues/646) tracks this, and the system disk solves it.
 - **The root is writable,** and `/tmp`, `/var/tmp`, and the home folder are part of it. Processes run as user 1000.
 - **`/workspace` is empty at the start.** Keep results there, because `/output` doesn't exist yet and commands can't open `/result`.

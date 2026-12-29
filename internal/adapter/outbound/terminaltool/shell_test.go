@@ -301,8 +301,8 @@ type goneTerminal struct {
 }
 
 //nolint:ireturn // Terminal.Raw returns the console.
-func (g goneTerminal) Raw(ctx context.Context, _ int) (app.Console, error) {
-	console, err := g.Terminal.Raw(ctx, int(g.file.Fd()))
+func (g goneTerminal) Raw(ctx context.Context, _ io.Reader) (app.Console, error) {
+	console, err := g.Terminal.Raw(ctx, g.file)
 
 	return console, errors.Join(err)
 }

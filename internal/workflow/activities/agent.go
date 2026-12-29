@@ -13,7 +13,7 @@ import (
 
 	"go.temporal.io/sdk/activity"
 
-	"go.tbhb.dev/afakt/internal/domain/agentrun"
+	"go.tbhb.dev/afakt/internal/domain/agent"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
@@ -27,7 +27,7 @@ const (
 // workloads by ID and returns an error matching [os.ErrNotExist] for an absent ID.
 type AgentHarness struct {
 	Worker string
-	Run    func(context.Context, workload.AgentLaunch) workload.AgentResult
+	Run    func(context.Context, agent.Launch) agent.Result
 	View   func(context.Context, string) (workload.LocalView, error)
 	Log    *slog.Logger
 	Beat   time.Duration // Zero uses the production interval.
@@ -35,12 +35,12 @@ type AgentHarness struct {
 
 // RunHarness validates the launch against this worker and runs it once.
 func (a AgentHarness) RunHarness(
-	ctx context.Context, launch workload.AgentLaunch,
-) (workload.AgentResult, error) {
-	var result workload.AgentResult
+	ctx context.Context, launch agent.Launch,
+) (agent.Result, error) {
+	var result agent.Result
 
 	result.LaunchID, result.Worker = launch.LaunchID, a.Worker
-	result.Outcome = agentrun.Failed
+	result.Outcome = agent.Failed
 
 	switch {
 	case launch.Validate() != nil:
@@ -77,9 +77,9 @@ func (a AgentHarness) RunHarness(
 }
 
 // checkRemoval marks the reason of a run whose workload it can't confirm to be gone.
-func (a AgentHarness) checkRemoval(ctx context.Context, result *workload.AgentResult) {
+func (a AgentHarness) checkRemoval(ctx context.Context, result *agent.Result) {
 	if result.WorkloadID == "" ||
-		(result.Outcome != agentrun.TimedOut && result.Outcome != agentrun.Lost) {
+		(result.Outcome != agent.TimedOut && result.Outcome != agent.Lost) {
 		return
 	}
 

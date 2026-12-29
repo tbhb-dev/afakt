@@ -5,18 +5,23 @@ description: Limits for a workload with a fault or an attacker in it. Covers res
 x-afakt-id: 01mag7azs2fn4a1n0158nztnmw
 x-afakt-architecture-status: wip
 generated:
-  by: claude-code/claude-sonnet-5-6
-  at: "2026-12-24T02:47:06Z"
+  by: claude-code/claude-opus-5-6
+  at: "2026-12-25T04:30:10Z"
   x-afakt-contributors:
     - role: generated
-      harness: claude-code:2.1.330
-      model: anthropic:claude-sonnet-5-6
-      effort: high
-      surface: sdk-cli
-      session: sha-256-64:62a5b28813a5f903
-      at: "2026-12-24T02:47:06Z"
+      harness: claude-code
+      model: anthropic:claude-opus-5-6
+      at: "2026-12-25T04:30:10Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 5}
+x-afakt-relations:
+  describes:
+    - ../../../../../../systems/supervisor.yaml
+    - ../../../../../../requirements/space-for-the-computer.yaml
+    - ../../../../../../requirements/supervisor/workload-fixed-size.yaml
+    - ../../../../../../constraints/windows-vm-pause-disconnects.yaml
+    - ../../security/controls/fixed-machine-size.md
+    - ../../security/controls/stop-without-the-guest.md
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -40,7 +45,7 @@ A workload can go wrong by accident, like a build that fills the memory or a loo
 | Egress block | Policy, an operator, or a breaker that opens again and again | The network is off. Commands still work | When an operator lifts it |
 | Quarantine | An operator, policy, or a guest that breaks the protocol three times in 10 minutes | All connections end, in both directions | With the workload, or when an operator lifts it |
 
-Each time a breaker opens, a block starts, or a quarantine starts, afakt writes an audit record with the workload and the launch. Telemetry gets a copy (for dashboards and alerts).
+Each time a block or a quarantine starts or ends, afakt writes an [audit record](../audit/events.md#life-of-a-workload) with the workload and the launch. An alarm about it comes from a [fault report](../fdir/reports.md), while telemetry gets only the count. If a circuit breaker opens, there's no such record, because nobody decided anything. The record of each connection that it refuses says so.
 
 ## Resource limits
 
@@ -123,8 +128,8 @@ Quarantine assumes the worst: an attacker controls the guest, root included. The
 6. **Save memory and disks** for the investigation. The guest has no part in it.
 7. **Destroy** the virtual machine, or keep it paused. After a destroy, the workload is `lost`, with the reason `quarantined`.
 
-- **The server disables all published ports of the workload** as soon as it has the quarantine in its record. It closes their connections and ends the preview sessions, without waiting for the host. See [Network ingress](network-ingress.md#quarantine).
-- **It never waits for a record.** Each step writes an audit record by itself. If the disk is full, the step still happens.
+- **The server disables all published ports of the workload** as soon as it knows about the quarantine, even if it can't save that yet. It closes their connections and ends the preview sessions, without waiting for the host. See [Network ingress](network-ingress.md#quarantine).
+- **It never waits for a record.** The [audit record](../audit/events.md#life-of-a-workload) comes after the workload has lost its connections, and says which steps worked. If the disk is full, the steps still happen.
 - **A full disk never delays the pause,** even when the supervisor can't write the flag.
 - **It never uses `shutdown`,** because that asks the guest.
 - **It works without the server.** The supervisor can start it, and tells the server afterwards.
@@ -224,7 +229,7 @@ Some workloads may only talk to approved sites. For them, a list of names isn't 
 - A worker and a server restart during a quarantine. Both read the flag before they do anything.
 - A program connects with the right key during a quarantine. The supervisor refuses it. After an operator lifts the quarantine, the guest agent gets in with the same key.
 - The guest floods the guest connection when the quarantine starts. The supervisor still cuts the workload off in the usual time.
-- The disk or the queue for audit records is full. The quarantine isn't slower, and the workload remains cut off.
+- The disk or the file for audit records is full. The quarantine isn't slower, and the workload remains cut off.
 - The save fails. The supervisor destroys the machine and records why.
 - A pause that takes longer than 500 milliseconds causes the supervisor to destroy the virtual machine (proposed).
 - The proxy crashes right before and right after the supervisor sets the flag.
