@@ -224,7 +224,8 @@ func refusedStarts() map[string][]string {
 		now      = "created_at"
 		reserved = "worker_id=$2, reservation_no=1, reserved_at=" + now
 		claimed  = "state='claimed', " + reserved + ", claimed_at=" + now
-		ended    = "state='ended', ended_at=" + now + ", outcome='failed'"
+		over     = "state='ended', ended_at=" + now
+		ended    = over + ", outcome='failed'"
 		tooLong  = 64
 
 		claimedAt, stateOutcome, reasonCheck = "claimed_at", "state_outcome", "reason_check"
@@ -249,12 +250,12 @@ func refusedStarts() map[string][]string {
 		"state='reserved', worker_id=$2, reserved_at=created_at, reservation_no=0": {
 			"reservation_no",
 		},
-		"state='ended', ended_at=" + now:                  {stateOutcome},
-		"outcome='failed'":                                {stateOutcome},
+		over:               {stateOutcome},
+		"outcome='failed'": {stateOutcome},
 		"state='reserved', outcome='failed', " + reserved: {stateOutcome},
-		ended + ", outcome='succeeded', exit_code=1":      {"succeeded"},
-		ended + ", outcome='succeeded'":                   {"succeeded"},
-		ended + ", outcome='done'": {
+		over + ", outcome='succeeded', exit_code=1":       {"succeeded"},
+		over + ", outcome='succeeded'":                    {"succeeded"},
+		over + ", outcome='done'": {
 			"outcome_check",
 		},
 		ended + ", exit_code=256": {"exit_code"},
