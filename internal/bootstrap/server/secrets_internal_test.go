@@ -206,6 +206,19 @@ func checkRefused(t *testing.T, cfg config.Config) {
 	}
 }
 
+// checkDirectPooler expects no start with the pooler's address as the direct one, which
+// the operator named. It has to be direct.
+func checkDirectPooler(t *testing.T, cfg config.Config) {
+	t.Helper()
+
+	cfg.PostgresDirectURL = cfg.PostgresURL
+
+	err := tryStart(t, cfg)
+	if !errors.Is(err, ownership.ErrPooled) {
+		t.Fatalf("a pooler as the direct address: %v", err)
+	}
+}
+
 // CI runs this beside the store contracts. The server takes the database it's
 // given, so it can't share theirs.
 func TestPooledStart(t *testing.T) {
@@ -226,6 +239,8 @@ func TestPooledStart(t *testing.T) {
 	cfg.Folders.Link = filepath.Join(socketFolder(t), "link.sock")
 	cfg.Folders.Store = t.TempDir()
 	cfg.PostgresURL = direct + " " + pooler // The pooler's keys win.
+
+	checkDirectPooler(t, cfg)
 
 	// The server without the lock goes first, because the other one saves a worker's report.
 	for position, directURL := range []string{"", direct} {

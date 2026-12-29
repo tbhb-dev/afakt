@@ -160,6 +160,27 @@ func TestRunRefusesWildcard(t *testing.T) {
 	}
 }
 
+// A stop while the database opens ends the server without an error. The same database
+// fails a server that nobody stops.
+func TestStopWhileDatabaseOpens(t *testing.T) {
+	t.Parallel()
+
+	cfg := listenerConfig("127.0.0.1", "")
+	cfg.Folders.Store = t.TempDir()
+
+	// A folder in the database's place can't open.
+	requireOK(t, os.Mkdir(filepath.Join(cfg.Folders.Store, "server.db"), 0o700))
+	requireOK(t, tryStart(t, cfg)) // With this database, it stops the server at once.
+
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+
+	err := Run("")(ctx, slog.New(slog.DiscardHandler), cfg)
+	if err == nil || ctx.Err() != nil {
+		t.Errorf("a database that can't open: %v", err)
+	}
+}
+
 // NATS can't use a folder that's a file, so it can't keep the stream.
 func TestServerStartsWithoutStream(t *testing.T) {
 	t.Parallel()
