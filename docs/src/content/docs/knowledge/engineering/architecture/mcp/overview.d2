@@ -31,5 +31,5 @@ server: afakt server {
   api -> store
 }
 
-workload.agent -> server.gateway: "afakt__artifacts_create"
+workload.agent -> server.gateway: "afakt__artifacts_list"
 workload.command -> server.api: "files, to\napi.afakt.internal"

@@ -64,10 +64,10 @@ mcp_servers:
   - name: github
     tools: [issue_read, list_issues]
   - name: afakt
-    tools: [artifacts_create, artifacts_read]
+    tools: [artifacts_list, artifacts_edit]
 ```
 
-The agent then sees four tools, such as `github__issue_read` and `afakt__artifacts_create`. What if it calls `github__issue_write`? The gateway refuses, and GitHub doesn't hear of it. Afterward, `afakt mcp call list --agent ID` shows every call, the refused one too.
+The agent then sees four tools, such as `github__issue_read` and `afakt__artifacts_list`. What if it calls `github__issue_write`? The gateway refuses, and GitHub doesn't hear of it. Afterward, `afakt mcp call list --agent ID` shows every call, the refused one too.
 
 ## The place of afakt's own server
 
