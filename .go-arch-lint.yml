@@ -444,7 +444,7 @@ deps:
   app_update: {mayDependOn: [app_update, domain_release], canUse: [rapid, semver]}
   app_watchdog: {mayDependOn: [app_watchdog, domain_watchdog]}
   app_workerreport: {mayDependOn: [domain_worker, s_faults], canUse: [rapid]}
-  app_workers: {mayDependOn: [domain_worker]}
+  app_workers: {mayDependOn: [app_workers, domain_worker], canUse: [rapid]}
   app_workload: {mayDependOn: [domain_workload, app_workload, s_faults], canUse: [rapid]}
   workflow: {mayDependOn: [domain_agent, workflow], canUse: [temporal_sdk]}
   activities: {mayDependOn: [domain_agent, activities], canUse: [temporal_sdk]}
