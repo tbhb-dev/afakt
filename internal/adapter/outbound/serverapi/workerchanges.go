@@ -39,6 +39,19 @@ func (c *Client) LabelWorker(
 	return c.changeWorker(ctx, http.MethodPatch, workerPath(identifier), tag, body)
 }
 
+// CordonWorker closes the worker with this ID to new workloads, or opens it, if its
+// ETag is still tag, and returns it as it is then.
+func (c *Client) CordonWorker(
+	ctx context.Context, identifier, tag string, unschedulable bool,
+) (serverv1.Worker, error) {
+	action := "/uncordon"
+	if unschedulable {
+		action = "/cordon"
+	}
+
+	return c.changeWorker(ctx, http.MethodPost, workerPath(identifier)+action, tag, nil)
+}
+
 // changeWorker sends one change of a worker, and returns the worker of the answer.
 func (c *Client) changeWorker(
 	ctx context.Context, method, path, tag string, body []byte,

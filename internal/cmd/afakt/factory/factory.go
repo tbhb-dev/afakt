@@ -80,6 +80,8 @@ type ServerWorkers interface {
 	DeleteWorker(ctx context.Context, id, tag string) error
 	// LabelWorker changes the labels that people set, unless the tag has changed.
 	LabelWorker(ctx context.Context, id, tag string, changes []worker.LabelChange) (Worker, error)
+	// CordonWorker closes it to new workloads or opens it, unless the tag has changed.
+	CordonWorker(ctx context.Context, id, tag string, unschedulable bool) (Worker, error)
 }
 
 // ServerLLMProfiles manages the LLM profiles of the running server.

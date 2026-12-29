@@ -199,3 +199,24 @@ func TestLabelWorker(t *testing.T) {
 		t.Errorf("got %+v after %q", changed, stand.asked)
 	}
 }
+
+// Closing and opening a worker send the tag and no body.
+func TestCordonWorker(t *testing.T) {
+	t.Parallel()
+
+	stand := &standIn{[]response{{200, "", attic}, {200, "", attic}}, nil}
+	client := stand.serve(t)
+
+	for _, closed := range []bool{true, false} {
+		_, err := client.CordonWorker(t.Context(), workerID, workerTag, closed)
+		requireOK(t, err)
+	}
+
+	want := []string{
+		"POST /api/v1/workers/" + workerID + "/cordon " + workerTag,
+		"POST /api/v1/workers/" + workerID + "/uncordon " + workerTag,
+	}
+	if !slices.Equal(stand.asked, want) {
+		t.Errorf("asked %q, want %q", stand.asked, want)
+	}
+}

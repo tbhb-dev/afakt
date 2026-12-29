@@ -221,7 +221,8 @@ func TestWorkerList(t *testing.T) {
 	}
 }
 
-// The labels of a person show in the list, also after a restart of the worker.
+// The labels and the cordon of a person show in the list, also after a restart of the
+// worker.
 func TestWorkerLabel(t *testing.T) {
 	t.Parallel()
 
@@ -247,9 +248,28 @@ func TestWorkerLabel(t *testing.T) {
 		t.Errorf("table: %s", table)
 	}
 
+	setup.afaktOK(t, "worker", "cordon", "alpha")
+	setup.wantCordoned(t)
+
 	found := setup.restart(ctx, t, "alpha", stop)
 	if found.ID != first.ID || !maps.Equal(found.Labels, want) {
 		t.Errorf("after a restart: %+v, want %v", found, want)
+	}
+
+	setup.wantCordoned(t)
+	setup.afaktOK(t, "worker", "uncordon", "alpha")
+
+	if table := setup.afaktOK(t, "worker", "list"); strings.Contains(table, "cordoned") {
+		t.Errorf("after uncordon: %s", table)
+	}
+}
+
+// wantCordoned fails the test unless the list shows a closed worker.
+func (s workerSetup) wantCordoned(t *testing.T) {
+	t.Helper()
+
+	if table := s.afaktOK(t, "worker", "list"); !strings.Contains(table, "cordoned") {
+		t.Errorf("table without a cordon: %s", table)
 	}
 }
 
