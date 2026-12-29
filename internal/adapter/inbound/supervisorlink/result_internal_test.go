@@ -31,6 +31,8 @@ type startsFake struct {
 
 	outcome worker.OutcomeReport
 	end     worker.EndReport
+	claimed worker.Claim
+	answer  worker.ClaimAnswer
 	err     error
 }
 
@@ -38,6 +40,12 @@ func (s *startsFake) ConfirmEnd(_ context.Context, report worker.EndReport) erro
 	s.end = report
 
 	return s.err
+}
+
+func (s *startsFake) Claim(_ context.Context, claim worker.Claim) (worker.ClaimAnswer, error) {
+	s.claimed = claim
+
+	return s.answer, s.err
 }
 
 func (s *startsFake) RecordOutcome(_ context.Context, report worker.OutcomeReport) error {

@@ -1,0 +1,181 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package records
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"time"
+
+	"go.tbhb.dev/afakt/internal/domain/worker"
+	"go.tbhb.dev/afakt/internal/domain/workload"
+)
+
+// claimRow is what a claim reads of a locked start.
+type claimRow struct {
+	state                     workload.StartState
+	holder, outcome, reason   sql.NullString
+	reservation, run, control sql.NullInt64
+	limit                     sql.NullInt64
+	claimed, deadline, stop   storedTime
+}
+
+// claimKeys are a claim in the database's spelling.
+type claimKeys struct {
+	start, worker string
+	claim         worker.Claim
+}
+
+// Claim gives a reserved start to the worker that asks with its current run,
+// which alone lets that worker boot it. A claim that the worker has already made
+// gets the same receipt again, together with a stop that has come since. A start
+// that has ended gets its disposition. Every other claim is
+// [worker.ErrClaimRefused]. The receipt comes only after the commit.
+func (s Store) Claim(ctx context.Context, claim worker.Claim) (worker.ClaimAnswer, error) {
+	var answer worker.ClaimAnswer
+
+	start, startErr := s.databaseID("workload_start", claim.StartID)
+	holder, holderErr := s.databaseID("worker", claim.WorkerID)
+
+	err := errors.Join(startErr, holderErr)
+	if err != nil {
+		return answer, err
+	}
+
+	keys := claimKeys{start: start, worker: holder, claim: claim}
+
+	err = s.transaction(ctx, func(transaction *sql.Tx) error {
+		var err error
+
+		answer, err = s.claim(ctx, transaction, keys)
+
+		return err
+	})
+	if err != nil {
+		return worker.ClaimAnswer{}, err
+	}
+
+	return answer, nil
+}
+
+func (s Store) claim(
+	ctx context.Context, transaction *sql.Tx, keys claimKeys,
+) (worker.ClaimAnswer, error) {
+	var none worker.ClaimAnswer
+
+	last, err := s.lockWorker(ctx, transaction, keys.worker)
+	// An older run gets nothing once a newer one has registered.
+	if errors.Is(err, sql.ErrNoRows) ||
+		err == nil && keys.claim.Run < uint64(max(last.run, 0)) {
+		return none, worker.ErrClaimRefused
+	}
+
+	if err != nil {
+		return none, err
+	}
+
+	parent, err := startWorkload(ctx, transaction, keys.start)
+	if err == nil {
+		err = s.lockWorkload(ctx, transaction, parent)
+	}
+
+	if err != nil {
+		return none, err
+	}
+
+	row, err := s.claimRow(ctx, transaction, keys.start)
+	if err != nil {
+		return none, err
+	}
+
+	held := !last.removed && row.holder.String == keys.worker &&
+		uint64(max(row.reservation.Int64, 0)) == keys.claim.Reservation
+
+	switch {
+	case row.state == workload.StartEnded:
+		none.Ended = &worker.Disposition{Outcome: row.outcome.String, Reason: row.reason.String}
+
+		return none, nil
+	// The receipt comes before any look at a stop or a hold. Otherwise, a lost
+	// answer would leave a start that nobody ends.
+	case row.state == workload.StartClaimed && held &&
+		uint64(max(row.run.Int64, 0)) <= keys.claim.Run:
+		return row.answer(), nil
+	case row.state == workload.StartReserved && held && row.stop.IsZero() &&
+		keys.claim.Run == uint64(max(last.run, 0)):
+		return s.newClaim(ctx, transaction, keys, parent, row.limit)
+	default:
+		return none, worker.ErrClaimRefused
+	}
+}
+
+// newClaim stores a claim in one transaction: the run, the control number, the
+// time, the deadline and the workload's first claim. A workload that somebody
+// wants to terminate takes none.
+func (s Store) newClaim(
+	ctx context.Context, transaction *sql.Tx, keys claimKeys, parent string,
+	limit sql.NullInt64,
+) (worker.ClaimAnswer, error) {
+	var none worker.ClaimAnswer
+
+	now := time.Now()
+
+	var deadline time.Time
+	if limit.Valid {
+		deadline = now.Add(time.Duration(limit.Int64))
+	}
+
+	// The disks are on this worker from here on.
+	err := writeOne(transaction.QueryRowContext(ctx, `UPDATE workloads SET
+		first_claimed_at=coalesce(first_claimed_at, $2), worker_id=$3,
+		state=CASE WHEN state IN ('waiting','exited') THEN 'provisioning' ELSE state END,
+		revision=revision+1 WHERE id=$1 AND termination_requested_at IS NULL
+		AND state NOT IN ('terminating','terminated','lost','quarantined') RETURNING id`,
+		parent, s.timeValue(now), keys.worker), worker.ErrClaimRefused)
+	if err != nil {
+		return none, err
+	}
+
+	number, err := nextControl(ctx, transaction, keys.worker)
+	if err != nil {
+		return none, err
+	}
+
+	_, err = transaction.ExecContext(ctx, `UPDATE workload_starts SET state='claimed',
+		claimed_at=$2, claim_run=$3, claim_control_no=$4, deadline_at=$5, revision=revision+1
+		WHERE id=$1`, keys.start, s.timeValue(now), keys.claim.Run, number,
+		s.timeValue(deadline))
+	if err != nil {
+		return none, fmt.Errorf("claim the start: %w", err)
+	}
+
+	// Read back, so that each repetition gets these very values.
+	row, err := s.claimRow(ctx, transaction, keys.start)
+
+	return row.answer(), err
+}
+
+func (s Store) claimRow(ctx context.Context, transaction *sql.Tx, start string) (claimRow, error) {
+	var row claimRow
+
+	err := transaction.QueryRowContext(ctx, `SELECT state, worker_id, outcome, reason,
+		reservation_no, claim_run, claim_control_no, active_deadline, claimed_at, deadline_at,
+		stop_requested_at FROM workload_starts WHERE id=$1`+s.forUpdate(), start).
+		Scan(&row.state, &row.holder, &row.outcome, &row.reason, &row.reservation, &row.run,
+			&row.control, &row.limit, &row.claimed, &row.deadline, &row.stop)
+	if err != nil {
+		return row, fmt.Errorf("lock the start for a claim: %w", err)
+	}
+
+	return row, nil
+}
+
+func (r claimRow) answer() worker.ClaimAnswer {
+	return worker.ClaimAnswer{Ended: nil, Receipt: worker.Receipt{
+		Control: r.control.Int64, Run: uint64(max(r.run.Int64, 0)), ClaimedAt: r.claimed.Time,
+		Deadline: r.deadline.Time, Stopped: !r.stop.IsZero(),
+	}}
+}

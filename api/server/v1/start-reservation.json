@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.afakt.dev/server/v1/start-reservation.json",
+  "title": "What a worker asks and says about a reservation, on link.sock",
+  "$defs": {
+    "StartClaimRequest": {
+      "description": "A worker claims a reserved start. Only the receipt lets it boot.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "run", "reservation"],
+      "properties": {
+        "id": {"description": "The worker's ID.", "type": "string", "maxLength": 33, "pattern": "^worker_[0-7][0-9a-hjkmnp-tv-z]{25}$"},
+        "run": {"description": "The current run of the worker's program.", "type": "integer", "minimum": 1, "maximum": 9007199254740991},
+        "reservation": {"description": "The number of the reservation.", "type": "integer", "minimum": 1, "maximum": 9007199254740991}
+      }
+    },
+    "StartClaimAnswer": {
+      "description": "The answer to a claim. It has receipt or ended, and never both. A worker boots only with a receipt.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "receipt": {"$ref": "#/$defs/StartClaimReceipt"},
+        "ended": {"$ref": "#/$defs/StartDisposition"}
+      }
+    },
+    "StartClaimReceipt": {
+      "description": "The claim that the server has stored. A repeated claim gets the same one, also after a restart of the server. Only stopped can change.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["control", "run", "claimedAt", "stopped"],
+      "properties": {
+        "control": {"description": "The claim's number in the worker's sequence of claims and stops, for the next report to repeat.", "type": "integer", "minimum": 1, "maximum": 9007199254740991},
+        "run": {"description": "The run of the worker's program that claimed.", "type": "integer", "minimum": 1, "maximum": 9007199254740991},
+        "claimedAt": {"description": "When the server stored the claim, in RFC 3339.", "type": "string", "maxLength": 35},
+        "deadline": {"description": "When the command has to end, in RFC 3339, by the server's clock. It's missing for a start without a limit.", "type": "string", "maxLength": 35},
+        "stopped": {"description": "Whether somebody has stopped the start. The answer to a report says how.", "type": "boolean"}
+      }
+    },
+    "StartDisposition": {
+      "description": "A start that has ended. The worker doesn't boot it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["outcome"],
+      "properties": {
+        "outcome": {"description": "How the start ended.", "type": "string", "enum": ["succeeded", "failed", "stopped", "lost"]},
+        "reason": {"description": "Why, when a reason came with it.", "type": "string", "maxLength": 63, "pattern": "^[a-z]+(-[a-z]+)*$"}
+      }
+    }
+  }
+}

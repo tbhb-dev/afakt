@@ -1,0 +1,89 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package supervisorlink
+
+import (
+	"encoding/json/v2"
+	"errors"
+	"net/http"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+
+	"go.tbhb.dev/afakt/internal/app/workers"
+	"go.tbhb.dev/afakt/internal/domain/worker"
+	"go.tbhb.dev/afakt/internal/domain/workload"
+)
+
+const (
+	claimBody  = `{"id":"` + partWorker + `","run":3,"reservation":4}`
+	claimRouted = "POST /v1/starts/{id}/claim"
+)
+
+func TestClaimRoute(t *testing.T) {
+	t.Parallel()
+
+	claimedAt := time.Date(2026, 12, 29, 10, 0, 0, 5000, time.UTC)
+	fake := &startsFake{answer: worker.ClaimAnswer{Ended: nil, Receipt: worker.Receipt{
+		Control: 7, Run: 3, ClaimedAt: claimedAt, Deadline: claimedAt.Add(time.Hour), Stopped: true,
+	}}}
+	post := func(starts workers.Starts, body string) (int, string) {
+		return postTo(t, claimRouted, claim(quiet(), starts, time.Minute), body)
+	}
+
+	status, body := post(fake, claimBody)
+	want := `{"receipt":{"claimedAt":"2026-12-29T10:00:00.000005Z","control":7,` +
+		`"deadline":"2026-12-29T11:00:00.000005Z","run":3,"stopped":true}}`
+
+	if status != http.StatusOK || !sameMembers(t, body, want) || fake.claimed != (worker.Claim{
+		StartID: partStart, WorkerID: partWorker, Run: 3, Reservation: 4,
+	}) {
+		t.Errorf("got %d %s for %+v", status, body, fake.claimed)
+	}
+
+	fake.answer = worker.ClaimAnswer{
+		Ended:   &worker.Disposition{Outcome: "failed", Reason: "no-worker-fits"},
+		Receipt: worker.Receipt{},
+	}
+	if _, body = post(fake, claimBody); !sameMembers(t, body,
+		`{"ended":{"outcome":"failed","reason":"no-worker-fits"}}`) {
+		t.Errorf("an ended start got %s", body)
+	}
+
+	for _, row := range []struct {
+		starts workers.Starts
+		body   string
+		err    error
+		status int
+		code   string
+	}{
+		{nil, claimBody, nil, http.StatusServiceUnavailable, "workers-unavailable"},
+		{fake, `{"id":"x"}`, nil, http.StatusBadRequest, "invalid-request"},
+		{fake, claimBody, worker.ErrClaimRefused, http.StatusConflict, "claim-not-accepted"},
+		{fake, claimBody, workload.ErrNotFound, http.StatusNotFound, "not-found"},
+	} {
+		fake.err = row.err
+
+		status, body = post(row.starts, row.body)
+		if status != row.status || !strings.Contains(body, `"code":"`+row.code+`"`) ||
+			strings.Contains(body, "receipt") {
+			t.Errorf("%s: got %d %s", row.code, status, body)
+		}
+	}
+}
+
+// sameMembers says whether two JSON documents have the same values.
+func sameMembers(t *testing.T, got, want string) bool {
+	t.Helper()
+
+	var left, right any
+
+	err := errors.Join(json.Unmarshal([]byte(got), &left), json.Unmarshal([]byte(want), &right))
+	if err != nil {
+		t.Errorf("%s: %v", got, err)
+	}
+
+	return reflect.DeepEqual(left, right)
+}

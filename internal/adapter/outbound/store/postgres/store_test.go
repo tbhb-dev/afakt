@@ -109,6 +109,7 @@ func TestStore(t *testing.T) {
 	storetest.Outputs(t, store, database, true)
 	storetest.OutputParts(t, store, database, true)
 	storetest.Lifecycle(t, store, database, true)
+	storetest.Claims(t, store, openStore(t, path), database, true)
 	storetest.SecretAudit(t, store, database)
 	storetest.Secrets(t, store, store, database)
 	storetest.LLMProfiles(t, store, store)

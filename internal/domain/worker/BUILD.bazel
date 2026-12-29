@@ -10,6 +10,7 @@ go_library(
     name = "worker",
     srcs = [
         "answer.go",
+        "claim.go",
         "record.go",
         "removal.go",
         "result.go",

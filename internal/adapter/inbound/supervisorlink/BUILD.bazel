@@ -9,6 +9,7 @@ repo_files()
 go_library(
     name = "supervisorlink",
     srcs = [
+        "claim.go",
         "output.go",
         "refusals.go",
         "report.go",
@@ -35,6 +36,7 @@ go_library(
 go_test(
     name = "supervisorlink_test",
     srcs = [
+        "claim_internal_test.go",
         "export_test.go",
         "output_internal_test.go",
         "output_test.go",

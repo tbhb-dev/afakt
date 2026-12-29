@@ -11,6 +11,7 @@ go_library(
     srcs = [
         "answer.go",
         "audit.go",
+        "claim.go",
         "content.go",
         "deployment.go",
         "ends.go",

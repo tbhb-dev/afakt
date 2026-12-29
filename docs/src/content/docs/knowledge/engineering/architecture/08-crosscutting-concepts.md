@@ -64,7 +64,7 @@ Every writer that could keep running after its authority ends has a number that 
 | Writer epoch | Which attached client may send writer actions. |
 | Workload lease generation | Guest writes from a launch that has ended. |
 | A worker's run and report sequence | An older report of the same worker. |
-| A worker's run and reservation number | Output, outcomes, and ends of claimed starts. |
+| A worker's run and reservation number | The claim of a reserved start, and then its output, outcomes, and end. |
 | A worker's control number | Which claims and stops a report covers. |
 | Workspace disk generation | Suspend and resume against stale disks. |
 | Link generation (proposed) | An older copy of a worker link or supervisor link. Compare-and-set in the link registry. |

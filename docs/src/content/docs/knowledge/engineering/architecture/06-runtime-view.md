@@ -55,7 +55,13 @@ For reading, the owner calls `GET /api/v1/workloads/{id}/starts/{start}/output/{
 
 In each report on `link.sock`, a named worker can list the starts that it has. For each one, it gives the ID, the reservation number, and a phase: `preparing`, `starting`, `running`, or `ending`. After the main process has started, the entry also has that time. A list has at most 128 entries. If it's longer, the server refuses the whole report. Two more fields say whether the list is complete, and which control number the worker stored last. Today's workers send none of these.
 
-The server keeps the first time that it gets for a main process, and neither a later report nor an older one can move it. It accepts a report with a start that it doesn't know, or that belongs to another worker. The database has no column for the phase or for the progress of a preparation yet. No route claims a start yet.
+The server keeps the first time that it gets for a main process, and neither a later report nor an older one can move it. It accepts a report with a start that it doesn't know, or that belongs to another worker. The database has no column for the phase or for the progress of a preparation yet.
+
+### Claim
+
+Before a worker boots anything, it claims the start on `link.sock`, at `/v1/starts/{id}/claim`, with its ID, its run, and the reservation number. In one transaction, the server stores the run, the worker's next control number, the time, the deadline, and the workload's first claim. The workload's disks are then on that worker. Only after the commit does the answer go out, with a receipt.
+
+The server looks for a stored claim first. A worker that lost the answer gets the same receipt again, also after a restart of the server, and learns in it whether somebody has stopped the start since. A claim of an ended start gets the outcome instead of a receipt. The server refuses any other claim, such as one with an old run or number, or after a stop. No route creates or reserves a start yet, and no worker claims one.
 
 ### Outcome and end
 

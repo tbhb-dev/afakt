@@ -44,6 +44,7 @@ go_library(
         "migrations/0027_add_workload_start_creation_marker.up.sql",
         "migrations/0028_add_workload_start_stop.up.sql",
         "migrations/0029_add_workload_reason.up.sql",
+        "migrations/0030_add_workload_start_claim.up.sql",
     ],
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite",
     visibility = ["//:__subpackages__"],

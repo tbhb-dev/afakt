@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package supervisorlink serves model requests, worker reports, the output and
-// ends of workloads, and launch repositories over HTTP/2 on a Unix socket.
+// Package supervisorlink serves model requests, worker reports, the claims,
+// output and ends of workloads, and launch repositories over HTTP/2 on a Unix socket.
 package supervisorlink
 
 import (
@@ -83,6 +83,7 @@ func serve(
 		starts = opts.Reports.Starts
 	}
 
+	mux.Handle("POST /v1/starts/{id}/claim", opts.counting(claim(log, starts, timeout)))
 	mux.Handle("POST /v1/starts/{id}/outcome", opts.counting(outcome(log, starts, timeout)))
 	mux.Handle("POST /v1/starts/{id}/end", opts.counting(end(log, starts, timeout)))
 
