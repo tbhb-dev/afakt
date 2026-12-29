@@ -23,6 +23,7 @@ import (
 const (
 	fixtureWorker = "worker_01kc000000e008000000000001"
 	fixtureName   = "studio"
+	fixtureRoute  = "/api/v1/workers/" + fixtureName
 )
 
 // workerFixture has one worker with every field, and fails with err.
@@ -94,8 +95,9 @@ func askWorkers(
 func workerRoutes() [][2]string {
 	return [][2]string{
 		{http.MethodGet, "/api/v1/workers"},
-		{http.MethodGet, "/api/v1/workers/studio"},
-		{http.MethodDelete, "/api/v1/workers/studio"},
+		{http.MethodGet, fixtureRoute},
+		{http.MethodDelete, fixtureRoute},
+		{http.MethodPatch, fixtureRoute},
 	}
 }
 

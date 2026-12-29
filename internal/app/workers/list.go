@@ -6,7 +6,6 @@ package workers
 import (
 	"cmp"
 	"context"
-	"errors"
 	"fmt"
 	"slices"
 	"time"
@@ -22,6 +21,11 @@ type Registry interface {
 	// RemoveWorker fails with worker.ErrStale unless the worker with this ID is at
 	// this revision and not removed.
 	RemoveWorker(ctx context.Context, id string, revision uint64) error
+	// SetWorkerLabels writes the labels of people, under the same condition, and
+	// raises the revision.
+	SetWorkerLabels(
+		ctx context.Context, id string, revision uint64, labels map[string]string,
+	) (worker.Record, error)
 }
 
 // Directory answers what people ask about workers, on the server that holds the
@@ -32,7 +36,7 @@ type Directory struct {
 	reports  *Service
 }
 
-// NewDirectory reads and removes the workers of registry for a server with this
+// NewDirectory reads, changes and removes the workers of registry for a server with this
 // version, whose reports go to reports.
 func NewDirectory(registry Registry, version string, reports *Service) *Directory {
 	return &Directory{registry: registry, version: version, reports: reports}
@@ -79,13 +83,9 @@ func (d *Directory) Get(ctx context.Context, ref string) (Worker, error) {
 // ends its open report. It fails with worker.ErrStale if it changed or ref now means
 // another worker, and with worker.ErrNotFound if ref means none.
 func (d *Directory) Remove(ctx context.Context, ref, identifier string, revision uint64) error {
-	current, err := d.registry.ReadWorker(ctx, ref)
-	if err == nil && (current.ID != identifier || current.Revision != revision) {
-		err = worker.ErrStale
-	}
-
+	_, err := d.seen(ctx, ref, identifier, revision)
 	if err == nil {
-		err = d.remove(ctx, identifier, revision)
+		err = d.orGone(ctx, identifier, d.registry.RemoveWorker(ctx, identifier, revision))
 	}
 
 	if err != nil {
@@ -95,19 +95,4 @@ func (d *Directory) Remove(ctx context.Context, ref, identifier string, revision
 	d.reports.remove(identifier) // After the row, so that a later report finds it removed.
 
 	return nil
-}
-
-func (d *Directory) remove(ctx context.Context, identifier string, revision uint64) error {
-	err := d.registry.RemoveWorker(ctx, identifier, revision)
-	if !errors.Is(err, worker.ErrStale) {
-		return errors.Join(err)
-	}
-
-	// Somebody else can have removed it since the read.
-	_, gone := d.registry.ReadWorker(ctx, identifier)
-	if errors.Is(gone, worker.ErrNotFound) {
-		return errors.Join(gone)
-	}
-
-	return errors.Join(err)
 }

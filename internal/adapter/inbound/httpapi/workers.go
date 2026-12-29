@@ -29,6 +29,10 @@ type WorkerService interface {
 	Get(ctx context.Context, ref string) (workers.Worker, error)
 	// Remove fails with worker.ErrStale unless the worker still has this ID and revision.
 	Remove(ctx context.Context, ref, id string, revision uint64) error
+	// Label changes the labels of people, under the same condition.
+	Label(
+		ctx context.Context, ref, id string, revision uint64, changes []worker.LabelChange,
+	) (workers.Worker, error)
 }
 
 // RegisterWorkers adds the routes of workers, for the same callers as RegisterSecrets.
@@ -46,6 +50,7 @@ func RegisterWorkers(mux *http.ServeMux, log *slog.Logger, service WorkerService
 	handle("GET /api/v1/workers", listWorkers(service))
 	handle("GET /api/v1/workers/{ref}", viewWorker(service))
 	handle("DELETE /api/v1/workers/{ref}", removeWorker(service))
+	handle("PATCH /api/v1/workers/{ref}", labelWorker(service))
 }
 
 func withoutWorkers(http.ResponseWriter, *http.Request) (int, any, error) {
@@ -74,23 +79,21 @@ func viewWorker(service WorkerService) secretHandler {
 			return 0, nil, err
 		}
 
-		writer.Header().Set("ETag", entityTag(found.ID, found.Revision))
-
-		return http.StatusOK, workerBody(found), nil
+		return showWorker(writer, found)
 	}
+}
+
+// showWorker answers with a worker and the tag that a change to it needs.
+func showWorker(writer http.ResponseWriter, found workers.Worker) (int, any, error) {
+	writer.Header().Set("ETag", entityTag(found.ID, found.Revision))
+
+	return http.StatusOK, workerBody(found), nil
 }
 
 // removeWorker removes the worker that the caller last saw, which If-Match names.
 func removeWorker(service WorkerService) secretHandler {
 	return func(_ http.ResponseWriter, request *http.Request) (int, any, error) {
-		tags := request.Header.Values(tagField)
-		if len(tags) == 0 {
-			return 0, nil, errNoWorkerTag
-		}
-
-		given := strings.Join(tags, ", ") // parseEntityTag refuses a list.
-
-		identifier, revision, err := parseEntityTag("worker", given)
+		identifier, revision, err := seenWorker(request)
 		if err != nil {
 			return 0, nil, err
 		}
@@ -103,6 +106,16 @@ func removeWorker(service WorkerService) secretHandler {
 
 		return http.StatusNoContent, nil, err
 	}
+}
+
+// seenWorker returns the ID and revision that the caller of a change saw last.
+func seenWorker(request *http.Request) (string, uint64, error) {
+	tags := request.Header.Values(tagField)
+	if len(tags) == 0 {
+		return "", 0, errNoWorkerTag
+	}
+
+	return parseEntityTag("worker", strings.Join(tags, ", ")) // It refuses a list.
 }
 
 // workerBody turns a worker into the answer of every route that shows one.
