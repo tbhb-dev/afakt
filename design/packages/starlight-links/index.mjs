@@ -27,8 +27,8 @@ export function resolveLink(value, fileURL, root, base, parse) {
   const file = fileURLToPath(url)
   const entry = relativePath(root, file)
   let href
-  // These records are YAML files outside the docs folder. A requirement and a system have a page. A need and a constraint each have an anchor on a list.
-  const [, record, name] = /^\.\.\/\.\.\/(requirements|needs|constraints|systems)\/(.+)\.yaml$/.exec(entry) ?? []
+  // These records are YAML files outside the docs folder. A requirement and a system have a page. A need, an object and a constraint each have an anchor on a list.
+  const [, record, name] = /^\.\.\/\.\.\/(requirements|needs|objects|constraints|systems)\/(.+)\.yaml$/.exec(entry) ?? []
   const [, area, topic] = /^\.\.\/\.\.\/rules\/(engineering|design)\/(.+)\.yaml$/.exec(entry) ?? []
   if (area) {
     href = path.posix.join(base, "knowledge", area, "rules", topic, "/")
@@ -38,6 +38,8 @@ export function resolveLink(value, fileURL, root, base, parse) {
     href = path.posix.join(base, "knowledge/engineering/systems", systemPath(file, parse), "/")
   } else if (record === "needs") {
     href = path.posix.join(base, "knowledge/product/needs", "/") + "#" + name
+  } else if (record === "objects") {
+    href = path.posix.join(base, "knowledge/product/objects", "/") + "#" + name
   } else if (record === "constraints") {
     href = path.posix.join(base, "knowledge/engineering/constraints", "/") + "#" + name
   } else if (entry.startsWith("../") || entry.endsWith(".dsl")) {

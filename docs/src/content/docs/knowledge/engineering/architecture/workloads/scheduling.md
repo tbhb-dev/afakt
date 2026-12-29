@@ -104,7 +104,7 @@ The server keeps an object for each worker, shaped like a [Kubernetes node](http
     "capacity": {"cpus": 12, "memory": "64GiB", "workloads": 1},
     "allocatable": {"cpus": 12, "memory": "56GiB", "workloads": 1},
     "workload_overhead": {"memory": "512MiB"},
-    "conditions": [{"type": "Ready", "status": "true", "since": "2026-12-28T20:00:00Z"}],
+    "conditions": [{"type": "Ready", "status": "true"}],
     "version": "0.9.0",
     "reported_at": "2026-12-28T21:14:10Z"
   }
@@ -119,7 +119,7 @@ The server keeps an object for each worker, shaped like a [Kubernetes node](http
 | `status.capacity` | The worker | What the computer has. `workloads` is the largest number at a time, like `pods` of a node |
 | `status.allocatable` | The worker | The capacity less a reserve for the computer's owner. The reserve is in the worker's configuration |
 | `status.workload_overhead` | The worker | What each workload takes besides its guest's memory. The number in the example is a placeholder |
-| `status.conditions` | The worker, and the server when reports stop or a claim doesn't come | `Ready` is `true`, `false` with a reason, or `unknown` after 30 seconds without a report |
+| `status.conditions` | The worker, and the server when reports stop or a claim doesn't come | `Ready` is `true`, `false` with a reason, or `unknown` after 30 seconds without a report. The server works it out at each read. The time of the last change can come later, when a screen needs it |
 
 ### Reports
 
@@ -410,7 +410,7 @@ afakt departs from them on purpose here:
 
 - **afakt refuses what no worker could ever run.** In Kubernetes, such a pod waits.
 - **afakt never stops a workload to make room,** because that would lose the work in it.
-- **afakt never starts a second copy because a worker is silent.** The first may still be working.
+- **afakt doesn't start a second copy because a worker is silent.** The first may still be working. An automatic second copy can come once the server can prove that the first has lost its access.
 
 ## Options set aside
 

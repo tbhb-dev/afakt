@@ -45,6 +45,8 @@ No API and no new agent launches until the server starts again. The [model reque
 
 The built-in Temporal keeps the history of the launches in the server's folder for data. No test has ended the server by force yet, so nobody knows if a crash loses a part of it. Without such a folder, a crash [loses all launches and their results](agent-result-lost.md). With a separate Temporal service, as in the Docker deployment, the launches stay.
 
+A server with the built-in NATS and no folder for its data also leaves the temporary folder of NATS behind, as `afakt-nats-` and a number.
+
 Saved secrets and LLM profiles stay. A server [saves a secret](../../../manual/reference/commands/afakt/afakt-server-start.1.md#description) only on a Mac with a database on disk, and a profile needs a secret. A crash can [interrupt the creation of a secret](secret-create-interrupted.md).
 
 ## Cause
