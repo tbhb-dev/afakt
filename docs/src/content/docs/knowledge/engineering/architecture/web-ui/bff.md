@@ -9,6 +9,7 @@ x-afakt-relations:
     - "../../../../../../requirements/server/web-open-routes.yaml"
     - "../../../../../../requirements/server/web-other-names.yaml"
     - "../../../../../../requirements/server/web-other-sites.yaml"
+    - "../../../../../../requirements/server/web-server-state.yaml"
     - "../../security/threats/web-ui-used-by-others.md"
 x-afakt-id: 01mayjwb40ecnrb57jvr9dawv8
 x-afakt-architecture-status: draft
