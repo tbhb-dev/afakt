@@ -68,12 +68,13 @@ func checkReadWorker(t *testing.T, store records.Store, listed worker.Record) {
 		got, err := store.ReadWorker(ctx, ref)
 		must(t, err)
 
-		if got.ID != listed.ID || !reflect.DeepEqual(got.Report, listed.Report) || got.Revision != listed.Revision {
+		if got.ID != listed.ID || got.Revision != listed.Revision ||
+			!reflect.DeepEqual(got.Report, listed.Report) {
 			t.Errorf("%s: got %+v, want %+v", ref, got, listed)
 		}
 	}
 
-	for _, ref := range []string{"gone", workerPrefix + "2", workerPrefix + "3", "unknown", ""} {
+	for _, ref := range []string{"gone", workerPrefix + "2", workerPrefix + "3", "nobody", ""} {
 		_, err := store.ReadWorker(ctx, ref)
 		wantError(t, err, worker.ErrNotFound)
 	}
@@ -95,5 +96,6 @@ func sample(identifier, name string) worker.Report {
 		Capacity:            worker.Resources{CPUs: all, MemoryBytes: memory, Workloads: two},
 		Allocatable:         worker.Resources{CPUs: free, MemoryBytes: room, Workloads: one},
 		OverheadMemoryBytes: overhead, NotReadyReason: "NoHypervisor",
+		Starts: nil, Complete: false, Control: nil,
 	}
 }

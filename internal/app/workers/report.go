@@ -79,20 +79,6 @@ func (s *Service) StopStart(
 	return nil
 }
 
-// known returns the newest control number that the worker knows of. A report
-// without one counts as if it repeats what the last answer said, so that a new
-// stop ends its wait once, and a pending one leaves the ordinary pace.
-func (s *Service) known(report worker.Report) int64 {
-	if report.Control != nil {
-		return *report.Control
-	}
-
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	return s.told[report.ID]
-}
-
 // Report saves the report. On success the caller releases its hold on the
 // database and calls the returned function, even if ctx ended during the save.
 // That function waits until the answer is due: when ctx ends, a newer report
@@ -117,20 +103,6 @@ func (s *Service) Report(ctx context.Context, report worker.Report) (func() bool
 	}, nil
 }
 
-// remove ends the open report of a removed worker. The mark stays for a report that
-// was saved before the removal and starts to wait after it.
-func (s *Service) remove(identifier string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	last := s.latest[identifier]
-	if last.wake != nil {
-		close(last.wake)
-	}
-
-	s.latest[identifier] = saved{last.run, last.sequence, last.control, nil, true}
-}
-
 // Answer returns what the answer to a report says now, after its wait.
 func (s *Service) Answer(ctx context.Context, report worker.Report) (worker.Answer, error) {
 	if s.Starts == nil {
@@ -145,6 +117,34 @@ func (s *Service) Answer(ctx context.Context, report worker.Report) (worker.Answ
 	}
 
 	return answer, err
+}
+
+// known returns the newest control number that the worker knows of. A report
+// without one counts as if it repeats what the last answer said, so that a new
+// stop ends its wait once, and a pending one leaves the ordinary pace.
+func (s *Service) known(report worker.Report) int64 {
+	if report.Control != nil {
+		return *report.Control
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	return s.told[report.ID]
+}
+
+// remove ends the open report of a removed worker. The mark stays for a report that
+// was saved before the removal and starts to wait after it.
+func (s *Service) remove(identifier string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	last := s.latest[identifier]
+	if last.wake != nil {
+		close(last.wake)
+	}
+
+	s.latest[identifier] = saved{last.run, last.sequence, last.control, nil, true}
 }
 
 // notify ends the wait of a worker's open report, unless the worker knows of the
