@@ -25,7 +25,6 @@ The workflows need more than the [change model](../index.md) has today. Each row
 | Gap | Proposal |
 | --- | --- |
 | How does afakt know [whether a step is up to the operator](change/permission.md#who-has-to-decide)? | The integration's list of operations says it for each one. For anything that isn't in the list, the operator decides |
-| May an agent start a [routine change by itself](change/permission.md#who-has-to-decide)? | Only one whose kind of work has the right to request changes. For any other, a reviewer judges first whether the change should happen |
 | How long does [a yes count](change/permission.md#how-long-a-permission-counts)? | Until a step that's up to the operator has begun once |
 | Where does afakt see [which way the steps lead](attempt/going-back.md#after-a-halfway-attempt)? | Each version says `forward`, `back`, or `stay` |
 | What does an attempt that [begins `halfway`](attempt/going-back.md#after-a-halfway-attempt) end as if it goes back? | As `halfway`, because that's where it began |

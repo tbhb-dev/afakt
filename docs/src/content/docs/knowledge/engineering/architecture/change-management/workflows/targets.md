@@ -62,7 +62,7 @@ Some of these pulls are the work of an attempt, because one of its steps or ways
 
 **After a merge, these workflows rely on the integration.** It records the merge, and its own workflows are a separate design. This is what it has to do:
 
-1. **Tell the two kinds apart.** Before `OpenPull` calls the forge, it writes the repository and the source branch into the attempt's record, with the step (proposed). Even the first event about the pull then finds it there.
+1. **Tell the two kinds apart.** Before `OpenPull` calls the forge, it writes the repository and the source branch into the attempt's record, with the step (proposed). The branch's name contains the attempt's ID. Even the first event about the pull then finds the attempt. The pull also has to come from afakt's own account and the same repository, because others can copy a name.
 2. **For a separate pull, write the change.** That happens in the transaction that records the merge. The change has the commit as its cause, one step that applies this commit, and the verdict and the yes from the pull. It also gets the target there.
 3. **For the pull of an attempt, record only the merge.** The attempt workflow gets a wake, and nobody writes a change.
 4. **Find the change again after a second read.** The same commit never leads to two.
