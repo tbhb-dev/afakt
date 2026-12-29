@@ -207,5 +207,6 @@ func workerBody(one workers.Worker) serverv1.Worker {
 			Version:    one.Version,
 			ReportedAt: one.ReportedAt.UTC().Format(time.RFC3339),
 		},
+		Workloads: nil, // Only the view of one worker has it.
 	}
 }

@@ -34,17 +34,17 @@ func (l *lifecycle) held(
 ) string {
 	t.Helper()
 
-	id := typeid.New("workload", time.Now(), idbytes.New())
-	must(t, InsertWorkload(ctx, l.database, l.key("workload", id),
+	parent := typeid.New("workload", time.Now(), idbytes.New())
+	must(t, InsertWorkload(ctx, l.database, l.key("workload", parent),
 		l.key("project", defaultProject), "", "{}"))
-	l.disks(ctx, t, id, member, state)
+	l.disks(ctx, t, parent, member, state)
 
-	return id
+	return parent
 }
 
 // disks puts a workload's disks on the worker.
 func (l *lifecycle) disks(
-	ctx context.Context, t *testing.T, id string, member *testWorker, state workload.State,
+	ctx context.Context, t *testing.T, parent string, member *testWorker, state workload.State,
 ) {
 	t.Helper()
 
@@ -53,7 +53,7 @@ func (l *lifecycle) disks(
 		set = "UPDATE workloads SET worker_id=$2, state=$3, ended_at=created_at WHERE id=$1"
 	}
 
-	_, err := l.database.ExecContext(ctx, set, l.key("workload", id), member.key, string(state))
+	_, err := l.database.ExecContext(ctx, set, l.key("workload", parent), member.key, string(state))
 	must(t, err)
 }
 
@@ -93,8 +93,8 @@ func checkRefusedInEachState(t *testing.T, fixture *lifecycle) {
 		workload.Exited, workload.Terminating, workload.Quarantined,
 	} {
 		mine := fixture.worker(t)
-		id := fixture.held(ctx, t, mine, state)
-		want := worker.HeldWorkload{ID: id, Name: "", State: string(state)}
+		parent := fixture.held(ctx, t, mine, state)
+		want := worker.HeldWorkload{ID: parent, Name: "", State: string(state)}
 
 		held := fixture.refused(ctx, t, mine)
 		if held.Total != 1 || len(held.Workloads) != 1 || held.Workloads[0] != want {
@@ -153,7 +153,7 @@ func checkRemovalBesideDisks(t *testing.T, fixture *lifecycle) {
 
 	ctx := t.Context()
 	mine := fixture.worker(t)
-	id := fixture.held(ctx, t, mine, workload.Terminated)
+	parent := fixture.held(ctx, t, mine, workload.Terminated)
 
 	transaction, err := fixture.database.BeginTx(ctx, nil)
 	must(t, err)
@@ -172,7 +172,7 @@ func checkRemovalBesideDisks(t *testing.T, fixture *lifecycle) {
 
 	_, err = transaction.ExecContext(ctx,
 		"UPDATE workloads SET state='exited', ended_at=NULL WHERE id=$1",
-		fixture.key("workload", id))
+		fixture.key("workload", parent))
 	must(t, err)
 	must(t, transaction.Commit())
 
@@ -209,7 +209,10 @@ func checkForcedInEachState(t *testing.T, fixture *lifecycle) {
 	ctx := t.Context()
 	mine := fixture.worker(t)
 
-	live := []string{fixture.held(ctx, t, mine, workload.Waiting)}
+	const states = 7
+
+	live := make([]string, 0, states)
+	live = append(live, fixture.held(ctx, t, mine, workload.Waiting))
 
 	for _, state := range []workload.State{
 		workload.Provisioning, workload.Created, workload.Running,
@@ -297,7 +300,12 @@ func checkForceKeepsOutcome(t *testing.T, fixture *lifecycle) {
 		t.Errorf("a claimed start: %+v", got)
 	}
 
-	if kept := fixture.read(ctx, t, known); kept.Outcome != workload.Succeeded || kept.Reason != "" ||
+	if kept := fixture.read(
+		ctx,
+		t,
+		known,
+	); kept.Outcome != workload.Succeeded ||
+		kept.Reason != "" ||
 		kept.State != workload.StartEnded {
 		t.Errorf("a start with an outcome: %+v", kept)
 	}

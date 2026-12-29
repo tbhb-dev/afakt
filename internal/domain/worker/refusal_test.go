@@ -54,8 +54,10 @@ func TestCleanText(t *testing.T) {
 
 	rapid.Check(t, func(run *rapid.T) {
 		text := rapid.StringN(0, 3*worker.MaxRefusalText, -1).Draw(run, "text")
-		got := worker.CleanText(text + rapid.SampledFrom([]string{"", "\x07", strings.Repeat("x", 300)}).
-			Draw(run, "tail"))
+		got := worker.CleanText(
+			text + rapid.SampledFrom([]string{"", "\x07", strings.Repeat("x", 300)}).
+				Draw(run, "tail"),
+		)
 
 		if !utf8.ValidString(got) || utf8.RuneCountInString(got) > worker.MaxRefusalText ||
 			strings.ContainsFunc(got, func(r rune) bool { return !unicode.IsGraphic(r) }) {

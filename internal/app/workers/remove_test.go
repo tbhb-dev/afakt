@@ -43,23 +43,27 @@ func (t *table) ReadWorker(_ context.Context, ref string) (worker.Record, error)
 func (t *table) ListWorkers(context.Context) ([]worker.Record, error) { return nil, nil }
 
 func (t *table) RemoveWorker(
-	_ context.Context, id string, revision uint64, _ bool,
+	_ context.Context, identifier string, revision uint64, _ bool,
 ) (worker.Held, error) {
+	var none worker.Held
+
 	if t.fails != nil {
-		return worker.Held{}, t.fails
+		return none, t.fails
 	}
 
-	if t.gone || id != t.row.ID || revision != t.row.Revision {
-		return worker.Held{}, worker.ErrStale
+	if t.gone || identifier != t.row.ID || revision != t.row.Revision {
+		return none, worker.ErrStale
 	}
 
 	t.gone = true
 
-	return worker.Held{}, nil
+	return none, nil
 }
 
 func (t *table) HeldWorkloads(context.Context, string) (worker.Held, error) {
-	return worker.Held{}, nil
+	var none worker.Held
+
+	return none, nil
 }
 
 func (t *table) SetWorkerLabels(

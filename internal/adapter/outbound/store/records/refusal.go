@@ -30,32 +30,20 @@ func (s Store) Refuse(ctx context.Context, refusal worker.Refusal) error {
 	}
 
 	return s.transaction(ctx, func(transaction *sql.Tx) error {
-		removed, err := s.lockRun(ctx, transaction, holder, refusal.Run)
+		found, err := s.lockHeld(ctx, transaction, holder, start, refusal.Claim)
 		if err != nil {
 			return err
 		}
 
-		parent, err := startWorkload(ctx, transaction, start)
-		if err == nil {
-			err = s.lockWorkload(ctx, transaction, parent)
-		}
-
-		if err != nil {
-			return err
-		}
-
-		locked, names, reservation, err := s.lockStart(ctx, transaction, start)
-		if err != nil {
-			return err
-		}
+		state := found.start.state
 
 		switch {
-		case names != holder || reservation != refusal.Reservation:
+		case !found.holds:
 			return worker.ErrClaimRefused
 		// A repeated refusal finds what the first one did.
-		case locked.state == workload.StartEnded || locked.state == workload.StartWithdrawn:
+		case state == workload.StartEnded || state == workload.StartWithdrawn:
 			return nil
-		case removed || locked.state != workload.StartReserved:
+		case found.removed || state != workload.StartReserved:
 			return worker.ErrClaimRefused
 		}
 

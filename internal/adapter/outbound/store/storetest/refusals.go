@@ -91,12 +91,20 @@ func checkPassingRefusal(t *testing.T, fixture reservations) {
 			t.Errorf("%s: got %+v", reason, got)
 		}
 
-		_, err := fixture.records.Claim(ctx, mine.claim(start))
-		wantError(t, err, worker.ErrClaimRefused)
+		checkWithdrawn(t, fixture, mine, start)
+	}
+}
 
-		if taken := fixture.room(ctx, t, mine); taken != 0 {
-			t.Errorf("a withdrawn start takes %d rooms", taken)
-		}
+// checkWithdrawn expects that a withdrawn start takes no claim and no room.
+func checkWithdrawn(t *testing.T, fixture reservations, mine *testWorker, start string) {
+	t.Helper()
+
+	ctx := t.Context()
+	_, err := fixture.records.Claim(ctx, mine.claim(start))
+	wantError(t, err, worker.ErrClaimRefused)
+
+	if taken := fixture.room(ctx, t, mine); taken != 0 {
+		t.Errorf("a withdrawn start takes %d rooms", taken)
 	}
 }
 
@@ -126,9 +134,11 @@ func checkRetryDelays(t *testing.T, fixture reservations) {
 	}
 
 	// A late refusal of an earlier reservation changes nothing.
-	fixture.reserve(ctx, t, start, mine, 7)
+	const last, earlier = 7, 6
+
+	fixture.reserve(ctx, t, start, mine, last)
 	before := fixture.read(ctx, t, start)
-	wantError(t, fixture.records.Refuse(ctx, mine.refusal(start, worker.ImageNotFound, 6)),
+	wantError(t, fixture.records.Refuse(ctx, mine.refusal(start, worker.ImageNotFound, earlier)),
 		worker.ErrClaimRefused)
 
 	if after := fixture.read(ctx, t, start); !reflect.DeepEqual(after, before) {

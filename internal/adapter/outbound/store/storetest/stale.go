@@ -17,7 +17,8 @@ import (
 // preparing is the report's entry of a reserved start with this progress.
 func preparing(start string, progress int64) worker.StartReport {
 	return worker.StartReport{
-		ID: start, Reservation: claimNumber, Phase: worker.Preparing, Progress: &progress,
+		ID: start, Reservation: claimNumber, Phase: worker.Preparing, StartedAt: time.Time{},
+		Progress: &progress,
 	}
 }
 
@@ -42,8 +43,13 @@ func (l reservations) ago(
 ) {
 	t.Helper()
 
-	_, err := l.database.ExecContext(ctx, "UPDATE workload_starts SET "+column+"=$2 WHERE id=$1",
-		l.key("workload_start", start), l.instant(time.Now().Add(-age)))
+	statements := map[string]string{
+		"reserved_at":   "UPDATE workload_starts SET reserved_at=$2 WHERE id=$1",
+		"progressed_at": "UPDATE workload_starts SET progressed_at=$2 WHERE id=$1",
+	}
+
+	_, err := l.database.ExecContext(ctx, statements[column], l.key("workload_start", start),
+		l.instant(time.Now().Add(-age)))
 	must(t, err)
 }
 
@@ -69,7 +75,9 @@ func checkSilence(t *testing.T, fixture reservations) {
 	start, claimed := fixture.reserved(ctx, t, mine), fixture.reserved(ctx, t, mine)
 	claimWith(t, fixture.records, mine.claim(claimed))
 
-	fixture.sweep(ctx, t, 20*time.Second)
+	const soon = 20 * time.Second
+
+	fixture.sweep(ctx, t, soon)
 
 	if got := fixture.state(ctx, t, start); got != workload.StartReserved {
 		t.Fatalf("after 20 seconds: %s", got)
@@ -95,7 +103,17 @@ func checkSilence(t *testing.T, fixture reservations) {
 		t.Errorf("silence ended a claimed start: %s", state)
 	}
 
-	// The next answer tells the worker to stop the preparation.
+	checkStoppedPreparation(t, fixture, mine, start)
+	fixture.force(ctx, t, mine)
+}
+
+// The next answer tells the worker to stop the preparation of a withdrawn start.
+func checkStoppedPreparation(
+	t *testing.T, fixture reservations, mine *testWorker, start string,
+) {
+	t.Helper()
+
+	ctx := t.Context()
 	report := mine.next(preparing(start, 1))
 	must(t, fixture.records.SaveWorkerReport(ctx, report))
 
@@ -105,8 +123,6 @@ func checkSilence(t *testing.T, fixture reservations) {
 	if len(answer.Stops) != 1 || answer.Stops[0].StartID != start || !answer.Stops[0].Unknown {
 		t.Errorf("got the stops %+v", answer.Stops)
 	}
-
-	fixture.force(ctx, t, mine)
 }
 
 // A preparation that gets further stays, however long it takes. A number that
@@ -122,8 +138,10 @@ func checkProgress(t *testing.T, fixture reservations) {
 	other := fixture.reserved(ctx, t, mine)
 	fixture.send(ctx, t, mine, preparing(other, 1), preparing(start, 1))
 
-	for _, progress := range []int64{2, 3} {
-		fixture.ago(ctx, t, "progressed_at", start, 3*time.Minute)
+	const long, more = 3 * time.Minute, 3
+
+	for _, progress := range []int64{2, more} {
+		fixture.ago(ctx, t, "progressed_at", start, long)
 		fixture.send(ctx, t, mine, preparing(other, 1), preparing(start, progress))
 		fixture.sweep(ctx, t, 0)
 
@@ -132,8 +150,8 @@ func checkProgress(t *testing.T, fixture reservations) {
 		}
 	}
 
-	for _, again := range []int64{3, 2} {
-		fixture.ago(ctx, t, "progressed_at", start, 3*time.Minute)
+	for _, again := range []int64{more, 2} {
+		fixture.ago(ctx, t, "progressed_at", start, long)
 		fixture.send(ctx, t, mine, preparing(start, again))
 	}
 
@@ -196,6 +214,7 @@ func checkLockOrder(t *testing.T, fixture reservations) {
 	t.Helper()
 
 	ctx := t.Context()
+
 	if probe := startPrefix + "1"; fixture.key("workload_start", probe) != probe {
 		return
 	}
@@ -257,7 +276,10 @@ func checkNotPolling(t *testing.T, fixture reservations) {
 	ctx := t.Context()
 	mine := fixture.worker(t)
 	start := fixture.reserved(ctx, t, mine)
-	fixture.ago(ctx, t, "reserved_at", start, 3*time.Minute)
+
+	const long = 3 * time.Minute
+
+	fixture.ago(ctx, t, "reserved_at", start, long)
 
 	// While Temporal is away, and right after it's back.
 	for _, answering := range []time.Time{{}, time.Now()} {
@@ -279,6 +301,15 @@ func checkNotPolling(t *testing.T, fixture reservations) {
 		t.Fatalf("got %+v, marked at %s", got, since)
 	}
 
+	checkMarkClears(t, fixture, mine, since)
+	fixture.force(ctx, t, mine)
+}
+
+// A report leaves the mark, and only the one from its time clears it.
+func checkMarkClears(t *testing.T, fixture reservations, mine *testWorker, since time.Time) {
+	t.Helper()
+
+	ctx := t.Context()
 	fixture.send(ctx, t, mine)
 	must(t, fixture.records.ClearNotPolling(ctx, mine.id, since.Add(-time.Second)))
 
@@ -291,9 +322,8 @@ func checkNotPolling(t *testing.T, fixture reservations) {
 
 	must(t, fixture.records.ClearNotPolling(ctx, mine.id, since))
 
-	if marked, err = fixture.second.NotPolling(ctx); err != nil || len(marked) != 0 {
+	marked, err = fixture.second.NotPolling(ctx)
+	if err != nil || len(marked) != 0 {
 		t.Errorf("after the clear: %+v, %v", marked, err)
 	}
-
-	fixture.force(ctx, t, mine)
 }

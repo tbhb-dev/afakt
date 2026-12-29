@@ -66,50 +66,82 @@ func (s Store) claim(
 ) (worker.ClaimAnswer, error) {
 	var none worker.ClaimAnswer
 
-	last, err := s.lockWorker(ctx, transaction, keys.worker)
-	// An older run gets nothing once a newer one has registered.
-	if errors.Is(err, sql.ErrNoRows) ||
-		err == nil && keys.claim.Run < uint64(max(last.run, 0)) {
-		return none, worker.ErrClaimRefused
-	}
-
+	last, err := s.lockCurrent(ctx, transaction, keys)
 	if err != nil {
 		return none, err
 	}
 
-	parent, err := startWorkload(ctx, transaction, keys.start)
-	if err == nil {
-		err = s.lockWorkload(ctx, transaction, parent)
-	}
-
+	parent, row, err := s.lockForClaim(ctx, transaction, keys.start)
 	if err != nil {
 		return none, err
 	}
-
-	row, err := s.claimRow(ctx, transaction, keys.start)
-	if err != nil {
-		return none, err
-	}
-
-	held := !last.removed && row.holder.String == keys.worker &&
-		uint64(max(row.reservation.Int64, 0)) == keys.claim.Reservation
 
 	switch {
 	case row.state == workload.StartEnded:
 		none.Ended = &worker.Disposition{Outcome: row.outcome.String, Reason: row.reason.String}
 
 		return none, nil
+	case last.removed || !row.names(keys):
+		return none, worker.ErrClaimRefused
 	// The receipt comes before any look at a stop or a hold. Otherwise, a lost
 	// answer would leave a start that nobody ends.
-	case row.state == workload.StartClaimed && held &&
-		uint64(max(row.run.Int64, 0)) <= keys.claim.Run:
+	case row.claimedBy(keys.claim.Run):
 		return row.answer(), nil
-	case row.state == workload.StartReserved && held && row.stop.IsZero() &&
-		keys.claim.Run == uint64(max(last.run, 0)):
+	case row.open() && keys.claim.Run == uint64(max(last.run, 0)):
 		return s.newClaim(ctx, transaction, keys, parent, row.limit)
 	default:
 		return none, worker.ErrClaimRefused
 	}
+}
+
+// lockCurrent holds the claim's worker. An older run gets nothing once a newer
+// one has registered.
+func (s Store) lockCurrent(
+	ctx context.Context, transaction *sql.Tx, keys claimKeys,
+) (lastReport, error) {
+	last, err := s.lockWorker(ctx, transaction, keys.worker)
+	if errors.Is(err, sql.ErrNoRows) ||
+		err == nil && keys.claim.Run < uint64(max(last.run, 0)) {
+		return last, worker.ErrClaimRefused
+	}
+
+	return last, err
+}
+
+// lockForClaim locks the workload of a start and then the start.
+func (s Store) lockForClaim(
+	ctx context.Context, transaction *sql.Tx, start string,
+) (string, claimRow, error) {
+	var none claimRow
+
+	parent, err := startWorkload(ctx, transaction, start)
+	if err == nil {
+		err = s.lockWorkload(ctx, transaction, parent)
+	}
+
+	if err != nil {
+		return "", none, err
+	}
+
+	row, err := s.claimRow(ctx, transaction, start)
+
+	return parent, row, err
+}
+
+// names says whether the start names the claim's worker and reservation.
+func (r claimRow) names(keys claimKeys) bool {
+	return r.holder.String == keys.worker &&
+		uint64(max(r.reservation.Int64, 0)) == keys.claim.Reservation
+}
+
+// claimedBy says whether the start has a claim of this run or an earlier one.
+func (r claimRow) claimedBy(run uint64) bool {
+	return r.state == workload.StartClaimed && uint64(max(r.run.Int64, 0)) <= run
+}
+
+// open says whether the start can take a new claim.
+func (r claimRow) open() bool {
+	return r.state == workload.StartReserved && r.stop.IsZero()
 }
 
 // newClaim stores a claim in one transaction: the run, the control number, the

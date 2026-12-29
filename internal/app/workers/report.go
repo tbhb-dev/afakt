@@ -46,8 +46,8 @@ type Service struct {
 	// Reservations is what [Watch] looks at.
 	Reservations Reservations
 	records      Records
-	mu      sync.Mutex
-	latest  map[string]saved
+	mu           sync.Mutex
+	latest       map[string]saved
 	// stops has the number of each worker's newest stop since the server started.
 	stops map[string]int64
 	// told has the newest number in an answer to a report without one.
@@ -65,8 +65,13 @@ type saved struct {
 // New remembers the highest saved pair for each worker until the server stops.
 func New(records Records) *Service {
 	return &Service{
-		Starts: nil, Reservations: nil, records: records, mu: sync.Mutex{}, latest: make(map[string]saved),
-		stops: make(map[string]int64), told: make(map[string]int64),
+		Starts:       nil,
+		Reservations: nil,
+		records:      records,
+		mu:           sync.Mutex{},
+		latest:       make(map[string]saved),
+		stops:        make(map[string]int64),
+		told:         make(map[string]int64),
 	}
 }
 

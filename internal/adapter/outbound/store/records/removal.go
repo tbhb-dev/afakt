@@ -20,6 +20,15 @@ const heldBy = `state NOT IN ('terminated','lost') AND (worker_id=$1 OR EXISTS
 	(SELECT 1 FROM workload_starts s WHERE s.workload_id=workloads.id AND s.worker_id=$1
 	AND s.state='claimed'))`
 
+// touchedBy lists the workloads that the removal of the worker $1 changes, in
+// the order of their IDs.
+const touchedBy = "SELECT id FROM workloads WHERE (" + heldBy + ") OR EXISTS (SELECT 1 " +
+	"FROM workload_starts s WHERE s.workload_id=workloads.id AND s.worker_id=$1 " +
+	"AND s.state<>'ended') ORDER BY id"
+
+// isHeld counts the workload $2 if the server still has it on the worker $1.
+const isHeld = "SELECT count(*) FROM workloads WHERE id=$2 AND " + heldBy
+
 // querier is a database or a transaction.
 type querier interface {
 	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
@@ -107,8 +116,9 @@ func (s Store) RemoveWorker(
 			return err
 		}
 
-		_, err = transaction.ExecContext(ctx, "UPDATE workers SET removed_at="+s.now()+
-			",updated_at="+s.now()+" WHERE id=$1", key)
+		_, err = transaction.ExecContext(ctx,
+			"UPDATE workers SET removed_at=$2, updated_at=$2 WHERE id=$1",
+			key, s.timeValue(time.Now()))
 		if err != nil {
 			return fmt.Errorf("remove the worker: %w", err)
 		}
@@ -126,9 +136,7 @@ func (s Store) RemoveWorker(
 // the workloads in the order of their IDs. The caller has refused the removal if
 // there's a workload to lose and no force.
 func (s Store) endOn(ctx context.Context, transaction *sql.Tx, key string) error {
-	workloads, err := keys(ctx, transaction, "SELECT id FROM workloads WHERE ("+heldBy+
-		") OR EXISTS (SELECT 1 FROM workload_starts s WHERE s.workload_id=workloads.id"+
-		" AND s.worker_id=$1 AND s.state<>'ended') ORDER BY id", key)
+	workloads, err := keys(ctx, transaction, touchedBy, key)
 	if err != nil {
 		return err
 	}
@@ -149,47 +157,17 @@ func (s Store) endOn(ctx context.Context, transaction *sql.Tx, key string) error
 
 // endStarts ends the open start of a locked workload, and marks the workload as
 // lost if the worker has it.
-func (s Store) endStarts(
-	ctx context.Context, transaction *sql.Tx, key, parent string,
-) error {
+func (s Store) endStarts(ctx context.Context, transaction *sql.Tx, key, parent string) error {
 	var here int
 
-	err := transaction.QueryRowContext(ctx,
-		"SELECT count(*) FROM workloads WHERE id=$2 AND "+heldBy, key, parent).Scan(&here)
+	err := transaction.QueryRowContext(ctx, isHeld, key, parent).Scan(&here)
 	if err != nil {
 		return fmt.Errorf("read a workload of the worker: %w", err)
 	}
 
-	var (
-		start, state string
-		holder       sql.NullString
-	)
-
-	err = transaction.QueryRowContext(ctx, `SELECT id, state, worker_id FROM workload_starts
-		WHERE workload_id=$1 AND state<>'ended'`+s.forUpdate(), parent).
-		Scan(&start, &state, &holder)
-
-	switch {
-	case errors.Is(err, sql.ErrNoRows):
-	case err != nil:
-		return fmt.Errorf("lock the open start: %w", err)
-	case workload.StartState(state) == workload.StartClaimed && holder.String == key:
-		err = s.lose(ctx, transaction, absentStart{key: start, parent: parent},
-			worker.Unconfirmed)
-	// A start without a claim ends if it names the worker, or if its workload
-	// goes away with it.
-	case holder.String == key || here > 0:
-		err = s.failUnclaimed(ctx, transaction, start, worker.NoWorkerFits)
-	default:
-		err = nil
-	}
-
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+	err = s.endOpenStart(ctx, transaction, key, parent, here > 0)
+	if err != nil || here == 0 {
 		return err
-	}
-
-	if here == 0 {
-		return nil
 	}
 
 	_, err = transaction.ExecContext(ctx, `UPDATE workloads SET state='lost', reason=$2,
@@ -200,6 +178,35 @@ func (s Store) endStarts(
 	}
 
 	return nil
+}
+
+// endOpenStart ends a claimed start of the worker as lost. A start without a
+// claim ends if it names the worker, or if its workload goes away with it.
+func (s Store) endOpenStart(
+	ctx context.Context, transaction *sql.Tx, key, parent string, goes bool,
+) error {
+	var (
+		start, state string
+		holder       sql.NullString
+	)
+
+	err := transaction.QueryRowContext(ctx, `SELECT id, state, worker_id FROM workload_starts
+		WHERE workload_id=$1 AND state<>'ended'`+s.forUpdate(), parent).
+		Scan(&start, &state, &holder)
+
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return nil
+	case err != nil:
+		return fmt.Errorf("lock the open start: %w", err)
+	case workload.StartState(state) == workload.StartClaimed && holder.String == key:
+		return s.lose(ctx, transaction, absentStart{key: start, parent: parent},
+			worker.Unconfirmed)
+	case holder.String == key || goes:
+		return s.failUnclaimed(ctx, transaction, start, worker.NoWorkerFits)
+	default:
+		return nil
+	}
 }
 
 // failUnclaimed ends a start that no worker has claimed as failed for this

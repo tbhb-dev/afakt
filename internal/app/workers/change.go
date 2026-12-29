@@ -37,7 +37,9 @@ func (d *Directory) Label(
 	}
 
 	return Worker{
-		Record: current, Ready: current.ConditionAt(time.Now(), d.version), Held: worker.Held{},
+		Record: current,
+		Ready:  current.ConditionAt(time.Now(), d.version),
+		Held:   worker.Held{Workloads: nil, Total: 0},
 	}, nil
 }
 
@@ -59,7 +61,9 @@ func (d *Directory) Cordon(
 	}
 
 	return Worker{
-		Record: current, Ready: current.ConditionAt(time.Now(), d.version), Held: worker.Held{},
+		Record: current,
+		Ready:  current.ConditionAt(time.Now(), d.version),
+		Held:   worker.Held{Workloads: nil, Total: 0},
 	}, nil
 }
 

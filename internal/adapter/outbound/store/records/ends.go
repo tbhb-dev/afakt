@@ -38,34 +38,55 @@ func (s Store) claimant(
 	}
 
 	return s.transaction(ctx, func(transaction *sql.Tx) error {
-		removed, err := s.lockRun(ctx, transaction, workerKey, claim.Run)
+		found, err := s.lockHeld(ctx, transaction, workerKey, startKey, claim)
 		if err != nil {
 			return err
 		}
 
-		parent, err := startWorkload(ctx, transaction, startKey)
-		if err == nil {
-			err = s.lockWorkload(ctx, transaction, parent)
-		}
-
-		if err != nil {
-			return err
-		}
-
-		start, holder, reservation, err := s.lockStart(ctx, transaction, startKey)
-		if err != nil {
-			return err
-		}
-
-		if holder != workerKey || reservation != claim.Reservation ||
-			start.state != workload.StartClaimed && start.state != workload.StartEnded ||
-			// A removed worker only learns what stands.
-			removed && start.state != workload.StartEnded {
+		// A removed worker only learns what stands.
+		open := found.start.state == workload.StartClaimed && !found.removed
+		if !found.holds || !open && found.start.state != workload.StartEnded {
 			return worker.ErrClaimRefused
 		}
 
-		return work(transaction, start)
+		return work(transaction, found.start)
 	})
+}
+
+// lockedStart is a start that a worker says something about, under the locks.
+type lockedStart struct {
+	start claimedStart
+	// holds says that the start names the worker with the message's
+	// reservation, and removed that somebody has removed the worker.
+	holds, removed bool
+}
+
+// lockHeld locks the worker with the message's run, then the workload of the
+// start, then the start.
+func (s Store) lockHeld(
+	ctx context.Context, transaction *sql.Tx, workerKey, startKey string, claim worker.Claim,
+) (lockedStart, error) {
+	var found lockedStart
+
+	removed, err := s.lockRun(ctx, transaction, workerKey, claim.Run)
+	if err != nil {
+		return found, err
+	}
+
+	parent, err := startWorkload(ctx, transaction, startKey)
+	if err == nil {
+		err = s.lockWorkload(ctx, transaction, parent)
+	}
+
+	if err != nil {
+		return found, err
+	}
+
+	start, holder, reservation, err := s.lockStart(ctx, transaction, startKey)
+	found.start, found.removed = start, removed
+	found.holds = holder == workerKey && reservation == claim.Reservation
+
+	return found, err
 }
 
 // lockRun holds the row of a worker whose last run is this one, and says whether

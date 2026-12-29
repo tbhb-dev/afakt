@@ -47,29 +47,9 @@ func TestLastPoll(t *testing.T) {
 		t.Errorf("without a poller: %s", last)
 	}
 
-	conn, err := client.Dial(client.Options{
-		HostPort: run.Address(), Namespace: run.Namespace(), Logger: nil,
-	})
-	if err != nil || conn == nil {
-		panic(err) // The analyzer needs a terminating path.
-	}
-
-	defer conn.Close()
-
 	began := time.Now()
-	poller := worker.New(conn, queue, worker.Options{Identity: identity})
-	poller.RegisterActivity(func(context.Context) error { return nil })
 
-	err = poller.Start()
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	for lastPoll(identity).IsZero() && ctx.Err() == nil {
-		time.Sleep(100 * time.Millisecond)
-	}
-
-	poller.Stop()
+	pollOnce(ctx, t, run, queue, identity)
 
 	if last := lastPoll(identity); last.Before(began.Add(-time.Second)) || last.After(time.Now()) {
 		t.Errorf("after a poll: %s", last)
@@ -87,5 +67,49 @@ func TestLastPoll(t *testing.T) {
 	_, err = run.LastPoll(ask, queue, identity)
 	if err == nil {
 		t.Error("an answer from a stopped Temporal")
+	}
+}
+
+// pollOnce runs a poller of its own until Temporal knows of it.
+func pollOnce(
+	ctx context.Context, t *testing.T, run temporalserver.Running, queue, identity string,
+) {
+	t.Helper()
+
+	var opts client.Options
+
+	opts.HostPort, opts.Namespace = run.Address(), run.Namespace()
+
+	conn, err := client.DialContext(ctx, opts)
+	if err != nil || conn == nil {
+		panic(err) // The analyzer needs a terminating path.
+	}
+
+	defer conn.Close()
+
+	var options worker.Options
+
+	options.Identity = identity
+	poller := worker.New(conn, queue, options)
+	poller.RegisterActivity(func(context.Context) error { return nil })
+
+	err = poller.Start()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer poller.Stop()
+
+	for ctx.Err() == nil {
+		last, err := run.LastPoll(ctx, queue, identity)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if !last.IsZero() {
+			return
+		}
+
+		time.Sleep(100 * time.Millisecond)
 	}
 }

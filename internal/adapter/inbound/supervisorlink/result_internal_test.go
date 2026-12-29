@@ -117,16 +117,16 @@ func TestOutcomeRoute(t *testing.T) {
 		status int
 		err    error
 	}{
-		"not-found":            {http.StatusNotFound, workload.ErrNotFound},
+		codeNotFound:           {http.StatusNotFound, workload.ErrNotFound},
 		"outcome-not-accepted": {http.StatusConflict, worker.ErrClaimRefused},
-		"database-unavailable": {http.StatusServiceUnavailable, context.DeadlineExceeded},
+		codeNoDatabase:         {http.StatusServiceUnavailable, context.DeadlineExceeded},
 	} {
 		fake.err = row.err
 		checkRefused(t, row.status, code, func() (int, string) { return post(fake, outcomeBody) })
 	}
 
 	// A server without the lock of its database.
-	checkRefused(t, http.StatusServiceUnavailable, "workers-unavailable",
+	checkRefused(t, http.StatusServiceUnavailable, codeNoWorkers,
 		func() (int, string) { return post(nil, outcomeBody) })
 }
 

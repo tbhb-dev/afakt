@@ -70,11 +70,14 @@ type Worker = serverv1.Worker
 // WorkerCondition says whether a worker is ready.
 type WorkerCondition = serverv1.WorkerCondition
 
-// WorkerRemoval is a removed worker. WorkerWorkloads are the workloads that the view of a worker lists.
+// The workloads that the view of a worker lists, and a removed worker.
 type (
+	// WorkerWorkloads are the workloads that a worker's view lists.
 	WorkerWorkloads = serverv1.WorkerWorkloads
-	WorkerWorkload  = serverv1.WorkerWorkload
-	WorkerRemoval   = serverv1.WorkerRemoval
+	// WorkerWorkload is one of them.
+	WorkerWorkload = serverv1.WorkerWorkload
+	// WorkerRemoval is a removed worker with the workloads that are now lost.
+	WorkerRemoval = serverv1.WorkerRemoval
 )
 
 // ServerWorkers shows, changes and removes the workers that the running server knows.

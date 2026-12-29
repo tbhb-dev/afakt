@@ -62,6 +62,7 @@ func (c *Client) DeleteWorker(
 
 	ask := call{http.MethodDelete, path, nil, shortLimit, maxAnswer, true}
 	_, err := c.exchange(ctx, ask, tag, &removed)
+
 	if err == nil && removed.Id != identifier {
 		err = coded("server-error", "The afakt server's answer to the removal is about "+
 			"another worker. Check with: afakt worker list")
@@ -76,6 +77,7 @@ func hasWorkloads(list serverv1.WorkerWorkloads) error {
 
 	for _, item := range list.Items {
 		name := ""
+
 		if item.Name != nil {
 			name = *item.Name
 		}

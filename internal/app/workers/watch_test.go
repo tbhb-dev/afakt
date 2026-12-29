@@ -69,10 +69,12 @@ func TestWatch(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		var logged strings.Builder
 
-		seen := &looks{err: errLook}
+		seen := new(looks)
+		seen.err = errLook
+
 		start := time.Now()
 		stop := workers.Watch(t.Context(), slog.New(slog.NewTextHandler(&logged, nil)), seen,
-			&temporal{})
+			new(temporal))
 
 		time.Sleep(16 * time.Second)
 		synctest.Wait()
@@ -97,14 +99,20 @@ func TestWatch(t *testing.T) {
 func TestWatcherClears(t *testing.T) {
 	t.Parallel()
 
+	const later = "later"
+
 	since := time.Date(2026, 12, 29, 10, 0, 0, 0, time.UTC)
-	seen := &looks{marked: []worker.Unpolled{
-		{ID: "none", Since: since}, {ID: "old", Since: since}, {ID: "same", Since: since},
-		{ID: "later", Since: since},
-	}}
-	server := &temporal{last: map[string]time.Time{
-		"old": since.Add(-time.Second), "same": since, "later": since.Add(time.Second),
-	}}
+	seen := new(looks)
+	seen.marked = []worker.Unpolled{
+		{ID: "none", Since: since},
+		{ID: "old", Since: since},
+		{ID: "same", Since: since},
+		{ID: later, Since: since},
+	}
+	server := new(temporal)
+	server.last = map[string]time.Time{
+		"old": since.Add(-time.Second), "same": since, later: since.Add(time.Second),
+	}
 	watcher := workers.NewWatcher(seen, server, since)
 
 	look := func(minute int) {
@@ -132,7 +140,7 @@ func TestWatcherClears(t *testing.T) {
 		t.Errorf("Temporal answers since %v, want %s", seen.answering[1:], back)
 	}
 
-	if !slices.Equal(seen.cleared, []string{"later", "later"}) ||
+	if !slices.Equal(seen.cleared, []string{later, later}) ||
 		server.asked[0] != "workloads/none none" {
 		t.Errorf("cleared %v after %v", seen.cleared, server.asked)
 	}

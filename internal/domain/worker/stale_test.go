@@ -18,7 +18,7 @@ func TestJudge(t *testing.T) {
 	const tick = time.Nanosecond
 
 	start := time.Date(2026, 12, 29, 10, 0, 0, 0, time.UTC)
-	at := func(ahead time.Duration) time.Time { return start.Add(ahead) }
+	after := start.Add
 	reported := func(last, progressed time.Time) worker.Reservation {
 		return worker.Reservation{ReservedAt: start, ReportedAt: last, ProgressedAt: progressed}
 	}
@@ -30,31 +30,31 @@ func TestJudge(t *testing.T) {
 		now, watching time.Time
 		want          worker.Verdict
 	}{
-		"silent just before": {reported(start, never), at(30 * time.Second), never, worker.Keeps},
+		"silent just before": {reported(start, never), after(30 * time.Second), never, worker.Keeps},
 		"silent just after": {
-			reported(start, never), at(30*time.Second + tick), never, worker.Silent,
+			reported(start, never), after(30*time.Second + tick), never, worker.Silent,
 		},
 		"unlisted just before": {
-			reported(at(100*time.Second), never), at(2*time.Minute - tick), never, worker.Keeps,
+			reported(after(100*time.Second), never), after(2*time.Minute - tick), never, worker.Keeps,
 		},
 		"unlisted just after": {
-			reported(at(100*time.Second), never), at(2 * time.Minute), never, worker.Unlisted,
+			reported(after(100*time.Second), never), after(2 * time.Minute), never, worker.Unlisted,
 		},
 		"stalled just before": {
-			reported(at(3*time.Minute), at(time.Minute)), at(3*time.Minute - tick), never,
+			reported(after(3*time.Minute), after(time.Minute)), after(3*time.Minute - tick), never,
 			worker.Keeps,
 		},
 		"stalled just after": {
-			reported(at(3*time.Minute), at(time.Minute)), at(3 * time.Minute), never, worker.Stalled,
+			reported(after(3*time.Minute), after(time.Minute)), after(3 * time.Minute), never, worker.Stalled,
 		},
 		"a download of ten minutes": {
-			reported(at(10*time.Minute), at(9*time.Minute)), at(10 * time.Minute), never, worker.Keeps,
+			reported(after(10*time.Minute), after(9*time.Minute)), after(10 * time.Minute), never, worker.Keeps,
 		},
 		"a server that was down": {
-			reported(start, start), at(time.Hour), at(time.Hour), worker.Keeps,
+			reported(start, start), after(time.Hour), after(time.Hour), worker.Keeps,
 		},
 		"still silent after the server is back": {
-			reported(start, start), at(time.Hour + 31*time.Second), at(time.Hour), worker.Silent,
+			reported(start, start), after(time.Hour + 31*time.Second), after(time.Hour), worker.Silent,
 		},
 	} {
 		if got := row.reservation.Judge(row.now, row.watching); got != row.want {
@@ -86,7 +86,13 @@ func TestJudgeKeeps(t *testing.T) {
 			now.Sub(reservation.ProgressedAt) < worker.PrepareLimit
 
 		if (fresh || working) && verdict != worker.Keeps {
-			run.Fatalf("got %d for %+v at %s, watching since %s", verdict, reservation, now, watching)
+			run.Fatalf(
+				"got %d for %+v at %s, watching since %s",
+				verdict,
+				reservation,
+				now,
+				watching,
+			)
 		}
 	})
 }

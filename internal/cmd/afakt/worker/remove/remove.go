@@ -73,9 +73,11 @@ func Run(ctx context.Context, server factory.ServerWorkers, opts Options) error 
 		cmdutil.Escape(found.Id), cmdutil.Escape(found.Status.ReportedAt))
 
 	var held worker.Held
+
 	if found.Workloads != nil {
 		held = heldBy(*found.Workloads)
 	}
+
 	if opts.DryRun {
 		return errors.Join(preview(opts, which, held))
 	}
@@ -85,27 +87,38 @@ func Run(ctx context.Context, server factory.ServerWorkers, opts Options) error 
 		removed, err = again(ctx, server, found.Id, opts.Force)
 	}
 
+	if err != nil {
+		return refused(opts, which, err)
+	}
+
+	return done(opts, which, name, removed)
+}
+
+// refused says why the server removed nothing.
+func refused(opts Options, which string, err error) error {
 	if code, _ := cmdutil.ErrorCode(err); code == "worker-not-found" {
 		return errors.Join(cmdutil.NewCodeError(code, "Somebody else has removed "+which+
 			" meanwhile, so this command removed nothing."))
 	}
 
-	if refused, has := errors.AsType[*worker.HasWorkloadsError](err); has {
-		err = list(opts.Out, refused.Held)
-		if err != nil {
-			return errors.Join(err)
-		}
-
-		return errors.Join(cmdutil.NewCodeError("worker-has-workloads", "The server still has "+
-			"workloads on "+which+", so this command removed nothing. Their disks are on "+
-			"that computer. --force removes the worker all the same, and marks them as lost."))
-	}
-
-	if err != nil {
+	held, has := errors.AsType[*worker.HasWorkloadsError](err)
+	if !has {
 		return errors.Join(err)
 	}
 
-	_, err = fmt.Fprintf(opts.Out, "Removed %s. %s\n", which, anew)
+	listing := list(opts.Out, held.Held)
+	if listing != nil {
+		return errors.Join(listing)
+	}
+
+	return errors.Join(cmdutil.NewCodeError("worker-has-workloads", "The server still has "+
+		"workloads on "+which+", so this command removed nothing. Their disks are on "+
+		"that computer. --force removes the worker all the same, and marks them as lost."))
+}
+
+// done says what the server has removed, and what it lost with that.
+func done(opts Options, which, name string, removed factory.WorkerRemoval) error {
+	_, err := fmt.Fprintf(opts.Out, "Removed %s. %s\n", which, anew)
 	if err != nil || removed.Workloads.Total == 0 {
 		return errors.Join(err)
 	}

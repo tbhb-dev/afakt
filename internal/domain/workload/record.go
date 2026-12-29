@@ -7,14 +7,14 @@ import "time"
 
 // Record is one workload on the server. A missing time is zero.
 type Record struct {
-	ID, ProjectID, Name    string
-	Spec                   StoredSpec
-	CreatedAt              time.Time
-	FirstClaimedAt         time.Time
-	TTL                    time.Duration
-	LastReservation        uint64
-	WorkerID               string
-	State                  State
+	ID, ProjectID, Name string
+	Spec                StoredSpec
+	CreatedAt           time.Time
+	FirstClaimedAt      time.Time
+	TTL                 time.Duration
+	LastReservation     uint64
+	WorkerID            string
+	State               State
 	// Reason says why the server ended the workload without a plan.
 	Reason                 string
 	TerminationRequestedAt time.Time

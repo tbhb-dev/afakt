@@ -15,6 +15,7 @@ import (
 
 const (
 	envSecret = "hunter2-made-up"
+	specVCPUs = 4
 	// spec has parts that a preparation must never show.
 	privateSpec = `{"type":"job","resources":{"vcpus":4,"memory":"8GiB"},"repository":
 		{"folder":"/home/someone/code"},"input":"private","containers":[{"name":"main",
@@ -56,7 +57,8 @@ func checkPreparation(t *testing.T, fixture reservations) {
 	fixture.resolve(ctx, t, start, workload.Digest(nil))
 
 	want := worker.Preparation{
-		Image: "example.test/tools:1", ImageDigest: workload.Digest(nil), VCPUs: 4, Memory: "8GiB",
+		Image: "example.test/tools:1", ImageDigest: workload.Digest(nil), VCPUs: specVCPUs,
+		Memory: "8GiB",
 	}
 
 	for range 2 {

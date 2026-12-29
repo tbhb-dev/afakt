@@ -17,8 +17,16 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
+// The codes that several routes of starts answer with.
 const (
-	claimBody  = `{"id":"` + partWorker + `","run":3,"reservation":4}`
+	codeNoWorkers  = "workers-unavailable"
+	codeInvalid    = "invalid-request"
+	codeNotFound   = "not-found"
+	codeNoDatabase = "database-unavailable"
+)
+
+const (
+	claimBody   = `{"id":"` + partWorker + `","run":3,"reservation":4}`
 	claimRouted = "POST /v1/starts/{id}/claim"
 )
 
@@ -26,9 +34,10 @@ func TestClaimRoute(t *testing.T) {
 	t.Parallel()
 
 	claimedAt := time.Date(2026, 12, 29, 10, 0, 0, 5000, time.UTC)
-	fake := &startsFake{answer: worker.ClaimAnswer{Ended: nil, Receipt: worker.Receipt{
+	fake := new(startsFake)
+	fake.answer.Receipt = worker.Receipt{
 		Control: 7, Run: 3, ClaimedAt: claimedAt, Deadline: claimedAt.Add(time.Hour), Stopped: true,
-	}}}
+	}
 	post := func(starts workers.Starts, body string) (int, string) {
 		return postTo(t, claimRouted, claim(quiet(), starts, time.Minute), body)
 	}
@@ -43,10 +52,7 @@ func TestClaimRoute(t *testing.T) {
 		t.Errorf("got %d %s for %+v", status, body, fake.claimed)
 	}
 
-	fake.answer = worker.ClaimAnswer{
-		Ended:   &worker.Disposition{Outcome: "failed", Reason: "no-worker-fits"},
-		Receipt: worker.Receipt{},
-	}
+	fake.answer.Ended = &worker.Disposition{Outcome: "failed", Reason: "no-worker-fits"}
 	if _, body = post(fake, claimBody); !sameMembers(t, body,
 		`{"ended":{"outcome":"failed","reason":"no-worker-fits"}}`) {
 		t.Errorf("an ended start got %s", body)
@@ -59,10 +65,10 @@ func TestClaimRoute(t *testing.T) {
 		status int
 		code   string
 	}{
-		{nil, claimBody, nil, http.StatusServiceUnavailable, "workers-unavailable"},
-		{fake, `{"id":"x"}`, nil, http.StatusBadRequest, "invalid-request"},
+		{nil, claimBody, nil, http.StatusServiceUnavailable, codeNoWorkers},
+		{fake, `{"id":"x"}`, nil, http.StatusBadRequest, codeInvalid},
 		{fake, claimBody, worker.ErrClaimRefused, http.StatusConflict, "claim-not-accepted"},
-		{fake, claimBody, workload.ErrNotFound, http.StatusNotFound, "not-found"},
+		{fake, claimBody, workload.ErrNotFound, http.StatusNotFound, codeNotFound},
 	} {
 		fake.err = row.err
 
@@ -102,7 +108,7 @@ func TestRefusalRoute(t *testing.T) {
 		return postTo(t, routed, refusal(quiet(), fake, time.Minute), body)
 	}
 	want := worker.Refusal{
-		Claim: worker.Claim{StartID: partStart, WorkerID: partWorker, Run: 3, Reservation: 4},
+		StartID: partStart, WorkerID: partWorker, Run: 3, Reservation: 4,
 		Reason: "disk-full", Message: "no space",
 	}
 
@@ -121,6 +127,7 @@ func TestRefusalRoute(t *testing.T) {
 	}
 
 	fake.err = worker.ErrClaimRefused
+
 	if status, answer := post(body); status != http.StatusConflict ||
 		!strings.Contains(answer, `"code":"refusal-not-accepted"`) {
 		t.Errorf("after a claim: got %d %s", status, answer)

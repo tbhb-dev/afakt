@@ -74,7 +74,9 @@ func (d *Directory) List(ctx context.Context) ([]Worker, error) {
 
 	for _, record := range records {
 		found = append(found, Worker{
-			Record: record, Ready: record.ConditionAt(now, d.version), Held: worker.Held{},
+			Record: record,
+			Ready:  record.ConditionAt(now, d.version),
+			Held:   worker.Held{Workloads: nil, Total: 0},
 		})
 	}
 

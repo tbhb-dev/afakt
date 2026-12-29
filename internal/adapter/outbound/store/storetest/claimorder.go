@@ -36,6 +36,8 @@ type claimModel struct {
 }
 
 func (m *claimModel) reserveOne(t *testing.T, run *rapid.T) {
+	t.Helper()
+
 	one := rapid.SampledFrom(m.starts).Draw(run, "start")
 	member := rapid.SampledFrom(m.members).Draw(run, "worker")
 
@@ -52,17 +54,21 @@ func (m *claimModel) reserveOne(t *testing.T, run *rapid.T) {
 
 // claimOne sends a claim that can be stale in each of its parts.
 func (m *claimModel) claimOne(t *testing.T, run *rapid.T) {
+	t.Helper()
+
 	one := rapid.SampledFrom(m.starts).Draw(run, "start")
 	member := rapid.SampledFrom(m.members).Draw(run, "worker")
 	claim := worker.Claim{
 		StartID: one.start, WorkerID: member.id,
-		Run: uint64(max(member.report.Run-rapid.IntRange(0, 1).Draw(run, "old run"), 1)),
+		Run:         uint64(max(member.report.Run-rapid.IntRange(0, 1).Draw(run, "old run"), 1)),
 		Reservation: uint64(max(one.number-rapid.IntRange(0, 1).Draw(run, "old number"), 1)),
 	}
 	m.send(run.Context(), t, run, one, claim)
 }
 
 func (m *claimModel) repeat(t *testing.T, run *rapid.T) {
+	t.Helper()
+
 	if len(m.sent) == 0 {
 		return
 	}
@@ -79,6 +85,8 @@ func (m *claimModel) repeat(t *testing.T, run *rapid.T) {
 func (m *claimModel) send(
 	ctx context.Context, t *testing.T, run *rapid.T, one *booking, claim worker.Claim,
 ) {
+	t.Helper()
+
 	m.sent = append(m.sent, claim)
 
 	answer, err := m.records.Claim(ctx, claim)
@@ -115,12 +123,16 @@ func (m *claimModel) send(
 }
 
 func (m *claimModel) withdrawOne(t *testing.T, run *rapid.T) {
+	t.Helper()
+
 	one := rapid.SampledFrom(m.starts).Draw(run, "start")
 	_, err := m.database.ExecContext(run.Context(), withdraw, m.key("workload_start", one.start))
 	must(t, err)
 }
 
 func (m *claimModel) newRun(t *testing.T, run *rapid.T) {
+	t.Helper()
+
 	member := rapid.SampledFrom(m.members).Draw(run, "worker")
 	if m.removed[member] {
 		return
@@ -132,6 +144,8 @@ func (m *claimModel) newRun(t *testing.T, run *rapid.T) {
 }
 
 func (m *claimModel) removeOne(t *testing.T, run *rapid.T) {
+	t.Helper()
+
 	member := rapid.SampledFrom(m.members).Draw(run, "worker")
 	if m.removed[member] {
 		return

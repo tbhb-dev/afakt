@@ -244,7 +244,7 @@ func decodeStarts(entries *[]serverv1.WorkerReportStart) ([]worker.StartReport, 
 	var failed error
 
 	for _, entry := range *entries {
-		id, idErr := typeid.Parse("workload_start", entry.Id)
+		identifier, idErr := typeid.Parse("workload_start", entry.Id)
 		started, timeErr := decodeTime(entry.StartedAt)
 		failed = errors.Join(failed, idErr, timeErr)
 
@@ -254,7 +254,7 @@ func decodeStarts(entries *[]serverv1.WorkerReportStart) ([]worker.StartReport, 
 		}
 
 		starts = append(starts, worker.StartReport{
-			ID: id, Reservation: uint64(max(entry.Reservation, 0)),
+			ID: identifier, Reservation: uint64(max(entry.Reservation, 0)),
 			Phase: worker.Phase(entry.Phase), StartedAt: started, Progress: progress,
 		})
 	}

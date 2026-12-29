@@ -28,7 +28,9 @@ func (r registry) ListWorkers(context.Context) ([]worker.Record, error) {
 }
 
 func (r registry) HeldWorkloads(context.Context, string) (worker.Held, error) {
-	return worker.Held{}, nil
+	var none worker.Held
+
+	return none, nil
 }
 
 func (r registry) ReadWorker(_ context.Context, ref string) (worker.Record, error) {
@@ -42,7 +44,9 @@ func (r registry) ReadWorker(_ context.Context, ref string) (worker.Record, erro
 }
 
 func (r registry) RemoveWorker(context.Context, string, uint64, bool) (worker.Held, error) {
-	return worker.Held{}, r.err
+	var none worker.Held
+
+	return none, r.err
 }
 
 func (r registry) SetWorkerLabels(

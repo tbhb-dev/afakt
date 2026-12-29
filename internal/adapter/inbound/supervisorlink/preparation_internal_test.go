@@ -39,9 +39,10 @@ const claimQuery = "id=" + partWorker + "&run=3&reservation=4"
 func TestPreparationRoute(t *testing.T) {
 	t.Parallel()
 
-	fake := &startsFake{needs: worker.Preparation{
+	fake := new(startsFake)
+	fake.needs = worker.Preparation{
 		Image: "example.test/tools:1", ImageDigest: workload.Digest(nil), VCPUs: 4, Memory: "8GiB",
-	}}
+	}
 
 	var logged strings.Builder
 
@@ -66,12 +67,12 @@ func TestPreparationRoute(t *testing.T) {
 		status int
 		code   string
 	}{
-		{nil, claimQuery, nil, http.StatusServiceUnavailable, "workers-unavailable"},
-		{fake, claimQuery + "&run=4", nil, http.StatusBadRequest, "invalid-request"},
-		{fake, "id=" + partWorker + "&run=3", nil, http.StatusBadRequest, "invalid-request"},
+		{nil, claimQuery, nil, http.StatusServiceUnavailable, codeNoWorkers},
+		{fake, claimQuery + "&run=4", nil, http.StatusBadRequest, codeInvalid},
+		{fake, "id=" + partWorker + "&run=3", nil, http.StatusBadRequest, codeInvalid},
 		{fake, claimQuery, worker.ErrImageNotResolved, http.StatusConflict, "image-not-resolved"},
 		{fake, claimQuery, worker.ErrClaimRefused, http.StatusConflict, "preparation-not-accepted"},
-		{fake, claimQuery, workload.ErrNotFound, http.StatusNotFound, "not-found"},
+		{fake, claimQuery, workload.ErrNotFound, http.StatusNotFound, codeNotFound},
 	} {
 		fake.err = row.err
 

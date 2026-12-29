@@ -149,31 +149,45 @@ func startViews() []viewCase {
 }
 
 // A withdrawn start shows as one that waits, with the worker that didn't take it
-// and the time of the next try.
+// and the time of the next try. A reserved one shows neither.
 func TestStartViewAfterARefusal(t *testing.T) {
 	t.Parallel()
 
 	retry := time.Date(2026, 12, 29, 10, 1, 0, 0, time.UTC)
-	start := workload.Start{
-		State: workload.StartWithdrawn, WorkerID: "worker_1", Reservation: 2, ReservedAt: retry,
-		RefusedBy: "studio", RefusalReason: "disk-full", RefusalMessage: "no space", Refusals: 1,
-		RetryAfter: retry,
-	}
 
-	view := startView(start)
-	if view.State != serverv1.WorkloadStartStateWaiting || view.WorkerId != nil ||
-		view.Reservation != nil || view.ReservedAt != nil || view.RetryAfter == nil ||
-		*view.RetryAfter != "2026-12-29T10:01:00Z" || view.Refusal == nil ||
-		view.Refusal.WorkerName != "studio" || view.Refusal.Reason != "disk-full" ||
-		view.Refusal.Count != 1 || view.Refusal.Message == nil {
-		t.Errorf("got %+v", view)
-	}
+	var start workload.Start
 
-	start.State = workload.StartReserved
+	start.State, start.WorkerID, start.Reservation = workload.StartWithdrawn, "worker_1", 2
+	start.RefusedBy, start.RefusalReason, start.Refusals = "studio", "disk-full", 1
+	start.ReservedAt, start.RetryAfter, start.RefusalMessage = retry, retry, "no space"
 
-	view = startView(start)
-	if view.Refusal != nil || view.RetryAfter != nil || view.WorkerId == nil {
-		t.Errorf("a reserved start: %+v", view)
+	for _, row := range []struct {
+		state      workload.StartState
+		has, lacks []string
+	}{
+		{workload.StartWithdrawn, []string{
+			`"state":"waiting"`, `"retryAfter":"2026-12-29T10:01:00Z"`, `"workerName":"studio"`,
+			`"reason":"disk-full"`, `"message":"no space"`, `"count":1`,
+		}, []string{"worker_id", "reservation", "reserved_at"}},
+		{workload.StartReserved, []string{`"worker_id":"worker_1"`}, []string{"refusal", "retryAfter"}},
+	} {
+		start.State = row.state
+
+		body, err := json.Marshal(startView(start))
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		missing := slices.ContainsFunc(row.has, func(part string) bool {
+			return !strings.Contains(string(body), part)
+		})
+		leaked := slices.ContainsFunc(row.lacks, func(part string) bool {
+			return strings.Contains(string(body), part)
+		})
+
+		if missing || leaked {
+			t.Errorf("%s: got %s", row.state, body)
+		}
 	}
 }
 
@@ -191,7 +205,11 @@ func TestStartViewUnreachable(t *testing.T) {
 		{workload.StartReserved, time.Hour, false},
 		{workload.StartEnded, time.Hour, false},
 	} {
-		view := startView(workload.Start{State: row.state, WorkerReportedAt: time.Now().Add(-row.age)})
+		var start workload.Start
+
+		start.State, start.WorkerReportedAt = row.state, time.Now().Add(-row.age)
+
+		view := startView(start)
 		if (view.Unreachable != nil) != row.want {
 			t.Errorf("%s, %s ago: got %v", row.state, row.age, view.Unreachable)
 		}

@@ -280,11 +280,16 @@ func (c *Client) decode(
 		message += ". " + versions
 	}
 
-	if problem.Code == "worker-has-workloads" && problem.Workloads != nil {
-		return fmt.Errorf("%w: %w", coded(problem.Code, message), hasWorkloads(*problem.Workloads))
+	return problemError(problem.Code, message, problem.Workloads)
+}
+
+// problemError is the error of a problem, with the workloads of a refused removal.
+func problemError(code, message string, workloads *serverv1.WorkerWorkloads) error {
+	if code == "worker-has-workloads" && workloads != nil {
+		return fmt.Errorf("%w: %w", coded(code, message), hasWorkloads(*workloads))
 	}
 
-	return coded(problem.Code, message)
+	return coded(code, message)
 }
 
 // hint says what to do about an error of the server, if its own text doesn't.

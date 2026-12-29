@@ -100,6 +100,17 @@ func checkReceipt(t *testing.T, fixture reservations) {
 		t.Errorf("got %+v", answer)
 	}
 
+	checkClaimedRows(t, fixture, mine, start, receipt)
+}
+
+// checkClaimedRows expects the start and the workload as a claim leaves them.
+func checkClaimedRows(
+	t *testing.T, fixture reservations, mine *testWorker, start string, receipt worker.Receipt,
+) {
+	t.Helper()
+
+	ctx := t.Context()
+
 	got := fixture.read(ctx, t, start)
 	if got.State != workload.StartClaimed || !got.ClaimedAt.Equal(receipt.ClaimedAt) {
 		t.Errorf("the start is %+v", got)
@@ -126,6 +137,8 @@ func checkReceipt(t *testing.T, fixture reservations) {
 // nothing.
 func checkRepeatedClaim(t *testing.T, fixture reservations) {
 	t.Helper()
+
+	var noReceipt worker.Receipt
 
 	ctx := t.Context()
 	mine := fixture.worker(t)
@@ -161,7 +174,7 @@ func checkRepeatedClaim(t *testing.T, fixture reservations) {
 
 	ended := claimWith(t, fixture.records, newer)
 	if ended.Ended == nil || ended.Ended.Outcome != string(workload.Succeeded) ||
-		ended.Receipt != (worker.Receipt{}) {
+		ended.Receipt != noReceipt {
 		t.Errorf("a claim of an ended start: %+v", ended)
 	}
 }
@@ -209,6 +222,8 @@ func refusedClaims() []refusedCase {
 func checkRefusedClaims(t *testing.T, fixture reservations) {
 	t.Helper()
 
+	var noAnswer worker.ClaimAnswer
+
 	ctx := t.Context()
 
 	for _, row := range refusedClaims() {
@@ -218,7 +233,7 @@ func checkRefusedClaims(t *testing.T, fixture reservations) {
 		row.before(t, fixture, start, &claim)
 
 		answer, err := fixture.records.Claim(ctx, claim)
-		if !errors.Is(err, worker.ErrClaimRefused) || answer != (worker.ClaimAnswer{}) {
+		if !errors.Is(err, worker.ErrClaimRefused) || answer != noAnswer {
 			t.Errorf("%s: got %+v, %v", row.name, answer, err)
 		}
 
@@ -303,6 +318,7 @@ func (l reservations) claimAfter(
 	}
 
 	must(t, transaction.Commit())
+
 	got := <-done
 
 	return got.answer, got.err
@@ -367,8 +383,18 @@ func checkClaimBesideStop(t *testing.T, fixture reservations) {
 		t.Errorf("a stop after a claim told %+v", notice)
 	}
 
+	checkStopRacesClaim(t, fixture, mine)
+}
+
+// A stop and a claim at once leave a claimed start with its stop, or a stopped
+// one without a claim.
+func checkStopRacesClaim(t *testing.T, fixture reservations, mine *testWorker) {
+	t.Helper()
+
+	ctx := t.Context()
+
 	for range 10 {
-		start = fixture.reserved(ctx, t, mine)
+		start := fixture.reserved(ctx, t, mine)
 		stopped := make(chan error, 1)
 
 		go func() {
@@ -394,6 +420,8 @@ func checkClaimBesideStop(t *testing.T, fixture reservations) {
 // removal comes first and nobody boots.
 func checkClaimBesideRemoval(t *testing.T, fixture reservations) {
 	t.Helper()
+
+	var noAnswer worker.ClaimAnswer
 
 	ctx := t.Context()
 	mine := fixture.worker(t)
@@ -425,7 +453,7 @@ func checkClaimBesideRemoval(t *testing.T, fixture reservations) {
 		(SELECT worker_id FROM workload_starts WHERE id=$1)`)
 	wantError(t, err, worker.ErrClaimRefused)
 
-	if removed != (worker.ClaimAnswer{}) {
+	if removed != noAnswer {
 		t.Errorf("a removed worker got %+v", removed)
 	}
 }

@@ -19,6 +19,11 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/worker"
 )
 
+const (
+	exited = "exited"
+	idA    = "worker_a"
+)
+
 // held is one worker of the server.
 type held struct {
 	id, name string
@@ -132,7 +137,7 @@ const (
 	which = "the worker studio (worker_a, last report 2026-12-29T17:00:00Z). "
 )
 
-func studio() *held { return &held{"worker_a", name, 1, nil} }
+func studio() *held { return &held{idA, name, 1, nil} }
 
 func changed(s *server) { s.workers[0].revision++ }
 
@@ -154,7 +159,7 @@ func TestRemove(t *testing.T) {
 		left         []string
 	}{
 		"removes":   {name, "Removed " + which + said, 0, nil, nil},
-		"by ID":     {"worker_a", "Removed " + which + said, 0, nil, nil},
+		"by ID":     {idA, "Removed " + which + said, 0, nil, nil},
 		"dry run":   {name + " --dry-run", "Would remove " + which + said, 0, nil, []string{keptName}},
 		"unknown":   {"attic", "error: worker-not-found: no such worker\n", 1, nil, []string{keptName}},
 		"changed":   {name, "Removed " + which + said, 0, []func(*server){changed}, nil},
@@ -265,7 +270,7 @@ func listed(workloads []worker.HeldWorkload) *factory.WorkerWorkloads {
 	for _, one := range workloads {
 		var item factory.WorkerWorkload
 
-		item.Id, item.State = one.ID, "exited"
+		item.Id, item.State = one.ID, exited
 		if one.Name != "" {
 			item.Name = &one.Name
 		}
@@ -283,42 +288,45 @@ func refusal(workloads []worker.HeldWorkload) error {
 		&worker.HasWorkloadsError{Held: held})
 }
 
-// A worker with workloads stays. The command lists them, also with --dry-run,
-// and no name reaches the terminal as it is.
+// A worker with workloads stays without --force. The command lists them, also
+// with --dry-run, and no name reaches the terminal as it is.
 func TestRemoveWithWorkloads(t *testing.T) {
 	t.Parallel()
 
 	workloads := []worker.HeldWorkload{
-		{ID: "workload_1", Name: "bu\x1bild", State: "exited"},
-		{ID: "workload_2", Name: "", State: "exited"},
+		{ID: "workload_1", Name: "bu\x1bild", State: exited},
+		{ID: "workload_2", Name: "", State: exited},
 	}
-	stand := serving(&held{"worker_a", name, 1, workloads})
+	stand := serving(&held{idA, name, 1, workloads})
 
-	status, output := execute(t, stand, name)
-	if status != 1 || !strings.Contains(output, "Workloads on the worker (4):\n") ||
-		!strings.Contains(output, "  workload_2  -  exited\n  and 2 more\n") ||
-		!strings.Contains(output, "error: worker-has-workloads: The server still has") ||
-		strings.ContainsRune(output, '\x1b') || len(stand.names()) != 1 {
-		t.Errorf("got %d %q", status, output)
-	}
+	// The commands run in this order on the same server.
+	for _, row := range []struct {
+		args         string
+		status, left int
+		says         []string
+	}{
+		{name, 1, 1, []string{
+			"Workloads on the worker (4):\n", "  workload_2  -  exited\n  and 2 more\n",
+			"error: worker-has-workloads: The server still has",
+		}},
+		{name + " --dry-run", 0, 1, []string{
+			"Workloads on the worker (2):\n", "Would not remove the worker studio",
+		}},
+		{name + " --dry-run --force", 0, 1, []string{
+			"Would remove the worker studio", "mark these workloads as lost",
+		}},
+		{name + " --force", 0, 0, []string{
+			"Removed the worker studio", "still on the computer of studio",
+		}},
+	} {
+		status, output := execute(t, stand, strings.Fields(row.args)...)
 
-	status, output = execute(t, stand, name, "--dry-run")
-	if status != 0 || !strings.Contains(output, "Workloads on the worker (2):\n") ||
-		!strings.Contains(output, "Would not remove the worker studio") ||
-		strings.ContainsRune(output, '\x1b') || len(stand.names()) != 1 {
-		t.Errorf("a dry run got %d %q", status, output)
-	}
-
-	status, output = execute(t, stand, name, "--dry-run", "--force")
-	if status != 0 || !strings.Contains(output, "Would remove the worker studio") ||
-		!strings.Contains(output, "mark these workloads as lost") || len(stand.names()) != 1 {
-		t.Errorf("a forced dry run got %d %q", status, output)
-	}
-
-	status, output = execute(t, stand, name, "--force")
-	if status != 0 || !strings.Contains(output, "Removed the worker studio") ||
-		!strings.Contains(output, "still on the computer of studio") ||
-		strings.ContainsRune(output, '\x1b') || len(stand.names()) != 0 {
-		t.Errorf("a forced removal got %d %q", status, output)
+		missing := slices.ContainsFunc(row.says, func(part string) bool {
+			return !strings.Contains(output, part)
+		})
+		if status != row.status || len(stand.names()) != row.left || missing ||
+			strings.ContainsRune(output, '\x1b') {
+			t.Errorf("%s: got %d %q", row.args, status, output)
+		}
 	}
 }

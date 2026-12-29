@@ -72,7 +72,7 @@ type look struct{ now, watching, answering time.Time }
 // judge reads a reservation again under its locks, and takes it back if it's
 // due. One that has changed meanwhile waits for the next look.
 func (s Store) judge(
-	ctx context.Context, transaction *sql.Tx, start reservedStart, at look,
+	ctx context.Context, transaction *sql.Tx, start reservedStart, seen look,
 ) error {
 	_, err := s.lockWorker(ctx, transaction, start.holder)
 	if err == nil {
@@ -92,14 +92,14 @@ func (s Store) judge(
 		return err
 	}
 
-	verdict := reservation.Judge(at.now, at.watching)
+	verdict := reservation.Judge(seen.now, seen.watching)
 	// Without Temporal, the worker can't have got the start.
-	if verdict == worker.Unlisted && (at.answering.IsZero() ||
-		reservation.Judge(at.now, at.answering) != worker.Unlisted) {
+	if verdict == worker.Unlisted && (seen.answering.IsZero() ||
+		reservation.Judge(seen.now, seen.answering) != worker.Unlisted) {
 		return nil
 	}
 
-	return s.act(ctx, transaction, start, verdict, at.now)
+	return s.act(ctx, transaction, start, verdict, seen.now)
 }
 
 func (s Store) readReservation(

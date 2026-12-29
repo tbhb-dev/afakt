@@ -26,6 +26,16 @@ func (f inputsFake) ReadInput(context.Context, workload.InputRequest) (workload.
 	return f.input, f.err
 }
 
+func holding(data []byte, digest string) inputsFake {
+	return inputsFake{input: workload.Input{Data: data, Digest: digest}, err: nil}
+}
+
+func failing(err error) inputsFake {
+	var none workload.Input
+
+	return inputsFake{input: none, err: err}
+}
+
 // serveInput starts a server with the input route, and returns the route and the
 // address of the start's input.
 func serveInput(t *testing.T, inputs Inputs, limit time.Duration) (*inputTransfers, string) {
@@ -44,7 +54,14 @@ func serveInput(t *testing.T, inputs Inputs, limit time.Duration) (*inputTransfe
 	return route, server.URL + "/v1/starts/" + partStart + "/input?" + claimQuery
 }
 
-func fetch(t *testing.T, address string) *http.Response {
+// answered is the answer to a fetch. The test's end closes its body.
+type answered struct {
+	status int
+	header http.Header
+	body   io.ReadCloser
+}
+
+func fetch(t *testing.T, address string) answered {
 	t.Helper()
 
 	request, err := http.NewRequestWithContext(t.Context(), http.MethodGet, address, nil)
@@ -52,7 +69,6 @@ func fetch(t *testing.T, address string) *http.Response {
 		t.Fatal(err)
 	}
 
-	//nolint:bodyclose // The test closes it at its end.
 	response, err := http.DefaultTransport.RoundTrip(request)
 	if err != nil || response == nil {
 		panic(err) // The analyzer needs a terminating path.
@@ -60,7 +76,7 @@ func fetch(t *testing.T, address string) *http.Response {
 
 	t.Cleanup(func() { _ = response.Body.Close() })
 
-	return response
+	return answered{response.StatusCode, response.Header, response.Body}
 }
 
 // free waits until no transfer holds a slot.
@@ -83,15 +99,13 @@ func TestInputRouteSendsWholeInputs(t *testing.T) {
 
 	for _, data := range []string{strings.Repeat("a", workload.MaxInputSize), ""} {
 		digest := workload.Digest([]byte(data))
-		route, address := serveInput(t, inputsFake{
-			input: workload.Input{Data: []byte(data), Digest: digest},
-		}, time.Minute)
+		route, address := serveInput(t, holding([]byte(data), digest), time.Minute)
 
 		response := fetch(t, address)
-		if response.StatusCode != http.StatusOK ||
-			response.Header.Get("Content-Length") != strconv.Itoa(len(data)) ||
-			response.Header.Get("Afakt-Content-Digest") != digest {
-			t.Errorf("got %d %v", response.StatusCode, response.Header)
+		if response.status != http.StatusOK ||
+			response.header.Get("Content-Length") != strconv.Itoa(len(data)) ||
+			response.header.Get("Afakt-Content-Digest") != digest {
+			t.Errorf("got %d %v", response.status, response.header)
 		}
 
 		var got []byte
@@ -101,7 +115,7 @@ func TestInputRouteSendsWholeInputs(t *testing.T) {
 		for {
 			time.Sleep(10 * time.Millisecond) // A worker that reads slowly.
 
-			count, err := response.Body.Read(part)
+			count, err := response.body.Read(part)
 			got = append(got, part[:count]...)
 
 			if err != nil {
@@ -122,33 +136,33 @@ func TestInputRouteSendsWholeInputs(t *testing.T) {
 func TestInputRouteEndsTransfers(t *testing.T) {
 	t.Parallel()
 
-	large := workload.Input{Data: make([]byte, workload.MaxInputSize), Digest: ""}
+	large := holding(make([]byte, workload.MaxInputSize), "")
 
-	route, address := serveInput(t, inputsFake{input: large}, time.Minute)
-	stalled := make([]*http.Response, 0, workload.MaxInputTransfers)
+	route, address := serveInput(t, large, time.Minute)
+	stalled := make([]answered, 0, workload.MaxInputTransfers)
 
 	for range workload.MaxInputTransfers {
 		stalled = append(stalled, fetch(t, address))
 	}
 
-	if response := fetch(t, address); response.StatusCode != http.StatusServiceUnavailable {
-		t.Errorf("one transfer too many got %d", response.StatusCode)
+	if response := fetch(t, address); response.status != http.StatusServiceUnavailable {
+		t.Errorf("one transfer too many got %d", response.status)
 	}
 
 	for _, response := range stalled {
-		_ = response.Body.Close()
+		_ = response.body.Close()
 	}
 
 	free(t, route)
 
 	// The limit ends a transfer to a worker that doesn't read.
-	route, address = serveInput(t, inputsFake{input: large}, 200*time.Millisecond)
+	route, address = serveInput(t, large, 200*time.Millisecond)
 	response := fetch(t, address)
 
 	free(t, route)
 
-	got, err := io.ReadAll(response.Body)
-	if err == nil || len(got) == len(large.Data) {
+	got, err := io.ReadAll(response.body)
+	if err == nil || len(got) == workload.MaxInputSize {
 		t.Errorf("a transfer past its limit: %d bytes, %v", len(got), err)
 	}
 }
@@ -162,31 +176,33 @@ func TestInputRouteRefuses(t *testing.T) {
 		status int
 		code   string
 	}{
-		{nil, http.StatusServiceUnavailable, "workers-unavailable"},
-		{inputsFake{err: workload.ErrNoInput}, http.StatusNoContent, ""},
-		{inputsFake{err: workload.ErrNotFound}, http.StatusNotFound, "not-found"},
-		{inputsFake{err: workload.ErrInputRefused}, http.StatusConflict, "input-not-accepted"},
-		{inputsFake{err: workload.ErrContentDamaged}, http.StatusInternalServerError, "input-damaged"},
+		{nil, http.StatusServiceUnavailable, codeNoWorkers},
+		{failing(workload.ErrNoInput), http.StatusNoContent, ""},
+		{failing(workload.ErrNotFound), http.StatusNotFound, codeNotFound},
+		{failing(workload.ErrInputRefused), http.StatusConflict, "input-not-accepted"},
+		{failing(workload.ErrContentDamaged), http.StatusInternalServerError, "input-damaged"},
 		{
-			inputsFake{err: workload.ErrContentStoreUnavailable}, http.StatusServiceUnavailable,
+			failing(workload.ErrContentStoreUnavailable),
+			http.StatusServiceUnavailable,
 			"content-store-unavailable",
 		},
-		{inputsFake{err: io.ErrUnexpectedEOF}, http.StatusServiceUnavailable, "database-unavailable"},
+		{failing(io.ErrUnexpectedEOF), http.StatusServiceUnavailable, codeNoDatabase},
 	} {
 		route, address := serveInput(t, row.inputs, time.Minute)
 		response := fetch(t, address)
 
-		body, err := io.ReadAll(response.Body)
-		if err != nil || response.StatusCode != row.status || !strings.Contains(string(body), row.code) ||
+		body, err := io.ReadAll(response.body)
+		if err != nil || response.status != row.status ||
+			!strings.Contains(string(body), row.code) ||
 			row.code == "" && len(body) != 0 {
-			t.Errorf("%s: got %d %s, %v", row.code, response.StatusCode, body, err)
+			t.Errorf("%s: got %d %s, %v", row.code, response.status, body, err)
 		}
 
 		free(t, route)
 
 		invalid := fetch(t, strings.Replace(address, "run=3", "run=0", 1))
-		if row.inputs != nil && invalid.StatusCode != http.StatusBadRequest {
-			t.Errorf("an invalid query got %d", invalid.StatusCode)
+		if row.inputs != nil && invalid.status != http.StatusBadRequest {
+			t.Errorf("an invalid query got %d", invalid.status)
 		}
 	}
 }

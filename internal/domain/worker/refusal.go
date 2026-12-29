@@ -12,10 +12,10 @@ import (
 // The reasons for which a worker refuses a start. A reason that's in neither
 // group counts as one that another try can get past.
 const (
-	// No worker could ever run a start with these.
+	// ImageNotFound and ImageInvalid say that no worker could ever run a start.
 	ImageNotFound = "image-not-found"
 	ImageInvalid  = "image-invalid"
-	// These only hold now, on this worker.
+	// DiskFull and the three after it only hold now, on this worker.
 	DiskFull            = "disk-full"
 	RegistryUnreachable = "registry-unreachable"
 	ImageElsewhere      = "image-in-another-cache"

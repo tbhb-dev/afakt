@@ -88,17 +88,12 @@ func openStarts(ctx context.Context, from querier, workerKey string) ([]openStar
 }
 
 // applyStart writes what the report's entries say about one start. A claimed
-// start that a complete report leaves out is lost, if the control number that
-// the report repeats covers the claim. A report from before the claim says
-// nothing about it.
+// start that a complete report leaves out is lost.
 func (s Store) applyStart(
 	ctx context.Context, transaction *sql.Tx, workerKey string, report worker.Report,
 	start openStart, entries []worker.StartReport,
 ) error {
-	covered := report.Complete && report.Control != nil && start.claimed.Valid &&
-		start.claimed.Int64 <= *report.Control
-	lost := len(entries) == 0 && start.state == workload.StartClaimed && covered
-
+	lost := len(entries) == 0 && start.coveredBy(report)
 	if len(entries) == 0 && !lost {
 		return nil
 	}
@@ -113,23 +108,37 @@ func (s Store) applyStart(
 	}
 
 	for _, entry := range entries {
-		// An entry with another reservation says nothing about this one.
-		if entry.Reservation != uint64(max(start.reservation.Int64, 0)) {
-			continue
-		}
-
-		if start.state == workload.StartReserved {
-			err = s.markProgress(ctx, transaction, start.key, entry)
-		} else {
-			err = s.markStarted(ctx, transaction, workerKey, start.key, entry)
-		}
-
+		err = s.applyEntry(ctx, transaction, workerKey, start, entry)
 		if err != nil {
 			return err
 		}
 	}
 
 	return nil
+}
+
+// coveredBy says whether a report that leaves the start out says that it's gone:
+// the list is complete, and the control number that it repeats covers the claim.
+// A report from before the claim says nothing about it.
+func (o openStart) coveredBy(report worker.Report) bool {
+	return o.state == workload.StartClaimed && report.Complete && report.Control != nil &&
+		o.claimed.Valid && o.claimed.Int64 <= *report.Control
+}
+
+func (s Store) applyEntry(
+	ctx context.Context, transaction *sql.Tx, workerKey string, start openStart,
+	entry worker.StartReport,
+) error {
+	// An entry with another reservation says nothing about this one.
+	if entry.Reservation != uint64(max(start.reservation.Int64, 0)) {
+		return nil
+	}
+
+	if start.state == workload.StartReserved {
+		return s.markProgress(ctx, transaction, start.key, entry)
+	}
+
+	return s.markStarted(ctx, transaction, workerKey, start.key, entry)
 }
 
 // markProgress records that the worker lists a reserved start, and the time if

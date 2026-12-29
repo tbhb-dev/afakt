@@ -48,9 +48,11 @@ func (f workerFixture) Get(_ context.Context, ref string) (workers.Worker, error
 
 // Remove takes only what the view of the fixture says.
 func (f workerFixture) Remove(
-	_ context.Context, ref, id string, revision uint64, force bool,
+	_ context.Context, ref, identifier string, revision uint64, force bool,
 ) (worker.Removal, error) {
-	removed := worker.Removal{ID: id, Name: fixtureName, Lost: worker.Held{}}
+	var removed worker.Removal
+
+	removed.ID, removed.Name = identifier, fixtureName
 	if force {
 		removed.Lost.Total = 1
 	}
@@ -58,7 +60,7 @@ func (f workerFixture) Remove(
 	switch {
 	case ref != fixtureName && ref != fixtureWorker:
 		return removed, worker.ErrNotFound
-	case id != fixtureWorker || revision != 1:
+	case identifier != fixtureWorker || revision != 1:
 		return removed, worker.ErrStale
 	}
 
@@ -152,7 +154,9 @@ func (u untouched) Remove(
 ) (worker.Removal, error) {
 	u.t.Error("a refused caller reached the table")
 
-	return worker.Removal{}, nil
+	var none worker.Removal
+
+	return none, nil
 }
 
 func (u untouched) Get(context.Context, string) (workers.Worker, error) {
