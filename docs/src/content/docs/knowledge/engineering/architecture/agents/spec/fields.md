@@ -29,7 +29,7 @@ A spec has to name `harness`, `llm_profile`, and `prompt`. Each other one has a 
 | `mode` | `acp` or `headless` | `acp`, once the server has it. Before that, `headless`, and `acp` gets `400` |
 | `model` | 1 to 64 characters from letters, digits, and `. _ : / [ ] -`, of which the first is a letter or digit | The harness decides |
 | `effort` | `low`, `medium`, `high`, `xhigh`, or `max` | The harness decides |
-| `prompt` | Text, up to 256 KiB, not empty, without NUL | Refused |
+| `prompt` | Text, up to 256 KiB, or 184 KiB for `agy`, not empty, without NUL | Refused |
 | `time_limit` | A duration from `1m` to `2h`, for each launch | `30m` |
 | `harness_settings` | See the next table | Every default |
 | `workload` | A workload spec with the accepted keys below | The defaults of the agent |
@@ -114,6 +114,8 @@ While a launch waits, its `reason` says for what, and `created_at` since when. I
 ## Refused requests
 
 The server checks the whole spec before it stores anything. For a bad value, it answers `400 invalid-request` with the field in `errors[].field`, such as `harness_settings.denied_tools`. A key that the schema doesn't know, a `null`, or a wrong JSON type also gets `400`, without the field. An unknown agent gets `404`.
+
+On `main`, the launch route checks five settings with `ValidateExecutionSettings` in `internal/domain/agent/settings.go`: the harness, the provider of the profile, `model`, `effort`, and `allowed_commands`. A request with a bad one gets an error for the first of them in that order. The agent routes are to use the same function. A launch has no `mode`, and no other key of `harness_settings`.
 
 - **A restriction without a test** for this harness, mode, and image gets an error with the restriction's field.
 - **An unknown field in a stored launch** ends it as `failed` with `invalid-launch`. Until step 4 of the [order of work](steps.md), the worker gets the launch through Temporal, which drops unknown fields when it decodes a typed value. For that reason, afakt's own decoder keeps the name of an unknown field, at any depth. The workflow then refuses the launch before it schedules anything, and the activity checks what it gets once more. A worker and a guest do the same with the fields of a workload, such as `files`.
