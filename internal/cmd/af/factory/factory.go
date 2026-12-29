@@ -24,13 +24,14 @@ type Factory struct {
 	Version        string
 	IDBytes        func() [10]byte
 
-	// app/kb describes these four.
+	// app/kb describes these five.
 	Load func(
 		ctx context.Context, dir, tree string, pages []string, changed func(page string) bool,
 	) (kblint.Report, *kb.Corpus, error)
 	Changed  func(ctx context.Context, dir, file string, since time.Time) (string, func(page string) bool)
 	Query    func(ctx context.Context, dir, tree string, filters []string) (kbquery.Answer, error)
 	Assemble func(ctx context.Context, dir, rev string, code, ids []string) (kbquery.Context, error)
+	Export   func(ctx context.Context, dir, rev string, filters []string) (kbquery.Export, error)
 
 	// check.Exec and check.Tests describe these two.
 	Run      func(ctx context.Context, stdout, stderr io.Writer, name string, args ...string) error

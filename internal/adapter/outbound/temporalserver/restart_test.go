@@ -107,6 +107,13 @@ func (p serverProcess) stop(t *testing.T) {
 	}
 }
 
+// kill ends the server's process where it is, with SIGKILL or what Windows has instead.
+func (p serverProcess) kill(t *testing.T) {
+	t.Helper()
+	requireOK(t, p.command.Process.Kill())
+	_ = p.command.Wait() // It reports the kill.
+}
+
 func requireOK(t *testing.T, err error) {
 	t.Helper()
 
@@ -155,10 +162,24 @@ func startWorker(
 	return temporalserver.AgentStarter{Client: conn}, func() { polls.Stop(); conn.Close() }
 }
 
-// Liveness: a job that waits on a timer finishes after the server stops and starts again
-// with the same folder and address.
+// Liveness: a job that waits on a timer finishes after the server stops, or gets killed,
+// and starts again with the same folder and address.
 func TestRestart(t *testing.T) {
 	t.Parallel()
+
+	for name, end := range map[string]func(serverProcess, *testing.T){
+		"stopped": serverProcess.stop, "killed": serverProcess.kill,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			checkRestart(t, end)
+		})
+	}
+}
+
+// checkRestart ends the server with stop in the middle of a job.
+func checkRestart(t *testing.T, stop func(serverProcess, *testing.T)) {
+	t.Helper()
 
 	const job, workflowID = "waits", "agent-launch/waits"
 
@@ -178,7 +199,7 @@ func TestRestart(t *testing.T) {
 	requireOK(t, starter.Start(ctx, launch))
 	awaitTimer(ctx, t, starter.Client, workflowID)
 	checkPrivate(t, folder)
-	first.stop(t)
+	stop(first, t)
 	end()
 
 	second := serve(t, folder)

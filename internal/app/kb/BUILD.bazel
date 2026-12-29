@@ -12,6 +12,7 @@ go_library(
         "assemble.go",
         "changed.go",
         "check.go",
+        "export.go",
         "kb.go",
         "load.go",
         "query.go",
@@ -31,6 +32,7 @@ go_test(
     srcs = [
         "changed_internal_test.go",
         "check_internal_test.go",
+        "export_internal_test.go",
         "load_internal_test.go",
         "query_internal_test.go",
         "reader_internal_test.go",

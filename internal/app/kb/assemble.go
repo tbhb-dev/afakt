@@ -75,7 +75,7 @@ func (r *Reader) commitPaths(ctx context.Context, dir string) (kb.Paths, error) 
 func (r *Reader) openCommit(ctx context.Context, paths kb.Paths, rev string) (committed, error) {
 	commit, err := r.sources.ResolveCommit(ctx, paths.Root, rev)
 	if err != nil {
-		return committed{}, fmt.Errorf("read repository revision: %w", err)
+		return committed{}, revisionError{fmt.Errorf("read repository revision: %w", err)}
 	}
 
 	view, err := r.sources.Open(ctx, kb.ViewSpec{
