@@ -25,36 +25,51 @@ func local(
 	return workloads(lookup, assets)
 }
 
-// resolve asks Windows for its folders if includeLocal is set. Windows has no
-// secret store yet, so the server has no default socket.
+// Windows has no secret store yet, so the server has no default socket.
 func resolve(
 	_ Lookup, assets Assets, includeLocal bool,
 ) (Folders, error) {
 	paths := found(Own(assets))
-	err := paths.platform(assets.Env, includeLocal)
+
+	// Only the environment moves the server's database.
+	if assets.Env == "" {
+		paths.Store = ""
+	}
+
+	err := paths.windowsFolders(windows.KnownFolderPath, includeLocal)
 
 	return Folders(paths), err
 }
 
-// found has methods that fill in the folders of this system.
 type found Folders
 
-func (f *found) platform(override string, includeLocal bool) error {
-	if override == "" {
-		f.Store = ""
+func (f *found) windowsFolders(
+	known func(*windows.KNOWNFOLDERID, uint32) (string, error), includeLocal bool,
+) error {
+	if !includeLocal && f.Store != "" {
+		return nil
 	}
 
-	// Windows services only use an explicitly configured store.
+	local, err := known(windows.FOLDERID_LocalAppData, 0)
+	if err != nil {
+		// A service can lack a user profile. Only the built-in database
+		// requires a store, and its opener reports the missing folder.
+		if !includeLocal {
+			return nil
+		}
+
+		return fmt.Errorf("resolve LocalAppData: %w", err)
+	}
+
+	root := filepath.Join(local, "afakt")
+	if f.Store == "" {
+		f.Store = filepath.Join(root, "server")
+	}
+
 	if !includeLocal {
 		return nil
 	}
 
-	return f.windowsFolders(windows.KnownFolderPath)
-}
-
-func (f *found) windowsFolders(
-	known func(*windows.KNOWNFOLDERID, uint32) (string, error),
-) error {
 	system, err := known(windows.FOLDERID_ProgramData, 0)
 	if err != nil {
 		return fmt.Errorf("resolve ProgramData: %w", err)
@@ -65,12 +80,6 @@ func (f *found) windowsFolders(
 		return fmt.Errorf("resolve RoamingAppData: %w", err)
 	}
 
-	local, err := known(windows.FOLDERID_LocalAppData, 0)
-	if err != nil {
-		return fmt.Errorf("resolve LocalAppData: %w", err)
-	}
-
-	root := filepath.Join(local, "afakt")
 	if f.Assets == "" {
 		f.Assets = root
 	}

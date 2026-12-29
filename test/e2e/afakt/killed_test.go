@@ -6,14 +6,18 @@ package afakt_test
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
+
+	_ "modernc.org/sqlite" // Read the server's deployment record.
 
 	"go.tbhb.dev/afakt/internal/support/testkit"
 )
@@ -104,7 +108,9 @@ func startServer(t *testing.T, binary, folder string) serverRun {
 		t.Fatal(err)
 	}
 
-	return runServer(t, serverCommand(t.Context(), binary, folder, "0"), folder)
+	cmd := serverCommand(t.Context(), binary, folder, "0")
+
+	return runServer(t, cmd, filepath.Join(folder, "run"))
 }
 
 // serverCommand returns the command that starts the server with its files in folder.
@@ -145,7 +151,7 @@ func runServer(t *testing.T, cmd *exec.Cmd, folder string) serverRun {
 		ready <- err
 	}()
 
-	return serverRun{cmd: cmd, database: filepath.Join(folder, "run", "server.db"), ready: ready}
+	return serverRun{cmd: cmd, database: filepath.Join(folder, "server.db"), ready: ready}
 }
 
 // journal is the file that SQLite keeps beside the database during a transaction.
@@ -215,4 +221,88 @@ func exists(path string) bool {
 	_, err := os.Stat(path) // #nosec G703 -- The test's own folder.
 
 	return err == nil
+}
+
+// The first migration that names this deployment writes a random ID. A new database
+// on the next start would give the server a different one.
+func TestDefaultDatabase(t *testing.T) {
+	t.Parallel()
+
+	if isWindows || isDarwin {
+		t.Skip("Linux state folder")
+	}
+
+	binary := testkit.Binary(t, os.Getenv("AFAKT_SERVER_TEST_BINARY"))
+	home := shortFolder(t)
+	state := filepath.Join(home, ".local", "state", "afakt")
+
+	start := func() string {
+		t.Helper()
+
+		cmd := serverCommand(t.Context(), binary, home, "0")
+		cmd.Env = []string{"HOME=" + home}
+		server := runServer(t, cmd, state)
+
+		defer server.kill()
+
+		requireOK(t, <-server.ready)
+		refused(t, binary, home, "server-already-running", state)
+
+		database, err := sql.Open("sqlite", "file:"+server.database+"?mode=ro")
+		requireOK(t, err)
+
+		defer func() { requireOK(t, database.Close()) }()
+
+		var id string
+
+		requireOK(t, database.QueryRowContext(t.Context(), "SELECT id FROM deployments").Scan(&id))
+
+		return id
+	}
+
+	first := start()
+	if next := start(); first == "" || next != first {
+		t.Errorf("deployment %q after SIGKILL, want %q", next, first)
+	}
+}
+
+func refused(t *testing.T, binary, home string, reasons ...string) {
+	t.Helper()
+
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+
+	cmd := serverCommand(ctx, binary, home, "0")
+	cmd.Env = []string{"HOME=" + home}
+
+	output, err := cmd.CombinedOutput()
+	if ctx.Err() != nil || cmd.ProcessState == nil || cmd.ProcessState.ExitCode() != 1 {
+		t.Fatalf("want exit 1, got %v: %s", err, output)
+	}
+
+	for _, reason := range reasons {
+		if !strings.Contains(string(output), reason) {
+			t.Errorf("want %q in %s", reason, output)
+		}
+	}
+}
+
+func TestDatabaseFolder(t *testing.T) {
+	t.Parallel()
+
+	if isWindows || isDarwin {
+		t.Skip("Linux state folder")
+	}
+
+	binary := testkit.Binary(t, os.Getenv("AFAKT_SERVER_TEST_BINARY"))
+	home := shortFolder(t)
+	refused(t, binary, "", "no folder for its database", "HOME", "AFAKT_STORAGE_ASSETS")
+
+	parent := filepath.Join(home, ".local")
+	requireOK(t, os.Mkdir(parent, 0o500))
+
+	// A privileged user can write through mode 0500.
+	if os.WriteFile(filepath.Join(parent, "probe"), nil, 0o600) != nil {
+		refused(t, binary, home, "permission denied", home)
+	}
 }

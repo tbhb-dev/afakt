@@ -142,7 +142,7 @@ func noProvider() llmupstream.Options {
 	return none
 }
 
-// startSignIns runs a whole server whose database is in state, or in memory. It returns
+// startSignIns runs a whole server whose database is in state. It returns
 // what sends a request, and what stops the server. It leaves the
 // server's TCP address in state.
 func startSignIns(
@@ -180,9 +180,7 @@ func startSignIns(
 				t.Errorf("the API listens on %s, want %s", address, cfg.Server.API)
 			}
 
-			if state != "" {
-				requireOK(t, os.WriteFile(filepath.Join(state, tcpAddress), []byte(address), 0o600))
-			}
+			requireOK(t, os.WriteFile(filepath.Join(state, tcpAddress), []byte(address), 0o600))
 		case err := <-done:
 			t.Fatal(err)
 		}
@@ -518,29 +516,6 @@ func codexAuthJSON(seconds int64) (string, string) {
 	claims := base64.RawURLEncoding.EncodeToString(fmt.Appendf(nil, `{"exp":%d}`, seconds))
 
 	return fmt.Sprintf(" {\n"+header+fields+"}}\n", claims), claims
-}
-
-func TestSignInNeedsDisk(t *testing.T) {
-	temporary := socketFolder(t)
-	t.Setenv("TMPDIR", temporary)
-
-	var logs bytes.Buffer
-
-	send, stop := startSignIns(t, &logs, "", secretstoretest.NewFake(0), nil, noProvider())
-
-	status, answer := send(createRoute, signIn())
-	if status != http.StatusServiceUnavailable ||
-		!strings.Contains(answer, "secret-store-unavailable") ||
-		!strings.Contains(answer, "only in memory") {
-		t.Errorf("create: %d %s", status, answer)
-	}
-
-	requireOK(t, stop())
-
-	left, err := os.ReadDir(temporary)
-	if err != nil || len(left) != 0 {
-		t.Errorf("temporary folder: %v, %v", left, err)
-	}
 }
 
 // While a server checks a token, one with the other kind of database on the same folder

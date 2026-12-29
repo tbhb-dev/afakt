@@ -42,7 +42,7 @@ func TestResolve(t *testing.T) {
 
 	var (
 		none    folders.Assets
-		nothing folders.Folders
+		service folders.Folders
 	)
 
 	got, err := folders.Resolver{}.Resolve(os.LookupEnv, none, true)
@@ -56,15 +56,15 @@ func TestResolve(t *testing.T) {
 		State:        filepath.Join(local, "state"),
 		Cache:        filepath.Join(local, "cache"),
 		Logs:         filepath.Join(local, "logs"),
-		Runtime:      "", Store: "", Link: "", Socket: "",
+		Runtime:      "", Store: filepath.Join(local, "server"), Link: "", Socket: "",
 	}
 	if err != nil || got != want {
 		t.Errorf("folders: got %+v, %v, want %+v", got, err, want)
 	}
 
-	// A service gets no folder of a user.
+	service.Store = want.Store
 	got, err = folders.Resolver{}.Resolve(os.LookupEnv, none, false)
-	if err != nil || got != nothing {
+	if err != nil || got != service {
 		t.Errorf("service: got %+v, %v", got, err)
 	}
 }

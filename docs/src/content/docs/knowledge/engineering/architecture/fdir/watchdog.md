@@ -134,7 +134,7 @@ Arguments, labels, and the texts of errors aren't in it. For that reason, the se
 
 **The file is `server-dump-TIME.txt`,** beside the server's database. The time is when that server started. The server opens the file at its start, because one that has run out of file descriptors couldn't do it later. A second dump of the same server replaces the first. Each start deletes the empty files, and all but the newest four others.
 
-**The signal doesn't end a server that has a folder for its database.** If the server can't open the file, it logs a warning at its start and goes on without dumps. A server ends from it if its database is in memory, or if it hasn't taken the lock on its database yet. The watchdog sends nothing to a server that hasn't answered before.
+**The signal doesn't end a server that has a folder for its database.** If the server can't open the file, it logs a warning at its start and goes on without dumps. A server ends from it if it uses PostgreSQL without a folder or hasn't taken its lock yet. The watchdog sends nothing to a server that hasn't answered before.
 
 A person can ask for a dump too, [with `kill -QUIT`](../../faults/server-hangs.md#what-to-do).
 

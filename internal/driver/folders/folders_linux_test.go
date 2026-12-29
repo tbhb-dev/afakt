@@ -39,6 +39,8 @@ func environment(env map[string]string) folders.Lookup {
 func TestResolve(t *testing.T) {
 	t.Parallel()
 
+	const homeState = "/home/user/.local/state/afakt"
+
 	env := map[string]string{
 		homeEnv: "/home/user", dataEnv: relativeDir, stateEnv: relativeDir,
 		cacheEnv: relativeDir, runtimeEnv: relativeDir,
@@ -47,8 +49,8 @@ func TestResolve(t *testing.T) {
 	want := folders.Folders{
 		SystemConfig: "", UserConfig: "", ServiceState: "", ServiceLogs: "",
 		Assets: "/home/user/.local/share/afakt/workloads",
-		State:  "/home/user/.local/state/afakt", Logs: "/home/user/.local/state/afakt",
-		Cache: "/home/user/.cache/afakt", Store: "", Socket: "",
+		State:  homeState, Logs: homeState,
+		Cache: "/home/user/.cache/afakt", Store: homeState, Socket: "",
 		Link:    "/home/user/.local/state/afakt/link.sock",
 		Runtime: "/home/user/.local/state/afakt/run",
 	}
@@ -70,7 +72,7 @@ func TestResolve(t *testing.T) {
 
 	want.Assets, want.State, want.Logs = "/data/afakt/workloads", "/state/afakt", "/state/afakt"
 	want.Cache, want.Runtime = "/cache/afakt", "/runtime/afakt"
-	want.Link = "/state/afakt/link.sock"
+	want.Store, want.Link = want.State, "/state/afakt/link.sock"
 
 	check("absolute paths", "", "")
 

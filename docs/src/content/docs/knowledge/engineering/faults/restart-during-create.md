@@ -33,7 +33,7 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | [Server](../../../../../systems/server.yaml) | None | 3 | 2 | 6, critical | Read in code | No |
 
-The server's built-in Temporal keeps its jobs in memory. If the server restarts while a job creates or cleans up a workload, it forgets the job. The workload's record stays, unless the database is in memory too. This can't happen yet. [The design has such jobs](../architecture/workloads/lifecycle.md#path-of-a-command), but so far, afakt has only the database table for the records.
+The server's built-in Temporal keeps its jobs in memory. If the server restarts while a job creates or cleans up a workload, it forgets the job. The workload's record stays in the database. This can't happen yet. [The design has such jobs](../architecture/workloads/lifecycle.md#path-of-a-command), but so far, afakt has only the database table for the records.
 
 Agent launches are jobs in Temporal already, but have no such record. If the server restarts during one, [the built-in Temporal loses the result](agent-result-lost.md).
 

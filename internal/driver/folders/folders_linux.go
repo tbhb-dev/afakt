@@ -79,11 +79,9 @@ func (f *found) platform(lookup Lookup) {
 		return path
 	}
 
-	if state := first("STATE_DIRECTORY", ""); state != "" {
-		f.State = state
-		if f.Store == "" {
-			f.Store = state
-		}
+	f.State = first("STATE_DIRECTORY", f.State)
+	if f.Store == "" {
+		f.Store = f.State
 	}
 
 	f.Logs = first("LOGS_DIRECTORY", f.State)

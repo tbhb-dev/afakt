@@ -125,20 +125,19 @@ func TestNoFolder(t *testing.T) {
 		t.Errorf("a relative folder: %v", err)
 	}
 
-	// Servers without a folder share nothing.
-	for range 2 {
-		lock, path, err := sqlite.Folder{State: "", Log: nil}.Acquire(t.Context())
-		if err != nil || lock == nil || path != "" {
-			t.Fatalf("no folder: lock %v, path %q, %v", lock, path, err)
+	// Without a folder, ownership has to come from PostgreSQL.
+	lock, path, err := sqlite.Folder{State: "", Log: nil}.Acquire(t.Context())
+	if err != nil || lock == nil || path != "" {
+		t.Fatalf("no folder: lock %v, path %q, %v", lock, path, err)
 
-			return
-		}
-
-		err = errors.Join(lock.Held(t.Context()), lock.Release())
-		if err != nil {
-			t.Error(err)
-		}
+		return
 	}
+
+	if !errors.Is(lock.Held(t.Context()), secret.ErrSecretStoreUnavailable) {
+		t.Error("a missing folder gave the server a lock")
+	}
+
+	requireNoError(t, lock.Release())
 }
 
 func TestFolder(t *testing.T) {
@@ -223,8 +222,7 @@ func requireNoError(t *testing.T, err error) {
 	}
 }
 
-// The folder has the database file, and a server without a folder has one in memory,
-// which has no path. A folder that can't be a folder fails before any database opens.
+// The built-in database always needs a folder.
 func TestFolderOpen(t *testing.T) {
 	t.Parallel()
 
@@ -251,12 +249,10 @@ func TestFolderOpen(t *testing.T) {
 	_, err = os.Stat(want)
 	requireNoError(t, errors.Join(err, store.Close()))
 
-	store, path, err = sqlite.Folder{State: "", Log: nil}.Open(t.Context())
-	if err != nil || path != "" {
-		t.Errorf("in memory: path %q, %v", path, err)
+	_, path, err = sqlite.Folder{State: "", Log: nil}.Open(t.Context())
+	if err == nil || path != "" || !strings.Contains(err.Error(), "no folder for its database") {
+		t.Errorf("no folder: path %q, %v", path, err)
 	}
-
-	requireNoError(t, store.Close())
 
 	file := filepath.Join(t.TempDir(), "file")
 	requireNoError(t, os.WriteFile(file, nil, 0o600))

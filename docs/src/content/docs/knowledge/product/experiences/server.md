@@ -74,7 +74,7 @@ The answer has a name and `true` or `false` for each check. The screen turns the
 | `socket` | Socket for commands | Commands such as `afakt llm profile create` can't get to the server | [Deleted files](../../engineering/faults/server-folder-deleted.md#what-to-do) |
 | `model_socket` | Socket for workloads and workers | New connections for model requests and repository downloads fail | [The socket is missing](../../engineering/faults/model-socket-missing.md#what-to-do) |
 
-- **A name that isn't in the answer** is a service or a file that this server doesn't check. The screen leaves it out, because that's no failure. A service inside the server and a database in memory have no check, because they stop together with the server.
+- **A name that isn't in the answer** is a service or a file that this server doesn't check. The screen leaves it out, because that's no failure. A service inside the server has no check because it stops with the server.
 - **A name that isn't in this table** still shows up, as the server wrote it.
 - **Passed checks don't prove that the server works,** and the screen doesn't claim that. Some faults have no check, such as [a failed service inside the server](../../engineering/faults/built-in-service-fails.md#detection).
 

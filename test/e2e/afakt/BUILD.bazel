@@ -46,5 +46,6 @@ go_test(
         "//vendor/github.com/creack/pty",
         "//vendor/github.com/rogpeppe/go-internal/testscript",
         "//vendor/golang.org/x/term",
+        "//vendor/modernc.org/sqlite",
     ],
 )
