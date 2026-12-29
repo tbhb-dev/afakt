@@ -1,0 +1,24 @@
+---
+type: Requirement
+tags:
+  - isolation
+x-afakt-id: 01mb1byvxyepcag9m43r9pw9y7
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: an artifact's page requests something of afakt's API, the web UI, or another artifact
+  system: server
+  shall: refuse the request
+x-afakt-reason: The page runs in the browser of a person who may do much more than the agent that wrote it.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/unattended-without-risk.yaml"
+    - "../../content/docs/knowledge/engineering/security/threats/web-ui-used-by-others.md"
+x-afakt-verification:
+  signed-in-person:
+    method: test
+    level: whole
+    shows: A person has the web UI and two artifacts open, with a session for each. The page of one artifact can't read or change anything in the web UI or the other artifact.
+  no-shared-cookie:
+    method: test
+    level: part
+    shows: No request to an artifact's address has the web UI's cookie.

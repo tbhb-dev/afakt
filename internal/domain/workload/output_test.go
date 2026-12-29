@@ -46,3 +46,13 @@ func TestStreamState(t *testing.T) {
 		}
 	})
 }
+
+// The random streams above are seldom sealed and empty, so this one always is.
+func TestEmptyStream(t *testing.T) {
+	t.Parallel()
+
+	output := workload.Output{Size: 0, Expected: new(int64(0)), Missing: false, Sealed: true}
+	if got := output.State(); got != workload.StreamEmpty {
+		t.Errorf("got %s", got)
+	}
+}

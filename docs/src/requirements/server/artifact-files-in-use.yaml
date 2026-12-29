@@ -1,0 +1,24 @@
+---
+type: Requirement
+tags:
+  - artifacts
+x-afakt-id: 01mb1byvwdfgx82yb70wyjkpd3
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  while:
+    - an artifact version that afakt still keeps has a file
+  system: server
+  shall: keep the file in its store
+x-afakt-reason: Files with the same content are in the store once, so removing the file of one version could break another.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/keeps-running.yaml"
+x-afakt-verification:
+  shared-content:
+    method: test
+    level: part
+    shows: One image is in two artifacts. After the deletion of one of them and the removal of unused files, the other still shows it.
+  race:
+    method: test
+    level: part
+    shows: A publish and the removal of unused files work on the same content at once, in each order of their steps. Afterwards, the store has every file of the new version.

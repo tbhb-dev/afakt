@@ -43,10 +43,22 @@ const (
 // ErrNotFound also covers a workload outside the caller's project.
 const ErrNotFound Error = "no such workload"
 
+// RequestNamespace keeps the request keys of two kinds of callers apart, so
+// that neither can reach the other's starts.
+type RequestNamespace string
+
+// A caller sends its own keys in APIRequests. The server makes up the keys of
+// InternalRequests.
+const (
+	APIRequests      RequestNamespace = "api"
+	InternalRequests RequestNamespace = "internal"
+)
+
 // Start records one use of a workload. Command is private JSON until the API
 // checks it. A zero deadline, number or time means it hasn't been set.
 type Start struct {
 	ID, WorkloadID, ProjectID string
+	RequestNamespace          RequestNamespace
 	RequestKey, RequestDigest string
 	CreatedAt, Age            time.Time
 	Command                   string

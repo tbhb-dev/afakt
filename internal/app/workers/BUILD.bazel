@@ -25,6 +25,7 @@ go_test(
         "list_test.go",
         "remove_test.go",
         "report_test.go",
+        "stops_test.go",
     ],
     deps = [
         ":workers",

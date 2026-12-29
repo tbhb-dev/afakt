@@ -76,6 +76,8 @@ CUE validates the names and target formats. The following registry identifies th
 | `detects` | goes off for | Detected by | Alarm | Fault | No |
 | `handled-by` | is handled by | Handles | Alarm | Procedure | No |
 | `handled-by` | is handled by | Handles | Fault | System | Yes |
+| `sent-by` | is sent by | Sends | Event | System | Yes |
+| `read-by` | is read by | Reads | Event | System | No |
 | `suppressed-by` | is hidden while this is active: | Hides | Alarm | Alarm | No |
 | `mitigates` | makes less likely or less harmful | Mitigated by | Security Control | Threat, URL | No |
 | `satisfies` | makes true | Satisfied by | Security Control | Host Guarantee, URL | No |

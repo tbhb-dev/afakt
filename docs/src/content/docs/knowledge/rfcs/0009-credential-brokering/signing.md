@@ -87,10 +87,21 @@ The package accepts a message of 16 MiB. The server reads the length first, and 
 
 ### The secret type `ssh-key`
 
-An `ssh-key` holds one Ed25519 key. **The server creates the key and shows only its public half** (proposed), so the private one is never on a screen or in a file. A person adds the public half to the GitHub account once, as a signing key.
+An `ssh-key` contains one private key, of the type Ed25519, ECDSA, or RSA. GitHub [supports these types](https://docs.github.com/en/authentication/connecting-to-github-with-ssh/checking-for-existing-ssh-keys), but another site may not. Azure DevOps, for example, [supports RSA for logins with SSH](https://learn.microsoft.com/en-us/azure/devops/repos/git/use-ssh-keys-to-authenticate).
+
+`afakt secret create` can make one in either way, and so can the web UI later:
+
+- **afakt generates the key and shows only its public half.** The private one is then never on a screen or in a file. A person can choose the type, and gets Ed25519 without a choice (proposed).
+- **A person stores a key that they already have,** without a passphrase.
+
+Another RFC covers how a secret's type defines its fields, which of them afakt may show, and how the command takes them.
+
+A person adds the public half to the GitHub account once, as a signing key. These rules apply to it:
 
 - **Its record says what the key is for.** Today that's only `git-signing`, and nobody can change it later. Otherwise, a later use of SSH keys for logins would give each signing key another right.
 - **A rotation has two steps.** The new key signs only after a person has added its public half to the account. An instance that already runs keeps signing with the old one until it ends (proposed), because its variables name that key. Deleting the old key stops this at once. GitHub [keeps a commit verified](https://docs.github.com/en/authentication/managing-commit-signature-verification/about-commit-signature-verification) after somebody removes the old one.
+- **An RSA key signs with SHA-2,** and never with SHA-1.
+- **Keys on a hardware token don't work here,** because each signature needs a person at the token.
 
 ## `gitPush`
 
@@ -123,7 +134,7 @@ The entry covers two requests:
 | `GET /OWNER/REPO.git/info/refs?service=git-receive-pack` | No other query |
 | `POST /OWNER/REPO.git/git-receive-pack` | The body starts with this change alone |
 
-As with reading, the name without `.git` works too. **The query keeps reading and pushing apart.** A `git` volume of the same repository can have a secret that only reads, and the push gets its own.
+As with reading, the name without `.git` works too. **The query keeps reading and pushing apart.** Another entry for the same repository can have a secret that only reads, and the push gets its own.
 
 ### The start of a push
 

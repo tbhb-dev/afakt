@@ -118,7 +118,7 @@ In hosted mode, servers with different versions can run side by side for a short
 
 ## The catalog
 
-The plan is a YAML record for each type, in `docs/src/events/`. A schema has the exact rules for these records, and the docs tests check them. Neither exists yet. A record has these fields:
+Each type has a YAML record in `docs/src/events/`, such as [this one](../../../../../../events/workload-changed.yaml). `docs/cue/event.cue` has the exact rules, and `//docs:records_test` checks them. A record has these fields:
 
 | Field | Says |
 | --- | --- |

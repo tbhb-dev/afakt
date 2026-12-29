@@ -35,7 +35,7 @@ Independent adapters never import each other. When one adapter needs another's w
 | Database | Fenced and queryable state: agents, launches, sessions, workloads, workspaces, secrets metadata, alarms, idempotency keys, and the outbox. Also the [audit log](audit/index.md). |
 | Temporal | Timers and turn order. |
 | JetStream streams | Session transcripts and the event stream. |
-| JetStream object store | The server opens `AFAKT_CONTENT` for workload inputs, outputs, and end records. Its owner can upload an input of up to 8 MiB through the API, and a worker can send the output of a start that it has claimed. Neither workloads nor workers use this yet. The bucket holds up to 512 MiB in files. It never expires objects by itself, and a full one refuses new writes. For each object, the database keeps a record, and a write counts only once that record says `available`. Every five minutes, the server with the database lock deletes content that wasn't completed within five minutes, and what nothing has referred to for 24 hours. Content that a workload refers to stays. The sweep also removes what failed writes left without a record, once it's over an hour old. Because it purges messages directly, a full bucket gets its room back. The planned [archives of workspace files](workspaces/contents.md#the-archive-of-the-files) have up to 256 MiB each, and the limit grows for them. The design also calls for prompts, artifacts, and session archives. |
+| JetStream object store | The server opens `AFAKT_CONTENT` for workload inputs, outputs, and end records. Its owner can upload an input of up to 8 MiB through the API, and a worker can send the output of a start that it has claimed. Neither workloads nor workers use this yet. The bucket holds up to 512 MiB in files. It never expires objects by itself, and a full one refuses new writes. For each object, the database keeps a record, and a write counts only once that record says `available`. Every five minutes, the server with the database lock deletes content that wasn't completed within five minutes, and what nothing has referred to for 24 hours. Content that a workload refers to stays. The sweep also removes what failed writes left without a record, once it's over an hour old. Because it purges messages directly, a full bucket gets its room back. The planned [archives of workspace files](workspaces/contents.md#the-archive-of-the-files) have up to 256 MiB each, and the limit grows for them. The design also calls for prompts and session archives. [Artifacts](artifacts/storage.md) are to get a store of their own. |
 | JetStream key-value store | The link registry. |
 | Open Container Initiative (OCI) artifacts | Disk bytes. The database records the digest of each, and a worker attaches a recorded digest, never a tag. |
 | Secret store | Secret values. |
@@ -63,6 +63,9 @@ Every writer that could keep running after its authority ends has a number that 
 | Session owner epoch and owner lease | Which server's session owner may append to a transcript and control the session. |
 | Writer epoch | Which attached client may send writer actions. |
 | Workload lease generation | Guest writes from a launch that has ended. |
+| A worker's run and report sequence | An older report of the same worker. |
+| A worker's run and reservation number | Output, outcomes, and ends of claimed starts. |
+| A worker's control number | Which claims and stops a report covers. |
 | Workspace disk generation | Suspend and resume against stale disks. |
 | Link generation (proposed) | An older copy of a worker link or supervisor link. Compare-and-set in the link registry. |
 
@@ -77,6 +80,7 @@ Transcript appends also include the stream's expected last sequence and a messag
 
 ## Idempotency and concurrency
 
+- A start's request key belongs to its project and to one of two namespaces, `api` or `internal`. A worker's messages about a claimed start are safe to repeat: the first outcome and the first end stay, and so does the mark of a stop.
 - A mutating request may include an `Idempotency-Key`, which afakt keeps for 24 hours. It keeps the key that created an agent as long as the agent (proposed). A repeat returns the first result.
 - Resources have a `revision` behind their `ETag`. `PATCH`, `DELETE`, and verbs on spec-bearing resources need `If-Match`: a missing header returns 428, and a stale one returns `412 revision-mismatch`. `PATCH` takes JSON Patch.
 - The setup script, attach actions, and transcript appends are idempotent, and a failed hydration starts again on empty disks, so retries are safe.
