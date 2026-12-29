@@ -414,10 +414,12 @@ func TestRunMain(t *testing.T) {
 			&stderr,
 		)
 		_, gone := workloads.View(ctx, workloadID)
+		// The two outputs are streams of their own, so a canceled run can miss the error output.
+		complete := stderr.String() == "err\n" || canceled && stderr.Len() == 0
 
 		if code != want || errors.Is(err, context.Canceled) != canceled ||
 			(err == nil) == canceled || !errors.Is(gone, os.ErrNotExist) ||
-			strings.Contains(stdout.String(), sentinel) || stderr.String() != "err\n" {
+			strings.Contains(stdout.String(), sentinel) || !complete {
 			t.Fatalf("%q: %d, %v, %v, %q, %q",
 				script, code, err, gone, stdout.String(), stderr.String())
 		}
