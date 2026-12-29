@@ -82,7 +82,7 @@ afakt starts with GitHub alone, so this design goes no further.
 
 ## Steps
 
-1. **The first kind of event.** The receiver translates webhooks about pull requests, and publishes them. That replaces the log line for a push. It also brings the stream and its settings.
+1. **The first kind of event (built).** The receiver translates webhooks about pull requests, and publishes them. The stream and its settings came with this step.
 2. **The first reader.** The integration service reads the pull request at GitHub and updates afakt's record.
 3. **The port and the limits,** before anybody opens the receiver to the internet.
 4. **Pushes, reviews, checks, comments, and issues,** each together with its reader.
@@ -98,5 +98,7 @@ afakt starts with GitHub alone, so this design goes no further.
 ## Today
 
 - `POST /webhooks/github` is on the same port as the API. It [checks the signature](../../../../../../../../internal/adapter/inbound/webhook/github.go) with one secret from a file.
-- It reads only pushes to the default branch, and writes a log line for each.
-- afakt doesn't publish events to NATS, and can't read pull requests from GitHub yet.
+- For each `pull_request` webhook, it publishes an [external event](../events/index.md) to `AFAKT_EXTERNAL_EVENTS`. It answers 202 once NATS has the event, and 503 if NATS doesn't confirm it within four seconds. It answers any other event with 204.
+- It refuses a body over 5 MiB with 413, and a [value in the wrong form](../../faults/github-webhook-unreadable.md) with 422.
+- It has no port of its own, and no limits for connections, for bodies in memory, or for the rate. **Don't open the route to the internet yet.** [The port and the limits](https://github.com/tbhb-dev/afakt/issues/2499) come first.
+- afakt doesn't read the events, and can't read pull requests from GitHub yet. It also has no way to find a lost webhook later.

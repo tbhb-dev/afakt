@@ -112,11 +112,13 @@ components:
   vulnscan_e2e: {in: test/e2e/vulnscan}
   api_guest: {in: api/guest/v1}
   api_server: {in: api/server/v1}
+  api_events: {in: api/events/v1}
   domain_agent: {in: internal/domain/agent}
   domain_kb: {in: internal/domain/kb}
   domain_kblint: {in: internal/domain/kblint}
   domain_kblint_rules: {in: internal/domain/kblint/rules}
   domain_kbquery: {in: internal/domain/kbquery}
+  domain_event: {in: internal/domain/event}
   domain_llm: {in: internal/domain/llm}
   domain_llmprofile: {in: internal/domain/llmprofile}
   domain_network: {in: internal/domain/network}
@@ -421,6 +423,7 @@ deps:
   domain_kblint: {mayDependOn: [domain_kb, domain_kblint]}
   domain_kblint_rules: {mayDependOn: [domain_kb, domain_kblint, domain_kblint_rules], canUse: [rapid]}
   domain_kbquery: {mayDependOn: [domain_kb, domain_kbquery], canUse: [rapid]}
+  domain_event: {mayDependOn: [domain_event]}
   domain_llm: {mayDependOn: [domain_llm]}
   domain_llmprofile: {mayDependOn: [domain_llmprofile, domain_secret, domain_typeid]}
   domain_network: {mayDependOn: [domain_network]}
@@ -492,7 +495,7 @@ deps:
                   workflow, activities, out_temporalserver, s_idbytes, drv_files, s_atomicfile]
     canUse: [temporal_sdk, rapid]
   in_web: {mayDependOn: [in_web]}
-  in_webhook: {mayDependOn: [in_webhook, domain_secret]}
+  in_webhook: {mayDependOn: [in_webhook, domain_event, domain_secret]}
   in_guestconn:
     mayDependOn: [in_guestconn, domain_typeid, s_guestconn, s_idbytes, s_wirecheck, s_guestrules, api_guest]
     canUse: [rapid]
@@ -518,7 +521,7 @@ deps:
     mayDependOn: [app_content, app_llmprofiles, app_ownership, app_secrets, domain_llmprofile, domain_ownership,
                   domain_secret, domain_typeid, domain_worker, domain_workload, out_records, s_idbytes]
     canUse: [rapid]
-  out_nats: {mayDependOn: [app_content, domain_workload, out_nats, s_faults], canUse: [nats]}
+  out_nats: {mayDependOn: [app_content, domain_event, domain_workload, out_nats, s_faults], canUse: [nats]}
   out_kbmarkdown: {mayDependOn: [domain_kb, app_kb, out_kbmarkdown], canUse: [goldmark, yaml, rapid]}
   out_kbcue: {mayDependOn: [domain_kb, domain_kblint, domain_kblint_rules, app_kb], canUse: [cue]}
   out_devtool: {mayDependOn: [out_devtool]}
@@ -808,8 +811,10 @@ deps:
                   out_secretprovider_codexlogin, out_secretprovider_githubpackages,
                   in_supervisorlink, out_llmupstream, out_llmupstreamtest, out_egress, out_llmlink, out_stackdump,
                   in_llmproxy, s_faults, out_gitbundle,
-                  out_serverfiles, out_records, out_storetest, driver_signals, driver_sockets]
-    canUse: [temporal_client]  # Only TestLaunchHistory uses it.
+                  out_serverfiles, out_records, out_storetest, driver_signals, driver_sockets,
+                  api_events, s_wirecheck]  # Only TestPullRequestWebhook uses these two.
+    # TestLaunchHistory uses temporal_client, and only TestPullRequestWebhook uses nats.
+    canUse: [temporal_client, nats]
   boot_releasesigner: {mayDependOn: [out_releaselist]}
   boot_afaktup:
     mayDependOn: [app_update, boot_afaktup, driver_programs, driver_programs_host, driver_service_host, out_bundlefetch,

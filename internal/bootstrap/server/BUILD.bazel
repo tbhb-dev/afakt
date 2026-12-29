@@ -74,6 +74,7 @@ go_test(
         "//ci/run:__pkg__",
     ],
     deps = [
+        "//api/events/v1",
         "//internal/adapter/inbound/httpapi",
         "//internal/adapter/inbound/llmproxy",
         "//internal/adapter/inbound/supervisorlink",
@@ -109,6 +110,10 @@ go_test(
         "//internal/driver/service",
         "//internal/support/faults",
         "//internal/support/idbytes",
+        "//internal/support/wirecheck",
+        "//vendor/github.com/nats-io/nats.go:nats_go",
+        "//vendor/github.com/nats-io/nats.go/jetstream",
+        "//vendor/github.com/nats-io/nats-server/v2/server",
         "//vendor/go.temporal.io/sdk/client",
     ],
 )

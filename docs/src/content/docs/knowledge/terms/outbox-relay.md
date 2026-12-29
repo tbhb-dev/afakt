@@ -11,4 +11,4 @@ generated:
 updated: "2026-12-24"
 ---
 
-afakt plans for this one workflow to publish each row of the [outbox](outbox.md) to the `AFAKT_EVENTS` JetStream stream, with the row's ID to drop repeats. No code does that yet, and nothing reaches a stream. See [event delivery](../engineering/architecture/events/delivery.md) for the design.
+afakt plans for this one workflow to publish each row of the [outbox](outbox.md) to the `AFAKT_EVENTS` JetStream stream, with the row's ID to drop repeats. No code does that yet, and nothing reaches that stream. See [event delivery](../engineering/architecture/events/delivery.md) for the design.

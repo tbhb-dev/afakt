@@ -36,8 +36,10 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vendortool"
 	"go.tbhb.dev/afakt/internal/app/llmprofiles"
 	"go.tbhb.dev/afakt/internal/app/secrets"
+	"go.tbhb.dev/afakt/internal/app/workers"
 	"go.tbhb.dev/afakt/internal/domain/network"
 	"go.tbhb.dev/afakt/internal/domain/secret"
+	"go.tbhb.dev/afakt/internal/domain/worker"
 )
 
 const (
@@ -929,4 +931,85 @@ func readAnswer(t *testing.T, conn io.Reader, message string) *http.Response {
 	}
 
 	return answer
+}
+
+type reportSave func(context.Context, worker.Report) error
+
+func (save reportSave) SaveWorkerReport(ctx context.Context, report worker.Report) error {
+	return save(ctx, report)
+}
+
+// The server doesn't end while it still saves a worker's report, however long the database
+// takes. What cancels the save is the link's, and the store's.
+func TestStopDuringReport(t *testing.T) {
+	t.Parallel()
+
+	cfg := listenerConfig("127.0.0.1", "")
+	cfg.Folders.Store = stateFolder(t)
+	cfg.Folders.Link = filepath.Join(cfg.Folders.Store, "link.sock")
+	files := serverfiles.New(nil)
+	api, err := newAPI(cfg, files)
+	requireOK(t, err)
+
+	saving, resume := make(chan struct{}), make(chan struct{})
+	reports := workers.New(reportSave(func(context.Context, worker.Report) error {
+		close(saving)
+
+		<-resume
+
+		return nil
+	}))
+	addresses, done := make(chan string, 1), make(chan error, 1)
+	log := slog.New(listenerLog{slog.Default().Handler(), addresses})
+	ctx, stop := context.WithCancel(t.Context())
+
+	defer stop()
+
+	go func() {
+		creator := secrets.NewCreator(nil, nil, nil, nil)
+		done <- runServer(ctx, log, cfg, secret.Bytes{}, creator, nil, files, api, reports)
+	}()
+
+	select {
+	case <-addresses:
+	case err := <-done:
+		t.Fatal(err)
+	}
+
+	answered := postReport(t, cfg.Folders.Link)
+
+	<-saving
+	stop()
+
+	select {
+	case err := <-done:
+		t.Fatalf("the server left a save behind: %v", err)
+	case <-time.After(saveMargin):
+		close(resume)
+	}
+
+	requireOK(t, <-done)
+	<-answered
+}
+
+// A stop can close the real connection before there's an answer.
+func postReport(t *testing.T, link string) <-chan struct{} {
+	t.Helper()
+
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost,
+		"http://localhost/v1/worker-reports", strings.NewReader(reportBody))
+	requireOK(t, err)
+	client := clientTransport(t, unixNetwork, link)
+	done := make(chan struct{})
+
+	go func() {
+		defer close(done)
+
+		resp, err := client.RoundTrip(req)
+		if err == nil {
+			_ = resp.Body.Close()
+		}
+	}()
+
+	return done
 }

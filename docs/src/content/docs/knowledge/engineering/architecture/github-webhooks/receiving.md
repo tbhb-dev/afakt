@@ -26,7 +26,7 @@ x-afakt-relations:
 
 # Receiving webhooks
 
-This page is for people and agents who build or operate the receiver. It describes a proposal, except for the signature check, which exists.
+This page is for people and agents who build or operate the receiver. Much of it's a proposal. Today the receiver has the signature check, the size limit, and the event for a pull request. The [overview](index.md#today) says what else is missing.
 
 ## Order of the checks
 
@@ -108,7 +108,7 @@ The proposal is to do only the first.
 | Strangers write thousands of comments in a public repository | The [share for webhooks](#calls-to-github), the limit, and the separate stream. Reviews and merges go on |
 | The proxy passes on more than it should | The receiver's port has no other route |
 | The proxy or tunnel service reads along | The operator chooses one that they trust with their code, and turns off its log of bodies |
-| The secret or the content ends up in a log | The receiver logs only the event's name, the delivery ID, and the result |
+| The secret or the content ends up in a log | The receiver never logs the content or the event's name, which the signature doesn't cover. It logs the delivery ID after it has checked its form, the name of a field in the wrong form, and why a publish failed |
 
 ## Faults
 
