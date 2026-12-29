@@ -24,10 +24,18 @@ func TestStartNamesBuild(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 
+	server := temporalserver.StartInMemory(t, version)
+
 	var opts client.Options
 
-	opts.Namespace = "temporal-system"
-	conn := temporalserver.Start(version).NewClientWithOptions(opts)
+	opts.HostPort, opts.Namespace = server.GetFrontendHostPort(), "temporal-system"
+
+	conn, err := client.DialContext(ctx, opts)
+	if err != nil || conn == nil {
+		panic(err) // The analyzer needs a terminating path.
+	}
+
+	defer conn.Close()
 
 	for {
 		// The worker shows up here with its first request for work.
