@@ -65,9 +65,9 @@ Some reasons of today's launches go: `workload-not-removed`, `activity-not-start
 
 | Field | Value |
 | --- | --- |
-| `agent_id`, `launch_id` | The IDs |
-| `harness`, `mode`, `llm_profile` | What this launch runs with |
-| `worker`, `workload_id` | Empty until there is one |
-| `created_at`, `started_at`, `ended_at` | Times in UTC. Each one is missing until it happens |
+| `agentId`, `launchID` | The IDs |
+| `harness`, `mode`, `llmProfile` | What this launch runs with |
+| `worker`, `workloadID` | Empty until there is one |
+| `createdAt`, `startedAt`, `endedAt` | Times in UTC. Each one is missing until it happens |
 | `state`, `outcome`, `reason` | As above |
-| `worker_last_report_at` | The last report of the worker that has the launch, missing before a claim |
+| `workerLastReportAt` | The last report of the worker that has the launch, missing before a claim |

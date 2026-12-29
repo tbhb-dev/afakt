@@ -36,11 +36,11 @@
       "description": "What the worker reported last, and whether it's ready now.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["capacity", "allocatable", "workload_overhead", "conditions", "version", "reported_at"],
+      "required": ["capacity", "allocatable", "workloadOverhead", "conditions", "version", "reportedAt"],
       "properties": {
         "capacity": {"$ref": "#/$defs/WorkerResources", "description": "What the computer has."},
         "allocatable": {"$ref": "#/$defs/WorkerResources", "description": "What remains for workloads after the owner's reserve."},
-        "workload_overhead": {"$ref": "#/$defs/WorkerOverhead"},
+        "workloadOverhead": {"$ref": "#/$defs/WorkerOverhead"},
         "conditions": {
           "description": "Whether the worker can take a workload.",
           "type": "array",
@@ -49,7 +49,7 @@
           "items": {"$ref": "#/$defs/WorkerCondition"}
         },
         "version": {"description": "The worker's version of afakt.", "type": "string", "maxLength": 128},
-        "reported_at": {"description": "When the last report arrived, in RFC 3339.", "type": "string", "maxLength": 32}
+        "reportedAt": {"description": "When the last report arrived, in RFC 3339.", "type": "string", "maxLength": 32}
       }
     },
     "WorkerCondition": {

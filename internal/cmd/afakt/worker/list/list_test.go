@@ -79,10 +79,10 @@ func two(t *testing.T) []factory.Worker {
 
 	return answer(t, `[{"id":"worker_1","name":"linux","labels":{"os":"linux",
 		"architecture":"amd64","hypervisor":"cloud-hypervisor","network":"home"},
-		"spec":{"unschedulable":true},"status":{"reported_at":"`+recent+`",
+		"spec":{"unschedulable":true},"status":{"reportedAt":"`+recent+`",
 		"conditions":[{"type":"Ready","status":"false","reason":"TakesNoLaunchesYet"}]}},
 		{"id":"worker_2","name":"studio","labels":{"os":"macos","architecture":"arm64"},
-		"spec":{"unschedulable":false},"status":{"reported_at":"broken",
+		"spec":{"unschedulable":false},"status":{"reportedAt":"broken",
 		"conditions":[{"type":"Ready","status":"true"}]}}]`)
 }
 

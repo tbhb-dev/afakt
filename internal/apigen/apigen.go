@@ -14,7 +14,9 @@ import (
 	"maps"
 	"net/url"
 	"path"
+	"regexp"
 	"slices"
+	"strings"
 
 	"github.com/google/jsonschema-go/jsonschema"
 
@@ -29,13 +31,22 @@ const (
 
 var errRefused = errors.New("schema refused")
 
+// The server's API names its fields in camelCase, with ID and never Id, and every other folder in snake_case.
+// lint.json takes both.
+var (
+	camelCase = regexp.MustCompile(`^[a-z][A-Za-z0-9]*$`)
+	mixedID   = regexp.MustCompile(`Ids?([A-Z0-9]|$)`)
+	snakeCase = regexp.MustCompile(`^_?[a-z][a-z0-9_]*$`)
+)
+
 // Documents lints and merges the schema files of one folder, such as core/v1. It returns the folder's published
 // schema, which holds each definition under its name in $defs, then the same definitions as the components of an
 // OpenAPI document, which oapi-codegen and the client generators read, with the paths of paths/*.json. There, an
 // object with no fields also names its Go type, because oapi-codegen would make it a map that takes any field. A raw
 // object names jsontext.Value, so that no decode changes it before its own schema has checked it. The same files give
 // the same bytes, and numbers stay as written. A file that breaks lint.json, a duplicate name, a reference with no
-// target, a type that contains itself and a required name with no property are errors, and so is what paths refuses.
+// target, a type that contains itself, a required name with no property and a field's name in the other folders' case
+// are errors, and so is what paths refuses.
 func Documents(api fs.FS, folder string) ([]byte, []byte, error) {
 	all, err := merge(api, folder)
 	if err != nil {
@@ -90,7 +101,46 @@ func merge(api fs.FS, folder string) (map[string]any, error) {
 		return nil, err
 	}
 
+	spelling := snakeCase
+	if strings.HasPrefix(folder, "server/") {
+		spelling = camelCase
+	}
+
+	for _, name := range slices.Sorted(maps.Keys(all)) {
+		err = spelled(all[name], spelling)
+		if err != nil {
+			return nil, err
+		}
+	}
+
 	return all, join(all)
+}
+
+// spelled checks the name of each field of one linted schema and of the schemas inside it.
+func spelled(node any, spelling *regexp.Regexp) error {
+	schema, _ := node.(map[string]any) // lint.json requires an object.
+	properties, _ := schema["properties"].(map[string]any)
+
+	for _, name := range slices.Sorted(maps.Keys(properties)) {
+		if !spelling.MatchString(name) {
+			return fmt.Errorf("%w: the field %q doesn't match %s", errRefused, name, spelling)
+		}
+
+		if spelling == camelCase && mixedID.MatchString(name) {
+			return fmt.Errorf("%w: the field %q writes ID as Id", errRefused, name)
+		}
+
+		err := spelled(properties[name], spelling)
+		if err != nil {
+			return err
+		}
+	}
+
+	if items, ok := schema["items"]; ok {
+		return spelled(items, spelling)
+	}
+
+	return nil
 }
 
 func encode(folder string, document map[string]any) ([]byte, error) {

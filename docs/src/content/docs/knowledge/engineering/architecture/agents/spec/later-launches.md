@@ -20,7 +20,7 @@ In the first build, an agent has one launch. This page is the plan for more of t
 
 ## Messages
 
-`POST /api/v1/agents/{id}/messages` gives an agent more work. The body has a `prompt`, and may choose `harness`, `llm_profile`, `model`, `effort`, and `carry_over` for the launch. The answer is `202` with the ID of the message.
+`POST /api/v1/agents/{id}/messages` gives an agent more work. The body has a `prompt`, and may choose `harness`, `llmProfile`, `model`, `effort`, and `carryOver` for the launch. The answer is `202` with the ID of the message.
 
 | Launch of the agent | Message |
 | --- | --- |
@@ -32,18 +32,18 @@ In the first build, an agent has one launch. This page is the plan for more of t
 
 | Fixed with the agent | A message may choose | Recorded for each launch |
 | --- | --- | --- |
-| `mode`, `time_limit`, `harness_settings`, `workload`, and the list of profiles | `harness`, `llm_profile` from the list, `model`, `effort`, `carry_over` | Each of them, with the value that the launch ran with |
+| `mode`, `timeLimit`, `harnessSettings`, `workload`, and the list of profiles | `harness`, `llmProfile` from the list, `model`, `effort`, `carryOver` | Each of them, with the value that the launch ran with |
 
-- **The spec gets `other_llm_profiles`,** with up to 7 more profiles that a message may pick (proposed). For each one, the harness of its provider has to express every restriction of the spec. An agent with `allowed_commands` can't list a profile of `agy`.
-- **A message that changes `harness` needs an `llm_profile` for it.** The values of `model` and `effort` in the spec then don't count, because each harness has its own.
+- **The spec gets `otherLlmProfiles`,** with up to 7 more profiles that a message may pick (proposed). For each one, the harness of its provider has to express every restriction of the spec. An agent with `allowedCommands` can't list a profile of `agy`.
+- **A message that changes `harness` needs an `llmProfile` for it.** The values of `model` and `effort` in the spec then don't count, because each harness has its own.
 - **Rights only get narrower.** Tools, servers, and commands are those of the spec in each launch.
 - **Another provider means a new workload,** another account of the same provider does too, and so does [another user or security level](../execution.md#the-agent-profile).
 
 ## Home folder
 
-**Each launch starts with a home folder that's new from the image.** Otherwise, an agent could leave a hook there for its next launch. What a new launch keeps besides the workspace and `/output` depends on `carry_over`, where `session` includes `memory`:
+**Each launch starts with a home folder that's new from the image.** Otherwise, an agent could leave a hook there for its next launch. What a new launch keeps besides the workspace and `/output` depends on `carryOver`, where `session` includes `memory`:
 
-| `carry_over` | What the new launch gets |
+| `carryOver` | What the new launch gets |
 | --- | --- |
 | `none` | A new start from the spec |
 | `memory` | Also what the harness noted for itself |
@@ -58,7 +58,7 @@ In the first build, an agent has one launch. This page is the plan for more of t
 
 An agent can write `.claude/settings.json`, `.mcp.json`, or `.codex/config.toml` into the workspace. Does the next harness obey them? Yes: a trial with the current versions of Claude Code and Codex showed that they start a program that such a file names, as if it came from the repository.
 
-With `repository_settings` as `text` or `none`, the harness ignores these files. An agent that takes over the workspace of another one, such as a reviewer, has to use one of those.
+With `repositorySettings` as `text` or `none`, the harness ignores these files. An agent that takes over the workspace of another one, such as a reviewer, has to use one of those.
 
 ## Trials
 

@@ -44,16 +44,23 @@ func load(t *testing.T, folder, file string, value any) {
 func documents(t *testing.T, files schemas) (string, string, error) {
 	t.Helper()
 
+	return documentsOf(t, "core/v1", files)
+}
+
+// documentsOf is documents for the files as another folder.
+func documentsOf(t *testing.T, folder string, files schemas) (string, string, error) {
+	t.Helper()
+
 	var lint jsontext.Value
 
 	load(t, "../../api", "lint.json", &lint)
 
 	api := fstest.MapFS{"lint.json": {Data: lint}} //nolint:exhaustruct_v5 // Only the data matters.
 	for file, data := range files {
-		api["core/v1/"+file] = &fstest.MapFile{Data: data} //nolint:exhaustruct_v5 // Data only.
+		api[folder+"/"+file] = &fstest.MapFile{Data: data} //nolint:exhaustruct_v5 // Data only.
 	}
 
-	published, openapi, err := apigen.Documents(api, "core/v1")
+	published, openapi, err := apigen.Documents(api, folder)
 
 	return string(published), string(openapi), err
 }
@@ -132,6 +139,51 @@ func TestRefuses(t *testing.T) {
 		_, err := merge(t, files)
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("want an error with %q, got %v", want, err)
+		}
+	}
+}
+
+// Safety: each folder refuses the other folders' case of a field's name, at any depth.
+func TestFieldNames(t *testing.T) {
+	t.Parallel()
+
+	const flag = `{"description":"d","type":"boolean"}`
+
+	object := func(name, inner string) string {
+		return `{"description":"d","type":"object","additionalProperties":false,` +
+			`"properties":{"` + name + `":` + inner + `}}`
+	}
+
+	for folder, names := range map[string]struct{ allowed, refused []string }{
+		"server/v1": {
+			[]string{"id", "exitCode", "timeLimitSeconds", "sha256Digest", "launchID", "secretIDs", "idle", "isIdle"},
+			[]string{"exit_code", "_meta", "ExitCode", "launchID", "secretIds", "workloadIdAt"},
+		},
+		"guest/v1": {[]string{"id", "exit_code", "_meta"}, []string{"exitCode"}},
+	} {
+		check := func(name string, refused bool) {
+			for _, definition := range []string{
+				object(name, flag),
+				object("a", object(name, flag)),
+				`{"description":"d","type":"array","maxItems":1,"items":` + object(name, flag) + `}`,
+			} {
+				source := `{"$schema":"https://json-schema.org/draft/2020-12/schema",` +
+					`"$id":"https://schemas.afakt.dev/` + folder + `/a.json","title":"A",` +
+					`"$defs":{"A":` + definition + `}}`
+
+				_, _, err := documentsOf(t, folder, schemas{"a.json": []byte(source)})
+				if (err != nil) != refused {
+					t.Errorf("%s with %s: %v", folder, definition, err)
+				}
+			}
+		}
+
+		for _, name := range names.allowed {
+			check(name, false)
+		}
+
+		for _, name := range names.refused {
+			check(name, true)
 		}
 	}
 }

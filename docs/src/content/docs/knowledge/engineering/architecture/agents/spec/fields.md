@@ -20,29 +20,29 @@ Callers create an [agent](../../../../terms/agent.md), and afakt creates its [la
 
 ## Fields of the agent spec
 
-A spec has to name `harness`, `llm_profile`, and `prompt`. Each other one has a default that the last column of the first table names, and `harness_settings` has a second table of its own right below, with the limit and the default of every key in it.
+A spec has to name `harness`, `llmProfile`, and `prompt`. Each other one has a default that the last column of the first table names, and `harnessSettings` has a second table of its own right below, with the limit and the default of every key in it.
 
 | Field | Type and limit | Left out |
 | --- | --- | --- |
 | `harness` | `claude`, `codex`, or `agy` | Refused |
-| `llm_profile` | `PROVIDER:NAME`, of [the harness's provider](#providers) | Refused |
+| `llmProfile` | `PROVIDER:NAME`, of [the harness's provider](#providers) | Refused |
 | `mode` | `acp` or `headless` | `acp`, once the server has it. Before that, `headless`, and `acp` gets `400` |
 | `model` | 1 to 64 characters from letters, digits, and `. _ : / [ ] -`, of which the first is a letter or digit | The harness decides |
 | `effort` | `low`, `medium`, `high`, `xhigh`, or `max` | The harness decides |
 | `prompt` | Text, up to 256 KiB, or 184 KiB for `agy`, not empty, without NUL | Refused |
-| `time_limit` | A duration from `1m` to `2h`, for each launch | `30m` |
-| `harness_settings` | See the next table | Every default |
+| `timeLimit` | A duration from `1m` to `2h`, for each launch | `30m` |
+| `harnessSettings` | See the next table | Every default |
 | `workload` | A workload spec with the accepted keys below | The defaults of the agent |
 
 Files for `/input` or `/context` and a work key aren't part of the first build. They join the spec with [the run's folders](../execution.md#the-runs-folders) and with work management. Put the task in `prompt`.
 
-| `harness_settings` | Type and limit | Left out |
+| `harnessSettings` | Type and limit | Left out |
 | --- | --- | --- |
 | `instructions` | Text up to 32 KiB, added to the harness's own instructions (proposed) | None |
-| `allowed_commands` | List of `{"command": …, "refused_options": […]}`, at most 8 KiB. `[]` allows none, and `null` gets `400` | Every command. See [Allowed commands](allowed-commands.md) |
-| `denied_tools` | List of `web` and `subagents` | None denied |
-| `mcp_servers` | Names of Model Context Protocol (MCP) servers at the gateway. A list with names gets `400` until afakt has a gateway | None |
-| `repository_settings` | [`all`, `text`, or `none`](rendering.md#repository-settings) | `all`, but `text` with `allowed_commands`. The server refuses `all` together with `allowed_commands` |
+| `allowedCommands` | List of `{"command": …, "refusedOptions": […]}`, at most 8 KiB. `[]` allows none, and `null` gets `400` | Every command. See [Allowed commands](allowed-commands.md) |
+| `deniedTools` | List of `web` and `subagents` | None denied |
+| `mcpServers` | Names of Model Context Protocol (MCP) servers at the gateway. A list with names gets `400` until afakt has a gateway | None |
+| `repositorySettings` | [`all`, `text`, or `none`](rendering.md#repository-settings) | `all`, but `text` with `allowedCommands`. The server refuses `all` together with `allowedCommands` |
 
 `workload` accepts these keys (proposed):
 
@@ -60,7 +60,7 @@ Any other key gets `400`, because afakt adds the harness's command, the files, a
 
 ### Providers
 
-| `harness` | Provider in `llm_profile` |
+| `harness` | Provider in `llmProfile` |
 | --- | --- |
 | `claude` | `claude-code` |
 | `codex` | `codex` |
@@ -70,7 +70,7 @@ These are the sign-ins with a subscription. Providers with an API key come later
 
 ### Restrictions and the image
 
-`allowed_commands`, `denied_tools`, and `repository_settings` with `text` or `none` only take something away. For a spec with one of them, **the image has to be one that afakt's tests of these restrictions ran with**. A release of afakt has the digests of these images (proposed). For any other image, the server answers `400` with the restriction's name. Why so strict? In another image, the harness could have another version, or a variable could move the folder of its settings. The restriction would then fail without an error.
+`allowedCommands`, `deniedTools`, and `repositorySettings` with `text` or `none` only take something away. For a spec with one of them, **the image has to be one that afakt's tests of these restrictions ran with**. A release of afakt has the digests of these images (proposed). For any other image, the server answers `400` with the restriction's name. Why so strict? In another image, the harness could have another version, or a variable could move the folder of its settings. The restriction would then fail without an error.
 
 `instructions` need such an image too, because afakt has to know the paths. An agent without restrictions and instructions can use any image that has the harness. That image's own variables then count, for example for the model.
 
@@ -86,7 +86,7 @@ The routes are on the server's Unix socket, for the same caller as the routes fo
 
 | Route | Body | Answer |
 | --- | --- | --- |
-| `POST /api/v1/agents` | The agent spec | `202` with `agent_id` and `launch_id`, and `Location` of the launch |
+| `POST /api/v1/agents` | The agent spec | `202` with `agentId` and `launchID`, and `Location` of the launch |
 | `POST /api/v1/agents/{id}/stop` | None | `204`, also when no launch is open |
 | `GET /api/v1/agents/{id}` | | The spec as sent, and with every default filled in. Also the entry of its newest launch |
 | `GET /api/v1/agents/{id}/launches` | | The agent's launches, the newest first |
@@ -97,17 +97,17 @@ The routes are on the server's Unix socket, for the same caller as the routes fo
 
 A stop before the claim takes the launch off the waiting list, and nothing of it ever runs. A stop after that ends the workload. The outcome is `cancelled` in both cases, unless the harness had already ended.
 
-While a launch waits, its `reason` says for what, and `created_at` since when. Its place in the queue and a change of its priority belong to [its workload](../../workloads/scheduling.md), whose ID is in the entry.
+While a launch waits, its `reason` says for what, and `createdAt` since when. Its place in the queue and a change of its priority belong to [its workload](../../workloads/scheduling.md), whose ID is in the entry.
 
 ## The result
 
 | Field | Value |
 | --- | --- |
 | `answer` | The harness's final message, up to 256 KiB. The harness's [adapter](rendering.md#the-answer) takes it from the stored output |
-| `exit_code`, `stderr` | The harness's own. afakt cuts `stderr` after 16 KiB, and the launch doesn't fail because of that. |
-| `ran_with` | Harness, digest of the image, profile, model, effort, and the digests of the files and arguments that the harness got |
+| `exitCode`, `stderr` | The harness's own. afakt cuts `stderr` after 16 KiB, and the launch doesn't fail because of that. |
+| `ranWith` | Harness, digest of the image, profile, model, effort, and the digests of the files and arguments that the harness got |
 | `patch` | From [step 6](steps.md#steps): the size and SHA-256 digest of [the patch](../../workspaces/contents.md#the-patch-in-the-first-part). Missing without a `repository`, or without a whole patch |
-| `workspace_files` | From [step 10](steps.md#steps): the size and SHA-256 digest of [the archive of the files](../../workspaces/contents.md#the-archive-of-the-files), and the guest's report on it. Missing with a `repository`, or without a whole archive |
+| `workspaceFiles` | From [step 10](steps.md#steps): the size and SHA-256 digest of [the archive of the files](../../workspaces/contents.md#the-archive-of-the-files), and the guest's report on it. Missing with a `repository`, or without a whole archive |
 
 **A launch without an answer has failed.** If the harness ends without an error and the final message is empty or only has spaces and line breaks, the outcome is `failed` with `output-missing`. A reached time limit stays `timed-out`. afakt can't tell yet whether an answer has the verdict that the prompt asked for. The caller checks that, until declared drafts exist.
 
@@ -117,9 +117,9 @@ While a launch waits, its `reason` says for what, and `created_at` since when. I
 
 ## Refused requests
 
-The server checks the whole spec before it stores anything. For a bad value, it answers `400 invalid-request` with the field in `errors[].field`, such as `harness_settings.denied_tools`. A key that the schema doesn't know, a `null`, or a wrong JSON type also gets `400`, without the field. An unknown agent gets `404`.
+The server checks the whole spec before it stores anything. For a bad value, it answers `400 invalid-request` with the field in `errors[].field`, such as `harnessSettings.deniedTools`. A key that the schema doesn't know, a `null`, or a wrong JSON type also gets `400`, without the field. An unknown agent gets `404`.
 
-On `main`, the launch route checks five settings with `ValidateExecutionSettings` in `internal/domain/agent/settings.go`: the harness, the provider of the profile, `model`, `effort`, and `allowed_commands`. A request with a bad one gets an error for the first of them in that order. The agent routes are to use the same function. A launch has no `mode`, and no other key of `harness_settings`.
+On `main`, the launch route checks five settings with `ValidateExecutionSettings` in `internal/domain/agent/settings.go`: the harness, the provider of the profile, `model`, `effort`, and `allowedCommands`. A request with a bad one gets an error for the first of them in that order. The agent routes are to use the same function. A launch has no `mode`, and no other key of `harnessSettings`.
 
 - **A restriction without a test** for this harness, mode, and image gets an error with the restriction's field.
 - **An unknown field in a stored launch** ends it as `failed` with `invalid-launch`. Until step 4 of the [order of work](steps.md), the worker gets the launch through Temporal, which drops unknown fields when it decodes a typed value. For that reason, afakt's own decoder keeps the name of an unknown field, at any depth. The workflow then refuses the launch before it schedules anything, and the activity checks what it gets once more. A worker and a guest do the same with the fields of a workload, such as `files`.

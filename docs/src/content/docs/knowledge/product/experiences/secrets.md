@@ -80,7 +80,7 @@ Most important first. Fields and the words for each value are in the [catalog](.
 
 ### The end of a secret
 
-The server's plan is to [warn 30, seven, and one day ahead](../../engineering/architecture/secrets/rotation.md#expiry). The screen counts from `expires_at` with the same days. From 30 days on, a row shows the number of days left.
+The server's plan is to [warn 30, seven, and one day ahead](../../engineering/architecture/secrets/rotation.md#expiry). The screen counts from `expiresAt` with the same days. From 30 days on, a row shows the number of days left.
 
 | `expiry` | In the box, within seven days | After the date |
 | --- | --- | --- |
