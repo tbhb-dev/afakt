@@ -20,10 +20,12 @@ checking -> ready: approved
 ready -> delivering: "needs no plan"
 planning -> checking-plan: new version
 checking-plan -> planning: changes requested
-checking-plan -> delivering: "approved,\nwith pulls"
+checking-plan -> delivering: "approved, with\npulls or changes"
 checking-plan -> writing: "approved,\nwith children"
 writing -> delivering: children written
 delivering -> planning: "a build is too big"
 verifying -> delivering: "a criterion failed"
+ready -> verifying: "a person has done\nwhat it asks for"
 verifying -> done: conditions hold
+verifying -> planning: "failed, and the\nplan has changes"
 ready -> planning: "needs a plan"

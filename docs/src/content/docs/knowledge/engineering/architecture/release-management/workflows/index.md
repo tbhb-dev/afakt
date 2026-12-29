@@ -77,7 +77,7 @@ In three cases, a program writes a work item, and nobody else does. Each case ha
 | A [refusal](publication.md#after-a-refusal) by a destination | `OpenItem` | A work item with the reasons of the destination |
 | A [withdrawal](release.md#a-withdrawal) | `OpenDefects` | A `defect` for each product with the bad code |
 
-**Each of these items waits for the operator's yes,** after another agent has approved it. These workflows are a new kind of automation, and [the rights of each origin](../../work-management/origins.md#rights-of-each-origin) have no row for them. Should they get one? That's an [open question](#open-questions). A withdrawal goes ahead without that yes, because only the repair has to wait.
+**Each of these items waits for the operator's yes,** after another agent has approved it. Completing the text and reviewing it [don't need that yes](../../work-management/workflows/index.md#before-each-launch). These workflows are a new kind of automation, and [the rights of each origin](../../work-management/origins.md#rights-of-each-origin) have no row for them. Should they get one? That's an [open question](#open-questions). A withdrawal goes ahead without that yes, because only the repair has to wait.
 
 ### Settled releases
 

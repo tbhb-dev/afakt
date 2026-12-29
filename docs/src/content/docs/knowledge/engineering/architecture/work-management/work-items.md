@@ -35,6 +35,7 @@ This page is a proposal, except for the [settled points](index.md#settled-points
 | Blockers | Items that have to be over before [work on this one](#blockers) starts | Any |
 | [Plan](#plan) | How to do it | 0 or 1 |
 | [Pulls](pulls.md) | The changes to code | Any, and none for a goal |
+| [Changes](../change-management/changes.md#work-items-of-a-change) | What it alters outside a repository | Any, and none for a goal |
 | [Launches](launches.md#the-work-items-of-a-launch) | The agent runs that worked on it, or on something that belongs to it | Any |
 
 An item can begin without an intent or criteria. It needs both before anybody can approve it.
@@ -54,7 +55,7 @@ An item can begin without an intent or criteria. It needs both before anybody ca
 A **goal** is a work item for a result that takes more than one piece of work. Other tools have initiatives and epics for this. afakt has one type, because the place in the tree already shows the level.
 
 - **Its criteria are about the outcome,** such as the time that tests take. They can fail even though all its children are `done`.
-- **It has no pulls.** Its children have them.
+- **It has no pulls and no changes.** Its children have them.
 - **It can contain other goals,** to any depth.
 - **Its parent is always another goal.** Otherwise, a big goal below a small `chore` could end without a person's sign-off.
 - **An item doesn't need a goal above it.** A small fix can do without one.
@@ -89,15 +90,15 @@ A parent has criteria of its own, so finished children alone don't finish it.
 
 **An item that's over has no open work below it.** That leads to three rules:
 
-- Before an item becomes `done` or `dropped`, somebody finishes each open child, or decides to drop or move it. Its open pulls have to merge or close first, or move to another item.
+- Before an item becomes `done` or `dropped`, somebody finishes each open child, or decides to drop or move it. Its open pulls have to merge or close first, or move to another item. Its open changes have to be over or move too.
 - When an item opens again, those above it open too, because their result is in doubt. If one of them is `dropped`, somebody first opens that one or moves the item.
-- The same happens when an item that's over gets a new child or an open pull.
+- The same happens when an item that's over gets a new child, an open pull, or an open change.
 
 ## Blockers
 
 A blocker holds back the plan and the builds of an item, and also its end. It doesn't hold back a pull that exists already, because the item and its blocker can share one. **A dropped blocker doesn't hold anything back,** but if another item replaces it, that one becomes the blocker.
 
-**Nothing can wait for itself.** A goal waits for its children, an item for its pulls and blockers, and a pull for other pulls. Harmless links can still form a circle together. For example, a child could wait for an item that itself waits for the goal above the child. afakt refuses the link that would close it. Moving an item is no exception.
+**Nothing can wait for itself.** A goal waits for its children, an item for its pulls, changes, and blockers, and a pull for other pulls. Harmless links can still form a circle together. For example, a child could wait for an item that itself waits for the goal above the child. afakt refuses the link that would close it. Moving an item is no exception.
 
 ## Conditions for done
 
@@ -106,10 +107,11 @@ afakt makes a [ready](#progress) item `done` as soon as it meets these condition
 1. Each criterion [holds](#criteria).
 2. Its children are all `done` or `dropped`.
 3. Its pulls are all `merged` or `closed`.
-4. Its blockers are all over.
-5. If it's a goal, its newest [validation](requirements.md#validations) is a yes.
+4. Each change that it needs is `done` or `dropped`.
+5. Its blockers are all over.
+6. If it's a goal, its newest [validation](requirements.md#validations) is a yes.
 
-A merged pull isn't on the list, and neither is a launch that ended well.
+A merged pull isn't on the list, and neither is a change that's `done` or a launch that ended well.
 
 Dropping is different, because there's no result to judge. It takes a reason, and no open children.
 
@@ -117,13 +119,13 @@ Dropping is different, because there's no result to judge. It takes a reason, an
 
 ## Plan
 
-A plan describes how to do one work item. It covers the code that exists already, the place for new code, the steps, and a test for each criterion. A fix inside one package doesn't need a plan. A new package, dependency, or interface does.
+A plan describes how to do one work item. It covers the code that exists already, the place for new code, the steps, and a test for each criterion. It lists the [pulls](workflows/work-item.md#pulls-of-a-plan) and the [changes](workflows/work-item.md#changes-of-a-plan) that the item needs. A fix inside one package doesn't need a plan. A new package, dependency, or interface does. A change outside a repository needs one as well.
 
 The plan is a record of its own with versions, because it changes separately from the item. Each version says which version of the item it's for, and a [verdict](reviews.md#verdicts) counts for one version only.
 
 ## Progress
 
-A work item doesn't repeat what its pulls already say. Suppose that it has one in review, while another is still a draft and two have merged. Is the item in review? For three of its pulls, that would be wrong. afakt works out the progress from the plan, the [launches](launches.md), the reviews, and the pulls instead. After the merge, the item also shows [where its result is](../release-management/releases.md#work-items-and-releases): the channels that offer it, and the environments where it runs. The item stores only what isn't recorded anywhere else:
+A work item doesn't repeat what its pulls already say. Suppose that it has one in review, while another is still a draft and two have merged. Is the item in review? For three of its pulls, that would be wrong. afakt works out the progress from the plan, the [launches](launches.md), the reviews, the pulls, and the changes instead. After the merge, the item also shows [where its result is](../release-management/releases.md#work-items-and-releases): the channels that offer it, and the environments where it runs. The item stores only what isn't recorded anywhere else:
 
 | State | Meaning |
 | --- | --- |

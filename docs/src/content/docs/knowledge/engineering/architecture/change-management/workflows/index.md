@@ -40,7 +40,7 @@ The workflows keep these rules of the model, and the pages only say how. [Gaps i
 
 ## Who starts what
 
-![A person, an agent, the server, or an integration writes a change. The work service then starts the change workflow. That one starts a review for each version that needs a verdict, and an attempt once the permission is there and it gets the targets. If one of the two workflows asks something, the work service starts the question workflow. It also starts the pull workflow if a step opens a pull. Dashed lines mark everything that these pages don't describe.](./starts.d2)
+![A person, an agent, the server, an integration, or the work item workflow writes a change. The work service then starts the change workflow. That one starts a review for each version that needs a verdict, and an attempt once the permission is there and it gets the targets. If one of the two workflows asks something, the work service starts the question workflow. It also starts the pull workflow if a step opens a pull. Dashed lines mark everything that these pages don't describe.](./starts.d2)
 
 Each kind of start has one starter, as in [work management](../../work-management/workflows/index.md#who-starts-what):
 
@@ -64,6 +64,7 @@ Each kind of start has one starter, as in [work management](../../work-managemen
 | --- | --- |
 | A person | They want something to be different |
 | An agent, whatever its kind of work (proposed) | It needs another agent to do something that isn't code |
+| The [work item workflow](../../work-management/workflows/work-item.md#changes-of-a-plan) | An approved plan contains the change, and the earlier parts of that plan are over |
 | The server | It compares its records with what should be there. An environment lacks [its newest release](../environments.md#environments), for example, or a credential expires soon |
 | An [integration](../../project-management/integrations.md) | A pull with [configuration files](#pulls-with-configuration-files) has merged, and doesn't belong to an attempt |
 
@@ -97,7 +98,9 @@ At most one attempt that's `running` has a target. Any number that ended `halfwa
 | It ends as `succeeded` or `undone` | Each of them is free |
 | It ends as `halfway` | It keeps the ones that it has |
 | The targets of a `halfway` attempt [remain unchanged](attempt.md#after-a-halfway-attempt), and `DropChange` ends the change | They're free |
-| A [separate pull with configuration files](#pulls-with-configuration-files) merges | The target passes from the pull to its change, and then to the attempt |
+| A [separate pull with configuration files](#pulls-with-configuration-files) meets [every other condition](../../work-management/workflows/pull.md#targets-of-configuration-files) for its merge | It gets each of them, or none |
+| afakt takes back its check on that pull, or the pull closes | They're free |
+| That pull merges | The target passes from the pull to its change, and then to the attempt |
 
 **While a `halfway` attempt has a target, only these can work there,** one after the other:
 
@@ -117,7 +120,7 @@ Some of these pulls are the work of an attempt, because one of its steps or ways
 | Does the merge wait for the target? | Yes, for its turn. The pull takes the target as the last condition, right before afakt's check passes | No, because its attempt has the target already |
 | Does it wait for a [hold](../environments.md#holds)? | Yes, unless it's for an incident | No |
 | Does it wait for a pause? | Yes, like every pull | No, and neither does its review. Otherwise, a pause could leave the attempt in the middle (proposed) |
-| What follows `changes-requested`, a failed check, or a conflict? | The pull workflow starts a `fix` | The step has failed. A `fix` would alter what somebody has approved (proposed). If the reason is outside the pull, the forge repeats the check as usual |
+| What follows `changes-requested`, a failed check, a conflict, or a failed merge? | The pull workflow starts a `fix` | The pull workflow [returns the failure](../../work-management/workflows/pull.md#pulls-of-an-attempt), and the step has failed. A `fix` would alter what somebody has approved (proposed). A failed check gets one repeat first, because the reason can be outside the pull |
 | What follows the merge? | A change with one step, which has the target from the beginning | The check of the step. There's no second change |
 
 **A separate pull can lose its target again.** If afakt takes its check back, or the pull closes, the target is free. A change for an incident goes first here too. The pull then leaves the merge queue before it gives the target up. A change that has the target from a merge gives it up as well, as long as its attempt hasn't started.
@@ -227,9 +230,9 @@ The workflows need more than the [change model](../index.md) has today. Each row
 | --- | --- |
 | Which agents [may write a change](#who-writes-a-change)? | Every kind of work, as with work items. The [table of rights](../../work-management/launches.md#rights-of-each-kind) has only two kinds for it. This one gives agents more rights, so it's also an [open question](#open-questions) |
 | Can a work item wait for a change? | Yes. A change can be a blocker of an item, and has a row among the [kinds of wait](../../work-management/waiting.md#kinds-of-wait) |
-| Who writes the changes that an approved [plan](../../work-management/work-items.md#plan) contains? | The work item workflow, which then waits for them as for its pulls |
+| Who writes the changes that an approved [plan](../../work-management/work-items.md#plan) contains? | The work item workflow, [with `OpenChanges`](../../work-management/workflows/work-item.md#changes-of-a-plan). It then waits for them as for its pulls |
 | Who has the target between the merge of [configuration files](../environments.md#configuration-files) and the change for it? | The pull, if it's [a separate one](#pulls-with-configuration-files). A free target without a hold is then one more [condition for its merge](../../work-management/workflows/pull.md#conditions-for-the-merge), and the pull takes the target with it. After the merge, the change has it. For a pull of an attempt, that condition doesn't exist |
-| How does the pull workflow treat a [pull of an attempt](#pulls-with-configuration-files)? | A `fix` never starts for it, and neither the merge nor the review waits for a pause |
+| How does the pull workflow treat a [pull of an attempt](#pulls-with-configuration-files)? | A `fix` [never starts for it](../../work-management/workflows/pull.md#pulls-of-an-attempt), and its failure goes back to the attempt. Neither the merge nor the review waits for a pause |
 | Can [`MayStart`](#agents) leave out the pause? | Yes, for `operate`, and for the review of a pull that belongs to an attempt |
 | What does the integration do [after a merge](#pulls-with-configuration-files) of configuration files? | It writes the change and passes the target on, or only records the merge if the pull belongs to an attempt |
 | What does the [reviewer of a change](../../work-management/workflows/review.md#inputs-for-the-reviewer) get? | The steps, what the targets looked like and who saw it, what else uses them, the results of earlier attempts, the procedure, and who wrote the change |

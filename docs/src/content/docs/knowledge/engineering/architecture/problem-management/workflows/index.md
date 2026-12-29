@@ -46,7 +46,7 @@ The [signs](../problems.md#when-afakt-opens-a-problem) that lead to a call are i
 | Sign | Who calls `AddCase` |
 | --- | --- |
 | An incident | The [workflow for incidents](#what-incidents-have-to-deliver) |
-| A failed launch, check, or merge | The work service, when it stores the failure. For the first one, it only stores what failed. The second one within 90 days, for another subject, opens the problem, with both as cases |
+| A failed launch, check, or merge | The work service, when it stores the failure. For a check on a target branch, it waits until [the repeat](../../work-management/workflows/index.md#a-failed-check-on-a-target-branch) has passed. For the first one, it only stores what failed. The second one within 90 days, for another subject, opens the problem, with both as cases |
 | The same failure again, although its cause has a `defect` | For an incident, its workflow, once it's `restored`. The older `defect` doesn't count as a known cause (proposed). For any other failure, the work service, without waiting for a second one |
 | A failure that a finished work item should have ended | The same |
 | A budget that runs out | The program that works out the objectives |
