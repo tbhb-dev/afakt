@@ -41,11 +41,11 @@ The **MCP gateway** is the part of `afakt server` that gives agents their tools.
 Two agents, one with Claude Code and one with Codex, each read an issue on GitHub and publish a page. For that, the operator first stores the key of a GitHub App, which can read and write in all repositories of `example`. Then they add GitHub's server:
 
 ```sh
-afakt secret create github-app github-tools --url https://api.githubcopilot.com/mcp/
-afakt mcp server create github --url https://api.githubcopilot.com/mcp/ --secret github-tools --limit-by owner,repo
+afakt secret create mcp-github-app github-tools --account example --url https://api.githubcopilot.com/mcp/
+afakt mcp server create github --url https://api.githubcopilot.com/mcp/ --secret github-tools --limit-by owner,repo --tools issue_read,list_issues
 ```
 
-The second command shows the server's tools, and the operator accepts some of them. Because of `--limit-by`, a spec has to say [which repositories](calls.md#limits-on-arguments) its tools may use.
+The second command shows these two tools, and the operator accepts them. Because of `--limit-by`, a spec has to say [which repositories](calls.md#limits-on-arguments) its tools may use.
 
 Now each agent gets a spec. For the other agent, only `harness` and `llmProfile` differ:
 

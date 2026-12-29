@@ -74,12 +74,14 @@ A credential is an ordinary [secret](../secrets/index.md) of one of these new ty
 | --- | --- | --- |
 | `mcp-token` | A token, which goes out as `Authorization: Bearer`, or in the header that `--header` specifies | The operator [rotates](../secrets/rotation.md#rotation-by-a-person) it |
 | `mcp-login` | A sign-in with OAuth, and the address for its renewal | The server renews it |
-| `github-app` | The key of a GitHub App. The server requests a token with it, which works for an hour and never leaves the server in another way | The server requests the next one. The operator rotates the key |
+| `mcp-github-app` | The App's ID, its key, and the account where it's installed. The server requests a token with them, which works for an hour | The server requests the next one. The operator rotates the key |
 
 **The address is part of the stored value.** It goes into the secret store beside the token, with the header's name. The gateway sends a value only if scheme, host, port, path, and query all match. Somebody who can write to the database then can't have the token sent to their own computer, or from `/mcp/readonly` to `/mcp/` on the same host.
 
 - **The gateway needs a [grant](../secrets/access.md#grants) for the value.** Its purpose is `tool-calls` for the calls of a launch through one server, and `tool-list` for listing the tools.
-- **These secrets work only through the gateway.** A list `credentials` is going to join the workload spec, for secrets that afakt's proxy adds to a workload's requests. The server [refuses](../../../../../../requirements/server/tool-credential-only-gateway.yaml) an `mcp-token` or `mcp-login` there. Otherwise, a workload could use one past its grants and records.
+- **These secrets work only through the gateway.** A list `credentials` is going to join the workload spec, for secrets that afakt's proxy adds to a workload's requests. The server [refuses](../../../../../../requirements/server/tool-credential-only-gateway.yaml) all secrets from this table there. Otherwise, a workload could use one past its grants and records.
+- **An App for tools is an App of its own.** Reading and pushing with Git need fewer rights, and the credentials for them have the type `github-app` of RFC 0009. If both shared a type, a workload's spec could use the App for tools past the gateway.
+- **A GitHub App needs `--limit-by`.** Without it, `afakt mcp server create` fails. An operator who wants no limits says so with `--no-limits`.
 - **To check a new credential,** its provider lists the server's tools with it. The same deny list as for calls applies, and the check follows no redirect.
 - **All agents share the credential.** The other server sees one account, and only afakt's records tell which agent called. A credential can have more rights than each single agent, as on GitHub. The gateway then [limits the tools and their arguments](calls.md#limits-on-arguments).
 - **The gateway never puts a credential into an answer.** It doesn't search the answers of a server for one either, [as with models](../workloads/network-credentials.md#the-answer).

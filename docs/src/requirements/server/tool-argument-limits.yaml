@@ -26,3 +26,7 @@ x-afakt-verification:
     method: test
     level: part
     shows: Without limits, a spec that lists a tool of such a server gets `400`, and there's no new agent.
+  other-argument:
+    method: test
+    level: part
+    shows: Before the operator accepts a tool, the list shows each argument that has no limit, such as an ID. When the tool gets another one, agents keep the old version until the operator accepts it.
