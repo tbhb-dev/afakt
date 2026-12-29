@@ -7,6 +7,8 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -62,9 +64,10 @@ func Workloads(t *testing.T, store records.Store, database *sql.DB, postgres boo
 	must(t, insert("2", other, "build"))
 	must(t, insert("3", defaultProject, ""))
 	must(t, insert("4", defaultProject, ""))
+	checkStarts(t, store, database, key, other)
 
 	for _, number := range []string{"2", "9"} {
-		_, err = store.ReadWorkload(ctx, defaultProject, workloadPrefix+number)
+		_, err = store.ReadWorkload.Record(ctx, defaultProject, workloadPrefix+number)
 		wantError(t, err, workload.ErrNotFound)
 	}
 
@@ -108,7 +111,7 @@ func checkLiveStates(t *testing.T, store records.Store, database *sql.DB, first 
 		_, err := database.ExecContext(run.Context(), change, state, first)
 		expect(run, "state", err, nil)
 
-		got, err := store.ReadWorkload(run.Context(), defaultProject, workloadPrefix+"1")
+		got, err := store.ReadWorkload.Record(run.Context(), defaultProject, workloadPrefix+"1")
 		expect(run, "read", err, nil)
 		expectSame(run, "state", got.State == state, got.State, state)
 	})
@@ -145,10 +148,114 @@ func finishWorkload(t *testing.T, store records.Store, database *sql.DB, first s
 		TerminationRequestedAt: start.Add(requested), TerminatedAt: start.Add(ended),
 		EndedAt: start.Add(ended), Revision: revision,
 	}
-	got, err := store.ReadWorkload(ctx, defaultProject, want.ID)
+	got, err := store.ReadWorkload.Record(ctx, defaultProject, want.ID)
 	must(t, err)
 
 	if got != want {
 		t.Errorf("got %+v, want %+v", got, want)
 	}
+}
+
+const (
+	startPrefix = "workload_start_01kc000000e00800000000000"
+	digest      = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+)
+
+// InsertStart takes IDs in the database's spelling, like InsertWorkload.
+func InsertStart(ctx context.Context, db *sql.DB, id, parent, request, command string) error {
+	const insert = `INSERT INTO workload_starts
+		(id, workload_id, project_id, request_key, request_digest, created_at,
+		queued_at, command, is_exclusive, state, revision)
+		SELECT $1, id, project_id, $3, $4, '2026-12-01T01:00:00.000000Z',
+		'2026-12-01T00:00:00.000000Z', $5, false, 'waiting', 1 FROM workloads WHERE id=$2`
+
+	_, err := db.ExecContext(ctx, insert, id, parent, request, digest, command)
+
+	return errors.Join(err)
+}
+
+func checkStarts(
+	t *testing.T, store records.Store, db *sql.DB, key func(string, string) string, other string,
+) {
+	t.Helper()
+
+	const parent, first = workloadPrefix + "1", startPrefix + "1"
+
+	ctx := t.Context()
+	insert := func(id, number, request string) error {
+		return InsertStart(ctx, db, key("workload_start", startPrefix+id),
+			key("workload", workloadPrefix+number), request, `["true"]`)
+	}
+	must(t, insert("1", "1", "build"))
+
+	for _, ids := range [][3]string{
+		{defaultProject, parent, startPrefix + "9"},
+		{defaultProject, workloadPrefix + "3", first},
+		{other, parent, first},
+	} {
+		_, err := store.ReadWorkload.Start(ctx, ids[0], ids[1], ids[2])
+		wantError(t, err, workload.ErrNotFound)
+	}
+
+	duplicate := "workload_starts.project_id, workload_starts.request_key"
+	if key("workload", parent) != parent {
+		duplicate = "workload_starts_project_id_request_key_key"
+	}
+
+	checkRefusal(t, insert("2", "3", "build"), duplicate)
+	checkOpenStarts(t, db, func() error { return insert("2", "1", "again") })
+	execute(t, db, `UPDATE workload_starts SET state='ended', ended_at=created_at,
+		is_exclusive=true, exclusive_text='busy', active_deadline=3600000000000, revision=2`)
+	checkRefusal(t, insert("2", "3", "build"), duplicate)
+	must(t, insert("2", "1", "again"))
+	must(t, insert("3", "2", "build"))
+	must(t, insert("4", "3", "test"))
+
+	age := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	want := workload.Start{
+		ID: first, WorkloadID: parent, ProjectID: defaultProject, RequestKey: "build",
+		RequestDigest: digest, CreatedAt: age.Add(time.Hour), Age: age, Command: `["true"]`,
+		ActiveDeadline: time.Hour, Exclusive: true, ExclusiveText: new("busy"),
+		State: workload.StartEnded, EndedAt: age.Add(time.Hour), Revision: 2,
+	}
+	for _, id := range []string{first, startPrefix + "2"} {
+		got, err := store.ReadWorkload.Start(ctx, defaultProject, parent, id)
+		must(t, err)
+
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("got %+v, want %+v", got, want)
+		}
+
+		want.ID, want.RequestKey, want.State = startPrefix+"2", "again", workload.StartWaiting
+		want.Exclusive, want.ExclusiveText, want.ActiveDeadline = false, nil, 0
+		want.EndedAt, want.Revision = time.Time{}, 1
+	}
+}
+
+func checkOpenStarts(t *testing.T, db *sql.DB, second func() error) {
+	t.Helper()
+
+	const change = "UPDATE workload_starts SET state=$1"
+
+	for _, state := range []string{"idle", "ended"} {
+		_, err := db.ExecContext(t.Context(), change, state)
+		checkRefusal(t, err, "workload_starts_state")
+	}
+
+	open := []workload.StartState{
+		workload.StartHeld, workload.StartWaiting, workload.StartReserved,
+		workload.StartWithdrawn, workload.StartClaimed,
+	}
+
+	rapid.Check(t, func(run *rapid.T) {
+		for _, state := range rapid.Permutation(open).Draw(run, "order") {
+			_, err := db.ExecContext(run.Context(), change, state)
+			expect(run, "change state", err, nil)
+
+			err = second()
+			if err == nil || !strings.Contains(err.Error(), "workload_id") {
+				run.Fatalf("second open start in %s: %v", state, err)
+			}
+		}
+	})
 }

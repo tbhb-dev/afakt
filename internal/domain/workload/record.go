@@ -42,3 +42,30 @@ const (
 
 // ErrNotFound also covers a workload outside the caller's project.
 const ErrNotFound Error = "no such workload"
+
+// Start records one use of a workload. Command is private JSON until the API
+// checks it. A zero deadline or end time means it hasn't been set.
+type Start struct {
+	ID, WorkloadID, ProjectID string
+	RequestKey, RequestDigest string
+	CreatedAt, Age            time.Time
+	Command                   string
+	ActiveDeadline            time.Duration
+	Exclusive                 bool
+	ExclusiveText             *string
+	State                     StartState
+	EndedAt                   time.Time
+	Revision                  uint64
+}
+
+// StartState describes one start. Only StartEnded allows a new start.
+type StartState string
+
+const (
+	StartHeld      StartState = "held"
+	StartWaiting   StartState = "waiting"
+	StartReserved  StartState = "reserved"
+	StartWithdrawn StartState = "withdrawn"
+	StartClaimed   StartState = "claimed"
+	StartEnded     StartState = "ended"
+)
