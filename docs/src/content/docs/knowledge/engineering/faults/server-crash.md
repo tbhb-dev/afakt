@@ -23,7 +23,7 @@ x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
   can-cause: [socket-left-behind.md, restart-during-create.md, server-away-during-request.md, secret-create-interrupted.md, agent-result-lost.md]
 x-afakt-code:
-  - file: internal/bootstrap/server/run.go
+  - file: internal/bootstrap/server/server.go
     names: [runServer]
   - file: internal/adapter/outbound/temporalserver/server.go
     names: [Start]

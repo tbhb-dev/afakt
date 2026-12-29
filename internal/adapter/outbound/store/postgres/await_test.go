@@ -271,3 +271,18 @@ func checkUnlocked(t *testing.T, database *sql.DB) {
 		t.Fatalf("got %d advisory locks, %v: want none", locks, err)
 	}
 }
+
+// A database that refuses the connection fails the lock with the settings that name it.
+func TestDirectUnreachable(t *testing.T) {
+	t.Parallel()
+
+	direct := postgres.Direct{
+		DirectURL: "", URL: "postgres://127.0.0.1:1/db", PasswordFile: "",
+		Log: slog.New(slog.DiscardHandler),
+	}
+
+	lock, _, err := direct.Acquire(t.Context())
+	if lock != nil || err == nil || !strings.Contains(err.Error(), "AFAKT_POSTGRES_URL") {
+		t.Errorf("a database that refuses: %v, %v", lock, err)
+	}
+}

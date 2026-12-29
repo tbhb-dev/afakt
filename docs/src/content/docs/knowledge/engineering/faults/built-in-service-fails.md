@@ -19,7 +19,7 @@ x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
   can-cause: [agent-result-lost.md, agent-launch-unacknowledged.md]
 x-afakt-code:
-  - file: internal/bootstrap/server/run.go
+  - file: internal/bootstrap/server/server.go
     names: [runServer]
   - file: internal/adapter/inbound/httpapi/health.go
     names: [RegisterAPI, Health, Enable]
