@@ -44,7 +44,7 @@ This page lists what the [release workflow](index.md) calls, what it waits for, 
 | It waits for | Ends with | Limit |
 | --- | --- | --- |
 | A check of a commit | A wake after its result | 1 hour |
-| A repair | A wake after its merge, or after its `defect` is `done` | None, because its `defect` has limits of its own |
+| A repair | A wake after its merge, and another once its `defect` is `done` or waits only for a release or an environment | None, because its `defect` has limits of its own |
 | The build | A wake from the integration | 1 hour |
 | The agent for `notes` | The launch's result | The launch's own time limit |
 | A verdict on the release | The end of the review workflow | 1 hour, or 1 day for a person |

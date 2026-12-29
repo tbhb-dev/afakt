@@ -76,7 +76,7 @@ These pages have the rest:
 | `asking` | An answer is there | `fixing` | Starts a `fix` with the question and the answer among its inputs. The count of fixes starts again |
 | Any | The forge has merged it, and the approval of its head counts | `merged` | Runs `CompareMerge`, cancels a fix that runs, and ends |
 | Any | The forge has merged it without an approval that counts | `reviewing-merged` | Runs `CompareMerge`, and cancels a fix that runs. If this head has neither an open review nor a verdict that counts, opens a review without waiting for the checks |
-| `reviewing-merged` | The verdict is there | `merged` | Runs `OpenDefect` if a finding blocks, and ends. For a [release](../../../release-management/workflows/release/build-and-notes.md#proof-for-the-commits), the pull then counts as judged once that `defect` is `done` |
+| `reviewing-merged` | The verdict is there | `merged` | Runs `OpenDefect` if a finding blocks, and ends. For a [release](../../../release-management/workflows/release/build-and-notes.md#proof-for-the-commits), the pull then counts as judged once that `defect` is `done`, or its repair has merged and only criteria about a release or an environment are still open |
 | Any | The pull closes on the forge | `closed` | Cancels the review or the fix that runs, and ends |
 
 **A pull of an attempt [never goes to `fixing`](#pulls-of-an-attempt).**
