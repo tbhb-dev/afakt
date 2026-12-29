@@ -108,20 +108,25 @@ func (l logged) Handle(_ context.Context, record slog.Record) error {
 
 func (logged) Enabled(context.Context, slog.Level) bool { return true }
 
-// status returns the status of the answer to a GET of address.
+// status returns the status of the answer to a GET of address. Each request has a
+// connection of its own, because a spare one would hold up the end of the server.
 func status(ctx context.Context, t *testing.T, address string) int {
 	t.Helper()
 
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
-	if err != nil {
+	if err != nil || request == nil {
 		t.Fatal(err)
+
+		return 0 // for nilaway, which doesn't see that Fatal ends the test
 	}
+
+	request.Close = true
 
 	answer, err := http.DefaultClient.Do(request)
 	if err != nil || answer == nil {
 		t.Fatal(err)
 
-		return 0 // for nilaway, which doesn't see that Fatal ends the test
+		return 0 // for nilaway, as above
 	}
 
 	_ = answer.Body.Close()
