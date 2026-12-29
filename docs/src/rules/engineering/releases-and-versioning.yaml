@@ -81,12 +81,12 @@ x-afakt-rules:
         shows: The oldest releases of a package over 20 GB go until the rest fit, the newest ten stay, and a failed manifest read takes nothing from its package.
   releases-and-versioning-013:
     level: must
-    rule: Keep the images that each base and VM image package keeps in the registry within 20 GB of blobs, and keep every pinned image and the newest one whatever their size.
-    reason: A limit on age alone doesn't bound the disk space that images take.
+    rule: Cap each base and VM image package at 20 GB of image blobs, without ever taking a pinned image, or the newest one for its size.
+    reason: Age alone lets builds younger than the limit grow a package without bound.
     verification:
       - method: test
         program: //ci/release:prune_bases_test
-        shows: The oldest unpinned images of a package over 20 GB go with their manifests until the rest fit, pinned and newest images stay, a package that's still over is reported, and a failed manifest read takes nothing.
+        shows: The oldest unpinned images of a package over 20 GB go with their manifests until the rest fit, pinned and newest images stay, the cleanup reports a package that's still over, and a failed manifest read takes nothing.
 x-afakt-retired-rules:
   - releases-and-versioning-006
   - releases-and-versioning-007
