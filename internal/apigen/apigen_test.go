@@ -157,7 +157,7 @@ func TestFieldNames(t *testing.T) {
 	for folder, names := range map[string]struct{ allowed, refused []string }{
 		"server/v1": {
 			[]string{"id", "exitCode", "timeLimitSeconds", "sha256Digest", "launchID", "secretIDs", "idle", "isIdle"},
-			[]string{"exit_code", "_meta", "ExitCode", "launchID", "secretIds", "workloadIdAt"},
+			[]string{"exit_code", "_meta", "ExitCode", "launchId", "secretIds", "workloadIdAt"},
 		},
 		"guest/v1": {[]string{"id", "exit_code", "_meta"}, []string{"exitCode"}},
 	} {
