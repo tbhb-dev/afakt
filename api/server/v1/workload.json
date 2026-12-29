@@ -63,17 +63,34 @@
       "items": {"type": "string", "maxLength": 65536}
     },
     "WorkloadStart": {
-      "description": "The command, time limit and exclusive use for one start of a workload.",
+      "description": "One start of a workload: what it runs, its state and what became of it.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "workload_id", "created_at", "command", "exclusive"],
+      "required": ["id", "workload_id", "created_at", "command", "exclusive", "state"],
       "properties": {
         "id": {"description": "The ID of this start.", "type": "string", "maxLength": 41, "pattern": "^workload_start_[0-7][0-9a-hjkmnp-tv-z]{25}$"},
         "workload_id": {"description": "The ID of its workload.", "type": "string", "maxLength": 35, "pattern": "^workload_[0-7][0-9a-hjkmnp-tv-z]{25}$"},
         "created_at": {"description": "When the server recorded the start, in RFC 3339.", "type": "string", "maxLength": 32},
         "command": {"$ref": "#/$defs/WorkloadCommand"},
-        "active_deadline": {"description": "How long the command may run from the worker's claim, for example 1h.", "type": "string", "maxLength": 32},
+        "active_deadline": {"description": "How long the command may run from the worker's claim, for example 1h30m.", "type": "string", "maxLength": 32},
         "exclusive": {"description": "Whether one launcher uses the workload alone.", "type": "boolean"},
+        "state": {
+          "description": "Where the start is. Only ended is final.",
+          "type": "string",
+          "enum": ["held", "waiting", "reserved", "withdrawn", "claimed", "ended"]
+        },
+        "worker_id": {"description": "The worker of the reservation, once there is one.", "type": "string", "maxLength": 33, "pattern": "^worker_[0-7][0-9a-hjkmnp-tv-z]{25}$"},
+        "reservation": {"description": "The number of the reservation, once there is one.", "type": "integer", "minimum": 1, "maximum": 9007199254740991},
+        "reserved_at": {"description": "When the worker got the reservation, in RFC 3339, once there is one.", "type": "string", "maxLength": 32},
+        "claimed_at": {"description": "When the worker claimed the start, in RFC 3339, after a claim.", "type": "string", "maxLength": 32},
+        "started_at": {"description": "When the main process started, in RFC 3339, once it has.", "type": "string", "maxLength": 32},
+        "finished_at": {"description": "When the main process ended, in RFC 3339, once it has.", "type": "string", "maxLength": 32},
+        "ended_at": {"description": "When the start ended, in RFC 3339, on an ended start.", "type": "string", "maxLength": 32},
+        "stop_requested_at": {"description": "When someone asked to stop the start, in RFC 3339, after such a request.", "type": "string", "maxLength": 32},
+        "stop_reason": {"description": "Why the start has to stop, after a request to stop it.", "type": "string", "maxLength": 63, "pattern": "^[a-z]+(-[a-z]+)*$"},
+        "outcome": {"description": "How the start ended, once that's known.", "type": "string", "enum": ["succeeded", "failed", "stopped", "lost"]},
+        "reason": {"description": "Why the outcome is what it is, when a reason came with it.", "type": "string", "maxLength": 63, "pattern": "^[a-z]+(-[a-z]+)*$"},
+        "exit_code": {"description": "The exit status of the main process, when it came with the outcome.", "type": "integer", "minimum": 0, "maximum": 255},
         "exclusive_text": {"description": "Why the launcher needs the workload to itself.", "type": "string", "maxLength": 1024}
       }
     }

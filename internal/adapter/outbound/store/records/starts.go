@@ -27,19 +27,20 @@ func (s workloadReader) Start(
 	}
 
 	const query = `SELECT request_key, request_digest, created_at, queued_at, command,
-		active_deadline, is_exclusive, exclusive_text, state, ended_at, revision
+		active_deadline, is_exclusive, exclusive_text, state, revision, ` + startStatusColumns + `
 		FROM workload_starts WHERE project_id=$1 AND workload_id=$2 AND id=$3`
 
 	var (
-		start               workload.Start
-		created, age, ended storedTime
-		deadline            sql.NullInt64
+		start        workload.Start
+		created, age storedTime
+		deadline     sql.NullInt64
+		status       startStatus
 	)
 
-	err = s.db.QueryRowContext(ctx, query, project, parent, key).Scan(
+	err = s.db.QueryRowContext(ctx, query, project, parent, key).Scan(append([]any{
 		&start.RequestKey, &start.RequestDigest, &created, &age, &start.Command,
-		&deadline, &start.Exclusive, &start.ExclusiveText, &start.State, &ended, &start.Revision,
-	)
+		&deadline, &start.Exclusive, &start.ExclusiveText, &start.State, &start.Revision,
+	}, status.targets()...)...)
 	if errors.Is(err, sql.ErrNoRows) {
 		return workload.Start{}, workload.ErrNotFound
 	}
@@ -51,8 +52,8 @@ func (s workloadReader) Start(
 	start.ID, keyErr = s.publicID("workload_start", key)
 	start.WorkloadID, parentErr = s.publicID("workload", parent)
 	start.ProjectID, projectErr = s.publicID("project", project)
-	start.CreatedAt, start.Age, start.EndedAt = created.Time, age.Time, ended.Time
+	start.CreatedAt, start.Age = created.Time, age.Time
 	start.ActiveDeadline = time.Duration(deadline.Int64)
 
-	return start, errors.Join(keyErr, parentErr, projectErr)
+	return start, errors.Join(keyErr, parentErr, projectErr, status.apply(&start, s.publicID))
 }

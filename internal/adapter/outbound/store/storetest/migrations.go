@@ -13,7 +13,7 @@ import (
 	"testing"
 )
 
-const latestMigration = 22
+const latestMigration = 23
 
 const defaultProject = "project_01kc000000e008000000000001"
 

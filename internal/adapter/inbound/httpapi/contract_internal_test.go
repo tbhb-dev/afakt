@@ -164,6 +164,7 @@ func (ask workloadFixture) Start(
 
 	start.RequestKey, start.RequestDigest = "private-key", "private-digest"
 	start.ID, start.WorkloadID = identifier, parent
+	start.State = workload.StartWaiting
 
 	start.Command = cmp.Or(ask.command, `["true"]`)
 	if ask.command == "" {
