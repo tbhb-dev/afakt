@@ -1,0 +1,24 @@
+---
+type: Requirement
+tags:
+  - work
+x-afakt-id: 01maz17f17fs28mc8tn09wr2fd
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: the time for an incident runs out before the product works again
+  system: work service
+  shall: tell the operator once, with what has happened so far
+x-afakt-reason: After a while, another try by an agent costs users more than a call to the operator.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/asked-only-when-needed.yaml"
+    - "../../../needs/see-whats-going-on.yaml"
+x-afakt-verification:
+  one-message:
+    method: test
+    level: part
+    shows: One incident has three alarms, and its time runs out. The operator gets one message.
+  right-now:
+    method: test
+    level: part
+    shows: An incident has the level `now`. The operator gets the message while the first agent starts.

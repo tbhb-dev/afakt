@@ -2,7 +2,7 @@
 type: Term
 title: work item
 x-afakt-id: 01maxde8e6f5mbjmpbq6aznq21
-description: Something that somebody wants done, with the reason and the criteria that show when it's finished.
+description: One result that a project should deliver, with the reason and the criteria that show when it's finished.
 x-afakt-term-status: draft
 tags: [work]
 generated:

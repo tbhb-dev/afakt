@@ -7,6 +7,7 @@ caller: Caller
 
 server: afakt server {
   api: API server
+  workflow: Another workflow, such as a build
   dispatcher: Agent dispatcher
   scheduler: Scheduler
   db: Waiting list, workers, reservations {shape: cylinder}
@@ -21,6 +22,7 @@ host: Worker host {
 
 caller -> server.api: what the workload needs
 server.api -> server.dispatcher: start the workflow
+server.workflow <-> server.dispatcher: start as a child, get the result
 server.dispatcher -> server.db: wait for a place
 server.scheduler <-> server.db: filter, rank, reserve
 server.dispatcher -> temporal: start the launcher

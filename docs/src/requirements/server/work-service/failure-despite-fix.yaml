@@ -1,0 +1,23 @@
+---
+type: Requirement
+tags:
+  - work
+x-afakt-id: 01maz17f2pf2jrrqzesd5yc36v
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: a new case belongs to a solved problem and comes from a place with the fix
+  system: work service
+  shall: open the problem again
+x-afakt-reason: The explanation was wrong or had a gap, so other fixes that build on it may be wrong too.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/learn-and-improve.yaml"
+x-afakt-verification:
+  with-the-fix:
+    method: test
+    level: part
+    shows: The case comes from a deployment with the fix. The problem is `open`, and its explanation counts as out of date.
+  old-version:
+    method: test
+    level: part
+    shows: The case comes from a version of a library without the fix. The problem stays `solved`, and shows the case.

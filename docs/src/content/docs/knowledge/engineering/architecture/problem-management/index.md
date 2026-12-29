@@ -32,7 +32,7 @@ These pages describe a planned design without any code yet. It's the same for ev
 
 ## Why it isn't a work item
 
-A work item says what somebody wants. But a problem says what's true, even if nobody works on it. They also differ in these points:
+A work item says what should be different. But a problem says what's true, even if nobody works on it. They also differ in these points:
 
 - **How it starts:** nobody can work on an item before it has an [intent and approved criteria](../work-management/work-items.md#parts-of-a-work-item). A problem starts when nobody knows what to do.
 - **How it ends:** an item is `done` or `dropped`. A problem can also still exist, because somebody has decided to live with it.
@@ -64,6 +64,15 @@ Other pages describe the records with dashed lines.
 6. From the explanation, afakt makes a work item that deletes old images after each deployment. Another warns before the disk is full, which helps the next time. Only the first has to be `done` before the problem can end.
 7. Now the fix is `done` and deployed. Before it, there seemed to be a failure each week. That makes a watch of three weeks. In that time, the number of images stays the same after every deployment.
 8. The problem is `solved`. If the disk is full again a month later, it opens again, with everything that afakt already knows.
+
+## afakt's own requirements
+
+These drafts have the promises that matter most:
+
+- [An unknown cause gets a problem](../../../../../../requirements/server/work-service/problem-for-unknown-cause.yaml)
+- [Evidence ends a problem](../../../../../../requirements/server/work-service/solved-by-evidence.yaml)
+- [A failure despite the fix opens it again](../../../../../../requirements/server/work-service/failure-despite-fix.yaml)
+- [The operator accepts severe problems](../../../../../../requirements/server/work-service/accept-severe-problem.yaml)
 
 ## Settled points
 
