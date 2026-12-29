@@ -19,7 +19,6 @@ service: Work service {
   class: other
 }
 problem: Problem
-data: Case data
 review: Review {
   class: other
 }
@@ -33,7 +32,6 @@ question: Question {
   class: other
 }
 
-service -> data: "a failure needs\nits data kept"
 service -> problem: "problem opens"
 problem -> review: "explanation, or\nproposal to accept"
 service -> item: "the problem workflow\nwrites a fix"

@@ -105,7 +105,13 @@ The [reasons](../problems.md#when-somebody-looks-into-it) are in the model. Thes
 
 **One investigation covers the open problems in the same place,** if their cause isn't known. The oldest of them gets the turn, and the others are its inputs. That uses up their reasons too.
 
-**Its inputs are references** to the cases with their [copies](case-data.md), the timelines, earlier explanations with their findings, and the workarounds. The agent gets the data without what looks like a secret, and [its network](../causes.md#an-investigation) allows only its model and afakt's own tools.
+**Its inputs are references** to the cases, the timelines, earlier explanations with their findings, and the workarounds. For the data of a case, the agent gets what's still there:
+
+- what the incident workflow [saved before a step](index.md#what-incidents-have-to-deliver),
+- the [result of a launch](../../../../../../../requirements/server/result-without-worker.yaml),
+- the logs and measurements that the product, or the forge for a check or a merge, hasn't deleted yet.
+
+The rest is gone, and the explanation says which data was missing. A way to keep more of the data is still [a gap](index.md#gaps-in-the-model). As the page about [investigations](../causes.md#an-investigation) proposes, the agent never gets what looks like a secret, and its network allows only its model and afakt's own tools.
 
 ### The turn
 
@@ -292,7 +298,7 @@ After a limit, afakt tells somebody, and the wait goes on. Only the first and th
 
 ## Pause, cancel, and failure
 
-The [overview](index.md#pauses-stops-and-cancellation) has the rules for both workflows. For this one:
+The [overview](index.md#pauses-stops-and-cancellation) has the rules. These come on top:
 
 - **During a pause,** the count of the watch goes on, because it only reads. The problem isn't `solved` before the pause is over.
 - **After a cancellation of the agent,** the workflow waits until it has stopped, and then gives the turn back.
