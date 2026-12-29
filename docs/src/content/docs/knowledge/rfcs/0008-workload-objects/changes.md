@@ -8,7 +8,7 @@ generated:
   at: "2026-12-29T16:31:28Z"
 x-afakt-relations: {part-of: [index.md]}
 tags: [workloads, agents, workspaces]
-sidebar: {label: After approval, order: 7}
+sidebar: {label: After approval, order: 8}
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -38,6 +38,7 @@ All paths are under `engineering/architecture/`, with their diagrams.
 | `agents/spec/`, all pages | `AgentProfileSpec`, the routes, launches, and `carryOver` for a conversation |
 | `agents/workflows/agent-dispatcher.md` | Tasks and conversations, and continuations |
 | `05-building-block-view.md`, `06-runtime-view.md`, `08-crosscutting-concepts.md`, `09-architecture-decisions.md`, `10-quality-requirements.md`, `11-risks-and-technical-debt.md` | The words for workload states, launches, and fencing tokens, and the new risks |
+| `work-management/workflows/build/`, `work-management/pulls.md` | The [stages](snapshots.md#the-build-workflow) in place of `committing` and `pushing`, and no more open question about checks before the push |
 | `work-management/workflows/`, `audit/claims.md`, `alarms/faults-without-alarm.md` | Names of the routes, phases, and faults |
 
 Fault pages with `start`, `stop`, suspend, resume, or a lost workload follow the pages above. New ones cover saved memory that a worker can't restore, a missing key for it, an incomplete set of disks, a harness that can't read its conversation, and a task that has used up its continuations. The [minimal supervisor environment](../../engineering/security/controls/minimal-supervisor-environment.md) control may need the same words.
@@ -83,6 +84,8 @@ afakt needs new requirements for these:
 - A changed harness gets what every harness before it left behind, as `carryOver` says.
 - A removed credential stops working under the running instance.
 - A task continues once after a crash, and a conversation waits.
+- A snapshot never changes, and has the files of one moment on every disk.
+- A workload for an agent gets only `/workspace` from a snapshot.
 - Only the operator or the creator changes a conversation's profile, and grants no more than they have.
 
 ## Terms
@@ -95,4 +98,4 @@ afakt needs new requirements for these:
 | `workspace-suspension`, `workspace-resume`, `auto-suspend-delay`, `hydration` | The workload's storage and an idle conversation |
 | `warm-pool`, `workload-runner`, `workload-dispatcher` | One instance |
 | `carry-over` | For a conversation whose harness restarts |
-| New | `workload instance`, `workload template`, `agent task`, `agent conversation`, `disks version`, `saved memory`, `retention` |
+| New | `workload instance`, `workload template`, `agent task`, `agent conversation`, `disks version`, `saved memory`, `retention`, `workload snapshot` |

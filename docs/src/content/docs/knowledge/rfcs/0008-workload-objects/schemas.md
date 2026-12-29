@@ -8,7 +8,7 @@ generated:
   at: "2026-12-29T16:31:28Z"
 x-afakt-relations: {part-of: [index.md]}
 tags: [workloads, agents]
-sidebar: {order: 5}
+sidebar: {order: 6}
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -20,7 +20,7 @@ The site doesn't publish JSON files. Open them in the repository, where the fold
 
 | File | Definitions |
 | --- | --- |
-| `schema/workload.json` | `ObjectMeta`, `ObjectRef`, `Condition`, `Workload`, `WorkloadSpec`, `WorkspaceRef`, `WorkloadStatus`, `Container`, `WorkloadInstance`, `WorkloadInstanceSpec`, `WorkloadInstanceStatus`, `WorkloadTemplate`, `WorkloadList`, `WorkloadInstanceList` |
+| `schema/workload.json` | `ObjectMeta`, `ObjectRef`, `Condition`, `Workload`, `WorkloadSpec`, `WorkspaceRef`, `WorkloadStatus`, `Container`, `WorkloadInstance`, `WorkloadInstanceSpec`, `WorkloadInstanceStatus`, `WorkloadTemplate`, `WorkloadSnapshot`, `WorkloadSnapshotSpec`, `WorkloadSnapshotStatus`, `WorkloadList`, `WorkloadInstanceList`, `WorkloadSnapshotList` |
 | `schema/agents.json` | `AgentProfile`, `AgentProfileSpec`, `AgentTask`, `AgentTaskSpec`, `AgentTaskStatus`, `AgentConversation`, `AgentConversationSpec`, `AgentConversationStatus`, `AgentStatus`, `AgentMessage`, and the lists |
 
 An example validates against the definition in its row.
@@ -32,6 +32,8 @@ An example validates against the definition in its row.
 | `examples/workload-template.json` | `WorkloadTemplate` |
 | `examples/workload-list.json` | `WorkloadList` |
 | `examples/workload-instance-list.json` | `WorkloadInstanceList` |
+| `examples/workload-snapshot.json` | `WorkloadSnapshot` |
+| `examples/workload-snapshot-list.json` | `WorkloadSnapshotList` |
 | `examples/agent-profile.json` | `AgentProfile` |
 | `examples/agent-task.json` | `AgentTask` |
 | `examples/agent-conversation.json` | `AgentConversation` |
@@ -46,5 +48,6 @@ Some fields are open objects here: disks, volumes, mounts, `files`, `credentials
 The server also checks rules that the schemas can't express:
 
 - A creation has one of `agent.profile` and `agent.spec`, never both.
+- A workload's spec can't have both `fromSnapshot` and `workspace`.
 - Callers can't set `status`, `id`, `generation`, `owner`, or `parent`.
 - A workload's spec changes only as [the table of fields](workloads.md#effect-of-a-change) allows.

@@ -8,7 +8,7 @@ generated:
   at: "2026-12-29T16:31:28Z"
 x-afakt-relations: {part-of: [index.md]}
 tags: [workloads, agents, workspaces]
-sidebar: {order: 8}
+sidebar: {order: 9}
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -25,6 +25,7 @@ This RFC promises none of these. Each needs a trial first.
 | A session whose machine stops in a turn | A scripted agent's session loaded again in a new machine | No real harness |
 | Park and resume | With Claude Code, changes to the root filesystem and the conversation came back in 5 of 5 resumes after clean stops, on Firecracker, vz, and Hyper-V. Disks also moved between Firecracker and Hyper-V | Clean stops only, without Cloud Hypervisor, a container, or containerd |
 | A set of disks | A fenced save of more than one writable disk, with the list published last, kept them consistent | One machine, a store in local files, and no afakt disks |
+| Copies of a disk that share data | On XFS, a copy of a 4 GiB disk took 8 ms. Freezing the guest and finding what had changed took 0.23 s. On `ext4`, 1 GB took 0.7 s to copy | One measurement of each, and no two disks as one set |
 | Saved memory | One hypervisor restored a small machine's memory, with a marker in it | Firecracker only, which afakt doesn't use |
 
 ## What's open
@@ -43,3 +44,6 @@ This RFC promises none of these. Each needs a trial first.
 | Start Docker on kept data in a new machine | Docker's data coming back |
 | Measure the stored copies of disks with images and build caches in them | The cost of storing after every instance, and the [times for deletion](storage.md#deletion-by-age) |
 | Attach a kept root filesystem to a warm machine after its boot | A warm machine for the next instance |
+| Freeze a running guest, copy all its disks, and let it go on. Start two machines from the copy, on each hypervisor, and measure from the end of the turn to the first command | Snapshots on that hypervisor |
+| Run a whole build once, with a maker's signed commit, the hooks in a second workload, and the push from a third | The [stages](snapshots.md#the-build-workflow) of the build workflow |
+| Upload a snapshot while its workloads run | Whether the upload slows them |

@@ -22,9 +22,9 @@ The [workspace designs](../../engineering/architecture/workspaces/index.md) give
 
 | Storage | Belongs to | Leaves the workload |
 | --- | --- | --- |
-| Root filesystem of each container, with `/tmp` and `/var/tmp` | Workload | Never |
-| Home folder | Workload | Never |
-| Other volumes on a disk, and data of add-ons | Workload | Never |
+| Root filesystem of each container, with `/tmp` and `/var/tmp` | Workload | Only as a copy, in a [snapshot](snapshots.md) |
+| Home folder | Workload | The same |
+| Other volumes on a disk, and data of add-ons | Workload | The same |
 | The project's files in `/workspace` | A workspace | With the workspace |
 | Volumes in memory, and [saved memory](workloads.md#idle-conversations) | The instance | With the instance |
 
@@ -63,13 +63,14 @@ Disks fill up when nobody deletes old work. The operator wants afakt to delete b
 | Disks of a finished workload | Its end | 7 days | `retention.finishedDisks` |
 | Disks of an idle conversation | The end of its last turn | 30 days | `retention.conversationDisks` |
 | A free workspace | The moment that it became free, or its last use | 30 days | `retention.workspaces` |
+| A snapshot | Its creation, or the last start from it | 7 days. A workflow deletes its own earlier | `retention.snapshots` |
 | Output of a container | The end of its instance | 30 days | `retention.output` |
 | Results, patches, transcripts, and the records of all objects | | Until somebody deletes the task, conversation, or workload | None |
 
 - **These are settings of the server,** each a duration or `forever`.
 - **`retention` in the spec sets another time** for the stored disks of one workload, and for the workspace that it lets go. Callers give it in the template, and can change it later. With `forever`, only a person's delete removes the disks.
 - **`status.expiresAt` says when the disks go.** Each new message to a conversation starts the time again.
-- **afakt never deletes disks that their workload still needs.** That covers a running or suspended instance and a `blocked` workload. Disks also wait until the server has the patch that belongs to them.
+- **afakt never deletes disks that their workload still needs.** That covers a running or suspended instance, a `blocked` workload, and a snapshot that a waiting workload starts from. Disks also wait until the server has the patch that belongs to them.
 - **After that,** the workload is `terminated` with the reason `expired`, and the conversation's phase is `expired`. People can still read its transcript. It takes no more messages, and the answer says why, because it can't go on without its files. A person starts a new conversation instead.
 
 **When a worker runs out of room,** it first deletes copies that the server has too, the oldest first. Then it gives up saved memory and stores those disks.
@@ -92,7 +93,7 @@ Each row compares a statement of the pages under `workspaces/` with this RFC.
 | The workflow `ParkWorkload` | Dropped. The workload stores its disks |
 | The hydration modes `restart` and `resume` | One mode, for a new instance on disks with their files. It never checks the commit out again |
 | Each launch of an agent gets a new home disk | A workload's home folder comes from the image once, at its first instance |
-| A home folder never goes to another agent | Still true, because it never leaves the workload |
+| A home folder never goes to another agent | Still true. A snapshot has a copy, and [only workloads without an agent](snapshots.md#starting-from-one) get it |
 | The workspace's record has the home folder's image and the spec of the last workload | The workload has both |
 | `afakt workload delete` suspends the workspace | It lets the workspace go |
 | A save that isn't confirmed stops a suspend, and the next `start` repairs the disks | The next instance repairs them |

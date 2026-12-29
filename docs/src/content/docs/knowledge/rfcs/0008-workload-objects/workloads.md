@@ -63,7 +63,7 @@ Only the server creates an instance, when:
 - a change needs a new instance, as [the table](#effect-of-a-change) says,
 - a start fails before the main process ran, and the workload tries again.
 
-A repeated start on disks that have nothing from an earlier instance gets empty disks, as the [second-start requirement](../../../../../requirements/worker/second-start.yaml) has it. Otherwise the disks don't change.
+A repeated start on disks that have nothing from an earlier instance gets empty disks, as the [second-start requirement](../../../../../requirements/worker/second-start.yaml) has it. With [`fromSnapshot`](snapshots.md#starting-from-one), it gets a fresh copy instead. Otherwise the disks don't change.
 
 **Without a crash, an instance ends when:**
 
@@ -188,7 +188,7 @@ Which one applies depends on the field, and the caller has no choice in it.
 | `workerSelector` | New instance. Refused if it would change the CPU architecture, because programs on the disks only run on the same one |
 | `priority` | In place |
 | `lease`, `activeDeadline`, `terminationGrace`, `restartPolicy` | In place |
-| `workspace` | Refused. Another workspace means another workload |
+| `workspace`, `fromSnapshot` | Refused. Other files to start from mean another workload |
 | `llmProfile` | New instance, also for another provider |
 | `security` and `addons` of the workload | New instance |
 | `defaultContainer` | In place |

@@ -8,7 +8,7 @@ generated:
   at: "2026-12-29T16:31:28Z"
 x-afakt-relations: {part-of: [index.md]}
 tags: [security, workloads, agents]
-sidebar: {order: 4}
+sidebar: {order: 5}
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -66,6 +66,7 @@ A conversation can gain rights. **Those rights apply to whatever an earlier laun
 
 ## Between workloads
 
-- **Another task or conversation never gets the home folder or root filesystem.** It gets only a workspace's `/workspace`, and afakt treats those files as input that nobody checked.
+- **Another task or conversation never gets the home folder or root filesystem.** It gets only `/workspace`, from a workspace or a [snapshot](snapshots.md), and afakt treats those files as input that nobody checked.
+- **A one-off workload from a snapshot gets everything that the source left on its disks,** including programs and settings. Each credential in the new spec works for those programs too, so its entry has to limit it to what a hostile source may do. Whoever takes a snapshot needs the same right as for `exec` in the source.
 - **A person's `exec` in a conversation's workload leaves files** that the agent's next launch sees. The record of the command says who ran it.
 - **The worker checks a stored copy** against the server's record before it attaches a disk, as today.

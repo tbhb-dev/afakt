@@ -139,6 +139,12 @@
           "type": "string",
           "enum": ["never", "on-failure", "always"]
         },
+        "fromSnapshot": {
+          "description": "The ID of the snapshot that the disks start from. Not together with workspace.",
+          "type": "string",
+          "maxLength": 44,
+          "pattern": "^workload_snapshot_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+        },
         "workspace": {"$ref": "#/$defs/WorkspaceRef"},
         "llmProfile": {"description": "The LLM profile as PROVIDER:NAME.", "type": "string", "maxLength": 75},
         "security": {
@@ -481,6 +487,98 @@
           "properties": {"name": {"description": "A name.", "type": "string", "maxLength": 63, "pattern": "^[a-z][a-z0-9-]*$"}}
         },
         "spec": {"$ref": "#/$defs/WorkloadSpec"}
+      }
+    },
+    "WorkloadSnapshot": {
+      "description": "A copy of all lasting disks of a workload at one moment. It never changes, and workloads can start from it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["spec"],
+      "properties": {
+        "metadata": {"$ref": "#/$defs/ObjectMeta"},
+        "spec": {"$ref": "#/$defs/WorkloadSnapshotSpec"},
+        "status": {"$ref": "#/$defs/WorkloadSnapshotStatus"}
+      }
+    },
+    "WorkloadSnapshotSpec": {
+      "description": "What to copy, and how long to keep it. Nobody can change it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["workloadId"],
+      "properties": {
+        "workloadId": {
+          "description": "The source.",
+          "type": "string",
+          "maxLength": 35,
+          "pattern": "^workload_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+        },
+        "retention": {
+          "description": "How long afakt keeps it after its last use, or forever. Without it, the server's setting counts.",
+          "type": "string",
+          "maxLength": 32,
+          "pattern": "^(forever|([0-9]+(ms|s|m|h))+)$"
+        }
+      }
+    },
+    "WorkloadSnapshotStatus": {
+      "description": "The state of a snapshot.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["phase"],
+      "properties": {
+        "phase": {
+          "description": "Workloads can start from it only while it's ready.",
+          "type": "string",
+          "enum": ["creating", "ready", "failed", "lost", "deleted"]
+        },
+        "reason": {
+          "description": "Why it's in this phase, in kebab case.",
+          "type": "string",
+          "maxLength": 63
+        },
+        "instanceNumber": {
+          "description": "The number of the source's instance that wrote the disks last.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "worker": {"description": "The worker that has the copy.", "type": "string", "maxLength": 63},
+        "architecture": {
+          "description": "The CPU architecture of the programs on the disks.",
+          "type": "string",
+          "enum": ["amd64", "arm64"]
+        },
+        "takenAt": {
+          "description": "The moment whose files it has, in UTC.",
+          "type": "string",
+          "maxLength": 40
+        },
+        "expiresAt": {
+          "description": "When afakt deletes it. Missing if it stays forever.",
+          "type": "string",
+          "maxLength": 40
+        },
+        "conditions": {
+          "description": "Statements about the snapshot, such as Stored.",
+          "type": "array",
+          "maxItems": 16,
+          "items": {"$ref": "#/$defs/Condition"}
+        }
+      }
+    },
+    "WorkloadSnapshotList": {
+      "description": "A page of snapshots, the newest first.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["items"],
+      "properties": {
+        "items": {
+          "description": "The snapshots.",
+          "type": "array",
+          "maxItems": 500,
+          "items": {"$ref": "#/$defs/WorkloadSnapshot"}
+        },
+        "nextPageToken": {"description": "Empty on the last page.", "type": "string", "maxLength": 512}
       }
     },
     "WorkloadList": {

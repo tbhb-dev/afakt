@@ -30,6 +30,7 @@ sidebar: {label: Overview, order: 0}
 9. **A task, conversation, or later type exposes the whole template** of its workload, and sets defaults. Partial specs with a name go.
 10. **A workload treats every folder alike.** `/input`, `/context`, and `/output` leave its layer. If agents need such a folder, their layer puts an ordinary volume into the spec.
 11. **A workload's spec lists its `credentials`:** afakt adds them to requests that match.
+12. **The next step of a workflow starts from a snapshot** of the workload before it. A workspace is something else, and prepares one disk ahead of time.
 
 The operator decided these points. **Everything else in these pages is a proposal,** except where it describes what exists today. afakt hasn't built any of this yet.
 
@@ -45,10 +46,11 @@ The operator decided these points. **Everything else in these pages is a proposa
 | `Agent` | The ID, rights, and state that tasks and conversations have in common, inside the server | The server | Only the server |
 | `WorkloadTemplate` | Metadata and a `WorkloadSpec`, from which the server creates a workload | Part of another object's spec | With that object |
 | `Workspace` | The project's files on one disk, and the record of their source and patch | The server, with a new workload | A workload can't change it |
+| `WorkloadSnapshot` | A copy of all lasting disks of a workload at one moment | A person, a script, or a workflow | Nobody. Its spec is final |
 
 A **launch** keeps the meaning that today's plan gives it: one run of a harness, which the agents layer records. Each launch points to one instance, and an instance runs at most one launch. A caller describes a task or a conversation, the agents layer turns that into a workload, and each instance of the workload boots without the layer below ever learning that an agent works there.
 
-![A person, a script, or a workflow creates an AgentTask or an AgentConversation, or a one-off Workload. For a task or conversation, the server creates one Workload. It creates each WorkloadInstance of a workload, one at a time, and each instance runs at most one launch. A workload has disks, and can hold a workspace disk that leaves it later.](./creates.d2)
+![A person, a script, or a workflow creates an AgentTask or an AgentConversation, or a one-off Workload. For a task or conversation, the server creates one Workload. It creates each WorkloadInstance of a workload, one at a time, and each instance runs at most one launch. A workload has disks, and can hold a workspace disk that leaves it later. New workloads can start from a WorkloadSnapshot, which copies those disks.](./creates.d2)
 
 ## What survives
 
@@ -74,6 +76,7 @@ After a crash, *the same* means the disks as the crash left them, so they can la
 | [Workloads and instances](workloads.md) | Both objects, the template, who may change what, an idle conversation's stages, phases, counters, the effect of each field's change, and a comparison with KubeVirt |
 | [Tasks and conversations](agents.md) | Both types, the agent behind them, the profile, routes, crashes, profile changes, and `carryOver` |
 | [Storage](storage.md) | Which disk belongs to whom, stored copies, deletion by age, the workspace, and what changes in the workspace designs and their first builds |
+| [Snapshots](snapshots.md) | A copy of all disks of a workload, how a step starts from it, the build workflow's stages, and how the server and workflows get at files |
 | [Security](security.md) | What's enforced outside the virtual machine, files that a boot takes fresh, saved memory, and rights that a change adds |
 | [Schemas](schemas.md) | The JSON Schema files and an example of each object |
 | [Dropped and replaced](replaced.md) | Each part of today's design that this removes or moves to later |
@@ -106,3 +109,4 @@ Out of scope: a person's own sandbox that stops and starts, and secrets as envir
 | 1 | Are the [times for deletion](storage.md#deletion-by-age) right? A finished workload would keep its files for 7 days, and an idle conversation for 30 | Yes, to start with. Each one is a setting, so real use can correct it |
 | 2 | What happens to a message after afakt has deleted the conversation's files by age? | afakt refuses it and says why. People can still read the transcript, and start a new conversation |
 | 3 | A message arrives while the memory is there, but its worker has no free slot. Wait, or move? | Move. The worker gives up the memory and stores the disks, and any worker can go on. Waiting could take hours |
+| 4 | Does a finished task still leave its workspace for a reviewer, now that a [snapshot](snapshots.md) can do that? | No. Each reviewer gets a copy of `/workspace` from a snapshot, so more than one can work at once. Workspaces then only prepare disks ahead of time. This RFC keeps the handover until you decide |

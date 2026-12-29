@@ -8,7 +8,7 @@ generated:
   at: "2026-12-29T16:31:28Z"
 x-afakt-relations: {part-of: [index.md]}
 tags: [workloads, agents]
-sidebar: {label: Dropped and replaced, order: 6}
+sidebar: {label: Dropped and replaced, order: 7}
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -41,6 +41,7 @@ afakt has no code for old behavior. Each part goes in one step, and this list is
 | `StartAgain` for launchers | Replaced by an operation for a new instance of the caller's own workload | |
 | The row of a start | Replaced by `WorkloadInstance` | |
 | A lease that terminates a workload | Replaced by a lease that ends an instance | A conversation must keep its files |
+| *The server makes the build's commit and pushes it*, and *an agent's work leaves only as a patch* | Replaced: the maker commits, and a [workload from its snapshot](snapshots.md#the-build-workflow) pushes. The patch stays, to show the change | A signature belongs to a commit, and a patch doesn't have one |
 | Named partial specs with versions, and `--template NAME` | Dropped | Each type exposes [the whole template](workloads.md#the-template) and sets its own defaults |
 | `POST /agents`, and `Agent` as an object for callers | Replaced by `AgentTask` and `AgentConversation`. The `Agent` stays [inside the server](agents.md#the-agent-behind-both) | |
 | *A launch of another user, level, or provider gets a new workload* | Replaced by a [new instance](workloads.md#provider-user-and-security-level) | afakt keeps the files |
