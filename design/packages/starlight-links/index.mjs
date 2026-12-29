@@ -22,6 +22,11 @@ function fields(text, parse) {
   return parsed.get(text)
 }
 
+// A part of an object is shown on that object's page. The part's record says which object that is.
+function owner(file, parse) {
+  return path.posix.basename(fields(readFileSync(file, "utf8"), parse)["x-afakt-relations"]["part-of"][0], ".yaml")
+}
+
 // The page of a system is below that of the system it's part of. The page of the whole is the index.
 function systemPath(file, parse) {
   const [up] = fields(readFileSync(file, "utf8"), parse)["x-afakt-relations"]?.["part-of"] ?? []
@@ -34,7 +39,7 @@ export function resolveLink(value, fileURL, root, base, parse) {
   const file = fileURLToPath(url)
   const entry = relativePath(root, file)
   let href
-  // These records are YAML files outside the docs folder. A requirement and a system have a page. A need, a constraint, an object and each part of one have an anchor on a list.
+  // These records are YAML files outside the docs folder. A requirement, a system and an object have a page. A part of an object has an anchor on the object's page, and a need and a constraint have one on a list.
   const [, record, name] = /^\.\.\/\.\.\/(requirements|needs|objects|relationships|calls-to-action|attributes|constraints|systems)\/(.+)\.yaml$/.exec(entry) ?? []
   const [, area, topic] = /^\.\.\/\.\.\/rules\/(engineering|design)\/(.+)\.yaml$/.exec(entry) ?? []
   if (area) {
@@ -46,9 +51,9 @@ export function resolveLink(value, fileURL, root, base, parse) {
   } else if (record === "needs") {
     href = path.posix.join(base, "knowledge/product/needs", "/") + "#" + name
   } else if (record === "objects") {
-    href = path.posix.join(base, "knowledge/product/objects", "/") + "#" + name
+    href = path.posix.join(base, "knowledge/product/objects", name, "/")
   } else if (["relationships", "calls-to-action", "attributes"].includes(record)) {
-    href = path.posix.join(base, "knowledge/product/objects", "/") + "#" + record + "-" + name
+    href = path.posix.join(base, "knowledge/product/objects", owner(file, parse), "/") + "#" + record + "-" + name
   } else if (record === "constraints") {
     href = path.posix.join(base, "knowledge/engineering/constraints", "/") + "#" + name
   } else if (entry.startsWith("../") || entry.endsWith(".dsl")) {

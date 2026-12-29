@@ -379,6 +379,7 @@ js_test(
     name = "requirements_test",
     size = "small",
     data = glob([
+        "src/attributes/*",
         "src/records/*",
         "src/systems/*",
     ]) + [

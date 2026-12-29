@@ -9,7 +9,9 @@ import { inline } from "./inline"
 import { target } from "./target"
 
 export const OBJECTS = "/knowledge/product/objects/"
-export const OBJECTS_DESCRIPTION = "The objects of the web UI: what each one is related to, what can be done with it, and what it shows."
+export const OBJECTS_DESCRIPTION = "The objects of the web UI, each with a page of its own."
+export const objectPage = (id: string) => `${OBJECTS}${id}/`
+export const objectDescription = (title: string) => `${title}: what it's related to, what can be done with it, and what it shows.`
 
 type From = CollectionEntry<"attributes">["data"]["x-afakt-attribute"]["from"]
 type Row = { id?: string; cells: string[] }
@@ -77,6 +79,9 @@ async function tables(id: string, object: CollectionEntry<"objects">["data"]["x-
   ].filter(table => table.rows.length)
 }
 
+// The same ID that the Markdown copy of the page gets from the heading.
+const slug = (heading: string) => heading.toLowerCase().replace(/[^\p{L}\p{M}\p{N}\p{Pc} -]/gu, "").replaceAll(" ", "-")
+
 /** Every object by title, with its tables. */
 export async function objects() {
   const all = await Promise.all((await getCollection("objects")).map(async ({ id, data }) => ({
@@ -84,10 +89,11 @@ export async function objects() {
     title: data.title,
     badge: status("Object", data["x-afakt-object-status"]),
     definitions: await Promise.all(data["x-afakt-object"]["defined-in"].map(path => definition(path))),
-    tables: await tables(id, data["x-afakt-object"]),
+    state: data["x-afakt-object-status"],
+    tables: (await tables(id, data["x-afakt-object"])).map(table => ({ ...table, slug: slug(table.title) })),
   })))
   return all.sort((a, b) => a.title.localeCompare(b.title))
 }
 
 /** A cell or a line of the catalog, with its links as the site's addresses. */
-export const parts = (text: string, id: string) => text ? inline(text, `src/objects/${id}.yaml`, OBJECTS) : []
+export const parts = (text: string, id: string) => text ? inline(text, `src/objects/${id}.yaml`, objectPage(id)) : []
