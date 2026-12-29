@@ -1,0 +1,19 @@
+---
+type: Requirement
+tags:
+  - agents
+x-afakt-id: 01mb031s69fy798xy35p8d22sh
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: an agent spec has a restriction that no test has shown for a harness and mode that the agent could use
+  system: server
+  shall: refuse it with an error that has the field's name
+x-afakt-reason: A limit that the harness ignores looks the same as one that works.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  other-profile:
+    method: test
+    level: part
+    shows: A spec with a list of commands names a second LLM profile for Antigravity. The request fails with the field's name, and there's no new agent.

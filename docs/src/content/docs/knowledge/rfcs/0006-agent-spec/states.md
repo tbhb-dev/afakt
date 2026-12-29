@@ -1,0 +1,67 @@
+---
+type: RFC Page
+title: States of a launch
+description: The states, outcomes, and reasons of an agent launch, and what the list of launches shows for each one.
+x-afakt-id: 01mb031s7be8kv0v656tvkak1v
+generated:
+  by: claude-code/claude-sonnet-5-6
+  at: "2026-12-29T05:05:00Z"
+x-afakt-relations: {part-of: [index.md]}
+tags: [agents, workloads]
+sidebar: {label: States of a launch, order: 3}
+---
+
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright Tony Burns -->
+
+# States of a launch
+
+A launch has a `state`. Once it has ended, it also has an `outcome`, and most outcomes have a `reason`. This page is a proposal.
+
+## States
+
+| `state` | Meaning |
+| --- | --- |
+| `queued` | The harness doesn't run yet. `reason` says why, if it waits for something, such as the reason of its workload or `account-at-limit` |
+| `running` | The harness runs |
+| `stopping` | Somebody asked to stop it, and its end isn't known yet |
+| `ended` | It has an outcome, which never changes |
+
+**An open launch can have a reason too.** When the worker has been silent for a minute after its claim, `state` stays `running` or `stopping`, and `reason` is `worker-unreachable`. The server works this out when somebody reads the launch, and doesn't store it. It never starts a second copy. Only a person can [end such a workload](../../engineering/architecture/workloads/scheduling.md#commands-for-workers).
+
+## Outcomes and reasons
+
+| `outcome` | `reason` | When |
+| --- | --- | --- |
+| `succeeded` | None | Exit code 0, the output fits, and with Codex the last turn is complete |
+| `failed` | `harness-failed` | Another exit code, or a turn that failed |
+| `failed` | `output-too-large` | An output went over its limit |
+| `failed` | `workload-not-started` | The harness never started |
+| `failed` | `repository-unavailable` | The worker didn't get the commit from the server |
+| `failed` | `repository-not-copied` | The workload couldn't check the commit out |
+| `failed` | `invalid-launch` | The stored launch has a field that this afakt doesn't know |
+| `failed` | `harness-refused-setting` | The adapter refused a value, before the first prompt |
+| `failed` | `session-owner-lost` | The server's part of a session over the Agent Client Protocol (ACP) ended during a turn |
+| `cancelled` | None | Somebody stopped it |
+| `timed-out` | `time-limit` | The time limit ended before the harness did |
+| `lost` | `exit-unknown` | Nobody knows how the harness ended |
+| `lost` | `unconfirmed` | Somebody ended an unreachable workload, or removed its worker. Its virtual machine may still run |
+| `refused` | `twin` | The project has another live launch with the same work key. This comes with work keys, which the first build doesn't have |
+| `refused` | `no-worker-fits` | Somebody removed the last worker that fitted, after the creation |
+
+**The outcome doesn't wait for the cleanup.** A launch ends once the server has its outcome. A worker may fail to confirm that the virtual machine is gone. The launch then keeps its real outcome. The workload shows the [unfinished cleanup](../../engineering/architecture/workloads/scheduling.md#the-end-of-a-start) and doesn't free its room.
+
+Some reasons of today's launches go: `workload-not-removed`, `activity-not-started`, and those that start with `heartbeat-timeout-` or `execution-timeout-`. They belong to the one activity that runs a whole launch, which this design doesn't have. With declared drafts come `output-missing` and `output-invalid`.
+
+## The list of launches
+
+`GET /api/v1/agent-launches` lists the launches of all agents, the newest first, and in pages. Each entry has these fields, and no prompt or output:
+
+| Field | Value |
+| --- | --- |
+| `agent_id`, `launch_id` | The IDs |
+| `harness`, `mode`, `llm_profile` | What this launch runs with |
+| `worker`, `workload_id` | Empty until there is one |
+| `created_at`, `started_at`, `ended_at` | Times in UTC. Each one is missing until it happens |
+| `state`, `outcome`, `reason` | As above |
+| `worker_last_report_at` | The last report of the worker that has the launch, missing before a claim |
