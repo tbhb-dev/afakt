@@ -39,7 +39,7 @@ As soon as a channel has everything, the workflow starts the publication workflo
 
 A newer release of the same line takes the place of an older one in a channel **once it meets the conditions of that channel itself** (proposed). Before that, the older one goes on.
 
-- **The older one gets nothing new there.** Its review and its question for this channel end as `withdrawn`. A publication that still waits for it ends as `skipped`, or as `published` if people can already get the release at that destination.
+- **The older one gets nothing new there.** Its review and its question for this channel end as `withdrawn`. A publication that still waits for it ends as `skipped`, or as `published` if people can already get the release at that destination. It ends as `withdrawn` if the version there still has the [mark](../publication/attempts.md#the-writes-of-an-attempt) of an undone withdrawal.
 - **An attempt that runs can finish.** That includes a review by a store.
 - **Another line isn't affected.** 4.9.3 never takes the place of 5.2.1, and the other way around.
 

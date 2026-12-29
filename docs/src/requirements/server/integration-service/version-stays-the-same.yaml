@@ -20,7 +20,7 @@ x-afakt-verification:
   lost-answer:
     method: test
     level: part
-    shows: The registry got the version, but its answer got lost. While the attempt still runs, afakt finds the right digest there. The attempt counts as `succeeded`.
+    shows: The registry got the version, but its answer got lost. While the attempt still runs, afakt finds the right digest there, and everything else that the release says. The attempt counts as `succeeded`.
   late-arrival:
     method: test
     level: part
