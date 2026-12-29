@@ -10,6 +10,8 @@ versions go once they're a day old.
 The releases that each package keeps also stay within CEILING bytes of blobs.
 The oldest go first, and the newest ten stay whatever their size.
 
+A package whose listing is short, or whose manifests can't be read, loses nothing.
+
 Versions without a registry tag stay, because one can be a platform of a list
 that stays. --dry-run deletes nothing, prints what would go, and counts the
 untagged versions that no kept list names.
@@ -206,32 +208,31 @@ def prune(
     *,
     dry_run: bool,
 ) -> set[str]:
-    """Delete a package's stale versions and return the tags that remain."""
+    """Delete a package's stale and excess versions, and return the tags left."""
     path = f"{PACKAGES}/{package}/versions"
     newest = set(list(tagged)[:10])
     now = datetime.now(UTC)
     listed, count = list_versions(package)
     staying = {}
+    stale = []
     for digest, version in listed.items():
         names = set(tags_of(version))
         created = datetime.fromisoformat(version["created_at"])
         # This may not move when a re-run uploads the same content again. In the
         # image packages, it always equals created_at.
         updated = datetime.fromisoformat(version["updated_at"])
-        stale = (
+        if (
             bool(names)
             and all(RELEASE.fullmatch(name) for name in names)
             and not names & newest
             and (not names & tagged.keys() or created < now - min_age)
             and (names <= tagged.keys() or updated < now - UNTAGGED_AGE)
-        )
-        if stale:
-            note = " ".join(sorted(names))
-            delete(f"{path}/{version['id']}", note, dry_run=dry_run)
+        ):
+            stale.append(digest)
         else:
             staying[digest] = version
     kept = set()
-    over = []
+    doomed = []  # What to delete, and why. It stays empty after a fault.
     if len(listed) < count:
         kept |= tagged.keys()  # Any of them may have a version left.
         faults.append(f"{package}: GitHub listed {len(listed)} of {count} versions")
@@ -239,15 +240,18 @@ def prune(
         try:
             known: Manifests = {}
             over = over_ceiling(package, staying, tagged, known)
+            doomed = [(digest, []) for digest in stale]
+            doomed += [(digest, ["over the ceiling"]) for digest in reversed(over)]
             if dry_run:
                 stays = {d: v for d, v in staying.items() if d not in over}
                 count_leftovers(package, listed, stays, known)
         except (subprocess.CalledProcessError, ValueError) as error:
             faults.append(f"{package}: {error}")
-    for digest in reversed(over):
-        note = " ".join([*sorted(tags_of(staying[digest])), "over the ceiling"])
-        delete(f"{path}/{staying.pop(digest)['id']}", note, dry_run=dry_run)
-    return kept.union(*map(tags_of, staying.values()))
+    for digest, why in doomed:
+        version = listed.pop(digest)
+        note = " ".join([*sorted(tags_of(version)), *why])
+        delete(f"{path}/{version['id']}", note, dry_run=dry_run)
+    return kept.union(*map(tags_of, listed.values()))
 
 
 def main() -> None:

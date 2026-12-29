@@ -232,10 +232,11 @@ def test_a_dry_run_shows_what_the_ceiling_takes_and_leaves_behind(
 @pytest.mark.parametrize(
     ("manifest", "unlisted"), [(None, []), ("half an ans", []), (image(), [None])]
 )
-def test_a_package_that_cannot_be_read_loses_nothing_to_the_ceiling(
+def test_a_package_that_cannot_be_read_loses_nothing(
     manifest: dict | str | None, unlisted: list, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # Release 1 of the server is over the age limit, and 2 is over the ceiling.
+    # Release 0 has a Git tag, and no listed version.
     found = [version(1, 31), *(version(count, 1) for count in range(2, 13))]
     bundles = [version(count, 1) for count in range(2, 12)]
     manifests = {count: image(**{f"own{count}": 3 * GB}) for count in range(2, 13)}
@@ -245,14 +246,14 @@ def test_a_package_that_cannot_be_read_loses_nothing_to_the_ceiling(
     with pytest.raises(SystemExit, match="afakt-server: "):
         run(
             monkeypatch,
-            git_refs(range(1, 13)),
+            git_refs(range(13)),
             packages,
             deleted=deleted,
             manifests=manifests,
         )
-    # The age rules and the other packages go on. A short list keeps every tag.
-    expected = gone("afakt-server", 1) + gone("afakt-bundle", 2)
-    assert deleted == expected + ([] if unlisted else untag(1))
+    # The other packages go on. A short list may hide any release, so it keeps
+    # every tag.
+    assert deleted == gone("afakt-bundle", 2) + ([] if unlisted else untag(0))
 
 
 @pytest.mark.parametrize("releases", [10, 15])
