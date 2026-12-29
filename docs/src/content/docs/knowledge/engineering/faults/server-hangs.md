@@ -99,7 +99,7 @@ This isn't a [crash](server-crash.md), which ends the process. The process is st
 
 ## Effect
 
-The API and model requests fail until the server resumes or someone restarts it. A new server can't start beside it, because the old one still has the database and the port. If a server with the built-in Temporal has to restart, it [loses its agent launches and their results](agent-result-lost.md). Severity is 4 because people lose that work. If a run of `afakt-watchdog` fails, a hang goes on for longer. In the other direction, a reply of the wrong form can get a server restarted although it doesn't hang. For what each failure does to the limit of one restart an hour, see [what afakt does](#what-afakt-does).
+The API and model requests fail until the server resumes or someone restarts it. A new server can't start beside it, because the old one still has the database and the port. If a server with the built-in Temporal has to restart, that can also end a running agent launch. Without a folder for data, it [loses all launches and their results](agent-result-lost.md). Severity is 4 because people lose that work. If a run of `afakt-watchdog` fails, a hang goes on for longer. In the other direction, a reply of the wrong form can get a server restarted although it doesn't hang. For what each failure does to the limit of one restart an hour, see [what afakt does](#what-afakt-does).
 
 The harness can keep retrying before it shows the error. In one trial, Claude Code 2.1.352 took 8 minutes and 31 seconds to end its turn against a stand-in that returned a 504 every 30 seconds.
 
@@ -188,7 +188,7 @@ Checks more than 45 seconds apart don't count as in a row, and a longer run of f
 
 ### What to do
 
-**If the server uses the built-in Temporal, a restart loses all its agent launches and [their results](agent-result-lost.md).** Step 2 can save you the restart. Step 3 can already end the server.
+**If the server uses the built-in Temporal, a restart can end a running agent launch.** Without a folder for data, it also [loses all launches and their results](agent-result-lost.md). Step 2 can save you the restart. Step 3 can already end the server.
 
 In the Docker deployment, restart the container with `sudo docker compose -f /etc/afakt/server/compose.yaml restart server`. It uses a separate Temporal service. The agent launches stay.
 
@@ -203,7 +203,7 @@ These steps are for a server on a Mac or Linux outside the Docker deployment. Fo
 3. Ask it for a stack dump with `kill -QUIT PID`. A server that has a folder for its database writes the dump there and goes on running. On a Mac, that's by default `~/Library/Application Support/dev.afakt/run/`. Without such a folder, which is the default on Linux, the signal ends the server. Go then writes a dump to the log. Don't share that one, because it can have values from the server's memory. Go on with step 6.
 4. Look in the folder for a `server-dump-*.txt` that changed in the last minute and isn't empty, and keep it for a bug report. The time in its name is when the server started. It says what each part of the server is doing, without values from its memory. If there's none after 10 seconds, the server can't write one.
 5. End the server with `kill PID`. It can take a little over two minutes to renew and save a sign-in, so wait three minutes before you use `kill -9 PID`. If you cut that off, you may have to sign in again.
-6. Start the server again. If it uses the built-in Temporal, also [restart the workers and repeat the runs](agent-result-lost.md#what-to-do) that you still want.
+6. Start the server again. If it uses the built-in Temporal, also follow [the steps after a restart](agent-result-lost.md#what-to-do) for its launches and workers.
 
 ### Not built yet
 

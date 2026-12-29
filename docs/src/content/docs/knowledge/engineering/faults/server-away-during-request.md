@@ -3,7 +3,7 @@ type: Fault
 title: The server is away during a model request
 description: An agent's model request fails or breaks off, because the afakt server stopped.
 x-afakt-id: 01mam1k3zwekbrw4x3ghfw1day
-x-afakt-fault-status: approved
+x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-25T00:33:00Z"
@@ -48,7 +48,7 @@ The agent tries for two or three minutes and then gives up. An answer that had b
 - **With `exec` or `shell`,** its files and its conversation stay in the workload.
 - **With `run --rm` or an agent launch,** afakt removes the workload when the agent ends, and both are gone.
 
-A server with the built-in Temporal also [loses its agent launches and their results](agent-result-lost.md) when it stops, even if it's back soon. Severity is 4, because people lose that work.
+Severity is 4, because people lose that work. A server with the built-in Temporal, but without a folder for data, also [loses all agent launches and their results](agent-result-lost.md) when it stops, even if it's back soon.
 
 ## Cause
 
@@ -81,7 +81,7 @@ The new server has to read the secret from the keychain again. If [macOS has loc
 
 ### What to do
 
-If the server still runs, look for [its missing socket](model-socket-missing.md#what-to-do) first. A restart breaks off open requests, and with the built-in Temporal it loses all agent launches.
+If the server still runs, look for [its missing socket](model-socket-missing.md#what-to-do) first. A restart breaks off open requests and can end a running agent launch, and a built-in Temporal without a folder for data [loses all launches and their results](agent-result-lost.md).
 
 If the server has stopped, start it again. If the agent has given up by then, the next step depends on how it started:
 
@@ -89,7 +89,7 @@ If the server has stopped, start it again. If the agent has given up by then, th
 - **As the main process of a workload that you kept:** `exec` and `shell` no longer work there. Don't delete the workload before you [copy its files](main-process-ends-first.md#what-to-do).
 - **With `run --rm`:** repeat the run.
 
-For an agent launch, it depends on Temporal. The built-in one no longer has the earlier launches, so [restart the workers and repeat the runs](agent-result-lost.md#what-to-do) that you still want. With a separate Temporal service, [read the launch's result](../../../manual/reference/commands/afakt/afakt-server-start.1.md#read-the-result-of-a-launch) before you repeat it.
+For an agent launch, it depends on Temporal. The built-in one needs [the steps after a restart](agent-result-lost.md#what-to-do). With a separate Temporal service, [read the launch's result](../../../manual/reference/commands/afakt/afakt-server-start.1.md#read-the-result-of-a-launch) before you repeat it.
 
 ### Not built yet
 

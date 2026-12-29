@@ -3,7 +3,7 @@ type: Fault
 title: The server uses another cache
 description: The server downloads afakt's private image into a cache that the command doesn't read.
 x-afakt-id: 01maq3ne6jfrrvc4mcec2y1bp3
-x-afakt-fault-status: approved
+x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-sonnet-5-6
   at: "2026-12-25T17:23:33Z"
@@ -60,7 +60,7 @@ The command fails before a virtual machine starts. It doesn't ask the registry f
 
 Run the command again with the same `HOME` as the server. The server can go on running.
 
-Don't restart the server with the command's `HOME` instead. It would use another database there, and that one doesn't have your secrets and profiles. With the built-in Temporal, a restart also loses all agent launches and [their results](agent-result-lost.md).
+Don't restart the server with the command's `HOME` instead. It would use another database there, and that one doesn't have your secrets and profiles. The built-in Temporal would also have [another history](agent-result-lost.md) there, without your agent launches.
 
 ### Not built yet
 

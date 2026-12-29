@@ -67,7 +67,7 @@ The server starts anyway, and logs the reason. It refuses each use of a value, a
 
 ### What to do
 
-Restart the server. Stopping it breaks off open model requests, and with the built-in Temporal, it loses [the agent launches and their results](agent-result-lost.md). If the log says the same after the restart, a failing disk or another program got at the database. Keep it, because the values in the keychain have the ID in their names, and [put back a copy that fits the keychain](secrets-database-mismatch.md#what-to-do). There's also a page on [a damaged database file](database-file-damaged.md).
+Restart the server. Stopping it breaks off open model requests. With the built-in Temporal, it can also end a running agent launch. Without a folder for data, it [loses all launches and their results](agent-result-lost.md). Read the results that you need first, and [restart the workers](agent-result-lost.md#what-to-do) afterwards. If the log says the same after the restart, a failing disk or another program got at the database. Keep it, because the values in the keychain have the ID in their names, and [put back a copy that fits the keychain](secrets-database-mismatch.md#what-to-do). There's also a page on [a damaged database file](database-file-damaged.md).
 
 ### Not built yet
 

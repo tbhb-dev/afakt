@@ -86,7 +86,7 @@ This page follows one launch from its start to its result. First comes the code 
 | `timed-out` | `time-limit` | The time limit ended before the harness did |
 | `lost` | `exit-unknown` | Nobody knows how the harness ended |
 
-**The server doesn't store a launch.** Only the history in Temporal records it. The built-in Temporal keeps that history in an SQLite database, `builtin-temporal.db` in the server's folder for data (`internal/adapter/outbound/temporalserver/history.go`), so the launches are still there after a restart of the server. A server without such a folder keeps the history in memory, and a restart loses every launch.
+**The server doesn't store a launch.** Only the history in Temporal records it. The built-in Temporal keeps that history in an SQLite database, `builtin-temporal.db` in the server's folder for data (`internal/adapter/outbound/temporalserver/history.go`), so it's still there after a normal stop and a new start. No test ends the server by force yet, or reads the result of a finished launch after a restart. A server without such a folder keeps the history in memory, and a restart loses every launch.
 
 ### When something fails on main
 
@@ -98,7 +98,7 @@ This page follows one launch from its start to its result. First comes the code 
 | The image is missing, or the virtual machine doesn't boot | `failed` with `workload-not-started`. The worker's log has the cause |
 | The harness runs for longer than its time limit | The workload stops, and the launch is `timed-out` with `time-limit` |
 | Temporal doesn't answer | `503 temporal-unavailable` for a start or a read. A start may have worked anyway |
-| The server restarts | With a folder for data, it still has every launch. Without one, it has lost them all, and a read gets `404 launch-not-found` |
+| The server restarts | With a folder for data, Temporal goes on with the history from its file. A launch that was at work can still end as `lost`, because Temporal gives up after a minute without a heartbeat. No test shows yet that a running worker goes on without a restart. Without a folder, the server has lost every launch, and a read gets `404 launch-not-found` |
 | A model request fails | The gateway's error goes to the harness, which handles it like any error from its provider |
 | The caller leaves | The launch goes on, and a later read gets its result |
 

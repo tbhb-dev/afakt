@@ -3,7 +3,7 @@ type: Fault
 title: A remote worker is unavailable
 description: A named worker never polls its Temporal queue, disconnects, or stops sending heartbeats during an agent launch.
 x-afakt-id: 01maq5r2w8e3n8p4d6t9v1y2z3
-x-afakt-fault-status: approved
+x-afakt-fault-status: draft
 generated:
   by: codex/gpt-6
   at: "2026-12-25T20:09:25Z"
@@ -92,7 +92,7 @@ After a run times out or loses its exit status, the worker may log `agent worklo
 
 On restart and after each launch ends, the worker logs `worker slot check` with the ID of its last workload. If the slot is still busy after two minutes, the worker stops with an error that says `clear slot with 'afakt workload delete --local` and that ID. Queued launches stay in the queue.
 
-A worker also exits if Temporal doesn't answer at its start, with `worker: dial Temporal: failed reaching server`. The error for a namespace that Temporal doesn't know has `start Temporal worker: failed reaching server` and the namespace's name. A running worker can lose its namespace too, for example when its SSH forward leads to a restarted server with the built-in Temporal. After about two minutes, it logs `Worker received non-retriable error. Shutting down.` and exits.
+A worker also exits if Temporal doesn't answer at its start, with `worker: dial Temporal: failed reaching server`. The error for a namespace that Temporal doesn't know has `start Temporal worker: failed reaching server` and the namespace's name. A running worker can lose its namespace too, for example when its SSH forward leads to another Temporal service that doesn't have it. After about two minutes, it logs `Worker received non-retriable error. Shutting down.` and exits.
 
 ## Handling
 
@@ -106,8 +106,8 @@ If the worker itself ends a run as `timed-out` or `lost` and knows the workload'
 
 1. [Read the launch's result](../../../manual/reference/commands/afakt/afakt-server-start.1.md#read-the-result-of-a-launch), and save any output in it.
 2. If the reason, a warning, or the slot error says that a workload may remain, look for it [on the worker's computer](workload-left-running.md#what-to-do). You can't undo `delete`, which ends everything in it and removes its files, so [copy what you need](main-process-ends-first.md#what-to-do) first.
-3. Check that the worker runs and polls the right queue in the server's current Temporal namespace. With the built-in Temporal, the address and namespace change each time the server starts, and the server's log lines have the current `temporal` and `namespace`. It also [loses earlier launches](agent-result-lost.md) then.
-4. A restart can end a run that the worker still has. A remote worker keeps the address of its [SSH forward](../../../manual/reference/commands/afakt/afakt-worker-start.1.md#connecting-a-remote-mac-worker), so restart the forward first if it leads to an old address. Then, if the worker stopped or has the wrong values, start it again with the same name. Launches still in the queue run after that, if you submitted them less than an hour before the worker takes them.
+3. Check that the worker runs and polls the right queue in the server's current Temporal namespace. The server's log lines have the current `temporal` and `namespace`. With the built-in Temporal, the namespace is always `afakt`. Its address stays the same if the server has a folder for data, unless another program has the port at a start. Without such a folder, each start changes the address and [loses the earlier launches](agent-result-lost.md).
+4. A restart can end a run that the worker still has. A remote worker keeps the address of its [SSH forward](../../../manual/reference/commands/afakt/afakt-worker-start.1.md#connecting-a-remote-mac-worker), so restart the forward first if it leads to an old address. Then, if the worker stopped or has the wrong values, or the server with the built-in Temporal has restarted, start the worker again with the same name. Launches still in the queue run after that, if you submitted them less than an hour before the worker takes them.
 5. Read the result again. As long as the answer has status 202, the launch is still in the queue or at work, so don't send another one: both would run.
 6. If the launch has ended without the result that you need, you can send it again. Unless the reason is `activity-not-started`, the agent may have done part of it already.
 

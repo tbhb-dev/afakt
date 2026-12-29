@@ -102,7 +102,7 @@ If a check can't save what it saw, it logs `record-not-saved` with the state, th
 
 **The answer includes the process ID:** `{"status":"ok","pid":71234}`. The server gives it without asking any other service. With this ID, the watchdog can tell a server that hangs from one that has ended or is still starting.
 
-**For any other part that hangs, the fault manager restarts only that part,** and raises an alarm if that doesn't help. The server as a whole keeps running, because a restart would end the live jobs in the built-in Temporal. Each part that the server can't do without gives a regular sign of life. [F Prime](https://fprime.jpl.nasa.gov/latest/Svc/Health/docs/sdd/), from the National Aeronautics and Space Administration (NASA), checks its parts like that, and each has to answer from its own thread.
+**For any other part that hangs, the fault manager restarts only that part,** and raises an alarm if that doesn't help. The server as a whole keeps running, because a restart breaks off every open request and can end running agent launches. Each part that the server can't do without gives a regular sign of life. [F Prime](https://fprime.jpl.nasa.gov/latest/Svc/Health/docs/sdd/), from the National Aeronautics and Space Administration (NASA), checks its parts like that, and each has to answer from its own thread.
 
 ## Restart steps
 
@@ -114,7 +114,7 @@ The service manager does each restart at the watchdog's request. The watchdog it
 
 The plan is that the server hears why from the watchdog, once it's ready again. The fault then shows in the history, as `server-hangs`.
 
-**This restart is all right even though the built-in Temporal loses its jobs.** In a server that hangs, they don't go on anyway. If only the fault manager hangs, they're the price of getting it back. For a server that still works, that's [a reason not to restart it](recovery.md#recovery-actions).
+**This restart is all right even though it can end running agent launches,** and a built-in Temporal without a folder for data loses all its jobs. In a server that hangs, they don't go on anyway. If only the fault manager hangs, they're the price of getting it back. For a server that still works, that's [a reason not to restart it](recovery.md#recovery-actions).
 
 **The watchdog restarts the server at most once in an hour.** After that hour, it restarts a server that still hangs again, without a person's yes. At night, nobody could give one. A restart that the service manager refuses counts too, because nobody knows how far it got. If somebody sets the clock back, the hour starts again.
 

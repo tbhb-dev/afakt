@@ -64,7 +64,7 @@ The server tries for about 2 seconds, and then logs. It doesn't fail the request
 
 ### What to do
 
-Treat the folder like a token. It can have one in it. Make the folders in it writable with `chmod -R u+w`, and delete the `home-` folder in the path from the log. Stop the server first, so that you don't delete the folder of a check that runs. With the built-in Temporal, that also ends your agent launches, so [save their results](agent-result-lost.md) before you stop it. If someone else may have read the folder, [revoke the token](provider-refuses-secret.md#what-to-do).
+Treat the folder like a token. It can have one in it. Make the folders in it writable with `chmod -R u+w`, and delete the `home-` folder in the path from the log. Stop the server first, so that you don't delete the folder of a check that runs. With the built-in Temporal, that can also end a running agent launch. Without a folder for data, it [loses all launches and their results](agent-result-lost.md). Save the results that you need before you stop it. If someone else may have read the folder, [revoke the token](provider-refuses-secret.md#what-to-do).
 
 ### Not built yet
 
