@@ -161,7 +161,7 @@ func BlockedReport(t *testing.T, store records.Store, driver, path string) {
 	var report worker.Report
 
 	report.ID, report.Name = workerPrefix+"9", "blocked"
-	report.OS, report.Architecture, report.Version = "linux", "amd64", "test"
+	report.OS, report.Architecture, report.Version = "macos", "arm64", "new"
 	report.Sequence = 1
 	must(t, store.SaveWorkerReport(t.Context(), report))
 
