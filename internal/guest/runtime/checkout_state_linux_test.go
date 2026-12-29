@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -30,8 +31,9 @@ const (
 // which is after the script of a checkout has started.
 func serves(subject *Workload, serve serveFunc) <-chan struct{} {
 	called := make(chan struct{})
+	once := sync.OnceFunc(func() { close(called) })
 	subject.Serve = func(id string, tunnel guestv1.ExecTunnel, task *hostconn.Task) error {
-		close(called)
+		once()
 
 		return serve(id, tunnel, task)
 	}

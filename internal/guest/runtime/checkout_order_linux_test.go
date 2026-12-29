@@ -41,7 +41,7 @@ type order struct {
 	answers  []chan string                   // of the calls that wait for it
 	cancel   context.CancelFunc              // of the first of them
 
-	running chan struct{} // closes once its script runs
+	running chan struct{} // gets a value once its script runs
 	release chan struct{} // ends its input
 }
 
@@ -58,7 +58,7 @@ func newOrder(t *testing.T) *order {
 
 	//nolint:exhaustruct_v5 // Nothing has happened yet.
 	o := &order{
-		subject: subject, daemon: steps, running: make(chan struct{}), release: make(chan struct{}),
+		subject: subject, daemon: steps, running: make(chan struct{}, 1), release: make(chan struct{}),
 	}
 	subject.Serve = o.serve
 
@@ -66,7 +66,10 @@ func newOrder(t *testing.T) *order {
 }
 
 func (o *order) serve(_ string, _ guestv1.ExecTunnel, task *hostconn.Task) error {
-	close(o.running)
+	select {
+	case o.running <- struct{}{}:
+	default: // a second checkout, which the step's check finds
+	}
 
 	go o.feed(task.Process)
 

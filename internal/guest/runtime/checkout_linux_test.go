@@ -325,6 +325,7 @@ func TestCheckoutNeedsEmptyWorkspace(t *testing.T) {
 
 	repo := source(t, "sha1")
 	subject, daemon := fresh(t, command)
+	subject.Serve = feeds(repo.bundle, sentEnd, nil) // for a checkout that runs after all
 	mine := filepath.Join(subject.Workspace, bundleFile)
 
 	err := errors.Join(
