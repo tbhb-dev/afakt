@@ -669,7 +669,7 @@ deps:
   s_faults_around: {mayDependOn: [s_faults_around]}
   s_privatefolder: {mayDependOn: [s_privatefolder, drv_folders]}
   s_safego: {mayDependOn: [s_safego]}
-  s_atomicfile: {mayDependOn: [s_atomicfile]}
+  s_atomicfile: {mayDependOn: [s_atomicfile, drv_files]}
   s_capture: {mayDependOn: [s_capture]}
   s_telemetry: {mayDependOn: [s_faults, s_telemetry], canUse: [grpc, logr, otel, otel_proto]}
   s_guestconn: {mayDependOn: [s_guestconn]}
