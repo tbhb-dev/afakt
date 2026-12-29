@@ -22,6 +22,7 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/signals"
 	"go.tbhb.dev/afakt/internal/driver/sockets"
+	"go.tbhb.dev/afakt/internal/support/health"
 	"go.tbhb.dev/afakt/internal/support/privatefolder"
 )
 
@@ -79,7 +80,7 @@ type Server struct {
 	}
 
 	Requests *Requests
-	Checks   Checks
+	Checks   health.Checks
 	Files    Files
 }
 
@@ -259,7 +260,7 @@ func (s *Server) serveAll(
 	}
 
 	for _, listener := range web {
-		go func() { done <- serve(ctx, log, listener, httpServer(s.Web), "listening for the web UI") }()
+		go func() { done <- health.Run(ctx, log, listener, health.Server(s.Web), "listening for the web UI") }()
 	}
 
 	var result error

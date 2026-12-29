@@ -40,6 +40,7 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/network"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/domain/worker"
+	"go.tbhb.dev/afakt/internal/support/health"
 )
 
 const (
@@ -496,7 +497,7 @@ func TestNoModels(t *testing.T) {
 			cfg.Server.Socket = filepath.Join(folder, test.api)
 		}
 
-		log, checks := slog.New(slog.DiscardHandler), httpapi.Checks{}
+		log, checks := slog.New(slog.DiscardHandler), health.Checks{}
 		opts := modelOptions(cfg, &requests, serverfiles.New(log), checks, nil)
 		stop := supervisorlink.Start(t.Context(), log, opts, nil)
 		_, err := os.Lstat(cfg.Folders.Link)
