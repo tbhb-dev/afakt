@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"time"
 
+	bootagent "go.tbhb.dev/afakt/internal/bootstrap/agent"
 	bootkb "go.tbhb.dev/afakt/internal/bootstrap/kb"
 	bootpr "go.tbhb.dev/afakt/internal/bootstrap/pr"
 	"go.tbhb.dev/afakt/internal/cmd/af/factory"
@@ -32,7 +33,9 @@ func Main(ctx context.Context, args []string, stdout, stderr io.Writer, version 
 	}
 
 	reader := bootkb.New()
+	refused, logRefusal := bootagent.Guard()
 	cmd, mode := root.NewCmdRoot(factory.Factory{
+		Refused: refused, LogRefusal: logRefusal,
 		Stdout:   stdout,
 		Stderr:   stderr,
 		Getenv:   os.Getenv,

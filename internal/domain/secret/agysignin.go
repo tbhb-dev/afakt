@@ -31,10 +31,11 @@ var ErrInvalidSignIn = errors.New("invalid sign-in")
 // ParseAgySignIn reads agy's file antigravity-oauth-token-unified, which says "unified": true.
 // Both tokens have only visible ASCII, so neither can split the line of a header.
 func ParseAgySignIn(value []byte) (AgySignIn, error) {
+	//nolint:tagliatelle // Antigravity writes its sign-in file with these names.
 	var file struct {
 		Token struct {
-			AccessToken  string    `json:"access_token"`  //nolint:tagliatelle // agy's name.
-			RefreshToken string    `json:"refresh_token"` //nolint:tagliatelle // agy's name.
+			AccessToken  string    `json:"access_token"`
+			RefreshToken string    `json:"refresh_token"`
 			Expiry       time.Time `json:"expiry"`
 		} `json:"token"`
 		Unified bool `json:"unified"`

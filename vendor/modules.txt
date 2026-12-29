@@ -3464,6 +3464,10 @@ modernc.org/memory
 modernc.org/sqlite
 modernc.org/sqlite/lib
 modernc.org/sqlite/vtab
+# mvdan.cc/sh/v3 v3.15.0
+## explicit; go 1.26.0
+mvdan.cc/sh/v3/fileutil
+mvdan.cc/sh/v3/syntax
 # oras.land/oras-go/v2 v2.7.0
 ## explicit; go 1.26.0
 oras.land/oras-go/v2/content
