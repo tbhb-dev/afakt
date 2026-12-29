@@ -107,14 +107,16 @@ func connect(
 
 		return found.Link, err
 	})
-	runner := agent.Runner{Run: workloads.RunMain, Repository: link.LaunchRepository, Log: log}
+	runner := agent.Runner{
+		Run: workloads.RunMain, View: workloads.View, Repository: link.LaunchRepository, Log: log,
+	}
 
 	return temporalworker.Options{
 		Name: cfg.WorkerName, Version: cfg.Version,
 		Address: cfg.TemporalAddress, Namespace: cfg.TemporalNamespace,
 		Slot: app.WorkerSlot{Slot: here, Platform: platform},
 		Log:  log, Harness: &activities.AgentHarness{
-			Worker: cfg.WorkerName, Run: runner.Launch, View: workloads.View, Log: log, Beat: 0,
+			Worker: cfg.WorkerName, Run: runner.Launch, Beat: 0,
 		},
 	}
 }

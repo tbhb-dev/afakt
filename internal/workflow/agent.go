@@ -23,7 +23,7 @@ func AgentLauncher(
 ) (agent.Result, error) {
 	err := launch.Validate()
 	if err != nil && errors.Is(err, agent.ErrInvalidLaunch) {
-		result := unscheduled(launch, agent.Failed, "invalid-launch")
+		result := unscheduled(launch, agent.Failed, agent.InvalidLaunch)
 		result.Stderr = err.Error()
 
 		return result, nil
