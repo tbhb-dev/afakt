@@ -1045,7 +1045,7 @@ func TestServeFailure(t *testing.T) {
 		var reporter workerreport.Reporter
 
 		reporter.Open = func(context.Context) (*workerreport.Identity, error) {
-			return &workerreport.Identity{ID: "held", Run: 1, Close: release}, nil
+			return &workerreport.Identity{ID: "held", Run: 1, Renew: nil, Close: release}, nil
 		}
 		reporter.Host = hostresources.Host{}
 		reporter.Sender = send(func(ctx context.Context, _ worker.Report) error {
