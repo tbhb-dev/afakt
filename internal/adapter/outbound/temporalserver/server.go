@@ -33,15 +33,16 @@ const (
 
 // Server owns the embedded service and its client.
 type Server struct {
+	// Client is for the server's namespace. Stop closes it.
+	Client client.Client
+
 	service temporal.Server
-	conn    client.Client
 	address string
-	log     *slog.Logger
 }
 
 // Start runs Temporal on loopback with an isolated in-memory SQLite store.
-// Its workers report version as their build. It reports to log.
-func Start(ctx context.Context, version string, log *slog.Logger) (*Server, error) {
+// Its workers report version as their build.
+func Start(ctx context.Context, version string) (*Server, error) {
 	// Without a name, the first worker reads and hashes the whole program to make
 	// one. Temporal has workers of its own, so the name has to come first.
 	worker.SetBinaryChecksum(version)
@@ -59,7 +60,7 @@ func Start(ctx context.Context, version string, log *slog.Logger) (*Server, erro
 		ports[i] = freeport.MustGetFreePort()
 	}
 
-	server := &Server{service: nil, conn: nil, address: "", log: log}
+	server := &Server{Client: nil, service: nil, address: ""}
 	cfg, hosts := serverConfig(database, ports)
 	server.address = cfg.PublicClient.HostPort
 
@@ -95,7 +96,7 @@ func Start(ctx context.Context, version string, log *slog.Logger) (*Server, erro
 	dial, cancel := context.WithTimeout(ctx, dialLimit)
 	defer cancel()
 
-	server.conn, err = client.DialContext(dial, opts)
+	server.Client, err = client.DialContext(dial, opts)
 	if err != nil {
 		return nil, fmt.Errorf("dial: %w", err)
 	}
@@ -123,11 +124,6 @@ func memoryDatabase() (config.SQL, error) {
 	return database, nil
 }
 
-// GetDefaultClient returns the client for the server's namespace.
-//
-//nolint:ireturn // The SDK's Client is an interface.
-func (s *Server) GetDefaultClient() client.Client { return s.conn }
-
 // GetDefaultNamespace returns the namespace that the server registered.
 func (*Server) GetDefaultNamespace() string { return namespace }
 
@@ -136,11 +132,6 @@ func (s *Server) GetFrontendHostPort() string { return s.address }
 
 // Stop closes the client and then the service, which takes a second or more.
 func (s *Server) Stop() {
-	s.conn.Close()
-
-	err := s.service.Stop()
-	// ast-grep-ignore: fault-handling-002 -- The process ends next, so the log is enough.
-	if err != nil {
-		s.log.Warn("Temporal didn't stop cleanly", "error", err)
-	}
+	s.Client.Close()
+	_ = s.service.Stop() // Temporal has no error to give here, and the process ends next.
 }

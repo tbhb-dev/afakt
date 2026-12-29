@@ -119,7 +119,7 @@ func TestAgentLaunchNumbers(t *testing.T) {
 
 	srv := startTemporal(t, "agent-boottest")
 
-	conn := srv.GetDefaultClient()
+	conn := srv.Client
 	limits := []int{agent.MinTimeLimit, agent.DefaultTimeLimit, agent.MaxTimeLimit}
 	launched := make([]agent.Launch, len(limits))
 
@@ -174,7 +174,7 @@ func TestAgentUncheckedLimit(t *testing.T) {
 
 	srv := startTemporal(t, "agent-boottest")
 
-	conn := srv.GetDefaultClient()
+	conn := srv.Client
 
 	var harness activities.AgentHarness
 
@@ -240,7 +240,7 @@ func TestAgentWait(t *testing.T) {
 
 	srv := startTemporal(t, "agent-boottest")
 
-	conn := srv.GetDefaultClient()
+	conn := srv.Client
 
 	var limits sdkworkflow.ActivityOptions
 

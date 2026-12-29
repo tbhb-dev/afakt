@@ -62,7 +62,7 @@ var errAgentProbe = errors.New("reply with ready")
 func startTemporal(t *testing.T, version string) *temporalserver.Server {
 	t.Helper()
 
-	srv, err := temporalserver.Start(t.Context(), version, slog.New(slog.DiscardHandler))
+	srv, err := temporalserver.Start(t.Context(), version)
 	if err != nil || srv == nil {
 		panic(err) // The analyzer needs a terminating path.
 	}
@@ -144,7 +144,7 @@ func TestAgentWorker(t *testing.T) {
 
 	srv := startTemporal(t, "agent-boottest")
 
-	conn := srv.GetDefaultClient()
+	conn := srv.Client
 	early := launchFor(agentAlpha)
 	early.Prompt = strings.Repeat("\x01", 256<<10) // Six bytes for each in the history.
 	// The server's execution timeout cuts no activity timeout.
@@ -363,7 +363,7 @@ func TestAgentTimeouts(t *testing.T) {
 
 	srv := startTemporal(t, "agent-boottest")
 
-	conn := srv.GetDefaultClient()
+	conn := srv.Client
 
 	short := runAgentWithin(time.Second)
 
@@ -528,7 +528,7 @@ func TestAgentSlotWait(t *testing.T) {
 
 	srv := startTemporal(t, "agent-slot-wait")
 
-	conn := srv.GetDefaultClient()
+	conn := srv.Client
 
 	for _, scenario := range []struct {
 		name    string
@@ -719,7 +719,7 @@ func TestAgentSlotTimeout(t *testing.T) {
 
 	srv := startTemporal(t, "agent-slot-timeout")
 
-	conn, name := srv.GetDefaultClient(), "slot-stuck"
+	conn, name := srv.Client, "slot-stuck"
 	lockPath := filepath.Join(t.TempDir(), ".worker-"+name)
 	waiting, expire := make(chan struct{}), make(chan struct{})
 	fatal := make(chan error, 1)

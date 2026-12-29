@@ -5,7 +5,6 @@ package temporalserver_test
 
 import (
 	"context"
-	"log/slog"
 	"net"
 	"testing"
 	"time"
@@ -13,7 +12,8 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/temporalserver"
 )
 
-// Stop closes the embedded Temporal, with and without a trace exporter.
+// Stop closes the embedded Temporal, with and without a trace exporter. A stop that
+// arrives during the start doesn't fail it, so that the caller can stop as usual.
 func TestStopTemporal(t *testing.T) {
 	// Nobody takes the spans here, and the exporter would try for seconds.
 	t.Setenv("OTEL_EXPORTER_OTLP_TIMEOUT", "100") // Milliseconds.
@@ -22,7 +22,10 @@ func TestStopTemporal(t *testing.T) {
 		t.Run("exporter="+exporter, func(t *testing.T) {
 			t.Setenv("OTEL_TRACES_EXPORTER", exporter)
 
-			run, err := temporalserver.Open(t.Context(), "", "", "test", slog.Default())
+			ctx, cancel := context.WithCancel(t.Context())
+			cancel()
+
+			run, err := temporalserver.Open(ctx, "", "", "test")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -48,21 +51,6 @@ func TestStopTemporal(t *testing.T) {
 	}
 }
 
-// A stop that arrives during the start doesn't fail it, so the caller stops as usual.
-//
-//nolint:paralleltest // Start sets the process's worker name, which TestStartNamesBuild reads.
-func TestStartDuringStop(t *testing.T) {
-	ctx, cancel := context.WithCancel(t.Context())
-	cancel()
-
-	run, err := temporalserver.Open(ctx, "", "", "test", slog.Default())
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	run.Stop()
-}
-
 // With an address, Open dials that Temporal and reports on it. Stopping ends only the
 // client, so the service stays up for its other users.
 //
@@ -72,9 +60,7 @@ func TestTemporalExternal(t *testing.T) {
 
 	address, namespace := service.GetFrontendHostPort(), service.GetDefaultNamespace()
 
-	run, err := temporalserver.Open(
-		t.Context(), address, namespace, "ignored", slog.Default(),
-	)
+	run, err := temporalserver.Open(t.Context(), address, namespace, "ignored")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,7 +76,7 @@ func TestTemporalExternal(t *testing.T) {
 
 	run.Stop()
 
-	_, err = service.GetDefaultClient().CheckHealth(t.Context(), nil)
+	_, err = service.Client.CheckHealth(t.Context(), nil)
 	if err != nil {
 		t.Errorf("Stop ended the service, not just its client: %v", err)
 	}

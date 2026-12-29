@@ -84,9 +84,7 @@ const temporalAddress, temporalNamespace = "AFAKT_TEMPORAL_ADDRESS", "AFAKT_TEMP
 // TestMain starts one Temporal for all servers. SQLite keeps the database of a stopped one
 // in memory, and one for each took over a gigabyte.
 func TestMain(m *testing.M) {
-	temporal, err := temporalserver.Start(
-		context.Background(), "test", slog.New(slog.DiscardHandler),
-	)
+	temporal, err := temporalserver.Start(context.Background(), "test")
 	if err != nil || temporal == nil {
 		panic(err)
 	}
