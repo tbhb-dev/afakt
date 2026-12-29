@@ -29,7 +29,7 @@ x-afakt-rules:
         shows: The package's name has no capital letter, and no punctuation apart from the hyphen or underscore that packages in its language use.
   naming-004:
     level: must
-    rule: In the server's API, spell each field and query parameter in `camelCase`, as in `launchID` and `exitCode`, with `ID` and never `Id`. Spell every other field in lowercase `snake_case`, as in `schema_version` and `exit_code`, also in the guest's API and in the JSON output of the commands. Where a command prints an answer of the server's API as it is, the fields keep the API's names. Only the `x-` fields of the docs, and the fields inside them, may have hyphens.
+    rule: In the server's API, spell each field and query parameter in `camelCase`, as in `launchID` and `exitCode`, with `ID` and never `Id`. Spell every other field in lowercase `snake_case`, as in `schema_version` and `exit_code`, also in the guest's API and in the JSON output of the commands. Where a command prints an answer of the server's API unchanged, its fields keep the API's names. Only the `x-` fields of the docs, and the fields inside them, may have hyphens.
     reason: One case for each format lets a reader guess a field name without looking it up.
     verification:
       - method: test
