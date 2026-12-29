@@ -190,3 +190,72 @@ func TestCACertificate(t *testing.T) {
 		}
 	}
 }
+
+func TestWorkspaceCheckout(t *testing.T) {
+	t.Parallel()
+
+	// with is a call that passes, but for one field.
+	with := func(field, value string) string {
+		fields := map[string]string{
+			"id": `"a"`, "format": `"sha1"`, "commit": `"` + strings.Repeat("0a", 20) + `"`,
+			"size": "1", "tunnel": `{"id":"out","input_id":"in"}`,
+		}
+		fields[field] = value
+
+		if value == "" {
+			delete(fields, field)
+		}
+
+		members := make([]string, 0, len(fields))
+
+		for name, value := range fields {
+			members = append(members, `"`+name+`":`+value)
+		}
+
+		return "{" + strings.Join(members, ",") + "}"
+	}
+	commit := func(digits int) string { return `"` + strings.Repeat("f", digits) + `"` }
+	long := strings.Replace(with("format", `"sha256"`), strings.Repeat("0a", 20),
+		strings.Repeat("0a", 32), 1)
+
+	check(t, guestrules.WorkspaceCheckout, map[string]error{
+		with("size", "1"):                                 nil,
+		with("size", "536870912"):                         nil,
+		with("size", "0"):                                 wire.ErrInvalid,
+		with("size", "-1"):                                wire.ErrInvalid,
+		with("size", "536870913"):                         wire.ErrInvalid,
+		with("size", ""):                                  wire.ErrInvalid,
+		long:                                              nil,
+		with("format", `"sha256"`):                        wire.ErrInvalid, // commit too short
+		with("format", `"md5"`):                           wire.ErrInvalid,
+		with("format", ""):                                wire.ErrInvalid,
+		with("commit", commit(39)):                        wire.ErrInvalid,
+		with("commit", commit(41)):                        wire.ErrInvalid,
+		with("commit", commit(64)):                        wire.ErrInvalid,
+		with("commit", `"HEAD`+commit(36)[1:]):            wire.ErrInvalid,
+		with("commit", strings.ToUpper(commit(40))):       wire.ErrInvalid,
+		with("commit", ""):                                wire.ErrInvalid,
+		with("id", `"A.b_c-9"`):                           nil,
+		with("id", `"`+strings.Repeat("a", 64)+`"`):       nil,
+		with("id", `"`+strings.Repeat("a", 65)+`"`):       wire.ErrInvalid,
+		with("id", `".checkout"`):                         wire.ErrInvalid,
+		with("id", `"a/b"`):                               wire.ErrInvalid,
+		with("id", ""):                                    wire.ErrInvalid,
+		with("tunnel", `{"id":"same","input_id":"same"}`): wire.ErrInvalid,
+		with("tunnel", ""):                                wire.ErrInvalid,
+	})
+}
+
+func TestWorkspaceCheckoutUnknownField(t *testing.T) {
+	t.Parallel()
+
+	for _, message := range []string{
+		`{"repository":"/src"}`,
+		`{"tunnel":{"id":"out","input_id":"in","url":"x"}}`,
+	} {
+		_, err := wire.Decode[guestv1.WorkspaceCheckoutParams]([]byte(message))
+		if !errors.Is(err, wire.ErrInvalid) {
+			t.Errorf("%s: %v", message, err)
+		}
+	}
+}
