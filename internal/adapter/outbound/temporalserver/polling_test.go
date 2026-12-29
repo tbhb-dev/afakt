@@ -1,0 +1,91 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package temporalserver_test
+
+import (
+	"context"
+	"log/slog"
+	"sync"
+	"testing"
+	"time"
+
+	"go.temporal.io/sdk/client"
+	"go.temporal.io/sdk/worker"
+
+	"go.tbhb.dev/afakt/internal/adapter/outbound/temporalserver"
+)
+
+// LastPoll counts only the poller with the identity, keeps its last time after
+// it has stopped, and fails while Temporal is away.
+//
+//nolint:paralleltest // Start sets the process's worker name, which TestStartNamesBuild reads.
+func TestLastPoll(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+
+	run, err := temporalserver.Open(ctx, "", "", "test", "", slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	stop := sync.OnceFunc(run.Stop)
+	defer stop()
+
+	const queue, identity = "workloads/worker_1", "worker_1"
+
+	lastPoll := func(of string) time.Time {
+		last, err := run.LastPoll(ctx, queue, of)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		return last
+	}
+
+	if last := lastPoll(identity); !last.IsZero() {
+		t.Errorf("without a poller: %s", last)
+	}
+
+	conn, err := client.Dial(client.Options{
+		HostPort: run.Address(), Namespace: run.Namespace(), Logger: nil,
+	})
+	if err != nil || conn == nil {
+		panic(err) // The analyzer needs a terminating path.
+	}
+
+	defer conn.Close()
+
+	began := time.Now()
+	poller := worker.New(conn, queue, worker.Options{Identity: identity})
+	poller.RegisterActivity(func(context.Context) error { return nil })
+
+	err = poller.Start()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for lastPoll(identity).IsZero() && ctx.Err() == nil {
+		time.Sleep(100 * time.Millisecond)
+	}
+
+	poller.Stop()
+
+	if last := lastPoll(identity); last.Before(began.Add(-time.Second)) || last.After(time.Now()) {
+		t.Errorf("after a poll: %s", last)
+	}
+
+	if last := lastPoll("another"); !last.IsZero() {
+		t.Errorf("another identity: %s", last)
+	}
+
+	stop()
+
+	ask, done := context.WithTimeout(ctx, 5*time.Second)
+	defer done()
+
+	_, err = run.LastPoll(ask, queue, identity)
+	if err == nil {
+		t.Error("an answer from a stopped Temporal")
+	}
+}

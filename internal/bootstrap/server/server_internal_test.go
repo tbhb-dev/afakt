@@ -27,6 +27,7 @@ import (
 	"time"
 
 	"go.temporal.io/sdk/client"
+	sdkworker "go.temporal.io/sdk/worker"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/imagecache"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
@@ -1022,4 +1023,105 @@ func awaitTag(ctx context.Context, t *testing.T, api http.RoundTripper, path str
 	}
 
 	return tag
+}
+
+// Safety: against the built-in Temporal, only a poll of the worker's own poller
+// after the mark clears NotPolling: not no poll or an older one. While Temporal
+// is away, nothing gets marked or cleared.
+func TestNotPollingAgainstTemporal(t *testing.T) {
+	t.Parallel()
+
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+
+	quiet := slog.New(slog.DiscardHandler)
+	store, path, err := sqlite.Folder{State: t.TempDir(), Log: quiet}.Open(ctx)
+	requireOK(t, err)
+	t.Cleanup(func() { requireOK(t, store.Close()) })
+
+	temporal, err := temporalserver.Open(ctx, "", "", "dev", "", quiet)
+	requireOK(t, err)
+
+	stop := sync.OnceFunc(temporal.Stop)
+	t.Cleanup(stop)
+
+	var report worker.Report
+
+	report.ID, report.Name = "worker_01kc000000e008000000000001", "studio"
+	report.OS, report.Architecture, report.Version = "linux", "amd64", "dev"
+	report.Run, report.Sequence = 1, 1
+	requireOK(t, store.SaveWorkerReport(ctx, report))
+
+	database := storetest.OpenSQL(t, "sqlite", path)
+	watcher := workers.NewWatcher(store, temporal, time.Now().Add(-time.Hour))
+	reserve := func(number string) {
+		const id = "000000e00800000000000"
+
+		parent, start := "workload_01kc"+id+number, "workload_start_01kc"+id+number
+		requireOK(t, storetest.InsertWorkload(ctx, database, parent, defaultProject, "", "{}"))
+		requireOK(t, storetest.InsertStart(ctx, database, start, parent, number, `["true"]`))
+
+		const reserved = `UPDATE workload_starts SET state='reserved', worker_id=$2,
+			reservation_no=1, reserved_at='2026-01-01T00:00:00.000000Z' WHERE id=$1`
+
+		_, err := database.ExecContext(ctx, reserved, start, report.ID)
+		requireOK(t, err)
+	}
+	look := func() bool {
+		requireOK(t, watcher.Look(ctx, time.Now()))
+
+		record, err := store.ReadWorker(ctx, report.ID)
+		requireOK(t, err)
+
+		return !record.NotPollingSince.IsZero()
+	}
+
+	reserve("1")
+
+	if !look() || !look() {
+		t.Fatal("a worker without a poller isn't marked")
+	}
+
+	conn, err := client.Dial(client.Options{
+		HostPort: temporal.Address(), Namespace: temporal.Namespace(), Logger: nil,
+	})
+	if err != nil || conn == nil {
+		panic(err) // The analyzer needs a terminating path.
+	}
+
+	t.Cleanup(conn.Close)
+
+	poller := sdkworker.New(conn, worker.PollQueue(report.ID),
+		sdkworker.Options{Identity: report.ID})
+	poller.RegisterActivity(func(context.Context) error { return nil })
+	requireOK(t, poller.Start())
+
+	for look() && ctx.Err() == nil {
+		time.Sleep(100 * time.Millisecond)
+	}
+
+	poller.Stop()
+	reserve("2")
+
+	if !look() {
+		t.Error("an older poll cleared the mark")
+	}
+
+	stop()
+	reserve("3")
+
+	ask, done := context.WithTimeout(ctx, 20*time.Second)
+	defer done()
+
+	requireOK(t, watcher.Look(ask, time.Now()))
+
+	var state string
+
+	requireOK(t, database.QueryRowContext(ctx,
+		"SELECT state FROM workload_starts WHERE request_key='3'").Scan(&state))
+
+	if record, err := store.ReadWorker(ctx, report.ID); err != nil ||
+		record.NotPollingSince.IsZero() || state != "reserved" {
+		t.Errorf("without Temporal: %+v, %s, %v", record.NotPollingSince, state, err)
+	}
 }

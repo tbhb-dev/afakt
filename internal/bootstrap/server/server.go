@@ -284,7 +284,7 @@ func runServer(
 	// Jobs on a timer run only on the server that holds the lock, which alone
 	// takes reports.
 	if reports != nil {
-		defer workers.Watch(ctx, log, reports.Reservations)()
+		defer workers.Watch(ctx, log, reports.Reservations, srv)()
 	}
 
 	api.Webhook = webhook.Handler(ctx, log, secret)

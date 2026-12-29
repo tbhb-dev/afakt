@@ -110,5 +110,6 @@ go_test(
         "//internal/support/faults",
         "//internal/support/idbytes",
         "//vendor/go.temporal.io/sdk/client",
+        "//vendor/go.temporal.io/sdk/worker",
     ],
 )

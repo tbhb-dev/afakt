@@ -80,6 +80,8 @@ A worker that can't prepare a reserved start posts the reason and a short text t
 
 The server with the database lock looks at the unclaimed reservations when it starts, and then every five seconds. It withdraws one whose worker hasn't reported for 30 seconds, which doesn't count against the start. It also withdraws one whose preparation gets no further for two minutes, which counts like a refusal that another try can get past. Progress counts, not time: the report's entry has a number that grows, and a download of ten minutes that still grows stays. After a restart, both limits count from the start of the server. The next answer to the worker tells it to stop the preparation.
 
+A worker can report and still not take work, for example without a connection to Temporal. If two minutes after the reservation its reports haven't listed the start, the server withdraws the reservation and marks the worker: `Ready` is `false` with the reason `NotPolling`. The server then asks Temporal when the worker's poller last asked the queue `workloads/WORKER_ID` for work. The poller's identity is the worker's ID, and only a poll after the mark clears it, not a report or a restart of the server. While Temporal doesn't answer, the server marks and clears no worker. No worker polls that queue yet.
+
 A claimed start is different. After a minute without a report, `GET` shows it as `unreachable`, which the server works out at each read. Silence never frees its room.
 
 ### Outcome and end

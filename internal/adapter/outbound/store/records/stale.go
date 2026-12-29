@@ -20,7 +20,11 @@ type reservedStart struct{ key, holder, parent string }
 // further at now, as [worker.Reservation.Judge] says for a server that has
 // watched since watching. A silent worker leaves the start as it was. A
 // preparation that got no further delays the next try, as a refusal does.
-func (s Store) WithdrawStale(ctx context.Context, now, watching time.Time) error {
+//
+// A worker that reports and hasn't listed the start also gets the mark that it
+// takes no work. That only happens while Temporal answers, and counts from
+// answering, which is zero while it doesn't.
+func (s Store) WithdrawStale(ctx context.Context, now, watching, answering time.Time) error {
 	reserved, err := s.reservedStarts(ctx)
 	if err != nil {
 		return err
@@ -30,7 +34,7 @@ func (s Store) WithdrawStale(ctx context.Context, now, watching time.Time) error
 
 	for _, start := range reserved {
 		failed = append(failed, s.transaction(ctx, func(transaction *sql.Tx) error {
-			return s.judge(ctx, transaction, start, now, watching)
+			return s.judge(ctx, transaction, start, look{now, watching, answering})
 		}))
 	}
 
@@ -62,10 +66,13 @@ func (s Store) reservedStarts(ctx context.Context) ([]reservedStart, error) {
 	return reserved, errors.Join(rows.Err())
 }
 
+// look is one look at the reservations.
+type look struct{ now, watching, answering time.Time }
+
 // judge reads a reservation again under its locks, and takes it back if it's
 // due. One that has changed meanwhile waits for the next look.
 func (s Store) judge(
-	ctx context.Context, transaction *sql.Tx, start reservedStart, now, watching time.Time,
+	ctx context.Context, transaction *sql.Tx, start reservedStart, at look,
 ) error {
 	_, err := s.lockWorker(ctx, transaction, start.holder)
 	if err == nil {
@@ -85,7 +92,14 @@ func (s Store) judge(
 		return err
 	}
 
-	return s.act(ctx, transaction, start, reservation.Judge(now, watching))
+	verdict := reservation.Judge(at.now, at.watching)
+	// Without Temporal, the worker can't have got the start.
+	if verdict == worker.Unlisted && (at.answering.IsZero() ||
+		reservation.Judge(at.now, at.answering) != worker.Unlisted) {
+		return nil
+	}
+
+	return s.act(ctx, transaction, start, verdict, at.now)
 }
 
 func (s Store) readReservation(
@@ -109,14 +123,24 @@ func (s Store) readReservation(
 
 func (s Store) act(
 	ctx context.Context, transaction *sql.Tx, start reservedStart, verdict worker.Verdict,
+	now time.Time,
 ) error {
 	switch verdict {
 	case worker.Keeps:
 		return nil
 	case worker.Silent:
 		return s.withdraw(ctx, transaction, start.key)
-	case worker.Unlisted, worker.Stalled:
+	case worker.Stalled:
 		return s.withdrawFailed(ctx, transaction, start.key, start.holder, worker.NoProgress, "")
+	// The start did nothing wrong, so this doesn't delay its next try.
+	case worker.Unlisted:
+		_, err := transaction.ExecContext(ctx,
+			"UPDATE workers SET not_polling_since=$2 WHERE id=$1", start.holder, s.timeValue(now))
+		if err != nil {
+			return fmt.Errorf("mark the worker that takes no work: %w", err)
+		}
+
+		return s.withdraw(ctx, transaction, start.key)
 	default:
 		return nil
 	}
