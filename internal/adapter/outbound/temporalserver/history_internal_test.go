@@ -45,6 +45,7 @@ func TestFrontendPort(t *testing.T) {
 	defer func() { _ = other.Close() }()
 
 	second, third := choose(), choose()
+
 	warned := strings.Contains(logs.String(), "Restart the workers")
 	if second == first || third != second || !warned {
 		t.Errorf("got %d and %d with the port %d taken\n%s", second, third, first, &logs)
