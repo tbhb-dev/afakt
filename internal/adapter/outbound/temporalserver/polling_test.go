@@ -69,10 +69,6 @@ func TestLastPoll(t *testing.T) {
 
 	pollOnce(ctx, t, run, queue, identity)
 
-	for !lastPoll(identity).After(mark) && ctx.Err() == nil {
-		time.Sleep(100 * time.Millisecond)
-	}
-
 	if later := lastPoll(identity); !later.After(mark) {
 		t.Errorf("after another poll: %s, marked at %s", later, mark)
 	}
@@ -126,7 +122,8 @@ func pollOnce(
 			t.Fatal(err)
 		}
 
-		if last.After(began.Add(-time.Second)) {
+		// Only a poll of this poller counts, and not an earlier one's.
+		if last.After(began) {
 			return
 		}
 
