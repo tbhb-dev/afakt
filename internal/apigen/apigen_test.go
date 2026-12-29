@@ -95,13 +95,12 @@ func TestAllows(t *testing.T) {
 
 	load(t, "testdata", "allowed.json", &allowed)
 
-	got, openapi, err := documents(t, schemas{"a.json": allowed})
+	got, err := merge(t, schemas{"a.json": allowed})
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	for _, want := range []string{
-		`"propertyNames":{"pattern":"^[a-z]{1,8}$"}`,
 		`"maximum":9223372036854775807`, `"minimum":-9223372036854775808`, `"enum":[9007199254740991]`,
 		`"default":{"$ref":"b.json","required":["x"]}`,
 		`{"default":1e400,"description":"d","enum":["1e9999999"],"examples":[1e400],"maxLength":1e1,"type":"string"}`,
@@ -109,12 +108,6 @@ func TestAllows(t *testing.T) {
 		if !strings.Contains(got, want) {
 			t.Errorf("want %s in %s", want, got)
 		}
-	}
-
-	const labels = `"Labels":{"additionalProperties":{"maxLength":16,"type":"string"}`
-
-	if strings.Contains(openapi, "propertyNames") || !strings.Contains(openapi, labels) {
-		t.Errorf("wrong OpenAPI map: %s", openapi)
 	}
 }
 

@@ -966,28 +966,20 @@ The paths and the base of each `$id`, `https://schemas.afakt.dev/guest/v1/` are 
 - **The guest only links the standard library** for its messages. An architecture test keeps `wirecheck` out of it.
 - **The library for the check links nothing else,** which matters in a process that reads hostile data. In a test it beat two other libraries, with 2.5 ms for the worst message against 10 and 269 ms.
 - **Names of types are unique in the folder.** A type that only one method uses is in the method's file. One that two use is in `conventions.json`.
-- **Each value has a limit.** The generator refuses a string without `maxLength` or `enum`, an integer without both bounds, an array without `maxItems`, and a field without a description. Its rules are in `api/lint.json`.
+- **Each value has a limit.** The generator refuses a string without `maxLength` or `enum`, an integer without both bounds, an array without `maxItems`, an object that allows unknown fields, and a field without a description. Its rules are in `api/lint.json`.
 - **Each enum constant in Go starts with its type's name,** such as `ErrorCodeInternal` and `SignalNameINT`. A later enum with the same value renames nothing.
 - **The body in the envelope allows unknown fields,** because the schema of the method checks it. No other object does.
 - **The schemas are in the binary.** A `$ref` can't reach a file or the network.
 - **A length counts characters, and not bytes.** The 64 KiB of the message limit the bytes.
 - **Not tried yet:** the same schemas on the supervisor connection.
 
-**The guest protocol allows these keywords:**
+**The generator only knows these keywords:**
 
 - For structure: `$schema`, `$id`, `$comment`, `$defs`, `$ref`, `title`, `description`, `type`, `properties`, `required`, `additionalProperties`, `items`, `default`, `examples`
 - For limits: `enum`, `minimum`, `maximum`, `minLength`, `maxLength`, `pattern`, `minItems`, `maxItems`, `uniqueItems`, `minProperties`, `maxProperties`
 - For the Go types only: `x-go-type`, `x-go-type-import`, `x-go-name`, `x-enum-varnames`
 
 `oneOf`, `if`, and `format` aren't on the list. What needs them becomes a rule in Go, with a test for each.
-
-### Maps of strings
-
-Guest messages have no maps. Other API schemas can use `map[string]string` by giving an object three limits.
-
-- `maxProperties` caps the number of entries.
-- `propertyNames` gives a `pattern` for the keys.
-- `additionalProperties` gives the values a `type` of `string` and a `maxLength`.
 
 ### Shared types
 
