@@ -215,7 +215,7 @@ Grants from two add-ons add up. If both want the same path, that's a conflict.
 
 ## In the first iteration
 
-Local workloads have no add-ons, and a spec with `addons` isn't possible yet. The images on `main` don't have a disk with Docker either. They have most of the kernel modules that Docker loads, and `internal/domain/workload/workload.go` has a switch for it, `Resources.Docker`. The `addons` list replaces the switch.
+Local workloads have no add-ons, and a spec with `addons` isn't possible yet. The images on `main` don't have a disk with Docker either. They have most of the kernel modules that Docker loads, in the `docker` [pack](vm-images.md#modules), but a local workload doesn't load it.
 
 Add-ons come after network access and after s6, which runs their services.
 

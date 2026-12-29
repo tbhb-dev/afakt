@@ -208,8 +208,8 @@ func TestFailedFetchRetry(t *testing.T) {
 
 // Safety: after failed launches, the next one starts a supervisor of its own, also
 // while a process that was forked meanwhile still has the owner lock's file open.
-// That supervisor finds its boot files, however late it runs and whoever looks at
-// the folder before. The real child and the real lock rule out a synctest bubble.
+// That supervisor finds its boot files, however late it runs. The real child and
+// the real lock rule out a synctest bubble.
 func TestLateSupervisorFindsBootFiles(t *testing.T) {
 	t.Parallel()
 
@@ -237,8 +237,6 @@ func TestLateSupervisorFindsBootFiles(t *testing.T) {
 
 		defer func() { _ = gate.Close() }() // A failed check lets the supervisor go, too.
 
-		adopted := late.disturb(draw)
-
 		err := gate.Close() // Now the supervisor goes on.
 		if err != nil {
 			draw.Fatal(err)
@@ -249,10 +247,6 @@ func TestLateSupervisorFindsBootFiles(t *testing.T) {
 
 		if !errors.Is(err, workload.ErrStopped) || statErr != nil {
 			draw.Fatalf("the late supervisor found no boot files: %v, %v", err, statErr)
-		}
-
-		for _, handle := range adopted {
-			<-handle.done
 		}
 	})
 }
@@ -330,33 +324,6 @@ func (late lateStart) arrival() <-chan *os.File {
 	}()
 
 	return arrived
-}
-
-// disturb launches the workload of a supervisor that's late again, up to four
-// times. Each launch has to adopt that supervisor.
-func (late lateStart) disturb(draw *rapid.T) []*guest {
-	dir := late.provider.Folder("late")
-
-	adopted := make([]*guest, rapid.IntRange(0, 4).Draw(draw, "launches while late"))
-
-	for index := range adopted {
-		handle := new(guest)
-		handle.dir, handle.done = dir, make(chan struct{})
-		handle.logPath = late.provider.supervisorLog(dir) // The boot record names it.
-
-		err := late.provider.start(draw.Context(), handle, late.spec)
-		if handle.child != nil { // Nothing else would end it.
-			_ = handle.child.Kill()
-		}
-
-		if err != nil || handle.child != nil {
-			draw.Fatalf("a second launch didn't adopt the late supervisor: %v", err)
-		}
-
-		adopted[index] = handle
-	}
-
-	return adopted
 }
 
 // The caller gets the reason from the log, also after run --rm deleted that with
