@@ -441,3 +441,78 @@ func TestLocalRefusesContradiction(t *testing.T) {
 		t.Errorf("%v, %v, %v, %v, %v, %v", lost, discarded, found, skipped, listed, mine)
 	}
 }
+
+// managedStandIn launches with a supervisor that runs script, into the folders
+// of the workloads from the server.
+func managedStandIn(t *testing.T, script string) (Provider, workload.WorkloadSpec) {
+	t.Helper()
+
+	provider := standInProvider(t, newFixtureRegistry(t), script)
+	provider.Managed, provider.Logs = true, filepath.Join(t.TempDir(), "logs")
+
+	var spec workload.WorkloadSpec
+
+	spec.ImageRef, spec.Labels = fixtureImage, map[string]string{idLabel: "one"}
+	spec.Command = []string{"true"}
+
+	return provider, spec
+}
+
+// Safety: a workload from the server has its start on record from the launch on,
+// and neither the end of its supervisor nor a kill deletes its files.
+func TestRunStartKeepsFiles(t *testing.T) {
+	t.Parallel()
+
+	for name, script := range map[string]string{
+		"a supervisor that ends":  "touch work",
+		"a supervisor that fails": "touch work; exit 1",
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			provider, spec := managedStandIn(t, script)
+
+			attached, err := provider.RunStart(t.Context(), spec, aStart())
+			if err == nil {
+				err = errors.Join(attached.Remove(t.Context()), attached.Close())
+			}
+
+			_, workErr := os.Stat(filepath.Join(provider.Folder("one"), workDisk))
+			start := onlyStart(t, provider)
+
+			if workErr != nil || start.StartID != aStart().Start || start.WorkloadID != "one" ||
+				!start.Gone || start.Marker {
+				t.Errorf("launch: %v, files: %v, start: %+v", err, workErr, start)
+			}
+		})
+	}
+}
+
+// Safety: without its record on the disk, nothing boots, and no folder stays.
+func TestRunStartWithoutRecord(t *testing.T) {
+	t.Parallel()
+
+	for name, broken := range map[string]func(*testing.T, *Provider){
+		"the start can't be synced": func(_ *testing.T, p *Provider) {
+			p.records.Fail = func(atomicfile.Step, string) error { return errFull }
+		},
+		"a file in place of the logs": func(t *testing.T, p *Provider) {
+			t.Helper()
+			write(t, filepath.Dir(p.Logs), filepath.Base(p.Logs), "")
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			provider, spec := managedStandIn(t, "touch booted")
+			broken(t, &provider)
+
+			_, err := provider.RunStart(t.Context(), spec, aStart())
+			left, readErr := os.ReadDir(provider.State)
+
+			if err == nil || readErr != nil || len(left) != 0 {
+				t.Errorf("launch: %v, left: %v, %v", err, left, readErr)
+			}
+		})
+	}
+}
