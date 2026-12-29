@@ -40,12 +40,12 @@ No two workers have the same name. The server refuses a report that would give a
 
 ## Effect
 
-A new worker doesn't show in [`afakt worker list`](../../../manual/reference/commands/afakt/afakt-worker-list.1.md), or a renamed one keeps its old name there. Severity is 2, because nothing is lost.
+A new worker doesn't show in [`afakt worker list`](../../../manual/reference/commands/afakt/afakt-worker-list.1.md), or a renamed one keeps its old name there. Severity is 2, because it costs no work or data.
 
 ## Cause
 
-- Two computers got the same `--name`.
-- A computer is gone for good, or lost its state folder, and its worker's record still has the name. A record stays until somebody removes it, also when the worker never reports again.
+- Someone gave the same `--name` to a second computer.
+- The server keeps a worker's record, with its name, until somebody removes it. That includes a computer that never comes back, or one that lost its state folder.
 
 Probability is 2, a guess.
 
@@ -71,10 +71,10 @@ The server changes neither record. The worker keeps reporting every ten seconds.
 
 ### What to do
 
-Look at [`afakt worker list`](../../../manual/reference/commands/afakt/afakt-worker-list.1.md). If the worker with that name is gone, run [`afakt worker remove NAME`](../../../manual/reference/commands/afakt/afakt-worker-remove.1.md). The waiting worker's next report then takes the name. If both computers are in use, start one with another `--name`.
+Look at [`afakt worker list`](../../../manual/reference/commands/afakt/afakt-worker-list.1.md). If the computer with that name won't come back, run [`afakt worker remove NAME`](../../../manual/reference/commands/afakt/afakt-worker-remove.1.md). The waiting worker's next report then takes the name. If both computers are in use, start one with another `--name`.
 
 A removed worker that still runs registers again with a new ID. If another worker has taken its name by then, it gets this refusal.
 
 ### Not built yet
 
-Nothing tells the server's user that it refuses a worker.
+The server's user learns of a refused worker only from the server's log.

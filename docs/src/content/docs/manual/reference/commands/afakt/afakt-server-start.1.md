@@ -72,7 +72,7 @@ An LLM profile is a name for one secret of a model provider, such as `claude-cod
 
 `GET /api/v1/workers/{ref}` shows one of them, and `{ref}` is its name or its ID. The `ETag` of the response comes from the ID and the worker's revision, and a report doesn't change it. A name or ID that no worker has, or that belongs to a removed one, gets 404 with `worker-not-found`.
 
-`DELETE /api/v1/workers/{ref}` removes a worker, such as one whose computer never comes back, and its name is free at once. It needs that `ETag` in `If-Match`, and gets status 428 without it. If the worker has changed, or the name now belongs to another one, the response has status 412 and `revision-mismatch`, and the server removes nothing. After a removal, the response has status 204 without a body. The server keeps the removed ID, so that no report brings it back.
+`DELETE /api/v1/workers/{ref}` removes a worker, such as one whose computer never comes back, and its name is free at once. It needs that `ETag` in `If-Match`, and gets status 428 without it. A worker that has changed gets status 412 with `revision-mismatch`, as does a name that belongs to another worker by now. In both cases, the server doesn't remove any worker. After a removal, the response has status 204 without a body. The server keeps the removed ID, so that no report brings it back.
 
 `POST /api/v1/agent-launch-requests` [starts an agent launch](#start-an-agent-launch) on a named worker, and `GET /api/v1/agent-launches/{id}/result` [reads its result](#read-the-result-of-a-launch).
 
@@ -82,7 +82,7 @@ On `link.sock`, a program running as your user can send a worker's report over H
 
 For the same ID, the server saves a report with a higher `run`, or with the same `run` and a higher `sequence`. It records the time and takes the new name if it's free. The server ignores older reports and repeats, even if another worker now has the old name. The server answers 200 with `{}` both when it saves a report and when it ignores one. It answers 200 with `{"removed":true}` to every report of a [removed](#description) worker, and doesn't save it.
 
-The server answers ten seconds after the report arrives. Those ten seconds include the time to read and save it. If the server saves a newer report for the same ID or starts to shut down, it answers the waiting report at once. After a removal, the server also answers the waiting report at once, with `removed`. Older reports and repeats get an immediate answer if the server has seen the same or a higher pair of numbers since it started.
+The server answers ten seconds after the report arrives. Those ten seconds include the time to read and save it. If the server saves a newer report for the same ID or starts to shut down, it answers the waiting report at once. A removal also ends the wait of that worker's open report, whose response has `removed`. Older reports and repeats get an immediate answer if the server has seen the same or a higher pair of numbers since it started.
 
 The server sends these errors without waiting:
 
