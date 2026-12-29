@@ -114,8 +114,8 @@ const (
 	name     = "studio"
 	keptName = "worker_a " + name
 	newName  = "worker_b " + name
-	said     = "A worker that still runs registers again, with a new ID and without the " +
-		"labels that people gave it.\n"
+	said     = "A worker that still runs registers again, with a new ID and without its " +
+		"cordon and the labels that people gave it.\n"
 	which = "the worker studio (worker_a, last report 2026-12-29T17:00:00Z). "
 )
 

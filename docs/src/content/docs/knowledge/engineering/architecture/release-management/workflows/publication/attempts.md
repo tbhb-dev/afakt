@@ -37,7 +37,7 @@ At one destination, only one attempt of a product runs at a time, across all its
 2. **The mark,** only after an [undone withdrawal](../release/channels.md#an-undone-withdrawal). `RemoveMark` takes off the warning or the yank that the withdrawal has left on this version. Until then, it counts as something that's missing. This is a write for a release, so it needs [the permission for one](conditions.md#before-each-write).
 3. **The channel.** Once the artifacts are there without such a mark, `MoveChannel` points the channel to this release, unless a higher version is in it already. A channel never goes back that way. With 5.2.1 in `stable`, 4.9.3 gets there too, but new users still get 5.2.1. If the destination has an entry for each line, `MoveChannel` compares only within the line.
 
-If a destination can only do both in one call, such as a package registry that needs a tag for each upload, that's one write. All conditions of the channel hold by then.
+**A package registry does both at once.** Each upload to npm has a tag, and elsewhere the version itself can say the channel. `SendArtifacts` then sets the channel in the same write, and all conditions of the channel hold by then. If a higher version is in it already, the upload gets a tag for its line instead (proposed). `MoveChannel` is only for another channel later.
 
 **Some marks are in a later version,** such as a retraction in a Go module. `RemoveMark` can't take one off, so the publication doesn't wait for that. The mark goes away with the next version that leaves it out (proposed).
 

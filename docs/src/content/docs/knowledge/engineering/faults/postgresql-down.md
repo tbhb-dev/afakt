@@ -77,7 +77,7 @@ If the server can't save a worker report, it logs the database error with the re
 
 Messages about how a start ended get the same 503, and the worker repeats them until the server answers. A stop of a start fails with `internal-error` or `timeout`, and the person tries it again. A repeated message or stop doesn't change the record. No worker sends such messages yet.
 
-There's one exception to the stop. If `AFAKT_POSTGRES_URL` leads through a service that shares connections, such as PgBouncer, and `AFAKT_POSTGRES_DIRECT_URL` isn't set, the server has no lock. A stand-in showed at `202186ead` that the server keeps running and connects again. Without the lock it still refuses worker reports with `workers-unavailable`. From reading the code and from tests of the routes, `afakt worker list` and `afakt worker remove` then fail with `workers-unavailable` too, and the server neither reads nor changes its workers.
+There's one exception to the stop. If `AFAKT_POSTGRES_URL` leads through a service that shares connections, such as PgBouncer, and `AFAKT_POSTGRES_DIRECT_URL` isn't set, the server has no lock. A stand-in showed at `202186ead` that the server keeps running and connects again. Without the lock it still refuses worker reports with `workers-unavailable`. From reading the code and from tests of the routes, `afakt worker list` and the commands that change a worker (`label`, `cordon`, `uncordon`, and `remove`) then fail with `workers-unavailable` too, and the server neither reads nor changes its workers.
 
 ### What to do
 

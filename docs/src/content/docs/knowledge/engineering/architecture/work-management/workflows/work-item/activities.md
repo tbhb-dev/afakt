@@ -44,8 +44,8 @@ This page lists what the [work item workflow](index.md) calls, what it waits for
 | A new version from a person | A wake after their edit | 1 day |
 | A yes from the operator | A wake after it | 7 days |
 | A blocker, a pull, a change, or a child | A wake after its end | None, because it has limits of its own |
-| For a [criterion about a release or an environment](verification.md#verification), a release with the item's pulls | A wake when it's out, or runs there | None, because it has limits of its own |
-| A build or an agent | The result of the launch | The launch's own time limit |
+| For a [criterion about a release or an environment](verification.md#verification), a release with the item's pulls | A wake when it's out, or runs there | None, because it has limits of its own. If the product [releases only on request](../../../release-management/releases.md#start), 1 day while no release with them is open, and then afakt tells somebody |
+| A build or an agent | The result of the launch | The launch's own time limit, which counts only [after a worker has claimed the workload](../../../agents/workflows/agent-dispatcher/activities.md#activities). Before that, [1 hour for a place](../../waiting.md#kinds-of-wait), and then afakt tells somebody |
 | A check on the merged commit | A wake after its result | 1 hour |
 | An answer | A wake after it | 1 day |
 

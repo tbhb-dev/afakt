@@ -207,7 +207,12 @@ func checkWorkerRoutes(t *testing.T, socket string, sole bool) {
 			status = http.StatusServiceUnavailable
 		}
 
-		tag, got := workerExchange(t.Context(), t, api, method, path, match)
+		body := ""
+		if method == http.MethodPatch {
+			body = `[{"op":"add","path":"/labels/network","value":"home"}]`
+		}
+
+		tag, got := workerExchange(t.Context(), t, api, method, path, match, body)
 		if got != status {
 			t.Errorf("%s %s with the lock %t: %d, want %d", method, path, sole, got, status)
 		}
@@ -217,16 +222,20 @@ func checkWorkerRoutes(t *testing.T, socket string, sole bool) {
 
 	expect(http.MethodGet, list, "", http.StatusOK)
 	tag := expect(http.MethodGet, one, "", http.StatusOK)
+	tag = expect(http.MethodPatch, one, tag, http.StatusOK)
+	tag = expect(http.MethodPost, one+"/cordon", tag, http.StatusOK)
+	tag = expect(http.MethodPost, one+"/uncordon", tag, http.StatusOK)
 	expect(http.MethodDelete, one, tag, http.StatusNoContent)
 }
 
 // workerExchange sends one request to the API, and returns the ETag and the status.
 func workerExchange(
-	ctx context.Context, t *testing.T, api http.RoundTripper, method, path, match string,
+	ctx context.Context, t *testing.T, api http.RoundTripper, method, path, match, body string,
 ) (string, int) {
 	t.Helper()
 
-	request, err := http.NewRequestWithContext(ctx, method, "http://localhost"+path, http.NoBody)
+	request, err := http.NewRequestWithContext(ctx, method, "http://localhost"+path,
+		strings.NewReader(body))
 	if err != nil || request == nil {
 		t.Fatal(err)
 

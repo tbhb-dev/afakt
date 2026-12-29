@@ -94,8 +94,8 @@ One workload can't yet have both an entry for a host and a program there that fa
 - **A redirect goes back to the program.** The server never follows one. afakt matches the program's next request on its own, and a redirect to another host doesn't get the credential.
 - **The answer streams** to the program as it arrives, byte for byte, apart from the changes in this list.
 - **afakt removes `Set-Cookie`** from the answer to a matching request. A session cookie would be a second credential, and the guest would have it.
-- **afakt refuses a head that repeats the token or the header with it,** with `502` and the reason `secret-in-answer`. It doesn't search bodies. Compression hides a value from a search, and the site has the credential already. An entry mustn't cover an address that returns the request's headers in its body.
-- **A `401` goes to the program,** and the server records `secret-refused` on the secret until a request with it succeeds. For an `http-basic` or `http-token`, afakt has no other way to check the value.
+- **afakt refuses a head that repeats the token or the header with it,** with `502` and the reason `SecretInAnswer`. It doesn't search bodies. Compression hides a value from a search, and the site has the credential already. An entry mustn't cover an address that returns the request's headers in its body.
+- **A `401` goes to the program,** and the server records `SecretRefused` on the secret until a request with it succeeds. For an `http-basic` or `http-token`, afakt has no other way to check the value.
 
 ## Changes to a running instance
 
@@ -108,7 +108,7 @@ A new entry, or a wider one, needs a new instance, and that covers another host,
 | Somebody removes an entry or a path | The server stops adding the credential for it, and ends its requests that run. The proxy's list doesn't change, so later requests still reach the server, which sends them without the credential |
 | Somebody takes the right to use the secret away, or deletes the secret | The same |
 | Somebody rotates the secret | The next request uses the new value. Requests that run finish with the old one |
-| The secret needs rotation | A matching request gets `403` with `secret-needs-rotation` |
+| The secret needs rotation | A matching request gets `403` with `SecretNeedsRotation` |
 | The secret store, the database, or the audit log doesn't answer | A matching request gets `503` with the reason, and the server doesn't send it |
 | The server or its connection is down | A matching request gets `503`. Git fails the clone or fetch, and the program can try again. Other requests go on |
 | The instance ends | Its requests end within one second |

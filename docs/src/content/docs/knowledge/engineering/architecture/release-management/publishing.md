@@ -36,7 +36,7 @@ What a kind of destination allows isn't a setting, because the integration knows
 
 | Kind | How a channel looks there | What a withdrawal does |
 | --- | --- | --- |
-| Package registry | A tag such as `latest`, or a version with a suffix such as `-beta.1` | Marks the version. npm then [shows a warning](https://docs.npmjs.com/deprecating-and-undeprecating-packages-or-package-versions/), and with PyPI, [only exact requests](https://docs.pypi.org/project-management/yanking/) still get it |
+| Package registry | A tag such as `latest`, or a version with a suffix such as `-beta.1`. The upload sets either one in the same write | Marks the version. npm then [shows a warning](https://docs.npmjs.com/deprecating-and-undeprecating-packages-or-package-versions/), and with PyPI, [only exact requests](https://docs.pypi.org/project-management/yanking/) still get it |
 | Image registry | A tag that moves from one image to the next | Moves the tag to another release. The image is still there under its digest |
 | Store | A group of testers, or everybody | Google Play [offers the version before](https://support.google.com/googleplay/android-developer/answer/16285429). The App Store [needs an update](https://developer.apple.com/help/app-store-connect/manage-your-apps-availability/make-a-version-unavailable-for-download/), or the whole app has to go. Only a [higher version](https://developer.android.com/studio/publish/versioning) replaces what people have |
 | File server with a signed list | An entry in the list. The list [expires](https://theupdateframework.github.io/specification/latest/), or somebody could hide a newer one | Removes the entry |
@@ -79,7 +79,7 @@ An **attempt** is one try to change what a destination has. It can put a release
 - **A review by a store is part of the attempt.** It's `running` until the store answers. After a no, it has `failed`, with the store's reasons.
 - **Each attempt uses the same artifacts.** If one of them is wrong, only a new release helps.
 - **After a lost answer, afakt looks first.** If the destination has this version with the same digest, the artifacts are there. For a channel or a withdrawal, afakt also reads the tag, the list, or the mark. With another digest, afakt stops and tells the operator, because somebody else may have published there. Stores make [files of their own](https://developer.android.com/guide/app-bundle) from an upload, so there afakt compares the version and the number of the build.
-- **A channel moves last.** At each destination, the artifacts are there before the channel points to them.
+- **A channel moves last.** At each destination, the artifacts are there before the channel points to them, or both arrive [in one write](workflows/publication/attempts.md#the-writes-of-an-attempt).
 
 ## When only a part gets out
 

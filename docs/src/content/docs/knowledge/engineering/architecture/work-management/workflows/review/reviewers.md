@@ -43,6 +43,7 @@ This page says who judges in the [review workflow](index.md), with which inputs,
 | Work item, plan, or pull | The intent and its origin, word for word. The item, the plan, and the requirements behind them. For a pull, also the whole difference from the target branch, worked out by a program |
 | Change | Its reason and its steps, what the targets looked like and who saw it, what else uses them, the results of earlier attempts, the procedure, and who wrote the change |
 | Explanation of a problem | First every case with the data that's still there, and then the explanation. The order is only an instruction, because both come in the same launch |
+| Acceptance of a problem | The proposal with its reason, limit, and date. The problem with its severity, cases, and workarounds, and its explanation if there is one |
 | Release | The version and the one before it, the notes, the pulls with their work items, and for a library, the comparison of its interface |
 | Containment (proposed) | The operation, and the incident with its timeline |
 
