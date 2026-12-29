@@ -123,6 +123,8 @@ func TestRunnerArguments(t *testing.T) {
 
 const outLimit, errLimit = 256 << 10, 16 << 10
 
+const outputTooLarge = "output-too-large"
+
 // Safety: however much output comes in whatever pieces, the result keeps a prefix
 // of it, never changes a known exit status, and fails for excess bytes only in the answer.
 //
@@ -186,7 +188,7 @@ func TestRunnerCapture(t *testing.T) {
 
 		outcome, reason := end.outcome, end.reason
 		if truncated && end.code >= 0 {
-			outcome, reason = domain.Failed, "output-too-large"
+			outcome, reason = domain.Failed, outputTooLarge
 		}
 
 		if result.Outcome != outcome || result.Reason != reason {
@@ -222,7 +224,7 @@ func TestClaudeOutputLimits(t *testing.T) {
 			outcome, reason := domain.Succeeded, ""
 
 			if answer > outLimit {
-				outcome, reason = domain.Failed, "output-too-large"
+				outcome, reason = domain.Failed, outputTooLarge
 			}
 
 			if len(result.Stderr) != errLimit || result.Outcome != outcome ||
