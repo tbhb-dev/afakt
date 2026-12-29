@@ -15,6 +15,7 @@ go_library(
         "local.go",
         "machine.go",
         "privateimage.go",
+        "record.go",
         "worker.go",
         "workload.go",
     ],

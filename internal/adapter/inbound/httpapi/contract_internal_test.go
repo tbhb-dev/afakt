@@ -4,6 +4,7 @@
 package httpapi
 
 import (
+	"cmp"
 	"context"
 	"encoding/json/v2"
 	"errors"
@@ -21,6 +22,7 @@ import (
 
 	serverv1 "go.tbhb.dev/afakt/api/server/v1"
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
+	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/support/wirecheck"
 )
 
@@ -72,15 +74,24 @@ type asked struct {
 func otherAnswers() map[string][]asked {
 	const failed, down = http.StatusInternalServerError, http.StatusServiceUnavailable
 
+	common := []asked{
+		{"", true, false, nil, http.StatusForbidden},
+		{"", false, false, errors.ErrUnsupported, failed},
+		{"", false, false, context.Canceled, down},
+		{"", false, true, nil, down},
+		{"", false, false, context.DeadlineExceeded, http.StatusGatewayTimeout},
+	}
+
 	return map[string][]asked{
-		"listLLMProfiles": {
+		"getWorkload": append([]asked{
+			{"01kc000000e008000000000002", false, false, nil, http.StatusOK},
+			{"broken", false, false, nil, http.StatusBadRequest},
+			{"worker_01kc000000e008000000000001", false, false, nil, http.StatusBadRequest},
+			{"", false, false, workload.ErrNotFound, http.StatusNotFound},
+		}, common...),
+		"listLLMProfiles": append([]asked{
 			{"?secret_id=x", false, false, nil, http.StatusBadRequest},
-			{"", true, false, nil, http.StatusForbidden},
-			{"", false, false, errors.ErrUnsupported, failed},
-			{"", false, false, context.Canceled, down},
-			{"", false, true, nil, down},
-			{"", false, false, context.DeadlineExceeded, http.StatusGatewayTimeout},
-		},
+		}, common...),
 	}
 }
 
@@ -116,6 +127,20 @@ func answer(t *testing.T, method, route string, ask asked) (*httptest.ResponseRe
 	server := new(Server)
 	profiles := &listing{nil, ask.fails, ""}
 	server.Profiles = profiles
+	server.ReadWorkload = func(_ context.Context, _, id string) (workload.Record, error) {
+		var record workload.Record
+
+		record.ID, record.State = id, workload.Running
+		if strings.HasSuffix(id, "2") {
+			record.Name = "test"
+		}
+
+		record.Spec = `{"type":"job","resources":{"vcpus":4,"memory":"8GiB"},"containers":[{
+			"name":"main","command":["true"],
+			"image":"example@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}]}`
+
+		return record, ask.fails
+	}
 	server.Requests, server.Checks = new(Requests), Checks{}
 	server.Webhook = http.NotFoundHandler()
 	recorder := httptest.NewRecorder()
@@ -138,6 +163,12 @@ func answer(t *testing.T, method, route string, ask asked) (*httptest.ResponseRe
 
 	caller := context.WithValue(t.Context(), callerKey{}, uid)
 	verb, target := strings.ToUpper(method), route+ask.query
+
+	if strings.Contains(route, "{id}") {
+		id := cmp.Or(ask.query, "workload_01kc000000e008000000000001")
+		target = strings.Replace(route, "{id}", id, 1)
+	}
+
 	handler.ServeHTTP(recorder, httptest.NewRequestWithContext(caller, verb, target, nil))
 
 	return recorder, profiles.filter

@@ -497,10 +497,10 @@ deps:
   out_postgres:
     mayDependOn: [app_ownership, domain_ownership, out_records, out_postgres, out_storetest]
     canUse: [pgx]
-  out_records: {mayDependOn: [domain_llmprofile, domain_secret, domain_typeid, domain_worker]}
+  out_records: {mayDependOn: [domain_llmprofile, domain_secret, domain_typeid, domain_worker, domain_workload]}
   out_storetest:
     mayDependOn: [app_llmprofiles, app_ownership, app_secrets, domain_llmprofile, domain_ownership, domain_secret,
-                  domain_typeid, domain_worker, out_records, s_idbytes]
+                  domain_typeid, domain_worker, domain_workload, out_records, s_idbytes]
     canUse: [rapid]
   out_nats: {mayDependOn: [out_nats, s_faults], canUse: [nats]}
   out_kbmarkdown: {mayDependOn: [domain_kb, app_kb, out_kbmarkdown], canUse: [goldmark, yaml, rapid]}
@@ -780,7 +780,7 @@ deps:
                   out_secretprovider_codexlogin, out_secretprovider_githubpackages,
                   in_supervisorlink, out_llmupstream, out_llmupstreamtest, out_egress, out_llmlink, out_stackdump,
                   in_llmproxy, s_faults, out_gitbundle,
-                  out_serverfiles, out_records, driver_signals, driver_sockets]
+                  out_serverfiles, out_records, out_storetest, driver_signals, driver_sockets]
     canUse: [temporal_client, rapid]  # Only tests use them: the client is for TestLaunchHistory.
   boot_releasesigner: {mayDependOn: [out_releaselist]}
   boot_afaktup:
