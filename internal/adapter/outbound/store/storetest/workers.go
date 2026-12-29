@@ -188,7 +188,7 @@ func WorkerReports(t *testing.T, first, second records.Store, driver, path strin
 	wantError(t, second.SaveWorkerReport(ctx, old), worker.ErrNameInUse)
 
 	execute(t, database, "UPDATE workers SET removed_at=reported_at WHERE name='renamed'")
-	wantError(t, first.SaveWorkerReport(ctx, report), worker.ErrNameInUse)
+	wantError(t, first.SaveWorkerReport(ctx, report), worker.ErrRemoved)
 	must(t, errors.Join(first.Close(), second.Close(), database.Close()))
 
 	const saved = `SELECT count(*) FROM workers WHERE updated_at=$1 AND reported_at=$1 AND
@@ -259,15 +259,35 @@ func reportSequences(
 
 		const runs, sequences = 3, 4
 
-		want := map[string]savedReport{}
+		want, removed := map[string]savedReport{}, map[string]bool{}
+		ids := rapid.SampledFrom([]string{"1", "2", "3", "4", "5"})
 
-		run.Repeat(actions{"report": func(run *rapid.T) {
-			report.ID = workerPrefix + rapid.SampledFrom([]string{"1", "2", "3"}).Draw(run, "id")
+		run.Repeat(actions{"remove": func(run *rapid.T) {
+			identifier := workerPrefix + ids.Draw(run, "id")
+
+			var refused error
+			if _, live := want[identifier]; !live {
+				refused = worker.ErrStale
+			} else {
+				delete(want, identifier)
+
+				removed[identifier] = true
+			}
+
+			expect(run, "remove", store.RemoveWorker(run.Context(), identifier, 1), refused)
+			got := readReports(run, database, driver)
+			expectSame(run, "workers", maps.Equal(got, want), got, want)
+		}, "report": func(run *rapid.T) {
+			report.ID = workerPrefix + ids.Draw(run, "id")
 			report.Name = rapid.SampledFrom([]string{"a", "b", "c"}).Draw(run, "name")
 			report.Run = rapid.IntRange(1, runs).Draw(run, "run")
 			report.Sequence = rapid.IntRange(1, sequences).Draw(run, "sequence")
 
-			conflict := modelReport(want, report)
+			conflict := worker.ErrRemoved
+			if !removed[report.ID] {
+				conflict = modelReport(want, report)
+			}
+
 			expect(run, "save", store.SaveWorkerReport(run.Context(), report), conflict)
 			got := readReports(run, database, driver)
 			expectSame(run, "workers", maps.Equal(got, want), got, want)
