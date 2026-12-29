@@ -420,9 +420,10 @@ func TestContentErrorsNameBucket(t *testing.T) {
 		{"UPDATE", 1, "update AFAKT_CONTENT MaxBytes, MaxAge or Discard"},
 		{"CREATE", 1, "create AFAKT_CONTENT"},
 	} {
+		cfg := info(t, bus, "OBJ_AFAKT_CONTENT").Config
+		cfg.MaxBytes = 4096 // So that there's something to update.
+
 		use(t, bus, func(ctx context.Context, client jetstream.JetStream) {
-			cfg := info(t, bus, "OBJ_AFAKT_CONTENT").Config
-			cfg.MaxBytes = 4096 // So that there's something to update.
 			_, err := client.UpdateStream(ctx, cfg)
 			requireOK(t, err)
 
