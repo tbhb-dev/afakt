@@ -77,7 +77,7 @@ The VM image is only one of the sources. The others change at other times, and c
 | `afakt-guest-agent`, `afakt-launch`, `catatonit` | The installed afakt | Somebody updates afakt |
 | The files of a container, with the agents | A [container image](container-images.md) | The spec refers to another one |
 | A [toolchain snapshot](container-filesystem.md#image-volumes) | The worker, which builds it from the project's lock file | The lock file changes |
-| The workspace image | A build of the [repository](vm-disks.md#workspace-images) | Somebody pushes |
+| The workspace image | A build of the [repository](../workspaces/contents.md#workspace-images) | Somebody pushes |
 | System and scratch disks | Copies of templates | Each workload gets new ones, and keeps them until its termination |
 | Workspace and home disks | Copies of templates at first, and then the workload | They stay with the workload, and with the workspace after a suspend |
 

@@ -29,7 +29,7 @@ The first five qualities are the quality goals in [section 1](01-introduction-an
 | Record | Records before effects, the event relay |
 | End | Launch end, cancellation |
 | Keep serving and tell | Restarts, upgrades, failover, alarms |
-| Start fast | Start latency, park, and resume |
+| Start fast | Start latency, suspend, and resume |
 | Serve people | Web UI budgets, accessibility |
 
 ## Scenarios

@@ -1,0 +1,18 @@
+---
+type: Requirement
+tags:
+  - workspaces
+x-afakt-id: 01mayhcxrye8j8n0x00g9vje32
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  system: afakt
+  shall: read a disk that a workload has written to only as bytes, and never its file system
+x-afakt-reason: Without a mount, a program that reads a hostile file system is as open to attack as the kernel, and has the worker's rights.
+x-afakt-relations:
+  derived-from:
+    - "../content/docs/knowledge/engineering/security/guarantees/guest-disks-not-mounted.md"
+x-afakt-verification:
+  no-parser:
+    method: inspection
+    level: whole
+    shows: No package outside the guest's own programs imports a library that reads ext4, and the host's code reads a written disk only to copy, hash, compress, or encrypt it.

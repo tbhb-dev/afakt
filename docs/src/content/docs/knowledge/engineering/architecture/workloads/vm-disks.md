@@ -1,7 +1,7 @@
 ---
 type: Architecture
 title: VM disks
-description: The disks of a virtual machine, how afakt makes and attaches them, their sizes, workspace images, and the format of a saved disk.
+description: The disks of a virtual machine, how afakt makes and attaches them, and their sizes.
 x-afakt-id: 01mag7azsefmmazgdbw3vxtktv
 x-afakt-architecture-status: wip
 generated:
@@ -44,7 +44,7 @@ x-afakt-relations:
 
 # VM disks
 
-A guest can't see the host's files. It doesn't share folders with the host. All its files are on disks that the host attaches to the virtual machine. For the host, a disk is one file. For the guest, it's a block device with a file system. This page describes which disks a workload has, how the host makes them, how large they can get, and what happens to them when afakt suspends the workspace. Most of the design follows these rules:
+A guest can't see the host's files. It doesn't share folders with the host. All its files are on disks that the host attaches to the virtual machine. For the host, a disk is one file. For the guest, it's a block device with a file system. This page describes which disks a workload has, how the host makes them, and how large they can get. [Workspace architecture](../workspaces/index.md) describes what's on the workspace and home disks, and how a suspend keeps them. Most of the design follows these rules:
 
 - **Nothing that a container can write shares a disk with what the guest needs** to run the next command. A command that fills a disk then hurts only itself, and the next command can clean up.
 - **The host never mounts a disk that a guest has written.** It copies, compresses, encrypts, and attaches the file, and doesn't read the file system in it. A hostile guest could prepare a file system that attacks whoever reads it.
@@ -64,7 +64,7 @@ A guest can't see the host's files. It doesn't share folders with the host. All 
 | Add-on, one each | The programs of an [add-on](add-ons.md) | EROFS | Read | At boot | The same |
 | Container image, one each | The files of an image. See [Container images](container-images.md) | EROFS | Read | At boot | The digest is |
 | Toolbox | The programs for [`afakt workload debug`](command-execution.md#debug-containers) | EROFS | Read | At boot (proposed) | It comes with the VM image |
-| Workspace image | A prepared checkout of the repository, with the output of its setup script. Only with a Git workspace. See [Workspace images](#workspace-images) | ext4 | Read | When somebody claims the machine | The digest is |
+| Workspace image | A prepared checkout of the repository, with the output of its setup script. Only with a Git workspace. See [Workspace images](../workspaces/contents.md#workspace-images) | ext4 | Read | When somebody claims the machine | The digest is |
 | **System** | Changes to the base, the guest's `/tmp` and `/var/lib`, the records of containerd, `/input`, and `/context` | ext4 | Write | At boot | No |
 | **Scratch** | Changes to container roots, `/tmp` and `/var/tmp` of containers, scratch volumes, Docker's data | ext4 | Write | At boot (proposed) | No |
 | **Workspace** | `/workspace` and `/output` | ext4 | Write | At the claim | Yes |
@@ -82,16 +82,10 @@ A guest can't see the host's files. It doesn't share folders with the host. All 
 
 ### Folders on the disks
 
-The guest agent makes these folders the first time it mounts a disk. The root of each disk belongs to root, so that the run user can't change afakt's own files there.
+The guest agent makes these folders the first time it mounts a disk. The root of each disk belongs to root, so that the run user can't change afakt's own files there. [Workspace contents](../workspaces/contents.md#whats-on-the-disks) has the folders on the workspace and home disks.
 
 | Disk | Path in the guest | Folder | Owner | Use |
 | --- | --- | --- | --- | --- |
-| Workspace | `/work/.afakt/upper` | `upper/`, `work/` | Run user, root | Both folders of the overlay for `/workspace` |
-| | | `output/` | Run user | `/output` in the container |
-| | | `populated.json` | Root | The generation, the image, the commit, and the report of the first start |
-| | | `launch-trees/` | Root | The state of the files at the start of each launch, for comparing single launches |
-| Home | `/work/home` | `home/` | Run user | The home folder |
-| | | `seed.json` | Root | The image that the home folder started from |
 | Scratch | `/work/scratch` | `containers/NAME/tmp`, `containers/NAME/var-tmp` | Root, mode 1777 | `/tmp` and `/var/tmp` of a container |
 | | | `volumes/NAME` | Owner of the folder in the image, or the run user | A scratch volume |
 | | | `containerd/` | Root | Snapshots of containerd, with the changes to container roots |
@@ -103,13 +97,7 @@ The guest agent mounts the workspace at `/work/workspace` and the output at `/wo
 
 `/tmp` and `/var/tmp` are folders of their own and not part of a container's overlay. ext4 keeps some blocks for root, so that a user can't take the last block. That works for these folders. In a test, it didn't work through an [overlay](https://docs.kernel.org/filesystems/overlayfs.html): a user wrote 40 MiB more than the disk showed as free. Probably, the overlay writes with the rights of root, who mounted it. Quotas for each user or project could fail in the same way. afakt doesn't use them, and they aren't in the guest's kernel.
 
-**The workspace** is an overlay when there's a workspace image: the image below, and the workspace disk on top. Without an image, `upper/` is the workspace itself. The disk only makes sense on the image that it started with, so a resume always uses that one.
-
-**The home folder starts as a copy** of the one in the default container's image. [Container filesystem](container-filesystem.md#first-contents) has the steps.
-
-The home folder of an image for development containers had 15 MB in one test. An image with a whole language in its home folder costs that much at the first start, and again when afakt first suspends the workspace. Nobody has measured how long the first copy takes.
-
-A scratch volume starts in the same way, with the files that the image has at its path.
+**The home folder starts as a copy** of the one in the default container's image. [Workspace contents](../workspaces/contents.md#first-contents-of-the-home-folder) has the steps. A scratch volume starts in the same way, with the files that the image has at its path.
 
 ## Sizes
 
@@ -216,30 +204,13 @@ Names like `/dev/vdb` reflect the order in which Linux finds disks and can't ide
 
 - **At boot,** the kernel command line has the ID of each disk with its size in bytes.
 - **Later,** the host attaches the disk and then says in a call which device to expect and gives its role and size. See [VM control API](vm-control-api.md).
-- **Before mounting, the guest checks the identity and size.** It also checks whether the device has the expected read-only status. For a workspace that it had before, it also compares the [disk generation](lifecycle.md#suspend). For a new disk made from a template, it also reads the ext4 header. The file system ID has to match the template's ID. The mount count must be 0 and the last mount time must be empty. If something is off, the start fails. The kernel's command line has the template's ID for new disks that are there at boot, and the call has it for later ones. At a `start` of an `exited` workload, no disk is new, so this check doesn't apply.
+- **Before mounting, the guest checks the identity and size.** It also checks whether the device has the expected read-only status. For a workspace that it had before, it compares the [disk generation](../workspaces/suspend-and-resume.md#disk-generation) after mounting, before any container starts. For a new disk made from a template, it also reads the ext4 header. The file system ID has to match the template's ID. The mount count must be 0 and the last mount time must be empty. If something is off, the start fails. The kernel's command line has the template's ID for new disks that are there at boot, and the call has it for later ones. At a `start` of an `exited` workload, no disk is new, so this check doesn't apply.
 
 That check protects against mistakes, such as a disk that another workload has already used. It doesn't protect against the host, which the guest has to trust anyway.
 
 **How long it takes.** Attaching takes 53 ms on Hyper-V and at most 106 ms on Cloud Hypervisor. On macOS, it takes 1.33 seconds. With four disks one after another, that's over 5 seconds on a Mac, as long as a whole boot. For that reason, on macOS the pool has no warm machines, and each workload boots with all its disks (proposed). The pages on [macOS](macos-vmm.md), [Linux](linux-vmm.md), and [Windows](windows-vmm.md) have the details.
 
 **Hyper-V needs free places** on its controller from the start. A warm machine reserves a place for the workspace image, one for the workspace, and one for the home folder. Each machine also reserves a place for another image of [`debug --image`](command-execution.md#debug-containers).
-
-## Workspace images
-
-A **workspace image** has a ready-to-use clone of the repository along with the files from its setup script, such as installed packages. Each workload can skip cloning and running the script again.
-
-1. Somebody pushes to the forge, and the server queues a build for that commit.
-2. A [builder](model.md), a workload without an agent, clones the repository through the [forge proxy](network-credentials.md#git). Then it runs the repository's setup script, `.afakt/setup.sh`, if there is one.
-3. It makes an ext4 file system from the result and compresses it. The worker publishes that as an OCI artifact with one file, `workspace.ext4.zst`.
-4. A workload for this repository gets the newest image. If there's none, the worker runs the same build first.
-5. The supervisor attaches the image to the virtual machine. Then the guest fetches, and checks out the commit. If the image is from an older commit, it runs the setup script again. For that reason, the script has to work when its own results are already there.
-
-The artifact records its sources, which are the commit, toolchain, and setup script hash, along with the container image digest, CPU architecture, and disk size.
-
-- **A new container image or a new toolchain needs a new workspace image** (proposed). A new VM image doesn't. All that it shares with the workspace image is ext4.
-- **It saves time if the worker already has it.** In tests, the first package of a project passed its tests after 12.7 instead of 24.7 seconds on macOS, and after 12.5 instead of 22.9 seconds on Windows. On Linux, a worker that first had to get an image of 8 GiB was 4.8 seconds slower than without an image. For that reason, workers fetch new images before a launch needs them. That happens in the background, and the record of a launch says whether the image was there (proposed).
-- **The worker keeps the newest 3 for each repository and architecture** (proposed). It also keeps each one that a workspace on this host started from, for as long as that workspace exists. That includes a suspended one, because its disk only makes sense on top of that image.
-- **The server's registry keeps an image for as long as any workspace needs it** (proposed). Another worker can then resume the workspace.
 
 ## A full disk
 
@@ -263,65 +234,7 @@ When a program calls `fsync`, the guest tells the disk to flush. The hypervisor 
 
 ## Suspend and resume
 
-Suspending a workspace packs the workspace and home disks, and deletes everything else. [Workload lifecycle](lifecycle.md) has the steps and the states. This section has the part about disks.
-
-**The guest has no part in it.** Its work was done when the workload ended: the [shutdown](vm-init.md#shutdown) runs `fstrim`, writes the new generation to `populated.json` and unmounts the disks. `fstrim` matters here, because deleted files then don't take up space in the copy. In a test on Linux, it took 36 ms and cut the saved disks from 108.3 to 7.6 MB.
-
-**On the host,** the worker takes the lock of the workload's folder and packs both disks. By then, the virtual machine and its supervisor have ended. The worker never reads the file system in a disk.
-
-### The stored format
-
-This whole format is a proposal. Before people keep files in suspended workspaces, the format must be final. afakt reads only one format, and changing it makes the saved disks unreadable.
-
-![The worker cuts a disk into chunks of 4 MiB. It compresses and then encrypts each chunk with the key of the workspace. Groups of 16 chunks become one blob. A manifest lists the digest of each chunk, their number, and the size of the disk. It's encrypted with the generation. The blobs and the manifest go to the worker's cache and the server's registry. The server's record has the digest of the manifest.](./vm-disks-suspend.d2)
-
-| Part | Value |
-| --- | --- |
-| Chunk | 4 MiB of the disk. The worker stores each chunk, holes included, so nobody can turn a part into zeros by leaving it out |
-| Compression | [`zstd`](https://datatracker.ietf.org/doc/html/rfc8878), each chunk by itself |
-| Encryption | AES-256 in [Galois/Counter Mode](https://csrc.nist.gov/pubs/sp/800/38/d/final) (GCM), each chunk by itself |
-| Nonce | The first 12 bytes of `HMAC-SHA256(k, ...)` over the workspace ID, the role of the disk, the number of the chunk, and the compressed chunk. The nonce uses a key `k` that comes from the data key and doesn't serve any other purpose |
-| Associated data | Workspace ID, role, and number of the chunk |
-| Blob | 16 chunks, so 64 MiB of the disk |
-| Manifest (one per disk per generation) | The digest of each chunk, the number of chunks, and the size of the disk. Encrypted in the same way, with the workspace ID, the generation, and the role as associated data |
-| Storage | One [OCI artifact](https://github.com/opencontainers/image-spec/blob/147f9c13cedb47a0c4d9a11a222961073d585877/manifest.md) for each disk, in the repository `workspace-disks/WORKSPACE_ID` with the tag `gN` for generation N |
-| Record in the database | The generation and the digest of each manifest |
-
-- **The same content gives the same encrypted chunk.** When afakt suspends a workspace again, it stores and sends only what changed. In a test, one working session changed 81 to 145 of 2,560 chunks. With blobs of 64 MiB, that's 162 to 286 MB instead of 1.5 GB.
-- **Whoever can read the registry sees which parts of a disk changed between two generations.** They can't see the contents.
-- **Small independent chunks are also faster.** Packing was 3 to 10 times as fast as with one stream, because all CPUs can work on it.
-- **Workspace images aren't encrypted.** They only have what a build made from the repository, and are as private as the registry.
-
-### The key
-
-- **Each workspace has a data key of 256 bits.** The server makes it with the workspace. Both disks use that one key throughout their generations.
-- **The server keeps it encrypted,** with a key of its own that's in the keychain of the operating system.
-- **A worker requests it for packing or unpacking.** It keeps the key in memory for that job only, and never puts it in a file, an argument, or the environment.
-- **Deleting a workspace deletes the key.** All copies of its disks are then unreadable, also those that a registry still has.
-
-That last point only holds if no copy of the key got onto a disk. A Go program can't erase all copies in its memory. To reduce that risk, a worker that handles keys turns off core dumps, and refuses to start on a host with unencrypted swap, unless its configuration accepts that (proposed).
-
-**Encryption by the host's own disk doesn't replace this.** [FileVault](https://support.apple.com/guide/security/volume-encryption-with-filevault-sec4c6dc1b6e/web) protects the files on that host, but not the copy in a registry. It also doesn't notice when somebody swaps a disk for an older one.
-
-**The disks of a running workload have no encryption from afakt.** The host's user account protects them, and the encryption of the host's disk if it's on. The hypervisor needs the plain contents in any case.
-
-### Checks on a resume
-
-1. The worker compares the digest of the artifact and of the manifest with the server's record.
-2. Next, it decrypts the manifest with the generation from the record. An older manifest fails here.
-3. Each chunk has to match the manifest before the worker decrypts and unpacks it into a new file.
-4. It checks the number of chunks and the size of the disk.
-5. In the guest, the generation in `populated.json` has to be the one that the host names.
-
-A chunk from another disk or workspace, a missing chunk, a changed order, or a shorter disk fails at one of these steps. A copy that fails counts as missing. The worker then tries the server's registry, and after that the resume fails.
-
-**Unpacking takes most of the time of a resume:** 1.4 to 3.2 seconds for a typical workspace with 4.6 GiB. The encryption adds up to 0.4 seconds.
-
-### Cleaning up
-
-- **A new generation replaces the old one,** once it's stored. Blobs that the new manifest still lists stay.
-- **After packing, the worker deletes the plain files.** If it crashes before that, the next worker packs them again.
-- **The cache deletes the disks that nobody used for the longest time first.** It never deletes a disk of a suspended workspace that exists only there, or one that a workload is using.
+A suspend packs the workspace and home disks, and deletes the others. [Suspend and resume](../workspaces/suspend-and-resume.md) has the steps, the stored format, the key, and the checks on a resume.
 
 ## When something fails
 
@@ -331,8 +244,6 @@ A chunk from another disk or workspace, a missing chunk, a changed order, or a s
 | A disk doesn't have the right identity, size, or header | The start fails, and the host destroys the virtual machine. The host never uses new disks again. Disks from an earlier boot stay with the workload, which is `exited` again, and the next `start` checks them again. After a failed resume, only the copy goes. [Workload lifecycle](lifecycle.md#states) has the rule |
 | Attaching fails | The same |
 | An unmount fails when the workload ends | The save isn't confirmed. The workload is `exited`, and afakt doesn't suspend it by itself. The next `start` repairs the disk from its journal |
-| The worker stops while packing | The plain files are still there, and the next worker continues |
-| The host's disk breaks after a suspend and before any resume, and no registry has a copy | The workspace is `lost` |
 | The virtual machine loses its power | ext4 repairs itself from its journal at the next mount. Files without a completed sync can be missing |
 
 ## Tests
@@ -344,7 +255,6 @@ Before the system disk and larger sizes come out:
 - Measure a boot with disks of 2, 16, and 64 GiB from templates.
 - Stop a workload and start it again, 20 times. All four disks mount without a repair each time, and the containers have their files.
 - Attach a wrong disk, with another size or template, or one that somebody has mounted before. The start fails each time.
-- Save a disk, and then swap, leave out, reorder, or cut its chunks, or offer an older generation. The resume fails each time.
 
 ## In the first iteration
 
@@ -352,13 +262,10 @@ A local workload has four disks: base, scratch, workspace, and the image. [Stora
 
 - **The guest and the containers share the scratch disk.** Filling `/tmp` breaks the workload (tbhb-dev/afakt#646). The system disk is the first change after networking.
 - **The workspace defaults to 32 GiB and scratch to 64 GiB.** Local `create` and `run` take `--disk`. Each copy starts from an empty template and grows to the selected size before boot, up to 1 TiB per disk.
-- **The guest formats scratch at each boot,** after the host and the guest have checked that the disk is empty. Templates come before larger sizes.
+- **The guest formats scratch at each boot,** once it knows that the disk is empty. The host checks that and tells the guest. Only without that word does the guest read the whole disk itself. Templates come before larger sizes.
 - **The workload lacks a home disk and a workspace image.** The host can't attach disks after the boot, and afakt can't suspend the workspace.
 
 ## Open questions
 
-- **Does the encrypted form of a chunk stay the same when its content does?** Recommendation: yes, as described. With random nonces, nobody could see which parts changed, but afakt would send the whole disk each time.
-- **Does a worker refuse to start with unencrypted swap?** Recommendation: yes, with a setting to accept it. A warning would come too late, because the key could already be on the disk.
 - **Do warm machines get their scratch disk at boot?** containerd and the services of add-ons start then, and need their folders on it. Recommendation: yes, in the default size, as described. The other way is to start them late, after the disk has arrived. A machine from the pool would then be less ready, and the guest agent would have to hold back services.
-- **Can a worker keep the plain disks of a suspended workspace for a quicker resume?** Recommendation: later, off by default, and only on an encrypted volume that can share blocks. It saves 1 to 3 seconds for a typical workspace.
 - **What does a guest see when the host's disk is full, and which hypervisors pass on discards?** Recommendation: test both on each hypervisor before larger sizes are possible.
