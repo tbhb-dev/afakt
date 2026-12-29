@@ -37,6 +37,8 @@ x-afakt-code:
 
 The server can use a separate NATS server as its message bus. That server can stop, restart, or stop answering.
 
+This page is about a server that's running. While afakt's server starts, a NATS server that it can't connect to [keeps it from starting](service-down-at-start.md). One that completes the connection but answers no request leaves it [without the stream for events](event-stream-unavailable.md) and [the store for workload content](content-store-unavailable.md). The error for a failed request to NATS comes only from those last two steps.
+
 ## Effect
 
 `/readyz` answers 503. afakt doesn't send messages through NATS yet, and the rest of the server still works. After a long outage, this lasts until something restarts the server. With the built-in Temporal, a restart can end a running agent launch, and without a folder for data it [loses all launches and their results](agent-result-lost.md). Severity is 4, because people lose that work.
@@ -66,7 +68,12 @@ It tries again about every two seconds, 60 times:
 - **After a stop of 5 seconds,** the server reconnected by itself.
 - **After a stop of 150 seconds,** it had given up. It never used NATS again, although NATS was back.
 
-If NATS stops answering without closing the connection, the server can go on trying for up to about 10 minutes. That comes from the NATS client's default settings, and nobody has tried it.
+NATS can also stop answering without closing its connections, such as when its process hangs. The computer under it still accepts new connections. `/readyz` then shows `"nats":false` within seconds, but the server takes minutes to give up. A trial stopped the process of a NATS 2.15.3 server with a signal, with the code of `df136f820`:
+
+- **It ran again after 3 minutes:** the server was ready within 10 seconds, without a restart.
+- **It ran again after 12 minutes:** the server had given up, and stayed unready.
+
+The limit between the two comes from the NATS client's default settings, about 10 minutes.
 
 ### What to do
 
