@@ -10,6 +10,7 @@ go_library(
     name = "supervisorlink",
     srcs = [
         "output.go",
+        "refusals.go",
         "report.go",
         "repository.go",
         "result.go",
@@ -37,6 +38,7 @@ go_test(
         "export_test.go",
         "output_internal_test.go",
         "output_test.go",
+        "refusals_internal_test.go",
         "report_internal_test.go",
         "repository_test.go",
         "result_internal_test.go",
@@ -53,5 +55,6 @@ go_test(
         "//internal/domain/worker",
         "//internal/domain/workload",
         "//internal/support/wirecheck",
+        "//vendor/pgregory.net/rapid",
     ],
 )

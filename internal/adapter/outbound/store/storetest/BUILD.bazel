@@ -30,6 +30,8 @@ go_library(
         "serverlock.go",
         "startstatus.go",
         "stops.go",
+        "workerlist.go",
+        "workerremove.go",
         "workers.go",
         "workloads.go",
     ],

@@ -51,6 +51,7 @@ type saved struct {
 	// control is the newest number that the worker of the open report knows of.
 	control int64
 	wake    chan struct{}
+	removed bool // Nothing sets it back.
 }
 
 // New remembers the highest saved pair for each worker until the server stops.
@@ -94,9 +95,10 @@ func (s *Service) known(report worker.Report) int64 {
 
 // Report saves the report. On success the caller releases its hold on the
 // database and calls the returned function, even if ctx ended during the save.
-// The function returns when the answer is due: when ctx ends, a newer report
-// arrives, or there's a stop that the worker doesn't know of.
-func (s *Service) Report(ctx context.Context, report worker.Report) (func(), error) {
+// That function waits until the answer is due: when ctx ends, a newer report
+// arrives, or there's a stop that the worker doesn't know of. It says whether
+// somebody has removed the worker by then.
+func (s *Service) Report(ctx context.Context, report worker.Report) (func() bool, error) {
 	err := s.records.SaveWorkerReport(ctx, report)
 	if err != nil {
 		return nil, err
@@ -105,7 +107,28 @@ func (s *Service) Report(ctx context.Context, report worker.Report) (func(), err
 	control := s.known(report)
 	due := s.due(ctx, report, control)
 
-	return func() { s.wait(ctx, report, control, due) }, nil
+	return func() bool {
+		s.wait(ctx, report, control, due)
+
+		s.mu.Lock()
+		defer s.mu.Unlock()
+
+		return s.latest[report.ID].removed
+	}, nil
+}
+
+// remove ends the open report of a removed worker. The mark stays for a report that
+// was saved before the removal and starts to wait after it.
+func (s *Service) remove(identifier string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	last := s.latest[identifier]
+	if last.wake != nil {
+		close(last.wake)
+	}
+
+	s.latest[identifier] = saved{last.run, last.sequence, last.control, nil, true}
 }
 
 // Answer returns what the answer to a report says now, after its wait.
@@ -157,7 +180,7 @@ func (s *Service) wait(ctx context.Context, report worker.Report, control int64,
 
 	// Two saves can reach the wait in the opposite order.
 	last := s.latest[identifier]
-	if !worker.Newer(run, sequence, last.run, last.sequence) {
+	if last.removed || !worker.Newer(run, sequence, last.run, last.sequence) {
 		s.mu.Unlock()
 
 		return
@@ -169,14 +192,14 @@ func (s *Service) wait(ctx context.Context, report worker.Report, control int64,
 
 	// A stop can have come between the save and this wait.
 	if due || s.stops[identifier] > control {
-		s.latest[identifier] = saved{run, sequence, control, nil}
+		s.latest[identifier] = saved{run, sequence, control, nil, false}
 		s.mu.Unlock()
 
 		return
 	}
 
 	wake := make(chan struct{})
-	s.latest[identifier] = saved{run, sequence, control, wake}
+	s.latest[identifier] = saved{run, sequence, control, wake, false}
 	s.mu.Unlock()
 
 	select {
@@ -187,7 +210,7 @@ func (s *Service) wait(ctx context.Context, report worker.Report, control int64,
 
 	s.mu.Lock()
 	if s.latest[identifier].wake == wake {
-		s.latest[identifier] = saved{run, sequence, control, nil}
+		s.latest[identifier] = saved{run, sequence, control, nil, false}
 	}
 	s.mu.Unlock()
 }

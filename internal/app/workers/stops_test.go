@@ -73,9 +73,9 @@ type sent struct {
 	report   worker.Report
 }
 
-// report sends a report that repeats control, and waits for its answer in the
+// send sends a report that repeats control, and waits for its answer in the
 // background. A negative control is none.
-func report(
+func send(
 	t *testing.T, service *workers.Service, identifier string, sequence int, control int64,
 ) sent {
 	t.Helper()
@@ -129,7 +129,7 @@ func TestStopWakesItsWorker(t *testing.T) {
 
 	synctest.Test(t, func(t *testing.T) {
 		service := stoppable()
-		mine, other := report(t, service, "a", 1, 0), report(t, service, "b", 1, 0)
+		mine, other := send(t, service, "a", 1, 0), send(t, service, "b", 1, 0)
 
 		time.Sleep(time.Second)
 		askStop(t, service)
@@ -157,7 +157,7 @@ func TestLostAnswers(t *testing.T) {
 		askStop(t, service)
 
 		for sequence := 1; sequence <= 3; sequence++ {
-			open := report(t, service, "a", sequence, 0)
+			open := send(t, service, "a", sequence, 0)
 			open.after(t, 0)
 
 			answer, err := service.Answer(t.Context(), open.report)
@@ -183,7 +183,7 @@ func TestKnownStopKeepsThePace(t *testing.T) {
 			// The bound ends a quick loop, in which no time passes.
 			for time.Since(began) < time.Hour && reports <= int(time.Hour/budget) {
 				reports++
-				report(t, service, "a", reports, control).after(t, budget)
+				send(t, service, "a", reports, control).after(t, budget)
 			}
 
 			if reports != int(time.Hour/budget) {
@@ -204,7 +204,7 @@ func TestStopWakesOnceWithoutControl(t *testing.T) {
 
 		next := func(want time.Duration, during func()) {
 			sequence++
-			open := report(t, service, "a", sequence, -1)
+			open := send(t, service, "a", sequence, -1)
 
 			time.Sleep(time.Second)
 			during()
@@ -268,11 +268,11 @@ func TestNewerReportReplaces(t *testing.T) {
 
 	synctest.Test(t, func(t *testing.T) {
 		service := stoppable()
-		first := report(t, service, "a", 1, 0)
+		first := send(t, service, "a", 1, 0)
 
 		time.Sleep(time.Second)
 
-		second := report(t, service, "a", 2, 0)
+		second := send(t, service, "a", 2, 0)
 
 		first.after(t, time.Second)
 		second.after(t, budget)

@@ -17,7 +17,8 @@ import (
 const reportsPath = "/v1/worker-reports"
 
 // Report sends one report of a named worker on link.sock. The worker is ready
-// unless the report has a reason.
+// unless the report has a reason. It fails with worker.ErrRemoved if somebody removed
+// the worker.
 func (c *Client) Report(ctx context.Context, report worker.Report) error {
 	const limit = 20 * time.Second
 
@@ -49,7 +50,14 @@ func (c *Client) Report(ctx context.Context, report worker.Report) error {
 
 	ask := call{http.MethodPost, reportsPath, body, limit, maxAnswer, true}
 
-	return c.do(ctx, ask, &serverv1.WorkerReportAnswer{Control: nil, Stops: nil})
+	var answer serverv1.WorkerReportAnswer
+
+	err = c.do(ctx, ask, &answer)
+	if err == nil && answer.Removed != nil && *answer.Removed {
+		return worker.ErrRemoved
+	}
+
+	return err
 }
 
 // resources puts a size of the worker into its form on the wire.

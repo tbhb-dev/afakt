@@ -150,7 +150,7 @@ func TestReportSaveError(t *testing.T) {
 
 	var nothing worker.Answer
 
-	answerReport(t.Context(), log, writer, "worker", nothing, io.ErrClosedPipe)
+	newRefusals().answerReport(t.Context(), log, writer, "worker", nothing, io.ErrClosedPipe)
 
 	if writer.Code != http.StatusServiceUnavailable ||
 		!strings.Contains(logs.String(), io.ErrClosedPipe.Error()) ||

@@ -193,17 +193,11 @@ func runLocked(
 	unwatch := hold.Watch(context.WithoutCancel(ctx), onLoss, lockCheckInterval, log)
 
 	gateway := newGateway(log, profiles, upstream, creator.Refresh)
+	// Only a server that alone holds its database lists and removes workers.
+	api.Workers = workers.NewDirectory(store, cfg.Version, reports)
 	err = runServer(serveCtx, log, cfg, secret, creator, gateway, files, api, reports)
 
 	return errors.Join(err, unwatch())
-}
-
-// newWorkers takes the reports of workers and what they say about their starts.
-func newWorkers(store records.Store) *workers.Service {
-	service := workers.New(store)
-	service.Starts = store
-
-	return service
 }
 
 // enablePull lets api pull afakt's private image. signed is nil if this server can't.
@@ -220,8 +214,8 @@ func connectDatabase(
 	ctx context.Context, api *httpapi.Server, postgres bool, store records.Store,
 	files *serverfiles.Files, path string,
 ) *workers.Service {
-	reports := newWorkers(store)
-	api.Stops = reports
+	reports := workers.New(store)
+	reports.Starts, api.Stops = store, reports
 	api.ReadWorkload, api.Content = store.ReadWorkload, content.New(store, defaultProject, time.Now)
 	api.Checks.Enable("postgresql", postgres, store.Connected)
 	api.Checks.Enable(serverfiles.Database, path != "", func(context.Context) bool {
