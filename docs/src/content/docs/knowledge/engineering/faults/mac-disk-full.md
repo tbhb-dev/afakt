@@ -79,7 +79,7 @@ Disks of old and running workloads, saved images, which take up to 50 GB, or any
 
 ## Prevention
 
-`create` and `run` don't start a workload when the disk for workloads has less than 10 GiB free. They also keep the saved images under 50 GB. With an LLM profile, they remove the oldest logs of connections of deleted workloads above 1 GB. A log that they can't remove stays. If they can't tell whether a workload still exists, all logs stay. In either case they warn with `connection logs not cleaned` and the reason, and start the workload anyway. Running workloads, and anything else on the Mac, can still fill the rest.
+`create` and `run` don't start a workload when the disk for workloads has less than 10 GiB free. They also keep the saved images under 50 GB, a limit that `afakt server` applies too after each successful pull of the private image. A failed cleanup there doesn't fail the pull. It logs `image cache not cleaned`. With an LLM profile, they remove the oldest logs of connections of deleted workloads above 1 GB. A log that they can't remove stays. If they can't tell whether a workload still exists, all logs stay. In either case they warn with `connection logs not cleaned` and the reason, and start the workload anyway. Running workloads, and anything else on the Mac, can still fill the rest.
 
 ## Detection
 

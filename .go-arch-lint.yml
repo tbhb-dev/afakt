@@ -80,6 +80,9 @@ components:
   afaktup_factory: {in: internal/cmd/afaktup/factory}
   afaktup_check: {in: internal/cmd/afaktup/check}
   afaktup_install: {in: internal/cmd/afaktup/install}
+  afaktup_service: {in: internal/cmd/afaktup/service}
+  afaktup_service_disable: {in: internal/cmd/afaktup/service/disable}
+  afaktup_service_enable: {in: internal/cmd/afaktup/service/enable}
   afaktup_update: {in: internal/cmd/afaktup/update}
   afaktup_version: {in: internal/cmd/afaktup/version}
   afaktup_e2e: {in: test/e2e/afaktup}
@@ -453,7 +456,7 @@ deps:
                   app_agent, app_secrets, api_server]
     canUse: [rapid]
   in_llmproxy: {mayDependOn: [in_llmproxy, domain_llm, domain_network, s_httphead], canUse: [rapid]}
-  in_supervisorlink: {mayDependOn: [in_supervisorlink, domain_network]}
+  in_supervisorlink: {mayDependOn: [in_supervisorlink, domain_agent, domain_network, domain_workload]}
   in_temporalworker:
     mayDependOn: [in_temporalworker, domain_agent, workflow, activities]
     canUse: [temporal_sdk, rapid]  # Only a test can use rapid.
@@ -566,7 +569,7 @@ deps:
     canUse: [tuf, rapid]  # Only a test can use rapid.
   out_installation:
     mayDependOn: [app_update, domain_release, out_installation, driver_programs, driver_programs_host, drv_files,
-                  driver_process, s_program, s_atomicfile, s_capture]
+                  driver_process, driver_service, s_program, s_atomicfile, s_capture]
   out_releasetest: {mayDependOn: [domain_release, out_releaselist, out_vmimagetest], canUse: [oci_registry]}
   out_vmprovidertest: {mayDependOn: [app_workload, domain_workload, driver_process, out_vmprovidertest]}
   out_guestprobe: {mayDependOn: [driver_linux_vmsandbox], canUse: [vsock, xsys]}
@@ -736,12 +739,17 @@ deps:
     mayDependOn: [afaktup, afaktup_factory, afaktup_root, boot_afaktup, cmdutil, domain_release, out_releasetest,
                   s_program]
   afaktup_root:
-    mayDependOn: [afaktup_check, afaktup_factory, afaktup_install, afaktup_root, afaktup_update, afaktup_version,
-                  cmdutil, cmdutiltest]
+    mayDependOn: [afaktup_check, afaktup_factory, afaktup_install, afaktup_root, afaktup_service,
+                  afaktup_update, afaktup_version, cmdutil, cmdutiltest]
     canUse: [cobra]
   afaktup_factory: {mayDependOn: [afaktup_factory, domain_release]}
   afaktup_check: {mayDependOn: [afaktup_check, afaktup_factory, cmdutil, domain_release], canUse: [cobra]}
   afaktup_install: {mayDependOn: [afaktup_factory, cmdutil], canUse: [cobra]}
+  afaktup_service:
+    mayDependOn: [afaktup_factory, afaktup_service_disable, afaktup_service_enable, cmdutil]
+    canUse: [cobra]
+  afaktup_service_disable: {mayDependOn: [afaktup_factory, cmdutil], canUse: [cobra]}
+  afaktup_service_enable: {mayDependOn: [afaktup_factory, cmdutil], canUse: [cobra]}
   afaktup_update: {mayDependOn: [afaktup_factory, cmdutil], canUse: [cobra]}
   afaktup_version: {mayDependOn: [afaktup_factory, cmdutil], canUse: [cobra]}
   afaktup_e2e:
@@ -755,6 +763,7 @@ deps:
     anyProjectDeps: false
     mayDependOn: [app_watchdog, driver_service, out_serverprocess, out_watchdogrecord,  # Only a test runs the watchdog.
                   domain_llm, domain_llmprofile, domain_network, domain_ownership, domain_secret,
+                  domain_agent, domain_workload,
                   app_llmgateway, app_llmprofiles, app_ownership, app_secrets, config, s_idbytes,
                   in_httpapi, in_web, in_webhook,
                   out_temporalserver, out_sqlite, out_postgres,
@@ -768,8 +777,8 @@ deps:
     canUse: [temporal_client, rapid]  # Only tests use them: the client is for TestLaunchHistory.
   boot_releasesigner: {mayDependOn: [out_releaselist]}
   boot_afaktup:
-    mayDependOn: [app_update, boot_afaktup, driver_programs, driver_programs_host, out_bundlefetch, out_installation,
-                  out_releasebundle, out_releasefeed]
+    mayDependOn: [app_update, boot_afaktup, driver_programs, driver_programs_host, driver_service_host, out_bundlefetch,
+                  out_installation, out_releasebundle, out_releasefeed]
   boot_workload:
     mayDependOn: [boot_workload, app_supervisor, domain_llmprofile, domain_network, in_guestconn, in_llmproxy,
                   drv_hypervisor, drv_hypervisor_host, out_egress, out_llmlink, out_vmprovider, supervisor,

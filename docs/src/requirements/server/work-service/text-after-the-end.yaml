@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+type: Requirement
+tags:
+  - work
+x-afakt-id: 01maytqjf8e4p81e794zcjqax1
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  while:
+    - a work item is over
+  system: work service
+  shall: refuse a change to its text, which is the intent, the description, or a criterion
+x-afakt-reason: Otherwise, the item would be over for words that nobody has checked.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/trust-finished-work.yaml"
+x-afakt-verification:
+  criterion:
+    method: test
+    level: part
+    shows: Somebody changes a criterion of an item that's `done`. That fails, and the answer says to open the item again first.
