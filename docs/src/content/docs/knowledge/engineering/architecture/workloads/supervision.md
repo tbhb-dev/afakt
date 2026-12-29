@@ -140,10 +140,12 @@ The first command came 4 to 29 ms later. The limits are 80% of the speed, and 20
 | System | How the supervisor stays |
 | --- | --- |
 | Linux | It gets a [transient systemd unit](https://www.freedesktop.org/software/systemd/man/latest/systemd-run.html) of its own, with `Delegate=yes`, `OOMPolicy=continue`, and limits on memory and tasks. In it, the supervisor, the proxy, and the hypervisor each have a cgroup |
-| macOS | It runs in a session of its own (proposed). Nobody has tested yet what a stop by `launchd` does to it |
+| macOS | It runs in a session of its own (proposed), as a child of the worker. It doesn't need a `launchd` job of its own |
 | Windows | A short-lived program starts it and exits |
 
 **A supervisor inside the worker's own service doesn't survive.** In tests, stopping the worker's service on Linux ended 20 of 20 supervisors in it. With a unit for each supervisor, a new worker adopted 20 of 20. On Windows, the service manager also ended a supervisor that was a child of the worker. On macOS, 7 of 7 supervisors stayed when a test killed the worker.
+
+**On macOS, `launchd` only ends what's in the job's own process group.** A trial stopped jobs with `launchctl bootout`, `launchctl kickstart -k`, `SIGTERM`, and `SIGKILL`. A test program in a session of its own kept running in 80 of 80 tries. In the job's group, it ended in 80 of 80. A supervisor with a virtual machine still has to [pass the same test](#tests-that-have-to-pass).
 
 ## End
 
@@ -403,4 +405,3 @@ The first iteration is `--local` on macOS and Linux. [How local workloads work](
 - **When does afakt give up on a guest agent that crashes?** Recommendation: after the third start in 10 minutes. The host counts them from the guest agent's first message. In the first version, the first crash ends the workload. Nobody has measured that number.
 - **What happens after a reboot of the guest?** Recommendation: the workload is `lost`, and the host stops the virtual machine. afakt never reboots a guest itself.
 - **How long do logs stay after a termination?** Recommendation: 7 days, which the worker's configuration can change. With `--local`, they go with the folder.
-- **Does a session of its own protect the supervisor on macOS from `launchd`?** If the test fails, each supervisor becomes a `launchd` job.

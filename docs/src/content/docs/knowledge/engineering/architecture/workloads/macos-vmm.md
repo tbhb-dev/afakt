@@ -58,7 +58,7 @@ This page covers what's special about macOS. [Supervision](supervision.md) expla
 
 Its driver, `vz`, fits the [interface that all three systems share](supervision.md#virtual-machine-drivers). If it can't run, the start fails with `vmm-unavailable` and a list of what's missing. There's no fallback to another hypervisor. As its version, the workload's status has the version of macOS.
 
-- **The supervisor gets a session of its own** (proposed). It then stays when the command or the terminal that started it ends. [Open questions](#open-questions) covers `launchd`.
+- **The supervisor gets a session of its own** (proposed). It then stays when the command or the terminal that started it ends, and [when `launchd` stops the worker](supervision.md#start).
 - **The proxy starts first, and then the supervisor confines itself.** In tests, a child of a supervisor that was already in its sandbox crashed at once. Nobody has found the cause. [Supervision](supervision.md) has the full order.
 - **It works without a login at the screen.** In tests, virtual machines booted over SSH.
 
@@ -269,7 +269,7 @@ The hostile program's first run without a sandbox can't use `/usr/bin/open` and 
 
 ### Not tested yet
 
-- a supervisor that runs under `launchd`, or that `launchd` stops
+- a supervisor with a virtual machine, when `launchd` stops the worker
 - the profiles with a Developer ID signature and the hardened runtime
 - the proxy's own test
 - the guest's connection through pipes. The tests for the sandbox passed on the socket itself
@@ -292,6 +292,5 @@ The first iteration is `--local`, and it starts on macOS. [How local workloads w
 
 ## Open questions
 
-- **Does the supervisor keep running when `launchd` stops the worker?** A session of its own may not be enough. Recommendation: test that first. If it fails, each supervisor becomes a `launchd` job.
 - **Do all disks attach at boot?** Recommendation: yes. macOS then has no virtual machines that boot in advance, as [VM disks](vm-disks.md) explains.
 - **How does the guest connect again without a leak?** Recommendation: accept each connection at once, and close all above the limit. A test has to show that the library then doesn't leak anything. A fix in the library would be better, and wouldn't change the design.
