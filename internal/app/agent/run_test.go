@@ -8,10 +8,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"pgregory.net/rapid"
@@ -21,9 +23,14 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
-const timeLimit = "time-limit"
+const timeLimit, exitUnknown = "time-limit", "exit-unknown"
 
 const claude, harnessFailed = "claude", "harness-failed"
+
+// gone is the lookup of a computer that doesn't have the workload anymore.
+func gone(context.Context, string) (workload.LocalView, error) {
+	return workload.LocalView{}, fs.ErrNotExist
+}
 
 func sameLocalOptions(left, right workload.LocalOptions) bool {
 	return left.Image == right.Image && left.LLMProfile == right.LLMProfile &&
@@ -88,7 +95,7 @@ func TestRunnerArguments(t *testing.T) {
 
 		var calls [][]string
 
-		runner := agent.Runner{Run: func(
+		runner := agent.Runner{View: gone, Run: func(
 			_ context.Context, opts workload.LocalOptions, bundle *workload.BundleInfo,
 			data io.ReadSeeker, argv []string,
 			stdin io.Reader, _, _ io.Writer,
@@ -149,7 +156,7 @@ func TestRunnerCapture(t *testing.T) {
 		{0, workload.ErrFilesLeft, false, domain.Failed, "workload-not-removed"},
 		{0, nil, true, domain.Succeeded, ""}, // The status arrived in time.
 		{-1, workload.ErrNotStarted, false, domain.Failed, "workload-not-started"},
-		{-1, io.ErrUnexpectedEOF, false, domain.Lost, "exit-unknown"},
+		{-1, io.ErrUnexpectedEOF, false, domain.Lost, exitUnknown},
 		{-1, workload.ErrNotStarted, true, domain.TimedOut, timeLimit},
 		{-1, workload.ErrNotCheckedOut, false, domain.Failed, "repository-not-copied"},
 		{-1, workload.ErrNotCheckedOut, true, domain.TimedOut, timeLimit},
@@ -167,7 +174,7 @@ func TestRunnerCapture(t *testing.T) {
 
 		var log strings.Builder
 
-		runner := agent.Runner{Log: slog.New(slog.NewTextHandler(&log, nil)), Run: func(
+		runner := agent.Runner{View: gone, Log: slog.New(slog.NewTextHandler(&log, nil)), Run: func(
 			_ context.Context, _ workload.LocalOptions, _ *workload.BundleInfo, _ io.ReadSeeker, _ []string,
 			_ io.Reader, stdout, stderr io.Writer,
 		) (string, int, error) {
@@ -209,7 +216,7 @@ func TestClaudeOutputLimits(t *testing.T) {
 
 	for _, size := range []int{errLimit, errLimit + 1} {
 		for _, answer := range []int{outLimit, outLimit + 1} {
-			runner := agent.Runner{Run: func(
+			runner := agent.Runner{View: gone, Run: func(
 				_ context.Context, _ workload.LocalOptions, _ *workload.BundleInfo, _ io.ReadSeeker,
 				_ []string, _ io.Reader, stdout, stderr io.Writer,
 			) (string, int, error) {
@@ -303,7 +310,7 @@ func TestRunnerCancelled(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(t.Context())
 
-	result := agent.Runner{Run: func(
+	result := agent.Runner{View: gone, Run: func(
 		runCtx context.Context, _ workload.LocalOptions, _ *workload.BundleInfo, _ io.ReadSeeker, _ []string,
 		_ io.Reader, _, _ io.Writer,
 	) (string, int, error) {
@@ -319,6 +326,131 @@ func TestRunnerCancelled(t *testing.T) {
 	if result.Outcome != domain.Lost || result.ExitCode != nil {
 		t.Fatalf("%+v", result)
 	}
+}
+
+// runEnd is how one run of a main process ends.
+type runEnd struct {
+	launch int // Its context: live, canceled, or expired.
+	code   int
+	reason string
+}
+
+// lookup is what a computer says about a workload, and what that means.
+type lookup struct {
+	id      string
+	err     error
+	warning string // Empty means that the workload is gone.
+}
+
+// Safety: a run that timed out or got lost says that its workload may still run, unless the
+// lookup says that the workload is gone. No other run says so. The lookup gets a context
+// that hasn't ended, also after the launch's has.
+func TestRunnerLeftover(t *testing.T) {
+	t.Parallel()
+
+	canceled, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	expired, stop := context.WithDeadline(t.Context(), time.Unix(0, 0))
+	defer stop()
+
+	contexts := []context.Context{t.Context(), canceled, expired}
+
+	rapid.Check(t, func(trial *rapid.T) {
+		end := rapid.SampledFrom([]runEnd{
+			{0, 0, ""},
+			{2, 7, harnessFailed},
+			{0, -1, exitUnknown},
+			{1, -1, exitUnknown},
+			{2, -1, timeLimit},
+		}).Draw(trial, "end")
+		found := rapid.SampledFrom([]lookup{
+			{"", fs.ErrNotExist, ""},
+			{"id", nil, "agent workload remains after launch"},
+			{"", io.ErrUnexpectedEOF, "agent workload removal could not be confirmed"},
+			{"id", fs.ErrNotExist, "agent workload removal could not be confirmed"},
+		}).Draw(trial, "lookup")
+		workloadID := rapid.SampledFrom([]string{"", "id"}).Draw(trial, "workload")
+
+		checkLeftover(contexts[end.launch], trial, end, workloadID, found)
+	})
+}
+
+func checkLeftover(
+	launchCtx context.Context, trial *rapid.T, end runEnd, workloadID string, found lookup,
+) {
+	var log strings.Builder
+
+	asked := []string{}
+	result := agent.Runner{
+		Log: slog.New(slog.NewTextHandler(&log, nil)),
+		View: func(ctx context.Context, id string) (workload.LocalView, error) {
+			if ctx.Err() != nil {
+				trial.Fatalf("lookup with an ended context: %v", ctx.Err())
+			}
+
+			asked = append(asked, id)
+
+			var view workload.LocalView
+
+			view.ID = found.id
+
+			return view, found.err
+		},
+		Run: func(
+			_ context.Context, _ workload.LocalOptions, _ *workload.BundleInfo, _ io.ReadSeeker,
+			_ []string, _ io.Reader, _, _ io.Writer,
+		) (string, int, error) {
+			return workloadID, end.code, nil
+		},
+	}.Launch(launchCtx, launch("secret prompt"))
+
+	// Only a run without an exit status gets a lookup, and only with a workload.
+	lookups, reason, warning := []string{}, end.reason, ""
+	if end.code < 0 && workloadID != "" {
+		lookups, warning = []string{workloadID}, found.warning
+	}
+
+	if warning != "" {
+		reason += "-workload-may-still-run"
+	}
+
+	if result.Reason != reason || !slices.Equal(asked, lookups) {
+		trial.Fatalf("reason %q, want %q, after lookups of %q", result.Reason, reason, asked)
+	}
+
+	if (log.Len() > 0) != (warning != "") || !strings.Contains(log.String(), warning) ||
+		strings.Contains(log.String(), "secret prompt") {
+		trial.Fatalf("log: %s", &log)
+	}
+}
+
+// Liveness: a lookup that hangs ends after five seconds, and the workload then may still run.
+func TestRunnerLeftoverHang(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		began := time.Now()
+		result := agent.Runner{
+			Log: slog.New(slog.DiscardHandler),
+			View: func(ctx context.Context, _ string) (workload.LocalView, error) {
+				<-ctx.Done()
+
+				return workload.LocalView{}, context.Cause(ctx)
+			},
+			Run: func(
+				_ context.Context, _ workload.LocalOptions, _ *workload.BundleInfo, _ io.ReadSeeker,
+				_ []string, _ io.Reader, _, _ io.Writer,
+			) (string, int, error) {
+				return "id", -1, io.ErrUnexpectedEOF
+			},
+		}.Launch(t.Context(), launch("go"))
+
+		if took := time.Since(began); took != 5*time.Second ||
+			result.Reason != "exit-unknown-workload-may-still-run" {
+			t.Errorf("reason %q after %v", result.Reason, took)
+		}
+	})
 }
 
 // data is a bundle's file that notes its end.
@@ -369,7 +501,8 @@ func checkRepository(
 
 	ctx, cancel := context.WithTimeout(t.Context(), limit)
 	result := agent.Runner{
-		Log: slog.New(slog.NewTextHandler(&log, nil)),
+		View: gone,
+		Log:  slog.New(slog.NewTextHandler(&log, nil)),
 		Repository: func(
 			_ context.Context, launchID, commit string,
 		) (workload.BundleInfo, io.ReadSeekCloser, error) {

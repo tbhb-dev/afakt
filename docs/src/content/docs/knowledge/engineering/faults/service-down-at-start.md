@@ -15,9 +15,11 @@ x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 4
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
-  - test: "internal/bootstrap/server/secrets_internal_test.go#TestOneServerPerFolder"
+  - test: "internal/bootstrap/server/secrets_internal_test.go#TestSecondServerRefused"
     shows: stand-in
   - test: "internal/adapter/outbound/store/postgres/await_test.go#TestUnreachable"
+    shows: stand-in
+  - test: "internal/adapter/outbound/store/postgres/await_test.go#TestDirectUnreachable"
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
@@ -30,7 +32,7 @@ x-afakt-code:
     names: [Connect]
   - file: internal/adapter/outbound/temporalserver/running.go
     names: [Open]
-  - file: internal/bootstrap/server/run.go
+  - file: internal/bootstrap/server/server.go
     names: [Run, runServer]
 ---
 

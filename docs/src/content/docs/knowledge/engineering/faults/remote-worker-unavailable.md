@@ -21,6 +21,8 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/adapter/inbound/temporalworker/servertest/agent_test.go#TestAgentSingleAttempt"
     shows: stand-in
+  - test: "internal/app/agent/run_test.go#TestRunnerLeftover"
+    shows: stand-in
   - test: "internal/adapter/inbound/temporalworker/servertest/limits_test.go#TestAgentLaunchNumbers"
     shows: stand-in
   - test: "internal/adapter/inbound/temporalworker/servertest/limits_test.go#TestAgentWait"
@@ -46,6 +48,8 @@ x-afakt-code:
     names: [WaitWorker]
   - file: internal/app/agent/launch.go
     names: [Result, ending]
+  - file: internal/app/agent/run.go
+    names: [checkRemoval]
   - file: internal/workflow/agent.go
     names: [AgentLauncher, RunAgent]
   - file: internal/workflow/activities/agent.go

@@ -27,7 +27,6 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/temporalworker"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/temporalserver"
-	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider"
 	"go.tbhb.dev/afakt/internal/app/workerreport"
 	"go.tbhb.dev/afakt/internal/config"
 	"go.tbhb.dev/afakt/internal/domain/agent"
@@ -676,61 +675,6 @@ func TestServerKilled(t *testing.T) {
 	}
 
 	end()
-}
-
-// Safety: a lost run says that its workload may still run, unless the workload is gone.
-func TestRemoval(t *testing.T) {
-	t.Parallel()
-
-	unsupported := programs.Driver{}.CheckWorkloads()
-	if unsupported != nil {
-		t.Skip(unsupported)
-	}
-
-	assets := t.TempDir()
-
-	var (
-		cfg      config.Config
-		provider vmprovider.Provider
-	)
-
-	cfg.WorkerName, provider.State = name, filepath.Join(assets, "local")
-	harness := connect(
-		t.Context(),
-		settings(assets),
-		mac,
-		cfg,
-		slog.New(slog.DiscardHandler),
-	).Harness
-
-	for workloadID, record := range map[string]string{
-		"gone": "", "kept": `{"Spec":{"Labels":{"afakt.workload":"kept"}}}`, "damaged": "{",
-	} {
-		if record != "" {
-			dir := provider.Folder(workloadID)
-
-			err := errors.Join(os.MkdirAll(dir, 0o700),
-				os.WriteFile(filepath.Join(dir, "exited"), []byte("5"), 0o600),
-				os.WriteFile(filepath.Join(dir, "spec"), []byte(record), 0o600))
-			if err != nil {
-				t.Fatal(err)
-			}
-		}
-
-		var lost agent.Result
-
-		lost.WorkloadID, lost.Outcome, lost.Reason = workloadID, agent.Lost, "exit-unknown"
-		harness.Run = func(context.Context, agent.Launch) agent.Result { return lost }
-
-		result, err := harness.RunHarness(
-			t.Context(),
-			newLaunch("agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz"),
-		)
-		if err != nil ||
-			strings.HasSuffix(result.Reason, "-workload-may-still-run") == (workloadID == "gone") {
-			t.Errorf("%s: %+v, %v", workloadID, result, err)
-		}
-	}
 }
 
 func named(ctx context.Context, t *testing.T) (config.Config, temporalserver.AgentStarter) {

@@ -8,10 +8,7 @@ repo_files()
 
 go_library(
     name = "server",
-    srcs = [
-        "doc.go",
-        "run.go",
-    ],
+    srcs = ["server.go"],
     importpath = "go.tbhb.dev/afakt/internal/bootstrap/server",
     visibility = ["//:__subpackages__"],
     deps = [
@@ -60,7 +57,6 @@ go_test(
     srcs = [
         "agy_internal_test.go",
         "agysignin_internal_test.go",
-        "codex_internal_test.go",
         "handover_internal_test.go",
         "imagepulls_internal_test.go",
         "models_internal_test.go",
@@ -124,6 +120,5 @@ go_test(
         "//internal/support/faults",
         "//internal/support/idbytes",
         "//vendor/go.temporal.io/sdk/client",
-        "//vendor/pgregory.net/rapid",
     ],
 )

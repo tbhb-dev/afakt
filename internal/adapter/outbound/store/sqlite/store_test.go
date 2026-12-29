@@ -19,7 +19,6 @@ import (
 	"testing"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/adapter/outbound/store/records"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/storetest"
 	app "go.tbhb.dev/afakt/internal/app/ownership"
@@ -265,39 +264,6 @@ func TestFolderOpen(t *testing.T) {
 	if !errors.Is(err, syscall.ENOTDIR) {
 		t.Errorf("a file as the folder: %v, want %v", err, syscall.ENOTDIR)
 	}
-}
-
-// A stop while the database opens is a clean one. A failure with a live context isn't.
-func TestConnectCanceled(t *testing.T) {
-	t.Parallel()
-
-	state := t.TempDir()
-	folder := sqlite.Folder{State: state, Log: nil}
-
-	ctx, stop := context.WithCancel(t.Context())
-	stop()
-
-	_, path, err := records.Connect(ctx, folder.Open)
-	if !errors.Is(err, records.ErrStopped) || path != "" {
-		t.Errorf("after the stop: %q, %v", path, err)
-	}
-
-	file := filepath.Join(state, "file")
-	requireNoError(t, os.WriteFile(file, nil, 0o600))
-
-	_, _, err = records.Connect(t.Context(), sqlite.Folder{State: file, Log: nil}.Open)
-	if err == nil || errors.Is(err, records.ErrStopped) {
-		t.Errorf("a failure while running: %v", err)
-	}
-
-	store, path, err := records.Connect(t.Context(), folder.Open)
-	if err != nil || path != filepath.Join(state, "server.db") {
-		t.Fatalf("a start: %q, %v", path, err)
-
-		return
-	}
-
-	requireNoError(t, store.Close())
 }
 
 func openStore(t *testing.T, path string) sqlite.Store {

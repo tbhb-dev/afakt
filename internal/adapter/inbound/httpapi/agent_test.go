@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"net"
 	"net/http"
@@ -445,7 +446,9 @@ func checkLaunchCommand(t *testing.T, sent agent.Launch, list string) {
 
 	var got []string
 
-	runner := app.Runner{Run: func(
+	runner := app.Runner{View: func(context.Context, string) (workload.LocalView, error) {
+		return workload.LocalView{}, fs.ErrNotExist
+	}, Run: func(
 		_ context.Context, _ workload.LocalOptions, _ *workload.BundleInfo, _ io.ReadSeeker,
 		argv []string, _ io.Reader, _, _ io.Writer,
 	) (string, int, error) {

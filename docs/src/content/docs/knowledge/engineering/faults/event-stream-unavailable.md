@@ -22,7 +22,7 @@ x-afakt-relations:
 x-afakt-code:
   - file: internal/adapter/outbound/nats/streams.go
     names: [EnsureStreams, Report]
-  - file: internal/bootstrap/server/run.go
+  - file: internal/bootstrap/server/server.go
     names: [ensureStreams, natsFolder]
 ---
 

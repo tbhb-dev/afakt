@@ -20,11 +20,9 @@ x-afakt-relations:
   can-cause: [agent-result-incomplete.md]
 x-afakt-code:
   - file: internal/app/agent/run.go
-    names: [Launch, conclude]
+    names: [Launch, conclude, checkRemoval]
   - file: internal/app/workload/attend.go
     names: [AttendHeadless]
-  - file: internal/workflow/activities/agent.go
-    names: [checkRemoval]
   - file: internal/adapter/outbound/vmprovider/provider.go
     names: [reap, removeFiles]
 ---

@@ -8,8 +8,10 @@ import (
 	"context"
 	"errors"
 	"io"
+	"io/fs"
 	"log/slog"
 	"strings"
+	"time"
 
 	"go.tbhb.dev/afakt/internal/domain/agent"
 	"go.tbhb.dev/afakt/internal/domain/workload"
@@ -18,6 +20,8 @@ import (
 const (
 	maxStdout = 256 << 10 // Bytes.
 	maxStderr = 16 << 10
+
+	removalCheck = 5 * time.Second
 )
 
 // RunMain runs argv as the main process of a new workload, copies its input and output,
@@ -34,6 +38,9 @@ type RunMain func(
 // Runner runs coding agents in workloads.
 type Runner struct {
 	Run RunMain
+	// View looks up a local workload by its ID, and returns an error matching
+	// [fs.ErrNotExist] for an absent one.
+	View func(context.Context, string) (workload.LocalView, error)
 	// Repository gets a bundle of the commit that a launch names. The caller closes it.
 	//exhaustruct:optional
 	Repository func(
@@ -95,16 +102,43 @@ func (r Runner) Launch(ctx context.Context, launch agent.Launch) agent.Result {
 			"launch", launch.LaunchID, "reason", err)
 	}
 
+	r.checkRemoval(ctx, &result)
+
 	return result
+}
+
+// checkRemoval marks the reason of a run whose workload it can't confirm to be gone.
+func (r Runner) checkRemoval(ctx context.Context, result *agent.Result) {
+	if result.WorkloadID == "" ||
+		(result.Outcome != agent.TimedOut && result.Outcome != agent.Lost) {
+		return
+	}
+
+	probe, stop := context.WithTimeout(context.WithoutCancel(ctx), removalCheck)
+	defer stop()
+
+	view, err := r.View(probe, result.WorkloadID)
+	log := cmp.Or(r.Log, slog.Default()).With("workload", result.WorkloadID)
+
+	switch {
+	case err == nil:
+		log.WarnContext(probe, "agent workload remains after launch")
+	case view.ID != "" || !errors.Is(err, fs.ErrNotExist):
+		log.WarnContext(probe, "agent workload removal could not be confirmed")
+	default:
+		return
+	}
+
+	result.Reason += agent.MayStillRun
 }
 
 // withoutRepository ends a launch before its workload starts.
 func (r Runner) withoutRepository(
 	ctx context.Context, result agent.Result, err error,
 ) agent.Result {
-	result.Outcome, result.Reason = agent.Failed, "repository-unavailable"
+	result.Outcome, result.Reason = agent.Failed, agent.RepositoryUnavailable
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-		result.Outcome, result.Reason = agent.TimedOut, "time-limit"
+		result.Outcome, result.Reason = agent.TimedOut, agent.TimeLimitReached
 	}
 
 	cmp.Or(r.Log, slog.Default()).WarnContext(ctx, "no repository for an agent launch",
@@ -170,11 +204,11 @@ func conclude(ctx context.Context, code int, err error, said report) (agent.Outc
 	case code < 0:
 		return withoutStatus(ctx, err)
 	case said.truncated:
-		return agent.Failed, "output-too-large"
+		return agent.Failed, agent.OutputTooLarge
 	case err != nil:
-		return agent.Failed, "workload-not-removed"
+		return agent.Failed, agent.WorkloadNotRemoved
 	case code != 0, said.unfinished:
-		return agent.Failed, "harness-failed"
+		return agent.Failed, agent.HarnessFailed
 	default:
 		return agent.Succeeded, ""
 	}
@@ -184,12 +218,12 @@ func conclude(ctx context.Context, code int, err error, said report) (agent.Outc
 func withoutStatus(ctx context.Context, err error) (agent.Outcome, string) {
 	switch {
 	case errors.Is(ctx.Err(), context.DeadlineExceeded):
-		return agent.TimedOut, "time-limit"
+		return agent.TimedOut, agent.TimeLimitReached
 	case errors.Is(err, workload.ErrNotStarted):
-		return agent.Failed, "workload-not-started"
+		return agent.Failed, agent.WorkloadNotStarted
 	case errors.Is(err, workload.ErrNotCheckedOut):
-		return agent.Failed, "repository-not-copied"
+		return agent.Failed, agent.RepositoryNotCopied
 	default:
-		return agent.Lost, "exit-unknown"
+		return agent.Lost, agent.ExitUnknown
 	}
 }
