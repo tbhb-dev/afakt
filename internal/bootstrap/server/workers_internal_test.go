@@ -294,3 +294,41 @@ func workerExchange(
 
 	return response.Header.Get("ETag"), response.StatusCode
 }
+
+// checkWorkerRoutes asks each route of workers about studio, which has reported to a
+// server with the lock. A server without it refuses them all.
+func checkWorkerRoutes(t *testing.T, socket string, sole bool) {
+	t.Helper()
+
+	const list, one = "/api/v1/workers", "/api/v1/workers/studio"
+
+	api := clientTransport(t, unixNetwork, socket)
+	expect := func(method, path, match string, status int) string {
+		if !sole {
+			status = http.StatusServiceUnavailable
+		}
+
+		tag, got := workerExchange(t.Context(), t, api, method, path, match)
+		if got != status {
+			t.Errorf("%s %s with the lock %t: %d, want %d", method, path, sole, got, status)
+		}
+
+		return tag
+	}
+
+	expect(http.MethodGet, list, "", http.StatusOK)
+	tag := expect(http.MethodGet, one, "", http.StatusOK)
+	expect(http.MethodDelete, one, tag, http.StatusNoContent)
+}
+
+// The same routes on a server with the built-in database, which always has its lock.
+func TestWorkerRoutesWithLock(t *testing.T) {
+	t.Parallel()
+
+	cfg := workerServer(t)
+	stop := startListening(t, cfg, "dev")
+	t.Cleanup(stop)
+
+	checkReport(t, cfg.Folders.Link, reportBody, 200, "{}")
+	checkWorkerRoutes(t, cfg.Server.Socket, true)
+}

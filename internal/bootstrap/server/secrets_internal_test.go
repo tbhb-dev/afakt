@@ -124,7 +124,7 @@ func TestPooledStart(t *testing.T) {
 		t.Skip("set AFAKT_TEST_PGBOUNCER")
 	}
 
-	cfg := listenerConfig("127.0.0.1", "")
+	cfg := listenerConfig("127.0.0.1", filepath.Join(socketFolder(t), "api.sock"))
 	cfg.Folders.Link = filepath.Join(socketFolder(t), "link.sock")
 	cfg.Folders.Store = t.TempDir()
 	cfg.PostgresURL = direct + " " + pooler // The pooler's keys win.
@@ -170,6 +170,7 @@ func TestPooledStart(t *testing.T) {
 			checkReport(t, cfg.Folders.Link, reportBody, 200, "{}")
 		}
 
+		checkWorkerRoutes(t, cfg.Server.Socket, directURL != "")
 		checkRefused(t, cfg)
 		stop()
 		requireOK(t, <-done)
