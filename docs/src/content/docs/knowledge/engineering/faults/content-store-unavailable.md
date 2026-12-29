@@ -40,11 +40,11 @@ JetStream answers, but the server can't open or create the `CONTENT` bucket with
 
 ## Effect
 
-The server starts even without the bucket. This failure affects neither the stream for external events nor the answers to `/healthz` and `/readyz`. Severity is 1 because workloads don't use the bucket yet.
+Even without the bucket, the server starts and can use the stream for external events. Neither `/healthz` nor `/readyz` checks the bucket. Because workloads don't use it yet, severity is 1.
 
 ## Cause
 
-A bucket that keeps its data in memory can't switch to files. The tests above reproduce this and a sealed bucket with NATS 2.15.3. From reading the code, a lack of rights or storage, or no answer within five seconds can also cause this fault. Probability is 2, a guess.
+A bucket that keeps its data in memory can't switch to files. At `b1f88c08a`, the tests above reproduced this and a sealed bucket with NATS 2.15.3. From reading the code, a lack of rights or storage, or no answer within five seconds can also cause this fault. Probability is 2, a guess.
 
 ## Prevention
 
