@@ -6,18 +6,17 @@ package afakt_test
 import (
 	"bytes"
 	"context"
-	"database/sql"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
-
-	_ "modernc.org/sqlite" // Read the server's deployment record.
 
 	"go.tbhb.dev/afakt/internal/support/testkit"
 )
@@ -248,16 +247,11 @@ func TestDefaultDatabase(t *testing.T) {
 		requireOK(t, <-server.ready)
 		refused(t, binary, home, "server-already-running", state)
 
-		database, err := sql.Open("sqlite", "file:"+server.database+"?mode=ro")
+		// SQLite stores the ID as text. Read it without opening another connection.
+		data, err := fs.ReadFile(os.DirFS(state), "server.db")
 		requireOK(t, err)
 
-		defer func() { requireOK(t, database.Close()) }()
-
-		var id string
-
-		requireOK(t, database.QueryRowContext(t.Context(), "SELECT id FROM deployments").Scan(&id))
-
-		return id
+		return string(regexp.MustCompile(`deployment_[0-9a-z]{26}`).Find(data))
 	}
 
 	first := start()
