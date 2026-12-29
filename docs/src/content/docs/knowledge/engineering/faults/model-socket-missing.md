@@ -61,20 +61,19 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | [afakt](../../../../../systems/afakt.yaml) | Fail | 4 | 2 | 8, critical | Reproduced | Real service, Stand in |
 
-On a Mac, the server takes the model requests of workloads on a socket of its own, `link.sock`. The server can start without it, or lose the file while it runs.
+On macOS and Linux, the server uses `link.sock` for model requests from workloads and for repository downloads by workers. The server can start without it, or lose the file while it runs.
 
 ## Effect
 
-New connections from supervisors to the server fail. Agents see the same as if [the server were away](server-away-during-request.md). A connection that's already open keeps working until it ends, and so does the API. Most causes need a restart of the server. With the built-in Temporal, that loses [the agent launches and their results](agent-result-lost.md). Severity is 4, because people lose that work.
+Supervisors and workers can't open new connections to the socket. Agents see the same as if [the server were away](server-away-during-request.md). A connection that's already open keeps working until it ends, and so does the API. Most causes need a restart of the server. With the built-in Temporal, that loses [the agent launches and their results](agent-result-lost.md). Severity is 4, because people lose that work.
 
 ## Cause
 
 - **Something deletes the file,** such as a cleaning program. Reproduced at `00763aa28` with `afakt server start`.
-- **The path is too long.** A Mac allows at most 103 bytes, and the name of the home folder counts too. Reproduced in the same way.
+- **The path is too long.** The limit is 103 bytes on macOS and 107 on Linux. The whole path counts. Reproduced in the same way.
 - **`AFAKT_STORAGE_ASSETS` isn't an absolute path.** There's then no path for the socket. On Linux, the same happens without the variable if afakt has no state folder, because `HOME`, `XDG_STATE_HOME`, and `STATE_DIRECTORY` are all missing. Reproduced at `0b39c537c` on Linux with the built `afakt` and a stand-in for the server, which answered with a ready profile. On a Mac, this comes from reading the code.
 - **Other users can open the folder,** or it belongs to one of them. The supervisor then refuses to use the socket. Tests in the repository reproduce this.
 - **The server has another folder than the workload.** `AFAKT_STORAGE_ASSETS` moves the socket. If only the server has that variable, the supervisor looks in the usual place. A test in the repository reproduces the refusal by `create`'s check.
-- **The server has no lock on its database,** because it reaches PostgreSQL through a connection pool such as PgBouncer. It then takes no model requests. A test in the repository reproduces this.
 - **The server isn't allowed to use Unix sockets,** because [`unauthenticated_binds`](../../../manual/reference/commands/afakt/afakt.toml.5.md), or `AFAKT_SERVER_UNAUTHENTICATED_BINDS` in its place, doesn't have `unix`. A test in the repository reproduces this too.
 - **A remote worker has no forwarded `link.sock`.** Only a server creates the `run` folder, so a person has to create it on a worker without one. OpenSSH also leaves `link.sock` behind after a disconnect, and refuses the next forward until a person deletes that file.
 
@@ -82,23 +81,24 @@ Nobody has seen any of these in use, so probability is a guess.
 
 ## Prevention
 
-With `--llm-profile`, `afakt workload create` and `afakt workload run` check the local `run` folder and `link.sock` after they have asked the server for the profile. They refuse before they make a folder or boot anything if one is missing or isn't private to you. They can't tell whether a socket belongs to another server of yours.
+With `--llm-profile`, `afakt workload create` and `afakt workload run` check `link.sock` and its folder after they have asked the server for the profile. They refuse before they make a folder or boot anything if one is missing or isn't private to you. They can't tell whether a socket belongs to another server of yours.
 
 ## Detection
 
 - **An agent's program** shows ``server-unavailable: the afakt server can't be reached. If it isn't running, start it with `afakt server start`. If it's running, restart it``.
 - **`create` and `run` with `--llm-profile`** ask the server for the profile first. If that works, they fail with `model-socket-missing` and `the server's socket for model requests is missing, or not private to you. Leave the server running, and run this command with the server's value of AFAKT_STORAGE_ASSETS, or without the variable if the server has none. If that doesn't help, the server's log has the reason`. For an `AFAKT_STORAGE_ASSETS` that's too long, the error has the path and its length, and ends with `set AFAKT_STORAGE_ASSETS to a shorter absolute path, or use a shorter HOME`.
-- **Without an absolute path for the socket,** `create` and `run` with `--llm-profile` ask the server for the profile, and then fail with `an LLM profile needs an absolute AFAKT_STORAGE_ASSETS`. The message is the same on Linux without the variable, if afakt has no state folder.
+- **Without an absolute path for the socket,** `create` and `run` with `--llm-profile` ask the server for the profile, and then fail with `link.sock needs an absolute path for AFAKT_STORAGE_ASSETS`. The message is the same on Linux without the variable, if afakt has no state folder.
 - **Without `unix`, or if `HOME` makes the path too long,** the server has no `server.sock` either. `create` and `run` with `--llm-profile` then fail with `server-unreachable: No afakt server answers on this computer`, although the server runs.
 - **Behind PgBouncer,** they fail with `profile-not-ready` for a profile that exists, and the message ends with `unavailable, secret-store-unavailable`.
 - **For an agent launch,** the worker's log has `agent workload didn't start` with the `model-socket-missing` text, and the result has the reason `workload-not-started`.
-- **`/readyz`** answers 503 with `"model_socket":false` if the socket didn't open, is missing, or isn't the server's own. `/api/v1/health` has the same value with status 200.
-- **The server's log** has `no model requests from local workloads` and the reason if the socket didn't open at the start. If the socket disappears later, a line with `"fault":"model-socket-missing","subject":"link.sock"` follows within 15 seconds. It ends with `"last_error":"someone deleted or replaced this file, so stop the server and start it again","source":"model_socket"`. Another line with `"state":"ended"` follows when the original socket is back. If the system can't say which file is there, the line has `"server not ready","file":"link.sock"` instead.
+- **`/readyz`** answers 503 with `"model_socket":false` if the server tried to open the socket and failed, or the file is missing or no longer the server's own. `/api/v1/health` has the same value with status 200.
+- **The server's log** has `could not open link.sock` and the reason if the socket didn't open at the start. If the socket disappears later, a line with `"fault":"model-socket-missing","subject":"link.sock"` follows within 15 seconds. It ends with `"last_error":"someone deleted or replaced this file, so stop the server and start it again","source":"model_socket"`. Another line with `"state":"ended"` follows when the original socket is back. If the system can't say which file is there, the line has `"server not ready","file":"link.sock"` instead.
 - **The [log of the workload's connections](../../../manual/reference/commands/afakt/afakt-workload.1.md#files)** has `model requests don't reach the server`, with a reason such as `link.sock or its folder is missing` or `the folder of link.sock isn't this user's own with mode 0700`.
 
 The server doesn't notice every cause, and `/readyz` can stay at 200:
 
-- **Behind PgBouncer,** `/readyz` has no `model_socket`, and the log has `secrets unavailable behind a pooler: set AFAKT_POSTGRES_DIRECT_URL`.
+- **Behind PgBouncer without a direct connection,** the socket still opens and `model_socket` passes. The log has `secrets unavailable behind a pooler: set AFAKT_POSTGRES_DIRECT_URL`. Workers can download repositories. Model requests get status 503 with `gateway-unavailable: this server takes no model requests`.
+- **Without an absolute path,** the server logs `no absolute path for link.sock` and leaves `model_socket` out of `/readyz`.
 - **Without `unix`,** `/readyz` has no `model_socket` either, and the log has nothing about it.
 - **If others can open the folder** of a running server, only `create`, `run`, and the workload's log show it.
 - **If the workload looks in another folder,** the server can't know that either.
@@ -111,9 +111,9 @@ The server goes on without the socket. It checks `link.sock` at each request to 
 
 ### What to do
 
-First, look for the server's process with `pgrep -x afakt-server` on the server's Mac. On the computer of a remote worker, it's normal that this finds none. If there's none on the server's Mac, [start the server](server-crash.md#what-to-do), and leave the socket alone.
+First, look for the server's process with `pgrep -x afakt-server` on the server's computer. On the computer of a remote worker, it's normal that this finds none. If there's none on the server's computer, [start the server](server-crash.md#what-to-do), and leave the socket alone.
 
-If it runs, look at the folder and the socket:
+If it runs, look at the socket and its folder. On Linux without `AFAKT_STORAGE_ASSETS`, look in the [state folder](../../../manual/reference/commands/afakt/afakt-server-start.1.md#files). On a Mac or with `AFAKT_STORAGE_ASSETS`, run this command:
 
 ```sh
 ls -la "${AFAKT_STORAGE_ASSETS:-$HOME/Library/Application Support/dev.afakt}/run"
@@ -130,7 +130,7 @@ Some causes don't need a restart of the server:
 Otherwise, restart the server. This breaks off open model requests. With the built-in Temporal, it also loses all agent launches and [their results](agent-result-lost.md), so read the results that you need first. Workloads keep running, and their next model request works again.
 
 1. Fix the reason in the server's log. Shorten a path that's too long, and move away a file that isn't a socket. With PgBouncer, set `AFAKT_POSTGRES_DIRECT_URL` to the database's direct address. If `unauthenticated_binds` doesn't have `unix`, add it, to `AFAKT_SERVER_UNAUTHENTICATED_BINDS` if the server has that variable.
-2. Restart the server with the same `AFAKT_STORAGE_ASSETS` and `HOME` as before. Its database is in the `run` folder too. With another path, the server uses another database, and that one doesn't have your secrets and profiles. If the path has to change, stop the server and move the whole folder before you start it again. Then run your workload commands with the same value.
+2. Restart the server with the same `AFAKT_STORAGE_ASSETS` and `HOME` as before. On a Mac or with `AFAKT_STORAGE_ASSETS`, its built-in database is in the `run` folder too. With another path, the server uses another database, and that one doesn't have your secrets and profiles. If the path has to change, stop the server and move the whole folder before you start it again. Then run your workload commands with the same value.
 
 ### Not built yet
 

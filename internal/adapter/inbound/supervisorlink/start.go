@@ -21,9 +21,9 @@ var errAPISocket = errors.New("server.socket has the same path")
 // Options say where and how Start listens. The server that starts it supplies the parts
 // that other adapters own, so that this package imports none of them.
 type Options struct {
-	// Enabled is false for a server that doesn't take model requests from local workloads.
+	// Enabled means that the server allows Unix sockets and has a path for this one.
 	Enabled bool
-	// Path is the socket for model requests, and API the one of the server's own API.
+	// Path is the socket for supervisors, and API the one of the server's own API.
 	Path, API string
 	// Key names the socket's check in Checks and in the files that Add and Present track.
 	Key string
@@ -61,12 +61,15 @@ func (c counted) Serve(
 	})).ServeHTTP(writer, new(http.Request)) // Count only passes the request on.
 }
 
-// Start answers the model requests of this user's supervisors on opts.Path until ctx ends.
-// The function that it returns ends that too, and waits for the open requests. Without a
-// gateway, or when opts.Enabled is false, it does nothing. If the socket doesn't open or
-// can't be identified, it only logs a warning, and the check stays false.
+// Start listens for this user's supervisors until ctx ends. The function it returns
+// stops the listener and waits for open requests. If the socket doesn't open or
+// can't be identified, Start logs a warning and the check stays false.
 func Start(ctx context.Context, log *slog.Logger, opts Options, gateway Gateway) func() {
-	if gateway == nil || !opts.Enabled {
+	if !opts.Enabled {
+		if opts.Path == "" {
+			log.WarnContext(ctx, "no absolute path for link.sock")
+		}
+
 		return func() {}
 	}
 
@@ -83,12 +86,16 @@ func Start(ctx context.Context, log *slog.Logger, opts Options, gateway Gateway)
 
 	// ast-grep-ignore: fault-handling-002 -- /readyz reports it. See the fault model-socket-missing.
 	if err != nil {
-		log.WarnContext(ctx, "no model requests from local workloads", "error", err)
+		log.WarnContext(ctx, "could not open link.sock", "error", err)
 
 		return func() {}
 	}
 
 	opts.Checks[opts.Key] = func(context.Context) bool { return opts.Present(ctx, opts.Key) }
+
+	if gateway != nil {
+		gateway = counted{gateway, opts.Count}
+	}
 
 	ctx, cancel := context.WithCancel(ctx)
 	done := make(chan struct{})
@@ -96,10 +103,10 @@ func Start(ctx context.Context, log *slog.Logger, opts Options, gateway Gateway)
 	go func() {
 		defer close(done)
 
-		err := Serve(ctx, log, listener, opts.Own, counted{gateway, opts.Count}, opts.Repositories)
+		err := Serve(ctx, log, listener, opts.Own, gateway, opts.Repositories)
 		// ast-grep-ignore: fault-handling-002 -- The server works without it. See the fault model-socket-missing.
 		if err != nil {
-			log.WarnContext(ctx, "model requests from local workloads ended", "error", err)
+			log.WarnContext(ctx, "stopped listening on link.sock", "error", err)
 		}
 	}()
 
