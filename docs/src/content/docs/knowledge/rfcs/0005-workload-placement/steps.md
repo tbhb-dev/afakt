@@ -27,7 +27,7 @@ sidebar: {label: Order of work, order: 4}
 | --- | --- | --- |
 | 1. Workers | A new table with an object for each worker. A worker reports on `link.sock`. `afakt worker` has the commands `list`, `label`, `cordon`, `uncordon`, and `remove`. The server opens the socket on Linux too, and without the LLM gateway | Nothing |
 | 2. Split | A Temporal worker in the server, with the two dispatchers. The workload runner replaces `AgentLauncher` and `RunHarness` on the worker, and [each part of `RunHarness`](#what-happens-to-runharness) gets its new place. The step also builds the [operations](launchers.md#operations) that a headless launch needs: `StartWorkload`, the stored input, the stored output, `active_deadline`, `stop`, and the outcome. The live stream comes with the first launches over the Agent Client Protocol. The launch request keeps the field `worker` | Nothing. On a Mac, `link.sock` is already there, and the worker already gets repositories through it |
-| 3. Placement | [A Temporal history in a file](#a-temporal-history-in-a-file), the waiting list, the scheduler, the reservations, and the claim. The launch request gets the field `workload` with a part of the spec, and loses the field `worker` | 1 and 2. The history can also come first |
+| 3. Placement | [The data in files](#data-in-files), the waiting list, the scheduler, the reservations, and the claim. The launch request gets the field `workload` with a part of the spec, and loses the field `worker` | 1 and 2. The files can also come first |
 | 4. Launches from workflows | `ExecuteAgentLaunch`, and a first workflow that uses it for a build and a review of the result | 3 |
 | 5. Free memory | Workers also report the memory and disk space that are free, with the conditions `MemoryPressure` and `DiskPressure`. The scheduler compares with that | A trial of how to measure it on macOS, Linux, and Windows, and of the overhead of a virtual machine |
 | 6. More than one workload on a worker | Workers report a higher number of `workloads`, and reservations decide | 5 |
@@ -38,13 +38,28 @@ Nobody names a worker anymore after step 3, and that doesn't have to wait for th
 
 Preferences, closeness to a cached image, and quotas come when somebody needs them.
 
-## A Temporal history in a file
+## Data in files
 
-Today, a restart of the server loses every workflow, because the built-in Temporal keeps its history in memory. The waiting list stays in the server's database. But without the workflows, nothing would start what's on it.
+**This design counts on two files that stay after a restart:** the server's database and the history in Temporal. On `main`, the built-in Temporal always keeps its history in memory. The database is in a file on a Mac, but by default in memory on Linux and Windows.
 
-Step 3 begins with a history in an SQLite file beside the server's database. Temporal supports that, but the package with which `main` starts it always chooses memory. The server needs code of its own for the start. It also has to stop Temporal properly before it exits.
+Step 3 begins with both files, on every system:
 
-An external Temporal already keeps its history.
+- **Temporal** writes its history to an SQLite file beside the server's database. The package with which `main` starts it can't do that. The server gets its own code for the start, which uses the same address and namespace each time, because workers have to find Temporal again. Before the server exits, it stops Temporal properly.
+- **The server's database** is in a file by default.
+
+With an external Temporal or PostgreSQL, that service keeps the data.
+
+### In memory
+
+The server can still run with everything in memory, for example to try it out. One setting covers both, so that a workflow never refers to a record that's gone. A restart then has effects that the tables of failures in this design leave out:
+
+| What was there before the restart | What happens to it |
+| --- | --- |
+| Waiting workloads and launches | They're gone, and nobody gets an error for them. The caller has to send them again |
+| Running workloads | They lose their runner. The worker stops them and cleans up |
+| Results of ended launches | They're gone |
+| Workflows that started agents | They're gone too, and don't continue |
+| Workers | They register again with their next report. People have to set their labels again |
 
 ## What happens to RunHarness
 
@@ -78,6 +93,7 @@ The files for `/input` and `/context`, the patch, and `/output` aren't on `main`
 - **A report between the claim and the boot:** the reservation is still there afterwards.
 - **A second scheduler on the same database:** the same room never goes to two workloads.
 - **A restart of the worker** at each point between the claim and the end: it never has two workloads in one place, and no room stays reserved for a workload that's gone.
+- **For each of these,** the server's database and the history in Temporal are in files.
 - **A restart of the server** while workloads wait: they start in the same order as without it.
 - **A restart of the server** during a call of `ExecuteAgentLaunch`: the agent runs once, and the workflow gets its result.
 - **Somebody cancels a workflow** while its launch waits, and another one while its agent runs. Each workflow ends only after its launch has left the list or its workload has stopped.

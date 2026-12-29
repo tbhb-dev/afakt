@@ -108,8 +108,24 @@ The result has the ID of the launch and its outcome with the reason. It refers t
 | Somebody stops the launch | A result with `cancelled` |
 | The worker stops reporting after the claim | The call keeps waiting, and the launch shows as unreachable. Only a person can end it. No time limit of the calling workflow starts a second agent meanwhile |
 | Somebody cancels the calling workflow | Its launch stops too. If it still waits, it leaves the list. If it runs, the agent dispatcher cancels the workload dispatcher, and the worker stops the workload and cleans up. The calling workflow ends after that |
-| The calling workflow ends in another way, for example with an error | The launch goes on, and people can still read its result ([open question](index.md#open-question)). Otherwise, an agent could lose hours of work because of a mistake in a workflow |
+| The calling workflow ends in another way, for example with an error | The launch goes on ([open question](index.md#open-question)), and its result stays with the launch. [The next section](#a-failed-calling-workflow) says how |
 | The server restarts | The workflows go on where they were. The agent didn't notice |
+
+### A failed calling workflow
+
+Nothing of the agent runs inside the workflow that started it. Each of these is a workflow of its own in Temporal, with its own history:
+
+1. The calling workflow, in the server.
+2. The agent dispatcher and the workload dispatcher, in the server.
+3. The workload runner, on the worker. It looks after the virtual machine with the agent.
+
+If the first one fails, the others don't need it. By default, Temporal would still end them, because it terminates the children of a workflow that ends. `ExecuteAgentLaunch` and `StartWorkload` set the parent close policy `ABANDON` instead, so the children go on. The agent dispatcher stores the result with the launch as usual.
+
+- **Only the connection ends.** Nobody waits for the result anymore. A person can read it, or stop the launch. In the first version, a new run of the workflow doesn't pick it up by itself.
+- **A cancellation still arrives.** The policy only covers the end of a workflow. When somebody cancels one, its code passes that on to its launch and waits for the end. But if somebody terminates it, none of its code runs, and the launch goes on.
+- **A crash isn't a failure.** After a restart of the server, the calling workflow goes on from its history. After a panic in its code, Temporal tries that step again until a fixed version runs. A workflow only fails when its code returns an error, or when its time runs out.
+
+### Long histories
 
 A calling workflow with a long history has to wait for its open launches before it starts over with an empty one (`ContinueAsNew`). Otherwise it loses the connection to its child.
 

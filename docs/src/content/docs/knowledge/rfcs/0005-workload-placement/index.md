@@ -65,7 +65,7 @@ The workloads layer offers [every operation that a launcher needs](launchers.md)
 
 ## Open question
 
-**Should an agent go on when the workflow that started it ends with an error?** The proposal says yes. The agent finishes, and people can read its result. Otherwise, a mistake in a workflow could cost hours of an agent's work. When somebody cancels the workflow, its agent always stops.
+**Should an agent go on when the workflow that started it ends with an error?** The proposal says yes. The agent finishes, and people can read its result. [Launches from workflows](launches.md#a-failed-calling-workflow) shows how that works. Otherwise, a mistake in a workflow could cost hours of an agent's work. When somebody cancels the workflow, its agent always stops.
 
 ## Decided questions
 
