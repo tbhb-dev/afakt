@@ -19,7 +19,6 @@ go_library(
         "//internal/domain/llm",
         "//internal/driver/files",
         "//internal/driver/sockets",
-        "//internal/driver/sockets/host",
         "//internal/support/faults",
     ],
 )

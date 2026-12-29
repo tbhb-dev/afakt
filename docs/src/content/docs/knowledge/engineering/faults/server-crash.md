@@ -3,7 +3,7 @@ type: Fault
 title: The server process crashes
 description: The server's process ends, and the API and the jobs end with it.
 x-afakt-id: 01mafp26z0e48s4ypf8qzfcx8m
-x-afakt-fault-status: approved
+x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-25T00:39:00Z"
@@ -41,7 +41,9 @@ By default, one process runs the API, the built-in Temporal, the message bus, an
 
 ## Effect
 
-No API and no new agent launches until the server starts again. The [model requests of running agents](server-away-during-request.md) fail too. The built-in Temporal keeps its data only in memory. A crash [loses its agent launches and their results](agent-result-lost.md). Severity is 4 because people lose that work. With a separate Temporal service, as in the Docker deployment, the launches stay.
+No API and no new agent launches until the server starts again. The [model requests of running agents](server-away-during-request.md) fail too. The built-in Temporal keeps its history in the server's folder for data. A server without such a folder has it only in memory, and a crash [loses its agent launches and their results](agent-result-lost.md). Severity is 4 because people then lose that work. With a separate Temporal service, as in the Docker deployment, the launches stay.
+
+A server with the built-in NATS and no folder for its data also leaves the temporary folder of NATS behind, as `afakt-nats-` and a number.
 
 Saved secrets and LLM profiles stay. A server [saves a secret](../../../manual/reference/commands/afakt/afakt-server-start.1.md#description) only on a Mac with a database on disk, and a profile needs a secret. A crash can [interrupt the creation of a secret](secret-create-interrupted.md).
 
