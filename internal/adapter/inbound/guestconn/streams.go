@@ -17,8 +17,8 @@ type tunnelEntry struct {
 	exec  *Exec
 	// transfer is there instead of exec for the one stream of a transfer.
 	transfer *transfer
-	limit *time.Timer // ends the time to open it, once the guest has answered
-	until time.Time   // when limit is due, because it can fire late
+	limit    *time.Timer // ends the time to open it, once the guest has answered
+	until    time.Time   // when limit is due, because it can fire late
 }
 
 // execRegistry has the streams that the guest may still open, by their IDs, and

@@ -322,7 +322,7 @@ func (s *session) waitExitEOF(body io.ReadCloser, exec *Exec) bool {
 
 // atEnd waits a moment for the end of a stream whose last frame has arrived. It
 // reports whether that came, and whether more data came instead.
-func atEnd(body io.ReadCloser) (ended, more bool) {
+func atEnd(body io.ReadCloser) (bool, bool) {
 	timer := time.AfterFunc(exitGrace, func() { _ = body.Close() })
 	defer timer.Stop()
 

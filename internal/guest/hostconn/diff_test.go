@@ -28,8 +28,8 @@ func TestDiffCallSettles(t *testing.T) {
 		after  time.Duration
 		reason string
 	}{
-		"default time": {false, 10*time.Minute + cleanup, "deadline_exceeded"},
-		"canceled":     {true, cleanup, "canceled"},
+		"default time": {false, 10*time.Minute + cleanup, `"reason":"deadline_exceeded"`},
+		"by the host":  {true, cleanup, `"reason":"canceled"`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -60,7 +60,7 @@ func TestDiffCallSettles(t *testing.T) {
 						`"params":{"id":"c_00000000000000000000000001"}}`
 				}
 
-				host.expect(t, 1, `"reason":"`+test.reason+`"`)
+				host.expect(t, 1, test.reason)
 
 				if took := time.Since(began); took != test.after {
 					t.Error("answered after", took)

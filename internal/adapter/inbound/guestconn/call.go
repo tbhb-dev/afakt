@@ -78,8 +78,11 @@ var methods = map[string]method{ //nolint:gochecknoglobals // a table that nothi
 	methodCheckout: {
 		0, result[guestv1.WorkspaceCheckoutResult]("WorkspaceCheckoutResult"),
 	},
-	methodDiff: {0, result[guestv1.WorkspaceDiffResult]("WorkspaceDiffResult")}, // Diff has a limit.
-	"exec":     {0, result[guestv1.ExecResult]("ExecResult")},
+	methodDiff: {
+		0,
+		result[guestv1.WorkspaceDiffResult]("WorkspaceDiffResult"),
+	}, // Diff has a limit.
+	"exec":   {0, result[guestv1.ExecResult]("ExecResult")},
 	"attach": {0, result[guestv1.AttachResult]("AttachResult")},
 	"signal": {0, result[guestv1.SignalResult]("SignalResult")},
 	// Its grace period comes on top.

@@ -141,7 +141,7 @@ Each message on the control stream is a length of 4 bytes, big-endian, followed 
 
 ### Cancel and time limits
 
-- **`$/cancelRequest {"id": "c_…"}`** cancels an `exec` or a [`workspace.checkout`](#workspacecheckout) that the host sent. The host sends it when the caller has left and no answer has arrived. For an `exec`, the guest returns `-32800` with the reason `canceled` if it cancels the start, or returns the result if it has finished starting the command.
+- **`$/cancelRequest {"id": "c_…"}`** cancels an `exec`, a [`workspace.checkout`](#workspacecheckout), or a [`workspaceDiff`](#workspacediff) that the host sent. The host sends it when the caller has left and no answer has arrived. For an `exec`, the guest returns `-32800` with the reason `canceled` if it cancels the start, or returns the result if it has finished starting the command.
 - **It doesn't detach anyone.** Open tunnels go on.
 - **The guest never cancels anything,** because the host doesn't run calls for it. A `$/cancelRequest` from the guest ends the session.
 - **The guest ends a call after `timeout_ms` or the method's default,** and answers `-32005`. A Git process gets `TERM` then, and `KILL` after 5 seconds.
@@ -149,12 +149,13 @@ Each message on the control stream is a length of 4 bytes, big-endian, followed 
 - **`container.create`, `container.start`, `exec`, `attach`, and `signal` have no default** on either end. A guest that's paused for a long time can still finish them. The host stops waiting when the caller cancels, or when the session is over.
 - **A value above the ceiling** of the method fails with `-32602`.
 
-Of the calls that [exist so far](#in-the-first-iteration), the guest only cancels `exec` and `workspace.checkout`:
+Of the calls that [exist so far](#in-the-first-iteration), the guest only cancels `exec`, `workspace.checkout`, and `workspaceDiff`:
 
 | Call | What a cancel does |
 | --- | --- |
 | `exec` | The command doesn't start, or the guest kills its process group. This also holds if the guest's answer hasn't reached the host. If the command's first process has already ended when the cancel arrives, the guest skips the signal and any programs the command left in the background keep running |
 | `workspace.checkout` | The checkout ends, and the guest refuses `container.start` from then on. It answers after it has stopped the checkout's processes |
+| `workspaceDiff` | Git ends, and the guest deletes its temporary folder. Only then does it answer, with `canceled` |
 | `signal` | The signal still arrives |
 | `shutdown` | The save goes on, because a cancel mustn't cut it short |
 | Any other | The call runs on, up to its time limit if it has one, and the host drops one late answer while the call's ID stays in the abandoned set |
@@ -279,7 +280,7 @@ The names in the parameter tables below are complete, and an unknown one is an e
 
 **`shutdown`** answers with `saved`, the names of the disks that the guest saved: `workspace`, `home`, and `scratch`.
 
-**In answers,** `shutdown` always has `saved`, `health` always has `uptime_ms`, `workspaceStatus` always has `changed`, and `taskExited` always has `task_id` and `code`. Other fields in these messages are optional.
+**In answers,** `shutdown` always has `saved`, `health` always has `uptime_ms`, `workspaceStatus` always has `changed`, `workspaceDiff` always has each of its fields, and `taskExited` always has `task_id` and `code`. Other fields in these messages are optional.
 
 ### Order
 
@@ -294,7 +295,7 @@ Some calls need another one first:
 | `container.start` has answered | `exec`, `debug`, and `top` for this container, until its first process ends |
 | `shutdown` has answered | Nothing. The host ends the virtual machine |
 
-A call before its prerequisite fails with `workspace_not_ready` or `container_not_running`.
+A call before its prerequisite fails with `workspace_not_ready` or `container_not_running`. `workspaceDiff` also fails with `container_running` until the last container has ended.
 
 **Until there's a hydration call, `workspaceDiff` and `workspace.archive` don't wait for `workspace.hydrated`.** The supervisor calls one of them after the last main container exits, on today's mounted workspace. If the workload spec has a `repository`, that's `workspaceDiff`, and otherwise `workspace.archive`. No other call has this exception. [The first part of workspaces](../workspaces/contents.md#the-patch-in-the-first-part) needs it, because nothing calls `workspace.hydrate` there.
 
@@ -396,7 +397,7 @@ Without a repository, the guest only checks and mounts the disks in steps 1 to 3
 | Method | Parameters | Result | Errors |
 | --- | --- | --- | --- |
 | `workspaceStatus` | `{}` | `changed`, `ignored_new_files`, `nested_repositories` (up to 256) | `workspace_not_ready` (`-32003`) |
-| `workspaceDiff` | `tunnel`, `from` (up to 1,024 characters), `stat`, `name_only` | `bytes`, `sha256`, and the last two above | `bad_from` (`-32602`), `workspace_not_ready` (`-32003`) |
+| `workspaceDiff` | `tunnel`, `from` (up to 1,024 characters), `stat`, `name_only` | `bytes`, `sha256`, and the last two above | `bad_from` (`-32602`), `workspace_not_ready`, `container_running` (`-32003`) |
 | `writeRunFiles` | `tunnel`, `record_tree` | `bytes`, `sha256`, `tree` | `bad_archive` (`-32602`), `disk_full` (`-32004`), `write_failed` (`-32603`) |
 | `extractChanges` | `tunnel`, `limit` up to 64 MiB | `bytes`, `sha256`, `left_out` | `limit_out_of_range` (`-32602`), `archive_too_large` (`-32004`), `archive_failed` (`-32603`) |
 | `workspace.archive` | `tunnel`, `limit` up to 256 MiB | `bytes`, `sha256`, `repositories` (up to 256), `ignored_files`, `left_out` | `limit_out_of_range` (`-32602`), `archive_too_large` (`-32004`), `workspace_not_ready` (`-32003`), `archive_failed` (`-32603`) |
@@ -418,6 +419,20 @@ Without a repository, the guest only checks and mounts the disks in steps 1 to 3
 **At the end of a workload,** the supervisor calls `extractChanges`, and `workspaceDiff` or `workspace.archive`, after the last container has ended, and `shutdown` after that (proposed). It picks by whether the workload spec has a `repository`, and never by the disk. It stores both results without reading them, and the numbers from the answers beside them. After a `stop`, these calls have only [what's left of the stop](lifecycle.md#exit). No call packs a disk for a [suspend](../workspaces/suspend-and-resume.md#suspend), because the worker does that once the virtual machine is gone.
 
 **`workspace.export`** turns the clone of a builder into a workspace image. [The build](../workspaces/contents.md#the-build) has the steps. `limit` is the largest image that the repository may have. A guest that isn't a builder returns `no_export_image`.
+
+#### `workspaceDiff`
+
+`workspaceDiff` sends one patch from a commit to the files in `/workspace`. The guest and the host's end of the connection have it, and no supervisor calls it yet. So far, it differs from the table in these points:
+
+| Part | Now |
+| --- | --- |
+| `from` | Only the full ID of a commit. It's 40 or 64 hex digits long. The host picks the commit, because the guest hasn't recorded one yet. The error is `bad_from` if the workspace's own objects don't have it, or if anything in the way is a link |
+| `stat`, `name_only` | Not in the schema. They come with the command that needs them |
+| `nested_repositories` | Up to 256 folders, and at most 48 KiB of names, because the answer has to fit into one message. The guest leaves out the rest |
+
+**It works once the main process has run and ended,** and nothing can start in the workload after that. The guest makes the patch as root. A program that still ran could swap a file for a link, and root would then read a file from outside the workspace into the patch. Before the start, the error is `workspace_not_ready`. While the container runs, and also when nobody knows how it ended, it's `container_running`.
+
+**The host's own limits** are 8 MiB and 1 minute, whatever its caller asks for. It gives the guest a second less, so that the guest can say that its time is over. The host counts and hashes what arrives. The call succeeds only if both numbers match the status of the tunnel and the answer. After any error, what the host has written is no patch, and it writes nothing more.
 
 #### `workspace.checkout`
 
@@ -1065,6 +1080,8 @@ A map has no `properties`, `required`, or `minProperties`. The published schema 
 | `Path` | Absolute, up to 4,096 characters |
 | `EnvVar` | `NAME=value`, up to 32,768 characters |
 | `TunnelId` | `t_` and a ULID |
+| `ObjectId` | The full ID of a Git object: 40 or 64 hex digits |
+| `Checksum` | The SHA-256 of a transfer: 64 hex digits |
 | `ExecTunnel` | `id`, `input_id`, and `offset`. For tasks |
 | `PortTunnel`, `TransferTunnel` | `id` only |
 | `Command` | `args`, `env`, and `dir` |
@@ -1176,9 +1193,9 @@ Most of them need a hostile guest: a program that completes authentication and t
 | A real guest floods the network, on each hypervisor | The control stream answers within twice its normal time plus 1 ms, until the flood ends the session | Not tested with network traffic. In 63 other cases with a hostile guest on real hypervisors, the first version failed 18. The corrected one passed 60, but only without a virtual machine |
 | 142 open streams, and 300 at once | The session and streams continue. The host refuses 158 of the 300 | Passed |
 | **Tunnels** | | |
-| An ID that the host never issued | `404`, and the session stays | Passed for tasks. Not tested for transfers |
-| A repeated ID, and one that comes too late | `404`, and the session stays | Passed for tasks. Not tested for transfers |
-| A wrong channel, a length of 0 or above the limit, and an `exit` that isn't UTF-8 | The session ends with one violation | Passed for tasks. Not tested for ports and transfers |
+| An ID that the host never issued | `404`, and the session stays | Passed for tasks and transfers |
+| A repeated ID, and one that comes too late | `404`, and the session stays | Passed for tasks and transfers |
+| A wrong channel, a length of 0 or above the limit, and an `exit` that isn't UTF-8 | The session ends with one violation | Passed for tasks and transfers. Not tested for ports |
 | A message in a tunnel, one byte at a time | Only this tunnel closes | Passed |
 | A program that doesn't read its input | Only its input waits, and no other stream. The program runs on | Passed |
 | A guest that doesn't end the stream after `exit` | The host resets it within 1.1 s | 1.0 s |
@@ -1189,7 +1206,8 @@ Most of them need a hostile guest: a program that completes authentication and t
 | A call is open when the session ends | Its wait ends within 100 ms | One case waited for 2 s, and nobody knows why yet |
 | Something sets a deadline after the handler has returned | An error, and no crash | Passed |
 | **Transfers** | | |
-| More bytes than the host allows, also for `workspace.archive` and `workspace.export` | The host cancels the call | Not tested |
+| More bytes than the host allows, also for `workspace.archive` and `workspace.export` | The host cancels the call | Passed for `workspaceDiff` |
+| A transfer that breaks off, stalls, or has a wrong size or digest | The call fails by its time limit | Passed for `workspaceDiff` |
 | `workspace.hydrate` fails, or its time runs out | The host destroys the virtual machine | Not tested |
 | `extractChanges` and `fs.read` on a folder with a clone and an absolute link | The archive has the other files, and `left_out` is 2 | Not tested |
 
@@ -1211,10 +1229,11 @@ At the host's end are sessions, calls on the control stream, and the two streams
 - **A task's output has its own stream.** The guest sends the output of a command, and its exit code last. If the guest couldn't store some output, for example because its disk is full, it sends what its log still has. The stream then ends without an exit code, which the host takes for an error and never for a success. A reader that pauses holds up its stream, without a time limit, and gets the whole output.
 - **A task's input has a second stream.** On it, the guest takes the command's input, the signal that the input has ended, and terminal sizes.
 - **Opening the streams:** a task has one pair of streams, which the guest opens when the task starts. It ignores `offset`, and nobody can connect to the task again. `container.create` accepts `tty` and `stdin` (`tty: true` requires `stdin: true`), and `container.start` accepts `tunnel` and `tty_size`. A container with `tty` or `stdin` fails `container.start` with `tunnel_required` without a `tunnel`, and `tty_size` without `tty` fails with `no_terminal`. When an older VM image answers `streams_unsupported`, the supervisor reports `the workload's image is too old for a terminal` (with reason `image_too_old` on `attach`), without exposing the raw text. Any `TERM` value comes from the host in `env`. If the guest doesn't open a stream of a command within 60 seconds of its answer, the host gives up on that stream. Without the output stream, it gives up on both. A guest that pauses for longer than that right after its answer is the one exception to the rule that commands wait: the command runs without a reader for its output. The client then gets an error, and never a success. If only the input is missing, the host cuts off a client that sends some, because the command could wait for it forever.
+- **A transfer has one stream,** which the guest opens when it has checked the state of the workload. The time of the whole call ends a stalled one, and frames don't have a limit of their own there yet. If the tunnel ends without a status, the host still waits for the answer, which says why.
 - **At most 64 commands can be open at once.** Each command takes two of the session's 144 streams. The main process needs two as well, and the control stream takes one. The host refuses one command more with `too_many_tasks` (`-32004`) before it sends anything. A command counts until both of its streams are free again. That can take a second after its end, and longer if the guest has stopped reading.
 - **`attach` starts a main process that waits for a client.** The host sends `container.start` with a `tunnel` (and optional `tty_size` when the container has a terminal) then, once. The supervisor refuses `tty_size` with `invalid_params` if the container has no terminal. The answer is always `next_offset: 0` and `exited: false`, the state before the start, so the exit code is only in the stream. The start goes on if its client leaves, and then nobody gets the output. Any other `attach` fails with `not_attachable` (`-32003`). A `signal` to the main process waits for the start. If the guest refuses the start, the client gets the guest's error, and the workload can't go on.
 - **The end of the main process arrives twice, in any order.** Its client gets the exit code from the stream. For the supervisor, only `container.exited` counts.
-- **Calls:** the calls so far are `health`, `syncClock`, `container.create`, `workspace.checkout`, `container.start`, `exec`, `attach`, `signal`, or `shutdown`. Of these, `health`, `syncClock`, and `shutdown` have their default time limit, and the others wait. For `syncClock`, the host honors a positive `_meta.timeout_ms` up to the 5-second ceiling and adds 1 second of slack. The other methods don't honor `_meta.timeout_ms` on the host yet. When a caller stops waiting for the answer to a sent `exec`, the host sends [a cancel notice](#cancel-and-time-limits) and keeps the call's slot until it writes the notice. Other calls run on. In the guest, a canceled `exec` keeps its place until its start is over. If containerd hangs, that lasts until the session ends.
+- **Calls:** the calls so far are `health`, `syncClock`, `container.create`, `workspace.checkout`, `container.start`, `workspaceDiff`, `exec`, `attach`, `signal`, or `shutdown`. Of these, `health`, `syncClock`, and `shutdown` have their default time limit, [`workspaceDiff`](#workspacediff) has 1 minute, and the others wait. For `syncClock`, the host honors a positive `_meta.timeout_ms` up to the 5-second ceiling and adds 1 second of slack. The other methods don't honor `_meta.timeout_ms` on the host yet. When a caller stops waiting for the answer to a sent `exec`, the host sends [a cancel notice](#cancel-and-time-limits) and keeps the call's slot until it writes the notice. Other calls run on. In the guest, a canceled `exec` keeps its place until its start is over. If containerd hangs, that lasts until the session ends.
 - **Commands:** the guest starts process 1 and commands beside it when the host calls. The supervisor serves `exec`, `attach`, `signal`, and `health` on the control socket, for one request in each connection. When the client goes away, the supervisor gives up the request. Each `exec` needs a `tunnel`, and the guest compares no requests. It refuses an ID with `task_exists` as long as the process runs, its streams are open, or something that it left running holds its output. After that, the ID is free again, unless containerd refuses to delete the process.
 - **The `HOME` of a command is the run user's,** also when the main process runs as another user. It comes from the image's `/etc/passwd`, and is `/` if the run user has no entry there. A `HOME` in the container's `env` replaces it, and one in the command's own `env` replaces both.
 - **Signals:** after `shutdown`, the guest refuses `signal` like any other call. If the process still starts, the signal waits for that. It succeeds without an effect if the process has ended and its ID is still in use.

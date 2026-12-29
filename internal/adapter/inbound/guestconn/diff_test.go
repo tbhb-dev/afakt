@@ -88,6 +88,19 @@ func (p *patchCall) open(t *testing.T, body io.Reader) *http.Response {
 	return postExec(t, p.client, "/v1/transfers/"+id, id, body)
 }
 
+// transfer opens the tunnel, waits until the host has ended it, and returns the
+// status of its answer.
+func (p *patchCall) transfer(t *testing.T, body io.Reader) int {
+	t.Helper()
+
+	response := p.open(t, body)
+	defer func() { _ = response.Body.Close() }()
+
+	_, _ = io.Copy(io.Discard, response.Body)
+
+	return response.StatusCode
+}
+
 // statusOf is the honest status of data.
 func statusOf(data []byte) guestv1.TransferStatus {
 	sum := sha256.Sum256(data)
@@ -132,104 +145,133 @@ type resetting struct{}
 
 func (resetting) Read([]byte) (int, error) { return 0, errDisk }
 
-// The ways that a transfer goes wrong while the guest's answer is fine.
-var transferFaults = map[string]error{ //nolint:gochecknoglobals // a table that nothing changes
-	"none": nil, "cut": guestconn.ErrCutOff, "reset": guestconn.ErrCutOff,
-	"no tunnel": guestconn.ErrCutOff, "limit": guestconn.ErrTooLarge,
-	"changed byte": guestconn.ErrMismatch, "missing byte": guestconn.ErrMismatch,
-	"status digest": guestconn.ErrMismatch, "status size": guestconn.ErrMismatch,
-	"answer digest": guestconn.ErrMismatch, "answer size": guestconn.ErrMismatch,
+// played is a transfer with what the guest says about it, and the host's limit.
+type played struct {
+	sent           []byte
+	status, answer guestv1.TransferStatus
+	limit          int
+	// cut makes the body of the tunnel, or no tunnel if it returns nil.
+	cut func(raw []byte) io.Reader
+}
+
+// transferFault is a way that a transfer goes wrong while the guest's answer is
+// fine. at picks the place.
+type transferFault struct {
+	want  error
+	spoil func(transfer *played, at int)
+}
+
+func transferFaults() map[string]transferFault {
+	const other = "0000000000000000000000000000000000000000000000000000000000000000"
+
+	return map[string]transferFault{
+		"honest": {nil, func(*played, int) {}},
+		"cut": {guestconn.ErrCutOff, func(transfer *played, at int) {
+			transfer.cut = func(raw []byte) io.Reader { return bytes.NewReader(raw[:at%len(raw)]) }
+		}},
+		"reset": {guestconn.ErrCutOff, func(transfer *played, at int) {
+			transfer.cut = func(raw []byte) io.Reader {
+				return io.MultiReader(bytes.NewReader(raw[:at%len(raw)]), resetting{})
+			}
+		}},
+		"no tunnel": {guestconn.ErrCutOff, func(transfer *played, _ int) {
+			transfer.cut = func([]byte) io.Reader { return nil }
+		}},
+		"over the limit": {guestconn.ErrTooLarge, func(transfer *played, at int) {
+			transfer.limit = at % len(transfer.sent)
+		}},
+		"changed byte": {guestconn.ErrMismatch, func(transfer *played, at int) {
+			transfer.sent[at%len(transfer.sent)] ^= 1
+		}},
+		"missing byte": {guestconn.ErrMismatch, func(transfer *played, at int) {
+			at %= len(transfer.sent)
+			transfer.sent = slices.Delete(transfer.sent, at, at+1)
+		}},
+		"digest of the status": {guestconn.ErrMismatch, func(transfer *played, _ int) {
+			transfer.status.Sha256 = other
+		}},
+		"size of the status": {guestconn.ErrMismatch, func(transfer *played, _ int) {
+			transfer.status.Bytes++
+		}},
+		"digest of the answer": {guestconn.ErrMismatch, func(transfer *played, _ int) {
+			transfer.answer.Sha256 = other
+		}},
+		"size of the answer": {guestconn.ErrMismatch, func(transfer *played, _ int) {
+			transfer.answer.Bytes--
+		}},
+	}
 }
 
 // Property: a call succeeds only if what it wrote is exactly the guest's patch.
 func TestDiffWhole(t *testing.T) {
 	t.Parallel()
 
+	faults := transferFaults()
+
 	rapid.Check(t, func(run *rapid.T) {
-		faults := slices.Sorted(maps.Keys(transferFaults))
-		fault := rapid.SampledFrom(faults).Draw(run, "fault")
+		name := rapid.SampledFrom(slices.Sorted(maps.Keys(faults))).Draw(run, "fault")
 		seed := rapid.SliceOfN(rapid.Byte(), 1, 64).Draw(run, "seed")
 		data := bytes.Repeat(seed, rapid.IntRange(1, 2000).Draw(run, "times"))
 		size := rapid.IntRange(1000, shared.MaxPayload).Draw(run, "frame")
-		at := rapid.IntRange(0, 1<<20).Draw(run, "at")
+		sent := played{
+			sent: slices.Clone(data), status: statusOf(data), answer: statusOf(data),
+			limit: len(data), cut: func(raw []byte) io.Reader { return bytes.NewReader(raw) },
+		}
+		faults[name].spoil(&sent, rapid.IntRange(0, 1<<20).Draw(run, "at"))
 
-		problem := ""
+		var (
+			call *patchCall
+			err  error
+			kept int
+			over error
+		)
 
-		synctest.Test(t, func(t *testing.T) { problem = playTransfer(t, fault, data, size, at) })
+		synctest.Test(t, func(t *testing.T) {
+			call, err = play(t, sent, size)
+			over, kept = call.reason(), call.control.Kept()
+		})
 
-		if problem != "" {
-			run.Fatal(problem)
+		if over != nil || kept != 0 || call.out.Len() > sent.limit {
+			run.Fatalf(
+				"session %v, kept %d, wrote %d of %d",
+				over,
+				kept,
+				call.out.Len(),
+				sent.limit,
+			)
+		}
+
+		want := faults[name].want
+		if want != nil && !errors.Is(err, want) || want == nil && !call.has(data, err) {
+			run.Fatalf("wrote %d of %d bytes, answer %+v: %v, want %v",
+				call.out.Len(), len(data), call.result, err, want)
 		}
 	})
 }
 
-// playTransfer sends data with one fault, for which at picks the place.
-func playTransfer(t *testing.T, fault string, data []byte, size, at int) string {
+// play makes a call and sends a transfer for it, in frames of at most size bytes.
+func play(t *testing.T, sent played, size int) (*patchCall, error) {
 	t.Helper()
 
-	limit := len(data)
-	if fault == "limit" {
-		limit = at % len(data)
+	call := commanded(t).diff(t.Context(), t, sent.limit)
+
+	if body := sent.cut(framed(t, sent.sent, size, sent.status)); body != nil {
+		call.transfer(t, body)
 	}
 
-	call := commanded(t).diff(t.Context(), t, limit)
-	status, answer, sent := statusOf(data), statusOf(data), slices.Clone(data)
-	other := strings.Repeat("0", len(status.Sha256))
-
-	switch fault {
-	case "changed byte":
-		sent[at%len(sent)] ^= 1
-	case "missing byte":
-		sent = slices.Delete(sent, at%len(sent), at%len(sent)+1)
-	case "status digest":
-		status.Sha256 = other
-	case "status size":
-		status.Bytes++
-	case "answer digest":
-		answer.Sha256 = other
-	case "answer size":
-		answer.Bytes--
-	}
-
-	raw := framed(t, sent, size, status)
-
-	var body io.Reader = bytes.NewReader(raw)
-
-	switch fault {
-	case "cut":
-		body = bytes.NewReader(raw[:at%len(raw)])
-	case "reset":
-		body = io.MultiReader(bytes.NewReader(raw[:at%len(raw)]), resetting{})
-	}
-
-	if fault != "no tunnel" {
-		response := call.open(t, body)
-		_, _ = io.Copy(io.Discard, response.Body) // The host ends it once it has read all.
-		_ = response.Body.Close()
-	}
-
-	if fault == "limit" {
+	if sent.limit < len(sent.sent) {
 		call.canceled(t, call.id)
 	}
 
-	call.answer(t, answer)
+	call.answer(t, sent.answer)
 
-	err := <-call.done
-	want := transferFaults[fault]
-	left := call.result.IgnoredNewFiles == 7 && slices.Equal(call.result.NestedRepositories, []string{"a/b"})
+	return call, <-call.done
+}
 
-	switch {
-	case !errors.Is(err, want) || want == nil && err != nil:
-		return fmt.Sprintf("%s: %v, want %v", fault, err, want)
-	case err == nil && (!bytes.Equal(call.out.Bytes(), data) || !left):
-		return fmt.Sprintf("wrote %d bytes that aren't the patch, answer %+v", call.out.Len(), call.result)
-	case call.out.Len() > limit:
-		return fmt.Sprintf("wrote %d bytes, over the limit of %d", call.out.Len(), limit)
-	case call.reason() != nil || call.control.Kept() != 0:
-		return fmt.Sprintf("the session ended with %v, and kept %d", call.reason(), call.control.Kept())
-	default:
-		return ""
-	}
+// has reports whether the call has succeeded, with data and the whole answer.
+func (p *patchCall) has(data []byte, err error) bool {
+	return err == nil && bytes.Equal(p.out.Bytes(), data) && p.result.IgnoredNewFiles == 7 &&
+		slices.Equal(p.result.NestedRepositories, []string{"a/b"})
 }
 
 // A guest that breaks the format of a transfer loses its session, and the call fails.
@@ -276,7 +318,7 @@ func TestDiffRefusedByGuest(t *testing.T) {
 			call := commanded(t).diff(t.Context(), t, 1<<10)
 
 			if opened {
-				_ = call.open(t, http.NoBody).Body.Close()
+				call.transfer(t, http.NoBody)
 			}
 
 			call.send(t, call.id, `{"jsonrpc":"2.0","id":"ID","error":{"code":-32602,`+
@@ -353,14 +395,14 @@ func checkStalled(t *testing.T, call *patchCall, opens bool) {
 
 	if opens {
 		_ = shared.WriteFrame(tunnel, shared.Frame{Channel: shared.Output, Payload: []byte("def")})
-	} else if status := call.open(t, http.NoBody).StatusCode; status != http.StatusNotFound {
+	} else if status := call.transfer(t, http.NoBody); status != http.StatusNotFound {
 		t.Errorf("a late tunnel got %d", status)
 	}
 
 	synctest.Wait()
 
 	if call.out.Len() != want || call.reason() != nil || call.control.Kept() != 0 {
-		t.Errorf("wrote %d bytes, session %v, kept %d", call.out.Len(), call.reason(), call.control.Kept())
+		t.Errorf("wrote %d bytes, kept %d", call.out.Len(), call.control.Kept())
 	}
 
 	_ = tunnel.Close()
@@ -372,26 +414,31 @@ func TestDiffTunnel(t *testing.T) {
 
 	synctest.Test(t, func(t *testing.T) {
 		call := commanded(t).diff(t.Context(), t, 1<<10)
-		exec, id := call.control.OpenExec("a"), call.params.Tunnel.Id
+		exec, own := call.control.OpenExec("a"), call.params.Tunnel.Id
 
 		defer func() { _ = exec.Close() }()
 
 		for _, wrong := range [][2]string{
-			{"/v1/transfers/" + id, ""}, {"/v1/transfers/" + id, exec.Tunnel.Id},
-			{"/v1/transfers/" + exec.Tunnel.Id, exec.Tunnel.Id}, {"/v1/execs/a", id},
-			{"/v1/transfers/x", id},
+			{"/v1/transfers/" + own, ""},
+			{"/v1/transfers/" + own, exec.Tunnel.Id},
+			{"/v1/transfers/" + exec.Tunnel.Id, exec.Tunnel.Id},
+			{"/v1/execs/a", own},
+			{"/v1/transfers/x", own},
 		} {
-			if got := postExec(t, call.client, wrong[0], wrong[1], http.NoBody).StatusCode; got != 404 {
-				t.Errorf("%q: %d", wrong, got)
+			response := postExec(t, call.client, wrong[0], wrong[1], http.NoBody)
+			_ = response.Body.Close()
+
+			if response.StatusCode != http.StatusNotFound {
+				t.Errorf("%q: %d", wrong, response.StatusCode)
 			}
 		}
 
 		data := []byte("patch")
-		response := call.open(t, bytes.NewReader(framed(t, data, 2, statusOf(data))))
-		_, _ = io.Copy(io.Discard, response.Body)
+		first := call.transfer(t, bytes.NewReader(framed(t, data, 2, statusOf(data))))
+		second := call.transfer(t, http.NoBody)
 
-		if again := call.open(t, http.NoBody).StatusCode; again != http.StatusNotFound {
-			t.Errorf("a second tunnel got %d", again)
+		if first != http.StatusOK || second != http.StatusNotFound {
+			t.Errorf("the first tunnel got %d, and the second %d", first, second)
 		}
 
 		call.answer(t, statusOf(data))
@@ -403,55 +450,60 @@ func TestDiffTunnel(t *testing.T) {
 	})
 }
 
-type fullDisk struct{}
-
-func (fullDisk) Write([]byte) (int, error) { return 0, errDisk }
-
-// No caller gets more than MaxPatch, a writer that fails fails the call, and the
-// host sends nothing for params that aren't a Diff.
-func TestDiffCaller(t *testing.T) {
+// No caller gets more than MaxPatch, whatever its own limit is.
+func TestDiffMaxPatch(t *testing.T) {
 	t.Parallel()
 
-	synctest.Test(t, func(t *testing.T) {
-		for _, more := range []int{0, 1} {
+	for more, want := range []error{nil, guestconn.ErrTooLarge} {
+		synctest.Test(t, func(t *testing.T) {
 			call := commanded(t).diff(t.Context(), t, 1<<30)
 			data := make([]byte, guestconn.MaxPatch+more)
-			response := call.open(t,
-				bytes.NewReader(framed(t, data, shared.MaxPayload, statusOf(data))))
-			_, _ = io.Copy(io.Discard, response.Body)
+			call.transfer(t, bytes.NewReader(framed(t, data, shared.MaxPayload, statusOf(data))))
 
-			if more == 0 {
+			if want == nil {
 				call.answer(t, statusOf(data))
 			}
 
 			err := <-call.done
-			if errors.Is(err, guestconn.ErrTooLarge) != (more == 1) || (err == nil) != (more == 0) {
+			if !errors.Is(err, want) || call.out.Len() > guestconn.MaxPatch {
 				t.Errorf("%d bytes over the most: %v", more, err)
 			}
-		}
+		})
+	}
+}
 
-		machine := commanded(t)
-		done := make(chan error, 1)
+type fullDisk struct{}
+
+func (fullDisk) Write([]byte) (int, error) { return 0, errDisk }
+
+// The call has the error of a writer that fails. For params that aren't a Diff, the
+// host sends nothing.
+func TestDiffCaller(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
 		diff := guestconn.Diff{From: diffFrom, Out: fullDisk{}, Limit: 1 << 10}
 
-		go func() { done <- machine.control.Call(t.Context(), diffMethod, diff, nil) }()
-
 		//nolint:exhaustruct_v5 // only what expect and open need
-		call := &patchCall{guest: machine}
-		call.expect(t)
-		_ = call.open(t, bytes.NewReader(framed(t, []byte("a"), 1, statusOf([]byte("a"))))).Body.Close()
-
-		if err := <-done; !errors.Is(err, errDisk) {
-			t.Errorf("a writer that fails: %v", err)
-		}
+		call := &patchCall{guest: commanded(t), done: make(chan error, 1)}
 
 		for _, wrong := range []struct{ params, result any }{
 			{struct{}{}, nil}, {diff, new(guestv1.HealthResult)},
 		} {
-			err := machine.control.Call(t.Context(), diffMethod, wrong.params, wrong.result)
+			err := call.control.Call(t.Context(), diffMethod, wrong.params, wrong.result)
 			if !errors.Is(err, guestconn.ErrNotSent) {
 				t.Errorf("%T into %T: %v", wrong.params, wrong.result, err)
 			}
+		}
+
+		go func() { call.done <- call.control.Call(t.Context(), diffMethod, diff, nil) }()
+
+		call.expect(t)
+		call.transfer(t, bytes.NewReader(framed(t, []byte("a"), 1, statusOf([]byte("a")))))
+
+		err := <-call.done
+		if !errors.Is(err, errDisk) {
+			t.Errorf("got %v", err)
 		}
 	})
 }

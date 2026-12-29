@@ -104,6 +104,8 @@ afakt corrects these faults itself, or they're over after a while. Nobody has to
 
 [The guest can't check a repository out](../../faults/guest-checkout-fails.md): no host sends `workspace.checkout` yet. Once one does, whoever started the workload gets the error.
 
+[The guest can't send the patch of a workspace](../../faults/workspace-patch-missing.md) that somebody requested with `workspaceDiff`. The supervisor doesn't make that call yet. Once it does, the result of the workload says why the patch is missing.
+
 A [worker that can't read or save its ID](../../faults/worker-identity-unavailable.md) still takes launches. It reports to the server once it saves its ID and run number.
 
 ## An alarm can't help

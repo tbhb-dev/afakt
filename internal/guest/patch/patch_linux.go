@@ -60,7 +60,9 @@ type Left struct {
 //
 // No program of the agent may run meanwhile. It could swap a file for a link, and
 // root would then read a file from outside the workspace into the patch.
-func (s Source) Write(ctx context.Context, from string, out io.Writer) (left Left, err error) {
+func (s Source) Write(ctx context.Context, from string, out io.Writer) (_ Left, err error) {
+	var left Left
+
 	if !fullID.MatchString(from) {
 		return left, fmt.Errorf("%w: %.80q", ErrBadFrom, from)
 	}
@@ -196,7 +198,7 @@ func (r repository) regular(name string) error {
 		}
 	}
 
-	return err //nolint:wrapcheck // borrow says what failed.
+	return err
 }
 
 // stage puts the files of the workspace into the temporary index, and returns

@@ -85,7 +85,12 @@ func (g diffGuest) diff(
 		refusal *guestconn.GuestError
 	)
 
-	err := g.Call(ctx, "workspaceDiff", guestconn.Diff{From: from, Out: &out, Limit: limit}, &result)
+	err := g.Call(
+		ctx,
+		"workspaceDiff",
+		guestconn.Diff{From: from, Out: &out, Limit: limit},
+		&result,
+	)
 
 	switch {
 	case errors.As(err, &refusal):
@@ -159,69 +164,128 @@ func TestDiff(t *testing.T) {
 		t.Errorf("the patch changed %q", changed)
 	}
 
-	for _, name := range []string{"a", "deep/noise"} {
-		got, _ := os.ReadFile(filepath.Join(clone, name)) //nolint:gosec // The test's own.
+	same(t, clone, guest.workspace, "a", "deep/noise")
+}
 
-		want, err := os.ReadFile(filepath.Join(guest.workspace, name)) //nolint:gosec // As above.
-		if err != nil || !bytes.Equal(got, want) {
-			t.Errorf("%s has %d bytes, want %d: %v", name, len(got), len(want), err)
+// same compares files of two folders.
+func same(t *testing.T, one, other string, names ...string) {
+	t.Helper()
+
+	for _, name := range names {
+		got, failed := os.ReadFile(filepath.Join(one, name)) //nolint:gosec // The test's own.
+		want, err := os.ReadFile(filepath.Join(other, name)) //nolint:gosec // As above.
+
+		if errors.Join(failed, err) != nil || !bytes.Equal(got, want) {
+			t.Errorf("%s has %d bytes, want %d", name, len(got), len(want))
 		}
 	}
 }
 
+// refused makes a call that has to fail with want, or to work without one. Nothing
+// is left in the guest then.
+func (g diffGuest) refused(ctx context.Context, t *testing.T, from string, limit int, want string) {
+	t.Helper()
+
+	_, _, failed := g.diff(ctx, from, limit)
+	if want == "" && failed != "" || !strings.Contains(failed, want) {
+		t.Errorf("got %q, want %q", failed, want)
+	}
+
+	g.clean(t)
+}
+
 // Property: no patch comes out while a program can run, from anything but a
-// commit, over the limit, or after the time. Nothing is left in the guest then.
+// commit, or over the limit.
 func TestDiffRefused(t *testing.T) {
 	t.Parallel()
 
 	guest := newDiffGuest(t)
 	write(t, guest.workspace, "a", []byte("changed\n"))
 
-	expect := func(ctx context.Context, from string, limit int, want string) {
-		t.Helper()
-
-		_, _, failed := guest.diff(ctx, from, limit)
-		if want == "" && failed != "" || !strings.Contains(failed, want) {
-			t.Errorf("got %q, want %q", failed, want)
-		}
-
-		guest.clean(t)
-	}
-
-	expect(t.Context(), guest.from, 1<<20, "workspace_not_ready")
+	guest.refused(t.Context(), t, guest.from, 1<<20, "workspace_not_ready")
 
 	first, _ := guest.start(t, main, loop)
 	_, _ = first.ReadFrame() // Process 1 now takes the signal.
 
-	expect(t.Context(), guest.from, 1<<20, "container_running")
+	guest.refused(t.Context(), t, guest.from, 1<<20, "container_running")
 	guest.ask(t, "signal", guestv1.SignalParams{ //nolint:exhaustruct_v5 // The container.
-		Container: new(main), Signal: "TERM",
+		Container: new(main), Signal: guestv1.SignalNameTERM,
 	})
 	<-guest.exits
 
-	expect(t.Context(), guest.from, 1<<20, "")
-	expect(t.Context(), guest.from, 10, guestconn.ErrTooLarge.Error())
-	expect(t.Context(), "HEAD", 1<<20, "bad_from")
-	expect(t.Context(), strings.Repeat("1", 40), 1<<20, "bad_from")
-	expect(t.Context(), git(t, guest.workspace, "rev-parse", "HEAD^{tree}"), 1<<20, "bad_from")
+	guest.refused(t.Context(), t, guest.from, 1<<20, "")
+	guest.refused(t.Context(), t, guest.from, 10, guestconn.ErrTooLarge.Error())
 
-	// Git waits for a pipe of the agent's until the guest's time is over.
-	write(t, guest.workspace, "deep/file", nil)
+	tree := git(t, guest.workspace, "rev-parse", "HEAD^{tree}")
+	for _, from := range []string{"HEAD", strings.Repeat("1", 40), tree} {
+		guest.refused(t.Context(), t, from, 1<<20, "bad_from")
+	}
+}
 
-	err := syscall.Mkfifo(filepath.Join(guest.workspace, "deep/.gitignore"), 0o600)
+func pipe(t *testing.T, folder, name string) {
+	t.Helper()
+
+	err := syscall.Mkfifo(filepath.Join(folder, name), 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Property: the call ends by its time, and when its caller leaves. What Git can't
+// add in place of a tracked file fails the call, and the session goes on.
+func TestDiffEnds(t *testing.T) {
+	t.Parallel()
+
+	guest := newDiffGuest(t)
+	guest.end(t)
+
+	for _, replace := range []func(){
+		func() { pipe(t, guest.workspace, "a") },
+		func() { git(t, guest.workspace, "init", "-q", "a") },
+	} {
+		err := os.RemoveAll(filepath.Join(guest.workspace, "a"))
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		replace()
+		guest.refused(t.Context(), t, guest.from, 1<<20, "internal: transfer: git add")
+	}
+
+	// Git refuses a link with this name, and the host gets nothing of its target.
+	outside := t.TempDir()
+	link := filepath.Join(guest.workspace, ".gitmodules")
+	write(t, outside, "secret", []byte("root:secret"))
+
+	err := errors.Join(os.RemoveAll(filepath.Join(guest.workspace, "a")),
+		os.Symlink(filepath.Join(outside, "secret"), link))
 	if err != nil {
 		t.Fatal(err)
 	}
 
+	patch, _, failed := guest.diff(t.Context(), guest.from, 1<<20)
+	if patch != "" || !strings.Contains(failed, "git add") || strings.Contains(failed, "root:") {
+		t.Errorf("got %q, %q", patch, failed)
+	}
+
+	err = os.Remove(link)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Git waits for a pipe of the agent's until the guest's time is over.
+	write(t, guest.workspace, "deep/file", nil)
+	pipe(t, guest.workspace, "deep/.gitignore")
+
 	limited, cancel := context.WithTimeout(t.Context(), 4*time.Second)
 	defer cancel()
 
-	expect(limited, guest.from, 1<<20, "deadline_exceeded")
+	guest.refused(limited, t, guest.from, 1<<20, "deadline_exceeded")
 
 	// A caller that leaves cancels the guest's work too, which has no other end.
 	leaving, leave := context.WithCancel(t.Context())
 	time.AfterFunc(time.Second, leave)
-	expect(leaving, guest.from, 1<<20, context.Canceled.Error())
+	guest.refused(leaving, t, guest.from, 1<<20, context.Canceled.Error())
 
 	if got := guest.ask(t, "health", struct{}{}); !strings.Contains(got, "uptime_ms") {
 		t.Errorf("the session is over: %s", got)

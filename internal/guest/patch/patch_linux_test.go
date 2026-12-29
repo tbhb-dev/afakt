@@ -422,7 +422,12 @@ func changes(module workspace, submodule string) map[string]change {
 			inner.source.Workspace = filepath.Join(w.source.Workspace, "sub")
 			inner.plant(p)
 		}, submodule, "sub/", nil},
-		"removed submodule": {func(w workspace, _ string) { remove(w, "sub") }, "\ta\n", "sub\n", nil},
+		"removed submodule": {
+			func(w workspace, _ string) { remove(w, "sub") },
+			"\ta\n",
+			"sub\n",
+			nil,
+		},
 		"files in the submodule": {func(w workspace, _ string) {
 			w.write("sub/g", "g")
 		}, "\tsub/g\n", submodule, nil},
@@ -485,10 +490,10 @@ func TestRepositoriesInside(t *testing.T) {
 }
 
 // head is the ID of the start commit, also before repo.from is set.
-func head(w workspace) string { return strings.TrimSpace(w.git("rev-parse", "HEAD")) }
+func head(repo workspace) string { return strings.TrimSpace(repo.git("rev-parse", "HEAD")) }
 
 // folderOf is the folder with the loose object of the start commit.
-func folderOf(w workspace) string { return head(w)[:2] }
+func folderOf(repo workspace) string { return head(repo)[:2] }
 
 // Property: Git follows no link of the agent's to objects, and reads none of the
 // alternates that the agent's object store names.
@@ -529,14 +534,14 @@ func TestObjectsElsewhere(t *testing.T) {
 			object := ".git/objects/" + folderOf(w) + "/" + head(w)[2:]
 			link(w, object, move(w, object))
 		},
-		"link as a pack": func(w workspace) {
-			w.git("gc", "-q")
+		"link as a pack": func(repo workspace) {
+			repo.git("gc", "-q")
 
-			packs, err := filepath.Glob(filepath.Join(w.source.Workspace, ".git/objects/pack/*.pack"))
-			must(w.t, err)
+			packs, err := filepath.Glob(filepath.Join(repo.source.Workspace, ".git/objects/pack/*.pack"))
+			must(repo.t, err)
 
 			pack := ".git/objects/pack/" + filepath.Base(packs[0])
-			link(w, pack, move(w, pack))
+			link(repo, pack, move(repo, pack))
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -588,8 +593,8 @@ func TestFrom(t *testing.T) {
 	}
 }
 
-// wrapGit has a shell run first before each Git that the test starts.
-func wrapGit(t *testing.T, first string) {
+// wrapGit returns a PATH where a shell runs first before each Git.
+func wrapGit(t *testing.T, first string) string {
 	t.Helper()
 
 	program, err := exec.LookPath("git")
@@ -599,7 +604,8 @@ func wrapGit(t *testing.T, first string) {
 	path := filepath.Join(folder, "git")
 	must(t, os.WriteFile(path, []byte("#!/bin/sh\n"+first+"\nexec "+program+" \"$@\"\n"), 0o600))
 	chmod(t, path, 0o700)
-	t.Setenv("PATH", folder+":"+os.Getenv("PATH"))
+
+	return folder + ":" + os.Getenv("PATH")
 }
 
 // Property: when the time is over while Git looks for the commit, no other Git
@@ -613,7 +619,8 @@ func TestSteps(t *testing.T) {
 	slow := filepath.Join(filepath.Dir(calls), "slow")
 
 	// The name of the command follows two settings.
-	wrapGit(t, `echo "$5" >>`+calls+`; [ "$5" != cat-file ] || [ ! -e `+slow+` ] || exec sleep 60`)
+	t.Setenv("PATH", wrapGit(t,
+		`echo "$5" >>`+calls+`; [ "$5" != cat-file ] || [ ! -e `+slow+` ] || exec sleep 60`))
 
 	_, err := repo.source.Write(context.Background(), repo.from, io.Discard)
 	must(t, err)
@@ -621,9 +628,11 @@ func TestSteps(t *testing.T) {
 	steps, err := os.ReadFile(calls) //nolint:gosec // The test's own file.
 	must(t, err)
 
-	const want = "init cat-file read-tree ls-files ls-files add ls-files ls-files diff"
-	if got := strings.Join(strings.Fields(string(steps)), " "); got != want {
-		t.Errorf("Git ran %s, want %s", got, want)
+	const list = "ls-files"
+
+	want := []string{"init", "cat-file", "read-tree", list, list, "add", list, list, "diff"}
+	if got := strings.Fields(string(steps)); !slices.Equal(got, want) {
+		t.Errorf("Git ran %q, want %q", got, want)
 	}
 
 	must(t, errors.Join(os.Remove(calls), os.WriteFile(slow, nil, 0o600)))
@@ -658,7 +667,7 @@ func TestPackOfAnotherOwner(t *testing.T) {
 
 	path := os.Getenv("PATH")
 
-	wrapGit(t, "export GIT_TEST_ASSUME_DIFFERENT_OWNER=1")
+	t.Setenv("PATH", wrapGit(t, "export GIT_TEST_ASSUME_DIFFERENT_OWNER=1"))
 	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull) // It could trust every folder.
 
 	_, err = run(t, repo.source.Workspace, "status")
@@ -670,7 +679,10 @@ func TestPackOfAnotherOwner(t *testing.T) {
 
 	t.Setenv("PATH", path)
 
-	if got := repo.applied(diff); !strings.Contains(got, "\ta\n") || !strings.Contains(diff, "+changed") {
+	if got := repo.applied(
+		diff,
+	); !strings.Contains(got, "\ta\n") ||
+		!strings.Contains(diff, "+changed") {
 		t.Errorf("tree:\n%s\npatch:\n%s", got, diff)
 	}
 }

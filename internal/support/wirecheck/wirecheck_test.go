@@ -149,6 +149,9 @@ func golden() map[string]func(*wirecheck.Checker, []byte) error {
 		"WorkspaceCheckoutResult": decoder[guestv1.WorkspaceCheckoutResult](
 			"WorkspaceCheckoutResult",
 		),
+		"WorkspaceDiffParams": decoder[guestv1.WorkspaceDiffParams]("WorkspaceDiffParams"),
+		"WorkspaceDiffResult": decoder[guestv1.WorkspaceDiffResult]("WorkspaceDiffResult"),
+		"TransferStatus":      decoder[guestv1.TransferStatus]("TransferStatus"),
 	}
 }
 

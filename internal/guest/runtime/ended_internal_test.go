@@ -14,6 +14,8 @@ import (
 	"go.tbhb.dev/afakt/internal/guest/hostconn"
 )
 
+const stillRuns = "container_running"
+
 type liveTask struct{ client.Task }
 
 // Property: Ended allows a call only if no program can run anymore.
@@ -37,17 +39,17 @@ func TestEnded(t *testing.T) {
 		"no start yet, or one that failed": {func(*Workload) {}, "workspace_not_ready"},
 		"starting, or lingering": {func(w *Workload) {
 			w.main = main(make(chan struct{}), nil)
-		}, "container_running"},
+		}, stillRuns},
 		"running": {func(w *Workload) {
 			w.main, w.process = main(make(chan struct{}), nil), liveTask{nil}
-		}, "container_running"},
+		}, stillRuns},
 		"ended, before its report": {func(w *Workload) {
 			w.main, w.process = main(over, new(0)), liveTask{nil}
-		}, "container_running"},
-		"lost": {func(w *Workload) { w.main = main(over, nil) }, "container_running"},
+		}, stillRuns},
+		"lost": {func(w *Workload) { w.main = main(over, nil) }, stillRuns},
 		"shutting down": {func(w *Workload) {
 			w.main, w.stopped = main(over, new(0)), true
-		}, "shutting_down"},
+		}, refusedShutdown},
 		"ended": {func(w *Workload) { w.main = main(over, new(3)) }, ""},
 	} {
 		workload := new(Workload)

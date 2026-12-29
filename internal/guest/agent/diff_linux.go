@@ -41,7 +41,7 @@ func (c Config) workspaceDiff(session *hostconn.Session) func(
 
 		err := c.Workload.Ended()
 		if err != nil {
-			return result, err //nolint:wrapcheck // The host acts on it as it is.
+			return result, err
 		}
 
 		status, err := session.Transfer(ctx, params.Tunnel.Id,
@@ -50,7 +50,7 @@ func (c Config) workspaceDiff(session *hostconn.Session) func(
 
 				left, err = source.Write(ctx, params.From, out)
 
-				return err //nolint:wrapcheck // Its text says what failed.
+				return err
 			})
 		if errors.Is(err, patch.ErrBadFrom) {
 			return result, failure(guestv1.ErrorCodeInvalidParams, "bad_from", err)
@@ -59,7 +59,7 @@ func (c Config) workspaceDiff(session *hostconn.Session) func(
 		return guestv1.WorkspaceDiffResult{
 			Bytes: status.Bytes, Sha256: status.Sha256,
 			NestedRepositories: folders(left.Nested), IgnoredNewFiles: left.Ignored,
-		}, err //nolint:wrapcheck // As above.
+		}, err
 	}
 }
 

@@ -43,6 +43,6 @@ go_library(
 
 go_test(
     name = "agent_test",
-    srcs = ["diff_internal_linux_test.go"],
+    srcs = ["diff_internal_test.go"],
     embed = [":agent"],
 )
