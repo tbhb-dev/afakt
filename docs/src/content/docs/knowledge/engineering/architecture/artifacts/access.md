@@ -53,7 +53,7 @@ The [agent profile](../agents/execution.md#the-agent-profile) gets two settings:
 | `artifacts.read` | `project`, or `own` | `project` |
 | `artifacts.write` | `project`, `own`, or `none` | `project` |
 
-- **They're [fixed when afakt creates the agent](../agents/identity.md#rights-fixed-at-creation),** and can only shrink after that. afakt has no tool or command to change them later. An agent can't widen its own rights. It can only change what it may read.
+- **They come from [the agent's profile](../agents/identity.md#rights-fixed-at-creation).** A task keeps the rights that it started with, and they can only shrink. A person can change the profile of a conversation, and its next launch gets the new rights. An agent can't widen its own.
 - **`write: project` is safe enough as a default.** An upload can't destroy anything, and each version says who made it. With `restore`, a person brings an older one back. With `own`, a person would have to think of it for each agent that should correct a report.
 - **afakt's own review profiles set `read: own`.** A review would otherwise get the notes of the agent whose work it judges. A test for each of these profiles checks that a review can't list, view, or download that agent's artifacts.
 - **`write: own` fits an agent that reads a lot from the internet.** A hostile text could make it deface the pages of others.
