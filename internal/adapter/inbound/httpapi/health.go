@@ -9,7 +9,7 @@ import (
 	"net"
 	"net/http"
 
-	"go.tbhb.dev/afakt/internal/adapter/inbound/health"
+	"go.tbhb.dev/afakt/internal/support/health"
 )
 
 // RegisterAPI exposes the health of the control room API.

@@ -248,7 +248,7 @@ func TestRunRenamed(t *testing.T) {
 		health = await(t, lines, "")
 	}
 
-	checkBusy(ctx, t, health, <-bodies)
+	checkBusy(ctx, t, health, nextBody(ctx, t, bodies))
 
 	freed := time.Now()
 
@@ -260,7 +260,7 @@ func TestRunRenamed(t *testing.T) {
 	awaitPolling(t, lines, ` msg="worker slot free"`+own)
 
 	for got := ""; got != "true "; { // The next report is ten seconds away at most.
-		got = readiness(<-bodies)
+		got = readiness(nextBody(ctx, t, bodies))
 	}
 
 	if took := time.Since(freed); took > 20*time.Second {
@@ -272,6 +272,20 @@ func TestRunRenamed(t *testing.T) {
 	err = <-ended
 	if err != nil {
 		t.Fatal(err)
+	}
+}
+
+// nextBody waits for the worker's next report until ctx ends.
+func nextBody(ctx context.Context, t *testing.T, bodies <-chan []byte) []byte {
+	t.Helper()
+
+	select {
+	case body := <-bodies:
+		return body
+	case <-ctx.Done():
+		t.Fatal("no report in time")
+
+		return nil
 	}
 }
 

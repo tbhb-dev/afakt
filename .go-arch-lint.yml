@@ -151,7 +151,6 @@ components:
   supervisor_test: {in: internal/adapter/supervisor/supervisortest}
   # inbound adapters, one each
   in_httpapi: {in: internal/adapter/inbound/httpapi}
-  in_health: {in: internal/adapter/inbound/health}
   in_llmproxy: {in: internal/adapter/inbound/llmproxy}
   in_supervisorlink: {in: internal/adapter/inbound/supervisorlink}
   in_temporalworker: {in: internal/adapter/inbound/temporalworker}
@@ -254,6 +253,7 @@ components:
   s_telemetry: {in: internal/support/telemetry}
   s_guestconn: {in: internal/support/guestconn}
   s_idbytes: {in: internal/support/idbytes}
+  s_health: {in: internal/support/health}
   s_httphead: {in: internal/support/httphead}
   s_testkit: {in: internal/support/testkit}
   s_wire: {in: internal/support/wire}
@@ -472,9 +472,8 @@ deps:
                   guest_hostconn, guest_tasklog, s_guestconn, api_guest]
     canUse: [rapid]
   supervisor_test: {mayDependOn: [supervisor, in_guestconn, guest_hostconn, s_guestconn, api_guest]}
-  in_health: {mayDependOn: [in_health]}
   in_httpapi:
-    mayDependOn: [in_httpapi, in_health, driver_signals, driver_sockets, s_idbytes, s_privatefolder, s_wirecheck,
+    mayDependOn: [in_httpapi, s_health, driver_signals, driver_sockets, s_idbytes, s_privatefolder, s_wirecheck,
                   domain_agent, domain_llmprofile, domain_ownership, domain_secret, domain_typeid, domain_workload,
                   app_content,
                   app_agent, app_secrets, api_server]
@@ -673,6 +672,7 @@ deps:
   s_wire: {mayDependOn: [api_guest, s_guestconn, s_wire]}
   s_wirecheck: {mayDependOn: [api_guest, s_wire, s_wirecheck], canUse: [jsonschema_go]}
   s_guestrules: {mayDependOn: [api_guest, s_wire, s_guestrules]}
+  s_health: {mayDependOn: [s_health]}
   s_httphead: {mayDependOn: [s_httphead]}
   s_testkit: {mayDependOn: [s_testkit], canUse: [testscript]}
   s_program:
@@ -798,7 +798,7 @@ deps:
                   domain_llm, domain_llmprofile, domain_network, domain_ownership, domain_secret,
                   domain_agent, domain_worker, domain_workload, app_agent, app_workers,
                   app_llmgateway, app_llmprofiles, app_ownership, app_secrets, app_content, config, s_idbytes,
-                  in_health, in_httpapi, in_web, in_webhook,
+                  s_health, in_httpapi, in_web, in_webhook,
                   out_temporalserver, out_sqlite, out_postgres,
                   out_nats, out_secretstore, out_imagecache, out_vmimage, out_vmimagetest, out_releasebundle,
                   out_vmprovider_local, out_secretstoretest, out_vendortool, out_secretprovider_agylogin,
@@ -826,7 +826,7 @@ deps:
                   driver_signals, out_gitbundle, out_hostresources, out_llmlink, out_terminaltool, out_vmprovider,
                   out_vmprovider_local, s_faults, drv_folders, boot_localworkload, out_vmprovidertest]
   boot_worker:
-    mayDependOn: [config, in_health, in_temporalworker, in_temporalworker_agents, app_agent, app_workload,
+    mayDependOn: [config, s_health, in_temporalworker, in_temporalworker_agents, app_agent, app_workload,
                   activities, boot_localworkload, boot_worker, domain_agent, domain_worker, drv_files,
                   driver_programs_host, out_serverapi, out_temporalserver, app_workerreport,
                   out_workeridentity, out_hostresources, s_testkit]

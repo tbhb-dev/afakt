@@ -66,7 +66,13 @@ func trySlot(path string) (string, bool, error) {
 
 		return string(workloadID), true, errors.Join(err)
 	case errors.Is(err, os.ErrNotExist):
-		return "", false, nil
+		// A link that leads nowhere is still there, and may hide a held lock.
+		_, gone := os.Lstat(path)
+		if errors.Is(gone, os.ErrNotExist) {
+			return "", false, nil
+		}
+
+		return "", false, errors.Join(err, gone)
 	case err != nil:
 		return "", false, errors.Join(err)
 	}

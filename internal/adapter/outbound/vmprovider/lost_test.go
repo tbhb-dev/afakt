@@ -570,9 +570,9 @@ func TestHeldSlotsUnread(t *testing.T) {
 	var provider Provider
 
 	provider.State = t.TempDir()
-	loop := provider.workerLock("loop")
+	loop, nowhere := provider.workerLock("loop"), provider.workerLock("nowhere")
 
-	err := os.Symlink(loop, loop)
+	err := errors.Join(os.Symlink(loop, loop), os.Symlink(nowhere+"-gone", nowhere))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -584,6 +584,7 @@ func TestHeldSlotsUnread(t *testing.T) {
 
 	held, err := provider.HeldSlots()
 	if err == nil || !strings.Contains(err.Error(), ".worker-loop") ||
+		!strings.Contains(err.Error(), ".worker-nowhere") ||
 		!slices.Equal(held, []string{"first"}) {
 		t.Fatalf("held %q, %v", held, err)
 	}

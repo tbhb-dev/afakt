@@ -23,8 +23,8 @@ import (
 	"time"
 
 	serverv1 "go.tbhb.dev/afakt/api/server/v1"
-	"go.tbhb.dev/afakt/internal/adapter/inbound/health"
 	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
+	"go.tbhb.dev/afakt/internal/support/health"
 )
 
 const (

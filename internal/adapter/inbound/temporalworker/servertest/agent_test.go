@@ -142,8 +142,8 @@ type lockSlot struct {
 	contended func() // Gets each look that finds the lock held.
 }
 
-func (s lockSlot) Held(context.Context) (local.Locks, error) {
-	var found local.Locks
+func (s lockSlot) Held(context.Context) (workload.Locks, error) {
+	var found workload.Locks
 
 	if s.path == "" {
 		return found, nil

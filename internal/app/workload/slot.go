@@ -18,17 +18,11 @@ import (
 // recheck is how long a gate waits before it looks at a held lock again.
 const recheck = 2 * time.Second
 
-// Locks is what one look at the locks of a worker's slot found.
-type Locks struct {
-	Held   []string // The workload of each lock that a supervisor holds.
-	Unread error    // Why a lock couldn't be read or tried.
-}
-
 // Slot has the locks that supervisors hold while their workloads take a worker's slot.
 type Slot interface {
 	// Held tries each lock once, without waiting, and lets go of it at once. An error
 	// means that it couldn't look for the locks.
-	Held(ctx context.Context) (Locks, error)
+	Held(ctx context.Context) (workload.Locks, error)
 }
 
 // Gate guards the one slot of a named worker. A launch gets in with a permit, once no
@@ -137,7 +131,7 @@ func (g *Gate) free(ctx context.Context) bool {
 
 // note logs what a look found when it differs from the last one, and reports whether
 // the locks are free.
-func (g *Gate) note(ctx context.Context, locks Locks, err error) bool {
+func (g *Gate) note(ctx context.Context, locks workload.Locks, err error) bool {
 	ids, failed := strings.Join(locks.Held, " "), errors.Join(locks.Unread, err)
 	said := ids
 

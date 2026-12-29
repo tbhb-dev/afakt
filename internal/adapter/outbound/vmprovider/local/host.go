@@ -57,17 +57,17 @@ func (h Host) Open(ctx context.Context) (app.Boot, string, error) {
 }
 
 // Held tries the lock of each slot of a named worker on this computer once.
-func (h Host) Held(ctx context.Context) (app.Locks, error) {
+func (h Host) Held(ctx context.Context) (workload.Locks, error) {
 	provider, err := h.open(ctx)
 	if err != nil {
-		var none app.Locks
+		var none workload.Locks
 
 		return none, err
 	}
 
 	held, unread := provider.HeldSlots()
 
-	return app.Locks{Held: held, Unread: unread}, nil
+	return workload.Locks{Held: held, Unread: unread}, nil
 }
 
 // Enter finds a live workload whose main process hasn't ended. It gives a silent

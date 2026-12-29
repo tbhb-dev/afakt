@@ -10,7 +10,6 @@ import (
 	"log/slog"
 	"sync"
 
-	"go.tbhb.dev/afakt/internal/adapter/inbound/health"
 	"go.tbhb.dev/afakt/internal/adapter/inbound/temporalworker"
 	"go.tbhb.dev/afakt/internal/adapter/inbound/temporalworker/agentlaunches"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/hostresources"
@@ -23,6 +22,7 @@ import (
 	"go.tbhb.dev/afakt/internal/config"
 	"go.tbhb.dev/afakt/internal/domain/worker"
 	programs "go.tbhb.dev/afakt/internal/driver/programs/host"
+	"go.tbhb.dev/afakt/internal/support/health"
 	"go.tbhb.dev/afakt/internal/workflow/activities"
 )
 

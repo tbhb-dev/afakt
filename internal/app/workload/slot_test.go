@@ -44,13 +44,13 @@ type fakeSlot struct {
 	looks  int
 }
 
-func (s *fakeSlot) Held(context.Context) (app.Locks, error) {
+func (s *fakeSlot) Held(context.Context) (workload.Locks, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	s.looks++
 
-	return app.Locks{Held: slices.Sorted(maps.Keys(s.held)), Unread: s.unread}, s.err
+	return workload.Locks{Held: slices.Sorted(maps.Keys(s.held)), Unread: s.unread}, s.err
 }
 
 func (s *fakeSlot) set(change func()) {

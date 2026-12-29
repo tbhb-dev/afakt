@@ -16,13 +16,13 @@ import (
 	"sync"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/adapter/inbound/health"
 	app "go.tbhb.dev/afakt/internal/app/agent"
 	"go.tbhb.dev/afakt/internal/app/workload/content"
 	"go.tbhb.dev/afakt/internal/domain/ownership"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/signals"
 	"go.tbhb.dev/afakt/internal/driver/sockets"
+	"go.tbhb.dev/afakt/internal/support/health"
 	"go.tbhb.dev/afakt/internal/support/privatefolder"
 )
 

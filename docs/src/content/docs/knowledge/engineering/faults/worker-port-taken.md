@@ -21,7 +21,7 @@ x-afakt-relations:
   handled-by: [../../../../../systems/worker.yaml]
   can-cause: [remote-worker-unavailable.md]
 x-afakt-code:
-  - file: internal/adapter/inbound/health/health.go
+  - file: internal/support/health/health.go
     names: [Serve]
   - file: internal/bootstrap/worker/worker.go
     names: [run]

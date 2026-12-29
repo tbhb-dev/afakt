@@ -15,8 +15,8 @@ import (
 	"testing"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/adapter/inbound/health"
 	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
+	"go.tbhb.dev/afakt/internal/support/health"
 )
 
 // probe asks a server with these checks, which stops when the test ends.

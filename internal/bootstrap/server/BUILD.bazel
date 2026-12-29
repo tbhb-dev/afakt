@@ -12,7 +12,6 @@ go_library(
     importpath = "go.tbhb.dev/afakt/internal/bootstrap/server",
     visibility = ["//:__subpackages__"],
     deps = [
-        "//internal/adapter/inbound/health",
         "//internal/adapter/inbound/httpapi",
         "//internal/adapter/inbound/supervisorlink",
         "//internal/adapter/inbound/web",
@@ -50,6 +49,7 @@ go_library(
         "//internal/driver/signals",
         "//internal/driver/sockets",
         "//internal/support/faults",
+        "//internal/support/health",
     ],
 )
 
@@ -80,7 +80,6 @@ go_test(
         "//ci/run:__pkg__",
     ],
     deps = [
-        "//internal/adapter/inbound/health",
         "//internal/adapter/inbound/httpapi",
         "//internal/adapter/inbound/llmproxy",
         "//internal/adapter/inbound/supervisorlink",
@@ -120,6 +119,7 @@ go_test(
         "//internal/domain/workload",
         "//internal/driver/service",
         "//internal/support/faults",
+        "//internal/support/health",
         "//internal/support/idbytes",
         "//vendor/go.temporal.io/sdk/client",
     ],

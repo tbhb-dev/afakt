@@ -23,7 +23,7 @@ x-afakt-code:
     names: [runServer]
   - file: internal/adapter/inbound/httpapi/health.go
     names: [RegisterAPI]
-  - file: internal/adapter/inbound/health/health.go
+  - file: internal/support/health/health.go
     names: [Health, Enable]
   - file: internal/adapter/inbound/httpapi/secrets.go
     names: [secretProblem]

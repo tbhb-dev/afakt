@@ -27,7 +27,6 @@ go_library(
     visibility = ["//:__subpackages__"],
     deps = [
         "//api/server/v1",
-        "//internal/adapter/inbound/health",
         "//internal/app/agent",
         "//internal/app/secrets",
         "//internal/app/workload/content",
@@ -39,6 +38,7 @@ go_library(
         "//internal/domain/workload",
         "//internal/driver/signals",
         "//internal/driver/sockets",
+        "//internal/support/health",
         "//internal/support/privatefolder",
         "//internal/support/wirecheck",
     ],
@@ -67,7 +67,6 @@ go_test(
     embed = [":httpapi"],
     deps = [
         "//api/server/v1",
-        "//internal/adapter/inbound/health",
         "//internal/app/agent",
         "//internal/app/secrets",
         "//internal/app/workload/content",
@@ -78,6 +77,7 @@ go_test(
         "//internal/domain/typeid",
         "//internal/domain/workload",
         "//internal/driver/sockets",
+        "//internal/support/health",
         "//internal/support/idbytes",
         "//internal/support/wirecheck",
         "//vendor/pgregory.net/rapid",

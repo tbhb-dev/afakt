@@ -15,7 +15,7 @@ import (
 	"strings"
 	"testing"
 
-	"go.tbhb.dev/afakt/internal/adapter/inbound/health"
+	"go.tbhb.dev/afakt/internal/support/health"
 )
 
 // A service without a setting isn't asked, and the answer doesn't name it.

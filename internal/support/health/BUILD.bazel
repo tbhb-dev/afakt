@@ -9,7 +9,7 @@ repo_files()
 go_library(
     name = "health",
     srcs = ["health.go"],
-    importpath = "go.tbhb.dev/afakt/internal/adapter/inbound/health",
+    importpath = "go.tbhb.dev/afakt/internal/support/health",
     visibility = ["//:__subpackages__"],
 )
 
