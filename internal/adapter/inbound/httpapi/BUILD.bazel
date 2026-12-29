@@ -62,6 +62,7 @@ go_test(
         "server_internal_test.go",
         "server_test.go",
         "startview_internal_test.go",
+        "stop_internal_test.go",
         "worker_report_test.go",
         "workers_internal_test.go",
     ],

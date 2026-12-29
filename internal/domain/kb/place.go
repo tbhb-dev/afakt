@@ -27,7 +27,7 @@ func IsRecord(name string) bool {
 	folder, _, nested := strings.Cut(relative, "/")
 
 	return nested && slices.Contains([]string{
-		"alarms", "attributes", "calls-to-action", "constraints", "needs",
+		"alarms", "attributes", "calls-to-action", "constraints", "events", "needs",
 		"objects", "relationships", "requirements", "rules", "systems",
 	}, folder)
 }

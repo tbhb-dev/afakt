@@ -15,7 +15,7 @@ x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 6
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
-  - test: "internal/bootstrap/server/imagepulls_internal_test.go#TestImagePull"
+  - test: "internal/bootstrap/server/server_internal_test.go#TestImagePull"
     shows: stand-in
   - test: "internal/adapter/outbound/vmimage/private_test.go#TestPrivateFailure"
     shows: stand-in

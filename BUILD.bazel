@@ -549,6 +549,7 @@ vale_test(
         "*.md",
         "*.mdx",
         "docs/src/alarms/*.yaml",
+        "docs/src/events/*.yaml",
         "docs/src/constraints/*.yaml",
         "docs/src/needs/*.yaml",
         "docs/src/requirements/*.yaml",

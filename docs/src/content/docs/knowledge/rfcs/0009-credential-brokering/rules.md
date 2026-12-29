@@ -25,7 +25,6 @@ sidebar: {label: The entry, order: 1}
 | `http` | Any site with HTTPS, by host, path, and method | `http-basic`, `http-token`, or `github-token` |
 | `githubPersonalAccessToken` | Reading Git repositories on GitHub with a stored token | `github-token` |
 | `githubAppInstallationToken` | The same, with short-lived tokens that the server requests | `github-app` |
-| `git` | A `git` volume. [Only the server writes it](#git-volumes) | `github-token`, `github-app`, or `http-basic` |
 | [`gitSigning`](signing.md#gitsigning) | Signatures for commits and tags | `ssh-key` |
 | [`gitPush`](signing.md#gitpush) | One push of one commit to one branch | `github-token`, `github-app`, or `http-basic` |
 
@@ -93,8 +92,8 @@ credentials:
 | `POST` | `/OWNER/REPO/git-upload-pack` and `/OWNER/REPO.git/git-upload-pack` |
 
 - **`repositories` has 1 to 32 entries.** Each is `OWNER/REPO`, or `OWNER/*` for all repositories of one owner. The owner is never a wildcard.
-- **`http` paths can't say this.** No prefix covers each repository of an owner, but only these addresses. For that reason, afakt doesn't turn such an entry into an `http` one. The resolved spec shows it as the caller wrote it.
-- **The header is always `Basic`.** For a token of GitHub, the user is `x-access-token`. An entry from a `git` volume with an `http-basic` secret takes the user name and password from there.
+- **`http` paths can't say this.** No prefix covers each repository of an owner, but only these addresses. GitHub gets kinds of its own for that reason.
+- **The header is always `Basic`.** For a token of GitHub, the user is `x-access-token`.
 - **Uppercase and lowercase don't matter here,** because GitHub treats them as the same.
 - **GitHub's API isn't part of them.** Commands such as `gh issue list` use GraphQL, which a path can't limit, and [later pages of a list](#read-one-address-of-githubs-api) have the repository's number as their address. An agent reads issues with a tool instead, and the gateway for tools has a design of its own. For one address of the API, write an `http` entry.
 
@@ -125,7 +124,7 @@ This adds five [types](../../engineering/architecture/secrets/types.md#types):
 | `http-token` | One token | The ones on the secret's record |
 | `github-token` | A fine-grained or classic token for GitHub | `github.com` and `api.github.com` |
 | `github-app` | `appId` and `privateKeyBase64` | The same |
-| [`ssh-key`](signing.md#the-secret-type-ssh-key) | One Ed25519 key that the server created | None. The server signs with it, and never sends it |
+| [`ssh-key`](signing.md#the-secret-type-ssh-key) | One private key: Ed25519, ECDSA, or RSA | None. The server signs with it, and never sends it |
 
 - **`http-basic` and `http-token` need their hosts** when a person creates them, for example `--host npm.example.com` (the option's name is open). Nobody can change them afterward, so the value can't go to another host later.
 - **A `github-token` doesn't say what its token may do,** and afakt doesn't ask GitHub. The entry is the limit, also for [a token that could write](security.md#a-token-with-more-rights).
@@ -134,7 +133,7 @@ This adds five [types](../../engineering/architecture/secrets/types.md#types):
 
 ## Overlaps
 
-An overlap is ordinary: a `git` volume of `acme/widgets`, and an entry for `acme/*`. **When both use the same secret, the first entry in the list counts.** The entries of the `git` volumes come first, in the order of the volumes, and the written ones follow. For a `github-app`, the first entry's token goes along, which covers only the repositories of that entry. With different secrets, afakt doesn't create the workload, and the error shows both entries. A change of the order can't send a site another secret. A `gitPush` doesn't overlap with an entry that reads, because Git's first request says which of the two it's for.
+An overlap is ordinary, for example between an entry for `acme/widgets` and another for `acme/*`. **When both use the same secret, the first entry in the list counts.** For a `github-app`, the first entry's token goes along, which covers only the repositories of that entry. With different secrets, afakt doesn't create the workload, and the error shows both entries. A change of the order can't send a site another secret. A `gitPush` doesn't overlap with an entry that reads, because Git's first request says which of the two it's for.
 
 ## More examples
 
@@ -174,14 +173,26 @@ A tool that needs a token to start, such as `gh`, gets any text in `GH_TOKEN`, a
 
 ## `git` volumes
 
-**The server makes an entry of the kind `git` from each `git` volume.** The entry has the volume's name, address, and secret. It covers the two requests that Git uses to read this one repository, with and without `.git`. A caller can't write this kind. The resolved spec shows it, with the volume that it came from.
+A `git` volume has the address of a repository, and doesn't have a field for a secret. **Its clone is an ordinary request,** like a `git fetch` that the agent runs later. Whoever writes the spec adds an entry that covers them, for GitHub one of the [two kinds](#kinds-for-github). For another site, an `http` entry has the two addresses that Git uses to read:
 
-- **One list has everything that's brokered.**
-- **It's checked like a written entry.** If another entry has the volume's name, afakt doesn't create the workload.
-- **The secret is a `github-token` or a `github-app`,** or an `http-basic` for another forge.
-- **A workload that builds a workspace** clones with the same kind of entry.
+```yaml
+volumes:
+  - name: widgets
+    git: {repository: "https://git.example.com/acme/widgets.git"}
+credentials:
+  - name: widgets-read
+    http:
+      host: git.example.com
+      paths:
+        - {pathType: Exact, path: /acme/widgets.git/info/refs, methods: [GET]}
+        - {pathType: Exact, path: /acme/widgets.git/git-upload-pack, methods: [POST]}
+      auth:
+        header: {scheme: Basic, secretName: example-git}
+```
 
-Another way is a volume that refers to an entry, as in `git: {repository: ..., credential: widgets-read}`. With it, the list would have only what a person wrote. But that person could point the volume and its entry at different repositories, and the clone would fail in a way that's hard to understand. The operator also decided that a `git` volume has its own secret.
+- **A public repository doesn't need an entry.**
+- **A private one without an entry fails to clone.** GitHub, for example, then answers as if the repository didn't exist. The workload's error has to give the repository, and say that `credentials` doesn't have an entry for it.
+- **A workload that builds a workspace** needs an entry in the same way.
 
 ## Model accounts and `llmProfile`
 

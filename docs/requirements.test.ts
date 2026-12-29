@@ -83,6 +83,9 @@ assert.equal(link("../../../constraints/macos-unix-socket-path.yaml"), "/knowled
 assert.equal(link("../../../systems/afakt.yaml"), "/knowledge/engineering/systems/")
 assert.equal(link("../../../systems/run-command.yaml"), "/knowledge/engineering/systems/command-line-tool/workload-commands/run-command/")
 assert.match(link("../../../records/sentences.yaml")!, /^https:\/\/github\.com\//)
+// A part of an object is on the object's page, so its address comes from its file, not from its name.
+assert.equal(link("../../../objects/llm-profile.yaml"), "/knowledge/product/objects/llm-profile/")
+assert.equal(link("../../../attributes/llm-profile-name.yaml"), "/knowledge/product/objects/llm-profile/#attributes-llm-profile-name")
 
 // Windows separates folders with a backslash, and an address needs slashes.
 assert.equal(relativePath("C:\\docs", "C:\\docs\\a\\b.md", path.win32), "a/b.md")

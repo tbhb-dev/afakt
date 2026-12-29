@@ -13,8 +13,9 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/worker"
 )
 
-// SaveWorkerReport keeps the newest report of a live worker, including its name. It
-// fails with worker.ErrRemoved for a removed one.
+// SaveWorkerReport keeps the newest report of a live worker, including its name,
+// and what it says about the worker's starts. It fails with worker.ErrRemoved for a
+// removed worker.
 func (s Store) SaveWorkerReport(ctx context.Context, report worker.Report) error {
 	key, err := s.databaseID("worker", report.ID)
 	if err != nil {
@@ -88,7 +89,12 @@ func (s Store) writeReport(
 		return nil
 	}
 
-	return writeOne(transaction.QueryRowContext(ctx, refresh, args...), sql.ErrNoRows)
+	err = writeOne(transaction.QueryRowContext(ctx, refresh, args...), sql.ErrNoRows)
+	if err != nil {
+		return err
+	}
+
+	return s.applyReport(ctx, transaction, key, report)
 }
 
 // RemoveWorker keeps the row of a worker and frees its name. It fails with

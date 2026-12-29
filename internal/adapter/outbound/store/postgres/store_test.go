@@ -108,11 +108,13 @@ func TestStore(t *testing.T) {
 	storetest.Content(t, store, database, true)
 	storetest.Outputs(t, store, database, true)
 	storetest.OutputParts(t, store, database, true)
+	storetest.Lifecycle(t, store, database, true)
 	storetest.SecretAudit(t, store, database)
 	storetest.Secrets(t, store, store, database)
 	storetest.LLMProfiles(t, store, store)
 	storetest.Deployment(t, store, openStore(t, path), openStore(t, emptySchema(t)), database)
 	storetest.Connected(t, store)
+	storetest.BlockedReport(t, openStore(t, path), "pgx", path)
 }
 
 func TestProperties(t *testing.T) {

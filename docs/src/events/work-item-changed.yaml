@@ -1,0 +1,14 @@
+---
+type: Event
+title: A work item changed
+description: A work item is new or has changed, for example because somebody paused it.
+tags:
+  - work
+x-afakt-id: 01mb1svaw3fp7bqsx555w31w8k
+x-afakt-event-status: draft
+x-afakt-event-type: dev.afakt.work-item.changed
+x-afakt-event-stream: AFAKT_EVENTS
+x-afakt-event-sent-when: a change to the record of a work item commits
+x-afakt-relations:
+  sent-by:
+    - "../systems/work-service.yaml"
