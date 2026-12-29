@@ -84,6 +84,17 @@ linters:
         - pattern: '^tls\.(Dialer|Dial|DialWithDialer)$'
           pkg: '^crypto/tls$'
           msg: "make the connection inside faults.Call or faults.Retry"
+        - pattern: '^(fmt\.Print(f|ln)?|print(ln)?)$'
+          msg: "Return errors, and write to the factory's streams"
+        - pattern: '^os\.(Exit|NewFile|Stdout|Stderr)$'
+          pkg: '^os$'
+          msg: "Return errors, and write to the factory's streams"
+        - pattern: '^(syscall|unix|windows|plan9)\.(Exit(Process)?|Stdout|Stderr|GetStdHandle|Write(File)?)$'
+          pkg: '^(syscall|golang\.org/x/sys/(unix|windows|plan9))$'
+          msg: "Return errors, and write to the factory's streams"
+        - pattern: '^slog\.(Debug|Info|Warn|Error|Log|LogAttrs|Default)(Context)?$'
+          pkg: '^log/slog$'
+          msg: "Return errors, and write to the factory's streams"
     depguard:
       rules:
         "domain":
@@ -214,6 +225,13 @@ linters:
       - path-except: '(^|/)internal/domain/'
         linters: [forbidigo]
         text: '(Pass the clock into|Return the text from) domain code'
+      # go-cli-008: commands don't print past their factory's streams or exit. Their tests may.
+      - path-except: '^internal/(cmd|cmdutil)/'
+        linters: [forbidigo]
+        text: "factory's streams"
+      - path: '^internal/(cmd|cmdutil)/.*_test\.go$'
+        linters: [forbidigo]
+        text: "factory's streams"
       # Only a command's entry package reads these, and passes them on.
       - path-except: '^internal/cmd/'
         linters: [forbidigo]

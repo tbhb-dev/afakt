@@ -54,7 +54,7 @@
   "/api/v1/workloads/{id}/starts/{start}": {
     "get": {
       "operationId": "getWorkloadStart",
-      "summary": "Read the command, deadline and exclusive use of one workload start.",
+      "summary": "Read one start of a workload: what it runs, its state and what became of it.",
       "parameters": [
         {
           "name": "id",

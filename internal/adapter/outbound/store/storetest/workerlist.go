@@ -53,12 +53,12 @@ func WorkerList(t *testing.T, store records.Store, database *sql.DB) {
 		t.Errorf("got %+v, want %+v", got, want)
 	}
 
-	checkRead(t, store, got)
+	checkReadWorker(t, store, got)
 	execute(t, database, "DELETE FROM workers")
 }
 
-// checkRead reads the one worker by its name and by its ID, and no removed one.
-func checkRead(t *testing.T, store records.Store, listed worker.Record) {
+// checkReadWorker reads the one worker by its name and by its ID, and no removed one.
+func checkReadWorker(t *testing.T, store records.Store, listed worker.Record) {
 	t.Helper()
 
 	ctx := t.Context()

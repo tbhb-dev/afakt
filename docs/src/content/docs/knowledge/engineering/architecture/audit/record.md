@@ -207,7 +207,7 @@ A refusal also has the status `Failure`, because what somebody wanted didn't hap
 
 ## Intent and outcome
 
-**Most actions have one record.** That's enough for a change in the database, a refusal, an end, or something that afakt hands over.
+**Most actions have one record.** That's enough for a change in the database, unless it has a [long list](writing.md#limits), and for a refusal, an end, or something that afakt hands over.
 
 **An action outside the database has two.** It can fail, or nobody may learn how it ended. One record can't cover that, because nobody changes it later:
 

@@ -135,7 +135,7 @@ func refuse(ctx context.Context, log *slog.Logger, writer http.ResponseWriter,
 
 	err := json.MarshalWrite(writer, problem)
 
-	log.WarnContext(ctx, "refused worker report", "code", code, "worker_id", identifier,
+	log.WarnContext(ctx, "refused a worker's request", "code", code, "worker_id", identifier,
 		"trace_id", problem.TraceId, "disconnected", err != nil)
 }
 

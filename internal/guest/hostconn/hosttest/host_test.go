@@ -226,6 +226,9 @@ func calls() hostconn.Calls {
 		ContainerStart: answer[guestv1.ContainerStartParams](
 			guestv1.ContainerStartResult{Started: true},
 		),
+		WorkspaceCheckout: answer[guestv1.WorkspaceCheckoutParams](
+			guestv1.WorkspaceCheckoutResult{Commit: ""},
+		),
 		Exec: func(context.Context, guestv1.ExecParams) (guestv1.ExecResult, error) {
 			time.Sleep(3 * time.Second)
 

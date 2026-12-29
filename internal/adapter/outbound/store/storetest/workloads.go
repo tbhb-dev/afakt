@@ -32,22 +32,31 @@ func InsertWorkload(ctx context.Context, database *sql.DB, id, project, name, sp
 
 const workloadPrefix = "workload_01kc000000e00800000000000"
 
+// databaseKey spells an ID as the database stores it.
+func databaseKey(t *testing.T, postgres bool) func(prefix, id string) string {
+	t.Helper()
+
+	return func(prefix, identifier string) string {
+		t.Helper()
+
+		if !postgres {
+			return identifier
+		}
+
+		value, err := typeid.UUID(prefix, identifier)
+		must(t, err)
+
+		return value
+	}
+}
+
 // Workloads checks project boundaries, names, and the record after a termination.
 func Workloads(t *testing.T, store records.Store, database *sql.DB, postgres bool) {
 	t.Helper()
 
 	const other = "project_01kc000000e008000000000002"
 
-	key := func(prefix, id string) string {
-		if !postgres {
-			return id
-		}
-
-		value, err := typeid.UUID(prefix, id)
-		must(t, err)
-
-		return value
-	}
+	key := databaseKey(t, postgres)
 
 	const addProject = "INSERT INTO projects (id, name) VALUES ($1, 'other')"
 
@@ -204,15 +213,19 @@ func checkStarts(
 	const duplicate = "request_key"
 
 	checkRefusal(t, insert("2", "3", "build"), duplicate)
-	checkOpenStarts(t, database, func() error { return insert("2", "1", "again") })
+	checkOpenStarts(t, store, database, func() error { return insert("2", "1", "again") })
 	execute(t, database, `UPDATE workload_starts SET state='ended', ended_at=created_at,
-		is_exclusive=true, exclusive_text='busy', active_deadline=3600000000000, revision=2`)
+		outcome='stopped', is_exclusive=true, exclusive_text='busy',
+		active_deadline=3600000000000, revision=2`)
 	checkRefusal(t, insert("2", "3", "build"), duplicate)
 	must(t, insert("2", "1", "again"))
 	must(t, insert("3", "2", "build"))
 	must(t, insert("4", "3", "test"))
 
 	checkStartRecords(t, store)
+	// The starts that stay open belong to no worker, as the later checks expect.
+	execute(t, database, "UPDATE workload_starts SET outcome='stopped', ended_at=created_at, "+
+		"state='ended' WHERE ended_at IS NULL")
 }
 
 func checkStartRecords(t *testing.T, store records.Store) {
@@ -232,16 +245,19 @@ func checkStartRecords(t *testing.T, store records.Store) {
 	const revision = 2
 
 	age := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
-	ended := workload.Start{
-		ID: first, WorkloadID: parent, ProjectID: defaultProject, RequestKey: "build",
-		RequestDigest: digest, CreatedAt: age.Add(time.Hour), Age: age, Command: `["true"]`,
-		ActiveDeadline: time.Hour, Exclusive: true, ExclusiveText: new("busy"),
-		State: workload.StartEnded, EndedAt: age.Add(time.Hour), Revision: revision,
-	}
+
+	var ended workload.Start
+
+	ended.ID, ended.WorkloadID, ended.ProjectID = first, parent, defaultProject
+	ended.RequestKey, ended.RequestDigest, ended.Command = "build", digest, `["true"]`
+	ended.CreatedAt, ended.Age, ended.EndedAt = age.Add(time.Hour), age, age.Add(time.Hour)
+	ended.ActiveDeadline, ended.Exclusive, ended.ExclusiveText = time.Hour, true, new("busy")
+	ended.State, ended.Outcome, ended.Revision = workload.StartEnded, workload.Stopped, revision
+
 	open := ended
 	open.ID, open.RequestKey, open.State = startPrefix+"2", "again", workload.StartWaiting
 	open.Exclusive, open.ExclusiveText, open.ActiveDeadline = false, nil, 0
-	open.EndedAt, open.Revision = time.Time{}, 1
+	open.EndedAt, open.Outcome, open.Revision = time.Time{}, "", 1
 
 	for _, want := range []workload.Start{ended, open} {
 		got, err := store.ReadWorkload.Start(t.Context(), defaultProject, parent, want.ID)
@@ -253,7 +269,9 @@ func checkStartRecords(t *testing.T, store records.Store) {
 	}
 }
 
-func checkOpenStarts(t *testing.T, database *sql.DB, second func() error) {
+func checkOpenStarts(
+	t *testing.T, store records.Store, database *sql.DB, second func() error,
+) {
 	t.Helper()
 
 	const (
@@ -280,6 +298,8 @@ func checkOpenStarts(t *testing.T, database *sql.DB, second func() error) {
 	_, err = database.ExecContext(t.Context(), long, strings.Repeat("x", textLimit+1))
 	checkRefusal(t, err, "workload_starts_exclusive_text_check")
 
+	worker := addWorker(t, store, database)
+
 	for _, state := range []string{"idle", "ended"} {
 		_, err := database.ExecContext(t.Context(), change, state)
 		checkRefusal(t, err, "workload_starts_state")
@@ -292,13 +312,14 @@ func checkOpenStarts(t *testing.T, database *sql.DB, second func() error) {
 
 	rapid.Check(t, func(run *rapid.T) {
 		for _, state := range rapid.Permutation(open).Draw(run, "order") {
-			_, err := database.ExecContext(run.Context(), change, state)
-			expect(run, "change state", err, nil)
+			expect(run, "change state", moveStart(run.Context(), database, state, worker), nil)
 
-			err = second()
+			err := second()
 			if err == nil || !strings.Contains(err.Error(), "workload_id") {
 				run.Fatalf("second open start in %s: %v", state, err)
 			}
 		}
 	})
+
+	must(t, moveStart(t.Context(), database, workload.StartWaiting, worker))
 }

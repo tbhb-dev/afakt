@@ -44,7 +44,7 @@ const (
 const ErrNotFound Error = "no such workload"
 
 // Start records one use of a workload. Command is private JSON until the API
-// checks it. A zero deadline or end time means it hasn't been set.
+// checks it. A zero deadline, number or time means it hasn't been set.
 type Start struct {
 	ID, WorkloadID, ProjectID string
 	RequestKey, RequestDigest string
@@ -54,9 +54,33 @@ type Start struct {
 	Exclusive                 bool
 	ExclusiveText             *string
 	State                     StartState
-	EndedAt                   time.Time
-	Revision                  uint64
+	// The reservation stays on a start that has ended, if it had one.
+	WorkerID                       string
+	Reservation                    uint64
+	ReservedAt, ClaimedAt          time.Time
+	StartedAt, FinishedAt, EndedAt time.Time
+	StopRequestedAt                time.Time
+	StopReason                     string
+	// A claimed start can have an outcome before its cleanup is confirmed.
+	Outcome  Outcome
+	Reason   string
+	ExitCode *int
+	// OutputMissing says that some output of the start is gone for good.
+	OutputMissing  bool
+	Stdout, Stderr Output
+	Revision       uint64
 }
+
+// Outcome says how one start ended. An empty one isn't known yet.
+type Outcome string
+
+// Only a succeeded start has to have the exit code zero.
+const (
+	Succeeded Outcome = "succeeded"
+	Failed    Outcome = "failed"
+	Stopped   Outcome = "stopped"
+	StartLost Outcome = "lost"
+)
 
 // StartState describes one start.
 type StartState string

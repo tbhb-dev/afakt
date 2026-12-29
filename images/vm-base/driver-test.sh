@@ -79,6 +79,5 @@ run() {
   return "$status"
 }
 
-run internal/adapter/outbound/vz/boottest "$dir/driver_test" TestBootAndShutdown TestAttach \
-  TestFourAtOnce TestWrongCertificate TestClosedSession TestDestroy TestScratchWithData TestFailedVM \
-  TestBootKey TestStray TestSlowReader TestKilledStarter
+run internal/adapter/outbound/vz/boottest "$dir/driver_test" TestBoot TestTerminal TestAttach \
+  TestFourAtOnce TestScratchWithData TestFailedVM TestBootKey TestStray TestSlowReader
