@@ -45,5 +45,5 @@ This RFC promises none of these. Each needs a trial first.
 | Measure the stored copies of disks with images and build caches in them | The cost of storing after every instance, and the [times for deletion](storage.md#deletion-by-age) |
 | Attach a kept root filesystem to a warm machine after its boot | A warm machine for the next instance |
 | Freeze a running guest, copy all its disks, and let it go on. Start two machines from the copy, on each hypervisor, and measure from the end of the turn to the first command | Snapshots on that hypervisor |
-| Run a whole build once, with a maker's signed commit, the hooks in a second workload, and the push from a third | The [stages](snapshots.md#the-build-workflow) of the build workflow |
+| Run a whole build once, with two signed commits by the maker, the hooks in a second workload, and the push from a third. Let one hook fail first, so that the maker has to repair its work | The [stages](snapshots.md#the-build-workflow) of the build workflow |
 | Upload a snapshot while its workloads run | Whether the upload slows them |

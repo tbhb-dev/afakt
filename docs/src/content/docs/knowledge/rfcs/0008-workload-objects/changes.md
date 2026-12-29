@@ -41,7 +41,7 @@ All paths are under `engineering/architecture/`, with their diagrams.
 | `work-management/workflows/build/`, `work-management/pulls.md` | The [stages](snapshots.md#the-build-workflow) in place of `committing` and `pushing`, and no more open question about checks before the push |
 | `work-management/workflows/`, `audit/claims.md`, `alarms/faults-without-alarm.md` | Names of the routes, phases, and faults |
 
-Fault pages with `start`, `stop`, suspend, resume, or a lost workload follow the pages above. New ones cover saved memory that a worker can't restore, a missing key for it, an incomplete set of disks, a harness that can't read its conversation, and a task that has used up its continuations. The [minimal supervisor environment](../../engineering/security/controls/minimal-supervisor-environment.md) control may need the same words.
+Fault pages with `start`, `stop`, suspend, resume, or a lost workload follow the pages above. New ones cover saved memory that a worker can't restore, a missing key for it, an incomplete set of disks, a harness that can't read its conversation, a task that has used up its continuations, a snapshot whose copy or upload fails, a worker that's lost before it has stored one, a hook that fails or changes files, and a refused push. The [minimal supervisor environment](../../engineering/security/controls/minimal-supervisor-environment.md) control may need the same words.
 
 ## Requirements
 

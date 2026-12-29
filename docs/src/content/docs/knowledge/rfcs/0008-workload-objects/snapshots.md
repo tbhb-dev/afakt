@@ -53,7 +53,7 @@ Nothing may write to the disks during the copy. The server accepts these sources
 | --- | --- |
 | A conversation between two turns, with a running instance | The guest writes everything to its disks and freezes their file systems. The worker copies the disks. After that, the guest goes on |
 | A suspended conversation | The worker copies the disks, which the guest [froze before](workloads.md#idle-conversations) |
-| A workload whose last instance ended with a confirmed save | The worker copies the saved disks. If only the server has them, any worker that fits fetches them first |
+| A workload whose last instance ended with a confirmed save | The worker copies the saved disks. If only the server has them, any worker that fits fetches them first. For `/workspace`, that's the version in this workload's last set, even if another workload has changed the disk since. If the server no longer has that version, the snapshot fails with `workspace-changed` |
 
 In the middle of a turn, or while the command of a one-off workload runs, the answer is `still-running`. After a crash, a snapshot has to wait for the next instance to save its disks, because nobody has repaired their file systems yet.
 
@@ -72,8 +72,8 @@ The spec of the new workload has the snapshot's ID in `fromSnapshot`. Nobody can
 
 As today, an agent never gets the conversations and settings in another one's home folder.
 
-- **Containers match by name.** One with the same name as in the source gets that root filesystem. Its image then comes from the snapshot, and the server refuses another. One with a new name starts from its own image.
-- **Volumes match by name too.** The copy leaves out any volume that the new spec doesn't have.
+- **In a one-off workload, containers match by name.** One with the same name as in the source gets that root filesystem. Its image then comes from the snapshot, and the server refuses another. One with a new name starts from its own image.
+- **Its volumes match by name too.** The copy leaves out any volume that the new spec doesn't have.
 - **The project's files are the new workload's own.** The source keeps its workspace, because this is a copy. A spec can't have both `fromSnapshot` and `workspace`.
 - **The CPU architecture has to be the same,** because programs on the disks run on no other. Another hypervisor works once [its trial](trials.md) passes.
 - **After a failed start, the next one gets a fresh copy,** as long as no instance has run a command yet.
@@ -93,13 +93,14 @@ The operator decided on these stages. Signing and the limited push are in the RF
 
 1. After the maker's turn, the workflow gets the ID of the last commit and takes a snapshot. It uses this ID for the whole attempt.
 2. The hooks' workload checks first that `HEAD` is that commit, and that no file differs from it. Otherwise the hooks would see other files than the push sends.
-3. It then moves the branch back to the start commit without changing a file. A `pre-commit` hook reads the staged changes, and now those include the maker's whole work, also from more than one commit. For `pre-push`, the branch goes forward again, and the hook gets the same input as from a real push.
-4. If a hook fails or changes a file, the maker gets its output as the next message. It goes on with the same files and session, and the next attempt has a new snapshot.
-5. After the push, the workflow deletes the snapshot.
+3. Before any hook, the checks run that afakt makes today before it commits: secrets, restricted paths, and the size of the patch. They run in a container of their own, with an image from afakt and not the maker's root filesystem. The check for secrets reads each commit since the start commit. Otherwise, a secret that one commit adds and a later one removes would still go out.
+4. The workload then moves the branch back to the start commit without changing a file. A `pre-commit` hook reads the staged changes, and now those include the maker's whole work, also from more than one commit. For `pre-push`, the branch goes forward again, and the hook gets the same input as from a real push.
+5. If a check or a hook fails, or a hook changes a file, the maker gets the output as the next message. It goes on with the same files and session, and the next attempt has a new snapshot.
+6. After the push, the workflow deletes the snapshot.
 
 **The maker is a conversation,** because a task gets no more instances after its end. A failed hook would then need another agent, without the first one's session. Today's design already sends the same maker a second message to repair a draft.
 
-**A passed hook proves little against a hostile maker,** because the hook runs code from the commit. It finds honest mistakes before CI does.
+**Passed checks and hooks prove little against a hostile maker.** The hooks run code from the commit, and the checks read a repository that the maker could prepare for them. Both find honest mistakes before CI does.
 
 ## Reading files from outside
 

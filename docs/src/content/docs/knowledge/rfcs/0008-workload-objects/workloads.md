@@ -93,14 +93,14 @@ A break in a conversation can take a minute or a month. **The longer it takes, t
 
 **Suspending.** This only happens between turns, when no message waits.
 
-1. The guest makes the patch of the workspace and collects the files that leave the workload, as at the end of an instance. The worker sends both to the server.
+1. The guest pauses the programs in all containers. It then makes the patch of the workspace and collects the files that leave the workload, as at the end of an instance. The worker sends both to the server.
 2. The guest writes everything to its disks and freezes their file systems. That way, the disks also work without the memory.
 3. The worker pauses the virtual machine and saves its memory to an encrypted file. The key belongs to this one file.
 4. The process of the virtual machine ends, and its slot is free. The instance is `suspended`.
 
-The patch comes before the freeze, since nobody can make it once the guest is gone. It matches the frozen disks, and becomes the result of the launch if the instance never runs again. After a resume, the next suspension or the end of the instance makes a new patch that replaces it.
+The patch comes before the freeze, since nobody can make it once the guest is gone. It matches the frozen disks, because the paused programs can't change a file before the freeze. It becomes the result of the launch if the instance never runs again. After a resume, the next suspension or the end of the instance makes a new patch that replaces it.
 
-**Resuming from memory.** The server reserves a slot on the same worker. That worker restores the memory and deletes the file. Then the guest gets the right time and thaws its file systems. Its connections to the worker start again. The number of the instance stays, and so do its volumes in memory and its processes.
+**Resuming from memory.** The server reserves a slot on the same worker. That worker restores the memory and deletes the file. Then the guest gets the right time and thaws its file systems. After that, the paused programs go on. Its connections to the worker start again. The number of the instance stays, and so do its volumes in memory and its processes.
 
 **Saved memory works once, on its worker, with the disks as they were at the save.** Sometimes the worker has to delete it without a resume:
 
