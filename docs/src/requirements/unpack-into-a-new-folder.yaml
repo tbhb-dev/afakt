@@ -17,7 +17,11 @@ x-afakt-verification:
   stays-inside:
     method: test
     level: part
-    shows: Archives with an absolute path, a `..`, an absolute link, a link that leads out, and a file under an earlier link each fail. Nothing outside the new folder changes, and the new folder is gone.
+    shows: Archives with an absolute path, a `..` in the name of an entry, an absolute link, a link that leads out, and a file under an earlier link each fail. Nothing outside the new folder changes, and the new folder is gone.
+  link-inside:
+    method: test
+    level: part
+    shows: A relative link whose target has a `..` and stays inside arrives unchanged, also when its target comes later in the archive.
   kinds:
     method: test
     level: part
@@ -26,6 +30,18 @@ x-afakt-verification:
     method: test
     level: part
     shows: Each archive with a `.git`, `.GIT`, or `git~1` fails, at any depth, and as a folder, a file, or a link. A folder of another name fails too if it has `HEAD`, `objects`, and `refs`, or `HEAD` and `commondir`.
+  other-case:
+    method: test
+    level: part
+    shows: On each kind of computer, an archive fails if it has a folder with `head`, `OBJECTS`, `Refs`, and `CONFIG`, or with `Head` and `COMMONDIR`.
+  any-order:
+    method: test
+    level: part
+    shows: The archive with such a folder fails for each order of its entries, also when `HEAD` is the last entry of the archive.
+  new-folder-itself:
+    method: test
+    level: part
+    shows: An archive with `HEAD`, `objects`, and `refs` at its top fails, because the new folder itself would be a repository.
   limits:
     method: test
     level: part

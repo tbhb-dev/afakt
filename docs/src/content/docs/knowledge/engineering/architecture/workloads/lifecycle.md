@@ -255,7 +255,7 @@ When a main process ends, its container ends. If the restart policy requires it,
 6. The workload is `exited`, with the outcome. Its disks stay on the host.
 7. A `delete` or the end of its lease triggers termination. With `run --rm`, that happens at once.
 
-- **Step 3 has 1 minute** (proposed), and the host has its own limit for the sizes. What doesn't arrive is missing, and the record says so. The files themselves are still on the disks.
+- **Step 3 has at most 1 minute** (proposed), and the host has its own limit for the sizes. After a `stop`, it has only what's left of the stop, because [a stop ends the workload](../../../../../../requirements/command-line-tool/workload-commands/stop-workload.yaml) at most 10 seconds after its grace period. Step 4 comes out of the same time. The supervisor keeps some of it back for that step (proposed). What doesn't arrive counts as missing, and the record says so. The files themselves are still on the disks.
 - **The host decides about the end,** because it has the restart policy. A guest that never reports the end of its command runs until its lease is over.
 - **A guest that doesn't save in time** loses its virtual machine all the same. The workload is `exited` then too, and its record says that the save isn't confirmed (proposed). The next boot repairs the file systems from their journals. Files without a completed sync can be missing.
 - **An `app` or `temporal-worker` workload** gets to `exited` in the same way if its policy isn't `always`.

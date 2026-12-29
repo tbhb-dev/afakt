@@ -18,6 +18,10 @@ x-afakt-verification:
     method: test
     level: part
     shows: The archive of a workspace with a clone, a clone three folders deep, a linked worktree, and a bare clone has the working files of the first three. A search in it finds neither a `.git` nor a `HEAD` beside `objects` and `refs`.
+  other-case:
+    method: test
+    level: part
+    shows: A folder with `head`, `OBJECTS`, `Refs`, and `CONFIG` isn't in the archive. If `/workspace` itself is a bare repository, the archive is empty.
   report:
     method: test
     level: part

@@ -37,10 +37,12 @@ First comes [the trial of a cold build](contents.md#the-toolchain-of-a-build), w
 
 | # | Pull request | Layer | Waits for |
 | --- | --- | --- | --- |
-| 1 | `workspaceDiff` in the guest, and the host's call for it | Workloads | Nothing |
-| 2 | The supervisor keeps the patch at the end of a workload that started in a commit | Workloads | 1 |
-| 3 | The worker sends the patch, the server stores it, and the end of the start refers to it | Workloads | 2, and parts 2 and 3 of [the split](../workloads/scheduling.md#the-split) |
+| 1 | `workspaceDiff` in the guest, the host's call for it, and the [transfer tunnel](../workloads/vm-control-api.md#tunnels) that the call needs | Workloads | Nothing |
+| 2 | The worker gives the supervisor the ID of the copy's commit, and the supervisor keeps the patch at the end of a workload that started in a commit | Workloads | 1 |
+| 3 | The worker sends the patch, the server stores it, and [the end of the start](../workloads/scheduling.md#the-end-of-a-start) refers to it | Workloads | 2, and parts 2 and 3 of [the split](../workloads/scheduling.md#the-split) |
 | 4 | The agent's result gets the field `patch` with a route, and two new reasons. That's [step 6](../agents/spec/steps.md#steps) of the agent design | Agents | 3, and step 4 of the agent design, which ends the split |
+
+Names, types, and error codes that these pages don't settle are up to the pull request that needs them.
 
 A change to the agents' image follows only if the trial finds a need for one. It doesn't wait for the rows above. No pull request of the workloads layer waits for one of the agents layer. An agent's build runs from start to end after the fourth. Until then, a person can build in a local workload and [take the work out](../../../../manual/guides/workloads/take-work-out.md) by hand.
 
@@ -48,7 +50,7 @@ A change to the agents' image follows only if the trial finds a need for one. It
 
 **[Workspaces without a repository](contents.md#a-workspace-without-a-repository) come right after it** (proposed). An agent can already run without a repository. What's missing is a way to read afterward what it made.
 
-The first part doesn't have to prepare anything for this. Workspaces don't have a record there, and in the spec of a workload, `repository` is optional already. With that spec, the supervisor knows whether to request a patch. Once workspaces have a record, `repository` is [optional there too](contents.md#the-kind-of-a-workspace).
+The first part doesn't have to prepare anything for this. Workspaces don't have a record there, and in the spec of a workload, `repository` is optional already. From that field, the supervisor knows whether to call for a patch, or for an archive of the files because there's no commit to compare with. Once workspaces have a record, `repository` is [optional there too](contents.md#the-kind-of-a-workspace).
 
 | # | Pull request | Layer | Waits for |
 | --- | --- | --- | --- |
@@ -57,7 +59,7 @@ The first part doesn't have to prepare anything for this. Workspaces don't have 
 | 7 | The agent's result gets the field `workspace_files` with a route, and two new reasons. That's [step 10](../agents/spec/steps.md#steps) of the agent design | Agents | 4 and 6 |
 | 8 | A command of `afakt` that unpacks the archive for a person, with a test for each of [its rules](trust.md#unpacking-for-a-person) | Agents | 7 |
 
-The limit of 400 lines holds for these too, and nobody has measured them either.
+The limit of 400 lines holds for these too, and nobody has measured them either. The calls for `/output` and for a person's copies aren't in the table. When somebody builds them, they [leave out the same entries](contents.md#entries-that-stay-out) as the fifth pull request.
 
 ## Compared with other parts
 
@@ -142,7 +144,7 @@ In afakt's first design, workspaces had workflows of their own. These pages keep
 | A local workload's disk for `/workspace`. It starts empty or with a copied commit | On main | The first part builds on it |
 | The patch at the end of a workload | Planned | [First part](#the-first-part) |
 | Workspaces without a repository, and the archive of their files | Planned | Next, [after the first part](#after-the-first-part). It waits for the way that the patch takes to the server |
-| A folder or an archive as the source of a workspace | [Open](contents.md#other-sources) | Later. It waits for the operator's answer |
+| A folder or an archive as the source of a workspace | [Not at first](contents.md#other-sources) | Later. It waits for work that a copy into the workspace doesn't cover |
 | The `/output` archive, `workspaceStatus`, launch trees, commits as patches, and a command that lists [what changed](../../../../../../requirements/command-line-tool/workload-commands/changed-files.yaml) | Planned | Later. The archive waits for declared drafts of the agent design, and launch trees for a second launch |
 | A workspace with an ID and a record that remains after its workload | Planned | Later. It waits for a second workload that needs the same files, such as a [later launch](../agents/spec/later-launches.md) or a resume |
 | The home disk, and its first contents from the image | Planned | Later. It waits for workspaces. A build doesn't need a saved home folder. Its own is on the scratch disk |
@@ -176,13 +178,15 @@ These records belong to this design, and all have the status `draft`.
 - [afakt reads a guest's disk only as bytes](../../../../../../requirements/disks-read-as-bytes.yaml), and never its file system.
 - [The supervisor keeps a patch](../../../../../../requirements/supervisor/patch-at-end.yaml) at the end of a workload that started in a commit (first part).
 - [The supervisor drops a patch](../../../../../../requirements/supervisor/no-part-of-a-patch.yaml) that it doesn't get as a whole (first part).
-- [The worker keeps a patch](../../../../../../requirements/worker/patch-until-stored.yaml) until the server has stored it (first part).
+- [The worker keeps a patch](../../../../../../requirements/worker/patch-until-stored.yaml) until the server has stored it (first part), and later an archive of the files too.
 - [The server gives the patch](../../../../../../requirements/server/patch-after-the-workload.yaml) of an ended launch, also after a `delete` of the workload (first part).
 - [The server goes only by its own record](../../../../../../requirements/server/repository-from-the-record.yaml) for whether a workspace has a repository.
 - [The server refuses a Git operation](../../../../../../requirements/server/no-git-without-repository.yaml) in a workspace without a repository.
 - [The supervisor keeps the files](../../../../../../requirements/supervisor/files-at-end.yaml) of a workspace without a repository at the end of a workload.
 - [The supervisor drops an archive of them](../../../../../../requirements/supervisor/no-part-of-the-files.yaml) that it doesn't get as a whole.
 - [The workload leaves each repository's own folder out](../../../../../../requirements/workload/no-repository-in-archive.yaml) of that archive.
+- [The workload leaves out what afakt refuses to unpack](../../../../../../requirements/workload/only-what-unpacks.yaml) from each archive, and reports the number of those entries.
+- [A copy to a person's computer](../../../../../../requirements/command-line-tool/workload-commands/copy-files-out.yaml) lacks those entries, and the command says so. It's a draft again, because this exception changed its sentence.
 - [afakt unpacks a guest's archive](../../../../../../requirements/unpack-into-a-new-folder.yaml) for a person only into a new folder, and refuses whatever could leave it.
 - [The web UI shows a guest's file](../../../../../../requirements/server/web-files-as-text.yaml) only as text or as a download.
 

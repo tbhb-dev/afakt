@@ -292,6 +292,8 @@ Some calls need another one first:
 
 A call before its prerequisite fails with `workspace_not_ready` or `container_not_running`.
 
+**Until there's a hydration call, `workspaceDiff` and `workspace.archive` don't wait for `workspace.hydrated`.** The supervisor calls one of them after the last main container exits, on today's mounted workspace. If the workload spec has a `repository`, that's `workspaceDiff`, and otherwise `workspace.archive`. No other call has this exception. [The first part of workspaces](../workspaces/contents.md#the-patch-in-the-first-part) needs it, because nothing calls `workspace.hydrate` there.
+
 ### Who may call
 
 Before passing on a request, the proxy checks where it comes from. Callers look the same to the guest.
@@ -392,7 +394,7 @@ Without a repository, the guest only checks and mounts the disks in steps 1 to 3
 | `workspaceStatus` | `{}` | `changed`, `ignored_new_files`, `nested_repositories` (up to 256) | `workspace_not_ready` (`-32003`) |
 | `workspaceDiff` | `tunnel`, `from` (up to 1,024 characters), `stat`, `name_only` | `bytes`, `sha256`, and the last two above | `bad_from` (`-32602`), `workspace_not_ready` (`-32003`) |
 | `writeRunFiles` | `tunnel`, `record_tree` | `bytes`, `sha256`, `tree` | `bad_archive` (`-32602`), `disk_full` (`-32004`), `write_failed` (`-32603`) |
-| `extractChanges` | `tunnel`, `limit` up to 64 MiB | `bytes`, `sha256` | `limit_out_of_range` (`-32602`), `archive_too_large` (`-32004`), `archive_failed` (`-32603`) |
+| `extractChanges` | `tunnel`, `limit` up to 64 MiB | `bytes`, `sha256`, `left_out` | `limit_out_of_range` (`-32602`), `archive_too_large` (`-32004`), `archive_failed` (`-32603`) |
 | `workspace.archive` | `tunnel`, `limit` up to 256 MiB | `bytes`, `sha256`, `repositories` (up to 256), `ignored_files`, `left_out` | `limit_out_of_range` (`-32602`), `archive_too_large` (`-32004`), `workspace_not_ready` (`-32003`), `archive_failed` (`-32603`) |
 | `workspace.export` | `tunnel`, `limit` | `bytes`, `sha256` | `no_export_image` (`-32003`), `image_too_large` (`-32004`) |
 
@@ -405,11 +407,11 @@ Without a repository, the guest only checks and mounts the disks in steps 1 to 3
 - **With `record_tree`,** the guest also records the state of the workspace and returns it as `tree`, for a later comparison of single launches (proposed). [Launch trees](../workspaces/contents.md#launch-trees) has the rules.
 - **Declared scratch volumes remain unchanged.**
 
-**`extractChanges`** only has `/output`, as a compressed tar file. Changes in `/workspace` leave through `workspaceDiff`, or without a repository through `workspace.archive`. The method has no parameter for a Git ref, and the guest refuses one.
+**`extractChanges`** only has `/output`, as a compressed tar file. Changes in `/workspace` leave through `workspaceDiff`, or without a repository through `workspace.archive`. The method has no parameter for a Git ref, and the guest refuses one. `left_out` is the number of entries that [each archive leaves out](../workspaces/contents.md#entries-that-stay-out), such as the `.git` of a clone.
 
 **`workspace.archive`** sends the files in `/workspace` as a tar file with `zstd`, without any `.git`. [The archive of the files](../workspaces/contents.md#the-archive-of-the-files) has what's in it, and the fields of the report. The host counts the bytes, stops at its own limit, and never unpacks them.
 
-**At the end of a workload,** the supervisor calls `extractChanges`, and `workspaceDiff` or `workspace.archive`, after the last container has ended, and `shutdown` after that (proposed). It picks by the server's record and never by the disk, and stores both results without reading them. No call packs a disk for a [suspend](../workspaces/suspend-and-resume.md#suspend), because the worker does that once the virtual machine is gone.
+**At the end of a workload,** the supervisor calls `extractChanges`, and `workspaceDiff` or `workspace.archive`, after the last container has ended, and `shutdown` after that (proposed). It picks by whether the workload spec has a `repository`, and never by the disk. It stores both results without reading them, and the numbers from the answers beside them. After a `stop`, these calls have only [what's left of the stop](lifecycle.md#exit). No call packs a disk for a [suspend](../workspaces/suspend-and-resume.md#suspend), because the worker does that once the virtual machine is gone.
 
 **`workspace.export`** turns the clone of a builder into a workspace image. [The build](../workspaces/contents.md#the-build) has the steps. `limit` is the largest image that the repository may have. A guest that isn't a builder returns `no_export_image`.
 
@@ -641,7 +643,7 @@ Commands for workspace files use these calls (proposed). As the run user, and ne
 | `fs.list` | `path`, `recursive`, `all`, `limit`, `tunnel` | `entries`, `truncated`, `bytes`, `sha256` | 10 min, 1 h |
 | `fs.glob` | `patterns` (1 to 64), `base`, `all`, `limit`, `tunnel` | The same | 10 min, 1 h |
 | `fs.grep` | `pattern`, `paths` (up to 256), `glob`, `ignore_case`, `files_only`, `all`, `limit`, `tunnel` | The same | 10 min, 1 h |
-| `fs.read` | `paths` (1 to 256), `offset`, `length`, `archive`, `limit`, `tunnel` | `files`, `bytes`, `sha256` | 10 min, 1 h |
+| `fs.read` | `paths` (1 to 256), `offset`, `length`, `archive`, `limit`, `tunnel` | `files`, `bytes`, `sha256`, and `left_out` for a tar file | 10 min, 1 h |
 | `fs.write` | `path`, `mode`, `create_parents`, `if_absent`, `archive`, `tunnel` | `files`, `bytes`, `sha256` | 10 min, 1 h |
 | `fs.replace` | `path`, `old`, `new`, `all` | `replacements` | 10 s, 60 s |
 | `fs.move` | `from`, `to`, `overwrite` | `{}` | 60 s, 10 min |
@@ -666,7 +668,7 @@ These checks guard against accidents. The boundary is the virtual machine. In th
 - **Sizes:** a path has up to 4,096 characters, a pattern 1,024 for `fs.glob` and 4,096 for `fs.grep`. `limit` goes up to 100,000 entries. `old` and `new` have 24 KiB together, in UTF-8. The server refuses a request that wouldn't fit into a message, and `afakt` splits long lists of paths.
 - **Lists come through a tunnel** as one JSON object for each line. For `fs.grep`, a line is `{"path": …, "line": …, "text": …}`, with `text` cut at 4 KiB. The pattern has [RE2 syntax](https://github.com/google/re2/wiki/Syntax), which can't become slow. `truncated` says that `limit` cut the list.
 - **`fs.glob` and `fs.grep` follow the `.gitignore` files** of the workspace. `all` includes ignored and hidden files, as it does for `fs.list`.
-- **`fs.read` sends the bytes of one file,** from `offset` and for `length`. With more than one path, or with `archive`, it sends a tar file. On a person's computer, `afakt` unpacks that by [the rules for a guest's archive](../workspaces/trust.md#unpacking-for-a-person).
+- **`fs.read` sends the bytes of one file,** from `offset` and for `length`. With more than one path, or with `archive`, it sends a tar file. That lacks the entries that [each archive leaves out](../workspaces/contents.md#entries-that-stay-out), and `left_out` is their number. On a person's computer, `afakt` unpacks that by [the rules for a guest's archive](../workspaces/trust.md#unpacking-for-a-person).
 - **`fs.write` and `fs.replace`** write a temporary file in the same folder, sync it, and rename it. A reader never sees half a file. Without `all`, `old` must match in one place only.
 - **`fs.write` with `archive`** unpacks a tar file under `path`. The guest refuses absolute paths, `..`, devices, hard links, and symbolic links that lead out.
 - **`fs.move` between `/workspace` and `/output`** copies and then deletes, because a rename can't do that. `fs.link` makes a symbolic link, and stores `target` unchanged.
@@ -690,7 +692,7 @@ These checks guard against accidents. The boundary is the virtual machine. In th
 
 - **The operations are** `status`, `log`, `show`, `diff`, `add`, `commit`, `checkout`, `restore`, `reset`, `branch-list`, `branch-create`, `branch-delete`, `branch-rename`, `merge`, `rebase`, `cherry-pick`, `revert`, `stash`, `fetch`, `format-patch`, and `update-ref`.
 
-- **It only works in a workspace with a repository.** Without one, each operation fails with `no_repository`, before the call goes to the guest. The operations don't include one that makes a repository. `git init` and `git clone` in a shell or by an agent work as in any folder. They change neither the record nor this answer.
+- **It only works in a workspace with a repository.** Without one, each operation fails with `no_repository`, before the call goes to the guest. People see it [with a hyphen](#errors) from the server, as `no-repository`. No operation makes a repository. `git init` and `git clone` in a shell or by an agent work as in any folder. They change neither the record nor this answer.
 
 - **The guest builds the command line.** It puts `--end-of-options` before revisions and `--` before paths, and refuses a revision that starts with `-`. The limit for a commit message in the call is 32 KiB. For a longer message, first put it into a file in `/output` and name that file with `message_path`.
 
@@ -1138,6 +1140,7 @@ Most of them need a hostile guest: a program that completes authentication and t
 | **Transfers** | | |
 | More bytes than the host allows, also for `workspace.archive` and `workspace.export` | The host cancels the call | Not tested |
 | `workspace.hydrate` fails, or its time runs out | The host destroys the virtual machine | Not tested |
+| `extractChanges` and `fs.read` on a folder with a clone and an absolute link | The archive has the other files, and `left_out` is 2 | Not tested |
 
 - **During all these tests,** 99% of the calls need at most twice their normal time plus 1 ms, until the session ends. See [Open questions](#open-questions).
 - **The parts that read messages and frames have fuzz tests.** Before the first release, each runs for an hour without a finding. To date, only one has run, for five minutes.

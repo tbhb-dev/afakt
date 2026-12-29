@@ -98,15 +98,16 @@ The guest makes the archive. The host stores the bytes and only counts them. It 
 
 **No `.git` is in the archive, at any depth.** Its settings can have a program that Git starts at the next `git status`, for example through `core.fsmonitor`. They can also hold a credential in the address of a remote. The working files of the repositories inside are in the archive, and the report lists each repository with its folder and commit.
 
-**The name isn't enough** (proposed). Git also [takes a folder for a repository](../../../../../../constraints/git-repository-by-content.yaml) if it has `HEAD`, `objects`, and `refs`, or `HEAD` and `commondir`. In a trial with Git 2.53.0 and its default settings, `git status` ran the program from the `config` of a folder of the first kind. In one of the second kind, an alias from the settings ran. For that reason, the guest leaves these folders out too, and the rules for unpacking refuse them.
+**The name isn't enough** (proposed). Git also [takes a folder for a repository](../../../../../../constraints/git-repository-by-content.yaml) if it has `HEAD`, `objects`, and `refs`, or `HEAD` and `commondir`. In a trial with Git 2.53.0 and its default settings, `git status` ran the program from the `config` of a folder of the first kind. In one of the second kind, an alias from the settings ran. A folder on a Mac can even have these names in another case: one with `head`, `OBJECTS`, `Refs`, and `CONFIG` counted as a repository there, and its program ran. For that reason, the guest leaves these folders out too, and the rules for unpacking refuse them.
 
 ### Unpacking for a person
 
-[When afakt unpacks an archive from a guest for a person](../../../../../../requirements/unpack-into-a-new-folder.yaml), these rules apply, wherever that happens. That covers the files of a workspace, `/output`, and what `afakt workload fs` copies to the computer. An honest guest already leaves out what they forbid. A hostile one doesn't, so only the check on the person's side counts.
+[When afakt unpacks an archive from a guest for a person](../../../../../../requirements/unpack-into-a-new-folder.yaml), these rules apply, wherever that happens. That covers the files of a workspace, `/output`, and what `afakt workload fs` copies to the computer. An honest guest already [leaves out what they forbid](contents.md#entries-that-stay-out) from each of these archives, and `afakt` prints the number of those entries. A hostile one doesn't, so only the check on the person's side counts.
 
 - **Only into a new, empty folder.** afakt refuses each write that would leave it, also through a link. It also refuses an entry that would replace an earlier one, even if only the case of the names differs (proposed).
-- **Only regular files, folders, and relative links that stay inside.** No hard links, no devices, no absolute paths, and no `..`.
-- **No name that's `.git` on a file system that ignores case.** That includes the other spellings that Git itself refuses for macOS and Windows, such as `git~1` (proposed). No folder that Git takes for a repository by what's in it (proposed).
+- **Only regular files, folders, and relative links that stay inside.** A hard link, a device, or an absolute path ends the unpacking, and so does an entry with a `..` in its name. The target of a relative link may have one, as long as the link stays inside. afakt finds that out by following the link in the finished tree. afakt's own repository has such a link in `LICENSES/`.
+- **No name that's `.git` on a file system that ignores case.** That includes the other spellings that Git itself refuses for macOS and Windows, such as `git~1` (proposed).
+- **No folder that Git takes for a repository by what's in it** (proposed). afakt compares `HEAD`, `objects`, `refs`, and `commondir` without case, on each kind of computer. A link with one of these names counts too. The check looks at the finished tree after the last entry, because a tar file can bring them in any order. It includes the new folder itself.
 - **No owner from the archive, and no `setuid` or `setgid` bit.** Of the permissions, only the one to run a file stays (proposed).
 - **Limits on the number of files and on the unpacked size,** counted while unpacking, and never taken from the archive's own numbers. 500,000 files and 4 GiB (proposed). That's 17 and 11 times what a clone of afakt has.
 - **One bad entry ends it** (proposed). afakt stops, and deletes the new folder. The error has the entry's name, with control characters made visible. No honest guest sends such an entry, so afakt doesn't skip it and go on.
@@ -121,7 +122,7 @@ The guest makes the archive. The host stores the bytes and only counts them. It 
 
 ### Files from elsewhere
 
-Whether a workspace can start from a folder or an archive is [open](contents.md#other-sources). If it ever can, only the guest unpacks that source. The files of another workspace count as hostile there too.
+At first, a workspace [doesn't start from a folder or an archive](contents.md#other-sources). If it ever can, only the guest unpacks that source. The files of another workspace count as hostile there too.
 
 ## Which images a workspace may start from
 
