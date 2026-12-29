@@ -15,6 +15,7 @@ import (
 	"go.tbhb.dev/afakt/internal/cmdutil"
 	"go.tbhb.dev/afakt/internal/cmdutil/service"
 	"go.tbhb.dev/afakt/internal/domain/secret"
+	"go.tbhb.dev/afakt/internal/domain/worker"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
@@ -76,7 +77,7 @@ type (
 	WorkerRemoval   = serverv1.WorkerRemoval
 )
 
-// ServerWorkers shows and removes the workers that the running server knows.
+// ServerWorkers shows, changes and removes the workers that the running server knows.
 type ServerWorkers interface {
 	// Workers returns the workers that nobody has removed, by name.
 	Workers(ctx context.Context) ([]Worker, error)
@@ -85,6 +86,10 @@ type ServerWorkers interface {
 	// DeleteWorker removes the worker with this ID, unless its tag has changed. With
 	// force, the server marks its workloads as lost.
 	DeleteWorker(ctx context.Context, id, tag string, force bool) (WorkerRemoval, error)
+	// LabelWorker changes the labels that people set, unless the tag has changed.
+	LabelWorker(ctx context.Context, id, tag string, changes []worker.LabelChange) (Worker, error)
+	// CordonWorker closes it to new workloads or opens it, unless the tag has changed.
+	CordonWorker(ctx context.Context, id, tag string, unschedulable bool) (Worker, error)
 }
 
 // ServerLLMProfiles manages the LLM profiles of the running server.

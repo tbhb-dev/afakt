@@ -35,6 +35,7 @@ go_library(
         "stops.go",
         "store.go",
         "worker.go",
+        "workerchange.go",
         "workerread.go",
         "workloads.go",
     ],

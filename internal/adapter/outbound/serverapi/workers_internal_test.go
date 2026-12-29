@@ -24,7 +24,7 @@ const (
 )
 
 // standIn answers each request with the next of its answers, and keeps the method, the
-// path and If-Match of each.
+// path, If-Match and the body of each.
 type standIn struct {
 	answers []response
 	asked   []string
@@ -50,9 +50,10 @@ func (s *standIn) serve(t *testing.T) *Client {
 			return
 		}
 
-		_, _ = io.Copy(io.Discard, request.Body)
-		s.asked = append(s.asked, strings.TrimSpace(request.Method+" "+request.RequestURI+" "+
-			request.Header.Get("If-Match")))
+		body, _ := io.ReadAll(request.Body)
+		s.asked = append(s.asked, strings.TrimSpace(strings.Join([]string{
+			request.Method, request.RequestURI, request.Header.Get("If-Match"), string(body),
+		}, " ")))
 
 		next := s.answers[0]
 		s.answers = s.answers[1:]
@@ -197,4 +198,46 @@ func TestDeleteWorkerWithWorkloads(t *testing.T) {
 	}
 
 	requireCode(t, err, "worker-has-workloads: Said.", "")
+}
+
+// A change of labels goes out with the tag, as a patch that keeps an empty value and
+// gives a removal none.
+func TestLabelWorker(t *testing.T) {
+	t.Parallel()
+
+	stand := &standIn{[]response{{200, "", attic}}, nil}
+
+	changed, err := stand.serve(t).LabelWorker(t.Context(), workerID, workerTag,
+		[]worker.LabelChange{
+			{Op: worker.LabelAdd, Key: "network", Value: ""},
+			{Op: worker.LabelRemove, Key: "room", Value: ""},
+		})
+	requireOK(t, err)
+
+	want := []string{"PATCH /api/v1/workers/" + workerID + " " + workerTag +
+		` [{"op":"add","path":"/labels/network","value":""},{"op":"remove","path":"/labels/room"}]`}
+	if changed.Name != "attic" || !slices.Equal(stand.asked, want) {
+		t.Errorf("got %+v after %q", changed, stand.asked)
+	}
+}
+
+// Closing and opening a worker send the tag and no body.
+func TestCordonWorker(t *testing.T) {
+	t.Parallel()
+
+	stand := &standIn{[]response{{200, "", attic}, {200, "", attic}}, nil}
+	client := stand.serve(t)
+
+	for _, closed := range []bool{true, false} {
+		_, err := client.CordonWorker(t.Context(), workerID, workerTag, closed)
+		requireOK(t, err)
+	}
+
+	want := []string{
+		"POST /api/v1/workers/" + workerID + "/cordon " + workerTag,
+		"POST /api/v1/workers/" + workerID + "/uncordon " + workerTag,
+	}
+	if !slices.Equal(stand.asked, want) {
+		t.Errorf("asked %q, want %q", stand.asked, want)
+	}
 }

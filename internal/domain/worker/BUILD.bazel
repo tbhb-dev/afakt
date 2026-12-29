@@ -11,6 +11,7 @@ go_library(
     srcs = [
         "answer.go",
         "claim.go",
+        "labels.go",
         "preparation.go",
         "record.go",
         "refusal.go",
@@ -29,6 +30,7 @@ go_test(
     name = "worker_test",
     srcs = [
         "answer_test.go",
+        "labels_test.go",
         "record_test.go",
         "refusal_test.go",
         "result_test.go",

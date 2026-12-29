@@ -954,7 +954,7 @@ func TestRemovedWorkerReport(t *testing.T) {
 
 	// The first report has registered the worker once the API has it.
 	tag := awaitTag(ctx, t, api, route)
-	_, status := workerExchange(ctx, t, api, http.MethodDelete, route, tag)
+	_, status := workerExchange(ctx, t, api, http.MethodDelete, route, tag, "")
 
 	select {
 	case body := <-answered:
@@ -1019,7 +1019,7 @@ func awaitTag(ctx context.Context, t *testing.T, api http.RoundTripper, path str
 
 	var tag string
 	for tag == "" && ctx.Err() == nil {
-		tag, _ = workerExchange(ctx, t, api, http.MethodGet, path, "")
+		tag, _ = workerExchange(ctx, t, api, http.MethodGet, path, "", "")
 	}
 
 	return tag

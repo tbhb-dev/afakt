@@ -163,6 +163,13 @@ var secretProblems = []struct {
 		"still has workloads on this worker, so it removed nothing"},
 	{errNoWorkerTag, http.StatusPreconditionRequired, "precondition-required", "If-Match " +
 		"needs the ETag from a read of the worker"},
+	{worker.ErrInvalidLabel, http.StatusBadRequest, badRequest, "a label has a key such as " +
+		"network and a value of letters, digits, _, . and -, and os, architecture and " +
+		"hypervisor belong to the worker"},
+	{worker.ErrNoLabel, http.StatusBadRequest, badRequest, "the worker lacks a label that " +
+		"the request replaces or removes"},
+	{worker.ErrTooManyLabels, http.StatusBadRequest, badRequest, "a worker has 64 labels " +
+		"from people at most"},
 	{errNoWorkers, unavailable, "workers-unavailable", "this server holds no lock on its " +
 		"database, so it has no workers. Behind a connection pooler, start it with " +
 		"--postgres-direct-url"},

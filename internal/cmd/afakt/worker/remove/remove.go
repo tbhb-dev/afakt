@@ -20,8 +20,8 @@ import (
 )
 
 // anew says what a removal means for a worker that isn't gone after all.
-const anew = "A worker that still runs registers again, with a new ID and without the " +
-	"labels that people gave it."
+const anew = "A worker that still runs registers again, with a new ID and without its " +
+	"cordon and the labels that people gave it."
 
 // Options is one request to remove a worker.
 type Options struct {

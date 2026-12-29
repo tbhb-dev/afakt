@@ -87,63 +87,40 @@ func provision(ctx context.Context, dir string, plan boot, from source) error {
 	return keepRefs(dir)
 }
 
-// fillCache fetches the images and makes the image's disk. No cleanup runs until
-// the workload's folder says what it uses. A failure of one of the two is a
-// [workload.ErrImage], unless ctx has ended: then a worker stopped or somebody
-// canceled.
+// fillCache prepares the images of a launch, and records in the workload directory dir
+// what it uses. No cleanup runs until the folder says so.
 func (plan boot) fillCache(ctx context.Context, dir string, from source) error {
-	if plan.Cache != "" {
-		held, err := imagecache.Use(ctx, plan.Cache)
-		if err != nil {
-			return fmt.Errorf("image cache: %w", err)
-		}
-		defer func() { _ = held.Unlock() }()
-	}
-
-	err := prepareAssets(ctx, dir, plan, from)
-	if err == nil {
-		// Report an incomplete folder or an unfit image here, before a VM boots.
-		err = plan.makeImage(ctx, dir)
-	}
-
-	if err != nil && ctx.Err() == nil {
-		return imageError{err}
-	}
-
-	return err
+	return plan.prepare(ctx, dir, from, plan.recording(dir))
 }
 
-// imageError reads as its cause, and is a [workload.ErrImage] too.
-type imageError struct{ error }
+// imageDisk makes the disk of the image whose layout is in dir, unless the cache has
+// it. It also returns the folder of the files that a boot reads. A reference with a
+// digest takes that manifest from the image's layout.
+func (plan boot) imageDisk(ctx context.Context, dir string) (string, imagedisk.Image, error) {
+	var image imagedisk.Image
 
-func (e imageError) Unwrap() []error { return []error{e.error, workload.ErrImage} }
-
-// makeImage makes the disk of the workload's image, unless the cache has it, and
-// records it in the workload directory dir. A reference with a digest takes that
-// manifest from the image's layout.
-func (plan boot) makeImage(ctx context.Context, dir string) error {
 	ready, err := plan.finished(dir)
 	if err == nil {
 		err = checkScratch(filepath.Join(ready.Templates, scratchDisk))
 	}
 
 	if err != nil {
-		return err
+		return "", image, err
 	}
 
 	folder, err := filepath.Abs(filepath.Join(cmp.Or(plan.Cache, dir), "images"))
 	if err != nil {
-		return errors.Join(err)
+		return "", image, errors.Join(err)
 	}
 
 	cache, err := imagedisk.Open(folder)
 	if err != nil {
-		return fmt.Errorf("image disks: %w", err)
+		return "", image, fmt.Errorf("image disks: %w", err)
 	}
 
 	_, sum, _ := strings.Cut(ready.Spec.ImageRef, "@")
 
-	image, err := cache.Image(
+	image, err = cache.Image(
 		ctx, filepath.Join(ready.Assets, "oci"), runtime.GOARCH, digest.Digest(sum),
 	)
 	if err == nil {
@@ -151,19 +128,27 @@ func (plan boot) makeImage(ctx context.Context, dir string) error {
 	}
 
 	if err != nil {
-		return fmt.Errorf("image %s: %w", ready.Spec.ImageRef, err)
+		return "", image, fmt.Errorf("image %s: %w", ready.Spec.ImageRef, err)
 	}
 
-	data, err := json.Marshal(image)
-	if err == nil && plan.Cache != "" {
-		err = plan.recordUses(dir, ready.Assets, image.Disk)
-	}
+	return ready.Assets, image, nil
+}
 
-	if err != nil {
-		return errors.Join(err)
-	}
+// recording records in the workload directory dir what its supervisor reads of the image,
+// and what the workload uses of the cache.
+func (plan boot) recording(dir string) taker {
+	return func(assets string, image imagedisk.Image) error {
+		data, err := json.Marshal(image)
+		if err == nil && plan.Cache != "" {
+			err = plan.recordUses(dir, assets, image.Disk)
+		}
 
-	return errors.Join(os.WriteFile(filepath.Join(dir, imageSettings), data, privateFile))
+		if err != nil {
+			return errors.Join(err)
+		}
+
+		return errors.Join(os.WriteFile(filepath.Join(dir, imageSettings), data, privateFile))
+	}
 }
 
 var (

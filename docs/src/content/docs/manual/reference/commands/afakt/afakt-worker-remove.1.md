@@ -36,7 +36,7 @@ Removes a worker from the [server](afakt-server-start.1.md#description) on this 
 
 If the server still has [workloads](../../../explanation/workloads/index.md) on the worker, the command lists them and doesn't remove anything, unless you give `--force`. Their disks are on that computer. An `exited` workload counts too, and a `terminated` or `lost` one doesn't. The list has each workload's ID, name, and state. It stops after 50 of them, and then gives the total.
 
-A worker that still runs registers again, with a new ID and without the labels that people gave it.
+A worker that still runs registers again, with a new ID. It loses its [cordon](afakt-worker-cordon.1.md) and the [labels](afakt-worker-label.1.md) that people gave it.
 
 If you want to get rid of a computer, stop its worker first. An agent launch that runs on the worker goes on after the removal, and you don't get a prompt to confirm either form of the command.
 

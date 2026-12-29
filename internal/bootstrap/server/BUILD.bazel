@@ -49,6 +49,7 @@ go_library(
         "//internal/driver/signals",
         "//internal/driver/sockets",
         "//internal/support/faults",
+        "//internal/support/health",
     ],
 )
 
@@ -108,6 +109,7 @@ go_test(
         "//internal/domain/workload",
         "//internal/driver/service",
         "//internal/support/faults",
+        "//internal/support/health",
         "//internal/support/idbytes",
         "//vendor/go.temporal.io/sdk/client",
         "//vendor/go.temporal.io/sdk/worker",
