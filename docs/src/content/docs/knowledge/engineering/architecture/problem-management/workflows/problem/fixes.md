@@ -37,7 +37,7 @@ This page says what follows in the [problem workflow](index.md) once somebody kn
 
 ### Open fixes
 
-**A problem can't be over while a fix for one of its causes is open.** Only the causes in the newest approved explanation count. Otherwise, somebody would work on a problem that everybody has agreed to live with. `EndProblem` refuses it, and names the items. As soon as they're `done` or `dropped`, the end goes on by itself. A duplicate can end at once, because its fixes move.
+**A problem can't be over while a fix for one of its causes is open.** Only the causes in the newest approved explanation count. Otherwise, somebody would work on a problem that everybody has agreed to live with. `EndProblem` refuses it, and names the items. As soon as they're `done` or `dropped`, the end goes on by itself. A duplicate can end at once, because its fixes move. If the older problem is `accepted`, they don't open it, and go on like any other item (proposed).
 
 A cause can be missing from the newest approved explanation while its fix is still open. That fix goes on like any other item, and the problem can end without it.
 

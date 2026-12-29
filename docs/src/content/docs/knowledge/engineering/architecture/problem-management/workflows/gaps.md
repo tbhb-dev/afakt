@@ -24,7 +24,7 @@ The workflows need more than the [problem model](../index.md) has today. Each is
 
 | Gap | Proposal |
 | --- | --- |
-| When do two failures look the same? | They have the same product and kind, and the same name of what failed. That's the alarm or the check of the environment for an incident, the test for a check, and the kind of work with the reason for a launch or a merge. Time and place don't count. Together, these three are the key of a failure |
+| When do two failures look the same? | They have the same product and kind, and the same name of what failed. For an incident, that's the alarm or the check of the environment that opened it, even if others join. It's the test for a check, and the kind of work with the reason for a launch or a merge. Time and place don't count. Together, these three are the key of a failure |
 | How does afakt keep the logs and measurements of a failure, for how long, and how do secrets come out of them? | That's left to a design of its own, later. Until then, an investigation gets [what's still there](problem/investigation.md#the-start-of-an-investigation) |
 | May an investigation say more than the causes? | Yes. There are [three more results](problem/investigation.md#results-of-an-investigation), such as an older problem with the same cause |
 | Can one case lead to one investigation after another? | No. A [reason counts once](problem/investigation.md#the-start-of-an-investigation) |
@@ -33,7 +33,7 @@ The workflows need more than the [problem model](../index.md) has today. Each is
 | Who sets the severity? | A program, from the cases. An agent can raise it. To lower it takes the operator. Otherwise, an agent could lower it to [accept the problem itself](problem/fixes.md#acceptance) |
 | Does a severe problem end after 90 days without a case? | Not by itself. With a severity of 3 or 4, the operator [gets a question](problem/index.md#moves), because `dropped` would otherwise be a way around their yes |
 | Does an acceptance hold if the severity rises to 3 or 4? | No. The problem opens again, and the operator [gets a question](problem/fixes.md#acceptance). Otherwise, a severe problem could stay accepted with only an agent's yes |
-| Can a problem be over [while a fix is open](problem/fixes.md#open-fixes)? | Not while the fix is for a cause in the newest approved explanation. A duplicate can, because its fixes move |
+| Can a problem be over [while a fix is open](problem/fixes.md#open-fixes)? | Not while the fix is for a cause in the newest approved explanation. A duplicate can, because its fixes move. If the older problem is `accepted`, they don't open it |
 
 ### Gaps in work management
 
