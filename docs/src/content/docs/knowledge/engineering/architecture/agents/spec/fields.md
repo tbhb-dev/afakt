@@ -86,7 +86,7 @@ The routes are on the server's Unix socket, for the same caller as the routes fo
 
 | Route | Body | Answer |
 | --- | --- | --- |
-| `POST /api/v1/agents` | The agent spec | `202` with `agentId` and `launchID`, and `Location` of the launch |
+| `POST /api/v1/agents` | The agent spec | `202` with `agentID` and `launchID`, and `Location` of the launch |
 | `POST /api/v1/agents/{id}/stop` | None | `204`, also when no launch is open |
 | `GET /api/v1/agents/{id}` | | The spec as sent, and with every default filled in. Also the entry of its newest launch |
 | `GET /api/v1/agents/{id}/launches` | | The agent's launches, the newest first |

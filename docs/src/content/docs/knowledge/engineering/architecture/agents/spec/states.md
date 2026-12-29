@@ -65,7 +65,7 @@ Some reasons of today's launches go: `workload-not-removed`, `activity-not-start
 
 | Field | Value |
 | --- | --- |
-| `agentId`, `launchID` | The IDs |
+| `agentID`, `launchID` | The IDs |
 | `harness`, `mode`, `llmProfile` | What this launch runs with |
 | `worker`, `workloadID` | Empty until there is one |
 | `createdAt`, `startedAt`, `endedAt` | Times in UTC. Each one is missing until it happens |
