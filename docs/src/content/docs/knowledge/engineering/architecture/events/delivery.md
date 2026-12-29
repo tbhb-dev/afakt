@@ -82,7 +82,7 @@ A webhook has no change in afakt's database yet, so it doesn't use the outbox. T
 
 **The position comes before the loading.** For a new page, and with each `reset`, the server first gives the newest position in the stream. The browser then loads its records, and asks for all events after that position. In the other order, it would miss a change during the loading.
 
-**In embedded mode, every start of the server leads to a `reset`.** The position includes the run of the server that it's from. NATS [confirms a message before it's on disk](../../../../../../constraints/nats-confirms-before-disk.yaml), so the last events can be missing after a power cut, and NATS gives their numbers to new ones. A browser that relied on the number alone would miss some. Loading everything once after a restart takes a moment, and afakt doesn't have to write each event to disk before it goes on.
+**In embedded mode, every start of the server leads to a `reset`.** The built-in NATS [syncs each message to disk before it confirms it](../../../../../../constraints/nats-confirms-before-disk.yaml). The position still includes the run of the server that it's from, so a browser with a position from an earlier run loads everything again, even if the stream has all the events it missed.
 
 ## Access
 
