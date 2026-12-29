@@ -41,7 +41,7 @@ In the first build, an agent has one launch. This page is the plan for more of t
 
 ## Home folder
 
-**Each launch starts with a home folder that's new from the image.** Otherwise, an agent could leave a hook there for its next launch. What a new launch keeps besides the workspace and `/output` depends on `carry_over`. Every level includes the one before:
+**Each launch starts with a home folder that's new from the image.** Otherwise, an agent could leave a hook there for its next launch. What a new launch keeps besides the workspace and `/output` depends on `carry_over`, where `session` includes `memory`:
 
 | `carry_over` | What the new launch gets |
 | --- | --- |
@@ -56,11 +56,13 @@ In the first build, an agent has one launch. This page is the plan for more of t
 
 ## Settings in the workspace
 
-A launch can write `.claude/settings.json`, `.mcp.json`, or `.codex/config.toml` into the workspace. Claude Code and Codex start a program that such a file names, as a trial with their current versions showed. In the next launch, the harness would obey these files as if they came from the repository. With `repository_settings` as `text` or `none`, it ignores them. An agent that takes over the workspace of another one, such as a reviewer, has to use one of those.
+A launch can write `.claude/settings.json`, `.mcp.json`, or `.codex/config.toml` into the workspace. Does the next harness obey them? Yes: a trial with the current versions of Claude Code and Codex showed that they start a program that such a file names, as if it came from the repository.
+
+With `repository_settings` as `text` or `none`, the harness ignores these files. An agent that takes over the workspace of another one, such as a reviewer, has to use one of those.
 
 ## Trials
 
-All of these run in a workload, with the harnesses of the image:
+These trials run in a workload, with the harnesses of the image:
 
 - **A lost machine.** For each harness, end the virtual machine in the middle of a turn, and load the conversation in a new one from nothing but the saved files. An earlier trial restored a whole home folder after a clean stop, which is easier.
 - **A moved workspace.** Does a new workload see uncommitted changes?
