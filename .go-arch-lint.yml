@@ -763,7 +763,7 @@ deps:
     anyProjectDeps: false
     mayDependOn: [app_watchdog, driver_service, out_serverprocess, out_watchdogrecord,  # Only a test runs the watchdog.
                   domain_llm, domain_llmprofile, domain_network, domain_ownership, domain_secret,
-                  domain_agent, domain_workload,
+                  domain_agent, domain_workload, app_agent,
                   app_llmgateway, app_llmprofiles, app_ownership, app_secrets, config, s_idbytes,
                   in_httpapi, in_web, in_webhook,
                   out_temporalserver, out_sqlite, out_postgres,
@@ -772,7 +772,7 @@ deps:
                   out_secretprovider_claudecode,
                   out_secretprovider_codexlogin, out_secretprovider_githubpackages,
                   in_supervisorlink, out_llmupstream, out_llmupstreamtest, out_egress, out_llmlink, out_stackdump,
-                  in_llmproxy, s_faults,
+                  in_llmproxy, s_faults, out_gitbundle,
                   out_serverfiles, out_records, driver_signals, driver_sockets_host]
     canUse: [temporal_client, rapid]  # Only tests use them: the client is for TestLaunchHistory.
   boot_releasesigner: {mayDependOn: [out_releaselist]}

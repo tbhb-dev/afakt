@@ -489,6 +489,7 @@ CONTROL_CODE = [
     "//internal/driver/sockets:repo_files",
     "//internal/adapter/supervisor/guesttest:repo_files",
     "//internal/adapter/supervisor:repo_files",
+    "//internal/app/agent:repo_files",
     "//internal/app/llmgateway:repo_files",
     "//internal/app/secrets:repo_files",
     "//internal/app/supervisor:repo_files",

@@ -56,7 +56,7 @@ The guest agent makes the folders on these two disks when it first mounts them. 
 
 **An empty workspace is the base case.** A launch without a repository works from start to end, and none of its steps needs Git. The [patch](#the-patch) then compares with Git's empty tree, so it lists each file that the work made.
 
-**The copy of a local repository** has the files of one commit, as a new commit without a parent. [Only the checked-out commit](../../security/controls/only-the-checked-out-commit.md) describes what it leaves out.
+**The copy of a local repository** has the files of one commit, as a new commit without a parent. [Only the chosen commit](../../security/controls/only-the-checked-out-commit.md) describes what it leaves out.
 
 ## Workspace images
 

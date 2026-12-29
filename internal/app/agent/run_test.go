@@ -6,6 +6,7 @@ package agent_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"slices"
@@ -146,8 +147,9 @@ func TestRunnerCapture(t *testing.T) {
 		}}
 		result := runner.Launch(ctx, launch("go"))
 		// The reason of a failed start goes to the log. The word below has none of it.
-		unstarted := end.code < 0 && errors.Is(end.err, workload.ErrNotStarted)
-		if strings.Contains(log.String(), workload.ErrNotStarted.Error()) != unstarted {
+		unstarted := errors.Is(end.err, workload.ErrNotStarted) ||
+			errors.Is(end.err, workload.ErrNotCheckedOut)
+		if strings.Contains(log.String(), fmt.Sprint(end.err)) != unstarted {
 			trial.Fatalf("log of %v: %q", end.err, log.String())
 		}
 
