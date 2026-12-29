@@ -94,6 +94,7 @@ func checkDeadline(t *testing.T, deps factory.Factory, input io.Reader, interrup
 	defer cancel()
 
 	want := 5 * time.Second
+
 	if interrupt {
 		cancel()
 
