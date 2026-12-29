@@ -48,7 +48,7 @@ A launch request embeds a workload spec, as a Kubernetes Job embeds the template
 }
 ```
 
-- **`workload` is the same spec as for any other workload.** A caller can leave it out. The agents layer fills in the rest from the agent profile, such as the type, the user, and the security settings.
+- **`workload` is the same spec as for any other workload.** A caller can leave it out. The agents layer fills in the rest from the agent profile, such as the user and the security settings. A selector from the profile adds to the caller's.
 - **A caller can't set what the profile decides.** The first version accepts only the fields in this example, and refuses every other field of `workload`.
 - **Another try is a new launch.** The `backoffLimit` of a Job has no counterpart here.
 
@@ -64,35 +64,48 @@ A launch request embeds a workload spec, as a Kubernetes Job embeds the template
 
 | Program | Runs in Temporal |
 | --- | --- |
-| `afakt-server`, on a task queue of its own | The workflows that don't run a workload themselves, with their activities. That includes the factory's workflows, scheduled work, and the agent dispatcher |
-| `afakt-worker`, on the task queue of its computer | The workflows that run a workload on this computer, with their activities. For an agent, that's the agent launcher. A workload without an agent has a workflow of its own |
+| `afakt-server`, on a task queue of its own | The agent dispatcher, the workload dispatcher, and every other workflow that doesn't run a workload itself, such as the factory's workflows and scheduled work |
+| `afakt-worker`, on the task queue of its computer | Only the workload runner |
 
-**An `afakt-worker` serves workloads.** An agent launch is something that runs on top of one, so the list, the claim, and the room on the worker are the same whether there's an agent inside or not. Waiting always happens in the server. Until the scheduler has picked one, there's no worker.
+**An `afakt-worker` serves workloads,** and doesn't know whether there's an agent in one. Waiting always happens in the server. Until the scheduler has picked one, there's no worker.
 
 Although the server's part is a Temporal worker, it isn't an [`afakt-worker`](../../terms/afakt-worker.md). It never boots a virtual machine, and doesn't register or count as a place for workloads.
+
+## A launch on top of a workload
+
+| Agents layer (server) | Workloads layer (server and worker) |
+| --- | --- |
+| Checks the [work key](../../terms/work-key.md), the model account, and the agent profile | Checks that a registered worker could ever run the spec |
+| Writes the spec, with the command of the harness and the LLM profile. The launch's `time_limit` becomes `active_deadline` | Applies the spec without knowing the reason for it |
+| Supplies the prompt as standard input, and the files for [the run's folders](../../engineering/architecture/agents/execution.md#the-runs-folders) | Passes both on as bytes |
+| Reads the output with the adapter of the harness | Stores the output as bytes, and sends it to the server |
+| Decides the launch's outcome | Says how the workload ended |
+
+**The launch points to its workload, and nothing points back.** To read the output or stop the workload, the agents layer uses the [operations that every launcher has](launchers.md).
+
+On `main`, `RunHarness` does both sides on the worker. With the split, a new harness doesn't need a new worker, as [agent execution](../../engineering/architecture/agents/execution.md#workers-on-linux) already requires.
 
 ## The call
 
 `ExecuteAgentLaunch` starts the [agent dispatcher](../../terms/agent-dispatcher.md) as a child workflow. From there, everything is the same as for a request through the API:
 
-1. **Check:** the dispatcher's first activity accepts or refuses the request, with the function that the API uses too. If no worker could ever run it, the launch ends as `refused` with `no-worker-fits`.
-2. **Wait:** it waits in the same list, in the same order.
-3. **Start:** on the chosen worker, it starts the launcher as a child workflow of its own.
-4. **Return:** the dispatcher ends after the launcher, and its caller gets the result from it. That doesn't depend on an event.
+1. **Check:** the first activity accepts or refuses the request, with the function that the API uses too. If the workloads layer says `no-worker-fits`, the launch ends as `refused` with that reason.
+2. **Run:** the agent dispatcher calls [`ExecuteWorkload`](launchers.md#one-call-for-a-workflow) with the spec, which starts the workload dispatcher as a child workflow. The workload waits in the same list as all others, and the launch shows as `queued` until it has a place.
+3. **Return:** after the workload's end, the agent dispatcher makes the launch's result from its output. It stores the result and returns it, which doesn't depend on an event.
 
 The result has the ID of the launch and its outcome with the reason. It refers to the patch and the drafts. Prompts, inputs, and drafts stay in the object store, because Temporal limits the size of what a workflow passes on. The calling workflow checks a draft before it uses it.
 
-**The same call never starts two agents.** The ID of the dispatcher comes from the calling workflow, the name of the step, and the number of the try. If Temporal repeats something after a restart, it finds the launch that's already there. A [work key](../../terms/work-key.md) covers the other case, in which two callers want the same work.
+**The same call never starts two agents.** The ID of the agent dispatcher comes from the calling workflow, the name of the step, and the number of the try. If Temporal repeats something after a restart, it finds the launch that's already there. A [work key](../../terms/work-key.md) covers the other case, in which two callers want the same work.
 
 ## Failures
 
 | What happens | What the calling workflow gets or does |
 | --- | --- |
 | The agent fails, or runs out of time | A result with that outcome, and not an error. The code of the workflow says whether to try again, and that's a new launch with the next number |
-| The dispatcher refuses the request | A result with `refused` and the reason |
+| The agent dispatcher refuses the request | A result with `refused` and the reason |
 | Somebody stops the launch | A result with `cancelled` |
 | The worker stops reporting after the claim | The call keeps waiting, and the launch shows as unreachable. Only a person can end it. No time limit of the calling workflow starts a second agent meanwhile |
-| Somebody cancels the calling workflow | Its launch stops too. If it still waits, it leaves the list. If it runs, the worker stops the workload and cleans up, and the calling workflow ends after that |
+| Somebody cancels the calling workflow | Its launch stops too. If it still waits, it leaves the list. If it runs, the agent dispatcher cancels the workload dispatcher, and the worker stops the workload and cleans up. The calling workflow ends after that |
 | The calling workflow ends in another way, for example with an error | The launch goes on, and people can still read its result (proposed). Otherwise, an agent could lose hours of work because of a mistake in a workflow |
 | The server restarts | The workflows go on where they were. The agent didn't notice |
 
@@ -100,4 +113,4 @@ A calling workflow with a long history has to wait for its open launches before 
 
 ## Why not one long activity
 
-An activity could send the request to the API and wait for the end. But the dispatcher already follows the launch. The activity would only be a second observer, and it needs a heartbeat and a time limit for that. It also needs code of its own to cancel the launch. If it timed out, the agent could still be running, and a second try could start another one.
+An activity could send the request to the API and wait for the end. But the agent dispatcher already follows the launch. The activity would only be a second observer. For that, it needs a heartbeat, a time limit, and code of its own to cancel the launch. If it timed out, the agent could still be running, and a second try could start another one.

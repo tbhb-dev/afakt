@@ -28,15 +28,16 @@ sidebar: {label: Overview, order: 0}
 2. **A worker is an object like a Kubernetes node.** It reports what it has, and people give it labels or close it to new workloads.
 3. **The server refuses a request that no registered worker could ever run.** That includes workers that are off at the moment. The error says what's missing.
 4. **One scheduler in the server places everything else.** It goes through the waiting workloads by priority and age. Of the workers that fit, it picks the best one for each workload, and reserves room there.
-5. **Temporal carries the work.** Each request is a workflow that waits for its place. Then the job goes to the task queue of the chosen worker.
-6. **Workflows start agents in the same way as the API.** For a workflow, a launch is one call that returns the result.
-7. **A started workload never moves,** and nothing stops it to make room for another.
+5. **Temporal carries the work.** For each workload, a workflow in the server waits for the place: the workload dispatcher. Then it starts a second workflow on the task queue of the chosen worker.
+6. **Agent launches depend on workloads, never the other way.** An agent dispatcher turns a launch into a workload spec and starts the workload dispatcher with it. The workloads layer has no field that says whether there's an agent.
+7. **Workflows start agents in the same way as the API.** For a workflow, a launch is one call that returns the result.
+8. **A started workload never moves,** and nothing stops it to make room for another.
 
 **What `main` does today:** `POST /api/v1/agent-launch-requests` requires the field `worker`, and the launch goes to the task queue `agents/NAME`. If that worker is busy, the launch waits even when another one is free. This proposal removes the field.
 
 ## The parts
 
-![A caller sends a request to the API server, which refuses it if no worker could ever run it. Otherwise it starts a dispatcher workflow. Another workflow can start the dispatcher too, and gets the result back. The dispatcher adds the workload to the waiting list. Workers report what they have to the server. From the list and the reports, the scheduler writes a reservation. After that, the dispatcher starts the launcher workflow on the chosen worker's task queue. Before the worker boots the workload, it claims the reservation.](./placement.d2)
+![A caller sends a request to the API server, which refuses it if no worker could ever run it. Otherwise it starts the workload dispatcher. For an agent launch, the agent dispatcher comes first and starts the workload dispatcher as a child. Another workflow can start the agent dispatcher too, and gets the result back. Next, the workload dispatcher adds the workload to the waiting list. Workers report what they have to the server. From the list and the reports, the scheduler writes a reservation. After that, the workload dispatcher starts the workload runner on the chosen worker's task queue. Before the worker boots the workload, it claims the reservation.](./placement.d2)
 
 | Part | What it does | State |
 | --- | --- | --- |
@@ -44,15 +45,21 @@ sidebar: {label: Overview, order: 0}
 | Check of a request | Compares the needs with every registered worker | New |
 | Waiting list and reservations | Say what waits, since when, and which worker has room reserved for what | New |
 | Scheduler | Picks a worker for each waiting workload | New |
-| Temporal worker in the server | Runs every workflow that doesn't have to be on a worker's computer, such as the dispatcher | New |
-| Agent dispatcher | Waits for the place and starts the launcher. At the end, it returns the result | Designed in [agent execution](../../engineering/architecture/agents/execution.md#launches-in-the-servers-database), not built |
-| Agent launcher | Runs the harness on the worker | On `main` |
+| Temporal worker in the server | Runs every workflow that doesn't have to be on a worker's computer, such as the two dispatchers | New |
+| Workload dispatcher | Waits for the workload's place, and starts the workload runner there. At the end, it says how the workload ended | New |
+| Workload runner | Boots the workload on the worker, and cleans up after its end | New. On `main`, `RunHarness` does this and also knows the harness |
+| Agent dispatcher | Checks a launch, and makes a workload spec from it. From the workload's end and output, it makes the launch's result | Designed in [agent execution](../../engineering/architecture/agents/execution.md#launches-in-the-servers-database), not built |
 
-The list of workers, the reservations, and the scheduler belong to the workloads layer. None of them has a field for an agent. The agents layer passes on only a workload's priority, and holds it back if necessary, for example when a model account is at its limit.
+The [agent launcher](../../terms/agent-launcher.md) goes. The workload runner and the agent dispatcher share its work.
+
+**[Calls go down, and never up](../../engineering/architecture/agents/index.md#layers).** The agent dispatcher is the one part here that belongs to the agents layer. All others belong to the workloads layer, which doesn't import code for agents or have fields for them.
+
+The workloads layer offers [every operation that a launcher needs](launchers.md), and agent launches use only those. For example, any caller can hold a waiting workload back and release it later, like a [scheduling gate](https://kubernetes.io/docs/concepts/scheduling-eviction/pod-scheduling-readiness/) of a pod. Kubernetes only allows new gates when somebody creates the pod, but a hold can also come while the workload waits. The agents layer does that when a model account is at its limit. The workload keeps its age meanwhile.
 
 ## Pages
 
 - [From a request to a worker](placement.md) follows a request from its needs to the claim, and covers failures of each part.
+- [What workloads offer to launchers](launchers.md) lists the operations for agent launches and everything else on top of workloads.
 - [Launches from workflows](launches.md) shows how a workflow starts an agent, and which program runs which workflow.
 - [Order of work and alternatives](steps.md) has the steps with their tests, the texts that change, and the options set aside.
 

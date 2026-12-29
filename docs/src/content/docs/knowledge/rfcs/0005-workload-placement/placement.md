@@ -29,7 +29,7 @@ The needs are part of the [workload spec](../../engineering/architecture/workloa
 | --- | --- | --- |
 | `worker_selector` (new) | Labels that the worker must have, like `nodeSelector` of a pod | Any worker fits |
 | `priority` (new) | `low`, `normal`, or `urgent`. It can change until the workload has a worker | `normal` |
-| `resources` | `vcpus` and `memory`, the size that the guest gets | The template or the agent profile decides, and then the server's configuration |
+| `resources` | `vcpus` and `memory`, the size that the guest gets | The template decides, and then the server's configuration |
 
 ```yaml
 type: job
@@ -43,7 +43,7 @@ containers:
 ```
 
 - **The selector describes the worker's computer,** not the system in the guest, which is always Linux. A worker needs each of its labels. Preferences come later.
-- **Selectors add up.** For other fields, the caller's value replaces the one from a template or a profile. But a selector is a condition. The server combines the selectors from all three. If two have different values for the same label, the server refuses the request.
+- **Selectors add up.** For other fields, the caller's value replaces the one from a template. But a selector is a condition. The server combines both, and if they have different values for the same label, the server refuses the request.
 - **The image counts too.** If it exists for one architecture only, the server adds that label to the selector. The field `resources.arch` goes, because it would say the same in a second place.
 - **A workspace that already has disks on a worker needs that worker.** The server adds this by itself, and a caller can't.
 - **The server fills in the size before it looks for a worker.** Until now, the default came from the worker, but the choice depends on the size.
@@ -56,7 +56,7 @@ A virtual machine takes more memory from its computer than its guest sees, for e
 
 - **Memory:** a workload reserves its `memory` and the worker's `workload_overhead`. The worker reports that amount, because it depends on the hypervisor. It needs a measurement.
 - **Processors:** each virtual CPU reserves one processor of the worker. A build uses all that it gets, so two builds that share processors slow each other down. Agents often only wait for a model, so this is stricter than necessary. A measurement can show how much sharing works.
-- **Disk space:** nothing reserves it. The worker checks it before the claim, and from [step 4](steps.md#steps) on, the scheduler looks at the free space too.
+- **Disk space:** nothing reserves it. The worker checks it before the claim, and from [step 5](steps.md#steps) on, the scheduler looks at the free space too.
 - **One number instead of two.** Kubernetes and KubeVirt have a request and a limit, so a pod can use more than it reserved. A virtual machine in afakt has a [fixed size](../../../../../requirements/supervisor/workload-fixed-size.yaml), so what it reserves is also the most that it can use.
 
 ## A worker is like a Kubernetes node
@@ -86,7 +86,7 @@ The server keeps an object for each worker, shaped like a [Kubernetes node](http
 | `status.capacity` | The worker | What the computer has. `workloads` is the largest number at a time, like `pods` of a node |
 | `status.allocatable` | The worker | The capacity less a reserve for the computer's owner. The reserve is in the worker's configuration |
 | `status.workload_overhead` | The worker | What each workload takes besides its guest's memory. The number in the example is a placeholder |
-| `status.conditions` | The worker, and the server when reports stop or a claim doesn't come | `Ready` is `true`, `false` with a reason, or `unknown` after 30 seconds without a report. `MemoryPressure` and `DiskPressure` come with [step 4](steps.md#steps) |
+| `status.conditions` | The worker, and the server when reports stop or a claim doesn't come | `Ready` is `true`, `false` with a reason, or `unknown` after 30 seconds without a report. `MemoryPressure` and `DiskPressure` come with [step 5](steps.md#steps) |
 
 **A worker registers itself with its first report,** which it sends when it can take work. After that, it reports every 10 seconds (proposed). The report has its part of the object, and the workloads on it, including one that it's about to claim. If its version isn't the server's or the one before, `Ready` is `false` with that reason.
 
@@ -101,7 +101,7 @@ afakt worker uncordon studio
 
 These commands use the words of `kubectl`. `afakt worker remove` deletes the object, and a worker that still runs then registers again without the labels of a person.
 
-**The report is an HTTP request on `link.sock`.** The computer of a worker already has this socket of the server for model requests, on another computer through SSH. A worker without it couldn't run an agent anyway. Today, only a server on a Mac with the LLM gateway opens it. When the [worker link](../../terms/worker-link.md) exists, the same requests go through that, and the worker proves its identity with its certificate. Until then, the server believes the name in the report, as it believes a workload's ID today.
+**The report is an HTTP request on `link.sock`.** The computer of a worker already has this socket of the server for model requests, on another computer through SSH. A worker without it couldn't serve model requests anyway. Today, only a server on a Mac with the LLM gateway opens it. When the [worker link](../../terms/worker-link.md) exists, the same requests go through that, and the worker proves its identity with its certificate. Until then, the server believes the name in the report, as it believes a workload's ID today.
 
 ## A request that fits nowhere
 
@@ -115,9 +115,9 @@ If somebody removes a worker later and a waiting workload then fits nowhere, tha
 
 ## Waiting
 
-An accepted request gets its ID at once. From then on, the workload is `waiting`, a new state before `provisioning`, and an agent launch shows as `queued`. Its `ttl` starts to count when it has a worker, as it does now.
+An accepted request gets its ID at once. From then on, the workload is `waiting`, a new state before `provisioning`. Its `ttl` starts to count when it has a worker, as it does now.
 
-The dispatcher's activity `AwaitPlacement` adds the workload to the list and ends when it has a place. While it waits in the server, it sends heartbeats. If the server restarts, Temporal starts the activity again, and it finds the same row. Even after a day, the workflow's history has only the start and the end of this activity, because heartbeats and retries don't add to it.
+The workload dispatcher runs in the server, once for each start of a workload. Starting an ended workload again goes through it too, because that needs room again. Its activity `AwaitPlacement` adds the workload to the list and ends when it has a place. While it waits in the server, it sends heartbeats. If the server restarts, Temporal starts the activity again, and it finds the same row. Even after a day, the workflow's history has only the start and the end of this activity, because heartbeats and retries don't add to it.
 
 People can see why a workload waits and since when. The workload's [condition `Placed`](../../engineering/architecture/workloads/model.md#status) is then `false` with a reason, like `PodScheduled` in Kubernetes. They also see how much is ahead of it, counting only the workloads that would get a worker first that it could use too. For one that needs macOS, a workload that only runs on Linux doesn't count. If they change its priority, it keeps its age. Once they stop it, it leaves the list and never starts.
 
@@ -139,12 +139,15 @@ A workload that doesn't fit now stays in the list with the reason. The pass goes
 ## From the reservation to the start
 
 1. `AwaitPlacement` ends with the worker's name and the number of the reservation. Each new reservation of a workload has a higher number.
-2. On the task queue of that worker, the dispatcher starts the launcher.
+2. On the task queue of that worker, the workload dispatcher starts the workload runner.
 3. The worker checks that it can boot the workload. Then it claims the reservation with this number on `link.sock`, and boots only after the answer. Only the current number counts, and only from that worker.
-4. Meanwhile, the dispatcher waits in a second activity, `AwaitClaim`. It ends with a claim of this number, or with its withdrawal.
+4. Meanwhile, the workload dispatcher waits in a second activity, `AwaitClaim`. It ends with a claim of this number, or with its withdrawal.
 5. After the end of the workload and its virtual machine, the worker gives the room back with the same number. It repeats this until the server answers.
+6. The runner ends with the exit code, or with the reason why there's none. The workload dispatcher returns that to its caller.
 
-**After a withdrawal, the dispatcher first terminates the launcher.** Temporal does that without the worker. Next, a new call of `AwaitPlacement` puts the workload back into the list with its old age. Before that, the scheduler can't reserve a second place.
+Whoever started the workload doesn't notice if it had to wait for a second place.
+
+**After a withdrawal, the workload dispatcher first terminates the runner.** Temporal does that without the worker. Next, a new call of `AwaitPlacement` puts the workload back into the list with its old age. Before that, the scheduler can't reserve a second place.
 
 If a worker gives room back with an old number, the server ignores that, because a late message about one start could otherwise free the room of the next. A worker can repeat a claim as long as its reservation still exists, and the repetition doesn't take more room.
 
