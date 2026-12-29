@@ -38,7 +38,7 @@ x-afakt-verification:
   approval-from-the-loop:
     method: test
     level: part
-    shows: Another launch of the same loop approves one of its items. The service refuses that approval.
+    shows: Another agent of the same loop approves one of its items. The service refuses that approval.
   part-of-an-item:
     method: test
     level: part
@@ -46,7 +46,7 @@ x-afakt-verification:
   origin-from-the-loop:
     method: test
     level: part
-    shows: A launch of the loop reports the same finding as stuck work. That doesn't count as a second origin, and the item still waits.
+    shows: An agent of the loop reports the same finding as stuck work. That doesn't count as a second origin, and the item still waits.
   risk-goes-up:
     method: test
     level: part

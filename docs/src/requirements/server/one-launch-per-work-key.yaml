@@ -17,8 +17,8 @@ x-afakt-verification:
   same-moment:
     method: test
     level: whole
-    shows: Of two requests at the same moment with one work key, one starts a launch. The other gets a refusal with the ID of that launch.
+    shows: Of two requests at the same moment with one work key, one creates an agent with a launch. The other gets a refusal with the ID of that launch.
   queued:
     method: test
     level: part
-    shows: While the first launch waits in the queue, a second one with its work key gets the refusal.
+    shows: While the first launch waits in the queue, a second request with its work key gets the refusal.

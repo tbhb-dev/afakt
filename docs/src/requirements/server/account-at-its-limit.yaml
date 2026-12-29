@@ -8,7 +8,7 @@ x-afakt-ears:
   if: a model provider reports that an account has reached its usage limit
   system: server
   shall: keep the launches that need this account in the queue until the limit resets
-x-afakt-reason: Otherwise each launch starts and fails within a minute, and a person has to send it again.
+x-afakt-reason: Otherwise each launch starts and fails within a minute, and a person has to ask for the work again.
 x-afakt-relations:
   derived-from:
     - "../../needs/keeps-running.yaml"
@@ -21,4 +21,4 @@ x-afakt-verification:
   another-account:
     method: test
     level: part
-    shows: A launch whose profile permits a second account starts with that one in the meantime.
+    shows: A launch of an agent whose profile permits a second account starts with that one in the meantime.
