@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "syncx",
+    srcs = ["map.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/nats-io/nats.go/internal/syncx",
+    importpath = "github.com/nats-io/nats.go/internal/syncx",
+    visibility = ["//vendor/github.com/nats-io/nats.go:__subpackages__"],
+)

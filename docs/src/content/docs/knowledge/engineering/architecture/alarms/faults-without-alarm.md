@@ -29,7 +29,9 @@ These faults end a command, a launch, or a request, and the answer says what wen
 - [Temporal loses an agent launch's result](../../faults/agent-result-lost.md)
 - [A worker is older than the server](../../faults/worker-older-than-server.md)
 - [A running command loses its connection](../../faults/client-disconnects.md)
+- [The shell hook can't read a call or write its answer](../../faults/command-hook-stream-broken.md)
 - [A command's input stops halfway](../../faults/command-input-cut.md)
+- [The hook has no usable command list](../../faults/command-list-unreadable.md)
 - [A workload's container service stops](../../faults/container-service-stops.md)
 - [Something ends a create partway](../../faults/create-interrupted.md)
 - [A workload can't reach a server on the network](../../faults/destination-unreachable.md)
@@ -93,7 +95,13 @@ afakt corrects these faults itself, or they're over after a while. Nobody has to
 
 [The server is away during a model request](../../faults/server-away-during-request.md) follows from a server that's down, and that has an alarm of its own.
 
+## Without effect until a later part
+
+[NATS can't keep the stream for external events](../../faults/event-stream-unavailable.md): afakt doesn't publish to this stream yet, so nobody loses anything. When the webhook receiver publishes to it, the fault needs an alarm, because afakt would then lose GitHub's events and nobody would notice.
+
 ## An alarm can't help
+
+If [the shell hook can't log a refusal](../../faults/command-refusal-log-unavailable.md), only the hook sees the failed write. The harness gets the decision directly.
 
 - [The guest can't save its disks at the end](../../faults/last-save-fails.md): by the time of an alarm, nobody can save the work anymore. Whoever uses the files has to hear about it, and today only the supervisor's log says it.
 - [The collector doesn't take telemetry](../../faults/telemetry-lost.md): afakt doesn't notice. Only the collector can tell that something is missing.

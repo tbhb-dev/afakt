@@ -3,7 +3,7 @@ type: Fault
 title: A new version of the agent's program sends other requests
 description: An updated agent can't work if it changes how it signs in or needs a WebSocket, or if agy drops an address variable.
 x-afakt-id: 01mam1k3z9f01rdp4pjezrra8e
-x-afakt-fault-status: approved
+x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-25T01:20:00Z"
@@ -70,7 +70,7 @@ The server passes the model request on without the secret, and the provider's an
 
 Create a workload from an image with the version of the program that worked before.
 
-If a newer afakt knows the new way, you can update instead. A running server and a running workload keep the old version, so you have to restart the server and create a new workload. First save the files that you need from your local workloads, because [the new version may not reach them](workload-older-than-afakt.md). With the built-in Temporal, a restart [loses your agent launches and their results](agent-result-lost.md), so read the ones that you need. Then update afakt, stop the server, start it again with `afakt server start`, and create a new workload. In the Docker deployment, don't use `afakt server start`. The updater restarts the server there, and launches stay.
+If a newer afakt knows the new way, you can update instead. A running server and a running workload keep the old version, so you have to restart the server and create a new workload. First save the files that you need from your local workloads, because [the new version may not reach them](workload-older-than-afakt.md). With the built-in Temporal, a restart can also end a running agent launch. Without a folder for data, it [loses all launches and their results](agent-result-lost.md). Read the results that you need first. With the built-in Temporal, the workers have to restart too, which ends what they run. Before that, [check each worker for a running launch](../../../manual/reference/commands/afakt/afakt-worker-start.1.md#before-you-restart-a-worker). Save its files, and wait until it ends. Then update afakt, stop the server, start it again with `afakt server start`, [restart the workers](agent-result-lost.md#what-to-do) of the built-in Temporal, and create a new workload. In the Docker deployment, don't use `afakt server start`. The updater restarts the server there, and launches stay.
 
 ### Not built yet
 

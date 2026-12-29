@@ -133,7 +133,7 @@ These happen before the command creates a profile:
 : The server can't use your keychain, so it didn't create the secret. Log in at the Mac, or run `security unlock-keychain`. If macOS asks a question on the Mac's screen, choose **Always Allow**. Then run the command again. The same token still works.
 
 `secret-store-unavailable`
-: This server can't create secrets. There's no store on this system, the database is PostgreSQL or only in memory, or the server's `sign-ins` folder is unusable. The message says what to change or where to look, and you don't have to sign in before that.
+: This server can't create secrets. There's no store on this system, the database is PostgreSQL, or the server's `sign-ins` folder is unusable. The message says what to change or where to look, and you don't have to sign in before that.
 
 `server-unreachable`
 : Start the server with `afakt server start`.

@@ -25,7 +25,7 @@ func Open(ctx context.Context, driver, path string, migrate func(*sql.DB) error)
 	}
 
 	if driver == "sqlite" {
-		// Each connection to :memory: owns a separate database.
+		// SQLite allows only one writer at a time.
 		database.SetMaxOpenConns(1)
 	}
 

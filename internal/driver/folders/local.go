@@ -15,7 +15,7 @@ type Folders struct {
 	SystemConfig, UserConfig            string
 	ServiceState, ServiceLogs           string
 	Assets, State, Logs, Cache, Runtime string
-	Store                               string // Empty keeps the embedded database in memory.
+	Store                               string // The server's database folder.
 	Link                                string // The socket for supervisors. Empty means none.
 	Socket                              string // The server's default socket. Empty means none.
 }

@@ -220,7 +220,6 @@ func answerTests(good string) []answerTest {
 		{"", good, secret.ErrSecretStoreDenied, 503, "secret-store-denied"},
 		{dryRun, newSecret + "}", secret.ErrNoSecretStore, 503, "Mac's keychain so far"},
 		{dryRun, newSecret + "}", secrets.ErrPostgres, 503, "postgres_url in its"},
-		{dryRun, newSecret + "}", secrets.ErrMemoryDatabase, 503, "only in memory"},
 		{"", good, secret.ErrSecretStoreUnavailable, 503, "see the server's log"},
 		{"", good, secrets.ErrAuditUnavailable, 503, "audit-unavailable"},
 	}

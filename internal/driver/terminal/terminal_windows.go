@@ -73,19 +73,19 @@ func (i input) queued() (uint32, error) {
 	return count, nil
 }
 
-func (i input) peek() (rune, error) { return i.first(console.PeekConsoleInput) }
+func (i input) peek() (rune, uint16, error) { return i.first(console.PeekConsoleInput) }
 
 func (i input) drop() error {
-	_, err := i.first(console.ReadConsoleInput)
+	_, _, err := i.first(console.ReadConsoleInput)
 
 	return err
 }
 
-// first gets the first event with call, and returns the UTF-16 unit of a key press, or 0
-// for any other event.
+// first gets the first event with call, and returns the UTF-16 unit and the repeat count
+// of a key press, or zeros for any other event.
 func (i input) first(
 	call func(console.Handle, *console.InputRecord, uint32, *uint32) error,
-) (rune, error) {
+) (rune, uint16, error) {
 	var (
 		record console.InputRecord
 		count  uint32
@@ -93,19 +93,19 @@ func (i input) first(
 
 	err := call(i.handle, &record, 1, &count)
 	if err != nil {
-		return 0, fmt.Errorf("%w: %w", errConsole, err)
+		return 0, 0, fmt.Errorf("%w: %w", errConsole, err)
 	}
 
 	if count == 0 {
-		return 0, errConsole
+		return 0, 0, errConsole
 	}
 
 	key := record.KeyEvent()
 	if record.EventType != console.KEY_EVENT || !key.KeyDown {
-		return 0, nil
+		return 0, 0, nil
 	}
 
-	return key.Char, nil
+	return key.Char, key.RepeatCount, nil
 }
 
 // milliseconds rounds limit up, and never returns [windows.INFINITE].

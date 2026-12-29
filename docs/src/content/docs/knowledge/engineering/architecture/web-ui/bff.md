@@ -46,7 +46,7 @@ The web listener has **a router of its own, with a closed list.** It never passe
 - **Both listeners use the same handler for a route.** A command and the browser then get the same answer, and nobody writes it twice.
 - **The web listener reuses the answer of the health route for one second.** Each request would otherwise run every check again, the database included. Without a sign-in, anyone in the private network can send them without a limit.
 - **The listener refuses every route outside this table.** Opening another one needs its own security review, because launches, workloads, and secrets say much more than this list.
-- **The health route only checks what the server connects to,** such as a PostgreSQL database. It leaves out embedded services and a database in memory, because they stop together with the server.
+- **The health route checks the server's files and external services,** such as a PostgreSQL database. It leaves out built-in services because they stop with the server.
 - **The list of LLM profiles has the ID and the name of each secret,** and never its value or its account. Requests about secrets themselves stay on the Unix socket, and so does every use of a profile.
 
 ## Checks of each request

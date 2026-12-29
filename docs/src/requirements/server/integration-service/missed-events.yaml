@@ -9,7 +9,7 @@ x-afakt-ears:
     - an outside system answers
   if: one of its events hasn't arrived
   system: integration service
-  shall: bring in the change within 15 minutes
+  shall: bring in the change within 15 minutes, except that a deleted comment may take up to a day
 x-afakt-reason: Work would otherwise wait for something that has already happened.
 x-afakt-relations:
   derived-from:
@@ -24,3 +24,7 @@ x-afakt-verification:
     method: test
     level: part
     shows: The forge is down for an hour, and its events from that hour never arrive. Within 15 minutes after it answers again, afakt has the changes that the forge still knows.
+  deleted-comment:
+    method: test
+    level: part
+    shows: The test drops the event for a deleted comment. By the next day, afakt's record says that it's gone.

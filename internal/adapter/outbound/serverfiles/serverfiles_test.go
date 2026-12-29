@@ -207,9 +207,8 @@ func TestForDatabase(t *testing.T) {
 	}
 }
 
-// A server without a file, as with PostgreSQL or a database in memory, watches none, and
-// never takes a server.db from the folder it runs in. It changes the working folder, so
-// it isn't parallel.
+// A server with PostgreSQL never watches a server.db in the working folder.
+// The test changes the working folder, so it isn't parallel.
 func TestForNoDatabase(t *testing.T) {
 	t.Chdir(t.TempDir())
 	requireOK(t, os.WriteFile("server.db", nil, 0o600))

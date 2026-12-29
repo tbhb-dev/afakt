@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"path/filepath"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
@@ -40,6 +41,7 @@ import (
 	"go.tbhb.dev/afakt/internal/app/llmprofiles"
 	"go.tbhb.dev/afakt/internal/app/ownership"
 	"go.tbhb.dev/afakt/internal/app/secrets"
+	"go.tbhb.dev/afakt/internal/app/workers"
 	"go.tbhb.dev/afakt/internal/config"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/driver/signals"
@@ -50,6 +52,7 @@ import (
 const (
 	defaultProject    = "project_01kc000000e008000000000001" // The database's migrations add it.
 	lockCheckInterval = 15 * time.Second
+	streamLimit       = 5 * time.Second
 )
 
 // Run returns what starts the server with its resolved configuration. The programs of vendors
@@ -175,7 +178,7 @@ func runLocked(
 
 	// Without the lock there's no loss of it to watch, and no secret for a model request.
 	if !hold.Sole {
-		return runServer(ctx, log, cfg, secret, creator, nil, files, api)
+		return runServer(ctx, log, cfg, secret, creator, nil, files, api, nil)
 	}
 
 	serveCtx, cancelServe := context.WithCancel(ctx)
@@ -185,7 +188,8 @@ func runLocked(
 	unwatch := hold.Watch(context.WithoutCancel(ctx), onLoss, lockCheckInterval, log)
 
 	gateway := newGateway(log, profiles, upstream, creator.Refresh)
-	err = runServer(serveCtx, log, cfg, secret, creator, gateway, files, api)
+	reports := &workers.Service{Records: store}
+	err = runServer(serveCtx, log, cfg, secret, creator, gateway, files, api, reports)
 
 	return errors.Join(err, unwatch())
 }
@@ -234,7 +238,7 @@ func newAPI(cfg config.Config, files *serverfiles.Files) (*httpapi.Server, error
 func runServer(
 	ctx context.Context, log *slog.Logger, cfg config.Config, secret []byte,
 	creator *secrets.Creator, gateway supervisorlink.Gateway, files *serverfiles.Files,
-	api *httpapi.Server,
+	api *httpapi.Server, reports *workers.Service,
 ) error {
 	log = log.With("service", "server", "source", cfg.Source)
 
@@ -246,7 +250,7 @@ func runServer(
 	}
 	defer srv.Stop()
 
-	bus, err := nats.Connect(cfg.NATSURL, cfg.NATSCredsFile)
+	bus, err := nats.Connect(cfg.NATSURL, cfg.NATSCredsFile, natsFolder(cfg.Folders.Store))
 	if err != nil {
 		return fmt.Errorf("start event bus: %w", err)
 	}
@@ -258,10 +262,13 @@ func runServer(
 	api.Checks.Enable("temporal", cfg.TemporalAddress != "", srv.Healthy)
 	api.Checks.Enable("nats", cfg.NATSURL != "", bus.Connected)
 
+	ensureStreams(ctx, log, bus)
+
 	api.Webhook = webhook.Handler(ctx, log, secret)
 	api.Launches.Launches = srv.AgentStarter()
 
 	models := modelOptions(cfg, api.Requests, files, api.Checks, api.Launches.Repositories)
+	models.Reports = reports
 	stopModels := supervisorlink.Start(ctx, log, models, gateway)
 	err = api.Serve(ctx, log)
 
@@ -280,6 +287,32 @@ func runServer(
 	return nil
 }
 
+// natsFolder is where the embedded NATS keeps its streams. Without a folder of its own,
+// the server has none for NATS either.
+func natsFolder(store string) string {
+	if store == "" {
+		return ""
+	}
+
+	return filepath.Join(store, "nats")
+}
+
+// ensureStreams sets up the stream for external events. A failure doesn't stop the
+// server, which also runs the agents.
+func ensureStreams(ctx context.Context, log *slog.Logger, bus nats.Bus) {
+	limited, cancel := context.WithTimeout(ctx, streamLimit)
+	defer cancel()
+
+	err := bus.EnsureStreams(limited)
+	if err == nil {
+		return
+	}
+
+	log.ErrorContext(ctx, "the stream for external events isn't set up: webhooks may not become "+
+		"events until you repair the cause and restart the server", "error", err)
+	nats.ReportNoStream(ctx, faults.LogReporter{Log: log}, err)
+}
+
 // modelOptions say where the server takes model requests from local workloads, and the
 // parts of other adapters that the listener uses.
 func modelOptions(
@@ -291,7 +324,7 @@ func modelOptions(
 		Key: serverfiles.ModelSocket, Validate: config.CheckModelSocket,
 		Own: sockets.SameUser, Listen: sockets.Listen,
 		Add: files.Add, Present: files.Present, Count: requests.Count, Checks: checks,
-		Repositories: repositories,
+		Repositories: repositories, Reports: nil, Begin: requests.Begin,
 	}
 }
 

@@ -29,7 +29,7 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | [Server](../../../../../systems/server.yaml) | Fail | 3 | 1 | 3 | Reproduced | No |
 
-On a Mac, and on any system with `AFAKT_STORAGE_ASSETS` set, the server keeps its built-in database in `run/server.db`. On Linux, `storage.assets` does the same, and with `STATE_DIRECTORY` the file is `server.db` in that folder. A failing disk or another program can damage that file.
+The server keeps its built-in database in `server.db` on every system. By default, the file is in `~/Library/Application Support/dev.afakt/run` on a Mac, `~/.local/state/afakt` on Linux and `%LOCALAPPDATA%\afakt\server` on Windows. [The server's manual page](../../../manual/reference/commands/afakt/afakt-server-start.1.md#files) says which settings move it. A failing disk or another program can damage that file.
 
 ## Effect
 

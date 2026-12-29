@@ -28,8 +28,8 @@ var errSharedFolder = errors.New(
 	"a second server needs its own AFAKT_STORAGE_ASSETS, port, and server.socket",
 )
 
-// Folder is the server's folder at the absolute path State. A server that keeps nothing
-// has an empty State.
+// Folder is the server's folder at the absolute path State. Only a PostgreSQL server
+// can run without one.
 type Folder struct {
 	State string
 	Log   *slog.Logger
@@ -42,7 +42,8 @@ type Folder struct {
 //nolint:ireturn // The lock of a file, or of nothing.
 func (f Folder) Acquire(ctx context.Context) (app.Lock, string, error) {
 	if f.State == "" {
-		return memoryLock{}, "", nil
+		// With no folder, only the PostgreSQL lock can prove ownership.
+		return app.Unavailable{}, "", nil
 	}
 
 	if !filepath.IsAbs(f.State) {
@@ -51,7 +52,7 @@ func (f Folder) Acquire(ctx context.Context) (app.Lock, string, error) {
 
 	err := f.prepare(ctx)
 	if err != nil {
-		return nil, "", fmt.Errorf("create workload state: %w", err)
+		return nil, "", fmt.Errorf("prepare the server's database folder: %w", err)
 	}
 
 	lock, err := lockServer(filepath.Join(f.State, databaseFile))
@@ -84,12 +85,6 @@ func (f Folder) prepare(ctx context.Context) error {
 
 	return nil
 }
-
-// memoryLock is the lock of a server without a folder, which no other process shares.
-type memoryLock struct{}
-
-func (memoryLock) Held(context.Context) error { return nil }
-func (memoryLock) Release() error             { return nil }
 
 // lockServer takes the system's lock on a file beside the database at path, which
 // doesn't have to exist.

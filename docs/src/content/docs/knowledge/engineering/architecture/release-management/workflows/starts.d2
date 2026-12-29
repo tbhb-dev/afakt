@@ -1,0 +1,49 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+vars: {
+  d2-config: {
+    layout-engine: elk
+  }
+}
+
+classes: {
+  other: {
+    style.stroke-dash: 5
+  }
+}
+
+direction: right
+
+cause: "Merge, schedule,\nperson, or agent" {
+  class: other
+}
+service: Work service {
+  class: other
+}
+release: Release
+publication: Publication
+review: Review {
+  class: other
+}
+build: Build system {
+  class: other
+}
+question: Question {
+  class: other
+}
+item: Work item {
+  class: other
+}
+destination: Destination {
+  class: other
+}
+
+cause -> service: "leads to a release"
+service -> release: "release isn't settled"
+service -> question: "somebody asks"
+service -> item: "item opens"
+release -> build: "each release"
+release -> review: "if a channel needs it"
+release -> publication: "each destination"
+publication -> destination: "each write"

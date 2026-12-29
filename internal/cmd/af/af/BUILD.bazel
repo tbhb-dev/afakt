@@ -12,6 +12,7 @@ go_library(
     importpath = "go.tbhb.dev/afakt/internal/cmd/af/af",
     visibility = ["//:__subpackages__"],
     deps = [
+        "//internal/bootstrap/agent",
         "//internal/bootstrap/kb",
         "//internal/bootstrap/pr",
         "//internal/cmd/af/factory",

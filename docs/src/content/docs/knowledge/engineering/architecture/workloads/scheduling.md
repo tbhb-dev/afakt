@@ -104,7 +104,7 @@ The server keeps an object for each worker, shaped like a [Kubernetes node](http
     "capacity": {"cpus": 12, "memory": "64GiB", "workloads": 1},
     "allocatable": {"cpus": 12, "memory": "56GiB", "workloads": 1},
     "workload_overhead": {"memory": "512MiB"},
-    "conditions": [{"type": "Ready", "status": "true", "since": "2026-12-28T20:00:00Z"}],
+    "conditions": [{"type": "Ready", "status": "true"}],
     "version": "0.9.0",
     "reported_at": "2026-12-28T21:14:10Z"
   }
@@ -119,7 +119,7 @@ The server keeps an object for each worker, shaped like a [Kubernetes node](http
 | `status.capacity` | The worker | What the computer has. `workloads` is the largest number at a time, like `pods` of a node |
 | `status.allocatable` | The worker | The capacity less a reserve for the computer's owner. The reserve is in the worker's configuration |
 | `status.workload_overhead` | The worker | What each workload takes besides its guest's memory. The number in the example is a placeholder |
-| `status.conditions` | The worker, and the server when reports stop or a claim doesn't come | `Ready` is `true`, `false` with a reason, or `unknown` after 30 seconds without a report |
+| `status.conditions` | The worker, and the server when reports stop or a claim doesn't come | `Ready` is `true`, `false` with a reason, or `unknown` after 30 seconds without a report. The server works it out at each read. The time of the last change can come later, when a screen needs it |
 
 ### Reports
 
@@ -315,15 +315,14 @@ A workload with `--local` doesn't go through the server, so the scheduler doesn'
 
 **This design counts on data that stays after a restart:** the server's database and the history in Temporal, and also the inputs and outputs in the object store of NATS JetStream. By default, these are in files on every system. With an external Temporal, NATS, or PostgreSQL, that service keeps the data.
 
-The server can also run with everything in memory, for example to try it out. The same setting applies to the three of them, so that a workflow never refers to a row that's gone. A restart then has further effects:
+**A server without a folder needs PostgreSQL.** With neither, it doesn't start. That way, a workflow never refers to a row that's gone. Without a folder, a built-in Temporal and a built-in NATS have their data only in memory. A restart then has further effects:
 
 | What was there before the restart | What happens to it |
 | --- | --- |
-| Waiting workloads | They're gone, and nobody gets an error for them |
-| Running workloads | They're unknown to the server. The worker stops them and cleans up |
-| Ends and outputs of workloads | They're gone |
-| Workflows that started workloads | They're gone too, and don't continue |
-| Workers | They register again with their next report. People have to set their labels again |
+| Waiting and running workloads | They go on. Their rows are in PostgreSQL, and the server starts a new workload dispatcher for each |
+| Inputs and outputs of workloads | They're gone. A workload that waits with an input can't start anymore, and ends with an error |
+| Workflows that started workloads | They're gone, and don't continue |
+| Workers | They stay registered, with the labels that people set |
 
 ## Order of work
 
@@ -347,7 +346,7 @@ Steps 4 and 5 don't depend on each other. Nor does 7.
 
 Step 2 works on macOS and Linux from the start, and comes in this order:
 
-1. **[Everything goes into files.](#data-that-has-to-stay)** The embedded Temporal and the database do that on every system. The embedded NATS gets JetStream, which is off today.
+1. **[Everything goes into files.](#data-that-has-to-stay)** The embedded Temporal and the database do that on every system. The embedded NATS already turns on JetStream, for the [stream of external events](../events/delivery.md).
 2. **The tables for workloads and starts,** and the store for inputs and outputs.
 3. **The workload dispatcher and the workload runner,** with the claim, and the Temporal worker in the server. A plain workload without an agent proves this part.
 4. **A workload keeps running through a restart of its worker.** That needs the marker, the search through the folders, and the adoption with an output that continues. The supervisor enforces `active_deadline` by itself. On Linux, it gets [a systemd unit of its own](supervision.md).
@@ -410,7 +409,7 @@ afakt departs from them on purpose here:
 
 - **afakt refuses what no worker could ever run.** In Kubernetes, such a pod waits.
 - **afakt never stops a workload to make room,** because that would lose the work in it.
-- **afakt never starts a second copy because a worker is silent.** The first may still be working.
+- **afakt doesn't start a second copy because a worker is silent.** The first may still be working. An automatic second copy can come once the server can prove that the first has lost its access.
 
 ## Options set aside
 

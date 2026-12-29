@@ -3,7 +3,7 @@ type: Fault
 title: Someone deletes the server's files while it runs
 description: The server goes on without its database file, lock file, or socket. It isn't ready until its own files are back, and its log says what to do.
 x-afakt-id: 01mamxr857fb3a3vm23c42pdkc
-x-afakt-fault-status: approved
+x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-24T21:01:45Z"
@@ -41,15 +41,17 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | [Server](../../../../../systems/server.yaml) | Fail | 4 | 2 | 8, critical | Reproduced | Real service, Stand in |
 
-On a Mac, the server's database, its lock file, and its sockets are in one folder. With `AFAKT_STORAGE_ASSETS`, all but the API's socket are in another one. People delete that folder to start again with an empty database. If they forget to stop the server first, it keeps running.
+On a Mac and Linux, the server's database, its lock file, `link.sock`, and the history of the built-in Temporal are in one folder by default. On a Mac, the API's socket is there too. With `AFAKT_STORAGE_ASSETS`, all but the API's socket are in another one. People delete that folder to start again with an empty database. If they forget to stop the server first, it keeps running.
 
 ## Effect
 
 - **Without the database file,** the server still reads the old records, but can't save anything. A request that creates a secret or an LLM profile fails, and so does a model request that has to load a secret. Model requests whose secret is already in memory go on.
 - **Without the lock file,** a second server on another port can start in the same folder, and the first one goes on beside it. On a Mac, that also needs a missing `server.sock`, or another `server.socket` for the second server. Only the first one reports the lost file.
 - **Without a socket,** commands and workloads can't reach the server.
+- **Without `builtin-temporal.db`,** the next start makes an empty history, which [has none of the agent launches](agent-result-lost.md). Nobody has tried what the running Temporal still does without its file.
+- **Without `builtin-temporal.port`,** the built-in Temporal gets a new address at the next start.
 
-The restart loses the agent launches in the built-in Temporal, with [their results](agent-result-lost.md). Severity is 4, because people lose that work. If a cleanup tool deleted the database, a person also has to create the secrets and LLM profiles again.
+Severity is 4, because people lose the work of those launches. If a cleanup tool deleted the database, a person also has to create the secrets and LLM profiles again.
 
 ## Cause
 
@@ -64,6 +66,8 @@ None. [The manual](../../../manual/reference/commands/afakt/afakt-server-start.1
 - **`/readyz`** answers 503 at the next request, with `"database":false` for the database file or its lock file, `"socket":false` for the API socket, and `"model_socket":false` for [`link.sock`](model-socket-missing.md) when the server has a path for it and allows Unix sockets. It answers 200 again once the server's own file is back.
 - **The log** has a line within 15 seconds, even if nobody asks `/readyz`. For the database files and `server.sock`, it has `server-folder-deleted`, the file's name, and `someone deleted or replaced this file, so stop the server and start it again`. For `link.sock`, it reports [`model-socket-missing`](model-socket-missing.md) instead. Another line with `ended` follows when the file is back.
 - **A command that needs the server,** such as `afakt llm profile create`, fails without the API socket. It says `No afakt server answers on this computer`, with the code `server-unreachable`, although the server still runs.
+
+The server doesn't look at the two files of the built-in Temporal, so neither `/readyz` nor the log says that they're missing.
 
 If the system can't say which file is there, for example because a parent folder is now a file, the server isn't ready either. The log line is then `server not ready`, with the file's name and the system's reason.
 
@@ -81,14 +85,16 @@ If you came here with `server-unreachable`, look for the server with `pgrep -x a
 
 Move the file back if you moved it. A copy doesn't help, because the server still has the first file open.
 
-If the file no longer exists, the server has to restart. Stopping it breaks off open model requests, and you also lose:
+If the file no longer exists, the server has to restart. Stopping it breaks off open model requests and can end running agent launches. You also lose:
 
-- **With the built-in Temporal:** all agent launches and [their results](agent-result-lost.md).
+- **Without `builtin-temporal.db`:** all agent launches and [their results](agent-result-lost.md), if the server uses the built-in Temporal.
 - **Without the database file:** the old records of secrets and LLM profiles. Only the running server can still read them.
 
 If `server.sock` is still in place, first read the results that you need. Without the database file, also save the answers of `GET /api/v1/secrets` and `GET /api/v1/llm-profiles`, which have the names. Without `server.sock`, neither is possible.
 
-Then stop the server, or both if two run in the same folder, and start one again. It makes the missing files. With the built-in Temporal, also [start the workers again](agent-result-lost.md#what-to-do) with the new address and namespace. A new database is empty, but the [keychain keeps the values](secrets-database-mismatch.md) of the old secrets.
+With the built-in Temporal, the workers have to restart after the server, which ends what they run. Before that, [check each worker for a running launch](../../../manual/reference/commands/afakt/afakt-worker-start.1.md#before-you-restart-a-worker). Save its files, and wait until it ends.
+
+Then stop the server, or both if two run in the same folder, and start one again. It makes the missing files. With the built-in Temporal, also [restart the workers](agent-result-lost.md#what-to-do). Its address is new if `builtin-temporal.port` was gone, and its namespace is always `afakt`. A new database is empty, but the [keychain keeps the values](secrets-database-mismatch.md) of the old secrets.
 
 ### Not built yet
 

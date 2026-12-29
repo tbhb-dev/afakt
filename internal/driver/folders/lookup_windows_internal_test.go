@@ -39,7 +39,7 @@ func TestKnownFolderFailure(t *testing.T) {
 				}
 
 				return t.TempDir(), nil
-			})
+			}, true)
 			if !errors.Is(err, os.ErrPermission) || !strings.Contains(err.Error(), failure.name) ||
 				paths.SystemConfig != "" {
 				t.Fatalf("failed lookup: folders %+v, error %v", paths, err)
@@ -64,6 +64,35 @@ func TestUnknownConfigFolder(t *testing.T) {
 		})
 		if got != nil || !errors.Is(err, os.ErrPermission) || !strings.Contains(err.Error(), name) {
 			t.Errorf("%s: got %q, %v", name, got, err)
+		}
+	}
+}
+
+func TestStoreLookup(t *testing.T) {
+	t.Parallel()
+
+	var paths found
+
+	missing := func(*windows.KNOWNFOLDERID, uint32) (string, error) {
+		return "", os.ErrNotExist
+	}
+
+	if err := paths.windowsFolders(missing, false); err != nil || paths.Store != "" {
+		t.Fatalf("no user profile: store %q, error %v", paths.Store, err)
+	}
+
+	known := func(id *windows.KNOWNFOLDERID, _ uint32) (string, error) {
+		if id != windows.FOLDERID_LocalAppData || paths.Store != "" {
+			t.Fatal("lookup beyond what the database needs")
+		}
+
+		return `C:\local`, nil
+	}
+
+	for range 2 {
+		err := paths.windowsFolders(known, false)
+		if err != nil || paths.Store != `C:\local\afakt\server` {
+			t.Fatalf("store %q, error %v", paths.Store, err)
 		}
 	}
 }

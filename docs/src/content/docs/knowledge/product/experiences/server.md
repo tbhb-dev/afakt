@@ -1,5 +1,5 @@
 ---
-type: Reference
+type: Experience
 title: Server
 description: The first screen of the web UI. Shows whether the server's checks pass, and its version.
 status: draft
@@ -28,9 +28,9 @@ generated:
 
 ## Objects
 
-| Object | On this screen | Defined as |
-| --- | --- | --- |
-| Server | The one that sent the page | [Server](../../../../../systems/server.yaml), a system, and [afakt server](../../terms/afakt-server.md), a term |
+| Object | On this screen |
+| --- | --- |
+| [Server](../../../../../objects/server.yaml) | The one that sent the page |
 
 A check is an attribute of the server. Nobody does anything with a check alone, so it isn't an object.
 
@@ -44,38 +44,31 @@ This screen always shows one server and never a list, because each server has a 
 
 ## Calls to action
 
-| Action | Who | When |
-| --- | --- | --- |
-| Open the screen | Anyone who can open the address | First version |
-| Refresh | The same people. The screen also does it when its window gets the focus again | First version |
-| Restart the server when it's idle | The person who runs it, after a sign-in | Later |
+| Action | When |
+| --- | --- |
+| Open the screen | First version |
+| Refresh. The screen also does it when its window gets the focus again | First version |
+| [Restart when idle](../../../../../objects/server.yaml), after a sign-in | Later |
+
+Anyone who can open the address can open and refresh the screen.
 
 ## Attributes
 
-The most important one comes first.
+The most important one comes first. The [catalog](../../../../../objects/server.yaml) has where each one comes from, and the words for each check.
 
-| Rank | Attribute | Why it's there | Comes from |
-| --- | --- | --- | --- |
-| 1 | Address | With more than one server, a person has to know which one this is | The address of the page |
-| 2 | Checks | They say what the server can't do right now | `GET /api/v1/health` |
-| 3 | Version | It's the first question after an update, and in a report about a fault | `GET /api/v1/version` |
-| 4 | Time of the answer | An old answer says nothing about now | The browser's clock when the answer arrived |
+| Rank | Attribute | Why it's there |
+| --- | --- | --- |
+| 1 | Address | With more than one server, a person has to know which one this is |
+| 2 | Checks | They say what the server can't do right now |
+| 3 | Version | It's the first question after an update, and in a report about a fault |
+| 4 | Time of the answer, by the browser's clock | An old answer says nothing about now |
 
 ### Checks
 
-The answer has a name and `true` or `false` for each check. The screen turns the name into words. Failed checks come first, and the others follow in the order of this table.
+Failed checks come first, and the others follow in the order of the catalog.
 
-| Name in the answer | On the screen | What it means when it fails | Where to find help |
-| --- | --- | --- | --- |
-| `database` | Database file | The file or its lock is gone, so the server may not be able to save anything | [Deleted files](../../engineering/faults/server-folder-deleted.md#what-to-do) |
-| `postgresql` | PostgreSQL | The server can't read or save its records, and may stop soon | [PostgreSQL is away](../../engineering/faults/postgresql-down.md#what-to-do) |
-| `temporal` | Temporal | No agent launch can start, and nobody can read a result | [A launch without an answer](../../engineering/faults/agent-launch-unacknowledged.md#what-to-do) |
-| `nats` | NATS | The server has lost its message bus. The help says when it comes back by itself, and what to save before a restart | [NATS is away](../../engineering/faults/nats-down.md#what-to-do) |
-| `socket` | Socket for commands | Commands such as `afakt llm profile create` can't get to the server | [Deleted files](../../engineering/faults/server-folder-deleted.md#what-to-do) |
-| `model_socket` | Socket for workloads and workers | New connections for model requests and repository downloads fail | [The socket is missing](../../engineering/faults/model-socket-missing.md#what-to-do) |
-
-- **A name that isn't in the answer** is a service or a file that this server doesn't check. The screen leaves it out, because that's no failure. A service inside the server and a database in memory have no check, because they stop together with the server.
-- **A name that isn't in this table** still shows up, as the server wrote it.
+- **A name that isn't in the answer** is a service or a file that this server doesn't check. The screen leaves it out, because that's no failure. A service inside the server has no check because it stops with the server.
+- **A name that isn't in the catalog** still shows up, as the server wrote it.
 - **Passed checks don't prove that the server works,** and the screen doesn't claim that. Some faults have no check, such as [a failed service inside the server](../../engineering/faults/built-in-service-fails.md#detection).
 
 ## States of the screen

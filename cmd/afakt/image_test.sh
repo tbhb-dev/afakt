@@ -14,6 +14,7 @@ for i in 0 1; do
   config=$(blob "$manifest" '.config')
   "$jq" -e '.config | .User == "65532:65532" and .Entrypoint == ["/afakt-server"] and
         (.Volumes | has("/var/lib/afakt")) and
+        (.Env | index("STATE_DIRECTORY=/var/lib/afakt/state") != null) and
         (.Labels | .["org.opencontainers.image.source"] == "https://github.com/tbhb-dev/afakt" and
         (.["org.opencontainers.image.revision"] | test("^[a-f0-9]{40}$")) and
         (.["org.opencontainers.image.version"] | length > 0 and . != "dev"))' "$config"

@@ -3,7 +3,7 @@ type: Fault
 title: A built-in service stops working
 description: Temporal, the message bus or the database fails inside the running server, which still says that it's ready.
 x-afakt-id: 01mafp26w2fbvssdcrp4rmvd4d
-x-afakt-fault-status: approved
+x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-24T21:02:38Z"
@@ -41,11 +41,11 @@ By default, Temporal, the message bus and the database all run inside the server
 
 ## Effect
 
-The server says that it's ready while it can't do its job, which hides the problem. After a failure of the built-in Temporal or a restart, the server [no longer has the agent launches and their results](agent-result-lost.md). Severity is 4 because people lose that work. A failed message bus has no effect, because afakt doesn't send messages through it yet.
+The server says that it's ready while it can't do its job, which hides the problem. If that's the built-in Temporal, nobody can start an agent launch or read a result until the restart, and a launch that runs can end without a result. A server without a folder for data [loses all launches and their results](agent-result-lost.md) at the restart. Severity is 4 because people lose that work. A failed message bus has no effect, because afakt doesn't send messages through it yet.
 
 ## Cause
 
-- **A full disk** under the database file. Reproduced on Linux at `00763aa28`: a real server on a full disk still answered 200 to `/readyz`.
+- **A full disk** under the database file. Reproduced on Linux at `00763aa28`: a real server on a full disk still answered 200 to `/readyz`. Since then, the history of the built-in Temporal is in the same folder, and nobody has tried a full disk again.
 - **A bug** that stops one service and not the whole process. A trial did stop all three services, and `/readyz` still answered 200, but nobody recorded its commit.
 
 Nobody has seen one fail in ordinary use, so probability is 2, a guess.
@@ -73,10 +73,10 @@ It answers those requests with an error. It doesn't start the service again.
 ### What to do
 
 1. If the disk is full, [free some space](mac-disk-full.md#what-to-do) and try again. A restart doesn't free any.
-2. If that doesn't help, read the results that you need, if the server still returns them. A restart deletes all agent launches in the built-in Temporal and [their results](agent-result-lost.md).
-3. Before you go on: workers of the built-in Temporal have to restart after the server. That ends the runs that they still have, and nobody can read the results of those after the server's restart anyway.
+2. If that doesn't help, read the results that you need, if the server still returns them. Without a folder for data, a restart deletes all agent launches in the built-in Temporal and [their results](agent-result-lost.md). With one, their history is in a file, but no test shows yet that a finished launch keeps its result.
+3. The workers of the built-in Temporal have to restart after the server, because no test shows yet that they go on without that. That ends what they run. [Check each worker for a running launch](../../../manual/reference/commands/afakt/afakt-worker-start.1.md#before-you-restart-a-worker) now, even if Temporal doesn't answer, because its agent can still be at work. Save its files, and wait until it ends.
 4. Restart the server.
-5. With the built-in Temporal, restart the workers with [the new address and namespace](../../../manual/reference/commands/afakt/afakt-worker-start.1.md#connecting-a-remote-mac-worker) from the server's log. With a Temporal service of your own, leave the workers alone.
+5. Follow [the steps for launches and workers](agent-result-lost.md#what-to-do) if the server uses the built-in Temporal. They start with another look at each worker. Leave the workers alone if you have a Temporal service of your own.
 
 ### Not built yet
 

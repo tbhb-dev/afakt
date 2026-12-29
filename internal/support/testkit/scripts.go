@@ -4,8 +4,8 @@
 package testkit
 
 import (
+	"cmp"
 	"embed"
-	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -14,11 +14,6 @@ import (
 
 	"github.com/rogpeppe/go-internal/testscript"
 )
-
-type exitError interface {
-	error
-	ExitCode() int
-}
 
 // CommandScripts returns script parameters and the absolute path to the linked command.
 func CommandScripts(t *testing.T, name, path string, scripts embed.FS) (testscript.Params, string) {
@@ -48,15 +43,15 @@ func CommandScripts(t *testing.T, name, path string, scripts embed.FS) (testscri
 }
 
 // Command returns the script command name, which runs the linked command binary.
+// After "!", it must exit with the status in the script's variable EXIT, or with 1.
 func Command(name, binary string) func(*testscript.TestScript, bool, []string) {
 	return func(script *testscript.TestScript, neg bool, args []string) {
+		want := "exit status " + cmp.Or(script.Getenv("EXIT"), "1")
+
 		err := script.Exec(binary, args...)
-		if neg {
-			exit, ok := errors.AsType[exitError](err)
-			if !ok || exit.ExitCode() != 1 {
-				script.Fatalf("want exit 1, got %v", err)
-			}
-		} else if err != nil {
+		if neg && (err == nil || err.Error() != want) {
+			script.Fatalf("want %s, got %v", want, err)
+		} else if !neg && err != nil {
 			script.Fatalf("%s: %v", name, err)
 		}
 	}

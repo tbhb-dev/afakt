@@ -23,16 +23,8 @@ const SaveLimit = time.Minute
 // ErrTypeUnavailable means that no provider is configured for the secret's type.
 var ErrTypeUnavailable = errors.New("type-unavailable")
 
-// Reasons why a server can create no secrets. Each wraps secret.ErrSecretStoreUnavailable.
-var (
-	// ErrPostgres means that the server uses PostgreSQL.
-	ErrPostgres = fmt.Errorf("%w: the database is PostgreSQL", secret.ErrSecretStoreUnavailable)
-	// ErrMemoryDatabase means that the server's database is only in memory.
-	ErrMemoryDatabase = fmt.Errorf(
-		"%w: the database is in memory",
-		secret.ErrSecretStoreUnavailable,
-	)
-)
+// ErrPostgres means that the server uses PostgreSQL and can't create secrets.
+var ErrPostgres = fmt.Errorf("%w: the database is PostgreSQL", secret.ErrSecretStoreUnavailable)
 
 // Homes manages private temporary folders for vendor tools. vendortool.Homes satisfies it.
 type Homes interface {
