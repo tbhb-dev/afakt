@@ -72,6 +72,7 @@ Every container in `containers` gets the folders that the spec enables. The inpu
 
 | Field | Meaning |
 | --- | --- |
+| `number` | Which output of the workload this is. It goes up with each turn |
 | `phase` | `pending` until the server has the output, then `succeeded` or `failed` |
 | `reason` | Why it failed, as one of the words below |
 | `message` | The text from `failure` |
@@ -87,7 +88,7 @@ Every container in `containers` gets the folders that the spec enables. The inpu
 | `output-too-large` | The files are larger than the disk, which holes in a file make possible |
 | `output-lost` | The worker lost the files before the server had them |
 
-**The exit code stays a separate fact.** A command can end with 0 and still have a failed output, and the instance is `succeeded` then. For an agent, the launch fails with the output's reason, because an agent can stop without an error and [without its work](../../../../../requirements/server/launch-without-result.yaml).
+**The exit code stays a separate fact.** A command can end with 0 and still have a failed output, and the instance is `succeeded` then. For an agent that ended without an error, a failed output fails the launch with that reason, because it can stop [without its work](../../../../../requirements/server/launch-without-result.yaml). If the launch ended by a time limit, a `stop`, or an error, that remains the reason, and the output shows beside it.
 
 ### When afakt collects it
 
@@ -99,15 +100,21 @@ afakt collects the output once the main containers have ended, also after an err
 4. The server stores the archive. It never opens it. It parses only `results.json`, after a check of its size.
 5. The server writes the status and confirms the output to the worker. At this point, the next step can start, even if the virtual machine still exists.
 
-**The worker keeps the disk until that confirmation.** While it can't reach the server, it tries again, and the output stays `pending`.
+**The worker keeps the disk until that confirmation.** While it can't reach the server, it tries again, and the output stays `pending`. A delete of the workload waits for the confirmation too. **The wait can also end without files.** Either the worker reports that the disk is gone or that nobody can read it, or a person [ends the workload by force](../../engineering/architecture/workloads/scheduling.md#commands-for-workers). The server then sets `output-lost`. A silent worker alone doesn't do that, because it can come back.
 
-**After a crash,** the next instance of a conversation collects what's there before it does anything else. A one-off workload has no next instance. Its worker starts a small virtual machine without a network, which gets that one disk and sends the files the same way.
+**`Wait` and `ExecuteWorkload` return once the output isn't `pending` anymore.** Without `output` in the spec, they return as they do today.
+
+**After a crash,** the next instance of a conversation collects what's there before it does anything else. A one-off workload has no next instance. Its worker starts a small virtual machine without a network, which gets that one disk and sends the files the same way. No other machine ever mounts an output disk.
 
 **Before each turn, the guest deletes `results.json` and `failure`.** Otherwise, a turn that does nothing would pass with the results of the one before. The other files stay, so an agent can revise an earlier draft.
 
+**Each turn has an output of its own.** When one starts, the server raises `number` and empties the rest of `status.output`, which is `pending` again. Later, the server also records the output with the message that the turn answered. A workflow that sent the message waits for its output there. It can't take an older one for it.
+
+`required` alone doesn't show that this turn did anything, because the files of an earlier one count too. A conversation needs a `resultsSchema` for that.
+
 ### Stored as an image
 
-The server stores the archive as the only layer of an OCI image. It writes the image's manifest from the size and the digest, so it doesn't have to open the archive for that either. The files then have one digest that names them, in the same format as every other image in afakt.
+The server stores the archive as the only layer of an OCI image. It's an uncompressed `tar`, so both digests that the image needs for its layer are the digest of those bytes. The server computes that without opening the archive. A caller refers to the files by the image's digest, as with every other image in afakt.
 
 afakt deletes the image [after a time of its own](storage.md#deletion-by-age), and never while an unfinished workload has it as input. `results` stays with the record of the workload.
 
@@ -122,22 +129,24 @@ afakt deletes the image [after a time of its own](storage.md#deletion-by-age), a
 An entry in `workloads` has the ID of the `workload`, and can have a `name` for the folder. Without one, the folder has the ID as its name. The server adds the `digest` of the newest output at the creation. A second try then gets the same files. A caller can give the `digest` of an earlier one.
 
 - **The caller needs the right to read that workload's output.** The server checks it at the creation.
-- **A failed output works too,** because the step that repairs something needs it. If there are no files yet, the server refuses with `output-not-ready`.
+- **A failed output works too,** because the step that repairs something needs it. While the newest output is `pending`, or if there's none, the server refuses with `output-not-ready`. That doesn't apply to an entry with a `digest`.
 - **Nobody can change `input` later.** A conversation gets new material with its next message.
 - **Never put a secret into `parameters`.** They're in the spec, which everybody with read access sees, and in the history of the workflow. [`credentials`](index.md#summary) are for secrets.
 
 **The new workload's own guest unpacks the archives.** Before the first container starts, the guest agent writes the files to the empty input disk. It accepts only regular files and folders below the target. With a link or a device in the archive, the start fails with `input-invalid`, because afakt's own guest leaves those out. This way, the host never unpacks an archive or mounts a disk that a guest wrote. It also saves the boot of a second machine.
 
+**Each instance gets its input anew.** The guest uses the spec and the same digests again. The disk never moves to another worker, and no stored copy has it.
+
 **Later, and not in this RFC:**
 
 - `parametersSchema`. While the same caller writes the values and the schema, it checks little. It comes with something reusable that declares its parameters, such as a stored template.
-- More sources, such as files that a caller uploads. The second RFC takes them up, together with `/context`.
+- Files that a caller uploads. Until the second RFC adds them, together with `/context`, a caller has `parameters` with its 64 KiB, a repository, and the output of other workloads.
 
 ## For agents
 
 - **The agents layer tells the agent about both folders,** with the schema, so a caller doesn't have to repeat it in each prompt. It also lets each harness write to the output, which lies outside the project's folder.
-- **The final message stays the `answer`.** A task's `status.result.output` has the same fields as `status.output`. In a conversation, each turn has one, recorded with its launch.
-- **Declared drafts go.** `resultsSchema` replaces the check of each draft, and the image has the files.
+- **The final message stays the `answer`.** A task's `status.result.output` has the same fields as `status.output`. In a conversation, it's in `output` of the message.
+- **Declared drafts go.** There's one schema for `results.json` instead of one for each draft, and the server checks no other file. It also no longer says which files this launch changed.
 - **A template can enable both,** as with [every other field](workloads.md#the-template) of a workload.
 
 ## Nobody trusts what comes out
@@ -148,3 +157,15 @@ A guest wrote it. A result is a claim, also when it fits the schema.
 - A `resultsSchema` can't load another schema from an address.
 - One agent's output can try to mislead the next agent. A step that decides something, such as a review, needs evidence of its own.
 - The input disk counts as hostile, like everything else in the virtual machine. A credential of the new workload has to allow only what a hostile source may do with it.
+
+## Prior art
+
+| System | What this takes from it |
+| --- | --- |
+| [Amazon SageMaker](https://docs.aws.amazon.com/sagemaker/latest/dg/your-algorithms-training-algo-output.html) | Fixed folders for input and output, and a file `failure` whose first 1024 characters become the reason |
+| [Claude Managed Agents](https://platform.claude.com/docs/en/managed-agents/define-outcomes) | A folder for the output, and feedback to the agent for another try, with a limit on the number of tries |
+| [Tekton](https://tekton.dev/docs/pipelines/tasks/) | Small results apart from files. There, a missing result fails only the step that reads it, and here it fails the output itself |
+| [Argo Workflows](https://argo-workflows.readthedocs.io/en/latest/walk-through/artifacts/) | Files that go from one step to the next as an archive in central storage |
+| [Kubernetes](https://kubernetes.io/docs/concepts/storage/volumes/#image) | Files from an image as a volume that nobody can write to |
+
+The pages of these systems don't treat the machine with the files as hostile to the one that reads them. For that reason, afakt has its own way to collect the files in one guest and unpack them in another.

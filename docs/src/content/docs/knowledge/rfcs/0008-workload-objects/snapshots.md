@@ -1,7 +1,7 @@
 ---
 type: RFC Page
 title: Snapshots
-description: A copy of all disks of a workload, how the next step of a workflow starts from it, and how the server and workflows get at a workload's files.
+description: A copy of a workload's lasting disks, how the next step of a workflow starts from it, and how the server and workflows get at a workload's files.
 x-afakt-id: 01mb1n65bjeqdr32v2mt3scj4b
 generated:
   by: claude-code/claude-opus-5-6

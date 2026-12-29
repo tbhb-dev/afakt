@@ -65,7 +65,7 @@ Fault pages with `start`, `stop`, suspend, resume, or a lost workload follow the
 | `worker/second-start` | A new instance. Empty disks only for new disks |
 | `workload/not-root` | Root for one launch gives a new instance. `max` can rise in a conversation |
 | `ended-workload-files` | No `start`. A finished workload keeps its files until their time runs out, and a conversation's next instance has them |
-| `server/run-files-limit`, `server/drafts-in-result`, `workload/run-files-read-only`, `worker/files-of-this-launch` | The [new folders, limits, and results](input-output.md) in place of `/input`, `/output`, and declared drafts. The second RFC has the part about `/context` |
+| `server/run-files-limit`, `server/drafts-in-result`, `server/invalid-draft`, `workload/run-files-read-only`, `worker/files-of-this-launch` | The [new folders, limits, and results](input-output.md) in place of `/input`, `/output`, and declared drafts. The second RFC has the part about `/context` |
 | `supervisor/time-limit` | The time counts for each instance, without the time that it's suspended. The disks stay |
 | `supervisor/patch-at-end`, `files-at-end`, `no-part-of-a-patch`, `no-part-of-the-files` | The end of an instance |
 | `command-line-tool/workload-commands/start-command/start-keeps-files` | Removed with `start` |
@@ -87,7 +87,7 @@ afakt needs new requirements for these:
 - A task continues once after a crash, and a conversation waits.
 - A snapshot never changes, and has the files of one moment on every disk.
 - A workload for an agent gets only `/workspace` from a snapshot.
-- A turn never passes with the results of the turn before.
+- A turn never passes with the results of the turn before, and each message has the output of its own turn.
 - The worker keeps an output until the server has confirmed it.
 - Results that don't fit their schema fail the output, and the caller learns why.
 - An input has the files of one digest, also after a second try.

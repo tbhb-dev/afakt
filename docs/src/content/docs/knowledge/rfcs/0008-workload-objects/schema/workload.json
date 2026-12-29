@@ -269,8 +269,14 @@
       "description": "One collected output. A guest wrote its message, results, and files.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["phase"],
+      "required": ["number", "phase"],
       "properties": {
+        "number": {
+          "description": "Which output of the workload this is. It goes up with each turn.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
         "phase": {
           "description": "Pending until the server has the output.",
           "type": "string",

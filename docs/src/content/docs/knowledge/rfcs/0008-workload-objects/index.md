@@ -46,7 +46,7 @@ The operator decided these points. **Everything else in these pages is a proposa
 | `Agent` | The ID, rights, and state that tasks and conversations have in common, inside the server | The server | Only the server |
 | `WorkloadTemplate` | Metadata and a `WorkloadSpec`, from which the server creates a workload | Part of another object's spec | With that object |
 | `Workspace` | The project's files on one disk, and the record of their source and patch | The server, with a new workload | A workload can't change it |
-| `WorkloadSnapshot` | A copy of all lasting disks of a workload at one moment | A person, a script, or a workflow | Nobody. Its spec is final |
+| `WorkloadSnapshot` | A copy of the lasting disks of a workload at one moment, without its output | A person, a script, or a workflow | Nobody. Its spec is final |
 
 A **launch** keeps the meaning that today's plan gives it: one run of a harness, which the agents layer records. Each launch points to one instance, and an instance runs at most one launch. A caller describes a task or a conversation, the agents layer turns that into a workload, and each instance of the workload boots without the layer below ever learning that an agent works there.
 
@@ -60,12 +60,13 @@ A resume from memory continues the same instance, as if there had been no break.
 | --- | --- | --- | --- | --- | --- |
 | Each container's root filesystem, with installed packages, `/tmp`, and `/var/tmp` | The same | The same | New from the image | As in the last stored copy | Gone |
 | Volumes on a disk, such as the home folder, `/workspace`, and `/mnt/workload/output` | The same | The same | The same | As in the last stored copy | Gone. A workspace can stay |
+| `/mnt/workload/input` | The same | New, with the same files | New, with the same files | New, with the same files | Gone |
 | Data of an add-on, such as Docker's images | The same | The same, after [a trial](trials.md) | The same | As in the last stored copy | Gone |
 | Volumes in memory: `/run`, `/dev/shm` | The same | Empty | Empty | Empty | Gone |
 | Processes and memory | The same | Gone | Gone | Gone | Gone |
 | [Files that afakt takes fresh](security.md#files-that-a-boot-takes-fresh), such as `af` and the harness | The same | New | New | New | Gone |
 | [Output of the containers](workloads.md#output), for `logs` | Goes on | Kept for the old instance. The new one starts its own | The same | What the server had received | Kept for [its own time](storage.md#deletion-by-age) |
-| Results, patches, and transcripts on the server | Kept | Kept | Kept | Kept | Kept until somebody deletes the task or conversation |
+| Results, patches, and transcripts on the server, and [stored outputs](input-output.md#stored-as-an-image) for their own time | Kept | Kept | Kept | Kept | Kept until somebody deletes the task or conversation |
 
 After a crash, *the same* means the disks as the crash left them, so they can lack a write that a program didn't sync. If the harness wrote its conversation in that way, you can lose the last turn.
 
@@ -101,6 +102,7 @@ Out of scope: a person's own sandbox that stops and starts, and secrets as envir
 | [`accepted-launch`](../../../../../requirements/server/accepted-launch.yaml) | The answer to a new agent has the ID of its launch | A new task's answer still has it. A conversation gets its first launch with its first message, and that answer has the ID |
 | [`ended-workload-is-lost`](../../../../../requirements/worker/ended-workload-is-lost.yaml) | A workload whose machine crashes is `lost` | Only the instance is. The files come back, as the operator decided |
 | [`start-keeps-files`](../../../../../requirements/command-line-tool/workload-commands/start-command/start-keeps-files.yaml) | A person can start a stopped workload again | Removed. The operator decided that a one-off workload gets no further instance. `stop` still frees the memory and keeps the files |
+| [`files-of-this-launch`](../../../../../requirements/worker/files-of-this-launch.yaml) | Before a launch in an earlier workspace, the worker replaces the caller's files in `/input` and `/context` | The part about `/input` goes. Each workload has an input disk of its own, so nothing from another one is there. The part about `/context` stays until the second RFC |
 | [`time-limit`](../../../../../requirements/supervisor/time-limit.yaml) | A workload's time to live counts from its first claim | It counts for each instance, without the time that it's suspended. The files stay, as today |
 
 ## Questions

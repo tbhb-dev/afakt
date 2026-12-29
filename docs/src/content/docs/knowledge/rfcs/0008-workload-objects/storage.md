@@ -25,7 +25,8 @@ The [workspace designs](../../engineering/architecture/workspaces/index.md) give
 | Root filesystem of each container, with `/tmp` and `/var/tmp` | Workload | Only as a copy, in a [snapshot](snapshots.md) |
 | Home folder | Workload | The same |
 | Other volumes on a disk, and data of add-ons | Workload | The same |
-| [Input and output](input-output.md) | Workload | The files of the output, as a stored image. A snapshot has neither disk |
+| [Output](input-output.md) | Workload | Its files, as a stored image. A snapshot leaves the disk out |
+| [Input](input-output.md#input) | The instance | Never |
 | The project's files in `/workspace` | A workspace | With the workspace |
 | Volumes in memory, and [saved memory](workloads.md#idle-conversations) | The instance | With the instance |
 

@@ -328,6 +328,7 @@
           "type": "string",
           "enum": ["queued", "delivered", "answered", "interrupted", "refused"]
         },
+        "output": {"$ref": "workload.json#/$defs/OutputStatus"},
         "launchId": {
           "description": "The launch that handled it.",
           "type": "string",

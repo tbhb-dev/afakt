@@ -57,6 +57,7 @@
       "answer": "No findings.",
       "exitCode": 0,
       "output": {
+        "number": 1,
         "phase": "succeeded",
         "results": {"verdict": "approve", "findings": 0},
         "image": {"sizeBytes": 10240, "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"},

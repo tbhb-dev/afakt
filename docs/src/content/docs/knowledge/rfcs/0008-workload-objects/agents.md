@@ -113,9 +113,9 @@ A creation answers `202` with the object and the `Location` of the new one. Supp
 
 ## Launches
 
-A **launch** is one run of the harness, as the main process of one instance. The agents layer records it with its task or conversation, instance, harness, model, and the messages that it handled. Its states, outcomes, and reasons don't change from [the design](../../engineering/architecture/agents/spec/states.md).
+A **launch** is one run of the harness, as the main process of one instance. The agents layer records it with its task or conversation, instance, harness, model, and the messages that it handled. Its states, outcomes, and reasons don't change from [the design](../../engineering/architecture/agents/spec/states.md), apart from the [reasons of a failed output](input-output.md#output).
 
-Over the Agent Client Protocol, one launch can take more than one message, and a headless launch takes one. A launch also goes on after a resume from memory. Results differ. A task's result is that of its last launch, so a continuation after a crash replaces what the interrupted launch had, while a conversation keeps one answer for each turn on the launch that gave it. `status.result` has the answer, the exit code, the patch, the files, and the [output](input-output.md#for-agents). The launch has everything else from today's result, such as the error output and the settings that it ran with.
+Over the Agent Client Protocol, one launch can take more than one message, and a headless launch takes one. A launch also goes on after a resume from memory. Results differ. A task's result is that of its last launch, so a continuation after a crash replaces what the interrupted launch had, while a conversation keeps one answer for each turn on the launch that gave it. `status.result` has the answer, the exit code, the patch, the files, and the [output](input-output.md#for-agents). In a conversation, the message has the output of its turn. The launch has everything else from today's result, such as the error output and the settings that it ran with.
 
 ## Root
 
