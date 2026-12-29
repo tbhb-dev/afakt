@@ -22,6 +22,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/storetest"
 	app "go.tbhb.dev/afakt/internal/app/ownership"
+	"go.tbhb.dev/afakt/internal/domain/llmprofile"
 	"go.tbhb.dev/afakt/internal/domain/ownership"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/support/idbytes"
@@ -430,6 +431,7 @@ func TestDatabaseBusy(t *testing.T) {
 
 	path := filepath.Join(t.TempDir(), "server.db")
 	store := openStore(t, path)
+	impatient := openStore(t, path+"?_pragma=busy_timeout(100)")
 
 	other, err := sql.Open("sqlite", path)
 	requireNoError(t, err)
@@ -450,6 +452,16 @@ func TestDatabaseBusy(t *testing.T) {
 	_, err = store.ReadSecret(short, missing)
 	if !errors.Is(err, secret.ErrDatabaseUnavailable) {
 		t.Errorf("a read of a locked database: %v, want %v", err, secret.ErrDatabaseUnavailable)
+	}
+
+	// A model request reads its profile, and tells its harness that the database is unavailable.
+	var key llmprofile.Lookup
+
+	key.Ref.Provider, key.Ref.Name = llmprofile.ClaudeCode, "try"
+
+	_, err = impatient.ReadLLMProfile(t.Context(), "project_01kc000000e008000000000001", key)
+	if !errors.Is(err, secret.ErrDatabaseUnavailable) {
+		t.Errorf("a profile of a locked database: %v, want %v", err, secret.ErrDatabaseUnavailable)
 	}
 
 	_, err = locked.ExecContext(t.Context(), "ROLLBACK")
