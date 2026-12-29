@@ -36,7 +36,7 @@
       "additionalProperties": false,
       "required": ["type", "id"],
       "properties": {
-        "type": {"description": "The type of the object.", "type": "string", "enum": ["agent_task", "agent_conversation"]},
+        "type": {"description": "The type of the object.", "type": "string", "enum": ["AgentTask", "AgentConversation"]},
         "id": {"description": "The ID of the object.", "type": "string", "maxLength": 64}
       }
     },
@@ -47,8 +47,8 @@
       "required": ["type", "status"],
       "properties": {
         "type": {"description": "The name of the condition.", "type": "string", "maxLength": 63},
-        "status": {"description": "Whether the statement holds.", "type": "string", "enum": ["true", "false", "unknown"]},
-        "reason": {"description": "Why, as one word in kebab case.", "type": "string", "maxLength": 63},
+        "status": {"description": "Whether the statement holds.", "type": "string", "enum": ["True", "False", "Unknown"]},
+        "reason": {"description": "Why, as one word in CamelCase.", "type": "string", "maxLength": 63},
         "message": {"description": "Why, for a person.", "type": "string", "maxLength": 1024},
         "lastTransitionTime": {"description": "When the status last changed, in UTC.", "type": "string", "maxLength": 40}
       }
@@ -96,7 +96,7 @@
           "propertyNames": {"pattern": "^[a-zA-Z0-9_./-]{1,63}$"},
           "additionalProperties": {"type": "string", "maxLength": 63}
         },
-        "priority": {"description": "The place on the waiting list.", "type": "string", "enum": ["low", "normal", "urgent"]},
+        "priority": {"description": "The place on the waiting list.", "type": "string", "enum": ["Low", "Normal", "Urgent"]},
         "lease": {
           "description": "Limits on the life of one instance. They don't remove the workload.",
           "type": "object",
@@ -137,7 +137,7 @@
         "restartPolicy": {
           "description": "When a container that ended starts again in the same instance.",
           "type": "string",
-          "enum": ["never", "on-failure", "always"]
+          "enum": ["Never", "OnFailure", "Always"]
         },
         "fromSnapshot": {
           "description": "The ID of the snapshot that the disks start from. Not together with workspace.",
@@ -280,12 +280,12 @@
         "phase": {
           "description": "Pending until the server has the output.",
           "type": "string",
-          "enum": ["pending", "succeeded", "failed"]
+          "enum": ["Pending", "Succeeded", "Failed"]
         },
         "reason": {
           "description": "Why it failed.",
           "type": "string",
-          "enum": ["failure-reported", "output-missing", "output-invalid", "output-too-large", "output-lost"]
+          "enum": ["FailureReported", "OutputMissing", "OutputInvalid", "OutputTooLarge", "OutputLost"]
         },
         "message": {"description": "The first 1024 bytes of the file failure.", "type": "string", "maxLength": 1024},
         "results": {
@@ -379,7 +379,7 @@
           "additionalProperties": true,
           "maxProperties": 8
         },
-        "user": {"description": "Who runs the main process.", "type": "string", "enum": ["image", "run", "root"]},
+        "user": {"description": "Who runs the main process.", "type": "string", "enum": ["Image", "Run", "Root"]},
         "mounts": {
           "description": "Where volumes appear, as today. The second RFC sets the fields.",
           "type": "array",
@@ -395,7 +395,7 @@
         "restartPolicy": {
           "description": "Replaces the policy of the workload. always on an init container makes a sidecar.",
           "type": "string",
-          "enum": ["never", "on-failure", "always"]
+          "enum": ["Never", "OnFailure", "Always"]
         },
         "startupProbe": {"description": "As today.", "type": "object", "additionalProperties": true, "maxProperties": 4},
         "readinessProbe": {"description": "As today.", "type": "object", "additionalProperties": true, "maxProperties": 4},
@@ -436,16 +436,16 @@
         "phase": {
           "description": "The workload's place across its boots.",
           "type": "string",
-          "enum": ["active", "idle", "finished", "blocked", "lost", "terminating", "terminated"]
+          "enum": ["Active", "Idle", "Finished", "Blocked", "Lost", "Terminating", "Terminated"]
         },
-        "reason": {"description": "Why it's in this phase, in kebab case.", "type": "string", "maxLength": 63},
+        "reason": {"description": "Why it's in this phase, in CamelCase.", "type": "string", "maxLength": 63},
         "instanceNumber": {
           "description": "The number of the newest instance, or 0 before the first one.",
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991
         },
-        "instanceId": {
+        "instanceID": {
           "description": "The instance that hasn't ended, if there is one. A suspended one counts.",
           "type": "string",
           "maxLength": 44,
@@ -566,9 +566,9 @@
       "description": "What this boot runs.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["workloadId", "number", "generation", "disksVersion", "workloadSpec"],
+      "required": ["workloadID", "number", "generation", "disksVersion", "workloadSpec"],
       "properties": {
-        "workloadId": {
+        "workloadID": {
           "description": "The workload that it's a boot of.",
           "type": "string",
           "maxLength": 35,
@@ -604,9 +604,9 @@
         "phase": {
           "description": "The state of this boot.",
           "type": "string",
-          "enum": ["waiting", "provisioning", "running", "suspended", "stopping", "quarantined", "succeeded", "failed", "lost"]
+          "enum": ["Waiting", "Provisioning", "Running", "Suspended", "Stopping", "Quarantined", "Succeeded", "Failed", "Lost"]
         },
-        "reason": {"description": "Why it's in this phase, in kebab case.", "type": "string", "maxLength": 63},
+        "reason": {"description": "Why it's in this phase, in CamelCase.", "type": "string", "maxLength": 63},
         "exitCode": {
           "description": "The exit code of the default container, if anybody knows it.",
           "type": "integer",
@@ -680,9 +680,9 @@
       "description": "What to copy, and how long to keep it. Nobody can change it.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["workloadId"],
+      "required": ["workloadID"],
       "properties": {
-        "workloadId": {
+        "workloadID": {
           "description": "The source.",
           "type": "string",
           "maxLength": 35,
@@ -705,10 +705,10 @@
         "phase": {
           "description": "Workloads can start from it only while it's ready.",
           "type": "string",
-          "enum": ["creating", "ready", "failed", "lost", "deleted"]
+          "enum": ["Creating", "Ready", "Failed", "Lost", "Deleted"]
         },
         "reason": {
-          "description": "Why it's in this phase, in kebab case.",
+          "description": "Why it's in this phase, in CamelCase.",
           "type": "string",
           "maxLength": 63
         },

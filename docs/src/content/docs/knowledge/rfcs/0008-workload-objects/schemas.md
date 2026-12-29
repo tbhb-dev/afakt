@@ -16,7 +16,9 @@ sidebar: {order: 7}
 
 # Schemas
 
-The site doesn't publish JSON files. Open them in the repository, where the folder of this RFC has one `schema` folder with the definitions and one `examples` folder with an object for each. Both follow the style of `api/server/v1`. That means closed objects, bounded strings and numbers, and a description on each definition and field, so a later build can move them into `api/` almost unchanged. The names of fields are in `camelCase`, and `api/` still has `snake_case` today. An abbreviation counts as a word, as in `workloadId`. Values don't change, such as the type `agent_task` or a reason in kebab case.
+The site doesn't publish JSON files. Open them in the repository, where the folder of this RFC has one `schema` folder with the definitions and one `examples` folder with an object for each.
+
+Both follow the style of `api/server/v1`: objects are closed, and strings and numbers have limits. Each definition and field has a description. A later build can move them into `api/` almost unchanged.
 
 | File | Definitions |
 | --- | --- |
@@ -53,3 +55,14 @@ The server also checks rules that the schemas can't express:
 - No other volume has a mount at or below `/mnt/workload`.
 - Callers can't set `status`, `id`, `generation`, `owner`, or `parent`.
 - A workload's spec changes only as [the table of fields](workloads.md#effect-of-a-change) allows.
+
+## Names and values
+
+The names follow [the conventions of the Kubernetes API](https://github.com/kubernetes/community/blob/master/contributors/devel/sig-architecture/api-conventions.md):
+
+- **Fields are in `camelCase`,** and an initialism has the same case throughout: `workloadID` and `appID`, but `llmProfile` at the start of a name.
+- **A value from a fixed list starts with a capital letter,** such as `Never`, `OnFailure`, and `TimedOut`. An initialism is in capitals, as in `ACP`. This also goes for types, phases, reasons, and the codes of errors.
+- **Names from elsewhere don't change.** Examples are the harnesses `claude`, `codex`, and `agy`, the names of programs, and the architectures `amd64` and `arm64`.
+- **The prefix of an ID stays in lowercase,** as in `agent_task_01mb…`, because it's a part of the ID and no value of a list.
+
+`api/` on `main` still has other names, and changes to these.

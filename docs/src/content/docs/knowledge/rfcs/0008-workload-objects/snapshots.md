@@ -33,11 +33,11 @@ The operator decided that later steps start from a snapshot, and that a workspac
 
 | Phase | Meaning |
 | --- | --- |
-| `creating` | The worker makes the copy |
-| `ready` | Workloads can start from it |
-| `failed` | There's no copy. The reason says why. Final |
-| `lost` | Its worker is gone, and the server didn't have the disks yet. Final |
-| `deleted` | Somebody deleted it, or its time ran out. The record remains |
+| `Creating` | The worker makes the copy |
+| `Ready` | Workloads can start from it |
+| `Failed` | There's no copy. The reason says why. Final |
+| `Lost` | Its worker is gone, and the server didn't have the disks yet. Final |
+| `Deleted` | Somebody deleted it, or its time ran out. The record remains |
 
 The condition `Stored` is true once the server has the disks too. Before that, `status.worker` is the only place with them.
 
@@ -57,7 +57,7 @@ Nothing may write to the disks during the copy. The server accepts these sources
 | A suspended conversation | The worker copies the disks, which the guest [froze before](workloads.md#idle-conversations) |
 | A workload whose last instance ended with a confirmed save | The worker copies the saved disks. If only the server has them, any worker that fits fetches them first |
 
-In the middle of a turn, or while the command of a one-off workload runs, the answer is `still-running`. After a crash, a snapshot has to wait for the next instance to save its disks, because nobody has repaired their file systems yet.
+In the middle of a turn, or while the command of a one-off workload runs, the answer is `StillRunning`. After a crash, a snapshot has to wait for the next instance to save its disks, because nobody has repaired their file systems yet.
 
 **The copy shares its data with the original.** The file systems of macOS and Windows workers can do that, and so can XFS on Linux. `ext4` can't, and [copies all data](../../../../../constraints/linux-shared-copies.yaml). A conversation then waits, frozen, for as long as the copy takes. Linux workers should keep their disks on XFS.
 

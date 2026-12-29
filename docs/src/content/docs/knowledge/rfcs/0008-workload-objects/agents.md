@@ -23,7 +23,7 @@ sidebar: {order: 2}
 | For | One piece of work, such as a review | Work that goes on with further messages |
 | Ends | With a result | When somebody deletes it |
 | Profile | Nobody can change it | Can change, and can add rights. One provider for each instance |
-| Mode of the harness | The Agent Client Protocol (`acp`) or `headless` | `acp`, or `headless` with one launch for each message |
+| Mode of the harness | The Agent Client Protocol (`ACP`) or `Headless` | `ACP`, or `Headless` with one launch for each message |
 | Instances | One, and one more after a crash or a provider's limit | A new one after a long break, a change that needs it, or a crash |
 
 Each task and each conversation has **one agent**. A reviewer is another task or conversation, as a [review needs another agent](../../engineering/architecture/agents/identity.md#providers).
@@ -119,7 +119,7 @@ Over the Agent Client Protocol, one launch can take more than one message, and a
 
 ## Root
 
-A task sets `spec.root` to run as root, and a message sets `root` in its body. Either needs a `max` of `standard` or higher in the profile. The request applies to the launches that it starts, and a later message without it runs as the run user. What if two messages in a row differ in it? The second one waits for the end of the turn, and gets a new instance.
+A task sets `spec.root` to run as root, and a message sets `root` in its body. Either needs a `max` of `Standard` or higher in the profile. The request applies to the launches that it starts, and a later message without it runs as the run user. What if two messages in a row differ in it? The second one waits for the end of the turn, and gets a new instance.
 
 A task's automatic continuation keeps the request (proposed). It's the same work.
 
@@ -127,9 +127,9 @@ A task's automatic continuation keeps the request (proposed). It's the same work
 
 Tasks and conversations differ here on purpose, since nobody may be watching a task while somebody reads each answer of a conversation and can say what to do next.
 
-**A conversation waits.** Its running turn becomes `interrupted`, and afakt never sends that message again. With the next message, or one already in the queue, the server starts an instance. The prompt that the harness gets says that the last turn stopped.
+**A conversation waits.** Its running turn becomes `Interrupted`, and afakt never sends that message again. With the next message, or one already in the queue, the server starts an instance. The prompt that the harness gets says that the last turn stopped.
 
-**A task continues by itself,** `interruptionLimit` times, once by default. With the default [continuation policy](#continuation-policy), the new instance loads the conversation. Its prompt is like this: "Something interrupted you. Check what's already done before you do more." If the harness can't load the conversation, the prompt also repeats the task. An agent that hadn't started yet starts over with its own prompt, which doesn't count against the limit. The workload's three tries to start still bound it. After the limit, the task is `failed` with the reason `interrupted`.
+**A task continues by itself,** `interruptionLimit` times, once by default. With the default [continuation policy](#continuation-policy), the new instance loads the conversation. Its prompt is like this: "Something interrupted you. Check what's already done before you do more." If the harness can't load the conversation, the prompt also repeats the task. An agent that hadn't started yet starts over with its own prompt, which doesn't count against the limit. The workload's three tries to start still bound it. After the limit, the task is `Failed` with the reason `Interrupted`.
 
 A server that takes over a session in the middle of a turn follows these rules too. Its [requirement](../../../../../requirements/server/interrupted-turn.yaml) then needs two statements. afakt doesn't send that turn's message again. A task may get one new message about it.
 
@@ -143,7 +143,7 @@ With a lost host, somebody decides first, as [Crashes](workloads.md#crashes) say
 - **Record.** Each change is a new `metadata.generation`, and the server keeps every version.
 - **A newer version of the same profile** needs a change too. The caller writes its `generation` into the spec.
 - **When.** The running turn ends first. Then the server ends the instance. It creates the next one at once if a message waits, and otherwise with the next message, so that no machine boots for nobody.
-- **Taking rights away** acts at once. The gateway and the network rules change under the running instance. Where the harness enforces a restriction, the server ends the instance and marks the turn `interrupted`. This also applies to a change that adds some rights and takes others away.
+- **Taking rights away** acts at once. The gateway and the network rules change under the running instance. Where the harness enforces a restriction, the server ends the instance and marks the turn `Interrupted`. This also applies to a change that adds some rights and takes others away.
 - **The status says what's in force.** `status.agent.observedGeneration` is the version that the running instance has, and the condition `RestartRequired` says that a change waits.
 
 **A change of `harness`, `llmProfile`, `model`, or `effort` always needs a new instance,** because the harness has to restart.
@@ -152,18 +152,18 @@ With a lost host, somebody decides first, as [Crashes](workloads.md#crashes) say
 
 ## Continuation policy
 
-What does a new launch know about the ones before it? `spec.continuationPolicy` decides that. Tasks and conversations both have it, and `session` is the default for both.
+What does a new launch know about the ones before it? `spec.continuationPolicy` decides that. Tasks and conversations both have it, and `Session` is the default for both.
 
 - **For a task,** it applies after a crash, a provider's limit, or an outage. Nobody can change it after the creation.
 - **For a conversation,** it applies after a change that restarts the harness, and a caller can change it together with the profile. It never matters after a break or a crash, because the same harness then loads its own conversation again.
 
 | `continuationPolicy` | The new launch gets |
 | --- | --- |
-| `session`, the default | Everything that the harnesses before it left behind, and the conversation so far |
-| `memory` | What those harnesses noted for themselves, in a new conversation |
-| `none` | A new conversation. afakt first removes the conversations and notes of every harness from the home folder |
+| `Session`, the default | Everything that the harnesses before it left behind, and the conversation so far |
+| `Memory` | What those harnesses noted for themselves, in a new conversation |
+| `None` | A new conversation. afakt first removes the conversations and notes of every harness from the home folder |
 
-With `none` or `memory`, an interrupted task starts over with its own prompt, among the files that it had already changed. It also does the lost work again, so neither is the default. Take a review, though: it shouldn't build on a half-finished one, and `none` gives it a clean start.
+With `None` or `Memory`, an interrupted task starts over with its own prompt, among the files that it had already changed. It also does the lost work again, so neither is the default. Take a review, though: it shouldn't build on a half-finished one, and `None` gives it a clean start.
 
 **The state adds up over all harnesses that the conversation has ever had,** and not only the last one. Each harness keeps its files in its own folder of the home folder, which stays with the workload. The repository's files and installed packages stay at every level.
 
@@ -176,7 +176,7 @@ Suppose that a conversation goes from Claude Code to Codex and back:
 1. Codex starts a new conversation. Its file has all turns with Claude Code.
 2. Back in Claude Code, the harness loads its own earlier conversation. Its file has the turns with Codex.
 
-With `session`, after a change of the model, effort, or account alone, the harness loads its conversation, and there's no such file.
+With `Session`, after a change of the model, effort, or account alone, the harness loads its conversation, and there's no such file.
 
 ## Room for later
 

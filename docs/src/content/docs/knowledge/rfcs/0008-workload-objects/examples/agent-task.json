@@ -12,13 +12,13 @@
     "prompt": "Review the commit in /workspace.",
     "timeLimit": "30m",
     "interruptionLimit": 1,
-    "continuationPolicy": "session",
+    "continuationPolicy": "Session",
     "workload": {
       "template": {
         "spec": {
           "resources": {"vcpus": 4, "memory": "8GiB"},
-          "priority": "normal",
-          "restartPolicy": "never",
+          "priority": "Normal",
+          "restartPolicy": "Never",
           "workspace": {"folder": "/Users/me/src/example", "commit": "1111111111111111111111111111111111111111"},
           "output": {
             "enabled": true,
@@ -29,7 +29,7 @@
             {
               "name": "main",
               "image": "ghcr.io/example/agent:1.4",
-              "user": "run"
+              "user": "Run"
             }
           ]
         }
@@ -37,14 +37,14 @@
     }
   },
   "status": {
-    "phase": "succeeded",
+    "phase": "Succeeded",
     "agent": {
       "id": "agent_01mb1c2d3e4f5g6h7j8k9m0n1z",
       "profile": {"name": "reviewer", "generation": 1},
       "harness": "claude",
       "llmProfile": "claude-code:primary",
-      "workloadId": "workload_01mb1c2d3e4f5g6h7j8k9m0n1x",
-      "launchId": "agent_launch_01mb1c2d3e4f5g6h7j8k9m0n1w",
+      "workloadID": "workload_01mb1c2d3e4f5g6h7j8k9m0n1x",
+      "launchID": "agent_launch_01mb1c2d3e4f5g6h7j8k9m0n1w",
       "observedGeneration": 1
     },
     "interruptions": 0,
@@ -53,7 +53,7 @@
       "exitCode": 0,
       "output": {
         "number": 1,
-        "phase": "succeeded",
+        "phase": "Succeeded",
         "results": {"verdict": "approve", "findings": 0},
         "image": {"sizeBytes": 10240, "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"},
         "skippedFiles": 0

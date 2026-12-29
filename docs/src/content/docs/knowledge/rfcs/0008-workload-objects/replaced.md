@@ -25,7 +25,7 @@ afakt has no code for old behavior. Each part goes in one step, and this list is
 | Declared drafts of an agent, where each has a schema and a digest | Replaced by `resultsSchema` and the image of the output | One check for agents and all other workloads. Gone are a schema for every file, and the mark that says whether this launch changed it |
 | A virtual machine that unpacks the archive of `/output` | Dropped | The guest of the next workload unpacks it |
 | A lower limit for `/output` in an agent's profile | Replaced by `maxSizeBytes` in the template of the workload | One limit for agents and all other workloads |
-| The mark `incomplete` on files that afakt read after a crash | Dropped | The turn is `interrupted`, or the instance is `lost`, and both already say it |
+| The mark `incomplete` on files that afakt read after a crash | Dropped | The turn is `Interrupted`, or the instance is `Lost`, and both already say it |
 | `input` of a container | Renamed to `stdinContent` | It's what the main process reads from its standard input, and the workload now has an `input` |
 | `carry_over` for each launch | Replaced by [`continuationPolicy`](agents.md#continuation-policy) of a task or conversation | It matters after an interruption of a task, and after a change that restarts a conversation's harness |
 | A new home folder for each launch | Dropped. afakt replaces [its own files](security.md#files-that-a-boot-takes-fresh) at each boot | The home folder is one of the volumes that come back, and the virtual machine is the boundary |
@@ -61,4 +61,4 @@ afakt has no code for old behavior. Each part goes in one step, and this list is
 | A person's own sandbox that stops and starts | Dropped | The operator doesn't want it |
 | Secrets as environment variables or files | Not designed | The operator doesn't want them |
 
-**RFC 0003 doesn't lose any command.** It covers `exec`, `shell`, `run`, and `create --repo`, which all stay for one-off workloads. Where it stops a workload after a disconnect of `run`, the instance ends, and the workload is `finished`.
+**RFC 0003 doesn't lose any command.** It covers `exec`, `shell`, `run`, and `create --repo`, which all stay for one-off workloads. Where it stops a workload after a disconnect of `run`, the instance ends, and the workload is `Finished`.

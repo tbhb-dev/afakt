@@ -32,7 +32,7 @@ The host never mounts a disk that a guest wrote, and each disk goes to one virtu
 
 ## Restrictions inside the guest
 
-`allowedCommands`, `deniedTools`, and `repositorySettings` work inside the guest. **They're guidance for the agent, and no security boundary.** They stop mistakes. A hostile agent can get around them, perhaps with files that an earlier instance left behind for it. That isn't a fault. For the same reason, the server accepts them together with root, the `privileged` preset, or the Docker add-on.
+`allowedCommands`, `deniedTools`, and `repositorySettings` work inside the guest. **They're guidance for the agent, and no security boundary.** They stop mistakes. A hostile agent can get around them, perhaps with files that an earlier instance left behind for it. That isn't a fault. For the same reason, the server accepts them together with root, the `Privileged` preset, or the Docker add-on.
 
 afakt still refuses a restriction that no test has shown for the harness, as [a requirement](../../../../../requirements/server/unshown-restriction.yaml) says. A setting that does nothing would mislead whoever set it.
 

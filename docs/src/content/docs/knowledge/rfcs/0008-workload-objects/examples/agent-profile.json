@@ -8,8 +8,8 @@
   "spec": {
     "harness": "claude",
     "llmProfile": "claude-code:primary",
-    "mode": "acp",
-    "harnessSettings": {"deniedTools": ["web"], "repositorySettings": "text"},
-    "security": {"default": "strict", "max": "strict"}
+    "mode": "ACP",
+    "harnessSettings": {"deniedTools": ["Web"], "repositorySettings": "Text"},
+    "security": {"default": "Strict", "max": "Strict"}
   }
 }

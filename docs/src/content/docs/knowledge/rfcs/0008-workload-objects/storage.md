@@ -52,7 +52,7 @@ A workload for a task or conversation makes a new workspace, unless its template
 - **A workspace that somebody prepared ahead of time is free too,** until the first workload takes it.
 - **After a `delete`, it isn't free before the virtual machine has ended and the server has a copy of the disk.**
 - **Another workload that takes a free workspace gets `/workspace` only.** Its home folder and root filesystem are its own.
-- **`lost` means that no copy of the disk exists.** The loss of an instance doesn't make a workspace `lost`.
+- **`Lost` means that no copy of the disk exists.** The loss of an instance doesn't make a workspace `Lost`.
 
 The workspace has no schema here, because its fields depend on the disks of the second RFC.
 
@@ -75,8 +75,8 @@ Disks fill up when nobody deletes old work. The operator wants afakt to delete b
 - **These are settings of the server,** each a duration or `forever`.
 - **`retention` in the spec sets another time** for the stored disks of one workload, and for the workspace that it lets go. Callers give it in the template, and can change it later. With `forever`, only a person's delete removes the disks.
 - **`status.expiresAt` says when the disks go.** Each new message to a conversation starts the time again.
-- **afakt never deletes disks that their workload still needs.** That covers a running or suspended instance, a `blocked` workload, and a snapshot that a waiting workload starts from. Disks also wait until the server has the patch that belongs to them.
-- **After that,** the workload is `terminated` with the reason `expired`, and the conversation's phase is `expired`. People can still read its transcript. It takes no more messages, and the answer says why, because it can't go on without its files. A person starts a new conversation instead.
+- **afakt never deletes disks that their workload still needs.** That covers a running or suspended instance, a `Blocked` workload, and a snapshot that a waiting workload starts from. Disks also wait until the server has the patch that belongs to them.
+- **After that,** the workload is `Terminated` with the reason `Expired`, and the conversation's phase is `Expired`. People can still read its transcript. It takes no more messages, and the answer says why, because it can't go on without its files. A person starts a new conversation instead.
 
 **When a worker runs out of room,** it first deletes copies that the server has too, the oldest first. Then it gives up saved memory and stores those disks.
 
@@ -91,7 +91,7 @@ Each row compares a statement of the pages under `workspaces/` with this RFC.
 | A workspace keeps `/workspace`, `/output`, and the home folder, on two writable disks | One disk, with `/workspace`. The home folder stays with the workload, and the [output](input-output.md) has a disk of the workload |
 | A workload has a workspace attached for a while, and a later one continues with it | The same workload keeps it across instances. Another workload takes it only after a `delete` without `--discard` |
 | A workload knows its disks, and the workspace knows their contents, generation, key, and copies | The workload saves and stores. The disk has its version, key, and copy |
-| The states `preparing`, `attached`, `suspending`, `suspended`, `resuming`, `deleted`, and `lost` | `preparing`, `held`, `free`, `deleted`, and `lost` |
+| The states `preparing`, `attached`, `suspending`, `suspended`, `resuming`, `deleted`, and `lost` | `Preparing`, `Held`, `Free`, `Deleted`, and `Lost` |
 | The server suspends a workspace after the auto-suspend delay | An idle conversation [goes through stages](workloads.md#idle-conversations), and the server gets its disks at the third |
 | A resume creates a new workload with a new ID | The same workload gets a new instance |
 | The server suspends an `exited` workload of type `empty`, or one whose creator asked for it | Only a conversation stops when idle. A one-off workload keeps its disks [for a while](#deletion-by-age) |
@@ -102,7 +102,7 @@ Each row compares a statement of the pages under `workspaces/` with this RFC.
 | The workspace's record has the home folder's image and the spec of the last workload | The workload has both |
 | `afakt workload delete` suspends the workspace | Without `--discard`, it lets the workspace go |
 | A save that isn't confirmed stops a suspend, and the next `start` repairs the disks | The next instance repairs them |
-| An attached workspace is `lost` with its workload | The workload becomes `blocked`, and a person decides. A workspace is `lost` only if no copy exists |
+| An attached workspace is `Lost` with its workload | The workload becomes `Blocked`, and a person decides. A workspace is `Lost` only if no copy exists |
 | A delete of a workspace deletes its data key | The same for its disk. A delete of a workload deletes the keys of its own disks |
 | One live workload for each workspace | One workload at a time for each workspace, and one instance at a time for each workload |
 | A resume may run on any hypervisor | Unchanged, for the next instance. Saved memory only works on the same one |
@@ -115,7 +115,7 @@ Each row compares a statement of the pages under `workspaces/` with this RFC.
 | Workspace images, their build, and the rules for trust | Unchanged. A suspended workspace becomes a free or idle one |
 | Without a server, `delete` removes all files | Unchanged |
 
-Those pages also use the workload states `exited` and `terminated`. The first becomes `idle` or `finished`.
+Those pages also use the workload states `exited` and `terminated`. The first becomes `Idle` or `Finished`.
 
 ## The first builds of workspaces
 

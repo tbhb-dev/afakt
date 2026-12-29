@@ -1,27 +1,27 @@
 {
   "metadata": {"id": "workload_instance_01mb1c2d3e4f5g6h7j8k9m0n1q", "createdAt": "2027-01-04T09:00:00Z"},
   "spec": {
-    "workloadId": "workload_01mb1c2d3e4f5g6h7j8k9m0n1p",
+    "workloadID": "workload_01mb1c2d3e4f5g6h7j8k9m0n1p",
     "number": 3,
     "generation": 1,
     "disksVersion": 2,
     "workloadSpec": {
       "resources": {"vcpus": 4, "memory": "8GiB"},
-      "priority": "normal",
-      "restartPolicy": "never",
+      "priority": "Normal",
+      "restartPolicy": "Never",
       "workspace": {"folder": "/Users/me/src/example", "commit": "1111111111111111111111111111111111111111"},
       "llmProfile": "claude-code:primary",
       "containers": [
         {
           "name": "main",
           "image": "ghcr.io/example/agent:1.4",
-          "user": "run"
+          "user": "Run"
         }
       ]
     }
   },
   "status": {
-    "phase": "running",
+    "phase": "Running",
     "worker": "studio",
     "hypervisor": "vz",
     "architecture": "arm64",

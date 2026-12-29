@@ -73,7 +73,7 @@ Every container in `containers` gets the folders that the spec enables. The inpu
 | Field | Meaning |
 | --- | --- |
 | `number` | Which output of the workload this is. It goes up with each turn |
-| `phase` | `pending` until the server has the output, then `succeeded` or `failed` |
+| `phase` | `Pending` until the server has the output, then `Succeeded` or `Failed` |
 | `reason` | Why it failed, as one of the words below |
 | `message` | The text from `failure` |
 | `results` | The object from `results.json` |
@@ -82,13 +82,13 @@ Every container in `containers` gets the folders that the spec enables. The inpu
 
 | `reason` | Cause |
 | --- | --- |
-| `failure-reported` | There's a `failure` file. This one counts before the others |
-| `output-missing` | The spec has `required`, and the folder or a required `results.json` is missing or empty |
-| `output-invalid` | `results.json` is over 64 KiB, has more than 256 fields at the top level, isn't a JSON object, or doesn't fit the schema |
-| `output-too-large` | The files are larger than the disk, which holes in a file make possible |
-| `output-lost` | The worker lost the files before the server had them |
+| `FailureReported` | There's a `failure` file. This one counts before the others |
+| `OutputMissing` | The spec has `required`, and the folder or a required `results.json` is missing or empty |
+| `OutputInvalid` | `results.json` is over 64 KiB, has more than 256 fields at the top level, isn't a JSON object, or doesn't fit the schema |
+| `OutputTooLarge` | The files are larger than the disk, which holes in a file make possible |
+| `OutputLost` | The worker lost the files before the server had them |
 
-**The exit code stays a separate fact.** A command can end with 0 and still have a failed output, and the instance is `succeeded` then. For an agent that ended without an error, a failed output fails the launch with that reason, because it can stop [without its work](../../../../../requirements/server/launch-without-result.yaml). If the launch ended by a time limit, a `stop`, or an error, that remains the reason, and the output shows beside it.
+**The exit code stays a separate fact.** A command can end with 0 and still have a failed output, and the instance is `Succeeded` then. For an agent that ended without an error, a failed output fails the launch with that reason, because it can stop [without its work](../../../../../requirements/server/launch-without-result.yaml). If the launch ended by a time limit, a `stop`, or an error, that remains the reason, and the output shows beside it.
 
 ### When afakt collects it
 
@@ -100,15 +100,15 @@ afakt collects the output once the main containers have ended, also after an err
 4. The server stores the archive. It never opens it. It parses only `results.json`, after a check of its size.
 5. The server writes the status and confirms the output to the worker. At this point, the next step can start, even if the virtual machine still exists.
 
-**The worker keeps the disk until that confirmation.** While it can't reach the server, it tries again, and the output stays `pending`. A delete of the workload waits for the confirmation too. **The wait can also end without files.** Either the worker reports that the disk is gone or that nobody can read it, or a person [ends the workload by force](../../engineering/architecture/workloads/scheduling.md#commands-for-workers). The server then sets `output-lost`. A silent worker alone doesn't do that, because it can come back.
+**The worker keeps the disk until that confirmation.** While it can't reach the server, it tries again, and the output stays `Pending`. A delete of the workload waits for the confirmation too. **The wait can also end without files.** Either the worker reports that the disk is gone or that nobody can read it, or a person [ends the workload by force](../../engineering/architecture/workloads/scheduling.md#commands-for-workers). The server then sets `OutputLost`. A silent worker alone doesn't do that, because it can come back.
 
-**`Wait` and `ExecuteWorkload` return once the output isn't `pending` anymore.** Without `output` in the spec, they return as they do today.
+**`Wait` and `ExecuteWorkload` return once the output isn't `Pending` anymore.** Without `output` in the spec, they return as they do today.
 
 **After a crash,** the worker starts a small virtual machine without a network. It gets only the output disk, and sends the files the same way. That happens at once, because the next instance of a conversation may only come days later, with the next message. A workflow that waits for the interrupted turn gets its output without one. A new instance of the same workload waits for that. No other machine ever mounts an output disk.
 
 **Before each turn, the guest deletes `results.json` and `failure`.** Otherwise, a turn that does nothing would pass with the results of the one before. The other files stay, so an agent can revise an earlier draft.
 
-**Each turn has an output of its own.** When one starts, the server raises `number` and empties the rest of `status.output`, which is `pending` again. Later, the server also records the output with the message that the turn answered. A workflow that sent the message waits for its output there. It can't take an older one for it.
+**Each turn has an output of its own.** When one starts, the server raises `number` and empties the rest of `status.output`, which is `Pending` again. Later, the server also records the output with the message that the turn answered. A workflow that sent the message waits for its output there. It can't take an older one for it.
 
 `required` alone doesn't show that this turn did anything, because the files of an earlier one count too. A conversation needs a `resultsSchema` for that.
 
@@ -129,11 +129,11 @@ afakt deletes the image [after a time of its own](storage.md#deletion-by-age), a
 An entry in `workloads` has the ID of the `workload`, and can have a `name` for the folder. Without one, the folder has the ID as its name. A caller can give the `digest` of one output. Without it, the server picks the newest one at the creation and records it in the workload's `status.input`. A second try then gets the same files.
 
 - **The caller needs the right to read that workload's output.** The server checks it at the creation.
-- **A failed output works too,** because the step that repairs something needs it. While the newest output is `pending`, or if there's none, the server refuses with `output-not-ready`. That doesn't apply to an entry with a `digest`.
+- **A failed output works too,** because the step that repairs something needs it. While the newest output is `Pending`, or if there's none, the server refuses with `OutputNotReady`. That doesn't apply to an entry with a `digest`.
 - **Nobody can change `input` later.** A conversation gets new material with its next message.
 - **Never put a secret into `parameters`.** They're in the spec, which everybody with read access sees, and in the history of the workflow. [`credentials`](index.md#summary) are for secrets.
 
-**The new workload's own guest unpacks the archives.** Before the first container starts, the guest agent writes the files to the empty input disk. It accepts only regular files and folders below the target. With a link or a device in the archive, the start fails with `input-invalid`, because afakt's own guest leaves those out. This way, the host never unpacks an archive or mounts a disk that a guest wrote. It also saves the boot of a second machine.
+**The new workload's own guest unpacks the archives.** Before the first container starts, the guest agent writes the files to the empty input disk. It accepts only regular files and folders below the target. With a link or a device in the archive, the start fails with `InputInvalid`, because afakt's own guest leaves those out. This way, the host never unpacks an archive or mounts a disk that a guest wrote. It also saves the boot of a second machine.
 
 **Each instance gets its input anew.** The guest uses the spec and the same digests again. The disk never moves to another worker, and no stored copy has it.
 

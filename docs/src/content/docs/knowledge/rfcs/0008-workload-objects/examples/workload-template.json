@@ -2,15 +2,15 @@
   "metadata": {"name": "review-change"},
   "spec": {
     "resources": {"vcpus": 4, "memory": "8GiB"},
-    "priority": "normal",
-    "restartPolicy": "never",
+    "priority": "Normal",
+    "restartPolicy": "Never",
     "workspace": {"folder": "/Users/me/src/example", "commit": "1111111111111111111111111111111111111111"},
     "llmProfile": "claude-code:primary",
     "containers": [
       {
         "name": "main",
         "image": "ghcr.io/example/agent:1.4",
-        "user": "run"
+        "user": "Run"
       }
     ]
   }

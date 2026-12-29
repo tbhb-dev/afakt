@@ -24,7 +24,7 @@ All paths are under `engineering/architecture/`, with their diagrams.
 
 | Pages | What changes |
 | --- | --- |
-| `workloads/model.md`, `lifecycle.md` | Workload and instance, phases, counters, a lease for each instance, and `lost` for instances. Workload types and `start` for people go away, and `stop` stays for one-off workloads |
+| `workloads/model.md`, `lifecycle.md` | Workload and instance, phases, counters, a lease for each instance, and `Lost` for instances. Workload types and `start` for people go away, and `stop` stays for one-off workloads |
 | `workloads/spec/index.md`, `fields.md`, `rules.md`, `templates.md` | `WorkloadSpec` without `type`, and what a change of each field does. `templates.md` goes |
 | `workloads/spec/volumes.md`, `resources.md`, `container-filesystem.md`, `vm-disks.md` | Disks and root filesystems come back, and the home folder belongs to the workload |
 | `workloads/container-filesystem.md`, `container-init.md`, `command-execution.md`, and `agents/spec/` | [`input` and `output`](input-output.md) replace the fixed folders `/input` and `/output` and their variables, and `/context` goes. An agent has no declared drafts anymore |
@@ -62,7 +62,7 @@ Fault pages with `start`, `stop`, suspend, resume, or a lost workload follow the
 | `server/agent-goes-on`, `retried-launch` | A continuation is a new launch of the task. It has the same conversation, unless the caller chose another `continuationPolicy` |
 | `worker/fresh-harness-files` | Replaced: afakt's own files for the harness are new at each boot, and the rest of the home folder stays |
 | `worker/resume-with-files`, `disks-until-saved`, `check-stored-copy`, `encrypt-before-leaving` | The workload's disks, each with its key, and the set |
-| `worker/ended-workload-is-lost` | The instance is `lost` |
+| `worker/ended-workload-is-lost` | The instance is `Lost` |
 | `worker/second-start` | A new instance. Empty disks only for new disks |
 | `workload/not-root` | Root for one launch gives a new instance. `max` can rise in a conversation |
 | `ended-workload-files` | No `start`. A finished workload keeps its files until their time runs out, and a conversation's next instance has them |
