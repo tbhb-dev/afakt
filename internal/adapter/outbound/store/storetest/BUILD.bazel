@@ -19,6 +19,7 @@ go_library(
         "secrets.go",
         "serverlock.go",
         "workerlist.go",
+        "workerremove.go",
         "workers.go",
         "workloads.go",
     ],

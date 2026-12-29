@@ -53,7 +53,9 @@
       "description": "The server's acknowledgment of a report.",
       "type": "object",
       "additionalProperties": false,
-      "properties": {}
+      "properties": {
+        "removed": {"description": "Somebody removed the worker with this ID. It registers again only with a new one.", "type": "boolean"}
+      }
     }
   }
 }

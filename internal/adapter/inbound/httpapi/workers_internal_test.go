@@ -42,6 +42,18 @@ func (f workerFixture) Get(_ context.Context, ref string) (workers.Worker, error
 	return f.worker(), f.err
 }
 
+// Remove takes only what the view of the fixture says.
+func (f workerFixture) Remove(_ context.Context, ref, id string, revision uint64) error {
+	switch {
+	case ref != fixtureName && ref != fixtureWorker:
+		return worker.ErrNotFound
+	case id != fixtureWorker || revision != 1:
+		return worker.ErrStale
+	}
+
+	return f.err
+}
+
 func (f workerFixture) worker() workers.Worker {
 	var one workers.Worker
 
@@ -83,6 +95,7 @@ func workerRoutes() [][2]string {
 	return [][2]string{
 		{http.MethodGet, "/api/v1/workers"},
 		{http.MethodGet, "/api/v1/workers/studio"},
+		{http.MethodDelete, "/api/v1/workers/studio"},
 	}
 }
 
@@ -118,6 +131,12 @@ func (u untouched) List(context.Context) ([]workers.Worker, error) {
 	u.t.Error("a refused caller reached the table")
 
 	return nil, nil
+}
+
+func (u untouched) Remove(context.Context, string, string, uint64) error {
+	u.t.Error("a refused caller reached the table")
+
+	return nil
 }
 
 func (u untouched) Get(context.Context, string) (workers.Worker, error) {
@@ -183,5 +202,60 @@ func TestWorkerView(t *testing.T) {
 	status, body := askWorkers(t, workerFixture{nil}, &own, http.MethodGet, "/api/v1/workers/gone")
 	if status != http.StatusNotFound || !strings.Contains(body, `"code":"worker-not-found"`) {
 		t.Errorf("an unknown worker: %d %s", status, body)
+	}
+}
+
+// removal sends a DELETE as the server's own user, with these If-Match headers.
+func removal(t *testing.T, target string, tags ...string) (int, string) {
+	t.Helper()
+
+	mux := http.NewServeMux()
+	own := os.Geteuid()
+	RegisterWorkers(mux, slog.New(slog.DiscardHandler), workerFixture{nil}, own)
+
+	ctx := context.WithValue(t.Context(), callerKey{}, own)
+	request := httptest.NewRequestWithContext(ctx, http.MethodDelete, target, nil)
+
+	for _, tag := range tags {
+		request.Header.Add("If-Match", tag)
+	}
+
+	recorder := httptest.NewRecorder()
+	mux.ServeHTTP(recorder, request)
+
+	return recorder.Code, recorder.Body.String()
+}
+
+// Safety: a removal needs the tag of this worker at this revision.
+func TestWorkerRemoval(t *testing.T) {
+	t.Parallel()
+
+	const (
+		route = "/api/v1/workers/" + fixtureName
+		tag   = `"` + fixtureWorker + `:1"`
+	)
+
+	for _, test := range []struct {
+		target, code string
+		status       int
+		tags         []string
+	}{
+		{route, "", http.StatusNoContent, []string{tag}},
+		{route, "precondition-required", http.StatusPreconditionRequired, nil},
+		{
+			route, "revision-mismatch", http.StatusPreconditionFailed,
+			[]string{`"` + fixtureWorker + `:2"`},
+		},
+		{"/api/v1/workers/gone", "worker-not-found", http.StatusNotFound, []string{tag}},
+		{route, badRequest, http.StatusBadRequest, []string{"W/" + tag}},
+		{route, badRequest, http.StatusBadRequest, []string{tag, tag}},
+		{route + "?dry_run=true", badRequest, http.StatusBadRequest, []string{tag}},
+	} {
+		status, body := removal(t, test.target, test.tags...)
+		if status != test.status || (test.code == "") != (body == "") ||
+			!strings.Contains(body, test.code) {
+			t.Errorf("%s %q: %d %s, want %d %s",
+				test.target, test.tags, status, body, test.status, test.code)
+		}
 	}
 }

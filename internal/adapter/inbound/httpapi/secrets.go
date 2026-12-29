@@ -119,6 +119,10 @@ var secretProblems = []struct {
 		"the server's Unix socket, to its own user"},
 	{workload.ErrNotFound, http.StatusNotFound, "not-found", "no such workload"},
 	{worker.ErrNotFound, http.StatusNotFound, "worker-not-found", "no such worker"},
+	{worker.ErrStale, http.StatusPreconditionFailed, "revision-mismatch", "the worker " +
+		"changed or was replaced, so read it again"},
+	{errNoWorkerTag, http.StatusPreconditionRequired, "precondition-required", "If-Match " +
+		"needs the ETag from a read of the worker"},
 	{errNoWorkers, unavailable, "workers-unavailable", "this server holds no lock on its " +
 		"database, so it has no workers. Behind a connection pooler, start it with " +
 		"--postgres-direct-url"},

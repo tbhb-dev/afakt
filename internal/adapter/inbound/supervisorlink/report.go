@@ -84,8 +84,8 @@ func reports(log *slog.Logger, opts Options, timeout time.Duration) (http.Handle
 
 		saves.RUnlock()
 
-		if err == nil {
-			wait()
+		if err == nil && wait() {
+			err = worker.ErrRemoved // Somebody removed the worker while the report was open.
 		}
 
 		answerReport(ctx, log, writer, report.ID, err)
@@ -95,17 +95,24 @@ func reports(log *slog.Logger, opts Options, timeout time.Duration) (http.Handle
 func answerReport(ctx context.Context, log *slog.Logger, writer http.ResponseWriter,
 	identifier string, err error,
 ) {
+	// A removed worker learns it from the answer, which is no refusal.
+	var answer serverv1.WorkerReportAnswer
+	if errors.Is(err, worker.ErrRemoved) {
+		answer.Removed, err = new(true), nil
+	}
+
 	switch {
 	case errors.Is(err, worker.ErrNameInUse):
 		refuse(ctx, log, writer, identifier, http.StatusConflict, "name-in-use",
-			"another worker has that name")
+			"another worker has that name, maybe one that's gone for good: "+
+				"afakt worker remove NAME frees it")
 	case err != nil:
 		refuse(ctx, log.With("error", err), writer, identifier, http.StatusServiceUnavailable,
 			"database-unavailable", "couldn't save the report")
 	default:
 		writer.Header().Set("Content-Type", "application/json")
 
-		if json.MarshalWrite(writer, serverv1.WorkerReportAnswer{}) != nil {
+		if json.MarshalWrite(writer, answer) != nil {
 			log.DebugContext(ctx, "worker disconnected")
 		}
 	}

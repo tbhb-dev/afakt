@@ -17,13 +17,15 @@ x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "internal/bootstrap/worker/worker_internal_test.go#TestRunIdentity"
     shows: real-service
+  - test: "internal/app/workerreport/removed_internal_test.go#TestNewIDNotSaved"
+    shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/worker.yaml]
 x-afakt-code:
   - file: internal/adapter/outbound/workeridentity/workeridentity.go
     names: [Open, advance]
   - file: internal/app/workerreport/workerreport.go
-    names: [acquire]
+    names: [acquire, renew]
 ---
 
 # A worker can't read or save its ID
@@ -36,7 +38,7 @@ A named worker keeps its ID and run number in [its state folder](../../../manual
 
 ## Effect
 
-The worker can't report to the server until it saves the ID and run number. It still answers health checks, and on a Mac it takes launches. Severity is 3 because someone may have to repair the file.
+The worker can't report to the server until it saves the ID and run number. That also holds for the new ID that a running worker saves after someone removed it. It still answers health checks, and on a Mac it takes launches. Severity is 3 because someone may have to repair the file.
 
 ## Cause
 
@@ -54,7 +56,7 @@ The log says `worker-identity-unavailable` with the state `unresolved`. The fiel
 
 ### What afakt does
 
-The worker leaves a damaged file alone. It checks again every 10 seconds and logs a change of error. Once it saves the file, it logs the state `ended` with the ID and run number. It then starts to report to the server.
+The worker leaves a damaged file alone. It checks again every 10 seconds and logs a change of error. After a removal, it keeps its lock and tries the new ID every 10 seconds, without reading the old file. Once it saves the file, it logs the state `ended` with the ID and run number. It then starts to report to the server.
 
 ### What to do
 

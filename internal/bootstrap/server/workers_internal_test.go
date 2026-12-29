@@ -9,10 +9,12 @@ import (
 	"encoding/json/v2"
 	"io"
 	"log/slog"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/storetest"
 	"go.tbhb.dev/afakt/internal/config"
@@ -164,4 +166,131 @@ func checkVersions(t *testing.T, cfg config.Config, driver, path string) {
 	requireOK(t, database.QueryRowContext(t.Context(), stored).Scan(new(int)))
 
 	stop()
+}
+
+const removedAnswer = `{"removed":true}`
+
+// Liveness: a removal through the API ends the worker's open report at once with
+// removed, and every later report of that ID gets the same.
+func TestRemovedWorkerReport(t *testing.T) {
+	t.Parallel()
+
+	cfg := workerServer(t)
+	stop := startListening(t, cfg, "dev")
+	t.Cleanup(stop)
+
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+
+	report := caller(t, unixNetwork, cfg.Folders.Link)
+	api := clientTransport(t, unixNetwork, cfg.Server.Socket)
+	answered := make(chan string, 1)
+
+	go func() {
+		_, body := report(reportRoute, reportBody)
+		answered <- strings.TrimSpace(body)
+	}()
+
+	const route = "/api/v1/workers/studio"
+
+	// The first report has registered the worker once the API has it.
+	tag := awaitTag(ctx, t, api, route)
+	_, status := workerExchange(ctx, t, api, http.MethodDelete, route, tag)
+
+	select {
+	case body := <-answered:
+		if status != http.StatusNoContent || body != removedAnswer {
+			t.Errorf("removal %d, open report %s", status, body)
+		}
+	case <-time.After(5 * time.Second): // It's held for ten seconds without a removal.
+		t.Fatal("the removal didn't end the open report")
+	}
+
+	checkLater(t, report)
+
+	// Another worker takes the name, and a third one gets the hint.
+	leaveOpen(t, cfg.Folders.Link, strings.Replace(reportBody, "000001", "000002", 1))
+
+	awaitTag(ctx, t, api, route)
+	checkTaken(t, report)
+}
+
+func checkLater(t *testing.T, report func(string, string) (int, string)) {
+	t.Helper()
+
+	later := strings.Replace(reportBody, `"sequence":1`, `"sequence":2`, 1)
+
+	status, body := report(reportRoute, later)
+	if status != 200 || strings.TrimSpace(body) != removedAnswer {
+		t.Errorf("a later report: %d %s", status, body)
+	}
+}
+
+func checkTaken(t *testing.T, report func(string, string) (int, string)) {
+	t.Helper()
+
+	third := strings.Replace(reportBody, "000001", "000003", 1)
+
+	status, body := report(reportRoute, third)
+	if status != 409 || !strings.Contains(body, "afakt worker remove NAME") {
+		t.Errorf("a taken name: %d %s", status, body)
+	}
+}
+
+// leaveOpen sends a report and drops its answer, which may come after the test.
+func leaveOpen(t *testing.T, link, body string) {
+	t.Helper()
+
+	transport := clientTransport(t, unixNetwork, link)
+	request, err := http.NewRequestWithContext(t.Context(), http.MethodPost,
+		"http://localhost/v1/worker-reports", strings.NewReader(body))
+	requireOK(t, err)
+
+	go func() {
+		response, err := transport.RoundTrip(request)
+		if err == nil && response != nil {
+			_ = response.Body.Close()
+		}
+	}()
+}
+
+// awaitTag reads the worker at path until there's one, and returns its ETag.
+func awaitTag(ctx context.Context, t *testing.T, api http.RoundTripper, path string) string {
+	t.Helper()
+
+	var tag string
+	for tag == "" && ctx.Err() == nil {
+		tag, _ = workerExchange(ctx, t, api, http.MethodGet, path, "")
+	}
+
+	return tag
+}
+
+// workerExchange sends one request to the API, and returns the ETag and the status.
+func workerExchange(
+	ctx context.Context, t *testing.T, api http.RoundTripper, method, path, match string,
+) (string, int) {
+	t.Helper()
+
+	request, err := http.NewRequestWithContext(ctx, method, "http://localhost"+path, http.NoBody)
+	if err != nil || request == nil {
+		t.Fatal(err)
+
+		return "", 0 // for nilaway, which doesn't see that Fatal ends the test
+	}
+
+	if match != "" {
+		request.Header.Set("If-Match", match)
+	}
+
+	response, err := api.RoundTrip(request)
+	if err != nil || response == nil {
+		t.Fatal(err)
+
+		return "", 0
+	}
+
+	requireOK(t, response.Body.Close())
+
+	return response.Header.Get("ETag"), response.StatusCode
 }

@@ -37,6 +37,8 @@ func TestStore(t *testing.T) {
 	database := storetest.OpenSQL(t, "sqlite", path+"&_pragma=foreign_keys(1)")
 
 	storetest.WorkerList(t, store, database)
+	storetest.WorkerRemoval(t, store, openStore(t, path), database)
+	storetest.WorkerRemovalOrders(t, store, database)
 	storetest.Workers(t, database, storetest.SQLiteWorkerColumns)
 	storetest.Workloads(t, store, database, false)
 	storetest.SecretAudit(t, store, database)

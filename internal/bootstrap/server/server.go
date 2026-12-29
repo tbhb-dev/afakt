@@ -201,9 +201,10 @@ func runLocked(
 // serveWorkers gives api the workers, and returns what takes their reports. Only a
 // server that alone holds its database does this.
 func serveWorkers(api *httpapi.Server, store records.Store, version string) *workers.Service {
-	api.Workers = workers.NewDirectory(store, version)
+	reports := workers.New(store)
+	api.Workers = workers.NewDirectory(store, version, reports)
 
-	return workers.New(store)
+	return reports
 }
 
 // enablePull lets api pull afakt's private image. signed is nil if this server can't.

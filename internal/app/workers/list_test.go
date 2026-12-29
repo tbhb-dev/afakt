@@ -16,6 +16,8 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/worker"
 )
 
+const studio = "studio"
+
 type registry struct {
 	records []worker.Record
 	err     error
@@ -35,6 +37,8 @@ func (r registry) ReadWorker(_ context.Context, ref string) (worker.Record, erro
 	return worker.Record{}, errors.Join(worker.ErrNotFound, r.err)
 }
 
+func (r registry) RemoveWorker(context.Context, string, uint64) error { return r.err }
+
 func record(name, version, reason string) worker.Record {
 	var found worker.Record
 
@@ -51,9 +55,9 @@ func TestList(t *testing.T) {
 
 	synctest.Test(t, func(t *testing.T) {
 		directory := workers.NewDirectory(registry{[]worker.Record{
-			record("studio", "dev", ""), record("a-b", "v0.1.0", ""),
+			record(studio, "dev", ""), record("a-b", "v0.1.0", ""),
 			record("a1", "dev", "NoHypervisor"),
-		}, nil}, "dev")
+		}, nil}, "dev", nil)
 
 		check := func(want ...string) {
 			t.Helper()
@@ -69,16 +73,16 @@ func TestList(t *testing.T) {
 				t.Errorf("got %q, %v, want %q", got, err, want)
 			}
 		}
-		fresh := []string{"a-b false VersionMismatch", "a1 false NoHypervisor", "studio true "}
+		fresh := []string{"a-b false VersionMismatch", "a1 false NoHypervisor", studio + " true "}
 
 		check(fresh...)
 		time.Sleep(30 * time.Second)
 		check(fresh...)
 		time.Sleep(time.Millisecond)
-		check("a-b unknown NoReports", "a1 unknown NoReports", "studio unknown NoReports")
+		check("a-b unknown NoReports", "a1 unknown NoReports", studio+" unknown NoReports")
 	})
 
-	_, err := workers.NewDirectory(registry{nil, io.ErrClosedPipe}, "dev").List(t.Context())
+	_, err := workers.NewDirectory(registry{nil, io.ErrClosedPipe}, "dev", nil).List(t.Context())
 	if !errors.Is(err, io.ErrClosedPipe) {
 		t.Errorf("got %v", err)
 	}
@@ -89,13 +93,13 @@ func TestGet(t *testing.T) {
 	t.Parallel()
 
 	synctest.Test(t, func(t *testing.T) {
-		records := []worker.Record{record("studio", "dev", "")}
-		directory := workers.NewDirectory(registry{records, nil}, "dev")
+		records := []worker.Record{record(studio, "dev", "")}
+		directory := workers.NewDirectory(registry{records, nil}, "dev", nil)
 
 		time.Sleep(time.Minute)
 
-		found, err := directory.Get(t.Context(), "studio")
-		if err != nil || found.Name != "studio" || found.Ready.Reason != "NoReports" {
+		found, err := directory.Get(t.Context(), studio)
+		if err != nil || found.Name != studio || found.Ready.Reason != "NoReports" {
 			t.Errorf("got %+v, %v", found, err)
 		}
 

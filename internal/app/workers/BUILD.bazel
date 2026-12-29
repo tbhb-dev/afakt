@@ -21,6 +21,7 @@ go_test(
     name = "workers_test",
     srcs = [
         "list_test.go",
+        "remove_test.go",
         "report_test.go",
     ],
     deps = [

@@ -12,6 +12,12 @@ import (
 // ErrNotFound means that no worker has this name or ID, or that somebody removed it.
 var ErrNotFound = errors.New("worker not found")
 
+// ErrStale means that the worker with this ID isn't at this revision.
+var ErrStale = errors.New("worker changed")
+
+// ErrRemoved means that somebody removed the worker with this ID. It never comes back.
+var ErrRemoved = errors.New("worker removed")
+
 // Silence is how long a worker may go without a report and still count as reporting.
 const Silence = 30 * time.Second
 
