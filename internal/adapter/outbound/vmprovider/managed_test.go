@@ -223,7 +223,7 @@ func TestDamagedFolders(t *testing.T) {
 			t.Parallel()
 
 			provider := managedProvider(t)
-			dir := managedFolder(t, provider, "one")
+			dir := managedFolder(t, provider, profileOwner)
 			managedFolder(t, provider, "good")
 			damage(t, dir)
 
@@ -316,7 +316,7 @@ func TestGone(t *testing.T) {
 	t.Parallel()
 
 	provider := managedProvider(t)
-	dir := managedFolder(t, provider, "one")
+	dir := managedFolder(t, provider, profileOwner)
 	boot := filepath.Join(dir, bootDir)
 
 	err := os.MkdirAll(filepath.Join(boot, "run"), privateDir)
@@ -365,7 +365,7 @@ func TestGoneProcess(t *testing.T) {
 	t.Parallel()
 
 	provider := managedProvider(t)
-	dir := managedFolder(t, provider, "one")
+	dir := managedFolder(t, provider, profileOwner)
 	isGone := func() bool { return onlyStart(t, provider).Gone }
 
 	err := recordProcess(dir, os.Getpid()) // A process that still runs.
@@ -387,7 +387,7 @@ func TestAnswered(t *testing.T) {
 	t.Parallel()
 
 	provider := managedProvider(t)
-	managedFolder(t, provider, "one")
+	managedFolder(t, provider, profileOwner)
 
 	start := provider.Starts(t.Context()).Starts[0]
 	other := start
@@ -439,16 +439,16 @@ func TestLocalRefusesContradiction(t *testing.T) {
 	t.Parallel()
 
 	provider := managedProvider(t)
-	dir := managedFolder(t, provider, "one")
+	dir := managedFolder(t, provider, profileOwner)
 	before := contents(t, dir)
 	provider.Managed = false
 
-	_, lost := provider.Lost("one")
-	discarded := provider.DiscardLost("one")
+	_, lost := provider.Lost(profileOwner)
+	discarded := provider.DiscardLost(profileOwner)
 	found, skipped, listed := provider.List()
 
 	provider.Managed = true
-	mine := provider.DiscardLost("one")
+	mine := provider.DiscardLost(profileOwner)
 
 	if !errors.Is(lost, errKind) || !errors.Is(discarded, errKind) || listed != nil ||
 		len(found) != 0 || len(skipped) != 1 || !errors.Is(mine, workload.ErrManaged) ||
@@ -467,8 +467,8 @@ func managedStandIn(t *testing.T, script string) (Provider, workload.WorkloadSpe
 
 	var spec workload.WorkloadSpec
 
-	spec.ImageRef, spec.Labels = fixtureImage, map[string]string{idLabel: "one"}
-	spec.Command = []string{"true"}
+	spec.ImageRef, spec.Labels = fixtureImage, map[string]string{idLabel: profileOwner}
+	spec.Command = []string{"make"}
 
 	return provider, spec
 }
@@ -492,11 +492,13 @@ func TestRunStartKeepsFiles(t *testing.T) {
 				err = errors.Join(attached.Remove(t.Context()), attached.Close())
 			}
 
-			_, workErr := os.Stat(filepath.Join(provider.Folder("one"), workDisk))
+			_, workErr := os.Stat(filepath.Join(provider.Folder(profileOwner), workDisk))
 			start := onlyStart(t, provider)
 
-			if workErr != nil || start.StartID != aStart().Start || start.WorkloadID != "one" ||
-				!start.Gone || start.Marker {
+			if workErr != nil || start.StartID != aStart().Start ||
+				start.WorkloadID != profileOwner ||
+				!start.Gone ||
+				start.Marker {
 				t.Errorf("launch: %v, files: %v, start: %+v", err, workErr, start)
 			}
 		})
@@ -513,7 +515,7 @@ func TestRunStartWithoutRecord(t *testing.T) {
 			write(t, filepath.Dir(p.Logs), filepath.Base(p.Logs), "")
 		},
 	}
-	for _, step := range steps {
+	for _, step := range steps() {
 		ways["no "+string(step)] = func(_ *testing.T, p *Provider) {
 			disk := &faulty{record: startRecord, step: step, broken: true}
 			p.records = disk.writer()
@@ -543,14 +545,14 @@ func TestContradictingRecords(t *testing.T) {
 	t.Parallel()
 
 	const (
-		start = `{"start":"workload_start_1","reservation":2,"attempt":1,`
-		at    = `"at":"2026-12-29T00:00:00Z"}`
+		start  = `{"start":"workload_start_1","reservation":2,"attempt":1,`
+		moment = `"at":"2026-12-29T00:00:00Z"}`
 	)
 
 	good := map[string]string{
 		markerRecord:   start + `"boot":"a"}`,
-		startedRecord:  start + `"boot":"a",` + at,
-		finishedRecord: start + `"boot":"a","code":3,` + at,
+		startedRecord:  start + `"boot":"a",` + moment,
+		finishedRecord: start + `"boot":"a","code":3,` + moment,
 	}
 
 	for name, test := range map[string]struct {
@@ -558,18 +560,18 @@ func TestContradictingRecords(t *testing.T) {
 		want         int // Records that are no evidence.
 	}{
 		"all good":           {markerRecord, good[markerRecord], 0},
-		"another boot":       {finishedRecord, start + `"boot":"b","code":3,` + at, 1},
-		"an impossible code": {finishedRecord, start + `"boot":"a","code":256,` + at, 1},
+		"another boot":       {finishedRecord, start + `"boot":"b","code":3,` + moment, 1},
+		"an impossible code": {finishedRecord, start + `"boot":"a","code":256,` + moment, 1},
 		"an exit of no time": {finishedRecord, start + `"boot":"a","code":3}`, 1},
 		"a start of no time": {startedRecord, start + `"boot":"a"}`, 1},
-		"a start of another": {startedRecord, start + `"boot":"b",` + at, 1},
+		"a start of another": {startedRecord, start + `"boot":"b",` + moment, 1},
 		"no boot record":     {bootRecord, "", 1},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
 			provider := managedProvider(t)
-			dir := managedFolder(t, provider, "one")
+			dir := managedFolder(t, provider, profileOwner)
 
 			for record, data := range good {
 				write(t, dir, record, data)

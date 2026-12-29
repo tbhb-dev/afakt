@@ -236,19 +236,13 @@ func readBootRecords(dir string) (bootRecords, error) {
 // fill adds what the records say about the start to folder. It refuses records
 // that contradict each other, such as an exit of another boot.
 func (b bootRecords) fill(folder *worker.Folder, start ManagedStart) error {
-	wrong := func(name string) error {
-		return fmt.Errorf("record %s: %w", filepath.Join(b.dir, name), errContradiction)
+	if b.marked && folder.WorkloadID == "" {
+		return errNoBootRecord // It's there before any supervisor.
 	}
 
-	switch {
-	case b.marked && (b.marker.ManagedStart != start || b.marker.Boot == ""):
-		return wrong(markerRecord)
-	case b.marked && folder.WorkloadID == "":
-		return errNoBootRecord // It's there before any supervisor.
-	case b.hasStart && (!b.marked || b.started.marked != b.marker || b.started.At.IsZero()):
-		return wrong(startedRecord)
-	case b.hasEnd && !b.endsStart():
-		return wrong(finishedRecord)
+	wrong := b.contradiction(start)
+	if wrong != "" {
+		return fmt.Errorf("record %s: %w", filepath.Join(b.dir, wrong), errContradiction)
 	}
 
 	folder.Marker = b.marked
@@ -261,6 +255,25 @@ func (b bootRecords) fill(folder *worker.Folder, start ManagedStart) error {
 	}
 
 	return nil
+}
+
+// contradiction names a record that contradicts another one, if there is one.
+func (b bootRecords) contradiction(start ManagedStart) string {
+	switch {
+	case b.marked && !b.marksBoot(start):
+		return markerRecord
+	case b.hasStart && (!b.marked || b.started.marked != b.marker || b.started.At.IsZero()):
+		return startedRecord
+	case b.hasEnd && !b.endsStart():
+		return finishedRecord
+	default:
+		return ""
+	}
+}
+
+// marksBoot says whether the marker is one of a boot of this start.
+func (b bootRecords) marksBoot(start ManagedStart) bool {
+	return b.marker.ManagedStart == start && b.marker.Boot != ""
 }
 
 // endsStart says whether the exit is one of the boot that started.

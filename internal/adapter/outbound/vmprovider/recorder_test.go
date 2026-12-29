@@ -17,6 +17,7 @@ import (
 	"pgregory.net/rapid"
 
 	"go.tbhb.dev/afakt/internal/adapter/supervisor"
+	"go.tbhb.dev/afakt/internal/domain/worker"
 	"go.tbhb.dev/afakt/internal/support/atomicfile"
 )
 
@@ -78,8 +79,11 @@ func ticking() func() time.Time {
 	}
 }
 
-var steps = []atomicfile.Step{
-	atomicfile.Write, atomicfile.Sync, atomicfile.Rename, atomicfile.SyncFolder,
+// steps are those of a write of a record.
+func steps() []atomicfile.Step {
+	return []atomicfile.Step{
+		atomicfile.Write, atomicfile.Sync, atomicfile.Rename, atomicfile.SyncFolder,
+	}
 }
 
 // Safety: a record with a step that failed isn't there, so the marker allows no
@@ -87,7 +91,7 @@ var steps = []atomicfile.Step{
 func TestRecorderSteps(t *testing.T) {
 	t.Parallel()
 
-	for _, step := range steps {
+	for _, step := range steps() {
 		for _, record := range []string{markerRecord, startedRecord, finishedRecord} {
 			t.Run(record+" "+string(step), func(t *testing.T) {
 				t.Parallel()
@@ -101,12 +105,12 @@ func checkRecorderStep(t *testing.T, disk *faulty) {
 	t.Helper()
 
 	provider := managedProvider(t)
-	dir := managedFolder(t, provider, "one")
+	dir := managedFolder(t, provider, profileOwner)
 
-	r := recorderOf(dir)
+	rec := recorderOf(dir)
 
-	r.writer, r.now = disk.writer(), ticking()
-	told := watched(r)
+	rec.writer, rec.now = disk.writer(), ticking()
+	told := watched(rec)
 
 	marked := told.config.Creating()
 	if (marked != nil) != (disk.record == markerRecord) {
@@ -122,7 +126,14 @@ func checkRecorderStep(t *testing.T, disk *faulty) {
 	}
 
 	told.config.Exited(3)
-	first := r.recordExit(3)
+	checkExitStep(t, provider, rec, disk)
+}
+
+// checkExitStep writes the exit while the disk fails, and again once it works.
+func checkExitStep(t *testing.T, provider Provider, rec *recorder, disk *faulty) {
+	t.Helper()
+
+	first := rec.recordExit(3)
 	broken := onlyStart(t, provider)
 
 	hasStart := disk.record != startedRecord
@@ -132,12 +143,11 @@ func checkRecorderStep(t *testing.T, disk *faulty) {
 	}
 
 	disk.broken = false
-
-	err := r.recordExit(3)
+	err := rec.recordExit(3)
 	after := onlyStart(t, provider)
 
 	if err != nil || after.ExitCode == nil || *after.ExitCode != 3 ||
-		!after.StartedAt.Equal(r.startedAt) || !after.FinishedAt.After(after.StartedAt) {
+		!after.StartedAt.Equal(rec.startedAt) || !after.FinishedAt.After(after.StartedAt) {
 		t.Fatalf("after: %v, %+v", err, after)
 	}
 }
@@ -151,7 +161,7 @@ func TestKeepStart(t *testing.T) {
 		spaceAfter, endsAfter time.Duration
 		written               bool
 	}{
-		"space again":      {3 * followDelay, time.Minute, true},
+		"room again":       {3 * followDelay, time.Minute, true},
 		"space at the end": {time.Minute, time.Minute, true},
 		"no space":         {time.Hour, time.Minute, false},
 	} {
@@ -160,19 +170,19 @@ func TestKeepStart(t *testing.T) {
 
 			synctest.Test(t, func(t *testing.T) {
 				provider := managedProvider(t)
-				dir := managedFolder(t, provider, "one")
+				dir := managedFolder(t, provider, profileOwner)
 
-				r := recorderOf(dir)
+				rec := recorderOf(dir)
 
 				disk := &faulty{record: startedRecord, step: atomicfile.Write, broken: true}
-				r.writer = disk.writer()
-				_ = r.mark()
+				rec.writer = disk.writer()
+				_ = rec.mark()
 
 				over, done := make(chan struct{}), make(chan struct{})
 
-				go func() { defer close(done); r.keepStart(over) }()
+				go func() { defer close(done); rec.keepStart(over) }()
 
-				r.ranNow()
+				rec.ranNow()
 				synctest.Wait() // The first try has failed.
 
 				time.AfterFunc(test.spaceAfter, func() { disk.broken = false })
@@ -194,13 +204,13 @@ func TestKeepNoStart(t *testing.T) {
 	t.Parallel()
 
 	provider := managedProvider(t)
-	dir := managedFolder(t, provider, "one")
+	dir := managedFolder(t, provider, profileOwner)
 
-	r := recorderOf(dir)
+	rec := recorderOf(dir)
 
 	over := make(chan struct{})
 	close(over)
-	r.keepStart(over)
+	rec.keepStart(over)
 
 	if !onlyStart(t, provider).StartedAt.IsZero() {
 		t.Error("a start time without a start")
@@ -213,16 +223,16 @@ func TestRecordedExit(t *testing.T) {
 	t.Parallel()
 
 	provider := managedProvider(t)
-	dir := managedFolder(t, provider, "one")
+	dir := managedFolder(t, provider, profileOwner)
 
-	r := recorderOf(dir)
+	rec := recorderOf(dir)
 
-	r.now = ticking()
-	told := watched(r)
+	rec.now = ticking()
+	told := watched(rec)
 
-	err := recordMain(dir, r, func(exit mainExit, _ <-chan struct{}) error {
+	err := recordMain(dir, rec, func(exit mainExit, _ <-chan struct{}) error {
 		told.config.Exited = exit.report
-		r.watch(&told.config)
+		rec.watch(&told.config)
 
 		err := told.config.Creating()
 		told.config.Exited(3) // The exit comes before the answer to the start.
@@ -286,9 +296,25 @@ func (m *records) actions() map[string]func(*rapid.T) {
 			m.disk.record = rapid.SampledFrom(
 				[]string{markerRecord, startedRecord, finishedRecord},
 			).Draw(run, "record")
-			m.disk.step = rapid.SampledFrom(steps).Draw(run, "step")
+			m.disk.step = rapid.SampledFrom(steps()).Draw(run, "step")
 			m.disk.broken = rapid.Bool().Draw(run, "broken")
 		},
+	}
+}
+
+// broken names the rule that the folder breaks, if it breaks one.
+func (m *records) broken(start worker.Folder) string {
+	switch {
+	case m.created && !start.Marker:
+		return "created without a marker"
+	case !m.first.IsZero() && !start.StartedAt.Equal(m.first):
+		return "the start time changed"
+	case start.ExitCode != nil && start.StartedAt.IsZero():
+		return "an exit without its start time"
+	case !start.StartedAt.IsZero() && !start.StartedAt.Equal(m.recorder.startedAt):
+		return "not the first time"
+	default:
+		return ""
 	}
 }
 
@@ -300,16 +326,10 @@ func (m *records) check(run *rapid.T) {
 	}
 
 	start := found.Starts[0]
+	wrong := m.broken(start)
 
-	switch {
-	case m.created && !start.Marker:
-		run.Fatalf("created without a marker")
-	case !m.first.IsZero() && !start.StartedAt.Equal(m.first):
-		run.Fatalf("the start time changed from %v to %v", m.first, start.StartedAt)
-	case start.ExitCode != nil && start.StartedAt.IsZero():
-		run.Fatalf("an exit without its start time")
-	case !start.StartedAt.IsZero() && !start.StartedAt.Equal(m.recorder.startedAt):
-		run.Fatalf("not the first time: %v", start.StartedAt)
+	if wrong != "" {
+		run.Fatalf("%s: %+v", wrong, start)
 	}
 
 	m.first = start.StartedAt
@@ -324,14 +344,14 @@ func TestRecordOrders(t *testing.T) {
 		var model records
 
 		model.provider = managedProvider(t)
-		model.dir = managedFolder(t, model.provider, "one")
+		model.dir = managedFolder(t, model.provider, profileOwner)
 
 		defer func() { removeAll(t, model.dir) }()
 
-		r := recorderOf(model.dir)
+		rec := recorderOf(model.dir)
 
-		r.writer, r.now = model.disk.writer(), ticking()
-		model.recorder, model.told = r, watched(r)
+		rec.writer, rec.now = model.disk.writer(), ticking()
+		model.recorder, model.told = rec, watched(rec)
 
 		actions := model.actions()
 		actions[""] = model.check
@@ -352,10 +372,17 @@ func TestRecorderKinds(t *testing.T) {
 	if err != nil || local != nil || told.config.Creating != nil || told.config.Ran != nil {
 		t.Fatalf("local: %v, %v", local, err)
 	}
+}
+
+// A supervisor of a workload from the server boots nothing without its start.
+func TestRecorderNeedsItsStart(t *testing.T) {
+	t.Parallel()
+
+	var plan boot
 
 	plan.Managed = true
 	provider := managedProvider(t)
-	dir := managedFolder(t, provider, "one")
+	dir := managedFolder(t, provider, profileOwner)
 
 	for name, test := range map[string]struct {
 		record string

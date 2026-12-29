@@ -99,8 +99,8 @@ func (r *recorder) ranNow() {
 func (r *recorder) exitedNow() {
 	r.ranNow()
 
-	at := r.now().UTC().Round(0)
-	r.endedAt.CompareAndSwap(nil, &at)
+	moment := r.now().UTC().Round(0)
+	r.endedAt.CompareAndSwap(nil, &moment)
 }
 
 // saveStart writes the start time, if there's one that isn't on the disk yet.
@@ -133,14 +133,14 @@ func (r *recorder) saveStart() error {
 func (r *recorder) recordExit(status int) error {
 	err := r.saveStart()
 
-	at := r.endedAt.Load()
-	if err != nil || at == nil {
+	ended := r.endedAt.Load()
+	if err != nil || ended == nil {
 		return errors.Join(err)
 	}
 
 	var record exitRecord
 
-	record.marked, record.Code, record.At = r.boot, status, *at
+	record.marked, record.Code, record.At = r.boot, status, *ended
 
 	return writeRecord(r.writer, r.dir, finishedRecord, record)
 }
