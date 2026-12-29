@@ -34,6 +34,11 @@ func caller(t *testing.T, network, address string) func(target, sent string) (in
 		transport http.Transport
 	)
 
+	if strings.HasSuffix(address, "/link.sock") {
+		transport.Protocols = new(http.Protocols)
+		transport.Protocols.SetUnencryptedHTTP2(true)
+	}
+
 	transport.DialContext = func(ctx context.Context, _, _ string) (net.Conn, error) {
 		return dialer.DialContext(ctx, network, address)
 	}

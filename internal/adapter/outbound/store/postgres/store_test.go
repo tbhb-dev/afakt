@@ -95,6 +95,8 @@ func TestStore(t *testing.T) {
 	t.Parallel()
 
 	path := emptySchema(t)
+	storetest.WorkerReports(t, openStore(t, path), openStore(t, path), "pgx", path)
+
 	store := openStore(t, path)
 	database := storetest.OpenSQL(t, "pgx", path)
 

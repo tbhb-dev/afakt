@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package supervisorlink takes model requests from the supervisors on this
-// computer, and gives its workers the repositories of their launches. It serves both
-// over HTTP/2 on a Unix socket that's already open.
+// Package supervisorlink serves model requests, worker reports and launch
+// repositories over HTTP/2 on a Unix socket.
 package supervisorlink
 
 import (
@@ -41,25 +40,25 @@ type Gateway interface {
 }
 
 // Serve answers the supervisors that connect to listener until ctx ends, and
-// closes listener. It closes each connection that own doesn't accept, and
-// without own, every one.
+// closes listener. It closes each connection that opts.Own doesn't accept, and
+// without opts.Own, every one.
 //
 // The end of ctx also ends the open requests. Serve then gives their handlers 2
-// seconds to return, and returns an error if that isn't enough.
+// seconds to return before closing connections. It waits for every report save.
 func Serve(
 	ctx context.Context, log *slog.Logger, listener net.Listener,
-	own func(net.Conn) bool, gateway Gateway, repositories Repositories,
+	opts Options, gateway Gateway,
 ) error {
-	guarded := &ownListener{Listener: listener, own: own, refused: func() {
+	guarded := &ownListener{Listener: listener, own: opts.Own, refused: func() {
 		log.WarnContext(ctx, "closed a connection that isn't from this user")
 	}}
 
-	return serve(ctx, log, guarded, gateway, repositories, requestTimeout)
+	return serve(ctx, log, guarded, gateway, opts, requestTimeout)
 }
 
 func serve(
 	ctx context.Context, log *slog.Logger, listener net.Listener,
-	gateway Gateway, repositories Repositories, timeout time.Duration,
+	gateway Gateway, opts Options, timeout time.Duration,
 ) error {
 	var protocols http.Protocols
 
@@ -70,7 +69,12 @@ func serve(
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /v1/llm/requests", handler(gateway))
-	mux.HandleFunc("/v1/agent-launches/{launch}/repository", repository(log, repositories))
+	mux.HandleFunc("/v1/agent-launches/{launch}/repository", repository(log, opts.Repositories))
+
+	report, stopReports := reports(log, opts)
+	defer stopReports()
+
+	mux.HandleFunc("POST /v1/worker-reports", report)
 
 	server := &http.Server{ //nolint:exhaustruct_v5 // Go's defaults for the rest.
 		Handler:           mux,

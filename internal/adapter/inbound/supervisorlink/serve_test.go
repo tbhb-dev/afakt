@@ -105,9 +105,13 @@ func clientTo(path string) *http.Transport {
 	}
 }
 
-func serving(own func(net.Conn) bool, to gateway) func(context.Context, net.Listener) error {
+func serving(own func(net.Conn) bool, next gateway) func(context.Context, net.Listener) error {
 	return func(ctx context.Context, listener net.Listener) error {
-		return supervisorlink.Serve(ctx, slog.New(slog.DiscardHandler), listener, own, to, nil)
+		var opts supervisorlink.Options
+
+		opts.Own = own
+
+		return supervisorlink.Serve(ctx, slog.New(slog.DiscardHandler), listener, opts, next)
 	}
 }
 
@@ -295,7 +299,7 @@ func TestOwn(t *testing.T) {
 	// Refuses the first connection alone.
 	running := start(t, serving(func(net.Conn) bool { return asked.Add(1) > 1 }, echo))
 
-	_, _, err := running.fetch(t, route, "hi", nil)
+	_, _, err := running.fetch(t, "/v1/worker-reports", "hi", nil)
 	if err == nil {
 		t.Error("another user got an answer")
 	}
