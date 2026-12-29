@@ -407,7 +407,7 @@ afakt departs from them on purpose here:
 
 - **afakt refuses what no worker could ever run.** In Kubernetes, such a pod waits.
 - **afakt never stops a workload to make room,** because that would lose the work in it.
-- **afakt never starts a second copy because a worker is silent.** The first may still be working.
+- **afakt doesn't start a second copy because a worker is silent.** The first may still be working. An automatic second copy can come once the server can prove that the first has lost its access.
 
 ## Options set aside
 

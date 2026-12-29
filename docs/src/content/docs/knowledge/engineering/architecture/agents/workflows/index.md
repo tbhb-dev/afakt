@@ -62,11 +62,16 @@ An earlier design of this factory had more workflows.
 | `run` | The agent dispatcher, the [workload dispatcher](../../workloads/workflows/workload-dispatcher.md), and the [workload runner](../../workloads/workflows/workload-runner.md) |
 | `account` | Only a part. The agent dispatcher waits or switches when an account is at its limit. It isn't a workflow |
 
+### Parts that come later
+
+| Part of the earlier workflows | Until then |
+| --- | --- |
+| A turn to repair an invalid final message | The caller gives the agent more work, if it wants another try |
+| Room on a model account that each run reserves, bands before the limit, and an alarm for a meter that stops reporting | afakt reacts to the limit that the provider reports. With launches in parallel, this can be too late |
+| Blocking an account by hand, and an LLM profile that somebody removes while launches wait | The design of accounts has to decide this |
+
 ### Parts without a counterpart
 
 | Part of the earlier workflows | Why the design leaves it out |
 | --- | --- |
-| A turn to repair an invalid final message | The caller gives the agent more work, if it wants another try |
 | Ordered command steps instead of a harness | A plain workload runs commands without an agent |
-| Room on a model account that each run reserves, bands before the limit, and an alarm for a meter that stops reporting | afakt reacts to the limit that the provider reports. With launches in parallel, this can be too late, and the design then has to add a part for it |
-| Blocking an account by hand, and an LLM profile that somebody removes while launches wait | The design of accounts has to decide this |
