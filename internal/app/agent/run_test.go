@@ -372,12 +372,12 @@ func TestRunnerLeftover(t *testing.T) {
 		}).Draw(trial, "lookup")
 		workloadID := rapid.SampledFrom([]string{"", "id"}).Draw(trial, "workload")
 
-		checkLeftover(trial, contexts[end.launch], end, workloadID, found)
+		checkLeftover(contexts[end.launch], trial, end, workloadID, found)
 	})
 }
 
 func checkLeftover(
-	trial *rapid.T, launchCtx context.Context, end runEnd, workloadID string, found lookup,
+	launchCtx context.Context, trial *rapid.T, end runEnd, workloadID string, found lookup,
 ) {
 	var log strings.Builder
 
