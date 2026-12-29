@@ -26,28 +26,25 @@ func TestTree(t *testing.T) {
 // A hook whose list refuses everything must never pass silently.
 func FuzzHook(f *testing.F) {
 	f.Fuzz(func(t *testing.T, input string) {
-		var (
-			deps     factory.Factory
-			out, log strings.Builder
-			mode     cmdutil.OutputMode
-		)
+		var out, log strings.Builder
 
-		deps.Stdout = &out
+		var deps factory.Factory
+
+		var mode cmdutil.OutputMode
+
 		deps.LogRefusal = func(line string) { log.WriteString(line) }
-		deps.Getenv = func(string) string { return "" }
+		deps.Stdout, deps.Getenv = &out, func(string) string { return "" }
 		deps.Refused = func(string, string) (string, error) { return "make\ntest", nil }
 		cmd, _ := root.NewCmdRoot(deps)
 		cmd.SetArgs([]string{"agent", "check-command"})
 		cmd.SetIn(strings.NewReader(input))
 
 		status := cmdutil.Exit(cmd.Execute(), io.Discard, mode)
-		denied := status == 0 && strings.Contains(out.String(), `"permissionDecision":"deny"`) &&
-			strings.HasPrefix(
-				log.String(),
-				"af: refused: ",
-			) && strings.Count(log.String(), "\n") == 1
+		line, logged := strings.CutPrefix(log.String(), "af: refused: ")
+		denied := logged && strings.Count(line, "\n") == 1 &&
+			strings.Contains(out.String(), `"permissionDecision":"deny"`)
 
-		if !denied && (status != 2 || out.Len() != 0) {
+		if (status != 0 || !denied) && (status != 2 || out.Len() != 0) {
 			t.Errorf("exit %d, output %q, log %q", status, out.String(), log.String())
 		}
 	})

@@ -21,12 +21,14 @@ stdin other
 af agent check-command
 stdout '"permissionDecisionReason":"af: refused: PowerShell"'
 
+! af agent check-command --list a
+stderr 'unknown flag'
+
+env EXIT=2
 stdin event
 ! af agent check-command
 ! stdout .
 stderr 'check-failed: expected a hook call'
-! af agent check-command --list a
-stderr 'unknown flag'
 
 env AFAKT_ALLOWED_COMMANDS=[]
 stdin good

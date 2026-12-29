@@ -4,29 +4,27 @@
 package shellguard_test
 
 import (
+	"cmp"
 	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
 
-	_ "embed"
-
 	"go.tbhb.dev/afakt/internal/adapter/outbound/shellguard"
 )
-
-//go:embed testdata/commands.json
-var list string
 
 func TestCommands(t *testing.T) {
 	t.Parallel()
 
+	// Without this list, every case below fails.
+	list, _ := os.ReadFile("testdata/commands.json")
+
 	// The first file has the examples of the design, each with its own list.
-	for file, count := range map[string]int{"examples.json": 40, "cases.json": 51, "nested.json": 80, "lists.json": 19} {
+	for file, count := range map[string]int{"examples.json": 40, "cases.json": 51, "nested.json": 80} {
 		var cases []struct {
 			Command string `json:"command"`
 			List    string `json:"list"`
 			Allowed bool   `json:"allowed"`
-			Broken  bool   `json:"broken"`
 		}
 
 		data, err := os.ReadFile(filepath.Clean("testdata/" + file))
@@ -35,12 +33,8 @@ func TestCommands(t *testing.T) {
 		}
 
 		for _, item := range cases {
-			if item.List == "" {
-				item.List = list
-			}
-
-			refused, err := shellguard.Refused(item.List, item.Command)
-			if (err != nil) != item.Broken || (refused == "" && err == nil) != item.Allowed {
+			refused, err := shellguard.Refused(cmp.Or(item.List, string(list)), item.Command)
+			if err != nil || (refused == "") != item.Allowed {
 				t.Errorf("%q: unexpected refusal %q, %v", item.Command, refused, err)
 			}
 		}

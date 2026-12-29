@@ -67,9 +67,7 @@ func Allows(list []AllowedCommand, call []string) bool {
 		return false
 	}
 
-	var refused []string
-
-	longest := 0
+	longest, refused := 0, []string{}
 
 	for _, entry := range list {
 		words := strings.Split(entry.Command, " ")
@@ -78,13 +76,9 @@ func Allows(list []AllowedCommand, call []string) bool {
 		}
 	}
 
-	for _, word := range call[longest:] {
-		if slices.ContainsFunc(refused, func(option string) bool { return couldBe(word, option) }) {
-			return false
-		}
-	}
-
-	return longest > 0
+	return longest > 0 && !slices.ContainsFunc(call[longest:], func(word string) bool {
+		return slices.ContainsFunc(refused, func(opt string) bool { return couldBe(word, opt) })
+	})
 }
 
 func couldBe(word, option string) bool {
@@ -96,7 +90,6 @@ func couldBe(word, option string) bool {
 		return strings.HasPrefix(word, option+"=")
 	}
 
-	return len(option) == len("-o") && strings.HasPrefix(word, "-") &&
-		!strings.HasPrefix(word, "--") &&
-		strings.Contains(word, option[1:])
+	return len(option) == len("-o") && strings.Contains(word, option[1:]) &&
+		strings.HasPrefix(word, "-") && !strings.HasPrefix(word, "--")
 }

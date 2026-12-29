@@ -21,6 +21,5 @@ go_test(
     name = "shellguard_test",
     srcs = ["shellguard_test.go"],
     data = glob(["testdata/**"]),
-    embedsrcs = ["testdata/commands.json"],
     deps = [":shellguard"],
 )
