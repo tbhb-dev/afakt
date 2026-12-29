@@ -303,3 +303,24 @@ func rightRead(after, spent time.Duration, hung, same bool, err error) bool {
 
 	return err == nil && same && spent == after && after <= readWait
 }
+
+// A launch starts one workflow on its worker's queue, that nobody retries or repeats, and
+// that ends at the workflow limit of the launch.
+func TestStartOptions(t *testing.T) {
+	t.Parallel()
+
+	var launch agent.Launch
+
+	launch.LaunchID, launch.Worker = "agent_launch_01h", "beta"
+
+	var want client.StartWorkflowOptions
+
+	want.ID, want.TaskQueue = "agent-launch/agent_launch_01h", "agents/beta"
+	want.WorkflowExecutionTimeout = launch.Limits(0).Workflow
+	want.WorkflowIDReusePolicy = enums.WORKFLOW_ID_REUSE_POLICY_REJECT_DUPLICATE
+	want.WorkflowExecutionErrorWhenAlreadyStarted = true
+
+	if got := temporalserver.StartOptions(launch); !reflect.DeepEqual(got, want) {
+		t.Errorf("start options %+v, want %+v", got, want)
+	}
+}

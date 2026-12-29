@@ -15,6 +15,21 @@ generated:
       at: "2026-12-24T08:13:19Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 10}
+x-afakt-relations:
+  describes:
+    - ../../../../../../systems/supervisor.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/control-sequences.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/create-command/weaker-isolation-stated.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/shell-command/shell-control-sequences.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/text-in-messages.yaml
+    - ../../../../../../requirements/disks-not-mounted.yaml
+    - ../../../../../../requirements/supervisor/confined-reader.yaml
+    - ../../../../../../requirements/supervisor/no-computer-files.yaml
+    - ../../../../../../requirements/supervisor/own-machine.yaml
+    - ../../../../../../constraints/windows-vm-file-access.yaml
+    - ../../security/controls/one-machine-per-workload.md
+    - ../../security/controls/short-device-list.md
+    - ../../security/controls/stop-without-the-guest.md
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->

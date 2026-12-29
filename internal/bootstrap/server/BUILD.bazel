@@ -10,7 +10,6 @@ go_library(
     name = "server",
     srcs = [
         "doc.go",
-        "models.go",
         "run.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/bootstrap/server",

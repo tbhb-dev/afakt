@@ -3,9 +3,10 @@
 # Copyright Tony Burns
 set -euo pipefail
 
-# Boots the kernel under Cloud Hypervisor and Firecracker. Needs /dev/kvm and
-# curl. It exercises the built kernel independently of the production-signed
-# vm-base module packs, and fails rather than skips.
+# Boots the kernel under Cloud Hypervisor and Firecracker. Needs /dev/kvm, and
+# curl for Firecracker's API socket. It exercises the built kernel
+# independently of the production-signed vm-base module packs, and fails rather
+# than skips.
 dpkg-deb -x "${3:?BusyBox package}" "${TEST_TMPDIR:?}/busybox"
 busybox=$TEST_TMPDIR/busybox/usr/bin/busybox
 if ! headers=$(LC_ALL=C readelf -l -d "$busybox") || grep -Eq 'INTERP|NEEDED' <<<"$headers"; then
@@ -18,6 +19,9 @@ if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then
 fi
 kernel=$(realpath "${1:?kernel image}")
 probe=$(realpath "${2:?guest probe}")
+cloud_hypervisor=$(realpath "${4:?cloud-hypervisor}")
+ch_remote=$(realpath "${5:?ch-remote}")
+firecracker=$(realpath "${6:?firecracker}")
 work=$(mktemp -d "$TEST_TMPDIR/boot.XXXXXXXX")
 listener=
 cleanup() {
@@ -27,21 +31,6 @@ cleanup() {
 trap cleanup EXIT
 cd "$work"
 
-fetch() { # url sha256 file
-  curl -fsSL --retry 3 "$1" -o "$3"
-  echo "$2  $3" | sha256sum -c -
-}
-fc=v1.19.0
-ch=v55.0
-fetch "https://github.com/firecracker-microvm/firecracker/releases/download/$fc/firecracker-$fc-x86_64.tgz" \
-  400ed33374acad0ab938d0462bfcc4b86a972ea0ae36c8caaab2cf9dc9df5d4a firecracker.tgz
-fetch "https://github.com/cloud-hypervisor/cloud-hypervisor/releases/download/$ch/cloud-hypervisor-static" \
-  ce7133bf535ed5a4e2a63ea1f26025445a5b1241f73ddfb81ff2fbcb2e803a59 cloud-hypervisor
-fetch "https://github.com/cloud-hypervisor/cloud-hypervisor/releases/download/$ch/ch-remote-static" \
-  2a77651c6a628a5a0edf9ec07b79a2996104577662489ec670ae65511f17ba69 ch-remote
-chmod +x cloud-hypervisor ch-remote
-tar -xzf firecracker.tgz
-firecracker=release-$fc-x86_64/firecracker-$fc-x86_64
 cp "$kernel" kernel
 cp "$probe" guestprobe
 
@@ -138,7 +127,7 @@ finish() { # name kernel's last words
 cloud() { # command line
   rm -f api.sock ch.vsock
   : >console.log
-  timeout 60s ./cloud-hypervisor --kernel kernel --initramfs initrd --cpus boot=2 --memory size=256M \
+  timeout 60s "$cloud_hypervisor" --kernel kernel --initramfs initrd --cpus boot=2 --memory size=256M \
     --disk "path=disk,readonly=on,image_type=raw,serial=afakt-disk" --serial file=console.log --console off \
     --vsock cid=3,socket=ch.vsock --api-socket path=api.sock --guest-reset-action exit-vmm \
     --cmdline "console=ttyS0 loglevel=1 panic=1 $1" >cloud-hypervisor.log 2>&1 &
@@ -150,11 +139,11 @@ wait_for console.log 'ready' 30 || fail console.log cloud-hypervisor.log
 check_guest 'Cloud Hypervisor' cloud-hypervisor.log
 # The serial console ends lines with a carriage return.
 grep -Ex $'serial:afakt-disk\r?' console.log || fail console.log
-./ch-remote --api-socket api.sock add-disk path=hot,image_type=raw,id=hot0,serial=hot-disk >/dev/null || fail cloud-hypervisor.log
+"$ch_remote" --api-socket api.sock add-disk path=hot,image_type=raw,id=hot0,serial=hot-disk >/dev/null || fail cloud-hypervisor.log
 wait_for console.log 'hotplug:' 30 || fail console.log cloud-hypervisor.log
 grep -Ex $'hotserial:hot-disk\r?' console.log || fail console.log
 grep -Ex $'hotplug:afakt-hotplug\r?' console.log || fail console.log
-./ch-remote --api-socket api.sock remove-device hot0 || fail cloud-hypervisor.log
+"$ch_remote" --api-socket api.sock remove-device hot0 || fail cloud-hypervisor.log
 wait_for console.log 'removed' 30 || fail console.log cloud-hypervisor.log
 finish 'Cloud Hypervisor poweroff' 'Power down'
 

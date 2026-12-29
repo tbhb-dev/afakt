@@ -56,7 +56,7 @@ All workload pages use these words in this sense.
 | **Launch** | A term of the agents layer. See [Agent execution](../agents/execution.md#terms) |
 | **Volume** | Named storage that containers mount |
 | **Scratch** | Storage that ends with the workload. `/tmp` is on it |
-| **Workspace** | The files that afakt keeps after the workload: `/workspace` and `/output`, with the home folder. A separate resource with its own ID |
+| **Workspace** | The files that afakt keeps after the workload: `/workspace` and `/output`, with the home folder. A separate resource with its own ID. See [Workspace architecture](../workspaces/index.md) |
 | **Builder** | A workload that makes an image: the one that later workspaces of a repository start from, or one for a [development container](security-presets.md#development-containers) |
 | **Add-on** | Something in the virtual machine that a container can't bring along, such as Docker. See [Add-ons](add-ons.md) |
 | **Preset** | A named set of security settings for a container. See [Security presets](security-presets.md) |
@@ -85,14 +85,14 @@ All workload pages use these words in this sense.
 | --- | --- |
 | **Lease** | How long a workload may live, and who owns it |
 | **Lease generation** | A number that goes up when a workload gets a new owner. The database and the supervisor refuse an older one, so it's a [fencing token](https://martin.kleppmann.com/2016/02/08/how-to-do-distributed-locking.html) |
-| **Disk generation** | A number on the workspace that goes up each time afakt saves its disks. It shows which copy is the newest |
+| **Disk generation** | A number on the workspace that goes up each time afakt saves its disks. It shows which copy is the newest. See [Disk generation](../workspaces/suspend-and-resume.md#disk-generation) |
 | **Warm pool** | Virtual machines that a worker has booted in advance. None of them has a workload yet. See [Workload lifecycle](lifecycle.md#warm-pool) |
 | **Claim** | Take something that's free, so that nobody else can. A worker claims a virtual machine from the warm pool for a workload, and a launch claims a workload |
 | **Adopt** | Take over a running supervisor after a restart of the worker |
 | **`idle`**, **`busy`** | Started workload states: without a launch, and with one |
 | **`exited`** | The state after the end of the command, or after a `stop`. The virtual machine is gone, and the disks are still on the host |
 | **Suspend** | Pack the workspace of an `exited` workload, store it, and terminate the workload. That frees the space on the host |
-| **Resume** | Continue with a suspended workspace, in a new workload |
+| **Resume** | Continue with a suspended workspace, in a new workload. See [Suspend and resume](../workspaces/suspend-and-resume.md) |
 | **Termination** | The planned end of a workload. Its virtual machine goes, and its record stays. The command is `delete` |
 | **`lost`** | The unplanned end of a workload, such as when its guest or its supervisor stops answering |
 
@@ -157,7 +157,7 @@ The database `db` is a sidecar and starts first. When its port accepts connectio
 | `type` | The purpose of the workload. See [Types](#types) | Required |
 | `resources` | `vcpus`, `memory`, `arch` (`arm64` or `amd64`), and `disks` | The worker's defaults. Without `arch`, any worker that has the images |
 | `lease` | `ttl`, counted from creation, and `idle_timeout` | The server's defaults |
-| `workspace` | `repository` as `OWNER/NAME`, and `ref`, a branch, tag, or commit | An empty workspace. Without `ref`, the default branch |
+| `workspace` | `repository` as `OWNER/NAME`, and `ref`, a branch, tag, or commit. See [Workspace contents](../workspaces/contents.md#sources) | An empty workspace. Without `ref`, the default branch |
 | `profile` | An agent profile. See [Profile](#profile) | None |
 | `security` | The confinement of every container. See [Security presets](security-presets.md) | The type decides |
 | `addons` | Names of [add-ons](add-ons.md), up to 16 | None |

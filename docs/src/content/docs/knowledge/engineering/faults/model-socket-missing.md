@@ -19,6 +19,8 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/bootstrap/server/models_internal_test.go#TestModelSocketReadiness"
     shows: stand-in
+  - test: "internal/adapter/inbound/supervisorlink/start_test.go#TestStartRefused"
+    shows: stand-in
   - test: "internal/adapter/outbound/serverfiles/serverfiles_test.go#TestWatchLogsLostFile"
     shows: stand-in
   - test: "internal/adapter/outbound/llmlink/probe_internal_test.go#TestProbeRefuses"
@@ -37,8 +39,8 @@ x-afakt-relations:
   handled-by: [../../../../../systems/afakt.yaml]
   can-cause: [agent-result-lost.md]
 x-afakt-code:
-  - file: internal/bootstrap/server/models.go
-    names: [startModels, listenModels]
+  - file: internal/adapter/inbound/supervisorlink/start.go
+    names: [Start, listen]
   - file: internal/adapter/outbound/serverfiles/serverfiles.go
     names: [note, Present, Watch]
   - file: internal/adapter/outbound/llmlink/probe.go
@@ -46,7 +48,7 @@ x-afakt-code:
   - file: internal/adapter/outbound/llmlink/local.go
     names: [connect, NewLocal]
   - file: internal/bootstrap/workload/workload.go
-    names: [ConnectModel]
+    names: [connectModel]
   - file: internal/config/folders.go
     names: [CheckModelSocket]
   - file: internal/adapter/inbound/llmproxy/errors.go
