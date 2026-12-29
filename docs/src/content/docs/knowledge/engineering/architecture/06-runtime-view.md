@@ -111,6 +111,8 @@ Ending the launch cuts every stream within a second of the commit, and later req
 2. The worker pulls the image into its cache, if there is one, and only then [claims the workload](workloads/scheduling.md#from-the-reservation-to-the-start). It makes the two blank writable disks and takes a warm single-use guest, which has had its scratch disk since boot. `afakt-workload` hot-attaches the two disks with write access, and the image without it, then calls `workspace.hydrate`.
 3. With a repository, the guest checks out the start commit from the image and answers. Only then does the repository's setup script run. Without one, the guest mounts the disks and answers. Whether a hydration may start from an older image and fetch the rest from the forge is an [open question](workspaces/contents.md#open-question).
 
+On `main`, nothing claims a workload yet. A start checks the free disk space first, and then fetches the images and checks each part by its digest, before the supervisor runs.
+
 [Hydration](workspaces/contents.md#hydration) has the details.
 
 ## Suspend and resume
@@ -123,6 +125,14 @@ Ending the launch cuts every stream within a second of the commit, and later req
 [Suspend and resume](workspaces/suspend-and-resume.md) has the details.
 
 ## Restarts
+
+On `main`, a restarted worker doesn't adopt a supervisor yet, and a launch ends with its worker. A named worker on a Mac that starts while an old supervisor still runs does this:
+
+1. It tries the lock of every `.worker-NAME` file in its folder, also those of earlier names, without waiting.
+2. Its health check and its reports begin. As long as a supervisor keeps one of them locked, each report says that the worker isn't ready, with `LegacyWorkloadBusy`.
+3. It looks again every two seconds. Once all locks are free, it connects to Temporal and takes launches.
+
+The design goes further:
 
 - **Worker or server restart.** Workload supervisors keep running. The worker's program finds them through the folders of its workloads. It adopts each one, and sends the output from the last position that the server has. The dispatchers in the server go on too, and [the server's own checks](workloads/scheduling.md#failures) replace one that's missing.
 - **What doesn't survive.** If the worker can't adopt a guest, the workload is `lost`, and a launch in it ends `lost` `guest-lost`. On vz the VM runs inside `afakt-workload`, so a supervisor crash there has the same result. A server restart interrupts the turn of an agent that runs over the Agent Client Protocol, because [the session runs in the server](agents/execution.md#a-lost-session-owner). On another provider the guest can keep running after its supervisor stops. Whether a new supervisor can re-key that guest is open.

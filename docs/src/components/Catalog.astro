@@ -5,12 +5,15 @@
 // A list of records under headings, with a search and filters. A search shows one list, the best match first.
 // Without JavaScript, it shows every record and no filter.
 
+import type { InlinePart } from "../records/inline"
 import { capital } from "../records/model"
 import Prose from "./Prose.astro"
 
 interface Row {
   href: string
-  title: string
+  title: string | InlinePart[]
+  /** Another name that finds the row first, such as a rule's ID. */
+  name?: string
   /** Text right after the link. */
   note?: string
   /** The small labels below the title. */
@@ -91,9 +94,9 @@ const below = (path: string) => sections.filter(section => section.path.startsWi
           {text && <p>{text}</p>}
           {rows.length > 0 && <ul>
             {rows.map(row => (
-              <li data-path={path} data-apart={apart} data-values={JSON.stringify(row.values)} data-search={row.search} data-messages={row.messages && JSON.stringify(row.messages)}>
+              <li data-path={path} data-apart={apart} data-values={JSON.stringify(row.values)} data-name={row.name} data-search={row.search} data-messages={row.messages && JSON.stringify(row.messages)}>
                 <div class="line">
-                  <span><a href={row.href}><Prose text={row.title} /></a>{row.note}</span>
+                  <span><a href={row.href}><Prose {...typeof row.title === "string" ? { text: row.title } : { parts: row.title }} /></a>{row.note}</span>
                   {apart && <span class="page-status-badge" data-variant="danger" data-best hidden>{capital(apart)}</span>}
                   {row.badge && !apart && row.badge.label !== "Approved" && <span class="page-status-badge" data-variant={row.badge.variant}>{row.badge.label}</span>}
                 </div>
@@ -127,12 +130,12 @@ const below = (path: string) => sections.filter(section => section.path.startsWi
     const best = catalog.querySelector<HTMLElement>(".best")!
     const sections = [...catalog.querySelectorAll<HTMLElement>("section[data-path]")]
     const rows = [...catalog.querySelectorAll<HTMLElement>("li")].map(element => {
-      const { path, apart, values, search = "", messages = "[]" } = element.dataset
+      const { path, apart, values, name, search = "", messages = "[]" } = element.dataset
       // What only the best matches show, such as the name of the part, isn't text that a search finds.
       const own = element.cloneNode(true) as HTMLElement
       for (const extra of own.querySelectorAll("[data-best]")) extra.remove()
       return {
-        element, home: element.parentElement!, path: path!, apart, names: [element.querySelector("a")!.textContent!], text: `${own.textContent} ${search}`,
+        element, home: element.parentElement!, path: path!, apart, names: [element.querySelector("a")!.textContent!, ...(name ? [name] : [])], text: `${own.textContent} ${search}`,
         values: JSON.parse(values!) as Record<string, string[]>, messages: JSON.parse(messages) as string[],
       }
     })
@@ -246,6 +249,8 @@ const below = (path: string) => sections.filter(section => section.path.startsWi
   fieldset { margin-block: var(--afakt-docs-content-gap-y); padding: 0; border: 0; }
   legend { padding: 0; font: var(--afakt-docs-text-h5); }
   li a { color: var(--afakt-docs-text-accent); font-weight: var(--afakt-font-weight-medium); }
+  /* A long path in code breaks, so that a narrow screen doesn't scroll sideways. */
+  li :global(code) { overflow-wrap: anywhere; }
   li .muted { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--afakt-docs-content-title-gap); }
   .line { display: flex; justify-content: space-between; align-items: start; gap: var(--afakt-docs-content-title-gap); }
   .line .page-status-badge { flex: none; }

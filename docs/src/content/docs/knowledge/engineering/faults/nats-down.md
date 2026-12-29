@@ -27,7 +27,7 @@ x-afakt-code:
     names: [Sweep]
   - file: internal/bootstrap/server/server.go
     names: [runServer]
-  - file: internal/adapter/inbound/httpapi/health.go
+  - file: internal/support/health/health.go
     names: [Enable]
   - file: deploy/compose/server/compose.yaml
   - file: deploy/compose/server/update.py

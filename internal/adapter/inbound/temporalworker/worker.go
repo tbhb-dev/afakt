@@ -16,14 +16,18 @@ import (
 	sdklog "go.temporal.io/sdk/log"
 
 	"go.tbhb.dev/afakt/internal/domain/workload"
-	"go.tbhb.dev/afakt/internal/workflow"
-	"go.tbhb.dev/afakt/internal/workflow/activities"
 )
 
-// Slot is the place that a worker has for one workload at a time.
-type Slot interface {
-	// Wait returns once no workload of this worker is left.
-	Wait(ctx context.Context, log func(string, ...any), worker string) error
+// Registry takes what a poller runs.
+type Registry interface {
+	RegisterWorkflow(wf any)
+	RegisterActivity(act any)
+}
+
+// Work is what a named worker takes from one task queue. Its caller says what that is.
+type Work struct {
+	Queue    string
+	Register func(Registry)
 }
 
 // Options describe a named worker and the Temporal that it polls.
@@ -31,19 +35,17 @@ type Options struct {
 	Name, Version      string
 	Address, Namespace string
 
-	Slot    Slot
-	Harness *activities.AgentHarness
-	Log     *slog.Logger // Gets each line after the first wait for the slot.
+	Gate Gate
+	Work Work
+	Log  *slog.Logger
 }
 
-// Run waits for the slot, and then takes launches from Temporal until serve returns. The
-// context of serve also ends with a fatal error of Temporal or of the slot. log gets only
-// the lines of the first wait. If the slot says that the worker takes no launches, Run
-// only calls serve, and never reaches Temporal.
-func Run(
-	ctx context.Context, log *slog.Logger, opts Options, serve func(context.Context) error,
-) error {
-	return run(ctx, log, opts, serve, sdk{
+// Run takes work from Temporal until serve returns, and the context of serve also ends
+// with a fatal error. It dials only once the gate finds the slot free, and serve runs
+// meanwhile. If the gate says that the worker takes no launches, Run only calls serve,
+// and never reaches Temporal.
+func Run(ctx context.Context, opts Options, serve func(context.Context) error) error {
+	return run(ctx, opts, serve, sdk{
 		dial: client.DialContext,
 		newPoller: func(conn client.Client, queue string, opts worker.Options) poller {
 			return worker.New(conn, queue, opts)
@@ -53,8 +55,7 @@ func Run(
 }
 
 type poller interface {
-	RegisterWorkflow(wf any)
-	RegisterActivity(act any)
+	Registry
 	Start() error
 	Stop()
 }
@@ -67,13 +68,9 @@ type sdk struct {
 }
 
 func run(
-	ctx context.Context,
-	log *slog.Logger,
-	opts Options,
-	serve func(context.Context) error,
-	temporal sdk,
+	ctx context.Context, opts Options, serve func(context.Context) error, temporal sdk,
 ) error {
-	err := opts.Slot.Wait(ctx, log.Info, opts.Name)
+	err := opts.Gate.Open(ctx)
 	if errors.Is(err, workload.ErrWorkerNoLaunches) {
 		opts.Log.WarnContext(ctx, "the worker takes no launches", "error", err)
 
@@ -91,6 +88,44 @@ func run(
 
 	temporal.checksum(cmp.Or(opts.Version, "dev"))
 
+	serving, stopServing := context.WithCancel(ctx)
+	defer stopServing()
+	// The poller stops only once serve has returned, so that the last report is out first.
+	polling, stopPolling := context.WithCancel(context.WithoutCancel(ctx))
+	defer stopPolling()
+
+	polled := make(chan error, 1)
+
+	go func() {
+		polled <- poll(polling, opts, temporal, stopServing)
+	}()
+
+	served := serve(serving)
+
+	stopPolling()
+
+	err = errors.Join(served, <-polled)
+	if err != nil {
+		return fmt.Errorf("worker: %w", err)
+	}
+
+	return nil
+}
+
+// poll waits for the slot, and then takes work until ctx ends. An error that keeps the
+// worker from taking work calls fail.
+func poll(ctx context.Context, opts Options, temporal sdk, fail context.CancelFunc) (err error) {
+	// Only the end of ctx ends the wait without a free slot, which is how a worker stops.
+	if opts.Gate.Wait(ctx) != nil {
+		return nil
+	}
+
+	defer func() {
+		if err != nil {
+			fail()
+		}
+	}()
+
 	var dialOpts client.Options
 
 	dialOpts.HostPort, dialOpts.Namespace = opts.Address, opts.Namespace
@@ -99,56 +134,41 @@ func run(
 
 	conn, err := temporal.dial(ctx, dialOpts)
 	if err != nil {
-		return fmt.Errorf("worker: dial Temporal: %w", err)
+		return fmt.Errorf("dial Temporal: %w", err)
 	}
 	defer conn.Close()
 
-	err = poll(ctx, conn, opts, serve, temporal.newPoller)
-	if err != nil {
-		return fmt.Errorf("worker: %w", err)
-	}
-
-	return nil
-}
-
-// poll takes launches until serve returns, and then waits for the one that still runs.
-func poll(
-	ctx context.Context, conn client.Client, opts Options, serve func(context.Context) error,
-	newPoller func(client.Client, string, worker.Options) poller,
-) error {
-	serveCtx, cancelServe := context.WithCancel(ctx)
-	defer cancelServe()
-
 	fatal := make(chan error, 1)
 
-	pollOpts, err := AgentWorkerOptions(fatal, cancelServe, func(ctx context.Context) error {
-		return opts.Slot.Wait(ctx, opts.Log.Info, opts.Name)
+	pollOpts, err := PollOptions(opts.Gate, func(fatalErr error) {
+		select {
+		case fatal <- fatalErr:
+		default:
+		}
+
+		fail()
 	})
 	if err != nil {
 		return err
 	}
 
-	queue := workflow.WorkerQueue(opts.Name)
-	launches := newPoller(conn, queue, pollOpts)
-	launches.RegisterWorkflow(workflow.AgentLauncher)
-	launches.RegisterActivity(opts.Harness)
+	polled := temporal.newPoller(conn, opts.Work.Queue, pollOpts)
+	opts.Work.Register(polled)
 
-	err = launches.Start()
+	err = polled.Start()
 	if err != nil {
 		return fmt.Errorf("start Temporal worker: %w", err)
 	}
-	defer launches.Stop()
+	defer polled.Stop()
 
-	opts.Log.InfoContext(ctx, "polling Temporal", "task_queue", queue)
+	opts.Log.InfoContext(ctx, "polling Temporal", "task_queue", opts.Work.Queue)
 
-	serveErr := serve(serveCtx)
-
-	var fatalErr error
+	<-ctx.Done()
 
 	select {
-	case fatalErr = <-fatal:
+	case fatalErr := <-fatal:
+		return fatalErr
 	default:
+		return nil
 	}
-
-	return errors.Join(serveErr, fatalErr)
 }

@@ -60,7 +60,7 @@ The [link between a launch and its record](../agents.md#parts-of-the-link) keeps
 | Somebody pauses the record, or an item above it | It starts nothing new. What runs already can finish, and its result counts after the pause. A [pull of an attempt](pull/index.md#pulls-of-an-attempt) goes on |
 | Somebody stops an agent | The call returns `cancelled`. The agent has no launch then until somebody gives it work again. The server has paused the work behind it, and the workflow gives it work only after the end of that pause. This doesn't count as a failure |
 | The operator stops everything | Each agent stops, also with `cancelled`. The workflows stay and start nothing until the operator ends safe mode and says what stays paused |
-| Its starter cancels it, because the item is `dropped` or the pull is over | It passes that on to its agent and waits until that has stopped. Then it writes what it knows, and ends |
+| Its starter cancels it, because the item is `dropped` or the pull is `closed` | It passes that on to its agent and waits until that has stopped. Then it writes what it knows, and ends |
 | It fails | [Its agent goes on](../../agents/execution.md#a-failed-calling-workflow) and finishes its launch. The next wake starts the workflow again, and `MayStart` holds back the next launch until that one has ended |
 
 **Nobody cancels a work item, goal, pull, or question workflow by hand.** The next wake would start it again. Whoever wants the work to stop pauses or drops the record.

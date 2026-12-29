@@ -123,7 +123,7 @@ This adds five [types](../../engineering/architecture/secrets/types.md#types):
 | `http-basic` | A user name and a password | The ones on the secret's record |
 | `http-token` | One token | The ones on the secret's record |
 | `github-token` | A fine-grained or classic token for GitHub | `github.com` and `api.github.com` |
-| `github-app` | `appId` and `privateKeyBase64` | The same |
+| `github-app` | `appID` and `privateKeyBase64` | The same |
 | [`ssh-key`](signing.md#the-secret-type-ssh-key) | One private key: Ed25519, ECDSA, or RSA | None. The server signs with it, and never sends it |
 
 - **`http-basic` and `http-token` need their hosts** when a person creates them, for example `--host npm.example.com` (the option's name is open). Nobody can change them afterward, so the value can't go to another host later.
