@@ -809,7 +809,7 @@ deps:
   boot_server:
     anyProjectDeps: false
     mayDependOn: [app_watchdog, driver_service, out_serverprocess, out_watchdogrecord,  # Only a test runs the watchdog.
-                  domain_llm, domain_llmprofile, domain_network, domain_ownership, domain_secret,
+                  domain_llmprofile, domain_network, domain_ownership, domain_secret,
                   domain_agent, domain_worker, domain_workload, app_agent, app_workers,
                   app_llmgateway, app_llmprofiles, app_ownership, app_secrets, app_content, config, s_idbytes,
                   in_httpapi, in_web, in_webhook,

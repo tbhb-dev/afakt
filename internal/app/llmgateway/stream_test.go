@@ -184,30 +184,36 @@ func TestForwardRefuses(t *testing.T) {
 		upstream      provider
 		message, code string
 		status        int
-		cause         string
+		cause, told   string // In the log, and in the answer.
 	}{
-		"no answer": {fails(quoting), harness(), unreachable, 502, "i/o timeout"},
+		"no answer": {fails(quoting), harness(), unreachable, 502, "i/o timeout", ""},
 		"certificate": {
 			wrapping(llm.ErrModelCertificate), harness(), unreachable, 502,
-			"model provider's certificate isn't accepted",
+			"model provider's certificate isn't accepted", "",
 		},
 		"address": {
 			wrapping(&llm.ModelAddressError{Name: "provider.test", Kind: "private address"}),
 			harness(), unreachable, 502,
 			"refused the address of provider.test: private address",
+			"upstream-unreachable: afakt refused the model provider's address",
 		},
-		"request": {fails(quoting), "nonsense", "invalid-request", 400, ""},
+		"request": {fails(quoting), "nonsense", "invalid-request", 400, "", ""},
 	} {
 		got := serve(t, test.upstream, false, test.message)
 		if got.err != nil || got.status != test.status ||
 			got.header.Get("Afakt-Llm-Gateway-Error") != test.code ||
 			!strings.Contains(got.log, "reason="+test.code) ||
 			strings.Contains(got.log, " error=") != (test.cause != "") ||
-			!strings.Contains(got.log, test.cause) ||
-			!strings.HasPrefix(got.body, `{"type":"error",`) || strings.Contains(got.body, token) {
+			!strings.Contains(got.log, test.cause) || !refusalSays(got.body, test.told) ||
+			strings.Contains(got.body, token) {
 			t.Errorf("%s: status %d, body %q, error %v", name, got.status, got.body, got.err)
 		}
 	}
+}
+
+// refusalSays says whether body is a refusal in the form that a harness reads, with told in it.
+func refusalSays(body, told string) bool {
+	return strings.HasPrefix(body, `{"type":"error",`) && strings.Contains(body, told)
 }
 
 // An answer that breaks off never looks complete to the harness.

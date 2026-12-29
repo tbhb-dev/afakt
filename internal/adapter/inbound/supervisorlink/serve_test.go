@@ -456,3 +456,88 @@ func TestReportStop(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// Only a whole report that follows the schema, of at most 64 KiB, gets saved. Another
+// worker's name is a conflict.
+func TestReportRefusals(t *testing.T) {
+	t.Setenv("TMPDIR", "/tmp")
+
+	var (
+		opts  supervisorlink.Options
+		saved []worker.Report // The handlers of one test run one after the other.
+	)
+
+	opts.AdmitReport = func() bool { return true }
+	opts.Reports = workers.New(refusingOther(&saved))
+	running := start(t, func(ctx context.Context, listener net.Listener) error {
+		return supervisorlink.ServeWithin(ctx, listener, opts, nil, 100*time.Millisecond)
+	})
+	send := func(body string, status int, want string) {
+		t.Helper()
+
+		got, answer, err := running.fetch(t, "/v1/worker-reports", body, nil)
+		if err != nil || got != status || !strings.Contains(answer, want) {
+			t.Errorf("%.300s: %d %s, %v, want %d %s", body, got, answer, err, status, want)
+		}
+	}
+
+	full := reportBody + strings.Repeat(" ", (64<<10)-len(reportBody))
+	for _, body := range badReports(full) {
+		send(body, 400, "invalid-request")
+	}
+
+	if len(saved) != 0 {
+		t.Fatalf("saved %v", saved)
+	}
+
+	send(full, 200, "{}")
+
+	next := strings.Replace(reportBody, `"sequence":1`, `"sequence":2`, 1)
+	send(strings.Replace(next, "studio", "other", 1), 409, "name-in-use")
+	send(strings.Replace(next, "8GiB", "9GiB", 1), 200, "{}")
+
+	if len(saved) != 2 || saved[1].Capacity.MemoryBytes != 9<<30 {
+		t.Errorf("saved %v", saved)
+	}
+}
+
+// refusingOther saves every report, except a rename of the first worker to "other".
+func refusingOther(saved *[]worker.Report) saving {
+	return func(_ context.Context, report worker.Report) error {
+		if report.Name == "other" && report.ID == "worker_01kc000000e008000000000001" &&
+			report.Sequence == 2 {
+			return worker.ErrNameInUse
+		}
+
+		*saved = append(*saved, report)
+
+		return nil
+	}
+}
+
+// badReports are reportBody with one thing wrong in each. full is reportBody at the limit.
+func badReports(full string) []string {
+	wrong := [][2]string{
+		{`"run":3`, `"run":0`},
+		{`"sequence":1`, `"sequence":1,"other":1`},
+		{`"amd64"`, `"amd64","x":"x"`},
+		{`"sequence":1`, `"sequence":0`},
+		{`"version":"dev",`, ""},
+		{`"run":3`, `"run":"3"`},
+		{`"name"`, `"name":"same","name"`},
+		{"}]}", "}]}!"},
+		{"worker_0", "worker_8"},
+		{"8GiB", "0.5GiB"},
+		{"1MiB", "9223372036854775808B"},
+		{"true", "false"},
+		{`"reason":""`, `"reason":"busy"`},
+		{reportBody, full + " "},
+	}
+	bad := make([]string, 0, len(wrong))
+
+	for _, pair := range wrong {
+		bad = append(bad, strings.Replace(reportBody, pair[0], pair[1], 1))
+	}
+
+	return bad
+}

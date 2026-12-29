@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/adapter/outbound/store/records"
 	"go.tbhb.dev/afakt/internal/app/llmprofiles"
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
@@ -242,4 +243,17 @@ func checkProfileIDs(t *testing.T, store llmprofiles.Store, known llmprofile.Pro
 		_, err := store.ListLLMProfiles(ctx, ids[0], ids[1])
 		wantError(t, err, typeid.ErrID)
 	}
+}
+
+// LockedProfile checks that a profile that can't be read for another writer's lock counts
+// as an unavailable database, which a model request tells its harness.
+func LockedProfile(t *testing.T, store records.Store) {
+	t.Helper()
+
+	var key llmprofile.Lookup
+
+	key.Ref.Provider, key.Ref.Name = llmprofile.ClaudeCode, "try"
+
+	_, err := store.ReadLLMProfile(t.Context(), "project_01kc000000e008000000000001", key)
+	wantError(t, err, secret.ErrDatabaseUnavailable)
 }

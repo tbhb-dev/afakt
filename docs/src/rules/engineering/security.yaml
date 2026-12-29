@@ -115,8 +115,17 @@ x-afakt-rules:
         program: //internal/app/llmgateway:llmgateway_test
         shows: Between a recorded request of Claude Code and what the gateway passes on, only the token and the lines for HTTP's own connection differ.
       - method: test
-        program: //internal/bootstrap/server:server_test
-        shows: An answer keeps every header and value, and the bytes of its body, from the provider to the harness, and nothing between them adds any.
+        program: //internal/adapter/outbound/llmupstream:llmupstream_test
+        shows: An answer comes from the provider with each value of each header, and the bytes of its body.
+      - method: test
+        program: //internal/app/llmgateway:llmgateway_test
+        shows: The gateway passes an answer's status, headers, and body on as they were, and doesn't add a header.
+      - method: test
+        program: //internal/adapter/outbound/llmlink:llmlink_test
+        shows: The link from a workload to the server keeps every value of a header, and the bytes of a compressed body.
+      - method: test
+        program: //internal/adapter/inbound/llmproxy:llmproxy_test
+        shows: The model proxy gives the harness every header and value of the server's answer, and doesn't add another.
       - method: inspection
         shows: No variable, setting, or argument that afakt gives a harness changes its traffic, and the gateway refuses only what it can't read or carry.
 x-afakt-exceptions:
