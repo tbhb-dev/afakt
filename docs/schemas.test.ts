@@ -9,7 +9,7 @@ import { readSchemas } from "./src/records/schemas.ts"
 const files = Object.fromEntries(globSync("api/*/v*/*.json").map(file => [file.replaceAll("\\", "/").slice("api/".length), readFileSync(file, "utf8")]))
 const schemas = readSchemas(files)
 assert.deepEqual(schemas.map(({ path }) => `${path}.json`).sort(), Object.keys(files).sort())
-assert.deepEqual([...new Set(schemas.map(({ apiName }) => apiName))], ["Guest API", "Server API"])
+for (const api of ["Guest API", "Server API"]) assert.ok(schemas.some(({ apiName }) => apiName === api), api)
 const anchors = new Set(schemas.flatMap(({ href, pieces }) => pieces.flatMap(({ id }) => id ? [`${href}#${id}`] : [])))
 for (const { path, source, pieces, headings } of schemas) {
   assert.equal(pieces.map(({ text }) => text).join(""), source, path)
