@@ -45,22 +45,22 @@ afakt secret create mcp-token github-read --url https://api.githubcopilot.com/mc
 afakt mcp server create github --url https://api.githubcopilot.com/mcp/readonly --secret github-read
 ```
 
-The second command shows the server's tools, and the operator accepts them. Then each agent gets a spec. For the other agent, only `harness` and `llm_profile` differ:
+The second command shows the server's tools, and the operator accepts them. Then each agent gets a spec. For the other agent, only `harness` and `llmProfile` differ:
 
 ```yaml
 harness: claude
-llm_profile: claude-code:primary
+llmProfile: claude-code:primary
 prompt: Read issue 12 of example/shop, and publish a page that explains it.
-mcp_servers:
+mcpServers:
   - name: github
     tools: [issue_read, list_issues]
-afakt_tools: [artifacts]
+afaktTools: [artifacts]
 ```
 
 `artifacts` is a short name for a [group of afakt's own tools](../mcp/index.md#groups). Before afakt stores the agent, it writes the group out, and always shows this long form. The names of the artifact tools here are only examples. Their own design picks them:
 
 ```yaml
-mcp_servers:
+mcpServers:
   - name: github
     tools: [issue_read, list_issues]
   - name: afakt
@@ -106,7 +106,7 @@ The first version leaves these out:
 | Is afakt's MCP server an ordinary server behind the gateway? | Yes | It needs grants and records of its own |
 | Does a server belong to a project or to the whole installation? | To a project, like the [secret](../secrets/types.md#record-and-value) that it uses | All projects share one list, and a rule says which may use what |
 | Does the operator accept a server's tools, and again after a change? | Yes. Agents keep the accepted text meanwhile | There's less to do, and a server can change what every agent reads |
-| Do `mcp_servers` and `afakt_tools` go to the top of the agent spec? | Yes, because they're rights. Today's plan has `mcp_servers` among the harness's settings | A right stands among wishes for the harness |
+| Do `mcpServers` and `afaktTools` go to the top of the agent spec? | Yes, because they're rights. Today's plan has `mcpServers` among the harness's settings | A right stands among wishes for the harness |
 | Does a tool of afakt's own also give the permission in the API? | Yes, in both fields of the spec | The operator has to set both |
 | Which token does GitHub's server get? | One that can only read, and only [selected repositories](trust.md#changes-to-the-threat-model). Pushes and pull requests are still [steps of afakt](../audit/actions.md#github) | A stranger's issue can get private code out, or agents write in the operator's name |
 | Does a call without a rule fail? In the approved requirement on [standing answers](../../../../../../requirements/server/standing-answer.yaml), the case `no-rule` expects a question | Yes, for tools behind the gateway, and only that case changes. Nobody can answer a question yet, and silence must not become a yes | The gateway needs approvals first |

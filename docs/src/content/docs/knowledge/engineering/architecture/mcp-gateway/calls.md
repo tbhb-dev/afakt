@@ -25,17 +25,19 @@ This page is a proposal. It follows a tool from the agent's spec to the record o
 
 ## Fields of a spec and a profile
 
-These fields join the [agent spec](../agents/spec/fields.md). `mcp_servers` moves there from `harness_settings`, because it gives a right:
+These fields join the [agent spec](../agents/spec/fields.md). `mcpServers` moves there from `harnessSettings`, because it gives a right:
 
 | Field | Type and limit | Left out |
 | --- | --- | --- |
-| `mcp_servers` | A list with one entry for each server, at most 16 | The profile's list, or none |
-| `mcp_servers[].name` | A server of the project, or `afakt` | Refused |
-| `mcp_servers[].tools` | 1 to 128 tools by their original names. No sign stands for every tool | Refused |
-| `mcp_servers[].approve` | Those of the tools that need an [approval](#approvals-later). Until approvals exist, a list with names gets `400` | None |
-| `afakt_tools` | [Groups](../mcp/index.md#groups) of afakt's own tools | The profile's list, or none |
+| `mcpServers` | A list with one entry for each server, at most 16 | The profile's list, or none |
+| `mcpServers[].name` | A server of the project, or `afakt` | Refused |
+| `mcpServers[].tools` | 1 to 128 tools by their original names. No sign stands for every tool | Refused |
+| `mcpServers[].approve` | Those of the tools that need an [approval](#approvals-later). Until approvals exist, a list with names gets `400` | None |
+| `afaktTools` | [Groups](../mcp/index.md#groups) of afakt's own tools | The profile's list, or none |
 
 - **The server checks both fields at the agent's creation.** For an unknown server or group, or a tool that nobody accepted, the answer is `400` with the field, and afakt doesn't create the agent.
+- **An entry `afakt` in `mcpServers` replaces the profile's groups.** With `artifacts_list` alone there, the agent gets that one tool. The groups come along only if `afaktTools` names them too.
+- **Each server has at most one entry.** For a second one with the same name, the answer is `400`.
 - **afakt writes groups out into tools** and stores the result with the agent's [rights](../agents/identity.md#rights-fixed-at-creation). A tool that joins the group later isn't among them. For each server, the rights have its ID, so another one under the same name later gives nobody a right.
 - **A tool of afakt's own also gives the permission that it needs in the API,** from a group or by its name under `afakt`. Tools of other servers never do.
 - **An agent profile has the same fields,** once [profiles](../agents/execution.md#the-agent-profile) exist. They're the default for its agents, and also the limit. A spec with more gets `400`.
@@ -58,7 +60,7 @@ The same function decides for the list and for a call, in each version of the pr
 | Principal | The launch. Its agent and its workload are the parents |
 | Action | `Mcp::Action::"list"` or `Mcp::Action::"call"` |
 | Resource | `Mcp::Tool`, whose parent is its `Mcp::Server` |
-| Context, only for `call` | `arguments` has the text, whole numbers, and Boolean values at the top level. `other_arguments` has the names of the rest |
+| Context, only for `call` | `arguments` has the text, whole numbers, and Boolean values at the top level. `otherArguments` has the names of the rest |
 
 Each tool of a spec becomes a `permit`. An operator can add a `forbid`. If both fit, the `forbid` counts:
 
@@ -73,6 +75,7 @@ forbid (principal, action == Mcp::Action::"call", resource in Mcp::Server::"mcp_
 unless { context.arguments has owner && context.arguments.owner == "example" };
 ```
 
+- **The profile's current list also counts for each call.** If somebody takes a tool out of the profile, the next call of a running launch fails, even with the tool in the agent's spec.
 - **An error refuses the call,** as in [network policies](../workloads/network-policies.md#context).
 - **The gateway sends on the arguments that it decided about.** It refuses a call with the same key twice, or with `Owner` where the tool has `owner`. Some servers take those for the same key, and a rule doesn't.
 - **A rule about an argument that no accepted tool has doesn't load.** Cedar can't find that mistake by itself, because each tool has other arguments.
@@ -89,7 +92,7 @@ unless { context.arguments has owner && context.arguments.owner == "example" };
 The gateway writes the row before it sends anything, and completes it at the end. **If it can't write the row, it refuses the call.** A row has:
 
 - the launch, its agent and workload, and the trace ID
-- the server, the number of its accepted list, and the tool
+- the server, the number of its accepted list, and the tool. If the tool isn't on the launch's list, the row has only the name that the harness sent, cut at 128 characters
 - the decision, the rules behind it, and their version
 - the [grant](../audit/record.md#the-grant-of-a-credential) of the credential, and later the approval
 - the names and types of the arguments that the tool's schema has, and the number of others

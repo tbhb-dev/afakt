@@ -29,7 +29,7 @@ With **afakt's MCP server**, an agent can use afakt itself, for example to publi
 
 | Way | For |
 | --- | --- |
-| A tool | Steps that the model chooses, such as creating an artifact |
+| A tool | Steps that the model chooses, such as listing the artifacts |
 | A command in the workload | Files, and steps of a script. [`af`](../05-building-block-view.md) uses the same operations, once `api.afakt.internal` is open to workloads |
 | Only the API and `afakt` | Whatever controls agents, such as secrets, rules, MCP servers, agent profiles, workers, and the audit log. **These never become tools** |
 
@@ -45,7 +45,7 @@ The API then decides again. The gateway has checked whether this agent may call 
 
 ## Groups
 
-A group is a short name for some tools, for [`afakt_tools`](../mcp-gateway/calls.md#fields-of-a-spec-and-a-profile) in a spec. The first version has only `artifacts`:
+A group is a short name for some tools, for [`afaktTools`](../mcp-gateway/calls.md#fields-of-a-spec-and-a-profile) in a spec. The first version has only `artifacts`:
 
 | Group | For | When |
 | --- | --- | --- |
@@ -55,7 +55,7 @@ A group is a short name for some tools, for [`afakt_tools`](../mcp-gateway/calls
 | `questions` | A question to the operator | Later |
 | `agents` | Starting other agents, and reading their results | Later |
 
-For single tools, a spec uses `mcp_servers` with the name `afakt`, which gives the same permissions as a group. A profile also has `artifacts.read` and `artifacts.write`. Where they and the tools differ, the narrower one counts.
+For single tools, a spec uses `mcpServers` with the name `afakt`, which gives the same permissions as a group. A profile also has `artifacts.read` and `artifacts.write`. Where they and the tools differ, the narrower one counts.
 
 ## Clients outside a workload
 

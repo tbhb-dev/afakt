@@ -31,9 +31,9 @@ Each row is one pull request of at most 400 added lines of code. Nobody has meas
 | 5 | The gateway in both versions of the protocol. It finds the launch and lists its tools | 2, 4, trial 1, and [step 4 of the agents](../agents/spec/steps.md#steps), which puts launches into the database |
 | 6 | Calls, with their rows, grants, and limits | 3 and 5 |
 | 7 | `mcp.afakt.internal` in the workload's proxy | 5 |
-| 8 | `mcp_servers` in the agent spec, and the files for all three headless harnesses | 6, 7, and [step 5 of the agents](../agents/spec/steps.md#steps), which writes files |
+| 8 | `mcpServers` in the agent spec, and the files for all three headless harnesses | 6, 7, and [step 5 of the agents](../agents/spec/steps.md#steps), which writes files |
 | 9 | `GET /api/v1/mcp-calls`, and `afakt mcp call list` | 6 |
-| 10 | afakt's own server, `afakt_tools`, and tools [from the API's files](../mcp/tools.md#one-definition) | 8, and an operation for artifacts that accepts an agent as its caller |
+| 10 | afakt's own server, `afaktTools`, and tools [from the API's files](../mcp/tools.md#one-definition) | 8, and an operation for artifacts that accepts an agent as its caller |
 | 11 | The daily comparison of tools, and the alarm | 6 |
 | 12 | Sign-ins of the type `mcp-login` | 3 |
 | 13 | Their renewal | 6 and 12 |
@@ -63,7 +63,7 @@ These pages change once the operator approves the design:
 | --- | --- |
 | [Runtime view](../06-runtime-view.md#tool-call) | The list has the accepted tools, and the gateway doesn't ask each server at the first request. It doesn't search results for credentials. Approvals come later |
 | [Building block view](../05-building-block-view.md) | The gateway starts without approvals. `mcp.afakt.internal` opens with it, before the API has a sign-in. afakt's MCP server is a new part |
-| [Fields of the agent spec](../agents/spec/fields.md), its [overview](../agents/spec/index.md), and [rendering](../agents/spec/rendering.md#tools-from-the-gateway) | `mcp_servers` moves out of `harness_settings` and gets tools. `afakt_tools` is new. Trial 5 may give `agy` a switch |
+| [Fields of the agent spec](../agents/spec/fields.md), its [overview](../agents/spec/index.md), and [rendering](../agents/spec/rendering.md#tools-from-the-gateway) | `mcpServers` moves out of `harnessSettings` and gets tools. `afaktTools` is new. Trial 5 may give `agy` a switch |
 | [Agent identity](../agents/identity.md#rights-fixed-at-creation), [agent profile](../agents/execution.md#the-agent-profile), and [later launches](../agents/spec/later-launches.md#choices-of-a-message) | Rights include tools and permissions in the API. A conversation's profile can add some. Without a launch, a request for a tool doesn't get `403` |
 | The requirement on a [request without a launch](../../../../../../requirements/server/request-without-launch.yaml) | The same exception from `403` |
 | [Secret types](../secrets/types.md#types), [providers](../secrets/providers.md#each-provider), [access](../secrets/access.md#grants), and [rotation](../secrets/rotation.md#sign-ins-that-change-in-use) | `mcp-token` and `mcp-login`, which only the gateway can use, the purposes `tool-calls` and `tool-list`, and a renewal without a vendor's tool |

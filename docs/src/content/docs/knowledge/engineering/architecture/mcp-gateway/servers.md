@@ -30,9 +30,9 @@ This page is a proposal. An agent can only use servers that the operator has add
 | --- | --- |
 | `name` | 1 to 12 lowercase letters and digits. It's part of each tool's name and never changes. afakt keeps `afakt` for itself |
 | `url` | An HTTPS address. For another one, delete the server and add it again |
-| `secret_id` | The credential. Some servers don't need one |
+| `secretId` | The credential. Some servers don't need one |
 | `tools` | The accepted tools, each with its name, description, and input schema. Each accepted list has a number, and afakt never changes a stored list |
-| `tools_changed_at` | Since when the server offers something other than the accepted list |
+| `toolsChangedAt` | Since when the server offers something other than the accepted list |
 | `state` | `ready`, `needs-credential`, or `paused` after [errors in a row](protocol.md#limits) |
 
 - **Only the operator adds, changes, or deletes a server.** At first, that goes through the server's Unix socket, as for [secrets](../secrets/access.md#reaching-the-server). A built-in rule denies it to every agent, and other rules can't override that.
@@ -45,7 +45,7 @@ This page is a proposal. An agent can only use servers that the operator has add
 
 1. `afakt mcp server create` connects to the server and lists its tools. The list shows how much text each one adds to an agent's context.
 2. The operator accepts the list, or a part of it with `--tools`. A script can use `--yes`.
-3. Once a day, afakt lists the tools again and compares them. `afakt mcp server check NAME` does it at once.
+3. Once a day, afakt lists the tools again and compares them with the list that it saw last. A tool that the operator left out then doesn't count as new each day. `afakt mcp server check NAME` does it at once.
 4. After a change, `list` and `view` say so. `afakt mcp server update NAME --accept-tools` shows the difference and stores a new list.
 
 Until then, agents don't see a new tool. For a changed one, they see the old description, and a call that no longer fits gets the server's own error. **If a tool does something else under the same description, afakt can't notice.**
@@ -78,7 +78,7 @@ A credential is an ordinary [secret](../secrets/index.md) of one of these new ty
 
 - **The gateway needs a [grant](../secrets/access.md#grants) for the value.** Its purpose is `tool-calls` for the calls of a launch through one server, and `tool-list` for listing the tools.
 - **These secrets work only through the gateway.** A list `credentials` is going to join the workload spec, for secrets that afakt's proxy adds to a workload's requests. The server [refuses](../../../../../../requirements/server/tool-credential-only-gateway.yaml) an `mcp-token` or `mcp-login` there. Otherwise, a workload could use one past its grants and records.
-- **To check a new credential,** its provider lists the server's tools with it.
+- **To check a new credential,** its provider lists the server's tools with it. The same deny list as for calls applies, and the check follows no redirect.
 - **All agents share the credential.** The other server sees one account, and only afakt's records tell which agent called. Give a token only the rights that the work needs, on GitHub for [selected repositories](trust.md#changes-to-the-threat-model).
 - **The gateway never puts a credential into an answer.** It doesn't search the answers of a server for one either, [as with models](../workloads/network-credentials.md#the-answer).
 

@@ -23,7 +23,7 @@ This page is a proposal for whoever adds a tool to [afakt's MCP server](index.md
 
 ## One definition
 
-In `api/server/v1/`, JSON files define the API's types and operations. From them, the generator `apigen` makes the Go types. **For a tool, its operation gets another entry in the same file,** beside the statement on audit records:
+In `api/server/v1/`, JSON files define the API's types and operations. From them, `apigen` makes one OpenAPI document, and `oapi-codegen` makes the Go types from it. **For a tool, its operation gets another entry in the same file,** beside the statement on audit records:
 
 ```json
 "x-afakt-mcp": {
@@ -37,7 +37,7 @@ In `api/server/v1/`, JSON files define the API's types and operations. From them
 | --- | --- |
 | Input schema | The operation's parameters and the fields of its body. If both have the same name, that's an error |
 | Output schema | The operation's successful answer |
-| Permission that the tool gives, also through its [group](index.md#groups) | The operation's [`permission`](../audit/adding-an-action.md#statement-of-an-api-operation) |
+| Permission that the tool gives, also through its [group](index.md#groups) | The operation's [`permission`](../audit/adding-an-action.md#statement-of-an-api-operation). Without one, `apigen` refuses the entry |
 
 **Each call of the tool becomes a request to the API's own router,** in memory. Whoever calls, the same handler answers, with the same limits, errors, decision, and audit record. That way, the tool and the API can't drift apart. `afakt` and `af` use the Go types from the same files. A test calls each tool as an agent, and fails if the operation doesn't accept agents or if the agent doesn't see one of its errors.
 
