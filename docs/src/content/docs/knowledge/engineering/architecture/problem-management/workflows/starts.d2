@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+vars: {
+  d2-config: {
+    layout-engine: elk
+  }
+}
+
+classes: {
+  other: {
+    style.stroke-dash: 5
+  }
+}
+
+direction: right
+
+service: Work service {
+  class: other
+}
+problem: Problem
+data: Case data
+review: Review {
+  class: other
+}
+item: Work item {
+  class: other
+}
+change: Change {
+  class: other
+}
+question: Question {
+  class: other
+}
+
+service -> data: "a failure needs\nits data kept"
+service -> problem: "problem opens"
+problem -> review: "explanation, or\nproposal to accept"
+service -> item: "the problem workflow\nwrites a fix"
+service -> change: "an investigation\nrequests a trial"
+service -> question: "a workflow or\nan agent asks"
