@@ -31,6 +31,15 @@ type Resources struct {
 	Workloads   int
 }
 
+// Less returns what remains of r for workloads after the owner's reserve of
+// processors and memory, neither of which is negative. It's never below zero.
+func (r Resources) Less(reserve Resources) Resources {
+	r.CPUs = max(r.CPUs-reserve.CPUs, 0)
+	r.MemoryBytes = max(r.MemoryBytes-reserve.MemoryBytes, 0)
+
+	return r
+}
+
 var memory = regexp.MustCompile(`^([0-9]+)(B|KiB|MiB|GiB|TiB)$`)
 
 // ParseBytes converts a whole number in binary units to bytes.

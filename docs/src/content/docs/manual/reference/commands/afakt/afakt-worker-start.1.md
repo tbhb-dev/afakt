@@ -43,11 +43,11 @@ On Linux, a named worker takes no launches yet. It logs the warning `the worker 
 
 Once it has saved [its ID and run number](#files), a named worker reports to the [server](afakt-server-start.1.md#description) on `link.sock` for as long as it runs. It has one report open at a time. After an answer, the next report follows, but never sooner than ten seconds after the one before it began.
 
-Each report gives the ID, name, run number, sequence number, afakt version, operating system, processor architecture, and hypervisor. The sequence number starts at 1 and goes up with each attempt, also after one that failed. On macOS, the report says `Ready` is true. On Linux, it says `Ready` is false, with the reason `TakesNoLaunchesYet`. Its capacity is the computer's processors and memory, with one workload at a time. The room for workloads is still zero. For the memory that each workload takes besides its guest's, it gives 512 MiB, which nobody has measured yet.
+Each report gives the ID, name, run number, sequence number, afakt version, operating system, processor architecture, and hypervisor. The sequence number starts at 1 and goes up with each attempt, also after one that failed. On macOS, the report says `Ready` is true. On Linux, it says `Ready` is false, with the reason `TakesNoLaunchesYet`. Its capacity is the computer's processors and memory, with one workload at a time. Its room for workloads is that capacity less what the computer's owner keeps, which [afakt.toml(5)](afakt.toml.5.md#the-worker-table) sets. By default, that's 8 GiB of memory and no processor. For the memory that each workload takes besides its guest's, it gives 512 MiB, which nobody has measured yet.
 
 If the worker can't read the computer's memory, it doesn't send a report, and logs `worker report failed` with `read the total memory` and the reason. It tries again every ten seconds.
 
-The server answers after ten seconds at the latest, and the worker waits up to 20 seconds. It keeps taking launches meanwhile.
+The server answers after ten seconds at the latest, and the worker waits up to 20 seconds. A launch doesn't wait for a report.
 
 After an error, the worker waits ten seconds and tries again. It never gives up. You don't have to restart it after the server was away, updated, or restarted. A failed report doesn't end the worker or a launch, and health checks and polling go on.
 

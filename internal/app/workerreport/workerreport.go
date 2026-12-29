@@ -53,6 +53,7 @@ type Host interface {
 // Reporter describes a named worker that reports to its server.
 type Reporter struct {
 	Name, Version, Platform string
+	Reserve                 worker.Resources // What the computer's owner keeps.
 	Open                    Open
 	Host                    Host
 	Sender                  Sender
@@ -176,6 +177,7 @@ func (r Reporter) attempt(ctx context.Context, report *worker.Report) error {
 	}
 
 	report.Capacity.MemoryBytes = int64(min(total, math.MaxInt64))
+	report.Allocatable = report.Capacity.Less(r.Reserve)
 	// Also after an error, because the server may have saved the report.
 	report.Sequence++
 

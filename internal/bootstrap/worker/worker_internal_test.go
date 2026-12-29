@@ -951,6 +951,7 @@ func TestRunLinux(t *testing.T) {
 	address, dialed := standIn(ctx, t)
 	cfg.Source, cfg.WorkerName, cfg.Version = source, name, "dev"
 	cfg.TemporalAddress, cfg.TemporalNamespace = address, "ns"
+	cfg.Worker.ReservedCPUs = 1
 
 	folder, _ := killFolder(t)
 	bodies := make(chan []byte, 1)
@@ -988,27 +989,27 @@ func TestRunLinux(t *testing.T) {
 	}
 }
 
-// checkNotReady wants the report of a worker on Linux, with this computer's size.
+// checkNotReady wants the report of a worker on Linux, with this computer's size
+// and one processor kept for its owner.
 func checkNotReady(t *testing.T, body []byte) {
 	t.Helper()
 
 	var got struct {
-		Labels     map[string]string   `json:"labels"`
-		Conditions []map[string]string `json:"conditions"`
-		Capacity   struct {
-			Cpus      int    `json:"cpus"`
-			Memory    string `json:"memory"`
-			Workloads int    `json:"workloads"`
-		} `json:"capacity"`
+		Labels      map[string]string   `json:"labels"`
+		Conditions  []map[string]string `json:"conditions"`
+		Capacity    map[string]any      `json:"capacity"`
+		Allocatable map[string]any      `json:"allocatable"`
 	}
 
 	err := json.Unmarshal(body, &got)
 	want := map[string]string{"type": "Ready", "status": "false", "reason": "TakesNoLaunchesYet"}
-	size := got.Capacity
+	// JSON numbers are float64. Without a reserve of memory, all of it is free.
+	cpus := float64(runtime.NumCPU())
+	all, free := got.Capacity, got.Allocatable
 
 	if err != nil || got.Labels["os"] != "linux" || len(got.Conditions) != 1 ||
-		!maps.Equal(got.Conditions[0], want) || size.Cpus != runtime.NumCPU() ||
-		size.Workloads != 1 || size.Memory == "0B" {
+		!maps.Equal(got.Conditions[0], want) || all["cpus"] != cpus || all["memory"] == "0B" ||
+		free["cpus"] != cpus-1 || free["memory"] != all["memory"] || free["workloads"] != 1.0 {
 		t.Errorf("reported %s, %v", body, err)
 	}
 }

@@ -105,7 +105,7 @@ func serving(script ...answer) *server {
 
 const workerID = "mine"
 
-const memory = 16 << 30
+const memory, reserved = 16 << 30, 6 << 30
 
 // TotalMemory is the computer of the worker. It fails as often as broken says.
 func (s *server) TotalMemory() (uint64, error) {
@@ -122,6 +122,7 @@ func (s *server) TotalMemory() (uint64, error) {
 func (s *server) reporter() Reporter {
 	return Reporter{
 		Name: "alpha", Version: "dev", Platform: "darwin_arm64", Host: s, Sender: s,
+		Reserve: worker.Resources{CPUs: 0, MemoryBytes: reserved, Workloads: 0},
 		Open: func(context.Context) (*Identity, error) {
 			return &Identity{ID: workerID, Run: 7, Close: func() error {
 				s.closed = append(s.closed, s.open)
@@ -217,6 +218,7 @@ func TestDescribe(t *testing.T) {
 			reporter := Reporter{
 				Name: want.Name, Version: want.Version, Platform: test.platform,
 				Open: nil, Host: nil, Sender: nil,
+				Reserve: worker.Resources{CPUs: 0, MemoryBytes: 0, Workloads: 0},
 			}
 
 			if got := reporter.describe(identity); got != want {
@@ -338,7 +340,10 @@ func TestMeasure(t *testing.T) {
 			trial.Fatalf("reports at %v, want %v: %s", stand.began, want, text)
 		}
 
-		if got := stand.reports[0]; got.Sequence != 1 || got.Capacity.MemoryBytes != memory {
+		got := stand.reports[0]
+		if got.Sequence != 1 || got.Capacity.MemoryBytes != memory ||
+			got.Allocatable.MemoryBytes != memory-reserved ||
+			got.Allocatable.CPUs != runtime.NumCPU() || got.Allocatable.Workloads != 1 {
 			trial.Fatalf("reported %+v", got)
 		}
 	})

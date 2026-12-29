@@ -20,6 +20,7 @@ import (
 	app "go.tbhb.dev/afakt/internal/app/workload"
 	"go.tbhb.dev/afakt/internal/bootstrap/localworkload"
 	"go.tbhb.dev/afakt/internal/config"
+	"go.tbhb.dev/afakt/internal/domain/worker"
 	programs "go.tbhb.dev/afakt/internal/driver/programs/host"
 	"go.tbhb.dev/afakt/internal/workflow/activities"
 )
@@ -63,9 +64,13 @@ func run(
 			func(ctx context.Context) error {
 				health := func() error { return httpapi.Serve(ctx, own, cfg.Port) }
 
+				var reserve worker.Resources
+
+				reserve.CPUs, reserve.MemoryBytes = cfg.Worker.ReservedCPUs, cfg.Worker.ReservedBytes
 				reporter := workerreport.Reporter{
 					Name: cfg.WorkerName, Version: cfg.Version, Platform: platform,
-					Open: open, Host: hostresources.Host{}, Sender: link(ctx, lookup),
+					Reserve: reserve, Open: open,
+					Host: hostresources.Host{}, Sender: link(ctx, lookup),
 				}
 
 				return serve(ctx, own, reporter, health)
