@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-//go:build unix
-
 package privatefolder_test
 
 import (
@@ -34,6 +32,11 @@ func TestPrepare(t *testing.T) {
 	)
 	if err != nil {
 		t.Fatal(err)
+	}
+
+	info, err := os.Stat(open)
+	if err != nil || info.Mode().Perm() != 0o755 {
+		t.Skipf("this file system keeps no permissions for others: %v, %v", info, err)
 	}
 
 	err = privatefolder.Prepare(t.Context(), log, link, "socket")
