@@ -39,6 +39,7 @@ report: Report
 head: Head {
   class: forge
 }
+answers: Answers to findings
 verdict: Verdict
 verification: Verification
 items: Work items
@@ -49,6 +50,7 @@ item -> launch.plan -> version
 item -> launch.research -> report
 item -> launch.build -> head
 pull -> launch.fix -> head
+launch.fix -> answers
 review -> launch.review -> verdict
 criterion -> launch.verify -> verification
 goal -> launch.write -> items

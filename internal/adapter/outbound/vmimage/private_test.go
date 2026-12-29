@@ -27,7 +27,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/registryhttp"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage/vmimagetest"
-	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/support/faults"
 )
 
@@ -93,17 +93,17 @@ func TestPrivate(t *testing.T) {
 	site.Registry.Sign(t, manifest, []byte("manifest"))
 
 	one, all := manifest.Digest.String(), index.Digest.String()
-	token := port.NewSecretValue([]byte(vmimagetest.PrivateToken))
+	token := secret.NewBytes([]byte(vmimagetest.PrivateToken))
 
 	for reference, want := range map[string]string{
 		"latest": all + " index", all: all + " index", one: one + " manifest",
 	} {
 		checked = nil
 
-		digest, err := images.Fetch(t.Context(), token, cache, reference)
+		image, err := images.Fetch(t.Context(), token, cache, reference)
 		if err != nil || !slices.Equal(checked, []string{want}) ||
-			digest != strings.Fields(want)[0] {
-			t.Errorf("%s: %s, checked %q, %v", reference, digest, checked, err)
+			image.Digest != strings.Fields(want)[0] {
+			t.Errorf("%s: %s, checked %q, %v", reference, image.Digest, checked, err)
 		}
 	}
 
@@ -144,11 +144,11 @@ func (f failingPull) check(
 	verify := func(context.Context, string, [][]byte, string) error { return f.signature }
 	images := newPrivate(cutOff{site, f.cut}, verify)
 	images.Fetcher.Reporter = faults.LogReporter{Log: log}
-	token := port.NewSecretValue([]byte(cmp.Or(f.token, vmimagetest.PrivateToken)))
+	token := secret.NewBytes([]byte(cmp.Or(f.token, vmimagetest.PrivateToken)))
 
-	digest, err := images.Fetch(t.Context(), token, cache, cmp.Or(f.reference, "latest"))
-	if err == nil || err.Error() != f.want || digest != "" {
-		t.Errorf("%s: %q, %v, want %s", title, digest, err, f.want)
+	image, err := images.Fetch(t.Context(), token, cache, cmp.Or(f.reference, "latest"))
+	if err == nil || err.Error() != f.want || image.Digest != "" {
+		t.Errorf("%s: %q, %v, want %s", title, image.Digest, err, f.want)
 	}
 }
 

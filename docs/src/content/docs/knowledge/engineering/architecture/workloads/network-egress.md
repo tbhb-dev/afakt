@@ -26,8 +26,8 @@ x-afakt-relations:
     - ../../../../../../systems/supervisor.yaml
     - ../../../../../../requirements/supervisor/allowed-destination.yaml
     - ../../../../../../requirements/supervisor/refused-connection.yaml
-    - ../../../../../../requirements/workload/refused-destination.yaml
     - ../../../../../../constraints/docker-local-dns.yaml
+    - ../../../../../../constraints/landlock-single-ports.yaml
     - ../../../../../../constraints/linux-redirect-incoming-only.yaml
     - ../../security/controls/public-addresses-only.md
     - ../../security/threats/data-sent-out-by-a-guest.md

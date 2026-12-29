@@ -276,7 +276,7 @@ type slowReader struct{ io.Reader }
 func (s slowReader) Read(p []byte) (int, error) {
 	time.Sleep(time.Millisecond)
 
-	return s.Reader.Read(p[:min(len(p), 4096)]) //nolint:wrapcheck // test reader
+	return s.Reader.Read(p[:min(len(p), 4096)])
 }
 
 func TestTunnelCloseDelivers(t *testing.T) {

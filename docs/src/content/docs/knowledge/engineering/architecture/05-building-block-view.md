@@ -125,7 +125,7 @@ Services and containers start `afakt-server` and `afakt-worker` directly. In the
 | `afakt-guest-agent` | Dials the guest connection and drives containerd. It captures traffic and answers DNS. Today, it's a part of `afakt-guest-init`. As a program of its own, it also mounts disks attached after boot (proposed). |
 | containerd | Creates containers and starts each main process and each command from `exec`. |
 | `afakt-launch` | Applies Landlock and becomes the command. A container without a command runs `catatonit`. |
-| Agent harness | Claude Code, Codex, or Antigravity runs headless or through its ACP adapter (proposed). Today, a launch on a named worker runs Claude Code alone. |
+| Agent harness | Claude Code, Codex, or Antigravity runs headless or through its ACP adapter (proposed). Today, a launch on a named worker runs Claude Code or Codex, headless. |
 | `af` | The command for agents. Calls the REST API through `api.afakt.internal` without holding a credential (proposed). The server authenticates the launch and authorizes each request. |
 
 The proxy refuses `api.afakt.internal` and `mcp.afakt.internal` until the API can authenticate requests. It opens the MCP name only once the MCP gateway is available too. See [Workload identity](workloads/identity.md#who-may-use-a-workload) and [Internal names](workloads/network-egress.md#internal-names).
@@ -136,7 +136,7 @@ afakt's code follows ports and adapters, also called hexagonal architecture. Dec
 
 | Layer | Packages | What belongs there | Example |
 | --- | --- | --- | --- |
-| Domain | `internal/domain/*` | Entities, values, errors, and pure rules. A function here gets everything it needs as arguments, and doesn't read or write anything itself. `internal/domain/port` still has values, which move to `domain/secret` and `domain/workload` (planned). | `domain/network` says whether a connection goes to the model proxy. |
+| Domain | `internal/domain/*` | Entities, values, errors, and pure rules. A function here gets everything it needs as arguments, and doesn't read or write anything itself. | `domain/network` says whether a connection goes to the model proxy. |
 | Application | `internal/app/*` | Use cases. They decide on the order of the steps and on what a failure means, and declare the interfaces to the outside that they call. | `app/watchdog` decides when to restart a server that hangs. |
 | Workflows | `internal/workflow`, `internal/workflow/activities` | Temporal workflows and activities. Only activities call the app layer. | `workflow` starts an agent launch on a worker's queue. |
 | Inbound adapters | `internal/adapter/inbound/*` | Whatever accepts calls from outside and turns them into calls of a use case. | `inbound/httpapi` serves the API. |

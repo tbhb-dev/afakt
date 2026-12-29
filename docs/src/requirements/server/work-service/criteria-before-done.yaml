@@ -26,6 +26,10 @@ x-afakt-verification:
     method: test
     level: part
     shows: A build starts, somebody changes the criterion, and the test for the old wording passes. The item is still open.
+  two-lines:
+    method: test
+    level: part
+    shows: A fix has a pull and a criterion for each of two release lines. No branch contains both pulls. After each criterion has a verification on the branch of its line, the item becomes `done`.
   two-expected:
     method: test
     level: part

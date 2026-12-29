@@ -25,7 +25,7 @@ Dashed boxes come from the forge, through an [integration](../project-management
 
 [Agent launches](launches.md) aren't in this picture, because a line would go from them to nearly every box. The next one has them in the middle, by kind of work. On the left is what a launch works on, and on the right is what it leaves.
 
-![Each kind of work, with its subject on the left and its result on the right. Launches for a work item leave a version of the plan or a report, and builds leave a head. The fix of a pull is a new head. A review gets its verdict, and a criterion its verification. For a goal, the results are work items or a validation. Questions can come from every kind.](./launches.d2)
+![Each kind of work, with its subject on the left and its result on the right. Launches for a work item leave a version of the plan or a report, and builds leave a head. The fix of a pull is a new head or an answer to each finding. A review gets its verdict, and a criterion its verification. For a goal, the results are work items or a validation. Questions can come from every kind.](./launches.d2)
 
 - **A [work item](work-items.md) is something that somebody wants done.** It includes the reason, and the criteria that show when it's `done`.
 - **A [goal](work-items.md#goals) is a work item that its children deliver.** Initiatives and epics are goals.
@@ -35,6 +35,7 @@ Dashed boxes come from the forge, through an [integration](../project-management
 - **A [question](questions.md) goes to a person, and gets an [answer](questions.md#answers).** Work items can wait for it.
 - **A [review](reviews.md) is the request to judge one version, and gets a [verdict](reviews.md#verdicts).** After a push, the old verdicts and [checks](reviews.md#checks) no longer count.
 - **A [launch](launches.md) works on one record and leaves others.** Often, that's a work item, but it can also be a pull that needs a fix or a review that needs a verdict.
+- **What an item or a pull [waits for](waiting.md) follows from all these records.** afakt says who has to act, and since when.
 - **A [merge](pulls.md#merges) is one attempt to bring a head into the target branch.** It can fail, and a later one can succeed.
 - **A merge never finishes a work item.** Its criteria have to hold, and [verifications](requirements.md#verifications) show whether they do.
 - **A [product](../project-management/products.md) is what a project makes and keeps.** Its [systems](requirements.md#systems) are how it's built.
@@ -69,9 +70,9 @@ A big change goes through these steps, and somebody checks each result before th
 | Merge | The verdicts and checks of the head | A merge |
 | Verify | The result of the merge, and the criteria | Verifications |
 | Judge a goal | The intent, and the result in use | A validation |
-| Finish | The verifications, the children, the blockers, and the validation of a goal | The state `done` |
+| Finish | The verifications, the children, the pulls, the blockers, and the validation of a goal | The state `done` |
 
-At any step, an agent that can't go on writes a question. That also happens after the third verdict that asks for changes.
+At any step, an agent that can't go on writes a question. That also happens when something needs a fix for the third time, whether because of a verdict, a check, or a merge.
 
 ## Parts of every record
 
@@ -79,9 +80,10 @@ At any step, an agent that can't go on writes a question. That also happens afte
 | --- | --- |
 | ID | Never changes, even when the title does |
 | Project | The one that it belongs to |
-| Source | Where it began: in afakt or in an outside system. Has the author, the time, and a link to an original outside. Never changes |
+| Source | Where it began: in afakt or in an outside system. Has the author, the time, a link to an original outside, and the [session](../../../terms/agent-session.md) if it began in one. Never changes |
 | [External records](../project-management/integrations.md#external-records) | What stands for it in outside systems |
 | History | Each change, with who made it, when, and why |
+| Revision | A number that goes up with each change, also with one to a part, such as a new head or a pause |
 | Comments | What people and agents said about it |
 
 **A comment never decides anything.** Answers, verdicts, and verifications do that, and each is a record of its own. A program then never has to guess whether a friendly comment was an approval.
@@ -139,9 +141,8 @@ Decisions exist only for the points in this list. Treat everything else on these
 - **Head** is the commit that a pull proposes. It isn't called a revision, because `revision` counts the changes to a record in afakt's API.
 - **Plan** describes how to do one work item, and never the order of the items in a project.
 - **System** means one part of how a product works inside. GitHub and other services that an integration connects to are always outside systems.
-- **Change** has only its ordinary meaning.
+- **Change** is a [record of its own](../change-management/index.md), for work that alters something outside a repository. For code, it's called a pull.
 
 ## Later
 
-- **Releases and deployments.** The model ends with the merge for now. Until then, a criterion can say that something runs, and a person or an agent verifies it. The server already has a [requirement](/knowledge/engineering/requirements/server/proof-that-it-runs/) for such proof.
 - **Faults that lead to work.** A [fault](../fdir/index.md) could open a `defect` by itself.

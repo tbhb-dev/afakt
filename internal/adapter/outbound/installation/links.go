@@ -66,7 +66,6 @@ func (i Installation) LinkedHere(_ context.Context, link release.Program) (strin
 
 // Use makes link lead to version, which must be installed.
 func (i Installation) Use(_ context.Context, link release.Program, version string) error {
-	//nolint:wrapcheck // It names the link.
 	return i.driver.Point(i.link(link), i.Folder(version))
 }
 

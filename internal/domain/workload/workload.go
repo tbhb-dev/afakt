@@ -43,10 +43,11 @@ type Workspace struct {
 
 // Resources describes guest capacity and capabilities.
 type Resources struct {
-	VCPUs                  int
-	MemoryBytes, DiskBytes int64
-	Arch                   string
-	Docker                 bool
+	VCPUs       int
+	MemoryBytes int64
+	Disks       DiskSizes
+	Arch        string
+	Docker      bool
 }
 
 // EgressMode selects the outbound network policy.
@@ -89,6 +90,10 @@ const (
 	Hangup    Signal = "HUP"
 	Kill      Signal = "KILL"
 )
+
+// KilledStatus is the exit status of a process that a kill ended: 128 and the number
+// of SIGKILL, which is 9 on every system that runs a guest.
+const KilledStatus = 128 + 9
 
 // Error is a comparable failure of a provider or of an image pull.
 type Error string

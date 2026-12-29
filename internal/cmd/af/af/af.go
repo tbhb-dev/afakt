@@ -13,6 +13,7 @@ import (
 	"time"
 
 	bootkb "go.tbhb.dev/afakt/internal/bootstrap/kb"
+	bootpr "go.tbhb.dev/afakt/internal/bootstrap/pr"
 	"go.tbhb.dev/afakt/internal/cmd/af/factory"
 	"go.tbhb.dev/afakt/internal/cmd/af/root"
 	"go.tbhb.dev/afakt/internal/cmdutil"
@@ -41,6 +42,8 @@ func Main(ctx context.Context, args []string, stdout, stderr io.Writer, version 
 		Changed:  reader.Changed,
 		Query:    reader.Query,
 		Assemble: reader.Assemble,
+		Run:      bootpr.Run(),
+		RunTests: bootpr.Tests(),
 	})
 	cmd.SetArgs(args)
 

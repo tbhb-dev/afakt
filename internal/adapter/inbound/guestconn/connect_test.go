@@ -39,13 +39,10 @@ type upstream struct {
 	deadline atomic.Pointer[time.Time] // the last write deadline
 }
 
-//nolint:wrapcheck // a fake
 func (u *upstream) Write(p []byte) (int, error) { return u.send.Write(p) }
 
-//nolint:wrapcheck // a fake
 func (u *upstream) CloseWrite() error { return u.send.Close() }
 
-//nolint:wrapcheck // a fake
 func (u *upstream) SetWriteDeadline(t time.Time) error {
 	u.deadline.Store(&t)
 
@@ -57,7 +54,7 @@ func (u *upstream) Close() error {
 
 	_ = u.send.Close()
 
-	return u.Conn.Close() //nolint:wrapcheck // fake
+	return u.Conn.Close()
 }
 
 func (w *workload) Dial(_ context.Context, name string, port uint16) (interface {

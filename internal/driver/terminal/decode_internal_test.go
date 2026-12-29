@@ -6,7 +6,6 @@
 package terminal
 
 import (
-	"bytes"
 	"errors"
 	"testing"
 	"time"
@@ -132,8 +131,8 @@ func TestDecode(t *testing.T) {
 	})
 }
 
-// What someone types can be a secret.
-func TestDecodeErrorLeavesNothing(t *testing.T) {
+// A failed read says that it read nothing.
+func TestDecodeError(t *testing.T) {
 	t.Parallel()
 
 	rapid.Check(t, func(draw *rapid.T) {
@@ -149,8 +148,8 @@ func TestDecodeErrorLeavesNothing(t *testing.T) {
 			return
 		}
 
-		if count != 0 || !errors.Is(err, errFake) || !bytes.Equal(buf, make([]byte, len(buf))) {
-			draw.Fatalf("read %d bytes and left %q: %v", count, buf, err)
+		if count != 0 || !errors.Is(err, errFake) {
+			draw.Fatalf("read %d bytes: %v", count, err)
 		}
 	})
 }

@@ -86,5 +86,5 @@ type limited struct {
 func (l *limited) Close() error {
 	defer l.release()
 
-	return l.Conn.Close() //nolint:wrapcheck // a Conn passes its errors through unchanged
+	return l.Conn.Close()
 }

@@ -15,6 +15,19 @@ generated:
       at: "2026-12-24T08:13:19Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 12}
+x-afakt-relations:
+  describes:
+    - ../../../../../../systems/workload.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/create-command/create-from-image.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/create-command/image-digest.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/create-command/image-for-other-processor.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/create-command/no-container-image.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/create-command/no-extra-programs.yaml
+    - ../../../../../../constraints/github-private-images.yaml
+    - ../../../../../../constraints/github-public-package.yaml
+    - ../../security/controls/image-digests.md
+    - ../../security/controls/packages-token-stays-with-github.md
+    - ../../security/controls/private-image-signature.md
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -165,7 +178,10 @@ On macOS and Linux, the server has the route `POST /api/v1/image-pulls`, which d
 1. Holding the cache's lock keeps the cleanup away during the download.
 2. After the sign-in as `tbhb-agent` with that token, the server [checks who signed the image](#signature-of-the-private-image).
 3. Only parts for this CPU type that aren't in the cache yet get downloaded.
-4. The answer is the digest that the signature covers. For a tag, that's the digest of the index for all CPU types, and not of the image for this Mac.
+4. The server cleans the cache down to its [size limit](#cache), unless somebody is using it, such as the `create` that asked for the pull. It remembers in memory which files the signed image has. If the cleanup fails, it logs `image cache not cleaned`, and the pull still works.
+5. The answer is the digest that the signature covers. For a tag, that's the digest of the index for all CPU types, and not of the image for this Mac.
+
+A digest whose signature fails the check also leaves the server's list, which has no reader yet.
 
 The server's log says when the registry doesn't answer or a download is too slow, and what became of it. Each failure has a name, and never quotes the registry, an address, or the token:
 
@@ -239,7 +255,7 @@ Each worker has a cache in a folder. It isn't a registry. Only the worker writes
 | `workspace-disks/` | [Saved disks](../workspaces/suspend-and-resume.md#the-stored-format) of suspended workspaces, encrypted | The workspace and the generation | Resuming |
 | `guest/`, `templates/` | [VM images](vm-images.md#cache) and empty disks | The digest, or the size | Virtual machines |
 
-- **The limit is 50 GB,** a constant in afakt. The cleanup runs after `create` or `run` made the new workload's disks. Over the limit, what nobody used for the longest time goes first. Each use sets a file's modification time, because a system may not update the access time.
+- **The limit is 50 GB,** a constant in afakt. The cleanup runs after `create` or `run` made the new workload's disks, and after each successful pull of the private image by the server. Over the limit, what nobody used for the longest time goes first. Each use sets a file's modification time, because a system may not update the access time.
 - **Disks in active use always stay.** The cache keeps both a workload's image disk and its VM image for as long as its supervisor runs. The file `cache-uses` in the workload's folder names them. A file under `workload-folders/` in the cache stores the absolute path to that folder. Once the supervisor has ended, the workload is `lost` and no longer keeps any cache entry from removal.
 - **Cleanup and downloads take the same lock,** so one can't delete what the other is about to use. Fetches share it, and the cleanup doesn't run while anyone holds it. Downloaded parts go by age, as finished disks do. A partial download that nobody is writing goes after a day, or earlier when the cache is over its limit (proposed).
 - **Only complete image disks get their cache names.** Each build uses its own temporary folder. If Windows refuses to replace another build's read-only disk, the second build uses the disk already there.

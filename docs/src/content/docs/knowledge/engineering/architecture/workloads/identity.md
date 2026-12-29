@@ -14,6 +14,10 @@ generated:
       at: "2026-12-25T03:39:33Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 4}
+x-afakt-relations:
+  describes:
+    - ../../../../../../requirements/supervisor/control-key.yaml
+    - ../../security/controls/control-key.md
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -131,7 +135,7 @@ A model request, or another request to one of afakt's own services, goes to the 
 | From another workload | Nobody. Workloads can't connect to each other |
 | From inside | A guest can't call the server's API. The names `api.afakt.internal` and `mcp.afakt.internal` fail until the API has authentication. After that, programs in the guest still don't need a token, because the connection identifies them |
 
-**The control key protects against accidents and confined processes,** such as a hypervisor process that an attacker took over. It doesn't protect against another program of the same user, which can read the workload configuration. afakt treats all programs of one user account as one party. See [One person per account](../../security/assumptions/one-person-per-account.md).
+**The control key protects against accidents and confined processes,** such as a hypervisor process that an attacker took over. It doesn't protect against another program of the same user, which can read the workload configuration. afakt treats all programs of one user account as one party. See [Trusted computers and accounts](../../security/assumptions/trusted-computers.md).
 
 After a wrong key, the supervisor closes the connection. A caller has 1 second to send the key, and 64 callers can be in that phase at once.
 

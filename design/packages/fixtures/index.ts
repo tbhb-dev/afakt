@@ -1,5 +1,6 @@
 export type { Span as SbC33DatavizStatesSpan } from './sb-c33-dataviz-states'
 export { Chat } from './Chat'
+export { DemoShell } from './DemoShell'
 export { Dependencies } from './Dependencies'
 export { Diagram } from './Dependencies'
 export { Example } from './StoryExamples'

@@ -6,10 +6,12 @@ package llmlink
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -124,6 +126,26 @@ func TestProbeRefuses(t *testing.T) {
 				t.Errorf("the folder was %v and is %v", before, after)
 			}
 		})
+	}
+}
+
+// A command with another folder for the assets finds no socket, although the server
+// listens in its own. The advice is to change the command, because a server that
+// restarts with another folder has another database.
+func TestProbeOtherAssets(t *testing.T) {
+	t.Parallel()
+
+	probeListener(t, filepath.Join(probeFolder(t), "link.sock"))
+
+	err := Probe{Validate: anyPath}.Check(t.Context(), filepath.Join(probeFolder(t), "link.sock"))
+	advice := "Leave the server running, and run this command with the server's value of " +
+		"AFAKT_STORAGE_ASSETS, or without the variable if the server has none."
+	fault, _ := faults.Of(err)
+
+	got := fmt.Sprint(err)
+	if fault != faults.ModelSocketMissing || !strings.Contains(got, advice) ||
+		strings.Contains(got, "Restart") {
+		t.Errorf("got %s", got)
 	}
 }
 

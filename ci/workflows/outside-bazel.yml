@@ -46,8 +46,8 @@ mac-cache.yml:
   Wait for the merge queue's macOS jobs: Waits for a runner and checks nothing.
   Build what CI's macOS tests use: Fills GitHub's cache and checks nothing.
 previews-build.yml:
-  Decide whether the change reaches ${{ matrix.site }}: Chooses what to deploy.
-  Build ${{ matrix.site }}: Deploying; copies the site out of Bazel.
+  Decide which sites the change reaches: Chooses what to deploy.
+  Build the sites: Deploying; copies the sites out of Bazel.
 previews-cleanup.yml:
   List the pull requests and sites to clean: Deploying; finds what to delete.
   Check the site's config: Deploying.

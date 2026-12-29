@@ -55,11 +55,11 @@ Rulings settle the choice. A local workload specifies its LLM profile. An agent'
 | --- | --- | --- |
 | Launch API on the server's Unix socket, for its own user | On `main` | [A launch on main](execution.md#a-launch-on-main) |
 | `AgentLauncher` and `RunHarness` in Temporal, with one Mac worker | On `main` | [A launch on main](execution.md#a-launch-on-main) |
-| Claude Code in `headless` mode, for up to 5 minutes | On `main` | [A launch on main](execution.md#a-launch-on-main) |
+| Claude Code in `headless` mode, for up to 2 hours | On `main` | [A launch on main](execution.md#a-launch-on-main) |
 | Model requests through the LLM gateway, for a workload but not a launch | On `main` | [What main lacks](identity.md#what-main-lacks) |
 | `afakt agent exec` | Planned | [The command](execution.md#the-command-afakt-agent-exec) |
 | Launches in the server's database | Planned | [Launches in the database](execution.md#launches-in-the-servers-database) |
-| A repository in the workspace, and more than 5 minutes | Planned | [A repository](execution.md#a-repository-and-more-than-five-minutes) |
+| A repository in the workspace | Planned | [A repository](execution.md#a-repository) |
 | The run's folders | Planned | [The run's folders](execution.md#the-runs-folders) |
 | Codex and `agy` | Planned | [Codex and agy](execution.md#codex-and-agy) |
 | Workers on Linux | Planned | [Workers on Linux](execution.md#workers-on-linux) |
@@ -74,11 +74,7 @@ These places mix agents with workloads. Each row says which side the thing belon
 
 | Place | What it has | Side | Proposal |
 | --- | --- | --- | --- |
-| `internal/domain/workload/agent.go`, `internal/app/workload/agent.go` | The launch's types, and the run of the harness | Agents | `internal/domain/agent` and `internal/app/agent`, which call the workload service through a port |
-| `internal/app/launch` | Admission and the trust of a result | Agents | It goes into `internal/app/agent` (planned, in a change in progress) |
 | `internal/workflow`, `temporalworker`, `temporalserver/agent.go`, `httpapi/agent.go` | The workflow, the worker's queue, and the routes | Agents | They stay, and workload code never imports them |
-| `internal/domain/agentrun` | `Outcome`, the only type left in it | Agents | `Outcome` goes into `internal/domain/agent`, and `agentrun` goes (planned, in a change in progress) |
-| `.go-arch-lint.yml` | `domain_workload` and `app_workload` may depend on `domain_agentrun` | Agents | No workload or workspace package imports an agent package |
 | `ValidWorkerName`, `CheckWorkerPlatform`, `ErrWorkerPlatform`, `ErrNotStarted`, the worker's slot, `LocalOptions.Worker` | The placement and start of a workload. Settings, the workload service, and the provider use them | Workloads | Unchanged. The agents layer only picks the worker |
 | `LocalOptions.LLMProfile`, `AllowModel` in the supervisor | Access to models | Workloads | Unchanged. For a launch, the agents layer requests a workload with the right LLM profile |
 | Migrations `0005` and `0006`: `workloads.type` allows `agent`, and `workload_execs.agent_launch_id` | Words for agents in two tables that no code used | Agents | None left. Migration `0019` drops both tables, and the files that created them stay. A launch points to its workload |
@@ -118,7 +114,7 @@ The design describes these records. This change brings the drafts for the agent 
 - **Requirement of the workload.** It's [read-only run files](../../../../../../requirements/workload/run-files-read-only.yaml).
 - **Requirement of the supervisor.** It's [launch token outside the guest](../../../../../../requirements/supervisor/launch-token-outside-guest.yaml).
 - **Rules.** The rule `go-boundaries-016` in [Go boundaries](../../../../../../rules/engineering/go/boundaries.yaml) keeps agent packages out of workload packages.
-- **Threats.** They're [agent runs through Temporal](../../security/threats/agent-runs-through-temporal.md) and [model credential misused](../../security/threats/model-credential-misuse.md).
+- **Threats.** The one here is [model credential misused](../../security/threats/model-credential-misuse.md). Whoever can connect to Temporal can also start agents, so [that service has to be one the user trusts](../../security/boundaries/server-and-workers-to-temporal.md).
 
 It doesn't need these kinds of new records:
 
@@ -140,6 +136,6 @@ The run's folders keep the names and the number of the ruling on `/output` and `
 
 This question changes the design, and has a recommendation.
 
-- **What's the subject of the launch token, and may the workload read it?** The token's design, which the operator approved, puts a token for each launch on the outer streams, with the subject `workload/ID/launch/ID` under the workload. Recommendation: the subject `agent/ID/launch/ID`, and the supervisor adds the token without reading it. Until a verifier outside the server needs the token, the server's records are enough.
+- **What's the subject of the launch token?** The token's design, which the operator approved, puts a token for each launch on the outer streams, with the subject `workload/ID/launch/ID` under the workload. Recommendation: the subject `agent/ID/launch/ID`. With either subject, the supervisor adds the token without reading it. Until a verifier outside the server needs the token, the server's records are enough.
   - **With a yes,** the token's subject has the agent and the launch, and no longer the workload. A claim binds it to the supervisor's certificate, and the server checks in its records that the launch runs in that certificate's workload.
   - **With a no,** the subject stays under the workload, and the workload's identities contain its launches. The supervisor still adds the token without reading it, and the agent comes only from the server's records.

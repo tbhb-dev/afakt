@@ -86,7 +86,7 @@ An agent may use more than one provider over its workloads, and stays the same a
 - **The list of providers is one of the rights fixed at creation.** It can only shrink. Another provider later means a new agent.
 - **Each workload has one provider.** afakt fixes the workload's LLM profile when it creates the workload, and the profile has to be on the agent's list. A switch is a new launch of the same agent, in a new workload, with the same files.
 - **Each launch records its harness and provider, with its model.** The agent's ID alone no longer says who wrote something. The API has no field for a model. The record takes the models from the requests that the LLM gateway sees (proposed).
-- **A review compares agents and providers.** The reviewer is another agent, on a provider that didn't help write the change. If one agent uses all three providers on a change, each of them helped write it, which leaves the review without a provider. A change uses two at most.
+- **A review compares agents and providers.** The reviewer is another agent, on a provider that didn't help write the change. If one agent uses all three providers on a change, each of them helped write it, which leaves the review without a provider. The rules that the operator accepted recommend two at most for each change.
 - **A conversation doesn't move between harnesses.** After a switch, the agent starts a new session from its files and its notes.
 
 ## One principal for each boot
@@ -125,8 +125,8 @@ These come from the code on `main`:
 
 - **The server takes a workload's ID from a header, without proof.** `internal/adapter/inbound/supervisorlink/serve.go` reads `Afakt-Workload-Id` and `Afakt-Profile` from each model request. Its only check is that the peer of `link.sock` runs as the server's own user (`sockets.SameUser`, in `internal/bootstrap/server/models.go`). `Gateway.Serve` in `internal/app/llmgateway/gateway.go` says that the caller vouches for the ID. Any program of that user can send any workload's ID with any LLM profile.
 - **No model request belongs to a launch.** `llm.ModelScope` in `internal/domain/llm` has the workload's ID, the secret, and the provider's host. The gateway gets its secret through `GrantForProfile`, which doesn't record a launch. `GrantModelRequests`, which would record one in the audit log, has callers only in tests.
-- **Launches live only in Temporal.** `AgentStarter` in `internal/adapter/outbound/temporalserver/agent.go` reads each launch from the workflow's history. No table in the server's database has launches. The table `workload_execs` has a column `agent_launch_id`, which no code writes.
-- **Agents have no ID,** and nobody has SPIFFE IDs, certificates, or tokens yet. [Workload identity](../workloads/identity.md#in-the-first-iteration) lists what a local workload has.
+- **Launches live only in Temporal.** `AgentStarter` in `internal/adapter/outbound/temporalserver/agent.go` reads each launch from the workflow's history. No table in the server's database has launches. Migration `0019` dropped `workload_execs`, with its unused column `agent_launch_id`.
+- **Agents have no ID,** and nobody has a SPIFFE ID or a launch token yet. Each boot already gets two self-signed certificates for the guest connection, the host's and the guest's, from `guestconn.New` in `internal/support/guestconn/credentials.go`. [Workload identity](../workloads/identity.md#in-the-first-iteration) lists what a local workload has.
 
 ## When something fails
 

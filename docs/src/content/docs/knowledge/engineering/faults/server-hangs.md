@@ -3,7 +3,7 @@ type: Fault
 title: The server stops answering
 description: The server's process runs, but it doesn't answer any request.
 x-afakt-id: 01mamxr85dfvk9x91nmjp3apcj
-x-afakt-fault-status: approved
+x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-25T04:36:00Z"
@@ -43,6 +43,20 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/domain/watchdog/watchdog_test.go#TestNext"
     shows: stand-in
+  - test: "internal/app/watchdog/watchdog_test.go#TestBusy"
+    shows: stand-in
+  - test: "internal/app/watchdog/watchdog_test.go#TestUnreadable"
+    shows: stand-in
+  - test: "internal/app/watchdog/watchdog_test.go#TestDamagedRecord"
+    shows: stand-in
+  - test: "internal/app/watchdog/watchdog_test.go#TestLookupTimeoutRestoresAndPersists"
+    shows: stand-in
+  - test: "internal/adapter/outbound/watchdogrecord/watchdogrecord_test.go#TestFailures"
+    shows: stand-in
+  - test: "internal/adapter/outbound/watchdogrecord/watchdogrecord_test.go#TestUnwritableFolder"
+    shows: stand-in
+  - test: "internal/adapter/outbound/serverprocess/serverprocess_test.go#TestAsk"
+    shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/afakt.yaml]
   can-cause: [server-port-taken.md, server-away-during-request.md, agent-result-lost.md]
@@ -50,7 +64,11 @@ x-afakt-code:
   - file: internal/adapter/inbound/httpapi/health.go
     names: [ServeListener]
   - file: internal/app/watchdog/watchdog.go
-    names: [Run, requestDump, restart, look]
+    names: [Run, requestDump, restart, look, recall]
+  - file: internal/adapter/outbound/watchdogrecord/watchdogrecord.go
+    names: [Lock, Load, Save]
+  - file: internal/cmd/afakt-watchdog/afakt-watchdog/afaktwatchdog.go
+    names: [Main]
   - file: internal/adapter/outbound/serverprocess/serverprocess.go
     names: [Ask]
   - file: internal/adapter/outbound/stackdump/catch.go
@@ -83,7 +101,7 @@ This isn't a [crash](server-crash.md), which ends the process. The process is st
 
 ## Effect
 
-The API and model requests fail until the server resumes or someone restarts it. A new server can't start beside it, because the old one still has the database and the port. If a server with the built-in Temporal has to restart, it [loses its agent launches and their results](agent-result-lost.md). Severity is 4 because people lose that work.
+The API and model requests fail until the server resumes or someone restarts it. A new server can't start beside it, because the old one still has the database and the port. If a server with the built-in Temporal has to restart, it [loses its agent launches and their results](agent-result-lost.md). Severity is 4 because people lose that work. If a run of `afakt-watchdog` fails, a hang goes on for longer. In the other direction, a reply of the wrong form can get a server restarted although it doesn't hang. For what each failure does to the limit of one restart an hour, see [what afakt does](#what-afakt-does).
 
 The harness can keep retrying before it shows the error. In one trial, Claude Code 2.1.352 took 8 minutes and 31 seconds to end its turn against a stand-in that returned a 504 every 30 seconds.
 
@@ -97,6 +115,14 @@ Claude Code displayed a retry message. Agents that still had attempts left could
 ## Cause
 
 A bug such as two parts that wait for each other, a debugger, or a computer without free memory. Nobody has seen a server hang, so probability is 2, a guess. Reproduced at `857270600` by stopping a real server with `kill -STOP`, and with a stand-in that accepts connections and never answers.
+
+The watchdog has failures of its own. Its folder can become unreadable or full.
+
+A service manager can refuse a request. It can also be too slow, because a run allows it 10 seconds for a stack dump and 40 seconds for a restart. The 40 seconds include the question which process the service runs. On Linux and Windows, afakt has no way to ask yet.
+
+A reply of the wrong form is one with a status other than 200, or without JSON that has a process number above 0 in its first 4 KiB. afakt's server doesn't send such a reply. Either another program has the port, or something broke the server.
+
+Reproduced at `f4a7102c8` on Linux with the real `afakt-watchdog`, temporary folders, and a stand-in for the server. The trial took away access to the lock and the record, held the lock from another process, damaged the record, and made the folder read-only. Linux has no driver for the service manager, so it refused each dump and restart. The stand-in also sent status 503, a reply without a process number, and HTML. A slow service manager needed a test with the real record and a stand-in that ran out of time. Nobody has tried `launchd`, a disk that doesn't answer, or a restart that happened after the watchdog gave up.
 
 ## Prevention
 
@@ -112,12 +138,27 @@ The supervisor writes an unresolved `server-hangs` fault for each request that f
 
 The program `afakt-watchdog` notices this, but it isn't in a release or a service yet, so a person has to start it. Each run asks `/healthz` once. After the third miss in a row, it logs `server-hung` with the name of the server's stack dump. Less than an hour after a restart, it logs only `server-hangs`. Checks more than 45 seconds apart don't count as in a row. If it can't restart the server, it reports `failure: restart the server` and the reason. For a process that a signal or debugger stopped, it logs `server-paused` instead.
 
+When the watchdog's own run fails, look for these:
+
+- `failure: create the lock` or `failure: lock: open`, with a path: it couldn't take its lock. The exit status is 1.
+- `failure: read the record`, with a path: it couldn't read its record. The exit status is 1.
+- `the record is damaged, so this check starts a new one`: the run goes on.
+- `couldn't save the record`, and then `failure: write the record`.
+- `couldn't ask the server for a stack dump`, with the reason. On Linux, that's `afakt can't control a service here yet`. A slow service manager shows `signal: killed`.
+- `failure: restart the server`, with the reason.
+- `the check didn't end within`, after a minute. Nobody has triggered this one.
+
+A reply of the wrong form has no message of its own. The log says only `server-silent`, as for no reply at all, and only for the first one. After the second in a row, it has a line about the stack dump. If the server never sent a right one before, it says `server-down`.
+
+While another run has the lock, a run exits with status 0 without output.
+
 On [a full disk](mac-disk-full.md), the watchdog can't save its count. When `record-not-saved` repeats with the same `process.pid`, and `afakt.server.state` is `silent` or `hangs`, the server hangs. If the server started again after the disk filled up, the watchdog doesn't know the new process, and the state is `down`. If the log is a file on the same full disk, those entries are missing too.
 
 These cases escape it:
 
 - **A server that hangs before its first answer** counts as `down`.
-- **A damaged record** makes it forget the server's process. The state is then `down` until the server answers again.
+- **A damaged record** makes it forget the server's process. The state is then `down` until the server answers again. It also waits an hour before a restart, as if one had happened at that moment.
+- **A server that never gave a reply of the right form** counts as `down` too.
 
 ## Handling
 
@@ -129,11 +170,33 @@ Docker doesn't restart an unhealthy container. The script that updates the Docke
 
 If a person runs `afakt-watchdog` again and again on a Mac, it has launchd [restart the service](../architecture/fdir/watchdog.md#restart-steps) `dev.afakt.server` at the third miss, at most once in an hour. At the second miss, it asks the server for [a stack dump](../architecture/fdir/watchdog.md#the-stack-dump), which says later why the server hung. There's none if the server can't run any code. If `--folder` isn't the folder of the server's database, the watchdog doesn't find the dump, and its log says `missing`. The restart comes anyway, and also if nobody reads the watchdog's log. On [a full disk](mac-disk-full.md), there's neither a dump nor a restart. afakt doesn't install that service yet. Without it, or with a server in a terminal, the check only fails with `restart the server` and the reason. The same happens before you sign in at the screen.
 
+The table shows how each failure affects the count of three misses and the limit of one restart an hour. In `watchdog.json`, in the folder that `--folder` names, `misses` has the count, and `restarted_at` has the time from which the hour runs.
+
+| What goes wrong | Misses | The hour |
+| --- | --- | --- |
+| It can't take its lock | The run doesn't ask the server, so the count doesn't change | Doesn't count |
+| Another run has the lock | The count doesn't change | Doesn't count |
+| It can't read its record | The run doesn't ask the server, so the count doesn't change | Doesn't count. The record stays as before |
+| Damaged record | Starts again at 0 | Counts from this run on, without any restart |
+| It can't save its record | The watchdog loses the new count | Doesn't count, because there's no restart |
+| No stack dump | Counts as usual | Doesn't count. The restart comes anyway |
+| The service manager doesn't say which process the service runs, or says another one | Stays at 3 | Doesn't count |
+| The restart itself fails or takes too long | Starts again at 0 | **Counts,** although nobody knows if the server restarted |
+| A reply of the wrong form | Counts, if an earlier reply was right | Counts only if it leads to a restart |
+
+One exception comes from reading the code. If the service manager fails to name the process, and the watchdog then can't save its record a second time, the record still says `restarted`, and the hour counts.
+
+Checks more than 45 seconds apart don't count as in a row, and a longer run of failures starts the count again. That can happen if the service manager takes its whole 40 seconds and the next check comes late. In the test, the next miss counted as the first one, so the restart needed two more.
+
 ### What to do
 
 **If the server uses the built-in Temporal, a restart loses all its agent launches and [their results](agent-result-lost.md).** Step 2 can save you the restart. Step 3 can already end the server.
 
 In the Docker deployment, restart the container with `sudo docker compose -f /etc/afakt/server/compose.yaml restart server`. It uses a separate Temporal service. The agent launches stay.
+
+**If the watchdog can't take its lock, or can't read or save its record,** make the folder and both files in it, `watchdog.json` and `watchdog.json.lock`, readable and writable for the user who runs it. `ls -l` shows who owns them. Don't delete `watchdog.json`. It's the only note of the last restart, and without it the watchdog can restart the server twice within an hour. A damaged record replaces itself.
+
+**If the log says `server-silent` but the server seems to work,** ask it yourself with `curl -i http://127.0.0.1:8080/healthz`, with your own address. A working server sends status 200 and its process number in `pid`. Anything else comes from another program on that port, or means that something broke the server.
 
 These steps are for a server on a Mac or Linux outside the Docker deployment. Follow them on a full disk too, because the watchdog doesn't restart the server there.
 
@@ -146,4 +209,4 @@ These steps are for a server on a Mac or Linux outside the Docker deployment. Fo
 
 ### Not built yet
 
-The plan is that `afaktup` installs the server and the [watchdog](../architecture/fdir/watchdog.md) as services.
+The plan is that `afaktup` installs the server and the [watchdog](../architecture/fdir/watchdog.md) as services. Nobody has decided whether the log should say that a reply had the wrong form, or whether a slow service manager should keep the count of misses.

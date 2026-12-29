@@ -7,7 +7,6 @@ import (
 	"context"
 	"errors"
 	"io"
-	"os"
 	"slices"
 	"testing"
 	"testing/synctest"
@@ -65,7 +64,7 @@ func (c *computer) Delete(_ context.Context, workloadID string) error {
 	return c.step("delete", workloadID)
 }
 
-func (c *computer) Interrupts() (<-chan os.Signal, func()) {
+func (c *computer) Interrupts() (<-chan workload.Signal, func()) {
 	c.steps = append(c.steps, catching)
 
 	return nil, func() { c.steps = append(c.steps, ignoring) }
@@ -178,7 +177,9 @@ func TestServiceStarts(t *testing.T) {
 			return err
 		}},
 		{[]string{opening}, func(s Service) error {
-			workloadID, code, err := s.RunMain(t.Context(), options, command(s), io.Discard, io.Discard)
+			workloadID, code, err := s.RunMain(
+				t.Context(), options, command(s), nil, io.Discard, io.Discard,
+			)
 			if workloadID != "" || code != UnknownStatus || !errors.Is(err, workload.ErrNotStarted) {
 				t.Errorf("the worker's run: %q, %d, %v", workloadID, code, err)
 			}
@@ -204,11 +205,11 @@ func (p pressed) Enter(context.Context, string, time.Duration) (Guest, error) {
 }
 
 // Interrupts gives a signal after a second, and another one a second later.
-func (pressed) Interrupts() (<-chan os.Signal, func()) {
-	signals := make(chan os.Signal, 2)
+func (pressed) Interrupts() (<-chan workload.Signal, func()) {
+	signals := make(chan workload.Signal, 2)
 
 	for press := range cap(signals) {
-		time.AfterFunc(time.Duration(press+1)*time.Second, func() { signals <- os.Interrupt })
+		time.AfterFunc(time.Duration(press+1)*time.Second, func() { signals <- workload.Interrupt })
 	}
 
 	return signals, func() {}
