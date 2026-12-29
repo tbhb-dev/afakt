@@ -236,7 +236,7 @@ func newAPI(cfg config.Config, files *serverfiles.Files) (*httpapi.Server, error
 // runServer takes no gateway from a server without a usable lock on its database. It
 // completes api with what it starts itself.
 func runServer(
-	ctx context.Context, log *slog.Logger, cfg config.Config, secret []byte,
+	ctx context.Context, log *slog.Logger, cfg config.Config, secret secret.Bytes,
 	creator *secrets.Creator, gateway supervisorlink.Gateway, files *serverfiles.Files,
 	api *httpapi.Server, reports *workers.Service,
 ) error {

@@ -20,6 +20,7 @@ go_library(
         "//internal/cmd/afakt/root",
         "//internal/cmdutil",
         "//internal/cmdutil/service",
+        "//internal/domain/secret",
         "//internal/support/cliprompt",
         "//internal/support/faults",
         "//internal/support/program",

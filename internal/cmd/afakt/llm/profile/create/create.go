@@ -372,15 +372,13 @@ func (s *signIn) run(ctx context.Context) (factory.Secret, error) {
 }
 
 // save has the server save the token, and check it if it can.
-func (s *signIn) save(ctx context.Context, name string, typed []byte) (factory.Secret, error) {
+func (s *signIn) save(
+	ctx context.Context, name string, typed secret.Bytes,
+) (factory.Secret, error) {
 	s.say(s.text.got)
 
-	token := slices.DeleteFunc(typed, func(char byte) bool {
-		return strings.IndexByte(s.text.drops, char) >= 0
-	})
-	saved, err := s.server.CreateSecret(
-		ctx, name, string(s.Ref.Provider.SecretType()), token, s.text.skipCheck,
-	)
+	kind, token := string(s.Ref.Provider.SecretType()), typed.Without(s.text.drops)
+	saved, err := s.server.CreateSecret(ctx, name, kind, token, s.text.skipCheck)
 
 	code, coded := cmdutil.ErrorCode(err)
 	unsure := []string{"server-stopped", "server-timeout", "server-error", "version-mismatch"}

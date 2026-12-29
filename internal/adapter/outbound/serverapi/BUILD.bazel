@@ -24,6 +24,7 @@ go_library(
     deps = [
         "//api/server/v1",
         "//internal/domain/ownership",
+        "//internal/domain/secret",
         "//internal/domain/workload",
         "//internal/driver/files",
         "//internal/driver/sockets",
@@ -47,6 +48,7 @@ go_test(
     ],
     embed = [":serverapi"],
     deps = [
+        "//internal/domain/secret",
         "//internal/support/errs",
         "//vendor/pgregory.net/rapid",
     ],

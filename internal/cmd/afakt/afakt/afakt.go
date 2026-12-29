@@ -17,6 +17,7 @@ import (
 	"go.tbhb.dev/afakt/internal/cmd/afakt/root"
 	"go.tbhb.dev/afakt/internal/cmdutil"
 	"go.tbhb.dev/afakt/internal/cmdutil/service"
+	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/support/cliprompt"
 	"go.tbhb.dev/afakt/internal/support/faults"
 	"go.tbhb.dev/afakt/internal/support/program"
@@ -86,7 +87,7 @@ func record(
 // prompter gives the errors of a session the codes and the exit status of a command.
 type prompter struct{ session *cliprompt.Session }
 
-func (p prompter) Secret(ctx context.Context, prompt string) ([]byte, error) {
+func (p prompter) Secret(ctx context.Context, prompt string) (secret.Bytes, error) {
 	value, err := p.session.Secret(ctx, prompt)
 
 	switch {
@@ -96,5 +97,5 @@ func (p prompter) Secret(ctx context.Context, prompt string) ([]byte, error) {
 		err = cmdutil.NewCodeError("secret-too-large", "The input is over 32 KiB.")
 	}
 
-	return value, errors.Join(err)
+	return secret.NewBytes(value), errors.Join(err)
 }
