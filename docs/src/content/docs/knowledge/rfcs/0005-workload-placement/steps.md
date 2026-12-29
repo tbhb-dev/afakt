@@ -28,7 +28,7 @@ sidebar: {label: Order of work, order: 4}
 | 1. Workers | A new table with an object for each worker. A worker reports on `link.sock`. `afakt worker` has the commands `list`, `label`, `cordon`, `uncordon`, and `remove`. The server opens the socket on Linux too, and without the LLM gateway | Nothing |
 | 2. Placement | A Temporal worker in the server, with the dispatcher. The waiting list, the scheduler, the reservations, and the claim. The launch request gets the field `workload` with a part of the spec, and loses the field `worker` | 1, and a Temporal history that's still there after a restart of the server. Today, the built-in Temporal keeps it in memory |
 | 3. Launches from workflows | `ExecuteAgentLaunch`, and a first workflow that uses it for a build and a review of the result | 2 |
-| 4. Free memory | Workers also report the memory and disk space that are free, with the conditions `memory_pressure` and `disk_pressure`. The scheduler compares with that | A trial of how to measure it on macOS, Linux, and Windows, and of the overhead of a virtual machine |
+| 4. Free memory | Workers also report the memory and disk space that are free, with the conditions `MemoryPressure` and `DiskPressure`. The scheduler compares with that | A trial of how to measure it on macOS, Linux, and Windows, and of the overhead of a virtual machine |
 | 5. More than one workload on a worker | Workers report a higher number of `workloads`, and reservations decide | 4 |
 
 Nobody names a worker anymore after step 2, and that doesn't have to wait for the trial.
@@ -43,6 +43,7 @@ Preferences, closeness to a cached image, and quotas come when somebody needs th
 - **A busy worker beside a free one:** the next launch starts on the free one.
 - **One Mac and one Linux computer:** a launch that needs macOS waits for the Mac. A launch that runs anywhere goes to the Linux computer meanwhile.
 - **A worker stops between the reservation and the claim:** the launch runs once, on another worker. After its return, the first worker boots nothing.
+- **A worker loses only its connection to Temporal** and still reports: after one missed claim, the launch starts on another worker. The first one gets work again once it's connected.
 - **A report between the claim and the boot:** the reservation is still there afterwards.
 - **A second scheduler on the same database:** the same room never goes to two workloads.
 - **A restart of the worker** at each point between the claim and the end: it never has two workloads in one place, and no room stays reserved for a workload that's gone.
@@ -59,13 +60,14 @@ Before step 1, the content of this proposal moves to a page of its own in the [w
 | [`no-worker-fits`](../../../../../requirements/server/no-worker-fits.yaml), its check `never-enough-memory` | A worker with 32 GB can take a launch that needs 32 GB | The check compares with what the worker offers, which is less than its memory |
 | The requirements that speak of a slot: [`worker-that-fits`](../../../../../requirements/server/worker-that-fits.yaml), [`launch-order`](../../../../../requirements/server/launch-order.yaml), [`waiting-launch`](../../../../../requirements/server/waiting-launch.yaml), [`change-launch-priority`](../../../../../requirements/server/change-launch-priority.yaml), [`drop-waiting-launch`](../../../../../requirements/server/drop-waiting-launch.yaml), [`spare-the-only-mac`](../../../../../requirements/server/spare-the-only-mac.yaml), and [`nothing-starts`](../../../../../requirements/server/nothing-starts.yaml) | A free slot | Room for the launch, because a slot has no size |
 | [Workload model](../../engineering/architecture/workloads/model.md#fields-of-the-workload) | `resources` has `arch`, and its defaults come from the worker. A caller's value always replaces the template's | `worker_selector` and `priority` are new, and `arch` goes. The defaults come from the server, and selectors add up |
-| [Workload lifecycle](../../engineering/architecture/workloads/lifecycle.md), `ttl` | Counts from creation | Counts from the moment when the workload has a worker, so waiting doesn't use it up |
-| [Placement](../../terms/placement.md) and [agent dispatcher](../../terms/agent-dispatcher.md) | The dispatcher picks the worker | The scheduler picks it, for every workload |
+| `ttl` in [workload lifecycle](../../engineering/architecture/workloads/lifecycle.md) and in the row `lease` of the [workload model](../../engineering/architecture/workloads/model.md#fields-of-the-workload) | Counts from creation | Counts from the moment when the workload has a worker, so waiting doesn't use it up |
+| [Placement](../../terms/placement.md), [agent dispatcher](../../terms/agent-dispatcher.md), and [agent launcher](../../terms/agent-launcher.md) | The dispatcher picks the worker | The scheduler picks it, for every workload |
+| [Agents](../../engineering/architecture/agents/index.md#the-boundary), the table of the boundary | The agents layer picks the worker | The scheduler in the workloads layer picks it |
 | [Agent launch slot](../../terms/agent-launch-slot.md) | A launch gets a slot first and then a worker | The term goes. A reservation already includes its worker |
 | [Agent execution](../../engineering/architecture/agents/execution.md#launches-in-the-servers-database), step 2, and the [runtime view](../../engineering/architecture/06-runtime-view.md) | The same order | The dispatcher waits for the scheduler |
 | [Agent execution](../../engineering/architecture/agents/execution.md#workers-on-linux), workers on Linux | The launcher runs on the server's queue, and the worker gets only workload operations | The launcher runs on the worker. Only the workflows around it run in the server |
 | [Workload lifecycle](../../engineering/architecture/workloads/lifecycle.md) | Begins with `provisioning`. `create` prints the ID when a worker has the workload. The warm pool counts against what a worker can run | Begins with `waiting`, and `create` prints the ID at once. The worker gives up machines of the pool when a workload needs their memory |
-| `--worker` in [agent execution](../../engineering/architecture/agents/execution.md) and [`agent-request-check`](../../../../../requirements/command-line-tool/agent-commands/agent-request-check.yaml) | A required option of `afakt agent exec` | `--worker-selector`, `--priority`, and the options for the size |
+| `--worker` in [agent execution](../../engineering/architecture/agents/execution.md) and [`agent-request-check`](../../../../../requirements/command-line-tool/agent-commands/agent-request-check.yaml) | A required option of `afakt agent exec` | `--worker-selector`, `--priority`, and the options for the size. The digest of an image becomes optional too, because afakt's image with the harnesses is the default |
 
 ## Differences from earlier drafts
 

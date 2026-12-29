@@ -31,7 +31,7 @@ The request is the same as one through the API. The call ends when the launch ha
 
 ## The request
 
-A launch request embeds a workload spec, as a Kubernetes Job embeds the template of its pod. The launch has the fields about the agent, and `workload` has everything about the virtual machine:
+A launch request embeds a workload spec, as a Kubernetes Job embeds the template of its pod. The launch has the fields about the agent, and `workload` says what it runs in:
 
 ```json
 {
@@ -64,8 +64,10 @@ A launch request embeds a workload spec, as a Kubernetes Job embeds the template
 
 | Program | Runs in Temporal |
 | --- | --- |
-| `afakt-server`, on a task queue of its own | All other workflows, with their activities. That includes the factory's workflows, scheduled work, and the agent dispatcher |
-| `afakt-worker`, on the task queue of its computer | The agent launcher and its activities. Workloads without an agent run here too, because they need the same virtual machines |
+| `afakt-server`, on a task queue of its own | The workflows that don't run a workload themselves, with their activities. That includes the factory's workflows, scheduled work, and the agent dispatcher |
+| `afakt-worker`, on the task queue of its computer | The workflows that run a workload on this computer, with their activities. For an agent, that's the agent launcher. A workload without an agent has a workflow of its own |
+
+**An `afakt-worker` serves workloads,** and an agent launch is something that runs on top of one. With or without an agent, the workload waits in the same list. The worker claims and boots it in the same way, and gives the room back afterwards. The part that waits for a place is always in the server, because until then there's no worker.
 
 The server's part is a Temporal worker, but not an [`afakt-worker`](../../terms/afakt-worker.md). It never boots a virtual machine, and doesn't register or count as a place for workloads.
 
