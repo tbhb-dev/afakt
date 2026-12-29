@@ -478,7 +478,48 @@ func expectFreshAnswer(t *testing.T, next chan<- struct{}, fresh func(string) *h
 	finish(t, next, restarted.Body)
 }
 
-// The API works without the model listener.
+// A server without a gateway still checks its socket and answers the workload's proxy.
+func TestNoGateway(t *testing.T) {
+	t.Parallel()
+
+	cfg := listenerConfig("127.0.0.1", "")
+	cfg.Folders.Link = filepath.Join(stateFolder(t), "link.sock")
+	log, checks := slog.Default(), httpapi.Checks{}
+	opts := modelOptions(cfg, new(httpapi.Requests), serverfiles.New(log), checks, new(reached))
+
+	defer supervisorlink.Start(t.Context(), log, opts, nil)()
+
+	ready := checks[serverfiles.ModelSocket]
+	if ready == nil || !ready(t.Context()) {
+		t.Fatal("link.sock isn't ready without a gateway")
+	}
+
+	checkNoGateway(t, cfg.Folders.Link)
+	requireOK(t, os.Remove(cfg.Folders.Link))
+
+	if ready(t.Context()) {
+		t.Error("still ready without link.sock")
+	}
+}
+
+func checkNoGateway(t *testing.T, socket string) {
+	t.Helper()
+
+	answer := harness(t, socket, "claude-code:try")(modelMessage)
+	body, err := io.ReadAll(answer.Body)
+	requireOK(t, errors.Join(err, answer.Body.Close()))
+
+	const want = `{"type":"error","error":{"type":"api_error","message":"afakt LLM gateway: ` +
+		`gateway-unavailable: this server takes no model requests"}}` + "\n"
+
+	if answer.StatusCode != http.StatusServiceUnavailable || string(body) != want ||
+		answer.Header.Get("Content-Type") != "application/json" ||
+		answer.Header.Get("Afakt-Llm-Gateway-Error") != "gateway-unavailable" {
+		t.Errorf("without a gateway: %d %v %q", answer.StatusCode, answer.Header, body)
+	}
+}
+
+// The API works without the supervisor link.
 func TestNoModels(t *testing.T) {
 	t.Parallel()
 
@@ -489,6 +530,7 @@ func TestNoModels(t *testing.T) {
 		link, api, warning string
 		binds              int // How many of the config's.
 	}{
+		"no path":      {"", "", "no absolute path for link.sock", 2},
 		"long path":    {"/" + strings.Repeat("s", 108), "", "exceeds", 2},
 		"no folder":    {"/dev/null/run/link.sock", "", "not a directory", 2},
 		"API's socket": {socket, filepath.Dir(socket) + "/LINK.sock", "same path", 2},
@@ -517,9 +559,12 @@ func TestNoModels(t *testing.T) {
 		}
 
 		check, hasCheck := checks[serverfiles.ModelSocket]
-		if hasCheck != (test.binds == 2) || (hasCheck && check(t.Context())) {
+		ready := hasCheck && check(t.Context())
+		wantCheck := test.binds == 2 && test.link != ""
+
+		if hasCheck != wantCheck || ready {
 			t.Errorf("%s: model_socket check present=%t, want %t, ready=%t",
-				name, hasCheck, test.binds == 2, hasCheck && check(t.Context()))
+				name, hasCheck, wantCheck, ready)
 		}
 
 		addresses := make(chan string, 2)

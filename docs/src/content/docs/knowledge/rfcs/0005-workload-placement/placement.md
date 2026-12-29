@@ -101,7 +101,7 @@ afakt worker uncordon studio
 
 These commands use the words of `kubectl`. `afakt worker remove` deletes the object, and a worker that still runs then registers again without the labels of a person.
 
-**The report is an HTTP request on `link.sock`.** The computer of a worker already has this socket of the server for model requests, on another computer through SSH. A worker without it couldn't serve model requests anyway. Today, only a server on a Mac with the LLM gateway opens it. When the [worker link](../../terms/worker-link.md) exists, the same requests go through that, and the worker proves its identity with its certificate. Until then, the server believes the name in the report, as it believes a workload's ID today.
+**The report is an HTTP request on `link.sock`.** The computer of a worker already has this socket of the server for model requests, on another computer through SSH. A worker without it couldn't serve model requests anyway. Servers on macOS and Linux open it even without the LLM gateway. When the [worker link](../../terms/worker-link.md) exists, the same requests go through that, and the worker proves its identity with its certificate. Until then, the server believes the name in the report, as it believes a workload's ID today.
 
 ## A request that fits nowhere
 
