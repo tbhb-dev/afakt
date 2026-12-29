@@ -106,11 +106,11 @@ An ended command can't start again. The existing [design of the first process](.
 
 ## Output
 
-The server keeps the output of each instance's containers apart. Each instance gets the same limit as a workload today. `logs` shows the newest one, and `--instance NUMBER` an earlier one (proposed).
+For each instance, the server keeps the output of its containers apart, with the same limit as for a workload today. `logs` shows the newest instance, and `--instance NUMBER` an earlier one (proposed).
 
-**It stays until somebody deletes the workload** (proposed). A conversation can have had a hundred instances over some months, and people can still read what each of them printed. What about after the delete? The server then removes it at the time that the existing design gives for logs.
+**It stays until somebody deletes the workload** (proposed). A conversation can have had a hundred instances over some months, and people can still read what each of them printed. After a delete, the time that the existing design gives for logs applies.
 
-The agent's own words are in the transcript, which belongs to the task or conversation.
+For the agent's own words, read the transcript of the task or conversation.
 
 ## Counters
 
