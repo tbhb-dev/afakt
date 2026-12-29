@@ -16,7 +16,7 @@ sidebar: {label: Allowed commands, order: 3}
 
 # Allowed commands
 
-`harness_settings.allowed_commands` limits the shell commands that a harness starts, including those of subagents and in the background. A [hook](../../../../terms/hook.md) calls `af agent check-command` before each. This page is a planned design. [Rendering](rendering.md#allowed-commands) has what each harness gets.
+`harness_settings.allowed_commands` limits the shell commands that a harness starts, including those of subagents and in the background. A [hook](../../../../terms/hook.md) calls `af agent check-command` before each. The server [refuses a list](fields.md#restrictions-and-the-image) until an image passes the tests in a workload. [Rendering](rendering.md#allowed-commands) has what each harness gets.
 
 The list prevents mistakes and isn't a security boundary: the workload is that.
 
@@ -137,7 +137,7 @@ The check refuses text that isn't valid Bash, and calls of every tool except `Ba
 
 **The check fails closed.** Both the JSON with `deny` and an exit status of 2 refuse the command. The hook's command is `/usr/local/bin/af agent check-command || exit 2`, with `onFailure: "block"`. A trial showed that a missing program, or an exit status of 1, then refuses the command in both harnesses. Without `onFailure`, a missing program let the command run. An image with an older `af` refuses every command.
 
-**Time limit.** After 5 seconds, `af` ends the check with status 2. For the hook itself, the proposal is 10 seconds in both harnesses. Claude Code's documentation says that `onFailure: "block"` covers a hook that takes too long. For Codex, [trial 1](steps.md#trials) has to show it.
+**Time limit.** After 5 seconds, `af` ends the check with status 2. Both harnesses give the hook 10 seconds. In a [headless trial](steps.md#trials), Claude Code 2.1.352 and Codex 0.180.0 refused the command when the hook took longer, or when someone killed it.
 
 ## The refusal line
 

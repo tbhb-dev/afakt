@@ -49,7 +49,7 @@ func serveImagePulls(
 	api, err := newAPI(cfg, serverfiles.New(nil))
 	requireOK(t, err)
 
-	api.Webhook = webhook.Handler(ctx, log, nil)
+	api.Webhook = webhook.Handler(ctx, log, secret.Bytes{})
 	api.Pull = pull
 
 	go func() { done <- api.Serve(ctx, log) }()

@@ -103,7 +103,7 @@ The `afakt workload` commands run workloads on this computer with `--local`. The
 
 ### Start an agent launch
 
-`POST /api/v1/agent-launch-requests` takes a JSON object with these fields, in a body of up to 1600 KiB. `model`, `effort`, `time_limit_seconds`, and `repository` are optional. Every other field is a required string. [The worker's page](afakt-worker-start.1.md#connecting-a-remote-mac-worker) shows a request with `curl`.
+`POST /api/v1/agent-launch-requests` takes a JSON object with these fields, in a body of up to 1600 KiB. `model`, `effort`, `harness_settings`, `time_limit_seconds`, and `repository` are optional. Every other field is a required string. [The worker's page](afakt-worker-start.1.md#connecting-a-remote-mac-worker) shows a request with `curl`.
 
 `worker`
 : The worker's [configured name](afakt-worker-start.1.md#options): 1 to 63 of a-z, 0-9, and hyphens, starting with a letter.
@@ -120,6 +120,9 @@ The `afakt workload` commands run workloads on this computer with `--local`. The
 `effort`
 : Optional: how hard the model reasons: `low`, `medium`, `high`, `xhigh`, or `max`, which both harnesses get as `--effort`. Without it, the harness uses its default.
 
+`harness_settings`
+: An optional object with one optional field, `allowed_commands`. Without a list, the harness can run any shell command. An empty list (`[]`) allows none. For example, `{"allowed_commands":[{"command":"git diff","refused_options":["--output"]},{"command":"cat"}]}` allows `git diff` without `--output`, and `cat`. Each command can appear once. The list that [the hook](../af/af-agent-check-command.1.md) gets as JSON can take up to 8 KiB. A refusal tells the model why, and the run goes on. The list helps prevent mistakes. An allowed program can start other programs, and the agent can still edit files.
+
 `image_digest`
 : The private image's digest: `sha256:` and 64 of 0-9 and a-f.
 
@@ -132,13 +135,17 @@ The `afakt workload` commands run workloads on this computer with `--local`. The
 `repository`
 : Optional: an object with the strings `folder`, the absolute path of a Git repository on the server's computer, and `commit`, the whole ID of one of its commits. The agent then starts in a checkout of that commit. All files of the commit go into the workload, without its history, the repository's settings, uncommitted changes, and the files of submodules. Leave the folder and the commit in place until the agent runs, because the worker fetches them only when it starts the launch. If they're gone by then, the launch fails with `repository-unavailable`. It also fails like that if the server restarts before the worker has fetched them, because the server keeps the folder and the commit only in memory.
 
+**No image qualifies for a list yet.** Until afakt has tested the hook in a workload with that image, a request with a list, even `[]`, gets status 400 with `harness_settings.allowed_commands` in `errors[].field`. Leave the list out to start a launch.
+
+Update the workers first, then the server. To go back, change the server first, then the workers. An [older worker](../../../../knowledge/engineering/faults/worker-older-than-server.md) can miss a restriction.
+
 The agent uses its shell and changes files without asking, because its workload keeps it away from the computer. It can reach the internet, so everything in the prompt can leave the workload. With `claude`, the agent starts none of the Model Context Protocol (MCP) servers that a repository names. With `codex`, it runs without a sandbox of its own, and ignores the settings in the home folder of the workload's user.
 
 A field that's missing, unknown, repeated, or outside its limit gets status 400 with `invalid-request`. For most bad values, `errors[].field` in the response has the field's name, such as `model`. It doesn't for a field that's missing, unknown, repeated, `null`, or of the wrong type, for a `time_limit_seconds` or `commit` outside its limit, or for a text far over its length. Without a name, check each field against this list. Only a prompt that's too long has a code of its own, `prompt-too-large` with status 413. A missing profile gives 404, and an unready one gives 422 with `profile-not-ready`. A folder or commit that the server can't read gives 422 with `unsupported-repository`. The profile check may wait for the keychain. Without an answer about the profile after 35 seconds, the status is 504 with `timeout`. If the server can't read its database, the status is 500 with `internal-error`. These answers mean that the launch didn't start. An interrupted request may have started one, but only if the server had finished checking the profile.
 
 When Temporal accepts the launch on `agents/<worker>`, the server replies with 202, a `launch_id`, and a `Location` header, `/api/v1/agent-launches/LAUNCH_ID/result`, where you [read the result](#read-the-result-of-a-launch). No `afakt` command starts a launch yet. Each request starts new work. Sending one again runs the agent, with its model requests, a second time.
 
-A 503 with `temporal-unavailable` includes the same header, because the launch may already have started. The server's `request failed` log entry has the launch's ID and the error from Temporal. Keep the ID and read the result at `Location` before you submit again. A 404 there means that Temporal has no record of the launch. Temporal retains the prompt and results, so keep credentials out of the prompt.
+A 503 with `temporal-unavailable` includes the same header, because the launch may already have started. The server's `request failed` log entry has the launch's ID and the error from Temporal. Keep the ID and read the result at `Location` before you submit again. A 404 there means that Temporal has no record of the launch. Keep credentials out of the prompt and the command list. Temporal stores both with the result.
 
 ### Read the result of a launch
 
@@ -153,13 +160,13 @@ While the launch waits or runs, the response has status 202, the `launch_id`, an
 : The worker that ran it, and its workload. Either is empty if nobody knows it.
 
 `outcome`
-: `succeeded`, `failed`, `timed-out`, or `lost`. A run has `succeeded` only if the agent's exit status was 0, its output fit the limits, and the worker removed its workload. A `codex` run also has to complete its last turn, because Codex can end with status 0 without that.
+: `succeeded`, `failed`, `timed-out`, or `lost`. A run has `succeeded` only if the agent's exit status was 0, its answer fit within 256 KiB, and the worker removed its workload. A `codex` run also has to complete its last turn, because Codex can end with status 0 without that.
 
 `exit_code`
 : The agent's exit status, or `null` if nobody knows it.
 
 `stdout`, `stderr`
-: What the agent wrote. `stdout` keeps the first 256 KiB, and `stderr` the first 16 KiB. Each is empty if nobody knows it. For `codex`, `stdout` has only the last answer of the last turn, without Codex's events and without an added line break. `stderr` has Codex's own standard error. After a failed turn, it starts with Codex's message about the failure, such as a reached usage limit, and both together keep within 16 KiB.
+: What the agent wrote. `stdout` keeps the first 256 KiB, and `stderr` the first 16 KiB. Both harnesses can write more than 16 KiB to standard error without failing the launch. Each field is empty if nobody knows it. For `codex`, `stdout` has only the last answer of the last turn, without Codex's events and without an added line break. `stderr` has Codex's own standard error. After a failed turn, it starts with Codex's message about the failure, such as a reached usage limit, and both together keep within 16 KiB.
 
 `reason`
 : Why the launch didn't succeed. It's empty after `succeeded`.
@@ -170,7 +177,7 @@ The worker gives these reasons:
 : The agent ended with another exit status than 0. For `codex`, also: it ended with status 0, but its last turn failed or didn't complete.
 
 `output-too-large`
-: The agent wrote more than the limit, and the rest is gone. For `codex`, only an answer over 256 KiB counts, and more than 16 KiB of standard error is no failure.
+: The answer went over 256 KiB. Excess standard error never causes this failure.
 
 `workload-not-started`, `invalid-launch`, `wrong-worker`
 : The agent didn't run. The worker's log says why a workload didn't start. With `invalid-launch`, `stderr` has afakt's own sentence about the field that it refused. `unknown field` means that the worker doesn't know a field that the launch has, as when the worker is older than the server.
@@ -217,7 +224,7 @@ The status is 404 with `launch-not-found` when the ID isn't a launch ID, or when
 : Take the server's lock over this address, which reaches the database of `--postgres-url` without a pooler. The server refuses to start if this address leads through a pooler. It has no effect without `--postgres-url`. `afakt` rejects a URL that contains a password.
 
 `--nats-url URL`
-: Use this NATS server. At its start, the server creates the stream `AFAKT_EXTERNAL_EVENTS` there, or updates its settings, so it needs JetStream and the rights for that. Without them, the server logs an error and [runs without the stream](../../../../knowledge/engineering/faults/event-stream-unavailable.md). `afakt` rejects a URL that contains credentials.
+: Use this NATS server. The server needs JetStream and the rights to read, create, and update the stream `AFAKT_EXTERNAL_EVENTS` and the bucket `CONTENT`. If it can't set up [the stream](../../../../knowledge/engineering/faults/event-stream-unavailable.md) or [the bucket](../../../../knowledge/engineering/faults/content-store-unavailable.md), it logs the error and starts anyway. `afakt` rejects a URL that contains credentials.
 
 `--no-user-config`
 : Skip the system and user configuration files.
@@ -364,7 +371,7 @@ An option takes precedence over its variable, and a variable takes precedence ov
 The server keeps `server.db.lock`, `sign-ins` and its stack dumps beside the database. If it can't find a folder for the database, it refuses to start. Set `HOME` on Linux or macOS, or set `AFAKT_STORAGE_ASSETS` on any system. Use an absolute path. With `--postgres-url`, the server can run without a folder.
 
 `~/Library/Application Support/dev.afakt/run/nats/`
-: The streams of the built-in NATS. It syncs each message to disk before it confirms it. A server with a folder for data keeps the streams there, also on Linux and Windows, and with `--postgres-url`. The one stream, `AFAKT_EXTERNAL_EVENTS`, is for events from outside afakt, such as webhooks from GitHub, and holds them for up to three days, in at most 64 MiB. afakt doesn't publish to it yet. A server without a folder uses a temporary one, which a stop removes. A server that's killed leaves it behind, as `afakt-nats-` and a number in the folder for temporary files. To erase the events, stop the server and delete `nats/`.
+: The streams of the built-in NATS. It syncs each message to disk before it confirms it. A server with a folder for data keeps the streams there, also on Linux and Windows, and with `--postgres-url`. The stream `AFAKT_EXTERNAL_EVENTS` is for events from outside afakt, such as webhooks from GitHub, and holds them for up to three days, in at most 64 MiB. The `CONTENT` bucket holds up to 512 MiB for workloads. Objects never expire. A full bucket refuses new writes. afakt doesn't write to either yet. A server without a folder uses a temporary one, which a stop removes. A server that's killed leaves it behind, as `afakt-nats-` and a number in the folder for temporary files. Deleting `nats/` erases both the events and the bucket.
 
 `builtin-temporal.db` and `builtin-temporal.port`, in the server's folder for data, where `server.db` is
 : The history of the built-in Temporal, with prompts and answers in readable form, and the port that it listens on. A server without such a folder keeps the history in memory and has neither file.

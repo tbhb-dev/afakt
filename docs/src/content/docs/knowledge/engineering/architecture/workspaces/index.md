@@ -88,6 +88,15 @@ They have to know each other at these points (proposed):
 
 Only a server has workspaces. With `--local`, the files belong to the workload, and `delete` removes them. The commands are `afakt workspace delete`, and `list` and `view` (proposed).
 
+## Workflows
+
+In afakt's first design, workspaces had workflows of their own. These pages keep what they did, but don't design their states, activities, and faults in Temporal yet. That comes with the step that builds each of them.
+
+| Earlier workflow | Now |
+| --- | --- |
+| `ParkWorkload` | The [suspend](suspend-and-resume.md#suspend). The guest saves its disks at the end of each workload now, so a suspend is work for the host alone |
+| `WorkspaceBuild` | The [build of a workspace image](contents.md#the-build). As before, there's one build for each commit and CPU architecture. The first design also dropped a waiting build when the branch got a newer commit, and these pages don't decide that yet |
+
 ## How far along
 
 | Part | State |
@@ -107,7 +116,6 @@ This comes from reading the code:
 
 - **A local workload has one disk for `/workspace`,** a copy of a blank template. The guest formats it at the first boot, once the host has checked that the copy has only zeros (`formatsWork` and `firstBoot` in `internal/adapter/outbound/vmprovider/main.go`). [Storage in a local workload](../../../../manual/explanation/workloads/storage.md) describes it for users.
 - **`create --local --repo PATH` copies the checked-out commit into `/workspace`,** without its history. The host sends a Git bundle to a shell script in the guest, over `exec` (`internal/app/workload/repository.go`). There's no `workspace.populate` yet.
-- **The spec has a field `Workspace`** with the digest of an artifact. With it, the workspace disk is a writable copy of that file from the folder of templates (`workTemplate` in `internal/adapter/outbound/vmprovider/images.go`). Only tests set the field. This design puts a read-only image under an overlay instead.
 - **`delete` removes the disk with the workload.** The database has no tables for workloads and workspaces. Nothing used them, and `internal/adapter/outbound/store/*/migrations/0019_drop_unused_tables.up.sql` drops them.
 
 ## Draft records

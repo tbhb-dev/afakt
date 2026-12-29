@@ -195,6 +195,7 @@ func checkControlDuringBoot(ctx context.Context, state string) error {
 //nolint:paralleltest // Each VM uses the same fixture directory and host capacity.
 func TestContract(t *testing.T) {
 	provider, spec := vzFixture(t)
+	spec.Labels = nil // A new ID for each launch.
 
 	vmprovidertest.Run(
 		t,
@@ -206,6 +207,7 @@ func TestContract(t *testing.T) {
 			Block:      shell("exec cat"),
 		},
 	)
+	discardKept(t, provider) // The one that was shut down.
 }
 
 // fillMemory starts more programs than a small guest has memory for, and prints
@@ -392,9 +394,9 @@ func TestRestart(t *testing.T) {
 	check(t, cmd.Run())
 	child := supervisor(t, provider)
 
-	guest, err := provider.Launch(t.Context(), spec)
+	guest, err := provider.Adopt(t.Name())
 	if err != nil || guest == nil {
-		t.Errorf("launch failed: %v", err)
+		t.Errorf("adopt failed: %v", err)
 
 		return
 	}
@@ -848,6 +850,8 @@ i=0; while :; do i=$((i+1)); dd if=/dev/zero of=/tmp/$((i%2)) bs=1M count=384 &&
 		t.Errorf("%s: %v after %v, supervisor log:\n%s", name, err, took, output)
 	}
 
+	discardKept(t, provider) // The next launch has the same ID.
+
 	found := lastSaved(t, provider, spec)
 	if found < saved {
 		t.Errorf("%s: the saved file ends at %d, not %d", name, found, saved)
@@ -859,7 +863,7 @@ i=0; while :; do i=$((i+1)); dd if=/dev/zero of=/tmp/$((i%2)) bs=1M count=384 &&
 }
 
 // keep links the workspace disk and opens the supervisor's log. Both outlast the
-// folder, which the next launch empties.
+// workload's folder.
 func keep(t *testing.T, provider vmprovider.Provider) *os.File {
 	t.Helper()
 
@@ -872,8 +876,7 @@ func keep(t *testing.T, provider vmprovider.Provider) *os.File {
 		return nil
 	}
 
-	kept := filepath.Join(provider.Assets, "workspaces", "kept.ext4")
-	check(t, os.MkdirAll(filepath.Dir(kept), 0o700))
+	kept := filepath.Join(provider.Assets, keptDisk)
 	_ = os.Remove(kept) // The last run's.
 	check(t, os.Link(disks[0], kept))
 	t.Cleanup(func() { _ = os.Remove(kept) })
@@ -884,6 +887,9 @@ func keep(t *testing.T, provider vmprovider.Provider) *os.File {
 
 	return log
 }
+
+// keptDisk is the name of the link that [keep] makes in the assets folder.
+const keptDisk = "kept.ext4"
 
 // waitForWrites waits until two big files are down, so a third is being written.
 func waitForWrites(t *testing.T, written *progress) {
@@ -908,10 +914,13 @@ func lastSaved(t *testing.T, provider vmprovider.Provider, spec workload.Workloa
 	const read = `tr -dc '\000' </workspace/saved | wc -c
 grep -a -x '[0-9][0-9]*' /workspace/saved | tail -n 1`
 
-	var space workload.Workspace
+	// For this launch, the kept disk is the template of the workspace disk.
+	template := filepath.Join(provider.Assets, "workspace.ext4")
+	check(t, os.Rename(template, template+".aside"))
 
-	space.ArtifactDigest = "kept"
-	spec.Workspace = &space
+	defer func() { check(t, os.Rename(template+".aside", template)) }()
+
+	check(t, os.Rename(filepath.Join(provider.Assets, keptDisk), template))
 
 	guest, err := provider.Launch(t.Context(), spec)
 	if err != nil || guest == nil {

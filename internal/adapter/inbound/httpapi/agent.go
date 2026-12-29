@@ -123,11 +123,30 @@ func decodeLaunch(checker *wirecheck.Checker, raw []byte) (agent.Launch, string,
 		limit = *asked.TimeLimitSeconds
 	}
 
-	return agent.Launch{
+	launch := agent.Launch{
 		LaunchID: "", Worker: asked.Worker, Harness: asked.Harness, LLMProfile: asked.LlmProfile,
 		ImageDigest: asked.ImageDigest, RepositoryCommit: repository.Commit, Prompt: asked.Prompt,
 		TimeLimitSeconds: limit, Model: model, Effort: effort,
-	}, repository.Folder, nil
+	}
+	launch.HarnessSettings.AllowedCommands = allowedCommands(asked.HarnessSettings)
+
+	return launch, repository.Folder, nil
+}
+
+func allowedCommands(settings *serverv1.AgentHarnessSettings) []agent.AllowedCommand {
+	if settings == nil || settings.AllowedCommands == nil {
+		return nil
+	}
+
+	commands := make([]agent.AllowedCommand, len(*settings.AllowedCommands))
+	for i, entry := range *settings.AllowedCommands {
+		commands[i].Command = entry.Command
+		if entry.RefusedOptions != nil {
+			commands[i].RefusedOptions = *entry.RefusedOptions
+		}
+	}
+
+	return commands
 }
 
 // given returns the text of an optional field. It refuses an empty one, which a launch

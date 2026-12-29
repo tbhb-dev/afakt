@@ -85,9 +85,9 @@ A user reports in the tracker that the newest version of a library deletes files
 1. The report becomes an open work item, and somebody with access accepts its text. A `reproduce` launch follows the report with that version, and loses its files.
 2. afakt opens an incident for this release. Because nobody can bring the files back, the level is `now`. The operator gets a message, and an agent starts.
 3. After the agent has withdrawn the release, new installs get the version before it. More `reproduce` launches try the older versions, and find none with the fault.
-4. Users learn from a notice which version is bad and what they have to do. The agent has seen which line deletes the files, and writes a `defect`. Another agent approves it, and there's no need for a problem.
+4. Users learn from a notice which version is bad and what they have to do. The agent has seen which line deletes the files. afakt adds that to the report's work item, which is the `defect` for the cause. Another agent approves it, and there's no need for a problem.
 5. Another `reproduce` launch installs the library as a new user would, and follows the report again. This time, it keeps its files. With the notice up too, the incident is `restored`.
-6. The report's work item is `dropped`, with a link to the `defect`. A day later, there's no new report, and the incident is `closed`. It doesn't wait for the release with the repair.
+6. The report's work item stays `open` for the repair. A day later, there's no new report, and the incident is `closed`. It doesn't wait for the release with the repair.
 
 ## Afterward
 

@@ -10,6 +10,7 @@ import (
 	"net/http"
 
 	serverv1 "go.tbhb.dev/afakt/api/server/v1"
+	"go.tbhb.dev/afakt/internal/domain/secret"
 )
 
 const recordsPath = "/api/v1/secrets"
@@ -45,11 +46,11 @@ func (c *Client) PrepareSecret(
 // CreateSecret has the server check the value with its vendor, unless skipCheck is
 // set, and store it.
 func (c *Client) CreateSecret(
-	ctx context.Context, name, kind string, value []byte, skipCheck bool,
+	ctx context.Context, name, kind string, value secret.Bytes, skipCheck bool,
 ) (serverv1.Secret, error) {
 	var record serverv1.Secret
 
-	encoded := base64.StdEncoding.EncodeToString(value)
+	encoded := base64.StdEncoding.EncodeToString(value.Reveal())
 	//nolint:errchkjson // Text and booleans always encode.
 	body, _ := json.Marshal(serverv1.NewSecret{
 		Name: name, Type: kind, SkipCheck: &skipCheck, Value: &encoded,

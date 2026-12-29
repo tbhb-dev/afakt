@@ -4,11 +4,9 @@
 package vmprovider
 
 import (
-	"bytes"
 	"cmp"
 	"context"
 	"crypto/rand"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -99,14 +97,10 @@ type guest struct {
 	left      error       // Why files stayed. Set before done closes.
 }
 
-// Launch adopts a matching live supervisor or boots a new guest.
+// Launch boots a new guest in a new folder, and fails if the folder exists.
 //
 //nolint:ireturn // VMProvider returns the Guest port.
 func (p Provider) Launch(ctx context.Context, spec workload.WorkloadSpec) (app.Guest, error) {
-	if spec.Egress == workload.EgressOpen {
-		return nil, fmt.Errorf("open egress on a local workload: %w", workload.ErrUnsupported)
-	}
-
 	err := os.MkdirAll(p.State, privateDir)
 	if err != nil {
 		return nil, errors.Join(err)
@@ -121,7 +115,7 @@ func (p Provider) Launch(ctx context.Context, spec workload.WorkloadSpec) (app.G
 	handle.remove = p.removes()
 
 	err = os.Mkdir(dir, privateDir)
-	if err != nil && !errors.Is(err, os.ErrExist) {
+	if err != nil { // A folder that exists may hold the only copy of someone's work.
 		return nil, errors.Join(err)
 	}
 
@@ -159,15 +153,6 @@ func (p Provider) supervisorLog(dir string) string {
 
 func (p Provider) start(ctx context.Context, handle *guest, spec workload.WorkloadSpec) error {
 	dir := handle.dir
-
-	err := atomicfile.Create(filepath.Join(dir, ownerLock))
-	if err != nil {
-		// Without the lock, only an empty folder is sure to be nobody's.
-		_ = os.Remove(dir)
-
-		return errors.Join(err)
-	}
-
 	handle.socket = p.controlSocket(dir)
 	spec.Resources.Disks = cmp.Or(spec.Resources.Disks, workload.DefaultDiskSizes())
 	plan := boot{
@@ -180,17 +165,20 @@ func (p Provider) start(ctx context.Context, handle *guest, spec workload.Worklo
 		plan.Model = &Model{Profile: p.Profile, Socket: p.Link, Log: p.modelLog(dir)}
 	}
 
-	lock, err := files.TryLock(filepath.Join(dir, ownerLock), files.Exclusive)
-	if errors.Is(err, files.ErrLocked) {
-		err = handle.adoptKey(dir, plan)
-		if err == nil {
-			go handle.monitor(dir) //nolint:contextcheck,gosec // The supervisor outlasts ctx.
-		}
+	var lock *files.Lock
 
-		return err
+	path := filepath.Join(dir, ownerLock)
+
+	err := atomicfile.Create(path)
+	if err == nil {
+		lock, err = files.TryLock(path, files.Exclusive)
 	}
 
 	if err != nil {
+		// The folder is new, so at most the lock's file is in it.
+		_ = os.Remove(path)
+		_ = os.Remove(dir)
+
 		return errors.Join(err)
 	}
 
@@ -210,7 +198,6 @@ func (p Provider) start(ctx context.Context, handle *guest, spec workload.Worklo
 
 	// On success, the waiter keeps the lock until it removes the boot assets.
 	if err != nil {
-		// A concurrent fork can retain the file after Close. Unlock before a retry can adopt it.
 		_ = lock.Unlock()
 	}
 
@@ -241,20 +228,6 @@ func (handle *guest) keepsFiles() bool {
 	_, exited, err := readExit(handle.dir)
 
 	return exited || err != nil // A status that can't be read is one, too.
-}
-
-// monitor waits for the adopted supervisor to drop its owner lock.
-func (handle *guest) monitor(dir string) {
-	path := filepath.Join(dir, ownerLock)
-
-	lock, err := files.WaitLock(context.Background(), path, files.Exclusive)
-	if err == nil {
-		handle.removeFiles(dir)
-
-		_ = lock.Unlock()
-	}
-
-	close(handle.done)
 }
 
 // reap waits for the spawned supervisor and removes its boot assets.
@@ -326,39 +299,10 @@ func (handle *guest) explain(ctx context.Context, err error) error {
 	return errors.Join(err)
 }
 
-func (handle *guest) adoptKey(dir string, plan boot) error {
-	//nolint:gosec // Same private directory as the owner lock.
-	existing, err := os.ReadFile(filepath.Join(dir, "spec"))
-
-	var record boot
-
-	//nolint:musttag // Private supervisor schema uses shared workload types.
-	if err != nil || json.Unmarshal(existing, &record) != nil ||
-		len(record.Key) != control.KeySize {
-		return os.ErrExist
-	}
-
-	plan.Key = record.Key
-	//nolint:musttag // Private supervisor schema uses shared workload types.
-	spec, err := json.Marshal(plan)
-	if err != nil || !bytes.Equal(existing, spec) {
-		return os.ErrExist
-	}
-
-	handle.key = plan.Key
-
-	return nil
-}
-
 func (p Provider) spawn(ctx context.Context, handle *guest, lock *files.Lock, plan boot) error {
 	dir := handle.dir
 
-	err := discardBoot(dir)
-	if err != nil {
-		return err
-	}
-
-	err = handle.stageBoot(ctx, dir, plan, p.imageSource())
+	err := handle.stageBoot(ctx, dir, plan, p.imageSource())
 	if err != nil {
 		return err
 	}
@@ -412,20 +356,8 @@ func (p Provider) imageSource() source {
 	return images
 }
 
-// reset removes a previous boot's files.
-func reset(dir string) {
-	for _, name := range []string{
-		workDisk, scratchDisk, "control", "pid", processRecord, exitedRecord,
-		imageFile, vmImageFile,
-	} {
-		_ = os.Remove(filepath.Join(dir, name))
-	}
-}
-
-// stageBoot replaces the last boot's records and fetches the images for a new supervisor.
+// stageBoot writes the boot record and fetches the images for a new supervisor.
 func (handle *guest) stageBoot(ctx context.Context, dir string, plan boot, images source) error {
-	reset(dir)
-
 	// The record precedes the fetch: the owner lock already reads as live.
 	err := writeBoot(dir, plan)
 	if err != nil {

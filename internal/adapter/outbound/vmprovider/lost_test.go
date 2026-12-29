@@ -391,7 +391,7 @@ func TestRunDiscardsAbandoned(t *testing.T) {
 
 	var refused workload.WorkloadSpec
 
-	refused.Egress = workload.EgressOpen // Its launch fails right after the cleanup.
+	refused.ImageRef = "alpine@sha256:0" // Without assets, it fails right after the cleanup.
 
 	for _, remove := range []bool{true, false} {
 		provider, end := localFolder(t)

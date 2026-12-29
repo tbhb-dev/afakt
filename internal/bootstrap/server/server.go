@@ -43,6 +43,7 @@ import (
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/app/workers"
 	"go.tbhb.dev/afakt/internal/config"
+	domain "go.tbhb.dev/afakt/internal/domain/agent"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/driver/signals"
 	"go.tbhb.dev/afakt/internal/driver/sockets"
@@ -218,6 +219,7 @@ func newAPI(cfg config.Config, files *serverfiles.Files) (*httpapi.Server, error
 	api := new(httpapi.Server)
 
 	api.Version, api.Project, api.Launches.ProjectID = cfg.Version, defaultProject, defaultProject
+	api.Launches.CommandImages = domain.CommandImages()
 	api.Launches.Repositories = agent.NewRepositories(gitbundle.Repository{})
 	api.Host, api.Port = cfg.Server.API, cfg.Port
 	api.WebAddresses = cfg.Server.WebListen()
@@ -237,7 +239,7 @@ func newAPI(cfg config.Config, files *serverfiles.Files) (*httpapi.Server, error
 // runServer takes no gateway from a server without a usable lock on its database. It
 // completes api with what it starts itself.
 func runServer(
-	ctx context.Context, log *slog.Logger, cfg config.Config, secret []byte,
+	ctx context.Context, log *slog.Logger, cfg config.Config, secret secret.Bytes,
 	creator *secrets.Creator, gateway supervisorlink.Gateway, files *serverfiles.Files,
 	api *httpapi.Server, reports *workers.Service,
 ) error {
@@ -298,20 +300,24 @@ func natsFolder(store string) string {
 	return filepath.Join(store, "nats")
 }
 
-// ensureStreams sets up the stream for external events. A failure doesn't stop the
-// server, which also runs the agents.
+// A failure of either stream leaves the rest of the server available.
 func ensureStreams(ctx context.Context, log *slog.Logger, bus nats.Bus) {
-	limited, cancel := context.WithTimeout(ctx, streamLimit)
-	defer cancel()
+	failed := bus.EnsureStreams(ctx, streamLimit)
+	if failed.Events != nil {
+		const message = "the stream for external events isn't set up: webhooks may not become " +
+			"events until you repair the cause and restart the server"
 
-	err := bus.EnsureStreams(limited)
-	if err == nil {
-		return
+		log.ErrorContext(ctx, message, "error", failed.Events)
 	}
 
-	log.ErrorContext(ctx, "the stream for external events isn't set up: webhooks may not become "+
-		"events until you repair the cause and restart the server", "error", err)
-	nats.ReportNoStream(ctx, faults.LogReporter{Log: log}, err)
+	if failed.Content != nil {
+		const message = "the server can't store workload content: check the CONTENT bucket " +
+			"and its JetStream permissions and storage, then restart the server"
+
+		log.ErrorContext(ctx, message, "error", failed.Content)
+	}
+
+	failed.Report(ctx, faults.LogReporter{Log: log})
 }
 
 // modelOptions say where the server takes model requests from local workloads, and the

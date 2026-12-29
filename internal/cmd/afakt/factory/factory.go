@@ -14,6 +14,7 @@ import (
 	serverv1 "go.tbhb.dev/afakt/api/server/v1"
 	"go.tbhb.dev/afakt/internal/cmdutil"
 	"go.tbhb.dev/afakt/internal/cmdutil/service"
+	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
@@ -58,7 +59,7 @@ type ServerSecrets interface {
 	// the sign-in, or "".
 	PrepareSecret(ctx context.Context, name, kind string, skipTool bool) (string, error)
 	CreateSecret(
-		ctx context.Context, name, kind string, value []byte, skipCheck bool,
+		ctx context.Context, name, kind string, value secret.Bytes, skipCheck bool,
 	) (Secret, error)
 }
 
@@ -88,7 +89,7 @@ type Prompter interface {
 	// Secret returns hidden input. After Ctrl+C or Ctrl+D, the error is a
 	// [cmdutil.CancelError], and after the end of ctx, its cause. Over 32 KiB, it has the
 	// code secret-too-large.
-	Secret(ctx context.Context, prompt string) ([]byte, error)
+	Secret(ctx context.Context, prompt string) (secret.Bytes, error)
 }
 
 // Factory holds dependencies for one invocation.

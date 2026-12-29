@@ -68,7 +68,7 @@ func wantCommand(harness, model, effort string) ([]string, domain.Outcome) {
 }
 
 // Safety: a valid launch starts one main process, which gets the prompt as its input and
-// nothing from the launch in its command but its model and effort.
+// only its model and effort in the command when it has no list.
 func TestRunnerArguments(t *testing.T) {
 	t.Parallel()
 
@@ -123,8 +123,10 @@ func TestRunnerArguments(t *testing.T) {
 
 const outLimit, errLimit = 256 << 10, 16 << 10
 
+const outputTooLarge = "output-too-large"
+
 // Safety: however much output comes in whatever pieces, the result keeps a prefix
-// of it, never changes a known exit status, and succeeds only when it's whole.
+// of it, never changes a known exit status, and fails for excess bytes only in the answer.
 //
 //nolint:funlen // The table of ends belongs beside the checks of each one.
 func TestRunnerCapture(t *testing.T) {
@@ -186,7 +188,7 @@ func TestRunnerCapture(t *testing.T) {
 
 		outcome, reason := end.outcome, end.reason
 		if truncated && end.code >= 0 {
-			outcome, reason = domain.Failed, "output-too-large"
+			outcome, reason = domain.Failed, outputTooLarge
 		}
 
 		if result.Outcome != outcome || result.Reason != reason {
@@ -201,6 +203,44 @@ func TestRunnerCapture(t *testing.T) {
 	})
 }
 
+// Claude can report many refusals. Only the length of the answer can fail the run.
+func TestClaudeOutputLimits(t *testing.T) {
+	t.Parallel()
+
+	for _, size := range []int{errLimit, errLimit + 1} {
+		for _, answer := range []int{outLimit, outLimit + 1} {
+			runner := agent.Runner{Run: func(
+				_ context.Context, _ workload.LocalOptions, _ *workload.BundleInfo, _ io.ReadSeeker,
+				_ []string, _ io.Reader, stdout, stderr io.Writer,
+			) (string, int, error) {
+				_, _ = io.WriteString(stderr, strings.Repeat("e", size))
+				_, _ = io.WriteString(stdout, strings.Repeat("a", answer))
+
+				return "id", 0, nil
+			}}
+			request := launch("go")
+			request.HarnessSettings.AllowedCommands = []domain.AllowedCommand{}
+			result := runner.Launch(t.Context(), request)
+			outcome, reason := domain.Succeeded, ""
+
+			if answer > outLimit {
+				outcome, reason = domain.Failed, outputTooLarge
+			}
+
+			if len(result.Stderr) != errLimit || result.Outcome != outcome ||
+				result.Reason != reason {
+				t.Errorf(
+					"answer %d, diagnostics %d: %s, %s",
+					answer,
+					size,
+					result.Outcome,
+					result.Reason,
+				)
+			}
+		}
+	}
+}
+
 func checkOutput(trial *rapid.T, result domain.Result, outputs [2][]byte) bool {
 	stdout, stderr := outputs[0], outputs[1]
 	wantStdout, wantStderr := stdout[:min(len(stdout), outLimit)], stderr[:min(len(stderr), errLimit)]
@@ -210,7 +250,7 @@ func checkOutput(trial *rapid.T, result domain.Result, outputs [2][]byte) bool {
 			len(result.Stdout), len(result.Stderr), len(stdout), len(stderr))
 	}
 
-	return len(stdout) > outLimit || len(stderr) > errLimit
+	return len(stdout) > outLimit
 }
 
 func writeChunks(trial *rapid.T, streams [2]io.Writer) [2][]byte {
