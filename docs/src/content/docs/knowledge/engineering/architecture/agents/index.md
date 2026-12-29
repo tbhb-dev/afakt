@@ -42,7 +42,7 @@ The agents layer uses these parts of workloads:
 - **A place on a worker.** The [scheduler](../workloads/scheduling.md) of the workloads layer chooses it. The agents layer passes on what the workload needs, and never names a worker.
 - **A hold,** so that no workload runs before the agents layer has recorded [its agent](execution.md#from-the-agent-to-the-result).
 
-From workspaces, it uses a workspace made from one commit of a repository, the workspace's patch, and its archive of `/output` at the end of a workload. What becomes of the patch belongs to the agents layer.
+From workspaces, it uses a workspace, which starts from one commit of a repository or has [no repository](../workspaces/contents.md#a-workspace-without-a-repository). At the end of a workload, it gets the archive of `/output`, and the workspace's patch or the archive of its files. What becomes of them belongs to the agents layer.
 
 | Access to models | Why |
 | --- | --- |

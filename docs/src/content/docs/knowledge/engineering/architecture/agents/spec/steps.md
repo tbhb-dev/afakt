@@ -27,10 +27,11 @@ Each step is one or more pull requests of at most 400 added lines of code. The f
 | 3 | `allowed_commands` for headless Claude Code and Codex. Trials 1 and 2 are its tests | Steps 1 and 2 |
 | 4 | `POST /agents`, stop, the lists of launches, the tables for agents and launches, the states, [the result](fields.md#the-result), and the embedded `workload`. The old routes go | It's the last part of [the split](../../workloads/scheduling.md#the-split). The step after that brings `worker_selector` and drops `worker` |
 | 5 | `files` of a workload. `instructions`, `denied_tools`, and `repository_settings` for headless Claude Code and Codex, and the Codex allowlist for Model Context Protocol (MCP) servers. Claude Code's JSON moves into files, Codex loses `--ignore-user-config`, and the tests of step 3 run again, because that changes what Codex loads | Step 4, and trials 3 to 5 |
-| 6 | The change of the workspace in the result, as a patch against the start commit. From here on, builds can run | Step 4 |
+| 6 | The change of the workspace in the result, as a patch against the start commit. From here on, builds can run. It's the last pull request of [the first part of workspaces](../../workspaces/index.md#the-first-part) | Step 4, and the patch in the workloads layer |
 | 7 | `instructions` for headless `agy`. Its adapter with `model` and `effort` is on `main`, and [trial 6](#trials) has run | Step 5 |
 | 8 | `mode: acp` for the Agent Client Protocol (ACP), and then the default. The settings that the trials for ACP show | The ACP design of [agent execution](../execution.md#sessions-and-agent-start) |
 | 9 | [More than one launch for an agent](later-launches.md) | A workspace that a new workload can take over |
+| 10 | The files of a workspace without a repository in the result, as an archive. It comes [after the first part of workspaces](../../workspaces/index.md#after-the-first-part) | Step 6, and the archive in the workloads layer |
 
 `mcp_servers` with names comes with the gateway.
 

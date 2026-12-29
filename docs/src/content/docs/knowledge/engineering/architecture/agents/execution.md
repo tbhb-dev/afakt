@@ -131,7 +131,7 @@ For the start of a launch, [Temporal doesn't acknowledge an agent launch](../../
 
 ### Launches in the server's database
 
-![Callers create an agent through the API server, which stores the agent with its first launch and starts the agent dispatcher. A workflow does the same with a call. The dispatcher gets a workspace from the workspaces layer. Then it starts a workload on hold and records which workload belongs to the launch. After that, it releases the hold. The workloads layer finds a worker and runs the harness as the main process. When that ends, the dispatcher reads the output and stores the result. The guest's model and tool requests go to the server.](./launch-planned.d2)
+![Callers create an agent through the API server, which stores the agent with its first launch and starts the agent dispatcher. A workflow does the same with a call. The dispatcher gets a workspace, with or without a repository, from the workspaces layer. Then it starts a workload on hold and records which workload belongs to the launch. After that, it releases the hold. The workloads layer finds a worker and runs the harness as the main process. When that ends, the dispatcher reads the output and stores the result. The guest's model and tool requests go to the server.](./launch-planned.d2)
 
 **Callers create an agent, and never a launch.** An agent lasts, and a launch is one run of it. `POST /agents` takes the [agent spec](../../../terms/agent-spec.md). afakt creates the agent and, in the same transaction, its first launch. It creates each later one too:
 
@@ -210,11 +210,11 @@ Compared with the request on `main`, `worker` goes and `image_digest` becomes th
 
 1. **Create.** The API server checks the spec. For a wrong field, an unknown profile, or needs that [no worker could ever meet](../workloads/scheduling.md#a-spec-that-fits-nowhere), it answers with an error and doesn't create anything. Otherwise, it stores the prompt and the inputs in the object store. Then it commits the agent and its first launch in the state `queued`, and starts the [agent dispatcher](../../../terms/agent-dispatcher.md), workflow ID `agent-launch/<id>`.
 2. **Check.** The agent dispatcher checks the work key, the caller's name for the work, and that the model account isn't blocked. A project allows one live launch for each work key. A second one ends as `refused` with the reason `twin`. If the account is at its limit, the launch [waits](#an-account-at-its-limit).
-3. **Prepare.** It gets a workspace from the workspaces layer, if the work has a repository. Then it writes the workload's spec, with the harness's command, the LLM profile, and the prompt as the input. The launch's `time_limit` becomes `active_deadline`.
+3. **Prepare.** It gets a workspace from the workspaces layer. If the work has a repository, the workspace starts from one of its commits. Then it writes the workload's spec, with the harness's command, the LLM profile, and the prompt as the input. The launch's `time_limit` becomes `active_deadline`.
 4. **Bind.** It [starts the workload on hold](../workloads/launchers.md#a-hold), and then [binds the launch](#the-binding) to it. It calls `Release` only after that. Otherwise, a model request could arrive before the server knows its agent.
 5. **Wait.** The [workload dispatcher](../../../terms/workload-dispatcher.md) finds a worker for the workload. Meanwhile, the launch shows as `queued`, with the workload's reason. The agent dispatcher waits in `WaitRunning` until the harness runs, and changes the launch to `running`. A launch over ACP then gets its [session owner](#sessions-and-agent-start). After that, the dispatcher waits for the end. If the start ends before the harness ran, for example because the guest doesn't boot, the launch is never `running`. The dispatcher goes straight on to the next step, and the launch ends with that reason.
 6. **Collect.** After the workload's end, the harness's adapter reads the stored output. The agents layer checks the declared drafts and records whether the workspace changed. It ends the launch's access to the gateway. Then it stores the result, with one outcome: `succeeded`, `failed`, `cancelled`, `timed-out`, `lost`, or `refused`.
-7. **Read.** The caller reads the result, the diff, and the drafts. afakt applies the workspace's patch to its own copy of the repository at the start commit, and makes any signed commit there, outside the guest.
+7. **Read.** The caller reads the result, the diff, and the drafts. afakt applies the workspace's patch to its own copy of the repository at the start commit, and makes any signed commit there, outside the guest. Without a repository, the caller reads the [archive of the files](../workspaces/contents.md#the-archive-of-the-files) instead of a diff, and afakt doesn't make a commit.
 
 If something shows only after the creation, the launch ends as `refused`. Examples are a twin, or a removal of the last worker that fitted. The agent stays, and its launch has the reason.
 
@@ -316,7 +316,7 @@ again, err := agent.Send(ctx, "fix", PromptRef(findings))
 - **An activity makes the prompt,** for example from an issue and its comments. It stores the text itself, and returns a reference with the size and the digest.
 - **A template has a name,** and the workflow passes only its short values, such as the number of an issue. The agents layer fills it in when it creates the launch.
 
-The result has the IDs of the agent and the launch, and the outcome with its reason. It refers to the patch and the drafts. The calling workflow has an activity check a draft before it uses it.
+The result has the IDs of the agent and the launch, and the outcome with its reason. It refers to the patch or the archive of the files, and to the drafts. The calling workflow has an activity check a draft before it uses it.
 
 **The same call never creates two agents.** The key of the creation comes from the calling workflow, the run of that workflow, and the name of the step. If Temporal repeats something after a restart, it finds the agent that's already there. A work key covers the other case, in which two callers want the same work.
 
@@ -346,7 +346,7 @@ One long activity could also start the agent and wait for it. But the agent disp
 
 On `main`, a launch can already start in one commit of a repository on the server's computer. The worker gets it from the server, and the workload checks it out. [Workspace contents](../workspaces/contents.md) has the details.
 
-In the plan, the agents layer first gets a workspace from the workspaces layer, made from one commit of the repository. Then it requests a workload with that workspace, and records the workspace's ID with the launch. Nothing in a workspace's record points back. Each launch has the time limit of its agent, unless the agent profile has a lower one (proposed).
+In the plan, the agents layer first gets a workspace from the workspaces layer. It's made from one commit of the repository, or has no repository. Then it requests a workload with that workspace, and records the workspace's ID with the launch. Nothing in a workspace's record points back. Each launch has the time limit of its agent, unless the agent profile has a lower one (proposed).
 
 These steps are the same for an agent that works on one task alone, and for one that a client controls through the Agent Client Protocol:
 
@@ -354,7 +354,7 @@ These steps are the same for an agent that works on one task alone, and for one 
 2. A worker gets a reservation for it and downloads what's missing. Then it claims the workload, and the virtual machine boots.
 3. The workload writes `/input` and `/context` from the files that its start refers to (proposed).
 4. It creates the main container with the command, the user, the variables, and the port list from its spec, and starts it.
-5. When the program ends, the workload sends its output to the host, and is `exited`. The workspace's patch and its archive of `/output` go to the host too. The agents layer puts the archive into the launch's result.
+5. When the program ends, the workload sends its output to the host, and is `exited`. The host also gets the workspace's archive of `/output`. With it comes the patch, or the archive of the files if there's no repository. The agents layer puts both into the launch's result.
 
 #### The run's folders
 
@@ -387,8 +387,8 @@ An agent gets material in two folders and leaves drafts in a third. Their names 
 | Part | Side |
 | --- | --- |
 | The mounts, `writeRunFiles`, ownership, and modes | Workloads. They know folders, and not what's in them |
-| `/output` on the workspace's disk, its archive at the end of a workload, and the patch | Workspaces |
-| What goes into `/input` and `/context`, when to write them, the limits, the checks of declared drafts, the copy in the result, and what becomes of the patch | Agents |
+| `/output` on the workspace's disk, its archive at the end of a workload, the patch, and the archive of the files without a repository | Workspaces |
+| What goes into `/input` and `/context`, when to write them, the limits, the checks of declared drafts, the copy in the result, and what becomes of the patch or the archive of the files | Agents |
 
 On `main`, every container gets `/result`, and none of the three. `internal/guest/runtime/container_linux.go` binds `/work/result` to `/result`, and `internal/guest/runtime/workload_linux.go` lets Landlock allow writes there. `internal/guest/pid1/init_linux.go` makes `/work/result` as root with mode `0750`, and gives only the workspace to the run user. The run user can't write to `/result`. The Landlock rules in `internal/guest/launch/landlock_linux.go` already name `/output`, `/input`, and `/context`.
 
