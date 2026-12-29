@@ -25,6 +25,8 @@ func TestRefusalLines(t *testing.T) {
 	// What happens to a report, where "" is one that works.
 	outcomes := map[string]error{"": nil, "taken": worker.ErrNameInUse, "down": io.ErrClosedPipe}
 
+	var nothing worker.Answer
+
 	rapid.Check(t, func(trial *rapid.T) {
 		var logs bytes.Buffer
 
@@ -51,6 +53,7 @@ func TestRefusalLines(t *testing.T) {
 				log,
 				httptest.NewRecorder(),
 				identifier,
+				nothing,
 				outcomes[code],
 			)
 
