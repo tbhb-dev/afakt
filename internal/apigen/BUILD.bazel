@@ -19,7 +19,12 @@ go_library(
 
 go_test(
     name = "apigen_test",
-    srcs = ["apigen_test.go"],
+    srcs = [
+        "apigen_test.go",
+        "paths_test.go",
+    ],
+    # A failure then prints its seed, and no file that ends with the sandbox.
+    args = ["-rapid.nofailfile"],
     data = glob(["testdata/*.json"]) + [
         ":enum_names",
         "//api:lint.json",
@@ -28,6 +33,7 @@ go_test(
     deps = [
         ":apigen",
         "//vendor/github.com/google/jsonschema-go/jsonschema",
+        "//vendor/pgregory.net/rapid",
     ],
 )
 

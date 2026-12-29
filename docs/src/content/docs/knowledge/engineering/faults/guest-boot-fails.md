@@ -39,7 +39,7 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/adapter/supervisor/guesttest/guest_test.go#TestSlowClock"
     shows: stand-in
-  - test: "internal/adapter/outbound/vz/boottest/boot_test.go#TestWrongCertificate"
+  - test: "internal/adapter/outbound/vz/boottest/boot_test.go#TestBoot"
     shows: real-guest
   - test: "internal/adapter/outbound/vz/boottest/boot_test.go#TestScratchWithData"
     shows: real-guest

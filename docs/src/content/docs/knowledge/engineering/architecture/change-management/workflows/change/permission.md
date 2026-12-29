@@ -26,14 +26,15 @@ This page says what a change needs before the [change workflow](index.md) starts
 | --- | --- |
 | A step spends money or alters what somebody may do or decide, or it deletes something that nobody can bring back. If nobody knows, that counts as well | A verdict, and then the operator's yes |
 | The version says [`stay`](../attempt/going-back.md#after-a-halfway-attempt) (proposed) | A verdict |
+| An agent [without the right to request changes](../../../work-management/agents.md#rights-of-each-kind) wrote the change (proposed) | A verdict |
 | Every target is disposable | Nothing |
-| It follows a routine procedure | Nothing, or a verdict if an agent [without the right to request changes](../../../work-management/agents.md#rights-of-each-kind) wrote the change |
+| It follows a routine procedure | Nothing |
 | None of these | A verdict |
 
 - **The facts come from a program and not from the author** (proposed). An integration has a list of the operations that it can do. Each entry says which of these facts are true for it. If a step has an operation without an entry, nobody knows, and the operator decides. An entry for it gets in through a pull.
 - **A target without an integration has no such list,** so its steps are always up to the operator.
 - **`stay` needs a verdict, also for a disposable environment.** It ends a change that's `halfway`, and a reviewer has to say whether its checks show that nothing breaks.
-- **A yes to a procedure covers how something happens,** and not whether it should. If the agent behind a routine change has no right to request one, a reviewer looks at it (proposed). The idea could come from a text that this agent has read.
+- **Neither a routine procedure nor a disposable target says whether a change should happen.** If the agent behind it has no right to request changes, a reviewer looks first. The idea could come from a text that this agent has read.
 - **Neither the agent nor the reviewer can lower the row.** Anybody can ask for a review or a question that the steps don't need.
 
 ## Conditions for the start
@@ -43,7 +44,7 @@ This page says what a change needs before the [change workflow](index.md) starts
 1. The change is `open`. No pause covers it, and afakt isn't in [safe mode](../../../fdir/responses.md#safe-mode).
 2. This version is the newest one, and the permission that it needs is there. For that, the activity works out again who has to decide.
 3. Each blocker is over.
-4. None of the targets has a [hold](../../environments.md#holds) that counts for this change. An attempt that goes on from a `halfway` one doesn't wait for holds. For merged configuration files, a hold [counts only if it began before the merge](../targets.md#pulls-with-configuration-files).
+4. None of the targets has a [hold](../../environments.md#holds) that counts for this change. The hold of an incident counts for its own change too, until the incident workflow [has saved the logs](../../../incident-management/workflows/incident/steps.md#evidence-before-a-step). An attempt that goes on from a `halfway` one doesn't wait for holds. For merged configuration files, a hold [counts only if it began before the merge](../targets.md#pulls-with-configuration-files).
 5. Each target is free, or this change has it already from a `halfway` attempt or from a merge. Otherwise, only the [exceptions beside a `halfway` attempt](../targets.md#who-has-a-target) can start, and a change for an incident where [a pull or a merged change](../targets.md#pulls-with-configuration-files) gives the target up. It's also [this change's turn](../../environments.md#changes-to-the-same-target).
 6. Nobody has altered the targets through afakt since the read. For a target without an integration, that means since the [observation](../targets.md#targets-that-afakt-cant-read), which has to be new enough.
 
@@ -57,7 +58,7 @@ As long as a condition is missing, the change stays `ready`. Once a target is fr
 
 ## Targets of a version
 
-After a `halfway` attempt, a version can't leave out any target that nobody has looked after yet. `CheckSteps` compares its targets with the records:
+While a `halfway` attempt still has targets, a version can't leave out any that nobody has looked after yet. `CheckSteps` compares its targets with the records:
 
 | The version says | It has to cover |
 | --- | --- |

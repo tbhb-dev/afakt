@@ -28,7 +28,7 @@ Sometimes, neither code nor a target has to change, but a person has to do somet
 
 ## Verification
 
-Only a real result counts. For code, that's what has merged, and for a change, it's [the target itself](../../../change-management/changes.md#work-items-of-a-change) after the last change of the item. For each criterion without a current verification, the workflow looks for a check that already answers it, and creates an agent for `verify` if there's none.
+Only a real result counts. For code, that's what has merged, and for a change, it's [the target itself](../../../change-management/changes.md#work-items-of-a-change) after the last change of the item. If a criterion is about [a release or an environment](../../../release-management/releases.md#work-items-and-releases), it waits in `verifying` until a release with the item's merged pulls is out or runs there. For each criterion without a current verification, the workflow looks for a check that already answers it, and creates an agent for `verify` if there's none.
 
 - **A missing result never leads to another build.** The agent that left it out completes it. If somebody has deleted that agent, a new one verifies the criterion.
 - **A failed one leads to a build,** with the commit, the evidence, and the criterion as its inputs. The [maker](../build/maker.md#the-maker) of the first build gets it. If the item has changes, it goes back to `planning` instead, because the plan has to say whether a pull or a change is missing.

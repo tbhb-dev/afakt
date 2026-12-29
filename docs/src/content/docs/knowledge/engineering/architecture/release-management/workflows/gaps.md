@@ -38,8 +38,6 @@ The workflows need more than the [release model](../index.md) has today. Each is
 
 | Gap | Proposal |
 | --- | --- |
-| Who gets a pull judged that [merged without its verdict](release/build-and-notes.md#proof-for-the-commits)? | The [pull workflow](../../work-management/workflows/pull/index.md), because it's the only starter of reviews for a head. It opens that review before it ends, and a finding that blocks becomes a `defect` |
-| What does the [reviewer of a release](../../work-management/workflows/review/reviewers.md#inputs-for-the-reviewer) get? | The version and the one before it, the notes, the pulls with their work items, and for a library, the comparison of its interface |
 | How does the release workflow learn that a check passed in an environment? | The work service sends a wake to each release that waits for it, as for any other [wait](../../work-management/waiting.md) |
 | Which kinds of wait are missing? | The review by a store, with a limit of 7 days, and the turn at a destination, with 1 hour |
 | Which [function](../../fdir/responses.md#restrictions) does the permit for a write belong to? | A new one, `publish`. It needs the records and the credentials. A withdrawal has its own, `withdraw`, so a restriction on publishing [doesn't hold it back](publication/conditions.md#conditions-for-a-withdrawal) |

@@ -144,9 +144,14 @@ genrule(
     cmd = "if [ -n '$(SRCS)' ]; then cp '$(SRCS)' $@; else printf 'null\\n' > $@; fi",
 )
 
-SITE = glob(
+# What has types: components, scripts, configuration and schemas. astro checks
+# no page's own code, so the check needs neither the pages nor their records.
+TYPED = glob(
     ["src/**"],
-    exclude = ["src/content/docs/**/_sidebar.yaml"],
+    exclude = [
+        "src/**/*.yaml",
+        "src/content/docs/**",
+    ],
 ) + glob(
     # The jobs that publish the site write page-dates.json with page-dates.mjs.
     ["page-dates.json"],
@@ -154,8 +159,6 @@ SITE = glob(
 ) + [
     "astro.config.mjs",
     "package.json",
-    "public/_headers",
-    "public/favicon.svg",
     # previews-build.yml builds the site for a change to these, and so checks a confirmation.
     "rule-changes.mjs",
     "rules-confirmed.json",
@@ -163,6 +166,17 @@ SITE = glob(
     ":rule_changes",
     ":schema",
     ":sidebar_configs",
+]
+
+SITE = TYPED + glob(
+    [
+        "src/**/*.yaml",
+        "src/content/docs/**",
+    ],
+    exclude = ["src/content/docs/**/_sidebar.yaml"],
+) + [
+    "public/_headers",
+    "public/favicon.svg",
     "//docs/src/content/docs/knowledge/engineering/architecture:pages",
     "//docs/src/content/docs/knowledge/design:pages",
     "//docs/src/content/docs/knowledge/engineering/security:pages",
@@ -183,9 +197,7 @@ astro_build(
 astro_check_test(
     name = "check_test",
     size = "medium",
-    # It checks every page, and other long tests can run beside it.
-    timeout = "long",
-    srcs = SITE,
+    srcs = TYPED,
     node_modules = ":node_modules",
     strip_prefix = "docs",
 )

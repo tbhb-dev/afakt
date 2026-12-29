@@ -44,7 +44,7 @@ These pages have the rest:
 | `planning` | The agent for `plan` writes a version of the plan |
 | `checking-plan` | A review judges that version |
 | `delivering` | Builds run, or pulls, changes, or children are open |
-| `verifying` | Programs and new agents for `verify` look at the merged result, the targets of the changes, or [what a person did](verification.md#a-persons-action) |
+| `verifying` | Programs and new agents for `verify` look at the merged result, the release with it, the targets of the changes, or [what a person did](verification.md#a-persons-action) |
 | `asking` | The work waits for the answer to a [question](../question/index.md). It isn't in the diagram, because each state can lead there and back. That's also where the item is while [a person acts](verification.md#a-persons-action) |
 
 The diagram also leaves out `dropped` and the way back to `checking` after a change to the item. Both can follow any state.

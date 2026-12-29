@@ -42,10 +42,10 @@ A pull can contain [configuration files](../../../change-management/environments
 | The merged pull | What `StoreRecord` does |
 | --- | --- |
 | Belongs to an attempt, as a step or as part of a way back | Records only the merge. The change is there already, and a second one would be about the same step |
-| Doesn't belong to an attempt, whoever opened it | Records the merge, and writes an `open` change in the same transaction. Its only step is to apply that commit |
+| Doesn't belong to an attempt, whoever opened it | Records the merge, and writes an `open` change in the same transaction. Its only step is to apply that commit. The change also gets the pull's targets, its verdict, and the operator's yes, if the pull has them |
 | Has no configuration files | Records the merge |
 
-- **The link between an attempt and its pull decides.** If the attempt hasn't stored it yet, Read looks at the source branch, whose name contains the attempt's ID (proposed). That counts only for a pull by afakt's own account from the same repository, because others can copy a name.
+- **The attempt's record decides.** It has the repository and the source branch of each pull [before the forge gets the pull](../../../change-management/workflows/targets.md#pulls-with-configuration-files), and the branch's name contains the attempt's ID (proposed). Read compares both. That counts only for a pull by afakt's own account from the same repository, because others can copy a name.
 - **An attempt that's over still has its pulls.** A late merge of one doesn't lead to a second change either.
 - **The merge is the cause of the change.** Before Read writes one, it looks for a change with that cause. A second read, or one after a lost webhook, finds it.
 - **Read doesn't judge or start anything.** The work service sees the open change and does what comes next. In safe mode, nothing starts before the end of it.
@@ -58,7 +58,7 @@ A pull can contain [configuration files](../../../change-management/environments
 | --- | --- | --- |
 | Another title or text for an issue | The item gets a new version | The issue gets the old text back |
 | Closing an issue as finished | The item becomes `done` if [its conditions](../../../work-management/work-items.md#conditions-for-done) hold. If not, the issue opens again, with a comment that says what's missing | The issue opens again |
-| Closing an issue as not planned | afakt drops the item, unless it still has an open child or pull | The issue opens again |
+| Closing an issue as not planned | afakt [drops the item](../../../work-management/work-items.md#parents-and-children) with that reason, unless it still has an open child, pull, or change. In that case, the issue opens again, with a comment that names them | The issue opens again |
 | Opening an issue again | The item opens again too | The issue closes again |
 | A comment on a question's issue | It becomes an answer, if [the right person](#approvals) wrote it | Only a comment, without an effect |
 | A review of a pull | Its verdict counts | afakt shows the verdict and doesn't count it |

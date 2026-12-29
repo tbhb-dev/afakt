@@ -24,14 +24,14 @@ The [common rules](../common-rules.md#pauses-stops-and-cancellation) apply. The 
 
 - **A pause** takes back afakt's check, and takes the pull out of the queue. That merge ends as `withdrawn`. After the pause, the workflow works out the conditions again and switches automatic merging on, if the forge has dropped it. A [pull of an attempt](index.md#pulls-of-an-attempt) goes on during a pause.
 - **A stop of everything** has to do the same for each open pull, and not only for those in the queue. Suppose that an approved pull still waits for a slow check. It would otherwise merge in the middle of the stop. If the forge is down, the command can't promise anything, so it lists these pulls and tries until it works.
-- **A cancellation** is rare here, because only the end of the pull stops the work. Its review and its fix then end too.
-- **After a failure of the workflow,** the forge still has the last value of the check. If a condition changes in that time, the next run takes the check back.
+- **A cancellation** is rare here, because only the end of the pull stops the work. Its review and its fix then end too, except for the review of a pull that merged without an approval.
+- **After a failure of the workflow,** the forge still has the last value of the check. If a condition changes in that time, the next run takes the check back. The look at everything open also starts a run for a merged pull that still lacks its verdict, or the `defect` from it.
 
 ## Faults
 
 | Fault | Effect | What shows it | Response | Score |
 | --- | --- | --- | --- | --- |
-| afakt's check still passes after an approval stopped counting | Code without an approval merges | `CompareMerge` after the merge | Tell the operator, and [record what was missing](../../pulls.md#merges) | 3 × 2 = 6, critical |
+| afakt's check still passes after an approval stopped counting | Code without an approval merges | `CompareMerge` after the merge | Tell the operator, [record what was missing](../../pulls.md#merges), and [have the merged head reviewed](index.md#moves) | 3 × 2 = 6, critical |
 | The forge doesn't answer during a stop or a pause | A pull merges that the operator wanted to hold | The open `LeaveQueue` or `ReportCheck` | Show the pull to the operator, and try until it works | 3 × 2 = 6, critical |
 | The branch rules don't require afakt's check | Every pull merges without a review | A comparison of the rules when a repository joins the project, and once a day | Leave automatic merging off in that repository, and ask the operator to correct the rules | 3 × 2 = 6, critical |
 | A check never reports | The pull waits | The check is still `expected` after an hour | Have it repeated once, and then tell somebody | 1 × 3 = 3 |

@@ -104,6 +104,6 @@ An attempt doesn't count as failed if somebody stopped it, if [a known fault](..
 ## Open questions
 
 1. **Does the operator's yes cover a second attempt?** The proposal is no, once a step that's up to them has begun. Before that, the same yes still counts.
-2. **Does a routine change from any agent need a reviewer?** The proposal is yes, unless its kind of work has the right to request changes. The price is the time of one review for each.
+2. **Does a change from any agent need a reviewer, even if it's routine or its targets are disposable?** The proposal is yes, unless its kind of work has the right to request changes. The price is the time of one review for each.
 3. **Who may mark an environment as disposable?** The proposal is only the operator, because nobody has to agree to a change there afterward.
 4. **Is it enough that an agent says the same version can run again?** The proposal is yes. The version has its permission already, and the third failure leads to a question.
