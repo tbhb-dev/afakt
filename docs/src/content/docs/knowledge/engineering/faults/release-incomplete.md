@@ -40,7 +40,7 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | [afakt](../../../../../systems/afakt.yaml) | Fail | 2 | 2 | 4 | Reproduced | Stand in |
 
-The programs of a release share one folder. `afakt` starts `afakt-server`, `afakt-worker` and, on a Mac or Linux, `afakt-workload` from there. A worker with a name needs `afakt-workload` too, because it runs agents.
+The programs of a release share one folder. `afakt` starts `afakt-server`, `afakt-worker` and, on a Mac or Linux, `afakt-workload` from there. A worker with a name on a Mac needs `afakt-workload` too, because it runs agents.
 
 ## Effect
 

@@ -14,7 +14,7 @@ caller -> server: create an agent with a spec
 server -> server: check, store the agent and its first launch
 server -> dispatcher: start for this launch
 dispatcher -> dispatcher: check work key and account
-dispatcher -> workspaces: a workspace from a commit
+dispatcher -> workspaces: a workspace, with or without a repository
 dispatcher -> workloads: start a workload on hold
 dispatcher -> server: bind the launch, unless it's stopped
 dispatcher -> workloads: release the hold

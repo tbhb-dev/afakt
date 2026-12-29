@@ -12,6 +12,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
 	"go.tbhb.dev/afakt/internal/adapter/inbound/temporalworker"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/hostresources"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/serverapi"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/workeridentity"
 	"go.tbhb.dev/afakt/internal/app/agent"
@@ -19,6 +20,7 @@ import (
 	app "go.tbhb.dev/afakt/internal/app/workload"
 	"go.tbhb.dev/afakt/internal/bootstrap/localworkload"
 	"go.tbhb.dev/afakt/internal/config"
+	"go.tbhb.dev/afakt/internal/domain/worker"
 	programs "go.tbhb.dev/afakt/internal/driver/programs/host"
 	"go.tbhb.dev/afakt/internal/workflow/activities"
 )
@@ -62,44 +64,36 @@ func run(
 			func(ctx context.Context) error {
 				health := func() error { return httpapi.Serve(ctx, own, cfg.Port) }
 
-				startup := workerreport.Startup{
+				var reserve worker.Resources
+
+				reserve.CPUs, reserve.MemoryBytes = cfg.Worker.ReservedCPUs, cfg.Worker.ReservedBytes
+				reporter := workerreport.Reporter{
 					Name: cfg.WorkerName, Version: cfg.Version, Platform: platform,
-					Post: link(ctx, lookup).Report,
+					Reserve: reserve, Open: open,
+					Host: hostresources.Host{}, Sender: link(ctx, lookup),
 				}
 
-				return serve(ctx, own, open, startup, health)
+				return serve(ctx, own, reporter, health)
 			})
 	}
 }
 
-// serve finishes the identity check and report before Temporal stops its poller.
+// serve reports beside the health check, and waits for the last report before
+// Temporal stops its poller.
 func serve(
-	ctx context.Context, log *slog.Logger, open workerreport.Open,
-	startup workerreport.Startup, health func() error,
+	ctx context.Context, log *slog.Logger, reporter workerreport.Reporter, health func() error,
 ) error {
-	check, cancel := context.WithCancel(ctx)
+	reporting, cancel := context.WithCancel(ctx)
 
-	var (
-		identity *workerreport.Identity
-		group    sync.WaitGroup
-	)
+	var group sync.WaitGroup
 
-	group.Go(func() {
-		identity = workerreport.Acquire(check, log, open)
-		if identity != nil {
-			startup.Send(check, log, identity)
-		}
-	})
+	group.Go(func() { reporter.Run(reporting, log) })
 
 	err := health()
 
 	cancel()
 
 	group.Wait()
-
-	if identity != nil {
-		_ = identity.Close()
-	}
 
 	return err
 }

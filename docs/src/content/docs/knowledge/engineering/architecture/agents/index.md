@@ -42,7 +42,7 @@ The agents layer uses these parts of workloads:
 - **A place on a worker.** The [scheduler](../workloads/scheduling.md) of the workloads layer chooses it. The agents layer passes on what the workload needs, and never names a worker.
 - **A hold,** so that no workload runs before the agents layer has recorded [its agent](execution.md#from-the-agent-to-the-result).
 
-From workspaces, it uses a workspace made from one commit of a repository, the workspace's patch, and its archive of `/output` at the end of a workload. What becomes of the patch belongs to the agents layer.
+From workspaces, it uses a workspace, which starts from one commit of a repository or has [no repository](../workspaces/contents.md#a-workspace-without-a-repository). At the end of a workload, it gets the archive of `/output`, and the workspace's patch or the archive of its files. What becomes of them belongs to the agents layer.
 
 | Access to models | Why |
 | --- | --- |
@@ -81,7 +81,7 @@ These places mix agents with workloads. Each row says which side the thing belon
 | Place | What it has | Side | Proposal |
 | --- | --- | --- | --- |
 | `internal/workflow`, `temporalworker`, `temporalserver/agent.go`, `httpapi/agent.go` | The workflow, the worker's queue, and the routes | Both | The agent dispatcher and the routes stay here, and run in the server. The worker and its queue go to workloads. [Who does what](execution.md#who-does-what) has each part |
-| `ValidWorkerName`, `CheckWorkerPlatform`, `ErrWorkerPlatform`, `ErrNotStarted`, the worker's slot, `LocalOptions.Worker` | The placement and start of a workload. Settings, the workload service, and the provider use them | Workloads | They stay there, and the [scheduler](../workloads/scheduling.md) replaces the slot and the name in a launch. `CheckWorkerPlatform` and its error go |
+| `ValidWorkerName`, `CheckWorkerPlatform`, `ErrWorkerPlatform`, `ErrWorkerNoLaunches`, `ErrNotStarted`, the worker's slot, `LocalOptions.Worker` | The placement and start of a workload. Settings, the workload service, and the provider use them | Workloads | They stay there, and the [scheduler](../workloads/scheduling.md) replaces the slot and the name in a launch. `CheckWorkerPlatform` and its errors go |
 | `LocalOptions.LLMProfile`, `AllowModel` in the supervisor | Access to models | Workloads | Unchanged. For a launch, the agents layer requests a workload with the right LLM profile |
 | Migrations `0005` and `0006`: `workloads.type` allows `agent`, and `workload_execs.agent_launch_id` | Words for agents in two tables that no code used | Agents | None left. Migration `0019` drops both tables, and the files that created them stay. A launch points to its workload |
 | `secret_audit_events.launch_id` | The launch of a use of a secret. Only `GrantModelRequests` sets it, and only tests call that. A check ties it to the purpose `model-requests` | Agents | The column, that function, and the check go in a change of their own. The column comes back when the server's join fills it |
@@ -131,7 +131,7 @@ It doesn't need these kinds of new records:
 
 The design departs from these readings of the ruling that fixes an agent's rights when afakt creates it. The readings aren't the operator's own words.
 
-- **A new launch always gets a new boot.** The reading lets the same agent launch again in the same boot. Here, the launch is the workload's main process, and the virtual machine ends with its one session. A later launch of the same agent starts the same workload again, in a new boot. The ruling's own words allow a new launch in the same workload, and that still holds. See [One principal for each boot](identity.md#one-principal-for-each-boot).
+- **A new launch always gets a new boot.** The reading lets the same agent launch again in the same boot. Here, the launch is the workload's main process, and the virtual machine ends with its one session. A later launch of the same agent, with the same LLM profile, user, and security level, starts the same workload again in a new boot, until the workspace becomes `suspended`. The ruling's own words allow a new launch in the same workload, and that still holds. See [One principal for each boot](identity.md#one-principal-for-each-boot).
 - **The server fixes the principal of a boot, and not the host.** The reading has the host fix it at the boot. Here, the host starts a virtual machine without knowing the agent, and only numbers its boots. The server's records bind the launch to the workload before the boot, and the boot's first stream ties the boot to that launch. See [One principal for each boot](identity.md#one-principal-for-each-boot).
 
 The run's folders keep the names and the number of the ruling on `/output` and `/input`, which is open again for this design. See [The run's folders](execution.md#the-runs-folders).

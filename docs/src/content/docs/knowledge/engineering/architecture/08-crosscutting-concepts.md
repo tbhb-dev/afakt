@@ -35,7 +35,7 @@ Independent adapters never import each other. When one adapter needs another's w
 | Database | Fenced and queryable state: agents, launches, sessions, workloads, workspaces, secrets metadata, alarms, idempotency keys, and the outbox. Also the [audit log](audit/index.md). |
 | Temporal | Timers and turn order. |
 | JetStream streams | Session transcripts and the event stream. |
-| JetStream object store | The server opens `AFAKT_CONTENT` for workload inputs, outputs, and end records. Workloads don't use it yet. It holds up to 512 MiB in files. Objects never expire, and a full bucket refuses new writes. The design also calls for prompts, artifacts, and session archives. |
+| JetStream object store | The server opens `AFAKT_CONTENT` for workload inputs, outputs, and end records. Workloads don't use it yet. It holds up to 512 MiB in files. Objects never expire, and a full bucket refuses new writes. The planned [archives of workspace files](workspaces/contents.md#the-archive-of-the-files) have up to 256 MiB each, and the limit grows for them. The design also calls for prompts, artifacts, and session archives. |
 | JetStream key-value store | The link registry. |
 | Open Container Initiative (OCI) artifacts | Disk bytes. The database records the digest of each, and a worker attaches a recorded digest, never a tag. |
 | Secret store | Secret values. |
@@ -79,7 +79,7 @@ Transcript appends also include the stream's expected last sequence and a messag
 
 - A mutating request may include an `Idempotency-Key`, which afakt keeps for 24 hours. It keeps the key that created an agent as long as the agent (proposed). A repeat returns the first result.
 - Resources have a `revision` behind their `ETag`. `PATCH`, `DELETE`, and verbs on spec-bearing resources need `If-Match`: a missing header returns 428, and a stale one returns `412 revision-mismatch`. `PATCH` takes JSON Patch.
-- The setup script, attach actions, and transcript appends are idempotent, and a failed fill starts again on empty disks, so retries are safe.
+- The setup script, attach actions, and transcript appends are idempotent, and a failed hydration starts again on empty disks, so retries are safe.
 
 ## Configuration
 

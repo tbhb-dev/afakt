@@ -1,0 +1,23 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mb11e0ycfeksx8qgpqhjjwaw
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: the supervisor doesn't get the whole patch within its limits of size and time
+  system: supervisor
+  shall: drop the whole patch, and record why
+x-afakt-reason: A cut patch can still apply, and leave out half of a change.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/trust-finished-work.yaml"
+x-afakt-verification:
+  too-large:
+    method: test
+    level: part
+    shows: After a change of 9 MiB, the workload's folder doesn't have a patch, and the record says that the patch exceeded the limit.
+  cut-off:
+    method: test
+    level: part
+    shows: After a guest stops halfway through the transfer, the folder doesn't have a patch, and the record says that it's missing.
