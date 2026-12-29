@@ -16,7 +16,7 @@ sidebar: {label: After approval, order: 7}
 
 # What changes after approval
 
-This RFC changes no architecture page, requirement, or term. These follow once it's approved. The manual describes `main`, so it changes with the code.
+This RFC doesn't change architecture pages, requirements, or terms. Those follow once the operator approves it. The manual describes `main`, and changes with the code.
 
 ## Architecture pages
 
@@ -24,31 +24,31 @@ All paths are under `engineering/architecture/`, with their diagrams.
 
 | Pages | What changes |
 | --- | --- |
-| `workloads/model.md`, `lifecycle.md` | Workload and instance, phases, counters, no types, no `start` or `stop` for people, a lease for each instance, `lost` for instances |
+| `workloads/model.md`, `lifecycle.md` | Workload and instance, phases, counters, a lease for each instance, and `lost` for instances. Workload types and `start` and `stop` for people go away |
 | `workloads/spec/index.md`, `fields.md`, `rules.md`, `templates.md` | `WorkloadSpec` without `type`, what a change of each field does, and workload defaults |
 | `workloads/spec/volumes.md`, `resources.md`, `container-filesystem.md`, `vm-disks.md` | Disks and root filesystems come back, and the home folder belongs to the workload |
 | `workloads/container-hardening.md`, `container-init.md`, `container-images.md`, `security-presets.md` | [The fresh mounts](security.md) and the refusals for restrictions |
 | `workloads/scheduling.md`, `launchers.md`, `workflows/` | An instance replaces the start row, and `StartAgain` and exclusive use change |
 | `workloads/supervision.md`, `vm-init.md`, `vm-control-api.md`, `identity.md`, `command-execution.md`, `network-credentials.md`, `network-ingress.md`, `containment.md`, `vm-images.md` | Instance numbers in place of lease generations, hydration modes, saving as one set, and refusals for a finished workload |
-| `workspaces/index.md`, `contents.md`, `suspend-and-resume.md`, `trust.md`, `lifecycle.d2` | [The table on storage](storage.md#what-changes-in-the-workspace-designs) |
+| `workspaces/index.md`, `contents.md`, `suspend-and-resume.md`, `trust.md`, `lifecycle.d2` | [The table on storage](storage.md#changes-to-the-workspace-designs) |
 | `agents/index.md`, `execution.md`, `identity.md` | Tasks and conversations, the workload's owner, one principal for each instance, and rights that can change |
 | `agents/spec/`, all pages | `AgentProfileSpec`, the routes, launches, and no later launches with `carry_over` |
 | `agents/workflows/agent-dispatcher.md` | Tasks and conversations, and continuations |
 | `05-building-block-view.md`, `06-runtime-view.md`, `08-crosscutting-concepts.md`, `09-architecture-decisions.md`, `10-quality-requirements.md`, `11-risks-and-technical-debt.md` | The words for workload states, launches, and fencing tokens, and the new risks |
 | `work-management/workflows/`, `audit/claims.md`, `alarms/faults-without-alarm.md` | Names of the routes, phases, and faults |
 
-The fault pages that name `start`, `stop`, suspend, resume, or a lost workload follow the pages above. So does the [minimal supervisor environment](../../engineering/security/controls/minimal-supervisor-environment.md) control, if it names those states.
+Fault pages with `start`, `stop`, suspend, resume, or a lost workload follow the pages above. The [minimal supervisor environment](../../engineering/security/controls/minimal-supervisor-environment.md) control may need the same words.
 
 ## Requirements
 
 | Requirement | What changes |
 | --- | --- |
-| `server/interrupted-turn` | The turn's message isn't sent again. A task may get one new message that says that it was interrupted |
+| `server/interrupted-turn` | afakt doesn't send the turn's message again. A task may get one new message about the interruption |
 | `server/later-launch-keeps-restrictions` | The profile in force, not the agent's spec |
 | `server/other-agent-new-workload` | Only another task or conversation, or a one-off workload, gets a new workload. User, level, and account need a new instance |
 | `server/suspend-unused-workspace` | An idle conversation's instance ends, and the server stores the disks |
 | `server/one-resume` | One open instance for each workload, and one holder for each workspace |
-| `server/delete-busy-workspace` | A delete is refused while a workload holds the workspace, or a copy is under way |
+| `server/delete-busy-workspace` | The server refuses a delete while a workload uses the workspace, or while a copy is under way |
 | `server/delete-workspace-key`, `server/keep-workspace-images` | The key of the disk, and images of free and held workspaces |
 | `server/request-without-launch`, `launch-of-a-stream` | The boot is an instance, and the case of `start --hold` goes |
 | `server/stop-all-work` | Ends instances |
@@ -64,12 +64,12 @@ The fault pages that name `start`, `stop`, suspend, resume, or a lost workload f
 | `command-line-tool/workload-commands/start-command/start-keeps-files`, `stop-workload` | Removed with `start` and `stop` |
 | `command-line-tool/workload-commands/stop-everything`, `view-command/view-end-reason`, `list-command/list-workloads` | Instances and phases |
 
-New requirements are needed for these:
+afakt needs new requirements for these:
 
 - Only the server creates an instance, and it refuses writes from an older one.
 - A workload with an owner refuses changes from anybody else.
 - The next instance has the root filesystem and each volume on a disk.
-- Two virtual machines never write to one disk.
+- A disk never has a second writer.
 - A task continues once after a crash, and a conversation waits.
 - Only the operator or the creator changes a conversation's profile, and grants no more than they have.
 
@@ -78,7 +78,7 @@ New requirements are needed for these:
 | Term | What changes |
 | --- | --- |
 | `workload`, `workspace` | New definitions |
-| `agent`, `agent-launch`, `agent-launch-continuation`, `agent-spec`, `agent-profile`, `agent-session` | Tasks and conversations, and a launch in one instance |
+| `agent`, `agent-launch`, `agent-launch-continuation`, `agent-spec`, `agent-profile`, and `agent-session` | Tasks and conversations, and a launch in one instance |
 | `launch-binding`, `fencing-token` | Instances |
 | `workspace-suspension`, `workspace-resume`, `auto-suspend-delay`, `hydration` | The workload's storage and an idle conversation |
 | `warm-pool`, `workload-runner`, `workload-dispatcher` | One instance |

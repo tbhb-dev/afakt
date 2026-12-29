@@ -16,14 +16,14 @@ sidebar: {order: 5}
 
 # Schemas
 
-The files are in this RFC's folder in the repository, and follow the style of `api/server/v1`: closed objects, bounded strings and numbers, `snake_case` names, and a description on each definition and field. Nothing goes into `api/` until somebody builds it.
+The site doesn't publish JSON files. Open them in the repository, where the folder of this RFC has one `schema` folder with the definitions and one `examples` folder with an object for each. Both follow the style of `api/server/v1`. That means closed objects, bounded strings and numbers, and `snake_case` names, with a description on each definition and field, so a later build can move them into `api/` almost unchanged.
 
 | File | Definitions |
 | --- | --- |
 | `schema/workload.json` | `ObjectMeta`, `ObjectRef`, `Condition`, `Workload`, `WorkloadSpec`, `WorkloadStatus`, `Container`, `WorkloadInstance`, `WorkloadInstanceSpec`, `WorkloadInstanceStatus`, `WorkloadTemplate`, `WorkloadList`, `WorkloadInstanceList` |
 | `schema/agents.json` | `AgentProfile`, `AgentProfileSpec`, `AgentTask`, `AgentTaskSpec`, `AgentTaskStatus`, `AgentConversation`, `AgentConversationSpec`, `AgentConversationStatus`, `AgentMessage`, and the lists |
 
-Each file in `examples/` is one object of one definition:
+An example validates against the definition in its row.
 
 | Example | Definition |
 | --- | --- |
@@ -39,10 +39,10 @@ Each file in `examples/` is one object of one definition:
 | `examples/agent-task-list.json` | `AgentTaskList` |
 | `examples/agent-conversation-list.json` | `AgentConversationList` |
 
-The fields for disks, volumes, mounts, `files`, `run_files`, probes, and the security setting of a spec are open objects here. The second RFC and the existing pages define them. A `Workspace` has no schema yet, for the same reason.
+Some fields are open objects here: disks, volumes, mounts, `files`, `run_files`, probes, and the security setting of a spec, which the second RFC and the existing pages define. For the same reason, `Workspace` has no schema yet.
 
-What the schemas can't say, the server checks:
+The server also checks rules that the schemas can't express:
 
-- A creation has exactly one of `agent.profile` and `agent.spec`.
-- A caller sets no `status`, `id`, `generation`, `owner`, or `parent`.
-- A workload's spec changes only as [the table of fields](workloads.md#what-each-change-does) allows.
+- A creation has one of `agent.profile` and `agent.spec`, never both.
+- Callers can't set `status`, `id`, `generation`, `owner`, or `parent`.
+- A workload's spec changes only as [the table of fields](workloads.md#effect-of-a-change) allows.
