@@ -15,9 +15,9 @@ x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 4
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
-  - test: "internal/driver/sockets/listen_internal_test.go#TestLeftoverSocket"
+  - test: "internal/driver/sockets/listen_internal_unix_test.go#TestLeftoverSocket"
     shows: stand-in
-  - test: "internal/driver/sockets/listen_internal_test.go#TestSocketKept"
+  - test: "internal/driver/sockets/listen_internal_unix_test.go#TestSocketKept"
     shows: stand-in
   - test: "internal/bootstrap/server/listeners_internal_test.go#TestServerStatus"
     shows: stand-in
@@ -26,7 +26,7 @@ x-afakt-relations:
 x-afakt-code:
   - file: internal/adapter/inbound/httpapi/server.go
     names: [prepareFolder, serveAll]
-  - file: internal/driver/sockets/listen.go
+  - file: internal/driver/sockets/listen_unix.go
     names: [clearPath, remove]
 ---
 
@@ -52,7 +52,7 @@ None. A killed process can't clean up.
 
 ## Detection
 
-The start fails if the server keeps the file. The error on Linux and a Mac has the file's path and `nothing answers on this socket, but afakt deletes only yours, in a folder of yours with mode 0700: check that no server uses it, then delete it`. If the check itself failed, the error has `check for a running server` and the reason. If a program answers, the error is `server-already-running: a program answers on this socket`. For a normal file or a symbolic link at the path, it's `the file isn't a socket, so afakt keeps it`. Windows shows only the path and the system's own reason. A server that replaces the file doesn't log it.
+The start fails if the server keeps the file. The error on Linux and a Mac has the file's path and `nothing answers on this socket, but afakt deletes only yours, in a folder of yours with mode 0700: check that no server uses it, then delete it`. If the check itself failed, the error has `check if a program answers` and the reason. If a program answers, the error is `server-already-running: a program answers on this socket`. For a normal file or a symbolic link at the path, it's `the file isn't a socket, so afakt keeps it`. Windows shows only the path and the system's own reason. A server that replaces the file doesn't log it.
 
 ## Handling
 

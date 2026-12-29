@@ -9,25 +9,15 @@ import (
 	"os"
 	"testing"
 
-	"go.tbhb.dev/afakt/internal/driver/windows/sockets"
+	"go.tbhb.dev/afakt/internal/driver/sockets"
 )
-
-func check(t *testing.T, err error) {
-	t.Helper()
-
-	if err != nil {
-		t.Fatal(err)
-	}
-}
 
 func TestSockets(t *testing.T) {
 	t.Chdir(t.TempDir()) // The whole path can be too long for a socket.
 
-	var driver sockets.Driver
-
 	const path = "s"
 
-	listener, err := driver.Listen(t.Context(), path)
+	listener, err := sockets.Listen(t.Context(), path)
 	if err != nil {
 		t.Fatal(err)
 
@@ -41,11 +31,11 @@ func TestSockets(t *testing.T) {
 		return
 	}
 
-	if driver.SameUser(client) {
-		t.Error("the driver names a user that the system can't name")
+	if sockets.SameUser(client) {
+		t.Error("SameUser names a user that the system can't name")
 	}
 
-	_, err = driver.Peer(0)
+	_, err = sockets.Peer(0)
 	if !errors.Is(err, errors.ErrUnsupported) {
 		t.Errorf("the user at the other end: %v", err)
 	}
@@ -53,9 +43,9 @@ func TestSockets(t *testing.T) {
 	check(t, errors.Join(client.Close(), listener.Close()))
 	check(t, os.WriteFile(path, nil, 0o600))
 
-	_, err = driver.Listen(t.Context(), path)
+	_, err = sockets.Listen(t.Context(), path)
 	if err == nil {
-		t.Error("the driver listens in the place of a file")
+		t.Error("Listen takes the place of a file")
 	}
 
 	_, err = os.Lstat(path)
