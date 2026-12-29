@@ -74,6 +74,12 @@ relations: {
 		"Alarm": ["Procedure"]
 		"Fault": ["System"]
 	}, one: ["Fault"]}
+	"sent-by": {says: "is sent by", back: "Sends", pairs: {
+		"Event": ["System"]
+	}, one: ["Event"]}
+	"read-by": {says: "is read by", back: "Reads", pairs: {
+		"Event": ["System"]
+	}}
 	"suppressed-by": {says: "is hidden while this is active:", back: "Hides", pairs: {
 		"Alarm": ["Alarm"]
 	}}

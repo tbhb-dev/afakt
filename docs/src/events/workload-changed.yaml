@@ -1,0 +1,16 @@
+---
+type: Event
+title: A workload changed
+description: A workload is new, or its record has another state or another setting.
+tags:
+  - workloads
+x-afakt-id: 01mayjn6rsewz89ggss3ksvfjf
+x-afakt-event-status: draft
+x-afakt-event-type: dev.afakt.workload.changed
+x-afakt-event-stream: AFAKT_EVENTS
+x-afakt-event-sent-when: a change to the record of a workload commits
+x-afakt-relations:
+  sent-by:
+    - "../systems/server.yaml"
+  read-by:
+    - "../systems/server.yaml"
