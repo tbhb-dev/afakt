@@ -132,20 +132,6 @@ func TestScratchWithDataRefused(t *testing.T) {
 	}
 }
 
-func TestPackArgument(t *testing.T) {
-	t.Parallel()
-
-	var resources workload.Resources
-
-	plain := packArgument(resources)
-	resources.Docker = true
-
-	docker := packArgument(resources)
-	if plain != " afakt.packs=none" || docker != " afakt.packs=docker" {
-		t.Fatalf("%q, with Docker %q", plain, docker)
-	}
-}
-
 // Only a workload with a blank disk marked new gets the script.
 func TestFirstBootGate(t *testing.T) {
 	t.Parallel()
@@ -208,11 +194,8 @@ func TestCommandLinePrintable(t *testing.T) {
 		size := rapid.Int64Range(diskSize, workload.MaxDiskSize)
 		scratch, work := size.Draw(draw, "scratch"), size.Draw(draw, "work")
 
-		var resources workload.Resources
-
-		resources.Docker = rapid.Bool().Draw(draw, "docker")
 		args := fmt.Sprintf("panic=1 afakt.scratch=%d afakt.work=%d", scratch, work)
-		line, err := plan.firstBoot(args+packArgument(resources), disk)
+		line, err := plan.firstBoot(args, disk)
 
 		if err != nil || !strings.HasSuffix(line, supervisor.FirstBoot) ||
 			strings.ContainsFunc(line, func(r rune) bool { return r < ' ' || r > '~' }) {

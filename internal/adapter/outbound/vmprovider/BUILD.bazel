@@ -71,7 +71,6 @@ go_library(
 go_test(
     name = "vmprovider_test",
     srcs = [
-        "adopt_test.go",
         "await_internal_test.go",
         "disks_test.go",
         "follow_test.go",

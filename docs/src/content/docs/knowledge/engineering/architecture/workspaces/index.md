@@ -116,7 +116,6 @@ This comes from reading the code:
 
 - **A local workload has one disk for `/workspace`,** a copy of a blank template. The guest formats it at the first boot, once the host has checked that the copy has only zeros (`formatsWork` and `firstBoot` in `internal/adapter/outbound/vmprovider/main.go`). [Storage in a local workload](../../../../manual/explanation/workloads/storage.md) describes it for users.
 - **`create --local --repo PATH` copies the checked-out commit into `/workspace`,** without its history. The host sends a Git bundle to a shell script in the guest, over `exec` (`internal/app/workload/repository.go`). There's no `workspace.populate` yet.
-- **The spec has a field `Workspace`** with the digest of an artifact. With it, the workspace disk is a writable copy of that file from the folder of templates (`workTemplate` in `internal/adapter/outbound/vmprovider/images.go`). Only tests set the field. This design puts a read-only image under an overlay instead.
 - **`delete` removes the disk with the workload.** The database has no table for workspaces. Nothing used the old one, and `internal/adapter/outbound/store/*/migrations/0019_drop_unused_tables.up.sql` drops it.
 
 ## Draft records

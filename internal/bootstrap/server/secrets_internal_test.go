@@ -227,7 +227,8 @@ func TestPooledStart(t *testing.T) {
 	cfg.Folders.Store = t.TempDir()
 	cfg.PostgresURL = direct + " " + pooler // The pooler's keys win.
 
-	for directURL, warnings := range map[string]int{"": 1, direct: 0} {
+	// The server without the lock goes first, because the other one saves a worker's report.
+	for position, directURL := range []string{"", direct} {
 		cfg.PostgresDirectURL = directURL
 		ctx, stop := context.WithCancel(t.Context())
 		reader, writer := io.Pipe()
@@ -255,7 +256,7 @@ func TestPooledStart(t *testing.T) {
 		links, _ := filepath.Glob(cfg.Folders.Link)
 		got := [2]int{strings.Count(logged.String(), "AFAKT_POSTGRES_DIRECT_URL"), len(links)}
 
-		if got != [2]int{warnings, 1} {
+		if got != [2]int{1 - position, 1} { // Only the first one warns.
 			t.Errorf("direct %q: %d warnings and sockets, log %s", directURL, got, &logged)
 		}
 
