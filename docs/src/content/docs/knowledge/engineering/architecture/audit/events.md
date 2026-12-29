@@ -156,7 +156,7 @@ Agents never act on GitHub themselves. afakt does it with its own token, and wri
 | `audit.read` | Server | An operator queries or exports | [`after`](writing.md#kind-of-a-new-event) | Filter, and list, view, or export |
 | `audit.expire` | Server | Records go because of their age | `change` | [Where the log begins now](storage.md#expiry), and the hashes of the rules that other records refer to |
 | `audit.gap` | Both | A record is missing | `after` | Chain, start, end, number, and reason |
-| `audit.close` | Supervisor | Its chain ends | `after` | The reason |
+| `audit.close` | Both | A supervisor's chain ends, or the server ends cleanly | `after` | The reason |
 
 ## Classes
 

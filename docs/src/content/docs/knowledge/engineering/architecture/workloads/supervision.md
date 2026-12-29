@@ -19,10 +19,25 @@ x-afakt-paths:
   - internal/bootstrap/worker/
 x-afakt-relations:
   describes:
-    - ../../../../../../systems/worker.yaml
+    - ../../../../../../systems/supervisor.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/local-without-server.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/logs-command/workload-logs.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/workload-name.yaml
+    - ../../../../../../requirements/ended-workload-files.yaml
+    - ../../../../../../requirements/private-files.yaml
+    - ../../../../../../requirements/standard-folders.yaml
+    - ../../../../../../requirements/supervisor/computer-sleep.yaml
+    - ../../../../../../requirements/supervisor/confined-reader.yaml
+    - ../../../../../../requirements/supervisor/connection-comes-back.yaml
+    - ../../../../../../requirements/supervisor/create-keeps-running.yaml
+    - ../../../../../../requirements/supervisor/no-machine-left-behind.yaml
+    - ../../../../../../requirements/supervisor/paused-workload.yaml
     - ../../../../../../requirements/worker/ended-workload-is-lost.yaml
+    - ../../../../../../requirements/worker/failed-create-stops.yaml
     - ../../../../../../requirements/worker/restart-keeps-workloads.yaml
     - ../../../../../../requirements/worker/stuck-supervisor.yaml
+    - ../../../../../../constraints/systemd-stop-ends-children.yaml
+    - ../../security/controls/stop-without-the-guest.md
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->

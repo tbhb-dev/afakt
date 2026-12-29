@@ -21,13 +21,14 @@ const (
 )
 
 // RunMain runs argv as the main process of a new workload, copies its input and output,
-// and removes the workload. It writes serially to each stream and finishes writing
-// before returning. The exit status is -1 if unknown. With a known status, an
-// error means removal is unconfirmed. Without a status, [workload.ErrNotStarted]
-// says the process certainly did not run.
+// and removes the workload. With a bundle, whose bytes are data, argv starts in a checkout
+// of it. RunMain writes serially to each stream and finishes writing before returning. The
+// exit status is -1 if unknown. With a known status, an error means removal is
+// unconfirmed. Without a status, [workload.ErrNotStarted] says that no process ran, and
+// [workload.ErrNotCheckedOut] that argv didn't start.
 type RunMain func(
-	ctx context.Context, opts workload.LocalOptions, argv []string,
-	stdin io.Reader, stdout, stderr io.Writer,
+	ctx context.Context, opts workload.LocalOptions, bundle *workload.BundleInfo,
+	data io.ReadSeeker, argv []string, stdin io.Reader, stdout, stderr io.Writer,
 ) (string, int, error)
 
 // Runner runs coding agents in workloads.
@@ -53,7 +54,7 @@ func (r Runner) Launch(ctx context.Context, launch agent.Launch) agent.Result {
 			LLMProfile: launch.LLMProfile,
 			Worker:     launch.Worker,
 		},
-		harness.argv, strings.NewReader(launch.Prompt), harness.stdout, harness.stderr)
+		nil, nil, harness.argv, strings.NewReader(launch.Prompt), harness.stdout, harness.stderr)
 
 	result.WorkloadID = workloadID
 	said := harness.read()

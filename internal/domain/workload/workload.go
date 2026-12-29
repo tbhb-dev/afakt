@@ -110,4 +110,6 @@ const (
 	ErrFilesLeft       Error = "workload stopped, but not all its files were deleted"
 	// ErrNotStarted marks a failure after which the main process certainly didn't run.
 	ErrNotStarted Error = "the main process didn't start"
+	// ErrNotCheckedOut marks a workload that ended without a checkout of its repository.
+	ErrNotCheckedOut Error = "the repository wasn't checked out, so the command didn't start"
 )

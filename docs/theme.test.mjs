@@ -41,7 +41,7 @@ try {
     "Overview", "Introduction and goals", "Constraints", "Context and scope", "Solution strategy",
     "Building block view", "Runtime view", "Deployment view", "Cross-cutting concepts", "Architecture decisions",
     "Quality requirements", "Risks and technical debt", "Agents", "Workloads", "Workspaces", "Secrets", "Audit log", "FDIR", "Observability", "Web UI", "Alarms",
-    "Events",
+    "Events", "GitHub webhooks",
     "Project management", "Work management",
     "Incident management", "Problem management", "Change management", "Release management",
   ]])
