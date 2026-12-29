@@ -72,15 +72,7 @@ Anthropic doesn't document how soon a token stops working, so check it:
 
 ### Codex
 
-Run `codex logout` with the Codex home that you made [for afakt](../../reference/commands/afakt/afakt-secret-create.1.md#store-a-codex-sign-in-through-the-server). Put its path in place of `CODEX_FOLDER`:
-
-```sh
-CODEX_HOME=CODEX_FOLDER codex logout
-```
-
-The command asks OpenAI to revoke the sign-in and then deletes the local copy. **It says `Successfully logged out` even if OpenAI never answered,** so be online for this. OpenAI doesn't document whether an access token that somebody already copied stops working at once.
-
-Without that folder, or if you want to be surer, use ChatGPT's settings too. There, open **Settings > Security and login > Active sessions** and click **Log out all**. This can take [up to 30 minutes](https://help.openai.com/en/articles/9243857-how-do-i-log-out-of-all-of-my-devices), and it ends your other ChatGPT sign-ins too. It may not be enough. According to OpenAI, this list [doesn't manage the sessions of the `codex` command](https://help.openai.com/en/articles/20001257-managing-active-sessions-in-chatgpt), so also ask [OpenAI's support](https://help.openai.com) to end the sign-in.
+The server has the only copy of afakt's sign-in, because you [deleted the folder](../../reference/commands/afakt/afakt-secret-create.1.md#store-a-codex-sign-in-through-the-server) after the import. That leaves `codex logout` nothing to work with. Use ChatGPT's settings. There, open **Settings > Security and login > Active sessions** and click **Log out all**. This can take [up to 30 minutes](https://help.openai.com/en/articles/9243857-how-do-i-log-out-of-all-of-my-devices), and it ends your other ChatGPT sign-ins too. It may not be enough. According to OpenAI, this list [doesn't manage the sessions of the `codex` command](https://help.openai.com/en/articles/20001257-managing-active-sessions-in-chatgpt), so also ask [OpenAI's support](https://help.openai.com) to end the sign-in. OpenAI doesn't document whether an access token that somebody already copied stops working at once.
 
 ### agy
 
@@ -117,25 +109,30 @@ Each line has the time, the workload, the LLM profile, the status, and the size 
    afakt server start 2>>afakt-server.log
    ```
 
-3. After revoking a Codex or `agy` sign-in, [save a new one](../../reference/commands/afakt/afakt-secret-create.1.md#store-a-codex-sign-in-through-the-server) under a new name. Then [point the old profile to it](../../reference/commands/afakt/afakt-server-start.1.md#description), because your workloads keep that profile. For Claude, run `claude setup-token` in another terminal and copy the new one. This stores it and points the LLM profile to it. Put your profile's name in place of `claude-code:primary`, and a name that no secret has yet in place of `claude-2`:
+3. Save a new token or sign-in under a name that no secret has yet. afakt-secret-create(1) has the steps for [Codex](../../reference/commands/afakt/afakt-secret-create.1.md#store-a-codex-sign-in-through-the-server) and [`agy`](../../reference/commands/afakt/afakt-secret-create.1.md#store-an-agy-sign-in-through-the-server). Leave out their last command, which creates a profile. The answer has the new secret's `id`. For Claude, run `claude setup-token` in another terminal, copy the new token, and run this with your own name in place of `claude-2`:
 
    ```sh
    api() {
      curl -sS --fail-with-body --unix-socket \
        ~/Library/Application\ Support/dev.afakt/run/server.sock "$@"
    }
-   profile=http://localhost/api/v1/llm-profiles/claude-code:primary
    id=$(pbpaste | tr -d '[:space:]' |
      jq -Rs '{name: "claude-2", value: @base64,
        type: "claude-code-oauth-token"}' |
      api --json @- http://localhost/api/v1/secrets | jq -r .id)
+   ```
+
+4. [Point the old profile to the new secret](../../reference/commands/afakt/afakt-server-start.1.md#description), because your workloads keep that profile. Put its name in place of `claude-code:primary`. After saving a Codex or `agy` sign-in, set `id` to the new secret's ID first, and define `api` as in step 3:
+
+   ```sh
+   profile=http://localhost/api/v1/llm-profiles/claude-code:primary
    tag=$(api -o /dev/null -w '%header{etag}' "$profile")
    api -X PATCH -H "If-Match: $tag" \
      --json '[{"op":"replace","path":"/secret_id","value":"'"$id"'"}]' \
      "$profile"
    ```
 
-   The answer has `claude-2` as its `secret_name`. The next model request uses the new token. The old one stays in your keychain, where it's worthless.
+   The answer has the new name as its `secret_name`. The next model request uses the new secret. The old one stays in your keychain, where it's worthless.
 
 ## End the Docker server
 

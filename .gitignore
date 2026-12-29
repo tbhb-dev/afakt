@@ -2,6 +2,9 @@
 bazel-*
 .worktrees/
 
+# A run writes its pull request here before it opens it.
+/.github/PULL_REQUEST_DRAFT.md
+
 # Packages installed by //:vale_sync.
 .vale/.vale-config/
 .vale/Google/
@@ -17,13 +20,14 @@ bazel-*
 /design/agent-use/answers/
 /design/agent-use/node_modules/
 /design/packages/*/node_modules/
-/.github/previews/node_modules/
+/ci/previews/node_modules/
 /design/packages/tokens/tokens.css
 /design/packages/tokens/values.mjs
 /design/packages/tokens/values.json
 /design/packages/tokens/extension/
 /design/packages/ui/line-overview/layout.json
 
+/web/node_modules
 /docs/node_modules
 /docs/.astro/
 /docs/dist/
@@ -38,3 +42,4 @@ bazel-*
 
 # Copied from Bazel's outputs by //internal/support/faults:generate
 /internal/support/faults/catalog.gen.go
+__pycache__/

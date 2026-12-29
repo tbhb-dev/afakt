@@ -18,7 +18,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/domain/llm"
 )
 
 const (
@@ -29,7 +29,7 @@ const (
 // Dial opens a connection to the server.
 type Dial func(ctx context.Context) (net.Conn, error)
 
-// Client is a [port.ModelLink] for one workload and its LLM profile.
+// Client sends the model requests of one workload and its LLM profile.
 type Client struct {
 	//nolint:forbidigo // A socket on this computer, with long streams. New says what limits them.
 	transport  *http.Transport
@@ -60,7 +60,7 @@ func New(dial Dial, workloadID, profile string, hung func(context.Context)) *Cli
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 			conn, err := dial(ctx)
 			if err != nil {
-				return nil, fmt.Errorf("%w: %w", port.ErrModelServerUnreachable, err)
+				return nil, fmt.Errorf("%w: %w", llm.ErrModelServerUnreachable, err)
 			}
 
 			return &socket{Conn: conn}, nil
@@ -71,14 +71,14 @@ func New(dial Dial, workloadID, profile string, hung func(context.Context)) *Cli
 // Send posts message to the server.
 func (c *Client) Send(
 	ctx context.Context, host string, message io.Reader,
-) (port.ModelResponse, error) {
-	var none port.ModelResponse
+) (llm.ModelResponse, io.ReadCloser, error) {
+	var none llm.ModelResponse
 
 	// The socket decides where this goes, so the URL's host means nothing.
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost,
 		"http://afakt/v1/llm/requests", message)
 	if err != nil {
-		return none, fmt.Errorf("make the request to the server: %w", err)
+		return none, nil, fmt.Errorf("make the request to the server: %w", err)
 	}
 
 	request.Header.Set("Content-Type", "message/http")
@@ -111,15 +111,12 @@ func (c *Client) Send(
 	if err != nil {
 		cancel()
 
-		return none, fmt.Errorf("send to the server: %w", c.sendError(ctx, used.Load(), err))
+		return none, nil, fmt.Errorf("send to the server: %w", c.sendError(ctx, used.Load(), err))
 	}
 
-	return port.ModelResponse{
-		Status: response.StatusCode, Header: response.Header,
-		Body: &answerBody{
-			ReadCloser: response.Body, ctx: ctx, conn: used.Load(),
-			cancel: cancel, hung: c.hung,
-		},
+	return llm.ModelResponse{Status: response.StatusCode, Header: response.Header}, &answerBody{
+		ReadCloser: response.Body, ctx: ctx, conn: used.Load(),
+		cancel: cancel, hung: c.hung,
 	}, nil
 }
 
@@ -129,10 +126,10 @@ func (c *Client) sendError(ctx context.Context, conn *socket, err error) error {
 		return fmt.Errorf("request ended: %w", ended)
 	}
 
-	if conn.stalled() || errors.Is(err, port.ErrModelServerHung) {
+	if conn.stalled() || errors.Is(err, llm.ErrModelServerHung) {
 		c.hung(ctx)
 
-		return fmt.Errorf("%w: %w", port.ErrModelServerHung, err)
+		return fmt.Errorf("%w: %w", llm.ErrModelServerHung, err)
 	}
 
 	return err
@@ -148,8 +145,6 @@ type socket struct {
 
 // Read gives the peer time to answer an idle ping while detecting silence even
 // if the ping can't be written. The socket times out before Go's ping timer.
-//
-//nolint:wrapcheck // Pass through the socket's errors.
 func (s *socket) Read(data []byte) (int, error) {
 	err := s.SetReadDeadline(time.Now().Add(linkTimeout))
 	if err != nil {
@@ -170,7 +165,7 @@ func (s *socket) checkTimeout(moved int, err error) (int, error) {
 		s.timedOut.Store(true)
 
 		// A write of the preface can fail before GotConn is called.
-		return 0, fmt.Errorf("%w: %w", port.ErrModelServerHung, err)
+		return 0, fmt.Errorf("%w: %w", llm.ErrModelServerHung, err)
 	}
 
 	return moved, err
@@ -186,7 +181,6 @@ type answerBody struct {
 	once   sync.Once //exhaustruct:optional
 }
 
-//nolint:wrapcheck // Preserve the underlying body's read errors.
 func (b *answerBody) Read(p []byte) (int, error) {
 	read, err := b.ReadCloser.Read(p)
 	if err == nil || errors.Is(err, io.EOF) || !b.conn.stalled() {
@@ -200,10 +194,9 @@ func (b *answerBody) Read(p []byte) (int, error) {
 
 	b.once.Do(func() { b.hung(b.ctx) })
 
-	return read, fmt.Errorf("%w: %w", port.ErrModelServerHung, err)
+	return read, fmt.Errorf("%w: %w", llm.ErrModelServerHung, err)
 }
 
-//nolint:wrapcheck // Preserve the underlying body's close error.
 func (b *answerBody) Close() error {
 	defer b.cancel()
 

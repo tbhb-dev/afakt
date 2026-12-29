@@ -65,7 +65,7 @@ It shows these fields:
   Because a command may hold something private, such as a password, `view` hides it unless you add `--show-command`.
 
 `Disks`
-: The disks in the workload's folder: `base` holds the guest system, `scratch` holds temporary files and the container, and `work` is `/workspace`. A `lost` workload has no `base` anymore. Each shows the space that it uses on your Mac, then its size. Disks that started as copies can share space with their originals, so deleting the workload can free less.
+: The disks in the workload's folder: `base` holds the guest system, `scratch` holds temporary files and the container, and `workspace` is `/workspace`. A `lost` workload has no `base` anymore. Each shows the space that it uses on your Mac, then its logical size. With `--json`, `size_bytes` gives the exact logical size in bytes. Disks that started as copies can share space with their originals, so deleting the workload can free less.
 
 `Folder`
 : The folder with the workload's files.
@@ -132,7 +132,7 @@ One object with `schema_version`, which is `v1`, and `workload`. It uses the sam
 `damaged`
 : A list of records that `view` couldn't read, each with `record` and `reason`.
 
-The JSON leaves out each field that `view` doesn't know. `view` also reports a failure to view the workload as JSON, on standard error. A usage error is plain text.
+The JSON leaves out each field that `view` doesn't know. `view` also reports a failure as JSON, on standard error. That includes a wrong option or argument. Only output options that contradict each other, such as `--json --plain`, give an error in plain text.
 
 ## Exit status
 

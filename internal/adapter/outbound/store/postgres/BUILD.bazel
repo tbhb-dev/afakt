@@ -33,12 +33,14 @@ go_library(
         "migrations/0016_validate_github_secret_type.up.sql",
         "migrations/0017_allow_image_pull_audit.up.sql",
         "migrations/0018_validate_image_pull_audit.up.sql",
+        "migrations/0019_drop_unused_tables.up.sql",
     ],
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/store/postgres",
     visibility = ["//:__subpackages__"],
     deps = [
         "//internal/adapter/outbound/store/records",
-        "//internal/domain/port",
+        "//internal/app/ownership",
+        "//internal/domain/ownership",
         "//vendor/github.com/jackc/pgx/v5:pgx",
         "//vendor/github.com/jackc/pgx/v5/stdlib",
     ],
@@ -57,10 +59,14 @@ go_test(
         "-rapid.nofailfile",
     ],
     embed = [":postgres"],
-    visibility = ["//:__pkg__"],
+    visibility = [
+        "//:__pkg__",
+        "//ci/run:__pkg__",
+    ],
     deps = [
         "//internal/adapter/outbound/store/records",
         "//internal/adapter/outbound/store/storetest",
-        "//internal/domain/port",
+        "//internal/app/ownership",
+        "//internal/domain/ownership",
     ],
 )

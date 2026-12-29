@@ -13,6 +13,8 @@ generated:
     harness: claude-code
     model: anthropic:claude-opus-5-6
     at: "2026-12-25T00:22:11Z"
+x-afakt-paths:
+  - internal/cmd/afakt/llm/profile/create/
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -60,10 +62,10 @@ Without `--secret`, each new `agy` profile asks for a new sign-in, even if the s
 1. In another terminal, on a computer with a browser and `agy`, run the line below. It signs in from a temporary home folder, so your own `agy` keeps its sign-in. Then it prints the file that `agy` saved there:
 
    ```sh
-   sh -c 'd=$(mktemp -d) || exit; trap '\''rm -rf "$d"'\'' EXIT INT TERM; HOME="$d" AGY_UNIFIED_LOGIN=0 AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true AGY_CLI_DISABLE_AUTO_UPDATE=true agy login && cat "$d/.gemini/antigravity-cli/antigravity-oauth-token"'
+   sh -c 'd=$(mktemp -d) || exit; trap '\''rm -rf "$d"'\'' EXIT INT TERM; HOME="$d" AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true AGY_CLI_DISABLE_AUTO_UPDATE=true agy login && cat "$d/.gemini/antigravity-cli/antigravity-oauth-token-unified"'
    ```
 
-   `AGY_UNIFIED_LOGIN=0` makes `agy` save its older kind of sign-in, because the newer kind doesn't work in a workload.
+   After the browser step, `agy` can ask for a plan. Type the number of yours.
 
 2. Paste the line that starts with `{"token":`, up to its last `}`, at the hidden prompt. It takes up to 32 KiB and drops line breaks. Press Enter afterward, or Ctrl+D if Enter does nothing.
 
@@ -71,7 +73,9 @@ Without `--secret`, each new `agy` profile asks for a new sign-in, even if the s
 
 As with [the prompt for Claude](#sign-in-to-claude), you need a terminal. When you're done, copy something else, and close the window that showed the sign-in. Until then, both still have it.
 
-An `agy` access token lasts about an hour. When a workload sends a request with less than four minutes left, the server runs `agy` to renew the sign-in and saves the new token. Install `agy` 1.6.4 or newer on the server's computer. If the token expires and renewal fails, see [The server can't renew an agy sign-in](../../../../knowledge/engineering/faults/sign-in-not-renewed.md).
+### Renewal
+
+An `agy` access token lasts about an hour, and a Codex one about ten days. When a workload sends a request with less than four minutes left, or after the token has ended, the server runs `agy` or `codex` to renew the sign-in and saves the new one. Install `agy` 1.6.4 or newer, or `codex` 0.171.0 or newer, on the server's computer. If the token has ended and renewal fails, see [The server can't renew a sign-in](../../../../knowledge/engineering/faults/sign-in-not-renewed.md).
 
 ## Arguments
 
@@ -114,7 +118,7 @@ These happen before the command creates a profile:
 : The new secret can't have the name `claude-code-NAME` or `agy-NAME`, because another one has it or it's too long. No command replaces the value of a secret yet. Choose another name for the profile, with at most 51 characters for `claude-code` and 59 for `agy`.
 
 `value-invalid`
-: What you pasted isn't one whole Claude token. The message says whether it looks like an API key, a damaged token, or something else. Run the command again, and copy the whole token and nothing else. For `agy`, it means that you didn't paste the whole line of the file.
+: What you pasted isn't one whole Claude token. The message says whether it looks like an API key, a damaged token, or something else. Run the command again, and copy the whole token and nothing else. For `agy`, it means that you didn't paste the whole line that [the sign-in command](#sign-in-to-agy) prints. Sign in again with that command.
 
 `value-refused`
 : Claude refuses the token. Either it no longer works, or a part is missing, such as the second of two lines. Copy the whole token again, or make a new one with `claude setup-token`. If Claude refuses your organization or your account, a new token doesn't help.
@@ -129,7 +133,7 @@ These happen before the command creates a profile:
 : The server can't use your keychain, so it didn't create the secret. Log in at the Mac, or run `security unlock-keychain`. If macOS asks a question on the Mac's screen, choose **Always Allow**. Then run the command again. The same token still works.
 
 `secret-store-unavailable`
-: This server can't create secrets. There's no store on this system, the database is PostgreSQL or only in memory, or another user could change the data folder. The message says what to change, and you don't have to sign in before that.
+: This server can't create secrets. There's no store on this system, the database is PostgreSQL or only in memory, or the server's `sign-ins` folder is unusable. The message says what to change or where to look, and you don't have to sign in before that.
 
 `server-unreachable`
 : Start the server with `afakt server start`.
@@ -159,7 +163,7 @@ In these cases, the profile exists, but the server can't use its secret:
 : You or macOS refused access to the secret. Restart the server. The next time something uses the profile, choose **Always Allow**.
 
 `secret-needs-rotation`
-: The secret needs replacement. For `codex`, the saved access token has expired. Save a new secret and create another profile, or [point this profile to the new secret](afakt-server-start.1.md#description).
+: The secret needs replacement. Save a new secret and create another profile, or [point this profile to the new secret](afakt-server-start.1.md#description).
 
 `secret-missing`, `secret-deleted`
 : The keychain no longer has the value. Save a new secret, and create a profile with another name.

@@ -5,6 +5,7 @@ package config
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -21,7 +22,6 @@ import (
 
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/folders"
-	"go.tbhb.dev/afakt/internal/driver/folders/host"
 )
 
 // Config holds the server settings, port and its origin, and the version of the
@@ -29,7 +29,7 @@ import (
 type Config struct {
 	Addresses
 
-	Folders Folders
+	Folders folders.Folders
 
 	Port       uint16
 	Source     string
@@ -51,8 +51,10 @@ var (
 	errWorkerNamespace = errors.New("--name requires --temporal-namespace")
 )
 
+const webPort = 8082 // The web UI's default, beside 8080 and 8081.
+
 func defaults(defaultPort uint16) Config {
-	var paths Folders
+	var paths folders.Folders
 
 	return Config{
 		Folders:         paths,
@@ -69,13 +71,28 @@ func defaults(defaultPort uint16) Config {
 			Socket:               "",
 			API:                  "127.0.0.1",
 			UnauthenticatedBinds: []string{"loopback", "unix", "100.64.0.0/10"},
+			WebOrigin:            "",
+			WebAddresses:         []string{"127.0.0.1", "::1"}, // Browsers try both.
+			WebPort:              webPort,
 		},
 	}
 }
 
+// Resolver finds the folders and config files of a system.
+type Resolver interface {
+	Resolve(
+		lookup folders.Lookup, assets folders.Assets, includeLocal bool,
+	) (folders.Folders, error)
+	Local(
+		ctx context.Context, lookup folders.Lookup, assets folders.Assets,
+	) (folders.Folders, error)
+	HostConfigFiles(lookup folders.Lookup) ([]string, error)
+	AllowRelativeAssets() bool
+}
+
 // Loader reads settings from the files that its driver finds.
 type Loader struct {
-	Folders folders.Resolver
+	Folders Resolver
 }
 
 // LoadFlags resolves settings with the driver of this system. It emits no parser
@@ -86,7 +103,7 @@ func LoadFlags(
 	defaultPort uint16,
 	_ io.Writer,
 ) (Config, error) {
-	return Loader{Folders: host.New()}.LoadFlags(changed, lookup, defaultPort)
+	return Loader{Folders: folders.Resolver{}}.LoadFlags(changed, lookup, defaultPort)
 }
 
 // LoadFlags resolves settings from flags the caller explicitly set, keyed without
@@ -190,9 +207,15 @@ func (l Loader) loadFolders(
 		return err
 	}
 
-	cfg.Folders, err = l.Folders.Resolve(lookup, cfg.Folders.Assets, false)
+	// Before the default socket, which depends on the allowlist that wins.
+	overrideServer(&cfg.Server, lookup)
+
+	override, _ := lookup(assetsEnv)
+	assets := folders.Assets{File: cfg.Folders.Assets, Env: override}
+
+	cfg.Folders, err = l.Folders.Resolve(lookup, assets, false)
 	if err != nil {
-		return err //nolint:wrapcheck // The driver says which folder is missing.
+		return err
 	}
 
 	if cfg.Server.Socket == "" && slices.Contains(cfg.Server.UnauthenticatedBinds, "unix") {
@@ -298,7 +321,7 @@ func (l Loader) files(cfg *Config, lookup func(string) (string, bool), skip bool
 func (l Loader) host(cfg *Config, lookup folders.Lookup) error {
 	paths, err := l.Folders.HostConfigFiles(lookup)
 	if err != nil {
-		return err //nolint:wrapcheck // The driver says which folder is missing.
+		return err
 	}
 
 	for _, path := range paths {

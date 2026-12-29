@@ -1,0 +1,16 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "module",
+    srcs = [
+        "module.go",
+        "pseudo.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/golang.org/x/mod/module",
+    importpath = "golang.org/x/mod/module",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/golang.org/x/mod/internal/lazyregexp",
+        "//vendor/golang.org/x/mod/semver",
+    ],
+)

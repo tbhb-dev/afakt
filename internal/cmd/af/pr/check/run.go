@@ -22,7 +22,7 @@ import (
 // search is the tests, and it must not be //...: Bazel then loads what every
 // target needs, and downloads gigabytes of tools for every platform.
 const testsQuery = "let changed = kind('go_library|go_binary|go_test', set(%s)) in " +
-	"let tests = kind('go_test rule', //...) " +
+	"let tests = kind('^go_test rule$', //...) " +
 	`except attr(tags, '(^\[|, )manual(, |\]$)', //...) in ` +
 	"(rdeps($tests, $changed) intersect $tests) " +
 	"+ kind('.*_test rule', rdeps(//internal/domain:all, $changed))"
@@ -39,6 +39,10 @@ const profileOf = "(lambda name, run: run.root.path.removesuffix('bin') + 'testl
 var needsPostgres = regexp.MustCompile(
 	`(?m)^(\S+/internal/(?:adapter/outbound/store/postgres|bootstrap/server)/\S+ \d+) 0$`,
 )
+
+// testEvent finds a test's label, or its summary's status, in Bazel's events as
+// text. A string there, such as a test's log, has no line breaks to match.
+var testEvent = regexp.MustCompile(`(?m)^ *(?:label: "(.*)"|overall_status: (\w+))$`)
 
 var errEdits = errors.New("the checks also saw edits that aren't in the push")
 
@@ -80,7 +84,9 @@ func (r *report) text() string {
 // checker runs the checks in the current folder.
 type checker struct {
 	size, coverage Part
+	lint           Lint
 	run            Exec
+	runTests       Tests
 	stderr         io.Writer
 	hook           bool
 	getenv         func(string) string
@@ -98,11 +104,42 @@ func (c *checker) read(ctx context.Context, name string, args ...string) (string
 	return strings.TrimSpace(out.String()), err
 }
 
-// bazel runs a Bazel check, whose output is for people. Every call gets the same
-// configuration, because Bazel drops its analysis when that changes.
-func (c *checker) bazel(ctx context.Context, verb string, args ...string) error {
+// bazel runs a check with bazelisk run. Its output is for people. Every call of Bazel
+// gets the same configuration, because Bazel drops its analysis when that changes.
+func (c *checker) bazel(ctx context.Context, args ...string) error {
 	return c.run(ctx, c.stderr, c.stderr, "bazelisk",
-		slices.Concat([]string{verb}, c.cover, args)...)
+		slices.Concat([]string{"run"}, c.cover, args)...)
+}
+
+// test runs bazelisk test, and returns the lines that name the tests that didn't pass.
+func (c *checker) test(ctx context.Context, args ...string) (string, error) {
+	events, err := c.runTests(ctx, c.stderr, slices.Concat(c.cover, args)...)
+
+	return unpassed(events), err
+}
+
+// unpassed names each test with a summary other than a pass.
+func unpassed(events string) string {
+	var out strings.Builder
+
+	label, slow := "", ""
+
+	for _, found := range testEvent.FindAllStringSubmatch(events, -1) {
+		switch status := found[2]; status {
+		case "": // A summary's status follows its own label.
+			label = found[1]
+		case "PASSED", "FLAKY":
+		case "TIMEOUT":
+			out.WriteString(label + " ran out of time\n")
+
+			slow = "The computer may be busy, so you can run the same command again.\n"
+		default:
+			out.WriteString(label + " " +
+				strings.ToLower(strings.ReplaceAll(status, "_", " ")) + "\n")
+		}
+	}
+
+	return out.String() + slow
 }
 
 // skip reports a push that the hook can't check, because the checks see only the
@@ -118,7 +155,7 @@ func (c *checker) skip(ctx context.Context) (bool, error) {
 	case strings.HasPrefix(c.getenv("PRE_COMMIT_REMOTE_BRANCH"), "refs/tags/"):
 		_, err := io.WriteString(c.stderr, "skipped, because this pushes a tag\n")
 
-		return true, err //nolint:wrapcheck // The caller stops either way.
+		return true, err
 	case pushed == "":
 		return false, nil
 	}
@@ -132,7 +169,7 @@ func (c *checker) skip(ctx context.Context) (bool, error) {
 
 	_, err = io.WriteString(c.stderr, "skipped, because this doesn't push what's checked out\n")
 
-	return true, err //nolint:wrapcheck // As above.
+	return true, err
 }
 
 // check runs every check, and goes on after one that fails.
@@ -167,10 +204,16 @@ func (c *checker) check(ctx context.Context, ref string) error {
 	// golangci_lint_test includes the formatters, but the hook leaves it out.
 	if len(c.files) > 0 {
 		format := []string{"@afakt_rules_go//private:golangci_fmt_tool", "--", "fmt", "--diff"}
-		c.report.add("Go formatting", "", c.bazel(ctx, "run", slices.Concat(format, c.files)...))
+		c.report.add("Go formatting", "", c.bazel(ctx, slices.Concat(format, c.files)...))
 	}
 
-	c.report.add("linters and formatting", "", c.checkLint(ctx, base))
+	named, err := c.checkLint(ctx, base)
+	c.report.add("linters and formatting", named, err)
+
+	if !c.hook {
+		exceptions := []string{"@afakt_rules//lint:lint_baselines", "--", base, "HEAD"}
+		c.report.add("linter exceptions", "", c.bazel(ctx, exceptions...))
+	}
 
 	c.checkDocs(ctx, base)
 	c.checkBuildFiles(ctx)
@@ -179,7 +222,7 @@ func (c *checker) check(ctx context.Context, ref string) error {
 		c.reportEdits(ctx)
 	}
 
-	return ctx.Err() //nolint:wrapcheck // Exit reads the cancellation as it is.
+	return ctx.Err()
 }
 
 // checkDocs checks the knowledge base if the branch changes a page or its schema.
@@ -189,19 +232,19 @@ func (c *checker) checkDocs(ctx context.Context, base string) {
 
 	pages, err := c.read(ctx, "git", docs...)
 	if err != nil || pages != "" {
-		err = errors.Join(err, c.bazel(ctx, "test", "//docs:kb_check_test", "//docs:records_test"))
-		c.report.add("knowledge base", "", err)
+		named, testErr := c.test(ctx, "//docs:kb_check_test", "//docs:records_test")
+		c.report.add("knowledge base", named, errors.Join(err, testErr))
 	}
 }
 
 func (c *checker) checkBuildFiles(ctx context.Context) {
-	err := c.bazel(ctx, "run", "//:gazelle_go", "--", "-mode=diff")
+	err := c.bazel(ctx, "//:gazelle_go", "--", "-mode=diff")
 	if err != nil {
 		err = fmt.Errorf("bazelisk run //:gazelle_go updates them: %w", err)
 	}
 
 	c.report.add("BUILD files", "", err)
-	c.report.add("JS BUILD files", "", c.bazel(ctx, "run", "//:gazelle.check"))
+	c.report.add("JS BUILD files", "", c.bazel(ctx, "//:gazelle.check"))
 }
 
 // reportEdits names the edits that the checks saw and the push doesn't have.
@@ -224,25 +267,21 @@ func (c *checker) checkSize(ctx context.Context, base string) {
 	c.report.add("size", out.String(), err)
 }
 
-// checkLint runs the fault handling, architecture and format tests, and the two Go linters
-// outside the hook.
-func (c *checker) checkLint(ctx context.Context, base string) error {
+// checkLint runs the fault handling, architecture and format tests. Outside the hook,
+// it also runs the Go linter and the checks of prose.
+func (c *checker) checkLint(ctx context.Context, base string) (string, error) {
 	args := []string{
 		"--keep_going", "--skip_incompatible_explicit_targets",
 		"//:fault_handling_test", "//:go_arch_lint_test", "//:format_test",
 	}
 
 	if !c.hook {
-		packages, err := c.read(ctx, "bash", ".github/lint-packages.sh", base)
-		if err != nil {
-			return err
-		}
-
-		args = append(args, "--repo_env=AFAKT_LINT_PACKAGES="+packages,
-			"//:golangci_lint_test", "//:go_fix_test")
+		args = append(args, "--repo_env=AFAKT_LINT_PACKAGES="+c.lint(ctx, base),
+			"//:golangci_lint_test",
+			"//:vale_test", "//:rumdl_test", "//:markdown_wrap_test", "//:cspell_test")
 	}
 
-	return c.bazel(ctx, "test", args...)
+	return c.test(ctx, args...)
 }
 
 // packages lists the Bazel packages that hold a changed Go file, and keeps the
@@ -278,14 +317,15 @@ func (c *checker) checkTests(ctx context.Context, packages []string) []string {
 	out, err := c.read(ctx, "bazelisk", "query",
 		fmt.Sprintf(testsQuery, strings.Join(packages, " ")))
 	tests := strings.Fields(out)
+	named := ""
 
 	if err == nil && len(tests) > 0 {
-		err = c.bazel(ctx, "test", append([]string{
+		named, err = c.test(ctx, append([]string{
 			"--keep_going", "--skip_incompatible_explicit_targets", "--",
 		}, tests...)...)
 	}
 
-	c.report.add("tests", "", err)
+	c.report.add("tests", named, err)
 
 	return tests
 }

@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-//go:build darwin || linux
-
 package vmprovider
 
 import (
@@ -22,7 +20,7 @@ var (
 	errMisfiled = errors.New("its boot record names a workload that belongs in another folder")
 )
 
-// List describes the unmanaged workloads, newest first, and changes nothing. It
+// List describes the workloads, newest first, and changes nothing. It
 // also returns the folders that don't say which workload they belong to.
 func (p Provider) List() ([]workload.Local, []Stranded, error) {
 	entries, err := os.ReadDir(p.State)
@@ -45,8 +43,8 @@ func (p Provider) List() ([]workload.Local, []Stranded, error) {
 		switch {
 		case err == nil:
 			found = append(found, item)
-		case !errors.Is(err, os.ErrNotExist) && !errors.Is(err, errManaged):
-			skipped = append(skipped, Stranded{Dir: dir, Reason: err, Dead: false})
+		case !errors.Is(err, os.ErrNotExist):
+			skipped = append(skipped, Stranded{Dir: dir, Reason: err})
 		}
 	}
 
@@ -77,10 +75,7 @@ func (p Provider) describe(dir string) (workload.Local, error) {
 
 	item.ID = record.Spec.Labels[idLabel]
 
-	switch {
-	case record.Managed:
-		return item, errManaged
-	case p.Folder(item.ID) != dir:
+	if p.Folder(item.ID) != dir {
 		return item, errMisfiled
 	}
 

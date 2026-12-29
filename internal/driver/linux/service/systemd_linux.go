@@ -19,8 +19,8 @@ import (
 	"syscall"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/driver/service"
+	"go.tbhb.dev/afakt/internal/support/atomicfile"
 )
 
 const (
@@ -64,7 +64,7 @@ func (d Driver) Enable(ctx context.Context, job service.Job) (string, error) {
 
 	err = os.MkdirAll(filepath.Dir(unit), private)
 	if err == nil {
-		err = errors.Join(files.Replace(unit, unitText), files.Replace(timer, timerText))
+		err = errors.Join(atomicfile.Replace(unit, unitText), atomicfile.Replace(timer, timerText))
 	}
 
 	if err != nil {
@@ -134,8 +134,7 @@ func run(ctx context.Context, program string, args ...string) (string, error) {
 		err := syscall.Lstat(filepath.Join(dir, "bus"), &bus)
 		path, lookupErr := exec.LookPath(systemctl)
 
-		if lookupErr == nil && err == nil && bus.Mode&syscall.S_IFMT == syscall.S_IFSOCK &&
-			int(bus.Uid) == uid {
+		if lookupErr == nil && err == nil && bus.Mode&syscall.S_IFMT == syscall.S_IFSOCK {
 			args = append([]string{"XDG_RUNTIME_DIR=" + dir, path}, args...)
 			program = "/usr/bin/env"
 		}

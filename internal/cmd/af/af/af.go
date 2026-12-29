@@ -12,9 +12,12 @@ import (
 	"os/exec"
 	"time"
 
+	bootkb "go.tbhb.dev/afakt/internal/bootstrap/kb"
+	bootpr "go.tbhb.dev/afakt/internal/bootstrap/pr"
 	"go.tbhb.dev/afakt/internal/cmd/af/factory"
 	"go.tbhb.dev/afakt/internal/cmd/af/root"
 	"go.tbhb.dev/afakt/internal/cmdutil"
+	"go.tbhb.dev/afakt/internal/support/idbytes"
 )
 
 var _ error = (*exec.ExitError)(nil) // errors.AsType matches the pointer.
@@ -28,16 +31,31 @@ func Main(ctx context.Context, args []string, stdout, stderr io.Writer, version 
 		version = "dev"
 	}
 
+	reader := bootkb.New()
 	cmd, mode := root.NewCmdRoot(factory.Factory{
-		Stdout:  stdout,
-		Stderr:  stderr,
-		Getenv:  os.Getenv,
-		Version: version,
+		Stdout:   stdout,
+		Stderr:   stderr,
+		Getenv:   os.Getenv,
+		Version:  version,
+		IDBytes:  idbytes.New,
+		Load:     reader.Load,
+		Changed:  reader.Changed,
+		Query:    reader.Query,
+		Assemble: reader.Assemble,
+		Run:      bootpr.Run(),
+		RunTests: bootpr.Tests(),
 	})
 	cmd.SetArgs(args)
 
-	err := cmd.ExecuteContext(ctx)
-	output, _ := mode()
+	ran, err := cmd.ExecuteContextC(ctx)
+
+	var output cmdutil.OutputMode
+
+	if _, usage := errors.AsType[*cmdutil.FlagError](err); usage {
+		output = cmdutil.UsageMode(ran, err, args, os.Getenv)
+	} else {
+		output, _ = mode()
+	}
 
 	if err != nil && interrupted(ctx, err) {
 		err = &cmdutil.CancelError{}

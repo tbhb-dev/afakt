@@ -1,0 +1,23 @@
+---
+type: Requirement
+tags:
+  - work
+x-afakt-id: 01maxh0bgnfr4vbm5g4nr6ctas
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: the operator asks for the open questions
+  system: work service
+  shall: show those from all projects in one list, each with the work that waits for it
+x-afakt-reason: Work can wait for hours if its question is in a place where the operator doesn't look.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/see-whats-going-on.yaml"
+x-afakt-verification:
+  two-projects:
+    method: test
+    level: part
+    shows: Agents in two projects ask a question each. One list shows both, without the ones that already have an answer. Each has its recommendation and the work items that wait for it.
+  changed-subject:
+    method: test
+    level: part
+    shows: A launch ends with a question about an item. The operator changes the item instead of answering. The question leaves the list, and the item no longer waits for it.

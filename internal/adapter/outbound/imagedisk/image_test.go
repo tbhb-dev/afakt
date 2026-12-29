@@ -211,7 +211,7 @@ func TestImageRefusesALyingLayout(t *testing.T) {
 	}
 }
 
-func TestOpenRemovesOnlyStalePartialFiles(t *testing.T) {
+func TestOpenRemovesOnlyStalePartialFolders(t *testing.T) {
 	t.Parallel()
 
 	dir := t.TempDir()
@@ -223,7 +223,9 @@ func TestOpenRemovesOnlyStalePartialFiles(t *testing.T) {
 
 	// Another run opens the cache while this one writes a disk.
 	err := imagedisk.Publish(t.Context(), disk, func() (io.ReadCloser, error) {
-		err := os.WriteFile(stale, nil, 0o600)
+		err := errors.Join(
+			os.MkdirAll(stale, 0o700), os.WriteFile(filepath.Join(stale, "spool"), nil, 0o600),
+		)
 
 		open(t, dir)
 

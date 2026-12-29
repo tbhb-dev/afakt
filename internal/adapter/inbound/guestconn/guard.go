@@ -119,14 +119,14 @@ func (g *Guard) Read(buf []byte) (int, error) {
 		return 0, limit
 	}
 
-	return read, err //nolint:wrapcheck // a Conn passes io.EOF and timeouts through unchanged
+	return read, err
 }
 
 // Write writes to the guest, and notes how much it can acknowledge.
 func (g *Guard) Write(p []byte) (int, error) {
 	g.sent.Add(int64(len(p))) // before the guest can answer
 
-	return g.Conn.Write(p) //nolint:wrapcheck // a Conn passes timeouts through unchanged
+	return g.Conn.Write(p)
 }
 
 // acknowledges reports whether data that the host sent accounts for one more

@@ -4,12 +4,10 @@
 package folders
 
 import (
+	"cmp"
 	"fmt"
 	"path/filepath"
 )
-
-// AssetsEnv names the variable with the operator's own folder for the assets.
-const AssetsEnv = "AFAKT_STORAGE_ASSETS"
 
 // Folders separates workload data from history, logs and disposable files.
 // An empty path means that no absolute base was available.
@@ -23,30 +21,27 @@ type Folders struct {
 }
 
 // Own returns the operator's own folder for the assets, with the database in
-// it, or no folders at all. AssetsEnv wins over assets, which a config file set.
-func Own(lookup Lookup, assets string) Folders {
+// it, or no folders at all.
+func Own(assets Assets) Folders {
 	var folders Folders
 
-	if override, _ := lookup(AssetsEnv); override != "" {
-		assets = override
-	}
-
-	if assets != "" {
-		folders.Assets, folders.Store = assets, filepath.Join(assets, "run")
+	if own := cmp.Or(assets.Env, assets.File); own != "" {
+		folders.Assets, folders.Store = own, filepath.Join(own, "run")
 	}
 
 	return folders
 }
 
-// Local resolves the folders for local workloads. In the operator's own folder
-// for the assets, their state is in a folder of its own, and they have no logs.
-func Local(resolver Resolver, lookup Lookup, assets string) (Folders, error) {
-	folders, err := resolver.Resolve(lookup, assets, true)
+// workloads resolves the folders for local workloads, as far as all systems agree.
+// In the operator's own folder for the assets, their state is in a folder of its
+// own, and they have no logs.
+func workloads(lookup Lookup, assets Assets) (Folders, error) {
+	folders, err := resolve(lookup, assets, true)
 	if err != nil {
-		return folders, err //nolint:wrapcheck // The driver says what it couldn't resolve.
+		return folders, err
 	}
 
-	own := Own(lookup, assets)
+	own := Own(assets)
 	if own.Assets == "" {
 		return folders, nil
 	}

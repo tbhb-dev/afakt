@@ -6,7 +6,7 @@ MODULE.bazel.lock -diff linguist-generated
 uv.lock -diff linguist-generated
 mise.lock -diff linguist-generated
 /pnpm-lock.yaml -diff linguist-generated
-/.github/previews/package-lock.json -diff linguist-generated
+/ci/previews/package-lock.json -diff linguist-generated
 
 rules/**/*.d2.svg linguist-generated
 rules/**/*.d2.png binary linguist-generated
@@ -17,10 +17,10 @@ rules/**/workspace.json -text linguist-generated
 docs/src/content/docs/knowledge/engineering/architecture/diagrams/*.svg -text linguist-generated
 docs/src/content/docs/knowledge/engineering/architecture/diagrams/*.png binary linguist-generated
 docs/src/content/docs/knowledge/engineering/architecture/workspace.json -text linguist-generated
-internal/cmd/afaktup/afaktup/1.root.json -text linguist-generated
+internal/adapter/outbound/releasefeed/1.root.json -text linguist-generated
 rules/lint/gitleaks/base.toml linguist-generated whitespace=-blank-at-eof
 rules/lint/gitleaks/upstream.toml linguist-vendored whitespace=-blank-at-eof
-internal/bootstrap/server/testdata/*.http -text
+internal/app/llmgateway/testdata/*.http -text
 vendor/** -text linguist-vendored
 
 # `af pr size` skips paths with -pr-size.
@@ -35,10 +35,6 @@ third_party/** -pr-size
 *.golden -pr-size
 *.golden.* -pr-size
 *.snap -pr-size
-# Temporary: the DTCG token files arrive as one converted set, checked by equal_test.
-# Remove this when the DTCG files become the token source.
-/design/packages/tokens/*.tokens.json -pr-size
-/design/packages/tokens/tokens.resolver.json -pr-size
 
 # `af pr coverage` skips paths with -pr-coverage.
 # Test helpers, build tools, and rule modules that the tests here don't measure.

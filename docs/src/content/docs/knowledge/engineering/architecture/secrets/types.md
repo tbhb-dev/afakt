@@ -6,15 +6,22 @@ x-afakt-id: 01magajv36eahsbra2xet9ey32
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T17:25:40Z"
+  at: "2026-12-25T02:31:22Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
-      effort: high
-      at: "2026-12-23T04:44:00Z"
+      at: "2026-12-25T02:31:22Z"
 tags: [afakt, secrets, architecture]
 sidebar: {label: Types, order: 2}
+x-afakt-paths:
+  - internal/app/secrets/
+  - internal/domain/secret/
+x-afakt-relations:
+  describes:
+    - ../../../../../../systems/server.yaml
+    - ../../../../../../requirements/server/secrets-stay-inside.yaml
+    - ../../../../../../requirements/server/taken-profile-name.yaml
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -36,7 +43,7 @@ afakt keeps the value in the [secret store](stores.md). The database has a recor
 | `account` | Who the secret belongs to, where the type can tell. A sign-in has an email address, a plan, and the last four characters of the account ID |
 | `expires_at`, `expiry` | When a person has to act, and how sure afakt is: `exact`, `estimated`, `unknown`, or `none` |
 
-**The owner is the project.** The [audit entries](access.md#audit-entries) say which local account acted.
+**The owner is the project.** The [audit records](access.md#audit-records) say which local account acted.
 
 **afakt never records any characters of the value, its length, or a hash,** because those help someone who tries to guess it. It doesn't record a vendor's error message either. OpenAI's answer to a refused key repeats the last four characters.
 
@@ -69,12 +76,12 @@ Each type has a [provider](providers.md) of the same name:
 | Type | Value | Expiry | Changes in use | Account | Used by |
 | --- | --- | --- | --- | --- | --- |
 | `claude-code-oauth-token` | One token | `estimated`: one year after the [sign-in](https://code.claude.com/docs/en/authentication), or after the day when a person pasted the token | No | Unknown | LLM provider `claude-code` |
-| `codex-login` | The file `auth.json` | `exact` from the access token | No | In the saved value | LLM provider `codex` |
-| `agy-login` | The file `antigravity-oauth-token` of `agy` | `unknown` | Yes | Known, without a plan | LLM provider `agy` |
+| `codex-login` | The file `auth.json` | `unknown` | Yes | In the saved value | LLM provider `codex` |
+| `agy-login` | The file `antigravity-oauth-token-unified` of `agy` | `unknown` | Yes | Known, without a plan | LLM provider `agy` |
 | `anthropic-api-key`, `openai-api-key`, `gemini-api-key` | One key | `unknown`, or a date that a person gives | No | Unknown | LLM providers `anthropic-api`, `openai-api`, and `gemini-api` |
-| `github-packages-token` | A classic token for `tbhb-agent` with only `read:packages` | `exact` from GitHub | No | Known | [Pulls of private images](access.md#tokens-for-private-images) (proposed) |
+| `github-packages-token` | A classic token for `tbhb-agent` with only `read:packages` | `exact` from GitHub | No | Known | [Pulls of private images](access.md#tokens-for-private-images) |
 
-An expired Codex access token requires a new sign-in.
+For a `codex-login` and an `agy-login`, the server [renews the access token](rotation.md#sign-ins-that-change-in-use). The end of that token isn't the end of the sign-in. Expiry stays `unknown`.
 
 **The limit for a value is 32 KiB.** Only the part in the last column can get the value. Where the type can tell the account, the secrets service refuses a rotation to a different one. It warns about a second secret for the same account.
 

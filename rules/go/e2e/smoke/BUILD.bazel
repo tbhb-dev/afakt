@@ -5,12 +5,12 @@ load("@afakt_rules//format:defs.bzl", "format_test")
 load("@afakt_rules//repo:defs.bzl", "repo_files")
 load("@afakt_rules//testing:defs.bzl", "expect_failure_test")
 load("@afakt_rules_go//:defs.bzl", "go_arch_lint_test", "go_deadcode_test", "go_mod_tidy_test", "govulncheck", "govulncheck_test")
-load("@afakt_rules_go//tests/golangci:oracle.bzl", "golangci_lint_oracle")
+load("@afakt_rules_go//tests/golangci:oracle.bzl", "golangci_lint_oracle", "golangci_lint_parity_test")
 load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
 load("@gazelle//:def.bzl", "gazelle")
 load("@rules_go//go:def.bzl", "nogo")
 load("//tools/coverage:defs.bzl", "gobco_test")
-load("//tools/lint:linters.bzl", "golangci_lint_parity_test", "golangci_lint_test")
+load("//tools/lint:linters.bzl", "golangci_lint_test")
 load("//tools/mutation:defs.bzl", "gomutants_test")
 
 # `bazel run //:gazelle` writes the Go rules. The planted_*.go files hold
@@ -111,7 +111,7 @@ format_test(
 )
 
 # golangci-lint run the ordinary way, with go-cmp from the module proxy,
-# reports what the aspect reports, planted defects included.
+# reports what golangci_lint_test reports, planted defects included.
 golangci_lint_oracle(
     name = "oracle",
     testonly = True,
@@ -121,9 +121,16 @@ golangci_lint_oracle(
     proxy = "@go_mod_proxy//:proxy",
 )
 
+golangci_lint_test(
+    name = "findings",
+    testonly = True,
+    srcs = CLEAN + ["//dirty"],
+    tags = ["manual"],
+)
+
 golangci_lint_parity_test(
     name = "parity_test",
-    srcs = CLEAN + ["//dirty"],
+    lint = ":findings",
     oracle = ":oracle",
 )
 
@@ -144,7 +151,7 @@ expect_failure_test(
     test = ":proof_dirty_lint",
 )
 
-# golangci-lint: a finding in the shared package, linted in two
+# golangci-lint: a finding in the shared package, built in two
 # configurations (cmd/b is pure), is reported once.
 golangci_lint_test(
     name = "proof_shared_finding",

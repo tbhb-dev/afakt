@@ -1,0 +1,28 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mayfsthwfby99a835jy70eh2
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a person interrupts `exec` or `shell` with Ctrl-C, or ends it with a `SIGTERM`, before the command has started
+  system: workload commands
+  shall: return within 4 seconds, and say whether the command may have run
+x-afakt-reason: A workload that hangs may never answer the start. The person needs their terminal back, and has to know whether to look for the command.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/stop-anything.yaml"
+    - "../../../needs/easy-to-run.yaml"
+x-afakt-verification:
+  before-start:
+    method: test
+    level: part
+    shows: With a stand-in that hasn't taken the command yet, the message says that the workload hasn't started a command.
+  stuck-start:
+    method: test
+    level: part
+    shows: With a stand-in whose start never ends, `exec` returns within 4 seconds and says that the command may have run.
+  started-after-all:
+    method: test
+    level: part
+    shows: A command that starts right after the signal gets a `KILL`.

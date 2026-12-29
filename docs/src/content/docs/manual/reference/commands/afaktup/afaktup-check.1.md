@@ -47,7 +47,7 @@ The output has three lines:
 
 There's an update when `afakt` or `afaktup` is missing or older than the newest release. `check` then also downloads the release's signature and verifies it, but not the release itself. If the signature is wrong, `check` fails.
 
-`check` needs a network connection. It keeps what it learned about the list and its signers in the folder `state`, and refuses a list that's older than the one it saw before. On a Mac, that folder is in `~/Library/Application Support/dev.afaktup`. On Linux, it's `$XDG_DATA_HOME/afaktup/state`, or `~/.local/share/afaktup/state` without that variable.
+`check` needs a network connection, and ends after ten minutes. If a download fails, the error [has the server's host](afaktup.1.md#failed-downloads). It keeps what it learned about the list and its signers in the folder `state`, and refuses a list that's older than the one it saw before. On a Mac, that folder is in `~/Library/Application Support/dev.afaktup`. On Linux, it's `$XDG_DATA_HOME/afaktup/state`, or `~/.local/share/afaktup/state` without that variable.
 
 ## Options
 
@@ -64,7 +64,7 @@ There's an update when `afakt` or `afaktup` is missing or older than the newest 
 
 One object with `schema_version`, which is `v1`, and these versions: `current` for the installed `afakt`, `updater` for the installed `afaktup`, and `newest`. A missing program has an empty string as its version. The last field, `update`, is `true` when there's an update.
 
-`check` also reports a failure as JSON, on standard error. A usage error is plain text.
+`check` also reports a failure as JSON, on standard error. That includes a wrong option or argument. Only output options that contradict each other, such as `--json --plain`, give an error in plain text.
 
 ## Exit status
 

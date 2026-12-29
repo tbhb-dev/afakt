@@ -7,18 +7,27 @@ sidebar:
 description: What afakt's threat model covers, the method behind it, and how far each phase has got.
 tags: [afakt, security, threat-model, maestro]
 status: draft
-updated: "2026-12-25"
+updated: "2026-12-28"
 ---
 
 # afakt threat model
 
 ## Scope
 
-The model covers the `create`, `run`, `list`, `view`, `exec`, `shell`, and `delete` commands of `afakt workload --local` on a Mac. That includes the `afakt` command, the `afakt-workload` supervisor, the virtual machine, the guest, and the images it boots from. It also covers the copy of a Git repository that `create --repo` makes. For a workload with an LLM profile, it also covers the way of a model request through `afakt-server` to the model provider.
+The model covers the `create`, `run`, `list`, `view`, `exec`, `shell`, and `delete` commands of `afakt workload --local` on a Mac and on Linux. That includes the `afakt` command, the `afakt-workload` supervisor, the virtual machine, the guest, and the images it boots from. It also covers the copy of a Git repository that `create --repo` makes. For a workload with an LLM profile, it also covers the way of a model request through `afakt-server` to the model provider. That works only on a Mac, because the server can't store a credential on Linux. Agent runs on named workers add the connection [to Temporal](../boundaries/server-and-workers-to-temporal.md).
 
 The server's download of afakt's private image is in scope too.
 
-Out of scope are the rest of the server, such as how it gets and stores a model credential, its workers, the Linux launcher, and the parts of macOS that afakt doesn't rely on.
+Out of scope are the rest of the server, such as how it gets and stores a model credential, and the parts of macOS and Linux that afakt doesn't rely on.
+
+## Trusted parts
+
+**The user's computers, with every account on them** ([A1](../assumptions/trusted-computers.md)). If somebody else controls one of them, afakt can't protect anything there. The model covers only the ways there that lead through afakt:
+
+- **Code in a workload** breaks out, or misuses what the workload gets.
+- **An image or a repository** isn't what the user takes it for.
+
+It also covers what leaves these computers, such as a model request or a telemetry record.
 
 ## Method
 
@@ -28,7 +37,7 @@ The model follows the Open Worldwide Application Security Project (OWASP) [MAEST
 | --- | --- |
 | Is it business-critical or related to safety? | No. A person starts a local workload by hand, and nothing depends on it |
 | Does it process Confidential or Restricted data? | No. The guest gets the commands and input that the user types. **Yes with `--repo`:** the files of a commit go into the guest. **Yes with an LLM profile:** the server uses the user's credential, and an agent sends the provider what it reads |
-| Is it externally facing? | No. A local workload doesn't listen on a network. Its programs can connect to public addresses, and an agent there reads what others wrote |
+| Is it externally facing? | No. A local workload doesn't listen on a network. Its programs can connect to public addresses and to private ones that the user allowed, and an agent there reads what others wrote |
 | Does it run with full autonomy? | No. The user starts each command, also an agent |
 | Is it multi-agent? | No. afakt doesn't start agents in a local workload or connect them |
 

@@ -11,6 +11,12 @@ package docs
 	type:                                    "Architecture"
 	"x-afakt-relations"?:                    #Relations & {#type: "Architecture", #retired: status == "retired"}
 	"x-afakt-architecture-status"~(status)!: #Approval
+	"x-afakt-paths"~(paths)?:                #Paths
+
+	// A page about code says which parts, requirements, limits and security records it describes.
+	if paths != _|_ {
+		"x-afakt-relations"!: describes!: _
+	}
 }
 
 pages: "Architecture": {frontmatter: #Architecture}

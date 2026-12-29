@@ -15,48 +15,32 @@ import (
 
 const outputLimit = 8000
 
-type result struct {
-	ID          string `json:"id"`
-	Path        string `json:"path"`
-	Type        string `json:"type"`
-	Status      string `json:"status"`
-	Title       string `json:"title"`
-	Description string `json:"description"`
-}
-
 //nolint:tagliatelle // The CLI schema requires snake_case fields.
 type report struct {
-	SchemaVersion   string   `json:"schema_version"`
-	Read            int      `json:"files_read"`
-	Total           int      `json:"results_total"`
-	Shown           int      `json:"results_shown"`
-	Hint            string   `json:"hint,omitempty"`
-	Unmatched       []string `json:"unmatched_filters"`
-	UnreadableTotal int      `json:"unreadable_total"`
-	Unreadable      []string `json:"unreadable"`
-	Results         []result `json:"results"`
+	SchemaVersion   string           `json:"schema_version"`
+	Read            int              `json:"files_read"`
+	Total           int              `json:"results_total"`
+	Shown           int              `json:"results_shown"`
+	Hint            string           `json:"hint,omitempty"`
+	Unmatched       []string         `json:"unmatched_filters"`
+	UnreadableTotal int              `json:"unreadable_total"`
+	Unreadable      []string         `json:"unreadable"`
+	Results         []kbquery.Result `json:"results"`
 }
 
 func newReport(answer kbquery.Answer) report {
-	results := make([]result, 0, len(answer.Results))
-	for _, item := range answer.Results {
-		results = append(results, result(item))
-	}
-
 	return report{
 		SchemaVersion: "v1", Read: answer.Read,
-		Total: len(results), Shown: len(results), Hint: "",
+		Total: len(answer.Results), Shown: len(answer.Results), Hint: "",
 		Unmatched:       append([]string{}, answer.Unmatched...),
 		UnreadableTotal: len(answer.Unreadable),
 		Unreadable:      append([]string{}, answer.Unreadable...),
-		Results:         results,
+		Results:         append([]kbquery.Result{}, answer.Results...),
 	}
 }
 
 // write counts the unreadable paths and then the results as items of the
 // output, so that neither can take it over the limit.
-//
-//nolint:wrapcheck // The command wraps write errors.
 func (r report) write(out io.Writer, format string, all bool) error {
 	limit := outputLimit
 	if all {
@@ -125,7 +109,23 @@ func (r report) text() []byte {
 		if item.Description != "" {
 			fmt.Fprintf(&out, "  %s\n", cmdutil.Escape(item.Description))
 		}
+
+		writeRule(&out, item.Rule)
 	}
 
 	return out.Bytes()
+}
+
+func writeRule(out *bytes.Buffer, rule *kbquery.Rule) {
+	if rule == nil {
+		return
+	}
+
+	fmt.Fprintf(out, "  %s, %s", cmdutil.Escape(rule.ID), rule.State)
+
+	if rule.State == "active" {
+		fmt.Fprintf(out, ", %s: %s", cmdutil.Escape(rule.Level), cmdutil.Escape(rule.Text))
+	}
+
+	fmt.Fprintln(out)
 }

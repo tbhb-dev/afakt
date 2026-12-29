@@ -20,7 +20,7 @@ import (
 	"pgregory.net/rapid"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmlink"
-	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/domain/llm"
 )
 
 var errRefused = errors.New("connection refused")
@@ -41,7 +41,6 @@ type frameGate struct {
 	frozen *atomic.Bool
 }
 
-//nolint:wrapcheck // Preserve the connection's write errors.
 func (g frameGate) Write(p []byte) (int, error) {
 	if g.frozen.Load() {
 		return len(p), nil
@@ -79,7 +78,10 @@ func (s *server) stop() {
 	})
 }
 
-func (s *server) dial(context.Context) (net.Conn, error) {
+// dial ends when the request that wanted the connection is gone, or the server
+// is. Go may start a second dial while the first one is still being set up,
+// and nobody accepts it once the test is over.
+func (s *server) dial(ctx context.Context) (net.Conn, error) {
 	if s.down.Load() {
 		return nil, errRefused
 	}
@@ -87,9 +89,17 @@ func (s *server) dial(context.Context) (net.Conn, error) {
 	near, far := net.Pipe()
 	s.dialed.Store(far, nil)
 
-	s.conns <- frameGate{Conn: far, frozen: &s.frozen}
+	select {
+	case s.conns <- frameGate{Conn: far, frozen: &s.frozen}:
+		return near, nil
+	case <-ctx.Done():
+	case <-s.closed:
+	}
 
-	return near, nil
+	_ = near.Close()
+	_ = far.Close()
+
+	return nil, net.ErrClosed
 }
 
 // run starts a fake server and returns a client of it.
@@ -124,14 +134,14 @@ func startServer(cleanup func(func()), handler http.HandlerFunc) *server {
 
 // fetch sends message and reads the whole answer.
 func fetch(ctx context.Context, client *llmlink.Client, message string) (string, error) {
-	answer, err := client.Send(ctx, "llm.afakt.internal", strings.NewReader(message))
+	_, answer, err := client.Send(ctx, "llm.afakt.internal", strings.NewReader(message))
 	if err != nil {
 		return "", fmt.Errorf("fetch: %w", err)
 	}
 
-	defer func() { _ = answer.Body.Close() }()
+	defer func() { _ = answer.Close() }()
 
-	body, err := io.ReadAll(answer.Body)
+	body, err := io.ReadAll(answer)
 
 	return string(body), err
 }
@@ -232,12 +242,12 @@ func TestCuts(t *testing.T) {
 		// The caller ends the request, as when a harness goes away.
 		ctx, cancel := context.WithCancel(t.Context())
 
-		answer, err := client.Send(ctx, "llm.afakt.internal", strings.NewReader("wait"))
+		_, answer, err := client.Send(ctx, "llm.afakt.internal", strings.NewReader("wait"))
 		if err != nil {
 			t.Fatal(err)
 		}
 
-		defer func() { _ = answer.Body.Close() }()
+		defer func() { _ = answer.Close() }()
 
 		cancel()
 
@@ -262,18 +272,18 @@ func TestCutLeavesOthersRunning(t *testing.T) {
 			_, _ = io.WriteString(writer, "done")
 		})
 
-		other, err := client.Send(t.Context(), "llm.afakt.internal", strings.NewReader("stay"))
+		_, other, err := client.Send(t.Context(), "llm.afakt.internal", strings.NewReader("stay"))
 		if err != nil {
 			t.Fatal(err)
 		}
 
-		defer func() { _ = other.Body.Close() }()
+		defer func() { _ = other.Close() }()
 
 		_, cutErr := fetch(t.Context(), client, "cut")
 
 		close(release)
 
-		got, err := io.ReadAll(other.Body)
+		got, err := io.ReadAll(other)
 		if cutErr == nil || err != nil || string(got) != "done" {
 			t.Errorf("cut: %v; other: %q, %v", cutErr, got, err)
 		}
@@ -305,7 +315,7 @@ func TestServerGoneAndBack(t *testing.T) {
 		}
 
 		_, err = fetch(t.Context(), client, "ready")
-		if !errors.Is(err, port.ErrModelServerUnreachable) {
+		if !errors.Is(err, llm.ErrModelServerUnreachable) {
 			t.Errorf("failed dial: %v", err)
 		}
 
@@ -395,7 +405,7 @@ func checkSilence(run *rapid.T, streams, cancelled int, leave time.Duration, par
 func checkStream(
 	run *rapid.T, client *llmlink.Client, stream int, partial, early bool, leave time.Duration,
 ) {
-	limit, wantTime, want := 31*time.Second, 30*time.Second, port.ErrModelServerHung
+	limit, wantTime, want := 31*time.Second, 30*time.Second, llm.ErrModelServerHung
 	if early {
 		limit, wantTime, want = leave, leave, context.DeadlineExceeded
 	}
@@ -461,7 +471,7 @@ func TestBlockedPreface(t *testing.T) {
 		defer cancel()
 
 		_, err := fetch(ctx, client, "blocked")
-		if !errors.Is(err, port.ErrModelServerHung) || reports != 1 {
+		if !errors.Is(err, llm.ErrModelServerHung) || reports != 1 {
 			t.Errorf("blocked preface: %v, %d reports", err, reports)
 		}
 	})
@@ -474,12 +484,12 @@ func TestLateReader(t *testing.T) {
 		reports := 0
 		client := fake.link(func(context.Context) { reports++ })
 
-		answer, err := client.Send(t.Context(), "llm.afakt.internal", strings.NewReader("wait"))
+		_, answer, err := client.Send(t.Context(), "llm.afakt.internal", strings.NewReader("wait"))
 		if err != nil {
 			t.Fatal(err)
 		}
 
-		defer func() { _ = answer.Body.Close() }()
+		defer func() { _ = answer.Close() }()
 
 		fake.frozen.Store(true)
 		time.Sleep(31 * time.Second)
@@ -487,8 +497,8 @@ func TestLateReader(t *testing.T) {
 		checkReady(client, t.Fatalf)
 
 		for range 2 {
-			_, err := io.ReadAll(answer.Body)
-			if !errors.Is(err, port.ErrModelServerHung) {
+			_, err := io.ReadAll(answer)
+			if !errors.Is(err, llm.ErrModelServerHung) {
 				t.Errorf("late body read: %v", err)
 			}
 		}
@@ -497,4 +507,65 @@ func TestLateReader(t *testing.T) {
 			t.Errorf("two reads produced %d reports, want 1", reports)
 		}
 	})
+}
+
+// A compressed answer arrives with its bytes and its Content-Encoding as the server sent
+// them. Go's transport would unpack it, and drop the header, if the client let it ask for
+// gzip itself.
+func TestCompressedAnswer(t *testing.T) {
+	t.Parallel()
+
+	// "one " and "two" as a compressor flushes them.
+	parts := [2]string{
+		"\x1f\x8b\x08\x00\x00\x00\x00\x00\x00\x03\xca\xcfKU\x00\x00\x00\x00\xff\xff",
+		"+)\xcf\x07\x00/\x89\x07\xcd\x07\x00\x00\x00",
+	}
+	second := make(chan struct{})
+	client := run(t, func(writer http.ResponseWriter, request *http.Request) {
+		if got := request.Header.Get("Accept-Encoding"); got != "" {
+			t.Errorf("the link asked for %q itself", got)
+		}
+
+		writer.Header().Set("Content-Encoding", "gzip")
+		_, _ = io.WriteString(writer, parts[0])
+		_ = http.NewResponseController(writer).Flush()
+
+		select {
+		case <-second:
+			_, _ = io.WriteString(writer, parts[1])
+		case <-request.Context().Done():
+		}
+	})
+
+	// A client that unpacks the first part waits for more than arrives, and the end of
+	// the context then fails the test in place of the time limit of the whole suite.
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+
+	response, answer, err := client.Send(ctx, "llm.afakt.internal", strings.NewReader("{}"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer func() { _ = answer.Close() }()
+
+	first := make([]byte, len(parts[0]))
+
+	_, firstErr := io.ReadFull(answer, first)
+
+	// The second part only goes out once the first has arrived.
+	close(second)
+
+	rest, restErr := io.ReadAll(answer)
+	if firstErr != nil || restErr != nil || string(first)+string(rest) != parts[0]+parts[1] ||
+		http.Header(response.Header).Get("Content-Encoding") != "gzip" {
+		t.Errorf(
+			"got %q and %q with %v, errors %v, %v",
+			first,
+			rest,
+			response.Header,
+			firstErr,
+			restErr,
+		)
+	}
 }

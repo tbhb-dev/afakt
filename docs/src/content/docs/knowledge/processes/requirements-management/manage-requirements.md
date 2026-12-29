@@ -11,6 +11,8 @@ x-afakt-relations:
   part-of: [index.md]
 sidebar:
   order: 3
+x-afakt-paths:
+  - internal/cmd/af/kb/
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -118,12 +120,39 @@ Give each check a short name that doesn't change, and these fields:
 
 | Field | Values |
 | --- | --- |
-| `method` | `test` runs it. `inspection` looks at a file or a setting. `analysis` works it out from numbers. `demonstration` uses the real thing and watches. |
-| `level` | `whole` uses the real thing. `part` has a stand-in for something, such as the virtual machine. |
-| `platforms` | The operating systems that need it. Leave it out for all three. |
+| `method` | One of the [methods](#methods) |
+| `level` | Only for a check of the product. `whole` uses the real thing. `part` has a stand-in for something, such as the virtual machine. |
+| `platforms` | Only for a check of the product. The operating systems that need it. Leave it out for all three. |
 | `shows` | One sentence that says what somebody sees when it works |
 
-A draft can leave the list out. An approved requirement needs at least one check.
+A draft can leave the list out. An approved requirement needs at least one check of the product.
+
+### Methods
+
+These methods look at the product:
+
+| Method | How it works | Example |
+| --- | --- | --- |
+| `test` | A program runs the product and compares the result | Delete a workload, and look for its files |
+| `inspection` | Somebody reads a file or a setting | The license is in each package |
+| `analysis` | Somebody works it out from measurements or samples, with a calculation or a simulation, or from something similar that has a check already | Half of all launches in a month start within a minute |
+| `demonstration` | Somebody uses the real thing and watches | A shell in the workload shows colors |
+
+These look at the design, and work before any code exists:
+
+| Method | How it works | Use it when |
+| --- | --- | --- |
+| `model-checking` | A program tries every order of events in a small model of the rules | Events can come in any order, or something has to happen in the end. An example is that every incident closes. |
+| `review-of-design` | Somebody who didn't write the design compares it with the requirement | You can see the answer in the design itself. An example is that only one part of afakt ever gets a credential. |
+| `proof` | A program checks a proof that covers any number of cases | A small model isn't enough. An example is that two launches never get the same place, for any number of workers. |
+
+**A check of the design says nothing about the code.** It can show that the rules contradict each other before anybody builds them. Only a check of the product shows that the code follows them.
+
+**The link goes from the model to the requirement.** Put the requirement's ID and the name of the check into a comment above the property that shows it, and do the same in a proof. The requirement itself never has the path of a file, and the docs site doesn't show the link yet.
+
+**Not every review of a design counts.** Its report has to name the requirement and say why the design meets it.
+
+**Check again after a change** to the design or the requirement.
 
 ## Get an ID
 
@@ -138,3 +167,11 @@ bazelisk run //cmd/af -- kb generate-id
 1. Create `docs/src/systems/<name>.yaml`, and copy the form of another part.
 2. In `title`, write the name that requirements use. Leave out `the`, `a`, or `an` at the start.
 3. In `part-of`, link the one part that contains it.
+4. Set `x-afakt-system-status` to `draft`.
+
+An agent that didn't write the part approves it, and the maintainer can do it too. Before that, they check both of these points:
+
+- `description` says what the part does in the finished product.
+- Nobody can take it for another part.
+
+Whoever changes `description` sets the status back to `draft`.

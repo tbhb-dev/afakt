@@ -3,11 +3,21 @@
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
 load("@afakt_rules//testing:defs.bzl", "expect_failure_test")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("//:defs.bzl", "go_deadcode_test")
 
 repo_files()
 
 FIXTURE = "//tests/deadcode/fixture"
+
+# A run that does not complete fails the action, which no test rule can expect.
+# So this runs the action's script.
+sh_test(
+    name = "incomplete_test",
+    srcs = ["incomplete_test.sh"],
+    args = ["$(rootpath //private:deadcode.sh)"],
+    data = ["//private:deadcode.sh"],
+)
 
 # Everything is reached: lib.Used by the binary, lib.OnlyTests by the test.
 go_deadcode_test(
@@ -16,6 +26,25 @@ go_deadcode_test(
         FIXTURE + "/app",
         FIXTURE + "/lib:lib_test",
     ],
+)
+
+# A known dead function may stay.
+go_deadcode_test(
+    name = "known_test",
+    srcs = [FIXTURE + "/deadapp"],
+    known = "known.txt",
+)
+
+# Without tests, the list has every finding: the test itself isn't one.
+go_deadcode_test(
+    name = "production_test",
+    srcs = [
+        FIXTURE + "/app",
+        FIXTURE + "/dead",
+        FIXTURE + "/lib:lib_test",
+    ],
+    known = "known_production.txt",
+    test = False,
 )
 
 # Proofs. Each wrapped test is manual and must fail for the stated reason.
@@ -35,8 +64,41 @@ go_deadcode_test(
     tags = PROOF_TAGS,
 )
 
+# No program imports the package dead, and a test alone doesn't keep OnlyTests.
+go_deadcode_test(
+    name = "proof_unused_package",
+    srcs = [
+        FIXTURE + "/app",
+        FIXTURE + "/dead",
+        FIXTURE + "/lib:lib_test",
+    ],
+    tags = PROOF_TAGS,
+    test = False,
+)
+
+# Nothing in this program is dead, so the entry is out of date.
+go_deadcode_test(
+    name = "proof_stale_entry",
+    srcs = [
+        FIXTURE + "/app",
+        FIXTURE + "/lib:lib_test",
+    ],
+    known = "known.txt",
+    tags = PROOF_TAGS,
+)
+
+go_deadcode_test(
+    name = "proof_no_reason",
+    srcs = [FIXTURE + "/deadapp"],
+    known = "known_without_reason.txt",
+    tags = PROOF_TAGS,
+)
+
 PROOF_REASONS = {
     "proof_dead_function": "tests/deadcode/fixture/dead/dead.go:[0-9]+:[0-9]+: unreachable func: Dead",
+    "proof_no_reason": "dead.go Dead: give a reason above it in the list",
+    "proof_stale_entry": "dead.go Dead: take it off the list",
+    "proof_unused_package": "dead/dead.go:[0-9]+:[0-9]+: unreachable func: Dead",
     "proof_without_tests": "unreachable func: OnlyTests",
 }
 

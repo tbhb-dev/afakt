@@ -3,7 +3,7 @@ type: Requirement
 tags:
   - credentials
 x-afakt-id: 01maqwwtv7egerbd6hx33p8vv4
-x-afakt-requirement-status: draft
+x-afakt-requirement-status: approved
 x-afakt-ears:
   where: the provider lets a program renew a sign-in
   system: server

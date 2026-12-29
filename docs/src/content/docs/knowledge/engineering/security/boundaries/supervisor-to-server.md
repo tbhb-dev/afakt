@@ -6,7 +6,7 @@ sidebar:
 description: "The model requests of a workload, with its ID and its LLM profile."
 tags: [afakt, security, threat-model]
 status: draft
-updated: "2026-12-25"
+updated: "2026-12-28"
 x-afakt-id: 01manwjcmge50s13y2zm8vt599
 x-afakt-label: TB6
 x-afakt-relations:
@@ -14,8 +14,7 @@ x-afakt-relations:
     - ../zones/user-account.md
   goes-to:
     - ../zones/user-account.md
-  protected-by:
-    - ../controls/private-model-socket.md
+  protected-by: []
 ---
 
 # Supervisor to the server (TB6)
@@ -28,4 +27,6 @@ The model requests of a workload, and the answers. The supervisor adds the workl
 
 ## What protects it
 
-A private socket, where each side checks the user of the other one ([C13](../controls/private-model-socket.md)).
+Nothing that this model counts, because both sides run on computers that the user trusts ([A1](../assumptions/trusted-computers.md)). As a precaution, the socket is in a private folder, and each side checks that the other one has the same user.
+
+When a remote worker forwards `link.sock` over OpenSSH, the Unix peer checks terminate at the SSH processes on each computer, and SSH authenticates the remote worker account. That account can use every LLM profile on the server. Workers also connect [to Temporal](server-and-workers-to-temporal.md).

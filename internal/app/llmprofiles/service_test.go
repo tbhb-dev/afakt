@@ -11,9 +11,10 @@ import (
 	"testing"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
+	"go.tbhb.dev/afakt/internal/support/idbytes"
 )
 
 const (
@@ -25,7 +26,7 @@ const (
 )
 
 type memoryStore struct {
-	port.SecretStore
+	secrets.Records
 
 	secrets  map[string]secret.Secret
 	profiles map[string]llmprofile.Profile
@@ -140,7 +141,10 @@ func (m *memoryStore) record(profile llmprofile.Profile) llmprofile.Record {
 func (m *memoryStore) addSecret(project, name string, typ secret.Type, state secret.State) string {
 	var rec secret.Secret
 
-	rec.ID, rec.ProjectID, rec.Name, rec.Type = secret.NewID(time.Now()), project, name, typ
+	rec.ID, rec.ProjectID, rec.Name, rec.Type = secret.NewID(
+		time.Now(),
+		idbytes.New(),
+	), project, name, typ
 	rec.Version, rec.State = 1, state
 	m.secrets[rec.ID] = rec
 
@@ -230,6 +234,25 @@ func TestCreateAndValidation(t *testing.T) {
 	wantErr(t, "Create(bad name)", err, llmprofile.ErrInvalidName)
 	_, err = svc.Create(ctx, testProject, testProvider, primaryProfile, good)
 	wantErr(t, "Create(duplicate)", err, llmprofile.ErrExists)
+}
+
+// The ID and the revision of one profile never change or delete another one, even if
+// they're right for a profile with another name.
+func TestOtherProfileKeepsItsSecret(t *testing.T) {
+	t.Parallel()
+
+	store, svc, first, second := newFixture(t)
+	key := refKey(mustCreate(t, svc, primaryProfile, first).Record.Profile.Ref)
+	other := mustCreate(t, svc, altProfile, first).Record.Profile
+
+	_, err := svc.Update(t.Context(), testProject, key, other.ID, other.Revision, second)
+	wantErr(t, "Update", err, llmprofile.ErrStale)
+	wantErr(t, "Delete", svc.Delete(t.Context(), testProject, key, other.ID, other.Revision),
+		llmprofile.ErrStale)
+
+	if got := store.profiles[other.ID]; got != other {
+		t.Errorf("the other profile is %+v, want %+v", got, other)
+	}
 }
 
 func TestUpdateDeleteAndStale(t *testing.T) {

@@ -6,8 +6,8 @@ x-afakt-id: 01mafxg3zmeahsje6svr1cenec
 x-afakt-requirement-status: draft
 x-afakt-ears:
   system: workload
-  shall: run each command as a user other than root
-x-afakt-reason: A mistake or a hostile program then can't change the workload's own system.
+  shall: run each command from `exec` or `shell` as a user other than root, and each agent too, unless somebody requests root for that launch
+x-afakt-reason: A mistake or a hostile program then can't change the workload's own system. The main process can need root, because some images do.
 x-afakt-relations:
   derived-from:
     - "../../needs/unattended-without-risk.yaml"
@@ -15,4 +15,8 @@ x-afakt-verification:
   user-id:
     method: test
     level: whole
-    shows: In a new workload, `id -u` prints a number other than 0.
+    shows: In a new workload, `id -u` from `exec` and from an agent prints a number other than 0.
+  root-for-one-launch:
+    method: test
+    level: whole
+    shows: Somebody requests root for one launch, and `id -u` from its agent prints 0. In the same workload, the agent of the next launch and a command from `exec` get another number.

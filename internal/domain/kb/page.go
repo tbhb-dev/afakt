@@ -5,24 +5,11 @@
 package kb
 
 import (
+	"encoding/json"
 	"path"
 	"slices"
 	"strings"
 )
-
-// IsRecord reports whether a normalized repository-relative path identifies a record.
-func IsRecord(name string) bool {
-	relative, ok := strings.CutPrefix(name, "docs/src/")
-	if !ok || path.Ext(relative) != ".yaml" || path.Clean(name) != name {
-		return false
-	}
-
-	folder, _, nested := strings.Cut(relative, "/")
-
-	return nested && slices.Contains(
-		[]string{"constraints", "needs", "requirements", "rules", "systems"}, folder,
-	)
-}
 
 // Span identifies a half-open byte interval in the original document.
 type Span struct{ Start, End int }
@@ -100,6 +87,65 @@ const WIP = "wip"
 type Corpus struct {
 	Pages     []*Page
 	SitePages []string // Astro page paths relative to docs/src/pages.
+	Files     []string // The files that the reader listed, in order.
+}
+
+// HasFile reports whether the view has the file or, for a name that ends in a
+// slash, a file below that folder.
+func (c *Corpus) HasFile(name string) bool {
+	index, found := slices.BinarySearch(c.Files, name)
+	if !strings.HasSuffix(name, "/") {
+		return found
+	}
+
+	return index < len(c.Files) && strings.HasPrefix(c.Files[index], name)
+}
+
+// Paths returns the entries under x-afakt-paths. A folder ends in a slash.
+func (p *Page) Paths() []string {
+	values, _ := p.Data["x-afakt-paths"].([]any)
+
+	return stringsIn(values)
+}
+
+// CodeFiles returns the files under x-afakt-code.
+func (p *Page) CodeFiles() []string {
+	entries, _ := p.Data["x-afakt-code"].([]any)
+
+	files := make([]any, 0, len(entries))
+	for _, entry := range entries {
+		fields, _ := entry.(map[string]any)
+		files = append(files, fields["file"])
+	}
+
+	return stringsIn(files)
+}
+
+// CodeKey returns the key under which the page names the file or folder at name, and
+// the entry itself. Both are empty if there's none. A folder under x-afakt-paths covers
+// everything below it, and a folder at name finds every entry below that one.
+func (p *Page) CodeKey(name string) (string, string) {
+	asked := strings.TrimPrefix(path.Clean(name)+"/", "./")
+	named := func(entry string) bool {
+		folder := strings.TrimSuffix(entry, "/") + "/"
+
+		return strings.HasPrefix(folder, asked) ||
+			folder == entry && strings.HasPrefix(asked, folder)
+	}
+
+	for _, entry := range p.Paths() {
+		if named(entry) {
+			return "x-afakt-paths", entry
+		}
+	}
+
+	for _, entry := range p.CodeFiles() {
+		if named(entry) {
+			return "x-afakt-code", entry
+		}
+	}
+
+	return "", ""
 }
 
 // ID reads the declared page identifier.
@@ -161,6 +207,60 @@ func (p *Page) Relations() map[string][]string {
 	}
 
 	return targets
+}
+
+// Values lists what the page's fields have under key, which has a dot before each
+// nested name. In a list, the rest of the key applies to each element. At the end of
+// the key, a string is itself, and a number or a boolean is written as in JSON. A
+// mapping and null have no text.
+func (p *Page) Values(key string) []string {
+	return valuesAt(p.Data, strings.Split(key, "."))
+}
+
+func valuesAt(value any, names []string) []string {
+	if list, ok := value.([]any); ok {
+		found := make([]string, 0, len(list))
+		for _, element := range list {
+			found = append(found, valuesAt(element, names)...)
+		}
+
+		return found
+	}
+
+	if len(names) > 0 {
+		return valuesAt(below(value, names[0]), names[1:])
+	}
+
+	return scalar(value)
+}
+
+// below reads the value of name in a mapping, and nil in anything else.
+func below(value any, name string) any {
+	switch fields := value.(type) {
+	case map[string]any:
+		return fields[name]
+	case map[any]any: // YAML gives this for a mapping with a key that isn't a string.
+		return fields[name]
+	default:
+		return nil
+	}
+}
+
+// scalar writes a string, a number or a boolean as the one text of a list.
+func scalar(value any) []string {
+	switch value := value.(type) {
+	case string:
+		return []string{value}
+	case bool, int, int64, uint64, float64:
+		data, err := json.Marshal(value)
+		if err != nil {
+			return []string{""} // JSON can't hold .nan or .inf, so no filter matches them.
+		}
+
+		return []string{string(data)}
+	default:
+		return nil
+	}
 }
 
 // Status reads the declared review status.

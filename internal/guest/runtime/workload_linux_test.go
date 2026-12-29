@@ -12,6 +12,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -29,6 +30,7 @@ import (
 	"github.com/opencontainers/runtime-spec/specs-go"
 
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
+	"go.tbhb.dev/afakt/internal/guest/hostconn"
 	"go.tbhb.dev/afakt/internal/guest/launch"
 )
 
@@ -42,7 +44,7 @@ type first struct {
 	code    uint32
 	pipes   cio.IO
 	input   *os.File     // for the program
-	held    *os.File     // the same pipe, which containerd holds open until CloseIO
+	held    *os.File     // the same pipe, which containerd holds open until CloseIO or Delete
 	pty     *os.File     // master of the terminal, when pipes.Config().Terminal is true
 	tty     *os.File     // slave of the terminal, closed in parent once the child starts
 	created bool         // NewTask spawns a sleeping process to mimic a Created task
@@ -241,7 +243,9 @@ func (f *first) Delete(context.Context, ...client.ProcessDeleteOpts) (*client.Ex
 		f.pipes.Wait() // As containerd's shim, but without its limit of 10 seconds.
 	}
 
-	for _, file := range []*os.File{f.tty, f.pty} {
+	// Like containerd's shim, it holds the input open until now. Without a reader, the
+	// client's writer would wait in a system call, where a test's fake clock stops.
+	for _, file := range []*os.File{f.tty, f.pty, f.held} {
 		if file != nil {
 			_ = file.Close()
 		}
@@ -254,7 +258,7 @@ func (f *first) Delete(context.Context, ...client.ProcessDeleteOpts) (*client.Ex
 }
 
 func (f *first) CloseIO(context.Context, ...client.IOCloserOpts) error {
-	return f.held.Close() //nolint:wrapcheck // Nothing reads it.
+	return f.held.Close()
 }
 
 // Resize calls resize, sets the terminal's size, or waits for a silent runtime.
@@ -272,7 +276,7 @@ func (f *first) Resize(ctx context.Context, width, height uint32) error {
 
 	<-ctx.Done()
 
-	return ctx.Err() //nolint:wrapcheck // As containerd's client does.
+	return ctx.Err()
 }
 
 // fail is containerd's error for a call.
@@ -366,10 +370,6 @@ func (f *first) run(ctx context.Context) error {
 
 	go func() {
 		_ = child.Wait()
-
-		if f.held != nil {
-			_ = f.held.Close()
-		}
 
 		<-copied
 
@@ -528,5 +528,84 @@ func TestHeldContainerStops(t *testing.T) {
 			[]string{"<nil>", "<nil>", "shutting_down", "shutting_down"}) ||
 		stopped != nil || len(ended) != 0 {
 		t.Fatal(daemon.spec, created, started, create, start, stopped)
+	}
+}
+
+// runTwo starts a command that goes on, and returns it. The other one has ended, and
+// its output keeps it among the tasks.
+func runTwo(t *testing.T, subject *Workload) *running {
+	t.Helper()
+
+	const detached = `while [ -d %s ]; do sleep 0.01; done & exit 0` // It holds the output open.
+
+	_, live := call(t, subject.Exec, fmt.Sprintf(request, "a", "exec sleep 60"))
+	behind := fmt.Sprintf(detached, t.TempDir())
+	_, over := call(t, subject.Exec, fmt.Sprintf(request, "b", behind))
+
+	busy, left := subject.tasks["a"], subject.tasks["b"]
+	if live+over != "<nil><nil>" || busy == nil || left == nil {
+		panic(live + over) // nilaway doesn't see that t.Fatal ends the test.
+	}
+
+	<-left.ended
+
+	return busy
+}
+
+// Held has process 1 of a running held container, and the commands whose first
+// process runs, and nothing else.
+func TestHeld(t *testing.T) {
+	t.Parallel()
+
+	for _, hold := range []bool{true, false} {
+		subject, daemon, ended := workload(t)
+		subject.Logs, daemon.program = t.TempDir(), "exec sleep 60"
+		subject.Serve = func(string, guestv1.ExecTunnel, *hostconn.Task) error { return nil }
+		main := strings.Replace(command, "/src", "/usr", 1)
+		params := map[bool]string{true: held, false: main}[hold]
+
+		_, _ = call(t, subject.ContainerCreate, params)
+		before := subject.Held()
+		_, started := call(t, subject.ContainerStart, `{"name":"main"}`)
+		alone := subject.Held()
+
+		if started != "<nil>" {
+			t.Fatal(started)
+		}
+
+		busy := runTwo(t, subject)
+
+		got := make([]Held, 0, 5)
+		got = append(got, before, alone, subject.Held())
+		busy.settled = make(chan struct{}) // As for a start that Stop has just waited for.
+		stopped := subject.Stop(t.Context())
+
+		// A failed start whose process containerd still deletes.
+		failed := new(running)
+		failed.failed, failed.ended = io.EOF, make(chan struct{})
+
+		subject.mu.Lock()
+		subject.tasks["c"] = failed
+		subject.mu.Unlock()
+
+		got = append(got, subject.Held())
+
+		daemon.kill()
+		<-ended
+
+		got = append(got, subject.Held())
+		process, _ := busy.Process.(*first)
+		process.kill()
+
+		var none, one, both Held
+		if hold {
+			one.Holder = daemon.pid
+			both = Held{Holder: daemon.pid, Commands: []int{process.pid}}
+		}
+
+		want := []Held{none, one, both, both, none}
+		if stopped != nil || daemon.pid <= 1 || process.pid <= 1 || !reflect.DeepEqual(got, want) {
+			t.Error("held", hold, "got", got, "want", want, stopped)
+		}
 	}
 }

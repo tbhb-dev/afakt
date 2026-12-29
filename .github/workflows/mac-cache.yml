@@ -2,10 +2,8 @@
 # Copyright Tony Burns
 
 ---
-# Builds the Go packages and tests on macOS after a merge, so that a Mac finds
-# them in the remote cache. An action's key holds the Xcode version, which
-# .bazelrc pins, and the flags, so this job uses those of a plain `bazel build`.
-# CI's macOS tests use others. No pull request waits for it. A build starts at
+# Builds what CI's macOS and Windows tests use after a merge, and saves Bazel's
+# disk cache for them at GitHub. No pull request waits for it. A build starts at
 # most once an hour, and the next one covers the merges in between.
 name: Mac cache
 on:
@@ -38,19 +36,18 @@ jobs:
         id: due
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bash .github/merge-queue.sh due
+        run: bash ci/run/merge-queue.sh due
       - name: Wait for the merge queue's macOS jobs
         if: steps.due.outputs.due == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bash .github/merge-queue.sh wait
+        run: bash ci/run/merge-queue.sh wait
 
   build:
     name: Build for Macs
     needs: queue
     if: needs.queue.outputs.due == 'true'
     runs-on: xcode-27
-    environment: cache
     timeout-minutes: 60
     permissions:
       contents: read
@@ -59,20 +56,85 @@ jobs:
         with:
           persist-credentials: false
       - uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab  # 0.19.2
-        with:
-          # Fetching alone reads this, so it changes no action's key.
-          bazelrc: |
-            build:macos --repo_env=GOPROXY=https://proxy.golang.org|https://proxy.golang.org/,direct
       - uses: ./.github/actions/remote-cache
-        with:
-          main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
-      # No --action_env and no pure mode: either one would change the keys.
-      # It takes about 6 minutes, unless Bazel hangs (tbhb-dev/afakt#1835).
-      - name: Build the Go packages and tests
-        timeout-minutes: 15
+      # The targets of the job `binary` in ci.yml. Every Go target would take 5 GB.
+      - name: Build what CI's macOS tests use
+        timeout-minutes: 45
         run: |
-          bazel query --config=ci --output=label \
-            'kind("go_(library|binary|test) rule", //...) except attr(tags, manual, //...)' \
-            > "$RUNNER_TEMP/targets"
-          bazel build --config=ci --jobs=32 --keep_going --skip_incompatible_explicit_targets \
-            --target_pattern_file="$RUNNER_TEMP/targets"
+          bazel build --config=ci --jobs=32 //cmd/afakt-workload:signed
+          bazel build --config=ci --@rules_go//go/config:pure --jobs=32 --keep_going //cmd/afakt \
+            //internal/cmdutil/... \
+            //test/e2e/af:af_test //test/e2e/afakt:afakt_test //test/e2e/bundle:bundle_test \
+            //internal/adapter/control:control_test //internal/config:config_test \
+            //internal/adapter/inbound/temporalworker/servertest:servertest_test \
+            //internal/support/cow:cow_test \
+            //internal/adapter/outbound/egress:egress_test //internal/domain/network:network_test \
+            //internal/adapter/outbound/gitbundle:gitbundle_test \
+            //internal/adapter/outbound/imagecache:imagecache_test \
+            //internal/adapter/outbound/imagedisk:imagedisk_test \
+            //internal/adapter/outbound/installation:installation_test \
+            //internal/adapter/outbound/llmlink:llmlink_test \
+            //internal/adapter/outbound/secretstore:secretstore_test \
+            //internal/adapter/outbound/serverprocess:serverprocess_test \
+            //internal/adapter/outbound/vendortool:vendortool_test \
+            //internal/adapter/outbound/terminaltool:terminaltool_test \
+            //internal/adapter/outbound/vmimage:vmimage_test \
+            //internal/adapter/outbound/vmprovider:vmprovider_test \
+            //internal/adapter/outbound/vmprovider/local:local_test \
+            //internal/adapter/outbound/watchdogrecord:watchdogrecord_test \
+            //internal/app/watchdog:watchdog_test //internal/app/workload:workload_test \
+            //internal/bootstrap/watchdog:watchdog_test \
+            //internal/bootstrap/localworkload:localworkload_test \
+            //internal/support/atomicfile:atomicfile_test //internal/support/capture:capture_test \
+            //internal/support/cliprompt:cliprompt_test \
+            //internal/support/program:program_test \
+            //internal/driver/... //ci/release:macos_sign_test
+      - name: Save Bazel's disk cache
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/save-disk-cache
+        with:
+          passed: ${{ job.status == 'success' }}
+
+  # CI's own Windows job can sign, so it must not save a cache.
+  windows:
+    name: Build for CI's Windows tests
+    needs: queue
+    if: needs.queue.outputs.due == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab  # 0.19.2
+        with:
+          # The same as in CI, so that the keys match.
+          bazelrc: |
+            build --workspace_status_command=
+            build:windows --jobs=32
+      - uses: ./.github/actions/remote-cache
+      # The targets of the job `binary` in ci.yml, in the same shell.
+      - name: Build what CI's Windows tests use
+        timeout-minutes: 25
+        run: >-
+          bazel build --config=ci --keep_going //cmd/afakt //cmd/afakt-workload
+          //internal/cmdutil/...
+          //test/e2e/af:af_test //test/e2e/afakt:afakt_test
+          //internal/adapter/control:control_test //internal/config:config_test
+          //internal/support/cow:cow_test
+          //internal/adapter/outbound/egress:egress_test //internal/domain/network:network_test
+          //internal/app/watchdog:watchdog_test
+          //internal/support/atomicfile:atomicfile_test //internal/support/capture:capture_test
+          //internal/support/cliprompt:cliprompt_test
+          //internal/support/program:program_test
+          //internal/adapter/outbound/imagedisk:imagedisk_test
+          //internal/adapter/outbound/imagecache:imagecache_test
+          //internal/adapter/outbound/vmimage:vmimage_test
+          //internal/driver/...
+      - name: Save Bazel's disk cache
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/save-disk-cache
+        with:
+          passed: ${{ job.status == 'success' }}

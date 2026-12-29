@@ -46,15 +46,17 @@ export GOPROXY=off
 export GOTOOLCHAIN=local
 export GOWORK=off
 export GOTELEMETRY=off
+# A whole program in SSA form takes gigabytes. Collecting more often saves a
+# third of that and costs little time.
+export GOGC=25
 
 status=0
 "$root/$deadcode" "$@" ./... >"$tmp/out" 2>"$tmp/err" || status=$?
 if ((status != 0)); then
-  {
-    echo "deadcode did not complete: exit status $status"
-    cat "$tmp/err"
-  } >"$report_out"
-  exit 0
+  # Without a report, Bazel caches nothing and the next build runs it again.
+  echo "deadcode did not complete: exit status $status" >&2
+  cat "$tmp/err" >&2
+  exit 1
 fi
 # Positions are absolute; report them relative to the execution root.
 # Windows spells them with backslashes.

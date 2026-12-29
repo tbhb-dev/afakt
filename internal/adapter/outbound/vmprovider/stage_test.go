@@ -37,7 +37,7 @@ func TestWrongDigestStopsLaunch(t *testing.T) {
 	t.Parallel()
 
 	reg := newFixtureRegistry(t)
-	reg.Intercept = wrongContent
+	reg.SetIntercept(wrongContent)
 
 	started := filepath.Join(t.TempDir(), "started")
 	provider := standInProvider(t, reg, "touch '"+started+"'")
@@ -167,13 +167,12 @@ func (e *endingTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	return response, errors.Join(err)
 }
 
-// A failed fetch leaves a managed workload free to launch again: it has no disk
-// yet.
-func TestFailedFetchManagedRetry(t *testing.T) {
+// A failed fetch leaves a workload free to launch again: it has no disk yet.
+func TestFailedFetchRetry(t *testing.T) {
 	t.Parallel()
 
 	reg := newFixtureRegistry(t)
-	reg.Intercept = wrongContent
+	reg.SetIntercept(wrongContent)
 
 	started := filepath.Join(t.TempDir(), "started")
 	provider := standInProvider(t, reg, "test -f boot/image && touch '"+started+"'")
@@ -182,21 +181,18 @@ func TestFailedFetchManagedRetry(t *testing.T) {
 
 	spec.ImageRef = fixtureImage
 	spec.Labels = map[string]string{"afakt.workload": t.Name()}
-	spec.Owner = workload.Owner{WorkloadID: t.Name(), Generation: 1}
 
 	guest, err := provider.Launch(t.Context(), spec)
 	if guest != nil || err == nil {
 		t.Fatalf("launched from wrong content: %v", err)
 	}
 
-	for _, name := range []string{"managed", bootDir + "*"} {
-		found, err := filepath.Glob(filepath.Join(provider.State, "*", name))
-		if err != nil || len(found) != 0 {
-			t.Fatalf("failed launch left %s: %v, %v", name, found, err)
-		}
+	found, err := filepath.Glob(filepath.Join(provider.State, "*", bootDir+"*"))
+	if err != nil || len(found) != 0 {
+		t.Fatalf("failed launch left %v, %v", found, err)
 	}
 
-	reg.Intercept = nil
+	reg.SetIntercept(nil)
 
 	// The stand-in exits at once, so the launch stops after it starts.
 	_, err = provider.Launch(t.Context(), spec)
@@ -261,7 +257,7 @@ func TestLateSupervisorFindsBootFiles(t *testing.T) {
 	})
 }
 
-// lateStart is a managed workload whose stand-in supervisor waits at a named pipe
+// lateStart is a workload whose stand-in supervisor waits at a named pipe
 // before it looks for its boot files.
 type lateStart struct {
 	provider    Provider
@@ -282,7 +278,6 @@ func newLateStart(t *testing.T) lateStart {
 		"read -r _ <'"+late.gate+"'; test -f boot/image && touch '"+late.found+"'")
 	late.spec.ImageRef = fixtureImage
 	late.spec.Labels = map[string]string{idLabel: "late"}
-	late.spec.Owner = workload.Owner{WorkloadID: "late", Generation: 1}
 
 	err := unix.Mkfifo(late.gate, privateFile)
 	if err != nil {
@@ -296,7 +291,8 @@ func newLateStart(t *testing.T) lateStart {
 // open file, as a fork does, and closes the copy later, as a late exec does.
 func (late lateStart) fail(draw *rapid.T, closes int) {
 	copied := make(chan int, 1)
-	late.reg.Intercept = func(writer http.ResponseWriter, request *http.Request, content []byte) bool {
+
+	intercept := func(writer http.ResponseWriter, request *http.Request, content []byte) bool {
 		var want unix.Stat_t
 
 		_ = unix.Stat(filepath.Join(late.provider.Folder("late"), ownerLock), &want)
@@ -310,9 +306,10 @@ func (late lateStart) fail(draw *rapid.T, closes int) {
 
 		return wrongContent(writer, request, content)
 	}
+	late.reg.SetIntercept(intercept)
 
 	_, err := late.provider.Launch(draw.Context(), late.spec)
-	late.reg.Intercept = nil
+	late.reg.SetIntercept(nil)
 
 	if err == nil || errors.Is(err, workload.ErrStopped) || len(copied) == 0 {
 		draw.Fatalf("a launch from wrong content: %v, copies: %d", err, len(copied))
@@ -335,26 +332,16 @@ func (late lateStart) arrival() <-chan *os.File {
 	return arrived
 }
 
-// disturb does what else can happen to the folder of a supervisor that's late: a
-// look for a live one, and another launch, which adopts it.
+// disturb launches the workload of a supervisor that's late again, up to four
+// times. Each launch has to adopt that supervisor.
 func (late lateStart) disturb(draw *rapid.T) []*guest {
 	dir := late.provider.Folder("late")
 
-	var adopted []*guest
+	adopted := make([]*guest, rapid.IntRange(0, 4).Draw(draw, "launches while late"))
 
-	events := rapid.SliceOfN(rapid.SampledFrom([]string{"look", "launch"}), 0, 4)
-	for _, event := range events.Draw(draw, "while late") {
-		if event == "look" {
-			live, err := liveSupervisor(dir)
-			if !live || err != nil {
-				draw.Fatalf("a late supervisor isn't live: %v", err)
-			}
-
-			continue
-		}
-
+	for index := range adopted {
 		handle := new(guest)
-		handle.dir, handle.done, handle.owner = dir, make(chan struct{}), late.spec.Owner
+		handle.dir, handle.done = dir, make(chan struct{})
 		handle.logPath = late.provider.supervisorLog(dir) // The boot record names it.
 
 		err := late.provider.start(draw.Context(), handle, late.spec)
@@ -366,7 +353,7 @@ func (late lateStart) disturb(draw *rapid.T) []*guest {
 			draw.Fatalf("a second launch didn't adopt the late supervisor: %v", err)
 		}
 
-		adopted = append(adopted, handle)
+		adopted[index] = handle
 	}
 
 	return adopted
@@ -410,14 +397,14 @@ func TestLaunchLog(t *testing.T) {
 		var spec workload.WorkloadSpec
 
 		reg := newFixtureRegistry(t)
-		reg.Intercept = func(writer http.ResponseWriter, _ *http.Request, _ []byte) bool {
+		reg.SetIntercept(func(writer http.ResponseWriter, _ *http.Request, _ []byte) bool {
 			fails := asked.Add(1) <= failures
 			if fails {
 				writer.WriteHeader(http.StatusServiceUnavailable)
 			}
 
 			return fails
-		}
+		})
 
 		provider := standInProvider(t, reg, "echo supervisor")
 		provider.Logs, spec.ImageRef = t.TempDir(), fixtureImage

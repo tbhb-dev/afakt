@@ -23,7 +23,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/files"
-	"go.tbhb.dev/afakt/internal/driver/files/host"
+	"go.tbhb.dev/afakt/internal/support/atomicfile"
 )
 
 const (
@@ -269,9 +269,9 @@ func checkOlder(t *testing.T, provider Provider) {
 	// Only an ended main process leaves an exit record, even a damaged one.
 	dir := provider.Folder("older")
 	path := filepath.Join(dir, ownerLock)
-	createErr := files.Create(path)
+	createErr := atomicfile.Create(path)
 
-	lock, lockErr := host.New().TryLock(path, files.Exclusive)
+	lock, lockErr := files.TryLock(path, files.Exclusive)
 	if lockErr == nil {
 		defer func() { _ = lock.Close() }()
 	}
@@ -338,6 +338,11 @@ func TestViewLog(t *testing.T) {
 
 		if err != nil || view.Log != want {
 			t.Errorf("%s: got %q, %v, want %q", test.name, view.Log, err, want)
+		}
+
+		if len(view.Disks) != 1 || view.Disks[0].Name != "workspace" ||
+			view.Disks[0].SizeBytes != 4 {
+			t.Errorf("%s: disks %+v, want the four-byte workspace", test.name, view.Disks)
 		}
 	}
 }

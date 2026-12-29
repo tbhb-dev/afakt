@@ -6,6 +6,9 @@ package llmproxy_test
 import (
 	"bufio"
 	"context"
+	"crypto/tls"
+	"crypto/x509"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -17,6 +20,7 @@ import (
 	"pgregory.net/rapid"
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/llmproxy"
+	"go.tbhb.dev/afakt/internal/domain/network"
 )
 
 const (
@@ -39,7 +43,7 @@ func pipeToken(t *testing.T, req string) (string, <-chan struct{}) {
 	go func() {
 		defer close(done)
 
-		llmproxy.ServeToken(context.Background(), far, llmproxy.AgyTokenHost)
+		llmproxy.ServeToken(context.Background(), far, network.AgyOAuthHost)
 	}()
 
 	t.Cleanup(func() { _ = near.Close() })
@@ -84,7 +88,7 @@ func checkContinue(t *testing.T) {
 
 	t.Cleanup(func() { _ = near.Close() })
 
-	go llmproxy.ServeToken(t.Context(), far, llmproxy.AgyTokenHost)
+	go llmproxy.ServeToken(t.Context(), far, network.AgyOAuthHost)
 
 	cli := agent{Conn: near, answers: bufio.NewReader(near)}
 
@@ -107,7 +111,7 @@ func drawReq(run *rapid.T) (string, string) {
 	target := rapid.SampledFrom([]string{"/token", "/token?x=1", "/token/", "/tokeninfo"}).
 		Draw(run, "t")
 	host := rapid.SampledFrom([]string{
-		llmproxy.AgyTokenHost, llmproxy.AgyTokenHost + ":443", upperAgyHost, "evil",
+		network.AgyOAuthHost, network.AgyOAuthHost + ":443", upperAgyHost, "evil",
 	}).Draw(run, "h")
 	hdr := rapid.SampledFrom([]string{"", "Upgrade: websocket\r\n"}).Draw(run, "u")
 	mode := rapid.SampledFrom([]string{"", sizedMode, chunkedMode, trailerMode}).Draw(run, "mode")
@@ -138,8 +142,8 @@ func formatTokenReq(head, mode string, size int) string {
 }
 
 func validTokenHost(host string) bool {
-	return strings.EqualFold(host, llmproxy.AgyTokenHost) ||
-		strings.EqualFold(host, llmproxy.AgyTokenHost+":443")
+	return strings.EqualFold(host, network.AgyOAuthHost) ||
+		strings.EqualFold(host, network.AgyOAuthHost+":443")
 }
 
 func wantTokenReply(method, target, host string, upg bool, mode string, size int) string {
@@ -171,5 +175,91 @@ func TestTokenBodyTimeout(t *testing.T) {
 		}
 
 		<-done
+	})
+}
+
+func TestTokenPlaces(t *testing.T) {
+	t.Parallel()
+
+	for _, full := range []string{network.ModelName, network.AgyOAuthHost} {
+		synctest.Test(t, func(t *testing.T) {
+			proxy := start(t, echo, network.AgyOAuthHost, network.AgyOAuthHost)
+			first := fillHost(t, proxy, full)
+
+			if full == network.ModelName {
+				var config tls.Config
+
+				config.RootCAs, config.ServerName = proxy.roots, network.AgyOAuthHost
+				conn := tls.Client(proxy.connectHost(t, network.AgyOAuthHost), &config)
+				client := agent{Conn: conn, answers: bufio.NewReader(conn)}
+				client.send(agyPostHead + "\r\n")
+
+				if got := client.receive(t); got != wantOKReply {
+					t.Fatalf("token: %q", got)
+				}
+			} else {
+				client := proxy.dial(t)
+				client.send(plain)
+
+				if got := client.receive(t); !strings.HasPrefix(got, "200 ") {
+					t.Fatalf("model: %q", got)
+				}
+			}
+
+			_ = first.Close()
+
+			synctest.Wait()
+			proxy.connectHost(t, full)
+		})
+	}
+}
+
+func fillHost(t *testing.T, proxy workload, host string) *llmproxy.Tunnel {
+	t.Helper()
+
+	first := proxy.connectHost(t, host)
+
+	for range 15 {
+		proxy.connectHost(t, host)
+	}
+
+	conn, err := proxy.proxy.Dial(t.Context(), host, 443)
+	if conn != nil || !errors.Is(err, llmproxy.ErrBusy) {
+		t.Fatalf("17th connection to %s: %v", host, err)
+	}
+
+	return first
+}
+
+func TestTokenHostNames(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		authority, _ := newCA(t)
+		for _, name := range []string{network.ModelName, network.AgyOAuthHost} {
+			_, err := llmproxy.New(authority, link(echo), name)
+			if err == nil {
+				t.Fatalf("accepted %s as a local token host", name)
+			}
+		}
+
+		proxy := start(t, echo, network.AgyOAuthHost)
+
+		for _, row := range []struct{ tunnel, sni string }{
+			{network.AgyOAuthHost, network.ModelName},
+			{network.ModelName, network.AgyOAuthHost},
+		} {
+			var config tls.Config
+
+			config.RootCAs, config.ServerName = proxy.roots, row.sni
+
+			var named x509.HostnameError
+
+			conn := tls.Client(proxy.connectHost(t, row.tunnel), &config)
+
+			err := conn.HandshakeContext(t.Context())
+			if err == nil || errors.As(err, &named) {
+				t.Fatalf("tunnel %s with SNI %s: %v", row.tunnel, row.sni, err)
+			}
+		}
 	})
 }

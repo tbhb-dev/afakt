@@ -1,0 +1,85 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//lint:defs.bzl", "actionlint_test", "zizmor_test")
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@afakt_rules_python//:defs.bzl", "pytest_test")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+
+repo_files()
+
+pytest_test(
+    name = "cancel_dropped_test",
+    srcs = [
+        "test_cancel_dropped.py",
+        "//.github:workflows/ci.yml",
+    ],
+    args = ["ci/workflows/test_cancel_dropped.py"],
+    coverage = ["test_cancel_dropped"],
+)
+
+pytest_test(
+    name = "workflow_bases_test",
+    srcs = [
+        "test_workflow_bases.py",
+        "//.github:actions/affected-targets/action.yml",
+        "//.github:actions/ci-conclusion/action.yml",
+        "//.github:actions/remote-cache/action.yml",
+        "//.github:actions/save-disk-cache/action.yml",
+        "//.github:workflows",
+        "//ci/release:bundle.py",
+        "//ci/release:latest-build.sh",
+        "//ci/release:push-built.sh",
+        "//ci/release:push-tag.sh",
+        "//ci/release:sign-image.sh",
+        "//ci/release:version.sh",
+        "//ci/select:choose-jobs.sh",
+    ],
+    args = ["ci/workflows/test_workflow_bases.py"],
+    coverage = ["test_workflow_bases"],
+)
+
+pytest_test(
+    name = "outside_bazel_test",
+    srcs = [
+        "outside-bazel.yml",
+        "own-jobs.yml",
+        "test_outside_bazel.py",
+        "//.github:workflows",
+    ],
+    args = ["ci/workflows/test_outside_bazel.py"],
+    coverage = ["test_outside_bazel"],
+)
+
+actionlint_test(
+    name = "actionlint_test",
+    srcs = ["//.github:workflows"],
+    config = "//.github:actionlint.yaml",
+)
+
+zizmor_test(
+    name = "zizmor_test",
+    srcs = [
+        "//.github:actions",
+        "//.github:workflows",
+    ],
+    config = "//.github:zizmor.yml",
+    persona = "regular",
+)
+
+sh_test(
+    name = "go_fetch_test",
+    size = "small",
+    srcs = ["go_fetch_test.sh"],
+    args = ["$(rootpath @rules_go//go)"],
+    data = [
+        "//:all_files",
+        "//:go.mod",
+        "//:go.sum",
+        # The go command reads each go.mod that go_deps reads.
+        "//third_party/oapi-codegen:go.mod",
+        "//third_party/oapi-codegen:go.sum",
+        "@rules_go//go",
+    ],
+    tags = ["requires-network"],
+)

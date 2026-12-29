@@ -22,7 +22,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmupstream"
-	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/domain/llm"
 )
 
 const (
@@ -37,6 +37,17 @@ type play func(conn net.Conn, reader *bufio.Reader)
 // provider is a TLS recorder that answers in memory, so time in it is virtual.
 func provider(t *testing.T, script play) *llmupstream.Client {
 	t.Helper()
+
+	client, _ := countedProvider(t, script)
+
+	return client
+}
+
+// countedProvider is provider, and also returns how many connections the client has opened.
+func countedProvider(t *testing.T, script play) (*llmupstream.Client, *atomic.Int32) {
+	t.Helper()
+
+	dials := new(atomic.Int32)
 
 	template := &x509.Certificate{ //nolint:exhaustruct_v5 // The rest is unused.
 		DNSNames: []string{
@@ -65,20 +76,29 @@ func provider(t *testing.T, script play) *llmupstream.Client {
 		Certificates: []tls.Certificate{{Certificate: [][]byte{der}, PrivateKey: key}},
 	}
 
-	return llmupstream.New(func(ctx context.Context, _, _ string) (net.Conn, error) {
-		near, far := net.Pipe()
+	client := llmupstream.New(
+		llmupstream.Options{
+			Roots: roots,
+			Dial: func(ctx context.Context, _, _ string) (net.Conn, error) {
+				dials.Add(1)
 
-		go func() {
-			conn := tls.Server(far, config)
-			if conn.HandshakeContext(context.WithoutCancel(ctx)) == nil {
-				script(conn, bufio.NewReader(conn))
-			}
+				near, far := net.Pipe()
 
-			_ = far.Close()
-		}()
+				go func() {
+					conn := tls.Server(far, config)
+					if conn.HandshakeContext(context.WithoutCancel(ctx)) == nil {
+						script(conn, bufio.NewReader(conn))
+					}
 
-		return near, nil
-	}, roots)
+					_ = far.Close()
+				}()
+
+				return near, nil
+			},
+		},
+	)
+
+	return client, dials
 }
 
 // answer reads one request and writes the reply to it.
@@ -92,32 +112,32 @@ func answer(reply string) play {
 	}
 }
 
-func scope() port.ModelScope {
-	return port.ModelScope{
+func scope() llm.ModelScope {
+	return llm.ModelScope{
 		WorkloadID: "workload", SecretID: "secret", SecretVersion: 1, Host: "api.anthropic.com",
 	}
 }
 
-func model() port.ModelRequest {
-	return port.ModelRequest{
+func model() llm.ModelRequest {
+	return llm.ModelRequest{
 		Method: "POST", Target: "/v1/messages?beta=true", Body: nil,
-		Header: []port.HeaderField{{Name: "Host", Value: "llm.afakt.internal"}},
+		Header: []llm.HeaderField{{Name: "Host", Value: "llm.afakt.internal"}},
 	}
 }
 
 // fetch sends one request and reads the whole answer.
 func fetch(
 	ctx context.Context, client *llmupstream.Client,
-	binding port.ModelScope, request port.ModelRequest,
-) (port.ModelResponse, string, error) {
-	response, err := client.Send(ctx, binding, request)
+	binding llm.ModelScope, request llm.ModelRequest,
+) (llm.ModelResponse, string, error) {
+	response, answer, err := client.Send(ctx, binding, request)
 	if err != nil {
-		return response, "", err //nolint:wrapcheck // The test reads it.
+		return response, "", err
 	}
 
-	defer func() { _ = response.Body.Close() }()
+	defer func() { _ = answer.Close() }()
 
-	body, err := io.ReadAll(response.Body)
+	body, err := io.ReadAll(answer)
 
 	return response, string(body), err
 }
@@ -140,13 +160,13 @@ func TestBytesOnTheWire(t *testing.T) {
 	})
 
 	//nolint:exhaustruct_v5 // The header comes next.
-	request := port.ModelRequest{Method: "PUT", Target: "//v1%2Fany?x=1", Body: []byte("body")}
+	request := llm.ModelRequest{Method: "PUT", Target: "//v1%2Fany?x=1", Body: []byte("body")}
 
 	lines := "x-ZULU: 1,host: llm.afakt.internal,Transfer-Encoding: chunked,Afakt-Any: p," +
 		"anthropic-beta: b,anthropic-beta: a"
 	for line := range strings.SplitSeq(lines, ",") {
 		name, value, _ := strings.Cut(line, ": ")
-		request.Header = append(request.Header, port.HeaderField{Name: name, Value: value})
+		request.Header = append(request.Header, llm.HeaderField{Name: name, Value: value})
 	}
 
 	_, _, err := fetch(t.Context(), client, scope(), request)
@@ -155,9 +175,9 @@ func TestBytesOnTheWire(t *testing.T) {
 	}
 
 	named := model().Header[0]
-	length := port.HeaderField{Name: "content-length", Value: "4"}
+	length := llm.HeaderField{Name: "content-length", Value: "4"}
 
-	for name, header := range map[string][]port.HeaderField{
+	for name, header := range map[string][]llm.HeaderField{
 		"a line break": {named, length, {Name: "x", Value: "1\r\nHost: elsewhere"}},
 		"no host":      {length},
 		"two hosts":    {named, length, named},
@@ -166,7 +186,7 @@ func TestBytesOnTheWire(t *testing.T) {
 	} {
 		request.Header = header
 
-		_, err = client.Send(t.Context(), scope(), request)
+		_, _, err = client.Send(t.Context(), scope(), request)
 		if err == nil {
 			t.Errorf("sent a request with %s", name)
 		}
@@ -176,7 +196,7 @@ func TestBytesOnTheWire(t *testing.T) {
 func TestAnswers(t *testing.T) {
 	t.Parallel()
 
-	const limits = "Set-Cookie: a=b\r\nConnection: close\r\nAnthropic-Ratelimit-Remaining: 9\r\n"
+	const limits = cookieLine + "Connection: close\r\nAnthropic-Ratelimit-Remaining: 9\r\n"
 
 	away := strings.Replace(whole, "200 OK\r\n", "307 Go\r\nLocation: https://e.test\r\n"+limits, 1)
 
@@ -203,7 +223,7 @@ func TestAnswers(t *testing.T) {
 
 		limited := strings.Contains(test.reply, "Ratelimit")
 		if header.Get("Connection")+header.Get("X-Trailer") != "" ||
-			limited != (header.Get("Set-Cookie") == "a=b") ||
+			limited != (header.Get("Set-Cookie") == cookie) ||
 			strings.Contains(test.reply, "Location") != (header.Get("Location") != "") ||
 			limited != (header.Get("Anthropic-Ratelimit-Remaining") == "9") {
 			t.Errorf("%s: header %v", name, header)
@@ -223,23 +243,23 @@ func TestSlowPieces(t *testing.T) {
 		_, _ = io.WriteString(conn, "3\r\nyou\r\n0\r\n\r\n")
 	})
 
-	response, err := client.Send(t.Context(), scope(), model())
+	_, answer, err := client.Send(t.Context(), scope(), model())
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	defer func() { _ = response.Body.Close() }()
+	defer func() { _ = answer.Close() }()
 
-	piece := make([]byte, 16)
+	piece := make([]byte, len("hi"))
 
-	n, err := response.Body.Read(piece)
-	if err != nil || string(piece[:n]) != "hi" {
-		t.Fatalf("first piece %q, error %v", piece[:n], err)
+	_, err = io.ReadFull(answer, piece)
+	if err != nil || string(piece) != "hi" {
+		t.Fatalf("first piece %q, error %v", piece, err)
 	}
 
 	close(next)
 
-	rest, err := io.ReadAll(response.Body)
+	rest, err := io.ReadAll(answer)
 	if err != nil || string(rest) != "you" {
 		t.Errorf("rest %q, error %v", rest, err)
 	}
@@ -249,7 +269,7 @@ func TestSlowPieces(t *testing.T) {
 func stuck(ctx context.Context, _, _ string) (net.Conn, error) {
 	<-ctx.Done()
 
-	return nil, ctx.Err() //nolint:wrapcheck // The test reads it.
+	return nil, ctx.Err()
 }
 
 // An exchange stops on caller cancellation in every phase. Once the head
@@ -282,7 +302,7 @@ func TestBlocked(t *testing.T) {
 			}
 
 			synctest.Test(t, func(t *testing.T) {
-				client := llmupstream.New(stuck, nil)
+				client := llmupstream.New(llmupstream.Options{Dial: stuck, Roots: nil})
 				if test.script != nil {
 					client = provider(t, test.script)
 				}
@@ -338,7 +358,7 @@ func TestConnectionReuse(t *testing.T) {
 		agyAPI.Host, agyInfo.Host = "daily-cloudcode-pa.googleapis.com", "www.googleapis.com"
 
 		for _, test := range []struct {
-			scope port.ModelScope
+			scope llm.ModelScope
 			want  int32
 		}{
 			{first, 1},
@@ -384,7 +404,7 @@ func TestNoRetryAfterWrite(t *testing.T) {
 	// The peer closes after receiving bytes of this request. A second TLS
 	// write is needed so the failure happens during the write of the body.
 	request := model()
-	request.Header = append(request.Header, port.HeaderField{Name: "Content-Length", Value: "4"})
+	request.Header = append(request.Header, llm.HeaderField{Name: "Content-Length", Value: "4"})
 	request.Body = []byte("body")
 
 	_, _, err = fetch(t.Context(), client, scope(), request)

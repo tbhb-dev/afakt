@@ -18,8 +18,8 @@ import (
 	"strings"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/driver/files"
-	"go.tbhb.dev/afakt/internal/support/process"
+	"go.tbhb.dev/afakt/internal/driver/process"
+	"go.tbhb.dev/afakt/internal/support/capture"
 )
 
 const (
@@ -35,7 +35,7 @@ const (
 
 var (
 	errVersion = errors.New(
-		"afakt needs Git 2.45.0 or newer: update Apple's Command Line Tools, or install a newer Git",
+		"afakt needs Git 2.45.0 or newer: install a newer Git and make it available on PATH",
 	)
 	errAnswer = errors.New("can't use this answer from Git")
 )
@@ -100,7 +100,7 @@ func (g git) run(ctx context.Context, folder, name string, args ...string) (stri
 
 	// The repository has a say in what Git prints. The one byte more shows that
 	// an answer is too long.
-	text, err := g.runTo(ctx, files.Limit(&stdout, outputBytes+1), folder, name, args...)
+	text, err := g.runTo(ctx, capture.Limit(&stdout, outputBytes+1), folder, name, args...)
 	if err != nil {
 		return "", text, err
 	}
@@ -143,7 +143,7 @@ func (g git) runTo(
 	var stderr bytes.Buffer
 
 	command.Stdout = stdout
-	command.Stderr = files.Limit(&stderr, errorBytes)
+	command.Stderr = capture.Limit(&stderr, errorBytes)
 	err := command.Run()
 
 	if ctx.Err() != nil {

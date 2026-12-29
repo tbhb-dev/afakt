@@ -19,9 +19,9 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/releasetest"
-	"go.tbhb.dev/afakt/internal/app/update"
 	source "go.tbhb.dev/afakt/internal/bootstrap/afaktup"
 	"go.tbhb.dev/afakt/internal/cmd/afaktup/afaktup"
+	"go.tbhb.dev/afakt/internal/domain/release"
 )
 
 // run checks a command of afaktup, with the releases of site and a home folder
@@ -40,7 +40,8 @@ func run(t *testing.T, site *releasetest.Site, code int, want string, args ...st
 
 	options.Version = "v1.2.3"
 	options.Source = source.Source{
-		List: site.List, Root: site.Root, Transport: site.Transport(), Verify: releasetest.Verify,
+		List: site.List, Root: site.Root, Transport: site.Transport(),
+		Verifier: releasetest.Verifier{},
 	}
 
 	got := afaktup.Main(t.Context(), options, args, &stdout, &stderr)
@@ -136,6 +137,7 @@ func emptyHome(t *testing.T, site *releasetest.Site) string {
 	home := t.TempDir()
 
 	setHome(t, "")
+	run(t, site, 0, "v1.2.3\n", "version") // Only a command that needs the folder asks for it.
 	run(t, site, 1, "no absolute home folder", "install")
 	setHome(t, home)
 	t.Setenv("PATH", "/usr/bin:/bin") // This computer may have its own afakt.
@@ -148,6 +150,7 @@ func TestCheck(t *testing.T) {
 	site := releasetest.New(t)
 	emptyHome(t, site)
 	run(t, site, 1, "could not download the release list", "check")
+	run(t, site, 1, "isn't installed", "service", "enable", "updater")
 
 	first := site.Publish(t, bundle(site.Next()), false).Version
 	run(t, site, 100, "afakt    not installed\nafaktup  not installed\nnewest   "+first+"\n",
@@ -166,7 +169,7 @@ func TestCheck(t *testing.T) {
 	site.Publish(t, nil, false)
 	run(t, site, 1, `invalid release version: "v999\ninvalid"`, "install")
 
-	synctest.Test(t, commandEndsAtLimit)
+	synctest.Test(t, func(t *testing.T) { commandEndsAtLimit(t, site.Root) })
 }
 
 type silentList struct{}
@@ -177,13 +180,13 @@ func (silentList) RoundTrip(req *http.Request) (*http.Response, error) {
 	return nil, errors.Join(req.Context().Err())
 }
 
-func commandEndsAtLimit(t *testing.T) {
+func commandEndsAtLimit(t *testing.T, root []byte) {
 	t.Helper()
 
 	var options afaktup.Options
 
 	options.Source.List = "https://example.test"
-	options.Source.Root = afaktup.Root()
+	options.Source.Root = root
 	options.Source.Transport = silentList{}
 	options.Limit = time.Second
 	start := time.Now()
@@ -242,6 +245,7 @@ func TestInstallAndUpdate(t *testing.T) {
 	}
 
 	updates(t, site, folder)
+	slowDownloads(t, site)
 }
 
 func updates(t *testing.T, site *releasetest.Site, folder string) {
@@ -275,7 +279,7 @@ func updates(t *testing.T, site *releasetest.Site, folder string) {
 	must(t, root.Mkdir(filepath.Join("versions", damaged), 0o700))
 	run(t, site, 1, "afakt of "+damaged+": it's missing or can't run", "update")
 
-	var saved update.Record
+	var saved release.Record
 
 	data, err := root.ReadFile(record)
 	must(t, err, json.Unmarshal(data, &saved))

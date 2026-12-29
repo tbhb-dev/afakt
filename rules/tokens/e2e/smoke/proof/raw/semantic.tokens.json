@@ -1,0 +1,31 @@
+{
+  "color": {
+    "$type": "color",
+    "text": { "$value": "{ink}" },
+    "overridden": {
+      "$value": { "colorSpace": "srgb", "components": [1, 0, 0] }
+    }
+  },
+  "shadow": { "$type": "shadow", "empty": { "$value": [] } },
+  "text": {
+    "$type": "typography",
+    "body": {
+      "$value": {
+        "fontFamily": "{font.family}",
+        "fontSize": "{font.size}",
+        "fontWeight": "{font.weight}",
+        "letterSpacing": "{font.spacing}",
+        "lineHeight": "{font.leading}"
+      }
+    },
+    "partly": {
+      "$value": {
+        "fontFamily": "{font.family}",
+        "fontSize": "{font.size}",
+        "fontWeight": 700,
+        "letterSpacing": "{font.spacing}",
+        "lineHeight": "{font.leading}"
+      }
+    }
+  }
+}

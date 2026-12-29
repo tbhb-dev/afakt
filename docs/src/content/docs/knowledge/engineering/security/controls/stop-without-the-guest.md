@@ -6,7 +6,7 @@ sidebar:
 description: "The host can stop a virtual machine without help from its guest."
 tags: [afakt, security, controls]
 status: draft
-updated: "2026-12-24"
+updated: "2026-12-26"
 x-afakt-id: 01mafc4gsmfdstqq2bfpkm0q2w
 x-afakt-label: C9
 x-afakt-tested: partial
@@ -16,12 +16,14 @@ x-afakt-relations:
   mitigates:
     - ../threats/delayed-stop.md
 x-afakt-code:
-  - file: internal/adapter/outbound/vmprovider/vz_darwin.go
+  - file: internal/adapter/outbound/vmprovider/serve.go
     names: [supervise]
   - file: internal/driver/macos/vz/driver.go
     names: [stop]
   - file: internal/adapter/outbound/vmprovider/stop.go
     names: [end, signal]
+  - file: internal/driver/linux/cloudhypervisor/driver_linux.go
+    names: [Destroy, launch]
 x-afakt-values:
   - text: one second
     file: internal/adapter/outbound/vmprovider/stop.go
@@ -44,11 +46,16 @@ x-afakt-requirements:
   - id: delete-stops
     text: Deleting a running workload stops it.
     evidence:
-      - test: internal/bootstrap/localworkload/local_darwin_test.go#TestLocalControlKey
+      - test: internal/bootstrap/localworkload/localworkload_test.go#TestLocalControlKey
         shows: real-guest
   - id: silent-guest
     text: Deleting a workload stops it even if its guest doesn't answer.
     evidence: []
+  - id: ends-with-supervisor
+    text: On Linux, the virtual machine ends if something kills its supervisor.
+    evidence:
+      - test: internal/driver/linux/cloudhypervisor/driver_linux_test.go#TestVMEndsWithItsStarter
+        shows: stand-in
 ---
 
 # Stop without the guest (C9)
@@ -71,6 +78,7 @@ Before `afakt` ends a supervisor, it compares the process ID and start time with
 | The command doesn't signal a later process that has the same process ID. | `TestStopFallback` |
 | Deleting a running workload stops it. | `TestLocalControlKey` |
 | Deleting a workload stops it even if its guest doesn't answer. | None |
+| On Linux, the virtual machine ends if something kills its supervisor. | `TestVMEndsWithItsStarter` |
 
 ## Limits
 
@@ -78,4 +86,4 @@ Before `afakt` ends a supervisor, it compares the process ID and start time with
 
 ## Source files
 
-`supervise` in [`vz_darwin.go`](../../../../../../../../internal/adapter/outbound/vmprovider/vz_darwin.go), `stop` in [`driver.go`](../../../../../../../../internal/driver/macos/vz/driver.go), and `end` and `signal` in [`stop.go`](../../../../../../../../internal/adapter/outbound/vmprovider/stop.go). `TestStopFallback` and `TestStopRunsToItsEnd` in [`stop_test.go`](../../../../../../../../internal/adapter/outbound/vmprovider/stop_test.go) check it. `TestStopSignalsNotListening` does too, in [`refusal_test.go`](../../../../../../../../internal/adapter/outbound/vmprovider/refusal_test.go), where `TestStopNeverSignals` covers the first limit. With a real guest, `TestLocalControlKey` in [`local_darwin_test.go`](../../../../../../../../internal/bootstrap/localworkload/local_darwin_test.go) deletes a workload. That guest does answer.
+`supervise` in [`serve.go`](../../../../../../../../internal/adapter/outbound/vmprovider/serve.go), `stop` in [`driver.go`](../../../../../../../../internal/driver/macos/vz/driver.go), and `end` and `signal` in [`stop.go`](../../../../../../../../internal/adapter/outbound/vmprovider/stop.go). `TestStopFallback` and `TestStopRunsToItsEnd` in [`stop_test.go`](../../../../../../../../internal/adapter/outbound/vmprovider/stop_test.go) check it. `TestStopSignalsNotListening` does too, in [`refusal_test.go`](../../../../../../../../internal/adapter/outbound/vmprovider/refusal_test.go), where `TestStopNeverSignals` covers the first limit. With a real guest, `TestLocalControlKey` in [`localworkload_test.go`](../../../../../../../../internal/bootstrap/localworkload/localworkload_test.go) deletes a workload. That guest does answer. On Linux, `Destroy` in [`driver_linux.go`](../../../../../../../../internal/driver/linux/cloudhypervisor/driver_linux.go) kills the hypervisor. `launch` in the same file has the kernel do that when the supervisor ends, and `TestVMEndsWithItsStarter` in [`driver_linux_test.go`](../../../../../../../../internal/driver/linux/cloudhypervisor/driver_linux_test.go) checks it.

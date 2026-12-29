@@ -2,7 +2,8 @@
 // Copyright Tony Burns
 
 // Package supervisorlink takes model requests from the supervisors on this
-// computer. It serves one route over HTTP/2 on a Unix socket that's already open.
+// computer, and gives its workers the repositories of their launches. It serves both
+// over HTTP/2 on a Unix socket that's already open.
 package supervisorlink
 
 import (
@@ -14,6 +15,8 @@ import (
 	"net/http"
 	"regexp"
 	"time"
+
+	"go.tbhb.dev/afakt/internal/domain/network"
 )
 
 const (
@@ -24,8 +27,6 @@ const (
 	requestTimeout = 10 * time.Second
 	idleTimeout    = 5 * time.Minute
 	stopTimeout    = 2 * time.Second
-
-	modelHost = "llm.afakt.internal"
 )
 
 var workloadID = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
@@ -47,18 +48,18 @@ type Gateway interface {
 // seconds to return, and returns an error if that isn't enough.
 func Serve(
 	ctx context.Context, log *slog.Logger, listener net.Listener,
-	own func(net.Conn) bool, gateway Gateway,
+	own func(net.Conn) bool, gateway Gateway, repositories Repositories,
 ) error {
 	guarded := &ownListener{Listener: listener, own: own, refused: func() {
 		log.WarnContext(ctx, "closed a connection that isn't from this user")
 	}}
 
-	return serve(ctx, log, guarded, gateway, requestTimeout)
+	return serve(ctx, log, guarded, gateway, repositories, requestTimeout)
 }
 
 func serve(
 	ctx context.Context, log *slog.Logger, listener net.Listener,
-	gateway Gateway, timeout time.Duration,
+	gateway Gateway, repositories Repositories, timeout time.Duration,
 ) error {
 	var protocols http.Protocols
 
@@ -69,6 +70,7 @@ func serve(
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /v1/llm/requests", handler(gateway))
+	mux.HandleFunc("/v1/agent-launches/{launch}/repository", repository(log, repositories))
 
 	server := &http.Server{ //nolint:exhaustruct_v5 // Go's defaults for the rest.
 		Handler:           mux,
@@ -121,7 +123,7 @@ func handler(gateway Gateway) http.HandlerFunc {
 
 		for name, valid := range map[string]func(string) bool{
 			"Content-Type":      func(value string) bool { return value == "message/http" },
-			"X-Forwarded-Host":  func(value string) bool { return value == modelHost },
+			"X-Forwarded-Host":  func(value string) bool { return value == network.ModelName },
 			"Afakt-Workload-Id": workloadID.MatchString,
 			"Afakt-Profile":     func(string) bool { return true }, // The gateway checks it.
 		} {
@@ -146,7 +148,6 @@ type ownListener struct {
 	refused func()
 }
 
-//nolint:wrapcheck // A listener's errors pass unchanged.
 func (l *ownListener) Accept() (net.Conn, error) {
 	for {
 		conn, err := l.Listener.Accept()

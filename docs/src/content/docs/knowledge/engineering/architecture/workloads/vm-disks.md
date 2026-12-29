@@ -15,6 +15,28 @@ generated:
       at: "2026-12-23T06:34:53Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 9}
+x-afakt-paths:
+  - internal/support/cow/
+  - internal/driver/files/
+x-afakt-relations:
+  describes:
+    - ../../../../../../systems/workload.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/create-command/no-extra-programs.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/start-command/start-keeps-files.yaml
+    - ../../../../../../requirements/disks-not-mounted.yaml
+    - ../../../../../../requirements/ended-workload-files.yaml
+    - ../../../../../../requirements/space-for-the-computer.yaml
+    - ../../../../../../requirements/supervisor/no-computer-files.yaml
+    - ../../../../../../requirements/supervisor/own-machine.yaml
+    - ../../../../../../requirements/supervisor/shutdown-writes.yaml
+    - ../../../../../../requirements/supervisor/workload-fixed-size.yaml
+    - ../../../../../../requirements/worker/resume-with-files.yaml
+    - ../../../../../../requirements/workload/full-disk.yaml
+    - ../../../../../../constraints/linux-shared-copies.yaml
+    - ../../../../../../constraints/macos-disk-while-running.yaml
+    - ../../../../../../constraints/windows-shared-copies.yaml
+    - ../../security/controls/fixed-machine-size.md
+    - ../../security/controls/separate-disks.md
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -234,7 +256,7 @@ When a program calls `fsync`, the guest tells the disk to flush. The hypervisor 
 | Hypervisor | Setting |
 | --- | --- |
 | Cloud Hypervisor | Passes flushes on by default. 100 calls of `fsync` in a guest led to 200 on the host |
-| Apple's Virtualization framework | The [synchronization mode](https://developer.apple.com/documentation/virtualization/vzdiskimagesynchronizationmode) `full` (proposed). The mode `fsync` is faster, but leaves data in the cache of the drive |
+| Apple's Virtualization framework | The [synchronization mode](https://developer.apple.com/documentation/virtualization/vzdiskimagesynchronizationmode) `full`. The mode `fsync` is faster, but leaves data in the cache of the drive |
 | Hyper-V | Not checked |
 
 **For a clean save, each writer has to end.** Also, the guest has to unmount the file systems. The answer to a `shutdown` means that both happened. [VM init](vm-init.md) has the order.
@@ -326,10 +348,10 @@ Before the system disk and larger sizes come out:
 
 ## In the first iteration
 
-A local workload has four disks: base, scratch, work, and the image. [Storage in a local workload](../../../../manual/explanation/workloads/storage.md) describes them.
+A local workload has four disks: base, scratch, workspace, and the image. [Storage in a local workload](../../../../manual/explanation/workloads/storage.md) describes them.
 
 - **The guest and the containers share the scratch disk.** Filling `/tmp` breaks the workload (tbhb-dev/afakt#646). The system disk is the first change after networking.
-- **Both writable disks have 2 GiB,** and nobody can change that. `Resources.DiskBytes` in `internal/domain/workload/workload.go` has no effect.
+- **The workspace defaults to 32 GiB and scratch to 64 GiB.** Local `create` and `run` take `--disk`. Each copy starts from an empty template and grows to the selected size before boot, up to 1 TiB per disk.
 - **The guest formats scratch at each boot,** after the host and the guest have checked that the disk is empty. Templates come before larger sizes.
 - **The workload lacks a home disk and a workspace image.** The host can't attach disks after the boot, and afakt can't suspend the workspace.
 

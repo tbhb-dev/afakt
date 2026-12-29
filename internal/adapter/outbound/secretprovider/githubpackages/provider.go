@@ -13,7 +13,8 @@ import (
 	"regexp"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/app/secrets"
+	"go.tbhb.dev/afakt/internal/domain/secret"
 )
 
 const (
@@ -30,7 +31,7 @@ type Provider struct {
 	now    func() time.Time
 }
 
-var _ port.SecretProvider = (*Provider)(nil)
+var _ secrets.Provider = (*Provider)(nil)
 
 // New prepares a provider. A nil client uses the bounded GitHub transport.
 // A supplied client may inject a transport for tests.
@@ -78,40 +79,29 @@ func New(client *http.Client, now func() time.Time) *Provider {
 // tokenFormat matches the classic token format used by the github-pat scan.
 var tokenFormat = regexp.MustCompile(`^ghp_[A-Za-z0-9]{36,251}$`)
 
-// Create reads a hidden classic token and checks its format locally.
-func (*Provider) Create(
-	ctx context.Context, _ string, person port.SecretPerson, _ port.SecretOptions,
-) (port.SecretResult, error) {
-	var result port.SecretResult
-
-	value, err := person.Ask(ctx, port.SecretQuestion{
-		Prompt: "GitHub packages token", Hidden: true, File: false, Choices: nil,
-	})
-	if err != nil {
-		return result, callFailure(ctx, port.SecretInternal)
-	}
+// Clean refuses anything but a classic token, by its format.
+func (*Provider) Clean(value secret.Bytes) (secret.Result, error) {
+	var result secret.Result
 
 	raw := value.Reveal()
-	defer clear(raw)
 
 	token := bytes.TrimSpace(raw)
 	if !tokenFormat.Match(token) {
 		return result, invalidToken()
 	}
 
-	result.Value = port.NewSecretValue(token)
+	result.Value = secret.NewBytes(token)
 
 	return result, nil
 }
 
 // Check asks GitHub to confirm the token's account, scope and expiration.
 func (p *Provider) Check(
-	ctx context.Context, _ string, value port.SecretValue,
-) (port.SecretAccount, error) {
-	var none port.SecretAccount
+	ctx context.Context, _ string, value secret.Bytes,
+) (secret.Account, error) {
+	var none secret.Account
 
 	raw := value.Reveal()
-	defer clear(raw)
 
 	if !tokenFormat.Match(raw) {
 		return none, invalidToken()
@@ -119,7 +109,7 @@ func (p *Provider) Check(
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, userURL, http.NoBody)
 	if err != nil {
-		return none, errCode(port.SecretInternal, "could not prepare the token check")
+		return none, errCode(secret.Internal, "could not prepare the token check")
 	}
 
 	req.Header.Set("Authorization", "Bearer "+string(raw))
@@ -128,7 +118,7 @@ func (p *Provider) Check(
 
 	res, err := p.client.Do(req)
 	if err != nil {
-		return none, callFailure(ctx, port.SecretCheckFailed)
+		return none, callFailure(ctx, secret.CheckFailed)
 	}
 
 	defer func() { _ = res.Body.Close() }()
@@ -137,26 +127,26 @@ func (p *Provider) Check(
 	case http.StatusOK:
 		return readAccount(ctx, res, p.now())
 	case http.StatusUnauthorized:
-		return none, errCode(port.SecretValueRefused, "GitHub refused the token")
+		return none, errCode(secret.ValueRefused, "GitHub refused the token")
 	default:
-		return none, callFailure(ctx, port.SecretCheckFailed)
+		return none, callFailure(ctx, secret.CheckFailed)
 	}
 }
 
 func invalidToken() error {
-	return errCode(port.SecretValueInvalid, "this isn't a classic GitHub token")
+	return errCode(secret.ValueInvalid, "this isn't a classic GitHub token")
 }
 
-func errCode(code port.SecretCode, detail string) error {
-	return &port.SecretError{Code: code, Detail: detail, Granted: false}
+func errCode(code secret.Code, detail string) error {
+	return &secret.Error{Code: code, Detail: detail}
 }
 
-func callFailure(ctx context.Context, code port.SecretCode) error {
+func callFailure(ctx context.Context, code secret.Code) error {
 	switch {
 	case errors.Is(ctx.Err(), context.Canceled):
-		return errCode(port.SecretCancelled, "")
+		return errCode(secret.Cancelled, "")
 	case errors.Is(ctx.Err(), context.DeadlineExceeded):
-		return errCode(port.SecretTimeout, "")
+		return errCode(secret.Timeout, "")
 	default:
 		return errCode(code, "")
 	}

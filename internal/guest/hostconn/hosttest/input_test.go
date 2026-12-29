@@ -35,7 +35,6 @@ type program struct {
 	sent chan error      // the result of send
 }
 
-//nolint:wrapcheck // test
 func (p *program) CloseWrite() error { return p.Close() }
 
 func (*program) Resize(context.Context, uint32, uint32) error { return nil }

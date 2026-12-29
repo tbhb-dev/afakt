@@ -15,6 +15,21 @@ generated:
       at: "2026-12-24T08:13:19Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 10}
+x-afakt-relations:
+  describes:
+    - ../../../../../../systems/supervisor.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/control-sequences.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/create-command/weaker-isolation-stated.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/shell-command/shell-control-sequences.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/text-in-messages.yaml
+    - ../../../../../../requirements/disks-not-mounted.yaml
+    - ../../../../../../requirements/supervisor/confined-reader.yaml
+    - ../../../../../../requirements/supervisor/no-computer-files.yaml
+    - ../../../../../../requirements/supervisor/own-machine.yaml
+    - ../../../../../../constraints/windows-vm-file-access.yaml
+    - ../../security/controls/one-machine-per-workload.md
+    - ../../security/controls/short-device-list.md
+    - ../../security/controls/stop-without-the-guest.md
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -107,7 +122,7 @@ On all three, a workload's process gets files of its own workload only. These ru
 
 - **Nothing that one workload can write is the input of another.** Kernels, base disks, and images are read-only for the hypervisor process. On Windows, the grant for a file always includes writing. To prevent sharing a writable file, each workload gets its own copy there (proposed for the read-only disks).
 - **The workload's folder has two parts.** The hypervisor process has access to the one with its disks. The workload's configuration, the quarantine flag, and the control key are in the other one. The control socket is outside the folder.
-- **On Linux, `bubblewrap` comes from `/usr/bin/bwrap`** and from nowhere else, and only root may be able to change it. A program in the user's `PATH` could otherwise replace the sandbox.
+- **On Linux, `bubblewrap` comes from `/usr/bin/bwrap`** and from nowhere else. A program in the user's `PATH` could otherwise replace the sandbox.
 - **The filter around `cloud-hypervisor` refuses new namespaces,** even though `bubblewrap` does so too. The hypervisor's own filter allows them, and one layer isn't enough for something that opens so much of the kernel.
 
 ## Proxy
@@ -289,15 +304,15 @@ Prototypes in place of afakt's programs went through this list. Across all three
 
 ## In the first iteration
 
-Only macOS runs workloads. [Virtual machine process](../../security/zones/virtual-machine-process.md) and the pages around it describe today's protection.
+macOS and Linux run local workloads. [Virtual machine process](../../security/zones/virtual-machine-process.md) and the pages around it describe today's protection.
 
 | Topic | Now |
 | --- | --- |
-| Virtual machine | One for each workload. Four disks, a socket, and random numbers. No network, and no console |
-| Hypervisor process | Apple's process and sandbox |
+| Virtual machine | One for each workload. Four disks, a socket, and random numbers. The guest has no network interface. On Linux it has an output-only serial console. macOS has no console |
+| Hypervisor process | Apple's process and sandbox on macOS. Cloud Hypervisor in the launcher's sandbox on Linux |
 | Supervisor and proxy | One process, without a sandbox. It reads the guest's messages with the rights of the user. [Host process taken over by a guest](../../security/threats/host-process-takeover.md) rates that |
 | Control socket | Has its key |
-| Linux | The launcher with the sandbox for the hypervisor process is in `internal/driver/linux/vmsandbox`. It has all the layers from this page, but no workload starts with it yet |
+| Linux | Local workloads start Cloud Hypervisor in the sandbox in `internal/driver/linux/vmsandbox` |
 | Windows | [The driver](windows-vmm.md#in-the-first-iteration), which doesn't have a sandbox or a service. Only its boot test uses it |
 | Images | The command downloads and checks them before the supervisor starts |
 | Output | `exec` passes on control characters. There's no `logs` yet |

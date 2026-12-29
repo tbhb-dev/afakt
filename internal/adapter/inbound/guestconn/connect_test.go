@@ -39,13 +39,10 @@ type upstream struct {
 	deadline atomic.Pointer[time.Time] // the last write deadline
 }
 
-//nolint:wrapcheck // a fake
 func (u *upstream) Write(p []byte) (int, error) { return u.send.Write(p) }
 
-//nolint:wrapcheck // a fake
 func (u *upstream) CloseWrite() error { return u.send.Close() }
 
-//nolint:wrapcheck // a fake
 func (u *upstream) SetWriteDeadline(t time.Time) error {
 	u.deadline.Store(&t)
 
@@ -57,11 +54,14 @@ func (u *upstream) Close() error {
 
 	_ = u.send.Close()
 
-	return u.Conn.Close() //nolint:wrapcheck // fake
+	return u.Conn.Close()
 }
 
-//nolint:ireturn // a Dial returns the interface
-func (w *workload) connectTo(_ context.Context, name string, port uint16) (guestconn.Conn, error) {
+func (w *workload) Dial(_ context.Context, name string, port uint16) (interface {
+	net.Conn
+	CloseWrite() error
+}, error,
+) {
 	if name == "down.test" {
 		return nil, errors.New("down") //nolint:err113 // only its being there matters
 	}

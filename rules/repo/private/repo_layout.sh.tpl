@@ -7,7 +7,8 @@
 #
 # The manifest lists each file as `path<TAB>runfile`, the path relative to
 # the layout's root. The rules file holds `top<TAB>dir`,
-# `script<TAB>dir<TAB>kind` and `subdir<TAB>dir<TAB>name` lines.
+# `script<TAB>dir<TAB>kind`, `subdir<TAB>dir<TAB>name`, `closed<TAB>dir` and
+# `entry<TAB>dir<TAB>name` lines.
 
 set -euo pipefail
 
@@ -18,11 +19,15 @@ shebang='#!/usr/bin/env -S uv run --script'
 top=()
 script_dirs=()
 subdirs=()
+closed=()
+entries=()
 while IFS=$'\t' read -r kind a b; do
   case $kind in
   top) top+=("$a") ;;
   script) script_dirs+=("$a") ;;
   subdir) subdirs+=("$a/$b") ;;
+  closed) closed+=("$a") ;;
+  entry) entries+=("$a/$b") ;;
   esac
 done <"$rules"
 
@@ -58,14 +63,19 @@ while IFS=$'\t' read -r path runfile; do
       problems+=("$path: Go ignores a system or architecture inside a name; move it to the end or add //go:build")
     fi
   fi
+  dir=.
+  rest=$path
+  [[ $path != */* ]] || dir=${path%%/*} rest=${path#*/}
+  if member "$dir" ${closed[@]+"${closed[@]}"} &&
+    ! member "$dir/${rest%%/*}" ${entries[@]+"${entries[@]}"}; then
+    problems+=("$path: ${rest%%/*} is not on the list of what $dir/ holds; put it beside what it's about")
+  fi
   [[ $path == */* ]] || continue
-  dir=${path%%/*}
   if ! member "$dir" ${top[@]+"${top[@]}"}; then
     member "$dir" ${unknown[@]+"${unknown[@]}"} || unknown+=("$dir")
     continue
   fi
   member "$dir" ${script_dirs[@]+"${script_dirs[@]}"} || continue
-  rest=${path#*/}
   if [[ $rest == */* ]]; then
     if ! member "$dir/${rest%%/*}" ${subdirs[@]+"${subdirs[@]}"}; then
       problems+=("$path: $dir/ holds no subdirectory ${rest%%/*}/")

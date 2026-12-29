@@ -7,7 +7,7 @@ sidebar:
 description: Install the newest release of afakt, or repair it.
 tags: [afakt, cli, afaktup]
 status: stable
-updated: "2026-12-25"
+updated: "2026-12-26"
 generated:
   - role: generated
     harness: claude-code
@@ -32,15 +32,15 @@ afaktup install
 
 ## Description
 
-Installs all programs of the newest release for the current user, and adds the commands `afakt` and `afaktup` to `~/.local/bin`. It prints the version of the installed `afakt` on standard output, and everything else on standard error. If that folder isn't on your `PATH`, or another `afakt` comes first there, a warning says so.
+Installs all programs of the newest release for the current user, and adds the commands `afakt` and `afaktup` to `~/.local/bin`. [`afaktup update`](afaktup-update.1.md) doesn't change these commands. `install` prints the version of the installed `afakt` on standard output, and everything else on standard error. If that folder isn't on your `PATH`, or another `afakt` comes first there, a warning says so.
 
-`install` needs a network connection.
+`install` needs a network connection. It has ten minutes before it downloads the release, and ten more after that. A slow download doesn't count toward them, and goes on while data keeps coming, for up to six hours. [afaktup(1)](afaktup.1.md#time-limits) has the details.
 
 It verifies the release's signature before it downloads the release. Then it starts each new program except `afaktup` once, and `afakt` changes to the new version only if they all work. Otherwise the version that you had stays. Before `afaktup` changes to the new version, it runs `check --json` in an empty home folder with a copy of the state. That check has to find and verify a release. If one of the two fails its trial, the other can still change. If another `afaktup` is changing the installation, `install` waits for it.
 
 On a first install, you can run `afakt` as soon as its trial passes. If the later `afaktup` trial fails, use your downloaded copy of `afaktup` to run `install` again.
 
-Run `install` again at any time. It downloads the newest listed release if it's the current version of `afakt` or if either command would move to it. This restores programs that are missing or damaged. If an earlier run stopped partway, `install` finishes the work. Each command that's newer than the list stays on its version. Each version has a folder of its own, so programs that run keep working, and `install` removes old versions that no program runs from. On a Mac, the versions are in `~/Library/Application Support/dev.afaktup`. On Linux, they're in `$XDG_DATA_HOME/afaktup`, or `~/.local/share/afaktup` without that variable.
+Run `install` again at any time. It downloads the newest listed release if it's the current version of `afakt` or if either command would move to it. This restores programs that are missing or damaged, and adds a command that's missing. If an earlier run stopped partway, `install` finishes the work. Each command that's newer than the list stays on its version. Each version has a folder of its own, so programs that run keep working, and `install` removes old versions that no program runs from. On a Mac, the versions are in `~/Library/Application Support/dev.afaktup`. On Linux, they're in `$XDG_DATA_HOME/afaktup`, or `~/.local/share/afaktup` without that variable.
 
 `install` doesn't turn on automatic updates.
 
@@ -61,7 +61,7 @@ The same happens after your home folder moved, because the old links lead to the
 : You have the newest release, or a version that's newer than the list.
 
 `1`
-: The installation failed, for example because a file is in the way. The error is on standard error. An argument is an error too.
+: The installation failed, for example because a file is in the way or a time limit passed. The error is on standard error. An argument is an error too.
 
 `2`
 : An interrupt stopped the installation. Run `install` again to finish it. If you had an older version, that one or the new one works meanwhile.

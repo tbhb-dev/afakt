@@ -17,6 +17,24 @@ generated:
       at: "2026-12-24T13:20:00Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 8}
+x-afakt-relations:
+  describes:
+    - ../../../../../../systems/workload.yaml
+    - ../../../../../../requirements/command-line-tool/vmimage-command/vmimage-delete-used.yaml
+    - ../../../../../../requirements/command-line-tool/vmimage-command/vmimage-list.yaml
+    - ../../../../../../requirements/command-line-tool/vmimage-command/vmimage-prune.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/create-command/choose-vm-image.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/create-command/create-offline.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/create-command/image-digest.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/create-command/image-signature.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/create-command/no-vm-image-that-fits.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/create-command/offline-flag.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/create-command/pinned-vm-image.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/create-command/stalled-download.yaml
+    - ../../../../../../constraints/landlock-versions.yaml
+    - ../../../../../../constraints/linux-one-vsock-driver.yaml
+    - ../../../../../../constraints/macos-disk-while-running.yaml
+    - ../../../../../../constraints/windows-vm-file-access.yaml
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -126,7 +144,7 @@ These options put the designs on other pages into effect. A change to one is a c
 
 ### Modules
 
-Every workload uses Filesystem in Userspace (FUSE), so afakt builds it into every guest kernel. Features that only some workloads use are modules in these packs:
+The guest kernel doesn't have Filesystem in Userspace (FUSE). A container doesn't get the device `/dev/fuse` and can't mount such file systems ([Devices and terminals](container-hardening.md#devices-and-terminals)). Features that only some workloads use are modules in these packs, and a workload without a pack doesn't load any:
 
 | Pack | Modules | Targets |
 | --- | --- | --- |
@@ -138,7 +156,7 @@ Every workload uses Filesystem in Userspace (FUSE), so afakt builds it into ever
 - **The kernel or the pack has to have everything that `dockerd` loads.** In a test on another kernel, version 29.10 loaded these modules at its start: `bridge`, `llc`, `stp`, `nf_conntrack`, `nf_defrag_ipv4`, `nf_defrag_ipv6`, `nf_nat`, `nf_tables`, `nfnetlink`, `nft_chain_nat`, `nft_compat`, `x_tables`, `xt_MASQUERADE`, `xt_addrtype`, `xt_conntrack`, `xt_set`, `ip_set`, `xfrm_algo`, `xfrm_user`, and two for CRC32C checksums.
 - **The KVM modules load only if the virtual CPU offers the feature.** [VM hardening](vm-hardening.md) says why the host shouldn't offer it.
 - **Each boot verifies every pack and then loads the packs that the host names.** If the host omits the option, the guest loads every pack. An unknown pack or a list that mixes `none` with a pack stops the boot.
-- **The guest sets [`kernel.modules_disabled`](https://docs.kernel.org/admin-guide/sysctl/kernel.html) to 1 after processing the pack selection.** After that, nobody can load another module until the machine ends, not even root. `/init` checks that FUSE is available and that the kernel denies a module insertion from `/dev/null` with `EPERM`.
+- **The guest sets [`kernel.modules_disabled`](https://docs.kernel.org/admin-guide/sysctl/kernel.html) to 1 after processing the pack selection.** After that, nobody can load another module until the machine ends, not even root. `/init` checks that the kernel denies a module insertion from `/dev/null` with `EPERM`.
 - **The kernel only accepts signed modules,** through [`MODULE_SIG_FORCE`](https://docs.kernel.org/admin-guide/module-signing.html). It has one certificate built in, `images/kernel/production.pem`. It refuses a module without a signature, with another key's signature, or with changed bytes.
 
 ## Base
@@ -207,7 +225,7 @@ Some files are different for each boot, or belong to the installed version of af
 
 ## Integrity while it runs
 
-At download, the host checks each file. Before each boot, it checks the kernel and initrd again. For the base, that would mean reading 80 MB each time, so [`dm-verity`](https://docs.kernel.org/admin-guide/device-mapper/verity.html) does it instead: the guest's kernel checks each block when it reads it.
+At download, the host checks each file. Today, each start also makes its own copy of the VM image and checks the whole image, the base included. That means reading 80 MB each time. Later, the host checks only the kernel and initrd again before each boot. For the base, [`dm-verity`](https://docs.kernel.org/admin-guide/device-mapper/verity.html) does it instead: the guest's kernel checks each block when it reads it (proposed).
 
 1. The build calculates a tree of hashes for the base, and appends it to the same file, behind the file system (proposed). This lets the guest use the same disk for the file system and the tree. The root of the tree is one hash, and it's in the signed configuration.
 2. On the kernel's command line, the host passes the root hash, the salt, and the number of blocks before the tree.
@@ -217,7 +235,7 @@ An add-on disk works the same way. On Windows, the 512 bytes that Hyper-V needs 
 
 **This protects against damaged or changed files in the host's cache.** It doesn't protect the guest from its own root user, who can replace programs in memory.
 
-**It comes after the first releases** (proposed). Until then, the check at the download and the read-only disk have to be enough. The kernel already has what's needed built in, and the files have their trees from the first set. Tests still need to measure the time it costs and determine whether [`dm-mod.create`](https://docs.kernel.org/admin-guide/device-mapper/dm-init.html) can find the disk on Hyper-V, where the order of the devices isn't fixed.
+**It comes after the first releases** (proposed). Until then, the check at each start and the read-only disk have to be enough. The kernel already has what's needed built in, and the files have their trees from the first set. Tests still need to measure the time it costs and determine whether [`dm-mod.create`](https://docs.kernel.org/admin-guide/device-mapper/dm-init.html) can find the disk on Hyper-V, where the order of the devices isn't fixed.
 
 ## Image set
 
@@ -462,7 +480,7 @@ The signature must come from this identity alone. afakt has both values built in
 ### Before each boot
 
 1. `afakt-workload` reads the record of the set and compares the contract with its own.
-2. Then it hashes the kernel and initrd again, and compares the result with the record.
+2. Then it hashes the kernel and initrd again, and compares the result with the record. Until [`dm-verity`](#integrity-while-it-runs) checks the base, it hashes the base too.
 3. After that, it writes the initrd for this workload.
 4. Last, it starts the hypervisor with the command line from the configuration and the list of disks.
 
@@ -546,7 +564,7 @@ A job looks for new versions and opens a pull request with the new hashes. The t
 | The machine with the module key is down | No new set. Everything that's published still works |
 | The registry is down | Workers use what they have. A local `create` works if the set of the installed afakt is on the machine |
 | The signature is wrong or missing | The set isn't used. The worker stays on its set, and reports `failed` |
-| A damaged file in the cache | Found before the boot for the kernel and initrd, and by `dm-verity` for the base. The worker downloads it again |
+| A damaged file in the cache | Found before the boot, and later by `dm-verity` for the base (proposed). The worker downloads it again |
 | The contract doesn't fit | `afakt-workload` refuses, with both numbers |
 | `/init` can't find a disk, or the disk is wrong | The machine stops, and the start fails. The reason is in the console's log |
 | A set boots but has a fault | The server goes back to the digest before |
@@ -559,6 +577,7 @@ A job looks for new versions and opens a pull request with the new hashes. The t
 ## In the first iteration
 
 - **Each target is one archive,** `ARCH.tar`, with the kernel, initrd, base, and `SHA256SUMS`. They're in three repositories, `afakt-vm-base-arm64`, `afakt-vm-base-amd64`, and `afakt-vm-base-hyperv-amd64`. Each has its own version, and there's no common index, configuration, or contract.
+- **Each start checks the whole archive.** `afakt` copies it from the cache and compares the copy with its digest. After unpacking it, `afakt` compares each file with `SHA256SUMS`. It fetches a damaged archive again.
 - **CI doesn't boot the image for Hyper-V.** Its kernel has a configuration test. Hosts don't download the image yet.
 - **CI builds the images for arm64 and amd64 before a merge** when a change affects what they contain. It only boots the amd64 kernel there. It builds the image for Hyper-V only after the merge, on `main`.
 - **CI signs the archives, but the host doesn't check the signature.** It checks the digests. Today, a host trusts GitHub's registry and the connection to it. The check comes before other people install afakt (proposed).
@@ -569,8 +588,8 @@ A job looks for new versions and opens a pull request with the new hashes. The t
 - **The launcher and `catatonit` are part of the image too.** `catatonit` is Alpine's package. Both are in the initrd, and `/init` copies them to `/usr/lib/afakt/container/bin`, which a container sees as `/.afakt/bin`. `exec` and `shell` start each command through the launcher. In a container without a command, the guest starts `catatonit`.
 - **The guest's program is part of the image.** The build puts `afakt-guest-init` into the initrd, so each change to it needs a new image. It moves to the host with the split into a guest agent.
 - **Each build of afakt boots only one image,** which `internal/adapter/outbound/vmimage/images.txt` names by digest. Its guest has to know the [protocol](vm-control-api.md#in-the-first-iteration) of that build. Otherwise, the start fails after a minute, with an error that says that the image may not belong to this afakt.
-- **The pins for arm64 and amd64 are one version,** which a comment in `images.txt` names. Before a change to the pins merges, CI checks that `base-images.yml` on `main` signed both digests at the commit of that version. `.github/release/vm-images.sh check` does the same by hand.
-- **The image for Hyper-V has a pin and a version of its own,** in `internal/adapter/outbound/vmimage/hyperv/images.txt`. No host boots it by this pin yet. A person changes it, and Renovate doesn't. Before a change merges, CI checks the signature in the same way, with `.github/release/vm-images.sh check-hyperv`.
+- **The pins for arm64 and amd64 are one version,** which a comment in `images.txt` names. Before a change to the pins merges, CI checks that `base-images.yml` on `main` signed both digests at the commit of that version. `ci/release/vm-images.sh check` does the same by hand.
+- **The image for Hyper-V has a pin and a version of its own,** in `internal/adapter/outbound/vmimage/hyperv/images.txt`. No host boots it by this pin yet. A person changes it, and Renovate doesn't. Before a change merges, CI checks the signature in the same way, with `ci/release/vm-images.sh check-hyperv`.
 - **Renovate proposes newer pins once or twice a day,** in its runs before 12:00 UTC. A separate job, which can only read, picks the pair. That's the newest version in both repositories, up to their `latest` tags, with two valid signatures. The pull request waits for a person. CI boots the amd64 image before the merge. The arm64 archive boots on a Mac only afterwards, in `vz boot test`.
 - **The host adds the certificates of the boot to the initrd,** in a copy in the workload's folder. The build compresses the original. A guest without these files powers off.
 - **s6 only runs in the initrd,** to load the modules. In the base, it comes after networking.

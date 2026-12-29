@@ -1,0 +1,20 @@
+---
+type: Requirement
+tags:
+  - agents
+x-afakt-id: 01maygca0jf6mv8b9z1ysdp9p1
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  where: a person gives `--wait`
+  when: a launch ends
+  system: agent commands
+  shall: print the agent's standard output on standard output, and its standard error on standard error
+x-afakt-reason: A script can then use the answer like the output of any other command.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/agents-have-what-they-need.yaml"
+x-afakt-verification:
+  both-streams:
+    method: test
+    level: part
+    shows: An agent writes to both streams, and each file that the caller redirects to has the bytes that the server returned for that stream.

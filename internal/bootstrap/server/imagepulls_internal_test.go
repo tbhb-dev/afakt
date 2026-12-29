@@ -11,34 +11,48 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"os"
 	"path/filepath"
+	"regexp"
+	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
+	"go.tbhb.dev/afakt/internal/adapter/inbound/webhook"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/imagecache"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/releasebundle"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/serverfiles"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage/vmimagetest"
 	"go.tbhb.dev/afakt/internal/app/secrets"
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
+	"go.tbhb.dev/afakt/internal/support/faults"
 )
 
+// serveImagePulls asks a server with this pull once for each reference. It returns a line with
+// the status and the answer of each.
 func serveImagePulls(
 	t *testing.T, log *slog.Logger, addresses <-chan string,
-	service *secrets.Service, pull port.ImagePuller,
-) (func(string, string) (int, string), func()) {
+	pull func(context.Context, string) (string, error), references ...string,
+) string {
 	t.Helper()
 
 	cfg := listenerConfig("127.0.0.1", filepath.Join(t.TempDir(), "api.sock"))
-	cfg.Folders.Cache = t.TempDir()
 	ctx, stop := context.WithCancel(context.WithoutCancel(t.Context()))
 	done := make(chan error, 1)
 
-	go func() {
-		done <- serve(ctx, log, cfg, httpapi.Checks{}, nil, service,
-			new(secrets.Creator), nil, new(httpapi.Requests), newOwnFiles(nil), pull)
-	}()
+	api, err := newAPI(cfg, serverfiles.New(nil))
+	requireOK(t, err)
+
+	api.Webhook = webhook.Handler(ctx, log, nil)
+	api.Pull = pull
+
+	go func() { done <- api.Serve(ctx, log) }()
 
 	finish := sync.OnceFunc(func() { stop(); requireOK(t, <-done) })
 	t.Cleanup(finish)
@@ -47,98 +61,226 @@ func serveImagePulls(
 		<-addresses
 	}
 
-	return caller(t, "unix", cfg.Server.Socket), finish
+	var answers strings.Builder
+
+	send := caller(t, "unix", cfg.Server.Socket)
+
+	for _, reference := range references {
+		status, body := send("POST /api/v1/image-pulls", `{"reference":"`+reference+`"}`)
+		fmt.Fprintf(&answers, "%d %s\n", status, strings.TrimSpace(body))
+	}
+
+	finish()
+
+	return answers.String()
 }
 
-func TestImagePullRoute(t *testing.T) { //nolint:funlen // Keep one server for all pull checks.
-	t.Setenv("TMPDIR", "/tmp")
+// imageTokenService has this packages token in the default project, and its value in values.
+func imageTokenService(
+	t *testing.T, log *slog.Logger, values *secretstoretest.Fake, token string,
+) *secrets.Service {
+	t.Helper()
 
-	const digest = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-
-	const route, reqBody = "POST /api/v1/image-pulls", `{"reference":"latest"}`
-
-	token := "ghp_" + strings.Repeat("Z", 36)
-	encoded := base64.StdEncoding.EncodeToString([]byte(token))
-	basic := base64.StdEncoding.EncodeToString([]byte("tbhb-agent:" + token))
-	leaked := fmt.Errorf("%s %s %s ?sig=1 vendor: %w", token, encoded, basic, errors.ErrUnsupported)
-
-	store, err := openStore(t.Context(), "")
+	store, _, err := sqlite.Folder{State: "", Log: nil}.Open(t.Context())
 	requireOK(t, err)
 	t.Cleanup(func() { _ = store.Close() })
 
-	var (
-		logs       bytes.Buffer
-		pullErr    error
-		wantAudits int
-		gotToken   string
-		addresses  = make(chan string, 2)
-		log        = slog.New(listenerLog{slog.NewTextHandler(&logs, nil), addresses})
-		values     = secretstoretest.NewFake(0)
-		service    = secrets.New(store, values, store, &fakeLock{nil}, log, deploymentOf(t, store))
-		record     secret.Secret
-	)
+	var record secret.Secret
 
 	record.ProjectID, record.Name = defaultProject, "images"
 	record.Type, record.State = secret.GitHubPackagesToken, secret.Ready
 	record.Expiry, record.ExpiresAt = secret.ExpiryExact, time.Now().Add(24*time.Hour)
-	created, err := service.Create(t.Context(), "tester", record, []byte(token))
+
+	service := secrets.New(store, values, store, &fakeLock{nil}, log,
+		deploymentOf(t, store))
+	_, err = service.Create(t.Context(), "tester", record, []byte(token))
 	requireOK(t, err)
 
-	pull := func(ctx context.Context, val port.SecretValue, _, _ string) (string, error) {
-		query := secret.AuditQuery{SecretID: created.ID, From: time.Time{}, Until: time.Time{}}
-		entries, readErr := store.ReadSecretAudit(ctx, query)
-		requireOK(t, readErr)
+	return service
+}
 
-		checkImageGrants(t, entries, wantAudits)
-
-		gotToken = string(val.Reveal())
-
-		return digest, pullErr
+// signedImages returns the pulls of a server that can pull.
+func signedImages(pull secrets.Pull, service *secrets.Service, cache string) *secrets.SignedImages {
+	signed := pull.Signed(service, defaultProject, cache)
+	if signed == nil {
+		panic("no pulls") // nilaway doesn't know that t.Fatal ends the test.
 	}
 
-	send, finish := serveImagePulls(t, log, addresses, service, pull)
-	wantAudits = 1
-	status, okBody := send(route, reqBody)
+	return signed
+}
 
-	if status != http.StatusOK || !strings.Contains(okBody, digest) || gotToken != token {
-		t.Fatalf("got %d %s", status, okBody)
+// Only the registry is a stand-in here. An image without a good signature fails, no part of it
+// arrives, and neither an answer nor the log shows the token or an address with a signature.
+func TestImagePull(t *testing.T) {
+	t.Setenv("TMPDIR", "/tmp")
+
+	token := "ghp_" + strings.Repeat("Z", 36)
+	site := vmimagetest.PrivateSite(t, runtime.GOARCH)
+	site.SignIn = "tbhb-agent:" + token
+
+	var outage sync.Once
+
+	site.Fail = func(*http.Request) int {
+		status := 0
+
+		outage.Do(func() { status = http.StatusBadGateway })
+
+		return status
 	}
 
-	pullErr, wantAudits = leaked, 2
-	_, errBody := send(route, reqBody)
+	var (
+		logs      bytes.Buffer
+		fetcher   vmimage.Fetcher
+		cache     = t.TempDir()
+		addresses = make(chan string, 2)
+		log       = slog.New(listenerLog{slog.NewTextHandler(&logs, nil), addresses})
+		service   = imageTokenService(t, log, secretstoretest.NewFake(0), token)
+	)
 
-	values.Fail(leaked)
+	fetcher.Transport = site
+	pull := signedImages(privateImage(log, fetcher), service, cache).Fetch
 
-	_, storeBody := send(route, reqBody)
+	answers := serveImagePulls(t, log, addresses, pull, "latest", "v9")
+	got := regexp.MustCompile(`(?m)^\d+|image-[a-z-]+`).FindAllString(answers, -1)
 
-	finish()
+	if !slices.Equal(got, []string{"502", "image-not-signed", "404", "image-not-found"}) {
+		t.Errorf("got %q in %s", got, answers)
+	}
 
-	all := okBody + errBody + storeBody + logs.String()
-	for _, needle := range []string{token, encoded, basic, "?sig=1", "vendor"} {
-		if strings.Contains(all, needle) {
-			t.Errorf("leaked %q in %s", needle, all)
+	if !strings.Contains(logs.String(), "fault="+faults.ImageRegistryUnreachable.String()) {
+		t.Errorf("the log lacks the registry's fault: %s", &logs)
+	}
+
+	for _, needle := range []string{
+		token, base64.StdEncoding.EncodeToString([]byte(token)),
+		base64.StdEncoding.EncodeToString([]byte(site.SignIn)), "signature=", "session",
+	} {
+		if strings.Contains(answers+logs.String(), needle) {
+			t.Errorf("%q is in %s %s", needle, answers, &logs)
 		}
 	}
 
-	sendNone, _ := serveImagePulls(t, log, addresses, nil, nil)
-	if status, resp := sendNone(route, reqBody); status != http.StatusNotFound {
-		t.Fatalf("without puller: got %d %s, want 404", status, resp)
+	parts, err := filepath.Glob(filepath.Join(cache, "[bp]*", "*")) // blobs, partial
+	if err != nil || len(parts) != 0 {
+		t.Errorf("the cache has %v: %v", parts, err)
+	}
+
+	answers = serveImagePulls(t, log, addresses, nil, "latest")
+	if !strings.HasPrefix(answers, "404 ") {
+		t.Errorf("without a pull: %s", answers)
 	}
 }
 
-func checkImageGrants(t *testing.T, entries []secret.AuditRecord, want int) {
-	t.Helper()
+// The error of a store can quote a value. Neither the answer nor the log repeats it.
+func TestImagePullStoreFails(t *testing.T) {
+	t.Setenv("TMPDIR", "/tmp")
 
-	granted := 0
+	token := "ghp_" + strings.Repeat("Z", 36)
+	encoded := base64.StdEncoding.EncodeToString([]byte(token))
 
-	for _, entry := range entries {
-		if entry.Event == secret.Granted && entry.Part == secret.ImageRegistry &&
-			entry.Purpose == secret.ImagePull {
-			granted++
+	var (
+		logs      bytes.Buffer
+		fetcher   vmimage.Fetcher
+		addresses = make(chan string, 2)
+		log       = slog.New(listenerLog{slog.NewTextHandler(&logs, nil), addresses})
+		values    = secretstoretest.NewFake(0)
+		service   = imageTokenService(t, log, values, token)
+	)
+
+	values.Fail(fmt.Errorf("%s %s from the vendor: %w", token, encoded, errors.ErrUnsupported))
+
+	pull := signedImages(privateImage(log, fetcher), service, t.TempDir()).Fetch
+	answers := serveImagePulls(t, log, addresses, pull, "latest")
+
+	if !strings.HasPrefix(answers, "500 ") {
+		t.Errorf("got %s", answers)
+	}
+
+	for _, needle := range []string{token, encoded, "vendor"} {
+		if strings.Contains(answers+logs.String(), needle) {
+			t.Errorf("%q is in %s %s", needle, answers, &logs)
+		}
+	}
+}
+
+// A file is where Sigstore's trusted root belongs, so nothing can check the signature. Nobody
+// may call it a bad one then.
+func TestImagePullWithoutTrustedRoot(t *testing.T) {
+	t.Parallel()
+
+	cache, site := t.TempDir(), vmimagetest.PrivateSite(t, runtime.GOARCH)
+	index := site.Registry.Tagged(vmimagetest.PrivateRepo, "latest")
+	site.Registry.Sign(t, index, []byte("unchecked"))
+	requireOK(t, os.WriteFile(filepath.Join(cache, "sigstore"), nil, 0o600))
+
+	var fetcher vmimage.Fetcher
+
+	fetcher.Transport = site
+	token := secret.NewBytes([]byte(vmimagetest.PrivateToken))
+
+	pull := privateImage(slog.New(slog.DiscardHandler), fetcher)
+
+	_, err := pull.Images.Fetch(t.Context(), token, cache, "latest")
+	if err == nil || err.Error() != "image-pull-failed: Sigstore's trusted root can't be loaded" {
+		t.Errorf("without a trusted root: %v", err)
+	}
+}
+
+// Only the files of the checked image open. A file on the list that's gone, one that isn't on
+// the list though the cache has it, and each file of a refused image give the same error.
+func TestUnlistedPartReadsAsMissing(t *testing.T) {
+	t.Parallel()
+
+	cache, site := t.TempDir(), vmimagetest.PrivateSite(t, runtime.GOARCH)
+	manifest, layer := site.Registry.Image(t, vmimagetest.PrivateRepo, runtime.GOARCH)
+	log, values := slog.New(slog.DiscardHandler), secretstoretest.NewFake(0)
+
+	var fetcher vmimage.Fetcher
+
+	var verdict error
+
+	fetcher.Transport = site
+	images := vmimage.Private{
+		Fetcher: fetcher, Signature: releasebundle.ErrSignature, Root: releasebundle.ErrTrustedRoot,
+		Verify: func(context.Context, string, [][]byte, string) error { return verdict },
+	}
+	pull := secrets.Pull{Cache: imagecache.Cache{}, Images: images, Unsupported: nil}
+	signed := signedImages(pull, imageTokenService(t, log, values, vmimagetest.PrivateToken), cache)
+
+	digest, err := signed.Fetch(t.Context(), "latest")
+	requireOK(t, err)
+
+	expect := func(want string, parts ...string) {
+		for _, part := range parts {
+			file, err := signed.Open(part)
+			got := "open " + file.MediaType
+
+			if err != nil {
+				got = err.Error()
+			} else {
+				requireOK(t, file.Close())
+			}
+
+			if got != want {
+				t.Errorf("%s: %s, want %s", part, got, want)
+			}
 		}
 	}
 
-	if granted != want {
-		t.Errorf("audit entries before pull = %d, want %d", granted, want)
+	expect("open "+manifest.MediaType, manifest.Digest.String())
+	expect("open ", layer.Digest.String())
+
+	other := strings.Repeat("0", 64)
+	requireOK(t, os.WriteFile(filepath.Join(cache, "blobs", other), []byte("another"), 0o400))
+	requireOK(t, os.Remove(filepath.Join(cache, "blobs", layer.Digest.Encoded())))
+	expect("image-not-found", "sha256:"+other, layer.Digest.String())
+
+	verdict = releasebundle.ErrSignature
+
+	_, err = signed.Fetch(t.Context(), digest)
+	if err == nil || err.Error() != "image-not-signed" {
+		t.Errorf("refused: %v", err)
 	}
+
+	expect("image-not-found", digest, manifest.Digest.String())
 }

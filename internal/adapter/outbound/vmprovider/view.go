@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-//go:build darwin || linux
-
 package vmprovider
 
 import (
@@ -15,12 +13,12 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/imagedisk"
 	"go.tbhb.dev/afakt/internal/domain/workload"
-	"go.tbhb.dev/afakt/internal/driver/files/host"
+	"go.tbhb.dev/afakt/internal/driver/files"
 )
 
 var errEmpty = errors.New("it's empty")
 
-// View describes one unmanaged workload and changes nothing. It returns
+// View describes one workload and changes nothing. It returns
 // [os.ErrNotExist] for an unknown ID. A record that it can't read is named in
 // the result, which holds everything else.
 func (p Provider) View(workloadID string) (workload.LocalView, error) {
@@ -39,7 +37,7 @@ func (p Provider) View(workloadID string) (workload.LocalView, error) {
 	lost, err := p.Lost(workloadID)
 
 	switch {
-	case errors.Is(err, os.ErrNotExist), errors.Is(err, errManaged):
+	case errors.Is(err, os.ErrNotExist):
 		return view, err
 	case err != nil:
 		damage(&view, ownerLock, err)
@@ -166,7 +164,7 @@ func viewDisks(view *workload.LocalView, dir string) {
 	for _, disk := range [][2]string{
 		{baseDisk, filepath.Join(bootDir, baseDisk)},
 		{scratchDisk, scratchDisk},
-		{workDisk, workDisk},
+		{"workspace", workDisk},
 	} {
 		info, err := os.Stat(filepath.Join(dir, disk[1]))
 		if errors.Is(err, os.ErrNotExist) {
@@ -179,7 +177,7 @@ func viewDisks(view *workload.LocalView, dir string) {
 			continue
 		}
 
-		used := host.New().Used(info)
+		used := files.Used(info)
 		view.Disks = append(view.Disks,
 			workload.LocalDisk{Name: disk[0], SizeBytes: info.Size(), UsedBytes: used})
 	}

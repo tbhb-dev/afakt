@@ -4,6 +4,8 @@
 package kb
 
 import (
+	"maps"
+	"slices"
 	"strings"
 	"unicode"
 )
@@ -15,6 +17,57 @@ type Piece struct {
 	Between string `json:"between"` // Joins the values of a list.
 	After   string `json:"after"`   // Comes after the value.
 	Bare    string `json:"bare"`    // The value that gets no Before.
+}
+
+// Line is one sentence of what a page says, with the name that it has there.
+type Line struct {
+	Key  string `json:"key"`
+	Text string `json:"text"`
+}
+
+// Lines returns what a page asks for and why, as its fields say it.
+func (p *Page) Lines() []Line {
+	var lines []Line
+
+	add := func(key string, value any) {
+		if text, ok := value.(string); ok && text != "" {
+			lines = append(lines, Line{Key: key, Text: text})
+		}
+	}
+
+	for _, key := range []string{"scope", "reason", "consequence"} {
+		add(key, p.Data["x-afakt-"+key])
+	}
+
+	checks, _ := p.Data["x-afakt-verification"].(map[string]any)
+	for _, name := range slices.Sorted(maps.Keys(checks)) {
+		check, _ := checks[name].(map[string]any)
+		add(name, check["shows"])
+	}
+
+	requirements, _ := p.Data["x-afakt-requirements"].([]any)
+	for _, value := range requirements {
+		requirement, _ := value.(map[string]any)
+		id, _ := requirement["id"].(string)
+		add(id, requirement["text"])
+	}
+
+	rules, _ := p.Data["x-afakt-rules"].(map[string]any)
+	for _, id := range slices.Sorted(maps.Keys(rules)) {
+		rule, _ := rules[id].(map[string]any)
+		level, _ := rule["level"].(string)
+
+		if words, ok := rule["rule"].(string); ok {
+			add(id, level+": "+words)
+		}
+	}
+
+	exceptions, _ := p.Data["x-afakt-exceptions"].([]any)
+	for _, exception := range exceptions {
+		add("exception", exception)
+	}
+
+	return lines
 }
 
 // Text joins the pieces whose fields have a value. It starts with a capital

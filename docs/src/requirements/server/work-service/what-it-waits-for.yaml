@@ -1,0 +1,35 @@
+---
+type: Requirement
+tags:
+  - work
+x-afakt-id: 01maxh0bh4ekgb8x7msdk9mgtr
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: somebody looks at an open work item, pull, change, or release, or at an environment that doesn't have its newest release
+  system: work service
+  shall: say everything that it waits for, why, and since when
+x-afakt-reason: People would otherwise have to ask an agent, or look in more than one place.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/see-whats-going-on.yaml"
+x-afakt-verification:
+  person:
+    method: test
+    level: part
+    shows: A work item can't go on without the answer to a question. It says that it waits for the operator, and shows the question and the time.
+  check:
+    method: test
+    level: part
+    shows: A pull with a running check says that it waits for the check.
+  nothing:
+    method: test
+    level: part
+    shows: Work on a ready item can start, but no launch has begun. The item says that it waits for nothing, even with an open question about it whose answer it doesn't need.
+  change:
+    method: test
+    level: part
+    shows: Someone wants to replace a key, which needs a yes from the operator but no work item. The change shows that it waits for the operator, with a link to the question.
+  two-at-once:
+    method: test
+    level: part
+    shows: One pull of a work item waits for a review, and the other one for a check. The item shows both.

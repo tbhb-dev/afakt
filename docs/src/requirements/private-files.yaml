@@ -3,14 +3,14 @@ type: Requirement
 tags:
   - workloads
 x-afakt-id: 01mafxg3zwfx18j03bwt44m30d
-x-afakt-requirement-status: draft
+x-afakt-requirement-status: approved
 x-afakt-ears:
   system: afakt
   shall: keep the files of a workload closed to other accounts on the computer
 x-afakt-reason: The files include the key that controls the workload, and whatever its programs wrote.
 x-afakt-relations:
   derived-from:
-    - "../content/docs/knowledge/engineering/security/threats/control-from-another-account.md"
+    - "../needs/unattended-without-risk.yaml"
 x-afakt-verification:
   another-account:
     method: test

@@ -4,16 +4,20 @@
 package afaktup_test
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"strings"
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/cmd/afaktup/afaktup"
 )
 
+func usageObject(message string) string {
+	return `{"code":"usage","exit_code":1,"hint":"afaktup check --help","message":"` + message +
+		`","schema_version":"v1"}` + "\n"
+}
+
 func TestMain(t *testing.T) {
-	t.Parallel()
+	// An agent that runs this test has a variable that chooses JSON.
+	t.Setenv("AFAKT_OUTPUT", "plain")
 
 	for _, testCase := range []struct {
 		args     []string
@@ -25,6 +29,12 @@ func TestMain(t *testing.T) {
 		{[]string{"--version"}, "v1.2.3\n", "", 0},
 		{nil, "", "", 0},
 		{[]string{"unknown"}, "", "error: usage: unknown command \"unknown\" for \"afaktup\"\n", 1},
+		{strings.Fields("check --jsn"), "", "error: usage: unknown flag: --jsn\n", 1},
+		{strings.Fields("check --jsn --json"), "", usageObject("unknown flag: --jsn"), 1},
+		{
+			strings.Fields("check --json now"), "",
+			usageObject(`unknown command \"now\" for \"afaktup check\"`), 1,
+		},
 	} {
 		var stdout, stderr strings.Builder
 
@@ -45,14 +55,5 @@ func TestMain(t *testing.T) {
 		} else if out != testCase.stdout {
 			t.Errorf("Main(%q): stdout %q, want %q", testCase.args, out, testCase.stdout)
 		}
-	}
-}
-
-func TestRootDigest(t *testing.T) {
-	t.Parallel()
-
-	const want = "e106a5b3f107d65c42a0e8628ef5179c91067a8c57ebeced37e9b717343f8b67"
-	if sum := sha256.Sum256(afaktup.Root()); hex.EncodeToString(sum[:]) != want {
-		t.Fatalf("1.root.json sha256 = %x, want %s", sum, want)
 	}
 }

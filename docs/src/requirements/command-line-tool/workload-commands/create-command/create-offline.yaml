@@ -3,7 +3,7 @@ type: Requirement
 tags:
   - workloads
 x-afakt-id: 01mafx7s8kevfaenqp0ftyy9vz
-x-afakt-requirement-status: draft
+x-afakt-requirement-status: approved
 x-afakt-ears:
   if: a person doesn't choose a VM image, the command can't connect to the image registry, and this afakt's own VM image is on the computer
   system: create command

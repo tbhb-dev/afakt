@@ -21,9 +21,9 @@ import (
 	"unicode"
 
 	"go.tbhb.dev/afakt/internal/driver/files"
-	"go.tbhb.dev/afakt/internal/driver/files/host"
+	"go.tbhb.dev/afakt/internal/driver/sockets"
+	socketshost "go.tbhb.dev/afakt/internal/driver/sockets/host"
 	"go.tbhb.dev/afakt/internal/support/errs"
-	"go.tbhb.dev/afakt/internal/support/process"
 )
 
 const (
@@ -48,7 +48,11 @@ type Client struct {
 // if there's none.
 func New(version string, socket func() (string, error)) *Client {
 	client := &Client{
-		version: version, socket: socket, uid: os.Geteuid(), peerUID: process.PeerUID, open: nil,
+		version: version,
+		socket:  socket,
+		uid:     os.Geteuid(),
+		peerUID: socketshost.New().Peer,
+		open:    nil,
 	}
 	client.open = client.connect
 
@@ -146,7 +150,7 @@ func (c *Client) connect(ctx context.Context) (net.Conn, error) {
 		return nil, untrusted(path, "the path isn't absolute")
 	}
 
-	owner, err := files.SocketOwner(path, host.Owner)
+	owner, err := files.SocketOwner(path)
 
 	switch {
 	case errors.Is(err, errors.ErrUnsupported):
@@ -165,7 +169,7 @@ func (c *Client) connect(ctx context.Context) (net.Conn, error) {
 	}
 
 	// The file at the path can change after the check of its owner.
-	if process.CheckPeer(conn, c.uid, c.peerUID) != nil {
+	if sockets.CheckPeer(conn, c.uid, c.peerUID) != nil {
 		_ = conn.Close()
 
 		return nil, untrusted(path, "the server there doesn't run as your user")

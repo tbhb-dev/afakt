@@ -59,11 +59,10 @@ var signIns = map[llmprofile.Provider]signInText{
 		question: "A new agy profile needs a sign-in of its own, which only afakt uses. To sign " +
 			"in, run this in another terminal on a computer with a browser:\n" +
 			`sh -c 'd=$(mktemp -d) || exit; trap '\''rm -rf "$d"'\'' EXIT INT TERM; ` +
-			`HOME="$d" AGY_UNIFIED_LOGIN=0 AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true ` +
+			`HOME="$d" AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true ` +
 			`AGY_CLI_DISABLE_AUTO_UPDATE=true agy login && ` +
-			`cat "$d/.gemini/antigravity-cli/antigravity-oauth-token"'` + "\n" +
-			"AGY_UNIFIED_LOGIN=0 is there because agy's newer kind of sign-in doesn't work " +
-			"in a workload.\n" +
+			`cat "$d/.gemini/antigravity-cli/antigravity-oauth-token-unified"'` + "\n" +
+			"If agy asks for a plan, type the number of yours.\n" +
 			`Paste the line that starts with {"token":, up to its last } (it stays hidden; ` +
 			"press Enter after pasting, or Ctrl+D when done): ",
 		got:  "Got the sign-in, so don't paste it again.",
@@ -279,7 +278,7 @@ func load(ctx context.Context, server factory.Server, profileID string, opts Opt
 		return whole("the "+text+": %w", opts.Ref, err)
 	}
 
-	if llmprofile.State(profile.State) != llmprofile.StateReady {
+	if !llmprofile.State(profile.State).Ready() {
 		return notReady(opts.Ref, profile)
 	}
 
@@ -363,10 +362,8 @@ func (s *signIn) run(ctx context.Context) (factory.Secret, error) {
 	}
 
 	s.asked = true
+
 	typed, err := s.Prompter.Secret(ctx, s.text.question)
-
-	defer clear(typed)
-
 	if err != nil {
 		return none, errors.Join(err)
 	}
@@ -374,8 +371,7 @@ func (s *signIn) run(ctx context.Context) (factory.Secret, error) {
 	return s.save(ctx, name, typed)
 }
 
-// save has the server save the token, and check it if it can. The token stays in the memory of the
-// prompt, because each copy would be one more to clear.
+// save has the server save the token, and check it if it can.
 func (s *signIn) save(ctx context.Context, name string, typed []byte) (factory.Secret, error) {
 	s.say(s.text.got)
 

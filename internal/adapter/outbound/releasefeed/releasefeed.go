@@ -5,6 +5,7 @@
 package releasefeed
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
@@ -14,6 +15,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/theupdateframework/go-tuf/v2/metadata"
@@ -22,16 +24,18 @@ import (
 	"github.com/theupdateframework/go-tuf/v2/metadata/trustedmetadata"
 	"github.com/theupdateframework/go-tuf/v2/metadata/updater"
 
-	"go.tbhb.dev/afakt/internal/adapter/outbound/releaselist"
+	_ "embed"
+
+	"go.tbhb.dev/afakt/internal/domain/release"
+	"go.tbhb.dev/afakt/internal/driver/files"
 )
 
-// The four ways in which reading the list fails. Any other error is local, such
+// The three ways in which reading the list fails. Any other error is local, such
 // as a state directory that can't be written.
 var (
-	ErrNetwork  = errors.New("could not download the release list")
-	ErrExpired  = errors.New("the release list has expired")
-	ErrInvalid  = errors.New("the release list or its signatures are wrong")
-	ErrNotFound = errors.New("the release list has no such version")
+	ErrNetwork = errors.New("could not download the release list")
+	ErrExpired = errors.New("the release list has expired")
+	ErrInvalid = errors.New("the release list or its signatures are wrong")
 
 	errList  = errors.New("no list of releases")
 	errSetup = errors.New("the release list needs an https URL")
@@ -51,6 +55,45 @@ var _ error = (*metadata.ErrBadVersionNumber)(nil)
 var _ error = (*metadata.ErrDownloadLengthMismatch)(nil)
 
 var _ error = (*metadata.ErrExpiredMetadata)(nil)
+
+//go:embed 1.root.json
+var publishedRoot []byte
+
+// Published returns the address of the list of afakt's releases, and a copy of its
+// first root file.
+func Published() (string, []byte) {
+	return "https://releases.tbhb.dev/afakt", bytes.Clone(publishedRoot)
+}
+
+// Feed is a list of releases that nobody has opened yet.
+type Feed struct {
+	Folder    string            // Keeps the list's metadata between runs, and may be missing.
+	List      string            // The address of the signed list.
+	Root      []byte            // The list's first root file, or any later one.
+	Transport http.RoundTripper // Nil is the default one.
+}
+
+// Newest opens the list, and returns the newest release of the channel dev.
+func (f Feed) Newest(ctx context.Context) (release.Release, error) {
+	var (
+		none   release.Release
+		client http.Client //nolint:forbidigo // New gives this client a limit for each request.
+	)
+
+	client.Transport = f.Transport
+
+	err := files.MakePrivate(f.Folder)
+	if err != nil {
+		return none, errors.Join(err)
+	}
+
+	reader, err := New(f.Folder, f.List, f.Root, &client)
+	if err != nil {
+		return none, err
+	}
+
+	return reader.Newest(ctx)
+}
 
 // Reader reads one list of releases.
 type Reader struct {
@@ -93,25 +136,10 @@ func (s secure) RoundTrip(request *http.Request) (*http.Response, error) {
 	return s.next.RoundTrip(request) //nolint:wrapcheck // As a transport does.
 }
 
-// Newest refreshes the list and returns the newest release of the channel dev.
-func (r *Reader) Newest(ctx context.Context) (releaselist.Release, error) {
-	return r.release(ctx, "")
-}
-
-// Find refreshes the list and returns the release with exactly this version. Of
-// several, it returns the newest.
-func (r *Reader) Find(ctx context.Context, version string) (releaselist.Release, error) {
-	if version == "" {
-		return releaselist.Release{}, ErrNotFound
-	}
-
-	return r.release(ctx, version)
-}
-
-// release returns the newest release, or the newest one with version. It takes
-// it from the signed dev role, which holds what each descriptor file says.
-func (r *Reader) release(ctx context.Context, version string) (releaselist.Release, error) {
-	var found releaselist.Release
+// Newest refreshes the list and returns the newest release of the channel dev. It
+// takes it from the signed dev role, which holds what each descriptor file says.
+func (r *Reader) Newest(ctx context.Context) (release.Release, error) {
+	var found release.Release
 
 	client, err := r.refresh(ctx)
 	if err != nil {
@@ -138,26 +166,24 @@ func (r *Reader) release(ctx context.Context, version string) (releaselist.Relea
 		return found, classify(client, err)
 	}
 
-	found = newest(dev.Signed.Targets, version)
+	found = newest(dev.Signed.Targets)
 	if found.Sequence == 0 {
-		return found, fmt.Errorf("%w: %s", ErrNotFound, version)
+		return found, fmt.Errorf("%w: %w", ErrInvalid, errList)
 	}
 
 	return found, nil
 }
 
-// newest returns the release with the highest sequence, of those with version,
-// or of all without one.
-func newest(files map[string]*metadata.TargetFiles, version string) releaselist.Release {
-	var found releaselist.Release
+// newest returns the release with the highest sequence.
+func newest(files map[string]*metadata.TargetFiles) release.Release {
+	var found release.Release
 
 	for _, file := range files {
 		var listed struct {
-			Release releaselist.Release `json:"release"`
+			Release release.Release `json:"release"`
 		}
 
 		if file.Custom != nil && json.Unmarshal(*file.Custom, &listed) == nil &&
-			(version == "" || listed.Release.Version == version) &&
 			listed.Release.Sequence > found.Sequence {
 			found = listed.Release
 		}
@@ -197,10 +223,39 @@ type web struct{ *fetcher.DefaultFetcher }
 func (n web) DownloadFileContext(ctx context.Context, path string, limit int64) ([]byte, error) {
 	data, err := n.DefaultFetcher.DownloadFileContext(ctx, path, limit)
 	if err != nil && !errors.Is(err, &metadata.ErrDownloadLengthMismatch{Msg: ""}) {
-		err = fmt.Errorf("%w: %w", ErrNetwork, err)
+		err = fmt.Errorf("%w: %w", ErrNetwork, named(path, err))
 	}
 
 	return data, err
+}
+
+// named adds the host of address to the error of a download that lacks it, as when
+// an answer breaks off. After a redirect, it keeps only the host of the new address,
+// whose query can have a token.
+func named(address string, err error) error {
+	var (
+		request *url.Error
+		status  *metadata.ErrDownloadHTTP
+	)
+
+	switch {
+	case err == nil || errors.As(err, &status):
+	case !errors.As(err, &request):
+		return fmt.Errorf("%s: %w", hostOf(address), err)
+	case request.URL != address:
+		request.URL = hostOf(request.URL)
+	}
+
+	return err
+}
+
+func hostOf(address string) string {
+	parsed, err := url.Parse(address)
+	if err != nil {
+		return "an unreadable address"
+	}
+
+	return strings.TrimSuffix(parsed.Host, ":443")
 }
 
 // classify says which of the four ways err is, unless it is a local one. client

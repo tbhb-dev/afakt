@@ -7,23 +7,23 @@ sidebar:
 description: "The controls on local workloads, each linked to the threats it mitigates and the guarantees it satisfies."
 tags: [afakt, security, controls]
 status: draft
-updated: "2026-12-25"
+updated: "2026-12-28"
 ---
 
 # afakt security controls
 
-`afakt workload --local` applies these controls on a Mac. Two of them, [C15](private-image-signature.md) and [C16](packages-token-stays-with-github.md), only matter when the server downloads afakt's private image. Each one has a page that says how it works, where it stops, and which tests check it. Only the host side counts as a control.
+`afakt workload --local` applies these controls on a Mac and on Linux. Where the two differ, the page says so. [C15](private-image-signature.md) and [C16](packages-token-stays-with-github.md) apply to afakt's private image: `create` and `run` ask the server to check and download it each time, and a named worker doesn't. Both need a saved packages token, and the controls for model requests need a saved model credential. The server can save either one only on a Mac. Each one has a page that says how it works, where it stops, and which tests check it. Only the host side counts as a control.
 
 - **Satisfies** links to the [host guarantees](../guarantees/).
 - **Mitigates** links to the [threats](../threats/).
-- **Tested** says how much of the control CI tests. Each page lists what must be true, with the tests for it. **In part** means that some of the list has no test. **Real guest** means that CI tests the whole list on a Mac with a running virtual machine, after a merge to `main`.
+- **Tested** says how much of the control CI tests. Each page lists what must be true, with the tests for it. **In part** means that some of the list has no test. **Real guest** means that CI tests the whole list on a Mac with a running virtual machine, after a merge to `main`. CI boots a guest on Linux too, but these pages don't count that.
 
 ## Isolation
 
 | ID | Control | Satisfies | Mitigates | Tested |
 | --- | --- | --- | --- | --- |
-| [C1](one-machine-per-workload.md) | One virtual machine for each workload | [G4](../guarantees/no-changes-to-other-workloads.md) | [R2](../threats/virtual-machine-process-takeover.md) | No |
-| [C2](short-device-list.md) | Short device list | [G1](../guarantees/no-private-networks.md) | [R2](../threats/virtual-machine-process-takeover.md) | No |
+| [C1](one-machine-per-workload.md) | One virtual machine for each workload | [G4](../guarantees/no-changes-to-other-workloads.md) | [R2](../threats/virtual-machine-process-takeover.md) | In part |
+| [C2](short-device-list.md) | Short device list | [G1](../guarantees/no-private-networks.md) | [R2](../threats/virtual-machine-process-takeover.md) | Yes |
 | [C3](separate-disks.md) | Separate disks for each guest | [G3](../guarantees/guest-disks-not-mounted.md), [G4](../guarantees/no-changes-to-other-workloads.md) | [R2](../threats/virtual-machine-process-takeover.md) | In part |
 
 ## Guest connection
@@ -38,7 +38,7 @@ updated: "2026-12-25"
 
 | ID | Control | Satisfies | Mitigates | Tested |
 | --- | --- | --- | --- | --- |
-| [C7](control-key.md) | Control key for each workload | None | [R5](../threats/control-from-another-account.md) | Yes |
+| [C7](control-key.md) | Control key for each workload | None | [R2](../threats/virtual-machine-process-takeover.md) | Yes |
 | [C8](minimal-supervisor-environment.md) | Minimal supervisor environment | [G2](../guarantees/no-credentials.md) | [R1](../threats/host-process-takeover.md) | In part |
 | [C9](stop-without-the-guest.md) | Stop without the guest | [G5](../guarantees/stop-without-cooperation.md) | [R7](../threats/delayed-stop.md) | In part |
 
@@ -54,7 +54,7 @@ updated: "2026-12-25"
 
 | ID | Control | Satisfies | Mitigates | Tested |
 | --- | --- | --- | --- | --- |
-| [C11](fixed-machine-size.md) | Fixed size for each virtual machine | None | [R6](../threats/mac-exhaustion.md) | In part |
+| [C11](fixed-machine-size.md) | Fixed size for each virtual machine | None | [R6](../threats/host-exhaustion.md) | In part |
 
 ## Model requests
 
@@ -63,7 +63,6 @@ These apply to workloads with an LLM profile.
 | ID | Control | Satisfies | Mitigates | Tested |
 | --- | --- | --- | --- | --- |
 | [C12](credential-in-the-server.md) | Credential stays in the server | [G2](../guarantees/no-credentials.md) | [R9](../threats/model-credential-misuse.md) | Yes |
-| [C13](private-model-socket.md) | Private socket for model requests | None | [R9](../threats/model-credential-misuse.md) | Yes |
 
 ## Network
 
@@ -77,7 +76,7 @@ These apply to `create --repo`.
 
 | ID | Control | Satisfies | Mitigates | Tested |
 | --- | --- | --- | --- | --- |
-| [C17](no-programs-from-a-repository.md) | No programs from a repository | None | [R12](../threats/repository-code-on-the-mac.md) | Yes |
+| [C17](no-programs-from-a-repository.md) | No programs from a repository | None | [R12](../threats/repository-code-on-the-host.md) | Yes |
 | [C18](only-the-checked-out-commit.md) | Only the checked-out commit | None | [R8](../threats/data-sent-out-by-a-guest.md) | In part |
 
 ## Telemetry
@@ -86,7 +85,7 @@ This applies only if the user sets an address for a collector.
 
 | ID | Control | Satisfies | Mitigates | Tested |
 | --- | --- | --- | --- | --- |
-| [C19](telemetry-off-by-default.md) | Telemetry off by default | None | [R13](../threats/telemetry-read-by-others.md) | In part |
+| [C13](telemetry-off-by-default.md) | Telemetry off by default | None | [R5](../threats/telemetry-read-by-others.md) | In part |
 
 ## Inside the guest
 

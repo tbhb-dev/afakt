@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package claudecode asks for a Claude Code OAuth token, and checks one.
+// Package claudecode cleans and checks a Claude Code OAuth token.
 package claudecode
 
 import (
@@ -12,7 +12,8 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vendortool"
-	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/app/secrets"
+	"go.tbhb.dev/afakt/internal/domain/secret"
 )
 
 const (
@@ -21,8 +22,6 @@ const (
 	oauthPrefix   = tokenPrefix + "oat"
 	apiKeyPrefix  = tokenPrefix + "api"
 	tokenLifetime = 365 * 24 * time.Hour
-	requirement   = `anchor apple generic and certificate leaf[subject.OU] = "Q6L2SF6YDW" ` +
-		`and identifier "com.anthropic.claude-code"`
 )
 
 // The advice after a wrong paste. Each text is a constant, so it never has a part of the value.
@@ -44,16 +43,16 @@ var (
 func Claude(personHome string) vendortool.Vendor {
 	return vendortool.Vendor{
 		Name: "claude", Folders: vendortool.InstallFolders(personHome), Answer: versionRe,
-		Oldest: "v2.1.346", Before: "v2.2.0", Requirement: requirement,
+		Oldest: "v2.1.346", Before: "v2.2.0",
 	}
 }
 
-// Provider creates and checks claude-code-oauth-token secrets.
+// Provider cleans and checks claude-code-oauth-token secrets.
 type Provider struct{ claude vendortool.Vendor }
 
 var (
-	_ port.SecretProvider = (*Provider)(nil)
-	_ port.SecretPreparer = (*Provider)(nil)
+	_ secrets.Provider = (*Provider)(nil)
+	_ secrets.Preparer = (*Provider)(nil)
 )
 
 // New returns a provider for claude-code-oauth-token secrets.
@@ -66,38 +65,19 @@ func (p *Provider) Prepare(ctx context.Context, home string) (string, error) {
 	return tool.Path(), err
 }
 
-// Create prompts the person once for a Claude Code OAuth token.
-func (*Provider) Create(
-	ctx context.Context, _ string, person port.SecretPerson, _ port.SecretOptions,
-) (port.SecretResult, error) {
-	var result port.SecretResult
+// Clean refuses anything but a whole Claude Code OAuth token.
+func (*Provider) Clean(value secret.Bytes) (secret.Result, error) {
+	var result secret.Result
 
-	err := person.Show(ctx, "Run this on a computer with a browser: claude setup-token")
-	if err != nil {
-		return result, callFailure(ctx, port.SecretInternal)
-	}
-
-	question := port.SecretQuestion{
-		Prompt: "Paste the token (it stays hidden), then press Ctrl+D:",
-		Hidden: true, File: false, Choices: nil,
-	}
-
-	answer, err := person.Ask(ctx, question)
-	if err != nil {
-		return result, callFailure(ctx, port.SecretInternal)
-	}
-
-	raw := answer.Reveal()
-	defer clear(raw)
-
+	raw := value.Reveal()
 	trimmed := bytes.TrimSpace(raw)
 
-	err = validateToken(trimmed)
+	err := validateToken(trimmed)
 	if err != nil {
 		return result, err
 	}
 
-	result.Value = port.NewSecretValue(trimmed)
+	result.Value = secret.NewBytes(trimmed)
 	result.Expires = time.Now().UTC().Add(tokenLifetime)
 
 	return result, nil
@@ -111,26 +91,26 @@ func validateToken(raw []byte) error {
 	case tokenRe.Match(raw):
 		return nil
 	case bytes.Contains(raw, []byte(oauthPrefix)):
-		return errCode(port.SecretValueInvalid, damagedToken)
+		return errCode(secret.ValueInvalid, damagedToken)
 	case bytes.Contains(raw, []byte(apiKeyPrefix)):
-		return errCode(port.SecretValueInvalid, apiKey)
+		return errCode(secret.ValueInvalid, apiKey)
 	}
 
-	return errCode(port.SecretValueInvalid, noToken)
+	return errCode(secret.ValueInvalid, noToken)
 }
 
-func callFailure(ctx context.Context, code port.SecretCode) error {
+func callFailure(ctx context.Context, code secret.Code) error {
 	if errors.Is(ctx.Err(), context.Canceled) {
-		return errCode(port.SecretCancelled, "")
+		return errCode(secret.Cancelled, "")
 	}
 
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-		return errCode(port.SecretTimeout, "")
+		return errCode(secret.Timeout, "")
 	}
 
 	return errCode(code, "")
 }
 
-func errCode(code port.SecretCode, detail string) error {
-	return &port.SecretError{Code: code, Detail: detail, Granted: false}
+func errCode(code secret.Code, detail string) error {
+	return &secret.Error{Code: code, Detail: detail}
 }

@@ -19,8 +19,9 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
 	"go.tbhb.dev/afakt/internal/app/secrets"
-	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/domain/ownership"
 	"go.tbhb.dev/afakt/internal/domain/secret"
+	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
 // imageValues notes each read of a value, with the number of audit entries by then.
@@ -34,7 +35,7 @@ type imageValues struct {
 func (v imageValues) Get(ctx context.Context, key string) ([]byte, error) {
 	v.reads[key] = len(v.database.entries)
 
-	return v.Fake.Get(ctx, key) //nolint:wrapcheck // The service gets the fake's own error.
+	return v.Fake.Get(ctx, key)
 }
 
 // newImageFixture stores these records, each with a value that ends with its ID.
@@ -46,13 +47,13 @@ func newImageFixture(records ...secret.Secret) (fixture, imageValues) {
 
 	for _, record := range records {
 		fix.database.records[record.ID] = record
-		_ = fix.values.Put(context.Background(), keyOf(record), []byte(madeUpValue+record.ID))
+		_, _ = fix.values.Put(context.Background(), keyOf(record), []byte(madeUpValue+record.ID))
 	}
 
 	return fix, values
 }
 
-func keyOf(record secret.Secret) string { return port.SecretKey("d1", record.ID, record.Version) }
+func keyOf(record secret.Secret) string { return secret.Key("d1", record.ID, record.Version) }
 
 func imageToken(id string, created int64) secret.Secret {
 	var record secret.Secret
@@ -151,7 +152,7 @@ func TestGrantImagePull(t *testing.T) {
 			}
 
 			checkPull(run, values, grant, chosen)
-		} else if !errors.Is(err, secrets.ErrNoImageToken) || grant.ID != "" ||
+		} else if !errors.Is(err, workload.ErrNoImageToken) || grant.ID != "" ||
 			len(fix.database.entries)+len(values.reads) != 0 {
 			run.Fatalf("chosen %+v: err %v, entries %v", chosen, err, fix.database.entries)
 		}
@@ -205,7 +206,7 @@ func TestGrantImagePullExpiry(t *testing.T) {
 			)
 			grant, err := svc.GrantImagePull(t.Context(), "p1")
 
-			if want == "" && (!errors.Is(err, secrets.ErrNoImageToken) ||
+			if want == "" && (!errors.Is(err, workload.ErrNoImageToken) ||
 				len(fix.database.entries)+len(values.reads) != 0) {
 				t.Errorf("%s: (%q, %v) entries %+v reads %v",
 					name, grant.SecretID, err, fix.database.entries, values.reads)
@@ -241,15 +242,15 @@ func TestGrantImagePullFails(t *testing.T) {
 		"nothing": {func(fixture) {}, nil, 1, 1},
 		"no item": {
 			func(fix fixture) { _ = fix.values.Delete(context.Background(), keyOf(newer)) },
-			secrets.ErrNoImageToken, 1, 1,
+			workload.ErrNoImageToken, 1, 1,
 		},
-		"locked": {store(port.ErrSecretStoreLocked), port.ErrSecretStoreLocked, 1, 1},
-		"denied": {store(port.ErrSecretStoreDenied), port.ErrSecretStoreDenied, 1, 1},
+		"locked": {store(secret.ErrSecretStoreLocked), secret.ErrSecretStoreLocked, 1, 1},
+		"denied": {store(secret.ErrSecretStoreDenied), secret.ErrSecretStoreDenied, 1, 1},
 		"unavailable": {
-			store(port.ErrSecretStoreUnavailable), port.ErrSecretStoreUnavailable, 1, 1,
+			store(secret.ErrSecretStoreUnavailable), secret.ErrSecretStoreUnavailable, 1, 1,
 		},
 		"unanswered": {
-			store(port.ErrSecretStoreUnanswered), port.ErrSecretStoreUnanswered, 1, 1,
+			store(secret.ErrSecretStoreUnanswered), secret.ErrSecretStoreUnanswered, 1, 1,
 		},
 		"no audit log": {
 			func(fix fixture) { fix.database.logErr = errDown },
@@ -257,11 +258,11 @@ func TestGrantImagePullFails(t *testing.T) {
 		},
 		"no records": {func(fix fixture) { fix.database.listErr = errDown }, errDown, 0, 0},
 		"no lock": {
-			func(fix fixture) { fix.lock.err = port.ErrServerLockLost },
-			port.ErrServerLockLost, 0, 0,
+			func(fix fixture) { fix.lock.err = ownership.ErrServerLockLost },
+			ownership.ErrServerLockLost, 0, 0,
 		},
 		"late lock": { // The lock goes while a person answers the prompt.
-			func(fix fixture) { fix.lock.after = 1 }, port.ErrServerLockLost, 1, 1,
+			func(fix fixture) { fix.lock.after = 1 }, ownership.ErrServerLockLost, 1, 1,
 		},
 	} {
 		fix, values := newImageFixture(older, newer)
@@ -269,7 +270,7 @@ func TestGrantImagePullFails(t *testing.T) {
 
 		grant, err := fix.service.GrantImagePull(t.Context(), "p1")
 		if !errors.Is(err, test.want) || (grant.ID == "") != (test.want != nil) ||
-			errors.Is(err, secrets.ErrNoImageToken) != (name == "no item") {
+			errors.Is(err, workload.ErrNoImageToken) != (name == "no item") {
 			t.Errorf("%s: grant %v, %v, want %v", name, grant, err, test.want)
 		}
 
@@ -282,5 +283,163 @@ func TestGrantImagePullFails(t *testing.T) {
 		if strings.Contains(fmt.Sprint(fix.output, grant, err), madeUpValue) {
 			t.Errorf("%s: the log, the grant or the error shows the value", name)
 		}
+	}
+}
+
+// pulls notes what a pull does, in order. It stands for the cache and the images.
+type pulls struct {
+	fixture
+
+	steps                      []string
+	useErr, fetchErr, cleanErr error
+	during                     func()
+}
+
+const signedDigest = "signed"
+
+func (p *pulls) Use(_ context.Context, dir string) (func(), error) {
+	p.note("use " + dir)
+
+	return func() { p.note("release") }, p.useErr
+}
+
+func (p *pulls) Clean(dir string) error {
+	p.note("clean " + dir)
+
+	return p.cleanErr
+}
+
+func (p *pulls) Fetch(
+	_ context.Context, token secret.Bytes, cache, reference string,
+) (workload.SignedImage, error) {
+	p.note(fmt.Sprintf("fetch %s to %s with %s, %s", reference, cache, token, token.Reveal()))
+	p.during()
+
+	var image workload.SignedImage
+
+	if p.fetchErr != nil {
+		return image, p.fetchErr
+	}
+
+	image.Digest, image.Parts = signedDigest, []string{signedDigest}
+
+	return image, nil
+}
+
+// Open gives no file, only the folder and the part that it was asked for.
+func (p *pulls) Open(cache, part string) (workload.ImagePart, error) {
+	return workload.ImagePart{ReadSeekCloser: nil, MediaType: cache + " " + part}, nil
+}
+
+func (p *pulls) signed() *secrets.SignedImages { return p.signedFor(p) }
+
+// signedFor returns the pulls of a server that can pull, with these images.
+func (p *pulls) signedFor(images secrets.Images) *secrets.SignedImages {
+	pull := secrets.Pull{Cache: p, Images: images, Unsupported: nil}
+
+	signed := pull.Signed(p.service, "p1", "CACHE")
+	if signed == nil {
+		panic("no pulls") // nilaway doesn't know that t.Fatal ends the test.
+	}
+
+	return signed
+}
+
+func (p *pulls) pull(ctx context.Context) (string, error) {
+	return p.signed().Fetch(ctx, "latest")
+}
+
+func (p *pulls) note(step string) {
+	p.steps = append(p.steps, fmt.Sprintf("%d %s", len(p.database.entries), step))
+}
+
+// The audit entry comes before the cache's lock, and the lock lasts until the download is over.
+// The end of the caller wins over a failure, but not over a digest. Only a pull that worked
+// cleans the cache, after the lock and before it returns, and a failed cleanup only warns.
+func TestPullRoute(t *testing.T) {
+	t.Parallel()
+
+	refused := &workload.ImageError{Kind: workload.ErrImageRefused, Reason: ""}
+	failed := []string{
+		"1 use CACHE", "1 fetch latest to CACHE with [secret], " + madeUpValue + "a", "1 release",
+	}
+	all := append(slices.Clone(failed), "1 clean CACHE")
+
+	for name, test := range map[string]struct {
+		ends                             bool
+		useErr, fetchErr, cleanErr, want error
+		steps                            []string
+	}{
+		"works":         {false, nil, nil, nil, nil, all},
+		"ends late":     {true, nil, nil, nil, nil, all},
+		"cleanup fails": {false, nil, nil, errDown, nil, all},
+		"fails":         {false, nil, refused, nil, refused, failed},
+		"ends":          {true, nil, refused, nil, context.Canceled, failed},
+		"no cache":      {false, refused, nil, nil, refused, failed[:1]},
+	} {
+		fix, _ := newImageFixture(imageToken("a", 1))
+		ctx, cancel := context.WithCancel(t.Context())
+		fake := &pulls{fix, nil, test.useErr, test.fetchErr, test.cleanErr, func() {
+			if test.ends {
+				cancel()
+			}
+		}}
+
+		digest, err := fake.pull(ctx)
+
+		cancel()
+
+		if (digest == signedDigest) != (test.want == nil) || !errors.Is(err, test.want) ||
+			!slices.Equal(fake.steps, test.steps) {
+			t.Errorf("%s: %q, %v, %q", name, digest, err, fake.steps)
+		}
+
+		warned := strings.Contains(fix.output.String(), "image cache not cleaned")
+		if warned != (test.cleanErr != nil) {
+			t.Errorf("%s: warned %t: %s", name, warned, fix.output)
+		}
+	}
+}
+
+// Each request on the same route has an audit entry of its own, and it's there before the lock.
+func TestPullRouteAgain(t *testing.T) {
+	t.Parallel()
+
+	fix, _ := newImageFixture(imageToken("a", 1))
+	fake := &pulls{fix, nil, nil, nil, nil, func() {}}
+	route := fake.signed()
+
+	_, first := route.Fetch(t.Context(), "latest")
+	_, second := route.Fetch(t.Context(), "latest")
+
+	entries := make([]string, len(fake.steps))
+	for i, step := range fake.steps {
+		entries[i], _, _ = strings.Cut(step, " ")
+	}
+
+	if errors.Join(first, second) != nil ||
+		!slices.Equal(entries, []string{"1", "1", "1", "1", "2", "2", "2", "2"}) {
+		t.Errorf("%v, %v, %q", first, second, fake.steps)
+	}
+}
+
+func TestPullRouteRefuses(t *testing.T) {
+	t.Parallel()
+
+	fix, _ := newImageFixture()
+	fake := &pulls{fix, nil, nil, nil, nil, func() {}}
+
+	digest, err := fake.pull(t.Context())
+	if digest != "" || !errors.Is(err, workload.ErrNoImageToken) || fake.steps != nil {
+		t.Errorf("no token: %q, %v, %q", digest, err, fake.steps)
+	}
+
+	var here secrets.Pull
+
+	elsewhere := here
+	elsewhere.Unsupported = errDown
+
+	if here.Signed(nil, "p1", "") != nil || elsewhere.Signed(nil, "p1", "CACHE") != nil {
+		t.Error("pulls without a cache, or without local workloads")
 	}
 }

@@ -6,15 +6,19 @@ x-afakt-id: 01magajv3ze6s901f61z11xnsg
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-25T01:20:00Z"
+  at: "2026-12-25T02:31:22Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
-      effort: high
-      at: "2026-12-23T04:44:00Z"
+      at: "2026-12-25T02:31:22Z"
 tags: [afakt, secrets, architecture]
 sidebar: {label: Exposure, order: 9}
+x-afakt-relations:
+  describes:
+    - ../../../../../../systems/server.yaml
+    - ../../../../../../requirements/command-line-tool/hidden-sign-in.yaml
+    - ../../../../../../requirements/server/secrets-stay-inside.yaml
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -30,10 +34,10 @@ This page says what an attacker gets, and what limits it. It's for people who re
 | --- | --- |
 | A workload or its agent | Model requests through the gateway, until the launch ends. No value, and no list of secrets |
 | A worker | The same, for each workload on it. No value |
-| The database, read-only, or a backup of it | Names, types, accounts, and the audit log. No value |
+| The database, read-only, or a backup of it | Names, types, LLM profiles, and the audit log. No value |
 | The database, with writes | Also the power to point a profile at another secret of the right type. No value |
 | Another program of the server's user | What's in the clipboard, and on some systems the [temporary home](providers.md#vendors-tools) during a run. On Linux and Windows, everything in the store. On macOS, a prompt appears first. Through the socket, asking the server to download any version of the [private image](access.md#tokens-for-private-images) that the workflow ever signed into the user's cache (never the token or a link). For the seconds of a [check](providers.md#checks), a Gemini key (proposed) and the Claude token in a mode `0600` settings file inside the temporary home |
-| The server process | Every value that it can read from the store, but none of other deployments |
+| The server process | Every value that it can read from the store. On macOS, that includes the values of the user's other deployments, because the keychain only checks which program asks |
 | The machine as administrator | Everything |
 
 A thief can use a value until someone revokes it at the vendor. For that reason, each account has a secret of its own, and a deployment has accounts of its own.
@@ -46,7 +50,7 @@ With [`afakt llm profile create`](../../../../manual/reference/commands/afakt/af
 | --- | --- |
 | The terminal where the person runs `claude setup-token`, and the lines that it keeps | Until the person closes it. afakt doesn't read it |
 | The clipboard, and any program that keeps its history | Until the person copies something else |
-| The memory of the command | From the paste to the server's answer. The command clears the prompt's own copy, but not the ones that encode the request |
+| The memory of the command | From the paste to the server's answer |
 | The server's Unix socket | During one request. The command first checks that the server runs as the same user |
 | The memory of the server | During the request, and later while a [grant](access.md#grants) uses it |
 | A settings file with mode `0600` in the [temporary home](providers.md#vendors-tools) | For the seconds of the [check](providers.md#checks) |
@@ -58,7 +62,7 @@ The terminal hides everything that arrives from the prompt until the command end
 
 ## Protections
 
-- **Memory:** the server turns core dumps off at start. On Linux, the same [setting](https://man7.org/linux/man-pages/man2/PR_SET_DUMPABLE.2const.html) keeps other programs of the same user from reading its memory. On macOS, the [hardened runtime](https://developer.apple.com/documentation/security/hardened-runtime) of a signed release does. Windows has nothing like it for a normal program.
+- **Memory (proposed):** the server turns core dumps off at start. Today, it doesn't. On Linux, the same [setting](https://man7.org/linux/man-pages/man2/PR_SET_DUMPABLE.2const.html) keeps other programs of the same user from reading its memory. On macOS, the [hardened runtime](https://developer.apple.com/documentation/security/hardened-runtime) of a signed release does. Windows has nothing like it for a normal program.
 - **Logs, traces, and crash reports:** a value has its own Go type, which prints as `[secret]` in every format. The request log leaves out the bodies of requests for secrets and the headers with a credential. The gateway passes a provider's answers on unchanged, and doesn't search them for a value.
 - **Command lines and environment:** other programs of the user can see both. A value is never in a command line, and no command has an option that takes one.
 - **Backups:** the database has no values, and the key of the encrypted file store isn't beside it.
@@ -69,7 +73,7 @@ The terminal hides everything that arrives from the prompt until the command end
 - **On Linux and Windows, the keychain doesn't stop a program of the same user.** Run the server as a user of its own if that matters, with the [encrypted file store](stores.md#linux-server). On a personal computer the server runs as the person (proposed), because the login keychain and the prompts for `reveal` belong to the person's session.
 - **Go can't reliably erase memory.** Copies of a value can remain after a grant, until the program ends.
 - **A provider runs inside the server,** so a mistake in one, such as in reading a tool's output, can reach every value.
-- **A vendor's tool can change.** It could write a token to a new place, and the tests wouldn't notice. On macOS, afakt checks who signed `claude` before running it, which proves the signer rather than harmless behavior.
+- **A vendor's tool can change.** It could write a token to a new place, and the tests wouldn't notice.
 
 ## After a suspected leak
 
@@ -77,5 +81,5 @@ The terminal hides everything that arrives from the prompt until the command end
 
 1. Revoke the value at the vendor. `afakt secret view` prints the address for its type.
 2. Run `afakt secret rotate` with a new value.
-3. Read the audit entries of the secret for uses that nobody expected.
+3. Read the [audit records](../audit/reading.md) of the secret for uses that nobody expected.
 4. Compare them with the vendor's own usage page. A thief doesn't use the gateway, so afakt's log can't show that use.

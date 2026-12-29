@@ -67,14 +67,12 @@ func startService(
 		return err
 	}
 
-	handle := service.Configured(service.WorkerPort, version, streams, run)
-
+	port := uint16(service.WorkerPort)
 	if name == service.Server {
-		// Unlike the other one, it leaves no configuration.
-		try := func(context.Context, *slog.Logger, config.Config) error { return err }
-		handle = service.ConfiguredServer(version, streams, run, try)
+		port = service.ServerPort
 	}
 
+	handle := service.Configured(port, version, streams, run)
 	got.status = service.Main(t.Context(), name, version, args, streams, handle)
 	got.stdout, got.stderr = stdout.String(), stderr.String()
 
@@ -145,15 +143,6 @@ nats_url="nats://file"`
 	check("env", 43)
 	check("flag", 0, "--port=0", "--temporal-address=flag", "--temporal-namespace=flag",
 		"--postgres-url=postgres://flag", "--nats-url=nats://flag")
-}
-
-func TestTry(t *testing.T) {
-	t.Parallel()
-
-	if start(t, nil, nil, "--try").cfg.Port != 0 ||
-		start(t, nil, nil, "--try=false").cfg.Port == 0 {
-		t.Error("--try doesn't choose between the two")
-	}
 }
 
 // The server refuses the address in the file, but only after it has read the rest.
@@ -228,6 +217,7 @@ func TestWorkerNameFlag(t *testing.T) {
 
 	got := startService(t, service.Worker, nil, nil,
 		"--name=alpha", "--temporal-address=127.0.0.1:7233", "--temporal-namespace=ns")
+
 	if got.status != 0 || got.cfg.WorkerName != "alpha" {
 		t.Fatalf("named worker: %+v", got)
 	}

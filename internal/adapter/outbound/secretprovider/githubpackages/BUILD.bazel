@@ -15,7 +15,8 @@ go_library(
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/githubpackages",
     visibility = ["//:__subpackages__"],
     deps = [
-        "//internal/domain/port",
+        "//internal/app/secrets",
+        "//internal/domain/secret",
     ],
 )
 
@@ -25,7 +26,5 @@ go_test(
     data = glob(["testdata/**"]),
     embed = [":githubpackages"],
     visibility = ["//:__pkg__"],
-    deps = [
-        "//internal/domain/port",
-    ],
+    deps = ["//internal/domain/secret"],
 )

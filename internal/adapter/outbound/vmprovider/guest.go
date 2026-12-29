@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-//go:build darwin || linux
-
 package vmprovider
 
 import (
@@ -13,11 +11,13 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"os"
+	"path/filepath"
 	"time"
 
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	"go.tbhb.dev/afakt/internal/adapter/control"
-	"go.tbhb.dev/afakt/internal/domain/port"
+	app "go.tbhb.dev/afakt/internal/app/workload"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
@@ -29,6 +29,12 @@ var (
 )
 
 const askAgain = 100 * time.Millisecond // Between two questions to a silent guest.
+
+// notSent is the supervisor's reason for a call that never reached the guest.
+const notSent = "not_sent"
+
+// unixNet is the network of a control socket.
+const unixNet = "unix"
 
 func randomID() string { return rand.Text() }
 
@@ -53,7 +59,7 @@ func (g *guest) health(ctx context.Context) error {
 // Await waits up to limit for the guest of a workload from [Provider.Adopt] to
 // answer, and never ends it. A question waits for as long as it can, so that a
 // silent guest has few of them left when it recovers.
-func Await(ctx context.Context, running port.Guest, limit time.Duration) error {
+func Await(ctx context.Context, running app.Guest, limit time.Duration) error {
 	handle, ok := running.(*guest)
 	if !ok {
 		return workload.ErrUnsupported
@@ -62,8 +68,8 @@ func Await(ctx context.Context, running port.Guest, limit time.Duration) error {
 	return handle.answers(ctx, limit, handle.health)
 }
 
-// answers asks until the guest answers. An error is an answer too: the next call
-// says what's wrong. A supervisor that hangs up gets no second question.
+// answers asks until the guest answers. The guest's error is an answer too: the
+// next call says what's wrong. A supervisor that hangs up gets no second question.
 func (g *guest) answers(
 	ctx context.Context, limit time.Duration, ask func(context.Context) error,
 ) error {
@@ -72,7 +78,7 @@ func (g *guest) answers(
 
 	for {
 		err := ask(wait)
-		_, answered := errors.AsType[*control.Error](err)
+		answer, answered := errors.AsType[*control.Error](err)
 
 		switch {
 		case err == nil:
@@ -81,7 +87,7 @@ func (g *guest) answers(
 			return g.explain(ctx, workload.ErrStopped)
 		case wait.Err() != nil:
 			return errors.Join(cmp.Or(ctx.Err(), errUnanswered))
-		case answered:
+		case answered && !fromSupervisor(answer):
 			return nil
 		case errors.Is(err, control.ErrNoReply):
 			err = g.explain(ctx, err)
@@ -98,6 +104,12 @@ func (g *guest) answers(
 	}
 }
 
+// fromSupervisor reports whether the supervisor answered in place of a guest that
+// didn't get the question or didn't answer it in time.
+func fromSupervisor(answer *control.Error) bool {
+	return answer.Code == guestv1.ErrorCodeDeadlineExceeded || answer.Data.Reason == notSent
+}
+
 // Start starts a command. If ctx ends before Start has returned, Start kills the
 // command, which takes up to a second. Later, the end of ctx only gives up the
 // command's streams, and the command goes on.
@@ -105,7 +117,7 @@ func (g *guest) answers(
 //nolint:ireturn // Guest.Start returns the process port.
 func (g *guest) Start(
 	ctx context.Context, cmd workload.Command, out, stderr io.Writer,
-) (port.Process, error) {
+) (app.Process, error) {
 	var params guestv1.ExecParams
 
 	params.Id, params.Container = randomID(), new(mainName)
@@ -146,7 +158,7 @@ func (g *guest) Start(
 func mayHaveRun(err error) bool {
 	if answer, ok := errors.AsType[*control.Error](err); ok {
 		if answer.Code == guestv1.ErrorCodeUnavailable &&
-			(answer.Data.Reason == "not_sent" || answer.Data.Reason == "shutting_down") {
+			(answer.Data.Reason == notSent || answer.Data.Reason == "shutting_down") {
 			return false
 		}
 
@@ -366,4 +378,106 @@ func (i taskInput) Close() error {
 	}
 
 	return errors.Join(i.stream.CloseWrite())
+}
+
+func (g *guest) Done() <-chan struct{} { return g.done }
+
+// ready waits for the first answer of the supervisor. A command of create can end
+// before that, and the supervisor with it. Then the launch has worked, too.
+func (g *guest) ready(ctx context.Context, limit time.Duration) error {
+	timeout := time.NewTimer(limit)
+	defer timeout.Stop()
+
+	for {
+		if g.Health(ctx) == nil {
+			return nil
+		}
+
+		select {
+		case <-g.done:
+			if g.keepsFiles() {
+				return nil
+			}
+
+			return g.failed(workload.ErrStopped)
+		case <-ctx.Done():
+			_ = g.Kill(context.WithoutCancel(ctx))
+
+			return errors.Join(ctx.Err())
+		case <-timeout.C:
+			_ = g.Kill(context.WithoutCancel(ctx))
+
+			if g.exited(0) {
+				return g.failed(context.DeadlineExceeded)
+			}
+
+			return context.DeadlineExceeded
+		case <-time.After(retryDelay):
+		}
+	}
+}
+
+//nolint:forbidigo // A local socket. ctx ends the dial and control.Call, and ask has a limit. The first write has none.
+func (g *guest) connect(ctx context.Context, operation byte) (net.Conn, error) {
+	if len(g.key) != control.KeySize {
+		return nil, workload.ErrStopped
+	}
+
+	select {
+	case <-g.done:
+		return nil, workload.ErrStopped
+	default:
+	}
+
+	path := cmp.Or(g.socket, filepath.Join(g.dir, "control"))
+
+	conn, err := new(net.Dialer).DialContext(ctx, unixNet, path)
+	if err != nil {
+		// Only a free owner lock, which closes done, means gone. A live
+		// supervisor that doesn't listen is silent.
+		return nil, errors.Join(workload.ErrStopped, errUnheard)
+	}
+
+	if g.dialed != nil {
+		g.dialed()
+	}
+
+	request := make([]byte, control.KeySize+1)
+	copy(request, g.key)
+	request[control.KeySize] = operation
+
+	_, err = conn.Write(request)
+	if err != nil {
+		_ = conn.Close()
+
+		// The supervisor closed or reset the connection, which refuses the request.
+		return nil, errors.Join(errRefused, err)
+	}
+
+	return conn, nil
+}
+
+// ask sends one operation. The supervisor has until limit to accept it.
+func (g *guest) ask(ctx context.Context, kind byte, limit time.Duration) (net.Conn, error) {
+	conn, err := g.connect(ctx, kind)
+	if err != nil {
+		return nil, err
+	}
+
+	_ = conn.SetDeadline(time.Now().Add(limit))
+
+	var ack [1]byte
+
+	_, err = io.ReadFull(conn, ack[:])
+	if !errors.Is(err, os.ErrDeadlineExceeded) && (err != nil || ack[0] != kind) {
+		err = errRefused
+	}
+
+	if err != nil {
+		_ = conn.Close()
+
+		return nil, err
+	}
+
+	return conn, nil
 }

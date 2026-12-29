@@ -348,7 +348,7 @@ func TestMinimumLandlockABI(t *testing.T) {
 	}
 }
 
-func TestUntrustedBubblewrap(t *testing.T) {
+func TestUnusableBubblewrap(t *testing.T) {
 	t.Parallel()
 
 	dir := t.TempDir()
@@ -360,24 +360,20 @@ func TestUntrustedBubblewrap(t *testing.T) {
 	}
 
 	err = checkBubblewrap(dir)
-	if err == nil || !errors.Is(err, errUntrusted) ||
+	if err == nil || !errors.Is(err, errNotRegular) ||
 		!strings.Contains(err.Error(), "apt-get install") {
 		t.Errorf("a directory for bubblewrap: error = %v", err)
 	}
 
-	for name, file := range map[string]struct {
-		mode, owner uint32
-		want        error
-	}{
-		"as installed":      {unix.S_IFREG | 0o755, 0, nil},
-		"setuid":            {unix.S_IFREG | unix.S_ISUID | 0o755, 0, nil},
-		"another owner":     {unix.S_IFREG | 0o755, 1000, errUntrusted},
-		"writable by group": {unix.S_IFREG | 0o775, 0, errUntrusted},
-		"writable by all":   {unix.S_IFREG | 0o757, 0, errUntrusted},
+	// Who owns the file, and who can write to it, doesn't count.
+	for name, mode := range map[string]uint32{
+		"as installed":    unix.S_IFREG | 0o755,
+		"setuid":          unix.S_IFREG | unix.S_ISUID | 0o755,
+		"writable by all": unix.S_IFREG | 0o777,
 	} {
-		got := checkRootProgram(file.mode, file.owner)
-		if !errors.Is(got, file.want) {
-			t.Errorf("%s: error = %v, want %v", name, got, file.want)
+		err := checkProgram(mode)
+		if err != nil {
+			t.Errorf("%s: %v", name, err)
 		}
 	}
 }

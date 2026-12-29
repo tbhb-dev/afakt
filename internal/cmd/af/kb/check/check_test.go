@@ -148,20 +148,32 @@ func (r runner) execute(
 
 	mode := cmdutil.OutputMode{Format: r.format, Agent: false}
 	load := func(
-		_ context.Context, dir, tree string, staged bool, pages []string,
+		_ context.Context, dir, tree string, pages []string,
 		changed func(string) bool,
 	) (kblint.Report, *kb.Corpus, error) {
-		if dir != "." || tree != "" || !staged ||
+		if dir != "." || tree != "" ||
 			!slices.Equal(pages, []string{oldPage}) || changed != nil {
-			t.Errorf("unexpected load inputs: %s %s %v %v", dir, tree, staged, pages)
+			t.Errorf("unexpected load inputs: %s %s %v", dir, tree, pages)
 		}
 
 		return kblint.Report{Pages: 396, Findings: findings}, now, nil
 	}
-	deps := factory.Factory{Stdout: &out, Stderr: &stderr, Getenv: noEnv, Version: "test"}
+	deps := factory.Factory{
+		Stdout:   &out,
+		Stderr:   &stderr,
+		Getenv:   noEnv,
+		Version:  "test",
+		IDBytes:  nil,
+		Load:     nil,
+		Changed:  nil,
+		Query:    nil,
+		Assemble: nil,
+		Run:      nil,
+		RunTests: nil,
+	}
 	chooseMode := func() (cmdutil.OutputMode, error) { return mode, nil }
 	cmd := check.NewCmdCheck(deps, chooseMode, load, nil, r.rules)
-	args := []string{"--staged", oldPage}
+	args := []string{oldPage}
 
 	if r.all {
 		args = append(args, "--all")
@@ -188,21 +200,20 @@ func TestDirectoryOptions(t *testing.T) {
 		{nil, "", 0},
 		{[]string{rootFlag, "."}, ".", 0},
 		{[]string{rootFlag, ""}, "", 1},
-		{[]string{rootFlag, ".", "--staged=false"}, "", 1},
 	} {
 		var out, stderr bytes.Buffer
 
 		called := false
 		mode := cmdutil.OutputMode{Format: cmdutil.ModePlain}
 		load := func(
-			_ context.Context, dir, tree string, staged bool, pages []string,
+			_ context.Context, dir, tree string, pages []string,
 			_ func(string) bool,
 		) (kblint.Report, *kb.Corpus, error) {
 			called = true
 
-			if ([2]string{dir, tree}) != [2]string{".", row.tree} || staged ||
+			if ([2]string{dir, tree}) != [2]string{".", row.tree} ||
 				len(pages) != 0 {
-				t.Errorf("unexpected load inputs: %s %s %v %v", dir, tree, staged, pages)
+				t.Errorf("unexpected load inputs: %s %s %v", dir, tree, pages)
 			}
 
 			return kblint.Report{Pages: 1}, new(kb.Corpus), nil

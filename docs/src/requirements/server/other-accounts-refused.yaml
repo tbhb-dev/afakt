@@ -3,7 +3,7 @@ type: Requirement
 tags:
   - credentials
 x-afakt-id: 01maqwwtvxea28kck3zmcpe3fr
-x-afakt-requirement-status: draft
+x-afakt-requirement-status: approved
 x-afakt-ears:
   if: a request about secrets, or with an LLM profile, comes from another account on the computer
   system: server
@@ -12,7 +12,6 @@ x-afakt-reason: Other people may use the same computer, and they'd otherwise wor
 x-afakt-relations:
   derived-from:
     - "../../needs/unattended-without-risk.yaml"
-    - "../../content/docs/knowledge/engineering/security/threats/model-credential-misuse.md"
 x-afakt-verification:
   other-account:
     method: test

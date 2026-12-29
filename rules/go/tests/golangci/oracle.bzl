@@ -7,8 +7,8 @@
 build graph by `go_srcs_aspect`, and runs golangci-lint over the copy with
 the go command loading packages, offline (a vendor-mode gate; with `proxy`,
 modules come from a go_mod_proxy directory instead of vendor/).
-Its report has the aspect's format, and a test made by
-`golangci_lint_parity_test_factory` compares the two.
+Its report has the format of golangci_lint_test's, and
+`golangci_lint_parity_test` compares the two.
 
 Test infrastructure of afakt_rules_go, loaded by its e2e smoke module too;
 not public API.
@@ -16,9 +16,8 @@ not public API.
 
 load("@afakt_rules//shell:defs.bzl", "SHELL_ATTRS", "SHELL_TOOLCHAINS", "shell_executable")
 load("@bazel_skylib//lib:shell.bzl", "shell")
-load("//:defs.bzl", "GolangciLintInfo")
 load("//private:go_srcs.bzl", "GoSrcsInfo", "go_srcs_aspect")
-load("//private:golangci_lint.bzl", "action_binary", "write_report_manifest")
+load("//private:golangci_lint.bzl", "action_binary")
 
 def _oracle_impl(ctx):
     module_dir = ctx.file.go_mod.dirname
@@ -90,16 +89,14 @@ golangci_lint_oracle = rule(
 )
 
 def _parity_test_impl(ctx):
-    reports = depset(transitive = [t[GolangciLintInfo].reports for t in ctx.attr.srcs])
-    manifest = write_report_manifest(ctx, reports)
+    reports = ctx.attr.lint[OutputGroupInfo].golangci_lint
     script = ctx.actions.declare_file(ctx.label.name + ".sh")
     ctx.actions.expand_template(
         template = ctx.file._runner,
         output = script,
         substitutions = {
-            "@@MANIFEST@@": manifest.short_path,
-            "@@MERGE@@": ctx.executable._merge.short_path,
             "@@ORACLE@@": ctx.file.oracle.short_path,
+            "@@REPORTS@@": " ".join([shell.quote(f.short_path) for f in reports.to_list()]),
             "@@STRIP@@": shell.quote(ctx.attr.strip_prefix),
         },
         is_executable = True,
@@ -107,35 +104,19 @@ def _parity_test_impl(ctx):
     executable, runfiles = shell_executable(
         ctx,
         script,
-        ctx.runfiles(files = [manifest, ctx.file.oracle, ctx.executable._merge], transitive_files = reports),
+        ctx.runfiles(files = [ctx.file.oracle], transitive_files = reports),
     )
     return [DefaultInfo(executable = executable, runfiles = runfiles)]
 
-def golangci_lint_parity_test_factory(aspect):
-    """Makes a test rule comparing `aspect`'s reports with an oracle's.
-
-    Args:
-        aspect: An aspect from golangci_lint_aspect_factory.
-
-    Returns:
-        A test rule with `srcs` (Go targets), `oracle` (a
-        golangci_lint_oracle) and `strip_prefix`.
-    """
-    return rule(
-        implementation = _parity_test_impl,
-        test = True,
-        toolchains = SHELL_TOOLCHAINS,
-        doc = "Passes when the aspect's reports over `srcs`, merged, equal the oracle's report.",
-        attrs = SHELL_ATTRS | {
-            "oracle": attr.label(mandatory = True, allow_single_file = True),
-            "srcs": attr.label_list(aspects = [aspect], mandatory = True),
-            "strip_prefix": attr.string(doc = "Prefix removed from the aspect's paths, making them module-relative."),
-            "_merge": attr.label(
-                default = Label("//private:golangci_lint_merge.sh"),
-                allow_single_file = True,
-                executable = True,
-                cfg = "target",
-            ),
-            "_runner": attr.label(default = Label(":parity_test.sh.tpl"), allow_single_file = True),
-        },
-    )
+golangci_lint_parity_test = rule(
+    implementation = _parity_test_impl,
+    test = True,
+    toolchains = SHELL_TOOLCHAINS,
+    doc = "Passes when the findings of `lint` equal the oracle's report.",
+    attrs = SHELL_ATTRS | {
+        "lint": attr.label(mandatory = True, doc = "A golangci_lint_test."),
+        "oracle": attr.label(mandatory = True, allow_single_file = True),
+        "strip_prefix": attr.string(doc = "Prefix removed from the paths of `lint`, making them module-relative."),
+        "_runner": attr.label(default = Label(":parity_test.sh.tpl"), allow_single_file = True),
+    },
+)

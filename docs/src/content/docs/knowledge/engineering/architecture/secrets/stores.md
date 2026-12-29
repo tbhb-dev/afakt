@@ -15,6 +15,13 @@ generated:
       at: "2026-12-24T01:10:00Z"
 tags: [afakt, secrets, architecture]
 sidebar: {label: Store, order: 4}
+x-afakt-relations:
+  describes:
+    - ../../../../../../systems/server.yaml
+    - ../../../../../../requirements/server/sign-in-too-large.yaml
+    - ../../../../../../constraints/macos-keychain-login.yaml
+    - ../../../../../../constraints/macos-new-keychain.yaml
+    - ../../../../../../constraints/windows-credential-size.yaml
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -26,11 +33,11 @@ The secret store keeps the values of [secrets](types.md) and of the server's own
 
 ## Interface
 
-Its port is in `internal/domain/port`, and each adapter is a package under `internal/adapter/outbound/secretstore`. Methods and errors (proposed):
+It's `ValueStore` in `internal/app/secrets`, and the adapter for the keychain is in `internal/adapter/outbound/secretstore`. Its methods and errors:
 
 | Method | Does |
 | --- | --- |
-| `Put(key, value)` | Writes a new item. Fails with `exists` if the key has one |
+| `Put(key, value)` | Writes a new item. Fails with `exists` if the key has one. If the write can still finish later, the caller can wait for its end |
 | `Get(key)` | Returns the value |
 | `Delete(key)` | Deletes the item. Deleting a missing item succeeds |
 | `List(prefix)` | Returns keys, never values |
@@ -49,11 +56,10 @@ A key has the form `afakt/DEPLOYMENT/SECRET_ID/VERSION`. The deployment ID keeps
 
 `Status()` also has these capabilities:
 
-- `guards_programs`: whether it keeps other programs of the same user out. If not, `afakt config check` says so.
 - `may_prompt`: whether a call can open a window and wait for a person. If so, calls have a limit of 30 seconds, after which they fail with `unanswered`, and run at start instead of in a request where possible.
 - `max_bytes`: the size of the largest value. The server refuses a type that needs more, before a sign-in starts.
 
-One test suite runs against every adapter. It covers each error and a value of the largest size.
+One test suite runs against every adapter. It covers `not-found`, `exists`, `locked`, `too-large`, and a value of the largest size.
 
 ## Adapters
 
@@ -75,7 +81,7 @@ The adapter uses the `SecItem` functions and the user's login keychain. Each ite
 - **The server has to run in the user's login session,** as a LaunchAgent. A daemon outside a session can only use a keychain in a file, which is the System keychain by default. See [Apple's technical note on keychains](https://developer.apple.com/documentation/technotes/tn3137-on-mac-keychains).
 - **Sign development builds too.** Otherwise macOS asks again after each build.
 - **Apple's newer keychain lost (proposed).** The one with data protection has no prompts, but it needs an app bundle with a provisioning profile.
-- **A locked keychain** gives `locked`. Logging in opens the keychain and starts the server, so that happens only when a person or a setting locks it later. Tests ran only with an open keychain.
+- **A locked keychain** gives `locked`. Logging in opens the keychain and starts the server, so that happens only when a person or a setting locks it later. Tests lock a keychain of their own, but none covers the time before a login.
 
 ### Linux desktop
 
@@ -104,10 +110,11 @@ The database is the record of which secrets exist, and which version counts. At 
 
 | Found | Meaning | The server |
 | --- | --- | --- |
-| Record at version 8, item 7 still exists | A [crash](rotation.md#after-a-crash) before the cleanup | Deletes item 7 |
-| Record at version 7, no item | Someone deleted it, or a backup came back on another machine | Sets the state to `missing`. `rotate` repairs it |
-| An item for a deleted secret | An interrupted deletion | Deletes the item |
-| An item with an unknown secret ID and no lock | An older backup of the database came back | Keeps it, and warns. It never deletes a value that it can't explain |
+| Record at version 8, item 7 still exists | A [crash](rotation.md#after-a-crash) before the cleanup | Keeps item 7 until the next renewal, which deletes it |
+| Record at version 7, no item | Someone deleted it, or a backup came back on another machine | Notices it when something needs the value. A model request gets `secret-missing`, and a pull of a private image gets `image-token-missing`. At start, it sets the state to `missing` (proposed) |
+| An item for a deleted secret | An interrupted deletion | Deletes the item (proposed) |
+| An item with an unknown secret ID, and an entry for its creation in the audit log | An interrupted [creation](access.md#creating-a-secret) | Deletes the item |
+| An item with an unknown secret ID and no such entry | An older backup of the database came back | Keeps it, and warns. It never deletes a value that it can't explain |
 | An item of another deployment | Another server uses the same store, or someone started with a new database | Ignores it |
 
 **A backup has no values.** After a restore on a new machine, every secret is `missing`, and a person rotates each one. If two servers had a copy of one Codex sign-in, the first refresh would end it for the other.

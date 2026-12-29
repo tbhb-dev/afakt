@@ -19,7 +19,7 @@ import (
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
-	"go.tbhb.dev/afakt/internal/domain/port"
+	domain "go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/driver/secret"
 )
 
@@ -223,7 +223,7 @@ func setUp() error {
 	}
 
 	_, err = store.Status(ctx)
-	if !errors.Is(err, port.ErrSecretStoreLocked) {
+	if !errors.Is(err, domain.ErrSecretStoreLocked) {
 		return fmt.Errorf("status of the locked keychain = %v", err)
 	}
 
@@ -296,8 +296,8 @@ func TestKeychainMissing(t *testing.T) {
 
 	store := NewKeychain(filepath.Join(t.TempDir(), "absent.keychain"))
 
-	_, err = store.Get(t.Context(), port.SecretKey("deployment", "secret", 1))
-	if !errors.Is(err, port.ErrSecretStoreUnavailable) {
+	_, err = store.Get(t.Context(), domain.Key("deployment", "secret", 1))
+	if !errors.Is(err, domain.ErrSecretStoreUnavailable) {
 		t.Fatalf("Get = %v, want unavailable", err)
 	}
 }

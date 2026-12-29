@@ -3,59 +3,57 @@ type: Fault
 title: Someone deletes the server's files while it runs
 description: The server goes on without its database file, lock file, or socket. It isn't ready until its own files are back, and its log says what to do.
 x-afakt-id: 01mamxr857fb3a3vm23c42pdkc
-x-afakt-fault-status: draft
+x-afakt-fault-status: approved
 generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-24T21:01:45Z"
 x-afakt-fault-step: run
-x-afakt-fault-leads-to: work-blocked
-x-afakt-fault-response: none
-x-afakt-fault-severity: 2
+x-afakt-fault-leads-to: work-lost
+x-afakt-fault-response: fail
+x-afakt-fault-severity: 4
 x-afakt-fault-probability: 2
-x-afakt-fault-criticality: 4
+x-afakt-fault-criticality: 8
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "test/e2e/afakt/files_test.go#TestServerMissesFiles"
     shows: real-service
-  - test: "internal/bootstrap/server/ownfiles_internal_test.go#TestOwnFilesFollowPath"
+  - test: "internal/adapter/outbound/serverfiles/serverfiles_test.go#TestOwnFilesFollowPath"
     shows: stand-in
-  - test: "internal/bootstrap/server/ownfiles_internal_test.go#TestWatchLogsLostFile"
+  - test: "internal/adapter/outbound/serverfiles/serverfiles_test.go#TestWatchLogsLostFile"
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
-  can-cause: [secrets-database-mismatch.md]
+  can-cause: [agent-result-lost.md, secrets-database-mismatch.md]
 x-afakt-code:
-  - file: internal/bootstrap/server/ownfiles.go
-    names: [look, present, watch]
-  - file: internal/bootstrap/server/store.go
-    names: [databaseFiles]
+  - file: internal/adapter/outbound/serverfiles/serverfiles.go
+    names: [look, Present, Watch, ForDatabase]
   - file: internal/bootstrap/server/run.go
-    names: [addFileChecks]
-  - file: internal/bootstrap/server/listeners.go
-    names: [listen, serveAll]
+    names: [runLocked]
+  - file: internal/adapter/inbound/httpapi/server.go
+    names: [Serve, listen, serveAll]
   - file: internal/adapter/outbound/store/sqlite/lock.go
-    names: [LockServer, Path]
+    names: [Acquire, lockServer]
 ---
 
 # Someone deletes the server's files while it runs
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Server](../../../../../systems/server.yaml) | None | 2 | 2 | 4 | Reproduced | Real service, Stand in |
+| [Server](../../../../../systems/server.yaml) | Fail | 4 | 2 | 8, critical | Reproduced | Real service, Stand in |
 
-On a Mac, the server's database, its lock file, and its sockets are in one folder. People delete that folder to start again with an empty database. If they forget to stop the server first, it keeps running.
+On a Mac, the server's database, its lock file, and its sockets are in one folder. With `AFAKT_STORAGE_ASSETS`, all but the API's socket are in another one. People delete that folder to start again with an empty database. If they forget to stop the server first, it keeps running.
 
 ## Effect
 
-- **Without the database file,** the server still reads the old records, but can't save anything. A request that creates a secret or an LLM profile fails.
-- **Without the lock file,** a second server can start in the same folder, and the first one goes on beside it. Only the first one reports the lost file.
+- **Without the database file,** the server still reads the old records, but can't save anything. A request that creates a secret or an LLM profile fails, and so does a model request that has to load a secret. Model requests whose secret is already in memory go on.
+- **Without the lock file,** a second server on another port can start in the same folder, and the first one goes on beside it. On a Mac, that also needs a missing `server.sock`, or another `server.socket` for the second server. Only the first one reports the lost file.
 - **Without a socket,** commands and workloads can't reach the server.
 
-Severity is 2, because work stops until someone starts the server again. It doesn't count the deleted records, because the person meant to delete them.
+The restart loses the agent launches in the built-in Temporal, with [their results](agent-result-lost.md). Severity is 4, because people lose that work. If a cleanup tool deleted the database, a person also has to create the secrets and LLM profiles again.
 
 ## Cause
 
-Someone deletes the files, or a cleanup tool does. Reproduced at `00763aa28` on Linux with the real server and `AFAKT_STORAGE_ASSETS`. The failed writes come from a small program with the server's database code. Nobody has tried it on a Mac. Probability is 2, a guess.
+Someone deletes the files, or a cleanup tool does. Reproduced at `00763aa28` on Linux with the real server and `AFAKT_STORAGE_ASSETS`. The failed writes come from a small program with the server's database code. On a Mac, a test in the repository moves each file away and back, but nobody has tried a failed write there. Probability is 2, a guess.
 
 ## Prevention
 
@@ -65,25 +63,33 @@ None. [The manual](../../../manual/reference/commands/afakt/afakt-server-start.1
 
 - **`/readyz`** answers 503 at the next request, with `"database":false` for the database file or its lock file, `"socket":false` for the API socket, and `"model_socket":false` for [`link.sock`](model-socket-missing.md) when the server listens for local model requests. It answers 200 again once the server's own file is back.
 - **The log** has a line within 15 seconds, even if nobody asks `/readyz`. For the database files and `server.sock`, it has `server-folder-deleted`, the file's name, and `someone deleted or replaced this file, so stop the server and start it again`. For `link.sock`, it reports [`model-socket-missing`](model-socket-missing.md) instead. Another line with `ended` follows when the file is back.
+- **A command that needs the server,** such as `afakt llm profile create`, fails without the API socket. It says `No afakt server answers on this computer`, with the code `server-unreachable`, although the server still runs.
 
 If the system can't say which file is there, for example because a parent folder is now a file, the server isn't ready either. The log line is then `server not ready`, with the file's name and the system's reason.
 
-A write to the database fails with `attempt to write a readonly database`, although the permissions are fine.
+**Without the database file,** a model request that has to load a secret fails with status 503, `audit-unavailable`, and `the audit log can't be written`. This comes from reading the code. Creating a secret fails with `audit-unavailable` and `the audit log failed`. For that request, the server's log has the reason, `attempt to write a readonly database`, although the permissions are fine.
 
 ## Handling
 
 ### What afakt does
 
-It only reports the lost file, and goes on until someone stops it. It doesn't end by itself, because a file can be away for only a moment, and every agent stops when the server ends.
+It only reports the lost file, and goes on until someone stops it. It doesn't end by itself, because a file can be away for only a moment, and agents can't reach their models while the server is away.
 
 ### What to do
 
+If you came here with `server-unreachable`, look for the server with `pgrep -x afakt-server`. If there's none, [the server has ended](server-crash.md#what-to-do). Otherwise, open `/readyz` at its network address. With `"socket":false`, the socket is missing, so go on here. With `"socket":true`, your command looks for it in another place, so compare [`server.socket`](../../../manual/reference/commands/afakt/afakt.toml.5.md) in its configuration with the server's. Without that key, a Mac uses `Library/Application Support/dev.afakt/run/server.sock` below `HOME`, so compare `HOME` too. Linux has no socket without the key.
+
 Move the file back if you moved it. A copy doesn't help, because the server still has the first file open.
 
-If the file no longer exists, restart the server. It makes a new database and new sockets. Stopping it also ends the jobs in the built-in Temporal. The [keychain keeps the values](secrets-database-mismatch.md) of the old secrets.
+If the file no longer exists, the server has to restart. Stopping it breaks off open model requests, and you also lose:
 
-If two servers run in the same folder, stop both, and then start one.
+- **With the built-in Temporal:** all agent launches and [their results](agent-result-lost.md).
+- **Without the database file:** the old records of secrets and LLM profiles. Only the running server can still read them.
+
+If `server.sock` is still in place, first read the results that you need. Without the database file, also save the answers of `GET /api/v1/secrets` and `GET /api/v1/llm-profiles`, which have the names. Without `server.sock`, neither is possible.
+
+Then stop the server, or both if two run in the same folder, and start one again. It makes the missing files. With the built-in Temporal, also [start the workers again](agent-result-lost.md#what-to-do) with the new address and namespace. A new database is empty, but the [keychain keeps the values](secrets-database-mismatch.md) of the old secrets.
 
 ### Not built yet
 
-After someone deletes the lock file, a second server can still start in the same folder. afakt doesn't prevent that yet.
+After someone deletes the lock file, a second server on another port can still start in the same folder. afakt doesn't prevent that yet.

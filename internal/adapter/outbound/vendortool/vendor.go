@@ -14,18 +14,17 @@ import (
 
 	"golang.org/x/mod/semver"
 
-	"go.tbhb.dev/afakt/internal/domain/port"
-	"go.tbhb.dev/afakt/internal/driver/secret"
+	"go.tbhb.dev/afakt/internal/domain/secret"
+	"go.tbhb.dev/afakt/internal/driver/process"
 )
 
 // Vendor describes a program and the versions that afakt accepts.
 type Vendor struct {
-	Name        string
-	Folders     []string
-	Answer      *regexp.Regexp
-	Oldest      string
-	Before      string
-	Requirement string
+	Name    string
+	Folders []string
+	Answer  *regexp.Regexp
+	Oldest  string
+	Before  string
 }
 
 // InstallFolders are where a person's computer has a vendor's program, in the order of the
@@ -41,14 +40,13 @@ func InstallFolders(personHome string) []string {
 
 // Find locates the first installed program and checks it before use.
 func (v Vendor) Find(ctx context.Context, home string) (Tool, error) {
-	untested := fmt.Sprintf("%s requires >= %s and < %s", v.Name, v.Oldest, v.Before)
-	if !secret.GroupsSupported || filepath.Base(v.Name) != v.Name {
-		return Tool{path: ""}, failure(ctx, port.SecretToolUntested, untested)
+	if !process.Groups() || filepath.Base(v.Name) != v.Name {
+		return Tool{path: ""}, v.untested(ctx)
 	}
 
 	for _, folder := range v.Folders {
 		if !filepath.IsAbs(folder) {
-			return Tool{path: ""}, failure(ctx, port.SecretToolUntested, untested)
+			return Tool{path: ""}, v.untested(ctx)
 		}
 
 		path := filepath.Join(folder, v.Name)
@@ -58,36 +56,46 @@ func (v Vendor) Find(ctx context.Context, home string) (Tool, error) {
 		case errors.Is(err, os.ErrNotExist):
 			continue
 		case err == nil:
-			tool, ok := v.check(ctx, home, path)
-			if ok && ctx.Err() == nil {
-				return tool, nil
-			}
+			return v.check(ctx, home, path)
 		}
 
-		return Tool{path: ""}, failure(ctx, port.SecretToolUntested, untested)
+		return Tool{path: ""}, v.untested(ctx)
 	}
 
 	detail := fmt.Sprintf("%s not found in %s", v.Name, strings.Join(v.Folders, ", "))
 
-	return Tool{path: ""}, failure(ctx, port.SecretToolMissing, detail)
+	return Tool{path: ""}, failure(ctx, secret.ToolMissing, detail)
 }
 
-func (v Vendor) check(ctx context.Context, home, path string) (Tool, bool) {
+// check returns the tool at path, or why afakt doesn't use it.
+func (v Vendor) check(ctx context.Context, home, path string) (Tool, error) {
 	resolved, err := filepath.EvalSymlinks(path)
-	if err != nil {
-		return Tool{path: ""}, false
-	}
-
-	info, err := os.Stat(resolved)
-	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0o022 != 0 ||
-		!secret.VerifySignature(ctx, resolved, v.Requirement) {
-		return Tool{path: ""}, false
+	if err != nil || !normalFile(resolved) {
+		return Tool{path: ""}, v.untested(ctx)
 	}
 
 	tool := Tool{path: resolved}
-	out, status, err := tool.Output(ctx, home, nil, "--version")
 
-	return tool, err == nil && status == 0 && v.accepts(strings.TrimSpace(string(out)))
+	out, status, err := tool.Output(ctx, home, nil, "--version")
+	if err != nil {
+		return Tool{path: ""}, err
+	}
+
+	answer := strings.TrimSpace(string(out))
+
+	switch {
+	case status != 0 || answer == "":
+		return Tool{path: ""}, failure(ctx, secret.ToolFailed, v.Name+" didn't say its version")
+	case !v.accepts(answer):
+		return Tool{path: ""}, v.untested(ctx)
+	}
+
+	return tool, nil
+}
+
+func (v Vendor) untested(ctx context.Context) error {
+	return failure(ctx, secret.ToolUntested,
+		fmt.Sprintf("%s requires >= %s and < %s", v.Name, v.Oldest, v.Before))
 }
 
 func (v Vendor) accepts(answer string) bool {
@@ -104,4 +112,13 @@ func (v Vendor) accepts(answer string) bool {
 
 	return semver.IsValid(version) && semver.Compare(version, v.Oldest) >= 0 &&
 		semver.Compare(version, v.Before) < 0
+}
+
+func normalFile(path string) bool {
+	info, err := os.Stat(path)
+	if err != nil {
+		return false
+	}
+
+	return info.Mode().IsRegular()
 }

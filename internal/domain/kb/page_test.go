@@ -4,9 +4,13 @@
 package kb_test
 
 import (
+	"math"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
+
+	"pgregory.net/rapid"
 
 	"go.tbhb.dev/afakt/internal/domain/kb"
 )
@@ -151,6 +155,87 @@ func TestPageRelations(t *testing.T) {
 	}
 }
 
+func TestValues(t *testing.T) {
+	t.Parallel()
+
+	const key, child, nested, word = "key", "child", "key.child", "pear"
+
+	for _, row := range []struct {
+		key   string
+		value any
+		want  []string
+	}{
+		{key, word, []string{word}},
+		{key, "", []string{""}},
+		{key, 6, []string{"6"}},
+		// YAML gives these for an integer that an int can't hold.
+		{key, int64(-6), []string{"-6"}},
+		{key, uint64(math.MaxUint64), []string{"18446744073709551615"}},
+		{key, 6.15, []string{"6.15"}},
+		{key, 1000000.0, []string{"1000000"}},
+		{key, 1e-7, []string{"1e-7"}},
+		{key, true, []string{"true"}},
+		{key, nil, nil},
+		{key, math.NaN(), []string{""}},
+		{key, []any{"a", 2, nil, map[string]any{child: "b"}, []any{false}}, []string{"a", "2", "false"}},
+		{key, map[string]any{child: "a"}, nil},
+		{key, map[any]any{1: "a"}, nil},
+		{nested, map[any]any{1: "a", child: "b"}, []string{"b"}},
+		{nested, []any{map[string]any{child: "a"}, map[string]any{}, "b"}, []string{"a"}},
+		{nested, map[string]any{child: "a", "other": "b"}, []string{"a"}},
+		{nested, word, nil},
+		{nested, 6, nil},
+		{"other", word, nil},
+	} {
+		page := new(kb.Page)
+		page.Data = map[string]any{key: row.value}
+
+		if got := page.Values(row.key); !slices.Equal(got, row.want) {
+			t.Errorf("%q in %v: got %q, want %q", row.key, row.value, got, row.want)
+		}
+	}
+}
+
+// The key of a value finds it, whatever mappings and lists it's in, and finds nothing
+// beside it.
+func TestValuesAtAnyDepth(t *testing.T) {
+	t.Parallel()
+
+	rapid.Check(t, func(run *rapid.T) {
+		const want = "wanted"
+
+		var (
+			value any = want
+			names []string
+		)
+
+		for range rapid.IntRange(0, 6).Draw(run, "layers") {
+			if rapid.Bool().Draw(run, "list") {
+				other := rapid.SampledFrom([]any{nil, map[string]any{}, []any{}}).Draw(run, "other")
+				value = []any{other, value}
+
+				continue
+			}
+
+			name := rapid.SampledFrom([]string{"a", "b"}).Draw(run, "name")
+			value = map[string]any{name: value, name + "-beside": "beside"}
+			names = append([]string{name}, names...)
+		}
+
+		key := strings.Join(append([]string{"top"}, names...), ".")
+		page := new(kb.Page)
+		page.Data = map[string]any{"top": value, "next": "beside"}
+
+		if got := page.Values(key); !slices.Equal(got, []string{want}) {
+			run.Fatalf("%q in %v: got %q", key, page.Data, got)
+		}
+
+		if got := page.Values(key + ".a"); len(got) != 0 {
+			run.Fatalf("below %q in %v: got %q", key, page.Data, got)
+		}
+	})
+}
+
 func TestIsRecord(t *testing.T) {
 	t.Parallel()
 
@@ -158,6 +243,7 @@ func TestIsRecord(t *testing.T) {
 		name string
 		want bool
 	}{
+		{"docs/src/alarms/one.yaml", true},
 		{"docs/src/constraints/one.yaml", true},
 		{"docs/src/needs/one.yaml", true},
 		{"docs/src/requirements/team/deep/one.yaml", true},
@@ -172,6 +258,92 @@ func TestIsRecord(t *testing.T) {
 	} {
 		if kb.IsRecord(row.name) != row.want {
 			t.Errorf("record %q: want %v", row.name, row.want)
+		}
+	}
+}
+
+// A page is found for a name exactly if it names that file or folder, a folder above
+// it, or something below it.
+func TestCodeKey(t *testing.T) {
+	t.Parallel()
+
+	// Names that start like one another, so that a prefix of the text isn't enough.
+	parts := rapid.SliceOfN(rapid.SampledFrom([]string{"a", "ab", "a-b"}), 1, 3)
+
+	rapid.Check(t, func(run *rapid.T) {
+		entry := parts.Draw(run, "entry")
+		// Also the entry itself and its neighbors, which chance seldom draws.
+		name := rapid.OneOf(
+			parts, rapid.Just(entry), rapid.Just(entry[:max(1, len(entry)-1)]),
+			rapid.Just(append(slices.Clone(entry), "a")),
+		).Draw(run, "name")
+		listed, folder := strings.Join(entry, "/"), rapid.Bool().Draw(run, "folder")
+		key := "x-afakt-paths"
+		value := []any{listed}
+		covered := len(name) <= len(entry) && slices.Equal(name, entry[:len(name)])
+
+		switch {
+		case folder:
+			listed += "/"
+			value = []any{listed}
+			covered = covered || len(name) > len(entry) && slices.Equal(name[:len(entry)], entry)
+		case rapid.Bool().Draw(run, "code"):
+			key = "x-afakt-code"
+			value = []any{map[string]any{"names": nil}, map[string]any{"file": listed}}
+		}
+
+		if !covered {
+			key, listed = "", ""
+		}
+
+		asked := strings.Join(name, "/") + rapid.SampledFrom([]string{"", "/"}).Draw(run, "slash")
+		page := new(kb.Page)
+		page.Data = map[string]any{"x-afakt-paths": value, "x-afakt-code": value}
+
+		if got, at := page.CodeKey(asked); got != key || at != listed {
+			run.Fatalf("%q under %v: got %q at %q, want %q at %q",
+				asked, value, got, at, key, listed)
+		}
+	})
+}
+
+func TestHasFile(t *testing.T) {
+	t.Parallel()
+
+	corpus := kb.Corpus{Pages: nil, SitePages: nil, Files: []string{"a-b/c.go", "a/b.go"}}
+
+	for name, want := range map[string]bool{
+		"a/b.go": true, "a/": true, "a": false, "a/b/": false, "0/": false, "b/": false,
+	} {
+		if got := corpus.HasFile(name); got != want {
+			t.Errorf("%q: got %t", name, got)
+		}
+	}
+}
+
+func TestIsCandidate(t *testing.T) {
+	t.Parallel()
+
+	const pages = "docs/src/content/docs/"
+
+	for name, want := range map[string]bool{
+		"docs/src/rules/a.yaml": true, pages + "a.md": true, pages + "deep/a.mdx": true,
+		pages + "_a.md": false, pages + "a.yaml": false, "docs/src/a.md": false,
+	} {
+		if got := kb.IsCandidate(name); got != want {
+			t.Errorf("%q: got %t", name, got)
+		}
+	}
+}
+
+func TestSitePage(t *testing.T) {
+	t.Parallel()
+
+	for name, want := range map[string]string{
+		"docs/src/pages/a/[id].astro": "a/[id].astro", "docs/src/pages/a.ts": "", "a.astro": "",
+	} {
+		if got, ok := kb.SitePage(name); ok != (want != "") || ok && got != want {
+			t.Errorf("%q: got %q, %t", name, got, ok)
 		}
 	}
 }

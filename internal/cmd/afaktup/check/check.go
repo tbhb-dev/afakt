@@ -13,9 +13,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"go.tbhb.dev/afakt/internal/app/update"
 	"go.tbhb.dev/afakt/internal/cmd/afaktup/factory"
 	"go.tbhb.dev/afakt/internal/cmdutil"
+	"go.tbhb.dev/afakt/internal/domain/release"
 )
 
 // output is also what an installed afaktup reads when it tries a newer one. So
@@ -34,7 +34,7 @@ const none = "not installed"
 
 // NewCmdCheck constructs the check command.
 func NewCmdCheck(
-	deps factory.Factory, run func(context.Context) (update.Status, error),
+	deps factory.Factory, run func(context.Context) (release.Status, error),
 ) *cobra.Command {
 	cmd := new(cobra.Command)
 	cmd.Use, cmd.Short = "check", "Compare the installed version with the newest release"
@@ -68,7 +68,7 @@ func NewCmdCheck(
 	return cmd
 }
 
-func write(out io.Writer, status update.Status, asJSON bool) error {
+func write(out io.Writer, status release.Status, asJSON bool) error {
 	if asJSON {
 		return errors.Join(cmdutil.WriteJSON(out, output{
 			"v1", status.Current, status.Updater, status.Newest, status.Update,

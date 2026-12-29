@@ -6,7 +6,7 @@ sidebar:
 description: "Someone uses up what the user pays the model provider for, or gets the credential itself."
 tags: [afakt, security, threat-model]
 status: draft
-updated: "2026-12-25"
+updated: "2026-12-28"
 x-afakt-id: 01manwjckvfd59fcanr9hkajkd
 x-afakt-label: R9
 x-afakt-threat-severity: medium
@@ -18,25 +18,23 @@ x-afakt-relations:
   carried-out-by:
     - ../actors/hostile-guest-code.md
     - ../actors/runaway-program.md
-    - ../actors/another-mac-account.md
 ---
 
 # Model credential misused (R9)
 
 | Severity | Likelihood | Risk | Layers | Taxonomy | Actors |
 | --- | --- | --- | --- | --- | --- |
-| Medium | `Likely` | High | L1, L4 | T4, T39 | [TA1](../actors/hostile-guest-code.md), [TA3](../actors/runaway-program.md), [TA4](../actors/another-mac-account.md) |
+| Medium | `Likely` | High | L1, L4 | T4, T39 | [TA1](../actors/hostile-guest-code.md), [TA3](../actors/runaway-program.md) |
 
 ## Attack
 
-This needs an LLM profile. A program in a workload sends model requests without end, or uses the user's account at the provider for something else. With Codex, that can be the settings and plugins of the ChatGPT account. With `agy`, it can read the details of the Google Account, such as the email address. An agent in a loop does the same without an attacker.
+This needs an LLM profile. The server can save its credential only on a Mac. A program in a workload sends model requests without end, or uses the user's account at the provider for something else. For Codex, that can be the settings and plugins of the ChatGPT account. With `agy`, it can read the details of the Google Account, such as the email address. Even without an attacker, an agent in a loop does the same.
 
-Hostile code or another account on the Mac can also try to get the credential, to use it from anywhere.
+Hostile code can also try to get the credential, to use it from anywhere.
 
 ## Controls
 
 - afakt never gives the credential to a workload ([C12](../controls/credential-in-the-server.md)).
-- Another account on the Mac can't send model requests through the server ([C13](../controls/private-model-socket.md)).
 - To end all use at once, [stop the server](../../../../manual/guides/workloads/stop-model-use.md).
 
 ## Residual

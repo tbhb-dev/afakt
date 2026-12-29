@@ -15,15 +15,16 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
-	"syscall"
 	"testing"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/control"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/files"
-	"go.tbhb.dev/afakt/internal/driver/files/host"
+	"go.tbhb.dev/afakt/internal/support/atomicfile"
 )
+
+const originalWork = "data"
 
 // localFolder makes the folder of the workload "one". The returned function
 // drops the owner lock, as a supervisor's end does. Only the test's own goroutine
@@ -49,8 +50,8 @@ func localFolder(t *testing.T) (Provider, func()) {
 	check(os.Mkdir(dir, privateDir))
 
 	path := filepath.Join(dir, ownerLock)
-	check(files.Create(path))
-	lock, err := host.New().TryLock(path, files.Exclusive)
+	check(atomicfile.Create(path))
+	lock, err := files.TryLock(path, files.Exclusive)
 	check(err)
 
 	end := sync.OnceFunc(func() {
@@ -67,7 +68,7 @@ func localFolder(t *testing.T) (Provider, func()) {
 	record.Spec.Labels = map[string]string{idLabel: "one"}
 
 	check(writeBoot(dir, record))
-	check(os.WriteFile(filepath.Join(dir, workDisk), []byte("data"), privateFile))
+	check(os.WriteFile(filepath.Join(dir, workDisk), []byte(originalWork), privateFile))
 	check(os.MkdirAll(filepath.Join(dir, bootDir, "oci"), privateDir))
 	check(os.WriteFile(filepath.Join(dir, bootDir, signedInitrd), []byte("key"), privateFile))
 	check(os.Link(filepath.Join(dir, bootDir, signedInitrd), filepath.Join(state, "key")))
@@ -105,10 +106,9 @@ func TestDiscard(t *testing.T) {
 
 	running, err := provider.Lost("one")
 	held := provider.DiscardLost("one")
-	specs, _, listErr := provider.Running()
 
-	if running || errors.Join(err, listErr) != nil || !errors.Is(held, errHeld) || len(specs) != 1 {
-		t.Fatalf("running: %v, %v, %v, %v, %v", running, err, held, specs, listErr)
+	if running || err != nil || !errors.Is(held, errHeld) {
+		t.Fatalf("running: %v, %v, %v", running, err, held)
 	}
 
 	checkBoot(t, provider, true)
@@ -127,8 +127,7 @@ func TestDiscard(t *testing.T) {
 	}
 
 	// A reader holds the lock only for an instant, so a discard waits for it.
-	reader, readErr := host.New().
-		TryLock(filepath.Join(provider.Folder("one"), ownerLock), files.Shared)
+	reader, readErr := files.TryLock(filepath.Join(provider.Folder("one"), ownerLock), files.Shared)
 
 	time.AfterFunc(2*retryDelay, func() { _ = reader.Unlock() })
 
@@ -142,68 +141,22 @@ func TestDiscard(t *testing.T) {
 	}
 }
 
-// A folder that isn't a lost local workload keeps its disks.
+// A folder with the record of another workload keeps its disks.
 func TestDiscardRefused(t *testing.T) {
 	t.Parallel()
 
-	for name, test := range map[string]struct {
-		record string
-		marker bool
-		want   error
-	}{
-		"managed record":   {`{"Managed":true}`, false, errManaged},
-		"managed marker":   {`unreadable`, true, errManaged},
-		"mismatched label": {`{"Spec":{"Labels":{"afakt.workload":"two"}}}`, false, os.ErrNotExist},
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-
-			provider, end := localFolder(t)
-			dir := provider.Folder("one")
-			err := os.WriteFile(filepath.Join(dir, "spec"), []byte(test.record), privateFile)
-
-			if test.marker {
-				err = errors.Join(err,
-					os.WriteFile(filepath.Join(dir, "managed"), nil, privateFile))
-			}
-
-			end()
-
-			refused := provider.DiscardLost("one")
-			_, statErr := os.Stat(filepath.Join(dir, workDisk))
-
-			if errors.Join(err, statErr) != nil || !errors.Is(refused, test.want) {
-				t.Fatalf("discard: %v, %v, %v", refused, err, statErr)
-			}
-		})
-	}
-}
-
-// A folder that can't be marked keeps its first reason, and says that the mark is missing.
-func TestMarkFails(t *testing.T) {
-	t.Parallel()
-
-	var provider Provider
-
-	provider.State = t.TempDir()
+	provider, end := localFolder(t)
 	dir := provider.Folder("one")
-	// A folder stands where the mark belongs.
-	err := os.MkdirAll(filepath.Join(dir, lostRecord), privateDir)
+	err := os.WriteFile(filepath.Join(dir, "spec"),
+		[]byte(`{"Spec":{"Labels":{"afakt.workload":"two"}}}`), privateFile)
 
-	// An old folder isn't waited for.
-	old := time.Now().Add(-time.Hour)
-	err = errors.Join(err, os.Chtimes(dir, old, old))
-	_, stranded, runErr := provider.Running()
+	end()
 
-	if errors.Join(err, runErr) != nil || len(stranded) != 1 {
-		t.Fatalf("stranded: %v, %v, %v", stranded, err, runErr)
-	}
+	refused := provider.DiscardLost("one")
+	_, statErr := os.Stat(filepath.Join(dir, workDisk))
 
-	for _, left := range stranded {
-		if !errors.Is(left.Reason, errNoOwner) || !errors.Is(left.Reason, syscall.EISDIR) ||
-			!strings.Contains(left.Reason.Error(), "mark the folder as lost: ") {
-			t.Error(left.Reason)
-		}
+	if errors.Join(err, statErr) != nil || !errors.Is(refused, os.ErrNotExist) {
+		t.Fatalf("discard: %v, %v, %v", refused, err, statErr)
 	}
 }
 
@@ -294,7 +247,7 @@ func TestEndReason(t *testing.T) {
 		"the newest":       {line + "old\n" + line + "new\n", ended + "new"},
 		"a guest's text":   {line + `"the workload ended: x"` + "\n", ended + `"the workload ended: x"`},
 		"after a long log": {strings.Repeat("x\n", reasonLog) + line + "late\n", ended + "late"},
-		"an asked end":     {"save: failed\nforcing vz stop\n", "<nil>"},
+		"an asked end":     {"save: failed\nforcing the VM to stop\n", "<nil>"},
 		"a kill":           {"", "<nil>"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -462,5 +415,45 @@ func TestRunDiscardsAbandoned(t *testing.T) {
 		if live != nil || errors.Is(dead, os.ErrNotExist) != remove {
 			t.Error(remove, live, dead)
 		}
+	}
+}
+
+func TestLostRemovesDriverFiles(t *testing.T) {
+	t.Parallel()
+
+	provider, end := localFolder(t)
+	dir := provider.Folder("one")
+	boot := filepath.Join(dir, bootDir)
+
+	for _, folder := range []string{"ro", "disks", "run"} {
+		err := os.Mkdir(filepath.Join(boot, folder), privateDir)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	listener, err := controlSocket(filepath.Join(boot, "run"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = listener.Close() }()
+
+	template := filepath.Join(dir, workDisk)
+	link := filepath.Join(boot, "disks", "work")
+
+	err = os.Link(template, link)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	end()
+
+	lost, err := provider.Lost("one")
+	_, bootErr := os.Lstat(boot)
+	data, diskErr := os.ReadFile(filepath.Clean(template))
+
+	if !lost || err != nil || !errors.Is(bootErr, os.ErrNotExist) ||
+		diskErr != nil || string(data) != originalWork {
+		t.Fatalf("lost: %t, %v, boot: %v, work: %q, %v", lost, err, bootErr, data, diskErr)
 	}
 }

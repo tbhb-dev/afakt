@@ -19,7 +19,7 @@ x-afakt-rules:
     reason: A typed fake documents the boundary, and a patched attribute hides it.
     verification:
       - method: test
-        program: //:hooks_test
+        program: //ci/run:hooks_test
         shows: With the settings of the root and of the `afakt_rules` module, the `ruff` rule `TID251` finds no `unittest.mock` and no `unittest.TestCase` without a `noqa` comment.
       - method: inspection
         shows: No test in `rules/python/`, where the settings don't ban the two, imports either of them, and no `noqa` comment lets one in anywhere else.

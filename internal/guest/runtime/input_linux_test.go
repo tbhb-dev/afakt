@@ -57,7 +57,7 @@ func (s *shim) CloseIO(_ context.Context, options ...client.IOCloserOpts) error 
 		return nil
 	}
 
-	return s.writer.Stdin.Close() //nolint:wrapcheck // The input ignores it.
+	return s.writer.Stdin.Close()
 }
 
 // copying closes done once cio's copy of the input has ended.

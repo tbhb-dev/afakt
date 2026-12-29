@@ -15,6 +15,20 @@ generated:
       at: "2026-12-24T08:13:19Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 23}
+x-afakt-relations:
+  describes:
+    - ../../../../../../systems/supervisor.yaml
+    - ../../../../../../requirements/standard-folders.yaml
+    - ../../../../../../requirements/supervisor/confined-reader.yaml
+    - ../../../../../../requirements/supervisor/control-socket-path.yaml
+    - ../../../../../../requirements/supervisor/create-keeps-running.yaml
+    - ../../../../../../requirements/supervisor/no-machine-left-behind.yaml
+    - ../../../../../../requirements/supervisor/repeated-connections.yaml
+    - ../../../../../../constraints/macos-disk-name.yaml
+    - ../../../../../../constraints/macos-disk-while-running.yaml
+    - ../../../../../../constraints/macos-unix-socket-path.yaml
+    - ../../../../../../constraints/macos-vm-entitlement.yaml
+    - ../../../../../../constraints/macos-vm-in-vm.yaml
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -146,7 +160,7 @@ The driver configures the framework with these parts:
 | Part | Class | Setting |
 | --- | --- | --- |
 | Boot loader | [`VZLinuxBootLoader`](https://developer.apple.com/documentation/virtualization/vzlinuxbootloader) | Kernel, `initrd`, and command line with `console=hvc0` |
-| Boot disks | [`VZVirtioBlockDeviceConfiguration`](https://developer.apple.com/documentation/virtualization/vzvirtioblockdeviceconfiguration) | One for each disk, with its identifier. The [synchronization mode](https://developer.apple.com/documentation/virtualization/vzdiskimagesynchronizationmode) is `full` (proposed), so that a flush in the guest gets to the drive |
+| Boot disks | [`VZVirtioBlockDeviceConfiguration`](https://developer.apple.com/documentation/virtualization/vzvirtioblockdeviceconfiguration) | One for each disk, with its identifier. The [synchronization mode](https://developer.apple.com/documentation/virtualization/vzdiskimagesynchronizationmode) is `full`, so that a flush in the guest gets to the drive. The [caching mode](https://developer.apple.com/documentation/virtualization/vzdiskimagecachingmode) is `cached`, because other modes damaged the guest's memory on an M1 Mac with macOS 27.2 |
 | Connection | [`VZVirtioSocketDevice`](https://developer.apple.com/documentation/virtualization/vzvirtiosocketdevice) | One |
 | Console (proposed) | `VZVirtioConsoleDeviceSerialPortConfiguration` | Output to a file with a size limit |
 | Random numbers | `VZVirtioEntropyDeviceConfiguration` | One |
@@ -236,7 +250,7 @@ The list is a proposal. If one check fails, this Mac can't run virtual machines.
 
 ## What it doesn't stop
 
-- **Other programs of the same user.** They can open the workload's folder and disks, because macOS separates accounts and not programs. [One person per account](../../security/assumptions/one-person-per-account.md) is an assumption of afakt.
+- **Other programs of the same user.** They can open the workload's folder and disks, because macOS separates accounts and not programs. The threat model assumes [trusted computers and accounts](../../security/assumptions/trusted-computers.md).
 - **A flaw in Apple's process or its sandbox.** afakt has no layer of its own around it.
 - **A change in macOS that nobody notices.** The tests reduce this risk and don't remove it.
 - **Load.** A compromised proxy can start threads, and a virtual machine can use its CPUs and fill its disks.

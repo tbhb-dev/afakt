@@ -34,6 +34,12 @@ def _repo_layout_test_impl(ctx):
             fail("allowed_subdirs names {}, which is not a scripts directory".format(dir))
         rules.extend(["subdir\t{}\t{}".format(dir, _name(n, "an allowed_subdirs entry")) for n in names])
 
+    for dir, names in ctx.attr.closed_dirs.items():
+        if dir != "." and dir not in top:
+            fail("closed_dirs names {}, which is not in top_level_dirs".format(dir))
+        rules.append("closed\t{}\t".format(dir))
+        rules.extend(["entry\t{}\t{}".format(dir, _name(n, "a closed_dirs entry")) for n in names])
+
     strip_prefix = ctx.attr.strip_prefix.strip("/")
     files = ctx.files.srcs
     manifest = ctx.actions.declare_file(ctx.label.name + ".manifest")
@@ -69,7 +75,10 @@ repo_layout_test = rule(
 
 Every top-level directory that holds a file in `srcs` must be named in
 `top_level_dirs`, so a new area of the repository arrives as a deliberate
-change. Top-level files are not checked.
+change. Top-level files are checked only if `closed_dirs` has the key `.`.
+
+A directory in `closed_dirs` holds nothing but the files and directories that
+its entry names. The key `.` is the root, and its entry names only files.
 
 Every file directly under a `scripts` directory must suit its kind. The one
 kind, `pep723`, is an extensionless uv script: its first line is
@@ -84,6 +93,7 @@ it, must have a `//go:build` line. Go leaves `testdata/` out, and so does this.
 the REPO.bazel ignores apply, but not .gitignore.""",
     attrs = SHELL_ATTRS | {
         "allowed_subdirs": attr.string_list_dict(doc = "Per scripts directory, the subdirectory names it may hold."),
+        "closed_dirs": attr.string_list_dict(doc = "Per top-level directory, or `.` for the root's files, the only names it may hold."),
         "scripts": attr.string_dict(doc = "Top-level directory to script kind; the kind is `pep723`."),
         "srcs": attr.label_list(allow_files = True, mandatory = True, doc = "Files to check, usually a `repo_files` target."),
         "strip_prefix": attr.string(doc = "Repository-relative directory to treat as the root."),

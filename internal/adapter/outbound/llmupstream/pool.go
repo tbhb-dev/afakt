@@ -13,7 +13,7 @@ import (
 	"os"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/domain/llm"
 )
 
 const idleTimeout = 30 * time.Second
@@ -30,7 +30,7 @@ func (c *countedConn) Write(data []byte) (int, error) {
 	n, err := c.Conn.Write(data)
 	c.written += int64(n)
 
-	return n, err //nolint:wrapcheck // A connection's errors pass unchanged.
+	return n, err
 }
 
 type connection struct {
@@ -64,7 +64,7 @@ type idleConn struct {
 
 // keep holds one idle connection per scope. A read while idle detects a peer
 // close or unsolicited data. No response bytes can be carried into a new request.
-func (c *Client) keep(scope port.ModelScope, conn *connection) {
+func (c *Client) keep(scope llm.ModelScope, conn *connection) {
 	expires := time.Now().Add(idleTimeout)
 
 	err := conn.raw.SetDeadline(expires)
@@ -109,7 +109,7 @@ func (c *Client) keep(scope port.ModelScope, conn *connection) {
 	}()
 }
 
-func (c *Client) take(ctx context.Context, scope port.ModelScope) *connection {
+func (c *Client) take(ctx context.Context, scope llm.ModelScope) *connection {
 	c.mu.Lock()
 	idle := c.idle[scope]
 	delete(c.idle, scope)
@@ -151,7 +151,7 @@ func (b *body) Read(data []byte) (int, error) {
 	n, err := b.Reader.Read(data)
 	b.whole = err == io.EOF
 
-	return n, err //nolint:wrapcheck // A reader's errors pass unchanged.
+	return n, err
 }
 
 func (b *body) Close() error {

@@ -80,7 +80,7 @@ On Windows, the system and user files are `%ProgramData%\afakt\config.toml` and 
 : A port to listen on, from 0 to 65535. With 0, the system picks a free port. The default is 8080 for the server and 8081 for the worker. If both run on one computer and listen on the same address, any other number here gives them the same port, and the second one can't start. Give one of them its own port with `--port` or `AFAKT_SERVER_PORT`.
 
 `temporal_address`, `temporal_namespace`
-: The Temporal service to use, and the namespace in it. The worker ignores both.
+: The Temporal service to use, and the namespace in it. A named worker requires both, and an unnamed worker ignores them.
 
 `postgres_url`
 : The PostgreSQL database to use. It can contain a password, but `AFAKT_POSTGRES_PASSWORD_FILE` keeps the password out of this file. The worker ignores this key.
@@ -98,7 +98,7 @@ On Windows, the system and user files are `%ProgramData%\afakt\config.toml` and 
 
 ## The server table
 
-The `[server]` table sets where the server listens.
+The `[server]` table sets where the server listens. With `web_origin`, the server also has a [web UI](#the-web-ui) on a listener of its own. The variables [`AFAKT_SERVER_API_ADDRESS` and `AFAKT_SERVER_UNAUTHENTICATED_BINDS`](afakt-server-start.1.md#environment) replace `api_address` and `unauthenticated_binds`.
 
 `api_address`
 : An IP address for the API, `127.0.0.1` by default.
@@ -107,7 +107,26 @@ The `[server]` table sets where the server listens.
 : An absolute path to a Unix socket that serves the same API, and the [routes for secrets and the server's status](afakt-server-start.1.md#description). On a Mac, the default is `~/Library/Application Support/dev.afakt/run/server.sock`, and [afakt-server-start(1)](afakt-server-start.1.md#files) says when there's none. On Linux and Windows, there's no socket without this key. The path can take at most 107 bytes on Linux and Windows, and 103 on a Mac. On Linux and a Mac, only your user can open the socket.
 
 `unauthenticated_binds`
-: The addresses that the server may listen on, since it has no sign-in. An entry is `loopback`, `unix`, `100.64.0.0/10`, an IP address, or `interface:NAME`. The first three are the default. Without `unix`, the server has no default socket and none for model requests, and it refuses to start if `socket` has a path. Whatever the list says, the server refuses a public address.
+: The addresses that the server may listen on, since it has no sign-in. An entry is `loopback`, `unix`, `100.64.0.0/10`, an IP address, or `interface:NAME`. The first three are the default. Without `unix`, the server has no default socket and none for model requests, and it refuses to start if `socket` has a path. Whatever the list says, the server refuses a public address. The list covers `web_addresses` too.
+
+`web_origin`
+: The address that people open for the web UI, such as `https://afakt.example.com` or `http://afakt.localhost:8082`. It has `http` or `https`, a host, and an optional port. A path, even only `/`, is an error. Write it as a browser does: in lowercase, and without port 80 for `http` or 443 for `https`. With `http`, use a name that ends in `localhost`. For any other name, browsers only send the header that the [web UI](#the-web-ui) needs over `https`. Without this key, which is the default, the server doesn't listen for a web UI.
+
+`web_addresses`
+: The IP addresses that the web UI listens on, `["127.0.0.1", "::1"]` by default. The server opens each of them or doesn't start.
+
+`web_port`
+: The port of those addresses, 8082 by default. It can differ from the port in `web_origin`, for example behind an ingress gateway.
+
+## The web UI
+
+The address shows afakt's web app, which has no screens yet. The app is inside `afakt-server`, so both always have the same version. There's no sign-in, so anyone who can reach the addresses can open it.
+
+`GET` gets the page at every path, except for the page's own files below `/assets/`. Browsers keep those for a year, because a new version of a file gets a new name. Any other method gets status 405. No route of the API answers here: every path below `/api/` gets status 404, and so does one below `/assets/` that isn't a file of the page.
+
+A request gets status 403 if its `Host` isn't the host and port of `web_origin`, or if it has an `Origin` other than `web_origin`. Below `/api/`, so does a request without `Sec-Fetch-Site: same-origin`. Such checks protect against other web pages in your browser. Since a program can send any header, only the listening address keeps programs out.
+
+A gateway in front has to pass `Host` on unchanged. The listener never reads `X-Forwarded-*` headers.
 
 ## Examples
 
@@ -118,6 +137,13 @@ port = 9090
 
 [server]
 socket = "/tmp/afakt.sock"
+```
+
+Serve the web UI at `http://afakt.localhost:8082` on this computer:
+
+```toml
+[server]
+web_origin = "http://afakt.localhost:8082"
 ```
 
 ## See also

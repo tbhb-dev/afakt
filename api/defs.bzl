@@ -11,6 +11,8 @@ _GENERATOR = "@com_github_oapi_codegen_oapi_codegen_v2//cmd/oapi-codegen"
 def api_types():
     """Writes gen/schema.json, gen/openapi.json and types.gen.go from the folder's *.json files.
 
+    gen/openapi.json also has the operations of paths/*.json, if the folder has any.
+
     `bazel run` on the folder's generate target copies them into the source tree.
     """
     folder = native.package_name().removeprefix("api/")
@@ -28,7 +30,10 @@ def api_types():
 
     native.genrule(
         name = "documents",
-        srcs = native.glob(["*.json"]) + [
+        srcs = native.glob(["*.json"]) + native.glob(
+            ["paths/*.json"],
+            allow_empty = True,
+        ) + [
             "//api:lint.json",
         ],
         outs = [
@@ -43,6 +48,8 @@ def api_types():
             "-openapi $(execpath gen/openapi.json)",
         ]),
         tools = [_APIGEN],
+        # A test of the server compares gen/openapi.json with its answers.
+        visibility = ["//:__subpackages__"],
     )
 
     native.genrule(

@@ -18,19 +18,55 @@ import (
 
 var errRelationName = errors.New("the schemas declare a relation with the name of a filter")
 
-// Input holds the files to search and the filters they have to match.
+// Input holds the files to search.
 type Input struct {
-	Corpus    *kb.Corpus // Without it, Run checks only what the content of files can't change.
-	Filters   []string   // Each is NAME:VALUE.
-	Relations []string   // The names that the schemas declare, each once.
-	// Path turns an argument into a repository path.
-	Path      func(argument string) (string, error)
-	HasFolder func(path string) bool
+	Corpus    *kb.Corpus
+	Relations []string              // The names that the schemas declare, each once.
 	Texts     map[string][]kb.Piece // By type. A text stands in for a missing title or description.
 }
 
+// Query collects the filters that a file has to match.
+type Query struct {
+	input   Input
+	known   map[string]kind
+	seen    map[string]bool
+	ruleID  string // The value of the id filter.
+	filters []filter
+}
+
+// Filter is an argument whose name and form are right.
+type Filter struct {
+	Path string // The path that Add needs a Place for, as typed. Empty if it needs none.
+
+	name, text, value string
+	kind              kind
+}
+
+// Place says what the path of a filter means in the repository.
+type Place struct {
+	Path   string
+	Folder bool  // A folder has this path.
+	Err    error // Why the argument has no path in the repository.
+}
+
 // Result describes a file that matches every filter.
-type Result struct{ ID, Path, Type, Status, Title, Description string }
+type Result struct {
+	ID          string `json:"id"`
+	Path        string `json:"path"`
+	Type        string `json:"type"`
+	Status      string `json:"status"`
+	Title       string `json:"title"`
+	Description string `json:"description"`
+	Rule        *Rule  `json:"rule,omitempty"` // The rule that the id filter found the file by.
+}
+
+// Rule is one rule of the file of a topic.
+type Rule struct {
+	ID    string `json:"id"`
+	State string `json:"state"`           // "active" or "retired".
+	Level string `json:"level,omitempty"` // Only an active rule has a level and a text.
+	Text  string `json:"text,omitempty"`
+}
 
 // Answer lists the matching files and what the search couldn't cover.
 type Answer struct {
@@ -49,9 +85,10 @@ type (
 	matcher func(*kb.Page) bool
 	// kind describes the filters that share a name.
 	kind struct {
-		once  bool // A file has only one such value.
-		quiet bool // Unmatched never names it.
-		parse func(value string) (matcher, error)
+		once  bool                    // A file has only one such value.
+		quiet bool                    // Unmatched never names it.
+		place func(value string) bool // Whether the value is a path.
+		parse func(value string, place Place) (matcher, error)
 	}
 	filter struct {
 		text    string
@@ -60,20 +97,31 @@ type (
 	}
 )
 
+// NewQuery returns a query without filters, which every readable file matches.
+func NewQuery(input Input) (*Query, error) {
+	known, err := input.kinds()
+	if err != nil {
+		return nil, err
+	}
+
+	return &Query{
+		input: input, known: known, seen: make(map[string]bool), ruleID: "", filters: nil,
+	}, nil
+}
+
 // kinds lists the filters by name. Each relation that the schemas declare or a
 // file uses is one. A file's relation can't replace a fixed filter, and a declared
 // one with such a name is a mistake in the schemas.
 func (input Input) kinds() (map[string]kind, error) {
 	known := map[string]kind{
-		"id":     {once: true, quiet: false, parse: equals((*kb.Page).ID)},
-		"type":   {once: true, quiet: false, parse: equals((*kb.Page).Type)},
-		"status": {once: true, quiet: false, parse: equals((*kb.Page).Status)},
-		"tag": {once: false, quiet: false, parse: func(value string) (matcher, error) {
-			return func(page *kb.Page) bool { return slices.Contains(page.Tags(), value) }, nil
-		}},
-		"folder": {once: false, quiet: false, parse: input.folder},
+		"id":     {once: true, quiet: false, place: never, parse: id},
+		"type":   field((*kb.Page).Type),
+		"status": field((*kb.Page).Status),
+		"tag":    {once: false, quiet: false, place: never, parse: tag},
+		"folder": {once: false, quiet: false, place: always, parse: folder},
+		"code":   {once: false, quiet: false, place: always, parse: code},
 		// Without a match, every file has the key, and that's no typing mistake.
-		"without": {once: false, quiet: true, parse: input.without},
+		"without": {once: false, quiet: true, place: never, parse: input.without},
 	}
 
 	for _, name := range input.Relations {
@@ -81,13 +129,13 @@ func (input Input) kinds() (map[string]kind, error) {
 			return nil, fmt.Errorf("%w: %s", errRelationName, name)
 		}
 
-		known[name] = kind{once: false, quiet: false, parse: input.relation(name)}
+		known[name] = input.relation(name)
 	}
 
 	for _, page := range input.readable() {
 		for name := range page.Relations() {
 			if _, ok := known[name]; !ok {
-				known[name] = kind{once: false, quiet: false, parse: input.relation(name)}
+				known[name] = input.relation(name)
 			}
 		}
 	}
@@ -95,40 +143,97 @@ func (input Input) kinds() (map[string]kind, error) {
 	return known, nil
 }
 
-// readable lists the files that filters can match, and none without a corpus.
-func (input Input) readable() []*kb.Page {
-	if input.Corpus == nil {
-		return nil
-	}
+func always(string) bool { return true }
 
+func never(string) bool { return false }
+
+// readable lists the files that filters can match.
+func (input Input) readable() []*kb.Page {
 	return slices.DeleteFunc(slices.Clone(input.Corpus.Pages), func(page *kb.Page) bool {
 		return page.Unreadable != ""
 	})
 }
 
-func equals(field func(*kb.Page) string) func(string) (matcher, error) {
-	return func(value string) (matcher, error) {
-		return func(page *kb.Page) bool { return field(page) == value }, nil
+func field(value func(*kb.Page) string) kind {
+	parse := func(want string, _ Place) (matcher, error) {
+		return func(page *kb.Page) bool { return value(page) == want }, nil
 	}
+
+	return kind{once: true, quiet: false, place: never, parse: parse}
 }
 
-func (input Input) folder(value string) (matcher, error) {
-	folder, err := input.Path(value)
-	if err != nil {
-		return nil, usage("folder: %v", err)
+// frontMatter matches the files with this value in the field at key, at any depth.
+func (input Input) frontMatter(key string) kind {
+	parse := func(want string, _ Place) (matcher, error) {
+		known := slices.ContainsFunc(input.readable(), func(page *kb.Page) bool {
+			return len(page.Values(key)) > 0
+		})
+		if !known {
+			return nil, usage("no file has a value to compare in the field %q", key)
+		}
+
+		return func(page *kb.Page) bool { return slices.Contains(page.Values(key), want) }, nil
 	}
 
-	if !input.HasFolder(folder) {
-		return nil, usage("folder: no folder has the path %s", folder)
+	return kind{once: false, quiet: false, place: never, parse: parse}
+}
+
+// id matches a file by its own permanent ID, or by the ID of one of its rules.
+func id(want string, _ Place) (matcher, error) {
+	return func(page *kb.Page) bool { return page.ID() == want || rule(page, want) != nil }, nil
+}
+
+func rule(page *kb.Page, want string) *Rule {
+	for _, found := range page.Rules() {
+		if found.ID != want {
+			continue
+		}
+
+		state := "active"
+		if found.Retired {
+			state = "retired"
+		}
+
+		return &Rule{ID: want, State: state, Level: found.Level, Text: found.Text}
+	}
+
+	return nil
+}
+
+func tag(value string, _ Place) (matcher, error) {
+	return func(page *kb.Page) bool { return slices.Contains(page.Tags(), value) }, nil
+}
+
+func folder(_ string, place Place) (matcher, error) {
+	if place.Err != nil {
+		return nil, usage("folder: %v", place.Err)
+	}
+
+	if !place.Folder {
+		return nil, usage("folder: no folder has the path %s", place.Path)
 	}
 
 	return func(page *kb.Page) bool {
-		return folder == "." || strings.HasPrefix(page.Path, folder+"/")
+		return place.Path == "." || strings.HasPrefix(page.Path, place.Path+"/")
 	}, nil
 }
 
-func (input Input) without(key string) (matcher, error) {
-	known := input.Corpus == nil
+// code matches the files that name the code at a path, which needn't exist yet.
+func code(_ string, place Place) (matcher, error) {
+	if place.Err != nil {
+		return nil, usage("code: %v", place.Err)
+	}
+
+	return func(page *kb.Page) bool {
+		key, _ := page.CodeKey(place.Path)
+
+		return key != ""
+	}, nil
+}
+
+func (input Input) without(key string, _ Place) (matcher, error) {
+	known := false
+
 	for _, page := range input.readable() {
 		_, has := page.Data[key]
 		known = known || has
@@ -154,9 +259,15 @@ func (input Input) without(key string) (matcher, error) {
 	}, nil
 }
 
-func (input Input) relation(name string) func(string) (matcher, error) {
-	return func(value string) (matcher, error) {
-		targets, err := input.targets(name, value)
+// relation matches the files with this relation to what its value names: a web
+// address, every file with this ID, a file, or the index.md of a folder.
+func (input Input) relation(name string) kind {
+	readable := kb.Corpus{Pages: input.readable(), SitePages: nil, Files: nil}
+	place := func(value string) bool {
+		return !strings.HasPrefix(value, "https://") && len(readable.WithID(value)) == 0
+	}
+	parse := func(value string, place Place) (matcher, error) {
+		targets, err := targets(readable, name, value, place)
 		if err != nil {
 			return nil, err
 		}
@@ -167,16 +278,15 @@ func (input Input) relation(name string) func(string) (matcher, error) {
 			})
 		}, nil
 	}
+
+	return kind{once: false, quiet: false, place: place, parse: parse}
 }
 
-// targets finds what a relation's value names: a web address, every file with
-// this ID, a file, or the index.md of a folder.
-func (input Input) targets(name, value string) ([]string, error) {
+func targets(readable kb.Corpus, name, value string, place Place) ([]string, error) {
 	if strings.HasPrefix(value, "https://") {
 		return []string{value}, nil
 	}
 
-	readable := kb.Corpus{Pages: input.readable(), SitePages: nil}
 	if pages := readable.WithID(value); len(pages) > 0 {
 		targets := make([]string, 0, len(pages))
 		for _, page := range pages {
@@ -186,40 +296,104 @@ func (input Input) targets(name, value string) ([]string, error) {
 		return targets, nil
 	}
 
-	resolved, err := input.Path(value)
-	if err != nil {
-		return nil, usage("%s: %v", name, err)
+	if place.Err != nil {
+		return nil, usage("%s: %v", name, place.Err)
 	}
 
-	for _, target := range []string{resolved, path.Join(resolved, "index.md")} {
+	for _, target := range []string{place.Path, path.Join(place.Path, "index.md")} {
 		if readable.At(target) != nil {
 			return []string{target}, nil
 		}
 	}
 
 	return nil, usage("%s: no readable page or record has the ID %q or the path %s",
-		name, value, resolved)
+		name, value, place.Path)
+}
+
+// Parse reads an argument of the form NAME:VALUE. One that can't be used is a
+// *UsageError.
+func (q *Query) Parse(text string) (Filter, error) {
+	var none Filter
+
+	name, value, _ := strings.Cut(text, ":")
+	if name == "" || value == "" {
+		return none, usage("%q isn't a filter. Write NAME:VALUE, such as tag:docs", text)
+	}
+
+	kind, known := q.known[name]
+	// No relation has such a name, because the schemas allow no dot in one.
+	if key, isField := strings.CutPrefix(name, "field."); isField {
+		kind, known = q.input.frontMatter(key), true
+	}
+
+	if !known {
+		names := strings.Join(slices.Sorted(maps.Keys(q.known)), ", ")
+
+		return none, usage("unknown filter %q. Filters: %s", name, names)
+	}
+
+	if kind.once && q.seen[name] {
+		return none, usage("%s can be given only once, because a file has one", name)
+	}
+
+	q.seen[name] = true
+
+	filter := Filter{Path: "", name: name, text: text, value: value, kind: kind}
+	if kind.place(value) {
+		filter.Path = value
+	}
+
+	return filter, nil
+}
+
+// Add makes the query match only files that also match the filter. A place that
+// the filter can't use is a *UsageError.
+func (q *Query) Add(parsed Filter, place Place) error {
+	matches, err := parsed.kind.parse(parsed.value, place)
+	if err != nil {
+		return err
+	}
+
+	if parsed.name == "id" {
+		q.ruleID = parsed.value
+	}
+
+	q.filters = append(q.filters, filter{
+		text: parsed.text, quiet: parsed.kind.quiet, matches: matches,
+	})
+
+	return nil
 }
 
 // Run finds the readable files that match every filter.
-// A filter that can't be used is a *UsageError.
-func Run(input Input) (Answer, error) {
-	var answer Answer
-
-	known, err := input.kinds()
-	if err != nil {
-		return answer, err
+func (q *Query) Run() Answer {
+	pages, answer, found := q.run()
+	for _, page := range pages {
+		item := result(page, q.input.Texts[page.Type()])
+		item.Rule = rule(page, q.ruleID)
+		answer.Results = append(answer.Results, item)
 	}
 
-	filters, err := input.parse(known)
-	if err != nil || input.Corpus == nil {
-		return answer, err
+	if len(pages) == 0 {
+		answer.Unmatched = unmatched(q.filters, found)
 	}
 
-	pages := slices.SortedFunc(slices.Values(input.Corpus.Pages), func(a, b *kb.Page) int {
+	return answer
+}
+
+// run selects the readable files that match every filter, in the order of their
+// paths. The answer counts the files that it read, and has no results yet. The last
+// result says whether each filter matches any file.
+func (q *Query) run() ([]*kb.Page, Answer, []bool) {
+	var (
+		selected []*kb.Page
+		answer   Answer
+	)
+
+	pages := slices.SortedFunc(slices.Values(q.input.Corpus.Pages), func(a, b *kb.Page) int {
 		return cmp.Compare(a.Path, b.Path)
 	})
-	found := make([]bool, len(filters)) // Whether each filter matches any file.
+	found := make([]bool, len(q.filters))
 
 	for _, page := range pages {
 		if page.Unreadable != "" {
@@ -230,54 +404,12 @@ func Run(input Input) (Answer, error) {
 
 		answer.Read++
 
-		if matchesAll(page, filters, found) {
-			answer.Results = append(answer.Results, result(page, input.Texts[page.Type()]))
+		if matchesAll(page, q.filters, found) {
+			selected = append(selected, page)
 		}
 	}
 
-	if len(answer.Results) == 0 {
-		answer.Unmatched = unmatched(filters, found)
-	}
-
-	return answer, nil
-}
-
-func (input Input) parse(known map[string]kind) ([]filter, error) {
-	seen := make(map[string]bool)
-	filters := make([]filter, 0, len(input.Filters))
-
-	for _, text := range input.Filters {
-		name, value, _ := strings.Cut(text, ":")
-		if name == "" || value == "" {
-			return nil, usage("%q isn't a filter. Write NAME:VALUE, such as tag:docs", text)
-		}
-
-		kind, ok := known[name]
-		if !ok && input.Corpus == nil {
-			continue // Perhaps a file uses a relation with this name.
-		}
-
-		if !ok {
-			names := strings.Join(slices.Sorted(maps.Keys(known)), ", ")
-
-			return nil, usage("unknown filter %q. Filters: %s", name, names)
-		}
-
-		if kind.once && seen[name] {
-			return nil, usage("%s can be given only once, because a file has one", name)
-		}
-
-		seen[name] = true
-
-		matches, err := kind.parse(value)
-		if err != nil {
-			return nil, err
-		}
-
-		filters = append(filters, filter{text: text, quiet: kind.quiet, matches: matches})
-	}
-
-	return filters, nil
+	return selected, answer, found
 }
 
 func usage(format string, args ...any) error {
@@ -326,5 +458,6 @@ func result(page *kb.Page, pieces []kb.Piece) Result {
 		Status:      page.Status(),
 		Title:       cmp.Or(page.Title(), text, page.Path),
 		Description: description,
+		Rule:        nil,
 	}
 }

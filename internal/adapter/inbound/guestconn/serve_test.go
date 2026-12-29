@@ -85,7 +85,7 @@ func (g gated) Read(data []byte) (int, error) {
 		<-*gate
 	}
 
-	return count, err //nolint:wrapcheck // as it is
+	return count, err
 }
 
 func start(t *testing.T) *workload {
@@ -111,7 +111,7 @@ func startOn(t *testing.T, listener *memory) *workload {
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan error)
 	config := guestconn.Config{
-		Dial: machine.connectTo, Ended: func(e error) { machine.ended <- e },
+		Dial: machine, Ended: func(e error) { machine.ended <- e },
 		Ready:  func(control *guestconn.Control) { machine.control <- control },
 		Exited: func(params guestv1.ContainerExitedParams) { machine.exited <- params },
 	}

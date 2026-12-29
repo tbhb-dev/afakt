@@ -28,21 +28,15 @@ concurrency:
 
 jobs:
   build:
-    name: Build ${{ matrix.site }}
+    name: Build the previews
     # A fork that enables Actions gets this workflow too, and nothing to deploy to.
     if: >-
       github.repository == 'tbhb-dev/afakt' && (github.event_name == 'push' ||
       github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-26.04
     timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - site: storybook
-            target: //design:storybook_dist
-          - site: docs
-            target: //docs:dist
+    env:
+      SITES: storybook=//design:storybook_dist docs=//docs:dist
     steps:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -51,60 +45,75 @@ jobs:
           fetch-depth: 0
       - name: Set up Bazel
         uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab  # 0.19.2
-      - name: Decide whether the change reaches ${{ matrix.site }}
+      - name: Decide which sites the change reaches
         id: affected
         env:
           EVENT: ${{ github.event_name }}
-          TARGET: ${{ matrix.target }}
         run: |
           if [[ $EVENT == push ]] && git merge-tree --write-tree origin/main HEAD >/dev/null; then
-            echo "::notice::no conflict with main; the pull request's own run builds the preview"
-            echo "affected=false" | tee -a "$GITHUB_OUTPUT"
+            echo "::notice::no conflict with main; the pull request's own run builds the previews"
             exit 0
           fi
           # Compare with where the branch left main, or with the main in a pull
           # request's merge commit, so main's own changes don't count. This needs
           # no trial merge, so a conflict doesn't matter.
           BASE_SHA=$(git merge-base origin/main HEAD)
-          # The site's own sources and BUILD files count, and so do the
-          # toolchain, the lockfile and the preview setup.
-          affected=false
           git diff --name-only "$BASE_SHA" HEAD >"$RUNNER_TEMP/changed"
-          # A failed query can't rule the site out.
-          # shellcheck disable=SC2016 # $d is a Bazel query variable.
-          bazel query --config=ci --output=label \
-            "let d = deps($TARGET) in kind(\"source file\", \$d) + buildfiles(\$d)" \
-            >"$RUNNER_TEMP/sources" || affected=true
-          sed -n '\|^//|{s|^//||; s|^:||; s|:|/|; p;}' "$RUNNER_TEMP/sources" >"$RUNNER_TEMP/paths"
-          if grep -Fxqf "$RUNNER_TEMP/paths" "$RUNNER_TEMP/changed" ||
-            ! git diff --quiet "$BASE_SHA" HEAD -- .github/previews .github/workflows/previews-build.yml \
-              MODULE.bazel .bazelrc .bazelversion pnpm-lock.yaml; then
-            affected=true
-          fi
-          echo "affected=$affected" | tee -a "$GITHUB_OUTPUT"
-      - name: Build ${{ matrix.site }}
-        if: steps.affected.outputs.affected == 'true'
+          picked=()
+          for site in $SITES; do
+            # The site's own sources and BUILD files count, and so do the
+            # toolchain, the lockfile and the preview setup.
+            affected=false
+            # A failed query can't rule the site out.
+            # shellcheck disable=SC2016 # $d is a Bazel query variable.
+            bazel query --config=ci --output=label \
+              "let d = deps(${site#*=}) in kind(\"source file\", \$d) + buildfiles(\$d)" \
+              >"$RUNNER_TEMP/sources" || affected=true
+            sed -n '\|^//|{s|^//||; s|^:||; s|:|/|; p;}' "$RUNNER_TEMP/sources" >"$RUNNER_TEMP/paths"
+            if grep -Fxqf "$RUNNER_TEMP/paths" "$RUNNER_TEMP/changed" ||
+              ! git diff --quiet "$BASE_SHA" HEAD -- ci/previews .github/workflows/previews-build.yml \
+                MODULE.bazel .bazelrc .bazelversion pnpm-lock.yaml; then
+              affected=true
+            fi
+            [[ $affected == false ]] || picked+=("$site")
+          done
+          echo "sites=${picked[*]}" | tee -a "$GITHUB_OUTPUT"
+      - name: Build the sites
+        if: steps.affected.outputs.sites
         env:
-          SITE: ${{ matrix.site }}
-          TARGET: ${{ matrix.target }}
+          PICKED: ${{ steps.affected.outputs.sites }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
-          [[ $SITE != docs ]] || node docs/page-dates.mjs
-          [[ $SITE != docs ]] || node docs/rule-changes.mjs
-          # CI downloads no outputs by default (--remote_download_outputs=minimal); fetch the site.
-          bazel build --config=ci --remote_download_outputs=toplevel "$TARGET"
+          read -ra sites <<<"$PICKED"
+          if [[ $PICKED == *docs=* ]]; then
+            node docs/page-dates.mjs
+            node docs/rule-changes.mjs
+          fi
+          # CI downloads no outputs by default (--remote_download_outputs=minimal); fetch the sites.
+          bazel build --config=ci --remote_download_outputs=toplevel "${sites[@]#*=}"
           root=$(bazel info --config=ci execution_root)
-          bazel cquery --config=ci --output=files "$TARGET" >"$RUNNER_TEMP/files"
-          out="$root/$(head -1 "$RUNNER_TEMP/files")"
-          cp -RL "$out" "$RUNNER_TEMP/$SITE"
-          chmod -R u+w "$RUNNER_TEMP/$SITE"
-          [[ -f $RUNNER_TEMP/$SITE/index.html ]] || { echo "$TARGET has no index.html" >&2; exit 1; }
-          printf '%s\n' "$HEAD_SHA" >"$RUNNER_TEMP/$SITE/_sha"
-      - name: Upload ${{ matrix.site }}
-        if: steps.affected.outputs.affected == 'true'
+          for site in "${sites[@]}"; do
+            target=${site#*=} out=$RUNNER_TEMP/${site%%=*}
+            bazel cquery --config=ci --output=files "$target" >"$RUNNER_TEMP/files"
+            read -r built <"$RUNNER_TEMP/files"
+            cp -RL "$root/$built" "$out"
+            chmod -R u+w "$out"
+            [[ -f $out/index.html ]] || { echo "$target has no index.html" >&2; exit 1; }
+            printf '%s\n' "$HEAD_SHA" >"$out/_sha"
+          done
+      - name: Upload the storybook
+        if: contains(steps.affected.outputs.sites, 'storybook=')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
-          name: preview-${{ matrix.site }}
-          path: ${{ runner.temp }}/${{ matrix.site }}
+          name: preview-storybook
+          path: ${{ runner.temp }}/storybook
+          retention-days: 3
+          if-no-files-found: error
+      - name: Upload the docs
+        if: contains(steps.affected.outputs.sites, 'docs=')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: preview-docs
+          path: ${{ runner.temp }}/docs
           retention-days: 3
           if-no-files-found: error

@@ -5,7 +5,7 @@ tags:
 x-afakt-id: 01maksqytjf42va4s2n8vwvcwb
 x-afakt-requirement-status: draft
 x-afakt-ears:
-  if: a workload hasn't answered for more than 30 seconds while the computer was awake
+  if: a workload has had no connection to its supervisor for more than 30 seconds while the computer was awake
   system: supervisor
   shall: end the workload as `lost` and keep its files
 x-afakt-reason: Nobody can reach such a workload or stop its commands, and it still uses memory.
@@ -14,6 +14,10 @@ x-afakt-relations:
     - "../../needs/stop-anything.yaml"
     - "../../needs/desktop-and-commodity-compute.yaml"
 x-afakt-verification:
+  quiet-command:
+    method: test
+    level: part
+    shows: A command prints nothing for ten minutes. The workload and the command still run.
   frozen-guest:
     method: test
     level: whole

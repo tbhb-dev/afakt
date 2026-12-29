@@ -9,8 +9,8 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/app/secrets"
+	"go.tbhb.dev/afakt/internal/domain/llm"
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 )
 
@@ -27,7 +27,7 @@ type Credential struct {
 }
 
 // credentialOf reads the credential from the secret value of the profile. For Codex,
-// the value is the file auth.json, for agy it's antigravity-oauth-token, and for every
+// the value is the file auth.json, for agy it's antigravity-oauth-token-unified, and for every
 // other provider, it's the token.
 func credentialOf(profile llmprofile.Ref, value string) (Credential, error) {
 	if profile.Provider == llmprofile.Agy {
@@ -38,12 +38,12 @@ func credentialOf(profile llmprofile.Ref, value string) (Credential, error) {
 		return Credential{Token: value, AccountID: "", ExpiresAt: time.Time{}}, nil
 	}
 
-	token, account, _, err := secret.ParseCodexLogin([]byte(value))
+	token, account, end, err := secret.ParseCodexLogin([]byte(value))
 	if err != nil {
 		return Credential{}, unresolved(profile, secrets.ErrUnusable)
 	}
 
-	return Credential{Token: token, AccountID: account, ExpiresAt: time.Time{}}, nil
+	return Credential{Token: token, AccountID: account, ExpiresAt: end}, nil
 }
 
 // credential returns what reads the request's credential from its secret value.
@@ -74,13 +74,13 @@ func (w *callerWriter) credential(
 
 // setAccount gives every account line the value account, so that none of the guest's
 // goes with the token. Without such a line, it adds one.
-func setAccount(header []port.HeaderField, account string) []port.HeaderField {
-	isAccount := func(field port.HeaderField) bool {
+func setAccount(header []llm.HeaderField, account string) []llm.HeaderField {
+	isAccount := func(field llm.HeaderField) bool {
 		return strings.EqualFold(field.Name, accountField)
 	}
 
 	if !slices.ContainsFunc(header, isAccount) {
-		return append(header, port.HeaderField{Name: accountField, Value: account})
+		return append(header, llm.HeaderField{Name: accountField, Value: account})
 	}
 
 	for index, field := range header {

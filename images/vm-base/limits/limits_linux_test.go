@@ -58,7 +58,7 @@ func dial(network, address string) error {
 		return err //nolint:wrapcheck // The caller looks at the number alone.
 	}
 
-	return conn.Close() //nolint:wrapcheck // As above.
+	return conn.Close()
 }
 
 func listen(network, address string) error {
@@ -67,13 +67,13 @@ func listen(network, address string) error {
 	if strings.HasPrefix(network, "udp") {
 		_, err := config.ListenPacket(context.Background(), network, address)
 
-		return err //nolint:wrapcheck // As above.
+		return err
 	}
 
 	// The probe ends at once, which closes it.
 	_, err := config.Listen(context.Background(), network, address)
 
-	return err //nolint:wrapcheck // As above.
+	return err
 }
 
 // sendTo sends without connecting first, from a port that the kernel picks.
@@ -97,7 +97,7 @@ func sendTo(address string) error {
 func ownSocket(path string) error {
 	made, err := new(net.ListenConfig).Listen(context.Background(), "unix", path)
 	if err != nil {
-		return err //nolint:wrapcheck // As above.
+		return err
 	}
 
 	return errors.Join(dial("unix", path), made.Close())

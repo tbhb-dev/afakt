@@ -13,7 +13,6 @@ import (
 	"go.tbhb.dev/afakt/internal/app/llmprofiles"
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 )
 
@@ -78,8 +77,8 @@ func (g *Gateway) Serve(
 				return "", unresolved(ref, err)
 			}
 
-			if ref.Provider == llmprofile.Agy && g.renewer != nil {
-				resolved, err = g.renewAgy(ctx, out, resolved)
+			if g.renewer != nil {
+				resolved, err = g.renew(ctx, out, resolved)
 				if err != nil {
 					return "", err
 				}
@@ -141,12 +140,12 @@ var failures = []failure{ //nolint:gochecknoglobals // The table of refusals.
 	{secrets.ErrUnusable, forbidden, "secret-needs-rotation", "its secret is broken"},
 	{llmprofile.ErrSecretMissing, forbidden, "secret-missing", "its secret has no stored value"},
 	{secrets.ErrAuditUnavailable, down, "audit-unavailable", "the audit log can't be written"},
-	{port.ErrDatabaseUnavailable, down, "database-unavailable", "afakt can't read its database"},
-	{port.ErrSecretStoreLocked, down, "secret-store-locked", "the secret store is locked"},
+	{secret.ErrDatabaseUnavailable, down, "database-unavailable", "afakt can't read its database"},
+	{secret.ErrSecretStoreLocked, down, "secret-store-locked", "the secret store is locked"},
 	{
-		port.ErrSecretStoreUnanswered, down, "secret-store-unanswered", "the keychain didn't " +
+		secret.ErrSecretStoreUnanswered, down, "secret-store-unanswered", "the keychain didn't " +
 			"answer in time. If the Mac shows a window about afakt, a person has to choose " +
 			"Always Allow there",
 	},
-	{port.ErrSecretStoreDenied, down, "secret-store-denied", "the secret store refused access"},
+	{secret.ErrSecretStoreDenied, down, "secret-store-denied", "the secret store refused access"},
 }

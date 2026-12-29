@@ -14,7 +14,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 
@@ -274,7 +273,7 @@ func TestLaunchd(t *testing.T) {
 		t.Error(err)
 	}
 
-	expectSignal(t, driver, name, process(t, driver, name, old))
+	expectDumpRequest(t, driver, name, process(t, driver, name, old))
 
 	err = driver.Disable(t.Context(), name)
 	if err != nil {
@@ -326,39 +325,39 @@ func process(t *testing.T, driver service.Driver, name string, old int) int {
 	}
 }
 
-// expectSignal ends the job's process with a signal. Any other process gets none: this test
-// stands for one that isn't the job's, and it would end.
-func expectSignal(t *testing.T, driver service.Driver, name string, pid int) {
+// expectDumpRequest ends the job's process, because a shell knows no dump. Any other process
+// gets no request: this test stands for one that isn't the job's, and it would end.
+func expectDumpRequest(t *testing.T, driver service.Driver, name string, pid int) {
 	t.Helper()
 
 	start := time.Now()
-	other := driver.Signal(t.Context(), name, os.Getpid(), syscall.SIGHUP)
-	err := driver.Signal(t.Context(), name, pid, syscall.SIGHUP)
+	other := driver.RequestDump(t.Context(), name, os.Getpid())
+	err := driver.RequestDump(t.Context(), name, pid)
 
 	// For a moment, launchd's own program has the process, and that starts as root.
 	for errors.Is(err, os.ErrPermission) && time.Since(start) < patience {
 		// ast-grep-ignore: go-testing-024 -- launchd doesn't say when the job has it.
 		time.Sleep(100 * time.Millisecond)
 
-		err = driver.Signal(t.Context(), name, pid, syscall.SIGHUP)
+		err = driver.RequestDump(t.Context(), name, pid)
 	}
 
 	if err != nil || other == nil {
-		t.Fatalf("a signal to the job: %v, and to another process: %v", err, other)
+		t.Fatalf("a request to the job: %v, and to another process: %v", err, other)
 	}
 
 	for pid != 0 {
 		pid, err = driver.Process(t.Context(), name)
 		if err != nil || time.Since(start) > patience {
-			t.Fatalf("after the signal: process %d, %v", pid, err)
+			t.Fatalf("after the request: process %d, %v", pid, err)
 		}
 
 		// ast-grep-ignore: go-testing-024 -- launchd doesn't say when a process ends.
 		time.Sleep(100 * time.Millisecond)
 	}
 
-	if driver.Signal(t.Context(), name, pid, syscall.SIGHUP) == nil {
-		t.Error("a job without a process got a signal")
+	if driver.RequestDump(t.Context(), name, pid) == nil {
+		t.Error("a job without a process got a request")
 	}
 }
 

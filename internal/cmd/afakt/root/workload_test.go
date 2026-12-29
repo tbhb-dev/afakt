@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"io"
 	"net/netip"
-	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -42,6 +41,7 @@ type localWorkloads struct {
 
 	profile      string
 	allowPrivate []netip.AddrPort
+	disks        workload.DiskSizes
 	listed       []workload.Local
 	viewed       map[string]workload.LocalView
 }
@@ -52,6 +52,7 @@ func (local *localWorkloads) Create(
 	local.calls++
 	local.id, local.image, local.repo, local.args = exampleID, opts.Image, opts.Repository, command
 	local.profile, local.allowPrivate = opts.LLMProfile, opts.AllowPrivate
+	local.disks = opts.Disks
 
 	if opts.Repository != "" {
 		_, _ = fmt.Fprintln(stderr, "copying")
@@ -87,7 +88,7 @@ func (local *localWorkloads) Shell(
 	context.Context,
 	string,
 	string,
-	*os.File,
+	io.Reader,
 	io.Writer,
 	io.Writer,
 ) (int, error) {
@@ -142,7 +143,7 @@ func TestWorkloadProfileOutput(t *testing.T) {
 			deps.LocalWorkloads, deps.Server = local, server
 			deps.Stdout, deps.Stderr, deps.LookupEnv = &out, &diag, lookup(nil)
 
-			code := root.Execute(ctx, root.NewCmdRoot(deps), args)
+			code := root.Execute(ctx, deps, args)
 			if code != 0 || diag.Len() != 0 || len(server.asked) != 0 ||
 				strings.Contains(
 					out.String(),
@@ -455,7 +456,7 @@ func (test localWorkloadCase) check(t *testing.T) {
 	deps.LocalWorkloads, deps.Stdout, deps.Stderr = &local, &stdout, &stderr
 
 	args := append([]string{workloadCommand}, test.args...)
-	code := root.Execute(t.Context(), root.NewCmdRoot(deps), args)
+	code := root.Execute(t.Context(), deps, args)
 
 	if code != test.code || local.id != test.id {
 		t.Fatalf("status %d, ID %q", code, local.id)
@@ -503,11 +504,33 @@ func TestAllowPrivateCommand(t *testing.T) {
 		var deps factory.Factory
 
 		deps.LocalWorkloads, deps.Stdout, deps.Stderr = &local, &stdout, &stderr
-		code := root.Execute(t.Context(), root.NewCmdRoot(deps), strings.Fields(test.args))
+		code := root.Execute(t.Context(), deps, strings.Fields(test.args))
 
 		if code != test.code || !slices.Equal(local.allowPrivate, test.want) {
 			t.Errorf("%s: status %d, got %v, want %v, stderr %q",
 				test.args, code, local.allowPrivate, test.want, stderr.String())
+		}
+	}
+}
+
+func TestDiskCommand(t *testing.T) {
+	t.Parallel()
+
+	for args, want := range map[string]workload.DiskSizes{
+		"workload create --local":                        workload.DefaultDiskSizes(),
+		"workload create --local --disk workspace=33GiB": {Workspace: 64 << 30, Scratch: 64 << 30},
+	} {
+		var (
+			local localWorkloads
+			errs  strings.Builder
+			deps  factory.Factory
+		)
+
+		deps.LocalWorkloads, deps.Stdout, deps.Stderr = &local, io.Discard, &errs
+
+		code := root.Execute(t.Context(), deps, strings.Fields(args))
+		if code != 0 || local.disks != want {
+			t.Errorf("%s: status %d, got %+v, stderr %q", args, code, local.disks, &errs)
 		}
 	}
 }
@@ -661,7 +684,7 @@ func runWorkload(ctx context.Context, args ...string) (int, string, string, int)
 
 	deps.LocalWorkloads, deps.Stdout, deps.Stderr = &local, &stdout, &stderr
 
-	code := root.Execute(ctx, root.NewCmdRoot(deps), append([]string{workloadCommand}, args...))
+	code := root.Execute(ctx, deps, append([]string{workloadCommand}, args...))
 
 	return code, stdout.String(), stderr.String(), local.calls
 }
@@ -676,7 +699,7 @@ func TestShellHelp(t *testing.T) {
 	deps.Stdout, deps.Stderr = &stdout, &stderr
 
 	args := []string{workloadCommand, "shell", help}
-	code := root.Execute(t.Context(), root.NewCmdRoot(deps), args)
+	code := root.Execute(t.Context(), deps, args)
 
 	for _, want := range []string{"afakt workload shell --local ID", "the shell's exit status"} {
 		if code != 0 || !strings.Contains(stdout.String(), want) {

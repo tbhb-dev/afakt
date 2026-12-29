@@ -23,8 +23,6 @@ import (
 )
 
 const (
-	// A person has 30 seconds to answer a prompt for a secret.
-	maxView       = 35 * time.Second
 	secretIDField = "secret_id"
 	tagField      = "If-Match"
 )
@@ -83,7 +81,7 @@ func createProfile(
 	checker *wirecheck.Checker, projectID string, service LLMProfileService,
 ) secretHandler {
 	return func(writer http.ResponseWriter, request *http.Request) (int, any, error) {
-		raw, err := readBody(writer, request, "")
+		raw, err := readBody(writer, request, "", maxRequest)
 		if err != nil {
 			return 0, nil, err
 		}
@@ -158,16 +156,17 @@ func viewProfile(ctx context.Context, projectID string, service LLMProfileServic
 	return func(writer http.ResponseWriter, request *http.Request) (int, any, error) {
 		key, err := llmprofile.ParseLookup(request.PathValue("ref"))
 		if err != nil {
-			return 0, nil, err //nolint:wrapcheck // No answer holds an error's text.
+			return 0, nil, err
 		}
 
 		// The answer gets ServeListener's usual time once the wait is over.
-		err = http.NewResponseController(writer).SetWriteDeadline(time.Now().Add(maxView + timeout))
+		err = http.NewResponseController(writer).
+			SetWriteDeadline(time.Now().Add(llmprofile.LoadLimit + timeout))
 		if err != nil {
 			return 0, nil, &profileError{"extend the view of an LLM profile", "", err}
 		}
 
-		use, cancel := context.WithTimeout(request.Context(), maxView)
+		use, cancel := context.WithTimeout(request.Context(), llmprofile.LoadLimit)
 		defer cancel()
 		defer context.AfterFunc(ctx, cancel)()
 
@@ -195,7 +194,7 @@ func updateProfile(projectID string, service LLMProfileService) secretHandler {
 			return 0, nil, err
 		}
 
-		raw, err := readBody(writer, request, "")
+		raw, err := readBody(writer, request, "", maxRequest)
 		if err != nil {
 			return 0, nil, err
 		}
@@ -245,7 +244,7 @@ func readTarget(request *http.Request) (llmprofile.Lookup, llmprofile.Profile, e
 
 	key, err := llmprofile.ParseLookup(request.PathValue("ref"))
 	if err != nil {
-		return key, seen, err //nolint:wrapcheck // No answer holds an error's text.
+		return key, seen, err
 	}
 
 	tags := request.Header.Values(tagField)

@@ -53,10 +53,15 @@ func writeLimit(upstream Conn) time.Duration {
 	return defaultWriteTimeout
 }
 
-// Dial connects a tunnel to the name and port that the guest asked for. The
+// Dialer connects a tunnel to the name and port that the guest asked for. The
 // name is as the guest sent it, checked for its form and length only, so Dial
 // decides whether the guest may reach it. Dial has to return when ctx ends.
-type Dial func(ctx context.Context, name string, port uint16) (Conn, error)
+type Dialer interface {
+	Dial(ctx context.Context, name string, port uint16) (interface {
+		net.Conn
+		CloseWrite() error
+	}, error)
+}
 
 // target splits the authority of a CONNECT.
 func target(authority string) (string, uint16, bool) {
@@ -91,7 +96,7 @@ func (s *session) connect(writer http.ResponseWriter, request *http.Request) {
 		return
 	}
 
-	upstream, err := s.server.config.Dial(request.Context(), name, port)
+	upstream, err := s.server.config.Dial.Dial(request.Context(), name, port)
 	if err != nil {
 		refuse(writer, http.StatusBadGateway)
 
@@ -210,7 +215,7 @@ func (t timed) Write(data []byte) (int, error) {
 	_ = t.SetWriteDeadline(time.Now().Add(t.limit))
 	defer func() { _ = t.SetWriteDeadline(time.Time{}) }()
 
-	return t.Conn.Write(data) //nolint:wrapcheck // a Conn passes timeouts through unchanged
+	return t.Conn.Write(data)
 }
 
 // stream sends each write to the guest at once, within a deadline.
@@ -236,5 +241,5 @@ func (s stream) Write(data []byte) (int, error) {
 		err = http.NewResponseController(s.ResponseWriter).Flush()
 	}
 
-	return n, err //nolint:wrapcheck // only its being there matters
+	return n, err
 }

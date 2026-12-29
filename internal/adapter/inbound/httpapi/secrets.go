@@ -16,18 +16,19 @@ import (
 
 	serverv1 "go.tbhb.dev/afakt/api/server/v1"
 	"go.tbhb.dev/afakt/internal/app/secrets"
+	"go.tbhb.dev/afakt/internal/domain/agent"
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/domain/typeid"
-	"go.tbhb.dev/afakt/internal/support/process"
+	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/driver/sockets/host"
 )
 
 const (
 	tooLarge      = http.StatusRequestEntityTooLarge
 	unprocessable = http.StatusUnprocessableEntity
 	unavailable   = http.StatusServiceUnavailable
-	cancelled     = string(port.SecretCancelled)
+	cancelled     = string(secret.Cancelled)
 	badRequest    = "invalid-request"
 	storeDown     = "secret-store-unavailable"
 	nameRule      = "a name has 1 to 63 of a-z, 0-9, and hyphens, and starts with a letter"
@@ -74,9 +75,15 @@ func secretRoutes(mux *http.ServeMux, log *slog.Logger, uid int) func(string, se
 	}
 }
 
+// SecretService shows the records of secrets that aren't deleted.
+type SecretService interface {
+	List(ctx context.Context) ([]secret.Secret, error)
+	View(ctx context.Context, secretID string) (secret.Secret, error)
+}
+
 // RegisterSecrets adds the routes of secrets. They answer only a caller that
 // came through a Unix socket of ServeListener and runs as the user uid.
-func RegisterSecrets(mux *http.ServeMux, log *slog.Logger, service *secrets.Service, uid int) {
+func RegisterSecrets(mux *http.ServeMux, log *slog.Logger, service SecretService, uid int) {
 	handle := secretRoutes(mux, log, uid)
 
 	handle("GET /api/v1/secrets", func(_ http.ResponseWriter, r *http.Request) (int, any, error) {
@@ -87,7 +94,7 @@ func RegisterSecrets(mux *http.ServeMux, log *slog.Logger, service *secrets.Serv
 			body.Secrets = append(body.Secrets, secretBody(record))
 		}
 
-		return http.StatusOK, body, err //nolint:wrapcheck // No answer holds an error's text.
+		return http.StatusOK, body, err
 	})
 	handle("GET /api/v1/secrets/{id}", func(
 		_ http.ResponseWriter, r *http.Request,
@@ -123,10 +130,17 @@ var secretProblems = []struct {
 		"provider takes another type of secret"},
 	{secret.ErrNotFound, http.StatusNotFound, "secret-not-found", "no such secret"},
 	{typeid.ErrID, http.StatusNotFound, "secret-not-found", "no such secret"},
+	{llmprofile.ErrNotReady, unprocessable, "profile-not-ready", "the LLM profile is not ready"},
+	{agent.ErrLaunchNotFound, http.StatusNotFound, "launch-not-found", "no such agent launch"},
+	{agent.ErrLaunchUnacknowledged, unavailable, "temporal-unavailable", "Temporal did not " +
+		"acknowledge the launch. The workflow may have started. Read the result at Location " +
+		"before you submit again"},
 	{errInvalidRequest, http.StatusBadRequest, badRequest, "the request isn't valid"},
+	{agent.ErrInvalidLaunch, http.StatusBadRequest, badRequest, "the request isn't valid"},
+	{agent.ErrPromptTooLarge, tooLarge, "prompt-too-large", "the prompt is over 256 KiB"},
 	{secret.ErrNameTaken, http.StatusConflict, "secret-exists", "another secret has this name"},
-	{errRequestTooLarge, tooLarge, "request-too-large", "the request is over 64 KiB"},
-	{port.ErrSecretTooLarge, tooLarge, "secret-too-large", "the value is over the size limit"},
+	{errRequestTooLarge, tooLarge, "request-too-large", "the request is too large"},
+	{secret.ErrSecretTooLarge, tooLarge, "secret-too-large", "the value is over the size limit"},
 	{secret.ErrInvalidName, unprocessable, "invalid-name", nameRule},
 	{secrets.ErrUnknownType, unprocessable, "unknown-type", "afakt has no such secret type"},
 	{secrets.ErrTypeUnavailable, unprocessable, "type-unavailable", "no provider has this type"},
@@ -138,18 +152,19 @@ var secretProblems = []struct {
 	{nil, http.StatusBadGateway, "check-failed", "the server couldn't check the value"},
 	{secrets.ErrAuditUnavailable, unavailable, "audit-unavailable", "the audit log failed"},
 	// Only a create and its dry run reach the store, so these three can name it.
-	{port.ErrSecretStoreLocked, unavailable, "secret-store-locked", "the keychain is locked, " +
+	{secret.ErrSecretStoreLocked, unavailable, "secret-store-locked", "the keychain is locked, " +
 		"so the server didn't create the secret. Log in at the Mac, or run security " +
 		"unlock-keychain, and try again"},
-	{port.ErrSecretStoreUnanswered, unavailable, "secret-store-unanswered", "the keychain " +
+	{secret.ErrSecretStoreUnanswered, unavailable, "secret-store-unanswered", "the keychain " +
 		"didn't answer in time, so the server didn't create the secret. If the Mac shows a " +
 		"window about afakt, choose Always Allow there, and try again"},
-	{port.ErrSecretStoreDenied, unavailable, "secret-store-denied", "macOS refused access to " +
+	{secret.ErrSecretStoreDenied, unavailable, "secret-store-denied", "macOS refused access to " +
 		"the keychain, so the server didn't create the secret. Try again, and choose Always " +
 		"Allow if the Mac asks"},
 	{context.Canceled, unavailable, cancelled, "the request was cancelled"},
+	{agent.ErrLaunchUnavailable, unavailable, "temporal-unavailable", "Temporal didn't answer"},
 	{context.DeadlineExceeded, http.StatusGatewayTimeout, "timeout", "this took too long"},
-	{port.ErrNoSecretStore, unavailable, storeDown, "this server can't " +
+	{secret.ErrNoSecretStore, unavailable, storeDown, "this server can't " +
 		"create secrets, because afakt can only keep them in a Mac's keychain so far"},
 	{secrets.ErrPostgres, unavailable, storeDown, "this server can't create " +
 		"secrets, because it uses PostgreSQL. Start it on a Mac without --postgres-url, " +
@@ -157,25 +172,21 @@ var secretProblems = []struct {
 	{secrets.ErrMemoryDatabase, unavailable, storeDown, "this server can't " +
 		"create secrets, because its database is only in memory. Set AFAKT_STORAGE_ASSETS to " +
 		"a folder of your own, and start it again"},
-	{secrets.ErrOpenFolder, unavailable, storeDown, "this server can't create " +
-		"secrets, because another user could change its data folder or one above it. The " +
-		"warning at the start of its log names that folder. Make it yours, take away the " +
-		"others' write permission with chmod go-w, and start the server again"},
-	{port.ErrSecretStoreUnavailable, unavailable, storeDown, "the store " +
+	{secret.ErrSecretStoreUnavailable, unavailable, storeDown, "the store " +
 		"failed, see the server's log"},
-	{secrets.ErrNoImageToken, unprocessable, "image-token-missing", "The server has no usable " +
+	{workload.ErrNoImageToken, unprocessable, "image-token-missing", "The server has no usable " +
 		"checked token. As tbhb-agent, create a classic GitHub token with only read:packages " +
 		"and an end date. Store it as afakt-secret-create(1) describes, using a new name if " +
 		"the previous record still exists."},
-	{port.ErrImageRefused, http.StatusBadGateway, "image-token-refused", "Check that tbhb-agent " +
-		"can read the package. If it can, create a replacement token and store it under a new " +
-		"name as afakt-secret-create(1) describes."},
-	{port.ErrImageNotFound, http.StatusNotFound, "image-not-found", "Check the tag or digest " +
+	{workload.ErrImageRefused, http.StatusBadGateway, "image-token-refused", "Check that " +
+		"tbhb-agent can read the package. If it can, create a replacement token and store it " +
+		"under a new name as afakt-secret-create(1) describes."},
+	{workload.ErrImageNotFound, http.StatusNotFound, "image-not-found", "Check the tag or digest " +
 		"with the publisher and confirm that tbhb-agent can read the package."},
-	{port.ErrImageUnsigned, http.StatusBadGateway, "image-not-signed", "The server couldn't " +
+	{workload.ErrImageUnsigned, http.StatusBadGateway, "image-not-signed", "The server couldn't " +
 		"verify the publishing workflow's signature. Ask the publisher to check the signing " +
 		"run and publish a correctly signed version."},
-	{port.ErrImagePull, http.StatusBadGateway, "image-pull-failed", "Check the server's log " +
+	{workload.ErrImagePull, http.StatusBadGateway, "image-pull-failed", "Check the server's log " +
 		"for the download failure. Check available disk space and connectivity to GitHub and " +
 		"Sigstore, then retry."},
 }
@@ -183,7 +194,7 @@ var secretProblems = []struct {
 // secretProblem answers an error in words that hold nothing of the error's text, except
 // the detail of a provider's error, which is in afakt's own words.
 func secretProblem(ctx context.Context, log *slog.Logger, err error) (int, serverv1.Error) {
-	provider, isProvider := errors.AsType[*port.SecretError](err)
+	provider, isProvider := errors.AsType[*secret.Error](err)
 	status := http.StatusInternalServerError
 	trace := [16]byte{}
 
@@ -252,7 +263,7 @@ type callerKey struct{}
 // withCaller adds that user ID to the context of a connection's requests. Other
 // connections, and systems that can't say who connects, get none.
 func withCaller(ctx context.Context, conn net.Conn) context.Context {
-	uid, err := CallerUID(conn)
+	uid, err := callerUID(conn)
 	if err != nil {
 		return ctx
 	}
@@ -260,9 +271,9 @@ func withCaller(ctx context.Context, conn net.Conn) context.Context {
 	return context.WithValue(ctx, callerKey{}, uid)
 }
 
-// CallerUID returns the user ID of the process at the other end of a Unix socket.
+// callerUID returns the user ID of the process at the other end of a Unix socket.
 // It fails for any other connection, and on systems that can't say who connects.
-func CallerUID(conn net.Conn) (int, error) {
+func callerUID(conn net.Conn) (int, error) {
 	socket, ok := conn.(*net.UnixConn)
 	if !ok {
 		return 0, errors.ErrUnsupported
@@ -278,7 +289,9 @@ func CallerUID(conn net.Conn) (int, error) {
 		unknown error
 	)
 
-	err = raw.Control(func(fd uintptr) { uid, unknown = process.PeerUID(fd) })
+	driver := host.New()
+
+	err = raw.Control(func(fd uintptr) { uid, unknown = driver.Peer(fd) })
 
 	return uid, errors.Join(err, unknown)
 }

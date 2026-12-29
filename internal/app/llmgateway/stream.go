@@ -15,8 +15,8 @@ import (
 	"sync"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/domain/llm"
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/support/httphead"
 )
 
@@ -34,10 +34,25 @@ const (
 	secretRefused  = "secret-refused"
 )
 
+// Provider sends model requests to their provider.
+type Provider interface {
+	// Send returns the head of the provider's answer, and its body. The body returns
+	// [io.EOF] only when the provider ended the answer, and the caller closes it. When
+	// ctx ends, the connection closes, which fails a blocked read of the body.
+	//
+	// The caller controls how long to wait for the head through ctx. Send never sends a
+	// request twice, and returns a redirect without following it. The text of an error
+	// can quote the provider's bytes. Those of [llm.ErrModelCertificate] and
+	// [*llm.ModelAddressError] in its chain don't.
+	Send(
+		ctx context.Context, scope llm.ModelScope, request llm.ModelRequest,
+	) (llm.ModelResponse, io.ReadCloser, error)
+}
+
 // Forwarder sends a harness's model requests to the provider and streams the
 // answers back.
 type Forwarder struct {
-	provider port.ModelProvider
+	provider Provider
 	log      *slog.Logger
 	timedOut func(context.Context)
 	memory   *bodyMemory
@@ -45,14 +60,14 @@ type Forwarder struct {
 
 // NewForwarder returns a forwarder.
 func NewForwarder(
-	provider port.ModelProvider, log *slog.Logger, timedOut func(context.Context),
+	provider Provider, log *slog.Logger, timedOut func(context.Context),
 ) *Forwarder {
 	return &Forwarder{provider, log, timedOut, &bodyMemory{sync.Mutex{}, 0, map[string]int64{}}}
 }
 
 // Binding identifies the workload, profile and secret version approved for a request.
 type Binding struct {
-	Scope   port.ModelScope
+	Scope   llm.ModelScope
 	Profile llmprofile.Ref
 }
 
@@ -189,12 +204,12 @@ func (f *Forwarder) forward(
 	scope.Host = hostOf(out.binding.Profile.Provider, request.Target)
 
 	timer := time.AfterFunc(left, cancel)
-	response, err := f.provider.Send(upstream, scope, request)
+	response, body, err := f.provider.Send(upstream, scope, request)
 	arrived := time.Now()
 	stopped := timer.Stop()
 
 	if err == nil {
-		defer func() { _ = response.Body.Close() }()
+		defer func() { _ = body.Close() }()
 	}
 
 	abortOn(ctx.Err())
@@ -211,7 +226,7 @@ func (f *Forwarder) forward(
 	}
 
 	out.judge(response.Status)
-	relay(out, response)
+	relay(out, response, body)
 
 	return nil
 }
@@ -233,12 +248,12 @@ func refused(err error) *RefusalError {
 // unreachable is the refusal for an error of Send. Its cause goes to the log.
 func unreachable(err error) *RefusalError {
 	// Each cause is the error with the fixed text, without what wraps it.
-	if errors.Is(err, port.ErrModelCertificate) {
+	if errors.Is(err, llm.ErrModelCertificate) {
 		return refusal(http.StatusBadGateway, upstreamFailed,
-			"afakt refused the model provider's certificate", port.ErrModelCertificate)
+			"afakt refused the model provider's certificate", llm.ErrModelCertificate)
 	}
 
-	if address, ok := errors.AsType[*port.ModelAddressError](err); ok {
+	if address, ok := errors.AsType[*llm.ModelAddressError](err); ok {
 		return refusal(http.StatusBadGateway, upstreamFailed,
 			"afakt refused the model provider's address", address)
 	}
@@ -289,7 +304,7 @@ func (w *callerWriter) Write(data []byte) (int, error) {
 	w.responseBytes += size
 	w.writeFailed = err != nil
 
-	return size, err //nolint:wrapcheck // A writer's errors pass unchanged.
+	return size, err
 }
 
 // FlushError is what [http.ResponseController] calls to flush.
@@ -300,7 +315,7 @@ func (w *callerWriter) FlushError() error {
 	err := w.control.Flush()
 	w.writeFailed = err != nil
 
-	return err //nolint:wrapcheck // A writer's errors pass unchanged.
+	return err
 }
 
 // judge keeps what the status of the provider's answer says about the secret.

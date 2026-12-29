@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-//go:build darwin || linux
-
 package vmprovider
 
 import (
@@ -38,7 +36,25 @@ const (
 	modelLogLimit = 1_000_000_000
 	// blockSize is the least that a file counts, so that empty ones reach the limit too.
 	blockSize = 4 << 10
+
+	// unrecorded is the process status of a supervisor for errUnrecorded. Unlike a
+	// file, it works on a full disk.
+	unrecorded = 3
 )
+
+var errUnrecorded = errors.New("the main process has ended, and its exit status couldn't be saved")
+
+// Status is the process status of a supervisor whose [Serve] returned err.
+func Status(err error) int {
+	switch {
+	case err == nil:
+		return 0
+	case errors.Is(err, errUnrecorded):
+		return unrecorded
+	default:
+		return 1
+	}
+}
 
 // modelLogName has the name of a workload's folder before modelLogEnd.
 var modelLogName = regexp.MustCompile(`^[0-9a-f]{24}\.model\.log$`)
@@ -120,6 +136,10 @@ func (e imageError) Unwrap() []error { return []error{e.error, workload.ErrImage
 // manifest from the image's layout.
 func (plan boot) makeImage(ctx context.Context, dir string) error {
 	ready, err := plan.finished(dir)
+	if err == nil {
+		err = checkScratch(filepath.Join(ready.Templates, scratchDisk))
+	}
+
 	if err != nil {
 		return err
 	}
@@ -170,7 +190,7 @@ func checkContainerCreate(image imagedisk.Image, spec workload.WorkloadSpec) err
 		return err
 	}
 
-	return imagedisk.CheckCreate(create) //nolint:wrapcheck // imagedisk says what failed.
+	return imagedisk.CheckCreate(create)
 }
 
 // containerCreate builds the guest container.create request from image and spec.
@@ -250,9 +270,9 @@ func keepRefs(dir string) error {
 	return nil
 }
 
-// supervisorEnv is the whole environment of a supervisor. It fetches nothing and
-// runs no program, so the caller's other variables, such as a registry token,
-// stay with the caller. The list is never nil: a nil one would inherit them all.
+// supervisorEnv is the whole environment of a supervisor. The caller keeps
+// variables such as registry tokens. On Linux the supervisor starts the
+// launcher with an empty environment. A nil list would inherit all variables.
 func supervisorEnv() []string {
 	return []string{"HOME=" + os.Getenv("HOME"), "TMPDIR=" + os.Getenv("TMPDIR")}
 }

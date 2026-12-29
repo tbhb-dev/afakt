@@ -16,8 +16,8 @@ x-afakt-relations:
 x-afakt-code:
   - file: internal/adapter/outbound/releasebundle/releasebundle.go
     names: [imageIdentity, VerifyImage]
-  - file: internal/bootstrap/localworkload/local_darwin.go
-    names: [PullImage]
+  - file: internal/adapter/outbound/vmimage/private.go
+    names: [Fetch]
 x-afakt-requirements:
   - id: only-the-publisher
     text: A signature by another workflow, from another branch, or for another image doesn't count.
@@ -29,14 +29,14 @@ x-afakt-requirements:
     evidence:
       - test: internal/adapter/outbound/vmimage/image_test.go#TestImageSignatures
         shows: stand-in
-      - test: internal/bootstrap/localworkload/local_darwin_test.go#TestPullImageUnsigned
+      - test: internal/bootstrap/server/imagepulls_internal_test.go#TestImagePull
         shows: stand-in
   - id: every-pull
     text: The server checks the signature on every download, also for an image in the cache.
     evidence:
       - test: internal/adapter/outbound/vmimage/image_test.go#TestImageSignatureOfCachedDigest
         shows: stand-in
-      - test: internal/bootstrap/localworkload/local_darwin_test.go#TestPullImage
+      - test: internal/adapter/outbound/vmimage/private_test.go#TestPrivate
         shows: stand-in
 ---
 
@@ -57,12 +57,12 @@ The workflow that publishes afakt's private image also signs it. The server turn
 | What must be true | Tests |
 | --- | --- |
 | A signature by another workflow, from another branch, or for another image doesn't count. | `TestImageSignature` |
-| An image without a good signature doesn't get into the cache, not even in part. | `TestImageSignatures`, `TestPullImageUnsigned` |
-| The server checks the signature on every download, also for an image in the cache. | `TestImageSignatureOfCachedDigest`, `TestPullImage` |
+| An image without a good signature doesn't get into the cache, not even in part. | `TestImageSignatures`, `TestImagePull` |
+| The server checks the signature on every download, also for an image in the cache. | `TestImageSignatureOfCachedDigest`, `TestPrivate` |
 
 ## Limits
 
-- It covers the private image when the server downloads it. `create` and `run` don't check a signature ([C10](image-digests.md)).
+- It covers the private image when the server downloads it. For the private image, `create` and `run` ask the server each time. A named worker reads only its own cache and doesn't check the signature ([C10](image-digests.md)). It starts whatever image the cache has under the digest of the launch. A cached digest under another name starts without the check.
 - A signature says who published an image, and not that it's the newest one. Someone who can move the tag can bring back an older image.
 - Whoever can change `main` of the publishing repository can sign an image.
 - If `sigstore` doesn't answer, the server uses the keys that it saved earlier, until they expire. It then misses a key that `sigstore` has withdrawn since.
@@ -70,4 +70,4 @@ The workflow that publishes afakt's private image also signs it. The server turn
 
 ## Source files
 
-`VerifyImage` in [`releasebundle.go`](../../../../../../../../internal/adapter/outbound/releasebundle/releasebundle.go) checks the signature, and `PullImage` in [`local_darwin.go`](../../../../../../../../internal/bootstrap/localworkload/local_darwin.go) downloads the image.
+`VerifyImage` in [`releasebundle.go`](../../../../../../../../internal/adapter/outbound/releasebundle/releasebundle.go) checks the signature, and `Fetch` in [`private.go`](../../../../../../../../internal/adapter/outbound/vmimage/private.go) downloads the image.

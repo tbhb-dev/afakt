@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/llmproxy"
+	"go.tbhb.dev/afakt/internal/domain/network"
 )
 
 func newCA(t *testing.T, extraNames ...string) (*llmproxy.CA, *x509.CertPool) {
@@ -48,16 +49,16 @@ func TestCANameConstraints(t *testing.T) {
 
 	def, defRoots := newCA(t)
 
-	_, err := def.ServerCertificateFor(llmproxy.AgyTokenHost)
+	_, err := def.ServerCertificateFor(network.AgyOAuthHost)
 	if err == nil {
-		t.Fatal("default CA issued for AgyTokenHost")
+		t.Fatal("default CA issued for AgyOAuthHost")
 	}
 
-	checkLeaf(t, def, defRoots, llmproxy.AgyTokenHost, false)
+	checkLeaf(t, def, defRoots, network.AgyOAuthHost, false)
 
-	agy, agyRoots := newCA(t, llmproxy.AgyTokenHost, llmproxy.AgyTokenHost)
+	agy, agyRoots := newCA(t, network.AgyOAuthHost, network.AgyOAuthHost)
 	for name, allowed := range map[string]bool{
-		llmproxy.Name: true, llmproxy.AgyTokenHost: true,
+		network.ModelName: true, network.AgyOAuthHost: true,
 		"api.anthropic.com": false, testIPv4: false, "2001:db8::1": false,
 	} {
 		checkLeaf(t, agy, agyRoots, name, allowed)
@@ -89,7 +90,7 @@ func TestCAOnlySignsTheModelProxyName(t *testing.T) {
 	authority, roots := newCA(t)
 
 	for name, trusted := range map[string]bool{
-		llmproxy.Name:        true,
+		network.ModelName:    true,
 		"api.anthropic.com":  false,
 		"mcp.afakt.internal": false,
 		"afakt.internal":     false,
@@ -128,8 +129,8 @@ func issue(t *testing.T, authority *llmproxy.CA, name string) tls.Certificate {
 	)
 
 	switch ip := net.ParseIP(name); {
-	case name == llmproxy.Name:
-		cert, err = authority.ServerCertificate()
+	case name == network.ModelName:
+		cert, err = authority.ServerCertificateFor(name)
 	case ip != nil:
 		cert, err = authority.IssueIP(ip)
 	default:
@@ -193,5 +194,23 @@ func handshake(t *testing.T, leaf tls.Certificate, roots *x509.CertPool, name st
 
 	<-done
 
-	return err //nolint:wrapcheck // The test inspects the TLS error.
+	return err
+}
+
+// The guest gets the certificate of the CA that signed the proxy's own.
+func TestOpen(t *testing.T) {
+	t.Parallel()
+
+	proxy, certificate, err := llmproxy.Open(link(echo), network.AgyOAuthHost)
+	if proxy == nil || err != nil || !x509.NewCertPool().AppendCertsFromPEM(certificate) {
+		t.Errorf("got the certificate %q and %v", certificate, err)
+	}
+
+	// The first is no name for a certificate, and the second belongs to the models.
+	for _, bad := range []string{upperAgyHost, network.ModelName} {
+		proxy, certificate, err = llmproxy.Open(link(echo), bad)
+		if proxy != nil || certificate != nil || err == nil {
+			t.Errorf("Open(%q) succeeded", bad)
+		}
+	}
 }

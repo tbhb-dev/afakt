@@ -1,62 +1,87 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
+// Package workload wires up the afakt-workload program with what the target
+// operating system offers.
 package workload
 
 import (
 	"context"
 	"errors"
-	"fmt"
-	"maps"
-	"slices"
-	"strings"
+	"log/slog"
+	"net/netip"
+	"sync"
 
+	"go.tbhb.dev/afakt/internal/adapter/inbound/llmproxy"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/egress"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/llmlink"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider"
-	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/adapter/supervisor"
+	app "go.tbhb.dev/afakt/internal/app/supervisor"
 	"go.tbhb.dev/afakt/internal/driver/hypervisor"
 	"go.tbhb.dev/afakt/internal/driver/hypervisor/host"
-	"go.tbhb.dev/afakt/internal/support/program"
 )
 
-var errCommand = errors.New("unknown command")
+// Commands returns the commands of afakt-workload on this operating system.
+func Commands() map[string]hypervisor.Command { return host.Commands() }
 
-// knownCommands says which commands this operating system has.
-func knownCommands() string {
-	names := slices.Sorted(maps.Keys(host.Commands()))
-	if len(names) == 0 {
-		return "this operating system has no commands"
-	}
+// Status is the process status of afakt-workload for the error of [Run].
+func Status(err error) int { return vmprovider.Status(err) }
 
-	return "the commands are " + strings.Join(names, ", ")
+// Run supervises one workload.
+func Run() error {
+	connect := vmprovider.Connect{Local: ConnectPublic, Model: ConnectModel}
+
+	return supervisor.Launch(func(launcher string) error {
+		return vmprovider.Serve(connect, func(dir string) hypervisor.Driver {
+			return host.New(launcher, dir)
+		})
+	})
 }
 
-// Run runs the command that args start with, or else supervises one workload.
-func Run(ctx context.Context, args []string) error {
-	var run hypervisor.Command
+// ConnectPublic installs the default public egress dialer for a local workload.
+func ConnectPublic(config *supervisor.Config, allowed ...netip.AddrPort) {
+	var defaults egress.Config
 
-	if len(args) > 0 {
-		var ok bool
+	defaults.Policy = egress.NewPolicy(nil, allowed...)
+	config.Dial = app.NewPublicDialer(slog.Default(), egress.New(defaults))
+}
 
-		run, ok = host.Commands()[args[0]]
-		if !ok {
-			return fmt.Errorf("%w %q: %s", errCommand, args[0], knownCommands())
-		}
-
-		return run(ctx, args[1:])
-	}
-
-	launcher, err := program.Find("afakt-workload")
+// ConnectModel starts the workload's model proxy, and gives the container the
+// proxy's name, its certificate and the variables. The returned function stops it.
+func ConnectModel(
+	workloadID string, model vmprovider.Model, config *supervisor.Config,
+) (func(), error) {
+	provider, tokenHosts, err := app.Model(model.Profile)
 	if err != nil {
-		return errors.Join(err)
+		return nil, errors.Join(err)
 	}
 
-	err = vmprovider.Serve(
-		vmprovider.Connect{Local: ConnectPublic, Model: ConnectModel},
-		func(dir string) port.VMDriver { return host.New(launcher, dir) },
-	)
+	log, file, err := supervisor.NewModelLog(model.Log)
 	if err != nil {
-		return fmt.Errorf("serve: %w", err)
+		return nil, errors.Join(err)
 	}
 
-	return nil
+	link := llmlink.NewLocal(log, model.Socket, workloadID, model.Profile)
+
+	proxy, certificate, err := llmproxy.Open(link, tokenHosts...)
+	if err != nil {
+		return nil, errors.Join(err, file.Close())
+	}
+
+	supervisor.AllowModel(&config.Create, provider, certificate)
+	config.Dial = app.NewModelDialer(log, proxy, config.Dial, tokenHosts...)
+
+	ctx, cancel := context.WithCancel(context.Background())
+
+	var running sync.WaitGroup
+
+	running.Go(func() { proxy.Run(ctx) })
+
+	return func() {
+		cancel()
+		running.Wait()
+
+		_ = file.Close()
+	}, nil
 }

@@ -6,7 +6,7 @@ sidebar:
 description: "Records of the calls to an image registry, if the user chose a collector."
 tags: [afakt, security, threat-model]
 status: draft
-updated: "2026-12-25"
+updated: "2026-12-28"
 x-afakt-id: 01map2p80heaz8q4zfq2sp4wpf
 x-afakt-label: TB11
 x-afakt-relations:
@@ -24,7 +24,7 @@ From [Z3](../zones/user-account.md) to [Z8](../zones/telemetry-collector.md).
 
 ## What crosses
 
-Local `create` and `run` on a Mac send a record of each call to an image registry. They do that only with `OTEL_EXPORTER_OTLP_ENDPOINT` in their environment. A record has:
+Local `create` and `run` send a record of each call to an image registry. They do that only with `OTEL_EXPORTER_OTLP_ENDPOINT` in their environment. A record has:
 
 - the host name of the registry and its port, also of a private one
 - the operation, the number of tries, and the times
@@ -37,6 +37,6 @@ What the user puts into OpenTelemetry's own variables goes along, such as a toke
 
 ## What protects it
 
-Without an address, `afakt` doesn't send records. Each record has a fixed set of fields ([C19](../controls/telemetry-off-by-default.md)). HTTPS protects the way there only if the address starts with `https` ([R13](../threats/telemetry-read-by-others.md)).
+Without an address, `afakt` doesn't send records. Each record has a fixed set of fields ([C13](../controls/telemetry-off-by-default.md)). HTTPS protects the way there only if the address starts with `https` ([R5](../threats/telemetry-read-by-others.md)).
 
 The server has [a variable of its own](../../../../manual/reference/commands/afakt/afakt-server-start.1.md#environment) for the traces of Temporal, which this model doesn't cover.

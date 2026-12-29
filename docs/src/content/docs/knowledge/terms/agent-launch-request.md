@@ -10,7 +10,7 @@ x-afakt-relations:
 generated:
   by: claude-code/claude-sonnet-5-6
   at: "2026-12-24T01:55:16Z"
-updated: "2026-12-24"
+updated: "2026-12-28"
 ---
 
-A person, an agent, or an automation can send one. afakt plans to take it on `POST /api/v1/agent-launch-requests`, after which the [agent dispatcher](agent-dispatcher.md) turns it into an [agent launch](agent-launch.md) or refuses it. The API doesn't have that route yet. The [runtime view](../engineering/architecture/06-runtime-view.md) follows a request through.
+A person, an agent, or an automation can send one. Today, `POST /api/v1/agent-launch-requests` on the server's Unix socket accepts a request for a named worker from the server's own user. After checking the [LLM profile](llm-profile.md), the server starts `AgentLauncher` on `agents/<worker>` in Temporal. No `afakt` command sends one yet, and the server returns a launch's result on the same socket. [Agent execution](../engineering/architecture/agents/execution.md#launches-in-the-servers-database) describes the planned design, where an [agent dispatcher](agent-dispatcher.md) would turn a request into an [agent launch](agent-launch.md) or refuse it, but that workflow doesn't exist yet.

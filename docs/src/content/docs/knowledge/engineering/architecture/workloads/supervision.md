@@ -6,15 +6,38 @@ x-afakt-id: 01mag7azrwe9q8ysz34z8nmzas
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-25T01:30:00Z"
+  at: "2026-12-25T03:39:33Z"
   x-afakt-contributors:
     - role: generated
-      harness: claude-code:2.1.330
+      harness: claude-code
       model: anthropic:claude-opus-5-6
-      effort: high
-      at: "2026-12-24T21:30:00Z"
+      at: "2026-12-25T03:39:33Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 3}
+x-afakt-paths:
+  - internal/adapter/inbound/temporalworker/
+  - internal/bootstrap/worker/
+x-afakt-relations:
+  describes:
+    - ../../../../../../systems/supervisor.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/local-without-server.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/logs-command/workload-logs.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/workload-name.yaml
+    - ../../../../../../requirements/ended-workload-files.yaml
+    - ../../../../../../requirements/private-files.yaml
+    - ../../../../../../requirements/standard-folders.yaml
+    - ../../../../../../requirements/supervisor/computer-sleep.yaml
+    - ../../../../../../requirements/supervisor/confined-reader.yaml
+    - ../../../../../../requirements/supervisor/connection-comes-back.yaml
+    - ../../../../../../requirements/supervisor/create-keeps-running.yaml
+    - ../../../../../../requirements/supervisor/no-machine-left-behind.yaml
+    - ../../../../../../requirements/supervisor/paused-workload.yaml
+    - ../../../../../../requirements/worker/ended-workload-is-lost.yaml
+    - ../../../../../../requirements/worker/failed-create-stops.yaml
+    - ../../../../../../requirements/worker/restart-keeps-workloads.yaml
+    - ../../../../../../requirements/worker/stuck-supervisor.yaml
+    - ../../../../../../constraints/systemd-stop-ends-children.yaml
+    - ../../security/controls/stop-without-the-guest.md
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -142,7 +165,7 @@ Each workload has a folder that only its user can open:
 | File | Contents | Written by |
 | --- | --- | --- |
 | Lock file | Nothing. Whoever runs the workload has a lock on it | Worker, then supervisor |
-| Workload configuration | The spec and the hypervisor, the control key, and whether a worker manages the workload | Worker, before anything else |
+| Workload configuration | The spec and the hypervisor, the control key, and whether a worker manages the workload (proposed) | Worker, before anything else |
 | Boot configuration | What to boot: kernel, disks, image digest | Worker, as its last step |
 | Lease generation file | The current lease generation | Supervisor |
 | Process file | The process ID and start time of the supervisor | Supervisor |
@@ -157,6 +180,7 @@ Each workload has a folder that only its user can open:
 - **A boot configuration means that the preparation is complete.** The worker writes it under another name and renames it.
 - **The hypervisor process can write to its disks only.** It can't open the other files. The control socket is outside the folder, and the hypervisor process can't open it either.
 - **The worker doesn't trust any file that the hypervisor process can write.**
+- **[Audit records](../audit/writing.md#from-a-supervisor-to-the-server) that the server hasn't confirmed yet aren't in this folder** (proposed). For each supervisor, the worker keeps a file in a folder of its own. A `delete` of the workload leaves the file alone until the server has everything in it.
 
 ## Control socket
 
@@ -193,7 +217,7 @@ The worker and the `afakt` command talk to the supervisor through the control so
 
 ## Virtual machine drivers
 
-A **driver** is the part of the supervisor that knows one hypervisor. All drivers fit [one interface](https://github.com/tbhb-dev/afakt/blob/f8af6eec57b3f14c23468530297a42dac9393b8e/internal/domain/port/vmdriver.go), so the rest of the supervisor is the same on each system.
+A **driver** is the part of the supervisor that knows one hypervisor. All drivers fit [one interface](https://github.com/tbhb-dev/afakt/blob/9a30ab0752cc8ea4f06ae0767517f1fcc9aa4410/internal/driver/hypervisor/hypervisor.go), so the rest of the supervisor is the same on each system.
 
 | Part | What it does |
 | --- | --- |
@@ -221,7 +245,7 @@ Where the code goes (proposed), below `internal/`:
 
 | Package | Contents | Part of |
 | --- | --- | --- |
-| `app/supervisor` | The supervisor's loop, how it ends, and the rule for the lease generation. The same on each system | `afakt-workload` |
+| `app/supervisor` | The supervisor's loop, how it ends, which connections the guest gets, and the rule for the lease generation. The same on each system | `afakt-workload` |
 | `driver/macos/vz`, `driver/linux/cloudhypervisor`, and `driver/windows/hcs` | One driver each, which compiles on its own system only, as [`go-layout-011`](../../../../../../rules/engineering/go/layout.yaml#go-layout-011) demands | `afakt-workload` |
 | `driver/linux` | Beside the hypervisor's package, the launcher, Landlock, and the filter | `afakt-workload` |
 | `adapter/supervisor` | The guest's sign-in, its only session, the start of its container, and the commands in it. The same on each system | `afakt-workload` |
@@ -315,15 +339,15 @@ Log text comes from the guest. A program that prints it to a terminal has to rem
 
 ## Local workloads
 
-With `--local`, `afakt` starts the same supervisor directly. Commands don't need a server, a worker, or a database.
+On macOS and Linux, `afakt` starts the supervisor directly for `--local`. Commands don't need a server, a worker, or a database.
 
-**An agent in a local workload needs the server, but no worker.** Its model requests go through the large language model (LLM) gateway in `afakt server`. A person creates a secret for a provider there once, with `afakt secret create`. That's enough for all workloads. [Network credentials](network-credentials.md) describes the secrets. The supervisor connects to a server on the same computer through a Unix socket (proposed).
+**A local workload with a model profile on macOS needs the server.** Its model requests go through the large language model (LLM) gateway in `afakt server`. A person creates a secret for a provider there once, with `afakt secret create`. That's enough for all workloads. [Network credentials](network-credentials.md) describes the secrets. The supervisor connects to a server on the same computer through a Unix socket (proposed).
 
 | Subject | With a server | With `--local` |
 | --- | --- | --- |
 | Who prepares and starts | The worker | `afakt`, in `create` or `run` |
 | Who may use it | Policy on the server | Whoever can open the folder |
-| Audit | The server's audit log | A log of events in the folder |
+| Audit | The server's [audit log](../audit/index.md) | A log of events in the folder. It [doesn't prove anything](../audit/index.md#definition-of-an-audit-record), because the user can change it |
 | Owner | A worker with a lease generation | None. Any `afakt` of the same user |
 | Time limits | The supervisor. The server, while the workload is `exited` (proposed) | The supervisor. Nobody, while the workload is `exited` |
 | After a crash of the supervisor | The worker kills leftover processes and reports `lost` | The next command with `--local` does the same |
@@ -335,12 +359,12 @@ The folder is in the user's own data:
 | System | Folder |
 | --- | --- |
 | macOS | `~/Library/Application Support/dev.afakt/`, with a folder for each workload in `state/` |
-| Linux | `$XDG_DATA_HOME/afakt/workloads/` for disks, and `$XDG_STATE_HOME/afakt/` for logs |
+| Linux | `$XDG_DATA_HOME/afakt/workloads/` for disk templates, `$XDG_DATA_HOME/afakt/local/` for workload state, and `$XDG_STATE_HOME/afakt/` for logs |
 | Windows | `afakt` in the user's folder for [local app data](https://learn.microsoft.com/en-us/windows/win32/shell/knownfolderid) |
 
 The control socket and the supervisor's own log are in other folders. The pages for [macOS](macos-vmm.md#folders), [Linux](linux-vmm.md#folders), and [Windows](windows-vmm.md#folders) list them all.
 
-**Both kinds can run on one host.** They have separate folders, and the workload configuration says whether a worker manages the workload. `--local` refuses the ID of a managed workload, and a worker ignores local ones. They share the memory and CPUs of the host, and nothing divides those between them.
+**Both kinds can run on one host.** They have separate folders, and the workload configuration says whether a worker manages the workload. `--local` refuses the ID of a managed workload, and a worker ignores local ones (proposed). They share the memory and CPUs of the host, and nothing divides those between them.
 
 **Only `delete` removes the folder of a dead workload** (proposed), and only after it has the lock itself. That way, two commands can't delete at once, and a workload that's still starting is safe. Until then, people can read its logs and disks.
 
@@ -356,7 +380,7 @@ The control socket and the supervisor's own log are in other folders. The pages 
 
 ## In the first iteration
 
-The first iteration is `--local`. It starts on macOS, and Linux and Windows follow. [How local workloads work](../../../../manual/explanation/workloads/index.md) describes it.
+The first iteration is `--local` on macOS and Linux. [How local workloads work](../../../../manual/explanation/workloads/index.md) describes it.
 
 - **There's one process,** `afakt-workload`, with the hypervisor in it. It reads the guest's messages itself. The proxy comes later.
 - **The control socket has four operations.** [The path of a command](command-path.md) lists them. `attach` accepts an optional `tty_size` for a main process with a terminal that starts with that call, and refuses it with `invalid_params` if the container has no terminal. If the caller disconnects, a main process with a terminal receives `HUP` instead of `TERM`, followed by `KILL` after 10 seconds.
@@ -365,9 +389,9 @@ The first iteration is `--local`. It starts on macOS, and Linux and Windows foll
 - **A connection that breaks** ends the workload: the supervisor then stops the virtual machine, and the guest can't connect again. Silence alone doesn't break it. Commands wait then, and [a fault page](../../faults/guest-stops-answering.md) says what to do.
 - **The time limits differ from the design.** The guest has 60 seconds to sign in after the boot, and then 20 seconds for its clock and its container. A save can take 10 seconds, and the guest then has 1 second to power off.
 - **The output of a command only goes to its client.** Without a client, the guest discards it.
-- **The virtual machine and its supervisor run on** after the workload's command has ended. The record of the end is only the exit status, in the file `exited`. There's no `start`.
+- **The workload's command ends the boot.** The supervisor writes the exit status to `exited`. It sends any remaining output and the status to the attached client before asking the guest to save its disks and stopping the virtual machine. There's no `start`.
 - **When the supervisor has crashed,** `delete` removes what's left of the workload.
-- **Linux, macOS, and Windows each have a driver,** but only the Mac's runs workloads. The pages for [Linux](linux-vmm.md#in-the-first-iteration) and [Windows](windows-vmm.md#in-the-first-iteration) say what theirs can do.
+- **Linux, macOS, and Windows each have a driver.** The Linux and macOS drivers run local workloads. The pages for [Linux](linux-vmm.md#in-the-first-iteration) and [Windows](windows-vmm.md#in-the-first-iteration) say what theirs can do.
 - **The code has older names.** The workload configuration and the boot configuration are one file, `spec`, and the lock file is `owner`.
 
 ## Open questions

@@ -10,6 +10,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"go.tbhb.dev/afakt/internal/cmd/af/factory"
+	"go.tbhb.dev/afakt/internal/cmd/af/kb/assemble"
 	"go.tbhb.dev/afakt/internal/cmd/af/kb/check"
 	generateid "go.tbhb.dev/afakt/internal/cmd/af/kb/generate-id"
 	"go.tbhb.dev/afakt/internal/cmd/af/kb/query"
@@ -18,15 +19,16 @@ import (
 )
 
 // NewCmdKB builds the knowledge base command group.
-func NewCmdKB(deps factory.Factory, mode func() (cmdutil.OutputMode, error),
-	load check.Load, changed check.Changed, rules *kblint.Set, find query.Run,
+func NewCmdKB(
+	deps factory.Factory, mode func() (cmdutil.OutputMode, error), rules *kblint.Set,
 ) *cobra.Command {
 	cmd := new(cobra.Command)
 	cmd.Use, cmd.Short = "kb", "Check and query the knowledge base"
 	cmd.Args = cmdutil.WrapArgs(cobra.NoArgs)
 	cmd.AddCommand(
-		check.NewCmdCheck(deps, mode, load, changed, rules),
-		query.NewCmdQuery(deps, mode, find),
+		assemble.NewCmdAssemble(deps, mode, deps.Assemble),
+		check.NewCmdCheck(deps, mode, deps.Load, deps.Changed, rules),
+		query.NewCmdQuery(deps, mode, deps.Query),
 		generateid.NewCmdGenerateID(deps, mode, time.Now),
 	)
 

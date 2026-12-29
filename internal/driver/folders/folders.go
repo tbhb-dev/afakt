@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package folders describes how a host system keeps afakt's folders and sockets.
-// The package host picks the driver of the system that a program is built for.
+// Package folders finds and creates afakt's folders on the system that a program is
+// built for.
 package folders
 
 import (
@@ -11,47 +11,55 @@ import (
 	"os"
 )
 
-// PrivateMode gives a directory to its owner alone.
-const PrivateMode os.FileMode = 0o700
+// privateMode gives a directory to its owner alone.
+const privateMode os.FileMode = 0o700
 
 // Lookup returns the value of an environment variable, and if it's set.
 type Lookup func(string) (string, bool)
 
-// Resolver is what each system's driver offers.
-type Resolver interface {
-	// Resolve returns the host's folders. AssetsEnv wins over assets, which a
-	// config file set. Windows leaves its own folders out unless local is set.
-	Resolve(lookup Lookup, assets string, local bool) (Folders, error)
-	// Local returns the folders for local workloads.
-	Local(ctx context.Context, lookup Lookup, assets string) (Folders, error)
-	// HostConfigFiles lists where the host keeps config files, with the least
-	// important one first. A file may be missing.
-	HostConfigFiles(lookup Lookup) ([]string, error)
-	// AllowRelativeAssets says if a config file may name a relative folder for
-	// the assets.
-	AllowRelativeAssets() bool
-	// PrepareDirectory creates a private directory. Linux and macOS also refuse
-	// a symbolic link or another user's directory, and set the mode to 0700.
-	PrepareDirectory(path string) error
-	// CheckSocket refuses a path that the system can't give to a Unix socket.
-	CheckSocket(path string) error
+// Assets are the operator's own folders for the assets, or empty. Env wins over File.
+type Assets struct {
+	File string // From a config file.
+	Env  string // From the environment.
 }
 
-// Create makes a directory and its missing parents with PrivateMode.
-func Create(path string) error {
-	err := os.MkdirAll(path, PrivateMode)
+// Resolver finds the folders of this system.
+type Resolver struct{}
+
+// Resolve returns the host's folders. Windows leaves its own folders out unless
+// includeLocal is set.
+func (Resolver) Resolve(lookup Lookup, assets Assets, includeLocal bool) (Folders, error) {
+	return resolve(lookup, assets, includeLocal)
+}
+
+// Local returns the folders for local workloads.
+func (Resolver) Local(ctx context.Context, lookup Lookup, assets Assets) (Folders, error) {
+	return local(ctx, lookup, assets)
+}
+
+// HostConfigFiles lists where the host keeps config files, with the least important
+// one first. A file may be missing.
+func (Resolver) HostConfigFiles(lookup Lookup) ([]string, error) { return hostConfigFiles(lookup) }
+
+// AllowRelativeAssets says if a config file may name a relative folder for the assets.
+func (Resolver) AllowRelativeAssets() bool { return allowRelativeAssets }
+
+// PrepareDirectory creates a private directory. Linux and macOS also refuse a
+// symbolic link or another user's directory, and set the mode to 0700.
+func PrepareDirectory(path string) error {
+	err := os.MkdirAll(path, privateMode)
 	if err != nil {
 		return fmt.Errorf("create directory: %w", err)
 	}
 
-	return nil
+	return secure(path)
 }
 
-// LimitSocket refuses a socket's path that has more than limit bytes.
-func LimitSocket(path string, limit int) error {
-	if len(path) > limit {
+// CheckSocket refuses a path that is too long for a Unix socket on this system.
+func CheckSocket(path string) error {
+	if len(path) > socketLimit {
 		return fmt.Errorf("socket %q has %d bytes and exceeds the %d-byte limit: %w",
-			path, len(path), limit, os.ErrInvalid)
+			path, len(path), socketLimit, os.ErrInvalid)
 	}
 
 	return nil

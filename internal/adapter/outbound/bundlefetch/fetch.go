@@ -11,10 +11,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"math"
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
+	"sync/atomic"
 	"time"
 
 	"oras.land/oras-go/v2/content"
@@ -24,7 +28,7 @@ import (
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/registryhttp"
-	"go.tbhb.dev/afakt/internal/adapter/outbound/releaselist"
+	"go.tbhb.dev/afakt/internal/domain/release"
 	"go.tbhb.dev/afakt/internal/support/faults"
 )
 
@@ -42,18 +46,18 @@ type Fetcher struct {
 	Transport http.RoundTripper
 }
 
-// Signature returns the .sigstore.json file of platform's bundle in release, and
+// Signature returns the .sigstore.json file of platform's bundle in listed, and
 // downloads nothing of the bundle itself.
 func (f Fetcher) Signature(
-	ctx context.Context, release releaselist.Release, platform string,
+	ctx context.Context, listed release.Release, platform string,
 ) ([]byte, error) {
 	var data []byte
 
-	listed := release.Platforms[platform]
-	err := f.call(ctx, listed, func(ctx context.Context, repo *remote.Repository) error {
+	bundle := listed.Platforms[platform]
+	err := f.call(ctx, bundle, func(ctx context.Context, repo *remote.Repository) error {
 		var err error
 
-		data, err = signature(ctx, repo, listed, platform)
+		data, err = signature(ctx, repo, bundle, platform)
 
 		return err
 	})
@@ -62,14 +66,14 @@ func (f Fetcher) Signature(
 }
 
 func signature(
-	ctx context.Context, repo *remote.Repository, listed releaselist.Platform, platform string,
+	ctx context.Context, repo *remote.Repository, bundle release.Platform, platform string,
 ) ([]byte, error) {
 	desc, err := find(ctx, repo, platform, ".sigstore.json")
 	if err != nil {
 		return nil, err
 	}
 
-	if desc.Digest.String() == listed.Digest {
+	if desc.Digest.String() == bundle.Digest {
 		return nil, fmt.Errorf("%w: the signature has the digest of the archive", errRelease)
 	}
 
@@ -86,38 +90,38 @@ func signature(
 }
 
 // Archive writes platform's bundle to the new file path, and checks that it has
-// the size and the digest that release lists. To download nothing large in vain,
+// the size and the digest that it lists. To download nothing large in vain,
 // verify the signature of that digest first.
 func (f Fetcher) Archive(
-	ctx context.Context, release releaselist.Release, platform, path string,
+	ctx context.Context, listed release.Release, platform, path string,
 ) error {
-	listed := release.Platforms[platform]
+	bundle := listed.Platforms[platform]
 
-	return f.call(ctx, listed, func(ctx context.Context, repo *remote.Repository) error {
+	return f.call(ctx, bundle, func(ctx context.Context, repo *remote.Repository) error {
 		desc, err := find(ctx, repo, platform, "")
 		if err != nil {
 			return err
 		}
 
-		if desc.Digest.String() != listed.Digest || desc.Size != listed.Size {
-			return mismatch(desc.Size, desc.Digest.String(), listed.Size, listed.Digest)
+		if desc.Digest.String() != bundle.Digest || desc.Size != bundle.Size {
+			return mismatch(desc.Size, desc.Digest.String(), bundle.Size, bundle.Digest)
 		}
 
 		return save(ctx, repo, desc, path)
 	})
 }
 
-// call runs try with the repository of listed, under one limit for all of its requests.
+// call runs try with the repository of bundle, under one limit for all of its requests.
 func (f Fetcher) call(
 	ctx context.Context,
-	listed releaselist.Platform,
+	bundle release.Platform,
 	try func(context.Context, *remote.Repository) error,
 ) error {
-	if listed.Size <= 0 || listed.Size == math.MaxInt64 {
+	if bundle.Size <= 0 || bundle.Size == math.MaxInt64 {
 		return errRelease
 	}
 
-	repo, err := f.repository(listed.Address)
+	repo, asked, err := f.repository(bundle.Address)
 	if err != nil {
 		return err
 	}
@@ -128,7 +132,37 @@ func (f Fetcher) call(
 		Subject:   repo.Reference.Registry,
 		Limit:     downloadLimit,
 		Tries:     1,
-	}, func(ctx context.Context) error { return try(ctx, repo) }))
+	}, func(ctx context.Context) error { return asked.name(try(ctx, repo)) }))
+}
+
+// hosts notes the host of each request. The last one is where a download failed,
+// and after a redirect it isn't the registry's.
+type hosts struct {
+	next http.RoundTripper
+	last atomic.Pointer[string]
+}
+
+// RoundTrip notes the host and nothing else: the rest of an address can have a token.
+func (h *hosts) RoundTrip(req *http.Request) (*http.Response, error) {
+	h.last.Store(&req.URL.Host)
+
+	resp, err := h.next.RoundTrip(req)
+
+	return resp, errors.Join(err)
+}
+
+// name puts the host before err, so that a person knows what to allow. A file of
+// this computer that fails isn't the host's doing.
+func (h *hosts) name(err error) error {
+	host := h.last.Load()
+	if err == nil || host == nil || errors.As(err, new(*fs.PathError)) {
+		return err
+	}
+
+	// A redirect's host is text from outside, and a terminal shows it.
+	quoted := strconv.QuoteToASCII(strings.TrimSuffix(*host, ":443"))
+
+	return fmt.Errorf("%.260s: %w", quoted[1:len(quoted)-1], err)
 }
 
 // find returns the layer of platform's bundle, or of the file with suffix beside it.
@@ -174,10 +208,10 @@ func documents(ctx context.Context, repo *remote.Repository) (ocispec.Manifest, 
 	return manifest, nil
 }
 
-func (f Fetcher) repository(address string) (*remote.Repository, error) {
+func (f Fetcher) repository(address string) (*remote.Repository, *hosts, error) {
 	repo, err := remote.NewRepository(address)
 	if err != nil || repo.Reference.ValidateReferenceAsDigest() != nil {
-		return nil, fmt.Errorf("%w: address must name a manifest digest", errRelease)
+		return nil, nil, fmt.Errorf("%w: address must name a manifest digest", errRelease)
 	}
 
 	var client auth.Client
@@ -185,7 +219,10 @@ func (f Fetcher) repository(address string) (*remote.Repository, error) {
 	client.Client, client.Cache = faults.NewHTTPClient(f.Transport, silenceLimit), auth.NewCache()
 	repo.Client, repo.MaxMetadataBytes = &client, documentLimit
 
-	return repo, nil
+	asked, web := new(hosts), client.Client
+	asked.next, web.Transport = web.Transport, asked
+
+	return repo, asked, nil
 }
 
 // layer finds the named file in the digest-addressed manifest.

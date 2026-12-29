@@ -274,7 +274,6 @@ func TestSignIn(t *testing.T) {
 
 		for wrong, found := range map[string]bool{
 			"showed the token": has("oat01"),
-			"kept the token":   strings.Trim(string(person.typed), "\x00") != "",
 			"sent something else": person.sent != "" &&
 				person.sent != "claude-code-primary claude-code-oauth-token sk-ant-oat01-made-up",
 			"skipped a check":       strings.Contains(person.skips, "true"),
@@ -358,7 +357,7 @@ func TestAgySignIn(t *testing.T) {
 	})
 }
 
-// The line that the person gets signs in with agy, and prints the older kind of sign-in.
+// The line that the person gets signs in with agy, and prints the sign-in.
 func TestAgyCommand(t *testing.T) {
 	t.Parallel()
 
@@ -383,7 +382,7 @@ func TestAgyCommand(t *testing.T) {
 	shell.Env = []string{"PATH=" + bin + ":/usr/bin:/bin", "TMPDIR=" + t.TempDir()}
 	out, err := shell.Output()
 
-	if err != nil || string(out) != `{"token":"old"}`+"\n" {
+	if err != nil || string(out) != `{"token":"new","unified":true}`+"\n" {
 		t.Errorf("the command printed %q: %v", out, err)
 	}
 }

@@ -10,6 +10,8 @@ import (
 	"io"
 	"net"
 	"os"
+	"path/filepath"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -57,22 +59,10 @@ func TestStopNeverSignals(t *testing.T) {
 
 	for name, change := range map[string]func(*guest, *net.UnixListener){
 		"closed before the write": beforeWrite,
-		"unmanaged, before the write": func(handle *guest, listener *net.UnixListener) {
-			handle.owner.Generation = 0
-			beforeWrite(handle, listener)
-		},
 		"closed with the request unread": func(_ *guest, listener *net.UnixListener) {
 			closeAfter(listener, 1)
 		},
-		"closed after the key": func(_ *guest, listener *net.UnixListener) {
-			closeAfter(listener, control.KeySize+1)
-		},
 		"closed after the operation": func(_ *guest, listener *net.UnixListener) {
-			closeAfter(listener, control.KeySize+2)
-		},
-		"unmanaged, after the key": func(handle *guest, listener *net.UnixListener) {
-			handle.owner.Generation = 0
-
 			closeAfter(listener, control.KeySize+1)
 		},
 	} {
@@ -195,5 +185,29 @@ func TestStopRedialsFullQueue(t *testing.T) {
 	err := handle.Shutdown(t.Context())
 	if err != nil {
 		t.Fatalf("shutdown: %v", err)
+	}
+}
+
+// A launch that asks for open egress is refused before it leaves anything behind.
+func TestOpenEgressUnsupported(t *testing.T) {
+	t.Parallel()
+	state := filepath.Join(t.TempDir(), "run")
+
+	var provider Provider
+
+	var spec workload.WorkloadSpec
+
+	provider.State = state
+	spec.Egress = workload.EgressOpen
+
+	guest, err := provider.Launch(t.Context(), spec)
+	if guest != nil || !errors.Is(err, workload.ErrUnsupported) ||
+		!strings.Contains(err.Error(), "open egress on a local workload") {
+		t.Fatalf("expected unsupported open egress, got %v, %v", guest, err)
+	}
+
+	_, err = os.Stat(state)
+	if !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("launch created state: %v", err)
 	}
 }

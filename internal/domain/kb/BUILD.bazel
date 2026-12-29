@@ -10,7 +10,10 @@ go_library(
     name = "kb",
     srcs = [
         "page.go",
+        "place.go",
+        "rules.go",
         "text.go",
+        "view.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/domain/kb",
     visibility = ["//:__subpackages__"],
@@ -20,11 +23,15 @@ go_test(
     name = "kb_test",
     srcs = [
         "page_test.go",
+        "rules_test.go",
         "text_test.go",
     ],
     visibility = [
         "//:__pkg__",
         "//internal/domain:__pkg__",
     ],
-    deps = [":kb"],
+    deps = [
+        ":kb",
+        "//vendor/pgregory.net/rapid",
+    ],
 )

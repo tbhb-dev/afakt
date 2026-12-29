@@ -12,7 +12,7 @@ Use Python 3.10 or newer, Git with SSH signature support, OpenSSH and Docker Com
 From the repository root, install the updater as root.
 
 ```sh
-install -m 644 .github/release/allowed_signers deploy/compose/server/update.py /etc/afakt/server/
+install -m 644 ci/release/allowed_signers deploy/compose/server/update.py /etc/afakt/server/
 install -m 644 deploy/compose/server/afakt-update.{service,timer} /etc/systemd/system/
 systemctl daemon-reload
 ```

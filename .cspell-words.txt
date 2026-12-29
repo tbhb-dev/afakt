@@ -7,8 +7,6 @@ afakt
 afaktup
 afenc
 afixture
-agentrun
-agentstore
 ahosts
 AIAA
 AIVM
@@ -24,6 +22,7 @@ ascm
 askpass
 asname
 astrojs
+atomicfile
 attisdropped
 attname
 attnum
@@ -333,7 +332,6 @@ journalctl
 jsonlog
 jsonproto
 junitxml
-kbcheck
 kbcue
 kbdinteractiveauthentication
 kblint
@@ -728,6 +726,7 @@ synoacltool
 synoshare
 synouser
 synowebapi
+syscalls
 sysctls
 syslimits
 sysrq

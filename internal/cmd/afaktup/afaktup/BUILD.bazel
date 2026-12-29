@@ -8,16 +8,18 @@ repo_files()
 
 go_library(
     name = "afaktup",
-    srcs = ["afaktup.go"],
-    embedsrcs = ["1.root.json"],
+    srcs = [
+        "afaktup.go",
+        "notices.go",
+    ],
     importpath = "go.tbhb.dev/afakt/internal/cmd/afaktup/afaktup",
     visibility = ["//:__subpackages__"],
     deps = [
-        "//internal/app/update",
         "//internal/bootstrap/afaktup",
         "//internal/cmd/afaktup/factory",
         "//internal/cmd/afaktup/root",
         "//internal/cmdutil",
+        "//internal/domain/release",
         "//internal/support/program",
     ],
 )
@@ -27,12 +29,13 @@ go_test(
     srcs = [
         "afaktup_test.go",
         "releases_test.go",
+        "slow_test.go",
     ],
     visibility = ["//:__pkg__"],
     deps = [
         ":afaktup",
         "//internal/adapter/outbound/releasetest",
-        "//internal/app/update",
         "//internal/bootstrap/afaktup",
+        "//internal/domain/release",
     ],
 )

@@ -22,7 +22,7 @@ import (
 	"pgregory.net/rapid"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/releasefeed"
-	"go.tbhb.dev/afakt/internal/adapter/outbound/releaselist"
+	"go.tbhb.dev/afakt/internal/domain/release"
 )
 
 // The five files of a list, in the order in which go-tuf checks them, and the
@@ -48,7 +48,7 @@ func epoch() time.Time { return time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC) }
 func (f *fixture) served(role string) string {
 	f.t.Helper()
 
-	names, err := filepath.Glob(filepath.Join(f.dir, "metadata", "*"+role+".json"))
+	names, err := filepath.Glob(filepath.Join(f.Folder, "metadata", "*"+role+".json"))
 	if err != nil || len(names) != 1 {
 		f.t.Fatal("want one file of", role, names, err)
 
@@ -91,14 +91,14 @@ func (f *fixture) expire(expired []bool) []time.Time {
 		}
 	}
 
-	resign(f.t, f.served("root"), f.rootKey, func(s *metadata.RootType) { s.Expires = until[0] })
-	f.root = f.read(f.rootFile)
-	resign(f.t, f.served("timestamp"), f.key,
+	resign(f.t, f.served("root"), f.RootKey, func(s *metadata.RootType) { s.Expires = until[0] })
+	f.root = f.read(f.RootFile)
+	resign(f.t, f.served("timestamp"), f.Key,
 		func(s *metadata.TimestampType) { s.Expires = until[1] })
-	resign(f.t, f.served("snapshot"), f.key,
+	resign(f.t, f.served("snapshot"), f.Key,
 		func(s *metadata.SnapshotType) { s.Expires = until[2] })
-	resign(f.t, f.served("targets"), f.key, func(s *metadata.TargetsType) { s.Expires = until[3] })
-	resign(f.t, f.served("dev"), f.key, func(s *metadata.TargetsType) { s.Expires = until[4] })
+	resign(f.t, f.served("targets"), f.Key, func(s *metadata.TargetsType) { s.Expires = until[3] })
+	resign(f.t, f.served("dev"), f.Key, func(s *metadata.TargetsType) { s.Expires = until[4] })
 
 	return until
 }
@@ -120,30 +120,26 @@ func (f *fixture) cache(cached bool) {
 	}
 }
 
-// late reads version, or the newest release, at epoch.
-func (f *fixture) late(version string) (releaselist.Release, error) {
+// late reads the newest release at epoch.
+func (f *fixture) late() (release.Release, error) {
 	f.t.Helper()
 
 	var (
-		got releaselist.Release
+		got release.Release
 		err error
 	)
 
 	synctest.Test(f.t, func(t *testing.T) {
 		//nolint:exhaustruct_v5 // Defaults.
-		client := &http.Client{Transport: slow{http.NewFileTransport(http.Dir(f.dir))}}
+		client := &http.Client{Transport: slow{http.NewFileTransport(http.Dir(f.Folder))}}
 
 		reader, newErr := releasefeed.New(f.state, f.address, f.root, client)
 		check(t, newErr)
 
-		if version == "" {
-			got, err = reader.Newest(t.Context())
-		} else {
-			got, err = reader.Find(t.Context(), version)
-		}
+		got, err = reader.Newest(t.Context())
 	})
 
-	return got, err //nolint:wrapcheck // The test compares the whole error.
+	return got, err
 }
 
 // message is the whole error for a list with these expired files.
@@ -169,12 +165,12 @@ type failer interface {
 }
 
 // refused reads a list with these expired files, and checks what comes back.
-func (f *fixture) refused(test failer, expired []bool, version string, cached bool) {
+func (f *fixture) refused(test failer, expired []bool, cached bool) {
 	test.Helper()
 
 	until := f.expire(expired)
 	f.cache(cached)
-	got, err := f.late(version)
+	got, err := f.late()
 
 	if !slices.Contains(expired, true) {
 		if err != nil || got.Sequence != 1 {
@@ -203,16 +199,13 @@ func TestReaderShowsBothTimesOfAnExpiredList(t *testing.T) {
 		alone := make([]bool, len(files()))
 		alone[index] = true
 
-		for _, version := range []string{"", "v1"} {
-			list.refused(t, alone, version, false)
-			list.refused(t, alone, version, true)
-		}
+		list.refused(t, alone, false)
+		list.refused(t, alone, true)
 	}
 
 	rapid.Check(t, func(run *rapid.T) {
 		list.refused(run,
 			rapid.SliceOfN(rapid.Bool(), len(files()), len(files())).Draw(run, "expired"),
-			rapid.SampledFrom([]string{"", "v1"}).Draw(run, "version"),
 			rapid.Bool().Draw(run, "cached"))
 	})
 }
@@ -243,7 +236,7 @@ func TestReaderShowsNoDateThatNobodySigned(t *testing.T) {
 		list.cache(true)
 		list.forge(list.stored(role))
 
-		_, err := list.late("")
+		_, err := list.late()
 		if err == nil || err.Error() != message(expired, until) {
 			t.Fatalf("cached %s: got %v", role, err)
 		}
@@ -251,11 +244,50 @@ func TestReaderShowsNoDateThatNobodySigned(t *testing.T) {
 		// The server's is wrong.
 		list.cache(false)
 		list.forge(list.served(role))
-		list.root = list.read(list.rootFile)
+		list.root = list.read(list.RootFile)
 
-		_, err = list.late("")
+		_, err = list.late()
 		if !errors.Is(err, releasefeed.ErrInvalid) || strings.Contains(err.Error(), "1999-02-03") {
 			t.Fatalf("served %s: got %v", role, err)
+		}
+	}
+}
+
+func TestReaderRefusesAListWithoutARelease(t *testing.T) {
+	t.Parallel()
+
+	for name, test := range map[string]struct {
+		change func(*metadata.TargetsType)
+		want   string
+	}{
+		"no entry": {
+			func(dev *metadata.TargetsType) { dev.Targets = map[string]*metadata.TargetFiles{} },
+			"no list of releases\ntarget dev/latest.json not found",
+		},
+		"entries without a release": {
+			func(dev *metadata.TargetsType) {
+				for _, file := range dev.Targets {
+					file.Custom = nil
+				}
+			},
+			"no list of releases",
+		},
+	} {
+		list := newFixture(t, time.Now())
+		list.publish(1, time.Now())
+		resign(t, list.served("dev"), list.Key, test.change)
+
+		reader, err := releasefeed.New(list.state, list.address, list.root, list.client)
+		if err != nil || reader == nil {
+			t.Fatal("no reader:", err)
+
+			return
+		}
+
+		got, err := reader.Newest(t.Context())
+		if got.Sequence != 0 || !errors.Is(err, releasefeed.ErrInvalid) ||
+			err.Error() != "the release list or its signatures are wrong: "+test.want {
+			t.Errorf("%s: got release %d and %q", name, got.Sequence, err)
 		}
 	}
 }

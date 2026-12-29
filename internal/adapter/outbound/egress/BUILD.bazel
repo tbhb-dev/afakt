@@ -15,6 +15,7 @@ go_library(
     ],
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/egress",
     visibility = ["//:__subpackages__"],
+    deps = ["//internal/domain/network"],
 )
 
 go_test(
@@ -26,5 +27,8 @@ go_test(
     ],
     embed = [":egress"],
     visibility = ["//:__pkg__"],
-    deps = ["//vendor/pgregory.net/rapid"],
+    deps = [
+        "//internal/domain/network",
+        "//vendor/pgregory.net/rapid",
+    ],
 )

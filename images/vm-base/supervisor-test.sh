@@ -5,14 +5,17 @@ set -euo pipefail
 
 inputs=${1:?prepared guest inputs}
 supervisor=${2:?signed supervisor}
-tests=${3:?worker test binary}
+tests=${3:?provider test binary}
 local_tests=${4:?local workload test binary}
 cli=${5:?afakt command-line tool}
 # Go runs a test from its package directory. TestRepeatedDial builds its guest
 # helper from a path below that one, with the `go` on PATH.
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
+# shellcheck source=images/vm-base/run-tests.sh disable=SC1091
+source "$root/images/vm-base/run-tests.sh"
 # Unix sockets have a 104-byte path limit on macOS. Keep the state root short.
 dir=$(mktemp -d /tmp/vz-supervisor.XXXXXX)
+dir=$(cd "$dir" && pwd -P)
 volume=$dir/volume
 
 # Print the PIDs of the processes that run one executable of this directory.
@@ -50,7 +53,7 @@ cleanup() {
   # supervisor running across its exit. Stop both before deleting the assets.
   # Match the executable paths in this private directory only.
   local name pids pid attempt status=$?
-  for name in worker_test afakt afakt-workload bin/localworkload_test bin/afakt-workload \
+  for name in provider_test afakt afakt-workload bin/localworkload_test bin/afakt-workload \
     built/afakt-workload; do
     for ((attempt = 0; attempt < 50; attempt++)); do
       pids=$(running "$name")
@@ -80,11 +83,11 @@ trap 'exit 143' TERM
 # Fill a folder with all that a workload boots from, and with the VM image in a
 # file of the inputs. People boot the pinned one too.
 prepare() {
-  local digest
+  local oci=${3:-oci} digest
   tar -C "$1" -xf "$inputs/$2"
   (cd "$1" && shasum -a 256 -c SHA256SUMS)
   cp "$inputs/workspace.ext4" "$1/workspace.ext4"
-  cp -R "$inputs/oci" "$1/oci"
+  cp -R "$inputs/$oci" "$1/oci"
   mkfile -n 2g "$1/scratch"
   # crane writes the selected platform manifest into the OCI layout index.
   digest=$(jq -er '.manifests | select(length == 1) | .[0].digest' "$1/oci/index.json")
@@ -95,7 +98,7 @@ prepare() {
 prepare "$dir" pinned.tar
 cp "$supervisor" "$dir/afakt-workload"
 codesign --verify --strict "$dir/afakt-workload"
-cp "$tests" "$dir/worker_test"
+cp "$tests" "$dir/provider_test"
 # The local workload tests write the supervisor beside their own executable and
 # remove it afterward, so they need a directory apart from the one above.
 mkdir "$dir/bin"
@@ -127,14 +130,14 @@ workload() {
 # --rm deletes the workload and ends its supervisor, which can take a moment.
 # A workload that didn't start leaves its log behind, which is meant to stay.
 cleaned() {
-  local folder=${1:-$assets} attempt left
+  local folder=${1:-$assets/local} attempt left
   for ((attempt = 0; attempt < 50; attempt++)); do
-    left=$(find "$folder/local" -mindepth 1 -maxdepth 1 \! -name '*.failed.log' || true)
+    left=$(find "$folder" -mindepth 1 -maxdepth 1 \! -name '*.failed.log' || true)
     left+=$(running afakt-workload)
     [[ -n $left ]] || return 0
     sleep 0.1
   done
-  echo "afakt left $left in $folder/local" >&2
+  echo "afakt left $left in $folder" >&2
   status=1
 }
 # afakt refuses to start a workload below 10 GiB, so show what this Mac has.
@@ -172,26 +175,120 @@ main_ends_first() (
 main_ends_first || status=1
 cleaned
 
-# exec names its folder itself, because a workload without a main process has none.
-starts_in_workspace() {
+# exec starts in /workspace. The guest and view each report the custom disk sizes.
+# afakt never grows a disk that has a file system, so this folder has no
+# workspace disk, and create makes an empty one, as on a new Mac.
+sized=$dir/sized
+mkdir "$sized"
+prepare "$sized" pinned.tar
+rm "$sized/workspace.ext4"
+starts_in_workspace() (
+  export AFAKT_STORAGE_ASSETS=$sized
   local id folder=
-  if ! id=$(AFAKT_STORAGE_ASSETS=$assets "$dir/afakt" workload create --local \
+  if ! id=$("$dir/afakt" workload create --local --disk workspace=64GiB --disk scratch=32GiB \
     </dev/null 2>"$dir/err"); then
     echo "afakt workload create: $(<"$dir/err")" >&2
-    status=1
-    return
+    return 1
   fi
-  folder=$(AFAKT_STORAGE_ASSETS=$assets "$dir/afakt" workload exec --local "$id" -- pwd \
+  folder=$("$dir/afakt" workload exec --local "$id" -- pwd \
     </dev/null 2>"$dir/err") || status=1
   if [[ $folder != /workspace ]]; then
     echo "afakt workload exec started in \"$folder\", errors \"$(<"$dir/err")\"" >&2
     status=1
   fi
-  AFAKT_STORAGE_ASSETS=$assets "$dir/afakt" workload delete --local "$id" </dev/null || status=1
-  echo "afakt workload exec pwd: $folder"
+  "$dir/afakt" workload exec --local "$id" -- df -k /workspace /tmp </dev/null |
+    tee "$dir/df" | awk 'NR == 2 { work = $2 } NR == 3 { scratch = $2 }
+      END { exit !(work > 60*1024*1024 && work <= 64*1024*1024 &&
+        scratch > 30*1024*1024 && scratch <= 32*1024*1024) }' || status=1
+  "$dir/afakt" workload view --local --json "$id" </dev/null |
+    tee "$dir/view" | jq -e '
+      (.workload.disks | map(.name) | sort) == ["scratch", "workspace"] and
+      any(.workload.disks[]; .name == "scratch" and .size_bytes == 34359738368) and
+      any(.workload.disks[]; .name == "workspace" and .size_bytes == 68719476736)
+    ' >/dev/null || status=1
+  "$dir/afakt" workload delete --local "$id" </dev/null || status=1
+  printf 'afakt workload exec pwd: %s\n%s\n%s\n' "$folder" "$(<"$dir/df")" "$(<"$dir/view")"
+  return "$status"
+)
+starts_in_workspace || status=1
+cleaned "$sized/local"
+
+# Print each file of a folder, with its mode, time, link target and content.
+snapshot() (
+  cd "$1"
+  find . -print0 | sort -z | xargs -0 /usr/bin/stat -f '%N %Sp %m %Y'
+  find . -type f -print0 | sort -z | xargs -0 shasum -a 256
+)
+
+# create --repo copies the checked-out commit into a real workload. Boot both
+# cases from prepared assets, with an empty HOME and config file to keep this
+# Mac's settings out: oci-git is the default image, and oci (golang on Alpine)
+# has sh and no Git.
+copies_repository() {
+  local -x HOME=$dir/home XDG_CONFIG_HOME='' AFAKT_STORAGE_ASSETS=$dir/with-git AFAKT_CONFIG=$dir/config.toml
+  local repo=$dir/home/repo state=$dir/with-git/local
+  local id got=0 before after out want changed
+  mkdir -p "$repo/nested/deeper" "$AFAKT_STORAGE_ASSETS"
+  prepare "$AFAKT_STORAGE_ASSETS" pinned.tar oci-git
+  : >"$AFAKT_CONFIG"
+  echo committed >"$repo/nested/deeper/file"
+  printf '#!/bin/sh\necho ran\n' >"$repo/program"
+  chmod +x "$repo/program"
+  ln -s nested/deeper/file "$repo/link"
+  git init -q "$repo"
+  git -C "$repo" add .
+  git -C "$repo" -c user.name=test -c user.email=test@afakt.internal commit -qm files
+  echo secret >"$repo/nested/uncommitted"
+  before=$(snapshot "$repo")
+
+  if ! id=$(cd "$repo/nested" && "$dir/afakt" workload create --local --repo . \
+    </dev/null 2>"$dir/err"); then
+    echo "afakt workload create --repo: $(<"$dir/err")" >&2
+    status=1
+    return
+  fi
+  want=$'/workspace\n./link\n./nested/deeper/file\n./program\ncommitted\nran'
+  out=$("$dir/afakt" workload exec --local "$id" -- sh -c \
+    'pwd && find . -path ./.git -prune -o ! -type d -print | sort && cat link && ./program' \
+    </dev/null 2>"$dir/err") || got=$?
+  if [[ $got != 0 || $out != "$want" ]]; then
+    printf 'in the copy: status %s, output "%s", errors "%s"\n' "$got" "$out" "$(<"$dir/err")" >&2
+    status=1
+  fi
+  "$dir/afakt" workload exec --local "$id" -- sh -c \
+    'echo changed >nested/deeper/file && rm program' </dev/null || status=1
+  changed=$("$dir/afakt" workload exec --local "$id" -- sh -c 'cat link && ls' </dev/null) || status=1
+  if [[ $changed != $'changed\nlink\nnested' ]]; then
+    echo "after a change in the copy: \"$changed\"" >&2
+    status=1
+  fi
+  after=$(snapshot "$repo")
+  if ! diff <(echo "$before") <(echo "$after") >&2; then
+    echo 'create --repo changed the repository' >&2
+    status=1
+  fi
+  "$dir/afakt" workload delete --local "$id" </dev/null || status=1
+  [[ -d $state ]] || status=1
+  cleaned "$state"
+  echo 'afakt workload create --repo: copied'
+
+  got=0
+  (cd "$repo" && exec env AFAKT_STORAGE_ASSETS="$assets" \
+    "$dir/afakt" workload create --local --repo .) \
+    </dev/null >"$dir/out" 2>"$dir/err" || got=$?
+  out=$(<"$dir/out")
+  if [[ $got != 1 || -n $out || $(<"$dir/err") != *'--repo needs an image with sh and git'* ]]; then
+    printf 'afakt workload create --repo without git: status %s, output "%s", errors "%s"\n' \
+      "$got" "$out" "$(<"$dir/err")" >&2
+    status=1
+    # A workload that was made after all mustn't keep running.
+    [[ -z $out ]] || env AFAKT_STORAGE_ASSETS="$assets" \
+      "$dir/afakt" workload delete --local "$out" </dev/null || true
+  fi
+  cleaned "$assets/local"
+  echo "afakt workload create --repo without git: status $got"
 }
-starts_in_workspace
-cleaned
+copies_repository
 
 # Put one more step in front of the init's last one, as boot.sh does.
 change_init() (
@@ -243,19 +340,22 @@ panicked() {
   if [[ $got != 125 || $out != "$output" || ! $err =~ $pattern ]]; then
     status=1
   fi
-  cleaned "$folder"
+  cleaned "$folder/local"
 }
 
 # The end of process 1 panics the guest's kernel. Early, it ends before the guest
 # program runs, at each boot. Late, the guest program ends once a command asks.
 # The kernel then restarts, but the boot files are gone by then, so macOS reports
 # that the VM failed. If the connection breaks first, the error names a crash.
+# The process that waits for the command has to run from /new before switch_root
+# deletes its programs, so the init waits for that.
 panicked early 90 '' 'no sign-in from the guest within a minute:.*kernel may have crashed' \
   true 'exec /bin/false'
 panicked late 30 panicking \
   'ended: (the VM failed:.*kernel.*may have crashed|guest connection lost:.*kernel or its own program may have crashed)' \
   'echo panicking; sleep 1; touch /workspace/panic; sleep 100' \
-  "chroot /new /bin/busybox sh -c 'until [ -f /work/workspace/panic ]; do sleep 0.1; done; kill -QUIT 1' &"
+  "chroot /new /bin/busybox sh -c ': >/tmp/waiting; until [ -f /work/workspace/panic ]; do sleep 0.1; done; kill -QUIT 1' &
+until [ -f /new/tmp/waiting ]; do sleep 0.1; done"
 
 # Start a workload on the full volume, and expect the refusal and nothing else.
 refused() {
@@ -315,27 +415,15 @@ cleaned
 detach
 rm -f "$dir/full.sparseimage"
 
-# Run the named tests of one binary from its package directory, with $assets.
-run() {
-  local package=$1 binary=$2 pattern
-  shift 2
-  names+=("$@")
-  pattern=$(
-    IFS='|'
-    echo "$*"
-  )
-  (cd "$root/$package" && AFAKT_VZ_TEST=$assets exec "$binary" -test.v \
-    -test.timeout=8m -test.run="^($pattern)\$") >>"$dir/test.log" 2>&1 &
-  wait "$!" || status=$?
-}
-
-names=()
 assets=$dir
 df -k "$dir"
-run internal/bootstrap/worker/boottest "$dir/worker_test" TestContract TestCrash TestFullMemory \
-  TestRestart TestStaleDisks TestKeylessKill TestRepeatedDial TestSignedInSupervisor
-run internal/bootstrap/localworkload "$dir/bin/localworkload_test" TestLocalControlKey \
-  TestPinnedImage TestRunMain
+# TestShutdownWhileWriting and TestEmptyInput boot another image, further below.
+run internal/adapter/outbound/vmprovider/boottest "$dir/provider_test" except \
+  TestShutdownWhileWriting TestEmptyInput
+# TestUnsupported is for systems without local workloads, and skips itself on a Mac.
+run internal/bootstrap/localworkload "$dir/bin/localworkload_test" except \
+  TestUnsupported
+
 # Both tests need the guest program of this commit, which confirms a save and the
 # end of an input, so they boot its image. The two runs are for the first test:
 # one workload ends on TERM, and the other one ignores it.
@@ -344,20 +432,6 @@ mkdir "$assets"
 prepare "$assets" arm64.tar
 cp "$supervisor" "$assets/afakt-workload"
 export AFAKT_SAVE_RUNS=2
-run internal/bootstrap/worker/boottest "$dir/worker_test" TestShutdownWhileWriting TestEmptyInput
-# Show the log ahead of the verdicts below, and keep cleanup from repeating it.
-cat "$dir/test.log"
-mv "$dir/test.log" "$dir/done.log"
-
-# `go test` exits 0 after a skip, or when a name matches no test.
-if grep -q -e '--- SKIP:' "$dir/done.log"; then
-  echo 'a supervisor test was skipped' >&2
-  status=1
-fi
-for name in "${names[@]}"; do
-  if ! grep -q -e "^--- PASS: $name " "$dir/done.log"; then
-    echo "$name did not pass" >&2
-    status=1
-  fi
-done
+run internal/adapter/outbound/vmprovider/boottest "$dir/provider_test" only \
+  TestShutdownWhileWriting TestEmptyInput
 ((status == 0))

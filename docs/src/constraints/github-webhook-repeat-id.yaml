@@ -1,0 +1,16 @@
+---
+type: Constraint
+sources:
+  - resource: https://docs.github.com/en/webhooks/using-webhooks/best-practices-for-using-webhooks
+    title: Best practices for using webhooks
+x-afakt-id: 01maykfpwtfxcrs1n6j9r48z8d
+x-afakt-constraint-status: draft
+x-afakt-constraint:
+  imposed-by: GitHub
+  fact: allows a webhook to arrive twice, with the same `X-GitHub-Delivery` both times
+x-afakt-consequence: afakt has to cope with a repeat, and can recognize it by this ID.
+x-afakt-platforms:
+  - macOS
+  - Linux
+  - Windows
+x-afakt-look-again: A change to how GitHub delivers webhooks

@@ -13,12 +13,14 @@ import (
 	"testing"
 )
 
-const latestMigration = 18
+const latestMigration = 19
+
+const defaultProject = "project_01kc000000e008000000000001"
 
 // failure is the whole error: the file, then the database's reason, and no SQL.
 var failure = regexp.MustCompile(
-	`^[a-z: ]+: migrate database: 0006_create_workload_execs\.up\.sql: [A-Za-z: ]+` +
-		`"?workload_execs_workload_id_created_at_idx"? already exists \([A-Z0-9 ]+\)$`,
+	`^[a-z: ]+: migrate database: 0011_create_llm_profiles\.up\.sql: [A-Za-z: ]+` +
+		`"?llm_profiles_secret_id_idx"? already exists \([A-Z0-9 ]+\)$`,
 )
 
 // EmptyDatabase creates a database and returns how to open a store on it, with
@@ -45,6 +47,14 @@ func Migrations(t *testing.T, migrations fs.FS, empty EmptyDatabase) {
 			must(t, open())
 			checkRecord(t, database)
 		}
+
+		var project string
+
+		must(t, database.QueryRowContext(t.Context(), "SELECT name FROM projects").Scan(&project))
+
+		if project != "default" {
+			t.Errorf("first project: got %q, want default", project)
+		}
 	})
 
 	t.Run("tries a failed migration again", func(t *testing.T) {
@@ -54,7 +64,7 @@ func Migrations(t *testing.T, migrations fs.FS, empty EmptyDatabase) {
 		// The migration creates its table, then finds its index's name taken.
 		execute(t, database, "CREATE TABLE blocker (id integer)")
 
-		const index = "CREATE INDEX workload_execs_workload_id_created_at_idx ON blocker (id)"
+		const index = "CREATE INDEX llm_profiles_secret_id_idx ON blocker (id)"
 
 		execute(t, database, index)
 
@@ -64,7 +74,7 @@ func Migrations(t *testing.T, migrations fs.FS, empty EmptyDatabase) {
 		}
 
 		// The files before it worked, and don't stay either.
-		for _, table := range []string{"schema_migrations", "projects", "workload_execs"} {
+		for _, table := range []string{"schema_migrations", "projects", "llm_profiles"} {
 			checkAbsent(t, database, table)
 		}
 
@@ -72,6 +82,63 @@ func Migrations(t *testing.T, migrations fs.FS, empty EmptyDatabase) {
 		must(t, open())
 		checkRecord(t, database)
 	})
+
+	t.Run("drops the unused tables with their rows", func(t *testing.T) {
+		t.Parallel()
+
+		open, database := empty(t)
+		checkUnusedTables(t, migrations, open, database)
+	})
+}
+
+// checkUnusedTables starts with the database of a version that still wrote to the tables.
+func checkUnusedTables(
+	t *testing.T, migrations fs.FS, open func() error, database *sql.DB,
+) {
+	t.Helper()
+
+	const before, record = 18, "01980000-0000-7000-8000-000000000001"
+
+	MigrateTo(t, migrations, before, database)
+	execute(t, database, fmt.Sprintf(`
+		INSERT INTO workspaces (id, project_id, disk_key_id, spec_document)
+		SELECT '%[1]s', id, 'key', '{}' FROM projects;
+		INSERT INTO workloads (id, project_id, type, workspace_id, spec_document, status_document)
+		SELECT '%[1]s', id, 'job', '%[1]s', '{}', '{}' FROM projects;
+		INSERT INTO workload_execs (id, workload_id, container, state, spec_document)
+		VALUES ('%[1]s', '%[1]s', 'workload', 'running', '{}');`, record))
+
+	must(t, open())
+	checkRecord(t, database)
+
+	for _, table := range []string{
+		"workers", "workspaces", "workloads", "workload_execs", "outbox_messages",
+		"idempotency_keys",
+	} {
+		checkAbsent(t, database, table)
+	}
+}
+
+// MigrateTo gives an empty database only the first migrations, as an earlier afakt did.
+func MigrateTo(t *testing.T, migrations fs.FS, version int, database *sql.DB) {
+	t.Helper()
+
+	files, err := fs.Glob(migrations, "migrations/*")
+	must(t, err)
+
+	for index, file := range files {
+		if index == version {
+			break
+		}
+
+		data, err := fs.ReadFile(migrations, file)
+		must(t, err)
+		execute(t, database, string(data))
+	}
+
+	execute(t, database, fmt.Sprintf(`
+		CREATE TABLE schema_migrations (version bigint NOT NULL PRIMARY KEY, dirty boolean NOT NULL);
+		INSERT INTO schema_migrations VALUES (%d, false);`, version))
 }
 
 type connection interface {
@@ -91,10 +158,22 @@ func Connected(t *testing.T, store connection) {
 	}
 }
 
-func execute(t *testing.T, database *sql.DB, statement string, values ...any) {
+// OpenSQL opens a test fixture connection and registers its cleanup.
+func OpenSQL(t *testing.T, driver, path string) *sql.DB {
 	t.Helper()
 
-	_, err := database.ExecContext(t.Context(), statement, values...)
+	database, err := sql.Open(driver, path)
+	must(t, err)
+
+	t.Cleanup(func() { must(t, database.Close()) })
+
+	return database
+}
+
+func execute(t *testing.T, database *sql.DB, statement string) {
+	t.Helper()
+
+	_, err := database.ExecContext(t.Context(), statement)
 	must(t, err)
 }
 

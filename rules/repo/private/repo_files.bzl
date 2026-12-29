@@ -20,8 +20,7 @@ def repo_files(name = "repo_files", exclude = [], exclude_subpackages = [], go_e
 
     It also declares `go_targets` in the same way: a `testonly`, `manual`
     target whose `deps` are the package's Go rules and the `go_targets` of its
-    direct subpackages. Give it to `golangci_lint_test`, `go_fix_test` (`srcs`
-    and `data`, which gets the files that rules embed or generate) or
+    direct subpackages. Give it to `golangci_lint_test` or
     `go_arch_lint_test`, and a new Go package needs no entry anywhere. It
     lists each go_test, each go_library that no listed rule embeds, and each
     go_binary that has its own sources or the tag `go-lint`, which lints it
@@ -34,6 +33,12 @@ def repo_files(name = "repo_files", exclude = [], exclude_subpackages = [], go_e
     supported. The output group `go_srcs` holds the Go files that any of these
     rules lists, the restricted and the tagged ones included, on every platform.
     Generated files aren't in it.
+
+    A third chain, `go_files`, has what Go and Gazelle read: every `.go` file,
+    also those that no rule lists, `go.mod`, `go.sum`, and `MODULE.bazel` with
+    the files that it includes. Unlike `go_targets`, it has no other
+    dependency, so a test that reads only these doesn't run for a change to a
+    page or a workflow.
 
     Directories that hold no source (VCS metadata, virtualenvs, caches) are
     best kept out of every package with `ignore_directories` in REPO.bazel;
@@ -66,8 +71,8 @@ def repo_files(name = "repo_files", exclude = [], exclude_subpackages = [], go_e
     # tree it would pose as a repository. It is never a source file.
     skip = ([".bazel-*", "bazel-*"] if not package else []) + exclude_subpackages
     exclude = exclude + [".bazel-*/**", "bazel-*/**", ".git", ".obsidian/**"] if not package else exclude
-    subpackages = [
-        "//{}:{}".format(package + "/" + sub if package else sub, name)
+    children = [
+        "//" + (package + "/" + sub if package else sub)
         for sub in native.subpackages(include = ["**"], exclude = skip, allow_empty = True)
     ]
     go_targets(
@@ -80,7 +85,21 @@ def repo_files(name = "repo_files", exclude = [], exclude_subpackages = [], go_e
     )
     native.filegroup(
         name = name,
-        srcs = native.glob(["**"], exclude = exclude, allow_empty = True) + subpackages,
+        srcs = native.glob(["**"], exclude = exclude, allow_empty = True) + [c + ":" + name for c in children],
         visibility = visibility or ["//visibility:public"],
         **kwargs
+    )
+    native.filegroup(
+        name = "go_files",
+        srcs = native.glob(
+            [
+                "**/*.go",
+                "**/*MODULE.bazel",
+                "**/go.mod",
+                "**/go.sum",
+            ],
+            exclude = exclude,
+            allow_empty = True,
+        ) + [c + ":go_files" for c in children],
+        visibility = ["//visibility:public"],
     )
