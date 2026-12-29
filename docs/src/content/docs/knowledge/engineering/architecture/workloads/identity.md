@@ -167,7 +167,7 @@ These run on all three systems before a release that uses certificates:
 - Certificates expire during a sleep. The connections fail during the sleep, and work after the worker has a new certificate.
 - One peer knows the hybrid key exchange against quantum computers, and another doesn't. Both connect, and a record says which method they used (proposed). Go's defaults alone don't show that.
 
-**From inside a guest,** with and without a launch, attempts to create a launch or to connect to another workload have to fail. Running a command through the API has to fail too, as does any attempt to change a provider's secret or to read a secret of the supervisor. The names of the API and of the gateway for tools have to fail too. A test also sends the placeholder of another workload, and one from a launch that has ended.
+**From inside a guest,** with and without a launch, attempts to create an agent or to connect to another workload have to fail. Running a command through the API has to fail too, as does any attempt to change a provider's secret or to read a secret of the supervisor. The names of the API and of the gateway for tools have to fail too. A test also sends the placeholder of another workload, and one from a launch that has ended.
 
 ## In the first iteration
 

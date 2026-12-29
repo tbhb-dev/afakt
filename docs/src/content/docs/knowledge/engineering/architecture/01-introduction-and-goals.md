@@ -20,12 +20,12 @@ sidebar: {order: 1}
 
 ## Requirements overview
 
-afakt is a factory for agent work. It coordinates work and runs AI agents in sandboxes. It also keeps the record of both. A person, an agent or an automation asks afakt to run an agent harness such as Claude Code, Codex, or Antigravity on a task. afakt places the run on a worker and runs it in a Linux microVM of its own, then tracks it to the end and keeps what it produced and what it did.
+afakt is a factory for agent work. It coordinates work and runs AI agents in sandboxes. It also keeps the record of both. A person, an agent or an automation creates an agent, with a task and a harness such as Claude Code, Codex, or Antigravity. The agent has launches, one after another. afakt places each launch on a worker and runs it in a Linux microVM of its own, then tracks it to the end and keeps what it produced and what it did.
 
-The execution layer doesn't model issues, pull requests, or reviews. Workflows for those call the same API. Agent launches follow these rules:
+The execution layer doesn't model issues, pull requests, or reviews. Workflows for those call the same API. Agents and their launches follow these rules:
 
 - **Launches run in a microVM.** A harness never runs as a plain process on a host. The microVM is the security boundary.
-- **Launches go through Temporal.** The API records a request, and workflows drive it. The API server never starts a guest or a harness itself.
+- **Launches go through Temporal.** The API records an agent with its first launch, and workflows drive each launch. The API server never starts a guest or a harness itself.
 - **No ambient credentials.** A guest doesn't contain a real model provider credential or a forge credential. The LLM gateway supplies model credentials outside the guest.
 - **No mechanical steps inside a launch.** An agent edits its workspace, may make local checkpoint commits and leaves drafts. The signed commit, the push, the pull request and the review happen outside the launch.
 

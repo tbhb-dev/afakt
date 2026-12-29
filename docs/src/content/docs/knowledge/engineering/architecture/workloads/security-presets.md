@@ -179,15 +179,15 @@ A template can set the same fields. The command line and the request come after 
 | Who asks | Limit |
 | --- | --- |
 | A person or a service, through the API | The server's policies for `workloads.create`. They see `addons` and `security_level` (the highest effective level in the spec) |
-| An agent's launch | The `security` field in the agent's profile. It has a `default` and a `max`, and both are `strict` unless the profile says something else |
+| Whoever creates an agent | The `security` field in the agent's profile. It has a `default` and a `max`, and both are `strict` unless the profile says something else |
 | A person with `--local` | None. The virtual machine is a process of their own. The event log of the workload records the level |
 | A program in a guest | It can't ask. Guests have no access to this API |
 
 - **The first releases have no policies in the API.** Until then, whoever can create a workload can create a `privileged` one. The virtual machine and the network rules apply all the same.
 - **Nothing can raise the level of a running workload.** `afakt workload update` has no `security` field.
 - **The `max` of an agent belongs to the agent.** Later changes can only lower it.
-- **Whoever starts a launch may choose its level,** up to the `max` of its agent's profile. Without a choice, it gets the `default`.
-- **A launch as root,** with `run_as: root`, needs a `max` of `standard` or higher.
+- **Whoever creates an agent may choose its level,** up to the `max` of its profile. Without a choice, it gets the `default`.
+- **An agent that runs as root,** with `run_as: root`, needs a `max` of `standard` or higher.
 
 ### Other rules for a workload
 
@@ -232,7 +232,7 @@ A debug container doesn't get more than that, even if the container that it look
 
 | Situation | Result |
 | --- | --- |
-| The effective level is above what the caller or the profile allows | The server refuses the spec or the launch: `security-not-allowed`, with the setting |
+| The effective level is above what the caller or the profile allows | The server refuses the spec of the workload or the agent: `security-not-allowed`, with the setting |
 | An add-on needs a higher level than the caller may use | The same error, with the name of the add-on |
 | `write_paths` has a folder in `/.afakt`, `/proc`, or `/sys` | The server refuses the spec |
 | `devcontainer.json` has a field that afakt doesn't know | The create fails, with the name of the field (proposed) |
