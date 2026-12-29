@@ -276,9 +276,9 @@ A workload with `--local` doesn't go through the server, so the scheduler doesn'
 
 ### Data that has to stay
 
-**This design counts on two files that stay after a restart:** the server's database and the history in Temporal. By default, both are in files on every system. With an external Temporal or PostgreSQL, that service keeps the data.
+**This design counts on data that stays after a restart:** the server's database and the history in Temporal, and also the inputs and outputs in the object store of NATS JetStream. By default, these are in files on every system. With an external Temporal, NATS, or PostgreSQL, that service keeps the data.
 
-The server can also run with everything in memory, for example to try it out. One setting covers both, so that a workflow never refers to a row that's gone. A restart then has further effects:
+The server can also run with everything in memory, for example to try it out. The same setting applies to the three of them, so that a workflow never refers to a row that's gone. A restart then has further effects:
 
 | What was there before the restart | What happens to it |
 | --- | --- |
@@ -293,7 +293,7 @@ The server can also run with everything in memory, for example to try it out. On
 | Step | Contents | Needs |
 | --- | --- | --- |
 | 1. Workers | The table of workers, their reports on `link.sock`, and the commands of `afakt worker`. The server opens the socket on Linux too, and without the LLM gateway | Nothing |
-| 2. Split | First the tables for workloads and starts, [both files](#data-that-has-to-stay), and a store for inputs and outputs. Next the Temporal worker in the server, the workload dispatcher, and the workload runner with the claim, proven with a workload that has no agent. Last the agent dispatcher, and then the old path goes. The request for a launch still has the field `worker`, and the workload dispatcher writes the reservation for that one | The repository of a launch reaches its worker, which isn't so on `main` yet |
+| 2. Split | First the tables for workloads and starts, which `main` doesn't have, and the store for inputs and outputs. For that, the embedded NATS needs JetStream, which is off today. [Everything goes into files](#data-that-has-to-stay). Next the Temporal worker in the server, the workload dispatcher, and the workload runner with the claim, proven with a workload that has no agent. Last the agent dispatcher, and then the old path goes. The request for a launch still has the field `worker`, and the workload dispatcher writes the reservation for that one | The repository of a launch reaches its worker, which isn't so on `main` yet |
 | 3. Placement | The waiting list, the scheduler, and the exclusion of a worker. The field for the worker goes from the request. Named workers may also run on Linux | 1 and 2 |
 | 4. More than one workload on a worker | A higher number of `workloads`, and [what that needs](#more-than-one-workload-on-a-worker) | 3 |
 | 5. Launches from workflows | [A workflow starts an agent](../agents/execution.md#agents-in-a-workflow) and uses its result | 3, and also the prepared workspace, the patch, the export of drafts, and stored results |
@@ -331,7 +331,7 @@ On a computer that somebody also works on, the number can stay at 1 until step 6
 - **A restart of the worker** at each point between the claim and the end: the workload boots once and its outcome arrives. Its room is free afterwards.
 - **A restart of the server** while workloads wait: they start in the same order as without it.
 
-In each of these tests, the server's database and the history in Temporal are in files.
+These tests run with [files](#data-that-has-to-stay), not in memory.
 
 ## Compared with Kubernetes
 
