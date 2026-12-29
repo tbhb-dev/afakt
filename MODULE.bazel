@@ -142,6 +142,24 @@ http_archive(
     ]
 ]
 
+# The Helm that renders and lints deploy/helm in //test/e2e/chart. It isn't
+# rules_helm, whose 0.39.0 knows Helm only up to 4.3.0, before the security fixes of
+# 4.3.3.
+[
+    http_archive(
+        name = "helm_" + platform.replace("-", "_"),
+        build_file_content = """exports_files(["helm"], visibility = ["//visibility:public"])""",
+        sha256 = sha256,
+        strip_prefix = platform,
+        url = "https://get.helm.sh/helm-v4.3.3-%s.tar.gz" % platform,
+    )
+    for platform, sha256 in [
+        ("darwin-arm64", "f9159afca8952e25e7fd4f9b74b07cb402b11a6c38c5366f930cfd2ef27f5462"),
+        ("linux-amd64", "6cdf79e68da335e67f615c89c9ff090ff4733dbfef5ee8fd5f93ffbdd7460656"),
+        ("linux-arm64", "4df87b2eb63600185b960efb3eb16524e4cc50a0165555943639fae4ca462637"),
+    ]
+]
+
 # Backport the rules_go #4791 nogo fix for golang.org/x/tools v0.53.0.
 # Remove that patch when the rules_go release includes the fix. The other one
 # lets an ordinary test run collect Go coverage.
@@ -306,6 +324,7 @@ npm.npm_translate_lock(
         "//design/packages/tokens:package.json",
         "//design/packages/ui:package.json",
         "//docs:package.json",
+        "//web:package.json",
     ],
     lifecycle_hooks = {"*": []},
     pnpm_lock = "//:pnpm-lock.yaml",

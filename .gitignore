@@ -27,6 +27,7 @@ bazel-*
 /design/packages/tokens/extension/
 /design/packages/ui/line-overview/layout.json
 
+/web/node_modules
 /docs/node_modules
 /docs/.astro/
 /docs/dist/

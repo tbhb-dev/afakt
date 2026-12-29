@@ -35,7 +35,7 @@ func RegisterImagePulls(
 	secretRoutes(mux, log, uid)("POST /api/v1/image-pulls", func(
 		writer http.ResponseWriter, request *http.Request,
 	) (int, any, error) {
-		raw, err := readBody(writer, request, "")
+		raw, err := readBody(writer, request, "", maxRequest)
 		if err != nil {
 			return 0, nil, err
 		}

@@ -71,12 +71,27 @@ func (Cache) Use(ctx context.Context, dir string) (func(), error) {
 		return func() { _ = held.Unlock() }, nil
 	}
 
+	return nil, failed(err)
+}
+
+// Clean is [Clean] down to [Limit]. Its error has no path, because it goes into a log.
+func (Cache) Clean(dir string) error {
+	err := Clean(dir, Limit)
+	if err != nil {
+		return failed(err)
+	}
+
+	return nil
+}
+
+// failed says in fixed words why the cache didn't work.
+func failed(err error) *workload.ImageError {
 	reason := "the cache can't be used"
 	if errors.Is(err, syscall.ENOSPC) {
 		reason = "the disk is full"
 	}
 
-	return nil, &workload.ImageError{Kind: workload.ErrImagePull, Reason: reason}
+	return &workload.ImageError{Kind: workload.ErrImagePull, Reason: reason}
 }
 
 // Record says that the workload in folder uses the files at these slash-separated paths in the

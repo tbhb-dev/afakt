@@ -77,7 +77,7 @@ For afakt's private image, the server's `POST /api/v1/image-pulls` answers `imag
 
 ### What afakt does
 
-It waits for a slow download. After 30 seconds of silence or a broken connection, `create` and `run` try again, with at most three tries for each part. Each one goes on from the bytes that are there, if the registry can send the rest alone. After the third, the command fails and keeps the partial file, and the next `create` continues it, unless another `create` or `run` has cleaned the cache since then.
+It waits for a slow download. After 30 seconds of silence or a broken connection, `create` and `run` try again, with at most three tries for each part. Each one goes on from the bytes that are there, if the registry can send the rest alone. After the third, the command fails and keeps the partial file, and the next `create` continues it, unless another `create`, `run`, or pull by the server has cleaned the cache since then.
 
 If a later try works, the workload's log has a line for the start of the fault and one for its end. A failed `create` deletes that log.
 

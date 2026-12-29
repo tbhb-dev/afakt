@@ -4,7 +4,6 @@
 package web_test
 
 import (
-	"context"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -13,32 +12,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
-
-	"go.tbhb.dev/afakt/internal/adapter/inbound/web"
 )
-
-const (
-	origin = "http://afakt.localhost:8082"
-	host   = "afakt.localhost:8082"
-	same   = "same-origin"
-)
-
-// sent is what a request holds. A header without a value is left out.
-type sent struct {
-	method, path, host string
-	origins, sites     []string
-}
-
-// ask sends one request to the listener.
-func ask(ctx context.Context, request sent) *httptest.ResponseRecorder {
-	req := httptest.NewRequestWithContext(ctx, request.method, "/", nil)
-	req.URL.Path, req.Host = request.path, request.host
-	req.Header = http.Header{"Origin": request.origins, "Sec-Fetch-Site": request.sites}
-	answer := httptest.NewRecorder()
-	web.New(origin).ServeHTTP(answer, req)
-
-	return answer
-}
 
 // cross returns each of requests with each of values.
 func cross[T any](requests []sent, set func(*sent, T), values ...T) []sent {
@@ -91,8 +65,10 @@ func model(request sent) int {
 func TestEveryRequest(t *testing.T) {
 	t.Parallel()
 
+	listener := listen(t)
+
 	for _, request := range every() {
-		answer := ask(t.Context(), request)
+		answer := ask(t.Context(), listener, request)
 		if status := model(request); answer.Code != status {
 			t.Fatalf("%q: %d, want %d", request, answer.Code, status)
 		}
@@ -165,15 +141,11 @@ func TestEveryAPIRoute(t *testing.T) {
 func refusesRoutes(t *testing.T, patterns []string) {
 	t.Helper()
 
+	listener := listen(t)
 	send := func(method, path string) *httptest.ResponseRecorder {
-		return ask(t.Context(), sent{method, path, host, nil, []string{same}})
+		return ask(t.Context(), listener, sent{method, path, host, nil, []string{same}})
 	}
 	page := send(http.MethodGet, "/").Body.String()
-
-	styled := regexp.MustCompile(`<script|<style|style=`)
-	if !strings.Contains(page, "no web UI yet") || styled.MatchString(page) {
-		t.Error("not a page without a script or a style:", page)
-	}
 
 	for _, pattern := range patterns {
 		method, path, named := strings.Cut(strings.Trim(pattern, `"`), " ")
@@ -193,6 +165,21 @@ func refusesRoutes(t *testing.T, patterns []string) {
 
 		if !closed {
 			t.Errorf("%s: %d %s", pattern, answer.Code, answer.Body)
+		}
+	}
+}
+
+// A name that isn't in the app never gets the page.
+func TestNoSuchFile(t *testing.T) {
+	t.Parallel()
+
+	listener := listen(t)
+
+	for _, name := range []string{"", "nobody.js", "../index.html", "%2e%2e/index.html", "/index.html"} {
+		request := sent{http.MethodGet, "/assets/" + name, host, nil, nil}
+
+		if code := ask(t.Context(), listener, request).Code; code != http.StatusNotFound {
+			t.Errorf("%s: %d", request.path, code)
 		}
 	}
 }

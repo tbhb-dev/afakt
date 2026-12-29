@@ -1,0 +1,9 @@
+---
+type: System
+title: agent commands
+description: The commands that start agents on a worker and read their results.
+x-afakt-id: 01maygc9wcepzt2y6tqtjcqn2x
+x-afakt-system-status: draft
+x-afakt-relations:
+  part-of:
+    - command-line-tool.yaml
