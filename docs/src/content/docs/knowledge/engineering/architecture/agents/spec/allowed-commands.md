@@ -1,13 +1,13 @@
 ---
-type: RFC Page
+type: Architecture
 title: Allowed commands
 description: The list of shell commands that an agent may run, how the check matches a command against it, and what the check doesn't cover.
 x-afakt-id: 01mb05qv6sekkaspck6rar59kt
+x-afakt-architecture-status: draft
 generated:
   by: claude-code/claude-sonnet-5-6
   at: "2026-12-29T05:52:00Z"
-x-afakt-relations: {part-of: [index.md]}
-tags: [agents, sessions]
+tags: [afakt, architecture, agents, sessions]
 sidebar: {label: Allowed commands, order: 3}
 ---
 
@@ -16,7 +16,7 @@ sidebar: {label: Allowed commands, order: 3}
 
 # Allowed commands
 
-`harness_settings.allowed_commands` limits the shell commands that a harness starts, including those of subagents and in the background. A [hook](../../terms/hook.md) calls `af agent check-command` before each. This page is a proposal. [Rendering](rendering.md#allowed-commands) has what each harness gets.
+`harness_settings.allowed_commands` limits the shell commands that a harness starts, including those of subagents and in the background. A [hook](../../../../terms/hook.md) calls `af agent check-command` before each. This page is a planned design. [Rendering](rendering.md#allowed-commands) has what each harness gets.
 
 The list prevents mistakes and isn't a security boundary: the workload is that.
 
@@ -29,7 +29,7 @@ The list prevents mistakes and isn't a security boundary: the workload is that.
 | Part | Meaning |
 | --- | --- |
 | `command` | The program, and the words that must follow it. `git` alone allows every Git command |
-| `refused_options` | Options that the command may not have |
+| `refused_options` | Options that the command may not have. An empty list is the same as none |
 
 - Without a list, afakt doesn't add the hook, and the harness runs every command. With `[]`, the hook refuses every call of a program.
 - Each string isn't empty, is valid UTF-8, and has no NUL or control characters. The encoded list is at most 8 KiB.

@@ -176,7 +176,7 @@ An [agent spec](../../../terms/agent-spec.md) can contain a workload spec, as a 
 | Whom the agent acts for, and the time limit of each launch | Workload and workspace |
 | | The settings that the harness got, with the commands that it could use |
 
-The settings of the harness, such as the model or its tools, have [a design of their own](../../../rfcs/0006-agent-spec/index.md). It also says which of them can differ between two launches of an agent.
+The settings of the harness, such as the model or its tools, have [a design of their own](spec/index.md). It also says which of them can differ between two launches of an agent.
 
 **Until the scheduler exists, the caller names a worker.** The [second step](../workloads/scheduling.md#the-split) has no `worker_selector` or `priority`, and takes a repository as `main` does:
 
@@ -247,7 +247,7 @@ If the agent's list has another account of the same provider that's free, the la
 
 ##### More work for an agent
 
-This part is for [later](../../../rfcs/0006-agent-spec/later-launches.md), because the first build gives each agent one launch. The route for messages, `afakt agent send`, and `Send` in a workflow use the same function. It stores the message first. What comes next depends on the agent's launch:
+This part is for [later](spec/later-launches.md), because the first build gives each agent one launch. The route for messages, `afakt agent send`, and `Send` in a workflow use the same function. It stores the message first. What comes next depends on the agent's launch:
 
 | Launch of the agent | What the message does |
 | --- | --- |
@@ -301,7 +301,7 @@ again, err := agent.Send(ctx, "fix", PromptRef(findings))
 
 - **`CreateAgent`** runs an activity that creates the agent and its launch, with the same function as the API. Then it starts the agent dispatcher as a child workflow, and returns the agent's ID.
 - **`Wait`** returns the result of the launch that's open. The agent dispatcher stores that result before it returns, so nobody depends on an event.
-- **`Send`** comes with [later launches](../../../rfcs/0006-agent-spec/later-launches.md). It gives the same agent more work, and waits for that launch. The agent keeps its files and its rights. A review never goes this way, because [the reviewer has to be another agent](identity.md#providers).
+- **`Send`** comes with [later launches](spec/later-launches.md). It gives the same agent more work, and waits for that launch. The agent keeps its files and its rights. A review never goes this way, because [the reviewer has to be another agent](identity.md#providers).
 
 **Prompts don't go through a workflow,** as [no content does](../workloads/launchers.md#content-stays-out-of-workflows). Instead, use one of these:
 
@@ -318,7 +318,7 @@ The result has the IDs of the agent and the launch, and the outcome with its rea
 | afakt refuses to create the agent, perhaps because no worker could ever run it | `CreateAgent` returns an error with the reason, because there's no agent. `ExecuteAgent` turns that into a result with `refused` |
 | afakt refuses the launch later | A result with `refused` and the reason. The agent stays |
 | Somebody stops the agent | A result with `cancelled` |
-| The worker stops reporting after the claim | The call keeps waiting, and the launch [shows as unreachable](../../../rfcs/0006-agent-spec/states.md#states). Only a person can [end it](../workloads/scheduling.md#commands-for-workers), and the result is then `lost`. No time limit of the calling workflow starts a second agent meanwhile |
+| The worker stops reporting after the claim | The call keeps waiting, and the launch [shows as unreachable](spec/states.md#states). Only a person can [end it](../workloads/scheduling.md#commands-for-workers), and the result is then `lost`. No time limit of the calling workflow starts a second agent meanwhile |
 | Somebody cancels the calling workflow | Its agent stops too. If its launch still waits, it leaves the list. If it runs, the worker stops the workload and cleans up. The calling workflow ends after that |
 | The calling workflow ends in another way, such as with an error | The launch goes on, and its result stays with the agent |
 | The server restarts | The workflows go on where they were. A `headless` agent doesn't notice. Over ACP, a restart [interrupts the turn](#a-lost-session-owner), and the call returns `failed` with the reason `session-owner-lost` |
@@ -465,7 +465,7 @@ If nothing was running, only the program ends, and the launch ends as `succeeded
 
 ### Launches that follow each other
 
-**Launches that follow each other** have two ways. Both keep the workspace. Each launch gets a new home folder from the image. The conversation comes back with [`carry_over`](../../../rfcs/0006-agent-spec/later-launches.md#home-folder):
+**Launches that follow each other** have two ways. Both keep the workspace. Each launch gets a new home folder from the image. The conversation comes back with [`carry_over`](spec/later-launches.md#home-folder):
 
 | | A new workload each time | A new start of the same workload |
 | --- | --- | --- |

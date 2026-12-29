@@ -352,7 +352,7 @@ A program can need files outside `/input` and `/context`, such as its settings. 
 | Folders that are missing | The guest makes them with the same owner, and the mode `0755` or `0700` |
 | When | Before each start of the main process, in the default container. If the guest can't write a file, the start fails before the process runs |
 
-The guest never follows a symbolic link on the way to a path, because an earlier program may have left one. The main process can't change a file of `root` whose folder belongs to `root` too. In a folder of its own, it could replace the file.
+The guest never follows a symbolic link on the way to a path, because an earlier program may have left one. The main process can't change or replace a file of `root` if every folder on its path belongs to `root` too. In a folder of its own, it could replace the file.
 
 ## Resources
 

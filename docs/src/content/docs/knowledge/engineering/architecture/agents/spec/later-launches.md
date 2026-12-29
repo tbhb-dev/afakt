@@ -1,13 +1,13 @@
 ---
-type: RFC Page
+type: Architecture
 title: Later launches of an agent
 description: How an agent gets more work after its first launch, which choices a message can make, and what a new launch keeps. The first build has none of this.
 x-afakt-id: 01mb05qqtdfv0ttg8w4csn35bs
+x-afakt-architecture-status: draft
 generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-29T06:10:00Z"
-x-afakt-relations: {part-of: [index.md]}
-tags: [agents, sessions]
+tags: [afakt, architecture, agents, sessions]
 sidebar: {label: Later launches, order: 7}
 ---
 

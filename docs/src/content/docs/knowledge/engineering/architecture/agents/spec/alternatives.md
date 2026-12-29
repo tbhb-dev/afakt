@@ -1,13 +1,13 @@
 ---
-type: RFC Page
+type: Architecture
 title: Alternatives and rulings
 description: What the design takes over from the older design of agent profiles, what it changes and drops, and the rules that bind it.
 x-afakt-id: 01mb031s5xefcbgzzn42qn552p
+x-afakt-architecture-status: draft
 generated:
   by: claude-code/claude-sonnet-5-6
   at: "2026-12-29T05:05:00Z"
-x-afakt-relations: {part-of: [index.md]}
-tags: [agents]
+tags: [afakt, architecture, agents]
 sidebar: {label: Alternatives, order: 8}
 ---
 

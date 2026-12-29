@@ -1,13 +1,13 @@
 ---
-type: RFC Page
+type: Architecture
 title: Examples
 description: One agent spec that all three harnesses can express and one with restrictions, with each command and file that afakt renders.
 x-afakt-id: 01mb03eyf0e9ktcfjdbkp8dca8
+x-afakt-architecture-status: draft
 generated:
   by: claude-code/claude-sonnet-5-6
   at: "2026-12-29T05:05:00Z"
-x-afakt-relations: {part-of: [index.md]}
-tags: [agents]
+tags: [afakt, architecture, agents]
 sidebar: {label: Examples, order: 6}
 ---
 

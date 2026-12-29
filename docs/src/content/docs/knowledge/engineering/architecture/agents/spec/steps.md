@@ -1,13 +1,13 @@
 ---
-type: RFC Page
+type: Architecture
 title: The order of work
 description: The steps that build the first stage of the design, and the trials that each restriction needs before afakt accepts it.
 x-afakt-id: 01mb031s5jft1t0ypb5v57ctr5
+x-afakt-architecture-status: draft
 generated:
   by: claude-code/claude-sonnet-5-6
   at: "2026-12-29T05:05:00Z"
-x-afakt-relations: {part-of: [index.md]}
-tags: [agents]
+tags: [afakt, architecture, agents]
 sidebar: {label: Order of work, order: 5}
 ---
 
@@ -25,11 +25,11 @@ Each step is one or more pull requests of at most 400 added lines of code. The f
 | 1 | `model` and `effort` for headless Claude Code and Codex. The workflow on the worker takes a launch as raw bytes and [refuses a field that it doesn't know](fields.md#refused-requests), before the harness starts. A test sends an unknown field through the workflow. Every worker needs this version before a server sends the new fields | Nothing |
 | 2 | [`af agent check-command`](allowed-commands.md) | Nothing |
 | 3 | `allowed_commands` for headless Claude Code and Codex. Trials 1 and 2 are its tests | Steps 1 and 2 |
-| 4 | `POST /agents`, stop, the lists of launches, the tables for agents and launches, the states, [the result](fields.md#the-result), and the embedded `workload`. The old routes go | It's the last part of [the split](../../engineering/architecture/workloads/scheduling.md#the-split). The step after that brings `worker_selector` and drops `worker` |
+| 4 | `POST /agents`, stop, the lists of launches, the tables for agents and launches, the states, [the result](fields.md#the-result), and the embedded `workload`. The old routes go | It's the last part of [the split](../../workloads/scheduling.md#the-split). The step after that brings `worker_selector` and drops `worker` |
 | 5 | `files` of a workload. `instructions`, `denied_tools`, and `repository_settings` for headless Claude Code and Codex, and the Codex allowlist for Model Context Protocol (MCP) servers. Claude Code's JSON moves into files, Codex loses `--ignore-user-config`, and the tests of step 3 run again, because that changes what Codex loads | Step 4, and trials 3 to 5 |
 | 6 | The change of the workspace in the result, as a patch against the start commit. From here on, builds can run | Step 4 |
 | 7 | The adapter for `agy` in headless mode, with `model`, `effort`, and `instructions` | Step 5, and trial 6 |
-| 8 | `mode: acp` for the Agent Client Protocol (ACP), and then the default. The settings that the trials for ACP show | The ACP design of [agent execution](../../engineering/architecture/agents/execution.md#sessions-and-agent-start) |
+| 8 | `mode: acp` for the Agent Client Protocol (ACP), and then the default. The settings that the trials for ACP show | The ACP design of [agent execution](../execution.md#sessions-and-agent-start) |
 | 9 | [More than one launch for an agent](later-launches.md) | A workspace that a new workload can take over |
 
 `mcp_servers` with names comes with the gateway.

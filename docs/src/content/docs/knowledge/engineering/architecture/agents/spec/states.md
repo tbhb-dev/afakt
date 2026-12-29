@@ -1,13 +1,13 @@
 ---
-type: RFC Page
+type: Architecture
 title: States of a launch
 description: The states, outcomes, and reasons of an agent launch, and what the list of launches shows for each one.
 x-afakt-id: 01mb031s7be8kv0v656tvkak1v
+x-afakt-architecture-status: draft
 generated:
   by: claude-code/claude-sonnet-5-6
   at: "2026-12-29T05:05:00Z"
-x-afakt-relations: {part-of: [index.md]}
-tags: [agents, workloads]
+tags: [afakt, architecture, agents, workloads]
 sidebar: {label: States of a launch, order: 4}
 ---
 
@@ -16,7 +16,7 @@ sidebar: {label: States of a launch, order: 4}
 
 # States of a launch
 
-A launch has a `state`. Once it has ended, it also has an `outcome`, and most outcomes have a `reason`. This page is a proposal.
+A launch has a `state`. Once it has ended, it also has an `outcome`, and most outcomes have a `reason`. This page is a planned design.
 
 ## States
 
@@ -27,7 +27,7 @@ A launch has a `state`. Once it has ended, it also has an `outcome`, and most ou
 | `stopping` | Somebody asked to stop it, and its end isn't known yet |
 | `ended` | It has an outcome, which never changes |
 
-**An open launch can have a reason too.** When the worker has been silent for a minute after its claim, `state` stays `queued`, `running`, or `stopping`, and `reason` is `worker-unreachable`. The server works this out when somebody reads the launch, and doesn't store it. It never starts a second copy. Only a person can [end such a workload](../../engineering/architecture/workloads/scheduling.md#commands-for-workers).
+**An open launch can have a reason too.** When the worker has been silent for a minute after its claim, `state` stays `queued`, `running`, or `stopping`, and `reason` is `worker-unreachable`. The server works this out when somebody reads the launch, and doesn't store it. It never starts a second copy. Only a person can [end such a workload](../../workloads/scheduling.md#commands-for-workers).
 
 ## Outcomes and reasons
 
@@ -51,7 +51,7 @@ A launch has a `state`. Once it has ended, it also has an `outcome`, and most ou
 | `refused` | `twin` | The project has another live launch with the same work key. This comes with work keys, which the first build doesn't have |
 | `refused` | `no-worker-fits` | Somebody removed the last worker that fitted, after the creation |
 
-**The outcome doesn't wait for the cleanup.** A launch ends once the server has its outcome. A worker may fail to confirm that the virtual machine is gone. The launch then keeps its real outcome, also if a person later ends that workload by force. The workload shows the [unfinished cleanup](../../engineering/architecture/workloads/scheduling.md#the-end-of-a-start) and doesn't free its room.
+**The outcome doesn't wait for the cleanup.** A launch ends once the server has its outcome. A worker may fail to confirm that the virtual machine is gone. The launch then keeps its real outcome, also if a person later ends that workload by force. The workload shows the [unfinished cleanup](../../workloads/scheduling.md#the-end-of-a-start) and doesn't free its room.
 
 Some reasons of today's launches go: `workload-not-removed`, `activity-not-started`, and those that start with `heartbeat-timeout-` or `execution-timeout-`. They belong to the one activity that runs a whole launch, which this design doesn't have. `output-invalid` comes with declared drafts.
 

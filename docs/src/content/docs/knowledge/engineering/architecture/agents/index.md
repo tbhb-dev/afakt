@@ -21,6 +21,7 @@ Workloads below it run any program. They never know that a program is an agent.
 | --- | --- |
 | [Agent execution](execution.md) | The agent spec, and one launch from its start to its result, on `main` and as planned. It includes the failure of each part |
 | [Agent identity](identity.md) | Which identities agents and launches have, what a request from a workload counts as, and what `main` lacks |
+| [The agent spec](spec/index.md) | The fields of an agent's spec, how afakt renders them for each harness, and the states of a launch, as planned |
 
 ## Layers
 

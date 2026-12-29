@@ -29,7 +29,7 @@ A **workspace** is the files that afakt keeps for a piece of work after its work
 | Disk | One file on the host, and a block device in the guest | A workspace has two writable disks, workspace and home, and can sit on a read-only workspace image. The workload attaches and mounts them |
 | Repository | A Git repository on a forge, or in a folder on the person's computer | A workspace can start from one commit of it. It never pushes there, and its changes leave as a patch |
 | Workspace image | A read-only disk with a prepared checkout of one commit | Any number of workspaces can start from one image. A workspace never changes its image |
-| [Agent session](../../../terms/agent-session.md) | An agent's conversation | Its files are in the home folder. The server saves them for the agent's [next launch](../../../rfcs/0006-agent-spec/later-launches.md#home-folder). The design for agents describes the session itself |
+| [Agent session](../../../terms/agent-session.md) | An agent's conversation | Its files are in the home folder. The server saves them for the agent's [next launch](../agents/spec/later-launches.md#home-folder). The design for agents describes the session itself |
 
 ## Workloads and workspaces
 

@@ -1,15 +1,19 @@
 ---
-type: RFC
+type: Architecture
 title: The agent spec and how afakt renders it
 description: A caller sends one spec for an agent, with the harness, the model, and its limits. afakt renders it for Claude Code, Codex, or Antigravity, and refuses what a harness can't express.
-x-afakt-id: 01mb031s4df5m9kyjwcssbbp2z
-x-afakt-label: RFC-0006
-x-afakt-rfc-status: draft
+x-afakt-id: 01mb073z1jfrcvcqby696d49zh
+x-afakt-architecture-status: draft
 generated:
   by: claude-code/claude-sonnet-5-6
   at: "2026-12-29T05:05:00Z"
-tags: [agents, workloads, sessions]
+tags: [afakt, architecture, agents, workloads, sessions]
 sidebar: {label: Overview, order: 0}
+x-afakt-relations:
+  describes:
+    - ../../../../../../../requirements/server/unshown-restriction.yaml
+    - ../../../../../../../requirements/server/later-launch-keeps-restrictions.yaml
+    - ../../../../../../../requirements/worker/fresh-harness-files.yaml
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -17,15 +21,15 @@ sidebar: {label: Overview, order: 0}
 
 # The agent spec and how afakt renders it
 
-## Summary
+This page describes a plan.
 
-A caller creates an agent with `POST /api/v1/agents` and one [agent spec](../../terms/agent-spec.md). The spec is flat. It has fields for the harness and how to drive it, the model and its account, the work, and the harness's settings. It can also contain a workload spec, as a Kubernetes Job contains the template of its pod. afakt creates its launch. The server turns the spec into a command, files, and requests for the harness. If a harness can't express a restriction, you get an error with the name of the field, and no agent. A *harness* is the vendor's program that runs a coding agent, such as Claude Code, Codex, or Antigravity (`agy`).
+A caller creates an agent with `POST /api/v1/agents` and one [agent spec](../../../../terms/agent-spec.md). The spec is flat. It has fields for the harness and how to drive it, the model and its account, the work, and the harness's settings. It can also contain a workload spec, as a Kubernetes Job contains the template of its pod. afakt creates its launch. The server turns the spec into a command, files, and requests for the harness. If a harness can't express a restriction, you get an error with the name of the field, and no agent. A *harness* is the vendor's program that runs a coding agent, such as Claude Code, Codex, or Antigravity (`agy`).
 
 ## Problem
 
 A launch today takes a worker, a harness, a profile, an image, a prompt, and a time limit. Nobody can choose a model or an effort. There's also no way to limit commands or to add instructions. A review runs with the same tools as a build. Harnesses also differ in what they can express, and a setting that a harness ignores looks the same as one that works.
 
-## Proposal
+## Main points
 
 - **One object.** Callers create an agent, and afakt gives it a launch. In the first build, that's one for each agent. See [Spec and routes](fields.md) and [States of a launch](states.md).
 - **Settings without a harness's words.** `instructions`, `allowed_commands`, `denied_tools`, `mcp_servers`, and `repository_settings`. The first build has no way to pass a harness's own settings file.
@@ -69,15 +73,15 @@ These parts come later too, in no order yet:
 | A turn that repairs an invalid final message | Declared drafts, which say what's valid |
 | A share of an account's limit that each run reserves | The use of each account, measured over time |
 
-A second copy of a workload whose worker is silent belongs to [scheduling](../../engineering/architecture/workloads/scheduling.md), and comes later as well.
+A second copy of a workload whose worker is silent belongs to [scheduling](../../workloads/scheduling.md), and comes later as well.
 
 ## What changes
 
 | Now | Then |
 | --- | --- |
 | `POST /api/v1/agent-launch-requests` and one launch for each call | `POST /api/v1/agents`, with launches below the agent |
-| The caller picks the worker | First `workload.worker`, and with the scheduler `workload.worker_selector`. See [the order of work](../../engineering/architecture/workloads/scheduling.md#order-of-work) |
+| The caller picks the worker | First `workload.worker`, and with the scheduler `workload.worker_selector`. See [the order of work](../../workloads/scheduling.md#order-of-work) |
 | No choice of model, effort, commands, or tools | The fields of this design |
 | A review and a build run with the same settings | A spec narrows each one |
 
-New draft requirements cover [restrictions without a test](../../../../../requirements/server/unshown-restriction.yaml), [restrictions of later launches](../../../../../requirements/server/later-launch-keeps-restrictions.yaml), and [the files at each start](../../../../../requirements/worker/fresh-harness-files.yaml).
+New draft requirements cover [restrictions without a test](../../../../../../../requirements/server/unshown-restriction.yaml), [restrictions of later launches](../../../../../../../requirements/server/later-launch-keeps-restrictions.yaml), and [the files at each start](../../../../../../../requirements/worker/fresh-harness-files.yaml).

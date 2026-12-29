@@ -300,7 +300,7 @@ For the first case, the server has to know that the report is newer than the cla
 | The worker stops reporting before the claim | The server withdraws the reservation after 30 seconds, and the workload waits again. If the worker comes back, its claim has an old number, and the server refuses it |
 | The worker reports, but the start isn't among those that it's preparing after two minutes | The same, because the worker may have lost its connection to Temporal. The server also sets its `Ready` to `false` with the reason `NotPolling`. Temporal knows when each worker last asked its queue for work. Once that's later than the withdrawal, `Ready` is `true` again |
 | The preparation doesn't get further for two minutes | The server withdraws the reservation, and leaves the worker out for this start. The next answer tells the worker to stop the preparation |
-| The worker stops reporting after the claim | The workload stays there and keeps its room. After a minute, it shows as unreachable, and so does [its launch](../../../rfcs/0006-agent-spec/states.md#states) if it runs an agent. The server never starts a second copy. A person can [end the workload or remove the worker](#commands-for-workers) |
+| The worker stops reporting after the claim | The workload stays there and keeps its room. After a minute, it shows as unreachable, and so does [its launch](../agents/spec/states.md#states) if it runs an agent. The server never starts a second copy. A person can [end the workload or remove the worker](#commands-for-workers) |
 | The worker restarts | It first goes through [the folders of its workloads](#restart-of-a-worker), and only then sends a report. Until that report, the server places nothing new on it |
 | The message with the end doesn't arrive | The worker repeats it, and the start stays in its reports until the server answers |
 | The server restarts | The starts and the workers are in the database, and Temporal has the workflows. The scheduler makes a pass at the start |
@@ -355,7 +355,7 @@ Step 2 works on macOS and Linux from the start, and comes in this order:
 
 **A workload can start in one commit of a repository.** The spec has the folder and the commit, as the request on `main` has them. The worker gets the commit from the server with the ID of the start, once it has claimed that start. Workspaces as objects come later.
 
-Step 2 has the start, the hold, the input, the stored output, the deadline, the stop, and the waits. Other [operations for launchers](launchers.md#operations) come when somebody needs them. The first of them is `files`, for the [settings of a harness](../../../rfcs/0006-agent-spec/steps.md).
+Step 2 has the start, the hold, the input, the stored output, the deadline, the stop, and the waits. Other [operations for launchers](launchers.md#operations) come when somebody needs them. The first of them is `files`, for the [settings of a harness](../agents/spec/steps.md).
 
 ### More than one workload on a worker
 

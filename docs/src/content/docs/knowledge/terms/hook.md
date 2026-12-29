@@ -11,4 +11,4 @@ generated:
 updated: "2026-12-29"
 ---
 
-A hook can refuse what the harness is about to do. afakt plans to use one to check [each shell command](../rfcs/0006-agent-spec/rendering.md#allowed-commands). A hook is part of the harness, so it prevents mistakes and is no security boundary. In Antigravity, a hook that fails lets the action run.
+A hook can refuse what the harness is about to do. afakt plans to use one to check [each shell command](../engineering/architecture/agents/spec/rendering.md#allowed-commands). A hook is part of the harness, so it prevents mistakes and is no security boundary. In Antigravity, a hook that fails lets the action run.

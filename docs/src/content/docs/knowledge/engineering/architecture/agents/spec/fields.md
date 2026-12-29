@@ -1,13 +1,13 @@
 ---
-type: RFC Page
+type: Architecture
 title: Agent spec and routes
 description: Each field of the agent spec, the routes that create an agent and stop it, what the server refuses, and the files that a launch starts with.
 x-afakt-id: 01mb031s55e30b1mfws1h49zkq
+x-afakt-architecture-status: draft
 generated:
   by: claude-code/claude-sonnet-5-6
   at: "2026-12-29T05:05:00Z"
-x-afakt-relations: {part-of: [index.md]}
-tags: [agents, workloads]
+tags: [afakt, architecture, agents, workloads]
 sidebar: {label: Spec and routes, order: 1}
 ---
 
@@ -16,7 +16,7 @@ sidebar: {label: Spec and routes, order: 1}
 
 # Agent spec and routes
 
-Callers create an [agent](../../terms/agent.md), and afakt creates its [launches](../../terms/agent-launch.md), without a separate request for one. [Agent execution](../../engineering/architecture/agents/execution.md#launches-in-the-servers-database) has the dispatcher and the tables, and [States of a launch](states.md) has what a launch can be. This page has what a caller sends and gets.
+Callers create an [agent](../../../../terms/agent.md), and afakt creates its [launches](../../../../terms/agent-launch.md), without a separate request for one. [Agent execution](../execution.md#launches-in-the-servers-database) has the dispatcher and the tables, and [States of a launch](states.md) has what a launch can be. This page has what a caller sends and gets.
 
 ## Fields of the agent spec
 
@@ -34,7 +34,7 @@ A spec has to name `harness`, `llm_profile`, and `prompt`. Each other one has a 
 | `harness_settings` | See the next table | Every default |
 | `workload` | A workload spec with the accepted keys below | The defaults of the agent |
 
-Files for `/input` or `/context` and a work key aren't part of the first build. They join the spec with [the run's folders](../../engineering/architecture/agents/execution.md#the-runs-folders) and with work management. Put the task in `prompt`.
+Files for `/input` or `/context` and a work key aren't part of the first build. They join the spec with [the run's folders](../execution.md#the-runs-folders) and with work management. Put the task in `prompt`.
 
 | `harness_settings` | Type and limit | Left out |
 | --- | --- | --- |
@@ -49,12 +49,12 @@ Files for `/input` or `/context` and a work key aren't part of the first build. 
 | Key | Value | Left out |
 | --- | --- | --- |
 | `resources` | `vcpus` and `memory` | The defaults of a workload |
-| `worker` | The worker's name. It goes once [the scheduler exists](../../engineering/architecture/workloads/scheduling.md#the-split) | Refused |
+| `worker` | The worker's name. It goes once [the scheduler exists](../../workloads/scheduling.md#the-split) | Refused |
 | `worker_selector`, `priority` | From the scheduler on, in place of `worker` | Any worker that fits, and `normal` |
 | `repository` | `{"folder": …, "commit": …}`: an absolute path on the server's computer, and a whole commit ID | An empty workspace |
-| `containers` | A list with one entry, `{"name": "main", "image": …}`, with the image by its digest | [afakt's image with the harnesses](../../engineering/architecture/agents/execution.md#the-image-with-the-harnesses). Until afakt publishes that one, a spec has to name it |
+| `containers` | A list with one entry, `{"name": "main", "image": …}`, with the image by its digest | [afakt's image with the harnesses](../execution.md#the-image-with-the-harnesses). Until afakt publishes that one, a spec has to name it |
 
-Any other key gets `400`, because afakt adds the harness's command, the files, and the time limit itself. The meaning of each key is in the [workload model](../../engineering/architecture/workloads/model.md#fields-of-the-workload).
+Any other key gets `400`, because afakt adds the harness's command, the files, and the time limit itself. The meaning of each key is in the [workload model](../../workloads/model.md#fields-of-the-workload).
 
 **The workspace has the commit without its history.** A `git show` there prints every file as new. Put the change itself into the prompt of a review, with the IDs of both commits. The prompt's limit of 256 KiB then also limits the change, until files in `/context` can take it. For a larger one, the caller has to split the review.
 
@@ -95,7 +95,7 @@ The routes are on the server's Unix socket, for the same caller as the routes fo
 
 A stop before the claim takes the launch off the waiting list, and nothing of it ever runs. A stop after that ends the workload. The outcome is `cancelled` in both cases, unless the harness had already ended.
 
-While a launch waits, its `reason` says for what, and `created_at` since when. Its place in the queue and a change of its priority belong to [its workload](../../engineering/architecture/workloads/scheduling.md), whose ID is in the entry.
+While a launch waits, its `reason` says for what, and `created_at` since when. Its place in the queue and a change of its priority belong to [its workload](../../workloads/scheduling.md), whose ID is in the entry.
 
 ## The result
 
@@ -120,6 +120,6 @@ The server checks the whole spec before it stores anything. For a bad value, it 
 
 ## Files that afakt writes
 
-To give the harness its settings, the workloads layer needs one general operation: [`files`](../../engineering/architecture/workloads/model.md#files-of-a-launcher). Each has a path, an owner, and a reference to its content, and the guest writes it before the main process starts. Every launcher can use it.
+To give the harness its settings, the workloads layer needs one general operation: [`files`](../../workloads/model.md#files-of-a-launcher). Each has a path, an owner, and a reference to its content, and the guest writes it before the main process starts. Every launcher can use it.
 
-The harness runs as the run user. It can't change a file of `root` whose folder belongs to `root` too. **afakt puts restrictions only into such a file or into the harness's arguments.** What's in the home folder only expresses a wish, because that folder belongs to the run user.
+The harness runs as the run user. It can't change or replace a file of `root` if every folder on its path belongs to `root` too. **afakt puts restrictions only into such a file or into the harness's arguments.** What's in the home folder only expresses a wish, because that folder belongs to the run user.

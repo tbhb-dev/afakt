@@ -1,13 +1,13 @@
 ---
-type: RFC Page
+type: Architecture
 title: Rendering for each harness
 description: What afakt passes to Claude Code, Codex, and Antigravity for each setting of the first build, in both modes, and how well each way is known.
 x-afakt-id: 01mb031s4te0eam57ga1mdab5s
+x-afakt-architecture-status: draft
 generated:
   by: claude-code/claude-sonnet-5-6
   at: "2026-12-29T05:05:00Z"
-x-afakt-relations: {part-of: [index.md]}
-tags: [agents, sessions]
+tags: [afakt, architecture, agents, sessions]
 sidebar: {label: Rendering, order: 2}
 ---
 
@@ -28,7 +28,7 @@ How far can you trust a way of rendering? These labels say:
 | Documented | The vendor's documentation, or the source of the harness or its adapter, says so. Nobody has tried it here |
 | Unknown | Neither |
 
-One kind of setting matters most here. A *restriction* is a setting that takes something away: `allowed_commands`, `denied_tools`, and `repository_settings` with `none` or `text`. **For those, none of the labels is enough.** afakt accepts one for a harness and mode only after a test in a workload, with the harness of the [image](../../engineering/architecture/agents/execution.md#the-image-with-the-harnesses), has shown it (proposed). Until then, a spec with it gets an error that has the name of the field. A new version of the harness needs the test again. For a setting that only expresses a wish, such as `model`, documentation is enough.
+One kind of setting matters most here. A *restriction* is a setting that takes something away: `allowed_commands`, `denied_tools`, and `repository_settings` with `none` or `text`. **For those, none of the labels is enough.** afakt accepts one for a harness and mode only after a test in a workload, with the harness of the [image](../execution.md#the-image-with-the-harnesses), has shown it (proposed). Until then, a spec with it gets an error that has the name of the field. A new version of the harness needs the test again. For a setting that only expresses a wish, such as `model`, documentation is enough.
 
 As for versions, the image has Claude Code 2.1.352, Codex 0.180.0, and Antigravity (`agy`) 1.6.4, without an ACP adapter yet.
 
@@ -137,7 +137,7 @@ From step 5 on, the hook can go into `/etc/codex/requirements.toml` instead, wit
 
 For Claude ACP, afakt passes the same names in `disallowedTools` of the options.
 
-**Denying `web` isn't the same as closing the network.** The web search of Claude Code and Codex runs at the provider, so [network rules](../../engineering/architecture/workloads/network-policies.md) of the workload don't stop it. The other way round, a denied tool doesn't stop a shell command from reaching the web. An agent without any web access needs both.
+**Denying `web` isn't the same as closing the network.** The web search of Claude Code and Codex runs at the provider, so [network rules](../../workloads/network-policies.md) of the workload don't stop it. The other way round, a denied tool doesn't stop a shell command from reaching the web. An agent without any web access needs both.
 
 ## Tools from the gateway
 
