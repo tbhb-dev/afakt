@@ -56,7 +56,7 @@ This page follows one launch from its start to its result. First comes the code 
 | **Agent spec** | The request for a new agent. It has the work, the harness, and the models, and also what the workload needs |
 | **Mode** | How afakt drives the harness: `headless`, with one prompt and its printed result, or `acp`, over the [Agent Client Protocol](https://agentclientprotocol.com/) (ACP) |
 | **Session** | The conversation that a harness keeps. A launch can work in more than one, and a session can span launches |
-| **Agent profile** | The defaults and limits for an agent's harness, models, user, variables, and network rules. See [The agent profile](#the-agent-profile) |
+| **Agent profile** | The defaults and limits for an agent's harness, models, security level, variables, and network rules. See [The agent profile](#the-agent-profile) |
 
 **A launch is one run of an agent, and one run of the workload's command.** The program that runs the agent is the main process of the workload's main container. When it ends, the launch has ended, and the workload is `exited`. An agent that somebody starts by hand, in a `shell` of an `empty` workload, is a command like any other. It isn't a launch.
 
@@ -173,7 +173,7 @@ An [agent spec](../../../terms/agent-spec.md) can contain a workload spec, as a 
 }
 ```
 
-- **`workload` is the same spec as for any other workload,** and optional. The agents layer adds what follows from the agent profile, such as the user and the security settings. A selector from the profile adds to the caller's.
+- **`workload` is the same spec as for any other workload,** and optional. The agents layer adds the user, and what follows from the agent profile, such as the security settings. A selector from the profile adds to the caller's.
 - **A caller can't set what the profile decides.** The first version accepts only [some keys](spec/fields.md) of `workload`, and refuses every other one.
 - **The server keeps the spec unchanged,** and beside it the version with every default filled in. Later launches use the stored values. A change of the profile only applies to new agents.
 
@@ -182,6 +182,7 @@ An [agent spec](../../../terms/agent-spec.md) can contain a workload spec, as a 
 | The agent profile, and the mode | Harness and LLM profile, which has to be on the agent's list |
 | [Rights](identity.md#rights-fixed-at-creation), with the list of LLM profiles and the allowed commands | Model and effort |
 | Whom the agent acts for, and the time limit of each launch | Workload and workspace |
+| The highest security level, which also decides whether a launch may run as root | Security level and user |
 | | The settings that the harness got, with the commands that it could use |
 
 The settings of the harness, such as the model or its tools, have [a design of their own](spec/index.md). It also says which of them can differ between two launches of an agent.
@@ -480,20 +481,27 @@ If nothing was running, only the program ends, and the launch ends as `succeeded
 | Also kept | Nothing | `/tmp`, scratch volumes, changes to the root filesystem, and Docker's images |
 | Time to start | A machine from the warm pool, or a boot. A suspended workspace also has to be unpacked, which took 1.4 to 3.2 seconds for a typical one | A boot |
 | Host | Any with the same CPU architecture | The one with the disks |
-| Agent | Any that may use the workspace. Another agent gets only `/workspace` | The same one, with the same LLM profile |
+| Agent | Any that may use the workspace. Another agent gets only `/workspace` | The same one, with the same LLM profile, user, and security level |
 
-**afakt starts the same workload again until the workspace becomes `suspended`,** and after that creates a new one (proposed). With the [auto-suspend delay](../workspaces/suspend-and-resume.md#auto-suspend-delay), that's for 5 minutes after a launch. Either way, no process of one launch still runs in the next, because the virtual machine is new. Another agent always gets a new workload, as [Agent identity](identity.md#one-principal-for-each-boot) says. A new provider does too.
+**afakt starts the same workload again until the workspace becomes `suspended`,** and after that creates a new one (proposed). With the [auto-suspend delay](../workspaces/suspend-and-resume.md#auto-suspend-delay), that's for 5 minutes after a launch. Either way, no process of one launch still runs in the next, because the virtual machine is new. Another agent always gets a new workload, as [Agent identity](identity.md#one-principal-for-each-boot) says. A new provider means a new workload too, and so does [another user or security level](#the-agent-profile).
 
 **Over ACP, a running agent can take more than one message.** Between two of them, its program waits, and the workload keeps its memory. After 5 minutes without a message, the server closes the program's input, and the program exits (proposed). It waits longer while somebody has a [preview](../workloads/network-ingress.md#states) or the editor of the workload open. The next message is a new launch, which loads the conversation from the files that afakt saved.
 
 ### The agent profile
 
-An agent has one profile, fixed at its creation. It gives the defaults and the limits for the harness, the models, the user, the variables, and the network rules of its launches:
+An agent has one profile, fixed at its creation. It gives the defaults and the limits for the harness, the models, the security level, the variables, and the network rules of its launches:
 
 - **It limits the containers.** No container can have a higher security level than the profile's `max`. A profile can also refuse images that aren't on its list (proposed).
 - **It gives the list of LLM profiles** that the agent may use. The list then belongs to the agent's rights, as [Providers](identity.md#providers) says.
 
-**A workload doesn't refer to a profile.** The agents layer turns the profile into the spec of the workload that it creates, with the user, the Landlock rules, the ports, the security level, and the image. The server's policy checks that spec as it checks anyone's. Whoever creates an agent may pick its security level, up to the profile's `max`. With `run_as: root`, the `max` has to be `standard` or higher. [Security presets](../workloads/security-presets.md) has the levels.
+**A workload doesn't refer to a profile.** The agents layer turns the profile and the choices of the launch into the spec of the workload that it creates, with the user, the Landlock rules, the ports, the security level, and the image. The server's policy checks that spec as it checks anyone's. [Security presets](../workloads/security-presets.md) has the levels.
+
+**The agent has the permission, and each launch makes the choice** (proposed):
+
+- **Whoever starts a launch may pick its security level,** up to the profile's `max`. Without a choice, the launch gets the profile's `default`.
+- **Root is a choice for one launch too,** and needs a `max` of `standard` or higher. Whoever starts the launch has to ask for it. Without that request, the launch runs as the run user, also after an earlier launch as root. No profile makes root the default.
+- **The agent gets its `max` at its creation,** and later changes can only lower it.
+- **Another security level or user means a new workload of the same agent,** with the same workspace. A workload's spec has both. A new start can change the command, but neither of these.
 
 ### Agents that a provider runs
 
