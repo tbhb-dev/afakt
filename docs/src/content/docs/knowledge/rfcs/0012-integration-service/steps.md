@@ -26,7 +26,7 @@ The first goal is that afakt follows a pull request on GitHub. Its record change
 | 2 | The gate | 1 | Properties: an installation never has two requests at once or a call before its time, and calls for merges stay while events flood |
 | 3 | Intake and the list to read | The tables of connections, installations, integrations, and repositories | A server that ends at each point still reads every entry once it's back |
 | 4 | Read of pulls and checks | 3, and the tables of pulls and checks | With the stand-in, the records show a pushed commit and a finished check |
-| 5 | Comparison, for pulls | 4 | The test drops each event, and the records still match within 15 minutes |
+| 5 | Comparison, for pulls | 4 | The test drops each event, also those of a pull that opens and merges between two comparisons, and the records still match within 15 minutes |
 | 6 | Queue entries, merges, and required checks | 5 | A pull that merges through a queue has its tested commit, and the branch has its required checks |
 
 Each one also adds the fault pages for its code, and points the alarms to them.

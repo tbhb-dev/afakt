@@ -26,10 +26,10 @@ The port grows with its callers. Following a pull request takes these reads firs
 | --- | --- |
 | A repository | Its ID, name, and default branch |
 | A pull request | Its state, head, target branch, and merge |
-| The open pull requests that changed since a time | What the comparison needs |
+| The pull requests that are open, and those that are over and changed since a time | The [lists of the comparison](../../engineering/architecture/project-management/workflows/compare/requests.md#what-it-asks-for). The second part finds a pull that opened and merged between two comparisons |
 | The checks of a commit | Check runs, check suites, and statuses, each with its App |
 | The merge queue entry of a pull request | Its state, its position, and the commit that the queue tests |
-| The rules of a branch | The checks that it requires, each with its App |
+| The rules of a branch | The checks that it requires, each with the App that it has to come from, if the rule has one |
 
 Each method takes the installation, and returns either a result or one of the [errors below](#errors). Rate numbers and tokens stay inside.
 
@@ -49,7 +49,7 @@ It holds these:
 
 1. Calls that a merge or a person waits for: those of pull, build, and change workflows, and of Write.
 2. The comparison, and the reads for what it found. It's what finds everything that an event missed. Those reads stop when less than a tenth of the hour's calls remains, because events that intake dropped can come back through them.
-3. Reads after events. Their share is at most half of the calls of an hour and 300 a minute, as [Receiving](../../engineering/architecture/github-webhooks/receiving.md#calls-to-github) proposes. They also stop when less than a quarter of the hour's calls remains.
+3. Reads after events. Their share is at most half of the calls of an hour and 300 a minute, as [Receiving](../../engineering/architecture/github-webhooks/receiving.md#calls-to-github) proposes. They also stop when less than a quarter of the hour's calls remains. An entry that waits for this share doesn't hold up the others.
 
 **A caller waits for its turn, but never for a limit.** With another request still open, the gate holds the next caller for up to five seconds. If a limit, the breaker, or a refusal is in the way, it answers at once with the time, and the [workflow keeps that time](../../engineering/architecture/project-management/workflows/common-rules.md#who-calls-the-forge).
 
@@ -78,16 +78,16 @@ The adapter tells the cases apart by the status, the headers, and the message of
 | Refuses the new token too, or has suspended or removed the installation | Marks the installation | Refused |
 | Refuses, because the App lacks a permission | Nothing more | Not allowed, with the permission's name if GitHub says it |
 | Says that there's no such record | Nothing more | Not found, and Read then [checks the repository](../../engineering/architecture/project-management/workflows/read/index.md#moves) |
-| Allows no more calls for now | Closes the gate until the time in the answer | Not before that time |
+| Allows no more calls for now | Closes the gate until the time in the answer. Without one, for a minute, and longer after each further refusal | Not before that time |
 | Doesn't answer, or fails on its side | Counts toward the breaker | Not before a time |
 
-**The port tries a refused key or installation again every ten minutes,** and removes the mark once it works. A new key clears it. If somebody restores an installation on GitHub, it comes back without a step in afakt, and the calls that waited for it go on. GitHub also refuses a good key when the server's clock is wrong, because the signed statement has times in it. If the `Date` header of the answer is more than a minute off, the refusal says so. A missing permission isn't a refusal of the credentials: the other calls go on, and the integration shows what's missing.
+**The port tries a refused key or installation again every ten minutes,** and removes the mark once it works. A new key clears it. If somebody restores an installation on GitHub, it comes back without a step in afakt, and the calls that waited for it go on. When a mark goes, the integration service wakes the workflows of each integration that used it, and they leave `locked-out` (proposed). GitHub also refuses a good key when the server's clock is wrong, because the signed statement has times in it. If the `Date` header of the answer is more than a minute off, the refusal says so. A missing permission isn't a refusal of the credentials: the other calls go on, and the integration shows what's missing.
 
 ## Facts about GitHub
 
 | Fact | Source |
 | --- | --- |
-| A GitHub App reads the rules of a branch with read access to metadata, which every App has. Each required check comes with its App | [Rules for a branch](https://docs.github.com/en/rest/repos/rules#get-rules-for-a-branch) |
+| A GitHub App reads the rules of a branch with read access to metadata, which every App has. A required check can have the ID of the one App that it has to come from. Without one, any source counts | [Rules for a branch](https://docs.github.com/en/rest/repos/rules#get-rules-for-a-branch) |
 | Events about changed rules need read access to administration | [Webhook events](https://docs.github.com/en/webhooks/webhook-events-and-payloads#repository_ruleset) |
 | Pull request events report that a pull request entered or left the merge queue | [Webhook events](https://docs.github.com/en/webhooks/webhook-events-and-payloads#pull_request) |
 | GraphQL has an entry in the merge queue, with its commit. It has a [budget of points](https://docs.github.com/en/graphql/overview/rate-limits-and-query-limits-for-the-graphql-api) of its own | [GraphQL reference](https://docs.github.com/en/graphql/reference/pulls#mergequeueentry) |
@@ -100,6 +100,6 @@ The adapter tells the cases apart by the status, the headers, and the message of
 
 **The queue can rebuild its commit** without an event for the pull request, for example when an entry ahead of it leaves. A check then arrives for a commit that no record has. If a pull of that repository is in the queue, Read reads the queue entries again (proposed).
 
-afakt reads the rules of each target branch with an open pull during the comparison, and the record of the branch keeps the required checks (proposed).
+afakt reads the rules of each target branch with an open pull during the comparison, and the record of the branch keeps the required checks (proposed). For each check, it has one App or says that any source counts.
 
 **Unknown isn't none.** If GitHub refuses that read, or the answer has no rule, the record says that the required checks are unknown (proposed). An empty answer counts that way until somebody has tried classic branch protection. afakt never reads unknown as no checks, and the forge still enforces its own rules at a merge.

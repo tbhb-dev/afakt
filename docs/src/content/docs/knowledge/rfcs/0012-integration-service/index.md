@@ -108,4 +108,4 @@ Each one has a recommendation. The operator hasn't answered any yet.
 | 2 | Does the gate keep its state in memory, or in the database? | In memory, because the server runs once for each database. Refusals are in the database. After a restart, the gate reads the limits again from the first answer |
 | 3 | Does afakt learn of a changed branch rule from an event, or by reading? | By reading, with each comparison. The events for rules need read access to the administration of repositories, which afakt otherwise doesn't need |
 | 4 | Does the adapter use GitHub's GraphQL API? | Yes, for the merge queue. GitHub's REST API doesn't list it |
-| 5 | May a server have two GitHub Apps on the same address? | Not yet: with one connection for each address, the address and the repository's ID in an event point to one repository |
+| 5 | May a server have two GitHub Apps on the same address? | Yes, each with its own connection, because [two organizations need two private Apps](../../engineering/architecture/github-webhooks/index.md#app-and-secret). A repository is then unique by the forge's address and its ID, not by its connection, and an event still points to one |

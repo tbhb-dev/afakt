@@ -11,7 +11,7 @@ x-afakt-ears:
   while:
     - a pull is open
   system: integration service
-  shall: record which checks its target branch requires, and from which app
+  shall: record which checks its target branch requires, and from which app if the rule has one
 x-afakt-reason: A merge waits for these checks and no others, and another app can report a check with the same name.
 x-afakt-relations:
   derived-from:
@@ -20,4 +20,4 @@ x-afakt-verification:
   changed-rule:
     method: test
     level: part
-    shows: The test adds a required check to the branch's rule on the forge. Within 15 minutes, the branch's record names it with its app.
+    shows: The test adds a required check to the branch's rule on the forge. Within 15 minutes, the branch's record names it, with the rule's app or as open to any source.
