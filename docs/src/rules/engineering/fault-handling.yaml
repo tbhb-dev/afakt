@@ -196,6 +196,8 @@ x-afakt-rules:
 x-afakt-retired-rules:
   - fault-handling-013
   - fault-handling-015
+x-afakt-exceptions:
+  - "`fault-handling-003` and `fault-handling-018`: a Temporal activity that only waits has no limit on its tries or its total time, because it doesn't decide when the wait ends. Each try still has a time limit and a heartbeat."
 x-afakt-relations:
   explained-by:
     - ../../content/docs/knowledge/engineering/guides/fault-handling.md
