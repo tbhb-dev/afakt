@@ -40,6 +40,7 @@ go_library(
         "migrations/0023_add_workload_start_status.up.sql",
         "migrations/0024_create_workload_content.up.sql",
         "migrations/0025_create_workload_outputs.up.sql",
+        "migrations/0026_add_workload_start_request_namespace.up.sql",
     ],
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite",
     visibility = ["//:__subpackages__"],
@@ -59,6 +60,7 @@ go_test(
     name = "sqlite_test",
     srcs = [
         "export_test.go",
+        "migration_test.go",
         "secrets_test.go",
         "store_internal_test.go",
         "store_test.go",

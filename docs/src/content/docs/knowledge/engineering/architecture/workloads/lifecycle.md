@@ -104,6 +104,8 @@ The state is a column of the workload's record. Each change is an update that al
 
 **Each start also has a row of its own,** which says whether it waits, runs, or has ended. A workload has at most one that hasn't ended. If two callers `start` an `exited` workload at once, the second gets `workload-busy`. [The states of a start](scheduling.md#the-states-of-a-start) has the details.
 
+The row also has the request key of the start, so that a repeated request can find it. Keys belong to a project and to one of two namespaces: `api` for those that a caller sends, and `internal` for those that the server makes up. One key in both gives two starts, and neither namespace can reach the other's. No route creates a start yet.
+
 A transaction that touches a workload and its start updates the workload first. With the same order everywhere, two of them can't block each other.
 
 ## Commands
