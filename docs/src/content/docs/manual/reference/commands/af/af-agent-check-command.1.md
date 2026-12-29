@@ -64,8 +64,11 @@ Each entry has these fields:
 `0`
 : With empty standard output, the harness continues its other checks. For a refusal, `af` writes one JSON object to standard output. Its `hookSpecificOutput` field contains `permissionDecision` set to `deny`, the reason in `permissionDecisionReason`, and the original event in `hookEventName`. Invalid Bash gets a refusal, too.
 
+`1`
+: The command has an argument or an unknown flag.
+
 `2`
-: The check itself failed. The harness blocks the call. The list or the hook call is missing or invalid, the command has an argument, or `af` couldn't write the answer. Look on standard error for the reason.
+: The check itself failed. The harness blocks the call. The list or the hook call is missing or invalid, or `af` couldn't write the answer. Look on standard error for the reason.
 
 On each JSON refusal, `af` tries to append one line to the workload's standard error through `/proc/1/fd/2`. The line starts with `af: refused:` and has the refused command. A failed write leaves the decision in place.
 
