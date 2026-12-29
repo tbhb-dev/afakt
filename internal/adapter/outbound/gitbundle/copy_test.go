@@ -132,7 +132,7 @@ type copyComputer struct {
 	guest app.Guest
 }
 
-//nolint:ireturn // As the interface says.
+//nolint:ireturn // A stand-in has to return what Host.Open declares.
 func (c copyComputer) Open(context.Context) (app.Boot, string, error) { return c, "", nil }
 
 func (copyComputer) Prepare(context.Context) (app.Disk, error) {
@@ -143,7 +143,7 @@ func (copyComputer) Free(string) (uint64, error) { return workload.MinFreeSpace,
 
 func (copyComputer) Resolve(_ context.Context, image string) (string, error) { return image, nil }
 
-//nolint:ireturn // As the interface says.
+//nolint:ireturn // A stand-in has to return what Boot.Launch declares.
 func (c copyComputer) Launch(context.Context, app.Start) (app.Guest, error) { return c.guest, nil }
 
 func (copyComputer) Hangup(ctx context.Context) (context.Context, context.CancelFunc, bool) {
