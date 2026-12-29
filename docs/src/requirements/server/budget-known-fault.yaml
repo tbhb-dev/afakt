@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+type: Requirement
+tags:
+  - health
+x-afakt-id: 01mayvmqb0e4wspef09fdtnz7w
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: the budget of an objective shrinks fast, and an active fault with an alarm explains the failures
+  system: server
+  shall: add the cost to that alarm instead of raising another one
+x-afakt-reason: A second alarm for the same cause would send another agent to the same place.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/asked-only-when-needed.yaml"
+x-afakt-verification:
+  one-alarm:
+    method: test
+    level: part
+    shows: A worker's disk is full, and its alarm is open. Starts on that worker fail until the budget shrinks fast. There's still one alarm, and it has the cost to the budget.
+  unrelated-fault:
+    method: test
+    level: part
+    shows: A certificate on the same computer expires soon, and its alarm is open. Starts fail for another reason. A second alarm comes, and lists the certificate as a suspect.

@@ -44,6 +44,7 @@ try {
     "Events", "GitHub webhooks",
     "Project management", "Work management",
     "Incident management", "Problem management", "Change management", "Release management",
+    "Service levels",
   ]])
   const sidebarItems = await page.locator("#starlight__sidebar").evaluate(sidebar => {
     const label = group => group.querySelector(":scope > summary")?.textContent.trim()
