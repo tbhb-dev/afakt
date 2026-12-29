@@ -3,7 +3,7 @@ type: Index
 title: Project management
 description: The project as the container for repositories, work, agents, and secrets, with links to the architecture pages about each part. For people and agents who build afakt.
 status: draft
-updated: "2026-12-28"
+updated: "2026-12-29"
 tags: [afakt, project-management, architecture]
 sidebar: {label: Overview, order: 0}
 ---
@@ -34,6 +34,8 @@ This page is a planned design, and a proposal except for the [settled points](..
 | Secrets and LLM profiles | Any number | [Secrets architecture](../secrets/index.md) |
 
 Each [event](../events/envelope.md#names) contains its project, so the server can send a client only those of one project.
+
+Planned [workflows](workflows/index.md) keep a project's records and its forge in step.
 
 Workers don't belong to a project. They're the computers that run the workloads of all projects. The server doesn't belong to one either, because it keeps them all.
 

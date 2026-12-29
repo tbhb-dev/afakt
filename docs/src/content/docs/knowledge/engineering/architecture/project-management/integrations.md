@@ -77,6 +77,8 @@ afakt recognizes its own changes when they come back as events, and doesn't send
 
 **afakt's own changes take the other way.** After a [change event](../events/index.md) for a record that syncs, the integration compares the record with the last version that it sent. It puts the difference on its list of changes to send. If an event got lost, the regular comparison finds the difference.
 
+The [workflows](workflows/index.md) of this area do these steps, and say who starts what.
+
 An event goes to the project whose integration has it in its scope. On a forge, that's a repository, and in an issue tracker, it can be a team. If no scope covers the event, the integration service only counts it.
 
 ## Edits from outside
