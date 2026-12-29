@@ -132,7 +132,7 @@ The first command came 4 to 29 ms later. The limits are 80% of the speed, and 20
 - **Step 9 can't come earlier on macOS.** There, a child of a supervisor that's already in its sandbox crashes.
 - **A failed step ends the supervisor,** and what it had started. The worker reports the step.
 - **After the boot, the guest has 30 seconds** to introduce itself.
-- **A warm virtual machine boots before it has a workload** (proposed). Its workload configuration has a size and a set of container images, but no spec, and its supervisor waits. When the worker claims it for a workload, it sends the ID and the spec through the control socket. The supervisor does step 8 then, and the worker prepares the disks for it to attach.
+- **A warm virtual machine boots before it has a workload** (proposed). Its workload configuration has a size and a set of container images, but no spec, and its supervisor waits. When the worker takes it for a workload, it sends the ID and the spec through the control socket. The supervisor does step 8 then, and the worker prepares the disks for it to attach.
 - **An `exited` workload starts the same way,** with a new supervisor on the same folder (proposed). Steps 1 and 2 are shorter then: the folder and writable disks already exist, leaving only the boot configuration new. The supervisor deletes the [record of the last end](#end) right before step 10. If anything fails earlier, the record is still there, and the workload is still `exited`. If a start fails after that point, the supervisor writes a new record with the reason, and the workload stays `exited`.
 
 **Step 3 depends on the system,** because each has its own way to end the children of a stopped service:
@@ -153,7 +153,7 @@ A supervisor ends with its virtual machine. During a planned end, it first has t
 2. The proxy has the guest end the sidecars. Then the supervisor stores the rest of the output, the changes in the workspace, and `/output`. [Workload lifecycle](lifecycle.md#exit) has these steps.
 3. After that, the proxy sends `shutdown`. The guest saves its disks, answers, and powers off.
 4. For up to 5 seconds, the supervisor waits for the power-off. Then it destroys any remaining part of the virtual machine. If no answer came within the time limit, it destroys the machine right away.
-5. The supervisor writes the **record of the end**. It has the outcome, the exit code of each main container, the disk generation, whether the guest confirmed the save, and whether this was a termination.
+5. The supervisor writes the **record of the end**. It has the [number of the reservation](scheduling.md#the-states-of-a-start), the outcome, the exit code of each main container, the disk generation, whether the guest confirmed the save, and whether this was a termination.
 6. The supervisor tells the worker (and the server, if connected). Then it exits and lets go of the lock.
 
 That record separates an `exited` workload from a `lost` one. Everything that [`logs`, `diff`, or `wait`](container-init.md#operations-on-an-ended-workload) shows after the end comes from this folder. By then, the workload has no supervisor.
@@ -311,8 +311,8 @@ The proxy exits when its pipe closes. On Linux, a parent-death signal ends it as
 
 Workers starting up scan every workload folder on the host:
 
-1. **The lock file.** If the worker can get the lock, the supervisor has ended. The [record of the end](#end) says how. With a record, the workload is `exited`, or `terminated` if that was the reason (proposed). Without one, the worker kills remaining workload processes and reports the workload as `lost`. It doesn't delete anything: disks and logs stay until somebody deletes the workload. Linux has one exception: a new supervisor needs a moment to take the lock. Checking the supervisor's systemd unit distinguishes the two cases, because an active unit means the workload is starting (proposed).
-2. **The boot configuration.** If it's missing, another process is still preparing the workload. Workers leave it alone.
+1. **The lock file.** If the worker can get the lock, the supervisor has ended. The [record of the end](#end) says how. With a record, the workload is `exited`, or `terminated` if that was the reason (proposed). If there's no record, the worker kills remaining workload processes. A folder with the [marker](scheduling.md#restart-of-a-worker) for this start means that a command may have run, and the workload is `lost`. Otherwise, the worker prepares the workload again under the same number. It doesn't delete anything: disks and logs stay until somebody deletes the workload. Linux has one exception: a new supervisor needs a moment to take the lock. Checking the supervisor's systemd unit distinguishes the two cases, because an active unit means the workload is starting (proposed).
+2. **The boot configuration.** If it's missing, nothing has booted yet. A workload from the server is then the worker's own to prepare again. With `--local`, an `afakt` command is still preparing the workload, and the worker leaves it alone.
 3. **The adoption.** After reading the control key from the workload configuration, the worker connects and presents the new lease generation. The supervisor writes that to the lease generation file.
 
 From then on, the supervisor refuses calls with a lower generation. Any old worker still running can't stop or change the workload. As [Workload lifecycle](lifecycle.md) explains, the database refuses its writes too.

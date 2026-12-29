@@ -238,6 +238,13 @@ x-afakt-rules:
         shows: No flag, help text, manual page, or message says `gateway` for the LLM gateway without `LLM` or `llm` before it, and neither does the name of a command in a program without `CheckTree` or a word that a change adds to its lists.
       - method: inspection
         shows: The page of a planned command also calls the LLM gateway `llm`, and may use words that the lists of `CheckTree` don't have yet, because the change that builds the command adds them.
+  ux-cli-human-030:
+    level: must
+    rule: Call a flag `--force` if it makes a command go on where it refuses otherwise, for example because something still uses what it names. Without the flag, the error lists the reasons and mentions `--force`. For an answer to a question, the flag stays `--yes`.
+    reason: One name for every command is easier to remember than a flag for each case.
+    verification:
+      - method: inspection
+        shows: Without `--force`, `afakt secret delete` of a secret that a profile uses doesn't delete it, and the error has the profile's name and mentions the flag, as in every other command that refuses in such a case.
 x-afakt-relations:
   see-also:
     - ../engineering/standards.yaml
