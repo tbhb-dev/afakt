@@ -240,6 +240,7 @@ RECORDS = glob(
         "src/alarms/*",
         "src/constraints/*",
         "src/needs/*",
+        "src/objects/*",
         "src/requirements/**",
         "src/rules/**",
         "src/systems/*",

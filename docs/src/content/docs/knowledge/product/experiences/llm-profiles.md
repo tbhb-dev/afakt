@@ -1,5 +1,5 @@
 ---
-type: Reference
+type: Experience
 title: LLM profiles
 description: The list of LLM profiles in the web UI. Shows which ones agents can use, and what the others need.
 status: draft
@@ -28,51 +28,52 @@ generated:
 
 ## Objects
 
-| Object | On this screen | Defined as |
-| --- | --- | --- |
-| LLM profile | One row each | [LLM profile](../../terms/llm-profile.md), a term |
+| Object | On this screen |
+| --- | --- |
+| [LLM profile](../../../../../objects/llm-profile.yaml) | One row each |
 
 A profile's [secret](../../terms/secret.md) is an object too. This screen shows only its name, and never its value.
 
 ## Relationships
 
-| An LLM profile | How a person gets there |
+| From a profile to | How a person gets there |
 | --- | --- |
-| Is kept by one [server](server.md) | The navigation, on every screen |
-| Has one provider | Its name is in the row. Providers have no screen |
-| Uses [one secret, which other profiles can use too](../../engineering/architecture/secrets/access.md#llm-profiles) | The secret's name is in the open row, or in the command of the profile's box. Secrets have no screen |
-| Serves any number of [workloads](../../terms/workload.md) | Later, when workloads have an experience |
-| Belongs to one project. Its name is unique for its provider and project | Later, when a server can have more than one project. Until then, the screen shows none |
-| Is on the list of any number of [agents](../../terms/agent.md) | Later, when agents have a screen. [Their design proposes](../../engineering/architecture/agents/identity.md) that an agent only uses the profiles on its list |
+| Its [server](server.md) | The navigation, on every screen |
+| Its secret | The secret's name is in the open row, or in the command of the profile's box. Secrets have no screen |
+| Its workloads | Later, when workloads have an experience |
+| Its project | Later, when a server can have more than one project. Until then, the screen shows none |
+| The agents that list it | Later, when agents have a screen. [Their design proposes](../../engineering/architecture/agents/identity.md) that an agent only uses the profiles on its list |
+
+A profile also has one provider. Its name is in the row, and providers have no screen. More than one profile can use [the same secret](../../engineering/architecture/secrets/access.md#llm-profiles).
 
 ## Calls to action
 
-| Action | Who | When |
-| --- | --- | --- |
-| Open the list | Anyone who can open the address | First version |
-| Open a row, for the name of the secret and the dates | The same people | First version |
-| Copy the command of a box | The same people | First version, once a command exists |
-| Refresh | The same people. The screen also does it when its window gets the focus again | First version |
-| Check one profile, which loads its secret | The person who runs the server, after a sign-in | Later |
-| Create a profile, give it another secret, or delete it | The same person | Later. Until then, the [command](../../../manual/reference/commands/afakt/afakt-llm-profile-create.1.md) and the [API](../../../manual/reference/commands/afakt/afakt-server-start.1.md#description) do that |
+| Action | When |
+| --- | --- |
+| Open the list | First version |
+| Open a row, for the name of the secret and the dates | First version |
+| Copy the command of a box | First version, once a command exists |
+| Refresh. The screen also does it when its window gets the focus again | First version |
+| [Check](../../../../../objects/llm-profile.yaml) one profile, after a sign-in | Later |
+| Create a profile, give it another secret, or delete it, after a sign-in | Later. Until then, the [command](../../../manual/reference/commands/afakt/afakt-llm-profile-create.1.md) and the [API](../../../manual/reference/commands/afakt/afakt-server-start.1.md#description) do that |
 
-**Opening the list or a row never loads a secret.** Loading one can open a question on the Mac's screen, and nobody expects that from looking at a page. The open row comes from the list's answer, without another request. The API's [route for one profile](../../engineering/architecture/secrets/access.md#api) does load its secret. The first version never uses that route.
+Anyone who can open the address can take the first four. For the others, see [who can take each one](../../../../../objects/llm-profile.yaml).
+
+**Opening the list or a row never loads a secret.** Loading one can open a question on the Mac's screen, and nobody expects that from looking at a page. An open row shows what the list already sent, without another request. The API's [route for one profile](../../engineering/architecture/secrets/access.md#api) does load its secret. Nothing in the first version uses that route.
 
 ## Attributes
 
-They come from `GET /api/v1/llm-profiles`, with the most important one first.
+Most important first. Routes, fields and the words for each value are in the [catalog](../../../../../objects/llm-profile.yaml).
 
-| Rank | Attribute | Why it's there | Field |
-| --- | --- | --- | --- |
-| 1 | Provider | It says which agents can use the profile | `provider` |
-| 2 | Name | It tells two profiles of one provider apart | `name` |
-| 3 | State | It says whether an agent can use the profile now | `state` |
-| 4 | Reason | It says what to do. The screen shows it whenever the answer has one, also for a profile that's ready | `state_reason` |
-| 5 | Time of the answer | An old answer says nothing about now | The browser's clock when the answer arrived |
-| 6 | Name of the secret | It says which secret to replace. In the open row, or in the box's command | `secret_name` |
-| 7 | Dates | They say when somebody created the profile, and when it last changed. Only in the open row | `created_at` and `updated_at` |
-
-IDs and the revision are for programs, so no screen shows them.
+| Rank | Attribute | Why it's there |
+| --- | --- | --- |
+| 1 | Provider | It says which agents can use the profile |
+| 2 | Name | It tells two profiles of one provider apart |
+| 3 | State | It says whether an agent can use the profile now |
+| 4 | Reason | It says what to do. The screen shows it whenever the answer has one, also for a profile that's ready |
+| 5 | Time of the answer, by the browser's clock | An old answer says nothing about now |
+| 6 | Name of the secret | It says which secret to replace. In the open row, or in the box's command |
+| 7 | Dates | They say when somebody created the profile, and when it last changed. Only in the open row |
 
 **A profile that needs a person has a box above the list,** which shows its provider and name, its state, one sentence, and the command to copy. The box has no dates. The other profiles are rows. Within both groups, the order is the server's, with the newest first.
 
@@ -80,25 +81,11 @@ For `needs-rotation` and for the reason `secret-refused`, the command is `afakt 
 
 ### States of a profile
 
-| `state` | On the screen | Needs a person |
-| --- | --- | --- |
-| `ready` | Ready | Only with a reason |
-| `not-loaded` | Not loaded yet. The server reads the secret when an agent needs it, and only then knows whether that works | Only with a reason |
-| `needs-rotation` | Needs a new secret | Yes |
-| `secret-deleted` | Has a deleted secret | Yes |
+A profile needs a person when its state says so in the catalog, or when it has a reason.
 
-After each restart of the server, every working profile is `not-loaded`. That's normal. The row looks as quiet as a ready one, because the person doesn't have to do anything.
-
-| `state_reason` | What the box says |
-| --- | --- |
-| `secret-refused` | The provider refused this secret the last time. [Replace it](../../engineering/faults/provider-refuses-secret.md#what-to-do) if that goes on |
-| `secret-needs-rotation` | The secret no longer works. [Give the profile a new one](../../engineering/faults/provider-refuses-secret.md#what-to-do) |
-| `secret-missing` | The server's store has lost the secret. [Give the profile a new one](../../engineering/faults/secrets-database-mismatch.md#what-to-do) |
-| `secret-deleted` | Somebody deleted the secret. Give the profile another one |
-
-**The list doesn't load secrets,** so it never has the state `unavailable` or a reason about the server's store. Only the route for one profile sends those, and the screen doesn't use it. If the server can't read a secret that it hasn't loaded yet, the row still says "Not loaded yet."
-
-**A value without words here** shows up as the server wrote it, and its profile counts as one that needs a person.
+- **After each restart of the server, every working profile is `not-loaded`.** That's normal. The row looks as quiet as a ready one, because the person doesn't have to do anything.
+- **The list doesn't load secrets,** so it never has the state `unavailable` or a reason about the server's store. Only the route for one profile sends those, and the screen doesn't use it. If the server can't read a secret that it hasn't loaded yet, the row still says "Not loaded yet."
+- **A value that isn't in the catalog** shows up as the server wrote it, and its profile counts as one that needs a person.
 
 ## States of the screen
 
