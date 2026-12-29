@@ -45,7 +45,7 @@ func TestRefresh(t *testing.T) {
 
 	prov, old := fakeProvider(t), authJSON("old", oldAcct, oldUnix, 0)
 
-	for _, kind := range strings.Fields("new keep remove cut bytes temp both link temp-link pipe") {
+	for kind := range strings.FieldsSeq("new keep remove cut bytes temp both link temp-link pipe") {
 		t.Run(kind, func(t *testing.T) {
 			t.Parallel()
 
@@ -92,7 +92,7 @@ func TestRefreshLimits(t *testing.T) {
 	t.Parallel()
 
 	prov, old := fakeProvider(t), authJSON("old", oldAcct, oldUnix, 0)
-	later := int64(oldUnix + 1)
+	later := oldUnix + 1
 
 	for name, test := range map[string]struct {
 		content string

@@ -109,7 +109,9 @@ func TestRefresh(t *testing.T) {
 					left := draw(test, kind, writeInput)
 					leave(test, home, left)
 
-					result, err := provider.Refresh(test.Context(), home, secret.NewBytes([]byte(old)))
+					result, err := provider.Refresh(
+						test.Context(), home, secret.NewBytes([]byte(old)),
+					)
 					verify(test, left, result, err)
 					noLeak(test, logs, err, result)
 
