@@ -29,22 +29,35 @@ type contentFixture struct {
 	key      func(string, string) string
 	objects  *objects
 	service  *content.Service
+	// parents has the workload of each start that the fixture added.
+	parents map[string]string
 }
 
 // Content checks the writes, the references and the sweep of stored content.
 func Content(t *testing.T, store records.Store, database *sql.DB, postgres bool) {
 	t.Helper()
 
-	fixture := &contentFixture{
-		records: store, database: database, key: databaseKey(t, postgres),
-		objects: newObjects(), service: content.New(store, defaultProject, time.Now),
-	}
-	fixture.service.Connect(fixture.objects)
+	fixture := newContentFixture(t, store, database, postgres)
 
 	checkInputs(t, fixture)
 	checkInterruptions(t, fixture)
 	checkReferenceAndExpiry(t, fixture)
 	checkNoReferencedContentGoes(t, fixture)
+}
+
+func newContentFixture(
+	t *testing.T, store records.Store, database *sql.DB, postgres bool,
+) *contentFixture {
+	t.Helper()
+
+	fixture := &contentFixture{
+		records: store, database: database, key: databaseKey(t, postgres),
+		objects: newObjects(), service: content.New(store, defaultProject, time.Now),
+		parents: map[string]string{},
+	}
+	fixture.service.Connect(fixture.objects)
+
+	return fixture
 }
 
 type failer interface {
@@ -79,6 +92,8 @@ func (fixture *contentFixture) start(ctx context.Context, test failer) string {
 	if err != nil {
 		test.Fatal(err)
 	}
+
+	fixture.parents[startID] = workloadID
 
 	return startID
 }
@@ -138,6 +153,8 @@ func (fixture *contentFixture) empty(t *testing.T) {
 	t.Helper()
 
 	execute(t, fixture.database, "UPDATE workload_starts SET input_content_id=NULL")
+	execute(t, fixture.database, "DELETE FROM workload_output_parts")
+	execute(t, fixture.database, "DELETE FROM workload_outputs")
 	execute(t, fixture.database, "DELETE FROM workload_content")
 
 	fixture.objects = newObjects()

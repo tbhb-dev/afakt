@@ -66,7 +66,7 @@
       "description": "One start of a workload: what it runs, its state and what became of it.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "workload_id", "created_at", "command", "exclusive", "state"],
+      "required": ["id", "workload_id", "created_at", "command", "exclusive", "state", "stdout", "stderr", "output_missing"],
       "properties": {
         "id": {"description": "The ID of this start.", "type": "string", "maxLength": 41, "pattern": "^workload_start_[0-7][0-9a-hjkmnp-tv-z]{25}$"},
         "workload_id": {"description": "The ID of its workload.", "type": "string", "maxLength": 35, "pattern": "^workload_[0-7][0-9a-hjkmnp-tv-z]{25}$"},
@@ -91,6 +91,9 @@
         "outcome": {"description": "How the start ended, once that's known.", "type": "string", "enum": ["succeeded", "failed", "stopped", "lost"]},
         "reason": {"description": "Why the outcome is what it is, when a reason came with it.", "type": "string", "maxLength": 63, "pattern": "^[a-z]+(-[a-z]+)*$"},
         "exit_code": {"description": "The exit status of the main process, when it came with the outcome.", "type": "integer", "minimum": 0, "maximum": 255},
+        "stdout": {"description": "What became of the output that the main process wrote to standard output.", "type": "string", "enum": ["open", "complete", "empty", "missing"]},
+        "stderr": {"description": "What became of the output that the main process wrote to standard error.", "type": "string", "enum": ["open", "complete", "empty", "missing"]},
+        "output_missing": {"description": "Whether some output of the start is gone for good.", "type": "boolean"},
         "exclusive_text": {"description": "Why the launcher needs the workload to itself.", "type": "string", "maxLength": 1024}
       }
     }

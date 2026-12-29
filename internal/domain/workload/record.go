@@ -65,7 +65,10 @@ type Start struct {
 	Outcome  Outcome
 	Reason   string
 	ExitCode *int
-	Revision uint64
+	// OutputMissing says that some output of the start is gone for good.
+	OutputMissing  bool
+	Stdout, Stderr Output
+	Revision       uint64
 }
 
 // Outcome says how one start ended. An empty one isn't known yet.

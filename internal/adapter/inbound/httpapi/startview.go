@@ -22,6 +22,9 @@ func startView(start workload.Start) serverv1.WorkloadStart {
 	view.CreatedAt = start.CreatedAt.UTC().Format(time.RFC3339Nano)
 	view.Exclusive, view.ExclusiveText = start.Exclusive, start.ExclusiveText
 	view.State = serverv1.WorkloadStartState(start.State)
+	view.Stdout = serverv1.WorkloadStartStdout(start.Stdout.State())
+	view.Stderr = serverv1.WorkloadStartStderr(start.Stderr.State())
+	view.OutputMissing = start.OutputMissing
 	view.WorkerId, view.ExitCode = optional(start.WorkerID), start.ExitCode
 	view.StopReason, view.Reason = optional(start.StopReason), optional(start.Reason)
 	view.ReservedAt, view.ClaimedAt = timestamp(start.ReservedAt), timestamp(start.ClaimedAt)

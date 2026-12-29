@@ -78,7 +78,8 @@ func checkStartView(t *testing.T, checker *wirecheck.Checker, row viewCase) {
 	}
 
 	want := append([]string{
-		"command", "created_at", "exclusive", "id", "state", "workload_id",
+		"command", "created_at", "exclusive", "id", "output_missing", "state", "stderr",
+		"stdout", "workload_id",
 	}, row.fields...)
 	slices.Sort(want)
 

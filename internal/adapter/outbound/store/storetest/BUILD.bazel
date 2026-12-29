@@ -16,6 +16,7 @@ go_library(
         "llmprofiles.go",
         "migrations.go",
         "objects.go",
+        "outputs.go",
         "properties.go",
         "secretaudit.go",
         "secrets.go",

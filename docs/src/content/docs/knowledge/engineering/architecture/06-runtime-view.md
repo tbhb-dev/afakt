@@ -30,6 +30,8 @@ A caller creates an agent, and afakt creates each of its launches. [Agent execut
 
 The server stores what a workload reads and what it writes. Each piece of content has a record in the database and an object in the NATS object store. A write has four steps: a record with the state `writing`, the object, a check of the stored bytes, and the state `available`. Only then does the server answer. The server's owner uploads an input with its size and SHA-256 digest to `POST /api/v1/workload-inputs`, and gets a reference. No route creates a workload on the server yet, so nothing reads an input.
 
+A start has two output streams, `stdout` and `stderr`. Each is `open` until it's sealed. A sealed stream is `complete` if it has the size that it should have, or `empty` if that size is zero. It's `missing` if a part is gone for good, and that never changes back. `GET /api/v1/workloads/{id}/starts/{start}` shows both streams, and `output_missing` for the start.
+
 ## Model request
 
 ![Model request path from the harness through the guest connection and the model endpoint to the LLM gateway](./model-request.d2)

@@ -21,7 +21,9 @@ const contentPage = 100
 
 // unreferenced holds for content that no row refers to.
 const unreferenced = `NOT EXISTS (SELECT 1 FROM workload_starts
-	WHERE workload_starts.input_content_id=workload_content.id)`
+	WHERE workload_starts.input_content_id=workload_content.id)
+	AND NOT EXISTS (SELECT 1 FROM workload_output_parts
+	WHERE workload_output_parts.content_id=workload_content.id)`
 
 // expired holds for content to delete. $1 is now, and $2 the latest time at which
 // unreferenced content became available.
