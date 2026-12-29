@@ -19,7 +19,7 @@ type server struct {
 	factory.Server
 
 	tags  []string // The tags of the reads, one after another.
-	want  string   // The tag that the change needs.
+	want  string   // The tag that the change needs. Without one, the worker is gone.
 	asked []string
 }
 
@@ -46,6 +46,10 @@ func (s *server) CordonWorker(
 
 	s.asked = append(s.asked, word+identifier+" "+tag)
 
+	if s.want == "" {
+		return none, cmdutil.NewCodeError("worker-not-found", "no such worker")
+	}
+
 	if tag != s.want {
 		return none, cmdutil.NewCodeError("revision-mismatch", "the worker changed")
 	}
@@ -60,23 +64,30 @@ func TestUncordon(t *testing.T) {
 	for _, test := range []struct {
 		output string
 		status int
+		want   string
 		tags   []string
 		asked  []string
 	}{
 		{
-			"Uncordoned the worker studio (worker_a).\n", 0,
+			"error: worker-not-found: Somebody else has removed the worker studio (worker_a)" +
+				" meanwhile, so this command changed nothing.\n", 1, "",
+			[]string{"old"},
+			[]string{"read studio", "uncordon worker_a old"},
+		},
+		{
+			"Uncordoned the worker studio (worker_a).\n", 0, "new",
 			[]string{"old", "new"},
 			[]string{"read studio", "uncordon worker_a old", "read worker_a", "uncordon worker_a new"},
 		},
 		{
-			"error: revision-mismatch: the worker changed\n", 1,
+			"error: revision-mismatch: the worker changed\n", 1, "new",
 			[]string{"old", "older"},
 			[]string{
 				"read studio", "uncordon worker_a old", "read worker_a", "uncordon worker_a older",
 			},
 		},
 	} {
-		stand := &server{nil, test.tags, "new", nil}
+		stand := &server{nil, test.tags, test.want, nil}
 
 		var output strings.Builder
 

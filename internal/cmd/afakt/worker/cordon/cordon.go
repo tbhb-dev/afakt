@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package cordon closes a worker to new workloads. Its Set also opens one.
+// Package cordon closes a worker to new workloads.
 package cordon
 
 import (
@@ -47,7 +47,7 @@ func NewCmdCordon(deps factory.Factory, run Runner) *cobra.Command {
 
 // Run closes the worker, and says so.
 func Run(ctx context.Context, server factory.ServerWorkers, opts Options) error {
-	which, err := Set(ctx, server, opts.Name, true)
+	which, err := closeWorker(ctx, server, opts.Name)
 	if err == nil {
 		_, err = fmt.Fprintf(opts.Out, "Cordoned %s.\n", which)
 	}
@@ -55,12 +55,12 @@ func Run(ctx context.Context, server factory.ServerWorkers, opts Options) error 
 	return errors.Join(err)
 }
 
-// Set closes the worker that ref names to new workloads, or opens it, and returns how
-// to call it in a message. It finds the worker once, and keeps to its ID, so that
-// another worker that takes the name meanwhile stays as it is. After a change by
-// somebody else, it reads the same ID again and tries once more.
-func Set(
-	ctx context.Context, server factory.ServerWorkers, ref string, unschedulable bool,
+// closeWorker closes the worker that ref names, and returns how to call it in a message.
+// It finds the worker once, and keeps to its ID, so that another worker that takes the
+// name meanwhile stays as it is. After a change by somebody else, it reads the same ID
+// again and tries once more.
+func closeWorker(
+	ctx context.Context, server factory.ServerWorkers, ref string,
 ) (string, error) {
 	found, tag, err := server.Worker(ctx, ref)
 	if err != nil {
@@ -70,11 +70,11 @@ func Set(
 	which := fmt.Sprintf("the worker %s (%s)",
 		cmdutil.Escape(found.Name), cmdutil.Escape(found.Id))
 
-	_, err = server.CordonWorker(ctx, found.Id, tag, unschedulable)
+	_, err = server.CordonWorker(ctx, found.Id, tag, true)
 	if code, _ := cmdutil.ErrorCode(err); code == "revision-mismatch" {
 		_, tag, err = server.Worker(ctx, found.Id)
 		if err == nil {
-			_, err = server.CordonWorker(ctx, found.Id, tag, unschedulable)
+			_, err = server.CordonWorker(ctx, found.Id, tag, true)
 		}
 	}
 

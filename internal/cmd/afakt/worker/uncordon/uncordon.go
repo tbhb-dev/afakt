@@ -13,7 +13,6 @@ import (
 	"github.com/spf13/cobra"
 
 	"go.tbhb.dev/afakt/internal/cmd/afakt/factory"
-	"go.tbhb.dev/afakt/internal/cmd/afakt/worker/cordon"
 	"go.tbhb.dev/afakt/internal/cmdutil"
 )
 
@@ -44,12 +43,43 @@ func NewCmdUncordon(deps factory.Factory, run Runner) *cobra.Command {
 	return cmd
 }
 
-// Run opens the worker as [cordon.Set] does, and says so.
+// Run opens the worker, and says so.
 func Run(ctx context.Context, server factory.ServerWorkers, opts Options) error {
-	which, err := cordon.Set(ctx, server, opts.Name, false)
+	which, err := openWorker(ctx, server, opts.Name)
 	if err == nil {
 		_, err = fmt.Fprintf(opts.Out, "Uncordoned %s.\n", which)
 	}
 
 	return errors.Join(err)
+}
+
+// openWorker opens the worker that ref names, and returns how to call it in a message.
+// It finds the worker once, and keeps to its ID, so that another worker that takes the
+// name meanwhile stays as it is. After a change by somebody else, it reads the same ID
+// again and tries once more.
+func openWorker(
+	ctx context.Context, server factory.ServerWorkers, ref string,
+) (string, error) {
+	found, tag, err := server.Worker(ctx, ref)
+	if err != nil {
+		return "", errors.Join(err)
+	}
+
+	which := fmt.Sprintf("the worker %s (%s)",
+		cmdutil.Escape(found.Name), cmdutil.Escape(found.Id))
+
+	_, err = server.CordonWorker(ctx, found.Id, tag, false)
+	if code, _ := cmdutil.ErrorCode(err); code == "revision-mismatch" {
+		_, tag, err = server.Worker(ctx, found.Id)
+		if err == nil {
+			_, err = server.CordonWorker(ctx, found.Id, tag, false)
+		}
+	}
+
+	if code, _ := cmdutil.ErrorCode(err); code == "worker-not-found" {
+		return which, cmdutil.NewCodeError(code, "Somebody else has removed "+which+
+			" meanwhile, so this command changed nothing.")
+	}
+
+	return which, errors.Join(err)
 }
