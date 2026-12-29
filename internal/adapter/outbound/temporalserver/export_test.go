@@ -21,7 +21,7 @@ func StartOptions(launch agent.Launch) client.StartWorkflowOptions {
 func StartInMemory(t *testing.T, version string) *Server {
 	t.Helper()
 
-	server, err := Start(t.Context(), version, "", slog.New(slog.DiscardHandler))
+	server, err := Start(t.Context(), version, slog.New(slog.DiscardHandler))
 	if err != nil || server == nil {
 		panic(err) // The analyzer needs a terminating path.
 	}

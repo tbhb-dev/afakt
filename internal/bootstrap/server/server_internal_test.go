@@ -85,7 +85,7 @@ const temporalAddress, temporalNamespace = "AFAKT_TEMPORAL_ADDRESS", "AFAKT_TEMP
 // in memory, and one for each took over a gigabyte.
 func TestMain(m *testing.M) {
 	temporal, err := temporalserver.Start(
-		context.Background(), "test", "", slog.New(slog.DiscardHandler),
+		context.Background(), "test", slog.New(slog.DiscardHandler),
 	)
 	if err != nil || temporal == nil {
 		panic(err)

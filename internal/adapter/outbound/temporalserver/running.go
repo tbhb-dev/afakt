@@ -22,10 +22,9 @@ type Running struct {
 }
 
 // Open starts the embedded Temporal without an address, and dials the one at address
-// otherwise. The embedded one names its workers by version. It keeps its history in
-// folder, or in memory without one, and reports to log.
+// otherwise. The embedded one names its workers by version, and reports to log.
 func Open(
-	ctx context.Context, address, namespace, version, folder string, log *slog.Logger,
+	ctx context.Context, address, namespace, version string, log *slog.Logger,
 ) (Running, error) {
 	var run Running
 
@@ -39,7 +38,7 @@ func Open(
 			}
 		}
 
-		embedded, err := Start(ctx, version, folder, log)
+		embedded, err := Start(ctx, version, log)
 		if err != nil {
 			return run, fmt.Errorf("start Temporal: %w", err)
 		}

@@ -235,7 +235,7 @@ func runServer(
 	log = log.With("service", "server", "source", cfg.Source)
 
 	srv, err := temporalserver.Open(
-		ctx, cfg.TemporalAddress, cfg.TemporalNamespace, cfg.Version, cfg.Folders.Store, log,
+		ctx, cfg.TemporalAddress, cfg.TemporalNamespace, cfg.Version, log,
 	)
 	if err != nil {
 		return err

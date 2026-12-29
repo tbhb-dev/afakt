@@ -5,6 +5,7 @@ package temporalserver
 
 import (
 	"context"
+	"crypto/rand"
 	"fmt"
 	"log/slog"
 	"time"
@@ -14,14 +15,17 @@ import (
 	"go.temporal.io/server/common/authorization"
 	"go.temporal.io/server/common/config"
 	"go.temporal.io/server/common/dynamicconfig"
+	"go.temporal.io/server/common/testing/freeport"
+	"go.temporal.io/server/schema/sqlite"
 	"go.temporal.io/server/temporal"
 
 	sdklog "go.temporal.io/sdk/log"
 	serverlog "go.temporal.io/server/common/log"
+	sqliteplugin "go.temporal.io/server/common/persistence/sql/sqlplugin/sqlite"
 )
 
 const (
-	// The fixed name of the namespace, so that workers still find it after a restart.
+	// The fixed name of the namespace, the same at every start.
 	namespace = "afakt"
 
 	dialLimit = 10 * time.Second
@@ -35,9 +39,9 @@ type Server struct {
 	log     *slog.Logger
 }
 
-// Start runs Temporal on loopback, with the history in folder, or in memory without one.
+// Start runs Temporal on loopback with an isolated in-memory SQLite store.
 // Its workers report version as their build. It reports to log.
-func Start(ctx context.Context, version, folder string, log *slog.Logger) (*Server, error) {
+func Start(ctx context.Context, version string, log *slog.Logger) (*Server, error) {
 	// Without a name, the first worker reads and hashes the whole program to make
 	// one. Temporal has workers of its own, so the name has to come first.
 	worker.SetBinaryChecksum(version)
@@ -45,14 +49,14 @@ func Start(ctx context.Context, version, folder string, log *slog.Logger) (*Serv
 	// A stop during the start is for the caller, which then stops in the usual way.
 	ctx = context.WithoutCancel(ctx)
 
-	database, err := history(ctx, folder)
+	database, err := memoryDatabase()
 	if err != nil {
-		return nil, fmt.Errorf("history: %w", err)
+		return nil, err
 	}
 
-	ports, err := choosePorts(ctx, folder, log)
-	if err != nil {
-		return nil, fmt.Errorf("ports: %w", err)
+	ports := make([]int, len(temporal.DefaultServices))
+	for i := range ports {
+		ports[i] = freeport.MustGetFreePort()
 	}
 
 	server := &Server{service: nil, conn: nil, address: "", log: log}
@@ -97,6 +101,26 @@ func Start(ctx context.Context, version, folder string, log *slog.Logger) (*Serv
 	}
 
 	return server, nil
+}
+
+// memoryDatabase returns a database in memory that has the namespace.
+func memoryDatabase() (config.SQL, error) {
+	var database config.SQL
+
+	// Temporal sets up the schema of a database in memory itself.
+	database.PluginName, database.DatabaseName = sqliteplugin.PluginName, rand.Text()
+	database.ConnectAttributes = map[string]string{"mode": "memory", "cache": "shared"}
+
+	namespaceConfig, err := sqlite.NewNamespaceConfig(clusterName, namespace, false, nil)
+	if err == nil {
+		err = sqlite.CreateNamespaces(&database, namespaceConfig)
+	}
+
+	if err != nil {
+		return database, fmt.Errorf("create the namespace: %w", err)
+	}
+
+	return database, nil
 }
 
 // GetDefaultClient returns the client for the server's namespace.

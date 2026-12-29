@@ -22,7 +22,7 @@ func TestStopTemporal(t *testing.T) {
 		t.Run("exporter="+exporter, func(t *testing.T) {
 			t.Setenv("OTEL_TRACES_EXPORTER", exporter)
 
-			run, err := temporalserver.Open(t.Context(), "", "", "test", "", slog.Default())
+			run, err := temporalserver.Open(t.Context(), "", "", "test", slog.Default())
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -55,7 +55,7 @@ func TestStartDuringStop(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
-	run, err := temporalserver.Open(ctx, "", "", "test", t.TempDir(), slog.Default())
+	run, err := temporalserver.Open(ctx, "", "", "test", slog.Default())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -73,7 +73,7 @@ func TestTemporalExternal(t *testing.T) {
 	address, namespace := service.GetFrontendHostPort(), service.GetDefaultNamespace()
 
 	run, err := temporalserver.Open(
-		t.Context(), address, namespace, "ignored", "", slog.Default(),
+		t.Context(), address, namespace, "ignored", slog.Default(),
 	)
 	if err != nil {
 		t.Fatal(err)

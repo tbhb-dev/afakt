@@ -7,7 +7,7 @@ sidebar:
 description: Create an LLM profile from a saved secret or a new sign-in.
 tags: [afakt, cli, secrets]
 status: stable
-updated: "2026-12-29"
+updated: "2026-12-25"
 generated:
   - role: generated
     harness: claude-code
@@ -149,7 +149,7 @@ These happen before the command creates a profile:
 This can happen at any time too:
 
 `version-mismatch`
-: The server and `afakt` have different versions, and `afakt` can't read the server's answer. If the server is older, stop the process in the message, and start the server again with `afakt server start`. Stopping it also breaks off open model requests. If the server has no folder for data, it ends the jobs in the built-in Temporal too. If `afakt` is older, update it. Then run the command again, or the one in the message. When it fails with `profile-exists`, the first one worked.
+: The server and `afakt` have different versions, and `afakt` can't read the server's answer. If the server is older, stop the process in the message, and start the server again with `afakt server start`. Stopping it also ends the jobs in the built-in Temporal and breaks off open model requests. If `afakt` is older, update it. Then run the command again, or the one in the message. When it fails with `profile-exists`, the first one worked.
 
 In these cases, the profile exists, but the server can't use its secret:
 

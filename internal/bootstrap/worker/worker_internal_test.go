@@ -276,7 +276,7 @@ func TestRunSecondSlot(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	defer cancel()
 
-	temporal, err := temporalserver.Open(ctx, "", "", "second-slot", "", slog.Default())
+	temporal, err := temporalserver.Open(ctx, "", "", "second-slot", slog.Default())
 	if err != nil {
 		t.Fatal(err)
 	}
