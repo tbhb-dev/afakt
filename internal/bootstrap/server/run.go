@@ -297,20 +297,24 @@ func natsFolder(store string) string {
 	return filepath.Join(store, "nats")
 }
 
-// ensureStreams sets up the stream for external events. A failure doesn't stop the
-// server, which also runs the agents.
+// A failure of either stream leaves the rest of the server available.
 func ensureStreams(ctx context.Context, log *slog.Logger, bus nats.Bus) {
-	limited, cancel := context.WithTimeout(ctx, streamLimit)
-	defer cancel()
+	failed := bus.EnsureStreams(ctx, streamLimit)
+	if failed.Events != nil {
+		const message = "the stream for external events isn't set up: webhooks may not become " +
+			"events until you repair the cause and restart the server"
 
-	err := bus.EnsureStreams(limited)
-	if err == nil {
-		return
+		log.ErrorContext(ctx, message, "error", failed.Events)
 	}
 
-	log.ErrorContext(ctx, "the stream for external events isn't set up: webhooks may not become "+
-		"events until you repair the cause and restart the server", "error", err)
-	nats.ReportNoStream(ctx, faults.LogReporter{Log: log}, err)
+	if failed.Content != nil {
+		const message = "the server can't store workload content: check the CONTENT bucket " +
+			"and its JetStream permissions and storage, then restart the server"
+
+		log.ErrorContext(ctx, message, "error", failed.Content)
+	}
+
+	failed.Report(ctx, faults.LogReporter{Log: log})
 }
 
 // modelOptions say where the server takes model requests from local workloads, and the

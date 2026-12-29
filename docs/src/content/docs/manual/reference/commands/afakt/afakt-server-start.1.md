@@ -217,7 +217,7 @@ The status is 404 with `launch-not-found` when the ID isn't a launch ID, or when
 : Take the server's lock over this address, which reaches the database of `--postgres-url` without a pooler. The server refuses to start if this address leads through a pooler. It has no effect without `--postgres-url`. `afakt` rejects a URL that contains a password.
 
 `--nats-url URL`
-: Use this NATS server. At its start, the server creates the stream `AFAKT_EXTERNAL_EVENTS` there, or updates its settings, so it needs JetStream and the rights for that. Without them, the server logs an error and [runs without the stream](../../../../knowledge/engineering/faults/event-stream-unavailable.md). `afakt` rejects a URL that contains credentials.
+: Use this NATS server. The server needs JetStream and the rights to read, create, and update the stream `AFAKT_EXTERNAL_EVENTS` and the bucket `CONTENT`. If it can't set up [the stream](../../../../knowledge/engineering/faults/event-stream-unavailable.md) or [the bucket](../../../../knowledge/engineering/faults/content-store-unavailable.md), it logs the error and starts anyway. `afakt` rejects a URL that contains credentials.
 
 `--no-user-config`
 : Skip the system and user configuration files.
@@ -364,7 +364,7 @@ An option takes precedence over its variable, and a variable takes precedence ov
 The server keeps `server.db.lock`, `sign-ins` and its stack dumps beside the database. If it can't find a folder for the database, it refuses to start. Set `HOME` on Linux or macOS, or set `AFAKT_STORAGE_ASSETS` on any system. Use an absolute path. With `--postgres-url`, the server can run without a folder.
 
 `~/Library/Application Support/dev.afakt/run/nats/`
-: The streams of the built-in NATS. It syncs each message to disk before it confirms it. A server with a folder for data keeps the streams there, also on Linux and Windows, and with `--postgres-url`. The one stream, `AFAKT_EXTERNAL_EVENTS`, is for events from outside afakt, such as webhooks from GitHub, and holds them for up to three days, in at most 64 MiB. afakt doesn't publish to it yet. A server without a folder uses a temporary one, which a stop removes. A server that's killed leaves it behind, as `afakt-nats-` and a number in the folder for temporary files. To erase the events, stop the server and delete `nats/`.
+: The streams of the built-in NATS. It syncs each message to disk before it confirms it. A server with a folder for data keeps the streams there, also on Linux and Windows, and with `--postgres-url`. The stream `AFAKT_EXTERNAL_EVENTS` is for events from outside afakt, such as webhooks from GitHub, and holds them for up to three days, in at most 64 MiB. The `CONTENT` bucket holds up to 512 MiB for workloads. Objects never expire. A full bucket refuses new writes. afakt doesn't write to either yet. A server without a folder uses a temporary one, which a stop removes. A server that's killed leaves it behind, as `afakt-nats-` and a number in the folder for temporary files. Deleting `nats/` erases both the events and the bucket.
 
 `builtin-temporal.db` and `builtin-temporal.port`, in the server's folder for data, where `server.db` is
 : The history of the built-in Temporal, with prompts and answers in readable form, and the port that it listens on. A server without such a folder keeps the history in memory and has neither file.
