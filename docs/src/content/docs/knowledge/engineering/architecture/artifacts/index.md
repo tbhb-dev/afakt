@@ -185,3 +185,4 @@ Each has a recommendation, and the pages describe that one.
 4. **What happens to artifacts that nobody promoted, when somebody deletes their agent?** Recommendation: [the request has to say it](access.md#deletion-of-an-agent), and without an answer the deletion fails.
 5. **Does `/output` go away for agents?** Recommendation: yes, with [named paths](publishing.md#files-that-a-task-names) in its place.
 6. **Are libraries from other sites allowed in a page?** Recommendation: [no](serving.md#libraries). They come along as files.
+7. **Does the browser show an HTML page of an agent that can't send anything out itself?** Recommendation: [no, only text and images](serving.md#artifacts-of-an-agent-that-cant-send-anything-out), because the gaps would be its way out. A person can still download the page, and the operator can allow HTML for a profile. This starts with the network filter. Until then, the page shows for every agent.
