@@ -162,6 +162,7 @@ components:
   out_kbmarkdown: {in: internal/adapter/outbound/kbmarkdown}
   out_kbcue: {in: internal/adapter/outbound/kbcue}
   out_devtool: {in: internal/adapter/outbound/devtool}
+  out_shellguard: {in: internal/adapter/outbound/shellguard}
   out_gitbundle: {in: internal/adapter/outbound/gitbundle}
   out_gitsnapshot: {in: internal/adapter/outbound/gitsnapshot}
   out_imagecache: {in: internal/adapter/outbound/imagecache}
@@ -264,7 +265,6 @@ components:
   guest_tasklog: {in: internal/guest/tasklog}
   guest_hosttest: {in: internal/guest/hostconn/hosttest}  # the guest's end against the host's
   # composition roots
-  out_shellguard: {in: internal/adapter/outbound/shellguard}
   boot_agent: {in: internal/bootstrap/agent}
   boot_kb: {in: internal/bootstrap/kb}
   boot_pr: {in: internal/bootstrap/pr}
@@ -502,6 +502,7 @@ deps:
   out_kbmarkdown: {mayDependOn: [domain_kb, app_kb, out_kbmarkdown], canUse: [goldmark, yaml, rapid]}
   out_kbcue: {mayDependOn: [domain_kb, domain_kblint, domain_kblint_rules, app_kb], canUse: [cue]}
   out_devtool: {mayDependOn: [out_devtool]}
+  out_shellguard: {mayDependOn: [domain_agent, out_shellguard], canUse: [shell_syntax]}
   out_gitbundle:
     mayDependOn: [app_workload, domain_workload, driver_process,
                   out_gitbundle, s_capture]
@@ -765,7 +766,6 @@ deps:
   afaktup_standin: {mayDependOn: [afaktup, boot_afaktup, out_releasetest, s_program]}
 
   boot_kb: {mayDependOn: [app_kb, out_gitsnapshot, out_kbmarkdown, out_kbcue]}
-  out_shellguard: {mayDependOn: [domain_agent, out_shellguard], canUse: [shell_syntax]}
   boot_agent: {mayDependOn: [out_shellguard]}
   boot_pr: {mayDependOn: [out_devtool]}
   boot_server:
