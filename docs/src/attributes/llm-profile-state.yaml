@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: Attribute
+title: State
+x-afakt-id: 01mb108rdkevavdykk7m4vknbm
+x-afakt-attribute-status: draft
+x-afakt-relations:
+  part-of: [../objects/llm-profile.yaml]
+x-afakt-attribute:
+  kind: metadata
+  from: {route: GET /api/v1/llm-profiles, fields: [state]}
+  values:
+    ready: {words: Ready, needs-person: only-with-a-reason}
+    not-loaded:
+      words: Not loaded yet
+      means: The server reads the secret when an agent needs it, and only then knows whether that works.
+      needs-person: only-with-a-reason
+    needs-rotation: {words: Needs a new secret, needs-person: "yes"}
+    secret-deleted: {words: Has a deleted secret, needs-person: "yes"}

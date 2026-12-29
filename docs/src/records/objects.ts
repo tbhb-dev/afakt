@@ -11,9 +11,9 @@ import { target } from "./target"
 export const OBJECTS = "/knowledge/product/objects/"
 export const OBJECTS_DESCRIPTION = "The objects of the web UI: what each one is related to, what can be done with it, and what it shows."
 
-type Fields = CollectionEntry<"objects">["data"]["x-afakt-object"]
-type From = Fields["attributes"][string]["from"]
-type Table = { columns: string[]; rows: string[][] }
+type From = CollectionEntry<"attributes">["data"]["x-afakt-attribute"]["from"]
+type Row = { id?: string; cells: string[] }
+type Table = { columns: string[]; rows: Row[] }
 
 const from = (source?: From) =>
   !source ? "" : typeof source === "string" ? source : `\`${source.fields.join("`, `")}\` of \`${source.route}\``
@@ -27,28 +27,51 @@ async function definition(path: string, label?: string) {
   return label ? `[${label}](${path})` : `[${entry.data.title}](${path}), a ${kind}`
 }
 
-async function tables(object: Fields): Promise<(Table & { title: string })[]> {
-  const relationships = await Promise.all(Object.entries(object.relationships ?? {}).map(async ([name, one]) =>
-    [await definition(one.to, name), one.count === "one" ? "One" : "Any number", one.says ?? "", from(one.from)]))
-  const actions = Object.entries(object["calls-to-action"] ?? {}).map(([name, action]) =>
-    [name, action.who === "anyone" ? "Anyone" : "The person who runs the server", action.says ?? "", action.command ? `\`${action.command}\`` : ""])
-  const attributes = Object.entries(object.attributes).map(([name, attribute]) =>
-    [name, attribute.kind === "core" ? "Core content" : "Metadata", from(attribute.from)])
-  const values = Object.entries(object.attributes).filter(([, attribute]) => attribute.values).map(([name, attribute]) => ({
-    title: `${name}: values`,
-    columns: ["In the answer", "Words", "What it means", "Needs a person"],
-    rows: Object.entries(attribute.values!).map(([value, one]) => [
-      `\`${value}\``,
-      one.help ? `[${one.words}](${one.help})` : one.words,
-      one.means ?? "",
-      (one["needs-person"] ?? "").replaceAll("-", " "),
-    ]),
+/** The records of one kind that are part of the object `object`, by title. */
+async function partsOf<C extends "relationships" | "calls-to-action" | "attributes">(collection: C, object: string) {
+  const all: CollectionEntry<C>[] = await getCollection(collection)
+  return all.filter(({ data }) => data["x-afakt-relations"]["part-of"][0] === `../objects/${object}.yaml`)
+    .sort((a, b) => a.data.title.localeCompare(b.data.title))
+}
+
+async function tables(id: string, object: CollectionEntry<"objects">["data"]["x-afakt-object"]): Promise<(Table & { title: string })[]> {
+  const relationships = await Promise.all((await partsOf("relationships", id)).map(async ({ id, data }) => {
+    const one = data["x-afakt-relationship"]
+    const cells = [await definition(one.to, data.title), one.count === "one" ? "One" : "Any number", one.says ?? "", from(one.from)]
+    return { id: `relationships-${id}`, cells }
   }))
-  const hidden = Object.entries(object["never-shown"] ?? {})
+  const actions = (await partsOf("calls-to-action", id)).map(({ id, data }) => {
+    const action = data["x-afakt-call-to-action"]
+    const who = action.who === "anyone" ? "Anyone" : "The person who runs the server"
+    return { id: `calls-to-action-${id}`, cells: [data.title, who, action.says ?? "", action.command ? `\`${action.command}\`` : ""] }
+  })
+  // Core content comes first.
+  const attributes = (await partsOf("attributes", id))
+    .sort((a, b) => a.data["x-afakt-attribute"].kind.localeCompare(b.data["x-afakt-attribute"].kind))
+  const values = attributes.filter(({ data }) => data["x-afakt-attribute"].values).map(({ data }) => ({
+    title: `${data.title}: values`,
+    columns: ["In the answer", "Words", "What it means", "Needs a person"],
+    rows: Object.entries(data["x-afakt-attribute"].values!).map(([value, one]) => ({
+      cells: [
+        `\`${value}\``,
+        one.help ? `[${one.words}](${one.help})` : one.words,
+        one.means ?? "",
+        (one["needs-person"] ?? "").replaceAll("-", " "),
+      ],
+    })),
+  }))
+  const hidden = Object.entries(object["never-shown"] ?? {}).map(cells => ({ cells }))
   return [
     { title: "Relationships", columns: ["Related to", "How many", "How", "Comes from"], rows: relationships },
     { title: "Calls to action", columns: ["Action", "Who", "What it does", "Command"], rows: actions },
-    { title: "Attributes", columns: ["Attribute", "Kind", "Comes from"], rows: attributes },
+    {
+      title: "Attributes",
+      columns: ["Attribute", "Kind", "Comes from"],
+      rows: attributes.map(({ id, data }) => {
+        const attribute = data["x-afakt-attribute"]
+        return { id: `attributes-${id}`, cells: [data.title, attribute.kind === "core" ? "Core content" : "Metadata", from(attribute.from)] }
+      }),
+    },
     ...values,
     { title: "Never shown", columns: ["What", "Why"], rows: hidden },
   ].filter(table => table.rows.length)
@@ -61,7 +84,7 @@ export async function objects() {
     title: data.title,
     badge: status("Object", data["x-afakt-object-status"]),
     definitions: await Promise.all(data["x-afakt-object"]["defined-in"].map(path => definition(path))),
-    tables: await tables(data["x-afakt-object"]),
+    tables: await tables(id, data["x-afakt-object"]),
   })))
   return all.sort((a, b) => a.title.localeCompare(b.title))
 }
