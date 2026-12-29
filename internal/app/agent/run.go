@@ -203,8 +203,8 @@ func (o *output) Write(data []byte) (int, error) {
 }
 
 // maxLine is the longest line of events that is read. Codex has no limit of its own,
-// and one line has the whole output of a command. A longer answer than a result keeps
-// fits, also when JSON makes 6 bytes of each of its own.
+// and one line has the whole output of a command. The longest answer that a result keeps
+// fits, also when JSON makes 6 bytes of each of its bytes.
 const maxLine = 2 << 20 // Bytes.
 
 // lines gives each line of a harness's events to read, which mustn't keep it. It holds at

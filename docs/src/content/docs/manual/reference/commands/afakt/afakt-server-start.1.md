@@ -117,7 +117,7 @@ The `afakt workload` commands run workloads on this computer with `--local`. The
 : A ready profile of the harness's provider: `claude-code:NAME` for `claude`, `codex:NAME` for `codex`, or `agy:NAME` for `agy`. `NAME` has 1 to 63 of a-z, 0-9, and hyphens, and starts with a letter.
 
 `model`
-: Optional: the model that the harness uses, which Claude Code and `agy` get as `--model`, and Codex as `-m`. It has 1 to 64 letters, digits, and `. _ : / [ ] -`, and starts with a letter or digit. The server checks only this form. Only the provider knows which models it has. Without `model`, the harness uses its default.
+: Optional: the model that the harness uses, which Claude Code and `agy` get as `--model`, and Codex as `-m`. It has 1 to 64 letters, digits, and `. _ : / [ ] -`, and starts with a letter or digit. The server checks only this form. Only the provider knows which models it has. For `agy`, use a name from the first column of `agy models`, such as `gemini-4-neon-high`, because the names in its second column don't have this form. Without `model`, the harness uses its default.
 
 `effort`
 : Optional: how hard the model reasons: `low`, `medium`, `high`, `xhigh`, or `max`, which every harness gets as `--effort`. Without it, the harness uses its default.
