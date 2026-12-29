@@ -9,8 +9,10 @@ published the same bytes again. The commit of the newest tag does. An image
 whose newest tag has an unknown commit stays.
 
 An image that main or a release ever pinned in an images.txt stays for good,
-because an installed afakt can still boot it. The platform manifests and the
-signatures of an image go and stay with it. --dry-run deletes nothing.
+because an installed afakt can still boot it. An image that an images.txt on the
+branch of an open pull request pins stays, because the pin can still merge. The
+platform manifests and the signatures of an image go and stay with it. --dry-run
+deletes nothing.
 
 cosign signs an index and each of its platform manifests. A signature is two
 versions: an untagged bundle, and an index that lists the bundle and has the
@@ -58,6 +60,29 @@ type Entry = tuple[str, str, Version]
 type Dates = dict[str, datetime]
 
 
+def pins_of(commits: Iterable[str]) -> set[str]:
+    """Return every digest that a pin file of these commits has."""
+    blobs = set()
+    for commit in commits:
+        tree = output("git", "ls-tree", "-rz", "--format=%(objectname) %(path)", commit)
+        files = [entry.partition(" ") for entry in tree.split("\0")]
+        blobs |= {blob for blob, _, path in files if Path(path).name == "images.txt"}
+    # git grep would be shorter, but it skips a file that it can't read.
+    text = "\n".join(output("git", "cat-file", "blob", blob) for blob in blobs)
+    return set(re.findall(r"sha256:[0-9a-f]{64}", text))
+
+
+def proposed() -> set[str]:
+    """Return every digest that the branch of an open pull request pins."""
+    query = ("--state=open", "--limit=10000", "--json=headRefOid,isCrossRepository")
+    pulls = json.loads(output("gh", "pr", "list", "--repo=tbhb-dev/afakt", *query))
+    # Anyone can open a pull request from a fork, so a fork has no say.
+    heads = [pull["headRefOid"] for pull in pulls if not pull["isCrossRepository"]]
+    if heads:
+        output("git", "fetch", "--quiet", "origin", *heads)
+    return pins_of(heads)
+
+
 def pinned() -> set[str]:
     """Return every digest that a pin file on main has ever had."""
     if output("git", "rev-parse", "--is-shallow-repository").strip() != "false":
@@ -76,14 +101,7 @@ def pinned() -> set[str]:
 def released() -> set[str]:
     """Return every digest that a pin file of a release has."""
     output("git", "fetch", "--quiet", "origin", "+refs/tags/v*:refs/tags/v*")
-    blobs = set()
-    for tag in output("git", "tag", "--list", "v*").split():
-        tree = output("git", "ls-tree", "-rz", "--format=%(objectname) %(path)", tag)
-        files = [entry.partition(" ") for entry in tree.split("\0")]
-        blobs |= {blob for blob, _, path in files if Path(path).name == "images.txt"}
-    # git grep would be shorter, but it skips a file that it can't read.
-    text = "\n".join(output("git", "cat-file", "blob", blob) for blob in blobs)
-    pins = set(re.findall(r"sha256:[0-9a-f]{64}", text))
+    pins = pins_of(output("git", "tag", "--list", "v*").split())
     if not pins:
         msg = "No release tag has an images.txt with a pin. Deleting nothing."
         raise SystemExit(msg)
@@ -267,7 +285,8 @@ def main() -> None:
     parser.add_argument("image", nargs="?", choices=IMAGES, default=due(now))
     parser.add_argument("--dry-run", action="store_true", help="delete nothing")
     args = parser.parse_args()
-    pins = pinned() | released()
+    # A pull request can merge during the run. Read the open ones before main.
+    pins = proposed() | pinned() | released()
     listed = list_versions(args.image)
     dates = last_published(listed)
     entries, counts = make_plan(args.image, listed, pins, dates, now)

@@ -1,0 +1,23 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mb12rf7wfs8vqz0r80w2mftx
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: the supervisor doesn't get the whole archive of a workspace's files within its limits of size and time
+  system: supervisor
+  shall: drop the whole archive, and record why
+x-afakt-reason: A cut archive can still unpack in part, and nobody would see what's missing.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/trust-finished-work.yaml"
+x-afakt-verification:
+  too-large:
+    method: test
+    level: part
+    shows: The workload's folder doesn't have an archive after a guest sent more than 256 MiB. The record has the size as the reason.
+  cut-off:
+    method: test
+    level: part
+    shows: After a guest stops halfway through the transfer, the folder doesn't have an archive, and the record says that it's missing.

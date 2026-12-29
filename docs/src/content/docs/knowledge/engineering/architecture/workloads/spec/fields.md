@@ -27,7 +27,7 @@ The first table has the fields of the workload, and the second one those of each
 | `worker_selector` | Labels that the worker must have, such as `os` and `architecture`. See [Needs of a workload](../scheduling.md#needs-of-a-workload) | Any worker fits |
 | `priority` | `low`, `normal`, or `urgent`. The place on the waiting list | `normal` |
 | `lease` | `ttl` and `idle_timeout`. See [Lease](../lifecycle.md#lease) | The server's defaults |
-| `workspace` | `repository` as `OWNER/NAME`, and `ref`, a branch, tag, or commit. See [Workspace contents](../../workspaces/contents.md#sources) | An empty workspace. Without `ref`, the default branch |
+| `workspace` | `repository` as `OWNER/NAME`, and `ref`, a branch, tag, or commit. See [Workspace contents](../../workspaces/contents.md#sources) | A [workspace without a repository](../../workspaces/contents.md#a-workspace-without-a-repository), which starts empty. Without `ref`, the default branch |
 | `llm_profile` | The model account that its requests go through. See [Network credentials](../network-credentials.md) | No access to models |
 | `security` | The confinement of every container. See [Security presets](../security-presets.md) | The type decides |
 | `addons` | Names of [add-ons](../add-ons.md), up to 16 | None |
