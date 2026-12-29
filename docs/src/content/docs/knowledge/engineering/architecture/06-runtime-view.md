@@ -52,16 +52,16 @@ Ending the launch cuts every stream within a second of the commit, and later req
 
 ## Workspace preparation
 
-1. Before the server creates the workload, it resolves the repository and ref to a start commit and [picks a workspace image](workspaces/contents.md#picking-an-image). An empty workspace skips the image.
-2. The worker pulls the image into its cache, and only then [claims the workload](workloads/scheduling.md#from-the-reservation-to-the-start). It makes the two blank writable disks and takes a warm single-use guest, which has had its scratch disk since boot. `afakt-workload` hot-attaches the image without write access and the two disks with write access, then calls `workspace.populate`.
-3. The guest checks out the start commit from the image and answers. Only then does the repository's setup script run. Whether a fill may start from an older image and fetch the rest from the forge is an [open question](workspaces/contents.md#open-question).
+1. Before the server creates the workload, it resolves the repository and ref to a start commit and [picks a workspace image](workspaces/contents.md#picking-an-image). A [workspace without a repository](workspaces/contents.md#a-workspace-without-a-repository) skips this step, and starts empty.
+2. The worker pulls the image into its cache, if there is one, and only then [claims the workload](workloads/scheduling.md#from-the-reservation-to-the-start). It makes the two blank writable disks and takes a warm single-use guest, which has had its scratch disk since boot. `afakt-workload` hot-attaches the two disks with write access, and the image without it, then calls `workspace.hydrate`.
+3. With a repository, the guest checks out the start commit from the image and answers. Only then does the repository's setup script run. Without one, the guest mounts the disks and answers. Whether a hydration may start from an older image and fetch the rest from the forge is an [open question](workspaces/contents.md#open-question).
 
-[Filling](workspaces/contents.md#filling) has the details.
+[Hydration](workspaces/contents.md#hydration) has the details.
 
 ## Suspend and resume
 
 1. After the [auto-suspend delay](workspaces/suspend-and-resume.md#auto-suspend-delay) without a use of the workload (proposed 5 minutes), one guarded update of the server stops new launches and starts. Then the workspace is `suspending`, and the workload `terminating`.
-2. Since the end of the workload, the host has its patch and `/output`. At that end, the guest synced and unmounted its disks, and raised the disk generation.
+2. Since the end of the workload, the host has `/output` and its patch, or the [archive of its files](workspaces/contents.md#the-archive-of-the-files) without a repository. At that end, the guest synced and unmounted its disks, and raised the disk generation.
 3. Next, the worker packs the workspace and home disks into encrypted chunks with the workspace's data key, and stores them as Open Container Initiative (OCI) artifacts in its cache and the server's registry. Once they're stored, the workspace is `suspended`, and the workload `terminated`.
 4. A resume moves the workspace to `resuming` and creates a new workload. Its worker gets, checks, and decrypts the disks. It then takes a warm guest for them. After a check of the generation in the guest, the harness continues its session.
 

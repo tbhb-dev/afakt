@@ -35,7 +35,7 @@ Independent adapters never import each other. When one adapter needs another's w
 | Database | Fenced and queryable state: agents, launches, sessions, workloads, workspaces, secrets metadata, alarms, idempotency keys, and the outbox. Also the [audit log](audit/index.md). |
 | Temporal | Timers and turn order. |
 | JetStream streams | Session transcripts and the event stream. |
-| JetStream object store | The server opens `AFAKT_CONTENT` for workload inputs, outputs, and end records. Workloads don't use it yet. It holds up to 512 MiB in files. Objects never expire, and a full bucket refuses new writes. The design also calls for prompts, artifacts, and session archives. |
+| JetStream object store | The server opens `AFAKT_CONTENT` for workload inputs, outputs, and end records. Workloads don't use it yet. It holds up to 512 MiB in files. Objects never expire, and a full bucket refuses new writes. The planned [archives of workspace files](workspaces/contents.md#the-archive-of-the-files) have up to 256 MiB each, and the limit grows for them. The design also calls for prompts, artifacts, and session archives. |
 | JetStream key-value store | The link registry. |
 | Open Container Initiative (OCI) artifacts | Disk bytes. The database records the digest of each, and a worker attaches a recorded digest, never a tag. |
 | Secret store | Secret values. |
@@ -48,7 +48,7 @@ A copy that disagrees with its owner is wrong.
 - **Events.** A change and its event commit in one transaction, and readers get the event through NATS. The [events architecture](events/index.md) has the details, and the [events standard](../../../../../rules/engineering/events.yaml) has the rules.
 - **State machines.** Each stateful record has a `state` column with a `CHECK` constraint, and history tables record `from_state` and `to_state`. A guarded update refuses a change from a state the record has left.
 - **Content.** The API server writes prompts and inputs to the object store before the record that references them commits.
-- **Retention.** afakt keeps an agent, with its launches and sessions, until somebody deletes the agent (proposed). It keeps alarm occurrences without a limit. Idempotency keys last 24 hours, except for the one that created an agent, and records of model requests and tool calls last 30 days. The proposal for [audit records](audit/storage.md#how-long-records-stay) is 90 days for what supervisors write, and a year for the rest. Cleanup runs as Temporal schedules.
+- **Retention.** afakt keeps an agent, with its launches and sessions, until somebody deletes the agent (proposed). The agent's workspace stays after that, until somebody deletes the workspace (proposed). afakt keeps alarm occurrences without a limit. Idempotency keys last 24 hours, except for the one that created an agent (proposed), and records of model requests and tool calls last 30 days. The proposal for [audit records](audit/storage.md#how-long-records-stay) is 90 days for what supervisors write, and a year for the rest. Cleanup runs as Temporal schedules.
 
 ## Audit
 
@@ -73,13 +73,13 @@ Transcript appends also include the stream's expected last sequence and a messag
 - The API shows TypeIDs: a prefix for the entity, then a 26-character base32 suffix. A path takes the suffix, with or without its prefix, and a wrong prefix returns `404 id-prefix-mismatch`.
 - PostgreSQL stores UUIDv7 and SQLite stores TypeID text. Lists page newest first by ID.
 - Temporal workflow IDs derive from the resource, such as `agent-launch/<id>`. At most one workflow is open for each ID. After a failed one, the server can start another, which goes on from the records in the database.
-- Identifiers are stable for life and never reused. A retired identifier keeps its record.
+- Identifiers are stable for life and never reused. A retired identifier keeps its record, except after the deletion of an agent (proposed). That also removes the records of its launches and sessions. Their IDs stay in audit entries and events, and in alarm occurrences.
 
 ## Idempotency and concurrency
 
-- A mutating request may include an `Idempotency-Key`, which afakt keeps for 24 hours. It keeps the key that created an agent as long as the agent. A repeat returns the first result.
+- A mutating request may include an `Idempotency-Key`, which afakt keeps for 24 hours. It keeps the key that created an agent as long as the agent (proposed). A repeat returns the first result.
 - Resources have a `revision` behind their `ETag`. `PATCH`, `DELETE`, and verbs on spec-bearing resources need `If-Match`: a missing header returns 428, and a stale one returns `412 revision-mismatch`. `PATCH` takes JSON Patch.
-- The setup script, attach actions, and transcript appends are idempotent, and a failed fill starts again on empty disks, so retries are safe.
+- The setup script, attach actions, and transcript appends are idempotent, and a failed hydration starts again on empty disks, so retries are safe.
 
 ## Configuration
 

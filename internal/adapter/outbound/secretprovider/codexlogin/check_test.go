@@ -4,6 +4,9 @@
 package codexlogin_test
 
 import (
+	"errors"
+	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -30,4 +33,33 @@ func TestCheckExpiry(t *testing.T) {
 			run.Fatalf("Check() = %v, %v with %d seconds left", account, err, left)
 		}
 	})
+}
+
+// Clean keeps every byte of the file. Check refuses another kind of sign-in by the name of
+// a field, and its error has nothing of the file.
+func TestCheckRefuses(t *testing.T) {
+	t.Parallel()
+
+	provider := fakeProvider(t)
+	whole := " " + authJSON("check", oldAcct, oldUnix, 0) + "\n"
+
+	cleaned, err := provider.Clean(secret.NewBytes([]byte(whole)))
+	if err != nil || string(cleaned.Value.Reveal()) != whole {
+		t.Errorf("Clean() changed the file or failed: %v", err)
+	}
+
+	wrong := strings.Replace(whole, "chatgpt", marker+"-mode", 1)
+	_, err = provider.Check(t.Context(), "", secret.NewBytes([]byte(wrong)))
+
+	failed, ok := errors.AsType[*secret.Error](err)
+	if !ok || failed.Code != secret.ValueInvalid || !strings.Contains(failed.Detail, "auth_mode") {
+		t.Fatalf("another mode: %v", err)
+	}
+
+	claims, _, _ := strings.Cut(strings.SplitN(whole, "e30.", 2)[1], ".")
+	for _, part := range []string{marker, claims} {
+		if strings.Contains(fmt.Sprintf("%v %+v %#v", err, err, failed), part) {
+			t.Errorf("the refusal has a part of the file: %v", err)
+		}
+	}
 }

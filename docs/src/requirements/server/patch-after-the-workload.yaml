@@ -1,0 +1,19 @@
+---
+type: Requirement
+tags:
+  - agents
+x-afakt-id: 01mb11e1qpfy5tej7vxbrdzz49
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: somebody reads the patch of an ended launch
+  system: server
+  shall: give the bytes that the supervisor kept, also after a delete of the workload
+x-afakt-reason: A person reads the result later, after afakt has deleted the workload's disks.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/trust-finished-work.yaml"
+x-afakt-verification:
+  after-the-workload:
+    method: test
+    level: part
+    shows: After somebody deletes the workload and restarts the server, the patch still has the digest that the result names.

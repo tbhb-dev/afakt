@@ -180,7 +180,7 @@ For each `exec` or `shell`, the guest agent checks that the container runs and c
 | Task | User | Working folder |
 | --- | --- | --- |
 | Main process | The container's `user`. Root is possible | `working_dir`, then the image's. `/workspace` if that's missing or `/` |
-| Launch | The run user, or root if the agent's profile allows it | From the request, else `/workspace` |
+| Launch | The run user, or root if somebody asks for it at that launch and the agent's profile allows it (proposed) | From the request, else `/workspace` |
 | Command from `exec` or `shell` | The run user, never root | From `-w`, else `/workspace`. In a container without that folder, the same as for a main process (proposed) |
 | A [hook](security-presets.md#development-containers) of a development container (proposed) | The image's user for tools. In `strict`, the run user | The same as for a command |
 
@@ -255,7 +255,7 @@ The virtual machine of an `exited` workload is gone. What the host has stored st
 | The state, the outcome, and the exit codes, with `view` and `wait` | Yes |
 | The logs of main processes, with `logs` | Yes, the host has them |
 | The changes in the workspace, with `diff` | Yes, as the guest sent them at the end (proposed) |
-| `/output` | Yes, as an archive from the same moment (proposed) |
+| `/output`, and the files of a workspace without a repository | Yes, as archives from the same moment (proposed) |
 | `start`, `delete`, and saving the workspace | Yes |
 | `exec`, `shell`, `debug`, `attach`, `fs`, `top`, `stats`, `port`, and `diff -c` | No. They fail with `workload-exited` (proposed), and the message names `start` |
 | The logs of commands from `exec` | No. The next boot deletes them (proposed) |
