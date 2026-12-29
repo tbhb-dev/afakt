@@ -33,7 +33,7 @@ const faults = globSync("src/content/docs/knowledge/engineering/faults/*.md").ma
   const detection = source.split("\n## Detection\n")[1].split("\n## ")[0].trim()
   return { path: `/knowledge/engineering/faults/${basename(file, ".md")}/`, detection, quotes: [...new Set(code(parser.parse(detection)).filter(message))], fenced: source.includes("``"), description: data.description, leadsTo: get("leads-to"), response: get("response"),
     critical: get("severity") === 4 || get("criticality") >= 6, tested: data["x-afakt-tests"].length > 0,
-    retired: get("status") === "retired", system: basename(data["x-afakt-relations"]["handled-by"][0], ".yaml") }
+    draft: get("status") === "draft", retired: get("status") === "retired", system: basename(data["x-afakt-relations"]["handled-by"][0], ".yaml") }
 })
 const active = faults.filter(({ retired }) => !retired).length
 const paths = test => faults.filter(test).map(({ path }) => path).sort()
@@ -76,6 +76,18 @@ try {
   assert.deepEqual(await page.locator(".catalog legend").allTextContents(), ["Leads to", "System", "Response", "Criticality", "Tested"])
   assert.equal(await page.getByRole("group", { name: "Criticality" }).getByRole("checkbox").count(), 1)
   await accessible()
+
+  // A row shows its status unless the fault is approved. A heading says which ones are retired, and a best match says it itself.
+  const badges = () => rows.evaluateAll(all => Object.fromEntries(all.map(row => [row.querySelector("a").pathname,
+    [...row.querySelectorAll(".page-status-badge")].filter(badge => badge.checkVisibility()).map(badge => badge.textContent.trim())])))
+  const want = (listed, retired) => Object.fromEntries(listed.map(path => faults.find(fault => fault.path === path))
+    .map(fault => [fault.path, fault.draft ? ["Draft"] : fault.retired ? retired : []]))
+  assert.deepEqual(await badges(), want(await listed(), []))
+  await fill("the")
+  const found = await listed()
+  assert.ok(faults.some(({ path, retired }) => retired && found.includes(path)))
+  assert.deepEqual(await badges(), want(found, ["Retired"]))
+  await fill("")
 
   // Each group finds what the pages say. A system has the faults of the systems inside it.
   for (const [group, name, test] of [

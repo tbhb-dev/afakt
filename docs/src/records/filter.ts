@@ -68,8 +68,9 @@ export function read(search: string, names: string[]): Filter {
   return { q: params.get("q") ?? "", chosen: Object.fromEntries(names.map(name => [name, params.getAll(name)])) }
 }
 
-export function write({ q, chosen }: Filter): string {
-  const params = new URLSearchParams(q.trim() ? { q: q.trim() } : {})
+/** The part of an address that keeps the filters. It never has the search. */
+export function write(chosen: Filter["chosen"]): string {
+  const params = new URLSearchParams()
   for (const [name, values] of Object.entries(chosen)) for (const value of values) params.append(name, value)
   return params.size ? `?${params}` : ""
 }

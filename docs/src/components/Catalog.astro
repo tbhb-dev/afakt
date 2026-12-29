@@ -95,7 +95,7 @@ const below = (path: string) => sections.filter(section => section.path.startsWi
                 <div class="line">
                   <span><a href={row.href}><Prose text={row.title} /></a>{row.note}</span>
                   {apart && <span class="page-status-badge" data-variant="danger" data-best hidden>{capital(apart)}</span>}
-                  {row.badge && row.badge.label !== "Approved" && <span class="page-status-badge" data-variant={row.badge.variant}>{row.badge.label}</span>}
+                  {row.badge && !apart && row.badge.label !== "Approved" && <span class="page-status-badge" data-variant={row.badge.variant}>{row.badge.label}</span>}
                 </div>
                 <p class="muted">
                   <span class="part" data-best hidden>{row.part ?? capital(title)}</span>
@@ -187,7 +187,7 @@ const below = (path: string) => sections.filter(section => section.path.startsWi
       result.textContent = active && !shown.length ? `No ${things} match` : `${active ? `${main} of` : "All"} ${total} ${things}${others}`
       // The address keeps the filters and never the search, because a pasted line can have private paths.
       // Going back or loading the page again brings the search back anyway.
-      history.replaceState({ q: text.value }, "", location.pathname + write({ ...filter, q: "" }) + location.hash)
+      history.replaceState({ q: text.value }, "", location.pathname + write(filter.chosen) + location.hash)
     }
 
     const start = read(location.search, names)

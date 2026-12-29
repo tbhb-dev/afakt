@@ -54,9 +54,9 @@ assert.equal("anything".match(wordPattern("-")), null)
 
 // The page names its groups, and the address keeps only those.
 const filter = { q: "a b", chosen: { "leads-to": ["cannot-start", "work-lost"], system: ["server"], tested: [] } }
-assert.equal(write(filter), "?q=a+b&leads-to=cannot-start&leads-to=work-lost&system=server")
-assert.deepEqual(read(`${write(filter)}&other=x`, ["leads-to", "system", "tested"]), filter)
-assert.equal(write({ q: "  ", chosen: { system: [] } }), "")
+assert.equal(write(filter.chosen), "?leads-to=cannot-start&leads-to=work-lost&system=server")
+assert.deepEqual(read(`${write(filter.chosen)}&q=a+b&other=x`, ["leads-to", "system", "tested"]), filter)
+assert.equal(write({ system: [] }), "")
 
 for (const [counts, want] of [
   [[18, 2], "18 rules in 2 topics"],
