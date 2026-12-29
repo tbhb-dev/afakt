@@ -113,4 +113,4 @@ If the worker itself ends a run as `timed-out` or `lost` and knows the workload'
 
 ### Not built yet
 
-The plan is to wait [10 minutes for a silent worker](../architecture/10-quality-requirements.md#keep-serving-and-tell) instead of one, and to give the reason `worker-lost`.
+The plan is that a silent worker doesn't end a launch anymore. After a minute, the launch [shows as unreachable](../architecture/workloads/scheduling.md#failures) and goes on. Only a person ends it.

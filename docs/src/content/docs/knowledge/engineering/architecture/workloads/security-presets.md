@@ -30,8 +30,8 @@ Whoever writes a workload's spec shouldn't have to know every security setting o
 
 | Preset | In short | Default for |
 | --- | --- | --- |
-| `strict` | The root filesystem is read-only. Tasks run without root and under Landlock | Workloads of the type `agent` |
-| `standard` | About what `docker run` gives. Most images work without changes | All other types |
+| `strict` | The root filesystem is read-only. Tasks run without root and under Landlock | Workloads that the agents layer creates |
+| `standard` | About what `docker run` gives. Most images work without changes | All others |
 | `privileged` | Root in the virtual machine, without limits | Nothing. Someone has to ask for it |
 
 **The security boundary is the [virtual machine](containment.md),** whatever the preset. A looser preset lets a container do more to its own guest, and to nobody else's. The [network policies](network-policies.md) apply on the host, and the preset has no effect on them.
@@ -117,7 +117,7 @@ A [development container](https://containers.dev/) is an image with the tools of
 2. A list of known fields turns into fields of the spec: the user, environment, hooks, ports, and resources. A Feature for Docker turns into `addons: [docker]`.
 3. afakt refuses every other field, and the message names it. Files for Compose are among them, until workloads can have more than one container.
 
-**Hooks** are the commands of such a file, such as `onCreateCommand`, `postCreateCommand`, and `postStartCommand`. Each one is a task, which runs through `exec` in a container that `catatonit` holds open. A hook is the repository's code and not a person's command, so it has the limits of a main process. In `standard`, a hook can use `sudo`. In `strict`, a hook that needs more fails, and the create reports it. `agent` workloads don't run hooks.
+**Hooks** are the commands of such a file, such as `onCreateCommand`, `postCreateCommand`, and `postStartCommand`. Each one is a task, which runs through `exec` in a container that `catatonit` holds open. A hook is the repository's code and not a person's command, so it has the limits of a main process. In `standard`, a hook can use `sudo`. In `strict`, a hook that needs more fails, and the create reports it. Workloads of the agents layer don't run hooks.
 
 **An image never raises its own level.** Development containers can ask for rights in a label of the image, such as `SYS_PTRACE` or no system call filter. Every layer could add one. afakt reads the label only to say what it ignored.
 
