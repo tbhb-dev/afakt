@@ -70,6 +70,7 @@ func Handler(service context.Context, handler http.Handler, checks Checks) http.
 	mux.Handle("/", handler)
 
 	alive := fmt.Sprintf(`{"status":"ok","pid":%d}`, os.Getpid())
+
 	mux.HandleFunc("GET /healthz", func(writer http.ResponseWriter, _ *http.Request) {
 		writer.Header().Set("Content-Type", "application/json")
 		_, _ = writer.Write([]byte(alive))

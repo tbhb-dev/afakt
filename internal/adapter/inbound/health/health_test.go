@@ -108,6 +108,27 @@ func (l logged) Handle(_ context.Context, record slog.Record) error {
 
 func (logged) Enabled(context.Context, slog.Level) bool { return true }
 
+// status returns the status of the answer to a GET of address.
+func status(ctx context.Context, t *testing.T, address string) int {
+	t.Helper()
+
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	answer, err := http.DefaultClient.Do(request)
+	if err != nil || answer == nil {
+		t.Fatal(err)
+
+		return 0 // for nilaway, which doesn't see that Fatal ends the test
+	}
+
+	_ = answer.Body.Close()
+
+	return answer.StatusCode
+}
+
 // A worker answers only the two probes, and a second one can't have its port.
 func TestServe(t *testing.T) {
 	t.Parallel()
@@ -126,22 +147,8 @@ func TestServe(t *testing.T) {
 		"/healthz": http.StatusOK, "/readyz": http.StatusOK,
 		"/": http.StatusNotFound, "/api/v1/health": http.StatusNotFound,
 	} {
-		request, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+address+path, nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		answer, err := http.DefaultClient.Do(request)
-		if err != nil || answer == nil {
-			t.Fatal(err)
-
-			return // for nilaway, which doesn't see that Fatal ends the test
-		}
-
-		_ = answer.Body.Close()
-
-		if answer.StatusCode != want {
-			t.Errorf("%s: %d, want %d", path, answer.StatusCode, want)
+		if got := status(ctx, t, "http://"+address+path); got != want {
+			t.Errorf("%s: %d, want %d", path, got, want)
 		}
 	}
 

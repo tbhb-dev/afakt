@@ -132,7 +132,7 @@ func (p *stopProbe) sdk(name string) sdk {
 }
 
 func (p *stopProbe) serve(
-	ctx, serveCtx context.Context, name string, cancel context.CancelFunc,
+	serveCtx context.Context, name string, cancel context.CancelFunc,
 ) error {
 	p.events <- "serve"
 
@@ -182,7 +182,7 @@ func TestWorkerStop(t *testing.T) {
 			Log:       slog.New(slog.NewTextHandler(&later, nil)),
 		}
 		serve := func(serveCtx context.Context) error {
-			return probe.serve(ctx, serveCtx, scenario.name, cancel)
+			return probe.serve(serveCtx, scenario.name, cancel)
 		}
 
 		err := run(

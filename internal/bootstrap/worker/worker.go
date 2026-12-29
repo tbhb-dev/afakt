@@ -122,7 +122,7 @@ func connect(
 		Name: cfg.WorkerName, Version: cfg.Version,
 		Address: cfg.TemporalAddress, Namespace: cfg.TemporalNamespace,
 		Slot: app.WorkerSlot{Slot: here, Platform: platform},
-		Log: log, Work: agentlaunches.Work(harness),
+		Log:  log, Work: agentlaunches.Work(harness),
 	}, harness
 }
 
