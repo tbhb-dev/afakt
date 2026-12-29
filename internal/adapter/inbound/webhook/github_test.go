@@ -202,7 +202,7 @@ func (s slow) Read(into []byte) (int, error) {
 		time.Sleep(3 * time.Second)
 	}
 
-	return n, err //nolint:wrapcheck // io.EOF has to stay as it is.
+	return n, err
 }
 
 func waits(ctx context.Context, _ event.External) error {

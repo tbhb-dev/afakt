@@ -21,6 +21,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"runtime"
 	"strings"
@@ -461,7 +462,12 @@ func checkEvent(
 
 	want := `{"specversion":"1.0","id":"github:` + delivery + `","source":"https://github.com",` +
 		`"type":"dev.afakt.external.pull.changed","time":"` + arrived + `","data":` + data + `}`
-	if message.Subject != subject || string(message.Data) != want ||
+
+	var expected map[string]any
+
+	requireOK(t, json.Unmarshal([]byte(want), &expected))
+
+	if message.Subject != subject || !reflect.DeepEqual(decoded, expected) ||
 		time.Since(received).Abs() > time.Minute || strings.Contains(string(message.Data), marked) {
 		t.Errorf("%s: %s, want %s", message.Subject, message.Data, want)
 	}

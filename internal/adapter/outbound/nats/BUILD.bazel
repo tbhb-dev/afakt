@@ -20,6 +20,7 @@ go_library(
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/nats",
     visibility = ["//:__subpackages__"],
     deps = [
+        "//api/events/v1",
         "//internal/app/workload/content",
         "//internal/domain/event",
         "//internal/domain/workload",

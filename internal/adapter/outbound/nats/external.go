@@ -11,42 +11,30 @@ import (
 
 	"github.com/nats-io/nats.go/jetstream"
 
+	eventsv1 "go.tbhb.dev/afakt/api/events/v1"
 	"go.tbhb.dev/afakt/internal/domain/event"
 )
-
-// envelope is a CloudEvent, as api/events/v1 defines it for an event from outside.
-type envelope struct {
-	SpecVersion string       `json:"specversion"`
-	ID          string       `json:"id"`
-	Source      string       `json:"source"`
-	Type        string       `json:"type"`
-	Time        string       `json:"time"`
-	Data        externalData `json:"data"`
-}
-
-type externalData struct {
-	Kind           string `json:"kind"`
-	ID             string `json:"id"`
-	RepositoryID   string `json:"repositoryID"`
-	InstallationID string `json:"installationID,omitzero"`
-	Version        string `json:"version"`
-	ChangedAt      string `json:"changedAt,omitzero"`
-}
 
 // PublishExternal returns once the stream for external events has changed. A repeat that
 // NATS recognizes is a success too.
 func (b Bus) PublishExternal(ctx context.Context, changed event.External) error {
-	message := envelope{
-		SpecVersion: "1.0", ID: changed.ID, Source: changed.Source,
-		Type: "dev.afakt.external." + changed.Kind + ".changed",
-		Time: changed.Time.UTC().Format(time.RFC3339),
-		Data: externalData{
-			Kind: changed.Kind, ID: changed.Record, RepositoryID: changed.RepositoryID,
-			InstallationID: changed.InstallationID, Version: changed.Version, ChangedAt: "",
+	message := eventsv1.ExternalPullChanged{
+		Specversion: eventsv1.ExternalPullChangedSpecversionN10, Id: changed.ID,
+		Source: eventsv1.ExternalPullChangedSource(changed.Source),
+		Type:   eventsv1.ExternalPullChangedType("dev.afakt.external." + changed.Kind + ".changed"),
+		Time:   changed.Time.UTC().Format(time.RFC3339),
+		Data: eventsv1.ExternalPullData{
+			Kind: eventsv1.ExternalPullDataKind(changed.Kind), Id: changed.Record,
+			RepositoryID: changed.RepositoryID, InstallationID: nil,
+			Version: changed.Version, ChangedAt: nil,
 		},
 	}
+	if changed.InstallationID != "" {
+		message.Data.InstallationID = &changed.InstallationID
+	}
+
 	if !changed.ChangedAt.IsZero() {
-		message.Data.ChangedAt = changed.ChangedAt.UTC().Format(time.RFC3339)
+		message.Data.ChangedAt = new(changed.ChangedAt.UTC().Format(time.RFC3339))
 	}
 
 	body, err := json.Marshal(message)
