@@ -52,6 +52,7 @@ func TestStore(t *testing.T) {
 	other := openStore(t, filepath.Join(t.TempDir(), "other.db"))
 	storetest.Deployment(t, store, openStore(t, path), other, database)
 	storetest.Connected(t, store)
+	storetest.BlockedReport(t, openStore(t, path), "sqlite", path)
 }
 
 func TestProperties(t *testing.T) {
@@ -436,6 +437,7 @@ func TestDatabaseBusy(t *testing.T) {
 
 	path := filepath.Join(t.TempDir(), "server.db")
 	store := openStore(t, path)
+	impatient := openStore(t, path+"?_pragma=busy_timeout(100)")
 
 	other, err := sql.Open("sqlite", path)
 	requireNoError(t, err)
@@ -457,6 +459,8 @@ func TestDatabaseBusy(t *testing.T) {
 	if !errors.Is(err, secret.ErrDatabaseUnavailable) {
 		t.Errorf("a read of a locked database: %v, want %v", err, secret.ErrDatabaseUnavailable)
 	}
+
+	storetest.LockedProfile(t, impatient)
 
 	_, err = locked.ExecContext(t.Context(), "ROLLBACK")
 	requireNoError(t, errors.Join(err, locked.Close()))

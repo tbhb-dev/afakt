@@ -89,7 +89,7 @@ func sample(identifier, name string) worker.Report {
 	)
 
 	return worker.Report{
-		ID: identifier, Name: name, Version: "v0.1.0", OS: "macos", Architecture: "arm64",
+		ID: identifier, Name: name, Version: "v0.1.0", OS: macOS, Architecture: macArch,
 		Hypervisor: "vz", Run: run, Sequence: sequence,
 		Capacity:            worker.Resources{CPUs: all, MemoryBytes: memory, Workloads: two},
 		Allocatable:         worker.Resources{CPUs: free, MemoryBytes: room, Workloads: one},
