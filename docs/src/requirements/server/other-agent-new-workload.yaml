@@ -28,4 +28,4 @@ x-afakt-verification:
   same-agent:
     method: test
     level: part
-    shows: A later launch of the same agent, with the same LLM profile, may start the same workload again.
+    shows: A later launch of the same agent, with the same LLM profile, user, and security level, may start the same workload again.

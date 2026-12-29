@@ -96,7 +96,7 @@ The guest's kernel settings apply to all containers, and one container can't cha
 | --- | --- | --- |
 | The run user | 1000, group 1000 | Launches, commands from `exec` and `shell`, main processes in `strict`, and `catatonit` |
 | The image's user | From the image | Main processes in `standard` and `privileged` |
-| Root | 0 | A main process or a launch, if its preset or profile allows it |
+| Root | 0 | A main process, if its preset allows it. A launch, if somebody asks for it there and the agent's profile allows it |
 
 The workspace and home disks belong to the run user. A main process with another ID can't write to `/workspace`, unless its group can. Mounts that map the owner could solve that later.
 

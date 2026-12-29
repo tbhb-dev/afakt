@@ -19,4 +19,4 @@ x-afakt-verification:
   root-for-one-launch:
     method: test
     level: whole
-    shows: Somebody requests root for one launch, and `id -u` from its agent prints 0. In the same workload, the agent of the next launch and a command from `exec` get another number.
+    shows: Somebody requests root for one launch, and `id -u` from its agent prints 0. The agent's next launch, without that request, gets a new workload with the same workspace, and `id -u` prints another number there, also from `exec`.
