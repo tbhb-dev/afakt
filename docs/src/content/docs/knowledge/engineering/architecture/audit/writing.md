@@ -46,7 +46,7 @@ A call can end in more than one way, such as a refusal or a dry run. Each of the
 | **Does nothing** | None | | |
 | **Refuses** | One | Effect first | It's refused anyway |
 | **`after`**: ends something that runs or is valid, or finds out what has happened already | One | Effect first | It has happened anyway |
-| **`change`**: only changes rows in the server's database | One | Together | Neither happens |
+| **`change`**: only changes rows in the server's database | One. A long list can have [more than one part](#limits), each in a record of its own | Together | Neither happens |
 | **`hand-over`**: gives somebody a right or a value, or shows private content. There's no result to wait for | One | Record first | It fails with `audit-unavailable` |
 | **`act`**: does something outside the database, and has a result later | An [intent and an outcome](record.md#intent-and-outcome) | Record first | The same. A missing outcome never holds anything up |
 
