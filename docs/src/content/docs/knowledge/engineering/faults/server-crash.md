@@ -15,6 +15,8 @@ x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 8
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
+  - test: "internal/adapter/outbound/nats/streams_internal_test.go#TestStreamSurvivesCrash"
+    shows: real-service
   - test: "internal/cmd/afakt/llm/profile/create/create_test.go#TestAfterCreate"
     shows: stand-in
 x-afakt-relations:
@@ -37,7 +39,7 @@ x-afakt-code:
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Server](../../../../../systems/server.yaml) | Panic | 4 | 2 | 8, critical | Reproduced | Stand in |
+| [Server](../../../../../systems/server.yaml) | Panic | 4 | 2 | 8, critical | Reproduced | Real service, Stand in |
 
 By default, one process runs the API, the built-in Temporal, the message bus, and the database. If one of them crashes, the others stop too.
 
@@ -47,7 +49,7 @@ No API and no new agent launches until the server starts again. The [model reque
 
 The built-in Temporal keeps the history of the launches in the server's folder for data. Tests end the server by force, and it starts again with its own database. They don't look at a launch, so nobody knows if a crash loses a part of the history. Without such a folder, a crash [loses all launches and their results](agent-result-lost.md). With a separate Temporal service, as in the Docker deployment, the launches stay. But each restart, also after a normal stop, loses the repositories of the queued launches, because the server keeps only in memory which commit each one gets. When a worker takes such a launch, it fails with `repository-unavailable` before its agent starts. This comes from reading the code.
 
-A server with the built-in NATS and no folder for its data also leaves the temporary folder of NATS behind, as `afakt-nats-` and a number.
+With a folder for data, the built-in NATS keeps the messages it confirmed before the crash. Without one, it leaves its temporary folder behind, as `afakt-nats-` and a number.
 
 Saved secrets and LLM profiles stay. A server [saves a secret](../../../manual/reference/commands/afakt/afakt-server-start.1.md#description) only on a Mac with a database on disk, and a profile needs a secret. A crash can [interrupt the creation of a secret](secret-create-interrupted.md).
 
