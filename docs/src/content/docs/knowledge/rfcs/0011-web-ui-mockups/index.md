@@ -1,10 +1,10 @@
 ---
 type: RFC
 title: Mockups of the web UI in RFCs
-description: Proposes that a change to a screen comes as an RFC, with a mockup built from the design system that runs on the docs site.
+description: A change to a screen comes as an RFC, with a mockup built from the design system that runs on the docs site.
 x-afakt-id: 01mb1vzb73e6crskwcw74b3s6g
 x-afakt-label: RFC-0011
-x-afakt-rfc-status: draft
+x-afakt-rfc-status: approved
 generated:
   by: claude-code/claude-sonnet-5-6
   at: "2026-12-29T21:41:00Z"
@@ -19,7 +19,7 @@ sidebar: {label: Overview, order: 0}
 
 ## Summary
 
-Pictures go stale. They also can't show what happens when a person opens a row. This RFC proposes a mockup that runs, built from the same parts as the product.
+Pictures go stale. They also can't show what happens when a person opens a row. So a change to the web UI comes with a mockup that runs, built from the same parts as the product.
 
 1. **A new screen needs an RFC,** and a change to the layout or the states of a screen needs one too. Fixing words or a fault doesn't. The first version of the server, workers, and LLM profiles screens doesn't need an RFC. Work on those three starts now.
 2. **The mockup is code beside the pages of the RFC**, in a file that ends in `.mockup.tsx`. It uses the components and tokens of the design system, with invented data.
@@ -39,5 +39,4 @@ Every mockup of an open RFC has to keep building, also after a change to a compo
 
 ## Open
 
-- **Where the line is.** This proposal covers new screens and every change to a layout or a state. A narrower line, new screens only, means less writing, but nobody sees a later change before it's built.
 - The example has its own style sheet for rows and boxes. The design system may need a component for each.
