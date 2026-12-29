@@ -74,6 +74,7 @@ Before step 1, the content of this proposal moves to a page of its own in the [w
 | Task queues for each capability, which every matching worker polls | One task queue for each worker | Temporal gives a task to whichever worker asks first. It can't compare workers, keep the only Mac free, or refuse what fits nowhere |
 | Dispatchers request a place, and repeat that later | One list with one order | Otherwise, the first dispatcher after a worker becomes free gets it, even if an older one waits |
 | The worker changes its number of slots with its load | Each workload reserves its own size | One slot can't stand for both 2 GB and 32 GB |
+| One state for each worker: active, cordoned, draining, or revoked | `unschedulable`, and conditions beside it | One is what a person wants, and the other is what the computer reports. Both can be true at once. `cordon` already lets the running workload finish, and that's what draining was for. Revoking comes with the worker's certificate |
 | A workload without a reservation can still take a slot | Only the scheduler reserves | It would jump the queue |
 
 ## Alternatives
