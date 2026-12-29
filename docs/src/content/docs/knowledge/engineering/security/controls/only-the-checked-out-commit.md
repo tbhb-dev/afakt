@@ -67,7 +67,7 @@ x-afakt-requirements:
 
 `afakt` makes a new commit with the same files and without a parent. Only that commit goes into the guest. Its message has the original commit's ID, and it keeps the original timestamp.
 
-`create --repo` takes the checked-out commit. A request for an agent launch names a folder and the whole ID of a commit, and the server takes only that one. The launch's worker can fetch it once.
+`create --repo` takes the checked-out commit. A request for an agent launch has a folder and the whole ID of a commit, and the server takes only that one. The launch's worker can fetch it once.
 
 Before the virtual machine boots, `create` prints the commit's ID, the size of the copy, and the submodules that it left out.
 
@@ -85,7 +85,7 @@ Before the virtual machine boots, `create` prints the commit's ID, the size of t
 ## Limits
 
 - Every file of the commit goes in. `afakt` doesn't search them for secrets ([A2](../assumptions/no-secrets-in-guests.md)).
-- The server can't tell whether the sender of a request has seen what goes along.
+- The sender of a request doesn't have to see what goes along.
 - A file of the commit can still have the author's name or address in it, such as `AUTHORS`.
 - Deleting the workload after a failed copy can fail too. `create` then says so, and the workload or some of its files stay on the computer.
 - After a `kill -9` of `create`, the workload can keep running, with a part of the copy or the whole copy.
