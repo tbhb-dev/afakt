@@ -1,0 +1,170 @@
+---
+# Source: afakt-server/templates/serviceaccount.yaml
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: "afakt-server"
+  labels:
+    app.kubernetes.io/name: afakt-server
+    app.kubernetes.io/instance: "afakt-server"
+    app.kubernetes.io/managed-by: Helm
+automountServiceAccountToken: false
+
+---
+# Source: afakt-server/templates/configmap.yaml
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: "afakt-server"
+  labels:
+    app.kubernetes.io/name: afakt-server
+    app.kubernetes.io/instance: "afakt-server"
+    app.kubernetes.io/managed-by: Helm
+data:
+  config.toml: ""
+
+---
+# Source: afakt-server/templates/service.yaml
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+apiVersion: v1
+kind: Service
+metadata:
+  name: "afakt-server"
+  labels:
+    app.kubernetes.io/name: afakt-server
+    app.kubernetes.io/instance: "afakt-server"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  selector:
+    app.kubernetes.io/name: afakt-server
+    app.kubernetes.io/instance: "afakt-server"
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+
+---
+# Source: afakt-server/templates/deployment.yaml
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: "afakt-server"
+  labels:
+    app.kubernetes.io/name: afakt-server
+    app.kubernetes.io/instance: "afakt-server"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  # A second server on the same database refuses to start.
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: afakt-server
+      app.kubernetes.io/instance: "afakt-server"
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: afakt-server
+        app.kubernetes.io/instance: "afakt-server"
+      annotations:
+        checksum/config: c38434ee3df6152615d89031997c782fbaeb1f64ca7408744a2b49b3ae79cb78
+    spec:
+      serviceAccountName: "afakt-server"
+      automountServiceAccountToken: false
+      # A Service named afakt-server would otherwise set AFAKT_SERVER_PORT.
+      enableServiceLinks: false
+      # The server finishes its requests and saves.
+      terminationGracePeriodSeconds: 120
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: server
+          image: "ghcr.io/tbhb-dev/afakt-server@sha256:0000000000000000000000000000000000000000000000000000000000000000"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: AFAKT_CONFIG
+              value: /etc/afakt/config.toml
+            - name: AFAKT_SERVER_PORT
+              value: "8080"
+            - name: AFAKT_SERVER_API_ADDRESS
+              valueFrom: {fieldRef: {fieldPath: status.podIP}}
+            - name: AFAKT_SERVER_UNAUTHENTICATED_BINDS
+              valueFrom: {fieldRef: {fieldPath: status.podIP}}
+            - name: AFAKT_POSTGRES_URL
+              value: "postgres://afakt@postgres.example.com/afakt"
+            - name: AFAKT_POSTGRES_PASSWORD_FILE
+              value: /run/secrets/afakt/postgres/password
+            - name: AFAKT_TEMPORAL_ADDRESS
+              value: "temporal.example.com:7233"
+            - name: AFAKT_TEMPORAL_NAMESPACE
+              value: "afakt"
+            - name: AFAKT_NATS_URL
+              value: "nats://nats.example.com:4222"
+            - name: AFAKT_NATS_CREDENTIALS_FILE
+              value: /run/secrets/afakt/nats/credentials
+          # The server updates the database before it listens: up to 10 minutes.
+          startupProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 10
+            failureThreshold: 60
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 10
+            failureThreshold: 6
+            timeoutSeconds: 5
+          readinessProbe:
+            httpGet: {path: /readyz, port: http}
+            periodSeconds: 10
+            timeoutSeconds: 5
+          resources:
+            limits:
+              memory: 1Gi
+            requests:
+              memory: 384Mi
+          volumeMounts:
+            - {name: config, mountPath: /etc/afakt, readOnly: true}
+            - {name: tmp, mountPath: /tmp}
+            - {name: state, mountPath: /var/lib/afakt}
+            - {name: postgres-password, mountPath: /run/secrets/afakt/postgres, readOnly: true}
+            - {name: nats-credentials, mountPath: /run/secrets/afakt/nats, readOnly: true}
+      volumes:
+        - name: config
+          configMap:
+            name: "afakt-server"
+        - name: tmp
+          emptyDir: {}
+        - name: state
+          emptyDir: {}
+        - name: postgres-password
+          secret:
+            secretName: "afakt-postgres"
+            defaultMode: 0440
+            items:
+              - {key: "password", path: password}
+        - name: nats-credentials
+          secret:
+            secretName: "afakt-nats"
+            defaultMode: 0440
+            items:
+              - {key: "credentials", path: credentials}

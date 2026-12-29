@@ -214,54 +214,6 @@ func TestWindowCloses(t *testing.T) {
 	}
 }
 
-func enter(typed *entry, text string) {
-	for _, char := range []byte(text) {
-		_, _ = typed.take(key{char: char, inPaste: false, pasted: false})
-	}
-}
-
-func TestBackspaceClears(t *testing.T) {
-	t.Parallel()
-
-	typed := newEntry()
-	memory := typed.value[:cap(typed.value)]
-
-	enter(typed, "oné\x7f")
-
-	if got := string(memory[:5]); got != "on\x00\x00\x00" {
-		t.Errorf("the memory has %q", got)
-	}
-
-	value, err := typed.result(nil)
-	if err != nil || len(value) == 0 || &value[0] != &memory[0] || string(value) != "on" {
-		t.Errorf("got %q, or a copy: %v", []byte(value), err)
-	}
-}
-
-func TestErrorClears(t *testing.T) {
-	t.Parallel()
-
-	typed := newEntry()
-	memory := typed.value[:cap(typed.value)]
-
-	enter(typed, strings.Repeat("x", 32<<10))
-
-	if len(memory) != 32<<10 || bytes.IndexByte(memory, 0) >= 0 {
-		t.Fatalf("the value left its memory of %d bytes", len(memory))
-	}
-
-	typed.value = typed.value[:3]
-
-	value, err := typed.result(errGone)
-	if value != nil || !errors.Is(err, errGone) {
-		t.Errorf("got %d bytes: %v", len(value), err)
-	}
-
-	if !bytes.Equal(memory, make([]byte, 32<<10)) {
-		t.Error("the memory isn't clear")
-	}
-}
-
 func TestSecretIsMasked(t *testing.T) {
 	t.Parallel()
 

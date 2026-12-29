@@ -248,6 +248,13 @@ x-afakt-rules:
     verification:
       - method: inspection
         shows: In the built site, the `html` element of every page has a `lang`, and no two pages have the same `title`.
+  web-041:
+    level: must
+    rule: Build a screen of the web UI in `web/` only after its page exists in `docs/src/content/docs/knowledge/product/experiences/`.
+    reason: A wrong object or a missing state costs one edit of a page, and later a change to finished code.
+    verification:
+      - method: inspection
+        shows: Each route object in `web/src/routes/` that shows a screen has the name of its experience in `handle.experience`, and `docs/src/content/docs/knowledge/product/experiences/` has a page with that name.
   web-042:
     level: must
     rule: Wire a browser app together in its entry file alone, and keep every decision out of that file.

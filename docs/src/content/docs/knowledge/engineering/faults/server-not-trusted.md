@@ -57,7 +57,7 @@ The command fails with `server-not-trusted`, and `afakt doesn't use the socket` 
 - `the path isn't absolute`
 - `it's a link or isn't a socket`
 - `it belongs to another user`
-- `the server there doesn't run as your user`
+- `the server there doesn't run as your user`. The reason is the same if afakt can't find out who runs it
 
 The error is `server-unreachable` instead if there's no path, if nothing is there, if no server listens, or if the command may not look into the folder. A Mac's default folder of another user is such a case.
 
@@ -71,7 +71,7 @@ The command checks the path and the owner of the socket before it connects. Then
 
 1. Look at the path in the message. If it isn't your server's, correct [`server.socket`](../../../manual/reference/commands/afakt/afakt.toml.5.md) in your configuration, or remove the key on a Mac, which has a default. On Linux, there's no socket without the key.
 2. If the server runs as another user, run the command as that user, or start a server of your own. Beside another server, it needs its own port and `server.socket`.
-3. If you don't know who made the socket, find out before you delete it. `ls -l` shows the owner.
+3. If you don't know who made the socket, find out first: `ls -l` shows the owner. If it's yours and no server uses it, it's [a socket that a server left behind](socket-left-behind.md#what-to-do).
 
 ### Not built yet
 

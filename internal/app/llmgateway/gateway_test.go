@@ -57,7 +57,8 @@ type backing struct {
 	kind                            secret.Type  // The secret's.
 	atProfile, atSecret             secret.State // As the read of each record finds it.
 	profileErr, secretErr, auditErr error
-	grants                          int // The audit entries.
+	grants                          int    // The audit entries.
+	moved                           uint64 // How far the secret's version has moved.
 	stallProfile, stallOnRenewal    bool
 }
 
@@ -97,7 +98,7 @@ func (b *backing) ReadLLMProfile(
 	}
 
 	record.Profile.ID, record.Profile.Ref, record.Profile.SecretID = "profile", key.Ref, secretID
-	record.SecretVersion, record.SecretState = 1, b.atProfile
+	record.SecretVersion, record.SecretState = 1+b.moved, b.atProfile
 
 	return record, b.profileErr
 }
@@ -106,7 +107,7 @@ func (b *backing) ReadSecret(context.Context, string) (secret.Secret, error) {
 	var record secret.Secret
 
 	record.ID, record.Type = secretID, b.kind
-	record.Version, record.State = 1, b.atSecret
+	record.Version, record.State = 1+b.moved, b.atSecret
 
 	return record, b.secretErr
 }
@@ -241,6 +242,12 @@ func TestGatewayRefuses(t *testing.T) {
 			const window = "a person has to choose Always Allow there"
 			if test.want == unheard && !strings.Contains(body, window) {
 				t.Errorf("the refusal doesn't say what a person does: %q", body)
+			}
+
+			// An agent has to read why a locked or damaged database fails its request.
+			const reason = "afakt can't read its database"
+			if test.want == noData && !strings.Contains(body, reason) {
+				t.Errorf("the refusal doesn't say that the database can't be read: %q", body)
 			}
 		})
 	}

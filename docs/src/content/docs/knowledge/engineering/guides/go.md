@@ -37,6 +37,14 @@ bazelisk test //:nogo_linux_arm64_test //:nogo_windows_amd64_test
 
 With an empty cache, they compile the module for both systems first, which takes minutes.
 
+The linter has the same gap, because CI runs `//:golangci_lint_test` on Linux on amd64. `//:golangci_lint_linux_arm64_test` reports the findings in the files that Linux on Arm compiles and Linux on amd64 with cgo leaves out, such as one named `_arm64.go` or one with `//go:build !cgo`. It runs on `main`, and on any computer:
+
+```sh
+bazelisk test //:golangci_lint_linux_arm64_test
+```
+
+It doesn't read the files that only Windows or macOS compiles.
+
 ## Change the rules module
 
 In a new package's `BUILD.bazel`, call `repo_files()` and declare `test_suite(name = "package_tests")`, as its neighbors do. Put a new package's tests into `//test/rules:rules_tests`, and its component into `rules/go/.go-arch-lint.yml`. A test fails if either one is missing.

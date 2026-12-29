@@ -23,9 +23,6 @@ x-afakt-values:
   - text: one second
     file: internal/adapter/control/control.go
     code: "conn.SetReadDeadline(time.Now().Add(time.Second))"
-  - text: 64 connections
-    file: internal/adapter/control/control.go
-    code: "pendingLimit = 64"
 x-afakt-requirements:
   - id: refuses-wrong-key
     text: The supervisor closes a connection that doesn't send the right key.
@@ -42,9 +39,9 @@ x-afakt-requirements:
       - test: internal/bootstrap/localworkload/localworkload_test.go#TestLocalControlKey
         shows: real-guest
   - id: limited-waiting
-    text: The supervisor limits the number of connections that wait without a key, and the time that each one waits.
+    text: The supervisor closes a connection that doesn't send a key within one second.
     evidence:
-      - test: internal/adapter/control/control_test.go#TestControlPendingLimit
+      - test: internal/adapter/control/control_test.go#TestControlSilentConnections
         shows: stand-in
 ---
 
@@ -56,7 +53,7 @@ x-afakt-requirements:
 
 ## How it works
 
-Each workload has a key of 32 random bytes, in a folder that's private to the user. A connection to the control socket has one second to send that key, and the supervisor compares it in constant time. At most 64 connections can wait at once.
+Each workload has a key of 32 random bytes, in a folder that's private to the user. A connection to the control socket has one second to send that key, and the supervisor compares it in constant time.
 
 A guest that took over the process of its virtual machine still can't use a control socket without the key.
 
@@ -66,7 +63,7 @@ A guest that took over the process of its virtual machine still can't use a cont
 | --- | --- |
 | The supervisor closes a connection that doesn't send the right key. | `TestControlAuthentication`, `TestKeylessKill` |
 | A command that has the key can use the workload. | `TestControlAuthentication`, `TestLocalControlKey` |
-| The supervisor limits the number of connections that wait without a key, and the time that each one waits. | `TestControlPendingLimit` |
+| The supervisor closes a connection that doesn't send a key within one second. | `TestControlSilentConnections` |
 
 ## Limits
 
@@ -75,4 +72,4 @@ A guest that took over the process of its virtual machine still can't use a cont
 
 ## Source files
 
-`Accept` and `Authenticate` in [`control.go`](../../../../../../../../internal/adapter/control/control.go). `TestControlAuthentication` and `TestControlPendingLimit` in [`control_test.go`](../../../../../../../../internal/adapter/control/control_test.go) check it. With a real guest, `TestLocalControlKey` in [`localworkload_test.go`](../../../../../../../../internal/bootstrap/localworkload/localworkload_test.go) uses the right key, and `TestKeylessKill` in [`vz_darwin_test.go`](../../../../../../../../internal/adapter/outbound/vmprovider/boottest/vz_darwin_test.go) sends none and a wrong one.
+`Accept` and `Authenticate` in [`control.go`](../../../../../../../../internal/adapter/control/control.go). `TestControlAuthentication` and `TestControlSilentConnections` in [`control_test.go`](../../../../../../../../internal/adapter/control/control_test.go) check it. With a real guest, `TestLocalControlKey` in [`localworkload_test.go`](../../../../../../../../internal/bootstrap/localworkload/localworkload_test.go) uses the right key, and `TestKeylessKill` in [`vz_darwin_test.go`](../../../../../../../../internal/adapter/outbound/vmprovider/boottest/vz_darwin_test.go) sends none and a wrong one.

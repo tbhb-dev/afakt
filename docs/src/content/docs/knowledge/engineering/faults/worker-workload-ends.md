@@ -19,7 +19,7 @@ x-afakt-relations:
   handled-by: [../../../../../systems/worker.yaml]
   can-cause: [agent-result-incomplete.md]
 x-afakt-code:
-  - file: internal/app/workload/agent.go
+  - file: internal/app/agent/run.go
     names: [Launch, conclude]
   - file: internal/app/workload/attend.go
     names: [AttendHeadless]

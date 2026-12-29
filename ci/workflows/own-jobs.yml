@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+# Every job that runs `bazel test` beside the job `checks` of ci.yml: the workflow, the
+# job and the reason. Tests belong in `checks`, which runs what a change affects
+# (bazel-012). A slow test is no reason for a job of its own. A machine that `checks`
+# can't have is one. //ci/workflows:outside_bazel_test fails on a job that's missing
+# here and on an entry without a job, and //ci/run:outside_growth_test refuses a
+# pull request that makes the list longer.
+ci.yml:
+  agent-image: Needs an Arm machine too.
+  binary: Needs macOS and Windows.
+  docs: To move into `checks`.
+  lint: To move into `checks`.
+  vet: To move into `checks`.
+mutation-nightly.yml:
+  mutation: Runs at night and holds no change up.
+race.yml:
+  race: Runs on main with the race detector and holds no change up.
+release.yml:
+  build: Builds and tests what a release publishes, with its version.

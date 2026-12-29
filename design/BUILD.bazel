@@ -4,6 +4,7 @@ load("//design:project.bzl", "site_files")
 # gazelle:js_npm_package_target_name pkg
 # gazelle:resolve js @afakt/tokens //design/packages/tokens
 # gazelle:resolve js @afakt/ui //design/packages/ui
+# gazelle:resolve js @afakt/ui/styles.css //design/packages/ui
 # gazelle:js_validate_import_statements error
 # gazelle:js_test_files {dirname}_tests **/*.stories.tsx
 # gazelle:map_kind ts_project design_project //design:project.bzl
@@ -124,10 +125,16 @@ depcruise_rules_test(
     name = "boundaries_rules_test",
     srcs = ["tsconfig.json"],
     cases = {
+        "testdata/boundaries/component-file": "package-name-alone-unresolved",
         "testdata/boundaries/cycle": "no-cycle",
         "testdata/boundaries/deep-import": "package-name-alone",
         "testdata/boundaries/deep-import-unresolved": "package-name-alone-unresolved",
+        "testdata/boundaries/fixtures-import": "no-test-imports",
         "testdata/boundaries/relative-import": "no-path-into-another-package",
+        "testdata/boundaries/story-import": "no-test-imports",
+        "testdata/boundaries/storybook-test-import": "no-test-imports",
+        "testdata/boundaries/test-import": "no-test-imports",
+        "testdata/boundaries/testing-library-import": "no-test-imports",
         "testdata/boundaries/tokens-imports-ui": "no-cycle",
     },
 )

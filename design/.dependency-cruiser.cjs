@@ -1,6 +1,7 @@
 // What Bazel doesn't refuse: a cycle between files of one target, a relative
-// path into another package, and a path below a package's name other than a
-// component's folder, such as @afakt/ui/Button.
+// path into another package, a path below a package's name other than a
+// component's folder, such as @afakt/ui/Button, and imports of tests, stories, or
+// test helpers from other code.
 
 /** @type {import("dependency-cruiser").IConfiguration} */
 module.exports = {
@@ -32,6 +33,14 @@ module.exports = {
       severity: 'error',
       from: { path: '^packages/.+\\.tsx?$' },
       to: { couldNotResolve: true, path: '^@afakt/' },
+    },
+    {
+      name: 'no-test-imports',
+      severity: 'error',
+      from: { pathNot: '(\\.(stories|test)\\.[cm]?[jt]sx?$|^packages/fixtures/)' },
+      to: {
+        path: '(\\.(stories|test|spec)\\.[cm]?[jt]sx?$|^packages/fixtures(/|$)|^@afakt/fixtures(/|$)|(^|/)@testing-library(/|$)|(^|/)storybook(/dist|/src)?/test(/|$))',
+      },
     },
   ],
   options: {

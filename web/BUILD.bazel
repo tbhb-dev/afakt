@@ -1,0 +1,94 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load(
+    "@afakt_rules_typescript//:defs.bzl",
+    "biome_test",
+    "depcruise_rules_test",
+    "depcruise_test",
+    "eslint_test",
+    "knip_test",
+    "tsc_test",
+    "vite_build",
+    "vitest_test",
+)
+load("@aspect_rules_js//js:defs.bzl", "js_binary", "js_test")
+load("@design_npm//:defs.bzl", "npm_link_all_packages")
+load("@design_npm//web:vite/package_json.bzl", vite_bin = "bin")
+
+# testdata holds the mistakes that the two rules tests want refused.
+repo_files(exclude = ["testdata/**"])
+
+exports_files(["package.json"])
+
+npm_link_all_packages(name = "node_modules")
+
+vite_bin.vite_binary(name = "vite")
+
+vite_build(
+    name = "dist",
+    srcs = [":repo_files"],
+    node_modules = ":node_modules",
+    tool = ":vite",
+    visibility = ["//internal/adapter/inbound/web:__pkg__"],
+)
+
+js_binary(
+    name = "dev",
+    data = [":node_modules"],
+    entry_point = "dev.mjs",
+)
+
+[
+    check(
+        name = name,
+        srcs = [":repo_files"],
+        node_modules = [":node_modules"],
+        strip_prefix = "web",
+    )
+    for name, check in {
+        "boundaries_test": depcruise_test,
+        "eslint_test": eslint_test,
+        "knip_test": knip_test,
+        "tsc_test": tsc_test,
+        "vitest_test": vitest_test,
+    }.items()
+]
+
+biome_test(
+    name = "biome_test",
+    srcs = [":repo_files"],
+    config = "biome.json",
+    strip_prefix = "web",
+)
+
+# Each line marked "refused" in testdata/eslint is refused, and no other line.
+eslint_test(
+    name = "eslint_rules_test",
+    srcs = [
+        "eslint.config.mjs",
+        "tsconfig.json",
+    ] + glob(["testdata/eslint/**"]),
+    node_modules = [":node_modules"],
+    strip_prefix = "web",
+)
+
+depcruise_rules_test(
+    name = "boundaries_rules_test",
+    srcs = ["tsconfig.json"],
+    cases = {"testdata/boundaries/" + case: "not-in-allowed" for case in "api data data-test features import-of-main main new-folder routes".split(" ")} | {
+        "testdata/boundaries/cycle": "no-cycle",
+        "testdata/boundaries/test-import": "no-test-import",
+    },
+    node_modules = [":node_modules"],
+)
+
+# web-024: what the entry page loads, after gzip.
+js_test(
+    name = "size_test",
+    size = "small",
+    args = ["$(rootpath :dist)"],
+    data = [":dist"],
+    entry_point = "size.mjs",
+)

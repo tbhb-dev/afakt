@@ -124,7 +124,7 @@ func checkRepositoryChange(t *testing.T, root, original, action, moment string) 
 		wrap(makePack, action, "")
 	}
 
-	bundle, err := makeBundle(t.Context(), root)
+	bundle, err := makeBundle(t.Context(), root, "")
 	if err != nil || bundle == nil {
 		t.Fatal(err)
 
@@ -238,7 +238,7 @@ func runBundleOutcome(t *testing.T, root, step string) {
 		wrapGit(t)(step, "echo '"+injected+"' >&2; exit 70", "")
 	}
 
-	bundle, err := makeBundle(ctx, root)
+	bundle, err := makeBundle(ctx, root, "")
 	if bundle != nil {
 		t.Cleanup(func() {
 			err := bundle.file.Close()

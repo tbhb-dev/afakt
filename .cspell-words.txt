@@ -7,7 +7,6 @@ afakt
 afaktup
 afenc
 afixture
-agentrun
 ahosts
 AIAA
 AIVM
@@ -500,7 +499,9 @@ onepassword
 onepasswordconnectsdk
 oneshot
 onexc
+OOUX
 opam
+openslo
 opuser
 oras
 Ottosson
@@ -549,6 +550,7 @@ posonlyargs
 posttooluse
 pousr
 ppid
+Prater
 prctl
 pread
 preauthorized
@@ -727,6 +729,7 @@ synoacltool
 synoshare
 synouser
 synowebapi
+syscalls
 sysctls
 syslimits
 sysrq
@@ -756,6 +759,7 @@ tfrc
 tfstate
 tfvars
 thеy
+timeslices
 timespec
 timestamptz
 TIOCSCTTY

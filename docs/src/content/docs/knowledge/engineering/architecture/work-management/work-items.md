@@ -16,7 +16,7 @@ sidebar: {order: 1}
 
 # Work items
 
-A **work item** is something that somebody wants done. It belongs to one [project](../project-management/index.md). It doesn't belong to a repository, because an item can need changes in two of them or in none.
+A **work item** describes one result that a project should deliver, and why. It belongs to one [project](../project-management/index.md). It doesn't belong to a repository, because an item can need changes in two of them or in none.
 
 This page is a proposal, except for the [settled points](index.md#settled-points).
 
@@ -27,12 +27,12 @@ This page is a proposal, except for the [settled points](index.md#settled-points
 | [Type](#types) | The kind of result | 1 |
 | Title | What's different at the end | 1 |
 | Description | The facts that somebody needs for the work | 1 |
-| [Intent](#intent) | What a person wants and why | 1, or the parent's |
+| [Intent](#intent) | What should be different, why, and where that comes from | 1, or the parent's |
 | [Criteria](#criteria) | Statements that show when the item is `done` | 1 or more |
 | [Parent](#parents-and-children) | The bigger item that this one is part of | 0 or 1 |
 | [Products](../project-management/products.md) | What it's about. None if the work is only for the project itself | Any |
 | [Systems](requirements.md#systems) | The parts of the product that it's about | Any |
-| Blockers | Items that have to be `done` first. They can't form a circle | Any |
+| Blockers | Items that have to be over before [work on this one](#blockers) starts | Any |
 | [Plan](#plan) | How to do it | 0 or 1 |
 | [Pulls](pulls.md) | The changes to code | Any, and none for a goal |
 | [Launches](launches.md#the-work-items-of-a-launch) | The agent runs that worked on it, or on something that belongs to it | Any |
@@ -63,19 +63,21 @@ Milestones and cycles aren't goals, because they group work by time and across t
 
 ## Intent
 
-The intent is what a person wants and why, in their own words, with a link to where they said it. Every approved work item leads back to one: its own, or the one of its nearest parent that has any.
+The intent says what should be different, and why. Every approved work item leads back to one, which is either its own or the one of its nearest parent that has any. It isn't a record of its own.
 
-A reviewer needs the intent. It lets them ask whether the result is what the person wanted. The description can't answer that, because an agent may have written it.
+**An intent can come from anywhere.** It links to its [origin](origins.md), such as what a person said, an incident, or a measurement. What an origin can start without the operator depends on its kind, and for improvements also on the risk.
 
-Intent is a part of the work item, without a record of its own. Some intents take more than one piece of work. Then the item at the top has the intent, and its children are the pieces.
+A reviewer compares the item with that origin and not only with its description, which an agent may have written. If no person asked for the work, the reviewer also judges whether the product needs it. The item then has to name the [need](requirements.md) or the target that it serves.
 
 ## Criteria
 
 A criterion is one statement that somebody can check, such as “half of all test runs end within ten minutes.” It also says how, with one of the methods of a [verification](requirements.md#verifications). Each criterion has an ID, and a new version after every change.
 
-**A criterion holds when a verification of its current wording has passed.** That never comes from whoever did the work. When there are two or more, the newest one counts.
+**A criterion holds when a verification of its current wording has passed.** That never comes from whoever did the work. When there are two or more, the one for the latest commit counts, and for the same commit, the one that began last.
 
 **A changed criterion starts over.** Earlier evidence was about other words. That's also true for a verification that began before the change and ends after it.
+
+**Nobody changes an item that's over.** Its intent, description, and criteria stay as they were. Whoever wants something else opens it again first.
 
 A criterion can also [refer to a requirement](requirements.md#criteria-that-refer-to-a-requirement). Then it needs every verification that the requirement expects.
 
@@ -87,9 +89,15 @@ A parent has criteria of its own, so finished children alone don't finish it.
 
 **An item that's over has no open work below it.** That leads to three rules:
 
-- Before an item becomes `done` or `dropped`, somebody finishes each open child, or decides to drop or move it.
-- When an item opens again, those above it open too, because their result is in doubt.
-- The same happens when an item that's over gets a new child.
+- Before an item becomes `done` or `dropped`, somebody finishes each open child, or decides to drop or move it. Its open pulls have to merge or close first, or move to another item.
+- When an item opens again, those above it open too, because their result is in doubt. If one of them is `dropped`, somebody first opens that one or moves the item.
+- The same happens when an item that's over gets a new child or an open pull.
+
+## Blockers
+
+A blocker holds back the plan and the builds of an item, and also its end. It doesn't hold back a pull that exists already, because the item and its blocker can share one. **A dropped blocker doesn't hold anything back,** but if another item replaces it, that one becomes the blocker.
+
+**Nothing can wait for itself.** A goal waits for its children, an item for its pulls and blockers, and a pull for other pulls. Harmless links can still form a circle together. For example, a child could wait for an item that itself waits for the goal above the child. afakt refuses the link that would close it. Moving an item is no exception.
 
 ## Conditions for done
 
@@ -97,8 +105,9 @@ afakt makes a [ready](#progress) item `done` as soon as it meets these condition
 
 1. Each criterion [holds](#criteria).
 2. Its children are all `done` or `dropped`.
-3. Its blockers are all `done`.
-4. If it's a goal, its newest [validation](requirements.md#validations) is a yes.
+3. Its pulls are all `merged` or `closed`.
+4. Its blockers are all over.
+5. If it's a goal, its newest [validation](requirements.md#validations) is a yes.
 
 A merged pull isn't on the list, and neither is a launch that ended well.
 
@@ -114,23 +123,19 @@ The plan is a record of its own with versions, because it changes separately fro
 
 ## Progress
 
-A work item doesn't repeat what its pulls already say. Suppose that it has one in review, while another is still a draft and two have merged. Is the item in review? For three of its pulls, that would be wrong. afakt works out the progress from the plan, the [launches](launches.md), the reviews, and the pulls instead. The item stores only what isn't recorded anywhere else:
+A work item doesn't repeat what its pulls already say. Suppose that it has one in review, while another is still a draft and two have merged. Is the item in review? For three of its pulls, that would be wrong. afakt works out the progress from the plan, the [launches](launches.md), the reviews, and the pulls instead. After the merge, the item also shows [where its result is](../release-management/releases.md#work-items-and-releases): the channels that offer it, and the environments where it runs. The item stores only what isn't recorded anywhere else:
 
 | State | Meaning |
 | --- | --- |
-| `open` | Somebody wants it, and it isn't over |
+| `open` | The project should deliver it, and it isn't over |
 | `done` | The item meets [the conditions](#conditions-for-done) |
 | `dropped` | Nobody is going to do it. The item says why, and names the one that replaces it, if there is one |
 
-**Ready isn't a state,** because it follows from the verdicts. An open item is ready when somebody else has [approved](reviews.md#verdicts) its current intent, description, and criteria. Work can start then. After a change to one of these, even a small one, the item needs another approval before anything new starts.
+**Ready isn't a state,** because it follows from the verdicts. An open item is ready when somebody else has [approved](reviews.md#verdicts) its current intent, description, and criteria. Work can start then, unless the item also [waits for the operator](origins.md). After a change to one of these, even a small one, the item needs another approval before anything new starts.
 
-**Paused isn't one either.** Somebody can pause an open item, with a reason. That [holds back its launches](launches.md#the-work-items-of-a-launch), unless they run already.
+**Paused isn't one either.** A [pause](waiting.md#pauses) holds back the work on an item, which is still `open`.
 
-## Who has to act
-
-For each open work item and each open pull, afakt answers one question: who or what does it wait for, why, and since when? There can be two answers at once, and it shows both. Sometimes that's a person who has to decide something, or a reviewer. It can also be a running check or another work item. An issue from a stranger waits until somebody accepts it. If it's nobody, the next step can start.
-
-The server works this out in one place, and screens, commands, and notifications all show its answer. Each kind of wait has a limit. After that, afakt tells somebody, because work that waits is easy to forget. Other activity doesn't restart the clock.
+**What an item [waits for](waiting.md) follows from the records too.** One answer covers people, reviews, checks, launches, and other work.
 
 ## Open questions
 

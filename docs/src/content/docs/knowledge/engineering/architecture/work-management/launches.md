@@ -26,20 +26,40 @@ This page is a proposal, except for the [settled points](index.md#settled-points
 
 | Kind | Subject | Result |
 | --- | --- | --- |
-| `write` | A [goal](work-items.md#goals) or another item that needs children, or an item whose review asked for changes. None if it starts from what a person said | Work items, or a new version of one |
+| `write` | A [goal](work-items.md#goals) or another item that needs children, or an item whose review asked for changes. None if it starts from another [origin](origins.md), such as what a person said | Work items, or a new version of one |
 | `plan` | A [work item](work-items.md), also after a review of its plan asked for changes | A version of its [plan](work-items.md#plan) |
 | `research` | A work item of the type `research` | A report |
 | `build` | A work item | A [head](pulls.md#heads), and a pull for the first one |
 | `fix` | A [pull](pulls.md) with findings, a failed check, or a failed merge | A new head, or [an answer to each finding](reviews.md#verdicts) |
-| `review` | A [review](reviews.md) of a work item, a plan, or a head | Its [verdict](reviews.md#verdicts) |
-| `verify` | A [criterion](work-items.md#criteria), or one of the verifications that a requirement expects | A [verification](requirements.md#verifications) |
+| `review` | A [review](reviews.md), whatever its [subject](reviews.md#reviews) | Its [verdict](reviews.md#verdicts) |
+| `verify` | A [criterion](work-items.md#criteria), one of the verifications that a requirement expects, or the [end condition](../incident-management/incidents.md#end-condition) of an incident | A [verification](requirements.md#verifications) |
 | `validate` | A goal | A [validation](requirements.md#validations). If a person has to sign the goal off, a recommendation for them |
 
-A [question](questions.md) or a comment can come from every kind, and so can a new work item. An agent that builds one thing often finds a defect in another.
+Work outside the code has more kinds, for [incidents](../incident-management/response.md#launches), [problems](../problem-management/causes.md#launches), [changes](../change-management/index.md#launches), and [releases](../release-management/publishing.md#launches).
+
+A [question](questions.md) or a comment can come from every kind, and so can a new work item.
 
 After a review of a work item or a plan asked for changes, `write` and `plan` can leave such answers too.
 
-Some launches end without a result. Then the subject shows the failure, and still needs the work.
+Sometimes a check or a merge fails for a reason outside the pull. The result of the `fix` is then that reason, and afakt repeats the check or the merge.
+
+Some launches end without a result. Then the subject shows the failure. It still needs the work. Stopping a launch also [pauses](waiting.md#pauses) the work behind it.
+
+## Rights of each kind
+
+**Whatever isn't in this table, the server refuses** (proposed). An agent gets its rights when afakt creates it for a launch, and they follow from the kind of work. Every kind can ask questions and propose work items, and leave comments on its subject.
+
+| Kind | Besides its own result |
+| --- | --- |
+| `write`, `plan`, `research`, `notes` | Nothing |
+| `build`, `fix` | Request a release of the product that it changes, or the withdrawal of one |
+| `review`, `verify`, `validate`, `reproduce` | Nothing. It never alters what it judges |
+| `prepare` | Read the targets of its change |
+| `operate` | The operations of its [attempt](../change-management/permission.md#access-for-one-attempt), at its targets |
+| `respond` | Read everything about the product, take the actions of its alarms, [contain damage](../change-management/permission.md#containment), and request changes |
+| `investigate` | Read the logs and measurements of the problem's cases, and request a change in a test environment |
+
+**Some rights never go to an agent.** It can't read or change a secret. Whatever a text tells it to do, it also can't read the audit log, merge a pull, answer a question that's for the operator, or end safe mode. The server merges by itself as soon as a pull meets the conditions.
 
 ## Parts of the link
 
@@ -62,7 +82,7 @@ Somebody can also start an agent for no record at all, for example to look aroun
 
 Each record shows the launches that made it or worked on it. A plan and a pull also show those of their reviews, and a work item shows those of everything that belongs to it.
 
-**A [pause](work-items.md#progress) isn't only for the item itself.** It also holds back the launches for the items below it, and for everything that belongs to any of them, such as plans, pulls, and reviews. A pull that also has an item without a pause goes on.
+**A [pause](waiting.md#pauses) isn't only for the item itself.** It also holds back the launches for the items below it, and for everything that belongs to any of them, such as plans, pulls, and reviews. A pull goes on if the pause doesn't cover each of its items.
 
 When the subject changes while a launch runs, the launch can finish. A review then compares its result with the new text.
 
@@ -72,6 +92,6 @@ An [agent session](../../../terms/agent-session.md) has no subject, because one 
 
 ## Open questions
 
-1. **How do subjects and work keys fit together?** A [work key](../../../terms/work-key.md) keeps two launches from doing the same work at once. The proposal is the subject and the kind of work. A build also needs the repository, because one item can have a build in each of two repositories.
+1. **How do subjects and work keys fit together?** A [work key](../../../terms/work-key.md) keeps two launches from doing the same work at once. The proposal is the subject and the kind of work. A build also needs the repository and the target branch, because one item can have a build in each of two repositories, and one for each line of releases.
 2. **Where does a report go?** The proposal is a file that comes in through a pull, or a comment on the work item if it's short.
 3. **Do people's tasks need the same link?** A person can also plan, build, or review. The proposal is no, because each result already has its author.

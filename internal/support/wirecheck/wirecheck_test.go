@@ -25,10 +25,41 @@ func checker(t *testing.T) *wirecheck.Checker {
 
 	loaded, err := wirecheck.New(guestv1.Schemas)
 	if err != nil {
-		t.Fatal(err)
+		panic(err) // nilaway doesn't see that t.Fatal ends the test
 	}
 
 	return loaded
+}
+
+// Safety: a guest's message never gets more than its own limit, and a checker with
+// another limit changes nothing for the first one.
+func TestLimit(t *testing.T) {
+	t.Parallel()
+
+	guest := checker(t)
+	wide := guest.Within(2 * wire.MaxMessage)
+
+	for _, test := range []struct {
+		checker *wirecheck.Checker
+		size    int
+		want    error
+	}{
+		{guest, wire.MaxMessage, nil},
+		{guest, wire.MaxMessage + 1, wire.ErrMalformed},
+		{wide, 2 * wire.MaxMessage, nil},
+		{wide, 2*wire.MaxMessage + 1, wire.ErrMalformed},
+	} {
+		message := "{}" + strings.Repeat(" ", test.size-len("{}"))
+
+		_, err := wirecheck.Decode[guestv1.HealthParams](
+			test.checker,
+			"HealthParams",
+			[]byte(message),
+		)
+		if !errors.Is(err, test.want) {
+			t.Errorf("%d bytes: %v, want %v", test.size, err, test.want)
+		}
+	}
 }
 
 // TestGolden checks each file of testdata/golden against the definition that its
@@ -70,6 +101,16 @@ func TestGolden(t *testing.T) {
 		if !errors.Is(err, want) {
 			t.Errorf("%s: %v, want %v", file, err, want)
 		}
+	}
+}
+
+// A name that no schema has is an error of its own, also for data that isn't JSON.
+func TestUnknownDefinition(t *testing.T) {
+	t.Parallel()
+
+	_, err := wirecheck.Decode[guestv1.HelloParams](checker(t), "Nobody", []byte("{"))
+	if !errors.Is(err, wirecheck.ErrDefinition) {
+		t.Errorf("got %v, want %v", err, wirecheck.ErrDefinition)
 	}
 }
 

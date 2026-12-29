@@ -17,7 +17,6 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vendortool"
 	"go.tbhb.dev/afakt/internal/app/secrets"
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 )
 
@@ -32,9 +31,7 @@ const (
 	folderPerm, tokenPerm = 0o700, 0o600
 	// readTime is what's left of the call's time when agy has to end. A new sign-in that agy
 	// wrote before it hung is then still read.
-	readTime    = 2 * time.Second
-	requirement = `anchor apple generic and certificate leaf[subject.OU] = "EQHXZ8M8AV" ` +
-		`and identifier "cli"`
+	readTime = 2 * time.Second
 )
 
 var versionRe = regexp.MustCompile(`^([0-9]+\.[0-9]+\.[0-9]+)$`)
@@ -43,7 +40,7 @@ var versionRe = regexp.MustCompile(`^([0-9]+\.[0-9]+\.[0-9]+)$`)
 func Agy(personHome string) vendortool.Vendor {
 	return vendortool.Vendor{
 		Name: "agy", Folders: vendortool.InstallFolders(personHome), Answer: versionRe,
-		Oldest: "v1.6.4", Before: "v2.0.0", Requirement: requirement,
+		Oldest: "v1.6.4", Before: "v2.0.0",
 	}
 }
 
@@ -63,12 +60,11 @@ func New(agy vendortool.Vendor) *Provider { return &Provider{agy: agy} }
 // renews without saving, and Google may accept a refresh token only once. Only the file says
 // what happened, so a new sign-in isn't lost if agy then fails or hangs.
 func (p *Provider) Refresh(
-	ctx context.Context, home string, value port.SecretValue,
-) (port.SecretResult, error) {
-	var none port.SecretResult
+	ctx context.Context, home string, value secret.Bytes,
+) (secret.Result, error) {
+	var none secret.Result
 
 	raw := value.Reveal()
-	defer clear(raw)
 
 	old, err := secret.ParseAgySignIn(raw)
 	if err != nil {
@@ -122,17 +118,15 @@ func writeSignIn(path string, value []byte) error {
 }
 
 // renewed returns the sign-in in path, if it replaces old.
-func renewed(old secret.AgySignIn, path string) (port.SecretResult, error) {
+func renewed(old secret.AgySignIn, path string) (secret.Result, error) {
 	data, expiry, ok := readRenewed(path, old)
 	if !ok {
-		return port.SecretResult{}, failure(secret.ToolFailed, "agy didn't renew the sign-in")
+		return secret.Result{}, failure(secret.ToolFailed, "agy didn't renew the sign-in")
 	}
 
-	defer clear(data)
-
-	return port.SecretResult{
-		Value:         port.NewSecretValue(data),
-		Account:       port.SecretAccount{Name: "", Expires: time.Time{}},
+	return secret.Result{
+		Value:         secret.NewBytes(data),
+		Account:       secret.Account{Name: "", Expires: time.Time{}},
 		Expires:       time.Time{},
 		AccessExpires: expiry,
 	}, nil
@@ -150,15 +144,11 @@ func readRenewed(path string, old secret.AgySignIn) ([]byte, time.Time, bool) {
 
 	data, err := io.ReadAll(io.LimitReader(file, signInLimit+1))
 	if err != nil || len(data) > signInLimit {
-		clear(data)
-
 		return nil, time.Time{}, false
 	}
 
 	next, err := secret.ParseAgySignIn(data)
 	if err != nil || next.AccessToken == old.AccessToken || !next.Expiry.After(old.Expiry) {
-		clear(data)
-
 		return nil, time.Time{}, false
 	}
 
@@ -170,11 +160,10 @@ func failure(code secret.Code, detail string) error {
 }
 
 // Clean keeps the bytes of the whole file, without space at either end.
-func (*Provider) Clean(value port.SecretValue) (port.SecretResult, error) {
-	var result port.SecretResult
+func (*Provider) Clean(value secret.Bytes) (secret.Result, error) {
+	var result secret.Result
 
 	raw := value.Reveal()
-	defer clear(raw)
 
 	trimmed := bytes.TrimSpace(raw)
 
@@ -185,16 +174,16 @@ func (*Provider) Clean(value port.SecretValue) (port.SecretResult, error) {
 			"the file antigravity-oauth-token-unified, unchanged")
 	}
 
-	result.Value = port.NewSecretValue(trimmed)
+	result.Value = secret.NewBytes(trimmed)
 
 	return result, nil
 }
 
 // Check always fails, so only a request that skips the check can save a sign-in.
 func (*Provider) Check(
-	context.Context, string, port.SecretValue,
-) (port.SecretAccount, error) {
-	return port.SecretAccount{Name: "", Expires: time.Time{}}, &secret.Error{
+	context.Context, string, secret.Bytes,
+) (secret.Account, error) {
+	return secret.Account{Name: "", Expires: time.Time{}}, &secret.Error{
 		Code:   secret.CheckFailed,
 		Detail: "afakt can't check an agy sign-in yet",
 	}

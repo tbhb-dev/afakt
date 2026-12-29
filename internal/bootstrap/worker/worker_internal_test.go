@@ -21,8 +21,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/temporalserver"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider"
 	"go.tbhb.dev/afakt/internal/config"
-	"go.tbhb.dev/afakt/internal/domain/agentrun"
-	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/domain/agent"
 	"go.tbhb.dev/afakt/internal/driver/files"
 	programs "go.tbhb.dev/afakt/internal/driver/programs/host"
 )
@@ -235,10 +234,10 @@ func await(t *testing.T, lines <-chan string, end string) {
 	t.Fatalf("the worker ended without logging %q", end)
 }
 
-func newLaunch(launchID string) workload.AgentLaunch {
-	return workload.AgentLaunch{
+func newLaunch(launchID string) agent.Launch {
+	return agent.Launch{
 		LaunchID: launchID, Worker: name, Harness: "claude", LLMProfile: "claude-code:primary",
-		ImageDigest: "sha256:" + strings.Repeat("a", 64), Prompt: "hi",
+		ImageDigest: "sha256:" + strings.Repeat("a", 64), Prompt: "hi", TimeLimitSeconds: 60,
 	}
 }
 
@@ -261,7 +260,7 @@ func refused(
 	t.Helper()
 
 	result, err := starter.Result(ctx, launchID)
-	if err != nil || result.Outcome != agentrun.Failed || result.Reason != "workload-not-started" {
+	if err != nil || result.Outcome != agent.Failed || result.Reason != "workload-not-started" {
 		t.Fatalf("%s: %+v, %v", launchID, result, err)
 	}
 }
@@ -309,7 +308,7 @@ func TestRunSecondSlot(t *testing.T) {
 	defer stop()
 
 	_, err = starter.Result(soon, second)
-	if !errors.Is(err, workload.ErrLaunchPending) {
+	if !errors.Is(err, agent.ErrLaunchPending) {
 		t.Fatalf("the second launch didn't wait for the slot: %v", err)
 	}
 
@@ -344,7 +343,13 @@ func TestRemoval(t *testing.T) {
 	)
 
 	cfg.WorkerName, provider.State = name, filepath.Join(assets, "local")
-	harness := connect(settings(assets), mac, cfg, slog.New(slog.DiscardHandler)).Harness
+	harness := connect(
+		t.Context(),
+		settings(assets),
+		mac,
+		cfg,
+		slog.New(slog.DiscardHandler),
+	).Harness
 
 	for workloadID, record := range map[string]string{
 		"gone": "", "kept": `{"Spec":{"Labels":{"afakt.workload":"kept"}}}`, "damaged": "{",
@@ -360,10 +365,10 @@ func TestRemoval(t *testing.T) {
 			}
 		}
 
-		var lost workload.AgentResult
+		var lost agent.Result
 
-		lost.WorkloadID, lost.Outcome, lost.Reason = workloadID, agentrun.Lost, "exit-unknown"
-		harness.Run = func(context.Context, workload.AgentLaunch) workload.AgentResult { return lost }
+		lost.WorkloadID, lost.Outcome, lost.Reason = workloadID, agent.Lost, "exit-unknown"
+		harness.Run = func(context.Context, agent.Launch) agent.Result { return lost }
 
 		result, err := harness.RunHarness(
 			t.Context(),

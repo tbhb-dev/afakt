@@ -1,0 +1,19 @@
+---
+type: Requirement
+tags:
+  - work
+x-afakt-id: 01may3vqh9fpbtmr8pxc8jy5wv
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: a work item, a pull, a change, a release, an incident, or a problem waits longer than the limit for this kind of wait
+  system: work service
+  shall: tell whoever has to act, and the operator if nobody has ended the wait by the end of the day
+x-afakt-reason: Work that waits is easy to forget, because nothing fails.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/see-whats-going-on.yaml"
+x-afakt-verification:
+  comment:
+    method: test
+    level: part
+    shows: A pull waits for a review for longer than the limit. Somebody comments on it in the meantime. afakt still reports it on time.

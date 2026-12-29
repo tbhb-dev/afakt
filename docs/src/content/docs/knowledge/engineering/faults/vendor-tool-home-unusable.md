@@ -21,6 +21,8 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/adapter/outbound/vendortool/signins_test.go#TestPrepareSignIns"
     shows: stand-in
+  - test: "internal/adapter/outbound/vendortool/signins_test.go#TestSignInsLinkStays"
+    shows: stand-in
   - test: "internal/adapter/outbound/vendortool/tool_test.go#TestOutput"
     shows: stand-in
 x-afakt-relations:
@@ -51,17 +53,16 @@ For each check of a new secret, and each renewal of a sign-in, the server makes 
 
 ## Effect
 
-Nobody can add a secret whose type needs a check, and the server can't renew an `agy` sign-in. Secrets that are there still work until their sign-in ends. Severity is 3, because a person has to repair the folder or the disk.
+Nobody can add a secret whose type needs a check, and the server can't renew an `agy` or Codex sign-in. Secrets that are there still work until their sign-in ends. Severity is 3, because a person has to repair the folder or the disk.
 
 ## Cause
 
-Someone changes the rights on `sign-ins` or a folder above it, puts a file where a folder belongs, or [the disk fills up](mac-disk-full.md). A vendor's program can change its own home too. Probability is 2, a guess, as for a full disk.
+Someone changes the rights on `sign-ins` or a folder above it, puts a file or a link where a folder belongs, or [the disk fills up](mac-disk-full.md). A vendor's program can change its own home too. Probability is 2, a guess, as for a full disk.
 
 Reproduced at `f4a7102c8` on Linux with a real server, a stand-in for the keychain, and a stand-in for `claude`:
 
 - A `sign-ins` folder without write access, at a request.
 - A file in place of `sign-ins`, when the server started.
-- A data folder that other users could write to, when the server started.
 - A home that the stand-in made read-only when it said its version.
 - A file where the home's `work` folder goes, and a folder where the process record goes.
 
@@ -69,7 +70,7 @@ The last two also ran against the code that runs the tool alone. Nobody has trie
 
 ## Prevention
 
-At its start, the server checks that no other user can change `sign-ins` or a folder above it.
+At its start, the server refuses anything but a folder in place of `sign-ins`.
 
 ## Detection
 
@@ -77,14 +78,13 @@ Each step fails with its own message:
 
 - **The server can't make the folder:** `internal-error`, status 500, with `the server's log says what failed`. The log has `create secret: create home` or `prepare secret: create home`, with the path. `create homes root` means the folder `sign-ins` itself.
 - **`sign-ins` was unusable when the server started:** `secret-store-unavailable`, status 503, with `the store failed, see the server's log`. The log has `the server can't create secrets` with the reason, at the start only. It isn't the keychain.
-- **Another user could change a folder:** `secret-store-unavailable` with `another user could change its data folder`.
 - **The tool's own folders:** `tool-failed`, with `could not prepare tool home`.
 - **The record of the process:** `tool-failed`, with `could not record tool process`.
 - **The settings of Claude:** `check-failed`, with `could not create a new folder for Claude's settings` or `could not write Claude's settings`.
 
 `claude` runs twice: once to say its version, and once to check. A failure of the second run to start, to prepare its folders, or to record its process gets `check-failed`, with `the server couldn't check the value`. That message and the log don't say why, and the token isn't the problem.
 
-In a renewal of `agy`, the reason is in the log line [`sign-in-not-renewed`](sign-in-not-renewed.md#detection), such as `could not write agy's sign-in`. Nobody has triggered that one.
+In a renewal, the reason is in the log line [`sign-in-not-renewed`](sign-in-not-renewed.md#detection), such as `could not write agy's sign-in` or `could not write Codex's sign-in`. Nobody has triggered that one.
 
 ## Handling
 
@@ -94,7 +94,7 @@ The server fails the request, and doesn't store a secret. The next request gets 
 
 ### What to do
 
-Look in the server's log for the path. Check that the server's user owns `sign-ins`, that no other user can write to it or to a folder above it, and that the disk has space. Folders above it can belong to `root`, as `/Users` does. Repair only the one that's wrong. If the server started with the folder unusable, start it again after the repair, because it looks only at its start. With the built-in Temporal, save [the results of your agent launches](agent-result-lost.md) first. After `check-failed` with `the server couldn't check the value`, check these before you blame the token or the network.
+Look in the server's log for the path. Check that `sign-ins` is a folder and not a link, that the server's user owns it, and that the disk has space. If the server started with the folder unusable, start it again after the repair, because it looks only at its start. With the built-in Temporal, save [the results of your agent launches](agent-result-lost.md) first. After `check-failed` with `the server couldn't check the value`, check these before you blame the token or the network.
 
 ### Not built yet
 

@@ -1,0 +1,20 @@
+---
+type: Requirement
+tags:
+  - workspaces
+x-afakt-id: 01mayhcxqxecescz59hdf4b9zy
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  while:
+    - a workspace exists that started from a workspace image
+  system: server
+  shall: keep that image in its registry
+x-afakt-reason: The files on the workspace disk only make sense on top of the image that they started from, so without it the workspace can't resume.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/keeps-running.yaml"
+x-afakt-verification:
+  old-image:
+    method: test
+    level: part
+    shows: After ten newer builds of the repository, a suspended workspace from the first image still resumes on another worker.

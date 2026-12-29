@@ -46,7 +46,7 @@ An update can meet a lock that's left over, too. When the old server's connectio
 
 ### The pod
 
-- It runs as the user 65532, without capabilities, and with the default seccomp profile. It can't write to the root file system. That meets the [restricted standard](https://kubernetes.io/docs/concepts/security/pod-security-standards/) for pods.
+- It runs as the user 65532 with `runAsNonRoot: true` and `allowPrivilegeEscalation: false`, without capabilities, and with the default seccomp profile. It can't write to the root file system. That meets the [restricted standard](https://kubernetes.io/docs/concepts/security/pod-security-standards/) for pods.
 - `/tmp` and `/var/lib/afakt` are empty volumes that end with the pod. With PostgreSQL, the server keeps nothing on disk that it needs again.
 - `enableServiceLinks` is off. Otherwise, a Service with the name `afakt-server` puts `AFAKT_SERVER_PORT=tcp://…` into the pod. The server reads its port from that variable, and refuses to start.
 - It asks for 384 MiB of memory with a limit of 1 GiB (proposed). A trial with embedded services measured 265 MiB under load. There's no limit for the CPU.
@@ -65,7 +65,7 @@ A schema checks the values. If an address is missing, Helm and Argo CD refuse to
 | `webhooks.github.secret` | No | The name and key of an existing Secret. Without it, the server refuses webhooks |
 | `networkPolicy.from` | Yes, unless the policy is off | Who can reach the port |
 | `route.parentRefs`, `route.hostnames` | No | Turns the `HTTPRoute` on |
-| `config` | No | More settings for `config.toml` |
+| `config` | No | More settings for `config.toml`, as TOML text in a string. Helm reads each number in the values as a float, so a map would turn `8443` into `8443.0`, which the server refuses |
 | `image.repository`, `image.digest` | No | For a mirror. The release sets both |
 | `resources`, `nodeSelector`, `tolerations`, `podAnnotations` | No | As in Kubernetes |
 
@@ -101,7 +101,7 @@ The port has no sign-in. It answers health checks and signed webhooks. The web U
 | Liveness | `/healthz` | Restarts the pod after a minute without an answer |
 | Readiness | `/readyz` | Takes the pod out of the Service while PostgreSQL, Temporal, or NATS doesn't answer |
 
-Liveness never asks `/readyz`, because a restart doesn't repair Temporal or NATS. The server uses them again as soon as they answer.
+Liveness never asks `/readyz`, because a restart doesn't repair Temporal or NATS. The server uses them again as soon as they answer. For NATS, that needs [a fix](https://github.com/tbhb-dev/afakt/issues/2454) first: today, the server gives up after about two minutes and needs a restart.
 
 **An outage of PostgreSQL ends the server,** because it can't prove anymore that it has the lock. Kubernetes starts it again, with [pauses that grow to five minutes](https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/#restart-policy). The server can return five minutes after the database.
 

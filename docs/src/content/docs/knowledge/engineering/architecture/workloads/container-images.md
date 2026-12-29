@@ -15,6 +15,19 @@ generated:
       at: "2026-12-24T08:13:19Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 12}
+x-afakt-relations:
+  describes:
+    - ../../../../../../systems/workload.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/create-command/create-from-image.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/create-command/image-digest.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/create-command/image-for-other-processor.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/create-command/no-container-image.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/create-command/no-extra-programs.yaml
+    - ../../../../../../constraints/github-private-images.yaml
+    - ../../../../../../constraints/github-public-package.yaml
+    - ../../security/controls/image-digests.md
+    - ../../security/controls/packages-token-stays-with-github.md
+    - ../../security/controls/private-image-signature.md
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -119,31 +132,7 @@ In Bazel, each base image has these targets (proposed):
 
 ## Images with agents
 
-The program that runs an agent is its harness. The image contains that program. afakt builds one image with Claude Code, Codex, and Antigravity (`agy`), on Ubuntu. A launch then needs nothing but the image, and a person doesn't have to add an agent on their own machine.
-
-- **A layer on top of the base image has the harnesses,** in folders under `/opt` (proposed). Tasks may [read and run](container-hardening.md#files) what's there, and can't change it in the preset for agents.
-- **The build takes each vendor's own file** and checks it against the vendor's hash.
-- **The versions are in the repository.** Once a week, afakt takes new ones, and security fixes on the same day (proposed). Before that, each harness has to finish one turn on each CPU type.
-- **The base is `buildpack-deps` for Ubuntu 26.04,** pinned by digest. It has certificates, curl, and Git. The image adds [`mise`](https://mise.jdx.dev/) and `af`. It doesn't have a repository's other tools: `mise` installs them from the lock of the commit that's checked out.
-- **The run user is Ubuntu's own `ubuntu`,** with ID 1000 and the home folder `/home/ubuntu`.
-- **The image says what's in it.** A label lists each harness with its version (proposed). The server reads it to decide whether a launch is possible, and the record of the launch has the digests of the image and of each toolchain snapshot.
-- **A new harness version needs a new image. Only new workloads get that image.** Resumed workspaces keep their previous image. That keeps the harness unchanged during a conversation.
-- **afakt turns off the harnesses' automatic updates.** Otherwise, a launch could run another version than the one in its record. The image sets `DISABLE_AUTOUPDATER=1` for Claude Code and `AGY_CLI_DISABLE_AUTO_UPDATE=true` for `agy`. For Codex it sets `check_for_update_on_startup = false` in `/etc/codex/config.toml` and `daemon_updates = false` in `/etc/codex/requirements.toml`.
-- **Claude Code starts without questions.** `/home/ubuntu/.claude.json` in the image has two settings. `hasCompletedOnboarding` skips the welcome screens, whose check of Anthropic's hosts fails in a workload. `hasTrustDialogAccepted` for `/workspace` answers whether to trust that folder. The preselected answer is to exit, and the virtual machine is the boundary anyway. The file belongs to the run user, because Claude Code rewrites it.
-- **Codex starts without questions in `/workspace`.** `/etc/codex/config.toml` in the image marks that folder as trusted. Codex can then read, edit, and run files there under its permission settings, and it loads the folder's own settings. `codex exec` still needs a Git repository there, or its option `--skip-git-repo-check`. A Git repository in a folder below it still asks.
-- **The image has Codex's complete package, not only its program.** An interactive `codex` starts a background server, which needs the package. The first interactive start copies it, about 500 MB, into the run user's home folder.
-- **`agy` starts without questions and doesn't contain a real token.** Below `/home/ubuntu/.gemini/antigravity-cli/`, `antigravity-oauth-token` stores an expired unified placeholder sign-in, so `agy` asks for a token at each start and afakt answers with a placeholder. `cache/onboarding.json` marks onboarding complete, and `settings.json` trusts `/workspace`. Mode `0600` applies to those files and `0700` to their folders, owned by the run user because `agy` rewrites them.
-- **Credentials and conversations are never in a layer.** [Network credentials](network-credentials.md) says how an agent gets access to a model.
-
-Each harness has to fit the image's C library. Ubuntu has `glibc`, and so do the builds of Bazel and most other locked tools. Alpine has `musl`, where those don't start, so afakt builds no image with agents on it.
-
-| Harness | Build in the image |
-| --- | --- |
-| Claude Code | The build for `glibc` |
-| Codex | The build for `musl`, which is static. There's no other one for Linux |
-| `agy` | The build for `glibc`, which is its only one |
-
-For `agy`, the build takes the hash from the release on GitHub, because the vendor's own list only has the newest version.
+The image with the harnesses is a workload image like any other. [The image with the harnesses](../agents/execution.md#the-image-with-the-harnesses) says what's in it and why. This page says how afakt publishes it.
 
 ### Private packages
 
@@ -189,7 +178,10 @@ On macOS and Linux, the server has the route `POST /api/v1/image-pulls`, which d
 1. Holding the cache's lock keeps the cleanup away during the download.
 2. After the sign-in as `tbhb-agent` with that token, the server [checks who signed the image](#signature-of-the-private-image).
 3. Only parts for this CPU type that aren't in the cache yet get downloaded.
-4. The answer is the digest that the signature covers. For a tag, that's the digest of the index for all CPU types, and not of the image for this Mac.
+4. The server cleans the cache down to its [size limit](#cache), unless somebody is using it, such as the `create` that asked for the pull. It remembers in memory which files the signed image has. If the cleanup fails, it logs `image cache not cleaned`, and the pull still works.
+5. The answer is the digest that the signature covers. For a tag, that's the digest of the index for all CPU types, and not of the image for this Mac.
+
+A digest whose signature fails the check also leaves the server's list, which has no reader yet.
 
 The server's log says when the registry doesn't answer or a download is too slow, and what became of it. Each failure has a name, and never quotes the registry, an address, or the token:
 
@@ -259,11 +251,11 @@ Each worker has a cache in a folder. It isn't a registry. Only the worker writes
 | `blobs/` | Downloaded layers and other parts | Their digest | Unpacking |
 | `snapshots/` | Finished disks for images | The digest of all layers in order, with the CPU type | Virtual machines |
 | `toolchains/` | Toolchain snapshots | The toolchain, the project's lock file, the CPU type, and the C library | [Image volumes](container-filesystem.md#image-volumes) |
-| `workspaces/` | [Workspace images](vm-disks.md#workspace-images) | The digest | Virtual machines |
-| `workspace-disks/` | [Saved disks](vm-disks.md#the-stored-format) of suspended workspaces, encrypted | The workspace and the generation | Resuming |
+| `workspaces/` | [Workspace images](../workspaces/contents.md#workspace-images) | The digest | Virtual machines |
+| `workspace-disks/` | [Saved disks](../workspaces/suspend-and-resume.md#the-stored-format) of suspended workspaces, encrypted | The workspace and the generation | Resuming |
 | `guest/`, `templates/` | [VM images](vm-images.md#cache) and empty disks | The digest, or the size | Virtual machines |
 
-- **The limit is 50 GB,** a constant in afakt. The cleanup runs after `create` or `run` made the new workload's disks. Over the limit, what nobody used for the longest time goes first. Each use sets a file's modification time, because a system may not update the access time.
+- **The limit is 50 GB,** a constant in afakt. The cleanup runs after `create` or `run` made the new workload's disks, and after each successful pull of the private image by the server. Over the limit, what nobody used for the longest time goes first. Each use sets a file's modification time, because a system may not update the access time.
 - **Disks in active use always stay.** The cache keeps both a workload's image disk and its VM image for as long as its supervisor runs. The file `cache-uses` in the workload's folder names them. A file under `workload-folders/` in the cache stores the absolute path to that folder. Once the supervisor has ended, the workload is `lost` and no longer keeps any cache entry from removal.
 - **Cleanup and downloads take the same lock,** so one can't delete what the other is about to use. Fetches share it, and the cleanup doesn't run while anyone holds it. Downloaded parts go by age, as finished disks do. A partial download that nobody is writing goes after a day, or earlier when the cache is over its limit (proposed).
 - **Only complete image disks get their cache names.** Each build uses its own temporary folder. If Windows refuses to replace another build's read-only disk, the second build uses the disk already there.

@@ -21,7 +21,10 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
-const badBundle = "unreadable bundle"
+const (
+	badBundle  = "unreadable bundle"
+	sha1Format = "sha1"
+)
 
 type copyTestGuest struct {
 	Guest
@@ -274,15 +277,15 @@ func testBundle(subCount int) workload.BundleInfo {
 	}
 
 	return workload.BundleInfo{
-		Size: 50_900_000, Source: "abc123", Commit: "def456", Format: "sha1", Submodules: subs,
+		Size: 50_900_000, Source: "abc123", Commit: "def456", Format: sha1Format, Submodules: subs,
 	}
 }
 
 func (tc *repoCase) Bundle(
-	_ context.Context, folder string,
+	_ context.Context, folder, commit string,
 ) (workload.BundleInfo, io.ReadCloser, error) {
 	tc.order = append(tc.order, stepBundle)
-	if tc.failStep == stepBundle || folder != repoFolder {
+	if tc.failStep == stepBundle || folder != repoFolder || commit != "" {
 		return testBundle(0), nil, errRepoStep
 	}
 
@@ -312,7 +315,7 @@ func (tc *repoCase) Launch(
 func (tc *repoCase) started(ctx context.Context, cmd workload.Command) error {
 	tc.order = append(tc.order, stepCopy)
 
-	if !slices.Equal(cmd.Args[3:], []string{"sh", "/workspace", "sha1", "def456"}) {
+	if !slices.Equal(cmd.Args[3:], []string{"sh", "/workspace", sha1Format, "def456"}) {
 		return errRepoLocked
 	}
 

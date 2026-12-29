@@ -64,7 +64,7 @@ The command that failed its trial stays on the old version. `afakt` and `afaktup
 
 - **A program can't start.** It's built for another system, or something that it needs to start is missing.
 - **A program fails.** It exits with a status other than 0. For the new `afaktup`, only 100 passes, which says that an update is out.
-- **A program runs longer than one minute.** `afaktup` then ends it and the processes in its group.
+- **A program runs longer than one minute.** `afaktup` then ends it. On Linux and macOS, it also ends the processes in its group. On Windows, they go on.
 - **A program leaves a process that keeps its output open.** `afaktup` waits one second more, and then fails the trial, even if the program exited with 0. This doesn't fail the check of the new `afaktup`, which exits with 100.
 - **A program gives another version, or an answer that `afaktup` can't read.**
 - **A program on trial tries another one.** `afaktup` gives each program on trial the variable `AFAKTUP_TRIAL`, and refuses to start a trial when it finds that variable. If your shell has it, each install and update fails.
@@ -84,13 +84,15 @@ The command fails with status 1. Standard error names `install` or `update to` w
 
 The reason is one of these:
 
-- **It can't start:** `fork/exec` with the path, then `no such file or directory` or `exec format error`. On Windows, a missing program gives `executable file not found in %PATH%`.
+- **It can't start:** `fork/exec` with the path, then `no such file or directory` or `exec format error`. On Windows, the system's own message follows the path.
 - **It fails:** `exit status` and the number, then the first 200 bytes of its error output in quotes.
 - **It runs too long:** `context deadline exceeded (signal: killed)`.
 - **A process keeps its output open:** `exec: WaitDelay expired before I/O complete`.
 - **Another version:** `it gives another version`, followed by the answer.
 - **An unreadable answer of `afaktup`:** `it didn't find and verify a release`, followed by the answer.
 - **A trial inside a trial:** `a program on trial can't try another one`.
+
+For another version and for a trial inside a trial, `try` and the path are missing before the reason.
 
 Later, `afaktup update` says `tries again in` with the time, and repeats the reason. A check still says that an update is out. If a service fails during the check of the new `afaktup`, see [the release servers don't answer](release-services-unreachable.md).
 

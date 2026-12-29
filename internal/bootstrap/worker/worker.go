@@ -11,6 +11,8 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
 	"go.tbhb.dev/afakt/internal/adapter/inbound/temporalworker"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/serverapi"
+	"go.tbhb.dev/afakt/internal/app/agent"
 	app "go.tbhb.dev/afakt/internal/app/workload"
 	"go.tbhb.dev/afakt/internal/bootstrap/localworkload"
 	"go.tbhb.dev/afakt/internal/config"
@@ -44,24 +46,33 @@ func run(
 
 		own = own.With("worker", cfg.WorkerName)
 
-		return temporalworker.Run(ctx, log, connect(lookup, platform, cfg, own),
+		return temporalworker.Run(ctx, log, connect(ctx, lookup, platform, cfg, own),
 			func(ctx context.Context) error { return httpapi.Serve(ctx, own, cfg.Port) })
 	}
 }
 
 // connect joins the parts of a worker that runs its launches as local workloads.
 func connect(
-	lookup func(string) (string, bool), platform string, cfg config.Config, log *slog.Logger,
+	ctx context.Context,
+	lookup func(string) (string, bool),
+	platform string,
+	cfg config.Config,
+	log *slog.Logger,
 ) temporalworker.Options {
 	workloads, here := localworkload.New(lookup, nil, nil)
-	agent := app.Agent{Run: workloads.RunMain, Log: log}
+	link := serverapi.NewLink(func() (string, error) {
+		found, err := here.Folders(ctx)
+
+		return found.Link, err
+	})
+	runner := agent.Runner{Run: workloads.RunMain, Repository: link.LaunchRepository, Log: log}
 
 	return temporalworker.Options{
 		Name: cfg.WorkerName, Version: cfg.Version,
 		Address: cfg.TemporalAddress, Namespace: cfg.TemporalNamespace,
 		Slot: app.WorkerSlot{Slot: here, Platform: platform},
 		Log:  log, Harness: &activities.AgentHarness{
-			Worker: cfg.WorkerName, Run: agent.Launch, View: workloads.View, Log: log, Beat: 0,
+			Worker: cfg.WorkerName, Run: runner.Launch, View: workloads.View, Log: log, Beat: 0,
 		},
 	}
 }
