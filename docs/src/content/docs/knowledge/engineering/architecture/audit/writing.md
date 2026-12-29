@@ -216,7 +216,7 @@ These are proposals, with the fields of an [alarm's record](../alarms/definition
 | Old audit records stay | Today | `audit-expiry-failed` | 2 days | 1 day | 3 | None | The fault ends | `free-disk-space` |
 
 - **The first one is `now`, because a guest may have taken over the server.** That's the case where [afakt couldn't contain a workload](../alarms/index.md#levels). A damaged disk looks the same at first.
-- **No agent works on the second one.** The operator hears about the alarm at once, because no launch for it can start without a record. The server may still delete unused images by itself to free space, because [that doesn't need a record](actions.md#what-gets-in-and-what-doesnt).
+- **No agent works on the second one.** The operator hears about the alarm at once, because no agent for it can start without a record. The server may still delete unused images by itself to free space, because [that doesn't need a record](actions.md#what-gets-in-and-what-doesnt).
 - **The third one is `now` because something may have got out of the virtual machine.** The supervisor signs its records outside the guest, so a guest can't alter them. That's the case where [afakt couldn't contain a workload](../alarms/index.md#levels).
 - **An agent that works on an alarm doesn't read the log.** It has the server save an export, which [only the operator can open](reading.md#who-may-read).
 

@@ -56,7 +56,7 @@ In the first build, an agent has one launch. This page is the plan for more of t
 
 ## Settings in the workspace
 
-A launch can write `.claude/settings.json`, `.mcp.json`, or `.codex/config.toml` into the workspace. Does the next harness obey them? Yes: a trial with the current versions of Claude Code and Codex showed that they start a program that such a file names, as if it came from the repository.
+An agent can write `.claude/settings.json`, `.mcp.json`, or `.codex/config.toml` into the workspace. Does the next harness obey them? Yes: a trial with the current versions of Claude Code and Codex showed that they start a program that such a file names, as if it came from the repository.
 
 With `repository_settings` as `text` or `none`, the harness ignores these files. An agent that takes over the workspace of another one, such as a reviewer, has to use one of those.
 
