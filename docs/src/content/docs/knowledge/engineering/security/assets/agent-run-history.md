@@ -6,7 +6,7 @@ sidebar:
 description: "What Temporal keeps of each agent run that a worker takes."
 tags: [afakt, security, threat-model]
 status: draft
-updated: "2026-12-28"
+updated: "2026-12-29"
 x-afakt-id: 01maxjf8hjf3f9ttfvdgqnfybr
 x-afakt-label: AF13
 x-afakt-asset-class: confidential
@@ -26,11 +26,11 @@ What Temporal keeps of each agent run that a worker takes. That's mainly the pro
 
 ## Location
 
-The workflow history of Temporal, in readable form. The built-in service keeps it only in memory. Another service keeps it wherever its operator decided.
+The workflow history of Temporal, in readable form. The built-in service keeps it in `builtin-temporal.db` in the server's folder for data, or in memory without one. Another service keeps it wherever its operator decided.
 
 ## When it's destroyed
 
-The history of the built-in service ends with the server at the latest. Another service has a time limit of its own.
+The built-in service deletes the history of a run about 24 hours after the run ends, while the server runs. Without a folder for data, the history ends with the server at the latest. Another service has a time limit of its own.
 
 ## Controls
 

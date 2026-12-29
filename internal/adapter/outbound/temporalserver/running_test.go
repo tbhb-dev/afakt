@@ -5,6 +5,7 @@ package temporalserver_test
 
 import (
 	"context"
+	"log/slog"
 	"net"
 	"testing"
 	"time"
@@ -25,7 +26,7 @@ func TestStopTemporal(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())
 			cancel()
 
-			run, err := temporalserver.Open(ctx, "", "", "test")
+			run, err := temporalserver.Open(ctx, "", "", "test", "", slog.Default())
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -60,7 +61,9 @@ func TestTemporalExternal(t *testing.T) {
 
 	address, namespace := service.GetFrontendHostPort(), service.GetDefaultNamespace()
 
-	run, err := temporalserver.Open(t.Context(), address, namespace, "ignored")
+	run, err := temporalserver.Open(
+		t.Context(), address, namespace, "ignored", "", slog.Default(),
+	)
 	if err != nil {
 		t.Fatal(err)
 	}

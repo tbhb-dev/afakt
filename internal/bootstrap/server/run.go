@@ -235,8 +235,10 @@ func runServer(
 	creator *secrets.Creator, gateway supervisorlink.Gateway, files *serverfiles.Files,
 	api *httpapi.Server,
 ) error {
+	log = log.With("service", "server", "source", cfg.Source)
+
 	srv, err := temporalserver.Open(
-		ctx, cfg.TemporalAddress, cfg.TemporalNamespace, cfg.Version,
+		ctx, cfg.TemporalAddress, cfg.TemporalNamespace, cfg.Version, cfg.Folders.Store, log,
 	)
 	if err != nil {
 		return err
@@ -250,7 +252,6 @@ func runServer(
 
 	defer bus.Stop()
 
-	log = log.With("service", "server", "source", cfg.Source)
 	log = log.With("temporal", srv.Address(), "namespace", srv.Namespace())
 
 	api.Checks.Enable("temporal", cfg.TemporalAddress != "", srv.Healthy)
