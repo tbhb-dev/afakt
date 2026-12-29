@@ -150,6 +150,7 @@ func (w *Watcher) run(ctx context.Context, log *slog.Logger) {
 		if outcome != said && ctx.Err() == nil {
 			said = outcome
 
+			// ast-grep-ignore: fault-handling-002 -- The next look tries again. See fault worker-silent.
 			if err != nil {
 				log.WarnContext(ctx, "couldn't look for silent reservations, and tries again",
 					"error", err)

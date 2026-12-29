@@ -91,6 +91,7 @@ func (t *inputTransfers) ServeHTTP(writer http.ResponseWriter, request *http.Req
 
 	// The worker knows the size, so it can't take a part for the whole.
 	err = send(ctx, writer, bytes.NewReader(input.Data))
+	// ast-grep-ignore: fault-handling-002 -- The worker knows the size, and sees a part.
 	if err != nil {
 		t.log.DebugContext(ctx, "no whole input for a worker", "start", claim.StartID,
 			"error", err)

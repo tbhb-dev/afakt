@@ -104,6 +104,14 @@ afakt corrects these faults itself, or they're over after a while. Nobody has to
 
 [A worker's name is in use](../../faults/worker-name-in-use.md): the server refuses its reports, and nothing places a workload by those reports yet. Once the server picks the worker, the fault needs an alarm. Workers don't claim starts yet either. When they do, [a claimed start that its worker no longer has](../../faults/workload-start-lost.md) needs one too, because someone loses their work.
 
+The faults of a reserved start don't affect anyone yet, because no route creates or reserves a start:
+
+- [A worker stops reporting while it holds a start](../../faults/worker-silent.md)
+- [A worker can't prepare a start](../../faults/worker-refuses-start.md)
+- [A worker reports but takes no work](../../faults/worker-takes-no-work.md)
+
+When the server begins to place starts, decide again which of these needs an alarm. Until then, whoever reads a start sees why it waits.
+
 [The guest can't check a repository out](../../faults/guest-checkout-fails.md): no host sends `workspace.checkout` yet. Once one does, whoever started the workload gets the error.
 
 [The guest can't send the patch of a workspace](../../faults/workspace-patch-missing.md): so far, nothing requests one with `workspaceDiff`. Once the supervisor does, the result of the workload says why the patch is missing.
