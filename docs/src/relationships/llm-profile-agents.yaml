@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: Relationship
+title: Agents
+x-afakt-id: 01mb108rbqfp081ybg6a3vkpxd
+x-afakt-relationship-status: draft
+x-afakt-relations:
+  part-of: [../objects/llm-profile.yaml]
+x-afakt-relationship:
+  to: ../content/docs/knowledge/terms/agent.md
+  count: many
+  says: A proposed design puts the profile on an agent's list.
