@@ -42,13 +42,14 @@ type synthetic struct {
 	commands                       []domain.AllowedCommand
 	stdout, stderr                 string
 	code                           int
+	err                            error // What the worker says about the run.
 }
 
 // plain is a run of a harness without settings, whose launch has the prompt "go".
 func plain(harness, stdout, stderr string, code int) synthetic {
 	return synthetic{
 		harness: harness, prompt: "go", model: "", effort: "", commands: nil,
-		stdout: stdout, stderr: stderr, code: code,
+		stdout: stdout, stderr: stderr, code: code, err: nil,
 	}
 }
 
@@ -79,8 +80,8 @@ func codexFailed(message string) string {
 	return codexStarted + `{"type":"turn.failed","error":{"message":"` + message + `"}}` + "\n"
 }
 
-func agyResultLine(status, response string) string {
-	return `{"event":"result","result":{"status":"` + status + `","response":"` + response + `"}}` + "\n"
+func agySuccessLine(response string) string {
+	return `{"event":"result","result":{"status":"SUCCESS","response":"` + response + `"}}` + "\n"
 }
 
 // filler returns exactly total bytes of whole events that say nothing about a turn, each
@@ -204,7 +205,7 @@ func agyRuns() map[string]synthetic {
 	events := func(stdout, stderr string, code int) synthetic {
 		return plain(domain.Agy, stdout, stderr, code)
 	}
-	success := agyResultLine("SUCCESS", `Done – ünïcödé ✓\n`)
+	success := agySuccessLine(`Done – ünïcödé ✓\n`)
 	failure := `{"event":"result","result":{"status":"ERROR","response":"","error":"no quota"}}` + "\n"
 	settings := events(success, "", 0)
 	settings.model, settings.effort = "gemini-4-neon-high", "xhigh"
@@ -217,7 +218,7 @@ func agyRuns() map[string]synthetic {
 		"agy-long-prompt":            long,
 		"agy-error":                  events(failure, "warning\n", 1),
 		"agy-error-after-success":    events(success+failure, "", 0),
-		"agy-blank":                  events(agyResultLine("SUCCESS", " "), "", 0),
+		"agy-blank":                  events(agySuccessLine(" "), "", 0),
 		"agy-done-is-not-the-end":    events(agySteps(100), "", 0),
 		"agy-straddles-stream-limit": events(agySteps(storedStream-20)+success, "", 0),
 		"agy-result-past-stream-limit": events(
@@ -226,11 +227,28 @@ func agyRuns() map[string]synthetic {
 	}
 }
 
+// workerRuns has runs that the worker couldn't start, follow, or remove.
+func workerRuns() map[string]synthetic {
+	with := func(harness, stdout string, code int, err error) synthetic {
+		run := plain(harness, stdout, "", code)
+		run.err = err
+
+		return run
+	}
+
+	return map[string]synthetic{
+		"codex-not-removed":   with(domain.Codex, codexDone("Done."), 0, workload.ErrFilesLeft),
+		"agy-not-started":     with(domain.Agy, "", -1, workload.ErrNotStarted),
+		"claude-exit-unknown": with(claude, "part", -1, io.ErrUnexpectedEOF),
+	}
+}
+
 func syntheticRuns() map[string]synthetic {
 	all := claudeRuns()
 	maps.Copy(all, codexRuns())
 	maps.Copy(all, codexLimitRuns())
 	maps.Copy(all, agyRuns())
+	maps.Copy(all, workerRuns())
 
 	return all
 }
@@ -277,7 +295,7 @@ func observe(check rapid.TB, run synthetic, stdout, stderr io.Reader) observatio
 
 		got.Argv, got.Input = argv, digestOf(input)
 
-		return "id", run.code, nil
+		return "id", run.code, run.err
 	}}.Launch(context.Background(), run.launch())
 
 	got.Result = result

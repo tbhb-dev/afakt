@@ -124,6 +124,31 @@
       "reason": ""
     }
   },
+  "agy-not-started": {
+    "argv": [
+      "agy",
+      "--dangerously-skip-permissions",
+      "--sandbox=false",
+      "--input-format",
+      "stream-json",
+      "--output-format",
+      "stream-json"
+    ],
+    "input": {
+      "bytes": 44,
+      "sha256": "c7f76a798afb606635a83ee3546098b2c1bb9feaf3c9f89e75e1bb9191926845"
+    },
+    "result": {
+      "launch_id": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
+      "worker": "alpha",
+      "workload_id": "id",
+      "outcome": "failed",
+      "exit_code": null,
+      "stdout": "0 bytes, sha256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr": "0 bytes, sha256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "reason": "workload-not-started"
+    }
+  },
   "agy-result-past-stream-limit": {
     "argv": [
       "agy",
@@ -330,6 +355,32 @@
       "stdout": "2 bytes, sha256 e16f1596201850fd4a63680b27f603cb64e67176159be3d8ed78a4403fdb1700",
       "stderr": "0 bytes, sha256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "reason": ""
+    }
+  },
+  "claude-exit-unknown": {
+    "argv": [
+      "env",
+      "CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0",
+      "claude",
+      "-p",
+      "--dangerously-skip-permissions",
+      "--strict-mcp-config",
+      "--mcp-config",
+      "{\"mcpServers\":{}}"
+    ],
+    "input": {
+      "bytes": 2,
+      "sha256": "4cd0e21a9a0795a14ec9aa5f0e7d1abff0492565770e43eafdf1e3e8afed1f33"
+    },
+    "result": {
+      "launch_id": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
+      "worker": "alpha",
+      "workload_id": "id",
+      "outcome": "lost",
+      "exit_code": null,
+      "stdout": "4 bytes, sha256 37a680133bd09342f934afb8dd2c7d9e1b624da5f35e3a38adb103e37c055ed1",
+      "stderr": "0 bytes, sha256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "reason": "exit-unknown"
     }
   },
   "claude-failed": {
@@ -643,6 +694,31 @@
       "stdout": "5 bytes, sha256 ed251864987c367e9641fbdc89c1d83e9bf0fa2e3eecef8f301c79f619bfac81",
       "stderr": "0 bytes, sha256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "reason": ""
+    }
+  },
+  "codex-not-removed": {
+    "argv": [
+      "codex",
+      "exec",
+      "--json",
+      "--skip-git-repo-check",
+      "--ignore-user-config",
+      "--dangerously-bypass-approvals-and-sandbox",
+      "-"
+    ],
+    "input": {
+      "bytes": 2,
+      "sha256": "4cd0e21a9a0795a14ec9aa5f0e7d1abff0492565770e43eafdf1e3e8afed1f33"
+    },
+    "result": {
+      "launch_id": "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
+      "worker": "alpha",
+      "workload_id": "id",
+      "outcome": "failed",
+      "exit_code": 0,
+      "stdout": "5 bytes, sha256 ed251864987c367e9641fbdc89c1d83e9bf0fa2e3eecef8f301c79f619bfac81",
+      "stderr": "0 bytes, sha256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "reason": "workload-not-removed"
     }
   },
   "codex-past-start-limit": {

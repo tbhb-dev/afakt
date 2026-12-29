@@ -29,6 +29,8 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/app/agent/streams_test.go#TestReaderParity"
     shows: stand-in
+  - test: "internal/app/agent/output_internal_test.go#TestReaderBounds"
+    shows: stand-in
   - test: "internal/app/workload/attend_internal_test.go#TestAttachedCleanup"
     shows: stand-in
   - test: "internal/bootstrap/localworkload/localworkload_test.go#TestRunMain"
@@ -37,13 +39,9 @@ x-afakt-relations:
   handled-by: [../../../../../systems/worker.yaml]
 x-afakt-code:
   - file: internal/app/agent/run.go
-    names: [Launch, conclude, checkRemoval, lines, eventReport]
-  - file: internal/app/agent/claude.go
-    names: [claude]
-  - file: internal/app/agent/codex.go
-    names: [codex, codexEvents]
-  - file: internal/app/agent/agy.go
-    names: [agy, agyEvents]
+    names: [Launch, conclude, checkRemoval]
+  - file: internal/app/agent/output.go
+    names: [OutputReader, answerReader, lines, eventReport, codexEvents, agyEvents]
   - file: internal/app/workload/attend.go
     names: [AttendHeadless]
   - file: internal/app/workload/start.go

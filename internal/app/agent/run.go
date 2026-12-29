@@ -4,25 +4,20 @@
 package agent
 
 import (
-	"bytes"
 	"cmp"
 	"context"
 	"errors"
 	"io"
 	"io/fs"
 	"log/slog"
+	"strings"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/domain/agent"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
-const (
-	maxStdout = 256 << 10 // Bytes.
-	maxStderr = 16 << 10
-
-	removalCheck = 5 * time.Second
-)
+const removalCheck = 5 * time.Second
 
 // RunMain runs argv as the main process of a new workload, copies its input and output,
 // and removes the workload. With a bundle, whose bytes are data, argv starts in a checkout
@@ -74,19 +69,20 @@ func (r Runner) Launch(ctx context.Context, launch agent.Launch) agent.Result {
 		bundle, data = &info, file
 	}
 
-	harness := harnessOf(launch)
+	argv, stdin := commandOf(launch)
+	reader := NewOutputReader(launch.Harness)
 	workloadID, code, err := r.Run(ctx,
 		workload.LocalOptions{
 			Image:      workload.PrivateImage + "@" + launch.ImageDigest,
 			LLMProfile: launch.LLMProfile,
 			Worker:     launch.Worker,
 		},
-		bundle, data, harness.argv, harness.stdin, harness.stdout, harness.stderr)
+		bundle, data, argv, stdin, reader.Stdout(), reader.Stderr())
 
 	result.WorkloadID = workloadID
-	said := harness.read()
-	result.Stdout = said.stdout
-	result.Stderr = said.stderr
+	said := reader.Report()
+	result.Stdout = said.Stdout
+	result.Stderr = said.Stderr
 
 	if code >= 0 {
 		result.ExitCode = &code
@@ -146,23 +142,9 @@ func (r Runner) withoutRepository(
 	return result
 }
 
-// harness is one run of a coding agent: its command, its input, and where its output goes.
-type harness struct {
-	argv           []string
-	stdin          io.Reader
-	stdout, stderr io.Writer
-	read           func() report // Call it after the run.
-}
-
-// report is what the output of a harness says.
-type report struct {
-	stdout, stderr string // The result's, within its limits.
-	truncated      bool   // The output was over a limit that fails the launch.
-	unfinished     bool   // The harness didn't say that it finished its work.
-}
-
-// harnessOf returns a run of the harness that a validated launch names.
-func harnessOf(launch agent.Launch) harness {
+// commandOf returns the command of the harness that a validated launch names, and its
+// input.
+func commandOf(launch agent.Launch) ([]string, io.Reader) {
 	var commands string
 	if list := launch.CommandList(); list != "" {
 		commands = "AFAKT_ALLOWED_COMMANDS=" + list
@@ -170,11 +152,17 @@ func harnessOf(launch agent.Launch) harness {
 
 	switch launch.Harness {
 	case agent.Codex:
-		return codex(launch.Model, launch.Effort, commands, launch.Prompt)
+		return codexCommand(launch.Model, launch.Effort, commands), strings.NewReader(launch.Prompt)
 	case agent.Agy:
-		return agy(launch.Model, launch.Effort, launch.Prompt) // It takes no list.
+		return agyCommand(launch.Model, launch.Effort), agyInput(launch.Prompt) // It takes no list.
 	default:
-		return claude(launch.Model, launch.Effort, commands, launch.Prompt)
+		return claudeCommand(
+				launch.Model,
+				launch.Effort,
+				commands,
+			), strings.NewReader(
+				launch.Prompt,
+			)
 	}
 }
 
@@ -192,74 +180,15 @@ func chosen(argv []string, modelOption, model, effort string) []string {
 	return argv
 }
 
-// output fills a fixed-size buffer, then drains without calling another writer.
-type output []byte
-
-func (o *output) Write(data []byte) (int, error) {
-	kept := min(len(data), cap(*o)-len(*o))
-	*o = append(*o, data[:kept]...)
-
-	return len(data), nil
-}
-
-// maxLine is the longest line of events that is read. Codex has no limit of its own,
-// and one line has the whole output of a command. The longest answer that a result keeps
-// fits, also when JSON makes 6 bytes of each of its bytes.
-const maxLine = 2 << 20 // Bytes.
-
-// lines gives each line of a harness's events to read, which mustn't keep it. It holds at
-// most one line, skips a line over maxLine, and never fails a write.
-type lines struct {
-	read func([]byte)
-	line []byte // The start of a line that hasn't ended.
-	skip bool   // That line is over maxLine, so its rest goes too.
-}
-
-func (l *lines) Write(data []byte) (int, error) {
-	written := len(data)
-
-	for {
-		part, rest, ended := bytes.Cut(data, []byte{'\n'})
-
-		l.skip = l.skip || len(l.line)+len(part) > maxLine
-		if !l.skip {
-			l.line = append(l.line, part...)
-		}
-
-		if !ended {
-			return written, nil
-		}
-
-		if !l.skip {
-			l.read(l.line)
-		}
-
-		l.line, l.skip, data = l.line[:0], false, rest
-	}
-}
-
-// eventReport is the report of a harness whose standard output is events. The reason of a
-// failure comes first in standard error, or nobody would see why the run failed.
-func eventReport(answer, failure string, stderr output, complete bool) report {
-	said := failure + string(stderr)
-
-	return report{
-		stdout:     answer[:min(len(answer), maxStdout)],
-		stderr:     said[:min(len(said), maxStderr)],
-		truncated:  len(answer) > maxStdout,
-		unfinished: !complete,
-	}
-}
-
-func conclude(ctx context.Context, code int, err error, said report) (agent.Outcome, string) {
+func conclude(ctx context.Context, code int, err error, said Report) (agent.Outcome, string) {
 	switch {
 	case code < 0:
 		return withoutStatus(ctx, err)
-	case said.truncated:
+	case said.Truncated:
 		return agent.Failed, agent.OutputTooLarge
 	case err != nil:
 		return agent.Failed, agent.WorkloadNotRemoved
-	case code != 0, said.unfinished:
+	case code != 0, said.Unfinished:
 		return agent.Failed, agent.HarnessFailed
 	default:
 		return agent.Succeeded, ""

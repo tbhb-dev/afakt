@@ -142,7 +142,7 @@ func finalEventRuns() []finalEvents {
 		{
 			run:    plain(domain.Agy, "", "", 0),
 			head:   agySteps(200),
-			finals: []string{agyResultLine("SUCCESS", "later ✓")},
+			finals: []string{agySuccessLine("later ✓")},
 			tail:   agySteps(100),
 		},
 	}

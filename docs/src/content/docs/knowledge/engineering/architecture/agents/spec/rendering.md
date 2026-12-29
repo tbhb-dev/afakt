@@ -205,7 +205,9 @@ The adapter reads the stored output after the end, and takes [`answer`](fields.m
 | Codex | `text` of the last `item.completed` with an `agent_message`, in the last turn | `turn.completed` | `turn.failed`, or no `turn.completed` |
 | agy | `result.response` of the last event `result` | `result.status` is `SUCCESS`, and the response isn't blank | Any other status, a blank response, or no event `result` |
 
-These are the rules of `main`. In `agy`, a `SUCCESS` can come with an empty `response`. It ends as `harness-failed` on `main`, and as `output-missing` in the plan. An event `step_update` with `DONE` only ends a step. If the stored output isn't complete, the adapter doesn't guess, and the launch ends with `output-incomplete`.
+These are the rules of `main`. In `agy`, a `SUCCESS` can come with an empty `response`. It ends as `harness-failed` on `main`, and as `output-missing` in the plan. An event `step_update` with `DONE` only ends a step. The plan is that the adapter doesn't guess about stored output that isn't complete, and ends the launch with `output-incomplete`.
+
+On `main`, `OutputReader` in `internal/app/agent/output.go` applies these rules to the two streams as they arrive. **It proves only what's in the lines that it read.** It skips a line of events over 2 MiB, and leaves out a last line that has no newline. It can't tell whether it got a whole stream. For `output-incomplete`, the adapter needs evidence from the side that stores the output.
 
 ### A stored copy and its limits
 
