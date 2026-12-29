@@ -35,7 +35,7 @@ Independent adapters never import each other. When one adapter needs another's w
 | Database | Fenced and queryable state: launches, sessions, workloads, workspaces, secrets metadata, alarms, idempotency keys, and the outbox. Also the [audit log](audit/index.md). |
 | Temporal | Timers and turn order. |
 | JetStream streams | Session transcripts and the event stream. |
-| JetStream object store | The server opens `CONTENT` for workload inputs, outputs, and end records. Workloads don't use it yet. It holds up to 512 MiB in files. Objects never expire, and a full bucket refuses new writes. The design also calls for prompts, artifacts, and session archives. |
+| JetStream object store | The server opens `CONTENT` for workload inputs, outputs, and end records. Workloads don't use it yet. It holds up to 512 MiB in files. Objects never expire, and a full bucket refuses new writes. The [archives of workspace files](workspaces/contents.md#the-archive-of-the-files) need a higher limit (proposed). The design also calls for prompts, artifacts, and session archives. |
 | JetStream key-value store | The link registry. |
 | Open Container Initiative (OCI) artifacts | Disk bytes. The database records the digest of each, and a worker attaches a recorded digest, never a tag. |
 | Secret store | Secret values. |

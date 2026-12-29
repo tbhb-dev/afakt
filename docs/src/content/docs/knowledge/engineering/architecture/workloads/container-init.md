@@ -255,7 +255,7 @@ The virtual machine of an `exited` workload is gone. What the host has stored st
 | The state, the outcome, and the exit codes, with `view` and `wait` | Yes |
 | The logs of main processes, with `logs` | Yes, the host has them |
 | The changes in the workspace, with `diff` | Yes, as the guest sent them at the end (proposed) |
-| `/output` | Yes, as an archive from the same moment (proposed) |
+| `/output`, and the files of a workspace without a repository | Yes, as archives from the same moment (proposed) |
 | `start`, `delete`, and saving the workspace | Yes |
 | `exec`, `shell`, `debug`, `attach`, `fs`, `top`, `stats`, `port`, and `diff -c` | No. They fail with `workload-exited` (proposed), and the message names `start` |
 | The logs of commands from `exec` | No. The next boot deletes them (proposed) |

@@ -79,7 +79,7 @@ The disk generation is a counter on the workspace, which goes up by one at each 
 
 1. In one transaction, the server moves the workspace from `suspended` to `resuming` and creates a workload with a new ID. Like any other, it's `waiting` until a worker claims it.
 2. The [scheduler](../workloads/scheduling.md) reserves room on a worker with the same CPU architecture. That worker uses its own copy of the disks, or fetches them from the server's registry. It checks them against the record, and only then claims the workload and decrypts them. In the first version, a worker that has a copy isn't preferred.
-3. It takes a virtual machine from the warm pool, which has had its scratch disk since boot (proposed). The supervisor attaches the workspace image and a copy of the two disks. If none fits, the supervisor boots one with them. The digest of the workspace image is the one from before the suspend, never a newer one, because the saved files only make sense on top of it.
+3. It takes a virtual machine from the warm pool, which has had its scratch disk since boot (proposed). The supervisor attaches a copy of the two disks, and the workspace image if the workspace has one. If none fits, the supervisor boots one with them. The digest of the workspace image is the one from before the suspend, never a newer one, because the saved files only make sense on top of it.
 4. Once it has mounted the disks, the guest compares the generation with the one in `hydrated.json`, before any container starts. It doesn't run the setup script again.
 5. Once the add-ons are ready, the proxy has the guest agent create the containers from the stored spec (proposed).
 6. As after a `start`, the proxy runs the reconcile loop (proposed). Init containers run again, because the virtual machine is new.
@@ -100,7 +100,7 @@ The database allows one live workload for each workspace. If two people resume t
 - **On any worker with the same CPU architecture.** Programs in the workspace and the home folder only run on that one.
 - **On any hypervisor.** The stored disk is plain ext4. [The format of the file](../workloads/vm-disks.md#the-format-of-the-file) says why.
 - **With the current set of VM images.** A resumed workload is a new workload. Nothing of the workspace depends on the version of the guest.
-- **With the same workspace image and container images** as before, by their digests.
+- **With the same container images** as before, by their digests, and the same workspace image if there is one.
 
 ## Files after a suspend
 

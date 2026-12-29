@@ -255,7 +255,7 @@ With an API key, each request costs money. The gateway adds up the cost from the
 
 ## Git
 
-A workload reads its repository from a forge. For a private one, that needs a token. The **forge proxy** is the part of afakt that adds it. The [building block view](../05-building-block-view.md) calls the same part the forge broker, and leaves open whether a workload may fetch through it.
+A workload whose workspace has a repository reads it from a forge. For a private one, that needs a token. The **forge proxy** is the part of afakt that adds it. The [building block view](../05-building-block-view.md) calls the same part the forge broker, and leaves open whether a workload may fetch through it.
 
 **The guest runs plain Git without a token.** For the forge's host, the proxy ends the encrypted session, as for a model. It then sends the request to the server, which adds the token (proposed).
 
@@ -266,8 +266,9 @@ A workload reads its repository from a forge. For a private one, that needs a to
 | Everything else, such as a push, another repository, Git Large File Storage, or the forge's API | `403` |
 
 - **It only works during a fetch that afakt starts.** The first one hydrates the workspace, and afakt opens this route for that time. It closes before any code from the repository runs, and a request that's still open then ends. A later `fetch` or `pull` that a person starts through afakt opens it again (proposed).
+- **It never opens for a [workspace without a repository](../workspaces/contents.md#git-in-other-parts).** Only the server's record counts for that, and not a clone in the workspace.
 - **At other times,** the forge's host is an ordinary site (proposed). Public repositories work, and private ones don't.
-- **The token reads one repository** and can't write. The repository comes from the workload's record, and not from the request.
+- **The token reads one repository** and can't write. The repository comes from the server's record of the workspace, and not from the request.
 - **It only works over HTTPS.** Git over SSH would need a proxy of its own.
 - **The server pushes.** After a run, it checks the patch from the workspace against its own copy of the repository. It then signs the commits and pushes them with its own token. A hostile guest can fake the diff and the answer of `workspaceStatus`, so neither one gives a right. No code of the agent runs in these steps.
 - **For a repository on the host's disk,** the host answers these requests itself, without a token.

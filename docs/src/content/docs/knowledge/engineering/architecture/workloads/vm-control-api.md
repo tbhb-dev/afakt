@@ -190,6 +190,7 @@ One reason applies to any method: `too_many_calls` (`-32004`). The guest returns
 | `guest_rebooted` | `-32006` | The guest came back with another boot ID |
 | `quarantined` | `-32006` | The workload is in quarantine |
 | `unavailable` | `-32006` | The session broke, and the call can't go out again |
+| `no_repository` | `-32003` | Someone calls `git.run`, and the server's record says that the [workspace has no repository](../workspaces/contents.md#the-kind-of-a-workspace). The call never goes to the guest |
 
 ## Methods
 
@@ -202,6 +203,7 @@ Calls go from the host to the guest, which sends the answers. After a break, the
 | `workspace.hydrate` | Mounts the disks and hydrates the workspace | Yes | 10 min, 1 h |
 | `workspaceStatus` | Checks for file changes since the start | Yes | 10 min, 1 h |
 | `workspaceDiff` | Sends the changes as a patch | Yes | 10 min, 1 h |
+| `workspace.archive` | Sends the files of a workspace without a repository (proposed) | Yes | 10 min, 1 h |
 | `workspace.export` | Sends a new workspace image. Builders only | Yes | 10 min, 1 h |
 | `writeRunFiles` | Replaces `/input` and `/context` | Yes | 30 s, 5 min |
 | `extractChanges` | Sends `/output` as an archive | Yes | 10 min, 1 h |
@@ -249,7 +251,7 @@ The names in the parameter tables below are complete, and an unknown one is an e
 | `syncClock` | `now` |
 | `workspace.hydrate` | `mode`, `devices`, `generation` |
 | `writeRunFiles` | `tunnel` |
-| `extractChanges`, `workspace.export` | `tunnel`, `limit` |
+| `extractChanges`, `workspace.archive`, `workspace.export` | `tunnel`, `limit` |
 | `workspaceDiff` | `tunnel`, `from` |
 | `exec` | `id`, `command` |
 | `debug` | `id`, `image`, `digest` |
@@ -284,7 +286,7 @@ Some calls need another one first:
 | --- | --- |
 | The control stream has opened | `syncClock` as the first call. Then `health`, `workspace.hydrate`, `watchPorts`, `openPort`, and `shutdown` |
 | `workspace.hydrate` has answered | `extractChanges`, because the guest has mounted the disk with `/output` |
-| `workspace.hydrated` has arrived | `workspaceStatus`, `workspaceDiff`, `writeRunFiles`, `container.create`, `fs.*`, and `git.run`. In a builder, `workspace.export` |
+| `workspace.hydrated` has arrived | `workspaceStatus`, `workspaceDiff`, `workspace.archive`, `writeRunFiles`, `container.create`, `fs.*`, and `git.run`. In a builder, `workspace.export` |
 | `container.start` has answered | `exec`, `debug`, and `top` for this container, until its first process ends |
 | `shutdown` has answered | Nothing. The host ends the virtual machine |
 
@@ -301,6 +303,7 @@ Before passing on a request, the proxy checks where it comes from. Callers look 
 | `writeRunFiles` | The worker, before a launch. It also gives the proxy the command of the launch, for `container.create`. For a local workload, the `afakt` command does both |
 | `workspace.export` | The worker, in a builder only |
 | `workspaceStatus` | The worker |
+| `workspace.archive` | The supervisor, at the end of a workload without a repository (proposed) |
 | `workspaceDiff`, `extractChanges` | The supervisor, at the end of a workload (proposed). The worker, for the workload's `diff` |
 | `exec`, `attach`, `signal` | The worker for its own steps. Others need `workloads.exec`, `workloads.execs.attach`, or `workloads.execs.signal` |
 | `debug` | Whoever has `workloads.debug`, after the audit record |
@@ -329,7 +332,7 @@ The dotted names that start with `workloads` and `workspaces` are permissions on
 | `mode` | `fresh`, `empty`, `restart`, `resume`, `build` | See below |
 | `devices` | 1 to 4 | The disks: `role`, `identity`, and `bytes` |
 | `generation` | Integer from 0 | The [disk generation](../workspaces/suspend-and-resume.md#disk-generation) |
-| `image` | `digest` and `commit` | The workspace image. For `fresh`, `restart`, and `resume` |
+| `image` | `digest` and `commit` | The workspace image. For `fresh`, and for `restart` and `resume` if the workspace has one |
 | `start_commit` | 40 to 64 hex digits | The commit to check out. For `fresh` and `build` |
 | `start_ref` | String, up to 1,024 | The ref to fetch it from |
 | `fetch_refs` | Up to 64 strings of 1,024 | More refs that the launch needs |
@@ -340,7 +343,7 @@ A device's `role` is `image`, `workspace`, `home`, `scratch`, or `build`. Its `i
 | Mode | Disks | Steps |
 | --- | --- | --- |
 | `fresh` | `image`, `workspace`, `home`, `scratch` | Mount. Fetch `start_ref` if the image isn't at the start commit, and `fetch_refs` if there are any. Check out. If the image was older, run the setup script. Both fetches depend on [an open question](../workspaces/contents.md#open-question) |
-| `empty` | `workspace`, `home`, `scratch` | Mount. Nothing else |
+| `empty` | `workspace`, `home`, `scratch` | Mount. Nothing else. For a new workspace without a repository |
 | `restart` (proposed) | `workspace`, `home`, `scratch`, and `image` if the workspace has one. All from the last boot | Mount, and compare the generation with the one on the disk. Keep the disks without formatting them. Skip the fetch and the setup script |
 | `resume` | The same roles, with a new `scratch` | The same, and prepare the scratch disk |
 | `build` | `build`, `scratch` | Clone the start commit into `/work/build/tree`, and run the setup script with `AFAKT_SETUP_PHASE=build` |
@@ -348,7 +351,9 @@ A device's `role` is `image`, `workspace`, `home`, `scratch`, or `build`. Its `i
 1. The guest checks the devices, mounts them, fetches, and checks out.
 2. **Then it answers,** with `mounted` (the roles) and `generation`.
 3. After the answer, it runs the setup script and checks that no file under Git's control changed.
-4. It writes `hydrated.json`, with the commits and the generation, and sends `workspace.hydrated`.
+4. It writes `hydrated.json`, with the generation, and the commits if there's a repository, and sends `workspace.hydrated`.
+
+Without a repository, the guest only checks and mounts the disks in steps 1 to 3.
 
 **The answer comes before the setup script** so that the route to the forge has closed before code from the repository runs. [Hydration](../workspaces/contents.md#hydration) has the reason, and [Network credentials](network-credentials.md#git) the rules.
 
@@ -361,14 +366,14 @@ A device's `role` is `image`, `workspace`, `home`, `scratch`, or `build`. Its `i
 | Field | Meaning |
 | --- | --- |
 | `request_id` | The ID of the `workspace.hydrate` call |
-| `head`, `image_commit` | The commits. Missing for an empty workspace |
+| `head`, `image_commit` | The commits. Missing without a repository |
 | `fetched` | Whether it fetched |
 | `setup` | `status` (`none`, `ok`, `failed`, `timed-out`), `exit_code`, `duration_ms`, and `output_tail` with the last 4 KiB |
-| `tracked_clean` | Whether the files under Git's control are unchanged |
+| `tracked_clean` | Whether the files under Git's control are unchanged. Missing without a repository |
 | `timings_ms` | Up to 16 steps with their time, such as `devices`, `mount`, `fetch`, `checkout`, `setup`, and `check` |
 | `error` | `reason` (`disk_full`, `setup_start_failed`, `internal`) and `message`, up to 2,048 characters |
 
-- **Only `request_id` is always there.** After a success, all fields but `error` are. With an `error`, the others say how far the guest got.
+- **Only `request_id` is always there.** After a success, all fields but `error` are, except for those that need a repository. If a guest sends one of those without a repository, the host drops it. With an `error`, the others say how far the guest got.
 - **After a `restart` or a `resume`,** `fetched` is `false`, and the status of `setup` is `none`.
 - **A setup script that fails isn't an error here.** The launch goes on, and the report says so.
 - **After any real error, in the answer or in the report, the host destroys the machine.** That's also what happens when the time runs out. In `fresh`, `empty`, and `build`, it never uses the disks again, and another try gets empty ones. After a failed `restart`, the disks stay with the workload, which is `exited` again. After a failed `resume`, only the copy of the disks goes, and the workspace is `suspended` again. [Workload lifecycle](lifecycle.md#states) has the rule.
@@ -388,6 +393,7 @@ A device's `role` is `image`, `workspace`, `home`, `scratch`, or `build`. Its `i
 | `workspaceDiff` | `tunnel`, `from` (up to 1,024 characters), `stat`, `name_only` | `bytes`, `sha256`, and the last two above | `bad_from` (`-32602`), `workspace_not_ready` (`-32003`) |
 | `writeRunFiles` | `tunnel`, `record_tree` | `bytes`, `sha256`, `tree` | `bad_archive` (`-32602`), `disk_full` (`-32004`), `write_failed` (`-32603`) |
 | `extractChanges` | `tunnel`, `limit` up to 64 MiB | `bytes`, `sha256` | `limit_out_of_range` (`-32602`), `archive_too_large` (`-32004`), `archive_failed` (`-32603`) |
+| `workspace.archive` | `tunnel`, `limit` up to 256 MiB | `bytes`, `sha256`, `repositories` (up to 256), `ignored_files`, `left_out` | `limit_out_of_range` (`-32602`), `archive_too_large` (`-32004`), `workspace_not_ready` (`-32003`), `archive_failed` (`-32603`) |
 | `workspace.export` | `tunnel`, `limit` | `bytes`, `sha256` | `no_export_image` (`-32003`), `image_too_large` (`-32004`) |
 
 **`workspaceStatus` and `workspaceDiff` never use the agent's Git folder.** [The patch](../workspaces/contents.md#the-patch) has the steps, what `from` may name, and the limit.
@@ -399,9 +405,11 @@ A device's `role` is `image`, `workspace`, `home`, `scratch`, or `build`. Its `i
 - **With `record_tree`,** the guest also records the state of the workspace and returns it as `tree`, for a later comparison of single launches (proposed). [Launch trees](../workspaces/contents.md#launch-trees) has the rules.
 - **Declared scratch volumes remain unchanged.**
 
-**`extractChanges`** only has `/output`, as a compressed tar file. Changes in `/workspace` leave through `workspaceDiff`. The method has no parameter for a Git ref, and the guest refuses one.
+**`extractChanges`** only has `/output`, as a compressed tar file. Changes in `/workspace` leave through `workspaceDiff`, or without a repository through `workspace.archive`. The method has no parameter for a Git ref, and the guest refuses one.
 
-**At the end of a workload,** the supervisor calls `workspaceDiff` and `extractChanges` after the last container has ended, and `shutdown` after that (proposed). It stores both results without reading them. No call packs a disk for a [suspend](../workspaces/suspend-and-resume.md#suspend), because the worker does that once the virtual machine is gone.
+**`workspace.archive`** sends the files in `/workspace` as a tar file with `zstd`, without any `.git`. [The archive of the files](../workspaces/contents.md#the-archive-of-the-files) has what's in it, and the fields of the report. The host counts the bytes, stops at its own limit, and never unpacks them.
+
+**At the end of a workload,** the supervisor calls `extractChanges`, and `workspaceDiff` or `workspace.archive`, after the last container has ended, and `shutdown` after that (proposed). It picks by the server's record and never by the disk, and stores both results without reading them. No call packs a disk for a [suspend](../workspaces/suspend-and-resume.md#suspend), because the worker does that once the virtual machine is gone.
 
 **`workspace.export`** turns the clone of a builder into a workspace image. [The build](../workspaces/contents.md#the-build) has the steps. `limit` is the largest image that the repository may have. A guest that isn't a builder returns `no_export_image`.
 
@@ -658,7 +666,7 @@ These checks guard against accidents. The boundary is the virtual machine. In th
 - **Sizes:** a path has up to 4,096 characters, a pattern 1,024 for `fs.glob` and 4,096 for `fs.grep`. `limit` goes up to 100,000 entries. `old` and `new` have 24 KiB together, in UTF-8. The server refuses a request that wouldn't fit into a message, and `afakt` splits long lists of paths.
 - **Lists come through a tunnel** as one JSON object for each line. For `fs.grep`, a line is `{"path": …, "line": …, "text": …}`, with `text` cut at 4 KiB. The pattern has [RE2 syntax](https://github.com/google/re2/wiki/Syntax), which can't become slow. `truncated` says that `limit` cut the list.
 - **`fs.glob` and `fs.grep` follow the `.gitignore` files** of the workspace. `all` includes ignored and hidden files, as it does for `fs.list`.
-- **`fs.read` sends the bytes of one file,** from `offset` and for `length`. With more than one path, or with `archive`, it sends a tar file.
+- **`fs.read` sends the bytes of one file,** from `offset` and for `length`. With more than one path, or with `archive`, it sends a tar file. On a person's computer, `afakt` unpacks that by [the rules for a guest's archive](../workspaces/trust.md#unpacking-for-a-person).
 - **`fs.write` and `fs.replace`** write a temporary file in the same folder, sync it, and rename it. A reader never sees half a file. Without `all`, `old` must match in one place only.
 - **`fs.write` with `archive`** unpacks a tar file under `path`. The guest refuses absolute paths, `..`, devices, hard links, and symbolic links that lead out.
 - **`fs.move` between `/workspace` and `/output`** copies and then deletes, because a rename can't do that. `fs.link` makes a symbolic link, and stores `target` unchanged.
@@ -680,7 +688,9 @@ These checks guard against accidents. The boundary is the virtual machine. In th
 
 **`git.run`** takes an `op` with its own typed fields. It never takes a list of arguments:
 
-- **The operations are** `status`, `log`, `show`, `diff`, `add`, `commit`, `checkout`, `restore`, `reset`, `branch-list`, `branch-create`, `branch-delete`, `branch-rename`, `merge`, `rebase`, `cherry-pick`, `revert`, `stash`, `fetch`, `format-patch`, `update-ref`, and `init`.
+- **The operations are** `status`, `log`, `show`, `diff`, `add`, `commit`, `checkout`, `restore`, `reset`, `branch-list`, `branch-create`, `branch-delete`, `branch-rename`, `merge`, `rebase`, `cherry-pick`, `revert`, `stash`, `fetch`, `format-patch`, and `update-ref`.
+
+- **It only works in a workspace with a repository.** Without one, each operation fails with `no_repository`, before the call goes to the guest. The operations don't include one that makes a repository. `git init` and `git clone` in a shell or by an agent work as in any folder. They change neither the record nor this answer.
 
 - **The guest builds the command line.** It puts `--end-of-options` before revisions and `--` before paths, and refuses a revision that starts with `-`. The limit for a commit message in the call is 32 KiB. For a longer message, first put it into a file in `/output` and name that file with `message_path`.
 
@@ -711,7 +721,7 @@ These checks guard against accidents. The boundary is the virtual machine. In th
 | Error of `git.run` | Code |
 | --- | --- |
 | `bad_op`, `bad_revision` | `-32602` |
-| `not_a_repository` (an empty workspace before `init`), `operation_in_progress`, `merge_in_range`, `fetch_failed` | `-32003` |
+| `not_a_repository` (somebody deleted the workspace's own `.git`), `operation_in_progress`, `merge_in_range`, `fetch_failed` | `-32003` |
 
 ### Shutdown
 
@@ -1039,7 +1049,7 @@ After the new hello with the same boot ID, the proxy goes in this order:
 | A task that has started | `attach`, from the position after the last byte. Each byte arrives once |
 | A start of a task or container without an answer | The same call with the same ID |
 | `workspace.hydrate` | The same call with the same ID. The guest returns results from memory or from `hydrated.json`, or once the work has finished. A fetch that was running fails with the session, and the call with it. If the notification went out on the dead connection, it sends it again |
-| `workspaceDiff`, `extractChanges`, `writeRunFiles`, `workspace.export`, and the reading `fs.*` calls | A new call with a new tunnel. A transfer always starts from the beginning |
+| `workspaceDiff`, `extractChanges`, `workspace.archive`, `writeRunFiles`, `workspace.export`, and the reading `fs.*` calls | A new call with a new tunnel. A transfer always starts from the beginning |
 | `workspaceStatus`, `signal`, `shutdown`, and other calls that are safe to repeat | A new call |
 | `watchPorts`, `fs.watch` | A new watch. Its result replaces the list on the host. For files, the client lists them again |
 | `openPort` | Nothing. The connection is gone, and the client connects again |
@@ -1116,7 +1126,7 @@ Most of them need a hostile guest: a program that completes authentication and t
 | A call is open when the session ends | Its wait ends within 100 ms | One case waited for 2 s, and nobody knows why yet |
 | Something sets a deadline after the handler has returned | An error, and no crash | Passed |
 | **Transfers** | | |
-| More bytes than the host allows, also for `workspace.export` | The host cancels the call | Not tested |
+| More bytes than the host allows, also for `workspace.archive` and `workspace.export` | The host cancels the call | Not tested |
 | `workspace.hydrate` fails, or its time runs out | The host destroys the virtual machine | Not tested |
 
 - **During all these tests,** 99% of the calls need at most twice their normal time plus 1 ms, until the session ends. See [Open questions](#open-questions).

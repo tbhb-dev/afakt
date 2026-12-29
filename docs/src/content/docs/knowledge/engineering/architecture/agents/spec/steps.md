@@ -31,6 +31,7 @@ Each step is one or more pull requests of at most 400 added lines of code. The f
 | 7 | The adapter for `agy` in headless mode, with `model`, `effort`, and `instructions` | Step 5, and trial 6 |
 | 8 | `mode: acp` for the Agent Client Protocol (ACP), and then the default. The settings that the trials for ACP show | The ACP design of [agent execution](../execution.md#sessions-and-agent-start) |
 | 9 | [More than one launch for an agent](later-launches.md) | A workspace that a new workload can take over |
+| 10 | The files of a workspace without a repository in the result, as an archive. It comes [after the first part of workspaces](../../workspaces/index.md#after-the-first-part) | Step 6, and the archive in the workloads layer |
 
 `mcp_servers` with names comes with the gateway.
 

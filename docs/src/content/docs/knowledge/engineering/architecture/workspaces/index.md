@@ -3,7 +3,7 @@ type: Index
 title: Workspace architecture
 description: How a workspace differs from a workload and from a disk, and its life from creation to deletion.
 status: draft
-updated: "2026-12-28"
+updated: "2026-12-29"
 tags: [afakt, workspaces, architecture]
 sidebar: {label: Overview, order: 0}
 ---
@@ -13,11 +13,11 @@ sidebar: {label: Overview, order: 0}
 
 # Workspace architecture
 
-A **workspace** is the files that afakt keeps for a piece of work after its workload ends: `/workspace`, `/output`, and the home folder of the run user. It's a resource with an ID of its own. A workload has it attached for a while, and a later workload can go on with it, also on another host. These pages describe the planned design. [On main](#on-main) says what the code does today. [RFC 0001](../../../rfcs/0001-workload-storage/index.md) settled the disks and their sizes, and these pages build on it.
+A **workspace** is the files that afakt keeps for a piece of work after its workload ends: `/workspace`, `/output`, and the home folder of the run user. It's a resource with an ID of its own. **A repository is an optional source of the files.** A [workspace without a repository](contents.md#a-workspace-without-a-repository) is a kind of its own, and the workspace's record says whether it has one. A workload has it attached for a while, and a later workload can go on with it, also on another host. These pages describe the planned design. [On main](#on-main) says what the code does today. [RFC 0001](../../../rfcs/0001-workload-storage/index.md) settled the disks and their sizes, and these pages build on it.
 
 | Page | Covers |
 | --- | --- |
-| [Contents](contents.md) | Where a workspace's files come from: nothing, a repository, or a workspace image. How afakt builds and publishes images, how a workload hydrates a workspace, and how changes come back out as a patch and an archive |
+| [Contents](contents.md) | Where a workspace's files come from: nothing, a repository, or a workspace image. How afakt builds and publishes images, how a workload hydrates a workspace, and how changes come back out as a patch and an archive. Also what's different in a workspace without a repository |
 | [Suspend and resume](suspend-and-resume.md) | What afakt saves when nobody uses a workspace, where it keeps it, how it encrypts it, disk generations, when another host may resume it, and what's lost |
 | [Trust](trust.md) | What a hostile guest can do with a workspace, and why the host never mounts or reads the file system on a disk that a guest wrote |
 
@@ -29,6 +29,7 @@ A **workspace** is the files that afakt keeps for a piece of work after its work
 - [Disk and memory](contents.md#disk-and-memory-for-a-build) stay as a local workload has them today.
 - [The patch](contents.md#the-patch-in-the-first-part) comes from the guest at the end of the workload, and the server keeps it.
 - It doesn't depend on [the open question](contents.md#open-question).
+- Agent builds use Git, so it only covers work that starts in a commit. [Workspaces without a repository](#after-the-first-part) come next.
 
 ### Order of the pull requests
 
@@ -43,13 +44,28 @@ First comes [the trial of a cold build](contents.md#the-toolchain-of-a-build), w
 
 A change to the agents' image follows only if the trial finds a need for one. It doesn't wait for the rows above. No pull request of the workloads layer waits for one of the agents layer. An agent's build runs from start to end after the fourth. Until then, a person can build in a local workload and [take the work out](../../../../manual/guides/workloads/take-work-out.md) by hand.
 
+### After the first part
+
+**[Workspaces without a repository](contents.md#a-workspace-without-a-repository) come right after it** (proposed). An agent can already run without a repository. What's missing is a way to read afterward what it made.
+
+The first part doesn't have to prepare anything for this. Workspaces don't have a record there, and in the spec of a workload, `repository` is optional already. With that spec, the supervisor knows whether to request a patch. Once workspaces have a record, `repository` is [optional there too](contents.md#the-kind-of-a-workspace).
+
+| # | Pull request | Layer | Waits for |
+| --- | --- | --- | --- |
+| 5 | `workspace.archive` in the guest, and the host's call for it | Workloads | 1 |
+| 6 | The supervisor keeps the archive at the end of a workload without a repository. The worker sends it, and the server stores it, with more room in the content store | Workloads | 3 and 5 |
+| 7 | The agent's result gets the field `workspace_files` with a route, and two new reasons. That's [step 10](../agents/spec/steps.md#steps) of the agent design | Agents | 4 and 6 |
+| 8 | A command of `afakt` that unpacks the archive for a person, with a test for each of [its rules](trust.md#unpacking-for-a-person) | Agents | 7 |
+
+The limit of 400 lines holds for these too, and nobody has measured them either.
+
 ## Compared with other parts
 
 | Part | Meaning | Relation to a workspace |
 | --- | --- | --- |
 | [Workload](../workloads/model.md) | One virtual machine with its containers, from placement to termination | It has at most one workspace, and each workspace has at most one live workload. The workspace stays after the workload ends |
 | Disk | One file on the host, and a block device in the guest | A workspace has two writable disks, workspace and home, and can sit on a read-only workspace image. The workload attaches and mounts them |
-| Repository | A Git repository on a forge, or in a folder on the person's computer | A workspace can start from one commit of it. It never pushes there, and its changes leave as a patch |
+| Repository | A Git repository on a forge, or in a folder on the person's computer | A workspace can start from one commit of it, or have none. It never pushes there, and its changes leave as a patch. A repository that an agent clones into a workspace is only files to afakt |
 | Workspace image | A read-only disk with a prepared checkout of one commit | Any number of workspaces can start from one image. A workspace never changes its image |
 | [Agent session](../../../terms/agent-session.md) | An agent's conversation | Its files are in the home folder. The server saves them for the agent's [next launch](../agents/spec/later-launches.md#home-folder). The design for agents describes the session itself |
 
@@ -58,26 +74,26 @@ A change to the agents' image follows only if the trial finds a need for one. It
 A workspace has files in a workload's disks only while somebody works in it. Still, each side knows only its own part:
 
 - **A workload knows that it has disks and mounts.** It knows each disk's role, size, identity, and whether it's read-only, and where the guest mounts it. It attaches, syncs, and unmounts disks, and a confirmed save tells it that the files are safe. It never decides anything by what's on a disk.
-- **A workspace knows what's on its disks, and what remains after a workload.** It knows where the files came from, the start commit, the image under them, the disk generation, the data key, and where the stored copies are. It decides which mode a hydration takes, when to suspend, and where a resume may run.
+- **A workspace knows what's on its disks, and what remains after a workload.** It knows whether it has a repository, and then the start commit and the image under the files. It also knows the disk generation, the data key, and where the stored copies are. It decides which mode a hydration takes, when to suspend, and where a resume may run.
 
 They have to know each other at these points (proposed):
 
 | Point | The workload | The workspace | Why both |
 | --- | --- | --- | --- |
-| Disks | Attaches and mounts the files that it gets, after a check of their identity and size | Supplies its two disks, and the digest of its image | Only the workspace knows which copy is the newest |
-| [Hydration](contents.md#hydration) | Sends `workspace.hydrate` with a time limit. After an error, it destroys the machine | Picks the mode, the image, the start commit, and the generation | The mode follows from the workspace's past |
+| Disks | Attaches and mounts the files that it gets, after a check of their identity and size | Supplies its two disks, and the digest of its image if it has one | Only the workspace knows which copy is the newest |
+| [Hydration](contents.md#hydration) | Sends `workspace.hydrate` with a time limit. After an error, it destroys the machine | Picks the mode and the generation, and with a repository also the image and the start commit | The mode follows from the workspace's past |
 | [Save](suspend-and-resume.md#disk-generation) | Ends its processes, syncs, unmounts, and answers `shutdown` | Records the new generation after a confirmed save, and suspends only after one | A save that isn't confirmed can need a repair first |
 | [Use](suspend-and-resume.md#auto-suspend-delay) | The supervisor, and later the server, measure the time since the last use | Suspends once the auto-suspend delay has passed | Only the workload knows what runs in it |
 | One live workload | The database refuses a second live workload with the same workspace | Resumes only into a new workload | Copies of the files would drift apart |
-| [Changes](contents.md#changes-that-come-out) | At its end, the supervisor gets the patch and the `/output` archive, and stores them unread | Says what the patch compares with, and keeps both | People read them without a virtual machine |
+| [Changes](contents.md#changes-that-come-out) | At its end, the supervisor gets the `/output` archive, and the patch or [the archive of the files](contents.md#the-archive-of-the-files). It stores them unread | Says whether it has a repository, and what the patch compares with. It keeps what the supervisor got | People read them without a virtual machine |
 | Termination | `delete` ends the workload | Without `--discard`, it suspends. With it, it's deleted | One command acts on two resources |
 
 **What remains after a workload, and who keeps it** (proposed):
 
 | Item | Kept by | Why there |
 | --- | --- | --- |
-| The repository, the ref, the start commit, and the refs that the hydration fetched | The workspace's record | The patch compares with the start commit |
-| The digest of the workspace image | The workspace's record. It never changes | The changes only make sense on top of that image |
+| Whether it has a repository. If so, also the repository, the ref, the start commit, and the refs that the hydration fetched | The workspace's record, from its creation | The patch compares with the start commit. What a guest wrote doesn't change the kind |
+| The digest of the workspace image, if it has one | The workspace's record. It never changes | The changes only make sense on top of that image |
 | The sizes of the workspace and home disks, and the CPU architecture | The workspace's record | Neither the disks nor the programs on them can change |
 | The image that the home folder started from | The workspace's record, and `seed.json` on the disk | The record counts, because the guest can change the disk |
 | The disk generation, the data key, the digests of the stored copies, and the worker that has a copy | The workspace's record | A resume checks the copy against them |
@@ -97,7 +113,7 @@ They have to know each other at these points (proposed):
 | `deleted` | Somebody deleted it. Final |
 | `lost` | Its files no longer exist. Final, unless an operator restores an older copy |
 
-- **A workspace comes with a workload.** `create` and a launch make a new one unless they name one. With `--repo` and `--ref`, it starts from that commit, and without them it's empty. A hydration that fails gets a new machine and new disks. If the workload ends before a hydration succeeds, afakt deletes the workspace, because it never had files (proposed).
+- **A workspace comes with a workload.** `create` and a launch make a new one unless they name one. With `--repo` and `--ref`, it starts from that commit. Without them, it has no repository and starts empty. A hydration that fails gets a new machine and new disks. If the workload ends before a hydration succeeds, afakt deletes the workspace, because it never had files (proposed).
 - **It's `attached` once the hydration has answered.** It stays so while its workload is `exited`, because the disks are still on that host, and `start` boots a new virtual machine on them.
 - **It's suspended after the [auto-suspend delay](suspend-and-resume.md#auto-suspend-delay),** or by `afakt workload delete` without `--discard`. The workload terminates, and the disks go into storage. [Termination](../workloads/lifecycle.md#termination) has the workload's side.
 - **A resume creates a new workload,** with a new ID. Each workload is a new virtual machine, so nothing that was in memory comes back.
@@ -125,6 +141,8 @@ In afakt's first design, workspaces had workflows of their own. These pages keep
 | --- | --- | --- |
 | A local workload's disk for `/workspace`. It starts empty or with a copied commit | On main | The first part builds on it |
 | The patch at the end of a workload | Planned | [First part](#the-first-part) |
+| Workspaces without a repository, and the archive of their files | Planned | Next, [after the first part](#after-the-first-part). It waits for the way that the patch takes to the server |
+| A folder or an archive as the source of a workspace | [Open](contents.md#other-sources) | Later. It waits for the operator's answer |
 | The `/output` archive, `workspaceStatus`, launch trees, commits as patches, and a command that lists [what changed](../../../../../../requirements/command-line-tool/workload-commands/changed-files.yaml) | Planned | Later. The archive waits for declared drafts of the agent design, and launch trees for a second launch |
 | A workspace with an ID and a record that remains after its workload | Planned | Later. It waits for a second workload that needs the same files, such as a [later launch](../agents/spec/later-launches.md) or a resume |
 | The home disk, and its first contents from the image | Planned | Later. It waits for workspaces. A build doesn't need a saved home folder. Its own is on the scratch disk |
@@ -160,6 +178,13 @@ These records belong to this design, and all have the status `draft`.
 - [The supervisor drops a patch](../../../../../../requirements/supervisor/no-part-of-a-patch.yaml) that it doesn't get as a whole (first part).
 - [The worker keeps a patch](../../../../../../requirements/worker/patch-until-stored.yaml) until the server has stored it (first part).
 - [The server gives the patch](../../../../../../requirements/server/patch-after-the-workload.yaml) of an ended launch, also after a `delete` of the workload (first part).
+- [The server goes only by its own record](../../../../../../requirements/server/repository-from-the-record.yaml) for whether a workspace has a repository.
+- [The server refuses a Git operation](../../../../../../requirements/server/no-git-without-repository.yaml) in a workspace without a repository.
+- [The supervisor keeps the files](../../../../../../requirements/supervisor/files-at-end.yaml) of a workspace without a repository at the end of a workload.
+- [The supervisor drops an archive of them](../../../../../../requirements/supervisor/no-part-of-the-files.yaml) that it doesn't get as a whole.
+- [The workload leaves each repository's own folder out](../../../../../../requirements/workload/no-repository-in-archive.yaml) of that archive.
+- [afakt unpacks a guest's archive](../../../../../../requirements/unpack-into-a-new-folder.yaml) for a person only into a new folder, and refuses whatever could leave it.
+- [The web UI shows a guest's file](../../../../../../requirements/server/web-files-as-text.yaml) only as text or as a download.
 
 These pages also describe approved requirements:
 
@@ -170,7 +195,7 @@ These pages also describe approved requirements:
 - [The changed files](../../../../../../requirements/command-line-tool/workload-commands/changed-files.yaml)
 - [A copy of a local repository](../../../../../../requirements/command-line-tool/workload-commands/copy-repository-in.yaml)
 
-**Constraints:** [AES in Galois/Counter Mode (GCM) never repeats a nonce under one key](../../../../../../constraints/aes-gcm-unique-nonce.yaml). It shapes the [stored format](suspend-and-resume.md#the-stored-format). [Git leaves the files of a nested repository out of a diff](../../../../../../constraints/git-nested-repository.yaml). It shapes [the patch](contents.md#the-patch).
+**Constraints:** [AES in Galois/Counter Mode (GCM) never repeats a nonce under one key](../../../../../../constraints/aes-gcm-unique-nonce.yaml). It shapes the [stored format](suspend-and-resume.md#the-stored-format). [Git leaves the files of a nested repository out of a diff](../../../../../../constraints/git-nested-repository.yaml). It shapes [the patch](contents.md#the-patch). [Git takes a folder for a repository by what's in it](../../../../../../constraints/git-repository-by-content.yaml), and not only by its name. It shapes [the archive of the files](contents.md#the-archive-of-the-files).
 
 **Needs:** none. The existing needs already cover what a workspace is for, such as work that keeps running, and finished work that people can trust.
 
@@ -190,7 +215,9 @@ These pages also describe approved requirements:
 | No worker has the workspace's CPU architecture | Work blocked | Server | Fail with `platform-mismatch`. The workspace stays `suspended` | 2 | 2 | 4 |
 | A worker's host swaps to a disk without encryption | Exposed | Worker | Stop. The worker doesn't take any data keys | 2 | 1 | 2 |
 
-**Faults of the first part,** as rows in the same way:
+The rows on the setup script and on workspace images only concern a workspace with a repository.
+
+**Faults of the first part,** as rows in the same way. The rows on the patch only concern a workload that starts in a commit:
 
 | Fault | Leads to | Handled by | Response | Severity | Probability | Criticality |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -200,6 +227,16 @@ These pages also describe approved requirements:
 | The server can't store the patch, because it's down or its content store is full | Work blocked | Worker | Retry. The worker keeps the patch | 2 | 2 | 4 |
 | The setup and the build don't fit into the launch's time limit | Work blocked | Supervisor | Fail. The launch is `timed-out`, with its patch | 2 | 3 | 6 |
 | A build uses up the guest's memory | Work blocked | Workload | None. The guest's kernel ends a program of the container, and the agent sees that | 2 | 2 | 4 |
+
+**Faults of a workspace without a repository,** also as rows:
+
+| Fault | Leads to | Handled by | Response | Severity | Probability | Criticality |
+| --- | --- | --- | --- | --- | --- | --- |
+| The guest stops or hangs while it makes or sends the archive of the files | Work lost | Supervisor | Fail. It drops what arrived, and the launch has `workspace-files-missing` | 3 | 2 | 6 |
+| The archive of the files is over 256 MiB | Work lost | Supervisor | Fail with `workspace-files-too-large` | 3 | 2 | 6 |
+| The server can't store the archive, because it's down or its content store is full | Work blocked | Worker | Retry. The worker keeps the archive | 2 | 3 | 6 |
+| The archive lacks an agent's commits in a repository inside, because nobody pushed them | Work lost | Workload | None. The files are in the archive, and the report has the number of such commits | 2 | 3 | 6 |
+| An archive has an entry that the rules for unpacking forbid | Work blocked | Agent commands | Stop. The command deletes the new folder and names the entry. The archive stays on the server | 2 | 1 | 2 |
 
 For a download that fails during the setup, see [Destination unreachable](../../faults/destination-unreachable.md).
 
@@ -212,4 +249,4 @@ Existing faults that get another result with workspaces: after [the last save fa
 | A workspace has no files left | `today` | No stored disks, image deleted | 0 | `2h` | 1 | Look for another copy | The operator has restored or deleted the workspace | `workspace-lost` |
 | Suspends wait | `today` | The worker stops while packing, `keychain-locked` | `1h` | `4h` | 3 | Repeat the suspend, pause the worker | No workspace has waited for its suspend for more than 1 hour | `suspend-stuck` |
 | A stored copy failed its checks | `today` | A stored copy fails a check | 0 | `4h` | 1 | Compare the copies in the cache and in the registry | The next resume of that workspace passes its checks | `stored-copy-damaged` |
-| A patch waits for the server (first part) | `today` | The server can't store the patch | `1h` | `4h` | 3 | Check the server's content store, and restart the server | No patch has waited for more than 1 hour | `patch-stuck` |
+| A patch, or later an archive of the files, waits for the server (first part) | `today` | The server can't store the patch or the archive | `1h` | `4h` | 3 | Check the server's content store, and restart the server | None has waited for more than 1 hour | `patch-stuck` |

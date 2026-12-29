@@ -249,7 +249,7 @@ When a main process ends, its container ends. If the restart policy requires it,
 
 1. The host reads the rest of the output, and stores it with the exit code.
 2. Sidecars get `TERM`, in reverse order.
-3. The guest sends changes in the workspace and `/output` (proposed). The supervisor writes them to the host, and nothing there reads what's in them. People can look at them later without a machine.
+3. The guest sends `/output`, and the changes in the workspace: a patch, or without a repository [the archive of its files](../workspaces/contents.md#the-archive-of-the-files) (proposed). The supervisor writes them to the host, and nothing there reads what's in them. People can look at them later without a machine.
 4. The guest ends its remaining processes, saves its disks, and answers. [VM init](vm-init.md#shutdown) has the order.
 5. The supervisor destroys the virtual machine, writes down how the workload ended, and exits.
 6. The workload is `exited`, with the outcome. Its disks stay on the host.

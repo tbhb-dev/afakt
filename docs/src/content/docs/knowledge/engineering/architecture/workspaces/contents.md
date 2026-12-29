@@ -24,7 +24,13 @@ x-afakt-relations:
     - ../../../../../../requirements/supervisor/no-part-of-a-patch.yaml
     - ../../../../../../requirements/worker/patch-until-stored.yaml
     - ../../../../../../requirements/server/patch-after-the-workload.yaml
+    - ../../../../../../requirements/server/repository-from-the-record.yaml
+    - ../../../../../../requirements/server/no-git-without-repository.yaml
+    - ../../../../../../requirements/supervisor/files-at-end.yaml
+    - ../../../../../../requirements/supervisor/no-part-of-the-files.yaml
+    - ../../../../../../requirements/workload/no-repository-in-archive.yaml
     - ../../../../../../constraints/git-nested-repository.yaml
+    - ../../../../../../constraints/git-repository-by-content.yaml
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -32,9 +38,9 @@ x-afakt-relations:
 
 # Workspace contents
 
-This page says what's on a workspace's disks, where it comes from, and how changes leave. [VM disks](../workloads/vm-disks.md) describes the disks themselves, and [Container filesystem](../workloads/container-filesystem.md) what a container sees of them.
+A workspace is files, and a repository is an optional source of them. This page says what's on a workspace's disks, where it comes from, and how changes leave. [VM disks](../workloads/vm-disks.md) describes the disks themselves, and [Container filesystem](../workloads/container-filesystem.md) what a container sees of them.
 
-For [the first part](index.md#the-first-part), read about [the toolchain of a build](#the-toolchain-of-a-build), its [disk and memory](#disk-and-memory-for-a-build), and [the patch](#the-patch). The rest is for later.
+For [the first part](index.md#the-first-part), read about [the toolchain of a build](#the-toolchain-of-a-build), its [disk and memory](#disk-and-memory-for-a-build), and [the patch](#the-patch). The rest is for later. That includes [a workspace without a repository](#a-workspace-without-a-repository).
 
 ## What's on the disks
 
@@ -44,7 +50,7 @@ The guest agent makes the folders on these two disks when it first mounts them. 
 | --- | --- | --- | --- | --- |
 | Workspace | `/work/.afakt/upper` | `upper/`, `work/` | Run user, root | Both folders of the overlay for `/workspace` |
 | | | `output/` | Run user | `/output` in the container |
-| | | `hydrated.json` | Root | The generation, the image, the commit, and the report of the first hydration |
+| | | `hydrated.json` | Root | The generation, and the report of the first hydration. With a repository, also the image and the commit |
 | | | `launch-trees/` | Root | The state of the files at the start of each launch, for comparing single launches |
 | Home | `/work/home` | `home/` | Run user | The home folder |
 | | | `seed.json` | Root | The image that the home folder started from |
@@ -57,13 +63,56 @@ The guest agent makes the folders on these two disks when it first mounts them. 
 
 | Source | What `/workspace` has at the start | How |
 | --- | --- | --- |
-| Nothing | No files | Without `--repo` |
+| Nothing | No files, in a workspace without a repository | Without `--repo` |
 | A folder on the person's computer | The checked-out commit, without its history | `afakt workload create --local --repo PATH` |
 | A repository on a forge | A checkout of the start commit, with the output of the repository's setup script | A [workspace image](#workspace-images) and a [hydration](#hydration) (planned) |
 
-**An empty workspace is the base case.** A launch without a repository works from start to end, and none of its steps needs Git. The [patch](#the-patch) then compares with Git's empty tree, so it lists each file that the work made.
+**A workspace doesn't need a repository.** A launch without one works from start to end, and none of its steps needs Git in the container's image. [Its files](#the-archive-of-the-files) come out as an archive.
 
 **The copy of a local repository** has the files of one commit, as a new commit without a parent. [Only the chosen commit](../../security/controls/only-the-checked-out-commit.md) describes what it leaves out.
+
+## A workspace without a repository
+
+An agent can write a report or collect data, and that doesn't take a repository. **A workspace without a repository is a kind of its own,** and not a Git workspace that lacks something. It has the same disks, sizes, states, and suspends as any other. It starts empty, and [other sources](#other-sources) are open.
+
+Its pull requests come [after the first part](index.md#after-the-first-part). That it's a kind of its own is certain, and it has to keep the rules on [trust](trust.md#files-of-a-workspace-without-a-repository). All other details here are a proposal.
+
+### The kind of a workspace
+
+When the server creates a workspace, it [saves whether that has a repository](../../../../../../requirements/server/repository-from-the-record.yaml). **Nothing that a guest says or writes changes the record,** and afakt never looks for a `.git` to find out.
+
+- **The record has an optional field `repository`.** The name, the ref, the start commit, the fetched refs, and the digest of the workspace image are all inside it. Without the field, the record has none of them, so nobody has to interpret an empty commit.
+- **The kind has no name in a mode or a field.** The mode `empty` says how the disks start, and not which kind the workspace is.
+- **Another source can join later** as a field of its own beside `repository`.
+- **An agent may run `git init` or clone a repository.** The workspace is still one without a repository, and the clone is a folder with files. If the guest reports a commit all the same, the host drops it.
+- **A person can't add a repository later.** They create a new workspace with `--repo`, and copy the files into it.
+
+### Git in other parts
+
+| Part | Without a repository |
+| --- | --- |
+| [Hydration](#hydration) | The mode is `empty` for a new workspace, and later `restart` or `resume`. The host never sends `fresh` or `build`, an image, or a commit |
+| [Workspace images](#workspace-images) | Nothing. afakt doesn't pick one, and never builds one from the files or from a clone in them |
+| [The setup script](#the-setup-script) | Nothing. afakt doesn't run a script that turned up in the files, also when a clone has an `.afakt/setup.sh`. The agent can run it, like any other program |
+| The [forge's read route](trust.md#reading-from-the-forge) | It never opens. The agent can clone public repositories over the [workload's own network](../workloads/network-egress.md). For a private one, it would need a sign-in, which the workload doesn't have |
+| [`git.run`](../workloads/vm-control-api.md#files-and-repository-operations) | [An error](../../../../../../requirements/server/no-git-without-repository.yaml), `no-repository`. It comes from the host, after a look at the record, and the guest doesn't see the call. Git in the container works as always |
+| [The patch](#the-patch) from a start commit, and commits as patches | Nothing. The [archive of the files](#the-archive-of-the-files) takes their place, and afakt doesn't make a commit from it |
+| `workspaceStatus` and `workspaceDiff` | They compare with [the start of the launch](#launch-trees) |
+
+### Other sources
+
+**May a workspace without a repository also start from a folder or an archive?** That's open. Recommendation: not at first. A person can [copy a folder into a workspace](../../../../../../requirements/command-line-tool/workload-commands/copy-files-in.yaml) that exists, and for most work that's enough. The record can take such a source later. Then only the guest unpacks it, and never the host. The files of another workspace count as hostile, like anything else that a guest wrote.
+
+### Left out
+
+Compared with the earlier design of an empty workspace:
+
+| Part | Now |
+| --- | --- |
+| The operation `init` of `git.run`, which made a repository in an empty workspace | Dropped, because only the record decides. `git init` in a shell still works, and changes nothing for afakt |
+| A clone by the server that gives an existing workspace its repository | Dropped, for the same reason. A new workspace with `--repo` does that |
+| The patch of an empty workspace against Git's empty tree, as the way to get the files out | Dropped. It left out each repository inside |
+| Commits that nobody pushed, from a repository inside | [Later](#later), as a Git bundle |
 
 ## Workspace images
 
@@ -116,6 +165,7 @@ A new workspace for a repository takes the first that fits (proposed):
 
 A repository can have an executable `.afakt/setup.sh` at its root. It's for what the agent needs in the tree and Git doesn't track, such as packages.
 
+- **It only runs in a workspace with a repository.**
 - **It runs at a build, and again at a hydration from an older image,** if [the open question](#open-question) allows such a hydration. It has to work when its own results are already there.
 - **It may change only files that Git doesn't track.** The build checks that, and the report of a hydration says whether it held.
 - **It runs as the run user,** in `/workspace` (proposed). `AFAKT_SETUP_PHASE` is `build` in a builder, and `hydrate` otherwise (proposed).
@@ -171,8 +221,8 @@ If the setup and the first check take more than 15 minutes (proposed), the next 
 | --- | --- |
 | `fresh` | A new workspace from a repository, on an image |
 | `empty` | A new workspace without a repository |
-| `restart` | A `start` of an `exited` workload, on the same disks (proposed) |
-| `resume` | A new workload on the disks of a suspended workspace |
+| `restart` | A `start` of an `exited` workload, on the same disks (proposed). With or without a repository |
+| `resume` | A new workload on the disks of a suspended workspace. With or without a repository |
 | `build` | A builder that makes a workspace image |
 
 The API also has the steps, the limits, and what happens after an error. These are the reasons behind them:
@@ -202,11 +252,12 @@ The home folder of an image for development containers had 15 MB in one test. An
 
 ## Changes that come out
 
-Changes leave a workspace as patches and as files, and never as a push. The workspace's repository has no remote, and no host takes a push from a guest.
+Changes leave a workspace as patches and as files, and never as a push. If the workspace has a repository, that has no remote, and no host takes a push from a guest.
 
-- **The patch** goes from the start commit to the current files, with `workspaceDiff`.
+- **The patch** goes from the start commit to the current files, with `workspaceDiff`. Only a workspace with a repository has one.
+- **The [archive of the files](#the-archive-of-the-files)** takes its place without a repository, with `workspace.archive` (proposed).
 - **The archive of `/output`** has what a launch left for its caller, with `extractChanges`.
-- **Commits as patches** come from `git.run` with `format-patch`, between a commit that the server recorded and the agent's head. [VM control API](../workloads/vm-control-api.md#files-and-repository-operations) has the rules.
+- **Commits as patches** come from `git.run` with `format-patch`, in a workspace with a repository, between a commit that the server recorded and the agent's head. [VM control API](../workloads/vm-control-api.md#files-and-repository-operations) has the rules.
 
 ### The patch
 
@@ -222,7 +273,7 @@ Agents may commit as often as they like. These commits are checkpoints, and neve
 
 - **The agent's Git settings have no effect,** and nothing of the agent's runs.
 - **Git repositories inside the workspace** aren't in the patch. `nested_repositories` lists them. Without step 3, Git would [put each one in as a commit ID](../../../../../../constraints/git-nested-repository.yaml).
-- **`from`** has to be a commit that the guest recorded when it hydrated the workspace, or a [launch tree](#launch-trees). For a tree, the temporary Git folder also borrows the objects in `launch-trees` on the workspace disk. The guest never looks up a name in the agent's refs. For an empty workspace, it's Git's empty tree.
+- **`from`** has to be a commit that the guest recorded when it hydrated the workspace, or a [launch tree](#launch-trees). For a tree, the temporary Git folder also borrows the objects in `launch-trees` on the workspace disk. The guest never looks up a name in the agent's refs. Without a repository, only a launch tree works, or Git's empty tree for a workspace that started empty.
 - **The host sets the limit for a patch,** and enforces it as for every [tunnel](../workloads/vm-control-api.md#frames).
 
 ### The patch in the first part
@@ -262,19 +313,69 @@ A review that starts from a commit gets a patch too, and can fail for these two 
 - **A script around the harness prints the patch.** It mixes with the harness's output, and a `stop` ends the script too.
 - **The patch in the result of today's route,** through Temporal. It would let builds run before the [split](../workloads/scheduling.md#the-split), with code that the split deletes.
 
+### The archive of the files
+
+**A workspace without a repository gives back an archive of its files, and no patch** (proposed). A patch would have nothing to compare with. It would also [leave out each repository inside](../../../../../../constraints/git-nested-repository.yaml), so an agent that clones one and works in it would lose that work.
+
+| Question | Choice | Why |
+| --- | --- | --- |
+| Who makes it | The guest agent, with `workspace.archive`, when the supervisor asks | The same reasons as for the patch. It lists the files itself, and doesn't run a program of the image or of a repository inside |
+| When | At the end of each start in a workspace without a repository, at the same moment as a patch | [The supervisor keeps it](../../../../../../requirements/supervisor/files-at-end.yaml) also after a failure, a `stop`, or the deadline |
+| How large | 256 MiB as a tar file with `zstd`, and 1 minute. A larger or later one doesn't count, [not even in part](../../../../../../requirements/supervisor/no-part-of-the-files.yaml) | The files of one clone of afakt take 53 MiB, so there's room for only one in the 64 MiB of `/output` |
+| Where it goes | The same way as the patch: to the workload's folder, and then to the server's content store | The host counts its bytes, and [never unpacks it](trust.md#the-archive-on-the-host), not even to list its files |
+| How a caller reads it | The result has its size, its SHA-256 digest, and the guest's report. `GET /api/v1/agents/{id}/launches/{launch}/workspace-files` returns the archive, and a command of `afakt` unpacks it by [fixed rules](trust.md#unpacking-for-a-person) | A person shouldn't have to unpack it with a program that lacks these rules |
+| How long the server keeps it | As long as the launch's output | One rule for all |
+
+**What's in it:**
+
+- **Regular files, folders, and relative links that stay inside.** A file with more than one hard link is in it once for each name.
+- **The files of the repositories inside,** as on the disk, with uncommitted changes.
+
+**What isn't:**
+
+- **[No `.git`](../../../../../../requirements/workload/no-repository-in-archive.yaml), at any depth,** in upper or lower case, and no matter whether it's a folder, a file, or a link. A `.git` from a hostile guest can run a program as soon as somebody calls `git status` next to it. An honest one can have a credential in the address of a remote.
+- **No folder that Git [takes for a repository without that name](../../../../../../constraints/git-repository-by-content.yaml),** such as a bare clone.
+- **No file that a `.gitignore` in the workspace excludes.** Otherwise, the output of one build could push the work over the limit. The patch and the list of changed files leave them out too.
+- **No absolute link, link that leads out, device, socket, or pipe.** A Python environment has such links, for example.
+
+**The report** comes with the answer. It's the guest's word:
+
+| Field | Meaning |
+| --- | --- |
+| `repositories` | Up to 256 repositories inside. Each has its `path`, its `commit` if there is one, and `unpushed`, the number of commits that no branch of a remote in that clone has. The address of a remote isn't there, because it can hold a credential |
+| `ignored_files`, `left_out` | The number of files that a `.gitignore` excluded, and of links and other entries that can't go along |
+
+**The archive loses commits that nobody pushed,** and other branches and stashes. It has the files of the last state, and `unpushed` shows that there was more. To hand over commits, an agent can write patches to `/output`. [Later](#later), the guest makes a bundle for each repository.
+
+**A launch without a whole archive** ends like one without a whole patch. If the harness succeeded, the launch is `failed` with `workspace-files-too-large` or `workspace-files-missing`, and the answer is still in the result.
+
+**The content store has to grow for this.** Today it holds [512 MiB in all](../08-crosscutting-concepts.md#sources-of-truth), so two full archives, and then it refuses everything else too. The step that sends the archive also raises that limit, and deletes an archive with its launch (proposed).
+
+`UNPROVEN`: how long a guest takes to pack and send 256 MiB. The size of 53 MiB is the tree of afakt's repository at one commit, with 28,703 files and 357 MiB unpacked, after `zstd` at level 3 on a Linux host.
+
 ### Launch trees
+
+**A comparison starts from a commit, or from the state at the start of a launch.** A workspace without a repository only has the second kind. For its first launch, that state is nothing, and each file counts as added. For a later one, it's what the launch before it left.
 
 `workload diff --from` can show the changes of one launch, when a workspace serves more than one (proposed). Before each launch but the first, the worker requests the state of the files with `record_tree`, in the call that writes `/input` and `/context`. The guest stores it as trees and files in `launch-trees` on the workspace disk, outside the overlay, so that a suspend keeps it.
 
 - **The worker keeps the first tree of a launch,** so a repeated call can't change it.
-- **It isn't a copy of the repository.** It has trees and files, but neither commits nor refs. The workspace's own repository is still the only one in the guest.
-- **It's the guest's word.** Nothing that makes a commit uses it.
+- **It isn't a copy of the repository.** It has trees and files, but neither commits nor refs. If the workspace has a repository, that's still the only one that afakt knows in the guest.
+- **It's the guest's word.** Nothing that makes a commit uses it, and nothing outside the workload rests on it.
+
+**Without a repository** (proposed):
+
+- **`workload diff` compares with the start of the last launch,** and `--from` picks an earlier one. If the workload runs without an agent, it's the start of the workload.
+- **The tree has the same files as the archive,** so also those of the repositories inside. The guest lists the files and puts each into the index by itself. `git add -A` would only put in the commit ID of each repository. In a trial with Git 2.53.0, this gave the right list after a change, a new file, and a deletion.
+- **Git is only a tool inside the guest,** and nobody has to know about it. Its folder is outside `/workspace`. Hooks, `core.fsmonitor`, and all configuration from the workspace are off. In the same trial, the settings of a clone inside had a program for `core.fsmonitor` and one for a filter, and neither ran.
+- **What a person copies in isn't a change of the workload.** The guest adds only these paths to the tree. [The list of changed files](../../../../../../requirements/command-line-tool/workload-commands/changed-files.yaml) requires that.
+- **At the end of a workload,** the supervisor also stores this comparison, with the limit of a patch. If it's larger, only the comparison is missing. The archive has the files.
 
 ### At the end of a workload
 
-`afakt workload diff` on an `exited` workload shows the patch that the supervisor stored at the [end of the workload](../workloads/lifecycle.md#exit), and on a suspended workspace too (proposed).
+`afakt workload diff` on an `exited` workload shows the patch that the supervisor stored at the [end of the workload](../workloads/lifecycle.md#exit), and on a suspended workspace too (proposed). Without a repository, it shows the stored comparison with the start of the last launch.
 
-What becomes of the patch and the archive of `/output` belongs to the design for agents. Whatever makes a commit from it applies it to its own copy of the repository at the start commit, and checks it there. The host never applies it to the workspace's files.
+What becomes of the patch, the archive of the files, and the archive of `/output` belongs to the design for agents. Whatever makes a commit from it applies it to its own copy of the repository at the start commit, and checks it there. The host never applies it to the workspace's files.
 
 ## Open question
 
@@ -289,12 +390,15 @@ What becomes of the patch and the archive of `/output` belongs to the design for
 
 - **Submodules and Git's Large File Storage.** A hydration refuses a repository with either.
 - **A cache image for each repository,** such as for Bazel, read-only beside the workspace image.
-- **Other private repositories for the agent,** read-only, through the forge's read route.
+- **Other private repositories for the agent,** read-only, through the forge's read route. Only in a workspace with a repository, because the route never opens for the other kind.
+- **A Git bundle for each repository inside,** made in the guest, for commits that nobody pushed. A bundle only has objects and refs, so it has no hooks and no settings.
 
 ## Tests that have to pass
 
 - A build whose setup script changes a file that Git tracks publishes nothing.
-- The patch of an empty workspace lists each file that the work made, and works without Git in the guest's image.
+- The archive of a workspace without a repository has each file that the work made, and works without Git in the container's image. It has the changed files of two clones, and a search for `.git` finds nothing. The report has both clones with their commits.
+- After `git init` and a clone in such a workspace, `git.run` still answers `no-repository`, and the forge proxy still refuses each request for the token. A planted `.afakt/setup.sh` doesn't run at the next start.
+- The comparison of a second launch has what that launch changed, also in a clone, and nothing from the first launch.
 - A patch with checkpoint commits and with uncommitted changes has both, and leaves out a repository inside the workspace.
 - First contents of the home folder: a copy that somebody interrupts, followed by a second try. A resume that doesn't copy. The warning for files of another user.
 - A hydration that fails doesn't leave a disk that a later workload uses.

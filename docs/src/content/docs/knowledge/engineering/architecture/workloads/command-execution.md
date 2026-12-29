@@ -300,7 +300,7 @@ afakt workload fs read W /etc/os-release -c db
 
 ## Changes
 
-- **`afakt workload diff W`** compares the workspace with the commit that it started from. `--from REV` picks another commit. `--stat` and `--name-only` shorten the output.
+- **`afakt workload diff W`** compares the workspace with the commit that it started from. `--from REV` picks another commit. `--stat` and `--name-only` shorten the output. Without a repository, it compares with the [start of the last launch](../workspaces/contents.md#launch-trees) (proposed).
 - **`afakt workload diff W -c NAME`** compares the root filesystem of a container with its image, as `docker diff` does. A letter stands before each path: `A` for added, `C` for changed, and `D` for deleted.
 
 ## Terminals of the editor
