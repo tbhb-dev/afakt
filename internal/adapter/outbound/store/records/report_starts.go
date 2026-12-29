@@ -28,7 +28,7 @@ func (s Store) applyReport(
 		}
 	}
 
-	return nil
+	return s.loseAbsent(ctx, transaction, workerKey, report)
 }
 
 // markStarted keeps the first time that the worker gives for the start of a main

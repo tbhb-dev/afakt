@@ -17,6 +17,7 @@ go_library(
         "ends.go",
         "lifecycle.go",
         "llmprofiles.go",
+        "lost.go",
         "migrations.go",
         "objects.go",
         "outcomes.go",

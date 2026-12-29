@@ -16,6 +16,7 @@ go_library(
         "ends.go",
         "id.go",
         "llmprofile.go",
+        "lost.go",
         "migrate.go",
         "output.go",
         "output_read.go",

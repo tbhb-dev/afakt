@@ -98,6 +98,8 @@ afakt corrects these faults itself, or they're over after a while. Nobody has to
 
 ## Without effect until a later part
 
+[A worker no longer has a start that it claimed](../../faults/workload-start-lost.md): no worker claims a start yet. Once one does, this loses someone's work, and the choice of an alarm comes with that change.
+
 [NATS can't keep the stream for external events](../../faults/event-stream-unavailable.md): afakt doesn't publish to this stream yet, so nobody loses anything. When the webhook receiver publishes to it, the fault needs an alarm, because afakt would then lose GitHub's events and nobody would notice.
 
 [NATS can't keep the store for workload content](../../faults/content-store-unavailable.md). Workloads don't use the bucket yet.
