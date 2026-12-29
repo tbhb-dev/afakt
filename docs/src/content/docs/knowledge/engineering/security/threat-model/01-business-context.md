@@ -6,7 +6,7 @@ sidebar:
 description: What local workloads are for, who uses them, the data they handle, and the risks accepted.
 tags: [afakt, security, threat-model, maestro]
 status: draft
-updated: "2026-12-26"
+updated: "2026-12-28"
 ---
 
 # Phase 1: Business context
@@ -42,7 +42,7 @@ This phase follows MAESTRO's business context analysis (playbook 06, phase 1).
 ## Risk appetite
 
 - **Accepted:** code in a guest can do anything inside that guest, including becoming root.
-- **Accepted:** other processes of the user's own account can control the user's workloads. They already have the user's rights.
+- **Accepted:** the model trusts every account on the user's computers ([A1](../assumptions/trusted-computers.md)). For example, the user's other programs can control the workloads. They have the same rights.
 - **Accepted:** a workload can send anything that it can read to any public address ([R8](../threats/data-sent-out-by-a-guest.md)). That includes a copied repository.
 - **Accepted:** the server doesn't search the provider's answers for the credential ([A7](../assumptions/provider-keeps-the-credential.md)).
 

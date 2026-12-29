@@ -17,6 +17,7 @@ import (
 	"go.tbhb.dev/afakt/internal/app/update"
 	"go.tbhb.dev/afakt/internal/driver/programs"
 	"go.tbhb.dev/afakt/internal/driver/programs/host"
+	services "go.tbhb.dev/afakt/internal/driver/service/host"
 )
 
 // Source says where releases come from. Without a List it's the published one,
@@ -60,6 +61,7 @@ func New(
 		},
 		Bundles:  bundlefetch.Fetcher{Transport: source.Transport},
 		Verifier: verifier, Installation: inst, State: inst.Record(), Notices: notices,
+		Schedule: installation.Schedule{Installation: inst, Services: services.New()},
 		Platform: host.Driver{}.Platform(), Path: path, Now: time.Now,
 		Limit: limit,
 	}, nil

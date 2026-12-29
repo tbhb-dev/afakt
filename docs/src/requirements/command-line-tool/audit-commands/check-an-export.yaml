@@ -10,7 +10,7 @@ x-afakt-ears:
 x-afakt-reason: A server that somebody controls would say that all is well.
 x-afakt-relations:
   derived-from:
-    - ../../../content/docs/knowledge/engineering/security/threats/control-from-another-account.md
+    - ../../../content/docs/knowledge/engineering/security/threats/host-process-takeover.md
 x-afakt-verification:
   other-computer:
     method: test

@@ -28,7 +28,6 @@ x-afakt-relations:
     - ../../../../../../requirements/server/spending-limits.yaml
     - ../../../../../../requirements/server/stop-model-streams.yaml
     - ../../security/controls/credential-in-the-server.md
-    - ../../security/controls/private-model-socket.md
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->

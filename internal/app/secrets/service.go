@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/domain/secret"
+	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/support/idbytes"
 )
 
@@ -32,8 +33,6 @@ var (
 	ErrNotAllowed = errors.New("not-allowed")
 	// ErrUnusable means that the secret's state rules out its value.
 	ErrUnusable = errors.New("secret-unusable")
-	// ErrNoImageToken means that no checked secret can read afakt's private image.
-	ErrNoImageToken = errors.New("image-token-missing")
 )
 
 // Service is the only part of the server that reaches secret values. It makes one
@@ -171,7 +170,7 @@ func (s *Service) GrantForProfile(ctx context.Context, secretID string) (Grant, 
 
 // GrantImagePull grants one pull of afakt's private image using the project's
 // newest packages token that isn't deleted, unchecked or past an exact expiry;
-// if that one isn't ready, it returns ErrNoImageToken. Check the local user first.
+// if that one isn't ready, it returns [workload.ErrNoImageToken]. Check the local user first.
 func (s *Service) GrantImagePull(ctx context.Context, projectID string) (Grant, error) {
 	done, err := s.wait(ctx)
 	if err != nil {
@@ -195,7 +194,7 @@ func (s *Service) GrantImagePull(ctx context.Context, projectID string) (Grant, 
 		return imageTokenExcluded(record, projectID, now)
 	})
 	if len(tokens) == 0 {
-		return Grant{}, ErrNoImageToken
+		return Grant{}, workload.ErrNoImageToken
 	}
 
 	// SQLite's times have milliseconds, so two records can have the same one.
@@ -204,13 +203,13 @@ func (s *Service) GrantImagePull(ctx context.Context, projectID string) (Grant, 
 	})
 	if newest.State != secret.Ready {
 		// An older token could be one that a person meant to replace.
-		return Grant{}, ErrNoImageToken
+		return Grant{}, workload.ErrNoImageToken
 	}
 
 	grant, err := s.grantHeld(ctx, newest, secret.ImageRegistry, secret.ImagePull, "")
 	if errors.Is(err, secret.ErrSecretNotFound) {
 		// An older token could be one that a person meant to replace.
-		return Grant{}, ErrNoImageToken
+		return Grant{}, workload.ErrNoImageToken
 	}
 
 	return grant, err

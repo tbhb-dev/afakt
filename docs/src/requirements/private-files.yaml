@@ -10,7 +10,7 @@ x-afakt-ears:
 x-afakt-reason: The files include the key that controls the workload, and whatever its programs wrote.
 x-afakt-relations:
   derived-from:
-    - "../content/docs/knowledge/engineering/security/threats/control-from-another-account.md"
+    - "../needs/unattended-without-risk.yaml"
 x-afakt-verification:
   another-account:
     method: test

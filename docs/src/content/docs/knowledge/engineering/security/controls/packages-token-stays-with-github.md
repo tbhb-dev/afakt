@@ -6,7 +6,7 @@ sidebar:
 description: "The server sends the GitHub packages token only to GitHub, and refuses one that can do more than read packages."
 tags: [afakt, security, controls]
 status: draft
-updated: "2026-12-26"
+updated: "2026-12-28"
 x-afakt-id: 01maq2x1j5f7jaacjxbj4jkata
 x-afakt-label: C16
 x-afakt-tested: automated
@@ -47,11 +47,6 @@ x-afakt-requirements:
         shows: stand-in
       - test: internal/adapter/outbound/vmimage/private_test.go#TestPrivateFailure
         shows: stand-in
-  - id: own-user
-    text: Another account on the computer can't start a download.
-    evidence:
-      - test: internal/adapter/inbound/httpapi/imagepulls_test.go#TestImagePullRefusesOthers
-        shows: stand-in
 ---
 
 # Packages token goes only to GitHub (C16)
@@ -80,7 +75,6 @@ The audit log has an entry for each use, which the server writes before the down
 | During a download, the token goes only to the registry's own address, over HTTPS. | `TestSignInStaysHome` |
 | The check of a new token doesn't follow a redirect. | `TestCheck` |
 | The token isn't in the server's answers or its log. | `TestImagePull`, `TestPrivateFailure` |
-| Another account on the computer can't start a download. | `TestImagePullRefusesOthers` |
 
 ## Limits
 

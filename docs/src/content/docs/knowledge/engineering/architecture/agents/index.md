@@ -114,7 +114,7 @@ The design describes these records. This change brings the drafts for the agent 
 - **Requirement of the workload.** It's [read-only run files](../../../../../../requirements/workload/run-files-read-only.yaml).
 - **Requirement of the supervisor.** It's [launch token outside the guest](../../../../../../requirements/supervisor/launch-token-outside-guest.yaml).
 - **Rules.** The rule `go-boundaries-016` in [Go boundaries](../../../../../../rules/engineering/go/boundaries.yaml) keeps agent packages out of workload packages.
-- **Threats.** They're [agent runs through Temporal](../../security/threats/agent-runs-through-temporal.md) and [model credential misused](../../security/threats/model-credential-misuse.md).
+- **Threats.** The one here is [model credential misused](../../security/threats/model-credential-misuse.md). Whoever can connect to Temporal can also start agents, so [that service has to be one the user trusts](../../security/boundaries/server-and-workers-to-temporal.md).
 
 It doesn't need these kinds of new records:
 

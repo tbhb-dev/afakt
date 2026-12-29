@@ -180,7 +180,7 @@ var secretProblems = []struct {
 		"others' write permission with chmod go-w, and start the server again"},
 	{secret.ErrSecretStoreUnavailable, unavailable, storeDown, "the store " +
 		"failed, see the server's log"},
-	{secrets.ErrNoImageToken, unprocessable, "image-token-missing", "The server has no usable " +
+	{workload.ErrNoImageToken, unprocessable, "image-token-missing", "The server has no usable " +
 		"checked token. As tbhb-agent, create a classic GitHub token with only read:packages " +
 		"and an end date. Store it as afakt-secret-create(1) describes, using a new name if " +
 		"the previous record still exists."},

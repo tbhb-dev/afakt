@@ -17,3 +17,7 @@ x-afakt-verification:
     method: test
     level: part
     shows: Agents in two projects ask a question each. One list shows both, without the ones that already have an answer. Each has its recommendation and the work items that wait for it.
+  changed-subject:
+    method: test
+    level: part
+    shows: A launch ends with a question about an item. The operator changes the item instead of answering. The question leaves the list, and the item no longer waits for it.
