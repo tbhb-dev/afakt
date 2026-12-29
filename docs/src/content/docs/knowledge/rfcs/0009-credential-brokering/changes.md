@@ -1,0 +1,70 @@
+---
+type: RFC Page
+title: Dropped, replaced, and later
+description: Each part of today's design that this changes, the work left out, and the pages, requirements, and terms to update after approval.
+x-afakt-id: 01mb1eqqxdep3vfvph2eta8546
+generated:
+  by: claude-code/claude-sonnet-5-6
+  at: "2026-12-29T17:55:00Z"
+x-afakt-relations: {part-of: [index.md]}
+tags: [workloads, secrets]
+sidebar: {label: Changes, order: 5}
+---
+
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright Tony Burns -->
+
+# Dropped, replaced, and later
+
+afakt doesn't keep an old way beside the new one. One change does the whole replacement.
+
+## Today's design
+
+| Part | Where | Fate |
+| --- | --- | --- |
+| The forge proxy or forge broker | [Network credentials](../../engineering/architecture/workloads/network-credentials.md#git), [building blocks](../../engineering/architecture/05-building-block-view.md), [context](../../engineering/architecture/03-context-and-scope.md), `workspace.dsl`, [workspaces](../../engineering/architecture/workspaces/contents.md) | **Replaced by** the one proxy |
+| The decision that the forge token stays in the forge broker | [Architecture decisions](../../engineering/architecture/09-architecture-decisions.md) | **Replaced by:** tokens stay in the server |
+| The route that opens only during a fetch that afakt starts | Network credentials, [workspace trust](../../engineering/architecture/workspaces/trust.md#reading-from-the-forge), [VM control API](../../engineering/architecture/workloads/vm-control-api.md) | **Replaced by** an entry for as long as the virtual machine runs. `workspace.hydrate` no longer closes anything |
+| `403` for everything else on the forge's host | Network credentials | **Replaced by** passing the request on without a credential |
+| At other times, the forge's host is an ordinary site | Network credentials | **Replaced by** decrypting it whenever the instance has an entry for it |
+| Forges are never part of brokering for other services | Network credentials, section on other services | **Dropped.** One proxy covers them. An agent doesn't get a credential this way either |
+| The placeholder in a variable such as `NPM_TOKEN` | The same section | **Dropped.** A matching request gets the credential whatever it sent |
+| The secret comes from the launch's record | The same section | **Replaced by** the instance's entries |
+| A rule with `inject` has to allow it | The same section, [network policies](../../engineering/architecture/workloads/network-policies.md) | **Replaced by** the entry. A policy can only forbid |
+| A private image on `ghcr.io` in a build inside a workload | The same section | **Later.** Such a registry trades a password for a short-lived token at another address, which entries don't do yet |
+| The certificate authority covers the workload's forge, and names with a placeholder | [Certificates](../../engineering/architecture/workloads/network-credentials.md#certificates-for-the-proxy) | **Replaced by** the hosts of the entries |
+| A repository on the host's disk, which the host serves without a token | Section on Git | **Later,** with volumes. It doesn't need a credential, so it isn't brokering |
+| The open question of who adds the forge's token | Network credentials, [identity](../../engineering/architecture/workloads/identity.md) | **Replaced by** [the server](proxy.md#who-adds-the-credential) |
+| The audit action `forge.fetch` | [Actions](../../engineering/architecture/audit/actions.md) | **Replaced by** the grant |
+| The gateway believes the workload's ID in a header | Network credentials | **Replaced by** [a key for each boot](security.md#the-link-to-the-server) |
+| [`repository-from-the-record`](../../../../../requirements/server/repository-from-the-record.yaml) | Requirements | **Replaced.** The server still decides only by its own record. Its reason and its case `clone-inside` speak of the forge's read route. They then say that a repository outside the record doesn't get a token |
+
+The server's pushes after a run don't change.
+
+## Work left out
+
+| What | When | Reason |
+| --- | --- | --- |
+| Pushing | Later | The server pushes after a run and checks the patch first. A brokered push would skip that |
+| Git over SSH | No | The operator decided on HTTPS, and SSH needs another proxy |
+| Git Large File Storage | Later | It needs one more path, `POST /OWNER/REPO.git/info/lfs/objects/batch`, and its files come from another host. The [answer](https://github.com/git-lfs/git-lfs/blob/70ab27b7190ed1ff46675cee08bcac90390f5072/docs/api/batch.md) gives the program that address. It can also give headers, which may have a short-lived credential. That needs its own review |
+| Submodules in other repositories | Later | A `git` volume makes an entry only for its own repository. A person can write one for each other repository |
+| Protocols other than HTTP | No | Each one needs a parser of its own |
+| Secrets as files or variables | No | The operator decided that secrets stay outside the virtual machine |
+| Wildcards in hosts | Later | Nobody has needed one |
+| HTTP/2 to a brokered host | Later | The first version reads one protocol |
+| Private addresses | Later | They wait for the filter for addresses, which lets a person allow one |
+| Registries that trade a password for a token | Later | Each one needs a handler |
+| Matching a query, a header, or a body | No | Such rules are easy to get wrong |
+
+## After approval
+
+| Area | Updates |
+| --- | --- |
+| Workload architecture | `network-credentials.md` and its diagram, `network-policies.md`, `network-egress.md`, `identity.md`, `container-images.md`, `vm-control-api.md`, `model.md`, and the spec pages `fields.md`, `rules.md`, `volumes.md`, and `templates.md` |
+| Other architecture | The workspace pages `index.md`, `contents.md`, and `trust.md`, the arc42 pages 03, 05, 06, and 09, `workspace.dsl` with its generated files, `audit/record.md`, `audit/actions.md`, and the secrets pages `index.md`, `types.md`, `providers.md`, `access.md`, and `rotation.md` |
+| Security | The guarantee [No credentials](../../engineering/security/guarantees/no-credentials.md), the control [One kind of request from the guest](../../engineering/security/controls/one-kind-of-guest-request.md), a new threat for misused brokered credentials with its controls, and the [supervisor-to-server boundary](../../engineering/security/boundaries/supervisor-to-server.md) |
+| Requirements | `repository-from-the-record.yaml`, and new ones. Each row of the [security table](security.md#attempts-by-a-hostile-guest) and the audit record of each grant need one |
+| Terms | A new one for a brokered credential, and `workload-certificate-authority.md` and `model-endpoint.md` |
+| Manual | The pages for the new secret types, the spec, `git` volumes, and errors |
+| RFC-0008 | A row for `credentials` in its table of the effect of a change |
