@@ -16,15 +16,19 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/temporalserver"
 )
 
+// buildName is the version that TestStartNamesBuild expects, because a start of
+// Temporal sets the worker name of the whole process.
+const buildName = "v1.2.3"
+
 // LastPoll counts only the poller with the identity, keeps its last time after
 // it has stopped, and fails while Temporal is away.
-//
-//nolint:paralleltest // Start sets the process's worker name, which TestStartNamesBuild reads.
 func TestLastPoll(t *testing.T) {
+	t.Parallel()
+
 	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	defer cancel()
 
-	run, err := temporalserver.Open(ctx, "", "", "test", "", slog.New(slog.DiscardHandler))
+	run, err := temporalserver.Open(ctx, "", "", buildName, "", slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
 	}

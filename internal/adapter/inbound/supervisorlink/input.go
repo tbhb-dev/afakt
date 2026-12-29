@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/domain/worker"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
@@ -72,14 +73,30 @@ func (t *inputTransfers) ServeHTTP(writer http.ResponseWriter, request *http.Req
 		return
 	}
 
+	err := t.transfer(ctx, writer, claim)
+
+	switch {
+	case err == nil:
+	// The worker knows the size, so it can't take a part for the whole.
+	case errors.Is(err, errBrokeOff):
+		t.log.DebugContext(ctx, "no whole input for a worker", "start", claim.StartID,
+			"error", err)
+	default:
+		refuseInput(ctx, t.log.With("start", claim.StartID), writer, claim.WorkerID, err)
+	}
+}
+
+// transfer reads the input, and sends it with its size and digest in front. An
+// error that isn't [errBrokeOff] comes before the first byte of the answer.
+func (t *inputTransfers) transfer(
+	ctx context.Context, writer http.ResponseWriter, claim worker.Claim,
+) error {
 	input, err := t.inputs.ReadInput(ctx, workload.InputRequest{
 		StartID: claim.StartID, WorkerID: claim.WorkerID,
 		Run: claim.Run, Reservation: claim.Reservation,
 	})
 	if err != nil {
-		refuseInput(ctx, t.log.With("start", claim.StartID), writer, claim.WorkerID, err)
-
-		return
+		return err
 	}
 
 	header := writer.Header()
@@ -89,13 +106,7 @@ func (t *inputTransfers) ServeHTTP(writer http.ResponseWriter, request *http.Req
 	header.Set("Content-Length", strconv.Itoa(len(input.Data)))
 	header.Set("Afakt-Content-Digest", input.Digest)
 
-	// The worker knows the size, so it can't take a part for the whole.
-	err = send(ctx, writer, bytes.NewReader(input.Data))
-	// ast-grep-ignore: fault-handling-002 -- The worker knows the size, and sees a part.
-	if err != nil {
-		t.log.DebugContext(ctx, "no whole input for a worker", "start", claim.StartID,
-			"error", err)
-	}
+	return send(ctx, writer, bytes.NewReader(input.Data))
 }
 
 func refuseInput(

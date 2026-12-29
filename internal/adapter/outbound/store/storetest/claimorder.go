@@ -20,7 +20,7 @@ type booking struct {
 	number int
 	// receipts has the receipt of each claimed reservation, without its stop, and
 	// holders the worker that may boot it.
-	receipts map[int]worker.Receipt
+	receipts map[uint64]worker.Receipt
 	holders  map[string]bool
 }
 
@@ -104,7 +104,7 @@ func (m *claimModel) send(
 
 	receipt := answer.Receipt
 	receipt.Stopped = false
-	number := int(claim.Reservation) //nolint:gosec // A test's small number.
+	number := claim.Reservation
 
 	if known, claimed := one.receipts[number]; claimed && known != receipt {
 		run.Fatalf("the receipt changed from %+v to %+v", known, receipt)
@@ -177,7 +177,7 @@ func checkAnyClaimOrder(t *testing.T, fixture reservations) {
 		for range 2 {
 			model.starts = append(model.starts, &booking{
 				start: fixture.start(run.Context(), t), number: 0,
-				receipts: map[int]worker.Receipt{}, holders: map[string]bool{},
+				receipts: map[uint64]worker.Receipt{}, holders: map[string]bool{},
 			})
 		}
 

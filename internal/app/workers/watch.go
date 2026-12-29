@@ -139,27 +139,28 @@ func (w *Watcher) run(ctx context.Context, log *slog.Logger) {
 	said := ""
 
 	for ctx.Err() == nil {
-		outcome := ""
-
 		err := w.Look(ctx, time.Now())
-		if err != nil {
-			outcome = err.Error()
-		}
-
-		// One line for each new failure, and none for the end of the server.
-		if outcome != said && ctx.Err() == nil {
-			said = outcome
-
-			// ast-grep-ignore: fault-handling-002 -- The next look tries again. See fault worker-silent.
-			if err != nil {
-				log.WarnContext(ctx, "couldn't look for silent reservations, and tries again",
-					"error", err)
-			}
-		}
+		said = note(ctx, log, said, err)
 
 		select {
 		case <-ctx.Done():
 		case <-ticker.C:
 		}
 	}
+}
+
+// note logs one line for each new failure, and none for the end of the server.
+// It returns what the last look said.
+func note(ctx context.Context, log *slog.Logger, said string, err error) string {
+	switch {
+	case ctx.Err() != nil:
+		return said
+	case err == nil:
+		return ""
+	case err.Error() != said:
+		log.WarnContext(ctx, "couldn't look for silent reservations, and tries again",
+			"error", err)
+	}
+
+	return err.Error()
 }
