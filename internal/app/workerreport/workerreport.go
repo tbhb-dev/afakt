@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package workerreport gets the identity for one run of a worker.
+// Package workerreport registers a named worker at startup.
 package workerreport
 
 import (
 	"context"
+	"errors"
 	"log/slog"
+	"strings"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/domain/worker"
 	"go.tbhb.dev/afakt/internal/support/faults"
 )
 
@@ -61,4 +64,36 @@ func Acquire(ctx context.Context, log *slog.Logger, open Open) *Identity {
 	}
 
 	return identity
+}
+
+// Startup describes the worker that has started polling for launches.
+type Startup struct {
+	Name, Version, Platform string
+	Post                    func(context.Context, worker.Report) error
+}
+
+// Send reports once per run. A failed report doesn't stop launches.
+func (s Startup) Send(ctx context.Context, log *slog.Logger, identity *Identity) {
+	var report worker.Report
+
+	report.ID, report.Run, report.Sequence = identity.ID, identity.Run, 1
+	report.Name, report.Version = s.Name, s.Version
+	report.OS, report.Architecture, _ = strings.Cut(s.Platform, "_")
+
+	switch {
+	case report.OS == "darwin":
+		report.OS, report.Hypervisor = "macos", "vz"
+	case s.Platform == "linux_amd64":
+		report.Hypervisor = "cloud-hypervisor"
+	}
+
+	err := s.Post(ctx, report)
+	switch {
+	case err == nil:
+		log.InfoContext(ctx, "server acknowledged worker report")
+	case errors.Is(err, worker.ErrNameInUse):
+		log.WarnContext(ctx, "another worker has this name. Restart with a different --name")
+	default:
+		log.WarnContext(ctx, "worker report failed", "error", err)
+	}
 }

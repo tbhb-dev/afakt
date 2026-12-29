@@ -20,6 +20,7 @@ import (
 	"time"
 	"unicode"
 
+	"go.tbhb.dev/afakt/internal/domain/worker"
 	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/driver/sockets"
 	"go.tbhb.dev/afakt/internal/support/errs"
@@ -90,7 +91,15 @@ func (c *Client) do(ctx context.Context, ask call, answer any) error {
 	status, raw, err := c.send(limited, ask)
 	if err == nil {
 		// The request's own limit can be nearly over by now.
-		return c.decode(ctx, ask.path, status, raw, answer)
+		err = c.decode(ctx, ask.path, status, raw, answer)
+		if ask.path == reportsPath && status == http.StatusConflict {
+			problem, ok := errors.AsType[*errs.CodeError](err)
+			if ok && problem.Code == "name-in-use" {
+				return worker.ErrNameInUse
+			}
+		}
+
+		return err
 	}
 
 	if limited.Err() != nil {
