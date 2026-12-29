@@ -19,6 +19,7 @@ const catalogs = [
   { path: "knowledge/engineering/requirements/", things: "requirements", word: "delete", filter: ["from", "Need"] },
   { path: "knowledge/engineering/rules/", things: "rules", word: "secret", filter: ["level", "should"] },
   { path: "knowledge/design/rules/", things: "rules", word: "flag", filter: ["verification", "program"] },
+  { path: "knowledge/engineering/schemas/", things: "schemas", word: "exec", filter: ["api", "guest"] },
 ]
 
 const server = await preview({ build: { outDir: "dist" }, preview: { port: 0, host: "127.0.0.1" } })

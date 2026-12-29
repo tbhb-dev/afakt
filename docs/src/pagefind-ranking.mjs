@@ -14,6 +14,8 @@ const FACTORS = {
   // These two lists repeat the sentences of the requirements.
   "/knowledge/engineering/constraints/": 0.5,
   "/knowledge/product/needs/": 0.5,
+  // The source of a schema repeats a name such as "exec" many times over, which would put it before the pages about it.
+  "/knowledge/engineering/schemas/": 0.1,
 }
 
 // The search box loads pagefind.js and shows the results in the order that it returns.
