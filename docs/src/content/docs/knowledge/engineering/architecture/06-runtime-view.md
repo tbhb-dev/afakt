@@ -138,6 +138,13 @@ A named worker also keeps the workloads that come from the server, in folders of
 2. It reads each of these folders: the lock first, then the records. A folder or a record that it can't read, or that contradicts another, is no evidence. The report then says that its list isn't complete, and the worker isn't ready, with `WorkloadFoldersUnread`.
 3. It sends an entry for each start, until the server has had its last word and the virtual machine is gone. A virtual machine that isn't proven gone takes the worker's slot.
 
+The supervisor of such a workload records what happens to its command, each record before the step that it allows:
+
+1. The provider writes the start and its reservation before anything boots there.
+2. Right before `container.create`, the supervisor writes a marker with the start, the reservation, the attempt, and the identity of this boot. Without the marker on the disk, nothing gets created. It says that a command may have run, and never that one has.
+3. At the first successful answer to `container.start`, or at `container.exited` if that comes first, it takes the start time from the host's clock. It writes that once, and tries again after a failure.
+4. The exit status and the end time follow the start time onto the disk, once the main process has exited. The guest's own times don't count anywhere.
+
 Slow work on the folders, such as deleting the boot files of a dead supervisor, starts after the first report. `--local` commands refuse these workloads. The folders of local ones are none of the worker's business, apart from their locks of its slot.
 
 The design goes further:

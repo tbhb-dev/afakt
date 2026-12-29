@@ -11,16 +11,21 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"time"
 
 	"go.tbhb.dev/afakt/internal/support/atomicfile"
 )
 
 // The records of a start from the server, in its workload's folder. They're the
-// host's: no guest can reach the folder.
+// host's: no guest can reach the folder. Each one is written after the ones above
+// it here, and only once.
 const (
-	bootRecord   = "spec"   // The boot record, which every workload has.
-	startRecord  = "start"  // The start that the folder is for.
-	answerRecord = "answer" // The server's last word about the start.
+	bootRecord     = "spec"     // The boot record, which every workload has.
+	startRecord    = "start"    // The start that the folder is for.
+	markerRecord   = "marker"   // A command may have run.
+	startedRecord  = "started"  // When the main process started.
+	finishedRecord = "finished" // How and when it ended.
+	answerRecord   = "answer"   // The server's last word about the start.
 )
 
 var errTrailing = errors.New("it has more than one record")
@@ -33,6 +38,29 @@ type ManagedStart struct {
 }
 
 func (s ManagedStart) valid() bool { return s.Start != "" && s.Reservation > 0 && s.Attempt > 0 }
+
+// marked names one boot of a start. A marker has this.
+type marked struct {
+	ManagedStart
+
+	Boot string `json:"boot"`
+}
+
+// startTime is the time of the start by the host's clock.
+type startTime struct {
+	marked
+
+	At time.Time `json:"at"`
+}
+
+// exitRecord is the exit status of the main process, and the time by the host's
+// clock.
+type exitRecord struct {
+	marked
+
+	Code int       `json:"code"`
+	At   time.Time `json:"at"`
+}
 
 // answered is what the server said last about a start.
 type answered struct {

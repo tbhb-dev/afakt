@@ -54,6 +54,17 @@ type Config struct {
 	// OnAttach, if set, makes the main process wait for the first Attach. It
 	// then starts only if OnAttach returns true.
 	OnAttach func() bool
+	// Creating, if set, runs right before the container is created, which is the
+	// last moment before a command may run. After an error, nothing gets created.
+	//
+	//exhaustruct:optional
+	Creating func() error
+	// Ran, if set, runs when the guest has answered the start of the main
+	// process, and when that process has exited, whichever comes first. It runs
+	// each time, mustn't block, or call Close.
+	//
+	//exhaustruct:optional
+	Ran func()
 	// Exited gets the main process's exit code, once. It can come before Start
 	// returns. It mustn't block, or call Close.
 	Exited func(code int)
@@ -195,7 +206,7 @@ func (g *Guest) start(ctx context.Context) error {
 		return fmt.Errorf("the guest's clock isn't set: %w", err)
 	}
 
-	err = g.call(boot, "container.create", g.config.Create)
+	err = g.create(boot)
 	if err == nil && g.config.OnAttach == nil {
 		//nolint:exhaustruct_v5 // only the name, so its output goes nowhere
 		err = g.call(
@@ -203,6 +214,9 @@ func (g *Guest) start(ctx context.Context) error {
 			"container.start",
 			guestv1.ContainerStartParams{Name: g.config.Create.Name},
 		)
+		if err == nil {
+			g.ran()
+		}
 	}
 
 	if err != nil {
@@ -212,34 +226,22 @@ func (g *Guest) start(ctx context.Context) error {
 	return nil
 }
 
-// containerError replaces guest reasons that people shouldn't see raw.
-func containerError(err error) error {
-	answer, ok := errors.AsType[*guestconn.GuestError](err)
-	if ok && answer.Data.Reason == "streams_unsupported" {
-		return errImageTooOld
+// create makes the container, once Creating allows it.
+func (g *Guest) create(ctx context.Context) error {
+	if g.config.Creating != nil {
+		err := g.config.Creating()
+		if err != nil {
+			return fmt.Errorf("no container without its record: %w", err)
+		}
 	}
 
-	return networkError(err)
+	return g.call(ctx, "container.create", g.config.Create)
 }
 
-// networkError says in afakt's own words which part of the guest's network
-// failed. The guest's text stays out, because it can have paths and output of
-// commands. Any other error stays as it is.
-func networkError(err error) error {
-	parts := map[string]string{
-		"network_names":    "the guest refused the names that programs may look up",
-		"network_dns":      "the guest's name server did not start",
-		"network_resolver": "the guest couldn't write its resolv.conf",
-		"network_capture":  "the guest can't capture the connections of programs",
-		"network_setup":    "the guest gave no known reason",
+func (g *Guest) ran() {
+	if g.config.Ran != nil {
+		g.config.Ran()
 	}
-
-	answer, ok := errors.AsType[*guestconn.GuestError](err)
-	if ok && parts[answer.Data.Reason] != "" {
-		return fmt.Errorf("%w: %s", errNetwork, parts[answer.Data.Reason])
-	}
-
-	return err
 }
 
 // signIn waits for the first result of the sign-in, and returns its error.
@@ -360,6 +362,7 @@ func (g *Guest) call(ctx context.Context, name string, params any) error {
 
 // exited hears how the main process ended. Only a lost one has no code.
 func (g *Guest) exited(params guestv1.ContainerExitedParams) {
+	g.ran()
 	g.main.settle(exited, nil) // It can come before the answer to the start.
 
 	if params.Code == nil {

@@ -25,13 +25,14 @@ var (
 	errKind = errors.New(
 		"its boot record says it's the other kind, local or from the server",
 	)
-	errStartKind    = errors.New("only a workload from the server has a start, and it needs one")
-	errNoStart      = errors.New("it has no record of its start")
-	errBadStart     = errors.New("its records don't name one start")
-	errNoLock       = errors.New("it has no lock")
-	errNoBootRecord = errors.New("its boot record is gone, and no process holds its lock")
-	errNotAFolder   = errors.New("it's neither a folder nor a file")
-	errOtherStart   = errors.New("the folder holds another start")
+	errStartKind     = errors.New("only a workload from the server has a start, and it needs one")
+	errNoStart       = errors.New("it has no record of its start")
+	errBadStart      = errors.New("its records don't name one start")
+	errNoLock        = errors.New("it has no lock")
+	errNoBootRecord  = errors.New("its boot record is gone, and no process holds its lock")
+	errContradiction = errors.New("it contradicts the other records")
+	errNotAFolder    = errors.New("it's neither a folder nor a file")
+	errOtherStart    = errors.New("the folder holds another start")
 )
 
 // RunStart is [Provider.Run] for the workload of a start from the server, in the
@@ -124,6 +125,13 @@ func (p Provider) look(ctx context.Context, dir string) (worker.Folder, error) {
 	// The lock comes first: once nobody holds it, no supervisor writes anymore.
 	held, lockErr := isHeld(dir)
 
+	// Then the supervisor's records, the last one first, so that none is read
+	// without the ones that it follows.
+	boot, err := readBootRecords(dir)
+	if err != nil {
+		return folder, err
+	}
+
 	var start ManagedStart
 
 	found, err := readRecord(dir, startRecord, &start)
@@ -142,6 +150,11 @@ func (p Provider) look(ctx context.Context, dir string) (worker.Folder, error) {
 	folder.StartID, folder.Reservation, folder.Held = start.Start, start.Reservation, held
 
 	folder.WorkloadID, err = p.kind(dir, held)
+	if err != nil {
+		return folder, err
+	}
+
+	err = boot.fill(&folder, start)
 	if err != nil {
 		return folder, err
 	}
@@ -195,6 +208,67 @@ func (p Provider) kind(dir string, held bool) (string, error) {
 	}
 
 	return workloadID, nil
+}
+
+// bootRecords are the records that a supervisor writes.
+type bootRecords struct {
+	dir                      string
+	finished                 exitRecord
+	started                  startTime
+	marker                   marked
+	hasEnd, hasStart, marked bool
+}
+
+func readBootRecords(dir string) (bootRecords, error) {
+	var (
+		records               bootRecords
+		endErr, startErr, err error
+	)
+
+	records.dir = dir
+	records.hasEnd, endErr = readRecord(dir, finishedRecord, &records.finished)
+	records.hasStart, startErr = readRecord(dir, startedRecord, &records.started)
+	records.marked, err = readRecord(dir, markerRecord, &records.marker)
+
+	return records, errors.Join(endErr, startErr, err)
+}
+
+// fill adds what the records say about the start to folder. It refuses records
+// that contradict each other, such as an exit of another boot.
+func (b bootRecords) fill(folder *worker.Folder, start ManagedStart) error {
+	wrong := func(name string) error {
+		return fmt.Errorf("record %s: %w", filepath.Join(b.dir, name), errContradiction)
+	}
+
+	switch {
+	case b.marked && (b.marker.ManagedStart != start || b.marker.Boot == ""):
+		return wrong(markerRecord)
+	case b.marked && folder.WorkloadID == "":
+		return errNoBootRecord // It's there before any supervisor.
+	case b.hasStart && (!b.marked || b.started.marked != b.marker || b.started.At.IsZero()):
+		return wrong(startedRecord)
+	case b.hasEnd && !b.endsStart():
+		return wrong(finishedRecord)
+	}
+
+	folder.Marker = b.marked
+	if b.hasStart {
+		folder.StartedAt = b.started.At
+	}
+
+	if b.hasEnd {
+		folder.ExitCode, folder.FinishedAt = &b.finished.Code, b.finished.At
+	}
+
+	return nil
+}
+
+// endsStart says whether the exit is one of the boot that started.
+func (b bootRecords) endsStart() bool {
+	const highest = 255 // The highest exit status.
+
+	return b.hasStart && b.finished.marked == b.marker && !b.finished.At.IsZero() &&
+		b.finished.Code >= 0 && b.finished.Code <= highest
 }
 
 func readAnswer(dir string, start ManagedStart) (string, error) {

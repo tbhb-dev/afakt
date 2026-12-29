@@ -227,7 +227,7 @@ An option takes precedence over its variable, and a variable takes precedence ov
 
 A named worker keeps these files beside its workloads, in `$HOME/Library/Application Support/dev.afakt/state` on a Mac. On Linux, they're in `$HOME/.local/share/afakt/local`, or in `$XDG_DATA_HOME/afakt/local` if you set that variable. If you choose a folder for assets with `AFAKT_STORAGE_ASSETS` or `storage.assets`, look in `local` under that folder.
 
-The folders of [workloads from the server](afakt-workload.1.md#workloads-from-the-server) are beside that one, in `managed`. Each has the records of its start, which the worker and the workload's supervisor write. A virtual machine counts as gone once no process holds the folder's lock and the supervisor's process has ended. The worker or the supervisor also has to delete the files of its boot.
+The folders of [workloads from the server](afakt-workload.1.md#workloads-from-the-server) are beside that one, in `managed`. Each has the records of its start, which the worker and the workload's supervisor write. From them, the worker knows if a command may have run, and since when. A virtual machine counts as gone once no process holds the folder's lock and the supervisor's process has ended. The worker or the supervisor also has to delete the files of its boot.
 
 `worker.json`
 : The worker's ID and run number. The first run is 1. Each restart keeps the ID and adds one to the number, even if you change the name. After a removal, the worker writes a new ID with run 1. The worker logs both once it saves them. The last possible run number is 9,007,199,254,740,991. After that the worker leaves the file alone. If it can't read or save the file, it keeps taking launches and tries again every 10 seconds.

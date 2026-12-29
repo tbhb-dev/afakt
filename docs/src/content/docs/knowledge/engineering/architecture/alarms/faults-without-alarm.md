@@ -110,7 +110,10 @@ afakt corrects these faults itself, or they're over after a while. Nobody has to
 
 A [worker that can't read or save its ID](../../faults/worker-identity-unavailable.md) still takes launches. It reports to the server once it saves its ID and run number.
 
-[A worker can't read a workload's folder](../../faults/worker-workload-folder-unread.md): only a test can make a workload from the server yet. Once a person can, the fault needs an alarm, because the worker then takes no work and nobody who started work sees why.
+Only a test can make a workload from the server yet, so nobody meets these faults:
+
+- [A worker can't read a workload's folder](../../faults/worker-workload-folder-unread.md). It needs an alarm as soon as people can make such workloads: the worker then takes no work, and whoever waits can't tell why.
+- [A full disk refuses a record of a workload from the server](../../faults/worker-disk-full.md). The alarm for a full disk covers its cause.
 
 ## An alarm can't help
 

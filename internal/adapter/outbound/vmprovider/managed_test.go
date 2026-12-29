@@ -121,6 +121,21 @@ func damagedRecords() map[string][2]string {
 			answerRecord, `{"start":"b","reservation":1,"attempt":1,"answer":"ended"}`,
 		},
 		"an empty answer": {answerRecord, ""},
+		"a marker of another attempt": {
+			markerRecord,
+			`{"start":"workload_start_1","reservation":2,"attempt":2,"boot":"a"}`,
+		},
+		"a marker without a boot": {
+			markerRecord, `{"start":"workload_start_1","reservation":2,"attempt":1}`,
+		},
+		"a start time without a marker": {
+			startedRecord, `{"start":"workload_start_1","reservation":2,"attempt":1,"boot":"a",` +
+				`"at":"2026-12-29T00:00:00Z"}`,
+		},
+		"an exit without a start": {
+			finishedRecord, `{"start":"workload_start_1","reservation":2,"attempt":1,"boot":"a",` +
+				`"code":3,"at":"2026-12-29T00:00:00Z"}`,
+		},
 	}
 }
 
@@ -492,15 +507,20 @@ func TestRunStartKeepsFiles(t *testing.T) {
 func TestRunStartWithoutRecord(t *testing.T) {
 	t.Parallel()
 
-	for name, broken := range map[string]func(*testing.T, *Provider){
-		"the start can't be synced": func(_ *testing.T, p *Provider) {
-			p.records.Fail = func(atomicfile.Step, string) error { return errFull }
-		},
+	ways := map[string]func(*testing.T, *Provider){
 		"a file in place of the logs": func(t *testing.T, p *Provider) {
 			t.Helper()
 			write(t, filepath.Dir(p.Logs), filepath.Base(p.Logs), "")
 		},
-	} {
+	}
+	for _, step := range steps {
+		ways["no "+string(step)] = func(_ *testing.T, p *Provider) {
+			disk := &faulty{record: startRecord, step: step, broken: true}
+			p.records = disk.writer()
+		}
+	}
+
+	for name, broken := range ways {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
@@ -512,6 +532,59 @@ func TestRunStartWithoutRecord(t *testing.T) {
 
 			if err == nil || readErr != nil || len(left) != 0 {
 				t.Errorf("launch: %v, left: %v, %v", err, left, readErr)
+			}
+		})
+	}
+}
+
+// Safety: an exit of another boot, a status that no process can have, and a
+// marker before the boot record are no evidence.
+func TestContradictingRecords(t *testing.T) {
+	t.Parallel()
+
+	const (
+		start = `{"start":"workload_start_1","reservation":2,"attempt":1,`
+		at    = `"at":"2026-12-29T00:00:00Z"}`
+	)
+
+	good := map[string]string{
+		markerRecord:   start + `"boot":"a"}`,
+		startedRecord:  start + `"boot":"a",` + at,
+		finishedRecord: start + `"boot":"a","code":3,` + at,
+	}
+
+	for name, test := range map[string]struct {
+		record, data string
+		want         int // Records that are no evidence.
+	}{
+		"all good":           {markerRecord, good[markerRecord], 0},
+		"another boot":       {finishedRecord, start + `"boot":"b","code":3,` + at, 1},
+		"an impossible code": {finishedRecord, start + `"boot":"a","code":256,` + at, 1},
+		"an exit of no time": {finishedRecord, start + `"boot":"a","code":3}`, 1},
+		"a start of no time": {startedRecord, start + `"boot":"a"}`, 1},
+		"a start of another": {startedRecord, start + `"boot":"b",` + at, 1},
+		"no boot record":     {bootRecord, "", 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			provider := managedProvider(t)
+			dir := managedFolder(t, provider, "one")
+
+			for record, data := range good {
+				write(t, dir, record, data)
+			}
+
+			if test.record == bootRecord {
+				remove(t, dir, bootRecord)
+				hold(t, dir)
+			} else {
+				write(t, dir, test.record, test.data)
+			}
+
+			found := provider.Starts(t.Context())
+			if len(found.Unread) != test.want || len(found.Starts) != 1-test.want {
+				t.Errorf("starts %+v, unread %v", found.Starts, found.Unread)
 			}
 		})
 	}

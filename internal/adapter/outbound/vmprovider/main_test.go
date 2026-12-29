@@ -290,7 +290,9 @@ func TestKeepExit(t *testing.T) {
 
 				allow(0o500) // Stands for a Mac without space on its disk.
 
-				go func() { defer close(kept); _ = keepExit(ended, dir, 3, tried) }()
+				write := func() error { return recordExit(dir, 3) }
+
+				go func() { defer close(kept); _ = keepExit(ended, write, tried) }()
 
 				<-tried
 
