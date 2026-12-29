@@ -176,8 +176,14 @@ main_ends_first || status=1
 cleaned
 
 # exec starts in /workspace. The guest and view each report the custom disk sizes.
+# afakt never grows a disk that has a file system, so this folder has no
+# workspace disk, and create makes an empty one, as on a new Mac.
+sized=$dir/sized
+mkdir "$sized"
+prepare "$sized" pinned.tar
+rm "$sized/workspace.ext4"
 starts_in_workspace() (
-  export AFAKT_STORAGE_ASSETS=$assets
+  export AFAKT_STORAGE_ASSETS=$sized
   local id folder=
   if ! id=$("$dir/afakt" workload create --local --disk workspace=64GiB --disk scratch=32GiB \
     </dev/null 2>"$dir/err"); then
@@ -196,7 +202,7 @@ starts_in_workspace() (
         scratch > 30*1024*1024 && scratch <= 32*1024*1024) }' || status=1
   "$dir/afakt" workload view --local --json "$id" </dev/null |
     tee "$dir/view" | jq -e '
-      (.workload.disks | map(.name) | sort) == ["base", "scratch", "workspace"] and
+      (.workload.disks | map(.name) | sort) == ["scratch", "workspace"] and
       any(.workload.disks[]; .name == "scratch" and .size_bytes == 34359738368) and
       any(.workload.disks[]; .name == "workspace" and .size_bytes == 68719476736)
     ' >/dev/null || status=1
@@ -205,7 +211,7 @@ starts_in_workspace() (
   return "$status"
 )
 starts_in_workspace || status=1
-cleaned
+cleaned "$sized/local"
 
 # Print each file of a folder, with its mode, time, link target and content.
 snapshot() (
