@@ -20,7 +20,10 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/worker"
 )
 
-const fixtureWorker = "worker_01kc000000e008000000000001"
+const (
+	fixtureWorker = "worker_01kc000000e008000000000001"
+	fixtureName   = "studio"
+)
 
 // workerFixture has one worker with every field, and fails with err.
 type workerFixture struct{ err error }
@@ -29,10 +32,20 @@ func (f workerFixture) List(context.Context) ([]workers.Worker, error) {
 	return []workers.Worker{f.worker()}, f.err
 }
 
+func (f workerFixture) Get(_ context.Context, ref string) (workers.Worker, error) {
+	if ref != fixtureName && ref != fixtureWorker {
+		var none workers.Worker
+
+		return none, worker.ErrNotFound
+	}
+
+	return f.worker(), f.err
+}
+
 func (f workerFixture) worker() workers.Worker {
 	var one workers.Worker
 
-	one.ID, one.Name, one.Version, one.Revision = fixtureWorker, "studio", "dev", 1
+	one.ID, one.Name, one.Version, one.Revision = fixtureWorker, fixtureName, "dev", 1
 	one.OS, one.Architecture, one.Hypervisor = "macos", "arm64", "vz"
 	one.Capacity = worker.Resources{CPUs: 12, MemoryBytes: 64 << 30, Workloads: 1}
 	one.Allocatable = worker.Resources{CPUs: 12, MemoryBytes: 56 << 30, Workloads: 1}
@@ -67,7 +80,10 @@ func askWorkers(
 
 // workerRoutes are all the routes of workers, each as its method and its target.
 func workerRoutes() [][2]string {
-	return [][2]string{{http.MethodGet, "/api/v1/workers"}}
+	return [][2]string{
+		{http.MethodGet, "/api/v1/workers"},
+		{http.MethodGet, "/api/v1/workers/studio"},
+	}
 }
 
 // Safety: another user and a TCP caller get 403, also on a server without the lock, and
@@ -104,6 +120,14 @@ func (u untouched) List(context.Context) ([]workers.Worker, error) {
 	return nil, nil
 }
 
+func (u untouched) Get(context.Context, string) (workers.Worker, error) {
+	u.t.Error("a refused caller reached the table")
+
+	var none workers.Worker
+
+	return none, nil
+}
+
 func TestWorkerList(t *testing.T) {
 	t.Parallel()
 
@@ -135,4 +159,29 @@ func sameJSON(t *testing.T, got, want string) bool {
 	}
 
 	return reflect.DeepEqual(left, right)
+}
+
+func TestWorkerView(t *testing.T) {
+	t.Parallel()
+
+	own := os.Geteuid()
+	mux := http.NewServeMux()
+	RegisterWorkers(mux, slog.New(slog.DiscardHandler), workerFixture{nil}, own)
+
+	for _, ref := range []string{fixtureName, fixtureWorker} {
+		recorder := httptest.NewRecorder()
+		ctx := context.WithValue(t.Context(), callerKey{}, own)
+		request := httptest.NewRequestWithContext(ctx, http.MethodGet, "/api/v1/workers/"+ref, nil)
+		mux.ServeHTTP(recorder, request)
+
+		if tag := recorder.Header().Get("ETag"); recorder.Code != http.StatusOK ||
+			tag != `"`+fixtureWorker+`:1"` || !strings.Contains(recorder.Body.String(), `"`+fixtureName+`"`) {
+			t.Errorf("%s: %d %q %s", ref, recorder.Code, tag, recorder.Body)
+		}
+	}
+
+	status, body := askWorkers(t, workerFixture{nil}, &own, http.MethodGet, "/api/v1/workers/gone")
+	if status != http.StatusNotFound || !strings.Contains(body, `"code":"worker-not-found"`) {
+		t.Errorf("an unknown worker: %d %s", status, body)
+	}
 }

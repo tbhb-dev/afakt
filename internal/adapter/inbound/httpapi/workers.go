@@ -21,6 +21,8 @@ var errNoWorkers = errors.New("no lock, so no workers")
 // and its routes then never read or change the table.
 type WorkerService interface {
 	List(ctx context.Context) ([]workers.Worker, error)
+	// Get takes a name or an ID, and fails with worker.ErrNotFound.
+	Get(ctx context.Context, ref string) (workers.Worker, error)
 }
 
 // RegisterWorkers adds the routes of workers, for the same callers as RegisterSecrets.
@@ -36,6 +38,7 @@ func RegisterWorkers(mux *http.ServeMux, log *slog.Logger, service WorkerService
 	}
 
 	handle("GET /api/v1/workers", listWorkers(service))
+	handle("GET /api/v1/workers/{ref}", viewWorker(service))
 }
 
 func withoutWorkers(http.ResponseWriter, *http.Request) (int, any, error) {
@@ -52,6 +55,21 @@ func listWorkers(service WorkerService) secretHandler {
 		}
 
 		return http.StatusOK, body, err
+	}
+}
+
+// viewWorker returns one worker with the tag that a change to it needs. A report of the
+// worker leaves the tag as it is.
+func viewWorker(service WorkerService) secretHandler {
+	return func(writer http.ResponseWriter, request *http.Request) (int, any, error) {
+		found, err := service.Get(request.Context(), request.PathValue("ref"))
+		if err != nil {
+			return 0, nil, err
+		}
+
+		writer.Header().Set("ETag", entityTag(found.ID, found.Revision))
+
+		return http.StatusOK, workerBody(found), nil
 	}
 }
 

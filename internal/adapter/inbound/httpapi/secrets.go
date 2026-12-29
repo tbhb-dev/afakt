@@ -20,6 +20,7 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/domain/typeid"
+	"go.tbhb.dev/afakt/internal/domain/worker"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/sockets"
 )
@@ -117,6 +118,7 @@ var secretProblems = []struct {
 	{errNotAllowed, http.StatusForbidden, "not-allowed", "this is served only on " +
 		"the server's Unix socket, to its own user"},
 	{workload.ErrNotFound, http.StatusNotFound, "not-found", "no such workload"},
+	{worker.ErrNotFound, http.StatusNotFound, "worker-not-found", "no such worker"},
 	{errNoWorkers, unavailable, "workers-unavailable", "this server holds no lock on its " +
 		"database, so it has no workers. Behind a connection pooler, start it with " +
 		"--postgres-direct-url"},

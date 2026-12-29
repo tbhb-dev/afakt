@@ -4,9 +4,13 @@
 package worker
 
 import (
+	"errors"
 	"maps"
 	"time"
 )
+
+// ErrNotFound means that no worker has this name or ID, or that somebody removed it.
+var ErrNotFound = errors.New("worker not found")
 
 // Silence is how long a worker may go without a report and still count as reporting.
 const Silence = 30 * time.Second

@@ -53,7 +53,29 @@ func WorkerList(t *testing.T, store records.Store, database *sql.DB) {
 		t.Errorf("got %+v, want %+v", got, want)
 	}
 
+	checkRead(t, store, got)
 	execute(t, database, "DELETE FROM workers")
+}
+
+// checkRead reads the one worker by its name and by its ID, and no removed one.
+func checkRead(t *testing.T, store records.Store, listed worker.Record) {
+	t.Helper()
+
+	ctx := t.Context()
+
+	for _, ref := range []string{listed.Name, listed.ID} {
+		got, err := store.ReadWorker(ctx, ref)
+		must(t, err)
+
+		if got.ID != listed.ID || got.Report != listed.Report || got.Revision != listed.Revision {
+			t.Errorf("%s: got %+v, want %+v", ref, got, listed)
+		}
+	}
+
+	for _, ref := range []string{"gone", workerPrefix + "2", workerPrefix + "3", "unknown", ""} {
+		_, err := store.ReadWorker(ctx, ref)
+		wantError(t, err, worker.ErrNotFound)
+	}
 }
 
 // sample is a first report with a value of its own in every field.

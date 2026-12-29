@@ -16,6 +16,8 @@ import (
 // Registry holds the workers that nobody has removed.
 type Registry interface {
 	ListWorkers(ctx context.Context) ([]worker.Record, error)
+	// ReadWorker takes a name or an ID, and fails with worker.ErrNotFound.
+	ReadWorker(ctx context.Context, ref string) (worker.Record, error)
 }
 
 // Directory answers what people ask about workers, on the server that holds the
@@ -55,4 +57,14 @@ func (d *Directory) List(ctx context.Context) ([]Worker, error) {
 	}
 
 	return found, nil
+}
+
+// Get returns the worker with this name or ID.
+func (d *Directory) Get(ctx context.Context, ref string) (Worker, error) {
+	record, err := d.registry.ReadWorker(ctx, ref)
+	if err != nil {
+		return Worker{}, fmt.Errorf("get worker: %w", err)
+	}
+
+	return Worker{record, record.ConditionAt(time.Now(), d.version)}, nil
 }

@@ -25,6 +25,16 @@ func (r registry) ListWorkers(context.Context) ([]worker.Record, error) {
 	return slices.Clone(r.records), r.err
 }
 
+func (r registry) ReadWorker(_ context.Context, ref string) (worker.Record, error) {
+	for _, found := range r.records {
+		if found.Name == ref || found.ID == ref {
+			return found, r.err
+		}
+	}
+
+	return worker.Record{}, errors.Join(worker.ErrNotFound, r.err)
+}
+
 func record(name, version, reason string) worker.Record {
 	var found worker.Record
 
@@ -72,4 +82,26 @@ func TestList(t *testing.T) {
 	if !errors.Is(err, io.ErrClosedPipe) {
 		t.Errorf("got %v", err)
 	}
+}
+
+// One worker has the condition that the list gives it.
+func TestGet(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		records := []worker.Record{record("studio", "dev", "")}
+		directory := workers.NewDirectory(registry{records, nil}, "dev")
+
+		time.Sleep(time.Minute)
+
+		found, err := directory.Get(t.Context(), "studio")
+		if err != nil || found.Name != "studio" || found.Ready.Reason != "NoReports" {
+			t.Errorf("got %+v, %v", found, err)
+		}
+
+		_, err = directory.Get(t.Context(), "other")
+		if !errors.Is(err, worker.ErrNotFound) {
+			t.Errorf("another name: %v", err)
+		}
+	})
 }

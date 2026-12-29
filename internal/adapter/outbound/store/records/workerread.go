@@ -5,6 +5,7 @@ package records
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
@@ -39,6 +40,24 @@ func (s Store) ListWorkers(ctx context.Context) ([]worker.Record, error) {
 	}
 
 	return found, errors.Join(rows.Err())
+}
+
+// ReadWorker returns the worker with this name or ID, unless somebody removed it.
+func (s Store) ReadWorker(ctx context.Context, ref string) (worker.Record, error) {
+	// A name has no underscore and starts with a letter, so it's never an ID.
+	query, value := workerQuery+" AND name=$1", ref
+
+	key, err := s.databaseID("worker", ref)
+	if err == nil {
+		query, value = workerQuery+" AND id=$1", key
+	}
+
+	record, err := s.scanWorker(s.db.QueryRowContext(ctx, query, value))
+	if errors.Is(err, sql.ErrNoRows) {
+		return worker.Record{}, worker.ErrNotFound
+	}
+
+	return record, err
 }
 
 func (s Store) scanWorker(row interface{ Scan(dest ...any) error }) (worker.Record, error) {
