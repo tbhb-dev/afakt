@@ -25,6 +25,10 @@ const fixtureWorker = "worker_01kc000000e008000000000001"
 // workerFixture has one worker with every field, and fails with err.
 type workerFixture struct{ err error }
 
+func (f workerFixture) List(context.Context) ([]workers.Worker, error) {
+	return []workers.Worker{f.worker()}, f.err
+}
+
 func (f workerFixture) worker() workers.Worker {
 	var one workers.Worker
 
@@ -38,10 +42,6 @@ func (f workerFixture) worker() workers.Worker {
 	one.Ready = worker.Condition{Status: "false", Reason: "VersionMismatch"}
 
 	return one
-}
-
-func (f workerFixture) List(context.Context) ([]workers.Worker, error) {
-	return []workers.Worker{f.worker()}, f.err
 }
 
 // askWorkers sends a request to the worker routes, as the user with the ID uid on the
@@ -65,9 +65,9 @@ func askWorkers(
 	return recorder.Code, recorder.Body.String()
 }
 
-// workerRoutes are all the routes of workers.
-var workerRoutes = []struct{ method, target string }{
-	{http.MethodGet, "/api/v1/workers"},
+// workerRoutes are all the routes of workers, each as its method and its target.
+func workerRoutes() [][2]string {
+	return [][2]string{{http.MethodGet, "/api/v1/workers"}}
 }
 
 // Safety: another user and a TCP caller get 403, also on a server without the lock, and
@@ -77,20 +77,20 @@ func TestWorkerRoutesRefused(t *testing.T) {
 
 	own, other := os.Geteuid(), os.Geteuid()+1
 
-	for _, route := range workerRoutes {
+	for _, route := range workerRoutes() {
 		for _, service := range []WorkerService{nil, untouched{t}} {
 			for _, uid := range []*int{nil, &other} {
-				status, body := askWorkers(t, service, uid, route.method, route.target)
+				status, body := askWorkers(t, service, uid, route[0], route[1])
 				if status != http.StatusForbidden || !strings.Contains(body, `"not-allowed"`) {
-					t.Errorf("%s %s by a stranger: %d %s", route.method, route.target, status, body)
+					t.Errorf("%s %s by a stranger: %d %s", route[0], route[1], status, body)
 				}
 			}
 		}
 
-		status, body := askWorkers(t, nil, &own, route.method, route.target)
+		status, body := askWorkers(t, nil, &own, route[0], route[1])
 		if status != http.StatusServiceUnavailable ||
 			!strings.Contains(body, `"code":"workers-unavailable"`) {
-			t.Errorf("%s %s without the lock: %d %s", route.method, route.target, status, body)
+			t.Errorf("%s %s without the lock: %d %s", route[0], route[1], status, body)
 		}
 	}
 }

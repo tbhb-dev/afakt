@@ -50,7 +50,7 @@ func TestList(t *testing.T) {
 
 			found, err := directory.List(t.Context())
 
-			var got []string
+			got := make([]string, 0, len(found))
 			for _, one := range found {
 				got = append(got, one.Name+" "+one.Ready.Status+" "+one.Ready.Reason)
 			}

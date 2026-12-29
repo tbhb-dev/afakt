@@ -192,11 +192,18 @@ func runLocked(
 	unwatch := hold.Watch(context.WithoutCancel(ctx), onLoss, lockCheckInterval, log)
 
 	gateway := newGateway(log, profiles, upstream, creator.Refresh)
-	reports := workers.New(store)
-	api.Workers = workers.NewDirectory(store, cfg.Version)
+	reports := serveWorkers(api, store, cfg.Version)
 	err = runServer(serveCtx, log, cfg, secret, creator, gateway, files, api, reports)
 
 	return errors.Join(err, unwatch())
+}
+
+// serveWorkers gives api the workers, and returns what takes their reports. Only a
+// server that alone holds its database does this.
+func serveWorkers(api *httpapi.Server, store records.Store, version string) *workers.Service {
+	api.Workers = workers.NewDirectory(store, version)
+
+	return workers.New(store)
 }
 
 // enablePull lets api pull afakt's private image. signed is nil if this server can't.

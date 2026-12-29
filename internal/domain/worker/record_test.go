@@ -13,6 +13,8 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/worker"
 )
 
+const dev, ready, release = "dev", "true", "v0.1.0"
+
 // history is the model of one worker: what it last said, and how long ago.
 type history struct {
 	record worker.Record
@@ -27,12 +29,12 @@ func TestConditions(t *testing.T) {
 	t.Parallel()
 
 	rapid.Check(t, func(run *rapid.T) {
-		versions := rapid.SampledFrom([]string{"dev", "v0.1.0", "v0.2.0"})
+		versions := rapid.SampledFrom([]string{dev, release, "v0.2.0"})
 		reasons := rapid.SampledFrom([]string{"", "TakesNoLaunchesYet", "NoHypervisor"})
 
 		var state history
 
-		state.now, state.server = time.Unix(1_000_000, 0), "dev"
+		state.now, state.server = time.Unix(1_000_000, 0), dev
 		report := func(run *rapid.T) {
 			state.record.ReportedAt = state.now
 			state.record.Version = versions.Draw(run, "version")
@@ -50,7 +52,7 @@ func TestConditions(t *testing.T) {
 			},
 			"": func(run *rapid.T) {
 				got := state.record.ConditionAt(state.now, state.server)
-				want := worker.Condition{Status: "true", Reason: ""}
+				want := worker.Condition{Status: ready, Reason: ""}
 
 				switch {
 				case state.now.Sub(state.record.ReportedAt) > 30*time.Second:
@@ -75,13 +77,19 @@ func TestSilenceEdge(t *testing.T) {
 
 	var record worker.Record
 
-	record.Version, record.ReportedAt = "dev", time.Unix(100, 0)
+	record.Version, record.ReportedAt = dev, time.Unix(100, 0)
 
-	for after, want := range map[time.Duration]string{
-		-time.Hour: "true", 30 * time.Second: "true", 30*time.Second + time.Nanosecond: "unknown",
+	for _, test := range []struct {
+		after time.Duration
+		want  string
+	}{
+		{-time.Hour, ready},
+		{30 * time.Second, ready},
+		{30*time.Second + time.Nanosecond, "unknown"},
 	} {
-		if got := record.ConditionAt(record.ReportedAt.Add(after), "dev"); got.Status != want {
-			t.Errorf("after %s: %+v, want %s", after, got, want)
+		got := record.ConditionAt(record.ReportedAt.Add(test.after), dev)
+		if got.Status != test.want {
+			t.Errorf("after %s: %+v, want %s", test.after, got, test.want)
 		}
 	}
 }
@@ -91,14 +99,14 @@ func TestVersionMatches(t *testing.T) {
 	t.Parallel()
 
 	for _, pair := range [][2]string{
-		{"dev", "v0.1.0"}, {"v0.1.0", "dev"}, {"v0.1.0", "v0.1.0+a"}, {"v0.1.0", "0.1.0"},
+		{dev, release}, {release, dev}, {release, release + "+a"}, {release, "0.1.0"},
 	} {
 		if worker.VersionMatches(pair[0], pair[1]) {
 			t.Errorf("%q matches %q", pair[0], pair[1])
 		}
 	}
 
-	if !worker.VersionMatches("dev", "dev") {
+	if !worker.VersionMatches(dev, dev) {
 		t.Error("dev doesn't match dev")
 	}
 }

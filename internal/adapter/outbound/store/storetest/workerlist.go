@@ -58,11 +58,19 @@ func WorkerList(t *testing.T, store records.Store, database *sql.DB) {
 
 // sample is a first report with a value of its own in every field.
 func sample(identifier, name string) worker.Report {
+	const (
+		all, free, gib = 12, 10, 1 << 30
+		memory, room   = 64 * gib, 56 * gib
+		overhead       = 512 << 20
+		run, sequence  = 4, 5
+		two, one       = 2, 1
+	)
+
 	return worker.Report{
 		ID: identifier, Name: name, Version: "v0.1.0", OS: "macos", Architecture: "arm64",
-		Hypervisor: "vz", Run: 4, Sequence: 5,
-		Capacity:            worker.Resources{CPUs: 12, MemoryBytes: 64 << 30, Workloads: 2},
-		Allocatable:         worker.Resources{CPUs: 10, MemoryBytes: 56 << 30, Workloads: 1},
-		OverheadMemoryBytes: 512 << 20, NotReadyReason: "NoHypervisor",
+		Hypervisor: "vz", Run: run, Sequence: sequence,
+		Capacity:            worker.Resources{CPUs: all, MemoryBytes: memory, Workloads: two},
+		Allocatable:         worker.Resources{CPUs: free, MemoryBytes: room, Workloads: one},
+		OverheadMemoryBytes: overhead, NotReadyReason: "NoHypervisor",
 	}
 }
