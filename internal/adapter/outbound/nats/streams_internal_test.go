@@ -404,6 +404,63 @@ func TestContentSettings(t *testing.T) {
 	}
 }
 
+// Each step that can fail says which bucket it was about.
+func TestContentErrorsNameBucket(t *testing.T) {
+	t.Parallel()
+
+	bus := ensured(t, "", "")
+
+	for _, test := range []struct {
+		request string
+		nth     int
+		action  string
+	}{
+		{"INFO", 1, "open AFAKT_CONTENT"},
+		{"INFO", 2, "read AFAKT_CONTENT status"},
+		{"UPDATE", 1, "update AFAKT_CONTENT MaxBytes, MaxAge or Discard"},
+		{"CREATE", 1, "create AFAKT_CONTENT"},
+	} {
+		use(t, bus, func(ctx context.Context, client jetstream.JetStream) {
+			cfg := info(t, bus, "OBJ_AFAKT_CONTENT").Config
+			cfg.MaxBytes = 4096 // So that there's something to update.
+			_, err := client.UpdateStream(ctx, cfg)
+			requireOK(t, err)
+
+			if test.request == "CREATE" {
+				requireOK(t, client.DeleteObjectStore(ctx, "AFAKT_CONTENT"))
+			}
+		})
+
+		ctx, cancel := context.WithCancel(limit(t))
+		seen := 0
+
+		var trace jetstream.ClientTrace
+
+		trace.RequestSent = func(subject string, _ []byte) {
+			if strings.Contains(subject, ".STREAM."+test.request+".") {
+				seen++
+				if seen == test.nth {
+					cancel()
+				}
+			}
+		}
+
+		client, err := jetstream.New(bus.conn, jetstream.WithClientTrace(&trace))
+		if err != nil {
+			t.Fatal(err)
+
+			return
+		}
+
+		got := fmt.Sprint(ensureContent(ctx, client))
+		if got != test.action+": context canceled" {
+			t.Error("want a failure to", test.action, "got:", got)
+		}
+
+		cancel()
+	}
+}
+
 func checkContent(t *testing.T, bus Bus, copies int) {
 	t.Helper()
 
