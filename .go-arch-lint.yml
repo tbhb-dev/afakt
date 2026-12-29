@@ -31,6 +31,7 @@ components:
   af_kb: {in: internal/cmd/af/kb}
   af_kb_assemble: {in: internal/cmd/af/kb/assemble}
   af_kb_check: {in: internal/cmd/af/kb/check}
+  af_kb_export: {in: internal/cmd/af/kb/export}
   af_kb_generate_id: {in: internal/cmd/af/kb/generate-id}
   af_kb_query: {in: internal/cmd/af/kb/query}
   af_pr: {in: internal/cmd/af/pr}
@@ -372,12 +373,14 @@ deps:
     canUse: [cobra]
   af_factory: {mayDependOn: [af_factory, domain_kb, domain_kblint, domain_kbquery]}
   af_agent: {mayDependOn: [af_factory, af_check_command, cmdutil], canUse: [cobra]}
-  af_check_command: {mayDependOn: [af_factory, cmdutil], canUse: [cobra]}
+  af_check_command: {mayDependOn: [af_factory, af_check_command, cmdutil], canUse: [cobra]}
   af_kb:
-    mayDependOn: [af_factory, af_kb_assemble, af_kb_check, af_kb_generate_id, af_kb_query, cmdutil, domain_kblint]
+    mayDependOn: [af_factory, af_kb_assemble, af_kb_check, af_kb_export, af_kb_generate_id, af_kb_query,
+                  cmdutil, domain_kblint]
     canUse: [cobra]
   af_kb_assemble: {mayDependOn: [af_factory, cmdutil, domain_kbquery], canUse: [cobra]}
   af_kb_check: {mayDependOn: [af_factory, af_kb_check, cmdutil, domain_kb, domain_kblint], canUse: [cobra, rapid]}
+  af_kb_export: {mayDependOn: [af_factory, af_kb_export, cmdutil, domain_kbquery], canUse: [cobra]}
   af_kb_generate_id:
     mayDependOn: [af_factory, af_kb_generate_id, cmdutil, domain_typeid, s_testkit]
     canUse: [cobra, rapid]
@@ -534,7 +537,7 @@ deps:
                   driver_process, driver_terminal]
     canUse: [term, pty, rapid]
   out_vendortool:
-    mayDependOn: [app_secrets, domain_secret, drv_folders, out_vendortool,
+    mayDependOn: [domain_secret, drv_folders, out_vendortool,
                   driver_process, s_capture, s_testkit]
     canUse: [semver]
   driver_secret: {mayDependOn: [driver_secret]}

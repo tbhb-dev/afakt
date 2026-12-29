@@ -12,6 +12,7 @@ import (
 	"go.tbhb.dev/afakt/internal/cmd/af/factory"
 	"go.tbhb.dev/afakt/internal/cmd/af/kb/assemble"
 	"go.tbhb.dev/afakt/internal/cmd/af/kb/check"
+	"go.tbhb.dev/afakt/internal/cmd/af/kb/export"
 	generateid "go.tbhb.dev/afakt/internal/cmd/af/kb/generate-id"
 	"go.tbhb.dev/afakt/internal/cmd/af/kb/query"
 	"go.tbhb.dev/afakt/internal/cmdutil"
@@ -29,6 +30,7 @@ func NewCmdKB(
 		assemble.NewCmdAssemble(deps, mode, deps.Assemble),
 		check.NewCmdCheck(deps, mode, deps.Load, deps.Changed, rules),
 		query.NewCmdQuery(deps, mode, deps.Query),
+		export.NewCmdExport(deps, mode, deps.Export),
 		generateid.NewCmdGenerateID(deps, mode, time.Now),
 	)
 

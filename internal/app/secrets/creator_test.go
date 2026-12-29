@@ -19,7 +19,7 @@ import (
 
 type fakeHomes struct {
 	makeErr, remErr error
-	active          atomic.Int32
+	active, made    atomic.Int32
 }
 
 func (h *fakeHomes) Make() (string, error) {
@@ -28,6 +28,7 @@ func (h *fakeHomes) Make() (string, error) {
 	}
 
 	h.active.Add(1)
+	h.made.Add(1)
 
 	return "home", nil
 }
@@ -100,7 +101,7 @@ func oneProv(prov secrets.Provider) map[secret.Type]secrets.Provider {
 
 func newCFix() creatorFix {
 	fix := newFixture()
-	homes, prov := &fakeHomes{nil, nil, atomic.Int32{}}, &fakeProvider{
+	homes, prov := &fakeHomes{nil, nil, atomic.Int32{}, atomic.Int32{}}, &fakeProvider{
 		time.Time{}, time.Time{}, nil, nil, false, nil, atomic.Int32{},
 	}
 

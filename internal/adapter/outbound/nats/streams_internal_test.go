@@ -251,6 +251,12 @@ func TestEnsureStreamsKeepsCopies(t *testing.T) {
 func TestStreamSurvivesRestart(t *testing.T) {
 	t.Parallel()
 
+	if folder := os.Getenv("AFAKT_TEST_STREAM"); folder != "" {
+		serverStream(t, folder)
+
+		return
+	}
+
 	folder := t.TempDir()
 	first := ensured(t, "", folder)
 	publish(t, first)
@@ -263,6 +269,35 @@ func TestStreamSurvivesRestart(t *testing.T) {
 	if got := info(t, ensured(t, "", folder)).State.Msgs; got != 1 {
 		t.Error("messages after the restart:", got)
 	}
+}
+
+// serverStream opens the stream left by a stopped afakt server. Don't call
+// EnsureStreams here: that could create a stream that the server never made.
+func serverStream(t *testing.T, folder string) {
+	t.Helper()
+
+	bus, err := Start(folder)
+	requireOK(t, err)
+	t.Cleanup(bus.Stop)
+
+	var cfg server.JetStreamConfig
+
+	cfg.StoreDir, cfg.SyncAlways = folder, true
+	requireOK(t, bus.srv.EnableJetStream(&cfg))
+
+	const body = "external event"
+
+	action := os.Getenv("AFAKT_TEST_ACTION")
+	if action == "publish" {
+		use(t, bus, func(ctx context.Context, client jetstream.JetStream) {
+			_, err := client.Publish(ctx, "afakt.external.github.1.pull", []byte(body))
+			requireOK(t, err)
+		})
+	} else {
+		checkFirstMessage(t, bus, body)
+	}
+
+	t.Log(action, body)
 }
 
 func TestStartWithoutFolder(t *testing.T) {
@@ -354,7 +389,13 @@ func TestStreamSurvivesCrash(t *testing.T) {
 		t.Fatalf("child didn't exit after confirmation: %v\n%s", err, output)
 	}
 
-	use(t, ensured(t, "", folder), func(ctx context.Context, client jetstream.JetStream) {
+	checkFirstMessage(t, ensured(t, "", folder), body)
+}
+
+func checkFirstMessage(t *testing.T, bus Bus, body string) {
+	t.Helper()
+
+	use(t, bus, func(ctx context.Context, client jetstream.JetStream) {
 		stream, err := client.Stream(ctx, externalStream)
 		if err != nil {
 			t.Fatal(err)
@@ -366,7 +407,7 @@ func TestStreamSurvivesCrash(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		} else if string(msg.Data) != body {
-			t.Errorf("message after the crash: %q", msg.Data)
+			t.Errorf("first message: %q", msg.Data)
 		}
 	})
 }

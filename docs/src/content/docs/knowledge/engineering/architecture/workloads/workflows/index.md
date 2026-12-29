@@ -58,12 +58,14 @@ Each page lists its own faults. Both workflows depend on the server, its databas
 
 ## Earlier workflows
 
-An earlier design of this factory had more workflows. These two cover parts of them.
+An earlier design of this factory had more workflows, and so did the first design of afakt. These two cover parts of them.
 
 | Earlier workflow | Now |
 | --- | --- |
 | `run` | Placement and claims are the workload dispatcher and [scheduling](../scheduling.md). The run on the worker is the workload runner. The other steps of a run aren't part of this layer |
 | `host` | The [list of workers](../scheduling.md#workers), with reports and conditions, and the commands to cordon and remove a worker. It isn't a workflow |
+| The release of a workload | [`delete`](../lifecycle.md#termination), which goes through a workflow for the workload. Its page is still missing |
+| `ParkWorkload` and `WorkspaceBuild` | They belong to [workspaces](../../workspaces/index.md#workflows) |
 
 ### Parts that come later
 

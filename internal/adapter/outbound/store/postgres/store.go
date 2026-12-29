@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/stdlib"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/records"
@@ -32,7 +33,7 @@ func Open(ctx context.Context, path string) (Store, error) {
 	ctx, cancel := context.WithTimeout(ctx, openTimeout)
 	defer cancel()
 
-	store, err := records.Open(ctx, "pgx", path, func(*sql.DB) error {
+	store, err := records.Open(ctx, "pgx", path, workerConflict, func(*sql.DB) error {
 		return migrateDatabase(ctx, path)
 	})
 	if err != nil {
@@ -40,6 +41,17 @@ func Open(ctx context.Context, path string) (Store, error) {
 	}
 
 	return store, nil
+}
+
+var _ error = (*pgconn.PgError)(nil)
+
+func workerConflict(err error) string {
+	failure, ok := errors.AsType[*pgconn.PgError](err)
+	if ok && failure.Code == "23505" {
+		return failure.ConstraintName
+	}
+
+	return ""
 }
 
 // Await waits, for no longer than wait, until the database records the version

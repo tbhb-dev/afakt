@@ -91,7 +91,7 @@ func answerReport(ctx context.Context, log *slog.Logger, writer http.ResponseWri
 		refuse(ctx, log, writer, identifier, http.StatusConflict, "name-in-use",
 			"the worker ID and name conflict")
 	case err != nil:
-		refuse(ctx, log, writer, identifier, http.StatusServiceUnavailable,
+		refuse(ctx, log.With("error", err), writer, identifier, http.StatusServiceUnavailable,
 			"database-unavailable", "couldn't save the report")
 	default:
 		writer.Header().Set("Content-Type", "application/json")

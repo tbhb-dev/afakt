@@ -55,12 +55,14 @@ The [page of the workflow](agent-dispatcher.md#faults) has its faults. The workl
 
 ## Earlier workflows
 
-An earlier design of this factory had more workflows.
+An earlier design of this factory had more workflows, and so did the first design of afakt.
 
 | Earlier workflow | Now |
 | --- | --- |
 | `run` | The agent dispatcher, the [workload dispatcher](../../workloads/workflows/workload-dispatcher.md), and the [workload runner](../../workloads/workflows/workload-runner.md) |
 | `account` | Only a part. The agent dispatcher waits or switches when an account is at its limit. It isn't a workflow |
+| Agent launcher, on the worker | The agent dispatcher and the [workload runner](../../workloads/workflows/workload-runner.md). Its last step ended the access to the gateway, and `StoreResult` does that now |
+| Session, one for each conversation | Later. The [session owner](../execution.md#sessions-and-agent-start) passes on the messages and writes the transcript. Whether a workflow keeps the waiting ones is up to the design of sessions |
 
 ### Parts that come later
 
@@ -68,6 +70,9 @@ An earlier design of this factory had more workflows.
 | --- | --- |
 | A turn to repair an invalid final message | The caller gives the agent more work, if it wants another try |
 | Room on a model account that each run reserves, bands before the limit, and an alarm for a meter that stops reporting | afakt reacts to the limit that the provider reports. With launches in parallel, this can be too late |
+| `CapacityProbe`, a scheduled workflow that asks each provider how close an account is to its limit | The same |
+| The archive of a session's transcript, on a schedule and at the end of the session | The transcript stays in its stream, up to the stream's limit. [Archives belong to the session](../execution.md#sessions-and-agent-start) |
+| `KBEmbed`, which prepares a knowledge base for searches by meaning when its main branch changes | An agent searches the pages by their words |
 | Blocking an account by hand, and an LLM profile that somebody removes while launches wait | The design of accounts has to decide this |
 
 ### Parts without a counterpart

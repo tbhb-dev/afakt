@@ -97,7 +97,6 @@ func (s Store) ReadSecretAudit(
 
 	// The plus keeps SQLite from walking the whole table in order instead of
 	// finding the rows through the index of a condition.
-	// #nosec G202 -- Only fixed SQL fragments are joined.
 	rows, err := s.db.QueryContext(ctx, statement+" ORDER BY +sequence", values...)
 	if err != nil {
 		return nil, fmt.Errorf("read audit log: %w", err)

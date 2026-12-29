@@ -868,6 +868,28 @@ func (fix fixture) addSignIn(t *testing.T) secret.Secret {
 	return record
 }
 
+// A server that creates no secrets, and has working folders for vendors' tools, renews no
+// sign-in: it makes no home and starts no tool.
+func TestRenewalRefused(t *testing.T) {
+	t.Parallel()
+
+	fix, homes, calls := newFixture(), new(fakeHomes), 0
+	record := fix.addSignIn(t)
+	vendor := provider(func(context.Context) error {
+		calls++
+
+		return nil
+	})
+	providers := oneProv(vendor)
+	providers[secret.AgyLogin] = vendor
+	creator := secrets.NewCreator(fix.service, providers, homes, secrets.ErrPostgres)
+
+	err := creator.Refresh(t.Context(), record.ID, 1)
+	if !errors.Is(err, secrets.ErrPostgres) || homes.made.Load() != 0 || calls != 0 {
+		t.Errorf("renewal = %v, %d homes made, %d tool calls", err, homes.made.Load(), calls)
+	}
+}
+
 // brokenValues fails its second List, which is the first one of a save.
 type brokenValues struct {
 	secrets.ValueStore

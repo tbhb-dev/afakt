@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/shellguard"
@@ -20,7 +21,9 @@ func TestCommands(t *testing.T) {
 	list, _ := os.ReadFile("testdata/commands.json")
 
 	// The first file has the examples of the design, each with its own list.
-	for file, count := range map[string]int{"examples.json": 40, "cases.json": 51, "nested.json": 80} {
+	for file, count := range map[string]int{
+		"examples.json": 40, "cases.json": 51, "nested.json": 80, "wrappers.json": 56,
+	} {
 		var cases []struct {
 			Command string `json:"command"`
 			List    string `json:"list"`
@@ -43,9 +46,14 @@ func TestCommands(t *testing.T) {
 
 func FuzzCommands(f *testing.F) {
 	f.Fuzz(func(t *testing.T, text string) {
-		refused, err := shellguard.Refused(`[{"command":"cat"}]`, "make; "+text)
-		if err != nil || refused == "" {
-			t.Fatal("allowed make", err)
+		inner := "make; " + text
+		wrapped := "env xargs bash -c '" + strings.ReplaceAll(inner, "'", "'\\''") + "'"
+
+		for _, source := range []string{inner, wrapped} {
+			refused, err := shellguard.Refused(`[{"command":"cat"}]`, source)
+			if err != nil || refused == "" {
+				t.Fatal("allowed make", err)
+			}
 		}
 	})
 }

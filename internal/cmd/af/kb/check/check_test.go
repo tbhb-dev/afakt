@@ -168,6 +168,7 @@ func (r runner) execute(
 		Changed:  nil,
 		Query:    nil,
 		Assemble: nil,
+		Export:   nil,
 		Run:      nil,
 		RunTests: nil,
 		Refused:  nil, LogRefusal: nil,

@@ -4,7 +4,7 @@
   "title": "A worker's report to the server",
   "$defs": {
     "WorkerReport": {
-      "description": "The first report registers the worker. Each later report replaces the previous one.",
+      "description": "The first report registers the worker. Only a higher run or a higher sequence in the same run can replace the saved report.",
       "type": "object",
       "additionalProperties": false,
       "required": ["id", "name", "run", "sequence", "version", "labels", "capacity", "allocatable", "workload_overhead", "conditions"],

@@ -10,6 +10,6 @@
   },
   "dependencies": {
     "@afakt/tokens": "workspace:*",
-    "@astrojs/starlight": "0.43.3"
+    "@astrojs/starlight": "0.43.4"
   }
 }

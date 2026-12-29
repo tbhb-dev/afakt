@@ -5,6 +5,7 @@ package worker_test
 
 import (
 	"math"
+	"slices"
 	"strconv"
 	"testing"
 
@@ -41,6 +42,38 @@ func FuzzParseBytes(f *testing.F) {
 		n, err := worker.ParseBytes(value)
 		if err == nil && n < 0 {
 			t.Fatal(n)
+		}
+	})
+}
+
+func TestNewer(t *testing.T) {
+	t.Parallel()
+
+	type pair [2]int64
+
+	newer := func(a, b pair) bool { return worker.Newer(a[0], a[1], b[0], b[1]) }
+
+	rapid.Check(t, func(run *rapid.T) {
+		draw := func() pair {
+			return pair{rapid.Int64().Draw(run, "run"), rapid.Int64().Draw(run, "sequence")}
+		}
+		first, second, third := draw(), draw(), draw()
+
+		for _, other := range []pair{
+			first, second,
+			{first[0], math.MinInt64},
+			{first[0], math.MaxInt64},
+			{math.MinInt64, math.MaxInt64},
+			{math.MaxInt64, math.MinInt64},
+		} {
+			order := slices.Compare(first[:], other[:])
+			if newer(first, other) != (order > 0) || newer(other, first) != (order < 0) {
+				run.Fatalf("wrong order for %v and %v", first, other)
+			}
+		}
+
+		if newer(first, second) && newer(second, third) && !newer(first, third) {
+			run.Fatalf("not transitive for %v, %v, %v", first, second, third)
 		}
 	})
 }
