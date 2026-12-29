@@ -165,7 +165,10 @@ func TestRestart(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 	defer cancel()
 
-	folder := dataFolder(t)
+	// The folder's name has what a URI would read as something else.
+	folder := filepath.Join(t.TempDir(), "Application Support #1 100%25 a?mode=memory")
+	requireOK(t, os.Mkdir(folder, 0o700))
+
 	first := serve(t, folder)
 	starter, end := startWorker(ctx, t, first.address)
 
@@ -195,23 +198,6 @@ func TestRestart(t *testing.T) {
 	}
 
 	second.stop(t)
-}
-
-// dataFolder returns a folder whose name has what a URI would read as something else.
-func dataFolder(t *testing.T) string {
-	t.Helper()
-
-	plain := filepath.Join(t.TempDir(), "Application Support #1 100%25")
-	folder := plain + " a?mode=memory"
-
-	if os.Mkdir(folder, 0o700) == nil {
-		return folder
-	}
-
-	// Windows allows no question mark in a name.
-	requireOK(t, os.Mkdir(plain, 0o700))
-
-	return plain
 }
 
 // awaitTimer waits until the workflow has started its timer, so it's in the middle.

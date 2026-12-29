@@ -31,6 +31,7 @@ import (
 const (
 	historyFile = "builtin-temporal.db"
 	portFile    = "builtin-temporal.port"
+	lowestPort  = 16384
 )
 
 // history returns a database that has the schema and the namespace: the file in folder,
@@ -141,7 +142,7 @@ func choosePorts(ctx context.Context, folder string, log *slog.Logger) ([]int, e
 
 	ports := []int{frontend}
 	for len(ports) < len(temporal.DefaultServices) {
-		// The frontend's port is still free, so it can come up again.
+		// Without a folder, the frontend's port is still free and can come up again.
 		if port := freeport.MustGetFreePort(); port != frontend {
 			ports = append(ports, port)
 		}
@@ -166,16 +167,11 @@ func frontendPort(ctx context.Context, folder string, log *slog.Logger) (int, er
 
 	port, err := strconv.Atoi(string(kept))
 	if err == nil {
-		var tcp net.ListenConfig
+		err = checkFree(ctx, port)
+	}
 
-		var listener net.Listener
-
-		listener, err = tcp.Listen(ctx, "tcp", net.JoinHostPort(loopback, string(kept)))
-		if err == nil {
-			_ = listener.Close()
-
-			return port, nil
-		}
+	if err == nil {
+		return port, nil
 	}
 
 	if len(kept) > 0 {
@@ -183,7 +179,11 @@ func frontendPort(ctx context.Context, folder string, log *slog.Logger) (int, er
 			"is new. Restart the workers with it.", "error", err)
 	}
 
-	port = freeport.MustGetFreePort()
+	// Linux, macOS, and Windows give the ports from 32768 on to outgoing connections. Any
+	// of these could have the port at the next start, so keep one from below.
+	for port = 0; port == 0 || checkFree(ctx, port) != nil; {
+		port = lowestPort + freeport.MustGetFreePort()%lowestPort
+	}
 
 	err = atomicfile.Replace(path, []byte(strconv.Itoa(port)))
 	if err != nil {
@@ -191,4 +191,17 @@ func frontendPort(ctx context.Context, folder string, log *slog.Logger) (int, er
 	}
 
 	return port, nil
+}
+
+// checkFree returns nil if this process can listen on the port of the loopback address.
+func checkFree(ctx context.Context, port int) error {
+	listener, err := new(net.ListenConfig).
+		Listen(ctx, "tcp", net.JoinHostPort(loopback, strconv.Itoa(port)))
+	if err != nil {
+		return fmt.Errorf("listen on the port: %w", err)
+	}
+
+	_ = listener.Close()
+
+	return nil
 }

@@ -35,6 +35,10 @@ func TestFrontendPort(t *testing.T) {
 		t.Fatalf("got %d after %d\n%s", again, first, &logs)
 	}
 
+	if first >= 32768 { // Linux gives out ports from here on, macOS and Windows from 49152.
+		t.Errorf("an outgoing connection can have the port %d", first)
+	}
+
 	taken := net.JoinHostPort(loopback, strconv.Itoa(first))
 
 	other, err := new(net.ListenConfig).Listen(t.Context(), "tcp", taken)
@@ -46,8 +50,8 @@ func TestFrontendPort(t *testing.T) {
 
 	second, third := choose(), choose()
 
-	warned := strings.Contains(logs.String(), "Restart the workers")
-	if second == first || third != second || !warned {
+	if second == first || third != second ||
+		!strings.Contains(logs.String(), "Restart the workers") {
 		t.Errorf("got %d and %d with the port %d taken\n%s", second, third, first, &logs)
 	}
 }

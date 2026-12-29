@@ -30,7 +30,7 @@ The workflow history of Temporal, in readable form. The built-in service keeps i
 
 ## When it's destroyed
 
-About a day after a run ends, the built-in service deletes its history. That needs a running server. A stop or a crash keeps the file, and if the computer loses power, the newest entries can be missing. Without a folder for data, everything ends with the server. Another service has a time limit of its own.
+Some time after a run ends, the built-in service deletes its history. That needs a running server. A stop or a crash keeps the file, and if the computer loses power, the newest entries can be missing. Without a folder for data, everything ends with the server. Another service has a time limit of its own.
 
 ## Controls
 
