@@ -222,7 +222,7 @@ A workload's main process can be any program, and an agent is one of them. An ag
 | `pause`, `unpause` | Freeze all processes in the containers, or let them go on | Unchanged. The condition `Paused` is true |
 
 - **`stop` frees the memory and keeps the files.** The ID is still valid, and `start`, `logs`, and `diff` work. [Container processes](container-init.md#operations-on-an-ended-workload) has the whole list. Services of [add-ons](add-ons.md) such as Docker end too.
-- **`stop` and `restart` refuse while a launcher [uses the workload alone](launchers.md#exclusive-use),** as the agents layer does for each launch. With `--allow-busy`, they work, and the launcher finds out how the workload ended. A restarted workload doesn't continue the launch.
+- **`stop` and `restart` refuse while a launcher [uses the workload alone](launchers.md#exclusive-use),** as the agents layer does for each launch. With `--force`, they work, and the launcher finds out how the workload ended. A restarted workload doesn't continue the launch.
 - **The grace period** is `termination_grace` from the spec, 10 seconds by default, or `-t`. Neither can be more than 60 seconds (proposed).
 - **`restart -c NAME`** raises `restart_count`, and ends the commands in that container.
 - **`kill -s` takes** `INT`, `TERM`, `KILL`, `HUP`, and `WINCH`. With `--exec ID`, the signal goes to a command and not to a container.
