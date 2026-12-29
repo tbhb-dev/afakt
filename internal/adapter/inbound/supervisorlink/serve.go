@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package supervisorlink serves model requests, worker reports and launch
-// repositories over HTTP/2 on a Unix socket.
+// Package supervisorlink serves model requests, worker reports, the output of
+// workloads and launch repositories over HTTP/2 on a Unix socket.
 package supervisorlink
 
 import (
@@ -75,6 +75,7 @@ func serve(
 	defer stopReports()
 
 	mux.HandleFunc("POST /v1/worker-reports", report)
+	mux.Handle("POST /v1/starts/{id}/output", opts.counting(output(log, opts.Outputs, timeout)))
 
 	server := &http.Server{ //nolint:exhaustruct_v5 // Go's defaults for the rest.
 		Handler:           mux,

@@ -42,6 +42,7 @@ import (
 	"go.tbhb.dev/afakt/internal/app/ownership"
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/app/workers"
+	"go.tbhb.dev/afakt/internal/app/workload/content"
 	"go.tbhb.dev/afakt/internal/config"
 	domain "go.tbhb.dev/afakt/internal/domain/agent"
 	"go.tbhb.dev/afakt/internal/domain/secret"
@@ -210,7 +211,7 @@ func connectDatabase(
 	ctx context.Context, api *httpapi.Server, postgres bool, store records.Store,
 	files *serverfiles.Files, path string,
 ) {
-	api.ReadWorkload = store.ReadWorkload
+	api.ReadWorkload, api.Content = store.ReadWorkload, content.New(store, defaultProject, time.Now)
 	api.Checks.Enable("postgresql", postgres, store.Connected)
 	api.Checks.Enable(serverfiles.Database, path != "", func(context.Context) bool {
 		return files.Present(ctx, serverfiles.Database)
@@ -269,12 +270,20 @@ func runServer(
 	api.Checks.Enable("nats", cfg.NATSURL != "", bus.Connected)
 
 	ensureStreams(ctx, log, bus)
+	// Only a server with the lock sweeps, and it takes reports then too.
+	defer api.Content.Start(ctx, log, bus.Objects(), reports != nil)()
 
 	api.Webhook = webhook.Handler(ctx, log, secret)
 	api.Launches.Launches = srv.AgentStarter()
 
 	models := modelOptions(cfg, api.Requests, files, api.Checks, api.Launches.Repositories)
 	models.Reports = reports
+
+	// Without the lock, the server takes no output, as it takes no report.
+	if reports != nil && api.Content != nil {
+		models.Outputs = api.Content
+	}
+
 	stopModels := supervisorlink.Start(ctx, log, models, gateway)
 	err = api.Serve(ctx, log)
 
@@ -334,7 +343,7 @@ func modelOptions(
 		Key: serverfiles.ModelSocket, Validate: config.CheckModelSocket,
 		Own: sockets.SameUser, Listen: sockets.Listen,
 		Add: files.Add, Present: files.Present, Count: requests.Count, Checks: checks,
-		Repositories: repositories, Reports: nil, AdmitReport: requests.AdmitReport,
+		Repositories: repositories, Reports: nil, Outputs: nil, AdmitReport: requests.AdmitReport,
 	}
 }
 
