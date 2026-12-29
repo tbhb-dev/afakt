@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+vars: {
+  d2-config: {
+    layout-engine: elk
+  }
+}
+
+classes: {
+  other: {
+    style.stroke-dash: 5
+  }
+}
+
+direction: right
+
+writer: "Person, agent,\nserver, or integration" {
+  class: other
+}
+service: Work service {
+  class: other
+}
+change: Change
+attempt: Attempt
+review: Review {
+  class: other
+}
+question: Question {
+  class: other
+}
+pull: Pull {
+  class: other
+}
+
+writer -> service: "writes a change"
+service -> change: "change opens"
+change -> review: "each version that\nneeds a verdict"
+change -> attempt: "permission is there,\nand targets are free"
+service -> question: "a workflow asks"
+service -> pull: "a step opens a pull"
