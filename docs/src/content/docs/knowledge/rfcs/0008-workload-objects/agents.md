@@ -22,7 +22,7 @@ sidebar: {order: 2}
 | --- | --- | --- |
 | For | One piece of work, such as a review | Work that goes on with further messages |
 | Ends | With a result | When somebody deletes it |
-| Profile | Frozen at creation | Can change, and can add rights. One provider for each instance |
+| Profile | Nobody can change it | Can change, and can add rights. One provider for each instance |
 | Mode of the harness | The Agent Client Protocol (`acp`) or `headless` | `acp`, or `headless` with one launch for each message |
 | Instances | One, and one more after a crash or a provider's limit | A new one after a long break, a change that needs it, or a crash |
 
@@ -63,11 +63,11 @@ spec:
 
 | Name | Value |
 | --- | --- |
-| `spec.agent.profile` | The name of an `AgentProfile`, and after creation also its `generation` |
+| `spec.agent.profile` | The `name` of an `AgentProfile`. A `generation` picks one of its versions |
 | `spec.agent.spec` | An `AgentProfileSpec` |
-| `spec.workload.template` | A whole [`WorkloadTemplate`](workloads.md#the-template). The agents layer fills in what it leaves out |
+| `spec.workload.template` | A whole [`WorkloadTemplate`](workloads.md#the-template). The workload that the server creates from it has [the defaults](workloads.md#spec-and-status) for what it leaves out |
 
-**A caller gives one of `agent.profile` and `agent.spec`, never both.** For a profile name, the server copies that profile's spec into `agent.spec` and fills in the defaults. It also records the name and version. One place then says what runs, and a later change of the profile leaves this object alone. To narrow a named profile, send an inline spec instead (proposed), because a rule for merging two specs would be easy to get wrong.
+**A spec has either `agent.profile` or `agent.spec`, never both.** The server doesn't copy a named profile into the task or conversation. It keeps each version of a profile that one of them uses. Without a `generation`, it picks the newest at creation, and `status.agent.profile` has the name and version in force. A later change of the profile doesn't affect the object. To narrow a named profile, send an inline spec instead (proposed), because a rule for merging two specs would be easy to get wrong.
 
 Today's harness fields move into `AgentProfileSpec`: `harness`, `llmProfile`, `mode`, `model`, `effort`, `harnessSettings`, and `security` with its `default` and `max`. The rules for each field don't change from [the agent spec](../../engineering/architecture/agents/spec/fields.md), and the server still refuses a restriction without a test.
 
@@ -141,6 +141,7 @@ With a lost host, somebody decides first, as [Crashes](workloads.md#crashes) say
 
 - **Who.** The operator or the conversation's creator, never the agent itself. The server refuses such a request from a workload. It also checks the new profile against the rights of the caller, so nobody can grant more than they have.
 - **Record.** Each change is a new `metadata.generation`, and the server keeps every version.
+- **A newer version of the same profile** needs a change too. The caller writes its `generation` into the spec.
 - **When.** The running turn ends first. Then the server ends the instance. It creates the next one at once if a message waits, and otherwise with the next message, so that no machine boots for nobody.
 - **Taking rights away** acts at once. The gateway and the network rules change under the running instance. Where the harness enforces a restriction, the server ends the instance and marks the turn `interrupted`. This also applies to a change that adds some rights and takes others away.
 - **The status says what's in force.** `status.agent.observedGeneration` is the version that the running instance has, and the condition `RestartRequired` says that a change waits.

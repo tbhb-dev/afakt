@@ -31,6 +31,7 @@ sidebar: {label: Overview, order: 0}
 10. **A workload is the unit of execution** for whatever afakt runs without trusting it. It can take [parameters and files](input-output.md) and hand back results and files, with a disk for each side. The fixed folders `/input`, `/context`, and `/output` go.
 11. **A workload's spec lists its `credentials`:** afakt adds them to requests that match.
 12. **The next step of a workflow starts from a snapshot** of the workload before it. A workspace is something else, and prepares one disk ahead of time.
+13. **A spec has only what its caller wrote and the fixed defaults.** The server writes those in once, at creation. What it picks itself, such as an image's digest, goes [into `status`](workloads.md#spec-and-status).
 
 The operator decided these points, and [approved this RFC](#answers-of-the-operator). Where a detail says *proposed*, its build may still change it, and so may a [trial](trials.md). afakt hasn't built any of this yet.
 
@@ -40,7 +41,7 @@ The operator decided these points, and [approved this RFC](#answers-of-the-opera
 | --- | --- | --- | --- |
 | `AgentTask` | One piece of work for an agent, which ends in a result | A person, a script, or a workflow | Nobody. Its spec is final |
 | `AgentConversation` | A conversation with an agent that takes further messages, days apart | The same | The operator or the conversation's creator |
-| `AgentProfile` | A named `AgentProfileSpec` with a harness, a model, restrictions, and the highest security level | A person | Its creator. Existing tasks and conversations keep their copy |
+| `AgentProfile` | A named `AgentProfileSpec` with a harness, a model, restrictions, and the highest security level | A person | Its creator. Existing tasks and conversations keep their version |
 | `Workload` | The lasting place that the work runs in: a spec and disks | A person, or the server for a task or conversation | Its owner only, if it has one |
 | `WorkloadInstance` | One boot of a workload | Only the server | Only the server |
 | `Agent` | The ID, rights, and state that tasks and conversations have in common, inside the server | The server | Only the server |

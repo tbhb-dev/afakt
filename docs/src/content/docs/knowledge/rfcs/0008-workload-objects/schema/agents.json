@@ -108,19 +108,19 @@
       "required": ["agent", "prompt"],
       "properties": {
         "agent": {
-          "description": "The agent's profile, frozen at creation.",
+          "description": "A named profile or a spec, never both. Nobody can change it.",
           "type": "object",
           "additionalProperties": false,
           "properties": {
             "profile": {
-              "description": "The named profile that the spec was copied from.",
+              "description": "A named profile.",
               "type": "object",
               "additionalProperties": false,
               "required": ["name"],
               "properties": {
                 "name": {"description": "Its name.", "type": "string", "maxLength": 63, "pattern": "^[a-z][a-z0-9-]*$"},
                 "generation": {
-                  "description": "Its version at the copy.",
+                  "description": "One of its versions. Without it, the server picks the newest at the creation, and status.agent.profile has it.",
                   "type": "integer",
                   "minimum": 1,
                   "maximum": 9007199254740991
@@ -229,19 +229,19 @@
       "required": ["agent"],
       "properties": {
         "agent": {
-          "description": "The agent's profile in force.",
+          "description": "A named profile or a spec, never both.",
           "type": "object",
           "additionalProperties": false,
           "properties": {
             "profile": {
-              "description": "The named profile that the spec was copied from.",
+              "description": "A named profile.",
               "type": "object",
               "additionalProperties": false,
               "required": ["name"],
               "properties": {
                 "name": {"description": "Its name.", "type": "string", "maxLength": 63, "pattern": "^[a-z][a-z0-9-]*$"},
                 "generation": {
-                  "description": "Its version at the copy.",
+                  "description": "One of its versions. Without it, the server picks the newest at the creation, and status.agent.profile has it.",
                   "type": "integer",
                   "minimum": 1,
                   "maximum": 9007199254740991
@@ -348,6 +348,21 @@
           "type": "string",
           "maxLength": 32,
           "pattern": "^agent_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+        },
+        "profile": {
+          "description": "The named profile in force. Missing with an inline spec.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["name", "generation"],
+          "properties": {
+            "name": {"description": "Its name.", "type": "string", "maxLength": 63, "pattern": "^[a-z][a-z0-9-]*$"},
+            "generation": {
+              "description": "Its version.",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            }
+          }
         },
         "harness": {"description": "The harness of its newest launch.", "type": "string", "enum": ["claude", "codex", "agy"]},
         "llmProfile": {"description": "The LLM profile of its newest launch.", "type": "string", "maxLength": 75},

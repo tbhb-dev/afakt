@@ -31,7 +31,7 @@
               "containers": [
                 {
                   "name": "main",
-                  "image": "ghcr.io/example/agent@sha256:0000000000000000000000000000000000000000000000000000000000000000",
+                  "image": "ghcr.io/example/agent:1.4",
                   "user": "run"
                 }
               ]

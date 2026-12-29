@@ -22,7 +22,7 @@ sidebar: {order: 1}
 | --- | --- | --- |
 | Meaning | The lasting place for a piece of work | One boot: one virtual machine on one worker |
 | Lives | Until somebody deletes it, or [its retention time](storage.md#deletion-by-age) runs out | Until its virtual machine is gone. afakt never boots it again |
-| Has | A `spec`, disks, and the record of its instances | A resolved copy of the spec for this boot, and what happened |
+| Has | A `spec`, disks, and the record of its instances | An unchanged copy of the workload's spec, and what happened |
 | Tied to a worker | Only while that worker has the newest copy of its disks | From its claim to its end |
 | Callers | Create, read, change, and delete it | Read it |
 
@@ -34,7 +34,7 @@ The database allows at most one instance of a workload that hasn't ended, and a 
 
 The server creates a workload from a `WorkloadTemplate`, which is `metadata` and a `spec` of type `WorkloadSpec`. Tasks and conversations have one at `spec.workload.template`, and later so do jobs.
 
-**Each of those types exposes the whole template,** so a caller can set any field of a workload. What the caller leaves out gets a default from the type, which knows its own settings. A task with the harness `codex` gets the image for Codex, for example. After that come the server's defaults. It refuses a value that contradicts the type, such as an `llmProfile` other than the agent's.
+**Each of those types exposes the whole template,** so a caller can set any field of a workload. For every other field there's a default. Some defaults depend on the type and its settings, so a task with the harness `codex` gets the image for Codex. If a value contradicts the type, such as an `llmProfile` other than the agent's, the server refuses it.
 
 | Field left out | One-off workload | Task or conversation |
 | --- | --- | --- |
@@ -45,6 +45,23 @@ The server creates a workload from a `WorkloadTemplate`, which is `metadata` and
 | `llmProfile` | None, so no access to models | The profile's |
 
 The existing design also has [partial specs with a name and versions](../../engineering/architecture/workloads/spec/templates.md), for `--template NAME`. This RFC drops them. A person who wants to use the same settings again keeps them in a file.
+
+## Spec and status
+
+**A stored spec has what its caller wrote, with the fixed defaults.** The server writes a default into it once, when somebody creates the object. A later version of afakt with another default doesn't change that object. The server adds nothing else to a caller's spec.
+
+That includes the template of a task or conversation. Some defaults depend on the agent, such as the image for its harness. Only the `Workload` that the server creates from the template has those.
+
+**What the server picks or computes goes into `status`:**
+
+| Pick | Where | How long it holds |
+| --- | --- | --- |
+| The digest behind an image's tag | `status.images` of the workload | Until somebody changes `image`. The next instance uses the same digest, even if the tag has moved |
+| The output that an input without a `digest` gets | `status.input` of the workload | As long as the workload exists |
+| The version of a named profile | `status.agent.profile` of the task or conversation | Until somebody [changes `agent`](agents.md#changes-of-a-conversations-profile) |
+| Each container's security settings after all steps, and the versions of its add-ons | `status` of the instance | One boot |
+
+A caller can also choose any of the first three in the spec. For an image, the reference then has the digest. An input takes a `digest`, and a profile a `generation`.
 
 ## Owners
 
@@ -204,7 +221,7 @@ Which one applies depends on the field, and the caller has no choice in it.
 | A new entry in `initContainers` or `containers` | New instance |
 | A removed container | New root, which drops that container's root filesystem and keeps volumes |
 | A renamed container | Refused. The name identifies its root filesystem |
-| `image` of a container | New root. A tag that resolves to the same digest is no change |
+| `image` of a container | New root. The server looks up the digest again. With the same one, nothing changes |
 | `command`, `args`, `hold`, `env`, `workingDir`, `tty`, `stdin`, `stdinContent` | New instance |
 | `user`, `mounts`, `ports`, and a container's `security` and `addons` | New instance |
 | `restartPolicy`, `resources`, and probes of a container | In place |

@@ -126,7 +126,7 @@ afakt deletes the image [after a time of its own](storage.md#deletion-by-age), a
 | `parameters` | A JSON object with the same limits as `results.json` |
 | `workloads` | Up to 16 other workloads whose output this one gets |
 
-An entry in `workloads` has the ID of the `workload`, and can have a `name` for the folder. Without one, the folder has the ID as its name. The server adds the `digest` of the newest output at the creation. A second try then gets the same files. A caller can give the `digest` of an earlier one.
+An entry in `workloads` has the ID of the `workload`, and can have a `name` for the folder. Without one, the folder has the ID as its name. A caller can give the `digest` of one output. Without it, the server picks the newest one at the creation and records it in the workload's `status.input`. A second try then gets the same files.
 
 - **The caller needs the right to read that workload's output.** The server checks it at the creation.
 - **A failed output works too,** because the step that repairs something needs it. While the newest output is `pending`, or if there's none, the server refuses with `output-not-ready`. That doesn't apply to an entry with a `digest`.

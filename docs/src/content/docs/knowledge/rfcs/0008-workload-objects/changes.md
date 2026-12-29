@@ -31,11 +31,12 @@ All paths are under `engineering/architecture/`, with their diagrams.
 | `workloads/spec/fields.md`, `network-credentials.md` | The field `credentials`, once its RFC is there |
 | `workloads/container-hardening.md`, `container-init.md`, `container-images.md`, `security-presets.md` | [The files that a boot takes fresh](security.md#files-that-a-boot-takes-fresh) |
 | `workloads/linux-vmm.md`, `macos-vmm.md`, `windows-vmm.md`, `supervision.md`, `vm-control-api.md` | Saving and restoring memory, and freezing the guest's file systems |
+| `workloads/add-ons.md`, `security-presets.md` | `resolved_addons` and `resolved_security` go. The instance's `status` [has those facts](workloads.md#spec-and-status) |
 | `workloads/launchers.md` | What `Wait` returns has the output, and `run_files` goes |
 | `workloads/scheduling.md`, `launchers.md`, `workflows/` | An instance replaces the start row, and `StartAgain` and exclusive use change |
 | `workloads/supervision.md`, `vm-init.md`, `vm-control-api.md`, `identity.md`, `command-execution.md`, `network-credentials.md`, `network-ingress.md`, `containment.md`, `vm-images.md` | Instance numbers in place of lease generations, hydration modes, saving as one set, and refusals for a finished workload |
 | `workspaces/index.md`, `contents.md`, `suspend-and-resume.md`, `trust.md`, `lifecycle.d2` | [The table on storage](storage.md#changes-to-the-workspace-designs) |
-| `agents/index.md`, `execution.md`, `identity.md` | Tasks and conversations, the workload's owner, one principal for each instance, and rights that can change |
+| `agents/index.md`, `execution.md`, `identity.md` | No resolved version of a spec anymore. Tasks and conversations, the workload's owner, one principal for each instance, and rights that can change |
 | `agents/spec/`, all pages | `AgentProfileSpec`, the routes, launches, and `carryOver` for a conversation. In `later-launches.md`, a reviewer starts from a snapshot instead of taking over a workspace |
 | `agents/workflows/agent-dispatcher.md` | Tasks and conversations, and continuations |
 | `05-building-block-view.md`, `06-runtime-view.md`, `08-crosscutting-concepts.md`, `09-architecture-decisions.md`, `10-quality-requirements.md`, `11-risks-and-technical-debt.md` | The words for workload states, launches, and fencing tokens, and the new risks |

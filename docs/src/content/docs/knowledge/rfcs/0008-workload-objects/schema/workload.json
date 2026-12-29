@@ -65,7 +65,7 @@
       }
     },
     "WorkloadSpec": {
-      "description": "What a workload runs. The server stores it with every default filled in. The table of fields says what a change of each does.",
+      "description": "What a workload runs. The server writes the fixed defaults into it once, at the creation, and nothing else. The table of fields says what a change of each does.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -230,7 +230,7 @@
                 "pattern": "^[a-z0-9-]+$"
               },
               "digest": {
-                "description": "The output to use. The server fills in the newest one at the creation.",
+                "description": "The output to use. Without one, the server picks the newest at the creation, and status.input has it.",
                 "type": "string",
                 "maxLength": 71,
                 "pattern": "^sha256:[0-9a-f]{64}$"
@@ -350,7 +350,7 @@
           "maxLength": 63,
           "pattern": "^[a-z0-9-]+$"
         },
-        "image": {"description": "An image reference. The server stores it with its digest.", "type": "string", "maxLength": 512},
+        "image": {"description": "An image reference. The digest that the server found for it is in status.images.", "type": "string", "maxLength": 512},
         "command": {
           "description": "Replaces the entry point of the image.",
           "type": "array",
@@ -464,6 +464,56 @@
           "items": {"description": "The path of a field.", "type": "string", "maxLength": 255}
         },
         "output": {"$ref": "#/$defs/OutputStatus"},
+        "images": {
+          "description": "The digest that each container's image has in this workload. A moved tag doesn't change it.",
+          "type": "array",
+          "maxItems": 256,
+          "items": {
+            "description": "One container's image.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["container", "digest"],
+            "properties": {
+              "container": {
+                "description": "The name of the container.",
+                "type": "string",
+                "maxLength": 63,
+                "pattern": "^[a-z0-9-]+$"
+              },
+              "digest": {
+                "description": "The digest of the image's manifest or index.",
+                "type": "string",
+                "maxLength": 71,
+                "pattern": "^sha256:[0-9a-f]{64}$"
+              }
+            }
+          }
+        },
+        "input": {
+          "description": "The outputs that the input has, in the order of the spec.",
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "description": "One workload's output.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["workload", "digest"],
+            "properties": {
+              "workload": {
+                "description": "The ID of the workload.",
+                "type": "string",
+                "maxLength": 35,
+                "pattern": "^workload_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+              },
+              "digest": {
+                "description": "The digest of the output's image.",
+                "type": "string",
+                "maxLength": 71,
+                "pattern": "^sha256:[0-9a-f]{64}$"
+              }
+            }
+          }
+        },
         "expiresAt": {
           "description": "When afakt deletes the disks, in UTC. Missing while the workload is in use, and with retention forever.",
           "type": "string",
