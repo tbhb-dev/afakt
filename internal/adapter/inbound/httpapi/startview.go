@@ -1,0 +1,86 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package httpapi
+
+import (
+	"fmt"
+	"math"
+	"strings"
+	"time"
+
+	serverv1 "go.tbhb.dev/afakt/api/server/v1"
+	"go.tbhb.dev/afakt/internal/domain/workload"
+)
+
+// startView is a start as the API shows it, without its command. A value that the
+// start doesn't have is left out.
+func startView(start workload.Start) serverv1.WorkloadStart {
+	var view serverv1.WorkloadStart
+
+	view.Id, view.WorkloadId = start.ID, start.WorkloadID
+	view.CreatedAt = start.CreatedAt.UTC().Format(time.RFC3339Nano)
+	view.Exclusive, view.ExclusiveText = start.Exclusive, start.ExclusiveText
+	view.State = serverv1.WorkloadStartState(start.State)
+	view.Stdout = serverv1.WorkloadStartStdout(start.Stdout.State())
+	view.Stderr = serverv1.WorkloadStartStderr(start.Stderr.State())
+	view.OutputMissing = start.OutputMissing
+	view.WorkerId, view.ExitCode = optional(start.WorkerID), start.ExitCode
+	view.StopReason, view.Reason = optional(start.StopReason), optional(start.Reason)
+	view.ReservedAt, view.ClaimedAt = timestamp(start.ReservedAt), timestamp(start.ClaimedAt)
+	view.StartedAt, view.FinishedAt = timestamp(start.StartedAt), timestamp(start.FinishedAt)
+	view.EndedAt, view.StopRequestedAt = timestamp(start.EndedAt), timestamp(start.StopRequestedAt)
+
+	if number := start.Reservation; number > 0 && number <= math.MaxInt {
+		view.Reservation = new(int(number))
+	}
+
+	if start.Outcome != "" {
+		view.Outcome = new(serverv1.WorkloadStartOutcome(start.Outcome))
+	}
+
+	if start.ActiveDeadline > 0 {
+		view.ActiveDeadline = new(shortDuration(start.ActiveDeadline))
+	}
+
+	return view
+}
+
+// optional leaves an empty text out of an answer.
+func optional(text string) *string {
+	if text == "" {
+		return nil
+	}
+
+	return &text
+}
+
+// timestamp writes a time as created_at, and leaves out one that isn't set.
+func timestamp(instant time.Time) *string {
+	if instant.IsZero() {
+		return nil
+	}
+
+	return new(instant.UTC().Format(time.RFC3339Nano))
+}
+
+// shortDuration writes a positive duration with whole numbers of h, m, s and ms,
+// and without the units that are zero, as in 1h30m. It drops less than 1ms.
+func shortDuration(duration time.Duration) string {
+	var text strings.Builder
+
+	rest := max(duration, time.Millisecond)
+
+	for _, unit := range []struct {
+		size time.Duration
+		name string
+	}{{time.Hour, "h"}, {time.Minute, "m"}, {time.Second, "s"}, {time.Millisecond, "ms"}} {
+		if count := rest / unit.size; count > 0 {
+			fmt.Fprintf(&text, "%d%s", count, unit.name)
+		}
+
+		rest %= unit.size
+	}
+
+	return text.String()
+}

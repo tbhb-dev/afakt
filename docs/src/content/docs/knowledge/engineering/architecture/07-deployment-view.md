@@ -24,7 +24,7 @@ afakt plans joining with a grant, so workers don't join a server today. `afakt w
 
 One machine runs one `afakt-server`, which embeds SQLite, Temporal, and NATS. The API listens on loopback and on a local socket. Embedded mode is always one server.
 
-Under `nats/` in the server's data folder, NATS keeps the stream for external events and the `AFAKT_CONTENT` bucket in files. Without a data folder, NATS uses a temporary one that it removes at shutdown. Workloads don't use the bucket yet.
+Under `nats/` in the server's data folder, NATS keeps the stream for external events and the `AFAKT_CONTENT` bucket in files. Without a data folder, NATS uses a temporary one that it removes at shutdown. In the bucket are uploaded inputs and the output that workers sent, with a record of each one in the database.
 
 If the machine is to run workloads, an `afakt-worker` runs beside the server, with a workload supervisor for each workload. The server never starts a worker. A person creates a grant on the server and gives it to the worker, which then [joins like any other](workloads/identity.md#identities). A workload with `--local` doesn't need a worker.
 
