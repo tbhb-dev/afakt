@@ -32,7 +32,7 @@ This workflow takes one [incident](../incidents.md) from `open` to `closed`. A [
 | State of the record | State | What happens |
 | --- | --- | --- |
 | `open` | `responding` | An agent for `respond` looks at the incident, and picks [the next step](#steps) |
-| `open` | `acting` | The server does that step, or waits for the change or the withdrawal behind it |
+| `open` | `acting` | The server does that step, or waits for the change or the withdrawal behind it. If the step would destroy logs, the server [saves them first](#evidence-before-a-step) |
 | `open` | `waiting` | Nothing in the incident can help. An outage outside has to end, or a repair of the code has to be in use |
 | `open` | `checking` | The [end condition](../incidents.md#end-condition) shows whether the step helped |
 | `open` | `handed-over` | The operator has the incident, because agents can't go on or because they want to do it |
@@ -47,8 +47,8 @@ The checks go on in every state. The diagram shows each move only from the state
 
 | From | When | To | What the workflow does |
 | --- | --- | --- | --- |
-| Start | The incident is `open` | `responding` | Runs `ReadProblem`, and then starts `respond` with the workarounds. Problem management [copies the logs](#evidence-before-a-step) in the meantime |
-| `responding` | The responder picks an action, a containment, a change, or a withdrawal | `acting` | Does it, or writes the record for it |
+| Start | The incident is `open` | `responding` | Runs `ReadProblem`, and then starts `respond` with the workarounds |
+| `responding` | The responder picks an action, a containment, a change, or a withdrawal | `acting` | Does it, or writes the record for it. Before anything that would destroy logs, runs [`SaveEvidence`](#evidence-before-a-step) |
 | `responding` | Only the end of an outage outside or a repair of the code can help | `waiting` | Stores what it waits for. For a repair, it links to [the work item for it](#one-work-item-for-the-repair), or writes a `defect` |
 | `responding`, `watching` | The responder says that it isn't an incident, and the [conditions for that](#not-an-incident) hold | `dismissed` | Runs `DismissIncident` |
 | `responding`, `watching` | The responder says that it's the same as an earlier incident, and it meets the [conditions for a merge](#duplicate-incidents) | `dismissed` | Runs `MergeIncidents` |
@@ -61,15 +61,15 @@ The checks go on in every state. The diagram shows each move only from the state
 | `waiting` | The incident gets worse, or somebody dropped the work item for the repair | `responding` | Starts `respond` with that |
 | `checking` | A check still fails or has no result after [its time](#signals-and-waits) | `responding` | After a step, counts one without an effect. Starts `respond` with the results |
 | `checking` | The same, but it's the third step without an effect, or the operator has the incident | `handed-over` | Runs `HandOver`, if the operator doesn't have it yet |
-| `handed-over` | The operator picks a step | `acting` | Does it, under the same rules |
+| `handed-over` | The operator picks a step | `acting` | The same as for a step by the responder, under the same rules |
 | `handed-over` | The operator has answered what the step or the wait needed | `acting` or `waiting` | Goes on as before |
 | `handed-over` | The operator answers the responder, or gives the incident back | `responding` | Starts `respond` with their words. All counts start again |
 | `handed-over` | The incident gets worse, or there was no agent and now one can start. The operator hasn't taken over, and fewer than three launches in a row have failed | `responding` | Starts `respond` |
 | `handed-over` | The incident gets worse after the third failed launch in a row | `handed-over` | Starts nothing. The operator gets [another message](#the-message-to-the-operator) |
-| `responding`, `waiting`, `handed-over`, `checking` | The [end condition](#checks-for-the-end) holds | `watching` | Runs `SetRestored`, and starts `respond` for the summary |
+| `responding`, `waiting`, `handed-over`, `checking` | The [end condition](#checks-for-the-end) holds | `watching` | Runs `SetRestored`. If [nobody knows the cause](#after-the-product-works-again), runs `AddCase` at once. Starts `respond` for the summary |
 | `watching`, `closing` | A check fails again | `responding` | Runs `OpenAgain`, and starts `respond` with what's new |
 | `watching`, `closing` | A check fails again, for the third time or while the operator has the incident | `handed-over` | Runs `OpenAgain`, and then `HandOver` if the operator doesn't have it yet |
-| `watching` | The [time to watch](#after-the-product-works-again) is over | `closing` | Works out what's missing |
+| `watching` | The [time to watch](#after-the-product-works-again) is over | `closing` | Runs `AddCase` if no `defect` has an approval and there's no case yet. Works out what's missing |
 | `closing` | The [conditions for closed](../incidents.md#conditions-for-closed) hold | `closed` | Runs `CloseIncident` |
 | Any while the record is `open` | The operator takes over | `handed-over` | Starts nothing more. A step that's under way goes on to its end |
 | Any | The operator [ends it](#ended-by-the-operator) with a reason, or merges it | `closed` or `dismissed` | Keeps the cleanup of its temporary steps. Cancels its agents and reviews, and waits until they have stopped |
@@ -103,7 +103,7 @@ A merge doesn't need the [conditions for dismissing](#not-an-incident), because 
 2. The later one has no step under way. A merge by the operator waits until that step has ended.
 3. If the later one is one of the five cases, the operator has agreed.
 
-**Everything moves in one transaction:** the signals, places, checks, holds, temporary steps, open reviews, and work items. The earlier one also takes the higher level and the shorter time. Meanwhile, each environment stays on hold. The end condition then has the checks of both. If the earlier one was `restored` and a check that moved fails, it's `open` again.
+**Everything moves in one transaction:** the signals, places, checks, holds, saved logs, temporary steps, open reviews, and work items. The earlier one also takes the higher level and the shorter time. Meanwhile, each environment stays on hold. The end condition then has the checks of both. If the earlier one was `restored` and a check that moved fails, it's `open` again.
 
 Signals can also move the other way, to a new incident.
 
@@ -127,18 +127,19 @@ Signals can also move the other way, to a new incident.
 
 ### Evidence before a step
 
-A restart can delete logs. **There's one copy of the logs and measurements for each failure, and problem management makes it.** The work service starts that workflow when the incident opens. It also takes out what looks like a secret, and decides how long the copy stays. The incident workflow never makes one.
+A restart can delete logs. **Before every step that would destroy logs, `SaveEvidence` saves what the step would delete,** together with the measurements from that time. The [response](../response.md#order-of-steps) starts with that too. The step waits for one minute at most. Then it starts anyway, because users are waiting, and its result says what's missing.
 
-**A step that would destroy logs waits for the copy,** for one minute at most. Then it starts anyway, because users are waiting. A restart is such a step, and so is going back to an earlier release. The withdrawal of a release isn't. In a case of doubt, the step waits.
+- **Each of these steps gets a save of its own,** because an earlier one doesn't have what came later. That's also true after a step that failed, after a handover, and after the incident opens again. The operator's steps are no exception.
+- **A restart is such a step,** and so is going back to an earlier release. The withdrawal of a release isn't. In a case of doubt, the workflow saves first.
+- **With a change, the save comes last** (proposed). A change can wait a long time for its yes, and the logs go on meanwhile. For that reason, the [hold](#the-hold-while-its-open) keeps it back until everything else allows it and the save is over. A change that brings in the release with the repair waits for that too.
 
 ### One work item for the repair
 
-**One failure has one work item for its repair.** Whoever comes second links to the one that exists, and no workflow drops an item.
+**One failure has one work item for its repair.** It can be there before the incident, for example as an open fix of the problem with the same key. The incident then links to it, and `StoreResponse` writes a `defect` only if there's no such item.
 
-- **The item is there first.** It can come from a [report](report.md) that opened the incident, or be an open fix of the problem with the same key. The incident links to it. `StoreResponse` writes a `defect` only if there's no such item. If the item doesn't say the cause yet, `StoreResponse` adds it as a new version, which needs an approval by somebody other than the responder. The item then counts as the `defect` for the cause.
-- **The incident is there first.** When a report joins it later, `JoinOrOpen` makes the incident's item a [blocker](../../work-management/work-items.md#blockers) of the report's item, in the same transaction. No second build starts. If the incident has no item yet, the report's item becomes the one for the repair.
+**An item doesn't show that somebody knows the cause.** Once the responder does, `StoreResponse` adds the cause to the item as a new version, which needs an approval by somebody other than the responder. The item then counts as the `defect` for the cause.
 
-After a merge of two incidents that both have an item, the earlier incident's item becomes the blocker of the other one.
+After a merge of two incidents that both have an item, the earlier incident's item becomes the [blocker](../../work-management/work-items.md#blockers) of the other one. No workflow drops an item.
 
 ## The message to the operator
 
@@ -177,18 +178,19 @@ Agents check after each step, or once all checks by programs pass without one. T
 
 ## After the product works again
 
-`respond` gets one more launch, for the summary. It also says whether it knows the cause, and what's still temporary. `StoreResponse` turns that into records:
+`respond` gets one more launch, for the summary. It also says what's still temporary. Like every launch of the responder, it says whether it knows the cause. `StoreResponse` and `AddCase` turn that into records:
 
 | What's left | Record | When |
 | --- | --- | --- |
 | A hold on new releases, if the incident ended by going back to an earlier one | A [hold](../../change-management/environments.md#holds) on the environment, until the first release with the repair | `SetRestored` writes it, in the transaction that ends the incident's own hold. No release gets through before it. The launch for the summary adds the [work item for the repair](#one-work-item-for-the-repair), if there's none yet. It can also be one that takes the bad pull out again |
 | A clear cause | The work item for the repair, a `defect`, which needs an approval by somebody other than the responder | From the launch for the summary, if there isn't one yet |
-| An unknown cause | A [problem](../../problem-management/problems.md) with this incident as a case | `AddCase`, if there's no `defect` when the launch for the summary has ended |
-| A `defect` without an approval | A problem too | `AddCase`, at the end of the time to watch |
+| An unknown cause | A [problem](../../problem-management/problems.md) with this incident as a case | `AddCase`, right after `SetRestored`. It doesn't wait for the launch for the summary |
+| A `defect` without an approval, or no `defect` at all | A problem too, if there's none yet | `AddCase`, at the end of the time to watch |
 | Another temporary step | A change or a work item that ends it | From the same launch |
 | A missing alarm, check, or step | A work item | From the same launch |
 
-- **Only `AddCase` makes an incident a case of a problem.** This call belongs to problem management. It finds the problem with the same key, or opens one. If a failure comes back although its cause has a `defect`, the cause counts as unknown (proposed).
+- **Only `AddCase` makes an incident a case of a problem.** This call belongs to problem management. It finds the problem with the same key, or opens one.
+- **The cause is unknown until a responder has named it in a result.** Only that counts when the product works again. A work item for the repair says nothing about the cause, and neither does a `defect`. If a failure comes back although its cause has a `defect`, the cause counts as unknown too (proposed).
 - **At the start, this workflow only reads that problem.** The responder gets its workarounds. After the checks, `RecordWorkaround` writes to the problem which one a step used, and what it did.
 - **The time to watch is a day in which every check had results.** Hours without any, such as while the server was down, don't count.
 - **`CloseIncident` checks all conditions in one transaction.** The approval of the `defect` has to be for its current version. If somebody has edited or dropped it since, it doesn't count. Each containment also needs an approval, or has to be undone.
@@ -196,7 +198,7 @@ Agents check after each step, or once all checks by programs pass without one. T
 
 ### The hold while it's open
 
-`JoinOrOpen` puts a hold on each environment of the incident, and `OpenAgain` puts it back. It lets the incident's own changes through. `SetRestored`, `DismissIncident`, and `CloseIncident` end it, always together with the state.
+`JoinOrOpen` puts a hold on each environment of the incident, and `OpenAgain` puts it back. It lets the incident's own changes through, each one as soon as `SaveEvidence` [is through with its logs](#evidence-before-a-step). `SetRestored`, `DismissIncident`, and `CloseIncident` end it, always together with the state.
 
 ## Not an incident
 
@@ -218,15 +220,16 @@ The operator can always close or dismiss an incident, also while it's `open` (pr
 
 | Activity | What it does | If it runs twice |
 | --- | --- | --- |
-| `ReadIncident` | Reads the incident with its signals, checks, steps, reviews, agents, and pauses, and the changes, releases, work items, and copy of the logs behind it, in one transaction | It only reads |
+| `ReadIncident` | Reads the incident with its signals, checks, steps, reviews, agents, and pauses, and the changes, releases, work items, and saved logs behind it, in one transaction | It only reads |
 | `ReadProblem` | Reads the workarounds and the open fixes of the problem with the same key | It only reads |
-| `AddCase` | Finds or opens a problem, and adds the incident as a case. It's a call of problem management | It finds the case |
+| `SaveEvidence` | Saves the logs that the next step would delete, and the measurements from that time | It finds what it has saved for that step |
+| `AddCase` | Finds or opens a problem, and adds the incident as a case. It runs when the product works again and nobody knows the cause, and after the time to watch if no `defect` has an approval. It's a call of problem management | It finds the case |
 | `RecordWorkaround` | Writes to the problem that a step used one of its workarounds, and what it did | It finds the entry of that step |
 | `MayStart`, `OpenReview`, `Ask` | The same as [for a work item](../../work-management/workflows/work-item.md#activities) | |
 | `ChooseResponder` | Compares the last responder with the agents behind the suspects, and with the rights that the next launch needs. If an agent may have acted without permission, it picks another provider | It only reads |
 | `CreateAgent`, `Wait`, `Send` | The [calls for an agent](index.md#agents) | They find the agent or the launch of that step |
 | `RecordAgent` | Writes the agent's ID to the incident, and the link to the launch | It finds the ID and the link |
-| `StoreResponse` | Checks the result of a launch, and stores its notes, suspects, step, summary, changes, and work items | It finds the records of that launch |
+| `StoreResponse` | Checks the result of a launch, and stores its notes, suspects, step, cause, summary, changes, and work items | It finds the records of that launch |
 | `TakeAction`, `Contain` | Carry out a step. Before each try, they check again that it's still allowed, and that nobody has stopped the work | They look for the effect first |
 | `HandOver` | Writes the time and the reason. Alarm delivery does the rest | The time is there already |
 | `SetRestored`, `OpenAgain` | Change the state and the holds | The state is there already |
@@ -235,12 +238,12 @@ The operator can always close or dismiss an incident, also while it's `open` (pr
 
 ## Signals and waits
 
-`wake` is the only signal of this workflow in Temporal. It comes after a new signal of the incident, a check with another result, the end of a step, or something that the operator did.
+`wake` is the only signal of this workflow in Temporal. It comes after a new signal of the incident, a check with another result, the end of a step, a change that waits only for its logs, or something that the operator did.
 
 | It waits for | Ends with | Limit |
 | --- | --- | --- |
 | A responder | The launch's result | 20 minutes for each launch |
-| The copy of the logs, before a step that would destroy them | A wake once it's there | 1 minute, and then the step starts |
+| `SaveEvidence`, before a step that would destroy logs | Its end | 1 minute, and then the step starts |
 | A change or a withdrawal | A wake after its end | None, because it has limits of its own |
 | The checks after a step or a wait | A wake after each result | 5 minutes, or the end of the launch if an agent has to check |
 | An outage outside, or a repair | A wake after it | None. The operator hears about it once the incident's time is over |
@@ -250,7 +253,7 @@ The operator can always close or dismiss an incident, also while it's `open` (pr
 
 ## Pause, cancel, and failure
 
-The [overview](index.md#pauses-stops-and-cancellation) has the rules for both workflows. For this one:
+The [overview](index.md#pauses-stops-and-cancellation) has the rules. These points come on top:
 
 - **During a pause,** launches and steps don't start. The hold stays. The operator still gets the message, unless they set the pause themselves. The incident can become `restored`, but not `closed` by itself.
 - **After a failure of the workflow,** the next run reads the records. A step without a result comes first, and then the state that follows from the checks. All counts come from the database.
@@ -259,10 +262,10 @@ The [overview](index.md#pauses-stops-and-cancellation) has the rules for both wo
 
 | Writes | Never writes |
 | --- | --- |
-| The incident's state, notes, suspects, steps, and summary | A signal, which comes from whoever noticed it |
+| The incident's state, notes, suspects, steps, saved logs, and summary | A signal, which comes from whoever noticed it |
 | Changes, withdrawals, and work items, without any approval | The result of a change or a withdrawal, or the state `dropped` of a work item |
 | Holds, together with the state | A verdict |
-| A case of a problem, only through `AddCase`, and each use of a workaround | The cause of a problem, or a copy of logs |
+| A case of a problem, only through `AddCase`, and each use of a workaround | The cause of a problem |
 | Its questions and its agents, the links to their launches, and each review when it opens one | An answer, or a yes from the operator |
 
 ## Faults
@@ -288,7 +291,6 @@ The [common faults](../../work-management/workflows/index.md#common-faults) can 
 | --- | --- | --- |
 | The responder undoes a step without an effect before the next one | The step can stay, with a reason | Undoing can do harm too, such as when a newer release has already changed the data. What stays counts as temporary, so somebody has to end it |
 | The responder takes its steps itself | It picks one, and the server does it | Steps can't overlap, and the server compares each one with the agent's rights |
-| The responder saves the logs | Problem management copies them | One copy has one place where secrets come out, and one end |
 | With the level `today`, the operator hears about it at the handover | Also at once, if an alarm needs a person | No agent can end that one, so users would wait for nothing |
 | An agent hands over when the time is over | The operator gets the message, and the agents go on | Users shouldn't have to wait through quiet hours |
 | If the damage grows without an answer, the responder can turn the product off | Not after three failed launches in a row | Another launch would probably fail too |

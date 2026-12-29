@@ -18,7 +18,6 @@ direction: right
 service: Work service {
   class: other
 }
-report: Report
 incident: Incident
 review: Review {
   class: other
@@ -32,9 +31,6 @@ item: Work item {
 question: Question {
   class: other
 }
-copy: Copy of the logs {
-  class: other
-}
 problem: Problem {
   class: other
 }
@@ -42,10 +38,7 @@ release: Release {
   class: other
 }
 
-service -> report: "report accepted"
 service -> incident: "incident opens"
-service -> copy: "incident opens"
-report -> service: "effect seen"
 incident -> review: "each containment"
 incident -> change: "step or undo"
 incident -> item: "repair or gap"
