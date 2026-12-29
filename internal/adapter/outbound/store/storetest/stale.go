@@ -5,6 +5,8 @@ package storetest
 
 import (
 	"context"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -52,6 +54,7 @@ func checkStale(t *testing.T, fixture reservations) {
 	checkSilence(t, fixture)
 	checkProgress(t, fixture)
 	checkReportBesideSweep(t, fixture)
+	checkLockOrder(t, fixture)
 }
 
 // Silence takes back a reservation and counts nothing against the start. A
@@ -183,4 +186,63 @@ func checkReportBesideSweep(t *testing.T, fixture reservations) {
 	}
 
 	fixture.force(ctx, t, mine)
+}
+
+// A report takes the locks of its starts' workloads in the order of their IDs,
+// whatever the order of its entries, and also for the ones that it leaves out.
+// Only SQLite can record the order of the writes, which follow the locks.
+func checkLockOrder(t *testing.T, fixture reservations) {
+	t.Helper()
+
+	ctx := t.Context()
+	if probe := startPrefix + "1"; fixture.key("workload_start", probe) != probe {
+		return
+	}
+
+	mine := fixture.worker(t)
+
+	starts := []string{
+		fixture.reserved(ctx, t, mine), fixture.reserved(ctx, t, mine),
+		fixture.reserved(ctx, t, mine),
+	}
+
+	// The middle one is claimed, and the report leaves it out.
+	slices.SortFunc(starts, func(a, b string) int {
+		return strings.Compare(fixture.parents[a], fixture.parents[b])
+	})
+	receipt := claimWith(t, fixture.records, mine.claim(starts[1])).Receipt
+
+	execute(t, fixture.database, "CREATE TABLE written (number INTEGER PRIMARY KEY, id TEXT)")
+	execute(t, fixture.database, `CREATE TRIGGER note AFTER UPDATE OF progressed_at, ended_at
+		ON workload_starts BEGIN INSERT INTO written (id) VALUES (NEW.workload_id); END`)
+	t.Cleanup(func() {
+		_, err := fixture.database.ExecContext(context.Background(), "DROP TRIGGER note")
+		must(t, err)
+	})
+
+	mine.report.Control, mine.report.Complete = &receipt.Control, true
+	fixture.send(ctx, t, mine, preparing(starts[2], 1), preparing(starts[0], 1))
+
+	rows, err := fixture.database.QueryContext(ctx, "SELECT id FROM written ORDER BY number")
+	must(t, err)
+
+	defer func() { must(t, rows.Close()) }()
+
+	var written []string
+
+	for rows.Next() {
+		var id string
+
+		must(t, rows.Scan(&id))
+		written = append(written, id)
+	}
+
+	must(t, rows.Err())
+
+	want := []string{
+		fixture.parents[starts[0]], fixture.parents[starts[1]], fixture.parents[starts[2]],
+	}
+	if !slices.Equal(written, want) {
+		t.Errorf("wrote the workloads %v, want %v", written, want)
+	}
 }
