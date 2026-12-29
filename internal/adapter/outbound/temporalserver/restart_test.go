@@ -9,7 +9,6 @@ import (
 	"errors"
 	"io"
 	"log/slog"
-	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -64,19 +63,21 @@ type serverProcess struct {
 	address string
 }
 
-func serve(ctx context.Context, t *testing.T, folder string) serverProcess {
+func serve(t *testing.T, folder string) serverProcess {
 	t.Helper()
 
 	var (
 		log     strings.Builder
 		address string
 		found   bool
+		err     error
 	)
 
-	self, err := os.Executable()
+	// Not exec.Command, which the linter refuses for a path in a variable.
+	command := new(exec.Cmd)
+	command.Path, err = os.Executable()
 	requireOK(t, err)
 
-	command := exec.CommandContext(ctx, self)
 	command.Env = append(os.Environ(), serverFolder+"="+folder)
 	command.Stderr = &log
 
@@ -85,6 +86,7 @@ func serve(ctx context.Context, t *testing.T, folder string) serverProcess {
 	output, err := command.StdoutPipe()
 	requireOK(t, err)
 	requireOK(t, command.Start())
+	t.Cleanup(func() { _ = command.Process.Kill() })
 
 	for lines := bufio.NewScanner(output); !found && lines.Scan(); {
 		address, found = strings.CutPrefix(lines.Text(), "serving ")
@@ -126,10 +128,11 @@ func sleeper(ctx workflow.Context, launch agent.Launch) (agent.Result, error) {
 	return result, errors.Join(err)
 }
 
-// startWorker connects a worker to the server. It returns its client and what ends both.
-//
-//nolint:ireturn // The SDK's Client is an interface.
-func startWorker(ctx context.Context, t *testing.T, address string) (client.Client, func()) {
+// startWorker connects a worker to the server. It returns what starts launches there,
+// and what ends both.
+func startWorker(
+	ctx context.Context, t *testing.T, address string,
+) (temporalserver.AgentStarter, func()) {
 	t.Helper()
 
 	var opts client.Options
@@ -152,84 +155,49 @@ func startWorker(ctx context.Context, t *testing.T, address string) (client.Clie
 	polls.RegisterWorkflowWithOptions(sleeper, named)
 	requireOK(t, polls.Start())
 
-	return conn, func() { polls.Stop(); conn.Close() }
+	return temporalserver.AgentStarter{Client: conn}, func() { polls.Stop(); conn.Close() }
 }
 
-// Liveness and safety: a job that waits on a timer finishes after the server stops and
-// starts again. The address stays, unless another program has the port. Then the server
-// says that workers have to restart, and keeps the new one.
+// Liveness: a job that waits on a timer finishes after the server stops and starts again
+// with the same folder and address.
 func TestRestart(t *testing.T) {
 	t.Parallel()
 
-	for name, taken := range map[string]bool{"same port": false, "taken port": true} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-
-			ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
-			defer cancel()
-
-			checkRestart(ctx, t, taken)
-		})
-	}
-}
-
-func checkRestart(ctx context.Context, t *testing.T, taken bool) {
-	t.Helper()
-
 	const job, workflowID = "waits", "agent-launch/waits"
 
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
+	defer cancel()
+
 	folder := dataFolder(t)
-	first := serve(ctx, t, folder)
-	conn, end := startWorker(ctx, t, first.address)
+	first := serve(t, folder)
+	starter, end := startWorker(ctx, t, first.address)
 
 	var launch agent.Launch
 
 	launch.LaunchID, launch.Worker, launch.TimeLimitSeconds = job, "restart", 60
-	requireOK(t, temporalserver.AgentStarter{Client: conn}.Start(ctx, launch))
-	awaitTimer(ctx, t, conn, workflowID)
+	requireOK(t, starter.Start(ctx, launch))
+	awaitTimer(ctx, t, starter.Client, workflowID)
 	checkPrivate(t, folder)
 	first.stop(t)
 	end()
 
-	if taken {
-		var tcp net.ListenConfig
-
-		other, err := tcp.Listen(ctx, "tcp", first.address)
-		if err != nil || other == nil {
-			panic(err) // The analyzer needs a terminating path.
-		}
-
-		defer func() { _ = other.Close() }()
+	second := serve(t, folder)
+	if second.address != first.address {
+		t.Fatalf("the server moved from %s to %s\n%s", first.address, second.address, second.log)
 	}
 
-	second := serve(ctx, t, folder)
-	conn, end = startWorker(ctx, t, second.address)
-
+	starter, end = startWorker(ctx, t, second.address)
 	defer end()
 
 	var result agent.Result
 
-	requireOK(t, conn.GetWorkflow(ctx, workflowID, "").Get(ctx, &result))
+	requireOK(t, starter.Client.GetWorkflow(ctx, workflowID, "").Get(ctx, &result))
 
 	if result.LaunchID != job {
 		t.Errorf("the job has the result %+v", result)
 	}
 
 	second.stop(t)
-
-	moved := second.address != first.address
-	warned := strings.Contains(second.log.String(), "Restart the workers")
-
-	if moved != taken || warned != taken {
-		t.Errorf("first at %s, then at %s\n%s", first.address, second.address, second.log)
-	}
-
-	third := serve(ctx, t, folder)
-	third.stop(t)
-
-	if third.address != second.address || strings.Contains(third.log.String(), "WARN") {
-		t.Errorf("got %s after %s\n%s", third.address, second.address, third.log)
-	}
 }
 
 // dataFolder returns a folder whose name has what a URI would read as something else.

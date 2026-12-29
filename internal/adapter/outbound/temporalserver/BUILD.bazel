@@ -49,6 +49,7 @@ go_test(
         "agent_test.go",
         "config_internal_test.go",
         "export_test.go",
+        "history_internal_test.go",
         "restart_test.go",
         "running_test.go",
         "server_test.go",
