@@ -1,0 +1,50 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+stdin good
+af agent check-command --hook claude --list list
+! stdout .
+! stderr .
+stdin good
+af agent check-command --hook codex --list list
+! stdout .
+! stderr .
+
+stdin bad
+af agent check-command --hook codex --list list
+stdout '^{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"The list does not permit make test\."}}$'
+! stderr .
+stdin skill
+af agent check-command --hook claude --list list
+stdout '"hookEventName":"PreSkillShellCommand","permissionDecision":"deny"'
+! stderr .
+
+stdin good
+af agent check-command --hook codex --list missing
+stdout '"permissionDecision":"deny"'
+stdin good
+af agent check-command --hook codex --list .
+stdout '"permissionDecision":"deny"'
+stdin good
+af agent check-command --hook codex --list empty
+stdout '"permissionDecision":"deny"'
+stdin good
+af agent check-command --hook codex --list bad
+stdout '"permissionDecision":"deny"'
+
+stdin incomplete
+af agent check-command --hook claude --list list
+stdout '"permissionDecision":"deny"'
+
+-- incomplete --
+{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"cat $("}}
+-- list --
+[{"command":"export"},{"command":"cat"},{"command":"bash"},{"command":"xargs"}]
+-- empty --
+[]
+-- good --
+{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"cat a | xargs cat; bash file.sh"}}
+-- bad --
+{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"cat a; make test"}}
+-- skill --
+{"hook_event_name":"PreSkillShellCommand","tool_name":"Bash","tool_input":{"command":"make test"}}

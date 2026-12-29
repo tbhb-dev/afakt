@@ -32,6 +32,7 @@ go_test(
         "testdata/version.txt",
         "testdata/pr-size.txt",
         "testdata/pr-check.txt",
+        "testdata/agent-check-command.txt",
     ],
     env = {
         "AF_TEST_BINARY": "$(rootpath //cmd/af)",
