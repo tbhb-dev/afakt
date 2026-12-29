@@ -13,19 +13,21 @@ import (
 	"io"
 	"io/fs"
 	"log/slog"
+	"maps"
 	"net"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/temporalworker"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/hostresources"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/temporalserver"
 	"go.tbhb.dev/afakt/internal/app/workerreport"
 	"go.tbhb.dev/afakt/internal/config"
@@ -42,6 +44,13 @@ const source, name, mac = "test", "alpha", "darwin_arm64"
 func start(
 	ctx context.Context, cfg config.Config, lookup func(string) (string, bool),
 ) (<-chan string, <-chan error) {
+	return startOn(ctx, mac, cfg, lookup)
+}
+
+// startOn is start on any platform.
+func startOn(
+	ctx context.Context, platform string, cfg config.Config, lookup func(string) (string, bool),
+) (<-chan string, <-chan error) {
 	lines, ended := make(chan string, 64), make(chan error, 1)
 	reader, writer := io.Pipe()
 
@@ -54,7 +63,7 @@ func start(
 	}()
 
 	go func() {
-		err := run(lookup, mac)(ctx, slog.New(slog.NewTextHandler(writer, nil)), cfg)
+		err := run(lookup, platform)(ctx, slog.New(slog.NewTextHandler(writer, nil)), cfg)
 		ended <- errors.Join(err, writer.Close())
 	}()
 
@@ -695,7 +704,8 @@ func named(ctx context.Context, t *testing.T) (config.Config, temporalserver.Age
 	return cfg, temporal.AgentStarter()
 }
 
-// Real sockets show that health and Temporal both work during the fault.
+// Real sockets show that health and Temporal both work during the fault, and
+// while each report fails.
 func TestRunIdentity(t *testing.T) {
 	t.Parallel()
 
@@ -770,6 +780,7 @@ func checkMissingLink(ctx context.Context, t *testing.T, address string, lines <
 	refused(ctx, t, starter, launch)
 	cancel()
 
+	// The same error gets one line, however often the worker tries.
 	for line := range lines {
 		if strings.Contains(line, "worker report failed") {
 			t.Errorf("second warning: %s", line)
@@ -777,6 +788,15 @@ func checkMissingLink(ctx context.Context, t *testing.T, address string, lines <
 	}
 }
 
+// send stands in for what sends a report.
+type send func(context.Context, worker.Report) error
+
+func (s send) Report(ctx context.Context, report worker.Report) error { return s(ctx, report) }
+
+// Safety and liveness: a worker that starts without link.sock takes launches and
+// answers its health check, and its report arrives once a server opens the socket,
+// without a restart of the worker. This test waits the ten seconds in real time,
+// because the sockets are real.
 func TestRunReport(t *testing.T) {
 	t.Parallel()
 
@@ -787,25 +807,111 @@ func TestRunReport(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	defer cancel()
 
-	cfg, _ := named(ctx, t)
+	cfg, starter := named(ctx, t)
+	cfg.Source = source
 	folder, _ := killFolder(t)
-	count := serveReports(t, folder)
 	lines, ended := start(ctx, cfg, settings(folder))
 
-	await(t, lines, "task_queue=agents/alpha")
-	await(t, lines, `msg="server acknowledged worker report" service=worker source="" worker=alpha`)
+	const own = ` service=worker source=test worker=alpha`
+
+	address, failed := firstReport(t, lines)
+
+	const launch = "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzza"
+
+	submit(ctx, t, starter, launch)
+	refused(ctx, t, starter, launch)
+
+	_, err := testkit.Get(ctx, address, "/healthz")
+	if err != nil || !strings.Contains(failed, "No afakt server answers") {
+		t.Fatalf("health: %v, log: %s", err, failed)
+	}
+
+	sequences := serveReports(t, folder)
+
+	await(t, lines, `msg="server acknowledged worker report"`+own)
+
+	if sequence := <-sequences; sequence < 2 {
+		t.Errorf("sequence %d, want a later attempt", sequence)
+	}
+
 	cancel()
 
-	err := <-ended
-	if err != nil || count.Load() != 1 {
-		t.Fatalf("reports: %d, worker: %v", count.Load(), err)
+	err = <-ended
+	if err != nil {
+		t.Fatal(err)
 	}
 }
 
-func serveReports(t *testing.T, folder string) *atomic.Int32 {
+// firstReport reads the log until it has the health check's address and a warning
+// about a report. Either can finish first.
+func firstReport(t *testing.T, lines <-chan string) (string, string) {
 	t.Helper()
 
-	err := os.Mkdir(filepath.Join(folder, "run"), 0o700)
+	var address, failed string
+
+	for line := range lines {
+		if _, found, ok := strings.Cut(line, " address="); ok {
+			address = found
+		}
+
+		if strings.Contains(line, `level=WARN msg="worker report failed"`) {
+			failed = line
+		}
+
+		if address != "" && failed != "" {
+			return address, failed
+		}
+	}
+
+	t.Fatal("the worker ended")
+
+	return "", ""
+}
+
+// serveReports stands in for the server on link.sock, and passes on the sequence
+// of each report.
+func serveReports(t *testing.T, folder string) <-chan int {
+	t.Helper()
+
+	sequences := make(chan int, 16)
+
+	listenLink(t, folder, func(writer http.ResponseWriter, req *http.Request) {
+		var got struct {
+			ID       string `json:"id"`
+			Run      int    `json:"run"`
+			Sequence int    `json:"sequence"`
+		}
+
+		var saved struct {
+			ID  string `json:"id"`
+			Run int    `json:"run"`
+		}
+
+		data, read := fs.ReadFile(os.DirFS(folder), "local/worker.json")
+		decode := json.NewDecoder(req.Body).Decode(&got)
+		err := errors.Join(read, json.Unmarshal(data, &saved), decode)
+
+		if err != nil || got.ID != saved.ID || got.ID == "" || got.Run != saved.Run ||
+			got.Run != 1 {
+			t.Errorf("report %+v, file %+v, %v", got, saved, err)
+		}
+
+		_, _ = io.WriteString(writer, "{}")
+
+		select {
+		case sequences <- got.Sequence:
+		default:
+		}
+	})
+
+	return sequences
+}
+
+// listenLink serves handler on the link.sock of the server with this folder.
+func listenLink(t *testing.T, folder string, handler http.HandlerFunc) {
+	t.Helper()
+
+	err := os.MkdirAll(filepath.Join(folder, "run"), 0o700)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -819,33 +925,113 @@ func serveReports(t *testing.T, folder string) *atomic.Int32 {
 
 	var server http.Server
 
-	count := new(atomic.Int32)
+	server.Handler = handler
 	server.Protocols = new(http.Protocols)
 	server.Protocols.SetUnencryptedHTTP2(true)
-	server.Handler = http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
-		count.Add(1)
-
-		var got, saved struct {
-			ID  string `json:"id"`
-			Run int    `json:"run"`
-		}
-
-		data, read := fs.ReadFile(os.DirFS(folder), "local/worker.json")
-		decode := json.NewDecoder(req.Body).Decode(&got)
-		err := errors.Join(read, json.Unmarshal(data, &saved), decode)
-
-		if err != nil || got != saved || got.ID == "" || got.Run != 1 {
-			t.Errorf("report %+v, file %+v, %v", got, saved, err)
-		}
-
-		_, _ = io.WriteString(writer, "{}")
-	})
 
 	go func() { _ = server.Serve(listener) }()
 
 	t.Cleanup(func() { _ = server.Close() })
+}
 
-	return count
+// Safety and liveness: a named worker on Linux reports that it takes no launches,
+// and never dials Temporal. Windows has no named worker.
+func TestRunLinux(t *testing.T) {
+	t.Parallel()
+
+	if strings.HasPrefix(programs.Driver{}.Platform(), "windows") {
+		t.Skip("link.sock needs a Unix socket")
+	}
+
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+
+	var cfg config.Config
+
+	address, dialed := standIn(ctx, t)
+	cfg.Source, cfg.WorkerName, cfg.Version = source, name, "dev"
+	cfg.TemporalAddress, cfg.TemporalNamespace = address, "ns"
+	cfg.Worker.ReservedCPUs = 1
+
+	folder, _ := killFolder(t)
+	bodies := make(chan []byte, 1)
+	serveBodies(t, folder, bodies)
+
+	lines, ended := startOn(ctx, "linux_amd64", cfg, settings(folder))
+
+	const own = ` service=worker source=test worker=alpha`
+
+	await(t, lines, `msg="server acknowledged worker report"`+own)
+
+	checkNotReady(t, <-bodies)
+	cancel()
+
+	err := <-ended
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	select {
+	case <-dialed:
+		t.Error("the worker dialed Temporal")
+	default:
+	}
+
+	// Its own limit, so that a worker that runs on fails the test and doesn't hang it.
+	refusing, stop := context.WithTimeout(t.Context(), 10*time.Second)
+	defer stop()
+
+	_, ended = startOn(refusing, "windows_amd64", cfg, settings(folder))
+
+	err = <-ended
+	if err == nil || !strings.Contains(err.Error(), "doesn't support a named worker") {
+		t.Errorf("on Windows: %v", err)
+	}
+}
+
+// checkNotReady wants the report of a worker on Linux, with this computer's size
+// and one processor kept for its owner.
+func checkNotReady(t *testing.T, body []byte) {
+	t.Helper()
+
+	var got struct {
+		Labels      map[string]string   `json:"labels"`
+		Conditions  []map[string]string `json:"conditions"`
+		Capacity    map[string]any      `json:"capacity"`
+		Allocatable map[string]any      `json:"allocatable"`
+	}
+
+	err := json.Unmarshal(body, &got)
+	want := map[string]string{"type": "Ready", "status": "false", "reason": "TakesNoLaunchesYet"}
+	// JSON numbers are float64. Without a reserve of memory, all of it is free.
+	cpus := float64(runtime.NumCPU())
+	all, free := got.Capacity, got.Allocatable
+
+	if err != nil || got.Labels["os"] != "linux" || len(got.Conditions) != 1 ||
+		!maps.Equal(got.Conditions[0], want) || all["cpus"] != cpus || all["memory"] == "0B" ||
+		free["cpus"] != cpus-1 || free["memory"] != all["memory"] || free["workloads"] != 1.0 {
+		t.Errorf("reported %s, %v", body, err)
+	}
+}
+
+// serveBodies stands in for the server on link.sock, and passes on the first
+// report as it came.
+func serveBodies(t *testing.T, folder string, bodies chan<- []byte) {
+	t.Helper()
+
+	listenLink(t, folder, func(writer http.ResponseWriter, req *http.Request) {
+		body, err := io.ReadAll(req.Body)
+		if err != nil {
+			t.Error(err)
+		}
+
+		_, _ = io.WriteString(writer, "{}")
+
+		select {
+		case bodies <- body:
+		default:
+		}
+	})
 }
 
 func TestServeFailure(t *testing.T) {
@@ -854,14 +1040,15 @@ func TestServeFailure(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		path := filepath.Join(t.TempDir(), "worker.lock")
 		release := holdSlot(t, path)
-		open := func(context.Context) (*workerreport.Identity, error) {
+		sending := make(chan struct{})
+
+		var reporter workerreport.Reporter
+
+		reporter.Open = func(context.Context) (*workerreport.Identity, error) {
 			return &workerreport.Identity{ID: "held", Run: 1, Close: release}, nil
 		}
-
-		var startup workerreport.Startup
-
-		sending := make(chan struct{})
-		startup.Post = func(ctx context.Context, _ worker.Report) error {
+		reporter.Host = hostresources.Host{}
+		reporter.Sender = send(func(ctx context.Context, _ worker.Report) error {
 			close(sending)
 			<-ctx.Done()
 
@@ -871,8 +1058,8 @@ func TestServeFailure(t *testing.T) {
 			}
 
 			return ctx.Err()
-		}
-		err := serve(t.Context(), slog.Default(), open, startup, func() error {
+		})
+		err := serve(t.Context(), slog.Default(), reporter, func() error {
 			<-sending
 
 			return os.ErrExist

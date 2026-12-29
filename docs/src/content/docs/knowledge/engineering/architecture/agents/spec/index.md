@@ -47,6 +47,10 @@ Each of these needs its own trial before anybody builds it. None is part of the 
 
 [Later launches](later-launches.md) has the messages that give an agent more work, further profiles for it, and what a new launch keeps of the one before: nothing, the harness's memory, or the whole conversation.
 
+### Root and the security level
+
+The first build has no field for root or the security level, and runs each agent without root, until [a choice for each launch](../execution.md#the-agent-profile) comes.
+
 ### Skills
 
 The plan is that a spec names stored folders of skills, which afakt writes into the home folder. It's open whether a list of commands still covers everything in Claude Code then, because skills in the home folder need the setting source `user`. A trial has to show that each harness finds them, and that a hook still checks their commands.

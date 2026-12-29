@@ -37,7 +37,7 @@ In the first build, an agent has one launch. This page is the plan for more of t
 - **The spec gets `other_llm_profiles`,** with up to 7 more profiles that a message may pick (proposed). For each one, the harness of its provider has to express every restriction of the spec. An agent with `allowed_commands` can't list a profile of `agy`.
 - **A message that changes `harness` needs an `llm_profile` for it.** The values of `model` and `effort` in the spec then don't count, because each harness has its own.
 - **Rights only get narrower.** Tools, servers, and commands are those of the spec in each launch.
-- **Another provider means a new workload,** and another account of the same provider does too.
+- **Another provider means a new workload,** another account of the same provider does too, and so does [another user or security level](../execution.md#the-agent-profile).
 
 ## Home folder
 

@@ -76,7 +76,7 @@ A task gets these when it starts. `runc` sets the user, the capabilities, and `n
 | | Capabilities, if it's root | None | The default 14 | All |
 | | Landlock | Narrow rules | None | None |
 | | `no_new_privs` | On | Off | Off |
-| Launch, as the main process | User | `run_as` in the agent's profile | `run_as` in the agent's profile | `run_as` in the agent's profile |
+| Launch, as the main process | User | The run user, or root if somebody asks for it at that launch and the agent's profile allows it | The same | The same |
 | | Capabilities, even as root (proposed) | None | None | None |
 | | Landlock | Narrow rules | Narrow rules | Narrow rules |
 | | `no_new_privs` | On | On | On |
@@ -84,7 +84,7 @@ A task gets these when it starts. `runc` sets the user, the capabilities, and `n
 - **`PATH`, groups, and home folder come from the image** in every preset. The groups can't give a task more than the image already does.
 - **[Add-ons](add-ons.md#grants) come on top.** In a container with Docker, every task gets the socket, its group, and Landlock's rule for it, commands included.
 - **`no_new_privs` is off in `standard`** for a main process, on purpose. containerd turns it on by default, but Docker doesn't, and images with `sudo` depend on that.
-- **A launch is the same in every preset.** Its limits come from the agent's profile. In a `standard` container, the root filesystem is writable, and Landlock still stops the launch from writing there. But the container itself has fewer limits, and so have its neighbors, such as a main process without `no_new_privs` in a sidecar. For that reason, the highest level in its profile has to cover the container.
+- **A launch is the same in every preset.** Its limits come from the agent's profile, and root is a choice for one launch. In a `standard` container, the root filesystem is writable, and Landlock still stops the launch from writing there. But the container itself has fewer limits, and so have its neighbors, such as a main process without `no_new_privs` in a sidecar. For that reason, the highest level in its profile has to cover the container.
 - **A command never runs as root,** in any preset. For a root shell, use [`afakt workload debug`](command-execution.md).
 - **Port lists don't depend on the preset.** Commands have the default list, and launches the one from their profile.
 
@@ -179,15 +179,15 @@ A template can set the same fields. The command line and the request come after 
 | Who asks | Limit |
 | --- | --- |
 | A person or a service, through the API | The server's policies for `workloads.create`. They see `addons` and `security_level` (the highest effective level in the spec) |
-| Whoever creates an agent | The `security` field in the agent's profile. It has a `default` and a `max`, and both are `strict` unless the profile says something else |
+| Whoever starts a launch of an agent | The `security` field in the agent's profile. It has a `default` and a `max`, and both are `strict` unless the profile says something else |
 | A person with `--local` | None. The virtual machine is a process of their own. The event log of the workload records the level |
 | A program in a guest | It can't ask. Guests have no access to this API |
 
 - **The first releases have no policies in the API.** Until then, whoever can create a workload can create a `privileged` one. The virtual machine and the network rules apply all the same.
 - **Nothing can raise the level of a running workload.** `afakt workload update` has no `security` field.
 - **The `max` of an agent belongs to the agent.** Later changes can only lower it.
-- **Whoever creates an agent may choose its level,** up to the `max` of its profile. Without a choice, it gets the `default`.
-- **An agent that runs as root,** with `run_as: root`, needs a `max` of `standard` or higher.
+- **Whoever starts a launch may choose its level** (proposed), up to the `max` of its agent's profile. Without a choice, it gets the `default`.
+- **A launch as root needs a `max` of `standard` or higher** in its agent's profile, and somebody has to ask for it at that launch (proposed). No profile makes root the default. [The agent profile](../agents/execution.md#the-agent-profile) has the rule.
 
 ### Other rules for a workload
 
@@ -232,7 +232,7 @@ A debug container doesn't get more than that, even if the container that it look
 
 | Situation | Result |
 | --- | --- |
-| The effective level is above what the caller or the profile allows | The server refuses the spec of the workload or the agent: `security-not-allowed`, with the setting |
+| The effective level is above what the caller or the profile allows | The server refuses the workload, the agent, or the launch: `security-not-allowed`, with the setting |
 | An add-on needs a higher level than the caller may use | The same error, with the name of the add-on |
 | `write_paths` has a folder in `/.afakt`, `/proc`, or `/sys` | The server refuses the spec |
 | `devcontainer.json` has a field that afakt doesn't know | The create fails, with the name of the field (proposed) |
@@ -244,7 +244,7 @@ Kubernetes has three [Pod Security Standards](https://kubernetes.io/docs/concept
 
 | Preset | Close to | Differences |
 | --- | --- | --- |
-| `strict` | Restricted | Adds a read-only root and Landlock. A launch with `run_as: root` is root without capabilities, which Restricted doesn't allow |
+| `strict` | Restricted | Adds a read-only root and Landlock. A launch as root has no capabilities, but its user is root, which Restricted doesn't allow |
 | `standard` | `docker run` without options | Commands run as the run user and under Landlock. Baseline is one capability tighter, because it doesn't allow `NET_RAW` |
 | `privileged` | `docker run --privileged` | Ends at the virtual machine |
 

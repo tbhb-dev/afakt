@@ -23,7 +23,8 @@ func (s *waitedSlot) Wait(context.Context, func(string, ...any), string) error {
 	return errWaited
 }
 
-// Safety: a platform without named workers is refused before anything waits.
+// Safety: a platform whose workers take no launches is refused before anything
+// waits for a slot.
 func TestWorkerSlot(t *testing.T) {
 	t.Parallel()
 
@@ -32,7 +33,7 @@ func TestWorkerSlot(t *testing.T) {
 		waits int
 	}{
 		"darwin_arm64":  {errWaited, 1},
-		"linux_amd64":   {workload.ErrWorkerPlatform, 0},
+		"linux_amd64":   {workload.ErrWorkerNoLaunches, 0},
 		"windows_amd64": {workload.ErrWorkerPlatform, 0},
 	} {
 		var slot waitedSlot
