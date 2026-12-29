@@ -12,7 +12,6 @@ x-afakt-reason: A record says which version of the rules allowed something. With
 x-afakt-relations:
   derived-from:
     - ../../../needs/see-whats-going-on.yaml
-    - ../../../content/docs/knowledge/engineering/security/threats/control-from-another-account.md
 x-afakt-verification:
   changed-text:
     method: test

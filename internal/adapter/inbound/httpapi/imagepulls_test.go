@@ -17,7 +17,6 @@ import (
 
 	serverv1 "go.tbhb.dev/afakt/api/server/v1"
 	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
-	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/support/wirecheck"
@@ -125,7 +124,7 @@ func checkPullFailures(check func(string, string, error, int, int, ...string), l
 	check(postPull+"?no-deadline", pullBody, nil, 500, 0, internal)
 	check(postPull, pullBody+strings.Repeat(" ", 64<<10), nil, 413, 0, "request-too-large")
 
-	check(postPull, pullBody, secrets.ErrNoImageToken, 422, 1, "image-token-missing", "new name")
+	check(postPull, pullBody, workload.ErrNoImageToken, 422, 1, "image-token-missing", "new name")
 	check(postPull, pullBody, secret.ErrSecretStoreLocked, 503, 1, "secret-store-locked")
 	check(postPull, pullBody, fmt.Errorf("store: %w", leaked), 500, 1, internal)
 	check(postPull, pullBody, fmt.Errorf("%w: %w", workload.ErrImagePull, leaked),

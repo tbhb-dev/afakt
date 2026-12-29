@@ -11,7 +11,7 @@ x-afakt-ears:
 x-afakt-reason: Somebody has then made the log again, or restored an old backup.
 x-afakt-relations:
   derived-from:
-    - ../../content/docs/knowledge/engineering/security/threats/control-from-another-account.md
+    - ../../content/docs/knowledge/engineering/security/threats/host-process-takeover.md
 x-afakt-verification:
   wrong-numbers:
     method: test

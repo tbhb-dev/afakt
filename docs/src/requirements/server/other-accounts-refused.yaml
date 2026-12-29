@@ -12,7 +12,6 @@ x-afakt-reason: Other people may use the same computer, and they'd otherwise wor
 x-afakt-relations:
   derived-from:
     - "../../needs/unattended-without-risk.yaml"
-    - "../../content/docs/knowledge/engineering/security/threats/model-credential-misuse.md"
 x-afakt-verification:
   other-account:
     method: test

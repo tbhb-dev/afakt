@@ -58,7 +58,7 @@ Probability is 2, a guess.
 
 ## Prevention
 
-None. While you set `AFAKT_STORAGE_ASSETS`, a workload command without `--llm-profile` doesn't read any configuration file. That comes from reading the code.
+None. While you set `AFAKT_STORAGE_ASSETS`, a workload command without `--llm-profile` doesn't read any configuration file. The exception is a workload from afakt's private image, because the command gets it through the server. That comes from reading the code.
 
 ## Detection
 
@@ -73,10 +73,10 @@ It waits without a time limit. What ends the command depends on the command:
 | Command | Ctrl-C or `SIGTERM` | `SIGHUP`, as when the terminal closes |
 | --- | --- | --- |
 | `exec`, `shell` | Ends it with status 2 | Ends it |
-| `create`, `list`, `view`, `delete`, `server start`, `worker start` | No effect | Ends it |
-| `run`, with or without `--rm` | No effect | No effect |
+| `create` without `--repo`, `list`, `view`, `delete`, `server start`, `worker start` | No effect | Ends it |
+| `create --repo`, and `run` with or without `--rm` | No effect | No effect |
 
-`exec` and `shell` then say `error: interrupted: no command was started in the workload`. For `shell`, the trial covered only `Ctrl+C`, and the rest of its row comes from reading the code.
+`exec` and `shell` then say `error: interrupted: no command was started in the workload`. For `shell`, the trial covered only `Ctrl+C`, and the rest of its row comes from reading the code. That's also true for `create --repo`.
 
 A script or a service manager that sends `SIGTERM` can't end the other commands that way, and a `run` whose terminal you close goes on waiting.
 

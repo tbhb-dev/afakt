@@ -12,7 +12,6 @@ x-afakt-reason: The operator then knows from where on to doubt the log.
 x-afakt-relations:
   derived-from:
     - ../../../needs/see-whats-going-on.yaml
-    - ../../../content/docs/knowledge/engineering/security/threats/control-from-another-account.md
 x-afakt-verification:
   each-kind:
     method: test
