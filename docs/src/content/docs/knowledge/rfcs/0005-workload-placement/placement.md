@@ -23,47 +23,91 @@ sidebar: {label: How it works, order: 1}
 
 ## Needs of a workload
 
+The needs are part of the [workload spec](../../engineering/architecture/workloads/model.md#the-specification), which already has the structure and the names of a Kubernetes pod. This proposal adds two fields to it and makes one more precise:
+
 | Field | Meaning | Without it |
 | --- | --- | --- |
-| `requires` | Capabilities that the worker must have, as names with values | The agent profile or the template decides, and otherwise any worker fits |
-| `cpus`, `memory` | The size of the virtual machine | The same, and then the server's configuration |
-| `priority` | `low`, `normal`, or `urgent` | `normal` |
+| `worker_selector` (new) | Labels that the worker must have, like `nodeSelector` of a pod | Any worker fits |
+| `priority` (new) | `low`, `normal`, or `urgent`. It can change until the workload has a worker | `normal` |
+| `resources` | `vcpus` and `memory`, the size that the guest gets | The template or the agent profile decides, and then the server's configuration |
+
+```yaml
+type: job
+resources: {vcpus: 4, memory: 8GiB}
+worker_selector: {os: macos, architecture: arm64, network: home}
+priority: normal
+containers:
+  - name: main
+    image: ghcr.io/example/tools:1
+    command: [make, test]
+```
+
+- **The selector describes the worker's computer,** not the system in the guest, which is always Linux. A worker needs each of its labels. Preferences come later.
+- **Selectors add up.** For other fields, the caller's value replaces the one from a template or a profile. But a selector is a condition. The server combines the selectors from all three. If two have different values for the same label, the server refuses the request.
+- **The image counts too.** If it exists for one architecture only, the server adds that label to the selector. The field `resources.arch` goes, because it would say the same in a second place.
+- **A workspace that already has disks on a worker needs that worker.** The server adds this by itself, and a caller can't.
+- **The server fills in the size before it looks for a worker.** Until now, the default came from the worker, but the choice depends on the size.
+
+On the command line, the new options are `--worker-selector NAME=VALUE` and `--priority`.
+
+### Size of the guest and room on the worker
+
+A virtual machine takes more memory from its computer than its guest sees, for example for the hypervisor and the supervisor. The spec has only the size of the guest, and the server adds the rest, as [KubeVirt does](https://kubevirt.io/user-guide/compute/resources_requests_and_limits/):
+
+- **Memory:** a workload reserves its `memory` and the worker's `workload_overhead`. The worker reports that amount, because it depends on the hypervisor. It needs a measurement.
+- **Processors:** each virtual CPU reserves one processor of the worker. That's strict, because most agents wait for a model most of the time. A measurement can show whether two workloads can share one.
+- **One number instead of two.** Kubernetes and KubeVirt have a request and a limit, so a pod can use more than it reserved. A virtual machine in afakt has a [fixed size](../../../../../requirements/supervisor/workload-fixed-size.yaml), so what it reserves is also the most that it can use.
+
+## A worker is like a Kubernetes node
+
+The server keeps an object for each worker, shaped like a [Kubernetes node](https://kubernetes.io/docs/concepts/architecture/nodes/). The scheduler reads only these objects, the list, and the reservations.
 
 ```json
 {
-  "requires": {"os": "macos", "architecture": "arm64", "network": "home"},
-  "cpus": 4,
-  "memory": "8GiB",
-  "priority": "normal"
+  "name": "studio",
+  "labels": {"os": "macos", "architecture": "arm64", "hypervisor": "vz", "network": "home"},
+  "spec": {"unschedulable": false},
+  "status": {
+    "capacity": {"cpus": 12, "memory": "64GiB", "workloads": 1},
+    "allocatable": {"cpus": 12, "memory": "56GiB", "workloads": 1},
+    "workload_overhead": {"memory": "512MiB"},
+    "conditions": [{"type": "ready", "status": "true", "since": "2026-12-28T20:00:00Z"}],
+    "version": "0.9.0",
+    "reported_at": "2026-12-28T21:14:10Z"
+  }
 }
 ```
 
-- **Each entry of `requires` has to match.** Preferences come later.
-- **A profile and a request add up.** If both name the same capability with different values, the server refuses the request.
-- **The image counts too.** If it exists for one architecture only, the server adds that to the needs.
-- **A workspace that already has disks on a worker needs that worker.** The server adds this by itself, and a caller can't.
+| Part | Who sets it | Contents |
+| --- | --- | --- |
+| `labels` | The worker sets `os`, `architecture`, and `hypervisor`. A person adds others on the server, and can't change those three | What `worker_selector` compares with |
+| `spec` | A person | `unschedulable` stops new workloads on this worker, and leaves the running ones alone |
+| `status.capacity` | The worker | What the computer has. `workloads` is the largest number at a time, like `pods` of a node |
+| `status.allocatable` | The worker | The capacity less a reserve for the computer's owner. The reserve is in the worker's configuration |
+| `status.workload_overhead` | The worker | What each virtual machine takes besides its guest's memory. The number in the example is a placeholder |
+| `status.conditions` | The worker, and the server when reports stop | `ready` is `true`, `false` with a reason, or `unknown` after 30 seconds without a report. `memory_pressure` and `disk_pressure` come with [step 4](steps.md#steps) |
 
-On the command line, these are `--os`, `--require NAME=VALUE`, `--cpus`, `--memory`, and `--priority`.
+**A worker registers itself with its first report,** which it sends when it can take work. After that, it reports every 10 seconds (proposed). The report has its part of the object, and the workloads on it, including one that it's about to claim. If its version isn't the server's or the one before, `ready` is `false` with that reason.
 
-## Report of a worker
+**People change their part on the server,** so nobody has to sign in to the worker's computer for a label:
 
-A worker reports every 10 seconds (proposed), beginning when it can take work:
+```sh
+afakt worker list
+afakt worker label studio network=home
+afakt worker cordon studio
+afakt worker uncordon studio
+```
 
-- **Capabilities.** The worker finds `os`, `architecture`, and `hypervisor` by itself. In its configuration, a person can add others, such as `network: home`. Those three stay as the worker found them.
-- **What it offers:** processors, and its memory less a reserve.
-- **Its version,** because the server accepts only its own version and the one before.
-- **The workloads that it has,** including one that it's about to claim.
+These commands use the words of `kubectl`. `afakt worker remove` deletes the object, and a worker that still runs then registers again without the labels of a person.
 
 **The report is an HTTP request on `link.sock`.** The computer of a worker already has this socket of the server for model requests, on another computer through SSH. A worker without it couldn't run an agent anyway. Today, only a server on a Mac with the LLM gateway opens it. When the [worker link](../../terms/worker-link.md) exists, the same requests go through that, and the worker proves its identity with its certificate. Until then, the server believes the name in the report, as it believes a workload's ID today.
-
-A person can tell the server to stop placing new workloads on a worker, or to remove it. The configuration of the worker doesn't change for that.
 
 ## A request that fits nowhere
 
 Before the server accepts a request, it compares the needs with every registered worker. Workers that are off, busy, or closed to new workloads count too. If none could ever run it, the server refuses the request with `no-worker-fits` and what's missing:
 
 ```text
-No worker has os=macos. The registered workers have linux and windows.
+No worker has the label os=macos. The registered workers have os=linux and os=windows.
 ```
 
 If somebody removes a worker later and a waiting workload then fits nowhere, that workload fails with the same reason.
@@ -74,20 +118,20 @@ An accepted request gets its ID at once. From then on, the workload is `waiting`
 
 The dispatcher's activity `AwaitPlacement` adds the workload to the list and ends when it has a place. While it waits in the server, it sends heartbeats. If the server restarts, Temporal starts the activity again, and it finds the same row. Even after a day, the workflow's history has only the start and the end of this activity, because heartbeats and retries don't add to it.
 
-People can see why a workload waits and since when. They also see how much is ahead of it, counting only the workloads that would get a worker first that it could use too. For one that needs macOS, a workload that only runs on Linux doesn't count. If they change its priority, it keeps its age. Once they stop it, it leaves the list and never starts.
+People can see why a workload waits and since when. That's a condition `placed` with a reason, in the same form as the conditions of a worker, and like `PodScheduled` in Kubernetes. They also see how much is ahead of it, counting only the workloads that would get a worker first that it could use too. For one that needs macOS, a workload that only runs on Linux doesn't count. If they change its priority, it keeps its age. Once they stop it, it leaves the list and never starts.
 
 ## A pass of the scheduler
 
 The scheduler makes a pass when a workload arrives, a reservation ends, or a report changes something, and also every five seconds (proposed). One pass:
 
 1. **Order.** It takes all waiting workloads that nothing holds back, by priority, and by age within the same priority.
-2. **Filter.** For the first one, a worker fits if it has room and every capability. Its last report can't be older than 30 seconds, and it has to take new workloads.
+2. **Filter.** For the first one, a worker fits if it has room and every label. It also has to be `ready`, and not `unschedulable`.
 3. **Rank.** Of these, it prefers the worker that the fewest other waiting workloads depend on. That keeps the only Mac free for work that needs a Mac. After that, it takes the one with the most room.
 4. **Reserve.** It writes the worker and the reservation in one transaction, and goes on with the next workload.
 
 A workload that doesn't fit now stays in the list with the reason. The pass goes on with the next one, so it doesn't hold up others that fit.
 
-**Room** is what the worker offers, less all its reservations. In the first version, a worker also takes only one workload at a time, as it does today. Later, the scheduler also compares with the memory and disk space that are free at that moment, because a person's own programs reserve nothing.
+**Room** is what's `allocatable` on the worker, less all its reservations with their overhead. In the first version, `workloads` is 1. A worker then takes one at a time, as it does today. Later, the scheduler also compares with the memory and disk space that are free at that moment, because a person's own programs reserve nothing.
 
 **The same room can't go to two workloads, even with a second server on the database.** A server [refuses to start beside another one](../../../../../requirements/server/one-server-per-database.yaml), but behind a connection pooler it can't always tell. The transaction of step 4 covers that case with a lock in the database, and checks the room again before it writes.
 
