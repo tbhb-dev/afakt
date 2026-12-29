@@ -7,12 +7,12 @@ x-afakt-requirement-status: draft
 x-afakt-ears:
   system: audit commands
   shall: check an export on any computer, without a server
-x-afakt-reason: A server that somebody controls would say that all is well.
+x-afakt-reason: An export can outlast its server, and a disk can damage a copy.
 x-afakt-relations:
   derived-from:
-    - ../../../content/docs/knowledge/engineering/security/threats/host-process-takeover.md
+    - ../../../needs/see-whats-going-on.yaml
 x-afakt-verification:
   other-computer:
     method: test
     level: whole
-    shows: On another computer, `afakt audit verify FILE` finds a changed record, and confirms an undamaged export with the observer's key.
+    shows: On another computer, `afakt audit verify FILE` finds a changed record, and confirms an undamaged export.
