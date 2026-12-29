@@ -68,6 +68,8 @@
   {"description": "d", "type": "object", "maxProperties": 2, "propertyNames": {"pattern": "^[a-z]{1,8}$"}, "additionalProperties": {"type": "integer", "maxLength": 16}},
   {"description": "d", "type": "object", "maxProperties": 2, "propertyNames": {"pattern": "^[a-z]{1,8}$"}, "additionalProperties": {"type": "string", "maxLength": -1}},
   {"description": "d", "type": "object", "maxProperties": 2, "propertyNames": {"pattern": "^[a-z]{1,8}$"}, "additionalProperties": {"type": "string", "maxLength": 16, "other": true}},
+  {"description": "d", "type": "object", "maxProperties": 2, "propertyNames": {"pattern": "^[a-z]{1,8}$"}, "additionalProperties": {}},
+  {"description": "d", "type": "object", "maxProperties": 2, "propertyNames": {"pattern": "^[a-z]{1,8}$"}, "additionalProperties": {"type": "boolean", "default": true}},
 
   {"description": "d", "type": "object", "properties": {}},
   {"description": "d", "type": "object", "additionalProperties": {}, "properties": {}},

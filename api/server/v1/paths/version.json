@@ -1,0 +1,18 @@
+{
+  "/api/v1/version": {
+    "get": {
+      "operationId": "getVersion",
+      "summary": "The server's version. Only the web UI's listener has this route. On the socket, GET /api/v1/server has the version.",
+      "responses": {
+        "200": {
+          "description": "The version.",
+          "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ServerVersion"}}}
+        }
+      },
+      "x-afakt-audit": {
+        "records": [],
+        "why": "The call changes nothing, reads no secret's value, and grants no credential, so it has no ledger record. The server writes no audit entry for it either, also not when the listener refuses the caller."
+      }
+    }
+  }
+}

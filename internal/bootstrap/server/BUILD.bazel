@@ -63,7 +63,12 @@ go_test(
     ],
     # A failure then prints its seed, and no file.
     args = ["-rapid.nofailfile"],
-    data = ["//internal/adapter/outbound/nats:nats_test"],
+    data = [
+        "//internal/adapter/outbound/nats:nats_test",
+        # The server's routes, which the test sends to the web UI's listener.
+        "//internal/adapter/inbound/httpapi:go_files",
+        "//internal/support/health:go_files",
+    ],
     embed = [":server"],
     rundir = ".",
     tags = [
@@ -78,6 +83,7 @@ go_test(
         "//internal/adapter/inbound/httpapi",
         "//internal/adapter/inbound/llmproxy",
         "//internal/adapter/inbound/supervisorlink",
+        "//internal/adapter/inbound/web",
         "//internal/adapter/outbound/imagecache",
         "//internal/adapter/outbound/llmlink",
         "//internal/adapter/outbound/llmupstream",

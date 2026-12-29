@@ -132,9 +132,19 @@ The `[server]` table sets where the server listens. With `web_origin`, the serve
 
 ## The web UI
 
-The address shows afakt's web app, which has no screens yet. The app is inside `afakt-server`, so both always have the same version. There's no sign-in, so anyone who can reach the addresses can open it.
+The address shows afakt's web app, which has no screens yet. The app is inside `afakt-server`, so both always have the same version. There's no sign-in, so anyone who can reach the addresses can open it and read the two routes below.
 
-`GET` gets the page at every path, except for the page's own files below `/assets/`. Browsers keep those for a year, because a new version of a file gets a new name. Any other method gets status 405. No route of the API answers here: every path below `/api/` gets status 404, and so does one below `/assets/` that isn't a file of the page.
+Your browser reads the server through these routes of the API:
+
+`GET /api/v1/health`
+: Each check of the server and whether it passes, such as `{"database":true,"socket":true}`, with status 200 also when one fails. It has the checks of [`/readyz`](afakt-server-start.1.md#description). A server with nothing to check answers `{}`. The web UI reuses an answer for one second, and the checks have three seconds in total. If that time runs out during a check or before its turn, the check is `false`.
+
+`GET /api/v1/version`
+: Which version the server has, such as `{"version":"v0.1.0"}`. Only the web UI has this route.
+
+Outside `/api/` and `/assets/`, `GET` gets the page at any path. Its own files are below `/assets/`. Browsers keep those for a year, because a new version of a file gets a new name.
+
+Apart from the two routes and those files, a path below `/api/` or `/assets/` gets status 404. For any method but `GET`, the status is 405.
 
 A request gets status 403 if its `Host` isn't the host and port of `web_origin`, or if it has an `Origin` other than `web_origin`. Below `/api/`, so does a request without `Sec-Fetch-Site: same-origin`. Such checks protect against other web pages in your browser. Since a program can send any header, only the listening address keeps programs out.
 

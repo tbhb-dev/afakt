@@ -96,15 +96,15 @@ With `--llm-profile`, `afakt workload create` and `afakt workload run` check `li
 - **Behind PgBouncer,** they fail with `profile-not-ready` for a profile that exists, and the message ends with `unavailable, secret-store-unavailable`.
 - **A named worker** logs `worker report failed` with the reason, once for each new reason. It goes on running and tries again every ten seconds.
 - **For an agent launch,** the worker's log has `agent workload didn't start` with the `model-socket-missing` text, and the result has the reason `workload-not-started`.
-- **`/readyz`** answers 503 with `"model_socket":false` if the server tried to open the socket and failed, or the file is missing or no longer the server's own. `/api/v1/health` has the same value with status 200.
-- **The server's log** has `could not open link.sock` and the reason if the socket didn't open at the start. If the socket disappears later, a line with `"fault":"model-socket-missing","subject":"link.sock"` follows within 15 seconds. It ends with `"last_error":"someone deleted or replaced this file, so stop the server and start it again","source":"model_socket"`. Another line with `"state":"ended"` follows when the original socket is back. If the system can't say which file is there, the line has `"server not ready","file":"link.sock"` instead.
+- **`/readyz`** answers 503 with `"modelSocket":false` if the server tried to open the socket and failed, or the file is missing or no longer the server's own. `/api/v1/health` has the same value with status 200.
+- **The server's log** has `could not open link.sock` and the reason if the socket didn't open at the start. If the socket disappears later, a line with `"fault":"model-socket-missing","subject":"link.sock"` follows within 15 seconds. It ends with `"last_error":"someone deleted or replaced this file, so stop the server and start it again","source":"modelSocket"`. Another line with `"state":"ended"` follows when the original socket is back. If the system can't say which file is there, the line has `"server not ready","file":"link.sock"` instead.
 - **The [log of the workload's connections](../../../manual/reference/commands/afakt/afakt-workload.1.md#files)** has `model requests don't reach the server`, with a reason such as `link.sock or its folder is missing` or `the folder of link.sock isn't this user's own with mode 0700`.
 
 The server doesn't notice every cause, and `/readyz` can stay at 200:
 
-- **Behind PgBouncer without a direct connection,** the socket still opens and `model_socket` passes. The log has `secrets unavailable behind a pooler: set AFAKT_POSTGRES_DIRECT_URL`. Workers can download repositories. The server refuses worker reports with status 503 and `workers-unavailable`, and `afakt worker list`, `label`, `cordon`, `uncordon`, and `remove` get the same. Model requests get status 503 with `gateway-unavailable: this server takes no model requests`.
-- **Without an absolute path,** the server logs `no absolute path for link.sock` and leaves `model_socket` out of `/readyz`.
-- **Without `unix`,** `/readyz` has no `model_socket` either, and the log has nothing about it.
+- **Behind PgBouncer without a direct connection,** the socket still opens and `modelSocket` passes. The log has `secrets unavailable behind a pooler: set AFAKT_POSTGRES_DIRECT_URL`. Workers can download repositories. The server refuses worker reports with status 503 and `workers-unavailable`, and `afakt worker list`, `label`, `cordon`, `uncordon`, and `remove` get the same. Model requests get status 503 with `gateway-unavailable: this server takes no model requests`.
+- **Without an absolute path,** the server logs `no absolute path for link.sock` and leaves `modelSocket` out of `/readyz`.
+- **Without `unix`,** `/readyz` has no `modelSocket` either, and the log has nothing about it.
 - **If others can open the folder** of a running server, only `create`, `run`, and the workload's log show it.
 - **If the workload looks in another folder,** the server can't know that either.
 

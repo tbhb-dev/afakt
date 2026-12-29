@@ -125,16 +125,16 @@ func addModelSocket(
 	_, err := os.Stat(link)
 	requireOK(t, err)
 
-	healthy = `{"database":true,"model_socket":true,"socket":true}`
+	healthy = `{"database":true,"modelSocket":true,"socket":true}`
 
 	for i := range lost {
 		lost[i][1] = strings.Replace(
-			lost[i][1], `"socket":`, `"model_socket":true,"socket":`, 1,
+			lost[i][1], `"socket":`, `"modelSocket":true,"socket":`, 1,
 		)
 	}
 
 	return healthy, append(lost, [2]string{
-		link, `{"database":true,"model_socket":false,"socket":true}`,
+		link, `{"database":true,"modelSocket":false,"socket":true}`,
 	})
 }
 

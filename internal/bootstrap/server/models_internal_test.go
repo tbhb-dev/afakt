@@ -388,11 +388,11 @@ func TestModelSocketReadiness(t *testing.T) {
 
 	finish(t, next, ask(http.StatusOK, "one "))
 	checkProbe(t, send, "/readyz", http.StatusOK,
-		`{"database":true,"model_socket":true,"socket":true,"temporal":true}`)
+		`{"database":true,"modelSocket":true,"socket":true,"temporal":true}`)
 
 	requireOK(t, os.Rename(link, away))
-	checkProbe(t, send, "/readyz", http.StatusServiceUnavailable, `"model_socket":false`)
-	checkProbe(t, send, "/api/v1/health", http.StatusOK, `"model_socket":false`)
+	checkProbe(t, send, "/readyz", http.StatusServiceUnavailable, `"modelSocket":false`)
+	checkProbe(t, send, "/api/v1/health", http.StatusOK, `"modelSocket":false`)
 	checkProbe(t, send, "/healthz", http.StatusOK, `"status":"ok"`)
 	finish(t, next, ask(http.StatusOK, "one "))
 
@@ -405,14 +405,14 @@ func TestModelSocketReadiness(t *testing.T) {
 	}
 
 	requireOK(t, os.Rename(away, link))
-	checkProbe(t, send, "/readyz", http.StatusOK, `"model_socket":true`)
+	checkProbe(t, send, "/readyz", http.StatusOK, `"modelSocket":true`)
 
 	requireOK(t, os.Remove(link))
-	checkProbe(t, send, "/readyz", http.StatusServiceUnavailable, `"model_socket":false`)
+	checkProbe(t, send, "/readyz", http.StatusServiceUnavailable, `"modelSocket":false`)
 	requireOK(t, stop())
 
 	send, stop = startSignIns(t, &logs, state, values, nil, upstream)
-	checkProbe(t, send, "/readyz", http.StatusOK, `"model_socket":true`)
+	checkProbe(t, send, "/readyz", http.StatusOK, `"modelSocket":true`)
 	expectFreshAnswer(t, next, fresh)
 	requireOK(t, stop())
 

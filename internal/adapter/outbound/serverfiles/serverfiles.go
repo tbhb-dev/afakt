@@ -25,7 +25,7 @@ import (
 const Database = "database"
 
 // ModelSocket is the name of the check that watches the socket for model requests.
-const ModelSocket = "model_socket"
+const ModelSocket = "modelSocket"
 
 // Tells the errortype analyzer that this error is a pointer.
 var _ error = (*fs.PathError)(nil)

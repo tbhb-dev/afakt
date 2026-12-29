@@ -20,6 +20,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -27,6 +28,7 @@ import (
 	"testing"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/adapter/inbound/web"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmlink"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmupstream"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
@@ -844,5 +846,132 @@ func TestServersShareFolder(t *testing.T) {
 
 	if lock != nil {
 		requireOK(t, lock.Release())
+	}
+}
+
+// patterns returns each route that the server's code registers, so that a route that a later
+// change adds is among them.
+func patterns(t *testing.T) []string {
+	t.Helper()
+
+	files, _ := filepath.Glob("internal/adapter/inbound/httpapi/*.go")
+	source, err := os.ReadFile("internal/support/health/health.go")
+	requireOK(t, err)
+
+	for _, file := range files {
+		data, err := os.ReadFile(filepath.Clean(file))
+		requireOK(t, err)
+
+		if !strings.HasSuffix(file, "_test.go") {
+			source = append(source, data...)
+		}
+	}
+
+	// A pattern has to be one literal, or this test couldn't see it.
+	computed := regexp.MustCompile(`(?:Handle|HandleFunc|handle|uid\))\(\s*(\w+|"[^"]*"\s*\+)`)
+	for _, call := range computed.FindAllSubmatch(source, -1) {
+		if string(call[1]) != "pattern" {
+			t.Errorf("a route with a pattern that isn't one literal: %s", call[0])
+		}
+	}
+
+	literal := regexp.MustCompile(`"(?:(?:GET|POST|PUT|PATCH|DELETE) )?/[^" ]*"`)
+
+	return literal.FindAllString(string(source), -1)
+}
+
+// Safety: of all routes of the server, only the open ones of the design give an answer of
+// their own at the web UI's address. Every other one gets the listener's refusal or its page.
+func TestOpenRoutes(t *testing.T) {
+	t.Parallel()
+
+	open := map[string]string{
+		"/api/v1/health":  `200 {"database":true,"temporal":true}`,
+		"/api/v1/version": `200 {"version":"test"}`,
+	}
+	listed := slices.Sorted(maps.Keys(web.Routes(nil, nil)))
+	routes := patterns(t)
+
+	if !slices.Equal(listed, slices.Sorted(maps.Keys(open))) ||
+		!slices.Contains(routes, `"GET /healthz"`) || !slices.Contains(routes, `"/api/v1/server"`) {
+		t.Fatal("the open routes are", listed, "and the server's are", routes)
+	}
+
+	send := webUI(t)
+	page := send("GET", "/")
+
+	for _, pattern := range routes {
+		method, path, named := strings.Cut(strings.Trim(pattern, `"`), " ")
+		if !named {
+			method, path = http.MethodGet, method
+		}
+
+		want := refusal(method, path, page)
+		if slices.Contains(listed, path) && method == http.MethodGet {
+			want = open[path]
+		}
+
+		path = regexp.MustCompile(`\{[^}]*\}`).ReplaceAllString(path, "x")
+		if got := send(method, path); got != want {
+			t.Errorf("%s: got %q, want %q", pattern, got, want)
+		}
+	}
+}
+
+// refusal is what the web UI's listener answers where it runs no route. page is what it
+// answers with its page.
+func refusal(method, path, page string) string {
+	switch {
+	case strings.HasPrefix(path, "/api/"):
+		return "404 404 page not found\n"
+	case method == http.MethodGet:
+		return page
+	default:
+		return "405 this address only answers GET\n"
+	}
+}
+
+// webUI starts a whole server, and returns what sends a request of its own page to the web
+// UI's address.
+func webUI(t *testing.T) func(method, path string) string {
+	t.Helper()
+
+	var lc net.ListenConfig
+
+	free, err := lc.Listen(t.Context(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+
+		return nil
+	}
+
+	address := netip.MustParseAddrPort(free.Addr().String())
+	requireOK(t, free.Close())
+
+	cfg := listenerConfig("127.0.0.1", "")
+	cfg.Folders.Store = t.TempDir()
+	cfg.Server.WebOrigin, cfg.Server.WebPort = "http://afakt.localhost:8082", address.Port()
+	cfg.Server.WebAddresses = []string{address.Addr().String()}
+
+	t.Cleanup(startListening(t, cfg, "test"))
+
+	var client http.Client
+
+	client.Transport = clientTransport(t, "tcp", address.String())
+
+	return func(method, path string) string {
+		request, err := http.NewRequestWithContext(t.Context(), method, "http://web"+path, nil)
+		requireOK(t, err)
+
+		request.Host = "afakt.localhost:8082"
+		request.Header.Set("Sec-Fetch-Site", "same-origin")
+
+		answer, err := client.Do(request)
+		requireOK(t, err)
+
+		body, err := io.ReadAll(answer.Body)
+		requireOK(t, errors.Join(err, answer.Body.Close()))
+
+		return fmt.Sprintf("%d %s", answer.StatusCode, body)
 	}
 }

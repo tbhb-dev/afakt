@@ -24,6 +24,13 @@ type sent struct {
 	origins, sites     []string
 }
 
+// named returns a handler of an open route that answers with name.
+func named(name string) http.Handler {
+	return http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
+		_, _ = writer.Write([]byte(name))
+	})
+}
+
 // listen returns the listener with the web app that Bazel built.
 func listen(t *testing.T) http.Handler {
 	t.Helper()
@@ -35,7 +42,7 @@ func listen(t *testing.T) http.Handler {
 		return http.NotFoundHandler()
 	}
 
-	return listener
+	return listener(named("health"), named("version"))
 }
 
 // ask sends one request to the listener.

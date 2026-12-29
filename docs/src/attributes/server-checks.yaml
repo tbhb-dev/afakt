@@ -9,7 +9,7 @@ x-afakt-relations:
   part-of: [../objects/server.yaml]
 x-afakt-attribute:
   kind: metadata
-  from: {route: GET /api/v1/health, fields: [database, postgresql, temporal, nats, socket, model_socket]}
+  from: {route: GET /api/v1/health, fields: [database, postgresql, temporal, nats, socket, modelSocket]}
   values:
     database:
       words: Database file
@@ -33,7 +33,7 @@ x-afakt-attribute:
       words: Socket for commands
       means: Commands can't get to the server.
       help: ../content/docs/knowledge/engineering/faults/server-folder-deleted.md#what-to-do
-    model_socket:
+    modelSocket:
       words: Socket for workloads and workers
       means: New connections for model requests and repository downloads fail.
       help: ../content/docs/knowledge/engineering/faults/model-socket-missing.md#what-to-do

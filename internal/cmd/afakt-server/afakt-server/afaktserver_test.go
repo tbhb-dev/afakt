@@ -75,8 +75,8 @@ func TestServer(t *testing.T) {
 	body, err := testkit.Get(ctx, entry.Address, "/api/v1/health")
 	// Every server checks the database. The sockets depend on the system.
 	if err != nil ||
-		(body != `{"database":true}` && body != `{"database":true,"model_socket":true}` &&
-			body != `{"database":true,"model_socket":true,"socket":true}`) {
+		(body != `{"database":true}` && body != `{"database":true,"modelSocket":true}` &&
+			body != `{"database":true,"modelSocket":true,"socket":true}`) {
 		t.Errorf("health: %q, %v", body, err)
 	}
 

@@ -35,8 +35,8 @@ func (checks Checks) Enable(name string, on bool, check func(context.Context) bo
 	}
 }
 
-// Health reports each check. It answers with the status notReady when one fails, or when the
-// service stops.
+// Health reports each check, as an object from its name to whether it passes. It answers
+// with the status notReady when one fails, or when the service stops.
 func (checks Checks) Health(service context.Context, notReady int) http.HandlerFunc {
 	return func(writer http.ResponseWriter, request *http.Request) {
 		states := map[string]bool{}
@@ -57,11 +57,13 @@ func (checks Checks) Health(service context.Context, notReady int) http.HandlerF
 			writer.WriteHeader(notReady)
 		}
 
-		if len(states) > 0 {
-			body, _ := json.Marshal(states) //nolint:errchkjson // Only string keys and booleans.
-			_, _ = writer.Write(body)
-		}
+		writeStates(writer, states)
 	}
+}
+
+func writeStates(writer http.ResponseWriter, states map[string]bool) {
+	body, _ := json.Marshal(states) //nolint:errchkjson // Only string keys and booleans.
+	_, _ = writer.Write(body)
 }
 
 // Handler answers /healthz and /readyz itself, and gives every other request to handler.
