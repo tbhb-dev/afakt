@@ -9,8 +9,12 @@ repo_files()
 go_library(
     name = "worker",
     srcs = [
+        "answer.go",
         "record.go",
+        "result.go",
         "size.go",
+        "start.go",
+        "stop.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/domain/worker",
     visibility = ["//:__subpackages__"],
@@ -19,7 +23,9 @@ go_library(
 go_test(
     name = "worker_test",
     srcs = [
+        "answer_test.go",
         "record_test.go",
+        "result_test.go",
         "size_test.go",
     ],
     data = glob(["testdata/**"]),

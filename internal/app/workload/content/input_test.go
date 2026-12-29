@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"log/slog"
 	"strings"
 	"testing"
 	"testing/iotest"
@@ -164,5 +165,40 @@ func TestStoreInputTakesFourAtOnce(t *testing.T) {
 	_, err = service.StoreInput(t.Context(), 0, digest, strings.NewReader(""))
 	if err != nil {
 		t.Errorf("after they ended: got %v", err)
+	}
+}
+
+// unfinished is a database that fails to complete a write, and then to discard it.
+type unfinished struct{ counted }
+
+var errComplete, errDiscard = errors.New("can't complete"), errors.New("can't discard")
+
+func (*unfinished) CompleteContent(context.Context, string, string, time.Time) error {
+	return errComplete
+}
+
+func (*unfinished) DiscardContent(context.Context, string, time.Time) error { return errDiscard }
+
+// The caller learns why the write failed, and the log alone why its record
+// stays.
+func TestFailedDiscardIsLogged(t *testing.T) {
+	t.Parallel()
+
+	var logged strings.Builder
+
+	service := content.New(&unfinished{counted{nil, 0, 0}}, "project", time.Now)
+	stop := service.Start(t.Context(), slog.New(slog.NewTextHandler(&logged, nil)),
+		&same{nil, nil}, false)
+
+	defer stop()
+
+	_, err := service.StoreInput(t.Context(), 0, workload.Digest(nil), strings.NewReader(""))
+	if !errors.Is(err, errComplete) || errors.Is(err, errDiscard) {
+		t.Errorf("got %v", err)
+	}
+
+	if !strings.Contains(logged.String(), errDiscard.Error()) ||
+		strings.Contains(logged.String(), errComplete.Error()) {
+		t.Errorf("log: %s", &logged)
 	}
 }

@@ -83,7 +83,7 @@ func checkWorkerColumns(t *testing.T, database *sql.DB, query string) {
 
 const workerCounts = `capacity_cpus capacity_memory_bytes capacity_workloads
 	allocatable_cpus allocatable_memory_bytes allocatable_workloads
-	overhead_memory_bytes report_run report_sequence`
+	overhead_memory_bytes report_run report_sequence control_no`
 
 // Workers checks the columns and constraints of a worker after all migrations.
 func Workers(t *testing.T, database *sql.DB, columns string) {

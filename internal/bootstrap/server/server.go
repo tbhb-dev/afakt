@@ -179,7 +179,7 @@ func runLocked(
 	api.Secrets, api.Creator, api.Profiles, api.Launches.Profiles = service, creator, profiles, profiles
 
 	enablePull(api, images.Signed(service, defaultProject, cfg.Folders.Cache))
-	connectDatabase(ctx, api, cfg.PostgresURL != "", store, files, path)
+	reports := connectDatabase(ctx, api, cfg.PostgresURL != "", store, files, path)
 
 	// Without the lock there's no loss of it to watch, and no secret for a model request.
 	if !hold.Sole {
@@ -193,19 +193,11 @@ func runLocked(
 	unwatch := hold.Watch(context.WithoutCancel(ctx), onLoss, lockCheckInterval, log)
 
 	gateway := newGateway(log, profiles, upstream, creator.Refresh)
-	reports := serveWorkers(api, store, cfg.Version)
+	// Only a server that alone holds its database lists and removes workers.
+	api.Workers = workers.NewDirectory(store, cfg.Version, reports)
 	err = runServer(serveCtx, log, cfg, secret, creator, gateway, files, api, reports)
 
 	return errors.Join(err, unwatch())
-}
-
-// serveWorkers gives api the workers, and returns what takes their reports. Only a
-// server that alone holds its database does this.
-func serveWorkers(api *httpapi.Server, store records.Store, version string) *workers.Service {
-	reports := workers.New(store)
-	api.Workers = workers.NewDirectory(store, version, reports)
-
-	return reports
 }
 
 // enablePull lets api pull afakt's private image. signed is nil if this server can't.
@@ -215,16 +207,22 @@ func enablePull(api *httpapi.Server, signed *secrets.SignedImages) {
 	}
 }
 
-// connectDatabase connects the API to its records and checks the database.
+// connectDatabase connects the API to its records and checks the database. It
+// returns what takes the reports of workers, on a server with the lock. Every
+// server takes a stop.
 func connectDatabase(
 	ctx context.Context, api *httpapi.Server, postgres bool, store records.Store,
 	files *serverfiles.Files, path string,
-) {
+) *workers.Service {
+	reports := workers.New(store)
+	reports.Starts, api.Stops = store, reports
 	api.ReadWorkload, api.Content = store.ReadWorkload, content.New(store, defaultProject, time.Now)
 	api.Checks.Enable("postgresql", postgres, store.Connected)
 	api.Checks.Enable(serverfiles.Database, path != "", func(context.Context) bool {
 		return files.Present(ctx, serverfiles.Database)
 	})
+
+	return reports
 }
 
 // newAPI returns the API with its settings and without the services behind it.

@@ -13,7 +13,7 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
-// Start gives the service its object store before the first request. A server
+// Start gives the service its object store and its log before the first request. A server
 // that alone holds its database also sweeps the content from now on. The function
 // that Start returns ends the sweeps and waits for the one that runs. The loss of
 // the lock ends ctx, and so the sweeps too. A nil service stores nothing.
@@ -25,6 +25,7 @@ func (s *Service) Start(
 	}
 
 	s.Connect(objects)
+	s.log = log
 
 	if !sole {
 		return func() {}
@@ -74,9 +75,9 @@ func (s *Service) Run(ctx context.Context, log *slog.Logger, interval time.Durat
 	}
 }
 
-// Sweep deletes content that was never completed in time, content that nothing
-// has referred to for [workload.UnreferencedContentAge], and what no record
-// knows in the object store. It first marks
+// Sweep deletes content that was never completed in time, content that no row
+// refers to and that became available at least [workload.UnreferencedContentAge]
+// ago, and what no record knows in the object store. It first marks
 // the record, then removes the object, and deletes the record last, so the next
 // sweep goes on after a crash at any of these points.
 //
