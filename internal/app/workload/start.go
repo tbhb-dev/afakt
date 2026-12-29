@@ -100,8 +100,8 @@ func (s Service) Run(
 
 // RunMain runs command as the main process of a new workload, without a terminal,
 // copies its input and output, and removes the workload. With a bundle, whose bytes are
-// data, command starts in a checkout of it, or not at all. A nil stdin is an empty input. The end of ctx
-// stops the workload. The exit status is -1 if nobody knows it, or if command didn't
+// data, command starts in a checkout of it, or not at all. A nil stdin is an empty input.
+// The end of ctx stops the workload. The exit status is -1 if nobody knows it, or if command didn't
 // start. With a known status, an error means that the removal isn't confirmed. Without
 // one, [workload.ErrNotStarted] says that no process ran, and
 // [workload.ErrNotCheckedOut] that only the checkout did. A write to stdout or stderr
