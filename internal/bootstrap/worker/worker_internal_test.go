@@ -17,7 +17,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -609,7 +608,7 @@ func runWorker(
 func TestServerKilled(t *testing.T) {
 	t.Parallel()
 
-	if runtime.GOOS == "windows" {
+	if strings.HasPrefix(programs.Driver{}.Platform(), "windows") {
 		t.Skip("The API reads launches only on a Unix socket.")
 	}
 
