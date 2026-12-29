@@ -1,7 +1,7 @@
 ---
 type: Fault
 title: The server restarts during a create
-description: The server's built-in Temporal forgets the job, and nobody finishes the workload's record.
+description: Without a folder, the server's built-in Temporal forgets the job, and nobody finishes the workload's record.
 x-afakt-id: 01mafn0a02fd8bzafny9t8k8bw
 x-afakt-fault-status: approved
 generated:
@@ -33,9 +33,9 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | [Server](../../../../../systems/server.yaml) | None | 3 | 2 | 6, critical | Read in code | No |
 
-The server's built-in Temporal keeps its jobs in memory. If the server restarts while a job creates or cleans up a workload, it forgets the job. The workload's record stays in the database. This can't happen yet. [The design has such jobs](../architecture/workloads/lifecycle.md#path-of-a-command), but so far, afakt has only the database table for the records.
+A server without a folder keeps the jobs of its built-in Temporal in memory. If such a server restarts while a job creates or cleans up a workload, it forgets the job. The workload's record stays in the database. This can't happen yet. [The design has such jobs](../architecture/workloads/lifecycle.md#path-of-a-command), but so far, afakt has only the database table for the records.
 
-Agent launches are jobs in Temporal already, but have no such record. If the server restarts during one, [the built-in Temporal loses the result](agent-result-lost.md).
+Agent launches are jobs in Temporal already, but have no such record. If a server without a folder restarts during one, [the built-in Temporal loses the result](agent-result-lost.md).
 
 ## Effect
 
