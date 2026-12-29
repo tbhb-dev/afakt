@@ -4,6 +4,8 @@
     "configuration-037": "0e2d2c416ce204d6152460e9c897a0a4ce68513f",
     "database-029": "0e2d2c416ce204d6152460e9c897a0a4ce68513f",
     "dependencies-007": "0e2d2c416ce204d6152460e9c897a0a4ce68513f",
+    "engineering/changes": "0e2d2c416ce204d6152460e9c897a0a4ce68513f",
+    "engineering/go": "0e2d2c416ce204d6152460e9c897a0a4ce68513f",
     "engineering/go/boundaries": "0e2d2c416ce204d6152460e9c897a0a4ce68513f",
     "engineering/go/security": "0e2d2c416ce204d6152460e9c897a0a4ce68513f",
     "engineering/go/service": "0e2d2c416ce204d6152460e9c897a0a4ce68513f",
