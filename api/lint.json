@@ -130,7 +130,7 @@
         "maxProperties": {"$ref": "#/$defs/count"},
         "properties": {
           "type": "object",
-          "propertyNames": {"pattern": "^_?[a-z][a-z0-9_]*$"},
+          "propertyNames": {"pattern": "^_?[a-z][A-Za-z0-9_]*$"},
           "additionalProperties": {"$ref": "#/$defs/field"}
         }
       },
