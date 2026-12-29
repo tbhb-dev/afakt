@@ -51,7 +51,6 @@ func (p *Provider) Check(
 	var none secret.Account
 
 	raw := value.Reveal()
-	defer clear(raw)
 
 	err := validateToken(raw)
 	if err != nil {
@@ -97,8 +96,6 @@ func writeSettings(path string, token []byte) error {
 	data, err := json.Marshal(map[string]map[string]string{
 		"env": {"CLAUDE_CODE_OAUTH_TOKEN": string(token)},
 	})
-	defer clear(data)
-
 	if err != nil {
 		return fmt.Errorf("encode settings: %w", err)
 	}
