@@ -108,7 +108,7 @@ An ended command can't start again. The existing [design of the first process](.
 
 The server keeps the output of each instance's containers apart, with the same limit for each as today. `logs` shows the newest instance, and `--instance NUMBER` an earlier one (proposed).
 
-**All of it stays until somebody deletes the workload** (proposed), also for a conversation with a hundred instances. After the delete, it goes at the time that the existing design gives logs. What an agent said is in its transcript instead, which belongs to the task or conversation.
+**It stays until somebody deletes the workload** (proposed). That's true even for a conversation that has had a hundred instances over some months. After the delete, the server removes it at the time that the existing design gives for logs. The agent's own words are in the transcript, which belongs to the task or conversation.
 
 ## Counters
 
@@ -146,8 +146,8 @@ Which one applies depends on the field, and the caller has no choice in it.
 | `default_container` | In place |
 | `volumes` | Refused, until the second RFC |
 | `files` | New instance, because afakt writes them before the main process starts |
-| `credentials`, a new entry or one that covers more | New instance (proposed). A program that already runs never gains access |
-| `credentials`, an entry removed or one that covers less | In place, from the next request |
+| `credentials`: a new entry, or more rights for one | New instance (proposed). A program that already runs never gains access |
+| `credentials`: one entry less, or fewer rights for one | In place, from the next request |
 | A new entry in `init_containers` or `containers` | New instance |
 | A removed container | New root, which drops that container's root filesystem and keeps volumes |
 | A renamed container | Refused. The name identifies its root filesystem |

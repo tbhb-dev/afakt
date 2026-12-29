@@ -24,8 +24,8 @@ sidebar: {label: Overview, order: 0}
 3. **A change of a workload's spec** either applies to the running instance or waits for the next one, depending on the field.
 4. **`AgentTask` and `AgentConversation` are separate types** that share `AgentProfileSpec`. Nobody can change a task's profile. For a conversation, somebody can, and the change may add rights.
 5. **After an idle stop or a crash, the files come back.** That covers each container's root filesystem and every volume on a disk. Volumes in memory start empty.
-6. **No folder is special to a workload.** `/input`, `/context`, and `/output` are no longer part of its layer. If agents need such a folder, their layer puts an ordinary volume into the spec.
-7. **A workload's spec lists its `credentials`:** the ones that afakt adds to matching requests on their way out.
+6. **A workload treats every folder alike.** `/input`, `/context`, and `/output` leave its layer. If agents need such a folder, their layer puts an ordinary volume into the spec.
+7. **A workload's spec lists its `credentials`:** afakt adds them to requests that match.
 
 The operator decided these points. **Everything else in these pages is a proposal,** except where it describes what exists today. afakt hasn't built any of this yet.
 

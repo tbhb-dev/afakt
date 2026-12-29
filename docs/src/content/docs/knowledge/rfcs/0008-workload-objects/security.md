@@ -74,7 +74,7 @@ That extends the existing [`unshown-restriction`](../../../../../requirements/se
 
 ## Credentials
 
-An entry of `credentials` puts no secret into the workload. The server adds it to a request that matches, so nothing of it is on a kept disk. **What an instance can reach with it, any program in that instance can,** also one that an earlier instance left behind. The RFC on credentials has the limits for each entry.
+The secret of an entry in `credentials` doesn't enter the workload. Because the server adds it to each request that matches, a kept disk never has it. **Every program in the instance can use an entry.** That includes one that an earlier instance left behind. The RFC on credentials sets the limits.
 
 ## Added rights
 
