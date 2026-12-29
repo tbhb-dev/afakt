@@ -22,12 +22,17 @@ func TestCheckExpiry(t *testing.T) {
 	rapid.Check(t, func(run *rapid.T) {
 		const month = 30 * 24 * 3600
 
-		left := rapid.Int64Range(-month, month).Draw(run, "seconds to expiry")
-		raw := authJSON("check", oldAcct, time.Now().Unix()+left, 0)
+		// The target draws few cases for TestRefresh, and a check starts no program. So each
+		// case here takes many values.
+		values := rapid.SliceOfN(rapid.Int64Range(-month, month), 250, 250)
 
-		account, err := provider.Check(run.Context(), "", secret.NewBytes([]byte(raw)))
-		if err != nil || account.Name != "" || !account.Expires.IsZero() {
-			run.Fatalf("Check() = %v, %v with %d seconds left", account, err, left)
+		for _, left := range values.Draw(run, "seconds to expiry") {
+			raw := authJSON("check", oldAcct, time.Now().Unix()+left, 0)
+
+			account, err := provider.Check(run.Context(), "", secret.NewBytes([]byte(raw)))
+			if err != nil || account.Name != "" || !account.Expires.IsZero() {
+				run.Fatalf("Check() = %v, %v with %d seconds left", account, err, left)
+			}
 		}
 	})
 }
