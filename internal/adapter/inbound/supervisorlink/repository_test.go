@@ -99,7 +99,10 @@ func startLink(t *testing.T, from supervisorlink.Repositories) *link {
 	log := slog.New(slog.NewTextHandler(&server.logs, nil))
 
 	go func() {
-		done <- supervisorlink.Serve(ctx, log, listener, anyone, gateway(echo), from)
+		var opts supervisorlink.Options
+
+		opts.Own, opts.Repositories = anyone, from
+		done <- supervisorlink.Serve(ctx, log, listener, opts, gateway(echo))
 	}()
 
 	server.client = new(http.Transport)

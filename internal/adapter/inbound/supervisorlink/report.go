@@ -1,0 +1,142 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package supervisorlink
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json/v2"
+	"errors"
+	"io"
+	"log/slog"
+	"net/http"
+	"sync"
+	"time"
+
+	serverv1 "go.tbhb.dev/afakt/api/server/v1"
+	"go.tbhb.dev/afakt/internal/domain/typeid"
+	"go.tbhb.dev/afakt/internal/domain/worker"
+	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/support/wirecheck"
+)
+
+const reportLimit = 64 << 10
+
+// reports returns the route and a stop that waits even for a database call
+// that outlasts HTTP shutdown. No handler can start another save after stop.
+func reports(log *slog.Logger, opts Options) (http.HandlerFunc, func()) {
+	var saves sync.RWMutex
+
+	stop := func() {
+		saves.Lock()
+		opts.Reports = nil
+		saves.Unlock()
+	}
+
+	checker, setup := wirecheck.New(serverv1.Schemas)
+
+	return func(writer http.ResponseWriter, req *http.Request) {
+		const writeLimit = 15 * time.Second
+
+		ctx, cancel := context.WithTimeout(req.Context(), requestTimeout)
+		defer cancel()
+
+		control := http.NewResponseController(writer)
+		deadline, _ := ctx.Deadline()
+		_ = control.SetWriteDeadline(time.Now().Add(writeLimit))
+		_ = control.SetReadDeadline(deadline)
+
+		saves.RLock()
+		defer saves.RUnlock()
+
+		if opts.Reports == nil {
+			refuse(ctx, log, writer, "", http.StatusServiceUnavailable, "workers-unavailable",
+				"worker reports need a direct connection to PostgreSQL")
+
+			return
+		}
+
+		end, admitted := opts.Begin()
+		defer end()
+
+		if !admitted || setup != nil {
+			refuse(ctx, log, writer, "", http.StatusServiceUnavailable, "workers-unavailable",
+				"try again shortly")
+
+			return
+		}
+
+		raw, readErr := io.ReadAll(io.LimitReader(req.Body, reportLimit+1))
+		report, valid := decodeReport(checker.Within(reportLimit), raw)
+
+		if readErr != nil || !valid {
+			refuse(ctx, log, writer, report.ID, http.StatusBadRequest, "invalid-request",
+				"invalid worker report")
+
+			return
+		}
+
+		err := opts.Reports.Report(ctx, report)
+		switch {
+		case errors.Is(err, worker.ErrNameInUse):
+			refuse(ctx, log, writer, report.ID, http.StatusConflict, "name-in-use",
+				"the worker ID and name conflict")
+		case err != nil:
+			refuse(ctx, log, writer, report.ID, http.StatusServiceUnavailable,
+				"database-unavailable", "couldn't save the report")
+		default:
+			writer.Header().Set("Content-Type", "application/json")
+			if json.MarshalWrite(writer, serverv1.WorkerReportAnswer{}) != nil {
+				log.DebugContext(ctx, "worker disconnected")
+			}
+		}
+	}, stop
+}
+
+func refuse(ctx context.Context, log *slog.Logger, writer http.ResponseWriter,
+	identifier string, status int, code, detail string,
+) {
+	var trace [16]byte
+
+	rand.Read(trace[:])
+
+	problem := serverv1.Error{
+		Title: http.StatusText(status), Status: status, Code: code, Detail: detail,
+		TraceId: hex.EncodeToString(trace[:]), Errors: nil,
+	}
+	writer.Header().Set("Content-Type", "application/problem+json")
+	writer.WriteHeader(status)
+	err := json.MarshalWrite(writer, problem)
+	log.WarnContext(ctx, "refused worker report", "code", code, "worker_id", identifier,
+		"trace_id", problem.TraceId, "disconnected", err != nil)
+}
+
+func decodeReport(checker *wirecheck.Checker, raw []byte) (worker.Report, bool) {
+	var report worker.Report
+
+	msg, err := wirecheck.Decode[serverv1.WorkerReport](checker, "WorkerReport", raw)
+	if err != nil {
+		return report, false
+	}
+
+	all, free, ready := msg.Capacity, msg.Allocatable, msg.Conditions[0]
+	report.ID, err = typeid.Parse("worker", msg.Id)
+	report.Name, report.Version = msg.Name, msg.Version
+	report.Run, report.Sequence = msg.Run, msg.Sequence
+	report.OS, report.Architecture = msg.Labels.Os, msg.Labels.Architecture
+	report.Hypervisor, report.NotReadyReason = msg.Labels.Hypervisor, ready.Reason
+	report.Capacity.CPUs, report.Capacity.Workloads = all.Cpus, all.Workloads
+	report.Allocatable.CPUs, report.Allocatable.Workloads = free.Cpus, free.Workloads
+
+	var total, available, overhead error
+
+	report.Capacity.MemoryBytes, total = worker.ParseBytes(all.Memory)
+	report.Allocatable.MemoryBytes, available = worker.ParseBytes(free.Memory)
+	report.OverheadMemoryBytes, overhead = worker.ParseBytes(msg.WorkloadOverhead.Memory)
+
+	return report, errors.Join(err, total, available, overhead) == nil &&
+		workload.ValidWorkerName(msg.Name) &&
+		(ready.Status == serverv1.WorkerReportConditionStatusTrue) == (ready.Reason == "")
+}

@@ -14,5 +14,7 @@ import (
 func ServeWithin(
 	ctx context.Context, listener net.Listener, gateway Gateway, timeout time.Duration,
 ) error {
-	return serve(ctx, slog.New(slog.DiscardHandler), listener, gateway, nil, timeout)
+	var opts Options
+
+	return serve(ctx, slog.New(slog.DiscardHandler), listener, gateway, opts, timeout)
 }

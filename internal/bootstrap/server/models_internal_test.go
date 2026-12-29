@@ -377,7 +377,7 @@ func TestFailureDuringSave(t *testing.T) {
 	api, err := newAPI(cfg, files)
 	requireOK(t, err)
 
-	go func() { done <- runServer(ctx, log, cfg, nil, creator, gateway, files, api) }()
+	go func() { done <- runServer(ctx, log, cfg, nil, creator, gateway, files, api, nil) }()
 
 	// The server looks for a program behind its path once link.sock is open.
 	_, err = taken.Accept()
@@ -849,8 +849,10 @@ func TestWorkloadReachesNoRepository(t *testing.T) {
 	ctx, stop := context.WithCancel(t.Context())
 
 	go func() {
-		done <- supervisorlink.Serve(ctx, slog.Default(), listener,
-			func(net.Conn) bool { return true }, seen, seen)
+		var opts supervisorlink.Options
+
+		opts.Own, opts.Repositories = func(net.Conn) bool { return true }, seen
+		done <- supervisorlink.Serve(ctx, slog.Default(), listener, opts, seen)
 	}()
 
 	send := harness(t, socket, "claude-code:try")

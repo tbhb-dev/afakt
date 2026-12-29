@@ -40,6 +40,7 @@ import (
 	"go.tbhb.dev/afakt/internal/app/llmprofiles"
 	"go.tbhb.dev/afakt/internal/app/ownership"
 	"go.tbhb.dev/afakt/internal/app/secrets"
+	"go.tbhb.dev/afakt/internal/app/workers"
 	"go.tbhb.dev/afakt/internal/config"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/driver/signals"
@@ -176,7 +177,7 @@ func runLocked(
 
 	// Without the lock there's no loss of it to watch, and no secret for a model request.
 	if !hold.Sole {
-		return runServer(ctx, log, cfg, secret, creator, nil, files, api)
+		return runServer(ctx, log, cfg, secret, creator, nil, files, api, nil)
 	}
 
 	serveCtx, cancelServe := context.WithCancel(ctx)
@@ -186,7 +187,8 @@ func runLocked(
 	unwatch := hold.Watch(context.WithoutCancel(ctx), onLoss, lockCheckInterval, log)
 
 	gateway := newGateway(log, profiles, upstream, creator.Refresh)
-	err = runServer(serveCtx, log, cfg, secret, creator, gateway, files, api)
+	reports := &workers.Service{Records: store}
+	err = runServer(serveCtx, log, cfg, secret, creator, gateway, files, api, reports)
 
 	return errors.Join(err, unwatch())
 }
@@ -235,7 +237,7 @@ func newAPI(cfg config.Config, files *serverfiles.Files) (*httpapi.Server, error
 func runServer(
 	ctx context.Context, log *slog.Logger, cfg config.Config, secret []byte,
 	creator *secrets.Creator, gateway supervisorlink.Gateway, files *serverfiles.Files,
-	api *httpapi.Server,
+	api *httpapi.Server, reports *workers.Service,
 ) error {
 	log = log.With("service", "server", "source", cfg.Source)
 
@@ -265,6 +267,7 @@ func runServer(
 	api.Launches.Launches = srv.AgentStarter()
 
 	models := modelOptions(cfg, api.Requests, files, api.Checks, api.Launches.Repositories)
+	models.Reports = reports
 	stopModels := supervisorlink.Start(ctx, log, models, gateway)
 	err = api.Serve(ctx, log)
 
@@ -320,7 +323,7 @@ func modelOptions(
 		Key: serverfiles.ModelSocket, Validate: config.CheckModelSocket,
 		Own: sockets.SameUser, Listen: sockets.Listen,
 		Add: files.Add, Present: files.Present, Count: requests.Count, Checks: checks,
-		Repositories: repositories,
+		Repositories: repositories, Reports: nil, Begin: requests.Begin,
 	}
 }
 

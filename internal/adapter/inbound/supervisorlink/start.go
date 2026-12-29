@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"go.tbhb.dev/afakt/internal/app/workers"
 	"go.tbhb.dev/afakt/internal/driver/folders"
 )
 
@@ -44,6 +45,10 @@ type Options struct {
 	Checks map[string]func(context.Context) bool
 	// Repositories has the repositories of the launches that wait for a worker.
 	Repositories Repositories
+	// Reports is nil without the database lock. Begin counts a report in the same
+	// way as Count, but lets the handler return a JSON error while draining.
+	Reports *workers.Service
+	Begin   func() (func(), bool)
 }
 
 // counted counts each model request until its answer ends, and refuses it as count does.
@@ -103,7 +108,7 @@ func Start(ctx context.Context, log *slog.Logger, opts Options, gateway Gateway)
 	go func() {
 		defer close(done)
 
-		err := Serve(ctx, log, listener, opts.Own, gateway, opts.Repositories)
+		err := Serve(ctx, log, listener, opts, gateway)
 		// ast-grep-ignore: fault-handling-002 -- The server works without it. See the fault model-socket-missing.
 		if err != nil {
 			log.WarnContext(ctx, "stopped listening on link.sock", "error", err)

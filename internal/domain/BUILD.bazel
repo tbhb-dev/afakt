@@ -21,6 +21,7 @@ LOGIC_PACKAGES = [
     "secret",
     "typeid",
     "watchdog",
+    "worker",
     "workload",
 ]
 
