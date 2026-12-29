@@ -27,7 +27,7 @@ These go over the server's Unix socket `link.sock`:
 
 - **From a supervisor:** the model requests of its workload, and the answers. The supervisor adds the workload's ID and the LLM profile. The requests come from the guest, so they're as untrusted as the guest is.
 - **To a worker:** the [copy of a repository](../assets/repository-copy.md) for an agent run. The worker sends the launch's ID, and the server gives each copy out once.
-- **To the server:** reports about a worker, with its ID, name, version, and free room. The server takes them already, but `afakt-worker` doesn't send any yet.
+- **To the server:** reports about a worker, with its ID, name, version, and free room. On a Mac, a named `afakt-worker` sends one report when it starts.
 
 ## What protects it
 

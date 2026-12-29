@@ -62,14 +62,20 @@ func run(
 			func(ctx context.Context) error {
 				health := func() error { return httpapi.Serve(ctx, own, cfg.Port) }
 
-				return serve(ctx, own, open, health)
+				startup := workerreport.Startup{
+					Name: cfg.WorkerName, Version: cfg.Version, Platform: platform,
+					Post: link(ctx, lookup).Report,
+				}
+
+				return serve(ctx, own, open, startup, health)
 			})
 	}
 }
 
-// serve finishes the identity check before Temporal stops its poller.
+// serve finishes the identity check and report before Temporal stops its poller.
 func serve(
-	ctx context.Context, log *slog.Logger, open workerreport.Open, health func() error,
+	ctx context.Context, log *slog.Logger, open workerreport.Open,
+	startup workerreport.Startup, health func() error,
 ) error {
 	check, cancel := context.WithCancel(ctx)
 
@@ -78,7 +84,12 @@ func serve(
 		group    sync.WaitGroup
 	)
 
-	group.Go(func() { identity = workerreport.Acquire(check, log, open) })
+	group.Go(func() {
+		identity = workerreport.Acquire(check, log, open)
+		if identity != nil {
+			startup.Send(check, log, identity)
+		}
+	})
 
 	err := health()
 
@@ -102,12 +113,8 @@ func connect(
 	log *slog.Logger,
 ) temporalworker.Options {
 	workloads, here := localworkload.New(lookup, nil, nil)
-	link := serverapi.NewLink(func() (string, error) {
-		found, err := here.Folders(ctx)
-
-		return found.Link, err
-	})
-	runner := agent.Runner{Run: workloads.RunMain, Repository: link.LaunchRepository, Log: log}
+	client := link(ctx, lookup)
+	runner := agent.Runner{Run: workloads.RunMain, Repository: client.LaunchRepository, Log: log}
 
 	return temporalworker.Options{
 		Name: cfg.WorkerName, Version: cfg.Version,
@@ -117,4 +124,12 @@ func connect(
 			Worker: cfg.WorkerName, Run: runner.Launch, View: workloads.View, Log: log, Beat: 0,
 		},
 	}
+}
+
+func link(ctx context.Context, lookup func(string) (string, bool)) *serverapi.Client {
+	return serverapi.NewLink(func() (string, error) {
+		found, err := config.LocalFolders(ctx, lookup)
+
+		return found.Link, err
+	})
 }

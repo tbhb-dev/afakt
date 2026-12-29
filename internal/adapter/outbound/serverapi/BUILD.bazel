@@ -14,6 +14,7 @@ go_library(
         "images.go",
         "link.go",
         "llmprofiles.go",
+        "report.go",
         "secrets.go",
         "status.go",
         "version.go",
@@ -25,6 +26,7 @@ go_library(
         "//api/server/v1",
         "//internal/domain/ownership",
         "//internal/domain/secret",
+        "//internal/domain/worker",
         "//internal/domain/workload",
         "//internal/driver/files",
         "//internal/driver/sockets",
@@ -48,8 +50,11 @@ go_test(
     ],
     embed = [":serverapi"],
     deps = [
+        "//api/server/v1",
         "//internal/domain/secret",
+        "//internal/domain/worker",
         "//internal/support/errs",
+        "//internal/support/wirecheck",
         "//vendor/pgregory.net/rapid",
     ],
 )
