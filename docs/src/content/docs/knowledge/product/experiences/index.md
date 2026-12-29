@@ -44,13 +44,15 @@ The process has [four rounds](https://ooux.com/masterclass-ooux-certification), 
 | Round | What you do | What comes out for afakt |
 | --- | --- | --- |
 | Discovery | Collect the nouns in the need, the terms, and the API, and find out how they connect | The objects and their relationships, with a first list of actions and attributes |
-| Requirements | Say what each part means, how it works, and when it changes | A route and a field for each attribute, and words for each state |
+| Requirements | Say what each part means, how it works, and when it changes | The object's record, with a route and a field for each attribute and words for each state |
 | Prioritization | First decide what comes now, later, or never. Then put the rest in the order that helps the person | Attributes in order, and actions marked as first version or later |
 | Representation | Make the screen from the parts of the [design system](../../design/index.mdx), and try it with a real server's answers | The screen, and what the trial changes on its page |
 
 ## Objects come from the domain model
 
 - **Each object is a [term](/knowledge/terms/) or a [system](/knowledge/engineering/systems/) of afakt.** An experience adds none of its own.
+- **Each object has one record in the [catalog](/knowledge/product/objects/),** in `docs/src/objects/`. Whatever is true on each screen goes there: relationships, calls to action, and attributes. It also has the API's fields, the words for each value, and anything that no screen may show.
+- **An experience has the rest,** which is true of one screen only. It ranks the attributes and says where each goes. It also marks the first version, and has the words for loading and for errors.
 - **If a screen needs another object, the domain model changes first,** in a pull request before the experience.
 - **The code has the same names.** For example, `llm-profiles` is the name of the page here, of the folder in `web/src/features/`, and of the file in `web/src/data/`.
 
@@ -58,10 +60,11 @@ The process has [four rounds](https://ooux.com/masterclass-ooux-certification), 
 
 Someone can start on the screen when its page says all this:
 
-1. Which question the screen answers, for whom, and what they decide with it. Also how soon they need the answer. And the screen's [display level](../../design/foundations/display-levels.mdx) with its alarms.
-2. Where the domain model defines each object.
-3. Which route and field each attribute comes from.
-4. What the screen says while it loads, when it's empty, after an error, and when its data is old.
-5. Who can take each action, and whether it comes in the first version.
+1. Which question the screen answers, who asks it, what they decide with the answer, and how soon they need it.
+2. Its [display level](../../design/foundations/display-levels.mdx) and alarms.
+3. Its objects.
+4. Which of their relationships and attributes appear, and in what order.
+5. What the screen says while it loads, when it's empty, after an error, and when its data is old.
+6. Every action that it offers, and the version that brings it.
 
 The screen itself is ready when it does what the page says with the answers of a real server. After that, a change to one of them changes the other in the same pull request.

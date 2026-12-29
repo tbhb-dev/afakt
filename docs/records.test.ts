@@ -12,11 +12,11 @@ import { parse } from "yaml"
 import { malformedException } from "./src/records/exceptions.ts"
 import { COMES_FROM } from "./src/records/target.ts"
 
-const folders = { alarms: "Alarm", requirements: "Requirement", constraints: "Constraint", needs: "Need", systems: "System", rules: "Rules" }
+const folders = { alarms: "Alarm", requirements: "Requirement", constraints: "Constraint", needs: "Need", systems: "System", rules: "Rules", objects: "Object" }
 type Doc = Record<string, any>
 
 const cue = join(process.env.RUNFILES_DIR!, process.env.CUE_BIN!)
-const schemas = ["definitions", "common", "relations", "requirement", "rules", "alarm"].map(name => `docs/cue/${name}.cue`)
+const schemas = ["definitions", "common", "relations", "requirement", "rules", "alarm", "object"].map(name => `docs/cue/${name}.cue`)
 
 const exported = spawnSync(cue, ["export", ...schemas, "-e", "relations"], { encoding: "utf8" })
 assert.equal(exported.status, 0, exported.stderr)
@@ -55,6 +55,8 @@ function problems(records: Map<string, Doc>, page: (file: string) => string | un
     ids.set(id, file)
     const system = record["x-afakt-ears"]?.system
     if (system && !titles.includes(system)) found.push(`${file}: no system is called "${system}"`)
+    const object = record["x-afakt-object"]
+    if (object) found.push(...objectProblems(file, object, link => records.get(targetPath(file, link))?.type ?? page(targetPath(file, link))))
     for (const [relation, links] of Object.entries<string[]>(record["x-afakt-relations"] ?? {})) {
       const pairs = relations[relation]?.pairs
       const allowed = pairs?.[record.type] ?? pairs?.["*"] ?? []
@@ -79,6 +81,30 @@ function problems(records: Map<string, Doc>, page: (file: string) => string | un
     if (hasCycle(file, new Set())) found.push(`${file}: is part of itself`)
   }
   return [...found, ...ruleProblems(records), ...(found.length ? [] : misplaced(records))]
+}
+
+// An object's links have a target of the right type, and each of its commands exists. A manual
+// page alone isn't enough, because the page of a command that isn't built says so.
+function objectProblems(file: string, object: any, type: (link: string) => string | undefined, manual = manualPage) {
+  const found: string[] = []
+  const related = Object.values<any>(object.relationships ?? {}).map(one => one.to)
+  for (const link of [...object["defined-in"], ...related]) {
+    if (!["Term", "System"].includes(type(link) ?? "")) found.push(`${file}: no term or system at ${link}`)
+  }
+  const help = Object.values<any>(object.attributes).flatMap(attribute => Object.values<any>(attribute.values ?? {}).map(value => value.help))
+  for (const link of help.filter(Boolean)) if (!type(link.split("#")[0])) found.push(`${file}: no page at ${link}`)
+  for (const { command } of Object.values<any>(object["calls-to-action"] ?? {})) {
+    if (!command) continue
+    const text = manual(command)
+    if (text === undefined) found.push(`${file}: no manual page for ${command}`)
+    else if (text.includes("nobody has built")) found.push(`${file}: nobody has built ${command}`)
+  }
+  return found
+}
+
+function manualPage(command: string) {
+  const path = `docs/src/content/docs/manual/reference/commands/afakt/${command.replaceAll(" ", "-")}.1.md`
+  return existsSync(path) ? readFileSync(path, "utf8") : undefined
 }
 
 function ruleProblems(records: Map<string, Doc>) {
@@ -221,6 +247,14 @@ title: delete command
 description: Ends a workload.
 ${id("p")}x-afakt-system-status: draft
 `
+const object = `type: Object
+title: Example
+${id("s")}x-afakt-object-status: draft
+x-afakt-object:
+  defined-in: [../content/docs/knowledge/terms/secret.md]
+  attributes:
+    Name: {kind: core, from: {route: GET /api/v1/secrets, fields: [name]}}
+`
 const rules = `type: Rules
 title: Example
 description: A rule set.
@@ -297,6 +331,11 @@ for (const [source, from, to, want] of [
   [need, "x-afakt-need:", "x-afakt-relations: {part-of: [a.yaml]}\nx-afakt-need:", /part-of.*not allowed/],
   [need, "who: operator", "who: director", /who/],
   [need, "stop anything", "be able to stop", /needs-to/],
+  [object, "", "", undefined],
+  [object, "kind: core", "kind: other", /kind/],
+  [object, /, from: \{.*\}\}/, "}", /from/],
+  [object, "../content/docs/knowledge/terms/secret.md", "https://example.com", /defined-in/],
+  [object, "  attributes:", "  calls-to-action: {Delete: {who: nobody}}\n  attributes:", /who/],
   [system, "", "", undefined],
   [system, "title: delete", "title: the delete", /title/],
   [system, "x-afakt-system-status", "x-afakt-relations: {part-of: [a.yaml], derived-from: [a.yaml]}\nx-afakt-system-status", /derived-from.*not allowed/],
@@ -336,7 +375,7 @@ const recordNames = spawnSync(cue, ["export", ...schemas, "-e", "[for name, _ in
 if (recordNames.error) throw recordNames.error
 assert.equal(recordNames.status, 0, recordNames.stderr)
 assert.deepEqual(JSON.parse(recordNames.stdout).sort(), Object.keys(folders).sort())
-const samples = { alarms: alarm, requirements: requirement, constraints: constraint, needs: need, systems: system, rules }
+const samples = { alarms: alarm, requirements: requirement, constraints: constraint, needs: need, systems: system, rules, objects: object }
 for (const [folder, source] of Object.entries(samples)) {
   const check = (input: string) => {
     const result = spawnSync(cue, ["vet", "-c", ...schemas, "yaml:", "-", "-d", `records.${folder}`], { input, encoding: "utf8" })
@@ -354,6 +393,19 @@ const part = (up: string, title = "tool", key = "2") => ({ type: "System", title
 const about = (name: string, link: string, key = "3") => ({ type: "Requirement", "x-afakt-id": key, "x-afakt-ears": { system: name }, "x-afakt-relations": { "derived-from": [link] } })
 const pages = (file: string) => ({ "content/threat.md": "Threat", "content/zone.md": "Trust Zone", "content/index.md": "RFC", "requirements/tool/index.md": "RFC" })[file]
 const tree = { "systems/afakt.yaml": whole, "systems/tool.yaml": part("afakt.yaml") }
+assert.deepEqual(objectProblems("objects/a.yaml", {
+  "defined-in": ["gone.md"],
+  relationships: { Tool: { to: "tool.md" } },
+  attributes: { State: { values: { ready: { help: "gone.md#x" } } } },
+  "calls-to-action": { Delete: { command: "afakt nothing" } },
+}, () => undefined), [
+  "objects/a.yaml: no term or system at gone.md",
+  "objects/a.yaml: no term or system at tool.md",
+  "objects/a.yaml: no page at gone.md#x",
+  "objects/a.yaml: no manual page for afakt nothing",
+])
+const draft = { "defined-in": [], attributes: {}, "calls-to-action": { Delete: { command: "afakt draft" } } }
+assert.deepEqual(objectProblems("objects/a.yaml", draft, () => undefined, () => "a command that nobody has built"), ["objects/a.yaml: nobody has built afakt draft"])
 for (const [more, want] of [
   [{ "requirements/tool/a.yaml": about("tool", "../../content/threat.md"), "requirements/b.yaml": about("afakt", "../content/threat.md", "4") }, []],
   [{ "systems/saw.yaml": part("tool.yaml", "saw", "4"), "requirements/tool/saw/a.yaml": about("saw", "../../../content/threat.md") }, []],
