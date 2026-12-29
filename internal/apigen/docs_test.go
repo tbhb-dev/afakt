@@ -21,6 +21,10 @@ import (
 
 	"github.com/google/jsonschema-go/jsonschema"
 	"go.yaml.in/yaml/v3"
+
+	legacy "encoding/json" // The validator knows exact numbers only as this package's Number.
+
+	"go.tbhb.dev/afakt/internal/apigen"
 )
 
 const (
@@ -244,5 +248,84 @@ func TestExamplesAndRelationsFaults(t *testing.T) {
 	got := docsFaults(t, repo)
 	if !slices.EqualFunc(got, cases.Faults, strings.HasPrefix) {
 		t.Errorf("want %q, got %q", cases.Faults, got)
+	}
+}
+
+// annotate returns a schema file with both keywords on every schema in it. Their values look like what apigen
+// reads, so that it has to leave them alone.
+func annotate(t *testing.T, data []byte) []byte {
+	t.Helper()
+
+	document := decode(t, data)
+	nodes(document, "", func(place string, schema map[string]any) {
+		if place != "" { // The root takes neither, like description.
+			schema["examples"] = []any{map[string]any{"$ref": "nothing"}}
+			schema[relation] = map[string]any{"see-also": []any{"../nothing.md"}}
+		}
+	})
+
+	changed, err := legacy.Marshal(document)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return changed
+}
+
+// annotatedAPI returns the files of api/ that apigen reads, with every schema file annotated.
+func annotatedAPI(t *testing.T, api fs.FS) fstest.MapFS {
+	t.Helper()
+
+	annotated := fstest.MapFS{}
+
+	for _, pattern := range []string{"*.json", "*/v*/paths/*.json", "*/v*/*.json"} {
+		names, err := fs.Glob(api, pattern)
+		if err != nil || len(names) == 0 {
+			t.Fatalf("no %s: %v", pattern, err)
+		}
+
+		for _, name := range names {
+			data, err := fs.ReadFile(api, name)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if pattern == "*/v*/*.json" {
+				data = annotate(t, data)
+			}
+
+			annotated[name] = mapFile(data)
+		}
+	}
+
+	return annotated
+}
+
+// TestDocsKeywordsAreNotGenerated gives every schema of every folder both keywords, which lint.json has to accept,
+// and gets the same bytes. The Go types come from the OpenAPI document alone.
+func TestDocsKeywordsAreNotGenerated(t *testing.T) {
+	t.Parallel()
+
+	api := os.DirFS("../../api")
+
+	folders, err := fs.Glob(api, "*/v*")
+	if err != nil || len(folders) == 0 {
+		t.Fatalf("no folders: %v", err)
+	}
+
+	annotated := annotatedAPI(t, api)
+
+	for _, folder := range folders {
+		schema, openapi, err := apigen.Documents(api, folder)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		gotSchema, gotOpenAPI, err := apigen.Documents(annotated, folder)
+
+		same := string(gotSchema) == string(schema) && string(gotOpenAPI) == string(openapi)
+		if err != nil || !same {
+			t.Errorf("%s: the keywords changed the generated files: %v", folder, err)
+		}
 	}
 }

@@ -25,6 +25,22 @@ x-afakt-relations:
 
 Resolve file targets relative to the referring file. The shorthand `.` selects its directory's `index.md`, `..` selects the parent's, and `../..` selects the grandparent's. Specify the file explicitly for other directories. Use an external HTTPS URL only when the relation permits URL targets. Refer to repository pages by path.
 
+## Link from a schema file
+
+A definition or a field of a JSON Schema file under `api/` can have `x-afakt-relations`, also beside `$ref`. It takes only `see-also`. A schema file isn't a page, so the registry below doesn't cover it.
+
+```json
+"x-afakt-relations": {"see-also": ["../../../docs/src/rules/engineering/web.yaml#web-041"]}
+```
+
+Start each path with `../`, relative to the schema file. A path can name:
+
+- A page of the docs, such as a term, by its file and without `#`
+- A rule, by its file, then `#` and its ID
+- A requirement or a constraint, by its file
+
+`//internal/apigen:apigen_test` checks that each target is there, and that each value of `examples` fits its schema. The generated files leave out both keywords.
+
 ## Choose the direction
 
 Choose the direction from the source type in the table. A procedure refers to its process, and a control refers to the threat it mitigates. Describe details of individual links in the body. A retired document may refer to its replacement. For security pages, the terminal status is `deprecated`.
