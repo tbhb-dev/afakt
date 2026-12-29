@@ -80,7 +80,7 @@ func TestLaunchValidate(t *testing.T) {
 	}{
 		"launch_id":   {&changed.LaunchID, []string{"", "01jzzzzzzzzzzzzzzzzzzzzzzz"}},
 		"worker name": {&changed.Worker, []string{"", "Alpha", "1a", "a_b", strings.Repeat("a", 64)}},
-		"harness":     {&changed.Harness, []string{"", "agy"}},
+		"harness":     {&changed.Harness, []string{"", "gemini"}},
 		"llm_profile": {&changed.LLMProfile, []string{"primary", "codex:primary"}},
 		"image_digest": {
 			&changed.ImageDigest,
@@ -274,9 +274,9 @@ func TestLaunchValidateProvider(t *testing.T) {
 	t.Parallel()
 
 	for profile, harness := range map[string]string{
-		"claude-code:primary": agent.Claude, "codex:primary": agent.Codex,
+		"claude-code:primary": agent.Claude, "codex:primary": agent.Codex, "agy:primary": agent.Agy,
 	} {
-		for _, asked := range []string{agent.Claude, agent.Codex} {
+		for _, asked := range []string{agent.Claude, agent.Codex, agent.Agy} {
 			err := agent.Launch{
 				LaunchID: "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
 				Worker:   "alpha", Harness: asked, LLMProfile: profile, TimeLimitSeconds: 60,
@@ -291,6 +291,39 @@ func TestLaunchValidateProvider(t *testing.T) {
 			if got != want {
 				t.Errorf("%s with %s: %s, want %s", asked, profile, got, want)
 			}
+		}
+	}
+}
+
+// Safety: agy gets no prompt that it would cut, and no list that nothing would enforce.
+func TestLaunchAgy(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []struct {
+		harness, profile string
+		bytes            int
+		list             []agent.AllowedCommand
+		want             string
+	}{
+		{agent.Agy, "agy:primary", 184 << 10, nil, "<nil>"},
+		{agent.Agy, "agy:primary", 184<<10 + 1, nil, "the prompt is over 256 KiB, or 184 KiB for agy"},
+		{agent.Codex, "codex:primary", 256 << 10, nil, "<nil>"},
+		{
+			agent.Agy, "agy:primary", 1, []agent.AllowedCommand{},
+			"invalid agent launch: harness_settings.allowed_commands",
+		},
+		{
+			agent.Agy, "agy:primary", 1, []agent.AllowedCommand{{Command: "cat", RefusedOptions: nil}},
+			"invalid agent launch: harness_settings.allowed_commands",
+		},
+	} {
+		launch := validLaunch()
+		launch.Harness, launch.LLMProfile = test.harness, test.profile
+		launch.Prompt = strings.Repeat("a", test.bytes)
+		launch.HarnessSettings.AllowedCommands = test.list
+
+		if got := fmt.Sprint(launch.Validate()); got != test.want {
+			t.Errorf("%s with %d bytes and %v: %s", test.harness, test.bytes, test.list, got)
 		}
 	}
 }

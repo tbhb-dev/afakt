@@ -41,6 +41,9 @@ const (
 const launchBody = `{"worker":"alpha","harness":"claude","llm_profile":"claude-code:primary",` +
 	`"image_digest":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","prompt":"- Reply"}`
 
+// agyBody asks for what launchBody asks, from agy.
+var agyBody = strings.NewReplacer("claude-code", "agy", "claude", "agy").Replace(launchBody)
+
 // launchFolder is the only folder that fakeGit can read.
 const (
 	launchFolder = "/plans"
@@ -293,6 +296,10 @@ func refusedLaunches() []refusedLaunch {
 		{`"worker":"alpha",`, `"worker":"alpha","worker":"beta",`, ready, nil, 400, invalid},
 		{"{", `{"extra":true,`, ready, nil, 400, invalid},
 		{"- Reply", strings.Repeat("a", 256<<10+1), ready, nil, 413, "prompt-too-large"},
+		{
+			launchBody[1:], strings.Replace(agyBody[1:], "- Reply", strings.Repeat("a", 184<<10+1), 1),
+			ready, nil, 413, "184 KiB for agy",
+		},
 		{"sha256:", "sha512:", ready, nil, 400, invalid},
 		{"claude-code:primary", "codex:primary", ready, nil, 400, invalid},
 		{"}", "}" + strings.Repeat(" ", 1600<<10), ready, nil, 413, ""},
@@ -426,6 +433,9 @@ func commandCases() []commandCase {
 		{codex, "", "", ""},
 		{codex, prefix + "[]}", "[]", ""},
 		{codex, prefix + list + "}", list, ""},
+		{agyBody, "", "", ""},
+		{agyBody, prefix + "[]}", "", field}, // Also on an image that takes a list.
+		{agyBody, prefix + list + "}", "", field},
 	}
 }
 
@@ -462,6 +472,13 @@ func checkLaunchCommand(t *testing.T, sent agent.Launch, list string) {
 
 func commandArguments(harness, list string) []string {
 	env := "AFAKT_ALLOWED_COMMANDS=" + list
+
+	if harness == agent.Agy {
+		return []string{
+			"agy", "--dangerously-skip-permissions", "--sandbox=false",
+			"--input-format", "stream-json", "--output-format", "stream-json",
+		}
+	}
 
 	if harness == agent.Codex {
 		args := []string{

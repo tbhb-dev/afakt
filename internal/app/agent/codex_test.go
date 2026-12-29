@@ -24,6 +24,13 @@ func runCodex(stdout, stderr string, cuts []int, code int) (domain.Result, []str
 	request := launch("go")
 	request.Harness, request.LLMProfile = domain.Codex, "codex:primary"
 
+	return runEvents(request, stdout, stderr, cuts, code)
+}
+
+// runEvents is runCodex for any launch. It also returns the command.
+func runEvents(
+	request domain.Launch, stdout, stderr string, cuts []int, code int,
+) (domain.Result, []string) {
 	var argv []string
 
 	result := agent.Runner{Run: func(
