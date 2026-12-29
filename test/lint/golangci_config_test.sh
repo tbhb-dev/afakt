@@ -37,6 +37,26 @@ local_time() {
   file "$1" <<<$'import "time"\n\nvar Zone = time.Local'
 }
 
+# clocks PATH: writes a Go file whose lines 6 to 14 each read the clock, wait,
+# or start a timer.
+clocks() {
+  file "$1" <<'GO'
+import clock "time"
+
+func clocks(t clock.Time, d clock.Duration) {
+  _ = clock.Now()
+  _ = clock.Since(t)
+  _ = clock.Until(t)
+  clock.Sleep(d)
+  _ = clock.After(d)
+  _ = clock.AfterFunc(d, func() {})
+  _ = clock.Tick(d)
+  _ = clock.NewTimer(d)
+  _ = clock.NewTicker(d)
+}
+GO
+}
+
 # imports PATH IMPORT...: writes a Go file that imports each one, from line 4 on.
 imports() {
   local path=$1
@@ -100,16 +120,13 @@ for ban in "${app_bans[@]}"; do
 done
 imports internal/app/workload/bans.go "${app_bans[@]/#/$afakt/}"
 file internal/domain/workload/calls.go <<'GO'
-import (
-  text "fmt"
-  clock "time"
-)
+import text "fmt"
 
 func calls() {
-  now := clock.Now()
-  text.Println(now)
+  text.Println()
 }
 GO
+clocks internal/domain/workload/clocks.go
 file internal/cmd/af/kb/calls.go <<'GO'
 import process "os"
 
@@ -172,6 +189,15 @@ GO
 
 # Accepted.
 imports internal/domain/workload/values.go net/netip net/url
+# Domain code can hold and compare times that its caller passes in.
+file internal/domain/workload/instants.go <<'GO'
+import "time"
+
+func compare(t, u time.Time, d time.Duration) (time.Time, time.Duration, bool) {
+  return t.Add(d).In(time.UTC), t.Sub(u), t.After(u)
+}
+GO
+clocks internal/app/workload/clocks.go
 file "internal/$secretstoretest/doc.go" </dev/null
 imports internal/app/secrets/fake_test.go "$afakt/$secretstoretest"
 imports internal/app/secrets/context.go context net/http
@@ -252,13 +278,16 @@ internal/other/$vmimagetest/client.go:5: $no_client
 internal/app/update/other.go:5: $no_local
 internal/other/local.go:5: $no_local
 internal/other/internal/app/update/update.go:5: $no_local
-internal/domain/workload/calls.go:9: use of \`clock.Now\` forbidden because "Pass the clock into domain code" (forbidigo)
-internal/domain/workload/calls.go:10: use of \`text.Println\` forbidden because "Return the text from domain code" (forbidigo)
+internal/domain/workload/calls.go:6: use of \`text.Println\` forbidden because "Return the text from domain code" (forbidigo)
 internal/cmd/af/kb/calls.go:6: use of \`process.Args\` $no_state
 internal/cmd/af/kb/calls.go:7: use of \`process.Stdin\` $no_state
 internal/cmd/af/kb/calls.go:8: use of \`process.Getenv\` $no_state
 internal/cmd/af/kb/calls.go:9: use of \`process.LookupEnv\` $no_state
 EXPECTED
+  line=6
+  for call in Now Since Until Sleep After AfterFunc Tick NewTimer NewTicker; do
+    echo "internal/domain/workload/clocks.go:$((line++)): use of \`clock.$call\` forbidden because \"Pass the clock into domain code\" (forbidigo)"
+  done
 } | LC_ALL=C sort >"$tmp/expected"
 
 # golangci-lint keeps its lock in TMPDIR, where another run could hold it, and

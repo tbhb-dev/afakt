@@ -35,15 +35,13 @@ x-afakt-rules:
       - method: inspection
         shows: Each timer, timeout, and deadline uses a monotonic clock, such as `time.Since` in Go with a `time.Now` reading from the same process that still has its monotonic reading, `time.monotonic` in Python, or `performance.now` in a browser.
   time-005:
-    level: should
+    level: must
     rule: Take the current time as a parameter or an injected clock in domain code.
     reason: A test fixes the time without patching a global.
     verification:
       - method: test
         program: //:golangci_lint_test
-        shows: "`forbidigo` doesn't find a use of `time.Now` in a file under `internal/domain`."
-      - method: inspection
-        shows: No code under `internal/domain` reads the clock in another way, such as with `time.Since`, `time.Until`, or a timer.
+        shows: "`forbidigo` doesn't find a use of `time.Now`, `time.Since`, `time.Until`, `time.Sleep`, `time.After`, `time.AfterFunc`, `time.Tick`, `time.NewTimer`, or `time.NewTicker` in a file under `internal/domain`, whatever name the file gives the import."
   time-006:
     level: must
     rule: Convert a stored time to the operator's zone only when showing it to a person, and keep the UTC value in machine output.
