@@ -95,10 +95,10 @@ func (i Intent) Done(ctx context.Context, outcome Outcome)
 | Field | Meaning | Needed |
 | --- | --- | --- |
 | `permission` | What the caller needs, or `none` if everybody may call it. Also at an action that needs another one | Always |
-| `actions` | The actions that a call can record, each with its name in `action` | Always. An ordinary read has an empty list |
+| `records` | The actions that a call can record, each with its name in `action` | Always. An ordinary read has an empty list |
 | `when` | The case in which a call records this action | If some calls work without it |
-| `without` | What the call does if the server can't record this action | If its [kind](writing.md#one-rule-for-each-branch) says something else |
-| `none` | The reason, if a call works and doesn't write a record | If the list is empty, or each action in it has a `when` |
+| `on_failure` | What the call does if the server can't record this action | If its [kind](writing.md#one-rule-for-each-branch) says something else |
+| `why` | The reason, if a call works and doesn't write a record | If the list is empty, or each action in it has a `when` |
 
 An ordinary read:
 
@@ -107,8 +107,8 @@ get:
   operationId: listWorkloads
   x-afakt-audit:
     permission: workloads.list
-    actions: []
-    none: It only shows names and states.
+    records: []
+    why: It only shows names and states.
 ```
 
 A new secret, where `main` also allows a dry run:
@@ -118,10 +118,10 @@ post:
   operationId: createSecret
   x-afakt-audit:
     permission: secrets.create
-    actions:
+    records:
       - action: secrets.create
         when: The call isn't a dry run.
-    none: A dry run stores nothing.
+    why: A dry run stores nothing.
 ```
 
 A look at an LLM profile, also on `main`:
@@ -131,11 +131,11 @@ get:
   operationId: getLLMProfile
   x-afakt-audit:
     permission: llm-profiles.view
-    actions:
+    records:
       - action: secrets.grant
         when: The call starts loading the secret.
-        without: The profile, with the state `unavailable`.
-    none: The secret is in memory, already loading, or can't load now.
+        on_failure: The profile, with the state `unavailable`.
+    why: The secret is in memory, already loading, or can't load now.
 ```
 
 Somebody confirms [another program](../workloads/network-ingress.md#a-new-program-on-the-port) on a published port, and a new port replaces the old one:
@@ -145,12 +145,12 @@ post:
   operationId: confirmPublishedPort
   x-afakt-audit:
     permission: ports.publish
-    actions:
+    records:
       - action: ports.publish
       - action: ports.unpublish
 ```
 
-**What happens without a record depends on the kind.** For a `change`, a `hand-over`, or the intent of an `act`, the call stops with `audit-unavailable`, unless `without` says otherwise. Earlier actions and their records stay. An `after` happens anyway, and the call goes on. In the last example, no new port opens without the first record, and the old one goes even without the second.
+**What happens without a record depends on the kind.** For a `change`, a `hand-over`, or the intent of an `act`, the call stops with `audit-unavailable`, unless `on_failure` says otherwise. Earlier actions and their records stay. An `after` happens anyway, and the call goes on. In the last example, no new port opens without the first record, and the old one goes even without the second.
 
 A statement leaves out what's the same for all operations:
 
@@ -161,7 +161,7 @@ A statement leaves out what's the same for all operations:
 
 An operation that returns a secret's value needs a `hand-over` without a `when`. No operation on `main` returns one.
 
-**The statement covers everything under `/api/v1`.** Other endpoints have none, such as `/healthz`, GitHub's webhook, and the ones for afakt's own programs. `main` only has schemas for bodies. The OpenAPI specifications come first.
+**The statement covers everything under `/api/v1`.** Other endpoints have none, such as `/healthz`, GitHub's webhook, and the ones for afakt's own programs. On `main`, the generator for the API refuses an operation without a `records` list, and one with an empty list and no `why`. Other fields differ there: the whole statement has one `when` and one `on_failure`, and it says in `holds` and `never_holds` what a record contains. The [list of actions](actions.md) takes over those two, and `permission` is new.
 
 ## Tests
 
@@ -169,7 +169,7 @@ These tests connect a statement to what the code does:
 
 | Test | What it does | What it catches |
 | --- | --- | --- |
-| Statements | Compares the server's routes with the statements, and the actions in them with the list | An operation without a statement, an unknown action, a missing `none` |
+| Statements | Compares the server's routes with the statements, and the actions in them with the list | An operation without a statement, an unknown action, a missing `why` |
 | Format | Makes a record of each action, one of each stage, and one refusal. Checks them against the pinned version of the OCSF schema, together with afakt's extension | A field that OCSF doesn't know, a missing one that a class needs, a claim in the wrong place |
 | Writers | Looks for each action of the list in the code | An action that nobody records |
 | Refusals | Calls every operation as somebody who may not | A refusal without a record or with another name, or one that waits |
@@ -198,7 +198,7 @@ audittest.Run(t, audittest.Case{
 | The log | `change`, `hand-over`, `act` | `after` |
 | --- | --- | --- |
 | Works | The effect, with the records in their order | The effect, and then the record |
-| Fails | No effect, and the answer from `without` or `audit-unavailable` | The effect, and the log has a gap |
+| Fails | No effect, and the answer from `on_failure` or `audit-unavailable` | The effect, and the log has a gap |
 | Hangs | No effect | The effect, within its usual time |
 
-An operation with a `none` also needs a case without actions, which must not write a record. A test for the statements fails if a case is missing.
+An operation with a `why` also needs a case without actions, which must not write a record. A test for the statements fails if a case is missing.

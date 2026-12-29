@@ -103,8 +103,9 @@ What an agent runs inside its own workload isn't here. afakt can't see it reliab
 
 | Action | When | Kind | Holds |
 | --- | --- | --- | --- |
-| `agent-launches.create` | Somebody or something asks for a launch. The launch's history has its end | `change` | Agent, profile, repository |
-| `agent-launches.cancel` | Somebody stops it | `after` | Launch, and the reason |
+| `agents.create` | A caller creates an [agent](../agents/execution.md), and the server its first launch. The launch's history has its end | `change` | Agent, launch, LLM profile, repository |
+| `agents.message` | Somebody gives the agent [more work](../agents/execution.md#more-work-for-an-agent). A launch starts if none is open | `change` | Agent, launch, and the message's ID, but not its text |
+| `agents.stop` | Somebody stops the agent | `after` | Agent, its open launch, and the reason |
 | `workloads.create`, `workloads.start`, `workloads.unpause` | A workload begins or goes on | `act` | Image digest, [security level](../workloads/security-presets.md), agent |
 | `workloads.stop`, `workloads.kill`, `workloads.pause`, `workloads.delete` | It ends or stands still | `after` | The reason |
 | `workloads.violate-protocol` | The guest [breaks the rules of its connection](../workloads/vm-control-api.md#mistakes-and-attacks). Written by the supervisor | `after` | Kind of violation, and the count |
@@ -221,7 +222,7 @@ These numbers are assumptions about one operator, with 100 launches a day of hal
 
 | What | Records |
 | --- | --- |
-| `agent-launches.create`, and `certificates.issue` for its supervisor | 2 |
+| `agents.create`, and `certificates.issue` for its supervisor | 2 |
 | The workload: create with its outcome, and delete | 3 |
 | Grants for the model, the fetch, and the push | 3 |
 | GitHub: fetch, push, and pull request, with an outcome each | 6 |
