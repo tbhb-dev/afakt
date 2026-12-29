@@ -28,8 +28,9 @@ function integration() {
         let result
         try {
           result = renderer.render(diagram)
-          // The dev server reads a page's images at once. A build reads them after the content.
-          if (command === "dev") renderer.finish()
+          // Only a build waits until after the content, in `astro:build:start`. `astro dev` reads a
+          // page's images at once, and `astro check` can end while a PNG is still being drawn.
+          if (command !== "build") renderer.finish()
           return result.images
         } catch (error) {
           result = error

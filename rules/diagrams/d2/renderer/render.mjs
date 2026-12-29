@@ -4,6 +4,7 @@
 import { execFileSync, spawnSync } from "node:child_process"
 import { createHash } from "node:crypto"
 import fs from "node:fs"
+import { createRequire } from "node:module"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { MessageChannel, receiveMessageOnPort, Worker } from "node:worker_threads"
@@ -46,6 +47,8 @@ function createRasterizer() {
   const queued = new Set()
   let port
   function start() {
+    // sharp needs the main thread to load it before another thread does.
+    createRequire(import.meta.url)("sharp")
     const { port1, port2 } = new MessageChannel()
     const workerData = { port: port2, pending }
     new Worker(new URL("./rasterize.mjs", import.meta.url), { workerData, transferList: [port2] }).unref()
