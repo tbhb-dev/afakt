@@ -36,13 +36,13 @@ All paths are under `engineering/architecture/`, with their diagrams.
 | `workloads/supervision.md`, `vm-init.md`, `vm-control-api.md`, `identity.md`, `command-execution.md`, `network-credentials.md`, `network-ingress.md`, `containment.md`, `vm-images.md` | Instance numbers in place of lease generations, hydration modes, saving as one set, and refusals for a finished workload |
 | `workspaces/index.md`, `contents.md`, `suspend-and-resume.md`, `trust.md`, `lifecycle.d2` | [The table on storage](storage.md#changes-to-the-workspace-designs) |
 | `agents/index.md`, `execution.md`, `identity.md` | Tasks and conversations, the workload's owner, one principal for each instance, and rights that can change |
-| `agents/spec/`, all pages | `AgentProfileSpec`, the routes, launches, and `carryOver` for a conversation |
+| `agents/spec/`, all pages | `AgentProfileSpec`, the routes, launches, and `carryOver` for a conversation. In `later-launches.md`, a reviewer starts from a snapshot instead of taking over a workspace |
 | `agents/workflows/agent-dispatcher.md` | Tasks and conversations, and continuations |
 | `05-building-block-view.md`, `06-runtime-view.md`, `08-crosscutting-concepts.md`, `09-architecture-decisions.md`, `10-quality-requirements.md`, `11-risks-and-technical-debt.md` | The words for workload states, launches, and fencing tokens, and the new risks |
 | `work-management/workflows/build/`, `work-management/pulls.md` | The [stages](snapshots.md#the-build-workflow) in place of `committing` and `pushing`, and no more open question about checks before the push |
 | `work-management/workflows/`, `audit/claims.md`, `alarms/faults-without-alarm.md` | Names of the routes, phases, and faults |
 
-Fault pages with `start`, `stop`, suspend, resume, or a lost workload follow the pages above. New ones cover saved memory that a worker can't restore, a missing key for it, an incomplete set of disks, a harness that can't read its conversation, a task that has used up its continuations, a snapshot whose copy or upload fails, a worker that's lost before it has stored one, a hook that fails or changes files, a refused push, an output that failed or got lost, an output that waits for the server, an input whose digest the server no longer has, an input that a guest refuses, and a snapshot of a workspace that has changed since. The [minimal supervisor environment](../../engineering/security/controls/minimal-supervisor-environment.md) control may need the same words.
+Fault pages with `start`, `stop`, suspend, resume, or a lost workload follow the pages above. New ones cover saved memory that a worker can't restore, a missing key for it, an incomplete set of disks, a harness that can't read its conversation, a task that has used up its continuations, a snapshot whose copy or upload fails, a worker that's lost before it has stored one, a hook that fails or changes files, a refused push, an output that failed or got lost, an output that waits for the server, an input whose digest the server no longer has, and an input that a guest refuses. The [minimal supervisor environment](../../engineering/security/controls/minimal-supervisor-environment.md) control may need the same words.
 
 ## Requirements
 
@@ -87,6 +87,7 @@ afakt needs new requirements for these:
 - A task continues once after a crash, and a conversation waits.
 - A snapshot never changes, and has the files of one moment on every disk.
 - A workload for an agent gets only `/workspace` from a snapshot.
+- A workload keeps its workspace after its task has ended, and a reviewer gets a copy.
 - A turn never passes with the results of the turn before, and each message has the output of its own turn.
 - The worker keeps an output until the server has confirmed it.
 - Results that don't fit their schema fail the output, and the caller learns why.

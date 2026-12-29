@@ -4,7 +4,7 @@ title: Objects for workloads, tasks, and conversations
 description: Proposes a lasting workload with one instance for each boot, separate types for agent tasks and conversations, and which files survive between boots.
 x-afakt-id: 01mb1aatpffa5bshxtwh1az062
 x-afakt-label: RFC-0008
-x-afakt-rfc-status: draft
+x-afakt-rfc-status: approved
 generated:
   by: claude-code/claude-sonnet-5-6
   at: "2026-12-29T16:31:28Z"
@@ -32,7 +32,7 @@ sidebar: {label: Overview, order: 0}
 11. **A workload's spec lists its `credentials`:** afakt adds them to requests that match.
 12. **The next step of a workflow starts from a snapshot** of the workload before it. A workspace is something else, and prepares one disk ahead of time.
 
-The operator decided these points. **Everything else in these pages is a proposal,** except where it describes what exists today. afakt hasn't built any of this yet.
+The operator decided these points, and [approved this RFC](#answers-of-the-operator). Where a detail says *proposed*, its build may still change it, and so may a [trial](trials.md). afakt hasn't built any of this yet.
 
 ## The objects
 
@@ -50,7 +50,7 @@ The operator decided these points. **Everything else in these pages is a proposa
 
 A **launch** keeps the meaning that today's plan gives it: one run of a harness, which the agents layer records. Each launch points to one instance, and an instance runs at most one launch. A caller describes a task or a conversation, the agents layer turns that into a workload, and each instance of the workload boots without the layer below ever learning that an agent works there.
 
-![A person, a script, or a workflow creates an AgentTask or an AgentConversation, or a one-off Workload. For a task or conversation, the server creates one Workload. It creates each WorkloadInstance of a workload, one at a time, and each instance runs at most one launch. A workload has disks, and can hold a workspace disk that leaves it later. New workloads can start from a WorkloadSnapshot, which copies those disks.](./creates.d2)
+![A person, a script, or a workflow creates an AgentTask or an AgentConversation, or a one-off Workload. For a task or conversation, the server creates one Workload. It creates each WorkloadInstance of a workload, one at a time, and each instance runs at most one launch. A workload has disks, and can hold a workspace disk. New workloads can start from a WorkloadSnapshot, which copies those disks.](./creates.d2)
 
 ## What survives
 
@@ -59,7 +59,7 @@ A resume from memory continues the same instance, as if there had been no break.
 | What | Resume from memory | Next instance: long break, change, or crash | New image | Host lost | Workload deleted |
 | --- | --- | --- | --- | --- | --- |
 | Each container's root filesystem, with installed packages, `/tmp`, and `/var/tmp` | The same | The same | New from the image | As in the last stored copy | Gone |
-| Volumes on a disk, such as the home folder, `/workspace`, and `/mnt/workload/output` | The same | The same | The same | As in the last stored copy | Gone. A workspace can stay |
+| Volumes on a disk, such as the home folder, `/workspace`, and `/mnt/workload/output` | The same | The same | The same | As in the last stored copy | Gone. `/workspace` stays without `--discard` |
 | `/mnt/workload/input` | The same | New, with the same files | New, with the same files | New, with the same files | Gone |
 | Data of an add-on, such as Docker's images | The same | The same, after [a trial](trials.md) | The same | As in the last stored copy | Gone |
 | Volumes in memory: `/run`, `/dev/shm` | The same | Empty | Empty | Empty | Gone |
@@ -85,9 +85,7 @@ After a crash, *the same* means the disks as the crash left them, so they can la
 | [What changes after approval](changes.md) | The pages, requirements, and terms to update |
 | [Trials](trials.md) | What nobody knows yet, and what each unknown blocks |
 
-Short of time? Read the questions first.
-
-This RFC says which storage survives and who owns it. A second RFC defines the fields for disks, volumes, mounts, and config maps. Until then, they stay as the designs have them today. It also says what agents get in place of `/context`. Another RFC defines the entries of `credentials`, and how the proxy uses them.
+This RFC says which storage survives and who owns it. A second one defines the fields for disks, volumes, mounts, and config maps, and says what agents get in place of `/context`. Until then, today's fields stay. Another RFC defines the entries of `credentials`, and how the proxy uses them.
 
 `Job` and `ScheduledJob` come later, and this RFC doesn't design them. Both fit these objects, because each creates workloads from a `WorkloadTemplate` and is their owner.
 
@@ -95,7 +93,7 @@ Out of scope: a person's own sandbox that stops and starts, and secrets as envir
 
 ## Approved requirements that this changes
 
-**Approving this RFC changes these requirements,** which say the opposite today. The [whole list](changes.md#requirements) also has the ones that only get other words.
+**This RFC changes these requirements,** which say the opposite today. The [whole list](changes.md#requirements) also has the ones that only get other words.
 
 | Requirement | Today | With this RFC |
 | --- | --- | --- |
@@ -105,11 +103,11 @@ Out of scope: a person's own sandbox that stops and starts, and secrets as envir
 | [`files-of-this-launch`](../../../../../requirements/worker/files-of-this-launch.yaml) | Before a launch in an earlier workspace, the worker replaces the caller's files in `/input` and `/context` | The part about `/input` goes. Each workload has an input disk of its own, so nothing from another one is there. The part about `/context` stays until the second RFC |
 | [`time-limit`](../../../../../requirements/supervisor/time-limit.yaml) | A workload's time to live counts from its first claim | It counts for each instance, without the time that it's suspended. The files stay, as today |
 
-## Questions
+## Answers of the operator
 
-| # | Question | Recommendation |
-| --- | --- | --- |
-| 1 | Are the [times for deletion](storage.md#deletion-by-age) right? A finished workload would keep its files for 7 days, and an idle conversation for 30 | Yes, to start with. Each one is a setting, so real use can correct it |
-| 2 | What happens to a message after afakt has deleted the conversation's files by age? | afakt refuses it and says why. People can still read the transcript, and start a new conversation |
-| 3 | A message arrives while the memory is there, but its worker has no free slot. Wait, or move? | Move. The worker gives up the memory and stores the disks, and any worker can go on. Waiting could take hours |
-| 4 | Does a finished task still leave its workspace for a reviewer, now that a [snapshot](snapshots.md) can do that? | No. Each reviewer gets a copy of `/workspace` from a snapshot, so more than one can work at once. Workspaces then only prepare disks ahead of time. This RFC keeps the handover until you decide |
+The operator approved this RFC with four answers:
+
+1. **The [times for deletion](storage.md#deletion-by-age) hold to start with.** A finished workload keeps its files for 7 days, and an idle conversation for 30. Each one is a setting, so real use can correct it.
+2. **After afakt has deleted a conversation's files by age, it refuses new messages and says why.** People can still read the transcript, and start a new conversation.
+3. **A conversation moves if its worker has no free slot.** The worker gives up the memory and stores the disks, and any worker can go on. Waiting could take hours.
+4. **Reviewers start from a [snapshot](snapshots.md).** Each one gets a copy of `/workspace`, so more than one can work at once. A finished task doesn't leave its workspace to anybody.

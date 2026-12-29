@@ -18,7 +18,7 @@ sidebar: {order: 5}
 
 A workload works like a function. It can take parameters and files, and it can hand back results and files. The spec has `input` for the first and `output` for the second. Each is optional, and each gets a disk of its own.
 
-The operator decided on both fields, the two folders, `required`, a schema for results, and the file `failure`. The rest of this page is a proposal.
+The operator decided on both fields, the two folders, `required`, a schema for results, and the file `failure`. They approved the rest with this RFC.
 
 ## The unit of execution
 

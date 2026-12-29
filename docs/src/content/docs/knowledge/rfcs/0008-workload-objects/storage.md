@@ -16,7 +16,7 @@ sidebar: {order: 3}
 
 # Storage
 
-The [workspace designs](../../engineering/architecture/workspaces/index.md) give the workspace its own suspend, resume, disk generation, stored copy, and home folder, and a resume creates a new workload. Now the workload lasts and moves between workers. **Suspend and resume belong to the workload** (proposed).
+The [workspace designs](../../engineering/architecture/workspaces/index.md) give the workspace its own suspend, resume, disk generation, stored copy, and home folder, and a resume creates a new workload. Now the workload lasts and moves between workers. **Suspend and resume belong to the workload.**
 
 ## Ownership
 
@@ -27,7 +27,7 @@ The [workspace designs](../../engineering/architecture/workspaces/index.md) give
 | Other volumes on a disk, and data of add-ons | Workload | The same |
 | [Output](input-output.md) | Workload | Its files, as a stored image. A snapshot leaves the disk out |
 | [Input](input-output.md#input) | The instance | Never |
-| The project's files in `/workspace` | A workspace | With the workspace |
+| The project's files in `/workspace` | The workspace of the workload | As a copy, in a snapshot. After a `delete` without `--discard`, the workspace itself |
 | Volumes in memory, and [saved memory](workloads.md#idle-conversations) | The instance | With the instance |
 
 A **workspace** is the project's files on one disk, with their source, the record of the hydration, and the patch. It has a start commit only if it comes from a repository. Only one workload at a time can use it.
@@ -46,9 +46,11 @@ The [stored format](../../engineering/architecture/workspaces/suspend-and-resume
 
 ## Workspaces
 
-A workload for a task or conversation makes a new workspace, unless its template gives the `id` of an existing one. It lets the workspace go when somebody deletes the workload without `--discard`, or when its task has ended. For a conversation, that happens only with the delete. **The workspace isn't free before the virtual machine has ended and the server has a copy of the disk.** The result of a task can be there earlier.
+A workload for a task or conversation makes a new workspace, unless its template gives the `id` of an existing one. **It keeps that workspace, also after its task has ended.** A reviewer never takes it over, and starts from a [snapshot](snapshots.md) instead, as the operator decided. When afakt deletes the disks of a workload by age, the workspace goes too.
 
-- **A free workspace waits for a reviewer or a person,** also after its task or conversation is gone. No worker has to keep it.
+- **A `delete` without `--discard` leaves the workspace behind,** as [today](../../../../../requirements/command-line-tool/workload-commands/delete-command/delete-keeps-workspace.yaml). It's free then, and waits for a person who wants to go on with these files. No worker has to keep it.
+- **A workspace that somebody prepared ahead of time is free too,** until the first workload takes it.
+- **After a `delete`, it isn't free before the virtual machine has ended and the server has a copy of the disk.**
 - **Another workload that takes a free workspace gets `/workspace` only.** Its home folder and root filesystem are its own.
 - **`lost` means that no copy of the disk exists.** The loss of an instance doesn't make a workspace `lost`.
 
@@ -56,15 +58,15 @@ The workspace has no schema here, because its fields depend on the disks of the 
 
 ## Deletion by age
 
-Disks fill up when nobody deletes old work. The operator wants afakt to delete by age, with a design of the whole now and builds in steps. These times are a proposal:
+Disks fill up when nobody deletes old work. The operator wants afakt to delete by age, with a design of the whole now and builds in steps. They approved these times to start with:
 
 | What | Counts from | Kept for | Setting |
 | --- | --- | --- | --- |
 | Saved memory | The suspension | 1 hour | `retention.memory` |
 | The worker's copy of stored disks | The confirmed copy on the server | 24 hours, or less if the worker needs the room | `retention.workerDisks` |
-| Disks of a finished workload | Its end | 7 days | `retention.finishedDisks` |
+| Disks of a finished workload, with its workspace | Its end | 7 days | `retention.finishedDisks` |
 | Disks of an idle conversation | The end of its last turn | 30 days | `retention.conversationDisks` |
-| A free workspace | The moment that it became free, or its last use | 30 days | `retention.workspaces` |
+| A free workspace | The moment that it became free | 30 days | `retention.workspaces` |
 | A snapshot | Its creation, or the last start from it | 7 days. A workflow deletes its own earlier | `retention.snapshots` |
 | The image of a workload's [output](input-output.md#stored-as-an-image) | Its creation, or its last use as input | 30 days | `retention.outputImages` |
 | Output of a container | The end of its instance | 30 days | `retention.output` |
@@ -87,7 +89,7 @@ Each row compares a statement of the pages under `workspaces/` with this RFC.
 | Statement today | With this RFC |
 | --- | --- |
 | A workspace keeps `/workspace`, `/output`, and the home folder, on two writable disks | One disk, with `/workspace`. The home folder stays with the workload, and the [output](input-output.md) has a disk of the workload |
-| A workload has a workspace attached for a while, and a later one continues with it | The same workload keeps it across instances. Another workload takes it once it's free |
+| A workload has a workspace attached for a while, and a later one continues with it | The same workload keeps it across instances. Another workload takes it only after a `delete` without `--discard` |
 | A workload knows its disks, and the workspace knows their contents, generation, key, and copies | The workload saves and stores. The disk has its version, key, and copy |
 | The states `preparing`, `attached`, `suspending`, `suspended`, `resuming`, `deleted`, and `lost` | `preparing`, `held`, `free`, `deleted`, and `lost` |
 | The server suspends a workspace after the auto-suspend delay | An idle conversation [goes through stages](workloads.md#idle-conversations), and the server gets its disks at the third |
@@ -98,7 +100,7 @@ Each row compares a statement of the pages under `workspaces/` with this RFC.
 | Each launch of an agent gets a new home disk | A workload's home folder comes from the image once, at its first instance |
 | A home folder never goes to another agent | Still true. A snapshot has a copy, and [only workloads without an agent](snapshots.md#starting-from-one) get it |
 | The workspace's record has the home folder's image and the spec of the last workload | The workload has both |
-| `afakt workload delete` suspends the workspace | It lets the workspace go |
+| `afakt workload delete` suspends the workspace | Without `--discard`, it lets the workspace go |
 | A save that isn't confirmed stops a suspend, and the next `start` repairs the disks | The next instance repairs them |
 | An attached workspace is `lost` with its workload | The workload becomes `blocked`, and a person decides. A workspace is `lost` only if no copy exists |
 | A delete of a workspace deletes its data key | The same for its disk. A delete of a workload deletes the keys of its own disks |

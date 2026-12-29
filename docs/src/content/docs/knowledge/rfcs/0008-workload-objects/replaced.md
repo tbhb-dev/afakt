@@ -55,6 +55,7 @@ afakt has no code for old behavior. Each part goes in one step, and this list is
 | *The files of a finished workload stay until somebody deletes them* | Replaced by [deletion by age](storage.md#deletion-by-age), once that's built | The operator wants it designed now |
 | *Rights only shrink* and *a provider list only shrinks* | Replaced for conversations by recorded changes of the profile | The operator decided that a conversation can gain rights |
 | *`max` never rises* | Replaced for conversations | The same |
+| *A reviewer takes over the maker's workspace* | Replaced by a copy from a [snapshot](snapshots.md#starting-from-one) | More than one reviewer can work at once, and the maker keeps its files |
 | A warm machine for a resumed workspace | Later | Nobody has tried to attach a kept root filesystem to a machine that already runs |
 | `work_key` for a task | Later | It comes with work management |
 | A person's own sandbox that stops and starts | Dropped | The operator doesn't want it |

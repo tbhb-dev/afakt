@@ -18,7 +18,7 @@ sidebar: {order: 4}
 
 Often, the next step of a workflow needs its own workload with the files of the step before. For that, it starts from a **snapshot**: a copy of the lasting disks of one workload at one moment, without its [output](input-output.md). It never changes.
 
-The operator decided that later steps start from a snapshot, and that a workspace is something else. The rest of this page is a proposal.
+The operator decided that later steps start from a snapshot, and that a workspace is something else. They approved the rest with this RFC.
 
 | | Workspace | Snapshot |
 | --- | --- | --- |
@@ -55,7 +55,7 @@ Nothing may write to the disks during the copy. The server accepts these sources
 | --- | --- |
 | A conversation between two turns, with a running instance | The guest writes everything to its disks and freezes their file systems. The worker copies the disks. After that, the guest goes on |
 | A suspended conversation | The worker copies the disks, which the guest [froze before](workloads.md#idle-conversations) |
-| A workload whose last instance ended with a confirmed save | The worker copies the saved disks. If only the server has them, any worker that fits fetches them first. For `/workspace`, that's the version in this workload's last set, even if another workload has changed the disk since. If the server no longer has that version, the snapshot fails with `workspace-changed` |
+| A workload whose last instance ended with a confirmed save | The worker copies the saved disks. If only the server has them, any worker that fits fetches them first |
 
 In the middle of a turn, or while the command of a one-off workload runs, the answer is `still-running`. After a crash, a snapshot has to wait for the next instance to save its disks, because nobody has repaired their file systems yet.
 
