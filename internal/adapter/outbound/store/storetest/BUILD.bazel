@@ -18,6 +18,7 @@ go_library(
         "secretaudit.go",
         "secrets.go",
         "serverlock.go",
+        "workers.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/store/storetest",
     visibility = ["//:__subpackages__"],
