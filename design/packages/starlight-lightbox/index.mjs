@@ -54,7 +54,10 @@ export default {
             for (const file of await readdir(root, { recursive: true })) {
               if (!file.endsWith(".html")) continue
               const path = join(root, file)
-              const page = parse(await readFile(path, "utf8"))
+              const html = await readFile(path, "utf8")
+              // Parsing costs much time, and most pages have nothing to link.
+              if (!/<(img|image|picture)[\s/>]/i.test(html)) continue
+              const page = parse(html)
               if (linkImages(page)) await writeFile(path, serialize(page))
             }
           },

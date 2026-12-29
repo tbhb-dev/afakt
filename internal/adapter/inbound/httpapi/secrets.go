@@ -116,6 +116,7 @@ var secretProblems = []struct {
 }{
 	{errNotAllowed, http.StatusForbidden, "not-allowed", "this is served only on " +
 		"the server's Unix socket, to its own user"},
+	{workload.ErrNotFound, http.StatusNotFound, "not-found", "no such workload"},
 	{llmprofile.ErrNotFound, http.StatusNotFound, "profile-not-found", "no such LLM profile"},
 	{llmprofile.ErrInvalidID, http.StatusNotFound, "id-prefix-mismatch", "not an LLM profile's ID"},
 	{llmprofile.ErrInvalidRef, http.StatusBadRequest, badRequest, "a name is PROVIDER:NAME"},

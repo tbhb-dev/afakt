@@ -3,6 +3,7 @@
 
 import { getCollection } from "astro:content"
 import type { z } from "astro/zod"
+import { once } from "../records/once"
 import type { alias as aliasSchema, term as termSchema } from "./schema"
 
 export const base = "/knowledge/terms/"
@@ -22,7 +23,7 @@ export const letter = (name: string) => /^[a-z]/i.test(name) ? name[0]!.toUpperC
 export const areaLabel = (area: string) => area[0]!.toUpperCase() + area.slice(1).replaceAll("-", " ")
 export const synonyms = (term: Term, state: string) => term.data["x-afakt-synonyms"].filter(name => name.status === state)
 
-export async function load() {
+export const load = once(async () => {
   const entries = await getCollection("docs")
   const terms = new Map<string, Term>()
   const aliases = new Map<string, Alias>()
@@ -74,4 +75,4 @@ export async function load() {
     term.confusable.sort(byTitle)
   }
   return { terms: [...terms.values()].sort(byTitle), aliases: [...aliases.values()].sort(byTitle) }
-}
+})

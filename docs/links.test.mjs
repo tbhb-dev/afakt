@@ -34,11 +34,15 @@ for (const file of readdirSync(root, { recursive: true })) {
   pages.set(page, ids)
 }
 
+// Every page has the whole sidebar, so this asks for each file once and not once for each link.
+const found = new Map()
+const exists = file => found.get(file) ?? found.set(file, existsSync(file)).get(file)
+
 for (const [page, url] of links) {
   if (url.origin !== "https://docs.invalid") continue
   const target = decodeURIComponent(url.pathname).replace(/\/$/, "/index.html")
   const fragment = decodeURIComponent(url.hash.slice(1))
-  if (!existsSync(root + target) || (fragment && !pages.get(target)?.has(fragment))) {
+  if (!exists(root + target) || (fragment && !pages.get(target)?.has(fragment))) {
     console.error(`${page}: broken link to ${url.pathname}${url.hash}`)
     process.exitCode = 1
   }

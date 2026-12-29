@@ -8,14 +8,15 @@ import { light, dark } from "@afakt/tokens/values"
 import sharp from "sharp"
 import { createRenderer } from "./render.mjs"
 
-export { renderPlan } from "./render.mjs"
+export { createRenderer, renderPlan } from "./render.mjs"
 
 function integration() {
   const owners = new Map()
-  function setup({ config, createCodegenDir, updateConfig }) {
+  let renderer
+  function setup({ command, config, createCodegenDir, updateConfig }) {
     const dir = fileURLToPath(createCodegenDir())
     fs.mkdirSync(dir, { recursive: true })
-    const renderer = createRenderer({ directory: dir, palettes: { light, dark }, version: sharp.versions })
+    renderer = createRenderer({ directory: dir, palettes: { light, dark }, version: sharp.versions })
     updateConfig({ image: { service: { entrypoint: "@afakt/starlight-d2/png" } } })
     config.markdown.processor.options.mdastPlugins.push(({ fileURL }) => {
       const page = fileURLToPath(fileURL)
@@ -27,6 +28,9 @@ function integration() {
         let result
         try {
           result = renderer.render(diagram)
+          // Only a build waits until after the content, in `astro:build:start`. `astro dev` reads a
+          // page's images at once, and `astro check` can end while a PNG is still being drawn.
+          if (command !== "build") renderer.finish()
           return result.images
         } catch (error) {
           result = error
@@ -73,7 +77,10 @@ function integration() {
       })
     }
   }
-  return { name: "starlight-d2", hooks: { "astro:config:setup": setup, "astro:server:setup": watch } }
+  return {
+    name: "starlight-d2",
+    hooks: { "astro:config:setup": setup, "astro:server:setup": watch, "astro:build:start": () => renderer.finish() },
+  }
 }
 
 export default {

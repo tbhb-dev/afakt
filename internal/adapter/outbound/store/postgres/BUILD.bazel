@@ -35,6 +35,7 @@ go_library(
         "migrations/0018_validate_image_pull_audit.up.sql",
         "migrations/0019_drop_unused_tables.up.sql",
         "migrations/0020_create_worker_objects.up.sql",
+        "migrations/0021_create_workloads.up.sql",
     ],
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/store/postgres",
     visibility = ["//:__subpackages__"],

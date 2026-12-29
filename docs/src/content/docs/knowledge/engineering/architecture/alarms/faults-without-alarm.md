@@ -72,6 +72,7 @@ These faults end a command, a launch, or a request, and the answer says what wen
 - [A workload runs out of memory](../../faults/workload-memory-full.md)
 - [A running workload is older than afakt](../../faults/workload-older-than-afakt.md)
 - [afakt can't read a workload's boot record](../../faults/workload-record-damaged.md)
+- [A stored workload has an invalid spec](../../faults/workload-spec-invalid.md)
 - [A workload's workspace fills up](../../faults/workspace-full.md)
 - [A process holds the lock of a workload without a supervisor](../../faults/workload-lock-held.md)
 - [Something damages the blank workspace disk](../../faults/workspace-template-damaged.md)
