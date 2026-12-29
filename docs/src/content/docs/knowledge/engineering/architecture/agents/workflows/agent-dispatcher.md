@@ -43,7 +43,7 @@ A state here is a step of the workflow. The launch's row has only `queued`, `run
 | `preparing` | `queued` | The workspace and the spec are ready | `binding` | Gets a workspace, and writes the spec. In [the split](../../workloads/scheduling.md#the-split), the spec has the folder and the commit of the repository instead |
 | `binding` | `queued` | The launch is bound and released | `queued` | Writes the binding number, starts the workload on hold, binds, and releases |
 | `queued` | `queued` | The harness runs | `running` | Marks the launch as `running`. A launch over the Agent Client Protocol (ACP) gets its session owner |
-| `queued` | `queued` | The account reaches its limit, and another one on the list is free | `binding` | `AwaitAccount` says so. After stopping the waiting workload, it raises the binding number and starts another |
+| `queued` | `queued` | The account reaches its limit, and another one on the list is free | `binding` | `AwaitAccount` says so. The dispatcher stops the waiting workload, then raises the binding number and starts another |
 | `queued` | `queued` | The account reaches its limit, and no other one is free | `queued` | Nothing. The agents layer in the server sets the hold, and releases it after the reset. The dispatcher only reads the result (proposed) |
 | `queued` | `queued` | The start ends before the harness runs, as for a guest that doesn't boot | `collecting` | Gets the end from `WaitRunning`. The launch is never `running`, and ends with that reason |
 | `running` | `running` | The workload ends, also after a stop | `collecting` | Waits |

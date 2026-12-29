@@ -58,7 +58,7 @@ The design doesn't give the runner's activities, so these names are proposals.
 | --- | --- | --- |
 | `PrepareStart` | Checks the disk, downloads images | Downloads only what's missing |
 | `ClaimStart` | Writes the number into the folder, and claims | The server gives the same answer |
-| `RunWorkload` | Waits for the workload. Meanwhile, the program boots it and passes its output to the server | It first reads the folder, and follows the [restart table](../scheduling.md#restart-of-a-worker) |
+| `RunWorkload` | Waits for the workload. Meanwhile, the program boots it and passes its output to the server | It reads the folder again, and goes on waiting |
 | `AwaitReported` | Waits until the program has the server's answer to the end | It reads the folder again |
 
 | Activity (proposed) | Longest try | Heartbeat | Tries |
@@ -81,8 +81,8 @@ All numbers in this table are proposals. The design's only limit for a preparati
 | A stop before the claim | The server marks the row, the start ends, and the workload dispatcher terminates the runner. The next answer to a report tells the worker to stop the preparation |
 | A stop after the claim | The answer to the worker's report says so. The program stops the workload, and the runner goes on to `ending` |
 | Somebody cancels the runner | It ignores the cancellation, because only a stop ends a workload (proposed) |
-| The server restarts | The runner is on the worker, and goes on. It repeats a claim or a report without an answer |
-| The worker restarts | The worker goes through the workload folders before it reports. The next try of the activity follows the [restart table](../scheduling.md#restart-of-a-worker), and [adopts](../supervision.md#adoption) a supervisor that runs |
+| The server restarts | The runner is on the worker, and goes on. It repeats a claim without an answer, and the program repeats the end |
+| The worker restarts | The worker's program goes through the workload folders before it reports. There it follows the [restart table](../scheduling.md#restart-of-a-worker) and [adopts](../supervision.md#adoption) a supervisor that runs. The next try of the runner's activity only waits again |
 | An update of the worker | It terminates the open runners, and leaves supervisors and workloads alone (proposed). Before a claim, the server [withdraws the reservation](../scheduling.md#failures), and the start gets a worker again. After a claim, the program goes on from its folders |
 | The runner fails or somebody terminates it | A claimed workload goes on. The program cleans up and sends the end in the same way |
 

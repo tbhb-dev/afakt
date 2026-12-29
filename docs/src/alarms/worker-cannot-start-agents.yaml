@@ -14,7 +14,7 @@ x-afakt-alarm-ends-when: >-
   reachable again
 x-afakt-consequence: >-
   Launches for that worker wait until their deadline or fail one after the other.
-  A workload that runs there keeps its room until a person ends it.
+  A workload that runs there keeps its room until the worker comes back or a person ends it.
 x-afakt-relations:
   detects:
     - "../content/docs/knowledge/engineering/faults/remote-worker-unavailable.md"

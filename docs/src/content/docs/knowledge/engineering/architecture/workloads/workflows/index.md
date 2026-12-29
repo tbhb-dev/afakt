@@ -50,7 +50,7 @@ With a [hold](../launchers.md#a-hold), the scheduler skips a start.
 | A wait for the row | 24 hours, with a heartbeat | None |
 | A workload's run | The workload's own deadline, which the supervisor enforces | None |
 
-The numbers are proposals. [Faults in workflows](../../fdir/workflows.md) has the rules that they come from. Each page says where a long wait departs from them.
+The numbers are proposals. [Faults in workflows](../../fdir/workflows.md) has the rules that they come from. They include an exception for waits, and each page lists the activities that use it.
 
 ## Common faults
 
