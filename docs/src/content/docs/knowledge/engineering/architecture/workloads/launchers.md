@@ -40,7 +40,7 @@ end, err := run.Wait(ctx)
 3. **`WaitRunning`** returns once the main process has started, also if it's over by now. If the start ends without it, the call returns that end instead.
 4. **`Wait`** returns when the start has ended, even if that takes days.
 
-**`StartAgain` is the same call for a workload that has ended.** It takes the workload's ID instead of a spec. A caller can change the command with its input and files for this start, and also the deadline. Everything else is [final since the creation](model.md#rules). The result is a new start with an ID of its own. A repeated call finds the same start, because each call has a key. Callers can pass one. Otherwise, it comes from the calling workflow, the run of that workflow, and the name of the step. A launcher that keeps records of its own takes the key from its record. Another workflow can then go on in its place, and still finds the workload.
+**`StartAgain` is the same call for a workload that has ended.** It takes the workload's ID instead of a spec. A caller can change the command with its input and files for this start, and also the deadline. Everything else is [final since the creation](model.md#rules). The result is a new start with an ID of its own. A repeated call finds the same start, because each call has a key. The server looks for the key before it checks the spec, and returns the IDs also if that start has already ended. Callers can pass one. Otherwise, it comes from the calling workflow, the run of that workflow, and the name of the step. A launcher that keeps records of its own takes the key from its record. Another workflow can then go on in its place, and still finds the workload.
 
 `ExecuteWorkload` starts without a hold and waits, for a workflow that doesn't need the ID meanwhile. Outside a workflow, `POST /workloads` does the same as `StartWorkload`. With the ID, a launcher can use every operation in the table while the workload waits or runs.
 
@@ -85,7 +85,7 @@ The workspace, its patch, and the files in `/output` come from the workspaces la
 
 A launcher can start a workload on hold, or set a hold later while no worker has claimed it. The scheduler skips the workload, which keeps its age. If it already has a reservation, the hold [withdraws](scheduling.md#the-states-of-a-start) that first. After a claim, a hold fails with `already-started`, and `stop` is the way out. The claim and the hold change the same row in the database, so only one of them succeeds.
 
-Each hold has an ID, and `Release` takes that ID. A late repetition of an earlier release then can't lift a newer hold.
+**A start can have more than one hold.** Each has an ID, and `Release` takes that ID. Only the release of the last one lets the start go on. For example, a launcher may still be writing its records when the account reaches its limit. If a release arrives twice, it doesn't lift another hold. Until the claim, launchers can add one in every state, also after a withdrawal.
 
 **Starting on hold is for launchers with records of their own.** With the workload's ID, they write their records, and only then release the hold. That way, the records exist before the workload runs. For example, a model request could otherwise arrive before the agents layer knows which agent sent it.
 

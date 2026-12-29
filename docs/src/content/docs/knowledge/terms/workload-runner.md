@@ -13,4 +13,4 @@ generated:
 updated: "2026-12-29"
 ---
 
-afakt plans for the [workload dispatcher](workload-dispatcher.md) to start it on the task queue of one [worker](worker.md). It ends with the exit code, or with the reason why there's none. On `main`, the activity `RunHarness` does this work and also knows the harness. [Scheduling](../engineering/architecture/workloads/scheduling.md#from-the-reservation-to-the-start) has its steps.
+afakt plans for the [workload dispatcher](workload-dispatcher.md) to start it on the task queue of one [worker](worker.md). It claims the workload and then waits for the end, which the worker's program reports to the server. On `main`, the activity `RunHarness` does this work and also knows the harness. [Scheduling](../engineering/architecture/workloads/scheduling.md#from-the-reservation-to-the-start) has its steps.
