@@ -1,0 +1,561 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package patch_test
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"golang.org/x/sys/unix"
+	"pgregory.net/rapid"
+
+	"go.tbhb.dev/afakt/internal/guest/patch"
+)
+
+// workspace is an agent's repository, and where its patches are made.
+type workspace struct {
+	t      testing.TB
+	source patch.Source
+	from   string // The start commit.
+}
+
+// newWorkspace has one commit with the files "a" and "dir/b", after prepare.
+func newWorkspace(tb testing.TB, prepare ...func(workspace)) workspace {
+	tb.Helper()
+
+	source := patch.Source{Git: "git", Workspace: tb.TempDir(), Scratch: tb.TempDir()}
+	repo := workspace{tb, source, ""}
+	repo.git("init", "-q")
+	repo.write("a", "one\n")
+	repo.write("dir/b", "two\r\n")
+
+	for _, step := range prepare {
+		step(repo)
+	}
+
+	repo.commit()
+	repo.from = strings.TrimSpace(repo.git("rev-parse", "HEAD"))
+
+	return repo
+}
+
+func must(tb testing.TB, err error) {
+	tb.Helper()
+
+	if err != nil {
+		tb.Fatal(err)
+	}
+}
+
+// run runs the agent's own Git, with whatever settings the agent has.
+func run(tb testing.TB, folder string, args ...string) (string, error) {
+	tb.Helper()
+
+	//nolint:gosec // Git, with the test's own arguments.
+	command := exec.CommandContext(tb.Context(), "git", append([]string{
+		"-c", "user.name=a", "-c", "user.email=a@example.invalid",
+	}, args...)...)
+	command.Dir = folder
+	out, err := command.Output()
+
+	return string(out), err
+}
+
+func (w workspace) git(args ...string) string {
+	w.t.Helper()
+
+	out, err := run(w.t, w.source.Workspace, args...)
+	if err != nil {
+		w.t.Fatalf("git %q: %v", args, err)
+	}
+
+	return out
+}
+
+// write makes a file, also where a file or a folder is in the way.
+func (w workspace) write(name, content string) {
+	w.t.Helper()
+
+	path := w.source.Workspace
+	for part := range strings.SplitSeq(name, "/") {
+		info, err := os.Lstat(path)
+		if err == nil && !info.IsDir() {
+			must(w.t, os.Remove(path))
+		}
+
+		must(w.t, os.MkdirAll(path, 0o700))
+		path = filepath.Join(path, part)
+	}
+
+	must(w.t, os.RemoveAll(path))
+	must(w.t, os.WriteFile(path, []byte(content), 0o600))
+	must(w.t, os.Chmod(path, 0o700)) //nolint:gosec // The patch has to keep this mode.
+}
+
+func (w workspace) commit() {
+	w.git("add", "-A")
+	w.git("commit", "-q", "--allow-empty", "-m", "checkpoint")
+}
+
+// state is each file of the workspace with its .git, but for the times of
+// objects, which every Git that borrows them sets.
+func (w workspace) state() string {
+	w.t.Helper()
+
+	var state strings.Builder
+
+	must(w.t, filepath.WalkDir(w.source.Workspace, func(
+		path string, entry fs.DirEntry, err error,
+	) error {
+		must(w.t, err)
+
+		info, err := entry.Info()
+		must(w.t, err)
+
+		content, _ := os.Readlink(path)
+		if info.Mode().IsRegular() {
+			data, err := os.ReadFile(path) //nolint:gosec // Inside the test directory.
+			must(w.t, err)
+
+			content = string(data)
+		}
+
+		changed := info.ModTime()
+		if strings.Contains(path, "/.git/objects") {
+			changed = time.Time{}
+		}
+
+		fmt.Fprintf(&state, "%q %v %v %q\n", path, info.Mode(), changed, content)
+
+		return nil
+	}))
+
+	return state.String()
+}
+
+// patch makes a patch, and checks that the call changed nothing and left nothing.
+func (w workspace) patch() string {
+	w.t.Helper()
+
+	before := w.state()
+
+	var out bytes.Buffer
+
+	must(w.t, w.source.Write(context.Background(), w.from, &out))
+
+	if after := w.state(); after != before {
+		w.t.Errorf("the workspace changed:\n%s\nbefore:\n%s", after, before)
+	}
+
+	w.clean()
+
+	return out.String()
+}
+
+func (w workspace) clean() {
+	w.t.Helper()
+
+	left, err := os.ReadDir(w.source.Scratch)
+	if err != nil || len(left) != 0 {
+		w.t.Errorf("scratch has %v: %v", left, err)
+	}
+}
+
+// applied is the tree of a new clone at the start commit with the patch.
+func (w workspace) applied(diff string) string {
+	w.t.Helper()
+
+	clone := w
+	clone.source.Workspace = w.t.TempDir()
+	clone.git("clone", "-q", "--no-checkout", w.source.Workspace, ".")
+	clone.git("checkout", "-q", w.from)
+
+	file := filepath.Join(w.t.TempDir(), "patch")
+	must(w.t, os.WriteFile(file, []byte(diff), 0o600))
+	clone.git("apply", "--index", "--allow-empty", "--whitespace=nowarn", file)
+
+	return clone.git("ls-tree", "-r", strings.TrimSpace(clone.git("write-tree")))
+}
+
+// Property: the patch, applied to a clone at the start commit, has the tree of
+// the files in the workspace, and the call changes nothing there.
+func TestRoundTrip(t *testing.T) {
+	t.Parallel()
+
+	name := rapid.SampledFrom([]string{
+		"a", "dir", "dir/b", "new", "a b", `q"uote`, "new\nline", "tab\t", `back\slash`,
+		"latin\xff", "-dash", ":(glob)*", "dir/c/é",
+	})
+	content := rapid.SampledFrom([]string{"", "x\n", "x\r\ny\r\n", "\x00\x01\xfe", "no newline"})
+
+	rapid.Check(t, func(check *rapid.T) {
+		repo := newWorkspace(t)
+
+		for range rapid.IntRange(0, 8).Draw(check, "steps") {
+			file := name.Draw(check, "name")
+			path := filepath.Join(repo.source.Workspace, file)
+
+			switch rapid.SampledFrom([]string{
+				"edit", "delete", "mode", "link", "stage", "commit",
+			}).Draw(check, "step") {
+			case "edit":
+				repo.write(file, content.Draw(check, "content"))
+			case "delete":
+				_ = os.RemoveAll(path) // Also where a link or a file is in the way.
+			case "mode":
+				repo.chmod(path, rapid.SampledFrom([]os.FileMode{0o600, 0o700}).Draw(check, "mode"))
+			case "link":
+				repo.write(file, "")
+				must(t, os.Remove(path))
+				must(t, os.Symlink(name.Draw(check, "target"), path))
+			case "stage":
+				repo.git("add", "-A")
+			case "commit":
+				repo.commit()
+			}
+		}
+
+		diff := repo.patch()
+		repo.git("add", "-A")
+
+		want := repo.git("ls-tree", "-r", strings.TrimSpace(repo.git("write-tree")))
+
+		got := repo.applied(diff)
+		if got != want {
+			check.Fatalf("applied:\n%s\nwant:\n%s\npatch:\n%s", got, want, diff)
+		}
+	})
+}
+
+// chmod sets the mode of a regular file, if path is one.
+func (w workspace) chmod(path string, mode os.FileMode) {
+	info, err := os.Lstat(path)
+	if err == nil && info.Mode().IsRegular() {
+		must(w.t, os.Chmod(path, mode))
+	}
+}
+
+// planted is a program that leaves a mark when something runs it.
+func planted(tb testing.TB) (string, func() bool) {
+	tb.Helper()
+
+	folder := tb.TempDir()
+	program, mark := filepath.Join(folder, "program"), filepath.Join(folder, "mark")
+	script := "#!/bin/sh\ntouch " + mark + "\nexec cat \"$@\" 2>/dev/null\n"
+	must(tb, os.WriteFile(program, []byte(script), 0o600))
+	must(tb, os.Chmod(program, 0o700)) //nolint:gosec // A program has to be executable.
+
+	return program, func() bool {
+		_, err := os.Stat(mark)
+
+		return err == nil
+	}
+}
+
+// plants has a way for each place where Git reads which program to run.
+func plants() map[string]func(workspace, string) {
+	config := func(key string, attributes ...string) func(workspace, string) {
+		return func(w workspace, program string) {
+			w.git("config", key, program)
+			w.write(".gitattributes", strings.Join(attributes, "\n"))
+		}
+	}
+	file := func(w workspace, content string) string {
+		path := filepath.Join(w.t.TempDir(), "config")
+		must(w.t, os.WriteFile(path, []byte(content), 0o600))
+
+		return path
+	}
+
+	return map[string]func(workspace, string){
+		"hook": func(w workspace, program string) {
+			must(w.t, os.Symlink(program,
+				filepath.Join(w.source.Workspace, ".git/hooks/post-index-change")))
+		},
+		"fsmonitor":      config("core.fsmonitor"),
+		"clean filter":   config("filter.x.clean", "* filter=x"),
+		"process filter": config("filter.x.process", "* filter=x"),
+		"textconv":       config("diff.x.textconv", "* diff=x"),
+		"diff driver":    config("diff.x.command", "* diff=x"),
+		"external diff":  config("diff.external"),
+		"included settings": func(w workspace, program string) {
+			w.git("config", "include.path", file(w, "[core]\nfsmonitor="+program))
+		},
+		"home folder": func(w workspace, program string) {
+			settings := file(w, "[filter \"x\"]\nclean="+program)
+			must(w.t, os.Rename(settings, filepath.Join(filepath.Dir(settings), ".gitconfig")))
+			w.t.Setenv("HOME", filepath.Dir(settings))
+			w.write(".gitattributes", "* filter=x")
+		},
+		"global settings": func(w workspace, program string) {
+			w.t.Setenv("GIT_CONFIG_GLOBAL", file(w, "[filter \"x\"]\nclean="+program))
+			w.write(".gitattributes", "* filter=x")
+		},
+		"setting in the environment": func(w workspace, program string) {
+			w.t.Setenv("GIT_CONFIG_COUNT", "1")
+			w.t.Setenv("GIT_CONFIG_KEY_0", "filter.x.clean")
+			w.t.Setenv("GIT_CONFIG_VALUE_0", program)
+			w.write(".gitattributes", "* filter=x")
+		},
+		"diff in the environment": func(w workspace, program string) {
+			w.t.Setenv("GIT_EXTERNAL_DIFF", program)
+		},
+	}
+}
+
+// Property: nothing of the agent's Git folder, home folder, attributes, or
+// environment runs a program. The agent's own Git shows that each one would.
+//
+//nolint:paralleltest // Some plants set variables of the environment.
+func TestNothingRuns(t *testing.T) {
+	for name, plant := range plants() {
+		t.Run(name, func(t *testing.T) {
+			repo := newWorkspace(t)
+			program, ran := planted(t)
+			plant(repo, program)
+			repo.write("a", "changed\n")
+			repo.patch()
+
+			if ran() {
+				t.Fatal("the planted program ran")
+			}
+
+			for _, args := range [][]string{{"status"}, {"add", "-A"}, {"diff", "--cached"}} {
+				_, _ = run(t, repo.source.Workspace, args...)
+			}
+
+			if !ran() {
+				t.Error("the agent's Git doesn't run it either, so this shows nothing")
+			}
+		})
+	}
+}
+
+// repositoryIn makes a repository in the folder name, with settings that run
+// program at a git status.
+func (w workspace) repositoryIn(name, program string) {
+	w.t.Helper()
+
+	inner := w
+	inner.source.Workspace = filepath.Join(w.source.Workspace, name)
+	must(w.t, os.MkdirAll(inner.source.Workspace, 0o700))
+	inner.git("init", "-q")
+	inner.write("a", "a\n")
+	inner.commit()
+	inner.plant(program)
+}
+
+// plant gives the repository settings that run program, and a changed file.
+func (w workspace) plant(program string) {
+	w.git("config", "core.fsmonitor", program)
+	w.git("config", "filter.x.clean", program)
+	w.write(".gitattributes", "* filter=x")
+	w.write("a", "changed\n")
+}
+
+// change is something that the agent does with the repositories inside, and
+// what the tree of the patch then has and lacks.
+type change struct {
+	do           func(workspace, string)
+	kept, absent string
+}
+
+func changes(module workspace, submodule string) map[string]change {
+	const made = "made" // a folder with a repository that has no commit
+
+	remove := func(w workspace, name string) {
+		must(w.t, os.RemoveAll(filepath.Join(w.source.Workspace, name)))
+	}
+
+	return map[string]change{
+		"empty submodule": {func(workspace, string) {}, submodule, ""},
+		"repository in the submodule": {func(w workspace, p string) {
+			w.git("clone", "-q", module.source.Workspace, "sub")
+
+			inner := w
+			inner.source.Workspace = filepath.Join(w.source.Workspace, "sub")
+			inner.plant(p)
+		}, submodule, "sub/"},
+		"removed submodule": {func(w workspace, _ string) { remove(w, "sub") }, "\ta\n", "sub\n"},
+		"files in the submodule": {func(w workspace, _ string) {
+			w.write("sub/g", "g")
+		}, "\tsub/g\n", submodule},
+		"new repository": {func(w workspace, p string) {
+			w.repositoryIn("new/inner", p)
+		}, submodule, "inner"},
+		"repository without a commit": {func(w workspace, _ string) {
+			must(w.t, os.Mkdir(filepath.Join(w.source.Workspace, made), 0o700))
+			w.git("init", "-q", made)
+			w.write(made+"/f", "f")
+		}, submodule, made},
+		"repository in place of a file": {func(w workspace, p string) {
+			remove(w, "a")
+			w.repositoryIn("a", p)
+		}, submodule, "\ta\n"},
+	}
+}
+
+// Property: no settings of a repository inside run, and only the start commit's
+// submodules are repositories in the patch.
+func TestRepositoriesInside(t *testing.T) {
+	t.Parallel()
+
+	// git status starts in a submodule that has the entry's commit checked out.
+	module := newWorkspace(t)
+	submodule := "160000 commit " + module.from + "\tsub\n"
+
+	withSubmodule := func(w workspace) {
+		w.write(".gitmodules", "[submodule \"sub\"]\n\tpath=sub\n\turl=./sub\n\tignore=none\n")
+		must(w.t, os.Mkdir(filepath.Join(w.source.Workspace, "sub"), 0o700))
+		w.git("add", "-A")
+		w.git("update-index", "--add", "--cacheinfo", "160000,"+module.from+",sub")
+	}
+
+	for name, test := range changes(module, submodule) {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			repo := newWorkspace(t, withSubmodule)
+			program, ran := planted(t)
+			test.do(repo, program)
+
+			tree := repo.applied(repo.patch())
+
+			if ran() {
+				t.Error("the planted program ran")
+			}
+
+			if !strings.Contains(tree, test.kept) ||
+				test.absent != "" && strings.Contains(tree, test.absent) {
+				t.Errorf("tree:\n%s", tree)
+			}
+		})
+	}
+}
+
+// Property: Git follows no link of the agent's to objects, and reads none of the
+// alternates that the agent's object store names.
+func TestObjectsElsewhere(t *testing.T) {
+	t.Parallel()
+
+	move := func(w workspace, name string) string {
+		to := filepath.Join(w.t.TempDir(), "moved")
+		must(w.t, os.Rename(filepath.Join(w.source.Workspace, name), to))
+
+		return to
+	}
+	link := func(w workspace, name, to string) {
+		must(w.t, os.Symlink(to, filepath.Join(w.source.Workspace, name)))
+	}
+	alternates := func(w workspace) string {
+		to := move(w, ".git/objects")
+		must(w.t, os.MkdirAll(filepath.Join(w.source.Workspace, ".git/objects/info"), 0o700))
+
+		return to + "\n"
+	}
+
+	for name, plant := range map[string]func(workspace){
+		"link as .git":    func(w workspace) { link(w, ".git", move(w, ".git")) },
+		"link as objects": func(w workspace) { link(w, ".git/objects", move(w, ".git/objects")) },
+		"alternates": func(w workspace) {
+			w.write(".git/objects/info/alternates", alternates(w))
+		},
+		"link as alternates": func(w workspace) {
+			list := filepath.Join(w.t.TempDir(), "list")
+			must(w.t, os.WriteFile(list, []byte(alternates(w)), 0o600))
+			link(w, ".git/objects/info/alternates", list)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			repo := newWorkspace(t)
+			plant(repo)
+			repo.git("cat-file", "-e", repo.from) // The agent's Git still finds it.
+
+			err := repo.source.Write(context.Background(), repo.from, io.Discard)
+			if !errors.Is(err, patch.ErrBadFrom) {
+				t.Errorf("got %v", err)
+			}
+
+			repo.clean()
+		})
+	}
+}
+
+// Property: from is the full ID of a commit, in either of Git's formats.
+func TestFrom(t *testing.T) {
+	t.Parallel()
+
+	repo := newWorkspace(t)
+	repo.git("tag", "-a", "-m", "tag", "v1")
+
+	for _, from := range []string{
+		"", "HEAD", "--output=x", repo.from[:12], repo.from + "\n", strings.ToUpper(repo.from),
+		strings.Repeat("1", 40), strings.Repeat("1", 64),
+		strings.TrimSpace(repo.git("rev-parse", "HEAD^{tree}")),
+		strings.TrimSpace(repo.git("rev-parse", "v1")),
+	} {
+		err := repo.source.Write(context.Background(), from, io.Discard)
+		if !errors.Is(err, patch.ErrBadFrom) {
+			t.Errorf("%q: %v", from, err)
+		}
+	}
+
+	repo.clean()
+
+	long := newWorkspace(t, func(w workspace) {
+		must(t, os.RemoveAll(filepath.Join(w.source.Workspace, ".git")))
+		w.git("init", "-q", "--object-format=sha256")
+	})
+	long.write("a", "changed\n")
+
+	if got := long.applied(long.patch()); !strings.Contains(got, "\ta\n") {
+		t.Errorf("sha256: %s", got)
+	}
+}
+
+type full struct{}
+
+func (full) Write([]byte) (int, error) { return 0, io.ErrShortWrite }
+
+// Property: by its time limit the call ends, also when Git waits for a pipe of
+// the agent's, and after each failure the temporary folder is gone.
+func TestEnds(t *testing.T) {
+	t.Parallel()
+
+	repo := newWorkspace(t)
+	repo.write("a", "changed\n")
+
+	// Git can die of the broken pipe before the writer's own error is back.
+	err := repo.source.Write(context.Background(), repo.from, full{})
+	if err == nil {
+		t.Error("a writer that fails: no error")
+	}
+
+	repo.clean()
+	must(t, unix.Mkfifo(filepath.Join(repo.source.Workspace, ".gitignore"), 0o600))
+
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+
+	began := time.Now()
+
+	err = repo.source.Write(ctx, repo.from, io.Discard)
+	if !errors.Is(err, context.DeadlineExceeded) || time.Since(began) > 30*time.Second {
+		t.Errorf("after %v: %v", time.Since(began), err)
+	}
+
+	repo.clean()
+}
