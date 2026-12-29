@@ -102,9 +102,11 @@ function objectProblems(file: string, object: any, type: (link: string) => strin
   return found
 }
 
+// The synopsis has to spell the command too: a file name can't tell "profile create" from "profile-create".
 function manualPage(command: string) {
   const path = `docs/src/content/docs/manual/reference/commands/afakt/${command.replaceAll(" ", "-")}.1.md`
-  return existsSync(path) ? readFileSync(path, "utf8") : undefined
+  const text = existsSync(path) ? readFileSync(path, "utf8") : ""
+  return new RegExp(`^${command}( |$)`, "m").test(text) ? text : undefined
 }
 
 function ruleProblems(records: Map<string, Doc>) {
@@ -254,6 +256,8 @@ x-afakt-object:
   defined-in: [../content/docs/knowledge/terms/secret.md]
   attributes:
     Name: {kind: core, from: {route: GET /api/v1/secrets, fields: [name]}}
+  relationships: {}
+  calls-to-action: {}
 `
 const rules = `type: Rules
 title: Example
@@ -335,7 +339,9 @@ for (const [source, from, to, want] of [
   [object, "kind: core", "kind: other", /kind/],
   [object, /, from: \{.*\}\}/, "}", /from/],
   [object, "../content/docs/knowledge/terms/secret.md", "https://example.com", /defined-in/],
-  [object, "  attributes:", "  calls-to-action: {Delete: {who: nobody}}\n  attributes:", /who/],
+  [object, "calls-to-action: {}", "calls-to-action: {Delete: {who: nobody}}", /who/],
+  [object, "  relationships: {}\n", "", /relationships/],
+  [object, "  calls-to-action: {}\n", "", /calls-to-action/],
   [system, "", "", undefined],
   [system, "title: delete", "title: the delete", /title/],
   [system, "x-afakt-system-status", "x-afakt-relations: {part-of: [a.yaml], derived-from: [a.yaml]}\nx-afakt-system-status", /derived-from.*not allowed/],
@@ -393,6 +399,8 @@ const part = (up: string, title = "tool", key = "2") => ({ type: "System", title
 const about = (name: string, link: string, key = "3") => ({ type: "Requirement", "x-afakt-id": key, "x-afakt-ears": { system: name }, "x-afakt-relations": { "derived-from": [link] } })
 const pages = (file: string) => ({ "content/threat.md": "Threat", "content/zone.md": "Trust Zone", "content/index.md": "RFC", "requirements/tool/index.md": "RFC" })[file]
 const tree = { "systems/afakt.yaml": whole, "systems/tool.yaml": part("afakt.yaml") }
+assert.ok(manualPage("afakt llm profile create"))
+assert.equal(manualPage("afakt llm profile-create"), undefined)
 assert.deepEqual(objectProblems("objects/a.yaml", {
   "defined-in": ["gone.md"],
   relationships: { Tool: { to: "tool.md" } },

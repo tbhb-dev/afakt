@@ -47,8 +47,8 @@ package docs
 	"x-afakt-object-status"!:        #Approval
 	"x-afakt-object"!: {
 		"defined-in"!:        [#Definition, ...#Definition]
-		relationships?:       [#OneLine]: #Relationship
-		"calls-to-action"?:   [#OneLine]: #Action
+		relationships!:       [#OneLine]: #Relationship // {} says that it has none.
+		"calls-to-action"!:   [#OneLine]: #Action // {} says that a person can do nothing with it.
 		attributes!:          [#OneLine]: #Attribute
 		"never-shown"?:       [#OneLine]: #Prose // What no screen shows, and why.
 	}

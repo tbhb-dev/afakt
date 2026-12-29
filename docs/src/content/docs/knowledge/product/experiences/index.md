@@ -51,7 +51,7 @@ The process has [four rounds](https://ooux.com/masterclass-ooux-certification), 
 ## Objects come from the domain model
 
 - **Each object is a [term](/knowledge/terms/) or a [system](/knowledge/engineering/systems/) of afakt.** An experience adds none of its own.
-- **Each object has one record in the [catalog](/knowledge/product/objects/),** in `docs/src/objects/`. Whatever is true on each screen goes there: relationships, calls to action, and attributes. It also has the API's fields, the words for each value, and anything that no screen may show.
+- **Each object has one record in the [catalog](/knowledge/product/objects/),** in `docs/src/objects/`. Whatever is true on each screen goes there: relationships, calls to action, and attributes. A record says `{}` where there are none. It also has the API's fields, the words for each value, and anything that no screen may show.
 - **An experience has the rest,** which is true of one screen only. It ranks the attributes and says where each goes. It also marks the first version, and has the words for loading and for errors.
 - **If a screen needs another object, the domain model changes first,** in a pull request before the experience.
 - **The code has the same names.** For example, `llm-profiles` is the name of the page here, of the folder in `web/src/features/`, and of the file in `web/src/data/`.

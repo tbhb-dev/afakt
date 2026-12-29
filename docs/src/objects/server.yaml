@@ -23,7 +23,7 @@ x-afakt-object:
       from: The address of the page that the server sent
     Checks:
       kind: metadata
-      from: {route: GET /api/v1/health, fields: [checks]}
+      from: {route: GET /api/v1/health, fields: [database, postgresql, temporal, nats, socket, model_socket]}
       values:
         database:
           words: Database file
@@ -53,4 +53,4 @@ x-afakt-object:
           help: ../content/docs/knowledge/engineering/faults/model-socket-missing.md#what-to-do
     Version:
       kind: metadata
-      from: {route: GET /api/v1/version, fields: [version]}
+      from: Planned as GET /api/v1/version. Today GET /api/v1/server has it, on the socket for commands
