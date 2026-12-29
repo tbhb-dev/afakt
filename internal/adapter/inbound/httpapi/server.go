@@ -17,11 +17,12 @@ import (
 	"time"
 
 	app "go.tbhb.dev/afakt/internal/app/agent"
+	"go.tbhb.dev/afakt/internal/app/workload/content"
 	"go.tbhb.dev/afakt/internal/domain/ownership"
 	"go.tbhb.dev/afakt/internal/domain/workload"
-	"go.tbhb.dev/afakt/internal/driver/folders"
 	"go.tbhb.dev/afakt/internal/driver/signals"
 	"go.tbhb.dev/afakt/internal/driver/sockets"
+	"go.tbhb.dev/afakt/internal/support/privatefolder"
 )
 
 const (
@@ -40,8 +41,8 @@ type Files interface {
 	Watch(service context.Context, interval time.Duration)
 }
 
-// Server is the API with everything behind it. Only Socket, Runtime, Pull, OpenPart, and the
-// web UI's two fields can be empty.
+// Server is the API with everything behind it. Only Socket, Runtime, Workers, Pull, OpenPart,
+// Content, and the web UI's two fields can be empty.
 type Server struct {
 	Version, Project string
 
@@ -53,6 +54,7 @@ type Server struct {
 	Secrets  SecretService
 	Creator  SecretCreator
 	Profiles LLMProfileService
+	Workers  WorkerService // Nil without the lock on the database.
 	Launches app.Service
 	Webhook  http.Handler
 	// Web alone answers at WebAddresses, the web UI's host:port pairs.
@@ -61,6 +63,9 @@ type Server struct {
 	Pull         func(ctx context.Context, reference string) (digest string, err error)
 	// OpenPart opens a file of an image that Pull has checked. It's empty when Pull is.
 	OpenPart func(digest string) (workload.ImagePart, error)
+
+	// Content stores the inputs and outputs of workloads.
+	Content *content.Service
 
 	ReadWorkload interface {
 		Record(ctx context.Context, projectID, id string) (workload.Record, error)
@@ -118,6 +123,7 @@ func (s *Server) routes(ctx context.Context, log *slog.Logger) (http.Handler, er
 	mux.Handle("POST /webhooks/github", s.Webhook)
 	RegisterAPI(ctx, mux, s.Checks)
 	RegisterSecrets(mux, log, s.Secrets, uid)
+	RegisterWorkers(mux, log, s.Workers, uid)
 
 	err := errors.Join(
 		RegisterNewSecret(ctx, mux, log, s.Creator, s.Project, uid),
@@ -127,6 +133,10 @@ func (s *Server) routes(ctx context.Context, log *slog.Logger) (http.Handler, er
 	)
 	if s.Pull != nil {
 		err = errors.Join(err, RegisterImagePulls(ctx, mux, log, s.Pull, uid))
+	}
+
+	if s.Content != nil {
+		s.registerContent(mux, log, uid)
 	}
 
 	// The status route has its own mux, because its requests don't count.
@@ -214,28 +224,14 @@ func explain(err error) error {
 	}
 }
 
-// prepareFolder makes afakt's own folder private when the socket is in it, and warns when
-// that changed its permissions. It leaves any other folder alone, such as /tmp.
+// prepareFolder makes afakt's own folder private when the socket is in it. It leaves any
+// other folder alone, such as /tmp.
 func (s *Server) prepareFolder(ctx context.Context, log *slog.Logger) error {
 	if s.Socket == "" || filepath.Dir(s.Socket) != filepath.Clean(s.Runtime) {
 		return nil
 	}
 
-	before, _ := os.Lstat(s.Runtime)
-
-	err := folders.PrepareDirectory(s.Runtime)
-	if err != nil {
-		return err
-	}
-
-	after, _ := os.Lstat(s.Runtime)
-	if before != nil && after != nil && before.Mode() != after.Mode() {
-		// Logs don't contain paths.
-		log.WarnContext(ctx, "changed a folder's permissions", "folder", "socket",
-			"before", before.Mode().String(), "after", after.Mode().String())
-	}
-
-	return nil
+	return privatefolder.Prepare(ctx, log, s.Runtime, "socket")
 }
 
 // serveAll ends every listener when the first one ends.

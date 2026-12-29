@@ -22,7 +22,7 @@ This page has the rules that the [workflows of work management](index.md) share.
 
 - **The records decide.** Each move begins with an activity that reads the records in afakt's database. The workflow's memory never replaces that read, and neither does a message.
 - **The only signal is `wake`.** It means that a record has changed, and doesn't say which one. After each change, the work service sends it to the workflow of that record, and to those of the records that [wait for it](../waiting.md). The look at everything open, every five minutes, sends it too.
-- **A wake also starts a missing workflow.** Temporal does both in one call, so an open record can't stay without its workflow for long. A run that finds its record over ends at once.
+- **A wake also starts a missing workflow.** Temporal does both in one call, so an open record can't stay without its workflow for long. A run that finds its record over and nothing left to do ends at once.
 - **The ID of a workflow contains the ID of its record.** Temporal then refuses a second one. Items and goals share the form `work-item/ID`, so an item that turns into a goal never has two.
 - **Builds and reviews are children** of the workflow that starts them, as Temporal understands it. A cancellation then goes on to them, and if their starter fails, they still finish. A starter that had to begin again is no longer their parent, and cancels them by their ID. The other four have no parent, because they go on after whoever caused them has ended.
 - **Every result is in a record.** The starter gets it straight from its child. If the starter had to begin again in the meantime, it reads the record.

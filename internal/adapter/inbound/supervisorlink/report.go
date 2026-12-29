@@ -34,6 +34,7 @@ func reports(log *slog.Logger, opts Options, timeout time.Duration) (http.Handle
 
 	checker, setup := wirecheck.New(serverv1.Schemas)
 	accepting := setup == nil
+	refused := newRefusals()
 
 	stop := func() {
 		saves.Lock()
@@ -51,7 +52,7 @@ func reports(log *slog.Logger, opts Options, timeout time.Duration) (http.Handle
 		_ = control.SetReadDeadline(deadline)
 
 		if opts.Reports == nil {
-			refuse(ctx, log, writer, "", http.StatusServiceUnavailable, "workers-unavailable",
+			refused.unavailable(ctx, log, writer,
 				"worker reports need a direct connection to PostgreSQL")
 
 			return
@@ -62,8 +63,7 @@ func reports(log *slog.Logger, opts Options, timeout time.Duration) (http.Handle
 		if !accepting || !opts.AdmitReport() {
 			saves.RUnlock()
 
-			refuse(ctx, log, writer, "", http.StatusServiceUnavailable,
-				"workers-unavailable", "try again shortly")
+			refused.unavailable(ctx, log, writer, "try again shortly")
 
 			return
 		}
@@ -74,7 +74,7 @@ func reports(log *slog.Logger, opts Options, timeout time.Duration) (http.Handle
 		if readErr != nil || !valid {
 			saves.RUnlock()
 
-			refuse(ctx, log, writer, report.ID, http.StatusBadRequest, "invalid-request",
+			refused.refuse(ctx, log, writer, report.ID, http.StatusBadRequest, "invalid-request",
 				"invalid worker report")
 
 			return
@@ -84,31 +84,57 @@ func reports(log *slog.Logger, opts Options, timeout time.Duration) (http.Handle
 
 		saves.RUnlock()
 
-		if err == nil {
-			wait()
+		if err == nil && wait() {
+			err = worker.ErrRemoved // Somebody removed the worker while the report was open.
 		}
 
-		answerReport(ctx, log, writer, report.ID, err)
+		refused.answerReport(ctx, log, writer, report.ID, err)
 	}, stop
 }
 
-func answerReport(ctx context.Context, log *slog.Logger, writer http.ResponseWriter,
+func (r *refusals) answerReport(ctx context.Context, log *slog.Logger, writer http.ResponseWriter,
 	identifier string, err error,
 ) {
+	// A removed worker learns it from the answer, which is no refusal.
+	var answer serverv1.WorkerReportAnswer
+	if errors.Is(err, worker.ErrRemoved) {
+		answer.Removed, err = new(true), nil
+	}
+
 	switch {
 	case errors.Is(err, worker.ErrNameInUse):
-		refuse(ctx, log, writer, identifier, http.StatusConflict, "name-in-use",
-			"another worker has that name")
+		r.refuse(ctx, log, writer, identifier, http.StatusConflict, "name-in-use",
+			"another worker has that name, maybe one that's gone for good: "+
+				"afakt worker remove NAME frees it")
 	case err != nil:
-		refuse(ctx, log.With("error", err), writer, identifier, http.StatusServiceUnavailable,
+		r.refuse(ctx, log.With("error", err), writer, identifier, http.StatusServiceUnavailable,
 			"database-unavailable", "couldn't save the report")
 	default:
+		r.accepted(identifier)
 		writer.Header().Set("Content-Type", "application/json")
 
-		if json.MarshalWrite(writer, serverv1.WorkerReportAnswer{}) != nil {
+		if json.MarshalWrite(writer, answer) != nil {
 			log.DebugContext(ctx, "worker disconnected")
 		}
 	}
+}
+
+// refuse answers a refused report, and logs it only if that's news.
+func (r *refusals) refuse(ctx context.Context, log *slog.Logger, writer http.ResponseWriter,
+	identifier string, status int, code, detail string,
+) {
+	if !r.news(identifier, code) {
+		log = slog.New(slog.DiscardHandler)
+	}
+
+	refuse(ctx, log, writer, identifier, status, code, detail)
+}
+
+// unavailable refuses a report before anybody has read whose it is.
+func (r *refusals) unavailable(
+	ctx context.Context, log *slog.Logger, writer http.ResponseWriter, detail string,
+) {
+	r.refuse(ctx, log, writer, "", http.StatusServiceUnavailable, "workers-unavailable", detail)
 }
 
 func refuse(ctx context.Context, log *slog.Logger, writer http.ResponseWriter,
@@ -128,7 +154,7 @@ func refuse(ctx context.Context, log *slog.Logger, writer http.ResponseWriter,
 
 	err := json.MarshalWrite(writer, problem)
 
-	log.WarnContext(ctx, "refused worker report", "code", code, "worker_id", identifier,
+	log.WarnContext(ctx, "refused a worker's request", "code", code, "worker_id", identifier,
 		"trace_id", problem.TraceId, "disconnected", err != nil)
 }
 

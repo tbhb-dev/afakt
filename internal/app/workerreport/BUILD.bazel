@@ -19,7 +19,10 @@ go_library(
 
 go_test(
     name = "workerreport_test",
-    srcs = ["workerreport_internal_test.go"],
+    srcs = [
+        "removed_internal_test.go",
+        "workerreport_internal_test.go",
+    ],
     embed = [":workerreport"],
     deps = [
         "//internal/domain/worker",

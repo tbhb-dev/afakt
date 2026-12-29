@@ -20,7 +20,7 @@ import (
 
 func agyLaunch(prompt string) domain.Launch {
 	request := launch(prompt)
-	request.Harness, request.LLMProfile = domain.Agy, "agy:primary"
+	request.Harness, request.LLMProfile = domain.Agy, agyProfile
 
 	return request
 }

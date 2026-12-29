@@ -21,7 +21,9 @@ approved -> reviewing: "an item or\nplan changed"
 approved -> fixing: the merge failed
 draft -> checking: "ready, or\naccepted"
 approved -> merged: "merged by\nthe forge"
+reviewing -> reviewing-merged: "merged without\nan approval"
+reviewing-merged -> merged: "a verdict"
 fixing -> checking: "new head, or\ncheck repeated"
-fixing -> reviewing: "answers to\nthe findings"
+fixing -> reviewing: answers
 checking -> reviewing: "all checks\npassed"
 fixing -> approved: "reason outside\nthe pull"

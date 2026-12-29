@@ -152,13 +152,13 @@ func TestPaths(t *testing.T) {
 	load(t, "testdata", "paths.json", &operations)
 	load(t, "testdata", "refused_paths.json", &folders)
 
-	_, got, err := documents(t, schemas{"a.json": []byte(boolean), "paths/a.json": operations})
+	_, got, err := documents(t, schemas{typeFile: []byte(boolean), "paths/a.json": operations})
 	if err != nil || !strings.Contains(got, `"paths":{"/x":{"get":{"operationId":"a",`) {
 		t.Errorf("want the path, got %s and %v", got, err)
 	}
 
 	for want, files := range folders {
-		files["a.json"] = []byte(boolean)
+		files[typeFile] = []byte(boolean)
 
 		_, _, err = documents(t, files)
 		if err == nil || !strings.HasSuffix(err.Error(), want) {

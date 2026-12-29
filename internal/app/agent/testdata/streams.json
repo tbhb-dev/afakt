@@ -1,0 +1,17 @@
+{
+  "agy/complete/stderr": "synthetic: one warning\n",
+  "agy/complete/stdout": "{\"event\":\"step_update\",\"status\":\"DONE\"}\n{\"event\":\"result\",\"result\":{\"status\":\"SUCCESS\",\"response\":\"Verdict: approve ✓\\n\"}}\n",
+  "agy/stored/00000.stdout": "{\"event\":\"step_update\",\"status\":\"DONE\"}\n",
+  "agy/stored/00001.stderr": "synthetic: one warning\n",
+  "agy/stored/00002.stdout": "{\"event\":\"result\",\"result\":{\"status\":\"SUCCESS\",\"response\":\"Verdict: approve ✓\\n\"}}\n",
+  "claude/complete/stderr": "warning: synthetic diagnostic\n",
+  "claude/complete/stdout": "The change is safe.\nReviewed 2 files – nothing to fix ✓\n",
+  "claude/stored/00000.stdout": "The change is safe.\n",
+  "claude/stored/00001.stderr": "warning: synthetic diagnostic\n",
+  "claude/stored/00002.stdout": "Reviewed 2 files – nothing to fix ✓\n",
+  "codex/complete/stderr": "synthetic: reading the prompt\n",
+  "codex/complete/stdout": "{\"type\":\"thread.started\",\"thread_id\":\"synthetic\"}\n{\"type\":\"turn.started\"}\n{\"type\":\"item.completed\",\"item\":{\"type\":\"agent_message\",\"text\":\"I'll look first.\"}}\n{\"type\":\"turn.completed\",\"usage\":{}}\n{\"type\":\"turn.started\"}\n{\"type\":\"item.completed\",\"item\":{\"type\":\"agent_message\",\"text\":\"Verdict: approve – ünïcödé ✓\"}}\n{\"type\":\"turn.completed\",\"usage\":{}}\n",
+  "codex/stored/00000.stdout": "{\"type\":\"thread.started\",\"thread_id\":\"synthetic\"}\n{\"type\":\"turn.started\"}\n{\"type\":\"item.completed\",\"item\":{\"type\":\"agent_message\",\"text\":\"I'll look first.\"}}\n{\"type\":\"turn.completed\",\"usage\":{}}\n",
+  "codex/stored/00001.stderr": "synthetic: reading the prompt\n",
+  "codex/stored/00002.stdout": "{\"type\":\"turn.started\"}\n{\"type\":\"item.completed\",\"item\":{\"type\":\"agent_message\",\"text\":\"Verdict: approve – ünïcödé ✓\"}}\n{\"type\":\"turn.completed\",\"usage\":{}}\n"
+}

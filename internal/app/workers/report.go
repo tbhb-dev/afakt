@@ -26,6 +26,7 @@ type Service struct {
 type saved struct {
 	run, sequence int64
 	wake          chan struct{}
+	removed       bool // Nothing sets it back.
 }
 
 // New remembers the highest saved pair for each worker until the server stops.
@@ -35,13 +36,35 @@ func New(records Records) *Service {
 
 // Report saves the report. On success the caller releases its hold on the
 // database and calls the returned function, even if ctx ended during the save.
-func (s *Service) Report(ctx context.Context, report worker.Report) (func(), error) {
+// That function waits, and says whether somebody has removed the worker by then.
+func (s *Service) Report(ctx context.Context, report worker.Report) (func() bool, error) {
 	err := s.records.SaveWorkerReport(ctx, report)
 	if err != nil {
 		return nil, err
 	}
 
-	return func() { s.wait(ctx, report.ID, int64(report.Run), int64(report.Sequence)) }, nil
+	return func() bool {
+		s.wait(ctx, report.ID, int64(report.Run), int64(report.Sequence))
+
+		s.mu.Lock()
+		defer s.mu.Unlock()
+
+		return s.latest[report.ID].removed
+	}, nil
+}
+
+// remove ends the open report of a removed worker. The mark stays for a report that
+// was saved before the removal and starts to wait after it.
+func (s *Service) remove(identifier string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	last := s.latest[identifier]
+	if last.wake != nil {
+		close(last.wake)
+	}
+
+	s.latest[identifier] = saved{last.run, last.sequence, nil, true}
 }
 
 func (s *Service) wait(ctx context.Context, identifier string, run, sequence int64) {
@@ -49,7 +72,7 @@ func (s *Service) wait(ctx context.Context, identifier string, run, sequence int
 
 	// Two saves can reach the wait in the opposite order.
 	last := s.latest[identifier]
-	if !worker.Newer(run, sequence, last.run, last.sequence) {
+	if last.removed || !worker.Newer(run, sequence, last.run, last.sequence) {
 		s.mu.Unlock()
 
 		return
@@ -60,7 +83,7 @@ func (s *Service) wait(ctx context.Context, identifier string, run, sequence int
 	}
 
 	wake := make(chan struct{})
-	s.latest[identifier] = saved{run, sequence, wake}
+	s.latest[identifier] = saved{run, sequence, wake, false}
 	s.mu.Unlock()
 
 	select {
@@ -71,7 +94,7 @@ func (s *Service) wait(ctx context.Context, identifier string, run, sequence int
 
 	s.mu.Lock()
 	if s.latest[identifier].wake == wake {
-		s.latest[identifier] = saved{run, sequence, nil}
+		s.latest[identifier] = saved{run, sequence, nil, false}
 	}
 	s.mu.Unlock()
 }

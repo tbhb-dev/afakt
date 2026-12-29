@@ -130,7 +130,7 @@ type request struct {
 
 	cancel context.CancelFunc
 	err    func() error
-	wait   func()
+	wait   func() bool
 	done   chan struct{}
 }
 
