@@ -11,7 +11,7 @@ package docs
 // Where an answer of the API has something.
 #From: {
 	route!:  =~"^GET /api/v1/[a-z0-9{}/_-]+$"
-	fields!: [=~"^[a-z][a-z0-9_]*$", ...=~"^[a-z][a-z0-9_]*$"]
+	fields!: [=~"^[a-z][A-Za-z0-9_]*$", ...=~"^[a-z][A-Za-z0-9_]*$"]
 }
 
 // One value of an attribute, as a screen says it.

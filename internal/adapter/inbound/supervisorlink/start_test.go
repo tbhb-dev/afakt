@@ -24,7 +24,7 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/worker"
 )
 
-const key = "model_socket"
+const key = "modelSocket"
 
 var errRefused = errors.New("refused")
 

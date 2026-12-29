@@ -162,7 +162,7 @@ func TestWatchLogsLostFile(t *testing.T) {
 
 		for part, count := range map[string]int{
 			lostLine + "server.db ": want, lostLine + "server.sock ": want,
-			modelLost: want, "source=model_socket": want,
+			modelLost: want, "source=modelSocket": want,
 			"someone deleted or replaced this file": 3 * want, "\n": 3 * want,
 		} {
 			if strings.Count(text, part) != count {
