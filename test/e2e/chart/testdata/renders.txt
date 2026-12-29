@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+helm template afakt-server $CHART -f $DATA/small.values.yaml
+cmp stdout $DATA/small.yaml
+helm template afakt-server $CHART -f $DATA/full.values.yaml
+cmp stdout $DATA/full.yaml

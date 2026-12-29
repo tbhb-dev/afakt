@@ -6,9 +6,7 @@ package pr
 
 import (
 	"context"
-	"fmt"
 	"io"
-	"os/exec"
 
 	"github.com/spf13/cobra"
 
@@ -31,7 +29,8 @@ func NewCmdPR(deps factory.Factory, mode func() (cmdutil.OutputMode, error)) *co
 	}
 
 	cmd.AddCommand(newSize(deps, mode), coverage.NewCmdCoverage(deps, mode),
-		check.NewCmdCheck(deps, mode, part(newSize), part(coverage.NewCmdCoverage), lint, run))
+		check.NewCmdCheck(deps, mode, part(newSize), part(coverage.NewCmdCoverage),
+			lint, deps.Run, deps.RunTests))
 
 	return cmd
 }
@@ -53,18 +52,4 @@ func part(build func(factory.Factory, func() (cmdutil.OutputMode, error)) *cobra
 
 		return cmd.ExecuteContext(ctx)
 	}
-}
-
-// run runs a program in the current folder.
-func run(ctx context.Context, stdout, stderr io.Writer, name string, args ...string) error {
-	//nolint:gosec // Each argument reaches the program as it is, without a shell.
-	cmd := exec.CommandContext(ctx, name, args...)
-	cmd.Stdout, cmd.Stderr = stdout, stderr
-
-	err := cmd.Run()
-	if err != nil {
-		return fmt.Errorf("%s: %w", name, err)
-	}
-
-	return nil
 }

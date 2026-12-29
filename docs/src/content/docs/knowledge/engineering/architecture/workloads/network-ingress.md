@@ -6,15 +6,19 @@ x-afakt-id: 01mag7aztdecca811fcgk5xv2m
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T08:13:18Z"
+  at: "2026-12-25T04:30:10Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
-      effort: medium
-      at: "2026-12-23T06:34:53Z"
+      at: "2026-12-25T04:30:10Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 19}
+x-afakt-relations:
+  describes:
+    - ../../../../../../systems/server.yaml
+    - ../../../../../../constraints/cookies-shared-by-ports.yaml
+    - ../../../../../../constraints/http2-client-starts.yaml
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -202,8 +206,8 @@ The supervisor gets its copy with the signed revisions that [Network policies](n
 
 - **Each connection is a WebSocket** to the server, `GET /api/v1/workloads/ID/ports/PORT/forward`, with `afakt.tcp.v1` as its protocol.
 - **The command creates a published port of the kind `forward`** if none exists yet. It deletes the port when it ends. Only the owner can use it. That way, a forward passes the same checks and leaves the same records as a preview.
-- **The command binds to `127.0.0.1` only,** printing that address instead of `localhost`. Browsers send cookies for `localhost` to each of its ports, so a page that someone opens there would get the dashboard's cookie right away.
-- **The address alone doesn't protect the dashboard's cookie.** A page from the workload can send the browser to the dashboard's host name on its own port. The program in the workload then receives the cookie, also with `SameSite=Strict`. For that reason, the cookie must not be enough to use the API (proposed).
+- **The command binds to `127.0.0.1` only,** printing that address instead of `localhost`. Browsers send cookies for `localhost` to each of its ports, so a page that someone opens there would get the cookies of other programs there right away.
+- **The address alone doesn't protect the dashboard's cookie.** A page from the workload can send the browser to the dashboard's host name on its own port. The program in the workload then receives the cookie, also with `SameSite=Strict`. For that reason, the cookie [isn't enough to use the API](../web-ui/auth.md#the-halves-of-a-session) (proposed).
 - **This is the simplest way for one person to see a page,** because the browser doesn't need to sign in.
 - **Authentication comes later.** Once the API has it, this route takes a token like every other one.
 - **UDP support (later)** adds `--udp` with the protocol `afakt.udp.v1`, where each binary message contains one packet.
@@ -233,14 +237,14 @@ The preview proxy is Go's [`ReverseProxy`](https://pkg.go.dev/net/http/httputil#
 
 **A name such as `PORT--WORKLOAD` would be easier to read, but unsafe.** Browsers store data per host name, including storage, cookies, and caches. They also keep service workers, which are programs that can answer later requests. If the next program on port 5173 got the same name, the old one's service worker could read its traffic. In a test, a service worker still answered after the server had withdrawn the page behind it. A new name had no such problem.
 
-**If a browser doesn't open `*.preview.localhost`,** local previews use `127.0.0.1` with a port for each. Their stored data remains separate, but they share their cookies. The dashboard has another name. A browser sends its cookie there only after a page did what [port forwards](#port-forwards) describe.
+**If a browser doesn't open `*.preview.localhost`,** local previews use `127.0.0.1` with a port for each. Their stored data remains separate, but they share their cookies. The [dashboard](../web-ui/index.md) has a name of its own, `afakt.localhost`. A browser sends its cookie there only after a page did what [port forwards](#port-forwards) describe.
 
 ### Opening a preview
 
 By itself, the address opens nothing. For each request, the server verifies the caller, yet a preview must never receive the dashboard's cookie. To handle this, the dashboard passes a one-time code:
 
 1. Opening the preview in the dashboard triggers `POST /api/v1/published-ports/ID/handoffs`.
-2. After checking the dashboard's session and the rules, the server writes an audit record and returns a code. It's valid for 30 seconds, and only for this preview's host and this dashboard session. The server stores only its hash.
+2. After checking the dashboard's session and the rules, the server returns a code. It's valid for 30 seconds, and only for this preview's host and this dashboard session. The server stores only its hash.
 3. In a form body, the dashboard posts the code to `/_afakt/enter` on the preview's host in a new tab with `noopener noreferrer`. The code never appears in URLs, browser history, `Referer` headers, or logs. The dashboard's content security policy must list preview hosts under `form-action`.
 4. The server exchanges the code for a cookie valid only for this host and responds with a `303` redirect to `/`. That cookie is `__Host-afakt-pv`, with `Secure`, `HttpOnly`, `SameSite=Lax`, and `Path=/`. Without HTTPS, it needs a name without `__Host-`, because WebKit refuses that one. With `Strict`, browsers wouldn't send it on the redirect following a cross-site form.
 5. Thereafter, the server checks each request (including images, scripts, and WebSockets) for the cookie and viewer permission. It caches the answer for up to 30 seconds.
@@ -449,7 +453,7 @@ The calls count as the launch's. The server finds out which launch it's, and the
 3. The server checks the rule `open`, with B's launch as the one who asks, and `via` set to `service`.
 4. The server connects the stream to a tunnel on A's supervisor connection. From there, it's a connection like any other.
 
-Both sides have a say that way. B's rules can forbid the connection, and A's published port has to allow B. Each leaves an audit record.
+Both sides have a say that way. B's rules can forbid the connection, and A's published port has to allow B. Each leaves an [audit record](../audit/events.md#network): `network.connect` at B's supervisor, and `ports.open` at the server.
 
 ### MCP servers
 
@@ -483,20 +487,21 @@ Both sides have a say that way. B's rules can forbid the connection, and A's pub
 | Record | Written | Without it |
 | --- | --- | --- |
 | Publishing or confirming a port | Before the change | It fails |
-| A published port follows a restart or becomes `disabled`, or the server deletes it | Before the change | It happens anyway |
+| A published port follows a restart | Before the port opens again | It becomes `disabled` |
+| A published port becomes `disabled`, or the server deletes it | At the time | It happens anyway |
 | A share starts | Before the change | It fails |
-| A share ends | At the time | It ends anyway |
+| A share ends, also by itself | At the time | It ends anyway |
 | A preview session starts | Before the server sets the cookie | It fails |
 | A preview session ends | At the time | It ends anyway |
-| A connection opens | Before the first byte | It fails |
-| A connection closes | At its end | It closes anyway |
+| A port forward connects | Before the first byte | It fails |
+| It closes | At its end | It closes anyway |
 | A refusal | After the decision | It's refused anyway |
 
-**A missing record can stop a grant, and never a refusal or an end.** A full disk must not keep a preview open that somebody has closed.
+**A missing record can stop a grant, and never a refusal or an end.** A full disk must not keep a preview open that somebody has closed. [Record and effect](../audit/writing.md) has this rule for the whole of afakt.
 
-**The record of a connection** has the person or launch, the published port, the generation, `via`, the decision with its policy IDs, and the versions of rules and data. At the end, it gets the bytes in both directions, the duration, and the reason. The supervisor also records what happened in the guest: connected, refused, timed out, or stale.
+**The record of a session or a port forward** has the person or launch, the published port, the generation, `via`, the decision with its policy IDs, and the versions of rules and data. At the end, a [second one](../audit/record.md#intent-and-outcome) has the bytes in both directions, the duration, and the reason. It also has what happened in the guest: connected, refused, timed out, or stale. That's a [claim](../audit/claims.md), because the guest says it. The supervisor reports that to the server, and doesn't write a record itself.
 
-There's one record for each connection. Single HTTP requests only show up in telemetry, because a page can make thousands of them with the same rights.
+There's one pair of records for each session and each port forward (proposed). Connections and HTTP requests inside a session only show up in telemetry, because a page can make thousands of them with the same rights.
 
 ## Limits
 

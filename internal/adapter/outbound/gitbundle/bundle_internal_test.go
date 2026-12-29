@@ -86,19 +86,24 @@ func TestBundle(t *testing.T) { //nolint:paralleltest // repository sets HOME.
 				"normal": src, "shallow": shallow, "shared": shared,
 				"linked": linked, "replaced": replaced,
 			} {
-				t.Run(name, func(t *testing.T) { checkBundleFolder(t, format, folder) })
+				commit := do(t, folder, "--no-replace-objects", "rev-parse", "HEAD")
+
+				t.Run(name, func(t *testing.T) {
+					checkBundleFolder(t, format, folder, "")
+					checkBundleFolder(t, format, folder, commit)
+				})
 			}
 		})
 	}
 }
 
-func checkBundleFolder(t *testing.T, format, folder string) {
+func checkBundleFolder(t *testing.T, format, folder, commit string) {
 	t.Helper()
 
 	wantC := do(t, folder, "--no-replace-objects", "rev-parse", "HEAD")
 	wantT := do(t, folder, "--no-replace-objects", "rev-parse", "HEAD^{tree}")
 
-	bundle, err := makeBundle(t.Context(), folder)
+	bundle, err := makeBundle(t.Context(), folder, commit)
 	if err != nil || bundle == nil {
 		t.Fatal(err)
 
@@ -196,7 +201,7 @@ func checkSecretsBundle(t *testing.T, root string, secs []string) {
 
 	before := repositoryFiles(t, root)
 
-	bundle, err := makeBundle(t.Context(), root)
+	bundle, err := makeBundle(t.Context(), root, "")
 	if err != nil || bundle == nil {
 		t.Fatalf("makeBundle: %v", err)
 
@@ -220,7 +225,7 @@ func checkSecretsBundle(t *testing.T, root string, secs []string) {
 func TestRefusalWithoutReader(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 
-	info, reader, err := Repository{}.Bundle(t.Context(), t.TempDir())
+	info, reader, err := Repository{}.Bundle(t.Context(), t.TempDir(), "")
 	if err == nil || reader != nil || info.Size != 0 {
 		t.Errorf("a folder without a repository: got %+v, %v, %v", info, reader, err)
 	}
@@ -241,15 +246,18 @@ func TestMissingObject(t *testing.T) { //nolint:paralleltest // repository sets 
 
 	before := repositoryFiles(t, repo)
 
-	bundle, err := makeBundle(t.Context(), repo)
-	if bundle != nil {
-		_ = bundle.file.Close()
-	}
+	// The last one isn't in the repository at all.
+	for _, commit := range []string{"", do(t, repo, "rev-parse", "HEAD"), strings.Repeat("a", 40)} {
+		bundle, err := makeBundle(t.Context(), repo, commit)
+		if bundle != nil {
+			_ = bundle.file.Close()
+		}
 
-	checkRepositoryFiles(t, repo, before)
+		checkRepositoryFiles(t, repo, before)
 
-	if err == nil || read(ran) != "" {
-		t.Fatalf("makeBundle: err=%v ran=%q", err, read(ran))
+		if err == nil || read(ran) != "" {
+			t.Fatalf("makeBundle of %q: err=%v ran=%q", commit, err, read(ran))
+		}
 	}
 
 	if _, _ = plain(t, repo, "cat-file", "-p", blob); read(ran) == "" {

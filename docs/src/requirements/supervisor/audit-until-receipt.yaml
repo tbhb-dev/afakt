@@ -1,0 +1,18 @@
+---
+type: Requirement
+tags:
+  - audit
+x-afakt-id: 01mayhfx2efxy965yz39vza372
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  system: supervisor
+  shall: keep each audit record until the server has confirmed it with a signature
+x-afakt-reason: The proxy between them could be under a guest's control, and drop a record or an answer.
+x-afakt-relations:
+  derived-from:
+    - ../../content/docs/knowledge/engineering/security/threats/data-sent-out-by-a-guest.md
+x-afakt-verification:
+  lost-records:
+    method: test
+    level: part
+    shows: A proxy drops a batch, and answers with an older receipt. The supervisor keeps the records, and sends them again.

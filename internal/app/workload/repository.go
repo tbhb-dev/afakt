@@ -33,9 +33,9 @@ var errRepositoryCopy = errors.New("copy repository into workload")
 
 // Repository reads the repositories on this computer.
 type Repository interface {
-	// Bundle makes a bundle with the files of the commit that's checked out in
-	// folder. The caller closes it.
-	Bundle(ctx context.Context, folder string) (workload.BundleInfo, io.ReadCloser, error)
+	// Bundle makes a bundle with the files of one commit in folder. commit is a whole ID,
+	// or "" for the checked-out commit. The caller closes the bundle.
+	Bundle(ctx context.Context, folder, commit string) (workload.BundleInfo, io.ReadCloser, error)
 }
 
 // RepositoryTarget is the new workload that a repository is copied into.
@@ -195,7 +195,7 @@ func CreateWithRepository(
 	}()
 
 	workloadID, guest, err := target.Launch(ctx, func() error {
-		made, file, bundleErr := repository.Bundle(ctx, path)
+		made, file, bundleErr := repository.Bundle(ctx, path, "")
 		if bundleErr != nil {
 			return errors.Join(bundleErr)
 		}

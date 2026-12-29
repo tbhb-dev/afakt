@@ -6,13 +6,12 @@ x-afakt-id: 01mag7azsmemf9na0m4q3jzm1v
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-25T01:30:00Z"
+  at: "2026-12-25T02:31:22Z"
   x-afakt-contributors:
     - role: generated
-      harness: claude-code:2.1.330
+      harness: claude-code
       model: anthropic:claude-opus-5-6
-      effort: high
-      at: "2026-12-24T22:50:00Z"
+      at: "2026-12-25T02:31:22Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 11}
 ---
@@ -603,15 +602,14 @@ A *task* is a process with a log. This includes main processes, commands, and de
 
 **`taskExited`** has `task_id`, `code`, and `lost`. The guest sends it when the exit code is in the log, even without an open tunnel. The fields have the same meaning as in the [status](#frames) of a tunnel.
 
-#### Program of an agent's session
+#### Programs with open input
 
-The program that controls an agent's session speaks the [Agent Client Protocol](https://agentclientprotocol.com/) on its input and output, and is the command of a [launch](lifecycle.md#launches). These rules also apply to any `exec` with open input (proposed):
+A program can speak a protocol on its input and output, such as an agent's adapter for the [Agent Client Protocol](https://agentclientprotocol.com/). These rules apply to a main process or any `exec` with open input (proposed). [Sessions](../agents/execution.md#sessions-and-agent-start) has what the agents layer adds:
 
-- **The host passes the bytes on and never reads the protocol.** The server has responsibility for the session, and the worker passes channels 0 and 1 between the two.
+- **The host passes the bytes on and never reads the protocol.** The worker passes channels 0 and 1 between the program and the server.
 - **Only `[255, 0]` closes its input.** To end a session, the server sends that, and the program exits. A tunnel that breaks closes nothing.
-- **The last entry is always an `exit`,** whatever ended the program. If a turn was running, the server marks it as interrupted.
-- **A session has one program at a time.** The next one is a new launch, in a new boot of the same workload or in a new workload. It starts only after the old one's `exit`. It has the same home folder and workspace, and loads the session from there.
-- **A position in a log isn't a position in the session.** It counts bytes of one task in one boot, and a new program starts at 0 again. The server's transcript counts for itself, and goes on across programs, workers, and workloads. A frame can have half a message, or more than one.
+- **The last entry is always an `exit`,** whatever ended the program.
+- **A position in a log counts bytes of one task in one boot,** and a new program starts at 0 again. A frame can have half a message, or more than one.
 - **Its output has no limit in total.** [Command execution](command-execution.md#main-processes) has the rule that replaces the 16 MiB.
 
 ### Ports
@@ -841,7 +839,7 @@ For a workload on a server, a command or a port also has to get from the host to
 
 - **The proxy copies message by message.** It reads each one from the guest's tunnel, checks the channel, the size, and the UTF-8 of a status, and writes it to the other tunnel unchanged. The server's parser only gets messages after these checks. The positions stay the same on both connections, because the order does.
 - **The server has one writer tunnel for each task** and sends the output to all clients. To a client, the same messages go over a WebSocket without the 2 bytes for the length, because a WebSocket message already has an end.
-- **Requests for models, telemetry, and audit records** are ordinary HTTP requests on the supervisor connection, and not calls.
+- **Requests for models, telemetry, and audit records** are ordinary HTTP requests on the supervisor connection, and not calls. The supervisor [signs the audit records](../audit/writing.md#from-a-supervisor-to-the-server), because the proxy opens the streams.
 
 [Command execution](command-execution.md#the-stream) has the part between the server and the person.
 
@@ -1065,7 +1063,7 @@ An honest guest can be slow, but it doesn't break the format. The host tells the
 | Wrong order | A stream before the hello, a second control stream, `GET` on the control path, a request from the guest | Yes |
 | Too much | Frames above their rate, or an answer without a pending or retained abandoned call | Yes |
 
-Each violation ends the session, and gets an audit record with the workload and the launch. **The third one in 10 minutes puts the workload into [quarantine](containment.md).** The supervisor counts them, and starts again with each boot (proposed).
+Each violation ends the session, and gets an [audit record](../audit/events.md#life-of-a-workload) with the workload and the launch. **The third one in 10 minutes puts the workload into [quarantine](containment.md).** The supervisor counts them, and starts again with each boot (proposed).
 
 **In an [egress block](containment.md#egress-block), the session stays:**
 

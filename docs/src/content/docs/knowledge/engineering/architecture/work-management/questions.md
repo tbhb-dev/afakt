@@ -27,8 +27,8 @@ This page is a proposal, except for the [settled points](index.md#settled-points
 | Text | One question that makes sense without anything else | 1 |
 | Recommendation | What the asker would do, and why | 1, or none if only the person can know |
 | Choices | Answers to pick from. The person can always write their own | Any |
-| Subject | What it's about, such as a goal, a plan, or a pull | Any |
-| Waiting items | The work items that stop until there's an answer | Any, and often none |
+| Subject | What it's about, such as a goal, a plan, or a pull, each in the version that the asker saw | Any |
+| Waiting work | The records that stop until there's an answer, such as a work item, a pull, or a [change](../change-management/changes.md) | Any, and often none |
 | Asker | The [launch](launches.md) that asks, or afakt itself | 1 |
 | Addressee | The person who has to answer. For now, that's always the operator | 1 |
 | [Answers](#answers) | What the person said | Any, and the newest counts |
@@ -39,7 +39,7 @@ This page is a proposal, except for the [settled points](index.md#settled-points
 | --- | --- |
 | `open` | Nobody has answered yet |
 | `answered` | It has an answer |
-| `withdrawn` | The asker doesn't need the answer any more, and says why |
+| `withdrawn` | Nobody needs the answer any more, and the question says why |
 
 ## Answers
 
@@ -53,15 +53,17 @@ An answer is a record of its own, because it can come from somewhere else than t
 | Time | When they answered | 1 |
 | [Source](index.md#parts-of-every-record) | Where they answered, such as in afakt or in a comment on GitHub | 1 |
 
-**The newest answer counts.** People change their minds, and afakt keeps every answer. Work may have started from an earlier one by then, so each item that waited for it shows the change.
+**The newest answer counts.** People change their minds, and afakt keeps every answer. Work may have started from an earlier one by then, so everything that waited for it shows the change.
 
 **An agent reads the answer and not a summary of it.** The launch that goes on with the work gets the question and the person's own words.
 
+**The subject can change while a question is open.** If the asker still runs, it checks whether the question makes sense, and withdraws it if not. An agent's launch has often ended by then. afakt then withdraws the question itself, and the next launch asks again if it has to. The same happens when everything that waits for the answer is over.
+
 ## While a question is open
 
-Only the waiting items stop. For each of them, afakt shows that it [waits for this person](work-items.md#who-has-to-act). An agent lists an item there only if it can't go on with its own recommendation and undo the work later.
+Only the waiting work stops. For each part of it, afakt shows that it [waits for this person](waiting.md). An agent lists a record there only if it can't go on with its own recommendation and undo the work later.
 
-One list shows a person all their open questions, across projects. Before an agent asks, it looks for an earlier answer about the same subject.
+A person finds their open questions in [one list](waiting.md#the-list-for-one-person), across projects. Before an agent asks, it looks for an earlier answer about the same subject.
 
 ## Sign-offs
 
@@ -77,7 +79,8 @@ A coding agent can also stop in the middle of a [session](../../../terms/agent-s
 
 With an [integration](../project-management/integrations.md), a question can also be an issue on GitHub, and its answer a comment there. The record in afakt is the same as in any other project.
 
+**Comments only count from the person's own account** (proposed). They're never a permission. An agent could write one with that person's token. If an answer allows a [reserved change](../change-management/permission.md#who-decides) or signs off a goal, afakt needs proof that the person is there. The issue then has a link to the question in afakt.
+
 ## Open questions
 
-1. **Which comments on GitHub count as an answer?** The proposal is only those from the person's own account. For a sign-off, that may not be enough.
-2. **Is asking a person to do something also a question?** The proposal is yes, with “done” as the answer. An example is a setting that only they can change.
+1. **Is asking a person to do something also a question?** The proposal is yes, with “done” as the answer. An example is a setting that only they can change.

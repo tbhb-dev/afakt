@@ -86,11 +86,11 @@ x-afakt-rules:
         shows: An `afterEach`, a `finally`, or a Vitest setting such as `unstubGlobals` puts back each global, module, and function that a test replaces, even if the test fails.
   typescript-testing-014:
     level: must
-    rule: Check a generated client against its contract with a diff test that fails when the stored output differs from a fresh render.
+    rule: Generate a client in the build. If the repository stores one, check it against its contract with a diff test that fails when the stored output differs from a fresh render.
     reason: A contract change can't reach callers through stale types.
     verification:
       - method: inspection
-        shows: A Bazel test renders the client from its contract again and fails if the stored files differ.
+        shows: No generated client is in the repository, or a Bazel test renders it from its contract again and fails if the stored files differ.
   typescript-testing-015:
     level: must
     rule: Exclude only test files and test helper modules from the measured set of the coverage.

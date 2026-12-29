@@ -1,0 +1,17 @@
+---
+type: Alarm
+title: An image has no valid signature
+description: afakt refused an image, because its signature is missing or isn't from the afakt project.
+tags:
+  - security
+  - workloads
+x-afakt-id: 01mayky9ebevts20xaxenbat7x
+x-afakt-alarm-status: draft
+x-afakt-alarm-level: today
+x-afakt-alarm-affects-users: false
+x-afakt-alarm-raised-by: server
+x-afakt-alarm-ends-when: the image has a valid signature, and somebody knows why it had none
+x-afakt-consequence: No workload starts from that image. Somebody else may have pushed it to the project's package.
+x-afakt-relations:
+  detects:
+    - "../content/docs/knowledge/engineering/faults/image-not-signed.md"

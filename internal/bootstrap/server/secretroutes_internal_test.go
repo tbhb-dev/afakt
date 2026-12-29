@@ -73,7 +73,9 @@ func serveAPI(t *testing.T, log *slog.Logger, addresses <-chan string, socket st
 	ctx, stop := context.WithCancel(context.WithoutCancel(t.Context()))
 	done := make(chan error, 1)
 
-	api := newAPI(cfg, serverfiles.New(nil))
+	api, err := newAPI(cfg, serverfiles.New(nil))
+	requireOK(t, err)
+
 	api.Webhook = webhook.Handler(ctx, log, nil)
 
 	go func() { done <- api.Serve(ctx, log) }()
