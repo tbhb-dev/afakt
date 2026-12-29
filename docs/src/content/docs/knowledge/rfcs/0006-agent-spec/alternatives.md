@@ -46,13 +46,11 @@ sidebar: {label: Alternatives, order: 5}
 
 ## Dropped
 
+Limits of turns and money, a catalog of profiles, a harness's own settings, and plugins aren't dropped. They come [later](index.md#other-parts-of-the-older-design).
+
 | Part | Why |
 | --- | --- |
-| A limit of turns or of money | Only some harnesses have one. `time_limit` works for all |
-| Plugins | Skills and MCP servers cover the need so far |
-| Raw settings of a harness in the spec | A raw file can widen rights, and the server can't check it |
 | Templates | Text that a repository or an issue supplies could change a file of the harness |
-| A catalog of profiles | Callers don't need one yet |
 
 ## Other options
 

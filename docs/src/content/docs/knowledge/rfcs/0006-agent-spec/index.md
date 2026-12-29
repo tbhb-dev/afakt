@@ -28,7 +28,7 @@ A launch today takes a worker, a harness, a profile, an image, a prompt, and a t
 ## Proposal
 
 - **One object.** Callers create an agent, and afakt gives it launches, one at a time. See [Spec and routes](fields.md) and [States of a launch](states.md).
-- **Settings without a harness's words.** `instructions`, `allowed_commands`, `denied_tools`, `mcp_servers`, and `repository_settings`. There's no way to pass a harness's own settings file.
+- **Settings without a harness's words.** `instructions`, `allowed_commands`, `denied_tools`, `mcp_servers`, and `repository_settings`. The first build has no way to pass a harness's own settings file.
 - **Refuse, don't drop.** A restriction works for a harness and mode only after a test of the real program showed it. See [Rendering](rendering.md), with its table for every harness and mode, and [Examples](example.md).
 - **No altered harness.** afakt uses its options, settings, and hooks, and never changes its program or its traffic to the provider.
 - **A new home folder for each launch,** with the files of the spec in it.
@@ -58,6 +58,17 @@ The plan is that a spec can also add hooks. A trial has to show, for each harnes
 ### A workspace that a review can't edit
 
 `allowed_commands` doesn't make a review read-only, because the harness can still edit files. Later, a launch can mount `/workspace` read-only, with `/output` still open for drafts. Before that, each harness has to finish a review in such a trial. Until then, the prompt of a review says not to edit files.
+
+### Other parts of the older design
+
+These parts come later too, in no order yet:
+
+| Part | What it needs first |
+| --- | --- |
+| A limit of turns or of money | A way to count both for every harness, because only some have a limit of their own. Until then, `time_limit` works for all |
+| A catalog of profiles | Callers that share settings. A profile only sets defaults and lower limits, and never adds a right |
+| A harness's own settings in the spec | A check that such a file doesn't widen the rights of the agent |
+| Plugins | The answers for skills and hooks, because a plugin can bring both |
 
 ## What changes
 
