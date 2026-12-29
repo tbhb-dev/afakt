@@ -100,16 +100,17 @@ sh_test(
         "$(location virtio-amd64/kernel)",
         "$(rootpath //internal/driver/linux/vmsandbox/testdata/guestprobe)",
         "$(rootpath @busybox_amd64//file)",
+        "$(rootpath @cloud_hypervisor//file)",
+        "$(rootpath @cloud_hypervisor_remote//file)",
+        "$(rootpath @firecracker)",
     ],
     data = [
         "virtio-amd64/kernel",
         "//internal/driver/linux/vmsandbox/testdata/guestprobe",
         "@busybox_amd64//file",
-    ],
-    tags = [
-        "local",
-        "manual",
-        "requires-network",
+        "@cloud_hypervisor//file",
+        "@cloud_hypervisor_remote//file",
+        "@firecracker",
     ],
     target_compatible_with = [
         "@platforms//os:linux",
