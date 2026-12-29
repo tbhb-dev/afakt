@@ -154,7 +154,7 @@ func serve(stopping *halt, connect Connect, driver func(dir string) hypervisor.D
 		}
 	}
 
-	plan.records, err = plan.recorder(".")
+	err = openRecords(&plan, ".")
 	if err != nil {
 		return err
 	}

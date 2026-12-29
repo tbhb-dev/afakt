@@ -92,6 +92,22 @@ func (m mainExit) keep(over <-chan struct{}, dir string) error {
 // keepExit records the main process's status with write. If that fails, such as on
 // a full disk, it retries through shutdown, with one last try once over closes.
 func keepExit(over <-chan struct{}, write func() error, tried chan<- struct{}) error {
+	err := keepTrying(over, write, tried, func(err error) {
+		slog.Error("exit status not recorded yet", "reason", err) // The log is on the same disk.
+	})
+	if err != nil {
+		return fmt.Errorf("%w: %w", errUnrecorded, err)
+	}
+
+	return nil
+}
+
+// keepTrying calls write until it works, or until its last try once over closes,
+// whose error it returns. failed hears the first error, and tried closes after
+// the first try.
+func keepTrying(
+	over <-chan struct{}, write func() error, tried chan<- struct{}, failed func(error),
+) error {
 	// ast-grep-ignore: fault-handling-003 -- Retries the exit record while running, with one last try at shutdown.
 	for logged, last := false, false; ; logged = true {
 		err := write()
@@ -100,16 +116,12 @@ func keepExit(over <-chan struct{}, write func() error, tried chan<- struct{}) e
 			close(tried)
 		}
 
-		if err == nil {
-			return nil
+		if err == nil || last {
+			return errors.Join(err)
 		}
 
-		if last {
-			return fmt.Errorf("%w: %w", errUnrecorded, err)
-		}
-
-		if !logged { // The log is on the same disk.
-			slog.Error("exit status not recorded yet", "reason", err)
+		if !logged {
+			failed(err)
 		}
 
 		select {

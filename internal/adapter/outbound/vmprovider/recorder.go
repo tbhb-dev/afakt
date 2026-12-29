@@ -33,17 +33,22 @@ type recorder struct {
 	saved   bool
 }
 
-// recorder returns the one of this boot in the folder dir, or nil for a local
-// workload. Nothing boots without a start to record.
-func (plan boot) recorder(dir string) (*recorder, error) {
+// openRecords gives plan the recorder of this boot in the folder dir, if the
+// workload is from the server. A local one records nothing.
+func openRecords(plan *boot, dir string) error {
 	if !plan.Managed {
-		return nil, nil //nolint:nilnil // A local workload has no records.
+		return nil
 	}
 
-	return openRecorder(dir)
+	var err error
+
+	plan.records, err = openRecorder(dir)
+
+	return err
 }
 
 // openRecorder returns the recorder of a boot of the start in the folder dir.
+// Nothing boots without a start to record.
 func openRecorder(dir string) (*recorder, error) {
 	var start ManagedStart
 
@@ -154,25 +159,10 @@ func (r *recorder) keepStart(over <-chan struct{}) {
 	case <-over:
 	}
 
-	// ast-grep-ignore: fault-handling-003 -- Retries the start time while running, with one last try at shutdown.
-	for logged, last := false, false; ; logged = true {
-		err := r.saveStart()
-		if err == nil {
-			return
-		}
-
-		if !logged || last {
-			slog.Error("start time not recorded yet", "folder", r.dir, "reason", err)
-		}
-
-		if last {
-			return
-		}
-
-		select {
-		case <-over:
-			last = true
-		case <-time.After(followDelay):
-		}
+	err := keepTrying(over, r.saveStart, make(chan struct{}), func(err error) {
+		slog.Error("start time not recorded yet", "folder", r.dir, "reason", err)
+	})
+	if err != nil {
+		slog.Error("start time not recorded", "folder", r.dir, "reason", err)
 	}
 }

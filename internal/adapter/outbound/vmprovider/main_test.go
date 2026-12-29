@@ -688,11 +688,11 @@ func TestRecorderKinds(t *testing.T) {
 
 	var plan boot
 
-	local, err := plan.recorder(t.TempDir())
-	told := watched(local)
+	err := openRecords(&plan, t.TempDir())
+	told := watched(plan.records)
 
-	if err != nil || local != nil || told.config.Creating != nil || told.config.Ran != nil {
-		t.Fatalf("local: %v, %v", local, err)
+	if err != nil || plan.records != nil || told.config.Creating != nil || told.config.Ran != nil {
+		t.Fatalf("a local workload records: %+v, %v", plan.records, err)
 	}
 }
 
@@ -700,9 +700,6 @@ func TestRecorderKinds(t *testing.T) {
 func TestRecorderNeedsItsStart(t *testing.T) {
 	t.Parallel()
 
-	var plan boot
-
-	plan.Managed = true
 	provider := managedProvider(t)
 	dir := managedFolder(t, provider, profileOwner)
 
@@ -720,7 +717,7 @@ func TestRecorderNeedsItsStart(t *testing.T) {
 			write(t, dir, startRecord, test.record)
 		}
 
-		r, err := plan.recorder(dir)
+		r, err := openRecorder(dir)
 		if r != nil || err == nil || test.want != nil && !errors.Is(err, test.want) {
 			t.Errorf("%s: %v", name, err)
 		}
