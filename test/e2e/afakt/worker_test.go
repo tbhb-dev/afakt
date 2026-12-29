@@ -35,14 +35,14 @@ type awaitedLog struct {
 }
 
 func (l *awaitedLog) Write(part []byte) (int, error) {
-	count, err := l.Buffer.Write(part)
+	_, _ = l.Buffer.Write(part) // It never gives an error.
 
 	if !l.found && bytes.Contains(l.Bytes(), []byte(l.text)) {
 		l.found = true
 		close(l.seen)
 	}
 
-	return count, err //nolint:wrapcheck // A buffer never gives an error.
+	return len(part), nil
 }
 
 // By default, Temporal's library writes its log as text to standard output. Only
