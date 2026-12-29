@@ -20,6 +20,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/inbound/webhook"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/serverfiles"
+	"go.tbhb.dev/afakt/internal/domain/secret"
 )
 
 const routeValue = "made-up-value-5e02"
@@ -81,7 +82,7 @@ func serveAPI(t *testing.T, log *slog.Logger, addresses <-chan string, socket st
 	api, err := newAPI(cfg, serverfiles.New(nil))
 	requireOK(t, err)
 
-	api.Webhook = webhook.Handler(ctx, log, nil)
+	api.Webhook = webhook.Handler(ctx, log, secret.Bytes{})
 
 	go func() { done <- api.Serve(ctx, log) }()
 

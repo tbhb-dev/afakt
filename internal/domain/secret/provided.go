@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"slices"
+	"strings"
 	"time"
 )
 
@@ -47,6 +49,13 @@ func (v Bytes) Reveal() []byte {
 	}
 
 	return v.reveal()
+}
+
+// Without returns the value without the characters in drop, which are ASCII.
+func (v Bytes) Without(drop string) Bytes {
+	return NewBytes(slices.DeleteFunc(v.Reveal(), func(char byte) bool {
+		return strings.IndexByte(drop, char) >= 0
+	}))
 }
 
 // Format covers every verb of fmt.

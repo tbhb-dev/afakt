@@ -18,6 +18,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/support/errs"
 )
 
@@ -73,7 +74,9 @@ func reply(conn net.Conn, status int, body string) string {
 func create(t *testing.T, client *Client) error {
 	t.Helper()
 
-	created, err := client.CreateSecret(t.Context(), "claude", "token", []byte(madeUp), false)
+	value := secret.NewBytes([]byte(madeUp))
+
+	created, err := client.CreateSecret(t.Context(), "claude", "token", value, false)
 	if err == nil && created.Id != "secret_1" {
 		t.Errorf("got %v, want the record", created)
 	}
