@@ -5,6 +5,7 @@ package records
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"time"
@@ -12,7 +13,7 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/worker"
 )
 
-// SaveWorkerReport registers a worker or refreshes a live worker with the same ID and name.
+// SaveWorkerReport keeps the newest report of a live worker, including its name.
 func (s Store) SaveWorkerReport(ctx context.Context, report worker.Report) error {
 	key, err := s.databaseID("worker", report.ID)
 	if err != nil {
@@ -25,8 +26,21 @@ func (s Store) SaveWorkerReport(ctx context.Context, report worker.Report) error
 	}
 	defer func() { _ = transaction.Rollback() }()
 
-	// Let either unique index settle a race. On PostgreSQL the next statement
-	// sees the winner even if the insert had to wait for its commit.
+	err = s.writeReport(ctx, transaction, key, report)
+	if err != nil {
+		if s.workerConflict(err) == "workers_name_key" {
+			return worker.ErrNameInUse
+		}
+
+		return err
+	}
+
+	return errors.Join(transaction.Commit())
+}
+
+func (s Store) writeReport(
+	ctx context.Context, transaction *sql.Tx, key string, report worker.Report,
+) error {
 	const fields = `os,architecture,hypervisor,version,capacity_cpus,capacity_memory_bytes,
 		capacity_workloads,allocatable_cpus,allocatable_memory_bytes,allocatable_workloads,
 		overhead_memory_bytes,worker_not_ready_reason,report_run,report_sequence,reported_at,updated_at`
@@ -34,10 +48,12 @@ func (s Store) SaveWorkerReport(ctx context.Context, report worker.Report) error
 	const values = "$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$17"
 
 	const insert = `INSERT INTO workers (id,name,revision,is_unschedulable,user_labels,` + fields + `)
-		VALUES ($1,$2,1,false,'{}',` + values + `) ON CONFLICT DO NOTHING RETURNING id`
+		VALUES ($1,$2,1,false,'{}',` + values + `) RETURNING id`
 
-	const refresh = `UPDATE workers SET (` + fields + `) = (` + values + `)
-		WHERE id=$1 AND name=$2 AND removed_at IS NULL RETURNING id`
+	const refresh = `UPDATE workers SET (name,` + fields + `) = ($2,` + values + `)
+		WHERE id=$1 RETURNING id`
+
+	last, err := s.lockWorker(ctx, transaction, key)
 
 	all, free := report.Capacity, report.Allocatable
 	args := []any{
@@ -47,14 +63,75 @@ func (s Store) SaveWorkerReport(ctx context.Context, report worker.Report) error
 		s.timeValue(time.Now()),
 	}
 
-	err = writeOne(transaction.QueryRowContext(ctx, insert, args...), worker.ErrNameInUse)
-	if errors.Is(err, worker.ErrNameInUse) {
-		err = writeOne(transaction.QueryRowContext(ctx, refresh, args...), worker.ErrNameInUse)
+	if errors.Is(err, sql.ErrNoRows) {
+		// A failed insert aborts a PostgreSQL transaction. Keep a savepoint
+		// so a second read can lock the row a concurrent insert committed.
+		inserted, insertErr := s.registerWorker(ctx, transaction, insert, args)
+		if inserted || insertErr != nil {
+			return insertErr
+		}
+
+		last, err = s.lockWorker(ctx, transaction, key)
 	}
 
 	if err != nil {
 		return err
 	}
 
-	return errors.Join(transaction.Commit())
+	if last.removed {
+		return worker.ErrNameInUse
+	}
+
+	if !worker.Newer(int64(report.Run), int64(report.Sequence), last.run, last.sequence) {
+		return nil
+	}
+
+	return writeOne(transaction.QueryRowContext(ctx, refresh, args...), sql.ErrNoRows)
+}
+
+type lastReport struct {
+	removed       bool
+	run, sequence int64
+}
+
+func (s Store) lockWorker(
+	ctx context.Context, transaction *sql.Tx, key string,
+) (lastReport, error) {
+	query := "SELECT removed_at IS NOT NULL,report_run,report_sequence FROM workers WHERE id=$1"
+	if s.postgres {
+		query += " FOR UPDATE"
+	}
+
+	var last lastReport
+
+	err := transaction.QueryRowContext(ctx, query, key).
+		Scan(&last.removed, &last.run, &last.sequence)
+	if err != nil {
+		return last, fmt.Errorf("read worker: %w", err)
+	}
+
+	return last, nil
+}
+
+func (s Store) registerWorker(
+	ctx context.Context, transaction *sql.Tx, insert string, args []any,
+) (bool, error) {
+	if s.postgres {
+		_, err := transaction.ExecContext(ctx, "SAVEPOINT registration")
+		if err != nil {
+			return false, fmt.Errorf("prepare registration: %w", err)
+		}
+	}
+
+	err := writeOne(transaction.QueryRowContext(ctx, insert, args...), sql.ErrNoRows)
+	if s.workerConflict(err) != "workers_pkey" {
+		return err == nil, err
+	}
+
+	_, err = transaction.ExecContext(ctx, "ROLLBACK TO registration")
+	if err != nil {
+		return false, fmt.Errorf("recover registration: %w", err)
+	}
+
+	return false, nil
 }

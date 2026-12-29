@@ -13,12 +13,18 @@ import (
 
 // Store owns a migrated database.
 type Store struct {
-	db       *sql.DB
-	postgres bool
+	db             *sql.DB
+	postgres       bool
+	workerConflict func(error) string
 }
 
 // Open opens the database and runs migrate on it.
-func Open(ctx context.Context, driver, path string, migrate func(*sql.DB) error) (Store, error) {
+func Open(
+	ctx context.Context,
+	driver, path string,
+	workerConflict func(error) string,
+	migrate func(*sql.DB) error,
+) (Store, error) {
 	database, err := sql.Open(driver, path)
 	if err != nil {
 		return Store{}, fmt.Errorf("open database: %w", err)
@@ -38,7 +44,7 @@ func Open(ctx context.Context, driver, path string, migrate func(*sql.DB) error)
 		return Store{}, errors.Join(err, database.Close())
 	}
 
-	return Store{db: database, postgres: driver == "pgx"}, nil
+	return Store{db: database, postgres: driver == "pgx", workerConflict: workerConflict}, nil
 }
 
 // ErrStopped says that the caller asked to stop while the database opened. That's no

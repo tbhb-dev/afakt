@@ -70,10 +70,12 @@ An LLM profile is a name for one secret of a model provider, such as `claude-cod
 
 On macOS and Linux, the server takes model requests from local workloads on `link.sock`. Workers download repositories on the same socket. The LLM gateway sends each model request to the provider, with the secret of the request's LLM profile in place of the placeholder. The rest of the request and the provider's answer don't change. It closes a connection from another user. Such requests come from workloads that you started with [`--llm-profile`](afakt-workload-create.1.md#options). If the server can't open this socket, it logs a warning and runs without it. When the server stops, open answers break off at once, even while it still saves a secret.
 
-On `link.sock`, a program running as your user can send a worker's report over HTTP/2 with `POST /v1/worker-reports`. The first report registers the worker. Each later one with the same ID and name replaces its report. The server saves the time with the report and answers 200 with `{}`. Workers don't send reports yet.
+On `link.sock`, a program running as your user can send a worker's report over HTTP/2 with `POST /v1/worker-reports`. The first report registers the worker. Workers don't send reports yet.
+
+For the same ID, the server saves a report with a higher `run`, or with the same `run` and a higher `sequence`. It records the time and takes the new name if it's free. The server ignores older reports and repeats, even if another worker now has the old name. The server answers 200 with `{}` both when it saves a report and when it ignores one.
 
 - **400** with `invalid-request` means the report is invalid or larger than 64 KiB.
-- **409** with `name-in-use` means the ID and name don't match the server's records. A report for a worker that someone removed also gets this answer.
+- **409** with `name-in-use` means another worker already has that name. The server leaves both records as they were. A report for a worker that someone removed also gets this answer.
 - **503** with `workers-unavailable` means the server is stopping or lacks the database lock. Try again after the restart. Behind a connection pooler, set `--postgres-direct-url` to reach the same database and schema directly.
 - **503** with `database-unavailable` means the server couldn't save the report. Check the database and send the report again.
 

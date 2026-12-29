@@ -71,7 +71,9 @@ go_test(
     ],
     # A failure then prints its seed, and no file.
     args = ["-rapid.nofailfile"],
+    data = ["//internal/adapter/outbound/nats:nats_test"],
     embed = [":server"],
+    rundir = ".",
     tags = [
         "no-remote-cache-upload",
         "no-sandbox",  # In Linux's sandbox, root's folders seem to belong to nobody.
@@ -94,6 +96,7 @@ go_test(
         "//internal/adapter/outbound/serverfiles",
         "//internal/adapter/outbound/serverprocess",
         "//internal/adapter/outbound/stackdump",
+        "//internal/adapter/outbound/store/postgres",
         "//internal/adapter/outbound/store/sqlite",
         "//internal/adapter/outbound/temporalserver",
         "//internal/adapter/outbound/vendortool",
