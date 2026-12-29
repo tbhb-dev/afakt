@@ -15,8 +15,10 @@ type tunnelEntry struct {
 	path  string
 	input bool // the stream of the command's input
 	exec  *Exec
-	limit *time.Timer // ends the time to open it, once the guest has answered
-	until time.Time   // when limit is due, because it can fire late
+	// transfer is there instead of exec for the one stream of a transfer.
+	transfer *transfer
+	limit    *time.Timer // ends the time to open it, once the guest has answered
+	until    time.Time   // when limit is due, because it can fire late
 }
 
 // execRegistry has the streams that the guest may still open, by their IDs, and
@@ -38,6 +40,19 @@ func (r *execRegistry) open(tunnelID, path string) *tunnelEntry {
 	}
 
 	return r.remove(tunnelID, path)
+}
+
+// expectTransfer lets the guest open one stream for incoming, and returns its ID.
+func (r *execRegistry) expectTransfer(incoming *transfer) string {
+	tunnelID, entry := newID("t"), new(tunnelEntry) // The call has the only time limit.
+	entry.path, entry.transfer = transferPrefix+tunnelID, incoming
+
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	r.tunnels[tunnelID] = entry
+
+	return tunnelID
 }
 
 // take removes the stream with this ID and path, which the guest can't open from
