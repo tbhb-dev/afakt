@@ -51,7 +51,6 @@ The workflows need more than the [change model](../index.md) has today. Each row
 | How does the pull workflow treat a [pull of an attempt](targets.md#pulls-with-configuration-files)? | A `fix` [never starts for it](../../work-management/workflows/pull/index.md#pulls-of-an-attempt), and its failure goes back to the attempt. Neither the merge nor the review waits for a pause |
 | Can [`MayStart`](common-rules.md#agents) leave out the pause? | Yes, for `operate`, and for the review of a pull that belongs to an attempt |
 | What does the integration do [after a merge](targets.md#pulls-with-configuration-files) of configuration files? | It writes the change and passes the target on, or only records the merge if the pull belongs to an attempt |
-| What does the [reviewer of a change](../../work-management/workflows/review/reviewers.md#inputs-for-the-reviewer) get? | The steps, what the targets looked like and who saw it, what else uses them, the results of earlier attempts, the procedure, and who wrote the change |
 
 ## The earlier workflow
 
