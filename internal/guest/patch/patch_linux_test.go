@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -151,11 +152,21 @@ func (w workspace) state() string {
 func (w workspace) patch() string {
 	w.t.Helper()
 
+	diff, _ := w.patchAndLeft()
+
+	return diff
+}
+
+// patchAndLeft is patch, with what the patch leaves out.
+func (w workspace) patchAndLeft() (string, patch.Left) {
+	w.t.Helper()
+
 	before := w.state()
 
 	var out bytes.Buffer
 
-	must(w.t, w.source.Write(context.Background(), w.from, &out))
+	left, err := w.source.Write(context.Background(), w.from, &out)
+	must(w.t, err)
 
 	if after := w.state(); after != before {
 		w.t.Errorf("the workspace changed:\n%s\nbefore:\n%s", after, before)
@@ -163,7 +174,7 @@ func (w workspace) patch() string {
 
 	w.clean()
 
-	return out.String()
+	return out.String(), left
 }
 
 func (w workspace) clean() {
@@ -392,6 +403,7 @@ func (w workspace) plant(program string) {
 type change struct {
 	do           func(workspace, string)
 	kept, absent string
+	nested       []string // what the answer names
 }
 
 func changes(module workspace, submodule string) map[string]change {
@@ -402,30 +414,30 @@ func changes(module workspace, submodule string) map[string]change {
 	}
 
 	return map[string]change{
-		"empty submodule": {func(workspace, string) {}, submodule, ""},
+		"empty submodule": {func(workspace, string) {}, submodule, "", nil},
 		"repository in the submodule": {func(w workspace, p string) {
 			w.git("clone", "-q", module.source.Workspace, "sub")
 
 			inner := w
 			inner.source.Workspace = filepath.Join(w.source.Workspace, "sub")
 			inner.plant(p)
-		}, submodule, "sub/"},
-		"removed submodule": {func(w workspace, _ string) { remove(w, "sub") }, "\ta\n", "sub\n"},
+		}, submodule, "sub/", nil},
+		"removed submodule": {func(w workspace, _ string) { remove(w, "sub") }, "\ta\n", "sub\n", nil},
 		"files in the submodule": {func(w workspace, _ string) {
 			w.write("sub/g", "g")
-		}, "\tsub/g\n", submodule},
+		}, "\tsub/g\n", submodule, nil},
 		"new repository": {func(w workspace, p string) {
 			w.repositoryIn("new/inner", p)
-		}, submodule, "inner"},
+		}, submodule, "inner", []string{"new/inner"}},
 		"repository without a commit": {func(w workspace, _ string) {
 			must(w.t, os.Mkdir(filepath.Join(w.source.Workspace, made), 0o700))
 			w.git("init", "-q", made)
 			w.write(made+"/f", "f")
-		}, submodule, made},
+		}, submodule, made, []string{made}},
 		"repository in place of a file": {func(w workspace, p string) {
 			remove(w, "a")
 			w.repositoryIn("a", p)
-		}, submodule, "\ta\n"},
+		}, submodule, "\ta\n", []string{"a"}},
 	}
 }
 
@@ -453,7 +465,8 @@ func TestRepositoriesInside(t *testing.T) {
 			program, ran := planted(t)
 			test.do(repo, program)
 
-			tree := repo.applied(repo.patch())
+			diff, left := repo.patchAndLeft()
+			tree := repo.applied(diff)
 
 			if ran() {
 				t.Error("the planted program ran")
@@ -463,9 +476,19 @@ func TestRepositoriesInside(t *testing.T) {
 				test.absent != "" && strings.Contains(tree, test.absent) {
 				t.Errorf("tree:\n%s", tree)
 			}
+
+			if !slices.Equal(left.Nested, test.nested) {
+				t.Errorf("nested repositories: %q, want %q", left.Nested, test.nested)
+			}
 		})
 	}
 }
+
+// head is the ID of the start commit, also before repo.from is set.
+func head(w workspace) string { return strings.TrimSpace(w.git("rev-parse", "HEAD")) }
+
+// folderOf is the folder with the loose object of the start commit.
+func folderOf(w workspace) string { return head(w)[:2] }
 
 // Property: Git follows no link of the agent's to objects, and reads none of the
 // alternates that the agent's object store names.
@@ -499,6 +522,22 @@ func TestObjectsElsewhere(t *testing.T) {
 			must(w.t, os.WriteFile(list, []byte(alternates(w)), 0o600))
 			link(w, ".git/objects/info/alternates", list)
 		},
+		"link as a folder of objects": func(w workspace) {
+			link(w, ".git/objects/"+folderOf(w), move(w, ".git/objects/"+folderOf(w)))
+		},
+		"link as an object": func(w workspace) {
+			object := ".git/objects/" + folderOf(w) + "/" + head(w)[2:]
+			link(w, object, move(w, object))
+		},
+		"link as a pack": func(w workspace) {
+			w.git("gc", "-q")
+
+			packs, err := filepath.Glob(filepath.Join(w.source.Workspace, ".git/objects/pack/*.pack"))
+			must(w.t, err)
+
+			pack := ".git/objects/pack/" + filepath.Base(packs[0])
+			link(w, pack, move(w, pack))
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -507,7 +546,7 @@ func TestObjectsElsewhere(t *testing.T) {
 			plant(repo)
 			repo.git("cat-file", "-e", repo.from) // The agent's Git still finds it.
 
-			err := repo.source.Write(context.Background(), repo.from, io.Discard)
+			_, err := repo.source.Write(context.Background(), repo.from, io.Discard)
 			if !errors.Is(err, patch.ErrBadFrom) {
 				t.Errorf("got %v", err)
 			}
@@ -530,7 +569,7 @@ func TestFrom(t *testing.T) {
 		strings.TrimSpace(repo.git("rev-parse", "HEAD^{tree}")),
 		strings.TrimSpace(repo.git("rev-parse", "v1")),
 	} {
-		err := repo.source.Write(context.Background(), from, io.Discard)
+		_, err := repo.source.Write(context.Background(), from, io.Discard)
 		if !errors.Is(err, patch.ErrBadFrom) {
 			t.Errorf("%q: %v", from, err)
 		}
@@ -549,6 +588,78 @@ func TestFrom(t *testing.T) {
 	}
 }
 
+// Property: a patch from the one pack of a copied repository is whole, also for
+// a Git that sees another owner everywhere, as root does in a workspace.
+func TestPackOfAnotherOwner(t *testing.T) {
+	repo := newWorkspace(t)
+	repo.git("gc", "-q")
+	repo.write("a", "changed\n")
+
+	loose, err := filepath.Glob(filepath.Join(repo.source.Workspace, ".git/objects/??"))
+	if err != nil || len(loose) != 0 {
+		t.Fatalf("objects outside the pack: %q, %v", loose, err)
+	}
+
+	real, err := exec.LookPath("git")
+	must(t, err)
+
+	folder := t.TempDir()
+	script := "#!/bin/sh\nGIT_TEST_ASSUME_DIFFERENT_OWNER=1 exec " + real + " \"$@\"\n"
+	must(t, os.WriteFile(filepath.Join(folder, "git"), []byte(script), 0o600))
+	chmod(t, filepath.Join(folder, "git"), 0o700)
+
+	path := os.Getenv("PATH")
+	t.Setenv("PATH", folder+":"+path)
+	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull) // It could trust every folder.
+
+	_, err = run(t, repo.source.Workspace, "status")
+	if err == nil {
+		t.Error("the agent's Git doesn't mind the owner either, so this shows nothing")
+	}
+
+	diff := repo.patch()
+
+	t.Setenv("PATH", path)
+
+	if got := repo.applied(diff); !strings.Contains(got, "\ta\n") || !strings.Contains(diff, "+changed") {
+		t.Errorf("tree:\n%s\npatch:\n%s", got, diff)
+	}
+}
+
+// Property: the answer counts each new file that a .gitignore excludes, and Git
+// doesn't read a .gitignore or .gitattributes that's a link.
+func TestIgnored(t *testing.T) {
+	t.Parallel()
+
+	repo := newWorkspace(t)
+	repo.write(".gitignore", "out/\n*.log\n")
+	repo.write("out/1", "")
+	repo.write("out/deep/2", "")
+	repo.write("x.log", "")
+	repo.write("new", "")
+
+	diff, left := repo.patchAndLeft()
+	if left.Ignored != 3 || strings.Contains(diff, "b/out/") || !strings.Contains(diff, "b/new") {
+		t.Errorf("%d files ignored, patch:\n%s", left.Ignored, diff)
+	}
+
+	outside := filepath.Join(t.TempDir(), "outside")
+	must(t, os.WriteFile(outside, []byte("* binary\nnew\n"), 0o600))
+
+	for _, name := range []string{".gitignore", ".gitattributes"} {
+		repo.write(name, "")
+		must(t, os.Remove(filepath.Join(repo.source.Workspace, name)))
+		must(t, os.Symlink(outside, filepath.Join(repo.source.Workspace, name)))
+	}
+
+	repo.write("new", "text\n")
+
+	diff, left = repo.patchAndLeft()
+	if left.Ignored != 0 || !strings.Contains(diff, "+text") {
+		t.Errorf("%d files ignored, patch:\n%s", left.Ignored, diff)
+	}
+}
+
 type full struct{}
 
 func (full) Write([]byte) (int, error) { return 0, io.ErrShortWrite }
@@ -562,7 +673,7 @@ func TestEnds(t *testing.T) {
 	repo.write("a", "changed\n")
 
 	// Git can die of the broken pipe before the writer's own error is back.
-	err := repo.source.Write(context.Background(), repo.from, full{})
+	_, err := repo.source.Write(context.Background(), repo.from, full{})
 	if err == nil {
 		t.Error("a writer that fails: no error")
 	}
@@ -575,7 +686,7 @@ func TestEnds(t *testing.T) {
 
 	began := time.Now()
 
-	err = repo.source.Write(ctx, repo.from, io.Discard)
+	_, err = repo.source.Write(ctx, repo.from, io.Discard)
 	if !errors.Is(err, context.DeadlineExceeded) || time.Since(began) > 30*time.Second {
 		t.Errorf("after %v: %v", time.Since(began), err)
 	}

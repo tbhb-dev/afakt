@@ -18,9 +18,13 @@ import (
 	"go.tbhb.dev/afakt/internal/support/wire"
 )
 
-// The methods that admission counts on their own, and the two to cancel.
-const methodHealth, methodShutdown, methodExec, methodCheckout guestv1.Method = "health",
-	"shutdown", "exec", "workspace.checkout"
+// The methods that admission counts on their own, and the three to cancel.
+const (
+	methodHealth, methodShutdown guestv1.Method = "health", "shutdown"
+
+	methodExec, methodCheckout, methodDiff guestv1.Method = "exec", "workspace.checkout",
+		"workspaceDiff"
+)
 
 const (
 	// shutdownLinger is how long the session stays after the answer to
@@ -147,9 +151,9 @@ func (s *server) read(ctx context.Context) error {
 	}
 }
 
-// cancel ends an exec or a checkout, and nothing else: a call that's cut off
-// halfway, such as a save, would help nobody. Without an open call, the exec can
-// have its answer.
+// cancel ends an exec, a checkout or a diff, and nothing else: a call that's cut
+// off halfway, such as a save, would help nobody. Without an open call, the exec
+// can have its answer.
 func (s *server) cancel(params []byte) {
 	notice, err := wire.Decode[guestv1.CancelRequestParams](params)
 	if err != nil || notice.Id == "" {
@@ -180,7 +184,8 @@ func (s *server) call(ctx context.Context, request guestv1.Request) {
 	ctx, cancel := context.WithCancelCause(ctx)
 	admitted := call{request.Method, nil}
 
-	if request.Method == methodExec || request.Method == methodCheckout {
+	switch request.Method {
+	case methodExec, methodCheckout, methodDiff:
 		admitted.cancel = cancel
 	}
 
@@ -316,7 +321,8 @@ func (s *server) prepare(request guestv1.Request) (run, time.Duration, bool, err
 
 // await runs work, and stops waiting for it when its time is up. It waits for
 // canceled work as long as session lasts, because its command may still start.
-// Work that settles it waits for in each case, and takes its error as the answer.
+// Work that settles it waits for in each case, and takes a CallError of it as the
+// answer.
 func await(ctx, session context.Context, work run, settles bool) (any, error) {
 	type outcome struct {
 		result any
@@ -367,5 +373,7 @@ func await(ctx, session context.Context, work run, settles bool) (any, error) {
 // stands reports whether what a function returned, with err, is the answer of
 // its call, whose context may have ended.
 func stands(ctx context.Context, err error, settles bool) bool {
-	return err == nil || ctx.Err() == nil || settles && !errors.Is(err, errLost)
+	_, decided := errors.AsType[*CallError](err)
+
+	return err == nil || ctx.Err() == nil || settles && decided
 }

@@ -16,6 +16,7 @@ go_library(
         "input.go",
         "session.go",
         "table.go",
+        "transfer.go",
         "tunnel.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/guest/hostconn",
