@@ -268,7 +268,47 @@ const reportBody = `{"id":"worker_01kc000000e008000000000001","name":"studio","v
 func checkReport(t *testing.T, link, body string, status int, want string) {
 	t.Helper()
 
-	got, answer := caller(t, unixNetwork, link)("POST /v1/worker-reports", body)
+	// For a success, send the same report twice. One gets its answer at
+	// once, whichever reached the wait first. Cancel the open copy.
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+
+	type result struct {
+		status int
+		body   string
+		err    error
+	}
+
+	client := clientTransport(t, unixNetwork, link)
+	answers := make(chan result, 2)
+	count := 1
+
+	if status == http.StatusOK {
+		count++
+	}
+
+	for range count {
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost,
+			"http://localhost/v1/worker-reports", strings.NewReader(body))
+		requireOK(t, err)
+
+		go func() {
+			resp, err := client.RoundTrip(req)
+			if err != nil {
+				answers <- result{0, "", err}
+
+				return
+			}
+
+			data, err := io.ReadAll(resp.Body)
+			answers <- result{resp.StatusCode, string(data), errors.Join(err, resp.Body.Close())}
+		}()
+	}
+
+	reply := <-answers
+	requireOK(t, reply.err)
+
+	got, answer := reply.status, reply.body
 	if got != status || !strings.Contains(answer, want) {
 		t.Errorf("report: %d %s, want %d %s", got, answer, status, want)
 	}
@@ -329,7 +369,9 @@ func TestModelRequestsWithLockedDatabase(t *testing.T) {
 	ask := supervisor(t, filepath.Join(state, "link.sock"))
 	_, stop := startSignIns(t, &logs, state, values, nil, upstream)
 
-	database, err := sql.Open("sqlite", filepath.Join(state, "server.db"))
+	// The canceled copy of a report can still hold the lock for a moment.
+	path := filepath.Join(state, "server.db") + "?_pragma=busy_timeout(5000)"
+	database, err := sql.Open("sqlite", path)
 	requireOK(t, err)
 
 	defer func() { requireOK(t, database.Close()) }()
@@ -361,7 +403,7 @@ func serveModels(
 	upstream llmupstream.Options,
 	requests *httpapi.Requests,
 	reports *workers.Service,
-) string {
+) (string, func()) {
 	t.Helper()
 
 	log, state, values := slog.Default(), stateFolder(t), secretstoretest.NewFake(0)
@@ -381,9 +423,10 @@ func serveModels(
 		cfg, requests, serverfiles.New(log), httpapi.Checks{}, new(reached),
 	)
 	opts.Reports = reports
-	t.Cleanup(supervisorlink.Start(t.Context(), log, opts, gateway))
+	stop := supervisorlink.Start(t.Context(), log, opts, gateway)
+	t.Cleanup(stop)
 
-	return cfg.Folders.Link
+	return cfg.Folders.Link, stop
 }
 
 // A restart that waits for the server's work also waits for the answers of models.
@@ -393,7 +436,8 @@ func TestModelRequestsCount(t *testing.T) {
 	var requests httpapi.Requests
 
 	next, upstream := standIn(t)
-	ask := supervisor(t, serveModels(t, upstream, &requests, nil))
+	link, _ := serveModels(t, upstream, &requests, nil)
+	ask := supervisor(t, link)
 	answer := ask(http.StatusOK, "one ")
 	during := requests.Running()
 
@@ -846,8 +890,9 @@ func TestProfilesReachTheirProvider(t *testing.T) {
 		},
 	} {
 		seen := make(chan string, 1)
-		ask := harness(t, serveModels(t, recordProvider(t, test.provider, reply, seen),
-			new(httpapi.Requests), nil), profile)
+		link, _ := serveModels(t, recordProvider(t, test.provider, reply, seen),
+			new(httpapi.Requests), nil)
+		ask := harness(t, link, profile)
 		want := strings.NewReplacer(
 			"Bearer placeholder", "Bearer "+test.token,
 			"account-id: placeholder", "account-id: "+test.account,

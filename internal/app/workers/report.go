@@ -6,6 +6,7 @@ package workers
 
 import (
 	"context"
+	"sync"
 
 	"go.tbhb.dev/afakt/internal/domain/worker"
 )
@@ -16,9 +17,61 @@ type Records interface {
 }
 
 // Service takes reports on the server that holds the database lock.
-type Service struct{ Records Records }
+type Service struct {
+	records Records
+	mu      sync.Mutex
+	latest  map[string]saved
+}
 
-// Report answers as soon as the save ends.
-func (s Service) Report(ctx context.Context, report worker.Report) error {
-	return s.Records.SaveWorkerReport(ctx, report)
+type saved struct {
+	run, sequence int64
+	wake          chan struct{}
+}
+
+// New remembers the highest saved pair for each worker until the server stops.
+func New(records Records) *Service {
+	return &Service{records: records, mu: sync.Mutex{}, latest: make(map[string]saved)}
+}
+
+// Report saves the report. On success the caller releases its hold on the
+// database and calls the returned function, even if ctx ended during the save.
+func (s *Service) Report(ctx context.Context, report worker.Report) (func(), error) {
+	err := s.records.SaveWorkerReport(ctx, report)
+	if err != nil {
+		return nil, err
+	}
+
+	return func() { s.wait(ctx, report.ID, int64(report.Run), int64(report.Sequence)) }, nil
+}
+
+func (s *Service) wait(ctx context.Context, identifier string, run, sequence int64) {
+	s.mu.Lock()
+
+	// Two saves can reach the wait in the opposite order.
+	last := s.latest[identifier]
+	if !worker.Newer(run, sequence, last.run, last.sequence) {
+		s.mu.Unlock()
+
+		return
+	}
+
+	if last.wake != nil {
+		close(last.wake)
+	}
+
+	wake := make(chan struct{})
+	s.latest[identifier] = saved{run, sequence, wake}
+	s.mu.Unlock()
+
+	select {
+	case <-wake:
+		return
+	case <-ctx.Done():
+	}
+
+	s.mu.Lock()
+	if s.latest[identifier].wake == wake {
+		s.latest[identifier] = saved{run, sequence, nil}
+	}
+	s.mu.Unlock()
 }

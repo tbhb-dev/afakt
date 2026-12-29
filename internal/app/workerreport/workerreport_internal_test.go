@@ -100,3 +100,30 @@ func TestSend(t *testing.T) {
 		}
 	})
 }
+
+func TestStopDuringSend(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		var lines strings.Builder
+
+		var startup Startup
+
+		startup.Post = func(ctx context.Context, _ worker.Report) error {
+			<-ctx.Done()
+
+			return ctx.Err()
+		}
+
+		ctx, cancel := context.WithCancel(t.Context())
+		go startup.Send(ctx, slog.New(slog.NewTextHandler(&lines, nil)), new(Identity))
+
+		synctest.Wait()
+		cancel()
+		synctest.Wait()
+
+		if lines.Len() != 0 {
+			t.Errorf("during stop: %s", &lines)
+		}
+	})
+}
