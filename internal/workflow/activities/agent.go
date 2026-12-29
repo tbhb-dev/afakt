@@ -6,33 +6,24 @@ package activities
 import (
 	"cmp"
 	"context"
-	"errors"
-	"log/slog"
-	"os"
 	"time"
 
 	"go.temporal.io/sdk/activity"
 
 	"go.tbhb.dev/afakt/internal/domain/agent"
-	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
-const (
-	agentHeartbeat = 10 * time.Second
-	removalCheck   = 5 * time.Second
-)
+const agentHeartbeat = 10 * time.Second
 
-// AgentHarness serves RunHarness for one named worker. View looks up local
-// workloads by ID and returns an error matching [os.ErrNotExist] for an absent ID.
+// AgentHarness serves RunHarness for one named worker.
 type AgentHarness struct {
 	Worker string
 	Run    func(context.Context, agent.Launch) agent.Result
-	View   func(context.Context, string) (workload.LocalView, error)
-	Log    *slog.Logger
 	Beat   time.Duration // Zero uses the production interval.
 }
 
-// RunHarness validates the launch against this worker and runs it once.
+// RunHarness validates the launch against this worker and runs it once. AgentLauncher
+// lets a prompt that's too large through, and this check refuses it.
 func (a AgentHarness) RunHarness(
 	ctx context.Context, launch agent.Launch,
 ) (agent.Result, error) {
@@ -45,9 +36,9 @@ func (a AgentHarness) RunHarness(
 
 	switch {
 	case err != nil:
-		result.Reason, result.Stderr = "invalid-launch", err.Error()
+		result.Reason, result.Stderr = agent.InvalidLaunch, err.Error()
 	case launch.Worker != a.Worker:
-		result.Reason = "wrong-worker"
+		result.Reason = agent.WrongWorker
 	}
 
 	if result.Reason != "" {
@@ -72,34 +63,7 @@ func (a AgentHarness) RunHarness(
 	result = a.Run(work, launch)
 	result.LaunchID, result.Worker = launch.LaunchID, a.Worker
 
-	a.checkRemoval(ctx, &result)
-
 	return result, nil
-}
-
-// checkRemoval marks the reason of a run whose workload it can't confirm to be gone.
-func (a AgentHarness) checkRemoval(ctx context.Context, result *agent.Result) {
-	if result.WorkloadID == "" ||
-		(result.Outcome != agent.TimedOut && result.Outcome != agent.Lost) {
-		return
-	}
-
-	probe, stop := context.WithTimeout(context.WithoutCancel(ctx), removalCheck)
-	defer stop()
-
-	view, err := a.View(probe, result.WorkloadID)
-	log := cmp.Or(a.Log, slog.Default()).With("workload", result.WorkloadID)
-
-	switch {
-	case err == nil:
-		log.WarnContext(probe, "agent workload remains after launch")
-	case view.ID != "" || !errors.Is(err, os.ErrNotExist):
-		log.WarnContext(probe, "agent workload removal could not be confirmed")
-	default:
-		return
-	}
-
-	result.Reason += "-workload-may-still-run"
 }
 
 func beatAgent(ctx context.Context, interval time.Duration, done chan<- struct{}) {

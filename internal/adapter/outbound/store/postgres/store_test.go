@@ -8,7 +8,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"log/slog"
 	"os"
 	"strings"
 	"testing"
@@ -177,9 +176,7 @@ func TestMigrationLockTimeout(t *testing.T) {
 
 //nolint:ireturn // The contract takes the lock of any database.
 func lockServer(ctx context.Context, address string) (app.Lock, error) {
-	direct := postgres.Direct{
-		DirectURL: address, URL: nowhere, PasswordFile: "", Log: slog.New(slog.DiscardHandler),
-	}
+	direct := postgres.Direct{DirectURL: address, URL: nowhere, PasswordFile: ""}
 	lock, _, err := direct.Acquire(ctx)
 
 	return lock, err

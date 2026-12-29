@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
+// Package server owns control plane wiring.
 package server
 
 import (
@@ -112,12 +113,14 @@ func run(
 	if cfg.PostgresURL != "" {
 		direct := postgres.Direct{
 			DirectURL: cfg.PostgresDirectURL, URL: cfg.PostgresURL,
-			PasswordFile: cfg.PostgresPasswordFile, Log: log,
+			PasswordFile: cfg.PostgresPasswordFile,
 		}
 		database, open = direct.Acquire, direct.Open
 	}
 
-	hold, release, err := ownership.Take(ctx, folder.Acquire, database)
+	hold, release, err := ownership.Take(
+		ctx, folder.Acquire, database, cfg.PostgresDirectURL != "", log,
+	)
 	if err != nil {
 		return fmt.Errorf("server: %w", err)
 	}
@@ -139,9 +142,9 @@ func runLocked(
 		return err
 	}
 
-	store, path, err := records.Connect(ctx, open)
+	store, path, err := open(ctx)
 	// A stop while waiting for the database is a clean one.
-	if errors.Is(err, records.ErrStopped) {
+	if err != nil && ctx.Err() != nil {
 		return nil
 	}
 

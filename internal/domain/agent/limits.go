@@ -13,9 +13,6 @@ const (
 	MaxTimeLimit     = 2 * 60 * 60
 )
 
-// NotTaken is the reason of a launch that no worker took in time.
-const NotTaken = "activity-not-started"
-
 const (
 	takeLimit = time.Hour // For a worker to take the launch, from its submission.
 	// cleanupLimit covers the removal, which takes up to 30 seconds after the work, and the

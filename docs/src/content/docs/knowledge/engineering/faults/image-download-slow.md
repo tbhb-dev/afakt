@@ -41,7 +41,7 @@ x-afakt-code:
     names: [RunHarness]
   - file: internal/domain/agent/limits.go
     names: [DefaultTimeLimit, Limits]
-  - file: internal/bootstrap/server/run.go
+  - file: internal/bootstrap/server/server.go
     names: [privateImage]
   - file: internal/adapter/inbound/httpapi/imagepulls.go
     names: [imagePullLimit]

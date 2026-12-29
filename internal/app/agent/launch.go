@@ -180,13 +180,13 @@ func trusted(result agent.Result, launchID string) bool {
 func ending(err error) (agent.Outcome, string) {
 	switch {
 	case err == nil, errors.Is(err, agent.ErrLaunchUnreadable):
-		return agent.Lost, "result-invalid-workload-may-still-run"
+		return agent.Lost, agent.ResultInvalid
 	case errors.Is(err, agent.ErrLaunchFailed):
-		return agent.Lost, "execution-failed-workload-may-still-run"
+		return agent.Lost, agent.ExecutionFailed
 	case errors.Is(err, agent.ErrLaunchSilent):
-		return agent.Lost, "heartbeat-timeout-workload-may-still-run"
+		return agent.Lost, agent.HeartbeatTimeout
 	case errors.Is(err, agent.ErrLaunchOverran):
-		return agent.TimedOut, "execution-timeout-workload-may-still-run"
+		return agent.TimedOut, agent.ExecutionTimeout
 	case errors.Is(err, agent.ErrLaunchNotTaken):
 		return agent.TimedOut, agent.NotTaken
 	default:

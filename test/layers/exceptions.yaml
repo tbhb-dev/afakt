@@ -8,12 +8,9 @@
   files:
     internal/bootstrap/server/agy_internal_test.go: [is one file too many]
     internal/bootstrap/server/agysignin_internal_test.go: [is one file too many]
-    internal/bootstrap/server/codex_internal_test.go: [is one file too many]
-    internal/bootstrap/server/doc.go: [is one file too many]
     internal/bootstrap/server/handover_internal_test.go: [is one file too many]
     internal/bootstrap/server/imagepulls_internal_test.go: [is one file too many]
     internal/bootstrap/server/models_internal_test.go: [is one file too many]
-    internal/bootstrap/server/run.go: [is one file too many]
     internal/bootstrap/server/secretroutes_internal_test.go: [is one file too many]
     internal/bootstrap/server/secrets_internal_test.go: [is one file too many]
     internal/bootstrap/server/signin_internal_test.go: [is one file too many]
