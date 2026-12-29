@@ -58,9 +58,10 @@ type Start struct {
 	Revision                  uint64
 }
 
-// StartState describes one start. Only StartEnded allows a new start.
+// StartState describes one start.
 type StartState string
 
+// Only StartEnded allows a new start.
 const (
 	StartHeld      StartState = "held"
 	StartWaiting   StartState = "waiting"

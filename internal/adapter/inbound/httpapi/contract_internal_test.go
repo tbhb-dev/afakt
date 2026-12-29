@@ -126,7 +126,12 @@ func (l *listing) List(_ context.Context, _, secretID string) ([]llmprofile.View
 	return []llmprofile.View{view}, l.err
 }
 
-func (ask asked) Record(_ context.Context, _, id string) (workload.Record, error) {
+type workloadFixture struct {
+	command string
+	fails   error
+}
+
+func (ask workloadFixture) Record(_ context.Context, _, id string) (workload.Record, error) {
 	var record workload.Record
 
 	record.ID, record.State = id, workload.Running
@@ -142,20 +147,28 @@ func (ask asked) Record(_ context.Context, _, id string) (workload.Record, error
 }
 
 const (
-	parentID = "workload_01kc000000e008000000000001"
-	startID  = "workload_start_01kc000000e008000000000002"
+	testProject = "project"
+	parentID    = "workload_01kc000000e008000000000001"
+	startID     = "workload_start_01kc000000e008000000000002"
 )
 
-func (ask asked) Start(_ context.Context, project, parent, id string) (workload.Start, error) {
+func (ask workloadFixture) Start(
+	_ context.Context,
+	project, parent, identifier string,
+) (workload.Start, error) {
 	var start workload.Start
 
-	if project != "project" || parent != parentID || id != startID {
+	if project != testProject || parent != parentID || identifier != startID {
 		return start, workload.ErrNotFound
 	}
 
 	start.RequestKey, start.RequestDigest = "private-key", "private-digest"
-	start.ID, start.WorkloadID, start.Command = id, parent, cmp.Or(ask.query, `["true"]`)
-	start.ActiveDeadline, start.Exclusive, start.ExclusiveText = time.Hour, true, new("build")
+	start.ID, start.WorkloadID = identifier, parent
+
+	start.Command = cmp.Or(ask.command, `["true"]`)
+	if ask.command == "" {
+		start.ActiveDeadline, start.Exclusive, start.ExclusiveText = time.Hour, true, new("build")
+	}
 
 	return start, ask.fails
 }
@@ -168,7 +181,7 @@ func answer(t *testing.T, method, route string, ask asked) (*httptest.ResponseRe
 	server := new(Server)
 	profiles := &listing{nil, ask.fails, ""}
 	server.Profiles = profiles
-	server.ReadWorkload, server.Project = ask, "project"
+	server.ReadWorkload, server.Project = workloadFixture{"", ask.fails}, testProject
 	server.Requests, server.Checks = new(Requests), Checks{}
 	server.Webhook = http.NotFoundHandler()
 	recorder := httptest.NewRecorder()
@@ -327,8 +340,9 @@ func TestWorkloadStart(t *testing.T) {
 	var logs strings.Builder
 
 	server := new(Server)
-	server.Project, server.ReadWorkload = "project", asked{}
+	server.Project, server.ReadWorkload = testProject, workloadFixture{"", nil}
 	mux := http.NewServeMux()
+
 	err := server.registerWorkloads(mux, slog.New(slog.NewTextHandler(&logs, nil)), 0)
 	if err != nil {
 		t.Fatal(err)
@@ -347,12 +361,7 @@ func TestWorkloadStart(t *testing.T) {
 		return recorder.Body.String()
 	}
 
-	body := get(parentID, startID, http.StatusOK)
-	for _, field := range []string{`"active_deadline":"1h"`, `"command":["true"]`, `"exclusive_text":"build"`} {
-		if !strings.Contains(body, field) || strings.Contains(body, "private") {
-			t.Errorf("expected %s and no private data in %s", field, body)
-		}
-	}
+	checkStartBody(t, server, get)
 
 	trace := regexp.MustCompile(`"trace_id":"[0-9a-f]+"`)
 	missing := func(parent, id string) string {
@@ -361,15 +370,37 @@ func TestWorkloadStart(t *testing.T) {
 	want := missing(parentID, "01kc000000e008000000000003")
 	other := missing("01kc000000e008000000000004", startID)
 	server.Project = "other"
+
 	if !strings.Contains(want, `"code":"not-found"`) || other != want ||
 		missing(parentID, startID) != want {
 		t.Error("a missing start, another workload and another project must look the same")
 	}
 
-	server.Project, server.ReadWorkload = "project", asked{query: `["confidential",null]`}
-	body = get(parentID, startID, http.StatusInternalServerError)
+	server.Project, server.ReadWorkload = testProject, workloadFixture{`["confidential",null]`, nil}
+
+	body := get(parentID, startID, http.StatusInternalServerError)
 	if !strings.Contains(body, "internal-error") || !strings.Contains(logs.String(), startID) ||
 		strings.Contains(body+logs.String(), "confidential") {
 		t.Errorf("invalid command: %s, log %s", body, logs.String())
+	}
+}
+
+func checkStartBody(t *testing.T, server *Server, get func(string, string, int) string) {
+	t.Helper()
+
+	body := get(parentID, startID, http.StatusOK)
+
+	for _, field := range []string{`"active_deadline":"1h"`, `"command":["true"]`, `"exclusive_text":"build"`} {
+		if !strings.Contains(body, field) || strings.Contains(body, "private") {
+			t.Errorf("expected %s and no private data in %s", field, body)
+		}
+	}
+
+	server.ReadWorkload = workloadFixture{"[]", nil}
+
+	body = get(parentID, startID, http.StatusOK)
+	if !strings.Contains(body, `"command":[]`) || strings.Contains(body, "active_deadline") ||
+		strings.Contains(body, "exclusive_text") {
+		t.Errorf("start without options: %s", body)
 	}
 }

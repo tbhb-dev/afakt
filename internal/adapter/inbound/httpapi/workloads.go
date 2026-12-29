@@ -64,19 +64,19 @@ func (s *Server) registerWorkloads(mux *http.ServeMux, log *slog.Logger, uid int
 func (s *Server) getWorkloadStart(checker *wirecheck.Checker) secretHandler {
 	return func(_ http.ResponseWriter, request *http.Request) (int, any, error) {
 		parent, parentErr := typeid.Parse("workload", request.PathValue("id"))
-		id, err := typeid.Parse("workload_start", request.PathValue("start"))
+		identifier, err := typeid.Parse("workload_start", request.PathValue("start"))
 		if parentErr != nil || err != nil {
 			return 0, nil, errInvalidRequest
 		}
 
-		start, err := s.ReadWorkload.Start(request.Context(), s.Project, parent, id)
+		start, err := s.ReadWorkload.Start(request.Context(), s.Project, parent, identifier)
 		if err != nil {
-			return 0, nil, &profileError{"read workload start " + id, "", err}
+			return 0, nil, &profileError{"read workload start " + identifier, "", err}
 		}
 
 		view := serverv1.WorkloadStart{
-			Id:             id,
-			WorkloadId:     parent,
+			Id:             start.ID,
+			WorkloadId:     start.WorkloadID,
 			CreatedAt:      start.CreatedAt.UTC().Format(time.RFC3339Nano),
 			Command:        nil,
 			ActiveDeadline: nil,
@@ -92,15 +92,18 @@ func (s *Server) getWorkloadStart(checker *wirecheck.Checker) secretHandler {
 		var command any
 
 		data := []byte(start.Command)
+
 		err = json.Unmarshal(data, &command)
 		if err == nil {
 			err = checker.Validate("WorkloadCommand", command)
 		}
+
 		if err == nil {
 			err = json.Unmarshal(data, &view.Command)
 		}
+
 		if err != nil {
-			return 0, nil, &profileError{"invalid command for " + id, "", err}
+			return 0, nil, &profileError{"invalid command for " + identifier, "", err}
 		}
 
 		return http.StatusOK, view, nil

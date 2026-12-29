@@ -14,6 +14,7 @@ import (
 // Store owns a migrated database.
 type Store struct {
 	connection
+
 	ReadWorkload   workloadReader
 	workerConflict func(error) string
 }
