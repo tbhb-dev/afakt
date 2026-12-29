@@ -61,6 +61,7 @@ func checkStale(t *testing.T, fixture reservations) {
 	checkSilence(t, fixture)
 	checkProgress(t, fixture)
 	checkReportBesideSweep(t, fixture)
+	checkClaimBesideSweep(t, fixture)
 	checkLockOrder(t, fixture)
 	checkNotPolling(t, fixture)
 }
@@ -138,7 +139,8 @@ func checkProgress(t *testing.T, fixture reservations) {
 	other := fixture.reserved(ctx, t, mine)
 	fixture.send(ctx, t, mine, preparing(other, 1), preparing(start, 1))
 
-	const long, more = 3 * time.Minute, 3
+	// A count of bytes doesn't fit 32 bits.
+	const long, more = 3 * time.Minute, int64(1) << 33
 
 	for _, progress := range []int64{2, more} {
 		fixture.ago(ctx, t, "progressed_at", start, long)
@@ -150,7 +152,8 @@ func checkProgress(t *testing.T, fixture reservations) {
 		}
 	}
 
-	for _, again := range []int64{more, 2} {
+	// The repeated number comes last, so that nothing hides what it does.
+	for _, again := range []int64{2, more} {
 		fixture.ago(ctx, t, "progressed_at", start, long)
 		fixture.send(ctx, t, mine, preparing(start, again))
 	}
@@ -202,6 +205,51 @@ func checkReportBesideSweep(t *testing.T, fixture reservations) {
 
 	if got := fixture.state(ctx, t, start); got != workload.StartReserved {
 		t.Errorf("the job missed a report: %s", got)
+	}
+
+	fixture.force(ctx, t, mine)
+}
+
+// A claim that arrives while the job looks keeps its room: the job reads the
+// start again under its locks, and neither counts a failure nor marks the
+// worker.
+func checkClaimBesideSweep(t *testing.T, fixture reservations) {
+	t.Helper()
+
+	ctx := t.Context()
+	mine := fixture.worker(t)
+	start := fixture.reserved(ctx, t, mine)
+	later := time.Now().Add(time.Hour)
+
+	transaction, err := fixture.database.BeginTx(ctx, nil)
+	must(t, err)
+
+	defer func() { _ = transaction.Rollback() }()
+
+	// The worker reports, so that only the state of the start protects it.
+	_, err = transaction.ExecContext(ctx,
+		"UPDATE workers SET control_no=1, reported_at=$2 WHERE id=$1", mine.key,
+		fixture.instant(later))
+	must(t, err)
+
+	done := make(chan error, 1)
+
+	go func() { done <- fixture.second.WithdrawStale(ctx, later, time.Time{}, time.Unix(0, 0)) }()
+
+	<-time.After(reach)
+
+	_, err = transaction.ExecContext(ctx, claimStart, mine.key, claimNumber,
+		fixture.key("workload_start", start))
+	must(t, err)
+	must(t, transaction.Commit())
+	must(t, <-done)
+
+	got := fixture.read(ctx, t, start)
+	record, err := fixture.records.ReadWorker(ctx, mine.id)
+	must(t, err)
+
+	if got.State != workload.StartClaimed || got.Refusals != 0 || !record.NotPollingSince.IsZero() {
+		t.Errorf("the job took a claimed start: %+v, marked at %s", got, record.NotPollingSince)
 	}
 
 	fixture.force(ctx, t, mine)

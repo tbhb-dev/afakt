@@ -142,7 +142,9 @@ func (s Store) applyEntry(
 }
 
 // markProgress records that the worker lists a reserved start, and the time if
-// its preparation got further: a number that doesn't grow doesn't count.
+// its preparation got further: a number that doesn't grow doesn't count. The
+// casts keep PostgreSQL from taking the number, which can be a count of bytes,
+// for a 32-bit one.
 func (s Store) markProgress(
 	ctx context.Context, transaction *sql.Tx, start string, entry worker.StartReport,
 ) error {
@@ -152,8 +154,9 @@ func (s Store) markProgress(
 	}
 
 	_, err := transaction.ExecContext(ctx, `UPDATE workload_starts SET
-		listed_no=reservation_no, progress=NULLIF($2, -1), progressed_at=$3 WHERE id=$1
-		AND (listed_no IS NULL OR listed_no<>reservation_no OR $2>coalesce(progress, -1))`,
+		listed_no=reservation_no, progress=NULLIF(CAST($2 AS bigint), -1), progressed_at=$3
+		WHERE id=$1 AND (listed_no IS NULL OR listed_no<>reservation_no
+		OR CAST($2 AS bigint)>coalesce(progress, -1))`,
 		start, progress, s.timeValue(time.Now()))
 	if err != nil {
 		return fmt.Errorf("record the progress of a preparation: %w", err)
