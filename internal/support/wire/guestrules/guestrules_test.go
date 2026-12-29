@@ -206,7 +206,7 @@ func TestWorkspaceCheckout(t *testing.T) {
 			delete(fields, field)
 		}
 
-		var members []string
+		members := make([]string, 0, len(fields))
 
 		for name, value := range fields {
 			members = append(members, `"`+name+`":`+value)

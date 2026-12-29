@@ -58,6 +58,8 @@ The guest agent makes the folders on these two disks when it first mounts them. 
 
 **The copy of a local repository** has the files of one commit, as a new commit without a parent. [Only the chosen commit](../../security/controls/only-the-checked-out-commit.md) describes what it leaves out.
 
+A newer guest call, [`workspace.checkout`](../workloads/vm-control-api.md#workspacecheckout), can check such a copy out before the main command starts. It takes the bundle on a stream of its own, so the command's input and output keep only the command's bytes. Today no host sends it. Both `create --repo` and agent launches still give the bundle to a script in the guest, which runs beside the main process or becomes it, so this newer way has yet to replace either of them.
+
 ## Workspace images
 
 A **workspace image** is one read-only ext4 file system with a checkout of the repository at one commit, and the files from its setup script, such as installed packages. Each workload can skip the clone and most of the setup.

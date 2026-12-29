@@ -16,6 +16,8 @@ import (
 	"go.tbhb.dev/afakt/internal/guest/hostconn"
 )
 
+var errLastLines = errors.New("the last lines")
+
 // checkoutCall is the params of a workspace.checkout that passes, with more
 // fields behind them.
 func checkoutCall(size int, more string) string {
@@ -53,7 +55,11 @@ func TestCheckoutCallLimits(t *testing.T) {
 			t.Error("a refused checkout ran", ran)
 		}
 
-		host.call(8, "workspace.checkout", checkoutCall(536870912, `,"_meta":{"timeout_ms":3600000}`))
+		host.call(
+			8,
+			"workspace.checkout",
+			checkoutCall(536870912, `,"_meta":{"timeout_ms":3600000}`),
+		)
 		host.expect(t, 8, `"result":{"commit":"done"}`)
 	})
 }
@@ -83,9 +89,9 @@ func TestCheckoutCallSettles(t *testing.T) {
 						<-ctx.Done()
 						time.Sleep(cleanup)
 
-						return guestv1.WorkspaceCheckoutResult{}, &hostconn.CallError{
+						return guestv1.WorkspaceCheckoutResult{Commit: ""}, &hostconn.CallError{
 							Code: guestv1.ErrorCodeFailedPrecondition, Reason: "its_own",
-							Err: errors.New("the last lines"),
+							Err: errLastLines,
 						}
 					},
 				})
@@ -122,7 +128,7 @@ func TestCheckoutCallLostSession(t *testing.T) {
 			) (guestv1.WorkspaceCheckoutResult, error) {
 				<-release
 
-				return guestv1.WorkspaceCheckoutResult{}, nil
+				return guestv1.WorkspaceCheckoutResult{Commit: ""}, nil
 			},
 		})
 

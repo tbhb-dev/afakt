@@ -62,6 +62,9 @@ type first struct {
 	// fails has what containerd answers to "kill" and "delete". With "wait", it
 	// hasn't noticed the end of a process, and loses the exit status.
 	fails *sync.Map
+	// namespace ends all of the program's process group with it, as the kernel
+	// does for a container with process IDs of its own.
+	namespace bool
 	// killed is what else happens before containerd has answered a Kill.
 	killed func()
 	// deletes is what else happens before a Delete.
@@ -370,6 +373,12 @@ func (f *first) run(ctx context.Context) error {
 
 	go func() {
 		_ = child.Wait()
+
+		// Setsid made the group's ID the child's. A group of 1 or less would be all
+		// processes of this account.
+		if f.namespace && child.Process.Pid > 1 {
+			_ = syscall.Kill(-child.Process.Pid, syscall.SIGKILL)
+		}
 
 		<-copied
 

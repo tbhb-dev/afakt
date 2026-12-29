@@ -425,6 +425,37 @@ It isn't `workspace.populate`. That one mounts the disks and fills the workspace
 
 The host sends the bundle's bytes on the input stream, and then the end of the input. **The answer comes only at the end of the checkout,** with `commit`, the commit that the guest has checked. Both sides check the limits of each field, and an unknown field is an error.
 
+**The guest works in this order:**
+
+1. It refuses a workspace that has anything in it.
+2. It starts a short-lived container from the image of the created one, with the same workspace. Its process runs as a command of `exec` does there, with the run user, the Landlock rules for commands, the memory limit, and no capabilities. The bundle and the image are untrusted and get the same rights as that command, never more.
+3. There, it runs the steps of `repository.sh`, which `afakt workload create --repo` runs too. A test keeps the guest's copy and the host's equal.
+4. It gives the script `size` bytes. Fewer bytes, more bytes, or an input stream that ends without the end of the input ends the checkout.
+5. In a second such container, it checks that `HEAD` is `commit` and that the files match it, with no other files. This Git runs without hooks, `core.fsmonitor`, or the image's system and user configuration. A file matches if Git finds it unchanged, with or without the attributes of the commit.
+
+The kernel ends every process that a script leaves behind, because each container has its own process IDs. The guest answers after containerd has deleted both containers. The log of the main process gets none of the checkout's output.
+
+**A failed or canceled checkout blocks the workload, and nothing unblocks it.** `container.start` then answers `checkout_blocked`, and while a checkout runs, `checkout_running`. The host destroys the virtual machine and begins again with empty disks. There's no second try in the same workspace. After `container.start`, the guest refuses a checkout, also when the main process has ended.
+
+**A repeat** with the same values, apart from `_meta`, gets the first answer, or waits for it. The guest doesn't read the bundle again. Other values get `checkout_exists`.
+
+| Error of `workspace.checkout` | Code | When |
+| --- | --- | --- |
+| `invalid_params` | `-32602` | A field breaks a rule |
+| `bundle_too_short`, `bundle_too_long` | `-32602` | The input doesn't have `size` bytes and then its end |
+| `bundle_unusable` | `-32602` | Git can't unpack the bundle |
+| `wrong_commit` | `-32602` | `commit` isn't in the bundle, or `HEAD` is another one |
+| `no_shell`, `no_git` | `-32003` | The image has no `/bin/sh`, or no `git` |
+| `workspace_not_empty` | `-32003` | The workspace has files already |
+| `no_such_container` | `-32001` | There's no container yet |
+| `checkout_exists` | `-32002` | This boot has a checkout with other values |
+| `container_started` | `-32003` | `container.start` came first |
+| `checkout_failed` | `-32603` | The files don't match the commit, or anything else |
+| `deadline_exceeded`, `canceled` | `-32005`, `-32800` | The time was over, or the host canceled |
+| `shutting_down` | `-32006` | A `shutdown` ended it, and the save goes on |
+
+After a checkout has started, the `message` of its error is the end of what it printed, at most 2,048 bytes, with control characters escaped.
+
 ### Containers
 
 The host works out everything that depends on policy or on the image's configuration, and sends the result instead of leaving a choice to the guest. [Container processes](container-init.md) says how it applies them.

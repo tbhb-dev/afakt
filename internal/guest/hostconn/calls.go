@@ -208,7 +208,12 @@ func (s *server) call(ctx context.Context, request guestv1.Request) {
 		ctx, stop := limit(ctx, timeout)
 		defer stop()
 
-		result, err := await(context.WithValue(ctx, requestKey{}, request.Id), session, work, settles)
+		result, err := await(
+			context.WithValue(ctx, requestKey{}, request.Id),
+			session,
+			work,
+			settles,
+		)
 
 		// Before the answer, after which the host may send its next call.
 		s.mu.Lock()
@@ -295,7 +300,11 @@ func (s *server) prepare(request guestv1.Request) (run, time.Duration, bool, err
 	}
 
 	if asked > int(method.limit/time.Millisecond) {
-		return nil, 0, false, failure(guestv1.ErrorCodeInvalidParams, "timeout_too_long", errTimeout)
+		return nil, 0, false, failure(
+			guestv1.ErrorCodeInvalidParams,
+			"timeout_too_long",
+			errTimeout,
+		)
 	}
 
 	grace := time.Duration(common.Grace) * time.Millisecond
@@ -348,9 +357,15 @@ func await(ctx, session context.Context, work run, settles bool) (any, error) {
 		}
 	}
 
-	if got.err == nil || ctx.Err() == nil || settles && !errors.Is(got.err, errLost) {
+	if stands(ctx, got.err, settles) {
 		return got.result, got.err
 	}
 
 	return nil, cutOff(ctx)
+}
+
+// stands reports whether what a function returned, with err, is the answer of
+// its call, whose context may have ended.
+func stands(ctx context.Context, err error, settles bool) bool {
+	return err == nil || ctx.Err() == nil || settles && !errors.Is(err, errLost)
 }

@@ -6,8 +6,6 @@
 package guestrules
 
 import (
-	"crypto/sha1" //nolint:gosec // Only the length of its object IDs.
-	"crypto/sha256"
 	"crypto/x509"
 	"encoding/pem"
 	"errors"
@@ -26,6 +24,8 @@ const (
 	maxCertificate = 8192
 	// maxBundle is the schema's limit on the size of a checkout's bundle.
 	maxBundle = 512 << 20
+	// The hexadecimal digits of a whole object ID of each format.
+	sha1Digits, sha256Digits = 40, 64
 )
 
 // taskID is the schema's pattern of a task's id, which also names files.
@@ -158,10 +158,8 @@ func Exec(params guestv1.ExecParams) error {
 // WorkspaceCheckout checks the limits of each field, which a guest has no schema
 // validator for. A missing one has its zero value, which is refused too.
 func WorkspaceCheckout(params guestv1.WorkspaceCheckoutParams) error {
-	// Two hexadecimal digits for each byte of the format's hash.
 	digits := map[guestv1.ObjectFormat]int{
-		guestv1.ObjectFormatSha1:   2 * sha1.Size,
-		guestv1.ObjectFormatSha256: 2 * sha256.Size,
+		guestv1.ObjectFormatSha1: sha1Digits, guestv1.ObjectFormatSha256: sha256Digits,
 	}[params.Format]
 
 	switch {

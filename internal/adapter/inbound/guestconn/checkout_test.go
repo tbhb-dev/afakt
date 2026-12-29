@@ -57,68 +57,81 @@ func TestCheckoutRefused(t *testing.T) {
 	})
 }
 
+// answerCase is one answer of a guest to a checkout.
+type answerCase struct {
+	answer string
+	want   func(error) bool
+	ends   bool // the session
+}
+
 func TestCheckoutAnswers(t *testing.T) {
 	t.Parallel()
 
 	const answered = `{"jsonrpc":"2.0","id":"ID",`
 
-	for name, test := range map[string]struct {
-		answer string
-		want   func(error) bool
-		ends   bool
-	}{
-		"done": {answered + `"result":{"commit":"` + checkoutCommit + `"}}`,
-			func(err error) bool { return err == nil }, false},
-		"failed": {answered + `"error":{"code":-32602,"message":"tail",` +
-			`"data":{"reason":"bundle_too_short"}}}`,
+	ended := func(err error) bool { return errors.Is(err, guestconn.ErrSessionEnded) }
+
+	for name, test := range map[string]answerCase{
+		"done": {
+			answered + `"result":{"commit":"` + checkoutCommit + `"}}`,
+			func(err error) bool { return err == nil }, false,
+		},
+		"failed": {
+			answered + `"error":{"code":-32602,"message":"tail",` +
+				`"data":{"reason":"bundle_too_short"}}}`,
 			func(err error) bool {
 				var failed *guestconn.GuestError
 
 				return errors.As(err, &failed) && failed.Data.Reason == "bundle_too_short"
-			}, false},
-		"short commit": {answered + `"result":{"commit":"0123"}}`,
-			func(err error) bool { return errors.Is(err, guestconn.ErrSessionEnded) }, true},
-		"no commit": {answered + `"result":{}}`,
-			func(err error) bool { return errors.Is(err, guestconn.ErrSessionEnded) }, true},
-		"more": {answered + `"result":{"commit":"` + checkoutCommit + `","folder":"/"}}`,
-			func(err error) bool { return errors.Is(err, guestconn.ErrSessionEnded) }, true},
+			}, false,
+		},
+		"short commit": {answered + `"result":{"commit":"0123"}}`, ended, true},
+		"no commit":    {answered + `"result":{}}`, ended, true},
+		"more": {
+			answered + `"result":{"commit":"` + checkoutCommit + `","folder":"/"}}`, ended, true,
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			synctest.Test(t, func(t *testing.T) {
-				machine := commanded(t)
-				exec := machine.control.OpenExec("co")
-
-				defer func() { _ = exec.Close() }()
-
-				var result guestv1.WorkspaceCheckoutResult
-
-				done := make(chan error, 1)
-
-				go func() {
-					done <- machine.control.Call(
-						t.Context(), "workspace.checkout", checkoutParams(exec.Tunnel), &result)
-				}()
-
-				machine.send(t, machine.receive(t), test.answer)
-
-				err := <-done
-				if !test.want(err) || (machine.reason() != nil) != test.ends {
-					t.Errorf("%v, session %v", err, machine.reason())
-				}
-
-				if err != nil {
-					return
-				}
-
-				// The guest has to open the streams once it has answered.
-				_, lost := exec.ReadFrame()
-				if result.Commit != checkoutCommit || !errors.Is(lost, guestconn.ErrNotOpened) {
-					t.Error(result.Commit, lost)
-				}
-			})
+			synctest.Test(t, func(t *testing.T) { checkoutAnswered(t, test) })
 		})
+	}
+}
+
+func checkoutAnswered(t *testing.T, test answerCase) {
+	t.Helper()
+
+	machine := commanded(t)
+	exec := machine.control.OpenExec("co")
+
+	defer func() { _ = exec.Close() }()
+
+	var result guestv1.WorkspaceCheckoutResult
+
+	done := make(chan error, 1)
+
+	go func() {
+		done <- machine.control.Call(
+			t.Context(), "workspace.checkout", checkoutParams(exec.Tunnel), &result,
+		)
+	}()
+
+	machine.send(t, machine.receive(t), test.answer)
+
+	err := <-done
+	if !test.want(err) || (machine.reason() != nil) != test.ends {
+		t.Errorf("%v, session %v", err, machine.reason())
+	}
+
+	if err != nil {
+		return
+	}
+
+	// The guest has to open the streams once it has answered.
+	_, lost := exec.ReadFrame()
+	if result.Commit != checkoutCommit || !errors.Is(lost, guestconn.ErrNotOpened) {
+		t.Error(result.Commit, lost)
 	}
 }
 

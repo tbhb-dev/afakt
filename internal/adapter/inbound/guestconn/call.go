@@ -65,13 +65,16 @@ const (
 	save     = 10 * time.Second
 )
 
+// methodCheckout is the method that checks a repository out.
+const methodCheckout = "workspace.checkout"
+
 var methods = map[string]method{ //nolint:gochecknoglobals // a table that nothing changes
 	"health":           {quick, result[guestv1.HealthResult]("HealthResult")},
 	"syncClock":        {quick, result[guestv1.SyncClockResult]("SyncClockResult")},
 	"container.create": {0, result[guestv1.ContainerCreateResult]("ContainerCreateResult")},
 	"container.start":  {0, result[guestv1.ContainerStartResult]("ContainerStartResult")},
 	// The guest ends a checkout at its time limit, and answers once it has.
-	"workspace.checkout": {
+	methodCheckout: {
 		0, result[guestv1.WorkspaceCheckoutResult]("WorkspaceCheckoutResult"),
 	},
 	"exec":   {0, result[guestv1.ExecResult]("ExecResult")},
@@ -243,7 +246,7 @@ func (c *Control) abandon(callID, name string) bool {
 		c.abandoned.add(callID)
 	}
 
-	if !open || name != "exec" && name != "workspace.checkout" {
+	if !open || name != "exec" && name != methodCheckout {
 		return false
 	}
 
@@ -282,24 +285,24 @@ func (a answer) into(result any) error {
 // certificate must never reach the guest.
 func check(name string, params any) error {
 	var (
-		ok  = true
-		err error
+		fits = true
+		err  error
 	)
 
 	switch name {
 	case "container.create":
 		var create guestv1.ContainerCreateParams
 
-		create, ok = params.(guestv1.ContainerCreateParams)
+		create, fits = params.(guestv1.ContainerCreateParams)
 		err = guestrules.ContainerCreate(create)
-	case "workspace.checkout":
+	case methodCheckout:
 		var checkout guestv1.WorkspaceCheckoutParams
 
-		checkout, ok = params.(guestv1.WorkspaceCheckoutParams)
+		checkout, fits = params.(guestv1.WorkspaceCheckoutParams)
 		err = guestrules.WorkspaceCheckout(checkout)
 	}
 
-	if !ok {
+	if !fits {
 		return errParams
 	}
 
