@@ -100,6 +100,6 @@ The adapter tells the cases apart by the status, the headers, and the message of
 
 **The queue can rebuild its commit** without an event for the pull request, for example when an entry ahead of it leaves. A check then arrives for a commit that no record has. If a pull of that repository is in the queue, Read reads the queue entries again (proposed).
 
-afakt reads the rules of each target branch with an open pull during the comparison, and the record of the branch keeps the required checks (proposed). For each check, it has one App or says that any source counts.
+afakt reads the rules of each target branch with an open pull during the comparison, on top of the [daily read](../../engineering/architecture/project-management/workflows/compare/requests.md#rules-of-the-target-branches), and the record of the branch keeps the required checks (proposed). For each check, it has one App or says that any source counts.
 
 **Unknown isn't none.** If GitHub refuses that read, or the answer has no rule, the record says that the required checks are unknown (proposed). An empty answer counts that way until somebody has tried classic branch protection. afakt never reads unknown as no checks, and the forge still enforces its own rules at a merge.
