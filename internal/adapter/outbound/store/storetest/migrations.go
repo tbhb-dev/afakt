@@ -11,9 +11,11 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"go.tbhb.dev/afakt/internal/domain/history"
 )
 
-const latestMigration = 28
+const latestMigration = 31
 
 const defaultProject = "project_01kc000000e008000000000001"
 
@@ -93,6 +95,7 @@ func checkEarlierDatabases(t *testing.T, migrations fs.FS, empty EmptyDatabase) 
 	for name, check := range map[string]earlierDatabase{
 		"keeps the LLM profiles through the namespaces of starts": checkProfilesStay,
 		"drops the unused tables with their rows":                 checkUnusedTables,
+		"gives the projects that were there a history and events": checkProjectsRecorded,
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -157,12 +160,41 @@ func checkUnusedTables(
 	must(t, database.QueryRowContext(t.Context(),
 		"SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM workloads)").Scan(new(int)))
 
-	for _, table := range []string{
-		"workspaces", "workload_execs", "outbox_messages",
-		"idempotency_keys",
-	} {
+	for _, table := range []string{"workspaces", "workload_execs", "idempotency_keys"} {
 		checkAbsent(t, database, table)
 	}
+}
+
+// checkProjectsRecorded starts with the database of the version before projects
+// had a history, with the default project and another one.
+func checkProjectsRecorded(
+	t *testing.T, migrations fs.FS, open func() error, database *sql.DB,
+) {
+	t.Helper()
+
+	const before = 28
+
+	MigrateTo(t, migrations, before, database)
+
+	var other string
+
+	// Every digit of this UUID counts in the public ID that the migration writes.
+	must(t, database.QueryRowContext(t.Context(), "SELECT id FROM projects").Scan(&other))
+
+	if strings.HasPrefix(other, "project_") {
+		other = "project_01kc000000e008000000000003"
+	} else {
+		other = "fedcba98-7654-7321-8fed-cba987654321"
+	}
+
+	execute(
+		t,
+		database,
+		fmt.Sprintf("INSERT INTO projects (id, name) VALUES ('%s', 'other')", other),
+	)
+	must(t, open())
+	checkRecord(t, database)
+	checkHistory(t, database, projectsTable, history.Project)
 }
 
 // MigrateTo gives an empty database only the first migrations, as an earlier afakt did.

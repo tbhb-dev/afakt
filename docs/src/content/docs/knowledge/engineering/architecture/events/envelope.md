@@ -19,7 +19,7 @@ x-afakt-relations:
 
 # Event format
 
-This page is for people and agents who send or read events. It describes a proposal, and afakt has no code for it yet.
+This page is for people and agents who send or read events. It describes a proposal. Its only code for them puts the change events of projects into the outbox, and never sends one.
 
 ## An example
 

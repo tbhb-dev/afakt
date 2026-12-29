@@ -121,6 +121,12 @@ tree_check_test(
 
 exports_files(["package.json"])
 
+# The store's test compares its event with this record of the catalog.
+exports_files(
+    ["src/events/project-changed.yaml"],
+    visibility = ["//internal/adapter/outbound/store/sqlite:__pkg__"],
+)
+
 npm_link_all_packages(name = "node_modules")
 
 genrule(
