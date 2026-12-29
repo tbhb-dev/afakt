@@ -30,7 +30,7 @@ The table of GitHub's events is in [Translation](translation.md). [Receiving](re
 
 **The operator creates a private GitHub App for their afakt (proposed),** and installs it for the repositories where afakt works. [Its webhook](https://docs.github.com/en/webhooks/types-of-webhooks) covers them all with one address and one secret.
 
-**It has to be private.** Any GitHub user could [install a public one](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/making-a-github-app-public-or-private), and GitHub would sign the webhooks from their repositories with the operator's secret. GitHub installs a private one only on the account where somebody registered it. For repositories in two organizations, the operator needs two Apps, and the receiver accepts the secret of each.
+**It has to be private.** Any GitHub user could [install a public one](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/making-a-github-app-public-or-private), and GitHub would sign the webhooks from their repositories with the operator's secret. GitHub installs a private one only on the account where somebody registered it. For repositories in two organizations, the operator needs two Apps, and each is a [forge connection](../project-management/integrations.md#parts-of-an-integration). afakt starts with one. Later, the receiver accepts the secret of each.
 
 | Way | Advantage | Disadvantage |
 | --- | --- | --- |
@@ -39,7 +39,7 @@ The table of GitHub's events is in [Translation](translation.md). [Receiving](re
 
 A false webhook does little harm, because afakt reads the record at GitHub before it changes anything. The worst case is needless calls to GitHub, so one secret is enough.
 
-**The secret is in afakt's [secret store](../secrets/index.md),** in place of the file that the server reads today (proposed). afakt refuses one with fewer than 32 characters.
+**At first, the secret comes from the server's configuration,** as [today](#today), and the receiver keeps it in memory. Later, it's in afakt's [secret store](../secrets/index.md) (proposed). afakt refuses one with fewer than 32 characters.
 
 **A new secret doesn't lose webhooks.** While the operator changes it, the receiver accepts the old one as well, for a day at most. After a theft, the operator can end the old one at once.
 

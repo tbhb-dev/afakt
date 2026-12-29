@@ -22,7 +22,6 @@ After approval, the pages change in the same way.
 | --- | --- | --- |
 | [Workflows](../../engineering/architecture/project-management/workflows/index.md) | The credentials, the limits for calls, and an outage all belong to the integration | Credentials belong to the connection and the installation, and limits and outages to the installation |
 | [Workflows](../../engineering/architecture/project-management/workflows/index.md) | One workflow can keep to one request after the other | The [limiter](calls.md#the-limiter) keeps to it. That covers each workflow and integration of an installation |
-| [Integrations](../../engineering/architecture/project-management/integrations.md#parts-of-an-integration) | Credentials are a part of an integration | They belong to the forge connection, and each integration refers to its installation |
 | [Common rules](../../engineering/architecture/project-management/workflows/common-rules.md#who-calls-the-forge) | An adapter never waits by itself | It never waits for a limit or an outage. It can wait some seconds for its turn |
 | [Common rules](../../engineering/architecture/project-management/workflows/common-rules.md#who-calls-the-forge) | The integration's record says that the forge refused the credentials | The connection or the installation says so |
 | [Common rules](../../engineering/architecture/project-management/workflows/common-rules.md#who-calls-the-forge) | The port refuses every call with refused credentials, and new credentials remove the note | The port makes one try every ten minutes, and a try that works also removes the mark |
@@ -35,7 +34,8 @@ After approval, the pages change in the same way.
 | [Types of secrets](../../engineering/architecture/secrets/types.md#types) | Doesn't list a type for the secret of a webhook | `github-webhook-secret` is a new type |
 | [Access to secrets](../../engineering/architecture/secrets/access.md#who-can-do-what) | No part of the server uses the secrets of a forge | The receiver uses the webhook secret, and the port uses the App's key |
 | [App and secret](../../engineering/architecture/github-webhooks/index.md#app-and-secret) | The webhook of a private GitHub App delivers the events | A webhook of the organization delivers them, and the App is for the calls |
+| [App and secret](../../engineering/architecture/github-webhooks/index.md#app-and-secret) | At first, the webhook secret comes from the server's configuration | It's in the secret store from the start, with the type `github-webhook-secret` |
 | [Receiving](../../engineering/architecture/github-webhooks/receiving.md#calls-to-github) | afakt drops the events of repositories and installations that the operator hasn't added | The repository alone decides, because an event from such a webhook doesn't include an installation |
-| [Faults](../../engineering/architecture/work-management/faults.md#alarms) | The alarm ends when a call with the credentials of that integration succeeds | It ends when a call for that connection or installation succeeds |
+| [Faults](../../engineering/architecture/work-management/faults.md#alarms) | The alarm ends when a call to that system with afakt's credentials succeeds | It ends when a call for that connection or installation succeeds |
 
 The words of the requirement on refused credentials change in this pull request, from “its calls to that system” to the calls that use those credentials, with one try every ten minutes. A new case checks that work goes on after such a try.

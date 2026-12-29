@@ -19,7 +19,7 @@ The execution layer doesn't know this model. It runs [agents](../../../terms/age
 
 ## The model in one picture
 
-![Projects have products, work items, repositories, and integrations. A work item can have a plan and can wait for a question, which gets an answer. Work items connect to any number of pulls, and pulls to any number of work items. A work item is about products and their systems, and its criteria can refer to requirements. Systems and requirements are in the knowledge base of the product. Each pull belongs to one repository and has one head at a time. Reviews ask about work items, plans, and heads, and each review gets a verdict. Checks run on heads and on the commits that a merge tests. A merge brings a head into the target branch. The boxes of repositories, pulls, heads, checks, and merges have dashed lines, because they come from the forge through an integration.](./model.d2)
+![Projects have products, work items, repositories, and integrations. A work item can have a plan and can wait for a question, which gets an answer. Work items connect to any number of pulls, and pulls to any number of work items. Each integration lists its repositories, and refers to one installation of a forge connection. A work item is about products and their systems, and its criteria can refer to requirements. Systems and requirements are in the knowledge base of the product. Each pull belongs to one repository and has one head at a time. Reviews ask about work items, plans, and heads, and each review gets a verdict. Checks run on a commit of a repository. A merge brings a head into the target branch. The boxes of repositories, pulls, heads, checks, and merges have dashed lines, because they come from the forge through an integration.](./model.d2)
 
 Dashed boxes come from the forge, through an [integration](../project-management/integrations.md). The [knowledge base](../project-management/products.md#knowledge-bases) consists of files in a repository.
 
@@ -85,11 +85,11 @@ Planned [workflows](workflows/index.md) take the work from step to step. At any 
 | [External records](../project-management/integrations.md#external-records) | What stands for it in outside systems |
 | History | Each change, with who made it, when, and why |
 | Revision | A number that goes up with each change, also with one to a part, such as a new head or a pause |
-| Comments | What people and agents said about it |
+| Comments | What people and agents said about it. Each has its text, the account that wrote it, its times, who edited it, a mark if somebody deleted it, and its external record |
 
 **A comment never decides anything.** Answers, verdicts, and verifications do that, and each is a record of its own. A program then never has to guess whether a friendly comment was an approval.
 
-afakt fills in the author from its own records. It doesn't believe what an agent writes about itself.
+afakt fills in the author from its own records. It doesn't believe what an agent writes about itself. For what comes from outside, the author is the [outside account](../project-management/integrations.md#parts-of-an-integration), because afakt has no records of people before they sign in.
 
 ## Who keeps the record
 

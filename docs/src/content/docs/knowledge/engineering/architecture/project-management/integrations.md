@@ -26,11 +26,21 @@ The model allows that, and afakt starts with GitHub alone. Except for these poin
 
 | Part | Meaning | Number |
 | --- | --- | --- |
-| Outside system | Its kind and its address | 1 |
-| Scope | What it covers there, such as an organization, a repository, or a team | 1 or more |
-| Credentials | The [secrets](../secrets/index.md) for calls, and for checking events | Any |
-| Accounts | Which outside account belongs to which person | Any |
+| Outside system | Its kind and its address. For a forge, both come from one installation | 1 |
+| Scope | What it covers there, such as a repository or a team. On a forge, that's at first only the repositories that the operator added. A whole organization could include one of another project | Any |
+| Credentials | The [secrets](../secrets/index.md) for calls, and for checking events. For a forge, the connection has them | Any |
+| Accounts | The outside accounts that wrote something there, each with the forge's number for it and its name. A setting says which ones are the operator's. Once people sign in, afakt can link an account to a person | Any |
 | Synced records | A row for each kind of record, as in the next section | 1 or more |
+| Removed | A mark with the time when somebody [removed it](#open-questions) | 0 or 1 |
+
+One GitHub App can cover the repositories of all projects, so it isn't part of an integration. The server keeps these records for it:
+
+| Record | Parts |
+| --- | --- |
+| Forge connection | The forge's kind and address, the App's ID and key, and the [webhook secret](../github-webhooks/index.md#app-and-secret). The connection refers to a secret of the type [`github-app`](../../../rfcs/0009-credential-brokering/rules.md#secret-types), which has the ID and the key. That way, afakt stores each only once |
+| Installation | Its connection, its ID on the forge, the account that it's for, and its budget of calls, because GitHub [counts them for each installation](../../../../../../constraints/github-call-limit.yaml) |
+
+afakt starts with one connection. The integration refers to one installation, so a project with repositories in two accounts has two integrations.
 
 ## What afakt syncs
 
@@ -59,7 +69,7 @@ An **external record** is what stands for a record of afakt in an outside system
 | Integration | Which outside system it's in |
 | External ID and address | Where to find it there |
 | Versions | The last version that afakt has seen on each side |
-| Gone | Whether somebody deleted it there |
+| Gone | Whether somebody deleted it there, or removed the integration |
 
 A record has at most one external record in each integration, and none of them stands for two records. They can come and go. When both sides change at once, afakt keeps the change from the side with the last word. The [source](../work-management/index.md#parts-of-every-record) of a record never changes, even after somebody deletes the original.
 
@@ -101,6 +111,6 @@ The [faults](../work-management/faults.md#integration-service) of an integration
 
 ## Open questions
 
-1. **Can two projects share an integration?** The proposal is no, because every part belongs to one project.
-2. **What if somebody removes an integration?** The proposal is that the records remain in afakt, without an external record.
+1. **Can two projects share an integration?** The proposal is no, because every part belongs to one project. Their integrations can refer to the same installation.
+2. **What if somebody removes an integration?** The proposal is that the row stays and gets the mark `removed`, so a repository always has an integration. afakt marks its external records as gone. Pulls keep their last state, and their workflows end.
 3. **Is chat an integration too?** A question could go there, and the answer could come back as an event.

@@ -67,11 +67,11 @@ It holds these:
 
 With a [grant](../../engineering/architecture/secrets/access.md#grants), the secrets service hands each value to the receiver or the port (proposed). A rotation [deletes the version before](../../engineering/architecture/secrets/rotation.md#versions). The receiver accepts the old webhook secret for a day, so it keeps that value in memory. A restart ends the overlap sooner (proposed).
 
-**A connection's record has the names of its secrets, and never their values.** Its address and App ID never change, and it refuses a secret with another App ID. Otherwise one edit would send a signed statement to another host. The adapter uses HTTPS only, and it doesn't send a credential along with a redirect, because the redirect could lead to a host other than the forge that the operator put into the connection's record.
+**A connection's record has the names of its secrets, and never their values.** Its address never changes, and each new version of the App's secret keeps the App's ID. Otherwise one edit would send a signed statement to another host. The adapter uses HTTPS only, and it doesn't send a credential along with a redirect, because the redirect could lead to a host other than the forge that the operator put into the connection's record.
 
 **A workload's spec can refer to the App's secret too.** [Credential brokering](../0009-credential-brokering/signing.md#gitpush) uses the type `github-app` for a push. The key stays outside the workload, and each entry says which repository it covers.
 
-**A token of the port never leaves the server.** Brokering requests its own for a workload, only for the repositories of an entry. Reads get less: the port requests a token with read permissions only, and Write requests its own when it comes.
+**A token of the port never leaves the server.** Brokering requests its own for a workload, only for the repositories of an entry. Reads get less: the port requests a token with read permissions only. Opening a pull request is the first write, the [`OpenPull` step of a build](../../engineering/architecture/work-management/workflows/build/activities.md#activities). Its token can write contents and pull requests, for that one repository (proposed).
 
 ## Errors
 

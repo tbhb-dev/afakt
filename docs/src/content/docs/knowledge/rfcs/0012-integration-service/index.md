@@ -50,7 +50,7 @@ The records that say where to call, and with what, come from the model of [proje
 
 | Record | What it has | Who it belongs to |
 | --- | --- | --- |
-| Forge connection | The kind and address of the forge, the GitHub App's ID, and the names of the secrets with its key and its webhook secret | The server |
+| Forge connection | The kind and address of the forge, and the names of two secrets: one with the GitHub App's ID and key, and one for its webhooks | The server |
 | Installation | The installation's ID, its account, and its limits for calls | A forge connection |
 | Integration | One installation, and a list of repositories | A project |
 

@@ -28,17 +28,18 @@ The first goal is that afakt follows a pull request on GitHub. Its record change
 | 4 | Read of pulls and checks | 3, and the tables of pulls and checks | With the stand-in, the records show a pushed commit and a finished check |
 | 5 | Comparison, for pulls | 4 | The test drops each event, also those of a pull that opens and merges between two comparisons, and the records still match within 15 minutes |
 | 6 | Queue entries, merges, and required checks | 5 | A pull that merges through a queue has its tested commit, and the branch has its required checks |
+| 7 | Opening a pull request: find one by its source branch, or open one | 1, and `github-app` from [RFC-0010](../0010-secret-types/index.md) | With the stand-in, a try without a clear answer never opens a second pull request |
 
 Each one also adds the fault pages for its code, and points the alarms to them.
 
 The receiver reads its secret from a file at first. A later pull request replaces that setting with a `github-webhook-secret` from the store, on top of the secret types of [RFC-0010](../0010-secret-types/index.md), before [the way in from the internet](../../engineering/architecture/github-webhooks/index.md#the-way-in-from-the-internet) opens.
 
-Pull requests 1 and 2 don't need the model's tables, which lets them start right away. Each one is small enough for one review.
+Pull requests 1, 2, and 7 don't need the model's tables, which lets them start right away. The first build through afakt needs 7, so it can follow 1 directly. Each one is small enough for one review.
 
 ## Later
 
 - **Write,** which needs change events from the outbox.
-- **Reviews, comments, and issues.**
+- **Reviews, comments, and issues.** A design of request management still has to say what an issue from a stranger becomes in afakt. Sync doesn't turn one into a work item by default (proposed).
 - **Version history of project and work records,** a design of its own. A read then has to hand over the full text of a description at each change, and not only that it changed (proposed).
 - **Conditional requests.** GitHub doesn't count an answer that says nothing changed, which makes comparisons cheaper.
 - **A second forge,** which needs only another adapter.
