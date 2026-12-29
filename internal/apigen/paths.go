@@ -16,7 +16,8 @@ const audit = "x-afakt-audit"
 // paths returns the paths of the folder's paths/*.json files. Each file is OpenAPI's Paths Object, and refers to the
 // folder's types as components. A folder without such files has no paths. A reference with no target, an operation
 // without an operationId or a whole audit section, a path or an operationId that's there twice, and an answer without
-// a type are errors, which name the file and the operation.
+// a type are errors, which name the file and the operation. A 204 is the empty answer: it has a description and no
+// content member, not even an empty one.
 func paths(api fs.FS, folder string, types map[string]any) (map[string]any, error) {
 	files, err := fs.Glob(api, folder+"/paths/*.json")
 	if err != nil {
@@ -122,7 +123,8 @@ func audited(section any) string {
 	return ""
 }
 
-// answered checks that each answer has a description and a body, and each body a named type.
+// answered checks that each answer has a description, and either is a 204 without a body or has a body, and each
+// body a named type.
 func answered(responses any) string {
 	answers, _ := responses.(map[string]any)
 	if len(answers) == 0 {
@@ -135,18 +137,37 @@ func answered(responses any) string {
 			return "answer " + status + " has no description"
 		}
 
-		content, _ := answer["content"].(map[string]any)
-		if len(content) == 0 {
-			return "answer " + status + " has no type"
+		member, there := answer["content"]
+		if status == "204" {
+			if there {
+				return "answer 204 has a body"
+			}
+
+			continue
 		}
 
-		for _, media := range slices.Sorted(maps.Keys(content)) {
-			body, _ := content[media].(map[string]any)
-			schema, _ := body["schema"].(map[string]any)
+		wrong := typed(status, member)
+		if wrong != "" {
+			return wrong
+		}
+	}
 
-			if schema["$ref"] == nil {
-				return "answer " + status + " has no type for " + media
-			}
+	return ""
+}
+
+// typed checks that an answer has a body, and each of its media types a named type.
+func typed(status string, member any) string {
+	content, _ := member.(map[string]any)
+	if len(content) == 0 {
+		return "answer " + status + " has no type"
+	}
+
+	for _, media := range slices.Sorted(maps.Keys(content)) {
+		body, _ := content[media].(map[string]any)
+		schema, _ := body["schema"].(map[string]any)
+
+		if schema["$ref"] == nil {
+			return "answer " + status + " has no type for " + media
 		}
 	}
 
