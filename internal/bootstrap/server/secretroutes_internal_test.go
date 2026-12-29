@@ -25,9 +25,7 @@ import (
 
 const routeValue = "made-up-value-5e02"
 
-// caller sends a body to a method and a path over one network and address, and returns
-// the status and the answer.
-func caller(t *testing.T, network, address string) func(target, sent string) (int, string) {
+func clientTransport(t *testing.T, network, address string) *http.Transport {
 	t.Helper()
 
 	var (
@@ -44,6 +42,16 @@ func caller(t *testing.T, network, address string) func(target, sent string) (in
 		return dialer.DialContext(ctx, network, address)
 	}
 	t.Cleanup(transport.CloseIdleConnections)
+
+	return &transport
+}
+
+// caller sends a body to a method and a path over one network and address, and returns
+// the status and the answer.
+func caller(t *testing.T, network, address string) func(target, sent string) (int, string) {
+	t.Helper()
+
+	transport := clientTransport(t, network, address)
 
 	return func(target, sent string) (int, string) {
 		t.Helper()

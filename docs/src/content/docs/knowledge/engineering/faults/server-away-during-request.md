@@ -56,7 +56,7 @@ Severity is 4, because people lose that work. A server with the built-in Tempora
 
 ## Prevention
 
-After a `SIGHUP`, the server [stops only when no request is open](../../../manual/reference/commands/afakt/afakt-server-start.1.md#description), so it doesn't cut off an answer. New requests still fail until a server runs again.
+After a `SIGHUP`, the server [waits for the last API or model request that it counts](../../../manual/reference/commands/afakt/afakt-server-start.1.md#description), so it doesn't cut off a model answer. New requests still fail until a server runs again.
 
 ## Detection
 
