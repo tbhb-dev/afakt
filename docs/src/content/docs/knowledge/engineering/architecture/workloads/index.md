@@ -34,7 +34,8 @@ In the sidebar, a ring marks each design page that's in progress or a draft.
 
 | Page | Covers |
 | --- | --- |
-| [Workload model](model.md) | The specification of a workload, and how its containers, volumes, and network fit together in one virtual machine. Defines the terms that the other workload pages use. |
+| [Workload model](model.md) | How the containers of a workload share one virtual machine and its network. Also covers the types and the status of a workload. Defines the terms that the other workload pages use. |
+| [Workload spec](spec/index.md) | The document that says what one workload runs. Has an example and a list of the pages about the fields, rules, templates, volumes, and resources. |
 | [Workload lifecycle](lifecycle.md) | The states of a workload, the commands and events that move it between them, how the end of the command stops the virtual machine, how the lease ends a workload, how suspending stores its files, and what each step keeps or drops. |
 | [Workload scheduling](scheduling.md) | How a workload gets its worker. Covers the needs in a spec, the list of workers, the waiting list, the choice, the reservation and its claim, the end of a start, failures, and a comparison with Kubernetes. |
 | [What workloads offer to launchers](launchers.md) | The operations for code that runs workloads for a purpose of its own, such as the agents layer. Covers starting and waiting from a workflow, content outside workflows, holds, and exclusive use. |

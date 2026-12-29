@@ -6,6 +6,7 @@ import { readFileSync, readdirSync } from "node:fs"
 import { renderPlan } from "@afakt/starlight-d2"
 import { light, dark } from "@afakt/tokens/values"
 import { parse } from "parse5"
+import { fixtureSite } from "./diagram-fixture.mjs"
 
 const palettes = { light, dark }
 const hash = values => renderPlan("v1", "a -> b", [], values).hash
@@ -57,3 +58,44 @@ const pages = readdirSync(root, { recursive: true }).filter(path => path.endsWit
 for (const path of pages) check(parse(readFileSync(root + "/" + path, "utf8")))
 assert.ok(labels.length > 0, "The site renders D2 diagrams")
 for (const label of labels) assert.ok((label ?? "").trim(), "Every diagram has alt text")
+
+// A box with a link, on a site with only these pages. A link is relative to the file that holds its diagram.
+const site = await fixtureSite({
+  "flows/page.md": "```d2\nfault: Stopped {link: ../faults/stopped.md}\n```\n\n![Shared](../shared/deep/flow.d2)\n\n```d2\na -> b\n```\n",
+  "faults/stopped.md": "---\ntitle: Installation unreadable\n---\n",
+  "shared/deep/flow.d2": 'web: Web {link: "https://example.com/?a=1&b=2"}\nup: {link: ../../faults/stopped.md}\n',
+  "flows/gone.md": "```d2\nx: {link: ../faults/gone.md}\n```\n",
+  "flows/folder.md": "```d2\nx: {link: ../faults}\n```\n",
+  "flows/edge.md": "```d2\na -> b: go {link: ../faults/stopped.md}\n```\n",
+})
+const rendered = await site.render("flows/page.md")
+const anchors = [...rendered.matchAll(/<a href="([^"]*)" aria-label="([^"]*)"/g)].map(([, href, name]) => [href, name])
+assert.deepEqual(anchors, [
+  ["/faults/stopped/", "Stopped: Installation unreadable"],
+  ["https://example.com/?a=1&amp;b=2", "Web: https://example.com/?a=1&amp;b=2"],
+  ["/faults/stopped/", "up: Installation unreadable"],
+])
+assert.equal(rendered.split("data-d2-links").length, 3)
+// A diagram without a link has nothing around or beside its picture.
+assert.match(rendered, /<p><span data-d2>(<img [^>]*>){4}<\/span><\/p>/)
+await assert.rejects(site.render("flows/gone.md"), /flows\/gone\.md:1 link "\.\.\/faults\/gone\.md": there's no file/)
+await assert.rejects(site.render("flows/folder.md"), /link "\.\.\/faults": the site has no page/)
+await assert.rejects(site.render("flows/edge.md"), /only a box can have a link/)
+
+// Each shape's link has the shape's place and size. A curve's control points can reach a little past it.
+const shapes = ["rectangle", "page", "parallelogram", "document", "cylinder", "queue", "package", "step", "callout",
+  "stored-data", "person", "c4-person", "diamond", "oval", "hexagon", "cloud", "class", "sql-table", "code"]
+const all = await fixtureSite({
+  "page.md": "```d2\n" + shapes.map(shape => `a-${shape}: {shape: ${shape}; width: 200; height: 200; link: "#${shape}"}`).join("\n") + "\n```\n",
+})
+const code = await all.render("page.md")
+const svg = readFileSync(all.at("") + "/" + code.match(/&quot;src&quot;:&quot;(.*?-light\.svg)/)[1], "utf8")
+const [, width, height] = svg.match(/viewBox="0 0 (\d+) (\d+)"/).map(Number)
+const boxes = [...code.matchAll(/<a href="#([^"]*)"[^>]*left:([\d.]+)%;top:([\d.]+)%;width:([\d.]+)%;height:([\d.]+)%/g)]
+assert.deepEqual(boxes.map(box => box[1]), shapes)
+let edge = 0
+for (const [, shape, left, , w, h] of boxes) {
+  assert.ok(Math.abs(w * width / 100 - 200) < 10 && Math.abs(h * height / 100 - 200) < 10, shape + " has its size")
+  assert.ok(left * width / 100 >= edge, shape + " is beside the one before it")
+  edge = left * width / 100 + w * width / 100
+}

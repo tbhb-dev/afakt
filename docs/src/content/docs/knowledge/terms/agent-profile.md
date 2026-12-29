@@ -2,7 +2,7 @@
 type: Term
 title: agent profile
 x-afakt-id: 01majw4zw3fzp9dwm2sbqag24k
-description: The defaults and limits for an agent's launches, including its harness, models, user, and network rules.
+description: The defaults and limits for an agent, including its harness, models, user, and network rules.
 x-afakt-term-status: approved
 tags: [agents]
 generated:

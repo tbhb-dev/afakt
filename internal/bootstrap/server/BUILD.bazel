@@ -58,7 +58,6 @@ go_test(
     name = "server_test",
     srcs = [
         "agy_internal_test.go",
-        "agysignin_internal_test.go",
         "content_internal_test.go",
         "handover_internal_test.go",
         "imagepulls_internal_test.go",

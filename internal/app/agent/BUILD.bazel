@@ -9,6 +9,7 @@ repo_files()
 go_library(
     name = "agent",
     srcs = [
+        "agy.go",
         "claude.go",
         "codex.go",
         "launch.go",
@@ -29,6 +30,7 @@ go_library(
 go_test(
     name = "agent_test",
     srcs = [
+        "agy_test.go",
         "codex_test.go",
         "launch_test.go",
         "repositories_test.go",
