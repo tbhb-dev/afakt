@@ -261,6 +261,8 @@ func TestPooledStart(t *testing.T) {
 
 		if directURL == "" {
 			checkNoGateway(t, cfg.Folders.Link)
+		} else {
+			checkReport(t, cfg.Folders.Link, reportBody, 200, "{}")
 		}
 
 		checkRefused(t, cfg)

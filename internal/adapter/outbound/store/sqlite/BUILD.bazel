@@ -46,6 +46,7 @@ go_library(
         "//internal/driver/folders",
         "//internal/support/atomicfile",
         "//vendor/modernc.org/sqlite",
+        "//vendor/modernc.org/sqlite/lib",
     ],
 )
 

@@ -302,8 +302,14 @@ func checkReports(t *testing.T, link string, database *sql.DB) {
 
 	requireOK(t, database.QueryRowContext(t.Context(), noWorkers).Scan(new(int)))
 	checkReport(t, link, full, 200, "{}")
-	checkReport(t, link, strings.Replace(reportBody, "studio", "other", 1), 409, "name-in-use")
-	checkReport(t, link, strings.Replace(reportBody, "8GiB", "9GiB", 1), 200, "{}")
+
+	other := strings.NewReplacer("000001", "000002", "studio", "other").Replace(reportBody)
+	checkReport(t, link, other, 200, "{}")
+
+	next := strings.Replace(reportBody, `"sequence":1`, `"sequence":2`, 1)
+	checkReport(t, link, strings.Replace(next, "studio", "other", 1), 409, "name-in-use")
+	checkReport(t, link, strings.Replace(next, "8GiB", "9GiB", 1), 200, "{}")
+	checkReport(t, link, strings.Replace(reportBody, "studio", "other", 1), 200, "{}")
 
 	const saved = "SELECT 1 FROM workers WHERE name='studio' AND capacity_memory_bytes=9663676416"
 	requireOK(t, database.QueryRowContext(t.Context(), saved).Scan(new(int)))
