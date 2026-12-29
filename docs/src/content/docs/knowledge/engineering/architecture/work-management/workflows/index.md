@@ -167,7 +167,7 @@ What a lost workload leaves behind isn't settled, and nobody has tested it. With
 | Somebody stops an agent | The call returns `cancelled`. The agent has no launch then until somebody gives it work again. The server has paused the work behind it, and the workflow gives it work only after the end of that pause. This doesn't count as a failure |
 | The operator stops everything | Each agent stops, also with `cancelled`. The workflows stay and start nothing until the operator ends safe mode and says what stays paused |
 | Its starter cancels it, because the item is `dropped` or the pull is over | It passes that on to its agent and waits until that has stopped. Then it writes what it knows, and ends |
-| It fails | [Its agent goes on](../../../../rfcs/0005-workload-placement/launches.md#a-failed-calling-workflow) and finishes its launch. The next wake starts the workflow again, and `MayStart` holds back the next launch until that one has ended |
+| It fails | [Its agent goes on](../../agents/execution.md#a-failed-calling-workflow) and finishes its launch. The next wake starts the workflow again, and `MayStart` holds back the next launch until that one has ended |
 
 **Nobody cancels a work item, goal, pull, or question workflow by hand.** The next wake would start it again. Whoever wants the work to stop pauses or drops the record.
 
@@ -217,9 +217,9 @@ An earlier design of this factory had more workflows. They read GitHub before ea
 | `release` | The workflow of [release management](../../release-management/index.md), in a later design |
 | `incident` | The workflow of [incident management](../../incident-management/index.md), in a later design |
 | `improvement` | The workflow of [problem management](../../problem-management/index.md), in a later design. The [limits for improvements](../origins.md#limits-for-improvements) are part of the work model |
-| `run` | The agent dispatcher, the workload dispatcher, and the workload runner of [RFC 0005](../../../../rfcs/0005-workload-placement/index.md) |
+| `run` | The agent dispatcher, the workload dispatcher, and the workload runner of [workload scheduling](../../workloads/scheduling.md) |
 | `account` | Also the agent dispatcher, which checks the model account before a launch |
-| `host` | The list of workers in RFC 0005, which has their reports and conditions |
+| `host` | The list of workers in workload scheduling, which has their reports and conditions |
 | `ci` | Waits for a design of builds and checks. Until then, the forge runs the [checks](../reviews.md#checks) |
 | Build of a workspace | The design of [workspaces](../../workspaces/contents.md#workspace-images), which has the builds of their images |
 | Execution of changes to resources | The [attempts](../../change-management/changes.md#attempts) of change management |
@@ -255,6 +255,6 @@ These pages also need something from the design of agents:
 
 ## Open questions
 
-1. **Should a new run of a workflow use the result of a launch that the failed run had started?** RFC 0005 says no [for the first version](../../../../rfcs/0005-workload-placement/launches.md#a-failed-calling-workflow). The new run waits for the end of that launch, and then gives the same agent the work again. The agent still has its workspace, and people can read the first result. If this happens often, using that result would save the second launch.
+1. **Should a new run of a workflow use the result of a launch that the failed run had started?** [Agent execution](../../agents/execution.md#a-failed-calling-workflow) says no for the first version. The new run waits for the end of that launch, and then gives the same agent the work again. The agent still has its workspace, and people can read the first result. If this happens often, using that result would save the second launch.
 2. **Does a review wait for the checks?** The proposal is yes. An agent then never judges a head that a program would refuse, but each pull takes longer by the time of its checks.
 3. **Does somebody else write an item or a plan after two refusals?** The proposal is no, unlike for a maker. These texts are short, and the next refusal leads to a question anyway.

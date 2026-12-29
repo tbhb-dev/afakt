@@ -62,11 +62,13 @@ A pull without a work item takes the same way. Its reviewer compares it only wit
 | `fixing` | A merge failed for a reason outside the pull | `approved` | Works out the conditions again, and switches automatic merging on. While the verdict still counts, there's no other review |
 | `fixing` | The build ended as [`too-big`](build.md#results) | `asking` | Shows the operator the measured size, and asks what to do |
 | Any | Somebody pushed a new head | `checking` | Takes back afakt's check. The old review ends as outdated |
-| Any | The pull needs a fix for the third time, or an agent's question holds it up | `asking` | In the first case, asks the operator, with a recommendation |
+| Any | The pull needs a fix for the third time, or a question from its maker holds it up | `asking` | In the first case, asks the operator, with a recommendation |
 | `asking` | An answer is there | `fixing` | Starts a `fix` with the question and the answer among its inputs. The count of fixes starts again |
 | Any | The pull merges or closes on the forge | `merged` or `closed` | Cancels the review or the fix that runs, and ends |
 
 If a person wrote the pull, the workflow doesn't start a `fix`. It waits for them, and they can hand the pull over to an agent. The first `fix` then creates the pull's maker.
+
+**A reviewer's [question](question.md) doesn't start a `fix`,** because only a finding says what to change. Until somebody answers, afakt's check holds the merge back.
 
 ## Merges by the forge
 
@@ -80,6 +82,7 @@ afakt doesn't pick the moment of a merge. Each pull gets the forge's own [automa
 | --- | --- |
 | The newest verdict is `approved`, for this head and the current items and plan, and no finding that blocks is open | `failed` after `changes-requested`, and otherwise `running` |
 | Each blocker is `merged` or `closed` | `running` |
+| No question from a reviewer of the pull is open | `running` |
 | No pause covers the pull, and afakt isn't in safe mode | `running` |
 | The operator has said yes to the [risk](../origins.md#risk-of-an-improvement) of this head, if an improvement needs that | `running` |
 | The target branch passes its checks, or this pull [repairs it](../reviews.md#checks) | `running` |
