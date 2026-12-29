@@ -8,7 +8,7 @@ tags: [agents]
 generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-24T08:13:19Z"
-updated: "2026-12-24"
+updated: "2026-12-29"
 ---
 
-It can also specify accounts, MCP servers, skills, sandbox settings, and instructions. In afakt's plan, a launch may narrow it but never widen it. The plan also lets a workload have a profile, whose defaults then apply to its commands. That isn't an [LLM profile](llm-profile.md), which pairs a model provider with a secret. afakt doesn't read agent profiles today. The [workload model](../engineering/architecture/workloads/model.md) has the details.
+It can also specify accounts, MCP servers, skills, sandbox settings, and instructions. In afakt's plan, a caller may narrow it for an agent but never widen it. The plan also lets a workload have a profile, whose defaults then apply to its commands. That isn't an [LLM profile](llm-profile.md), which pairs a model provider with a secret. afakt doesn't read agent profiles today. The [workload model](../engineering/architecture/workloads/model.md) has the details.

@@ -23,7 +23,7 @@ review: Review
 criterion: Criterion
 goal: Goal
 
-launch: Agent launch {
+agent: Agent {
   plan: Plan
   research: Research
   build: Build
@@ -46,13 +46,13 @@ items: Work items
 validation: Validation
 question: Question
 
-item -> launch.plan -> version
-item -> launch.research -> report
-item -> launch.build -> head
-pull -> launch.fix -> head
-launch.fix -> answers
-review -> launch.review -> verdict
-criterion -> launch.verify -> verification
-goal -> launch.write -> items
-goal -> launch.validate -> validation
-launch -> question: any of them can ask
+item -> agent.plan -> version
+item -> agent.research -> report
+item -> agent.build -> head
+pull -> agent.fix -> head
+agent.fix -> answers
+review -> agent.review -> verdict
+criterion -> agent.verify -> verification
+goal -> agent.write -> items
+goal -> agent.validate -> validation
+agent -> question: any kind can ask

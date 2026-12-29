@@ -185,7 +185,7 @@ func TestWorkerStop(t *testing.T) {
 			Namespace: "ns",
 			Slot:      &probe,
 			Harness: &activities.AgentHarness{
-				Worker: testWorker, Run: untilCanceled, View: nil, Log: nil, Beat: 0,
+				Worker: testWorker, Run: untilCanceled, Beat: 0,
 			},
 			Log: slog.New(slog.NewTextHandler(&later, nil)),
 		}

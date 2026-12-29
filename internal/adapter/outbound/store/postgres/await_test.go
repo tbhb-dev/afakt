@@ -7,7 +7,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"log/slog"
 	"os"
 	"strings"
 	"testing"
@@ -16,6 +15,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/postgres"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/records"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/storetest"
+	"go.tbhb.dev/afakt/internal/domain/ownership"
 )
 
 // Short waits are meant to run out, and long ones never should. The workers
@@ -228,24 +228,16 @@ func TestServerLockThroughPgBouncer(t *testing.T) {
 	direct := emptySchema(t)
 	pooler := pooled(t, direct)
 
+	named := postgres.Direct{DirectURL: pooler, URL: nowhere, PasswordFile: ""}
+	only := postgres.Direct{DirectURL: "", URL: pooler, PasswordFile: ""}
+
 	// A pooler can hand a second start the connection of the first.
 	for range 2 {
-		_, err := lockServer(t.Context(), pooler)
-		if err == nil || !strings.Contains(err.Error(), "without a pooler") {
-			t.Errorf("a direct address with a pooler: %v", err)
-		}
-
-		var logged strings.Builder
-
-		only := postgres.Direct{
-			DirectURL: "", URL: pooler, PasswordFile: "",
-			Log: slog.New(slog.NewTextHandler(&logged, nil)),
-		}
-
-		lock, _, err := only.Acquire(t.Context())
-		if lock != nil || err != nil ||
-			!strings.Contains(logged.String(), "set AFAKT_POSTGRES_DIRECT_URL") {
-			t.Errorf("only a pooler: %v, %v, log %s", lock, err, &logged)
+		for _, start := range []postgres.Direct{named, only} {
+			lock, _, err := start.Acquire(t.Context())
+			if lock != nil || !errors.Is(err, ownership.ErrPooled) {
+				t.Errorf("%+v through a pooler: %v, %v", start, lock, err)
+			}
 		}
 	}
 
@@ -277,5 +269,17 @@ func checkUnlocked(t *testing.T, database *sql.DB) {
 	err := database.QueryRowContext(t.Context(), count).Scan(&locks)
 	if err != nil || locks != 0 {
 		t.Fatalf("got %d advisory locks, %v: want none", locks, err)
+	}
+}
+
+// A database that refuses the connection fails the lock with the settings that name it.
+func TestDirectUnreachable(t *testing.T) {
+	t.Parallel()
+
+	direct := postgres.Direct{DirectURL: "", URL: "postgres://127.0.0.1:1/db", PasswordFile: ""}
+
+	lock, _, err := direct.Acquire(t.Context())
+	if lock != nil || err == nil || !strings.Contains(err.Error(), "AFAKT_POSTGRES_URL") {
+		t.Errorf("a database that refuses: %v, %v", lock, err)
 	}
 }

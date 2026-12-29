@@ -48,7 +48,7 @@ Each kind of start has one starter, as in [work management](../../work-managemen
 
 ### Who opens a release
 
-Only the work service opens a release, and writes the record and the version in one transaction. If the [release workflow](release.md#a-failed-build) drops one and the next has to follow, it calls the same function. That happens at the times in the [setting of the product](../releases.md#start). A person can request a release, and so can an agent whose kind of work [has the right](../../work-management/launches.md#rights-of-each-kind).
+Only the work service opens a release, and writes the record and the version in one transaction. If the [release workflow](release.md#a-failed-build) drops one and the next has to follow, it calls the same function. That happens at the times in the [setting of the product](../releases.md#start). A person can request a release, and so can an agent whose kind of work [has the right](../../work-management/agents.md#rights-of-each-kind).
 
 - **Only one release of a line is without artifacts at a time.** The next one can open once this one has its artifacts or is `dropped`. Whatever has merged by then goes into it. That's how two or more pulls get into one release.
 - **A request for something that a release already contains** returns that release, and opens nothing.
@@ -117,7 +117,7 @@ Only one kind of work needs an agent that these workflows start themselves. The 
 - **A workflow never creates a launch.** It calls `CreateAgent`, writes the agent's ID to the release, and then calls `Wait`, as [work management](../../work-management/workflows/index.md#agents-and-their-launches) does.
 - **In the first build, an agent has one launch,** and its answer is the result. That's enough for both kinds. Until `Send` exists, each `notes` gets a new agent. That one finds the last version and all findings in the records.
 - **[`MayStart`](../../work-management/workflows/index.md#before-each-launch) comes before each launch,** and also before a review and a build.
-- **No agent builds, signs, publishes, or withdraws anything itself.** It can only request a release or a withdrawal. Programs do the work, and no launch gets a credential for it.
+- **No agent builds, signs, publishes, or withdraws anything itself.** It can only request a release or a withdrawal. Programs do the work, and no agent gets a credential for it.
 
 ## Pauses, stops, and cancellation
 

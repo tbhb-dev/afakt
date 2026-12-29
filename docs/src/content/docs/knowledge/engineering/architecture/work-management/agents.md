@@ -1,7 +1,7 @@
 ---
 type: Architecture
-title: Launches and the work model
-description: What an agent launch works on, and what it leaves. Covers the kinds of work, the link to the other records, and the effect of a pause.
+title: Agents and the work model
+description: What agents work on, and what they leave. Covers the kinds of work, the rights of each, the link between a launch and its record, and the effect of a pause.
 x-afakt-id: 01mayemnaef8bskjncsatjw2wn
 x-afakt-architecture-status: wip
 generated:
@@ -14,15 +14,17 @@ sidebar: {order: 6}
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Copyright Tony Burns -->
 
-# Launches and the work model
+# Agents and the work model
 
-An [agent launch](../../../terms/agent-launch.md) works on one record of this model, and leaves others. That record is its **subject**. Often, it isn't a work item but something else, such as a pull or a review.
+An [agent](../../../terms/agent.md) works on one record of this model at a time, and leaves others. That record is the **subject** of its work. Often, it isn't a work item but something else, such as a pull or a review.
+
+A caller creates the agent. Each [launch](../../../terms/agent-launch.md) is one run, and has a subject of its own. For example, the agent that built a pull from a work item gets another launch to fix that pull. [Agents and their launches](workflows/index.md#agents-and-their-launches) says when afakt creates an agent, and when an earlier one gets more work.
 
 This page is a proposal, except for the [settled points](index.md#settled-points).
 
 ## Kinds of work
 
-![Each kind of work, with its subject on the left and its result on the right. Launches for a work item leave a version of the plan or a report, and builds leave a head. The fix of a pull is a new head or an answer to the findings. A review gets its verdict, and a criterion its verification. For a goal, the results are work items or a validation. Questions can come from every kind.](./launches.d2)
+![Each kind of work, with its subject on the left and its result on the right. In the middle are the agents, by kind of work. Their work on an item leaves a version of the plan, a report, or a head. The fix of a pull is a new head or an answer to the findings. A review gets its verdict, and a criterion its verification. For a goal, the results are work items or a validation. Questions can come from every kind.](./agents.d2)
 
 | Kind | Subject | Result |
 | --- | --- | --- |
@@ -35,7 +37,7 @@ This page is a proposal, except for the [settled points](index.md#settled-points
 | `verify` | A [criterion](work-items.md#criteria), one of the verifications that a requirement expects, or the [end condition](../incident-management/incidents.md#end-condition) of an incident | A [verification](requirements.md#verifications) |
 | `validate` | A goal | A [validation](requirements.md#validations). If a person has to sign the goal off, a recommendation for them |
 
-Work outside the code has more kinds, for [incidents](../incident-management/response.md#launches), [problems](../problem-management/causes.md#launches), [changes](../change-management/index.md#launches), and [releases](../release-management/publishing.md#launches).
+Work outside the code has more kinds, for [incidents](../incident-management/response.md#work-for-agents), [problems](../problem-management/causes.md#work-for-agents), [changes](../change-management/index.md#work-for-agents), and [releases](../release-management/publishing.md#work-for-agents).
 
 A [question](questions.md) or a comment can come from every kind, and so can a new work item.
 
@@ -43,11 +45,13 @@ After a review of a work item or a plan asked for changes, `write` and `plan` ca
 
 Sometimes a check or a merge fails for a reason outside the pull. The result of the `fix` is then that reason, and afakt repeats the check or the merge.
 
-Some launches end without a result. Then the subject shows the failure. It still needs the work. Stopping a launch also [pauses](waiting.md#pauses) the work behind it.
+Some launches end without a result. Then the subject shows the failure. It still needs the work. Stopping an agent also [pauses](waiting.md#pauses) the work behind it.
 
 ## Rights of each kind
 
-**Whatever isn't in this table, the server refuses** (proposed). An agent gets its rights when afakt creates it for a launch, and they follow from the kind of work. Every kind can ask questions and propose work items, and leave comments on its subject.
+**Whatever isn't in this table, the server refuses** (proposed). afakt fixes an agent's rights when it creates the agent, and they follow from the kind of work that it's for. They [never widen](../agents/identity.md#rights-fixed-at-creation) after that. Every kind can ask questions and propose work items, and leave comments on its subject.
+
+**A later launch of the agent has the same rights.** It can have another kind of work only if those rights are enough for it, as with `build` and `fix`. For anything else, afakt creates [another agent](workflows/index.md#who-gets-the-work).
 
 | Kind | Besides its own result |
 | --- | --- |
@@ -63,22 +67,22 @@ Some launches end without a result. Then the subject shows the failure. It still
 
 ## Parts of the link
 
-The execution layer doesn't know the subject. Work management keeps this link to each launch that it starts:
+The execution layer doesn't know the subject. When work management gives an agent work, it links the launch for that work to the record. Each launch has a link of its own:
 
 | Part | Meaning | Number |
 | --- | --- | --- |
 | Kind | One of the kinds of work | 1 |
-| Subject | The record that it works on | 0 or 1 |
-| Inputs | What it started from, each in one version, such as the item, the plan, and the findings of a verdict | Any |
+| Subject | The record that the agent works on in this launch | 0 or 1 |
+| Inputs | What the launch started from, each in one version, such as the item, the plan, and the findings of a verdict | Any |
 | Results | The records that it left | Any |
 
-afakt writes the results into the link itself. It doesn't believe what an agent says about them.
+The link doesn't repeat the agent, because each launch belongs to one. afakt writes the results into the link itself. It doesn't believe what an agent says about them.
 
-Somebody can also start an agent for no record at all, for example to look around in a repository. That launch has no subject.
+Somebody can also create an agent for no record at all, for example to look around in a repository. Its launch has no subject.
 
 ## The work items of a launch
 
-**They follow from the subject,** and the link doesn't repeat them. For a review of a head, they're the items of its pull. A bot's pull often has none, and its review still has a launch.
+**They follow from the subject,** and the link doesn't repeat them. For a review of a head, they're the items of its pull. A bot's pull often has none, and an agent can still review it.
 
 Each record shows the launches that made it or worked on it. A plan and a pull also show those of their reviews, and a work item shows those of everything that belongs to it.
 
@@ -88,7 +92,7 @@ When the subject changes while a launch runs, the launch can finish. A review th
 
 ## Sessions
 
-An [agent session](../../../terms/agent-session.md) has no subject, because one conversation can go on through two or more launches, each with a subject of its own. After the verdict `changes-requested`, the `fix` can continue the session of the `build`. A `review` never continues either one.
+An [agent session](../../../terms/agent-session.md) has no subject, because one conversation can go on through two or more launches, each with a subject of its own. After the verdict `changes-requested`, the `fix` can continue the session of the `build`, because the same agent does both. A `review` never continues either one, because it always has another agent.
 
 ## Open questions
 

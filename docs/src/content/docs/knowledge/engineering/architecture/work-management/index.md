@@ -1,9 +1,9 @@
 ---
 type: Index
 title: Work management
-description: The domain model for work items, plans, pulls, merges, reviews, questions, and launches, and the links between them. For people and agents who build afakt.
+description: The domain model for work items, plans, pulls, merges, reviews, and questions, the links between them, and what agents do with them. For people and agents who build afakt.
 status: draft
-updated: "2026-12-28"
+updated: "2026-12-29"
 tags: [afakt, work-management, architecture]
 sidebar: {label: Overview, order: 0}
 ---
@@ -15,7 +15,7 @@ sidebar: {label: Overview, order: 0}
 
 These pages define what afakt knows about work, from the intent to the code that delivers it. They describe a planned design without any code yet. The domain model comes first, and storage, routes, commands, and screens follow from it.
 
-The execution layer doesn't know this model. It runs [agent launches](../../../terms/agent-launch.md), whatever they're for, and work management calls the same API as everybody else.
+The execution layer doesn't know this model. It runs [agents](../../../terms/agent.md), whatever they work on, and work management calls the same API as everybody else to create them.
 
 ## The model in one picture
 
@@ -23,9 +23,9 @@ The execution layer doesn't know this model. It runs [agent launches](../../../t
 
 Dashed boxes come from the forge, through an [integration](../project-management/integrations.md). The [knowledge base](../project-management/products.md#knowledge-bases) consists of files in a repository.
 
-[Agent launches](launches.md) aren't in this picture, because a line would go from them to nearly every box. The next one has them in the middle, by kind of work. On the left is what a launch works on, and on the right is what it leaves.
+[Agents](agents.md) aren't in this picture, because a line would go from them to nearly every box. The next one has them in the middle, by kind of work. On the left is what an agent works on, and on the right is what it leaves.
 
-![Each kind of work, with its subject on the left and its result on the right. Launches for a work item leave a version of the plan or a report, and builds leave a head. The fix of a pull is a new head or an answer to each finding. A review gets its verdict, and a criterion its verification. For a goal, the results are work items or a validation. Questions can come from every kind.](./launches.d2)
+![Each kind of work, with its subject on the left and its result on the right. In the middle are the agents, by kind of work. Their work on an item leaves a version of the plan, a report, or a head. The fix of a pull is a new head or an answer to each finding. A review gets its verdict, and a criterion its verification. For a goal, the results are work items or a validation. Questions can come from every kind.](./agents.d2)
 
 - **A [work item](work-items.md) describes one result that a project should deliver.** It includes the criteria that show when it's `done`.
 - **Its [intent](work-items.md#intent) says why, and links to its [origin](origins.md).** A person, an agent, an incident, or an automation can start work.
@@ -35,7 +35,7 @@ Dashed boxes come from the forge, through an [integration](../project-management
 - **Work items and pulls connect freely.** Either can have any number of the other, or none. Only goals never have pulls.
 - **A [question](questions.md) goes to a person, and gets an [answer](questions.md#answers).** Work items can wait for it.
 - **A [review](reviews.md) is the request to judge one version, and gets a [verdict](reviews.md#verdicts).** After a push, the old verdicts and [checks](reviews.md#checks) no longer count.
-- **A [launch](launches.md) works on one record and leaves others.** Often, that's a work item, but it can also be a pull that needs a fix or a review that needs a verdict.
+- **An [agent](agents.md) works on one record at a time and leaves others.** Often, that's a work item, but it can also be a pull that needs a fix or a review that needs a verdict. Each run of the agent is a launch, and afakt links the launch to its record.
 - **What an item or a pull [waits for](waiting.md) follows from all these records.** afakt says who has to act, and since when.
 - **A [merge](pulls.md#merges) is one attempt to bring a head into the target branch.** It can fail, and a later one can succeed.
 - **A merge never finishes a work item.** Its criteria have to hold, and [verifications](requirements.md#verifications) show whether they do.
@@ -126,7 +126,8 @@ Decisions exist only for the points in this list. Treat everything else on these
 - afakt has the whole model in its own database, including what comes from a forge. The model doesn't depend on GitHub, and a project can use two or more forges and issue trackers at once. afakt gets events from them.
 - Work can go across repositories and integrations. One work item can have pulls in any repository of its project.
 - GitHub is the only forge at the start.
-- A launch can work on a work item. It can also work on what belongs to one, such as a pull or a review.
+- A caller creates an agent, and the agent has launches. No caller creates a launch.
+- An agent can work on a work item. It can also work on what belongs to one, such as a pull or a review.
 - A review has a verdict, and a question has an answer.
 - A product has a record of its own. Its systems are how it's built, and more can belong to it later.
 - Work items link to systems. These are the ones in the inventory of the product.

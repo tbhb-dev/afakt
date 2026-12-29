@@ -3,7 +3,7 @@ type: Index
 title: Incident management
 description: What afakt does when a product fails its users, from the first alarm to the work that follows. For people and agents who build afakt.
 status: draft
-updated: "2026-12-28"
+updated: "2026-12-29"
 tags: [afakt, incident-management, architecture]
 sidebar: {label: Overview, order: 0}
 ---
@@ -81,5 +81,5 @@ These drafts have the promises that matter most on this page and the ones below 
 
 - **Incidents across projects.** Each project has its own record for now, even if one outage affects two of them.
 - **A public status page** for products with users outside.
-- **Reports without a wait.** A `reproduce` launch could read a stranger's report before anybody has accepted it, because it has no secrets and answers only with a form. That loosens a [protection](../../../../../../requirements/server/work-service/text-from-strangers.yaml), so it needs a yes from the operator.
+- **Reports without a wait.** An agent for `reproduce` could read a stranger's report before anybody has accepted it, because it has no secrets and answers only with a form. That loosens a [protection](../../../../../../requirements/server/work-service/text-from-strangers.yaml), so it needs a yes from the operator.
 - **Exercises.** A test could cause an incident on purpose, as [alarms](../alarms/definitions.md#trying-out-a-new-alarm) already plan for their faults.

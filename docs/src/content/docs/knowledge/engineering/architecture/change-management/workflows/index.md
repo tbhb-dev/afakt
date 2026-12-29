@@ -30,7 +30,7 @@ The workflows keep these rules of the model, and the pages only say how. [Gaps i
 
 | Rule | Where |
 | --- | --- |
-| `prepare` works on a change, and `operate` on an attempt | [Launches](../index.md#launches) |
+| `prepare` works on a change, and `operate` on an attempt | [Work for agents](../index.md#work-for-agents) |
 | Another agent reviews the steps, and if a fact is unknown, the stricter row counts | [Who decides](../permission.md#who-decides) |
 | A target has one attempt at a time, and the oldest change goes first | [Changes to the same target](../environments.md#changes-to-the-same-target) |
 | A merge of configuration files waits for its turn at the target, except for a pull of the attempt there | [Configuration files](../environments.md#configuration-files) |
@@ -228,7 +228,7 @@ The workflows need more than the [change model](../index.md) has today. Each row
 
 | Gap | Proposal |
 | --- | --- |
-| Which agents [may write a change](#who-writes-a-change)? | Every kind of work, as with work items. The [table of rights](../../work-management/launches.md#rights-of-each-kind) has only two kinds for it. This one gives agents more rights, so it's also an [open question](#open-questions) |
+| Which agents [may write a change](#who-writes-a-change)? | Every kind of work, as with work items. The [table of rights](../../work-management/agents.md#rights-of-each-kind) has only two kinds for it. This one gives agents more rights, so it's also an [open question](#open-questions) |
 | Can a work item wait for a change? | Yes. A change can be a blocker of an item, and has a row among the [kinds of wait](../../work-management/waiting.md#kinds-of-wait) |
 | Who writes the changes that an approved [plan](../../work-management/work-items.md#plan) contains? | The work item workflow, [with `OpenChanges`](../../work-management/workflows/work-item.md#changes-of-a-plan). It then waits for them as for its pulls |
 | Who has the target between the merge of [configuration files](../environments.md#configuration-files) and the change for it? | The pull, if it's [a separate one](#pulls-with-configuration-files). A free target without a hold is then one more [condition for its merge](../../work-management/workflows/pull.md#conditions-for-the-merge), and the pull takes the target with it. After the merge, the change has it. For a pull of an attempt, that condition doesn't exist |

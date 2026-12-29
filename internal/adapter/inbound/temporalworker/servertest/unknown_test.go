@@ -59,7 +59,7 @@ func TestAgentUnknownField(t *testing.T) {
 
 		var harness activities.AgentHarness
 
-		harness.Worker, harness.View = path.worker, absentWorkload
+		harness.Worker = path.worker
 		harness.Run = func(context.Context, agent.Launch) agent.Result {
 			workloads.Add(1)
 

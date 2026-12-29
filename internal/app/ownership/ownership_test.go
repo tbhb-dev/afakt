@@ -6,6 +6,7 @@ package ownership_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"slices"
 	"strings"
@@ -81,7 +82,9 @@ type taken struct {
 
 // take takes the locks, asks the one that it gets, and releases them. Without a database,
 // the server has the built-in one, which has no lock of its own.
-func take(t *testing.T, calls *events, folder part, database *part) taken {
+func take(
+	t *testing.T, calls *events, folder part, database *part, namedDirect bool, log *slog.Logger,
+) taken {
 	t.Helper()
 
 	var second ownership.Acquire
@@ -90,7 +93,7 @@ func take(t *testing.T, calls *events, folder part, database *part) taken {
 	}
 
 	hold, release, err := ownership.Take(
-		t.Context(), acquire(calls, "folder", folder.none, folder.err), second,
+		t.Context(), acquire(calls, "folder", folder.none, folder.err), second, namedDirect, log,
 	)
 	defer release()
 
@@ -106,6 +109,42 @@ func take(t *testing.T, calls *events, folder part, database *part) taken {
 	return got
 }
 
+// takeCase is what the two locks give, and what Take has to do with it.
+type takeCase struct {
+	folder      part
+	database    *part
+	namedDirect bool
+	want        taken
+	calls       events
+	warnings    int
+}
+
+func checkTake(t *testing.T, test takeCase) {
+	t.Helper()
+
+	var (
+		calls  events
+		logged strings.Builder
+	)
+
+	log := slog.New(slog.NewTextHandler(&logged, nil))
+
+	got := take(t, &calls, test.folder, test.database, test.namedDirect, log)
+	if got != test.want {
+		t.Errorf("Take() = %+v, want %+v", got, test.want)
+	}
+
+	if !slices.Equal(calls, test.calls) {
+		t.Errorf("calls %q, want %q", calls, test.calls)
+	}
+
+	const warning = `level=WARN msg="secrets unavailable behind a pooler: ` +
+		`set AFAKT_POSTGRES_DIRECT_URL"`
+	if strings.Count(logged.String(), warning) != test.warnings {
+		t.Errorf("log %q, want %d warnings", &logged, test.warnings)
+	}
+}
+
 func TestTake(t *testing.T) {
 	t.Parallel()
 
@@ -117,53 +156,45 @@ func TestTake(t *testing.T) {
 	)
 
 	gives, none, fails := part{false, nil}, part{true, nil}, part{false, errAway}
+	pooled := part{false, fmt.Errorf("lock: %w", domain.ErrPooled)}
+	refused := func(why string) taken { return taken{why, nil, false, ""} }
+	releases := events{takeFolder, takeDatabase, releaseFolder}
 
-	for name, test := range map[string]struct {
-		folder   part
-		database *part
-		want     taken
-		calls    events
-	}{
+	for name, test := range map[string]takeCase{
 		"built-in database": {
-			gives, nil,
+			gives, nil, false,
 			taken{"", nil, true, path},
 			events{takeFolder, askFolder, releaseFolder},
+			0,
 		},
 		"both": {
-			gives, &gives,
+			gives, &gives, false,
 			taken{"", nil, true, path},
 			events{takeFolder, takeDatabase, askDatabase, releaseSecond, releaseFolder},
+			0,
 		},
 		"pooler": {
-			gives, &none,
+			gives, &pooled, false,
 			taken{"", secret.ErrSecretStoreUnavailable, false, path},
-			events{takeFolder, takeDatabase, releaseFolder},
+			releases, 1,
+		},
+		"pooler at a named direct address": {
+			gives, &pooled, true, refused("lock: " + domain.ErrPooled.Error()), releases, 0,
 		},
 		"no lock of the folder": {
-			none, &gives,
-			taken{"the server's folder has no lock", nil, false, ""},
-			events{takeFolder},
+			none, &gives, false, refused("the server's folder has no lock"), events{takeFolder}, 0,
 		},
 		"folder fails": {
-			fails, &gives, taken{errAway.Error(), nil, false, ""}, events{takeFolder},
+			fails, &gives, false, refused(errAway.Error()), events{takeFolder}, 0,
 		},
-		"database fails": {
-			gives, &fails,
-			taken{errAway.Error(), nil, false, ""},
-			events{takeFolder, takeDatabase, releaseFolder},
+		"database fails": {gives, &fails, false, refused(errAway.Error()), releases, 0},
+		"no lock of the database": {
+			gives, &none, false, refused("the server's database has no lock"), releases, 0,
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-
-			var calls events
-			if got := take(t, &calls, test.folder, test.database); got != test.want {
-				t.Errorf("Take() = %+v, want %+v", got, test.want)
-			}
-
-			if !slices.Equal(calls, test.calls) {
-				t.Errorf("calls %q, want %q", calls, test.calls)
-			}
+			checkTake(t, test)
 		})
 	}
 }

@@ -39,7 +39,7 @@ A review exists before anybody has judged anything. afakt opens one as soon as a
 | Part | Meaning | Number |
 | --- | --- | --- |
 | Subject | What to judge, in one version | 1 |
-| Reviewer | The person or the [launch](launches.md) that has to judge | 1, or none until somebody takes it |
+| Reviewer | The person or the [agent](agents.md) that has to judge | 1, or none until somebody takes it |
 | State | `open`, `finished`, or `withdrawn` | 1 |
 | Answers | Why findings of the last verdict are wrong, if somebody says so. Each has its finding and its author | Any |
 | Verdict | What the reviewer concluded | 0 or 1 |
@@ -52,14 +52,14 @@ A review is `finished` once it has its verdict. If the subject changes before th
 | --- | --- | --- |
 | Result | `approved` or `changes-requested` | 1 |
 | [Findings](#findings) | What's wrong | Any, and at least one with `changes-requested` |
-| Author | The person or the launch that judged | 1 |
+| Author | The person or the agent that judged | 1 |
 | Time | When they gave it | 1 |
 
-Only a verdict lets work go on. If a launch ends without one, the review is still open.
+Only a verdict lets work go on. If an agent's launch ends without one, the review is still open.
 
 **Nobody edits a verdict.** Another one takes a new review of the same version.
 
-**After `changes-requested`, either a new version comes or an answer to each finding.** Sometimes a finding is wrong. Then whoever did the work says why, and afakt opens a new review of the same version with these answers. The reviewer gets the findings and the answers. An approval there has to say for each finding why it no longer stands. It doesn't need the same agent, because the launch that wrote the findings may be over. If a person wrote them, only that person or the operator can approve.
+**After `changes-requested`, either a new version comes or an answer to each finding.** Sometimes a finding is wrong. Then whoever did the work says why, and afakt opens a new review of the same version with these answers. The reviewer gets the findings and the answers. An approval there has to say for each finding why it no longer stands. It never comes from the agent that wrote the findings, because [each review gets a new one](workflows/index.md#who-gets-the-work). If a person wrote them, only that person or the operator can approve.
 
 **An approval isn't enough while a finding that blocks is still open.** Only a reviewer closes a finding, and never whoever did the work.
 

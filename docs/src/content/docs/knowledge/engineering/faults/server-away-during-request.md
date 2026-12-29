@@ -46,7 +46,7 @@ A workload's supervisor passes the model requests of its agent to the server. Th
 The agent tries for two or three minutes and then gives up. An answer that had begun breaks off, and the agent sends that request again. What's left after it gives up depends on how it started:
 
 - **With `exec` or `shell`,** its files and its conversation stay in the workload.
-- **With `run --rm` or an agent launch,** afakt removes the workload when the agent ends, and both are gone.
+- **With `run --rm` or an agent launch,** afakt removes the workload when the agent ends, and both are gone. With the built-in Temporal, a launch ends sooner, because [its worker ends the agent](remote-worker-unavailable.md#cause) when the server is away for more than some seconds.
 
 Severity is 4, because people lose that work. A server with the built-in Temporal, but without a folder for data, also [loses all agent launches and their results](agent-result-lost.md) when it stops, even if it's back soon.
 
@@ -76,6 +76,8 @@ Claude Code tries 10 more times, and waits longer before each try:
 | --- | --- |
 | 20 seconds | Went on by itself, 15 seconds after the server was back |
 | The whole time | Ended its turn with the error after two and a half minutes |
+
+In an agent launch with the built-in Temporal, the worker can end the agent before that.
 
 The new server has to read the secret from the keychain again. If [macOS has locked that](keychain-locked.md), the agent goes on trying, but somebody has to open the keychain.
 

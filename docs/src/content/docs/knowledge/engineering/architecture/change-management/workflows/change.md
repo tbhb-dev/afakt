@@ -106,7 +106,7 @@ An attempt doesn't count as failed if somebody stopped it, if [a known fault](..
 | A step spends money or alters what somebody may do or decide, or it deletes something that nobody can bring back. If nobody knows, that counts as well | A verdict, and then the operator's yes |
 | The version says [`stay`](attempt.md#after-a-halfway-attempt) (proposed) | A verdict |
 | Every target is disposable | Nothing |
-| It follows a routine procedure | Nothing, or a verdict if an agent [without the right to request changes](../../work-management/launches.md#rights-of-each-kind) wrote the change |
+| It follows a routine procedure | Nothing, or a verdict if an agent [without the right to request changes](../../work-management/agents.md#rights-of-each-kind) wrote the change |
 | None of these | A verdict |
 
 - **The facts come from a program and not from the author** (proposed). An integration has a list of the operations that it can do. Each entry says which of these facts are true for it. If a step has an operation without an entry, nobody knows, and the operator decides. An entry for it gets in through a pull.
