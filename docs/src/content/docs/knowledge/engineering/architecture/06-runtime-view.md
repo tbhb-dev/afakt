@@ -26,6 +26,29 @@ A caller creates an agent, and afakt creates each of its launches. [Agent execut
 2. The [workload dispatcher](../../terms/workload-dispatcher.md) in the server gets the workload a worker, as [Workload scheduling](workloads/scheduling.md) describes.
 3. The [workload runner](../../terms/workload-runner.md) on that worker claims the workload. The worker's program then boots it, and cleans up after its end.
 
+## Workload input and output
+
+Each piece of content has two parts: an object in the NATS object store, and a record of it in the database. To store one, the server writes the record with the state `writing`, then puts the object and reads it back. After that it sets the state to `available`, and only then does it answer.
+
+Owners upload an input through `POST /api/v1/workload-inputs`, together with its size and SHA-256 digest, and receive a reference. Reading an input comes later, with a route that creates a workload on the server.
+
+Every start has two output streams, `stdout` and `stderr`, and each is in one of these states:
+
+| State | Meaning |
+| --- | --- |
+| `open` | More output can arrive. |
+| `complete` | No more arrives, and the stream has the size that it should have. |
+| `empty` | As `complete`, with a size of zero. |
+| `missing` | Some of the stream can't come back anymore. |
+
+`GET /api/v1/workloads/{id}/starts/{start}` returns the state of both, and `output_missing` for the whole start.
+
+To send output, a worker posts one part at a time to `/v1/starts/{id}/output` on `link.sock`. It names itself, its run, and the reservation number, and it gives the stream, offset, and digest of the part. Only the worker that has claimed the start gets through, and each part has to follow directly on the last one. Sending the same part again gets the same answer.
+
+A part has at most 128 KiB. Streams take 320 parts and 8 MiB, and both of them together at most 12 MiB. Going beyond one of these marks the stream as `missing`, and the answer tells the worker to stop. Today's workers don't send output yet, and agent launches return their results another way.
+
+For reading, the owner calls `GET /api/v1/workloads/{id}/starts/{start}/output/{stream}` with an offset and a size, also after the worker is gone. Each answer has at most 1 MiB of raw bytes and two headers. `Afakt-Output-End` says where it stops, and `Afakt-Output-State` names the state of the stream. Before the first byte leaves, the server checks the size and digest of every part. For a damaged or lost part, it returns `content-damaged` instead of a shorter answer. These bytes come from a guest. Their type is `application/octet-stream` with `nosniff`. Logs never contain them.
+
 ## Model request
 
 ![Model request path from the harness through the guest connection and the model endpoint to the LLM gateway](./model-request.d2)

@@ -22,17 +22,18 @@ import (
 )
 
 const (
-	codexProfile = "codex:primary"
-	agyProfile   = "agy:primary"
-	noError      = "<nil>"
-	refusedList  = "invalid agent launch: harness_settings.allowed_commands"
+	claudeProfile = "claude-code:primary"
+	codexProfile  = "codex:primary"
+	agyProfile    = "agy:primary"
+	noError       = "<nil>"
+	refusedList   = "invalid agent launch: harness_settings.allowed_commands"
 )
 
 // validLaunch returns a launch that has the longest prompt.
 func validLaunch() agent.Launch {
 	return agent.Launch{
 		LaunchID: "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz", Worker: "alpha", Harness: "claude",
-		LLMProfile: "claude-code:primary", ImageDigest: "sha256:" + strings.Repeat("a", 64),
+		LLMProfile: claudeProfile, ImageDigest: "sha256:" + strings.Repeat("a", 64),
 		Prompt: strings.Repeat("a", 256<<10), TimeLimitSeconds: agent.MinTimeLimit,
 	}
 }
@@ -88,7 +89,7 @@ func TestLaunchValidate(t *testing.T) {
 		"launch_id":   {&changed.LaunchID, []string{"", "01jzzzzzzzzzzzzzzzzzzzzzzz"}},
 		"worker name": {&changed.Worker, []string{"", "Alpha", "1a", "a_b", strings.Repeat("a", 64)}},
 		"harness":     {&changed.Harness, []string{"", "gemini"}},
-		"llm_profile": {&changed.LLMProfile, []string{"primary", codexProfile}},
+		"llm_profile": {&changed.LLMProfile, []string{primary, codexProfile}},
 		"image_digest": {
 			&changed.ImageDigest,
 			[]string{"sha256:beef", "sha256:" + strings.Repeat("A", 64)},
@@ -279,7 +280,7 @@ func TestLaunchValidateProvider(t *testing.T) {
 	t.Parallel()
 
 	for profile, harness := range map[string]string{
-		"claude-code:primary": agent.Claude, codexProfile: agent.Codex, agyProfile: agent.Agy,
+		claudeProfile: agent.Claude, codexProfile: agent.Codex, agyProfile: agent.Agy,
 	} {
 		for _, asked := range []string{agent.Claude, agent.Codex, agent.Agy} {
 			err := agent.Launch{
@@ -304,7 +305,7 @@ func TestLaunchValidateProvider(t *testing.T) {
 func TestLaunchAgy(t *testing.T) {
 	t.Parallel()
 
-	cat := []agent.AllowedCommand{{Command: "cat", RefusedOptions: nil}}
+	cat := []agent.AllowedCommand{{Command: oneWord, RefusedOptions: nil}}
 
 	for _, test := range []struct {
 		harness, profile string
@@ -347,7 +348,7 @@ func TestAllows(t *testing.T) {
 		t.Fatal("no cases")
 	}
 
-	script := func(text string, input bool) bool { return text == "cat" && !input }
+	script := func(text string, input bool) bool { return text == oneWord && !input }
 
 	for _, item := range cases {
 		// JSON can't hold a byte that isn't UTF-8, so BYTE stands for one.

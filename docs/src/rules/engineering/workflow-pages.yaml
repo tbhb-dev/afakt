@@ -1,0 +1,54 @@
+---
+type: Rules
+title: Workflow pages
+description: The folder, the pages, and the state diagram that describe a workflow in the architecture.
+x-afakt-id: 01mb12pgs2fr99hsej4erwbcbg
+x-afakt-rules-status: draft
+x-afakt-scope: The pages and diagrams in each `workflows/` folder of the architecture. The overview of an area's workflows can stay one page if it's short, as the one of workloads is.
+x-afakt-paths:
+  - docs/src/content/docs/knowledge/engineering/architecture/agents/workflows/
+  - docs/src/content/docs/knowledge/engineering/architecture/change-management/workflows/
+  - docs/src/content/docs/knowledge/engineering/architecture/incident-management/workflows/
+  - docs/src/content/docs/knowledge/engineering/architecture/problem-management/workflows/
+  - docs/src/content/docs/knowledge/engineering/architecture/project-management/workflows/
+  - docs/src/content/docs/knowledge/engineering/architecture/release-management/workflows/
+  - docs/src/content/docs/knowledge/engineering/architecture/work-management/workflows/
+  - docs/src/content/docs/knowledge/engineering/architecture/workloads/workflows/
+x-afakt-rules:
+  workflow-pages-001:
+    level: must
+    rule: Give each workflow a folder whose `index.md` says what the workflow is for, what starts it, and what its states and results are, with the state diagram `states.d2`.
+    reason: A reader gets the whole workflow from one short page, and opens another one only for a detail.
+    verification:
+      - method: inspection
+        shows: Each workflow has a folder of its own, and its `index.md` has the purpose, the start, the diagram, the table of the states or moves, and the results if the workflow has any.
+  workflow-pages-002:
+    level: must
+    rule: Keep each other topic of a workflow on one page of its folder, with `activities.md` for its activities, waits, and records, and `faults.md` for its pauses, stops, and faults.
+    reason: The same topic has the same address in every workflow, so readers and links find it.
+    verification:
+      - method: inspection
+        shows: Each page beside `index.md` has one topic with more than two paragraphs, `activities.md` and `faults.md` have the topics that the rule names, and no topic is on two pages.
+  workflow-pages-003:
+    level: should
+    rule: Keep a workflow page at about 1,500 words or fewer, not counting a long table.
+    reason: The operator reads these pages, and found the long ones too long.
+    verification:
+      - method: inspection
+        shows: "`wc -w` gives about 1,500 or less for each changed page, or a table of the page explains the rest."
+  workflow-pages-004:
+    level: must
+    rule: "In a state diagram, lead a dashed line from a terminal state to a dashed hexagon with the names of the faults that end the workflow there, both with the class `fault`."
+    reason: The operator can tell an end that comes from a fault without relying on color, and in both themes.
+    verification:
+      - method: inspection
+        shows: "Each terminal state has the box if a row of the Faults table, or a fault page, says that afakt handles the fault with an end in that state, no other state has one, and no box has a fault where the work waits or goes on."
+  workflow-pages-005:
+    level: must
+    rule: Link a fault to its own page under `knowledge/engineering/faults/` if it has one, and otherwise to the Faults section, from the fault box and from each table row where it leads to the state. A box for more than one fault may link the Faults section, and then the table links each fault that has a page.
+    reason: A reader gets from the diagram or the table to what afakt does about the fault.
+    verification:
+      - method: inspection
+        shows: In `states.d2`, the `link` of a box with one fault opens the fault's page if there is one, and any other box opens the Faults section, which describes or links each fault in the box.
+      - method: inspection
+        shows: In `index.md`, the rows that lead to the state link the page of each fault in the box that has one, and the Faults section for the rest.

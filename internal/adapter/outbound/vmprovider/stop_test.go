@@ -171,7 +171,7 @@ func TestStopFallback(t *testing.T) {
 			_, statErr := os.Stat(filepath.Join(handle.dir, workDisk))
 			if changed != nil || statErr != nil || !errors.Is(err, want) ||
 				handle.exited(100*time.Millisecond) != ended ||
-				(handle.stops.Load() > 0) != ended || time.Since(start) > 3*time.Second {
+				(handle.stops.Load() > 0) != ended || time.Since(start) > promptly {
 				t.Fatalf("shutdown: %v after %v, %v, %v", err, time.Since(start), changed, statErr)
 			}
 		})

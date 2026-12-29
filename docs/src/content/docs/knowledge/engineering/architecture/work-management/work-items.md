@@ -74,7 +74,7 @@ A reviewer compares the item with that origin and not only with its description,
 
 A criterion is one statement that somebody can check, such as “half of all test runs end within ten minutes.” It also says how, with one of the methods of a [verification](requirements.md#verifications). Each criterion has an ID, and a new version after every change.
 
-**A criterion holds when a verification of its current wording has passed.** That never comes from whoever did the work. When there are two or more, the one for the latest commit counts, and for the same commit, the one that began last.
+**A criterion holds when a verification of its current wording has passed.** That never comes from whoever did the work. When there are two or more, the one for the latest commit counts. For a release, that's the newest one out in its [line](../release-management/releases.md#lines), and for an environment, the deployment that runs there now. For the target of a change, only what began after the item's last change counts. If two are about the same thing, the one that began last counts.
 
 **A changed criterion starts over.** Earlier evidence was about other words. That's also true for a verification that began before the change and ends after it.
 
@@ -119,7 +119,7 @@ Dropping is different, because there's no result to judge. It takes a reason, an
 
 ## Plan
 
-A plan describes how to do one work item. It covers the code that exists already, the place for new code, the steps, and a test for each criterion. It lists the [pulls](workflows/work-item.md#pulls-of-a-plan) and the [changes](workflows/work-item.md#changes-of-a-plan) that the item needs. A fix inside one package doesn't need a plan. A new package, dependency, or interface does. A change outside a repository needs one as well.
+A plan describes how to do one work item. It covers the code that exists already, the place for new code, the steps, and a test for each criterion. It lists the [pulls](workflows/work-item/plans.md#pulls-of-a-plan) and the [changes](workflows/work-item/plans.md#changes-of-a-plan) that the item needs. A fix inside one package doesn't need a plan. A new package, dependency, or interface does. A change outside a repository needs one as well.
 
 The plan is a record of its own with versions, because it changes separately from the item. Each version says which version of the item it's for, and a [verdict](reviews.md#verdicts) counts for one version only.
 

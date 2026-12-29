@@ -21,6 +21,10 @@ x-afakt-relations:
 x-afakt-code:
   - file: internal/adapter/outbound/nats/bus.go
     names: [Connect, Connected]
+  - file: internal/adapter/outbound/nats/objects.go
+    names: [contentError]
+  - file: internal/app/workload/content/sweep.go
+    names: [Sweep]
   - file: internal/bootstrap/server/server.go
     names: [runServer]
   - file: internal/adapter/inbound/health/health.go
@@ -41,7 +45,7 @@ This page is about a server that's running. While afakt's server starts, a NATS 
 
 ## Effect
 
-`/readyz` answers 503. afakt doesn't send messages through NATS yet, and the rest of the server still works. After a long outage, this lasts until something restarts the server. With the built-in Temporal, a restart can end a running agent launch, and without a folder for data it [loses all launches and their results](agent-result-lost.md). Severity is 4, because people lose that work.
+`/readyz` answers 503. afakt doesn't send messages through NATS yet, and the rest of the server still works, except for the [content of workloads](#what-afakt-does). After a long outage, this lasts until something restarts the server. With the built-in Temporal, a restart can end a running agent launch, and without a folder for data it [loses all launches and their results](agent-result-lost.md). Severity is 4, because people lose that work.
 
 In the Docker deployment, an update can make it worse. The updater also installs a newer release on a server that isn't healthy. If NATS is still away, neither the new version nor the old one [can start](service-down-at-start.md), and the server is down until NATS is back. This comes from reading the code.
 
@@ -74,6 +78,12 @@ NATS can also stop answering without closing its connections, such as when its p
 - **It ran again after 12 minutes:** the server had given up, and stayed unready.
 
 The limit between the two comes from the NATS client's default settings, about 10 minutes.
+
+**For the content of workloads:** inputs and outputs are in the `AFAKT_CONTENT` bucket. A write counts only once the database says that the content is available, so these failures don't take away anything that the server has confirmed.
+
+- **The bucket is missing or NATS doesn't answer.** An upload answers 503 with `content-store-unavailable`, and a worker's output gets the same code. The server opens the bucket at each request, so it works again as soon as the bucket is back. It only creates the bucket [at its start](content-store-unavailable.md). A deleted bucket takes its content with it, and a later read answers `content-damaged`.
+- **The bucket is full.** A write answers 507 with `content-store-full`, and leaves nothing that anybody can refer to. Room comes back by itself through the [sweep](../architecture/08-crosscutting-concepts.md). It purges messages from the stream directly, so it works without room for a delete marker. Content that a workload refers to stays, and a bucket that's full of it stays full. Nobody has built a way to delete it yet.
+- **A sweep fails.** The server logs `couldn't clean up workload content, and tries again` once for each change of the error, and `cleaned up workload content again` when a sweep works. It tries again after five minutes.
 
 ### What to do
 
