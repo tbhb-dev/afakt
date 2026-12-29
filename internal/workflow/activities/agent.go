@@ -41,9 +41,11 @@ func (a AgentHarness) RunHarness(
 	result.LaunchID, result.Worker = launch.LaunchID, a.Worker
 	result.Outcome = agent.Failed
 
+	err := launch.Validate()
+
 	switch {
-	case launch.Validate() != nil:
-		result.Reason = "invalid-launch"
+	case err != nil:
+		result.Reason, result.Stderr = "invalid-launch", err.Error()
 	case launch.Worker != a.Worker:
 		result.Reason = "wrong-worker"
 	}

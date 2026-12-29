@@ -274,6 +274,21 @@ func refusedLaunches() []refusedLaunch {
 
 	return []refusedLaunch{
 		{`"worker":"alpha",`, "", ready, nil, 400, invalid},
+		{`"alpha"`, `"Alpha"`, ready, nil, 400, `"field":"worker"`},
+		{"{", `{"model":"--help",`, ready, nil, 400, `"field":"model"`},
+		{"{", `{"model":"",`, ready, nil, 400, `"field":"model"`},
+		{"{", `{"model":null,`, ready, nil, 400, invalid},
+		{"{", `{"effort":"ultra",`, ready, nil, 400, `"field":"effort"`},
+		{"{", `{"effort":"",`, ready, nil, 400, `"field":"effort"`},
+		{"{", `{"effort":null,`, ready, nil, 400, invalid},
+		{
+			"{",
+			strings.Replace(inRepository, "/plans", "plans", 1),
+			ready,
+			nil,
+			400,
+			`"field":"repository"`,
+		},
 		{`"worker":"alpha",`, `"worker":"alpha","worker":"beta",`, ready, nil, 400, invalid},
 		{"{", `{"extra":true,`, ready, nil, 400, invalid},
 		{"- Reply", strings.Repeat("a", 256<<10+1), ready, nil, 413, "prompt-too-large"},
@@ -377,6 +392,17 @@ func TestLaunchSubmission(t *testing.T) {
 			map[string]string{"": "{", launchCommit: inRepository}[commit],
 			1,
 		)
+		model := rapid.SampledFrom([]string{"", "opus[1m]"}).Draw(trial, "model")
+		effort := rapid.SampledFrom([]string{"", "max"}).Draw(trial, "effort")
+
+		if model != "" {
+			asked = strings.Replace(asked, "{", `{"model":"`+model+`",`, 1)
+		}
+
+		if effort != "" {
+			asked = strings.Replace(asked, "{", `{"effort":"`+effort+`",`, 1)
+		}
+
 		status, headers, body := send(servers[peer].dial(t), postLaunch, len(asked), asked)
 
 		if len(started) != 1 {
@@ -385,7 +411,7 @@ func TestLaunchSubmission(t *testing.T) {
 
 		got := <-started
 		if got.Validate() != nil || got.Worker != worker || got.Prompt != prompt ||
-			got.RepositoryCommit != commit ||
+			got.RepositoryCommit != commit || got.Model != model || got.Effort != effort ||
 			headers.Get("Location") != "/api/v1/agent-launches/"+got.LaunchID+"/result" ||
 			strings.Contains(body, madeUp) || strings.Contains(body, "quoted") {
 			trial.Fatalf("invalid submission or response: %v %d %s", headers, status, body)
