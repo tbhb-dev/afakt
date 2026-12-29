@@ -239,7 +239,7 @@ func calls() hostconn.Calls {
 		Shutdown: answer[guestv1.ShutdownParams](
 			guestv1.ShutdownResult{Saved: []guestv1.SavedDisk{"workspace"}},
 		),
-		Canceled: nil,
+		Canceled: nil, WorkspaceDiff: nil,
 	}
 }
 

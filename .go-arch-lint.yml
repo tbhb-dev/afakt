@@ -269,6 +269,7 @@ components:
   guest_dns: {in: internal/guest/dns}
   guest_hostconn: {in: internal/guest/hostconn}
   guest_launch: {in: internal/guest/launch}
+  guest_patch: {in: internal/guest/patch}
   guest_pid1: {in: internal/guest/pid1}
   guest_proxy: {in: internal/guest/proxy}
   guest_runtime: {in: internal/guest/runtime}
@@ -676,7 +677,7 @@ deps:
     mayDependOn: [drv_files, s_program, s_atomicfile]
 
   guest_agent:
-    mayDependOn: [guest_capture, guest_dns, guest_hostconn, guest_runtime, api_guest, s_guestconn]
+    mayDependOn: [guest_capture, guest_dns, guest_hostconn, guest_patch, guest_runtime, api_guest, s_guestconn]
     canUse: [xsys]
   guest_capture: {mayDependOn: [guest_capture], canUse: [xsys, rapid]}  # Only a test can use rapid.
   guest_dns: {mayDependOn: [guest_dns], canUse: [dns, rapid]}  # Only a test can use rapid.
@@ -684,6 +685,7 @@ deps:
     mayDependOn: [guest_hostconn, guest_tasklog, api_guest, s_guestconn, s_safego, s_wire, s_guestrules]
     canUse: [rapid]  # Only a test can use rapid.
   guest_launch: {mayDependOn: [guest_launch], canUse: [xsys, pty, rapid]}  # Only a test can use rapid.
+  guest_patch: {mayDependOn: [guest_patch, s_capture], canUse: [xsys, rapid]}  # Only a test can use rapid.
   guest_pid1: {mayDependOn: [guest_agent, guest_launch, guest_runtime, s_guestconn], canUse: [xsys, vsock]}
   guest_proxy: {mayDependOn: [guest_proxy]}
   guest_runtime:

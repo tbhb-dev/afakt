@@ -121,8 +121,8 @@ func (s *session) Close() error {
 	return s.raw.Close()
 }
 
-// ServeHTTP serves one stream: hello, and after it one control stream and each
-// CONNECT. Any other one ends the session.
+// ServeHTTP serves one stream: hello, and after it one control stream, each
+// CONNECT, and the tunnels of calls. Any other one ends the session.
 //
 //nolint:cyclop // one branch for each kind of stream
 func (s *session) ServeHTTP(writer http.ResponseWriter, request *http.Request) {
@@ -143,6 +143,9 @@ func (s *session) ServeHTTP(writer http.ResponseWriter, request *http.Request) {
 	case request.Method == http.MethodPost && strings.HasPrefix(request.URL.Path, execPrefix) &&
 		s.adopted.Load():
 		s.execStream(writer, request)
+	case request.Method == http.MethodPost && strings.HasPrefix(request.URL.Path, transferPrefix) &&
+		s.adopted.Load():
+		s.transferStream(writer, request)
 	default:
 		s.end(ErrStream)
 		panic(http.ErrAbortHandler)
