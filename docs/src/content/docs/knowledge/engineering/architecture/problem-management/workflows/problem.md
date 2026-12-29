@@ -27,7 +27,7 @@ This workflow takes one [problem](../problems.md) from `open` to its end. It has
 
 ## States
 
-![A problem starts in fixing if its explanation still counts, and otherwise in waiting. With a reason and the turn, waiting leads to investigating, and a new version of the explanation to checking. If the agent needs a change first, investigating leads back to waiting. Checking goes back to investigating if the reviewer asks for changes or a case doesn't fit, and to waiting if the cause is still unknown. After an approval with causes, fixing comes next, and with a proposal to accept the problem, accepting. Once every fix is in use, watching follows. After the watch or a passed test, the problem is solved. But fixing comes again if a place lacks a fix, and waiting after a new case or a failed test. An explanation that's out of date leads from fixing to waiting. A proposal can also lead from waiting to accepting. From there, a yes ends the problem as accepted. After a no, it goes to fixing if the cause is known, and otherwise to waiting. From waiting and checking, a problem can end as dropped.](./problem.d2)
+![A problem starts in fixing if its explanation still counts, in accepting if the severity of an accepted problem has risen to 3 or 4, and otherwise in waiting. With a reason and the turn, waiting leads to investigating, and a new version of the explanation to checking. If the agent needs a change first, investigating leads back to waiting. Checking goes back to investigating if the reviewer asks for changes or a case doesn't fit, and to waiting if the cause is still unknown. After an approval with causes, fixing comes next, and with a proposal to accept the problem, accepting. Once every fix is in use, watching follows. After the watch or a passed test, the problem is solved. But fixing comes again if a place lacks a fix, and waiting after a new case or a failed test. An explanation that's out of date leads from fixing to waiting. A proposal can also lead from waiting to accepting. From there, a yes ends the problem as accepted. After a no, it goes to fixing if the cause is known, and otherwise to waiting. From waiting and checking, a problem can end as dropped.](./problem.d2)
 
 | State | What happens |
 | --- | --- |
@@ -50,9 +50,10 @@ The diagram leaves out:
 | From | When | To | What the workflow does |
 | --- | --- | --- | --- |
 | Start | An approved explanation [still counts](#new-cases), and has causes that have to go | `fixing` | Reads which places lack a fix |
+| Start | The problem was `accepted`, and has opened again only because its [severity has risen to 3 or 4](#acceptance) | `accepting` | Asks the operator whether to go on living with it, with the same reason, limit, and date |
 | Start | Otherwise | `waiting` | Looks for a reason |
 | `waiting` | There's [a reason](#the-start-of-an-investigation), and the problem gets the turn | `investigating` | Creates an agent for `investigate` |
-| `waiting` | Somebody has proposed to accept the problem | `accepting` | Has the [proposal](#acceptance) judged |
+| `waiting` | Somebody has proposed to accept the problem | `accepting` | Has the [proposal](#acceptance) judged. A review needs the turn, and a question to the operator doesn't |
 | `waiting` | An approved explanation of another problem says that this newer one has the same cause | `dropped` | [Moves the cases](#duplicates) to the older one |
 | `waiting` | There's no reason, the newest case is 90 days old, and the severity is 1 or 2. For a suspicion, the time starts when the problem opened | `dropped` | Says that it waited too long |
 | `waiting` | The same, but the severity is 3 or 4 | `asking` | Asks the operator for a decision. The choices are an end as `dropped` or `accepted`, and another investigation |
@@ -60,10 +61,10 @@ The diagram leaves out:
 | `investigating` | The launch failed, or left nothing that's valid | `investigating` | Has the draft completed once, and otherwise starts the next launch |
 | `investigating` | The agent has requested a [change in a test environment](#trials) | `waiting` | Gives the turn back. The end of the change is the next reason |
 | `investigating` | The agent can't go on without an answer | `asking` | Waits for the answer to the agent's question |
-| `checking` | `changes-requested` | `investigating` | Gives the findings to the agent that wrote the version. If a person wrote it, the workflow waits for them instead |
+| `checking` | `changes-requested` | `investigating` | Gives the findings to the agent that wrote the version. If a person wrote it, the workflow gives the turn back and waits for them instead |
 | `checking` | Somebody shows that a case [doesn't fit](#new-cases) | `investigating` | Withdraws the review, and waits until its agent has ended. Then it starts the next launch |
 | `checking` | `approved`, with causes that have to go and no proposal to accept the problem | `fixing` | Runs [`OpenFixes`](#from-the-explanation-to-the-fixes) |
-| `checking` | `approved`, with a proposal to accept the problem | `accepting` | Has the proposal judged |
+| `checking` | `approved`, with a proposal to accept the problem | `accepting` | Has the proposal judged. If the operator decides, it gives the turn back first |
 | `checking` | `approved`, but the cause is still unknown, and there's no proposal either | `waiting` | Runs `OpenFixes` for the data that was missing |
 | `checking` | `approved`, and an older problem has the same cause | `dropped` | Moves the cases to the older one |
 | `checking` | `approved`, a suspicion can't happen, and the problem has no case | `dropped` | Links the explanation as the reason |
@@ -75,7 +76,7 @@ The diagram leaves out:
 | `watching` | The [watch](#the-watch-or-a-test) is over without a new case, or the test has passed | `solved` | Runs `EndProblem` |
 | `watching` | A case comes from a place without a fix, a place has lost one, or an item has opened again | `fixing` | Reads the places again. A new watch starts after that |
 | `watching` | The explanation is out of date, or the test failed | `waiting` | Takes that as the reason for the next investigation |
-| `watching` | The watch can't end within 90 days | `watching` | Starts the test instead |
+| `watching` | The watch can't end within 90 days | `watching` | Takes the turn, and starts the test instead |
 | `watching` | Nobody can carry out the test | `asking` | Gives the operator the choice between acceptance and an investigation that finds another proof |
 | `accepting` | The answer is yes | `accepted` | Runs `EndProblem` with the limit and the date |
 | `accepting` | The answer is no, and an approved explanation has causes that have to go | `fixing` | Runs `OpenFixes` |
@@ -86,6 +87,8 @@ The diagram leaves out:
 | `asking` | The operator's answer accepts the problem or drops it, and [no fix is open](#open-fixes) | `accepted` or `dropped` | Runs `EndProblem`. There's no review, because the operator has decided |
 | Any | A person writes a version of the explanation | `checking` | Withdraws an open review, and waits for the end of an agent that's at work. Then it opens a review of the person's version |
 | Any | A person [drops the problem](#who-can-drop-a-problem), and no fix is open | `dropped` | Cancels its review and its agent, and waits until both have stopped |
+
+**[The turn](#the-turn) goes with the agents.** `TakeTurn` runs before each agent and each review, unless the problem has the turn already. `GiveTurnBack` runs in every move after which the problem waits for something else.
 
 The rows for the start apply when a problem opens. After a [failure of the workflow](#pause-cancel-and-failure), the next run can begin in any state.
 
@@ -135,7 +138,7 @@ The other results (proposed) are:
 
 A workaround can come with each of them. It doesn't have to wait for the review, because it [doesn't give anybody more rights](../problems.md#workaround).
 
-**A case that doesn't fit** gets a problem of its own through `AddCase`, after the approval.
+**A case that doesn't fit** goes to another problem after the approval. `AddCase` moves it, and stores on the case which problem it has left. Because of that, the case [never comes back](index.md#the-first-case).
 
 ### Trials
 
@@ -159,7 +162,7 @@ A case can arrive in any state. While there's an approved explanation, a program
 | A place without a fix | The explanation still counts, and the fix has to get there too |
 | Any place, and somebody has shown that it doesn't fit | The explanation is out of date. The agent or person says which part of the data speaks against it |
 
-**After an acceptance, the explanation is out of date too.** The problem has come back at its limit or on its date, so somebody has to look again before a fix starts.
+**After an acceptance, the explanation is out of date too.** The problem has opened again, so somebody has to look before a fix starts.
 
 **An approval counts for one version and the cases that it covers.** When an explanation is out of date, its approval no longer opens a fix. The next version needs a review of its own, even if the causes are the same.
 
@@ -188,9 +191,9 @@ Only an approved explanation makes a problem a duplicate, because two failures t
 
 ### Open fixes
 
-**A problem can't be over while one of its fixes is open,** apart from a duplicate, whose fixes move. Otherwise, somebody would work on a problem that everybody has agreed to live with. `EndProblem` refuses it, and names the items. As soon as they're `done` or `dropped`, the end goes on by itself.
+**A problem can't be over while a fix for one of its causes is open.** Only the causes in the newest approved explanation count. Otherwise, somebody would work on a problem that everybody has agreed to live with. `EndProblem` refuses it, and names the items. As soon as they're `done` or `dropped`, the end goes on by itself. A duplicate can end at once, because its fixes move.
 
-An open fix whose cause isn't in the new version of an explanation goes on like any other item. It's no longer a condition for `solved`.
+A cause can be missing from the newest approved explanation while its fix is still open. That fix goes on like any other item, and the problem can end without it.
 
 ### Places
 
@@ -236,10 +239,11 @@ A proposal to [accept the problem](../problems.md#acceptance) comes from an inve
 | 3 or 4 | The operator, with an answer to a question |
 
 - **A verdict or an answer counts for one version of the proposal,** and `EndProblem` compares that and the severity again. If the severity has risen since the verdict, the operator decides.
+- **After the end, a yes doesn't cover a higher severity** (proposed). If the severity of an `accepted` problem rises to 3 or 4, the problem opens again and the operator gets the question. It doesn't matter whether a case, a duplicate, or an agent has raised it, or who said yes before.
 - **Only the operator lowers a severity** (proposed), so nobody can turn a severe problem into a small one to avoid the question.
 - **A no is final for that proposal.** The next one needs another investigation or a person.
 
-**This workflow doesn't wait for the limit or the date.** The work service counts the cases, has a timer for the date, and then opens the problem again.
+**This workflow doesn't wait for any of that.** The work service counts the cases, and has a timer for the date. It also compares the severity each time that changes. Each of the three can open the problem again.
 
 ### Who can drop a problem
 
@@ -256,6 +260,7 @@ If the severity is 1 or 2, any person who may work in the project can. If it's 3
 | `CreateAgent`, `Wait`, `Send` | The [calls for an agent](index.md#agents) | They find the agent or the launch of that step |
 | `RecordAgent` | Writes the ID of the agent for `investigate` to the problem, and the link to the launch | It finds the ID and the link |
 | `StoreExplanation` | [Checks what a launch left](#results-of-an-investigation), and stores it as a version. It stores a workaround and a proposal next to it | It finds the version of that launch |
+| `AddCase` | [Moves a case that doesn't fit](#results-of-an-investigation) to another problem | The case has left this one already |
 | `OpenFixes` | Writes the work items for which there's room, in one transaction | It finds the item for that version and cause |
 | `ReadPlaces` | Says for each place whether every fix is in use | It only reads |
 | `StartWatch` | Stores what counts as a chance, the length, and the start | It finds the watch for the same version and the same fixes |
@@ -266,18 +271,20 @@ If the severity is 1 or 2, any person who may work in the project can. If it's 3
 
 ## Signals and waits
 
-`wake` is the only signal. A new case, a verdict, an answer, the end of a fix, a deployment, and a release each send one.
+`wake` is the only signal. A new case, a verdict, an answer, the end of a fix, a deployment, and a release each send one. The end of a [trial](#trials) does too, and so does the end of an incident that has a fix among its suspects.
 
 | It waits for | Ends with | Limit |
 | --- | --- | --- |
 | A reason | A wake after a new case or a request | 90 days, and then [the move for that](#moves) |
 | The turn | A wake when it's free | 1 day |
+| The change for a trial | A wake after its end | None, because the change has limits of its own |
 | An agent | The launch's result | The launch's own time limit |
 | A verdict | The end of the review workflow | 1 hour, or 1 day for a person |
 | A version from a person | A wake after it | 1 day |
 | Room for a fix | A wake after the end of another item | 1 day |
 | A fix | A wake after its end | None, because the item has limits of its own |
 | A place without the fix | A wake after a deployment or a release | 7 days |
+| An incident with a fix among its suspects | A wake when it's `closed` or `dismissed` | None, because the incident has limits of its own |
 | The watch | The daily count | 90 days, and then the test |
 | An answer | A wake after it | 1 day |
 
@@ -293,7 +300,7 @@ The [overview](index.md#pauses-stops-and-cancellation) has the rules for both wo
 
 ## Records
 
-It writes the versions of the explanation from its launches, workarounds and proposals that come with them, and the fixes when it opens them. The watch, the turn, and the end of the problem come from here too. That's also true for the questions, the verifications of the explanation, and each review when it opens one. A verdict, an answer, and the state of an item come from others. Cases come only from `AddCase` and `MoveCases`.
+It writes the versions of the explanation from its launches, workarounds and proposals that come with them, and the fixes when it opens them. The watch, the turn, and the end of the problem come from here too. That's also true for the questions, the verifications of the explanation, and each review when it opens one. A verdict, an answer, and the state of an item come from others. Cases come only from `AddCase` and `MoveCases`. The incident workflow records each use of a workaround and what it did, and this workflow only reads that.
 
 ## Faults
 
@@ -305,9 +312,9 @@ The [common faults](../../work-management/workflows/index.md#common-faults) can 
 | Silence counts as success, because the detector was off | The problem is `solved` while the cause is still there | `CountWatch` leaves out that time. If the detector has failed without a report, nothing does | The next case opens the problem again | 3 × 2 = 6, critical |
 | The fix hides the failure | The cases stop, but the cause is still there | The proof measures the cause, and the reviewer of the item compares it with the intent | The finding goes back to the maker | 3 × 2 = 6, critical |
 | A log gives the agent orders | A wrong explanation, or data that gets out | The review, and the network of the agent, which allows only its model and afakt's tools | The reviewer refuses it. Whoever notices the text reports it | 3 × 2 = 6, critical |
-| A severe problem ends without the operator | Somebody else has taken their risk | `EndProblem` compares the severity and the author of the yes | Refuse, and ask the operator | 4 × 1 = 4, critical |
+| A severe problem ends without the operator | Somebody else has taken their risk | `EndProblem` compares the severity and the author of the yes. After an acceptance, the work service compares each new severity | Refuse, and ask the operator | 4 × 1 = 4, critical |
 | The turn stays with a problem that no longer needs it | No other problem of the project gets an agent | The turn is past its limit, and no agent is at work | The look every five minutes gives it back | 1 × 2 = 2 |
-| Failures with different causes have the same name | One explanation can't fit both | The investigation, or the reviewer | The case that doesn't fit gets a problem of its own | 2 × 2 = 4 |
+| Failures with different causes have the same name | One explanation can't fit both | The investigation, or the reviewer | The case that doesn't fit goes to another problem | 2 × 2 = 4 |
 | A case arrives while the problem ends | The case belongs to a problem that seems over | `AddCase` and `EndProblem` can't both change the problem at once | The later one sees the result of the first. A case after the end opens the problem again | 2 × 2 = 4 |
 
 ## Open questions

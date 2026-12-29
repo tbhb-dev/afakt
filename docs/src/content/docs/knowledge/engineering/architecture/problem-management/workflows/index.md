@@ -45,14 +45,18 @@ Each kind of start has one starter, as in [work management](../../work-managemen
 
 ### The first case
 
-One function of the work service finds the problem for a failure or creates one. It's called `AddCase`, and there's no other way to create a problem. In one transaction, it looks for a problem [with the same failure](#gaps-in-the-model) and adds the case. It creates a problem only if there's none. If the same failure happens twice at the same moment, there's still only one problem.
+One function of the work service finds the problem for a failure or creates one. It's called `AddCase`, and it's the only call that attaches a failure to a problem. In one transaction, it looks for a problem [with the same key](#gaps-in-the-model) and adds the case. It creates a problem only if there's none. If the same failure happens twice at the same moment, there's still only one problem.
+
+**A case never goes back to a problem that it didn't fit** (proposed). `AddCase` leaves that problem out, and also its duplicates. If more than one other problem has the key, an `open` one comes first, and then the one with the newest case.
 
 The [signs](../problems.md#when-afakt-opens-a-problem) that lead to a call are in the model, and these are the callers:
 
 | Sign | Who calls `AddCase` |
 | --- | --- |
 | An incident | The [workflow for incidents](#what-incidents-have-to-deliver) |
-| A failed launch, check, or merge | The work service, when it stores the failure. For the first one, it only stores what failed. The second one within 90 days opens the problem, with both as cases |
+| A failed launch, check, or merge | The work service, when it stores the failure. For the first one, it only stores what failed. The second one within 90 days, for another subject, opens the problem, with both as cases |
+| The same failure again, although its cause has a `defect` | For an incident, its workflow, once it's `restored`. The older `defect` doesn't count as a known cause (proposed). For any other failure, the work service, without waiting for a second one |
+| A failure that a finished work item should have ended | The same |
 | A budget that runs out | The program that works out the objectives |
 | A suspicion | The person or the agent that has it, with a command |
 
@@ -62,7 +66,7 @@ What happens next depends on the problem that it finds:
 | --- | --- |
 | `open` | Wakes its workflow, which looks [whether the explanation still counts](problem.md#new-cases) |
 | `solved` | Opens it again, unless the case is about an old version of a library |
-| `accepted` | Counts. At the limit of the acceptance, the problem opens again. Its date does the same, without a case |
+| `accepted` | Counts. At the limit of the acceptance, the problem opens again. Its date does the same, without a case. A severity that rises to 3 or 4 also opens it, for [a question to the operator](problem.md#acceptance) |
 | `dropped` | Opens it again. For a duplicate, the older problem gets the case |
 
 **A failed launch, check, or merge isn't a case if an active fault explains it** (proposed), as in the [count of failed launches](../../work-management/waiting.md#kinds-of-wait).
@@ -72,7 +76,7 @@ What happens next depends on the problem that it finds:
 The [rules of work management](../../work-management/workflows/index.md#how-they-work) apply here too. The records decide, and the only signal is `wake`. Every five minutes, the look at everything open sends it as well. That also starts a missing workflow. Both workflows run on the Temporal worker in the server.
 
 - **A state on these pages is a step of the workflow.** The record of a problem keeps only [its four states](../problems.md#states).
-- **Each workflow changes only its own record.** The one exception is a [duplicate](problem.md#duplicates), whose cases move to the older problem in one transaction.
+- **Each workflow changes only its own record,** with two exceptions. The cases of a [duplicate](problem.md#duplicates) move to the older problem in one transaction. `AddCase` does the same with a case that doesn't fit.
 
 ### Agents
 
@@ -107,12 +111,13 @@ Nobody asks for an investigation, so it needs limits. The operator sets these li
 
 The workflows for incidents are a design of their own. This side expects the following from them:
 
-1. **They call `AddCase` twice.** Once is when an incident without a known cause is `restored`. The other time is when the time to watch is over, unless somebody other than the responder has approved a `defect` for the cause.
+1. **They call `AddCase` at two points.** One is when the incident is `restored` and nobody knows the cause. The other is after the time to watch, if there's a `defect`, but nobody other than the responder has approved its explanation of the cause.
 2. **They leave the problem workflow and its agents to this side.** An incident can be `closed` as soon as the problem or the `defect` is there. By then, nobody has to know the cause.
 3. **Each incident says what failed.** The [comparison of failures](#gaps-in-the-model) needs that. The investigation also needs the product, the places, the suspects, and the timeline.
-4. **They don't copy logs.** The copy begins when the incident opens. What the responder saves before a restart goes into the same copy.
-5. **A workaround that a responder writes belongs to the problem.** When a responder starts, it gets the workarounds of known problems, and afterward the problem gets each use and whether it helped.
-6. **A fix can be a suspect,** like any other change or release. Until that incident is over, the problem [can't be `solved`](problem.md#conditions-for-the-end).
+4. **They don't copy logs.** The work service starts [the only copy](case-data.md#which-failures-get-a-copy) when the incident opens. The incident workflow waits for it before a step that would destroy logs, but only for a minute.
+5. **At its start, an incident only reads.** Its workflow looks for the problem with the same key, in the same order as `AddCase`, and gives the workarounds to the responder. That doesn't add a case.
+6. **The incident workflow records on the problem which workarounds the responder used,** and what each one did. This side only reads that.
+7. **A fix can be a suspect,** like any other change or release. Until that incident is over, the problem [can't be `solved`](problem.md#conditions-for-the-end).
 
 ## Pauses, stops, and cancellation
 
@@ -143,7 +148,7 @@ The workflows need more than the [problem model](../index.md) has today. Each is
 
 | Gap | Proposal |
 | --- | --- |
-| When do two failures look the same? | They have the same product and kind, and the same name of what failed. That's the alarm or the check of the environment for an incident, the test for a check, and the kind of work with the reason for a launch or a merge. Time and place don't count |
+| When do two failures look the same? | They have the same product and kind, and the same name of what failed. That's the alarm or the check of the environment for an incident, the test for a check, and the kind of work with the reason for a launch or a merge. Time and place don't count. Together, these three are the key of a failure |
 | Which record has the [copy of the data](case-data.md)? | A record of its own, with the failure, its sources, and what's missing. The [open question](../causes.md#open-questions) about it proposes only the copy |
 | How long does the copy stay? | [90 days longer](case-data.md#the-end-of-a-copy) than anything needs it, because the second failure and a problem that opens again need it too |
 | May an investigation say more than the causes? | Yes. There are [three more results](problem.md#results-of-an-investigation), such as an older problem with the same cause |
@@ -152,14 +157,15 @@ The workflows need more than the [problem model](../index.md) has today. Each is
 | What counts as a [chance for the failure](problem.md#the-watch-or-a-test)? | The proof in the explanation says it. The reviewer then judges it before there's a fix |
 | Who sets the severity? | A program, from the cases. An agent can raise it. To lower it takes the operator. Otherwise, an agent could lower it to [accept the problem itself](problem.md#acceptance) |
 | Does a severe problem end after 90 days without a case? | Not by itself. With a severity of 3 or 4, the operator [gets a question](problem.md#moves), because `dropped` would otherwise be a way around their yes |
-| Can a problem be over [while a fix is open](problem.md#open-fixes)? | No, apart from a duplicate |
+| Does an acceptance hold if the severity rises to 3 or 4? | No. The problem opens again, and the operator [gets a question](problem.md#acceptance). Otherwise, a severe problem could stay accepted with only an agent's yes |
+| Can a problem be over [while a fix is open](problem.md#open-fixes)? | Not while the fix is for a cause in the newest approved explanation. A duplicate can, because its fixes move |
 
 ### Gaps in work management
 
 | Gap | Proposal |
 | --- | --- |
 | How do reviews keep to [the turn](problem.md#the-turn)? | `MayStart` gets one more condition. If the launch is about a problem, that problem has the turn |
-| Does a fix with a high risk need the operator? | Yes. An item from a problem [doesn't need a yes](../../work-management/origins.md#rights-of-each-origin) if the product then does again what it did before. A fix that alters rights, reviews, checks, or limits needs one all the same, as with the risk `high` of an improvement |
+| Does a fix with a high risk need the operator? | Yes. An item from a problem [doesn't need a yes](../../work-management/origins.md#rights-of-each-origin) if the product then does again what it did before. A fix needs one all the same if it alters rights, reviews, checks, or limits, or if nobody can undo it by going back to the commit before. These are the facts that make the [risk](../../work-management/origins.md#risk-of-an-improvement) of an improvement `high` |
 | What are the [other items](problem.md#from-the-explanation-to-the-fixes) from an explanation, such as a new alarm? | Improvements. The same risks and limits apply, because they make the product do something new |
 | Which waits are missing? | The turn and the room for a fix, each with a limit of 1 day. A fix that's `done` but not in use everywhere gets 7 days, and the watch 90 |
 | What does the [reviewer of an explanation](../../work-management/workflows/review.md#inputs-for-the-reviewer) get? | First the data of every case, and then the explanation with the earlier findings. The order is only an instruction, because both come in the same launch |

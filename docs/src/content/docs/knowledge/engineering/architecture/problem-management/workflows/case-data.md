@@ -34,6 +34,8 @@ An investigation can start weeks after the failure, and by then a product has of
 | A failed check | Once the failure [counts](../problems.md#cases), because it passed on the same commit or ran on a target branch (proposed). Most failed checks only do their job |
 | A suspicion | None. There's no failure to copy from |
 
+**There's no other copy of an incident's logs.** The incident workflow doesn't make one. It waits for the first part of this copy before a step that would destroy logs. After a minute, the step goes ahead in any case.
+
 The problem workflow can't make the copy, because a failure needs one before anybody knows whether it's a case.
 
 ## Sources
@@ -44,7 +46,6 @@ The problem workflow can't make the copy, because a failure needs one before any
 | Measurements | The same time, for the product and the computer that it ran on |
 | A launch | Only what its [result](../../../../../../../requirements/server/result-without-worker.yaml) doesn't have, such as the log of the worker |
 | A check or a merge | The log from the forge |
-| What a responder has saved | The files, unchanged |
 
 - **Each source has a size limit** of 200 MB (proposed). Above that, the lines closest to the failure stay, and the record says what's missing.
 - **A source says how long it keeps its data.** The copy tries until then. If nobody knows the time, that's a day.
@@ -65,7 +66,7 @@ If there was one, the workflow writes a `defect` for the product, because a log 
 | Start | The copy's record is there | `copying` | Runs `CopySource` for each source that the copy doesn't have yet |
 | `copying` | The copy has each source, or the time of the missing ones is over | `kept` | Stores what's missing |
 | `kept` | A day has passed, and the incident is still open | `copying` | Copies what's new since the last part |
-| `kept` | The incident is `restored` | `copying` | Copies the last part |
+| `kept` | The incident is `restored`, and the copy has no part from after that | `copying` | Copies the last part |
 | `kept` | The copy [is no longer in use](#the-end-of-a-copy) | `deleted` | Runs `DeleteCopy` |
 | Any | The operator deletes the copy with a command | `deleted` | Deletes what's left of the files |
 
