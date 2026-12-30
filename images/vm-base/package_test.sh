@@ -18,7 +18,10 @@ if [ "$1" = pull ]; then
   exit
 fi
 for arg in "$@"; do
-  case $arg in *:/out) out=${arg%:/out} ;; esac
+  case $arg in
+  *:/out) out=${arg%:/out} ;;
+  *:/input:ro) ls "${arg%:/input:ro}" >"$CALLS.input" ;;
+  esac
 done
 touch "$out/SHA256SUMS" "$out/architecture" "$out/base" "$out/kernel" "$out/initrd"
 SH
@@ -45,6 +48,15 @@ run 0
 test "$status" -eq 0
 grep -q "^pull .* docker.io/library/alpine@$digest" calls
 grep -q "^run .* docker.io/library/alpine@$digest " calls
+
+# Only an image with the new guest programs gets afakt-guest.
+if grep -qx afakt-guest calls.input; then exit 1; fi
+: >agent
+export AFAKT_GUEST=agent
+run 0
+unset AFAKT_GUEST
+test "$status" -eq 0
+grep -qx afakt-guest calls.input
 
 # Docker Hub fails once: the mirror gives the same digest.
 run 1

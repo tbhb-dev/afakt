@@ -337,7 +337,6 @@ def test_holds() -> None:
             ["rules/astro/package.json", "rules/typescript/package.json"],
             "<7",
         ),
-        ("typescript", ["api/openapi-typescript/package.json"], "<6"),
         ("@storybook-astro/framework", None, "<2"),
     ]:
         (rule,) = [

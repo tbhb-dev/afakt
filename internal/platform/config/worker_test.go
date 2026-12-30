@@ -83,7 +83,7 @@ func TestWorkerReserveRefused(t *testing.T) {
 func TestWorkerReserveCommitted(t *testing.T) {
 	t.Chdir(t.TempDir())
 
-	for _, dir := range []string{".afakt", ".git/afakt"} {
+	for _, dir := range []string{repositoryConfigDir, ".git/afakt"} {
 		err := os.MkdirAll(dir, 0o700)
 		if err != nil {
 			t.Fatal(err)

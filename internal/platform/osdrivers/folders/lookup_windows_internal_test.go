@@ -61,7 +61,7 @@ func TestUnknownConfigFolder(t *testing.T) {
 			}
 
 			return `C:\folder`, nil
-		})
+		}, "afakt")
 		if got != nil || !errors.Is(err, os.ErrPermission) || !strings.Contains(err.Error(), name) {
 			t.Errorf("%s: got %q, %v", name, got, err)
 		}
