@@ -113,7 +113,7 @@ The routes start with `/api/v1`. Later routes change, delete, or show an existin
 
 | Request | For |
 | --- | --- |
-| `POST /secrets` | `create`, with a value that the person has already |
+| `POST /secrets` | `create`, with `data` that the person has already |
 | `GET /secrets`, and `GET`, `PATCH`, or `DELETE /secrets/{id}` | `list`, `view`, `update`, and `delete`. The last two need `If-Match` |
 | `POST /secrets/{id}/reveal` | `reveal` |
 | `POST /image-pulls` | Downloads afakt's private image into the server user's cache for a given `reference` (tag or SHA-256 digest), after checking its signature. Returns the signed `digest`, and never the token or a link |
@@ -129,11 +129,11 @@ With `?dryRun=true`, a request only checks the caller, the options, the vendor's
 
 1. `POST /secrets?dryRun=true` has the name and the type. The answer is the path of the vendor's program that the server accepts, or an empty path if the sign-in needs none.
 2. The person runs `claude setup-token` in another terminal. Then they paste the value at the hidden prompt of [`afakt llm profile create`](../../../../manual/reference/commands/afakt/afakt-llm-profile-create.1.md#sign-in-to-claude). Later, the command runs the program from step 1 itself (proposed).
-3. `POST /secrets` has the value too, in base64. The server checks it with the vendor and stores it. The answer is the record. With `skipCheck`, there's no check. For `codex-login` and `github-packages-token`, the server refuses that option.
+3. `POST /secrets` has [`data`](types.md#data) too. The request's own schema leaves it open, and the server checks it against the schema of the type, then with the vendor, and stores it. The answer is the record. With `skipCheck`, there's no check. For `codex-login` and `github-packages-token`, the server refuses that option.
 
 `rotate` is to take a new value in the same way (proposed). It has no route yet.
 
-A value can have 32 KiB, and a whole request 64 KiB. Other callers get their refusal before the server reads anything, and no request is ever in a log. After 3 minutes, the server gives up. It also does so when the client leaves or when it stops itself, but a save that has started still finishes. A server that stops waits up to a minute for it before it closes the database.
+The encoded `data` can have 32 KiB, and a whole request 64 KiB. The server applies the limit for the request before it reads the JSON. Other callers get their refusal before the server reads anything, and no request is ever in a log. After 3 minutes, the server gives up. It also does so when the client leaves or when it stops itself, but a save that has started still finishes. A server that stops waits up to a minute for it before it closes the database.
 
 **The server creates secrets only with its own database on disk.** Otherwise, the answer is `secret-store-unavailable`, with a fixed message giving the reason and what to change: no store on this system, PostgreSQL, or a problem with the folder for sign-ins.
 
