@@ -21,6 +21,7 @@ const (
 	inContainer = "/.afakt"
 	// Everyone in the container may read the certificate, and nobody may write.
 	certificateMode, certificateFolder = 0o444, 0o755
+	certificatePrivateFolder           = 0o700
 )
 
 // writeCertificate installs the authority and the combined trust bundle in the
@@ -35,10 +36,7 @@ func writeCertificate(folder, image, certificate string) error {
 	}
 
 	if err == nil {
-		err = os.Mkdir(
-			parent,
-			certificateFolder,
-		) //nolint:gosec // The workload user must read the certificates.
+		err = os.Mkdir(parent, certificatePrivateFolder)
 	}
 
 	if err == nil {
@@ -97,6 +95,8 @@ func imageRoots(image string) (string, error) {
 		"/etc/ssl/certs/ca-certificates.crt", // Alpine, Debian, Ubuntu
 		"/etc/pki/tls/certs/ca-bundle.crt",   // Fedora and derivatives
 		"/etc/ssl/ca-bundle.pem",             // openSUSE
+		"/etc/pki/tls/cacert.pem",
+		"/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem",
 		"/etc/ssl/cert.pem",
 	} {
 		name, err := fs.RootPath(image, bundle)
@@ -117,7 +117,7 @@ func imageRoots(image string) (string, error) {
 			return "", fmt.Errorf("image system roots %s: %w", bundle, os.ErrInvalid)
 		}
 
-		data, err := os.ReadFile(name)
+		data, err := os.ReadFile(filepath.Clean(name))
 		if err != nil {
 			return "", fmt.Errorf("read image system roots %s: %w", bundle, err)
 		}

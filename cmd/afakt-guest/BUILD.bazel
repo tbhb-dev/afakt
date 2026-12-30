@@ -7,6 +7,7 @@ load("//cmd/afakt-guest-init:linked.bzl", "linked_test")
 
 repo_files()
 
+# keep: The entry package belongs to the new tree in cmd/afakt-guest-next.
 go_binary(
     name = "afakt-guest",
     embed = ["//cmd/afakt-guest-next"],

@@ -106,6 +106,7 @@ func (c *connections) CloseConnection(id string) {
 	c.mu.Lock()
 	found := c.open[id]
 	delete(c.open, id)
+
 	if index := slices.Index(c.waiting, found); index >= 0 {
 		c.waiting = slices.Delete(c.waiting, index, index+1)
 	}

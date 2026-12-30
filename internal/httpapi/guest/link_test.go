@@ -31,7 +31,10 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 )
 
-const commit = "0123456789012345678901234567890123456789"
+const (
+	commit    = "0123456789012345678901234567890123456789"
+	helloCall = "hello"
+)
 
 var (
 	errGone    = errors.New("no\ntask")
@@ -306,7 +309,7 @@ func heardAll(t *testing.T, fake *fakeGuest) {
 
 	asked, _ := fake.notes()
 	for _, want := range []string{
-		"hello", "health", "clock 2026-12-30T10:00:00Z", "create", "start main main-process",
+		helloCall, "health", "clock 2026-12-30T10:00:00Z", "create", "start main main-process",
 		"exec c1", "signal c1 TERM", "signal main TERM", "diff", "shutdown 5s",
 	} {
 		if !slices.Contains(asked, want) {
@@ -977,7 +980,7 @@ func TestRefusedRequests(t *testing.T) {
 			}
 		}
 
-		if asked, _ := fake.notes(); !slices.Equal(asked, []string{"hello"}) {
+		if asked, _ := fake.notes(); !slices.Equal(asked, []string{helloCall}) {
 			t.Errorf("the operations heard of refused requests: %q", asked)
 		}
 
@@ -1005,46 +1008,47 @@ func TestOnlyTheCertificatesOfThisBoot(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-
-			fake := newFake()
-			handler, err := guest.New(guest.Deps{Guest: fake})
-			if err != nil {
-				t.Fatal(err)
-			}
-
-			hostIdentity, guestIdentity := boot(t)
-			if swap != nil {
-				swap(&hostIdentity, &guestIdentity)
-			}
-
-			mux := http.NewServeMux()
-			handler.RegisterHTTP(mux)
-
-			hostEnd, guestEnd := net.Pipe()
-			served := make(chan error, 1)
-
-			go func() {
-				served <- handler.Serve(t.Context(), guestEnd, guestIdentity, mux)
-			}()
-
-			_, err = guestclient.Connect(t.Context(), hostEnd, hostIdentity)
-			_ = hostEnd.Close()
-			guestErr := <-served
-
-			asked, _ := fake.notes()
-			if swap == nil {
-				if err != nil || !slices.Equal(asked, []string{"hello"}) {
-					t.Errorf("want hello to succeed, got %v and %q", err, asked)
-				}
-			} else if err == nil || guestErr == nil || len(asked) != 0 {
-				t.Errorf(
-					"want both ends to fail before hello, got %v, %v and %q",
-					err,
-					guestErr,
-					asked,
-				)
-			}
+			tryBoot(t, swap)
 		})
+	}
+}
+
+func tryBoot(t *testing.T, swap func(*guestclient.Identity, *guest.Identity)) {
+	t.Helper()
+
+	fake := newFake()
+
+	handler, err := guest.New(guest.Deps{Guest: fake})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	hostIdentity, guestIdentity := boot(t)
+	if swap != nil {
+		swap(&hostIdentity, &guestIdentity)
+	}
+
+	mux := http.NewServeMux()
+	handler.RegisterHTTP(mux)
+
+	hostEnd, guestEnd := net.Pipe()
+	served := make(chan error, 1)
+
+	go func() {
+		served <- handler.Serve(t.Context(), guestEnd, guestIdentity, mux)
+	}()
+
+	_, err = guestclient.Connect(t.Context(), hostEnd, hostIdentity)
+	_ = hostEnd.Close()
+	guestErr := <-served
+
+	asked, _ := fake.notes()
+	if swap == nil {
+		if err != nil || !slices.Equal(asked, []string{helloCall}) {
+			t.Errorf("want hello to succeed, got %v and %q", err, asked)
+		}
+	} else if err == nil || guestErr == nil || len(asked) != 0 {
+		t.Errorf("want both ends to fail before hello, got %v, %v and %q", err, guestErr, asked)
 	}
 }
 

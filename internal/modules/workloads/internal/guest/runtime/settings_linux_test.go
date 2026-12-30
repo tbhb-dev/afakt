@@ -22,41 +22,72 @@ import (
 func TestCertificateFile(t *testing.T) {
 	t.Parallel()
 
-	for _, roots := range []string{"", "image root with no final newline"} {
-		image, folder := t.TempDir(), t.TempDir()
-		parent := filepath.Join(folder, "ca")
+	t.Run("image without roots", func(t *testing.T) {
+		t.Parallel()
+		checkCertificateFiles(t, "")
+	})
+	t.Run("image with roots", func(t *testing.T) {
+		t.Parallel()
+		checkCertificateFiles(t, "image root with no final newline")
+	})
+}
 
+func checkCertificateFiles(t *testing.T, roots string) {
+	t.Helper()
+
+	image, folder := t.TempDir(), t.TempDir()
+	parent := filepath.Join(folder, "ca")
+
+	if roots != "" {
+		writeImageRoots(t, image, roots)
+	}
+
+	for _, certificate := range []string{"first boot", "second boot"} {
+		err := writeCertificate(folder, image, certificate)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		bundle := certificate
 		if roots != "" {
-			// A Fedora image uses an absolute symlink inside its root.
-			const target = "/etc/pki/ca-trust/tls-ca-bundle.pem"
-
-			if err := errors.Join(
-				os.MkdirAll(filepath.Join(image, "etc/pki/tls/certs"), 0o700),
-				os.MkdirAll(filepath.Dir(filepath.Join(image, target)), 0o700),
-				os.WriteFile(filepath.Join(image, target), []byte(roots), 0o600),
-				os.Symlink(target, filepath.Join(image, "etc/pki/tls/certs/ca-bundle.crt")),
-			); err != nil {
-				t.Fatal(err)
-			}
+			bundle = roots + "\n" + certificate
 		}
 
-		for _, certificate := range []string{"first boot", "second boot"} {
-			if err := writeCertificate(folder, image, certificate); err != nil {
-				t.Fatal(err)
-			}
+		checkPEM(t, filepath.Join(parent, "afakt.pem"), certificate)
+		checkPEM(t, filepath.Join(parent, "bundle.pem"), bundle)
+	}
 
-			bundle := certificate
-			if roots != "" {
-				bundle = roots + "\n" + certificate
-			}
-			checkPEM(t, filepath.Join(parent, "afakt.pem"), certificate)
-			checkPEM(t, filepath.Join(parent, "bundle.pem"), bundle)
-		}
+	info, err := os.Stat(parent)
+	if err != nil || info == nil || info.Mode() != os.ModeDir|0o755 {
+		t.Errorf("certificate directory mode: %v, %v", info, err)
+	}
 
-		err := writeCertificate(folder, image, "")
-		if left, _ := os.ReadDir(folder); err != nil || len(left) != 0 {
-			t.Error("without a certificate:", left, err)
-		}
+	err = writeCertificate(folder, image, "")
+	if left, _ := os.ReadDir(folder); err != nil || len(left) != 0 {
+		t.Error("without a certificate:", left, err)
+	}
+}
+
+// A Fedora image uses an absolute symlink inside its root.
+func writeImageRoots(t *testing.T, image, roots string) {
+	t.Helper()
+
+	const target = "/etc/pki/ca-trust/tls-ca-bundle.pem"
+
+	certs := filepath.Join(image, "etc/pki/tls/certs")
+	path := filepath.Join(image, target)
+
+	err := errors.Join(os.MkdirAll(certs, 0o700), os.MkdirAll(filepath.Dir(path), 0o700))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = errors.Join(
+		os.WriteFile(path, []byte(roots), 0o600),
+		os.Symlink(target, filepath.Join(certs, "ca-bundle.crt")),
+	)
+	if err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -65,6 +96,7 @@ func checkPEM(t *testing.T, name, want string) {
 
 	data, err := os.ReadFile(filepath.Clean(name))
 	info, statErr := os.Stat(name)
+
 	if err != nil || statErr != nil || info == nil || info.Mode() != 0o444 || string(data) != want {
 		t.Errorf("%s = %q, mode %v, errors %v and %v; want %q, read-only",
 			name, data, info, err, statErr, want)
@@ -95,14 +127,15 @@ func TestInvalidImageRoots(t *testing.T) {
 	image, folder := t.TempDir(), t.TempDir()
 	roots := filepath.Join(image, "etc/ssl/cert.pem")
 
-	if err := errors.Join(
+	err := errors.Join(
 		os.MkdirAll(filepath.Dir(roots), 0o700),
 		syscall.Mkfifo(roots, 0o600),
-	); err != nil {
+	)
+	if err != nil {
 		t.Fatal(err)
 	}
 
-	err := writeCertificate(folder, image, "authority")
+	err = writeCertificate(folder, image, "authority")
 	if left, _ := os.ReadDir(folder); !errors.Is(err, os.ErrInvalid) || len(left) != 0 {
 		t.Error("invalid image roots:", left, err)
 	}

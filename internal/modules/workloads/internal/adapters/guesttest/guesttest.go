@@ -54,13 +54,15 @@ func Drive(
 func makeContainer(t *testing.T, session *guestclient.Session, model string) {
 	t.Helper()
 
+	const digestBytes = 32
+
 	names := []string{model}
 	rules := guestclient.TaskSecurity{Landlock: guestclient.LandlockRulesNone}
 
 	created, err := session.CreateContainerWithResponse(t.Context(), guestclient.ContainerCreate{
 		Name:          "main",
 		Disk:          "image",
-		Digest:        "sha256:" + strings.Repeat("a", 64),
+		Digest:        "sha256:" + strings.Repeat("ab", digestBytes),
 		User:          "0",
 		Hold:          true,
 		Names:         &names,

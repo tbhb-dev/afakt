@@ -37,16 +37,19 @@ func (w *Workload) StartContainer(ctx context.Context, params workloads.GuestSta
 		return false, main.settle(ctx)
 	case w.main != nil:
 		return false, refused(workloads.GuestFailedPrecondition, "container_started")
-	case (w.create.TTY || w.create.Stdin) && params.TaskID == "":
-		return false, refused(workloads.GuestInvalid, "task_id_required")
-	case params.Size != nil && !w.create.TTY:
-		return false, refused(workloads.GuestInvalid, "no_terminal")
 	}
 
 	return w.startMain(ctx, params)
 }
 
 func (w *Workload) startMain(ctx context.Context, params workloads.GuestStart) (bool, error) {
+	switch {
+	case (w.create.TTY || w.create.Stdin) && params.TaskID == "":
+		return false, refused(workloads.GuestInvalid, "task_id_required")
+	case params.Size != nil && !w.create.TTY:
+		return false, refused(workloads.GuestInvalid, "no_terminal")
+	}
+
 	main := new(running)
 	main.id, main.terminal = params.TaskID, w.create.TTY
 

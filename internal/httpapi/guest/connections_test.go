@@ -50,9 +50,21 @@ func take(t *testing.T, from io.Reader, want string) {
 
 	got := make([]byte, len(want))
 
-	_, err := io.ReadFull(from, got)
-	if err != nil || string(got) != want {
-		t.Fatalf("want %q, got %q and %v", want, got, err)
+	count, err := io.ReadFull(from, got)
+	if err != nil {
+		t.Fatalf("read %d of %d bytes: %v", count, len(want), err)
+	}
+
+	for index := range len(want) {
+		if got[index] != want[index] {
+			t.Fatalf(
+				"byte %d of %d: got %02x, want %02x",
+				index,
+				len(want),
+				got[index],
+				want[index],
+			)
+		}
 	}
 }
 

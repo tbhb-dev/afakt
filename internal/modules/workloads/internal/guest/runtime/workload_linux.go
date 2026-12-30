@@ -77,12 +77,12 @@ type Workload struct {
 	tasks map[string]*running
 }
 
-type refusalReason string
+type refusalError string
 
-func (reason refusalReason) Error() string { return string(reason) }
+func (reason refusalError) Error() string { return string(reason) }
 
 func refused(kind workloads.GuestErrorKind, reason string) error {
-	return &workloads.GuestError{Kind: kind, Reason: reason, Err: refusalReason(reason)}
+	return &workloads.GuestError{Kind: kind, Reason: reason, Err: refusalError(reason)}
 }
 
 // CreateContainer creates the container, and starts nothing. It returns the limits that it applied.
@@ -103,7 +103,8 @@ func (w *Workload) CreateContainer(
 		return applied, refused(workloads.GuestAlreadyExists, "container_exists")
 	}
 
-	if err := w.prepareContainer(params); err != nil {
+	err := w.prepareContainer(params)
+	if err != nil {
 		return applied, err
 	}
 
@@ -130,18 +131,6 @@ func (w *Workload) CreateContainer(
 	w.reported = make(chan struct{})
 
 	return applied, nil
-}
-
-func (w *Workload) prepareContainer(params workloads.GuestContainer) error {
-	if !w.prepared {
-		if err := w.Prepare(params.Disk); err != nil {
-			return err
-		}
-
-		w.prepared = true
-	}
-
-	return writeCertificate(ownFolder, w.Root, params.CACertificate)
 }
 
 // ContainerExit returns what waits for the end of the container's process 1. It may be asked for before the start.
@@ -298,6 +287,19 @@ func (w *Workload) Held() Held {
 	}
 
 	return held
+}
+
+func (w *Workload) prepareContainer(params workloads.GuestContainer) error {
+	if !w.prepared {
+		err := w.Prepare(params.Disk)
+		if err != nil {
+			return err
+		}
+
+		w.prepared = true
+	}
+
+	return writeCertificate(ownFolder, w.Root, params.CACertificate)
 }
 
 // endLingering tries again to end the processes of failed starts that may still
