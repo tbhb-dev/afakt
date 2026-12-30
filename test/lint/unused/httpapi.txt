@@ -10,3 +10,12 @@ internal/httpapi/workload/credentials.go GetStartCredentials200JSONResponse.Stri
 
 # slog will call it when a secrets handler logs a request. Remove this entry at the switch: tbhb-dev/afakt#3013.
 internal/httpapi/secrets/redact.go CreateSecretRequestObject.LogValue
+
+# cmd/afakt-server-next will call them, to serve the group system: tbhb-dev/afakt#3008.
+internal/httpapi/system/handler.go Handler.RegisterHTTP
+internal/httpapi/system/handler.go Handler.RegisterWeb
+internal/httpapi/system/handler.go New
+internal/httpapi/system/system.go Handler.GetHealth
+internal/httpapi/system/system.go Handler.GetStatus
+internal/httpapi/system/system.go Handler.GetVersion
+internal/httpapi/system/system.go unanswered.VisitGetHealthResponse

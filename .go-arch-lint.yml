@@ -300,6 +300,10 @@ components:
   # RFC 0018's API, for every group
   sdk: {in: [sdk/go, sdk/go/*]}
   httpapi: {in: internal/httpapi/*}
+  # The shared packages that the handlers of internal/httpapi import
+  plat_health: {in: internal/platform/health}
+  plat_problemdetails: {in: internal/platform/problemdetails}
+  plat_webroutes: {in: internal/platform/webroutes}
   api_integration: {in: test/integration/api}
   # composition roots
   boot_agent: {in: internal/bootstrap/agent}
@@ -769,7 +773,9 @@ deps:
   cmd_launch: {mayDependOn: [guest_launch]}
   apigen_command: {mayDependOn: [apigen, apigen_command], canUse: [gotools]}
   sdk: {mayDependOn: [sdk], canUse: [oapi_runtime]}
-  httpapi: {mayDependOn: [sdk], canUse: [oapi_runtime]}
+  httpapi:
+    mayDependOn: [httpapi, sdk, plat_health, plat_problemdetails, plat_webroutes]
+    canUse: [oapi_runtime]
   api_integration: {mayDependOn: [sdk, httpapi, api_secrets_data]}
   cmd_apigen: {mayDependOn: [apigen_command]}
   faultgen: {mayDependOn: [faultgen], canUse: [yaml]}
