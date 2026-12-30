@@ -66,7 +66,7 @@ It comes without tabs, a switcher, or a Linked panel, because they'd be empty. T
 2. **An empty workspace,** for a conversation without a repository.
 3. **The conversation in the database,** with the API's routes to create, list, read, send, and stop. Its transcript goes into a stream of its own in JetStream, as the [design of sessions](../../engineering/architecture/agents/execution.md#sessions-and-agent-start) says.
 4. **The owner of the agent's session in the server.** It speaks the Agent Client Protocol (ACP) with the agent, and stores each update before a viewer gets it. In trials with Claude Code and Codex, another process took over as the owner without a gap in the transcript. Nobody has restarted the whole server in such a trial.
-5. **Files that stay when a workload is idle.** The next launch needs the workspace, and the home folder with the agent's own session files. The trials loaded a session only in the workload where it began, so this needs a trial of its own.
+5. **Files that stay when a workload is idle.** The next launch needs the workspace, and the home folder with the agent's own session files. In a trial, Claude Code went on with its session in a new virtual machine that got both from a saved disk. Codex, `agy`, and afakt's own workloads still need such a trial.
 6. **A sign-in for the browser.** The web UI [can't change anything](../../engineering/architecture/web-ui/auth.md) today, and sending a message is a change.
 7. **The screen.**
 
@@ -87,9 +87,9 @@ Each later step adds one part to the screen:
 | What does the list sort by? | Needs you, then Working, then Idle. The newest comes first in each group |
 | What happens to a message sent during a reply? | It waits for the end of the turn. ACP has no standard way yet to pass a message into a running turn |
 | Can a person write to a conversation that another one started? | Yes. The composer names it, so nobody writes to the wrong one |
-| How does an agent know that a message comes from the operator? | From the sender that the server recorded. The text of a message never counts as proof |
-| Who can read a conversation without a project? | Its creator and the person who runs the server. Its events follow the same rule |
-| Who can give it a project later? | The same people, and never an agent. The change takes effect with the next launch |
+| How does an agent know that a message comes from the operator? | The server records the sender, and the screen shows it. The agent itself only gets text, which can imitate a sender. So the rights of its profile limit what a false message can do |
+| Who can read a conversation without a project? | Its creator and the person who runs the server. Nobody else gets its events or the files of its workload, although that runs in the default project |
+| Who can give it a project later? | The same people, and never an agent. From then on, the project's members can read everything, also what came before. The screen says so before the person confirms. The workload changes projects with its next launch |
 | Which secrets can a conversation use without a project? | Those of the default project that its profile allows. So that project should contain only what the models need |
 | Which profile does a new conversation get? | The one that the person used last |
 
