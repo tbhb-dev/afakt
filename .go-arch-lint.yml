@@ -334,6 +334,7 @@ vendors:
   sigstore_go: {in: [github.com/sigstore/sigstore-go/**, github.com/sigstore/protobuf-specs/**]}
   xsys: {in: golang.org/x/sys/**}
   bpf: {in: golang.org/x/net/bpf}
+  netutil: {in: golang.org/x/net/netutil}
   term: {in: golang.org/x/term}
   goldmark: {in: [github.com/yuin/goldmark/v2, github.com/yuin/goldmark/v2/**]}
   yaml: {in: go.yaml.in/yaml/v3}
@@ -491,7 +492,7 @@ deps:
                   domain_agent, domain_llmprofile, domain_ownership, domain_secret, domain_typeid, domain_workload,
                   app_content,
                   app_agent, app_secrets, app_workers, domain_worker, api_server]
-    canUse: [rapid]
+    canUse: [netutil, rapid]
   in_llmproxy: {mayDependOn: [in_llmproxy, domain_llm, domain_network, s_httphead], canUse: [rapid]}
   in_supervisorlink:
     mayDependOn: [in_supervisorlink, domain_agent, domain_network, domain_workload, drv_folders, domain_worker,
