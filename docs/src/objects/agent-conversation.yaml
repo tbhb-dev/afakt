@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: Object
+title: Agent conversation
+x-afakt-id: 01mb287bv9e5ms2wrc6nfhdbqe
+x-afakt-object-status: draft
+x-afakt-object:
+  defined-in:
+    - ../content/docs/knowledge/terms/agent-conversation.md

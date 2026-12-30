@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: Attribute
+title: Stored on the server
+x-afakt-id: 01mb287254exf9jkeg1bhb097z
+x-afakt-attribute-status: draft
+x-afakt-relations:
+  part-of: [../objects/snapshot.yaml]
+x-afakt-attribute:
+  kind: metadata
+  from: >-
+    Planned as the condition `Stored` in a snapshot's status, see the
+    [design](../content/docs/knowledge/engineering/architecture/workloads/snapshots.md). `main` doesn't have it yet
