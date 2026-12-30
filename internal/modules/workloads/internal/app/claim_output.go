@@ -22,15 +22,21 @@ var errOutputOffset = errors.New("unexpected offset in output acknowledgment")
 func (d *delivery) sendOutput(
 	ctx context.Context, claim workloads.Claim, start workloads.Folder, result *workloads.Result,
 ) error {
+	// Parts are full except the last one, so a byte budget also caps the count.
+	const streamLimit = min(domain.MaxOutputStreamSize, domain.MaxOutputStreamParts*domain.MaxOutputPartSize)
+
 	buffer := make([]byte, domain.MaxOutputPartSize)
+	remaining := int64(domain.MaxOutputStartSize)
 
 	for _, stream := range []workloads.Stream{workloads.Stdout, workloads.Stderr} {
-		output, err := d.sendStream(ctx, claim, start, stream, buffer)
+		output, err := d.sendStream(ctx, claim, start, stream, buffer, min(streamLimit, remaining))
 		if err != nil {
 			return fmt.Errorf("send %s: %w", stream, err)
 		}
 
+		remaining -= output.Size
 		output.Missing = output.Missing || (start.Marker && result.ExitCode == nil)
+
 		if stream == workloads.Stdout {
 			result.Stdout = output
 		} else {
@@ -43,7 +49,7 @@ func (d *delivery) sendOutput(
 
 func (d *delivery) sendStream(
 	ctx context.Context, claim workloads.Claim, start workloads.Folder,
-	stream workloads.Stream, buffer []byte,
+	stream workloads.Stream, buffer []byte, limit int64,
 ) (workloads.ResultStream, error) {
 	var result workloads.ResultStream
 
@@ -64,7 +70,20 @@ func (d *delivery) sendStream(
 		Reservation: claim.Reservation, Stream: stream, Offset: 0, Size: 0, Digest: "",
 	}
 
-	return d.sendParts(ctx, part, file, buffer)
+	result, err = d.sendParts(ctx, part, io.LimitReader(file, limit), buffer)
+	if err != nil || result.Missing || result.Size < limit {
+		return result, err
+	}
+
+	// Distinguish a complete stream at the limit from one with an omitted tail.
+	_, err = io.ReadFull(file, buffer[:1])
+	if errors.Is(err, io.EOF) {
+		return result, nil
+	}
+
+	result.Missing = err == nil
+
+	return result, errors.Join(err)
 }
 
 func (d *delivery) sendParts(

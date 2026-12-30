@@ -184,6 +184,11 @@ func (f Folder) Result() (Result, bool) {
 }
 
 func (f Folder) causePrecedesEnd() bool {
+	// A stop request does not settle whether the marked command ran.
+	if f.Marker && f.StartedAt.IsZero() && !f.RecordedEnd() {
+		return false
+	}
+
 	return f.Cause != nil && (f.FinishedAt.IsZero() || !f.FinishedAt.Before(f.Cause.At))
 }
 

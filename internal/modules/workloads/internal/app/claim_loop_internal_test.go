@@ -12,6 +12,8 @@ import (
 	"testing/synctest"
 	"time"
 
+	"pgregory.net/rapid"
+
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 )
 
@@ -190,6 +192,57 @@ func checkCompleteStart(t *testing.T, report workloads.Report, phase workloads.P
 		report.Starts[0].ID != loopStartID || report.Starts[0].Phase != phase {
 		t.Fatalf("complete report for phase %s: %+v", phase, report)
 	}
+}
+
+// Safety: a recovered marker without a start time is ambiguous even if a stop
+// was recorded. A folder known to have ended before the marker is NotStarted.
+func TestWorkerRecoversMarkerWithoutStart(t *testing.T) {
+	t.Parallel()
+
+	rapid.Check(t, func(run *rapid.T) {
+		claim := loopClaim()
+		claim.Run++
+
+		disk, server := new(workerDisk), new(workerServer)
+		disk.dir = t.TempDir()
+
+		var record workerRecords
+
+		start := &record.Folder
+		start.Dir = filepath.Join(disk.dir, claim.StartID)
+		start.StartID, start.Reservation = claim.StartID, claim.Reservation
+		start.Claimed, start.Gone = true, true
+		start.Marker = rapid.Bool().Draw(run, "marker survived")
+
+		want := workloads.NotStartedReason
+		if start.Marker {
+			want = workloads.LostReason
+
+			if rapid.Bool().Draw(run, "stop was recorded") {
+				start.Cause = &workloads.Cause{
+					Reason: workloads.StoppedReason,
+					At:     time.Now(),
+					Grace:  0,
+				}
+			}
+		}
+
+		saveWorkerRecords(t, record)
+
+		loop := workerLoop(disk, server)
+		checkCompleteStart(t, workerReport(t, loop, claim), workloads.PhaseEnding)
+		workerPass(t, loop, &claim)
+
+		end := server.ended
+		if end.Run != claim.Run || end.CreationMarker != start.Marker || disk.boots != 0 {
+			run.Fatalf("recovered end %+v after %d boots", end, disk.boots)
+		}
+
+		result := end.Result
+		if result.Reason != want || result.ExitCode != nil || !result.StartedAt.IsZero() {
+			run.Fatalf("recovered result %+v, want reason %s", result, want)
+		}
+	})
 }
 
 func TestWorkerHoldsBootUntilStopIsStored(t *testing.T) {

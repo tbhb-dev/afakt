@@ -129,6 +129,100 @@ func TestWorkerOutputStops(t *testing.T) {
 	}
 }
 
+// Safety: even if the server would accept more, an upload stays within the
+// per-part, per-stream and per-start limits and reports any omitted tail.
+func TestWorkerOutputLimits(t *testing.T) {
+	t.Parallel()
+
+	const (
+		maxStream = 8 << 20
+		maxStart  = 12 << 20
+	)
+
+	for _, test := range []struct {
+		name                   string
+		stdout, stderr         int64
+		wantStdout, wantStderr int64
+	}{
+		{"stdout limit", maxStream + 1, 1, maxStream, 1},
+		{"stderr limit", 0, maxStream + 1, 0, maxStream},
+		{"combined limit", maxStream - 1, maxStream, maxStream - 1, maxStart - maxStream + 1},
+		{"exact limits", maxStream, maxStart - maxStream, maxStream, maxStart - maxStream},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			wantStdout := workloads.ResultStream{
+				Size: test.wantStdout, Missing: test.stdout > test.wantStdout,
+			}
+			wantStderr := workloads.ResultStream{
+				Size: test.wantStderr, Missing: test.stderr > test.wantStderr,
+			}
+			checkOutputLimits(t, test.stdout, test.stderr, wantStdout, wantStderr)
+		})
+	}
+}
+
+func checkOutputLimits(
+	t *testing.T,
+	stdout, stderr int64,
+	wantStdout, wantStderr workloads.ResultStream,
+) {
+	t.Helper()
+
+	const maxPart = 131072
+
+	disk, start := outputFolder(t, nil)
+
+	err := errors.Join(
+		os.Truncate(filepath.Join(disk.outputDir, string(workloads.Stdout)), stdout),
+		os.Truncate(filepath.Join(disk.outputDir, string(workloads.Stderr)), stderr),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	server := new(workerServer)
+	parts, sizes := make(map[workloads.Stream]int), make(map[workloads.Stream]int64)
+	server.output = func(part workloads.OutputPart, body io.Reader) (workloads.OutputAnswer, error) {
+		count, err := io.Copy(io.Discard, body)
+		if count != part.Size || count < 1 || count > maxPart || part.Offset != sizes[part.Stream] {
+			t.Errorf("invalid part %+v with %d bytes", part, count)
+		}
+
+		parts[part.Stream]++
+		sizes[part.Stream] += count
+
+		return workloads.OutputAnswer{
+			NextOffset: part.Offset + count,
+			Stop:       false,
+		}, errors.Join(
+			err,
+		)
+	}
+
+	var result workloads.Result
+
+	result.ExitCode = start.ExitCode
+
+	err = workerLoop(disk, server).sendOutput(t.Context(), loopClaim(), start, &result)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	checkSentStream(t, result.Stdout, wantStdout, parts[workloads.Stdout], sizes[workloads.Stdout])
+	checkSentStream(t, result.Stderr, wantStderr, parts[workloads.Stderr], sizes[workloads.Stderr])
+}
+
+func checkSentStream(t *testing.T, reported, want workloads.ResultStream, parts int, size int64) {
+	t.Helper()
+
+	const maxParts = 320
+	if parts > maxParts || size != want.Size || reported != want {
+		t.Errorf("sent %d bytes in %d parts, reported %+v, want %+v", size, parts, reported, want)
+	}
+}
+
 func outputFolder(t *testing.T, data []byte) (*workerDisk, workloads.Folder) {
 	t.Helper()
 
