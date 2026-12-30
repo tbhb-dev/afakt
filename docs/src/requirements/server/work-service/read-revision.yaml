@@ -17,7 +17,3 @@ x-afakt-verification:
     method: test
     level: part
     shows: An item gets a new title twice. Revision 2 shows the first new title, and every other part with its value of that time.
-  renamed-part:
-    method: test
-    level: part
-    shows: After a release renames a part, an earlier revision shows it under the new name.

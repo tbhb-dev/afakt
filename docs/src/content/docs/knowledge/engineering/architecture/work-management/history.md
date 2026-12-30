@@ -36,7 +36,7 @@ Each change to a record is a **revision**, with a number that goes up by one. Re
 
 What afakt works out from other records, such as what a work item [waits for](waiting.md), isn't a part, so no revision has it.
 
-**A revision never changes, and you can't delete one.** Releases of afakt can still rename a part or one of its values. In that case, old revisions show up under the new name, while the database keeps what it has. After a release removes a part, its history still has it under its last name.
+**A revision never changes, and you can't delete one.**
 
 **The history has only what afakt has seen.** Suppose that somebody edits a pull on GitHub, and then edits it again before afakt reads it. afakt never learns of the first edit.
 

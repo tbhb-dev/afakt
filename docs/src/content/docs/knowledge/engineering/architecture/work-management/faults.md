@@ -55,7 +55,6 @@ The scores use the scale from [How to write a fault page](../../../processes/fau
 | afakt stops taking the next step | All work stands still, and no wait ever gets late | A [detector](../fdir/detectors.md) outside the work service. The last look at all waits is more than 10 minutes old | Start that part again, and then raise an alarm | 3 × 2 = 6 |
 | A change to a record doesn't get a revision | An old state of the record is wrong, and nothing says so | The revisions don't add up to the record | [Store both together](../../../../../../requirements/server/work-service/keep-revisions.yaml), and compare them in tests | 3 × 1 = 3 |
 | Somebody edits a long text again and again | Its old texts fill the disk | The size of the old texts of a record | [Remove the oldest ones](../../../../../../requirements/server/work-service/history-text-limit.yaml) | 2 × 2 = 4 |
-| A release renames a part without a rule for old revisions | Old states show the part under its former name, or not at all | A test that reads revisions of earlier releases | Fail the tests of the release | 2 × 3 = 6 |
 
 ## Alarms
 
