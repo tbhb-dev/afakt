@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -75,6 +76,23 @@ func NewWebhookKey(service *Service, project string) *WebhookKey {
 	key.service, key.project, key.reading = service, project, make(chan struct{}, 1)
 
 	return &key
+}
+
+// Follow reads the key beside the caller, and again after each new secret for it that
+// creator stores. Call it before the first Create. The function that it returns ends the
+// first read, and waits for it.
+func (k *WebhookKey) Follow(ctx context.Context, creator *Creator) func() {
+	creator.webhook = k
+
+	ctx, cancel := context.WithCancel(ctx)
+
+	var reading sync.WaitGroup
+	reading.Go(func() { k.Read(ctx) })
+
+	return func() {
+		cancel()
+		reading.Wait()
+	}
 }
 
 // Value returns the secret, or nothing if the receiver has none.

@@ -115,6 +115,9 @@ func GitHub(
 func signedBody(writer http.ResponseWriter, req *http.Request, key []byte) ([]byte, int) {
 	signature := req.Header.Get("X-Hub-Signature-256")
 	if len(key) == 0 || signature == "" {
+		// Otherwise net/http reads up to 256 KiB of the body before it sends the answer.
+		writer.Header().Set("Connection", "close")
+
 		return nil, http.StatusUnauthorized
 	}
 

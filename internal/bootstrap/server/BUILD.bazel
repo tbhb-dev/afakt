@@ -27,6 +27,7 @@ go_library(
         "//internal/adapter/outbound/secretprovider/codexlogin",
         "//internal/adapter/outbound/secretprovider/githubpackages",
         "//internal/adapter/outbound/secretprovider/githubwebhook",
+        "//internal/adapter/outbound/secretprovider/sshkey",
         "//internal/adapter/outbound/secretstore",
         "//internal/adapter/outbound/serverfiles",
         "//internal/adapter/outbound/stackdump",
@@ -121,5 +122,6 @@ go_test(
         "//vendor/github.com/nats-io/nats.go/jetstream",
         "//vendor/github.com/nats-io/nats-server/v2/server",
         "//vendor/go.temporal.io/sdk/client",
+        "//vendor/golang.org/x/crypto/ssh",
     ],
 )

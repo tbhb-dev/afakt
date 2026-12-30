@@ -23,7 +23,7 @@ x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
 x-afakt-code:
   - file: internal/app/secrets/webhook.go
-    names: [GrantWebhookCheck, Read]
+    names: [GrantWebhookCheck, Read, Follow]
 ---
 
 # The server has no secret for GitHub's webhooks

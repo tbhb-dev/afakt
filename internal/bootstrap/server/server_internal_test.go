@@ -7,11 +7,14 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/ed25519"
 	"crypto/hmac"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json/v2"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"io"
@@ -32,6 +35,7 @@ import (
 
 	"github.com/nats-io/nats.go/jetstream"
 	"go.temporal.io/sdk/client"
+	"golang.org/x/crypto/ssh"
 
 	natsserver "github.com/nats-io/nats-server/v2/server"
 	natsgo "github.com/nats-io/nats.go"
@@ -54,6 +58,9 @@ import (
 )
 
 const unixNetwork, apiListens = "unix", "listening" // apiListens is a log message.
+
+// saveMargin is far more than what doesn't wait for a save needs to end before it.
+const saveMargin = 200 * time.Millisecond
 
 // Capture the actual ephemeral ports without reserving and releasing a port.
 type listenerLog struct {
@@ -88,14 +95,6 @@ func (l listenerLog) WithAttrs(attrs []slog.Attr) slog.Handler {
 	return listenerLog{l.Handler.WithAttrs(attrs), l.addresses, l.message}
 }
 
-func requireOK(t *testing.T, err error) {
-	t.Helper()
-
-	if err != nil {
-		t.Fatal(err)
-	}
-}
-
 // socketFolder returns a private folder whose path is short enough for a socket.
 func socketFolder(t *testing.T) string {
 	t.Helper()
@@ -106,6 +105,23 @@ func socketFolder(t *testing.T) string {
 	t.Cleanup(func() { requireOK(t, os.RemoveAll(folder)) })
 
 	return folder
+}
+
+// madeUpKeys returns an SSH key, and the same with a passphrase.
+func madeUpKeys(t *testing.T) (string, string) {
+	t.Helper()
+
+	_, private, err := ed25519.GenerateKey(rand.Reader)
+	requireOK(t, err)
+
+	plain, err := ssh.MarshalPrivateKey(private, "made-up-comment")
+	requireOK(t, err)
+
+	locked, err := ssh.MarshalPrivateKeyWithPassphrase(private, "made-up-comment",
+		[]byte("made-up"))
+	requireOK(t, err)
+
+	return string(pem.EncodeToMemory(plain)), string(pem.EncodeToMemory(locked))
 }
 
 // askForDump asks this process for a stack dump, on a system that has the signal. If the
@@ -285,11 +301,14 @@ const pullRequest = `{"action":"opened","number":42,"repository":{"id":1296269},
 	`"head":{"ref":"` + marked + `","sha":"` + pullRequestCommit + `"},` +
 	`"updated_at":"2026-01-15T09:30:00Z"}}`
 
+// sender sends one request to the server's socket.
+type sender = func(target, body string) (int, string)
+
 // serve starts the server with the webhook's listener. It returns the address of the API,
 // that of the webhook route, what sends a request to the socket, and what stops the server.
 func serve(
 	t *testing.T, cfg config.Config, handler slog.Handler, values secrets.ValueStore,
-) (string, string, func(target, body string) (int, string), func()) {
+) (string, string, sender, func()) {
 	t.Helper()
 
 	cfg.Server.WebhookAddress = "127.0.0.1"
@@ -304,11 +323,9 @@ func serve(
 		listenerLog{handler, webhooks, "listening for webhooks"}, addresses, apiListens,
 	})
 
-	var noImages secrets.Pull
+	var images secrets.Pull
 
-	go func() {
-		done <- run(ctx, log, cfg, values, secretProviders(""), noProvider(), noImages)
-	}()
+	go func() { done <- run(ctx, log, cfg, values, secretProviders(""), noProvider(), images) }()
 
 	var address string
 
@@ -412,26 +429,19 @@ func TestPullRequestWebhook(t *testing.T) {
 
 	cfg := listenerConfig("127.0.0.1", "")
 	cfg.Folders.Store = stateFolder(t)
-	values := secretstoretest.NewFake(0)
 
 	var stream func() jetstream.Stream
 
 	cfg.NATSURL, stream = startBroker(t)
+	values := secretstoretest.NewFake(0)
 
 	_, address, send, stop := serve(t, cfg, slog.Default().Handler(), values)
-	unset := deliver(t, address, "forged", pullRequest, sign(webhookKey, pullRequest))
+	addWebhookSecrets(t, address, send)
 
-	checkRefusedSecrets(t, send)
-	createWebhookSecret(t, send, "older", webhookKey+"-older")
-	createWebhookSecret(t, send, "hooks", webhookKey)
-
-	older := sign(webhookKey+"-older", pullRequest)
 	signed := sign(webhookKey, pullRequest)
 	changed := strings.Replace(pullRequest, `"number":42`, `"number":43`, 1)
 
 	for name, status := range map[string]int{
-		"no secret yet":  unset,
-		"older secret":   deliver(t, address, "forged", pullRequest, older),
 		"no signature":   deliver(t, address, "forged", pullRequest, ""),
 		"another secret": deliver(t, address, "forged", pullRequest, sign("guess", pullRequest)),
 		"changed byte":   deliver(t, address, "forged", changed, signed),

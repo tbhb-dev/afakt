@@ -9,6 +9,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/base64"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -761,10 +762,62 @@ func TestSecretProviders(t *testing.T) {
 	want[secret.ClaudeCodeOAuthToken] = "*claudecode.Provider"
 	want[secret.CodexLogin] = "*codexlogin.Provider"
 	want[secret.GitHubPackagesToken] = "*githubpackages.Provider"
+	want[secret.SSHKey] = "*sshkey.Provider"
 	want[secret.GitHubWebhookKey] = "githubwebhook.Provider"
 
 	if !maps.Equal(got, want) {
 		t.Errorf("providers %v, want %v", got, want)
+	}
+}
+
+// The route takes an SSH key with its real provider. A refusal says what's wrong, and no
+// answer and no log has a line of the key or its comment.
+func TestKeyRoutes(t *testing.T) {
+	t.Parallel()
+
+	var logs bytes.Buffer
+
+	plain, locked := madeUpKeys(t)
+	send, stop := startSignIns(t, &logs, stateFolder(t), secretstoretest.NewFake(0), nil,
+		noProvider())
+
+	var answers strings.Builder
+
+	for _, test := range []struct {
+		kind      secret.Type
+		key, want string
+	}{
+		{secret.SSHKey, locked, "has a passphrase"},
+		{secret.SSHKey, plain, `"state":"ready"`},
+	} {
+		data := map[string]any{"privateKey": test.key}
+
+		body, err := json.Marshal(map[string]any{
+			"name": test.kind, "type": test.kind, "data": data,
+		})
+		requireOK(t, err)
+
+		_, answer := send(createRoute, string(body))
+		if !strings.Contains(answer, test.want) {
+			t.Errorf("%s: %s, want %s", test.kind, answer, test.want)
+		}
+
+		answers.WriteString(answer)
+	}
+
+	_, list := send("GET /api/v1/secrets", "")
+	if !strings.Contains(list, `"type":"ssh-key"`) {
+		t.Errorf("no key in %s", list)
+	}
+
+	answers.WriteString(list)
+	requireOK(t, stop())
+
+	output := answers.String() + logs.String()
+	for part := range strings.FieldsSeq(plain + locked + " made-up-comment") {
+		if len(part) > 8 && !strings.HasPrefix(part, "-----") && strings.Contains(output, part) {
+			t.Errorf("%q left the server", part)
+		}
 	}
 }
 
@@ -1083,65 +1136,10 @@ func checkSignIn(t *testing.T, test signInCase) {
 	}
 }
 
-// createWebhookSecret stores value, and returns the record.
-func createWebhookSecret(
-	t *testing.T, send func(target, body string) (int, string), name, value string,
-) string {
+func requireOK(t *testing.T, err error) {
 	t.Helper()
 
-	status, record := send(createRoute, webhookSecret(name, value))
-	if status != http.StatusCreated {
-		t.Fatal("create:", status, record)
+	if err != nil {
+		t.Fatal(err)
 	}
-
-	return record
-}
-
-// checkWebhookRestart expects the server to take the secret again after a restart.
-func checkWebhookRestart(t *testing.T, cfg config.Config, values secrets.ValueStore) {
-	t.Helper()
-
-	var logs bytes.Buffer
-
-	_, hooks, _, stop := serve(t, cfg, slog.NewTextHandler(&logs, nil), values)
-	signed := sign(webhookKey, pullRequest)
-	deliverAs := func(signature string) int {
-		return deliver(t, hooks, "again", pullRequest, signature)
-	}
-
-	for end := time.Now().Add(time.Minute); deliverAs(signed) != http.StatusAccepted; time.Sleep(time.Millisecond) {
-		if time.Now().After(end) {
-			t.Fatal("no secret after the restart")
-		}
-	}
-
-	for range 50 {
-		if deliverAs("") != http.StatusUnauthorized ||
-			deliverAs(sign("guess", pullRequest)) != http.StatusUnauthorized {
-			t.Error("a request that the secret didn't sign got in")
-		}
-	}
-
-	stop()
-
-	if strings.Contains(logs.String(), webhookKey) {
-		t.Error("the log has the secret:", &logs)
-	}
-}
-
-// grants returns how many grants the audit log of the server in state has.
-func grants(t *testing.T, state string) int {
-	t.Helper()
-
-	store, _, err := sqlite.Folder{State: state, Log: nil}.Open(t.Context())
-	requireOK(t, err)
-
-	var everything secret.AuditQuery
-
-	records, err := store.ReadSecretAudit(t.Context(), everything)
-	requireOK(t, errors.Join(err, store.Close()))
-
-	return len(slices.DeleteFunc(records, func(record secret.AuditRecord) bool {
-		return record.Event != secret.Granted
-	}))
 }

@@ -120,6 +120,52 @@ func TestWebhookSecretRefusals(t *testing.T) {
 	}
 }
 
+// slowItems gives out no value until unlock closes, as while a person is at a prompt.
+type slowItems struct {
+	secrets.ValueStore
+
+	unlock chan struct{}
+}
+
+func (s slowItems) Get(ctx context.Context, key string) ([]byte, error) {
+	<-s.unlock
+
+	return s.ValueStore.Get(ctx, key)
+}
+
+// The start doesn't wait for the read, the stop does, and each failed read has one line in
+// the log. No line has the value.
+func TestWebhookKeyFollow(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		fix, unlock := newFixture(), make(chan struct{})
+		fix.keep(webhookRecord("a", 1))
+		log := slog.New(slog.NewTextHandler(fix.output, nil))
+		values := slowItems{fix.values, unlock}
+		service := secrets.New(fix.database, values, fix.database, fix.lock, log, "d1")
+		key := secrets.NewWebhookKey(service, "p1")
+		stop := key.Follow(t.Context(), newCFix().cr)
+		early := len(key.Value().Reveal())
+
+		synctest.Wait()
+		close(unlock)
+		synctest.Wait()
+
+		read := string(key.Value().Reveal())
+
+		fix.values.Fail(secret.ErrSecretStoreLocked)
+		key.Read(t.Context())
+		stop()
+
+		if early != 0 || read != webhookValue+"a" || len(key.Value().Reveal()) != 0 ||
+			strings.Count(fix.output.String(), "has no secret") != 1 ||
+			strings.Contains(fix.output.String(), webhookValue) {
+			t.Error(early, read, fix.output)
+		}
+	})
+}
+
 // holdLog holds the first read that got its grant, before the read stores the value.
 type holdLog struct {
 	slog.Handler
@@ -152,7 +198,7 @@ func TestWebhookKeyReads(t *testing.T) {
 		providers[secret.GitHubWebhookKey] = newCFix().prov
 		creator := secrets.NewCreator(service, providers, newCFix().homes, nil)
 		key := secrets.NewWebhookKey(service, "p1")
-		creator.Feed(key)
+
 		fix.keep(webhookRecord("a", 0))
 
 		create := func(name, value string) {
@@ -168,7 +214,8 @@ func TestWebhookKeyReads(t *testing.T) {
 			}
 		}
 
-		go key.Read(t.Context())
+		stop := key.Follow(t.Context(), creator)
+		defer stop()
 
 		synctest.Wait()
 

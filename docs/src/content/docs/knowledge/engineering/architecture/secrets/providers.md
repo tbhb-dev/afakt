@@ -110,6 +110,7 @@ For renewal, `agy` gets 45 seconds, and Codex five minutes. Codex 0.171.0 renews
 | `anthropic-api-key`, `openai-api-key`, `gemini-api-key` | Nothing | Pastes a key at a hidden prompt | The key |
 | `github-packages-token` | Nothing | Supplies a classic personal access token through the Unix socket | The token |
 | `github-webhook-secret` | Nothing | Sends the webhook's secret through the Unix socket | The secret, unchanged. It refuses space or a line break at either end |
+| `ssh-key` | Nothing | [Makes a key without a passphrase and sends it](../../../../manual/reference/commands/afakt/afakt-secret-create.1.md#store-an-ssh-key-through-the-server) through the Unix socket | The key, unchanged |
 
 - **Codex:** a real sign-in worked on a computer without a browser. The person first has to allow [device codes](https://learn.chatgpt.com/docs/auth) in ChatGPT's security settings.
 - **`agy`:** a real sign-in worked in a terminal on a Mac. A Linux server then used the stored files for a model request.
@@ -154,12 +155,13 @@ For renewal, `agy` gets 45 seconds, and Codex five minutes. Codex 0.171.0 renews
 | `gemini-api-key` | `agy` sends one, with the key in the variable `GEMINI_API_KEY`, and `modelProvider` set to `gemini` in its settings | About 0.4 cents |
 | `github-packages-token` | The provider calls [GitHub](https://docs.github.com/en/rest/users/users#get-the-authenticated-user) to check the account and scope. It asks for `tbhb-agent` with only `read:packages` and a date no more than 366 days away | None |
 | `github-webhook-secret` | None. Nobody has anything to check it against | None |
+| `ssh-key` | Reads the key locally: one Ed25519, ECDSA, or RSA key of at least 2,048 bits, in OpenSSH's format, without a passphrase | None |
 
 - **The costs come from short runs with real keys,** for Gemini with Google's `gemini` command. `agy` has run only with a made-up key against a made-up model.
 - **`agy` [reads a key](https://antigravity.google/docs/cli/install) only from its environment (proposed),** so other programs of the server's user can see it for those seconds.
 - **The vendor's program runs as its maker built it.** afakt doesn't set its retries, time limits, or telemetry. After 2 minutes, the server ends a program that still runs, with the code `timeout` for the check.
 - **Otherwise, a check fails in two ways.** Either the vendor refuses the value, `value-refused`, or the check can't finish, `check-failed`.
-- A Claude token can skip its check. The server always checks a Codex sign-in locally, and it contacts GitHub directly to check a packages token. The owner can change that token's scopes later.
+- A Claude token can skip its check. The server always checks a Codex sign-in and an SSH key locally, and it contacts GitHub directly to check a packages token. The owner can change that token's scopes later.
 
 For `claude-code-oauth-token`, afakt reads one JSON object per line from `--output-format stream-json` and applies this table:
 

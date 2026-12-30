@@ -57,7 +57,7 @@ type Creator struct {
 	stopped   chan struct{}
 	saving    sync.WaitGroup
 	renewals  map[string]*renewal
-	webhook   *WebhookKey // Nil on a server without the webhook's listener.
+	webhook   *WebhookKey // Set by Follow, for a server that takes webhooks.
 }
 
 // Refusal says why a server can create no secrets, or returns nil. postgres says that its
@@ -88,10 +88,6 @@ func NewCreator(
 
 	return &creator
 }
-
-// Feed has Create read key again after each new secret of the webhook receiver. Call it
-// before the first Create.
-func (c *Creator) Feed(key *WebhookKey) { c.webhook = key }
 
 // Prepare says whether Create could store a secret like record, and stores nothing. It
 // returns the absolute path of the program for the person's sign-in, or "" if skipCheck

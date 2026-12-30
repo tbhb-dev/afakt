@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"log/slog"
 	"path/filepath"
-	"sync"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
@@ -28,6 +27,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/codexlogin"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/githubpackages"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/githubwebhook"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/sshkey"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/serverfiles"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/stackdump"
@@ -80,6 +80,7 @@ func secretProviders(home string) map[secret.Type]secrets.Provider {
 		secret.CodexLogin:           codexlogin.New(codexlogin.Codex(home)),
 		secret.GitHubPackagesToken:  githubpackages.New(nil, nil),
 		secret.GitHubWebhookKey:     githubwebhook.Provider{},
+		secret.SSHKey:               sshkey.New(),
 	}
 }
 
@@ -169,6 +170,7 @@ func runLocked(
 	creator := secrets.NewCreator(service, providers, homes, refusal)
 	// The API and the gateway share it, and so the values that it has in memory.
 	profiles := llmprofiles.New(store, store, service)
+	key := secrets.NewWebhookKey(service, defaultProject)
 
 	api, err := newAPI(cfg, files)
 	if err != nil {
@@ -178,9 +180,10 @@ func runLocked(
 	api.Secrets, api.Creator, api.Profiles, api.Launches.Profiles = service, creator, profiles, profiles
 
 	enablePull(api, images.Signed(service, defaultProject, cfg.Folders.Cache))
-
-	key, stopReading := readWebhookSecret(ctx, cfg, service, creator)
-	defer stopReading()
+	// Without the listener, nothing reads the webhook's secret.
+	if cfg.Server.WebhookListen() != "" {
+		defer key.Follow(ctx, creator)()
+	}
 
 	reports := connectDatabase(ctx, api, cfg.PostgresURL != "", store, files, path)
 
@@ -201,30 +204,6 @@ func runLocked(
 	err = runServer(serveCtx, log, cfg, key, creator, gateway, files, api, reports)
 
 	return errors.Join(err, unwatch())
-}
-
-// readWebhookSecret returns the webhook receiver's secret, which it reads beside the start and
-// after each new one. Without the listener, nothing reads it. The function that it returns
-// ends the first read.
-func readWebhookSecret(
-	ctx context.Context, cfg config.Config, service *secrets.Service, creator *secrets.Creator,
-) (*secrets.WebhookKey, func()) {
-	key := secrets.NewWebhookKey(service, defaultProject)
-	if cfg.Server.WebhookListen() == "" {
-		return key, func() {}
-	}
-
-	creator.Feed(key)
-
-	ctx, cancel := context.WithCancel(ctx)
-
-	var reading sync.WaitGroup
-	reading.Go(func() { key.Read(ctx) })
-
-	return key, func() {
-		cancel()
-		reading.Wait()
-	}
 }
 
 // enablePull lets api pull afakt's private image. signed is nil if this server can't.
