@@ -177,19 +177,17 @@ func (w *Workload) forget(ctx context.Context, task *running) {
 		return
 	}
 
-	var err error
 	if task.Process != nil && (task.failed != nil || !w.isMain(task)) {
-		_, err = task.Delete(ctx)
+		_, err := task.Delete(ctx)
+		if err != nil && !errdefs.IsNotFound(err) {
+			task.release()
+			slog.Warn("containerd didn't delete a process", "task", task.id, "error", err)
+
+			return
+		}
 	}
 
 	task.release()
-
-	// ast-grep-ignore: fault-handling-002 -- The task keeps its record, and Stop tries again.
-	if err != nil && !errdefs.IsNotFound(err) {
-		slog.Warn("containerd didn't delete a process", "task", task.id, "error", err)
-
-		return
-	}
 
 	w.mu.Lock()
 	defer w.mu.Unlock()

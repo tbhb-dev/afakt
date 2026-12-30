@@ -63,7 +63,6 @@ The [fault manager](../fdir/index.md) is the planned part of the server that col
 | Harnesses in a workload | An address on the worker, which passes it on | The worker. It replaces whatever the workload claims |
 | The web UI | The server | The server, from the session |
 | `afakt` commands that use the server | The server, over the connection that they already have | The server, from the sign-in |
-| `afakt` with `--local`, and its supervisor | [A file on the computer](instrumentation.md#commands), or a collector instead if the person has set one | |
 
 **afakt can't trust telemetry from a workload.** It may be false or contain a secret, and there may be too much of it. The worker accepts only the fields that afakt knows, and limits the size, the rate, and the number of metric series for each workload. Prompts and tool output stay out unless the agent's profile enables them. No detector may start a recovery from it.
 
@@ -105,5 +104,5 @@ Everything else on these pages is a proposal.
 
 - The server doesn't take in telemetry from other programs.
 - Logs go to standard error with Go's `slog`. Some calls use the global logger.
-- `afakt workload create --local` and `run` send a span and a duration for each call to an image registry to a collector, if `OTEL_EXPORTER_OTLP_ENDPOINT` names one. [Sending to a collector](instrumentation.md#sending-to-a-collector) lists the contents.
+- On main today, `afakt workload create --local` and `run` send a span and a duration for each call to an image registry to a collector, if `OTEL_EXPORTER_OTLP_ENDPOINT` names one. [Sending to a collector](instrumentation.md#sending-to-a-collector) lists the contents.
 - afakt's own code doesn't send spans or metrics for anything else.

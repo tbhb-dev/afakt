@@ -54,7 +54,7 @@ Apply `ux-cli-human-020` and `ux-cli-human-021` after resolving [plain mode](/kn
 
 Follow `ux-cli-agent-010` and [Voice and tone](/knowledge/design/content/voice-and-tone/):
 
-- **Empty list.** Succeed with exit status `0`. Write one plain sentence on `stderr` explaining the empty result (`No local workloads.`) and leave `stdout` empty, or emit an empty array on `stdout` under `--json`.
+- **Empty list.** Succeed with exit status `0`. Write one plain sentence on `stderr` explaining the empty result (`No workloads.`) and leave `stdout` empty, or emit an empty array on `stdout` under `--json`.
 - **Bounded output.** Cap large listings by default (such as 30 rows) and write the exact expansion flag on `stderr` when rows remain (`Showing 30 of 48 workloads. Use --limit 48 to show all.`).
 
 {/* vale Google.Ellipses = NO */}

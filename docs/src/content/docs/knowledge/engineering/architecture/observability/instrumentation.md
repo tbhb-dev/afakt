@@ -34,7 +34,7 @@ One wrapper per boundary is enough. The same one also has the deadline, the trie
 
 ### Calls that leave the process
 
-`faults.Call` and `faults.Retry` record to the `Telemetry` in their options, if there is one. Today only the calls to an image registry have one, in `afakt workload create --local` and `afakt workload run --local`. [Sending to a collector](#sending-to-a-collector) says when that leaves the computer.
+`faults.Call` and `faults.Retry` record to the `Telemetry` in their options, if there is one. On main today, only the calls to an image registry have one, in `afakt workload create --local` and `afakt workload run --local`. [Sending to a collector](#sending-to-a-collector) says when that leaves the computer.
 
 Each call has one span, whatever its number of tries. The span has the name of the operation, such as `vmimage.resolve`, and the kind `client`. The histogram `afakt.call.duration` measures the same call in seconds, including all tries and the waits between them. It also has the count.
 
@@ -134,12 +134,12 @@ OpenTelemetry [names the levels](https://opentelemetry.io/docs/specs/otel/logs/d
 
 ## Commands
 
-A command sees what the server can't, such as a server that didn't answer, a slow connection, or what happened before the request. With `--local`, there's no server at all. For that reason, each command records its own part (proposed):
+A command sees what the server can't, such as a server that didn't answer, a slow connection, or what happened before the request. For that reason, each command records its own part (proposed):
 
 - **One span for the command,** and one for each call to the server or to another program. The shared wrappers do both.
 - **The names of the command and its flags,** and [the values that are safe](#values-of-flags-and-arguments).
 - **It goes to the person's own server,** and nowhere else. afakt never tells the people who make it how anyone uses it.
-- **Without a server, with `--local`, or when a server doesn't answer, it goes into a file** on the computer, with a limit on its size. `OTEL_EXPORTER_OTLP_ENDPOINT` sends it to a collector instead.
+- **When a server doesn't answer, it goes into a file** on the computer, with a limit on its size. `OTEL_EXPORTER_OTLP_ENDPOINT` sends it to a collector instead.
 - **It never makes a command slow.** Sending may hold up the end of a command by half a second at most.
 - **A command that stays connected,** such as `afakt workload run`, ends its span when the connection stands. Anything later is a log line, and the last one has the exit code.
 
