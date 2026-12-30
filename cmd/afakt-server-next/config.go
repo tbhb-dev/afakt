@@ -15,9 +15,11 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"go.tbhb.dev/afakt/internal/modules/github"
 	"go.tbhb.dev/afakt/internal/platform/cli"
 	"go.tbhb.dev/afakt/internal/platform/cli/service"
 	"go.tbhb.dev/afakt/internal/platform/config"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/folders"
 )
 
 const (
@@ -30,11 +32,12 @@ const (
 	defaultLogLevel      = "info"
 	defaultLogFormat     = "json"
 
-	dataDirEnv       = "AFAKT_NEXT_STORAGE_ASSETS"
-	healthAddressEnv = "AFAKT_NEXT_HEALTH_ADDRESS"
-	secretKeyFileEnv = "AFAKT_NEXT_" + "SECRETS_KEY_FILE"
-	logLevelEnv      = "AFAKT_NEXT_LOG_LEVEL"
-	logFormatEnv     = "AFAKT_NEXT_LOG_FORMAT"
+	dataDirEnv           = "AFAKT_NEXT_STORAGE_ASSETS"
+	healthAddressEnv     = "AFAKT_NEXT_HEALTH_ADDRESS"
+	secretKeyFileEnv     = "AFAKT_NEXT_" + "SECRETS_KEY_FILE"
+	logLevelEnv          = "AFAKT_NEXT_LOG_LEVEL"
+	logFormatEnv         = "AFAKT_NEXT_LOG_FORMAT"
+	webhookSecretFileEnv = "AFAKT_NEXT_WEBHOOKS_GITHUB_" + "SECRET_FILE"
 )
 
 var (
@@ -54,6 +57,7 @@ type serverConfig struct {
 	secretKeyFile string
 	logLevel      slog.Level
 	logFormat     string
+	github        github.Config
 
 	// An outside Temporal. Without an address, the server runs its own.
 	temporalAddress   string
@@ -63,7 +67,7 @@ type serverConfig struct {
 func (c serverConfig) apiSocket() string  { return filepath.Join(c.dataDir, apiSocketFile) }
 func (c serverConfig) linkSocket() string { return filepath.Join(c.dataDir, linkSocketFile) }
 
-// load parses flags and environment variables for afakt-server-next. It returns
+// load reads configuration for afakt-server-next. It returns
 // showVersion as true when --version was passed.
 //
 // The data folder has no default. Today's server uses the default folder on
@@ -191,6 +195,11 @@ func resolveConfig(
 		return serverConfig{}, err
 	}
 
+	githubConfig, err := loadGitHubConfig(lookup)
+	if err != nil {
+		return serverConfig{}, err
+	}
+
 	cfg := serverConfig{
 		dataDir:       filepath.Clean(dataDir),
 		healthAddress: healthAddress,
@@ -199,6 +208,7 @@ func resolveConfig(
 		),
 		logLevel:  level,
 		logFormat: format,
+		github:    githubConfig,
 
 		temporalAddress: "", temporalNamespace: "",
 	}
@@ -213,6 +223,22 @@ func resolveConfig(
 	}
 
 	return cfg, nil
+}
+
+func loadGitHubConfig(lookup folders.Lookup) (github.Config, error) {
+	file := struct {
+		GitHub github.Config `toml:"github"`
+	}{GitHub: github.DefaultConfig()}
+	loader := config.Loader{Folders: folders.Resolver{}}
+
+	err := loader.LoadNext(&file, lookup, "worker")
+	if err != nil {
+		return github.Config{}, fmt.Errorf("load server configuration: %w", err)
+	}
+
+	file.GitHub.WebhookSecretFile, _ = lookup(webhookSecretFileEnv)
+
+	return file.GitHub, nil
 }
 
 func resolveLogConfig(

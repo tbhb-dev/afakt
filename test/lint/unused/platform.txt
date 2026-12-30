@@ -227,42 +227,8 @@ internal/platform/stackdump/stackdump.go Write
 # cmd/afakt-server-next passes Server.Permits into the web module.
 internal/platform/config/binds.go Server.Permits
 
-# cmd/afakt-server-next will call Loader.LoadNext to read its web configuration.
-internal/platform/config/config.go Loader.decode
-internal/platform/config/config.go read
-internal/platform/config/config.go strictDecoder
-internal/platform/config/next.go Loader.LoadNext
-internal/platform/config/next.go decodeNext
-
-# The new server of RFC 0018 and its modules will call them: tbhb-dev/afakt#3013.
+# The new server of RFC 0018 will connect to an external event bus: tbhb-dev/afakt#3013.
 internal/platform/events/nats/bus.go Connect
-internal/platform/events/nats/streams.go Bus.JetStream
-internal/platform/events/nats/streams.go EnsureStream
-internal/platform/events/nats/streams.go SingleServer
-internal/platform/events/nats/streams.go StreamError
-internal/platform/events/nats/streams.go createStream
-
-# The server frame of RFC 0018 will run the outbox relay: it calls New, SetUpStream,
-# Register, and Start, and hands New the outbox of NewOutbox.
-internal/platform/events/outbox.go NewOutbox
-internal/platform/events/outbox.go Outbox.DeletePublished
-internal/platform/events/outbox.go Outbox.MarkPublished
-internal/platform/events/outbox.go Outbox.Pending
-internal/platform/events/relay/pass.go Relay.hasStream
-internal/platform/events/relay/pass.go Relay.mark
-internal/platform/events/relay/pass.go Relay.pass
-internal/platform/events/relay/pass.go Relay.read
-internal/platform/events/relay/pass.go Relay.relayOutbox
-internal/platform/events/relay/pass.go Relay.report
-internal/platform/events/relay/pass.go Relay.turn
-internal/platform/events/relay/pass.go outcome.err
-internal/platform/events/relay/pass.go publish
-internal/platform/events/relay/pass.go publishPage
-internal/platform/events/relay/relay.go New
-internal/platform/events/relay/relay.go Relay.Register
-internal/platform/events/relay/relay.go Relay.SetUpStream
-internal/platform/events/relay/relay.go Start
-internal/platform/events/relay/relay.go outboxRelayWorkflow
 
 # The image download of RFC 0018's new tree will call them, as
 # internal/adapter/outbound/vmimage calls the old copies: Unreachable to judge a
