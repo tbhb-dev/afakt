@@ -4,6 +4,7 @@
 package agent_test
 
 import (
+	"cmp"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -14,7 +15,6 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
-	"math"
 	"math/big"
 	"net"
 	"net/netip"
@@ -28,10 +28,7 @@ import (
 	"time"
 
 	"github.com/containerd/containerd/v2/client"
-	"github.com/containerd/containerd/v2/core/containers"
 	"github.com/containerd/containerd/v2/pkg/cio"
-	"github.com/containerd/containerd/v2/pkg/namespaces"
-	"github.com/containerd/containerd/v2/pkg/oci"
 	"github.com/opencontainers/runtime-spec/specs-go"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/guesttest"
@@ -47,209 +44,141 @@ const model = "llm.afakt.internal"
 // The errortype analyzer needs this to know how syscall.Errno is used.
 var _ error = syscall.Errno(0)
 
-// daemon is a made-up containerd that runs each command as a program of its own, in a session of its own, so that
-// a signal to its process group never reaches the test.
-type daemon struct {
-	// command makes the program that runs script, and ends with the test.
-	command func(script string) *exec.Cmd
-}
-
-type box struct {
+// machine is a guest that has signed in, and its host. It's also a made-up
+// containerd with real processes, and the one container there.
+type machine struct {
 	client.Container
 
-	daemon *daemon
-	spec   []byte
+	cleanup func(func())
+	folder  string // everything of the guest
+	script  string // what the next process runs, in a shell
+	created func() // runs when containerd makes the container
+	started func() // runs before containerd answers that a process has started
+	asked   func() // runs when the guest then asks for its number
 }
 
-//nolint:ireturn // The fake daemon answers as the client of containerd.
-func (d *daemon) NewContainer(
-	ctx context.Context, _ string, opts ...client.NewContainerOpts,
-) (client.Container, error) {
-	var meta containers.Container
-
-	for _, opt := range opts {
-		err := opt(namespaces.WithNamespace(ctx, "default"), nil, &meta)
-		if err != nil {
-			return nil, err
-		}
-	}
-
-	return &box{Container: nil, daemon: d, spec: meta.Spec.GetValue()}, nil
-}
-
-func (b *box) Spec(context.Context) (*oci.Spec, error) {
-	spec := new(oci.Spec)
-
-	err := json.Unmarshal(b.spec, spec)
-	if err != nil {
-		return nil, fmt.Errorf("read the spec: %w", err)
-	}
-
-	return spec, nil
-}
-
-// NewTask makes process 1, which catatonit would be.
-//
-//nolint:ireturn // The fake container makes process 1 as containerd does.
-func (b *box) NewTask(
-	_ context.Context, create cio.Creator, _ ...client.NewTaskOpts,
-) (client.Task, error) {
-	pipes, err := create("main")
-	if err != nil {
-		return nil, err
-	}
-
-	return newProcess(b.daemon, pipes, "sleep 600"), nil
-}
-
-type process struct {
+// shell is one of its processes.
+type shell struct {
 	client.Task
+	*exec.Cmd
 
-	daemon *daemon
-	pipes  cio.IO
-	script string
-	held   *os.File
-	pid    uint32
-	code   uint32
-	exited chan struct{}
+	machine *machine
+	pipes   cio.IO
+	exited  chan client.ExitStatus // for each of its two waiters
 }
 
-func newProcess(owner *daemon, pipes cio.IO, script string) *process {
-	return &process{
-		Task: nil, daemon: owner, pipes: pipes, script: script, held: nil, pid: 0, code: 0,
-		exited: make(chan struct{}),
-	}
+//nolint:ireturn // The client's interface.
+func (m *machine) NewContainer(
+	context.Context, string, ...client.NewContainerOpts,
+) (client.Container, error) {
+	m.created()
+
+	return m, nil
 }
 
-//nolint:ireturn // The fake process starts commands through the same interface.
-func (p *process) Exec(
-	_ context.Context, name string, described *specs.Process, create cio.Creator,
+func (m *machine) Spec(context.Context) (*specs.Spec, error) {
+	//nolint:exhaustruct_v5 // What a command needs.
+	return &specs.Spec{Process: new(specs.Process), Root: &specs.Root{Path: m.folder}}, nil
+}
+
+//nolint:ireturn // The client's interface.
+func (m *machine) NewTask(
+	ctx context.Context, create cio.Creator, _ ...client.NewTaskOpts,
+) (client.Task, error) {
+	pipes, err := create("")
+	//nolint:gosec // The test's own script. Its arguments follow at the start.
+	child := exec.CommandContext(ctx, "/bin/sh", "-c", "exec >$0 2>$1 <${2:-/dev/null}; "+m.script)
+	child.Dir = m.folder
+	// As runc does. A signal to its process group then never reaches the test.
+	child.SysProcAttr = &syscall.SysProcAttr{Setsid: true} //nolint:exhaustruct_v5 // Only this.
+
+	return &shell{nil, child, m, pipes, make(chan client.ExitStatus, 2)}, err
+}
+
+//nolint:ireturn // The client's interface.
+func (s *shell) Exec(
+	ctx context.Context, _ string, described *specs.Process, create cio.Creator,
 ) (client.Process, error) {
 	var request launch.Request
 
-	pipes, err := create(name)
-	if err != nil {
-		return nil, err
-	}
-
-	err = json.Unmarshal([]byte(described.Args[1]), &request)
+	err := json.Unmarshal([]byte(described.Args[1]), &request)
 	if err != nil {
 		return nil, fmt.Errorf("read the request: %w", err)
 	}
 
 	// A command is a shell script, or a program with its arguments.
-	script := strings.Join(request.Command, " ")
+	command := *s.machine
+	command.script = "exec " + strings.Join(request.Command, " ")
+
 	if request.Command[0] == "/bin/sh" {
-		script = request.Command[2]
+		command.script = request.Command[2]
 	}
 
-	return newProcess(p.daemon, pipes, script), nil
+	return command.NewTask(ctx, create)
 }
 
-func (p *process) Start(context.Context) error {
-	child := p.daemon.command(p.script)
-	attributes := new(syscall.SysProcAttr)
-	attributes.Setsid = true
-	child.SysProcAttr = attributes
-	opened := p.streams(child)
+func (s *shell) Start(context.Context) error {
+	pipes := s.pipes.Config()
+	pipes.Stdout = cmp.Or(pipes.Stdout, os.DevNull)
+	pipes.Stderr = cmp.Or(pipes.Stderr, os.DevNull)
+	s.Args = append(s.Args, pipes.Stdout, pipes.Stderr, pipes.Stdin)
 
-	err := child.Start()
+	err := s.Cmd.Start()
 	if err != nil {
 		return fmt.Errorf("start the program: %w", err)
 	}
 
-	pid := child.Process.Pid
-	if pid > 0 && pid <= math.MaxInt32 {
-		p.pid = uint32(pid)
-	}
-
-	go p.reap(child, opened)
-
-	return nil
-}
-
-func (p *process) Wait(ctx context.Context) (<-chan client.ExitStatus, error) {
-	statuses := make(chan client.ExitStatus, 1)
+	s.machine.cleanup(func() { _ = s.Process.Kill() })
 
 	go func() {
-		select {
-		case <-ctx.Done():
-			statuses <- *client.NewExitStatus(client.UnknownExitStatus, time.Time{}, ctx.Err())
-		case <-p.exited:
-			statuses <- *client.NewExitStatus(p.code, time.Time{}, nil)
+		_ = s.Cmd.Wait()
+
+		code := s.ProcessState.ExitCode()
+		if status, ok := s.ProcessState.Sys().(syscall.WaitStatus); ok && status.Signaled() {
+			code = 128 + int(status.Signal())
+		}
+
+		for range cap(s.exited) {
+			s.exited <- *client.NewExitStatus(uint32(code&255), time.Time{}, nil)
 		}
 	}()
 
-	return statuses, nil
-}
-
-func (p *process) Pid() uint32 { return p.pid }
-
-//nolint:ireturn // The runtime reads the pipes through the interface of containerd.
-func (p *process) IO() cio.IO { return p.pipes }
-
-func (p *process) CloseIO(context.Context, ...client.IOCloserOpts) error {
-	err := p.held.Close()
-	if err != nil {
-		return fmt.Errorf("close the input: %w", err)
-	}
+	s.machine.started()
 
 	return nil
 }
 
-func (p *process) Delete(context.Context, ...client.ProcessDeleteOpts) (*client.ExitStatus, error) {
-	_ = p.held.Close()
-	p.pipes.Cancel()
+func (s *shell) Wait(context.Context) (<-chan client.ExitStatus, error) { return s.exited, nil }
 
-	err := p.pipes.Close()
-	if err != nil {
-		return nil, fmt.Errorf("close the pipes: %w", err)
-	}
+// Kill signals the process alone, so what it started runs on. If the process has
+// ended already, containerd's client has an error that the guest takes for success.
+func (s *shell) Kill(_ context.Context, signal syscall.Signal, _ ...client.KillOpts) error {
+	_ = s.Process.Signal(signal)
 
-	return client.NewExitStatus(p.code, time.Time{}, nil), nil
+	return nil
 }
 
-// streams opens the program's ends of its pipes, and returns what to close once it has ended.
-func (p *process) streams(child *exec.Cmd) []*os.File {
-	config := p.pipes.Config()
-	if config.Stdout == "" {
-		return nil
-	}
+// Delete waits for the output, as containerd's shim does for up to 10 seconds.
+func (s *shell) Delete(context.Context, ...client.ProcessDeleteOpts) (*client.ExitStatus, error) {
+	s.pipes.Wait()
 
-	out, _ := os.OpenFile(config.Stdout, os.O_WRONLY, 0)
-	errs, _ := os.OpenFile(config.Stderr, os.O_WRONLY, 0)
-	child.Stdout, child.Stderr = out, errs
-
-	if config.Stdin == "" {
-		return []*os.File{out, errs}
-	}
-
-	p.held, _ = os.OpenFile(config.Stdin, os.O_RDWR, 0)
-	input, _ := os.Open(config.Stdin)
-	child.Stdin = input
-
-	return []*os.File{out, errs, input}
+	return nil, s.pipes.Close() //nolint:wrapcheck // Nothing reads it.
 }
 
-func (p *process) reap(child *exec.Cmd, opened []*os.File) {
-	_ = child.Wait()
+func (*shell) CloseIO(context.Context, ...client.IOCloserOpts) error { return nil }
 
-	for _, file := range opened {
-		_ = file.Close()
+//nolint:ireturn // The client's interface.
+func (s *shell) IO() cio.IO { return s.pipes }
+
+// Pid is 0 for a process that didn't start, as in containerd's client.
+func (s *shell) Pid() uint32 {
+	if s.Process == nil {
+		return 0
 	}
 
-	code := child.ProcessState.ExitCode()
+	s.machine.asked()
 
-	status, ok := child.ProcessState.Sys().(syscall.WaitStatus)
-	if ok && status.Signaled() {
-		code = 128 + int(status.Signal())
-	}
-
-	if code >= 0 && code <= math.MaxUint8 {
-		p.code = uint32(code)
-	}
-
-	close(p.exited)
+	return uint32(s.Process.Pid) //nolint:gosec // It fits.
 }
 
 // oneName is the name that every address of the program's side has.
@@ -378,14 +307,9 @@ func listen(t *testing.T) net.Listener {
 func (g *guestEnd) run(t *testing.T, address string) {
 	t.Helper()
 
-	ctx := t.Context()
-	runs := &daemon{command: func(script string) *exec.Cmd {
-		// The script comes in the environment, so that the command line stays fixed.
-		child := exec.CommandContext(ctx, "/bin/sh", "-c", `eval "$SCRIPT"`)
-		child.Env = []string{"SCRIPT=" + script, "PATH=/usr/bin:/bin"}
-
-		return child
-	}}
+	runs := new(machine)
+	runs.cleanup, runs.folder, runs.script = t.Cleanup, g.folder, "exec sleep 600"
+	runs.created, runs.started, runs.asked = func() {}, func() {}, func() {}
 	workload := &runtime.Workload{
 		Daemon: runs, Root: rootfs(t), Logs: t.TempDir(), Workspace: t.TempDir(),
 		Prepare: func(string) error { return nil },
