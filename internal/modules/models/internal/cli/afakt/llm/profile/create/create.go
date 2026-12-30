@@ -333,8 +333,10 @@ func load(ctx context.Context, server ModelsServer, profileID string, request Re
 	timer := time.AfterFunc(slowView, func() {
 		defer close(said)
 
-		_, _ = fmt.Fprintln(request.ErrOut, "The server is still loading the secret. If macOS asks "+
-			"for permission, choose Always Allow.")
+		_, _ = fmt.Fprintln(
+			request.ErrOut, "The server is still loading the secret. If macOS asks "+
+				"for permission, choose Always Allow.",
+		)
 	})
 
 	loadCtx, cancel := context.WithTimeout(ctx, loadLimit)
@@ -385,20 +387,20 @@ func notReady(provider, name string, profile models.LLMProfile) error {
 	if profile.StateReason != nil {
 		switch *profile.StateReason {
 		case models.LLMProfileStateReasonSecretStoreLocked:
-			advice = "Its secret is saved, but your keychain is locked. Log in at the Mac, or run " +
-				"security unlock-keychain. The profile then works by itself"
+			advice = "Its secret is saved, but your keychain is locked. Log in at the Mac, or " +
+				"run security unlock-keychain. The profile then works by itself"
 		case models.LLMProfileStateReasonSecretStoreUnanswered:
-			advice = "Its secret is saved, but the keychain didn't answer in time. If the Mac shows " +
-				"a window about afakt, choose Always Allow there, or when it asks again. The " +
-				"profile then works by itself"
+			advice = "Its secret is saved, but the keychain didn't answer in time. If the Mac " +
+				"shows a window about afakt, choose Always Allow there, or when it asks again. " +
+				"The profile then works by itself"
 		case models.LLMProfileStateReasonSecretStoreDenied:
-			advice = "macOS refused access to its secret. Restart the server, use the profile again, " +
-				"and choose Always Allow"
+			advice = "macOS refused access to its secret. Restart the server, use the profile " +
+				"again, and choose Always Allow"
 		case models.LLMProfileStateReasonSecretNeedsRotation,
 			models.LLMProfileStateReasonSecretMissing,
 			models.LLMProfileStateReasonSecretDeleted:
-			advice = "Its secret no longer works, so sign in again. Use another name and a new secret" +
-				line(provider, name+"-2", "NEW-SECRET")
+			advice = "Its secret no longer works, so sign in again. Use another name and a " +
+				"new secret" + line(provider, name+"-2", "NEW-SECRET")
 		case models.LLMProfileStateReasonAuditUnavailable,
 			models.LLMProfileStateReasonSecretRefused,
 			models.LLMProfileStateReasonSecretStoreUnavailable:
