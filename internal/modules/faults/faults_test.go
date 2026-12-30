@@ -14,16 +14,16 @@ import (
 
 var errRefused = errors.New("connection refused")
 
-// A declared fault has the name of its page, and a second declaration of it is the same fault.
-func TestNew(t *testing.T) {
+// A declared failure mode has the name of its page, and a second declaration of it is the same failure mode.
+func TestNewFailureMode(t *testing.T) {
 	t.Parallel()
 
-	for want, fault := range map[string]faults.Fault{
+	for want, fault := range map[string]faults.FailureMode{
 		"cached-image-damaged":       cachedImageDamaged(),
 		"image-download-slow":        imageDownloadSlow(),
 		"image-registry-unreachable": imageRegistryUnreachable(),
 	} {
-		if got := fault.String(); got != want || fault != faults.New(want) {
+		if got := fault.String(); got != want || fault != faults.NewFailureMode(want) {
 			t.Errorf("got %q, want %q", got, want)
 		}
 	}
@@ -66,13 +66,13 @@ func TestUnnamed(t *testing.T) {
 		t.Errorf("Wrap without an error returned %v", err)
 	}
 
-	unnamed := faults.Wrap(faults.Fault{}, "ghcr.io", errRefused)
+	unnamed := faults.Wrap(faults.FailureMode{}, "ghcr.io", errRefused)
 	if !errors.Is(unnamed, errRefused) || unnamed.Error() != errRefused.Error() {
-		t.Errorf("Wrap without a fault returned %v", unnamed)
+		t.Errorf("Wrap without a failure mode returned %v", unnamed)
 	}
 
 	for _, err := range []error{nil, unnamed} {
-		if fault, ok := faults.Of(err); ok || fault != (faults.Fault{}) {
+		if fault, ok := faults.Of(err); ok || fault != (faults.FailureMode{}) {
 			t.Errorf("Of(%v) returned %q, %t", err, fault, ok)
 		}
 	}
@@ -98,7 +98,7 @@ func TestSeveral(t *testing.T) {
 	} {
 		fault, ok := faults.Of(item.err)
 		if !ok || fault != imageRegistryUnreachable() || item.err.Error() != item.want {
-			t.Errorf("got %q with the fault %q, want %q", item.err, fault, item.want)
+			t.Errorf("got %q with the failure mode %q, want %q", item.err, fault, item.want)
 		}
 	}
 }

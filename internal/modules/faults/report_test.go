@@ -60,7 +60,7 @@ func TestLogReporter(t *testing.T) {
 	}
 }
 
-// Two registries have the same fault, so each has its own reports.
+// Two registries have the same failure mode, so each has its own reports.
 func TestSubjects(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {

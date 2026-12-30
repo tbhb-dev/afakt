@@ -136,7 +136,7 @@ func TestRetry(t *testing.T) {
 func options(reporter faults.Reporter, tries int, limit time.Duration) faults.Options {
 	return faults.Options{
 		Operation: operation, Subject: registry, Limit: limit, Tries: tries,
-		Again: []faults.Fault{imageRegistryUnreachable(), imageDownloadSlow()},
+		Again: []faults.FailureMode{imageRegistryUnreachable(), imageDownloadSlow()},
 		Fault: imageDownloadSlow(), Reporter: reporter,
 	}
 }
@@ -230,7 +230,7 @@ type tardy struct{ error }
 
 func (tardy) Timeout() bool { return true }
 
-// After the limit, only an error that comes from it gets the caller's fault. A silent connection doesn't.
+// After the limit, only an error that comes from it gets the caller's failure mode. A silent connection doesn't.
 func TestLate(t *testing.T) {
 	t.Parallel()
 

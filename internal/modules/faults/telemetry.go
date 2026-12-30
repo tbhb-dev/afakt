@@ -29,7 +29,8 @@ const (
 	canceled  outcome = "canceled" // The caller didn't want the result anymore.
 )
 
-// unnamed is the error.type of an error that names no fault. The error's text can come from outside, so it stays out.
+// unnamed is the error.type of an error that names no failure mode. The error's text can come from outside, so it stays
+// out.
 const unnamed = "failure"
 
 // Telemetry records one span and one duration for each Call or Retry, whatever its number of tries.

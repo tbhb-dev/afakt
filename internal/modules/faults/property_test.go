@@ -43,7 +43,7 @@ type step struct {
 // plan is a call of Retry, and what happens during it.
 type plan struct {
 	allowed  int
-	again    []faults.Fault
+	again    []faults.FailureMode
 	limit    time.Duration
 	deadline bool // The limit is the caller's deadline.
 	cancel   time.Duration
@@ -89,7 +89,7 @@ func moments(rests ...time.Duration) *rapid.Generator[time.Duration] {
 	return rapid.OneOf(later, later, later, rapid.Just(time.Duration(0)))
 }
 
-// steps draws what a try does. Most of the results name a fault, because only those can get another try.
+// steps draws what a try does. Most of the results name a failure mode, because only those can get another try.
 func steps(deaf *rapid.Generator[bool]) *rapid.Generator[step] {
 	return rapid.Custom(func(run *rapid.T) step {
 		return step{
@@ -116,7 +116,7 @@ func plans(deaf *rapid.Generator[bool]) *rapid.Generator[plan] {
 				Draw(run, "allowed"),
 			again: rapid.SliceOfDistinct(
 				rapid.SampledFrom(
-					[]faults.Fault{imageRegistryUnreachable(), imageDownloadSlow()},
+					[]faults.FailureMode{imageRegistryUnreachable(), imageDownloadSlow()},
 				),
 				rapid.ID,
 			).Draw(run, "again"),
@@ -159,7 +159,7 @@ func (o *outcome) worked() bool {
 
 // about is what a report is about.
 type about struct {
-	fault   faults.Fault
+	fault   faults.FailureMode
 	subject string
 }
 
@@ -320,7 +320,7 @@ func TestTriesStayWithinLimits(t *testing.T) {
 	})
 }
 
-// Another try follows a fault in the caller's list, while there's time and a try left, and nothing else.
+// Another try follows a failure mode in the caller's list, while there's time and a try left, and nothing else.
 func TestOnlyListedFaultsGetAnotherTry(t *testing.T) {
 	t.Parallel()
 

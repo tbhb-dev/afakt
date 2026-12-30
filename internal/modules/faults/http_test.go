@@ -92,7 +92,7 @@ func TestSilence(t *testing.T) {
 				return err
 			})
 
-			// Only the limit has the caller's fault.
+			// Only the limit has the caller's failure mode.
 			_, named := faults.Of(err)
 			if got != item.got || !errors.Is(err, item.want) || named != (item.limit < silence) ||
 				errors.Is(err, faults.ErrSilent) != errors.Is(item.want, faults.ErrSilent) {

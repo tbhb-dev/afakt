@@ -25,7 +25,7 @@ const (
 
 // Report is one change in the state of a fault.
 type Report struct {
-	Fault     Fault
+	Fault     FailureMode
 	Subject   string // What has the fault, such as a registry's host.
 	State     State
 	Since     time.Time // When the code first met the fault.
