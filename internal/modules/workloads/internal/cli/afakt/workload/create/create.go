@@ -96,28 +96,14 @@ func NewCmdCreate(opts Options, run Runner) *cobra.Command {
 		"  afakt workload create --image example.test/agent@sha256:0123... " +
 		"--llm-profile claude-code:primary --github-token work -- agent"
 	// The separator keeps a mistyped argument from running as a command.
-	cmd.Args = cli.WrapArgs(func(command *cobra.Command, args []string) error {
-		if len(args) > 0 && command.ArgsLenAtDash() != 0 {
-			return errSeparator
-		}
-
-		return nil
-	})
+	cmd.Args = cli.WrapArgs(CheckArgs)
 
 	var request Request
 
-	cmd.Flags().StringVar(&request.Image, "image", "",
-		"Container image reference with its @sha256 digest")
-	cmd.Flags().IntVar(&request.VCPUs, "vcpus", defaultVCPUs, "Virtual processors")
-	cmd.Flags().StringVar(&request.Memory, "memory", defaultMemory,
-		"Memory with its unit, as in 6GiB")
-	cmd.Flags().StringVar(&request.LLMProfile, "llm-profile", "",
-		"Name of an existing LLM profile, as PROVIDER:NAME")
-	cmd.Flags().StringVar(&request.GitHubToken, "github-token", "",
-		"Name of a stored github-token secret (never a token value)")
+	AddFlags(cmd, &request)
 
 	cmd.RunE = func(command *cobra.Command, args []string) error {
-		err := checkFlags(command, request)
+		err := CheckFlags(command, request)
 		if err != nil {
 			return cli.FlagErrorFunc(command, err)
 		}
@@ -142,7 +128,30 @@ func NewCmdCreate(opts Options, run Runner) *cobra.Command {
 	return cmd
 }
 
-func checkFlags(command *cobra.Command, request Request) error {
+// CheckArgs requires -- before any command arguments so a mistyped word doesn't run as a command.
+func CheckArgs(command *cobra.Command, args []string) error {
+	if len(args) > 0 && command.ArgsLenAtDash() != 0 {
+		return errSeparator
+	}
+
+	return nil
+}
+
+// AddFlags registers the workload creation flags on cmd.
+func AddFlags(cmd *cobra.Command, request *Request) {
+	cmd.Flags().StringVar(&request.Image, "image", "",
+		"Container image reference with its @sha256 digest")
+	cmd.Flags().IntVar(&request.VCPUs, "vcpus", defaultVCPUs, "Virtual processors")
+	cmd.Flags().StringVar(&request.Memory, "memory", defaultMemory,
+		"Memory with its unit, as in 6GiB")
+	cmd.Flags().StringVar(&request.LLMProfile, "llm-profile", "",
+		"Name of an existing LLM profile, as PROVIDER:NAME")
+	cmd.Flags().StringVar(&request.GitHubToken, "github-token", "",
+		"Name of a stored github-token secret (never a token value)")
+}
+
+// CheckFlags validates the workload creation flags on command.
+func CheckFlags(command *cobra.Command, request Request) error {
 	image := strings.TrimSpace(request.Image)
 
 	err := checkImage(image)
@@ -207,8 +216,8 @@ func (opts Options) send(ctx context.Context, run Runner, request Request) error
 	return run(ctx, server, request)
 }
 
-// Run creates the workload and writes its ID.
-func Run(ctx context.Context, server Server, request Request) error {
+// Create sends a create request and returns the created workload.
+func Create(ctx context.Context, server Server, request Request) (*workloads.Workload, error) {
 	command := request.Command
 	if command == nil {
 		command = []string{}
@@ -246,12 +255,22 @@ func Run(ctx context.Context, server Server, request Request) error {
 
 	response, err := server.CreateWorkloadWithResponse(ctx, spec)
 	if err != nil {
-		return cli.ServerError(err)
+		return nil, cli.ServerError(err)
 	}
 
 	created := response.JSON201
 	if created == nil {
-		return cli.AnswerError()
+		return nil, cli.AnswerError()
+	}
+
+	return created, nil
+}
+
+// Run creates the workload and writes its ID.
+func Run(ctx context.Context, server Server, request Request) error {
+	created, err := Create(ctx, server, request)
+	if err != nil {
+		return err
 	}
 
 	if request.Format == cli.ModeJSON {

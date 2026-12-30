@@ -23,19 +23,16 @@ import (
 const (
 	// maxChunk is the largest read the output endpoint permits.
 	maxChunk = 1 << 20
-	// defaultPollInterval is the wait between polls while following Open streams.
-	defaultPollInterval = 200 * time.Millisecond
+	// DefaultPollInterval is the wait between polls while following Open streams.
+	DefaultPollInterval = 200 * time.Millisecond
 	// readLimit covers the server's 25-second store read and 30-second write deadline.
 	readLimit = 35 * time.Second
 	// maxDrops is how many answers in a row can break off without a byte.
 	maxDrops = 5
 )
 
-// Server is what the command asks the server.
-type Server interface {
-	GetWorkloadWithResponse(
-		ctx context.Context, id workloads.WorkloadID, editors ...workloads.RequestEditorFn,
-	) (*workloads.GetWorkloadResponse, error)
+// OutputReader reads one output stream of a workload start.
+type OutputReader interface {
 	// ReadWorkloadOutput leaves the body unread, so that an answer that breaks off still
 	// gives the bytes that arrived.
 	ReadWorkloadOutput(
@@ -43,6 +40,14 @@ type Server interface {
 		stream workloads.ReadWorkloadOutputParamsStream, params *workloads.ReadWorkloadOutputParams,
 		editors ...workloads.RequestEditorFn,
 	) (*http.Response, error)
+}
+
+// Server is what the command asks the server.
+type Server interface {
+	GetWorkloadWithResponse(
+		ctx context.Context, id workloads.WorkloadID, editors ...workloads.RequestEditorFn,
+	) (*workloads.GetWorkloadResponse, error)
+	OutputReader
 }
 
 // Options is what the command gets from its program.
@@ -84,13 +89,13 @@ func NewCmdLogs(opts Options, run Runner) *cobra.Command {
 			return cli.FlagErrorFunc(command, err)
 		}
 
-		out, endOut := screen(command.OutOrStdout())
-		errOut, endErr := screen(command.ErrOrStderr())
+		out, endOut := Screen(command.OutOrStdout())
+		errOut, endErr := Screen(command.ErrOrStderr())
 
 		request := Request{
 			ID:           args[0],
 			Follow:       *follow,
-			PollInterval: defaultPollInterval,
+			PollInterval: DefaultPollInterval,
 			Out:          out,
 			ErrOut:       errOut,
 		}
@@ -108,9 +113,9 @@ func NewCmdLogs(opts Options, run Runner) *cobra.Command {
 	return cmd
 }
 
-// screen returns where a stream of the workload goes, and what shows its end. Each stream
+// Screen returns where a stream of the workload goes, and what shows its end. Each stream
 // is judged alone, because one can go to a file while the other stays on the terminal.
-func screen(out io.Writer) (io.Writer, func() error) {
+func Screen(out io.Writer) (io.Writer, func() error) {
 	if !cli.IsTerminal(out) {
 		return out, func() error { return nil }
 	}
@@ -146,7 +151,7 @@ type streamReader struct {
 // drain reads until an answer has nothing more. The state is that of the whole stream, so
 // it doesn't say that the bytes read so far are all of them.
 func (s *streamReader) drain(
-	ctx context.Context, server Server, workloadID, startID string, pause time.Duration,
+	ctx context.Context, server OutputReader, workloadID, startID string, pause time.Duration,
 ) (bool, error) {
 	progressed := false
 
@@ -168,7 +173,7 @@ func (s *streamReader) drain(
 
 // readOnce reads one range, and reports whether there can be more to read right away.
 func (s *streamReader) readOnce(
-	ctx context.Context, server Server, workloadID, startID string, pause time.Duration,
+	ctx context.Context, server OutputReader, workloadID, startID string, pause time.Duration,
 ) (bool, error) {
 	readCtx, cancel := context.WithTimeout(ctx, readLimit)
 	defer cancel()
@@ -271,6 +276,13 @@ func Run(ctx context.Context, server Server, request Request) error {
 		return cli.AnswerError()
 	}
 
+	return Follow(ctx, server, found.Id, found.FirstStartID, request)
+}
+
+// Follow reads stdout and stderr from the given workload start.
+func Follow(
+	ctx context.Context, server OutputReader, workloadID, startID string, request Request,
+) error {
 	stdout := &streamReader{
 		kind: workloads.ReadWorkloadOutputParamsStreamStdout, dst: request.Out,
 		offset: 0, drops: 0, done: false, missing: false,
@@ -280,7 +292,7 @@ func Run(ctx context.Context, server Server, request Request) error {
 		offset: 0, drops: 0, done: false, missing: false,
 	}
 
-	err = followStreams(ctx, server, found, request, stdout, stderr)
+	err := followStreams(ctx, server, workloadID, startID, request, stdout, stderr)
 	if err != nil {
 		return err
 	}
@@ -293,16 +305,17 @@ func Run(ctx context.Context, server Server, request Request) error {
 }
 
 func followStreams(
-	ctx context.Context, server Server, found *workloads.Workload, request Request,
+	ctx context.Context, server OutputReader, workloadID, startID string, request Request,
 	stdout, stderr *streamReader,
 ) error {
 	pollInterval := request.PollInterval
 	if pollInterval <= 0 {
-		pollInterval = defaultPollInterval
+		pollInterval = DefaultPollInterval
 	}
 
 	for {
-		progressed, err := pollStreams(ctx, server, found, pollInterval, stdout, stderr)
+		progressed, err := pollStreams(ctx, server, workloadID, startID, pollInterval,
+			stdout, stderr)
 		if err != nil {
 			return err
 		}
@@ -323,15 +336,15 @@ func followStreams(
 }
 
 func pollStreams(
-	ctx context.Context, server Server, found *workloads.Workload, pause time.Duration,
+	ctx context.Context, server OutputReader, workloadID, startID string, pause time.Duration,
 	stdout, stderr *streamReader,
 ) (bool, error) {
-	outProgressed, err := stdout.drain(ctx, server, found.Id, found.FirstStartID, pause)
+	outProgressed, err := stdout.drain(ctx, server, workloadID, startID, pause)
 	if err != nil {
 		return false, err
 	}
 
-	errProgressed, err := stderr.drain(ctx, server, found.Id, found.FirstStartID, pause)
+	errProgressed, err := stderr.drain(ctx, server, workloadID, startID, pause)
 	if err != nil {
 		return false, err
 	}
