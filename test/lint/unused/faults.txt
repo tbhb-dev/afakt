@@ -1,22 +1,9 @@
 # RFC 0018's new server and modules (starting with models) will call faults and errs: tbhb-dev/afakt#3008.
 internal/modules/faults/faults.go FailureMode.String
+internal/modules/faults/faults.go Named
 internal/modules/faults/faults.go NewFailureMode
 internal/modules/faults/faults.go Of
 internal/modules/faults/faults.go Wrap
 internal/modules/faults/faults.go faultError.Error
 internal/modules/faults/faults.go faultError.Unwrap
-internal/modules/faults/http.go NewHTTPClient
-internal/modules/faults/http.go transport.RoundTrip
-internal/modules/faults/http.go watched.Close
-internal/modules/faults/http.go watched.Read
 internal/modules/faults/report.go LogReporter.Report
-internal/modules/faults/report.go history.finish
-internal/modules/faults/report.go history.meet
-internal/modules/faults/report.go history.report
-internal/modules/faults/report.go history.retry
-internal/modules/faults/retry.go Call
-internal/modules/faults/retry.go Retry
-internal/modules/faults/retry.go outOfTime
-internal/modules/faults/retry.go retry
-internal/modules/faults/telemetry.go NewTelemetry
-internal/modules/faults/telemetry.go Telemetry.start

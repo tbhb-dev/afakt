@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package faults
+package retry
 
 import (
 	"context"
@@ -15,9 +15,11 @@ import (
 
 	nometric "go.opentelemetry.io/otel/metric/noop"
 	notrace "go.opentelemetry.io/otel/trace/noop"
+
+	"go.tbhb.dev/afakt/internal/modules/faults"
 )
 
-const scope = "go.tbhb.dev/afakt/internal/modules/faults"
+const scope = "go.tbhb.dev/afakt/internal/platform/retry"
 
 // outcome is how a call ended. It's a label of a metric, so it has only these values.
 type outcome string
@@ -87,7 +89,7 @@ func (t *Telemetry) start(
 
 		if result == failed {
 			kind := unnamed
-			if fault, named := Of(err); named {
+			if fault, named := faults.Of(err); named {
 				kind = fault.String()
 			}
 
