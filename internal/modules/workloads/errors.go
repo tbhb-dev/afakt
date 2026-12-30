@@ -42,6 +42,9 @@ const ErrWorkerNoLaunches Error = "named workers on Linux report, but take no la
 // ErrNoRepository means that a launch has no repository, or none anymore.
 const ErrNoRepository Error = "the launch has no repository"
 
+// ErrNoImageToken means that no checked secret can read afakt's private image.
+const ErrNoImageToken Error = "image-token-missing"
+
 // The kinds of an ImageError.
 const (
 	ErrImageNotFound Error = "image-not-found"
@@ -139,6 +142,16 @@ func (e *HasWorkloadsError) Unwrap() error { return ErrHasWorkloads }
 
 // ErrClaimRefused means that the sender doesn't hold the claim of this start.
 var ErrClaimRefused = errors.New("the worker doesn't hold this start's claim")
+
+// Errors that a caller can correct when creating a workload.
+const (
+	ErrInvalidWorkload         Error = "invalid workload specification or create request"
+	ErrWorkloadNameInUse       Error = "workload name in use"
+	ErrWorkloadRequestConflict Error = "workload request key already used with different values"
+)
+
+// ErrCredentialsUnavailable means that the server couldn't resolve a start's credentials.
+var ErrCredentialsUnavailable = errors.New("workload credentials unavailable")
 
 // ErrNameInUse means that the report can't register this ID under this name.
 var ErrNameInUse = errors.New("worker name in use")

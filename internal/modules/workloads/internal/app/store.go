@@ -1,0 +1,275 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package app
+
+import (
+	"context"
+	"time"
+
+	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
+)
+
+// Transactor runs a use case's reads and writes in one transaction.
+type Transactor interface {
+	// InTx runs fn in one transaction, which every call of the store with the
+	// context that fn gets is part of. It commits if fn returns nil, and rolls
+	// back and returns the error otherwise.
+	InTx(ctx context.Context, fn func(context.Context) error) error
+}
+
+// Store is the server's records of the module. A store reads and writes, and the
+// use cases ask the domain what to write.
+//
+// The rules compare IDs as text. A store returns each ID in its canonical form,
+// with the prefix, and whoever calls a use case passes it in that form.
+type Store interface {
+	ClaimStore
+	StopStore
+	ReportStore
+	ReservationStore
+	SchedulingStore
+	WorkerStore
+	ContentRecords
+	RecordStore
+}
+
+// StartRows are the rows that a change of a start locks. Each Lock call is made
+// inside InTx, holds its row until the end of the transaction, and they come in
+// this order: the worker, the workload, the start.
+type StartRows interface {
+	Transactor
+
+	// LockWorker also returns a removed worker. It fails with
+	// [workloads.ErrWorkerNotFound] without a row.
+	LockWorker(ctx context.Context, workerID string) (domain.WorkerRow, error)
+	LockWorkload(ctx context.Context, workloadID string) (workloads.WorkloadRecord, error)
+	// LockStart returns a start with its output streams. It fails with
+	// [workloads.ErrWorkloadNotFound].
+	LockStart(ctx context.Context, startID string) (domain.StartRecord, error)
+	// SaveStart writes a locked start with its output streams, and raises its
+	// revision. It creates the record of a stream that has none.
+	SaveStart(ctx context.Context, start domain.StartRecord) error
+}
+
+// ControlNumbers hands out a worker's control numbers that reservations, claims and stops share.
+type ControlNumbers interface {
+	// NextControl returns the next number of a locked worker.
+	NextControl(ctx context.Context, workerID string) (int64, error)
+}
+
+// ClaimStore is what the messages of a worker about a start read and write.
+type ClaimStore interface {
+	StartRows
+	ControlNumbers
+
+	// StartWorkload returns the workload of a start, which never changes. It
+	// fails with [workloads.ErrWorkloadNotFound].
+	StartWorkload(ctx context.Context, startID string) (string, error)
+	// SaveWorkload writes a locked workload, and raises its revision.
+	SaveWorkload(ctx context.Context, record workloads.WorkloadRecord) error
+	// ReadPreparation reads at one moment a start, the row of the claim's worker
+	// and what the start needs. It fails with [workloads.ErrWorkloadNotFound]
+	// for a start that doesn't exist. A worker without a row reads as removed.
+	ReadPreparation(ctx context.Context, claim workloads.Claim) (PreparationRow, error)
+	// ReadCredentials takes one snapshot of the start, its spec and the sender.
+	ReadCredentials(ctx context.Context, claim workloads.Claim) (CredentialRow, error)
+}
+
+// CredentialRow is the snapshot against which a start's credentials are read.
+type CredentialRow struct {
+	Start  domain.StartRecord
+	Worker domain.WorkerRow
+	Spec   workloads.StoredSpec
+}
+
+// PreparationRow is what a preparation reads.
+type PreparationRow struct {
+	Start  domain.StartRecord
+	Worker domain.WorkerRow
+	// Needs is read from the workload's spec, and its ImageDigest is empty while
+	// nobody has looked it up. Unreadable says why the spec gives no image or
+	// size. It never quotes the spec, which can hold private data.
+	Needs      workloads.Preparation
+	Unreadable error
+}
+
+// StopStore is what a stop reads and writes.
+type StopStore interface {
+	StartRows
+	ControlNumbers
+
+	// ReadStart reads a start of a workload in a project at one moment, without a
+	// lock. It fails with [workloads.ErrWorkloadNotFound].
+	ReadStart(ctx context.Context, projectID, workloadID, startID string) (workloads.Start, error)
+}
+
+// ReportStore is what a worker's report and its answer read and write.
+type ReportStore interface {
+	StartRows
+
+	// LockOrRegisterWorker locks the row of the report's worker. Without one, it
+	// writes one from the report, and registered is true. It fails with
+	// [workloads.ErrNameInUse].
+	LockOrRegisterWorker(ctx context.Context, report workloads.Report) (
+		row domain.WorkerRow, registered bool, err error)
+	// SaveWorker writes a newer report on a locked worker. It fails with
+	// [workloads.ErrNameInUse].
+	SaveWorker(ctx context.Context, report workloads.Report) error
+	// OpenStarts returns the reserved and claimed starts of a locked worker, in
+	// the order of their workloads' IDs. None of them changes its state while the
+	// worker is locked.
+	OpenStarts(ctx context.Context, workerID string) ([]domain.StartRecord, error)
+	// SaveProgress writes what the worker's reports say of a locked reserved
+	// start: the listed reservation, the progress and its time. It leaves the
+	// start's revision alone.
+	SaveProgress(ctx context.Context, start domain.StartRecord) error
+}
+
+// ReservationStore is what the job that takes reservations back reads and writes.
+type ReservationStore interface {
+	StartRows
+
+	// ReservedStarts returns every reserved start, without a lock, in the order of
+	// their workloads' IDs.
+	ReservedStarts(ctx context.Context) ([]domain.StartRecord, error)
+}
+
+// SchedulingStore is what workload creation and reservation read and write.
+type SchedulingStore interface {
+	StartRows
+	ControlNumbers
+
+	CreateWorkload(ctx context.Context, workload workloads.WorkloadRecord, start workloads.Start,
+		imageDigest string) (workloads.CreatedWorkload, error)
+	ListWorkers(ctx context.Context) ([]workloads.WorkerRecord, error)
+	ReadWorker(ctx context.Context, ref string) (workloads.WorkerRecord, error)
+	OpenStarts(ctx context.Context, workerID string) ([]domain.StartRecord, error)
+	SaveWorkload(ctx context.Context, record workloads.WorkloadRecord) error
+	// OldestWaitingStart returns two empty IDs when the worker has no candidate.
+	OldestWaitingStart(
+		ctx context.Context,
+		workerID string,
+		now time.Time,
+	) (startID, workloadID string, err error)
+}
+
+// WorkerStore holds the workers that nobody has removed.
+type WorkerStore interface {
+	RemovalStore
+
+	ListWorkers(ctx context.Context) ([]workloads.WorkerRecord, error)
+	// ReadWorker takes a name or an ID, and fails with [workloads.ErrWorkerNotFound].
+	ReadWorker(ctx context.Context, ref string) (workloads.WorkerRecord, error)
+	// HeldWorkloads returns every workload that the server has on the worker with
+	// this ID, because somebody may decide to lose them by this list.
+	HeldWorkloads(ctx context.Context, workerID string) (workloads.Held, error)
+	// SetWorkerLabels writes the labels of people, and raises the revision. It
+	// fails with [workloads.ErrStale] unless the worker with this ID is at this
+	// revision and not removed. One statement checks and writes.
+	SetWorkerLabels(
+		ctx context.Context, workerID string, revision uint64, labels map[string]string,
+	) (workloads.WorkerRecord, error)
+	// SetWorkerUnschedulable does the same for the mark that closes a worker.
+	SetWorkerUnschedulable(
+		ctx context.Context, workerID string, revision uint64, unschedulable bool,
+	) (workloads.WorkerRecord, error)
+}
+
+// RemovalStore is what the removal of a worker reads and writes.
+type RemovalStore interface {
+	StartRows
+
+	// LockWorkerRevision locks a worker inside InTx. It fails with
+	// [workloads.ErrStale] like SetWorkerLabels.
+	LockWorkerRevision(ctx context.Context, workerID string, revision uint64) error
+	// TouchedWorkloads returns the IDs of the workloads that the removal of a
+	// worker can change, in order: those that the server has on it, and those
+	// with a start on it that hasn't ended.
+	TouchedWorkloads(ctx context.Context, workerID string) ([]string, error)
+	// LockOpenStart locks the start of a locked workload that hasn't ended. It's
+	// false without one.
+	LockOpenStart(ctx context.Context, workloadID string) (domain.StartRecord, bool, error)
+	// SaveWorkload writes a locked workload, and raises its revision.
+	SaveWorkload(ctx context.Context, record workloads.WorkloadRecord) error
+	// MarkWorkerRemoved keeps the row of a locked worker and frees its name.
+	MarkWorkerRemoved(ctx context.Context, workerID string, at time.Time) error
+}
+
+// ContentRecords is the database's side of stored content.
+type ContentRecords interface {
+	SweptRecords
+	OutputRecords
+
+	// DeploymentID tells the database from every other one.
+	DeploymentID(ctx context.Context) (string, error)
+	BeginContent(ctx context.Context, content workloads.Content) error
+	// CompleteContent makes written content available. A writer that's too late,
+	// or whose content the sweep has marked, gets
+	// [workloads.ErrContentNotAvailable].
+	CompleteContent(ctx context.Context, id, nuid string, now time.Time) error
+	// DiscardContent marks content whose write failed, for the next sweep to
+	// delete. It leaves content that did become available alone.
+	DiscardContent(ctx context.Context, id string, now time.Time) error
+}
+
+// SweptRecords is what a sweep asks of the database.
+type SweptRecords interface {
+	// ExpiredContent returns a page of the IDs of content that's ready to be
+	// marked for deletion, after the ID of the last page. The first page comes
+	// after "".
+	ExpiredContent(ctx context.Context, now, unreferencedBefore time.Time,
+		after string) ([]string, error)
+	// MarkContent marks one piece of content for deletion, if it's still expired
+	// once its row is held.
+	MarkContent(ctx context.Context, id string, now, unreferencedBefore time.Time) error
+	DeletingContent(ctx context.Context, after string) ([]workloads.Content, error)
+	RemoveContent(ctx context.Context, id string) error
+	// HasContent says whether a record names this object, by its name or its NUID.
+	HasContent(ctx context.Context, objectName, nuid string) (bool, error)
+}
+
+// OutputRecords places the parts of output streams. A change of a stream locks
+// the start first, then its stream, then the content.
+type OutputRecords interface {
+	Transactor
+
+	// LockStart is that of [StartRows].
+	LockStart(ctx context.Context, startID string) (domain.StartRecord, error)
+	// ReadWorkerRow reads a worker without a lock. A worker without a row reads
+	// as removed.
+	ReadWorkerRow(ctx context.Context, workerID string) (domain.WorkerRow, error)
+	// OutputPart returns the stored part of a stream at the part's offset, or nil.
+	OutputPart(ctx context.Context, part workloads.OutputPart) (*workloads.StoredPart, error)
+	// OutputUsage counts what the part's start takes. Only writes that still have
+	// time at now count.
+	OutputUsage(ctx context.Context, part workloads.OutputPart, now time.Time) (
+		domain.OutputUsage, error)
+	// MarkOutputMissing records that a stream of a locked start misses something
+	// for good, and so does the start. It creates the record of a stream that has
+	// none.
+	MarkOutputMissing(ctx context.Context, startID string, stream workloads.Stream) error
+	// AppendPart records a stored part with its content, and moves the end of its
+	// stream behind it. It creates the record of a stream that has none.
+	AppendPart(ctx context.Context, part workloads.OutputPart, contentID string) error
+	// DiscardStreamContent discards everything that's still being written to a
+	// stream of a start.
+	DiscardStreamContent(
+		ctx context.Context, startID string, stream workloads.Stream, now time.Time,
+	) error
+	// OutputParts returns a stream of a start in the project, with the parts that
+	// have bytes of the query's range, in order, all read at one moment.
+	OutputParts(ctx context.Context, query workloads.OutputQuery) (
+		workloads.Output, []workloads.StoredPart, error)
+}
+
+// RecordStore reads workloads and their starts for the people and modules that ask.
+type RecordStore interface {
+	// GetWorkloadsByIDs returns the project's workloads with these IDs, also ones
+	// that have ended. It leaves out an ID that the project doesn't have.
+	GetWorkloadsByIDs(ctx context.Context, projectID string, ids []string) (
+		[]workloads.WorkloadRecord, error)
+	// ReadStart is that of [StopStore].
+	ReadStart(ctx context.Context, projectID, workloadID, startID string) (workloads.Start, error)
+}
