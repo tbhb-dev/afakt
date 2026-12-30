@@ -1,4 +1,4 @@
-load("@rules_go//go:def.bzl", "go_library")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
@@ -21,6 +21,15 @@ go_library(
     deps = [
         "//vendor/github.com/opencontainers/go-digest",
         "//vendor/github.com/opencontainers/image-spec/specs-go",
+        "//vendor/github.com/opencontainers/image-spec/specs-go/v1:specs-go",
+    ],
+)
+
+go_test(
+    name = "vmimagetest_test",
+    srcs = ["registry_test.go"],
+    deps = [
+        ":vmimagetest",
         "//vendor/github.com/opencontainers/image-spec/specs-go/v1:specs-go",
     ],
 )
