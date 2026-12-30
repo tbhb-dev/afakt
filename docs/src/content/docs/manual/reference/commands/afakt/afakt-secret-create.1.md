@@ -50,6 +50,7 @@ First, sign in with the service's own tool, or create a key there. Then paste th
 | `agy-login` | Antigravity with a Google Account | Send `agy`'s file through the [server's Unix socket](#store-an-agy-sign-in-through-the-server), or sign in with [`afakt llm profile create`](afakt-llm-profile-create.1.md#sign-in-to-agy) |
 | `anthropic-api-key`, `openai-api-key`, `gemini-api-key` | The vendor's API | You paste a key |
 | `github-packages-token` | Private images on GitHub | You paste a classic token with only `read:packages` |
+| `ssh-key` | Nothing yet. Later, signing an agent's commits | Send the key's file through the [server's Unix socket](#store-an-ssh-key-through-the-server) |
 
 The server uses `claude` to check a Claude token and checks an imported Codex sign-in locally.
 
@@ -67,7 +68,7 @@ The server uses `claude` to check a Claude token and checks an imported Codex si
 : Read the key or token from standard input without a prompt. One line break at the end doesn't count.
 
 `--skip-check`
-: Store a key or a Claude token in the `unchecked` state. The server requires a check for `codex-login` and `github-packages-token`, including on a dry run.
+: Store a key or a Claude token in the `unchecked` state. The server requires a check for `codex-login`, `github-packages-token`, and `ssh-key`, including on a dry run.
 
 `--dry-run`
 : Check the name, the type, and the store, and stop there.
@@ -169,6 +170,26 @@ afakt llm profile create agy primary --secret agy-primary
 Set `socket` to the server's Unix socket, whose default on macOS is under [Files in afakt-server-start(1)](afakt-server-start.1.md#files). The server keeps the file unchanged, apart from space at both ends, and it doesn't need `agy` for this.
 
 The server can't check an `agy` sign-in yet, so the secret has the state `unchecked`. Without `skipCheck`, the response has status 502 and `check-failed`. A file without both tokens, their end time, and `"unified": true` gets status 422 and `value-invalid`. Sign in again as above, and send the whole file.
+
+### Store an SSH key through the server
+
+Make a key of its own for afakt, without a passphrase, because nobody is there to type one. The server takes an Ed25519, ECDSA, or RSA key in OpenSSH's format, and an RSA key needs at least 2,048 bits.
+
+```sh
+folder=$(mktemp -d)
+ssh-keygen -t ed25519 -N '' -C afakt-signing -f "$folder/signing"
+jq -Rs '{name: "signing", type: "ssh-key", data: {privateKey: .}}' "$folder/signing" |
+  curl --unix-socket "$socket" --json @- http://localhost/api/v1/secrets
+```
+
+Set `socket` to the server's Unix socket, whose default on macOS is under [Files in afakt-server-start(1)](afakt-server-start.1.md#files). The secret has the state `ready`.
+
+Then [add the public key to your GitHub account](https://docs.github.com/en/authentication/connecting-to-github-with-ssh/adding-a-new-ssh-key-to-your-github-account) as a **signing key**. It's the file `signing.pub` in that folder, and afakt doesn't show it yet. After that, delete the folder.
+
+```sh
+cat "$folder/signing.pub"
+rm -r "$folder"
+```
 
 ## Failures
 
