@@ -9,7 +9,10 @@ x-afakt-relations:
   part-of: [../objects/workload.yaml]
 x-afakt-attribute:
   kind: metadata
-  from: {route: "GET /api/v1/workloads/{id}/instances", fields: [status]}
+  from: >-
+    Planned as `status` of `GET /api/v1/workloads/{id}/instances`, see the
+    [design](../content/docs/knowledge/engineering/architecture/agents/tasks-and-conversations.md#routes). `main`
+    doesn't have it yet
   values:
     Waiting:
       words: Waiting

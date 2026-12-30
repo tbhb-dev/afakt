@@ -9,4 +9,6 @@ x-afakt-relations:
   part-of: [../objects/workload.yaml]
 x-afakt-attribute:
   kind: metadata
-  from: The approved pages don't have a route that reads a workload
+  from: >-
+    Planned as `metadata.owner` of a workload, see the
+    [design](../content/docs/knowledge/engineering/architecture/workloads/instances.md). `main` doesn't have it yet

@@ -9,4 +9,4 @@ x-afakt-relations:
   part-of: [../objects/agent-launch.yaml]
 x-afakt-call-to-action:
   who: anyone
-  says: Cancels its task, or interrupts its conversation.
+  says: Cancels its task, or interrupts its conversation. Planned, and `main` doesn't have it yet.

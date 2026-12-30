@@ -9,4 +9,4 @@ x-afakt-relations:
   part-of: [../objects/agent-task.yaml]
 x-afakt-call-to-action:
   who: anyone
-  says: Creates a task with a prompt.
+  says: Creates a task with a prompt. Planned, and `main` doesn't have it yet.

@@ -9,4 +9,7 @@ x-afakt-relations:
   part-of: [../objects/agent-profile.yaml]
 x-afakt-attribute:
   kind: metadata
-  from: {route: "GET /api/v1/agent-profiles/{name}", fields: [metadata]}
+  from: >-
+    Planned as `metadata` of `GET /api/v1/agent-profiles/{name}`, see the
+    [design](../content/docs/knowledge/engineering/architecture/agents/tasks-and-conversations.md#routes). `main`
+    doesn't have it yet

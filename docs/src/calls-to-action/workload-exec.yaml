@@ -9,5 +9,5 @@ x-afakt-relations:
   part-of: [../objects/workload.yaml]
 x-afakt-call-to-action:
   who: anyone
-  says: Runs a command in the workload.
+  says: Runs a command in a workload that has a running instance.
   command: afakt workload exec

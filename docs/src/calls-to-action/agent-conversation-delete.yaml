@@ -9,4 +9,4 @@ x-afakt-relations:
   part-of: [../objects/agent-conversation.yaml]
 x-afakt-call-to-action:
   who: anyone
-  says: Ends the conversation.
+  says: Ends the conversation. Planned, and `main` doesn't have it yet.

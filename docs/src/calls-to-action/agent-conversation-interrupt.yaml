@@ -9,4 +9,4 @@ x-afakt-relations:
   part-of: [../objects/agent-conversation.yaml]
 x-afakt-call-to-action:
   who: anyone
-  says: Stops the running turn.
+  says: Stops the running turn. Planned, and `main` doesn't have it yet.

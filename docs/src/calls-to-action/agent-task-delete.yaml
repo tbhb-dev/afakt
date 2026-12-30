@@ -9,4 +9,4 @@ x-afakt-relations:
   part-of: [../objects/agent-task.yaml]
 x-afakt-call-to-action:
   who: anyone
-  says: Deletes the task (proposed).
+  says: Deletes the task (proposed). Planned, and `main` doesn't have it yet.

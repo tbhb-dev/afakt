@@ -9,7 +9,9 @@ x-afakt-relations:
   part-of: [../objects/snapshot.yaml]
 x-afakt-attribute:
   kind: metadata
-  from: The approved pages don't have a route that reads a snapshot
+  from: >-
+    Planned as the phase of a snapshot, see the
+    [design](../content/docs/knowledge/engineering/architecture/workloads/snapshots.md). `main` doesn't have it yet
   values:
     Creating:
       words: Creating

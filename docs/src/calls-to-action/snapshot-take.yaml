@@ -9,4 +9,4 @@ x-afakt-relations:
   part-of: [../objects/snapshot.yaml]
 x-afakt-call-to-action:
   who: anyone
-  says: Copies a workload's lasting disks while nothing writes to them.
+  says: Copies a workload's lasting disks while nothing writes to them. Planned, and `main` doesn't have it yet.

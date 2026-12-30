@@ -9,4 +9,4 @@ x-afakt-relations:
   part-of: [../objects/workload.yaml]
 x-afakt-attribute:
   kind: core
-  from: {route: "GET /api/v1/workloads/{id}/instances", fields: [status]}
+  from: {route: "GET /api/v1/workloads/{id}", fields: [reason]}

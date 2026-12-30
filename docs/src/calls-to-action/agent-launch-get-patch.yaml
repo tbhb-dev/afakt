@@ -9,4 +9,4 @@ x-afakt-relations:
   part-of: [../objects/agent-launch.yaml]
 x-afakt-call-to-action:
   who: anyone
-  says: Downloads the launch's patch.
+  says: Downloads the launch's patch, for a workspace from a repository. Planned, and `main` doesn't have it yet.

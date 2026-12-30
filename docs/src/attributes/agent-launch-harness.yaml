@@ -9,4 +9,7 @@ x-afakt-relations:
   part-of: [../objects/agent-launch.yaml]
 x-afakt-attribute:
   kind: metadata
-  from: {route: GET /api/v1/agent-launches, fields: [harness]}
+  from: >-
+    Planned as `harness` of `GET /api/v1/agent-launches`, see the
+    [design](../content/docs/knowledge/engineering/architecture/agents/spec/states.md#the-list-of-launches). `main`
+    doesn't have it yet

@@ -9,5 +9,7 @@ x-afakt-relations:
   part-of: [../objects/workload.yaml]
 x-afakt-call-to-action:
   who: anyone
-  says: Stops the workload and deletes its files.
+  says: >-
+    Stops the workload and deletes its files. The server refuses the workload of a task or conversation with
+    `WorkloadOwned`.
   command: afakt workload delete

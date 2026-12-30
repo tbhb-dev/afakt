@@ -9,5 +9,7 @@ x-afakt-relations:
   part-of: [../objects/workload.yaml]
 x-afakt-call-to-action:
   who: anyone
-  says: Opens an interactive shell in the workload.
+  says: >-
+    Opens an interactive shell in a workload that has a running instance. After a one-off workload's command ends, a
+    shell needs a new workload.
   command: afakt workload shell

@@ -9,4 +9,4 @@ x-afakt-relations:
   part-of: [../objects/agent-conversation.yaml]
 x-afakt-call-to-action:
   who: anyone
-  says: Gives the agent its next turn.
+  says: Gives the agent its next turn. Planned, and `main` doesn't have it yet.

@@ -9,4 +9,7 @@ x-afakt-relations:
   part-of: [../objects/agent-launch.yaml]
 x-afakt-attribute:
   kind: core
-  from: {route: "GET /api/v1/agent-tasks/{id}/launches/{launch}", fields: [answer]}
+  from: >-
+    Planned as `answer` of a launch below its task or conversation (a conversation's launch has one for each turn), see
+    the [design](../content/docs/knowledge/engineering/architecture/agents/tasks-and-conversations.md#routes). `main`
+    doesn't have it yet

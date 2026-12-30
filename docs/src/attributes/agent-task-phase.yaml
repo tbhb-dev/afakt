@@ -9,4 +9,35 @@ x-afakt-relations:
   part-of: [../objects/agent-task.yaml]
 x-afakt-attribute:
   kind: metadata
-  from: {route: "GET /api/v1/agent-tasks/{id}", fields: [status]}
+  from: >-
+    Planned as `status` of `GET /api/v1/agent-tasks/{id}`, see the
+    [design](../content/docs/knowledge/engineering/architecture/agents/tasks-and-conversations.md#routes). `main`
+    doesn't have it yet
+  values:
+    Queued:
+      words: Queued
+      means: The harness doesn't run yet.
+    Running:
+      words: Running
+      means: The harness runs.
+    Blocked:
+      words: Blocked
+      means: A person has to decide what happens next.
+      needs-person: "yes"
+    Succeeded:
+      words: Succeeded
+    Failed:
+      words: Failed
+    Cancelled:
+      words: Cancelled
+      means: Somebody stopped it.
+    TimedOut:
+      words: Timed out
+      means: The time limit ended before the harness did.
+    Lost:
+      words: Lost
+      means: Nobody knows how it ended.
+    Refused:
+      words: Refused
+    Terminating:
+      words: Being deleted

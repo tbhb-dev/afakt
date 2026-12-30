@@ -9,4 +9,4 @@ x-afakt-relations:
   part-of: [../objects/agent-profile.yaml]
 x-afakt-call-to-action:
   who: anyone
-  says: Creates a profile with a name.
+  says: Creates a profile with a name. Planned, and `main` doesn't have it yet.

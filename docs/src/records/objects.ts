@@ -29,6 +29,13 @@ async function definition(path: string, label?: string) {
   return label ? `[${label}](${path})` : `[${entry.data.title}](${path}), a ${kind}`
 }
 
+const WHO = {
+  anyone: "Anyone",
+  operator: "The person who runs the server",
+  creator: "Its creator",
+  "operator-or-creator": "The person who runs the server, or its creator",
+}
+
 /** The records of one kind that are part of the object `object`, by title. */
 async function partsOf<C extends "relationships" | "calls-to-action" | "attributes">(collection: C, object: string) {
   const all: CollectionEntry<C>[] = await getCollection(collection)
@@ -44,7 +51,7 @@ async function tables(id: string, object: CollectionEntry<"objects">["data"]["x-
   }))
   const actions = (await partsOf("calls-to-action", id)).map(({ id, data }) => {
     const action = data["x-afakt-call-to-action"]
-    const who = action.who === "anyone" ? "Anyone" : "The person who runs the server"
+    const who = WHO[action.who]
     return { id: `calls-to-action-${id}`, cells: [data.title, who, action.says ?? "", action.command ? `\`${action.command}\`` : ""] }
   })
   // Core content comes first.

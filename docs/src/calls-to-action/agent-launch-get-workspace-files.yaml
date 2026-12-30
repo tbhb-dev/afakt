@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: Call to Action
+title: Get the workspace files
+x-afakt-id: 01mb2j8sjrf4fr0qgdz56gn059
+x-afakt-call-to-action-status: draft
+x-afakt-relations:
+  part-of: [../objects/agent-launch.yaml]
+x-afakt-call-to-action:
+  who: anyone
+  says: >-
+    Downloads an archive of the files, for a workspace without a repository. Planned, and `main` doesn't have it yet.

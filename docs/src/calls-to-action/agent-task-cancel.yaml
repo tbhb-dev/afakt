@@ -9,4 +9,4 @@ x-afakt-relations:
   part-of: [../objects/agent-task.yaml]
 x-afakt-call-to-action:
   who: anyone
-  says: Stops the work.
+  says: Stops the work. Planned, and `main` doesn't have it yet.

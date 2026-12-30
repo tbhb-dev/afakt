@@ -8,5 +8,5 @@ x-afakt-call-to-action-status: draft
 x-afakt-relations:
   part-of: [../objects/agent-profile.yaml]
 x-afakt-call-to-action:
-  who: anyone
-  says: Makes a new version. Only its creator can.
+  who: creator
+  says: Makes a new version. Planned, and `main` doesn't have it yet.
