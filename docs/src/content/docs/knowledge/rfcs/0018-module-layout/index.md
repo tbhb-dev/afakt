@@ -67,6 +67,8 @@ internal/
         guest/                    what runs inside a workload
     shared/                       the few types that no area owns, as one package
     projects/  audit/  agents/    more areas, in the same shape
+    faults/                       names for what can go wrong, and their types
+    alarms/                       what needs somebody's attention, and its types
     web/                          serves the web app
     forge/                        pulls, reviews, and checks, from any forge
       events/
@@ -88,7 +90,7 @@ internal/
   platform/
     activities/  cli/  httpserver/
     config/  settings/  database/  events/  health/  lifecycle/
-    alarms/  faults/  problemdetails/  osdrivers/  webroutes/  testutil/
+    problemdetails/  osdrivers/  webroutes/  testutil/
     typeid/  egress/  ownership/  and other small packages with two users
 sdk/
   go/  ts/  python/             API clients
@@ -101,12 +103,16 @@ test/
 - **A module has only the folders that it needs.**
 - **A package for a program has the program's name,** without hyphens. It's everything that the program gets from the module.
 - **The root of a module has its types,** such as IDs, records, and errors, and its `Config` in `config.go`. It imports nothing from the module's `internal/`.
-- **Actions, alarms, faults, and settings have a package each,** such as `internal/modules/workloads/faults`. Like `events`, they're public. `internal/platform/` has the types for alarms, faults, and settings. Code that needs both packages of one name gives the module's an alias, such as `workloadsettings`.
+- **Each module declares its actions, alarms, faults, and settings in packages of those names,** such as `internal/modules/workloads/faults`. Like `events`, they're public. Settings types live in `internal/platform/`. Fault and alarm types live in the roots of `faults` and `alarms`, respectively. Code that imports both packages of one name gives the package of declarations an alias, such as `workloadsettings`, `workloadfaults`, or `workloadalarms`.
 - **`internal/platform/` has nothing that belongs to one area.** Most of `internal/support` and `internal/cmdutil` goes there, and `internal/config` becomes `internal/platform/config`. What only one module uses goes in that module’s `internal/`.
 - **`internal/modules/shared` has the types that different areas use and none owns.** Its first ones are `Actor`, for who made a change, and `Change`, for one revision of any record. It's one package of plain values and their checks.
-- **The tools for the build are a module too,** `afaktdev`. It never imports code that it generates, such as `internal/platform/faults`, or Bazel couldn’t build either one.
+- **The tools for the build are a module too,** `afaktdev`. It never imports code that it generates, or Bazel couldn’t build either one.
 
-The proposed modules are `projects`, `workloads`, `agents`, `models`, `secrets`, `knowledge`, `audit`, `watchdog`, `forge`, `github`, `web`, `afaktdistrib`, and `afaktdev`. Most names come from an area of the architecture, and each new area gets a module. Beside them is [`shared`](modules.md#the-shared-module). A worker is a resource of `workloads`, because one transaction often changes both.
+The proposed modules are `projects`, `workloads`, `agents`, `models`, `secrets`, `knowledge`, `audit`, `faults`, `alarms`, `watchdog`, `forge`, `github`, `web`, `afaktdistrib`, and `afaktdev`.
+
+Under the proposal, imports between the two modules go only from `alarms` to `faults`. When `faults` publishes an event, `alarms` hears it through its `subscribers`. `watchdog` stays a module of its own.
+
+Most names come from an area of the architecture, and each new area gets a module. Beside them is [`shared`](modules.md#the-shared-module). A worker is a resource of `workloads`, because one transaction often changes both.
 
 ## Forge and GitHub
 

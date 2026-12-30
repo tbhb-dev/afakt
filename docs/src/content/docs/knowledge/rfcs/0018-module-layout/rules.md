@@ -55,7 +55,7 @@ These are the rules that the layout makes possible. None is in force yet. Approv
 | M17 | In a module, only `adapters`, `internal/guest`, program packages, `internal/wiring`, and another `osdrivers` import an `osdrivers`. `internal/platform/` can import its own | Layer test |
 | M18 | Imports between modules, apart from those in `subscribers`, form a graph without cycles | Layer test |
 | M19 | `workloads` doesn't import `agents` | Layer test |
-| M20 | `internal/platform/` doesn't import a module, apart from `shared` | Layer test |
+| M20 | `internal/platform/` can import only `shared` and the root of `faults` from `internal/modules/` | Layer test |
 | M21 | `sdk/` doesn't import a module. In a module, only `cli`, `adapters`, and program packages import `sdk/` | Layer test |
 | M22 | `domain` imports only `shared`, the public parts of modules, and the packages of `internal/platform/` that a list names, and none of Go's packages for input or output | `depguard` |
 | M23 | Only the folders on a list import a library from outside. For a database driver, that's `internal/platform/database` | `depguard` |
