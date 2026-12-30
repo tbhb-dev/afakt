@@ -2,7 +2,7 @@
 # Copyright Tony Burns
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
-load("@rules_go//go:def.bzl", "go_library")
+load("@rules_go//go:def.bzl", "go_binary", "go_library")
 
 repo_files()
 
@@ -23,4 +23,14 @@ go_library(
         ],
         "//conditions:default": [],
     }),
+)
+
+go_binary(
+    name = "guest_amd64",
+    embed = [":afakt-guest-next"],
+    goarch = "amd64",
+    goos = "linux",
+    pure = "on",
+    visibility = ["//visibility:public"],
+    x_defs = {"main.version": "{BUILD_EMBED_LABEL}"},
 )
