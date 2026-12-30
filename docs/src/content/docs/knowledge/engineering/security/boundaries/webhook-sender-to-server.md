@@ -33,6 +33,6 @@ The route has a listener of its own, which the server opens only with `server.we
 
 Only a body that the secret signed gets through, up to a size limit, and the event keeps numbers, a commit's ID, and times from it ([C19](../controls/webhook-signature.md)). Headers aren't part of the signature.
 
-The listener limits the number of connections, and the time for a header and a body. A limit for the rate of requests isn't built. Requests arrive over plain HTTP, so encryption is the job of whatever is in front of the server.
+The listener limits the number of connections, and the time for a header and a body. Behind it, the receiver limits the bodies in memory, and the rate of signed webhooks. Requests arrive over plain HTTP, so encryption is the job of whatever is in front of the server.
 
 The listener has no other route. A tunnel service or a proxy in front of it sees each webhook, and can drop it. One that [leads somewhere else](../threats/proxy-past-the-receiver.md) opens more than this route. Let it pass on only `/webhooks/github`, and [don't open the route to the internet yet](../../architecture/github-webhooks/index.md#today).
