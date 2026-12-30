@@ -22,6 +22,7 @@ type runnerFunc func(context.Context) error
 type moduleDeps struct {
 	name, version     string
 	dataDir, linkPath string
+	vmImage           string
 	//nolint:forbidigo // Shared client for the local Unix socket server link.
 	linkClient *http.Client
 	health     health.Registry
@@ -51,6 +52,7 @@ func registerModules(ctx context.Context, deps moduleDeps) ([]runnerFunc, error)
 
 	module := afaktworker.Connect(ctx, afaktworker.HostConfig{
 		Name: deps.name, Version: deps.version, DataDir: deps.dataDir, LinkPath: deps.linkPath,
+		VMImage: deps.vmImage,
 	}, wire, deps.log)
 
 	return []runnerFunc{module.Run}, nil
@@ -84,6 +86,7 @@ func build(
 			version:    version,
 			dataDir:    cfg.dataDir,
 			linkPath:   cfg.linkSocket,
+			vmImage:    cfg.vmImage,
 			linkClient: conn.link.client,
 			health:     checks,
 			log:        log,

@@ -65,6 +65,7 @@ func cliCases() []cliCase {
 		{"too long link socket", "", []string{dir, tooLongLink, name}, nil, 1, "", "link-socket"},
 		{"missing worker name", "", []string{dir, link}, nil, 1, "", "AFAKT_WORKER_NAME"},
 		{"invalid worker name", "", []string{dir, link, "--name=Bad_Name"}, nil, 1, "", "name"},
+		{"relative vm image", "", []string{dir, link, name, "--vm-image=next.tar"}, nil, 1, "", "AFAKT_VM_IMAGE"},
 		{"bad log level", "", []string{dir, link, name, badLvl}, nil, 1, "", "level"},
 		{"bad log format", "", []string{dir, link, name, badFmt}, nil, 1, "", "format"},
 		{"bad health addr", "", []string{dir, link, name, badHealth}, nil, 1, "", "health"},
@@ -131,6 +132,7 @@ func TestConfigPrecedence(t *testing.T) {
 		dataDirEnv:       "/tmp/env-dir",
 		linkSocketEnv:    "/tmp/env-dir/link.sock",
 		workerNameEnv:    "env-worker",
+		vmImageEnv:       "/tmp/env-vm.tar",
 		healthAddressEnv: "127.0.0.1:9001",
 		logLevelEnv:      "debug",
 		logFormatEnv:     "text",
@@ -153,8 +155,38 @@ func TestConfigPrecedence(t *testing.T) {
 		t.Errorf("name = %q, want flag-worker", cfg.name)
 	}
 
+	if cfg.vmImage != "/tmp/env-vm.tar" {
+		t.Errorf("vmImage = %q, want /tmp/env-vm.tar", cfg.vmImage)
+	}
+
 	if cfg.healthAddress != "127.0.0.1:9001" || cfg.logFormat != "text" {
 		t.Errorf("health/format = (%q, %q)", cfg.healthAddress, cfg.logFormat)
+	}
+
+	proc = newTestProcess(
+		[]string{"--name=flag-worker", "--vm-image=/tmp/flag-vm.tar"}, env, &stdout, &stderr, "test",
+	)
+
+	cfg, showVersion, err = load(proc)
+	if err != nil || showVersion {
+		t.Fatalf("load() with flag vm-image = (%+v, %v, %v)", cfg, showVersion, err)
+	}
+
+	if cfg.vmImage != "/tmp/flag-vm.tar" {
+		t.Errorf("vmImage = %q, want /tmp/flag-vm.tar", cfg.vmImage)
+	}
+
+	proc = newTestProcess(
+		[]string{"--name=flag-worker", "--vm-image="}, env, &stdout, &stderr, "test",
+	)
+
+	cfg, showVersion, err = load(proc)
+	if err != nil || showVersion {
+		t.Fatalf("load() with empty flag vm-image = (%+v, %v, %v)", cfg, showVersion, err)
+	}
+
+	if cfg.vmImage != "" {
+		t.Errorf("vmImage = %q, want empty", cfg.vmImage)
 	}
 }
 
@@ -370,6 +402,10 @@ func newLifecycleModule(t *testing.T, saveClient func(*http.Client)) moduleSet {
 		register: func(_ context.Context, deps moduleDeps) ([]runnerFunc, error) {
 			if deps.name != "worker-1" {
 				t.Errorf("moduleDeps.name = %q, want worker-1", deps.name)
+			}
+
+			if deps.vmImage != "" {
+				t.Errorf("moduleDeps.vmImage = %q, want empty", deps.vmImage)
 			}
 
 			if deps.linkClient == nil {
@@ -689,6 +725,45 @@ func TestModuleStopTimeout(t *testing.T) {
 	err := <-done
 	if !errors.Is(err, errModuleStopTimeout) {
 		t.Fatalf("serve() err = %v, want %v", err, errModuleStopTimeout)
+	}
+}
+
+func TestBuildPassesVMImage(t *testing.T) {
+	t.Parallel()
+
+	const vmPath = "/tmp/local-vm.tar"
+
+	var got string
+
+	cfg := workerConfig{
+		dataDir:       "/tmp/afw",
+		linkSocket:    "/tmp/afw/link.sock",
+		name:          "worker-1",
+		vmImage:       vmPath,
+		healthAddress: "127.0.0.1:0",
+		logLevel:      0,
+		logFormat:     "json",
+	}
+
+	mods := moduleSet{
+		register: func(_ context.Context, deps moduleDeps) ([]runnerFunc, error) {
+			got = deps.vmImage
+
+			return nil, nil
+		},
+	}
+
+	var conn connections
+
+	conn.link = newLinkConn(cfg.linkSocket, defaultProbeTiming())
+
+	_, err := build(t.Context(), cfg, "test", newLogger(io.Discard, 0, "json"), conn, mods)
+	if err != nil {
+		t.Fatalf("build() err = %v", err)
+	}
+
+	if got != vmPath {
+		t.Fatalf("moduleDeps.vmImage = %q, want %q", got, vmPath)
 	}
 }
 

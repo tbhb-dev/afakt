@@ -27,6 +27,10 @@ import (
 type HostConfig struct {
 	Name, Version     string
 	DataDir, LinkPath string
+	// VMImage is the path of a local VM image archive to boot in place of the
+	// pinned registry image. Empty fetches the pinned image.
+	//exhaustruct:optional
+	VMImage string
 }
 
 // Connect wires the named worker to its implementation of the host and server ports.
@@ -65,6 +69,7 @@ func Connect(
 		Folders: local.Server{
 			Folders: func(context.Context) (folders.Folders, error) { return paths, nil },
 			Free:    diskspace.Free,
+			VMImage: cfg.VMImage,
 		},
 		Server: workerapi.New(wire),
 	})

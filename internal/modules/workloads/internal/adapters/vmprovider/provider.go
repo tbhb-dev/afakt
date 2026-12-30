@@ -63,6 +63,11 @@ type Provider struct {
 	//exhaustruct:optional
 	PullImage func(ctx context.Context, reference string) (digest string, err error)
 
+	// VMImage is the path of a local VM image archive to boot in place of the
+	// pinned registry image. Empty fetches the pinned image.
+	//exhaustruct:optional
+	VMImage string
+
 	//exhaustruct:optional
 	Link string // The server's link.sock, for a workload with a profile.
 
@@ -232,6 +237,7 @@ func (p Provider) spawn(ctx context.Context, handle *guest, lock *files.Lock, pl
 // imageSource is where a boot gets its images, with progress and telemetry for the caller.
 func (p Provider) imageSource() source {
 	images := p.images
+	images.vmFile = p.VMImage
 	images.fetcher.Progress = new(vmimage.Progress)
 	images.fetcher.Progress.Out = p.Progress
 	images.fetcher.Telemetry, images.pull = p.Telemetry, p.PullImage

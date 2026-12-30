@@ -31,6 +31,10 @@ type Server struct {
 	// Free returns the free space of the disk with a folder. Nil doesn't look.
 	//exhaustruct:optional
 	Free func(folder string) (uint64, error)
+	// VMImage is the path of a local VM image archive to boot in place of the
+	// pinned registry image. Empty fetches the pinned image.
+	//exhaustruct:optional
+	VMImage string
 }
 
 // Scan looks at each folder, and changes nothing. A list that may lack a start
@@ -296,7 +300,10 @@ func (s Server) open(ctx context.Context) (vmprovider.Provider, error) {
 		return none, errors.Join(err)
 	}
 
-	return managed(paths), nil
+	provider := managed(paths)
+	provider.VMImage = s.VMImage
+
+	return provider, nil
 }
 
 // managed is the provider of the workloads from the server in paths, their folders.

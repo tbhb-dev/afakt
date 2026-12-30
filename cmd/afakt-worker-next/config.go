@@ -30,6 +30,7 @@ const (
 	dataDirEnv       = "AFAKT_STORAGE_ASSETS"
 	linkSocketEnv    = "AFAKT_LINK_SOCKET"
 	workerNameEnv    = "AFAKT_WORKER_NAME"
+	vmImageEnv       = "AFAKT_VM_IMAGE"
 	healthAddressEnv = "AFAKT_HEALTH_ADDRESS"
 	logLevelEnv      = "AFAKT_LOG_LEVEL"
 	logFormatEnv     = "AFAKT_LOG_FORMAT"
@@ -55,6 +56,9 @@ var (
 	errMissingWorkerName = errors.New(
 		"a worker name is required: pass --name or set AFAKT_WORKER_NAME",
 	)
+	errRelativeVMImage = errors.New(
+		"VM image file must be an absolute path: pass --vm-image or set AFAKT_VM_IMAGE",
+	)
 	errHealthAddress = errors.New("health address must be IP:port with port in 0..65535")
 	errLogLevel      = errors.New("log level must be debug, info, warn, or error")
 	errLogFormat     = errors.New("log format must be json or text")
@@ -64,6 +68,7 @@ type workerConfig struct {
 	dataDir       string
 	linkSocket    string
 	name          string
+	vmImage       string
 	healthAddress string
 	logLevel      slog.Level
 	logFormat     string
@@ -73,6 +78,7 @@ type rawFlags struct {
 	dataDir       string
 	linkSocket    string
 	name          string
+	vmImage       string
 	healthAddress string
 	logLevel      string
 	logFormat     string
@@ -147,6 +153,10 @@ func newRootCommand(raw *rawFlags) *cobra.Command {
 	)
 	flags.StringVar(&raw.name, "name", "", "Worker name ("+workerNameEnv+", required)")
 	flags.StringVar(
+		&raw.vmImage, "vm-image", "",
+		"Absolute path to a local VM image archive ("+vmImageEnv+")",
+	)
+	flags.StringVar(
 		&raw.healthAddress, "health-address", defaultHealthAddress,
 		"Health listener IP:port ("+healthAddressEnv+")",
 	)
@@ -182,6 +192,11 @@ func resolveConfig(
 		return workerConfig{}, err
 	}
 
+	vmImage, err := resolveVMImage(flags.Changed("vm-image"), lookup, raw.vmImage)
+	if err != nil {
+		return workerConfig{}, err
+	}
+
 	healthAddress := pickValue(
 		flags.Changed("health-address"), raw.healthAddress, healthAddressEnv, lookup,
 		defaultHealthAddress,
@@ -203,6 +218,7 @@ func resolveConfig(
 		dataDir:       dataDir,
 		linkSocket:    linkSocket,
 		name:          name,
+		vmImage:       vmImage,
 		healthAddress: healthAddress,
 		logLevel:      level,
 		logFormat:     format,
@@ -261,6 +277,21 @@ func resolveWorkerName(
 	}
 
 	return name, nil
+}
+
+func resolveVMImage(
+	changed bool, lookup func(string) (string, bool), rawImage string,
+) (string, error) {
+	image := pickValue(changed, rawImage, vmImageEnv, lookup, "")
+	if image == "" {
+		return "", nil
+	}
+
+	if !filepath.IsAbs(image) {
+		return "", fmt.Errorf("%w: %q", errRelativeVMImage, image)
+	}
+
+	return filepath.Clean(image), nil
 }
 
 func resolveLogSettings(
