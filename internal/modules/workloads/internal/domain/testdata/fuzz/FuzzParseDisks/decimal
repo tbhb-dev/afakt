@@ -1,0 +1,2 @@
+go test fuzz v1
+string("workspace=2.0000000000000001GiB")

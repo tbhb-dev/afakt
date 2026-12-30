@@ -9,15 +9,31 @@ repo_files()
 go_test(
     name = "layers_test",
     size = "small",
+    # keep: migrations_test builds the migration checks separately.
     srcs = [
         "api_test.go",
         "layers_test.go",
-        "migrations_test.go",
         "modules_test.go",
         "tables_test.go",
         "terminal_test.go",
     ],
     # The test reads every Go file, so every file is its input.
+    data = ["//:repo_files"],
+    visibility = ["//:__pkg__"],
+    deps = ["//vendor/go.yaml.in/yaml/v3:yaml"],
+)
+
+# The migration and SQL ownership tests define helpers with the same names.
+# keep
+go_test(
+    name = "migrations_test",
+    size = "small",
+    srcs = [
+        "layers_test.go",
+        "migrations_test.go",
+        "modules_test.go",
+    ],
+    args = ["-test.run=^TestMigration"],
     data = ["//:repo_files"],
     visibility = ["//:__pkg__"],
     deps = ["//vendor/go.yaml.in/yaml/v3:yaml"],

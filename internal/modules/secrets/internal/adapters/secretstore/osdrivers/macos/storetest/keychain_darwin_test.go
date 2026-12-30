@@ -3,7 +3,7 @@
 
 //go:build cgo
 
-package macos_test
+package storetest_test
 
 import (
 	"context"
@@ -17,8 +17,11 @@ import (
 	"syscall"
 	"testing"
 
+	"go.tbhb.dev/afakt/internal/modules/secrets"
+	"go.tbhb.dev/afakt/internal/modules/secrets/internal/adapters/secretstore"
 	"go.tbhb.dev/afakt/internal/modules/secrets/internal/adapters/secretstore/osdrivers/macos"
-	"go.tbhb.dev/afakt/internal/modules/secrets/internal/adapters/secretstore/osdrivers/secret"
+	"go.tbhb.dev/afakt/internal/modules/secrets/internal/adapters/secretstore/secretstoretest"
+	"go.tbhb.dev/afakt/internal/modules/secrets/internal/domain"
 )
 
 const (
@@ -34,6 +37,9 @@ var (
 	_ error = syscall.Errno(0)
 	_ error = (*exec.ExitError)(nil)
 )
+
+// testKeychain is the path of the keychain that the tests share.
+var testKeychain string //nolint:gochecknoglobals // TestMain sets it once.
 
 // TestMain keeps the tests away from the person's keychains. It runs this binary
 // again in a sandbox that refuses them, with a home folder of its own, where
@@ -67,7 +73,7 @@ func protected(m *testing.M) (int, error) {
 		return m.Run(), nil
 	}
 
-	testKeychain, err := setUp()
+	err = setUp()
 	if err != nil {
 		return 0, err
 	}
@@ -182,9 +188,9 @@ func realHomes() ([]string, error) {
 
 // setUp makes test.keychain the only keychain of the temporary home, turns
 // prompts off, and checks that the keychain locks and opens.
-func setUp() (string, error) {
+func setUp() error {
 	ctx := context.Background()
-	testKeychain := filepath.Join(os.Getenv("HOME"), "test.keychain")
+	testKeychain = filepath.Join(os.Getenv("HOME"), "test.keychain")
 
 	for _, args := range [][]string{
 		{"create-keychain", "-p", password, testKeychain},
@@ -194,42 +200,42 @@ func setUp() (string, error) {
 	} {
 		_, err := security(ctx, args[0], args[1:]...)
 		if err != nil {
-			return "", err
+			return err
 		}
 	}
 
 	err := macos.ForbidPrompts()
 	if err != nil {
-		return "", err
+		return err
 	}
 
 	for _, command := range []string{"default-keychain", "list-keychains"} {
 		out, err := security(ctx, command, "-d", "user")
 		if err != nil || strings.TrimSpace(out) != `"`+testKeychain+`"` {
-			return "", fmt.Errorf("%s = %q, %w", command, out, err)
+			return fmt.Errorf("%s = %q, %w", command, out, err)
 		}
 	}
 
-	store := macos.NewKeychain(testKeychain)
+	store := secretstore.New(macos.NewKeychain(testKeychain))
 
 	_, err = security(ctx, "lock-keychain", testKeychain)
 	if err != nil {
-		return "", err
+		return err
 	}
 
 	_, err = store.Status(ctx)
-	if !errors.Is(err, secret.ErrLocked) {
-		return "", fmt.Errorf("status of the locked keychain = %v", err)
+	if !errors.Is(err, secrets.ErrSecretStoreLocked) {
+		return fmt.Errorf("status of the locked keychain = %v", err)
 	}
 
 	_, err = security(ctx, "unlock-keychain", "-p", password, testKeychain)
 	if err != nil {
-		return "", err
+		return err
 	}
 
 	_, err = store.Status(ctx)
 
-	return testKeychain, err
+	return err
 }
 
 // security manages the test's own keychain. It never gets a secret's value.
@@ -243,6 +249,34 @@ func security(ctx context.Context, command string, args ...string) (string, erro
 	}
 
 	return string(out), nil
+}
+
+// manage runs security for one case.
+func manage(t *testing.T, command string, args ...string) {
+	t.Helper()
+
+	// A cleanup runs after t.Context ends.
+	_, err := security(context.WithoutCancel(t.Context()), command, args...)
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// One keychain for all cases shows that each one deletes its items.
+func TestKeychain(t *testing.T) { //nolint:paralleltest // The tests share one keychain.
+	secretstoretest.Run(t, func(*testing.T) secretstoretest.Fixture {
+		return secretstoretest.Fixture{
+			Store: secretstore.New(macos.NewKeychain(testKeychain)),
+			Lock: func(t *testing.T) {
+				t.Helper()
+				manage(t, "lock-keychain", testKeychain)
+			},
+			Unlock: func(t *testing.T) {
+				t.Helper()
+				manage(t, "unlock-keychain", "-p", password, testKeychain)
+			},
+		}
+	})
 }
 
 // The case runs in a process of its own, with an empty home folder and without
@@ -261,10 +295,10 @@ func TestKeychainMissing(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	store := macos.NewKeychain(filepath.Join(t.TempDir(), "absent.keychain"))
+	store := secretstore.New(macos.NewKeychain(filepath.Join(t.TempDir(), "absent.keychain")))
 
-	_, err = store.Get(t.Context(), "afakt/deployment/secret/1")
-	if !errors.Is(err, secret.ErrUnavailable) {
+	_, err = store.Get(t.Context(), domain.Key("deployment", "secret", 1))
+	if !errors.Is(err, secrets.ErrSecretStoreUnavailable) {
 		t.Fatalf("Get = %v, want unavailable", err)
 	}
 }

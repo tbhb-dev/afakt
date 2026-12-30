@@ -15,7 +15,7 @@ import (
 func drawFolder(run *rapid.T) workloads.Folder {
 	var folder workloads.Folder
 
-	folder.StartID, folder.Reservation = "start", rapid.Uint64Range(1, 9).Draw(run, "reservation")
+	folder.StartID, folder.Reservation = "start", rapid.Int64Range(1, 9).Draw(run, "reservation")
 	folder.Held, folder.Marker = rapid.Bool().Draw(run, "held"), rapid.Bool().Draw(run, "marker")
 	folder.Gone = !folder.Held && rapid.Bool().Draw(run, "gone")
 	folder.Answer = rapid.SampledFrom([]string{"", "ended"}).Draw(run, "answer")
@@ -112,10 +112,25 @@ func TestNewSince(t *testing.T) {
 	var known, unknown workloads.Stop
 
 	known.Number = 2
-	answer := workloads.Answer{Replaced: false, Control: 2, Stops: []workloads.Stop{unknown, known}}
+	answer := workloads.Answer{
+		Replaced: false,
+		Control:  2,
+		Stops:    []workloads.Stop{unknown, known},
+		Reserved: nil,
+	}
 
 	if !answer.NewSince(0) || !answer.NewSince(1) || answer.NewSince(2) {
 		t.Error("wrong answer about what's new")
+	}
+
+	offered := workloads.Answer{
+		Replaced: false,
+		Control:  2,
+		Stops:    nil,
+		Reserved: []workloads.Offer{{StartID: "s", Reservation: 1, Number: 2}},
+	}
+	if !offered.NewSince(1) || offered.NewSince(2) {
+		t.Error("wrong answer about new reserved offers")
 	}
 }
 

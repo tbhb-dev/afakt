@@ -5,6 +5,7 @@
 package domain
 
 import (
+	"fmt"
 	"regexp"
 	"slices"
 	"strconv"
@@ -36,6 +37,18 @@ func CheckName(name string) error {
 func CheckTransition(from, next secrets.State) error {
 	if !slices.Contains(transitions[from], next) {
 		return secrets.ErrTransition
+	}
+
+	return nil
+}
+
+// CheckForWorkload says whether the proxy of a workload can have a secret's value.
+func CheckForWorkload(record secrets.Secret) error {
+	switch {
+	case record.Type != secrets.GitHubToken:
+		return secrets.ErrNotAllowed
+	case record.State != secrets.Ready && record.State != secrets.Unchecked:
+		return fmt.Errorf("%w: %s", secrets.ErrUnusable, record.State)
 	}
 
 	return nil

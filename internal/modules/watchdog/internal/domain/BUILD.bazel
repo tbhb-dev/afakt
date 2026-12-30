@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "domain",
+    srcs = ["watchdog.go"],
+    importpath = "go.tbhb.dev/afakt/internal/modules/watchdog/internal/domain",
+    visibility = ["//internal/modules/watchdog:__subpackages__"],
+)
+
+go_test(
+    name = "domain_test",
+    srcs = [
+        "property_test.go",
+        "watchdog_test.go",
+    ],
+    # A failure then prints its seed, and no file that ends with the sandbox.
+    args = [
+        "-rapid.checks=1000",
+        "-rapid.nofailfile",
+    ],
+    deps = [
+        ":domain",
+        "//vendor/pgregory.net/rapid",
+    ],
+)
