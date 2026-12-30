@@ -5,7 +5,6 @@ package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io/fs"
 	"log/slog"
@@ -14,7 +13,11 @@ import (
 	"path/filepath"
 
 	"go.tbhb.dev/afakt/internal/modules/audit"
+	auditserver "go.tbhb.dev/afakt/internal/modules/audit/afaktserver"
 	modelsserver "go.tbhb.dev/afakt/internal/modules/models/afaktserver"
+	"go.tbhb.dev/afakt/internal/modules/projects"
+	projectsserver "go.tbhb.dev/afakt/internal/modules/projects/afaktserver"
+	secretsactions "go.tbhb.dev/afakt/internal/modules/secrets/actions"
 	secretsserver "go.tbhb.dev/afakt/internal/modules/secrets/afaktserver"
 	"go.tbhb.dev/afakt/internal/platform/database"
 	"go.tbhb.dev/afakt/internal/platform/events/nats"
@@ -22,14 +25,7 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/ownership"
 )
 
-const (
-	natsDirName    = "nats"
-	defaultProject = "project_01kc000000e008000000000001" // The database's migrations add it.
-)
-
-var errAuditUnavailable = errors.New(
-	"audit store is not wired yet: refusing to start without secret audit logging",
-)
+const natsDirName = "nats"
 
 type runnerFunc func(context.Context) error
 
@@ -72,6 +68,8 @@ type moduleSet struct {
 func defaultModules() moduleSet {
 	return moduleSet{
 		migrations: []fs.FS{
+			auditserver.Migrations(),
+			projectsserver.Migrations(),
 			secretsserver.Migrations(),
 			modelsserver.Migrations(),
 		},
@@ -82,14 +80,28 @@ func defaultModules() moduleSet {
 
 // registerModules builds and registers every module of afakt-server.
 func registerModules(deps moduleDeps) (moduleHooks, error) {
-	if deps.audit == nil {
-		return moduleHooks{}, errAuditUnavailable
+	projectsMod, err := projectsserver.New(deps.db.For("projects"))
+	if err != nil {
+		return moduleHooks{}, fmt.Errorf("build projects module: %w", err)
+	}
+
+	auditLog := deps.audit
+	if auditLog == nil {
+		auditMod, auditErr := auditserver.New(deps.db.For("audit"), auditserver.SecretActions{
+			Created: secretsactions.Created(),
+			Granted: secretsactions.Granted(),
+		})
+		if auditErr != nil {
+			return moduleHooks{}, fmt.Errorf("build audit module: %w", auditErr)
+		}
+
+		auditLog = auditMod
 	}
 
 	secretsMod, err := secretsserver.New(secretsserver.Deps{
 		DB:           deps.db.For("secrets"),
 		DeploymentID: deps.db.DeploymentID,
-		Audit:        deps.audit,
+		Audit:        auditLog,
 		Hold:         deps.hold,
 		KeyFile:      deps.secretKeyFile,
 		Folder:       deps.folder,
@@ -103,7 +115,7 @@ func registerModules(deps moduleDeps) (moduleHooks, error) {
 	modelsMod, err := modelsserver.New(modelsserver.Deps{
 		DB:        deps.db.For("models"),
 		Secrets:   secretsMod.ForGateway(),
-		ProjectID: defaultProject,
+		ProjectID: projects.DefaultID,
 		Log:       deps.log.With("module", "models"),
 	})
 	if err != nil {
@@ -113,7 +125,7 @@ func registerModules(deps moduleDeps) (moduleHooks, error) {
 	modelsMod.RegisterHTTP(deps.linkMux)
 
 	return moduleHooks{
-		starts:  []runnerFunc{secretsMod.Start},
+		starts:  []runnerFunc{projectsMod.EnsureDefault, secretsMod.Start},
 		runners: []runnerFunc{secretsMod.Run},
 	}, nil
 }

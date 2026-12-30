@@ -1,0 +1,44 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "store",
+    srcs = [
+        "project_repo.go",
+        "store.go",
+    ],
+    embedsrcs = [
+        "migrate/postgresql/20261230144500_create_projects.sql",
+        "migrate/sqlite/20261230144500_create_projects.sql",
+    ],
+    importpath = "go.tbhb.dev/afakt/internal/modules/projects/internal/store",
+    visibility = ["//internal/modules/projects:__subpackages__"],
+    deps = [
+        "//internal/modules/projects",
+        "//internal/platform/database",
+    ],
+)
+
+go_test(
+    name = "store_test",
+    srcs = ["store_test.go"],
+    visibility = [
+        "//:__pkg__",
+        "//ci/run:__pkg__",
+    ],
+    deps = [
+        ":store",
+        "//internal/modules/projects",
+        "//internal/platform/database",
+        "//internal/platform/database/databasetest",
+        "//internal/platform/database/postgres",
+        "//internal/platform/database/sqlite",
+        "//internal/platform/testutil/pgtest",
+        "//internal/platform/testutil/sqlitetest",
+    ],
+)

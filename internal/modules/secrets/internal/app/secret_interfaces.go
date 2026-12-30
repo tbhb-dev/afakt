@@ -38,7 +38,7 @@ type Records interface {
 type AuditLog interface {
 	// AppendSecretAudit returns once the entry is durable.
 	AppendSecretAudit(ctx context.Context, entry audit.Entry) error
-	// HasSecretCreation reports whether the log has a actions.Created entry for the ID.
+	// HasSecretCreation reports whether the log has a actions.Created() entry for the ID.
 	HasSecretCreation(ctx context.Context, secretID string) (bool, error)
 }
 

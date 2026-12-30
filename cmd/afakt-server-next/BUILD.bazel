@@ -28,7 +28,11 @@ go_library(
     importpath = "go.tbhb.dev/afakt/cmd/afakt-server-next",
     deps = [
         "//internal/modules/audit",
+        "//internal/modules/audit/afaktserver",
         "//internal/modules/models/afaktserver",
+        "//internal/modules/projects",
+        "//internal/modules/projects/afaktserver",
+        "//internal/modules/secrets/actions",
         "//internal/modules/secrets/afaktserver",
         "//internal/platform/cli",
         "//internal/platform/cli/service",
@@ -48,10 +52,15 @@ go_library(
 go_test(
     name = "afakt-server-next_test",
     size = "small",
-    srcs = ["main_test.go"],
+    srcs = [
+        "main_test.go",
+        "modules_test.go",
+    ],
     embed = [":afakt-server-next_lib"],
     deps = [
+        "//internal/modules/projects",
         "//internal/platform/cli",
         "//internal/platform/database",
+        "//internal/platform/database/databasetest",
     ],
 )
