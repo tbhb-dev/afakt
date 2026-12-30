@@ -142,7 +142,7 @@ The list by hand stays, for code outside `osdrivers` whose tests differ by syste
 - **It's one package, without folders.** It has values and the functions that check them. It has no store, use case, event, or program package.
 - **A type goes there when two modules need it with the same meaning and neither owns it.** The ID of a project stays in `projects`, although others store it. Types that only look alike stay apart, each in its module.
 - **It's at the bottom.** Of afakt's packages, it imports only `internal/platform/typeid`. Every folder of a module can import it, `domain` too.
-- **`internal/platform/` can import it, and no other module.** `internal/platform/events` needs `Change` to write the history of records.
+- **`internal/platform/` can import `shared` and the root of `faults`.** `internal/platform/events` needs `Change` to write the history of records. Packages such as `registryhttp` return named faults. Of afakt's packages, the root of `faults` imports only `internal/platform/errs` and `internal/modules/shared`, so those imports can't form a cycle. Every module can import the root of `faults`.
 - **Code without a word of afakt's own stays in `internal/platform/`,** such as sizes in bytes or the format of an ID.
 
 ## Imports

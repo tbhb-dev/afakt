@@ -3,9 +3,8 @@ type: Requirement
 tags:
   - workloads
 x-afakt-id: 01mafxg3znfnbvt24ab79tqewy
-x-afakt-requirement-status: approved
+x-afakt-requirement-status: draft
 x-afakt-ears:
-  where: a person gives the `--local` flag
   when: a person deletes a workload
   system: delete command
   shall: remove every file of the workload from the computer
