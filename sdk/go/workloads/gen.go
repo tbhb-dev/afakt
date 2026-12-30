@@ -255,7 +255,7 @@ type WorkloadResources struct {
 	Vcpus int `json:"vcpus"`
 }
 
-// WorkloadSpec What the workload runs. The server fills in defaults when it returns the spec.
+// WorkloadSpec What the workload runs.
 type WorkloadSpec struct {
 	// Containers The one main container.
 	Containers []WorkloadContainer `json:"containers"`
@@ -496,7 +496,7 @@ type ClientInterface interface {
 
 	// CreateWorkloadWithBody Create a workload and record its first start.
 	//
-	// The server picks the worker that will run the start.
+	// The server picks the worker that will run the start. A workload that fits no registered worker is not refused and stays Waiting.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -505,7 +505,7 @@ type ClientInterface interface {
 
 	// CreateWorkload Create a workload and record its first start.
 	//
-	// The server picks the worker that will run the start.
+	// The server picks the worker that will run the start. A workload that fits no registered worker is not refused and stays Waiting.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -553,7 +553,7 @@ type ClientInterface interface {
 
 // CreateWorkloadWithBody Create a workload and record its first start.
 //
-// The server picks the worker that will run the start.
+// The server picks the worker that will run the start. A workload that fits no registered worker is not refused and stays Waiting.
 //
 // Takes any type of body and a specified content type.
 //
@@ -572,7 +572,7 @@ func (c *Client) CreateWorkloadWithBody(ctx context.Context, contentType string,
 
 // CreateWorkload Create a workload and record its first start.
 //
-// The server picks the worker that will run the start.
+// The server picks the worker that will run the start. A workload that fits no registered worker is not refused and stays Waiting.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -1041,7 +1041,7 @@ type ClientWithResponsesInterface interface {
 
 	// CreateWorkloadWithBodyWithResponse Create a workload and record its first start.
 	//
-	// The server picks the worker that will run the start.
+	// The server picks the worker that will run the start. A workload that fits no registered worker is not refused and stays Waiting.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -1050,7 +1050,7 @@ type ClientWithResponsesInterface interface {
 
 	// CreateWorkloadWithResponse Create a workload and record its first start.
 	//
-	// The server picks the worker that will run the start.
+	// The server picks the worker that will run the start. A workload that fits no registered worker is not refused and stays Waiting.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -1118,6 +1118,8 @@ type CreateWorkloadResponse struct {
 	ApplicationproblemJSON403 *Problem
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *Problem
 	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
 	ApplicationproblemJSON500 *Problem
 	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
@@ -1148,6 +1150,11 @@ func (r CreateWorkloadResponse) GetApplicationproblemJSON403() *Problem {
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
 func (r CreateWorkloadResponse) GetApplicationproblemJSON404() *Problem {
 	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r CreateWorkloadResponse) GetApplicationproblemJSON422() *Problem {
+	return r.ApplicationproblemJSON422
 }
 
 // GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
@@ -1673,7 +1680,7 @@ func (r StopWorkloadStartResponse) ContentType() string {
 
 // CreateWorkloadWithBodyWithResponse Create a workload and record its first start.
 //
-// The server picks the worker that will run the start.
+// The server picks the worker that will run the start. A workload that fits no registered worker is not refused and stays Waiting.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -1688,7 +1695,7 @@ func (c *ClientWithResponses) CreateWorkloadWithBodyWithResponse(ctx context.Con
 
 // CreateWorkloadWithResponse Create a workload and record its first start.
 //
-// The server picks the worker that will run the start.
+// The server picks the worker that will run the start. A workload that fits no registered worker is not refused and stays Waiting.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -1822,6 +1829,13 @@ func ParseCreateWorkloadResponse(rsp *http.Response) (*CreateWorkloadResponse, e
 			return nil, err
 		}
 		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest Problem

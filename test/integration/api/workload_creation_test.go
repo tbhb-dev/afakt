@@ -25,7 +25,9 @@ const (
 	workloadLocation = "/api/v1/workloads/01jzzzzzzzzzzzzzzzzzzzzzzz"
 	workloadImage    = "example.test/job"
 	creationProfile  = "claude-code:subscription"
+	unreadyProfile   = "claude-code:unready"
 	githubReader     = "github-reader"
+	registryReader   = "registry-reader" // A secret of another type.
 	invalidRequest   = "InvalidRequest"
 	credentialField  = "credentials"
 )
@@ -68,14 +70,13 @@ func (workloadCreationServer) createWorkload(
 		return invalidWorkload("ImageDigestRequired", "containers[0].image"), nil
 	}
 
-	if spec.LlmProfile != nil && *spec.LlmProfile != creationProfile {
-		return server.CreateWorkload404ApplicationProblemPlusJSONResponse(
-			workloadProblem(http.StatusNotFound, "ProfileNotFound", "llmProfile"),
-		), nil
+	refusal := checkProfileName(spec.LlmProfile)
+	if refusal != nil {
+		return refusal, nil
 	}
 
 	if spec.Credentials != nil {
-		refusal := checkCredentialNames(*spec.Credentials)
+		refusal = checkCredentialNames(*spec.Credentials)
 		if refusal != nil {
 			return refusal, nil
 		}
@@ -94,6 +95,21 @@ func (workloadCreationServer) createWorkload(
 	}, nil
 }
 
+func checkProfileName(profile *string) any {
+	switch {
+	case profile == nil || *profile == creationProfile:
+		return nil
+	case *profile == unreadyProfile:
+		return server.CreateWorkload422ApplicationProblemPlusJSONResponse(
+			workloadProblem(http.StatusUnprocessableEntity, "ProfileNotReady", "llmProfile"),
+		)
+	default:
+		return server.CreateWorkload404ApplicationProblemPlusJSONResponse(
+			workloadProblem(http.StatusNotFound, "ProfileNotFound", "llmProfile"),
+		)
+	}
+}
+
 func checkCredentialNames(credentials []workloads.WorkloadCredential) any {
 	seen := make(map[string]bool, len(credentials))
 	for index, entry := range credentials {
@@ -107,6 +123,13 @@ func checkCredentialNames(credentials []workloads.WorkloadCredential) any {
 		secretName := entry.GithubPersonalAccessToken.SecretName
 		if secretName == "" {
 			return invalidWorkload(invalidRequest, field+".githubPersonalAccessToken")
+		}
+
+		if secretName == registryReader {
+			return invalidWorkload(
+				"SecretTypeMismatch",
+				field+".githubPersonalAccessToken.secretName",
+			)
 		}
 
 		if secretName != githubReader {
@@ -323,6 +346,13 @@ func TestCreateWorkloadRefusals(t *testing.T) {
 		"unknown secret": {
 			body:   `,"credentials":[{"name":"git","githubPersonalAccessToken":{"secretName":"missing"}}]`,
 			status: 404, code: "SecretNotFound", field: "credentials[0].githubPersonalAccessToken.secretName",
+		},
+		"unready profile": {
+			body: `,"llmProfile":"claude-code:unready"`, status: 422, code: "ProfileNotReady", field: "llmProfile",
+		},
+		"secret of another type": {
+			body:   `,"credentials":[{"name":"git","githubPersonalAccessToken":{"secretName":"registry-reader"}}]`,
+			status: 400, code: "SecretTypeMismatch", field: "credentials[0].githubPersonalAccessToken.secretName",
 		},
 		"duplicate name": {
 			body: `,"credentials":[{"name":"git","githubPersonalAccessToken":{"secretName":"github-reader"}},` +
