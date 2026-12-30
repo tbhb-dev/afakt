@@ -7,6 +7,7 @@ package apigen_test
 
 import (
 	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"fmt"
 	"io/fs"
 	"maps"
@@ -14,6 +15,7 @@ import (
 	"os"
 	"path"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -21,6 +23,8 @@ import (
 
 	"github.com/google/jsonschema-go/jsonschema"
 	"go.yaml.in/yaml/v3"
+
+	legacy "encoding/json" // The validator knows exact numbers only as this package's Number.
 )
 
 const (
@@ -146,8 +150,14 @@ func parsed(
 
 	for _, file := range files {
 		data, err := fs.ReadFile(repo, file)
+		if err != nil {
+			t.Fatalf("%s: %v", file, err)
+		}
+
+		documents[file] = decode(t, data)
 		source := new(jsonschema.Schema)
 
+		data, err = json.Marshal(documents[file], json.WithMarshalers(json.MarshalFunc(plain)))
 		if err == nil {
 			err = source.UnmarshalJSON(data)
 		}
@@ -157,10 +167,25 @@ func parsed(
 		}
 
 		sources[address+strings.TrimPrefix(file, "api/")] = source
-		documents[file] = decode(t, data)
 	}
 
 	return sources, documents
+}
+
+// plain writes a number without an exponent, because the validator's decoder refuses a length of 1e1. A number
+// outside a float64, which can stand only in a default or an example, becomes zero.
+func plain(number legacy.Number) ([]byte, error) {
+	text := number.String()
+	if !strings.ContainsAny(text, "eE") {
+		return []byte(text), nil
+	}
+
+	value, err := number.Float64()
+	if err != nil {
+		return []byte("0"), nil //nolint:nilerr // A default of 1e400 doesn't change what fits.
+	}
+
+	return []byte(strconv.FormatFloat(value, 'f', -1, 64)), nil
 }
 
 // nodeFaults returns what's wrong with the examples and relations of one schema, at place in file.

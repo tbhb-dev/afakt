@@ -16,7 +16,8 @@
             "count": {"type": "integer", "enum": [1, 2], "examples": [2, 3]}
           },
           "examples": [{"names": ["ab"], "count": 1}, {}, {"names": [], "more": 1}]
-        }
+        },
+        "C": {"type": "string", "maxLength": 1e1, "default": 1e400, "examples": ["abcdefghij", "abcdefghijk"]}
       }
     },
     "api/guest/v1/b.json": {
@@ -59,6 +60,7 @@
     "api/core/v1/a.json: /$defs/A/examples/2: ",
     "api/core/v1/a.json: /$defs/A/properties/count/examples/1: ",
     "api/core/v1/a.json: /$defs/A/properties/names/items/examples/1: ",
+    "api/core/v1/a.json: /$defs/C/examples/1: ",
     "api/guest/v1/b.json: /$defs/B/examples/1: ",
     "api/guest/v1/b.json: /$defs/B/x-afakt-relations/see-also/5: ../../../docs/src/content/docs/knowledge/terms/b.md: there is no ",
     "api/guest/v1/b.json: /$defs/B/x-afakt-relations/see-also/6: ../../../docs/src/content/docs/knowledge/terms/a.md#a: only a rule",
