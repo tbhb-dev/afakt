@@ -5,7 +5,9 @@
 post:
   operationId: createWorkload
   summary: Create a workload and record its first start.
-  description: The server picks the worker that will run the start.
+  description: >-
+    The server picks the worker that will run the start. When a workload fits a registered worker that is
+    off, busy, or closed to new workloads, the server accepts it and the workload waits.
   requestBody:
     required: true
     description: What the workload runs and which named credentials it needs.
@@ -26,7 +28,8 @@ post:
     '400':
       $ref: ../../../common/v1/responses/Problem.yaml
       description: 'InvalidRequest: the body is invalid, including duplicate credential names. ImageDigestRequired:
-        the image reference has no digest. The problem identifies the field when known.'
+        the image reference has no digest. SecretTypeMismatch: a named secret is not of type github-token, and
+        the problem names the field. For the other codes, the problem identifies the field when known.'
     '403':
       $ref: ../../../common/v1/responses/Problem.yaml
       description: 'NotAllowed: the caller isn''t the server''s own user on its Unix socket.'
@@ -34,11 +37,17 @@ post:
       $ref: ../../../common/v1/responses/Problem.yaml
       description: >-
         ProfileNotFound: the named LLM profile does not exist. SecretNotFound: a named secret does not exist.
+    '422':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: >-
+        ProfileNotReady: the profile is unavailable. NoWorkerFits: no registered worker can meet the workload's
+        requirements after accounting for worker overhead. The problem says what is missing. The server
+        refuses the request without creating a workload or a start.
     '500':
       $ref: ../../../common/v1/responses/Problem.yaml
       description: 'InternalError: the server failed, such as on a write to its database.'
     '503':
-      description: 'Cancelled: the request ended during the call.'
+      description: 'Cancelled: the request ended during the call. The workload may have been recorded.'
       content:
         application/problem+json:
           schema: {$ref: ../../../common/v1/schemas/Error.yaml}
@@ -50,4 +59,4 @@ post:
     default: {$ref: ../../../common/v1/responses/Problem.yaml}
   x-afakt-audit:
     records: []
-    why: The call records names for later credential brokering.
+    why: The call records names for later credential brokering. The audit record comes with the handler.

@@ -2,7 +2,7 @@
 # Copyright Tony Burns
 
 ---
-description: What the workload runs. The server fills in defaults when it returns the spec.
+description: What the workload runs.
 type: object
 additionalProperties: false
 required: [type, resources, containers]

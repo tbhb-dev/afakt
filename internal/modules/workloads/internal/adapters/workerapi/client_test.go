@@ -54,7 +54,7 @@ func TestReport(t *testing.T) {
 	)
 	defer server.Close()
 
-	client, err := worker.NewFromConfig(sdk.Config{
+	client, err := worker.New(sdk.Config{
 		Address: server.URL, Socket: "", CheckPeer: nil, Timeout: time.Nanosecond, MaxAnswer: 0,
 	})
 	if err != nil {

@@ -170,7 +170,7 @@ func TestWorkloadsWholeProgram(t *testing.T) {
 		return
 	}
 
-	work, err := worker.NewFromConfig(workloadSocket(linkSocket))
+	work, err := worker.New(workloadSocket(linkSocket))
 	if err != nil {
 		t.Fatal(workloadError(err))
 

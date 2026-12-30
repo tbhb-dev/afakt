@@ -106,9 +106,15 @@ def api_group(uses = [], server = True, sdk_doc = False):
     group = folder.split("/")[0]
     others = [other for other in ["common"] + uses if other != group]
 
+    # A package below would hide its files from the check for files that nothing leads to. secrets/v1/data may,
+    # whose JSON Schemas stay out of the joined file.
+    for below in native.subpackages(include = ["**"], allow_empty = True):
+        if folder + "/" + below != "secrets/v1/data":
+            fail("api/%s/%s is a package of its own, so nothing checks its files: delete its BUILD file" % (folder, below))
+
     copy_to_bin(
         name = "files",
-        srcs = native.glob(["**/*.yaml"], exclude = ["openapi.yaml"]),
+        srcs = native.glob(["**/*.json", "**/*.yaml", "**/*.yml"], allow_empty = True, exclude = ["openapi.yaml"]),
         visibility = ["//api:__subpackages__"],
     )
     files = [":files"] + ["//api/%s/v1:files" % other for other in others]

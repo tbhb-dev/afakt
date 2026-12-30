@@ -4,6 +4,7 @@
 package common
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -12,7 +13,11 @@ import (
 
 const hidden = "[secret]"
 
-var errNilHiddenJSON = errors.New("cannot unmarshal into nil HiddenJSON")
+var (
+	errNilHiddenJSON = errors.New("cannot unmarshal into nil HiddenJSON")
+	// It says nothing about the value, unlike the errors of encoding/json, which quote a part of it.
+	errHiddenNotJSON = errors.New("the hidden value isn't JSON")
+)
 
 // HiddenJSON holds a raw JSON value that must not show in printed or logged text.
 // Formatting it with fmt or logging it with slog shows [secret], while JSON
@@ -38,9 +43,14 @@ func (HiddenJSON) LogValue() slog.Value { return slog.StringValue(hidden) }
 func (HiddenJSON) MarshalText() ([]byte, error) { return []byte(hidden), nil }
 
 // MarshalJSON encodes the raw JSON bytes so the server receives the value as sent.
+// Its error for bytes that aren't JSON quotes none of them.
 func (h HiddenJSON) MarshalJSON() ([]byte, error) {
 	if len(h) == 0 {
 		return []byte("null"), nil
+	}
+
+	if !json.Valid(h) {
+		return nil, errHiddenNotJSON
 	}
 
 	return h, nil

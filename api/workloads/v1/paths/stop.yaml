@@ -11,7 +11,7 @@ post:
     - {$ref: ../parameters/StartID.yaml}
   requestBody:
     required: false
-    description: How the start stops. An empty body takes the defaults.
+    description: How the start stops. An empty body takes the defaults. The entire request body is limited to 1 KiB.
     content:
       application/json:
         schema: {$ref: ../schemas/WorkloadStopRequest.yaml}

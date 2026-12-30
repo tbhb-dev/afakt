@@ -29,8 +29,12 @@ get:
   responses:
     '200':
       description: The stored bytes from the offset. Every part of them has its recorded size and digest. The body
-        is empty at the end of what's stored.
+        is empty at the end of what's stored. If the server fails after sending the headers, it aborts the response.
       headers:
+        Content-Length:
+          description: The number of bytes in this answer, including zero for an empty body.
+          schema: {type: integer, format: int64, minimum: 0, maximum: 1048576}
+          required: true
         Afakt-Output-End:
           description: The offset after the last byte of this answer, which the next read starts at.
           schema: {type: integer, format: int64, minimum: 0, maximum: 8388608}
@@ -73,4 +77,6 @@ get:
     records: []
     why: The call changes nothing, reads no secret's value, and grants no credential, so it has no ledger record.
   description: The answer contains the bytes available for this range. While the state is Open, read again from
-    Afakt-Output-End to get bytes that arrived later.
+    Afakt-Output-End to get bytes that arrived later. The server can spend up to 25 seconds reading the output
+    from the store and has a 30-second write deadline that includes that read. Set a request context deadline
+    that allows for these limits when using the Go SDK.

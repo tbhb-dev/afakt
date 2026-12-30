@@ -674,7 +674,7 @@ type ClientInterface interface {
 
 	// AppendStartOutputWithBody Send one part of an output stream for a claimed start.
 	//
-	// Accepts one part of stdout or stderr as a stream of raw bytes, verifies its digest, stores it, and returns the next expected offset and whether the server takes no more of this stream. No log line contains any byte of the output. If a part at the expected offset exceeds 128 KiB, the server discards the part, marks the stream as missing, and returns the unchanged next offset with stop set to true. The server takes no more of that stream.
+	// Accepts one part of stdout or stderr as a stream of raw bytes, verifies its digest, stores it, and returns the next expected offset and whether the server takes no more of this stream. No log line contains any byte of the output. If a part at the expected offset exceeds 128 KiB or would bring the stream above 320 parts or 8 MiB, or both streams of the start above 12 MiB, the server discards the part, marks the stream as missing, and returns the unchanged next offset with stop set to true. The server takes no more of that stream.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -841,7 +841,7 @@ func (c *Client) ReportStartOutcome(ctx context.Context, id StartID, body Report
 
 // AppendStartOutputWithBody Send one part of an output stream for a claimed start.
 //
-// Accepts one part of stdout or stderr as a stream of raw bytes, verifies its digest, stores it, and returns the next expected offset and whether the server takes no more of this stream. No log line contains any byte of the output. If a part at the expected offset exceeds 128 KiB, the server discards the part, marks the stream as missing, and returns the unchanged next offset with stop set to true. The server takes no more of that stream.
+// Accepts one part of stdout or stderr as a stream of raw bytes, verifies its digest, stores it, and returns the next expected offset and whether the server takes no more of this stream. No log line contains any byte of the output. If a part at the expected offset exceeds 128 KiB or would bring the stream above 320 parts or 8 MiB, or both streams of the start above 12 MiB, the server discards the part, marks the stream as missing, and returns the unchanged next offset with stop set to true. The server takes no more of that stream.
 //
 // Takes any type of body and a specified content type.
 //
@@ -1451,7 +1451,7 @@ type ClientWithResponsesInterface interface {
 
 	// AppendStartOutputWithBodyWithResponse Send one part of an output stream for a claimed start.
 	//
-	// Accepts one part of stdout or stderr as a stream of raw bytes, verifies its digest, stores it, and returns the next expected offset and whether the server takes no more of this stream. No log line contains any byte of the output. If a part at the expected offset exceeds 128 KiB, the server discards the part, marks the stream as missing, and returns the unchanged next offset with stop set to true. The server takes no more of that stream.
+	// Accepts one part of stdout or stderr as a stream of raw bytes, verifies its digest, stores it, and returns the next expected offset and whether the server takes no more of this stream. No log line contains any byte of the output. If a part at the expected offset exceeds 128 KiB or would bring the stream above 320 parts or 8 MiB, or both streams of the start above 12 MiB, the server discards the part, marks the stream as missing, and returns the unchanged next offset with stop set to true. The server takes no more of that stream.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -2128,7 +2128,7 @@ func (c *ClientWithResponses) ReportStartOutcomeWithResponse(ctx context.Context
 
 // AppendStartOutputWithBodyWithResponse Send one part of an output stream for a claimed start.
 //
-// Accepts one part of stdout or stderr as a stream of raw bytes, verifies its digest, stores it, and returns the next expected offset and whether the server takes no more of this stream. No log line contains any byte of the output. If a part at the expected offset exceeds 128 KiB, the server discards the part, marks the stream as missing, and returns the unchanged next offset with stop set to true. The server takes no more of that stream.
+// Accepts one part of stdout or stderr as a stream of raw bytes, verifies its digest, stores it, and returns the next expected offset and whether the server takes no more of this stream. No log line contains any byte of the output. If a part at the expected offset exceeds 128 KiB or would bring the stream above 320 parts or 8 MiB, or both streams of the start above 12 MiB, the server discards the part, marks the stream as missing, and returns the unchanged next offset with stop set to true. The server takes no more of that stream.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //

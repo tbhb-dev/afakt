@@ -155,7 +155,7 @@ func run(t *testing.T, log *slog.Logger) (*afaktserver.Module, func()) {
 func connect(t *testing.T, link, api sdk.Config) *server {
 	t.Helper()
 
-	workerClient, err := worker.NewFromConfig(link)
+	workerClient, err := worker.New(link)
 	if err != nil {
 		panic(err)
 	}

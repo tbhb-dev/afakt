@@ -12,6 +12,7 @@ import (
 	"io"
 	"net/http"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -25,9 +26,15 @@ const (
 	workloadLocation = "/api/v1/workloads/01jzzzzzzzzzzzzzzzzzzzzzzz"
 	workloadImage    = "example.test/job"
 	creationProfile  = "claude-code:subscription"
+	unreadyProfile   = "claude-code:unready"
 	githubReader     = "github-reader"
+	registryReader   = "registry-reader" // A secret of another type.
 	invalidRequest   = "InvalidRequest"
+	noWorkerFits     = "NoWorkerFits"
 	credentialField  = "credentials"
+
+	largestWorkerMemoryGiB = 28
+	workerOverheadMiB      = 512
 )
 
 type workloadCreationServer struct{}
@@ -68,17 +75,27 @@ func (workloadCreationServer) createWorkload(
 		return invalidWorkload("ImageDigestRequired", "containers[0].image"), nil
 	}
 
-	if spec.LlmProfile != nil && *spec.LlmProfile != creationProfile {
-		return server.CreateWorkload404ApplicationProblemPlusJSONResponse(
-			workloadProblem(http.StatusNotFound, "ProfileNotFound", "llmProfile"),
-		), nil
+	refusal := checkProfileName(spec.LlmProfile)
+	if refusal != nil {
+		return refusal, nil
 	}
 
 	if spec.Credentials != nil {
-		refusal := checkCredentialNames(*spec.Credentials)
+		refusal = checkCredentialNames(*spec.Credentials)
 		if refusal != nil {
 			return refusal, nil
 		}
+	}
+
+	// The fixture sends guest memory in whole GiB. The registered worker is busy.
+	guestGiB, err := strconv.ParseUint(strings.TrimSuffix(spec.Resources.Memory, "GiB"), 10, 32)
+	if err != nil {
+		return nil, fmt.Errorf("read fixture memory: %w", err)
+	}
+
+	const mibPerGiB = 1024
+	if guestGiB*mibPerGiB+workerOverheadMiB > largestWorkerMemoryGiB*mibPerGiB {
+		return workerMemoryProblem(guestGiB), nil
 	}
 
 	return server.CreateWorkload201JSONResponse{
@@ -94,6 +111,34 @@ func (workloadCreationServer) createWorkload(
 	}, nil
 }
 
+func workerMemoryProblem(
+	guestGiB uint64,
+) server.CreateWorkload422ApplicationProblemPlusJSONResponse {
+	problem := workloadProblem(http.StatusUnprocessableEntity, noWorkerFits, "resources.memory")
+	problem.Detail = fmt.Sprintf(
+		"The workload needs %d GiB of memory plus %d MiB of worker overhead. "+
+			"The largest registered worker offers %d GiB.",
+		guestGiB, workerOverheadMiB, largestWorkerMemoryGiB,
+	)
+
+	return server.CreateWorkload422ApplicationProblemPlusJSONResponse(problem)
+}
+
+func checkProfileName(profile *string) any {
+	switch {
+	case profile == nil || *profile == creationProfile:
+		return nil
+	case *profile == unreadyProfile:
+		return server.CreateWorkload422ApplicationProblemPlusJSONResponse(
+			workloadProblem(http.StatusUnprocessableEntity, "ProfileNotReady", "llmProfile"),
+		)
+	default:
+		return server.CreateWorkload404ApplicationProblemPlusJSONResponse(
+			workloadProblem(http.StatusNotFound, "ProfileNotFound", "llmProfile"),
+		)
+	}
+}
+
 func checkCredentialNames(credentials []workloads.WorkloadCredential) any {
 	seen := make(map[string]bool, len(credentials))
 	for index, entry := range credentials {
@@ -107,6 +152,13 @@ func checkCredentialNames(credentials []workloads.WorkloadCredential) any {
 		secretName := entry.GithubPersonalAccessToken.SecretName
 		if secretName == "" {
 			return invalidWorkload(invalidRequest, field+".githubPersonalAccessToken")
+		}
+
+		if secretName == registryReader {
+			return invalidWorkload(
+				"SecretTypeMismatch",
+				field+".githubPersonalAccessToken.secretName",
+			)
 		}
 
 		if secretName != githubReader {
@@ -324,6 +376,13 @@ func TestCreateWorkloadRefusals(t *testing.T) {
 			body:   `,"credentials":[{"name":"git","githubPersonalAccessToken":{"secretName":"missing"}}]`,
 			status: 404, code: "SecretNotFound", field: "credentials[0].githubPersonalAccessToken.secretName",
 		},
+		"unready profile": {
+			body: `,"llmProfile":"claude-code:unready"`, status: 422, code: "ProfileNotReady", field: "llmProfile",
+		},
+		"secret of another type": {
+			body:   `,"credentials":[{"name":"git","githubPersonalAccessToken":{"secretName":"registry-reader"}}]`,
+			status: 400, code: "SecretTypeMismatch", field: "credentials[0].githubPersonalAccessToken.secretName",
+		},
 		"duplicate name": {
 			body: `,"credentials":[{"name":"git","githubPersonalAccessToken":{"secretName":"github-reader"}},` +
 				`{"name":"git","githubPersonalAccessToken":{"secretName":"other"}}]`,
@@ -349,6 +408,37 @@ func TestCreateWorkloadRefusals(t *testing.T) {
 			checkWorkloadRefusal(t, client, name, test)
 		})
 	}
+
+	t.Run("worker memory limit", func(t *testing.T) {
+		t.Parallel()
+
+		checkWorkloadMemoryLimit(t, client)
+	})
+}
+
+func checkWorkloadMemoryLimit(t *testing.T, client *workloads.ClientWithResponses) {
+	t.Helper()
+
+	spec := creationSpec()
+	spec.Resources.Memory = "32GiB"
+
+	_, err := client.CreateWorkloadWithResponse(t.Context(), spec)
+
+	problem, ok := errors.AsType[*sdk.Error](err)
+	if !ok || problem.Status != http.StatusUnprocessableEntity ||
+		problem.Problem.Code != noWorkerFits {
+		t.Fatalf("create workload refusal: %+v", err)
+
+		return
+	}
+
+	if !strings.Contains(problem.Problem.Detail, "needs 32 GiB") ||
+		!strings.Contains(problem.Problem.Detail, "offers 28 GiB") {
+		t.Fatalf("memory refusal detail: %q", problem.Problem.Detail)
+	}
+
+	spec.Resources.Memory = "24GiB"
+	checkCreatedWorkload(t, client, spec)
 }
 
 type workloadRefusal struct {

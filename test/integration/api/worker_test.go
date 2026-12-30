@@ -259,7 +259,7 @@ func workerClient(
 	server.Start()
 	t.Cleanup(server.Close)
 
-	client, err := worker.NewFromConfig(sdk.Config{
+	client, err := worker.New(sdk.Config{
 		Address:   "",
 		Socket:    socket,
 		CheckPeer: func(*net.UnixConn) error { return nil },

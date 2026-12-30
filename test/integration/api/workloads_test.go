@@ -31,6 +31,7 @@ type workloadServer struct {
 	inputStarted   chan struct{}
 	finishOutput   chan struct{}
 	outputCanceled chan struct{}
+	cutOutput      bool
 }
 
 // answer uses the generated strict decoder and visitors with in-memory responses.
@@ -125,10 +126,10 @@ func (s workloadServer) createWorkloadInput(
 func (s workloadServer) readWorkloadOutput(ctx context.Context,
 	request server.ReadWorkloadOutputRequestObject,
 ) (any, error) {
+	wantRange := workloads.ReadWorkloadOutputParams{Offset: "0", Size: "11"}
 	if request.Id != workloadID || request.Start != startID ||
 		request.Stream != workloads.ReadWorkloadOutputParamsStreamStdout ||
-		request.Params.Offset != "0" ||
-		request.Params.Size != "11" {
+		request.Params != wantRange {
 		return nil, errWrongRequest
 	}
 
@@ -139,7 +140,7 @@ func (s workloadServer) readWorkloadOutput(ctx context.Context,
 		defer func() { _ = writer.Close() }()
 
 		_, err := io.WriteString(writer, "hello ")
-		if err != nil {
+		if err != nil || s.cutOutput {
 			return
 		}
 
@@ -161,7 +162,9 @@ func (s workloadServer) readWorkloadOutput(ctx context.Context,
 		Body:          reader,
 		ContentLength: 0,
 		Headers: server.ReadWorkloadOutput200ResponseHeaders{
-			AfaktOutputEnd: 11, AfaktOutputState: workloads.WorkloadOutputStateOpen,
+			AfaktOutputEnd:   11,
+			AfaktOutputState: workloads.WorkloadOutputStateOpen,
+			ContentLength:    11,
 		},
 	}, nil
 }
@@ -214,6 +217,7 @@ func TestWorkloadOperations(t *testing.T) {
 		inputStarted:   make(chan struct{}),
 		finishOutput:   nil,
 		outputCanceled: nil,
+		cutOutput:      false,
 	}
 	client := workloadClient(t, handlers)
 	ctx := t.Context()
@@ -257,7 +261,7 @@ func checkWorkloadReads(t *testing.T, client *workloads.ClientWithResponses) {
 func testUpload(t *testing.T, client *workloads.ClientWithResponses, inputStarted <-chan struct{}) {
 	t.Helper()
 
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 
 	reader, writer := io.Pipe()
@@ -292,6 +296,7 @@ func TestWorkloadOutputStream(t *testing.T) {
 		inputStarted:   nil,
 		finishOutput:   make(chan struct{}),
 		outputCanceled: make(chan struct{}),
+		cutOutput:      false,
 	}
 	client := workloadClient(t, handlers)
 
@@ -313,7 +318,7 @@ func TestWorkloadOutputStream(t *testing.T) {
 	defer func() { _ = response.Body.Close() }()
 
 	if response.Header.Get("Afakt-Output-State") != "Open" ||
-		response.Header.Get("Afakt-Output-End") != "11" {
+		response.Header.Get("Afakt-Output-End") != "11" || response.ContentLength != 11 {
 		t.Errorf("output headers: %v", response.Header)
 	}
 
@@ -338,6 +343,34 @@ func TestWorkloadOutputStream(t *testing.T) {
 	case <-handlers.outputCanceled:
 	case <-ctx.Done():
 		t.Fatal("the output source stayed open after the caller closed the body")
+	}
+}
+
+func TestWorkloadOutputTruncated(t *testing.T) {
+	t.Parallel()
+
+	client := workloadClient(t, workloadServer{
+		inputStarted:   nil,
+		finishOutput:   nil,
+		outputCanceled: make(chan struct{}),
+		cutOutput:      true,
+	})
+
+	response, err := client.ReadWorkloadOutput(
+		t.Context(), workloadID, startID, workloads.ReadWorkloadOutputParamsStreamStdout,
+		&workloads.ReadWorkloadOutputParams{Offset: "0", Size: "11"},
+	)
+	if err != nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	defer func() { _ = response.Body.Close() }()
+
+	data, err := io.ReadAll(response.Body)
+	if string(data) != "hello " || !errors.Is(err, io.ErrUnexpectedEOF) {
+		t.Errorf("truncated output: read %q with error %v", data, err)
 	}
 }
 

@@ -486,6 +486,20 @@ func (response CreateWorkload404ApplicationProblemPlusJSONResponse) VisitCreateW
 	return err
 }
 
+type CreateWorkload422ApplicationProblemPlusJSONResponse Error
+
+func (response CreateWorkload422ApplicationProblemPlusJSONResponse) VisitCreateWorkloadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type CreateWorkload500ApplicationProblemPlusJSONResponse Error
 
 func (response CreateWorkload500ApplicationProblemPlusJSONResponse) VisitCreateWorkloadResponse(w http.ResponseWriter) error {
@@ -1008,6 +1022,7 @@ type ReadWorkloadOutputResponseObject interface {
 type ReadWorkloadOutput200ResponseHeaders struct {
 	AfaktOutputEnd   int64
 	AfaktOutputState WorkloadOutputState
+	ContentLength    int64
 }
 
 type ReadWorkloadOutput200ApplicationoctetStreamResponse struct {
@@ -1035,6 +1050,13 @@ func (response ReadWorkloadOutput200ApplicationoctetStreamResponse) VisitReadWor
 			return fmt.Errorf("error styling response header Afakt-Output-State: %w", err)
 		}
 		w.Header().Set("Afakt-Output-State", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Content-Length", response.Headers.ContentLength, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: "int64"})
+		if err != nil {
+			return fmt.Errorf("error styling response header Content-Length: %w", err)
+		}
+		w.Header().Set("Content-Length", v)
 	}
 	w.WriteHeader(200)
 
