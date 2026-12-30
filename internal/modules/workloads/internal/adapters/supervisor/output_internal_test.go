@@ -76,14 +76,15 @@ type atExit struct{ stdout, stderr int64 }
 
 // outputRun is one boot whose command has this output.
 type outputRun struct {
-	ctx     context.Context
 	fixture *world
 	session *session
 	reports chan atExit
 	dir     string
 }
 
-func runOutput(t *testing.T, output *testOutput, limit time.Duration) outputRun {
+func runOutput(
+	t *testing.T, output *testOutput, limit time.Duration,
+) (context.Context, outputRun) {
 	t.Helper()
 
 	ctx, fixture := newWorld(t, realProxy)
@@ -97,11 +98,13 @@ func runOutput(t *testing.T, output *testOutput, limit time.Duration) outputRun 
 		reports <- atExit{stdout: size(dir, stdoutFile), stderr: size(dir, stderrFile)}
 	}
 
+	var none outputRun
+
 	got, err := fixture.supervisor.Supervise(ctx, start)
 	if err != nil || got == nil {
 		t.Fatal(err)
 
-		return outputRun{}
+		return ctx, none
 	}
 
 	t.Cleanup(got.Close)
@@ -111,7 +114,7 @@ func runOutput(t *testing.T, output *testOutput, limit time.Duration) outputRun 
 		t.Fatal("unexpected session type")
 	}
 
-	return outputRun{ctx: ctx, fixture: fixture, session: booted, reports: reports, dir: dir}
+	return ctx, outputRun{fixture: fixture, session: booted, reports: reports, dir: dir}
 }
 
 func size(dir, name string) int64 {
@@ -138,12 +141,12 @@ func (run outputRun) log(t *testing.T) string {
 func TestExitWaitsForSlowOutput(t *testing.T) {
 	t.Parallel()
 
-	run := runOutput(t, &testOutput{
+	ctx, run := runOutput(t, &testOutput{
 		stdout: 8, stderr: 4, missed: 0, pause: 50 * time.Millisecond, hangs: false,
 	}, 0)
 	close(run.fixture.guest.exited)
 
-	got := receive(run.ctx, t, run.reports)
+	got := receive(ctx, t, run.reports)
 	if want := (atExit{stdout: 8 * chunk, stderr: 4 * chunk}); got == nil || *got != want {
 		t.Errorf("kept at the exit: %+v, want %+v", got, want)
 	}
@@ -159,14 +162,14 @@ func TestExitGivesUpOutputThatHangs(t *testing.T) {
 
 	const limit = time.Second
 
-	run := runOutput(t, &testOutput{
+	ctx, run := runOutput(t, &testOutput{
 		stdout: 1, stderr: 0, missed: 0, pause: 0, hangs: true,
 	}, limit)
 	exited := time.Now()
 
 	close(run.fixture.guest.exited)
 
-	got := receive(run.ctx, t, run.reports)
+	got := receive(ctx, t, run.reports)
 	if want := (atExit{stdout: chunk, stderr: 0}); got == nil || *got != want {
 		t.Errorf("kept at the exit: %+v, want %+v", got, want)
 	}
@@ -175,7 +178,7 @@ func TestExitGivesUpOutputThatHangs(t *testing.T) {
 		t.Errorf("the exit was reported after %s, before the limit", waited)
 	}
 
-	receive(run.ctx, t, run.session.MainOutputDone())
+	receive(ctx, t, run.session.MainOutputDone())
 
 	if log := run.log(t); strings.Count(log, "didn't end within 1s") != 1 {
 		t.Errorf("log: %q", log)
@@ -188,11 +191,11 @@ func TestLostOutputIsLogged(t *testing.T) {
 
 	const over = keptOutput/chunk + 2
 
-	run := runOutput(t, &testOutput{
+	ctx, run := runOutput(t, &testOutput{
 		stdout: over, stderr: 1, missed: 7, pause: 0, hangs: false,
 	}, testLimit)
 	close(run.fixture.guest.exited) // The output ends with the exit.
-	receive(run.ctx, t, run.session.MainOutputDone())
+	receive(ctx, t, run.session.MainOutputDone())
 
 	if kept := size(run.dir, stdoutFile); kept != keptOutput {
 		t.Errorf("kept %d bytes of stdout, want %d", kept, keptOutput)

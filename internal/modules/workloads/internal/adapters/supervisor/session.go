@@ -214,9 +214,7 @@ func (s *session) drainOutput(ctx context.Context, taskID, dir string, log io.Wr
 
 	root, stdout, stderr, err := openOutputFiles(dir)
 	if err != nil {
-		if log != nil {
-			_, _ = fmt.Fprintln(log, "open output files:", err)
-		}
+		logLine(log, "open output files:", err)
 
 		return
 	}
@@ -229,8 +227,8 @@ func (s *session) drainOutput(ctx context.Context, taskID, dir string, log io.Wr
 
 	stream, err := s.guest.Output(ctx, taskID, 0)
 	if err != nil {
-		if log != nil && ctx.Err() == nil {
-			_, _ = fmt.Fprintln(log, "open main output:", err)
+		if ctx.Err() == nil {
+			logLine(log, "open main output:", err)
 		}
 
 		return
@@ -238,35 +236,48 @@ func (s *session) drainOutput(ctx context.Context, taskID, dir string, log io.Wr
 
 	defer func() { _ = stream.Close() }()
 
+	missed, writeErr := keepOutput(ctx, stream, stdout, stderr, log)
+	if writeErr != nil {
+		logLine(log, "write main output:", writeErr)
+	}
+
+	// One line each, however much the guest sends.
+	if missed {
+		logLine(log, "main output is incomplete: the guest dropped some of it")
+	}
+
+	if stdout.cut || stderr.cut {
+		const mebibyte = 1 << 20
+
+		logLine(log, "main output is incomplete: cut at", keptOutput/mebibyte, "MiB")
+	}
+}
+
+// keepOutput writes the stream's events into the two files, until the command's
+// exit or the stream's end. It says whether the guest dropped some of the output.
+func keepOutput(
+	ctx context.Context,
+	stream *guestclient.Output,
+	stdout, stderr *outputFile,
+	log io.Writer,
+) (bool, error) {
 	var (
 		writeErr error
 		missed   bool
 	)
 
-	// One line each, however much the guest sends.
-	defer func() {
-		if missed {
-			logLine(log, "main output is incomplete: the guest dropped some of it")
-		}
-
-		if stdout.cut || stderr.cut {
-			logLine(log, "main output is incomplete: cut at", keptOutput>>20, "MiB")
-		}
-	}()
-
-read:
 	for {
-		event, nextErr := stream.Next()
-		if errors.Is(nextErr, io.EOF) {
-			break
+		event, err := stream.Next()
+		if errors.Is(err, io.EOF) {
+			return missed, writeErr
 		}
 
-		if nextErr != nil {
-			if log != nil && ctx.Err() == nil {
-				_, _ = fmt.Fprintln(log, "read main output:", nextErr)
+		if err != nil {
+			if ctx.Err() == nil {
+				logLine(log, "read main output:", err)
 			}
 
-			break
+			return missed, writeErr
 		}
 
 		switch event.Type {
@@ -275,14 +286,10 @@ read:
 		case guestclient.TaskEventTypeStderr:
 			writeErr = errors.Join(writeErr, stderr.write(event.Data))
 		case guestclient.TaskEventTypeExit:
-			break read
+			return missed, writeErr
 		case guestclient.TaskEventTypeTruncated:
 			missed = true
 		}
-	}
-
-	if writeErr != nil && log != nil {
-		_, _ = fmt.Fprintln(log, "write main output:", writeErr)
 	}
 }
 
@@ -372,28 +379,22 @@ func controlError(err error) error {
 }
 
 func workloadErrorCode(kind workloads.GuestErrorKind) guestv1.ErrorCode {
-	switch kind {
-	case workloads.GuestInternal:
-		return guestv1.ErrorCodeInternal
-	case workloads.GuestInvalid:
-		return guestv1.ErrorCodeInvalidParams
-	case workloads.GuestNotFound:
-		return guestv1.ErrorCodeNotFound
-	case workloads.GuestAlreadyExists:
-		return guestv1.ErrorCodeAlreadyExists
-	case workloads.GuestFailedPrecondition:
-		return guestv1.ErrorCodeFailedPrecondition
-	case workloads.GuestResourceExhausted:
-		return guestv1.ErrorCodeResourceExhausted
-	case workloads.GuestDeadlineExceeded:
-		return guestv1.ErrorCodeDeadlineExceeded
-	case workloads.GuestUnavailable:
-		return guestv1.ErrorCodeUnavailable
-	case workloads.GuestCanceled:
-		return guestv1.ErrorCodeCancelled
-	default:
+	code, known := map[workloads.GuestErrorKind]guestv1.ErrorCode{
+		workloads.GuestInternal:           guestv1.ErrorCodeInternal,
+		workloads.GuestInvalid:            guestv1.ErrorCodeInvalidParams,
+		workloads.GuestNotFound:           guestv1.ErrorCodeNotFound,
+		workloads.GuestAlreadyExists:      guestv1.ErrorCodeAlreadyExists,
+		workloads.GuestFailedPrecondition: guestv1.ErrorCodeFailedPrecondition,
+		workloads.GuestResourceExhausted:  guestv1.ErrorCodeResourceExhausted,
+		workloads.GuestDeadlineExceeded:   guestv1.ErrorCodeDeadlineExceeded,
+		workloads.GuestUnavailable:        guestv1.ErrorCodeUnavailable,
+		workloads.GuestCanceled:           guestv1.ErrorCodeCancelled,
+	}[kind]
+	if !known {
 		return guestv1.ErrorCodeInternal
 	}
+
+	return code
 }
 
 func controlCode(status int) guestv1.ErrorCode {

@@ -21,6 +21,7 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/ownership"
 	"go.tbhb.dev/afakt/internal/platform/privatefolder"
 	"go.tbhb.dev/afakt/internal/platform/telemetry"
+	sdk "go.tbhb.dev/afakt/sdk/go"
 )
 
 const (
@@ -128,96 +129,96 @@ func acquireWorkerFolder(
 // and exposes no health route there yet, so this client uses HTTP/1.1 and treats
 // a verified Unix socket connection (same owner and peer user) as reachable.
 type linkConn struct {
-	socket string
-	uid    int
-	timing probeTiming
-	//nolint:forbidigo // Local Unix socket transport verified by owner and peer UID.
-	transport *http.Transport
-	//nolint:forbidigo // Shared client for the local Unix socket server link.
-	client    *http.Client
+	socket    string
+	uid       int
+	timing    probeTiming
 	reachable atomic.Bool
 }
 
-//nolint:forbidigo // Builds the single shared client for the local Unix socket server link.
 func newLinkConn(socket string, timing probeTiming) *linkConn {
-	link := &linkConn{
-		socket:    socket,
-		uid:       os.Geteuid(),
-		timing:    timing,
-		transport: nil,
-		client:    nil,
-		reachable: atomic.Bool{},
-	}
-
-	transport := new(http.Transport)
-	transport.DialContext = link.dial
-
-	client := new(http.Client)
-	client.Transport = transport
-	client.CheckRedirect = func(*http.Request, []*http.Request) error {
-		return http.ErrUseLastResponse
-	}
-
-	link.transport = transport
-	link.client = client
-
-	return link
+	return &linkConn{socket: socket, uid: os.Geteuid(), timing: timing, reachable: atomic.Bool{}}
 }
 
-// dial opens a Unix socket connection to the server only if both the socket file
-// and the peer process belong to this user, matching internal/adapter/outbound/serverapi.
-func (l *linkConn) dial(ctx context.Context, _, _ string) (net.Conn, error) {
+// config says how a client reaches the server: over link.sock, and only while the
+// socket file and the process that answers both belong to this user.
+func (l *linkConn) config() sdk.Config {
+	return sdk.Config{
+		Address: "", Socket: l.socket, CheckPeer: l.check, Timeout: 0, MaxAnswer: 0,
+	}
+}
+
+// check runs on each new connection, before a byte goes over it.
+func (l *linkConn) check(conn *net.UnixConn) error {
+	err := l.checkSocket()
+	if err != nil {
+		return err
+	}
+
+	err = sockets.CheckPeer(conn, l.uid, sockets.Peer)
+	if err != nil {
+		return fmt.Errorf("%w: %q: %w", errLinkPeerOther, l.socket, err)
+	}
+
+	return nil
+}
+
+// checkSocket refuses a link path that isn't a socket of this user.
+func (l *linkConn) checkSocket() error {
 	if !filepath.IsAbs(l.socket) {
-		return nil, fmt.Errorf("%w: %q", errRelativeLinkPath, l.socket)
+		return fmt.Errorf("%w: %q", errRelativeLinkPath, l.socket)
 	}
 
 	owner, err := files.SocketOwner(l.socket)
 
 	switch {
 	case errors.Is(err, errors.ErrUnsupported):
-		return nil, fmt.Errorf("check server link socket: %w", err)
+		return fmt.Errorf("check server link socket: %w", err)
 	case errors.Is(err, os.ErrInvalid):
-		return nil, fmt.Errorf("%w: %q", errLinkNotSocket, l.socket)
+		return fmt.Errorf("%w: %q", errLinkNotSocket, l.socket)
 	case err != nil:
-		return nil, fmt.Errorf("server link socket unavailable: %w", err)
+		return fmt.Errorf("server link socket unavailable: %w", err)
 	case owner != l.uid:
-		return nil, fmt.Errorf("%w: %q", errLinkOtherUser, l.socket)
+		return fmt.Errorf("%w: %q", errLinkOtherUser, l.socket)
 	}
 
-	//nolint:forbidigo // Local Unix socket dial bounded by linkDialTimeout.
-	dialer := new(net.Dialer)
-	dialer.Timeout = linkDialTimeout
-
-	conn, err := dialer.DialUnix(ctx, "unix", nil, &net.UnixAddr{Name: l.socket, Net: "unix"})
-	if err != nil {
-		return nil, fmt.Errorf("dial server link socket: %w", err)
-	}
-
-	// Re-check peer credentials after dial in case the socket path was replaced.
-	err = sockets.CheckPeer(conn, l.uid, sockets.Peer)
-	if err != nil {
-		_ = conn.Close()
-
-		return nil, fmt.Errorf("%w: %q: %w", errLinkPeerOther, l.socket, err)
-	}
-
-	return conn, nil
+	return nil
 }
 
 func (l *linkConn) ready(context.Context) bool {
 	return l.reachable.Load()
 }
 
+// probe asks the server for its root. It has no route there, so whatever comes back
+// over an opened connection says that the server is there.
 func (l *linkConn) probe(ctx context.Context) error {
-	probeCtx, cancel := context.WithTimeout(ctx, linkDialTimeout)
-	defer cancel()
-
-	conn, err := l.dial(probeCtx, "unix", l.socket)
+	err := l.checkSocket()
 	if err != nil {
 		return err
 	}
 
-	_ = conn.Close()
+	client, err := sdk.New(l.config())
+	if err != nil {
+		return fmt.Errorf("set up the server link: %w", err)
+	}
+
+	probeCtx, cancel := context.WithTimeout(ctx, linkDialTimeout)
+	defer cancel()
+
+	url := client.URL() + "/"
+
+	request, err := http.NewRequestWithContext(probeCtx, http.MethodGet, url, http.NoBody)
+	if err != nil {
+		return fmt.Errorf("probe the server link: %w", err)
+	}
+
+	answer, err := client.Do(request)
+	if errors.Is(err, sdk.ErrUnreachable) {
+		return fmt.Errorf("probe the server link: %w", err)
+	}
+
+	if err == nil {
+		_ = answer.Body.Close()
+	}
 
 	return nil
 }
@@ -286,13 +287,13 @@ func waitOrDone(ctx context.Context, wait time.Duration) bool {
 // connections holds the shared resources opened before modules start and closed
 // after modules and health stop.
 type connections struct {
-	release   func()
-	telemetry *telemetry.Providers
-	link      *linkConn
+	release       func()
+	stopTelemetry func(time.Duration)
+	link          *linkConn
 }
 
-// connect locks the data folder, starts telemetry, and prepares the shared HTTP
-// client for the server's link.sock. It succeeds even when the server is not up yet.
+// connect locks the data folder, starts telemetry, and prepares the link to the
+// server's link.sock. It succeeds even when the server is not up yet.
 func connect(
 	ctx context.Context,
 	log *slog.Logger,
@@ -319,21 +320,20 @@ func connect(
 		return connections{}, fmt.Errorf("start telemetry: %w", err)
 	}
 
-	return connections{
-		release:   release,
-		telemetry: providers,
-		link:      newLinkConn(cfg.linkSocket, timing),
-	}, nil
-}
-
-// close closes idle link connections, flushes telemetry, and releases the folder lock last.
-func (c connections) close() {
-	if c.link != nil && c.link.transport != nil {
-		c.link.transport.CloseIdleConnections()
+	conn := connections{
+		release: release, stopTelemetry: nil, link: newLinkConn(cfg.linkSocket, timing),
+	}
+	if providers != nil { // Nil when nothing collects telemetry.
+		conn.stopTelemetry = providers.Stop
 	}
 
-	if c.telemetry != nil {
-		c.telemetry.Stop(telemetryStopLimit)
+	return conn, nil
+}
+
+// close flushes telemetry, and releases the folder lock last.
+func (c connections) close() {
+	if c.stopTelemetry != nil {
+		c.stopTelemetry(telemetryStopLimit)
 	}
 
 	if c.release != nil {

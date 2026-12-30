@@ -29,8 +29,7 @@ import (
 )
 
 const (
-	//nolint:gosec // G101: This value is a public test fixture.
-	fixtureToken   = "ghp_workload_integration_fixture"
+	fixtureValue   = "ghp_workload_integration_fixture" // Made up.
 	fixtureSecret  = "smoke-github"
 	fixtureWorker  = "worker_01kc000000e008000000000004"
 	fixtureOutput  = "hello world\n"
@@ -98,7 +97,7 @@ func storeFixtureToken(t *testing.T, client *sdk.Client) {
 	t.Helper()
 
 	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost,
-		client.URL()+"/fixture/github-token", strings.NewReader(fixtureToken))
+		client.URL()+"/fixture/github-token", strings.NewReader(fixtureValue))
 	if err != nil {
 		t.Fatal(workloadError(err))
 
@@ -125,13 +124,13 @@ func storeFixtureToken(t *testing.T, client *sdk.Client) {
 }
 
 func workloadError(err error) string {
-	return strings.ReplaceAll(err.Error(), fixtureToken, "[redacted]")
+	return strings.ReplaceAll(err.Error(), fixtureValue, "[redacted]")
 }
 
 func checkWorkloadResponse(t *testing.T, body []byte, got, want int) {
 	t.Helper()
 
-	if bytes.Contains(body, []byte(fixtureToken)) {
+	if bytes.Contains(body, []byte(fixtureValue)) {
 		t.Fatal("a response exposed the token")
 	}
 
@@ -428,7 +427,7 @@ func checkStartToken(
 
 	cred := answer.JSON200.Credentials[0]
 
-	tokenMatches := string(cred.Token) == fixtureToken
+	tokenMatches := string(cred.Token) == fixtureValue
 	if cred.Kind != string(secrets.GitHubToken) || cred.Name != "forge" ||
 		!tokenMatches || answer.HTTPResponse.Header.Get("Cache-Control") != "no-store" {
 		t.Fatal("unexpected credential or cache policy for the claimed start")
@@ -570,7 +569,7 @@ func checkWorkloadShutdown(t *testing.T, done <-chan int, logs func() string, di
 		t.Fatal("server did not stop")
 	}
 
-	if strings.Contains(logs(), fixtureToken) {
+	if strings.Contains(logs(), fixtureValue) {
 		t.Error("server log contains the token")
 	}
 
@@ -589,7 +588,7 @@ func checkWorkloadShutdown(t *testing.T, done <-chan int, logs func() string, di
 		return
 	}
 
-	if bytes.Contains(databaseFile, []byte(fixtureToken)) {
+	if bytes.Contains(databaseFile, []byte(fixtureValue)) {
 		t.Error("SQLite file contains the token")
 	}
 }

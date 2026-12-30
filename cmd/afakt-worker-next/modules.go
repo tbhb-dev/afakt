@@ -7,10 +7,10 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"net/http"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads/afaktworker"
 	"go.tbhb.dev/afakt/internal/platform/health"
+	sdk "go.tbhb.dev/afakt/sdk/go"
 	"go.tbhb.dev/afakt/sdk/go/worker"
 )
 
@@ -23,10 +23,9 @@ type moduleDeps struct {
 	name, version     string
 	dataDir, linkPath string
 	vmImage           string
-	//nolint:forbidigo // Shared client for the local Unix socket server link.
-	linkClient *http.Client
-	health     health.Registry
-	log        *slog.Logger
+	link              sdk.Config // How to reach the server's link.sock.
+	health            health.Registry
+	log               *slog.Logger
 }
 
 // moduleSet defines the wiring for the modules compiled into the worker.
@@ -42,10 +41,7 @@ func defaultModules() moduleSet {
 
 // registerModules builds and registers every module of afakt-worker.
 func registerModules(ctx context.Context, deps moduleDeps) ([]runnerFunc, error) {
-	wire, err := worker.NewClientWithResponses(
-		"http://afakt",
-		worker.WithHTTPClient(deps.linkClient),
-	)
+	wire, err := worker.New(deps.link)
 	if err != nil {
 		return nil, fmt.Errorf("connect workloads to the server: %w", err)
 	}
@@ -82,14 +78,14 @@ func build(
 
 	if mods.register != nil {
 		modules, err = mods.register(ctx, moduleDeps{
-			name:       cfg.name,
-			version:    version,
-			dataDir:    cfg.dataDir,
-			linkPath:   cfg.linkSocket,
-			vmImage:    cfg.vmImage,
-			linkClient: conn.link.client,
-			health:     checks,
-			log:        log,
+			name:     cfg.name,
+			version:  version,
+			dataDir:  cfg.dataDir,
+			linkPath: cfg.linkSocket,
+			vmImage:  cfg.vmImage,
+			link:     conn.link.config(),
+			health:   checks,
+			log:      log,
 		})
 		if err != nil {
 			return nil, fmt.Errorf("register modules: %w", err)

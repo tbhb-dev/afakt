@@ -149,7 +149,7 @@ func (r socketRequest) Do(request *http.Request) (*http.Response, error) {
 }
 
 func takeCredentials(data []byte) ([]handover.Credential, error) {
-	const maxEntries, maxName, maxKind, maxToken = 32, 63, 64, 32768
+	const maxEntries = 32
 
 	var answer workload.Credentials
 
@@ -164,20 +164,9 @@ func takeCredentials(data []byte) ([]handover.Credential, error) {
 	credentials := make([]handover.Credential, 0, len(answer.Credentials))
 
 	for index, entry := range answer.Credentials {
-		nameLength := utf8.RuneCountInString(entry.Name)
-		if nameLength == 0 || nameLength > maxName {
-			return nil, fmt.Errorf(
-				"credential entry %d has an invalid name: %w", index+1, errCredentialAnswer,
-			)
-		}
-
-		kindLength := utf8.RuneCountInString(entry.Kind)
-		tokenLength := utf8.RuneCountInString(string(entry.Token))
-		if kindLength > maxKind || tokenLength == 0 || tokenLength > maxToken {
-			return nil, fmt.Errorf(
-				"credential entry %d has an invalid token or kind: %w",
-				index+1, errCredentialAnswer,
-			)
+		err = checkCredential(index+1, entry)
+		if err != nil {
+			return nil, err
 		}
 
 		if entry.Kind != workloads.GitHubTokenKind {
@@ -195,4 +184,26 @@ func takeCredentials(data []byte) ([]handover.Credential, error) {
 	}
 
 	return credentials, nil
+}
+
+// checkCredential refuses an entry of an answer that's outside the API's limits. The
+// error names the entry by its number alone, and never a part of it.
+func checkCredential(number int, entry workload.Credential) error {
+	const maxName, maxKind, maxToken = 63, 64, 32768
+
+	nameLength := utf8.RuneCountInString(entry.Name)
+	if nameLength == 0 || nameLength > maxName {
+		return fmt.Errorf(
+			"credential entry %d has an invalid name: %w", number, errCredentialAnswer,
+		)
+	}
+
+	tokenLength := utf8.RuneCountInString(string(entry.Token))
+	if utf8.RuneCountInString(entry.Kind) > maxKind || tokenLength == 0 || tokenLength > maxToken {
+		return fmt.Errorf(
+			"credential entry %d has an invalid token or kind: %w", number, errCredentialAnswer,
+		)
+	}
+
+	return nil
 }

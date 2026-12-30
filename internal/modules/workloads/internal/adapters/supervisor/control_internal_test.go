@@ -78,6 +78,7 @@ func requireControlError(
 	err := control.Call(ctx, client, "health", guestv1.HealthParams{UnderscoreMeta: nil}, nil)
 
 	want := guestv1.Error{Code: code, Message: message, Data: guestv1.ErrorData{Reason: reason}}
+
 	got, ok := errors.AsType[*control.Error](err)
 	if !ok || guestv1.Error(*got) != want {
 		t.Errorf("control caller got %v, want %v", err, (*control.Error)(&want))
@@ -108,6 +109,7 @@ func TestControlGuestRefusals(t *testing.T) {
 			t.Parallel()
 
 			const reason = "test_refusal"
+
 			message := errGuestRefusal.Error()
 
 			requireControlError(t, &workloads.GuestError{
@@ -123,7 +125,7 @@ func TestControlGuestRefusals(t *testing.T) {
 func TestControlGuestLinkFailures(t *testing.T) {
 	t.Parallel()
 
-	const lost = "guest connection lost"
+	const lost, unavailable = "guest connection lost", "unavailable"
 
 	for _, failure := range []struct {
 		cause   error
@@ -132,9 +134,9 @@ func TestControlGuestLinkFailures(t *testing.T) {
 		message string
 	}{
 		{guestclient.ErrBusy, guestv1.ErrorCodeUnavailable, "not_sent", "call not sent to the guest"},
-		{guestclient.ErrSessionEnded, guestv1.ErrorCodeUnavailable, "unavailable", lost},
-		{guestclient.ErrViolation, guestv1.ErrorCodeUnavailable, "unavailable", lost},
-		{guestclient.ErrConnection, guestv1.ErrorCodeUnavailable, "unavailable", lost},
+		{guestclient.ErrSessionEnded, guestv1.ErrorCodeUnavailable, unavailable, lost},
+		{guestclient.ErrViolation, guestv1.ErrorCodeUnavailable, unavailable, lost},
+		{guestclient.ErrConnection, guestv1.ErrorCodeUnavailable, unavailable, lost},
 		{guestclient.ErrSlow, guestv1.ErrorCodeDeadlineExceeded, "deadline_exceeded", "timeout"},
 		{guestclient.ErrPatch, guestv1.ErrorCodeInternal, "internal", "internal error"},
 		{io.ErrUnexpectedEOF, guestv1.ErrorCodeInternal, "internal", "internal error"},
@@ -188,6 +190,7 @@ func TestControlGuestOutputLost(t *testing.T) {
 		TtySize:        nil,
 		Tunnel:         *control.TunnelIDs(),
 	}
+
 	err := control.Call(ctx, client, "attach", params, nil)
 	if err != nil {
 		t.Fatal(err)

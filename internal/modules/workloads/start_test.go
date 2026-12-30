@@ -81,12 +81,8 @@ func phaseOf(folder workloads.Folder) workloads.Phase {
 
 // outcomeOf is the exit code and the reason of a decided folder.
 func outcomeOf(folder workloads.Folder) (*int, string) {
-	mayHaveRun := folder.Marker && folder.StartedAt.IsZero() && !ended(folder)
-	first := folder.Cause != nil &&
-		(folder.FinishedAt.IsZero() || !folder.FinishedAt.Before(folder.Cause.At))
-
 	switch {
-	case first && !mayHaveRun:
+	case stoppedFirst(folder):
 		return nil, folder.Cause.Reason
 	case folder.ExitCode != nil:
 		return folder.ExitCode, ""
@@ -95,6 +91,15 @@ func outcomeOf(folder workloads.Folder) (*int, string) {
 	default:
 		return nil, workloads.NotStartedReason
 	}
+}
+
+// stoppedFirst says whether the host's cause is why the start ended. It isn't when
+// the command may have run, and nobody knows how that went.
+func stoppedFirst(folder workloads.Folder) bool {
+	mayHaveRun := folder.Marker && folder.StartedAt.IsZero() && !ended(folder)
+
+	return folder.Cause != nil && !mayHaveRun &&
+		(folder.FinishedAt.IsZero() || !folder.FinishedAt.Before(folder.Cause.At))
 }
 
 // Safety: a start stays in the reports until the server has had its last word and
@@ -141,16 +146,22 @@ func TestFolderResult(t *testing.T) {
 	}
 }
 
-// Safety: a slot stays taken while a machine may run, and only a start that can
-// still run is over its deadline.
-func TestFolderRoomAndDeadline(t *testing.T) {
+// Safety: a slot stays taken while a machine may run.
+func TestFolderTakesRoom(t *testing.T) {
 	t.Parallel()
 
 	for _, folder := range everyFolder() {
 		if folder.TakesRoom() != (!folder.Gone || folder.Answer == "" && waits(folder)) {
 			t.Fatalf("takes room: %t for %+v", folder.TakesRoom(), folder)
 		}
+	}
+}
 
+// Safety: only a start that can still run is over its deadline.
+func TestFolderOverdue(t *testing.T) {
+	t.Parallel()
+
+	for _, folder := range everyFolder() {
 		want := workloads.DeadlineReason
 		if folder.Cause != nil || ended(folder) || folder.Answer != "" ||
 			!folder.Held && !folder.Unbooted {

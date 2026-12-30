@@ -370,13 +370,12 @@ func discardSigned() {
 // when the guest closes its end. A silent guest only gets a line in the log. An
 // end that nobody asked for returns [errEnded] with the reason.
 func supervise(
-	machine hypervisor.VM, guest Session, stopping *halt,
-	every time.Duration, log io.Writer,
+	machine hypervisor.VM, guest Session, stopping *halt, log io.Writer,
 ) error {
 	watching, unwatch := context.WithCancel(context.WithoutCancel(stopping.forced))
 	defer unwatch()
 
-	go guest.Watch(watching, every, log)
+	go guest.Watch(watching, pingEvery, log)
 
 	exit, ended, why := awaitReason(machine.Exited(), guest, stopping)
 	if why != nil {

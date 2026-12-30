@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/platform/cli"
+	sdk "go.tbhb.dev/afakt/sdk/go"
 )
 
 const (
@@ -30,6 +31,15 @@ const (
 	testNameFlag    = "--name=worker-1"
 	testWorker2Flag = "--name=worker-2"
 	testHealthFlag  = "--health-address=127.0.0.1:0"
+)
+
+const testWorkerName = "worker-1"
+
+// The made-up settings that the tests put into the environment.
+const (
+	envDir   = "/tmp/env-dir"
+	envLink  = "/tmp/env-dir/link.sock"
+	envImage = "/tmp/env-vm.tar"
 )
 
 var errProbeBoom = errors.New("probe module boom")
@@ -133,29 +143,38 @@ func TestCLI(t *testing.T) {
 	}
 }
 
+// loadNamed loads a worker's configuration from env, a name flag, and more flags.
+func loadNamed(t *testing.T, env map[string]string, more ...string) workerConfig {
+	t.Helper()
+
+	var stdout, stderr bytes.Buffer
+
+	args := append([]string{"--name=flag-worker"}, more...)
+
+	cfg, showVersion, err := load(newTestProcess(args, env, &stdout, &stderr, "test"))
+	if err != nil || showVersion {
+		t.Fatalf("load(%q) = (%+v, %v, %v)", args, cfg, showVersion, err)
+	}
+
+	return cfg
+}
+
 func TestConfigPrecedence(t *testing.T) {
 	t.Parallel()
 
 	env := map[string]string{
-		dataDirEnv:       "/tmp/env-dir",
-		linkSocketEnv:    "/tmp/env-dir/link.sock",
+		dataDirEnv:       envDir,
+		linkSocketEnv:    envLink,
 		workerNameEnv:    "env-worker",
-		vmImageEnv:       "/tmp/env-vm.tar",
+		vmImageEnv:       envImage,
 		healthAddressEnv: "127.0.0.1:9001",
 		logLevelEnv:      "debug",
 		logFormatEnv:     "text",
 	}
 
-	var stdout, stderr bytes.Buffer
+	cfg := loadNamed(t, env)
 
-	proc := newTestProcess([]string{"--name=flag-worker"}, env, &stdout, &stderr, "test")
-
-	cfg, showVersion, err := load(proc)
-	if err != nil || showVersion {
-		t.Fatalf("load() = (%+v, %v, %v)", cfg, showVersion, err)
-	}
-
-	if cfg.dataDir != "/tmp/env-dir" || cfg.linkSocket != "/tmp/env-dir/link.sock" {
+	if cfg.dataDir != envDir || cfg.linkSocket != envLink {
 		t.Errorf("paths = (%q, %q)", cfg.dataDir, cfg.linkSocket)
 	}
 
@@ -163,45 +182,32 @@ func TestConfigPrecedence(t *testing.T) {
 		t.Errorf("name = %q, want flag-worker", cfg.name)
 	}
 
-	if cfg.vmImage != "/tmp/env-vm.tar" {
+	if cfg.vmImage != envImage {
 		t.Errorf("vmImage = %q, want /tmp/env-vm.tar", cfg.vmImage)
 	}
 
 	if cfg.healthAddress != "127.0.0.1:9001" || cfg.logFormat != "text" {
 		t.Errorf("health/format = (%q, %q)", cfg.healthAddress, cfg.logFormat)
 	}
+}
 
-	proc = newTestProcess(
-		[]string{
-			"--name=flag-worker",
-			"--vm-image=/tmp/flag-vm.tar",
-		},
-		env,
-		&stdout,
-		&stderr,
-		"test",
-	)
+// Safety: the flag for the VM image wins over the environment, also when it's empty.
+func TestVMImageFlag(t *testing.T) {
+	t.Parallel()
 
-	cfg, showVersion, err = load(proc)
-	if err != nil || showVersion {
-		t.Fatalf("load() with flag vm-image = (%+v, %v, %v)", cfg, showVersion, err)
+	env := map[string]string{
+		dataDirEnv:    envDir,
+		linkSocketEnv: envLink,
+		vmImageEnv:    envImage,
 	}
 
-	if cfg.vmImage != "/tmp/flag-vm.tar" {
-		t.Errorf("vmImage = %q, want /tmp/flag-vm.tar", cfg.vmImage)
-	}
-
-	proc = newTestProcess(
-		[]string{"--name=flag-worker", "--vm-image="}, env, &stdout, &stderr, "test",
-	)
-
-	cfg, showVersion, err = load(proc)
-	if err != nil || showVersion {
-		t.Fatalf("load() with empty flag vm-image = (%+v, %v, %v)", cfg, showVersion, err)
-	}
-
-	if cfg.vmImage != "" {
-		t.Errorf("vmImage = %q, want empty", cfg.vmImage)
+	for _, test := range []struct{ flag, want string }{
+		{"--vm-image=/tmp/flag-vm.tar", "/tmp/flag-vm.tar"},
+		{"--vm-image=", ""},
+	} {
+		if cfg := loadNamed(t, env, test.flag); cfg.vmImage != test.want {
+			t.Errorf("%s: vmImage = %q, want %q", test.flag, cfg.vmImage, test.want)
+		}
 	}
 }
 
@@ -410,12 +416,12 @@ func assertDuplicateWorkersRefused(t *testing.T, dataDir, linkSocket string) {
 	runSecondWorker(t, filepath.Join(symlinkParent, filepath.Base(dataDir)), linkSocket, wantLocked)
 }
 
-func newLifecycleModule(t *testing.T, saveClient func(*http.Client)) moduleSet {
+func newLifecycleModule(t *testing.T, saveLink func(sdk.Config)) moduleSet {
 	t.Helper()
 
 	return moduleSet{
 		register: func(_ context.Context, deps moduleDeps) ([]runnerFunc, error) {
-			if deps.name != "worker-1" {
+			if deps.name != testWorkerName {
 				t.Errorf("moduleDeps.name = %q, want worker-1", deps.name)
 			}
 
@@ -423,11 +429,7 @@ func newLifecycleModule(t *testing.T, saveClient func(*http.Client)) moduleSet {
 				t.Errorf("moduleDeps.vmImage = %q, want empty", deps.vmImage)
 			}
 
-			if deps.linkClient == nil {
-				t.Fatal("moduleDeps.linkClient is nil")
-			}
-
-			saveClient(deps.linkClient)
+			saveLink(deps.link)
 			deps.health.Ready("probe", func(context.Context) bool { return true })
 
 			return []runnerFunc{func(ctx context.Context) error {
@@ -439,12 +441,46 @@ func newLifecycleModule(t *testing.T, saveClient func(*http.Client)) moduleSet {
 	}
 }
 
+func assertLinkAnswers(t *testing.T, link sdk.Config) {
+	t.Helper()
+
+	client, err := sdk.New(link)
+	if err != nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	url := client.URL() + "/ping"
+
+	request, err := http.NewRequestWithContext(t.Context(), http.MethodGet, url, nil)
+	if err != nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	answer, err := client.Do(request)
+	if err != nil {
+		t.Fatalf("GET /ping over the link: %v", err)
+
+		return
+	}
+
+	defer func() { _ = answer.Body.Close() }()
+
+	body, err := io.ReadAll(answer.Body)
+	if err != nil || answer.StatusCode != http.StatusOK || string(body) != "pong" {
+		t.Fatalf("GET /ping = %d %q err=%v, want 200 pong", answer.StatusCode, body, err)
+	}
+}
+
 func assertServerTransitions(
-	t *testing.T, httpClient, linkClient *http.Client, healthAddr, dataDir, linkSocket string,
+	t *testing.T, httpClient *http.Client, link sdk.Config, healthAddr, dataDir, linkSocket string,
 ) {
 	t.Helper()
 
-	// Server appears -> worker becomes ready and shared linkClient reaches it.
+	// Server appears -> worker becomes ready and the modules' link reaches it.
 	stub1 := startStubLinkServer(t, linkSocket)
 	checks := waitReady(t, httpClient, healthAddr, http.StatusOK)
 
@@ -452,10 +488,7 @@ func assertServerTransitions(
 		t.Errorf("expected both checks true, got %v", checks)
 	}
 
-	status, body, err := doGet(t.Context(), linkClient, "http://afakt/ping")
-	if err != nil || status != http.StatusOK || body != "pong" {
-		t.Fatalf("linkClient GET /ping = %d %q err=%v, want 200 pong", status, body, err)
-	}
+	assertLinkAnswers(t, link)
 
 	assertDuplicateWorkersRefused(t, dataDir, linkSocket)
 
@@ -483,15 +516,15 @@ func TestWorkerLifecycle(t *testing.T) {
 	dataDir := t.TempDir()
 	linkSocket := filepath.Join(t.TempDir(), "link.sock")
 
-	var gotClient *http.Client
+	var gotLink sdk.Config
 
-	mods := newLifecycleModule(t, func(client *http.Client) { gotClient = client })
+	mods := newLifecycleModule(t, func(link sdk.Config) { gotLink = link })
 
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 
 	// Start worker BEFORE the server exists.
-	healthAddr, done := startWorker(ctx, t, dataDir, linkSocket, "worker-1", mods)
+	healthAddr, done := startWorker(ctx, t, dataDir, linkSocket, testWorkerName, mods)
 	httpClient := new(http.Client)
 	httpClient.Timeout = 5 * time.Second
 
@@ -507,7 +540,7 @@ func TestWorkerLifecycle(t *testing.T) {
 		t.Errorf("data dir mode = %v, err = %v; want 700", info, err)
 	}
 
-	assertServerTransitions(t, httpClient, gotClient, healthAddr, dataDir, linkSocket)
+	assertServerTransitions(t, httpClient, gotLink, healthAddr, dataDir, linkSocket)
 
 	cancel()
 
@@ -602,7 +635,7 @@ func TestShutdownOrder(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 
-	healthAddr, done := startWorker(ctx, t, dataDir, linkSocket, "worker-1", mods)
+	healthAddr, done := startWorker(ctx, t, dataDir, linkSocket, testWorkerName, mods)
 	httpClient := new(http.Client)
 	httpClient.Timeout = 5 * time.Second
 
@@ -707,7 +740,8 @@ func TestModuleStopTimeout(t *testing.T) {
 	cfg := workerConfig{
 		dataDir:       dataDir,
 		linkSocket:    linkSocket,
-		name:          "worker-1",
+		name:          testWorkerName,
+		vmImage:       "",
 		healthAddress: "127.0.0.1:0",
 		logLevel:      0,
 		logFormat:     "json",
@@ -753,7 +787,7 @@ func TestBuildPassesVMImage(t *testing.T) {
 	cfg := workerConfig{
 		dataDir:       "/tmp/afw",
 		linkSocket:    "/tmp/afw/link.sock",
-		name:          "worker-1",
+		name:          testWorkerName,
 		vmImage:       vmPath,
 		healthAddress: "127.0.0.1:0",
 		logLevel:      0,

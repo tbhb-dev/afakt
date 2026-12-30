@@ -43,6 +43,7 @@ go_library(
         "//internal/platform/ownership",
         "//internal/platform/privatefolder",
         "//internal/platform/telemetry",
+        "//sdk/go",
         "//sdk/go/worker",
         "//vendor/github.com/spf13/cobra",
     ],
@@ -53,5 +54,8 @@ go_test(
     size = "small",
     srcs = ["main_test.go"],
     embed = [":afakt-worker-next_lib"],
-    deps = ["//internal/platform/cli"],
+    deps = [
+        "//internal/platform/cli",
+        "//sdk/go",
+    ],
 )

@@ -151,7 +151,7 @@ func (test superviseCase) run(t *testing.T) {
 
 	test.end(guest, machine, stopping)
 
-	err := supervise(machine, guest, stopping, pingEvery, &log)
+	err := supervise(machine, guest, stopping, &log)
 
 	got := ""
 	if err != nil {
@@ -200,7 +200,7 @@ func TestSuperviseWaitsForPowerOff(t *testing.T) {
 				stopping.stop()
 
 				began := time.Now()
-				err := supervise(machine, guest, stopping, pingEvery, &log)
+				err := supervise(machine, guest, stopping, &log)
 				took := time.Since(began)
 
 				if err != nil || !stopping.saved || !machine.destroyed.Load() ||
@@ -223,7 +223,7 @@ func TestSuperviseNamesTheVM(t *testing.T) {
 
 		machine.exited <- workloads.VMExit{Status: -1, Reason: workloads.VMFailed}
 
-		err := supervise(machine, guest, newHalt(), pingEvery, io.Discard)
+		err := supervise(machine, guest, newHalt(), io.Discard)
 		if !errors.Is(err, errEnded) || !errors.Is(err, errVMFailed) {
 			t.Fatal(err)
 		}
