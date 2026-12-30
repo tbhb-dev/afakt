@@ -2,6 +2,7 @@
 # Copyright Tony Burns
 
 # cspell:ignore testkit
+# cspell:words httpapi testutil
 ---
 id: fault-handling-003
 language: Go
@@ -19,7 +20,7 @@ ignores:
   - "internal/support/faults/**"
   - "internal/guest/**"
   - "internal/platform/testutil/**"
-  - "internal/platform/faults/**"
+  - "internal/modules/faults/**"
   - "internal/modules/*/internal/guest/**"
   - "internal/httpapi/guest/**"
 utils:
