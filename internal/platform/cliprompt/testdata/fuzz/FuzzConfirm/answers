@@ -1,0 +1,2 @@
+go test fuzz v1
+string("y\x0d\x0an\x04")

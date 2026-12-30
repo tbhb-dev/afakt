@@ -1,0 +1,33 @@
+---
+# SPDX-FileCopyrightText: Tony Burns
+# SPDX-License-Identifier: Apache-2.0
+meta: {é: 'it''s', next: "a\nb"}
+items:
+  - file: path.go
+summary: |
+  line
+binary: !!binary YQ==
+---
+import Thing from './thing'
+
+<Thing>
+## A *title*
+</Thing>
+
+#literal
+-----------
+
+##
+
+[a](a.md) ![image](pic.png) [reference][ref] [ref][] [ref] [empty] [a]() [![i](p.png)]()
+[![i]()]() [<a title="](">]() [a\](]() ![empty image]() [angle](<>)
+
+[ref]: dest.md
+[empty]: <>
+
+`[ignored](bad.md)`
+
+~~~
+# nope
+[x](bad.md)
+~~~
