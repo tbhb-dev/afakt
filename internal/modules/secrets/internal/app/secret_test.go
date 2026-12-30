@@ -345,7 +345,7 @@ func TestCreateAndGrant(t *testing.T) {
 		grant, err := fix.service.GrantModelRequests(t.Context(), record.ID, "launch")
 
 		switch {
-		case kind == secrets.GitHubPackagesToken, kind == secrets.SSHKey, kind == secrets.GitHubApp:
+		case slices.Contains(notForModels(), kind):
 			if !errors.Is(err, secrets.ErrNotAllowed) || len(fix.database.entries) != 1 {
 				t.Errorf("%s: %v", kind, err)
 			}
@@ -481,7 +481,7 @@ func TestGrantForProfile(t *testing.T) {
 		want.GrantID, want.Part, want.Purpose = grant.ID, secrets.LLMGateway, secrets.ProfileLoad
 
 		switch {
-		case kind == secrets.GitHubPackagesToken, kind == secrets.SSHKey, kind == secrets.GitHubApp:
+		case slices.Contains(notForModels(), kind):
 			if !errors.Is(err, secrets.ErrNotAllowed) || len(fix.database.entries) != 1 {
 				t.Errorf("%s: %v", kind, err)
 			}

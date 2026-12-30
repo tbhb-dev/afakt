@@ -310,16 +310,7 @@ func (s *Service) grantHeld(
 		return secrets.Grant{}, none, err
 	}
 
-	item, err := s.values.Get(ctx, domain.Key(s.deployment, record.ID, record.Version))
-	if err != nil {
-		return secrets.Grant{}, none, fmt.Errorf("grant: %w", err)
-	}
-
-	data, err := openItem(record.Type, item)
-	if errors.Is(err, secrets.ErrSecretNotFound) {
-		err = errors.Join(err, s.markMissing(ctx, record))
-	}
-
+	data, err := s.openHeld(ctx, record)
 	if err != nil {
 		return secrets.Grant{}, none, fmt.Errorf("grant: %w", err)
 	}

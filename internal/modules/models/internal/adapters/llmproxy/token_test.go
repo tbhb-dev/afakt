@@ -236,7 +236,7 @@ func TestTokenHostNames(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		authority, _ := newCA(t)
 		for _, name := range []string{egress.ModelName, egress.AgyOAuthHost} {
-			_, err := llmproxy.New(authority, link(echo), name)
+			_, err := llmproxy.New(authority, link(echo), nil, name)
 			if err == nil {
 				t.Fatalf("accepted %s as a local token host", name)
 			}

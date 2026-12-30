@@ -10,6 +10,7 @@ import (
 
 	serversecretsv1 "go.tbhb.dev/afakt/api/server/secrets/v1"
 	"go.tbhb.dev/afakt/internal/modules/secrets"
+	"go.tbhb.dev/afakt/internal/modules/secrets/internal/domain"
 )
 
 // checkData checks data against the schema of the type. Data that doesn't fit is a
@@ -38,6 +39,22 @@ func openItem(kind secrets.Type, item []byte) (secrets.Data, error) {
 
 	if _, unfit := errors.AsType[*secrets.Error](err); unfit {
 		err = secrets.ErrSecretNotFound
+	}
+
+	return data, err
+}
+
+// openHeld reads the data of a record's present version, and marks a record whose item
+// can't be read as missing. The caller allowed this use, and has the turn.
+func (s *Service) openHeld(ctx context.Context, record secrets.Secret) (secrets.Data, error) {
+	item, err := s.values.Get(ctx, domain.Key(s.deployment, record.ID, record.Version))
+	if err != nil {
+		return secrets.Data{}, err
+	}
+
+	data, err := openItem(record.Type, item)
+	if errors.Is(err, secrets.ErrSecretNotFound) {
+		err = errors.Join(err, s.markMissing(ctx, record))
 	}
 
 	return data, err

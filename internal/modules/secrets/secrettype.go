@@ -26,12 +26,13 @@ const (
 	GitHubPackagesToken  Type = "github-packages-token"
 	SSHKey               Type = "ssh-key"
 	GitHubApp            Type = "github-app"
+	GitHubToken          Type = "github-token"
 )
 
 // Field returns the field of the data that a user of the type gets, or "" for an unknown type.
 func (t Type) Field() string {
 	switch t {
-	case ClaudeCodeOAuthToken, GitHubPackagesToken:
+	case ClaudeCodeOAuthToken, GitHubPackagesToken, GitHubToken:
 		return "token"
 	case CodexLogin:
 		return "auth"
@@ -49,8 +50,8 @@ func (t Type) Field() string {
 // The lint test fails when a type is missing here.
 var gatewayTypes = map[Type]bool{ //nolint:gochecknoglobals // The table of types.
 	AgyLogin: true, AnthropicAPIKey: true, ClaudeCodeOAuthToken: true, CodexLogin: true,
-	GeminiAPIKey: true, GitHubApp: false, GitHubPackagesToken: false, OpenAIAPIKey: true,
-	SSHKey: false,
+	GeminiAPIKey: true, GitHubApp: false, GitHubPackagesToken: false, GitHubToken: false,
+	OpenAIAPIKey: true, SSHKey: false,
 }
 
 // Types returns every secret type in lexical order.
@@ -58,7 +59,17 @@ func Types() []Type { return slices.Sorted(maps.Keys(gatewayTypes)) }
 
 // NeedsCheck reports whether a new secret of this type requires a successful check.
 func (t Type) NeedsCheck() bool {
-	return t == GitHubPackagesToken || t == CodexLogin || t == SSHKey
+	return t == GitHubPackagesToken || t == GitHubToken || t == CodexLogin || t == SSHKey
+}
+
+// Hosts returns the only hosts that may get the value of a secret of a type that fixes
+// them, and nil for any other type.
+func (t Type) Hosts() []string {
+	if t == GitHubToken {
+		return []string{"api.github.com", "github.com"}
+	}
+
+	return nil
 }
 
 // ForGateway reports whether the LLM gateway may use a secret of the type.

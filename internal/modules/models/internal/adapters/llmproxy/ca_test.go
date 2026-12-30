@@ -201,14 +201,14 @@ func handshake(t *testing.T, leaf tls.Certificate, roots *x509.CertPool, name st
 func TestOpen(t *testing.T) {
 	t.Parallel()
 
-	proxy, certificate, err := llmproxy.Open(link(echo), egress.AgyOAuthHost)
+	proxy, certificate, err := llmproxy.Open(link(echo), nil, egress.AgyOAuthHost)
 	if proxy == nil || err != nil || !x509.NewCertPool().AppendCertsFromPEM(certificate) {
 		t.Errorf("got the certificate %q and %v", certificate, err)
 	}
 
 	// The first is no name for a certificate, and the second belongs to the models.
 	for _, bad := range []string{upperAgyHost, egress.ModelName} {
-		proxy, certificate, err = llmproxy.Open(link(echo), bad)
+		proxy, certificate, err = llmproxy.Open(link(echo), nil, bad)
 		if proxy != nil || certificate != nil || err == nil {
 			t.Errorf("Open(%q) succeeded", bad)
 		}
