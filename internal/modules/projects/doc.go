@@ -2,5 +2,5 @@
 // Copyright Tony Burns
 
 // Package projects is the module of projects, the containers for everything that belongs
-// together. So far it has the project and the rule for its name.
+// together. It has the project, the rules for its name, and its store.
 package projects

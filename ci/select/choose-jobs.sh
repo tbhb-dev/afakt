@@ -178,7 +178,7 @@ needs() {
         'internal/adapter/outbound/llmlink/*' 'internal/adapter/outbound/vmprovider/local/*' \
         'internal/cmd/afakt-watchdog/*' 'test/e2e/afakt-watchdog/*' 'internal/domain/network/*' \
         'internal/app/workload/*' 'internal/adapter/inbound/temporalworker/*' \
-        'internal/bootstrap/localworkload/*' ||
+        'internal/bootstrap/localworkload/*' 'internal/platform/egress/*' ||
       mac_rules || mac_driver || osdrivers_on_mac || mac_code || mac_signing
     ;;
   # The macOS and Windows jobs. No job of another system builds Linux's drivers for

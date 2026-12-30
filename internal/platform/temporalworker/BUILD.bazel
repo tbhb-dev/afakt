@@ -8,15 +8,11 @@ repo_files()
 
 go_library(
     name = "temporalworker",
-    srcs = [
-        "slots.go",
-        "worker.go",
-    ],
+    srcs = ["worker.go"],
     importpath = "go.tbhb.dev/afakt/internal/platform/temporalworker",
     visibility = ["//:__subpackages__"],
     deps = [
         "//vendor/go.temporal.io/sdk/client",
-        "//vendor/go.temporal.io/sdk/log",
         "//vendor/go.temporal.io/sdk/worker",
     ],
 )
@@ -24,15 +20,14 @@ go_library(
 go_test(
     name = "temporalworker_test",
     srcs = [
-        "slots_test.go",
         "worker_internal_test.go",
+        "worker_test.go",
     ],
-    # A failure then prints its seed, and no file that ends with the sandbox.
-    args = ["-rapid.nofailfile"],
     embed = [":temporalworker"],
     deps = [
+        "//internal/platform/temporalserver",
+        "//vendor/go.temporal.io/sdk/activity",
         "//vendor/go.temporal.io/sdk/client",
-        "//vendor/go.temporal.io/sdk/worker",
-        "//vendor/pgregory.net/rapid",
+        "//vendor/go.temporal.io/sdk/workflow",
     ],
 )

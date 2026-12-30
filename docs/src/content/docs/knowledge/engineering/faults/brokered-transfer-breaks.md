@@ -10,14 +10,20 @@ generated:
 x-afakt-fault-step: forward-request
 x-afakt-fault-dormant: true
 x-afakt-fault-leads-to: work-blocked
-x-afakt-fault-response: none
+x-afakt-fault-response: fail
 x-afakt-fault-severity: 2
 x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 4
-x-afakt-fault-evidence: assumed
-x-afakt-tests: []
+x-afakt-fault-evidence: reproduced
+x-afakt-tests:
+  - test: "internal/modules/workloads/afaktworkloadproxy/module_internal_test.go#TestGitHubOutOfReach"
+    shows: stand-in
+  - test: "internal/modules/workloads/internal/adapters/githubapi/githubapi_test.go#TestAnotherCertificateGetsNoToken"
+    shows: stand-in
 x-afakt-code:
   - file: internal/adapter/inbound/llmproxy/proxy.go
+  - file: internal/modules/workloads/internal/adapters/githubapi/githubapi.go
+    names: [New, cause]
 x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
 ---
@@ -26,7 +32,7 @@ x-afakt-relations:
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Server](../../../../../systems/server.yaml) | None | 2 | 2 | 4 | Assumed | No |
+| [Server](../../../../../systems/server.yaml) | Fail | 2 | 2 | 4 | Reproduced | Stand in |
 
 The server [forwards each request with a credential](../../rfcs/0009-credential-brokering/requests.md), so a clone or a push goes through it. The connection can end partway.
 
@@ -38,6 +44,8 @@ Git fails the clone, the fetch, or the push. Severity is 2, because work stops o
 
 The server or its connection to the workload goes down, or the site's connection breaks. A limit of the request can end it too.
 
+For `api.github.com`, the workload proxy calls the site itself. A name that doesn't resolve or a certificate that doesn't pass ends the request, as a site that's down does. At `53e98a588`, tests with a stand-in for GitHub cover a down site. They also cover a wrong certificate. No supervisor starts that proxy yet.
+
 The probability is a guess.
 
 ## Prevention
@@ -46,13 +54,13 @@ None.
 
 ## Detection
 
-None, because nothing can report it yet. A later request gets `503` while the server is down.
+A program that calls `api.github.com` gets `502` with `afakt: the request to api.github.com failed`, and the proxy logs `a request to GitHub's API failed` with the reason. For other requests, afakt has no report yet. A later one gets `503` while the server is down.
 
 ## Handling
 
 ### What afakt does
 
-Nothing yet, because this part isn't built.
+For `api.github.com`, the program gets an error, and the proxy doesn't try again. The rest isn't built yet.
 
 ### What to do
 

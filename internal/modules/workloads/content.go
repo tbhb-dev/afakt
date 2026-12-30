@@ -7,15 +7,6 @@ import (
 	"time"
 )
 
-// ContentKind says what a piece of content is for.
-type ContentKind string
-
-// Content is what a workload reads or what it wrote.
-const (
-	InputContent  ContentKind = "input"
-	OutputContent ContentKind = "output"
-)
-
 // Content is one stored object and its record. Only its state ever changes.
 type Content struct {
 	ID, ProjectID string
@@ -23,34 +14,13 @@ type Content struct {
 	ObjectName string
 	// ObjectNUID is the object store's own ID of the bytes, known once they're stored.
 	ObjectNUID string
-	Kind       ContentKind
-	// StartID and Stream say what an output counts for. An input has neither.
+	// StartID and Stream say which start and stream the object belongs to.
 	StartID    string
 	Stream     Stream
 	Size       int64
 	Digest     string
 	CreatedAt  time.Time
 	WriteUntil time.Time
-}
-
-// InputRequest is a worker that asks for the input of a start that it has
-// claimed with this reservation, in its current run.
-type InputRequest struct {
-	StartID, WorkerID string
-	Run, Reservation  uint64
-}
-
-// Input is the whole input of a start, checked against its digest.
-type Input struct {
-	Data   []byte
-	Digest string
-}
-
-// ContentRef names stored content.
-type ContentRef struct {
-	ID     string
-	Size   int64
-	Digest string
 }
 
 // Stream is one of the two output streams of a start.

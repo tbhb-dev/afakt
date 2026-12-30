@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("{\"credentials\":[{\"name\":\"test-token-which-must-stay-out-of-the-guest\"}]}")

@@ -1,176 +1,103 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
+// Package temporalworker runs the server's own Temporal worker, which has every
+// workflow of the server, on a task queue of its own.
 package temporalworker
 
 import (
 	"cmp"
 	"context"
-	"errors"
 	"fmt"
-	"log/slog"
+	"sync"
+	"time"
 
 	"go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/worker"
-
-	sdklog "go.temporal.io/sdk/log"
 )
 
-// ErrWorkerNoLaunches means that a named worker reports to its server, but takes
-// no launches.
-var ErrWorkerNoLaunches = errors.New("named workers on Linux report, but take no launches yet")
+// Queue is the task queue of the server's own worker.
+const Queue = "afakt-server"
 
-// Registry takes what a poller runs.
+// How long a stop waits for the activities, which it has canceled by then, to return.
+const stopLimit = 10 * time.Second
+
+// Registry takes what a worker runs.
 type Registry interface {
 	RegisterWorkflow(wf any)
 	RegisterActivity(act any)
 }
 
-// Work is what a named worker takes from one task queue. Its caller says what that is.
-type Work struct {
-	Queue    string
-	Register func(Registry)
+// Worker is the server's worker. Register on it, start it, and then run it. It's a
+// [worker.Registry], which is what a module's RegisterTemporal takes.
+type Worker struct {
+	worker.Registry
+
+	sdk worker.Worker
+	// cancel ends the context of every running activity.
+	cancel context.CancelFunc
+	fatal  chan error
+	stop   func()
 }
 
-// Options describe a named worker and the Temporal that it polls.
-type Options struct {
-	Name, Version      string
-	Address, Namespace string
+// New returns a worker of [Queue] on conn, which names its build by version. It has
+// the slot limits of Temporal's library.
+func New(conn client.Client, version string) *Worker {
+	// Without a name, the worker reads and hashes the whole program to make one.
+	worker.SetBinaryChecksum(cmp.Or(version, "dev"))
 
-	Gate Gate
-	Work Work
-	Log  *slog.Logger
-}
+	activities, cancel := context.WithCancel(context.Background())
+	made := &Worker{
+		Registry: nil, sdk: nil, cancel: cancel, fatal: make(chan error, 1), stop: nil,
+	}
 
-// Run takes work from Temporal until serve returns, and the context of serve also ends
-// with a fatal error. It dials only once the gate finds the slot free, and serve runs
-// meanwhile. If the gate says that the worker takes no launches, Run only calls serve,
-// and never reaches Temporal.
-func Run(ctx context.Context, opts Options, serve func(context.Context) error) error {
-	return run(ctx, opts, serve, sdk{
-		dial: client.DialContext,
-		newPoller: func(conn client.Client, queue string, opts worker.Options) poller {
-			return worker.New(conn, queue, opts)
-		},
-		checksum: worker.SetBinaryChecksum,
+	var options worker.Options
+
+	options.BackgroundActivityContext, options.WorkerStopTimeout = activities, stopLimit
+	options.OnFatalError = made.fail
+
+	made.sdk = worker.New(conn, Queue, options)
+	made.Registry = made.sdk
+	made.stop = sync.OnceFunc(func() {
+		made.cancel()
+		made.sdk.Stop()
 	})
+
+	return made
 }
 
-type poller interface {
-	Registry
-	Start() error
-	Stop()
-}
-
-// sdk is what run calls in Temporal's SDK.
-type sdk struct {
-	dial      func(context.Context, client.Options) (client.Client, error)
-	newPoller func(client.Client, string, worker.Options) poller
-	checksum  func(string)
-}
-
-func run(
-	ctx context.Context, opts Options, serve func(context.Context) error, temporal sdk,
-) error {
-	err := opts.Gate.Open(ctx)
-	if errors.Is(err, ErrWorkerNoLaunches) {
-		opts.Log.WarnContext(ctx, "the worker takes no launches", "error", err)
-
-		err = serve(ctx)
-		if err != nil {
-			return fmt.Errorf("worker: %w", err)
-		}
-
-		return nil
-	}
-
+// Start takes work from the queue until [Worker.Stop].
+func (w *Worker) Start() error {
+	err := w.sdk.Start()
 	if err != nil {
-		return fmt.Errorf("worker: %w", err)
-	}
+		w.Stop() // A part of the worker can have started.
 
-	temporal.checksum(cmp.Or(opts.Version, "dev"))
-
-	serving, stopServing := context.WithCancel(ctx)
-	defer stopServing()
-	// The poller stops only once serve has returned, so that the last report is out first.
-	polling, stopPolling := context.WithCancel(context.WithoutCancel(ctx))
-	defer stopPolling()
-
-	polled := make(chan error, 1)
-
-	go func() {
-		polled <- poll(polling, opts, temporal, stopServing)
-	}()
-
-	served := serve(serving)
-
-	stopPolling()
-
-	err = errors.Join(served, <-polled)
-	if err != nil {
-		return fmt.Errorf("worker: %w", err)
+		return fmt.Errorf("start Temporal worker: %w", err)
 	}
 
 	return nil
 }
 
-// poll waits for the slot, and then takes work until ctx ends. An error that keeps the
-// worker from taking work calls fail.
-func poll(ctx context.Context, opts Options, temporal sdk, fail context.CancelFunc) (err error) {
-	// Only the end of ctx ends the wait without a free slot, which is how a worker stops.
-	if opts.Gate.Wait(ctx) != nil {
-		return nil
-	}
-
-	defer func() {
-		if err != nil {
-			fail()
-		}
-	}()
-
-	var dialOpts client.Options
-
-	dialOpts.HostPort, dialOpts.Namespace = opts.Address, opts.Namespace
-	// By default, Temporal's library writes text to standard output.
-	dialOpts.Logger = sdklog.NewStructuredLogger(opts.Log)
-
-	conn, err := temporal.dial(ctx, dialOpts)
-	if err != nil {
-		return fmt.Errorf("dial Temporal: %w", err)
-	}
-	defer conn.Close()
-
-	fatal := make(chan error, 1)
-
-	pollOpts, err := PollOptions(opts.Gate, func(fatalErr error) {
-		select {
-		case fatal <- fatalErr:
-		default:
-		}
-
-		fail()
-	})
-	if err != nil {
-		return err
-	}
-
-	polled := temporal.newPoller(conn, opts.Work.Queue, pollOpts)
-	opts.Work.Register(polled)
-
-	err = polled.Start()
-	if err != nil {
-		return fmt.Errorf("start Temporal worker: %w", err)
-	}
-	defer polled.Stop()
-
-	opts.Log.InfoContext(ctx, "polling Temporal", "task_queue", opts.Work.Queue)
-
-	<-ctx.Done()
+// Run waits until ctx ends or Temporal stops the worker for good, and then stops it.
+func (w *Worker) Run(ctx context.Context) error {
+	defer w.Stop()
 
 	select {
-	case fatalErr := <-fatal:
-		return fatalErr
-	default:
+	case <-ctx.Done():
 		return nil
+	case err := <-w.fatal:
+		return fmt.Errorf("the Temporal worker failed: %w", err)
+	}
+}
+
+// Stop cancels the running activities and waits for them to return. A later call does
+// nothing.
+func (w *Worker) Stop() { w.stop() }
+
+// fail keeps the first error that ends the worker, for [Worker.Run].
+func (w *Worker) fail(err error) {
+	select {
+	case w.fatal <- err:
+	default:
 	}
 }

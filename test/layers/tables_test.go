@@ -317,7 +317,7 @@ func (all *tables) checkName(repository fs.FS, name string, times map[string]str
 		all.refuse(name, 1, "has the time of "+first+", against M31. Give it its own")
 	}
 
-	for _, database := range []string{"sqlite", "postgresql"} {
+	for _, database := range migrationDatabases() {
 		info, err := fs.Stat(repository, path.Join(folder, database, file))
 		if err != nil || info.IsDir() {
 			all.refuse(name, 1, "has no file of its name in "+database+", against M31")
@@ -432,7 +432,7 @@ func onePlanted(t *testing.T, files map[string]string, want string) {
 
 	const workloads = "-- +goose Up\nCREATE TABLE public.\"workloads\" (id TEXT);"
 
-	for _, dialect := range []string{"sqlite", "postgresql"} {
+	for _, dialect := range migrationDatabases() {
 		files[secretsDir+"internal/store/migrate/"+dialect+"/20261230100000_s.sql"] = "CREATE TABLE secrets (id TEXT);"
 		files[eventsDir+dialect+"/20261230110000_o.sql"] = "CREATE TABLE IF NOT EXISTS outbox_messages (id TEXT);"
 		files[ownStore+"migrate/"+dialect+"/20261230120000_a.sql"] = workloads

@@ -62,6 +62,7 @@ These faults end a command, a launch, or a request, and the answer says what wen
 - [The server uses another cache](../../faults/server-uses-another-cache.md)
 - [The service manager refuses the updater job](../../faults/service-definition-refused.md)
 - [A workload's supervisor crashes](../../faults/supervisor-crash.md)
+- [A workload proxy ends during a start](../../faults/workload-proxy-ends.md)
 - [A workload's supervisor stops answering](../../faults/supervisor-hangs.md)
 - [A workload's system disk fills up](../../faults/system-disk-full.md)
 - [A killed program leaves the terminal changed](../../faults/terminal-left-changed.md)
@@ -98,6 +99,8 @@ afakt corrects these faults itself, or they're over after a while. Nobody has to
 
 ## Without effect until a later part
 
+The new guest API detects [an incomplete connection report](../../faults/guest-connection-report-incomplete.md) and [an unavailable trust bundle](../../faults/guest-trust-bundle-unavailable.md). The supervisor still uses the current guest API.
+
 [NATS can't keep the stream for external events](../../faults/event-stream-unavailable.md): signed webhooks get 503. That stops no work today, as afakt has yet to read the stream. An alarm has to come with the first reader, because otherwise nobody would notice that afakt misses changes on GitHub.
 
 [afakt can't read a value in GitHub's webhook](../../faults/github-webhook-unreadable.md): the first reader brings the need for this alarm too.
@@ -113,8 +116,6 @@ The faults of a reserved start don't affect anyone yet, because no route creates
 - [A worker reports but takes no work](../../faults/worker-takes-no-work.md)
 
 When the server begins to place starts, decide again which of these needs an alarm. Until then, whoever reads a start sees why it waits.
-
-[The guest can't check a repository out](../../faults/guest-checkout-fails.md): no host sends `workspace.checkout` yet. Once one does, whoever started the workload gets the error.
 
 [The guest can't send the patch of a workspace](../../faults/workspace-patch-missing.md): so far, nothing requests one with `workspaceDiff`. Once the supervisor does, the result of the workload says why the patch is missing.
 

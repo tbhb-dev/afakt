@@ -29,8 +29,8 @@ const (
 	fileMode = 0o600 // The mode of a file that save makes.
 )
 
-// Main writes the published schema and the OpenAPI document of one folder, formats one Go file in place, or does
-// one step for a group of YAML files: the overlay, or the check of the joined file. It returns the exit status.
+// Main writes API documents and overlays, checks joined groups, or formats Go files.
+// It returns the exit status.
 func Main(args []string, stderr io.Writer) int {
 	flags := flag.NewFlagSet("apigen", flag.ContinueOnError)
 	flags.SetOutput(stderr)
@@ -39,6 +39,7 @@ func Main(args []string, stderr io.Writer) int {
 	folder := flags.String("folder", "", "the folder in it, such as guest/v1")
 	schema := flags.String("schema", "", "the file for the published schema")
 	openapi := flags.String("openapi", "", "the file for the OpenAPI document")
+	bundle := flags.String("bundle", "", "the file for the bundle of a folder with an index.yaml")
 	source := flags.String("format", "", "a Go file to format in place, in place of the other work")
 	generated := flags.String("generated", "", "oapi-codegen's file, to finish in place")
 	group := flags.String("group", "", "a group, such as workers/v1, for its overlay")
@@ -53,6 +54,8 @@ func Main(args []string, stderr io.Writer) int {
 	switch {
 	case *source != "":
 		err = gofmt(*source)
+	case *bundle != "":
+		err = join(*api, *folder, *bundle)
 	case *generated != "":
 		err = tidy(*generated)
 	case *group != "":
@@ -82,6 +85,15 @@ func write(api, folder, schema, openapi string) error {
 	}
 
 	return save(openapi, components)
+}
+
+func join(api, folder, bundle string) error {
+	document, err := apigen.Bundle(os.DirFS(api), folder)
+	if err != nil {
+		return fmt.Errorf("bundle %s: %w", folder, err)
+	}
+
+	return save(bundle, document)
 }
 
 // forGroup writes the overlay of a group. With joined, it copies that file to out once it passes, so nothing

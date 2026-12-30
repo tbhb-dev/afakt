@@ -42,6 +42,9 @@ const ErrWorkerNoLaunches Error = "named workers on Linux report, but take no la
 // ErrNoRepository means that a launch has no repository, or none anymore.
 const ErrNoRepository Error = "the launch has no repository"
 
+// ErrNoImageToken means that no checked secret can read afakt's private image.
+const ErrNoImageToken Error = "image-token-missing"
+
 // The kinds of an ImageError.
 const (
 	ErrImageNotFound Error = "image-not-found"
@@ -74,20 +77,13 @@ const ErrPrivateTarget Error = "needs a private IPv4 address (10.0.0.0/8, 172.16
 
 // The errors of stored content. Each text is the code of the API's answer.
 const (
-	ErrContentTooLarge         Error = "content-too-large"
 	ErrContentSize             Error = "content-size-mismatch"
 	ErrContentDigest           Error = "content-digest-mismatch"
-	ErrContentBusy             Error = "content-writes-busy"
 	ErrContentStoreFull        Error = "content-store-full"
 	ErrContentStoreUnavailable Error = "content-store-unavailable"
 	ErrContentDamaged          Error = "content-damaged"
 	// ErrContentNotAvailable means that nothing can refer to the content.
 	ErrContentNotAvailable Error = "content-not-available"
-	// ErrInputRefused means that the sender doesn't hold the claim of a start
-	// that still runs.
-	ErrInputRefused Error = "input-not-accepted"
-	// ErrNoInput means that the start has no input.
-	ErrNoInput Error = "no-input"
 )
 
 // The errors of an output part.
@@ -140,6 +136,16 @@ func (e *HasWorkloadsError) Unwrap() error { return ErrHasWorkloads }
 // ErrClaimRefused means that the sender doesn't hold the claim of this start.
 var ErrClaimRefused = errors.New("the worker doesn't hold this start's claim")
 
+// Errors that a caller can correct when creating a workload.
+const (
+	ErrInvalidWorkload         Error = "invalid workload specification or create request"
+	ErrWorkloadNameInUse       Error = "workload name in use"
+	ErrWorkloadRequestConflict Error = "workload request key already used with different values"
+)
+
+// ErrCredentialsUnavailable means that the server couldn't resolve a start's credentials.
+var ErrCredentialsUnavailable = errors.New("workload credentials unavailable")
+
 // ErrNameInUse means that the report can't register this ID under this name.
 var ErrNameInUse = errors.New("worker name in use")
 
@@ -151,3 +157,15 @@ type RefusalError struct {
 }
 
 func (r RefusalError) Error() string { return "the server refused it for good: " + r.Answer }
+
+// PreparationError says why a worker couldn't prepare a start, as one of the
+// reasons of a [Refusal].
+type PreparationError struct {
+	Reason string
+	Cause  error
+}
+
+func (e PreparationError) Error() string { return e.Reason + ": " + e.Cause.Error() }
+
+// Unwrap returns what went wrong.
+func (e PreparationError) Unwrap() error { return e.Cause }
