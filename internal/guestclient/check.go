@@ -9,6 +9,8 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"math"
+	"net/netip"
 	"regexp"
 	"slices"
 )
@@ -29,9 +31,9 @@ const (
 
 var (
 	reasonForm   = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
-	objectIDForm = regexp.MustCompile(`^([0-9a-f]{40}|[0-9a-f]{64})$`)
 	digestForm   = regexp.MustCompile(`^[0-9a-f]{64}$`)
 	taskIDForm   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
+	hostNameForm = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
 )
 
 var (
@@ -114,8 +116,6 @@ func validTaskExit(exit TaskExit) bool {
 	return exitCode(exit.Code) && (exit.Lost != nil && *exit.Lost) == (exit.Code == nil)
 }
 
-func validCheckout(result CheckoutResult) bool { return objectIDForm.MatchString(result.Commit) }
-
 func validTransfer(status TransferStatus) bool {
 	long := func(path string) bool { return len(path) > maxPath }
 	nested := status.NestedRepositories
@@ -142,6 +142,28 @@ func validShutdown(result ShutdownResult) bool {
 func validError(refused Error) bool {
 	return len(refused.Reason) <= maxReason && reasonForm.MatchString(refused.Reason) &&
 		len([]rune(refused.Message)) <= maxMessageText
+}
+
+// checkReport reads one line of the guest's reports of connections.
+func checkReport(line []byte) (Connection, error) {
+	var got Connection
+
+	err := parse(line, &got, "id", "name", "port")
+	if err == nil && !validReport(got) {
+		err = errValue
+	}
+
+	return got, err
+}
+
+// validReport reports whether a connection has an id, a port and a name of the form that the host may look up: a
+// host name, or an IP address without a zone.
+func validReport(got Connection) bool {
+	address, notIP := netip.ParseAddr(got.Name)
+	named := hostNameForm.MatchString(got.Name) || (notIP == nil && address.Zone() == "")
+
+	return taskIDForm.MatchString(got.Id) && within(got.Port, 1, math.MaxUint16) &&
+		len(got.Name) <= maxHostName && named
 }
 
 // event is one line of a task's output, checked and decoded.

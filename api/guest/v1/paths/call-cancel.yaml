@@ -4,7 +4,7 @@
 post:
   operationId: "cancelCall"
   summary: >-
-    Cancels an exec whose answer the host doesn't have, so its command never starts or ends, or a checkout or a diff.
+    Cancels an exec whose answer the host doesn't have, so its command never starts or ends, or a diff.
   parameters:
     - name: "id"
       in: "path"

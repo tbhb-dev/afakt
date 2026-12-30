@@ -10,7 +10,6 @@ import (
 	"crypto/x509"
 	"errors"
 	"fmt"
-	"io"
 	"net"
 	"net/http"
 	"sync"
@@ -69,7 +68,7 @@ type TaskCalls interface {
 	) (*CancelCallResponse, error)
 }
 
-// MachineCalls are the calls on the guest as a whole, and the checkout of its workspace.
+// MachineCalls are the calls on the guest as a whole, and the closing of a program's connection.
 type MachineCalls interface {
 	HealthWithResponse(ctx context.Context, editors ...RequestEditorFn) (*HealthResponse, error)
 	SyncClockWithResponse(
@@ -80,12 +79,12 @@ type MachineCalls interface {
 	ShutdownWithResponse(
 		ctx context.Context, body Shutdown, editors ...RequestEditorFn,
 	) (*ShutdownResponse, error)
-	CheckoutWithBodyWithResponse(
-		ctx context.Context, params *CheckoutParams, contentType string, body io.Reader, editors ...RequestEditorFn,
-	) (*CheckoutResponse, error)
+	CloseConnectionWithResponse(
+		ctx context.Context, id ConnectionId, editors ...RequestEditorFn,
+	) (*CloseConnectionResponse, error)
 }
 
-// API has the calls whose answers come whole and bounded. Output, Input and Diff are the calls with streams, so the
+// API has the calls whose answers come whole and bounded. The calls with streams are methods of Session, so the
 // generated calls that would read a stream whole aren't here.
 type API interface {
 	ContainerCalls
@@ -100,7 +99,10 @@ type Session struct {
 	raw   net.Conn // the connection under TLS
 	conn  *http.ClientConn
 	calls *ClientWithResponses
-	slots chan struct{} // the places for open streams
+	slots chan struct{} // the places for open calls and streams of tasks
+	// The places for the two streams of the programs' connections, apart from slots, so that neither holds the other
+	// up.
+	outputs, inputs chan struct{}
 
 	once sync.Once
 	done chan struct{}
@@ -118,6 +120,8 @@ func Connect(ctx context.Context, conn net.Conn, identity Identity) (*Session, e
 	session := new(Session)
 	session.raw, session.done = conn, make(chan struct{})
 	session.slots = make(chan struct{}, maxStreams)
+	session.outputs = make(chan struct{}, maxConnections)
+	session.inputs = make(chan struct{}, maxConnections)
 
 	err = session.start(ctx, secured)
 	if err != nil {

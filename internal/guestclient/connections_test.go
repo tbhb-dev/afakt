@@ -1,0 +1,409 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package guestclient_test
+
+import (
+	"context"
+	"errors"
+	"io"
+	"net/http"
+	"slices"
+	"strconv"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"go.tbhb.dev/afakt/internal/guestclient"
+)
+
+// reportsOf opens the guest's reports.
+func reportsOf(t *testing.T, session *guestclient.Session) *guestclient.Reports {
+	t.Helper()
+
+	reports, err := session.Connections(t.Context())
+	if err != nil || reports == nil {
+		t.Fatal(err)
+
+		return new(guestclient.Reports)
+	}
+
+	return reports
+}
+
+// next is the next report of the guest, which must arrive.
+func next(t *testing.T, reports *guestclient.Reports) guestclient.Connection {
+	t.Helper()
+
+	got, err := reports.Next()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return got
+}
+
+// take reads exactly the bytes of want.
+func take(t *testing.T, from io.Reader, want string) {
+	t.Helper()
+
+	got := make([]byte, len(want))
+
+	_, err := io.ReadFull(from, got)
+	if err != nil || string(got) != want {
+		t.Fatalf("want %q, got %q and %v", want, got, err)
+	}
+}
+
+// ends checks that from ends cleanly.
+func ends(t *testing.T, from io.Reader) {
+	t.Helper()
+
+	rest, err := io.ReadAll(from)
+	if err != nil || len(rest) > 0 {
+		t.Fatalf("want a clean end, got %q and %v", rest, err)
+	}
+}
+
+// send writes data in the background, because a program's pipe takes it only once somebody reads.
+func send(to io.Writer, data string) <-chan error {
+	done := make(chan error, 1)
+
+	go func() {
+		_, err := io.WriteString(to, data)
+		done <- err
+	}()
+
+	return done
+}
+
+// streams are the host's two streams of one connection.
+type streams struct {
+	output io.ReadCloser
+	input  *guestclient.Upload
+}
+
+func openStreams(t *testing.T, session *guestclient.Session, id string) streams {
+	t.Helper()
+
+	output, err := session.ConnectionOutput(t.Context(), id)
+	if err != nil || output == nil {
+		t.Fatal(err)
+	}
+
+	input, err := session.ConnectionInput(t.Context(), id)
+	if err != nil || input == nil {
+		t.Fatal(err)
+	}
+
+	return streams{output: output, input: input}
+}
+
+// connected is a session with one program's connection, whose streams are open.
+func connected(t *testing.T) (*guestclient.Session, *fakeGuest, *fakeLink, streams) {
+	t.Helper()
+
+	fake := newFake()
+	session := joined(t, fake).session
+
+	reports := reportsOf(t, session)
+
+	link := fake.connect("c1", "api.github.com", 443)
+	got := next(t, reports)
+
+	if got.Id != "c1" || got.Name != "api.github.com" || got.Port != 443 {
+		t.Fatalf("got the report %+v", got)
+	}
+
+	return session, fake, link, openStreams(t, session, got.Id)
+}
+
+// Safety: each direction of a connection ends on its own, and what the other one still sends arrives.
+func TestEachDirectionEndsOnItsOwn(t *testing.T) {
+	t.Parallel()
+
+	for _, first := range []string{"program", "host"} {
+		t.Run(first+" ends first", func(t *testing.T) {
+			t.Parallel()
+
+			synctest.Test(t, func(t *testing.T) {
+				_, fake, link, stream := connected(t)
+
+				sent := send(link.sending, "ping")
+				take(t, stream.output, "ping")
+
+				if err := <-sent; err != nil {
+					t.Fatal(err)
+				}
+
+				received := send(stream.input, "pong")
+				take(t, link.got, "pong")
+
+				if err := <-received; err != nil {
+					t.Fatal(err)
+				}
+
+				if first == "program" {
+					_ = link.sending.Close()
+					ends(t, stream.output)
+					received = send(stream.input, "late")
+					take(t, link.got, "late")
+
+					if err := <-received; err != nil {
+						t.Fatal(err)
+					}
+
+					closed := make(chan error, 1)
+					go func() { closed <- stream.input.CloseWrite() }()
+
+					ends(t, link.got)
+
+					if err := <-closed; err != nil {
+						t.Fatal(err)
+					}
+				} else {
+					closed := make(chan error, 1)
+					go func() { closed <- stream.input.CloseWrite() }()
+
+					ends(t, link.got)
+
+					if err := <-closed; err != nil {
+						t.Fatal(err)
+					}
+
+					sent = send(link.sending, "late")
+					take(t, stream.output, "late")
+					_ = link.sending.Close()
+					ends(t, stream.output)
+				}
+
+				synctest.Wait()
+
+				if got := fake.closedConnections(); len(got) > 0 {
+					t.Errorf("a clean end of both directions closed %q", got)
+				}
+			})
+		})
+	}
+}
+
+// Safety: a connection that the host closes or gives up is never taken for one that ended cleanly.
+func TestABrokenConnectionIsReset(t *testing.T) {
+	t.Parallel()
+
+	breaks := map[string]func(*testing.T, *guestclient.Session, streams){
+		"DELETE": func(t *testing.T, session *guestclient.Session, _ streams) {
+			t.Helper()
+
+			answer, err := session.CloseConnectionWithResponse(t.Context(), "c1")
+			ok(t, http.StatusNoContent, answer, err)
+		},
+		"the input is given up": func(t *testing.T, _ *guestclient.Session, stream streams) {
+			t.Helper()
+
+			_ = stream.input.Close()
+		},
+		"the output is given up": func(t *testing.T, _ *guestclient.Session, stream streams) {
+			t.Helper()
+
+			_ = stream.output.Close()
+		},
+	}
+
+	for name, end := range breaks {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			synctest.Test(t, func(t *testing.T) {
+				session, fake, link, stream := connected(t)
+
+				end(t, session, stream)
+				synctest.Wait()
+
+				_, err := link.got.Read(make([]byte, 1))
+				if !errors.Is(err, errReset) {
+					t.Errorf("want the program's end reset, got %v", err)
+				}
+
+				if !slices.Contains(fake.closedConnections(), "c1") {
+					t.Error("the guest wasn't told to close the connection")
+				}
+
+				_, err = io.ReadAll(stream.output)
+				if err == nil && name != "the output is given up" {
+					t.Error("the output ended cleanly")
+				}
+			})
+		})
+	}
+}
+
+// Liveness: once the program's connection has ended, a host that has nothing to send hears of it.
+func TestAProgramThatGoesAwayEndsAQuietInput(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		_, _, link, stream := connected(t)
+		synctest.Wait()
+
+		link.reset()
+		synctest.Wait()
+
+		_, err := stream.input.Write([]byte("x"))
+		if err == nil {
+			t.Error("the input stayed open")
+		}
+
+		_, err = io.ReadAll(stream.output)
+		if err == nil {
+			t.Error("a reset connection ended its output cleanly")
+		}
+	})
+}
+
+// Liveness: the end of the context ends an upload whose body is quiet.
+func TestTheContextEndsAQuietUpload(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		fake := newFake()
+		session := joined(t, fake).session
+		link := fake.connect("c1", "example.com", 80)
+
+		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+		defer cancel()
+
+		input, err := session.ConnectionInput(ctx, "c1")
+		if err != nil || input == nil {
+			t.Fatal(err)
+
+			return
+		}
+
+		_, err = link.got.Read(make([]byte, 1))
+		if !errors.Is(err, errReset) {
+			t.Errorf("want the program's end reset, got %v", err)
+		}
+
+		_, err = input.Write([]byte("x"))
+		if err == nil {
+			t.Error("the input stayed open")
+		}
+	})
+}
+
+func TestNoSuchConnection(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		session := joined(t, newFake()).session
+
+		_, err := session.ConnectionOutput(t.Context(), "gone")
+		if status, reason := refused(err); status != 404 || reason != "no_connection" {
+			t.Errorf("want no such connection, got %v", err)
+		}
+
+		_, err = session.ConnectionInput(t.Context(), "gone")
+		if status, _ := refused(err); status != 404 {
+			t.Errorf("want no such connection, got %v", err)
+		}
+	})
+}
+
+// Safety: at most 64 connections have their streams open at once, and they don't hold up the other calls.
+func TestOnly64ConnectionsAtOnce(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		fake := newFake()
+		session := joined(t, fake).session
+
+		reports := reportsOf(t, session)
+
+		open := make([]streams, 0, 64)
+
+		for index := range 64 {
+			id := "c" + strconv.Itoa(index)
+			fake.connect(id, "example.com", 80)
+			next(t, reports)
+			open = append(open, openStreams(t, session, id))
+		}
+
+		fake.connect("over", "example.com", 80)
+
+		_, outputErr := session.ConnectionOutput(t.Context(), "over")
+		_, inputErr := session.ConnectionInput(t.Context(), "over")
+
+		if !errors.Is(outputErr, guestclient.ErrBusy) || !errors.Is(inputErr, guestclient.ErrBusy) {
+			t.Errorf("want a 65th connection refused, got %v and %v", outputErr, inputErr)
+		}
+
+		health, err := session.HealthWithResponse(t.Context())
+		ok(t, http.StatusOK, health, err)
+
+		_ = open[0].input.Close()
+		_ = open[0].output.Close()
+
+		openStreams(t, session, "over")
+	})
+}
+
+// Safety: a report that isn't of the API's form ends the session.
+func TestAHostileReportEndsTheSession(t *testing.T) {
+	t.Parallel()
+
+	for name, line := range map[string]string{
+		"no name":      `{"id":"c1","port":80}`,
+		"an empty one": `{"id":"c1","name":"","port":80}`,
+		"a line break": `{"id":"c1","name":"a\nb","port":80}`,
+		"a zone":       `{"id":"c1","name":"fe80::1%eth0","port":80}`,
+		"port 0":       `{"id":"c1","name":"example.com","port":0}`,
+		"a port":       `{"id":"c1","name":"example.com","port":65536}`,
+		"an id":        `{"id":"../c","name":"example.com","port":80}`,
+		"a member":     `{"id":"c1","name":"example.com","port":80,"x":1}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			synctest.Test(t, func(t *testing.T) {
+				session := hostile(t, map[string]http.HandlerFunc{
+					"GET /v1/connections": say(http.StatusOK, line+"\n"),
+				})
+
+				reports := reportsOf(t, session)
+
+				_, err := reports.Next()
+				if !errors.Is(err, guestclient.ErrViolation) {
+					t.Errorf("want a violation, got %v", err)
+				}
+			})
+		})
+	}
+}
+
+// Both forms of an address are names, and the end of the guest's stream is the end of the reports.
+func TestReportsOfAddressesAndTheirEnd(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		session := hostile(t, map[string]http.HandlerFunc{
+			"GET /v1/connections": say(http.StatusOK,
+				`{"id":"a","name":"192.0.2.1","port":80}`+"\n"+`{"id":"b","name":"2001:db8::1","port":80}`+"\n"),
+		})
+
+		reports := reportsOf(t, session)
+
+		if first, second := next(t, reports), next(t, reports); first.Id != "a" || second.Id != "b" {
+			t.Errorf("got %+v and %+v", first, second)
+		}
+
+		_, err := reports.Next()
+		if !errors.Is(err, io.EOF) {
+			t.Errorf("want the end of the reports, got %v", err)
+		}
+
+		if err := reports.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+}

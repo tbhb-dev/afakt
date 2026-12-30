@@ -10,7 +10,6 @@ import (
 	"errors"
 	"fmt"
 	"hash"
-	"io"
 	"net/http"
 	"sync/atomic"
 
@@ -20,89 +19,7 @@ import (
 // maxTransfers is the most transfers whose status the host hasn't asked for.
 const maxTransfers = 16
 
-var (
-	errNoTransfer = errors.New("no transfer has this id")
-	errShort      = errors.New("the bundle has fewer bytes than its size")
-	errLong       = errors.New("the bundle has more bytes than its size")
-)
-
-// Checkout checks a commit of the bundle in the body out. Canceling it ends the body too.
-func (h *Handler) Checkout(
-	writer http.ResponseWriter,
-	request *http.Request,
-	params CheckoutParams,
-) {
-	err := checkCheckout(params)
-	if err != nil {
-		fail(writer, err)
-
-		return
-	}
-
-	reply := new(stream)
-	reply.writer = writer
-
-	spec := ordinary(checkoutLimit)
-	spec.id, spec.settles = params.Id, true
-
-	result, err := h.run(request.Context(), spec, func(ctx context.Context) (any, error) {
-		defer context.AfterFunc(ctx, reply.interruptRead)()
-
-		commit, err := h.guest.Checkout(ctx, workloads.GuestCheckout{
-			ID: params.Id, Format: string(params.Format), Commit: params.Commit, Size: params.Size,
-		}, &exactly{from: request.Body, left: params.Size})
-
-		return CheckoutResult{Commit: commit}, err
-	})
-
-	reply.end()
-
-	_ = answer(writer, result, err) // The host has the failure in its answer.
-}
-
-// exactly reads a body of left bytes, and fails if it has more or fewer.
-type exactly struct {
-	from io.Reader
-	left int64
-}
-
-func (e *exactly) Read(data []byte) (int, error) {
-	if e.left == 0 {
-		return e.ended()
-	}
-
-	count, err := e.from.Read(data[:min(int64(len(data)), e.left)])
-	e.left -= int64(count)
-
-	switch {
-	case errors.Is(err, io.EOF) && e.left > 0:
-		return count, errShort
-	case errors.Is(err, io.EOF):
-		return count, io.EOF
-	case err != nil:
-		return count, fmt.Errorf("read the bundle: %w", err)
-	default:
-		return count, nil
-	}
-}
-
-// ended is the end of a bundle that has all its bytes, unless more follow.
-func (e *exactly) ended() (int, error) {
-	var one [1]byte
-
-	count, err := e.from.Read(one[:])
-
-	switch {
-	case count > 0:
-		return 0, errLong
-	case errors.Is(err, io.EOF):
-		return 0, io.EOF
-	case err != nil:
-		return 0, fmt.Errorf("read the bundle: %w", err)
-	default:
-		return 0, nil
-	}
-}
+var errNoTransfer = errors.New("no transfer has this id")
 
 // transfer is what a diff carried, or why it failed.
 type transfer struct {

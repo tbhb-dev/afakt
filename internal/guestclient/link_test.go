@@ -114,7 +114,7 @@ func ok[T any, P interface {
 	}
 }
 
-// useContainer makes a container, checks a commit out, and starts a command.
+// useContainer makes a container, and starts a command.
 func useContainer(t *testing.T, session *guestclient.Session) {
 	t.Helper()
 
@@ -136,11 +136,6 @@ func useContainer(t *testing.T, session *guestclient.Session) {
 		TaskId: &task, TtySize: &size,
 	})
 	ok(t, http.StatusOK, started, err)
-
-	checkout, err := api.CheckoutWithBodyWithResponse(ctx, &guestclient.CheckoutParams{
-		Id: "co", Format: guestclient.ObjectFormatSha1, Commit: commit, Size: 6,
-	}, "application/octet-stream", strings.NewReader("bundle"))
-	ok(t, http.StatusOK, checkout, err)
 
 	run, err := api.ExecWithResponse(ctx, command("c1", "echo"))
 	ok(t, http.StatusOK, run, err)
@@ -310,7 +305,7 @@ func heardAll(t *testing.T, fake *fakeGuest) {
 
 	asked, _ := fake.notes()
 	for _, want := range []string{
-		"hello", "health", "clock 2026-12-30T10:00:00Z", "create", "start main main-process", "checkout co",
+		"hello", "health", "clock 2026-12-30T10:00:00Z", "create", "start main main-process",
 		"exec c1", "signal c1 TERM", "signal main TERM", "diff", "shutdown 5s",
 	} {
 		if !slices.Contains(asked, want) {
@@ -396,7 +391,7 @@ func onlyBounded(t *testing.T, session *guestclient.Session) {
 }
 
 // The whole of an ordinary use, over a Unix socket: a container, a command with its input, output and exit status,
-// a checkout, a diff, and the shutdown.
+// a diff, and the shutdown.
 func TestOrdinaryUseOverAUnixSocket(t *testing.T) {
 	t.Parallel()
 
@@ -433,9 +428,8 @@ func TestOrdinaryUseOverAUnixSocket(t *testing.T) {
 
 	heardAll(t, fake)
 
-	if fake.bundle != "bundle" || fake.container.Security.Main != "wide" ||
-		fake.command.Args[0] != "echo" {
-		t.Errorf("got the bundle %q, %+v and %+v", fake.bundle, fake.container, fake.command)
+	if fake.container.Security.Main != "wide" || fake.command.Args[0] != "echo" {
+		t.Errorf("got %+v and %+v", fake.container, fake.command)
 	}
 
 	select {
@@ -658,23 +652,13 @@ func refused(err error) (int, string) {
 	return answer.Status, answer.Reason
 }
 
-// cancel ends an exec, a checkout and a diff. A checkout's answer and a diff's come once their work has ended.
+// cancel ends an exec.
 func TestCancelingACall(t *testing.T) {
 	t.Parallel()
 
 	calls := map[string]func(context.Context, *guestclient.Session) error{
 		"exec": func(ctx context.Context, session *guestclient.Session) error {
 			_, err := session.ExecWithResponse(ctx, command("one", "sleep"))
-
-			return err
-		},
-		"checkout": func(ctx context.Context, session *guestclient.Session) error {
-			reader, writer := io.Pipe()
-			defer func() { _ = writer.Close() }()
-
-			_, err := session.CheckoutWithBodyWithResponse(ctx, &guestclient.CheckoutParams{
-				Id: "one", Format: guestclient.ObjectFormatSha1, Commit: commit, Size: 6,
-			}, "application/octet-stream", reader)
 
 			return err
 		},
@@ -930,13 +914,6 @@ func refusedTasks(t *testing.T, session *guestclient.Session) map[string]func() 
 
 			return err
 		},
-		"a commit": func() error {
-			_, err := api.CheckoutWithBodyWithResponse(ctx, &guestclient.CheckoutParams{
-				Id: "c", Format: guestclient.ObjectFormatSha256, Commit: commit, Size: 1,
-			}, "application/octet-stream", strings.NewReader("x"))
-
-			return err
-		},
 	}
 }
 
@@ -1006,29 +983,6 @@ func TestRefusedRequests(t *testing.T) {
 		_, err := api.TaskExitWithResponse(ctx, "gone")
 		if err == nil || !strings.Contains(err.Error(), `the guest's words "no\ntask"`) {
 			t.Errorf("want the guest's words quoted and marked, got %v", err)
-		}
-	})
-}
-
-// A bundle of another size than the host said fails the checkout.
-func TestBundleOfAnotherSize(t *testing.T) {
-	t.Parallel()
-
-	synctest.Test(t, func(t *testing.T) {
-		session := joined(t, newFake()).session
-
-		for _, bundle := range []string{"short", "much too long"} {
-			_, err := session.CheckoutWithBodyWithResponse(
-				t.Context(),
-				&guestclient.CheckoutParams{
-					Id: "c", Format: guestclient.ObjectFormatSha1, Commit: commit, Size: 6,
-				},
-				"application/octet-stream",
-				strings.NewReader(bundle),
-			)
-			if status, _ := refused(err); status != 500 {
-				t.Errorf("%q: want a failed checkout, got %v", bundle, err)
-			}
 		}
 	})
 }

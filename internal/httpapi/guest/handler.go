@@ -73,14 +73,19 @@ type Tasks interface {
 	Cancel(id string)
 }
 
+// Connections are the connections of the guest's programs to the network.
+type Connections interface {
+	// NextConnection waits for a connection that a program has made, and that no caller has had yet.
+	NextConnection(ctx context.Context) (workloads.GuestConnection, error)
+	// Connection is the open one with this id.
+	Connection(ctx context.Context, id string) (workloads.GuestLink, error)
+	// CloseConnection refuses or ends the one with this id, which unblocks its reads and writes. Without one, it
+	// does nothing.
+	CloseConnection(id string)
+}
+
 // Workspace are the guest's operations on the workspace.
 type Workspace interface {
-	// Checkout returns only once nothing of the checkout runs, also after its context ends.
-	Checkout(
-		ctx context.Context,
-		checkout workloads.GuestCheckout,
-		bundle io.Reader,
-	) (string, error)
 	// Diff writes a patch from the commit to patch, and returns only once it has deleted its files, also after
 	// its context ends.
 	Diff(ctx context.Context, from string, patch io.Writer) (workloads.GuestDiff, error)
@@ -91,6 +96,7 @@ type Operations interface {
 	Machine
 	Containers
 	Tasks
+	Connections
 	Workspace
 }
 

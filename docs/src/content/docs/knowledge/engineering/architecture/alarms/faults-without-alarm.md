@@ -114,8 +114,6 @@ The faults of a reserved start don't affect anyone yet, because no route creates
 
 When the server begins to place starts, decide again which of these needs an alarm. Until then, whoever reads a start sees why it waits.
 
-[The guest can't check a repository out](../../faults/guest-checkout-fails.md): no host sends `workspace.checkout` yet. Once one does, whoever started the workload gets the error.
-
 [The guest can't send the patch of a workspace](../../faults/workspace-patch-missing.md): so far, nothing requests one with `workspaceDiff`. Once the supervisor does, the result of the workload says why the patch is missing.
 
 A [worker that can't read or save its ID](../../faults/worker-identity-unavailable.md) still takes launches. It reports to the server once it saves its ID and run number.

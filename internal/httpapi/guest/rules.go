@@ -19,11 +19,8 @@ import (
 
 // What a request's JSON can't state. The host is trusted, so these keep a mistake of the host out of the guest.
 const (
-	maxCertificate           = 8192
-	maxBundle                = 512 << 20
-	maxGraceMs               = 60_000
-	sha1Digits, sha256Digits = 40, 64
-	hexadecimal              = "0123456789abcdef"
+	maxCertificate = 8192
+	maxGraceMs     = 60_000
 )
 
 var (
@@ -40,7 +37,6 @@ var (
 	errTaskID   = errors.New("tty_size needs a task_id")
 	errCA       = errors.New("ca_certificate isn't just one PEM certificate of an authority")
 	errID       = errors.New("id isn't a task's id")
-	errFormat   = errors.New("format isn't sha1 or sha256")
 	errCommit   = errors.New("commit isn't a whole object ID of its format")
 	errRange    = errors.New("a number is out of range")
 	errSignal   = errors.New("unknown signal")
@@ -191,25 +187,6 @@ func checkSignal(params Signal) error {
 
 func checkShutdown(params Shutdown) error {
 	if grace := number(params.GraceMs); grace < 0 || grace > maxGraceMs {
-		return invalid(errRange)
-	}
-
-	return nil
-}
-
-func checkCheckout(params CheckoutParams) error {
-	digits := map[ObjectFormat]int{
-		ObjectFormatSha1: sha1Digits, ObjectFormatSha256: sha256Digits,
-	}[params.Format]
-
-	switch {
-	case !taskIDForm.MatchString(params.Id):
-		return invalid(errID)
-	case digits == 0:
-		return invalid(errFormat)
-	case len(params.Commit) != digits || strings.Trim(params.Commit, hexadecimal) != "":
-		return invalid(errCommit)
-	case params.Size < 1 || params.Size > maxBundle:
 		return invalid(errRange)
 	}
 

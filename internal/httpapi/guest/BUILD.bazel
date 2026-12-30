@@ -44,6 +44,7 @@ go_library(
     srcs = [
         "admission.go",
         "calls.go",
+        "connections.go",
         "doc.go",
         "handler.go",
         "rules.go",

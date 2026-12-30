@@ -1,0 +1,75 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+get:
+  operationId: "connectionOutput"
+  summary: >-
+    Streams what the program of a connection sends. The body ends once the program has ended its sending side, and a
+    reset means that the connection broke.
+  parameters:
+    - name: "id"
+      in: "path"
+      required: true
+      schema:
+        $ref: "../schemas/ConnectionId.yaml"
+  responses:
+    "200":
+      description: "The program's bytes."
+      content:
+        "application/octet-stream":
+          schema:
+            type: "string"
+            format: "binary"
+    default:
+      description: "The call failed."
+      content:
+        "application/json":
+          schema:
+            $ref: "../schemas/Error.yaml"
+put:
+  operationId: "connectionInput"
+  summary: >-
+    Passes the request's body to the program of a connection, as what it receives. The end of the body ends that
+    direction, and a reset breaks the connection.
+  parameters:
+    - name: "id"
+      in: "path"
+      required: true
+      schema:
+        $ref: "../schemas/ConnectionId.yaml"
+  requestBody:
+    required: true
+    content:
+      "application/octet-stream":
+        schema:
+          type: "string"
+          format: "binary"
+  responses:
+    "200":
+      description: "Done."
+    default:
+      description: "The call failed."
+      content:
+        "application/json":
+          schema:
+            $ref: "../schemas/Error.yaml"
+delete:
+  operationId: "closeConnection"
+  summary: >-
+    Refuses a connection that has no streams yet, or ends one that has. The program gets a reset. It does nothing
+    without such a connection.
+  parameters:
+    - name: "id"
+      in: "path"
+      required: true
+      schema:
+        $ref: "../schemas/ConnectionId.yaml"
+  responses:
+    "204":
+      description: "Done."
+    default:
+      description: "The call failed."
+      content:
+        "application/json":
+          schema:
+            $ref: "../schemas/Error.yaml"

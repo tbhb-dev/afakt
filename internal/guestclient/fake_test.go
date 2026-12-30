@@ -12,7 +12,6 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
-	"fmt"
 	"io"
 	"math/big"
 	"net"
@@ -257,6 +256,8 @@ func (p *fakeProcess) seen() (string, int, [2]uint32) {
 	return p.input.String(), p.ended, p.size
 }
 
+var errReset = errors.New("the connection was reset")
+
 type chunk struct {
 	from workloads.GuestStream
 	data string
@@ -297,10 +298,12 @@ type fakeGuest struct {
 	output    *fakeOutput
 	container workloads.GuestContainer
 	command   workloads.GuestCommand
-	bundle    string
+	links     map[string]*fakeLink
+	reports   chan workloads.GuestConnection
+	closed    []string // the ids of the connections that the guest was told to close
 	patch     string
 	fails     error                           // of every operation that returns an error
-	block     func(ctx context.Context) error // runs inside exec, checkout, diff, create and health
+	block     func(ctx context.Context) error // runs inside exec, diff, create and health
 }
 
 func newFake() *fakeGuest {
@@ -309,6 +312,7 @@ func newFake() *fakeGuest {
 
 	fake := new(fakeGuest)
 	fake.process, fake.output, fake.patch = newProcess(), output, "the patch"
+	fake.links, fake.reports = map[string]*fakeLink{}, make(chan workloads.GuestConnection, 16)
 
 	return fake
 }
@@ -411,30 +415,6 @@ func (f *fakeGuest) Cancel(id string) {
 	f.canceled = append(f.canceled, id)
 }
 
-func (f *fakeGuest) Checkout(
-	ctx context.Context, checkout workloads.GuestCheckout, bundle io.Reader,
-) (string, error) {
-	err := f.note("checkout " + checkout.ID)
-	if err == nil {
-		err = f.wait(ctx)
-	}
-
-	if err != nil {
-		return "", err
-	}
-
-	data, err := io.ReadAll(bundle)
-	if err != nil {
-		err = fmt.Errorf("read the bundle: %w", err)
-	}
-
-	f.mu.Lock()
-	f.bundle = string(data)
-	f.mu.Unlock()
-
-	return checkout.Commit, err
-}
-
 func (f *fakeGuest) Diff(
 	ctx context.Context,
 	_ string,
@@ -478,4 +458,89 @@ func (f *fakeGuest) wait(ctx context.Context) error {
 	}
 
 	return nil
+}
+
+// fakeLink is a connection of a program, with the two ends that the test has: program and the guest's handlers.
+type fakeLink struct {
+	sent       *io.PipeReader // what the program sends
+	sending    *io.PipeWriter
+	got        *io.PipeReader // what the program receives
+	receiving  *io.PipeWriter
+	done       chan struct{}
+	closing    sync.Once
+}
+
+// connect makes a program's connection to a name, and reports it.
+func (f *fakeGuest) connect(id, name string, port uint16) *fakeLink {
+	link := new(fakeLink)
+	link.sent, link.sending = io.Pipe()
+	link.got, link.receiving = io.Pipe()
+	link.done = make(chan struct{})
+
+	f.mu.Lock()
+	f.links[id] = link
+	f.mu.Unlock()
+
+	f.reports <- workloads.GuestConnection{ID: id, Name: name, Port: port}
+
+	return link
+}
+
+func (l *fakeLink) Read(data []byte) (int, error) { return l.sent.Read(data) }
+
+func (l *fakeLink) Write(data []byte) (int, error) { return l.receiving.Write(data) }
+
+func (l *fakeLink) CloseWrite() error { return l.receiving.Close() }
+
+func (l *fakeLink) Done() <-chan struct{} { return l.done }
+
+// reset is the end of a connection that breaks.
+func (l *fakeLink) reset() {
+	l.closing.Do(func() {
+		_ = l.sending.CloseWithError(errReset)
+		_ = l.sent.CloseWithError(errReset)
+		_ = l.receiving.CloseWithError(errReset)
+		close(l.done)
+	})
+}
+
+func (f *fakeGuest) NextConnection(ctx context.Context) (workloads.GuestConnection, error) {
+	select {
+	case next := <-f.reports:
+		return next, nil
+	case <-ctx.Done():
+		return workloads.GuestConnection{}, ctx.Err()
+	}
+}
+
+func (f *fakeGuest) Connection(_ context.Context, id string) (workloads.GuestLink, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	link, found := f.links[id]
+	if !found {
+		return nil, &workloads.GuestError{
+			Kind: workloads.GuestNotFound, Reason: "no_connection", Err: errGone,
+		}
+	}
+
+	return link, nil
+}
+
+func (f *fakeGuest) CloseConnection(id string) {
+	f.mu.Lock()
+	link := f.links[id]
+	f.closed = append(f.closed, id)
+	f.mu.Unlock()
+
+	if link != nil {
+		link.reset()
+	}
+}
+
+func (f *fakeGuest) closedConnections() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	return append([]string(nil), f.closed...)
 }

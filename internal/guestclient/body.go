@@ -175,8 +175,9 @@ func (w *waited) whole() ([]byte, error) {
 	return whole, nil
 }
 
-// events is the body of a task's output. It passes on only whole, checked lines, ends with io.EOF only after an exit,
-// and fails with ErrOutputLost without one.
+// events is the body of a stream of lines: a task's output, or the reports of connections. It passes on only whole,
+// checked lines. A task's output ends with io.EOF only after an exit, and fails with ErrOutputLost without one. The
+// reports have no last line, and are endless.
 type events struct {
 	*exchange
 
@@ -185,12 +186,29 @@ type events struct {
 	left   time.Duration // for the rest of the line, or for the end after the exit
 	exited bool
 	err    error
+
+	take    func([]byte) (bool, error) // checks a line, and reports whether it's the last one
+	endless bool
+}
+
+// isExit checks a line of a task's output.
+func isExit(line []byte) (bool, error) {
+	got, err := checkEvent(line)
+
+	return got.exit, err
+}
+
+// isReport checks a line of the reports of connections, none of which is the last.
+func isReport(line []byte) (bool, error) {
+	_, err := checkReport(line)
+
+	return false, err
 }
 
 func (e *events) Read(data []byte) (int, error) {
 	for len(e.ready) == 0 && e.err == nil {
 		if bytes.IndexByte(e.line, '\n') >= 0 {
-			e.err = e.take()
+			e.err = e.pass()
 		} else {
 			e.err = e.fill()
 		}
@@ -239,7 +257,7 @@ func (e *events) filled(err error) error {
 		return nil // It gets taken, also if the stream has ended.
 	case len(e.line) >= maxLine:
 		return e.violate(errLong)
-	case isEnd(err) && e.exited:
+	case isEnd(err) && (e.exited || e.endless && len(e.line) == 0):
 		return io.EOF
 	case isEnd(err):
 		return fmt.Errorf("%w: no exit event", ErrOutputLost)
@@ -248,8 +266,8 @@ func (e *events) filled(err error) error {
 	}
 }
 
-// take checks the first line of what has arrived, and makes it ready.
-func (e *events) take() error {
+// pass checks the first line of what has arrived, and makes it ready.
+func (e *events) pass() error {
 	length := bytes.IndexByte(e.line, '\n') + 1
 
 	switch {
@@ -259,7 +277,7 @@ func (e *events) take() error {
 		return e.violate(errLong)
 	}
 
-	got, err := checkEvent(e.line[:length])
+	last, err := e.take(e.line[:length])
 	if err != nil {
 		return e.violate(err)
 	}
@@ -268,12 +286,17 @@ func (e *events) take() error {
 	e.line = e.line[:copy(e.line, e.line[length:])]
 	e.left = messageLimit
 
-	if got.exit {
+	if last {
 		e.exited, e.left = true, exitGrace
 	}
 
 	return nil
 }
+
+// raw is the body of what a program sends on a connection: bytes, for as long as the program likes.
+type raw struct{ *exchange }
+
+func (r *raw) Read(data []byte) (int, error) { return r.read(data, nil) }
 
 // patchBody is the body of a diff: raw bytes, at most MaxPatch of them.
 type patchBody struct {

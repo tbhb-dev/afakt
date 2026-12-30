@@ -16,10 +16,9 @@ const maxCalls = 16
 
 // The time that a call gets. A call without one waits, so that it waits for a paused guest.
 const (
-	quickLimit    = time.Second
-	checkoutLimit = 5 * time.Minute
-	diffLimit     = 10 * time.Minute
-	saveLimit     = 10 * time.Second // shutdown's grace period comes on top
+	quickLimit = time.Second
+	diffLimit  = 10 * time.Minute
+	saveLimit  = 10 * time.Second // shutdown's grace period comes on top
 )
 
 var (

@@ -80,7 +80,7 @@ func reading(cut []string) (*events, func()) {
 	session.raw, session.done = host, make(chan struct{})
 
 	reader := new(events)
-	reader.exchange, reader.left = new(exchange), messageLimit
+	reader.exchange, reader.left, reader.take = new(exchange), messageLimit, isExit
 	reader.session, reader.body = session, &parts{cut}
 	reader.cancel = func(error) {}
 

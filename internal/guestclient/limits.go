@@ -21,8 +21,6 @@ const (
 	startLimit = time.Minute
 	// createLimit is long, so that the call waits for a paused guest.
 	createLimit = time.Hour
-	// checkoutLimit includes the upload of the bundle.
-	checkoutLimit = 5*time.Minute + time.Second
 	// shutdownLimit is the save of 10 s and the longest grace period of 60 s.
 	shutdownLimit = 71 * time.Second
 	// handshakeLimit bounds the TLS handshake.
@@ -62,11 +60,17 @@ const (
 
 // HTTP/2.
 const (
-	// maxStreams is the most requests that are open at once on a connection. The guest decides nothing here.
+	// maxStreams is the most calls and streams of tasks that are open at once on a connection. The guest decides
+	// nothing here.
 	maxStreams = 144
+	// maxConnections is the most connections of the guest's programs that have their streams open at once. Each has
+	// two.
+	maxConnections = 64
+	// maxHostName is the most bytes of a name that a program connects to.
+	maxHostName = 253
 	// maxFrameBytes is the largest frame that the host asks for.
 	maxFrameBytes = 16 << 10
 	// What the guest can send ahead on one stream, and on all of them together.
 	streamWindow     = 64 << 10
-	connectionWindow = 9 << 20
+	connectionWindow = (maxStreams + 2*maxConnections) * streamWindow
 )

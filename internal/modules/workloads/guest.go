@@ -118,10 +118,23 @@ type GuestTask struct {
 // doesn't end the input.
 type GuestInputWatcher interface{ InputEnded() }
 
-// GuestCheckout is a commit to check out of a Git bundle of Size bytes. Format is sha1 or sha256.
-type GuestCheckout struct {
-	ID, Format, Commit string
-	Size               int64
+// GuestConnection is a connection that a program of the guest has made to Name, a host name or an IP address. The
+// guest gives out the ID.
+type GuestConnection struct {
+	ID, Name string
+	Port     uint16
+}
+
+// GuestLink is the host's end of one connection of a program. Read gives what the program sends, and io.EOF,
+// unwrapped, once the program has ended its sending side. Write takes what the program receives. Both unblock once
+// the connection is closed.
+type GuestLink interface {
+	Read(data []byte) (int, error)
+	Write(data []byte) (int, error)
+	// CloseWrite ends what the program receives.
+	CloseWrite() error
+	// Done closes once the connection has ended.
+	Done() <-chan struct{}
 }
 
 // GuestDiff says what a patch of the workspace doesn't have.

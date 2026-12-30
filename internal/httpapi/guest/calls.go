@@ -194,7 +194,7 @@ func (h *Handler) Exec(writer http.ResponseWriter, request *http.Request) {
 	})
 }
 
-// CancelCall cancels an exec, a checkout or a diff. It doesn't wait for it, and isn't counted.
+// CancelCall cancels an exec or a diff. It doesn't wait for it, and isn't counted.
 func (h *Handler) CancelCall(writer http.ResponseWriter, _ *http.Request, callID TaskId) {
 	h.cancel(callID)
 	writer.WriteHeader(http.StatusNoContent)

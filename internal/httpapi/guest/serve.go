@@ -23,8 +23,9 @@ const (
 	// shutdownLinger is how long the connection stays after the answer to shutdown, so that the answer leaves
 	// before the guest powers off.
 	shutdownLinger = time.Second
-	// What the host can have open at once, and send ahead on one stream.
-	maxStreams     = 144
+	// What the host can have open at once: its calls and streams of tasks, and both streams of each of the 64
+	// connections that it opens at once. And what it can send ahead on one stream.
+	maxStreams     = 144 + 2*64
 	streamWindow   = 64 << 10
 	maxHeaderBytes = 32 << 10
 )

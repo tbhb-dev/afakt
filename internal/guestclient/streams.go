@@ -74,56 +74,108 @@ func (o *Output) Next() (Event, error) {
 // Close detaches, which does nothing to the task.
 func (o *Output) Close() error { return o.body.Close() }
 
-// Input writes to a task's input. Its methods are safe for concurrent use.
-type Input struct {
-	session *Session
-	id      string
-	cancel  context.CancelFunc
-	pipe    *io.PipeWriter
-	answer  io.ReadCloser
-	closed  sync.Once
+// Upload writes the body of a request as it goes. Its methods are safe for concurrent use.
+type Upload struct {
+	cancel context.CancelFunc
+	pipe   *io.PipeWriter
+	answer io.ReadCloser
+	stop   func() bool // ends the watch of the context
+	closed sync.Once
 }
 
-// Input opens a stream to a task's input. Close detaches and leaves the input open, and CloseWrite ends it. The
-// stream ends with ctx too.
-func (s *Session) Input(ctx context.Context, taskID string) (*Input, error) {
-	ctx, cancel := context.WithCancel(ctx)
+// upload starts a request whose body is what the returned Upload gets. The end of ctx ends it too.
+func upload(
+	ctx context.Context, send func(context.Context, io.Reader) (*http.Response, error),
+) (*Upload, error) {
+	within, cancel := context.WithCancel(ctx)
 	body, pipe := io.Pipe()
 
-	answer, err := opened(s.calls.TaskInputWithBody(ctx, taskID, "application/octet-stream", body))
+	// A canceled context alone leaves a request open whose body is quiet, so the body has to close.
+	stop := context.AfterFunc(ctx, func() { _ = pipe.CloseWithError(context.Canceled) })
+
+	answer, err := opened(send(within, body))
 	if err != nil {
+		stop()
 		cancel()
 
-		return nil, fmt.Errorf("input: %w", err)
+		return nil, err
 	}
 
-	made := new(Input)
-	made.session, made.id, made.cancel, made.pipe, made.answer = s, taskID, cancel, pipe, answer
+	made := new(Upload)
+	made.cancel, made.pipe, made.answer, made.stop = cancel, pipe, answer, stop
 
 	return made, nil
 }
 
-// Write passes on input, and waits for a task that reads slowly. It fails once the guest has ended the stream, as it
-// does when the task ends.
-func (i *Input) Write(data []byte) (int, error) {
-	count, err := i.pipe.Write(data)
+// Write passes on the body, and waits for a guest that reads slowly. It fails once the guest has ended the stream.
+func (u *Upload) Write(data []byte) (int, error) {
+	count, err := u.pipe.Write(data)
 	if err != nil {
-		return count, fmt.Errorf("input: %w", err)
+		return count, fmt.Errorf("upload: %w", err)
 	}
 
 	return count, nil
 }
 
+// CloseWrite ends the body, and waits for the guest to take all of it. The end of the Upload's context ends the wait.
+func (u *Upload) CloseWrite() error {
+	defer func() { _ = u.Close() }()
+
+	_ = u.pipe.Close() // A pipe's writer closes without an error.
+
+	_, err := io.Copy(io.Discard, u.answer)
+	if err != nil {
+		return fmt.Errorf("upload: %w", err)
+	}
+
+	return nil
+}
+
+// Close gives the stream up, and ends a Write that waits. The guest sees a reset, not the end of the body.
+func (u *Upload) Close() error {
+	var err error
+
+	u.closed.Do(func() {
+		u.stop()
+		_ = u.pipe.CloseWithError(context.Canceled) // A pipe's writer closes without an error.
+		u.cancel()
+		err = u.answer.Close()
+	})
+
+	if err != nil {
+		return fmt.Errorf("detach: %w", err)
+	}
+
+	return nil
+}
+
+// Input writes to a task's input. Its methods are safe for concurrent use. Close detaches, which leaves the task's
+// input open.
+type Input struct {
+	*Upload
+
+	session *Session
+	id      string
+}
+
+// Input opens a stream to a task's input. CloseWrite ends the input. The stream ends with ctx too.
+func (s *Session) Input(ctx context.Context, taskID string) (*Input, error) {
+	made, err := upload(ctx, func(ctx context.Context, body io.Reader) (*http.Response, error) {
+		return s.calls.TaskInputWithBody(ctx, taskID, "application/octet-stream", body)
+	})
+	if err != nil {
+		return nil, fmt.Errorf("input: %w", err)
+	}
+
+	return &Input{Upload: made, session: s, id: taskID}, nil
+}
+
 // CloseWrite waits for the guest to take what was written, and then ends the task's input. ctx bounds the call that
 // ends it.
 func (i *Input) CloseWrite(ctx context.Context) error {
-	defer func() { _ = i.Close() }()
-
-	_ = i.pipe.Close() // A pipe's writer closes without an error.
-
-	_, err := io.Copy(io.Discard, i.answer)
+	err := i.Upload.CloseWrite()
 	if err != nil {
-		return fmt.Errorf("input: %w", err)
+		return err
 	}
 
 	_, err = i.session.calls.EndTaskInputWithResponse(ctx, i.id)
@@ -134,21 +186,71 @@ func (i *Input) CloseWrite(ctx context.Context) error {
 	return nil
 }
 
-// Close detaches, which leaves the task's input open. It ends a Write that waits.
-func (i *Input) Close() error {
-	var err error
+// Reports reads the guest's reports of the connections of its programs. It has one caller at a time.
+type Reports struct {
+	body  io.ReadCloser
+	lines *bufio.Reader
+}
 
-	i.closed.Do(func() {
-		i.cancel()
-		_ = i.pipe.CloseWithError(context.Canceled) // A pipe's writer closes without an error.
-		err = i.answer.Close()
-	})
-
+// Connections streams a report of each connection that a program makes, for as long as the session lasts. It's apart
+// from every other stream, and the host opens the streams of each connection that it reports, or closes it with
+// CloseConnectionWithResponse.
+func (s *Session) Connections(ctx context.Context) (*Reports, error) {
+	body, err := opened(s.calls.Connections(ctx))
 	if err != nil {
-		return fmt.Errorf("detach: %w", err)
+		return nil, fmt.Errorf("connections: %w", err)
 	}
 
-	return nil
+	return &Reports{body: body, lines: bufio.NewReaderSize(body, maxLine)}, nil
+}
+
+// Next returns the next report, which is what the guest claims. It returns io.EOF once the guest has ended the
+// stream.
+func (r *Reports) Next() (Connection, error) {
+	var none Connection
+
+	line, err := r.lines.ReadSlice('\n') // The transport passes on only whole, checked lines.
+	if isEnd(err) {
+		return none, io.EOF
+	}
+
+	if err != nil {
+		return none, fmt.Errorf("connections: %w", err)
+	}
+
+	got, err := checkReport(line)
+	if err != nil {
+		return none, violation(err)
+	}
+
+	return got, nil
+}
+
+// Close ends the reports.
+func (r *Reports) Close() error { return r.body.Close() }
+
+// ConnectionOutput streams what the program of a connection sends. It ends with io.EOF once the program has ended its
+// sending side, and with another error if the connection broke. Close ends it.
+func (s *Session) ConnectionOutput(ctx context.Context, connectionID string) (io.ReadCloser, error) {
+	body, err := opened(s.calls.ConnectionOutput(ctx, connectionID))
+	if err != nil {
+		return nil, fmt.Errorf("connection output: %w", err)
+	}
+
+	return body, nil
+}
+
+// ConnectionInput opens the stream of what the program of a connection receives. CloseWrite ends that direction, and
+// Close breaks the connection. The stream ends with ctx too.
+func (s *Session) ConnectionInput(ctx context.Context, connectionID string) (*Upload, error) {
+	made, err := upload(ctx, func(ctx context.Context, body io.Reader) (*http.Response, error) {
+		return s.calls.ConnectionInputWithBody(ctx, connectionID, "application/octet-stream", body)
+	})
+	if err != nil {
+		return nil, fmt.Errorf("connection input: %w", err)
+	}
+
+	return made, nil
 }
 
 // Patch asks for a patch from the commit From to the workspace. Out has the guest's whole patch only if Diff returns
