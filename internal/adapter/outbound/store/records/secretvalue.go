@@ -20,7 +20,7 @@ func (s Store) InsertSecretValue(ctx context.Context, itemKey, keyID string, sea
 
 	// Without RETURNING, because SQLite commits after the row that it returns, and a
 	// failed commit could then go unnoticed.
-	result, err := s.db.ExecContext(ctx, query, itemKey, keyID, sealed)
+	result, err := s.database.DB.ExecContext(ctx, query, itemKey, keyID, sealed)
 	if err != nil {
 		return fmt.Errorf("write secret value: %w", err)
 	}
@@ -45,7 +45,7 @@ func (s Store) ReadSecretValue(ctx context.Context, itemKey string) (string, []b
 		sealed []byte
 	)
 
-	err := s.db.QueryRowContext(ctx, query, itemKey).Scan(&keyID, &sealed)
+	err := s.database.DB.QueryRowContext(ctx, query, itemKey).Scan(&keyID, &sealed)
 
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
@@ -59,7 +59,7 @@ func (s Store) ReadSecretValue(ctx context.Context, itemKey string) (string, []b
 
 // DeleteSecretValue deletes a row, if there's one.
 func (s Store) DeleteSecretValue(ctx context.Context, itemKey string) error {
-	_, err := s.db.ExecContext(ctx, "DELETE FROM secret_values WHERE item_key=$1", itemKey)
+	_, err := s.database.DB.ExecContext(ctx, "DELETE FROM secret_values WHERE item_key=$1", itemKey)
 	if err != nil {
 		return fmt.Errorf("delete secret value: %w", err)
 	}
@@ -69,7 +69,7 @@ func (s Store) DeleteSecretValue(ctx context.Context, itemKey string) error {
 
 // SecretValueIDs returns the IDs of all rows, in no order.
 func (s Store) SecretValueIDs(ctx context.Context) ([]string, error) {
-	rows, err := s.db.QueryContext(ctx, "SELECT item_key FROM secret_values")
+	rows, err := s.database.DB.QueryContext(ctx, "SELECT item_key FROM secret_values")
 	if err != nil {
 		return nil, fmt.Errorf("list secret values: %w", err)
 	}
