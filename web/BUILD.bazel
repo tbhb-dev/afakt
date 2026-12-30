@@ -2,6 +2,7 @@
 # Copyright Tony Burns
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@afakt_rules_playwright//:defs.bzl", "playwright_js_test")
 load(
     "@afakt_rules_typescript//:defs.bzl",
     "biome_test",
@@ -13,7 +14,7 @@ load(
     "vite_build",
     "vitest_test",
 )
-load("@aspect_rules_js//js:defs.bzl", "js_binary", "js_run_binary", "js_test")
+load("@aspect_rules_js//js:defs.bzl", "js_binary", "js_test")
 load("@design_npm//:defs.bzl", "npm_link_all_packages")
 load("@design_npm//web:vite/package_json.bzl", vite_bin = "bin")
 
@@ -43,26 +44,21 @@ js_binary(
     entry_point = "dev.mjs",
 )
 
-# web-bff-001: the build writes the client's types from the API's contract, and the repository doesn't store them.
-js_run_binary(
-    name = "api_types",
-    srcs = ["//api/server/v1:gen/openapi.json"],
-    outs = ["src/shared/api/schema.d.ts"],
-    args = [
-        "$(rootpath //api/server/v1:gen/openapi.json)",
-        "--output=$(rootpath src/shared/api/schema.d.ts)",
+playwright_js_test(
+    name = "dev_test",
+    size = "medium",
+    data = [
+        ":node_modules",
+        ":repo_files",
     ],
-    tool = "//api/openapi-typescript:generator",
+    entry_point = "dev.browser.mjs",
 )
 
-# The checks that follow an import or a type get the types, so a change of the contract runs them.
+# The workspace link in :node_modules builds //sdk/ts:pkg and its generated types.
 [
     check(
         name = name,
-        srcs = [
-            ":api_types",
-            ":repo_files",
-        ],
+        srcs = [":repo_files"],
         node_modules = [":node_modules"],
         strip_prefix = "web",
     )
@@ -99,9 +95,9 @@ depcruise_rules_test(
     cases = {"testdata/boundaries/" + case: "not-in-allowed" for case in (
         "app routes index pages components api shared inner-file own-index import-of-main new-folder"
     ).split(" ")} | {
-        # Only src/shared/api/ may import the library that talks to the server.
-        "testdata/boundaries/openapi-fetch-" + layer: "not-in-allowed"
-        for layer in "app routes pages components api shared".split(" ")
+        # Only shared/api and a module's api folder may import the SDK.
+        "testdata/boundaries/sdk-" + layer: "not-in-allowed"
+        for layer in "app routes pages components shared".split(" ")
     } | {
         # Every permitted import, beside one that another rule refuses.
         "testdata/boundaries/accepted": "no-test-import",

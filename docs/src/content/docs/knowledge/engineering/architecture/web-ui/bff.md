@@ -45,9 +45,8 @@ The web listener has **a router of its own, with a closed list.** It never passe
 | Path | Answer |
 | --- | --- |
 | `GET /assets/…` | A file of the page. Its name has a hash, so browsers keep it for a year |
-| `GET /api/v1/health` | Which of the server's checks pass |
-| `GET /api/v1/version` | The server's version (new) |
-| `GET /api/v1/llm-profiles` | The list of LLM profiles |
+| `GET /api/v1/system/health` | Which of the server's checks pass |
+| `GET /api/v1/system/version` | The server's version |
 | Any other path below `/api/` or `/assets/` | `404` |
 | `GET` of any other path | The page. For an address that it doesn't know, the app itself shows that nothing is there |
 | Any other method | `405` |
@@ -56,7 +55,7 @@ The web listener has **a router of its own, with a closed list.** It never passe
 - **The web listener reuses the answer of the health route for one second.** Each request would otherwise run every check again, the database included. Without a sign-in, anyone in the private network can send them without a limit.
 - **The listener refuses every route outside this table.** Opening another one needs its own security review, because launches, workloads, and secrets say much more than this list.
 - **The health route checks the server's files and external services,** such as a PostgreSQL database. It leaves out built-in services because they stop with the server.
-- **The list of LLM profiles has the ID and the name of each secret,** and never its value or its account. Requests about secrets themselves stay on the Unix socket, and so does every use of a profile.
+- **The list of LLM profiles comes after sign-in.** It has the ID and the name of each secret, and never its value or its account. Requests about secrets themselves stay on the Unix socket, and so does every use of a profile.
 
 ## Checks of each request
 
