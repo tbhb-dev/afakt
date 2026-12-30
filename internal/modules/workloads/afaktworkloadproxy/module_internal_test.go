@@ -473,35 +473,38 @@ func TestNewRefuses(t *testing.T) {
 	}
 }
 
+func buildWithPrivateTargets(t *testing.T, allow []netip.AddrPort) *Module {
+	t.Helper()
+
+	document, _ := linkKeys(t)
+	document.AllowPrivate = allow
+
+	var sent bytes.Buffer
+
+	err := document.Encode(&sent)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	module, err := New(quiet(&sent))
+	if err != nil || module == nil {
+		t.Fatal(err)
+
+		return new(Module)
+	}
+
+	return module
+}
+
 // The default dialer enforces the egress policy and allows only the handover's private targets.
 func TestDefaultDialerUsesEgressPolicy(t *testing.T) {
 	t.Parallel()
 
 	allowed := netip.MustParseAddrPort("10.0.0.1:443")
-
-	build := func(allow []netip.AddrPort) *Module {
-		t.Helper()
-
-		document, _ := linkKeys(t)
-		document.AllowPrivate = allow
-
-		var sent bytes.Buffer
-		if err := document.Encode(&sent); err != nil {
-			t.Fatal(err)
-		}
-
-		module, err := New(quiet(&sent))
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		return module
-	}
-
 	canceled, cancel := context.WithCancel(t.Context())
 	cancel()
 
-	denied := build(nil)
+	denied := buildWithPrivateTargets(t, nil)
 	for _, host := range []string{"127.0.0.1", "10.0.0.1", "169.254.169.254"} {
 		_, err := denied.outside.Dial(canceled, host, 443)
 		if !errors.Is(err, egress.ErrDenied) {
@@ -509,35 +512,16 @@ func TestDefaultDialerUsesEgressPolicy(t *testing.T) {
 		}
 	}
 
-	withAllowed := build([]netip.AddrPort{allowed})
-	if _, err := withAllowed.outside.Dial(
-		canceled,
-		"10.0.0.2",
-		443,
-	); !errors.Is(
-		err,
-		egress.ErrDenied,
-	) {
-		t.Errorf("unlisted private target: got %v, want egress.ErrDenied", err)
+	withAllowed := buildWithPrivateTargets(t, []netip.AddrPort{allowed})
+	for _, host := range []string{"10.0.0.2", "127.0.0.1"} {
+		_, err := withAllowed.outside.Dial(canceled, host, 443)
+		if !errors.Is(err, egress.ErrDenied) {
+			t.Errorf("unlisted target %s: got %v, want egress.ErrDenied", host, err)
+		}
 	}
 
-	if _, err := withAllowed.outside.Dial(
-		canceled,
-		"127.0.0.1",
-		443,
-	); !errors.Is(
-		err,
-		egress.ErrDenied,
-	) {
-		t.Errorf("loopback target: got %v, want egress.ErrDenied", err)
-	}
-
-	if _, err := withAllowed.outside.Dial(
-		canceled,
-		"10.0.0.1",
-		443,
-	); errors.Is(err, egress.ErrDenied) ||
-		err == nil {
+	_, err := withAllowed.outside.Dial(canceled, "10.0.0.1", 443)
+	if err == nil || errors.Is(err, egress.ErrDenied) {
 		t.Errorf("allowed private target: got %v, want non-policy dial error", err)
 	}
 }

@@ -239,7 +239,7 @@ func (plan boot) finish(room *reception, attached attachment, stopping *halt) fi
 
 		go stopAfterExit(exit.tried, over, output, stopping.stop)
 
-		return supervise(machine, guest, stopping, pingEvery, os.Stderr)
+		return supervise(machine, guest, stopping, os.Stderr)
 	}
 }
 

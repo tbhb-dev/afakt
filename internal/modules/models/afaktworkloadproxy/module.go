@@ -29,7 +29,7 @@ type Deps struct {
 	Log *slog.Logger
 	// WorkloadID names the workload in each model request.
 	WorkloadID string
-	// Profile is the workload's LLM profile, as PROVIDER:NAME.
+	// Profile is the workload's LLM profile, as PROVIDER:NAME, or empty without one.
 	Profile string
 	// Server opens a connection to the server's socket for model requests. Whoever
 	// passes it in checks who listens there.
@@ -53,26 +53,35 @@ func New(deps Deps) (*Module, error) {
 		return nil, errIncomplete
 	}
 
-	profile, err := models.ParseRef(deps.Profile)
-	if err != nil {
-		return nil, fmt.Errorf("read the workload's LLM profile: %w", err)
-	}
+	var (
+		link       llmproxy.Link
+		tokenHosts []string
+		modelHosts []string
+	)
 
-	// agy asks Google for tokens, and the proxy answers in Google's place.
-	var tokenHosts []string
-	if profile.Provider == models.Agy {
-		tokenHosts = []string{egress.AgyOAuthHost}
-	}
+	if deps.Profile != "" {
+		profile, err := models.ParseRef(deps.Profile)
+		if err != nil {
+			return nil, fmt.Errorf("read the workload's LLM profile: %w", err)
+		}
 
-	link := llmlink.New(llmlink.Logged(deps.Log, deps.Server), deps.WorkloadID, deps.Profile,
-		llmlink.Timeout(faults.LogReporter{Log: deps.Log}))
+		// agy asks Google for tokens, and the proxy answers in Google's place.
+		if profile.Provider == models.Agy {
+			tokenHosts = []string{egress.AgyOAuthHost}
+		}
+
+		link = llmlink.New(llmlink.Logged(deps.Log, deps.Server), deps.WorkloadID, deps.Profile,
+			llmlink.Timeout(faults.LogReporter{Log: deps.Log}))
+
+		modelHosts = append([]string{egress.ModelName}, tokenHosts...)
+	}
 
 	proxy, certificate, err := llmproxy.Open(link, deps.Hosts, tokenHosts...)
 	if err != nil {
 		return nil, fmt.Errorf("open the model proxy: %w", err)
 	}
 
-	return &Module{proxy, certificate, append([]string{egress.ModelName}, tokenHosts...)}, nil
+	return &Module{proxy, certificate, modelHosts}, nil
 }
 
 // CertificatePEM returns the certificate of the authority, which the workload has to

@@ -24,10 +24,13 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/proxyproc"
 )
 
-const supervisorFixture = "supervisor-test-parent"
+const (
+	supervisorFixture = "supervisor-test-parent"
+	proxyFixtureName  = "supervisor-proxy"
+)
 
 var (
-	errFixtureArguments = errors.New("the supervisor fixture needs the proxy and the lifetime mode")
+	errFixtureArguments = errors.New("the supervisor fixture needs the lifetime mode")
 	errFixtureSocket    = errors.New("the supervisor fixture needs a guest socket")
 )
 
@@ -91,8 +94,6 @@ func verifyParentDeath(t *testing.T, mode string) {
 		"unused.sock",
 	)
 
-	boot.Receipt.LLMProfile = testProfile // The model proxy needs a profile.
-
 	document, err := describe(*boot)
 	if err != nil {
 		t.Fatal(err)
@@ -105,13 +106,10 @@ func verifyParentDeath(t *testing.T, mode string) {
 		t.Fatal(err)
 	}
 
-	// #nosec G204 -- Launches only the fixture and built proxy.
-	cmd := exec.CommandContext(
-		ctx,
-		fixtureParent(t, fixture.dir),
-		fixture.supervisor.Proxy,
-		mode,
-	)
+	fixtureParent(t, fixture.dir, fixture.supervisor.Proxy)
+
+	cmd := exec.CommandContext(ctx, "./"+supervisorFixture, mode)
+	cmd.Dir = fixture.dir
 	cmd.ExtraFiles = []*os.File{parent}
 	cmd.Stdin, cmd.Stderr = &config, fixture.supervisor.Stderr
 
@@ -209,7 +207,7 @@ func testGuestSocket(ctx context.Context, fixture *world) (*os.File, <-chan stru
 	return parent, machine
 }
 
-func fixtureParent(t *testing.T, dir string) string {
+func fixtureParent(t *testing.T, dir, proxy string) {
 	t.Helper()
 
 	self, err := os.Executable()
@@ -224,11 +222,14 @@ func fixtureParent(t *testing.T, dir string) string {
 		t.Fatal(err)
 	}
 
-	return path
+	err = os.Symlink(proxy, filepath.Join(dir, proxyFixtureName))
+	if err != nil {
+		t.Fatal(err)
+	}
 }
 
 func runFixtureParent() error {
-	if len(os.Args) != 3 {
+	if len(os.Args) != 2 {
 		return errFixtureArguments
 	}
 
@@ -253,11 +254,10 @@ func runFixtureParent() error {
 	defer func() { _ = control.Close() }()
 	defer func() { _ = child.Close() }()
 
-	// #nosec G204 G702 -- Argv names the test's built proxy.
-	cmd := exec.CommandContext(ctx, os.Args[1])
+	cmd := exec.CommandContext(ctx, "./"+proxyFixtureName)
 
 	cmd.Env, cmd.Stderr, cmd.ExtraFiles = []string{}, os.Stdout, []*os.File{socket, child}
-	if os.Args[2] == "with parent-death enabled" {
+	if os.Args[1] == "with parent-death enabled" {
 		proxyproc.KillWithParent(cmd)
 	}
 

@@ -79,8 +79,6 @@ func (plan boot) machine(ctx context.Context) (workloads.Machine, error) {
 // Serve runs in a private workload directory for one worker. If that worker
 // leaves, the life pipe ends the boot. Unexpected ends carry [errEnded] and
 // their reason.
-//
-//coverage:ignore Only a supervisor process runs Serve.
 func Serve(superviseFn Supervise, driver func(dir string) hypervisor.Driver) error {
 	stopping := newHalt()
 
@@ -100,7 +98,6 @@ func Serve(superviseFn Supervise, driver func(dir string) hypervisor.Driver) err
 	return unasked(err, exit)
 }
 
-//coverage:ignore The supervisor process reads stdin and inherits the client pipe.
 func serve(stopping *halt, superviseFn Supervise, driver func(dir string) hypervisor.Driver) error {
 	// Recorded here, so a worker that dies right after the start leaves it behind.
 	err := recordProcess(".", os.Getpid())
@@ -369,14 +366,11 @@ func discardSigned() {
 // supervise ends the VM when someone asks, when the VM has ended by itself, or
 // when the guest closes its end. A silent guest only gets a line in the log. An
 // end that nobody asked for returns [errEnded] with the reason.
-func supervise(
-	machine hypervisor.VM, guest Session, stopping *halt,
-	every time.Duration, log io.Writer,
-) error {
+func supervise(machine hypervisor.VM, guest Session, stopping *halt, log io.Writer) error {
 	watching, unwatch := context.WithCancel(context.WithoutCancel(stopping.forced))
 	defer unwatch()
 
-	go guest.Watch(watching, every, log)
+	go guest.Watch(watching, pingEvery, log)
 
 	exit, ended, why := awaitReason(machine.Exited(), guest, stopping)
 	if why != nil {

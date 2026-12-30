@@ -29,10 +29,7 @@ func (m *Module) Workload() (string, string, func(context.Context) (net.Conn, er
 	socket := m.document.ServerSocket
 
 	return m.document.WorkloadID, m.document.LLMProfile, func(ctx context.Context) (net.Conn, error) {
-		//nolint:forbidigo // The model stream reports link failures to the harness.
-		var dialer net.Dialer
-
-		conn, err := dialer.DialUnix(ctx, "unix", nil, &net.UnixAddr{Name: socket, Net: "unix"})
+		conn, err := sockets.Dial(ctx, socket)
 		if err != nil {
 			return nil, fmt.Errorf("connect to the model link: %w", err)
 		}

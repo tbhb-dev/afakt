@@ -96,6 +96,38 @@ func TestSuperviseNormalUse(t *testing.T) {
 	}
 }
 
+func TestSuperviseWithoutModelProfile(t *testing.T) {
+	t.Parallel()
+
+	ctx, fixture := newWorld(t, realProxy)
+	start := fixture.start(ctx, http.StatusOK)
+	start.Receipt.LLMProfile = ""
+
+	booted, err := fixture.supervisor.Supervise(ctx, start)
+	if err != nil || booted == nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	t.Cleanup(booted.Close)
+
+	create := receive(ctx, t, fixture.guest.created)
+	if create == nil {
+		t.Fatal("the guest did not receive a container")
+
+		return
+	}
+
+	if !slices.Equal(create.Args, start.Receipt.Command) {
+		t.Fatal("the guest did not receive the claimed command")
+	}
+
+	if slices.Contains(create.Names, egress.ModelName) {
+		t.Error("the guest received the model name without a model profile")
+	}
+}
+
 func verifySupervision(t *testing.T, host string, proxy func(*testing.T, string) string) {
 	t.Helper()
 
@@ -332,7 +364,40 @@ func (fixture *world) start(ctx context.Context, status int) vmprovider.Boot {
 	fixture.serveLink(server, status)
 	fixture.serveGuest(ctx, guest)
 
-	create := guestclient.ContainerCreate{
+	return vmprovider.Boot{
+		ID: "wl_1",
+		Claim: workloads.Claim{
+			StartID:     "start-1",
+			WorkerID:    "worker-1",
+			Run:         13,
+			Reservation: 31,
+		},
+		Guest:        guest,
+		Identity:     fixture.host,
+		Create:       containerCreate(),
+		AllowPrivate: nil,
+		Model:        nil,
+		SignedIn:     nil,
+		OnAttach:     nil,
+		Created:      nil,
+		Ran:          nil,
+		Exited:       nil,
+		Receipt: workloads.Receipt{
+			Control:    0,
+			Run:        13,
+			ClaimedAt:  time.Time{},
+			Deadline:   time.Time{},
+			ExpiresAt:  time.Time{},
+			Stopped:    false,
+			Command:    []string{"/bin/sh", "-c", "run the claimed command"},
+			LLMProfile: testProfile,
+		},
+		ServerSocket: server.Addr().String(),
+	}
+}
+
+func containerCreate() guestclient.ContainerCreate {
+	return guestclient.ContainerCreate{
 		Name:   "main",
 		Disk:   "image",
 		Digest: "sha256:" + strings.Repeat("a", 64),
@@ -354,37 +419,6 @@ func (fixture *world) start(ctx context.Context, status int) vmprovider.Boot {
 		Stdin:      false,
 		Tty:        false,
 		WorkingDir: new("/workspace"),
-	}
-
-	return vmprovider.Boot{
-		ID: "wl_1",
-		Claim: workloads.Claim{
-			StartID:     "start-1",
-			WorkerID:    "worker-1",
-			Run:         13,
-			Reservation: 31,
-		},
-		Guest:        guest,
-		Identity:     fixture.host,
-		Create:       create,
-		AllowPrivate: nil,
-		Model:        nil,
-		SignedIn:     nil,
-		OnAttach:     nil,
-		Created:      nil,
-		Ran:          nil,
-		Exited:       nil,
-		Receipt: workloads.Receipt{
-			Control:    0,
-			Run:        13,
-			ClaimedAt:  time.Time{},
-			Deadline:   time.Time{},
-			ExpiresAt:  time.Time{},
-			Stopped:    false,
-			Command:    []string{"/bin/sh", "-c", "run the claimed command"},
-			LLMProfile: testProfile,
-		},
-		ServerSocket: server.Addr().String(),
 	}
 }
 
@@ -547,7 +581,11 @@ type testGuest struct {
 }
 
 func (g *testGuest) Task(context.Context, string, int64) (workloads.GuestTask, error) {
-	return workloads.GuestTask{Process: testProcess{exited: g.exited}, Output: g.output}, nil
+	var process testProcess
+
+	process.exited = g.exited
+
+	return workloads.GuestTask{Process: process, Output: g.output}, nil
 }
 
 func (g *testGuest) Hello(context.Context) error               { return nil }

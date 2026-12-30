@@ -229,14 +229,25 @@ func (s *session) drainOutput(ctx context.Context, taskID, dir string, log io.Wr
 
 	stream, err := s.guest.Output(ctx, taskID, 0)
 	if err != nil {
-		if log != nil && ctx.Err() == nil {
-			_, _ = fmt.Fprintln(log, "open main output:", err)
+		if ctx.Err() == nil {
+			logLine(log, "open main output:", err)
 		}
 
 		return
 	}
 
 	defer func() { _ = stream.Close() }()
+
+	copyMainOutput(ctx, stream, stdout, stderr, log)
+}
+
+func copyMainOutput(
+	ctx context.Context,
+	stream *guestclient.Output,
+	stdout, stderr *outputFile,
+	log io.Writer,
+) {
+	const mebibyte = 1 << 20
 
 	var (
 		writeErr error
@@ -250,21 +261,15 @@ func (s *session) drainOutput(ctx context.Context, taskID, dir string, log io.Wr
 		}
 
 		if stdout.cut || stderr.cut {
-			logLine(log, "main output is incomplete: cut at", keptOutput>>20, "MiB")
+			logLine(log, "main output is incomplete: cut at", keptOutput/mebibyte, "MiB")
 		}
 	}()
 
 read:
 	for {
 		event, nextErr := stream.Next()
-		if errors.Is(nextErr, io.EOF) {
-			break
-		}
-
 		if nextErr != nil {
-			if log != nil && ctx.Err() == nil {
-				_, _ = fmt.Fprintln(log, "read main output:", nextErr)
-			}
+			logOutputReadError(ctx, log, nextErr)
 
 			break
 		}
@@ -283,6 +288,12 @@ read:
 
 	if writeErr != nil && log != nil {
 		_, _ = fmt.Fprintln(log, "write main output:", writeErr)
+	}
+}
+
+func logOutputReadError(ctx context.Context, log io.Writer, err error) {
+	if ctx.Err() == nil && !errors.Is(err, io.EOF) {
+		logLine(log, "read main output:", err)
 	}
 }
 
@@ -373,8 +384,6 @@ func controlError(err error) error {
 
 func workloadErrorCode(kind workloads.GuestErrorKind) guestv1.ErrorCode {
 	switch kind {
-	case workloads.GuestInternal:
-		return guestv1.ErrorCodeInternal
 	case workloads.GuestInvalid:
 		return guestv1.ErrorCodeInvalidParams
 	case workloads.GuestNotFound:
@@ -391,9 +400,10 @@ func workloadErrorCode(kind workloads.GuestErrorKind) guestv1.ErrorCode {
 		return guestv1.ErrorCodeUnavailable
 	case workloads.GuestCanceled:
 		return guestv1.ErrorCodeCancelled
-	default:
-		return guestv1.ErrorCodeInternal
+	case workloads.GuestInternal:
 	}
+
+	return guestv1.ErrorCodeInternal
 }
 
 func controlCode(status int) guestv1.ErrorCode {

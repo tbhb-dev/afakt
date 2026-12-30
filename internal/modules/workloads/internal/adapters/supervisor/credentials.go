@@ -106,7 +106,6 @@ func decodeCredentialResponse(answer *http.Response) ([]handover.Credential, err
 
 //nolint:forbidigo // One Unix socket request with explicit lifecycle limits.
 func credentialsTransport(socket string) *http.Transport {
-	//nolint:forbidigo // One Unix socket request with a bounded answer.
 	transport := new(http.Transport)
 	transport.Protocols = new(http.Protocols)
 	transport.Protocols.SetUnencryptedHTTP2(true)
@@ -114,10 +113,7 @@ func credentialsTransport(socket string) *http.Transport {
 	transport.DisableCompression = true
 
 	transport.DialContext = func(ctx context.Context, _, _ string) (net.Conn, error) {
-		//nolint:forbidigo // The supervisor returns link failure to the worker.
-		var dialer net.Dialer
-
-		conn, err := dialer.DialUnix(ctx, "unix", nil, &net.UnixAddr{Name: socket, Net: "unix"})
+		conn, err := sockets.Dial(ctx, socket)
 		if err != nil {
 			return nil, fmt.Errorf("connect to link.sock: %w", err)
 		}
@@ -164,16 +160,14 @@ func takeCredentials(data []byte) ([]handover.Credential, error) {
 	credentials := make([]handover.Credential, 0, len(answer.Credentials))
 
 	for index, entry := range answer.Credentials {
-		nameLength := utf8.RuneCountInString(entry.Name)
-		if nameLength == 0 || nameLength > maxName {
+		if !credentialLength(entry.Name, maxName) {
 			return nil, fmt.Errorf(
 				"credential entry %d has an invalid name: %w", index+1, errCredentialAnswer,
 			)
 		}
 
 		kindLength := utf8.RuneCountInString(entry.Kind)
-		tokenLength := utf8.RuneCountInString(string(entry.Token))
-		if kindLength > maxKind || tokenLength == 0 || tokenLength > maxToken {
+		if kindLength > maxKind || !credentialLength(string(entry.Token), maxToken) {
 			return nil, fmt.Errorf(
 				"credential entry %d has an invalid token or kind: %w",
 				index+1, errCredentialAnswer,
@@ -195,4 +189,10 @@ func takeCredentials(data []byte) ([]handover.Credential, error) {
 	}
 
 	return credentials, nil
+}
+
+func credentialLength(value string, maxLength int) bool {
+	length := utf8.RuneCountInString(value)
+
+	return length > 0 && length <= maxLength
 }

@@ -263,7 +263,12 @@ func TestPrivateFailure(t *testing.T) {
 func checkReports(t *testing.T, logs, basic string) {
 	t.Helper()
 
-	for _, fault := range []faults.FailureMode{workloadfaults.ImageRegistryUnreachable(), workloadfaults.ImageDownloadSlow()} {
+	expected := []faults.FailureMode{
+		workloadfaults.ImageRegistryUnreachable(),
+		workloadfaults.ImageDownloadSlow(),
+	}
+
+	for _, fault := range expected {
 		if !strings.Contains(logs, "fault="+fault.String()) {
 			t.Errorf("no report of %s: %s", fault, logs)
 		}

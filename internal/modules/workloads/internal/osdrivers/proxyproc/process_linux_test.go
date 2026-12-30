@@ -39,13 +39,7 @@ func TestKillWithParent(t *testing.T) {
 	defer func() { _ = reader.Close() }()
 	defer func() { _ = writer.Close() }()
 
-	self, err := os.Executable()
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	// #nosec G204 -- The subprocess is this compiled test.
-	parent := exec.CommandContext(ctx, self, "-test.run=^TestKillWithParent$")
+	parent := exec.CommandContext(ctx, "/proc/self/exe", "-test.run=^TestKillWithParent$")
 	parent.Env, parent.Stdin = []string{fixture + "=parent"}, reader
 
 	output, err := parent.StdoutPipe()

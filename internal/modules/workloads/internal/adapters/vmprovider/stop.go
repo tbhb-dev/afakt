@@ -22,6 +22,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/bootfiles"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/control"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/process"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
 )
 
 // graceOp stops a workload from the server. A byte with the grace period in
@@ -310,7 +311,6 @@ func (handle *guest) ready(ctx context.Context, limit time.Duration) error {
 	}
 }
 
-//nolint:forbidigo // A local socket. ctx ends the dial and control.Call, and ask has a limit. The first write has none.
 func (handle *guest) connect(ctx context.Context, operation byte) (net.Conn, error) {
 	if len(handle.key) != control.KeySize {
 		return nil, workloads.ErrStopped
@@ -324,7 +324,7 @@ func (handle *guest) connect(ctx context.Context, operation byte) (net.Conn, err
 
 	path := cmp.Or(handle.socket, filepath.Join(handle.dir, "control"))
 
-	conn, err := new(net.Dialer).DialContext(ctx, unixNet, path)
+	conn, err := sockets.Dial(ctx, path)
 	if err != nil {
 		// Only a free owner lock, which closes done, means gone. A live
 		// supervisor that doesn't listen is silent.

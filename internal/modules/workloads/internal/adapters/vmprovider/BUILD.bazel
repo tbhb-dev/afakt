@@ -68,8 +68,8 @@ go_test(
     name = "vmprovider_test",
     srcs = [
         "disks_test.go",
-        "images_test.go",
-        "managed_test.go",
+        "images_internal_test.go",
+        "managed_internal_test.go",
         "supervise_test.go",
     ],
     args = [

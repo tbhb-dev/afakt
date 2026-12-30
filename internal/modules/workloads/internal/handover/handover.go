@@ -130,9 +130,7 @@ func Decode(from io.Reader) (Document, error) {
 			})
 	}
 
-	if got.WorkloadID == "" || got.ServerSocket == "" || len(got.HostCertificate) == 0 ||
-		len(got.HostKey) == 0 ||
-		len(got.GuestCertificate) == 0 {
+	if !got.complete() {
 		return Document{}, fmt.Errorf(
 			"%w: the workload, the server's socket or a key",
 			errIncomplete,
@@ -140,6 +138,11 @@ func Decode(from io.Reader) (Document, error) {
 	}
 
 	return made, nil
+}
+
+func (w wire) complete() bool {
+	return w.WorkloadID != "" && w.ServerSocket != "" &&
+		len(w.HostCertificate) != 0 && len(w.HostKey) != 0 && len(w.GuestCertificate) != 0
 }
 
 // Ready is the one line that the proxy writes on standard output when it's ready.
