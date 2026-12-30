@@ -209,7 +209,7 @@ linters:
             - "!$test"
             - "!**/internal/{modules,platform}/**/*test/**"
             - "!**/internal/modules/*/internal/{activities,adapters,cli,commands,guest,mcp,osdrivers,wiring,workflows}/**"
-            - "!**/internal/modules/*/{af,afakt,afaktdev,afaktguest,afaktguestinit,afaktlaunch}/**"
+            - "!**/internal/modules/*/{af,afakt,afaktdev,afaktentrypoint,afaktguest,afaktguestinit}/**"
             - "!**/internal/modules/*/{afaktrelease,afaktserver,afaktup,afaktwatchdog,afaktworker,afaktworkload,afaktworkloadproxy}/**"
             - "!**/internal/modules/*/config{,_*}.go"
             # Packages for one job that use a library.
@@ -218,6 +218,7 @@ linters:
             - "!**/internal/modules/faults/**"
             - "!**/internal/modules/forge/internal/prsize/**"
             - "!**/internal/modules/github/internal/webhook/**"
+            - "!**/internal/modules/workloads/internal/entrypoint/**"
             - "!**/internal/platform/{activities,cli,cliprompt,config,database,dropwriter,events,health}/**"
             - "!**/internal/platform/{httpserver,lintpackages,osdrivers,problemdetails,registryhttp}/**"
             - "!**/internal/platform/retry/**"
@@ -229,7 +230,7 @@ linters:
           files:
             - "**/internal/{modules,platform,httpapi,guestclient}/**.go"
             - "**/sdk/**.go"
-            - "**/cmd/{*-next,afakt-dev,afakt-release}/**.go"
+            - "**/cmd/{*-next,afakt-dev,afakt-entrypoint,afakt-release}/**.go"
             - "!**/internal/platform/database/**"
           deny:
             - pkg: github.com/jackc/pgx
@@ -362,26 +363,26 @@ linters:
       - path-except: "^internal/(cmd|cmdutil)/|^internal/modules/[^/]+/internal/(cli|commands)/|\
           ^internal/modules/afaktdev/internal/(genapi|genfaults|scanvulns)/|\
           ^internal/modules/afaktdistrib/internal/adapters/notices/|\
-          ^internal/platform/(cli|dropwriter|testutil/cli)/|^cmd/([^/]+-next|afakt-dev|afakt-release)/"
+          ^internal/platform/(cli|dropwriter|testutil/cli)/|^cmd/([^/]+-next|afakt-dev|afakt-entrypoint|afakt-release)/"
         linters: [forbidigo]
         text: "factory's streams"
       # A new program's main.go passes its streams on, and exits, and cli.Current reads
       # them for it.
       - path: "^internal/platform/cli/process\\.go$|\
           ^internal/(cmd|cmdutil)/.*_test\\.go$|\
-          ^(internal/(modules|platform)|cmd/([^/]+-next|afakt-dev|afakt-release))/.*_test\\.go$|\
-          ^cmd/([^/]+-next|afakt-dev|afakt-release)/main(_linux)?\\.go$"
+          ^(internal/(modules|platform)|cmd/([^/]+-next|afakt-dev|afakt-entrypoint|afakt-release))/.*_test\\.go$|\
+          ^cmd/([^/]+-next|afakt-dev|afakt-entrypoint|afakt-release)/main(_linux)?\\.go$"
         linters: [forbidigo]
         text: "factory's streams"
       # Only a command's entry package reads these, and passes them on.
       - path-except: "^internal/cmd/|^internal/modules/[^/]+/internal/(cli|commands)/|\
           ^internal/modules/afaktdev/internal/(genapi|genfaults|scanvulns)/|\
           ^internal/modules/afaktdistrib/internal/adapters/notices/|\
-          ^internal/platform/(cli|dropwriter)/|^cmd/([^/]+-next|afakt-dev|afakt-release)/"
+          ^internal/platform/(cli|dropwriter)/|^cmd/([^/]+-next|afakt-dev|afakt-entrypoint|afakt-release)/"
         linters: [forbidigo]
         text: "Take it from the command's factory"
       - path: "(_test\\.go$|^internal/cmd/(af/af|afakt/afakt|afaktup/afaktup)/[^/]+\\.go$|\
-          ^cmd/(af|afakt|afaktup)-next/|^cmd/([^/]+-next|afakt-dev|afakt-release)/main(_linux)?\\.go$|\
+          ^cmd/(af|afakt|afaktup)-next/|^cmd/([^/]+-next|afakt-dev|afakt-entrypoint|afakt-release)/main(_linux)?\\.go$|\
           ^internal/platform/cli/process\\.go$)"
         linters: [forbidigo]
         text: "Take it from the command's factory"
@@ -557,5 +558,9 @@ linters:
         text: "^import '(unsafe)' is not allowed from list 'crypto building blocks'"
       # Reason: calls Linux Landlock syscalls with struct pointers
       - path: '(^|/)internal/modules/workloads/internal/guest/launch/[^/]+\.go$'
+        linters: [depguard]
+        text: "^import '(unsafe)' is not allowed from list 'crypto building blocks'"
+      # Reason: calls Linux Landlock syscalls with struct pointers
+      - path: '(^|/)internal/modules/workloads/internal/entrypoint/[^/]+\.go$'
         linters: [depguard]
         text: "^import '(unsafe)' is not allowed from list 'crypto building blocks'"
