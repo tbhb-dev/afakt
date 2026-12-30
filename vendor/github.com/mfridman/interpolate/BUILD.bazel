@@ -1,0 +1,15 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "interpolate",
+    srcs = [
+        "doc.go",
+        "env.go",
+        "expression.go",
+        "interpolate.go",
+        "parser.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/mfridman/interpolate",
+    importpath = "github.com/mfridman/interpolate",
+    visibility = ["//visibility:public"],
+)

@@ -1,0 +1,14 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "store",
+    srcs = [
+        "mysql.go",
+        "postgres.go",
+        "store.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/pressly/goose/v3/lock/internal/store",
+    importpath = "github.com/pressly/goose/v3/lock/internal/store",
+    visibility = ["//vendor/github.com/pressly/goose/v3/lock:__subpackages__"],
+    deps = ["//vendor/go.uber.org/multierr"],
+)

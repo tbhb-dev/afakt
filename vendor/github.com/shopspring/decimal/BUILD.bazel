@@ -5,8 +5,8 @@ vendored_library(
     srcs = [
         "const.go",
         "decimal.go",
-        "decimal-go.go",
-        "rounding.go",
+        "encoding.go",
+        "math.go",
     ],
     importmap = "go.tbhb.dev/afakt/vendor/github.com/shopspring/decimal",
     importpath = "github.com/shopspring/decimal",
