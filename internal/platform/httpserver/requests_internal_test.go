@@ -85,8 +85,6 @@ func TestDrainRace(t *testing.T) {
 	}
 }
 
-const endEvent = "end"
-
 // Uncounted requests overlap until the whole sequence ends. Only counted ones should keep
 // admission open once the program starts to drain.
 func TestUncountedAdmission(t *testing.T) {
