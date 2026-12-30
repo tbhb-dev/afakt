@@ -5,13 +5,16 @@ package afaktworkloadproxy
 
 import (
 	"bytes"
+	"cmp"
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"net/netip"
 	"slices"
 	"strings"
@@ -77,7 +80,7 @@ func TestOnlyGitHubGetsTheToken(t *testing.T) {
 	}
 
 	// Another Host never goes on, with the token or without it.
-	for _, host := range []string{"elsewhere.test", "api.github.com.elsewhere.test", "api.github.com:80"} {
+	for _, host := range []string{elsewhere, "api.github.com.elsewhere.test", "api.github.com:80"} {
 		status, _ = around.answered(client, &said, "https://api.github.com/user", host)
 		if status != http.StatusMisdirectedRequest {
 			t.Errorf("Host %s: got %d", host, status)
@@ -89,6 +92,116 @@ func TestOnlyGitHubGetsTheToken(t *testing.T) {
 	}
 
 	around.unsaid(said.String())
+}
+
+const (
+	elsewhere = "elsewhere.test"
+	ownHeader = "token the-program's-own" // What a program of the world sends.
+)
+
+// otherSites puts a site behind every name and port that isn't GitHub's API, and returns what the site got. The
+// programs trust its certificates, so that their own sessions with it work.
+func (w *world) otherSites(names []string) *asked {
+	w.t.Helper()
+
+	seen := new(asked)
+	site := httptest.NewUnstartedServer(
+		http.HandlerFunc(func(_ http.ResponseWriter, request *http.Request) { seen.note(request) }),
+	)
+	site.TLS = serverConfig(w.ca.server(w.t, names[0]), tls.VersionTLS13)
+	site.TLS.Certificates = nil
+	site.TLS.GetCertificate = func(hello *tls.ClientHelloInfo) (*tls.Certificate, error) {
+		return new(w.ca.server(w.t, hello.ServerName)), nil
+	}
+	site.StartTLS()
+	w.t.Cleanup(site.Close)
+
+	address := site.Listener.Addr().String()
+
+	w.outside.others = map[string]string{github + ":8443": address}
+	for _, name := range names {
+		w.outside.others[name+":443"] = address
+	}
+
+	return seen
+}
+
+// Safety: the proxy adds the token to no request for another host, whatever name the program connects to and whatever
+// its request says in Host. Each name here leads to a site that could get it.
+func TestNoOtherHostGetsTheToken(t *testing.T) {
+	t.Parallel()
+
+	around := start(t, nil)
+	names := []string{"github.com", "uploads.github.com", github + "." + elsewhere, elsewhere}
+	other := around.otherSites(names)
+	hosts := []string{"", github, github + ":443", "github.com", elsewhere}
+	client := around.client()
+
+	var said strings.Builder
+
+	// The other sites get only the program's own header, also when its request says that it's for GitHub's API.
+	for _, name := range names {
+		for _, host := range hosts {
+			around.answered(client, &said, "https://"+name+"/user", host)
+		}
+	}
+
+	around.answered(client, &said, "https://"+github+":8443/user", github)
+
+	requests, headers := other.all()
+	if len(requests) != len(names)*len(hosts)+1 {
+		t.Errorf("the other sites got %d requests", len(requests))
+	}
+
+	for _, header := range headers {
+		if !slices.Equal(header.Values("Authorization"), []string{ownHeader}) {
+			t.Errorf("another site got %q", header.Values("Authorization"))
+		}
+	}
+
+	if got, _ := around.github.all(); len(got) != 0 {
+		t.Errorf("GitHub got %q for another name", got)
+	}
+
+	sent := around.askGitHub(client, &said, hosts)
+
+	if got, _ := around.github.all(); len(got) != sent {
+		t.Errorf("GitHub got %d requests, want %d", len(got), sent)
+	}
+
+	if after, _ := other.all(); len(after) != len(requests) {
+		t.Errorf("a request for GitHub's name reached another site: %q", after)
+	}
+
+	around.unsaid(said.String())
+}
+
+// askGitHub connects to each spelling of GitHub's API with each Host. Only a request for that name may go on. It
+// returns how many those were.
+func (w *world) askGitHub(client *http.Client, said *strings.Builder, hosts []string) int {
+	w.t.Helper()
+
+	sent := 0
+
+	for _, name := range []string{github, "API.GitHub.com", github + "."} {
+		for _, host := range hosts {
+			status, _ := w.answered(client, said, "https://"+name+"/user", host)
+
+			// Without a Host of its own, a request has the name as the program spelled it.
+			asks := strings.TrimSuffix(strings.ToLower(cmp.Or(host, name)), ":443")
+			want := http.StatusMisdirectedRequest
+
+			if asks == github {
+				want, sent = http.StatusOK, sent+1
+			}
+
+			if status != want {
+				w.t.Errorf("name %s, Host %q: got %d, want %d", name, host, status, want)
+			}
+		}
+	}
+
+	return sent
 }
 
 // What fails at the site passes back to the program, and a redirect too, which nothing follows. Safety: the token is in

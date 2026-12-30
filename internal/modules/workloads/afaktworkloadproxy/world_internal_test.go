@@ -470,9 +470,10 @@ func (e *endpoint) model(writer http.ResponseWriter, request *http.Request) {
 	_, _ = io.Copy(writer, answer.Body)
 }
 
-// outside is the dialer to the world: the stand-in for GitHub, and one site that echoes.
+// outside is the dialer to the world: the stand-in for GitHub, one site that echoes, and whatever a test adds.
 type outside struct {
 	github, echo string
+	others       map[string]string // the address of each more "name:port"
 
 	mutex  sync.Mutex
 	dialed []string
@@ -490,6 +491,10 @@ func (o *outside) Dial(ctx context.Context, name string, port uint16) (interface
 	o.mutex.Unlock()
 
 	address := map[string]string{github + ":443": o.github, "echo.test:7": o.echo}[target]
+	if address == "" {
+		address = o.others[target]
+	}
+
 	if address == "" {
 		return nil, errNoSite
 	}
@@ -804,7 +809,7 @@ func (w *world) get(client *http.Client, url, host string) (int, http.Header, st
 	}
 
 	request.Host = host
-	request.Header.Set("Authorization", "token the-program's-own")
+	request.Header.Set("Authorization", ownHeader)
 
 	response, err := client.Do(request)
 	if err != nil || response == nil {

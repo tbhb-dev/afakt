@@ -45,7 +45,7 @@ const (
 	answerLimit = time.Second            // A supervisor accepts a stop within this.
 	termLimit   = 500 * time.Millisecond // Then SIGTERM gets this long.
 	// An accepted shutdown has this long to report: the save, then power-off.
-	resultLimit   = SaveLimit + stopLimit
+	resultLimit   = SaveLimit + powerLimit + stopLimit
 	processRecord = "process" // The supervisor's ID and start time.
 	savedResult   = 's'
 	unixNet       = "unix"
