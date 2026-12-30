@@ -20,10 +20,18 @@ go_library(
     srcs = [
         "doc.go",
         "gen.go",
+        "handler.go",
+        "workloads.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/httpapi/workloads",
     visibility = ["//:__subpackages__"],
     deps = [
+        "//api",
+        "//internal/httpapi/apiwire",
+        "//internal/modules/workloads",
+        "//internal/platform/idbytes",
+        "//internal/platform/problemdetails",
+        "//internal/platform/typeid",
         "//sdk/go/workloads",
         "//vendor/github.com/oapi-codegen/runtime",
     ],

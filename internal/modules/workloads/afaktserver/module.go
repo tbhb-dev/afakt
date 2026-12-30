@@ -1,0 +1,140 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+// Package afaktserver is what afakt-server gets from the module of workloads: what the
+// handlers of the workloads and worker APIs call, and the tables of workloads.
+//
+// The server registers the worker's routes on link.sock and those of workloads on the
+// API socket, with a [Module] in the Deps of each handler.
+package afaktserver
+
+import (
+	"context"
+	"errors"
+	"io/fs"
+	"log/slog"
+	"sync"
+	"time"
+
+	"go.tbhb.dev/afakt/internal/modules/secrets"
+	contentnats "go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/nats"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/secretgrants"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/app"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/store"
+	"go.tbhb.dev/afakt/internal/platform/database"
+	"go.tbhb.dev/afakt/internal/platform/events/nats"
+)
+
+var errIncomplete = errors.New(
+	"workloads needs a database and its ID, the grants of secrets, a content store, " +
+		"the server's project and version, and a log",
+)
+
+// ContentStore is the object store that holds the bytes of output.
+type ContentStore = app.ContentStore
+
+// Deps is what the module needs from the server.
+type Deps struct {
+	DB *database.Handle // bound to this module
+	// DeploymentID names the database, apart from any other. The database's own
+	// DeploymentID method is one.
+	DeploymentID func(context.Context) (string, error)
+	// Secrets gives out the tokens of workloads' credentials.
+	Secrets secrets.WorkloadGrants
+	// Content holds the bytes of the output of starts.
+	Content ContentStore
+	// Project is the ID of the server's project.
+	Project string
+	// Version is the server's.
+	Version string
+	Log     *slog.Logger
+}
+
+// Module is the module of workloads in the server.
+type Module struct {
+	deps    app.Deps
+	claims  app.Claims
+	reports *app.ReportService
+	records app.WorkloadReader
+	content *app.ContentService
+	project string
+	log     *slog.Logger
+	// stopped closes when [Module.Run] ends, and stop closes it.
+	stopped chan struct{}
+	stop    func()
+}
+
+type deployments func(context.Context) (string, error)
+
+func (d deployments) DeploymentID(ctx context.Context) (string, error) { return d(ctx) }
+
+// New returns the module. The server makes the tables of [Migrations] before it calls
+// the module.
+func New(server Deps) (*Module, error) {
+	if server.DB == nil || server.DeploymentID == nil || server.Secrets == nil ||
+		server.Content == nil || server.Project == "" || server.Version == "" || server.Log == nil {
+		return nil, errIncomplete
+	}
+
+	var deps app.Deps
+
+	deps.Store = store.New(server.DB, deployments(server.DeploymentID))
+	deps.CredentialTokens = secretgrants.New(server.Secrets)
+	deps.Content = server.Content
+
+	stopped := make(chan struct{})
+
+	return &Module{
+		deps:    deps,
+		claims:  app.NewClaims(deps),
+		reports: app.NewReportService(deps, server.Version),
+		records: app.NewWorkloadReader(deps),
+		content: app.NewContentService(deps, server.Project, time.Now),
+		project: server.Project,
+		log:     server.Log,
+		stopped: stopped,
+		stop:    sync.OnceFunc(func() { close(stopped) }),
+	}, nil
+}
+
+// NewWithContent opens the server's output store and builds the module. A bucket
+// setup failure is logged because store operations reopen the bucket on demand.
+func NewWithContent(ctx context.Context, bus nats.Bus, server Deps) (*Module, error) {
+	content, openErr := contentnats.Open(ctx, bus)
+	server.Content = content
+
+	module, err := New(server)
+	// ast-grep-ignore: fault-handling-002 -- The store reopens the bucket on each operation.
+	if err == nil && openErr != nil {
+		server.Log.WarnContext(
+			ctx,
+			"workload output store unavailable at startup",
+			"error",
+			openErr,
+		)
+	}
+
+	return module, err
+}
+
+// Migrations returns the files that make the module's tables.
+func Migrations() fs.FS { return store.Migrations() }
+
+// Claims is what the handler of the workload API calls.
+func (m *Module) Claims() app.Claims { return m.claims }
+
+// Reports takes the reports of workers, and creates and stops the workloads that
+// they run.
+func (m *Module) Reports() *app.ReportService { return m.reports }
+
+// Run takes back reservations of silent workers until ctx ends. It then ends the
+// wait of every open report.
+func (m *Module) Run(ctx context.Context) error {
+	watched := app.Watch(ctx, m.log, m.deps)
+	defer watched()
+
+	<-ctx.Done()
+	m.stop()
+
+	return nil
+}

@@ -46,6 +46,10 @@ func Optional(value string) sql.NullString {
 	return sql.NullString{String: value, Valid: value != ""}
 }
 
+// Postgres says that the database is PostgreSQL, and not SQLite, for what a method here
+// can't hide.
+func (h *Handle) Postgres() bool { return h.db.driver.Postgres }
+
 // Now is the database's clock, as SQL.
 func (h *Handle) Now() string {
 	if h.db.driver.Postgres {

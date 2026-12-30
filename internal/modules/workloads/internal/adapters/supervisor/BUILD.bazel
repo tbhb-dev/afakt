@@ -1,0 +1,58 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "supervisor",
+    srcs = [
+        "credentials.go",
+        "environment.go",
+        "proxy.go",
+        "session.go",
+        "supervisor.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/supervisor",
+    visibility = ["//internal/modules/workloads:__subpackages__"],
+    deps = [
+        "//api/guest/v1",
+        "//internal/guestclient",
+        "//internal/modules/models",
+        "//internal/modules/workloads",
+        "//internal/modules/workloads/internal/adapters/control",
+        "//internal/modules/workloads/internal/adapters/vmprovider",
+        "//internal/modules/workloads/internal/handover",
+        "//internal/modules/workloads/internal/osdrivers/proxyproc",
+        "//internal/platform/egress",
+        "//internal/platform/osdrivers/sockets",
+        "//sdk/go/workload",
+    ],
+)
+
+go_test(
+    name = "supervisor_test",
+    srcs = [
+        "credentials_internal_test.go",
+        "lifetime_internal_test.go",
+        "output_internal_test.go",
+        "supervisor_internal_test.go",
+    ],
+    data = ["//cmd/afakt-workload-proxy-next"] + glob(["testdata/fuzz/**"]),
+    embed = [":supervisor"],
+    env = {"AFAKT_PROXY_TEST_BINARY": "$(rootpath //cmd/afakt-workload-proxy-next)"},
+    deps = [
+        "//api/guest/v1",
+        "//internal/guestclient",
+        "//internal/httpapi/guest",
+        "//internal/modules/models/afaktworkloadproxy",
+        "//internal/modules/workloads",
+        "//internal/modules/workloads/afaktworkloadproxy",
+        "//internal/modules/workloads/internal/adapters/vmprovider",
+        "//internal/modules/workloads/internal/handover",
+        "//internal/modules/workloads/internal/osdrivers/proxyproc",
+        "//internal/platform/egress",
+    ],
+)

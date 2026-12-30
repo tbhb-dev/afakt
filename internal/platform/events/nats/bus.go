@@ -72,18 +72,23 @@ func (b Bus) Stop() {
 }
 
 // Connect uses the embedded broker when no external URL is supplied. Only that broker
-// uses folder, as Start does.
-func Connect(address, credsFile, folder string) (Bus, error) {
+// uses folder, as Start does. Only the connection to an external one takes options.
+//
+// Once connected to an external broker, the client never gives up on it. By itself it
+// closes for good after 60 attempts to reconnect, or once the broker has refused its
+// credentials twice in the same way.
+func Connect(address, credsFile, folder string, options ...nats.Option) (Bus, error) {
 	if address == "" {
 		return Start(folder)
 	}
 
-	var opts []nats.Option
 	if credsFile != "" {
-		opts = append(opts, nats.UserCredentials(credsFile))
+		options = append(options, nats.UserCredentials(credsFile))
 	}
 
-	conn, err := nats.Connect(address, opts...)
+	options = append(options, nats.MaxReconnects(-1), nats.IgnoreAuthErrorAbort())
+
+	conn, err := nats.Connect(address, options...)
 	if err != nil {
 		return Bus{}, errConnect
 	}

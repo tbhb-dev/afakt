@@ -4,16 +4,58 @@
 # gazelle:ignore
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@aspect_rules_js//js:defs.bzl", "js_run_binary")
+load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
 load("@rules_go//go:def.bzl", "go_library")
 load("//api:defs.bzl", "api_types")
 
 # The generate target writes these here, and git ignores them.
 repo_files(exclude = [
     "gen/**",
+    "openapi.yaml",
+    "server-openapi.yaml",
     "types.gen.go",
 ])
 
 api_types()
+
+# The guest's HTTP API, from index.yaml, paths/ and schemas/.
+js_run_binary(
+    name = "openapi",
+    srcs = glob([
+        "paths/*.yaml",
+        "schemas/*.yaml",
+    ]) + ["index.yaml"],
+    outs = ["openapi.yaml"],
+    args = [
+        "bundle",
+        "api/guest/v1/index.yaml",
+        "-o",
+        "api/guest/v1/openapi.yaml",
+    ],
+    env = {
+        "REDOCLY_SUPPRESS_NOTIFICATIONS": "true",
+        "REDOCLY_TELEMETRY": "off",
+    },
+    tool = "//api:redocly",
+    visibility = ["//:__subpackages__"],
+)
+
+# Keep the HTTP bindings in the server and resolve schema types in the client.
+genrule(
+    name = "server_openapi",
+    srcs = [":openapi"],
+    outs = ["server-openapi.yaml"],
+    cmd = "sed 's|#/components/schemas/|openapi.yaml#/components/schemas/|g' $< > $@",
+    visibility = ["//internal/httpapi/guest:__pkg__"],
+)
+
+write_source_files(
+    name = "generate_openapi",
+    diff_test = False,
+    files = {"openapi.yaml": ":openapi"},
+    visibility = ["//api:__pkg__"],
+)
 
 go_library(
     name = "v1",

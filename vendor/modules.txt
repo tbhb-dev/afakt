@@ -1712,7 +1712,7 @@ github.com/nexus-rpc/nexus-proto-annotations/go/nexusannotations/v1
 # github.com/nexus-rpc/sdk-go v0.6.0
 ## explicit; go 1.23
 github.com/nexus-rpc/sdk-go/nexus
-# github.com/oapi-codegen/runtime v1.10.0
+# github.com/oapi-codegen/runtime v1.11.0
 ## explicit; go 1.26.0
 github.com/oapi-codegen/runtime
 github.com/oapi-codegen/runtime/internal/jsoncodec

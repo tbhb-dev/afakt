@@ -299,7 +299,70 @@ components:
   # RFC 0018's API, for every group
   sdk: {in: [sdk/go, sdk/go/*]}
   httpapi: {in: internal/httpapi/*}
+  api_schema: {in: api}
+  guest_client: {in: internal/guestclient}
+  httpapi_modules:
+    in:
+      - internal/modules/audit
+      - internal/modules/models
+      - internal/modules/models/afaktserver
+      - internal/modules/secrets
+      - internal/modules/secrets/afaktserver
+      - internal/modules/workloads
+  httpapi_platform:
+    in:
+      - internal/platform/apiroute
+      - internal/platform/bytesize
+      - internal/platform/database/sqlite
+      - internal/platform/httpserver
+      - internal/platform/idbytes
+      - internal/platform/ownership
+      - internal/platform/problemdetails
+      - internal/platform/safego
+      - internal/platform/testutil/apitest
+      - internal/platform/testutil/sqlitetest
+      - internal/platform/typeid
   api_integration: {in: test/integration/api}
+  cmd_guest_init_next: {in: cmd/afakt-guest-init-next}
+  cmd_guest_next: {in: cmd/afakt-guest-next}
+  cmd_server_next: {in: cmd/afakt-server-next}
+  cmd_worker_next: {in: cmd/afakt-worker-next}
+  cmd_workload_next: {in: cmd/afakt-workload-next}
+  cmd_workload_proxy_next: {in: cmd/afakt-workload-proxy-next}
+  workload_next_test: {in: test/e2e/afakt-workload-next}
+  guest_init_next: {in: internal/modules/workloads/afaktguestinit}
+  guest_next: {in: internal/modules/workloads/afaktguest}
+  worker_next: {in: internal/modules/workloads/afaktworker}
+  workload_next: {in: internal/modules/workloads/afaktworkload}
+  models_proxy_next: {in: internal/modules/models/afaktworkloadproxy}
+  workload_proxy_next: {in: internal/modules/workloads/afaktworkloadproxy}
+  next_cli: {in: internal/platform/cli}
+  next_service:
+    in:
+      - internal/platform/cli/service
+      - internal/platform/config
+      - internal/platform/health
+      - internal/platform/osdrivers/signals
+      - internal/platform/osdrivers/sockets
+      - internal/platform/privatefolder
+      - internal/platform/telemetry
+  server_next_parts:
+    in:
+      - internal/modules/audit/afaktserver
+      - internal/modules/projects
+      - internal/modules/projects/afaktserver
+      - internal/modules/secrets/actions
+      - internal/modules/workloads/afaktserver
+      - internal/platform/database
+      - internal/platform/database/databasetest
+      - internal/platform/egress
+      - internal/platform/events
+      - internal/platform/events/nats
+      - internal/platform/events/relay
+      - internal/platform/history
+      - internal/platform/temporalserver
+      - internal/platform/temporalworker
+  worker_next_files: {in: [internal/platform/atomicfile, internal/platform/osdrivers/files]}
   # composition roots
   boot_agent: {in: internal/bootstrap/agent}
   boot_kb: {in: internal/bootstrap/kb}
@@ -768,8 +831,23 @@ deps:
   cmd_launch: {mayDependOn: [guest_launch]}
   apigen_command: {mayDependOn: [apigen, apigen_command], canUse: [gotools]}
   sdk: {mayDependOn: [sdk], canUse: [oapi_runtime]}
-  httpapi: {mayDependOn: [sdk], canUse: [oapi_runtime]}
+  httpapi:
+    mayDependOn: [httpapi, sdk, api_schema, guest_client, httpapi_modules, httpapi_platform]
+    canUse: [jsonschema_go, oapi_runtime, rapid, yaml]
   api_integration: {mayDependOn: [sdk, httpapi, api_secrets_data]}
+  guest_client: {canUse: [oapi_runtime, rapid]}
+  cmd_guest_init_next: {mayDependOn: [guest_init_next]}
+  cmd_guest_next: {mayDependOn: [guest_next]}
+  cmd_server_next:
+    mayDependOn: [httpapi, httpapi_modules, httpapi_platform, models_proxy_next, next_cli, next_service,
+                  sdk, server_next_parts]
+    canUse: [cobra, temporal_client, temporal_sdk]
+  cmd_worker_next:
+    mayDependOn: [httpapi_platform, next_cli, next_service, sdk, worker_next, worker_next_files]
+    canUse: [cobra]
+  cmd_workload_next: {mayDependOn: [next_cli, workload_next], canUse: [cobra]}
+  cmd_workload_proxy_next: {mayDependOn: [models_proxy_next, next_cli, workload_proxy_next]}
+  workload_next_test: {mayDependOn: [workload_next_test]}
   cmd_apigen: {mayDependOn: [apigen_command]}
   faultgen: {mayDependOn: [faultgen], canUse: [yaml]}
   cmd_faultgen: {mayDependOn: [faultgen]}

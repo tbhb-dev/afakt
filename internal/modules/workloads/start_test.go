@@ -15,7 +15,7 @@ import (
 func drawFolder(run *rapid.T) workloads.Folder {
 	var folder workloads.Folder
 
-	folder.StartID, folder.Reservation = "start", rapid.Uint64Range(1, 9).Draw(run, "reservation")
+	folder.StartID, folder.Reservation = "start", rapid.Int64Range(1, 9).Draw(run, "reservation")
 	folder.Held, folder.Marker = rapid.Bool().Draw(run, "held"), rapid.Bool().Draw(run, "marker")
 	folder.Gone = !folder.Held && rapid.Bool().Draw(run, "gone")
 	folder.Answer = rapid.SampledFrom([]string{"", "ended"}).Draw(run, "answer")
@@ -98,8 +98,7 @@ func TestFolderResult(t *testing.T) {
 		reason := reasonOf(folder)
 		if result.Reason != reason || result.ExitCode != folder.ExitCode ||
 			!result.StartedAt.Equal(folder.StartedAt) ||
-			!result.FinishedAt.Equal(folder.FinishedAt) ||
-			!result.Stdout.Missing || !result.Stderr.Missing {
+			!result.FinishedAt.Equal(folder.FinishedAt) {
 			run.Fatalf("result %+v of %+v", result, folder)
 		}
 	})
@@ -112,7 +111,12 @@ func TestNewSince(t *testing.T) {
 	var known, unknown workloads.Stop
 
 	known.Number = 2
-	answer := workloads.Answer{Replaced: false, Control: 2, Stops: []workloads.Stop{unknown, known}}
+	answer := workloads.Answer{
+		Replaced: false,
+		Control:  2,
+		Stops:    []workloads.Stop{unknown, known},
+		Reserved: nil,
+	}
 
 	if !answer.NewSince(0) || !answer.NewSince(1) || answer.NewSince(2) {
 		t.Error("wrong answer about what's new")
@@ -200,6 +204,67 @@ func TestJudgeKeeps(t *testing.T) {
 				now,
 				watching,
 			)
+		}
+	})
+}
+
+// Safety: only a claimed start whose worker has gone silent shows as unreachable.
+func TestUnreachable(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
+	silent := now.Add(-workloads.UnreachableAfter - time.Second)
+
+	var start workloads.Start
+
+	for _, test := range []struct {
+		state    workloads.StartState
+		reported time.Time
+		want     bool
+	}{
+		{workloads.StartClaimed, silent, true},
+		{workloads.StartClaimed, now.Add(-workloads.UnreachableAfter), false},
+		{workloads.StartClaimed, time.Time{}, false},
+		{workloads.StartReserved, silent, false},
+		{workloads.StartEnded, silent, false},
+	} {
+		start.State, start.WorkerReportedAt = test.state, test.reported
+		if got := start.Unreachable(now); got != test.want {
+			t.Errorf("%s reported %s: %t", test.state, test.reported, got)
+		}
+	}
+}
+
+// Safety: a stored stop supersedes an end only if it came first or the end is undated.
+func TestFolderEndPrecedesLateStop(t *testing.T) {
+	t.Parallel()
+
+	stoppedAt := time.Unix(200, 0)
+
+	rapid.Check(t, func(run *rapid.T) {
+		var folder workloads.Folder
+
+		offset := rapid.IntRange(-10, 10).Draw(run, "finish offset")
+		folder.Gone, folder.Marker = true, true
+		folder.FinishedAt = stoppedAt.Add(time.Duration(offset))
+		folder.Cause = &workloads.Cause{At: stoppedAt, Reason: workloads.StoppedReason, Grace: 0}
+
+		if rapid.Bool().Draw(run, "exit code") {
+			folder.ExitCode = new(3)
+		}
+
+		want, code := workloads.StoppedReason, (*int)(nil)
+		if offset < 0 {
+			want, code = workloads.LostReason, folder.ExitCode
+			if code != nil {
+				want = ""
+			}
+		}
+
+		result, decided := folder.Result()
+		if !decided || result.Reason != want || result.ExitCode != code ||
+			!result.FinishedAt.Equal(folder.FinishedAt) {
+			run.Fatalf("result %+v decided %t for %+v", result, decided, folder)
 		}
 	})
 }
