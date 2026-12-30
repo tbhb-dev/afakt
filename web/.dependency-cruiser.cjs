@@ -33,9 +33,9 @@ module.exports = {
     ),
     layer('modules/([^/]+)/pages/', ['modules/$1/(pages|components|api)/', SHARED, PUBLIC], SCREEN, OWN),
     layer('modules/([^/]+)/components/', ['modules/$1/(components|api)/', SHARED, PUBLIC], SCREEN, OWN),
-    layer('modules/([^/]+)/api/', ['modules/$1/api/', 'shared/api/'], ['@tanstack/react-query']),
+    layer('modules/([^/]+)/api/', ['modules/$1/api/', 'shared/api/'], ['@tanstack/react-query', '@afakt/sdk']),
     layer(SHARED, [SHARED]),
-    layer('shared/api/', [], ['openapi-fetch']),
+    layer('shared/api/', [], ['@afakt/sdk', 'openapi-fetch']),
     // A test also gets the test runner, and renders on the server.
     layer(`(app/|${SHARED}|modules/[^/]+/).*\\.test\\.tsx?$`, [], ['vitest', 'react-dom']),
   ],
