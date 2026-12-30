@@ -17,7 +17,7 @@ x-afakt-verification:
   issue:
     method: test
     level: part
-    shows: Somebody opens an issue on the forge. The work item in afakt links to it and shows the account that wrote it.
+    shows: A work item comes from an issue on the forge. It links to the issue and shows the account that wrote it.
   deleted:
     method: test
     level: part
