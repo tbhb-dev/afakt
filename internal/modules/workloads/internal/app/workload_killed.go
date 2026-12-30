@@ -18,7 +18,7 @@ const (
 var errMemory = errors.New("if nobody killed the command, the workload may have run out of memory")
 
 // whyKilled checks whether the workload's main process ended, after a command with
-// [workload.KilledStatus]. The exit record can arrive after that status, so give it a
+// [domain.KilledStatus]. The exit record can arrive after that status, so give it a
 // moment to appear.
 func whyKilled(
 	ctx context.Context, local Local, faults Faults, workloadID string, otherwise error,
