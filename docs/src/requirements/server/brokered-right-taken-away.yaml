@@ -1,0 +1,25 @@
+---
+type: Requirement
+tags:
+  - credentials
+  - secrets
+x-afakt-id: 01mb28bb9fe74rpvptqzgkvcxr
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: "somebody deletes a secret, or takes away the right to use it"
+  system: server
+  shall: "end the running requests of each workload that use it, and add it to no later request"
+x-afakt-reason: "A clone can run for a long time, and a person who takes a right away expects it to end at once."
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/0009-credential-brokering/index.md"
+    - "../../needs/stop-anything.yaml"
+x-afakt-verification:
+  running:
+    method: test
+    level: part
+    shows: "A person deletes a secret during a long clone. The clone breaks off."
+  later:
+    method: test
+    level: whole
+    shows: "After the delete, the site doesn't receive the credential for a request that matches the entry."
