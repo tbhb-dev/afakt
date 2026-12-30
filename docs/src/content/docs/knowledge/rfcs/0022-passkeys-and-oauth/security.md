@@ -32,13 +32,18 @@ afakt's threat model [relies on](../../engineering/security/assumptions/trusted-
 - The proxy [removes `Authorization`](../../engineering/architecture/agents/identity.md#attribution-of-a-request) from what a guest sends to afakt.
 - The [internal names](../../engineering/architecture/workloads/network-egress.md#internal-names) for guests have none of the endpoints for signing in.
 
-A person can still type `afakt auth login` in a workload's terminal and approve it. The page then shows which computer asks, and it's the person's own decision.
+**Nobody signs in from a workload,** because a person's sign-ins [stay out of it](../../../../../requirements/no-credentials.yaml):
+
+- **The command refuses.** `afakt auth login` stops when it finds [`/.afakt`](../../engineering/architecture/workloads/container-filesystem.md), the read-only folder that afakt mounts in each container of a workload. That prevents a mistake, and doesn't stop a hostile program.
+- **The network refuses.** A workload can't connect to [the server's own addresses](../../engineering/architecture/workloads/network-egress.md#built-in-deny-list). Whoever creates the workload can open one with `--allow-private`, but only a private IPv4 address that isn't the host's own. A workload could use an ingress gateway with a public address, so the gateway [doesn't offer the web UI there](../../engineering/architecture/web-ui/bff.md#workloads).
+
+**What's left is a workload for which a person opened that address.** A hostile program in it can start a device code of its own and hope for a yes. The page then [shows which computer asks](oauth.md#approval-from-another-device), and the person says no.
 
 ## Threats
 
 | Threat | Answer | What's left |
 | --- | --- | --- |
-| Somebody talks the operator into approving a stranger's device code | [Typing the code](oauth.md#approval-from-another-device), the asking computer on the page, 5 minutes, and a passkey. The stranger also has to be in the private network | The operator can still say yes. The web UI lists the sign-in, and one click ends it |
+| Somebody talks the operator into approving a stranger's device code | [Typing the code](oauth.md#approval-from-another-device), the asking computer on the page, 5 minutes, and a passkey. The stranger also has to be in the private network, or in a workload for which a person opened the address | The operator can still say yes. The web UI lists the sign-in, and one click ends it |
 | Somebody finds an enrollment code in a browser's history or in old output of a terminal | It works once, for 10 minutes, and [only with a yes in the terminal](enrolling.md#the-number) | They can use up the code, and the operator runs the command again |
 | Somebody steals an access token | It ends after an hour, and can't approve anything or add a passkey | That hour, with everything else that the person may do in the API |
 | Somebody steals a refresh token | Each one works once. When the thief and the command have both used it, the sign-in ends | The time until the command's next renewal. Tokens don't belong to a device yet |
@@ -46,7 +51,7 @@ A person can still type `afakt auth login` in a workload's terminal and approve 
 | A page from a workload, opened through a forwarded port, uses the session | It's at another name, and the cookie of a real HTTPS name doesn't go there. The server also [refuses its requests](../../engineering/architecture/web-ui/bff.md#checks-of-each-request) | Nothing known |
 | A page like that requests a passkey | The browser refuses a name that isn't the page's own. On another port of the same name, the server refuses the address in the answer | Nothing known |
 | A page on the internet sends a request | `Host`, `Origin`, `Sec-Fetch-Site`, and the key of the session | Nothing known |
-| A hostile workload connects to the web UI, where a person allowed it | Without a session, it gets the health, the version, and the sign-in page | It can start sign-ins until it meets the limit |
+| A hostile workload connects to the web UI, where a person allowed it | Without a session, it gets the health, the version, and the sign-in page. The person says no to a device code from there, because nobody signs in from a workload | It can start sign-ins and device codes until it meets the limit, and hope for a yes |
 | Somebody guesses a code or a token | 128 bits or more. The short device code needs a session, and five wrong ones make it wait | Nothing known |
 | Somebody floods the sign-in | A limit for each address and one for all open challenges. Existing sessions don't count against either | Nobody new can sign in during that time |
 

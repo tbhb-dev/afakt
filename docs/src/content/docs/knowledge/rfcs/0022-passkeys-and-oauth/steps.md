@@ -84,7 +84,7 @@ These change with the step that they belong to.
 | [RFC-0018](../0018-module-layout/index.md) | The module `users`, the group `auth`, and the [open routes](../0018-module-layout/wiring.md#who-can-call) |
 | [Audited actions](../../engineering/architecture/audit/actions.md#sign-ins) | The [new actions](security.md#audit-records) |
 | [Access to secrets](../../engineering/architecture/secrets/access.md#reaching-the-server) | What a signed-in person may do over the network |
-| [Secret store](../../engineering/architecture/secrets/stores.md) | The key for tokens, and the adapters that the command shares |
+| [Secret store](../../engineering/architecture/secrets/stores.md) | The key for tokens, and the adapter for the Keychain, which the command shares |
 | [Web UI used by others](../../engineering/security/threats/web-ui-used-by-others.md) | A new rating. Phished device codes and stolen tokens get threats of their own |
 | [The server on Kubernetes](../0004-server-on-kubernetes/chart.md) | The second address, and the command in the pod |
 | [Command standard](../../../../../rules/engineering/go/cli.yaml#go-cli-007) | The nouns `admin`, `auth`, `passkey`, and `session`, and the verbs `login`, `logout`, and `status` |

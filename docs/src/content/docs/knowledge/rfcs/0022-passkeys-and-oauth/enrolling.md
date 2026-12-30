@@ -22,7 +22,7 @@ A user is a row in the table `users`. It has an ID such as `user_01mb3z0a…`, a
 
 **The first version has one user, the operator, who has every right.** The server refuses a second one. That way, nobody has to design roles before there's anybody to give them to. Passkeys, sessions, and sign-ins of the command each point to a user from the start.
 
-**The server saves the account together with its first passkey.** If the person cancels, or the connection breaks, it has neither.
+**The server saves the account together with its first passkey.** If the person cancels, or the connection breaks before the yes in the terminal, it has neither.
 
 ## The path
 
@@ -40,6 +40,8 @@ After 10 minutes, the code ends. Only one can be open at a time, and a second ru
 ### The number
 
 It has four digits. Beside it, the terminal shows the browser with its system, and its [network address](security.md#network-addresses) where the server knows it. **If somebody else opened the address first, their page has the number and yours doesn't.** You then answer no, and the server drops that passkey.
+
+**The yes counts only for the passkey that the number belongs to.** If the browser makes another one meanwhile, the server drops the first. The terminal then shows a new number and asks again. If the connection breaks after the yes, the server may have saved the passkey or not. Look at `afakt admin passkey list` before you run `create` again.
 
 That matters because the code leaves traces. In a trial, a page removed the code from its address before anything else ran, and Chromium 160 and Firefox 162 [still had it in their history files](trials.md#the-code-in-the-browsers-history). A terminal that keeps its output has it too. For that reason, an old code has to be useless: it works once within 10 minutes, and only together with the terminal.
 
@@ -98,7 +100,7 @@ A passkey belongs to one host name, the [relying party ID](https://www.w3.org/TR
 
 A later step brings the sign-in there, with `afakt.localhost` as the relying party ID. It keeps the [second name](../../engineering/architecture/web-ui/auth.md#a-fixed-name-and-an-old-page), and the server accepts answers only from that full address. An old service worker at the first name could still request a passkey, but its answer would have the wrong address.
 
-Until then, a server without an HTTPS name has no sign-in. Its web UI shows the health and the version, as today.
+Until then, a server without an HTTPS name has no sign-in. Its web UI shows only the health and the version, as [required](../../../../../requirements/server/web-server-state.yaml).
 
 ## Lost devices and deleting
 
@@ -111,6 +113,7 @@ $ afakt admin passkey delete passkey_01mb3z4k2mfgh7s9d1p5x8b3ce
 ```
 
 - **`delete` also ends what the passkey opened:** its sessions in the web UI, and each sign-in of the command that somebody approved with it. That happens in one transaction, with the audit record. A stolen phone loses its access with one command.
+- **An approved device code that nobody has traded for tokens yet ends too,** and so does an authorization code. Signing in, approving, and giving out tokens each check in their own transaction that the passkey still exists. A `delete` at the same moment waits for that transaction and then ends its result, or it comes first and the check fails.
 - **After losing the only device,** whoever can run commands as the server's account creates a new passkey. Recovery codes would be a second way in, so afakt doesn't have them.
 - **The last passkey can go too,** after a question in the terminal. `--yes` answers it. The account stays, and `create` gives it a new passkey.
 - **1Password or the phone still shows a deleted passkey.** It no longer works, and the person removes it there.

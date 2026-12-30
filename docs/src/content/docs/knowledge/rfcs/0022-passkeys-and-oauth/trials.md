@@ -69,7 +69,10 @@ Both ran with one public client and the scope `api`, without `openid`, and with 
 | Another host, or another path | Refused | Refused |
 | A wrong secret for Proof Key for Code Exchange (PKCE) | Refused | Refused |
 | A device code after its end | Refused by both the page and the token endpoint | Not tried, because the library doesn't have an option for less than 5 minutes |
-| Metadata of RFC 8414 | Not in the library | Yes, and the OpenID metadata too |
+| A request for an authorization code without PKCE, or with `plain` | Refused with the library's part for PKCE. Without that part, a request without PKCE got a code | Not tried |
+| Metadata of RFC 8414 | Yes with the authorization code. With only the device code, it returns an error, because `response_types_supported` is empty | Yes, and the OpenID metadata too |
+
+The checks of a request without PKCE and of the metadata called the first library directly, without a client.
 
 Stores in memory say little about simultaneous requests, and that check has to run again with afakt's database.
 
@@ -81,9 +84,10 @@ Stores in memory say little about simultaneous requests, and that check has to r
 | --- | --- | --- |
 | The whole path, in `test/e2e` | The built server and command, in all three browsers | `afakt admin passkey create` runs in a terminal that the test controls. In the browser, Playwright's device enrolls. The test compares the number and answers yes, and then signs out and in |
 | The browser's own checks, in `test/e2e` | Chromium, with the DevTools protocol | The relying party ID is right for the page's name. A device without verification doesn't get in |
-| The commands, in `test/e2e` | The same server | `afakt auth login` waits, and the test approves its code in the web UI. After `delete`, the command's next request fails |
-| Refusals, in `internal/modules/users` | Go, with `virtualwebauthn` | A wrong address, no verification, an old or used challenge, a counter that goes backward, a deleted passkey |
-| Codes and tokens, in `internal/modules/users` | Go, against each of the two databases | Simultaneous requests with one code, a used refresh token, each limit of time with a clock that the test sets |
+| The commands, in `test/e2e` | The same server | `afakt auth login` waits, and the test approves its code in the web UI. After `delete`, the command's next request fails. In a workload, `afakt auth login` refuses |
+| Refusals, in `internal/modules/users` | Go, with `virtualwebauthn` | A wrong address, no verification, an old or used challenge, a counter that goes backward, a deleted passkey, and a yes for a number that a newer passkey replaced |
+| Codes and tokens, in `internal/modules/users` | Go, against each of the two databases | Simultaneous requests with one code, a used refresh token, a passkey deleted between the approval and the tokens, each limit of time with a clock that the test sets |
+| The [rules that afakt adds](oauth.md#checks-in-the-library-and-in-afakt), in `internal/modules/users` | Go, with requests to afakt's own endpoints | After five wrong codes, the session waits. Device codes over the limit fail. The server refuses a request without PKCE or with `plain`. Without a session, `/oauth/authorize` never redirects, also not with an error. Both pages have the web UI's headers, and no answer lets another site read it. The metadata has the fields of its step, and no others |
 | All other tests of the web UI | One browser | Start from the saved session of the first test |
 
 - **A test that signs in enrolls its own passkey.** If it shared a copy with another test, both would send the same counter, and the server would refuse the later one.

@@ -19,7 +19,7 @@ sidebar: {label: Overview, order: 0}
 
 ## Summary
 
-People can't sign in to afakt today. The web UI shows the server's health and version, and everything else needs the Unix socket on the server's own machine.
+People can't sign in to afakt today. The web UI is an empty frame: a header with the name `afakt`, and a navigation without entries. Its address answers no request to the API. Everything else needs the Unix socket on the server's own machine.
 
 1. **People sign in with a passkey.** That replaces the planned sign-in with GitHub.
 2. **Each passkey starts on the server's machine.** `afakt admin passkey create` prints an address with a code. A page there enrolls a passkey, which the person then confirms in the terminal.
@@ -91,4 +91,4 @@ The operator has read these and hasn't ruled on them. This RFC checked each one:
 | 2 | May [your own computer](enrolling.md#names-of-the-server) wait? Until its step, the web UI at `afakt.localhost` shows only the server's health and version | Yes. The standard allows a page without HTTPS at `localhost`, and doesn't mention names below it. A trial in Safari is still missing |
 | 3 | Before a new passkey counts, should you compare a [number from the page](enrolling.md#the-number) in the terminal? It's one more step in your command | Yes. Browsers keep the address with the code in their history, also when the page removes it at once. With the number, a stranger who finds the code can't enroll anything |
 | 4 | How often do you want to sign in again? | The web UI after 12 hours without use, and after 7 days at the latest. The `afakt` command after 30 days without use, and after 90 days at the latest |
-| 5 | May the API for programs have [an address of its own](oauth.md#two-addresses), such as a second name or port? | Yes. The web UI's address refuses every API request that doesn't come from its own page, and one address for both would weaken that rule. You still only type the web UI's address |
+| 5 | May the API for programs have [an address of its own](oauth.md#two-addresses), such as a second name or port? | Yes. The web UI's address refuses every API request that doesn't come from its own page, and one address for both would weaken that rule. It costs one more port in the ingress, or a second name with a certificate. You still only type the web UI's address |
