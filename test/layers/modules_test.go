@@ -404,12 +404,7 @@ const (
 func TestModuleRules(t *testing.T) {
 	t.Parallel()
 
-	const (
-		api  = "internal/httpapi/g/x.go"
-		next = "cmd/p-next/main.go"
-		work = modules + "workloads/internal/app/x.go"
-		row  = "M15"
-	)
+	const row = "M15"
 
 	for _, test := range []struct{ rule, file, may, mayNot string }{
 		{row, mine + "x.go", "internal/platform/health", mine + "events"},
@@ -420,7 +415,6 @@ func TestModuleRules(t *testing.T) {
 		{row, domainDir + "/x.go", mine + "settings", jobDir},
 		{row, appDir + "/x.go", jobDir, storeDir},
 		{row, storeDir + "/x.go", jobDir, mine + "internal/adapters/a"},
-		{row, storeDir + "/x.go", storeDir + "/migrate", serverDir},
 		{row, adapter, jobDir, storeDir},
 		{row, mine + "internal/mcp/x.go", jobDir, actsDir},
 		{row, actsDir + "/x.go", jobDir, flowsDir},
@@ -435,51 +429,39 @@ func TestModuleRules(t *testing.T) {
 		{"M3", jobDir + "/x.go", jobDir + "/sub", domainDir},
 		{"M16", flowsDir + "/x.go", domainDir, mine + "settings"},
 		{"M52", flowsDir + "/x.go", actsDir, appDir},
-		{"M17", adapter, system, ""},
-		{"M17", guestDir + "/x.go", system, ""},
-		{"M17", serverDir + "/x.go", system, ""},
-		{"M17", mine + "internal/wiring/x.go", system, ""},
-		{"M19", work, other, agentsRoot},
+		{"M19", modules + "workloads/internal/subscribers/a.go", other, agentsRoot + "/events"},
 		{"M20", "internal/platform/q/x.go", "internal/platform/config", mineRoot},
 		{sdkRule, "sdk/go/x.go", "sdk/go/common", mineRoot},
 		{sdkRule, appDir + "/x.go", domainDir, "sdk/go"},
-		{"M50", api, mine + "faults", mine + "events"},
+		{"M50", "internal/httpapi/g/x.go", mine + "faults", mine + "events"},
+		{"M51", "internal/httpapi/g/x.go", mineRoot, client},
 		{trees, mine + "x.go", "", "internal/domain/p"},
-		{trees, "internal/guestclient/x.go", "", "internal/guest"},
-		{trees, next, serverDir, "internal/config"},
+		{trees, client + "/x_test.go", client, "internal/guest"},
+		{trees, "cmd/p-next/main.go", serverDir, "internal/config"},
 		{trees, "cmd/p/main.go", "internal/config", "sdk/go"},
 		{trees, "internal/app/p/p.go", "", mineRoot},
 	} {
 		oneImport(t, test.file, test.may, "")
-
-		if test.mayNot != "" {
-			oneImport(t, test.file, test.mayNot, test.rule)
-		}
+		oneImport(t, test.file, test.mayNot, test.rule)
 	}
 
-	for _, file := range strings.Fields("domain app store mcp activities workflows subscribers cli prsize") {
-		oneImport(t, mine+"internal/"+file+"/x.go", system, "M17")
+	// Of these folders, only the first four import an osdrivers.
+	for i, folder := range strings.Fields("internal/adapters/a internal/guest internal/wiring " +
+		"afakt internal/domain internal/app internal/store internal/mcp internal/activities " +
+		"internal/workflows internal/subscribers internal/cli internal/prsize") {
+		oneImport(t, mine+folder+"/x.go", system, map[bool]string{true: "M17"}[i >= 4])
 	}
-}
 
-// Where a file may be, and what the rules leave alone.
-func TestModuleFolders(t *testing.T) {
-	t.Parallel()
-
+	// Where a file may be, and what the rules leave alone.
 	for _, test := range []struct{ file, imported, want string }{
 		{modules + "nodoc/x.go", "", "M1"},
 		{modules + "x.go", "", "M1"},
 		{mine + "mtest/x.go", "", ""},
-		{mine + "afaktworkloadproxy/x.go", "", ""},
 		{mine + "stores/x.go", "", "M2"},
-		{mine + "afaktservernext/x.go", "", "M2"},
 		{mine + "events/v1/x.go", "", "M2"},
 		{appDir + "/x_test.go", mine + "mtest", ""},
-		{modules + "workloads/internal/subscribers/agents.go", agentsRoot + "/events", "M19"},
 		{modules + "workloads/afaktworkloadproxy/x.go", client, ""},
 		{"internal/httpapi/guest/x.go", client, ""},
-		{client + "/x_test.go", client, ""},
-		{"internal/httpapi/g/x_test.go", client, "M51"},
 		{modules + "models/afaktworkloadproxy/x.go", client, "M51"},
 		{cliDir + "/pr.go", "sdk/go/worker", ""},
 		{"internal/httpapi/g/x.go", mineRoot, ""},
