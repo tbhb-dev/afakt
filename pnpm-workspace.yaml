@@ -1,4 +1,5 @@
 packages:
+  - api/openapi-typescript
   - design
   - design/agent-use
   - design/packages/tokens

@@ -13,7 +13,7 @@ load(
     "vite_build",
     "vitest_test",
 )
-load("@aspect_rules_js//js:defs.bzl", "js_binary", "js_test")
+load("@aspect_rules_js//js:defs.bzl", "js_binary", "js_run_binary", "js_test")
 load("@design_npm//:defs.bzl", "npm_link_all_packages")
 load("@design_npm//web:vite/package_json.bzl", vite_bin = "bin")
 
@@ -40,10 +40,26 @@ js_binary(
     entry_point = "dev.mjs",
 )
 
+# web-bff-001: the build writes the client's types from the API's contract, and the repository doesn't store them.
+js_run_binary(
+    name = "api_types",
+    srcs = ["//api/server/v1:gen/openapi.json"],
+    outs = ["src/api/schema.d.ts"],
+    args = [
+        "$(rootpath //api/server/v1:gen/openapi.json)",
+        "--output=$(rootpath src/api/schema.d.ts)",
+    ],
+    tool = "//api/openapi-typescript:generator",
+)
+
+# The checks that follow an import or a type get the types, so a change of the contract runs them.
 [
     check(
         name = name,
-        srcs = [":repo_files"],
+        srcs = [
+            ":api_types",
+            ":repo_files",
+        ],
         node_modules = [":node_modules"],
         strip_prefix = "web",
     )
@@ -78,6 +94,10 @@ depcruise_rules_test(
     name = "boundaries_rules_test",
     srcs = ["tsconfig.json"],
     cases = {"testdata/boundaries/" + case: "not-in-allowed" for case in "api data data-test features import-of-main main new-folder routes".split(" ")} | {
+        # Only src/api/ may import the library that talks to the server.
+        "testdata/boundaries/openapi-fetch-" + layer: "not-in-allowed"
+        for layer in "data features main routes".split(" ")
+    } | {
         "testdata/boundaries/cycle": "no-cycle",
         "testdata/boundaries/test-import": "no-test-import",
     },
