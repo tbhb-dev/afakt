@@ -68,8 +68,13 @@ type resolver struct {
 	relative bool
 }
 
-func (r resolver) HostConfigFiles(folders.Lookup) ([]string, error) { return r.files, r.err }
-func (r resolver) AllowRelativeAssets() bool                        { return r.relative }
+func (r resolver) HostConfigFiles(
+	folders.Lookup,
+	string,
+) ([]string, error) {
+	return r.files, r.err
+}
+func (r resolver) AllowRelativeAssets() bool { return r.relative }
 
 func (resolver) Resolve(
 	_ folders.Lookup, assets folders.Assets, _ bool,

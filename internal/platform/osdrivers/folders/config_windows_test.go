@@ -27,8 +27,8 @@ func TestHostConfigFiles(t *testing.T) {
 
 	system, systemErr := windows.KnownFolderPath(windows.FOLDERID_ProgramData, 0)
 	user, userErr := windows.KnownFolderPath(windows.FOLDERID_RoamingAppData, 0)
-	want := []string{
-		filepath.Join(system, "afakt", "config.toml"), filepath.Join(user, "afakt", "config.toml"),
+	if err := errors.Join(systemErr, userErr); err != nil {
+		t.Fatal(err)
 	}
 
 	t.Setenv(programData, t.TempDir())
@@ -37,10 +37,18 @@ func TestHostConfigFiles(t *testing.T) {
 		t.Setenv(key, t.TempDir())
 	}
 
-	got, err := driver.HostConfigFiles(os.LookupEnv)
-
-	err = errors.Join(systemErr, userErr, err)
-	if err != nil || !slices.Equal(got, want) {
-		t.Errorf("got %q, %v, want %q", got, err, want)
+	for _, family := range []string{"afakt", "afakt-next"} {
+		want := []string{
+			filepath.Join(
+				system,
+				family,
+				"config.toml",
+			),
+			filepath.Join(user, family, "config.toml"),
+		}
+		got, err := driver.HostConfigFiles(os.LookupEnv, family)
+		if err != nil || !slices.Equal(got, want) {
+			t.Errorf("%s: got %q, %v, want %q", family, got, err, want)
+		}
 	}
 }
