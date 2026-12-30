@@ -356,7 +356,7 @@ func TestFailureDuringSave(t *testing.T) {
 	api, err := newAPI(cfg, files)
 	requireOK(t, err)
 
-	go func() { done <- runServer(ctx, log, cfg, secret.Bytes{}, creator, gateway, files, api, nil) }()
+	go func() { done <- runServer(ctx, log, cfg, new(secrets.WebhookKey), creator, gateway, files, api, nil) }()
 
 	// The server looks for a program behind its path once link.sock is open.
 	_, err = taken.Accept()
@@ -970,7 +970,7 @@ func TestStopDuringReport(t *testing.T) {
 
 	go func() {
 		creator := secrets.NewCreator(nil, nil, nil, nil)
-		done <- runServer(ctx, log, cfg, secret.Bytes{}, creator, nil, files, api, reports)
+		done <- runServer(ctx, log, cfg, new(secrets.WebhookKey), creator, nil, files, api, reports)
 	}()
 
 	select {

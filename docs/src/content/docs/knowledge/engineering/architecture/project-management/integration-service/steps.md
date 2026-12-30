@@ -34,7 +34,7 @@ Each one also adds the fault pages for its code, and points the alarms to them.
 
 **Steps 1 to 5 record every pull request of the afakt repository,** before any workflow handles one. That use comes first.
 
-The receiver reads its secret from a file at first. Only a test value belongs there. A later pull request replaces that setting with a `github-webhook-secret` from the store, on top of the secret types of [RFC-0010](../../../../rfcs/0010-secret-types/index.md). That pull request comes before the first real delivery, so no server ever takes an event from GitHub with a secret in a file, and it also comes before [the way in from the internet](../../github-webhooks/index.md#the-way-in-from-the-internet) opens.
+The receiver reads its secret from the store, as a [`github-webhook-secret`](../../secrets/types.md#types) (built), so no server ever takes an event from GitHub with a secret in a file. That came before the first real delivery and before [the way in from the internet](../../github-webhooks/index.md#the-way-in-from-the-internet).
 
 Pull requests 1, 2, and 7 don't need the model's tables, which lets 1 and 2 start right away. The first build through afakt needs 7, which waits only for 1 and the `github-app` type. Each one is small enough for one review.
 

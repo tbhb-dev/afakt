@@ -39,7 +39,7 @@ type Config struct {
 
 	Version string
 
-	PostgresPasswordFile, NATSCredsFile, WebhookSecretFile string
+	PostgresPasswordFile, NATSCredsFile string
 }
 
 var _ error = (*fs.PathError)(nil)
@@ -64,9 +64,8 @@ func defaults(defaultPort uint16) Config {
 		Folders:         paths,
 		TemporalAddress: "", TemporalNamespace: "", PostgresURL: "", NATSURL: "",
 		PostgresDirectURL: "", PostgresPasswordFile: "",
-		NATSCredsFile:     "",
-		WebhookSecretFile: "",
-		Version:           "",
+		NATSCredsFile: "",
+		Version:       "",
 
 		Port:       defaultPort,
 		Source:     "default",
@@ -169,7 +168,6 @@ func (c *Config) load(
 
 	c.PostgresPasswordFile, _ = lookup("AFAKT_POSTGRES_PASSWORD_FILE")
 	c.NATSCredsFile, _ = lookup("AFAKT_NATS_CREDENTIALS_FILE")
-	c.WebhookSecretFile, _ = lookup("AFAKT_WEBHOOKS_GITHUB_SECRET_FILE")
 
 	if name, ok := changed["name"]; ok {
 		invalid = c.loadWorkerName(invalid, name)

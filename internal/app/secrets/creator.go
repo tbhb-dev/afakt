@@ -57,6 +57,7 @@ type Creator struct {
 	stopped   chan struct{}
 	saving    sync.WaitGroup
 	renewals  map[string]*renewal
+	webhook   *WebhookKey // Nil on a server without the webhook's listener.
 }
 
 // Refusal says why a server can create no secrets, or returns nil. postgres says that its
@@ -87,6 +88,10 @@ func NewCreator(
 
 	return &creator
 }
+
+// Feed has Create read key again after each new secret of the webhook receiver. Call it
+// before the first Create.
+func (c *Creator) Feed(key *WebhookKey) { c.webhook = key }
 
 // Prepare says whether Create could store a secret like record, and stores nothing. It
 // returns the absolute path of the program for the person's sign-in, or "" if skipCheck
@@ -328,7 +333,12 @@ func (c *Creator) save(
 	saveCtx, stop := context.WithTimeout(context.WithoutCancel(ctx), SaveLimit)
 	defer stop()
 
-	return c.service.Create(saveCtx, req.Actor, rec, res.Data)
+	stored, err := c.service.Create(saveCtx, req.Actor, rec, res.Data)
+	if err == nil && stored.Type == secret.GitHubWebhookSecret && c.webhook != nil {
+		c.webhook.Read(saveCtx) // A failure leaves the secret stored.
+	}
+
+	return stored, err
 }
 
 func errCheckRequired() error {

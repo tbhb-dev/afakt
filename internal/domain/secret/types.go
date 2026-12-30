@@ -20,6 +20,7 @@ const (
 	OpenAIAPIKey         Type = "openai-api-key"    //nolint:gosec // A type's name.
 	GeminiAPIKey         Type = "gemini-api-key"    //nolint:gosec // A type's name.
 	GitHubPackagesToken  Type = "github-packages-token"
+	GitHubWebhookSecret  Type = "github-webhook-secret" //nolint:gosec // A type's name.
 )
 
 // Field returns the field of the data that a user of the type gets, or "" for an unknown type.
@@ -33,6 +34,8 @@ func (t Type) Field() string {
 		return "signIn"
 	case AnthropicAPIKey, OpenAIAPIKey, GeminiAPIKey:
 		return "apiKey"
+	case GitHubWebhookSecret:
+		return "secret"
 	}
 
 	return ""
@@ -41,7 +44,8 @@ func (t Type) Field() string {
 // The lint test fails when a type is missing here.
 var gatewayTypes = map[Type]bool{ //nolint:gochecknoglobals // The table of types.
 	AgyLogin: true, AnthropicAPIKey: true, ClaudeCodeOAuthToken: true, CodexLogin: true,
-	GeminiAPIKey: true, GitHubPackagesToken: false, OpenAIAPIKey: true,
+	GeminiAPIKey: true, GitHubPackagesToken: false, GitHubWebhookSecret: false,
+	OpenAIAPIKey: true,
 }
 
 // Types returns every secret type in lexical order.

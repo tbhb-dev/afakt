@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
-{{- $webhook := ((.Values.webhooks).github).secret }}
 {{- /* A change of the ConfigMap restarts the pod. */}}
 {{- $config := include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
 apiVersion: apps/v1
@@ -71,10 +70,6 @@ spec:
               value: {{ .Values.nats.url | quote }}
             - name: AFAKT_NATS_CREDENTIALS_FILE
               value: /run/secrets/afakt/nats/credentials
-            {{- if $webhook }}
-            - name: AFAKT_WEBHOOKS_GITHUB_SECRET_FILE
-              value: /run/secrets/afakt/webhooks-github/secret
-            {{- end }}
           # The server updates the database before it listens: up to 10 minutes.
           startupProbe:
             httpGet: {path: /healthz, port: http}
@@ -100,9 +95,6 @@ spec:
             - {name: state, mountPath: /var/lib/afakt}
             - {name: postgres-password, mountPath: /run/secrets/afakt/postgres, readOnly: true}
             - {name: nats-credentials, mountPath: /run/secrets/afakt/nats, readOnly: true}
-            {{- if $webhook }}
-            - {name: webhook-secret, mountPath: /run/secrets/afakt/webhooks-github, readOnly: true}
-            {{- end }}
       volumes:
         - name: config
           configMap:
@@ -123,14 +115,6 @@ spec:
             defaultMode: 0440
             items:
               - {key: {{ .Values.nats.credentialsSecret.key | quote }}, path: credentials}
-        {{- with $webhook }}
-        - name: webhook-secret
-          secret:
-            secretName: {{ .name | quote }}
-            defaultMode: 0440
-            items:
-              - {key: {{ .key | quote }}, path: secret}
-        {{- end }}
       {{- with .Values.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}

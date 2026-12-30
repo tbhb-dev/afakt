@@ -34,7 +34,9 @@ const (
 
 var errAway = errors.New("NATS is away")
 
-func keyOf(text string) secret.Bytes { return secret.NewBytes([]byte(text)) }
+func keyOf(text string) func() secret.Bytes {
+	return func() secret.Bytes { return secret.NewBytes([]byte(text)) }
+}
 
 // request is a pull_request webhook as GitHub sends it, signed with key.
 func request(t *testing.T, body string) *http.Request {

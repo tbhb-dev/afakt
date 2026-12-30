@@ -41,17 +41,6 @@
         "credentialsSecret": {"$ref": "#/definitions/secretKey"}
       }
     },
-    "webhooks": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "github": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {"secret": {"$ref": "#/definitions/secretKey"}}
-        }
-      }
-    },
     "config": {"type": "string"},
     "resources": {
       "type": "object",

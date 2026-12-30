@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"log/slog"
 	"path/filepath"
+	"sync"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
@@ -26,6 +27,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/claudecode"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/codexlogin"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/githubpackages"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/githubwebhook"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/serverfiles"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/stackdump"
@@ -77,6 +79,7 @@ func secretProviders(home string) map[secret.Type]secrets.Provider {
 		secret.ClaudeCodeOAuthToken: claudecode.New(claudecode.Claude(home)),
 		secret.CodexLogin:           codexlogin.New(codexlogin.Codex(home)),
 		secret.GitHubPackagesToken:  githubpackages.New(nil, nil),
+		secret.GitHubWebhookSecret:  githubwebhook.Provider{},
 	}
 }
 
@@ -139,11 +142,6 @@ func runLocked(
 	open func(context.Context) (records.Store, string, error), values secrets.ValueStore,
 	providers map[secret.Type]secrets.Provider, upstream llmupstream.Options, images secrets.Pull,
 ) error {
-	secret, err := webhook.ReadSecret(cfg.WebhookSecretFile)
-	if err != nil {
-		return err
-	}
-
 	store, path, err := open(ctx)
 	// A stop while waiting for the database is a clean one.
 	if err != nil && ctx.Err() != nil {
@@ -180,11 +178,13 @@ func runLocked(
 	api.Secrets, api.Creator, api.Profiles, api.Launches.Profiles = service, creator, profiles, profiles
 
 	enablePull(api, images.Signed(service, defaultProject, cfg.Folders.Cache))
+	key, stopReading := readWebhookSecret(ctx, cfg, service, creator)
+	defer stopReading()
 	reports := connectDatabase(ctx, api, cfg.PostgresURL != "", store, files, path)
 
 	// Without the lock there's no loss of it to watch, and no secret for a model request.
 	if !hold.Sole {
-		return runServer(ctx, log, cfg, secret, creator, nil, files, api, nil)
+		return runServer(ctx, log, cfg, key, creator, nil, files, api, nil)
 	}
 
 	serveCtx, cancelServe := context.WithCancel(ctx)
@@ -196,9 +196,33 @@ func runLocked(
 	gateway := newGateway(log, profiles, upstream, creator.Refresh)
 	// Only a server that alone holds its database lists and removes workers.
 	api.Workers = workers.NewDirectory(store, cfg.Version, reports)
-	err = runServer(serveCtx, log, cfg, secret, creator, gateway, files, api, reports)
+	err = runServer(serveCtx, log, cfg, key, creator, gateway, files, api, reports)
 
 	return errors.Join(err, unwatch())
+}
+
+// readWebhookSecret returns the webhook receiver's secret, which it reads beside the start and
+// after each new one. Without the listener, nothing reads it. The function that it returns
+// ends the first read.
+func readWebhookSecret(
+	ctx context.Context, cfg config.Config, service *secrets.Service, creator *secrets.Creator,
+) (*secrets.WebhookKey, func()) {
+	key := secrets.NewWebhookKey(service, defaultProject)
+	if cfg.Server.WebhookListen() == "" {
+		return key, func() {}
+	}
+
+	creator.Feed(key)
+
+	ctx, cancel := context.WithCancel(ctx)
+
+	var reading sync.WaitGroup
+	reading.Go(func() { key.Read(ctx) })
+
+	return key, func() {
+		cancel()
+		reading.Wait()
+	}
 }
 
 // enablePull lets api pull afakt's private image. signed is nil if this server can't.
@@ -253,7 +277,7 @@ func newAPI(cfg config.Config, files *serverfiles.Files) (*httpapi.Server, error
 // runServer takes no gateway from a server without a usable lock on its database. It
 // completes api with what it starts itself.
 func runServer(
-	ctx context.Context, log *slog.Logger, cfg config.Config, secret secret.Bytes,
+	ctx context.Context, log *slog.Logger, cfg config.Config, key *secrets.WebhookKey,
 	creator *secrets.Creator, gateway supervisorlink.Gateway, files *serverfiles.Files,
 	api *httpapi.Server, reports *workers.Service,
 ) error {
@@ -289,7 +313,7 @@ func runServer(
 		defer workers.Watch(ctx, log, reports.Reservations, srv)()
 	}
 
-	api.Webhook = webhook.GitHub(log, secret, bus.PublishExternal)
+	api.Webhook = webhook.GitHub(log, key.Value, bus.PublishExternal)
 	api.Launches.Launches = srv.AgentStarter()
 
 	models := modelOptions(cfg, api.Requests, files, api.Checks, api.Launches.Repositories)

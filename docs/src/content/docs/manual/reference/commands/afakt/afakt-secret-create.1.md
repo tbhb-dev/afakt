@@ -50,6 +50,7 @@ First, sign in with the service's own tool, or create a key there. Then paste th
 | `agy-login` | Antigravity with a Google Account | Send `agy`'s file through the [server's Unix socket](#store-an-agy-sign-in-through-the-server), or sign in with [`afakt llm profile create`](afakt-llm-profile-create.1.md#sign-in-to-agy) |
 | `anthropic-api-key`, `openai-api-key`, `gemini-api-key` | The vendor's API | You paste a key |
 | `github-packages-token` | Private images on GitHub | You paste a classic token with only `read:packages` |
+| `github-webhook-secret` | Checking GitHub's webhooks | Send it through the [server's Unix socket](#store-a-github-webhook-secret-through-the-server) |
 
 The server uses `claude` to check a Claude token and checks an imported Codex sign-in locally.
 
@@ -153,6 +154,26 @@ With `afakt server start` running on a Mac with its built-in database on disk, r
 ```
 
 Bash hides your input. afakt contacts GitHub without a proxy to check the token at creation time, and GitHub lets the owner change its scopes later.
+
+### Store a GitHub webhook secret through the server
+
+The secret has 32 to 1,024 characters, without space or a line break at either end. Make one in a password manager, and give [GitHub's webhook](https://docs.github.com/en/webhooks/using-webhooks/validating-webhook-deliveries) the same one.
+
+With `afakt server start` running on a Mac with its built-in database on disk, run this command in Bash, paste the secret, and press Return. Bash hides your input.
+
+```bash
+(
+  IFS= read -rs secret
+  printf '%s' "$secret" |
+    jq -Rs '{name: "hooks", type: "github-webhook-secret", data: {secret: .}}' |
+    curl -q --unix-socket "$HOME/Library/Application Support/dev.afakt/run/server.sock" \
+      --json @- http://localhost/api/v1/secrets
+)
+```
+
+To take the secret from a file that only you can read, replace the first two commands in the parentheses with `tr -d '\n' <FILE |`. Don't type the secret into a command line, because the shell keeps a history.
+
+The server uses the newest such secret at once. To replace one, store another under a new name, and change the secret on GitHub. Webhooks get status 401 until both sides match.
 
 ### Store an agy sign-in through the server
 

@@ -28,6 +28,9 @@ const (
 	ProfileLoad   = "profile-load" // Loading an LLM profile's secret, for no launch.
 	ImageRegistry = "image-registry"
 	ImagePull     = "image-pull" // One pull of afakt's private image, for no launch.
+	// Checking the signatures of webhooks, for no launch.
+	WebhookReceiver  = "webhook-receiver"
+	WebhookSignature = "webhook-signature"
 )
 
 // AuditEntry is one entry of the audit log. It never holds a value. Fields that

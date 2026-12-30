@@ -48,6 +48,8 @@ With the `web_origin` key in that table, the server also listens for [the web UI
 
 With the `webhook_address` key in that table, the server also listens for GitHub's webhooks, on port 8084 of that address by default, and logs `listening for webhooks` with the address. That port has `POST /webhooks/github` and no other route, and neither the API's address nor its socket has that route. Each part of a request has 5 seconds to arrive, as on the API's address. If the server can't open the port, or something already answers there, it doesn't start.
 
+The server checks each webhook with the newest [`github-webhook-secret`](afakt-secret-create.1.md#store-a-github-webhook-secret-through-the-server) in its secret store. Without one that it can use, it rejects every webhook with status 401. It turns each signed `pull_request` webhook into an event in the NATS stream `AFAKT_EXTERNAL_EVENTS`. A 202 means that NATS has the event, and a 503 that it didn't confirm it within four seconds. GitHub doesn't send that webhook again by itself. It answers 204 for other events, 413 for a body over 5 MiB, and [422 for a value that it can't read](../../../../knowledge/engineering/faults/github-webhook-unreadable.md). afakt doesn't read these events yet. Don't open this route to the internet yet, because it has no limits for connections or for the rate.
+
 The routes for secrets, LLM profiles, workloads, agent launches, and the server's status answer only on that socket, and only to the user that runs the server. A request on the TCP address or from another user gets status 403 with `not-allowed`. On Windows, every request does.
 
 `GET /api/v1/secrets` lists the secrets by name, and `GET /api/v1/secrets/{id}` shows one. No route returns a value.
@@ -59,6 +61,8 @@ The routes for secrets, LLM profiles, workloads, agent launches, and the server'
 `POST /api/v1/secrets` stores a credential from the `data` object. The type decides its fields: `claude-code-oauth-token` has `token`. [`afakt llm profile create`](afakt-llm-profile-create.1.md#sign-in-to-claude) uses it. For `claude-code-oauth-token`, the server checks the token with `claude` and keeps it in your login keychain. It refuses a token with spaces or line breaks inside it, and `tr` in [the example](#examples) removes them. With `?dryRun=true` and no `data`, it doesn't store a secret. It then says whether it could create the secret, and which `claude` it accepts. Creating a secret works only on a Mac, with the built-in database on disk. Otherwise, such as with `--postgres-url`, the response has status 503 and `secret-store-unavailable`, and its message gives the reason and what to change. When you stop the server while it saves a secret, it waits up to one minute for that.
 
 To store a `codex-login`, send the contents of Codex's `auth.json`. The server checks the file locally, and takes it also when its access token has ended. It [renews the sign-in](afakt-llm-profile-create.1.md#renewal) when a model request needs that. [See how to import a Codex sign-in.](afakt-secret-create.1.md#store-a-codex-sign-in-through-the-server)
+
+A `github-webhook-secret` has `secret`, and the server has nothing to check it against. [See how to send it.](afakt-secret-create.1.md#store-a-github-webhook-secret-through-the-server)
 
 To store a `github-packages-token`, use the same route with a classic GitHub token. The server checks the token each time you create a record. See [afakt-secret-create(1)](afakt-secret-create.1.md#store-a-github-packages-token-through-the-server).
 
@@ -367,9 +371,6 @@ An option takes precedence over its variable, and a variable takes precedence ov
 
 `XDG_CONFIG_DIRS`, `XDG_CONFIG_HOME`
 : Where to find the system and user configuration files on Linux. Windows ignores both variables. See [afakt.toml(5)](afakt.toml.5.md#files).
-
-`AFAKT_WEBHOOKS_GITHUB_SECRET_FILE`
-: The path to a protected file containing the secret that signs GitHub webhooks sent to `/webhooks/github` on the [port for webhooks](#description). The server reads the file at startup and removes one trailing line break (LF or CRLF). Without a secret, the server rejects every webhook with status 401. The server turns each signed `pull_request` webhook into an event in the NATS stream `AFAKT_EXTERNAL_EVENTS`. A 202 means that NATS has the event, and a 503 that it didn't confirm it within four seconds. GitHub doesn't send that webhook again by itself. It answers 204 for other events, 413 for a body over 5 MiB, and [422 for a value that it can't read](../../../../knowledge/engineering/faults/github-webhook-unreadable.md). afakt doesn't read these events yet. Don't open this route to the internet yet, because it has no limits for connections or for the rate.
 
 `AFAKT_STORAGE_ASSETS`
 : An absolute path to a folder. The server keeps its built-in database there, in `run/server.db`, and the streams of its built-in NATS in `run/nats/`, in place of any other location.

@@ -199,10 +199,7 @@ func (s *Service) GrantImagePull(ctx context.Context, projectID string) (Grant, 
 		return Grant{}, workload.ErrNoImageToken
 	}
 
-	// SQLite's times have milliseconds, so two records can have the same one.
-	newest := slices.MaxFunc(tokens, func(a, b secret.Secret) int {
-		return cmp.Or(a.CreatedAt.Compare(b.CreatedAt), strings.Compare(a.ID, b.ID))
-	})
+	newest := newestOf(tokens)
 	if newest.State != secret.Ready {
 		// An older token could be one that a person meant to replace.
 		return Grant{}, workload.ErrNoImageToken
@@ -215,6 +212,14 @@ func (s *Service) GrantImagePull(ctx context.Context, projectID string) (Grant, 
 	}
 
 	return grant, err
+}
+
+// newestOf returns the record that was created last.
+func newestOf(records []secret.Secret) secret.Secret {
+	// SQLite's times have milliseconds, so two records can have the same one.
+	return slices.MaxFunc(records, func(a, b secret.Secret) int {
+		return cmp.Or(a.CreatedAt.Compare(b.CreatedAt), strings.Compare(a.ID, b.ID))
+	})
 }
 
 func imageTokenExcluded(record secret.Secret, projectID string, now time.Time) bool {

@@ -60,15 +60,15 @@ var (
 	_ error = (*json.SemanticError)(nil) // errortype: json returns it as a pointer.
 )
 
-// GitHub publishes an event for each pull_request webhook that key signed. It answers
-// 202 only if publish succeeds.
+// GitHub publishes an event for each pull_request webhook that key's value signed. It asks
+// for it once for each request, and answers 202 only if publish succeeds.
 func GitHub(
-	log *slog.Logger, key secret.Bytes, publish func(context.Context, event.External) error,
+	log *slog.Logger, key func() secret.Bytes, publish func(context.Context, event.External) error,
 ) http.HandlerFunc {
 	return func(writer http.ResponseWriter, req *http.Request) {
 		arrived := time.Now()
 
-		body, refusal := signedBody(writer, req, key.Reveal())
+		body, refusal := signedBody(writer, req, key().Reveal())
 		if refusal != 0 {
 			writer.WriteHeader(refusal)
 

@@ -62,7 +62,7 @@ A key binding supplies a setting, a loader control guides the selection of a fil
 
 A variable for a list separates its entries with commas, without spaces, and replaces the whole list. Today, that's `AFAKT_SERVER_UNAUTHENTICATED_BINDS`.
 
-A `_FILE` binding supplies a path. The loader checks that the file exists. For the GitHub webhook, it can also be a store reference. In `secret:NAME`, `NAME` identifies a secret through the secret store port. Each host selects the adapter, and the first one uses the operating system's keychain.
+A `_FILE` binding supplies a path. The loader checks that the file exists. GitHub's webhook secret has no setting, because the server reads it from its [secret store](../architecture/github-webhooks/index.md#today).
 
 For the client, a changed flag takes precedence over `AFAKT_SERVER` for the URL or `AFAKT_TOKEN` for the token. Each variable takes precedence over the corresponding value in the selected context. The server uses the `AFAKT_SERVER_*` bindings for its own settings. Discovery ignores `GIT_COMMON_DIR`, `GIT_DIR`, and `GIT_WORK_TREE` under `configuration-012`.
 
@@ -87,7 +87,6 @@ For the client, a changed flag takes precedence over `AFAKT_SERVER` for the URL 
 | `AFAKT_NATS_CREDENTIALS_FILE` | `AFAKT_NATS_CREDENTIALS_FILE` | Key binding | Server and worker | `nats.credentials` | No |
 | `AFAKT_NATS_URL` | `AFAKT_NATS_URL` | Key binding | Server and worker | `nats.url` | No |
 | `AFAKT_STORAGE_ASSETS` | `AFAKT_STORAGE_ASSETS` | Key binding | Client and server | `storage.assets` | No |
-| `AFAKT_WEBHOOKS_GITHUB_SECRET_FILE` | `AFAKT_WEBHOOKS_GITHUB_SECRET_FILE` | Key binding | Server | `webhooks.github.secret` | No |
 | `AFAKT_CONFIG` | `AFAKT_CONFIG` | Loader control | Loader | Replacement file | No |
 | `AFAKT_NO_USER_CONFIG` | `AFAKT_NO_USER_CONFIG` | Loader control | Loader | Skip system and user files | No |
 | `HOME` | `HOME` | Loader control | Loader | Home directory. On macOS, local workloads require an absolute path. The default data folder is `$HOME/Library/Application Support/dev.afakt/`. | No |

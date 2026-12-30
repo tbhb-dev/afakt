@@ -97,11 +97,6 @@ stderr 'additional properties .tls. not allowed'
 ! helm template $CHART -f $DATA/small.values.yaml --set 'nats.token=hunter2'
 stderr 'additional properties .token. not allowed'
 ! stderr hunter2
-! helm template $CHART -f $DATA/small.values.yaml --set 'webhooks.gitlab.secret=a'
-stderr 'additional properties .gitlab. not allowed'
-! helm template $CHART -f $DATA/small.values.yaml --set 'webhooks.github.secret.name=a,webhooks.github.secret.key=b,webhooks.github.secret.value=hunter2'
-stderr 'additional properties .value. not allowed'
-! stderr hunter2
 ! helm template $CHART -f $DATA/small.values.yaml --set 'resources.request.cpu=1'
 stderr 'additional properties .request. not allowed'
 ! helm template $CHART -f $DATA/small.values.yaml --set 'tolerations[0].keys=a'

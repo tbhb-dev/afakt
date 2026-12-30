@@ -23,8 +23,8 @@ x-afakt-relations:
 x-afakt-code:
   - file: internal/adapter/inbound/webhook/github.go
     names: [GitHub, signedBody, translate]
-  - file: internal/adapter/inbound/webhook/secret.go
-    names: [ReadSecret]
+  - file: internal/app/secrets/webhook.go
+    names: [GrantWebhookCheck, Read, Value]
   - file: internal/adapter/inbound/httpapi/webhook.go
     names: [serveWebhooks]
 x-afakt-requirements:
@@ -58,7 +58,7 @@ x-afakt-requirements:
   - id: masked
     text: The secret prints only as a mask.
     evidence:
-      - test: internal/adapter/inbound/webhook/secret_test.go#TestWebhookSecretFile
+      - test: internal/app/secrets/webhook_test.go#TestWebhookKeyReads
         shows: stand-in
 ---
 
@@ -87,7 +87,7 @@ Its listener is separate from the ones of the API.
 | A body over 5 MiB gets 413 and publishes nothing. | `TestGitHub` |
 | An event has only identifiers, a commit's ID, and times, and no other text from the body. | `TestPullRequestWebhook` |
 | A signed value in the wrong form gets 422, and the log has the field's name without the value. | `TestGitHub` |
-| The secret prints only as a mask. | `TestWebhookSecretFile` |
+| The secret prints only as a mask. | `TestWebhookKeyReads` |
 
 ## Limits
 
@@ -96,8 +96,8 @@ Its listener is separate from the ones of the API.
 - To check a signature, it has to read the whole body. A request with a made-up signature takes as much memory as a real one.
 - The server doesn't limit connections, bodies in memory, or the rate of requests ([R16](../threats/webhook-flood.md)).
 - The receiver doesn't log a refused signature.
-- The server accepts a secret of any length, even one character, and reads it only at its start.
+- Only the newest secret counts, so during a rotation, webhooks signed with the other one get 401.
 
 ## Source files
 
-`GitHub`, `signedBody`, and `translate` in [`github.go`](../../../../../../../../internal/adapter/inbound/webhook/github.go) check a webhook and make its event. `ReadSecret` in [`secret.go`](../../../../../../../../internal/adapter/inbound/webhook/secret.go) reads the secret.
+`GitHub`, `signedBody`, and `translate` in [`github.go`](../../../../../../../../internal/adapter/inbound/webhook/github.go) check a webhook and make its event. `GrantWebhookCheck` and `Read` in [`webhook.go`](../../../../../../../../internal/app/secrets/webhook.go) read the secret from the store.

@@ -114,7 +114,12 @@ func checkFields(t *testing.T, kind secret.Type, fields map[string]schemaField) 
 
 	for name, field := range fields {
 		// A renewed file of 32 KiB has to fit, also in ASCII alone.
-		if field.Type != "string" || field.MinLength != 1 || field.MaxLength != 32<<10 {
+		shortest, longest := 1, 32<<10
+		if kind == secret.GitHubWebhookSecret {
+			shortest, longest = 32, 1024
+		}
+
+		if field.Type != "string" || field.MinLength != shortest || field.MaxLength != longest {
 			t.Errorf("%s: field %s: %+v", kind, name, field)
 		}
 	}
@@ -122,8 +127,11 @@ func checkFields(t *testing.T, kind secret.Type, fields map[string]schemaField) 
 
 // grantAny grants a secret to the part of the server that uses its type.
 func grantAny(ctx context.Context, fix fixture, record secret.Secret) (secrets.Grant, error) {
-	if record.Type == secret.GitHubPackagesToken {
+	switch record.Type { //nolint:exhaustive // The gateway takes the rest.
+	case secret.GitHubPackagesToken:
 		return fix.service.GrantImagePull(ctx, record.ProjectID)
+	case secret.GitHubWebhookSecret:
+		return fix.service.GrantWebhookCheck(ctx, record.ProjectID)
 	}
 
 	return fix.service.GrantForProfile(ctx, record.ID)
@@ -143,6 +151,7 @@ func TestOldItemsAreMissing(t *testing.T) {
 		secret.OpenAIAPIKey:        "12345",
 		secret.GeminiAPIKey:        `"made-up"`,
 		secret.GitHubPackagesToken: "ghp_madeUp",
+		secret.GitHubWebhookSecret: "made-up",
 	}
 
 	for _, kind := range secret.Types() {

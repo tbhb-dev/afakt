@@ -761,6 +761,7 @@ func TestSecretProviders(t *testing.T) {
 	want[secret.ClaudeCodeOAuthToken] = "*claudecode.Provider"
 	want[secret.CodexLogin] = "*codexlogin.Provider"
 	want[secret.GitHubPackagesToken] = "*githubpackages.Provider"
+	want[secret.GitHubWebhookSecret] = "githubwebhook.Provider"
 
 	if !maps.Equal(got, want) {
 		t.Errorf("providers %v, want %v", got, want)
