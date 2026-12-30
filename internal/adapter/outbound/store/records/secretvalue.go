@@ -15,8 +15,8 @@ import (
 // InsertSecretValue writes a new row, and returns once it's committed. It fails with
 // secret.ErrSecretExists if the key has a row. After another error, the row can exist.
 func (s Store) InsertSecretValue(ctx context.Context, itemKey, keyID string, sealed []byte) error {
-	const query = `INSERT INTO secret_values (id, key_id, value_sealed)
-		VALUES ($1,$2,$3) ON CONFLICT (id) DO NOTHING`
+	const query = `INSERT INTO secret_values (item_key, key_id, value_sealed)
+		VALUES ($1,$2,$3) ON CONFLICT (item_key) DO NOTHING`
 
 	// Without RETURNING, because SQLite commits after the row that it returns, and a
 	// failed commit could then go unnoticed.
@@ -38,7 +38,7 @@ func (s Store) InsertSecretValue(ctx context.Context, itemKey, keyID string, sea
 
 // ReadSecretValue returns a row, or secret.ErrSecretNotFound.
 func (s Store) ReadSecretValue(ctx context.Context, itemKey string) (string, []byte, error) {
-	const query = "SELECT key_id, value_sealed FROM secret_values WHERE id=$1"
+	const query = "SELECT key_id, value_sealed FROM secret_values WHERE item_key=$1"
 
 	var (
 		keyID  string
@@ -59,7 +59,7 @@ func (s Store) ReadSecretValue(ctx context.Context, itemKey string) (string, []b
 
 // DeleteSecretValue deletes a row, if there's one.
 func (s Store) DeleteSecretValue(ctx context.Context, itemKey string) error {
-	_, err := s.db.ExecContext(ctx, "DELETE FROM secret_values WHERE id=$1", itemKey)
+	_, err := s.db.ExecContext(ctx, "DELETE FROM secret_values WHERE item_key=$1", itemKey)
 	if err != nil {
 		return fmt.Errorf("delete secret value: %w", err)
 	}
@@ -69,7 +69,7 @@ func (s Store) DeleteSecretValue(ctx context.Context, itemKey string) error {
 
 // SecretValueIDs returns the IDs of all rows, in no order.
 func (s Store) SecretValueIDs(ctx context.Context) ([]string, error) {
-	rows, err := s.db.QueryContext(ctx, "SELECT id FROM secret_values")
+	rows, err := s.db.QueryContext(ctx, "SELECT item_key FROM secret_values")
 	if err != nil {
 		return nil, fmt.Errorf("list secret values: %w", err)
 	}

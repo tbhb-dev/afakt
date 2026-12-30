@@ -169,7 +169,8 @@ func runLocked(
 	}
 
 	homes, err := vendortool.PrepareSignIns(ctx, log, cfg.Folders.Store)
-	creator := secrets.NewCreator(service, providers, homes, secrets.Refusal(lacksKey(cfg), err))
+	refusal := secrets.Refusal(cfg.PostgresURL != "", cfg.SecretKeyFile != "", err)
+	creator := secrets.NewCreator(service, providers, homes, refusal)
 	// The API and the gateway share it, and so the values that it has in memory.
 	profiles := llmprofiles.New(store, store, service)
 
@@ -228,10 +229,6 @@ func readFiles(
 
 	return webhookSecret, values, nil
 }
-
-// lacksKey says that the database is PostgreSQL, and that there's no key to keep values
-// in it. Such a server creates no secrets.
-func lacksKey(cfg config.Config) bool { return cfg.PostgresURL != "" && cfg.SecretKeyFile == "" }
 
 // enablePull lets api pull afakt's private image. signed is nil if this server can't.
 func enablePull(api *httpapi.Server, signed *secrets.SignedImages) {

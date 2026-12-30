@@ -179,7 +179,7 @@ func (s sealedRows) read(t *testing.T, itemKey string) (string, []byte) {
 func (s sealedRows) write(t *testing.T, itemKey, keyID string, sealed []byte) {
 	t.Helper()
 
-	const update = "UPDATE secret_values SET key_id=$1, value_sealed=$2 WHERE id=$3"
+	const update = "UPDATE secret_values SET key_id=$1, value_sealed=$2 WHERE item_key=$3"
 
 	_, err := s.database.ExecContext(t.Context(), update, keyID, sealed, itemKey)
 	must(t, err)

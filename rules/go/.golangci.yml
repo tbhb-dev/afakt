@@ -319,10 +319,6 @@ linters:
       - path: '(^|/)internal/cmd/release-root/release-root/[^/]+\.go$'
         linters: [depguard]
         text: "^import '(crypto/ed25519)' is not allowed from list 'crypto building blocks'"
-      # Reason: encrypts secret values with AES-256-GCM of the standard library, which makes the nonce
-      - path: '(^|/)internal/adapter/outbound/secretstore/encrypted/[^/]+\.go$'
-        linters: [depguard]
-        text: "^import '(crypto/aes|crypto/cipher)' is not allowed from list 'crypto building blocks'"
       # Reason: calls macOS Security.framework keychain APIs via cgo
       - path: '(^|/)internal/adapter/outbound/secretstore/[^/]+\.go$'
         linters: [depguard]

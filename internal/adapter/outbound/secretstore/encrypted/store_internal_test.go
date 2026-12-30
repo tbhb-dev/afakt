@@ -23,10 +23,10 @@ var errDown = errors.New("connection refused")
 
 // failingRows is a table whose writes and reads can fail. It keeps at most one row.
 type failingRows struct {
-	insert error        // What a write returns.
-	lost   bool         // The row isn't written.
-	other  []byte       // Another writer's row, which the table has instead.
-	reads  atomic.Int64 // How many more reads fail.
+	writes, reads atomic.Int64 // How many more of them fail.
+	// late is what a failed write leaves on its way. The next write waits until it's there.
+	late   func(sealed []byte) []byte
+	coming []byte
 	keyID  string
 	sealed []byte
 }
@@ -34,15 +34,24 @@ type failingRows struct {
 func (r *failingRows) InsertSecretValue(
 	ctx context.Context, _, keyID string, sealed []byte,
 ) error {
-	if !r.lost {
+	if r.sealed == nil {
+		r.sealed = r.coming
+	}
+
+	switch {
+	case r.writes.Add(-1) >= 0:
+		if r.late != nil {
+			r.keyID, r.coming = keyID, r.late(slices.Clone(sealed))
+		}
+
+		return errors.Join(errDown, ctx.Err())
+	case r.sealed != nil:
+		return secret.ErrSecretExists
+	default:
 		r.keyID, r.sealed = keyID, slices.Clone(sealed)
-	}
 
-	if r.other != nil {
-		r.sealed = r.other
+		return nil
 	}
-
-	return errors.Join(r.insert, ctx.Err())
 }
 
 func (r *failingRows) ReadSecretValue(context.Context, string) (string, []byte, error) {
@@ -56,11 +65,11 @@ func (r *failingRows) ReadSecretValue(context.Context, string) (string, []byte, 
 	}
 }
 
-func (r *failingRows) DeleteSecretValue(context.Context, string) error { return r.insert }
+func (*failingRows) DeleteSecretValue(context.Context, string) error { return errDown }
 
-func (r *failingRows) SecretValueIDs(context.Context) ([]string, error) { return nil, r.insert }
+func (*failingRows) SecretValueIDs(context.Context) ([]string, error) { return nil, errDown }
 
-func (r *failingRows) Connected(context.Context) bool { return r.insert == nil }
+func (*failingRows) Connected(context.Context) bool { return false }
 
 func testStore(t *testing.T, rows Rows) *Store {
 	t.Helper()
@@ -81,36 +90,38 @@ func testStore(t *testing.T, rows Rows) *Store {
 	return store
 }
 
-// A write whose commit can have happened is read back.
-func TestPutReadsBack(t *testing.T) {
+// A failed write can still commit after Put has looked, so Put repeats it.
+func TestPutRepeats(t *testing.T) {
 	t.Parallel()
 
 	for name, test := range map[string]struct {
-		insert, want error
-		lost         bool
-		other        []byte
+		late func([]byte) []byte
+		want error
 	}{
-		"committed":     {insert: errDown, want: nil, lost: false, other: nil},
-		"not committed": {insert: errDown, want: secret.ErrSecretStoreUnavailable, lost: true, other: nil},
-		"another's":     {insert: errDown, want: secret.ErrSecretExists, lost: false, other: []byte("x")},
-		"taken": {
-			insert: secret.ErrSecretExists, want: secret.ErrSecretExists, lost: true, other: nil,
+		"commits late":  {late: func(sealed []byte) []byte { return sealed }, want: nil},
+		"never commits": {late: nil, want: nil},
+		"another's": {
+			late: func([]byte) []byte { return []byte("x") }, want: secret.ErrSecretExists,
 		},
 	} {
 		var rows failingRows
 
-		rows.insert, rows.lost, rows.other = test.insert, test.lost, test.other
+		rows.late = test.late
+		rows.writes.Store(1)
 		// A caller that gave up still learns what happened.
 		ctx, cancel := context.WithCancel(t.Context())
 		cancel()
 
-		settled, err := testStore(t, &rows).Put(ctx, item, []byte(value))
+		store := testStore(t, &rows)
+
+		settled, err := store.Put(ctx, item, []byte(value))
 		if settled != nil || !errors.Is(err, test.want) {
 			t.Errorf("%s: %v, pending %t, want %v", name, err, settled != nil, test.want)
 		}
 
-		if err != nil && strings.Contains(err.Error(), value) {
-			t.Errorf("%s: the value is in the error: %v", name, err)
+		got, err := store.Get(t.Context(), item)
+		if saved := err == nil && string(got) == value; saved != (test.want == nil) {
+			t.Errorf("%s: saved %t, %v", name, saved, err)
 		}
 	}
 }
@@ -120,13 +131,16 @@ func TestPutPending(t *testing.T) {
 
 	var rows failingRows
 
-	rows.insert = errDown
-	rows.reads.Store(3) // The read back and two tries.
+	rows.late = func(sealed []byte) []byte { return sealed }
+	rows.writes.Store(3) // Put's two tries and one of the goroutine.
+	rows.reads.Store(1)
 
-	settled, err := testStore(t, &rows).Put(t.Context(), item, []byte(value))
+	store := testStore(t, &rows)
+	settled, err := store.Put(t.Context(), item, []byte(value))
 
 	_, pending := errors.AsType[*secret.PutPendingError](err)
-	if settled == nil || !pending || !errors.Is(err, secret.ErrSecretStoreUnavailable) {
+	if settled == nil || !pending || !errors.Is(err, secret.ErrSecretStoreUnavailable) ||
+		strings.Contains(err.Error(), value) {
 		t.Fatalf("Put() = %v, settled %v", err, settled)
 	}
 
@@ -136,8 +150,9 @@ func TestPutPending(t *testing.T) {
 		t.Fatal("never settled")
 	}
 
-	if left := rows.reads.Load(); left >= 0 {
-		t.Errorf("settled with %d reads that would still fail", left)
+	got, err := store.Get(t.Context(), item)
+	if err != nil || string(got) != value {
+		t.Errorf("settled without the value: %v", err)
 	}
 }
 
@@ -147,7 +162,6 @@ func TestDatabaseDown(t *testing.T) {
 
 	var rows failingRows
 
-	rows.insert = errDown
 	rows.reads.Store(1)
 
 	store, ctx := testStore(t, &rows), t.Context()

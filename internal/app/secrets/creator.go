@@ -61,12 +61,12 @@ type Creator struct {
 }
 
 // Refusal says why a server can create no secrets, or returns nil. postgres says that its
-// database is PostgreSQL and that it has no key to keep values in it, and prepared is what
-// preparing the folders for vendors' tools returned. The server's log has that error, and
-// the reason doesn't, because it can name a path.
-func Refusal(postgres bool, prepared error) error {
+// database is PostgreSQL, withKey that it has a key to keep values there, and prepared is
+// what preparing the folders for vendors' tools returned. The server's log has that error,
+// and the reason doesn't, because it can name a path.
+func Refusal(postgres, withKey bool, prepared error) error {
 	switch {
-	case postgres:
+	case postgres && !withKey:
 		return ErrPostgres
 	case prepared != nil:
 		return secret.ErrSecretStoreUnavailable

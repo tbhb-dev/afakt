@@ -18,7 +18,7 @@ import (
 const (
 	// callLimit bounds each call of the database.
 	callLimit = 30 * time.Second
-	// settlePause separates the tries to read back a write with an unknown outcome.
+	// settlePause separates the tries to repeat a write with an unknown outcome.
 	settlePause = time.Second
 )
 
@@ -45,40 +45,30 @@ type Store struct {
 // New returns the store of the values in rows.
 func New(rows Rows, key Key) *Store { return &Store{rows: rows, key: key, pause: settlePause} }
 
-// Put writes a new item. After a failed write, it reads the row back, because the
-// commit can have happened. If it can't, the channel closes once it could.
+// Put writes a new item. After a write with an unknown outcome, it repeats the write,
+// because the first one can still commit. If that fails too, a goroutine goes on with it,
+// and the channel closes at its end.
 func (s *Store) Put(ctx context.Context, key string, value []byte) (<-chan struct{}, error) {
 	// #nosec G407 -- NewGCMWithRandomNonce takes no nonce here, and makes its own.
 	sealed := s.key.aead.Seal(nil, nil, value, []byte(key))
 
-	bounded, cancel := context.WithTimeout(ctx, callLimit)
-	defer cancel()
-
-	err := s.rows.InsertSecretValue(bounded, key, s.key.id, sealed)
+	err := s.insert(ctx, key, sealed)
 	if err == nil || errors.Is(err, secret.ErrSecretExists) {
 		return nil, err
 	}
 
 	// A caller that gave up still needs to know what happened.
 	after := context.WithoutCancel(ctx)
-	_, stored, readErr := s.read(after, key)
 
-	var settled chan struct{} // Nil while this write is over.
-
-	switch {
-	// The nonce is random, so equal bytes are the ones that this call wrote.
-	case readErr == nil && bytes.Equal(stored, sealed):
-		return settled, nil
-	case readErr == nil:
-		return nil, secret.ErrSecretExists
-	case errors.Is(readErr, secret.ErrSecretNotFound):
-		return nil, unavailable(err)
+	again := s.repeat(after, key, sealed)
+	if !errors.Is(again, secret.ErrSecretStoreUnavailable) {
+		return nil, again
 	}
 
-	settled = make(chan struct{})
-	go s.settle(after, key, settled)
+	settled := make(chan struct{})
+	go s.settle(after, key, sealed, settled)
 
-	return settled, &secret.PutPendingError{Err: unavailable(errors.Join(err, readErr))}
+	return settled, &secret.PutPendingError{Err: errors.Join(unavailable(err), again)}
 }
 
 // Get returns the value.
@@ -154,20 +144,45 @@ func (s *Store) read(ctx context.Context, key string) (string, []byte, error) {
 	return s.rows.ReadSecretValue(ctx, key)
 }
 
-// settle closes settled once the database says again what the row has. It only waits
-// for that answer, without which the channel mustn't close.
-func (s *Store) settle(ctx context.Context, key string, settled chan<- struct{}) {
-	defer close(settled)
+func (s *Store) insert(ctx context.Context, key string, sealed []byte) error {
+	ctx, cancel := context.WithTimeout(ctx, callLimit)
+	defer cancel()
 
-	for !s.answers(ctx, key) {
-		<-time.After(s.pause)
+	return s.rows.InsertSecretValue(ctx, key, s.key.id, sealed)
+}
+
+// repeat writes sealed again. A database lets the second write of a key wait for the
+// first, so the outcome is certain unless repeat returns ErrSecretStoreUnavailable. The
+// nonce is random, so equal bytes are the ones that this Put wrote.
+func (s *Store) repeat(ctx context.Context, key string, sealed []byte) error {
+	err := s.insert(ctx, key, sealed)
+
+	switch {
+	case err == nil:
+		return nil
+	case !errors.Is(err, secret.ErrSecretExists):
+		return unavailable(err)
+	}
+
+	_, stored, readErr := s.read(ctx, key)
+
+	switch {
+	case readErr != nil:
+		return unavailable(readErr)
+	case !bytes.Equal(stored, sealed):
+		return err
+	default:
+		return nil
 	}
 }
 
-func (s *Store) answers(ctx context.Context, key string) bool {
-	_, _, err := s.read(ctx, key)
+// settle repeats the write until its outcome is certain, and closes settled.
+func (s *Store) settle(ctx context.Context, key string, sealed []byte, settled chan<- struct{}) {
+	defer close(settled)
 
-	return err == nil || errors.Is(err, secret.ErrSecretNotFound)
+	for errors.Is(s.repeat(ctx, key, sealed), secret.ErrSecretStoreUnavailable) {
+		<-time.After(s.pause)
+	}
 }
 
 func unavailable(err error) error {
