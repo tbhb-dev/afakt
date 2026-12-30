@@ -70,7 +70,7 @@ These are the rules that the layout makes possible. None is in force yet. Approv
 | M25 | `main.go` has the doc comment, the version, and a `main` that calls `run` and exits with its status. It can also set up signals. The guest's programs are the exception | Layer test |
 | M26 | One `cmd/` package doesn't import another | Compiler |
 | M27 | `af`, `afakt`, `afaktup`, `afakt-worker`, and `afakt-workload` don't link `internal/platform/database` or a server. Those five and `afakt-workload-proxy` don't link the SDK of Temporal | Each program's test of its linked packages, `deps_test` or `linked_test` |
-| M28 | `afakt-guest`, `afakt-guest-init`, `afakt-launch`, and `afakt-workload-proxy` link only what their lists name | Each program's `linked_test` |
+| M28 | `afakt-guest`, `afakt-guest-init`, `afakt-entrypoint`, and `afakt-workload-proxy` link only what their lists name | Each program's `linked_test` |
 | M44 | No folder of a module's `internal/`, apart from an `osdrivers`, opens a listener. The check covers `net.ListenConfig` and each `Listen` function of `net`, `tls`, and `http` | `forbidigo` |
 | M45 | `New` and the `Register` methods don't start a goroutine or open a listener | Review, and `goleak` in a test that builds the module |
 
