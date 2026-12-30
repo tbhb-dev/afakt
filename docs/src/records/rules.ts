@@ -58,7 +58,7 @@ export function catalog(topics: Awaited<ReturnType<typeof topic>>[]) {
         const program = verification.some(({ method }) => method === "test")
         const review = verification.some(({ method }) => method === "inspection")
         return {
-          href, name: id, badge: status("Rules", state),
+          href, names: [id], badge: status("Rules", state),
           title: rule.flatMap(part => part.kind === "link" ? part.label : part),
           facts: [id, LEVELS[level], `Checked by ${program ? review ? "a program and review" : "a program" : "review"}`],
           values: {
