@@ -53,7 +53,7 @@ proxy:
 | `proxy.limits.egress.writeTimeout` | 2 minutes | A write that can't go on | The connection resets | One connection |
 | `proxy.limits.egress.answerTimeout` | 5 minutes | An answer without progress, from the model or at a destination with a credential | The connection resets | One connection |
 | `proxy.limits.egress.idleTimeout` | 1 minute | A decrypted connection without a request | The connection closes | One connection |
-| `proxy.limits.egress.pushSize` | 1 GiB | The files of [one push](../0009-credential-brokering/signing.md#the-start-of-a-push) | The push fails | One request |
+| `proxy.limits.egress.pushSize` | 2 GiB | The files of [one push](../0009-credential-brokering/signing.md#the-start-of-a-push) | The push fails | One request |
 | `proxy.limits.egress.pushTimeout` | 1 hour | The time of one push | The push fails | One request |
 | `logs.limits.containerSize` | 50 MiB | Stored output of one container | The oldest goes | Nothing |
 | `logs.limits.consoleSize` | 1 MiB | Stored text of the console | afakt drops the rest | Nothing |

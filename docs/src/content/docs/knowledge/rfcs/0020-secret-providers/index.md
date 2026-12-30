@@ -41,7 +41,7 @@ GitHub's webhooks, reads, and writes are already together in `github`. A later v
 
 ## Registration
 
-The interface `Provider` of RFC-0010 and its optional ones don't change. They're in the root of `secrets`, where other modules can import them:
+The interface `Provider` of RFC-0010 and its optional ones don't change, except that RFC-0010 gets [one more optional one](../0010-secret-types/types.md#the-provider-interface), with the method `Placeholder()`. They're in the root of `secrets`, where other modules can import them:
 
 ```go
 // internal/modules/secrets

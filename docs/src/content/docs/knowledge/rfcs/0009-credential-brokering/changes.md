@@ -71,7 +71,7 @@ afakt doesn't keep an old way beside the new one. One change does the whole repl
 | Security | The guarantee [No credentials](../../engineering/security/guarantees/no-credentials.md), the control [One kind of request from the guest](../../engineering/security/controls/one-kind-of-guest-request.md), a new threat for misused brokered credentials with its controls, and the [supervisor-to-server boundary](../../engineering/security/boundaries/supervisor-to-server.md) |
 | Requirements | `repository-from-the-record.yaml`, and new ones. Each row of the [security table](security.md#attempts-by-a-hostile-guest) and the audit record of each grant need one |
 | The guarantee's text | It says that a site's answer can have [a short-lived credential of its own](security.md#limits-of-the-protection) |
-| Faults | New pages for a site that refuses a credential, a GitHub App without a token, a brokered transfer that breaks off, and a site that repeats the credential |
+| Faults | New pages for a site that refuses a credential, a GitHub App without a token, and a brokered transfer that breaks off |
 | Terms | A new one for a brokered credential, and `workload-certificate-authority.md` and `model-endpoint.md` |
 | Manual | The pages for the new secret types, the spec, `git` volumes, and errors |
 | RFC-0008 | A row for `credentials` in its table of the effect of a change |

@@ -149,18 +149,16 @@ The server refuses a spec with one of these:
 - both `generate` and `value`, or neither,
 - a name in `envNames` that the spec sets itself, that two entries have, or that afakt needs for something else, such as `SSL_CERT_FILE`,
 - `generate` with a secret type whose provider can't make one,
-- a placeholder in a `gitSigning` entry, which adds nothing to a request.
+- a placeholder in a `gitSigning` entry, which adds nothing to a request,
+- a placeholder in an entry of a kind for Git: `githubAppInstallationToken`, `gitPush`, or a `githubPersonalAccessToken` with `repositories`.
+
+**The kinds for Git don't take a placeholder.** Git sends a password only after a `401`, so the check with `required: true` would end every clone. Git also starts without a token in its settings, so it doesn't need one. An `http` entry that covers Git's addresses can have one, and then it [needs `required: false`](requests.md#a-request-that-matches).
+
+To use `gh` and Git with one `github-token`, write two entries. The first has the placeholder and no `repositories`, and the second has `repositories`. For the API, [the first one counts](#overlaps).
 
 ### Generated placeholders
 
-The secret's provider makes the text, through one more optional interface beside `Generator` and `Refresher`. **This adds to the [provider interface](../0010-secret-types/types.md#the-provider-interface) of RFC-0010:**
-
-```go
-// Placeholderer makes a text that looks like a secret of the type and isn't one.
-type Placeholderer interface {
-	Placeholder() string
-}
-```
+The secret's provider makes the text, through the optional interface `Placeholderer` in the [provider interface](../0010-secret-types/types.md#the-provider-interface) of RFC-0010.
 
 `github-token` gets it first. `http-basic` and `http-token` have no vendor, so their entries need `value`. The server makes a new text for each instance, and sends it to the supervisor with the values (proposed).
 

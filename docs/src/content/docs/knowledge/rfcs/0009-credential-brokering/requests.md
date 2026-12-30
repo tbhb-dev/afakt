@@ -73,7 +73,7 @@ A clone and a fetch over HTTPS use `GET /OWNER/REPO.git/info/refs` and `POST /OW
 
 For `Bearer`, it compares the text after the scheme, and for GitHub's API it also takes the scheme `token`, which `gh` sends. For `Basic`, it compares the decoded password. Without a scheme, it compares the whole header.
 
-**Git needs `required: false`,** also for the clone of a `git` volume. By default, Git and some other programs send a password only after a `401`, and the `403` ends their work.
+**An `http` entry that covers Git's addresses needs `required: false`,** also for the clone of a `git` volume. By default, Git and some other programs send a password only after a `401`, and the `403` ends their work. An entry of one of the [kinds for Git](rules.md#placeholders) can't have a placeholder at all.
 
 ## Decrypted connections
 
