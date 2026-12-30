@@ -99,6 +99,7 @@ go_test(
         "workload_killed_internal_test.go",
         "workload_leave_internal_test.go",
         "workload_model_test.go",
+        "workload_ordinary_use_test.go",
         "workload_prepare_internal_test.go",
         "workload_record_test.go",
         "workload_refusals_internal_test.go",
