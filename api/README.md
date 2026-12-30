@@ -9,7 +9,7 @@ Put a file that more than one of the server's groups uses in `server/v1`, and on
 
 ## The groups of the new server
 
-[RFC 0018](../docs/src/content/docs/knowledge/rfcs/0018-module-layout/api.md) moves each group to `api/<group>/v1`, with one YAML file for each component. `common`, `system`, and `workers` are there. The files above stay until the switch, and the site's pages still come from them.
+[RFC 0018](../docs/src/content/docs/knowledge/rfcs/0018-module-layout/api.md) moves each group to `api/<group>/v1`, with one YAML file for each component. `common`, `system`, `workers`, `workloads`, and `agents` are there. The files above stay until the switch, and the site's pages still come from them.
 
 `index.yaml` maps each path to its file in `paths/`. A schema, a response, and a parameter each have a file in `schemas/`, `responses/`, or `parameters/`, and the file's name is its component's name. `bazelisk run //api:generate` writes the types and the client into `sdk/go/<group>`, the server's interface into `internal/httpapi/<group>`, and the joined files, which Git ignores.
 
@@ -21,4 +21,4 @@ To add a group:
 4. Run `bazelisk run //api:generate`, then `bazelisk run //:gazelle_go`.
 5. Add a test in `test/integration/api` that calls each operation through the generated server and client.
 
-`sdk.Client` reads a whole answer before the generated client sees it. A group with a stream has to change that first.
+For a streaming answer, use the generated method without the `WithResponse` suffix. Read from and close its `Response.Body`. For a streaming request, pass a reader to the generated `WithBody` method.
