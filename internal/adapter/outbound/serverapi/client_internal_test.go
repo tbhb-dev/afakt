@@ -25,7 +25,7 @@ import (
 const (
 	madeUp = "made-up-value-3d17"
 	record = `{"id":"secret_1","name":"claude","type":"token","state":"ready","version":1,` +
-		`"revision":1,"expiry":"none","created_at":"2026-12-24T00:00:00Z"}`
+		`"revision":1,"expiry":"none","createdAt":"2026-12-24T00:00:00Z"}`
 	profile    = `{"ref":"claude-code:primary","state":"unavailable","revision":7}`
 	unreached  = "server-unreachable: No afakt server answers on this computer. "
 	distrusted = "server-not-trusted: "
@@ -116,18 +116,18 @@ func requireCode(t *testing.T, err error, start, more string) {
 func TestCalls(t *testing.T) {
 	t.Parallel()
 
-	const saved = `POST /api/v1/secrets {"name":"claude","skip_check":false,"type":"token","value":"`
+	const saved = `POST /api/v1/secrets {"name":"claude","skipCheck":false,"type":"token","value":"`
 
 	calls := [][2]string{
 		{"GET /api/v1/secrets ", `{"secrets":[` + record + `]}`},
 		{
-			`POST /api/v1/secrets?dry_run=true {"name":"claude","skip_check":true,"type":"token"}`,
+			`POST /api/v1/secrets?dryRun=true {"name":"claude","skipCheck":true,"type":"token"}`,
 			`{"tool":"/bin/claude"}`,
 		},
 		{saved + base64.StdEncoding.EncodeToString([]byte(madeUp)) + `"}`, record},
 		{"GET /api/v1/llm-profiles ", `{"profiles":[` + profile + `]}`},
 		{
-			`POST /api/v1/llm-profiles {"name":"primary","provider":"claude-code","secret_id":"secret_1"}`,
+			`POST /api/v1/llm-profiles {"name":"primary","provider":"claude-code","secretID":"secret_1"}`,
 			profile,
 		},
 		{"GET /api/v1/llm-profiles/claude-code:primary%2F%3F ", profile},
@@ -201,7 +201,7 @@ func TestErrorAnswers(t *testing.T) {
 
 	const failed, unreadable = http.StatusBadGateway, "server-error: "
 
-	const field = `,"errors":[{"field":"secret_id"}]}`
+	const field = `,"errors":[{"field":"secretID"}]}`
 
 	for _, test := range []struct {
 		status            int

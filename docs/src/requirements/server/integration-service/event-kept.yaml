@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+type: Requirement
+tags:
+  - events
+x-afakt-id: 01mb1wav89ffeads6egdph6mp9
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: the server ends after an outside event has arrived, and before afakt reads the record
+  system: integration service
+  shall: read the record once the server runs again
+x-afakt-reason: The sender doesn't send it again, and waiting for a comparison delays the work.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/keeps-running.yaml"
+    - "../../../constraints/github-webhook-sent-once.yaml"
+x-afakt-verification:
+  ended-at-each-point:
+    method: test
+    level: part
+    shows: The test ends the server before the service writes the entry, after it, and during the read. Each time, the record has the change once the server is back, without a comparison.

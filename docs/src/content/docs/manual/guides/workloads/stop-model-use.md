@@ -128,11 +128,11 @@ Each line has the time, the workload, the LLM profile, the status, and the size 
    profile=http://localhost/api/v1/llm-profiles/claude-code:primary
    tag=$(api -o /dev/null -w '%header{etag}' "$profile")
    api -X PATCH -H "If-Match: $tag" \
-     --json '[{"op":"replace","path":"/secret_id","value":"'"$id"'"}]' \
+     --json '[{"op":"replace","path":"/secretID","value":"'"$id"'"}]' \
      "$profile"
    ```
 
-   The answer has the new name as its `secret_name`. The next model request uses the new secret. The old one stays in your keychain, where it's worthless.
+   The answer has the new name as its `secretName`. The next model request uses the new secret. The old one stays in your keychain, where it's worthless.
 
 ## End the Docker server
 

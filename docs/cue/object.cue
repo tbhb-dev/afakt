@@ -11,8 +11,11 @@ package docs
 // Where an answer of the API has something.
 #From: {
 	route!:  =~"^GET /api/v1/[a-z0-9{}/_-]+$"
-	fields!: [=~"^[a-z][a-z0-9_]*$", ...=~"^[a-z][a-z0-9_]*$"]
+	fields!: [#Field, ...#Field]
 }
+
+// A field of an answer. The health answer has the names of its checks, and one of them has a `_`.
+#Field: =~"^[a-z][A-Za-z0-9]*$" | "model_socket"
 
 // One value of an attribute, as a screen says it.
 #Value: {

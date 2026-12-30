@@ -31,7 +31,7 @@ var (
 // AllowedCommand permits the calls that start with the words of Command.
 type AllowedCommand struct {
 	Command        string   `json:"command"`
-	RefusedOptions []string `json:"refused_options,omitzero"` //nolint:tagliatelle // The API has snake_case fields.
+	RefusedOptions []string `json:"refusedOptions,omitzero"`
 }
 
 // ParseAllowedCommands reads the JSON list of a launch. An empty list allows nothing.

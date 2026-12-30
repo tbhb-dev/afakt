@@ -66,7 +66,7 @@ afakt catches the panic and stops the call. It also deletes the folder of the ch
 
 ### What to do
 
-Report the place in the code from the server's log to afakt's maintainer, without the value. A Claude or `agy` secret can skip the check, if you send it to the API with `"skip_check": true`. That doesn't help with a panic while the server cleans the value, because it always does that. A GitHub token needs the check.
+Report the place in the code from the server's log to afakt's maintainer, without the value. A Claude or `agy` secret can skip the check, if you send it to the API with `"skipCheck": true`. That doesn't help with a panic while the server cleans the value, because it always does that. A GitHub token needs the check.
 
 ### Not built yet
 

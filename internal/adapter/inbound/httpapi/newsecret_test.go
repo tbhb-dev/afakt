@@ -34,7 +34,7 @@ const (
 	create    = "POST /api/v1/secrets"
 	invalid   = "invalid-request"
 	large     = "secret-too-large"
-	dryRun    = "?dry_run=true"
+	dryRun    = "?dryRun=true"
 )
 
 type fakeCreator func(context.Context, secrets.NewSecret) (secret.Secret, error)
@@ -195,13 +195,13 @@ func answerTests(good string) []answerTest {
 		{"", newSecret + `,"value":"` + madeUp, nil, 400, invalid},
 		{"", newSecret + `,"` + madeUp + `":"` + encode(madeUp) + `"}`, nil, 400, invalid},
 		{dryRun, newSecret + "}", nil, 200, `{"tool":"/project/claude/false"}`},
-		{dryRun, newSecret + `,"skip_check":true}`, nil, 200, "/project/claude/true"},
+		{dryRun, newSecret + `,"skipCheck":true}`, nil, 200, "/project/claude/true"},
 		{dryRun, newSecret + "}", failure(secret.ToolMissing), 422, "detail of tool"},
 		{dryRun, newSecret + "}", secret.ErrNameTaken, 409, "secret-exists"},
 		{dryRun, good, nil, 400, invalid},
-		{"?dry_run=false", good, nil, 400, invalid},
-		{"?dry_run=false", newSecret + "}", nil, 400, invalid},
-		{dryRun + "&dry_run=false", newSecret + "}", nil, 400, invalid},
+		{"?dryRun=false", good, nil, 400, invalid},
+		{"?dryRun=false", newSecret + "}", nil, 400, invalid},
+		{dryRun + "&dryRun=false", newSecret + "}", nil, 400, invalid},
 		{"", good, secret.ErrNameTaken, 409, "secret-exists"},
 		{"", good, secret.ErrSecretTooLarge, 413, large},
 		{"", good, secret.ErrInvalidName, 422, "invalid-name"},
@@ -317,7 +317,7 @@ func TestNewSecretOutlastsLimits(t *testing.T) {
 
 			return asked.Record, ctx.Err()
 		})
-	body := strings.Replace(withValue(madeUp), "}", `,"skip_check":true}`, 1)
+	body := strings.Replace(withValue(madeUp), "}", `,"skipCheck":true}`, 1)
 	status, _, text := send(srv.dial(t), create, len(body), body)
 	requireOK(t, srv.stop())
 
@@ -381,7 +381,7 @@ func TestPackagesSkipCheck(t *testing.T) {
 		return httpapi.RegisterNewSecret(ctx, mux, log, creator, "project", os.Geteuid())
 	})
 	token := "ghp_" + strings.Repeat("X", 36)
-	prefix := `{"name":"images","type":"github-packages-token","skip_check":true`
+	prefix := `{"name":"images","type":"github-packages-token","skipCheck":true`
 
 	var output strings.Builder
 

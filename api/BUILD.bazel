@@ -32,6 +32,16 @@ copy_to_bin(
     visibility = ["//docs:__pkg__"],
 )
 
+# Every schema file, which the docs site shows. A new folder needs no line here.
+copy_to_bin(
+    name = "schemas",
+    srcs = glob(
+        ["*/v*/*.json"],
+        allow_empty = True,
+    ) + ["//api/%s:schemas" % folder for folder in subpackages(include = ["*/v*"])],
+    visibility = ["//docs:__pkg__"],
+)
+
 # Writes every folder's generated files into the source tree, for the tools outside Bazel.
 write_source_files(
     name = "generate",

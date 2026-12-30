@@ -66,7 +66,7 @@ const fault = z.looseObject({
 })
 
 // The pages made from records, and the start page. docs/cue checks the records themselves.
-const requirement = z.looseObject({ type: z.enum(["Requirement", "Requirement List", "Need List", "Object", "Object List", "Constraint List", "Fault List", "System", "Rules", "Rule List", "Start Page", "API", "API Group"]) })
+const requirement = z.looseObject({ type: z.enum(["Requirement", "Requirement List", "Need List", "Object", "Object List", "Constraint List", "Fault List", "Schema", "Schema List", "System", "Rules", "Rule List", "Start Page", "API", "API Group"]) })
 
 // The groups of the API. The README of each group's folder, api/server/<group>/v1 or api/core/v1, has its title and its scope.
 const apiGroups = defineCollection({

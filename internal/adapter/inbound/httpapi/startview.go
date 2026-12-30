@@ -18,14 +18,14 @@ import (
 func startView(start workload.Start) serverv1.WorkloadStart {
 	var view serverv1.WorkloadStart
 
-	view.Id, view.WorkloadId = start.ID, start.WorkloadID
+	view.Id, view.WorkloadID = start.ID, start.WorkloadID
 	view.CreatedAt = start.CreatedAt.UTC().Format(time.RFC3339Nano)
 	view.Exclusive, view.ExclusiveText = start.Exclusive, start.ExclusiveText
 	view.State = serverv1.WorkloadStartState(start.State)
 	view.Stdout = serverv1.WorkloadStartStdout(start.Stdout.State())
 	view.Stderr = serverv1.WorkloadStartStderr(start.Stderr.State())
 	view.OutputMissing = start.OutputMissing
-	view.WorkerId, view.ExitCode = optional(start.WorkerID), start.ExitCode
+	view.WorkerID, view.ExitCode = optional(start.WorkerID), start.ExitCode
 	view.StopReason, view.Reason = optional(start.StopReason), optional(start.Reason)
 	view.ReservedAt, view.ClaimedAt = timestamp(start.ReservedAt), timestamp(start.ClaimedAt)
 	view.StartedAt, view.FinishedAt = timestamp(start.StartedAt), timestamp(start.FinishedAt)
@@ -55,7 +55,7 @@ func optional(text string) *string {
 	return &text
 }
 
-// timestamp writes a time as created_at, and leaves out one that isn't set.
+// timestamp writes a time as createdAt, and leaves out one that isn't set.
 func timestamp(instant time.Time) *string {
 	if instant.IsZero() {
 		return nil
