@@ -7,7 +7,10 @@ load("//api:defs.bzl", "api_group")
 # The generate target writes it here, and git ignores it.
 repo_files(exclude = ["openapi.yaml"])
 
-api_group(uses = [
-    "workers",
-    "workloads",
-])
+api_group(
+    sdk_doc = True,
+    uses = [
+        "workers",
+        "workloads",
+    ],
+)

@@ -2,8 +2,6 @@
 // Copyright Tony Burns
 
 // Package workload provides the generated types and client for the workload supervisor API.
-//
-//nolint:godoclint // gen.go carries a generated package comment.
 package workload
 
 import (

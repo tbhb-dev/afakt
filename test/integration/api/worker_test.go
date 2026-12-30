@@ -26,7 +26,6 @@ import (
 const (
 	testWorkerID = "worker_01jzzzzzzzzzzzzzzzzzzzzzzz"
 	testProfile  = "claude-code:primary"
-	cacheNoStore = "no-store"
 )
 
 type workerServer struct {
@@ -34,7 +33,6 @@ type workerServer struct {
 	changeReady   chan struct{}
 	firstChunk    chan struct{}
 	sendRest      chan struct{}
-	emptyInput    bool
 	omitProfile   bool
 	refuseClaim   bool
 }
@@ -54,8 +52,6 @@ func (s *workerServer) answer(
 			return s.reportWorker(ctx, req)
 		case workerhttp.GetStartPreparationRequestObject:
 			return s.getPreparation(req)
-		case workerhttp.GetStartInputRequestObject:
-			return s.getInput(req)
 		case workerhttp.ClaimStartRequestObject:
 			return s.claimStart(req)
 		case workerhttp.RefuseStartRequestObject:
@@ -127,38 +123,6 @@ func (s *workerServer) getPreparation(
 		Disks: []worker.StartDisk{
 			{Name: worker.StartDiskNameWorkspace, Size: "32GiB"},
 			{Name: worker.StartDiskNameScratch, Size: "64GiB"},
-		},
-	}, nil
-}
-
-func (s *workerServer) getInput(req workerhttp.GetStartInputRequestObject) (any, error) {
-	if req.Id != startID || req.Params.Id != testWorkerID || req.Params.Run != 3 ||
-		req.Params.Reservation != 2 {
-		return nil, errWrongRequest
-	}
-
-	if s.emptyInput {
-		return workerhttp.GetStartInput204Response{}, nil
-	}
-
-	reader, writer := io.Pipe()
-
-	go func() {
-		defer func() { _ = writer.Close() }()
-
-		_, _ = io.WriteString(writer, "input-bytes")
-	}()
-
-	cacheControl := cacheNoStore
-	noSniff := "nosniff"
-
-	return workerhttp.GetStartInput200ApplicationoctetStreamResponse{
-		Body:          reader,
-		ContentLength: int64(len("input-bytes")),
-		Headers: workerhttp.GetStartInput200ResponseHeaders{
-			AfaktContentDigest:  digest,
-			CacheControl:        &cacheControl,
-			XContentTypeOptions: &noSniff,
 		},
 	}, nil
 }
@@ -349,7 +313,6 @@ func newWorkerServer() *workerServer {
 		changeReady:   nil,
 		firstChunk:    nil,
 		sendRest:      nil,
-		emptyInput:    false,
 		omitProfile:   false,
 		refuseClaim:   false,
 	}
@@ -413,16 +376,12 @@ func TestWorkerOperations(t *testing.T) {
 	handlers := newWorkerServer()
 	client := workerClient(t, handlers, 5*time.Second)
 
-	checkWorkerPreparationAndInput(t, client, handlers)
+	checkWorkerPreparation(t, client)
 	checkWorkerClaims(t, client, handlers)
 	checkWorkerLifecycle(t, client, handlers)
 }
 
-func checkWorkerPreparationAndInput(
-	t *testing.T,
-	client *worker.ClientWithResponses,
-	handlers *workerServer,
-) {
+func checkWorkerPreparation(t *testing.T, client *worker.ClientWithResponses) {
 	t.Helper()
 
 	ctx := t.Context()
@@ -436,53 +395,6 @@ func checkWorkerPreparationAndInput(
 		prep.JSON200.Resources.Vcpus != 2 || len(prep.JSON200.Disks) != 2 ||
 		prep.JSON200.Disks[0].Name != worker.StartDiskNameWorkspace {
 		t.Fatalf("preparation: resp=%v err=%v", prep, err)
-	}
-
-	checkWorkerInput(t, client, handlers)
-}
-
-func checkWorkerInput(
-	t *testing.T,
-	client *worker.ClientWithResponses,
-	handlers *workerServer,
-) {
-	t.Helper()
-
-	ctx := t.Context()
-	params := &worker.GetStartInputParams{Id: testWorkerID, Run: 3, Reservation: 2}
-
-	inputResp, err := client.GetStartInput(ctx, startID, params)
-	if err != nil || inputResp == nil {
-		t.Fatalf("input: %v", err)
-
-		return
-	}
-
-	assertInputResponse(t, inputResp)
-
-	handlers.emptyInput = true
-	emptyResp, err := client.GetStartInput(ctx, startID, params)
-
-	if err != nil || emptyResp == nil || emptyResp.StatusCode != http.StatusNoContent {
-		t.Errorf("empty input: resp=%v err=%v", emptyResp, err)
-	}
-
-	if emptyResp != nil {
-		_ = emptyResp.Body.Close()
-	}
-}
-
-func assertInputResponse(t *testing.T, inputResp *http.Response) {
-	t.Helper()
-
-	data, err := io.ReadAll(inputResp.Body)
-	_ = inputResp.Body.Close()
-
-	if err != nil || string(data) != "input-bytes" ||
-		inputResp.Header.Get("Afakt-Content-Digest") != digest ||
-		inputResp.Header.Get("Cache-Control") != cacheNoStore ||
-		inputResp.Header.Get("X-Content-Type-Options") != "nosniff" {
-		t.Errorf("input body=%q headers=%v err=%v", data, inputResp.Header, err)
 	}
 }
 
