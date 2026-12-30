@@ -4,12 +4,14 @@
 package api_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"maps"
 	"net"
 	"net/http"
@@ -24,12 +26,14 @@ import (
 	"go.tbhb.dev/afakt/api/secrets/v1/data"
 	server "go.tbhb.dev/afakt/internal/httpapi/secrets"
 	sdk "go.tbhb.dev/afakt/sdk/go"
+	"go.tbhb.dev/afakt/sdk/go/common"
 	"go.tbhb.dev/afakt/sdk/go/secrets"
 )
 
 const (
 	secretID   = "secret_a"
 	secretName = "claude-primary"
+	secretType = "claude-code-oauth-token"
 	// What the test sends as a secret's data, which has to reach the server as it is.
 	madeUp = `{"token":"made-up"}`
 )
@@ -83,7 +87,7 @@ type fakeSecrets struct {
 func record() secrets.Secret {
 	var one secrets.Secret
 
-	one.Id, one.Name, one.Type = secretID, secretName, secrets.SecretTypeClaudeCodeOAuthToken
+	one.Id, one.Name, one.Type = secretID, secretName, secretType
 	one.State, one.Expiry = secrets.SecretStateReady, secrets.SecretExpiryNone
 
 	return one
@@ -169,11 +173,11 @@ func secretsClient(t *testing.T, handlers *fakeSecrets) *secrets.ClientWithRespo
 }
 
 func newSecret(name string) secrets.NewSecret {
-	raw := jsontext.Value(madeUp)
+	raw := common.HiddenJSON(madeUp)
 
 	return secrets.NewSecret{
 		Name:      name,
-		Type:      string(secrets.SecretTypeClaudeCodeOAuthToken),
+		Type:      secretType,
 		Data:      &raw,
 		SkipCheck: nil,
 	}
@@ -215,7 +219,7 @@ func TestSecretOperations(t *testing.T) {
 	}
 
 	got, err := client.GetSecretWithResponse(ctx, secretID)
-	if err != nil || got.JSON200.Type != secrets.SecretTypeClaudeCodeOAuthToken {
+	if err != nil || got.JSON200.Type != secretType {
 		t.Fatalf("get: %v", err)
 	}
 
@@ -223,8 +227,8 @@ func TestSecretOperations(t *testing.T) {
 
 	want := []string{
 		"secrets", "secret", secretID,
-		"new secret", secretName, "ClaudeCodeOAuthToken", "true",
-		"new secret", secretName, "ClaudeCodeOAuthToken", "false", madeUp,
+		"new secret", secretName, secretType, "true",
+		"new secret", secretName, secretType, "false", madeUp,
 	}
 	if !slices.Equal(handlers.got, want) {
 		t.Errorf("the server got %q", handlers.got)
@@ -255,14 +259,55 @@ func TestSecretProblems(t *testing.T) {
 	}
 }
 
-// Each kind of secret that a record can have has a schema of its data, under the kind's name.
+func TestNewSecretHidesData(t *testing.T) {
+	t.Parallel()
+
+	asked := newSecret(secretName)
+	const value = "made-up"
+
+	for verb, got := range map[string]string{
+		"%v":  fmt.Sprintf("%v", asked),
+		"%+v": fmt.Sprintf("%+v", asked),
+		"%#v": fmt.Sprintf("%#v", asked),
+	} {
+		if strings.Contains(got, value) || !strings.Contains(got, "[secret]") {
+			t.Errorf("%s: got %q", verb, got)
+		}
+	}
+
+	for name, makeHandler := range map[string]func(*bytes.Buffer) slog.Handler{
+		"text": func(buf *bytes.Buffer) slog.Handler { return slog.NewTextHandler(buf, nil) },
+		"json": func(buf *bytes.Buffer) slog.Handler { return slog.NewJSONHandler(buf, nil) },
+	} {
+		var buf bytes.Buffer
+
+		slog.New(makeHandler(&buf)).Info("create secret", "request", asked)
+
+		if strings.Contains(buf.String(), value) || !strings.Contains(buf.String(), "[secret]") {
+			t.Errorf("slog %s: got %q", name, buf.String())
+		}
+	}
+}
+
+// Each kind of secret has a data schema named in lowercase with dashes and a CamelCase definition.
 func TestSecretDataSchemas(t *testing.T) {
 	t.Parallel()
 
-	const kinds = 9
+	wantDefs := map[string]string{
+		"agy-login.json":               "AgyLogin",
+		"anthropic-api-key.json":       "AnthropicAPIKey",
+		"claude-code-oauth-token.json": "ClaudeCodeOAuthToken",
+		"codex-login.json":             "CodexLogin",
+		"gemini-api-key.json":          "GeminiAPIKey",
+		"github-app.json":              "GitHubApp",
+		"github-packages-token.json":   "GitHubPackagesToken",
+		"github-token.json":            "GitHubToken",
+		"openai-api-key.json":          "OpenAIAPIKey",
+		"ssh-key.json":                 "SSHKey",
+	}
 
 	files, err := fs.Glob(data.Schemas, "*.json")
-	if err != nil || len(files) != kinds {
+	if err != nil || len(files) != len(wantDefs) {
 		t.Fatalf("got %q, %v", files, err)
 	}
 
@@ -277,11 +322,11 @@ func TestSecretDataSchemas(t *testing.T) {
 			err = json.Unmarshal(text, &schema)
 		}
 
-		kind := strings.TrimSuffix(file, ".json")
-		if err != nil || !secrets.SecretType(kind).Valid() ||
+		wantDef, known := wantDefs[file]
+		if err != nil || !known ||
 			schema.ID != "https://schemas.afakt.dev/secrets/v1/data/"+file ||
-			!slices.Equal(slices.Collect(maps.Keys(schema.Defs)), []string{kind}) {
-			t.Errorf("%s: $id %q, %v", file, schema.ID, err)
+			!slices.Equal(slices.Collect(maps.Keys(schema.Defs)), []string{wantDef}) {
+			t.Errorf("%s: $id %q, defs %v, %v", file, schema.ID, slices.Collect(maps.Keys(schema.Defs)), err)
 		}
 	}
 }

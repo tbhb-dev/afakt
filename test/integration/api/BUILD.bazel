@@ -19,6 +19,7 @@ go_test(
         "//internal/httpapi/secrets",
         "//internal/httpapi/workers",
         "//sdk/go",
+        "//sdk/go/common",
         "//sdk/go/models",
         "//sdk/go/secrets",
         "//sdk/go/workers",

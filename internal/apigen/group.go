@@ -149,9 +149,20 @@ func rawObjects(node any, target string) []any {
 	var actions []any
 
 	if schema["additionalProperties"] == true {
-		update := map[string]any{"additionalProperties": true}
-		goType(update)
-		delete(update, "additionalProperties")
+		var update map[string]any
+		if schema["writeOnly"] == true {
+			update = map[string]any{
+				"x-go-type": "common.HiddenJSON",
+				"x-go-type-import": map[string]any{
+					"name": "common",
+					"path": "go.tbhb.dev/afakt/sdk/go/common",
+				},
+			}
+		} else {
+			update = map[string]any{"additionalProperties": true}
+			goType(update)
+			delete(update, "additionalProperties")
+		}
 
 		actions = append(actions, action(target, update))
 	}

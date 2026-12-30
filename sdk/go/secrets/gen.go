@@ -14,7 +14,6 @@ import (
 	"net/url"
 	"strings"
 
-	"encoding/json/jsontext"
 	"github.com/oapi-codegen/runtime"
 	common "go.tbhb.dev/afakt/sdk/go/common"
 )
@@ -67,45 +66,6 @@ func (e SecretState) Valid() bool {
 	}
 }
 
-// Defines values for SecretType.
-const (
-	SecretTypeAgyLogin             SecretType = "AgyLogin"
-	SecretTypeAnthropicAPIKey      SecretType = "AnthropicAPIKey"
-	SecretTypeClaudeCodeOAuthToken SecretType = "ClaudeCodeOAuthToken"
-	SecretTypeCodexLogin           SecretType = "CodexLogin"
-	SecretTypeGeminiAPIKey         SecretType = "GeminiAPIKey"
-	SecretTypeGitHubApp            SecretType = "GitHubApp"
-	SecretTypeGitHubPackagesToken  SecretType = "GitHubPackagesToken"
-	SecretTypeOpenAIAPIKey         SecretType = "OpenAIAPIKey"
-	SecretTypeSSHKey               SecretType = "SSHKey"
-)
-
-// Valid indicates whether the value is a known member of the SecretType enum.
-func (e SecretType) Valid() bool {
-	switch e {
-	case SecretTypeAgyLogin:
-		return true
-	case SecretTypeAnthropicAPIKey:
-		return true
-	case SecretTypeClaudeCodeOAuthToken:
-		return true
-	case SecretTypeCodexLogin:
-		return true
-	case SecretTypeGeminiAPIKey:
-		return true
-	case SecretTypeGitHubApp:
-		return true
-	case SecretTypeGitHubPackagesToken:
-		return true
-	case SecretTypeOpenAIAPIKey:
-		return true
-	case SecretTypeSSHKey:
-		return true
-	default:
-		return false
-	}
-}
-
 // Error Why a request failed, as an RFC 9457 problem document.
 type Error = common.Error
 
@@ -115,7 +75,7 @@ type FieldError = common.FieldError
 // NewSecret A new secret. Only a dry run, which stores nothing, has no data. The server checks the name, the type, and the data itself, so that each has an error code of its own.
 type NewSecret struct {
 	// Data The secret value, as the fields of the type's schema in api/secrets/v1/data. Encoded, at most 32 KiB. The server never returns it.
-	Data *jsontext.Value `json:"data,omitempty"`
+	Data *common.HiddenJSON `json:"data,omitempty"`
 
 	// Name The name, unique in its project.
 	Name string `json:"name"`
@@ -123,7 +83,7 @@ type NewSecret struct {
 	// SkipCheck Stores the value without asking the vendor about it.
 	SkipCheck *bool `json:"skipCheck,omitempty"`
 
-	// Type The kind of secret, as the type field of a record names it.
+	// Type The kind of secret, as the type field of a record names it, such as github-app or github-token.
 	Type string `json:"type"`
 }
 
@@ -162,8 +122,8 @@ type Secret struct {
 	// StateReason An error code that explains the state, such as SecretMissing.
 	StateReason *string `json:"stateReason,omitempty"`
 
-	// Type The kind of secret.
-	Type SecretType `json:"type"`
+	// Type The kind of secret, in lowercase with dashes, such as github-app or github-token.
+	Type string `json:"type"`
 
 	// Version The number of the current value.
 	Version int `json:"version"`
@@ -174,9 +134,6 @@ type SecretExpiry string
 
 // SecretState Ready, Unchecked while nothing has checked or used the value, NeedsRotation, or Missing when the store has no value for the record.
 type SecretState string
-
-// SecretType The kind of secret.
-type SecretType string
 
 // SecretList The secrets that aren't deleted, sorted by name.
 type SecretList struct {
