@@ -1,0 +1,25 @@
+# The models module's use cases and cmd/afakt-server-next will call them to parse and
+# validate LLM profiles and provider references.
+internal/modules/models/errors.go ModelAddressError.Error
+internal/modules/models/llmprofile.go CheckName
+internal/modules/models/llmprofile.go NewID
+internal/modules/models/llmprofile.go ParseLookup
+internal/modules/models/llmprofile.go ParseProvider
+internal/modules/models/llmprofile.go ParseRef
+internal/modules/models/llmprofile.go Provider.SecretType
+internal/modules/models/llmprofile.go Providers
+internal/modules/models/llmprofile.go Record.CheckSecret
+internal/modules/models/llmprofile.go Ref.String
+internal/modules/models/llmprofile.go State.Ready
+
+# The model gateway in the models module will call it to read and frame HTTP request heads.
+internal/modules/models/internal/httphead/head.go Head.frame
+internal/modules/models/internal/httphead/head.go Head.requestLine
+internal/modules/models/internal/httphead/head.go Head.values
+internal/modules/models/internal/httphead/head.go Read
+internal/modules/models/internal/httphead/head.go invalid
+internal/modules/models/internal/httphead/head.go isOriginForm
+internal/modules/models/internal/httphead/head.go isToken
+internal/modules/models/internal/httphead/head.go parseField
+internal/modules/models/internal/httphead/head.go readLine
+internal/modules/models/internal/httphead/head.go unexpected

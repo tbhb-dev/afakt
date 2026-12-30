@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: A JSON Patch that changes the labels that people set on a worker. All of its operations apply, or none.
+type: array
+minItems: 1
+maxItems: 64
+items: {$ref: ./WorkerPatch.yaml}

@@ -1,6 +1,3 @@
-# SPDX-License-Identifier: Apache-2.0
-# Copyright Tony Burns
-
 # RFC 0018's new server will build the web UI from this module's configuration and code:
 # tbhb-dev/afakt#3008.
 internal/modules/web/config.go Config.Validate

@@ -1,0 +1,7 @@
+# No program builds the new module tree yet. cmd/afakt-server-next will make the registry,
+# with the store of the audit module as its writer.
+internal/modules/audit/registry.go NewRegistry
+
+# Each module's RegisterAuditLogger will claim its actions, and its use cases will log.
+internal/modules/audit/registry.go ActionLogger.Log
+internal/modules/audit/registry.go Registry.Logger
