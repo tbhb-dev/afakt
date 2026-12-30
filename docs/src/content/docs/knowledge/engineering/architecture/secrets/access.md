@@ -135,7 +135,7 @@ With `?dryRun=true`, a request only checks the caller, the options, the vendor's
 
 The encoded `data` can have 32 KiB, and a whole request 64 KiB. The server applies the limit for the request before it reads the JSON. Other callers get their refusal before the server reads anything, and no request is ever in a log. After 3 minutes, the server gives up. It also does so when the client leaves or when it stops itself, but a save that has started still finishes. A server that stops waits up to a minute for it before it closes the database.
 
-**The server creates secrets only with its own database on disk.** Otherwise, the answer is `secret-store-unavailable`, with a fixed message giving the reason and what to change: no store on this system, PostgreSQL, or a problem with the folder for sign-ins.
+**The server creates secrets with a [store](stores.md) for them.** With PostgreSQL, that's only the database, with `AFAKT_SECRET_KEY_FILE`. Otherwise, the answer is `secret-store-unavailable`, with a fixed message giving the reason and what to change. The reason is a system without a store, PostgreSQL without a key file, or a problem with the folder for sign-ins.
 
 [Each provider](providers.md#each-provider) says how a person gets the value of its type.
 
