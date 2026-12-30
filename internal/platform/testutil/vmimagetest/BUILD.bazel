@@ -9,6 +9,7 @@ repo_files()
 
 go_library(
     name = "vmimagetest",
+    testonly = True,
     srcs = [
         "archive.go",
         "image.go",
