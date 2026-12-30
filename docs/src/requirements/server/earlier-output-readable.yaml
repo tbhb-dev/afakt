@@ -11,8 +11,7 @@ x-afakt-ears:
 x-afakt-reason: The reason for a failure is often in the output of the instance before.
 x-afakt-relations:
   derived-from:
-    - "../../content/docs/knowledge/engineering/architecture/workloads/instances.md"
-    - "../../content/docs/knowledge/engineering/architecture/workloads/storage.md"
+    - "../../content/docs/knowledge/rfcs/archived/0008-workload-objects/index.md"
     - "../../needs/see-whats-going-on.yaml"
 x-afakt-verification:
   after-a-crash:

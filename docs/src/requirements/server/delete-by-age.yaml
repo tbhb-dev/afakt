@@ -10,7 +10,7 @@ x-afakt-ears:
 x-afakt-reason: Disks fill up when nobody deletes old work.
 x-afakt-relations:
   derived-from:
-    - "../../content/docs/knowledge/engineering/architecture/workloads/storage.md"
+    - "../../content/docs/knowledge/rfcs/archived/0008-workload-objects/index.md"
     - "../../needs/easy-to-run.yaml"
 x-afakt-verification:
   finished:

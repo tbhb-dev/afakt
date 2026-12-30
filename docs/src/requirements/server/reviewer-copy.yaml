@@ -11,8 +11,7 @@ x-afakt-ears:
 x-afakt-reason: A reviewer has to see the maker's exact work, without changing it or getting the maker's context.
 x-afakt-relations:
   derived-from:
-    - "../../content/docs/knowledge/engineering/architecture/agents/identity.md"
-    - "../../content/docs/knowledge/engineering/architecture/workloads/snapshots.md"
+    - "../../content/docs/knowledge/rfcs/archived/0008-workload-objects/index.md"
     - "../../needs/trust-finished-work.yaml"
 x-afakt-verification:
   review:

@@ -11,7 +11,7 @@ x-afakt-ears:
 x-afakt-reason: A guest wrote the archive, and a hostile one could use it against the program that opens it.
 x-afakt-relations:
   derived-from:
-    - "../../content/docs/knowledge/engineering/architecture/workloads/input-output.md"
+    - "../../content/docs/knowledge/rfcs/archived/0008-workload-objects/index.md"
     - "../../needs/unattended-without-risk.yaml"
 x-afakt-verification:
   no-code:

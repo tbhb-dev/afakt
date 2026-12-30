@@ -11,7 +11,7 @@ x-afakt-ears:
 x-afakt-reason: Saved memory is one file on one computer, and the conversation has to outlast it.
 x-afakt-relations:
   derived-from:
-    - "../../content/docs/knowledge/engineering/architecture/workloads/instances.md"
+    - "../../content/docs/knowledge/rfcs/archived/0008-workload-objects/index.md"
     - "../../needs/keeps-running.yaml"
 x-afakt-verification:
   damaged-memory:

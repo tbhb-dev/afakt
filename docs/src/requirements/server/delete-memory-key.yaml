@@ -11,7 +11,7 @@ x-afakt-ears:
 x-afakt-reason: Saved memory can contain any secret that a program in the workload had, and a leftover file is useless without its key.
 x-afakt-relations:
   derived-from:
-    - "../../content/docs/knowledge/engineering/architecture/workloads/kept-files.md"
+    - "../../content/docs/knowledge/rfcs/archived/0008-workload-objects/index.md"
     - "../../needs/unattended-without-risk.yaml"
 x-afakt-verification:
   resumed:

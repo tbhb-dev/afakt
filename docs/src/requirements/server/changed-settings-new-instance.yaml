@@ -11,8 +11,7 @@ x-afakt-ears:
 x-afakt-reason: A program that already runs must not gain another account or more rights, and the work needs its files.
 x-afakt-relations:
   derived-from:
-    - "../../content/docs/knowledge/engineering/architecture/workloads/instances.md"
-    - "../../content/docs/knowledge/engineering/architecture/agents/tasks-and-conversations.md"
+    - "../../content/docs/knowledge/rfcs/archived/0008-workload-objects/index.md"
     - "../../needs/unattended-without-risk.yaml"
 x-afakt-verification:
   other-user:

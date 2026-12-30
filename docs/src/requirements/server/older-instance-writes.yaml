@@ -11,7 +11,7 @@ x-afakt-ears:
 x-afakt-reason: A machine that the server replaced may still run, and could overwrite the results of the newer one.
 x-afakt-relations:
   derived-from:
-    - "../../content/docs/knowledge/engineering/architecture/workloads/instances.md"
+    - "../../content/docs/knowledge/rfcs/archived/0008-workload-objects/index.md"
     - "../../needs/unattended-without-risk.yaml"
 x-afakt-verification:
   late-status:

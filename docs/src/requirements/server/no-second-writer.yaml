@@ -11,7 +11,7 @@ x-afakt-ears:
 x-afakt-reason: A second writer can damage a disk, and nobody can tell whether the first machine still runs.
 x-afakt-relations:
   derived-from:
-    - "../../content/docs/knowledge/engineering/architecture/workloads/instances.md"
+    - "../../content/docs/knowledge/rfcs/archived/0008-workload-objects/index.md"
     - "../../needs/keeps-running.yaml"
 x-afakt-verification:
   silent-worker:

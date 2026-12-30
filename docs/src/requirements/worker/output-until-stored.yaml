@@ -11,7 +11,7 @@ x-afakt-ears:
 x-afakt-reason: A server that's down at the end of the work would otherwise cost the whole result.
 x-afakt-relations:
   derived-from:
-    - "../../content/docs/knowledge/engineering/architecture/workloads/input-output.md"
+    - "../../content/docs/knowledge/rfcs/archived/0008-workload-objects/index.md"
     - "../../needs/keeps-running.yaml"
 x-afakt-verification:
   server-away:

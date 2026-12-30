@@ -12,7 +12,7 @@ x-afakt-ears:
 x-afakt-reason: A turn that does nothing would otherwise pass with the results of the one before.
 x-afakt-relations:
   derived-from:
-    - "../../content/docs/knowledge/engineering/architecture/workloads/input-output.md"
+    - "../../content/docs/knowledge/rfcs/archived/0008-workload-objects/index.md"
     - "../../needs/trust-finished-work.yaml"
 x-afakt-verification:
   idle-turn:

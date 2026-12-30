@@ -11,7 +11,7 @@ x-afakt-ears:
 x-afakt-reason: The server sees only a hash. Without the record, nobody could tell later which workload got a commit signed.
 x-afakt-relations:
   derived-from:
-    - "../../content/docs/knowledge/rfcs/0009-credential-brokering/signing.md"
+    - "../../content/docs/knowledge/rfcs/0009-credential-brokering/index.md"
     - "../../needs/see-whats-going-on.yaml"
 x-afakt-verification:
   before-the-answer:

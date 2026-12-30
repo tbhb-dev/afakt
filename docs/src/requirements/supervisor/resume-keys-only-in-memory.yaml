@@ -11,7 +11,7 @@ x-afakt-ears:
 x-afakt-reason: After a resume, the guest still accepts only the authority of its boot, and the new supervisor has to use both keys. A second copy could still be there after the worker deletes the memory.
 x-afakt-relations:
   derived-from:
-    - "../../content/docs/knowledge/engineering/architecture/workloads/kept-files.md"
+    - "../../content/docs/knowledge/rfcs/archived/0008-workload-objects/index.md"
     - "../../needs/unattended-without-risk.yaml"
 x-afakt-verification:
   files:

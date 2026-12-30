@@ -11,7 +11,7 @@ x-afakt-ears:
 x-afakt-reason: Programs from the agent run beside the push, so the entry has to limit what any of them can send.
 x-afakt-relations:
   derived-from:
-    - "../../content/docs/knowledge/rfcs/0009-credential-brokering/signing.md"
+    - "../../content/docs/knowledge/rfcs/0009-credential-brokering/index.md"
     - "../../needs/unattended-without-risk.yaml"
 x-afakt-verification:
   other-commit:

@@ -11,8 +11,7 @@ x-afakt-ears:
 x-afakt-reason: A person reads each answer of a chat and can say what to do next.
 x-afakt-relations:
   derived-from:
-    - "../../content/docs/knowledge/engineering/architecture/agents/tasks-and-conversations.md"
-    - "../../content/docs/knowledge/engineering/architecture/workloads/instances.md"
+    - "../../content/docs/knowledge/rfcs/archived/0008-workload-objects/index.md"
     - "../../needs/keeps-running.yaml"
 x-afakt-verification:
   no-message:

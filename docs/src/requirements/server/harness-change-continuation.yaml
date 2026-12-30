@@ -11,7 +11,7 @@ x-afakt-ears:
 x-afakt-reason: Each harness reads its own files. It wouldn't learn what the others did.
 x-afakt-relations:
   derived-from:
-    - "../../content/docs/knowledge/engineering/architecture/agents/tasks-and-conversations.md"
+    - "../../content/docs/knowledge/rfcs/archived/0008-workload-objects/index.md"
     - "../../needs/keep-their-tools.yaml"
 x-afakt-verification:
   there-and-back:
