@@ -219,6 +219,10 @@ components:
   in_web: {in: internal/adapter/inbound/web}
   in_webhook: {in: internal/adapter/inbound/webhook}
   in_guestconn: {in: internal/adapter/inbound/guestconn}
+  mod_web: {in: internal/modules/web}
+  mod_web_site: {in: internal/modules/web/internal/site}
+  plat_health: {in: internal/platform/health}
+  plat_telemetry: {in: internal/platform/telemetry}
   # outbound adapters, one each
   out_temporalserver: {in: internal/adapter/outbound/temporalserver}
   out_dialect: {in: internal/adapter/outbound/store/dialect}
@@ -613,7 +617,7 @@ deps:
   platform_idbytes: {mayDependOn: [platform_idbytes]}
   platform_typeid: {mayDependOn: [platform_typeid], canUse: [rapid]}
   platform_bytesize: {mayDependOn: [platform_bytesize], canUse: [rapid]}
-  platform_egress: {mayDependOn: [platform_egress]}
+  platform_egress: {mayDependOn: [platform_egress], canUse: [rapid]}
   platform_database: {mayDependOn: [platform_database, platform_typeid], canUse: [goose]}
   platform_folders: {mayDependOn: [platform_folders], canUse: [rapid, xsys]}
   platform_ownership: {mayDependOn: [platform_ownership]}
@@ -719,6 +723,10 @@ deps:
                   workflow, activities, out_temporalserver, s_idbytes, drv_files, s_atomicfile]
     canUse: [temporal_sdk, rapid]
   in_web: {mayDependOn: [in_web]}
+  mod_web: {mayDependOn: [mod_web], canUse: [toml]}  # Only a test can use toml.
+  mod_web_site: {mayDependOn: [mod_web_site]}
+  plat_health: {mayDependOn: [plat_health], canUse: [rapid]}  # Only a test can use rapid.
+  plat_telemetry: {mayDependOn: [plat_telemetry, platform_faults], canUse: [logr, otel, otel_proto, grpc]}
   in_webhook: {mayDependOn: [in_webhook, domain_event, domain_secret], canUse: [xrate]}
   in_guestconn:
     mayDependOn: [in_guestconn, domain_typeid, s_guestconn, s_idbytes, s_wirecheck, s_guestrules, api_guest]

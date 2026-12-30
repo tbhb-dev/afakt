@@ -1,7 +1,7 @@
 ---
 type: Architecture
 title: Supervision
-description: The host processes behind a workload. Covers the supervisor and its proxy, their start and their end, the drivers for each hypervisor, an unresponsive guest, adoption after a restart, logs, and local workloads.
+description: The host processes behind a workload. Covers the supervisor and its proxy, their start and their end, the drivers for each hypervisor, an unresponsive guest, adoption after a restart, and logs.
 x-afakt-id: 01mag7azrwe9q8ysz34z8nmzas
 x-afakt-architecture-status: wip
 generated:
@@ -20,7 +20,6 @@ x-afakt-paths:
 x-afakt-relations:
   describes:
     - ../../../../../../systems/supervisor.yaml
-    - ../../../../../../requirements/command-line-tool/workload-commands/local-without-server.yaml
     - ../../../../../../requirements/command-line-tool/workload-commands/logs-command/workload-logs.yaml
     - ../../../../../../requirements/command-line-tool/workload-commands/workload-name.yaml
     - ../../../../../../requirements/ended-workload-files.yaml
@@ -51,7 +50,7 @@ A hostile guest attacks the program that reads its messages first. For that reas
 
 [Workload model](model.md) defines the other terms.
 
-![The afakt server sends jobs to the worker, of which each host has one. The worker connects to afakt-workload through the control socket. For a local workload, the afakt command does that itself. On the host, each instance has three processes: afakt-workload starts afakt-workload-proxy and copies bytes to it, and starts and stops the hypervisor process. That process runs the guest. The guest connection comes from the guest agent and goes to afakt-workload as raw bytes. afakt-workload also has a connection to the server.](./supervision.d2)
+![The afakt server sends jobs to the worker, of which each host has one. The worker connects to afakt-workload through the control socket. On the host, each instance has three processes: afakt-workload starts afakt-workload-proxy and copies bytes to it, and starts and stops the hypervisor process. That process runs the guest. The guest connection comes from the guest agent and goes to afakt-workload as raw bytes. afakt-workload also has a connection to the server.](./supervision.d2)
 
 ## Processes
 
@@ -114,14 +113,14 @@ The first command came 4 to 29 ms later. The limits are 80% of the speed, and 20
 
 | Step | What happens | Who does it |
 | --- | --- | --- |
-| 1 | Create the workload's folder, and take the lock on its lock file | Worker, or `afakt` with `--local` |
+| 1 | Create the workload's folder, and take the lock on its lock file | Worker |
 | 2 | Write the workload configuration, prepare the disks, and write the boot configuration last | The same |
 | 3 | Start the supervisor so that it doesn't end with its parent | The same |
 | 4 | Take over the lock, and open the control socket | Supervisor |
 | 5 | Make the certificates and keys for the guest connection, and write the guest's part into the files that it boots from | Supervisor |
 | 6 | Start the proxy with a memory limit, and send it the keys for this boot through the pipe | Supervisor |
 | 7 | Give up all rights and tell the supervisor. On macOS and Windows, the proxy tests the result first (proposed) | Proxy |
-| 8 | Get a certificate through the worker, and open the supervisor connection. [Local workloads](#local-workloads) have no certificate, and need the server for an agent's model requests | Supervisor |
+| 8 | Get a certificate through the worker, and open the supervisor connection | Supervisor |
 | 9 | Give up the rights that the supervisor doesn't need | Supervisor |
 | 10 | Boot the virtual machine | Supervisor |
 | 11 | Accept the guest's connection, and start copying | Supervisor |
@@ -167,7 +166,7 @@ Each workload has a folder that only its user can open:
 | File | Contents | Written by |
 | --- | --- | --- |
 | Lock file | Nothing. Whoever runs the workload has a lock on it | Worker, then supervisor |
-| Workload configuration | The spec and the hypervisor, the control key, and whether a worker manages the workload (proposed) | Worker, before anything else |
+| Workload configuration | The spec, the hypervisor, and the control key | Worker, before anything else |
 | Boot configuration | What to boot: kernel, disks, image digest | Worker, as its last step |
 | Worker run file | The highest [run of its worker](#adoption) that the supervisor has seen | Supervisor |
 | Process file | The process ID and start time of the supervisor | Supervisor |
@@ -186,7 +185,7 @@ Each workload has a folder that only its user can open:
 
 ## Control socket
 
-The worker and the `afakt` command talk to the supervisor through the control socket. A request starts with the workload's control key. After a wrong key, the supervisor closes the connection without an answer. [Workload identity](identity.md) describes the key.
+The worker talks to the supervisor through the control socket. A request starts with the workload's control key. After a wrong key, the supervisor closes the connection without an answer. [Workload identity](identity.md) describes the key.
 
 | Call | Effect |
 | --- | --- |
@@ -217,7 +216,7 @@ The worker and the `afakt` command talk to the supervisor through the control so
 
 **A destroy doesn't wait for anyone.** The supervisor kills the hypervisor process and the proxy, and then answers. A guest, a proxy, or a boot in progress can't delay it.
 
-**The command `afakt workload kill` is something else.** It acts on containers, through the guest. A hostile guest can ignore it. From the server, it comes over the supervisor connection (proposed), and `afakt` with `--local` uses the control socket. The calls in the table that destroy or pause the virtual machine don't ask the guest.
+**The command `afakt workload kill` is something else.** It acts on containers, through the guest. A hostile guest can ignore it. From the server, it comes over the supervisor connection (proposed). The calls in the table that destroy or pause the virtual machine don't ask the guest.
 
 **The control socket must remain available,** because nobody can end a workload from outside without it. When accepting a connection fails, the supervisor logs the error and opens the socket again. If that fails too, it ends the workload. A prototype once stopped accepting and hid the error. A destroy and a quarantine then didn't get through.
 
@@ -256,7 +255,7 @@ Where the code goes (proposed), below `internal/`:
 | `driver/linux` | Beside the hypervisor's package, the launcher, Landlock, and the filter | `afakt-workload` |
 | `adapter/supervisor` | The guest's sign-in, its only session, the start of its container, and the commands in it. The same on each system | `afakt-workload` |
 | `adapter/control` | The control socket, its key, and the files of the workload's folder | Both sides |
-| `adapter/outbound/supervisor`, `bootfiles`, and `cow` | Start and adopt a supervisor, download images, and copy disks | The worker, and `afakt` for `--local` |
+| `adapter/outbound/supervisor`, `bootfiles`, and `cow` | Start and adopt a supervisor, download images, and copy disks | The worker |
 | `bootstrap/workload` | The one place that picks the driver | `afakt-workload` |
 
 ## Unresponsive guest
@@ -317,15 +316,15 @@ The proxy exits when its pipe closes. On Linux, a parent-death signal ends it as
 
 Workers starting up scan every workload folder on the host:
 
-1. **The lock file.** If the worker can get the lock, the supervisor has ended. The [record of the end](#end) says how. With a record, the instance has ended, and the record says how (proposed). If there's no record, the worker kills remaining workload processes. A folder with the [marker](scheduling.md#restart-of-a-worker) for this instance, but no start time of the main process, ends the instance as `NotStarted`, and the workload may run elsewhere. With a start time but no exit status, the instance is `Lost`. Without the marker, the worker prepares the same instance again. It doesn't delete anything: disks and logs stay until somebody deletes the workload or [their time runs out](storage.md#deletion-by-age). Linux has one exception: a new supervisor needs a moment to take the lock. Checking the supervisor's systemd unit distinguishes the two cases, because an active unit means the instance is starting (proposed). A [suspended](instances.md#idle-conversations) instance also has no supervisor, but it hasn't ended. How its folder shows that isn't designed yet.
-2. **The boot configuration.** If it's missing, nothing has booted yet. A workload from the server is then the worker's own to prepare again. With `--local`, an `afakt` command is still preparing the workload, and the worker leaves it alone.
+1. **The lock file.** If the worker can get the lock, the supervisor has ended. The [record of the end](#end) says how. With a record, the instance has ended, and the record says how (proposed). If there's no record, the worker kills remaining workload processes. A folder with the [marker](scheduling.md#restart-of-a-worker) for this instance, but no start time of the main process, ends the instance as `NotStarted`, and the workload may run elsewhere. With a start time but no exit status, the instance is `Lost`. Without the marker, the worker prepares the same instance again. It doesn't delete anything: disks and logs stay until somebody deletes the workload or [their time runs out](storage.md#deletion-by-age). Before the worker removes the folder of a dead workload, whether for `delete` or when its retention time runs out, it takes the lock on the folder first. That way, two removals can't run at once, and a workload that's still starting is safe. Linux has one exception: a new supervisor needs a moment to take the lock. Checking the supervisor's systemd unit distinguishes the two cases, because an active unit means the instance is starting (proposed). A [suspended](instances.md#idle-conversations) instance also has no supervisor, but it hasn't ended. How its folder shows that isn't designed yet.
+2. **The boot configuration.** If it's missing, nothing has booted yet, and the workload is the worker's own to prepare again.
 3. **The adoption.** After reading the control key from the workload configuration, the worker connects and presents its **run**. That number goes up each time the worker program starts, and the worker's [reports](scheduling.md) have it too. The supervisor accepts a new worker program only with a higher run of the same worker, and writes the number to the worker run file.
 
 From then on, the supervisor refuses calls with a lower run. Any old worker still running can't stop or change the workload. As [Workload lifecycle](lifecycle.md) explains, the database refuses its writes too.
 
 **Open calls continue as well** (proposed). The supervisor keeps a journal with the ID of each open call and the position in its output. A new worker reads the journal and continues from there. Without one, it would have to guess whether the guest ever got a call.
 
-**An update of afakt leaves running supervisors alone.** It replaces the programs on disk, and a running supervisor keeps its version until it ends. The next instance of the workload uses the new one. The calls on the control socket have a version number (proposed). It isn't the build, because each update would then cut the worker off from all running workloads. It only goes up when the calls change. If the numbers differ, the worker or `afakt` refuses the workload and says so. afakt doesn't translate between two versions. The workload runs on within its time limits, and the person deletes it and starts again. A `delete` doesn't need the calls: it ends the supervisor's process, and the virtual machine ends with it (proposed).
+**An update of afakt leaves running supervisors alone.** It replaces the programs on disk, and a running supervisor keeps its version until it ends. The next instance of the workload uses the new one. The calls on the control socket have a version number (proposed). It isn't the build, because each update would then cut the worker off from all running workloads. It only goes up when the calls change. If the numbers differ, the worker refuses the workload and says so. afakt doesn't translate between two versions. The workload runs on within its time limits, and the person deletes it and starts again. A `delete` doesn't need the calls: it ends the supervisor's process, and the virtual machine ends with it (proposed).
 
 ## Logs
 
@@ -343,39 +342,6 @@ From then on, the supervisor refuses calls with a lower run. Any old worker stil
 
 Log text comes from the guest. A program that prints it to a terminal has to remove control characters.
 
-## Local workloads
-
-On macOS and Linux, `afakt` starts the supervisor directly for `--local`. Commands don't need a server, a worker, or a database.
-
-**A local workload with a model profile on macOS needs the server.** Its model requests go through the large language model (LLM) gateway in `afakt server`. A person creates a secret for a provider there once, with `afakt secret create`. That's enough for all workloads. [Network credentials](network-credentials.md) describes the secrets. The supervisor connects to a server on the same computer through a Unix socket (proposed).
-
-| Subject | With a server | With `--local` |
-| --- | --- | --- |
-| Who prepares and starts | The worker | `afakt`, in `create` or `run` |
-| Who may use it | Policy on the server | Whoever can open the folder |
-| Audit | The server's [audit log](../audit/index.md) | A log of events in the folder. It [doesn't prove anything](../audit/index.md#definition-of-an-audit-record), because the user can change it |
-| Owner | A worker, which the supervisor knows by its [run](#adoption) | None. Any `afakt` of the same user |
-| Time limits | The supervisor. The server, between instances (proposed) | The supervisor. Nobody, once the instance has ended |
-| After a crash of the supervisor | The worker kills leftover processes and reports the instance as `Lost` | The next command with `--local` does the same |
-| ID | From the server | From `afakt`, in the same format |
-| Commands | All | All but `preview` and `editor` |
-
-The folder is in the user's own data:
-
-| System | Folder |
-| --- | --- |
-| macOS | `~/Library/Application Support/dev.afakt/`, with a folder for each workload in `state/` |
-| Linux | `$XDG_DATA_HOME/afakt/workloads/` for disk templates, `$XDG_DATA_HOME/afakt/local/` for workload state, and `$XDG_STATE_HOME/afakt/` for logs |
-| Windows | `afakt` in the user's folder for [local app data](https://learn.microsoft.com/en-us/windows/win32/shell/knownfolderid) |
-
-The control socket and the supervisor's own log are in other folders. The pages for [macOS](macos-vmm.md#folders), [Linux](linux-vmm.md#folders), and [Windows](windows-vmm.md#folders) list them all.
-
-**Both kinds can run on one host.** They have separate folders, and the workload configuration says whether a worker manages the workload. `--local` refuses the ID of a managed workload, and a worker ignores local ones (proposed). They share the memory and CPUs of the host, and nothing divides those between them.
-
-**Only `delete` removes the folder of a dead workload** (proposed), and only after it has the lock itself. That way, two commands can't delete at once, and a workload that's still starting is safe. Until then, people can read its logs and disks.
-
-**A later command takes the ID or the name.** `afakt` finds a `--name` by reading the specs in the folders of the local workloads (proposed).
-
 ## Tests that have to pass
 
 - When a worker stops, every supervisor on the host runs on, in 10 of 10 tries on each system. On macOS, that includes a stop by `launchd`.
@@ -386,7 +352,7 @@ The control socket and the supervisor's own log are in other folders. The pages 
 
 ## In the first iteration
 
-The first iteration is `--local` on macOS and Linux. [How local workloads work](../../../../manual/explanation/workloads/index.md) describes it.
+On `main`, the first iteration is `--local` on macOS and Linux. [How local workloads work](../../../../manual/explanation/workloads/index.md) describes it.
 
 - **There's one process,** `afakt-workload`, with the hypervisor in it. It reads the guest's messages itself. The proxy comes later.
 - **The control socket has four operations.** [The path of a command](command-path.md) lists them. `attach` accepts an optional `tty_size` for a main process with a terminal that starts with that call, and refuses it with `invalid_params` if the container has no terminal. If the caller disconnects, a main process with a terminal receives `HUP` instead of `TERM`, followed by `KILL` after 10 seconds.
@@ -402,10 +368,9 @@ The first iteration is `--local` on macOS and Linux. [How local workloads work](
 
 ## Open questions
 
-- **What happens to the folder of a local workload whose supervisor crashed?** Recommendation: it stays until a `delete`, so that people can read the logs and the disks. The alternative is that the next `--local` command deletes it, which frees the space without asking.
 - **Does the supervisor keep a journal of calls?** Recommendation: yes. Commands can then continue after a restart of the worker, and a quarantine keeps the journal as forensic data.
 - **What does a worker compare when it adopts a supervisor?** After each update of afakt, the two come from different releases. Recommendation: the version number of the calls on the control socket. With the release itself, every update would cut the worker off from all running workloads.
 - **How does `afakt-workload` get onto a host?** Recommendation: install it and its proxy beside `afakt`, from the same release. A copy inside `afakt` would need its own signature check.
 - **When does afakt give up on a guest agent that crashes?** Recommendation: after the third start in 10 minutes. The host counts them from the guest agent's first message. In the first version, the first crash ends the workload. Nobody has measured that number.
 - **What happens after a reboot of the guest?** Recommendation: the instance is `Lost`, and the host stops the virtual machine. afakt never reboots a guest itself.
-- **How long do logs stay after a termination?** Recommendation: 7 days, which the worker's configuration can change. With `--local`, they go with the folder.
+- **How long do logs stay after a termination?** Recommendation: 7 days, which the worker's configuration can change.
