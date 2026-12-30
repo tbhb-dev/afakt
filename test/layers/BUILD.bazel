@@ -9,7 +9,10 @@ repo_files()
 go_test(
     name = "layers_test",
     size = "small",
-    srcs = ["layers_test.go"],
+    srcs = [
+        "layers_test.go",
+        "migrations_test.go",
+    ],
     # The test reads every Go file, so every file is its input.
     data = ["//:repo_files"],
     visibility = ["//:__pkg__"],

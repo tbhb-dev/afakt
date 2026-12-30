@@ -1,0 +1,29 @@
+load("@rules_go//go:def.bzl", "go_library")
+
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+
+repo_files()
+
+go_library(
+    name = "databasetest",
+    testonly = True,
+    srcs = [
+        "databasetest.go",
+        "deployment.go",
+        "doc.go",
+        "migrations.go",
+        "serverlock.go",
+        "transactions.go",
+        "values.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/internal/platform/database/databasetest",
+    visibility = ["//:__subpackages__"],
+    deps = [
+        "//internal/platform/database",
+        "//internal/platform/ownership",
+        "//internal/platform/typeid",
+    ],
+)
