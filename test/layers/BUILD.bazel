@@ -11,6 +11,7 @@ go_test(
     size = "small",
     srcs = [
         "layers_test.go",
+        "modules_test.go",
         "tables_test.go",
     ],
     # The test reads every Go file, so every file is its input.

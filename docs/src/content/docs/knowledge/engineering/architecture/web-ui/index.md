@@ -77,7 +77,7 @@ These rules are new or change with this design:
 | [`typescript-boundaries-011`](../../../../../../rules/engineering/typescript/boundaries.yaml#typescript-boundaries-011) | New | A list says what each folder may import, from the first commit |
 | [`typescript-boundaries-012`](../../../../../../rules/engineering/typescript/boundaries.yaml#typescript-boundaries-012) | New | The rules about the structure have no exceptions |
 | [`web-042`](../../../../../../rules/engineering/web.yaml#web-042) | New | The entry file only wires the app together |
-| [`web-043`](../../../../../../rules/engineering/web.yaml#web-043) | New | Only `src/api/` talks to the server |
+| [`web-043`](../../../../../../rules/engineering/web.yaml#web-043) | New | Only `src/shared/api/` talks to the server |
 | [`web-003`](../../../../../../rules/engineering/web.yaml#web-003) | Changed | Each object of the product has one folder, with the object's name |
 | [`web-007`](../../../../../../rules/engineering/web.yaml#web-007) | Changed | A loader and its screen read the same entry of the cache |
 | [`web-032`](../../../../../../rules/engineering/web.yaml#web-032) | Changed | Only inline scripts need a hash, because the app's scripts are files of its own |
