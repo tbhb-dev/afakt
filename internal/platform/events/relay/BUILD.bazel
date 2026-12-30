@@ -1,0 +1,61 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "relay",
+    srcs = [
+        "pass.go",
+        "relay.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/internal/platform/events/relay",
+    visibility = ["//:__subpackages__"],
+    deps = [
+        "//internal/platform/events",
+        "//internal/platform/events/nats",
+        "//internal/platform/temporalworker",
+        "//vendor/github.com/nats-io/nats.go/jetstream",
+        "//vendor/go.temporal.io/api/enums/v1:enums",
+        "//vendor/go.temporal.io/sdk/activity",
+        "//vendor/go.temporal.io/sdk/client",
+        "//vendor/go.temporal.io/sdk/temporal",
+        "//vendor/go.temporal.io/sdk/workflow",
+    ],
+)
+
+go_test(
+    name = "relay_test",
+    srcs = [
+        "export_test.go",
+        "helpers_test.go",
+        "pass_test.go",
+        "relay_test.go",
+    ],
+    embed = [":relay"],
+    visibility = [
+        "//:__pkg__",
+        "//ci/run:__pkg__",
+    ],
+    deps = [
+        "//internal/platform/database",
+        "//internal/platform/events",
+        "//internal/platform/events/nats",
+        "//internal/platform/history",
+        "//internal/platform/idbytes",
+        "//internal/platform/temporalserver",
+        "//internal/platform/testutil/pgtest",
+        "//internal/platform/testutil/sqlitetest",
+        "//internal/platform/typeid",
+        "//vendor/github.com/nats-io/nats.go:nats_go",
+        "//vendor/github.com/nats-io/nats.go/jetstream",
+        "//vendor/github.com/nats-io/nats-server/v2/server",
+        "//vendor/go.temporal.io/api/enums/v1:enums",
+        "//vendor/go.temporal.io/sdk/client",
+        "//vendor/go.temporal.io/sdk/worker",
+        "//vendor/pgregory.net/rapid",
+    ],
+)

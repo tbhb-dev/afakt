@@ -80,3 +80,43 @@ func TestNewTakesTheNamesOfTheRule(t *testing.T) {
 		}
 	})
 }
+
+func TestDefault(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 1, 2, 3, 4, 5, 6789, time.FixedZone("east", 3600))
+	kept := time.Date(2026, 1, 2, 2, 4, 5, 6000, time.UTC)
+	want := projects.Project{
+		ID: projects.DefaultID, Name: "default", Revision: 1, CreatedAt: kept, UpdatedAt: kept,
+	}
+
+	if got := domain.Default(now); got != want {
+		t.Errorf("Default() = %+v, want %+v", got, want)
+	}
+}
+
+func TestRename(t *testing.T) {
+	t.Parallel()
+
+	before := domain.Default(time.Unix(1, 0))
+	now := time.Date(2026, 1, 2, 3, 4, 5, 6789, time.FixedZone("east", 3600))
+	renamed := before
+	renamed.Name, renamed.Revision = "other", 2
+	renamed.UpdatedAt = time.Date(2026, 1, 2, 2, 4, 5, 6000, time.UTC)
+
+	for _, test := range []struct {
+		name    string
+		want    projects.Project
+		refused error
+	}{
+		{"other", renamed, nil},
+		{"default", before, nil},
+		{"Other", before, projects.ErrInvalidName},
+		{strings.Repeat("a", 64), before, projects.ErrInvalidName},
+	} {
+		got, err := domain.Rename(before, test.name, now)
+		if got != test.want || !errors.Is(err, test.refused) {
+			t.Errorf("Rename(%q) = %+v, %v, want %+v", test.name, got, err, test.want)
+		}
+	}
+}
