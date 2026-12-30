@@ -19,6 +19,8 @@ x-afakt-tests:
     shows: real-service
   - test: "internal/app/workerreport/removed_internal_test.go#TestNewIDNotSaved"
     shows: stand-in
+  - test: "internal/modules/workloads/internal/adapters/workeridentity/identity_test.go#TestBrokenRecord"
+    shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/worker.yaml]
 x-afakt-code:
@@ -26,6 +28,8 @@ x-afakt-code:
     names: [Open, advance]
   - file: internal/app/workerreport/workerreport.go
     names: [acquire, renew]
+  - file: internal/modules/workloads/internal/adapters/workeridentity/identity.go
+    names: [Open, advance]
 ---
 
 # A worker can't read or save its ID
@@ -36,6 +40,8 @@ x-afakt-code:
 
 A named worker keeps its ID and run number in [its state folder](../../../manual/reference/commands/afakt/afakt-worker-start.1.md#files). It needs to read the file and save the next run number before it can use the ID.
 
+The next worker program keeps `worker.json` in its selected data folder, beside the program's lock.
+
 ## Effect
 
 The worker can't report to the server until it saves the ID and run number. That also holds for the new ID that a running worker saves after someone removed it. It still answers health checks, and on a Mac it takes launches. Severity is 3 because someone may have to repair the file.
@@ -43,6 +49,8 @@ The worker can't report to the server until it saves the ID and run number. That
 ## Cause
 
 In a test at `4ee908028`, a folder took the place of `worker.json`. The worker got its ID after the test removed the folder. Tests at that commit also reproduced damaged JSON, a wrong ID, and a run number that couldn't increase. A disk without room for the new file can also cause this, from reading the code. Probability is 2, a guess.
+
+`TestBrokenRecord` puts damaged JSON in the next worker's data folder and verifies that it leaves the file in place.
 
 ## Prevention
 

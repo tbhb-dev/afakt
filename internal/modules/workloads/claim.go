@@ -11,15 +11,20 @@ import (
 // start. A repeated claim gets the same one. Only Stopped can change, from false
 // to true.
 type Receipt struct {
-	// Control is the claim's number in the worker's sequence of claims and stops.
+	// Control is the claim's number in the worker's sequence of reservations, claims and stops.
 	Control int64
 	// Run is the one of the worker's program that claimed.
-	Run       uint64
+	Run       int64
 	ClaimedAt time.Time
 	// Deadline is when the command has to end. It's zero without a limit.
 	Deadline time.Time
+	// ExpiresAt is when the workload's time to live ends. It's zero without one.
+	ExpiresAt time.Time
 	// Stopped says that somebody has stopped the start since.
 	Stopped bool
+	// Command is the argument vector of the start's main process.
+	Command    []string
+	LLMProfile string
 }
 
 // Disposition is what stands for a start that has ended.
@@ -32,11 +37,19 @@ type ClaimAnswer struct {
 	Ended   *Disposition
 }
 
+// Intent is what a worker stores about a start before it claims it: who claims
+// which reservation, and what the preparation said the start needs. The run of a
+// claim is the one of the moment, so the intent doesn't keep it.
+type Intent struct {
+	Claim
+	Preparation
+}
+
 // Claim names a claimed start and who may say what became of it.
 type Claim struct {
 	StartID, WorkerID string
 	// Run is the current one of the worker's program.
-	Run, Reservation uint64
+	Run, Reservation int64
 }
 
 // The reasons for an end that the host saw. Each counts in place of the exit

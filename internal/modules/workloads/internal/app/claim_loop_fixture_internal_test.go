@@ -1,0 +1,356 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package app
+
+import (
+	"bytes"
+	"context"
+	"encoding/gob"
+	"errors"
+	"io"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"go.tbhb.dev/afakt/internal/modules/workloads"
+)
+
+type workerRecords struct {
+	Intent  workloads.Intent
+	Receipt workloads.Receipt
+	Folder  workloads.Folder
+}
+
+type workerDisk struct {
+	noFolders
+
+	dir                  string
+	outputDir            string
+	boots, stops, causes int
+	causeError           error
+	prepareError         error
+	intentWritten        func()
+}
+
+func (d *workerDisk) OpenOutput(
+	ctx context.Context, start workloads.Folder, stream workloads.Stream,
+) (io.ReadCloser, error) {
+	if d.outputDir == "" {
+		return d.noFolders.OpenOutput(ctx, start, stream)
+	}
+
+	folder, err := os.OpenRoot(d.outputDir)
+	if err != nil {
+		return nil, errors.Join(err)
+	}
+
+	defer func() { _ = folder.Close() }()
+
+	file, err := folder.Open(string(stream))
+	if err != nil {
+		return nil, errors.Join(err)
+	}
+
+	return file, nil
+}
+
+func (d *workerDisk) Scan(context.Context) workloads.Folders {
+	var found workloads.Folders
+
+	entries, err := os.ReadDir(d.dir)
+	if err != nil {
+		found.Unread = append(found.Unread, err)
+
+		return found
+	}
+
+	for _, entry := range entries {
+		record, err := readWorkerRecords(filepath.Join(d.dir, entry.Name()))
+		if err != nil {
+			found.Unread = append(found.Unread, err)
+		} else {
+			found.Starts = append(found.Starts, record.Folder)
+		}
+	}
+
+	return found
+}
+
+func readWorkerRecords(path string) (workerRecords, error) {
+	var record workerRecords
+
+	data, err := os.ReadFile(filepath.Clean(path))
+	if err == nil {
+		err = gob.NewDecoder(bytes.NewReader(data)).Decode(&record)
+	}
+
+	return record, errors.Join(err)
+}
+
+func writeWorkerRecords(record workerRecords) error {
+	var data bytes.Buffer
+
+	err := gob.NewEncoder(&data).Encode(record)
+	if err != nil {
+		return errors.Join(err)
+	}
+
+	return os.WriteFile(record.Folder.Dir, data.Bytes(), 0o600)
+}
+
+func saveWorkerRecords(t *testing.T, record workerRecords) {
+	t.Helper()
+
+	err := writeWorkerRecords(record)
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (d *workerDisk) Prepare(
+	_ context.Context,
+	_ workloads.Preparation,
+	progress func(int64),
+) error {
+	progress(1)
+
+	return d.prepareError
+}
+
+func (d *workerDisk) Intend(_ context.Context, intent workloads.Intent) error {
+	var record workerRecords
+
+	record.Intent = intent
+	record.Folder.Dir = filepath.Join(d.dir, intent.StartID)
+	record.Folder.WorkloadID = intent.WorkloadID
+	record.Folder.StartID, record.Folder.Reservation = intent.StartID, intent.Reservation
+	record.Folder.Gone, record.Folder.Unclaimed = true, true
+
+	err := writeWorkerRecords(record)
+	if err == nil && d.intentWritten != nil {
+		d.intentWritten()
+	}
+
+	return err
+}
+
+func (d *workerDisk) Received(
+	_ context.Context,
+	start workloads.Folder,
+	answer workloads.ClaimAnswer,
+) error {
+	record, err := readWorkerRecords(start.Dir)
+	if err != nil {
+		return errors.Join(err)
+	}
+
+	record.Receipt = answer.Receipt
+	record.Folder.Deadline, record.Folder.ExpiresAt = answer.Receipt.Deadline, answer.Receipt.ExpiresAt
+	record.Folder.Unclaimed, record.Folder.Claimed, record.Folder.Unbooted = false, true, true
+
+	return writeWorkerRecords(record)
+}
+
+func (d *workerDisk) Boot(
+	ctx context.Context,
+	start workloads.Folder,
+	room func(context.Context) bool,
+) error {
+	if !room(ctx) {
+		return nil
+	}
+
+	d.boots++
+
+	record, err := readWorkerRecords(start.Dir)
+	if err != nil {
+		return errors.Join(err)
+	}
+
+	if !record.Folder.Unbooted || len(record.Receipt.Command) == 0 {
+		return errWorkerFixture
+	}
+
+	record.Folder.Unbooted, record.Folder.Gone, record.Folder.Held = false, false, true
+	record.Folder.Marker, record.Folder.StartedAt = true, time.Now()
+
+	return writeWorkerRecords(record)
+}
+
+func (d *workerDisk) Cause(_ context.Context, start workloads.Folder, cause workloads.Cause) error {
+	d.causes++
+
+	if d.causeError != nil {
+		return d.causeError
+	}
+
+	record, err := readWorkerRecords(start.Dir)
+	if err != nil {
+		return errors.Join(err)
+	}
+
+	if record.Folder.Cause == nil {
+		record.Folder.Cause = &cause
+	}
+
+	return writeWorkerRecords(record)
+}
+
+func (d *workerDisk) Stop(_ context.Context, start workloads.Folder) error {
+	d.stops++
+
+	record, err := readWorkerRecords(start.Dir)
+	if err != nil {
+		return errors.Join(err)
+	}
+
+	record.Folder.Held, record.Folder.Gone, record.Folder.FinishedAt = false, true, time.Now()
+
+	return writeWorkerRecords(record)
+}
+
+func (d *workerDisk) Answered(_ context.Context, start workloads.Folder, answer string) error {
+	record, err := readWorkerRecords(start.Dir)
+	if err != nil {
+		return errors.Join(err)
+	}
+
+	record.Folder.Answer = answer
+
+	return writeWorkerRecords(record)
+}
+
+const loopStartID = "one"
+
+var (
+	errWorkerFixture = errors.New("unexpected worker fixture state")
+	errLostReply     = errors.New("claim saved, reply lost")
+)
+
+type workerServer struct {
+	dir     string
+	claims  []workloads.Claim
+	offer   workloads.Answer
+	receipt workloads.Receipt
+	ended   workloads.EndReport
+	refusal workloads.Refusal
+	output  func(workloads.OutputPart, io.Reader) (workloads.OutputAnswer, error)
+}
+
+func (s *workerServer) AppendOutput(
+	_ context.Context, part workloads.OutputPart, body io.Reader,
+) (workloads.OutputAnswer, error) {
+	if s.output == nil {
+		return workloads.OutputAnswer{}, errWorkerFixture
+	}
+
+	return s.output(part, body)
+}
+
+func (*workerServer) Preparation(
+	_ context.Context,
+	claim workloads.Claim,
+) (workloads.Preparation, error) {
+	var needs workloads.Preparation
+
+	needs.WorkloadID = "workload-" + claim.StartID
+
+	return needs, nil
+}
+
+func (s *workerServer) Claim(
+	_ context.Context,
+	claim workloads.Claim,
+) (workloads.ClaimAnswer, error) {
+	var answer workloads.ClaimAnswer
+
+	s.claims = append(s.claims, claim)
+
+	record, err := readWorkerRecords(filepath.Join(s.dir, claim.StartID))
+	if err != nil {
+		return answer, err
+	}
+
+	if !record.Folder.Unclaimed || record.Intent.Run != 0 ||
+		record.Intent.Reservation != claim.Reservation || record.Intent.WorkerID != claim.WorkerID {
+		return answer, errWorkerFixture
+	}
+
+	if len(s.claims) == 1 {
+		return answer, errLostReply
+	}
+
+	answer.Receipt = s.receipt
+
+	return answer, nil
+}
+
+func (s *workerServer) Refuse(_ context.Context, refusal workloads.Refusal) error {
+	s.refusal = refusal
+
+	return nil
+}
+
+func (s *workerServer) Report(context.Context, workloads.Report) (workloads.Answer, error) {
+	return s.offer, nil
+}
+
+func (*workerServer) Outcome(
+	context.Context,
+	workloads.OutcomeReport,
+) error {
+	return errWorkerFixture
+}
+
+func (s *workerServer) End(_ context.Context, end workloads.EndReport) error {
+	s.ended = end
+
+	return nil
+}
+
+func workerLoop(disk *workerDisk, server *workerServer) *delivery {
+	log := slog.New(slog.DiscardHandler)
+	host := serving()
+	reporter := host.reporter()
+	reporter.Folders, reporter.Sender, reporter.Starts, reporter.Ends = disk, server, server, server
+	reporter.Hypervisor = hypervisor{name: "vz", runs: true}
+	reporter.Gate = NewGate(Slots{}, FolderSlot{Folders: disk}, reporter.Platform, log)
+	reporter.taken = new(taken)
+
+	loop := new(delivery)
+	loop.Reporter, loop.log = reporter, log
+
+	return loop
+}
+
+func workerReport(t *testing.T, loop *delivery, sender workloads.Claim) workloads.Report {
+	t.Helper()
+
+	var report workloads.Report
+
+	report.ID, report.Run = sender.WorkerID, sender.Run
+
+	_, err := loop.attempt(t.Context(), loop.log, &report)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return report
+}
+
+func workerPass(t *testing.T, loop *delivery, sender *workloads.Claim) {
+	t.Helper()
+	loop.pass(t.Context(), sender)
+	loop.work.wait()
+}
+
+func loopClaim() workloads.Claim {
+	var claim workloads.Claim
+
+	claim.WorkerID, claim.Run, claim.StartID, claim.Reservation = "worker", 1, loopStartID, 7
+
+	return claim
+}

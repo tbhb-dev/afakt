@@ -94,6 +94,7 @@ With `--llm-profile`, `afakt workload create` and `afakt workload run` check `li
 - **Without an absolute path for the socket,** `create` and `run` with `--llm-profile` ask the server for the profile, and then fail with `link.sock needs an absolute path for AFAKT_STORAGE_ASSETS`. The message is the same on Linux without the variable, if afakt has no state folder.
 - **Without `unix`, or if `HOME` makes the path too long,** the server has no `server.sock` either. `create` and `run` with `--llm-profile` then fail with `server-unreachable: No afakt server answers on this computer`, although the server runs.
 - **Behind PgBouncer,** they fail with `profile-not-ready` for a profile that exists, and the message ends with `unavailable, secret-store-unavailable`.
+- **A claimed workload in the next supervisor** fails before container creation with `get the claimed start's credentials from link.sock` if the supervisor can't contact the server.
 - **A named worker** logs `worker report failed` with the reason, once for each new reason. It goes on running and tries again every ten seconds.
 - **For an agent launch,** the worker's log has `agent workload didn't start` with the `model-socket-missing` text, and the result has the reason `workload-not-started`.
 - **`/readyz`** answers 503 with `"model_socket":false` if the server tried to open the socket and failed, or the file is missing or no longer the server's own. `/api/v1/health` has the same value with status 200.

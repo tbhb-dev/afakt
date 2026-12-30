@@ -18,9 +18,11 @@ docs/src/content/docs/knowledge/engineering/architecture/diagrams/*.svg -text li
 docs/src/content/docs/knowledge/engineering/architecture/diagrams/*.png binary linguist-generated
 docs/src/content/docs/knowledge/engineering/architecture/workspace.json -text linguist-generated
 internal/adapter/outbound/releasefeed/1.root.json -text linguist-generated
+internal/modules/afaktdistrib/internal/adapters/releasefeed/1.root.json -text linguist-generated
 rules/lint/gitleaks/base.toml linguist-generated whitespace=-blank-at-eof
 rules/lint/gitleaks/upstream.toml linguist-vendored whitespace=-blank-at-eof
 internal/app/llmgateway/testdata/*.http -text
+internal/modules/models/internal/app/testdata/*.http -text
 vendor/** -text linguist-vendored
 # The Go code that //api:generate writes from the YAML files under api/.
 sdk/go/*/gen.go linguist-generated
@@ -106,6 +108,17 @@ rules/** -pr-coverage
 third_party/** -pr-coverage
 # internal/domain has its own check, of every condition.
 internal/domain/** -pr-coverage
+# The same in RFC 0018's places.
+internal/modules/*/internal/domain/** -pr-coverage
+internal/modules/*/internal/store/storetest/** -pr-coverage
+internal/modules/workloads/internal/adapters/vmprovider/vmprovidertest/** -pr-coverage
+internal/modules/workloads/internal/guest/pid1/** -pr-coverage
+internal/modules/workloads/internal/guest/runtime/** -pr-coverage
+internal/platform/database/databasetest/** -pr-coverage
+internal/platform/events/eventstest/** -pr-coverage
+internal/platform/history/** -pr-coverage
+internal/platform/testutil/** -pr-coverage
+internal/platform/typeid/** -pr-coverage
 # Run only in a VM: PID 1, containerd, and network devices.
 internal/guest/pid1/** -pr-coverage
 internal/guest/runtime/** -pr-coverage

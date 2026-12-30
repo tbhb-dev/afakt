@@ -1,0 +1,76 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+get:
+  operationId: readWorkloadOutput
+  summary: Read one output stream of a workload start from an offset.
+  parameters:
+    - {$ref: ../parameters/WorkloadID.yaml}
+    - {$ref: ../parameters/StartID.yaml}
+    - name: stream
+      in: path
+      required: true
+      description: The output stream.
+      schema:
+        type: string
+        enum: [Stdout, Stderr]
+        maxLength: 6
+    - name: offset
+      in: query
+      required: true
+      description: The offset of the first byte to read.
+      schema: {type: string, maxLength: 20, pattern: '^[0-9]+$'}
+    - name: size
+      in: query
+      required: true
+      description: How many bytes to read at most, from 1 to 1048576.
+      schema: {type: string, maxLength: 20, pattern: '^[0-9]+$'}
+  responses:
+    '200':
+      description: The stored bytes from the offset. Every part of them has its recorded size and digest. The body
+        is empty at the end of what's stored.
+      headers:
+        Afakt-Output-End:
+          description: The offset after the last byte of this answer, which the next read starts at.
+          schema: {type: integer, format: int64, minimum: 0, maximum: 8388608}
+          required: true
+        Afakt-Output-State:
+          description: Open means more can arrive. Complete or Empty means it is whole. Missing means data was lost.
+          schema: {$ref: ../schemas/WorkloadOutputState.yaml}
+          required: true
+      content:
+        application/octet-stream:
+          schema: {$ref: ../schemas/WorkloadOutputBytes.yaml}
+    '400':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'InvalidRequest: an ID, the stream, offset or size is missing or malformed.'
+    '403':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'NotAllowed: the caller isn''t the server''s own user on its Unix socket.'
+    '404':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'NotFound: no such start of this workload in the project.'
+    '416':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'OutputOffsetPastEnd: the offset is past the last byte stored for the stream.'
+    '500':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'ContentDamaged: a part that the answer needs is damaged or gone. InternalError: the server failed,
+        such as on a read of its database.'
+    '503':
+      description: 'Cancelled: the request ended early, or ContentStoreUnavailable: the server can''t reach the
+        store for workload content.'
+      content:
+        application/problem+json:
+          schema: {$ref: ../../../common/v1/schemas/Error.yaml}
+        text/plain:
+          schema: {$ref: ../../../common/v1/schemas/ServerStopping.yaml}
+    '504': {$ref: ../../../common/v1/responses/Problem.yaml, description: 'Timeout: the database or the store took
+        too long.'}
+    default: {$ref: ../../../common/v1/responses/Problem.yaml}
+  x-afakt-audit:
+    records: []
+    why: The call changes nothing, reads no secret's value, and grants no credential, so it has no ledger record.
+  description: The answer contains the bytes available for this range. While the state is Open, read again from
+    Afakt-Output-End to get bytes that arrived later.

@@ -39,6 +39,10 @@ func Values(t *testing.T, empty Empty, postgres bool) {
 func checkIDs(t *testing.T, handle *database.Handle, postgres bool) {
 	t.Helper()
 
+	if handle.Postgres() != postgres {
+		t.Errorf("Postgres() = %t, want %t", handle.Postgres(), postgres)
+	}
+
 	identifier := typeid.New("project", time.Now(), [10]byte{1})
 
 	kept, err := handle.ID("project", identifier)
