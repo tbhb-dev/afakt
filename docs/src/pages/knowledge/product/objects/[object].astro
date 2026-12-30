@@ -3,8 +3,8 @@
 // Copyright Tony Burns
 
 import type { InferGetStaticPropsType } from "astro"
-import StarlightPage from "@astrojs/starlight/components/StarlightPage.astro"
 import Prose from "../../../../components/Prose.astro"
+import Record from "../../../../components/Record.astro"
 import { objectDescription, objects, parts } from "../../../../records/objects"
 
 export async function getStaticPaths() {
@@ -12,17 +12,13 @@ export async function getStaticPaths() {
 }
 
 const { id, title, state, definitions, tables } = (Astro.props as InferGetStaticPropsType<typeof getStaticPaths>).object
-const headings = tables.map(({ title, slug }) => ({ depth: 2, slug, text: title }))
+const facts = [{ label: "Defined as", values: definitions.map(text => parts(text, id)) }]
 ---
-<StarlightPage frontmatter={{ type: "Object", title, description: objectDescription(title), "x-afakt-object-status": state }} {headings}>
-  <p>Defined as {definitions.map((text, i) => <>{i > 0 && " and "}<Prose parts={parts(text, id)} /></>)}.</p>
+<Record frontmatter={{ type: "Object", title, description: objectDescription(title), "x-afakt-object-status": state }} {id} {facts} sections={tables}>
   {tables.map(table => (
-    <>
-      <h2 id={table.slug}>{table.title}</h2>
-      <table>
-        <thead><tr>{table.columns.map(column => <th>{column}</th>)}</tr></thead>
-        <tbody>{table.rows.map(row => <tr id={row.id}>{row.cells.map(cell => <td><Prose parts={parts(cell, id)} /></td>)}</tr>)}</tbody>
-      </table>
-    </>
+    <table slot={table.slug}>
+      <thead><tr>{table.columns.map(column => <th>{column}</th>)}</tr></thead>
+      <tbody>{table.rows.map(row => <tr id={row.id}>{row.cells.map(cell => <td><Prose parts={parts(cell, id)} /></td>)}</tr>)}</tbody>
+    </table>
   ))}
-</StarlightPage>
+</Record>

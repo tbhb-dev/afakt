@@ -408,6 +408,18 @@ playwright_js_test(
     entry_point = "catalogs-page.test.mjs",
 )
 
+# Looks for the same block of facts on every record page that uses the shared component.
+playwright_js_test(
+    name = "record_page_test",
+    data = [
+        ":dist",
+        ":node_modules/axe-core",
+        ":node_modules/playwright",
+        ":node_modules/vite",
+    ],
+    entry_point = "record-page.test.mjs",
+)
+
 playwright_js_test(
     name = "requirements_page_test",
     data = glob([

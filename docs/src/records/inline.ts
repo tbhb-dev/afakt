@@ -13,6 +13,10 @@ export type InlinePart = Phrase | { kind: "link"; href: string; label: Phrase[] 
 
 const parser = unified().use(remarkParse)
 
+/** A record's text, whose only markup is code in backticks. */
+export const phrases = (text: string): Phrase[] =>
+  text.split(/`([^`]+)`/).map((value, i) => ({ kind: i % 2 ? "code" : "text", value }))
+
 export function proseLink(value: string, file: string, page: string) {
   if (value.startsWith("#") || value.startsWith("?")) return page + value
   if (value.startsWith("/") || /^(https?|mailto):/i.test(value)) return value
