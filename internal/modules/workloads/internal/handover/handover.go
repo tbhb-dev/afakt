@@ -117,6 +117,7 @@ func Decode(from io.Reader) (Document, error) {
 		Credentials:      nil,
 		AllowPrivate:     got.AllowPrivate,
 	}
+
 	credentials, err := decodeCredentials(got.Credentials)
 	if err != nil {
 		return Document{}, err
