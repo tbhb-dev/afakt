@@ -41,7 +41,6 @@ func Main(args []string, stderr io.Writer) int {
 	openapi := flags.String("openapi", "", "the file for the OpenAPI document")
 	source := flags.String("format", "", "a Go file to format in place, in place of the other work")
 	generated := flags.String("generated", "", "oapi-codegen's file, to finish in place")
-	omitPackageComment := flags.Bool("omit-package-comment", false, "the package comment has a hand-written file")
 	group := flags.String("group", "", "a group, such as workers/v1, for its overlay")
 	joined := flags.String("joined", "", "the group's joined file, to check")
 	out := flags.String("out", "", "the file for the overlay or checked file")
@@ -55,7 +54,7 @@ func Main(args []string, stderr io.Writer) int {
 	case *source != "":
 		err = gofmt(*source)
 	case *generated != "":
-		err = tidy(*generated, *omitPackageComment)
+		err = tidy(*generated)
 	case *group != "":
 		err = forGroup(*api, *group, *joined, *out)
 	default:
@@ -112,13 +111,14 @@ func forGroup(api, group, joined, out string) error {
 // The first lines of a generated file that stays in the tree, which the check of licenses asks for.
 const license = "// SPDX-License-Identifier: Apache-2.0\n// Copyright Tony Burns\n\n"
 
-// Revive reads the hand-written package comment and godoclint requires a single comment.
-var generatedDoc = regexp.MustCompile(`(?m)^// Package .*\n//\n(// Code.*\n)`)
+// The generator writes a build line for a server alone. A server's package comment is in its group's doc.go,
+// beside gen.go, because revive doesn't read a generated file and godoclint refuses a second comment.
+var serverDoc = regexp.MustCompile(`(//go:build .*\n\n)// Package .*\n//\n(// Code.*\n)`)
 
 // tidy finishes a file of oapi-codegen, whose formatter needs the go command. Its template imports more than
 // each file uses. Its server has a function Handler, which takes the name of the type that a group's handler.go
-// declares, and HandlerFromMux does the same work.
-func tidy(file string, omitPackageComment bool) error {
+// declares, and HandlerFromMux does the same work. It also drops the server's package comment.
+func tidy(file string) error {
 	files := token.NewFileSet()
 
 	parsed, err := parser.ParseFile(files, file, nil, parser.ParseComments)
@@ -152,12 +152,7 @@ func tidy(file string, omitPackageComment bool) error {
 		return fmt.Errorf("print %s: %w", file, err)
 	}
 
-	data := out.Bytes()
-	if omitPackageComment {
-		data = generatedDoc.ReplaceAll(data, []byte("$1\n"))
-	}
-
-	err = save(file, data)
+	err = save(file, serverDoc.ReplaceAll(out.Bytes(), []byte("$1$2\n")))
 	if err != nil {
 		return err
 	}
