@@ -22,8 +22,8 @@ import (
 	"oras.land/oras-go/v2/errdef"
 	"oras.land/oras-go/v2/registry/remote/errcode"
 
-	"go.tbhb.dev/afakt/internal/adapter/outbound/registryhttp"
-	"go.tbhb.dev/afakt/internal/support/faults"
+	"go.tbhb.dev/afakt/internal/platform/registryhttp"
+	"go.tbhb.dev/afakt/internal/platform/retry"
 )
 
 var (
@@ -60,7 +60,7 @@ func TestClassify(t *testing.T) {
 		want        string
 		unreachable bool
 	}{
-		{wrap(faults.ErrSilent), faults.ErrSilent.Error(), true},
+		{wrap(retry.ErrSilent), retry.ErrSilent.Error(), true},
 		{answer(http.StatusForbidden), "403 Forbidden: only public images and afakt's private image work", false},
 		{wrap(registryhttp.ErrOrigin), registryhttp.ErrOrigin.Error(), false},
 		{answer(http.StatusBadGateway), "the registry answered 502 Bad Gateway", true},
@@ -90,9 +90,9 @@ func TestClassify(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
-	err := classify(ctx, wrap(faults.ErrSilent))
+	err := classify(ctx, wrap(retry.ErrSilent))
 	if !errors.Is(err, context.Canceled) ||
-		registryhttp.Unreachable(ctx, wrap(faults.ErrSilent)) {
+		registryhttp.Unreachable(ctx, wrap(retry.ErrSilent)) {
 		t.Errorf("cancelled: %v", err)
 	}
 }

@@ -14,7 +14,7 @@ import (
 
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 
-	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage/vmimagetest"
+	"go.tbhb.dev/afakt/internal/platform/testutil/vmimagetest"
 )
 
 // publish starts a registry that holds one manifest with one layer, "layer".

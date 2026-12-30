@@ -24,11 +24,12 @@ import (
 	"testing"
 	"testing/synctest"
 
-	"go.tbhb.dev/afakt/internal/adapter/outbound/registryhttp"
-	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage"
-	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage/vmimagetest"
-	"go.tbhb.dev/afakt/internal/domain/secret"
-	"go.tbhb.dev/afakt/internal/support/faults"
+	"go.tbhb.dev/afakt/internal/modules/faults"
+	workloadfaults "go.tbhb.dev/afakt/internal/modules/workloads/faults"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmimage"
+	"go.tbhb.dev/afakt/internal/platform/registryhttp"
+	"go.tbhb.dev/afakt/internal/platform/retry"
+	"go.tbhb.dev/afakt/internal/platform/testutil/vmimagetest"
 )
 
 var (
@@ -93,7 +94,7 @@ func TestPrivate(t *testing.T) {
 	site.Registry.Sign(t, manifest, []byte("manifest"))
 
 	one, all := manifest.Digest.String(), index.Digest.String()
-	token := secret.NewBytes([]byte(vmimagetest.PrivateToken))
+	token := secretToken(vmimagetest.PrivateToken)
 
 	for reference, want := range map[string]string{
 		"latest": all + " index", all: all + " index", one: one + " manifest",
@@ -125,7 +126,7 @@ func TestPrivateOpen(t *testing.T) {
 	cache, site := t.TempDir(), vmimagetest.PrivateSite(t, runtime.GOARCH)
 	manifest, layer := site.Registry.Image(t, vmimagetest.PrivateRepo, runtime.GOARCH)
 	images := newPrivate(site, func(context.Context, string, [][]byte, string) error { return nil })
-	token := secret.NewBytes([]byte(vmimagetest.PrivateToken))
+	token := secretToken(vmimagetest.PrivateToken)
 
 	image, err := images.Fetch(t.Context(), token, cache, "latest")
 	if err != nil || !slices.Contains(image.Parts, manifest.Digest.String()) ||
@@ -164,6 +165,11 @@ func TestPrivateOpen(t *testing.T) {
 	expect(layer.Digest.String(), "image-not-found")
 }
 
+// secretToken is a token in the test's own hands.
+type secretToken string
+
+func (s secretToken) Reveal() []byte { return []byte(s) }
+
 // failingPull is a pull with something wrong, and the text of its error.
 type failingPull struct {
 	realm, token, reference string
@@ -191,7 +197,7 @@ func (f failingPull) check(
 	verify := func(context.Context, string, [][]byte, string) error { return f.signature }
 	images := newPrivate(cutOff{site, f.cut}, verify)
 	images.Fetcher.Reporter = faults.LogReporter{Log: log}
-	token := secret.NewBytes([]byte(cmp.Or(f.token, vmimagetest.PrivateToken)))
+	token := secretToken(cmp.Or(f.token, vmimagetest.PrivateToken))
 
 	image, err := images.Fetch(t.Context(), token, cache, cmp.Or(f.reference, "latest"))
 	if err == nil || err.Error() != f.want || image.Digest != "" {
@@ -239,7 +245,7 @@ func TestPrivateFailure(t *testing.T) {
 			signature: fmt.Errorf("%w: %w", errRoot, full),
 			want:      pull + "Sigstore's trusted root can't be loaded",
 		},
-		"silent":    {signature: faults.ErrSilent, want: damaged},
+		"silent":    {signature: retry.ErrSilent, want: damaged},
 		"damaged":   {signature: vmimage.ErrMismatch, want: damaged},
 		"disk full": {signature: full, want: pull + "the disk is full"},
 		"no cache":  {signature: locked, want: pull + "the cache can't be used"},
@@ -257,7 +263,10 @@ func TestPrivateFailure(t *testing.T) {
 func checkReports(t *testing.T, logs, basic string) {
 	t.Helper()
 
-	for _, fault := range []faults.Fault{faults.ImageRegistryUnreachable, faults.ImageDownloadSlow} {
+	for _, fault := range []faults.FailureMode{
+		workloadfaults.ImageRegistryUnreachable(),
+		workloadfaults.ImageDownloadSlow(),
+	} {
 		if !strings.Contains(logs, "fault="+fault.String()) {
 			t.Errorf("no report of %s: %s", fault, logs)
 		}

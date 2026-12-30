@@ -19,10 +19,9 @@ import (
 
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 
-	"go.tbhb.dev/afakt/internal/adapter/outbound/registryhttp"
-	"go.tbhb.dev/afakt/internal/domain/secret"
-	"go.tbhb.dev/afakt/internal/domain/workload"
-	"go.tbhb.dev/afakt/internal/support/faults"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/platform/registryhttp"
+	"go.tbhb.dev/afakt/internal/platform/retry"
 )
 
 // imageAccount is the one whose token reads the private image.
@@ -33,6 +32,12 @@ var (
 	_ error = syscall.Errno(0)
 	_ error = (*fs.PathError)(nil)
 )
+
+// Token is the secret that reads the private image.
+type Token interface {
+	// Reveal returns the bytes of the token.
+	Reveal() []byte
+}
 
 // Private downloads afakt's private image, after it has checked who signed it.
 type Private struct {
@@ -51,9 +56,9 @@ type Private struct {
 // errors have only fixed words, because the cause can quote the registry, a certificate, or an
 // address.
 func (p Private) Fetch(
-	ctx context.Context, token secret.Bytes, cache, reference string,
-) (workload.SignedImage, error) {
-	var none workload.SignedImage
+	ctx context.Context, token Token, cache, reference string,
+) (workloads.SignedImage, error) {
+	var none workloads.SignedImage
 
 	// Only the cache is wanted, and not the image's layout.
 	layout, err := os.MkdirTemp("", "afakt-image-*")
@@ -78,7 +83,7 @@ func (p Private) Fetch(
 		separator = "@"
 	}
 
-	_, err = fetcher.Image(ctx, workload.PrivateImage+separator+reference, runtime.GOARCH, layout)
+	_, err = fetcher.Image(ctx, workloads.PrivateImage+separator+reference, runtime.GOARCH, layout)
 	if err != nil {
 		return none, p.failure(err)
 	}
@@ -89,7 +94,7 @@ func (p Private) Fetch(
 		return none, p.failure(err)
 	}
 
-	image := workload.SignedImage{Digest: signed, Parts: make([]string, len(files))}
+	image := workloads.SignedImage{Digest: signed, Parts: make([]string, len(files))}
 	for i, file := range files {
 		image.Parts[i] = "sha256:" + file.Name()
 	}
@@ -100,14 +105,14 @@ func (p Private) Fetch(
 // Open opens a file of an image in the folder cache. part is a checked digest, because it names
 // the file, and Open checks neither it nor the content again. It needs no lock of the cache:
 // an open file stays readable after a cleanup removed it.
-func (p Private) Open(cache, part string) (workload.ImagePart, error) {
-	var none workload.ImagePart
+func (p Private) Open(cache, part string) (workloads.ImagePart, error) {
+	var none workloads.ImagePart
 
 	entry := Cache{Dir: cache}.entry(part)
 
 	file, err := openRegular(entry, os.O_RDONLY)
 	if errors.Is(err, fs.ErrNotExist) {
-		return none, &workload.ImageError{Kind: workload.ErrImageNotFound, Reason: ""}
+		return none, &workloads.ImageError{Kind: workloads.ErrImageNotFound, Reason: ""}
 	}
 
 	if err != nil {
@@ -124,25 +129,25 @@ func (p Private) Open(cache, part string) (workload.ImagePart, error) {
 		mediaType = cachedMediaType(entry, desc)
 	}
 
-	return workload.ImagePart{ReadSeekCloser: file, MediaType: mediaType}, nil
+	return workloads.ImagePart{ReadSeekCloser: file, MediaType: mediaType}, nil
 }
 
-func (p Private) failure(err error) *workload.ImageError {
-	kind, reason := workload.ErrImagePull, "the registry or the download failed"
+func (p Private) failure(err error) *workloads.ImageError {
+	kind, reason := workloads.ErrImagePull, "the registry or the download failed"
 
 	switch {
 	case errors.Is(err, p.Signature), errors.Is(err, ErrTooManySignatures),
 		errors.Is(err, ErrSignatureGone):
-		kind, reason = workload.ErrImageUnsigned, ""
+		kind, reason = workloads.ErrImageUnsigned, ""
 	case errors.Is(err, errdef.ErrNotFound):
-		kind, reason = workload.ErrImageNotFound, ""
+		kind, reason = workloads.ErrImageNotFound, ""
 	case errors.Is(err, registryhttp.ErrRefused):
-		kind, reason = workload.ErrImageRefused, ""
+		kind, reason = workloads.ErrImageRefused, ""
 	case errors.Is(err, p.Root):
 		reason = "Sigstore's trusted root can't be loaded"
 	case errors.Is(err, registryhttp.ErrOrigin):
 		reason = "the registry asked for the sign-in at another address"
-	case errors.Is(err, faults.ErrSilent), errors.Is(err, io.ErrUnexpectedEOF),
+	case errors.Is(err, retry.ErrSilent), errors.Is(err, io.ErrUnexpectedEOF),
 		errors.Is(err, ErrMismatch), errors.Is(err, ErrShort):
 		reason = "the transfer was interrupted or damaged"
 	case errors.Is(err, syscall.ENOSPC):
@@ -151,5 +156,5 @@ func (p Private) failure(err error) *workload.ImageError {
 		reason = "the cache can't be used"
 	}
 
-	return &workload.ImageError{Kind: kind, Reason: reason}
+	return &workloads.ImageError{Kind: kind, Reason: reason}
 }
