@@ -25,10 +25,10 @@ var (
 	errReady      = errors.New("the line isn't the proxy's ready line")
 )
 
-// Credential is one entry of the workload's credentials, with its value. Each entry is a githubPersonalAccessToken,
-// the one kind that there is yet, and the first one counts.
+// Credential is one entry of the workload's credentials, with its value.
 type Credential struct {
 	Name  string
+	Kind  string
 	Token Token
 }
 
@@ -64,6 +64,7 @@ type wire struct {
 
 type wireCredential struct {
 	Name  string `json:"name"`
+	Kind  string `json:"kind"`
 	Token string `json:"token"`
 }
 
@@ -81,7 +82,11 @@ func (d Document) Encode(writer io.Writer) error {
 	}
 	for _, credential := range d.Credentials {
 		out.Credentials = append(out.Credentials,
-			wireCredential{Name: credential.Name, Token: credential.Token.Reveal()})
+			wireCredential{
+				Name:  credential.Name,
+				Kind:  credential.Kind,
+				Token: credential.Token.Reveal(),
+			})
 	}
 
 	err := json.MarshalWrite(writer, out)
@@ -113,12 +118,16 @@ func Decode(from io.Reader) (Document, error) {
 		AllowPrivate:     got.AllowPrivate,
 	}
 	for _, credential := range got.Credentials {
-		if credential.Name == "" || credential.Token == "" {
-			return Document{}, fmt.Errorf("%w: a credential's name or token", errIncomplete)
+		if credential.Name == "" || credential.Kind == "" || credential.Token == "" {
+			return Document{}, fmt.Errorf("%w: a credential's name, kind or token", errIncomplete)
 		}
 
 		made.Credentials = append(made.Credentials,
-			Credential{Name: credential.Name, Token: NewToken(credential.Token)})
+			Credential{
+				Name:  credential.Name,
+				Kind:  credential.Kind,
+				Token: NewToken(credential.Token),
+			})
 	}
 
 	if got.WorkloadID == "" || got.ServerSocket == "" || len(got.HostCertificate) == 0 ||

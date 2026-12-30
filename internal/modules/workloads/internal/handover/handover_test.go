@@ -32,7 +32,9 @@ func document() handover.Document {
 		),
 		HostKey:          handover.NewKey([]byte(unsaid)),
 		GuestCertificate: []byte("guest"),
-		Credentials:      []handover.Credential{{Name: "github", Token: handover.NewToken(madeUp)}},
+		Credentials: []handover.Credential{
+			{Name: "github", Kind: "github-token", Token: handover.NewToken(madeUp)},
+		},
 		AllowPrivate:     []netip.AddrPort{netip.MustParseAddrPort("10.0.0.1:80")},
 	}
 }
