@@ -78,6 +78,28 @@ func TestUnnamed(t *testing.T) {
 	}
 }
 
+func TestNamed(t *testing.T) {
+	t.Parallel()
+
+	wrapped := fmt.Errorf(
+		"fetch: %w",
+		faults.Wrap(imageRegistryUnreachable(), "ghcr.io", errRefused),
+	)
+	fault, subject, cause := faults.Named(wrapped)
+
+	if fault != imageRegistryUnreachable() || subject != "ghcr.io" ||
+		!errors.Is(cause, errRefused) {
+		t.Errorf("Named(%q) returned %q, %q, %v", wrapped, fault, subject, cause)
+	}
+
+	for _, err := range []error{nil, errRefused} {
+		fault, subject, cause = faults.Named(err)
+		if fault != (faults.FailureMode{}) || subject != "" || cause != nil {
+			t.Errorf("Named(%v) returned %q, %q, %v", err, fault, subject, cause)
+		}
+	}
+}
+
 func TestSeveral(t *testing.T) {
 	t.Parallel()
 
