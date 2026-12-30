@@ -1,0 +1,82 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+
+repo_files()
+
+go_library(
+    name = "memory",
+    srcs = [
+        "memory.go",
+        "memory_darwin.go",
+        "memory_linux.go",
+        "memory_windows.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/internal/platform/osdrivers/memory",
+    visibility = ["//:__subpackages__"],
+    deps = select({
+        "@rules_go//go/platform:android": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:darwin": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:ios": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:linux": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "//conditions:default": [],
+    }),
+)
+
+go_test(
+    name = "memory_test",
+    srcs = [
+        "memory_unix_test.go",
+        "memory_windows_test.go",
+    ],
+    deps = select({
+        "@rules_go//go/platform:aix": [
+            ":memory",
+        ],
+        "@rules_go//go/platform:android": [
+            ":memory",
+        ],
+        "@rules_go//go/platform:darwin": [
+            ":memory",
+        ],
+        "@rules_go//go/platform:dragonfly": [
+            ":memory",
+        ],
+        "@rules_go//go/platform:freebsd": [
+            ":memory",
+        ],
+        "@rules_go//go/platform:illumos": [
+            ":memory",
+        ],
+        "@rules_go//go/platform:ios": [
+            ":memory",
+        ],
+        "@rules_go//go/platform:linux": [
+            ":memory",
+        ],
+        "@rules_go//go/platform:netbsd": [
+            ":memory",
+        ],
+        "@rules_go//go/platform:openbsd": [
+            ":memory",
+        ],
+        "@rules_go//go/platform:solaris": [
+            ":memory",
+        ],
+        "@rules_go//go/platform:windows": [
+            ":memory",
+        ],
+        "//conditions:default": [],
+    }),
+)

@@ -1,0 +1,16 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "table",
+    srcs = [
+        "config.go",
+        "locker.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/pressly/goose/v3/lock/internal/table",
+    importpath = "github.com/pressly/goose/v3/lock/internal/table",
+    visibility = ["//vendor/github.com/pressly/goose/v3/lock:__subpackages__"],
+    deps = [
+        "//vendor/github.com/pressly/goose/v3/internal/retry",
+        "//vendor/github.com/pressly/goose/v3/lock/internal/store",
+    ],
+)

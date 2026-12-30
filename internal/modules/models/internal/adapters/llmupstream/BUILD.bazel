@@ -1,0 +1,42 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "llmupstream",
+    srcs = [
+        "client.go",
+        "options.go",
+        "pool.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/internal/modules/models/internal/adapters/llmupstream",
+    visibility = ["//internal/modules/models:__subpackages__"],
+    deps = [
+        "//internal/modules/models",
+        "//internal/platform/egress",
+    ],
+)
+
+go_test(
+    name = "llmupstream_test",
+    srcs = [
+        "client_test.go",
+        "forward_test.go",
+        "provider_test.go",
+        "wire_test.go",
+    ],
+    deps = [
+        ":llmupstream",
+        "//internal/modules/models",
+        "//internal/modules/models/faults",
+        "//internal/modules/models/internal/adapters/llmupstream/llmupstreamtest",
+        "//internal/modules/models/internal/app",
+        "//internal/platform/egress",
+        "//internal/platform/faults",
+        "//vendor/pgregory.net/rapid",
+    ],
+)
