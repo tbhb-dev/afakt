@@ -1,8 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-# gazelle:resolve go github.com/bazelbuild/rules_go/go/runfiles @rules_go//go/runfiles
-
 load("@afakt_rules//repo:defs.bzl", "repo_files")
 load("@rules_go//go:def.bzl", "go_binary", "go_library", "go_test")
 
@@ -63,7 +61,8 @@ go_test(
     ],
     data = [":afakt-server-next"],
     embed = [":afakt-server-next_lib"],
-    env = {"AFAKT_SERVER_NEXT_TEST_BIN": "$(rlocationpath :afakt-server-next)"},
+    env = {"AFAKT_SERVER_NEXT_TEST_BIN": "$(rootpath :afakt-server-next)"},
+    rundir = ".",
     deps = [
         "//internal/platform/cli",
         "//internal/platform/database",
@@ -72,6 +71,5 @@ go_test(
         "//sdk/go/system",
         "//vendor/go.temporal.io/sdk/client",
         "//vendor/go.temporal.io/sdk/workflow",
-        "@rules_go//go/runfiles",
     ],
 )

@@ -13,8 +13,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/bazelbuild/rules_go/go/runfiles"
-
 	systemapi "go.tbhb.dev/afakt/sdk/go/system"
 )
 
@@ -29,7 +27,7 @@ const (
 func TestProgramStartsStopsAndStartsAgain(t *testing.T) {
 	t.Setenv("TMPDIR", "/tmp") // Unix sockets need a short path even under Bazel.
 
-	binary, err := runfiles.Rlocation(os.Getenv("AFAKT_SERVER_NEXT_TEST_BIN"))
+	binary, err := filepath.Abs(os.Getenv("AFAKT_SERVER_NEXT_TEST_BIN"))
 	if err != nil {
 		t.Fatal(err)
 	}
