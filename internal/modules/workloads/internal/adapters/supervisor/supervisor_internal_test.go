@@ -184,6 +184,7 @@ func verifySidecar(
 	t.Helper()
 
 	raw.Name = "sidecar"
+
 	_, err := sessionState.guest.CreateContainerWithResponse(ctx, raw)
 	if err != nil {
 		t.Fatal(err)
@@ -540,7 +541,8 @@ func refuseOrSendCredentials(writer http.ResponseWriter, request *http.Request, 
 	writer.WriteHeader(status)
 	_, _ = fmt.Fprintf(
 		writer,
-		`{"credentials":[{"name":"github","kind":"github-token","token":%q,"placeholder":{"envNames":["GH_TOKEN","GITHUB_TOKEN"],"value":"ghp_afakt_test_fixture"}}]}`,
+		`{"credentials":[{"name":"github","kind":"github-token","token":%q,`+
+			`"placeholder":{"envNames":["GH_TOKEN","GITHUB_TOKEN"],"value":"ghp_afakt_test_fixture"}}]}`,
 		testToken,
 	)
 }

@@ -274,6 +274,7 @@ func spec() workloads.WorkloadSpec {
 		Credentials: new([]workloads.WorkloadCredential{{
 			Name:                      "forge",
 			GithubPersonalAccessToken: workloads.GitHubPersonalAccessToken{SecretName: "demo"},
+			Placeholder:               nil,
 		}}),
 	}
 }
@@ -856,26 +857,40 @@ func TestCreateRefusals(t *testing.T) {
 func TestCreateCredentialPlaceholderRefusals(t *testing.T) {
 	t.Parallel()
 
-	srv := start(t)
 	const (
-		head = `{"type":"Job","resources":{"vcpus":1,"memory":"2GiB"},"containers":[{"name":"main","command":[],"image":"` + image + `"}],"credentials":[`
-		ref  = `{"name":"git","githubPersonalAccessToken":{"secretName":"private"}`
-		ref2 = `{"name":"second","githubPersonalAccessToken":{"secretName":"private"}`
-		good = `,"placeholder":{"envNames":["GH_TOKEN"],"generate":true}}`
+		head = `{"type":"Job","resources":{"vcpus":1,"memory":"2GiB"},` +
+			`"containers":[{"name":"main","command":[],"image":"` + image + `"}],"credentials":[`
+		ref           = `{"name":"git","githubPersonalAccessToken":{"secretName":"private"}`
+		ref2          = `{"name":"second","githubPersonalAccessToken":{"secretName":"private"}`
+		placeholder   = `,"placeholder":{"envNames":["GH_TOKEN"]`
+		good          = placeholder + `,"generate":true}}`
+		generateField = "credentials[0].placeholder.generate"
+		envField      = "credentials[0].placeholder.envNames[0]"
 	)
 
+	srv := start(t)
+
 	for name, test := range map[string]struct{ credentials, field string }{
-		"missing generate": {ref + `,"placeholder":{"envNames":["GH_TOKEN"]}}`, "credentials[0].placeholder.generate"},
-		"false generate":   {ref + `,"placeholder":{"envNames":["GH_TOKEN"],"generate":false}}`, "credentials[0].placeholder.generate"},
-		"value":            {ref + `,"placeholder":{"envNames":["GH_TOKEN"],"generate":true,"value":"private"}}`, "credentials[0].placeholder.value"},
-		"required":         {ref + `,"placeholder":{"envNames":["GH_TOKEN"],"generate":true,"required":false}}`, "credentials[0].placeholder.required"},
-		"duplicate entry":  {ref + `},` + ref + `}`, "credentials[1].name"},
-		"duplicate env":    {ref + good + "," + ref2 + good, "credentials[1].placeholder.envNames[0]"},
-		"certificate env":  {ref + `,"placeholder":{"envNames":["SSL_CERT_FILE"],"generate":true}}`, "credentials[0].placeholder.envNames[0]"},
-		"model env":        {ref + `,"placeholder":{"envNames":["CLAUDE_CODE_OAUTH_TOKEN"],"generate":true}}`, "credentials[0].placeholder.envNames[0]"},
-		"malformed name":   {ref + `,"placeholder":{"envNames":["A=B"],"generate":true}}`, "credentials[0].placeholder.envNames[0]"},
-		"too many names":   {ref + `,"placeholder":{"envNames":["A","B","C","D","E"],"generate":true}}`, "credentials[0].placeholder.envNames"},
-		"no provider":      {ref + good, "credentials[0].placeholder.generate"},
+		"missing generate": {ref + placeholder + `}}`, generateField},
+		"false generate":   {ref + placeholder + `,"generate":false}}`, generateField},
+		"value": {
+			ref + placeholder + `,"generate":true,"value":"private"}}`,
+			"credentials[0].placeholder.value",
+		},
+		"required": {
+			ref + placeholder + `,"generate":true,"required":false}}`,
+			"credentials[0].placeholder.required",
+		},
+		"duplicate entry": {ref + `},` + ref + `}`, "credentials[1].name"},
+		"duplicate env":   {ref + good + "," + ref2 + good, "credentials[1].placeholder.envNames[0]"},
+		"certificate env": {ref + `,"placeholder":{"envNames":["SSL_CERT_FILE"],"generate":true}}`, envField},
+		"model env":       {ref + `,"placeholder":{"envNames":["CLAUDE_CODE_OAUTH_TOKEN"],"generate":true}}`, envField},
+		"malformed name":  {ref + `,"placeholder":{"envNames":["A=B"],"generate":true}}`, envField},
+		"too many names": {
+			ref + `,"placeholder":{"envNames":["A","B","C","D","E"],"generate":true}}`,
+			"credentials[0].placeholder.envNames",
+		},
+		"no provider": {ref + good, generateField},
 	} {
 		problem, answer := srv.post(t, "/api/v1/workloads", head+test.credentials+`]}`)
 		if problem.Code != invalidRequest || problem.Errors == nil || len(*problem.Errors) != 1 ||

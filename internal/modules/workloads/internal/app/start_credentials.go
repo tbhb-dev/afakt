@@ -50,28 +50,9 @@ func (c Claims) Credentials(
 	}
 
 	for _, ref := range spec.Credentials {
-		token, err := c.tokens.GitHubToken(
-			ctx,
-			row.Start.ProjectID,
-			ref.GitHubPersonalAccessToken.SecretName,
-		)
-		if err != nil || token.Reveal() == "" {
-			// A provider's error can contain the secret.
-			return nil, workloads.ErrCredentialsUnavailable
-		}
-
-		credential := workloads.Credential{
-			Name: ref.Name, Kind: workloads.GitHubTokenKind, Token: token,
-		}
-		if ref.Placeholder != nil {
-			value := c.tokens.GitHubPlaceholder()
-			if value == "" {
-				return nil, workloads.ErrCredentialsUnavailable
-			}
-
-			credential.Placeholder = &workloads.IssuedPlaceholder{
-				EnvNames: ref.Placeholder.EnvNames, Value: value,
-			}
+		credential, err := c.credential(ctx, row.Start.ProjectID, ref)
+		if err != nil {
+			return nil, err
 		}
 
 		credentials = append(credentials, credential)
@@ -85,6 +66,33 @@ func (c Claims) Credentials(
 	}
 
 	return credentials, nil
+}
+
+func (c Claims) credential(
+	ctx context.Context, projectID string, ref workloads.CredentialReference,
+) (workloads.Credential, error) {
+	var credential workloads.Credential
+
+	token, err := c.tokens.GitHubToken(ctx, projectID, ref.GitHubPersonalAccessToken.SecretName)
+	if err != nil || token.Reveal() == "" {
+		// A provider's error can contain the secret.
+		return credential, workloads.ErrCredentialsUnavailable
+	}
+
+	if ref.Placeholder != nil {
+		value := c.tokens.GitHubPlaceholder()
+		if value == "" {
+			return credential, workloads.ErrCredentialsUnavailable
+		}
+
+		credential.Placeholder = &workloads.IssuedPlaceholder{
+			EnvNames: ref.Placeholder.EnvNames, Value: value,
+		}
+	}
+
+	credential.Name, credential.Kind, credential.Token = ref.Name, workloads.GitHubTokenKind, token
+
+	return credential, nil
 }
 
 func (c Claims) credentialRow(
