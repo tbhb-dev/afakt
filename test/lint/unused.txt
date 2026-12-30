@@ -484,6 +484,11 @@ internal/modules/workloads/internal/app/workload_dial.go window.pass
 internal/modules/workloads/internal/app/workload_model.go Model
 internal/modules/workloads/internal/app/workload_refusals.go newRefusals
 internal/modules/workloads/internal/app/workload_refusals.go refusals.record
+# These methods redact credential responses when the RFC 0018 server serves the supervisor API.
+internal/httpapi/workload/credentials.go GetStartCredentials200JSONResponse.Format
+internal/httpapi/workload/credentials.go GetStartCredentials200JSONResponse.GoString
+internal/httpapi/workload/credentials.go GetStartCredentials200JSONResponse.LogValue
+internal/httpapi/workload/credentials.go GetStartCredentials200JSONResponse.String
 
 # RFC 0018's new server will build the web UI from this module: tbhb-dev/afakt#3008.
 internal/modules/web/config.go DefaultConfig

@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: What this workload runs, with all defaults filled in.
+type: object
+additionalProperties: false
+required: [type, resources, containers]
+properties:
+  type:
+    description: The purpose of the workload.
+    type: string
+    enum: [Job]
+    maxLength: 3
+  resources: {description: The size of the virtual machine., $ref: ./WorkloadResources.yaml}
+  containers:
+    description: The one main container.
+    type: array
+    minItems: 1
+    maxItems: 1
+    items: {$ref: ./WorkloadContainer.yaml}

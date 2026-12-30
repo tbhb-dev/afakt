@@ -348,6 +348,10 @@ components:
   workloads_guest_launch_limits: {in: internal/modules/workloads/internal/guest/launch/limits}
   workloads_guest_patch: {in: internal/modules/workloads/internal/guest/patch}
   workloads_guest_tasklog: {in: internal/modules/workloads/internal/guest/tasklog}
+  # RFC 0018's API, for every group
+  sdk: {in: [sdk/go, sdk/go/*]}
+  httpapi: {in: internal/httpapi/*}
+  api_integration: {in: test/integration/api}
   # composition roots
   boot_agent: {in: internal/bootstrap/agent}
   boot_kb: {in: internal/bootstrap/kb}
@@ -449,7 +453,8 @@ vendors:
   semver: {in: golang.org/x/mod/semver}
   failsafe: {in: [github.com/failsafe-go/failsafe-go, github.com/failsafe-go/failsafe-go/**]}
   rapid: {in: pgregory.net/rapid}
-  oapi_runtime: {in: github.com/oapi-codegen/runtime}
+  gotools: {in: golang.org/x/tools/**}
+  oapi_runtime: {in: [github.com/oapi-codegen/runtime, github.com/oapi-codegen/runtime/**]}
 
 deps:
   # RFC 0018: the guest's HTTP API.
@@ -924,7 +929,10 @@ deps:
   watchdog_e2e: {mayDependOn: [s_testkit], canUse: [testscript]}
   cmd_guest: {mayDependOn: [guest_pid1]}
   cmd_launch: {mayDependOn: [guest_launch]}
-  apigen_command: {mayDependOn: [apigen, apigen_command]}
+  apigen_command: {mayDependOn: [apigen, apigen_command], canUse: [gotools]}
+  sdk: {mayDependOn: [sdk], canUse: [oapi_runtime]}
+  httpapi: {mayDependOn: [sdk], canUse: [oapi_runtime]}
+  api_integration: {mayDependOn: [sdk, httpapi]}
   cmd_apigen: {mayDependOn: [apigen_command]}
   faultgen: {mayDependOn: [faultgen], canUse: [yaml]}
   cmd_faultgen: {mayDependOn: [faultgen]}
