@@ -336,11 +336,11 @@ func TestRemoveWithWorkloads(t *testing.T) {
 func TestRemoveLimitsTheList(t *testing.T) {
 	t.Parallel()
 
-	var workloads []worker.HeldWorkload
-
-	for number := range 31 {
-		one := worker.HeldWorkload{ID: fmt.Sprintf("workload_%d", number), Name: "", State: exited}
-		workloads = append(workloads, one)
+	workloads := make([]worker.HeldWorkload, 31)
+	for number := range workloads {
+		workloads[number] = worker.HeldWorkload{
+			ID: fmt.Sprintf("workload_%d", number), Name: "", State: exited,
+		}
 	}
 
 	stand := serving(&held{idA, name, 1, workloads})
