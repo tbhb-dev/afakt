@@ -231,10 +231,11 @@ var secretProblems = []struct {
 	{agent.ErrLaunchUnavailable, unavailable, "temporal-unavailable", "Temporal didn't answer"},
 	{context.DeadlineExceeded, http.StatusGatewayTimeout, "timeout", "this took too long"},
 	{secret.ErrNoSecretStore, unavailable, storeDown, "this server can't " +
-		"create secrets, because afakt can only keep them in a Mac's keychain so far"},
+		"create secrets, because it has no store for them. Set AFAKT_SECRET_KEY_FILE " +
+		"to a key file, and restart the server"},
 	{secrets.ErrPostgres, unavailable, storeDown, "this server can't create " +
-		"secrets, because it uses PostgreSQL. Start it on a Mac without --postgres-url, " +
-		"AFAKT_POSTGRES_URL, and postgres_url in its configuration files"},
+		"secrets, because it uses PostgreSQL and has no key to encrypt them. Set " +
+		"AFAKT_SECRET_KEY_FILE to a key file, and restart the server"},
 	{secret.ErrSecretStoreUnavailable, unavailable, storeDown, "the store " +
 		"failed, see the server's log"},
 	{workload.ErrContentStoreFull, http.StatusInsufficientStorage, "content-store-full", "the " +
