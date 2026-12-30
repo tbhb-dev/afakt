@@ -162,8 +162,9 @@ func checkStopped(
 func requireUnixFixture(t *testing.T) {
 	t.Helper()
 
-	if runtime.GOOS == "windows" {
-		t.Skip("the fixture needs Unix sockets and inherited file descriptors")
+	_, err := exec.LookPath("/bin/sh")
+	if err != nil {
+		t.Skip("the fixture needs a POSIX host with /bin/sh")
 	}
 }
 
