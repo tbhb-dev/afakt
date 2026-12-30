@@ -29,7 +29,7 @@ const (
 	modules = "internal/modules/"
 	trees   = "RFC 0018's two trees"
 
-	sdkRule, guestRule, tableRule = "M21", "M51", "M15"
+	sdkRule, guestRule, sharedRule, tableRule = "M21", "M51", "M55", "M15"
 )
 
 var (
@@ -193,14 +193,14 @@ func inside(name, local string) (string, string) {
 	case !ruled(name):
 		return "", ""
 	case from.module == shared && local != "internal/platform/typeid":
-		return "M55", "shared is at the bottom: of afakt, import only internal/platform/typeid"
+		return sharedRule, "shared is at the bottom: of afakt, import only internal/platform/typeid"
 	case !slices.Contains(strings.Fields(imports()[from.row]), osRow) &&
 		slices.Contains(strings.Split(local, "/"), osRow):
 		return "M17", "Declare an interface in app, and call code for one system from adapters"
 	case strings.HasPrefix(local, "sdk/") &&
 		!slices.Contains([]string{cliRow, "adapters", programRow}, from.row):
 		return sdkRule, "Only cli, adapters, and program packages import sdk. Let one of them do it"
-	case from.row == flowsRow && target.rel == "settings":
+	case from.row+">"+target.rel == flowsRow+">settings":
 		return "M16", "A replay could read a changed value. Read it in an activity, and pass it in"
 	default:
 		return byRow(from, target)
@@ -256,7 +256,7 @@ func checkFolder(file source, names []string) {
 	case path.Dir(file.name)+"/" == modules:
 		file.refuse(file.code, "is in no module", "M1", "Move it into "+modules+"<module>/")
 	case own.module == shared && own.rel != "":
-		file.refuse(file.code, "is in a folder of shared", "M55",
+		file.refuse(file.code, "is in a folder of shared", sharedRule,
 			"shared is one package. Put this into it, or into the module that owns it")
 	case own.module != "" && own.row == "":
 		file.refuse(file.code, "is in a public folder that no list names", "M2",
@@ -424,7 +424,7 @@ func TestModuleRules(t *testing.T) {
 		{"M52", flowsDir + "/x.go", actsDir, appDir},
 		{"M19", modules + "workloads/internal/subscribers/a.go", other, modules + "agents/events"},
 		{"M20", "internal/platform/q/x.go", modules + shared, mineRoot},
-		{"M55", modules + "shared/x.go", "internal/platform/typeid", "internal/platform/config"},
+		{sharedRule, modules + "shared/x.go", "internal/platform/typeid", "internal/platform/config"},
 		{sdkRule, "sdk/go/x.go", "sdk/go/common", mineRoot},
 		{sdkRule, appDir + "/x.go", domainDir, "sdk/go"},
 		{"M50", "internal/httpapi/g/x.go", mine + "faults", mine + "events"},
@@ -464,7 +464,7 @@ func TestModuleFolders(t *testing.T) {
 		{modules + "workloads/internal/adapters/c/x.go", client, ""},
 		{modules + "workloads/internal/app/x.go", client, guestRule},
 		{"internal/platform/q/x.go", system, ""},
-		{modules + "shared/events/x.go", "", "M55"},
+		{modules + "shared/events/x.go", "", sharedRule},
 		{cliDir + "/pr.go", "sdk/go/worker", ""},
 		{"cmd/afakt-dev/main.go", modules + "afaktdev/afaktdev", ""},
 		{"test/integration/x_test.go", serverDir, ""},
@@ -477,6 +477,7 @@ func TestModuleCycles(t *testing.T) {
 	t.Parallel()
 
 	const first, second = modules + "a/internal/app/x.go", modules + "b/internal/app/x.go"
+
 	const third, heard = modules + "c/internal/app/x.go", modules + "b/internal/subscribers/a.go"
 
 	for _, test := range []struct {
@@ -486,7 +487,7 @@ func TestModuleCycles(t *testing.T) {
 		{map[string]string{first: modules + "b", second: modules + "c"}, ""},
 		{map[string]string{first: modules + "b", second: modules + "c", third: modules + "a"}, "M18"},
 		{map[string]string{first: modules + "b", heard: modules + "a/events"}, ""},
-		{map[string]string{first: modules + shared, modules + "shared/x.go": modules + "a"}, "M55"},
+		{map[string]string{first: modules + shared, modules + "shared/x.go": modules + "a"}, sharedRule},
 	} {
 		if got := broken(t, test.files); got != test.want {
 			t.Errorf("%v: got %q, want %q", test.files, got, test.want)
