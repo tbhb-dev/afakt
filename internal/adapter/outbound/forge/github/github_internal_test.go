@@ -159,6 +159,7 @@ func TestRefusals(t *testing.T) {
 	}{
 		{http.MethodGet, "", 0, 1, forge.Unavailable},
 		{http.MethodGet, "", 401, 1, forge.KeyRefused},
+		{http.MethodGet, `{"message":"Integration not found"}`, 404, 1, forge.KeyRefused}, // Seen.
 		{http.MethodGet, "", 301, 1, forge.Moved},
 		{http.MethodGet, `{"id":7}`, 200, 2, forge.Unavailable}, // No slug.
 		{http.MethodPost, "", 422, 2, forge.Refused},

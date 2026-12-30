@@ -41,7 +41,7 @@ Calls that need a token of the App fail for every repository. People keep their 
 
 ## Cause
 
-The key isn't an RSA key in Privacy Enhanced Mail (PEM) format, it belongs to another App ID, or somebody has deleted it on GitHub. GitHub also refuses a good key when the computer's clock is wrong, because the statement has times in it: it starts a minute in the past and ends eight minutes later than now. A test uses a stand-in for the refusal. Nobody has seen it with a real App, so probability is 2, a guess.
+The key isn't an RSA key in Privacy Enhanced Mail (PEM) format, it belongs to another App ID, or somebody has deleted it on GitHub. GitHub also refuses a good key when the computer's clock is wrong, because the statement has times in it: it starts a minute in the past and ends eight minutes later than now. For an App ID that doesn't exist, GitHub answered 404 with `Integration not found` to a made-up key, on December 30, 2026. Tests use a stand-in. Nobody has seen it with a real App, so probability is 2, a guess.
 
 ## Prevention
 

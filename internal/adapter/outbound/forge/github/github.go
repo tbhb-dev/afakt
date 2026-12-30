@@ -183,7 +183,7 @@ func (c *Client) send(ctx context.Context, method, path, jwt string, body []byte
 
 	switch {
 	case res.StatusCode != want:
-		return refusal(res, data)
+		return refusal(res.StatusCode, data)
 	case err != nil || len(data) > maxAnswer || json.Unmarshal(data, out) != nil:
 		return unavailable
 	}
@@ -193,8 +193,7 @@ func (c *Client) send(ctx context.Context, method, path, jwt string, body []byte
 
 // refusal tells apart the answers that aren't good ones. GitHub's message only helps with that, and doesn't
 // get into the error.
-func refusal(res *http.Response, data []byte) error {
-	status := res.StatusCode
+func refusal(status int, data []byte) error {
 	failure := &forge.Error{Kind: forge.Refused}
 
 	switch {
@@ -206,7 +205,8 @@ func refusal(res *http.Response, data []byte) error {
 	case status == http.StatusTooManyRequests ||
 		status == http.StatusForbidden && strings.Contains(string(data), "rate limit"):
 		failure.Kind, failure.NotBefore = forge.NotBefore, time.Now().Add(time.Minute)
-	case status == http.StatusUnauthorized:
+	// For an App ID that doesn't exist, GitHub says 404 with this message.
+	case status == http.StatusUnauthorized || strings.Contains(string(data), "Integration not found"):
 		failure.Kind = forge.KeyRefused
 	}
 
