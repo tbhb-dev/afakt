@@ -91,7 +91,7 @@ credentials:
 - **`repositories` doesn't limit the API.** GraphQL has one address for everything, and [later pages of a list](#read-one-address-of-githubs-api) have the repository's number in their address. A list of names would promise more than it could keep.
 - **For fewer addresses of the API,** write an `http` entry in its place.
 - **A tool that needs a token to start,** such as `gh`, gets a [placeholder](#placeholders).
-- **The first version has only this part,** with `secretName` as its one field. Until placeholders come, a person sets `GH_TOKEN` to any text in the container's `env`.
+- **The first version has only this part,** with `secretName`, and a `placeholder` with `envNames` and `generate: true`. The placeholder check, with `required`, and the field `value` come in [the next step](../0019-workload-trust-boundary/steps.md#the-steps).
 
 ### Git over HTTPS
 
@@ -135,7 +135,7 @@ credentials:
 
 | Field | Meaning | Without it |
 | --- | --- | --- |
-| `envNames` | Variables that afakt sets to the placeholder in every container | Required |
+| `envNames` | Variables that afakt sets to the placeholder for the workload's main container | Required |
 | `generate` | `true` has afakt make the text, in the form that the vendor's own programs expect | `value` has the text |
 | `value` | The text itself | `generate` makes it |
 | `required` | Whether a request without the placeholder [gets `403`](requests.md#a-request-that-matches) | `true` |

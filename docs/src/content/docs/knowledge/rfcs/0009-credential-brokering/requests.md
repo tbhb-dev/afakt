@@ -18,7 +18,7 @@ sidebar: {label: Requests, order: 2}
 
 ## Matching a path
 
-These rules are for the kind `http`. The kinds for Git and GitHub compare whole addresses, also the query of Git's first request, and treat an unusual path the same way. `gitSigning` doesn't add a header, and [works without this proxy](signing.md#gitsigning).
+These rules are for the kind `http`. For Git's addresses, the kinds for Git and GitHub compare the whole address, also the query of the first request, and treat an unusual path the same way. For `api.github.com`, a `githubPersonalAccessToken` doesn't have a list of paths, so a request with an unusual path gets the token too. `gitSigning` doesn't add a header, and [works without this proxy](signing.md#gitsigning).
 
 **afakt compares the path as it sends it on.** It never decodes or cleans it, because the site might read the cleaned path differently.
 

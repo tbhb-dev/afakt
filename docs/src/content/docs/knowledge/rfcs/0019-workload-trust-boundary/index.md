@@ -54,7 +54,7 @@ The work starts with [one small version](steps.md#the-first-version), and everyt
 
 ## First version
 
-**The [first version](steps.md#the-first-version) is as small as possible:** an agent in a workload calls GitHub's API with a brokered personal access token. The operator decided that. Placeholders, limits that people can set, and redaction come right after it. The sandbox, more checks of addresses, encrypted connections, renewal, network rules, and Windows come later. These pages describe the later steps too.
+**The [first version](steps.md#the-first-version) is as small as possible:** an agent in a workload calls GitHub's API with a brokered personal access token. The operator decided that. A generated placeholder lets `gh` start. Right after this version come the placeholder check, limits that people can set, and redaction. The sandbox, more checks of addresses, encrypted connections, renewal, network rules, and Windows come later. These pages describe the later steps too.
 
 **The approval of this RFC includes the [new text of `confined-reader`](compromised-proxy.md#the-new-requirement),** an approved requirement. These other choices are proposals, and each one comes up with its own step:
 

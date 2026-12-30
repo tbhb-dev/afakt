@@ -49,7 +49,7 @@ New names for the packages follow their new jobs, and the old ones go.
 
 ## First build
 
-**The first version proves one thing.** An agent in a workload has an `llmProfile` and one `githubPersonalAccessToken`. It calls GitHub's API and gets an answer that needs the token. The virtual machine never has the token. [RFC-0019](../0019-workload-trust-boundary/steps.md) has this step and the ones after it.
+**The first version proves one thing.** An agent in a workload has an `llmProfile` and one `githubPersonalAccessToken`. It calls GitHub's API and gets an answer that needs the token. afakt doesn't give it to the guest. If GitHub repeats it in an answer, the guest does get it, because [redaction](../0019-workload-trust-boundary/steps.md#the-steps) comes in a later step and never covers a body. [RFC-0019](../0019-workload-trust-boundary/steps.md) has this step and the ones after it.
 
 | Order | Content |
 | --- | --- |

@@ -26,13 +26,14 @@ This start is the operator's decision.
 
 **Parts:**
 
-1. **A route that creates a workload,** `POST /api/v1/workloads`. On `main`, the server can only read a workload and stop it, and its spec refuses `llmProfile`, `credentials`, and a container's `env`. The spec gets all three. A person needs `env` to set `GH_TOKEN` for `gh`.
+1. **A route that creates a workload,** `POST /api/v1/workloads`. On `main`, the server can only read a workload and stop it, and its spec refuses `llmProfile` and `credentials`. The spec gets both.
 2. **Two processes.** `afakt-workload` runs the virtual machine. It passes the guest-supervisor connection on to `afakt-workload-proxy`, which reads the guest and connects to sites.
 3. **The value, from the server to the proxy.** The supervisor sends a request to the server's Unix socket on the same host. It has the start of the workload and the worker's claim on it, and doesn't list secrets. The entries come from the server's own record. Only a claimed start that nobody has stopped gets an answer. The supervisor passes the value on through the supervisor-proxy pipe.
 4. **The worker's ID and run,** which show who has the claim. On `main`, the worker's record for a supervisor has the start, the reservation, and the attempt, but neither of these. The worker adds both before it starts the supervisor. A later run of the worker shows its higher number at the [adoption](../../engineering/architecture/workloads/supervision.md#adoption), and the supervisor uses that one from then on.
 5. **One destination with a credential,** `api.github.com`. The proxy ends the encrypted session there and writes `Authorization: Bearer` with the token. Every other connection goes through unread, apart from the one for the model.
 6. **Model requests,** which the proxy passes on to the server.
 7. **The workload's certificate** in the image's list, and the variables for it, as the page on images [describes](../../engineering/architecture/workloads/container-images.md#certificates). On `main`, only the agents' own programs get it, each through a variable. That's Claude Code with Node.js, Codex, and `agy`. Without this part, `curl` and `gh` refuse the proxy's certificate for `api.github.com`.
+8. **A generated placeholder,** because `gh` doesn't start without a token. The entry can have a [`placeholder`](../0009-credential-brokering/rules.md#placeholders) with `envNames` and `generate: true`. The supervisor sets those names to the placeholder for the main container, together with the variables for the model and for the certificate. A matching request gets the token with or without it. The placeholder check, with `required`, and the field `value` come in [the next step](#the-steps).
 
 ### Order of the start
 
@@ -45,7 +46,7 @@ With the sandbox, the proxy comes first, and [the values arrive before the machi
 
 ### Pass mark
 
-An agent on Linux and one on macOS each get an answer that GitHub gives only with the token, once with `curl` and once with `gh`. For `gh`, the spec sets `GH_TOKEN` to any text.
+An agent on Linux and one on macOS each get an answer that GitHub gives only with the token, once with `curl` and once with `gh`. For `gh`, the entry has `placeholder.envNames: [GH_TOKEN]` and `placeholder.generate: true`.
 
 One test uses a made-up token against a stand-in for GitHub. It sends one request that works, and then one that fails. It searches for the token as plain text and in base64, during the requests and after them, and doesn't find it:
 
@@ -76,12 +77,12 @@ One test uses a made-up token against a stand-in for GitHub. It sends one reques
 
 ## The steps
 
-Each later step replaces the old way in one change, and removes the old code. **Placeholders, limits, and redaction come right after the first version, in this order.** After them, only the column Needs fixes an order, and the operator picks what comes next.
+Each later step replaces the old way in one change, and removes the old code. **The placeholder check, limits, and redaction come right after the first version, in this order.** After them, only the column Needs fixes an order, and the operator picks what comes next.
 
 | Step | Needs | Done when |
 | --- | --- | --- |
 | **The first version** | | [As above](#the-first-version) |
-| **[Placeholders](../0009-credential-brokering/rules.md#placeholders)** | The first version | `gh` works with a generated placeholder and nothing else in the spec. A request without it gets `403` with `PlaceholderMissing` |
+| **The [placeholder check](../0009-credential-brokering/rules.md#placeholders)** of a request, with `required`, and the field `value` | The first version | A request without the placeholder gets `403` with `PlaceholderMissing`. `gh` works with a generated placeholder, and with one from `value` |
 | **[Limits that people can set](denial-of-service.md#limits-of-a-workload),** in the spec and in the server's configuration | The first version | A value in the spec replaces the default for that one workload |
 | **[Redaction](../0009-credential-brokering/requests.md#answers)** in the headers of answers | The first version | Attack 12 fails for a hostile guest |
 | **The sandbox** for Linux and macOS, with the hostile program in CI. The proxy starts and watches the containers, and the supervisor reads nothing from the guest anymore. The supervisor sends the [networks and name servers](processes.md#information-from-the-supervisor), and the list of authorities goes into the program | The first version, and its trial | The hostile program can't open a file or start a program. R1 goes from Critical to High |

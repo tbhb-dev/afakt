@@ -19,14 +19,14 @@ sidebar: {label: Overview, order: 0}
 
 ## Summary
 
-Workloads need secrets. A common one is a token that an agent's program uses to clone a private repository from a site such as GitHub. **Brokering** means that a process outside the virtual machine adds that secret to the request. The programs inside never have it.
+Workloads need secrets. A common one is a token that an agent's program uses to clone a private repository from a site such as GitHub. **Brokering** means that a process outside the virtual machine adds that secret to the request. afakt doesn't give it to the programs inside.
 
 1. **The workload spec gets a list, `credentials`.** Each entry has one kind. `http` works for any site. It has a host name and the paths that may get the credential, and says which header gets which secret.
 2. **GitHub gets two short kinds.** `githubPersonalAccessToken` covers GitHub's API with a stored token, and reading with Git. `githubAppInstallationToken` only reads repositories with Git.
 3. **One proxy does this for every service.** Git doesn't get a proxy of its own.
 4. **Only a matching request gets the credential.** Other requests go on without it, so public repositories still work.
 5. **A workload can have its commits signed, and can push one commit.** Its entries for that have the kinds [`gitSigning` and `gitPush`](signing.md), and the signing key stays in the server.
-6. **The proxy adds the credential and calls the site.** From the server, the value goes to the supervisor and on to the proxy, as [RFC-0019](../0019-workload-trust-boundary/credentials.md) has it. It's only in memory there, and never in the virtual machine.
+6. **The proxy adds the credential and calls the site.** From the server, the value goes to the supervisor and on to the proxy, as [RFC-0019](../0019-workload-trust-boundary/credentials.md) has it. It's only in memory there, and afakt doesn't give it to the guest. If a site repeats it in an answer where the proxy [doesn't redact it](requests.md#answers), the guest does get it.
 7. **Decryption is only for the destinations in the list.** Other connections pass through unread, as today.
 8. **An entry can have a [placeholder](rules.md#placeholders),** for programs that refuse to start without a token.
 
@@ -37,7 +37,7 @@ The operator decided these points:
 - Git works over HTTPS only.
 - The caller writes `credentials`, as every other field of the spec. The server never makes an entry from something else, such as a volume.
 - A `git` volume doesn't have a field for a secret. An entry covers its clone, for as long as the virtual machine runs.
-- A secret never enters the virtual machine, as a file, a variable, or in any other way.
+- afakt never gives a secret to the guest, as a file, a variable, or in any other way.
 - The spec's section for this is `credentials`. An entry has one field for its kind, and `http` is the first kind.
 - A program in a workload signs through an SSH agent outside it. The key doesn't enter the virtual machine. Each GitHub account has one signing key, in a secret of the type `ssh-key`.
 - An `ssh-key` isn't limited to Ed25519. A person can have afakt generate it or store one that they already have, with `afakt secret create` or in the web UI.
