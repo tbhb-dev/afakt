@@ -1,0 +1,23 @@
+---
+type: Requirement
+tags:
+  - events
+x-afakt-id: 01mb2zgw6qfxdr1p1smrxajq86
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: a webhook has the signed body of an earlier one
+  system: server
+  shall: tell that it's a repeat by that body, and not by the delivery ID
+x-afakt-reason: The delivery ID has no signature, so whoever sends a captured webhook can choose it.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  new-id:
+    method: test
+    level: part
+    shows: Somebody sends a signed webhook again under another delivery ID, and the stream doesn't get a second event.
+  borrowed-id:
+    method: test
+    level: part
+    shows: A captured webhook arrives with the delivery ID of a real one that's still to come. The real one then becomes an event.

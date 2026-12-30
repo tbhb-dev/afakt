@@ -28,7 +28,7 @@ x-afakt-relations:
 
 ## Attack
 
-Somebody reaches the route and sends a made-up `pull_request` webhook. Without the [secret](../assets/webhook-secret.md), they need a signature that the server accepts. With it, they can sign any body. The server accepts a secret of any length, so somebody could guess a short one.
+Somebody reaches the route and sends a made-up `pull_request` webhook. Without the [secret](../assets/webhook-secret.md), they need a signature that the server accepts. With it, they can sign any body. The server refuses a secret with fewer than 32 characters, but can't tell whether a longer one is random.
 
 ## Controls
 

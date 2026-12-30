@@ -6,7 +6,7 @@ sidebar:
 description: "The private image with its signatures, and the GitHub packages token."
 tags: [afakt, security, threat-model]
 status: draft
-updated: "2026-12-25"
+updated: "2026-12-30"
 x-afakt-id: 01maq2x1hqegq8a5cphvrjpt04
 x-afakt-label: TB9
 x-afakt-relations:
@@ -27,7 +27,7 @@ From [Z3](../zones/user-account.md) to [Z4](../zones/image-registry.md).
 
 The GitHub packages token goes to the registry. The private image and its signatures come back.
 
-This happens when a program of the user sends `POST /api/v1/image-pulls` to the server's Unix socket. No `afakt workload` command does that.
+This happens each time `afakt workload create` or `run` with `--local` uses the private image. The command sends `POST /api/v1/image-pulls` to the server's Unix socket. Any other program of the user can send that request too.
 
 ## What protects it
 

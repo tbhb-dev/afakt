@@ -553,12 +553,12 @@ func TestWebhookPortTaken(t *testing.T) {
 	defer cancel()
 
 	err = api.Serve(ctx, slog.New(slog.DiscardHandler))
-	// Only the check before the listener says that something answers.
-	want := fmt.Sprintf("%s of server.webhook_address and server.webhook_port: "+
-		"something answers there already", taken.Addr())
+	// On a busy computer, the check before the listener can miss the program there, and the
+	// listener then refuses the port. So only the address and the settings are certain.
+	want := fmt.Sprintf("%s of server.webhook_address and server.webhook_port: ", taken.Addr())
 
 	if !errors.Is(err, syscall.EADDRINUSE) || !strings.Contains(err.Error(), want) {
-		t.Error("want the check's error, with both settings:", err)
+		t.Error("want a taken port, with both settings:", err)
 	}
 
 	_, err = os.Lstat(socket)

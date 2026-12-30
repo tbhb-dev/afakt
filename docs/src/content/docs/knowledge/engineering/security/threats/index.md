@@ -33,12 +33,12 @@ On each page, **Taxonomy** gives the threat's number in the Agentic Security Ini
 | [R13](web-ui-used-by-others.md) | Web UI used by others | Low | `Possible` | Low | None |
 | [R14](forged-webhook.md) | Forged webhook | Low | `Unlikely` | Low | [C19](../controls/webhook-signature.md) |
 | [R15](repeated-webhook.md) | Repeated webhook | Low | `Unlikely` | Low | None |
-| [R16](webhook-flood.md) | Flood of webhooks | High | `Likely` | Critical | [C19](../controls/webhook-signature.md) |
+| [R16](webhook-flood.md) | Flood of webhooks | Low | `Likely` | Medium | [C19](../controls/webhook-signature.md) |
 | [R17](strangers-text-in-a-webhook.md) | Stranger's text in a webhook | Medium | `Unlikely` | Low | [C19](../controls/webhook-signature.md) |
 | [R18](proxy-past-the-receiver.md) | Proxy that leads past the receiver | Critical | `Unlikely` | High | None |
 | [R19](receiver-takeover.md) | Server taken over through the webhook receiver | Critical | `Unlikely` | High | [C19](../controls/webhook-signature.md) |
 
-**The ratings of the webhook threats assume that the operator has opened the route to the internet** with a proxy or tunnel. Without one, strangers can't reach it. [Don't open it yet](../../architecture/github-webhooks/index.md#today).
+**The ratings of the webhook threats assume that the operator has opened the route to the internet** with a proxy or tunnel. Without one, strangers can't reach it.
 
 ## Not registered
 
