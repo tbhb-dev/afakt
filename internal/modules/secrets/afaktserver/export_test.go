@@ -13,7 +13,14 @@ import (
 
 // Creator is what saves a new secret once the module has started. No route of the server
 // reaches it yet.
-func (m *Module) Creator() *app.Creator { return m.running.Load().creator }
+func (m *Module) Creator() *app.Creator {
+	_, creator, err := m.services.Get()
+	if err != nil {
+		panic(err)
+	}
+
+	return creator
+}
 
 // ProvidedTypes are the types that the module can create, sorted.
 func (m *Module) ProvidedTypes() []secrets.Type {

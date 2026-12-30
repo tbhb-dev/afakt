@@ -18,11 +18,11 @@ go_library(
     visibility = ["//:__subpackages__"],
     deps = [
         "//internal/modules/faults",
-        "//internal/modules/models",
         "//internal/modules/models/internal/adapters/llmlink",
         "//internal/modules/models/internal/adapters/llmupstream",
         "//internal/modules/models/internal/app",
         "//internal/modules/models/internal/store",
+        "//internal/modules/models/internal/wiring",
         "//internal/platform/database",
         "//internal/platform/egress",
     ],

@@ -11,7 +11,6 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
-	"sync/atomic"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/secrets"
@@ -28,17 +27,13 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/secrets/internal/adapters/vendortool"
 	"go.tbhb.dev/afakt/internal/modules/secrets/internal/app"
 	"go.tbhb.dev/afakt/internal/modules/secrets/internal/store"
+	"go.tbhb.dev/afakt/internal/modules/secrets/internal/wiring"
 	"go.tbhb.dev/afakt/internal/platform/database"
 	"go.tbhb.dev/afakt/internal/platform/ownership"
 )
 
-var (
-	errIncomplete = errors.New(
-		"secrets needs a database and its ID, an audit log, the server's lock, and a log",
-	)
-
-	errNotStarted = fmt.Errorf("%w: the module of secrets hasn't started",
-		secrets.ErrSecretStoreUnavailable)
+var errIncomplete = errors.New(
+	"secrets needs a database and its ID, an audit log, the server's lock, and a log",
 )
 
 // Deps is what the module needs from the server.
@@ -67,13 +62,7 @@ type Module struct {
 	database  startDatabase
 	values    app.ValueStore
 	providers map[secrets.Type]app.Provider
-	running   atomic.Pointer[running]
-}
-
-// running is what a module has once it has started.
-type running struct {
-	service *app.Service
-	creator *app.Creator
+	services  wiring.Services // empty until Start
 }
 
 // startDatabase is what the service needs at its start, of which the module's store has
@@ -117,7 +106,6 @@ func New(deps Deps) (*Module, error) {
 		database:  startDatabase{records, deps.Audit, deps.DeploymentID},
 		values:    values,
 		providers: providers(deps.Home),
-		running:   atomic.Pointer[running]{},
 	}, nil
 }
 
@@ -157,14 +145,14 @@ func (m *Module) Start(ctx context.Context) error {
 	// Only the PostgreSQL handle supplies a row-locking clause.
 	postgres := deps.DB.ForUpdate() != ""
 	refusal := app.Refusal(postgres, deps.KeyFile != "", err)
-	m.running.Store(&running{service, app.NewCreator(service, m.providers, homes, refusal)})
+	m.services.Start(service, app.NewCreator(service, m.providers, homes, refusal))
 
 	return nil
 }
 
 // Run waits until ctx ends, and then for the secrets that are being saved.
 func (m *Module) Run(ctx context.Context) error {
-	started, err := m.started()
+	_, creator, err := m.services.Get()
 	if err != nil {
 		return err
 	}
@@ -176,22 +164,13 @@ func (m *Module) Run(ctx context.Context) error {
 
 	// A server that lost its lock can save nothing, so its renewals end now.
 	if errors.Is(m.deps.Hold.Lock.Held(wait), ownership.ErrServerLockLost) {
-		started.creator.CancelRenewals()
+		creator.CancelRenewals()
 	}
 
-	err = started.creator.Shutdown(wait)
+	err = creator.Shutdown(wait)
 	if err != nil {
 		return fmt.Errorf("stop secrets: %w", err)
 	}
 
 	return nil
-}
-
-func (m *Module) started() (*running, error) {
-	started := m.running.Load()
-	if started == nil {
-		return nil, errNotStarted
-	}
-
-	return started, nil
 }
