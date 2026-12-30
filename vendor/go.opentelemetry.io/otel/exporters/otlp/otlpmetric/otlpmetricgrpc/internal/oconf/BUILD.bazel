@@ -12,7 +12,9 @@ vendored_library(
     importpath = "go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetricgrpc/internal/oconf",
     visibility = ["//vendor/go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetricgrpc:__subpackages__"],
     deps = [
+        "//vendor/go.opentelemetry.io/otel",
         "//vendor/go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetricgrpc/internal/envconfig",
+        "//vendor/go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetricgrpc/internal/grpcendpoint",
         "//vendor/go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetricgrpc/internal/retry",
         "//vendor/go.opentelemetry.io/otel/internal/global",
         "//vendor/go.opentelemetry.io/otel/sdk/metric",

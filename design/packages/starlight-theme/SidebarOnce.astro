@@ -1,0 +1,10 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+import { sidebarTree } from "./sidebar-tree.mjs"
+
+// The slot renders only for a tree that the build hasn't seen.
+const html = await sidebarTree(Astro.props.entries, () => Astro.slots.render("default"))
+---
+<Fragment set:html={html} />
