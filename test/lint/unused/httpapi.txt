@@ -12,6 +12,7 @@ internal/httpapi/workload/credentials.go GetStartCredentials200JSONResponse.Stri
 internal/httpapi/secrets/redact.go CreateSecretRequestObject.LogValue
 
 # Carried forward from the RFC 0018 per-module dead-code list.
+# cmd/afakt-server-next will call them, to serve the group system: tbhb-dev/afakt#3008.
 internal/httpapi/system/handler.go Handler.RegisterHTTP
 internal/httpapi/system/handler.go Handler.RegisterWeb
 internal/httpapi/system/handler.go New
