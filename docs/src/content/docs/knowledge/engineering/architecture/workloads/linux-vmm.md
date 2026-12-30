@@ -305,20 +305,16 @@ sudo loginctl enable-linger USER
 
 If one fails, the worker tells the server that this host can't run virtual machines, and why. There's no weaker level. The check doesn't boot a guest. CI does that for each version of the kernel and the hypervisor. It runs when the worker starts, and after each start that fails before the guest connects. `afakt doctor` prints the same report.
 
-Without a systemd manager for the user, checks 1 and 5 are warnings, because a workload can run without limits there.
-
 ## When something fails
 
 [Supervision](supervision.md) has the general rules. On Linux, these come on top:
 
 | Failure | Result |
 | --- | --- |
-| Check 2, 3, 4, or 6 fails | No virtual machine starts. There's no weaker mode |
-| Check 1 or 5 fails | See the last row if the worker has no systemd user manager. Otherwise, no virtual machine starts |
+| Any of checks 1 to 6 fails | The worker reports what's missing and doesn't start a virtual machine. There's no weaker mode |
 | The hypervisor process goes over its memory limit | The kernel kills it. The supervisor reads `oom_kill` in `memory.events` before it removes the cgroup. Exit status 137 alone says only that something sent `SIGKILL` |
 | The proxy makes a call outside its list | The kernel kills it, and the supervisor destroys the virtual machine |
 | The supervisor crashes | The hypervisor process gets its signal. The worker stops the unit, which removes the rest |
-| The user has no systemd manager | The workload runs without limits. To destroy the virtual machine, the supervisor kills `bubblewrap`, and the kernel ends everything in its process namespace. A pause goes through the hypervisor's API. If that fails, the supervisor destroys the virtual machine (proposed) |
 
 ## What it doesn't stop
 

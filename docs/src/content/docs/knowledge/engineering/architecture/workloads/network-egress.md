@@ -213,7 +213,7 @@ The supervisor does this for each connection:
 
 ### Built-in deny list
 
-The built-in deny list has the addresses that afakt refuses to every workload by default. Rules in a network policy can't change it. A person can pass `--allow-private ADDRESS:PORT` at launch to allow one private IPv4 address (RFC 1918) and nonzero port, except the host's own addresses.
+The built-in deny list has the addresses that afakt refuses to every workload by default. Rules in a network policy can't change it. Whoever may create a workload on the server may pass `--allow-private ADDRESS:PORT` at launch to allow one private IPv4 address (RFC 1918) and nonzero port in the worker's network, except the host's own addresses (proposed). In the first version, that's only the server's own user, because only programs of that user can open its socket. Once other people have access, the server refuses the option from them until a policy allows it. The supervisor applies the exception.
 
 | Refused | IPv4 | IPv6 |
 | --- | --- | --- |
@@ -394,7 +394,6 @@ A program in the container sees this:
 
 ## Open questions
 
-- **Who may give `--allow-private` to a server?** Recommendation: the server's policy decides.
 - **Do connections leave from the host of the workload?** Recommendation: yes, directly. The other way is through the server, which would be a bottleneck.
 - **Is `POST` fast enough for UDP?** Recommendation: measure DNS, HTTP/3, and echo with it on all hypervisors before writing the rest. Do the same with `ping` before IP streams.
 - **Which resolver does the server get later?** Recommendation: run [Unbound](https://nlnetlabs.nl/projects/unbound/about/) beside the server, because it checks DNSSEC signatures. A small resolver inside the server would be simpler, but it would have to trust the one that it asks.

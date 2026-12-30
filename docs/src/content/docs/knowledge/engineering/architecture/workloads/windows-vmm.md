@@ -130,7 +130,7 @@ Windows refused to attach a file as a disk that the account can't open.
 
 **This applies to every program of that account,** and not to afakt alone. In the first iteration, the worker on Windows uses the group, by the operator's decision. The service replaces the group later.
 
-At the first start, the worker warns that the account controls every virtual machine, and in effect any file on the computer. It records the isolation level `Hyper-V group` at each start.
+The worker reports the isolation level `Hyper-V group` to the server, and records it at each start. At every start on such a worker, `create` knows from that reported level and says that the worker's account controls every virtual machine on its computer, and in effect any file on the computer.
 
 ### The service
 
@@ -152,7 +152,7 @@ A prototype on Windows created, paused, and destroyed virtual machines, and work
 
 ### Elevated shells
 
-`afakt` refuses to start a workload from an administrator's shell, because the supervisor would inherit those rights. For throwaway machines and CI, the variable `AFAKT_ALLOW_ELEVATED=1` lifts that. Only `create` reads it, because it can boot a virtual machine (proposed). `run`, `exec`, `shell`, and `logs` show text from the guest, so they always refuse. There's no flag for it. A worker ignores the variable. The level is then `elevated`, and `afakt` prints it at each start.
+A worker refuses to run with an administrator's rights, because its supervisors would inherit them. It ignores `AFAKT_ALLOW_ELEVATED`.
 
 ## Boot
 
@@ -271,7 +271,7 @@ Add-LocalGroupMember -SID S-1-5-32-578 -Member "DOMAIN\name"
 | --- | --- | --- |
 | 1 | Hyper-V is on | The first command |
 | 2 | The account is in the group, or later, the service has the same build as `afakt-workload` | The second command, with the name of the account |
-| 3 | The shell isn't elevated | `don't run afakt as an administrator` |
+| 3 | The worker isn't elevated | `don't run afakt as an administrator` |
 | 4 | The folder's access list is right | The entry that's wrong |
 
 The list is a proposal. If one check fails, this computer can't run virtual machines. `afakt doctor` prints the result. Without the group, Windows itself answers with the error `0x8037011b` and a link that doesn't help, so `afakt` prints its own text.

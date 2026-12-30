@@ -437,7 +437,7 @@ This test doesn't cover the confinement of the hypervisor process. [Virtual mach
 
 The [worker](model.md) gets the images and keeps them in a folder of its own. There's no registry on the host.
 
-1. Get the digest of the set from the server.
+1. Get the digest of the set from the server. That's the digest built into the server's version of afakt, unless the request names another set with `--vm-image` or `--vm-image-file`.
 2. Download the index and the signature. Check the digest, and then the signature with [`cosign`'s rules](https://docs.sigstore.dev/cosign/verifying/verify/).
 3. Pick the manifest for the target. Check its digest, the schema, and the contract.
 4. Download the missing files. Check the size and the digest of each one.
@@ -487,9 +487,22 @@ The signature must come from this identity alone. afakt has both values built in
 
 ## Which set a workload gets
 
-### With a server
+**The server gives each worker the digest built into the server's version of afakt.** That digest is part of the program, from `internal/adapter/outbound/vmimage/images.txt`. A newer set arrives with a newer afakt, and doesn't change anything before that.
 
-**The server decides this for workers and users.** It specifies a digest for each target. A new set goes through these steps (proposed):
+An explicit choice with `--vm-image` or `--vm-image-file` wins. Using both options is an error.
+
+| Situation | Result |
+| --- | --- |
+| The set is already on the worker | The worker doesn't ask the registry for it |
+| No connection, and the set isn't on the worker | An error |
+| The registry no longer has the set, and it isn't on the worker | An error that says to install a newer afakt |
+| `--offline` | The worker doesn't use the network at all, and takes the set if it's there |
+| A set from `--vm-image` or `--vm-image-file` has another contract | An error with both numbers. See [Contract](#contract-with-the-guest-agent) |
+| A download with a wrong digest or signature | **An error, and never a reason to take another set.** Otherwise, somebody could force an old set by breaking the download |
+| `--vm-image VERSION` | This version or digest, with the same checks |
+| `--vm-image-file PATH` | A set from a file, for people who work on the image itself. It's a tar archive with an [OCI layout](https://specs.opencontainers.org/image-spec/image-layout/) (proposed). afakt checks it for damage but not for a signature, and says so. The workload gets a copy |
+
+**After an update of the server, workers move to the new digest in these steps** (proposed):
 
 | Step | What happens | It goes on when |
 | --- | --- | --- |
@@ -504,20 +517,7 @@ The signature must come from this identity alone. afakt has both values built in
 
 ### On a person's machine
 
-`create` and `run` take the set that the tests of the installed afakt used. Its digest is part of the program, from `internal/adapter/outbound/vmimage/images.txt`. A newer set changes nothing until somebody updates afakt.
-
-| Situation | Result |
-| --- | --- |
-| The set is already here | afakt doesn't ask the registry for it |
-| No connection, and the set isn't here | An error |
-| The registry no longer has the set, and it isn't here | An error that says to install a newer afakt |
-| `--offline` | It doesn't use the network at all, and takes the set if it's here |
-| A set from `--vm-image` or `--vm-image-file` has another contract | An error with both numbers. See [Contract](#contract-with-the-guest-agent) |
-| A download with a wrong digest or signature | **An error, and never a reason to take another set.** Otherwise, somebody could force an old set by breaking the download |
-| `--vm-image VERSION` | This version or digest, with the same checks |
-| `--vm-image-file PATH` | A set from a file, for people who work on the image itself. It's a tar archive with an [OCI layout](https://specs.opencontainers.org/image-spec/image-layout/) (proposed). afakt checks it for damage but not for a signature, and says so. The workload gets a copy |
-
-Using both options is an error.
+The same rule applies when a person runs the server and a worker on their own machine. With `--offline`, the worker doesn't use the network at all, and takes the set if it's already in the cache.
 
 `afakt vm-image` manages the sets on the machine. It's about what the virtual machine boots, and doesn't show container images:
 

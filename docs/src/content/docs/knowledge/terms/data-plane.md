@@ -11,4 +11,4 @@ generated:
 updated: "2026-12-24"
 ---
 
-It takes in workers, workload guests, workload supervisors, and the gateways for model and network traffic. afakt plans for these components to enforce what the server decides. Today a workload on `main` runs its supervisor and guest without any server. See the [solution strategy](../engineering/architecture/04-solution-strategy.md).
+It takes in workers, workload guests, workload supervisors, and the gateways for model and network traffic. afakt plans for these components to enforce what the server decides. On `main` today, a workload runs its supervisor and guest without a server, except that LLM profiles and private images need the server there too. See the [solution strategy](../engineering/architecture/04-solution-strategy.md).

@@ -176,7 +176,6 @@ The orders only come through the control socket. They never come through the con
 
 - **It reads a small, fixed format** from the supervisor, with a limit on each message, and a fuzz test covers the code. It never sees the guest connection.
 - **It replaces control characters** in the output of `exec` and `logs` when that goes to a terminal, and always in names and error messages (proposed). A terminal runs commands in the text that it shows, such as those that change its title or its clipboard. `shell` and `attach` pass everything through, because programs with a full screen need it.
-- **On Windows, it refuses to run from an administrator's shell.** Only `create` accepts `AFAKT_ALLOW_ELEVATED=1` to allow it, for throwaway machines. `run`, `exec`, `shell`, and `logs` always refuse.
 
 ## Operating systems
 
@@ -213,12 +212,10 @@ Isolation between two workloads differs by system. afakt reports the level:
 | `full` | macOS. Windows with the service | The system confines each machine by itself. On macOS, that would be the user's account. On Windows, it's an account that only has this machine's files |
 | `shared user` | Linux | Every other virtual machine on the host, because they all run as the same user |
 | `Hyper-V group` | Windows, first iteration | From the hypervisor process, the same as `full`. But the supervisor, and every other program of this account, controls all virtual machines, and in effect every file |
-| `elevated` | Windows, from an administrator's shell with the variable | The same, from a supervisor with an administrator's rights |
 
 - **A level never drops without notice.** If a part is missing, the workload can't start and the message identifies the part.
-- **A worker needs `full` on macOS and Windows,** and `shared user` on Linux.
-- **There's one exception on Linux.** Without a systemd manager for the worker's user, the workload runs without limits on memory and tasks, and the worker states that exception.
-- **The worker reports the level,** and the instance's record has it. `view` shows it.
+- **A worker needs `full` on macOS,** `shared user` on Linux, and `Hyper-V group` on Windows in the first iteration. On Windows, it needs `full` once the service exists.
+- **The worker reports the level,** and the instance's record has it. `view` shows it. When a workload starts on a Windows worker at the `Hyper-V group` level, `create` says that the worker's account controls every virtual machine on its computer.
 
 **A person's own machine is a special case.** A worker's account runs nothing but afakt. The account of a person also has their browser, their mail, and their keys. If a guest breaks out of everything there, it has access to each of those. More depends on the same layers, which still have to hold.
 

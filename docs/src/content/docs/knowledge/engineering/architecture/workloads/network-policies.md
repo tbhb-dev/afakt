@@ -42,7 +42,7 @@ A connection to the outside passes these checks in order. The first refusal ends
 | 3 | The rules on this page | Operator, agent profile | Supervisor |
 
 - **Layer 1 only helps against mistakes.** A hostile guest can remove it. The layers on the host then still apply.
-- **Layer 2 always wins over Cedar rules.** A Cedar rule that allows `10.0.0.5` has no effect. The only exception is a private IPv4 address (RFC 1918) and port that a person passes with `--allow-private`, which still never opens the host's own addresses.
+- **Layer 2 always wins over Cedar rules.** A Cedar rule that allows `10.0.0.5` has no effect. Passing `--allow-private` allows a connection to a private IPv4 address (RFC 1918) and port in the worker's network (proposed). Anyone permitted to create a workload on the server can pass the option. In the first version, that's limited to the server's own user, since that user's programs open the socket. Once other people have access, the server refuses the option from them until a policy allows it. The supervisor applies the exception, and the host's own addresses stay refused.
 - **The security preset of a container** doesn't change any of these layers.
 
 ## Rule table
@@ -328,7 +328,6 @@ On `main`, the first iteration has these differences:
 
 ## Open questions
 
-- **Who may give `--allow-private` to a server?** Recommendation: the server's policy decides.
 - **How do new rules get to the supervisor?** Recommendation: the server watches the store and sends them over the supervisor connection, as this page describes. If each supervisor watched the store itself, it would need an account there. A watch also needs rights for requests and answers, and not only for reading. Tests would have to show that it can't read the data of another workload.
 - **How does the supervisor know that a revision is real?** Recommendation: a signature by the server. As the alternative, revisions could come through the worker and the control socket, but then no rule could change while the worker is down.
 - **What's the age limit of the rules?** Recommendation: 5 minutes. A shorter one stops workloads during each update of the server.

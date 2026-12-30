@@ -77,7 +77,7 @@ A guest can't see the host's files. It doesn't share folders with the host. All 
 - **Input has a disk of its own.** The guest writes it before the first container starts, so a full scratch disk can't make that fail.
 - **The guest's `/run` is in memory,** because the keys for the guest connection are there. They never get onto a disk.
 
-**With a claim or at boot?** A warm virtual machine boots before anybody asks for it, so it can't know the sizes or the workspace. Those disks arrive later, and [Attaching](#attaching) explains how. A machine that boots for a specific workload gets all its disks at boot. That's so on macOS (proposed), and for a later instance of a workload.
+**With a claim or at boot?** A warm virtual machine boots before anybody asks for it, so it can't know the sizes or the workspace. Those disks arrive later, and [Attaching](#attaching) explains how. A machine that boots for a specific workload gets all its disks at boot. That's so on macOS, and for a later instance of a workload.
 
 **Scratch is there at boot in warm machines too,** in the default size (proposed). containerd and add-ons such as Docker start at boot and keep their data there, so it can't come later. A workload with a request for another size boots a machine of its own, and so does a later instance, which needs its stored scratch disk.
 
