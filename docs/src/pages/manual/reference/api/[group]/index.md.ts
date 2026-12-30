@@ -12,10 +12,10 @@ export async function getStaticPaths() {
 }
 
 export async function GET({ props: { group } }: APIContext<InferGetStaticPropsType<typeof getStaticPaths>>) {
-  const { name, title, description } = group
-  return page(title, description, [
+  const { title, description, folder } = group
+  return page(`${title} API`, description, [
     "## Resources\n\nNone yet.",
     "## Operations\n\nNone yet.",
-    link("Files at main", `https://github.com/tbhb-dev/afakt/tree/main/api/server/${name}/v1`),
+    link("Files at main", `https://github.com/tbhb-dev/afakt/tree/main/${folder}`),
   ].join("\n\n"))
 }

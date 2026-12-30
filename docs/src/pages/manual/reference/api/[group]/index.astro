@@ -11,10 +11,10 @@ export async function getStaticPaths() {
   return (await apiGroups()).map(group => ({ params: { group: group.name }, props: { group } }))
 }
 
-const { name, title, description } = (Astro.props as InferGetStaticPropsType<typeof getStaticPaths>).group
+const { title, description, folder } = (Astro.props as InferGetStaticPropsType<typeof getStaticPaths>).group
 ---
-<StarlightPage frontmatter={{ type: "API Group", title, description, tableOfContents: false, header: { note: `api/server/${name}/v1`, lead: description } }}>
+<StarlightPage frontmatter={{ type: "API Group", title: `${title} API`, description, tableOfContents: false, header: { note: folder, lead: description } }}>
   <ApiGroup>
-    <p><a href={`https://github.com/tbhb-dev/afakt/tree/main/api/server/${name}/v1`}>Files at main</a></p>
+    <p><a href={`https://github.com/tbhb-dev/afakt/tree/main/${folder}`}>Files at main</a></p>
   </ApiGroup>
 </StarlightPage>
