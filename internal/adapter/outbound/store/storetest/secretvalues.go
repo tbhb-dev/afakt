@@ -42,15 +42,6 @@ type limitedRows struct {
 	t *testing.T
 }
 
-func (r limitedRows) limited(ctx context.Context) context.Context {
-	_, limited := ctx.Deadline()
-	if !limited {
-		r.t.Error("a call of the database has no time limit")
-	}
-
-	return ctx
-}
-
 func (r limitedRows) InsertSecretValue(
 	ctx context.Context, itemKey, keyID string, sealed []byte,
 ) error {
@@ -73,6 +64,15 @@ func (r limitedRows) SecretValueIDs(ctx context.Context) ([]string, error) {
 
 func (r limitedRows) Connected(ctx context.Context) bool {
 	return r.Rows.Connected(r.limited(ctx))
+}
+
+func (r limitedRows) limited(ctx context.Context) context.Context {
+	_, limited := ctx.Deadline()
+	if !limited {
+		r.t.Error("a call of the database has no time limit")
+	}
+
+	return ctx
 }
 
 // sealedRows are three items with one made-up value: two of the store's key, and one of
