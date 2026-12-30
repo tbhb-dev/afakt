@@ -16,7 +16,7 @@ sidebar: {label: Fields, order: 1}
 
 # Fields of the workload spec
 
-The first table has the fields of the workload, and the second one those of each container in it. [Rules and limits](rules.md) apply to both. [The schemas](../../../../rfcs/archived/0008-workload-objects/schemas.md) have every field with its values.
+The first table has the fields of the workload, and the second one those of each container in it. [Rules and limits](rules.md) apply to both. The [schemas of the lasting workload](../../../../rfcs/archived/0008-workload-objects/schemas.md) have every field with its values. They stay with the RFC until a build moves them into `api/`.
 
 ## Fields of the workload
 

@@ -7,7 +7,7 @@ x-afakt-requirement-status: approved
 x-afakt-ears:
   if: a usage limit or an outage of the model provider stops an agent in the middle of its work
   system: server
-  shall: start a new launch that continues the work, at once with another free account of the agent's list, or else when the provider answers again
+  shall: start a new launch that continues the work, at once with another free account that the task or conversation may use, or else when the provider answers again
 x-afakt-reason: Otherwise a limit that resets at night still costs the whole night.
 x-afakt-relations:
   derived-from:
@@ -22,6 +22,10 @@ x-afakt-verification:
     method: test
     level: part
     shows: The list has a second account that's free. A new launch goes on with it at once, without a person.
+  account-asked-for:
+    method: test
+    level: part
+    shows: The task's spec has the account that's at its limit, and the list has another one that's free. The new launch waits for the reset, and doesn't use the other account.
   outage:
     method: test
     level: part

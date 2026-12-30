@@ -127,7 +127,14 @@ The [observability architecture](observability/index.md) has the details, and th
 
 ## Naming
 
-API field names are `camelCase`, such as `workloadID`, values from a fixed list are `CamelCase`, and database columns are `snake_case`. [Names and values](../../rfcs/archived/0008-workload-objects/schemas.md#names-and-values) has the rules for the API. A name whose unit isn't clear ends with the unit: `Ms`, `Seconds`, or `Days` for durations, `Bytes` for sizes, and `USDMicros` for money. Instants end with `At`, or `Until` for the end of a period. A column has the same ending in `snake_case`, such as `_bytes`. Alarm IDs start with their subject, such as `launch-stuck`.
+The names in the API follow [the conventions of the Kubernetes API](https://github.com/kubernetes/community/blob/48e09ee386966b817f332c6299ff524be475b277/contributors/devel/sig-architecture/api-conventions.md):
+
+- **Fields are in `camelCase`,** and an initialism has the same case throughout: `workloadID` and `appID`, but `llmProfile` at the start of a name.
+- **A value from a fixed list starts with a capital letter,** such as `Never`, `OnFailure`, and `TimedOut`. An initialism is in capitals, as in `ACP`. This also goes for types, phases, reasons, and the codes of errors.
+- **Names from elsewhere don't change.** Examples are the harnesses `claude`, `codex`, and `agy`, the names of programs, and the architectures `amd64` and `arm64`.
+- **The prefix of an ID stays in lowercase,** because it's a part of the ID and no value of a list.
+
+Database columns are `snake_case`. A name whose unit isn't clear ends with the unit: `Ms`, `Seconds`, or `Days` for durations, `Bytes` for sizes, and `USDMicros` for money. Instants end with `At`, or `Until` for the end of a period. A column has the same ending in `snake_case`, such as `_bytes`. Alarm IDs start with their subject, such as `launch-stuck`.
 
 ## Versioning
 

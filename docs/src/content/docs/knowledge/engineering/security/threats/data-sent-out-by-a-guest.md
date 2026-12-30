@@ -36,6 +36,8 @@ With an LLM profile, model requests are another way out:
 
 An agent sends what it reads to the provider in any case, because that's how it works. Text that the agent reads on a website or in a package can also trick it into sending data elsewhere.
 
+In the design, an entry of [`credentials`](../../architecture/workloads/network-credentials.md#git) lets every program of the workload read the private repositories that it covers, for as long as the instance has it. Hostile code can then send out more than the copy in the workspace. The proxy also passes on requests that match no entry, without the token. A program can then use a sign-in of its own there.
+
 ## Controls
 
 None stops the sending. A copied repository gives a guest less to send, because it has one commit with its history, and no other branch and no uncommitted change ([C18](../controls/only-the-checked-out-commit.md)).

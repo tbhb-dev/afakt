@@ -9,8 +9,8 @@ dispatcher: Agent dispatcher
 workloads: Workloads layer
 guest: Workload guest
 
-caller -> server: create a task or conversation
-server -> server: check, store it with its first launch
+caller -> server: create a task, or send a message
+server -> server: check, store it with a launch
 server -> dispatcher: start for this launch
 dispatcher -> dispatcher: check work key and account
 dispatcher -> workloads: start a workload on hold, with its workspace

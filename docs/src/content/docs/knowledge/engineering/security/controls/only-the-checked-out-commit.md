@@ -48,7 +48,7 @@ x-afakt-requirements:
       - test: internal/app/agent/repositories_test.go#TestRepositories
         shows: stand-in
   - id: failed-copy
-    text: A failed or canceled copy deletes the workload.
+    text: On `main`, a failed or canceled copy deletes the workload.
     evidence:
       - test: internal/app/workload/repository_internal_test.go#TestCreateRepository
         shows: stand-in
@@ -83,7 +83,7 @@ The guest also has [`workspace.checkout`](../../architecture/workloads/vm-contro
 | On `main`, the copy doesn't have the author's name or email address. | `TestSecretsStay`, `TestBundle` |
 | `create` shows what goes along before the workload starts. | `TestCreateRepository` |
 | An agent launch gets only the commit that its request names by its whole ID. | `TestCommitName`, `TestRepositories` |
-| A failed or canceled copy deletes the workload. | `TestCreateRepository` |
+| On `main`, a failed or canceled copy deletes the workload. | `TestCreateRepository` |
 | A running guest gets this copy and nothing else from the repository. | None |
 
 ## Limits
@@ -92,7 +92,8 @@ The guest also has [`workspace.checkout`](../../architecture/workloads/vm-contro
 - In the design, the history also gives the guest earlier files and messages, such as a secret that a later commit deleted, and the names and addresses of authors.
 - The sender of a request doesn't have to see what goes along.
 - A file of the commit can still have the author's name or address in it, such as `AUTHORS`.
-- Deleting the workload after a failed copy can fail too. `create` then says so, and the workload or some of its files stay on the computer.
+- In the design, a workload stays after a failed copy, and a person can look at it.
+- On `main`, deleting the workload after a failed copy can fail too. `create` then says so, and the workload or some of its files stay on the computer.
 - After a `kill -9` of `create`, the workload can keep running, with a part of the copy or the whole copy.
 
 ## Source files

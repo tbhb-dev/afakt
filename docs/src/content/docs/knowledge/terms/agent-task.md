@@ -10,6 +10,7 @@ x-afakt-synonyms:
     status: admitted
     note: Where the context is clear.
 x-afakt-relations:
+  derived-from: [../rfcs/archived/0008-workload-objects/index.md]
   distinct-from: [agent-conversation.md]
 generated:
   by: claude-code/claude-sonnet-5-6

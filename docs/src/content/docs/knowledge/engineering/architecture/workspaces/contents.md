@@ -353,7 +353,7 @@ The output and the files that a person copies keep what a `.gitignore` excludes,
 
 ### At the end of a workload
 
-`afakt workload diff` on a `Finished` workload shows the patch that the supervisor stored at the [end of the instance](../workloads/lifecycle.md#exit) (proposed). A conversation also gets a patch [before each suspension](../workloads/instances.md#idle-conversations). Without a repository, there's no patch. The output then refers to the command that unpacks [the archive of the files](#the-archive-of-the-files). For a workspace without a repository, nobody has designed that comparison yet.
+`afakt workload diff` on a `Finished` workload shows the patch that the supervisor stored at the [end of the instance](../workloads/lifecycle.md#exit) (proposed). A conversation also gets a patch [before each suspension](../workloads/instances.md#idle-conversations). Without a repository, there's no patch. The output then refers to the command that unpacks [the archive of the files](#the-archive-of-the-files). For a workspace without a repository, nobody has designed a comparison yet that [lists the changed files](../../../../../../requirements/command-line-tool/workload-commands/changed-files.yaml).
 
 What becomes of the patch, the archive of the files, and the archive of the output belongs to the design for agents. Whatever applies a patch does that on its own copy of the repository at the start commit, and checks it there. The host never applies it to the workspace's files.
 

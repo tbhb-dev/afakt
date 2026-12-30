@@ -29,6 +29,16 @@ These rules and limits apply to the [fields](fields.md) of every spec.
 - **afakt resolves a tag to a digest when it creates the workload,** and again when somebody changes `image`. A restart or a new instance never picks up a newer image. An `image` volume always needs a digest.
 - **The containers and their images don't change within an instance.** An image arrives as a disk that the host attaches, because the guest can't pull one. The exceptions are `editor` and `debug-ID`, which afakt adds on request. A spec can't use those names. A later instance gets a new image or container, as [Effect of a change](../instances.md#effect-of-a-change) says.
 
+These rules come with the [design of the lasting workload](../instances.md), and `main` doesn't have them yet:
+
+- **A spec has `fromSnapshot` or `workspace`,** never both.
+- **Each workload in `input.workloads` has stored output.** No two entries have the [same folder](../input-output.md#input).
+- **No other volume has the name `workspace`,** and no volume or mount is at or below `/mnt/workload`.
+- **Only the server sets `status`, `id`, `generation`, `owner`, and `parent`.**
+- **After the creation, a spec changes only as [Effect of a change](../instances.md#effect-of-a-change) allows.**
+
+[Tasks and conversations](../../agents/tasks-and-conversations.md#names-below-the-types) has the rules for the objects of agents.
+
 ## Limits
 
 | What | Limit |

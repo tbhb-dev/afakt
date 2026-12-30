@@ -34,7 +34,7 @@ This page lists what the [build workflow](index.md) calls, what it waits for, an
 
 Nobody has named an activity for the snapshot yet, or for the workload that runs the checks and hooks. Both are open.
 
-**The link exists while the agent works,** and not only afterward. Otherwise, the item or the build would look as if nobody had started. `CreateAgent` returns the agent's ID at once, and `RecordAgent` runs before `Wait`. With that ID, everybody can read the launch's ID too. `Send` returns only at the end of the launch, so `RecordAgent` runs beside it. The record has the agent's ID already. With that ID, `RecordAgent` looks for the agent's open launch, and tries again until there is one. It's the right one, because an agent has at most one, and `MayStart` found none before. What if the launch is over before `RecordAgent` finds it? Then the result of `Send` has the launch's ID.
+**The link exists while the agent works,** and not only afterward. Otherwise, the item or the build would look as if nobody had started. `CreateAgent` returns the agent's ID at once, and `RecordAgent` runs before `Wait`. With that ID, everybody can read the launch's ID too. `Send` returns only at the end of the turn, so `RecordAgent` runs beside it. The record has the agent's ID already. With that ID, `RecordAgent` looks for the agent's open launch, and tries again until there is one. An agent has at most one. The result of `Send` has the ID of the launch that took the message. If `RecordAgent` found none or another one, the record gets this ID.
 
 ## Signals and waits
 

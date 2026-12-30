@@ -214,7 +214,7 @@ The scheduler makes a pass when an instance begins to wait, room becomes free, o
 
 1. **Order.** It takes all instances in `waiting`, by priority, and by age within the same priority.
 2. **Filter.** For the first one, a worker fits if it has every label and enough room. It also has to be `Ready`. Workers that are `unschedulable`, or [left out for this instance](#a-worker-that-cant-take-a-workload), don't count.
-3. **Rank.** If the worker that it [prefers](storage.md#stored-copies) has the newest disks and a free slot, that one gets the instance. Otherwise, it takes the worker that the fewest others need. For each worker, it counts the other waiting instances that fit this one and no other worker with room now. That keeps the only free Mac for work that needs a Mac.
+3. **Rank.** For each worker, it counts the other waiting instances that fit this one and no other worker with room now. It takes the worker with the lowest count, which [keeps the only free Mac](../../../../../../requirements/server/spare-the-only-mac.yaml) for work that needs a Mac. If more than one has the lowest count, the one with the [newest disks](storage.md#stored-copies) gets the instance.
 4. **Break a tie.** The next criterion is the room that would remain. For each worker, it computes the free share of the processors and of the memory after this instance, and compares the smaller of the two. If they're still equal, it takes the first name in the alphabet.
 5. **Reserve.** It changes the row to `reserved` and goes on with the next instance.
 

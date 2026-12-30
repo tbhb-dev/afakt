@@ -4,6 +4,8 @@ title: Snapshots
 description: A copy of a workload's lasting disks, how the next step of a workflow starts from it, and how the server and workflows get at a workload's files.
 x-afakt-id: 01mb1n65bjeqdr32v2mt3scj4b
 x-afakt-architecture-status: draft
+x-afakt-relations:
+  derived-from: [../../../rfcs/archived/0008-workload-objects/index.md]
 generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-29T19:37:00Z"
@@ -97,7 +99,7 @@ An agent never gets the conversations and settings in another one's home folder.
 - **The guest renews what has to be unique,** such as the machine ID and the SSH host keys. It also deletes stale locks, such as Git's `index.lock`, and files with the process IDs of services. The IDs of file systems and containers are the same as in the source, so nothing outside the machine may treat them as unique.
 - **After a failed start, the next one gets a fresh copy,** as long as no instance has run a command yet.
 
-**The scheduler prefers the worker that has the snapshot.** If no slot is free there, that worker first suspends an idle conversation, starting with the snapshot's source. Any other worker has to fetch the disks from the server, which works only once the snapshot is `Stored`.
+**The scheduler prefers the worker that has the snapshot,** unless [other waiting work needs that one more](scheduling.md#a-pass-of-the-scheduler). If no slot is free there, that worker first suspends an idle conversation, starting with the snapshot's source. Any other worker has to fetch the disks from the server, which works only once the snapshot is `Stored`.
 
 ## The build workflow
 
