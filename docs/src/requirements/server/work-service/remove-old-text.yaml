@@ -17,6 +17,10 @@ x-afakt-verification:
     method: test
     level: part
     shows: The operator removes a text. No revision shows it any more, and the revisions themselves are still there.
+  short-text:
+    method: test
+    level: part
+    shows: The operator removes a comment of 80 bytes that an edit has replaced. No revision shows it any more.
   not-an-agent:
     method: test
     level: part

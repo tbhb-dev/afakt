@@ -30,7 +30,7 @@ Each change to a record is a **revision**, with a number that goes up by one. Re
 | Author | The operator, an agent, an outside account, or the server itself |
 | Time | When it happened, and when afakt stored it |
 | Reason | Why, if somebody said so |
-| Changes | Each part that changed, with its whole new value |
+| Changes | Each part that changed, with its whole new value, or a reference to it for a [text](#texts) |
 
 **The revisions from 1 to a number add up to the record at that number.** Revision 1 has every part that has a value, also the ones that never change, such as the number of a pull. Later revisions have what changed. A list, such as the blockers, is there as a whole list. An empty value says that the change cleared the part. It never means that afakt didn't keep the value.
 
@@ -42,7 +42,7 @@ What afakt works out from other records, such as what a work item [waits for](wa
 
 ## Which records
 
-A record with an ID of its own has a history of its own. A part without one is in the history of its owner, and a change to it gives the owner a new revision.
+Some records have a history of their own. Everything else is a part. It's in the history of its owner, and a change to it gives the owner a new revision. That's also true for a part with an ID, such as a [criterion](work-items.md#criteria): a [verification](requirements.md) can point at it, but its history is the history of its work item.
 
 | Page | With a history of its own | In the history of the owner |
 | --- | --- | --- |
@@ -64,20 +64,20 @@ The records of [changes](../change-management/changes.md), [releases](../release
 
 [Reviews](reviews.md) use the word **version** for less than a revision. It's the content that somebody judges, such as the intent, description, and criteria of a work item. A version has the number of the revision that last changed that content.
 
-This matters for a pause or a comment. Each gives a record a new revision but not a new version. The [verdicts](reviews.md#verdicts) still count. To see what a reviewer judged, read the record at the number of the version. Each criterion has a version of its own: the number of the item's revision that last changed it. Pulls are different. Their verdicts belong to a [head](pulls.md#heads), which is a commit.
+This matters for a pause or a comment. Each gives a record a new revision but not a new version. The [verdicts](reviews.md#verdicts) still count. To see what a reviewer judged, read the record at the number of the version. Each criterion has a version of its own: the number of the item's revision that last changed it. To see an old criterion, read the item at that number. Pulls are different. Their verdicts belong to a [head](pulls.md#heads), which is a commit.
 
-## Long texts
+## Texts
 
-The description of a pull can reach 256 KiB. On a public repository, any stranger can open a pull and then edit it for weeks. Without a limit, one of them could fill the disk. These rules prevent that:
+The description of a pull can reach 256 KiB. On a public repository, any stranger can open a pull and then edit it for weeks. Without a limit, one of them could fill the disk. A credential can also be in any text, however short. These rules cover both:
 
-- **afakt keeps a text of more than 1,024 bytes outside the revision,** which has only a reference and a hash. Equal texts share one copy.
+- **afakt keeps every text that somebody writes outside the revision,** which has only a reference to it. That includes a title, a comment, and the reason. Equal texts can share one copy.
 - **The old texts of one record can take up 10 MiB together.** Above that, afakt removes the oldest one first. It never removes the current text, or one that a verdict, a build, or a merge relied on.
-- **The revision stays,** with its author, time, and reason. Reading it then says that afakt no longer keeps the text, and never shows an empty one.
-- **The operator can remove any old text,** for example one with a credential in it. afakt records who removed it, and when.
+- **The revision stays,** with its author and time. Reading it then says that afakt no longer keeps the text, and never shows an empty one.
+- **The operator can remove any old text,** for example one with a credential in it. It's then gone from every record that had it. afakt records who removed it, and when. To remove a current text, write a new one first.
 
 ## Reading
 
-Whoever can read a record can read its history. The API has it below the record, and `afakt` next to the command that shows the record. Their names follow with the routes and commands.
+Whoever can read a record can read its history. The history doesn't get anybody past the rule for [edits from outside](../project-management/integrations.md#edits-from-outside): an agent doesn't get a stranger's text from an old revision before somebody has accepted that text. The API has it below the record, and `afakt` next to the command that shows the record. Their names follow with the routes and commands.
 
 | Action | What it gives |
 | --- | --- |
