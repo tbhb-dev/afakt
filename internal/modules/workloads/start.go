@@ -169,8 +169,6 @@ func (f Folder) Result() (Result, bool) {
 
 	result.ExitCode = f.ExitCode
 	result.StartedAt, result.FinishedAt = f.StartedAt, f.FinishedAt
-	// A worker keeps no output of these workloads yet.
-	result.Stdout.Missing, result.Stderr.Missing = true, true
 
 	switch {
 	case f.causePrecedesEnd():

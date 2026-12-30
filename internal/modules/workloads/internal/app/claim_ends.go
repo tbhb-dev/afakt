@@ -9,6 +9,7 @@ package app
 import (
 	"context"
 	"errors"
+	"io"
 	"log/slog"
 	"time"
 
@@ -21,6 +22,7 @@ import (
 type Ends interface {
 	Outcome(ctx context.Context, report workloads.OutcomeReport) error
 	End(ctx context.Context, report workloads.EndReport) error
+	AppendOutput(ctx context.Context, part workloads.OutputPart, body io.Reader) (workloads.OutputAnswer, error)
 }
 
 // delivery does the work that the folders of the starts call for.
@@ -116,6 +118,7 @@ func (d *delivery) send(ctx context.Context, sender workloads.Claim, start workl
 
 	if !start.Gone {
 		d.work.start(ctx, "outcome "+start.Dir, func() error {
+			// The supervisor can still be draining output. The end reports its size.
 			err := d.Ends.Outcome(ctx, workloads.OutcomeReport{Claim: sender, Result: result})
 			if err == nil {
 				d.told.add(start.Dir)
@@ -130,9 +133,14 @@ func (d *delivery) send(ctx context.Context, sender workloads.Claim, start workl
 	}
 
 	d.work.start(ctx, "end "+start.Dir, func() error {
+		err := d.sendOutput(ctx, sender, start, &result)
+		if err != nil {
+			return d.refused(ctx, start, err)
+		}
+
 		end := workloads.EndReport{Claim: sender, Result: result, CreationMarker: start.Marker}
 
-		err := d.Ends.End(ctx, end)
+		err = d.Ends.End(ctx, end)
 		if err != nil {
 			return d.refused(ctx, start, err)
 		}

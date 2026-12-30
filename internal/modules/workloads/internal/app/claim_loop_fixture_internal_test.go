@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/gob"
 	"errors"
+	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -27,10 +28,33 @@ type workerDisk struct {
 	noFolders
 
 	dir                  string
+	outputDir            string
 	boots, stops, causes int
 	causeError           error
 	prepareError         error
 	intentWritten        func()
+}
+
+func (d *workerDisk) OpenOutput(
+	ctx context.Context, start workloads.Folder, stream workloads.Stream,
+) (io.ReadCloser, error) {
+	if d.outputDir == "" {
+		return d.noFolders.OpenOutput(ctx, start, stream)
+	}
+
+	folder, err := os.OpenRoot(d.outputDir)
+	if err != nil {
+		return nil, errors.Join(err)
+	}
+
+	defer func() { _ = folder.Close() }()
+
+	file, err := folder.Open(string(stream))
+	if err != nil {
+		return nil, errors.Join(err)
+	}
+
+	return file, nil
 }
 
 func (d *workerDisk) Scan(context.Context) workloads.Folders {
@@ -204,6 +228,17 @@ type workerServer struct {
 	receipt workloads.Receipt
 	ended   workloads.EndReport
 	refusal workloads.Refusal
+	output  func(workloads.OutputPart, io.Reader) (workloads.OutputAnswer, error)
+}
+
+func (s *workerServer) AppendOutput(
+	_ context.Context, part workloads.OutputPart, body io.Reader,
+) (workloads.OutputAnswer, error) {
+	if s.output == nil {
+		return workloads.OutputAnswer{}, errWorkerFixture
+	}
+
+	return s.output(part, body)
 }
 
 func (*workerServer) Preparation(

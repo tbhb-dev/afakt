@@ -10,6 +10,7 @@ go_library(
     name = "app",
     srcs = [
         "claim_ends.go",
+        "claim_output.go",
         "claim_stop.go",
         "claim_take.go",
         "content.go",
@@ -76,6 +77,7 @@ go_test(
         "claim_ends_internal_test.go",
         "claim_loop_fixture_internal_test.go",
         "claim_loop_internal_test.go",
+        "claim_output_internal_test.go",
         "content_fake_test.go",
         "content_output_test.go",
         "content_sweep_test.go",

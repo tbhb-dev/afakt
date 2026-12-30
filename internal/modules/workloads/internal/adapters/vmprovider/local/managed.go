@@ -6,6 +6,7 @@ package local
 import (
 	"context"
 	"errors"
+	"io"
 	"path/filepath"
 	"time"
 
@@ -91,6 +92,18 @@ func (s Server) Stop(ctx context.Context, start workloads.Folder) error {
 	}
 
 	return provider.Stop(ctx, start, grace)
+}
+
+// OpenOutput opens a stream kept in the start's folder.
+func (s Server) OpenOutput(
+	ctx context.Context, start workloads.Folder, stream workloads.Stream,
+) (io.ReadCloser, error) {
+	provider, err := s.open(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	return provider.OpenOutput(start, stream)
 }
 
 // Prepare gets the images of a start, without booting. It refuses a start whose

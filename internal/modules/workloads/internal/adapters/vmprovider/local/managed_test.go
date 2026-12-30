@@ -5,6 +5,8 @@ package local_test
 
 import (
 	"context"
+	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
@@ -88,6 +90,49 @@ func mustOK(t *testing.T, err error) {
 
 	if err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestOpenOutput(t *testing.T) {
+	t.Parallel()
+
+	state := t.TempDir()
+	server := managedOnly(state, nil)
+	var intent workloads.Intent
+
+	intent.StartID = "workload_start_01kc000000e008000000000001"
+	intent.WorkerID = "worker_01kc000000e0080000000000"
+	intent.WorkloadID, intent.Reservation = "one", 2
+	mustOK(t, server.Intend(t.Context(), intent))
+
+	start := server.Scan(t.Context()).Starts[0]
+	mustOK(t, os.WriteFile(filepath.Join(start.Dir, "stdout"), []byte("from the guest"), 0o600))
+	file, err := server.OpenOutput(t.Context(), start, workloads.Stdout)
+	if err != nil || file == nil {
+		t.Fatalf("open output: %v", err)
+
+		return
+	}
+
+	data, err := io.ReadAll(file)
+	mustOK(t, errors.Join(err, file.Close()))
+	if string(data) != "from the guest" {
+		t.Fatalf("output = %q", data)
+	}
+
+	if file, err = server.OpenOutput(t.Context(), start, workloads.Stderr); !errors.Is(err, os.ErrNotExist) {
+		if file != nil {
+			_ = file.Close()
+		}
+		t.Fatalf("missing output: %v", err)
+	}
+
+	start.Gone = false
+	if file, err = server.OpenOutput(t.Context(), start, workloads.Stdout); err == nil {
+		if file != nil {
+			_ = file.Close()
+		}
+		t.Fatal("opened output while the supervisor could still write it")
 	}
 }
 

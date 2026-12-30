@@ -9,6 +9,7 @@ package app
 import (
 	"context"
 	"errors"
+	"io"
 	"log/slog"
 	"sync"
 	"time"
@@ -41,6 +42,8 @@ type Folders interface {
 	Cause(ctx context.Context, start workloads.Folder, cause workloads.Cause) error
 	// Stop ends a supervisor with the grace of the stored cause.
 	Stop(ctx context.Context, start workloads.Folder) error
+	// OpenOutput opens the retained bytes of a stream after the supervisor is gone.
+	OpenOutput(ctx context.Context, start workloads.Folder, stream workloads.Stream) (io.ReadCloser, error)
 	Taking
 }
 

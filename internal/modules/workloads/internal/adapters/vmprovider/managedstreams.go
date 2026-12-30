@@ -16,6 +16,7 @@ import (
 	"os"
 
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/control"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/controlwire"
 )
@@ -30,6 +31,42 @@ const (
 // keptOutput is the most of each stream that the folder keeps. A guest chooses
 // how much it writes, so the rest is read and dropped.
 const keptOutput = 64 << 20
+
+// OpenOutput opens the kept stream of a start after its supervisor is gone.
+func (p Provider) OpenOutput(start workloads.Folder, stream workloads.Stream) (io.ReadCloser, error) {
+	if !start.Gone {
+		return nil, errors.New("output may still be changing")
+	}
+
+	if err := p.filed(start.Dir, start.WorkloadID); err != nil {
+		return nil, err
+	}
+
+	var name string
+
+	switch stream {
+	case workloads.Stdout:
+		name = stdoutFile
+	case workloads.Stderr:
+		name = stderrFile
+	default:
+		return nil, fmt.Errorf("unknown output stream %q", stream)
+	}
+
+	folder, err := os.OpenRoot(start.Dir)
+	if err != nil {
+		return nil, errors.Join(err)
+	}
+
+	defer func() { _ = folder.Close() }()
+
+	file, err := folder.Open(name)
+	if err != nil {
+		return nil, errors.Join(err)
+	}
+
+	return file, nil
+}
 
 // attachMain starts a main process that waits for that, and returns its streams.
 type attachMain func(

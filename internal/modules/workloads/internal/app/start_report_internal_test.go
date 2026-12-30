@@ -7,6 +7,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"io/fs"
 	"log/slog"
 	"slices"
 	"strconv"
@@ -41,6 +43,10 @@ func (noFolders) Answered(context.Context, workloads.Folder, string) error { ret
 func (noFolders) Cause(context.Context, workloads.Folder, workloads.Cause) error { return nil }
 
 func (noFolders) Stop(context.Context, workloads.Folder) error { return nil }
+
+func (noFolders) OpenOutput(context.Context, workloads.Folder, workloads.Stream) (io.ReadCloser, error) {
+	return nil, fs.ErrNotExist
+}
 
 // disks stands in for the folders of the workloads from the server.
 type disks struct {

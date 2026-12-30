@@ -98,8 +98,7 @@ func TestFolderResult(t *testing.T) {
 		reason := reasonOf(folder)
 		if result.Reason != reason || result.ExitCode != folder.ExitCode ||
 			!result.StartedAt.Equal(folder.StartedAt) ||
-			!result.FinishedAt.Equal(folder.FinishedAt) ||
-			!result.Stdout.Missing || !result.Stderr.Missing {
+			!result.FinishedAt.Equal(folder.FinishedAt) {
 			run.Fatalf("result %+v of %+v", result, folder)
 		}
 	})
