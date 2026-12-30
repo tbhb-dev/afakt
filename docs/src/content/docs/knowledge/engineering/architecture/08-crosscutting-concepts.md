@@ -33,7 +33,7 @@ Independent adapters never import each other. When one adapter needs another's w
 | Owner | Truth |
 | --- | --- |
 | Database | Fenced and queryable state: agents, tasks, conversations, launches, sessions, workloads and their instances, snapshots, secrets metadata, alarms, idempotency keys, and the outbox. Also the [audit log](audit/index.md). |
-| Temporal | Timers and turn order. |
+| Temporal | Timers and turn order for workflows on the server. The database holds placement, and workers get their assignments from the server. |
 | JetStream streams | Session transcripts and the event stream. |
 | JetStream object store | The server opens `AFAKT_CONTENT` for workload inputs, outputs, and end records. Its owner can upload an input of up to 8 MiB through the API, and a worker can fetch the input and send the output of a start that it has claimed. Neither workloads nor workers use this yet. The bucket holds up to 512 MiB in files. It never expires objects by itself, and a full one refuses new writes. For each object, the database keeps a record, and a write counts only once that record says `available`. Every five minutes, the server with the database lock deletes content that wasn't completed within five minutes, and what nothing has referred to for 24 hours. Content that a workload refers to stays. The sweep also removes what failed writes left without a record, once it's over an hour old. Because it purges messages directly, a full bucket gets its room back. The planned [archives of workspace files](workspaces/contents.md#the-archive-of-the-files) have up to 256 MiB each, and the limit grows for them. The design also calls for prompts and session archives. [Artifacts](artifacts/storage.md) are to get a store of their own. |
 | JetStream key-value store | The link registry. |
@@ -140,7 +140,7 @@ Database columns are `snake_case`. A name whose unit isn't clear ends with the u
 
 ## Versioning
 
-- In the handshake on the worker link, each side sends its build. The server accepts workers at its own version and the one before.
+- In the handshake on the worker link, each side sends its build. The server assigns new work only to workers at its own version, and running workloads go on.
 - Running workload supervisors keep their build until their workload ends.
-- A new server version [replaces the open dispatchers](workloads/scheduling.md#updates). For the other workflows, CI replays recorded histories against each build.
+- A new server version [replaces open Workload workflows](workloads/scheduling.md#updates). For the other workflows, CI replays recorded histories against each build.
 - Database migrations move forward and never roll back.
