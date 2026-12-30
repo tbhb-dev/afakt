@@ -5,9 +5,6 @@ x-afakt-id: 01majrkvr6f2e9676ncyxgfw87
 description: A TCP balancer that passes worker-server and supervisor-server connections to servers.
 x-afakt-term-status: approved
 tags: [deployment, connections]
-x-afakt-synonyms:
-  - label: link balancer
-    status: deprecated
 x-afakt-relations:
   distinct-from: [ingress-gateway.md]
 generated:

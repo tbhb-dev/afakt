@@ -26,7 +26,7 @@ This guide follows the symbol and level conventions of [the Practical DevSecOps 
   - `trust-boundary` draws a dashed container border (`style.stroke-dash: 5`) where privilege or control changes.
 - Label the internet `Internet`.
 - Draw every arrow in one direction (`->`), never `<->` or `--`. Use two arrows when data moves both ways.
-- Label each arrow for its direction only with what flows and the protocol (for example, `model requests, HTTP/2 over mTLS`).
+- Label each arrow with what flows in that direction and the protocol, such as `model requests, HTTP/2 over mTLS`.
 - Choose the diagram level:
   - **Level 0 (context)** shows the system as one process with external entities.
   - **Level 1 (system)** shows the system's processes, data stores, and trust boundaries.

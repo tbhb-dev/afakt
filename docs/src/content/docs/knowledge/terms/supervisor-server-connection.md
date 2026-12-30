@@ -8,8 +8,6 @@ tags: [connections]
 x-afakt-synonyms:
   - label: supervisor link
     status: deprecated
-  - label: supervisor connection
-    status: deprecated
 x-afakt-relations:
   distinct-from: [worker-server-connection.md, proxy-server-connection.md]
 generated:
