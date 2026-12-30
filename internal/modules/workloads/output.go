@@ -49,7 +49,7 @@ func (o Output) State() StreamState {
 type OutputPart struct {
 	StartID, WorkerID string
 	// Run is the current one of the worker's program.
-	Run, Reservation uint64
+	Run, Reservation int64
 	Stream           Stream
 	// Offset is where the part's first byte goes in the stream.
 	Offset, Size int64
