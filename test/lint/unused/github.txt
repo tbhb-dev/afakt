@@ -10,7 +10,7 @@ internal/modules/github/afaktserver/module.go Module.Run
 internal/modules/github/afaktserver/module.go Module.Start
 internal/modules/github/afaktserver/module.go Module.setUpStream
 internal/modules/github/afaktserver/module.go New
-internal/modules/github/afaktserver/module.go listenUnanswered
+internal/modules/github/afaktserver/webhook.go listenUnanswered
 internal/modules/github/config.go Config.Validate
 internal/modules/github/config.go Config.WebhookListen
 internal/modules/github/config.go DefaultConfig
