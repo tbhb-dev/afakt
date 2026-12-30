@@ -296,6 +296,92 @@ func TestStuckGateway(t *testing.T) {
 	}
 }
 
+// unused opens a connection to the server that sends nothing.
+func (f fixture) unused(t *testing.T) net.Conn {
+	t.Helper()
+
+	conn, err := f.client.DialContext(t.Context(), "unix", "")
+	if err != nil || conn == nil {
+		panic(err) // t.Fatal doesn't end the flow for nilaway.
+	}
+
+	t.Cleanup(func() { _ = conn.Close() })
+
+	return conn
+}
+
+// A connection that never sends a request doesn't delay the end.
+func TestStopBesideUnused(t *testing.T) {
+	t.Setenv("TMPDIR", "/tmp")
+
+	running := start(t, serving(anyone, echo))
+	running.unused(t)
+
+	// The server takes connections in their order, so it has the unused one after this.
+	status, _, err := running.fetch(t, route, "hi", nil)
+	if err != nil || status != http.StatusOK {
+		t.Fatalf("%d, %v", status, err)
+	}
+
+	running.client.CloseIdleConnections()
+
+	stopped := time.Now()
+
+	running.stop()
+
+	err = <-running.done
+	if waited := time.Since(stopped); err != nil || waited > time.Second {
+		t.Errorf("stopped after %s: %v", waited, err)
+	}
+}
+
+// A request that runs when the server ends still gets its answer, also over HTTP/2.
+func TestStopKeepsAnswer(t *testing.T) {
+	t.Setenv("TMPDIR", "/tmp")
+
+	release := make(chan struct{})
+	running := start(t, serving(anyone,
+		func(_ context.Context, writer http.ResponseWriter, _ io.Reader, _ string) {
+			_ = http.NewResponseController(writer).Flush()
+
+			<-release
+
+			_, _ = io.WriteString(writer, "done")
+		}))
+	unused := running.unused(t)
+
+	response, err := running.send(t, route, "hi", nil)
+	if err != nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	defer func() { _ = response.Body.Close() }()
+
+	running.stop()
+
+	// The end of the unused connection shows that the server is ending now.
+	_ = unused.SetReadDeadline(time.Now().Add(time.Minute))
+
+	_, err = unused.Read(make([]byte, 1))
+	if !errors.Is(err, io.EOF) {
+		t.Errorf("the unused connection: %v", err)
+	}
+
+	close(release)
+
+	answer, err := io.ReadAll(response.Body)
+	if string(answer) != "done" || err != nil {
+		t.Errorf("answer %q, %v", answer, err)
+	}
+
+	err = <-running.done
+	if err != nil {
+		t.Errorf("stop: %v", err)
+	}
+}
+
 func TestOwn(t *testing.T) {
 	t.Setenv("TMPDIR", "/tmp")
 
