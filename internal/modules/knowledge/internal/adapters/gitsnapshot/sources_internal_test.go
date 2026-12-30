@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	kb "go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain"
+	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain"
 )
 
 const (
@@ -70,7 +70,7 @@ func TestRelative(t *testing.T) {
 		}
 		want := []string{"docs/src", "docs", ".", source, source, docs + "deleted/page.md"}
 
-		got, err := Sources{}.Relative(t.Context(), kb.Paths{
+		got, err := Sources{}.Relative(t.Context(), domain.Paths{
 			Root: root, Dir: dir, Names: names, ResolveLinks: true,
 		})
 		if err != nil || !slices.Equal(got, want) {
@@ -79,7 +79,7 @@ func TestRelative(t *testing.T) {
 
 		outside := filepath.Join(t.TempDir(), "outside.md")
 		for _, name := range []string{outside, "../../outside.md"} {
-			_, err = Sources{}.Relative(t.Context(), kb.Paths{
+			_, err = Sources{}.Relative(t.Context(), domain.Paths{
 				Root: root, Dir: dir, Names: []string{name}, ResolveLinks: true,
 			})
 			if !errors.Is(err, errOutsideRepository) ||
@@ -101,8 +101,8 @@ func TestMissingFolder(t *testing.T) {
 		t.Errorf("root: got %q, %v", root, err)
 	}
 
-	view, err := Sources{}.Open(t.Context(), kb.ViewSpec{
-		Root: gone, Commit: "", Kind: kb.DirectoryView,
+	view, err := Sources{}.Open(t.Context(), domain.ViewSpec{
+		Root: gone, Commit: "", Kind: domain.DirectoryView,
 	})
 	if view != nil || !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("view: got %v, %v", view, err)
@@ -211,7 +211,7 @@ func TestHookAndNonregularFiles(t *testing.T) {
 
 	view, err := Sources{}.Open(
 		t.Context(),
-		kb.ViewSpec{Root: top, Commit: "", Kind: kb.WorktreeView},
+		domain.ViewSpec{Root: top, Commit: "", Kind: domain.WorktreeView},
 	)
 	if err != nil || view == nil {
 		t.Fatal(err)

@@ -12,7 +12,6 @@ go_library(
     importpath = "go.tbhb.dev/afakt/internal/modules/knowledge/internal/cli/af/kb/generate-id",
     visibility = ["//:__subpackages__"],
     deps = [
-        "//internal/cmd/af/factory",
         "//internal/platform/cli",
         "//internal/platform/typeid",
         "//vendor/github.com/spf13/cobra",
@@ -29,9 +28,8 @@ go_test(
     visibility = ["//:__pkg__"],
     deps = [
         ":generate-id",
-        "//internal/cmd/af/factory",
         "//internal/platform/cli",
-        "//internal/support/testkit",
+        "//internal/platform/testutil",
         "//vendor/pgregory.net/rapid",
     ],
 )

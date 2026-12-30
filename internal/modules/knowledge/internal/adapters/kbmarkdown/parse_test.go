@@ -11,7 +11,8 @@ import (
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/adapters/kbmarkdown"
-	kb "go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain"
+
+	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain"
 )
 
 const (
@@ -64,7 +65,7 @@ func TestParse(t *testing.T) {
 			start := cursor + strings.Index(string(page.Source[cursor:]), source)
 			end := start + lengths[index]
 
-			expected := kb.Link{Target: targets[index], At: kb.Span{Start: start, End: end}}
+			expected := domain.Link{Target: targets[index], At: domain.Span{Start: start, End: end}}
 			if page.Links[index] != expected {
 				t.Errorf("link %d = %v, want %v", index, page.Links[index], expected)
 			}
@@ -92,7 +93,7 @@ func TestOutline(t *testing.T) {
 	}
 }
 
-func checkOutline(t *testing.T, page *kb.Page) {
+func checkOutline(t *testing.T, page *domain.Page) {
 	t.Helper()
 
 	want := []struct {
@@ -173,7 +174,7 @@ func TestOutlineJSX(t *testing.T) {
 	checkSpan(t, page, heading.At, "## Visible")
 }
 
-func checkSpan(t *testing.T, page *kb.Page, span kb.Span, want string) {
+func checkSpan(t *testing.T, page *domain.Page, span domain.Span, want string) {
 	t.Helper()
 
 	if got := string(page.Source[span.Start:span.End]); got != want {
@@ -191,7 +192,7 @@ func FuzzParse(f *testing.F) {
 	})
 }
 
-func checkFuzzPage(t *testing.T, page *kb.Page) {
+func checkFuzzPage(t *testing.T, page *domain.Page) {
 	t.Helper()
 
 	src := slices.Clip(page.Source)
@@ -216,7 +217,7 @@ func checkFuzzPage(t *testing.T, page *kb.Page) {
 	}
 }
 
-func checkFuzzOutline(t *testing.T, page *kb.Page) {
+func checkFuzzOutline(t *testing.T, page *domain.Page) {
 	t.Helper()
 
 	for _, heading := range page.Outline.Headings {

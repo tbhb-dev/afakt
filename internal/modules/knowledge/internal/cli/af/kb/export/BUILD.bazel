@@ -12,8 +12,7 @@ go_library(
     importpath = "go.tbhb.dev/afakt/internal/modules/knowledge/internal/cli/af/kb/export",
     visibility = ["//:__subpackages__"],
     deps = [
-        "//internal/cmd/af/factory",
-        "//internal/modules/knowledge/internal/domain/kbquery",
+        "//internal/modules/knowledge/internal/domain",
         "//internal/platform/cli",
         "//vendor/github.com/spf13/cobra",
     ],
@@ -25,8 +24,7 @@ go_test(
     visibility = ["//:__pkg__"],
     deps = [
         ":export",
-        "//internal/cmd/af/factory",
-        "//internal/modules/knowledge/internal/domain/kbquery",
+        "//internal/modules/knowledge/internal/domain",
         "//internal/platform/cli",
     ],
 )

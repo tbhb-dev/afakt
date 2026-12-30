@@ -12,11 +12,11 @@ import (
 	"strings"
 	"testing"
 
-	"go.tbhb.dev/afakt/internal/cmd/af/factory"
 	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/cli/af/kb/check"
-	cmdutil "go.tbhb.dev/afakt/internal/platform/cli"
-	kb "go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain"
-	kblint "go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain/lint"
+	"go.tbhb.dev/afakt/internal/platform/cli"
+
+	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain"
+	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain/lint"
 )
 
 const (
@@ -29,38 +29,38 @@ const (
 func TestCheck(t *testing.T) {
 	t.Parallel()
 
-	rule := kblint.Rule{
-		Name: ruleName, Level: kblint.Error, Check: kblint.SchemaCheck{},
+	rule := lint.Rule{
+		Name: ruleName, Level: lint.Error, Check: lint.SchemaCheck{},
 		Summary: "summary", Why: "reason", Fix: pageFix,
 	}
 	unreadable, link := rule, rule
 	unreadable.Name = "page.unreadable"
 	link.Name, link.Fix = "link.broken", "Point the link to an existing page."
 
-	rules, err := kblint.NewSet(rule, unreadable, link)
+	rules, err := lint.NewSet(rule, unreadable, link)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	now := &kb.Corpus{Pages: []*kb.Page{
+	now := &domain.Corpus{Pages: []*domain.Page{
 		{Path: oldPage, Source: []byte("a\r\néx")},
 		{Path: "new.md", Source: []byte("no location")},
 	}}
-	problem := kblint.Problem{
-		Page: oldPage, At: kb.Span{Start: 5, End: 6},
+	problem := lint.Problem{
+		Page: oldPage, At: domain.Span{Start: 5, End: 6},
 		Message: "bad\n\x1b" + strings.Repeat("é", 250), Allowed: []string{"yes", "no"},
-		Related: []kblint.Related{
-			{Page: oldPage, At: kb.Span{Start: 3, End: 5}, Note: "see\x1b\r"},
+		Related: []lint.Related{
+			{Page: oldPage, At: domain.Span{Start: 3, End: 5}, Note: "see\x1b\r"},
 			{Page: "other\x1b.md", Note: "check"},
 		},
 	}
-	first := kblint.Finding{Rule: ruleName, Level: kblint.Error, Problem: problem}
-	second := kblint.Finding{
-		Rule: ruleName, Level: kblint.Advice,
+	first := lint.Finding{Rule: ruleName, Level: lint.Error, Problem: problem}
+	second := lint.Finding{
+		Rule: ruleName, Level: lint.Advice,
 		Page: "new.md", Message: "missing",
 	}
 
-	for _, format := range []string{cmdutil.ModePlain, cmdutil.ModeJSON} {
+	for _, format := range []string{cli.ModePlain, cli.ModeJSON} {
 		t.Run(format, func(t *testing.T) {
 			t.Parallel()
 
@@ -75,12 +75,12 @@ func TestCheck(t *testing.T) {
 func noEnv(string) string { return "" }
 
 type runner struct {
-	rules  *kblint.Set
+	rules  *lint.Set
 	format string
 	all    bool
 }
 
-func (r runner) checkFindings(t *testing.T, now *kb.Corpus, first, second kblint.Finding) {
+func (r runner) checkFindings(t *testing.T, now *domain.Corpus, first, second lint.Finding) {
 	t.Helper()
 
 	out, status, diagnostic := r.execute(t, now, first, second)
@@ -108,7 +108,7 @@ func expect(t *testing.T, out string, expected ...string) {
 func checkPositions(t *testing.T, format, out string) {
 	t.Helper()
 
-	if format == cmdutil.ModeJSON {
+	if format == cli.ModeJSON {
 		if !json.Valid([]byte(out)) {
 			t.Error("invalid JSON report")
 		}
@@ -123,10 +123,10 @@ func checkPositions(t *testing.T, format, out string) {
 	}
 }
 
-func (r runner) checkStatus(t *testing.T, now *kb.Corpus, second kblint.Finding) {
+func (r runner) checkStatus(t *testing.T, now *domain.Corpus, second lint.Finding) {
 	t.Helper()
 
-	advice, status, _ := r.execute(t, new(kb.Corpus), second)
+	advice, status, _ := r.execute(t, new(domain.Corpus), second)
 	if status != 0 || !strings.Contains(advice, "advice") {
 		t.Errorf("advice: %d %s", status, advice)
 	}
@@ -139,42 +139,29 @@ func (r runner) checkStatus(t *testing.T, now *kb.Corpus, second kblint.Finding)
 
 func (r runner) execute(
 	t *testing.T,
-	now *kb.Corpus,
-	findings ...kblint.Finding,
+	now *domain.Corpus,
+	findings ...lint.Finding,
 ) (string, int, string) {
 	t.Helper()
 
 	var out, stderr bytes.Buffer
 
-	mode := cmdutil.OutputMode{Format: r.format, Agent: false}
+	mode := cli.OutputMode{Format: r.format, Agent: false}
 	load := func(
 		_ context.Context, dir, tree string, pages []string,
 		changed func(string) bool,
-	) (kblint.Report, *kb.Corpus, error) {
+	) (lint.Report, *domain.Corpus, error) {
 		if dir != "." || tree != "" ||
 			!slices.Equal(pages, []string{oldPage}) || changed != nil {
 			t.Errorf("unexpected load inputs: %s %s %v", dir, tree, pages)
 		}
 
-		return kblint.Report{Pages: 396, Findings: findings}, now, nil
+		return lint.Report{Pages: 396, Findings: findings}, now, nil
 	}
-	deps := factory.Factory{
-		Stdout:   &out,
-		Stderr:   &stderr,
-		Getenv:   noEnv,
-		Version:  "test",
-		IDBytes:  nil,
-		Load:     nil,
-		Changed:  nil,
-		Query:    nil,
-		Assemble: nil,
-		Export:   nil,
-		Run:      nil,
-		RunTests: nil,
-		Refused:  nil, LogRefusal: nil,
-	}
-	chooseMode := func() (cmdutil.OutputMode, error) { return mode, nil }
-	cmd := check.NewCmdCheck(deps, chooseMode, load, nil, r.rules)
+	chooseMode := func() (cli.OutputMode, error) { return mode, nil }
+	cmd := check.NewCmdCheck(check.Options{
+		Stdout: &out, Getenv: noEnv, Mode: chooseMode, Load: load, Rules: r.rules,
+	})
 	args := []string{oldPage}
 
 	if r.all {
@@ -183,7 +170,7 @@ func (r runner) execute(
 
 	cmd.SetArgs(args)
 	cmd.SilenceErrors, cmd.SilenceUsage = true, true
-	status := cmdutil.Exit(cmd.ExecuteContext(t.Context()), &stderr, mode)
+	status := cli.Exit(cmd.ExecuteContext(t.Context()), &stderr, mode)
 
 	return out.String(), status, stderr.String()
 }
@@ -206,11 +193,11 @@ func TestDirectoryOptions(t *testing.T) {
 		var out, stderr bytes.Buffer
 
 		called := false
-		mode := cmdutil.OutputMode{Format: cmdutil.ModePlain}
+		mode := cli.OutputMode{Format: cli.ModePlain}
 		load := func(
 			_ context.Context, dir, tree string, pages []string,
 			_ func(string) bool,
-		) (kblint.Report, *kb.Corpus, error) {
+		) (lint.Report, *domain.Corpus, error) {
 			called = true
 
 			if ([2]string{dir, tree}) != [2]string{".", row.tree} ||
@@ -218,13 +205,15 @@ func TestDirectoryOptions(t *testing.T) {
 				t.Errorf("unexpected load inputs: %s %s %v", dir, tree, pages)
 			}
 
-			return kblint.Report{Pages: 1}, new(kb.Corpus), nil
+			return lint.Report{Pages: 1}, new(domain.Corpus), nil
 		}
-		cmd := check.NewCmdCheck(factory.Factory{Stdout: &out, Stderr: &stderr, Getenv: noEnv},
-			func() (cmdutil.OutputMode, error) { return mode, nil }, load, nil, new(kblint.Set))
+		cmd := check.NewCmdCheck(check.Options{
+			Stdout: &out, Getenv: noEnv, Load: load, Rules: new(lint.Set),
+			Mode: func() (cli.OutputMode, error) { return mode, nil },
+		})
 		cmd.SetArgs(row.args)
 		cmd.SilenceErrors, cmd.SilenceUsage = true, true
-		status := cmdutil.Exit(cmd.ExecuteContext(t.Context()), &stderr, mode)
+		status := cli.Exit(cmd.ExecuteContext(t.Context()), &stderr, mode)
 
 		if status != row.code || called != (row.code == 0) {
 			t.Fatalf("%v: status %d, loaded %v", row.args, status, called)
@@ -242,14 +231,14 @@ func (r runner) checkUnreadableAndRecordLink(t *testing.T) {
 
 	const record = "docs/src/requirements/team/empty.yaml"
 
-	now := &kb.Corpus{Pages: []*kb.Page{{Path: record}, {Path: oldPage, Source: []byte("link")}}}
-	first := kblint.Finding{
-		Rule: "page.unreadable", Level: kblint.Error, Page: record, Message: "Empty..",
+	now := &domain.Corpus{Pages: []*domain.Page{{Path: record}, {Path: oldPage, Source: []byte("link")}}}
+	first := lint.Finding{
+		Rule: "page.unreadable", Level: lint.Error, Page: record, Message: "Empty..",
 	}
-	second := kblint.Finding{
-		Rule: "link.broken", Level: kblint.Error,
-		Page: oldPage, At: kb.Span{Start: 0, End: 4}, Message: "Missing document " + record + ".",
-		Related: []kblint.Related{{Page: record, Note: "Target path"}},
+	second := lint.Finding{
+		Rule: "link.broken", Level: lint.Error,
+		Page: oldPage, At: domain.Span{Start: 0, End: 4}, Message: "Missing document " + record + ".",
+		Related: []lint.Related{{Page: record, Note: "Target path"}},
 	}
 
 	out, status, diagnostic := r.execute(t, now, first, second)
@@ -259,7 +248,7 @@ func (r runner) checkUnreadableAndRecordLink(t *testing.T) {
 
 	expect(t, diagnostic, "findings")
 
-	if r.format == cmdutil.ModeJSON {
+	if r.format == cli.ModeJSON {
 		expect(
 			t,
 			out,
@@ -279,11 +268,11 @@ func (r runner) checkUnreadableAndRecordLink(t *testing.T) {
 }
 
 //nolint:exhaustruct_v5 // The fixture has only the fields that a report uses.
-func ruleSet(t *testing.T) *kblint.Set {
+func ruleSet(t *testing.T) *lint.Set {
 	t.Helper()
 
-	set, err := kblint.NewSet(kblint.Rule{
-		Name: ruleName, Level: kblint.Error, Check: kblint.SchemaCheck{},
+	set, err := lint.NewSet(lint.Rule{
+		Name: ruleName, Level: lint.Error, Check: lint.SchemaCheck{},
 		Summary: "summary", Why: "reason", Fix: pageFix,
 	})
 	if err != nil {
@@ -298,22 +287,22 @@ func TestReportLimit(t *testing.T) {
 	t.Parallel()
 
 	set := ruleSet(t)
-	item := kblint.Finding{
-		Rule: ruleName, Level: kblint.Error, Page: oldPage, Message: strings.Repeat("x", 180),
+	item := lint.Finding{
+		Rule: ruleName, Level: lint.Error, Page: oldPage, Message: strings.Repeat("x", 180),
 	}
 
-	for _, format := range []string{cmdutil.ModePlain, cmdutil.ModeJSON} {
+	for _, format := range []string{cli.ModePlain, cli.ModeJSON} {
 		t.Run(format, func(t *testing.T) {
 			t.Parallel()
 
 			limited := runner{rules: set, format: format, all: false}
 			full := runner{rules: set, format: format, all: true}
 
-			var findings []kblint.Finding
+			var findings []lint.Finding
 
 			for {
 				findings = append(findings, item)
-				out, _, _ := full.execute(t, new(kb.Corpus), findings...)
+				out, _, _ := full.execute(t, new(domain.Corpus), findings...)
 
 				if len(out) > 8000 {
 					findings = findings[:len(findings)-1]
@@ -322,8 +311,8 @@ func TestReportLimit(t *testing.T) {
 				}
 			}
 
-			near, _, _ := limited.execute(t, new(kb.Corpus), findings...)
-			want, _, _ := full.execute(t, new(kb.Corpus), findings...)
+			near, _, _ := limited.execute(t, new(domain.Corpus), findings...)
+			want, _, _ := full.execute(t, new(domain.Corpus), findings...)
 
 			if near != want || len(near) < 7500 || len(near) > 8000 {
 				t.Fatalf("near limit: %d bytes", len(near))
@@ -333,16 +322,16 @@ func TestReportLimit(t *testing.T) {
 
 			huge := item
 			huge.Allowed = slices.Repeat([]string{strings.Repeat("x", 200)}, 50)
-			limited.checkLimit(t, full, []kblint.Finding{huge, item}, true)
+			limited.checkLimit(t, full, []lint.Finding{huge, item}, true)
 		})
 	}
 }
 
-func (r runner) checkLimit(t *testing.T, full runner, findings []kblint.Finding, none bool) {
+func (r runner) checkLimit(t *testing.T, full runner, findings []lint.Finding, none bool) {
 	t.Helper()
 
-	out, status, _ := r.execute(t, new(kb.Corpus), findings...)
-	unlimited, fullStatus, _ := full.execute(t, new(kb.Corpus), findings...)
+	out, status, _ := r.execute(t, new(domain.Corpus), findings...)
+	unlimited, fullStatus, _ := full.execute(t, new(domain.Corpus), findings...)
 
 	if len(out) > 8000 || len(unlimited) <= 8000 || status != 1 || fullStatus != 1 {
 		t.Fatalf("limited: %d bytes, status %d; full: %d bytes, status %d",
@@ -352,7 +341,7 @@ func (r runner) checkLimit(t *testing.T, full runner, findings []kblint.Finding,
 	expect(t, out, "--all")
 
 	marker := "error page.check:"
-	if r.format == cmdutil.ModeJSON {
+	if r.format == cli.ModeJSON {
 		marker = `"rule":"page.check"`
 	}
 
@@ -371,7 +360,7 @@ func (r runner) checkLimit(t *testing.T, full runner, findings []kblint.Finding,
 func checkReportCounts(t *testing.T, format, out, unlimited string, shown, total int) {
 	t.Helper()
 
-	if format == cmdutil.ModeJSON {
+	if format == cli.ModeJSON {
 		if !json.Valid([]byte(out)) || !json.Valid([]byte(unlimited)) {
 			t.Fatal("invalid JSON")
 		}

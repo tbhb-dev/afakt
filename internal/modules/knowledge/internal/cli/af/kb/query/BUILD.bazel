@@ -8,15 +8,11 @@ repo_files()
 
 go_library(
     name = "query",
-    srcs = [
-        "query.go",
-        "report.go",
-    ],
+    srcs = ["query.go"],
     importpath = "go.tbhb.dev/afakt/internal/modules/knowledge/internal/cli/af/kb/query",
     visibility = ["//:__subpackages__"],
     deps = [
-        "//internal/cmd/af/factory",
-        "//internal/modules/knowledge/internal/domain/kbquery",
+        "//internal/modules/knowledge/internal/domain",
         "//internal/platform/cli",
         "//vendor/github.com/spf13/cobra",
     ],
@@ -28,8 +24,7 @@ go_test(
     visibility = ["//:__pkg__"],
     deps = [
         ":query",
-        "//internal/cmd/af/factory",
-        "//internal/modules/knowledge/internal/domain/kbquery",
+        "//internal/modules/knowledge/internal/domain",
         "//internal/platform/cli",
     ],
 )

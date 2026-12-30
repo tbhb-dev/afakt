@@ -18,8 +18,9 @@ import (
 	"cuelang.org/go/cue/parser"
 
 	app "go.tbhb.dev/afakt/internal/modules/knowledge/internal/app"
-	kb "go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain"
-	kblint "go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain/lint"
+
+	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain"
+	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain/lint"
 )
 
 const typesFile = "rules/docs/schemas/frontmatter.schema.json"
@@ -33,7 +34,7 @@ type Schema struct {
 	pages, records map[string]cue.Value
 	relations      []string
 	declared       map[string]bool
-	rules          map[ruleKey]kblint.Name
+	rules          map[ruleKey]lint.Name
 }
 
 // Schemas compiles schema files. Each schema has its own CUE context, because a
@@ -43,7 +44,7 @@ type Schemas struct{}
 // Compile parses the supplied schema sources in sorted order without touching disk.
 //
 //nolint:ireturn // The use case declares the schema that it checks pages with.
-func (Schemas) Compile(files kb.Files, set *kblint.Set) (app.Schema, error) {
+func (Schemas) Compile(files domain.Files, set *lint.Set) (app.Schema, error) {
 	schema, err := compileFiles(files.Data, set)
 	if err != nil {
 		return nil, err
@@ -52,7 +53,7 @@ func (Schemas) Compile(files kb.Files, set *kblint.Set) (app.Schema, error) {
 	return schema, nil
 }
 
-func compileFiles(files map[string][]byte, set *kblint.Set) (*Schema, error) {
+func compileFiles(files map[string][]byte, set *lint.Set) (*Schema, error) {
 	cueNames, declared, err := readInputs(files)
 	if err != nil {
 		return nil, err
@@ -100,11 +101,11 @@ func compileFiles(files map[string][]byte, set *kblint.Set) (*Schema, error) {
 func located(err error) error {
 	for _, item := range errors.Errors(err) {
 		if places := errors.Positions(item); len(places) > 0 {
-			return fmt.Errorf("%w: %s: %w", kb.ErrSchema, places[0], err)
+			return fmt.Errorf("%w: %s: %w", domain.ErrSchema, places[0], err)
 		}
 	}
 
-	return fmt.Errorf("%w: %w", kb.ErrSchema, err)
+	return fmt.Errorf("%w: %w", domain.ErrSchema, err)
 }
 
 func readInputs(files map[string][]byte) ([]string, map[string]bool, error) {
@@ -114,13 +115,13 @@ func readInputs(files map[string][]byte) ([]string, map[string]bool, error) {
 		if path.Ext(name) == ".cue" {
 			cueNames = append(cueNames, name)
 		} else if name != typesFile {
-			return nil, nil, fmt.Errorf("%w: unexpected schema file %q", kb.ErrSchema, name)
+			return nil, nil, fmt.Errorf("%w: unexpected schema file %q", domain.ErrSchema, name)
 		}
 	}
 
 	jsonData, ok := files[typesFile]
 	if len(cueNames) == 0 || !ok {
-		return nil, nil, fmt.Errorf("%w: missing CUE sources or %s", kb.ErrSchema, typesFile)
+		return nil, nil, fmt.Errorf("%w: missing CUE sources or %s", domain.ErrSchema, typesFile)
 	}
 
 	var doc struct {
@@ -133,13 +134,13 @@ func readInputs(files map[string][]byte) ([]string, map[string]bool, error) {
 
 	err := json.Unmarshal(jsonData, &doc)
 	if err != nil {
-		return nil, nil, fmt.Errorf("%w: parse %s: %w", kb.ErrSchema, typesFile, err)
+		return nil, nil, fmt.Errorf("%w: parse %s: %w", domain.ErrSchema, typesFile, err)
 	}
 
 	enum := doc.Properties.Type.Enum
 	if len(enum) == 0 || slices.Contains(enum, "") {
 		return nil, nil, fmt.Errorf(
-			"%w: %s has invalid properties.type.enum", kb.ErrSchema, typesFile,
+			"%w: %s has invalid properties.type.enum", domain.ErrSchema, typesFile,
 		)
 	}
 
@@ -157,7 +158,7 @@ func readInputs(files map[string][]byte) ([]string, map[string]bool, error) {
 func buildSchema(ctx *cue.Context, root cue.Value, declared map[string]bool) (*Schema, error) {
 	generic := root.LookupPath(cue.MakePath(cue.Str("generic")))
 	if !generic.Exists() {
-		return nil, fmt.Errorf("%w: generic is missing", kb.ErrSchema)
+		return nil, fmt.Errorf("%w: generic is missing", domain.ErrSchema)
 	}
 
 	err := generic.Validate()
@@ -171,7 +172,7 @@ func buildSchema(ctx *cue.Context, root cue.Value, declared map[string]bool) (*S
 	}
 
 	if _, ok := pages["Index"]; !ok {
-		return nil, fmt.Errorf("%w: pages missing explicit entry \"Index\"", kb.ErrSchema)
+		return nil, fmt.Errorf("%w: pages missing explicit entry \"Index\"", domain.ErrSchema)
 	}
 
 	records, err := extractMap(root, "records")
@@ -188,7 +189,7 @@ func buildSchema(ctx *cue.Context, root cue.Value, declared map[string]bool) (*S
 	record := root.LookupPath(cue.ParsePath("#Record"))
 
 	if !common.Exists() || !record.Exists() {
-		return nil, fmt.Errorf("%w: #Common or #Record is missing", kb.ErrSchema)
+		return nil, fmt.Errorf("%w: #Common or #Record is missing", domain.ErrSchema)
 	}
 
 	return &Schema{
@@ -206,7 +207,7 @@ func extractMap(root cue.Value, field string) (map[string]cue.Value, error) {
 	}
 
 	if table.Kind() != cue.StructKind {
-		return nil, fmt.Errorf("%w: %s must be a struct", kb.ErrSchema, field)
+		return nil, fmt.Errorf("%w: %s must be a struct", domain.ErrSchema, field)
 	}
 
 	iter, err := table.Fields()

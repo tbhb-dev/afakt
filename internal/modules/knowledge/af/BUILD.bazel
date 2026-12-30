@@ -7,7 +7,7 @@ load("@rules_go//go:def.bzl", "go_library")
 repo_files()
 
 go_library(
-    name = "kb",
+    name = "af",
     srcs = ["module.go"],
     importpath = "go.tbhb.dev/afakt/internal/modules/knowledge/af",
     visibility = ["//:__subpackages__"],
@@ -16,5 +16,15 @@ go_library(
         "//internal/modules/knowledge/internal/adapters/kbcue",
         "//internal/modules/knowledge/internal/adapters/kbmarkdown",
         "//internal/modules/knowledge/internal/app",
+        "//internal/modules/knowledge/internal/cli/af/kb",
+        "//internal/modules/knowledge/internal/cli/af/kb/assemble",
+        "//internal/modules/knowledge/internal/cli/af/kb/check",
+        "//internal/modules/knowledge/internal/cli/af/kb/export",
+        "//internal/modules/knowledge/internal/cli/af/kb/generate-id",
+        "//internal/modules/knowledge/internal/cli/af/kb/query",
+        "//internal/modules/knowledge/internal/domain/lint",
+        "//internal/platform/cli",
+        "//internal/platform/idbytes",
+        "//vendor/github.com/spf13/cobra",
     ],
 )

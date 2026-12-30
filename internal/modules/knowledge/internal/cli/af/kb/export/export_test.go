@@ -13,10 +13,10 @@ import (
 	"strings"
 	"testing"
 
-	"go.tbhb.dev/afakt/internal/cmd/af/factory"
 	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/cli/af/kb/export"
-	cmdutil "go.tbhb.dev/afakt/internal/platform/cli"
-	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain/kbquery"
+	"go.tbhb.dev/afakt/internal/platform/cli"
+
+	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain"
 )
 
 type missing struct{ error }
@@ -32,9 +32,9 @@ func TestExport(t *testing.T) {
 		refused           = `"code":"usage","exit_code":1,"hint":"export --help","message":`
 	)
 
-	var found kbquery.Export
+	var found domain.Export
 
-	found.Unmatched, found.Pages = []string{"tag:\x1b"}, make([]kbquery.Page, 1)
+	found.Unmatched, found.Pages = []string{"tag:\x1b"}, make([]domain.ExportPage, 1)
 	found.Pages[0].Body = strings.Repeat("x", 20000)
 
 	for _, row := range []struct {
@@ -48,7 +48,7 @@ func TestExport(t *testing.T) {
 		{"--json --at=", "", nil, nil, refused + `"--at requires a commit"`},
 		{args, "", nil, nil, "error: usage: an export is always JSON, so use --json\n"},
 		{"--plain --json", "", nil, nil, "must agree"},
-		{asJSON, ran, &kbquery.UsageError{Message: "no such filter"}, nil, refused + `"no such filter"`},
+		{asJSON, ran, &domain.UsageError{Message: "no such filter"}, nil, refused + `"no such filter"`},
 		{asJSON, ran, missing{os.ErrNotExist}, nil, `"exit_code":1,"hint":"git fetch","message":"export pages: `},
 		{asJSON, ran, nil, (*os.File)(nil), `"message":"write export: write JSON: invalid argument"`},
 	} {
@@ -66,34 +66,34 @@ func TestExport(t *testing.T) {
 
 // execute runs af export, and says what it gave the runner.
 func execute(
-	t *testing.T, args []string, found kbquery.Export, failure error, out io.Writer,
+	t *testing.T, args []string, found domain.Export, failure error, out io.Writer,
 ) (string, string, string, int) {
 	t.Helper()
 
 	var results, diagnostics bytes.Buffer
 
-	var deps factory.Factory
-
 	ran := ""
 
-	deps.Stdout, deps.Stderr = cmp.Or(out, io.Writer(&results)), &diagnostics
-	deps.Getenv = func(string) string { return "" }
-	run := func(_ context.Context, dir, rev string, filters []string) (kbquery.Export, error) {
+	getenv := func(string) string { return "" }
+	run := func(_ context.Context, dir, rev string, filters []string) (domain.Export, error) {
 		ran = fmt.Sprint(dir, rev, filters)
 
 		return found, failure
 	}
 
-	var flags *cmdutil.OutputFlags
+	var flags *cli.OutputFlags
 
-	mode := func() (cmdutil.OutputMode, error) { return flags.Mode(deps.Getenv, false) }
-	cmd := export.NewCmdExport(deps, mode, run)
-	flags = cmdutil.RegisterOutputFlags(cmd)
+	mode := func() (cli.OutputMode, error) { return flags.Mode(getenv, false) }
+	cmd := export.NewCmdExport(export.Options{
+		Stdout: cmp.Or(out, io.Writer(&results)), Stderr: &diagnostics,
+		Getenv: getenv, Mode: mode, Run: run,
+	})
+	flags = cli.RegisterOutputFlags(cmd)
 	cmd.SilenceErrors, cmd.SilenceUsage = true, true
 	cmd.SetArgs(args)
 	err := cmd.ExecuteContext(t.Context())
 	output, _ := mode()
-	status := cmdutil.Exit(err, &diagnostics, output)
+	status := cli.Exit(err, &diagnostics, output)
 
 	return ran, results.String(), diagnostics.String(), status
 }

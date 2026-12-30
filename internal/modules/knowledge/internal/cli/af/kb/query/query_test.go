@@ -13,10 +13,10 @@ import (
 	"strings"
 	"testing"
 
-	"go.tbhb.dev/afakt/internal/cmd/af/factory"
 	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/cli/af/kb/query"
-	cmdutil "go.tbhb.dev/afakt/internal/platform/cli"
-	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain/kbquery"
+	"go.tbhb.dev/afakt/internal/platform/cli"
+
+	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain"
 )
 
 const (
@@ -34,33 +34,21 @@ func execute(t *testing.T, format string, run query.Run, args ...string) (string
 
 	var stdout, stderr bytes.Buffer
 
-	mode := cmdutil.OutputMode{Format: format, Agent: false}
-	deps := factory.Factory{
-		Stdout:   &stdout,
-		Stderr:   &stderr,
-		Getenv:   noEnv,
-		Version:  "test",
-		IDBytes:  nil,
-		Load:     nil,
-		Changed:  nil,
-		Query:    nil,
-		Assemble: nil,
-		Export:   nil,
-		Run:      nil,
-		RunTests: nil,
-		Refused:  nil, LogRefusal: nil,
-	}
-	cmd := query.NewCmdQuery(deps, func() (cmdutil.OutputMode, error) { return mode, nil }, run)
+	mode := cli.OutputMode{Format: format, Agent: false}
+	cmd := query.NewCmdQuery(query.Options{
+		Stdout: &stdout, Getenv: noEnv,
+		Mode: func() (cli.OutputMode, error) { return mode, nil }, Run: run,
+	})
 	cmd.SetArgs(args)
-	cmd.SetFlagErrorFunc(cmdutil.FlagErrorFunc)
+	cmd.SetFlagErrorFunc(cli.FlagErrorFunc)
 	cmd.SilenceErrors, cmd.SilenceUsage = true, true
-	status := cmdutil.Exit(cmd.ExecuteContext(t.Context()), &stderr, mode)
+	status := cli.Exit(cmd.ExecuteContext(t.Context()), &stderr, mode)
 
 	return stdout.String(), stderr.String(), status
 }
 
-func finds(answer kbquery.Answer) query.Run {
-	return func(context.Context, string, string, []string) (kbquery.Answer, error) {
+func finds(answer domain.Answer) query.Run {
+	return func(context.Context, string, string, []string) (domain.Answer, error) {
 		return answer, nil
 	}
 }
@@ -71,11 +59,11 @@ func TestOutput(t *testing.T) {
 	long := strings.Repeat("é", 300)
 
 	for name, row := range map[string]struct {
-		answer     kbquery.Answer
+		answer     domain.Answer
 		text, json string
 	}{
 		"results": {
-			kbquery.Answer{Read: 3, Unmatched: nil, Unreadable: []string{"bad\x1b.md"}, Results: []kbquery.Result{
+			domain.Answer{Read: 3, Unmatched: nil, Unreadable: []string{"bad\x1b.md"}, Results: []domain.Result{
 				{ID: "id\x1b1", Path: "a.md", Type: "Fruit", Status: "ri\x1bpe", Title: "A\x1bpple", Description: long, Rule: nil},
 				{ID: "", Path: "b.md", Type: "", Status: "", Title: "b.md", Description: "", Rule: nil},
 			}},
@@ -89,14 +77,14 @@ func TestOutput(t *testing.T) {
 				long + `"},{"id":"","path":"b.md","type":"","status":"","title":"b.md","description":""}]}` + "\n",
 		},
 		"rules": {
-			kbquery.Answer{Read: 2, Unmatched: nil, Unreadable: nil, Results: []kbquery.Result{
+			domain.Answer{Read: 2, Unmatched: nil, Unreadable: nil, Results: []domain.Result{
 				{
 					ID: "", Path: "a.yaml", Type: "Rules", Status: "", Title: "A", Description: "",
-					Rule: &kbquery.Rule{ID: "a-002", State: "active", Level: "must", Text: "Do\nit."},
+					Rule: &domain.Rule{ID: "a-002", State: "active", Level: "must", Text: "Do\nit."},
 				},
 				{
 					ID: "", Path: "b.yaml", Type: "Rules", Status: "", Title: "B", Description: "",
-					Rule: &kbquery.Rule{ID: "a-001", State: "retired", Level: "", Text: ""},
+					Rule: &domain.Rule{ID: "a-001", State: "retired", Level: "", Text: ""},
 				},
 			}},
 			"2 results. Read 2 files.\n" +
@@ -110,14 +98,14 @@ func TestOutput(t *testing.T) {
 				`"rule":{"id":"a-001","state":"retired"}}]}` + "\n",
 		},
 		"nothing": {
-			kbquery.Answer{Read: 1, Unmatched: []string{"tag:\x1b"}, Unreadable: nil, Results: nil},
+			domain.Answer{Read: 1, Unmatched: []string{"tag:\x1b"}, Unreadable: nil, Results: nil},
 			"0 results. Read 1 file.\nNo file has tag:\\x1b.\n",
 			`{"schema_version":"v1","files_read":1,"results_total":0,"results_shown":0,` +
 				`"unmatched_filters":["tag:\u001b"],"unreadable_total":0,"unreadable":[],"results":[]}` + "\n",
 		},
 	} {
 		for format, want := range map[string]string{
-			cmdutil.ModePlain: row.text, cmdutil.ModeHuman: row.text, cmdutil.ModeJSON: row.json,
+			cli.ModePlain: row.text, cli.ModeHuman: row.text, cli.ModeJSON: row.json,
 		} {
 			got, diagnostic, status := execute(t, format, finds(row.answer))
 			if got != want || diagnostic != "" || status != 0 {
@@ -129,14 +117,14 @@ func TestOutput(t *testing.T) {
 }
 
 // numbered counts down in paths and titles, so 0001 marks the last one of each.
-func numbered(unreadable, results int) kbquery.Answer {
-	answer := kbquery.Answer{Read: results, Unreadable: nil, Unmatched: nil, Results: nil}
+func numbered(unreadable, results int) domain.Answer {
+	answer := domain.Answer{Read: results, Unreadable: nil, Unmatched: nil, Results: nil}
 	for i := range unreadable {
 		answer.Unreadable = append(answer.Unreadable, fmt.Sprintf("bad-%04d.md", unreadable-i))
 	}
 
 	for index := range results {
-		answer.Results = append(answer.Results, kbquery.Result{
+		answer.Results = append(answer.Results, domain.Result{
 			ID:          "",
 			Path:        "page.md",
 			Type:        "Fruit",
@@ -153,7 +141,7 @@ func numbered(unreadable, results int) kbquery.Answer {
 func TestLimit(t *testing.T) {
 	t.Parallel()
 
-	for _, format := range []string{cmdutil.ModePlain, cmdutil.ModeJSON} {
+	for _, format := range []string{cli.ModePlain, cli.ModeJSON} {
 		for _, row := range []struct {
 			unreadable, results int
 			some                bool // Whether some results fit.
@@ -198,7 +186,7 @@ func checkCounts(t *testing.T, format, got string, unreadable, results, shown in
 	want := fmt.Sprintf("%d results. Read %d files. Showing %d. Add a filter, or use --all.\n",
 		results, results, shown)
 
-	if format == cmdutil.ModeJSON {
+	if format == cli.ModeJSON {
 		want = fmt.Sprintf(`"results_total":%d,"results_shown":%d,`+
 			`"hint":"Add a filter, or use --all.","unmatched_filters":[],"unreadable_total":%d,`,
 			results, shown, unreadable)
@@ -228,12 +216,12 @@ func TestArguments(t *testing.T) {
 		{
 			[]string{filter, second},
 			"",
-			errors.Join(&kbquery.UsageError{Message: "no such filter"}),
+			errors.Join(&domain.UsageError{Message: "no such filter"}),
 			"error: usage: no such filter\n",
 		},
 		{[]string{filter, second}, "", errors.ErrUnsupported, "error: failure: query pages: unsupported operation\n"},
 	} {
-		run := func(_ context.Context, dir, tree string, filters []string) (kbquery.Answer, error) {
+		run := func(_ context.Context, dir, tree string, filters []string) (domain.Answer, error) {
 			if dir != "." || tree != row.tree || !slices.Equal(filters, []string{filter, second}) {
 				t.Errorf("%q: got %q, %q, %q", row.args, dir, tree, filters)
 			}
@@ -241,7 +229,7 @@ func TestArguments(t *testing.T) {
 			return numbered(0, 0), row.err
 		}
 
-		out, diagnostic, status := execute(t, cmdutil.ModePlain, run, row.args...)
+		out, diagnostic, status := execute(t, cli.ModePlain, run, row.args...)
 		if diagnostic != row.want || (status == 1) != (row.want != "") ||
 			(out == "") != (row.want != "") {
 			t.Errorf("%q: status %d, %q, %q", row.args, status, diagnostic, out)

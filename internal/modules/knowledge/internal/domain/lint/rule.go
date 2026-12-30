@@ -1,18 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package kblint defines the knowledge base's rule contract.
+// Package lint defines and applies knowledge base checks.
 package lint
 
 import (
 	"cmp"
-	"errors"
 	"fmt"
 	"reflect"
 	"regexp"
 	"slices"
 
-	kb "go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain"
+	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain"
 )
 
 type (
@@ -47,9 +46,9 @@ type (
 	// SchemaCheck delegates to the schema adapter.
 	SchemaCheck struct{}
 	// PageCheck inspects one page.
-	PageCheck func(*kb.Page, Emit)
+	PageCheck func(*domain.Page, Emit)
 	// CorpusCheck inspects a page in relation to its peers.
-	CorpusCheck func(*kb.Page, *kb.Corpus, Emit)
+	CorpusCheck func(*domain.Page, *domain.Corpus, Emit)
 )
 
 func (SchemaCheck) scope() Scope { return SchemaScope }
@@ -60,8 +59,8 @@ func (CorpusCheck) scope() Scope { return "corpus" }
 func (r Rule) Scope() Scope { return r.Check.scope() }
 
 // LevelOn accounts for unfinished pages when the rule detects missing content.
-func (r Rule) LevelOn(p *kb.Page) Level {
-	if r.Missing && p.Status() == kb.WIP {
+func (r Rule) LevelOn(p *domain.Page) Level {
+	if r.Missing && p.Status() == domain.WIP {
 		return Advice
 	}
 
@@ -73,9 +72,6 @@ type Set struct {
 	rules  []Rule
 	byName map[Name]Rule
 }
-
-// ErrInvalidRule signals an invalid rule descriptor.
-var ErrInvalidRule = errors.New("invalid rule")
 
 var ruleName = regexp.MustCompile(`^[a-z]+(-[a-z]+)*(\.[a-z]+(-[a-z]+)*)+$`)
 
@@ -128,7 +124,7 @@ func (s *Set) Get(name Name) (Rule, bool) {
 // Problem contains the evidence supplied by a check.
 type Problem struct {
 	Page              string
-	At                kb.Span
+	At                domain.Span
 	Key, Message, Got string
 	Allowed           []string
 	Related           []Related
@@ -144,7 +140,7 @@ type Failure struct {
 // Related points to another location relevant to a problem.
 type Related struct {
 	Page string
-	At   kb.Span
+	At   domain.Span
 	Note string
 }
 

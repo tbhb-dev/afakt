@@ -3,11 +3,6 @@
 
 package domain
 
-import "errors"
-
-// ErrSchema reports invalid or incomplete schema inputs.
-var ErrSchema = errors.New("invalid schema")
-
 // ViewKind names the source of a view's files.
 type ViewKind uint8
 

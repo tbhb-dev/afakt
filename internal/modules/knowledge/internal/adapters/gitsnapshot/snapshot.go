@@ -17,7 +17,7 @@ import (
 	"strconv"
 	"strings"
 
-	kb "go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain"
+	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain"
 )
 
 // Snapshot records the file names visible in a repository source at open time.
@@ -119,7 +119,7 @@ func openWorktree(ctx context.Context, root string) (*Snapshot, error) {
 	return open(
 		ctx,
 		root,
-		kb.WorktreeView,
+		domain.WorktreeView,
 		"ls-files",
 		"-z",
 		"--cached",
@@ -135,13 +135,13 @@ func openCommit(ctx context.Context, root, rev string) (*Snapshot, error) {
 		return nil, err
 	}
 
-	return open(ctx, root, kb.CommitView, "ls-tree", "-rz", id)
+	return open(ctx, root, domain.CommitView, "ls-tree", "-rz", id)
 }
 
 func open(
 	ctx context.Context,
 	root string,
-	kind kb.ViewKind,
+	kind domain.ViewKind,
 	args ...string,
 ) (*Snapshot, error) {
 	data, err := git(ctx, root, "", args...)
@@ -149,11 +149,11 @@ func open(
 		return nil, err
 	}
 
-	objects := kind == kb.CommitView
+	objects := kind == domain.CommitView
 	snapshot := &Snapshot{
 		root:    root,
 		objects: objects,
-		lazy:    kind == kb.WorktreeView,
+		lazy:    kind == domain.WorktreeView,
 		files:   make(map[string]string, bytes.Count(data, []byte{0})),
 	}
 
@@ -225,10 +225,10 @@ func (s *Snapshot) List(ctx context.Context, prefix string) ([]string, error) {
 }
 
 // Read retrieves the contents of each requested repository-relative file.
-func (s *Snapshot) Read(ctx context.Context, names []string) (kb.Files, error) {
+func (s *Snapshot) Read(ctx context.Context, names []string) (domain.Files, error) {
 	data, err := s.readAll(ctx, names)
 
-	return kb.Files{Data: data}, err
+	return domain.Files{Data: data}, err
 }
 
 func (s *Snapshot) readAll(ctx context.Context, names []string) (map[string][]byte, error) {

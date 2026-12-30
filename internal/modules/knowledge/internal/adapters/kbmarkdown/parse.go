@@ -21,7 +21,8 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	app "go.tbhb.dev/afakt/internal/modules/knowledge/internal/app"
-	kb "go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain"
+
+	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain"
 )
 
 const yamlExt = ".yaml"
@@ -42,8 +43,8 @@ type Parsers struct{}
 func (Parsers) NewParser() app.Parser { return new(Parser) }
 
 // Parse reads a page and records byte positions relative to src.
-func (p *Parser) Parse(name string, src []byte) *kb.Page {
-	page := new(kb.Page)
+func (p *Parser) Parse(name string, src []byte) *domain.Page {
+	page := new(domain.Page)
 	page.Path, page.Source = name, src
 
 	if path.Ext(name) == yamlExt {
@@ -81,7 +82,7 @@ func (p *Parser) Parse(name string, src []byte) *kb.Page {
 	return page
 }
 
-func (p *Parser) frontmatter(page *kb.Page, src []byte, offset int) bool {
+func (p *Parser) frontmatter(page *domain.Page, src []byte, offset int) bool {
 	if bytes.ContainsAny(src, "\u0085\u2028\u2029") ||
 		bytes.Contains(bytes.ReplaceAll(src, []byte("\r\n"), nil), []byte("\r")) {
 		page.Unreadable = "Frontmatter contains unsupported line breaks."
@@ -111,7 +112,7 @@ func (p *Parser) frontmatter(page *kb.Page, src []byte, offset int) bool {
 		return false
 	}
 
-	page.Fields = make(map[string]kb.Span)
+	page.Fields = make(map[string]domain.Span)
 	if len(doc.Content) > 0 {
 		scan := fields{
 			source: src,
@@ -164,7 +165,7 @@ func (p *Parser) markdownParser(mdx bool) parser.Parser {
 	return p.md
 }
 
-func (p *Parser) markdown(page *kb.Page, offset int) {
+func (p *Parser) markdown(page *domain.Page, offset int) {
 	root, body := p.parseMarkdown(page.Source[offset:], path.Ext(page.Path) == ".mdx")
 	collectElements(page, root, body, offset)
 }
@@ -185,8 +186,8 @@ func (p *Parser) parseMarkdown(body []byte, mdx bool) (ast.Node, []byte) {
 	return root, body
 }
 
-func collectElements(page *kb.Page, root ast.Node, body []byte, offset int) {
-	page.Outline = kb.Outline{Preamble: []string{}, Headings: []kb.OutlineHeading{}}
+func collectElements(page *domain.Page, root ast.Node, body []byte, offset int) {
+	page.Outline = domain.Outline{Preamble: []string{}, Headings: []domain.OutlineHeading{}}
 	blocks := &page.Outline.Preamble
 
 	_ = ast.Walk(root, func(element ast.Node, entering bool) (ast.WalkStatus, error) {
@@ -203,7 +204,7 @@ func collectElements(page *kb.Page, root ast.Node, body []byte, offset int) {
 		switch node := element.(type) {
 		case *ast.Heading:
 			if element.Parent() == root {
-				page.Outline.Headings = append(page.Outline.Headings, kb.OutlineHeading{
+				page.Outline.Headings = append(page.Outline.Headings, domain.OutlineHeading{
 					Level:  node.Level,
 					Title:  strings.TrimSpace(title(node, body)),
 					At:     headingSpan(node, page.Source[offset:], offset),
@@ -264,7 +265,7 @@ func mdxOptions() []parser.Option {
 	return append([]parser.Option{parser.WithDefaultParsers(false)}, common...)
 }
 
-func headingSpan(node *ast.Heading, body []byte, offset int) kb.Span {
+func headingSpan(node *ast.Heading, body []byte, offset int) domain.Span {
 	start := node.Pos()
 
 	end := start
@@ -282,7 +283,7 @@ func headingSpan(node *ast.Heading, body []byte, offset int) kb.Span {
 
 	end = max(start, len(bytes.TrimRight(body[:end], "\r\n")))
 
-	return kb.Span{Start: offset + start, End: offset + end}
+	return domain.Span{Start: offset + start, End: offset + end}
 }
 
 func title(node ast.Node, body []byte) string {
@@ -308,10 +309,10 @@ func title(node ast.Node, body []byte) string {
 	return plain.String()
 }
 
-func addLink(doc *kb.Page, dst text.SingleLineValue, ref *ast.ReferenceLink, off, pos int) {
+func addLink(doc *domain.Page, dst text.SingleLineValue, ref *ast.ReferenceLink, off, pos int) {
 	index := linkIndex(dst, ref, pos)
-	span := kb.Span{Start: off + index.Start, End: off + index.Stop}
-	doc.Links = append(doc.Links, kb.Link{Target: dst.Str(doc.Source[off:]), At: span})
+	span := domain.Span{Start: off + index.Start, End: off + index.Stop}
+	doc.Links = append(doc.Links, domain.Link{Target: dst.Str(doc.Source[off:]), At: span})
 }
 
 func linkIndex(dst text.SingleLineValue, ref *ast.ReferenceLink, pos int) text.Index {
@@ -329,7 +330,7 @@ func linkIndex(dst text.SingleLineValue, ref *ast.ReferenceLink, pos int) text.I
 type fields struct {
 	source               []byte
 	offset               int
-	page                 *kb.Page
+	page                 *domain.Page
 	parser               *Parser
 	line, column, cursor int
 }
@@ -375,7 +376,7 @@ func (f *fields) visit(node *yaml.Node, key string, cite bool) int {
 	}
 
 	if key != "" {
-		at := kb.Span{Start: f.offset + start, End: f.offset + end}
+		at := domain.Span{Start: f.offset + start, End: f.offset + end}
 		f.page.Fields[key] = at
 
 		if cite {

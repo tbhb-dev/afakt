@@ -7,43 +7,39 @@ load("@rules_go//go:def.bzl", "go_library", "go_test")
 repo_files()
 
 go_library(
-    name = "kb",
+    name = "app",
     srcs = [
-        "assemble.go",
-        "changed.go",
-        "check.go",
-        "export.go",
-        "kb.go",
-        "load.go",
-        "query.go",
+        "page.go",
+        "page_assemble.go",
+        "page_changed.go",
+        "page_export.go",
+        "page_load.go",
+        "page_query.go",
+        "rule_check.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/modules/knowledge/internal/app",
     visibility = ["//:__subpackages__"],
     deps = [
         "//internal/modules/knowledge/internal/domain",
-        "//internal/modules/knowledge/internal/domain/kbquery",
         "//internal/modules/knowledge/internal/domain/lint",
-        "//internal/modules/knowledge/internal/domain/lint/rules",
     ],
 )
 
 go_test(
-    name = "kb_test",
+    name = "app_test",
     srcs = [
-        "changed_internal_test.go",
-        "check_internal_test.go",
-        "export_internal_test.go",
-        "load_internal_test.go",
-        "query_internal_test.go",
-        "reader_internal_test.go",
-        "repository_internal_test.go",
+        "page_changed_internal_test.go",
+        "page_export_internal_test.go",
+        "page_load_internal_test.go",
+        "page_query_internal_test.go",
+        "page_reader_internal_test.go",
+        "page_repository_internal_test.go",
+        "rule_check_internal_test.go",
     ],
-    embed = [":kb"],
+    embed = [":app"],
     deps = [
         "//internal/modules/knowledge/internal/domain",
-        "//internal/modules/knowledge/internal/domain/kbquery",
         "//internal/modules/knowledge/internal/domain/lint",
-        "//internal/modules/knowledge/internal/domain/lint/rules",
         "//vendor/pgregory.net/rapid",
     ],
 )

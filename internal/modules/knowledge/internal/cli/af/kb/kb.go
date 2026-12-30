@@ -5,33 +5,36 @@
 package kb
 
 import (
-	"time"
-
 	"github.com/spf13/cobra"
 
-	"go.tbhb.dev/afakt/internal/cmd/af/factory"
 	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/cli/af/kb/assemble"
 	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/cli/af/kb/check"
 	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/cli/af/kb/export"
 	generateid "go.tbhb.dev/afakt/internal/modules/knowledge/internal/cli/af/kb/generate-id"
 	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/cli/af/kb/query"
-	cmdutil "go.tbhb.dev/afakt/internal/platform/cli"
-	kblint "go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain/lint"
+	"go.tbhb.dev/afakt/internal/platform/cli"
 )
 
+// Options supplies the dependencies of the knowledge base commands.
+type Options struct {
+	Assemble   assemble.Options
+	Check      check.Options
+	Query      query.Options
+	Export     export.Options
+	GenerateID generateid.Options
+}
+
 // NewCmdKB builds the knowledge base command group.
-func NewCmdKB(
-	deps factory.Factory, mode func() (cmdutil.OutputMode, error), rules *kblint.Set,
-) *cobra.Command {
+func NewCmdKB(opts Options) *cobra.Command {
 	cmd := new(cobra.Command)
 	cmd.Use, cmd.Short = "kb", "Check and query the knowledge base"
-	cmd.Args = cmdutil.WrapArgs(cobra.NoArgs)
+	cmd.Args = cli.WrapArgs(cobra.NoArgs)
 	cmd.AddCommand(
-		assemble.NewCmdAssemble(deps, mode, deps.Assemble),
-		check.NewCmdCheck(deps, mode, deps.Load, deps.Changed, rules),
-		query.NewCmdQuery(deps, mode, deps.Query),
-		export.NewCmdExport(deps, mode, deps.Export),
-		generateid.NewCmdGenerateID(deps, mode, time.Now),
+		assemble.NewCmdAssemble(opts.Assemble),
+		check.NewCmdCheck(opts.Check),
+		query.NewCmdQuery(opts.Query),
+		export.NewCmdExport(opts.Export),
+		generateid.NewCmdGenerateID(opts.GenerateID),
 	)
 
 	return cmd

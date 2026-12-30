@@ -15,8 +15,8 @@ import (
 	"cuelang.org/go/cue/errors"
 	"cuelang.org/go/cue/token"
 
-	kb "go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain"
-	kblint "go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain/lint"
+	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain"
+	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain/lint"
 )
 
 const ruleAttribute = "rule"
@@ -28,7 +28,7 @@ type ruleKey struct{ schema, key string }
 // A top-level key of a page or record names the rule for a value that is
 // allowed, but isn't the one that follows from the other values.
 type ruleNames struct {
-	set    *kblint.Set
+	set    *lint.Set
 	places []token.Pos // Where each attribute is, in the order of their numbers.
 }
 
@@ -46,10 +46,10 @@ func (n *ruleNames) number(file *ast.File) error {
 		if key, body := attribute.Split(); key == ruleAttribute && err == nil {
 			name, _ := strconv.Unquote(body)
 
-			rule, known := n.set.Get(kblint.Name(name))
-			if !known || string(rule.Name) != name || rule.Scope() != kblint.SchemaScope {
+			rule, known := n.set.Get(lint.Name(name))
+			if !known || string(rule.Name) != name || rule.Scope() != lint.SchemaScope {
 				err = fmt.Errorf(
-					"%w: %s: @rule(%s) names no schema rule", kb.ErrSchema, attribute.Pos(), body,
+					"%w: %s: @rule(%s) names no schema rule", domain.ErrSchema, attribute.Pos(), body,
 				)
 			}
 
@@ -64,8 +64,8 @@ func (n *ruleNames) number(file *ast.File) error {
 }
 
 // find returns the rule of each key, and refuses an attribute that no page or record can use.
-func (n *ruleNames) find(schema *Schema) (map[ruleKey]kblint.Name, error) {
-	found, unused := make(map[ruleKey]kblint.Name), slices.Clone(n.places)
+func (n *ruleNames) find(schema *Schema) (map[ruleKey]lint.Name, error) {
+	found, unused := make(map[ruleKey]lint.Name), slices.Clone(n.places)
 	entries := slices.AppendSeq([]cue.Value{schema.generic}, maps.Values(schema.pages))
 
 	for index, entry := range entries {
@@ -84,7 +84,7 @@ func (n *ruleNames) find(schema *Schema) (map[ruleKey]kblint.Name, error) {
 
 			number, _ := attribute.Int(1)
 			unused[number] = token.NoPos
-			found[ruleKey{entry.Path().String(), iter.Selector().Unquoted()}] = kblint.Name(name)
+			found[ruleKey{entry.Path().String(), iter.Selector().Unquoted()}] = lint.Name(name)
 		}
 	}
 
@@ -92,7 +92,7 @@ func (n *ruleNames) find(schema *Schema) (map[ruleKey]kblint.Name, error) {
 		if place != token.NoPos {
 			return nil, fmt.Errorf(
 				"%w: %s: this @rule has to be the only one at a top-level key of a page or record",
-				kb.ErrSchema, place,
+				domain.ErrSchema, place,
 			)
 		}
 	}
@@ -102,7 +102,7 @@ func (n *ruleNames) find(schema *Schema) (map[ruleKey]kblint.Name, error) {
 
 // blame returns the rule that the schema names for a key, or the usual one when
 // the mistake is there without the other keys too, with the error for that case.
-func (d *diagnosis) blame(item target, usual kblint.Name) (kblint.Name, errors.Error) {
+func (d *diagnosis) blame(item target, usual lint.Name) (lint.Name, errors.Error) {
 	fields, options := d.selected, []cue.Option{}
 	if !isRecord(d.page) {
 		fields = fields.LookupPath(cue.ParsePath("frontmatter"))
@@ -119,7 +119,7 @@ func (d *diagnosis) blame(item target, usual kblint.Name) (kblint.Name, errors.E
 		options = append(options, cue.Concrete(true))
 	}
 
-	alone := new(kb.Page)
+	alone := new(domain.Page)
 	alone.Path, alone.Data = d.page.Path, maps.Clone(d.page.Data)
 	maps.DeleteFunc(alone.Data, func(other string, _ any) bool { return other != key })
 
