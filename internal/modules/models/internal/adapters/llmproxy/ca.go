@@ -18,12 +18,12 @@ import (
 	"strings"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/domain/network"
-	llm "go.tbhb.dev/afakt/internal/modules/models"
+	"go.tbhb.dev/afakt/internal/modules/models"
+	"go.tbhb.dev/afakt/internal/platform/egress"
 )
 
 // Placeholder is what an agent's program gets in place of a sign-in's token.
-const Placeholder = llm.ModelPlaceholder
+const Placeholder = models.ModelPlaceholder
 
 var (
 	errInvalidName      = errors.New("invalid DNS name for workload CA")
@@ -44,9 +44,9 @@ type CA struct {
 	key  *ecdsa.PrivateKey
 }
 
-// NewCA makes a CA with a new key permitted to sign [network.ModelName] and extraNames.
+// NewCA makes a CA with a new key permitted to sign [egress.ModelName] and extraNames.
 func NewCA(extraNames ...string) (*CA, error) {
-	permitted, seen := []string{network.ModelName}, map[string]bool{network.ModelName: true}
+	permitted, seen := []string{egress.ModelName}, map[string]bool{egress.ModelName: true}
 
 	for _, name := range extraNames {
 		if !validDNSName(name) {

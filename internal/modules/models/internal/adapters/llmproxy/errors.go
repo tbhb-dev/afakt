@@ -9,7 +9,7 @@ import (
 	"net/http"
 	"strconv"
 
-	llm "go.tbhb.dev/afakt/internal/modules/models"
+	"go.tbhb.dev/afakt/internal/modules/models"
 	"go.tbhb.dev/afakt/internal/modules/models/internal/httphead"
 )
 
@@ -33,11 +33,11 @@ func (c *connection) refuseHead(err error) {
 // again by itself.
 func (c *connection) refuseSend(method string, err error, badBody bool) {
 	switch {
-	case errors.Is(err, llm.ErrModelServerUnreachable):
+	case errors.Is(err, models.ErrModelServerUnreachable):
 		c.refuse(method, http.StatusServiceUnavailable, "server-unavailable",
 			"the afakt server can't be reached. If it isn't running, start it with "+
 				"`afakt server start`. If it's running, restart it")
-	case errors.Is(err, llm.ErrModelServerHung):
+	case errors.Is(err, models.ErrModelServerHung):
 		const message = "the afakt server isn't answering model requests. " +
 			"Check whether it is paused or needs a restart"
 

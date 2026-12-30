@@ -17,9 +17,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/domain/network"
-	llm "go.tbhb.dev/afakt/internal/modules/models"
+	"go.tbhb.dev/afakt/internal/modules/models"
 	"go.tbhb.dev/afakt/internal/modules/models/internal/httphead"
+	"go.tbhb.dev/afakt/internal/platform/egress"
 )
 
 const (
@@ -42,11 +42,11 @@ type Link interface {
 	// the head of the server's answer and its body, which the caller closes. Host is
 	// the name that the harness connected to. Ending the context ends the request, the
 	// answer included. Send or a read of the body can return an error matching
-	// [llm.ErrModelServerHung] if the connection stops responding. The server
+	// [models.ErrModelServerHung] if the connection stops responding. The server
 	// might already have received the request.
 	Send(
 		ctx context.Context, host string, message io.Reader,
-	) (llm.ModelResponse, io.ReadCloser, error)
+	) (models.ModelResponse, io.ReadCloser, error)
 }
 
 type connection struct {
@@ -66,7 +66,7 @@ type connection struct {
 // It limits the wait for a request, its head, and each write of an answer.
 // Limits on an upload and on the start of an answer are the server's job.
 func Serve(ctx context.Context, conn net.Conn, link Link) {
-	serveConn(ctx, conn, network.ModelName, link, false)
+	serveConn(ctx, conn, egress.ModelName, link, false)
 }
 
 func serveConn(
@@ -169,7 +169,7 @@ func (c *connection) forward(ctx context.Context, head httphead.Head) bool {
 		_ = sink.CloseWithError(err)
 	})
 
-	response, body, err := c.link.Send(ctx, network.ModelName, message)
+	response, body, err := c.link.Send(ctx, egress.ModelName, message)
 	if err != nil {
 		c.refuseSend(head.Method, err, bad.Load())
 
@@ -242,7 +242,7 @@ func uploadChunks(sink io.Writer, source *bufio.Reader) error {
 // answer passes the server's answer on, each piece as it arrives. An answer that
 // breaks off gets no last chunk, so it never looks complete.
 func (c *connection) answer(
-	method string, response llm.ModelResponse, body io.Reader, again bool,
+	method string, response models.ModelResponse, body io.Reader, again bool,
 ) bool {
 	bodyless := method == http.MethodHead || response.Status == http.StatusNoContent ||
 		response.Status == http.StatusNotModified
@@ -275,7 +275,7 @@ func (c *connection) answer(
 	return c.out.Flush() == nil
 }
 
-func (c *connection) answerHead(response llm.ModelResponse, chunked, again bool) {
+func (c *connection) answerHead(response models.ModelResponse, chunked, again bool) {
 	_, _ = fmt.Fprintf(c.out, "HTTP/1.1 %d %s\r\n", response.Status,
 		http.StatusText(response.Status))
 	_ = http.Header(response.Header).WriteSubset(c.out, map[string]bool{

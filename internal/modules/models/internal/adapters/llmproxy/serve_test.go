@@ -18,7 +18,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	llm "go.tbhb.dev/afakt/internal/modules/models"
+	"go.tbhb.dev/afakt/internal/modules/models"
 	"go.tbhb.dev/afakt/internal/modules/models/internal/adapters/llmproxy"
 )
 
@@ -32,13 +32,13 @@ type link func(ctx context.Context, message io.Reader) (io.Reader, error)
 
 func (l link) Send(
 	ctx context.Context, _ string, message io.Reader,
-) (llm.ModelResponse, io.ReadCloser, error) {
+) (models.ModelResponse, io.ReadCloser, error) {
 	body, err := l(ctx, message)
 	if err != nil {
-		return llm.ModelResponse{}, nil, err
+		return models.ModelResponse{}, nil, err
 	}
 
-	response := llm.ModelResponse{Status: http.StatusOK, Header: map[string][]string{}}
+	response := models.ModelResponse{Status: http.StatusOK, Header: map[string][]string{}}
 
 	return response, io.NopCloser(body), nil
 }
@@ -153,10 +153,10 @@ type headed map[string][]string
 
 func (h headed) Send(
 	_ context.Context, _ string, message io.Reader,
-) (llm.ModelResponse, io.ReadCloser, error) {
+) (models.ModelResponse, io.ReadCloser, error) {
 	_, err := io.Copy(io.Discard, message)
 
-	return llm.ModelResponse{Status: http.StatusOK, Header: h},
+	return models.ModelResponse{Status: http.StatusOK, Header: h},
 		io.NopCloser(strings.NewReader("theirs")), err
 }
 
@@ -282,12 +282,12 @@ func TestRefusals(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		down := func(context.Context, io.Reader) (io.Reader, error) {
-			return nil, llm.ErrModelServerUnreachable
+			return nil, models.ErrModelServerUnreachable
 		}
 
 		// The link wraps the error, and the proxy has to see through that.
 		hung := func(context.Context, io.Reader) (io.Reader, error) {
-			return nil, fmt.Errorf("send to the server: %w", llm.ErrModelServerHung)
+			return nil, fmt.Errorf("send to the server: %w", models.ErrModelServerHung)
 		}
 
 		for _, test := range []struct {

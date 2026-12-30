@@ -17,8 +17,8 @@ import (
 	"testing/synctest"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/domain/network"
 	"go.tbhb.dev/afakt/internal/modules/models/internal/adapters/llmproxy"
+	"go.tbhb.dev/afakt/internal/platform/egress"
 )
 
 // workload is a proxy that runs, and what its harness trusts.
@@ -61,7 +61,7 @@ func start(t *testing.T, server link, localTokenHosts ...string) workload {
 func (w workload) connect(t *testing.T) *llmproxy.Tunnel {
 	t.Helper()
 
-	return w.connectHost(t, network.ModelName)
+	return w.connectHost(t, egress.ModelName)
 }
 
 func (w workload) connectHost(t *testing.T, name string) *llmproxy.Tunnel {
@@ -88,7 +88,7 @@ func (w workload) dial(t *testing.T) agent {
 
 	config.MinVersion = tls.VersionTLS13
 	config.RootCAs = w.roots
-	config.ServerName = network.ModelName
+	config.ServerName = egress.ModelName
 	config.NextProtos = []string{"h2", "http/1.1"}
 
 	conn := tls.Client(w.connect(t), &config)
@@ -173,7 +173,7 @@ func TestSixteenAtOnce(t *testing.T) {
 			agents[index].send(plain)
 		}
 
-		_, err := proxy.proxy.Dial(t.Context(), network.ModelName, 443)
+		_, err := proxy.proxy.Dial(t.Context(), egress.ModelName, 443)
 		if !errors.Is(err, llmproxy.ErrBusy) {
 			t.Errorf("the 17th: %v", err)
 		}
@@ -226,7 +226,7 @@ func TestWorkloadEnd(t *testing.T) {
 			t.Error("the answer looks whole")
 		}
 
-		_, err = proxy.proxy.Dial(t.Context(), network.ModelName, 443)
+		_, err = proxy.proxy.Dial(t.Context(), egress.ModelName, 443)
 		if !errors.Is(err, llmproxy.ErrEnded) {
 			t.Errorf("after the end: %v", err)
 		}
@@ -246,7 +246,7 @@ func TestConnectRefusals(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		proxy := start(t, echo)
 
-		for name, number := range map[string]uint16{network.ModelName: 80, "example.com": 443} {
+		for name, number := range map[string]uint16{egress.ModelName: 80, "example.com": 443} {
 			_, err := proxy.proxy.Dial(t.Context(), name, number)
 			if !errors.Is(err, llmproxy.ErrTarget) {
 				t.Errorf("%s:%d: %v", name, number, err)

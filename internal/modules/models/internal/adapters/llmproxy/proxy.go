@@ -13,7 +13,7 @@ import (
 	"strings"
 	"sync"
 
-	"go.tbhb.dev/afakt/internal/domain/network"
+	"go.tbhb.dev/afakt/internal/platform/egress"
 )
 
 const (
@@ -70,16 +70,16 @@ func Open(link Link, localTokenHosts ...string) (*Proxy, []byte, error) {
 	return proxy, authority.CertificatePEM(), nil
 }
 
-// New returns a proxy that sends requests for [network.ModelName] over link and answers
+// New returns a proxy that sends requests for [egress.ModelName] over link and answers
 // requests for localTokenHosts itself. It takes connections while [Proxy.Run] runs.
 func New(authority *CA, link Link, localTokenHosts ...string) (*Proxy, error) {
-	if slices.Contains(localTokenHosts, network.ModelName) {
+	if slices.Contains(localTokenHosts, egress.ModelName) {
 		return nil, errModelName
 	}
 
 	hosts := make(map[string]proxyHost, 1+len(localTokenHosts))
 
-	for _, name := range append([]string{network.ModelName}, localTokenHosts...) {
+	for _, name := range append([]string{egress.ModelName}, localTokenHosts...) {
 		if _, configured := hosts[name]; configured {
 			continue
 		}
@@ -195,7 +195,7 @@ func (p *Proxy) serve(ctx context.Context, item accepted) {
 		return
 	}
 
-	if item.host.name == network.ModelName {
+	if item.host.name == egress.ModelName {
 		Serve(ctx, secured, p.link)
 
 		return

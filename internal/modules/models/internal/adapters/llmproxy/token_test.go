@@ -19,8 +19,8 @@ import (
 
 	"pgregory.net/rapid"
 
-	"go.tbhb.dev/afakt/internal/domain/network"
 	"go.tbhb.dev/afakt/internal/modules/models/internal/adapters/llmproxy"
+	"go.tbhb.dev/afakt/internal/platform/egress"
 )
 
 const (
@@ -43,7 +43,7 @@ func pipeToken(t *testing.T, req string) (string, <-chan struct{}) {
 	go func() {
 		defer close(done)
 
-		llmproxy.ServeToken(context.Background(), far, network.AgyOAuthHost)
+		llmproxy.ServeToken(context.Background(), far, egress.AgyOAuthHost)
 	}()
 
 	t.Cleanup(func() { _ = near.Close() })
@@ -88,7 +88,7 @@ func checkContinue(t *testing.T) {
 
 	t.Cleanup(func() { _ = near.Close() })
 
-	go llmproxy.ServeToken(t.Context(), far, network.AgyOAuthHost)
+	go llmproxy.ServeToken(t.Context(), far, egress.AgyOAuthHost)
 
 	cli := agent{Conn: near, answers: bufio.NewReader(near)}
 
@@ -111,7 +111,7 @@ func drawReq(run *rapid.T) (string, string) {
 	target := rapid.SampledFrom([]string{"/token", "/token?x=1", "/token/", "/tokeninfo"}).
 		Draw(run, "t")
 	host := rapid.SampledFrom([]string{
-		network.AgyOAuthHost, network.AgyOAuthHost + ":443", upperAgyHost, "evil",
+		egress.AgyOAuthHost, egress.AgyOAuthHost + ":443", upperAgyHost, "evil",
 	}).Draw(run, "h")
 	hdr := rapid.SampledFrom([]string{"", "Upgrade: websocket\r\n"}).Draw(run, "u")
 	mode := rapid.SampledFrom([]string{"", sizedMode, chunkedMode, trailerMode}).Draw(run, "mode")
@@ -142,8 +142,8 @@ func formatTokenReq(head, mode string, size int) string {
 }
 
 func validTokenHost(host string) bool {
-	return strings.EqualFold(host, network.AgyOAuthHost) ||
-		strings.EqualFold(host, network.AgyOAuthHost+":443")
+	return strings.EqualFold(host, egress.AgyOAuthHost) ||
+		strings.EqualFold(host, egress.AgyOAuthHost+":443")
 }
 
 func wantTokenReply(method, target, host string, upg bool, mode string, size int) string {
@@ -181,16 +181,16 @@ func TestTokenBodyTimeout(t *testing.T) {
 func TestTokenPlaces(t *testing.T) {
 	t.Parallel()
 
-	for _, full := range []string{network.ModelName, network.AgyOAuthHost} {
+	for _, full := range []string{egress.ModelName, egress.AgyOAuthHost} {
 		synctest.Test(t, func(t *testing.T) {
-			proxy := start(t, echo, network.AgyOAuthHost, network.AgyOAuthHost)
+			proxy := start(t, echo, egress.AgyOAuthHost, egress.AgyOAuthHost)
 			first := fillHost(t, proxy, full)
 
-			if full == network.ModelName {
+			if full == egress.ModelName {
 				var config tls.Config
 
-				config.RootCAs, config.ServerName = proxy.roots, network.AgyOAuthHost
-				conn := tls.Client(proxy.connectHost(t, network.AgyOAuthHost), &config)
+				config.RootCAs, config.ServerName = proxy.roots, egress.AgyOAuthHost
+				conn := tls.Client(proxy.connectHost(t, egress.AgyOAuthHost), &config)
 				client := agent{Conn: conn, answers: bufio.NewReader(conn)}
 				client.send(agyPostHead + "\r\n")
 
@@ -235,18 +235,18 @@ func TestTokenHostNames(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		authority, _ := newCA(t)
-		for _, name := range []string{network.ModelName, network.AgyOAuthHost} {
+		for _, name := range []string{egress.ModelName, egress.AgyOAuthHost} {
 			_, err := llmproxy.New(authority, link(echo), name)
 			if err == nil {
 				t.Fatalf("accepted %s as a local token host", name)
 			}
 		}
 
-		proxy := start(t, echo, network.AgyOAuthHost)
+		proxy := start(t, echo, egress.AgyOAuthHost)
 
 		for _, row := range []struct{ tunnel, sni string }{
-			{network.AgyOAuthHost, network.ModelName},
-			{network.ModelName, network.AgyOAuthHost},
+			{egress.AgyOAuthHost, egress.ModelName},
+			{egress.ModelName, egress.AgyOAuthHost},
 		} {
 			var config tls.Config
 
