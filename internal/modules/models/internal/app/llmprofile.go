@@ -33,6 +33,7 @@ type Store interface {
 // version, and never its value. A deleted secret still has a record.
 type SecretReader interface {
 	ReadSecret(ctx context.Context, id string) (secrets.Secret, error)
+	GetSecretsByIDs(ctx context.Context, ids []string) (map[string]secrets.Secret, error)
 }
 
 // Service manages LLM profiles. Only Get and Resolve read secret values.

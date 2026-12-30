@@ -41,6 +41,8 @@ const (
 type GatewayGrants interface {
 	// ReadSecret returns a secret's record, also a deleted one, and no value.
 	ReadSecret(ctx context.Context, id string) (Secret, error)
+	// GetSecretsByIDs returns the records, also deleted ones, for the IDs that exist.
+	GetSecretsByIDs(ctx context.Context, ids []string) (map[string]Secret, error)
 	// GrantForProfile grants the value of the secret that an LLM profile names.
 	GrantForProfile(ctx context.Context, secretID string) (Grant, error)
 	// Refresh renews the secret's sign-in if this version is still current and due.

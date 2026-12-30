@@ -98,6 +98,21 @@ func TestStatesOfSecrets(t *testing.T) {
 	}
 }
 
+func TestListReadsSecretsOnceForSeveralProfiles(t *testing.T) {
+	t.Parallel()
+
+	fix := newResolving(t)
+	mustCreate(t, fix.svc, "second", fix.second)
+	mustCreate(t, fix.svc, "third", fix.first)
+
+	before := fix.store.secretBatches
+	views, err := fix.svc.List(t.Context(), testProject, "")
+	if err != nil || len(views) != 3 || fix.store.secretBatches-before != 1 {
+		t.Fatalf("List() returned %d profiles, %v after %d secret batches; want 3 and one batch",
+			len(views), err, fix.store.secretBatches-before)
+	}
+}
+
 func TestStatesOfFailedLoads(t *testing.T) {
 	t.Parallel()
 

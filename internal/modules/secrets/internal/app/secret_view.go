@@ -30,3 +30,10 @@ func (s *Service) View(ctx context.Context, secretID string) (secrets.Secret, er
 func (s *Service) ReadSecret(ctx context.Context, secretID string) (secrets.Secret, error) {
 	return s.records.ReadSecret(ctx, secretID)
 }
+
+// GetSecretsByIDs returns records for the IDs that exist, including deleted records.
+func (s *Service) GetSecretsByIDs(
+	ctx context.Context, ids []string,
+) (map[string]secrets.Secret, error) {
+	return s.records.GetSecretsByIDs(ctx, ids)
+}

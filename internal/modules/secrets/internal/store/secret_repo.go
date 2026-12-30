@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	"go.tbhb.dev/afakt/internal/modules/secrets"
 	"go.tbhb.dev/afakt/internal/modules/secrets/internal/domain"
@@ -62,6 +63,57 @@ func (s Store) ReadSecret(ctx context.Context, identifier string) (secrets.Secre
 	const query = "SELECT " + recordColumns + " FROM secrets WHERE id=$1"
 
 	return s.scanSecret(querier.QueryRowContext(ctx, query, key))
+}
+
+// GetSecretsByIDs reads existing records, including deleted records, in one query.
+func (s Store) GetSecretsByIDs(
+	ctx context.Context, identifiers []string,
+) (map[string]secrets.Secret, error) {
+	records := make(map[string]secrets.Secret, len(identifiers))
+	if len(identifiers) == 0 {
+		return records, nil
+	}
+
+	values := make([]any, 0, len(identifiers))
+	placeholders := make([]string, 0, len(identifiers))
+	seen := make(map[string]struct{}, len(identifiers))
+	for _, identifier := range identifiers {
+		if _, ok := seen[identifier]; ok {
+			continue
+		}
+
+		key, err := s.db.ID("secret", identifier)
+		if err != nil {
+			return nil, err
+		}
+
+		seen[identifier] = struct{}{}
+		values = append(values, key)
+		placeholders = append(placeholders, fmt.Sprintf("$%d", len(values)))
+	}
+
+	querier, err := s.db.Querier(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("get secrets by IDs: %w", err)
+	}
+
+	query := "SELECT " + recordColumns + " FROM secrets WHERE id IN (" +
+		strings.Join(placeholders, ",") + ")"
+	rows, err := querier.QueryContext(ctx, query, values...)
+	if err != nil {
+		return nil, fmt.Errorf("get secrets by IDs: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	for rows.Next() {
+		record, err := s.scanSecret(rows)
+		if err != nil {
+			return nil, err
+		}
+		records[record.ID] = record
+	}
+
+	return records, errors.Join(rows.Err())
 }
 
 // ListSecrets returns the records that aren't deleted, sorted by the bytes of their names.

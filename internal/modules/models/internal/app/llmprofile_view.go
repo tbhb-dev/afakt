@@ -45,11 +45,26 @@ func (s *Service) List(
 		return nil, fmt.Errorf("list LLM profiles: %w", err)
 	}
 
+	ids := make([]string, 0, len(profiles))
+	for _, profile := range profiles {
+		ids = append(ids, profile.SecretID)
+	}
+
+	secretsByID, err := s.records.GetSecretsByIDs(ctx, ids)
+	if err != nil {
+		return nil, fmt.Errorf("list LLM profiles: read secrets: %w", err)
+	}
+
 	views := make([]models.View, 0, len(profiles))
 	for _, profile := range profiles {
-		record, err := s.record(ctx, profile)
-		if err != nil {
-			return nil, fmt.Errorf("list LLM profiles: %w", err)
+		secret, ok := secretsByID[profile.SecretID]
+		if !ok {
+			return nil, fmt.Errorf("list LLM profiles: read the profile's secret: %w", secrets.ErrNotFound)
+		}
+
+		record := models.Record{
+			Profile: profile, SecretName: secret.Name, SecretState: secret.State,
+			SecretVersion: secret.Version,
 		}
 
 		views = append(views, s.view(record))

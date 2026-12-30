@@ -20,6 +20,8 @@ type Records interface {
 	ListSecrets(ctx context.Context) ([]secrets.Secret, error)
 	// ReadSecret also returns deleted records.
 	ReadSecret(ctx context.Context, id string) (secrets.Secret, error)
+	// GetSecretsByIDs returns the records, also deleted ones, for IDs that exist.
+	GetSecretsByIDs(ctx context.Context, ids []string) (map[string]secrets.Secret, error)
 	// MoveSecretVersion replaces version from with a higher one. A reserved
 	// number that was never used leaves a gap. The new value is ready or unchecked.
 	MoveSecretVersion(ctx context.Context, id string, from uint64, value secrets.Value) error

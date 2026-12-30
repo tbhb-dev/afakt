@@ -117,6 +117,12 @@ func (p profileSecrets) ReadSecret(context.Context, string) (secrets.Secret, err
 	return record, nil
 }
 
+func (p profileSecrets) GetSecretsByIDs(
+	ctx context.Context, ids []string,
+) (map[string]secrets.Secret, error) {
+	return p.backing.GetSecretsByIDs(ctx, ids)
+}
+
 func (b *backing) ReadSecret(context.Context, string) (secrets.Secret, error) {
 	var record secrets.Secret
 
@@ -124,6 +130,22 @@ func (b *backing) ReadSecret(context.Context, string) (secrets.Secret, error) {
 	record.Version, record.State = 1+b.moved, b.atSecret
 
 	return record, b.secretErr
+}
+
+func (b *backing) GetSecretsByIDs(
+	ctx context.Context, ids []string,
+) (map[string]secrets.Secret, error) {
+	record, err := b.ReadSecret(ctx, secretID)
+	if err != nil {
+		return nil, err
+	}
+	found := make(map[string]secrets.Secret, len(ids))
+	for _, id := range ids {
+		if id == secretID {
+			found[id] = record
+		}
+	}
+	return found, nil
 }
 
 func (b *backing) AppendSecretAudit(context.Context, audit.Entry) error {

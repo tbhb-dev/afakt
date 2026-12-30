@@ -44,6 +44,23 @@ func (g GatewayGrants) ReadSecret(
 	return record, nil
 }
 
+// GetSecretsByIDs returns the records, also deleted ones, for the IDs that exist.
+func (g GatewayGrants) GetSecretsByIDs(
+	ctx context.Context, ids []string,
+) (map[string]secrets.Secret, error) {
+	started, err := g.module.started()
+	if err != nil {
+		return nil, err
+	}
+
+	records, err := started.service.GetSecretsByIDs(ctx, ids)
+	if err != nil {
+		return nil, fmt.Errorf("read secrets: %w", err)
+	}
+
+	return records, nil
+}
+
 // GrantForProfile grants the value of the secret that an LLM profile names.
 func (g GatewayGrants) GrantForProfile(
 	ctx context.Context, secretID string,

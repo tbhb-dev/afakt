@@ -31,7 +31,8 @@ type memoryStore struct {
 	listErr  error
 	writeErr error
 
-	secretErr error // What a grant's read of a secret's record says.
+	secretErr     error // What a grant's read of a secret's record says.
+	secretBatches int
 }
 
 // grantRecords are the secret records as the secrets service reads them for a grant.
@@ -43,6 +44,19 @@ func (g grantRecords) ReadSecret(ctx context.Context, secretID string) (secrets.
 	}
 
 	return g.memoryStore.ReadSecret(ctx, secretID)
+}
+
+func (g grantRecords) GetSecretsByIDs(
+	_ context.Context, ids []string,
+) (map[string]secrets.Secret, error) {
+	g.secretBatches++
+	found := make(map[string]secrets.Secret, len(ids))
+	for _, id := range ids {
+		if record, ok := g.secrets[id]; ok {
+			found[id] = record
+		}
+	}
+	return found, g.secretErr
 }
 
 func newFixture(t *testing.T) (*memoryStore, *Service, string, string) {
@@ -62,6 +76,19 @@ func (m *memoryStore) ReadSecret(_ context.Context, secretID string) (secrets.Se
 	}
 
 	return secrets.Secret{}, secrets.ErrNotFound
+}
+
+func (m *memoryStore) GetSecretsByIDs(
+	_ context.Context, ids []string,
+) (map[string]secrets.Secret, error) {
+	m.secretBatches++
+	found := make(map[string]secrets.Secret, len(ids))
+	for _, id := range ids {
+		if record, ok := m.secrets[id]; ok {
+			found[id] = record
+		}
+	}
+	return found, m.secretErr
 }
 
 func (m *memoryStore) InsertLLMProfile(_ context.Context, profile models.Profile) error {

@@ -52,6 +52,18 @@ func (f secretFake) ReadSecret(context.Context, string) (secrets.Secret, error) 
 	return f.record, nil
 }
 
+func (f secretFake) GetSecretsByIDs(
+	_ context.Context, ids []string,
+) (map[string]secrets.Secret, error) {
+	found := make(map[string]secrets.Secret, len(ids))
+	for _, id := range ids {
+		if id == f.record.ID {
+			found[id] = f.record
+		}
+	}
+	return found, nil
+}
+
 func (f secretFake) GrantForProfile(context.Context, string) (secrets.Grant, error) {
 	return secrets.NewGrant("grant", f.record.ID, f.record.Version, []byte(f.value)), nil
 }
