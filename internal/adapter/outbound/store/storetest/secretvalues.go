@@ -5,6 +5,7 @@ package storetest
 
 import (
 	"bytes"
+	"context"
 	"database/sql"
 	"encoding/base64"
 	"errors"
@@ -34,6 +35,46 @@ func madeUpKey(t *testing.T, fill string) encrypted.Key {
 	return key
 }
 
+// limitedRows fails the test for a call of the database that has no time limit.
+type limitedRows struct {
+	encrypted.Rows
+
+	t *testing.T
+}
+
+func (r limitedRows) limited(ctx context.Context) context.Context {
+	_, limited := ctx.Deadline()
+	if !limited {
+		r.t.Error("a call of the database has no time limit")
+	}
+
+	return ctx
+}
+
+func (r limitedRows) InsertSecretValue(
+	ctx context.Context, itemKey, keyID string, sealed []byte,
+) error {
+	return r.Rows.InsertSecretValue(r.limited(ctx), itemKey, keyID, sealed)
+}
+
+func (r limitedRows) ReadSecretValue(
+	ctx context.Context, itemKey string,
+) (string, []byte, error) {
+	return r.Rows.ReadSecretValue(r.limited(ctx), itemKey)
+}
+
+func (r limitedRows) DeleteSecretValue(ctx context.Context, itemKey string) error {
+	return r.Rows.DeleteSecretValue(r.limited(ctx), itemKey)
+}
+
+func (r limitedRows) SecretValueIDs(ctx context.Context) ([]string, error) {
+	return r.Rows.SecretValueIDs(r.limited(ctx))
+}
+
+func (r limitedRows) Connected(ctx context.Context) bool {
+	return r.Rows.Connected(r.limited(ctx))
+}
+
 // sealedRows are three items with one made-up value: two of the store's key, and one of
 // another key.
 type sealedRows struct {
@@ -48,7 +89,7 @@ type sealedRows struct {
 func SecretValues(t *testing.T, rows encrypted.Rows, database *sql.DB) {
 	t.Helper()
 
-	store := encrypted.New(rows, madeUpKey(t, "a"))
+	store := encrypted.New(limitedRows{Rows: rows, t: t}, madeUpKey(t, "a"))
 
 	secretstoretest.Run(t, func(*testing.T) secretstoretest.Fixture {
 		// The store has no locked state.
