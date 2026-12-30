@@ -74,7 +74,7 @@ var (
 	// exempt folders hold code that never runs on a host system.
 	exempt = regexp.MustCompile(`^(internal/guest|images|third_party|test/systems|` +
 		`cmd/afakt-guest-init|cmd/afakt-launch|cmd/afakt-entrypoint|` +
-		`cmd/afakt-(guest|guest-init|launch)-next|` +
+		`cmd/afakt-(guest|guest-init)-next|` +
 		`internal/modules/[^/]+/(internal/(guest|entrypoint)|` +
 		`afaktguest|afaktguestinit|afaktentrypoint))(/|$)`)
 
