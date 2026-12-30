@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: Attribute
+title: Reason
+x-afakt-id: 01mb286yb1f44swhk30j5fte1z
+x-afakt-attribute-status: draft
+x-afakt-relations:
+  part-of: [../objects/agent-launch.yaml]
+x-afakt-attribute:
+  kind: core
+  from: >-
+    Planned as `reason` of `GET /api/v1/agent-launches`, see the
+    [design](../content/docs/knowledge/engineering/architecture/agents/spec/states.md#the-list-of-launches). `main`
+    doesn't have it yet

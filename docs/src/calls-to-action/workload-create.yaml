@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: Call to Action
+title: Create
+x-afakt-id: 01mb286rqfenvrd71ycadvfbky
+x-afakt-call-to-action-status: draft
+x-afakt-relations:
+  part-of: [../objects/workload.yaml]
+x-afakt-call-to-action:
+  who: anyone
+  says: Creates a workload and starts it.
+  command: afakt workload create
