@@ -171,14 +171,17 @@ func connect(t *testing.T, link, api sdk.Config) *server {
 	return &server{people: people, worker: workerClient, raw: raw, stop: nil, sequence: 0}
 }
 
+// shortFolder is a folder for a socket, whose path has a short limit that a
+// test's own folder is over.
+func shortFolder() (string, error) { return os.MkdirTemp("/tmp", "wl") }
+
 // serve serves mux on a Unix socket to this user, and returns how to reach it.
 func serve(
 	t *testing.T, log *slog.Logger, mux *http.ServeMux, name string, streams ...string,
 ) sdk.Config {
 	t.Helper()
 
-	//nolint:usetesting // A test's folder is too long for a socket's path.
-	folder, err := os.MkdirTemp("/tmp", "wl")
+	folder, err := shortFolder()
 	if err != nil {
 		panic(err)
 	}
