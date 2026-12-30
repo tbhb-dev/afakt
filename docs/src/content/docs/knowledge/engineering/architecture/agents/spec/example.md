@@ -78,7 +78,7 @@ The input is one line: `{"event":"user","message":{"content":"Find out why …"}
 
 ## A spec with restrictions
 
-A review gets this `harnessSettings` and `prompt` in place of those above. `workload.repository` has the new commit, and the prompt has the change, because [the workspace has no history](fields.md#fields-of-the-agent-spec).
+A review gets this `harnessSettings` and `prompt` in place of those above. `workload.repository` has the new commit, and the prompt has the change, because [this spec doesn't allow a command that shows it](fields.md#fields-of-the-agent-spec).
 
 ```json
 {

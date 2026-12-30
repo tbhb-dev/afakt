@@ -65,13 +65,28 @@ func secretRoutes(mux *http.ServeMux, log *slog.Logger, uid int) func(string, se
 			if err != nil {
 				writer.Header().Set("Content-Type", "application/problem+json")
 
-				status, body = secretProblem(request.Context(), log, err)
+				status, body = problemBody(request.Context(), log, err)
 			}
 
 			writer.WriteHeader(status)
 			// The caller has gone if this fails.
 			_ = json.NewEncoder(writer).Encode(body) //nolint:errchkjson // Only the API's types.
 		})
+	}
+}
+
+// problemBody is secretProblem, with what a problem of its own adds to it.
+func problemBody(ctx context.Context, log *slog.Logger, err error) (int, any) {
+	status, problem := secretProblem(ctx, log, err)
+
+	held, has := errors.AsType[*worker.HasWorkloadsError](err)
+	if !has {
+		return status, problem
+	}
+
+	return status, serverv1.WorkerHasWorkloads{
+		Title: problem.Title, Status: problem.Status, Code: problem.Code,
+		Detail: problem.Detail, TraceID: problem.TraceID, Workloads: heldBody(held.Held),
 	}
 }
 
@@ -144,6 +159,8 @@ var secretProblems = []struct {
 	{worker.ErrNotFound, http.StatusNotFound, "worker-not-found", "no such worker"},
 	{worker.ErrStale, http.StatusPreconditionFailed, "revision-mismatch", "the worker " +
 		"changed or was replaced, so read it again"},
+	{worker.ErrHasWorkloads, http.StatusConflict, "worker-has-workloads", "the server " +
+		"still has workloads on this worker, so it removed nothing"},
 	{errNoWorkerTag, http.StatusPreconditionRequired, "precondition-required", "If-Match " +
 		"needs the ETag from a read of the worker"},
 	{worker.ErrInvalidLabel, http.StatusBadRequest, badRequest, "a label has a key such as " +

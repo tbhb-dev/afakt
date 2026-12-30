@@ -26,6 +26,17 @@ generated:
 | [Display level](../../design/foundations/display-levels.mdx) | 2: compare the profiles, and see which one needs work |
 | Alarms | None until afakt has alarms. Until then, the boxes on top are the only warning |
 
+## What to notice
+
+| What the person notices | What it means | What comes next | What they do |
+| --- | --- | --- | --- |
+| No profile has a box | afakt knows of no profile that needs a person | Nothing | Leave them alone |
+| A box says that a secret doesn't work | Agents can't use that profile | [Its agents stop](../../../../../alarms/account-needs-sign-in.yaml), and new ones can't start | Copy the command, or follow the help in the box |
+| The server didn't send its profiles | Nothing about the profiles | Unknown | Go to the [server](server.md) |
+| The answer is old | Nothing about now | Unknown | Refresh |
+
+The list doesn't load secrets. That hides a [closed keychain](../../../../../alarms/keychain-closed.yaml): a profile whose secret the server hasn't loaded yet still says "Not loaded yet."
+
 ## Objects
 
 | Object | On this screen |
@@ -86,6 +97,10 @@ A profile needs a person when its state says so in the catalog, or when it has a
 - **After each restart of the server, every working profile is `not-loaded`.** That's normal. The row looks as quiet as a ready one, because the person doesn't have to do anything.
 - **The list doesn't load secrets,** so it never has the state `unavailable` or a reason about the server's store. Only the route for one profile sends those, and the screen doesn't use it. If the server can't read a secret that it hasn't loaded yet, the row still says "Not loaded yet."
 - **A value that isn't in the catalog** shows up as the server wrote it, and its profile counts as one that needs a person.
+
+## How old the answer may be
+
+A request goes out when the screen opens, on Refresh, and when the window gets the focus again. There's no timer. In a window that nobody touches, the rows show what was true at the time of the answer.
 
 ## States of the screen
 
