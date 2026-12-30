@@ -43,6 +43,7 @@ go_test(
         "image_private_test.go",
         "output_missing_test.go",
         "worker_labels_test.go",
+        "worker_test.go",
         "workload_command_test.go",
         "workload_local_test.go",
         "workload_refusal_test.go",
