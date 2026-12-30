@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package workload
+package app
 
 import (
+	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
+
 	"context"
 	"errors"
 	"log/slog"
@@ -11,8 +14,6 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
-
-	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
 // recheck is how long a gate waits before it looks at a held lock again.
@@ -22,16 +23,16 @@ const recheck = 2 * time.Second
 type Slot interface {
 	// Held tries each lock once, without waiting, and lets go of it at once. An error
 	// means that it couldn't look for the locks.
-	Held(ctx context.Context) (workload.Locks, error)
+	Held(ctx context.Context) (workloads.Locks, error)
 }
 
 // Slots is the slot of a worker whose room more than one kind of workload takes.
 type Slots []Slot
 
 // Held returns what each kind holds, and why one of them couldn't be looked at.
-func (s Slots) Held(ctx context.Context) (workload.Locks, error) {
+func (s Slots) Held(ctx context.Context) (workloads.Locks, error) {
 	var (
-		all    workload.Locks
+		all    workloads.Locks
 		unread []error
 	)
 
@@ -76,7 +77,7 @@ func NewGate(slot Slot, platform string, log *slog.Logger) *Gate {
 // Open refuses a platform whose workers take no launches, before it looks at any lock.
 // Otherwise it looks at the locks once, without waiting.
 func (g *Gate) Open(ctx context.Context) error {
-	err := workload.CheckWorkerPlatform(g.platform)
+	err := domain.CheckWorkerPlatform(g.platform)
 	if err != nil {
 		return errors.Join(err)
 	}
@@ -156,7 +157,7 @@ func (g *Gate) free(ctx context.Context) bool {
 
 // note logs what a look found when it differs from the last one, and reports whether
 // the locks are free.
-func (g *Gate) note(ctx context.Context, locks workload.Locks, err error) bool {
+func (g *Gate) note(ctx context.Context, locks workloads.Locks, err error) bool {
 	ids, failed := strings.Join(locks.Held, " "), errors.Join(locks.Unread, err)
 	said := ids
 

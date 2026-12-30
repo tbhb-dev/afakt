@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package workerreport
+package app
 
 import (
+	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
+
 	"context"
 	"errors"
 	"fmt"
@@ -17,8 +20,6 @@ import (
 	"time"
 
 	"pgregory.net/rapid"
-
-	"go.tbhb.dev/afakt/internal/domain/worker"
 )
 
 var errAway = errors.New("the server is away")
@@ -34,7 +35,7 @@ const (
 
 // row is one claimed start on the stand-in server.
 type row struct {
-	outcome, ended *worker.Result
+	outcome, ended *workloads.Result
 	marker         bool
 	messages       []string
 }
@@ -45,7 +46,7 @@ type row struct {
 type standInServer struct {
 	mu     sync.Mutex
 	rows   map[string]*row
-	run    int
+	run    int64
 	away   bool
 	lose   int // How many answers get lost.
 	broken []string
@@ -53,7 +54,7 @@ type standInServer struct {
 	hold func(ctx context.Context, startID string) error
 }
 
-func newStandIn(starts ...worker.Folder) *standInServer {
+func newStandIn(starts ...workloads.Folder) *standInServer {
 	server := &standInServer{
 		mu: sync.Mutex{}, rows: map[string]*row{}, run: 0, away: false, lose: 0, broken: nil,
 		hold: nil,
@@ -65,11 +66,11 @@ func newStandIn(starts ...worker.Folder) *standInServer {
 	return server
 }
 
-func (s *standInServer) Report(_ context.Context, report worker.Report) (worker.Answer, error) {
+func (s *standInServer) Report(_ context.Context, report workloads.Report) (workloads.Answer, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	var answer worker.Answer
+	var answer workloads.Answer
 
 	if s.away {
 		return answer, errAway
@@ -79,7 +80,7 @@ func (s *standInServer) Report(_ context.Context, report worker.Report) (worker.
 	answer.Control = 1
 
 	for id, start := range s.rows {
-		listed := slices.ContainsFunc(report.Starts, func(entry worker.StartReport) bool {
+		listed := slices.ContainsFunc(report.Starts, func(entry workloads.StartReport) bool {
 			return entry.ID == id
 		})
 		if report.Complete && !listed && start.ended == nil {
@@ -90,7 +91,7 @@ func (s *standInServer) Report(_ context.Context, report worker.Report) (worker.
 	return answer, nil
 }
 
-func (s *standInServer) Outcome(ctx context.Context, report worker.OutcomeReport) error {
+func (s *standInServer) Outcome(ctx context.Context, report workloads.OutcomeReport) error {
 	return s.take(ctx, report.Claim, func(start *row) {
 		start.messages = append(start.messages, "outcome")
 		s.same(report.StartID, start.outcome, report.Result)
@@ -101,7 +102,7 @@ func (s *standInServer) Outcome(ctx context.Context, report worker.OutcomeReport
 	})
 }
 
-func (s *standInServer) End(ctx context.Context, report worker.EndReport) error {
+func (s *standInServer) End(ctx context.Context, report workloads.EndReport) error {
 	return s.take(ctx, report.Claim, func(start *row) {
 		start.messages = append(start.messages, sentEnd)
 		s.same(report.StartID, start.outcome, report.Result)
@@ -137,7 +138,7 @@ func (s *standInServer) look() row {
 
 // take applies one message about a start, and may lose the answer.
 func (s *standInServer) take(
-	ctx context.Context, claim worker.Claim, apply func(*row),
+	ctx context.Context, claim workloads.Claim, apply func(*row),
 ) error {
 	s.mu.Lock()
 	hold := s.hold
@@ -159,9 +160,9 @@ func (s *standInServer) take(
 	case s.away:
 		return errAway
 	case start == nil:
-		return worker.RefusalError{Answer: "not-found"}
-	case claim.Run != uint64(max(s.run, 0)) || claim.Reservation != 1:
-		return worker.RefusalError{Answer: "end-not-accepted"}
+		return workloads.RefusalError{Answer: "not-found"}
+	case claim.Run != s.run || claim.Reservation != 1:
+		return workloads.RefusalError{Answer: "end-not-accepted"}
 	}
 
 	apply(start)
@@ -176,14 +177,14 @@ func (s *standInServer) take(
 }
 
 // same notes a message that doesn't say what an earlier one did.
-func (s *standInServer) same(id string, first *worker.Result, next worker.Result) {
+func (s *standInServer) same(id string, first *workloads.Result, next workloads.Result) {
 	if first != nil && !reflect.DeepEqual(*first, next) {
 		s.broken = append(s.broken, fmt.Sprintf("%s: %+v, and then %+v", id, *first, next))
 	}
 }
 
 // disksOf has the folders of these starts.
-func disksOf(starts ...worker.Folder) *disks {
+func disksOf(starts ...workloads.Folder) *disks {
 	made := new(disks)
 	made.starts = starts
 
@@ -191,7 +192,7 @@ func disksOf(starts ...worker.Folder) *disks {
 }
 
 // running is a start whose supervisor runs its command.
-func running(number int) worker.Folder {
+func running(number int) workloads.Folder {
 	start := folder(number)
 	start.Held, start.Marker, start.StartedAt = true, true, time.Unix(int64(number), 0).UTC()
 
@@ -199,11 +200,11 @@ func running(number int) worker.Folder {
 }
 
 // change alters the folder of one start.
-func (d *disks) change(number int, alter func(*worker.Folder)) {
+func (d *disks) change(number int, alter func(*workloads.Folder)) {
 	d.set(func() { alter(&d.starts[number]) })
 }
 
-func (d *disks) look(number int) worker.Folder {
+func (d *disks) look(number int) workloads.Folder {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 
@@ -211,14 +212,14 @@ func (d *disks) look(number int) worker.Folder {
 }
 
 // exits has the command of a running start end with code.
-func exits(code int) func(*worker.Folder) {
-	return func(start *worker.Folder) {
+func exits(code int) func(*workloads.Folder) {
+	return func(start *workloads.Folder) {
 		start.ExitCode, start.FinishedAt = &code, start.StartedAt.Add(time.Minute)
 	}
 }
 
 // ends has the supervisor of a start end, with its virtual machine.
-func ends(start *worker.Folder) { start.Held, start.Gone = false, true }
+func ends(start *workloads.Folder) { start.Held, start.Gone = false, true }
 
 // worker is a run of the worker's program, which a test can end.
 type runningWorker struct {
@@ -229,7 +230,7 @@ type runningWorker struct {
 
 // startWorker runs a worker with these folders that reports to server, as the
 // given run of its program.
-func startWorker(t *testing.T, run int, folders Folders, server *standInServer) runningWorker {
+func startWorker(t *testing.T, run int64, folders Folders, server *standInServer) runningWorker {
 	t.Helper()
 
 	ctx, cancel := context.WithCancel(t.Context())
@@ -237,6 +238,7 @@ func startWorker(t *testing.T, run int, folders Folders, server *standInServer) 
 
 	reporter := serving().reporter()
 	reporter.Platform, reporter.Folders = onLinux, folders
+	reporter.Hypervisor = hypervisorOf(onLinux)
 	reporter.Sender, reporter.Ends = server, server
 	reporter.Open = func(context.Context) (*Identity, error) {
 		return &Identity{
@@ -300,7 +302,7 @@ func TestOutcomeBeforeProof(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		folders := disksOf(running(0))
 		stuck := true
-		folders.clean = func(context.Context, worker.Folder) error {
+		folders.clean = func(context.Context, workloads.Folder) error {
 			var held bool
 
 			folders.set(func() { held = stuck })
@@ -317,7 +319,7 @@ func TestOutcomeBeforeProof(t *testing.T) {
 		run := startWorker(t, 1, folders, server)
 
 		folders.change(0, exits(0))
-		folders.change(0, func(start *worker.Folder) { start.Held = false })
+		folders.change(0, func(start *workloads.Folder) { start.Held = false })
 		time.Sleep(time.Hour)
 
 		early := server.look().messages
@@ -470,7 +472,7 @@ func TestAnswerNotWritten(t *testing.T) {
 
 					return nil
 				}
-				folders.answer = func(worker.Folder, string) error { return errUnreadable }
+				folders.answer = func(workloads.Folder, string) error { return errUnreadable }
 				run := startWorker(t, 1, folders, server)
 
 				time.Sleep(time.Minute)
@@ -523,7 +525,7 @@ type world struct {
 	folders       *disks
 	server        *standInServer
 	stuck, broken bool
-	runs          int
+	runs          int64
 	worker        runningWorker
 }
 
@@ -538,7 +540,7 @@ func newWorld(t *testing.T) *world {
 	}
 
 	made.server = newStandIn(made.folders.starts...)
-	made.folders.clean = func(_ context.Context, start worker.Folder) error {
+	made.folders.clean = func(_ context.Context, start workloads.Folder) error {
 		var stuck bool
 
 		made.folders.set(func() { stuck = made.stuck })
@@ -555,7 +557,7 @@ func newWorld(t *testing.T) *world {
 
 		return nil
 	}
-	made.folders.answer = func(worker.Folder, string) error {
+	made.folders.answer = func(workloads.Folder, string) error {
 		if made.broken {
 			return errUnreadable
 		}
@@ -585,7 +587,7 @@ func (w *world) happen(t *testing.T, what event) {
 	case "exit":
 		w.exit(what.start)
 	case "kill": // The supervisor dies, and leaves its boot files.
-		w.folders.change(what.start, func(start *worker.Folder) { start.Held = false })
+		w.folders.change(what.start, func(start *workloads.Folder) { start.Held = false })
 	case sentEnd: // The supervisor ends, and nothing of it stays.
 		w.folders.change(what.start, ends)
 	case goesAway, "back":
@@ -627,7 +629,7 @@ func (w *world) heal() {
 	w.server.set(func() { w.server.away, w.server.lose = false, 0 })
 
 	for number := range startCount {
-		w.folders.change(number, func(start *worker.Folder) { start.Held = false })
+		w.folders.change(number, func(start *workloads.Folder) { start.Held = false })
 	}
 
 	time.Sleep(5 * time.Minute)
@@ -663,7 +665,7 @@ func TestEveryEndArrives(t *testing.T) {
 			start := made.folders.look(number)
 
 			claimed := made.server.rows[start.StartID]
-			if claimed.ended == nil || start.Answer != worker.EndedAnswer || start.Listed() {
+			if claimed.ended == nil || start.Answer != domain.EndedAnswer || start.Listed() {
 				run.Fatalf("%s didn't end: %+v, %+v", start.StartID, claimed, start)
 			}
 		}

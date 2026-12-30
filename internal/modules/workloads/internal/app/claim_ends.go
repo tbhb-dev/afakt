@@ -1,25 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package workerreport
+package app
 
 // The worker tells the server how each start from it ran, from the folders of the
 // workloads, and needs no workflow for that.
 
 import (
+	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
+
 	"context"
 	"errors"
 	"log/slog"
 	"time"
-
-	"go.tbhb.dev/afakt/internal/domain/worker"
 )
 
-// Ends tells the server how claimed starts ran. A [worker.RefusalError] is its last
+// Ends tells the server how claimed starts ran. A [workloads.RefusalError] is its last
 // word about a start, and after any other error the message goes again.
 type Ends interface {
-	Outcome(ctx context.Context, report worker.OutcomeReport) error
-	End(ctx context.Context, report worker.EndReport) error
+	Outcome(ctx context.Context, report workloads.OutcomeReport) error
+	End(ctx context.Context, report workloads.EndReport) error
 }
 
 // delivery does the work that the folders of the starts call for.
@@ -36,7 +37,7 @@ type delivery struct {
 // the server only while claim says who the worker is to the server: nil until the
 // server has taken a report.
 func (r Reporter) deliver(
-	ctx context.Context, log *slog.Logger, reported <-chan struct{}, claim func() *worker.Claim,
+	ctx context.Context, log *slog.Logger, reported <-chan struct{}, claim func() *workloads.Claim,
 ) {
 	select {
 	case <-reported:
@@ -68,7 +69,7 @@ func (r Reporter) deliver(
 }
 
 // clean has a dead start's virtual machine proven gone.
-func (d *delivery) clean(ctx context.Context, start worker.Folder) {
+func (d *delivery) clean(ctx context.Context, start workloads.Folder) {
 	if start.Held || start.Gone {
 		return
 	}
@@ -84,7 +85,7 @@ func (d *delivery) clean(ctx context.Context, start worker.Folder) {
 // send sends what's due for a start: its end once the virtual machine is gone,
 // and before that its outcome, once. Each message has a turn of its own, so
 // that none waits behind one that the server doesn't answer.
-func (d *delivery) send(ctx context.Context, sender worker.Claim, start worker.Folder) {
+func (d *delivery) send(ctx context.Context, sender workloads.Claim, start workloads.Folder) {
 	result, decided := start.Result()
 	if !decided || !start.Gone && d.told.has(start.Dir) {
 		return
@@ -98,7 +99,7 @@ func (d *delivery) send(ctx context.Context, sender worker.Claim, start worker.F
 
 	if !start.Gone {
 		d.work.start(ctx, "outcome "+start.Dir, func() error {
-			err := d.Ends.Outcome(ctx, worker.OutcomeReport{Claim: sender, Result: result})
+			err := d.Ends.Outcome(ctx, workloads.OutcomeReport{Claim: sender, Result: result})
 			if err == nil {
 				d.told.add(start.Dir)
 
@@ -112,7 +113,7 @@ func (d *delivery) send(ctx context.Context, sender worker.Claim, start worker.F
 	}
 
 	d.work.start(ctx, "end "+start.Dir, func() error {
-		end := worker.EndReport{Claim: sender, Result: result, CreationMarker: start.Marker}
+		end := workloads.EndReport{Claim: sender, Result: result, CreationMarker: start.Marker}
 
 		err := d.Ends.End(ctx, end)
 		if err != nil {
@@ -120,7 +121,7 @@ func (d *delivery) send(ctx context.Context, sender worker.Claim, start worker.F
 		}
 
 		// Without this record, the same end goes again.
-		err = d.Folders.Answered(ctx, start, worker.EndedAnswer)
+		err = d.Folders.Answered(ctx, start, domain.EndedAnswer)
 		if err == nil {
 			d.log.InfoContext(ctx, "the server took the end of a start", "start", start.StartID)
 		}
@@ -131,8 +132,8 @@ func (d *delivery) send(ctx context.Context, sender worker.Claim, start worker.F
 
 // refused records a refusal, after which nothing about the start goes to the
 // server anymore. It returns any other error.
-func (d *delivery) refused(ctx context.Context, start worker.Folder, err error) error {
-	refusal, final := errors.AsType[worker.RefusalError](err)
+func (d *delivery) refused(ctx context.Context, start workloads.Folder, err error) error {
+	refusal, final := errors.AsType[workloads.RefusalError](err)
 	if !final {
 		return err
 	}

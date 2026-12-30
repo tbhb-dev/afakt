@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package workload
+package app
 
 import (
+	"go.tbhb.dev/afakt/internal/modules/workloads"
+
 	"context"
 	"errors"
 	"io"
@@ -11,8 +13,6 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
-
-	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
 // slowKill is a shell that answers a kill after a time.
@@ -22,7 +22,7 @@ type slowKill struct {
 	delay time.Duration
 }
 
-func (p slowKill) Signal(workload.Signal) error {
+func (p slowKill) Signal(workloads.Signal) error {
 	time.Sleep(p.delay)
 
 	return nil
@@ -61,8 +61,8 @@ type idle struct {
 	restored []error // What each Restore finds in its context.
 }
 
-func (*idle) Size(context.Context, io.Reader) (workload.TerminalSize, error) {
-	return workload.TerminalSize{Rows: 1, Columns: 1}, nil
+func (*idle) Size(context.Context, io.Reader) (workloads.TerminalSize, error) {
+	return workloads.TerminalSize{Rows: 1, Columns: 1}, nil
 }
 
 //nolint:ireturn // Terminal.Raw returns the console.
@@ -142,16 +142,16 @@ type deafShell struct {
 	typed    chan<- struct{}
 }
 
-func (deafShell) Stdin() io.WriteCloser              { return shut{} }
-func (deafShell) Signal(workload.Signal) error       { return io.ErrClosedPipe }
-func (deafShell) Resize(workload.TerminalSize) error { return nil }
+func (deafShell) Stdin() io.WriteCloser               { return shut{} }
+func (deafShell) Signal(workloads.Signal) error       { return io.ErrClosedPipe }
+func (deafShell) Resize(workloads.TerminalSize) error { return nil }
 
-func (d deafShell) Wait() (workload.Exit, error) {
+func (d deafShell) Wait() (workloads.Exit, error) {
 	d.typed <- struct{}{}
 
 	<-d.canceled
 
-	return workload.Exit{Code: 3}, nil
+	return workloads.Exit{Code: 3}, nil
 }
 
 // A write that fails because the shell has just ended doesn't hide the shell's status.
@@ -161,7 +161,7 @@ func TestShellKeepsStatusAfterInputError(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		terminal := &lateKeys{restored: nil, typed: make(chan struct{}, 1)}
 		guest := copyTestGuest{Guest: nil, start: func(
-			ctx context.Context, _ workload.Command, _, _ io.Writer,
+			ctx context.Context, _ workloads.Command, _, _ io.Writer,
 		) (Process, error) {
 			return deafShell{Process: nil, canceled: ctx.Done(), typed: terminal.typed}, nil
 		}}
@@ -174,7 +174,7 @@ func TestShellKeepsStatusAfterInputError(t *testing.T) {
 		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 		defer cancel()
 
-		code, err := Shell(ctx, local, terminal, "", "xterm",
+		code, err := Shell(ctx, local, faultNames{}, terminal, "", "xterm",
 			os.Stdin, io.Discard, io.Discard, nil)
 		if code != 3 || err != nil || ctx.Err() != nil || len(terminal.restored) != 1 {
 			t.Errorf("status %d, error %v, context %v, restored %d times",

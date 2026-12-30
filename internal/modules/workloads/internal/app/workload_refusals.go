@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package supervisor
+package app
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"log/slog"
 	"sync"
-
-	"go.tbhb.dev/afakt/internal/domain/network"
 )
 
 // maxRefused is the most different targets that the log lists for one rule.
@@ -48,15 +47,12 @@ func newRefusals(log *slog.Logger) *refusals {
 // returns whether it handled err. It holds mutex while logging so that a
 // concurrent caller can't return before the first line or the full line is out.
 func (r *refusals) record(ctx context.Context, name string, port uint16, err error) bool {
-	if !errors.Is(err, network.ErrDenied) {
+	denied, ok := errors.AsType[Denial](err)
+	if !ok {
 		return false
 	}
 
-	rule := internalRule
-
-	if denied, ok := errors.AsType[*network.DeniedError](err); ok {
-		rule = denied.Kind
-	}
+	rule := cmp.Or(denied.DeniedRule(), internalRule)
 
 	target := refusedTarget{name: name, port: port}
 

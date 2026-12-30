@@ -1,0 +1,137 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package app
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
+)
+
+// Remove removes the worker that ref names, if it still has this ID and revision, and
+// ends its open report. It fails with workloads.ErrStale if it changed or ref now means
+// another worker, and with workloads.ErrWorkerNotFound if ref means none. While the
+// worker has workloads, it needs force, which marks them as lost.
+func (d *Directory) Remove(
+	ctx context.Context, ref, identifier string, revision uint64, force bool,
+) (workloads.Removal, error) {
+	var lost workloads.Held
+
+	current, err := d.seen(ctx, ref, identifier, revision)
+	if err == nil {
+		lost, err = d.remove(ctx, identifier, revision, force)
+		err = d.orGone(ctx, identifier, err)
+	}
+
+	if err != nil {
+		return workloads.Removal{}, fmt.Errorf("remove worker: %w", err)
+	}
+
+	d.reports.remove(identifier) // After the row, so that a later report finds it removed.
+
+	return workloads.Removal{ID: identifier, Name: current.Name, Lost: lost}, nil
+}
+
+// remove keeps the row of a worker and frees its name, in one transaction. While
+// the server has workloads on it, it fails with a [workloads.HasWorkloadsError],
+// unless force marks each of them as lost, which it returns. It also ends each
+// start that waits for this worker without a claim. No file is deleted.
+func (d *Directory) remove(
+	ctx context.Context, workerID string, revision uint64, force bool,
+) (workloads.Held, error) {
+	var lost workloads.Held
+
+	err := d.registry.InTx(ctx, func(ctx context.Context) error {
+		err := d.registry.LockWorkerRevision(ctx, workerID, revision)
+		if err != nil {
+			return errors.Join(err)
+		}
+
+		lost, err = d.registry.HeldWorkloads(ctx, workerID)
+		if err != nil {
+			return errors.Join(err)
+		}
+
+		if lost.Total > 0 && !force {
+			return &workloads.HasWorkloadsError{Held: lost}
+		}
+
+		err = d.endOn(ctx, workerID)
+		if err != nil {
+			return err
+		}
+
+		return errors.Join(d.registry.MarkWorkerRemoved(ctx, workerID, time.Now()))
+	})
+	if err != nil {
+		return workloads.Held{}, errors.Join(err)
+	}
+
+	return lost, nil
+}
+
+// endOn ends what the worker still has, once the removal holds its row. It locks
+// the workloads in the order of their IDs. The caller has refused the removal if
+// there's a workload to lose and no force.
+func (d *Directory) endOn(ctx context.Context, workerID string) error {
+	ids, err := d.registry.TouchedWorkloads(ctx, workerID)
+	if err != nil {
+		return errors.Join(err)
+	}
+
+	for _, id := range ids {
+		record, err := d.registry.LockWorkload(ctx, id)
+		if err == nil {
+			err = d.endStarts(ctx, workerID, record)
+		}
+
+		if err != nil {
+			return errors.Join(err)
+		}
+	}
+
+	return nil
+}
+
+// endStarts ends the open start of a locked workload, and marks the workload as
+// lost if the worker has it.
+func (d *Directory) endStarts(
+	ctx context.Context, workerID string, record workloads.WorkloadRecord,
+) error {
+	start, open, err := d.registry.LockOpenStart(ctx, record.ID)
+	if err != nil {
+		return errors.Join(err)
+	}
+
+	var seen *domain.StartRecord
+	if open {
+		seen = &start
+	}
+
+	goes := domain.HeldOn(record, seen, workerID)
+
+	if open {
+		ending, ends := domain.RemovalEnding(start, workerID, goes)
+		if ends {
+			ended, _ := domain.End(start, ending, time.Now())
+
+			err = d.registry.SaveStart(ctx, ended)
+			if err != nil {
+				return errors.Join(err)
+			}
+		}
+	}
+
+	if !goes {
+		return nil
+	}
+
+	record.State, record.Reason, record.EndedAt = workloads.WorkloadLost, domain.Unconfirmed, time.Now()
+
+	return errors.Join(d.registry.SaveWorkload(ctx, record))
+}

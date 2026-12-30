@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package workload
+package app
 
 import (
-	"testing"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
 
-	"go.tbhb.dev/afakt/internal/domain/workload"
-	"go.tbhb.dev/afakt/internal/support/faults"
+	"errors"
+	"testing"
 )
 
 func TestCheckSpace(t *testing.T) {
@@ -21,13 +21,13 @@ func TestCheckSpace(t *testing.T) {
 		free uint64
 		want string
 	}{
-		{workload.MinFreeSpace, ""},
-		{workload.MinFreeSpace - 1, "9.9"},
+		{domain.MinFreeSpace, ""},
+		{domain.MinFreeSpace - 1, "9.9"},
 		{9_999_999_999, "9.3"},
 		{0, "0.0"},
-		{workload.MinFreeSpace + 1, ""},
+		{domain.MinFreeSpace + 1, ""},
 	} {
-		err := checkSpace(row.free)
+		err := checkSpace(faultNames{}, row.free)
 		if row.want == "" {
 			if err != nil {
 				t.Errorf("%d bytes: %v", row.free, err)
@@ -36,11 +36,10 @@ func TestCheckSpace(t *testing.T) {
 			continue
 		}
 
-		fault, _ := faults.Of(err)
 		want := "mac-disk-full: the disk for workloads has " + row.want + rest
 
-		if fault != faults.MacDiskFull || err == nil || err.Error() != want {
-			t.Errorf("%d bytes: got the fault %q and %v, want %s", row.free, fault, err, want)
+		if !errors.Is(err, errDiskFull) || err == nil || err.Error() != want {
+			t.Errorf("%d bytes: got %v, want %s", row.free, err, want)
 		}
 	}
 }

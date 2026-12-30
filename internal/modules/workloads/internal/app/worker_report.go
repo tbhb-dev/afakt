@@ -1,53 +1,31 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package workers registers workers, refreshes their reports, and tells them
-// which starts to stop.
-package workers
+package app
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/domain/worker"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
 )
 
-// Records saves a complete report in one transaction.
-type Records interface {
-	SaveWorkerReport(ctx context.Context, report worker.Report) error
+// reportStore is what reports, their answers and stops read and write.
+type reportStore interface {
+	ReportStore
+	StopStore
 }
 
-// Starts is the database's side of the starts that workers have claimed. Each
-// call is one transaction.
-type Starts interface {
-	// Claim gives a reserved start to a worker, or says what stands.
-	Claim(ctx context.Context, claim worker.Claim) (worker.ClaimAnswer, error)
-	// Preparation returns what a worker needs to prepare a start that it holds.
-	Preparation(ctx context.Context, claim worker.Claim) (worker.Preparation, error)
-	// Refuse takes a worker's word that it doesn't take a reserved start.
-	Refuse(ctx context.Context, refusal worker.Refusal) error
-	// ReportAnswer returns what the answer to a saved report says.
-	ReportAnswer(ctx context.Context, report worker.Report) (worker.Answer, error)
-	// RecordOutcome stores how a main process ended. The start keeps its room.
-	RecordOutcome(ctx context.Context, report worker.OutcomeReport) error
-	// ConfirmEnd ends a start and gives its room back.
-	ConfirmEnd(ctx context.Context, report worker.EndReport) error
-	// StopStart marks a start so that it stops. The notice is for the worker of a
-	// claimed start whose stop is new.
-	StopStart(ctx context.Context, projectID, workloadID, startID string,
-		grace time.Duration) (worker.Notice, error)
-}
-
-// Service takes reports on the server that holds the database lock.
-type Service struct {
-	// Starts is nil for a service that only takes reports.
-	Starts Starts
-	// Reservations is what [Watch] looks at.
-	Reservations Reservations
-	records      Records
-	mu           sync.Mutex
-	latest       map[string]saved
+// ReportService registers workers, refreshes their reports, and tells them which
+// starts to stop, on the server that holds the database lock.
+type ReportService struct {
+	store reportStore
+	mu    sync.Mutex
+	// latest has the highest saved pair of each worker.
+	latest map[string]saved
 	// stops has the number of each worker's newest stop since the server started.
 	stops map[string]int64
 	// told has the newest number in an answer to a report without one.
@@ -62,25 +40,24 @@ type saved struct {
 	removed bool // Nothing sets it back.
 }
 
-// New remembers the highest saved pair for each worker until the server stops.
-func New(records Records) *Service {
-	return &Service{
-		Starts:       nil,
-		Reservations: nil,
-		records:      records,
-		mu:           sync.Mutex{},
-		latest:       make(map[string]saved),
-		stops:        make(map[string]int64),
-		told:         make(map[string]int64),
+// NewReportService remembers the highest saved pair for each worker until the
+// server stops.
+func NewReportService(d Deps) *ReportService {
+	return &ReportService{
+		store:  d.Store,
+		mu:     sync.Mutex{},
+		latest: make(map[string]saved),
+		stops:  make(map[string]int64),
+		told:   make(map[string]int64),
 	}
 }
 
 // StopStart asks a start of a workload to stop, with grace between TERM and
 // KILL, and wakes the open report of its worker. It's safe to repeat.
-func (s *Service) StopStart(
+func (s *ReportService) StopStart(
 	ctx context.Context, projectID, workloadID, startID string, grace time.Duration,
 ) error {
-	notice, err := s.Starts.StopStart(ctx, projectID, workloadID, startID, grace)
+	notice, err := stopStart(ctx, s.store, stopKeys{projectID, workloadID, startID}, grace)
 	if err != nil {
 		return err
 	}
@@ -97,8 +74,8 @@ func (s *Service) StopStart(
 // That function waits until the answer is due: when ctx ends, a newer report
 // arrives, or there's a stop that the worker doesn't know of. It says whether
 // somebody has removed the worker by then.
-func (s *Service) Report(ctx context.Context, report worker.Report) (func() bool, error) {
-	err := s.records.SaveWorkerReport(ctx, report)
+func (s *ReportService) Report(ctx context.Context, report workloads.Report) (func() bool, error) {
+	err := s.save(ctx, report)
 	if err != nil {
 		return nil, err
 	}
@@ -116,26 +93,161 @@ func (s *Service) Report(ctx context.Context, report worker.Report) (func() bool
 	}, nil
 }
 
-// Answer returns what the answer to a report says now, after its wait.
-func (s *Service) Answer(ctx context.Context, report worker.Report) (worker.Answer, error) {
-	if s.Starts == nil {
-		return worker.Answer{Replaced: false, Control: 0, Stops: nil}, nil
+// save keeps the newest report of a live worker, including its name, and what it
+// says about the worker's starts, in one transaction. It fails with
+// [workloads.ErrRemoved] for a removed worker.
+func (s *ReportService) save(ctx context.Context, report workloads.Report) error {
+	err := s.store.InTx(ctx, func(ctx context.Context) error {
+		worker, registered, err := s.store.LockOrRegisterWorker(ctx, report)
+
+		switch {
+		case err != nil || registered:
+			return errors.Join(err)
+		// Before anything else, so that no report brings a removed worker back.
+		case worker.Removed:
+			return workloads.ErrRemoved
+		case !workloads.Newer(report.Run, int64(report.Sequence), worker.Run, worker.Sequence):
+			return nil
+		}
+
+		err = s.store.SaveWorker(ctx, report)
+		if err != nil {
+			return err
+		}
+
+		return s.applyStarts(ctx, report)
+	})
+
+	return errors.Join(err)
+}
+
+// applyStarts writes what a new report says about the worker's starts. The caller
+// holds the worker's row. It locks their workloads in the order of their IDs,
+// whatever the order of the report's entries.
+func (s *ReportService) applyStarts(ctx context.Context, report workloads.Report) error {
+	entries := make(map[string][]workloads.StartReport, len(report.Starts))
+	for _, entry := range report.Starts {
+		entries[entry.ID] = append(entries[entry.ID], entry)
 	}
 
-	answer, err := s.Starts.ReportAnswer(ctx, report)
-	if err == nil && report.Control == nil {
+	open, err := s.store.OpenStarts(ctx, report.ID)
+	if err != nil {
+		return err
+	}
+
+	for _, start := range open {
+		err = s.applyStart(ctx, report, start, entries[start.ID])
+		if err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+// applyStart writes what the report's entries say about one start. A claimed
+// start that a complete report leaves out is lost.
+func (s *ReportService) applyStart(
+	ctx context.Context, report workloads.Report, start domain.StartRecord,
+	entries []workloads.StartReport,
+) error {
+	lost := len(entries) == 0 && domain.CoveredBy(start, report)
+	if len(entries) == 0 && !lost {
+		return nil
+	}
+
+	_, err := s.store.LockWorkload(ctx, start.WorkloadID)
+	if err == nil {
+		start, err = s.store.LockStart(ctx, start.ID)
+	}
+
+	if err != nil {
+		return errors.Join(err)
+	}
+
+	if lost {
+		ended, changed := domain.End(start, domain.Lost(""), time.Now())
+		if !changed {
+			return nil
+		}
+
+		return s.store.SaveStart(ctx, ended)
+	}
+
+	for _, entry := range entries {
+		after, changed := domain.ApplyEntry(start, entry, time.Now())
+		if !changed {
+			continue
+		}
+
+		start = after
+
+		err = s.saveEntry(ctx, start)
+		if err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+// saveEntry writes what an entry changes. The progress of a preparation isn't a
+// change that a reader of the start sees, so it leaves the revision alone.
+func (s *ReportService) saveEntry(ctx context.Context, start domain.StartRecord) error {
+	if start.State == workloads.StartReserved {
+		return errors.Join(s.store.SaveProgress(ctx, start))
+	}
+
+	return errors.Join(s.store.SaveStart(ctx, start))
+}
+
+// Answer returns what the answer to a report says now, after its wait: every
+// pending stop of the worker, and a stop for each entry that the server doesn't
+// know. It holds the worker's row, so that no stop gets a number between the
+// control number and the list.
+func (s *ReportService) Answer(
+	ctx context.Context, report workloads.Report,
+) (workloads.Answer, error) {
+	var answer workloads.Answer
+
+	err := s.store.InTx(ctx, func(ctx context.Context) error {
+		worker, err := s.store.LockWorker(ctx, report.ID)
+		if err != nil {
+			return errors.Join(err)
+		}
+
+		if worker.Run != report.Run || worker.Sequence != int64(report.Sequence) {
+			answer.Replaced = true
+
+			return nil
+		}
+
+		open, err := s.store.OpenStarts(ctx, report.ID)
+		if err != nil {
+			return errors.Join(err)
+		}
+
+		answer.Control, answer.Stops = worker.Control, domain.AnswerStops(open, report.Starts)
+
+		return nil
+	})
+	if err != nil {
+		return workloads.Answer{}, errors.Join(err)
+	}
+
+	if report.Control == nil {
 		s.mu.Lock()
 		s.told[report.ID] = max(s.told[report.ID], answer.Control)
 		s.mu.Unlock()
 	}
 
-	return answer, err
+	return answer, nil
 }
 
 // known returns the newest control number that the worker knows of. A report
 // without one counts as if it repeats what the last answer said, so that a new
 // stop ends its wait once, and a pending one leaves the ordinary pace.
-func (s *Service) known(report worker.Report) int64 {
+func (s *ReportService) known(report workloads.Report) int64 {
 	if report.Control != nil {
 		return *report.Control
 	}
@@ -148,7 +260,7 @@ func (s *Service) known(report worker.Report) int64 {
 
 // remove ends the open report of a removed worker. The mark stays for a report that
 // was saved before the removal and starts to wait after it.
-func (s *Service) remove(identifier string) {
+func (s *ReportService) remove(identifier string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -162,7 +274,7 @@ func (s *Service) remove(identifier string) {
 
 // notify ends the wait of a worker's open report, unless the worker knows of the
 // stop's number or a later one.
-func (s *Service) notify(notice worker.Notice) {
+func (s *ReportService) notify(notice workloads.Notice) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -179,21 +291,21 @@ func (s *Service) notify(notice worker.Notice) {
 // due says whether the answer can't wait: the report is a replaced one, or a
 // stop from before its save is new to the worker. A database that fails here
 // fails again for the answer, which reports it.
-func (s *Service) due(ctx context.Context, report worker.Report, control int64) bool {
+func (s *ReportService) due(ctx context.Context, report workloads.Report, control int64) bool {
 	report.Control = &control
 	answer, err := s.Answer(ctx, report)
 
 	return err == nil && (answer.Replaced || answer.NewSince(control))
 }
 
-func (s *Service) wait(ctx context.Context, report worker.Report, control int64, due bool) {
-	identifier, run, sequence := report.ID, int64(report.Run), int64(report.Sequence)
+func (s *ReportService) wait(ctx context.Context, report workloads.Report, control int64, due bool) {
+	identifier, run, sequence := report.ID, report.Run, int64(report.Sequence)
 
 	s.mu.Lock()
 
 	// Two saves can reach the wait in the opposite order.
 	last := s.latest[identifier]
-	if last.removed || !worker.Newer(run, sequence, last.run, last.sequence) {
+	if last.removed || !workloads.Newer(run, sequence, last.run, last.sequence) {
 		s.mu.Unlock()
 
 		return

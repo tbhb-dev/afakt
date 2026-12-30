@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package workload
+package app
 
 import (
-	"fmt"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
 
-	"go.tbhb.dev/afakt/internal/domain/workload"
-	"go.tbhb.dev/afakt/internal/support/faults"
+	"fmt"
 )
 
 // checkDisk refuses a new workload when the disk of folder doesn't have enough space.
@@ -17,13 +16,13 @@ func (s Service) checkDisk(folder string) error {
 		return fmt.Errorf("read the free space of the disk for workloads: %w", err)
 	}
 
-	return checkSpace(free)
+	return checkSpace(s.Faults, free)
 }
 
 // checkSpace refuses a new workload when its disk has less than
-// [workload.MinFreeSpace] left.
-func checkSpace(left uint64) error {
-	if left >= workload.MinFreeSpace {
+// [domain.MinFreeSpace] left.
+func checkSpace(faults Faults, left uint64) error {
+	if left >= domain.MinFreeSpace {
 		return nil
 	}
 
@@ -38,7 +37,7 @@ func checkSpace(left uint64) error {
 	//nolint:err113 // The fault gives it an identity.
 	err := fmt.Errorf("the disk for workloads has %d.%d GiB free, and starting one needs %d GiB. "+
 		"Free some space first. To see your workloads, run afakt workload list --local",
-		tenths/tenth, tenths%tenth, workload.MinFreeSpace/gib)
+		tenths/tenth, tenths%tenth, domain.MinFreeSpace/gib)
 
-	return faults.Wrap(faults.MacDiskFull, "", err)
+	return faults.DiskFull(err)
 }

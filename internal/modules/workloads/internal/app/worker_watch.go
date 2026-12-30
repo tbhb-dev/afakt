@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package workers
+package app
 
 import (
 	"context"
@@ -10,7 +10,8 @@ import (
 	"log/slog"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/domain/worker"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
 )
 
 const (
@@ -19,18 +20,6 @@ const (
 	// temporalLimit is how long one question to Temporal may take.
 	temporalLimit = 5 * time.Second
 )
-
-// Reservations is the database's side of the job that takes reservations back.
-type Reservations interface {
-	// WithdrawStale takes back each reservation that's due at now, for a server
-	// that has watched since watching and has had Temporal since answering, which
-	// is zero while Temporal doesn't answer.
-	WithdrawStale(ctx context.Context, now, watching, answering time.Time) error
-	// NotPolling returns the workers that are marked as taking no work.
-	NotPolling(ctx context.Context) ([]worker.Unpolled, error)
-	// ClearNotPolling removes a worker's mark, if it's still the one from since.
-	ClearNotPolling(ctx context.Context, id string, since time.Time) error
-}
 
 // Temporal says when workers last asked for work.
 type Temporal interface {
@@ -42,8 +31,8 @@ type Temporal interface {
 
 // Watcher looks at the reservations and the marked workers.
 type Watcher struct {
-	reservations Reservations
-	temporal     Temporal
+	store    ReservationStore
+	temporal Temporal
 	// watching is when the watcher began, and answering since when Temporal has
 	// answered without a gap.
 	watching, answering time.Time
@@ -51,9 +40,9 @@ type Watcher struct {
 }
 
 // NewWatcher returns a watcher that counts from watching.
-func NewWatcher(reservations Reservations, temporal Temporal, watching time.Time) *Watcher {
+func NewWatcher(d Deps, watching time.Time) *Watcher {
 	return &Watcher{
-		reservations: reservations, temporal: temporal,
+		store: d.Store, temporal: d.Queue,
 		watching: watching, answering: watching, away: false,
 	}
 }
@@ -78,7 +67,7 @@ func (w *Watcher) Look(ctx context.Context, now time.Time) error {
 		answering = w.answering
 	}
 
-	err := w.reservations.WithdrawStale(ctx, now, w.watching, answering)
+	err := w.withdrawStale(ctx, now, answering)
 	if !healthy {
 		return errors.Join(err)
 	}
@@ -86,8 +75,74 @@ func (w *Watcher) Look(ctx context.Context, now time.Time) error {
 	return errors.Join(err, w.clear(ctx))
 }
 
+// withdrawStale takes back each reservation that has gone silent or got no
+// further at now, as [domain.TakeBack] says. A silent worker leaves the start as
+// it was. A preparation that got no further delays the next try, as a refusal
+// does. A worker that reports and hasn't listed the start also gets the mark that
+// it takes no work, and the start's next try isn't delayed, because the start did
+// nothing wrong.
+func (w *Watcher) withdrawStale(ctx context.Context, now, answering time.Time) error {
+	reserved, err := w.store.ReservedStarts(ctx)
+	if err != nil {
+		return errors.Join(err)
+	}
+
+	var failed []error
+
+	for _, start := range reserved {
+		failed = append(failed, w.store.InTx(ctx, func(ctx context.Context) error {
+			return w.judge(ctx, start, now, answering)
+		}))
+	}
+
+	return errors.Join(failed...)
+}
+
+// judge reads a reservation again under its locks, and takes it back if it's
+// due. One that has changed meanwhile waits for the next look.
+func (w *Watcher) judge(
+	ctx context.Context, seen domain.StartRecord, now, answering time.Time,
+) error {
+	worker, err := w.store.LockWorker(ctx, seen.WorkerID)
+	if err == nil {
+		_, err = w.store.LockWorkload(ctx, seen.WorkloadID)
+	}
+
+	var start domain.StartRecord
+
+	if err == nil {
+		start, err = w.store.LockStart(ctx, seen.ID)
+	}
+
+	if err != nil {
+		return errors.Join(err)
+	}
+
+	if start.State != workloads.StartReserved || start.WorkerID != seen.WorkerID || worker.Removed {
+		return nil
+	}
+
+	switch domain.TakeBack(domain.ReservationOf(start, worker), now, w.watching, answering) {
+	case workloads.Keeps:
+		return nil
+	case workloads.Silent:
+		start = domain.Withdraw(start)
+	case workloads.Stalled:
+		start = domain.RefuseStart(start, worker.Name, domain.NoProgress, "", now)
+	case workloads.Unlisted:
+		err = w.store.MarkNotPolling(ctx, seen.WorkerID, now)
+		if err != nil {
+			return errors.Join(err)
+		}
+
+		start = domain.Withdraw(start)
+	}
+
+	return errors.Join(w.store.SaveStart(ctx, start))
+}
+
 func (w *Watcher) clear(ctx context.Context) error {
-	marked, err := w.reservations.NotPolling(ctx)
+	marked, err := w.store.NotPolling(ctx)
 	if err != nil {
 		return fmt.Errorf("read the marked workers: %w", err)
 	}
@@ -96,12 +151,12 @@ func (w *Watcher) clear(ctx context.Context) error {
 
 	for _, one := range marked {
 		ask, cancel := context.WithTimeout(ctx, temporalLimit)
-		last, err := w.temporal.LastPoll(ask, worker.PollQueue(one.ID), one.ID)
+		last, err := w.temporal.LastPoll(ask, domain.PollQueue(one.ID), one.ID)
 
 		cancel()
 
 		if err == nil && last.After(one.Since) {
-			err = w.reservations.ClearNotPolling(ctx, one.ID, one.Since)
+			err = w.store.ClearNotPolling(ctx, one.ID, one.Since)
 		}
 
 		failed = append(failed, err)
@@ -112,11 +167,10 @@ func (w *Watcher) clear(ctx context.Context) error {
 
 // Watch looks at once and then every few seconds, until ctx ends or somebody
 // calls the function that it returns, which also waits for the last look. Only
-// a server with the lock on its database may call it.
-func Watch(
-	ctx context.Context, log *slog.Logger, reservations Reservations, temporal Temporal,
-) func() {
-	if reservations == nil {
+// a server with the lock on its database may call it. Without a store, it does
+// nothing.
+func Watch(ctx context.Context, log *slog.Logger, d Deps) func() {
+	if d.Store == nil {
 		return func() {}
 	}
 
@@ -126,7 +180,7 @@ func Watch(
 	go func() {
 		defer close(done)
 
-		NewWatcher(reservations, temporal, time.Now()).run(ctx, log)
+		NewWatcher(d, time.Now()).run(ctx, log)
 	}()
 
 	return func() { cancel(); <-done }
@@ -140,7 +194,7 @@ func (w *Watcher) run(ctx context.Context, log *slog.Logger) {
 
 	for ctx.Err() == nil {
 		err := w.Look(ctx, time.Now())
-		said = note(ctx, log, said, err)
+		said = noteLook(ctx, log, said, err)
 
 		select {
 		case <-ctx.Done():
@@ -149,9 +203,9 @@ func (w *Watcher) run(ctx context.Context, log *slog.Logger) {
 	}
 }
 
-// note logs one line for each new failure, and none for the end of the server.
+// noteLook logs one line for each new failure, and none for the end of the server.
 // It returns what the last look said.
-func note(ctx context.Context, log *slog.Logger, said string, err error) string {
+func noteLook(ctx context.Context, log *slog.Logger, said string, err error) string {
 	switch {
 	case ctx.Err() != nil:
 		return said

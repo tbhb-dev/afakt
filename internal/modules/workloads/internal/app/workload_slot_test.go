@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package workload_test
+package app_test
 
 import (
+	"go.tbhb.dev/afakt/internal/modules/workloads"
+
 	"bytes"
 	"context"
 	"errors"
@@ -19,8 +21,7 @@ import (
 
 	"pgregory.net/rapid"
 
-	app "go.tbhb.dev/afakt/internal/app/workload"
-	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/app"
 )
 
 const (
@@ -44,13 +45,13 @@ type fakeSlot struct {
 	looks  int
 }
 
-func (s *fakeSlot) Held(context.Context) (workload.Locks, error) {
+func (s *fakeSlot) Held(context.Context) (workloads.Locks, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	s.looks++
 
-	return workload.Locks{Held: slices.Sorted(maps.Keys(s.held)), Unread: s.unread}, s.err
+	return workloads.Locks{Held: slices.Sorted(maps.Keys(s.held)), Unread: s.unread}, s.err
 }
 
 func (s *fakeSlot) set(change func()) {
@@ -87,8 +88,8 @@ func TestGatePlatform(t *testing.T) {
 		looks int
 	}{
 		mac:             {nil, 1},
-		"linux_amd64":   {workload.ErrWorkerNoLaunches, 0},
-		"windows_amd64": {workload.ErrWorkerPlatform, 0},
+		"linux_amd64":   {workloads.ErrWorkerNoLaunches, 0},
+		"windows_amd64": {workloads.ErrWorkerPlatform, 0},
 	} {
 		slot := newSlot("old")
 

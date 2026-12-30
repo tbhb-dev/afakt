@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package workload
+package app
 
 import (
+	"go.tbhb.dev/afakt/internal/modules/workloads"
+
 	"context"
 	"errors"
 	"io"
@@ -11,8 +13,6 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
-
-	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
 const (
@@ -50,13 +50,13 @@ func (c *computer) Exited(_ context.Context, workloadID string) (int, bool, erro
 	return 0, false, c.step("exited", workloadID)
 }
 
-func (c *computer) View(_ context.Context, workloadID string) (workload.LocalView, error) {
-	var view workload.LocalView
+func (c *computer) View(_ context.Context, workloadID string) (workloads.LocalView, error) {
+	var view workloads.LocalView
 
 	return view, c.step("view", workloadID)
 }
 
-func (c *computer) List(context.Context) ([]workload.Local, error) {
+func (c *computer) List(context.Context) ([]workloads.Local, error) {
 	return nil, c.step("list", "")
 }
 
@@ -64,7 +64,7 @@ func (c *computer) Delete(_ context.Context, workloadID string) error {
 	return c.step("delete", workloadID)
 }
 
-func (c *computer) Interrupts() (<-chan workload.Signal, func()) {
+func (c *computer) Interrupts() (<-chan workloads.Signal, func()) {
 	c.steps = append(c.steps, catching)
 
 	return nil, func() { c.steps = append(c.steps, ignoring) }
@@ -93,7 +93,7 @@ func (c serviceCall) check(t *testing.T) {
 	host := &computer{Terminal: nil, steps: nil}
 	service := Service{
 		Host: host, ModelSocket: nil, DiskSpace: nil, Signals: host, Terminal: host,
-		Repository: nil, Unavailable: nil,
+		Repository: nil, Faults: faultNames{}, Unavailable: nil,
 	}
 
 	err := c.run(service)
@@ -151,8 +151,8 @@ func TestServiceStarts(t *testing.T) {
 	t.Parallel()
 
 	var (
-		options workload.LocalOptions
-		run     workload.LocalRun
+		options workloads.LocalOptions
+		run     workloads.LocalRun
 	)
 
 	// Without local workloads, a bad command doesn't hide the reason.
@@ -180,7 +180,7 @@ func TestServiceStarts(t *testing.T) {
 			workloadID, code, err := s.RunMain(
 				t.Context(), options, nil, nil, command(s), nil, io.Discard, io.Discard,
 			)
-			if workloadID != "" || code != UnknownStatus || !errors.Is(err, workload.ErrNotStarted) {
+			if workloadID != "" || code != UnknownStatus || !errors.Is(err, workloads.ErrNotStarted) {
 				t.Errorf("the worker's run: %q, %d, %v", workloadID, code, err)
 			}
 
@@ -205,11 +205,11 @@ func (p pressed) Enter(context.Context, string, time.Duration) (Guest, error) {
 }
 
 // Interrupts gives a signal after a second, and another one a second later.
-func (pressed) Interrupts() (<-chan workload.Signal, func()) {
-	signals := make(chan workload.Signal, 2)
+func (pressed) Interrupts() (<-chan workloads.Signal, func()) {
+	signals := make(chan workloads.Signal, 2)
 
 	for press := range cap(signals) {
-		time.AfterFunc(time.Duration(press+1)*time.Second, func() { signals <- workload.Interrupt })
+		time.AfterFunc(time.Duration(press+1)*time.Second, func() { signals <- workloads.Interrupt })
 	}
 
 	return signals, func() {}
@@ -228,7 +228,7 @@ func TestServicePassesSignals(t *testing.T) {
 		service.Host, service.Signals = host, host
 
 		_, err := service.Exec(t.Context(), example, nil, nil, io.Discard, io.Discard)
-		if got := <-proc.sent; !errors.Is(err, context.Canceled) || got != workload.Interrupt {
+		if got := <-proc.sent; !errors.Is(err, context.Canceled) || got != workloads.Interrupt {
 			t.Errorf("the command got %v: %v", got, err)
 		}
 	})

@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package workload
+package app
 
 import (
+	"go.tbhb.dev/afakt/internal/modules/workloads"
+
 	"context"
 	"errors"
-
-	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
 // preparation is what a new workload has before it claims anything.
@@ -21,7 +21,7 @@ type preparation struct {
 // asks the server for models if the workload has a profile, finds the supervisor, makes
 // the folders and disks that all workloads share, checks the free space, and names the
 // image. It boots no virtual machine. Once ctx has ended, it returns an error.
-func (s Service) prepare(ctx context.Context, opts workload.LocalOptions) (preparation, error) {
+func (s Service) prepare(ctx context.Context, opts workloads.LocalOptions) (preparation, error) {
 	var ready preparation
 
 	boot, link, err := s.Host.Open(ctx)

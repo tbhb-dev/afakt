@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package workload
+package app
 
 import (
+	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
+
 	"bytes"
 	"context"
 	"errors"
@@ -16,8 +19,6 @@ import (
 	"time"
 
 	"pgregory.net/rapid"
-
-	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
 // fakeAttached ends its start and its main process after a time, unless ctx ends first.
@@ -32,7 +33,7 @@ type fakeAttached struct {
 }
 
 func (f *fakeAttached) Follow(
-	ctx context.Context, _ *workload.TerminalSize, _, _ io.Writer,
+	ctx context.Context, _ *workloads.TerminalSize, _, _ io.Writer,
 ) error {
 	f.followed, f.calls = ctx, append(f.calls, "follow")
 
@@ -44,12 +45,12 @@ func (f *fakeAttached) Follow(
 	}
 }
 
-func (f *fakeAttached) Wait() (workload.Exit, error) {
+func (f *fakeAttached) Wait() (workloads.Exit, error) {
 	select {
 	case <-f.followed.Done():
-		return workload.Exit{Code: 0}, errors.Join(f.followed.Err())
+		return workloads.Exit{Code: 0}, errors.Join(f.followed.Err())
 	case <-time.After(f.runs):
-		return workload.Exit{Code: 7}, f.waitErr
+		return workloads.Exit{Code: 7}, f.waitErr
 	}
 }
 
@@ -134,12 +135,12 @@ type consumer struct {
 
 func (c *consumer) Stdin() io.WriteCloser { return consumerInput{c} }
 
-func (c *consumer) Wait() (workload.Exit, error) {
+func (c *consumer) Wait() (workloads.Exit, error) {
 	select {
 	case <-c.ended:
-		return workload.Exit{Code: 7}, nil
+		return workloads.Exit{Code: 7}, nil
 	case <-c.killed:
-		return workload.Exit{Code: workload.KilledStatus}, nil
+		return workloads.Exit{Code: domain.KilledStatus}, nil
 	}
 }
 

@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package workerreport
+package app
 
 import (
+	"go.tbhb.dev/afakt/internal/modules/workloads"
+
 	"context"
 	"errors"
 	"log/slog"
@@ -18,13 +20,11 @@ import (
 	"time"
 
 	"pgregory.net/rapid"
-
-	"go.tbhb.dev/afakt/internal/domain/worker"
 )
 
 // Run a failed case again with the seed from its output:
 //
-//	bazelisk test //internal/app/workerreport:workerreport_test --test_arg=-rapid.seed=SEED
+//	bazelisk test //internal/modules/workloads/internal/app:app_test --test_arg=-rapid.seed=SEED
 
 // answer is what the server does with one report: how long it takes, and what it
 // answers.
@@ -66,15 +66,15 @@ type server struct {
 
 	broken  int    // The reports for which the memory can't be read.
 	busy    []bool // Whether the slot is busy at each report. After the last, it's free.
-	reports []worker.Report
+	reports []workloads.Report
 	began   []time.Duration
 	open    int
 	overlap bool  // Two reports were open at once.
 	closed  []int // The reports that were open at each close of the identity.
 }
 
-func (s *server) Report(ctx context.Context, report worker.Report) (worker.Answer, error) {
-	var none worker.Answer
+func (s *server) Report(ctx context.Context, report workloads.Report) (workloads.Answer, error) {
+	var none workloads.Answer
 
 	s.reports, s.began = append(s.reports, report), append(s.began, time.Since(s.start))
 	s.open++
@@ -140,15 +140,17 @@ func (s *server) Busy(context.Context) bool {
 // reporter is a worker that has its identity at once, and reports to s.
 func (s *server) reporter() Reporter {
 	return Reporter{
-		Name:     workerName,
-		Version:  devVersion,
-		Platform: onMac,
-		Host:     s,
-		Sender:   s,
-		Folders:  noFolders{},
-		Ends:     newStandIn(),
-		Reserve:  worker.Resources{CPUs: 0, MemoryBytes: reserved, Workloads: 0},
-		Busy:     s.Busy,
+		Name:       workerName,
+		Version:    devVersion,
+		Platform:   onMac,
+		Computer:   s,
+		Hypervisor: hypervisorOf(onMac),
+		Faults:     faultNames{},
+		Sender:     s,
+		Folders:    noFolders{},
+		Ends:       newStandIn(),
+		Reserve:    workloads.WorkerResources{CPUs: 0, MemoryBytes: reserved, Workloads: 0},
+		Busy:       s.Busy,
 		Open: func(context.Context) (*Identity, error) {
 			return &Identity{ID: workerID, Run: 7, Renew: nil, Close: func() error {
 				s.closed = append(s.closed, s.open)
@@ -206,7 +208,7 @@ func TestRecovery(t *testing.T) {
 			return nil, err
 		}
 
-		got := acquire(t.Context(), log, open)
+		got := Reporter{Faults: faultNames{}}.acquire(t.Context(), log, open)
 		text := lines.String()
 
 		if got == nil || time.Since(start) != 30*time.Second ||
@@ -223,10 +225,10 @@ func TestDescribe(t *testing.T) {
 	const amd64 = "amd64"
 
 	rapid.Check(t, func(trial *rapid.T) {
-		var want worker.Report
+		var want workloads.Report
 
 		want.ID, want.Name, want.Version = workerID, workerName, devVersion
-		want.Run = rapid.IntRange(1, 1<<53-1).Draw(trial, "run")
+		want.Run = rapid.Int64Range(1, 1<<53-1).Draw(trial, "run")
 		identity := &Identity{ID: want.ID, Run: want.Run, Renew: nil, Close: nil}
 		want.Capacity.CPUs, want.Capacity.Workloads = runtime.NumCPU(), 1
 		want.OverheadMemoryBytes = 512 << 20
@@ -240,8 +242,9 @@ func TestDescribe(t *testing.T) {
 			want.OS, want.Architecture, want.Hypervisor = test.system, test.arch, test.hypervisor
 			reporter := Reporter{
 				Name: want.Name, Version: want.Version, Platform: test.platform,
-				Open: nil, Host: nil, Sender: nil, Folders: nil, Ends: nil, Busy: nil,
-				Reserve: worker.Resources{CPUs: 0, MemoryBytes: 0, Workloads: 0},
+				Open: nil, Computer: nil, Sender: nil, Folders: nil, Ends: nil, Busy: nil,
+				Hypervisor: hypervisorOf(test.platform), Faults: nil,
+				Reserve: workloads.WorkerResources{CPUs: 0, MemoryBytes: 0, Workloads: 0},
 			}
 
 			if got := reporter.describe(identity); !reflect.DeepEqual(got, want) {
@@ -304,8 +307,8 @@ func TestLines(t *testing.T) {
 			{0, os.ErrPermission},
 			{0, os.ErrInvalid},
 			{0, nil},
-			{0, worker.ErrNameInUse},
-			{0, worker.ErrNameInUse},
+			{0, workloads.ErrNameInUse},
+			{0, workloads.ErrNameInUse},
 			{0, nil},
 			{0, nil},
 		}...)
@@ -421,7 +424,7 @@ func TestHistory(t *testing.T) {
 				rapid.Just(0), rapid.Just(10_000), rapid.IntRange(0, 20_000),
 			).Draw(draw, "ms")
 			err := rapid.SampledFrom([]error{
-				nil, nil, os.ErrInvalid, os.ErrPermission, worker.ErrNameInUse,
+				nil, nil, os.ErrInvalid, os.ErrPermission, workloads.ErrNameInUse,
 			}).Draw(draw, "error")
 
 			return answer{time.Duration(after) * time.Millisecond, err}
@@ -545,6 +548,7 @@ func TestBusy(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			reporter := stand.reporter()
 			reporter.Platform, stand.start = platform, time.Now()
+			reporter.Hypervisor = hypervisorOf(platform)
 
 			ctx, cancel := context.WithTimeout(t.Context(),
 				time.Duration(len(busy)-1)*10*time.Second+time.Second)

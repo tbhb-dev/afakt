@@ -1,19 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package workerreport
+package app
 
 // The starts that the worker has from the server come from the folders of their
 // workloads, so that a worker that has started again still knows them.
 
 import (
+	"go.tbhb.dev/afakt/internal/modules/workloads"
+
 	"context"
 	"errors"
 	"log/slog"
 	"sync"
 	"time"
-
-	"go.tbhb.dev/afakt/internal/domain/worker"
 )
 
 const (
@@ -31,16 +31,16 @@ const (
 // Folders has the records of the starts that the worker has from the server.
 type Folders interface {
 	// Scan looks at each folder. It's quick, and changes nothing.
-	Scan(ctx context.Context) worker.Folders
+	Scan(ctx context.Context) workloads.Folders
 	// Clean deletes what the supervisor of a dead start has left. It can be slow.
-	Clean(ctx context.Context, start worker.Folder) error
+	Clean(ctx context.Context, start workloads.Folder) error
 	// Answered records the server's last word about a start, so that it lasts.
-	Answered(ctx context.Context, start worker.Folder, answer string) error
+	Answered(ctx context.Context, start workloads.Folder, answer string) error
 }
 
 // entries returns the entries of a report, and whether they're all of them.
-func entries(found worker.Folders) ([]worker.StartReport, bool) {
-	list := []worker.StartReport{}
+func entries(found workloads.Folders) ([]workloads.StartReport, bool) {
+	list := []workloads.StartReport{}
 	complete := len(found.Unread) == 0
 
 	for _, start := range found.Starts {

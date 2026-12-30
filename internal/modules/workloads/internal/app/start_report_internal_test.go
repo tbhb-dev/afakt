@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package workerreport
+package app
 
 import (
+	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
+
 	"context"
 	"errors"
 	"fmt"
@@ -18,8 +21,6 @@ import (
 	"time"
 
 	"pgregory.net/rapid"
-
-	"go.tbhb.dev/afakt/internal/domain/worker"
 )
 
 var errUnreadable = errors.New("folder /state/managed/1: permission denied")
@@ -27,28 +28,28 @@ var errUnreadable = errors.New("folder /state/managed/1: permission denied")
 // noFolders is a worker without a start from the server.
 type noFolders struct{}
 
-func (noFolders) Scan(context.Context) worker.Folders {
-	var none worker.Folders
+func (noFolders) Scan(context.Context) workloads.Folders {
+	var none workloads.Folders
 
 	return none
 }
 
-func (noFolders) Clean(context.Context, worker.Folder) error { return nil }
+func (noFolders) Clean(context.Context, workloads.Folder) error { return nil }
 
-func (noFolders) Answered(context.Context, worker.Folder, string) error { return nil }
+func (noFolders) Answered(context.Context, workloads.Folder, string) error { return nil }
 
 // disks stands in for the folders of the workloads from the server.
 type disks struct {
 	mu      sync.Mutex
-	starts  []worker.Folder
+	starts  []workloads.Folder
 	unread  []error
-	clean   func(ctx context.Context, start worker.Folder) error
+	clean   func(ctx context.Context, start workloads.Folder) error
 	cleaned []string
 	scanned func()
-	answer  func(start worker.Folder, answer string) error
+	answer  func(start workloads.Folder, answer string) error
 }
 
-func (d *disks) Scan(context.Context) worker.Folders {
+func (d *disks) Scan(context.Context) workloads.Folders {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 
@@ -56,10 +57,10 @@ func (d *disks) Scan(context.Context) worker.Folders {
 		d.scanned()
 	}
 
-	return worker.Folders{Starts: slices.Clone(d.starts), Unread: slices.Clone(d.unread)}
+	return workloads.Folders{Starts: slices.Clone(d.starts), Unread: slices.Clone(d.unread)}
 }
 
-func (d *disks) Clean(ctx context.Context, start worker.Folder) error {
+func (d *disks) Clean(ctx context.Context, start workloads.Folder) error {
 	d.mu.Lock()
 	clean := d.clean
 	d.cleaned = append(d.cleaned, start.StartID)
@@ -73,7 +74,7 @@ func (d *disks) Clean(ctx context.Context, start worker.Folder) error {
 }
 
 // Answered writes the server's last word into the folder, if answer allows it.
-func (d *disks) Answered(_ context.Context, start worker.Folder, answer string) error {
+func (d *disks) Answered(_ context.Context, start workloads.Folder, answer string) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 
@@ -100,8 +101,8 @@ func (d *disks) set(change func()) {
 	change()
 }
 
-func folder(number int) worker.Folder {
-	var start worker.Folder
+func folder(number int) workloads.Folder {
+	var start workloads.Folder
 
 	start.Dir, start.StartID = fmt.Sprintf("/state/%d", number), fmt.Sprintf("start-%d", number)
 	start.Reservation = 1
@@ -126,6 +127,7 @@ func runFor(
 
 	reporter := stand.reporter()
 	reporter.Folders, reporter.Platform, stand.start = folders, platform, time.Now()
+	reporter.Hypervisor = hypervisorOf(platform)
 	reporter.Run(ctx, slog.New(slog.NewTextHandler(&lines, nil)))
 
 	return lines.String()
@@ -171,7 +173,7 @@ func TestEntries(t *testing.T) {
 	t.Parallel()
 
 	rapid.Check(t, func(run *rapid.T) {
-		var found worker.Folders
+		var found workloads.Folders
 
 		count := rapid.SampledFrom([]int{0, 1, 5, maxEntries, maxEntries + 3}).Draw(run, "count")
 		listed := 0
@@ -181,7 +183,7 @@ func TestEntries(t *testing.T) {
 
 			if number < 5 {
 				start.Gone = rapid.Bool().Draw(run, "gone")
-				start.Answer = rapid.SampledFrom([]string{"", worker.EndedAnswer}).
+				start.Answer = rapid.SampledFrom([]string{"", domain.EndedAnswer}).
 					Draw(run, "answer")
 			}
 
@@ -206,7 +208,7 @@ func TestSlowCleanup(t *testing.T) {
 
 	synctest.Test(t, func(t *testing.T) {
 		folders := new(disks)
-		folders.starts = []worker.Folder{folder(1)}
+		folders.starts = []workloads.Folder{folder(1)}
 		stand := serving(answer{0, nil}, answer{0, nil}, answer{0, nil})
 
 		var (
@@ -215,7 +217,7 @@ func TestSlowCleanup(t *testing.T) {
 		)
 
 		sent.server = stand
-		folders.clean = func(ctx context.Context, _ worker.Folder) error {
+		folders.clean = func(ctx context.Context, _ workloads.Folder) error {
 			cleanedAt = append(cleanedAt, int(sent.reports.Load()))
 
 			<-ctx.Done()
@@ -243,7 +245,7 @@ type counted struct {
 	reports atomic.Int32
 }
 
-func (c *counted) Report(ctx context.Context, report worker.Report) (worker.Answer, error) {
+func (c *counted) Report(ctx context.Context, report workloads.Report) (workloads.Answer, error) {
 	c.reports.Add(1)
 
 	return c.server.Report(ctx, report)
@@ -258,13 +260,13 @@ func TestCleanupAgain(t *testing.T) {
 		folders := new(disks)
 		held := folder(2)
 		held.Held = true
-		folders.starts = []worker.Folder{folder(1), held}
+		folders.starts = []workloads.Folder{folder(1), held}
 
 		start := time.Now()
 
 		var tries []time.Duration
 
-		folders.clean = func(context.Context, worker.Folder) error {
+		folders.clean = func(context.Context, workloads.Folder) error {
 			tries = append(tries, time.Since(start))
 			if len(tries) < 9 {
 				return errUnreadable
@@ -303,7 +305,7 @@ func TestControlBeforeFolders(t *testing.T) {
 		sender := &numbered{numbers: []int64{4, 0, 7}, sent: nil, events: nil}
 		folders.scanned = func() { sender.events = append(sender.events, looked) }
 
-		var report worker.Report
+		var report workloads.Report
 
 		reporter := serving().reporter()
 		reporter.Folders, reporter.Sender = folders, sender
@@ -332,7 +334,7 @@ type numbered struct {
 	events        []string
 }
 
-func (n *numbered) Report(_ context.Context, report worker.Report) (worker.Answer, error) {
+func (n *numbered) Report(_ context.Context, report workloads.Report) (workloads.Answer, error) {
 	control := "none"
 	if report.Control != nil {
 		control = strconv.FormatInt(*report.Control, 10)
@@ -340,7 +342,7 @@ func (n *numbered) Report(_ context.Context, report worker.Report) (worker.Answe
 
 	n.events = append(n.events, "report "+control)
 
-	var got worker.Answer
+	var got workloads.Answer
 
 	if len(n.numbers) > 0 {
 		got.Control, n.numbers = n.numbers[0], n.numbers[1:]

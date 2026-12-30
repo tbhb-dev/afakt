@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package workload
+package app
 
 import (
+	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
+
 	"bytes"
 	"context"
 	"errors"
@@ -18,14 +21,11 @@ import (
 	"testing/synctest"
 
 	"pgregory.net/rapid"
-
-	"go.tbhb.dev/afakt/internal/domain/workload"
-	"go.tbhb.dev/afakt/internal/support/faults"
 )
 
 const (
 	tryProfile   = "claude-code:try"
-	workerName   = "alpha"
+	namedWorker  = "alpha"
 	startCommand = "true"
 	stepHangup   = "hangup" // The terminal closes in the middle of a boot or a copy.
 )
@@ -47,7 +47,7 @@ type starter struct {
 func newStarter(fails string) *starter {
 	var made starter
 
-	made.fails, made.err, made.free = fails, errStep, workload.MinFreeSpace
+	made.fails, made.err, made.free = fails, errStep, domain.MinFreeSpace
 	made.booting, made.passing = func() {}, func(string) {}
 
 	return &made
@@ -87,7 +87,7 @@ func (s *starter) Run(_ context.Context, start Start) (Attached, error) {
 
 func (s *starter) Bundle(
 	ctx context.Context, _, _ string,
-) (workload.BundleInfo, io.ReadCloser, error) {
+) (workloads.BundleInfo, io.ReadCloser, error) {
 	s.booting()
 
 	err := errors.Join(s.pass("bundle"), ctx.Err())
@@ -98,7 +98,7 @@ func (s *starter) Bundle(
 //nolint:ireturn // As the interface says.
 func (s *starter) Raw(context.Context, io.Reader) (Console, error) { return nil, s.pass("raw") }
 
-func (*starter) Interrupts() (<-chan workload.Signal, func()) { return nil, func() {} }
+func (*starter) Interrupts() (<-chan workloads.Signal, func()) { return nil, func() {} }
 
 func (s *starter) Hangup(ctx context.Context) (context.Context, context.CancelFunc, bool) {
 	launching, cancel := context.WithCancel(ctx)
@@ -112,7 +112,7 @@ func (s *starter) Hangup(ctx context.Context) (context.Context, context.CancelFu
 func (s *starter) service() Service {
 	return Service{
 		Host: s, ModelSocket: s, DiskSpace: s, Signals: s, Terminal: s, Repository: s,
-		Unavailable: nil,
+		Faults: faultNames{}, Unavailable: nil,
 	}
 }
 
@@ -134,7 +134,7 @@ func TestCreateSteps(t *testing.T) {
 	t.Parallel()
 
 	rapid.Check(t, func(run *rapid.T) {
-		var opts workload.LocalOptions
+		var opts workloads.LocalOptions
 
 		steps := []string{"open", "prepare", "free /state", "resolve", "launch"}
 
@@ -169,8 +169,8 @@ func TestCreateSteps(t *testing.T) {
 		}
 
 		// Without a number, nobody knows whether the disk has space.
-		if fault, named := faults.Of(err); named {
-			run.Errorf("failing at %q names the fault %q", host.fails, fault)
+		if errors.Is(err, errDiskFull) || errors.Is(err, errMainEnded) {
+			run.Errorf("failing at %q names a fault: %v", host.fails, err)
 		}
 	})
 }
@@ -187,17 +187,16 @@ func TestNothingStarted(t *testing.T) {
 		}
 
 		var (
-			opts   workload.LocalOptions
-			run    workload.LocalRun
+			opts   workloads.LocalOptions
+			run    workloads.LocalRun
 			stderr bytes.Buffer
 		)
 
 		check := func(what, workloadID string, err error) {
 			t.Helper()
 
-			fault, _ := faults.Of(err)
 			if workloadID != "" || errors.Is(err, os.ErrInvalid) == full ||
-				(fault == faults.MacDiskFull) != full {
+				errors.Is(err, errDiskFull) != full {
 				t.Errorf("%s: %q, %v", what, workloadID, err)
 			}
 
@@ -217,7 +216,7 @@ func TestNothingStarted(t *testing.T) {
 
 		_, code, err := host.service().
 			RunMain(t.Context(), opts, nil, nil, command, nil, &stderr, &stderr)
-		if code != UnknownStatus || !errors.Is(err, workload.ErrNotStarted) {
+		if code != UnknownStatus || !errors.Is(err, workloads.ErrNotStarted) {
 			t.Errorf("the worker's run: %d, %v", code, err)
 		}
 
@@ -240,11 +239,11 @@ func startOf(workloadID string) Start {
 	return want
 }
 
-func startOptions() workload.LocalOptions {
-	var opts workload.LocalOptions
+func startOptions() workloads.LocalOptions {
+	var opts workloads.LocalOptions
 
-	opts.Image, opts.LLMProfile, opts.Worker = "alpine", tryProfile, workerName
-	opts.Disks = workload.DiskSizes{Workspace: 64 << 30, Scratch: 32 << 30}
+	opts.Image, opts.LLMProfile, opts.Worker = "alpine", tryProfile, namedWorker
+	opts.Disks = workloads.DiskSizes{Workspace: 64 << 30, Scratch: 32 << 30}
 
 	return opts
 }
@@ -279,7 +278,7 @@ func TestRunStart(t *testing.T) {
 
 	for _, remove := range []bool{false, true} {
 		var (
-			opts   workload.LocalRun
+			opts   workloads.LocalRun
 			stderr bytes.Buffer
 		)
 
@@ -317,7 +316,7 @@ func TestRunMainStart(t *testing.T) {
 	}
 
 	for _, test := range []struct {
-		bundle *workload.BundleInfo
+		bundle *workloads.BundleInfo
 		args   []string
 	}{{nil, command}, {bundle, checkout}} {
 		host := newStarter("run")
@@ -325,10 +324,10 @@ func TestRunMainStart(t *testing.T) {
 		workloadID, _, err := host.service().
 			RunMain(t.Context(), startOptions(), test.bundle, allThree(), command, nil, io.Discard, io.Discard)
 		want := startOf(workloadID)
-		want.Spec.Streams.Input, want.Remove, want.Worker = true, true, workerName
+		want.Spec.Streams.Input, want.Remove, want.Worker = true, true, namedWorker
 		want.Spec.Command = test.args
 
-		if !errors.Is(err, errStep) || !errors.Is(err, workload.ErrNotStarted) ||
+		if !errors.Is(err, errStep) || !errors.Is(err, workloads.ErrNotStarted) ||
 			workloadID == "" ||
 			!reflect.DeepEqual(host.start, want) {
 			t.Errorf("%q started %+v, want %+v: %v", workloadID, host.start, want, err)
@@ -342,15 +341,15 @@ func TestRunMainEnd(t *testing.T) {
 	t.Parallel()
 
 	for _, test := range []struct {
-		bundle  *workload.BundleInfo
+		bundle  *workloads.BundleInfo
 		removal error
 		code    int
 		want    error
 	}{
-		{nil, nil, workload.KilledStatus, nil},
-		{nil, errRepoLocked, workload.KilledStatus, errRepoLocked},
-		{sized(3), nil, UnknownStatus, workload.ErrNotCheckedOut},
-		{sized(3), errRepoLocked, UnknownStatus, workload.ErrNotCheckedOut},
+		{nil, nil, domain.KilledStatus, nil},
+		{nil, errRepoLocked, domain.KilledStatus, errRepoLocked},
+		{sized(3), nil, UnknownStatus, workloads.ErrNotCheckedOut},
+		{sized(3), errRepoLocked, UnknownStatus, workloads.ErrNotCheckedOut},
 	} {
 		host, attached := newStarter(""), newStubborn(test.removal)
 		host.attached = attached
@@ -361,7 +360,7 @@ func TestRunMainEnd(t *testing.T) {
 			RunMain(t.Context(), startOptions(), test.bundle, allThree(), nil, nil, io.Discard, io.Discard)
 		if code != test.code || !errors.Is(err, test.want) ||
 			test.removal != nil && !errors.Is(err, test.removal) ||
-			errors.Is(err, workload.ErrNotStarted) {
+			errors.Is(err, workloads.ErrNotStarted) {
 			t.Errorf("the worker's run: %d, %v, want %d, %v", code, err, test.code, test.want)
 		}
 	}
@@ -377,7 +376,7 @@ func TestRunMainBundleSize(t *testing.T) {
 
 		_, code, err := host.service().RunMain(t.Context(), startOptions(), sized(size),
 			data, nil, strings.NewReader("l"), io.Discard, io.Discard)
-		if code != UnknownStatus || !errors.Is(err, workload.ErrNotStarted) ||
+		if code != UnknownStatus || !errors.Is(err, workloads.ErrNotStarted) ||
 			len(host.steps) != 0 {
 			t.Errorf("%d bytes: %d, %v after %q", size, code, err, host.steps)
 		}
@@ -388,8 +387,8 @@ func TestRunMainBundleSize(t *testing.T) {
 func allThree() io.ReadSeeker { return strings.NewReader("all") }
 
 // sized is a bundle that claims a size.
-func sized(size int64) *workload.BundleInfo {
-	info := new(workload.BundleInfo)
+func sized(size int64) *workloads.BundleInfo {
+	info := new(workloads.BundleInfo)
 	info.Size = size
 
 	return info
@@ -399,7 +398,7 @@ func sized(size int64) *workload.BundleInfo {
 func TestRunWithoutID(t *testing.T) {
 	t.Parallel()
 
-	var opts workload.LocalRun
+	var opts workloads.LocalRun
 
 	host := newStarter("")
 
@@ -415,7 +414,7 @@ func TestRunInterruptedBoot(t *testing.T) {
 	t.Parallel()
 
 	for removals := range 2 {
-		var opts workload.LocalRun
+		var opts workloads.LocalRun
 
 		host, attached := newStarter(stepHangup), newStubborn(errRepoLocked)
 		if removals > 0 {
@@ -442,7 +441,7 @@ func TestRunPassesSignals(t *testing.T) {
 	t.Parallel()
 
 	synctest.Test(t, func(t *testing.T) {
-		var run workload.LocalRun
+		var run workloads.LocalRun
 
 		host, proc := newStarter(""), newStubborn(nil)
 		defer close(proc.killed)
@@ -452,7 +451,7 @@ func TestRunPassesSignals(t *testing.T) {
 		service.Signals = pressed{Host: nil, Signals: host, guest: nil}
 
 		_, err := service.Run(t.Context(), run, nil, io.Discard, io.Discard)
-		if got := <-proc.sent; !errors.Is(err, context.Canceled) || got != workload.Interrupt {
+		if got := <-proc.sent; !errors.Is(err, context.Canceled) || got != workloads.Interrupt {
 			t.Errorf("the main process got %v: %v", got, err)
 		}
 	})
@@ -462,7 +461,7 @@ func TestRunPassesSignals(t *testing.T) {
 func TestRepositoryHangup(t *testing.T) {
 	t.Parallel()
 
-	var opts workload.LocalOptions
+	var opts workloads.LocalOptions
 
 	opts.Repository = repoFolder
 	host := newStarter(stepHangup)
@@ -478,15 +477,15 @@ func TestRepositoryHangup(t *testing.T) {
 func TestCreateReportsFilesLeft(t *testing.T) {
 	t.Parallel()
 
-	var opts workload.LocalOptions
+	var opts workloads.LocalOptions
 
 	host := newStarter("launch")
-	host.err = errors.Join(workload.ErrStopped, workload.ErrFilesLeft)
+	host.err = errors.Join(workloads.ErrStopped, workloads.ErrFilesLeft)
 
 	_, err := host.service().Create(t.Context(), opts, nil, io.Discard)
 	remedy := "'afakt workload delete --local " + host.start.Spec.Labels[workloadLabel] + "'"
 
-	if said := fmt.Sprint(err); !errors.Is(err, workload.ErrStopped) ||
+	if said := fmt.Sprint(err); !errors.Is(err, workloads.ErrStopped) ||
 		!strings.Contains(said, "or check /assets/workspace.ext4: ") ||
 		!strings.Contains(said, remedy) {
 		t.Fatalf("create: %v", err)

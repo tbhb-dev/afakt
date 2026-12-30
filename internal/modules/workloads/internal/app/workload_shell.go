@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package workload
+package app
 
 import (
+	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
+
 	"context"
 	"errors"
 	"fmt"
@@ -11,14 +14,12 @@ import (
 	"slices"
 	"sync"
 	"time"
-
-	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
 // Terminal is what a session needs from the terminals on this computer. It fails
 // for a stdin that isn't one.
 type Terminal interface {
-	Size(ctx context.Context, stdin io.Reader) (workload.TerminalSize, error)
+	Size(ctx context.Context, stdin io.Reader) (workloads.TerminalSize, error)
 	// Raw puts the terminal in raw mode until Restore. The end of ctx changes nothing.
 	Raw(ctx context.Context, stdin io.Reader) (Console, error)
 }
@@ -37,8 +38,9 @@ type Console interface {
 
 // Shell opens a terminal in a live workload. stdin is that terminal. A signal on
 // signals ends the wait for the start of the shell.
-func Shell(ctx context.Context, local Local, terminal Terminal, workloadID, terminalType string,
-	stdin io.Reader, stdout, stderr io.Writer, signals <-chan workload.Signal,
+func Shell(ctx context.Context, local Local, faults Faults, terminal Terminal,
+	workloadID, terminalType string,
+	stdin io.Reader, stdout, stderr io.Writer, signals <-chan workloads.Signal,
 ) (int, error) {
 	// The terminal isn't in raw mode yet, so Ctrl-C cancels ctx.
 	guest, err := enter(ctx, local, workloadID)
@@ -47,11 +49,11 @@ func Shell(ctx context.Context, local Local, terminal Terminal, workloadID, term
 	}
 
 	code, err := interact(ctx, guest, terminal, terminalType, stdin, stdout, stderr, signals)
-	if err != nil || code != workload.KilledStatus {
+	if err != nil || code != domain.KilledStatus {
 		return code, err
 	}
 
-	return code, whyKilled(ctx, local, workloadID, nil)
+	return code, whyKilled(ctx, local, faults, workloadID, nil)
 }
 
 // killWait is how long shell waits for the workload to take the kill of a shell
@@ -65,8 +67,8 @@ shell=$(awk -F: -v uid="$(id -u)" '$3 == uid {print $7; exit}' /etc/passwd)
 [ -x "$shell" ] || shell=/bin/sh
 exec "$shell" -l`
 
-func shellCommand(terminalType string, size workload.TerminalSize) workload.Command {
-	return workload.Command{
+func shellCommand(terminalType string, size workloads.TerminalSize) workloads.Command {
+	return workloads.Command{
 		TTY:  true,
 		Args: []string{shellPath, "-c", loginShell, "sh", terminalType},
 		Env:  nil,
@@ -76,7 +78,7 @@ func shellCommand(terminalType string, size workload.TerminalSize) workload.Comm
 }
 
 func interact(caller context.Context, guest Guest, terminal Terminal, terminalType string,
-	stdin io.Reader, stdout, stderr io.Writer, signals <-chan workload.Signal,
+	stdin io.Reader, stdout, stderr io.Writer, signals <-chan workloads.Signal,
 ) (_ int, err error) {
 	size, err := terminal.Size(caller, stdin)
 	if err != nil {
@@ -103,7 +105,7 @@ func interact(caller context.Context, guest Guest, terminal Terminal, terminalTy
 	})
 	if err != nil {
 		// Without its terminal, the shell would stay in the workload.
-		return 0, errors.Join(err, proc.Signal(workload.Kill))
+		return 0, errors.Join(err, proc.Signal(workloads.Kill))
 	}
 	defer func() { err = errors.Join(err, restore()) }()
 
@@ -174,7 +176,7 @@ func console(
 
 // usableSize is the window's size, or nil if there's none to send. The guest would
 // end the program's input after a zero.
-func usableSize(ctx context.Context, terminal Terminal, stdin io.Reader) *workload.TerminalSize {
+func usableSize(ctx context.Context, terminal Terminal, stdin io.Reader) *workloads.TerminalSize {
 	size, err := terminal.Size(ctx, stdin)
 	if err != nil || size.Rows == 0 || size.Columns == 0 {
 		return nil
@@ -215,7 +217,7 @@ func killUnreachable(caller, shell context.Context, proc Process, err error) err
 	// A workload that doesn't answer must not keep the user waiting.
 	select {
 	case sent := <-async(func() (struct{}, error) {
-		return struct{}{}, proc.Signal(workload.Kill)
+		return struct{}{}, proc.Signal(workloads.Kill)
 	}):
 		if sent.err != nil {
 			return interruption(stillRunning)

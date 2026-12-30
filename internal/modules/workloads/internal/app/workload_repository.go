@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package workload
+package app
 
 import (
+	"go.tbhb.dev/afakt/internal/modules/workloads"
+
 	"context"
 	"errors"
 	"fmt"
@@ -13,8 +15,6 @@ import (
 	"time"
 
 	_ "embed"
-
-	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
 const (
@@ -44,7 +44,7 @@ var (
 type Repository interface {
 	// Bundle makes a bundle of one commit in folder, with its history. commit is a whole
 	// ID, or "" for the checked-out commit. The caller closes the bundle.
-	Bundle(ctx context.Context, folder, commit string) (workload.BundleInfo, io.ReadCloser, error)
+	Bundle(ctx context.Context, folder, commit string) (workloads.BundleInfo, io.ReadCloser, error)
 }
 
 // sendRepository checks out the bundle in a fresh workspace. The caller owns
@@ -52,7 +52,7 @@ type Repository interface {
 func sendRepository(
 	ctx context.Context,
 	guest Guest,
-	info workload.BundleInfo,
+	info workloads.BundleInfo,
 	bundle io.Reader,
 ) error {
 	ctx, cancel := context.WithTimeout(ctx, repositoryLimit)
@@ -60,7 +60,7 @@ func sendRepository(
 
 	stderr := new(repositoryTail)
 
-	proc, err := guest.Start(ctx, workload.Command{
+	proc, err := guest.Start(ctx, workloads.Command{
 		Args: []string{
 			shellPath,
 			"-c",
@@ -91,7 +91,7 @@ func sendRepository(
 		// Deleting the workload can fail, so end the shell too. Without the end of its
 		// input, it can't take a part for the whole.
 		select {
-		case <-async(func() (struct{}, error) { return struct{}{}, proc.Signal(workload.Kill) }):
+		case <-async(func() (struct{}, error) { return struct{}{}, proc.Signal(workloads.Kill) }):
 		case <-ctx.Done(): // The signal has only the rest of the copy's time.
 		}
 
@@ -112,7 +112,7 @@ func sendRepository(
 // the bundle's size: the rest would come from stdin, or go to command.
 func runInRepository(
 	folder string,
-	bundle workload.BundleInfo,
+	bundle workloads.BundleInfo,
 	data io.ReadSeeker,
 	command []string,
 	stdin io.Reader,
@@ -171,7 +171,7 @@ func (c *checkout) result(code int, err error) (int, error) {
 		return code, err
 	}
 
-	return UnknownStatus, errors.Join(workload.ErrNotCheckedOut, err)
+	return UnknownStatus, errors.Join(workloads.ErrNotCheckedOut, err)
 }
 
 // shellInput notes a failed write, which isn't a failure to read the bundle.
@@ -234,7 +234,7 @@ func repositoryResult(ctx context.Context, code int, err error, stderr *reposito
 // DeletionAdvice adds to the error of a deletion that left files how to finish it.
 // A `run --rm` hasn't shown the ID before.
 func DeletionAdvice(workloadID string, err error) error {
-	if errors.Is(err, workload.ErrFilesLeft) {
+	if errors.Is(err, workloads.ErrFilesLeft) {
 		return fmt.Errorf("delete workload %q: %w: fix that, and run "+
 			"'afakt workload delete --local %s'", workloadID, err, workloadID)
 	}
@@ -247,13 +247,13 @@ func DeletionAdvice(workloadID string, err error) error {
 // workload. It deletes the workload after a failed or canceled copy, and a closed
 // terminal cancels it.
 func (s Service) createWithRepository(
-	ctx context.Context, opts workload.LocalOptions, command []string, stderr io.Writer,
+	ctx context.Context, opts workloads.LocalOptions, command []string, stderr io.Writer,
 ) (string, error) {
 	ctx, stop, _ := s.Signals.Hangup(ctx)
 	defer stop()
 
 	var (
-		info   workload.BundleInfo
+		info   workloads.BundleInfo
 		bundle io.ReadCloser
 		guest  Guest
 	)
@@ -299,7 +299,7 @@ func killFailedCopy(ctx context.Context, guest Guest, workloadID string) error {
 		return nil
 	}
 
-	if errors.Is(err, workload.ErrFilesLeft) {
+	if errors.Is(err, workloads.ErrFilesLeft) {
 		return DeletionAdvice(workloadID, err)
 	}
 
@@ -307,7 +307,7 @@ func killFailedCopy(ctx context.Context, guest Guest, workloadID string) error {
 		workloadID, err, workloadID)
 }
 
-func writeRepositoryMessage(out io.Writer, bundle workload.BundleInfo) error {
+func writeRepositoryMessage(out io.Writer, bundle workloads.BundleInfo) error {
 	_, err := fmt.Fprintf(out, "Copying commit %s (%s) with its history, "+
 		"so earlier commits and their authors go too.\n"+
 		"Everything else in the repository stays on this computer.\n",

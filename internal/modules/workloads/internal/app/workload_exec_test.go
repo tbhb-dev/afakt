@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package workload_test
+package app_test
 
 import (
+	"go.tbhb.dev/afakt/internal/modules/workloads"
+
 	"bufio"
 	"context"
 	"errors"
 	"io"
+	"log/slog"
 	"os"
 	"os/exec"
 	"slices"
@@ -17,8 +20,7 @@ import (
 	"testing/iotest"
 	"time"
 
-	app "go.tbhb.dev/afakt/internal/app/workload"
-	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/app"
 )
 
 var _ error = (*exec.ExitError)(nil)
@@ -33,19 +35,19 @@ const (
 type hostGuest struct {
 	app.Guest
 
-	sent    chan workload.Signal
+	sent    chan workloads.Signal
 	waiting chan struct{} // Closed once the caller waits for its command.
 }
 
 func newHostGuest() *hostGuest {
 	return &hostGuest{
-		Guest: nil, sent: make(chan workload.Signal, 4), waiting: make(chan struct{}),
+		Guest: nil, sent: make(chan workloads.Signal, 4), waiting: make(chan struct{}),
 	}
 }
 
 //nolint:ireturn // Guest.Start returns the process port.
 func (g *hostGuest) Start(
-	ctx context.Context, cmd workload.Command, stdout, stderr io.Writer,
+	ctx context.Context, cmd workloads.Command, stdout, stderr io.Writer,
 ) (app.Process, error) {
 	//nolint:gosec // The tests' own commands.
 	command := exec.CommandContext(ctx, cmd.Args[0], cmd.Args[1:]...)
@@ -62,7 +64,7 @@ func (g *hostGuest) Start(
 func (g *hostGuest) started(t *testing.T, stdout io.Writer, args ...string) app.Process {
 	t.Helper()
 
-	var command workload.Command
+	var command workloads.Command
 
 	command.Args = args
 
@@ -82,9 +84,9 @@ type hostProcess struct {
 
 func (p hostProcess) Stdin() io.WriteCloser { return p.stdin }
 
-func (hostProcess) Resize(workload.TerminalSize) error { return workload.ErrUnsupported }
+func (hostProcess) Resize(workloads.TerminalSize) error { return workloads.ErrUnsupported }
 
-func (p hostProcess) Wait() (workload.Exit, error) {
+func (p hostProcess) Wait() (workloads.Exit, error) {
 	close(p.guest.waiting)
 
 	err := p.command.Wait()
@@ -92,15 +94,15 @@ func (p hostProcess) Wait() (workload.Exit, error) {
 		err = nil
 	}
 
-	return workload.Exit{Code: p.command.ProcessState.ExitCode()}, errors.Join(err)
+	return workloads.Exit{Code: p.command.ProcessState.ExitCode()}, errors.Join(err)
 }
 
-func (p hostProcess) Signal(sig workload.Signal) error {
+func (p hostProcess) Signal(sig workloads.Signal) error {
 	p.guest.sent <- sig
 
-	signals := map[workload.Signal]os.Signal{
-		workload.Interrupt: os.Interrupt, workload.Terminate: syscall.SIGTERM,
-		workload.Hangup: syscall.SIGHUP, workload.Kill: os.Kill,
+	signals := map[workloads.Signal]os.Signal{
+		workloads.Interrupt: os.Interrupt, workloads.Terminate: syscall.SIGTERM,
+		workloads.Hangup: syscall.SIGHUP, workloads.Kill: os.Kill,
 	}
 
 	return errors.Join(p.command.Process.Signal(signals[sig]))
@@ -148,10 +150,10 @@ func TestExecInput(t *testing.T) {
 
 			args := shellArgs(test.script)
 			code, err := app.Exec(
-				t.Context(), inside{guest}, "", args, test.input, &stdout, io.Discard, nil,
+				t.Context(), inside{guest}, noFaults{}, "", args, test.input, &stdout, io.Discard, nil,
 			)
 
-			killed := err == nil || <-guest.sent == workload.Kill
+			killed := err == nil || <-guest.sent == workloads.Kill
 
 			ok := code == test.code && errors.Is(err, test.err) && stdout.String() == test.want
 			if !ok || !killed {
@@ -163,9 +165,9 @@ func TestExecInput(t *testing.T) {
 
 type interruptCase struct {
 	name, script    string
-	signal          workload.Signal
+	signal          workloads.Signal
 	again           bool
-	sent            []workload.Signal
+	sent            []workloads.Signal
 	message, output string
 }
 
@@ -178,14 +180,14 @@ func TestExecInterrupt(t *testing.T) {
 		got     = "ready\ngot\n"
 	)
 
-	killed := []workload.Signal{workload.Interrupt, workload.Kill}
-	terminated := []workload.Signal{workload.Terminate}
+	killed := []workloads.Signal{workloads.Interrupt, workloads.Kill}
+	terminated := []workloads.Signal{workloads.Terminate}
 
 	for _, test := range []interruptCase{
-		{"interrupt", handled, workload.Interrupt, false, killed[:1], commandEnded, got},
-		{"terminate", handled, workload.Terminate, false, terminated, commandEnded, got},
-		{"ignored", ignored, workload.Interrupt, false, killed, commandKill, "ready\n"},
-		{"second", ignored, workload.Interrupt, true, killed, commandKill, "ready\n"},
+		{"interrupt", handled, workloads.Interrupt, false, killed[:1], commandEnded, got},
+		{"terminate", handled, workloads.Terminate, false, terminated, commandEnded, got},
+		{"ignored", ignored, workloads.Interrupt, false, killed, commandKill, "ready\n"},
+		{"second", ignored, workloads.Interrupt, true, killed, commandKill, "ready\n"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
@@ -199,7 +201,7 @@ func (test interruptCase) check(t *testing.T) {
 	t.Helper()
 
 	guest := newHostGuest()
-	signals := make(chan workload.Signal, 2)
+	signals := make(chan workloads.Signal, 2)
 	reader, writer := io.Pipe()
 	output := make(chan string, 1)
 
@@ -209,7 +211,7 @@ func (test interruptCase) check(t *testing.T) {
 
 	var started time.Time
 
-	sent := []workload.Signal{}
+	sent := []workloads.Signal{}
 
 	go func() {
 		buffered := bufio.NewReader(reader)
@@ -240,7 +242,7 @@ func (test interruptCase) check(t *testing.T) {
 	}()
 
 	_, err := app.Exec(
-		ctx, inside{guest}, "", shellArgs(test.script), nil, writer, io.Discard, signals,
+		ctx, inside{guest}, noFaults{}, "", shellArgs(test.script), nil, writer, io.Discard, signals,
 	)
 
 	_ = writer.Close()
@@ -257,3 +259,11 @@ func (test interruptCase) check(t *testing.T) {
 		t.Fatalf("error %v, output %q, signals %v after %v", err, stdout, sent, elapsed)
 	}
 }
+
+// noFaults leaves each error as it is.
+type noFaults struct{}
+
+func (noFaults) MainProcessEndsFirst(err error) error { return err }
+func (noFaults) DiskFull(err error) error             { return err }
+
+func (noFaults) WorkerIdentity(context.Context, *slog.Logger, app.IdentityFault) {}

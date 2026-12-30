@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package supervisor decides which connections the guest of a workload gets.
-package supervisor
+package app
 
 import (
 	"context"
@@ -12,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/domain/network"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
 )
 
 const (
@@ -31,6 +30,14 @@ var (
 	errTooMany = errors.New("too many new connections to the model proxy")
 	errNoRoute = errors.New("the model proxy answers for configured names on port 443 only")
 )
+
+// Denial is the error of a connection that the egress rules refuse, as a [Dialer]
+// returns it.
+type Denial interface {
+	error
+	// DeniedRule names the rule. It's empty for a name of afakt itself.
+	DeniedRule() string
+}
 
 // Conn is the other side of a guest's connection. CloseWrite ends what it receives.
 type Conn = interface {
@@ -118,21 +125,21 @@ func NewModelDialer(
 func (d *ModelDialer) Dial(ctx context.Context, name string, port uint16) (Conn, error) {
 	var conn Conn
 
-	route := network.RouteTo(name, port, d.tokenHosts...)
+	route := domain.RouteTo(name, port, d.tokenHosts...)
 	err := errNoRoute
 
 	switch {
-	case route == network.Outside && d.outside != nil:
+	case route == domain.Outside && d.outside != nil:
 		conn, err = d.outside.Dial(ctx, name, port)
-	case route != network.Model:
+	case route != domain.Model:
 	case !d.start():
 		err = errTooMany
 	default:
 		conn, err = d.proxy.Dial(ctx, name, port)
 	}
 
-	if !errors.Is(err, network.ErrDenied) {
-		d.record(ctx, route == network.Model,
+	if _, denied := errors.AsType[Denial](err); !denied {
+		d.record(ctx, route == domain.Model,
 			slog.String("name", name), slog.Int("port", int(port)), err)
 	}
 

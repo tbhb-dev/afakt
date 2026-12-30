@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package workload
+package app
 
 import (
+	"go.tbhb.dev/afakt/internal/modules/workloads"
+
 	"context"
 	"errors"
 	"fmt"
@@ -13,9 +15,6 @@ import (
 	"time"
 
 	"pgregory.net/rapid"
-
-	"go.tbhb.dev/afakt/internal/domain/workload"
-	"go.tbhb.dev/afakt/internal/support/faults"
 )
 
 // standIn is a Local made of functions.
@@ -35,14 +34,14 @@ func (s standIn) Exited(context.Context, string) (int, bool, error) { return s.e
 func entering(enter func(context.Context) (Guest, error)) standIn {
 	return standIn{
 		enter:  enter,
-		exited: func() (int, bool, error) { return 0, false, workload.ErrUnsupported },
+		exited: func() (int, bool, error) { return 0, false, workloads.ErrUnsupported },
 	}
 }
 
 // exiting is a Local that nobody enters.
 func exiting(exited func() (int, bool, error)) standIn {
 	return standIn{
-		enter:  func(context.Context) (Guest, error) { return nil, workload.ErrUnsupported },
+		enter:  func(context.Context) (Guest, error) { return nil, workloads.ErrUnsupported },
 		exited: exited,
 	}
 }
@@ -63,15 +62,14 @@ func TestWhyKilled(t *testing.T) {
 			start := time.Now()
 			err = whyKilled(t.Context(), exiting(func() (int, bool, error) {
 				return mainStatus, time.Since(start) >= delay, nil
-			}), "", errMemory)
+			}), faultNames{}, "", errMemory)
 			elapsed = time.Since(start)
 		})
 
-		fault, _ := faults.Of(err)
 		want := fmt.Sprintf("main-process-ends-first: the workload's main process ended "+
 			"with status %d, and that ends every command in the workload", mainStatus)
 
-		if fault != faults.MainProcessEndsFirst || err.Error() != want {
+		if !errors.Is(err, errMainEnded) || err.Error() != want {
 			run.Fatalf("exit record after %s: %v", delay, err)
 		}
 
@@ -94,7 +92,7 @@ func TestWhyKilledFallback(t *testing.T) {
 				want = 0
 			}
 
-			err := whyKilled(t.Context(), exited, "", errMemory)
+			err := whyKilled(t.Context(), exited, faultNames{}, "", errMemory)
 			if !errors.Is(err, errMemory) || time.Since(start) != want {
 				t.Fatalf(
 					"record error %v: %v after %s, want %s",

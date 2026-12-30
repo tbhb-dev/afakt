@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package workload
+package app
 
 import (
+	"go.tbhb.dev/afakt/internal/modules/workloads"
+
 	"context"
 	"errors"
 	"fmt"
@@ -15,8 +17,6 @@ import (
 	"time"
 
 	"pgregory.net/rapid"
-
-	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
 // folderGuest records the folder of the last command.
@@ -28,7 +28,7 @@ type folderGuest struct {
 
 //nolint:ireturn // Guest.Start returns the process port.
 func (g *folderGuest) Start(
-	_ context.Context, cmd workload.Command, _, _ io.Writer,
+	_ context.Context, cmd workloads.Command, _, _ io.Writer,
 ) (Process, error) {
 	g.folder = cmd.Dir
 
@@ -41,8 +41,8 @@ func TestStartsInWorkspace(t *testing.T) {
 	var forExec, forShell folderGuest
 
 	out, args := io.Discard, []string{"true"}
-	_, execErr := Exec(t.Context(), found(&forExec), "", args, nil, out, out, nil)
-	_, shellErr := Shell(t.Context(), found(&forShell), new(idle), "", "", os.Stdin, out, out, nil)
+	_, execErr := Exec(t.Context(), found(&forExec), faultNames{}, "", args, nil, out, out, nil)
+	_, shellErr := Shell(t.Context(), found(&forShell), faultNames{}, new(idle), "", "", os.Stdin, out, out, nil)
 
 	if !errors.Is(execErr, io.ErrClosedPipe) || forExec.folder != workspaceDir {
 		t.Errorf("exec started in %q: %v", forExec.folder, execErr)
@@ -70,10 +70,10 @@ func TestInterruptedBeforeStart(t *testing.T) {
 
 	for name, run := range map[string]func(context.Context, Local) (int, error){
 		"exec": func(ctx context.Context, local Local) (int, error) {
-			return Exec(ctx, local, "", []string{"true"}, nil, io.Discard, io.Discard, nil)
+			return Exec(ctx, local, faultNames{}, "", []string{"true"}, nil, io.Discard, io.Discard, nil)
 		},
 		"shell": func(ctx context.Context, local Local) (int, error) {
-			return Shell(ctx, local, new(idle), "", "", os.Stdin, io.Discard, io.Discard, nil)
+			return Shell(ctx, local, faultNames{}, new(idle), "", "", os.Stdin, io.Discard, io.Discard, nil)
 		},
 	} {
 		ctx, cancel := context.WithCancel(t.Context())
@@ -145,7 +145,7 @@ func newWaitingGuest() waitingGuest {
 
 //nolint:ireturn // Guest.Start returns the process port.
 func (g waitingGuest) Start(
-	ctx context.Context, _ workload.Command, _, _ io.Writer,
+	ctx context.Context, _ workloads.Command, _, _ io.Writer,
 ) (Process, error) {
 	defer close(g.ended)
 
@@ -164,18 +164,18 @@ func (g waitingGuest) Start(
 type killable struct {
 	Process
 
-	sent chan workload.Signal
+	sent chan workloads.Signal
 }
 
-func (p killable) Signal(sig workload.Signal) error {
+func (p killable) Signal(sig workloads.Signal) error {
 	p.sent <- sig
 
 	return nil
 }
 
 type startCase struct {
-	events []workload.Signal // "" is the end of the CLI's context.
-	waits  bool              // The exec waits for the end of the start.
+	events []workloads.Signal // "" is the end of the CLI's context.
+	waits  bool               // The exec waits for the end of the start.
 }
 
 // An interrupt cancels the start and waits for its end. Only a second signal ends
@@ -185,14 +185,14 @@ func TestExecInterruptedDuringStart(t *testing.T) {
 	t.Parallel()
 
 	for _, test := range []startCase{
-		{[]workload.Signal{""}, true},
-		{[]workload.Signal{workload.Interrupt}, true},
-		{[]workload.Signal{workload.Terminate}, true},
-		{[]workload.Signal{"", workload.Interrupt}, true},
-		{[]workload.Signal{workload.Interrupt, ""}, true},
-		{[]workload.Signal{workload.Interrupt, workload.Interrupt}, false},
-		{[]workload.Signal{"", workload.Interrupt, workload.Terminate}, false},
-		{[]workload.Signal{workload.Terminate, "", workload.Interrupt}, false},
+		{[]workloads.Signal{""}, true},
+		{[]workloads.Signal{workloads.Interrupt}, true},
+		{[]workloads.Signal{workloads.Terminate}, true},
+		{[]workloads.Signal{"", workloads.Interrupt}, true},
+		{[]workloads.Signal{workloads.Interrupt, ""}, true},
+		{[]workloads.Signal{workloads.Interrupt, workloads.Interrupt}, false},
+		{[]workloads.Signal{"", workloads.Interrupt, workloads.Terminate}, false},
+		{[]workloads.Signal{workloads.Terminate, "", workloads.Interrupt}, false},
 	} {
 		for _, starts := range []bool{false, true} {
 			t.Run(fmt.Sprint(test.events, starts), func(t *testing.T) {
@@ -212,15 +212,15 @@ func TestInterruptedDuringKill(t *testing.T) {
 		t.Helper()
 
 		ctx, cancel := context.WithCancel(t.Context())
-		proc := killable{Process: nil, sent: make(chan workload.Signal)}
-		signals := make(chan workload.Signal)
+		proc := killable{Process: nil, sent: make(chan workloads.Signal)}
+		signals := make(chan workloads.Signal)
 
 		go func() {
-			signals <- workload.Interrupt
+			signals <- workloads.Interrupt
 
 			synctest.Wait() // The kill waits now, because nobody takes it.
 
-			signals <- workload.Interrupt
+			signals <- workloads.Interrupt
 		}()
 
 		_, err := begin(t.Context(), signals, cancel, func() (Process, error) {
@@ -228,7 +228,7 @@ func TestInterruptedDuringKill(t *testing.T) {
 
 			return proc, nil
 		})
-		if sig := <-proc.sent; sig != workload.Kill || fmt.Sprint(err) != maybeStarted {
+		if sig := <-proc.sent; sig != workloads.Kill || fmt.Sprint(err) != maybeStarted {
 			t.Errorf("signal %v, error %v", sig, err)
 		}
 	})
@@ -240,8 +240,8 @@ func (test startCase) check(t *testing.T, starts bool) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 
-	guest, signals := newWaitingGuest(), make(chan workload.Signal, 2)
-	proc := killable{Process: nil, sent: make(chan workload.Signal, 2)}
+	guest, signals := newWaitingGuest(), make(chan workloads.Signal, 2)
+	proc := killable{Process: nil, sent: make(chan workloads.Signal, 2)}
 
 	if starts {
 		guest.proc = proc
@@ -264,8 +264,8 @@ func (test startCase) check(t *testing.T, starts bool) {
 	connect := entering(func(context.Context) (Guest, error) { return guest, nil })
 	began := time.Now()
 
-	_, err := Exec(ctx, connect, "", nil, nil, io.Discard, io.Discard, signals)
-	took, killed := time.Since(began), len(proc.sent) == 1 && <-proc.sent == workload.Kill
+	_, err := Exec(ctx, connect, faultNames{}, "", nil, nil, io.Discard, io.Discard, signals)
+	took, killed := time.Since(began), len(proc.sent) == 1 && <-proc.sent == workloads.Kill
 
 	if !errors.Is(err, context.Canceled) || err.Error() != maybeStarted ||
 		(took == cleanUp) != test.waits || killed != (starts && test.waits) {
@@ -304,14 +304,14 @@ func newQuietProcess(ignores bool) *quietProcess {
 
 //nolint:ireturn // Guest.Start returns the process port.
 func (p *quietProcess) Start(
-	context.Context, workload.Command, io.Writer, io.Writer,
+	context.Context, workloads.Command, io.Writer, io.Writer,
 ) (Process, error) {
 	return p, nil
 }
 
 func (p *quietProcess) Stdin() io.WriteCloser { return p }
 
-func (*quietProcess) Resize(workload.TerminalSize) error { return workload.ErrUnsupported }
+func (*quietProcess) Resize(workloads.TerminalSize) error { return workloads.ErrUnsupported }
 
 func (p *quietProcess) Write(data []byte) (int, error) {
 	select {
@@ -334,18 +334,18 @@ func (p *quietProcess) Close() error {
 	return nil
 }
 
-func (p *quietProcess) Signal(sig workload.Signal) error {
-	if sig == workload.Kill || !p.ignores {
+func (p *quietProcess) Signal(sig workloads.Signal) error {
+	if sig == workloads.Kill || !p.ignores {
 		p.end(nil)
 	}
 
 	return nil
 }
 
-func (p *quietProcess) Wait() (workload.Exit, error) {
+func (p *quietProcess) Wait() (workloads.Exit, error) {
 	<-p.ended
 
-	return workload.Exit{Code: 0}, p.err
+	return workloads.Exit{Code: 0}, p.err
 }
 
 const (
@@ -432,7 +432,7 @@ func (c inputCase) want() inputResult {
 func (c inputCase) run() inputResult {
 	_, event := c.times()
 	proc := newQuietProcess(c.event == ignored)
-	signals := make(chan workload.Signal, 2)
+	signals := make(chan workloads.Signal, 2)
 	reader, writer := io.Pipe()
 
 	var writing sync.WaitGroup
@@ -458,12 +458,12 @@ func (c inputCase) run() inputResult {
 		case loses:
 			proc.end(errInput)
 		case interrupts, ignored:
-			signals <- workload.Interrupt
+			signals <- workloads.Interrupt
 		}
 	})
 
 	connect := entering(func(context.Context) (Guest, error) { return proc, nil })
-	_, err := Exec(context.Background(), connect, "", nil, reader, io.Discard, io.Discard, signals)
+	_, err := Exec(context.Background(), connect, faultNames{}, "", nil, reader, io.Discard, io.Discard, signals)
 	returned := time.Since(proc.began)
 
 	time.Sleep(time.Minute) // Nothing may arrive later either.
@@ -545,8 +545,8 @@ func TestSilentWorkload(t *testing.T) {
 	)
 
 	out, args := io.Discard, []string{"ls"}
-	_, execErr := Exec(t.Context(), &forExec, "held", args, nil, out, out, nil)
-	_, shellErr := Shell(t.Context(), &forShell, terminal, "held", "", nil, out, out, nil)
+	_, execErr := Exec(t.Context(), &forExec, faultNames{}, "held", args, nil, out, out, nil)
+	_, shellErr := Shell(t.Context(), &forShell, faultNames{}, terminal, "held", "", nil, out, out, nil)
 
 	if !errors.Is(execErr, os.ErrDeadlineExceeded) || forExec.wait != time.Minute {
 		t.Errorf("exec after %v: %v", forExec.wait, execErr)
@@ -568,19 +568,19 @@ func TestExecSecondInterruptUnanswered(t *testing.T) {
 
 		defer close(silent.killed) // It ends the wait for the command.
 
-		signals := make(chan workload.Signal)
+		signals := make(chan workloads.Signal)
 
 		go func() {
 			time.Sleep(time.Second) // By then, the command runs.
 
-			signals <- workload.Interrupt
+			signals <- workloads.Interrupt
 
-			signals <- workload.Interrupt
+			signals <- workloads.Interrupt
 		}()
 
 		started := time.Now()
 		local := entering(func(context.Context) (Guest, error) { return silent, nil })
-		_, err := Exec(t.Context(), local, "", nil, nil, io.Discard, io.Discard, signals)
+		_, err := Exec(t.Context(), local, faultNames{}, "", nil, nil, io.Discard, io.Discard, signals)
 		took := time.Since(started)
 
 		if err == nil || err.Error() != stillRunning || took != 2*time.Second {
@@ -588,7 +588,7 @@ func TestExecSecondInterruptUnanswered(t *testing.T) {
 		}
 
 		first, second := <-silent.sent, <-silent.sent
-		if first != workload.Kill && second != workload.Kill {
+		if first != workloads.Kill && second != workloads.Kill {
 			t.Errorf("sent %s and %s, but no kill", first, second)
 		}
 	})

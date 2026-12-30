@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package workload
+package app
 
 import (
+	"go.tbhb.dev/afakt/internal/modules/workloads"
+
 	"context"
 	"errors"
 	"io"
 	"time"
-
-	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
 const (
@@ -24,7 +24,7 @@ type Attached interface {
 	Process
 
 	// Follow starts the main process, and copies its output until Wait returns.
-	Follow(ctx context.Context, size *workload.TerminalSize, stdout, stderr io.Writer) error
+	Follow(ctx context.Context, size *workloads.TerminalSize, stdout, stderr io.Writer) error
 	// Remove deletes the workload, or returns ErrFilesLeft.
 	Remove(ctx context.Context) error
 	Close() error // Closes the pipe that the supervisor watches.

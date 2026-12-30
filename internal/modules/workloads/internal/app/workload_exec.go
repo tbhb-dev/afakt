@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package workload
+package app
 
 import (
+	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
+
 	"context"
 	"errors"
 	"fmt"
 	"io"
 	"sync/atomic"
 	"time"
-
-	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
 const (
@@ -76,14 +77,15 @@ func enter(ctx context.Context, local Local, workloadID string) (Guest, error) {
 func Exec(
 	ctx context.Context,
 	local Local,
+	faults Faults,
 	workloadID string,
 	args []string,
 	stdin io.Reader,
 	stdout, stderr io.Writer,
-	signals <-chan workload.Signal,
+	signals <-chan workloads.Signal,
 ) (int, error) {
 	code, err := execute(ctx, local, workloadID, args, stdin, stdout, stderr, signals)
-	if err != nil || code != workload.KilledStatus {
+	if err != nil || code != domain.KilledStatus {
 		return code, err
 	}
 
@@ -93,7 +95,7 @@ func Exec(
 		workloadID,
 	)
 
-	return code, whyKilled(ctx, local, workloadID, memory)
+	return code, whyKilled(ctx, local, faults, workloadID, memory)
 }
 
 func execute(
@@ -103,7 +105,7 @@ func execute(
 	args []string,
 	stdin io.Reader,
 	stdout, stderr io.Writer,
-	signals <-chan workload.Signal,
+	signals <-chan workloads.Signal,
 ) (int, error) {
 	guest, err := enter(ctx, local, workloadID)
 	if err != nil {
@@ -115,7 +117,7 @@ func execute(
 	running, cancel := context.WithCancel(context.WithoutCancel(ctx))
 	defer cancel()
 
-	var command workload.Command
+	var command workloads.Command
 
 	command.Args, command.Dir = args, workspaceDir
 
@@ -131,9 +133,9 @@ func execute(
 
 // follow waits for a command, and passes on a signal. Only its loop decides that
 // the source's end reaches the command, so a signal comes either before or after it.
-func follow(proc Process, input *inputReader, signals <-chan workload.Signal) (int, error) {
+func follow(proc Process, input *inputReader, signals <-chan workloads.Signal) (int, error) {
 	var (
-		exit   workload.Exit
+		exit   workloads.Exit
 		err    error
 		endDue <-chan time.Time
 	)
@@ -161,7 +163,7 @@ func follow(proc Process, input *inputReader, signals <-chan workload.Signal) (i
 		case inputErr := <-input.ended:
 			if inputErr != nil {
 				// The command must not take a part of the input for all of it.
-				killErr := proc.Signal(workload.Kill)
+				killErr := proc.Signal(workloads.Kill)
 
 				return 0, errors.Join(
 					fmt.Errorf("read standard input: %w%s", inputErr, input.missing()), killErr,
@@ -184,7 +186,7 @@ func follow(proc Process, input *inputReader, signals <-chan workload.Signal) (i
 //
 //nolint:ireturn // Guest.Start returns the process port.
 func begin(
-	ctx context.Context, signals <-chan workload.Signal, cancel func(),
+	ctx context.Context, signals <-chan workloads.Signal, cancel func(),
 	start func() (Process, error),
 ) (Process, error) {
 	started, ended, signaled := async(start), ctx.Done(), false
@@ -210,7 +212,7 @@ func begin(
 			}
 
 			started = async(func() (Process, error) {
-				return nil, errors.Join(context.Canceled, found.value.Signal(workload.Kill))
+				return nil, errors.Join(context.Canceled, found.value.Signal(workloads.Kill))
 			})
 		}
 
@@ -287,7 +289,7 @@ func (r *inputReader) missing() string {
 // interrupt passes sig to the command, and kills it if it doesn't end in time
 // or a second signal arrives.
 func interrupt(
-	proc Process, sig workload.Signal, done <-chan struct{}, signals <-chan workload.Signal,
+	proc Process, sig workloads.Signal, done <-chan struct{}, signals <-chan workloads.Signal,
 ) interruption {
 	// A failed signal is followed by the kill. The send must not delay a second
 	// interrupt.
@@ -304,7 +306,7 @@ func interrupt(
 	}
 
 	// Signal bounds its own wait.
-	err := proc.Signal(workload.Kill)
+	err := proc.Signal(workloads.Kill)
 
 	select {
 	case <-done:

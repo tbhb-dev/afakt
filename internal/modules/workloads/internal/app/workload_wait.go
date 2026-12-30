@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package workload
+package app
 
 import (
+	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
+
 	"context"
 	"errors"
 	"fmt"
 	"io"
 	"sync/atomic"
 	"time"
-
-	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
 const (
@@ -32,10 +33,10 @@ func Attend(
 	attached Attached,
 	terminal Terminal,
 	workloadID string,
-	opts workload.LocalRun,
+	opts workloads.LocalRun,
 	stdin io.Reader,
 	stdout, stderr io.Writer,
-	signals <-chan workload.Signal,
+	signals <-chan workloads.Signal,
 ) (int, error) {
 	code, killed, err := attend(ctx, attached, terminal, opts.Streams.Terminal != "",
 		stdin, stdout, stderr, signals)
@@ -50,9 +51,9 @@ func Attend(
 
 func attend(
 	ctx context.Context, proc Attached, terminal Terminal, interactive bool,
-	stdin io.Reader, stdout, stderr io.Writer, signals <-chan workload.Signal,
+	stdin io.Reader, stdout, stderr io.Writer, signals <-chan workloads.Signal,
 ) (int, bool, error) {
-	var size *workload.TerminalSize
+	var size *workloads.TerminalSize
 
 	if interactive {
 		stdin, size = keyboard{stdin}, usableSize(ctx, terminal, stdin)
@@ -69,7 +70,7 @@ func runResult(code int, err error, killed bool) (int, error) {
 	switch {
 	case err != nil:
 		return 0, err
-	case code == workload.KilledStatus && !killed:
+	case code == domain.KilledStatus && !killed:
 		return code, errMemory
 	default:
 		return code, nil
@@ -80,7 +81,7 @@ func runResult(code int, err error, killed bool) (int, error) {
 // another failure the command may still run, so the supervisor stops it, and
 // deletes the workload, once afakt is gone.
 func finished(err error) bool {
-	return err == nil || errors.Is(err, context.Canceled) || errors.Is(err, workload.ErrStopped)
+	return err == nil || errors.Is(err, context.Canceled) || errors.Is(err, workloads.ErrStopped)
 }
 
 // wait sees a main process to its end. A first signal goes to it, and a second
@@ -93,7 +94,7 @@ func finished(err error) bool {
 //nolint:cyclop,gocognit // One loop over all that can happen to a main process.
 func wait(
 	proc Process, start func() error, terminal Terminal, stdin io.Reader,
-	signals <-chan workload.Signal,
+	signals <-chan workloads.Signal,
 ) (_ int, _ bool, err error) {
 	//nolint:exhaustruct_v5 // Remaining fields hold wait state populated as events arrive.
 	state := &mainWait{
@@ -148,7 +149,7 @@ type mainWait struct {
 	terminal Terminal
 	stdin    io.Reader
 
-	exit        workload.Exit
+	exit        workloads.Exit
 	waitErr     error
 	interrupted bool
 	killed      atomic.Bool
@@ -218,7 +219,7 @@ func (m *mainWait) openKeyboard(keys keyboard) error {
 		})
 	if err != nil {
 		// Without its terminal, the program would wait for keys forever.
-		return errors.Join(err, m.proc.Signal(workload.Kill))
+		return errors.Join(err, m.proc.Signal(workloads.Kill))
 	}
 
 	m.restore, m.inputEnded = restore, gone
@@ -226,7 +227,7 @@ func (m *mainWait) openKeyboard(keys keyboard) error {
 	return nil
 }
 
-func (m *mainWait) signal(sig workload.Signal) error {
+func (m *mainWait) signal(sig workloads.Signal) error {
 	if m.interrupted {
 		return interruption(stoppedWaiting)
 	}
@@ -239,10 +240,10 @@ func (m *mainWait) signal(sig workload.Signal) error {
 	// The send must not delay a second interrupt.
 	go func() { _ = m.proc.Signal(sig) }()
 
-	if sig == workload.Terminate {
+	if sig == workloads.Terminate {
 		m.killTimer = time.AfterFunc(termGrace, func() {
 			m.killed.Store(true)
-			_ = m.proc.Signal(workload.Kill)
+			_ = m.proc.Signal(workloads.Kill)
 		})
 	}
 
@@ -258,7 +259,7 @@ func (m *mainWait) onInputErr(inputErr error) error {
 	if inputErr != nil && m.input != nil {
 		return errors.Join(
 			fmt.Errorf("read standard input: %w%s", inputErr, m.input.missing()),
-			m.proc.Signal(workload.Kill),
+			m.proc.Signal(workloads.Kill),
 		)
 	}
 

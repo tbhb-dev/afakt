@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package supervisor
+package app
 
 import (
 	"bytes"
@@ -12,8 +12,6 @@ import (
 	"testing"
 
 	"pgregory.net/rapid"
-
-	"go.tbhb.dev/afakt/internal/domain/network"
 )
 
 var errOther = errors.New("not denied")
@@ -30,10 +28,20 @@ type ruleModel struct {
 
 // deniedAs returns the refusal of an address of this kind.
 func deniedAs(kind string) error {
-	return &network.DeniedError{
-		Kind: kind, Reason: fmt.Errorf("%w: 192.0.2.1 is a %s", network.ErrDenied, kind),
-	}
+	return denial{rule: kind, error: fmt.Errorf("%w: 192.0.2.1 is a %s", errDenied, kind)}
 }
+
+var errDenied = errors.New("refused by the egress rules")
+
+// denial is a refusal of the egress rules, as a public dialer returns one.
+type denial struct {
+	error
+
+	rule string
+}
+
+func (d denial) DeniedRule() string { return d.rule }
+func (d denial) Unwrap() error      { return d.error }
 
 // TestRefusalsKeepTheRule checks that the first refusal of each target under a
 // rule logs that rule, repeats stay silent, target 1,001 logs once that the
@@ -46,7 +54,7 @@ func TestRefusalsKeepTheRule(t *testing.T) {
 		{"loopback address", deniedAs("loopback address")},
 		{
 			internalRule,
-			fmt.Errorf("%w: api.afakt.internal port 443 is an internal name", network.ErrDenied),
+			denial{error: fmt.Errorf("%w: api.afakt.internal port 443 is an internal name", errDenied)},
 		},
 	}
 

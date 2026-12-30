@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package workload
+package app
 
 import (
+	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
+
 	"context"
 	"errors"
 	"slices"
 	"testing"
 
 	"pgregory.net/rapid"
-
-	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
 // Safety: a preparation that's canceled at any of its steps, or finds too little disk
@@ -24,7 +25,7 @@ func TestPrepareStops(t *testing.T) {
 		// 0 cancels before the first step, 1 to 4 in that step, and 5 has a full disk.
 		const before, steps, diskFull = 0, 4, 5
 
-		var opts workload.LocalOptions
+		var opts workloads.LocalOptions
 
 		where := rapid.IntRange(before, diskFull).Draw(run, "where")
 
@@ -42,7 +43,7 @@ func TestPrepareStops(t *testing.T) {
 		case before:
 			cancel()
 		case diskFull:
-			made.free = workload.MinFreeSpace - 1
+			made.free = domain.MinFreeSpace - 1
 		}
 
 		service := made.service()
@@ -54,7 +55,7 @@ func TestPrepareStops(t *testing.T) {
 			run.Fatalf("%d: %v after %v", where, err, made.steps)
 		}
 
-		made.free, made.passing = workload.MinFreeSpace, func(string) {}
+		made.free, made.passing = domain.MinFreeSpace, func(string) {}
 
 		_, err = service.Create(t.Context(), opts, []string{startCommand}, nil)
 		if err != nil || !slices.Contains(made.steps, "launch") {

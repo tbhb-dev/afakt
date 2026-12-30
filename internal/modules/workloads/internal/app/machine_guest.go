@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package workload
+package app
 
 import (
+	"go.tbhb.dev/afakt/internal/modules/workloads"
+
 	"context"
 	"io"
-
-	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
 // Guest owns the resources of one launch until Shutdown or Kill returns.
@@ -15,11 +15,11 @@ type Guest interface {
 	Health(ctx context.Context) error
 	Exec(
 		ctx context.Context,
-		command workload.Command,
+		command workloads.Command,
 		stdin io.Reader,
 		stdout, stderr io.Writer,
-	) (workload.Exit, error)
-	Start(ctx context.Context, command workload.Command, stdout, stderr io.Writer) (Process, error)
+	) (workloads.Exit, error)
+	Start(ctx context.Context, command workloads.Command, stdout, stderr io.Writer) (Process, error)
 	// Shutdown saves the guest's files and keeps them.
 	Shutdown(ctx context.Context) error
 	// Kill deletes the guest's files, or returns ErrFilesLeft.
@@ -30,10 +30,10 @@ type Guest interface {
 // A nonzero exit status is a result, not a transport error.
 type Process interface {
 	Stdin() io.WriteCloser
-	Signal(signal workload.Signal) error
+	Signal(signal workloads.Signal) error
 	// Resize changes the size of the command's terminal. No side of it may be zero.
 	// Without a terminal, it returns ErrUnsupported. It can wait for a command that
 	// reads slowly, but only until the command or Start's context ends.
-	Resize(size workload.TerminalSize) error
-	Wait() (workload.Exit, error)
+	Resize(size workloads.TerminalSize) error
+	Wait() (workloads.Exit, error)
 }

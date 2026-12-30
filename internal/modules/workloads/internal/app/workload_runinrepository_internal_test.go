@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package workload
+package app
 
 import (
+	"go.tbhb.dev/afakt/internal/modules/workloads"
+
 	"bytes"
 	"errors"
 	"fmt"
@@ -16,8 +18,6 @@ import (
 	"testing/iotest"
 
 	"pgregory.net/rapid"
-
-	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
 var _ error = (*exec.ExitError)(nil) // A linter wants to know that it's a pointer.
@@ -81,7 +81,7 @@ func TestRunInRepositoryInput(t *testing.T) {
 			iotest.HalfReader, iotest.DataErrReader, func(all io.Reader) io.Reader { return all },
 		}).Draw(check, "reads")
 
-		var info workload.BundleInfo
+		var info workloads.BundleInfo
 
 		info.Size = int64(len(data))
 
@@ -163,7 +163,7 @@ func TestRunInRepository(t *testing.T) {
 		// It fails at once, with most of the bundle still to come.
 		"no bundle": {t.TempDir(), make([]byte, 1<<20), commit, start, UnknownStatus, ""},
 	} {
-		var info workload.BundleInfo
+		var info workloads.BundleInfo
 
 		info.Size, info.Commit, info.Format = int64(len(test.data)), test.commit, sha1Format
 		prompt := "prompt"
@@ -185,7 +185,7 @@ func TestRunInRepository(t *testing.T) {
 
 		code, err := output.result(runScript(t, argv, stdin, output), nil)
 		if code != test.code || got.String() != test.stdout ||
-			errors.Is(err, workload.ErrNotCheckedOut) != (code == UnknownStatus) {
+			errors.Is(err, workloads.ErrNotCheckedOut) != (code == UnknownStatus) {
 			t.Errorf("%s: %d, %v, want %d, with %q", name, code, err, test.code, got.String())
 		}
 	}

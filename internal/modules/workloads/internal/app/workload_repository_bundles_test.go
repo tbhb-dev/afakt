@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package agent_test
+package app_test
 
 import (
 	"context"
 	"errors"
 	"io"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -14,10 +15,8 @@ import (
 
 	"pgregory.net/rapid"
 
-	"go.tbhb.dev/afakt/internal/app/agent"
-	domain "go.tbhb.dev/afakt/internal/domain/agent"
-	"go.tbhb.dev/afakt/internal/domain/llmprofile"
-	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/app"
 )
 
 const (
@@ -44,8 +43,8 @@ func (git) Check(_ context.Context, where, commit string) error {
 
 func (git) Bundle(
 	_ context.Context, where, commit string,
-) (workload.BundleInfo, io.ReadCloser, error) {
-	var info workload.BundleInfo
+) (workloads.BundleInfo, io.ReadCloser, error) {
+	var info workloads.BundleInfo
 
 	info.Source = where + " " + commit
 	if commit == commits()[2] {
@@ -55,26 +54,16 @@ func (git) Bundle(
 	return info, io.NopCloser(strings.NewReader("")), nil
 }
 
-// launches is the server's service, and what a model of it knows.
+// launches has the repositories, and what a model of them knows.
 type launches struct {
-	agent.Service
-
-	outside *outside
-	waiting map[string]entry
+	repositories *app.Repositories
+	ids          []string
+	waiting      map[string]entry
 }
 
 type entry struct {
 	commit string
 	end    time.Time
-}
-
-func newLaunches() *launches {
-	fake := &outside{llmprofile.StateReady, nil, nil, false, nil, nil}
-
-	return &launches{agent.Service{
-		ProjectID: projectID, Profiles: fake, Launches: fake,
-		Repositories: agent.NewRepositories(git{}),
-	}, fake, map[string]entry{}}
 }
 
 // Safety: a worker gets only the commit that the launch's request names, and only once.
@@ -84,11 +73,11 @@ func TestRepositories(t *testing.T) {
 
 	rapid.Check(t, func(trial *rapid.T) {
 		synctest.Test(t, func(t *testing.T) {
-			all := newLaunches()
+			all := &launches{app.NewRepositories(git{}), nil, map[string]entry{}}
 			ctx := t.Context()
 
 			trial.Repeat(map[string]func(*rapid.T){
-				"submit": func(trial *rapid.T) { all.submit(ctx, trial) },
+				"submit": func(trial *rapid.T) { all.submit(trial) },
 				"ask":    func(trial *rapid.T) { all.ask(ctx, trial) },
 				"wait": func(trial *rapid.T) {
 					time.Sleep(
@@ -102,25 +91,20 @@ func TestRepositories(t *testing.T) {
 	})
 }
 
-func (l *launches) submit(ctx context.Context, trial *rapid.T) {
-	launch := asked()
-	launch.RepositoryCommit = rapid.SampledFrom(commits()).Draw(trial, "commit")
-	// The worker can ask in any case, because the launch may run.
-	l.outside.startErr = rapid.SampledFrom([]error{nil, errOutside}).Draw(trial, "start")
+func (l *launches) submit(trial *rapid.T) {
+	commit := rapid.SampledFrom(commits()).Draw(trial, "commit")
+	launchID := "launch-" + strconv.Itoa(len(l.ids))
 
-	launchID, err := l.Submit(ctx, launch, folder)
-	if launchID == "" || !errors.Is(err, l.outside.startErr) {
-		trial.Fatalf("got %q, %v", launchID, err)
-	}
-
-	l.waiting[launchID] = entry{launch.RepositoryCommit, time.Now().Add(lifetime)}
+	l.repositories.Add(launchID, folder, commit)
+	l.ids = append(l.ids, launchID)
+	l.waiting[launchID] = entry{commit, time.Now().Add(lifetime)}
 }
 
 // ask asks twice at the same time.
 func (l *launches) ask(ctx context.Context, trial *rapid.T) {
 	launchID := "unknown"
-	if started := l.outside.started; len(started) != 0 {
-		launchID = rapid.SampledFrom(started).Draw(trial, "launch").LaunchID
+	if len(l.ids) != 0 {
+		launchID = rapid.SampledFrom(l.ids).Draw(trial, "launch")
 	}
 
 	want, found := l.waiting[launchID]
@@ -140,8 +124,8 @@ func (l *launches) ask(ctx context.Context, trial *rapid.T) {
 
 // gets says whether the launch still had a repository, which has to be the right one.
 func (l *launches) gets(ctx context.Context, trial *rapid.T, launchID, commit string) bool {
-	info, _, err := l.Repositories.Bundle(ctx, launchID)
-	if errors.Is(err, domain.ErrNoRepository) {
+	info, _, err := l.repositories.Bundle(ctx, launchID)
+	if errors.Is(err, workloads.ErrNoRepository) {
 		return false
 	}
 
@@ -150,38 +134,4 @@ func (l *launches) gets(ctx context.Context, trial *rapid.T, launchID, commit st
 	}
 
 	return true
-}
-
-// A launch whose repository can't be used never starts, and nobody has to unlock the
-// keychain for it.
-func TestRepositoryRefusal(t *testing.T) {
-	t.Parallel()
-
-	good := commits()[0]
-
-	for name, test := range map[string]struct {
-		folder, commit string
-		want           error
-	}{
-		"no commit":       {folder, "", domain.ErrInvalidLaunch},
-		"no folder":       {"", good, domain.ErrInvalidLaunch},
-		"relative folder": {"plans", good, domain.ErrInvalidLaunch},
-		"short commit":    {folder, "abc", domain.ErrInvalidLaunch},
-		"other folder":    {"/tmp", good, domain.ErrUnsupportedRepository},
-		"unknown commit":  {folder, strings.Repeat("0", 40), domain.ErrUnsupportedRepository},
-	} {
-		synctest.Test(t, func(t *testing.T) {
-			all := newLaunches()
-			all.outside.state = llmprofile.StateNotLoaded // Would be the error after the check.
-
-			launch := asked()
-			launch.RepositoryCommit = test.commit
-			launchID, err := all.Submit(t.Context(), launch, test.folder)
-
-			if launchID != "" || !errors.Is(err, test.want) || len(all.outside.started) != 0 ||
-				strings.Contains(err.Error(), folder) {
-				t.Errorf("%s: got %q, %v", name, launchID, err)
-			}
-		})
-	}
 }

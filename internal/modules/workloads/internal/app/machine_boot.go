@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package workload
+package app
 
 import (
-	"context"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 
-	"go.tbhb.dev/afakt/internal/domain/workload"
+	"context"
 )
 
 // Boot starts one new workload, in the folders that were set when it was opened.
@@ -30,7 +30,7 @@ type Disk struct {
 
 // Start describes a new workload.
 type Start struct {
-	Spec    workload.WorkloadSpec
+	Spec    workloads.WorkloadSpec
 	Profile string // The LLM profile. Empty means none.
 
 	// Remove is for Run: the workload goes when the command does.

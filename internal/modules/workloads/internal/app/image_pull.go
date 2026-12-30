@@ -1,17 +1,55 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package secrets
+package app
 
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"slices"
 	"sync"
 
-	"go.tbhb.dev/afakt/internal/domain/secret"
-	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 )
+
+// ErrNoImageToken means that no checked secret can read afakt's private image.
+const ErrNoImageToken workloads.Error = "image-token-missing"
+
+// ImageToken is a token that reads afakt's private image. Formatting one never
+// shows it.
+type ImageToken interface {
+	// Reveal returns a copy of the token.
+	Reveal() []byte
+}
+
+// Secrets is what workloads ask of the module of secrets.
+type Secrets interface {
+	// GrantImagePull grants one pull of afakt's private image with the project's
+	// packages token, with an audit entry before it returns. It fails with
+	// [ErrNoImageToken] without a token that can read the image.
+	GrantImagePull(ctx context.Context, projectID string) (ImageToken, error)
+}
+
+// Cache is the folder with the images that every workload on this computer shares.
+type Cache interface {
+	// Use keeps its cleanup away from dir until the caller calls release.
+	Use(ctx context.Context, dir string) (release func(), err error)
+	// Clean removes what's over the cache's size limit, unless somebody uses the cache.
+	Clean(dir string) error
+}
+
+// Images downloads afakt's private image.
+type Images interface {
+	// Fetch puts the image that reference names, a tag or a digest, into the folder cache, after
+	// it has checked who signed it. It returns the signed digest that the reference stands for,
+	// and the image's files.
+	Fetch(
+		ctx context.Context, token ImageToken, cache, reference string,
+	) (workloads.SignedImage, error)
+	// Open opens a file of an image in the folder cache. part is a checked digest.
+	Open(cache, part string) (workloads.ImagePart, error)
+}
 
 // Pull downloads afakt's private image with a project's packages token.
 type Pull struct {
@@ -25,7 +63,8 @@ type Pull struct {
 // signature it has checked. It keeps that list in memory only.
 type SignedImages struct {
 	pull           Pull
-	service        *Service
+	secrets        Secrets
+	log            *slog.Logger
 	project, cache string
 
 	mu    sync.Mutex
@@ -33,13 +72,13 @@ type SignedImages struct {
 }
 
 // Signed returns what pulls into the folder cache, or nil if this server can't pull.
-func (p Pull) Signed(service *Service, project, cache string) *SignedImages {
+func (p Pull) Signed(secrets Secrets, log *slog.Logger, project, cache string) *SignedImages {
 	if p.Unsupported != nil || cache == "" {
 		return nil
 	}
 
 	return &SignedImages{
-		pull: p, service: service, project: project, cache: cache,
+		pull: p, secrets: secrets, log: log, project: project, cache: cache,
 		mu: sync.Mutex{}, parts: map[string][]string{},
 	}
 }
@@ -53,14 +92,14 @@ func (p Pull) Signed(service *Service, project, cache string) *SignedImages {
 // comes while an older pull of its digest still cleans up. A start is refused in both cases
 // anyway, because each one pulls again.
 func (s *SignedImages) Fetch(ctx context.Context, reference string) (string, error) {
-	grant, err := s.service.GrantImagePull(ctx, s.project)
+	token, err := s.secrets.GrantImagePull(ctx, s.project)
 	if err != nil {
-		return "", err
+		return "", errors.Join(err)
 	}
 
-	image, err := s.download(ctx, secret.NewBytes(grant.Value()), reference)
+	image, err := s.download(ctx, token, reference)
 	// Before the end of ctx can take the refusal's place.
-	if errors.Is(err, workload.ErrImageUnsigned) {
+	if errors.Is(err, workloads.ErrImageUnsigned) {
 		s.mu.Lock()
 		delete(s.parts, reference)
 		s.mu.Unlock()
@@ -78,7 +117,7 @@ func (s *SignedImages) Fetch(ctx context.Context, reference string) (string, err
 	// server that never starts a local workload.
 	err = s.pull.Cache.Clean(s.cache)
 	if err != nil {
-		s.service.log.WarnContext(ctx, "image cache not cleaned", "reason", err)
+		s.log.WarnContext(ctx, "image cache not cleaned", "reason", err)
 	}
 
 	s.mu.Lock()
@@ -90,11 +129,11 @@ func (s *SignedImages) Fetch(ctx context.Context, reference string) (string, err
 
 // Open opens a file of an image on the list. Any other digest is as unknown as one that the
 // cache doesn't have.
-func (s *SignedImages) Open(part string) (workload.ImagePart, error) {
+func (s *SignedImages) Open(part string) (workloads.ImagePart, error) {
 	if !s.listed(part) {
-		var none workload.ImagePart
+		var none workloads.ImagePart
 
-		return none, &workload.ImageError{Kind: workload.ErrImageNotFound, Reason: ""}
+		return none, &workloads.ImageError{Kind: workloads.ErrImageNotFound, Reason: ""}
 	}
 
 	file, err := s.pull.Images.Open(s.cache, part)
@@ -117,9 +156,9 @@ func (s *SignedImages) listed(part string) bool {
 
 // download fetches the image while the cache's cleanup stays away.
 func (s *SignedImages) download(
-	ctx context.Context, token secret.Bytes, reference string,
-) (workload.SignedImage, error) {
-	var none workload.SignedImage
+	ctx context.Context, token ImageToken, reference string,
+) (workloads.SignedImage, error) {
+	var none workloads.SignedImage
 
 	release, err := s.pull.Cache.Use(ctx, s.cache)
 	if err != nil {

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package supervisor
+package app
 
 import (
 	"bytes"
@@ -17,12 +17,12 @@ import (
 
 	"pgregory.net/rapid"
 
-	"go.tbhb.dev/afakt/internal/domain/network"
+	"go.tbhb.dev/afakt/internal/platform/egress"
 )
 
 // Run a failed case again with the seed from its output:
 //
-//	bazelisk test //internal/app/supervisor:supervisor_test --test_arg=-rapid.seed=SEED
+//	bazelisk test //internal/modules/workloads/internal/app:app_test --test_arg=-rapid.seed=SEED
 
 var errBusy = errors.New("too many connections")
 
@@ -35,8 +35,8 @@ func (p peers) Dial(_ context.Context, name string, port uint16) (Conn, error) {
 	return p(name, port)
 }
 
-// answer connects unless ask returns an error.
-func answer(ask func(name string, port uint16) error) peers {
+// connects connects unless ask returns an error.
+func connects(ask func(name string, port uint16) error) peers {
 	return func(name string, port uint16) (*net.TCPConn, error) {
 		err := ask(name, port)
 		if err != nil {
@@ -47,7 +47,7 @@ func answer(ask func(name string, port uint16) error) peers {
 	}
 }
 
-func always(err error) peers { return answer(func(string, uint16) error { return err }) }
+func always(err error) peers { return connects(func(string, uint16) error { return err }) }
 
 // logged returns a logger, and what it writes.
 func logged() (*slog.Logger, *bytes.Buffer) {
@@ -60,9 +60,9 @@ func logged() (*slog.Logger, *bytes.Buffer) {
 // side that a guest could want to reach.
 func names() *rapid.Generator[string] {
 	return rapid.OneOf(
-		rapid.Just(network.ModelName),
+		rapid.Just(egress.ModelName),
 		rapid.SampledFrom([]string{
-			network.AgyOAuthHost, "oauth2.googleapis.com.",
+			egress.AgyOAuthHost, "oauth2.googleapis.com.",
 			"OAUTH2.GOOGLEAPIS.COM", "OAUTH2.GOOGLEAPIS.COM.",
 		}),
 		rapid.SampledFrom([]string{
@@ -73,7 +73,7 @@ func names() *rapid.Generator[string] {
 			"169.254.169.254", "::1", "::ffff:127.0.0.1", "64:ff9b::a00:1",
 		}),
 		rapid.Custom(func(run *rapid.T) string { // One letter differs, in its case or more.
-			name := []byte(network.ModelName)
+			name := []byte(egress.ModelName)
 			place := rapid.IntRange(0, len(name)-1).Draw(run, "place")
 			name[place] ^= rapid.SampledFrom([]byte{0x20, 0x01, 0x80}).Draw(run, "change")
 
@@ -99,7 +99,7 @@ func checkDialTarget(run *rapid.T) {
 	model, outside, reason := wantDialTarget(name, port, agy, public, busy)
 
 	reached, delegated := false, false
-	proxy := answer(func(string, uint16) error {
+	proxy := connects(func(string, uint16) error {
 		reached = true
 
 		return reason
@@ -111,7 +111,7 @@ func checkDialTarget(run *rapid.T) {
 	)
 
 	if public {
-		other = answer(func(string, uint16) error {
+		other = connects(func(string, uint16) error {
 			delegated = true
 
 			return net.ErrClosed
@@ -119,7 +119,7 @@ func checkDialTarget(run *rapid.T) {
 	}
 
 	if agy {
-		tokenHosts = []string{network.AgyOAuthHost}
+		tokenHosts = []string{egress.AgyOAuthHost}
 	}
 
 	log, logs := logged()
@@ -138,8 +138,8 @@ func checkDialTarget(run *rapid.T) {
 }
 
 func wantDialTarget(name string, port uint16, agy, public bool, busy error) (bool, bool, error) {
-	model := (name == network.ModelName || agy && name == network.AgyOAuthHost) && port == 443
-	reserved := agy && strings.EqualFold(strings.TrimSuffix(name, "."), network.AgyOAuthHost)
+	model := (name == egress.ModelName || agy && name == egress.AgyOAuthHost) && port == 443
+	reserved := agy && strings.EqualFold(strings.TrimSuffix(name, "."), egress.AgyOAuthHost)
 
 	switch {
 	case model:
@@ -210,7 +210,7 @@ func TestInternalNameLogMatrix(t *testing.T) {
 		public, model string
 	}{
 		"refused":    {deniedAs("private address"), "private address", ""},
-		"internal":   {fmt.Errorf("%w: an internal name", network.ErrDenied), internalRule, ""},
+		"internal":   {denial{error: fmt.Errorf("%w: an internal name", errDenied)}, internalRule, ""},
 		"failed":     {net.ErrClosed, net.ErrClosed.Error(), net.ErrClosed.Error()},
 		"model only": {nil, "", errNoRoute.Error()},
 	} {
@@ -255,7 +255,7 @@ func bursts() *rapid.Generator[[]burst] {
 			Wait: rapid.SampledFrom([]time.Duration{
 				0, time.Second - 1, time.Second, 10*time.Minute - 1, 10 * time.Minute,
 			}).Draw(run, "wait"),
-			Name: rapid.SampledFrom([]string{network.ModelName, "other.example"}).
+			Name: rapid.SampledFrom([]string{egress.ModelName, "other.example"}).
 				Draw(run, "name"),
 			Dials: rapid.IntRange(1, 150).Draw(run, "dials"),
 		}
@@ -316,12 +316,12 @@ func play(ctx context.Context, plan []burst) string {
 		time.Sleep(next.Wait)
 
 		lines := &otherLog
-		if next.Name == network.ModelName {
+		if next.Name == egress.ModelName {
 			lines = &modelLog
 		}
 
 		for range next.Dials {
-			through := next.Name == network.ModelName && fits(started, 64, time.Second)
+			through := next.Name == egress.ModelName && fits(started, 64, time.Second)
 			if through {
 				started = append(started, time.Now())
 			}

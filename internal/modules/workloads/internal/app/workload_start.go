@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package workload
+package app
 
 import (
+	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
+
 	"context"
 	"crypto/rand"
 	"errors"
 	"fmt"
 	"io"
 	"slices"
-
-	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
 // workloadLabel holds the ID of a workload among its labels.
@@ -20,7 +21,7 @@ const workloadLabel = "afakt.workload"
 // Create boots a new workload and returns its ID. A command becomes
 // its main process. Repository copy messages go to stderr.
 func (s Service) Create(
-	ctx context.Context, opts workload.LocalOptions, command []string, stderr io.Writer,
+	ctx context.Context, opts workloads.LocalOptions, command []string, stderr io.Writer,
 ) (string, error) {
 	if s.Unavailable != nil {
 		return "", s.Unavailable
@@ -42,7 +43,7 @@ func (s Service) Create(
 // stderr. A nil stdin gives the command an empty input. With a terminal in
 // opts.Streams, stdin is that one, and it's in raw mode while the command runs.
 func (s Service) Run(
-	ctx context.Context, opts workload.LocalRun, stdin io.Reader, stdout, stderr io.Writer,
+	ctx context.Context, opts workloads.LocalRun, stdin io.Reader, stdout, stderr io.Writer,
 ) (int, error) {
 	if s.Unavailable != nil {
 		return 0, s.Unavailable
@@ -103,11 +104,11 @@ func (s Service) Run(
 // data, command starts in a checkout of it, or not at all. A nil stdin is an empty input.
 // The end of ctx stops the workload. The exit status is -1 if nobody knows it, or if command didn't
 // start. With a known status, an error means that the removal isn't confirmed. Without
-// one, [workload.ErrNotStarted] says that no process ran, and
-// [workload.ErrNotCheckedOut] that only the checkout did. A write to stdout or stderr
+// one, [workloads.ErrNotStarted] says that no process ran, and
+// [workloads.ErrNotCheckedOut] that only the checkout did. A write to stdout or stderr
 // that doesn't return keeps the end of ctx from reaching the removal.
 func (s Service) RunMain(
-	ctx context.Context, opts workload.LocalOptions, bundle *workload.BundleInfo,
+	ctx context.Context, opts workloads.LocalOptions, bundle *workloads.BundleInfo,
 	data io.ReadSeeker, command []string, stdin io.Reader, stdout, stderr io.Writer,
 ) (string, int, error) {
 	if bundle == nil {
@@ -116,7 +117,7 @@ func (s Service) RunMain(
 
 	command, stdin, err := runInRepository(workspaceDir, *bundle, data, command, stdin)
 	if err != nil {
-		return "", UnknownStatus, errors.Join(workload.ErrNotStarted, err)
+		return "", UnknownStatus, errors.Join(workloads.ErrNotStarted, err)
 	}
 
 	copied := &checkout{out: stdout, done: false}
@@ -127,11 +128,11 @@ func (s Service) RunMain(
 }
 
 func (s Service) runMain(
-	ctx context.Context, opts workload.LocalOptions, command []string,
+	ctx context.Context, opts workloads.LocalOptions, command []string,
 	stdin io.Reader, stdout, stderr io.Writer,
 ) (string, int, error) {
 	if s.Unavailable != nil {
-		return "", UnknownStatus, errors.Join(workload.ErrNotStarted, s.Unavailable)
+		return "", UnknownStatus, errors.Join(workloads.ErrNotStarted, s.Unavailable)
 	}
 
 	var (
@@ -148,7 +149,7 @@ func (s Service) runMain(
 		return errors.Join(err)
 	})
 	if err != nil || attached == nil { // The linter can't tell that launch sets it.
-		return workloadID, UnknownStatus, errors.Join(workload.ErrNotStarted, err)
+		return workloadID, UnknownStatus, errors.Join(workloads.ErrNotStarted, err)
 	}
 
 	code, err := AttendHeadless(ctx, attached, stdin, stdout, stderr)
@@ -158,10 +159,10 @@ func (s Service) runMain(
 
 // create prepares a new workload that runs command, and launch boots it. The boot gets
 // the images first, so the workload's folder says what it uses of them.
-func (s Service) create(ctx context.Context, opts workload.LocalOptions, command []string,
+func (s Service) create(ctx context.Context, opts workloads.LocalOptions, command []string,
 	launch func(Boot, Start) error,
 ) (string, error) {
-	err := workload.CheckCommand(command)
+	err := domain.CheckCommand(command)
 	if err != nil {
 		return "", errors.Join(err)
 	}
@@ -183,7 +184,7 @@ func (s Service) create(ctx context.Context, opts workload.LocalOptions, command
 	start.Spec.Resources.Disks = opts.Disks
 
 	err = DeletionAdvice(workloadID, launch(ready.boot, start))
-	if errors.Is(err, workload.ErrStopped) {
+	if errors.Is(err, workloads.ErrStopped) {
 		// The guest's console is lost, so name the likely cause.
 		return "", fmt.Errorf("stopped while booting: if the log doesn't say why, "+
 			"the image may lack a tool, or check %s: %w", ready.disk.Template, err)

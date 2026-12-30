@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package workerreport
+package app
 
 import (
+	"go.tbhb.dev/afakt/internal/modules/workloads"
+
 	"context"
 	"log/slog"
 	"os"
@@ -15,8 +17,6 @@ import (
 	"time"
 
 	"pgregory.net/rapid"
-
-	"go.tbhb.dev/afakt/internal/domain/worker"
 )
 
 // disk is the worker's folder. A save of a new ID fails as often as broken says.
@@ -27,7 +27,7 @@ type disk struct {
 
 type record struct {
 	id  string
-	run int
+	run int64
 }
 
 // open is a start of the worker's program, as workeridentity does it.
@@ -60,27 +60,27 @@ type registry struct {
 	removeAt int  // It removes the ID of the report with this number.
 
 	start   time.Time
-	reports []worker.Report
+	reports []workloads.Report
 	began   []time.Duration
 	unsaved int // Reports with an ID or a run that wasn't on the disk.
 }
 
 func (r *registry) TotalMemory() (uint64, error) { return memory, nil }
 
-func (r *registry) Report(_ context.Context, report worker.Report) (worker.Answer, error) {
+func (r *registry) Report(_ context.Context, report workloads.Report) (workloads.Answer, error) {
 	r.reports, r.began = append(r.reports, report), append(r.began, time.Since(r.start))
 	if report.ID != r.disk.saved.id || report.Run != r.disk.saved.run {
 		r.unsaved++
 	}
 
-	var none worker.Answer
+	var none workloads.Answer
 
 	if len(r.reports) == r.removeAt {
 		r.removed[report.ID] = true
 	}
 
 	if r.always || r.removed[report.ID] {
-		return none, worker.ErrRemoved
+		return none, workloads.ErrRemoved
 	}
 
 	return none, nil
@@ -95,16 +95,18 @@ func run(t *testing.T, server *registry, length time.Duration) string {
 	defer cancel()
 
 	reporter := Reporter{
-		Name:     workerName,
-		Version:  devVersion,
-		Platform: onLinux,
-		Host:     server,
-		Sender:   server,
-		Folders:  noFolders{},
-		Ends:     newStandIn(),
-		Reserve:  worker.Resources{CPUs: 0, MemoryBytes: 0, Workloads: 0},
-		Open:     server.disk.open,
-		Busy:     nil,
+		Name:       workerName,
+		Version:    devVersion,
+		Platform:   onLinux,
+		Computer:   server,
+		Hypervisor: hypervisorOf(onLinux),
+		Faults:     faultNames{},
+		Sender:     server,
+		Folders:    noFolders{},
+		Ends:       newStandIn(),
+		Reserve:    workloads.WorkerResources{CPUs: 0, MemoryBytes: 0, Workloads: 0},
+		Open:       server.disk.open,
+		Busy:       nil,
 	}
 	reporter.Run(ctx, slog.New(slog.NewTextHandler(&lines, nil)))
 
@@ -131,7 +133,7 @@ func TestRemovedRegistersAnew(t *testing.T) {
 
 		got := make([]string, 0, len(server.reports))
 		for i, report := range server.reports {
-			got = append(got, report.ID+" "+strconv.Itoa(report.Run)+" "+
+			got = append(got, report.ID+" "+strconv.FormatInt(report.Run, 10)+" "+
 				strconv.Itoa(report.Sequence)+" "+server.began[i].String())
 		}
 
@@ -247,7 +249,7 @@ func (r *registry) stale() int {
 	count := 0
 
 	for i, report := range r.reports {
-		later := slices.ContainsFunc(r.reports[:i], func(before worker.Report) bool {
+		later := slices.ContainsFunc(r.reports[:i], func(before workloads.Report) bool {
 			return before.ID == report.ID+"+"
 		})
 		if later {

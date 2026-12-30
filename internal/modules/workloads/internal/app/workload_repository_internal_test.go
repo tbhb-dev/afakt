@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package workload
+package app
 
 import (
+	"go.tbhb.dev/afakt/internal/modules/workloads"
+
 	"bytes"
 	"context"
 	"errors"
@@ -17,8 +19,6 @@ import (
 	"time"
 
 	"pgregory.net/rapid"
-
-	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
 const (
@@ -29,13 +29,13 @@ const (
 type copyTestGuest struct {
 	Guest
 
-	start func(context.Context, workload.Command, io.Writer, io.Writer) (Process, error)
+	start func(context.Context, workloads.Command, io.Writer, io.Writer) (Process, error)
 }
 
 //nolint:ireturn // A fake guest has to match the interface of a real one.
 func (g copyTestGuest) Start(
 	ctx context.Context,
-	cmd workload.Command,
+	cmd workloads.Command,
 	out, stderr io.Writer,
 ) (Process, error) {
 	return g.start(ctx, cmd, out, stderr)
@@ -70,22 +70,22 @@ func (p *copyTestProcess) Close() error {
 }
 
 // Signal fails, as if the kill never reached the shell.
-func (p *copyTestProcess) Signal(sig workload.Signal) error {
+func (p *copyTestProcess) Signal(sig workloads.Signal) error {
 	select {
 	case <-p.done:
 	default:
-		p.killed.Store(sig == workload.Kill)
+		p.killed.Store(sig == workloads.Kill)
 	}
 
 	time.Sleep(p.delay)
 
-	return workload.ErrUnsupported
+	return workloads.ErrUnsupported
 }
 
-func (p *copyTestProcess) Wait() (workload.Exit, error) {
+func (p *copyTestProcess) Wait() (workloads.Exit, error) {
 	<-p.done
 
-	return workload.Exit{}, context.Canceled
+	return workloads.Exit{}, context.Canceled
 }
 
 // lateReader is a bundle that can't be read after this time.
@@ -119,7 +119,7 @@ func checkCopyLimit(t *testing.T, mode string) {
 
 	guest := copyTestGuest{
 		Guest: nil,
-		start: func(ctx context.Context, _ workload.Command, _, _ io.Writer) (Process, error) {
+		start: func(ctx context.Context, _ workloads.Command, _, _ io.Writer) (Process, error) {
 			if mode == "start" {
 				<-ctx.Done()
 
@@ -233,10 +233,10 @@ func (p *unpacking) Close() error {
 	return nil
 }
 
-func (p *unpacking) Wait() (workload.Exit, error) {
+func (p *unpacking) Wait() (workloads.Exit, error) {
 	<-p.ended
 
-	return workload.Exit{Code: 0}, nil
+	return workloads.Exit{Code: 0}, nil
 }
 
 type killGuest struct {
@@ -268,24 +268,24 @@ type repoCase struct {
 }
 
 func killErrFor(mode string) error {
-	return map[string]error{killFilesLeft: workload.ErrFilesLeft, killOther: errRepoLocked}[mode]
+	return map[string]error{killFilesLeft: workloads.ErrFilesLeft, killOther: errRepoLocked}[mode]
 }
 
 // testBundle describes a bundle that leaves out this many submodules.
-func testBundle(subCount int) workload.BundleInfo {
+func testBundle(subCount int) workloads.BundleInfo {
 	subs := make([]string, subCount)
 	for i := range subs {
 		subs[i] = "sub\x1b[31m" + string(rune('a'+i))
 	}
 
-	return workload.BundleInfo{
+	return workloads.BundleInfo{
 		Size: 50_900_000, Source: "abc123", Commit: "def456", Format: sha1Format, Submodules: subs,
 	}
 }
 
 func (tc *repoCase) Bundle(
 	_ context.Context, folder, commit string,
-) (workload.BundleInfo, io.ReadCloser, error) {
+) (workloads.BundleInfo, io.ReadCloser, error) {
 	err := tc.pass(stepBundle)
 	if err != nil || folder != repoFolder || commit != "" {
 		return testBundle(0), nil, errRepoStep
@@ -297,7 +297,7 @@ func (tc *repoCase) Bundle(
 }
 
 // started is the guest's part of the copy.
-func (tc *repoCase) started(ctx context.Context, cmd workload.Command) error {
+func (tc *repoCase) started(ctx context.Context, cmd workloads.Command) error {
 	tc.steps = append(tc.steps, stepCopy)
 
 	if !slices.Equal(cmd.Args[3:], []string{"sh", "/workspace", sha1Format, "def456"}) {
@@ -345,7 +345,7 @@ func checkCreateRepository(run *rapid.T) {
 	fix.killMode = rapid.SampledFrom([]string{"ok", killFilesLeft, killOther}).Draw(run, "kill")
 	fix.killing.err = killErrFor(fix.killMode)
 	fix.killing.start = func(
-		ctx context.Context, cmd workload.Command, _, _ io.Writer,
+		ctx context.Context, cmd workloads.Command, _, _ io.Writer,
 	) (Process, error) {
 		return fix.shell, fix.started(ctx, cmd)
 	}
@@ -361,7 +361,7 @@ func checkCreateRepository(run *rapid.T) {
 		out = failingWriter{}
 	}
 
-	var opts workload.LocalOptions
+	var opts workloads.LocalOptions
 
 	opts.Repository = repoFolder
 	service := fix.service()

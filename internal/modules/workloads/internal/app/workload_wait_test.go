@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package workload_test
+package app_test
 
 import (
+	"go.tbhb.dev/afakt/internal/modules/workloads"
+
 	"bufio"
 	"context"
 	"errors"
@@ -14,8 +16,7 @@ import (
 	"testing"
 	"testing/iotest"
 
-	app "go.tbhb.dev/afakt/internal/app/workload"
-	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/app"
 )
 
 // attached is a main process on this computer. The test plays the start in the guest.
@@ -25,7 +26,7 @@ type attached struct {
 	start func() error
 }
 
-func (a attached) Follow(context.Context, *workload.TerminalSize, io.Writer, io.Writer) error {
+func (a attached) Follow(context.Context, *workloads.TerminalSize, io.Writer, io.Writer) error {
 	return a.start()
 }
 
@@ -37,9 +38,9 @@ type noTerminal struct{ app.Terminal }
 
 // attend sees a main process without a terminal to its end.
 func attend(
-	proc app.Process, start func() error, stdin io.Reader, signals <-chan workload.Signal,
+	proc app.Process, start func() error, stdin io.Reader, signals <-chan workloads.Signal,
 ) (int, error) {
-	var opts workload.LocalRun
+	var opts workloads.LocalRun
 
 	code, err := app.Attend(context.Background(), attached{Process: proc, start: start},
 		noTerminal{Terminal: nil}, "", opts, stdin, io.Discard, io.Discard, signals)
@@ -54,21 +55,21 @@ func TestWaitAsGuestAnswers(t *testing.T) {
 
 	guest := newHostGuest()
 	reader, writer := io.Pipe()
-	signals := make(chan workload.Signal, 1)
+	signals := make(chan workloads.Signal, 1)
 
 	script := `trap "exit 3" INT; echo; while :; do sleep 0.05; done`
 	proc := guest.started(t, writer, shellArgs(script)...)
 
-	defer func() { _ = proc.Signal(workload.Kill) }()
+	defer func() { _ = proc.Signal(workloads.Kill) }()
 
 	code, err := attend(proc, func() error {
 		_, _ = bufio.NewReader(reader).ReadString('\n') // The trap is set.
 
-		signals <- workload.Interrupt
+		signals <- workloads.Interrupt
 
 		return nil
 	}, nil, signals)
-	if err != nil || code != 3 || <-guest.sent != workload.Interrupt || len(guest.sent) != 0 {
+	if err != nil || code != 3 || <-guest.sent != workloads.Interrupt || len(guest.sent) != 0 {
 		t.Fatal(code, err)
 	}
 }
@@ -80,14 +81,14 @@ func TestWait(t *testing.T) {
 
 	guest := newHostGuest()
 	reader, writer := io.Pipe()
-	signals := make(chan workload.Signal, 2)
+	signals := make(chan workloads.Signal, 2)
 
 	go func() {
 		lines := bufio.NewReader(reader)
 		for range 2 {
 			_, _ = lines.ReadString('\n')
 
-			signals <- workload.Interrupt
+			signals <- workloads.Interrupt
 		}
 
 		_, _ = io.Copy(io.Discard, lines)
@@ -96,7 +97,7 @@ func TestWait(t *testing.T) {
 	script := `trap echo INT; echo; while :; do sleep 0.05; done`
 	proc := guest.started(t, writer, shellArgs(script)...)
 
-	defer func() { _ = proc.Signal(workload.Kill) }()
+	defer func() { _ = proc.Signal(workloads.Kill) }()
 
 	_, err := attend(proc, func() error {
 		<-t.Context().Done()
@@ -118,13 +119,13 @@ type greeted struct {
 
 func (g greeted) Stdin() io.WriteCloser { return g.stdin }
 
-func (g greeted) Wait() (workload.Exit, error) {
+func (g greeted) Wait() (workloads.Exit, error) {
 	data, err := io.ReadAll(g.input)
 	if err != nil || string(data) != "hello\n" {
-		return workload.Exit{Code: 0}, fmt.Errorf("got %q: %w", data, err)
+		return workloads.Exit{Code: 0}, fmt.Errorf("got %q: %w", data, err)
 	}
 
-	return workload.Exit{Code: 0}, nil
+	return workloads.Exit{Code: 0}, nil
 }
 
 // TestRunInput checks -i alone when a pipe closes before start, and on read error.
@@ -156,7 +157,7 @@ func TestRunInput(t *testing.T) {
 		sleeping, func() error { return nil }, iotest.ErrReader(io.ErrUnexpectedEOF), nil,
 	)
 	if err == nil || !strings.Contains(err.Error(), "read standard input") ||
-		<-guest.sent != workload.Kill {
+		<-guest.sent != workloads.Kill {
 		t.Fatalf("read error: %v", err)
 	}
 }
