@@ -52,6 +52,7 @@ func TestLastPoll(t *testing.T) {
 	}
 
 	began := time.Now()
+
 	pollOnce(ctx, t, run, queue, identity)
 
 	// What the server does with a mark: only a later poll counts.
