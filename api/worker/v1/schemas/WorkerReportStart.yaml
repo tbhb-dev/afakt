@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: One start on the worker.
+type: object
+additionalProperties: false
+required: [id, reservation, phase]
+properties:
+  id:
+    description: The start's ID.
+    type: string
+    maxLength: 41
+    pattern: '^workload_start_[0-7][0-9a-hjkmnp-tv-z]{25}$'
+  reservation:
+    description: The number of the reservation.
+    type: integer
+    minimum: 1
+    maximum: 9007199254740991
+  phase:
+    description: How far the start is on the worker.
+    type: string
+    enum: [Preparing, Starting, Running, Ending]
+    maxLength: 9
+  progress:
+    description: >-
+      How far the preparation is: a number that only grows while the reservation lasts, also across a restart of the
+      worker, such as the bytes of images and disks that are there. Only a larger number counts as progress, so a
+      repeated one doesn't. After two minutes without progress, the server takes the reservation back.
+    type: integer
+    minimum: 0
+    maximum: 9007199254740991
+  startedAt:
+    description: When the main process started, in RFC 3339, once that's known.
+    type: string
+    maxLength: 35

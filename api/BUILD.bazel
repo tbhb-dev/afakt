@@ -16,7 +16,9 @@ _FOLDERS = [
     "guest/v1",
     "server/v1",
     "system/v1",
+    "worker/v1",
     "workers/v1",
+    "workload/v1",
     "workloads/v1",
 ]
 

@@ -66,6 +66,7 @@ func (workloadServer) getWorkload(request server.GetWorkloadRequestObject) (any,
 	var answer server.GetWorkload200JSONResponse
 
 	answer.Id, answer.State, answer.Spec.Type = workloadID, workloads.WorkloadStateRunning, workloads.WorkloadSpecTypeJob
+	answer.FirstStartID = startID
 
 	return answer, nil
 }
@@ -187,9 +188,16 @@ func workloadClient(t *testing.T, handlers workloadServer) *workloads.ClientWith
 		server.NewStrictHandler(nil, []server.StrictMiddlewareFunc{handlers.answer}),
 		http.NewServeMux(),
 	)
-	transport := serveUnix(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+
+	return newWorkloadsClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		handler.ServeHTTP(flushWriter{ResponseWriter: w}, r)
 	}))
+}
+
+func newWorkloadsClient(t *testing.T, handler http.Handler) *workloads.ClientWithResponses {
+	t.Helper()
+
+	transport := serveUnix(t, handler)
 
 	client, err := workloads.NewClientWithResponses(
 		transport.URL(),
