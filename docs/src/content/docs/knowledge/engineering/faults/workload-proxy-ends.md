@@ -16,7 +16,7 @@ x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 8
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
-  - test: "internal/modules/workloads/internal/adapters/supervisor/lifetime_test.go#TestKilledProxyEndsSession"
+  - test: "internal/modules/workloads/internal/adapters/supervisor/lifetime_internal_test.go#TestKilledProxyEndsSession"
     shows: stand-in
 x-afakt-code:
   - file: internal/modules/workloads/internal/adapters/supervisor/session.go
