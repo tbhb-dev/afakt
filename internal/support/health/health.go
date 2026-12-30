@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"os"
 	"strconv"
+	"sync"
 	"time"
 )
 
@@ -91,10 +92,51 @@ func Server(handler http.Handler) *http.Server {
 	}
 }
 
+// CloseUnused makes srv.Shutdown close each connection that hasn't sent a request.
+// Without it, Shutdown waits for such a connection until it's more than 5 seconds old, which
+// can be longer than its limit. It takes srv.ConnState, so call it before srv serves.
+func CloseUnused(srv *http.Server) {
+	var (
+		lock   sync.Mutex
+		ending bool
+		unused = map[net.Conn]struct{}{}
+	)
+
+	srv.ConnState = func(conn net.Conn, state http.ConnState) {
+		lock.Lock()
+		defer lock.Unlock()
+
+		switch {
+		case state != http.StateNew:
+			delete(unused, conn)
+		case ending: // It was accepted as the listener closed.
+			_ = conn.Close()
+		default:
+			unused[conn] = struct{}{}
+		}
+	}
+
+	// A handler starts only after its connection has left StateNew. An HTTP/1 request that
+	// arrives from here on gets no handler.
+	srv.RegisterOnShutdown(func() {
+		lock.Lock()
+		defer lock.Unlock()
+
+		ending = true
+
+		for conn := range unused {
+			_ = conn.Close()
+		}
+	})
+}
+
 // Run answers on listener until ctx ends, and then drains it. It logs message first.
+// It sets srv.ConnState with CloseUnused.
 func Run(
 	ctx context.Context, log *slog.Logger, listener net.Listener, srv *http.Server, message string,
 ) error {
+	CloseUnused(srv)
+
 	done := make(chan error, 1)
 	go func() { done <- srv.Serve(listener) }()
 
