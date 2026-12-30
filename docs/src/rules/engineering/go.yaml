@@ -106,12 +106,12 @@ x-afakt-rules:
         shows: A new lint that asks for a type or a resolved symbol is an analyzer in the `deps` of `//:nogo`, and one that only matches syntax is a rule file under `rules/lint/ast_grep/rules/`.
   go-008:
     level: must
-    rule: Cap each pull request at 400 added code lines and 1,500 added raw lines. Paths with `-pr-size` in the `.gitattributes` file on `main` don't count.
+    rule: Cap each pull request at 400 added code lines and 1,500 added raw lines. Paths with `-pr-size` in the `.gitattributes` file on `main` don't count, and neither do paths that the Actions variable `PR_SIZE_EXEMPT` matches.
     reason: Small pull requests remain reviewable and isolate failures.
     verification:
       - method: test
         program: af pr size
-        shows: The lines that the pull request adds stay within both limits, without counting generated files and the paths that `main` leaves out.
+        shows: The lines that the pull request adds stay within both limits, without counting generated files and the paths that `main` or the variable leaves out.
   go-009:
     level: must
     rule: Cap non-test Go source files at 400 code lines and Go test files at 800 code lines, moving excess test cases to `testdata/`.

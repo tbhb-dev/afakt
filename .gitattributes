@@ -23,7 +23,8 @@ rules/lint/gitleaks/upstream.toml linguist-vendored whitespace=-blank-at-eof
 internal/app/llmgateway/testdata/*.http -text
 vendor/** -text linguist-vendored
 
-# `af pr size` skips paths with -pr-size.
+# `af pr size` skips paths with -pr-size. For a short time, use the Actions variable
+# PR_SIZE_EXEMPT instead, with patterns separated by colons. A line here wins over it.
 docs/src/** -pr-size
 third_party/** -pr-size
 **/testdata/** -pr-size
