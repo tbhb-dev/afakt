@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: The image and main process of a container.
+type: object
+additionalProperties: false
+required: [name, image, command]
+properties:
+  name: {description: The container's name., type: string, maxLength: 63, pattern: '^[a-z0-9-]+$'}
+  image:
+    description: An image reference with its digest.
+    type: string
+    maxLength: 512
+    pattern: ^[^@\s]+@sha256:[0-9a-f]{64}$
+  command: {$ref: ./WorkloadCommand.yaml, description: The main process and its arguments.}
