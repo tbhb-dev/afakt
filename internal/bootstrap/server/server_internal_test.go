@@ -7,11 +7,14 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/ed25519"
 	"crypto/hmac"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json/v2"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"io"
@@ -32,6 +35,7 @@ import (
 
 	"github.com/nats-io/nats.go/jetstream"
 	"go.temporal.io/sdk/client"
+	"golang.org/x/crypto/ssh"
 
 	natsserver "github.com/nats-io/nats-server/v2/server"
 	natsgo "github.com/nats-io/nats.go"
@@ -105,6 +109,23 @@ func socketFolder(t *testing.T) string {
 	t.Cleanup(func() { requireOK(t, os.RemoveAll(folder)) })
 
 	return folder
+}
+
+// madeUpKeys returns an SSH key, and the same with a passphrase.
+func madeUpKeys(t *testing.T) (string, string) {
+	t.Helper()
+
+	_, private, err := ed25519.GenerateKey(rand.Reader)
+	requireOK(t, err)
+
+	plain, err := ssh.MarshalPrivateKey(private, "made-up-comment")
+	requireOK(t, err)
+
+	locked, err := ssh.MarshalPrivateKeyWithPassphrase(private, "made-up-comment",
+		[]byte("made-up"))
+	requireOK(t, err)
+
+	return string(pem.EncodeToMemory(plain)), string(pem.EncodeToMemory(locked))
 }
 
 // askForDump asks this process for a stack dump, on a system that has the signal. If the

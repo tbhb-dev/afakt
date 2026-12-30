@@ -9,6 +9,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/base64"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -765,9 +766,61 @@ func TestSecretProviders(t *testing.T) {
 	want[secret.ClaudeCodeOAuthToken] = "*claudecode.Provider"
 	want[secret.CodexLogin] = "*codexlogin.Provider"
 	want[secret.GitHubPackagesToken] = "*githubpackages.Provider"
+	want[secret.SSHKey] = "*sshkey.Provider"
 
 	if !maps.Equal(got, want) {
 		t.Errorf("providers %v, want %v", got, want)
+	}
+}
+
+// The route takes an SSH key with its real provider. A refusal says what's wrong, and no
+// answer and no log has a line of the key or its comment.
+func TestKeyRoutes(t *testing.T) {
+	t.Parallel()
+
+	var logs bytes.Buffer
+
+	plain, locked := madeUpKeys(t)
+	send, stop := startSignIns(t, &logs, stateFolder(t), secretstoretest.NewFake(0), nil,
+		noProvider())
+
+	var answers strings.Builder
+
+	for _, test := range []struct {
+		kind      secret.Type
+		key, want string
+	}{
+		{secret.SSHKey, locked, "has a passphrase"},
+		{secret.SSHKey, plain, `"state":"ready"`},
+	} {
+		data := map[string]any{"privateKey": test.key}
+
+		body, err := json.Marshal(map[string]any{
+			"name": test.kind, "type": test.kind, "data": data,
+		})
+		requireOK(t, err)
+
+		_, answer := send(createRoute, string(body))
+		if !strings.Contains(answer, test.want) {
+			t.Errorf("%s: %s, want %s", test.kind, answer, test.want)
+		}
+
+		answers.WriteString(answer)
+	}
+
+	_, list := send("GET /api/v1/secrets", "")
+	if !strings.Contains(list, `"type":"ssh-key"`) {
+		t.Errorf("no key in %s", list)
+	}
+
+	answers.WriteString(list)
+	requireOK(t, stop())
+
+	output := answers.String() + logs.String()
+	for part := range strings.FieldsSeq(plain + locked + " made-up-comment") {
+		if len(part) > 8 && !strings.HasPrefix(part, "-----") && strings.Contains(output, part) {
+			t.Errorf("%q left the server", part)
+		}
 	}
 }
 
