@@ -88,13 +88,9 @@ func TestEventOutlivesItsBody(t *testing.T) {
 func TestTenPlaces(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		var (
-			logs    bytes.Buffer
-			waiting sync.WaitGroup
-		)
-
+		logs, waiting := new(bytes.Buffer), new(sync.WaitGroup)
 		release := make(chan struct{})
-		handler := webhook.GitHub(slog.New(slog.NewTextHandler(&logs, nil)), keyOf(key),
+		handler := webhook.GitHub(slog.New(slog.NewTextHandler(logs, nil)), keyOf(key),
 			func(context.Context, event.External) error {
 				<-release
 
@@ -130,7 +126,7 @@ func TestTenPlaces(t *testing.T) {
 		close(release)
 		waiting.Wait()
 
-		if got := lines(&logs); len(got) != 1 || got[0] != refusedLine(0, 0, 0, 1, "") {
+		if got := lines(logs); len(got) != 1 || got[0] != refusedLine(0, 0, 0, 1, "") {
 			t.Error("log", got)
 		}
 	})
@@ -143,13 +139,10 @@ func TestBodiesReuseMemory(t *testing.T) {
 	body := strings.Repeat(" ", 5<<20)
 	handler := webhook.GitHub(slog.New(slog.DiscardHandler), keyOf(key), nil)
 
-	var requests [11]*http.Request
-	for i := range requests {
-		requests[i] = forged(t, body)
-	}
-
-	for index, req := range requests {
+	for index := range 11 {
 		var before, after runtime.MemStats
+
+		req := forged(t, body) // Built before the measurement, so it doesn't count.
 
 		runtime.ReadMemStats(&before)
 
@@ -219,12 +212,8 @@ type refusalCase struct {
 func (c refusalCase) check(t *testing.T) {
 	t.Helper()
 
-	var (
-		logs    bytes.Buffer
-		waiting sync.WaitGroup
-	)
-
-	handler := webhook.GitHub(slog.New(slog.NewTextHandler(&logs, nil)), keyOf(key), nil)
+	logs, waiting := new(bytes.Buffer), new(sync.WaitGroup)
+	handler := webhook.GitHub(slog.New(slog.NewTextHandler(logs, nil)), keyOf(key), nil)
 	refuse := func(times int) []string {
 		for sent := range times {
 			req := c.build(t, c.body)
@@ -243,7 +232,7 @@ func (c refusalCase) check(t *testing.T) {
 
 		waiting.Wait()
 
-		return lines(&logs)
+		return lines(logs)
 	}
 
 	if got := refuse(1000); len(got) != 1 || got[0] != c.first {

@@ -107,24 +107,26 @@ type receiver struct {
 func (r *receiver) serve(writer http.ResponseWriter, req *http.Request) {
 	arrived := time.Now()
 
-	if len(r.key.Reveal()) == 0 || req.Header.Get("X-Hub-Signature-256") == "" {
-		r.refuseUnread(writer, req, http.StatusUnauthorized)
+	var (
+		body    *bytes.Buffer
+		refusal int
+	)
 
-		return
-	}
-
-	if req.ContentLength > maxPayload {
-		r.refuseUnread(writer, req, http.StatusRequestEntityTooLarge)
-
-		return
-	}
-
-	var body *bytes.Buffer
-
-	select {
-	case body = <-r.places:
+	switch {
+	case len(r.key.Reveal()) == 0 || req.Header.Get("X-Hub-Signature-256") == "":
+		refusal = http.StatusUnauthorized
+	case req.ContentLength > maxPayload:
+		refusal = http.StatusRequestEntityTooLarge
 	default:
-		r.refuseUnread(writer, req, http.StatusServiceUnavailable)
+		select {
+		case body = <-r.places:
+		default:
+			refusal = http.StatusServiceUnavailable
+		}
+	}
+
+	if refusal != 0 {
+		r.refuseUnread(writer, req, refusal)
 
 		return
 	}
@@ -133,7 +135,7 @@ func (r *receiver) serve(writer http.ResponseWriter, req *http.Request) {
 	// Nothing may keep a part of the body, because the next request overwrites it.
 	defer func() { r.places <- body }()
 
-	refusal := readSigned(writer, req, r.key.Reveal(), body)
+	refusal = readSigned(writer, req, r.key.Reveal(), body)
 	// This limit comes after the signature, so that false requests don't use it up.
 	if refusal == 0 && !r.signed.Allow() {
 		refusal = http.StatusServiceUnavailable
