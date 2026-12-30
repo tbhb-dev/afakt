@@ -195,6 +195,7 @@ exports_files(
     visibility = [
         "//ci/release:__pkg__",
         "//cmd/afakt-workload:__pkg__",
+        "//cmd/afakt-workload-next:__pkg__",
         "//test/e2e/bundle:__pkg__",
     ],
 )
