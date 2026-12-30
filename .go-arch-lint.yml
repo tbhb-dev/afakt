@@ -14,6 +14,8 @@ exclude:
   - internal/modules
   - internal/platform
   - cmd/af-next
+  - cmd/afakt-watchdog-next
+  - test/e2e/afakt-watchdog-next
 
 components:
   cmd_af: {in: cmd/af}
