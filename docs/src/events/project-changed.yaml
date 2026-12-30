@@ -1,0 +1,14 @@
+---
+type: Event
+title: A project changed
+description: A project is new, or its record has changed.
+tags:
+  - work
+x-afakt-id: 01mb1z4dgneew93bvzrxdq5ayy
+x-afakt-event-status: draft
+x-afakt-event-type: dev.afakt.project.changed
+x-afakt-event-stream: AFAKT_EVENTS
+x-afakt-event-sent-when: a change to the record of a project commits
+x-afakt-relations:
+  sent-by:
+    - "../systems/work-service.yaml"

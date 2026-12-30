@@ -286,9 +286,11 @@ jobs:
       - name: Check the pull request's size
         if: github.event_name == 'pull_request' && github.event.pull_request.user.login != 'tbhb-dev-renovate[bot]'
         timeout-minutes: 10
+        env:
+          PR_SIZE_EXEMPT: ${{ vars.PR_SIZE_EXEMPT }}
         run: >-
           bazel test --config=ci --config=cover "$GO_ACTION_ENV" --test_env=GITHUB_WORKSPACE --test_env=GITHUB_SHA
-          //ci/run:pr_size_test
+          --test_env=PR_SIZE_EXEMPT //ci/run:pr_size_test
       # A finding in the files doesn't hide one in the code.
       - name: Lint Go code
         if: ${{ !cancelled() }}

@@ -23,12 +23,12 @@ Both examples run headless, and are what [rendering](rendering.md) gives once `f
 ```json
 {
   "harness": "claude",
-  "llm_profile": "claude-code:primary",
+  "llmProfile": "claude-code:primary",
   "mode": "headless",
   "model": "M",
   "effort": "high",
   "prompt": "Find out why the test in ./internal/clock fails sometimes.",
-  "harness_settings": {"instructions": "Give the file and line for each claim."},
+  "harnessSettings": {"instructions": "Give the file and line for each claim."},
   "workload": {
     "worker": "studio",
     "repository": {"folder": "/Users/me/src/example", "commit": "FULL_COMMIT_ID"},
@@ -37,7 +37,7 @@ Both examples run headless, and are what [rendering](rendering.md) gives once `f
 }
 ```
 
-For another harness, change `harness`, `llm_profile`, and `model`.
+For another harness, change `harness`, `llmProfile`, and `model`.
 
 ### Claude Code
 
@@ -78,15 +78,15 @@ The input is one line: `{"event":"user","message":{"content":"Find out why …"}
 
 ## A spec with restrictions
 
-A review gets this `harness_settings` and `prompt` in place of those above. `workload.repository` has the new commit, and the prompt has the change, because [the workspace has no history](fields.md#fields-of-the-agent-spec).
+A review gets this `harnessSettings` and `prompt` in place of those above. `workload.repository` has the new commit, and the prompt has the change, because [this spec doesn't allow a command that shows it](fields.md#fields-of-the-agent-spec).
 
 ```json
 {
   "prompt": "Review the change from BASE_ID to HEAD_ID below. The workspace has HEAD_ID. Don't edit files. End with APPROVE or CHANGES.\n\nTHE DIFF",
-  "harness_settings": {
-    "denied_tools": ["web", "subagents"],
-    "allowed_commands": [
-      {"command": "git grep", "refused_options": ["-O", "--open-files-in-pager"]},
+  "harnessSettings": {
+    "deniedTools": ["web", "subagents"],
+    "allowedCommands": [
+      {"command": "git grep", "refusedOptions": ["-O", "--open-files-in-pager"]},
       {"command": "cat"}
     ]
   }
@@ -147,8 +147,8 @@ The server doesn't create an agent, and answers `400`:
 {
   "code": "invalid-request",
   "errors": [
-    {"field": "harness_settings.allowed_commands"},
-    {"field": "harness_settings.denied_tools"}
+    {"field": "harnessSettings.allowedCommands"},
+    {"field": "harnessSettings.deniedTools"}
   ]
 }
 ```

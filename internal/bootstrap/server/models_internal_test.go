@@ -259,7 +259,7 @@ func TestModelRequests(t *testing.T) {
 const reportBody = `{"id":"worker_01kc000000e008000000000001","name":"studio","version":"dev",
 	"run":3,"sequence":1,"labels":{"os":"linux","architecture":"amd64","hypervisor":""},
 	"capacity":{"cpus":4,"memory":"8GiB","workloads":2},
-	"allocatable":{"cpus":2,"memory":"4GiB","workloads":1},"workload_overhead":{"memory":"1MiB"},
+	"allocatable":{"cpus":2,"memory":"4GiB","workloads":1},"workloadOverhead":{"memory":"1MiB"},
 	"conditions":[{"type":"Ready","status":"true","reason":""}]}`
 
 func checkReport(t *testing.T, link, body string, status int, want string) {

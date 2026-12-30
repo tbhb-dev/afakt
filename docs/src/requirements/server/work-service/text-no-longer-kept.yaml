@@ -1,0 +1,19 @@
+---
+type: Requirement
+tags:
+  - work
+x-afakt-id: 01mb23qdvwfme8dydxe7495th3
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: somebody asks for a revision whose text the work service has removed
+  system: work service
+  shall: say that the text is no longer kept
+x-afakt-reason: An empty description would say that somebody had cleared it.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/see-whats-going-on.yaml"
+x-afakt-verification:
+  removed:
+    method: test
+    level: part
+    shows: Somebody reads a revision whose text is gone. The answer says that it isn't kept, and has the author and the time of the change.

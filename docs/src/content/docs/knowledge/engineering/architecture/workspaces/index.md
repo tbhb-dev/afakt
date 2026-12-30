@@ -56,7 +56,7 @@ The first part doesn't have to prepare anything for this. Workspaces don't have 
 | --- | --- | --- | --- |
 | 5 | `workspace.archive` in the guest, and the host's call for it | Workloads | 1 |
 | 6 | The supervisor keeps the archive at the end of a workload without a repository. The worker sends it, and the server stores it, with more room in the content store | Workloads | 3 and 5 |
-| 7 | The agent's result gets the field `workspace_files` with a route, and two new reasons. That's [step 10](../agents/spec/steps.md#steps) of the agent design | Agents | 4 and 6 |
+| 7 | The agent's result gets the field `workspaceFiles` with a route, and two new reasons. That's [step 10](../agents/spec/steps.md#steps) of the agent design | Agents | 4 and 6 |
 | 8 | A command of `afakt` that unpacks the archive for a person, with a test for each of [its rules](trust.md#unpacking-for-a-person) | Agents | 7 |
 
 The limit of 400 lines holds for these too, and nobody has measured them either. The calls for `/output` and for a person's copies aren't in the table. When somebody builds them, they [leave out the same entries](contents.md#entries-that-stay-out) as the fifth pull request.
@@ -159,7 +159,7 @@ In afakt's first design, workspaces had workflows of their own. These pages keep
 This comes from reading the code:
 
 - **A local workload has one disk for `/workspace`,** a copy of a blank template. The guest formats it at the first boot, once the host has checked that the copy has only zeros (`formatsWork` and `firstBoot` in `internal/adapter/outbound/vmprovider/main.go`). [Storage in a local workload](../../../../manual/explanation/workloads/storage.md) describes it for users.
-- **`create --local --repo PATH` copies the checked-out commit into `/workspace`,** without its history. The host sends a Git bundle to a shell script in the guest, over `exec` (`internal/app/workload/repository.go`). There's no `workspace.hydrate` yet.
+- **`create --local --repo PATH` copies the checked-out commit into `/workspace`,** with its history, and leaves `HEAD` detached. The host sends a Git bundle to a shell script in the guest, over `exec` (`internal/app/workload/repository.go`). There's no `workspace.hydrate` yet.
 - **`delete` removes the disk with the workload.** The database has no table for workspaces. Nothing used the old one, and `internal/adapter/outbound/store/*/migrations/0019_drop_unused_tables.up.sql` drops it.
 
 ## Draft records

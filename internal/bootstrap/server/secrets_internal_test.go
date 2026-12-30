@@ -208,7 +208,8 @@ func checkWorkerRoutes(t *testing.T, socket string, sole bool) {
 	const list, one = "/api/v1/workers", "/api/v1/workers/studio"
 
 	api := clientTransport(t, unixNetwork, socket)
-	expect := func(method, path, match string, status int) string {
+	expect := func(method, path, match string) string {
+		status := http.StatusOK
 		if !sole {
 			status = http.StatusServiceUnavailable
 		}
@@ -226,12 +227,12 @@ func checkWorkerRoutes(t *testing.T, socket string, sole bool) {
 		return tag
 	}
 
-	expect(http.MethodGet, list, "", http.StatusOK)
-	tag := expect(http.MethodGet, one, "", http.StatusOK)
-	tag = expect(http.MethodPatch, one, tag, http.StatusOK)
-	tag = expect(http.MethodPost, one+"/cordon", tag, http.StatusOK)
-	tag = expect(http.MethodPost, one+"/uncordon", tag, http.StatusOK)
-	expect(http.MethodDelete, one, tag, http.StatusNoContent)
+	expect(http.MethodGet, list, "")
+	tag := expect(http.MethodGet, one, "")
+	tag = expect(http.MethodPatch, one, tag)
+	tag = expect(http.MethodPost, one+"/cordon", tag)
+	tag = expect(http.MethodPost, one+"/uncordon", tag)
+	expect(http.MethodDelete, one, tag)
 }
 
 // workerExchange sends one request to the API, and returns the ETag and the status.
@@ -418,7 +419,7 @@ func TestPostgresWithoutFolder(t *testing.T) {
 
 const (
 	createRoute  = "POST /api/v1/secrets"
-	dryRunRoute  = createRoute + "?dry_run=true"
+	dryRunRoute  = createRoute + "?dryRun=true"
 	newSignIn    = `{"name":"claude","type":"claude-code-oauth-token"`
 	private      = 0o700
 	signInFolder = "sign-ins"    // Beside the database.
@@ -650,7 +651,7 @@ func checkRestart(
 	askForDump(t)
 
 	_, list := send("GET /api/v1/secrets", "")
-	for _, want := range []string{`"name":"claude"`, `"state":"ready"`, `"created_at":"2`} {
+	for _, want := range []string{`"name":"claude"`, `"state":"ready"`, `"createdAt":"2`} {
 		if strings.Count(list, want) != 1 {
 			t.Errorf("after the restart: %s, want %s once", list, want)
 		}

@@ -19,7 +19,7 @@ x-afakt-relations:
 
 # Event format
 
-This page is for people and agents who send or read events. It describes a proposal. Of it, afakt sends only the external event for a pull request, which has [this schema](../../../../../../../../api/events/v1/external-pull-changed.json).
+This page is for people and agents who send or read events. It describes a proposal. Of it, afakt sends only the external event for a pull request, which has [this schema](../../../../../../../../api/events/v1/external-pull-changed.json). The change events of projects go into the outbox, and afakt never sends them.
 
 ## An example
 

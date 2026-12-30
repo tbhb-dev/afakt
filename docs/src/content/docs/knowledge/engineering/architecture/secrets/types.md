@@ -33,7 +33,7 @@ A secret is a credential that afakt keeps for one project and uses for its own c
 
 ## Record and value
 
-afakt keeps the value in the [secret store](stores.md). The database has a record with everything else. The API and `--json` use one form of it, and [afakt-secret-view(1)](../../../../manual/reference/commands/afakt/afakt-secret-view.1.md#json-output) lists the fields. There's no field for the value. Some fields need more words:
+afakt keeps the value in the [secret store](stores.md). The database has a record with everything else. The API and `--json` have the same fields, which the API spells in `camelCase`, and [afakt-secret-view(1)](../../../../manual/reference/commands/afakt/afakt-secret-view.1.md#json-output) lists the fields. There's no field for the value. Some fields need more words:
 
 | Field | Meaning |
 | --- | --- |
@@ -41,7 +41,7 @@ afakt keeps the value in the [secret store](stores.md). The database has a recor
 | `version` | The number of the current value. It grows with each new value, sometimes by more than 1 |
 | `revision` | Grows with every change to the record, for `ETag` and `If-Match`. A use doesn't change it |
 | `account` | Who the secret belongs to, where the type can tell. A sign-in has an email address, a plan, and the last four characters of the account ID |
-| `expires_at`, `expiry` | When a person has to act, and how sure afakt is: `exact`, `estimated`, `unknown`, or `none` |
+| `expiresAt`, `expiry` | When a person has to act, and how sure afakt is: `exact`, `estimated`, `unknown`, or `none` |
 
 **The owner is the project.** The [audit records](access.md#audit-records) say which local account acted.
 

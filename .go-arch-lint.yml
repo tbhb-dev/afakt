@@ -117,6 +117,7 @@ components:
   api_server: {in: api/server/v1}
   api_events: {in: api/events/v1}
   domain_agent: {in: internal/domain/agent}
+  domain_history: {in: internal/domain/history}
   domain_kb: {in: internal/domain/kb}
   domain_kblint: {in: internal/domain/kblint}
   domain_kblint_rules: {in: internal/domain/kblint/rules}
@@ -126,6 +127,7 @@ components:
   domain_llmprofile: {in: internal/domain/llmprofile}
   domain_network: {in: internal/domain/network}
   domain_ownership: {in: internal/domain/ownership}
+  domain_project: {in: internal/domain/project}
   domain_release: {in: internal/domain/release}
   domain_secret: {in: internal/domain/secret}
   domain_typeid: {in: internal/domain/typeid}
@@ -405,7 +407,7 @@ deps:
   af_pr:
     mayDependOn: [af_factory, af_pr_check, af_pr_size, af_pr_coverage, cmdutil, lintpackages, prsize]
     canUse: [cobra]
-  af_pr_check: {mayDependOn: [af_factory, af_pr_check, cmdutil], canUse: [cobra]}
+  af_pr_check: {mayDependOn: [af_factory, af_pr_check, cmdutil, prsize], canUse: [cobra]}
   af_pr_coverage: {mayDependOn: [af_factory, af_pr_coverage, cmdutil], canUse: [cobra]}
   af_pr_size: {mayDependOn: [af_factory, af_pr_size, cmdutil, prsize], canUse: [cobra]}
   af_version: {mayDependOn: [af_factory, cmdutil], canUse: [cobra]}
@@ -425,6 +427,7 @@ deps:
   domain_agent:
     mayDependOn: [domain_agent, domain_llmprofile, domain_typeid, domain_workload]
     canUse: [rapid]
+  domain_history: {mayDependOn: [domain_history, domain_typeid]}
   domain_kb: {mayDependOn: [domain_kb], canUse: [rapid]}
   domain_kblint: {mayDependOn: [domain_kb, domain_kblint]}
   domain_kblint_rules: {mayDependOn: [domain_kb, domain_kblint, domain_kblint_rules], canUse: [rapid]}
@@ -433,6 +436,7 @@ deps:
   domain_llm: {mayDependOn: [domain_llm]}
   domain_llmprofile: {mayDependOn: [domain_llmprofile, domain_secret, domain_typeid]}
   domain_network: {mayDependOn: [domain_network]}
+  domain_project: {mayDependOn: [domain_history, domain_project, domain_typeid]}
   domain_secret: {mayDependOn: [domain_secret, domain_typeid], canUse: [rapid]}
   domain_typeid: {mayDependOn: [domain_typeid], canUse: [rapid]}
   domain_watchdog: {mayDependOn: [domain_watchdog], canUse: [rapid]}
@@ -523,17 +527,20 @@ deps:
     canUse: [erofs, compress, oci_registry]
   out_imagedisktest: {mayDependOn: [out_imagedisk]}
   out_sqlite:
-    mayDependOn: [app_ownership, app_secrets, domain_ownership, domain_secret, out_records, out_secretstoretest,
-                  out_sqlite, out_storetest, drv_files, s_atomicfile, s_idbytes, s_privatefolder]
+    mayDependOn: [app_ownership, app_secrets, domain_history, domain_ownership, domain_secret,
+                  out_records, out_secretstoretest, out_sqlite, out_storetest, drv_files, s_atomicfile,
+                  s_idbytes, s_privatefolder]
     canUse: [sqlite]
   out_postgres:
     mayDependOn: [app_ownership, domain_ownership, out_records, out_postgres, out_storetest]
     canUse: [pgx]
-  out_records: {mayDependOn: [domain_llmprofile, domain_secret, domain_typeid, domain_worker, domain_workload]}
+  out_records:
+    mayDependOn: [domain_history, domain_llmprofile, domain_project, domain_secret, domain_typeid, domain_worker,
+                  domain_workload, s_idbytes]
   out_storetest:
-    mayDependOn: [app_content, app_llmprofiles, app_ownership, app_secrets, domain_llmprofile, domain_ownership,
-                  domain_secret, domain_typeid, domain_worker, domain_workload, out_records,
-                  out_secretstore_encrypted, out_secretstoretest, s_idbytes]
+    mayDependOn: [app_content, app_llmprofiles, app_ownership, app_secrets, domain_history,
+                  domain_llmprofile, domain_ownership, domain_project, domain_secret, domain_typeid, domain_worker,
+                  domain_workload, out_records, out_secretstore_encrypted, out_secretstoretest, s_idbytes]
     canUse: [rapid]
   out_nats: {mayDependOn: [app_content, domain_event, domain_workload, out_nats, s_faults, api_events], canUse: [nats]}
   out_kbmarkdown: {mayDependOn: [domain_kb, app_kb, out_kbmarkdown], canUse: [goldmark, yaml, rapid]}
@@ -782,7 +789,7 @@ deps:
     mayDependOn: [afakt_factory, cmdutil, domain_worker, afakt_worker_label]
     canUse: [cobra, rapid]
   afakt_worker_remove:
-    mayDependOn: [afakt_factory, cmdutil, afakt_worker_remove]
+    mayDependOn: [afakt_factory, cmdutil, afakt_worker_remove, domain_worker]
     canUse: [cobra, rapid]
   afakt_worker_list: {mayDependOn: [afakt_factory, cmdutil, afakt_worker_list], canUse: [cobra, rapid]}
   afakt_worker_start: {mayDependOn: [service], canUse: [cobra]}

@@ -66,12 +66,12 @@ The guest agent makes the folders on these two disks when it first mounts them. 
 | Source | What `/workspace` has at the start | How |
 | --- | --- | --- |
 | Nothing | No files, in a workspace without a repository | Without `--repo` |
-| A folder on the person's computer | The checked-out commit, without its history | `afakt workload create --local --repo PATH` |
+| A folder on the person's computer | The checked-out commit, with its history | `afakt workload create --local --repo PATH` |
 | A repository on a forge | A checkout of the start commit, with the output of the repository's setup script | A [workspace image](#workspace-images) and a [hydration](#hydration) (planned) |
 
 **A workspace doesn't need a repository.** A launch without one works from start to end, and none of its steps needs Git in the container's image. [Its files](#the-archive-of-the-files) come out as an archive.
 
-**The copy of a local repository** has the files of one commit, as a new commit without a parent. [Only the chosen commit](../../security/controls/only-the-checked-out-commit.md) describes what it leaves out.
+**The copy of a local repository** has one commit under its own ID, with its history, and the guest checks it out with a detached `HEAD`. [Only the chosen commit](../../security/controls/only-the-checked-out-commit.md) describes what it leaves out.
 
 A newer guest call, [`workspace.checkout`](../workloads/vm-control-api.md#workspacecheckout), can check such a copy out before the main command starts. It takes the bundle on a stream of its own, so the command's input and output keep only the command's bytes. Today no host sends it. Both `create --repo` and agent launches still give the bundle to a script in the guest, which runs beside the main process or becomes it, so this newer way has yet to replace either of them.
 
@@ -192,7 +192,7 @@ A build changes files and runs the repository's checks. For afakt, that takes `m
 - **The agent runs the script, and not afakt.** A setup script is code from the repository, which the agent can run anyway.
 - **Downloads go over the public connections** that each local workload [has](../workloads/network-egress.md).
 - **There's no remote cache.** A workload has no token for one, and this design doesn't give it one.
-- **A caller sets `time_limit` to `2h`,** the longest one, because the setup counts against it.
+- **A caller sets `timeLimit` to `2h`,** the longest one, because the setup counts against it.
 
 **What a cold build costs.** One trial of a local workload on an arm64 Mac, with 4 virtual CPUs and 6 GiB of memory, built `//cmd/afakt` in 137 seconds, then ran the tests of `//internal/domain/...` in 104 seconds. Afterwards, 4.4 GiB of the scratch disk were in use ([tbhb-dev/afakt#1787](https://github.com/tbhb-dev/afakt/pull/1787)). It used a Debian build image. It didn't run the setup script or the whole check.
 
@@ -211,7 +211,7 @@ If the setup and the first check take more than 15 minutes (proposed), the next 
 | --- | --- | --- |
 | Virtual CPUs | 4 | The same |
 | Memory | 6 GiB, of which the guest keeps 384 MiB from the container | The trial above built and tested a part with it. The whole check is `UNPROVEN` |
-| `/workspace` disk | 32 GiB | A copy of the repository with its checkout took 481 MiB on a Linux host |
+| `/workspace` disk | 32 GiB | A copy of the repository with its history and checkout took 521 MiB in a local workload on a Linux host |
 | Scratch disk, with the home folder and `/tmp` | 64 GiB | 4.4 GiB in the trial above. The whole check is `UNPROVEN` |
 | Free space on the host at the start | 10 GiB | The same. The disks are sparse, and the host needs room for what the build writes |
 
@@ -298,7 +298,7 @@ In a build, one patch from the start commit to the final files in `/workspace` b
 
 **The call exists on both ends of the connection,** though the supervisor doesn't make it yet. [The VM control API](../workloads/vm-control-api.md#workspacediff) says what it does so far.
 
-**`from` is the commit of the copy,** and the supervisor gets its ID from the worker. The copy's commit has another ID than the caller's, and the same tree. The patch then applies to the caller's commit.
+**`from` is the commit of the copy,** and the supervisor gets its ID from the worker. That's the caller's own commit, under the same ID. The patch applies to it.
 
 | The launch | Outcome | Patch |
 | --- | --- | --- |

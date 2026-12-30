@@ -22,9 +22,24 @@ stdout '"code_lines":1,'
 ! stdout .
 stderr 'missing'
 
+env PR_SIZE_EXEMPT=big/**:*.py:
+af pr size HEAD~1 HEAD
+cmp stdout exempt.txt
+af pr size --json HEAD~1 HEAD
+stdout '"pr_size_exempt_files":1,'
+
+env PR_SIZE_EXEMPT='a b'
+! af pr size HEAD~1 HEAD
+! stdout .
+stderr 'PR_SIZE_EXEMPT .*"a b"'
+
 -- small.py --
 x = 1
 # note
 -- want.txt --
 code 1 of 400 lines
 raw  2 of 1500 lines
+-- exempt.txt --
+code 0 of 400 lines
+raw  0 of 1500 lines
+PR_SIZE_EXEMPT leaves out 1 file

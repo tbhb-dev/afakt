@@ -65,6 +65,13 @@ const need = {
   retired: { label: "Retired", variant: "danger", meaning: "afakt no longer has to meet this need. It stays so that old links work." },
 }
 
+const rfc = {
+  wip: { label: "In progress", variant: "note", meaning: "People are still writing this proposal. Parts of it are missing." },
+  draft: { label: "Draft", variant: "caution", meaning: "This proposal is ready for a decision. Don't build from it yet." },
+  approved: { label: "Approved", variant: "success", meaning: "This proposal has approval. Its results are moving to pages of their own." },
+  retired: { label: "Retired", variant: "danger", meaning: "This proposal is over. Don't build from it. The page stays so that old links work." },
+}
+
 export const statuses = {
   default: lifecycle,
   Process: process,
@@ -81,12 +88,8 @@ export const statuses = {
     approved: { label: "Approved", variant: "success", meaning: "A review accepted this page. The fault can still happen." },
     retired: { label: "Retired", variant: "danger", meaning: "This fault can't happen anymore. The page stays so that old links work." },
   },
-  RFC: {
-    wip: { label: "In progress", variant: "note", meaning: "People are still writing this proposal. Parts of it are missing." },
-    draft: { label: "Draft", variant: "caution", meaning: "This proposal is ready for a decision. Don't build from it yet." },
-    approved: { label: "Approved", variant: "success", meaning: "This proposal has approval. Its results are moving to pages of their own." },
-    retired: { label: "Retired", variant: "danger", meaning: "This proposal is over. Don't build from it. The page stays so that old links work." },
-  },
+  RFC: rfc,
+  "Web UI RFC": rfc,
   Term: term,
   "Term Alias": term,
   Architecture: {

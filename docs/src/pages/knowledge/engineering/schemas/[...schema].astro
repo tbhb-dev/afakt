@@ -1,0 +1,27 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+import type { InferGetStaticPropsType } from "astro"
+import StarlightPage from "@astrojs/starlight/components/StarlightPage.astro"
+import { schemas } from "../../../../records/schemas"
+
+export async function getStaticPaths() {
+  return (await schemas()).map(schema => ({ params: { schema: schema.path }, props: { schema } }))
+}
+
+const { name, apiName, lead, raw, pieces, headings } = (Astro.props as InferGetStaticPropsType<typeof getStaticPaths>).schema
+---
+{/* The folders in the address, for the API and its version, have no pages. */}
+<StarlightPage frontmatter={{ type: "Schema", title: name, description: lead, header: { note: apiName, lead }, folderPages: false }} {headings}>
+  <p><a href={raw}>Raw file at main</a></p>
+  <pre class="schema-source"><code>{pieces.map(({ text, id, href }) => id ? <span {id}>{text}</span> : href ? <a {href}>{text}</a> : text)}</code></pre>
+</StarlightPage>
+<style>
+  /* Long lines wrap, so that a description reads without scrolling sideways. */
+  .schema-source { white-space: pre-wrap; overflow-wrap: anywhere; }
+  /* Without this, the box of inline code moves the first line to the right. */
+  .schema-source code { margin: 0; padding: 0; background: none; }
+  .schema-source a { text-decoration: underline; }
+  .schema-source span:target { background: var(--afakt-docs-nav-item-current-bg); font-weight: var(--afakt-font-weight-medium); }
+</style>

@@ -5,6 +5,7 @@ package remove_test
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -15,12 +16,20 @@ import (
 	"go.tbhb.dev/afakt/internal/cmd/afakt/factory"
 	"go.tbhb.dev/afakt/internal/cmd/afakt/worker/remove"
 	"go.tbhb.dev/afakt/internal/cmdutil"
+	"go.tbhb.dev/afakt/internal/domain/worker"
+)
+
+const (
+	exited = "exited"
+	idA    = "worker_a"
 )
 
 // held is one worker of the server.
 type held struct {
 	id, name string
 	revision int
+	// workloads are what the server has on the worker.
+	workloads []worker.HeldWorkload
 }
 
 // server answers as the real one does: a name or an ID finds a worker, and only its
@@ -51,11 +60,16 @@ func (s *server) Worker(_ context.Context, ref string) (factory.Worker, string, 
 
 	one := s.workers[index]
 	found.Id, found.Name, found.Status.ReportedAt = one.id, one.name, "2026-12-29T17:00:00Z"
+	found.Workloads = listed(one.workloads)
 
 	return found, one.tag(), nil
 }
 
-func (s *server) DeleteWorker(_ context.Context, identifier, tag string) error {
+func (s *server) DeleteWorker(
+	_ context.Context, identifier, tag string, force bool,
+) (factory.WorkerRemoval, error) {
+	var removed factory.WorkerRemoval
+
 	if len(s.before) > 0 {
 		next := s.before[0]
 		s.before = s.before[1:]
@@ -66,14 +80,18 @@ func (s *server) DeleteWorker(_ context.Context, identifier, tag string) error {
 
 	switch {
 	case index < 0:
-		return missing()
+		return removed, missing()
 	case s.workers[index].tag() != tag:
-		return cmdutil.NewCodeError("revision-mismatch", "the worker changed")
+		return removed, cmdutil.NewCodeError("revision-mismatch", "the worker changed")
+	case len(s.workers[index].workloads) > 0 && !force:
+		return removed, refusal(s.workers[index].workloads)
 	}
+
+	removed.Workloads = *listed(s.workers[index].workloads)
 
 	s.workers = slices.Delete(s.workers, index, index+1)
 
-	return nil
+	return removed, nil
 }
 
 func (s *server) names() []string {
@@ -119,14 +137,14 @@ const (
 	which = "the worker studio (worker_a, last report 2026-12-29T17:00:00Z). "
 )
 
-func studio() *held { return &held{"worker_a", name, 1} }
+func studio() *held { return &held{idA, name, 1, nil} }
 
 func changed(s *server) { s.workers[0].revision++ }
 
 func gone(s *server) { s.workers = s.workers[1:] }
 
 // replaced is a new worker that takes the name of a removed one.
-func replaced(s *server) { s.workers[0] = &held{"worker_b", name, 1} }
+func replaced(s *server) { s.workers[0] = &held{"worker_b", name, 1, nil} }
 
 func TestRemove(t *testing.T) {
 	t.Parallel()
@@ -141,7 +159,7 @@ func TestRemove(t *testing.T) {
 		left         []string
 	}{
 		"removes":   {name, "Removed " + which + said, 0, nil, nil},
-		"by ID":     {"worker_a", "Removed " + which + said, 0, nil, nil},
+		"by ID":     {idA, "Removed " + which + said, 0, nil, nil},
 		"dry run":   {name + " --dry-run", "Would remove " + which + said, 0, nil, []string{keptName}},
 		"unknown":   {"attic", "error: worker-not-found: no such worker\n", 1, nil, []string{keptName}},
 		"changed":   {name, "Removed " + which + said, 0, []func(*server){changed}, nil},
@@ -178,7 +196,7 @@ func others() map[string]func(*server) {
 				changed(s)
 			}
 		},
-		"replace": func(s *server) { s.workers = []*held{{"worker_b", name, 1}} },
+		"replace": func(s *server) { s.workers = []*held{{"worker_b", name, 1, nil}} },
 		"none":    func(*server) {},
 	}
 }
@@ -242,4 +260,107 @@ func TestKeepsToTheID(t *testing.T) {
 				stand.names(), stand.reads)
 		}
 	})
+}
+
+// listed is the view's list of workloads, as the API's type, which this test
+// can't name.
+func listed(workloads []worker.HeldWorkload) *factory.WorkerWorkloads {
+	list := &factory.WorkerWorkloads{Total: len(workloads), Items: nil}
+
+	for _, one := range workloads {
+		var item factory.WorkerWorkload
+
+		item.Id, item.State = one.ID, exited
+		if one.Name != "" {
+			item.Name = &one.Name
+		}
+
+		list.Items = append(list.Items, item)
+	}
+
+	return list
+}
+
+func refusal(workloads []worker.HeldWorkload) error {
+	held := worker.Held{Workloads: workloads, Total: len(workloads)}
+
+	return fmt.Errorf("%w: %w", cmdutil.NewCodeError("worker-has-workloads", "refused"),
+		&worker.HasWorkloadsError{Held: held})
+}
+
+// A worker with workloads stays without --force. The command lists them, also
+// with --dry-run, and no name reaches the terminal as it is.
+func TestRemoveWithWorkloads(t *testing.T) {
+	t.Parallel()
+
+	workloads := []worker.HeldWorkload{
+		{ID: "workload_1", Name: "bu\x1bild", State: exited},
+		{ID: "workload_2", Name: "", State: exited},
+	}
+	stand := serving(&held{idA, name, 1, workloads})
+
+	// The commands run in this order on the same server.
+	for _, row := range []struct {
+		args         string
+		status, left int
+		says         []string
+	}{
+		{name, 1, 1, []string{
+			"Workloads on the worker (2):\n", "  workload_2  -  exited\n",
+			"error: worker-has-workloads: The server still has",
+		}},
+		{name + " --dry-run", 0, 1, []string{
+			"Workloads on the worker (2):\n", "Would not remove the worker studio",
+		}},
+		{name + " --dry-run --force", 0, 1, []string{
+			"Would remove the worker studio", "mark these workloads as lost",
+		}},
+		{name + " --force", 0, 0, []string{
+			"Removed the worker studio", "still on the computer of studio",
+		}},
+	} {
+		status, output := execute(t, stand, strings.Fields(row.args)...)
+
+		missing := slices.ContainsFunc(row.says, func(part string) bool {
+			return !strings.Contains(output, part)
+		})
+		if status != row.status || len(stand.names()) != row.left || missing ||
+			strings.ContainsRune(output, '\x1b') {
+			t.Errorf("%s: got %d %q", row.args, status, output)
+		}
+	}
+}
+
+// A long list stops at the limit, and says how to see the rest. The removal still
+// takes every workload.
+func TestRemoveLimitsTheList(t *testing.T) {
+	t.Parallel()
+
+	workloads := make([]worker.HeldWorkload, 31)
+	for number := range workloads {
+		workloads[number] = worker.HeldWorkload{
+			ID: fmt.Sprintf("workload_%d", number), Name: "", State: exited,
+		}
+	}
+
+	stand := serving(&held{idA, name, 1, workloads})
+
+	for _, row := range []struct {
+		args          string
+		status, shown int
+		says          string
+	}{
+		{name, 1, 30, "Showing 30 of 31 workloads. Use --limit 31 to show all.\n"},
+		{name + " --dry-run --limit=1", 0, 1, "Showing 1 of 31 workloads."},
+		{name + " --dry-run --limit=31", 0, 31, "Workloads on the worker (31):\n"},
+		{name + " --limit=0", 1, 0, "--limit must be at least 1"},
+		{name + " --force --limit=2", 0, 2, "Showing 2 of 31 workloads."},
+	} {
+		status, output := execute(t, stand, strings.Fields(row.args)...)
+		if status != row.status || strings.Count(output, "  workload_") != row.shown ||
+			!strings.Contains(output, row.says) ||
+			strings.Contains(output, "Showing") != (row.shown > 0 && row.shown < len(workloads)) {
+			t.Errorf("%s: got %d %q", row.args, status, output)
+		}
+	}
 }

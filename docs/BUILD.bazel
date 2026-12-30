@@ -123,6 +123,12 @@ tree_check_test(
 
 exports_files(["package.json"])
 
+# The store's test compares its event with this record of the catalog.
+exports_files(
+    ["src/events/project-changed.yaml"],
+    visibility = ["//internal/adapter/outbound/store/sqlite:__pkg__"],
+)
+
 npm_link_all_packages(name = "node_modules")
 
 genrule(
@@ -179,6 +185,8 @@ SITE = TYPED + glob(
 ) + [
     "public/_headers",
     "public/favicon.svg",
+    "//api:readmes",
+    "//api:schemas",
     "//docs/src/content/docs/knowledge/engineering/architecture:pages",
     "//docs/src/content/docs/knowledge/design:pages",
     "//docs/src/content/docs/knowledge/engineering/security:pages",
@@ -396,6 +404,29 @@ js_test(
     entry_point = "requirements.test.ts",
 )
 
+js_test(
+    name = "schemas_test",
+    size = "small",
+    data = [
+        "src/records/once.ts",
+        "src/records/schemas.ts",
+        "//api:schemas",
+    ],
+    entry_point = "schemas.test.ts",
+)
+
+playwright_js_test(
+    name = "schemas_page_test",
+    data = [
+        ":dist",
+        ":node_modules/axe-core",
+        ":node_modules/playwright",
+        ":node_modules/vite",
+        "//api:schemas",
+    ],
+    entry_point = "schemas-page.test.mjs",
+)
+
 # Looks for the same controls in every catalog that uses the shared component.
 playwright_js_test(
     name = "catalogs_page_test",
@@ -406,6 +437,18 @@ playwright_js_test(
         ":node_modules/vite",
     ],
     entry_point = "catalogs-page.test.mjs",
+)
+
+# Looks for the same block of facts on every record page that uses the shared component.
+playwright_js_test(
+    name = "record_page_test",
+    data = [
+        ":dist",
+        ":node_modules/axe-core",
+        ":node_modules/playwright",
+        ":node_modules/vite",
+    ],
+    entry_point = "record-page.test.mjs",
 )
 
 playwright_js_test(
@@ -494,7 +537,7 @@ js_test(
     entry_point = "sidebar.test.mjs",
 )
 
-# The code and tests that the control pages name.
+# The code and tests that the security pages name.
 CONTROL_CODE = [
     "//.github:workflows/vz.yml",
     "//images/vm-base:repo_files",
@@ -503,11 +546,13 @@ CONTROL_CODE = [
     "//internal/adapter/inbound/httpapi:repo_files",
     "//internal/adapter/inbound/llmproxy:repo_files",
     "//internal/adapter/inbound/supervisorlink:repo_files",
+    "//internal/adapter/inbound/webhook:repo_files",
     "//internal/adapter/outbound/egress:repo_files",
     "//internal/adapter/outbound/gitbundle:repo_files",
     "//internal/adapter/outbound/imagecache:repo_files",
     "//internal/adapter/outbound/llmlink:repo_files",
     "//internal/adapter/outbound/llmupstream:repo_files",
+    "//internal/adapter/outbound/nats:repo_files",
     "//internal/adapter/outbound/registryhttp:repo_files",
     "//internal/adapter/outbound/releasebundle:repo_files",
     "//internal/adapter/outbound/secretprovider/githubpackages:repo_files",
@@ -534,6 +579,7 @@ CONTROL_CODE = [
     "//internal/domain/workload:repo_files",
     "//internal/support/faults:repo_files",
     "//internal/support/guestconn:repo_files",
+    "//internal/support/health:repo_files",
     "//internal/support/telemetry:repo_files",
 ]
 
