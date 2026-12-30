@@ -15,7 +15,9 @@ x-afakt-fault-severity: 1
 x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 2
 x-afakt-fault-evidence: reproduced
-x-afakt-tests: []
+x-afakt-tests:
+  - test: "internal/adapter/outbound/store/sqlite/store_test.go#TestRepositories"
+    shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
 x-afakt-code:
@@ -31,7 +33,7 @@ x-afakt-code:
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Server](../../../../../systems/server.yaml) | Fail | 1 | 2 | 2 | Reproduced | No |
+| [Server](../../../../../systems/server.yaml) | Fail | 1 | 2 | 2 | Reproduced | Stand in |
 
 The store can't finish when it adds a repository to a project. No route or command adds one yet.
 
