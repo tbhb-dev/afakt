@@ -1,0 +1,49 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "kb",
+    srcs = [
+        "assemble.go",
+        "changed.go",
+        "check.go",
+        "export.go",
+        "kb.go",
+        "load.go",
+        "query.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/internal/modules/knowledge/internal/app",
+    visibility = ["//:__subpackages__"],
+    deps = [
+        "//internal/modules/knowledge/internal/domain",
+        "//internal/modules/knowledge/internal/domain/kbquery",
+        "//internal/modules/knowledge/internal/domain/lint",
+        "//internal/modules/knowledge/internal/domain/lint/rules",
+    ],
+)
+
+go_test(
+    name = "kb_test",
+    srcs = [
+        "changed_internal_test.go",
+        "check_internal_test.go",
+        "export_internal_test.go",
+        "load_internal_test.go",
+        "query_internal_test.go",
+        "reader_internal_test.go",
+        "repository_internal_test.go",
+    ],
+    embed = [":kb"],
+    deps = [
+        "//internal/modules/knowledge/internal/domain",
+        "//internal/modules/knowledge/internal/domain/kbquery",
+        "//internal/modules/knowledge/internal/domain/lint",
+        "//internal/modules/knowledge/internal/domain/lint/rules",
+        "//vendor/pgregory.net/rapid",
+    ],
+)
