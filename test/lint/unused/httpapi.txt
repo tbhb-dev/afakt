@@ -1,0 +1,9 @@
+# These methods redact credential responses when the RFC 0018 server serves the supervisor API.
+# Remove these entries at the switch: tbhb-dev/afakt#3013.
+internal/httpapi/workload/credentials.go GetStartCredentials200JSONResponse.Format
+internal/httpapi/workload/credentials.go GetStartCredentials200JSONResponse.GoString
+internal/httpapi/workload/credentials.go GetStartCredentials200JSONResponse.LogValue
+internal/httpapi/workload/credentials.go GetStartCredentials200JSONResponse.String
+
+# slog will call it when a secrets handler logs a request. Remove this entry at the switch: tbhb-dev/afakt#3013.
+internal/httpapi/secrets/redact.go CreateSecretRequestObject.LogValue

@@ -9,11 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net"
 	"net/http"
-	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"testing"
@@ -132,53 +128,13 @@ func (f *fake) remove(request server.RemoveWorkerRequestObject) any {
 	return server.RemoveWorker200JSONResponse{Id: workerID, Name: name, Workloads: held()}
 }
 
-// shortFolder is for a socket, whose path has a limit that the one of t.TempDir passes under Bazel.
-func shortFolder() (string, error) { return os.MkdirTemp("/tmp", "api") }
-
-// serve answers on a Unix socket with the generated server, and returns a client of it.
+// serve answers with the generated worker server on a Unix socket.
 func serve(t *testing.T, handlers *fake) *workers.ClientWithResponses {
 	t.Helper()
 
-	// A socket's path has a short limit, which a test's own folder can pass.
-	folder, err := shortFolder()
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	socket := filepath.Join(folder, "s")
-
-	listener, err := new(net.ListenConfig).Listen(t.Context(), "unix", socket)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	answering := httptest.NewUnstartedServer(
-		server.HandlerFromMux(
-			server.NewStrictHandler(
-				handlers,
-				[]server.StrictMiddlewareFunc{handlers.answer},
-			),
-			http.NewServeMux(),
-		),
-	)
-	answering.Listener = listener
-	answering.Start()
-	t.Cleanup(func() {
-		answering.Close()
-
-		_ = os.RemoveAll(folder)
-	})
-
-	transport, err := sdk.New(sdk.Config{
-		Address:   "",
-		Socket:    socket,
-		CheckPeer: func(*net.UnixConn) error { return nil },
-		Timeout:   0,
-		MaxAnswer: 0,
-	})
-	if err != nil {
-		panic(err) // nilaway doesn't see that t.Fatal ends the test
-	}
+	transport := serveUnix(t, server.HandlerFromMux(server.NewStrictHandler(
+		handlers, []server.StrictMiddlewareFunc{handlers.answer},
+	), http.NewServeMux()))
 
 	client, err := workers.NewClientWithResponses(
 		transport.URL(),
