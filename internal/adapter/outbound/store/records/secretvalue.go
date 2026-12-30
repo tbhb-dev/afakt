@@ -1,0 +1,98 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package records
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+
+	"go.tbhb.dev/afakt/internal/domain/secret"
+)
+
+// InsertSecretValue writes a new row, and returns once it's committed. It fails with
+// secret.ErrSecretExists if the key has a row. After another error, the row can exist.
+func (s Store) InsertSecretValue(ctx context.Context, itemKey, keyID string, sealed []byte) error {
+	const query = `INSERT INTO secret_values (id, key_id, value_sealed)
+		VALUES ($1,$2,$3) ON CONFLICT (id) DO NOTHING`
+
+	// Without RETURNING, because SQLite commits after the row that it returns, and a
+	// failed commit could then go unnoticed.
+	result, err := s.db.ExecContext(ctx, query, itemKey, keyID, sealed)
+	if err != nil {
+		return fmt.Errorf("write secret value: %w", err)
+	}
+
+	rows, err := result.RowsAffected()
+	switch {
+	case err != nil:
+		return fmt.Errorf("write secret value: %w", err)
+	case rows == 0:
+		return secret.ErrSecretExists
+	default:
+		return nil
+	}
+}
+
+// ReadSecretValue returns a row, or secret.ErrSecretNotFound.
+func (s Store) ReadSecretValue(ctx context.Context, itemKey string) (string, []byte, error) {
+	const query = "SELECT key_id, value_sealed FROM secret_values WHERE id=$1"
+
+	var (
+		keyID  string
+		sealed []byte
+	)
+
+	err := s.db.QueryRowContext(ctx, query, itemKey).Scan(&keyID, &sealed)
+
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return "", nil, secret.ErrSecretNotFound
+	case err != nil:
+		return "", nil, fmt.Errorf("read secret value: %w", err)
+	default:
+		return keyID, sealed, nil
+	}
+}
+
+// DeleteSecretValue deletes a row, if there's one.
+func (s Store) DeleteSecretValue(ctx context.Context, itemKey string) error {
+	_, err := s.db.ExecContext(ctx, "DELETE FROM secret_values WHERE id=$1", itemKey)
+	if err != nil {
+		return fmt.Errorf("delete secret value: %w", err)
+	}
+
+	return nil
+}
+
+// SecretValueIDs returns the IDs of all rows, in no order.
+func (s Store) SecretValueIDs(ctx context.Context) ([]string, error) {
+	rows, err := s.db.QueryContext(ctx, "SELECT id FROM secret_values")
+	if err != nil {
+		return nil, fmt.Errorf("list secret values: %w", err)
+	}
+
+	defer func() { _ = rows.Close() }() // rows.Err has what matters.
+
+	var ids []string
+
+	for rows.Next() {
+		var itemKey string
+
+		err = rows.Scan(&itemKey)
+		if err != nil {
+			return nil, fmt.Errorf("list secret values: %w", err)
+		}
+
+		ids = append(ids, itemKey)
+	}
+
+	err = rows.Err()
+	if err != nil {
+		return nil, fmt.Errorf("list secret values: %w", err)
+	}
+
+	return ids, nil
+}

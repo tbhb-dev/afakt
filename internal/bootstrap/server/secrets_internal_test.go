@@ -9,6 +9,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -31,11 +32,13 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmlink"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmupstream"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/serverprocess"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/stackdump"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/postgres"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/store/storetest"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/temporalserver"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/watchdogrecord"
 	app "go.tbhb.dev/afakt/internal/app/ownership"
@@ -522,10 +525,10 @@ func noProvider() llmupstream.Options {
 
 // startSignIns runs a whole server whose database is in state. It returns
 // what sends a request, and what stops the server. It leaves the
-// server's TCP address in state.
+// server's TCP address in state. Each edit changes the server's settings.
 func startSignIns(
 	t *testing.T, logs *bytes.Buffer, state string, values secrets.ValueStore, claude fakeClaude,
-	upstream llmupstream.Options,
+	upstream llmupstream.Options, edits ...func(*config.Config),
 ) (func(target, body string) (int, string), func() error) {
 	t.Helper()
 
@@ -534,6 +537,10 @@ func startSignIns(
 
 	if upstream.Dial != nil {
 		cfg.Folders.Link = filepath.Join(state, "link.sock")
+	}
+
+	for _, edit := range edits {
+		edit(&cfg)
 	}
 
 	addresses, done := make(chan string, 2), make(chan error, 1)
@@ -916,4 +923,152 @@ func temporaryNATS(t *testing.T) string {
 	}
 
 	return folders[0]
+}
+
+// serverKey returns a made-up key.
+func serverKey() []byte { return bytes.Repeat([]byte("made-up?"), 4) }
+
+func keyFile(t *testing.T, content string, mode os.FileMode) string {
+	t.Helper()
+
+	path := filepath.Join(t.TempDir(), "key")
+	requireOK(t, os.WriteFile(path, []byte(content), mode))
+	requireOK(t, os.Chmod(path, mode)) // The umask took bits away.
+
+	return path
+}
+
+// A server with a key file keeps a sign-in in its database, and after a restart gives
+// the gateway the same value. It uses the system's store on no system, and on Linux
+// that one has nothing to give.
+func TestSecretInDatabaseAfterRestart(t *testing.T) {
+	t.Parallel()
+
+	checkSecretAfterRestart(t, func(*config.Config) {})
+}
+
+func checkSecretAfterRestart(t *testing.T, database func(*config.Config)) {
+	t.Helper()
+
+	var logs bytes.Buffer
+
+	state, encoded := stateFolder(t), base64.StdEncoding.EncodeToString(serverKey())
+	path := keyFile(t, encoded+"\n", 0o440)
+	withKey := func(cfg *config.Config) {
+		database(cfg)
+		cfg.SecretKeyFile = path
+	}
+
+	next, upstream := standIn(t)
+	send, stop := startSignIns(t, &logs, state, secretstore.New(), func(string) {},
+		upstream, withKey)
+
+	status, created := send(createRoute, signIn())
+
+	var record struct {
+		ID string `json:"id"`
+	}
+
+	requireOK(t, json.Unmarshal([]byte(created), &record))
+
+	profiled, profile := send("POST /api/v1/llm-profiles",
+		fmt.Sprintf(`{"provider":"claude-code","name":"try","secret_id":%q}`, record.ID))
+	if status != http.StatusCreated || profiled != http.StatusCreated {
+		t.Fatalf("secret %d %s, profile %d %s, log %s", status, created, profiled, profile, &logs)
+	}
+
+	requireOK(t, stop())
+
+	_, stop = startSignIns(t, &logs, state, secretstore.New(), nil, upstream, withKey)
+
+	// The provider checks that it gets the value.
+	finish(t, next, supervisor(t, filepath.Join(state, "link.sock"))(http.StatusOK, "one "))
+	requireOK(t, stop())
+
+	texts := []string{logs.String(), created, profile}
+	checkNoValue(t, state, texts...) // The database file is in state.
+
+	all := strings.Join(texts, "\n")
+	if strings.Contains(all, encoded) || strings.Contains(all, string(serverKey())) {
+		t.Errorf("the key left its file: %s", all)
+	}
+}
+
+// A server doesn't start with a key file that it can't use, and says why.
+func TestSecretKeyFileRefused(t *testing.T) {
+	t.Parallel()
+
+	encoded := base64.StdEncoding.EncodeToString(serverKey())
+
+	for name, test := range map[string]struct{ path, want string }{
+		"missing":      {filepath.Join(t.TempDir(), "none"), "no such file"},
+		"short":        {keyFile(t, encoded[4:], 0o600), "32 bytes"},
+		"not base64":   {keyFile(t, "?"+encoded[1:], 0o600), "isn't base64"},
+		"others read":  {keyFile(t, encoded, 0o644), "outside its owner and group"},
+		"others write": {keyFile(t, encoded, 0o662), "outside its owner and group"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			cfg := listenerConfig("127.0.0.1", "")
+			cfg.Folders.Store, cfg.SecretKeyFile = stateFolder(t), test.path
+
+			err := tryStart(t, cfg)
+			message := fmt.Sprint(err)
+
+			if err == nil || !strings.Contains(message, test.path) ||
+				!strings.Contains(message, test.want) || strings.Contains(message, encoded[8:20]) {
+				t.Errorf("Run() = %v, want %s and %q", err, test.path, test.want)
+			}
+
+			_, err = os.Stat(filepath.Join(cfg.Folders.Store, "server.db"))
+			if !os.IsNotExist(err) {
+				t.Errorf("the server opened its database: %v", err)
+			}
+		})
+	}
+}
+
+// CI runs this beside the store contracts. Each server has a schema, and so a database
+// and a lock of its own.
+func TestSecretsWithPostgres(t *testing.T) {
+	t.Parallel()
+
+	direct := os.Getenv("AFAKT_TEST_SERVER_POSTGRES")
+	if direct == "" {
+		t.Skip("set AFAKT_TEST_SERVER_POSTGRES")
+	}
+
+	schema := func(t *testing.T) func(*config.Config) {
+		t.Helper()
+
+		name := fmt.Sprintf("secrets_%d", time.Now().UnixNano())
+		admin := storetest.OpenSQL(t, "pgx", direct)
+		_, err := admin.ExecContext(t.Context(), "CREATE SCHEMA "+name) // #nosec G202 -- A number.
+		requireOK(t, err)
+
+		return func(cfg *config.Config) { cfg.PostgresURL = direct + " search_path=" + name }
+	}
+
+	t.Run("after a restart", func(t *testing.T) {
+		t.Parallel()
+		checkSecretAfterRestart(t, schema(t))
+	})
+
+	t.Run("without a key file", func(t *testing.T) {
+		t.Parallel()
+
+		var logs bytes.Buffer
+
+		send, stop := startSignIns(t, &logs, stateFolder(t), secretstore.New(),
+			func(string) {}, noProvider(), schema(t))
+
+		status, refused := send(createRoute, signIn())
+		if status != http.StatusServiceUnavailable ||
+			!strings.Contains(refused, "AFAKT_SECRET_KEY_FILE") {
+			t.Errorf("create: %d %s", status, refused)
+		}
+
+		requireOK(t, stop())
+	})
 }

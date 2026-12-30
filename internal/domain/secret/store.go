@@ -27,7 +27,8 @@ var (
 	// ErrSecretStoreUnavailable means that the store can't answer now.
 	ErrSecretStoreUnavailable = errors.New("secret store unavailable")
 	// ErrNoSecretStore means that this system has no store for secrets.
-	ErrNoSecretStore = fmt.Errorf("%w: afakt has none for this system", ErrSecretStoreUnavailable)
+	ErrNoSecretStore = fmt.Errorf("%w: afakt has none for this system, so set "+
+		"AFAKT_SECRET_KEY_FILE", ErrSecretStoreUnavailable)
 	// ErrSecretStoreUnanswered means that the store didn't answer within the
 	// time that a call gets. The call may still finish later.
 	ErrSecretStoreUnanswered = errors.New("secret store didn't answer in time")

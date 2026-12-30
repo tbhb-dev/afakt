@@ -164,6 +164,7 @@ func TestRenamedEnvironmentBindings(t *testing.T) {
 		assetsEnv:                           assets,
 		"AFAKT_NATS_CREDENTIALS_FILE":       credentials,
 		"AFAKT_WEBHOOKS_GITHUB_SECRET_FILE": secret,
+		"AFAKT_SECRET_KEY_FILE":             secret + ".key",
 	}
 	lookup := func(key string) (string, bool) {
 		value, ok := env[key]
@@ -177,7 +178,8 @@ func TestRenamedEnvironmentBindings(t *testing.T) {
 	}
 
 	if got.Port != 4321 || got.Source != "AFAKT_SERVER_PORT" || got.Folders.Assets != assets ||
-		got.NATSCredsFile != credentials || got.WebhookSecretFile != secret {
+		got.NATSCredsFile != credentials || got.WebhookSecretFile != secret ||
+		got.SecretKeyFile != secret+".key" {
 		t.Errorf("unexpected configuration: %+v", got)
 	}
 }

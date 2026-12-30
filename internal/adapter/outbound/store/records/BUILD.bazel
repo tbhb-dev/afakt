@@ -23,6 +23,7 @@ go_library(
         "output_status.go",
         "report_starts.go",
         "secret.go",
+        "secretvalue.go",
         "start_status.go",
         "starts.go",
         "stops.go",

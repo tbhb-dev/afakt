@@ -43,7 +43,7 @@ The local watchdog detects server hangs, and the remote observer (proposed) noti
 | Temporal | Workflow histories and task queues. |
 | NATS JetStream | (Proposed) The event stream, session transcripts, the link registry, and an object store for launch content. Today the server starts an embedded NATS or connects to one outside. It checks the connection and sets up the stream for external events and the `AFAKT_CONTENT` bucket for workloads. afakt writes the content of workloads to the bucket, and nothing to the stream yet. |
 | Database | The records that need queries, fences, or transactions. SQLite in embedded mode and PostgreSQL in hosted mode. |
-| Secret store | The system keychain or, on Linux servers, encrypted files (proposed). See [Secret stores](secrets/stores.md). |
+| Secret store | The system keychain or, with a key file as on Linux servers, encrypted values in the database. See [Secret stores](secrets/stores.md). |
 
 In the proposed [alarm delivery design](alarms/delivery.md), the server, watchdog, and observer each send alarms to a service that texts the operator, and then calls if the alarm is urgent. All communication starts in afakt, including requests for replies. Which service to use is open.
 

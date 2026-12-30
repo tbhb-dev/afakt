@@ -23,7 +23,8 @@ const SaveLimit = time.Minute
 // ErrTypeUnavailable means that no provider is configured for the secret's type.
 var ErrTypeUnavailable = errors.New("type-unavailable")
 
-// ErrPostgres means that the server uses PostgreSQL and can't create secrets.
+// ErrPostgres means that the server uses PostgreSQL with the system's store of secrets,
+// so it can't create any.
 var ErrPostgres = fmt.Errorf("%w: the database is PostgreSQL", secret.ErrSecretStoreUnavailable)
 
 // Homes manages private temporary folders for vendor tools. vendortool.Homes satisfies it.
@@ -54,9 +55,9 @@ type Creator struct {
 }
 
 // Refusal says why a server can create no secrets, or returns nil. postgres says that its
-// database is PostgreSQL, and prepared is what preparing the folders for vendors' tools
-// returned. The server's log has that error, and the reason doesn't, because it can name
-// a path.
+// database is PostgreSQL and that it has no key to keep values in it, and prepared is what
+// preparing the folders for vendors' tools returned. The server's log has that error, and
+// the reason doesn't, because it can name a path.
 func Refusal(postgres bool, prepared error) error {
 	switch {
 	case postgres:

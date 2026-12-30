@@ -27,6 +27,7 @@ go_library(
         "properties.go",
         "secretaudit.go",
         "secrets.go",
+        "secretvalues.go",
         "serverlock.go",
         "startstatus.go",
         "stops.go",
@@ -39,6 +40,8 @@ go_library(
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/store/storetest",
     visibility = ["//:__subpackages__"],
     deps = [
+        "//internal/adapter/outbound/secretstore/encrypted",
+        "//internal/adapter/outbound/secretstore/secretstoretest",
         "//internal/adapter/outbound/store/records",
         "//internal/app/llmprofiles",
         "//internal/app/ownership",

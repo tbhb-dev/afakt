@@ -68,3 +68,6 @@ func makePrivate(folder string) error {
 }
 
 func owner(os.FileInfo) (int, bool) { return 0, false }
+
+// A file's mode says nothing on Windows about who can read it.
+func openToOthers(os.FileInfo) bool { return false }
