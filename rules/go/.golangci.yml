@@ -334,8 +334,10 @@ linters:
           ^internal/platform/(cli|dropwriter|testutil/cli)/|^cmd/([^/]+-next|afakt-dev|afakt-release)/"
         linters: [forbidigo]
         text: "factory's streams"
-      # A new program's main.go passes its streams on, and exits.
-      - path: "^internal/(cmd|cmdutil)/.*_test\\.go$|\
+      # A new program's main.go passes its streams on, and exits, and cli.Current reads
+      # them for it.
+      - path: "^internal/platform/cli/process\\.go$|\
+          ^internal/(cmd|cmdutil)/.*_test\\.go$|\
           ^(internal/(modules|platform)|cmd/([^/]+-next|afakt-dev|afakt-release))/.*_test\\.go$|\
           ^cmd/([^/]+-next|afakt-dev|afakt-release)/main(_linux)?\\.go$"
         linters: [forbidigo]
@@ -348,7 +350,8 @@ linters:
         linters: [forbidigo]
         text: "Take it from the command's factory"
       - path: "(_test\\.go$|^internal/cmd/(af/af|afakt/afakt|afaktup/afaktup)/[^/]+\\.go$|\
-          ^cmd/(af|afakt|afaktup)-next/|^cmd/([^/]+-next|afakt-dev|afakt-release)/main(_linux)?\\.go$)"
+          ^cmd/(af|afakt|afaktup)-next/|^cmd/([^/]+-next|afakt-dev|afakt-release)/main(_linux)?\\.go$|\
+          ^internal/platform/cli/process\\.go$)"
         linters: [forbidigo]
         text: "Take it from the command's factory"
       # Tests can connect as they like, and the guest never reports faults.
