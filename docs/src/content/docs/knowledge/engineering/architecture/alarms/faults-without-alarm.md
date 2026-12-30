@@ -104,7 +104,7 @@ afakt corrects these faults itself, or they're over after a while. Nobody has to
 
 [NATS can't keep the store for workload content](../../faults/content-store-unavailable.md). Workloads don't use the bucket yet.
 
-[A worker's name is in use](../../faults/worker-name-in-use.md): the server refuses its reports, and nothing places a workload by those reports yet. Once the server picks the worker, the fault needs an alarm. Workers don't claim starts yet either. When they do, [a claimed start that its worker no longer has](../../faults/workload-start-lost.md) needs one too, because someone loses their work.
+[A worker's name is in use](../../faults/worker-name-in-use.md): the server refuses its reports, and nothing places a workload by those reports yet. Once the server picks the worker, the fault needs an alarm. Only a test can make a start yet. Once people can, [a claimed start that its worker no longer has](../../faults/workload-start-lost.md) needs one too, because someone loses their work.
 
 The faults of a reserved start don't affect anyone yet, because no route creates or reserves a start:
 
@@ -141,6 +141,7 @@ Only a test can make a workload from the server yet, so nobody meets these fault
 - [The input of a claimed start doesn't arrive](../../faults/start-input-missing.md). The worker tries again, or the start fails with the reason.
 - [Somebody removes a worker while its workloads run](../../faults/start-worker-removed.md). The person who removed it sees their starts as lost. It needs an alarm once people can make such workloads.
 - [The server doesn't know a workload that a worker runs](../../faults/start-unknown-to-server.md). It needs an alarm once people can make such workloads.
+- [A workload runs past its limit because its worker hangs](../../faults/start-limit-not-enforced.md). It needs an alarm once people can make such workloads, because the start keeps its room.
 
 The parts that these belong to aren't built. Whoever starts the workload or the build then gets the error:
 

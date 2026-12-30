@@ -64,3 +64,5 @@ Look at the workload's folder on the worker's computer before you delete anythin
 ### Not built yet
 
 Nobody has decided how a person learns of a lost start without reading it.
+
+After a power loss of the worker's computer, nothing saved when the command stopped, so the start has no time for that.
