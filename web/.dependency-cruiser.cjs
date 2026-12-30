@@ -11,6 +11,8 @@ const SCREEN = ['react', 'react-router', '@tanstack/react-query', '@afakt/ui']
 // Another module's public file, for pages and components. Their own module's is excepted.
 const PUBLIC = 'modules/[^/]+/index\\.ts$'
 const OWN = 'modules/$1/index\\.ts$'
+// The folders of shared/. A new one adds its name here.
+const SHARED = 'shared/(ui|api|auth)/'
 
 /** @type {import("dependency-cruiser").IConfiguration} */
 module.exports = {
@@ -19,36 +21,23 @@ module.exports = {
     // Nothing imports app/main.tsx.
     layer(
       'app/',
-      ['app/', 'modules/[^/]+/(routes|index)\\.ts$', 'shared/'],
+      ['app/', 'modules/[^/]+/(routes|index)\\.ts$', SHARED],
       ['react', 'react-dom', 'react-router', '@tanstack/react-query', '@afakt/ui'],
       'app/main\\.tsx$',
     ),
     // A module's routes.ts and index.ts, and their tests.
     layer(
       'modules/([^/]+)/(routes|index)(\\.ts|\\.test\\.tsx?)$',
-      ['modules/$1/(routes|index)\\.ts$', 'modules/$1/(pages|components|api)/', 'shared/'],
+      ['modules/$1/(routes|index)\\.ts$', 'modules/$1/(pages|components|api)/', SHARED],
       ['react', 'react-router', '@afakt/ui'],
     ),
-    layer('modules/([^/]+)/pages/', ['modules/$1/(pages|components|api)/', 'shared/', PUBLIC], SCREEN, OWN),
-    layer('modules/([^/]+)/components/', ['modules/$1/(components|api)/', 'shared/', PUBLIC], SCREEN, OWN),
+    layer('modules/([^/]+)/pages/', ['modules/$1/(pages|components|api)/', SHARED, PUBLIC], SCREEN, OWN),
+    layer('modules/([^/]+)/components/', ['modules/$1/(components|api)/', SHARED, PUBLIC], SCREEN, OWN),
     layer('modules/([^/]+)/api/', ['modules/$1/api/', 'shared/api/'], ['@tanstack/react-query']),
-    layer('shared/', ['shared/']),
+    layer(SHARED, [SHARED]),
     layer('shared/api/', [], ['openapi-fetch']),
     // A test also gets the test runner, and renders on the server.
-    layer('(app|shared|modules/[^/]+)/.*\\.test\\.tsx?$', [], ['vitest', 'react-dom']),
-
-    // The folders that the code leaves. These rows go once it has moved.
-    layer(
-      'main\\.tsx$',
-      ['routes/', 'features/', 'data/', 'api/'],
-      ['react', 'react-dom', 'react-router', '@tanstack/react-query'],
-    ),
-    layer('routes/', ['routes/', 'features/', 'data/'], ['react', 'react-router', '@afakt/ui']),
-    layer('features/([^/]+)/', ['features/$1/', 'data/'], SCREEN),
-    layer('data/', ['api/'], ['@tanstack/react-query']),
-    layer('api/', ['api/'], ['openapi-fetch']),
-    layer('data/([^/]+)\\.test\\.ts$', ['data/$1\\.ts$']),
-    layer('(routes|features|data|api)/.*\\.test\\.tsx?$', [], ['vitest', 'react-dom']),
+    layer(`(app/|${SHARED}|modules/[^/]+/).*\\.test\\.tsx?$`, [], ['vitest', 'react-dom']),
   ],
   forbidden: [
     { name: 'no-cycle', severity: 'error', from: {}, to: { circular: true } },
