@@ -52,12 +52,18 @@ func Wrap(fault FailureMode, subject string, err error) error {
 
 // Of returns the failure mode that err names. If errors.Join put more than one into err, it's the first.
 func Of(err error) (FailureMode, bool) {
-	var fault FailureMode
+	fault, _, cause := Named(err)
 
+	return fault, cause != nil
+}
+
+// Named returns the failure mode, subject, and cause of the named error in err. If errors.Join put more than one into
+// err, it's the first. If err names none, cause is nil.
+func Named(err error) (FailureMode, string, error) {
 	named, ok := errors.AsType[*faultError](err)
-	if ok {
-		fault = named.fault
+	if !ok {
+		return FailureMode{name: ""}, "", nil
 	}
 
-	return fault, ok
+	return named.fault, named.subject, named.err
 }

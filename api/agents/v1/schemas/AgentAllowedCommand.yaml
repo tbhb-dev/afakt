@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: One program and the words that must follow its name.
+type: object
+additionalProperties: false
+required: [command]
+properties:
+  command:
+    description: The program and any required words, separated by single spaces.
+    type: string
+    maxLength: 65536
+  refusedOptions:
+    description: Options that the command may not have.
+    type: array
+    maxItems: 8192
+    items: {description: One forbidden option., type: string, maxLength: 65536}

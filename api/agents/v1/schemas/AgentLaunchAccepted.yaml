@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: The launch that Temporal acknowledged.
+type: object
+additionalProperties: false
+required: [launchID]
+properties:
+  launchID: {description: The ID of the acknowledged launch., type: string, maxLength: 39}

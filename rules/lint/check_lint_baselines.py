@@ -48,10 +48,14 @@ POINTER = re.compile(
     re.IGNORECASE,
 )
 WORD = re.compile(r"[A-Za-z0-9]+(?:'[A-Za-z0-9]+)?")
-# The new tree of RFC 0018. Until the switch, it may hold one copy of each comment
-# of the old code, and new comments on code that moved there. The switch removes
-# both rules: tbhb-dev/afakt#3013.
-NEW_TREE = re.compile(r"^(?:internal/(?:modules|platform|httpapi|guestclient)|sdk)/")
+# The new tree of RFC 0018, with its programs in cmd/NAME-next and
+# cmd/afakt-entrypoint and their tests in test/e2e/NAME-next. Until the switch, it
+# may hold one copy of each comment of the old code, and new comments on code that
+# moved there. The switch removes both rules: tbhb-dev/afakt#3013.
+NEW_TREE = re.compile(
+    r"^(?:internal/(?:modules|platform|httpapi|guestclient)|sdk"
+    r"|cmd/(?:[^/]+-next|afakt-entrypoint)|test/e2e/[^/]+-next)/"
+)
 # The name that a Go file gives an imported package: an alias, or the path's end.
 GO_IMPORT = re.compile(
     r'^[ \t]*(?:import[ \t]+)?(?:(\w+)[ \t]+)?"(?:[\w.~-]+/)*?([\w-]+)(?:[./]v\d+)?"'

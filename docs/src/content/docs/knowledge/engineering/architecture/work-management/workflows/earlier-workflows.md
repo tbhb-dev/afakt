@@ -41,7 +41,7 @@ An earlier design of this factory had more workflows. They read GitHub before ea
 | `release` | The [workflows of release management](../../release-management/workflows/index.md) |
 | `incident` | The [workflows of incident management](../../incident-management/workflows/index.md) |
 | `improvement` | The [workflows of problem management](../../problem-management/workflows/index.md). The [limits for improvements](../origins.md#limits-for-improvements) are part of the work model |
-| `run` | The agent dispatcher, the workload dispatcher, and the workload runner of [workload scheduling](../../workloads/scheduling.md) |
+| `run` | The agent dispatcher starts the workload. Once the [scheduler](../../workloads/scheduling.md) places it, the worker claims and runs it |
 | `account` | Also the agent dispatcher, which checks the model account before a launch |
 | `host` | The list of workers in workload scheduling, which has their reports and conditions |
 | `ci` | Waits for a design of builds and checks. Until then, the forge runs the [checks](../reviews.md#checks) |

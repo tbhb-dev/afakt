@@ -76,7 +76,7 @@ A bulkhead keeps one kind of work from using up what the others need. At sea, it
 
 **Work that must never wait gets its own place:**
 
-- Destroying virtual machines, and answering alarms, each have their own Temporal task queue. A hundred slow starts can't hold them up.
+- Workers get stops in report answers even while new starts wait in the scheduler. A supervisor can also end its own virtual machine at the deadline. Alarm response has its own Temporal task queue on the server.
 - `/readyz`, stopping a workload, and the fault manager don't share a limit with anything.
 
 ## Fallbacks

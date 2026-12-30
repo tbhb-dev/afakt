@@ -25,4 +25,4 @@ x-afakt-verification:
   short-outage:
     method: test
     level: part
-    shows: If Temporal doesn't answer the server for one read, the command goes on waiting, and prints the result.
+    shows: If the server can't read the launch row once during the wait, the command goes on waiting and prints the stored result.
