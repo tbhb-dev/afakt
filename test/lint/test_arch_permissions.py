@@ -17,7 +17,7 @@ import pytest
 import yaml
 
 CONFIG = ".go-arch-lint.yml"
-SOURCES = ("api", "cmd", "internal", "test")
+SOURCES = ("api", "cmd", "internal", "sdk", "test")
 MOST_WARNINGS = "32768"  # The tool accepts no more.
 
 

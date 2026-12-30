@@ -10,6 +10,7 @@ go_library(
     name = "health",
     srcs = [
         "health.go",
+        "readiness.go",
         "registry.go",
         "reuse.go",
     ],
@@ -21,6 +22,7 @@ go_test(
     name = "health_test",
     srcs = [
         "health_test.go",
+        "readiness_test.go",
         "reuse_test.go",
     ],
     # A failure then prints its seed, and no file.
