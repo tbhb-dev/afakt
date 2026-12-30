@@ -8,6 +8,12 @@
 // internal/driver/{linux,macos,windows}, and internal/driver/<concern>/host picks
 // one of these drivers when a program is built. Every other package is the same
 // on all three systems.
+//
+// The tree of RFC 0018 keeps such code below a folder named osdrivers instead.
+// There a small job is one package too, what only one system has is in a folder
+// linux, macos or windows, a host folder picks among those, and a file's path
+// says which systems build it.
+//
 // It reads file names, build constraints and imports, and compiles nothing, so
 // that a pull request shows what would fail to compile on another system.
 //
@@ -41,7 +47,7 @@ import (
 	_ "embed"
 )
 
-const module = "go.tbhb.dev/afakt/"
+const module, unixName = "go.tbhb.dev/afakt/", "unix"
 
 // The test's own lists.
 //
@@ -54,18 +60,29 @@ var (
 	suffix = regexp.MustCompile(`_(darwin|linux|windows|unix|other|none)(_|\.)`)
 
 	// A tree holds the drivers of one system, and a picker chooses among them.
-	trees  = regexp.MustCompile(`^internal/driver/(linux|macos|windows)(/|$)`)
-	picker = regexp.MustCompile(`^(internal/driver/[^/]+)/host$`)
+	trees = regexp.MustCompile(
+		`^(?:internal/driver/|(?:.*/)?osdrivers/(?:.*/)?)(linux|macos|windows)(?:/|$)`,
+	)
+	picker = regexp.MustCompile(`^(internal/driver/[^/]+|(?:.*/)?osdrivers(?:/[^/]+)*)/host$`)
+
+	// Below an osdrivers folder, a file's path says which systems build it.
+	osdrivers = regexp.MustCompile(`(^|/)osdrivers(/|$)`)
+
+	// The folders of RFC 0018's tree.
+	modular = regexp.MustCompile(
+		`^(internal/(modules|platform|httpapi|guestclient)|sdk|cmd/[^/]+-next)(/|$)`,
+	)
 
 	// Only what is a different thing on each system has a picker.
 	picked = []string{"internal/driver/hypervisor/host"}
 
 	// A job has its code for every system in one package, unless a picker is below it.
-	job = regexp.MustCompile(`^internal/driver/[^/]+$`)
+	job = regexp.MustCompile(`^internal/driver/[^/]+$|(^|/)osdrivers(/|$)`)
 
 	// exempt folders hold code that never runs on a host system.
 	exempt = regexp.MustCompile(`^(internal/guest|images|third_party|test/systems|` +
-		`cmd/afakt-guest-init|cmd/afakt-launch)(/|$)`)
+		`cmd/afakt-guest-init|cmd/afakt-launch|cmd/afakt-(guest|guest-init|launch)-next|` +
+		`internal/modules/[^/]+/(internal/guest|afaktguest|afaktguestinit|afaktlaunch))(/|$)`)
 
 	// skipped folders aren't part of the module's packages. Bazel leaves some of
 	// them out of the test's files, and they matter to a run from the source tree.
@@ -126,6 +143,7 @@ type source struct {
 	pure    []string // The systems that build it without cgo.
 	unix    bool     // Its build constraint names unix.
 	alone   bool     // Its build constraint names nothing else.
+	withC   bool     // Its build constraint names unix and cgo, and nothing else.
 	code    bool     // It declares something, so a system can miss it.
 	test    bool
 	imports []string
@@ -354,7 +372,7 @@ func readFile(repository fs.FS, name string) (source, error) {
 
 	ast.Inspect(parsed, file.note)
 
-	file.unix, file.alone = namesUnix(parsed)
+	file.unix, file.alone, file.withC = namesUnix(parsed)
 
 	return file, nil
 }
@@ -391,10 +409,10 @@ func builds(repository fs.FS, name, system, arch string, cgo bool) (bool, error)
 	return match, err //nolint:wrapcheck // It names the file.
 }
 
-// namesUnix reports whether the file's build constraint names unix, and whether
-// that's all it says.
-func namesUnix(file *ast.File) (bool, bool) {
-	var found, alone bool
+// namesUnix reports whether the file's build constraint names unix, whether
+// that's all it says, and whether it says unix and cgo.
+func namesUnix(file *ast.File) (bool, bool, bool) {
+	var found, alone, withC bool
 
 	for _, group := range file.Comments {
 		for _, comment := range group.List {
@@ -405,16 +423,17 @@ func namesUnix(file *ast.File) (bool, bool) {
 
 			// Eval asks for every name in the constraint.
 			line.Eval(func(tag string) bool {
-				found = found || tag == "unix"
+				found = found || tag == unixName
 
 				return true
 			})
 
-			alone = line.String() == "unix"
+			alone = line.String() == unixName
+			withC = line.String() == "unix && cgo" || line.String() == "cgo && unix"
 		}
 	}
 
-	return found, alone
+	return found, alone, withC
 }
 
 // note records what a file asks of the system that it runs on.
@@ -452,7 +471,7 @@ func check(packages map[string][]source) map[string][]string {
 		case picker.MatchString(folder) && !trees.MatchString(folder):
 			checkPicked(found, files)
 
-			if !slices.Contains(picked, folder) {
+			if !mayPick(packages, folder) {
 				reportf(found, folder, "picks a driver for a small job: put the code for every "+
 					"system into %s, with a file for each system", path.Dir(folder))
 			}
@@ -460,16 +479,30 @@ func check(packages map[string][]source) map[string][]string {
 			checkJob(found, files)
 		}
 
-		for _, file := range files {
-			if !isJob(packages, folder) {
-				checkFile(found, folder, file)
-			}
-
-			checkImports(found, packages, file)
-		}
+		checkFiles(found, packages, folder, files)
 	}
 
 	return found
+}
+
+// checkFiles applies the rules that look at one file at a time.
+func checkFiles(found map[string][]string, packages map[string][]source, folder string,
+	files []source,
+) {
+	job := isJob(packages, folder)
+	named := osdrivers.MatchString(folder) && !exempt.MatchString(folder)
+
+	for _, file := range files {
+		if !job {
+			checkFile(found, folder, file)
+		}
+
+		checkImports(found, packages, file)
+
+		if named {
+			checkPath(found, folder, file)
+		}
+	}
 }
 
 // limit returns the systems that a package is for: those of its files with
@@ -540,9 +573,9 @@ func checkFile(found map[string][]string, folder string, file source) {
 		return
 	}
 
-	if file.unix {
+	if file.unix && !osdrivers.MatchString(folder) {
 		reportf(found, file.name, "has unix in its build constraint: name the systems, and give "+
-			"each a file of its own in internal/driver")
+			"each a file of its own in %s", home(folder))
 	}
 
 	if in := trees.FindStringSubmatch(folder); in != nil {
@@ -550,8 +583,17 @@ func checkFile(found map[string][]string, folder string, file source) {
 	} else if in := picker.FindStringSubmatch(folder); in != nil {
 		checkPicker(found, file, in[1])
 	} else {
-		checkPortable(found, file)
+		checkPortable(found, file, home(folder))
 	}
+}
+
+// home names where the code for one system goes, in the tree of a folder.
+func home(folder string) string {
+	if modular.MatchString(folder) {
+		return "a folder below one named osdrivers"
+	}
+
+	return "internal/driver/{linux,macos,windows}"
 }
 
 // checkDriver looks for a file that builds outside the system of its tree.
@@ -587,9 +629,36 @@ func checkPicked(found map[string][]string, files []source) {
 	}
 }
 
+// mayPick reports whether a picker has something to pick. Below an osdrivers
+// folder, that's a folder for one system, beside the picker or in the nearest
+// osdrivers.
+func mayPick(packages map[string][]source, folder string) bool {
+	if slices.Contains(picked, folder) {
+		return true
+	}
+
+	before, _, inside := strings.CutLast(folder, "osdrivers/")
+	if !inside {
+		return false
+	}
+
+	for other := range packages {
+		for _, above := range []string{path.Dir(folder), before + "osdrivers"} {
+			rest, below := strings.CutPrefix(other, above+"/")
+			first, _, _ := strings.Cut(rest, "/")
+
+			if below && slices.Contains([]string{"linux", "macos", "windows"}, first) {
+				return true
+			}
+		}
+	}
+
+	return false
+}
+
 // isJob reports whether a folder holds one job's code for every system.
 func isJob(packages map[string][]source, folder string) bool {
-	return job.MatchString(folder) && !trees.MatchString(folder) &&
+	return job.MatchString(folder) && !trees.MatchString(folder) && !picker.MatchString(folder) &&
 		len(packages[folder+"/host"]) == 0
 }
 
@@ -628,7 +697,10 @@ func everywhere(file source) bool {
 
 // checkJobFile applies the rules for one file of a job.
 func checkJobFile(found map[string][]string, file source) {
-	checkJobName(found, file)
+	// Below an osdrivers folder, checkPath judges the name.
+	if !osdrivers.MatchString(path.Dir(file.name)) {
+		checkJobName(found, file)
+	}
 
 	if file.goos {
 		reportf(found, file.name, "asks for runtime.GOOS: put what differs into files that end "+
@@ -678,11 +750,76 @@ func checkJobName(found map[string][]string, file source) {
 	}
 }
 
+// ending returns the last word of a file's name, before _test and _internal.
+func ending(name string) string {
+	stem := strings.TrimSuffix(strings.TrimSuffix(path.Base(name), ".go"), "_test")
+	stem = strings.TrimSuffix(stem, "_internal")
+
+	if at := strings.LastIndex(stem, "_"); at >= 0 {
+		return stem[at+1:]
+	}
+
+	return ""
+}
+
+// forUnix reports whether a file is for Linux and macOS, as its build constraint
+// says it.
+func forUnix(file source, builds []string) bool {
+	return (file.alone || file.withC) && slices.Equal(builds, unixes)
+}
+
+// checkPath compares the systems that build a file below an osdrivers folder
+// with what its path says.
+func checkPath(found map[string][]string, folder string, file source) {
+	builds := slices.Concat(file.builds, file.pure)
+	slices.Sort(builds)
+	builds = slices.Compact(builds)
+
+	switch end := ending(file.name); {
+	case len(builds) == 0:
+		reportf(found, file.name, "builds on no system: take out its build constraint")
+	case end == unixName:
+		if !forUnix(file, builds) {
+			reportf(found, file.name, "has a name for Linux and macOS, and builds on %v: "+
+				"add the line //go:build unix, with no other condition than cgo", builds)
+		}
+	case slices.Contains(systems, end):
+		if !slices.Equal(builds, []string{end}) {
+			reportf(found, file.name, "has a name for %s, and builds on %v: make its name and "+
+				"its build constraint agree", end, builds)
+		}
+	case end == "other":
+		if everywhere(file) {
+			reportf(found, file.name, "has a name for the rest of the systems, and every "+
+				"system builds it")
+		}
+	case !trees.MatchString(folder):
+		// A folder for one system says it, and checkDriver holds its files to that.
+		checkUnnamed(found, file, builds)
+	}
+}
+
+// checkUnnamed looks for a file that isn't for all three systems, though its path
+// says that it is.
+func checkUnnamed(found map[string][]string, file source, builds []string) {
+	switch {
+	case slices.Equal(builds, unixes):
+		reportf(found, file.name, "has code that Linux and macOS share: end its name in _unix.go, "+
+			"and add the line //go:build unix")
+	case len(builds) < len(systems):
+		reportf(found, file.name, "builds on %v, and its path says all three: end its name in "+
+			"_linux.go, _darwin.go, _windows.go or _other.go", builds)
+	case !everywhere(file):
+		reportf(found, file.name, "builds on %v with cgo and on %v without: move the code that "+
+			"needs cgo into the file for its system", file.builds, file.pure)
+	}
+}
+
 // checkPicker looks for what a picker leaves to the drivers.
 func checkPicker(found map[string][]string, file source, concern string) {
 	if uses := hostCode(file); len(uses) > 0 {
-		reportf(found, file.name, "picks a driver, but uses %s: move that code into "+
-			"internal/driver/{linux,macos,windows}", strings.Join(uses, ", "))
+		reportf(found, file.name, "picks a driver, but uses %s: move that code into %s",
+			strings.Join(uses, ", "), home(concern))
 	}
 
 	for _, what := range file.imports {
@@ -699,7 +836,7 @@ func checkPicker(found map[string][]string, file source, concern string) {
 }
 
 // checkPortable looks for code that isn't the same on every system.
-func checkPortable(found map[string][]string, file source) {
+func checkPortable(found map[string][]string, file source, place string) {
 	var faults []string
 
 	if !slices.Equal(file.builds, file.pure) {
@@ -726,8 +863,8 @@ func checkPortable(found map[string][]string, file source) {
 	}
 
 	if len(faults) > 0 {
-		reportf(found, file.name, "%s: move the code for one system into "+
-			"internal/driver/{linux,macos,windows}", strings.Join(faults, ", "))
+		reportf(found, file.name, "%s: move the code for one system into %s",
+			strings.Join(faults, ", "), place)
 	}
 }
 
@@ -1043,6 +1180,67 @@ func TestJobMistakes(t *testing.T) {
 		if len(found) != want || len(got) != want ||
 			!strings.Contains(strings.Join(got, ""), mistake.want) {
 			t.Errorf("%s: found %q, want only %q", name, found, mistake.want)
+		}
+	}
+}
+
+// TestOsdriversMistakes plants one file in the new tree, beside a job's package,
+// drivers and their picker that are fine.
+func TestOsdriversMistakes(t *testing.T) {
+	t.Parallel()
+
+	const (
+		shares  = "//go:build unix\n\n" + shared
+		windows = "//go:build windows\n\n" + shared
+		module  = "internal/modules/m/internal/"
+		files   = "internal/platform/osdrivers/files/"
+		drivers = module + "adapters/a/osdrivers/"
+		service = "internal/platform/osdrivers/service/host/a.go"
+	)
+
+	for name, mistake := range map[string]struct{ file, text, want string }{
+		"nothing else":                  {"", "", ""},
+		"a driver outside osdrivers":    {module + "adapters/a/a_linux.go", shared, "into a folder below"},
+		"a system without a name":       {files + "b.go", windows, "path says all three"},
+		"a test without a name":         {files + "b_internal_test.go", windows, "path says all three"},
+		"a named internal test":         {files + "b_windows_internal_test.go", windows, ""},
+		"a name that isn't kept":        {files + "b_linux_internal_test.go", shared, "name for linux"},
+		"unix without its name":         {files + "b.go", shares, "end its name in _unix.go"},
+		"unix and cgo":                  {files + "b_unix.go", "//go:build unix && cgo\n\n" + shared, ""},
+		"unix for one processor":        {files + "b_unix.go", "//go:build unix && arm64\n\n" + shared, "with no other"},
+		"the rest":                      {files + "b_other.go", "//go:build !linux\n\n" + shared, ""},
+		"the rest of nothing":           {files + "b_other.go", shared, "rest of the systems"},
+		"another system's driver":       {drivers + "linux/b.go", windows, "in the drivers for linux"},
+		"a driver with any name":        {drivers + "linux/b/c.go", "//go:build linux\n\n" + shared, ""},
+		"a picker for a small job":      {service, shared, "for a small job"},
+		"a driver outside its picker":   {drivers + "host/b.go", goos, "into a folder below"},
+		"a guest that needs no drivers": {module + "guest/b_linux.go", xsys, ""},
+	} {
+		planted := map[string]string{
+			files + "a.go":         shared,
+			drivers + "linux/a.go": "//go:build linux\n\n" + shared,
+			drivers + "host/a.go":  shared,
+			module + "guest/a.go":  shared,
+			files + "a_unix.go":    shares,
+			files + "a_windows.go": shared,
+		}
+		if mistake.file != "" {
+			planted[mistake.file] = mistake.text
+		}
+
+		packages, err := read(plant(planted))
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		var got []string
+		for _, problems := range check(packages) {
+			got = append(got, problems...)
+		}
+
+		if (mistake.want == "") != (len(got) == 0) ||
+			!strings.Contains(strings.Join(got, "\n"), mistake.want) {
+			t.Errorf("%s: found %q, want %q", name, got, mistake.want)
 		}
 	}
 }
