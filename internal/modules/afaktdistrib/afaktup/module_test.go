@@ -4,24 +4,143 @@
 package afaktup_test
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"io"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/spf13/cobra"
 
 	"go.tbhb.dev/afakt/internal/modules/afaktdistrib/afaktup"
+	"go.tbhb.dev/afakt/internal/modules/afaktdistrib/internal/adapters/bundlefetch"
+	"go.tbhb.dev/afakt/internal/modules/afaktdistrib/internal/adapters/installation"
+	"go.tbhb.dev/afakt/internal/modules/afaktdistrib/internal/adapters/releasebundle"
+	"go.tbhb.dev/afakt/internal/modules/afaktdistrib/internal/adapters/releasefeed"
+	app "go.tbhb.dev/afakt/internal/modules/afaktdistrib/internal/app"
 	"go.tbhb.dev/afakt/internal/platform/cli"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/programs"
 	"go.tbhb.dev/afakt/internal/platform/program"
 	clitest "go.tbhb.dev/afakt/internal/platform/testutil/cli"
 )
 
 const pagesDir = "../../../../docs/src/content/docs/manual/reference/commands/afaktup"
+
+// publishedUpdater is what New connects for an explicit source, apart from the
+// notices, schedule, clock and time limit.
+func publishedUpdater(inst installation.Installation, platform, path string, source afaktup.Deps) app.Updater {
+	verifier := source.Verifier
+	if verifier == nil {
+		verifier = releasebundle.New(inst.TrustDir())
+	}
+
+	return app.Updater{
+		Releases: releasefeed.Feed{
+			Folder: inst.ReleasesDir(), List: source.List, Root: source.Root, Transport: source.Transport,
+		},
+		Bundles: bundlefetch.Fetcher{Transport: source.Transport}, Verifier: verifier,
+		Installation: inst, State: inst.Record(), Platform: platform, Path: path,
+		Notices: nil, Schedule: nil, Now: nil, Limit: nil,
+	}
+}
+
+// TestPublished checks what New connects without a network request or a write.
+func TestPublished(t *testing.T) {
+	t.Parallel()
+
+	const published = "https://releases.tbhb.dev/afakt"
+
+	home, path := t.TempDir(), "/a/path:/of/its/own"
+	environment := func(name string) (string, bool) {
+		if name == "PATH" {
+			return path, true
+		}
+
+		return home, name == "HOME"
+	}
+
+	driver := programs.New()
+	folders, err := driver.Folders(environment)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	inst := installation.New(folders, driver)
+	other := releasebundle.New("elsewhere")
+	_, root := releasefeed.Published()
+	root = bytes.Clone(root)
+	if len(root) == 0 {
+		t.Fatal("empty published root")
+	}
+
+	var empty afaktup.Deps
+	empty.Process.LookupEnv = environment
+	partial := empty
+	partial.Root, partial.Transport, partial.Verifier = []byte("x"), silentList{}, other
+	whole := partial
+	whole.List = "l"
+	withoutVerifier := empty
+	withoutVerifier.List = "l"
+	defaultSource := empty
+	defaultSource.List, defaultSource.Root = published, root
+
+	roots := make([][]byte, 0, 2)
+
+	for _, test := range []struct {
+		name         string
+		source, want afaktup.Deps
+	}{
+		{"empty", empty, defaultSource},
+		{"no list", partial, defaultSource},
+		{"another list", whole, whole},
+		{"another list without a verifier", withoutVerifier, withoutVerifier},
+	} {
+		module, err := afaktup.New(test.source)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		updater, err := module.ConnectForTest()
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		schedule, ok := updater.Schedule.(installation.Schedule)
+		if !ok || schedule.Services == nil || !reflect.DeepEqual(schedule.Installation, inst) {
+			t.Errorf("%s: got the schedule %+v", test.name, updater.Schedule)
+		}
+
+		if updater.Now == nil || updater.Limit == nil || updater.Notices == nil {
+			t.Errorf("%s: missing clock, limit or notices", test.name)
+		}
+
+		updater.Now, updater.Limit, updater.Notices, updater.Schedule = nil, nil, nil, nil
+		if want := publishedUpdater(inst, driver.Platform(), path, test.want); !reflect.DeepEqual(updater, want) {
+			t.Fatalf("%s: got %+v, want %+v", test.name, updater, want)
+		}
+
+		if test.source.List == "" {
+			feed, ok := updater.Releases.(releasefeed.Feed)
+			if !ok {
+				t.Fatalf("%s: got release feed %T", test.name, updater.Releases)
+			}
+
+			roots = append(roots, feed.Root)
+		}
+	}
+
+	first, second := roots[0], roots[1]
+	first[0] ^= 1
+	defer func() { first[0] ^= 1 }()
+	if !bytes.Equal(second, root) {
+		t.Error("New shared the published root between calls")
+	}
+}
 
 func runCLI(
 	ctx context.Context,

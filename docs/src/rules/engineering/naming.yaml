@@ -77,6 +77,13 @@ x-afakt-rules:
     verification:
       - method: inspection
         shows: The name has no word for an age or a stage, such as `new` or `final`, and no number of a version other than an API's, so it still fits after the next change.
+  naming-010:
+    level: must
+    rule: "Give a connection between two components the form `<dialer>-<receiver> connection`, unless a more usual industry name exists. Use names from the [Terms index](/knowledge/terms/), such as guest-supervisor connection, supervisor-server connection, proxy-server connection, and worker-server connection."
+    reason: Naming both ends and the dial direction tells a reader which component connects to which without using vague words such as `link`.
+    verification:
+      - method: inspection
+        shows: Each connection name in prose or diagrams uses `<dialer>-<receiver> connection` with the dialer first, or an established industry name, and matches the [Terms index](/knowledge/terms/).
 x-afakt-relations:
   see-also:
     - standards.yaml

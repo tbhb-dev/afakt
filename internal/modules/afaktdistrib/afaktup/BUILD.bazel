@@ -36,6 +36,7 @@ go_library(
 go_test(
     name = "afaktup_test",
     srcs = [
+        "export_test.go",
         "module_test.go",
         "releases_test.go",
         "slow_test.go",
@@ -44,8 +45,14 @@ go_test(
     deps = [
         ":afaktup",
         "//internal/modules/afaktdistrib/afaktdistribtest",
+        "//internal/modules/afaktdistrib/internal/adapters/bundlefetch",
+        "//internal/modules/afaktdistrib/internal/adapters/installation",
+        "//internal/modules/afaktdistrib/internal/adapters/releasebundle",
+        "//internal/modules/afaktdistrib/internal/adapters/releasefeed",
+        "//internal/modules/afaktdistrib/internal/app",
         "//internal/modules/afaktdistrib/internal/domain:release",
         "//internal/platform/cli",
+        "//internal/platform/osdrivers/programs",
         "//internal/platform/program",
         "//internal/platform/testutil/cli",
         "//vendor/github.com/spf13/cobra",

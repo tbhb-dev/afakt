@@ -50,6 +50,7 @@ type Module struct {
 	update  update.Options
 	service service.Options
 	expired *func() bool
+	connect func() (app.Updater, error)
 }
 
 // New prepares the afaktup commands without reading the environment or home folder.
@@ -72,35 +73,36 @@ func New(deps Deps) (*Module, error) {
 
 	process := deps.Process
 	notice := notices{stderr: process.Stderr}
-	connect := func() (app.Updater, error) {
+	module := new(Module)
+	module.expired = &expired
+	module.connect = func() (app.Updater, error) {
 		return buildUpdater(source, process.LookupEnv, notice, limit)
 	}
 
-	return &Module{
-		check: check.Options{
-			Stdout: process.Stdout,
-			Getenv: process.Getenv,
-			Run:    run(connect, app.Updater.Check),
+	module.check = check.Options{
+		Stdout: process.Stdout,
+		Getenv: process.Getenv,
+		Run:    run(module.connect, app.Updater.Check),
+	}
+	module.install = install.Options{
+		Stdout: process.Stdout,
+		Run:    run(module.connect, app.Updater.Install),
+	}
+	module.update = update.Options{
+		Stdout: process.Stdout,
+		Run:    run(module.connect, app.Updater.Update),
+	}
+	module.service = service.Options{
+		Enable: enable.Options{
+			Stderr: process.Stderr,
+			Run:    run(module.connect, app.Updater.EnableUpdater),
 		},
-		install: install.Options{
-			Stdout: process.Stdout,
-			Run:    run(connect, app.Updater.Install),
+		Disable: disable.Options{
+			Run: run(module.connect, app.Updater.DisableUpdater),
 		},
-		update: update.Options{
-			Stdout: process.Stdout,
-			Run:    run(connect, app.Updater.Update),
-		},
-		service: service.Options{
-			Enable: enable.Options{
-				Stderr: process.Stderr,
-				Run:    run(connect, app.Updater.EnableUpdater),
-			},
-			Disable: disable.Options{
-				Run: run(connect, app.Updater.DisableUpdater),
-			},
-		},
-		expired: &expired,
-	}, nil
+	}
+
+	return module, nil
 }
 
 // RegisterCLI adds the afaktup commands to the root command.

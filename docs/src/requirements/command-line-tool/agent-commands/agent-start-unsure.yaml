@@ -14,10 +14,10 @@ x-afakt-relations:
     - "../../../needs/decide-spending.yaml"
     - "../../../needs/see-whats-going-on.yaml"
 x-afakt-verification:
-  temporal-silent:
+  workflow-delayed:
     method: test
     level: part
-    shows: Temporal doesn't confirm the start. The message has the launch's ID from the server's answer, and the server got one request.
+    shows: The server commits the launch while Temporal is unavailable. The command shows the launch ID, and a read by that ID shows it as queued.
   connection-breaks:
     method: test
     level: part

@@ -21,12 +21,47 @@ sdk/go/client.go New
 sdk/go/client.go transport
 sdk/go/client.go Client.URL
 sdk/go/client.go Client.Do
-sdk/go/client.go Client.limit
+sdk/go/client.go Client.limitOpening
+sdk/go/client.go uploadBody.Read
+sdk/go/client.go uploadBody.stop
+sdk/go/client.go requestError
 sdk/go/client.go again
 sdk/go/client.go Client.exchange
+sdk/go/client.go streamBody.Read
+sdk/go/client.go streamBody.Close
 sdk/go/client.go Error.Error
 sdk/go/client.go printable
 sdk/go/client.go problem
+
+# The worker and workload supervisor will open these clients.
+# Remove these entries at the switch: tbhb-dev/afakt#3013.
+sdk/go/worker/client.go New
+sdk/go/workload/client.go New
+
+# The workload supervisor will receive credentials that redact their values when logged.
+# Remove these entries at the switch: tbhb-dev/afakt#3013.
+sdk/go/workload/credentials.go Token.String
+sdk/go/workload/credentials.go Token.GoString
+sdk/go/workload/credentials.go Token.Format
+sdk/go/workload/credentials.go Token.LogValue
+sdk/go/workload/credentials.go Credential.String
+sdk/go/workload/credentials.go Credential.GoString
+sdk/go/workload/credentials.go Credential.Format
+sdk/go/workload/credentials.go Credential.LogValue
+sdk/go/workload/credentials.go CredentialList.String
+sdk/go/workload/credentials.go CredentialList.GoString
+sdk/go/workload/credentials.go CredentialList.Format
+sdk/go/workload/credentials.go CredentialList.LogValue
+sdk/go/workload/credentials.go Credentials.String
+sdk/go/workload/credentials.go Credentials.GoString
+sdk/go/workload/credentials.go Credentials.Format
+sdk/go/workload/credentials.go Credentials.LogValue
+sdk/go/workload/credentials.go GetStartCredentialsResponse.String
+sdk/go/workload/credentials.go GetStartCredentialsResponse.GoString
+sdk/go/workload/credentials.go GetStartCredentialsResponse.Format
+sdk/go/workload/credentials.go GetStartCredentialsResponse.LogValue
+sdk/go/workload/credentials.go formatCreds
+sdk/go/workload/credentials.go goFormatCreds
 
 # Agent runs on the local machine will call them: tbhb-dev/afakt#1666, tbhb-dev/afakt#1667.
 
@@ -80,6 +115,13 @@ internal/adapter/outbound/store/postgres/store.go Await
 internal/adapter/outbound/store/postgres/store.go await
 internal/adapter/outbound/store/postgres/store.go checkVersion
 internal/guest/dns/server.go Server.Addr
+
+# These methods redact credential responses when the RFC 0018 server serves the supervisor API.
+# Remove these entries at the switch: tbhb-dev/afakt#3013.
+internal/httpapi/workload/credentials.go GetStartCredentials200JSONResponse.Format
+internal/httpapi/workload/credentials.go GetStartCredentials200JSONResponse.GoString
+internal/httpapi/workload/credentials.go GetStartCredentials200JSONResponse.LogValue
+internal/httpapi/workload/credentials.go GetStartCredentials200JSONResponse.String
 
 # The subscriber of the module forge to github's events will save connections and
 # installations: tbhb-dev/afakt#3008.
@@ -449,26 +491,27 @@ internal/modules/web/internal/site/routes.go listed
 
 # RFC 0018's new server and modules (starting with models) will call faults and errs: tbhb-dev/afakt#3008.
 internal/modules/faults/faults.go FailureMode.String
+internal/modules/faults/faults.go Named
 internal/modules/faults/faults.go NewFailureMode
 internal/modules/faults/faults.go Of
 internal/modules/faults/faults.go Wrap
 internal/modules/faults/faults.go faultError.Error
 internal/modules/faults/faults.go faultError.Unwrap
-internal/modules/faults/http.go NewHTTPClient
-internal/modules/faults/http.go transport.RoundTrip
-internal/modules/faults/http.go watched.Close
-internal/modules/faults/http.go watched.Read
 internal/modules/faults/report.go LogReporter.Report
-internal/modules/faults/report.go history.finish
-internal/modules/faults/report.go history.meet
-internal/modules/faults/report.go history.report
-internal/modules/faults/report.go history.retry
-internal/modules/faults/retry.go Call
-internal/modules/faults/retry.go Retry
-internal/modules/faults/retry.go outOfTime
-internal/modules/faults/retry.go retry
-internal/modules/faults/telemetry.go NewTelemetry
-internal/modules/faults/telemetry.go Telemetry.start
+
+# RFC 0018's new programs and the server's secrets handlers will call these to send, decode,
+# and mask secret data. Remove these entries at the switch: tbhb-dev/afakt#3013.
+sdk/go/common/hidden.go HiddenJSON.Format
+sdk/go/common/hidden.go HiddenJSON.String
+sdk/go/common/hidden.go HiddenJSON.GoString
+sdk/go/common/hidden.go HiddenJSON.LogValue
+sdk/go/common/hidden.go HiddenJSON.MarshalText
+sdk/go/common/hidden.go HiddenJSON.MarshalJSON
+sdk/go/common/hidden.go HiddenJSON.UnmarshalJSON
+sdk/go/secrets/redact.go NewSecret.LogValue
+
+# slog will call it when a secrets handler logs a request. Remove this entry at the switch: tbhb-dev/afakt#3013.
+internal/httpapi/secrets/redact.go CreateSecretRequestObject.LogValue
 
 # RFC 0018's new programs and modules will call these shared platform packages: tbhb-dev/afakt#3008.
 internal/platform/bytesize/bytesize.go ParseBytes
@@ -539,6 +582,20 @@ internal/platform/lintpackages/modules.go union
 internal/platform/lintpackages/modules.go checkModuleBazel
 internal/platform/lintpackages/modules.go goStatements
 internal/platform/lintpackages/modules.go versions
+internal/platform/retry/history.go history.finish
+internal/platform/retry/history.go history.meet
+internal/platform/retry/history.go history.report
+internal/platform/retry/history.go history.retry
+internal/platform/retry/http.go NewHTTPClient
+internal/platform/retry/http.go transport.RoundTrip
+internal/platform/retry/http.go watched.Close
+internal/platform/retry/http.go watched.Read
+internal/platform/retry/retry.go Call
+internal/platform/retry/retry.go Retry
+internal/platform/retry/retry.go outOfTime
+internal/platform/retry/retry.go retry
+internal/platform/retry/telemetry.go NewTelemetry
+internal/platform/retry/telemetry.go Telemetry.start
 internal/platform/safego/safego.go Run
 internal/platform/safego/safego.go Go
 internal/platform/safego/safego.go Place
@@ -890,3 +947,62 @@ internal/platform/events/nats/streams.go SingleServer
 internal/platform/events/nats/streams.go StreamError
 internal/platform/events/nats/streams.go createStream
 internal/platform/events/nats/streams.go enableJetStream
+
+# RFC 0018's workloads module will call these image cache and image disk adapters at the
+# module switch: tbhb-dev/afakt#3008.
+internal/modules/workloads/internal/adapters/imagecache/cache.go Use
+internal/modules/workloads/internal/adapters/imagecache/cache.go Cache.Use
+internal/modules/workloads/internal/adapters/imagecache/cache.go Cache.Clean
+internal/modules/workloads/internal/adapters/imagecache/cache.go failed
+internal/modules/workloads/internal/adapters/imagecache/cache.go Record
+internal/modules/workloads/internal/adapters/imagecache/cache.go Clean
+internal/modules/workloads/internal/adapters/imagecache/cache.go remove
+internal/modules/workloads/internal/adapters/imagecache/cache.go entries
+internal/modules/workloads/internal/adapters/imagecache/cache.go removePartials
+internal/modules/workloads/internal/adapters/imagecache/cache.go forget
+internal/modules/workloads/internal/adapters/imagecache/cache.go used
+internal/modules/workloads/internal/adapters/imagecache/cache.go readFolder
+internal/modules/workloads/internal/adapters/imagecache/cache.go holds
+internal/modules/workloads/internal/adapters/imagedisk/check.go checkContainer
+internal/modules/workloads/internal/adapters/imagedisk/check.go checkSchema
+internal/modules/workloads/internal/adapters/imagedisk/check.go loadSchema
+internal/modules/workloads/internal/adapters/imagedisk/check.go quote
+internal/modules/workloads/internal/adapters/imagedisk/check.go checkRules
+internal/modules/workloads/internal/adapters/imagedisk/check.go checkMain
+internal/modules/workloads/internal/adapters/imagedisk/check.go authority
+internal/modules/workloads/internal/adapters/imagedisk/container.go Image.Command
+internal/modules/workloads/internal/adapters/imagedisk/container.go Image.Container
+internal/modules/workloads/internal/adapters/imagedisk/container.go CheckCreate
+internal/modules/workloads/internal/adapters/imagedisk/container.go checkSettings
+internal/modules/workloads/internal/adapters/imagedisk/disk.go Write
+internal/modules/workloads/internal/adapters/imagedisk/disk.go diskOutput.Write
+internal/modules/workloads/internal/adapters/imagedisk/disk.go read
+internal/modules/workloads/internal/adapters/imagedisk/disk.go walk
+internal/modules/workloads/internal/adapters/imagedisk/disk.go tree.locate
+internal/modules/workloads/internal/adapters/imagedisk/disk.go tree.whiteout
+internal/modules/workloads/internal/adapters/imagedisk/disk.go tree.charge
+internal/modules/workloads/internal/adapters/imagedisk/disk.go tree.add
+internal/modules/workloads/internal/adapters/imagedisk/disk.go tree.create
+internal/modules/workloads/internal/adapters/imagedisk/image.go Cache.Image
+internal/modules/workloads/internal/adapters/imagedisk/image.go named
+internal/modules/workloads/internal/adapters/imagedisk/image.go choose
+internal/modules/workloads/internal/adapters/imagedisk/image.go runs
+internal/modules/workloads/internal/adapters/imagedisk/image.go blobFile
+internal/modules/workloads/internal/adapters/imagedisk/image.go decode
+internal/modules/workloads/internal/adapters/imagedisk/image.go readDocument
+internal/modules/workloads/internal/adapters/imagedisk/layer.go counter.Write
+internal/modules/workloads/internal/adapters/imagedisk/layer.go Blob
+internal/modules/workloads/internal/adapters/imagedisk/layer.go decompress
+internal/modules/workloads/internal/adapters/imagedisk/layer.go blobReader.Read
+internal/modules/workloads/internal/adapters/imagedisk/layer.go blobReader.Close
+internal/modules/workloads/internal/adapters/imagedisk/publish.go Open
+internal/modules/workloads/internal/adapters/imagedisk/publish.go Publish
+
+# The image adapters of RFC 0018's workloads module will call cow after the switch:
+# tbhb-dev/afakt#3008.
+internal/modules/workloads/internal/adapters/cow/cow.go Blank
+internal/modules/workloads/internal/adapters/cow/cow.go Clone
+internal/modules/workloads/internal/adapters/cow/cow.go CloneFile
+internal/modules/workloads/internal/adapters/cow/cow.go copyData
+internal/modules/workloads/internal/adapters/cow/cow.go duplicate
+internal/modules/workloads/internal/adapters/cow/cow.go finish

@@ -29,8 +29,7 @@ const (
 	modules = "internal/modules/"
 	trees   = "RFC 0018's two trees"
 
-	sdkRule, guestRule, sharedRule, tableRule = "M21", "M51", "M55", "M15"
-	platformRule                              = "M20"
+	sdkRule, guestRule, sharedRule, tableRule, platformRule = "M21", "M51", "M55", "M15", "M20"
 )
 
 var (
@@ -163,12 +162,15 @@ func refusal(name, local string) (string, string) {
 	}
 }
 
+func allowedInPlatform(target place) bool {
+	return target.module == shared || target.module == "faults" && target.row == rootRow
+}
+
 // fromOutside is refusal for a file outside the modules that imports one.
 func fromOutside(name string, target place) (string, string) {
 	switch {
-	case strings.HasPrefix(name, "internal/platform/") && !platformAllowed(target):
-		return platformRule, "Of the modules, use only shared and the root of faults here, or " +
-			"move this code into the module"
+	case strings.HasPrefix(name, "internal/platform/") && !allowedInPlatform(target):
+		return platformRule, "Of the modules, use only shared and the root of faults here, or move this code into the module"
 	case strings.HasPrefix(name, "sdk/"):
 		return sdkRule, "Other programs import sdk. Use its own types, and convert in cli"
 	case strings.HasPrefix(name, "internal/httpapi/") && !strings.HasSuffix(name, "_test.go") &&
@@ -178,10 +180,6 @@ func fromOutside(name string, target place) (string, string) {
 	default:
 		return "", ""
 	}
-}
-
-func platformAllowed(target place) bool {
-	return target.module == shared || (target.module == "faults" && target.row == rootRow)
 }
 
 // ruled says whether the rules inside a module hold a file. Tests and fakes are free.
@@ -398,14 +396,13 @@ const (
 	serverDir, jobDir     = mine + "afaktserver", mine + "internal/prsize"
 	guestDir, adapter     = mine + "internal/guest/runtime", mine + "internal/adapters/a/x.go"
 	system, client        = "internal/platform/osdrivers/files", "internal/guestclient"
+	platFile              = "internal/platform/q/x.go"
 )
 
 // Each row of the table Imports, and each other rule, with an import that passes it and
 // one that breaks it.
 func TestModuleRules(t *testing.T) {
 	t.Parallel()
-
-	const platformFile = "internal/platform/q/x.go"
 
 	for _, test := range []struct{ rule, file, may, mayNot string }{
 		{tableRule, mine + "x.go", "internal/platform/health", mine + "events"},
@@ -431,8 +428,9 @@ func TestModuleRules(t *testing.T) {
 		{"M16", flowsDir + "/x.go", domainDir, mine + "settings"},
 		{"M52", flowsDir + "/x.go", actsDir, appDir},
 		{"M19", modules + "workloads/internal/subscribers/a.go", other, modules + "agents/events"},
-		{platformRule, platformFile, modules + shared, mineRoot},
-		{platformRule, platformFile, modules + "faults", modules + "faults/faultstest"},
+		{platformRule, platFile, modules + shared, mineRoot},
+		{platformRule, platFile, modules + "faults", modules + "faults/sub"},
+		{platformRule, platFile, modules + "faults", modules + "faults/faultstest"},
 		{sharedRule, modules + "shared/x.go", "internal/platform/typeid", "internal/platform/config"},
 		{sdkRule, "sdk/go/x.go", "sdk/go/common", mineRoot},
 		{sdkRule, appDir + "/x.go", domainDir, "sdk/go"},
@@ -472,7 +470,7 @@ func TestModuleFolders(t *testing.T) {
 		{modules + "models/afaktworkloadproxy/x.go", client, guestRule},
 		{modules + "workloads/internal/adapters/c/x.go", client, ""},
 		{modules + "workloads/internal/app/x.go", client, guestRule},
-		{"internal/platform/q/x.go", system, ""},
+		{platFile, system, ""},
 		{modules + "shared/events/x.go", "", sharedRule},
 		{cliDir + "/pr.go", "sdk/go/worker", ""},
 		{"cmd/afakt-dev/main.go", modules + "afaktdev/afaktdev", ""},
