@@ -21,6 +21,8 @@ exclude:
   - cmd/afakt-guest-init-next
   - cmd/afakt-watchdog-next
   - test/e2e/afakt-watchdog-next
+  - cmd/afakt-server-next
+  - internal/httpapi/system
 
 components:
   cmd_af: {in: cmd/af}
