@@ -1,0 +1,29 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+
+repo_files()
+
+go_library(
+    name = "forge",
+    srcs = [
+        "connection.go",
+        "doc.go",
+        "errors.go",
+        "installation.go",
+        "integration.go",
+        "repository.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/internal/modules/forge",
+    visibility = ["//:__subpackages__"],
+    deps = ["//internal/platform/history"],
+)
+
+go_test(
+    name = "forge_test",
+    srcs = ["errors_test.go"],
+    deps = [":forge"],
+)
