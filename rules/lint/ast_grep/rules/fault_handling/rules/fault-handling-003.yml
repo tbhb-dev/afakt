@@ -10,7 +10,7 @@ message: >-
   Use faults.Retry with a time limit, a limit on tries, and a Reporter, and name the faults that it may try again
   with faults.Wrap. If the loop only waits, or has to go on, say why on the line above it:
   // ast-grep-ignore: fault-handling-003 -- REASON
-files: ["cmd/**", "internal/**", "**/fault_handling/testdata/**"]
+files: ["cmd/**", "internal/**", "sdk/**", "**/fault_handling/testdata/**"]
 ignores:
   - "**/*_test.go"
   - "internal/**/testdata/**"
@@ -18,6 +18,10 @@ ignores:
   - "internal/support/testkit/**"
   - "internal/support/faults/**"
   - "internal/guest/**"
+  - "internal/platform/testutil/**"
+  - "internal/platform/faults/**"
+  - "internal/modules/*/internal/guest/**"
+  - "internal/httpapi/guest/**"
 utils:
   waits:
     any:

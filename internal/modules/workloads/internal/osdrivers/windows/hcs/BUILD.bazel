@@ -1,0 +1,53 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "hcs",
+    srcs = [
+        "computecore_windows.go",
+        "console_windows.go",
+        "disk_windows.go",
+        "doc_windows.go",
+        "document_windows.go",
+        "driver_windows.go",
+        "vm_windows.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/windows/hcs",
+    target_compatible_with = ["@platforms//os:windows"],
+    visibility = ["//:__subpackages__"],
+    deps = select({
+        "@rules_go//go/platform:windows": [
+            "//internal/modules/workloads",
+            "//internal/modules/workloads/internal/osdrivers/hypervisor",
+            "//vendor/github.com/Microsoft/go-winio",
+            "//vendor/github.com/Microsoft/go-winio/pkg/guid",
+            "//vendor/golang.org/x/sys/windows",
+        ],
+        "//conditions:default": [],
+    }),
+)
+
+go_test(
+    name = "hcs_test",
+    srcs = [
+        "disk_windows_test.go",
+        "hcs_windows_test.go",
+        "vm_windows_test.go",
+    ],
+    embed = [":hcs"],
+    tags = ["windows"],
+    target_compatible_with = ["@platforms//os:windows"],
+    visibility = ["//:__pkg__"],
+    deps = select({
+        "@rules_go//go/platform:windows": [
+            "//internal/modules/workloads",
+            "//vendor/github.com/Microsoft/go-winio",
+        ],
+        "//conditions:default": [],
+    }),
+)

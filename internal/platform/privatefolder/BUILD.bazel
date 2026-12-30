@@ -1,0 +1,22 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+
+repo_files()
+
+go_library(
+    name = "privatefolder",
+    srcs = ["privatefolder.go"],
+    importpath = "go.tbhb.dev/afakt/internal/platform/privatefolder",
+    visibility = ["//:__subpackages__"],
+    deps = ["//internal/platform/osdrivers/folders"],
+)
+
+go_test(
+    name = "privatefolder_test",
+    srcs = ["privatefolder_test.go"],
+    deps = [":privatefolder"],
+)
