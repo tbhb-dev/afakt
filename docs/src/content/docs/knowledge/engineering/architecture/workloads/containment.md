@@ -59,13 +59,13 @@ Each time a block or a quarantine starts or ends, afakt writes an [audit record]
 | Memory of the proxy | A fixed limit | cgroup on Linux, a [job object](https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects) on Windows, and a limit of the system on macOS |
 | Threads of the proxy | A limit on Linux only | cgroup |
 | Disks | The size of each, from the spec | The virtual disk |
-| Free space on the host | `create` and `run` refuse below 10 GiB | The local launcher on macOS. Later, the worker too |
+| Free space on the host | `create` and `run` refuse below 10 GiB | The worker. On `main` today, the workload service that both local commands and the worker use |
 | Calls into the guest | 16 at a time, and 16 live commands, without main processes | Proxy |
 | Output of one command | 16 MiB in the guest | Guest |
 | Time | `lease.ttl`, `lease.idleTimeout`, and `activeDeadline` | Supervisor |
 
 - **Threads on macOS and Windows are an accepted gap.** A proxy under the guest's control can start threads until its memory limit stops it. In tests with 1,000 threads, other programs on the host ran as before.
-- **The sum of all limits can be more than the host has.** Disks only take the space they use. On a Mac, the local launcher looks at the free space before it starts a workload. The worker's part isn't built yet.
+- **The sum of all limits can be more than the host has.** Disks only take the space they use. The worker checks the free space before it starts a workload. On `main` today, the worker runs that check through the same workload service that local commands use.
 - **On Linux, the kernel ends a hypervisor process that goes over its memory limit.** The supervisor and the proxy are in other cgroups, so they stay up and report the reason.
 
 ## Traffic limits
@@ -239,11 +239,13 @@ Some workloads may only talk to approved sites. For them, a list of names isn't 
 
 ## In the first iteration
 
-- **The limits on CPU, memory, and disks** are there, with fixed sizes.
+On `main`, the first iteration has these limits:
+
+- **The limits on CPU, memory, and disks** are there. On `main`, CPU and memory have fixed sizes, and `--disk` sets the scratch and workspace disk sizes.
 - **A workload can connect to every public address,** with at most 64 connections open and 64 new ones in any second. There's no limit on speed or on the number of bytes, and no circuit breaker.
 - **There's no egress block.** afakt can't take the network away from a running workload yet.
 - **There's no quarantine.** `delete` kills the virtual machine without asking the guest, and also deletes its files. That's also how to cut off its connections.
-- **Time limits don't exist** for local workloads.
+- **Time limits don't exist** for local workloads on `main`.
 
 ## Open questions
 

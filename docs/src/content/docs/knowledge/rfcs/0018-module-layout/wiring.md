@@ -31,7 +31,7 @@ sidebar: {label: Programs and wiring, order: 3}
 | `afaktup`, `afakt-release` | `afaktup` and `afaktrelease` in `afaktdistrib` |
 | `afakt-dev` | `afaktdev/afaktdev` |
 
-`release-list` and `release-root` become one program, `afakt-release`, with four commands: `list publish`, `list renew`, `root create`, and `root renew`. And `apigen`, `faultgen`, `lint-packages`, and `vulnscan` become `afakt-dev`, as `gen-api`, `gen-faults`, `lint-packages`, and `scan-vulns`. The other programs keep their names. When two modules have a package of the same name, `cmd/` imports each under the module's name and the program's, such as `workloadsserver`.
+`release-list` and `release-root` become one program, `afakt-release`, with four commands: `list publish`, `list renew`, `root create`, and `root renew`. And `apigen`, `lint-packages`, and `vulnscan` become `afakt-dev`, as `gen-api`, `lint-packages`, and `scan-vulns`. The other programs keep their names. When two modules have a package of the same name, `cmd/` imports each under the module's name and the program's, such as `workloadsserver`.
 
 ## The files of a `cmd/` package
 
@@ -259,7 +259,9 @@ What a module declares, rather than does, is an exported value in a public packa
 - Actions for authorization
 - Runtime settings
 
-The build makes afakt's faults from their pages. To split them, each page has to name its module. A fault that more than one module can have, such as a full disk, goes in `internal/platform/faults`. No trial has tried the split.
+Each module defines its faults and alarms in Go, with their text, in its `faults` and `alarms` packages. Those packages have the declarations, so they define what can go wrong and the rules for alarms, not the occurrences. A module declares a `faults.FailureMode` with `faults.NewFailureMode` and an `alarms.Rule` with `alarms.NewRule`. One occurrence is a `faults.Fault` from `faults.New` or an `alarms.Alarm` from `alarms.New`. Each fault and alarm names the system it comes from. A fault that more than one module can have, such as a full disk, goes in `internal/modules/faults`.
+
+A tool writes the definitions out as data, and the docs site builds their pages from that data. Alarm procedures stay as pages.
 
 ### Runtime settings
 
