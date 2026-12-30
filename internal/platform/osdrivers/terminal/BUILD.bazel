@@ -64,7 +64,7 @@ go_library(
 go_test(
     name = "terminal_test",
     srcs = [
-        "decode_internal_test.go",
+        "decode_windows_internal_test.go",
         "terminal_darwin_test.go",
         "terminal_linux_test.go",
         "terminal_unix_test.go",
