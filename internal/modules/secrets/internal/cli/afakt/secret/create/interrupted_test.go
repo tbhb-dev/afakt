@@ -20,7 +20,7 @@ import (
 const (
 	named     = "work"
 	sshKey    = "ssh-key"
-	useClaude = "afakt llm profile create claude-code work --secret work"
+	useClaude = invoked + " llm profile create claude-code work --secret work"
 	mayHave   = "The server gave no answer, so it may have the value, as the secret "
 	didNotGet = "The server didn't get the value, so it isn't stored."
 )
@@ -106,7 +106,7 @@ func TestInterruptedSignIn(t *testing.T) {
 	status, out := failed(ctx, t, client(t, address), claude, named, cli.ModePlain)
 
 	want := "error: interrupted: " + mayHave + "work. If it has no such secret, run " +
-		"afakt secret create claude-code-oauth-token work once more. When the server runs, " +
+		invoked + " secret create claude-code-oauth-token work once more. When the server runs, " +
 		"use the secret: " + useClaude + "\n"
 	if status != 2 || out != want {
 		t.Errorf("exit %d, %q, want %q", status, out, want)
@@ -121,11 +121,11 @@ func TestServerEnds(t *testing.T) {
 
 	for _, test := range []struct{ kind, name, command string }{
 		{claude, named, useClaude},
-		{"codex-login", named, "afakt llm profile create codex work --secret work"},
-		{github, named, "afakt workload create --image IMAGE --github-token work"},
-		{sshKey, named, "afakt secret create ssh-key work"},
+		{"codex-login", named, invoked + " llm profile create codex work --secret work"},
+		{github, named, invoked + " workload create --image IMAGE --github-token work"},
+		{sshKey, named, invoked + " secret create ssh-key work"},
 		// A name that the server can't take can be a token, so it isn't repeated.
-		{github, marker + "_1", "afakt workload create --image IMAGE --github-token NAME"},
+		{github, marker + "_1", invoked + " workload create --image IMAGE --github-token NAME"},
 	} {
 		status, out := failed(
 			t.Context(),

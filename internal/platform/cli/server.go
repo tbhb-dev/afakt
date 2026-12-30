@@ -12,7 +12,8 @@ import (
 )
 
 // ServerError gives the failure of a request to the server a code that stays the same,
-// such as secret-exists for the server's SecretExists. An interrupt stays as it is.
+// such as secret-exists for the server's SecretExists. An interrupt stays as it is. A
+// failure that another version of the server can explain is marked for [ExplainVersion].
 func ServerError(err error) error {
 	refused, answered := errors.AsType[*sdk.Error](err)
 
@@ -20,13 +21,21 @@ func ServerError(err error) error {
 	case interrupted(err):
 		return err
 	case answered && refused.Problem.Code != "":
-		return NewCodeError(serverCode(refused.Problem.Code), serverText(refused))
+		code, text := serverCode(refused.Problem.Code), serverText(refused)
+		if fromAnotherVersion(code) {
+			return doubted(code, text, false)
+		}
+
+		return NewCodeError(code, text)
 	case answered:
-		return NewCodeError(codeAnswer, refused.Error())
+		return doubted(codeAnswer, refused.Error(), true)
 	case errors.Is(err, sdk.ErrUnreachable):
 		return NewCodeError("server-unreachable", err.Error())
 	case errors.Is(err, sdk.ErrUnknownResult):
 		return NewCodeError("unknown-result", err.Error())
+	case Unreadable(err):
+		// A decoder's text can quote the answer.
+		return AnswerError()
 	default:
 		return err
 	}
@@ -34,7 +43,18 @@ func ServerError(err error) error {
 
 // AnswerError reports an answer that succeeded and still lacks what it should have.
 func AnswerError() error {
-	return NewCodeError(codeAnswer, "The afakt server gave an answer that this afakt can't read.")
+	return doubted(codeAnswer, "The afakt server gave an answer that this afakt can't read.", true)
+}
+
+// fromAnotherVersion says whether an older server gives code for a route, a field or a
+// value that it doesn't know.
+func fromAnotherVersion(code string) bool {
+	switch code {
+	case "invalid-request", "not-found", "method-not-allowed", "unknown-provider", "unknown-type":
+		return true
+	default:
+		return false
+	}
 }
 
 const codeAnswer = "server-answer"

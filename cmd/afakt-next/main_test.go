@@ -34,7 +34,9 @@ const (
 	e2eVersionLine  = e2eVersion + "\n"
 	versionWord     = "version"
 	versionFlag     = "--" + versionWord
+	socketOption    = "--" + socketFlag
 	broken          = "broken"
+	shortName       = "afakt"
 	e2eImage        = "example.test/agent@sha256:" +
 		"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 )
@@ -187,14 +189,15 @@ func TestSocket(t *testing.T) {
 	}
 }
 
-// shortFolder returns a folder for a Unix socket. Bazel's test folder can be too long for one.
-func shortFolder() (string, error) { return os.MkdirTemp("/tmp", "afakt") }
+// shortFolder returns a folder for a Unix socket, whose name starts with prefix. Bazel's
+// test folder can be too long for one.
+func shortFolder(prefix string) (string, error) { return os.MkdirTemp("/tmp", prefix) }
 
 // A request can hold a secret, so it goes only to a process of the same user.
 func TestSameUser(t *testing.T) {
 	t.Parallel()
 
-	folder, err := shortFolder()
+	folder, err := shortFolder(shortName)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -238,6 +241,7 @@ type standInServer struct {
 	start       map[string]any
 	stdoutReads int
 	stderrReads int
+	loseAnswer  bool // It saves the next secret, and drops the connection without an answer.
 }
 
 func (s *standInServer) ServeHTTP(writer http.ResponseWriter, req *http.Request) {
@@ -302,6 +306,15 @@ func (s *standInServer) createSecret(writer http.ResponseWriter, body []byte) {
 	var payload map[string]any
 
 	_ = json.Unmarshal(body, &payload)
+
+	for _, saved := range s.secrets {
+		if saved["name"] == payload["name"] {
+			writeProblem(writer, http.StatusConflict, "SecretExists", "the name is taken")
+
+			return
+		}
+	}
+
 	id := "secret_01j000000000000000000000" + strconv.Itoa(len(s.secrets)+1)
 	rec := map[string]any{
 		"id": id, "name": payload["name"], "type": payload["type"], e2eStateKey: "Ready",
@@ -309,6 +322,13 @@ func (s *standInServer) createSecret(writer http.ResponseWriter, body []byte) {
 	}
 
 	s.secrets = append(s.secrets, rec)
+
+	if s.loseAnswer {
+		s.loseAnswer = false
+
+		panic(http.ErrAbortHandler)
+	}
+
 	writeJSONResp(writer, http.StatusCreated, rec)
 }
 
@@ -459,7 +479,7 @@ func (e *e2eRunner) run(stdin string, args ...string) (int, string, string) {
 	var stdout, stderr strings.Builder
 
 	code := run(e.t.Context(), cli.Process{
-		Args:      append([]string{"--socket", e.socket}, args...),
+		Args:      append([]string{socketOption, e.socket}, args...),
 		Stdin:     strings.NewReader(stdin),
 		Stdout:    &stdout,
 		Stderr:    &stderr,
@@ -487,7 +507,16 @@ func (e *e2eRunner) mustRun(wantOut, wantErr, stdin string, args ...string) stri
 func startStandIn(t *testing.T) (*standInServer, string) {
 	t.Helper()
 
-	folder, err := shortFolder()
+	standIn := new(standInServer)
+
+	return standIn, serve(t, shortName, standIn)
+}
+
+// serve runs handler on a Unix socket in a new folder, whose name starts with prefix.
+func serve(t *testing.T, prefix string, handler http.Handler) string {
+	t.Helper()
+
+	folder, err := shortFolder(prefix)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -503,16 +532,15 @@ func startStandIn(t *testing.T) (*standInServer, string) {
 
 	t.Cleanup(func() { _ = listener.Close() })
 
-	standIn := new(standInServer)
 	srv := new(http.Server)
-	srv.Handler = standIn
+	srv.Handler = handler
 	srv.ReadHeaderTimeout = 5 * time.Second
 
 	go func() { _ = srv.Serve(listener) }()
 
 	t.Cleanup(func() { _ = srv.Close() })
 
-	return standIn, socketPath
+	return socketPath
 }
 
 func assertNoLeak(t *testing.T, standIn *standInServer, runner *e2eRunner, values ...string) {

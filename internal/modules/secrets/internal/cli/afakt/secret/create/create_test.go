@@ -29,6 +29,7 @@ const (
 
 	github, claude = "github-token", "claude-code-oauth-token"
 	printed        = "work\n" // What the command writes for a new secret.
+	invoked        = "afakt-next --socket /run/server.sock"
 )
 
 func options(env ...string) (create.Options, *cobra.Command) {
@@ -46,6 +47,7 @@ func options(env ...string) (create.Options, *cobra.Command) {
 	}
 
 	return create.Options{
+		Invocation: func() string { return invoked },
 		Client: func() (*sdk.Client, error) {
 			return sdk.New(sdk.Config{
 				Address: "http://never.invalid", Socket: "", CheckPeer: nil, Timeout: 0,
@@ -269,7 +271,7 @@ func request(kind string, stdin io.Reader, out io.Writer) create.Request {
 
 	return create.Request{
 		Type: kind, Name: named, Field: field, Format: cli.ModePlain,
-		Stdin: stdin, Out: out, ErrOut: out, Prompter: nil,
+		Stdin: stdin, Out: out, ErrOut: out, Prompter: nil, Invocation: invoked,
 	}
 }
 

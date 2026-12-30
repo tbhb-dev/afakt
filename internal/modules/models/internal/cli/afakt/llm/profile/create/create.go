@@ -352,14 +352,11 @@ func load(ctx context.Context, server ModelsServer, profileID string, request Re
 
 	if err != nil {
 		serverErr := cli.ServerError(err)
-		if code, coded := cli.ErrorCode(serverErr); coded {
-			return cli.NewCodeError(code, fmt.Sprintf(
-				"The LLM profile %s exists now, but the server didn't say whether it's ready. "+
-					"Don't create it again.", ref,
-			))
-		}
-
-		return serverErr
+		// A failure without a code, such as an interrupt, stays as it is.
+		return cli.Restate(serverErr, fmt.Sprintf(
+			"The LLM profile %s exists now, but the server didn't say whether it's ready. "+
+				"Don't create it again.", ref,
+		))
 	}
 
 	profile := profileResp.JSON200

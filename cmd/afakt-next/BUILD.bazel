@@ -39,7 +39,10 @@ go_binary(
 
 go_test(
     name = "afakt-next_test",
-    srcs = ["main_test.go"],
+    srcs = [
+        "main_test.go",
+        "server_test.go",
+    ],
     embed = [":afakt-next_lib"],
     deps = [
         "//internal/platform/cli",

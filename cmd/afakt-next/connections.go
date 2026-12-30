@@ -41,3 +41,18 @@ func connections(process cli.Process, flags *pflag.FlagSet) func() (*sdk.Client,
 func sameUser(conn *net.UnixConn) error {
 	return sockets.CheckPeer(conn, os.Geteuid(), sockets.Peer)
 }
+
+// invocation returns the start of a command line that runs this program against the same
+// server, as a shell reads it, for a message that a person pastes.
+func invocation(process cli.Process, flags *pflag.FlagSet) func() string {
+	return func() string {
+		line := cli.ShellWord(process.Program)
+
+		cfg, err := load(process, flags)
+		if err == nil {
+			line += " --" + socketFlag + " " + cli.ShellWord(cfg.Socket)
+		}
+
+		return line
+	}
+}

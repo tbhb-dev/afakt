@@ -67,15 +67,19 @@ type Prompter interface {
 
 // Options is what the command gets from its program.
 type Options struct {
-	Client   func() (*sdk.Client, error) // The server's, once the flags are parsed.
-	Process  cli.Process
-	Output   *cli.OutputFlags
-	Prompter Prompter
+	Client func() (*sdk.Client, error) // The server's, once the flags are parsed.
+	// Invocation returns the start of a command line that reaches the same server.
+	Invocation func() string
+	Process    cli.Process
+	Output     *cli.OutputFlags
+	Prompter   Prompter
 }
 
 // Request is one new secret.
 type Request struct {
-	Type, Name  string
+	Type, Name string
+	// Invocation starts a recommended command line: the program and the server's socket.
+	Invocation  string
 	Field       string // The one field of the data of the type.
 	Format      string // Of the output.
 	Stdin       io.Reader
@@ -127,7 +131,7 @@ func NewCmdCreate(opts Options, run Runner) *cobra.Command {
 		request := Request{
 			Type: args[0], Name: args[1], Field: field, Format: mode.Format,
 			Stdin: command.InOrStdin(), Out: command.OutOrStdout(), ErrOut: command.ErrOrStderr(),
-			Prompter: nil,
+			Prompter: nil, Invocation: opts.Invocation(),
 		}
 
 		if opts.mayAsk(request) {
@@ -241,26 +245,34 @@ func unstored(request Request, err error, connected bool) error {
 
 	code, message, command := "server-unreachable", "The server didn't get the value, "+
 		"so it isn't stored.", ""
+	coded := cli.NewCodeError
 
 	switch {
 	case connected:
 		code = "unknown-result"
-		message, command = maybeStored(request)
+		answer := "The server gave no answer"
+
+		if cli.Unreadable(err) {
+			answer, coded = "The server's answer can't be read", cli.UnreadError
+		}
+
+		message, command = maybeStored(request, answer)
 	case !interrupted:
 		message += " " + err.Error()
 	}
 
 	cause := err
 	if !interrupted {
-		cause = cli.NewCodeError(code, message)
+		cause = coded(code, message)
 	}
 
 	return &signInError{message: message, command: command, cause: cause}
 }
 
-// maybeStored says that the server may have the value, and returns the command that uses
-// the secret, or else the one that tells whether it's there.
-func maybeStored(request Request) (string, string) {
+// maybeStored says that the server may have the value, after what became of its answer,
+// and returns the command that uses the secret, or else the one that tells whether it's
+// there.
+func maybeStored(request Request, answer string) (string, string) {
 	name := request.Name
 	if !namePattern.MatchString(name) {
 		name = "NAME"
@@ -271,18 +283,19 @@ func maybeStored(request Request) (string, string) {
 		claudeKind: "claude-code", "codex-login": "codex",
 		"gemini-api-key": "gemini-api", "openai-api-key": "openai-api",
 	}
-	again := "afakt secret create " + request.Type + " " + name
+	again := request.Invocation + " secret create " + request.Type + " " + name
 
 	var command string
 
 	switch provider, forModels := providers[request.Type]; {
 	case forModels:
-		command = "afakt llm profile create " + provider + " " + name + " --secret " + name
+		command = request.Invocation + " llm profile create " + provider + " " + name +
+			" --secret " + name
 	case request.Type == "github-token":
-		command = "afakt workload create --image IMAGE --github-token " + name
+		command = request.Invocation + " workload create --image IMAGE --github-token " + name
 	}
 
-	message := "The server gave no answer, so it may have the value, as the secret " + name + ". "
+	message := answer + ", so it may have the value, as the secret " + name + ". "
 
 	// Each command ends its message, so that a copy of it has no period.
 	if command == "" {

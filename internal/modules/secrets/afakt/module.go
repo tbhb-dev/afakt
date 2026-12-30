@@ -13,9 +13,12 @@ import (
 // Deps is what afakt passes to the module.
 type Deps struct {
 	// Client returns the server's client. A command calls it when it runs.
-	Client  func() (*sdk.Client, error)
-	Process cli.Process
-	Output  *cli.OutputFlags
+	Client func() (*sdk.Client, error)
+	// Invocation returns the start of a command line that runs afakt against the same
+	// server, for a command that a message recommends.
+	Invocation func() string
+	Process    cli.Process
+	Output     *cli.OutputFlags
 	// Prompter asks for a secret's value at a terminal.
 	Prompter *cliprompt.Session
 }

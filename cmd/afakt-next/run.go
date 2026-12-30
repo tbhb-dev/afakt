@@ -11,6 +11,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/platform/cli"
 	"go.tbhb.dev/afakt/internal/platform/cliprompt"
+	sdk "go.tbhb.dev/afakt/sdk/go"
 )
 
 // run builds the command tree, runs the command line of p, and returns the exit status.
@@ -26,18 +27,32 @@ func run(ctx context.Context, process cli.Process) int {
 	var mode cli.OutputMode
 
 	root, output := newRoot(process)
+	connect := connections(process, root.PersistentFlags())
+
+	var server *sdk.Client // The one that the command used, if it made one.
 
 	err := build(root, shared{
-		client:   connections(process, root.PersistentFlags()),
-		process:  process,
-		output:   output,
-		prompter: session,
+		client: func() (*sdk.Client, error) {
+			client, err := connect()
+			server = client
+
+			return client, err
+		},
+		invocation: invocation(process, root.PersistentFlags()),
+		process:    process,
+		output:     output,
+		prompter:   session,
 	})
 	if err != nil {
 		return cli.Exit(err, process.Stderr, mode)
 	}
 
 	ran, err := root.ExecuteContextC(ctx)
+
+	// A failed request can be from another version of the server.
+	if err != nil && server != nil {
+		err = cli.ExplainVersion(ctx, server, process.Version, err)
+	}
 
 	// A command that ran has its own format in the error. This is for the errors before that.
 	if _, usage := errors.AsType[*cli.FlagError](err); usage {
