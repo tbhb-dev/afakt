@@ -310,16 +310,7 @@ func (s *Service) grantHeld(
 		return secrets.Grant{}, none, err
 	}
 
-	item, err := s.values.Get(ctx, domain.Key(s.deployment, record.ID, record.Version))
-	if err != nil {
-		return secrets.Grant{}, none, fmt.Errorf("grant: %w", err)
-	}
-
-	data, err := openItem(record.Type, item)
-	if errors.Is(err, secrets.ErrSecretNotFound) {
-		err = errors.Join(err, s.markMissing(ctx, record))
-	}
-
+	data, err := s.openHeld(ctx, record)
 	if err != nil {
 		return secrets.Grant{}, none, fmt.Errorf("grant: %w", err)
 	}
@@ -333,6 +324,22 @@ func (s *Service) grantHeld(
 	value := []byte(data.Text(record.Type.Field()))
 
 	return secrets.NewGrant(entry.GrantID, record.ID, record.Version, value), data, nil
+}
+
+// openHeld reads the data of a record's present version, and marks a record whose item
+// can't be read as missing. The caller allowed this use, and has the turn.
+func (s *Service) openHeld(ctx context.Context, record secrets.Secret) (secrets.Data, error) {
+	item, err := s.values.Get(ctx, domain.Key(s.deployment, record.ID, record.Version))
+	if err != nil {
+		return secrets.Data{}, err
+	}
+
+	data, err := openItem(record.Type, item)
+	if errors.Is(err, secrets.ErrSecretNotFound) {
+		err = errors.Join(err, s.markMissing(ctx, record))
+	}
+
+	return data, err
 }
 
 func (s *Service) insertHeld(

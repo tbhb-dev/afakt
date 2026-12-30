@@ -59,27 +59,7 @@ func KeySecrets(t *testing.T, open func() Server) {
 	ctx, key, log := t.Context(), madeUpKey(t), &auditLog{entries: nil}
 	server := open()
 	service := startService(t, server, key, log)
-	made := []struct {
-		kind   secrets.Type
-		fields map[string]any
-	}{
-		{secrets.GitHubApp, map[string]any{"appID": float64(1<<53 - 1), "privateKey": "made-up-1"}},
-		{secrets.SSHKey, map[string]any{"privateKey": "made-up-2"}},
-		{secrets.GitHubToken, map[string]any{"token": "made-up-3"}},
-	}
-	created := make([]secrets.Secret, 0, len(made))
-
-	for _, one := range made {
-		var record secrets.Secret
-
-		record.ProjectID, record.Name, record.Type = defaultProject, string(one.kind), one.kind
-		record.Expiry = secrets.ExpiryUnknown
-
-		record, err := service.Create(ctx, "uid:1000", record, secrets.NewData(one.fields))
-		must(t, err)
-
-		created = append(created, record)
-	}
+	created := createKeys(t, service)
 
 	must(t, server.Close())
 
@@ -108,9 +88,47 @@ func KeySecrets(t *testing.T, open func() Server) {
 		wantError(t, err, secrets.ErrNotAllowed)
 	}
 
+	// The one type that a workload's proxy can have.
+	granted, err := service.GrantWorkload(ctx, defaultProject,
+		[]string{string(secrets.GitHubToken)})
+	must(t, err)
+
+	if token := granted[string(secrets.GitHubToken)].Text("token"); token != "made-up-3" {
+		t.Error("a workload got another value than the person saved")
+	}
+
 	_, err = service.GrantImagePull(ctx, defaultProject)
 	wantError(t, err, secrets.ErrNoImageToken)
 	must(t, server.Close())
+}
+
+// createKeys saves a secret of each type of key and of a GitHub token.
+func createKeys(t *testing.T, service *app.Service) []secrets.Secret {
+	t.Helper()
+
+	made := []struct {
+		kind   secrets.Type
+		fields map[string]any
+	}{
+		{secrets.GitHubApp, map[string]any{"appID": float64(1<<53 - 1), "privateKey": "made-up-1"}},
+		{secrets.SSHKey, map[string]any{"privateKey": "made-up-2"}},
+		{secrets.GitHubToken, map[string]any{"token": "made-up-3"}},
+	}
+	created := make([]secrets.Secret, 0, len(made))
+
+	for _, one := range made {
+		var record secrets.Secret
+
+		record.ProjectID, record.Name, record.Type = defaultProject, string(one.kind), one.kind
+		record.Expiry = secrets.ExpiryUnknown
+
+		record, err := service.Create(t.Context(), "uid:1000", record, secrets.NewData(one.fields))
+		must(t, err)
+
+		created = append(created, record)
+	}
+
+	return created
 }
 
 func startService(t *testing.T, server Server, key encrypted.Key, log *auditLog) *app.Service {
