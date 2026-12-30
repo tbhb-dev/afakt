@@ -6,7 +6,7 @@ import { globSync, readFileSync } from "node:fs"
 import { readSchemas } from "./src/records/schemas.ts"
 
 // The real files. Every one gets a page, and every `$ref` is a link to a definition on a page.
-const files = Object.fromEntries(globSync("api/*/v*/*.json").map(file => [file.replaceAll("\\", "/").slice("api/".length), readFileSync(file, "utf8")]))
+const files = Object.fromEntries(globSync(["api/*/v*/*.json", "api/*/*/v*/*.json"]).filter(file => !file.endsWith(".pkg.json")).map(file => [file.replaceAll("\\", "/").slice("api/".length), readFileSync(file, "utf8")]))
 const schemas = readSchemas(files)
 assert.deepEqual(schemas.map(({ path }) => `${path}.json`).sort(), Object.keys(files).sort())
 for (const api of ["Guest API", "Server API"]) assert.ok(schemas.some(({ apiName }) => apiName === api), api)
