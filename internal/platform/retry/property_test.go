@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package faults_test
+package retry_test
 
 import (
 	"context"
@@ -17,11 +17,12 @@ import (
 	"pgregory.net/rapid"
 
 	"go.tbhb.dev/afakt/internal/modules/faults"
+	"go.tbhb.dev/afakt/internal/platform/retry"
 )
 
 // Run a failed case again with the seed from its output:
 //
-//	bazelisk test //internal/modules/faults:faults_test --test_arg=-rapid.seed=SEED
+//	bazelisk test //internal/platform/retry:retry_test --test_arg=-rapid.seed=SEED
 //
 // The waits between tries are random, and a seed doesn't fix them. So tries take whole minutes, and limits and cancels
 // come a little after a whole minute, where no wait can end. Then the length of a wait never changes a result.
@@ -49,7 +50,7 @@ type plan struct {
 	cancel   time.Duration
 	steps    []step // The last one repeats.
 
-	telemetry *faults.Telemetry //exhaustruct:optional
+	telemetry *retry.Telemetry //exhaustruct:optional
 }
 
 // GoString is how rapid prints a plan of a failed case.
@@ -214,7 +215,7 @@ func play(t *testing.T, run *rapid.T, called plan) *outcome {
 			defer time.AfterFunc(called.cancel, cancel).Stop()
 		}
 
-		done.err = faults.Retry(ctx, opts, func(ctx context.Context) error {
+		done.err = retry.Retry(ctx, opts, func(ctx context.Context) error {
 			now := try{began: time.Since(start), over: ctx.Err() != nil}
 			now.result = called.steps[min(len(done.tries), len(called.steps)-1)].run(ctx)
 			done.tries = append(done.tries, now)
