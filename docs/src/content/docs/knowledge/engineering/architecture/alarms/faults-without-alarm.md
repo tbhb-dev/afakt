@@ -144,6 +144,8 @@ The parts that these belong to aren't built. Whoever starts the workload or the 
 - [A signed commit shows as unverified](../../faults/commit-shows-unverified.md)
 - [afakt can't get a token from a GitHub App](../../faults/github-app-token-unavailable.md)
 - [GitHub doesn't have the new signing key yet](../../faults/signing-key-not-on-account.md)
+- [GitHub limits the calls of the App](../../faults/github-limits-app-calls.md)
+- [Somebody renamed or moved a repository on GitHub](../../faults/github-repository-moved.md)
 
 ## An alarm can't help
 
