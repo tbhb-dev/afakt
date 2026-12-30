@@ -34,29 +34,44 @@ func logged(request any) map[string]string {
 func TestSecretRequestsHideData(t *testing.T) {
 	t.Parallel()
 
-	body, dryRun := newSecret(secretName), true
+	body, dryRun, skipCheck := newSecret(secretName), true, true
+	body.SkipCheck = &skipCheck
 	request := server.CreateSecretRequestObject{
 		Params: secrets.CreateSecretParams{DryRun: &dryRun},
 		Body:   &body,
 	}
 
-	for name, asked := range map[string]any{
-		"NewSecret":                  body,
-		"*NewSecret":                 &body,
-		"CreateSecretRequestObject":  request,
-		"*CreateSecretRequestObject": &request,
-	} {
-		for handler, got := range logged(asked) {
-			if strings.Contains(got, hiddenWord) || !strings.Contains(got, "[secret]") {
-				t.Errorf("%s with %s: got %q", name, handler, got)
-			}
-		}
+	cases := []struct {
+		name     string
+		asked    any
+		wantMask bool
+	}{
+		{name: "NewSecret", asked: body, wantMask: true},
+		{name: "*NewSecret", asked: &body, wantMask: true},
+		{name: "CreateSecretRequestObject", asked: request, wantMask: false},
+		{name: "*CreateSecretRequestObject", asked: &request, wantMask: false},
+	}
 
-		// fmt prints the address of a request's body, so these need no mask.
-		for _, verb := range []string{"%v", "%+v", "%#v"} {
-			if got := fmt.Sprintf(verb, asked); strings.Contains(got, hiddenWord) {
-				t.Errorf("%s with %s: got %q", name, verb, got)
-			}
+	for _, testCase := range cases {
+		checkHidden(t, testCase.name, testCase.asked, testCase.wantMask)
+	}
+}
+
+func checkHidden(t *testing.T, name string, asked any, wantMask bool) {
+	t.Helper()
+
+	for handler, got := range logged(asked) {
+		if strings.Contains(got, hiddenWord) || !strings.Contains(got, "[secret]") ||
+			!strings.Contains(got, "skipCheck") {
+			t.Errorf("%s with %s: got %q", name, handler, got)
+		}
+	}
+
+	// fmt prints the address of a request's body, so only NewSecret needs the mask.
+	for _, verb := range []string{"%v", "%+v", "%#v"} {
+		got := fmt.Sprintf(verb, asked)
+		if strings.Contains(got, hiddenWord) || (wantMask && !strings.Contains(got, "[secret]")) {
+			t.Errorf("%s with %s: got %q", name, verb, got)
 		}
 	}
 }
