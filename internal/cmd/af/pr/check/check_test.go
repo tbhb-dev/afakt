@@ -435,3 +435,23 @@ func TestAsksGitHubForExemptions(t *testing.T) {
 		})
 	}
 }
+
+// A large branch still checks formatting of every changed Go file.
+func TestLargeDiffBatchesFormatting(t *testing.T) {
+	workspace(t)
+
+	const fileCount = 129
+
+	got, err := run(t, scenario{
+		args: []string{hookFlag}, diff: strings.Repeat("p/p.go\x00", fileCount),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	calls := strings.Count(got, "@afakt_rules_go//private:golangci_fmt_tool -- fmt --diff")
+	files := strings.Count(got, "/p/p.go")
+	if calls != 2 || files != fileCount {
+		t.Errorf("checked %d of %d files in %d batches", files, fileCount, calls)
+	}
+}

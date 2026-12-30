@@ -13,7 +13,9 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/secrets"
+	"go.tbhb.dev/afakt/internal/modules/secrets/internal/adapters/secretstore/osdrivers/host"
 	"go.tbhb.dev/afakt/internal/modules/secrets/internal/adapters/secretstore/osdrivers/secret"
+	"go.tbhb.dev/afakt/internal/modules/secrets/internal/app"
 	"go.tbhb.dev/afakt/internal/platform/safego"
 )
 
@@ -26,6 +28,14 @@ const foreignItem = "%w: the item of %s belongs to another key"
 type store struct {
 	driver secret.Driver
 	limit  time.Duration
+}
+
+// New returns a store that uses the native driver.
+func New() app.ValueStore { return NewWithDriver(host.New()) } //nolint:ireturn // The app defines the store interface.
+
+// NewWithDriver returns a store that uses driver, including a test keychain.
+func NewWithDriver(driver secret.Driver) app.ValueStore { //nolint:ireturn // The app defines the store interface.
+	return newStore(driver)
 }
 
 func newStore(driver secret.Driver) *store { return &store{driver: driver, limit: promptLimit} }
