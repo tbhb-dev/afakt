@@ -118,6 +118,7 @@ func assertDefaultConfig(t *testing.T, cfg serverConfig) {
 	t.Helper()
 
 	if cfg.dataDir != "/tmp/af" || cfg.healthAddress != defaultHealthAddress ||
+		cfg.secretKeyFile != "" ||
 		cfg.logLevel != slog.LevelInfo || cfg.logFormat != defaultLogFormat ||
 		cfg.temporalAddress != "" || cfg.temporalNamespace != "" {
 		t.Fatalf("old env leaked into config: %+v", cfg)
@@ -138,9 +139,14 @@ func TestIgnoresPresentServerEnv(t *testing.T) {
 
 	const textFormat = "text"
 
+	oldKeyPath := filepath.Join(string(filepath.Separator)+"tmp", "old-key")
+	nextKeyPath := filepath.Join(string(filepath.Separator)+"tmp", "next-key")
+	oldKeyEnv := "AFAKT_SECRET_" + "KEY_FILE"
+
 	oldEnv := map[string]string{
 		"AFAKT_STORAGE_ASSETS":     "/tmp/old-afakt",
 		"AFAKT_HEALTH_ADDRESS":     "127.0.0.1:9999",
+		oldKeyEnv:                  oldKeyPath,
 		"AFAKT_LOG_LEVEL":          "debug",
 		"AFAKT_LOG_FORMAT":         textFormat,
 		"AFAKT_TEMPORAL_ADDRESS":   "127.0.0.1:7233",
@@ -163,6 +169,7 @@ func TestIgnoresPresentServerEnv(t *testing.T) {
 	both := map[string]string{
 		dataDirEnv:           "/tmp/next-af",
 		healthAddressEnv:     "127.0.0.1:8081",
+		secretKeyFileEnv:     nextKeyPath,
 		logLevelEnv:          "warn",
 		logFormatEnv:         textFormat,
 		temporalAddressEnv:   "127.0.0.1:17233",
@@ -178,6 +185,7 @@ func TestIgnoresPresentServerEnv(t *testing.T) {
 	want := serverConfig{
 		dataDir:           "/tmp/next-af",
 		healthAddress:     "127.0.0.1:8081",
+		secretKeyFile:     nextKeyPath,
 		logLevel:          slog.LevelWarn,
 		logFormat:         textFormat,
 		temporalAddress:   "127.0.0.1:17233",

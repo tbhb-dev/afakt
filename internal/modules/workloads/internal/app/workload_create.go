@@ -6,7 +6,6 @@ package app
 import (
 	"context"
 	"encoding/json/v2"
-	"regexp"
 	"strings"
 	"time"
 
@@ -15,8 +14,6 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/idbytes"
 	"go.tbhb.dev/afakt/internal/platform/typeid"
 )
-
-var imageWithDigest = regexp.MustCompile(`^[^@\s]+@(sha256:[0-9a-f]{64})$`)
 
 // CreateWorkload records the workload and its first start, then offers waiting
 // work to an available worker. The IDs are present after creation commits, even
@@ -67,8 +64,8 @@ func checkCreate(request workloads.CreateWorkloadRequest) (string, error) {
 		return "", workloads.ErrInvalidWorkload
 	}
 
-	image := imageWithDigest.FindStringSubmatch(request.Spec.Containers[0].Image)
-	if image == nil {
+	digest, pinned := workloads.ImageDigest(request.Spec.Containers[0].Image)
+	if !pinned {
 		return "", workloads.ErrImageNotResolved
 	}
 
@@ -76,14 +73,19 @@ func checkCreate(request workloads.CreateWorkloadRequest) (string, error) {
 		return "", workloads.ErrInvalidWorkload
 	}
 
-	return image[1], nil
+	return digest, nil
 }
 
+// validCredentialReferences says whether each reference names a secret, under
+// a name that no other one of the workload has.
 func validCredentialReferences(refs []workloads.CredentialReference) bool {
+	names := make(map[string]bool, len(refs))
 	for _, ref := range refs {
-		if ref.Name == "" || ref.GitHubPersonalAccessToken.SecretName == "" {
+		if ref.Name == "" || names[ref.Name] || ref.GitHubPersonalAccessToken.SecretName == "" {
 			return false
 		}
+
+		names[ref.Name] = true
 	}
 
 	return true

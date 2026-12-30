@@ -13,11 +13,13 @@ type ContentStore interface {
 	// Put stores data as a new object, and returns the store's ID of its bytes.
 	Put(ctx context.Context, name string, data []byte) (nuid string, err error)
 	// Get returns the bytes of the object with this name and ID, at most limit
-	// and one more. An object that's gone gives [workloads.ErrContentDamaged].
+	// bytes and one chunk more. Missing metadata or a different ID gives
+	// [workloads.ErrContentDamaged]. Missing chunks give a shorter result.
 	Get(ctx context.Context, name, nuid string, limit int64) ([]byte, error)
 	// Remove removes the object's bytes and its metadata, and nothing else. It
 	// succeeds if there's nothing to remove. An empty nuid means that the record
-	// never learned it.
+	// never learned it. A different ID in the object's metadata gives
+	// [workloads.ErrContentDamaged] and leaves the object in place.
 	Remove(ctx context.Context, name, nuid string) error
 	// RemoveLeftovers removes what broken writes have left behind: each object
 	// whose name starts with prefix and that no record knows, and each object's
