@@ -250,11 +250,26 @@ linters:
             - "!$test"
           deny:
             - pkg: go.tbhb.dev/afakt/internal/support/testkit
-            - pkg: go.tbhb.dev/afakt/internal/platform/testutil
             - pkg: math/rand$
               desc: "Use math/rand/v2 instead"
             - pkg: golang.org/x/net/bpf
               desc: "only a test runs a BPF program here"
+        # afaktdistribtest is test support and may import vmimagetest.
+        "testutil":
+          files:
+            - "!$test"
+            - "!**/internal/modules/afaktdistrib/afaktdistribtest/*.go"
+          deny:
+            - pkg: go.tbhb.dev/afakt/internal/platform/testutil
+        "afaktdistribtest testutil":
+          list-mode: lax
+          files:
+            - "**/internal/modules/afaktdistrib/afaktdistribtest/*.go"
+            - "!$test"
+          allow:
+            - go.tbhb.dev/afakt/internal/platform/testutil/vmimagetest$
+          deny:
+            - pkg: go.tbhb.dev/afakt/internal/platform/testutil
         "non-main files":
           files:
             - "!**/cmd/*/main.go"
