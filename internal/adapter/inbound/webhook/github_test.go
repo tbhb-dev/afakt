@@ -114,7 +114,14 @@ func deliveries() []delivery {
 	return []delivery{
 		{"published", payload, http.StatusAccepted, "", "", nil},
 		{"at the limit", full, http.StatusAccepted, "", "", nil},
-		{"installation unread", with(`{"id":12345678}`, `"sneaky"`), http.StatusAccepted, "", "", nil},
+		{
+			"installation unread",
+			with(`{"id":12345678}`, `"sneaky"`),
+			http.StatusAccepted,
+			"",
+			"",
+			nil,
+		},
 		{
 			"no time", `{"number":1,"repository":{"id":2},` +
 				`"pull_request":{"head":{"sha":"` + commit + commit[:24] + `"}}}`,
