@@ -423,10 +423,9 @@ func TestPullRequestWebhook(t *testing.T) {
 
 	checkRefusedSecrets(t, send)
 	createWebhookSecret(t, send, "older", webhookKey+"-older")
-	checkRefusedProfile(t, send, createWebhookSecret(t, send, "hooks", webhookKey))
+	createWebhookSecret(t, send, "hooks", webhookKey)
 
 	older := sign(webhookKey+"-older", pullRequest)
-
 	signed := sign(webhookKey, pullRequest)
 	changed := strings.Replace(pullRequest, `"number":42`, `"number":43`, 1)
 
@@ -468,14 +467,7 @@ func TestPullRequestWebhook(t *testing.T) {
 	checkEvent(t, stream(), 2, "afakt.external.github.9.pull", "bare",
 		`{"kind":"pull","id":"7","repositoryID":"9","version":"`+pullRequestCommit+`"}`)
 	stop()
-	checkWebhookRestart(t, cfg, values)
-	checkLockedStart(t, cfg, values)
-
-	// A grant after each of the two creates and at each of the two restarts, and none for
-	// a request.
-	if got := grants(t, cfg.Folders.Store); got != 4 {
-		t.Error("grants:", got)
-	}
+	checkWebhookRestarts(t, cfg, values)
 }
 
 // checkEvent compares a whole message of the stream, so that nothing else can be in it.

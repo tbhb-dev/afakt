@@ -761,7 +761,7 @@ func TestSecretProviders(t *testing.T) {
 	want[secret.ClaudeCodeOAuthToken] = "*claudecode.Provider"
 	want[secret.CodexLogin] = "*codexlogin.Provider"
 	want[secret.GitHubPackagesToken] = "*githubpackages.Provider"
-	want[secret.GitHubWebhookSecret] = "githubwebhook.Provider"
+	want[secret.GitHubWebhookKey] = "githubwebhook.Provider"
 
 	if !maps.Equal(got, want) {
 		t.Errorf("providers %v, want %v", got, want)
@@ -1109,7 +1109,7 @@ func checkWebhookRestart(t *testing.T, cfg config.Config, values secrets.ValueSt
 		return deliver(t, hooks, "again", pullRequest, signature)
 	}
 
-	for end := time.Now().Add(time.Minute); deliverAs(signed) != http.StatusAccepted; time.Sleep(1) {
+	for end := time.Now().Add(time.Minute); deliverAs(signed) != http.StatusAccepted; time.Sleep(time.Millisecond) {
 		if time.Now().After(end) {
 			t.Fatal("no secret after the restart")
 		}

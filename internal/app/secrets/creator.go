@@ -334,7 +334,7 @@ func (c *Creator) save(
 	defer stop()
 
 	stored, err := c.service.Create(saveCtx, req.Actor, rec, res.Data)
-	if err == nil && stored.Type == secret.GitHubWebhookSecret && c.webhook != nil {
+	if err == nil && stored.Type == secret.GitHubWebhookKey && c.webhook != nil {
 		c.webhook.Read(saveCtx) // A failure leaves the secret stored.
 	}
 

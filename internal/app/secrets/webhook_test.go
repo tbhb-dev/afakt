@@ -23,7 +23,7 @@ const webhookValue = "made-up-webhook-secret-for-test-" // 32 characters, then t
 
 func webhookRecord(id string, created int64) secret.Secret {
 	record := imageToken(id, created)
-	record.Type = secret.GitHubWebhookSecret
+	record.Type = secret.GitHubWebhookKey
 
 	return record
 }
@@ -149,7 +149,7 @@ func TestWebhookKeyReads(t *testing.T) {
 		log := slog.New(holdLog{slog.DiscardHandler, new(atomic.Bool), end})
 		service := secrets.New(fix.database, fix.values, fix.database, fix.lock, log, "d1")
 		providers := make(map[secret.Type]secrets.Provider)
-		providers[secret.GitHubWebhookSecret] = newCFix().prov
+		providers[secret.GitHubWebhookKey] = newCFix().prov
 		creator := secrets.NewCreator(service, providers, newCFix().homes, nil)
 		key := secrets.NewWebhookKey(service, "p1")
 		creator.Feed(key)
@@ -159,7 +159,7 @@ func TestWebhookKeyReads(t *testing.T) {
 			var request secrets.NewSecret
 
 			request.Record.ProjectID, request.Record.Name = "p1", name
-			request.Record.Type = secret.GitHubWebhookSecret
+			request.Record.Type = secret.GitHubWebhookKey
 			request.Data = dataOf(request.Record.Type, value)
 
 			_, err := creator.Create(t.Context(), request)

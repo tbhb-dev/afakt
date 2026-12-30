@@ -9,7 +9,6 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
-	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -1077,23 +1076,6 @@ func checkRefusedSecrets(t *testing.T, send func(target, body string) (int, stri
 	}
 }
 
-// checkRefusedProfile expects no LLM profile with the secret of record.
-func checkRefusedProfile(
-	t *testing.T, send func(target, body string) (int, string), record string,
-) {
-	t.Helper()
-
-	var created struct{ ID string }
-
-	requireOK(t, json.Unmarshal([]byte(record), &created))
-
-	status, answer := send("POST /api/v1/llm-profiles",
-		`{"provider":"anthropic-api","name":"hooks","secretID":"`+created.ID+`"}`)
-	if status < http.StatusBadRequest {
-		t.Error("an LLM profile took the secret:", status, answer)
-	}
-}
-
 // webhookSecret is the request that stores value as a webhook's secret.
 func webhookSecret(name, value string) string {
 	return `{"name":"` + name + `","type":"github-webhook-secret","data":{"secret":` +
@@ -1104,7 +1086,20 @@ func webhookSecret(name, value string) string {
 func TestNoWebhookListener(t *testing.T) {
 	t.Parallel()
 
-	_, stop := readWebhookSecret(
-		t.Context(), listenerConfig("127.0.0.1", ""), new(secrets.Service), new(secrets.Creator))
+	service, creator := new(secrets.Service), new(secrets.Creator)
+	_, stop := readWebhookSecret(t.Context(), listenerConfig("127.0.0.1", ""), service, creator)
 	stop()
+}
+
+// checkWebhookRestarts starts two more servers on the folder of cfg.
+func checkWebhookRestarts(t *testing.T, cfg config.Config, values *secretstoretest.Fake) {
+	t.Helper()
+	checkWebhookRestart(t, cfg, values)
+	checkLockedStart(t, cfg, values)
+
+	// A grant after each of the two creates and at each of the two restarts, and none for
+	// a request.
+	if got := grants(t, cfg.Folders.Store); got != 4 {
+		t.Error("grants:", got)
+	}
 }

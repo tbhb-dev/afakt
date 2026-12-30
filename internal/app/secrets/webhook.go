@@ -39,7 +39,7 @@ func (s *Service) GrantWebhookCheck(ctx context.Context, projectID string) (Gran
 	}
 
 	records = slices.DeleteFunc(records, func(record secret.Secret) bool {
-		return record.Type != secret.GitHubWebhookSecret || record.ProjectID != projectID
+		return record.Type != secret.GitHubWebhookKey || record.ProjectID != projectID
 	})
 	if len(records) == 0 {
 		return Grant{}, ErrNoWebhookSecret
@@ -93,6 +93,7 @@ func (k *WebhookKey) Read(ctx context.Context) {
 	defer func() { <-k.reading }()
 
 	grant, err := k.service.GrantWebhookCheck(ctx, k.project)
+	// ast-grep-ignore: fault-handling-002 -- The receiver refuses every webhook until another read.
 	if err != nil {
 		k.value.Store(new(secret.Bytes))
 		k.service.log.WarnContext(ctx,

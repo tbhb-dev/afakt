@@ -20,7 +20,7 @@ const (
 	OpenAIAPIKey         Type = "openai-api-key"    //nolint:gosec // A type's name.
 	GeminiAPIKey         Type = "gemini-api-key"    //nolint:gosec // A type's name.
 	GitHubPackagesToken  Type = "github-packages-token"
-	GitHubWebhookSecret  Type = "github-webhook-secret" //nolint:gosec // The name of a type, not a credential.
+	GitHubWebhookKey     Type = "github-webhook-secret"
 	SSHKey               Type = "ssh-key"
 	GitHubApp            Type = "github-app"
 )
@@ -36,7 +36,7 @@ func (t Type) Field() string {
 		return "signIn"
 	case AnthropicAPIKey, OpenAIAPIKey, GeminiAPIKey:
 		return "apiKey"
-	case GitHubWebhookSecret:
+	case GitHubWebhookKey:
 		return "secret"
 	case SSHKey, GitHubApp:
 		return "privateKey"
@@ -49,7 +49,7 @@ func (t Type) Field() string {
 var gatewayTypes = map[Type]bool{ //nolint:gochecknoglobals // The table of types.
 	AgyLogin: true, AnthropicAPIKey: true, ClaudeCodeOAuthToken: true, CodexLogin: true,
 	GeminiAPIKey: true, GitHubApp: false, GitHubPackagesToken: false,
-	GitHubWebhookSecret: false, OpenAIAPIKey: true, SSHKey: false,
+	GitHubWebhookKey: false, OpenAIAPIKey: true, SSHKey: false,
 }
 
 // Types returns every secret type in lexical order.

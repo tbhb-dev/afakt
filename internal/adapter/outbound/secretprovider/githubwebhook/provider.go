@@ -22,7 +22,7 @@ var _ secrets.Provider = Provider{}
 func (Provider) Complete(data secret.Data) (secret.Result, error) {
 	var result secret.Result
 
-	field := secret.GitHubWebhookSecret.Field()
+	field := secret.GitHubWebhookKey.Field()
 	if value := data.Text(field); value != strings.TrimSpace(value) {
 		return result, &secret.Error{
 			Code: secret.ValueInvalid, Detail: field + ": space or a line break at an end",

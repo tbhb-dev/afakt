@@ -79,7 +79,7 @@ func secretProviders(home string) map[secret.Type]secrets.Provider {
 		secret.ClaudeCodeOAuthToken: claudecode.New(claudecode.Claude(home)),
 		secret.CodexLogin:           codexlogin.New(codexlogin.Codex(home)),
 		secret.GitHubPackagesToken:  githubpackages.New(nil, nil),
-		secret.GitHubWebhookSecret:  githubwebhook.Provider{},
+		secret.GitHubWebhookKey:     githubwebhook.Provider{},
 	}
 }
 
