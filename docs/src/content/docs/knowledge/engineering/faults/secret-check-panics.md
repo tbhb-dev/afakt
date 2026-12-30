@@ -17,7 +17,7 @@ x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "internal/app/secrets/secrets_test.go#TestCheck"
     shows: stand-in
-  - test: "internal/app/secrets/secrets_test.go#TestCleanPanic"
+  - test: "internal/app/secrets/secrets_test.go#TestCompletePanic"
     shows: stand-in
   - test: "internal/app/secrets/creator_test.go#TestCreatorProviderFailures"
     shows: stand-in
@@ -25,7 +25,7 @@ x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
 x-afakt-code:
   - file: internal/app/secrets/secrets.go
-    names: [Clean, Check, Prepare, guarded]
+    names: [Complete, Check, Prepare, guarded]
   - file: internal/support/safego/safego.go
     names: [Run, Go, Place]
   - file: internal/adapter/inbound/httpapi/secrets.go

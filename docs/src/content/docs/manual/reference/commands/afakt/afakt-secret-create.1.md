@@ -114,13 +114,14 @@ op read "op://ci/openai/key" | afakt secret create openai-api-key openai-ci --st
 
 Give afakt a sign-in of its own. Don't send a copy of your everyday `~/.codex/auth.json`, because both copies would share one refresh token. The server's renewal could then end your own sign-in, and yours could end the server's.
 
-Sign in to ChatGPT with `codex login` in a new folder, with `cli_auth_credentials_store = "file"` in its `config.toml` so that Codex writes `auth.json`. Send the whole file to the server as base64. Keep it out of shell history and terminal output.
+Sign in to ChatGPT with `codex login` in a new folder, with `cli_auth_credentials_store = "file"` in its `config.toml` so that Codex writes `auth.json`. Send the whole file to the server as the string `auth` of `data`. Keep it out of shell history and terminal output. `iconv` stops at a file that isn't UTF-8, which `jq` would change without a word.
 
 ```sh
 folder=$(mktemp -d)
 echo 'cli_auth_credentials_store = "file"' >"$folder/config.toml"
 CODEX_HOME=$folder codex login
-jq -Rs '{name: "chat", type: "codex-login", value: @base64}' "$folder/auth.json" |
+iconv -f UTF-8 -t UTF-8 "$folder/auth.json" >/dev/null &&
+  jq -Rs '{name: "chat", type: "codex-login", data: {auth: .}}' "$folder/auth.json" |
   curl --unix-socket "$socket" --json @- http://localhost/api/v1/secrets
 afakt llm profile create codex primary --secret chat
 ```
@@ -144,8 +145,8 @@ With `afakt server start` running on a Mac with its built-in database on disk, r
 ```bash
 (
   IFS= read -rs token
-  printf '{"name":"images","type":"github-packages-token","value":"%s"}' \
-    "$(printf '%s' "$token" | base64 | tr -d '\n')" |
+  printf '%s' "$token" |
+    jq -Rs '{name: "images", type: "github-packages-token", data: {token: .}}' |
     curl -q --unix-socket "$HOME/Library/Application Support/dev.afakt/run/server.sock" \
       --json @- http://localhost/api/v1/secrets
 )
@@ -155,11 +156,12 @@ Bash hides your input. afakt contacts GitHub without a proxy to check the token 
 
 ### Store an agy sign-in through the server
 
-A script can save a sign-in too. It gives `agy login --no-browser` a home folder of its own for afakt, and sets `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1`. `agy` then writes the file `antigravity-oauth-token-unified`. After the browser step, `agy` can ask for the number of a plan. Send the file to the server as base64, with `skipCheck` set to `true`:
+A script can save a sign-in too. It gives `agy login --no-browser` a home folder of its own for afakt, and sets `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1`. `agy` then writes the file `antigravity-oauth-token-unified`. After the browser step, `agy` can ask for the number of a plan. Send the file to the server as the string `signIn` of `data`, with `skipCheck` set to `true`:
 
 ```sh
-jq -Rs '{name: "agy-primary", type: "agy-login", value: @base64, skipCheck: true}' \
-  "$agy_home/.gemini/antigravity-cli/antigravity-oauth-token-unified" |
+file=$agy_home/.gemini/antigravity-cli/antigravity-oauth-token-unified
+iconv -f UTF-8 -t UTF-8 "$file" >/dev/null &&
+  jq -Rs '{name: "agy-primary", type: "agy-login", data: {signIn: .}, skipCheck: true}' "$file" |
   curl --unix-socket "$socket" --json @- http://localhost/api/v1/secrets
 afakt llm profile create agy primary --secret agy-primary
 ```

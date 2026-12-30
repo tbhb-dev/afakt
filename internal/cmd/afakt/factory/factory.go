@@ -60,7 +60,7 @@ type ServerSecrets interface {
 	// the sign-in, or "".
 	PrepareSecret(ctx context.Context, name, kind string, skipTool bool) (string, error)
 	CreateSecret(
-		ctx context.Context, name, kind string, value secret.Bytes, skipCheck bool,
+		ctx context.Context, name, kind string, data secret.Data, skipCheck bool,
 	) (Secret, error)
 }
 

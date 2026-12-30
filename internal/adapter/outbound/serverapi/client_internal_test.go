@@ -6,7 +6,6 @@ package serverapi
 import (
 	"bufio"
 	"context"
-	"encoding/base64"
 	"errors"
 	"fmt"
 	"io"
@@ -84,9 +83,9 @@ func reply(conn net.Conn, status int, body string) string {
 func create(t *testing.T, client *Client) error {
 	t.Helper()
 
-	value := secret.NewBytes([]byte(madeUp))
+	data := secret.TextData("token", madeUp)
 
-	created, err := client.CreateSecret(t.Context(), "claude", "token", value, false)
+	created, err := client.CreateSecret(t.Context(), "claude", "token", data, false)
 	if err == nil && created.Id != "secret_1" {
 		t.Errorf("got %v, want the record", created)
 	}
@@ -116,7 +115,7 @@ func requireCode(t *testing.T, err error, start, more string) {
 func TestCalls(t *testing.T) {
 	t.Parallel()
 
-	const saved = `POST /api/v1/secrets {"name":"claude","skipCheck":false,"type":"token","value":"`
+	const saved = `POST /api/v1/secrets {"data":{"token":"`
 
 	calls := [][2]string{
 		{"GET /api/v1/secrets ", `{"secrets":[` + record + `]}`},
@@ -124,7 +123,7 @@ func TestCalls(t *testing.T) {
 			`POST /api/v1/secrets?dryRun=true {"name":"claude","skipCheck":true,"type":"token"}`,
 			`{"tool":"/bin/claude"}`,
 		},
-		{saved + base64.StdEncoding.EncodeToString([]byte(madeUp)) + `"}`, record},
+		{saved + madeUp + `"},"name":"claude","skipCheck":false,"type":"token"}`, record},
 		{"GET /api/v1/llm-profiles ", `{"profiles":[` + profile + `]}`},
 		{
 			`POST /api/v1/llm-profiles {"name":"primary","provider":"claude-code","secretID":"secret_1"}`,
