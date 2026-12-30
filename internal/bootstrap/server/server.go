@@ -217,6 +217,7 @@ func connectDatabase(
 ) *workers.Service {
 	reports := workers.New(store)
 	reports.Starts, api.Stops = store, reports
+	reports.Reservations = store
 	api.ReadWorkload, api.Content = store.ReadWorkload, content.New(store, defaultProject, time.Now)
 	api.Checks.Enable("postgresql", postgres, store.Connected)
 	api.Checks.Enable(serverfiles.Database, path != "", func(context.Context) bool {
@@ -282,15 +283,22 @@ func runServer(
 	// Only a server with the lock sweeps, and it takes reports then too.
 	defer api.Content.Start(ctx, log, bus.Objects(), reports != nil)()
 
+	// Jobs on a timer run only on the server that holds the lock, which alone
+	// takes reports.
+	if reports != nil {
+		defer workers.Watch(ctx, log, reports.Reservations, srv)()
+	}
+
 	api.Webhook = webhook.GitHub(log, secret, bus.PublishExternal)
 	api.Launches.Launches = srv.AgentStarter()
 
 	models := modelOptions(cfg, api.Requests, files, api.Checks, api.Launches.Repositories)
 	models.Reports = reports
 
-	// Without the lock, the server takes no output, as it takes no report.
+	// Without the lock, the server takes no output and sends no input, as it takes
+	// no report.
 	if reports != nil && api.Content != nil {
-		models.Outputs = api.Content
+		models.Outputs, models.Inputs = api.Content, api.Content
 	}
 
 	stopModels := supervisorlink.Start(ctx, log, models, gateway)
@@ -352,7 +360,8 @@ func modelOptions(
 		Key: serverfiles.ModelSocket, Validate: config.CheckModelSocket,
 		Own: sockets.SameUser, Listen: sockets.Listen,
 		Add: files.Add, Present: files.Present, Count: requests.Count, Checks: checks,
-		Repositories: repositories, Reports: nil, Outputs: nil, AdmitReport: requests.AdmitReport,
+		Repositories: repositories, Reports: nil, Outputs: nil, Inputs: nil,
+		AdmitReport: requests.AdmitReport,
 	}
 }
 

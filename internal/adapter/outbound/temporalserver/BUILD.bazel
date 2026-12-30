@@ -50,6 +50,7 @@ go_test(
         "config_internal_test.go",
         "export_test.go",
         "history_internal_test.go",
+        "polling_test.go",
         "restart_test.go",
         "running_test.go",
         "server_test.go",

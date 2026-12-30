@@ -787,7 +787,7 @@ deps:
     mayDependOn: [afakt_factory, cmdutil, domain_worker, afakt_worker_label]
     canUse: [cobra, rapid]
   afakt_worker_remove:
-    mayDependOn: [afakt_factory, cmdutil, afakt_worker_remove]
+    mayDependOn: [afakt_factory, cmdutil, afakt_worker_remove, domain_worker]
     canUse: [cobra, rapid]
   afakt_worker_list: {mayDependOn: [afakt_factory, cmdutil, afakt_worker_list], canUse: [cobra, rapid]}
   afakt_worker_start: {mayDependOn: [service], canUse: [cobra]}

@@ -805,7 +805,7 @@ func TestRemovedWorkerReport(t *testing.T) {
 
 	select {
 	case body := <-answered:
-		if status != http.StatusNoContent || body != removedAnswer {
+		if status != http.StatusOK || body != removedAnswer {
 			t.Errorf("removal %d, open report %s", status, body)
 		}
 	case <-time.After(5 * time.Second): // It's held for ten seconds without a removal.
