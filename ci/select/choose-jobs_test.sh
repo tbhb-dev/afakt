@@ -27,7 +27,6 @@ bazel() {
   *gitbundle_test*)
     printf '%s\n' //internal/app:{app.go,BUILD.bazel} //internal/adapter/outbound/gitbundle:git.go \
       //internal/adapter/outbound/egress:dialer.go //internal/domain/network:network.go \
-      //internal/platform/egress:dialer.go \
       //internal/app/workload:exec_test.go
     if [[ $* == *//internal/adapter/outbound/vendortool:vendortool_test* ]]; then
       printf '%s\n' //internal/adapter/outbound/vendortool:{vendor,tool_test}.go
@@ -124,7 +123,6 @@ change internal/adapter/outbound/gitbundle/git.go binary mac
 # Each system reports a refused connection in its own way.
 change internal/adapter/outbound/egress/dialer.go binary mac
 change internal/domain/network/network.go binary mac
-change internal/platform/egress/dialer.go binary mac
 change internal/adapter/outbound/llmlink/probe.go binary mac
 change internal/adapter/outbound/vmprovider/local/host.go binary mac
 # Local workloads refuse to run on Windows, and the tests ask for that sentence there.
