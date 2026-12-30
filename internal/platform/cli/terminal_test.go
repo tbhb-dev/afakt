@@ -17,7 +17,10 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/cli"
 )
 
-const columns = 91
+const (
+	columns   = 91
+	claudeKey = "CLAUDECODE"
+)
 
 // terminal returns the program's side of a new terminal.
 func terminal(t *testing.T) *os.File {
@@ -73,12 +76,12 @@ func TestInteractive(t *testing.T) {
 		want      bool
 	}{
 		{"a person", screen, screen, nil, true},
-		{"human output", screen, screen, map[string]string{"AFAKT_OUTPUT": "human"}, true},
-		{"JSON output", screen, screen, map[string]string{"AFAKT_OUTPUT": "json"}, false},
-		{"plain output", screen, screen, map[string]string{"AFAKT_OUTPUT": "plain"}, false},
+		{"human output", screen, screen, map[string]string{outputKey: cli.ModeHuman}, true},
+		{"JSON output", screen, screen, map[string]string{outputKey: cli.ModeJSON}, false},
+		{"plain output", screen, screen, map[string]string{outputKey: cli.ModePlain}, false},
 		{"CI", screen, screen, map[string]string{"CI": "true"}, false},
 		{"an agent", screen, screen, map[string]string{"AI_AGENT": "1"}, false},
-		{"Claude Code", screen, screen, map[string]string{"CLAUDECODE": "1"}, false},
+		{"Claude Code", screen, screen, map[string]string{claudeKey: "1"}, false},
 		{"Codex", screen, screen, map[string]string{"CODEX_THREAD_ID": "1"}, false},
 		{"input from a file", file, screen, nil, false},
 		{"input from a reader", strings.NewReader("y\n"), screen, nil, false},
@@ -97,7 +100,7 @@ func TestReadOutput(t *testing.T) {
 	t.Parallel()
 
 	screen := terminal(t)
-	agent := map[string]string{"CLAUDECODE": "1"}
+	agent := map[string]string{claudeKey: "1"}
 
 	for _, test := range []struct {
 		name      string
@@ -125,7 +128,7 @@ func TestReadOutput(t *testing.T) {
 func TestReadOutputInvalid(t *testing.T) {
 	t.Parallel()
 
-	p := environment(map[string]string{"AFAKT_OUTPUT": "yaml"})
+	p := environment(map[string]string{outputKey: "yaml"})
 
 	_, err := p.ReadOutput(cli.RegisterOutputFlags(new(cobra.Command)), io.Discard)
 	if _, ok := errors.AsType[*cli.FlagError](err); !ok {

@@ -13,15 +13,15 @@ import (
 
 // environment returns a process that has only these variables.
 func environment(variables map[string]string) cli.Process {
-	var p cli.Process
+	var process cli.Process
 
-	p.LookupEnv = func(name string) (string, bool) {
+	process.LookupEnv = func(name string) (string, bool) {
 		value, ok := variables[name]
 
 		return value, ok
 	}
 
-	return p
+	return process
 }
 
 func TestCurrent(t *testing.T) {

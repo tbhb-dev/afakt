@@ -32,8 +32,8 @@ func TestNewCmdVersion(t *testing.T) {
 		usage  bool
 	}{
 		{"without a mode", nil, nil, bare, false},
-		{"human", mode(cli.ModeHuman, nil), nil, bare, false},
-		{"plain", mode(cli.ModePlain, nil), nil, bare, false},
+		{"human mode", mode(cli.ModeHuman, nil), nil, bare, false},
+		{"plain mode", mode(cli.ModePlain, nil), nil, bare, false},
 		{"JSON", mode(cli.ModeJSON, nil), nil, object, false},
 		{"a wrong format", mode("", errMode), nil, "", true},
 		{"an argument", nil, []string{"extra"}, "", true},

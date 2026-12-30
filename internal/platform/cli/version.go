@@ -12,13 +12,15 @@ import (
 )
 
 // NewCmdVersion constructs the version command of program. With a nil mode, it prints
-// only the build label of p. With a mode, it also has a JSON form.
-func NewCmdVersion(program string, p Process, mode func() (OutputMode, error)) *cobra.Command {
+// only the build label of process. With a mode, it also has a JSON form.
+func NewCmdVersion(
+	program string, process Process, mode func() (OutputMode, error),
+) *cobra.Command {
 	cmd := new(cobra.Command)
 	cmd.Use = "version"
 	cmd.Short = "Print the " + program + " version"
 	cmd.Args = WrapArgs(cobra.NoArgs)
-	cmd.RunE = func(c *cobra.Command, _ []string) error {
+	cmd.RunE = func(command *cobra.Command, _ []string) error {
 		var output OutputMode
 
 		if mode != nil {
@@ -26,11 +28,11 @@ func NewCmdVersion(program string, p Process, mode func() (OutputMode, error)) *
 
 			output, err = mode()
 			if err != nil {
-				return FlagErrorFunc(c, err)
+				return FlagErrorFunc(command, err)
 			}
 		}
 
-		return writeVersion(p.Stdout, p.Version, output.Format)
+		return writeVersion(process.Stdout, process.Version, output.Format)
 	}
 
 	return cmd

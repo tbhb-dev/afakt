@@ -88,17 +88,17 @@ func NewCmdStart(use, name string, handle Handler) *cobra.Command {
 }
 
 // Configured returns a handler that reads the configuration and runs the
-// service in the process p.
-func Configured(port uint16, p cli.Process, run Runner) Handler {
+// service in process.
+func Configured(port uint16, process cli.Process, run Runner) Handler {
 	return func(cmd *cobra.Command, options map[string]string) error {
-		cfg, err := config.LoadFlags(options, p.LookupEnv, port, p.Stderr)
+		cfg, err := config.LoadFlags(options, process.LookupEnv, port, process.Stderr)
 		if err != nil {
 			return cmd.FlagErrorFunc()(cmd, err)
 		}
 
-		cfg.Version = p.Version
+		cfg.Version = process.Version
 
-		return run(cmd.Context(), slog.New(slog.NewJSONHandler(p.Stderr, nil)), cfg)
+		return run(cmd.Context(), slog.New(slog.NewJSONHandler(process.Stderr, nil)), cfg)
 	}
 }
 
@@ -152,13 +152,13 @@ func RefuseCompletion(cmd *cobra.Command, args []string) error {
 
 // Main runs the program afakt-NAME, which is one service and has no commands. It
 // returns the process status.
-func Main(ctx context.Context, name string, p cli.Process, handle Handler) int {
+func Main(ctx context.Context, name string, process cli.Process, handle Handler) int {
 	cmd := NewCmdStart("afakt-"+name, name, handle)
 	start := cmd.RunE
 	showVersion := cmd.Flags().Bool("version", false, "Print the version")
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		if *showVersion {
-			_, err := fmt.Fprintln(cmd.OutOrStdout(), p.Version)
+			_, err := fmt.Fprintln(cmd.OutOrStdout(), process.Version)
 
 			return errors.Join(err)
 		}
@@ -166,17 +166,17 @@ func Main(ctx context.Context, name string, p cli.Process, handle Handler) int {
 		return start(cmd, args)
 	}
 	cmd.SilenceErrors, cmd.SilenceUsage = true, true
-	cmd.SetOut(p.Stdout)
-	cmd.SetErr(p.Stderr)
+	cmd.SetOut(process.Stdout)
+	cmd.SetErr(process.Stderr)
 	cmd.SetFlagErrorFunc(cli.FlagErrorFunc)
-	cmd.SetArgs(append([]string{}, p.Args...))
+	cmd.SetArgs(append([]string{}, process.Args...))
 
-	err := RefuseCompletion(cmd, p.Args)
+	err := RefuseCompletion(cmd, process.Args)
 	if err == nil {
 		err = cmd.ExecuteContext(ctx)
 	}
 
 	var mode cli.OutputMode
 
-	return cli.Exit(Redact(err), p.Stderr, mode)
+	return cli.Exit(Redact(err), process.Stderr, mode)
 }
