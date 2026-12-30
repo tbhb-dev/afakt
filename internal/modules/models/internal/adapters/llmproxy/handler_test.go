@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"testing"
+	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/models/internal/adapters/llmproxy"
 	"go.tbhb.dev/afakt/internal/platform/egress"
@@ -120,6 +121,32 @@ func TestExtraHostEnds(t *testing.T) {
 	case <-returned:
 	default:
 		t.Error("the proxy ended before the handler returned")
+	}
+}
+
+// A handler that takes the connection over keeps it until it returns.
+func TestExtraHostTakenOver(t *testing.T) {
+	t.Parallel()
+
+	release := make(chan struct{})
+
+	client, _ := startExtra(t, func(writer http.ResponseWriter, _ *http.Request) {
+		conn, _, err := http.NewResponseController(writer).Hijack()
+		if err != nil {
+			return
+		}
+
+		<-release
+
+		_, _ = io.WriteString(conn, "HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\nmine")
+	})
+
+	client.send("GET / HTTP/1.1\r\nHost: " + extraName + "\r\n\r\n")
+	// The server is done with the connection at once, and the handler isn't.
+	time.AfterFunc(100*time.Millisecond, func() { close(release) })
+
+	if got := client.receive(t); got != "200  false mine<nil>" {
+		t.Errorf("got %q", got)
 	}
 }
 
