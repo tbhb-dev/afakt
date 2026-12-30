@@ -19,7 +19,7 @@ import (
 
 const (
 	// onTrial is set for a program that tryProgram runs.
-	onTrial = "AFAKTUP_TRIAL"
+	onTrial = "AFAKTUP_NEXT_TRIAL"
 
 	trialLimit       = time.Minute
 	pipeDelay        = time.Second // For output that a process outside the group keeps open.

@@ -72,7 +72,9 @@ func must(t *testing.T, errs ...error) {
 
 const afakt = "afakt"
 
-func command(home, name string) string { return filepath.Join(home, ".local", "bin", name) }
+func command(home, name string) string {
+	return filepath.Join(home, "afaktup-next", "bin", name)
+}
 
 func setHome(t *testing.T, home string) {
 	t.Helper()

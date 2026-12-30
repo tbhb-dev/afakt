@@ -29,7 +29,9 @@ type world struct {
 
 	site       *afaktdistribtest.Site
 	standin    string // The program that plays afaktup.
-	home, root string // The user's home folder, and afaktup's own.
+	home, root string // The user's home folder, and afaktup-next's own.
+	bin        string // afaktup-next's command links folder.
+	present    hostprograms.Folders
 	folder     string // What the stand-in reads, and where it counts its starts.
 	env        []string
 }
@@ -47,6 +49,8 @@ func newWorld(t *testing.T) *world {
 	folders, foldersErr := hostprograms.New().Folders(func(name string) (string, bool) {
 		return env[name], env[name] != ""
 	})
+	nextRoot := filepath.Join(filepath.Dir(folders.Root), filepath.Base(folders.Root)+"-next")
+	nextBin := filepath.Join(nextRoot, "bin")
 
 	err = errors.Join(err, foldersErr, os.Mkdir(filepath.Join(folder, "starts"), 0o700),
 		os.WriteFile(filepath.Join(folder, "root.json"), site.Root, 0o600),
@@ -56,8 +60,8 @@ func newWorld(t *testing.T) *world {
 	}
 
 	here := &world{
-		T: t, site: site, standin: string(standin), home: home, root: folders.Root,
-		folder: folder, env: os.Environ(),
+		T: t, site: site, standin: string(standin), home: home, root: nextRoot, bin: nextBin,
+		present: folders, folder: folder, env: os.Environ(),
 	}
 	for name, value := range env {
 		here.env = append(here.env, name+"="+value)
@@ -66,9 +70,14 @@ func newWorld(t *testing.T) *world {
 	return here
 }
 
+const (
+	afaktName   = "afakt"
+	updaterName = "updater"
+)
+
 // programs are the shell scripts of each bundle, beside the stand-in as afaktup.
 func programs() []string {
-	return []string{"afakt", "afakt-server", "afakt-worker", "afakt-workload"}
+	return []string{afaktName, "afakt-server", "afakt-worker", "afakt-workload"}
 }
 
 // firstStarts are what a first install starts: itself, each script, and the new
@@ -268,7 +277,7 @@ func (w *world) endWait() {
 func (w *world) links(current, updater string) {
 	w.Helper()
 
-	for link, want := range map[string]string{"current": current, "updater": updater} {
+	for link, want := range map[string]string{"current": current, updaterName: updater} {
 		if got := w.linked(link); got != want {
 			w.Errorf("%s leads to %q, want %q", link, got, want)
 		}

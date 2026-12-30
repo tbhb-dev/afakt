@@ -126,7 +126,7 @@ func buildUpdater(
 	notice app.Notices,
 	limit func(context.Context) (context.Context, context.CancelFunc),
 ) (app.Updater, error) {
-	driver := programs.New()
+	driver := installation.NextDriver(programs.New())
 
 	folders, err := driver.Folders(environment)
 	if err != nil {

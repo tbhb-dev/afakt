@@ -12,8 +12,8 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/service"
 )
 
-// updaterJob is what a person calls the job.
-const updaterJob = "updater"
+// updaterJob is the service manager job name for afaktup-next.
+const updaterJob = "updater-next"
 
 // Schedule lets the system run the installed afaktup without anybody there.
 type Schedule struct {

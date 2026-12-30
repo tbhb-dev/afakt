@@ -66,6 +66,10 @@ func play(role string) {
 func TestTryProgram(t *testing.T) {
 	t.Parallel()
 
+	if onTrial != "AFAKTUP_NEXT_TRIAL" {
+		t.Fatalf("onTrial = %q, want AFAKTUP_NEXT_TRIAL", onTrial)
+	}
+
 	self, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
