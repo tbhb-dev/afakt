@@ -232,8 +232,7 @@ func TestModelRequests(t *testing.T) {
 
 	waitGone(t, link, values, 1)
 	close(values.end)
-
-	<-stopped //nolint:errcheck // TestStopWaitsForSave checks it.
+	requireOK(t, <-stopped)
 
 	// The next server finds the socket file as a killed one leaves it.
 	requireOK(t, os.Rename(kept, link))

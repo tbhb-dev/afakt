@@ -58,6 +58,7 @@ go_library(
         "//internal/app/secrets",
         "//internal/app/workload/content",
         "//internal/domain/history",
+        "//internal/domain/integration",
         "//internal/domain/llmprofile",
         "//internal/domain/ownership",
         "//internal/domain/project",
