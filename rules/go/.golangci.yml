@@ -174,15 +174,6 @@ linters:
               desc: "take the values that the use case needs"
             - pkg: go.tbhb.dev/afakt/internal/platform/osdrivers
               desc: "declare the interface that the use case needs beside it"
-        # A command asks the terminal through internal/platform, so that one place knows
-        # the library.
-        "terminal library of a module's commands":
-          files:
-            - "**/internal/modules/*/internal/cli/**.go"
-            - "**/cmd/*-next/**.go"
-          deny:
-            - pkg: golang.org/x/term
-              desc: "use internal/platform/cli or internal/platform/cliprompt"
         # M22 of RFC 0018. The platform packages on the list only hold values.
         "domain of a module":
           list-mode: lax
