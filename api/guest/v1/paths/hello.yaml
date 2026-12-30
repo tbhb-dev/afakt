@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+post:
+  operationId: "hello"
+  summary: "The host's first call on a connection."
+  responses:
+    "200":
+      description: "The guest is there."
+      content:
+        "application/json":
+          schema:
+            $ref: "../schemas/Hello.yaml"
+    default:
+      description: "The call failed."
+      content:
+        "application/json":
+          schema:
+            $ref: "../schemas/Error.yaml"

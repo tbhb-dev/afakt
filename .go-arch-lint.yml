@@ -13,9 +13,17 @@ allow:
 exclude:
   - internal/modules
   - internal/platform
+  - internal/httpapi
+  - internal/httpapi/guest
+  - test/integration/api
+  - test/integration/signin
   - cmd/af-next
+  - cmd/afakt-guest-next
+  - cmd/afakt-guest-init-next
   - cmd/afakt-watchdog-next
   - test/e2e/afakt-watchdog-next
+  - cmd/afakt-server-next
+  - internal/httpapi/system
 
 components:
   cmd_af: {in: cmd/af}
@@ -300,12 +308,7 @@ components:
   guest_hosttest: {in: internal/guest/hostconn/hosttest}  # the guest's end against the host's
   # RFC 0018's API, for every group
   sdk: {in: [sdk/go, sdk/go/*]}
-  httpapi: {in: internal/httpapi/*}
-  # The shared packages that the handlers of internal/httpapi import
-  plat_health: {in: internal/platform/health}
-  plat_problemdetails: {in: internal/platform/problemdetails}
-  plat_webroutes: {in: internal/platform/webroutes}
-  api_integration: {in: test/integration/api}
+  guestclient: {in: internal/guestclient}
   # composition roots
   boot_agent: {in: internal/bootstrap/agent}
   boot_kb: {in: internal/bootstrap/kb}
@@ -774,10 +777,8 @@ deps:
   cmd_launch: {mayDependOn: [guest_launch]}
   apigen_command: {mayDependOn: [apigen, apigen_command], canUse: [gotools]}
   sdk: {mayDependOn: [sdk], canUse: [oapi_runtime]}
-  httpapi:
-    mayDependOn: [httpapi, sdk, plat_health, plat_problemdetails, plat_webroutes]
-    canUse: [oapi_runtime]
-  api_integration: {mayDependOn: [sdk, httpapi, api_secrets_data]}
+  # RFC 0018: the guest's HTTP API.
+  guestclient: {mayDependOn: [guestclient], canUse: [oapi_runtime, rapid]}
   cmd_apigen: {mayDependOn: [apigen_command]}
   faultgen: {mayDependOn: [faultgen], canUse: [yaml]}
   cmd_faultgen: {mayDependOn: [faultgen]}

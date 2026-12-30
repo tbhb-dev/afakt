@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: "object"
+description: "What a whole transfer carried, and what isn't in it. A transfer without it isn't whole."
+additionalProperties: false
+required:
+  - "bytes"
+  - "sha256"
+  - "nested_repositories"
+  - "ignored_new_files"
+properties:
+  bytes:
+    type: "integer"
+    description: "The number of bytes that the guest sent."
+    minimum: 0
+    maximum: 9007199254740991
+  sha256:
+    $ref: "./Checksum.yaml"
+  nested_repositories:
+    type: "array"
+    description: "The folders of the repositories in the workspace that the commit doesn't have, below the workspace."
+    maxItems: 256
+    items:
+      type: "string"
+      maxLength: 4096
+  ignored_new_files:
+    type: "integer"
+    description: "The number of new files that a .gitignore excludes."
+    minimum: 0
+    maximum: 9007199254740991
