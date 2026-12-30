@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+post:
+  operationId: "diff"
+  summary: "Streams a patch of the workspace. It's whole only if the call ends well and matches its transfer status."
+  requestBody:
+    required: true
+    content:
+      "application/json":
+        schema:
+          $ref: "../schemas/Diff.yaml"
+  responses:
+    "200":
+      description: "The patch."
+      content:
+        "application/octet-stream":
+          schema:
+            type: "string"
+            format: "binary"
+    default:
+      description: "The call failed."
+      content:
+        "application/json":
+          schema:
+            $ref: "../schemas/Error.yaml"

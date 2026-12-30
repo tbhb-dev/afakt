@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+post:
+  operationId: "endTaskInput"
+  summary: "Ends a task's input."
+  parameters:
+    - name: "id"
+      in: "path"
+      required: true
+      schema:
+        $ref: "../schemas/TaskId.yaml"
+  responses:
+    "204":
+      description: "Done."
+    default:
+      description: "The call failed."
+      content:
+        "application/json":
+          schema:
+            $ref: "../schemas/Error.yaml"

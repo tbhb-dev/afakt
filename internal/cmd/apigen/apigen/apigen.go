@@ -20,8 +20,8 @@ const (
 	fileMode = 0o600 // The mode of a file that save makes.
 )
 
-// Main writes the published schema and the OpenAPI document of one folder, or formats one Go file in place. It
-// returns the exit status.
+// Main writes the published schema and the OpenAPI document of one folder, bundles a folder with an index.yaml, or
+// formats one Go file in place. It returns the exit status.
 func Main(args []string, stderr io.Writer) int {
 	flags := flag.NewFlagSet("apigen", flag.ContinueOnError)
 	flags.SetOutput(stderr)
@@ -30,6 +30,7 @@ func Main(args []string, stderr io.Writer) int {
 	folder := flags.String("folder", "", "the folder in it, such as guest/v1")
 	schema := flags.String("schema", "", "the file for the published schema")
 	openapi := flags.String("openapi", "", "the file for the OpenAPI document")
+	bundle := flags.String("bundle", "", "the file for the bundle of a folder with an index.yaml")
 	source := flags.String("format", "", "a Go file to format in place, in place of the other work")
 
 	err := flags.Parse(args)
@@ -37,9 +38,12 @@ func Main(args []string, stderr io.Writer) int {
 		return usage
 	}
 
-	if *source != "" {
+	switch {
+	case *source != "":
 		err = gofmt(*source)
-	} else {
+	case *bundle != "":
+		err = join(*api, *folder, *bundle)
+	default:
 		err = write(*api, *folder, *schema, *openapi)
 	}
 
@@ -64,6 +68,15 @@ func write(api, folder, schema, openapi string) error {
 	}
 
 	return save(openapi, components)
+}
+
+func join(api, folder, bundle string) error {
+	document, err := apigen.Bundle(os.DirFS(api), folder)
+	if err != nil {
+		return fmt.Errorf("bundle %s: %w", folder, err)
+	}
+
+	return save(bundle, document)
 }
 
 // gofmt formats a file as the gofmt command does.

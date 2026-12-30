@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+get:
+  operationId: "taskOutput"
+  summary: "Streams a task's output, and then its exit. Ending the call detaches, and leaves the task alone."
+  parameters:
+    - name: "id"
+      in: "path"
+      required: true
+      schema:
+        $ref: "../schemas/TaskId.yaml"
+    - name: "offset"
+      in: "query"
+      required: false
+      schema:
+        type: "integer"
+        format: "int64"
+        minimum: 0
+        maximum: 9007199254740991
+  responses:
+    "200":
+      description: "One TaskEvent on each line."
+      content:
+        "application/x-ndjson":
+          schema:
+            $ref: "../schemas/TaskEvent.yaml"
+    default:
+      description: "The call failed."
+      content:
+        "application/json":
+          schema:
+            $ref: "../schemas/Error.yaml"

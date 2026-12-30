@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: "object"
+description: >-
+  A signal for a container or a command. A command gets it with the programs that it started, unless they left its
+  process group, and WINCH goes to its first process alone. A container's first process gets it alone, but INT goes to
+  its whole process group. Once the first process has ended, nothing gets the signal.
+additionalProperties: false
+required:
+  - "signal"
+properties:
+  signal:
+    $ref: "./SignalName.yaml"

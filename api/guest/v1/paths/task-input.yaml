@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+post:
+  operationId: "taskInput"
+  summary: >-
+    Writes the request's body to a task's input as it arrives. The end of the body doesn't end the input. The guest
+    ends the call when the task ends.
+  parameters:
+    - name: "id"
+      in: "path"
+      required: true
+      schema:
+        $ref: "../schemas/TaskId.yaml"
+  requestBody:
+    required: true
+    content:
+      "application/octet-stream":
+        schema:
+          type: "string"
+          format: "binary"
+  responses:
+    "200":
+      description: "Done."
+    default:
+      description: "The call failed."
+      content:
+        "application/json":
+          schema:
+            $ref: "../schemas/Error.yaml"

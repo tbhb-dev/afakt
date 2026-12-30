@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: "string"
+description: >-
+  The file rules. none is no rules at all. launch is the narrow list of paths. wide is each top-level folder but
+  /.afakt, /dev, /proc and /sys. With rules, the ports are those of the list common.
+enum:
+  - "none"
+  - "launch"
+  - "wide"

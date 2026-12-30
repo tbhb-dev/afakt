@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: "object"
+description: "The limits on a container's tasks: main is the main process, and exec is each command."
+additionalProperties: false
+required:
+  - "exec"
+properties:
+  main:
+    $ref: "./TaskSecurity.yaml"
+  exec:
+    $ref: "./TaskSecurity.yaml"

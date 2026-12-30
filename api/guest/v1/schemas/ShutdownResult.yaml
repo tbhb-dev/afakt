@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: "object"
+description: "Sent after the save and before the power goes off. A failed save is an error."
+additionalProperties: false
+required:
+  - "saved"
+properties:
+  saved:
+    type: "array"
+    description: "The disks that are saved, and that nothing can write to anymore."
+    maxItems: 3
+    items:
+      $ref: "./SavedDisk.yaml"
+    uniqueItems: true

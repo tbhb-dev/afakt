@@ -1,0 +1,52 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+post:
+  operationId: "checkout"
+  summary: >-
+    Checks a commit of a Git bundle out in the empty workspace of a created container, before its start. The body is
+    the bundle.
+  parameters:
+    - name: "id"
+      in: "query"
+      required: true
+      schema:
+        $ref: "../schemas/TaskId.yaml"
+    - name: "format"
+      in: "query"
+      required: true
+      schema:
+        $ref: "../schemas/ObjectFormat.yaml"
+    - name: "commit"
+      in: "query"
+      required: true
+      schema:
+        $ref: "../schemas/ObjectId.yaml"
+    - name: "size"
+      in: "query"
+      required: true
+      schema:
+        type: "integer"
+        format: "int64"
+        minimum: 1
+        maximum: 536870912
+  requestBody:
+    required: true
+    content:
+      "application/octet-stream":
+        schema:
+          type: "string"
+          format: "binary"
+  responses:
+    "200":
+      description: "The checkout has ended."
+      content:
+        "application/json":
+          schema:
+            $ref: "../schemas/CheckoutResult.yaml"
+    default:
+      description: "The call failed."
+      content:
+        "application/json":
+          schema:
+            $ref: "../schemas/Error.yaml"

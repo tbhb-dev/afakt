@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: "object"
+description: >-
+  One line of a task's output. A stream that ends without an exit event has lost output, and says nothing about the
+  exit code.
+additionalProperties: false
+required:
+  - "type"
+properties:
+  type:
+    $ref: "./TaskEventType.yaml"
+  data:
+    type: "string"
+    description: "For stdout and stderr: at most 32 KiB of output, in base64."
+    maxLength: 43692
+    pattern: "^[A-Za-z0-9+/]*={0,2}$"
+  missed_bytes:
+    type: "integer"
+    description: "For truncated: how much output from the asked position is gone."
+    minimum: 1
+    maximum: 9007199254740991
+  code:
+    type: "integer"
+    description: "For exit: the exit code. After a signal, 128 plus its number."
+    minimum: 0
+    maximum: 255
+  lost:
+    type: "boolean"
+    description: "For exit: nobody knows how the task ended, and there's no code."

@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: "string"
+description: "A signal's name, without SIG."
+enum:
+  - "HUP"
+  - "INT"
+  - "KILL"
+  - "TERM"
+  - "WINCH"

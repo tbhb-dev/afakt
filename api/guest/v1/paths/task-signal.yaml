@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+post:
+  operationId: "signalTask"
+  summary: "Sends a signal to a command."
+  parameters:
+    - name: "id"
+      in: "path"
+      required: true
+      schema:
+        $ref: "../schemas/TaskId.yaml"
+  requestBody:
+    required: true
+    content:
+      "application/json":
+        schema:
+          $ref: "../schemas/Signal.yaml"
+  responses:
+    "204":
+      description: "Done."
+    default:
+      description: "The call failed."
+      content:
+        "application/json":
+          schema:
+            $ref: "../schemas/Error.yaml"

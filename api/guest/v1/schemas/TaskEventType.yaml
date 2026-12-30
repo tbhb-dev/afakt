@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: "string"
+description: >-
+  stdout and stderr are output, truncated says that old output is gone, and exit is the last event of a task.
+enum:
+  - "stdout"
+  - "stderr"
+  - "truncated"
+  - "exit"

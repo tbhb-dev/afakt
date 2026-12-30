@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: "object"
+description: "What to run."
+additionalProperties: false
+required:
+  - "args"
+properties:
+  args:
+    type: "array"
+    description: "The program and its arguments."
+    maxItems: 4096
+    items:
+      type: "string"
+      maxLength: 65536
+    minItems: 1
+  env:
+    type: "array"
+    description: "More variables, which override the container's."
+    maxItems: 256
+    items:
+      $ref: "./EnvVar.yaml"
+  dir:
+    $ref: "./Path.yaml"

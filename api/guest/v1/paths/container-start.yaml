@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+post:
+  operationId: "startContainer"
+  summary: "Starts a created container."
+  parameters:
+    - name: "name"
+      in: "path"
+      required: true
+      schema:
+        $ref: "../schemas/ContainerName.yaml"
+  requestBody:
+    required: true
+    content:
+      "application/json":
+        schema:
+          $ref: "../schemas/ContainerStart.yaml"
+  responses:
+    "200":
+      description: "The container runs."
+      content:
+        "application/json":
+          schema:
+            $ref: "../schemas/Started.yaml"
+    default:
+      description: "The call failed."
+      content:
+        "application/json":
+          schema:
+            $ref: "../schemas/Error.yaml"

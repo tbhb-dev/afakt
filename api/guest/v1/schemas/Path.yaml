@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: "string"
+description: "An absolute path in the container."
+maxLength: 4096
+pattern: "^/"

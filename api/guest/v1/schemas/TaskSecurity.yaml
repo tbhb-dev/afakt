@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: "object"
+description: "The limits on one kind of task."
+additionalProperties: false
+required:
+  - "landlock"
+properties:
+  landlock:
+    $ref: "./LandlockRules.yaml"

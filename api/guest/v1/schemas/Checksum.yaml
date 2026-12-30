@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: "string"
+description: "A SHA-256 in hexadecimal digits."
+maxLength: 64
+pattern: "^[0-9a-f]{64}$"

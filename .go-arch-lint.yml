@@ -300,6 +300,10 @@ components:
   boot_workload: {in: internal/bootstrap/workload}
   boot_watchdog: {in: internal/bootstrap/watchdog}
 
+  # RFC 0018: the guest's HTTP API.
+  guestclient: {in: internal/guestclient}
+  httpapi_guest: {in: internal/httpapi/guest}
+
 
 vendors:
   cgo: {in: C}
@@ -355,8 +359,13 @@ vendors:
   semver: {in: golang.org/x/mod/semver}
   failsafe: {in: [github.com/failsafe-go/failsafe-go, github.com/failsafe-go/failsafe-go/**]}
   rapid: {in: pgregory.net/rapid}
+  oapi_runtime: {in: github.com/oapi-codegen/runtime}
 
 deps:
+  # RFC 0018: the guest's HTTP API.
+  guestclient: {mayDependOn: [guestclient], canUse: [oapi_runtime]}
+  httpapi_guest: {mayDependOn: [httpapi_guest]}
+
   cmd_af: {mayDependOn: [af]}
   cmd_release_list: {mayDependOn: [release_list]}
   release_list:

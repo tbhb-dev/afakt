@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: "object"
+description: "Why a call failed. A host acts on the status and the reason, never on the message."
+additionalProperties: false
+required:
+  - "reason"
+  - "message"
+properties:
+  reason:
+    type: "string"
+    description: "A stable name for the cause."
+    maxLength: 64
+    pattern: "^[a-z][a-z0-9_]*$"
+  message:
+    type: "string"
+    description: "Text for people."
+    maxLength: 2048

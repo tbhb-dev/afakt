@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: "object"
+description: "The guest's agent answers."
+additionalProperties: false
+required:
+  - "uptime_ms"
+properties:
+  uptime_ms:
+    type: "integer"
+    description: "The time since the guest booted."
+    minimum: 0
+    maximum: 9007199254740991
+  containerd_ready:
+    type: "boolean"
+    description: "containerd answers."

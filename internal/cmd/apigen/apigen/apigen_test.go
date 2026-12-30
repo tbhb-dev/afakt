@@ -44,3 +44,14 @@ func TestFails(t *testing.T) {
 		}
 	}
 }
+
+func TestBundles(t *testing.T) {
+	t.Parallel()
+
+	out := filepath.Join(t.TempDir(), "openapi.yaml")
+	status := apigen.Main([]string{"-api", t.TempDir(), "-folder", "guest/v1", "-bundle", out}, io.Discard)
+
+	if _, err := os.Stat(out); status != 1 || err == nil {
+		t.Errorf("want status 1 and no file for a folder without files, got %d and %v", status, err)
+	}
+}
