@@ -52,8 +52,9 @@ bazel() {
     //images/vm-base:build.sh //internal/guest/hostconn:session.go ;;
   *//images/base-ubuntu:af_arm64_v8_test*) printf '%s\n' //cmd/af:main.go //images/af:version_test.sh ;;
   *hostile_test*)
-    printf '%s\n' //internal/driver/linux/vmsandbox:launcher.go \
-      //internal/modules/workloads/internal/osdrivers/linux/vmsandbox:launcher.go
+    echo //internal/driver/linux/vmsandbox:launcher.go
+    [[ $* != *osdrivers/linux/vmsandbox/hostile:hostile_test* ]] ||
+      echo //internal/modules/workloads/internal/osdrivers/linux/vmsandbox:launcher.go
     ;;
   *boottest_test*)
     printf '%s\n' //internal/driver/linux/vmsandbox:launcher.go \
