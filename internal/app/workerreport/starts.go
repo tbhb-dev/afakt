@@ -201,22 +201,33 @@ func (r Reporter) heed(ctx context.Context, log *slog.Logger, stops []worker.Sto
 		r.taken.stop(worker.Offer{StartID: stop.StartID, Reservation: stop.Reservation})
 
 		for _, start := range found.Starts {
-			switch {
-			case start.StartID != stop.StartID || start.Answer != "" || start.Cause != nil:
-			case stop.Unknown && !start.Waits(): // Nothing destroys what runs.
-			case start.Reservation != stop.Reservation:
-				log.WarnContext(ctx, "a stop names another reservation, so it stops nothing",
-					"start", stop.StartID, "stop_reservation", stop.Reservation,
-					"reservation", start.Reservation)
-			default:
-				failed = errors.Join(failed, r.Folders.Cause(ctx, start, worker.Cause{
-					Reason: worker.StoppedReason, At: time.Now(), Grace: stop.Grace,
-				}))
+			if start.StartID == stop.StartID {
+				failed = errors.Join(failed, r.heedOne(ctx, log, start, stop))
 			}
 		}
 	}
 
 	return failed
+}
+
+// heedOne stores the reason of a stop that names the start of a folder.
+func (r Reporter) heedOne(
+	ctx context.Context, log *slog.Logger, start worker.Folder, stop worker.Stop,
+) error {
+	switch {
+	case start.Answer != "" || start.Cause != nil:
+	case stop.Unknown && !start.Waits(): // Nothing destroys what runs.
+	case start.Reservation != stop.Reservation:
+		log.WarnContext(ctx, "a stop names another reservation, so it stops nothing",
+			"start", stop.StartID, "stop_reservation", stop.Reservation,
+			"reservation", start.Reservation)
+	default:
+		return r.Folders.Cause(ctx, start, worker.Cause{
+			Reason: worker.StoppedReason, At: time.Now(), Grace: stop.Grace,
+		})
+	}
+
+	return nil
 }
 
 // limit stores that a start's deadline or time to live is over, from the times
