@@ -22,8 +22,8 @@ x-afakt-paths:
 x-afakt-relations:
   describes:
     - ../../../../../../systems/supervisor.yaml
-    - ../../../../../../requirements/command-line-tool/workload-commands/create-command/linux-kvm-access.yaml
-    - ../../../../../../requirements/command-line-tool/workload-commands/unsupported-computer.yaml
+    - ../../../../../../requirements/worker/linux-kvm-access.yaml
+    - ../../../../../../requirements/worker/unsupported-computer.yaml
     - ../../../../../../requirements/standard-folders.yaml
     - ../../../../../../requirements/supervisor/confined-machine-process.yaml
     - ../../../../../../requirements/supervisor/confined-reader.yaml
@@ -59,11 +59,11 @@ This page covers what's special about Linux. [Supervision](supervision.md) expla
 
 | Process | Program | Started by |
 | --- | --- | --- |
-| Supervisor | `afakt-workload` | systemd, when the worker or `afakt` asks |
+| Supervisor | `afakt-workload` | systemd, when the worker asks |
 | Proxy | `afakt-workload-proxy` | Supervisor |
 | Hypervisor process | `cloud-hypervisor`, version 55.0 | Supervisor, through `bubblewrap` |
 
-Local workloads need the pinned static `cloud-hypervisor` executable beside `afakt-workload`. A new version goes through the tests first. Its options and seccomp filters may have changed. The project fixes each version for 14 to 22 weeks only, so afakt has to move to a newer one about every three to five months.
+Workers need the pinned static `cloud-hypervisor` executable beside `afakt-workload`. A new version goes through the tests first. Its options and seccomp filters may have changed. The project fixes each version for 14 to 22 weeks only, so afakt has to move to a newer one about every three to five months.
 
 Its driver, `cloud-hypervisor`, fits the [interface that all three systems share](supervision.md#virtual-machine-drivers). If it can't run, the start fails with `vmm-unavailable` and a list of what's missing. There's no fallback to another hypervisor.
 
@@ -80,8 +80,6 @@ Each supervisor gets a transient service from the [user's systemd manager](https
 | `TasksMax=512` (proposed) | The supervisor gets what the other two leave |
 
 **The unit has no file system options.** With `PrivateTmp` or `ProtectSystem`, systemd starts the program under an AppArmor label that makes `bubblewrap` fail. The worker's own service can have these options, because a new unit doesn't take them over.
-
-With `--local`, `afakt` starts the supervisor directly so that it has the same groups as the shell. A transient scope comes later.
 
 ### Cgroups
 
@@ -238,8 +236,8 @@ The guest always connects to the host. The hypervisor turns a connection to vsoc
 
 | Folder | Contents |
 | --- | --- |
-| `$XDG_DATA_HOME/afakt/workloads/` | Disk templates for local workloads |
-| `$XDG_DATA_HOME/afakt/local/` | Disks and state of each local workload |
+| `$XDG_DATA_HOME/afakt/workloads/` | Disk templates for workloads |
+| `$XDG_DATA_HOME/afakt/local/` | Disks and state of each workload |
 | `$XDG_STATE_HOME/afakt/` | Logs |
 | `$XDG_CACHE_HOME/afakt/` | Downloaded images and kernels |
 | `$XDG_CONFIG_HOME/afakt/` | Configuration |
@@ -280,7 +278,7 @@ Each is the worst of 20 tries. The kernel does the freeze alone, so it also work
 | x86_64 and Linux 7.0 or later | Version 8 of Landlock | Owner of the host |
 | The distribution's `bubblewrap` package. On Ubuntu, 26.04 or later | The path `/usr/bin/bwrap` and its active AppArmor profile. Ubuntu 26.04 also has [Linux 7.0](https://packages.ubuntu.com/resolute/linux-image-generic). In Ubuntu 24.04, that profile is [an extra that isn't active](https://packages.ubuntu.com/noble-updates/all/apparmor-profiles/filelist) | An administrator, once |
 | `/dev/kvm` open to the user's systemd manager | A service gets its groups from the manager and not from the shell | An administrator, once |
-| [Lingering](https://www.freedesktop.org/software/systemd/man/latest/loginctl.html) for the worker's user | The manager then runs without a login. `--local` doesn't need it | An administrator, once |
+| [Lingering](https://www.freedesktop.org/software/systemd/man/latest/loginctl.html) for the worker's user | The manager then runs without a login | An administrator, once |
 
 An administrator sets up a worker with Ubuntu 26.04 or later like this:
 
@@ -305,9 +303,7 @@ sudo loginctl enable-linger USER
 | 5 | A cgroup takes a memory limit without swap, freezes, and dies. The check makes one of its own and removes it, so that no virtual machine starts in a killed one | The step that failed |
 | 6 | `cloud-hypervisor` has the pinned digest | `wrong version` |
 
-If one fails, the worker tells the server that this host can't run virtual machines, and why. There's no weaker level. The check doesn't boot a guest. CI does that for each version of the kernel and the hypervisor. The check runs when the worker starts, and after each start that fails before the guest connects. `afakt doctor` prints the same report.
-
-With `--local`, `afakt` runs these checks in its own scope. Checks 1 and 5 are then only warnings, because a workload can run without a user manager, but without limits.
+If one fails, the worker tells the server that this host can't run virtual machines, and why. There's no weaker level. The check doesn't boot a guest. CI does that for each version of the kernel and the hypervisor. It runs when the worker starts, and after each start that fails before the guest connects. `afakt doctor` prints the same report.
 
 ## When something fails
 
@@ -315,13 +311,10 @@ With `--local`, `afakt` runs these checks in its own scope. Checks 1 and 5 are t
 
 | Failure | Result |
 | --- | --- |
-| Check 2, 3, 4, or 6 fails | No virtual machine starts. There's no weaker mode |
-| Check 1 or 5 fails | The same for a worker. With `--local`, see the last row |
+| Any of checks 1 to 6 fails | The worker reports what's missing and doesn't start a virtual machine. There's no weaker mode |
 | The hypervisor process goes over its memory limit | The kernel kills it. The supervisor reads `oom_kill` in `memory.events` before it removes the cgroup. Exit status 137 alone says only that something sent `SIGKILL` |
 | The proxy makes a call outside its list | The kernel kills it, and the supervisor destroys the virtual machine |
-| The supervisor crashes, with a worker | The hypervisor process gets its signal. The worker stops the unit, which removes the rest |
-| The supervisor crashes, with `--local` | The hypervisor process gets its signal. The proxy ends when its pipe closes, and gets a signal as well (proposed). systemd removes the empty scope, and the folder stays until a `delete` (proposed) |
-| The user has no systemd manager | With `--local`, the workload runs. To destroy the virtual machine, the supervisor kills `bubblewrap`, and the kernel ends everything in its process namespace. A pause goes through the hypervisor's API. If that fails, the supervisor destroys the virtual machine (proposed) |
+| The supervisor crashes | The hypervisor process gets its signal. The worker stops the unit, which removes the rest |
 
 ## What it doesn't stop
 
@@ -358,7 +351,7 @@ A prototype passed these on one host, from a systemd service. The first, third, 
 
 ## In the first iteration
 
-The first iteration is `--local`. Linux follows macOS there. On the main branch, [the driver](https://github.com/tbhb-dev/afakt/tree/4bdc63317f12c9eb92ae1d9ac41c3feac8862c0a/internal/adapter/outbound/cloudhypervisor) starts a virtual machine in the launcher's sandbox and destroys it. Before a start, it checks the hypervisor, the launcher, `bubblewrap`, user namespaces, Landlock, and `/dev/kvm`, and names the first that's missing. On Linux amd64, local workload commands use this driver. Its boot test starts the pinned `amd64` guest through it, with the pinned `cloud-hypervisor`. The guest [signs in](vm-control-api.md#in-the-first-iteration) with the certificates of its boot, as on a Mac. Further boots cover a guest with another boot's certificate, a closed session, a destroyed virtual machine, and the death of the process that started it. CI runs that test on `amd64` on `main`, and on a change that affects it.
+On `main`, the first iteration is `--local`. Linux follows macOS there. On the main branch, [the driver](https://github.com/tbhb-dev/afakt/tree/4bdc63317f12c9eb92ae1d9ac41c3feac8862c0a/internal/adapter/outbound/cloudhypervisor) starts a virtual machine in the launcher's sandbox and destroys it. Before a start, it checks the hypervisor, the launcher, `bubblewrap`, user namespaces, Landlock, and `/dev/kvm`, and names the first that's missing. On Linux amd64, local workload commands use this driver. Its boot test starts the pinned `amd64` guest through it, with the pinned `cloud-hypervisor`. The guest [signs in](vm-control-api.md#in-the-first-iteration) with the certificates of its boot, as on a Mac. Further boots cover a guest with another boot's certificate, a closed session, a destroyed virtual machine, and the death of the process that started it. CI runs that test on `amd64` on `main`, and on a change that affects it.
 
 The driver links to the initrd that has the guest's key. When the guest has signed in, the test empties that file, so the driver's link is empty too.
 

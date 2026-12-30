@@ -215,7 +215,7 @@ Grants from two add-ons add up. If both want the same path, that's a conflict.
 
 ## In the first iteration
 
-Local workloads have no add-ons, and a spec with `addons` isn't possible yet. The images on `main` don't have a disk with Docker either. They have most of the kernel modules that Docker loads, in the `docker` [pack](vm-images.md#modules). A local workload doesn't load that pack.
+On `main`, local workloads have no add-ons, and a spec with `addons` isn't possible yet. The images on `main` don't have a disk with Docker either. They have most of the kernel modules that Docker loads, in the `docker` [pack](vm-images.md#modules). A local workload doesn't load that pack.
 
 Add-ons come after network access and after s6, which runs their services.
 

@@ -9,6 +9,7 @@ repo_files()
 
 go_library(
     name = "testutil",
+    testonly = True,
     srcs = [
         "doc.go",
         "files.go",

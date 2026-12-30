@@ -15,6 +15,7 @@ go_library(
         "disk.go",
         "doc.go",
         "errors.go",
+        "guest.go",
         "image.go",
         "machine.go",
         "output.go",

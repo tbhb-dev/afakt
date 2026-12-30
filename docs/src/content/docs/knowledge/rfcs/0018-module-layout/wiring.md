@@ -31,7 +31,7 @@ sidebar: {label: Programs and wiring, order: 3}
 | `afaktup`, `afakt-release` | `afaktup` and `afaktrelease` in `afaktdistrib` |
 | `afakt-dev` | `afaktdev/afaktdev` |
 
-`release-list` and `release-root` become one program, `afakt-release`, with four commands: `list publish`, `list renew`, `root create`, and `root renew`. And `apigen`, `faultgen`, `lint-packages`, and `vulnscan` become `afakt-dev`, as `gen-api`, `gen-faults`, `lint-packages`, and `scan-vulns`. The other programs keep their names. When two modules have a package of the same name, `cmd/` imports each under the module's name and the program's, such as `workloadsserver`.
+`release-list` and `release-root` become one program, `afakt-release`, with four commands: `list publish`, `list renew`, `root create`, and `root renew`. And `apigen`, `lint-packages`, and `vulnscan` become `afakt-dev`, as `gen-api`, `lint-packages`, and `scan-vulns`. The other programs keep their names. When two modules have a package of the same name, `cmd/` imports each under the module's name and the program's, such as `workloadsserver`.
 
 ## The files of a `cmd/` package
 
@@ -102,7 +102,7 @@ type Deps struct {
 func New(d Deps) (*Module, error)
 
 func (m *Module) RegisterEvents(bus events.Subscriber, from Sources) error
-func (m *Module) RegisterTemporalServer(w worker.Registry)
+func (m *Module) RegisterTemporal(w worker.Registry)
 func (m *Module) RegisterHealth(h health.Registry)
 func (m *Module) Run(ctx context.Context) error
 
@@ -116,12 +116,11 @@ A method that starts with `Register` hooks running code into the program. Each p
 | `RegisterMCP` | Tools for the Model Context Protocol (MCP) |
 | `RegisterCLI` | The program's [commands](modules.md#commands) |
 | `RegisterEvents` | Subscriptions, in `afakt-server`, which alone connects to NATS |
-| `RegisterTemporalServer` | Workflows and activities that `afakt-server` runs |
-| `RegisterTemporalWorker` | Workflows and activities that `afakt-worker` runs |
+| `RegisterTemporal` | Workflows and activities, which only `afakt-server` runs |
 | `RegisterHealth` | Checks of readiness and, apart from them, of liveness |
 | `RegisterAuditLogger` | The module's [audited actions](#audit), in exchange for the logger that writes them |
 
-A module's activities are in its `internal/activities`, whichever program runs them, and these two methods pick from there. Interfaces declare what an activity needs, and the program's package passes in the adapters. Without that, an activity that only the server runs would link the database into the worker. Activities that more than one module runs are in `internal/platform/activities`. `cmd/` registers those once, because Temporal refuses a name that's already registered.
+A module's activities are in its `internal/activities`. Interfaces declare what an activity needs, and the program's package passes in the adapters. Activities that more than one module runs are in `internal/platform/activities`. `cmd/` registers those once, because Temporal refuses a name that's already registered.
 
 `cmd/` calls them by name. A list of optional interfaces would be shorter to write. It has one large fault. A module whose method name has a mistake drops out of the list, and the compiler says nothing.
 
@@ -140,7 +139,7 @@ err = workloads.RegisterAuditLogger(auditLog.Registry())
 api, err := workloadsapi.New(workloadsapi.Deps{Workloads: workloads.Facade()})
 // ...
 api.RegisterHTTP(mux)
-workloads.RegisterTemporalServer(temporalWorker)
+workloads.RegisterTemporal(temporalWorker)
 
 // after every New
 err = forge.RegisterEvents(bus, forgeserver.Sources{GitHub: github.Reader()})
@@ -260,7 +259,9 @@ What a module declares, rather than does, is an exported value in a public packa
 - Actions for authorization
 - Runtime settings
 
-The build makes afakt's faults from their pages. To split them, each page has to name its module. A fault that more than one module can have, such as a full disk, goes in `internal/platform/faults`. No trial has tried the split.
+Each module defines its faults and alarms in Go, with their text, in its `faults` and `alarms` packages. Those packages have the declarations, so they define what can go wrong and the rules for alarms, not the occurrences. A module declares a `faults.FailureMode` with `faults.NewFailureMode` and an `alarms.Rule` with `alarms.NewRule`. One occurrence is a `faults.Fault` from `faults.New` or an `alarms.Alarm` from `alarms.New`. Each fault and alarm names the system it comes from. A fault that more than one module can have, such as a full disk, goes in `internal/modules/faults`.
+
+A tool writes the definitions out as data, and the docs site builds their pages from that data. Alarm procedures stay as pages.
 
 ### Runtime settings
 

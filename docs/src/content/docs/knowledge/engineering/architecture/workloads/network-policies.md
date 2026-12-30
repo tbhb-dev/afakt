@@ -42,7 +42,7 @@ A connection to the outside passes these checks in order. The first refusal ends
 | 3 | The rules on this page | Operator, agent profile | Supervisor |
 
 - **Layer 1 only helps against mistakes.** A hostile guest can remove it. The layers on the host then still apply.
-- **Layer 2 always wins over Cedar rules.** A Cedar rule that allows `10.0.0.5` has no effect. The only exception is a private IPv4 address (RFC 1918) and port that a person passes with `--allow-private` when launching a local workload, which still never opens the host's own addresses.
+- **Layer 2 always wins over Cedar rules.** A Cedar rule that allows `10.0.0.5` has no effect. Passing `--allow-private` allows a connection to a private IPv4 address (RFC 1918) and port in the worker's network (proposed). Anyone permitted to create a workload on the server can pass the option. In the first version, that's limited to the server's own user, since that user's programs open the socket. Once other people have access, the server refuses the option from them until a policy allows it. The supervisor applies the exception, and the host's own addresses stay refused.
 - **The security preset of a container** doesn't change any of these layers.
 
 ## Rule table
@@ -266,8 +266,6 @@ The same limit applies to saved answers from name lookups, and to connections in
 
 **The timer never opens anything.** If a missing server meant open rules, an attacker would only have to cut the supervisor connection.
 
-**With `--local`, there's no timer.** A local workload doesn't get rules from a server. It applies only the built-in deny list and any `--allow-private` exceptions set at launch, and neither can go out of date. If a local workload uses the LLM gateway, the rules for that are in the server.
-
 ## Traffic that afakt decrypts
 
 Encryption hides the contents of a connection from the rules. That leaves a gap: after connecting to an allowed address, a program can request another site from the same server. With UDP, the gap is wider, because afakt can't tell HTTP/3 from other data.
@@ -322,10 +320,11 @@ Each connection has two records: one from its start, and one from its end. Reque
 
 ## In the first iteration
 
+On `main`, the first iteration has these differences:
+
 - **A local workload connects to every public address over TCP and on any port.** That doesn't depend on an LLM profile. It gets to its model only if a person chose a profile for it.
 - **The built-in deny list is the only rule.** There's nothing else to decide, and no setting turns the access off.
 - **Rows, Cedar, revisions, and audit records follow later.**
-- **For `--local`, the built-in deny list plus any `--allow-private` exceptions set at launch is the final design.**
 
 ## Open questions
 
