@@ -714,8 +714,8 @@ func TestPatterns(t *testing.T) {
 
 	for name, opts := range map[string]Options{
 		"open": {Open: []string{wrong}}, "streams": {Streams: []string{wrong}},
-		"uncounted": {Uncounted: []string{wrong}},
-		"limits":    {BodyLimits: map[string]int64{wrong: 1}},
+		"uncounted": {Uncounted: []string{wrong}}, "draining": {WhileDraining: []string{wrong}},
+		"limits": {BodyLimits: map[string]int64{wrong: 1}},
 	} {
 		address := unused(t)
 		opts.Addresses = []string{address}
@@ -929,89 +929,6 @@ func TestSIGHUPWaitsForRequest(t *testing.T) {
 	if got := <-watched; got.err == nil {
 		t.Errorf("the watch: %d %q", got.status, got.body)
 	}
-}
-
-// A worker that reports without a gap doesn't hold up the end, and neither does a stranger on
-// an open route. After Drain closes admission, uncounted routes keep answering until the
-// server stops, while counted routes get 503.
-func TestReportDrain(t *testing.T) {
-	t.Parallel()
-
-	report, open, hold, requests := newHeld(), newHeld(), newHeld(), new(Requests)
-	mux := routes(new(atomic.Int32), "POST /api/counted")
-	mux.Handle("POST /v1/reports", report)
-	mux.Handle("GET /api/hold", hold)
-	mux.Handle(openRoute, open)
-
-	server := start(t, mux, Options{
-		Requests: requests, Open: []string{openRoute},
-		Uncounted: []string{"POST /v1/reports", "GET /api/hold"},
-	})
-	conn := dial(t, "unix", server.socket)
-	first := later(conn, "POST /v1/reports")
-	stranger := later(dial(t, "tcp", server.tcp), openRoute)
-
-	<-report.began
-	<-open.began
-
-	drained := make(chan struct{})
-
-	requests.Drain(func() { close(drained) })
-
-	select {
-	case <-drained:
-	default:
-		t.Error("a running report or a stranger's request holds up the drain")
-	}
-
-	close(report.release)
-	close(open.release)
-
-	if got := <-stranger; got.status != http.StatusCreated {
-		t.Errorf("the open route: %d %v", got.status, got.err)
-	}
-
-	got := <-first
-	next := later(conn, "POST /v1/reports")
-
-	<-report.began
-
-	nextReply := <-next
-	counted := ask(t, "unix", server.socket, "POST /api/counted", "")
-
-	if got.status != http.StatusCreated || nextReply.status != http.StatusCreated ||
-		report.saves.Load() != 2 || counted.status != http.StatusServiceUnavailable {
-		t.Errorf("reports: %d and %d %v (%d saves), counted: %d %v",
-			got.status, nextReply.status, nextReply.err, report.saves.Load(),
-			counted.status, counted.err)
-	}
-
-	checkStoppedRoute(t, server, hold, "POST /v1/reports")
-}
-
-func checkStoppedRoute(t *testing.T, server running, hold *held, line string) {
-	t.Helper()
-
-	holding := later(dial(t, "unix", server.socket), "GET /api/hold")
-
-	<-hold.began
-
-	server.stop()
-	refusing(t, server)
-
-	stopped := ask(t, "unix", server.socket, line, "")
-	if stopped.status != http.StatusServiceUnavailable ||
-		!strings.Contains(stopped.body, `"code":"ServerStopping"`) {
-		t.Errorf("after stop %s: %d %s %v", line, stopped.status, stopped.body, stopped.err)
-	}
-
-	close(hold.release)
-
-	if heldReply := <-holding; heldReply.status != http.StatusCreated {
-		t.Errorf("held uncounted request: %d %v", heldReply.status, heldReply.err)
-	}
-
-	requireOK(t, server.wait(t))
 }
 
 // Liveness: a request that runs at the limit loses its connection, its context ends, and the

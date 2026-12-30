@@ -4,10 +4,12 @@
 package httpserver
 
 import (
-	"net/http"
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
+
+	"pgregory.net/rapid"
 )
 
 func TestDrain(t *testing.T) {
@@ -28,14 +30,14 @@ func TestDrain(t *testing.T) {
 	first()
 	first()
 
-	if !began || stops != 0 || requests.Running() != 1 {
+	if !began || stops != 0 || requests.Running() != 1 || !requests.admit() {
 		t.Errorf("busy: %d stops, %d running", stops, requests.Running())
 	}
 
 	second()
 	requests.Drain(stop)
 
-	if _, began = requests.Begin(); stops != 1 || began {
+	if _, began = requests.Begin(); stops != 1 || began || requests.admit() {
 		t.Errorf("quiet: %d stops, began %t", stops, began)
 	}
 
@@ -62,9 +64,11 @@ func TestDrainRace(t *testing.T) {
 	for range 8 {
 		workers.Go(func() {
 			for range 1000 {
+				stopped := stops.Load() > 0
+				admitted := requests.admit()
 				end, ok := requests.Begin()
 
-				if ok && stops.Load() > 0 {
+				if (admitted && stopped) || (ok && stops.Load() > 0) {
 					t.Error("work began after the stop")
 				}
 
@@ -81,27 +85,71 @@ func TestDrainRace(t *testing.T) {
 	}
 }
 
-// After Drain has closed admission, an uncounted route answers 200 and a counted one 503.
-func TestUncountedAfterDrain(t *testing.T) {
+// Uncounted requests overlap until the whole sequence ends. Only counted ones should keep
+// admission open once the program starts to drain.
+func TestUncountedAdmission(t *testing.T) {
 	t.Parallel()
 
-	requests := new(Requests)
-	mux := routes(new(atomic.Int32), "GET /api/status", "GET /api/counted")
-
-	server := start(t, mux, Options{
-		Requests: requests, Uncounted: []string{"GET /api/status"},
+	rapid.Check(t, func(run *rapid.T) {
+		work := rapid.SliceOf(rapid.SampledFrom([]string{"begin", endEvent, "admit"}))
+		events := work.Draw(run, "work")
+		drain := rapid.IntRange(0, len(events)).Draw(run, "drain")
+		rapid.SyncTest(run, func(run *rapid.T) { checkAdmission(run, events, drain) })
 	})
+}
 
-	requests.Drain(func() {})
+func checkAdmission(run *rapid.T, work []string, drain int) {
+	var (
+		requests Requests
+		active   []func()
+		stopped  bool
+	)
 
-	status := ask(t, "unix", server.socket, "GET /api/status", "")
-	counted := ask(t, "unix", server.socket, "GET /api/counted", "")
+	release := make(chan struct{})
+	defer close(release)
 
-	if status.status != http.StatusOK || counted.status != http.StatusServiceUnavailable {
-		t.Errorf("after drain: uncounted %d %v, counted %d %v",
-			status.status, status.err, counted.status, counted.err)
+	for index, event := range append(work, "admit") {
+		if index == drain {
+			requests.Drain(func() { stopped = true })
+		}
+
+		if event == endEvent && len(active) > 0 {
+			active[0]()
+			active = active[1:]
+		}
+
+		open := index < drain || len(active) > 0
+		if event == "begin" && open {
+			end, _ := requests.Begin()
+			active = append(active, end)
+		}
+
+		var admitted bool
+
+		go func() {
+			admitted = requests.admit()
+
+			<-release
+		}()
+
+		synctest.Wait()
+
+		checkStep(run, &requests, open, admitted, stopped, len(active))
 	}
 
-	server.stop()
-	requireOK(t, server.wait(t))
+	for _, end := range active {
+		end()
+	}
+
+	checkStep(run, &requests, false, requests.admit(), stopped, 0)
+}
+
+func checkStep(run *rapid.T, requests *Requests, open, admitted, stopped bool, active int) {
+	end, began := requests.Begin()
+	end()
+
+	if began != open || admitted != open || requests.Running() != active || stopped == open {
+		run.Fatalf("work %t, admitted %t, running %d, stopped %t, want open %t with %d active",
+			began, admitted, requests.Running(), stopped, open, active)
+	}
 }

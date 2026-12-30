@@ -43,6 +43,7 @@ var (
 	errNowhere   = errors.New("the server has no socket and no address")
 	errNotOpened = errors.New("the server has no listeners: start it, and run it once")
 	errNoRoute   = errors.New("no route has the pattern")
+	errTwoKinds  = errors.New("both Uncounted and WhileDraining have the pattern")
 )
 
 // Options says where a server listens, and what it does around its routes. A route is named
@@ -71,9 +72,13 @@ type Options struct {
 	// Streams has the routes that read and answer without a time limit. One that does both
 	// at once also needs NoLimit, because a limited body arrives whole before its handler.
 	Streams []string //exhaustruct:optional
-	// Uncounted has the routes that don't delay the end after Requests.Drain, such as a status
-	// route or a long watch. They keep answering until the server stops.
+	// Uncounted has the long requests, such as a worker's report. They don't delay the end
+	// after Requests.Drain. Once admission is closed, a new one gets 503.
 	Uncounted []string //exhaustruct:optional
+	// WhileDraining has the short reads, such as the server's status. They don't delay the end
+	// either, and they keep answering after admission is closed, until the server stops. No
+	// pattern can be in Uncounted too.
+	WhileDraining []string //exhaustruct:optional
 	// Requests counts the running requests. Nil means a count of the server's own.
 	Requests *Requests //exhaustruct:optional
 
@@ -153,10 +158,16 @@ func (s *Server) Start(ctx context.Context) error {
 	return err
 }
 
-// Run serves the listeners of Start until ctx ends. It then refuses new requests with status
-// 503, waits for the running ones up to StopLimit, cuts the rest, and returns nil, or an
-// error that wraps ErrStopLimit if requests lasted past the limit. If serving ends before
-// that, it ends the same way, and returns the error.
+// Run serves the listeners of Start until ctx ends. That begins the stop: new requests get
+// status 503, and the channel of Stopping closes. If serving ends before ctx does, Run stops
+// the same way, and returns the error.
+//
+// Run waits up to StopLimit for every handler that has begun. It then cuts the connections
+// that are still open, ends the contexts of their requests, and waits 2 seconds more for the
+// handlers. It returns an error that wraps ErrStopLimit if requests lasted past the limit,
+// and a handler may still run then. So whoever closes a database next has to wait for its own
+// calls first. That's also so for a handler that has hijacked its connection, which can
+// outlast StopLimit without an error.
 func (s *Server) Run(ctx context.Context) error {
 	s.mu.Lock()
 	listeners := s.listeners
@@ -216,7 +227,9 @@ func (s *Server) httpServer(requests context.Context) *http.Server {
 	srv := new(http.Server)
 	srv.Handler = http.HandlerFunc(s.serve)
 	srv.ConnContext, srv.HTTP2 = withSocketUser, s.opts.HTTP2
-	srv.BaseContext = func(net.Listener) context.Context { return requests }
+	srv.BaseContext = func(net.Listener) context.Context {
+		return context.WithValue(requests, stoppingKey{}, s.gate.stopping())
+	}
 	srv.ErrorLog = slog.NewLogLogger(s.log.Handler(), slog.LevelWarn)
 	srv.ReadHeaderTimeout, srv.ReadTimeout = s.opts.HeaderTimeout, s.opts.ReadTimeout
 	srv.WriteTimeout, srv.IdleTimeout = s.opts.WriteTimeout, s.opts.IdleTimeout
@@ -297,8 +310,8 @@ func (s *Server) route(response *answer, writer http.ResponseWriter, request *ht
 		return
 	}
 
-	if pattern != "" && !open && !slices.Contains(s.opts.Uncounted, pattern) {
-		end, ok := s.requests.Begin()
+	if pattern != "" && !open && !slices.Contains(s.opts.WhileDraining, pattern) {
+		end, ok := s.count(pattern)
 		if !ok {
 			s.refuse(response, request, errStopping())
 
@@ -345,6 +358,16 @@ func (s *Server) limit(writer http.ResponseWriter, request *http.Request, patter
 	}
 
 	return limitBody(writer, request, limit)
+}
+
+// count adds a request to Requests, unless admission is closed. One of an uncounted route
+// only has to be admitted.
+func (s *Server) count(pattern string) (func(), bool) {
+	if slices.Contains(s.opts.Uncounted, pattern) {
+		return func() {}, s.requests.admit()
+	}
+
+	return s.requests.Begin()
 }
 
 func errStopping() error {
@@ -461,14 +484,21 @@ func (a *answer) Flush() {
 // Unwrap lets http.ResponseController reach net/http's writer.
 func (a *answer) Unwrap() http.ResponseWriter { return a.ResponseWriter }
 
-// checkPatterns fails unless the mux has each pattern that the options name.
+// checkPatterns fails unless the mux has each pattern that the options name, and no pattern
+// is of two kinds that exclude each other.
 func (s *Server) checkPatterns() error {
 	var result error
 
 	for _, pattern := range slices.Concat(s.opts.Open, s.opts.Streams, s.opts.Uncounted,
-		slices.Sorted(maps.Keys(s.opts.BodyLimits))) {
+		s.opts.WhileDraining, slices.Sorted(maps.Keys(s.opts.BodyLimits))) {
 		if !hasPattern(s.mux, pattern) {
 			result = errors.Join(result, fmt.Errorf("%w %q", errNoRoute, pattern))
+		}
+	}
+
+	for _, pattern := range s.opts.Uncounted {
+		if slices.Contains(s.opts.WhileDraining, pattern) {
+			result = errors.Join(result, fmt.Errorf("%w %q", errTwoKinds, pattern))
 		}
 	}
 
