@@ -1,20 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package projects
+// Package events writes the outbox and the history of records, in the
+// transaction of the module that changes a record. SQL for those two tables is
+// in this package alone, and [Migrations] creates them.
+package events
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/adapter/outbound/store/dialect"
-	"go.tbhb.dev/afakt/internal/domain/history"
-	"go.tbhb.dev/afakt/internal/domain/typeid"
-	"go.tbhb.dev/afakt/internal/support/idbytes"
+	"go.tbhb.dev/afakt/internal/platform/database"
+	"go.tbhb.dev/afakt/internal/platform/history"
+	"go.tbhb.dev/afakt/internal/platform/idbytes"
+	"go.tbhb.dev/afakt/internal/platform/typeid"
 )
 
 // changeEvent is the CloudEvents document of a change.
@@ -34,37 +36,48 @@ type changeData struct {
 	Revision uint64       `json:"revision"`
 }
 
-// recordChange adds the history row of a change and the outbox row of its event,
-// in the transaction that changes the record. No other code writes to either
-// table. It never uses the pool, because SQLite has only one connection.
-func (s Store) recordChange(ctx context.Context, transaction *sql.Tx, change history.Change) error {
-	err := change.Check()
+// RecordChange adds the history row of a change and the outbox row of its event,
+// in the transaction that db's module has open, which is the one that changes the
+// record. Without one, it writes nothing and returns an error. Any other error
+// rolls the whole transaction back, also when the caller handles it, so that no
+// record, revision, or event commits without the others.
+func RecordChange(ctx context.Context, db *database.Handle, change history.Change) error {
+	transaction, err := db.Tx(ctx)
 	if err != nil {
 		return fmt.Errorf("record change: %w", err)
 	}
 
-	// The column and the event have the same time, as far as the databases keep it.
-	change.HappenedAt = change.HappenedAt.UTC().Truncate(time.Microsecond)
+	// This joins the open transaction, which an error from a nested call ends.
+	return db.InTx(ctx, func(ctx context.Context) error {
+		err := change.Check()
+		if err != nil {
+			return fmt.Errorf("record change: %w", err)
+		}
 
-	err = s.insertRevision(ctx, transaction, change)
-	if err != nil {
-		return err
-	}
+		// The column and the event have the same time, as far as the databases keep it.
+		change.HappenedAt = change.HappenedAt.UTC().Truncate(time.Microsecond)
 
-	return s.insertMessage(ctx, transaction, change)
+		err = insertRevision(ctx, db, transaction, change)
+		if err != nil {
+			return err
+		}
+
+		return insertMessage(ctx, transaction, change)
+	})
 }
 
-func (s Store) insertRevision(
+func insertRevision(
 	ctx context.Context,
-	transaction *sql.Tx,
+	db *database.Handle,
+	transaction database.Querier,
 	change history.Change,
 ) error {
 	const prefix = "record_revision"
 
-	key, keyErr := s.database.ID(prefix, typeid.New(prefix, time.Now(), idbytes.New()))
-	project, projectErr := s.database.OptionalID(history.Project.IDPrefix(), change.ProjectID)
-	record, recordErr := s.database.ID(change.Kind.IDPrefix(), change.RecordID)
-	actor, actorErr := s.database.OptionalID(string(change.Actor.Kind), change.Actor.ID)
+	key, keyErr := db.ID(prefix, typeid.New(prefix, time.Now(), idbytes.New()))
+	project, projectErr := db.OptionalID(history.Project.IDPrefix(), change.ProjectID)
+	record, recordErr := db.ID(change.Kind.IDPrefix(), change.RecordID)
+	actor, actorErr := db.OptionalID(string(change.Actor.Kind), change.Actor.ID)
 
 	values := map[string]string{}
 	for _, field := range change.Fields {
@@ -93,10 +106,10 @@ func (s Store) insertRevision(
 		change.Revision,
 		change.Actor.Kind,
 		actor,
-		s.database.TimeValue(change.HappenedAt),
-		dialect.Optional(change.Reason),
+		db.TimeValue(change.HappenedAt),
+		database.Optional(change.Reason),
 		string(fields),
-		dialect.Optional(change.SourceURL),
+		database.Optional(change.SourceURL),
 	)
 	if err != nil {
 		return fmt.Errorf("write revision: %w", err)
@@ -105,9 +118,9 @@ func (s Store) insertRevision(
 	return nil
 }
 
-func (s Store) insertMessage(
+func insertMessage(
 	ctx context.Context,
-	transaction *sql.Tx,
+	transaction database.Querier,
 	change history.Change,
 ) error {
 	// Both databases keep this ID as a plain UUID.

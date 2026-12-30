@@ -1,12 +1,14 @@
+-- +goose Up
 -- SPDX-License-Identifier: Apache-2.0
 -- Copyright Tony Burns
 
 -- One row for each revision of a record. record_id and actor_id have no foreign
--- key, because each can name a row of more than one table.
+-- key, because each can name a row of more than one table. project_id has none,
+-- because the projects are a module's.
 CREATE TABLE record_revisions (
     id uuid DEFAULT uuidv7() CONSTRAINT record_revisions_pkey PRIMARY KEY,
     created_at timestamptz NOT NULL DEFAULT now(),
-    project_id uuid CONSTRAINT record_revisions_project_id_fkey REFERENCES projects (id), -- null: a record of the server
+    project_id uuid, -- null: a record of the server
     record_kind text NOT NULL CONSTRAINT record_revisions_record_kind_check CHECK (length(record_kind) <= 63 AND record_kind ~ '^[a-z]+(-[a-z]+)*$'),
     record_id uuid NOT NULL,
     revision bigint NOT NULL CONSTRAINT record_revisions_revision_check CHECK (revision >= 1),
@@ -22,10 +24,14 @@ CREATE TABLE record_revisions (
 );
 CREATE INDEX record_revisions_project_id_idx ON record_revisions (project_id);
 
+-- +goose StatementBegin
 CREATE FUNCTION refuse_record_revision_change() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
     RAISE EXCEPTION 'record_revisions is append-only';
 END
 $$;
+-- +goose StatementEnd
+-- +goose StatementBegin
 CREATE TRIGGER record_revisions_append_only BEFORE UPDATE OR DELETE OR TRUNCATE
     ON record_revisions FOR EACH STATEMENT EXECUTE FUNCTION refuse_record_revision_change();
+-- +goose StatementEnd

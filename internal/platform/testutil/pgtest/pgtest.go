@@ -18,6 +18,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/platform/database"
 	"go.tbhb.dev/afakt/internal/platform/database/postgres"
+	"go.tbhb.dev/afakt/internal/platform/events"
 )
 
 // Address creates a schema, which stands for a database, and returns a
@@ -74,12 +75,14 @@ func Address(tb testing.TB) string {
 	return dsn + " dbname=" + current + " user=" + name + " search_path=" + name
 }
 
-// Open creates a database in a new schema with the migrations of each set, and
-// closes it at the test's end.
+// Open creates a database in a new schema with the migrations of the outbox, of
+// the history of records, and of each set, and closes it at the test's end.
 func Open(tb testing.TB, migrations ...fs.FS) *database.DB {
 	tb.Helper()
 
-	opened, err := postgres.Open(tb.Context(), Address(tb), migrations...)
+	sets := append([]fs.FS{events.Migrations()}, migrations...)
+
+	opened, err := postgres.Open(tb.Context(), Address(tb), sets...)
 	if err != nil {
 		tb.Fatal(err)
 	}
