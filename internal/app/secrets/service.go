@@ -25,7 +25,7 @@ var (
 	// ErrAuditUnavailable means that the audit entry couldn't be written, so
 	// nothing else happened.
 	ErrAuditUnavailable = errors.New("audit-unavailable")
-	// ErrEmptyValue means that the value has no bytes.
+	// ErrEmptyValue means that the field that a user of the secret gets is empty.
 	ErrEmptyValue = errors.New("empty-value")
 	// ErrUnknownType means that the secret's type isn't one of afakt's.
 	ErrUnknownType = errors.New("unknown-type")
@@ -93,17 +93,17 @@ func (s *Service) CheckNew(ctx context.Context, record secret.Secret) error {
 	return nil
 }
 
-// Create keeps a new value and then its record, whose project, name, type and
+// Create keeps new data and then its record, whose project, name, type and
 // expiry come from the caller.
 func (s *Service) Create(
-	ctx context.Context, actor string, record secret.Secret, value []byte,
+	ctx context.Context, actor string, record secret.Secret, data secret.Data,
 ) (secret.Secret, error) {
-	switch {
-	case !slices.Contains(secret.Types(), record.Type):
-		return secret.Secret{}, ErrUnknownType
-	case len(value) == 0:
-		return secret.Secret{}, ErrEmptyValue
+	err := checkNewData(record.Type, data)
+	if err != nil {
+		return secret.Secret{}, err
 	}
+
+	item := data.Encode()
 
 	done, err := s.wait(ctx)
 	if err != nil {
@@ -116,7 +116,7 @@ func (s *Service) Create(
 		return secret.Secret{}, fmt.Errorf("create secret: %w", err)
 	}
 
-	if caps.MaxBytes > 0 && len(value) > caps.MaxBytes {
+	if caps.MaxBytes > 0 && len(item) > caps.MaxBytes {
 		return secret.Secret{}, secret.ErrSecretTooLarge
 	}
 
@@ -136,7 +136,7 @@ func (s *Service) Create(
 
 	key := secret.Key(s.deployment, record.ID, record.Version)
 
-	_, err = s.values.Put(ctx, key, value)
+	_, err = s.values.Put(ctx, key, item)
 	if err != nil {
 		return secret.Secret{}, fmt.Errorf("create secret: %w", err)
 	}
@@ -149,9 +149,10 @@ type Grant struct {
 	ID, SecretID string
 	Version      uint64
 	value        func() []byte // A function, so that printing a grant shows no value.
+	data         secret.Data   // All of it, for a renewal.
 }
 
-// Value returns the secret's value.
+// Value returns the field of the secret's data that its user needs.
 func (g Grant) Value() []byte { return g.value() }
 
 // GrantModelRequests lets the LLM gateway use a secret for the model requests of
@@ -297,7 +298,12 @@ func (s *Service) grantHeld(
 		return Grant{}, err
 	}
 
-	value, err := s.values.Get(ctx, secret.Key(s.deployment, record.ID, record.Version))
+	item, err := s.values.Get(ctx, secret.Key(s.deployment, record.ID, record.Version))
+	if err != nil {
+		return Grant{}, fmt.Errorf("grant: %w", err)
+	}
+
+	data, err := s.itemData(ctx, record, item)
 	if err != nil {
 		return Grant{}, fmt.Errorf("grant: %w", err)
 	}
@@ -308,7 +314,43 @@ func (s *Service) grantHeld(
 		return Grant{}, fmt.Errorf("grant: %w", err)
 	}
 
-	return Grant{entry.GrantID, record.ID, record.Version, func() []byte { return value }}, nil
+	value := data.Text(record.Type.Field()).Reveal()
+
+	return Grant{
+		entry.GrantID, record.ID, record.Version, func() []byte { return value }, data,
+	}, nil
+}
+
+// itemData reads a stored item. One that isn't data of its type, such as a value that an
+// older afakt saved, counts as missing, and nothing converts or deletes it. The record
+// says so too, so that no command offers the secret for use. The caller has the turn.
+func (s *Service) itemData(
+	ctx context.Context, record secret.Secret, item []byte,
+) (secret.Data, error) {
+	data, err := secret.DecodeData(item)
+	if err == nil && CheckData(record.Type, data) == nil {
+		return data, nil
+	}
+
+	s.log.WarnContext(ctx, "secret needs a new sign-in: its item isn't data of its type",
+		"secret_id", record.ID)
+
+	err = s.lock.Held(ctx)
+	if err == nil {
+		err = s.records.SetSecretState(ctx, record, secret.Missing, "secret-missing")
+	}
+
+	return secret.Data{}, errors.Join(secret.ErrSecretNotFound, err)
+}
+
+// checkNewData refuses data that doesn't fit its type, or whose secret field is empty.
+func checkNewData(kind secret.Type, data secret.Data) error {
+	err := CheckData(kind, data)
+	if err == nil && len(data.Text(kind.Field()).Reveal()) == 0 {
+		err = ErrEmptyValue
+	}
+
+	return err
 }
 
 func (s *Service) insertHeld(
@@ -416,14 +458,35 @@ func (s *Service) record(ctx context.Context, entry secret.AuditEntry) error {
 	return nil
 }
 
+// checkRoom refuses a renewal whose result the store might not take, before the
+// vendor's tool spends the refresh token.
+func (s *Service) checkRoom(ctx context.Context, size int) error {
+	done, err := s.wait(ctx)
+	if err != nil {
+		return err
+	}
+	defer done()
+
+	caps, err := s.storeStatus(ctx)
+	if err == nil && caps.MaxBytes > 0 && caps.MaxBytes < size {
+		err = secret.ErrSecretTooLarge
+	}
+
+	if err != nil {
+		return fmt.Errorf("check the store: %w", err)
+	}
+
+	return nil
+}
+
 // replaceHeld saves the next version of a secret. If the store can still finish the write
 // after an error, the channel closes at its end. The caller waits for that without the turn.
 func (s *Service) replaceHeld(
-	ctx context.Context, record secret.Secret, value []byte,
+	ctx context.Context, record secret.Secret, item []byte,
 ) (<-chan struct{}, error) {
 	next := record.Version + 1
 
-	late, err := s.values.Put(ctx, secret.Key(s.deployment, record.ID, next), value)
+	late, err := s.values.Put(ctx, secret.Key(s.deployment, record.ID, next), item)
 	if err != nil {
 		return late, fmt.Errorf("save replacement: %w", err)
 	}
@@ -456,7 +519,7 @@ func (s *Service) moveVersion(ctx context.Context, secretID string, from, next u
 // token. With from set, it can also save a replacement of that version, and returns the
 // channel of a write that may still finish.
 func (s *Service) reconcileVersions(
-	ctx context.Context, secretID string, from uint64, value []byte,
+	ctx context.Context, secretID string, from uint64, item []byte,
 ) (secret.Secret, <-chan struct{}, error) {
 	done, err := s.wait(ctx)
 	if err != nil {
@@ -490,7 +553,7 @@ func (s *Service) reconcileVersions(
 	case latest > record.Version:
 		err = s.moveVersion(ctx, secretID, record.Version, latest)
 	case from == latest:
-		late, err = s.replaceHeld(ctx, record, value)
+		late, err = s.replaceHeld(ctx, record, item)
 
 		latest++
 	}

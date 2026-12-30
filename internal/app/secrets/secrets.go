@@ -33,23 +33,23 @@ func refreshLimit(kind secret.Type) time.Duration {
 	return 0
 }
 
-// Clean has the provider clean a value that a person supplied. Every error is a
+// Complete has the provider complete data that a person supplied. Every error is a
 // *secret.Error.
-func Clean(
-	ctx context.Context, provider Provider, value secret.Bytes,
+func Complete(
+	ctx context.Context, provider Provider, data secret.Data,
 ) (secret.Result, error) {
 	return guarded(ctx, 0, func(context.Context) (secret.Result, error) {
-		return provider.Clean(value)
+		return provider.Complete(data)
 	})
 }
 
-// Check gives the provider at most 2 minutes to validate the value. Every error
+// Check gives the provider at most 2 minutes to validate the data. Every error
 // is a *secret.Error.
 func Check(
-	ctx context.Context, provider Provider, home string, value secret.Bytes,
+	ctx context.Context, provider Provider, home string, data secret.Data,
 ) (secret.Account, error) {
 	return guarded(ctx, checkLimit, func(ctx context.Context) (secret.Account, error) {
-		return provider.Check(ctx, home, value)
+		return provider.Check(ctx, home, data)
 	})
 }
 
@@ -57,7 +57,7 @@ func Check(
 // A replacement returned at the deadline must still be saved.
 func Refresh(
 	ctx context.Context, refresher Refresher, limit time.Duration, home string,
-	value secret.Bytes,
+	data secret.Data,
 ) (secret.Result, error) {
 	wait := context.WithoutCancel(ctx)
 
@@ -66,7 +66,7 @@ func Refresh(
 		defer stop()
 		defer context.AfterFunc(ctx, stop)()
 
-		return refresher.Refresh(run, home, value)
+		return refresher.Refresh(run, home, data)
 	})
 }
 

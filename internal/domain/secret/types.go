@@ -28,6 +28,12 @@ var gatewayTypes = map[Type]bool{ //nolint:gochecknoglobals // The table of type
 	GeminiAPIKey: true, GitHubPackagesToken: false, OpenAIAPIKey: true,
 }
 
+// The one field of each type's data that a user of the secret gets.
+var fieldOf = map[Type]string{ //nolint:gochecknoglobals // The table of types.
+	AgyLogin: "signIn", AnthropicAPIKey: "apiKey", ClaudeCodeOAuthToken: "token", CodexLogin: "auth",
+	GeminiAPIKey: "apiKey", GitHubPackagesToken: "token", OpenAIAPIKey: "apiKey",
+}
+
 // Types returns every secret type in lexical order.
 func Types() []Type { return slices.Sorted(maps.Keys(gatewayTypes)) }
 
@@ -36,3 +42,6 @@ func (t Type) NeedsCheck() bool { return t == GitHubPackagesToken || t == CodexL
 
 // ForGateway reports whether the LLM gateway may use a secret of the type.
 func (t Type) ForGateway() bool { return gatewayTypes[t] }
+
+// Field returns the name of the field of data that a user of a secret of the type gets.
+func (t Type) Field() string { return fieldOf[t] }

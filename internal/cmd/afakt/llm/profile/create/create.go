@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/spf13/cobra"
 
@@ -306,8 +307,17 @@ func notReady(ref llmprofile.Ref, profile factory.LLMProfile) error {
 	case llmprofile.ReasonSecretStoreDenied:
 		advice = "macOS refused access to its secret. Restart the server, use the profile again, " +
 			"and choose Always Allow"
-	case llmprofile.ReasonSecretNeedsRotation, llmprofile.ReasonSecretMissing,
-		llmprofile.ReasonSecretDeleted:
+	case llmprofile.ReasonSecretMissing:
+		next := llmprofile.Ref{Provider: ref.Provider, Name: ref.Name + "-2"}
+
+		again := line(next, "NEW-SECRET")
+		if _, here := signIns[ref.Provider]; here {
+			again = strings.TrimSuffix(line(next, ""), " --secret SECRET")
+		}
+
+		advice = "Nothing that afakt can use is saved for its secret, so sign in again. Use " +
+			"another name" + again
+	case llmprofile.ReasonSecretNeedsRotation, llmprofile.ReasonSecretDeleted:
 		advice = "Its secret no longer works. Use another name and a new secret" +
 			line(llmprofile.Ref{Provider: ref.Provider, Name: ref.Name + "-2"}, "NEW-SECRET")
 	}
@@ -377,8 +387,16 @@ func (s *signIn) save(
 ) (factory.Secret, error) {
 	s.say(s.text.got)
 
-	kind, token := string(s.Ref.Provider.SecretType()), typed.Without(s.text.drops)
-	saved, err := s.server.CreateSecret(ctx, name, kind, token, s.text.skipCheck)
+	kind, token := s.Ref.Provider.SecretType(), typed.Without(s.text.drops).Reveal()
+
+	// Before encoding, which would replace a byte that isn't UTF-8.
+	data, err := secret.TextData(kind.Field(), token)
+	if err != nil || !utf8.Valid(token) {
+		return factory.Secret{}, failure("value-invalid",
+			"What you pasted isn't text in UTF-8, so copy the %s again", s.text.noun)
+	}
+
+	saved, err := s.server.CreateSecret(ctx, name, string(kind), data, s.text.skipCheck)
 
 	code, coded := cmdutil.ErrorCode(err)
 	unsure := []string{"server-stopped", "server-timeout", "server-error", "version-mismatch"}

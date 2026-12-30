@@ -5,7 +5,6 @@ package httpapi
 
 import (
 	"context"
-	"encoding/base64"
 	"errors"
 	"fmt"
 	"io"
@@ -21,10 +20,9 @@ import (
 )
 
 const (
-	maxRequest     = 64 << 10   // For a new secret, this has the value in base64.
-	maxLaunch      = 1600 << 10 // For a launch, whose prompt can have 6 bytes for one.
-	maxSecretValue = 32 << 10
-	dryRunQuery    = "dryRun=true"
+	maxRequest  = 64 << 10   // For a new secret, this has its data.
+	maxLaunch   = 1600 << 10 // For a launch, whose prompt can have 6 bytes for one.
+	dryRunQuery = "dryRun=true"
 	// A vendor's check takes up to 2 minutes, and the answer needs time after it.
 	newSecretLimit  = 3 * time.Minute
 	newSecretAnswer = newSecretLimit + 15*time.Second
@@ -126,31 +124,19 @@ func readNewSecret(
 	}
 
 	body, err := wirecheck.Decode[serverv1.NewSecret](checker, "NewSecret", raw)
-	if dryRun := request.URL.RawQuery == dryRunQuery; err != nil || dryRun != (body.Value == nil) {
+	if dryRun := request.URL.RawQuery == dryRunQuery; err != nil || dryRun != (body.Data == nil) {
 		return asked, errInvalidRequest
 	}
 
 	asked.Record.Name, asked.Record.Type = body.Name, secret.Type(body.Type)
 	asked.SkipCheck = body.SkipCheck != nil && *body.SkipCheck
 
-	if body.Value != nil {
-		asked.Value, err = decodeValue(*body.Value)
+	if body.Data != nil {
+		asked.Data, err = secret.DecodeData(*body.Data)
+		if err != nil {
+			err = errInvalidRequest
+		}
 	}
 
 	return asked, err
-}
-
-func decodeValue(encoded string) (secret.Bytes, error) {
-	value, err := base64.StdEncoding.DecodeString(encoded)
-
-	switch {
-	case err != nil:
-		err = errInvalidRequest
-	case len(value) == 0:
-		err = secrets.ErrEmptyValue
-	case len(value) > maxSecretValue:
-		err = secret.ErrSecretTooLarge
-	}
-
-	return secret.NewBytes(value), err
 }

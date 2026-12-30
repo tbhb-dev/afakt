@@ -67,12 +67,13 @@ type ValueStore interface {
 // Call it only through this package, which limits and guards each call.
 // A provider starts its goroutines with safego.Go.
 type Provider interface {
-	// Clean takes the space around a value that a person supplied, and refuses one that
-	// can't be of this type. It also says when the value ends, if the type tells. For
-	// Codex, it returns the file byte for byte, and only Check refuses it.
-	Clean(value secret.Bytes) (secret.Result, error)
-	// Check validates a value and returns metadata about its account or expiry.
-	Check(ctx context.Context, home string, value secret.Bytes) (secret.Account, error)
+	// Complete takes the space around what a person supplied, and refuses data that
+	// can't be of this type. It also says when the secret ends, if the type tells. For
+	// Codex, it returns the file byte for byte, and only Check refuses it. The data fits
+	// the type's schema.
+	Complete(data secret.Data) (secret.Result, error)
+	// Check validates the data and returns metadata about its account or expiry.
+	Check(ctx context.Context, home string, data secret.Data) (secret.Account, error)
 }
 
 // Preparer is a Provider that needs a local tool. Call it only through
@@ -84,13 +85,13 @@ type Preparer interface {
 	Prepare(ctx context.Context, home string) (tool string, err error)
 }
 
-// Refresher is a Provider whose values change in use. Call it only through
+// Refresher is a Provider whose secrets change in use. Call it only through
 // this package.
 type Refresher interface {
-	// Refresh has the vendor's tool replace a value that's about to end. home is an empty
+	// Refresh has the vendor's tool replace data that's about to end. home is an empty
 	// folder that the caller removes after saving the replacement. It returns
-	// an error if the tool didn't replace the value.
-	Refresh(ctx context.Context, home string, value secret.Bytes) (secret.Result, error)
+	// an error if the tool didn't replace it.
+	Refresh(ctx context.Context, home string, data secret.Data) (secret.Result, error)
 }
 
 // Cache is the folder with the images that every workload on this computer shares.

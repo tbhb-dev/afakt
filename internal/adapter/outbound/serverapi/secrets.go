@@ -5,8 +5,9 @@ package serverapi
 
 import (
 	"context"
-	"encoding/base64"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
+	"fmt"
 	"net/http"
 
 	serverv1 "go.tbhb.dev/afakt/api/server/v1"
@@ -31,32 +32,40 @@ func (c *Client) PrepareSecret(
 ) (string, error) {
 	var answer serverv1.NewSecretDryRun
 
-	//nolint:errchkjson // As below.
-	body, _ := json.Marshal(serverv1.NewSecret{
-		Name: name, Type: kind, SkipCheck: &skipTool, Value: nil,
+	body, err := json.Marshal(serverv1.NewSecret{
+		Name: name, Type: kind, SkipCheck: &skipTool, Data: nil,
 	})
+	if err != nil {
+		return "", fmt.Errorf("encode request: %w", secret.ErrInvalidData)
+	}
+
 	ask := call{
 		http.MethodPost, recordsPath + "?dryRun=true", body, prepareLimit, maxAnswer, false,
 	}
-	err := c.do(ctx, ask, &answer)
+	err = c.do(ctx, ask, &answer)
 
 	return answer.Tool, err
 }
 
-// CreateSecret has the server check the value with its vendor, unless skipCheck is
+// CreateSecret has the server check the data with its vendor, unless skipCheck is
 // set, and store it.
 func (c *Client) CreateSecret(
-	ctx context.Context, name, kind string, value secret.Bytes, skipCheck bool,
+	ctx context.Context, name, kind string, data secret.Data, skipCheck bool,
 ) (serverv1.Secret, error) {
 	var record serverv1.Secret
 
-	encoded := base64.StdEncoding.EncodeToString(value.Reveal())
-	//nolint:errchkjson // Text and booleans always encode.
-	body, _ := json.Marshal(serverv1.NewSecret{
-		Name: name, Type: kind, SkipCheck: &skipCheck, Value: &encoded,
+	// Unlike version 1 of the package, this one doesn't make data longer by escaping <.
+	encoded := jsontext.Value(data.Encode())
+
+	body, err := json.Marshal(serverv1.NewSecret{
+		Name: name, Type: kind, SkipCheck: &skipCheck, Data: &encoded,
 	})
+	if err != nil {
+		return record, fmt.Errorf("encode request: %w", secret.ErrInvalidData)
+	}
+
 	ask := call{http.MethodPost, recordsPath, body, createLimit, maxAnswer, true}
-	err := c.do(ctx, ask, &record)
+	err = c.do(ctx, ask, &record)
 
 	return record, err
 }

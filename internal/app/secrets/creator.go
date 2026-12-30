@@ -15,7 +15,13 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/secret"
 )
 
-const maxSecretBytes = 32 * 1024
+const (
+	// maxSecretBytes limits the encoded data of a new secret.
+	maxSecretBytes = 32 * 1024
+	// maxRenewedBytes is the longest item that a renewal can write. A vendor's file of at
+	// most 32 KiB is JSON, so its encoding in the data is at most twice as long.
+	maxRenewedBytes = 2*maxSecretBytes + 16
+)
 
 // SaveLimit is how long an admitted save can take.
 const SaveLimit = time.Minute
@@ -32,15 +38,15 @@ type Homes interface {
 	Remove(home string) error
 }
 
-// NewSecret is a request to check and store a new secret value.
+// NewSecret is a request to check and store a new secret.
 type NewSecret struct {
 	Record    secret.Secret // Project, name and type.
-	Value     secret.Bytes
+	Data      secret.Data
 	SkipCheck bool
 	Actor     string
 }
 
-// Creator validates a new secret value through a provider and stores it.
+// Creator validates a new secret's data through a provider and stores it.
 type Creator struct {
 	service   *Service
 	providers map[secret.Type]Provider
@@ -111,8 +117,8 @@ func (c *Creator) Prepare(
 	return Prepare(ctx, preparer, home)
 }
 
-// Create checks request.Value, asks its provider to confirm it unless SkipCheck is set,
-// and stores the new secret record and value.
+// Create checks request.Data, asks its provider to confirm it unless SkipCheck is set,
+// and stores the new secret record and data.
 func (c *Creator) Create(ctx context.Context, request NewSecret) (secret.Secret, error) {
 	if request.SkipCheck && request.Record.Type.NeedsCheck() {
 		return secret.Secret{}, errCheckRequired()
@@ -122,10 +128,12 @@ func (c *Creator) Create(ctx context.Context, request NewSecret) (secret.Secret,
 	stopping := c.stopping
 	c.mu.Unlock()
 
-	switch size := len(request.Value.Reveal()); {
-	case size == 0:
-		return secret.Secret{}, ErrEmptyValue
-	case size > maxSecretBytes:
+	err := checkNewData(request.Record.Type, request.Data)
+
+	switch {
+	case err != nil:
+		return secret.Secret{}, err
+	case len(request.Data.Encode()) > maxSecretBytes:
 		return secret.Secret{}, secret.ErrSecretTooLarge
 	case stopping:
 		return secret.Secret{}, errCancelled()
@@ -136,7 +144,7 @@ func (c *Creator) Create(ctx context.Context, request NewSecret) (secret.Secret,
 		return secret.Secret{}, err
 	}
 
-	result, state, err := c.validateNew(ctx, provider, request.Value, request.SkipCheck)
+	result, state, err := c.validateNew(ctx, provider, request.Data, request.SkipCheck)
 	if err != nil {
 		return secret.Secret{}, err
 	}
@@ -264,9 +272,9 @@ func passesRefusal(err error) bool {
 }
 
 func (c *Creator) validateNew(
-	ctx context.Context, prov Provider, val secret.Bytes, skip bool,
+	ctx context.Context, prov Provider, data secret.Data, skip bool,
 ) (secret.Result, secret.State, error) {
-	res, err := Clean(ctx, prov, val)
+	res, err := Complete(ctx, prov, data)
 	if err != nil || skip {
 		return res, secret.Unchecked, err
 	}
@@ -277,7 +285,7 @@ func (c *Creator) validateNew(
 	}
 	defer c.removeHome(ctx, home)
 
-	res.Account, err = Check(ctx, prov, home, res.Value)
+	res.Account, err = Check(ctx, prov, home, res.Data)
 	if err != nil {
 		return secret.Result{}, "", err
 	}
@@ -315,7 +323,7 @@ func (c *Creator) save(
 	saveCtx, stop := context.WithTimeout(context.WithoutCancel(ctx), SaveLimit)
 	defer stop()
 
-	return c.service.Create(saveCtx, req.Actor, rec, res.Value.Reveal())
+	return c.service.Create(saveCtx, req.Actor, rec, res.Data)
 }
 
 func errCheckRequired() error {
@@ -399,26 +407,31 @@ func (c *Creator) refreshGrant(
 		return errors.Join(ErrTypeUnavailable, c.refusal)
 	}
 
+	// What the store takes is checked before the vendor's tool runs. Only the provider
+	// checks what the tool wrote, because a sign-in that isn't saved is lost.
+	err := c.service.checkRoom(ctx, maxRenewedBytes)
+	if err != nil {
+		return fmt.Errorf("renew sign-in: %w", err)
+	}
+
 	home, err := c.homes.Make()
 	if err != nil {
 		return fmt.Errorf("renew sign-in: %w", err)
 	}
 	defer c.removeHome(ctx, home)
 
-	value := secret.NewBytes(grant.Value())
-
-	result, err := Refresh(ctx, provider, refreshLimit(kind), home, value)
+	result, err := Refresh(ctx, provider, refreshLimit(kind), home, grant.data)
 	if err != nil {
 		return err
 	}
 
-	return c.saveRenewal(ctx, grant, result.Value.Reveal(), run)
+	return c.saveRenewal(ctx, grant, result.Data.Encode(), run)
 }
 
-func (c *Creator) saveRenewal(ctx context.Context, grant Grant, value []byte, run *renewal) error {
+func (c *Creator) saveRenewal(ctx context.Context, grant Grant, item []byte, run *renewal) error {
 	// The replacement may contain the only usable refresh token.
 	for {
-		_, late, err := c.service.reconcileVersions(ctx, grant.SecretID, grant.Version, value)
+		_, late, err := c.service.reconcileVersions(ctx, grant.SecretID, grant.Version, item)
 		switch {
 		case err == nil || errors.Is(err, secret.ErrNotFound):
 			return nil
