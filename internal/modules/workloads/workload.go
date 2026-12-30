@@ -16,7 +16,7 @@ type WorkloadRecord struct {
 	CreatedAt           time.Time
 	FirstClaimedAt      time.Time
 	TTL                 time.Duration
-	LastReservation     uint64
+	LastReservation     int64
 	WorkerID            string
 	State               State
 	// Reason says why the server ended the workload without a plan.
@@ -26,8 +26,8 @@ type WorkloadRecord struct {
 	Revision               uint64
 }
 
-// StoredSpec is the complete JSON document for one job. Its command can hold
-// private data. Only the API decodes it, against the WorkloadSpec schema.
+// StoredSpec is the complete JSON document for one job. It includes private
+// commands and credential references.
 type StoredSpec string
 
 // State describes the whole workload, including the time between starts.
@@ -57,8 +57,8 @@ const (
 	InternalRequests RequestNamespace = "internal"
 )
 
-// Start records one use of a workload. Command is private JSON until the API
-// checks it. A zero deadline, number or time means it hasn't been set.
+// Start records one use of a workload. Its command is private JSON. A zero
+// deadline, number or time means it has not been set.
 type Start struct {
 	ID, WorkloadID, ProjectID string
 	RequestNamespace          RequestNamespace
@@ -71,7 +71,7 @@ type Start struct {
 	State                     StartState
 	// The reservation stays on a start that has ended, if it had one.
 	WorkerID                       string
-	Reservation                    uint64
+	Reservation                    int64
 	ReservedAt, ClaimedAt          time.Time
 	StartedAt, FinishedAt, EndedAt time.Time
 	StopRequestedAt                time.Time
@@ -176,6 +176,17 @@ const (
 	Kill      Signal = "KILL"
 )
 
+// LocalState says whether a local workload's supervisor and main process are there.
+type LocalState string
+
+// States of a local workload.
+const (
+	LocalRunning LocalState = "running" // A process holds the workload, even while it boots.
+	LocalExited  LocalState = "exited"  // Its main process has ended.
+	LocalLost    LocalState = "lost"    // The supervisor ended first. The disks remain.
+	LocalUnknown LocalState = "unknown" // The records don't say.
+)
+
 // LocalOptions are the settings of a new workload on this machine.
 type LocalOptions struct {
 	Image string // Empty means the default image.
@@ -216,6 +227,60 @@ func CommitFormat(commit string) string {
 	default:
 		return ""
 	}
+}
+
+// LocalRun describes a workload launched for a foreground run.
+type LocalRun struct {
+	Options LocalOptions
+	Command []string
+	Remove  bool
+	Streams Streams
+}
+
+// Local describes a workload on this machine.
+type Local struct {
+	ID    string     `json:"id"`
+	State LocalState `json:"state"`
+	//nolint:tagliatelle // CLI output keeps exit code in snake case JSON.
+	ExitCode *int   `json:"exit_code,omitempty"` // Unset while it runs, or if nobody knows it.
+	Image    string `json:"image,omitempty"`     // Empty only when a record is damaged.
+	//nolint:tagliatelle // CLI output keeps creation time in snake case JSON.
+	CreatedAt time.Time `json:"created_at,omitzero"` // Zero only when a record is damaged.
+	//nolint:tagliatelle // CLI output keeps LLM profile in snake case JSON.
+	LLMProfile string `json:"llm_profile,omitempty"` // The saved PROVIDER:NAME reference.
+}
+
+// LocalView describes one workload on this machine in detail. A field that no
+// record gives is left empty.
+type LocalView struct {
+	Local
+
+	//nolint:tagliatelle // CLI output keeps image digest in snake case JSON.
+	ImageDigest string `json:"image_digest,omitempty"`
+	//nolint:tagliatelle // CLI output keeps VM image in snake case JSON.
+	VMImage string `json:"vm_image,omitempty"` // With its digest.
+	//nolint:tagliatelle // CLI output keeps command flag in snake case JSON.
+	HasCommand *bool       `json:"has_command,omitempty"`
+	Command    []string    `json:"command,omitempty"` // May hold something private.
+	Disks      []LocalDisk `json:"disks"`
+	Folder     string      `json:"folder"`
+	Log        string      `json:"log"`
+	Damaged    []Damage    `json:"damaged,omitempty"`
+}
+
+// LocalDisk is one disk of a local workload.
+type LocalDisk struct {
+	Name string `json:"name"`
+	//nolint:tagliatelle // CLI output keeps disk size in snake case JSON.
+	SizeBytes int64 `json:"size_bytes"`
+	//nolint:tagliatelle // CLI output keeps used bytes in snake case JSON.
+	UsedBytes int64 `json:"used_bytes"` // The blocks that it has on this machine.
+}
+
+// Damage names a record that couldn't be read.
+type Damage struct {
+	Record string `json:"record"` // Its path in the workload's folder.
+	Reason string `json:"reason"`
 }
 
 // Locks is what one look at the locks of a worker's slot found.

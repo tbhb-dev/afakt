@@ -41,6 +41,9 @@ var (
 	ErrSecretStoreUnanswered = errors.New("secret store didn't answer in time")
 	// ErrSecretTooLarge means that the value is larger than the store allows.
 	ErrSecretTooLarge = errors.New("secret too large")
+	// ErrPostgres means that the server uses PostgreSQL with the system's store of secrets,
+	// so it can't create any.
+	ErrPostgres = fmt.Errorf("%w: the database is PostgreSQL", ErrSecretStoreUnavailable)
 )
 
 // PutPendingError reports a failed wait for a write that may still finish.
@@ -76,6 +79,8 @@ var (
 	ErrAuditUnavailable = errors.New("audit-unavailable")
 	// ErrUnknownType means that the secret's type isn't one of afakt's.
 	ErrUnknownType = errors.New("unknown-type")
+	// ErrTypeUnavailable means that no provider is configured for the secret's type.
+	ErrTypeUnavailable = errors.New("type-unavailable")
 	// ErrNotAllowed means that the type doesn't allow this use.
 	ErrNotAllowed = errors.New("not-allowed")
 	// ErrUnusable means that the secret's state rules out its value.

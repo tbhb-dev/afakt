@@ -21,7 +21,7 @@ const (
 // StartReport is one start in a worker's report.
 type StartReport struct {
 	ID          string
-	Reservation uint64
+	Reservation int64
 	Phase       Phase
 	// StartedAt is when the main process started. It's zero until that's known.
 	StartedAt time.Time
@@ -38,7 +38,7 @@ const NotStartedReason = "not-started"
 type Folder struct {
 	// Dir has the records.
 	Dir, WorkloadID, StartID string
-	Reservation              uint64
+	Reservation              int64
 	// Held says that a supervisor, or a launch, holds the folder's lock.
 	Held bool
 	// Gone says that the virtual machine is proven gone. It's never true while
@@ -113,6 +113,8 @@ func (f Folder) Result() (Result, bool) {
 // Preparation is what a worker needs to prepare a start before it claims it. It
 // has no command, environment, input, folder or credential.
 type Preparation struct {
+	// WorkloadID is the workload that owns the start.
+	WorkloadID string
 	// Image is the reference as the workload's caller wrote it, and ImageDigest
 	// what it has to resolve to.
 	Image, ImageDigest string
@@ -136,12 +138,22 @@ type Answer struct {
 	// Control is the newest control number of the worker.
 	Control int64
 	Stops   []Stop
+	// Reserved stays in each answer until the starts are claimed or withdrawn.
+	Reserved []Offer
+}
+
+// Offer is a start that the worker must prepare and claim.
+type Offer struct {
+	StartID     string
+	Reservation int64
+	// Number is the reservation's place in the worker's control sequence.
+	Number int64
 }
 
 // Stop tells a worker to stop one start with one reservation.
 type Stop struct {
 	StartID     string
-	Reservation uint64
+	Reservation int64
 	// Number is the stop's control number. It's zero for a start that the server
 	// doesn't know.
 	Number int64
@@ -151,9 +163,14 @@ type Stop struct {
 	Unknown bool
 }
 
-// NewSince says whether a stop is newer than the control number that the worker
-// knows of.
+// NewSince says whether a reservation or stop follows the worker's known control number.
 func (a Answer) NewSince(control int64) bool {
+	for _, offer := range a.Reserved {
+		if offer.Number > control {
+			return true
+		}
+	}
+
 	for _, stop := range a.Stops {
 		if stop.Number > control {
 			return true
@@ -170,11 +187,11 @@ const (
 	MaxTerminationGrace     = time.Minute
 )
 
-// Notice says that a worker has a new stop to learn of. The zero value means
+// Notice says that a worker has a reservation or stop to learn of. The zero value means
 // that it has none.
 type Notice struct {
 	WorkerID string
-	// Number is the stop's place in the worker's sequence of claims and stops.
+	// Number is the message's place in the worker's control sequence.
 	Number int64
 }
 
