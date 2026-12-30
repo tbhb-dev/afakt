@@ -100,33 +100,9 @@ func bare(name string) string {
 
 // checkTables returns what breaks M30, M31, or M53.
 func checkTables(repository fs.FS) ([]string, error) {
-	var migrations []string
-
-	sources, sql := map[string][]string{}, false
-
-	err := fs.WalkDir(repository, "internal", func(name string, entry fs.DirEntry, err error) error {
-		switch {
-		case err != nil:
-			return err
-		case entry.IsDir() && skipped.MatchString(name):
-			return fs.SkipDir
-		case migrationFile.MatchString(name):
-			migrations = append(migrations, name)
-		case path.Ext(name) == ".go" && strings.HasPrefix(name, "internal/modules/"):
-			sources[path.Dir(name)] = append(sources[path.Dir(name)], name)
-		}
-
-		sql = sql || path.Ext(name) == ".sql"
-
-		return nil
-	})
+	migrations, folders, err := tableFiles(repository)
 	if err != nil {
-		return nil, fmt.Errorf("walk: %w", err)
-	}
-
-	// A test that reads nothing would pass.
-	if !sql {
-		return nil, errMissing
+		return nil, err
 	}
 
 	all := &tables{owners: map[string]string{}, problems: nil}
@@ -136,7 +112,7 @@ func checkTables(repository fs.FS) ([]string, error) {
 		return nil, err
 	}
 
-	for _, names := range sources {
+	for _, names := range folders {
 		err = all.packageFiles(repository, names)
 		if err != nil {
 			return nil, err
@@ -146,6 +122,38 @@ func checkTables(repository fs.FS) ([]string, error) {
 	slices.Sort(all.problems)
 
 	return slices.Compact(all.problems), nil
+}
+
+// tableFiles returns the migrations, and the Go files of each folder of a module.
+func tableFiles(repository fs.FS) ([]string, map[string][]string, error) {
+	var migrations []string
+
+	folders, sql := map[string][]string{}, false
+
+	walk := func(name string, entry fs.DirEntry, err error) error {
+		switch {
+		case err != nil:
+			return err
+		case entry.IsDir() && skipped.MatchString(name):
+			return fs.SkipDir
+		case migrationFile.MatchString(name):
+			migrations = append(migrations, name)
+		case path.Ext(name) == ".go" && strings.HasPrefix(name, "internal/modules/"):
+			folders[path.Dir(name)] = append(folders[path.Dir(name)], name)
+		}
+
+		sql = sql || path.Ext(name) == ".sql"
+
+		return nil
+	}
+
+	err := fs.WalkDir(repository, "internal", walk)
+	// A test that reads no SQL would pass.
+	if err == nil && !sql {
+		err = errMissing
+	}
+
+	return migrations, folders, err
 }
 
 // migrations learns who has which table, and then checks each file.
@@ -246,13 +254,7 @@ func (all *tables) packageFiles(repository fs.FS, names []string) error {
 
 		ast.Inspect(file.code, func(node ast.Node) bool {
 			if declared, ok := node.(*ast.GenDecl); ok && declared.Tok == token.CONST {
-				for _, spec := range declared.Specs {
-					if value, ok := spec.(*ast.ValueSpec); ok {
-						for i := range min(len(value.Names), len(value.Values)) {
-							constants[value.Names[i].Name] = value.Values[i]
-						}
-					}
-				}
+				addConstants(declared, constants)
 			}
 
 			return true
@@ -260,22 +262,35 @@ func (all *tables) packageFiles(repository fs.FS, names []string) error {
 	}
 
 	for _, file := range files {
-		module := strings.Split(file.name, "/")[2]
-
 		inStrings(file.code, constants, func(at token.Pos, text string) {
-			line := file.lines.Position(at).Line
-			text = sqlComment.ReplaceAllString(text, " ")
-
-			if builtName.MatchString(noTable.ReplaceAllString(text, " ")) {
-				all.refuse(file.name, line, "puts a table's name together, against M30. SQL takes "+
-					"it only from a constant")
-			}
-
-			all.use(file.name, line, module, text)
+			all.statement(file.name, file.lines.Position(at).Line, text)
 		})
 	}
 
 	return nil
+}
+
+func addConstants(declared *ast.GenDecl, constants map[string]ast.Expr) {
+	for _, spec := range declared.Specs {
+		if value, ok := spec.(*ast.ValueSpec); ok {
+			for i := range min(len(value.Names), len(value.Values)) {
+				constants[value.Names[i].Name] = value.Values[i]
+			}
+		}
+	}
+}
+
+// statement checks a string of a module's Go file.
+func (all *tables) statement(file string, line int, text string) {
+	text = sqlComment.ReplaceAllString(text, " ")
+
+	if builtName.MatchString(noTable.ReplaceAllString(text, " ")) {
+		all.refuse(file, line, "puts a table's name together, against M30. SQL takes it only "+
+			"from a constant")
+	}
+
+	// The third part of internal/modules/<module>/ is the module's name.
+	all.use(file, line, strings.Split(file, "/")[2], text)
 }
 
 // inStrings calls found with each string in a file, with strings joined by + as one.
@@ -333,7 +348,8 @@ func constant(node ast.Node, constants map[string]ast.Expr, depth int) string {
 
 	switch node := node.(type) {
 	case *ast.BasicLit:
-		if text, err := strconv.Unquote(node.Value); err == nil && node.Kind == token.STRING {
+		text, err := strconv.Unquote(node.Value)
+		if err == nil && node.Kind == token.STRING {
 			return text
 		}
 
@@ -366,104 +382,121 @@ func TestTables(t *testing.T) {
 	}
 }
 
-// Each planted case adds its files to three tables of three owners, and has the one
-// problem, or none.
-func TestPlantedTables(t *testing.T) {
-	t.Parallel()
+// Where the planted files are, and what more than one case says.
+const (
+	ownStore    = "internal/modules/workloads/internal/store/"
+	ownSQLite   = ownStore + "migrate/sqlite/"
+	ownPostgres = ownStore + "migrate/postgresql/"
+	ownRepo     = ownStore + "workload_repo.go"
+	nextSQLite  = ownSQLite + "20261230130000_b.sql"
+	nextTwin    = ownPostgres + "20261230130000_b.sql"
+	secretsDir  = "internal/modules/secrets/"
+	eventsDir   = "internal/platform/events/migrate/"
+	usesSecrets = "uses the table secrets, against M30"
+	builds      = "puts a table's name together"
+	misnamed    = "isn't named"
+)
 
+// threeOwners are the tables that each planted case adds its files to.
+func threeOwners() map[string]string {
 	const (
-		mine   = "internal/modules/workloads/internal/store/"
-		theirs = "internal/modules/secrets/internal/store/migrate/"
-		lite   = mine + "migrate/sqlite/20261230120000_a.sql"
-		pg     = mine + "migrate/postgresql/20261230120000_a.sql"
-		events = "internal/platform/events/migrate/"
-		repo   = mine + "workload_repo.go"
-		built  = "puts a table's name together"
-		secret = "uses the table secrets, against M30"
+		secrets   = "CREATE TABLE secrets (id TEXT);"
+		outbox    = "CREATE TABLE IF NOT EXISTS outbox_messages (id TEXT);"
+		workloads = "-- +goose Up\nCREATE TABLE public.\"workloads\" (id TEXT);"
+		first     = "20261230100000_s.sql"
+		second    = "20261230110000_o.sql"
+		third     = "20261230120000_a.sql"
 	)
 
-	base := map[string]string{
-		theirs + "sqlite/20261230100000_s.sql":     "CREATE TABLE secrets (id TEXT);",
-		theirs + "postgresql/20261230100000_s.sql": "CREATE TABLE secrets (id TEXT);",
-		events + "sqlite/20261230110000_o.sql":     "CREATE TABLE outbox_messages (id TEXT);",
-		events + "postgresql/20261230110000_o.sql": "CREATE TABLE IF NOT EXISTS outbox_messages ();",
-		lite: "-- +goose Up\nCREATE TABLE workloads (id TEXT);",
-		pg:   "CREATE TABLE public.\"workloads\" (id TEXT);",
+	return map[string]string{
+		secretsDir + "internal/store/migrate/sqlite/" + first:     secrets,
+		secretsDir + "internal/store/migrate/postgresql/" + first: secrets,
+		eventsDir + "sqlite/" + second:                            outbox,
+		eventsDir + "postgresql/" + second:                        outbox,
+		ownSQLite + third:                                         workloads,
+		ownPostgres + third:                                       workloads,
 	}
+}
 
-	// Each is a Go file of workloads, after its package clause.
+// Each case is a Go file of workloads, after its package clause.
+func TestPlantedStatements(t *testing.T) {
+	t.Parallel()
+
 	for _, test := range []struct{ code, want string }{
 		{`const q = "SELECT * FROM workloads w JOIN workloads o ON 1"`, ""},
-		{`const q = "SELECT * FROM workloads w JOIN secrets s ON 1"`, secret},
-		{`const q = "SELECT * FROM " + "workloads, " + "secrets"`, secret},
-		{"const q = `select * from workloads as w, \"secrets\"`", secret},
-		{"const q = `DELETE FROM -- c\n secrets`", secret},
-		{`const q = "UPDATE OR IGNORE secrets SET a = 1"`, secret},
+		{`const q = "SELECT * FROM workloads w JOIN secrets s ON 1"`, usesSecrets},
+		{`const q = "SELECT * FROM " + "workloads, " + "secrets"`, usesSecrets},
+		{"const q = `select * from workloads as w, \"secrets\"`", usesSecrets},
+		{"const q = `DELETE FROM -- c\n secrets`", usesSecrets},
+		{`const q = "UPDATE OR IGNORE secrets SET a = 1"`, usesSecrets},
 		{`const q = "INSERT INTO outbox_messages (id) VALUES (?)"`, "of internal/platform"},
 		{`var err = errors.New("read it from the disk, not from a table of secrets")`, ""},
-		{`const t = "secrets"; func f() { g("SELECT 1 FROM " + t) }`, secret},
-		{`func f() { g("x" + h("SELECT 1 FROM secrets")) }`, secret},
+		{`const t = "secrets"; func f() { g("SELECT 1 FROM " + t) }`, usesSecrets},
+		{`func f() { g("x" + h("SELECT 1 FROM secrets")) }`, usesSecrets},
 		{`const t = "work" + "loads"; func f() { g("SELECT 1 FROM " + t + " WHERE a") }`, ""},
-		{`func f(t string) { g("SELECT 1 FROM " + t) }`, built},
-		{`func f(t string) { g("INSERT INTO \"" + t + "\" VALUES (1)") }`, built},
-		{`func f(t string) { g(fmt.Sprintf("SELECT 1 FROM %s", t)) }`, built},
+		{`func f(t string) { g("SELECT 1 FROM " + t) }`, builds},
+		{`func f(t string) { g("INSERT INTO \"" + t + "\" VALUES (1)") }`, builds},
+		{`func f(t string) { g(fmt.Sprintf("SELECT 1 FROM %s", t)) }`, builds},
 		{`func f(t string) { g(fmt.Errorf("read it from %s", t), "from " + t) }`, ""},
 		{`func f(s string) { g("SELECT 1 FROM workloads FOR UPDATE" + s) }`, ""},
 		{`func f(s string) { g("a IS NOT DISTINCT FROM " + s, "DO UPDATE " + s) }`, ""},
 	} {
-		onePlanted(t, base, map[string]string{repo: "package store\n" + test.code}, test.want)
+		onePlanted(t, map[string]string{ownRepo: "package store\n" + test.code}, test.want)
 	}
+}
 
-	const next = mine + "migrate/sqlite/20261230130000_b.sql"
+// Each case is a migration of workloads in SQLite, with an empty one for PostgreSQL.
+func TestPlantedMigrations(t *testing.T) {
+	t.Parallel()
 
-	twin := strings.Replace(next, "sqlite", "postgresql", 1)
-
-	// Each is a migration of workloads in SQLite, with an empty one for PostgreSQL.
 	for _, test := range []struct{ sql, want string }{
 		{"CREATE TABLE a (w TEXT REFERENCES workloads (id));", ""},
 		{"CREATE TABLE a (s TEXT REFERENCES secrets (id));", "uses the table secrets, against M53"},
 		{"CREATE INDEX a ON workloads (id); /* FROM secrets */", ""},
-		{"CREATE UNIQUE INDEX a ON secrets (id);", secret},
-		{"CREATE TRIGGER a BEFORE UPDATE ON secrets BEGIN SELECT 1; END;", secret},
+		{"CREATE UNIQUE INDEX a ON secrets (id);", usesSecrets},
+		{"CREATE TRIGGER a BEFORE UPDATE ON secrets BEGIN SELECT 1; END;", usesSecrets},
 		{"CREATE TABLE secrets (id TEXT);", "creates the table secrets, which secrets creates too"},
 		{"ALTER TABLE workloads RENAME TO secrets;", "which secrets creates too"},
 	} {
-		onePlanted(t, base, map[string]string{next: test.sql, twin: ""}, test.want)
+		onePlanted(t, map[string]string{nextSQLite: test.sql, nextTwin: ""}, test.want)
 	}
 
 	// A renamed table stays its module's.
-	renamed := map[string]string{next: "ALTER TABLE workloads RENAME TO jobs;", twin: ""}
-	other := "internal/modules/secrets/x.go"
+	renamed := map[string]string{nextSQLite: "ALTER TABLE workloads RENAME TO jobs;", nextTwin: ""}
+	renamed[ownRepo] = "package store\nconst q = \"SELECT 1 FROM jobs\""
+	onePlanted(t, renamed, "")
 
-	renamed[repo] = "package store\nconst q = \"SELECT 1 FROM jobs\""
-	onePlanted(t, base, renamed, "")
-	renamed[other] = "package secrets\nconst q = \"SELECT 1 FROM jobs\""
-	onePlanted(t, base, renamed, "of the module workloads")
+	renamed[secretsDir+"x.go"] = "package secrets\nconst q = \"SELECT 1 FROM jobs\""
+	onePlanted(t, renamed, "of the module workloads")
+}
+
+// Each case is the name of a migration of workloads, in both databases.
+func TestPlantedNames(t *testing.T) {
+	t.Parallel()
 
 	for _, test := range []struct{ file, want string }{
 		{"20261230130000_add_b2.sql", ""},
-		{"0001_b.sql", "isn't named"},
-		{"20261232130000_b.sql", "isn't named"},
-		{"20261230130000_AddB.sql", "isn't named"},
-		{"20261230100000_b.sql", "has the time of " + theirs},
-		{"20261230120000_b.sql", "has the time of " + mine},
+		{"0001_b.sql", misnamed},
+		{"20261232130000_b.sql", misnamed},
+		{"20261230130000_AddB.sql", misnamed},
+		{"20261230100000_b.sql", "has the time of " + secretsDir},
+		{"20261230120000_b.sql", "has the time of " + ownStore},
 	} {
-		onePlanted(t, base, map[string]string{
-			mine + "migrate/sqlite/" + test.file: "", mine + "migrate/postgresql/" + test.file: "",
-		}, test.want)
+		both := map[string]string{ownSQLite + test.file: "", ownPostgres + test.file: ""}
+		onePlanted(t, both, test.want)
 	}
 
-	onePlanted(t, base, map[string]string{next: ""}, "has no file of its name in postgresql")
-	onePlanted(t, base, map[string]string{twin: ""}, "has no file of its name in sqlite")
+	onePlanted(t, map[string]string{nextSQLite: ""}, "has no file of its name in postgresql")
+	onePlanted(t, map[string]string{nextTwin: ""}, "has no file of its name in sqlite")
 }
 
 // onePlanted wants no problem from the files, or one that says want.
-func onePlanted(t *testing.T, base, files map[string]string, want string) {
+func onePlanted(t *testing.T, files map[string]string, want string) {
 	t.Helper()
 
 	repository := fstest.MapFS{}
 
-	for _, planted := range []map[string]string{base, files} {
+	for _, planted := range []map[string]string{threeOwners(), files} {
 		for name, text := range planted {
 			repository[name] = goFile(text)
 		}
