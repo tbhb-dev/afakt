@@ -120,7 +120,6 @@ internal/modules/faults/retry.go outOfTime
 internal/modules/faults/retry.go retry
 internal/modules/faults/telemetry.go NewTelemetry
 internal/modules/faults/telemetry.go Telemetry.start
-internal/platform/errs/errs.go CodeError.Error
 
 # RFC 0018's new programs and modules will call these shared platform packages: tbhb-dev/afakt#3008.
 internal/platform/bytesize/bytesize.go ParseBytes
