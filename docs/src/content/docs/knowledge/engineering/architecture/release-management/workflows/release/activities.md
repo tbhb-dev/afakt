@@ -33,7 +33,7 @@ This page lists what the [release workflow](index.md) calls, what it waits for, 
 | `CreateAgent`, `Wait`, `Send` | The [calls for an agent](../common-rules.md#agents) | They find the agent or the launch of that step |
 | `RecordAgent` | Writes the ID of the agent for `notes` to the release, and the link to the launch | It finds the ID and the link |
 | `OpenPublication` | Writes the publication of one destination as `waiting`, before its workflow starts | It finds the publication |
-| `DropRelease` | Sets `dropped` with the reason, if [no destination can have the release](channels.md#drop-or-withdraw). In the same transaction, it writes the `defect` and opens the next release, if the move and the [start of the product](../index.md#who-opens-a-release) call for that | The release is `dropped` already |
+| `DropRelease` | Sets `dropped` with the reason, if [no destination can have the release](channels.md#drop-or-withdraw). In the same transaction, it writes the `Defect` and opens the next release, if the move and the [start of the product](../index.md#who-opens-a-release) call for that | The release is `dropped` already |
 | `OpenDefects` | Writes the items after a [withdrawal](channels.md#a-withdrawal) | It finds the item for each product |
 | `WarnUsers` | Adds the reason of the withdrawal to the notes, while the release is `withdrawn` | It's there already |
 
@@ -44,7 +44,7 @@ This page lists what the [release workflow](index.md) calls, what it waits for, 
 | It waits for | Ends with | Limit |
 | --- | --- | --- |
 | A check of a commit | A wake after its result | 1 hour |
-| A repair | A wake after its merge, and another once its `defect` is `done` or waits only for a release or an environment | None, because its `defect` has limits of its own |
+| A repair | A wake after its merge, and another once its `Defect` is `Done` or waits only for a release or an environment | None, because its `Defect` has limits of its own |
 | The build | A wake from the integration | 1 hour |
 | The agent for `notes` | The launch's result | The launch's own time limit |
 | A verdict on the release | The end of the review workflow | 1 hour, or 1 day for a person |

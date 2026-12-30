@@ -257,10 +257,13 @@ func join(all map[string]any) error {
 	return nil
 }
 
-// walk visits one linted schema and the schemas inside it, and points each reference at prefix. It leaves default and
-// examples alone, as they hold data.
+// walk visits one linted schema and the schemas inside it, and points each reference at prefix. It takes out examples
+// and x-afakt-relations, which are for the docs site, so that neither reaches gen/. It leaves default alone, as it
+// holds data.
 func walk(node any, prefix string, visit func(name string) error) error {
 	schema, _ := node.(map[string]any) // lint.json requires an object.
+	delete(schema, "examples")
+	delete(schema, "x-afakt-relations")
 
 	if ref, ok := schema["$ref"].(string); ok {
 		name := path.Base(ref)

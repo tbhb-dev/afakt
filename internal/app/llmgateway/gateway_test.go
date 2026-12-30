@@ -73,12 +73,19 @@ func newBacking(t *testing.T) *backing {
 	service := secrets.New(&back, &back, &back, &back, slog.New(slog.DiscardHandler), "d1")
 	back.profiles = llmprofiles.New(&back, &back, service)
 
-	_, err := back.Put(t.Context(), secret.Key("d1", secretID, 1), []byte(token))
+	_, err := back.Put(t.Context(), secret.Key("d1", secretID, 1), item(back.kind, token))
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	return &back
+}
+
+// item is what the store keeps for a secret of the type with this value.
+func item(kind secret.Type, value string) []byte {
+	encoded, _ := secret.TextData(kind.Field(), value).Encode()
+
+	return encoded
 }
 
 func (b *backing) ReadLLMProfile(
@@ -121,6 +128,35 @@ func (b *backing) AppendSecretAudit(context.Context, secret.AuditEntry) error {
 }
 
 func (*backing) Held(context.Context) error { return nil }
+
+func (b *backing) SetSecretState(
+	_ context.Context, _ secret.Secret, next secret.State, _ string,
+) error {
+	b.atProfile, b.atSecret = next, next
+
+	return nil
+}
+
+// An item from before a secret had data counts as missing, and the answer says to sign in
+// again.
+func TestGatewayOldItem(t *testing.T) {
+	t.Parallel()
+
+	back, key := newBacking(t), secret.Key("d1", secretID, 1)
+	gone := back.Delete(t.Context(), key)
+
+	_, err := back.Put(t.Context(), key, []byte(token))
+	if gone != nil || err != nil {
+		t.Fatal(gone, err)
+	}
+
+	for _, paused := range []bool{true, false} {
+		_, body, _ := back.ask(t, nil, named, post(credential, ""), missing)
+		if !strings.Contains(body, "sign in again") || strings.Contains(body, pauseText) != paused {
+			t.Errorf("answer %q", body)
+		}
+	}
+}
 
 // ask sends message through a gateway, and expects the verdict. It returns the
 // answer's header, its body, and the log line.

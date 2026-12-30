@@ -25,7 +25,7 @@ This page says how an incident in the [incident workflow](index.md) comes to its
 | Check | Who gives the result |
 | --- | --- |
 | The end of an alarm, or a check of an environment | A program. These run all the time |
-| Something that no program can check | A new agent for `verify` |
+| Something that no program can check | A new agent for `Verify` |
 | The effect from a report | A new agent for `reproduce`, with the release that people get now |
 
 Agents check after each step, or once all checks by programs pass without one. They do it again at the end of the time to watch. For that, afakt never takes a responder of this incident, or an agent that wrote one of its changes.
@@ -37,17 +37,17 @@ Agents check after each step, or once all checks by programs pass without one. T
 | What's left | Record | When |
 | --- | --- | --- |
 | A hold on new releases, if the incident ended by going back to an earlier one | A [hold](../../../change-management/environments.md#holds) on the environment, until the first release with the repair | `SetRestored` writes it, in the transaction that ends the incident's own hold. No release gets through before it. The launch for the summary adds the [work item for the repair](steps.md#one-work-item-for-the-repair), if there's none yet. It can also be one that takes the bad pull out again |
-| A clear cause | The work item for the repair, a `defect`, which needs an approval by somebody other than the responder | From the launch for the summary, if there isn't one yet |
+| A clear cause | The work item for the repair, a `Defect`, which needs an approval by somebody other than the responder | From the launch for the summary, if there isn't one yet |
 | An unknown cause | A [problem](../../../problem-management/problems.md) with this incident as a case | `AddCase`, right after `SetRestored`. It doesn't wait for the launch for the summary |
-| A `defect` without an approval, or no `defect` at all | A problem too, if there's none yet | `AddCase`, at the end of the time to watch |
+| A `Defect` without an approval, or no `Defect` at all | A problem too, if there's none yet | `AddCase`, at the end of the time to watch |
 | Another temporary step | A change or a work item that ends it | From the same launch |
 | A missing alarm, check, or step | A work item | From the same launch |
 
 - **Only `AddCase` makes an incident a case of a problem.** This call belongs to problem management. It finds the problem with the same key, or opens one.
-- **The cause is unknown until a responder has named it in a result.** Only that counts when the product works again. A work item for the repair says nothing about the cause, and neither does a `defect`. If a failure comes back although its cause has a `defect`, the cause counts as unknown too (proposed).
+- **The cause is unknown until a responder has named it in a result.** Only that counts when the product works again. A work item for the repair says nothing about the cause, and neither does a `Defect`. If a failure comes back although its cause has a `Defect`, the cause counts as unknown too (proposed).
 - **At the start, this workflow only reads that problem.** The responder gets its workarounds. After the checks, `RecordWorkaround` writes to the problem which one a step used, and what it did. It also adds a new workaround from the responder, after `AddCase` if there's no problem before that. Without any problem, it stays in the result of the launch.
 - **The time to watch is a day in which every check had results.** Hours without any, such as while the server was down, don't count.
-- **`CloseIncident` checks all conditions in one transaction.** The approval of the `defect` has to be for its current version. If somebody has edited or dropped it since, it doesn't count. Each containment also needs an approval, or has to be undone.
+- **`CloseIncident` checks all conditions in one transaction.** The approval of the `Defect` has to be for its current version. If somebody has edited or dropped it since, it doesn't count. Each containment also needs an approval, or has to be undone.
 - **In the five cases that are always `now`,** the incident is `closing` until the operator closes it.
 
 ### The hold while it's open

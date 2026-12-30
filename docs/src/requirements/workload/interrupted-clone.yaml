@@ -1,0 +1,20 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mb24ppy3fx7txcghe374ngw6
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: an instance starts and the first fill of the workspace never finished
+  system: workload
+  shall: empty the workspace disk and fill it again
+x-afakt-reason: Half a clone looks like a repository and lacks files.
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/archived/0008-workload-objects/index.md"
+    - "../../needs/keeps-running.yaml"
+x-afakt-verification:
+  killed-clone:
+    method: test
+    level: whole
+    shows: The virtual machine ends in the middle of a clone. The next instance has a complete workspace.

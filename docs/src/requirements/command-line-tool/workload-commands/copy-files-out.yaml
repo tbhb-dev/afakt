@@ -5,10 +5,10 @@ tags:
 x-afakt-id: 01maka346zfb7tgrtq94gmttf4
 x-afakt-requirement-status: draft
 x-afakt-ears:
-  when: a person asks for a file or folder of a workload that runs or has ended
+  when: a person asks for a file or folder of a workload whose virtual machine runs
   system: workload commands
   shall: copy it to the computer unchanged, and print the number of entries that it left out because afakt refuses to unpack them
-x-afakt-reason: After a crash or a restart, the work is on a Linux disk that macOS and Windows can't open by themselves.
+x-afakt-reason: The work is on a Linux disk that macOS and Windows can't open by themselves.
 x-afakt-relations:
   derived-from:
     - "../../../needs/keeps-running.yaml"
@@ -26,11 +26,7 @@ x-afakt-verification:
     method: test
     level: whole
     shows: A folder with a clone and a Python environment arrives without the clone's `.git` and without the absolute links. All other files are there, with the changes in the clone. The command prints the number of entries that it left out, and why it does that.
-  after-a-crash:
+  finished:
     method: test
-    level: whole
-    platforms:
-      - macOS
-      - Linux
-      - Windows
-    shows: After the supervisor gets the signal `SIGKILL`, a file that was already on the disk arrives with the same bytes. The workload is still `lost`, because the copy doesn't start it.
+    level: part
+    shows: For a one-off workload whose instance ended, the command refuses, and names a snapshot as the way to the files.

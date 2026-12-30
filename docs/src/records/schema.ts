@@ -77,7 +77,7 @@ export const collections = {
   }),
   "calls-to-action": records("calls-to-action", {
     ...part,
-    "x-afakt-call-to-action": z.object({ who: z.enum(["anyone", "operator"]), says: z.string().optional(), command: z.string().optional() }),
+    "x-afakt-call-to-action": z.object({ who: z.enum(["anyone", "operator", "creator", "operator-or-creator"]), says: z.string().optional(), command: z.string().optional() }),
   }),
   attributes: records("attributes", {
     ...part,

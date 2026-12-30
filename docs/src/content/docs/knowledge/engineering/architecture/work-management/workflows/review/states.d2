@@ -8,22 +8,22 @@ start: "" {
   width: 20
   height: 20
 }
-finished: finished {
+Finished: Finished {
   style.double-border: true
 }
-outdated: outdated {
+Outdated: Outdated {
   style.double-border: true
 }
 
-start -> choosing: a version needs a verdict
-choosing -> judging: "an agent or a\nperson has it"
-judging -> checking: "the reviewer\nis finished"
-judging -> choosing: "the person's\nday is over"
-checking -> choosing: no usable verdict
-choosing -> asking: "third failure,\nor no judge"
-checking -> finished: "a verdict for the\ncurrent version"
-choosing -> outdated: the subject changed
-judging -> outdated: the subject changed
-asking -> outdated: the subject changed
-checking -> outdated: the subject changed
-asking -> choosing: "answered,\nor taken"
+start -> Choosing: a version needs a verdict
+Choosing -> Judging: "an agent or a\nperson has it"
+Judging -> Checking: "the reviewer\nis finished"
+Judging -> Choosing: "the person's\nday is over"
+Checking -> Choosing: no usable verdict
+Choosing -> Asking: "third failure,\nor no judge"
+Checking -> Finished: "a verdict for the\ncurrent version"
+Choosing -> Outdated: the subject changed
+Judging -> Outdated: the subject changed
+Asking -> Outdated: the subject changed
+Checking -> Outdated: the subject changed
+Asking -> Choosing: "answered,\nor taken"

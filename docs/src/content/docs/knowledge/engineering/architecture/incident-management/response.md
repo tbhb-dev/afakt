@@ -43,7 +43,7 @@ Programs come first: a part of the product [repairs itself](../fdir/recovery.md)
 | [Stop, revoke, or isolate](../change-management/permission.md#containment) something | The responder, at once |
 | [Withdraw a release](../release-management/publishing.md#withdrawals) | The responder, at once. Nobody deletes anything |
 | Go back to an earlier release, or start something again | The responder, if this is a [routine change](../change-management/permission.md#routine-procedures). If not, another agent reviews it first |
-| Repair the code | Nobody alone. That's a [work item](../work-management/work-items.md) and a [pull](../work-management/pulls.md) with its reviews. If the [risk](../work-management/origins.md#rights-of-each-origin) is `high`, the operator has to agree too |
+| Repair the code | Nobody alone. That's a [work item](../work-management/work-items.md) and a [pull](../work-management/pulls.md) with its reviews. If the [risk](../work-management/origins.md#rights-of-each-origin) is `High`, the operator has to agree too |
 | Something that nobody can undo, or that costs money or alters somebody's rights | The operator |
 
 An incident changes only the order. Its launches, reviews, and changes go first. While it's open, it puts a hold on other changes to the same environments.
@@ -82,19 +82,19 @@ Then an agent tries to cause the same effect. It installs the product in an empt
 
 A user reports in the tracker that the newest version of a library deletes files.
 
-1. The report becomes an open work item, and somebody with access accepts its text. An agent for `reproduce` follows the report with that version, and loses its files.
+1. Somebody with access accepts the report, and it becomes an open work item. An agent for `reproduce` follows the report with that version, and loses its files.
 2. afakt opens an incident for this release. Because nobody can bring the files back, the level is `now`. The operator gets a message, and another agent starts as the responder.
 3. After the responder has withdrawn the release, new installs get the version before it. More agents for `reproduce` try the older versions, and find none with the fault.
-4. Users learn from a notice which version is bad and what they have to do. The responder has seen which line deletes the files. afakt adds that to the report's work item, which is the `defect` for the cause. Another agent approves it, and there's no need for a problem.
+4. Users learn from a notice which version is bad and what they have to do. The responder has seen which line deletes the files. afakt adds that to the report's work item, which is the `Defect` for the cause. Another agent approves it, and there's no need for a problem.
 5. Another agent for `reproduce` installs the library as a new user would, and follows the report again. This time, it keeps its files. With the notice up too, the incident is `restored`.
-6. The report's work item stays `open` for the repair. A day later, there's no new report, and the incident is `closed`. It doesn't wait for the release with the repair.
+6. The report's work item stays `Open` for the repair. A day later, there's no new report, and the incident is `closed`. It doesn't wait for the release with the repair.
 
 ## Afterward
 
 | What's left | Record |
 | --- | --- |
 | Nobody knows the cause, or it happened before | A [problem](../problem-management/problems.md) |
-| The cause is clear, and another agent agrees | A `defect`, with the incident as the [origin of its intent](../work-management/origins.md) |
+| The cause is clear, and another agent agrees | A `Defect`, with the incident as the [origin of its intent](../work-management/origins.md) |
 | Something temporary is still in place, such as a hold on an environment | A change or a work item that ends it |
 | afakt noticed it late, or a step was missing | A work item for the alarm, the check, or the step |
 | None of these | Nothing new. An example is an outage outside that a problem already covers |
@@ -107,7 +107,7 @@ A user reports in the tracker that the newest version of a library deletes files
 | --- | --- | --- |
 | `reproduce` (new) | An accepted report, and again before the incident ends | The form, which can open an incident or show that it's over |
 | `respond` (new) | An incident | Notes, requests for changes and withdrawals, work items, a workaround, and the summary |
-| `verify` | An end condition that no program can check | A verification |
+| `Verify` | An end condition that no program can check | A verification |
 
 If a launch for `respond` ends without a result, the next one gets the timeline.
 

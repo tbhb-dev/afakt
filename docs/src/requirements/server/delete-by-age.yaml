@@ -1,0 +1,27 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mb24ppxwf4j9pf9nv1mzyq1m
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  system: server
+  shall: delete stored files once their retention time has passed
+x-afakt-reason: Disks fill up when nobody deletes old work.
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/archived/0008-workload-objects/index.md"
+    - "../../needs/easy-to-run.yaml"
+x-afakt-verification:
+  finished:
+    method: test
+    level: whole
+    shows: Seven days after the end of a finished workload, the server has deleted its disks, and it's `Terminated` with the reason `Expired`.
+  own-time:
+    method: test
+    level: part
+    shows: With `forever` as the retention of one workload, its disks stay until a person deletes it.
+  conversation:
+    method: test
+    level: part
+    shows: Thirty days after the last turn of an idle conversation, it's `Expired`, and people can still read its transcript.

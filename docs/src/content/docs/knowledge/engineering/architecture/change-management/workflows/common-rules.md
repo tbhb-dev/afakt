@@ -36,9 +36,9 @@ A workflow never creates a launch. It uses the [calls for agents](../../work-man
 | --- | --- | --- |
 | `prepare` | The change (proposed) | First a new one, and then whichever wrote the last version of the steps. If the change has a new target, or that agent no longer exists, a new one takes over |
 | `operate` | The attempt (proposed) | A new one for [each step](attempt/steps.md#steps-for-an-agent) that a program can't do. It never wrote any of the steps |
-| `review` | The review | [For each review a new one](../../work-management/workflows/review/reviewers.md#who-may-review), and never one that wrote the steps |
+| `Review` | The review | [For each review a new one](../../work-management/workflows/review/reviewers.md#who-may-review), and never one that wrote the steps |
 
-**In the first build, an agent has one launch,** and its answer is the result. That's enough for `prepare` and `review`. Until `Send` exists, each `prepare` gets a new agent with all the records.
+**In the first build, an agent has one launch,** and its answer is the result. That's enough for `prepare` and `Review`. Until `Send` exists, each `prepare` gets a new agent with all the records.
 
 **A new target needs a new agent for `prepare`,** because it means the right to read one more place. The rights of an agent [never grow](../permission.md#access-for-one-attempt).
 

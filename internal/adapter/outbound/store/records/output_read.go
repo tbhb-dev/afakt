@@ -30,16 +30,16 @@ func (s Store) OutputParts(
 
 	var output workload.Output
 
-	project, projectErr := s.databaseID("project", query.ProjectID)
-	parent, parentErr := s.databaseID("workload", query.WorkloadID)
-	start, startErr := s.databaseID("workload_start", query.StartID)
+	project, projectErr := s.database.ID("project", query.ProjectID)
+	parent, parentErr := s.database.ID("workload", query.WorkloadID)
+	start, startErr := s.database.ID("workload_start", query.StartID)
 
 	err := errors.Join(projectErr, parentErr, startErr)
 	if err != nil {
 		return output, nil, err
 	}
 
-	rows, err := s.db.QueryContext(ctx, read, project, parent, start, string(query.Stream),
+	rows, err := s.database.DB.QueryContext(ctx, read, project, parent, start, string(query.Stream),
 		query.Offset+query.Size, query.Offset)
 	if err != nil {
 		return output, nil, fmt.Errorf("read output: %w", err)

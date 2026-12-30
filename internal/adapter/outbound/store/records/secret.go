@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/adapter/outbound/store/dialect"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 )
 
@@ -22,8 +23,8 @@ const (
 
 // InsertSecret creates a record with revision one. The domain supplies the ID.
 func (s Store) InsertSecret(ctx context.Context, record secret.Secret) error {
-	key, keyErr := s.databaseID("secret", record.ID)
-	project, projectErr := s.databaseID("project", record.ProjectID)
+	key, keyErr := s.database.ID("secret", record.ID)
+	project, projectErr := s.database.ID("project", record.ProjectID)
 
 	err := errors.Join(keyErr, projectErr)
 	if err != nil {
@@ -40,19 +41,22 @@ func (s Store) InsertSecret(ctx context.Context, record secret.Secret) error {
 		s.timeValue(record.ExpiresAt), record.Expiry,
 	}
 
-	return writeOne(s.db.QueryRowContext(ctx, query, values...), secret.ErrNameTaken)
+	return dialect.WriteOne(
+		s.database.DB.QueryRowContext(ctx, query, values...),
+		secret.ErrNameTaken,
+	)
 }
 
 // ReadSecret reads a record, deleted or not.
 func (s Store) ReadSecret(ctx context.Context, identifier string) (secret.Secret, error) {
-	key, err := s.databaseID("secret", identifier)
+	key, err := s.database.ID("secret", identifier)
 	if err != nil {
 		return secret.Secret{}, err
 	}
 
 	const query = "SELECT " + secretColumns + " FROM secrets WHERE id=$1"
 
-	return s.scanSecret(s.db.QueryRowContext(ctx, query, key))
+	return s.scanSecret(s.database.DB.QueryRowContext(ctx, query, key))
 }
 
 func (s Store) scanSecret(row interface{ Scan(dest ...any) error }) (secret.Secret, error) {
@@ -75,8 +79,8 @@ func (s Store) scanSecret(row interface{ Scan(dest ...any) error }) (secret.Secr
 
 	var parsedErr error
 
-	record.ID, err = s.publicID("secret", key)
-	record.ProjectID, parsedErr = s.publicID("project", project)
+	record.ID, err = s.database.PublicID("secret", key)
+	record.ProjectID, parsedErr = s.database.PublicID("project", project)
 	record.StateReason = reason.String
 	record.ExpiresAt, record.CreatedAt, record.RotatedAt = expires.Time, created.Time, rotated.Time
 
@@ -86,11 +90,11 @@ func (s Store) scanSecret(row interface{ Scan(dest ...any) error }) (secret.Secr
 // ListSecrets returns the records that aren't deleted, sorted by the bytes of their names.
 func (s Store) ListSecrets(ctx context.Context) ([]secret.Secret, error) {
 	// Without a collation, PostgreSQL sorts by the database's language.
-	bytewise := map[bool]string{true: `"C"`, false: "BINARY"}[s.postgres]
+	bytewise := map[bool]string{true: `"C"`, false: "BINARY"}[s.database.Postgres]
 	query := "SELECT " + secretColumns +
 		" FROM secrets WHERE state<>'deleted' ORDER BY name COLLATE " + bytewise + ", id"
 
-	rows, err := s.db.QueryContext(ctx, query)
+	rows, err := s.database.DB.QueryContext(ctx, query)
 	if err != nil {
 		return nil, fmt.Errorf("list secrets: %w", err)
 	}
@@ -144,7 +148,7 @@ func (s Store) SetSecretState(
 
 // changeSecret updates one row, whose key is the first parameter of change.
 func (s Store) changeSecret(ctx context.Context, identifier, change string, values ...any) error {
-	key, err := s.databaseID("secret", identifier)
+	key, err := s.database.ID("secret", identifier)
 	if err != nil {
 		return err
 	}
@@ -152,28 +156,13 @@ func (s Store) changeSecret(ctx context.Context, identifier, change string, valu
 	// #nosec G202 -- Only fixed SQL fragments are joined.
 	query := "UPDATE secrets SET " + change + " RETURNING id"
 
-	row := s.db.QueryRowContext(ctx, query, append([]any{key}, values...)...)
+	row := s.database.DB.QueryRowContext(ctx, query, append([]any{key}, values...)...)
 
-	return writeOne(row, secret.ErrStale)
-}
-
-// writeOne reads the ID that a write returns, and fails with none without one.
-func writeOne(row *sql.Row, none error) error {
-	var key string
-
-	err := row.Scan(&key)
-	switch {
-	case errors.Is(err, sql.ErrNoRows):
-		return none
-	case err != nil:
-		return fmt.Errorf("write record: %w", err)
-	default:
-		return nil
-	}
+	return dialect.WriteOne(row, secret.ErrStale)
 }
 
 func (s Store) now() string {
-	if s.postgres {
+	if s.database.Postgres {
 		return "now()"
 	}
 
@@ -185,7 +174,7 @@ func (s Store) timeValue(instant time.Time) any {
 	switch {
 	case instant.IsZero():
 		return nil
-	case s.postgres:
+	case s.database.Postgres:
 		return instant
 	default:
 		return instant.UTC().Format(timeLayout)

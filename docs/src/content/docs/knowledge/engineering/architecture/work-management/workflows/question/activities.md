@@ -26,8 +26,8 @@ This page lists what the [question workflow](index.md) calls, what it waits for,
 | `FindAnswers` | Lists earlier answers about the same subject | It only reads |
 | `OfferAnswer` | Gives an earlier answer to the running launch | The agent gets the same text again |
 | `SendQuestion` | Writes the time when the question went out. From then on, the person's list and the integration have it | The time is there already |
-| `AcceptAnswer` | Checks the answer, and sets `answered` in the same transaction | The question is `answered` already |
-| `Withdraw` | Sets `withdrawn`, with the reason | The question is `withdrawn` already |
+| `AcceptAnswer` | Checks the answer, and sets `Answered` in the same transaction | The question is `Answered` already |
+| `Withdraw` | Sets `Withdrawn`, with the reason | The question is `Withdrawn` already |
 
 After `AcceptAnswer` and `Withdraw`, everything that waited gets a wake.
 

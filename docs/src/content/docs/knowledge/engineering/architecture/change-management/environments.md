@@ -97,7 +97,7 @@ A library can still have changes. When the credential for its package registry e
 2. Argo CD brings the release in, and the check passes. This deployment is `running`, and the one before it has `ended`.
 3. Because it worked there, the release also gets into the channel that production follows. That starts a second change.
 4. In production, one request in twenty fails. The attempt puts the earlier release back, whose checks pass. The new deployment is `failed`, and the attempt is `undone`.
-5. An agent for `prepare` reads the results. Another try would fail too, so it writes a `defect` and drops the change. The next release has the fix, and gets a change of its own.
+5. An agent for `prepare` reads the results. Another try would fail too, so it writes a `Defect` and drops the change. The next release has the fix, and gets a change of its own.
 
 **A failed release doesn't go anywhere else.** If other environments wait for it, such as those of other customers, their changes don't start. Environments that follow the same channel get a release one after the other. A bad one stops at the first.
 

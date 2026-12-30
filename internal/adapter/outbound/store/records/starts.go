@@ -17,9 +17,9 @@ import (
 func (s workloadReader) Start(
 	ctx context.Context, projectID, workloadID, id string,
 ) (workload.Start, error) {
-	project, projectErr := s.databaseID("project", projectID)
-	parent, parentErr := s.databaseID("workload", workloadID)
-	key, keyErr := s.databaseID("workload_start", id)
+	project, projectErr := s.database.ID("project", projectID)
+	parent, parentErr := s.database.ID("workload", workloadID)
+	key, keyErr := s.database.ID("workload_start", id)
 
 	err := errors.Join(projectErr, parentErr, keyErr)
 	if err != nil {
@@ -51,7 +51,7 @@ func (s workloadReader) Start(
 	targets = append(targets, &start.OutputMissing)
 	targets = append(targets, stdout.targets()...)
 
-	err = s.db.QueryRowContext(ctx, query, project, parent, key).
+	err = s.database.DB.QueryRowContext(ctx, query, project, parent, key).
 		Scan(append(targets, stderr.targets()...)...)
 	if errors.Is(err, sql.ErrNoRows) {
 		return workload.Start{}, workload.ErrNotFound
@@ -61,9 +61,9 @@ func (s workloadReader) Start(
 		return workload.Start{}, fmt.Errorf("read workload start: %w", err)
 	}
 
-	start.ID, keyErr = s.publicID("workload_start", key)
-	start.WorkloadID, parentErr = s.publicID("workload", parent)
-	start.ProjectID, projectErr = s.publicID("project", project)
+	start.ID, keyErr = s.database.PublicID("workload_start", key)
+	start.WorkloadID, parentErr = s.database.PublicID("workload", parent)
+	start.ProjectID, projectErr = s.database.PublicID("project", project)
 	start.CreatedAt, start.Age = created.Time, age.Time
 	start.ActiveDeadline = time.Duration(deadline.Int64)
 	start.Stdout, start.Stderr = stdout.output(), stderr.output()
@@ -71,5 +71,7 @@ func (s workloadReader) Start(
 		start.Stdout.State() == workload.StreamMissing ||
 		start.Stderr.State() == workload.StreamMissing
 
-	return start, errors.Join(keyErr, parentErr, projectErr, status.apply(&start, s.publicID))
+	statusErr := status.apply(&start, s.database.PublicID)
+
+	return start, errors.Join(keyErr, parentErr, projectErr, statusErr)
 }

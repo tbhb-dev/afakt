@@ -68,7 +68,8 @@ try {
       const count = await group.locator("label").count()
       assert.ok(count > 0, path)
       assert.equal(await group.locator("label:visible").count(), Math.min(count, 7), path)
-      if (count <= 7) continue
+      // With eight, the checked one is the last, so there's no button to press.
+      if (count <= 8) continue
       const last = await group.locator("input").last().getAttribute("value")
       const name = await group.getAttribute("name")
       await page.goto(`${list}?${new URLSearchParams({ [name]: last })}`)

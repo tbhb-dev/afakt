@@ -5,9 +5,9 @@ tags:
 x-afakt-id: 01mayfstwvehttm8vchc86vzm2
 x-afakt-requirement-status: draft
 x-afakt-ears:
-  if: some files of a repository from `--repo` don't arrive in the new workload
+  if: some files of the workspace's source don't arrive in the new workload
   system: create command
-  shall: fail, and delete the workload
+  shall: end the instance as `Failed` with the reason, and keep the workload
 x-afakt-reason: Without an error, an agent would work on a part of the repository.
 x-afakt-relations:
   derived-from:
@@ -17,12 +17,12 @@ x-afakt-verification:
   read-error:
     method: test
     level: part
-    shows: After a read error in the middle of the copy, `create` fails without printing an ID, and `list` doesn't show the workload.
+    shows: After a read error in the middle of the copy, no container starts, the instance is `Failed` with the reason, and `view` still shows the workload.
   too-slow:
     method: test
     level: part
-    shows: "`create` fails and deletes the workload if the copy takes longer than its limit."
-  interrupt:
+    shows: A copy that takes longer than its limit ends the instance as `Failed`, and the workload stays.
+  retention:
     method: test
     level: part
-    shows: After an interrupt during the copy, `list` doesn't show the workload.
+    shows: Nothing but its retention time or a person deletes the workload.

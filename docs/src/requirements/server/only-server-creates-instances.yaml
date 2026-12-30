@@ -1,0 +1,20 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mb24ppxtejfak1nqahm7cab6
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  where: a workload runs through a server
+  system: server
+  shall: be the only one that creates a workload instance
+x-afakt-reason: A second creator could start a second machine on the same disks, outside every limit.
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/archived/0008-workload-objects/index.md"
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  worker-start:
+    method: test
+    level: whole
+    shows: A workload's virtual machine ends and its worker restarts. The workload gets another instance only from the server.

@@ -70,10 +70,12 @@ func run(
 				var reserve worker.Resources
 
 				reserve.CPUs, reserve.MemoryBytes = cfg.Worker.ReservedCPUs, cfg.Worker.ReservedBytes
+				server := link(ctx, lookup)
 				reporter := workerreport.Reporter{
 					Name: cfg.WorkerName, Version: cfg.Version, Platform: platform,
 					Reserve: reserve, Open: open,
-					Host: hostresources.Host{}, Sender: link(ctx, lookup), Busy: gate.Busy,
+					Host: hostresources.Host{}, Sender: server, Busy: gate.Busy,
+					Folders: localworkload.Server(lookup), Ends: server,
 				}
 
 				return serve(ctx, own, reporter, probes)
@@ -118,7 +120,8 @@ func connect(
 	}
 
 	harness := &activities.AgentHarness{Worker: cfg.WorkerName, Run: runner.Launch, Beat: 0}
-	gate := app.NewGate(here, platform, log)
+	// The starts from the server that the folders still have take the slot too.
+	gate := app.NewGate(app.Slots{here, localworkload.Server(lookup)}, platform, log)
 
 	return temporalworker.Options{
 		Name: cfg.WorkerName, Version: cfg.Version,

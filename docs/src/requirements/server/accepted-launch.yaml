@@ -5,7 +5,7 @@ tags:
 x-afakt-id: 01mam9vhtye2990fcx1m36sp9c
 x-afakt-requirement-status: approved
 x-afakt-ears:
-  when: the server accepts a new agent
+  when: the server accepts a new task, or a message that starts a conversation's first launch
   system: server
   shall: answer with the IDs of the agent and its launch, and from then on show the state of both
 x-afakt-reason: Without a record, a lost agent looks like one that nobody asked for.

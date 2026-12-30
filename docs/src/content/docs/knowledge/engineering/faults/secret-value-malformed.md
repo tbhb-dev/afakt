@@ -15,13 +15,13 @@ x-afakt-fault-probability: 3
 x-afakt-fault-criticality: 6
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
-  - test: "internal/adapter/outbound/secretprovider/claudecode/claudecode_test.go#TestClean"
+  - test: "internal/adapter/outbound/secretprovider/claudecode/claudecode_test.go#TestComplete"
     shows: stand-in
   - test: "internal/adapter/outbound/secretprovider/claudecode/paste_test.go#TestPaste"
     shows: stand-in
   - test: "internal/adapter/outbound/secretprovider/claudecode/paste_test.go#TestAnyPaste"
     shows: stand-in
-  - test: "internal/adapter/outbound/secretprovider/githubpackages/provider_internal_test.go#TestClean"
+  - test: "internal/adapter/outbound/secretprovider/githubpackages/provider_internal_test.go#TestComplete"
     shows: stand-in
   - test: "internal/app/secrets/creator_test.go#TestCreatorPreconditions"
     shows: stand-in
@@ -29,11 +29,11 @@ x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
 x-afakt-code:
   - file: internal/adapter/outbound/secretprovider/claudecode/claudecode.go
-    names: [Clean, validateToken]
+    names: [Complete, validateToken]
   - file: internal/adapter/outbound/secretprovider/agylogin/agylogin.go
-    names: [Clean]
+    names: [Complete]
   - file: internal/adapter/outbound/secretprovider/githubpackages/provider.go
-    names: [Clean]
+    names: [Complete]
   - file: internal/app/secrets/creator.go
     names: [Create, validateNew]
   - file: internal/cmd/afakt/llm/profile/create/create.go
@@ -58,6 +58,7 @@ The server doesn't store the value, and you can use the name again. An LLM profi
 - **`agy`:** the value isn't the whole file `antigravity-oauth-token-unified`.
 - **GitHub:** the value isn't a classic token, which starts with `ghp_`. A fine-grained token starts with `github_pat_`.
 - **Nothing:** the value is empty.
+- **A request to the API:** its `data` doesn't fit [the schema of the type](../architecture/secrets/types.md#data), such as with another field.
 
 [`afakt llm profile create`](../../../manual/reference/commands/afakt/afakt-llm-profile-create.1.md) takes spaces and line breaks out of a pasted Claude token, and line breaks out of an `agy` sign-in. A token with spaces in it gets past the form there, and Claude decides. Pasting a long value from a terminal goes wrong often, so probability is 3, a guess.
 
@@ -69,14 +70,14 @@ None.
 
 ## Detection
 
-The request gets `value-invalid` with HTTP status 422. A dry run takes no value, so it can't find this. The server doesn't log it. The message depends on the type:
+The request gets `value-invalid` with HTTP status 422. A dry run takes no `data`, so it can't find this. The server doesn't log it. The message depends on the type:
 
 - **Claude, with a token that has a part missing:** `This Claude Code token looks incomplete or mixed with other text`.
 - **Claude, with an API key:** `This looks like an Anthropic API key`.
 - **Claude, with anything else:** `This isn't a whole Claude Code token`.
 - **`agy`:** `afakt can't use this agy sign-in`.
 - **GitHub:** `this isn't a classic GitHub token`.
-- **An empty value:** `this isn't a whole secret value`.
+- **`data` that doesn't fit the schema:** a field and a rule, such as `token: TooShort` for an empty token. The message leaves out the name of a field that the type doesn't have.
 
 An incomplete value can still have the right form, such as the first line of a Claude token that takes up two. Then only the vendor notices. The request gets `value-refused`, also with status 422, and one of these messages:
 

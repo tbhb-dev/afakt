@@ -5,10 +5,10 @@ tags:
 x-afakt-id: 01mb12rf7rf0bbbe3rcdrwqdaw
 x-afakt-requirement-status: draft
 x-afakt-ears:
-  when: a workload ends whose workspace has no repository
+  when: an instance ends or suspends whose workspace started empty
   system: supervisor
   shall: keep one archive of the files in `/workspace`, as the bytes that the guest sent
-x-afakt-reason: Without it, the work goes with the workload's disks. A patch would leave out each repository that an agent cloned.
+x-afakt-reason: Without it, nobody gets the work without starting another workload. A patch would leave out each repository that an agent cloned.
 x-afakt-relations:
   derived-from:
     - "../../needs/trust-finished-work.yaml"
@@ -21,7 +21,7 @@ x-afakt-verification:
   every-end:
     method: test
     level: part
-    shows: The archive is there after a command that succeeds, after one that fails, after a `stop`, and after the deadline.
+    shows: The archive is there after a command that succeeds, after one that fails, after a `stop`, after the deadline, and after a suspension.
   unread:
     method: inspection
     level: whole
