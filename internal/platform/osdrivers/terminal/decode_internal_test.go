@@ -107,7 +107,7 @@ func drawEvents(draw *rapid.T) []event {
 }
 
 // said is the text of the key presses in events: each character as often as the event of
-// its first unit says, but at least once and at most most times.
+// its first unit says, but at least once and no more than most times.
 func said(events []event, most int) string {
 	keys := slices.DeleteFunc(slices.Clone(events), func(next event) bool { return next.unit == 0 })
 
