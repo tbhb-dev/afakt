@@ -161,9 +161,8 @@ func TestOwnPullOnly(t *testing.T) {
 		}
 	}
 
-	side := &standIn{
-		list: append(slices.Repeat([]string{"{}"}, pageSize), theirs),
-	} // Behind a page of others.
+	// The App's pull is behind a page of others.
+	side := &standIn{list: append(slices.Repeat([]string{"{}"}, pageSize), theirs)}
 	got, err := open(t.Context(), app, side)
 
 	if err != nil || got != opened() || len(side.list) != pageSize+1 {
@@ -189,9 +188,8 @@ func TestOpenPullAsks(t *testing.T) {
 
 	side.asked, pull.Source = "", "owner:branch"
 	_, forked := newClient(side).OpenPull(t.Context(), app, repo(), pull)
-	_, keyless := newClient(
-		side,
-	).OpenPull(t.Context(), forge.App{ID: 0, Key: app.Key}, repo(), want())
+	app.ID = 0
+	_, keyless := newClient(side).OpenPull(t.Context(), app, repo(), want())
 
 	if forked == nil || keyless == nil || side.asked != "" {
 		t.Error("asked", forked, keyless, side.asked)
