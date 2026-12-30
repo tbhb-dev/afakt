@@ -5,7 +5,8 @@
 ALTER TABLE secrets DROP CONSTRAINT secrets_type_check;
 ALTER TABLE secrets ADD CONSTRAINT secrets_type_check CHECK (type IN (
     'claude-code-oauth-token', 'codex-login', 'agy-login', 'anthropic-api-key',
-    'openai-api-key', 'gemini-api-key', 'github-packages-token', 'github-webhook-secret'));
+    'openai-api-key', 'gemini-api-key', 'github-packages-token', 'ssh-key', 'github-app',
+    'github-webhook-secret'));
 ALTER TABLE secret_audit_events DROP CONSTRAINT secret_audit_events_part_check;
 ALTER TABLE secret_audit_events ADD CONSTRAINT secret_audit_events_part_check
     CHECK (part IS NULL OR part IN ('llm-gateway', 'image-registry', 'webhook-receiver'));

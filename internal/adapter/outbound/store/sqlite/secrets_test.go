@@ -13,6 +13,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/store/storetest"
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 )
@@ -103,4 +104,27 @@ func TestServersShareStore(t *testing.T) {
 	if string(grant.Value()) != "made-up-value-41d2" {
 		t.Errorf("the first server read %q", grant.Value())
 	}
+}
+
+func TestKeySecrets(t *testing.T) {
+	t.Parallel()
+
+	folder := t.TempDir()
+	storetest.KeySecrets(t, func() storetest.KeyStore { return openFolder(t, folder) })
+}
+
+func TestKeyTypeMigration(t *testing.T) {
+	t.Parallel()
+
+	path := filepath.Join(t.TempDir(), "afakt.db")
+	database := storetest.OpenSQL(t, "sqlite", path)
+
+	storetest.KeyTypeMigration(t, sqlite.Migrations(), database, func() error {
+		store, err := sqlite.Open(t.Context(), path)
+		if err != nil {
+			return err
+		}
+
+		return store.Close()
+	})
 }

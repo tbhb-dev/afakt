@@ -161,11 +161,6 @@ func newFixture() fixture {
 	return fixture{&store, values, service, output, &held}
 }
 
-// dataOf is data of the type with its one field.
-func dataOf(kind secret.Type, value string) secret.Data {
-	return secret.TextData(kind.Field(), value)
-}
-
 // item is what the store keeps for dataOf.
 func item(kind secret.Type, value string) []byte {
 	encoded, _ := dataOf(kind, value).Encode()

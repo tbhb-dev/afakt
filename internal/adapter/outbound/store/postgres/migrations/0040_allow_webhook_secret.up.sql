@@ -6,7 +6,8 @@ ALTER TABLE secrets
     DROP CONSTRAINT secrets_type_check,
     ADD CONSTRAINT secrets_type_check CHECK (type IN (
     'claude-code-oauth-token', 'codex-login', 'agy-login', 'anthropic-api-key',
-    'openai-api-key', 'gemini-api-key', 'github-packages-token', 'github-webhook-secret')) NOT VALID;
+    'openai-api-key', 'gemini-api-key', 'github-packages-token', 'ssh-key', 'github-app',
+    'github-webhook-secret')) NOT VALID;
 ALTER TABLE secret_audit_events
     DROP CONSTRAINT secret_audit_events_part_check,
     DROP CONSTRAINT secret_audit_events_purpose_check,

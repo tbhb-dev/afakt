@@ -13,14 +13,3 @@
 .screen-notice > div {
   width: 100%;
 }
-.screen-skeleton {
-  display: grid;
-  gap: var(--afakt-space-16);
-}
-.screen-skeleton span {
-  background: var(--afakt-color-surface-control);
-  height: var(--afakt-space-24);
-}
-.screen-skeleton span:first-child {
-  width: 40%;
-}
