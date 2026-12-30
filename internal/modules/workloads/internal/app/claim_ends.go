@@ -7,13 +7,13 @@ package app
 // workloads, and needs no workflow for that.
 
 import (
-	"go.tbhb.dev/afakt/internal/modules/workloads"
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
-
 	"context"
 	"errors"
 	"log/slog"
 	"time"
+
+	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
 )
 
 // Ends tells the server how claimed starts ran. A [workloads.RefusalError] is its last

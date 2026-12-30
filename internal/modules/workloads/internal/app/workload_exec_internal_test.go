@@ -4,8 +4,6 @@
 package app
 
 import (
-	"go.tbhb.dev/afakt/internal/modules/workloads"
-
 	"context"
 	"errors"
 	"fmt"
@@ -17,6 +15,8 @@ import (
 	"time"
 
 	"pgregory.net/rapid"
+
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 )
 
 // folderGuest records the folder of the last command.
@@ -42,7 +42,18 @@ func TestStartsInWorkspace(t *testing.T) {
 
 	out, args := io.Discard, []string{"true"}
 	_, execErr := Exec(t.Context(), found(&forExec), faultNames{}, "", args, nil, out, out, nil)
-	_, shellErr := Shell(t.Context(), found(&forShell), faultNames{}, new(idle), "", "", os.Stdin, out, out, nil)
+	_, shellErr := Shell(
+		t.Context(),
+		found(&forShell),
+		faultNames{},
+		new(idle),
+		"",
+		"",
+		os.Stdin,
+		out,
+		out,
+		nil,
+	)
 
 	if !errors.Is(execErr, io.ErrClosedPipe) || forExec.folder != workspaceDir {
 		t.Errorf("exec started in %q: %v", forExec.folder, execErr)
@@ -463,7 +474,17 @@ func (c inputCase) run() inputResult {
 	})
 
 	connect := entering(func(context.Context) (Guest, error) { return proc, nil })
-	_, err := Exec(context.Background(), connect, faultNames{}, "", nil, reader, io.Discard, io.Discard, signals)
+	_, err := Exec(
+		context.Background(),
+		connect,
+		faultNames{},
+		"",
+		nil,
+		reader,
+		io.Discard,
+		io.Discard,
+		signals,
+	)
 	returned := time.Since(proc.began)
 
 	time.Sleep(time.Minute) // Nothing may arrive later either.
@@ -546,7 +567,18 @@ func TestSilentWorkload(t *testing.T) {
 
 	out, args := io.Discard, []string{"ls"}
 	_, execErr := Exec(t.Context(), &forExec, faultNames{}, "held", args, nil, out, out, nil)
-	_, shellErr := Shell(t.Context(), &forShell, faultNames{}, terminal, "held", "", nil, out, out, nil)
+	_, shellErr := Shell(
+		t.Context(),
+		&forShell,
+		faultNames{},
+		terminal,
+		"held",
+		"",
+		nil,
+		out,
+		out,
+		nil,
+	)
 
 	if !errors.Is(execErr, os.ErrDeadlineExceeded) || forExec.wait != time.Minute {
 		t.Errorf("exec after %v: %v", forExec.wait, execErr)
@@ -580,7 +612,17 @@ func TestExecSecondInterruptUnanswered(t *testing.T) {
 
 		started := time.Now()
 		local := entering(func(context.Context) (Guest, error) { return silent, nil })
-		_, err := Exec(t.Context(), local, faultNames{}, "", nil, nil, io.Discard, io.Discard, signals)
+		_, err := Exec(
+			t.Context(),
+			local,
+			faultNames{},
+			"",
+			nil,
+			nil,
+			io.Discard,
+			io.Discard,
+			signals,
+		)
 		took := time.Since(started)
 
 		if err == nil || err.Error() != stillRunning || took != 2*time.Second {

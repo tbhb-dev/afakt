@@ -4,15 +4,15 @@
 package app
 
 import (
-	"go.tbhb.dev/afakt/internal/modules/workloads"
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
-
 	"context"
 	"errors"
 	"slices"
 	"testing"
 
 	"pgregory.net/rapid"
+
+	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
 )
 
 // Safety: a preparation that's canceled at any of its steps, or finds too little disk

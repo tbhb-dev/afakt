@@ -4,9 +4,6 @@
 package app
 
 import (
-	"go.tbhb.dev/afakt/internal/modules/workloads"
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
-
 	"context"
 	"errors"
 	"fmt"
@@ -21,6 +18,9 @@ import (
 	"time"
 
 	"pgregory.net/rapid"
+
+	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
 )
 
 var errUnreadable = errors.New("folder /state/managed/1: permission denied")

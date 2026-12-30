@@ -23,10 +23,17 @@ func TestWorkloadReader(t *testing.T) {
 		t.Errorf("got %+v, %v", got, err)
 	}
 
-	got, err = reader.GetWorkload(t.Context(), "other", "a")
+	got, err = reader.GetWorkload(t.Context(), otherName, "a")
 	if !errors.Is(err, workloads.ErrWorkloadNotFound) || got.ID != "" {
 		t.Errorf("another project got %+v, %v", got, err)
 	}
+
+	wantMany(t, reader, store)
+}
+
+// wantMany reads many at once, a start, and what fails.
+func wantMany(t *testing.T, reader app.WorkloadReader, store *memory) {
+	t.Helper()
 
 	store.reserve("b", "r", "w")
 
@@ -39,6 +46,12 @@ func TestWorkloadReader(t *testing.T) {
 	if err != nil || start.ID != "s" {
 		t.Errorf("got %+v, %v", start, err)
 	}
+
+	wantFailure(t, reader, store)
+}
+
+func wantFailure(t *testing.T, reader app.WorkloadReader, store *memory) {
+	t.Helper()
 
 	store.fail = "GetWorkloadsByIDs"
 

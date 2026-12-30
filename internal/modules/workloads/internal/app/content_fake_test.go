@@ -38,7 +38,10 @@ func (s *stored) DeploymentID(ctx context.Context) (string, error) {
 	return deployment, s.call(ctx, "DeploymentID", 0)
 }
 
-func (s *stored) ReadInput(ctx context.Context, request workloads.InputRequest) (app.InputRow, error) {
+func (s *stored) ReadInput(
+	ctx context.Context,
+	request workloads.InputRequest,
+) (app.InputRow, error) {
 	start, found := s.starts[request.StartID]
 	row := app.InputRow{Start: start, Worker: s.worker(request.WorkerID), Input: nil}
 
@@ -120,7 +123,7 @@ func (s *stored) AppendPart(
 
 	s.parts = append(s.parts, workloads.StoredPart{
 		Offset: part.Offset, Size: part.Size, Digest: part.Digest,
-		ObjectName: s.content[contentID].ObjectName, ObjectNUID: "nuid",
+		ObjectName: s.content[contentID].ObjectName, ObjectNUID: fakeNUID,
 	})
 	start := s.starts[part.StartID]
 	start.Stdout.Size = part.Offset + part.Size
@@ -157,7 +160,7 @@ func (s *shelf) Put(_ context.Context, name string, data []byte) (string, error)
 
 	s.objects[name] = slices.Clone(data)
 
-	return "nuid", s.fails
+	return fakeNUID, s.fails
 }
 
 func (s *shelf) Get(_ context.Context, name, _ string, _ int64) ([]byte, error) {

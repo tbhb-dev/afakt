@@ -4,13 +4,12 @@
 package app_test
 
 import (
-	"go.tbhb.dev/afakt/internal/modules/workloads"
-
 	"context"
 	"testing"
 	"testing/synctest"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/app"
 )
 

@@ -4,8 +4,6 @@
 package app
 
 import (
-	"go.tbhb.dev/afakt/internal/modules/workloads"
-
 	"context"
 	"errors"
 	"io"
@@ -13,6 +11,8 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 )
 
 // slowKill is a shell that answers a kill after a time.

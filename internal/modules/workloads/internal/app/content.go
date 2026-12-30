@@ -4,15 +4,14 @@
 package app
 
 import (
-	"go.tbhb.dev/afakt/internal/modules/workloads"
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
-
 	"context"
 	"errors"
 	"fmt"
 	"log/slog"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
 	"go.tbhb.dev/afakt/internal/platform/idbytes"
 	"go.tbhb.dev/afakt/internal/platform/typeid"
 )
@@ -85,7 +84,11 @@ func (s *ContentService) write(
 // release cleans up after a failed write, and returns why the write failed. A
 // failed cleanup only reaches the log: the sweep deletes the record once its
 // time to write is over.
-func (s *ContentService) release(ctx context.Context, content workloads.Content, cause error) error {
+func (s *ContentService) release(
+	ctx context.Context,
+	content workloads.Content,
+	cause error,
+) error {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), releaseTime)
 	defer cancel()
 

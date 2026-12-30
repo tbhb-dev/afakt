@@ -4,10 +4,10 @@
 package app
 
 import (
-	"go.tbhb.dev/afakt/internal/modules/workloads"
-
 	"context"
 	"io"
+
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 )
 
 // Guest owns the resources of one launch until Shutdown or Kill returns.

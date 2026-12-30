@@ -131,7 +131,7 @@ type ReservationStore interface {
 
 // WorkerStore holds the workers that nobody has removed.
 type WorkerStore interface {
-	StartRows
+	RemovalStore
 
 	ListWorkers(ctx context.Context) ([]workloads.WorkerRecord, error)
 	// ReadWorker takes a name or an ID, and fails with [workloads.ErrWorkerNotFound].
@@ -149,6 +149,12 @@ type WorkerStore interface {
 	SetWorkerUnschedulable(
 		ctx context.Context, workerID string, revision uint64, unschedulable bool,
 	) (workloads.WorkerRecord, error)
+}
+
+// RemovalStore is what the removal of a worker reads and writes.
+type RemovalStore interface {
+	StartRows
+
 	// LockWorkerRevision locks a worker inside InTx. It fails with
 	// [workloads.ErrStale] like SetWorkerLabels.
 	LockWorkerRevision(ctx context.Context, workerID string, revision uint64) error

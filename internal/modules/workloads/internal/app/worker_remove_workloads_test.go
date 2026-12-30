@@ -30,29 +30,42 @@ func loaded(t *testing.T) (*memory, *app.Directory) {
 	return store, app.NewDirectory(d, "dev", app.NewReportService(d))
 }
 
-// Safety: a removal loses no workload unless somebody forces it. A forced one
-// loses a claimed start, fails one that waits for the worker, and marks the
-// workload that the server has there as lost.
-func TestRemoveWithWorkloads(t *testing.T) {
+// Safety: a removal loses no workload unless somebody forces it.
+func TestRemoveKeepsWorkloads(t *testing.T) {
 	t.Parallel()
 
 	store, directory := loaded(t)
 
 	_, err := directory.Remove(t.Context(), "w", "w", 1, false)
 
-	var held *workloads.HasWorkloadsError
-	if !errors.As(err, &held) || held.Held.Total != 1 || store.rows["w"].Removed ||
+	held, refused := errors.AsType[*workloads.HasWorkloadsError](err)
+	if !refused || held.Held.Total != 1 || store.rows["w"].Removed ||
 		store.start("s").State != workloads.StartClaimed {
-		t.Fatalf("without force: %v", err)
+		t.Errorf("without force: %v", err)
 	}
+}
+
+// A forced removal loses a claimed start, fails one that waits for the worker,
+// and marks the workload that the server has there as lost.
+func TestRemoveForced(t *testing.T) {
+	t.Parallel()
+
+	store, directory := loaded(t)
 
 	removal, err := directory.Remove(t.Context(), "w", "w", 1, true)
-	claimed, waiting := store.start("s"), store.start("r")
-
-	if err != nil || removal.Name != "w-name" || removal.Lost.Total != 1 || !store.rows["w"].Removed {
+	if err != nil || removal.Name != "w-name" || removal.Lost.Total != 1 ||
+		!store.rows["w"].Removed {
 		t.Fatalf("forced: %+v, %v", removal, err)
 	}
 
+	checkRemoved(t, store)
+	assertInOrder(t, store)
+}
+
+func checkRemoved(t *testing.T, store *memory) {
+	t.Helper()
+
+	claimed, waiting := store.start("s"), store.start("r")
 	if claimed.Outcome != workloads.OutcomeLost || claimed.Reason != domain.Unconfirmed ||
 		waiting.Outcome != workloads.OutcomeFailed || waiting.Reason != domain.NoWorkerFits {
 		t.Errorf("starts: %+v and %+v", claimed.Start, waiting.Start)
@@ -63,10 +76,6 @@ func TestRemoveWithWorkloads(t *testing.T) {
 		lost.EndedAt.IsZero() || kept.State != workloads.WorkloadWaiting {
 		t.Errorf("workloads: %+v and %+v", lost, kept)
 	}
-
-	if len(store.broken) != 0 {
-		t.Error(store.broken)
-	}
 }
 
 // Safety: a removal that fails halfway changes nothing.
@@ -74,8 +83,8 @@ func TestRemoveFails(t *testing.T) {
 	t.Parallel()
 
 	for _, fails := range []string{
-		"LockWorkerRevision", "HeldWorkloads", "TouchedWorkloads", "LockWorkload", "LockOpenStart",
-		"SaveStart", "SaveWorkload", "MarkWorkerRemoved",
+		"LockWorkerRevision", "HeldWorkloads", "TouchedWorkloads", callLockWorkload, "LockOpenStart",
+		callSaveStart, "SaveWorkload", "MarkWorkerRemoved",
 	} {
 		store, directory := loaded(t)
 		store.fail = fails

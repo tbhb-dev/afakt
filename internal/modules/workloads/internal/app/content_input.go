@@ -4,13 +4,13 @@
 package app
 
 import (
-	"go.tbhb.dev/afakt/internal/modules/workloads"
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
-
 	"context"
 	"errors"
 	"fmt"
 	"io"
+
+	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
 )
 
 // StoreInput stores an input that a caller uploads with its size and digest, and
@@ -107,10 +107,7 @@ func (s *ContentService) claimedInput(
 	var none workloads.StoredPart
 
 	row, err := s.records.ReadInput(ctx, request)
-	claim := workloads.Claim{
-		StartID: request.StartID, WorkerID: request.WorkerID,
-		Run: request.Run, Reservation: request.Reservation,
-	}
+	claim := workloads.Claim(request)
 
 	switch {
 	case err != nil:

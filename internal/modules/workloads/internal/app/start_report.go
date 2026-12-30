@@ -7,13 +7,13 @@ package app
 // workloads, so that a worker that has started again still knows them.
 
 import (
-	"go.tbhb.dev/afakt/internal/modules/workloads"
-
 	"context"
 	"errors"
 	"log/slog"
 	"sync"
 	"time"
+
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 )
 
 const (

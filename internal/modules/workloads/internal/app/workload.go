@@ -4,11 +4,11 @@
 package app
 
 import (
-	"go.tbhb.dev/afakt/internal/modules/workloads"
-
 	"context"
 	"errors"
 	"io"
+
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 )
 
 // Host has the local workloads of this computer.

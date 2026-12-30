@@ -4,8 +4,6 @@
 package app
 
 import (
-	"go.tbhb.dev/afakt/internal/modules/workloads"
-
 	"context"
 	"errors"
 	"fmt"
@@ -15,6 +13,8 @@ import (
 	"time"
 
 	"pgregory.net/rapid"
+
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 )
 
 // standIn is a Local made of functions.

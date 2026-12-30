@@ -35,14 +35,16 @@ func reportNow(
 
 func listing(started time.Time, progress *int64) workloads.StartReport {
 	return workloads.StartReport{
-		ID: "s", Reservation: 1, Phase: workloads.PhasePreparing, StartedAt: started, Progress: progress,
+		ID:          "s",
+		Reservation: 1,
+		Phase:       workloads.PhasePreparing,
+		StartedAt:   started,
+		Progress:    progress,
 	}
 }
 
-// A report records the progress of a reserved start without a new revision, the
-// start of a claimed one's main process, and loses a claimed start that it
-// leaves out.
-func TestReportApplies(t *testing.T) {
+// A report records the progress of a reserved start without a new revision.
+func TestReportProgress(t *testing.T) {
 	t.Parallel()
 
 	synctest.Test(t, func(t *testing.T) {
@@ -54,35 +56,44 @@ func TestReportApplies(t *testing.T) {
 
 		if err != nil || got.ListedReservation != 1 || *got.Progress != 7 || got.Revision != 0 ||
 			!got.ProgressedAt.Equal(time.Now()) {
-			t.Fatalf("%v, %+v", err, got)
-		}
-
-		_, err = claims(store).Claim(t.Context(), holder())
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		started := time.Unix(5, 0)
-
-		err = reportNow(t, store, 3, listing(started, nil))
-		if err != nil || !store.start("s").StartedAt.Equal(started) {
-			t.Errorf("%v, %+v", err, store.start("s").Start)
-		}
-
-		// An old report says nothing.
-		err = reportNow(t, store, 1)
-		if err != nil || store.start("s").State != workloads.StartClaimed {
-			t.Errorf("an old report: %v", err)
-		}
-
-		err = reportNow(t, store, 4)
-		got = store.start("s")
-
-		if err != nil || got.State != workloads.StartEnded || got.Outcome != workloads.OutcomeLost ||
-			!got.OutputMissing || len(store.broken) != 0 {
-			t.Errorf("%v, %+v, %v", err, got.Start, store.broken)
+			t.Errorf("%v, %+v", err, got)
 		}
 	})
+}
+
+// A report records the start of a claimed one's main process, and loses a claimed
+// start that it leaves out. An old report says nothing.
+func TestReportClaimed(t *testing.T) {
+	t.Parallel()
+
+	store := oneStart()
+
+	_, err := claims(store).Claim(t.Context(), holder())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	started := time.Unix(5, 0)
+
+	err = reportNow(t, store, 2, listing(started, nil))
+	if err != nil || !store.start("s").StartedAt.Equal(started) {
+		t.Errorf("%v, %+v", err, store.start("s").Start)
+	}
+
+	err = reportNow(t, store, 1)
+	if err != nil || store.start("s").State != workloads.StartClaimed {
+		t.Errorf("an old report: %v", err)
+	}
+
+	err = reportNow(t, store, 3)
+	got := store.start("s")
+
+	if err != nil || got.State != workloads.StartEnded || got.Outcome != workloads.OutcomeLost ||
+		!got.OutputMissing {
+		t.Errorf("%v, %+v", err, got.Start)
+	}
+
+	assertInOrder(t, store)
 }
 
 // Safety: a failed report writes nothing, and a removed worker stays removed.
@@ -90,7 +101,7 @@ func TestReportFails(t *testing.T) {
 	t.Parallel()
 
 	for _, fails := range []string{
-		"LockOrRegisterWorker", "SaveWorker", "OpenStarts", "LockWorkload", "LockStart", "SaveStart",
+		"LockOrRegisterWorker", "SaveWorker", "OpenStarts", callLockWorkload, callLockStart, callSaveStart,
 	} {
 		store := oneStart()
 
@@ -137,12 +148,19 @@ func TestAnswer(t *testing.T) {
 	var report workloads.Report
 
 	report.ID, report.Run, report.Sequence = "w", 2, 1
-	report.Starts = []workloads.StartReport{{
-		ID: "t", Reservation: 3, Phase: workloads.PhaseRunning, StartedAt: time.Time{}, Progress: nil,
-	}}
+	report.Starts = []workloads.StartReport{
+		{
+			ID:          "t",
+			Reservation: 3,
+			Phase:       workloads.PhaseRunning,
+			StartedAt:   time.Time{},
+			Progress:    nil,
+		},
+	}
 
 	answer, err := service.Answer(t.Context(), report)
-	if err != nil || len(answer.Stops) != 1 || !answer.Stops[0].Unknown || answer.Stops[0].StartID != "t" {
+	if err != nil || len(answer.Stops) != 1 || !answer.Stops[0].Unknown ||
+		answer.Stops[0].StartID != "t" {
 		t.Errorf("got %+v, %v", answer, err)
 	}
 
@@ -153,7 +171,7 @@ func TestAnswer(t *testing.T) {
 		t.Errorf("an older report got %+v, %v", answer, err)
 	}
 
-	for _, fails := range []string{"LockWorker", "OpenStarts"} {
+	for _, fails := range []string{callLockWorker, "OpenStarts"} {
 		store.fail, report.Sequence = fails, 1
 
 		_, err = service.Answer(t.Context(), report)
@@ -182,12 +200,12 @@ func TestStopStart(t *testing.T) {
 		t.Errorf("repeated: %v", err)
 	}
 
-	err = service.StopStart(t.Context(), "other", "a", "s", time.Second)
+	err = service.StopStart(t.Context(), otherName, "a", "s", time.Second)
 	if !errors.Is(err, workloads.ErrWorkloadNotFound) {
 		t.Errorf("another project: %v", err)
 	}
 
-	for _, fails := range []string{"ReadStart", "LockWorker", "LockWorkload", "LockStart", "SaveStart"} {
+	for _, fails := range []string{"ReadStart", callLockWorker, callLockWorkload, callLockStart, callSaveStart} {
 		store := oneStart()
 		store.fail = fails
 

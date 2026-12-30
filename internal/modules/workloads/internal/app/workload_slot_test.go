@@ -4,8 +4,6 @@
 package app_test
 
 import (
-	"go.tbhb.dev/afakt/internal/modules/workloads"
-
 	"bytes"
 	"context"
 	"errors"
@@ -21,6 +19,7 @@ import (
 
 	"pgregory.net/rapid"
 
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/app"
 )
 
@@ -91,7 +90,7 @@ func TestGatePlatform(t *testing.T) {
 		"linux_amd64":   {workloads.ErrWorkerNoLaunches, 0},
 		"windows_amd64": {workloads.ErrWorkerPlatform, 0},
 	} {
-		slot := newSlot("old")
+		slot := newSlot(oldPoll)
 
 		err := app.NewGate(slot, platform, slog.New(slog.DiscardHandler)).Open(t.Context())
 		if !errors.Is(err, want.err) || slot.looks != want.looks {
@@ -115,7 +114,7 @@ func TestGateLongHold(t *testing.T) {
 	t.Parallel()
 
 	synctest.Test(t, func(t *testing.T) {
-		slot := newSlot("old")
+		slot := newSlot(oldPoll)
 		gate := app.NewGate(slot, mac, slog.New(slog.DiscardHandler))
 		granted := make(chan error, 1)
 
@@ -127,7 +126,7 @@ func TestGateLongHold(t *testing.T) {
 			t.Fatalf("after three hours: %d permits, busy %t", len(granted), gate.Busy(t.Context()))
 		}
 
-		slot.set(func() { delete(slot.held, "old") })
+		slot.set(func() { delete(slot.held, oldPoll) })
 
 		freed := time.Now()
 
@@ -145,7 +144,7 @@ func TestGateStop(t *testing.T) {
 	t.Parallel()
 
 	synctest.Test(t, func(t *testing.T) {
-		slot := newSlot("old")
+		slot := newSlot(oldPoll)
 		gate := app.NewGate(slot, mac, slog.New(slog.DiscardHandler))
 		ctx, cancel := context.WithCancel(t.Context())
 		ended := make(chan error, 2)
@@ -264,7 +263,7 @@ func (r *gateRun) step(ctx context.Context, event gateEvent) {
 			r.gate.Run()
 			r.running = true
 		}
-	case "end":
+	case endStep:
 		r.release()
 	default:
 		time.Sleep(soon)
@@ -335,9 +334,9 @@ func TestGateOrders(t *testing.T) {
 	event := rapid.Custom(func(draw *rapid.T) gateEvent {
 		return gateEvent{
 			what: rapid.SampledFrom([]string{
-				"hold", "free", "break", "mend", "poll", "launch", "end", "pass",
+				"hold", "free", "break", "mend", "poll", "launch", endStep, "pass",
 			}).Draw(draw, "what"),
-			lock: rapid.SampledFrom([]string{"old", "own"}).Draw(draw, "lock"),
+			lock: rapid.SampledFrom([]string{oldPoll, "own"}).Draw(draw, "lock"),
 		}
 	})
 

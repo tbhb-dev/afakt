@@ -4,8 +4,6 @@
 package app
 
 import (
-	"go.tbhb.dev/afakt/internal/modules/workloads"
-
 	"bytes"
 	"context"
 	"errors"
@@ -19,6 +17,8 @@ import (
 	"time"
 
 	"pgregory.net/rapid"
+
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 )
 
 const (

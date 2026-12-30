@@ -4,9 +4,9 @@
 package app
 
 import (
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
-
 	"fmt"
+
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
 )
 
 // checkDisk refuses a new workload when the disk of folder doesn't have enough space.

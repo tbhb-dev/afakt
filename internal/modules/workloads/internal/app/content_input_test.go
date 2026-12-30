@@ -4,9 +4,6 @@
 package app_test
 
 import (
-	"go.tbhb.dev/afakt/internal/modules/workloads"
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
-
 	"bytes"
 	"context"
 	"errors"
@@ -17,7 +14,9 @@ import (
 	"testing/iotest"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/app"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
 )
 
 // deployment is the ID of the database in these tests.
@@ -54,7 +53,7 @@ type same struct {
 func (s *same) Put(_ context.Context, _ string, data []byte) (string, error) {
 	s.data = bytes.Clone(data)
 
-	return "nuid", nil
+	return fakeNUID, nil
 }
 
 func (s *same) Get(context.Context, string, string, int64) ([]byte, error) { return s.data, nil }

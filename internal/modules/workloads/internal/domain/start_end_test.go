@@ -13,7 +13,8 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
 )
 
-var now = time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
+// now is when everything in these tests happens.
+func now() time.Time { return time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC) }
 
 func drawResult(run *rapid.T) workloads.Result {
 	var result workloads.Result
@@ -75,7 +76,7 @@ func TestEnd(t *testing.T) {
 			start, _ = domain.RecordOutcome(start, drawResult(run))
 		}
 
-		after, ended := domain.End(start, drawEnding(run), now)
+		after, ended := domain.End(start, drawEnding(run), now())
 		if !ended {
 			if start.State == workloads.StartClaimed || after.State != start.State {
 				run.Fatalf("not ended: %+v", after.Start)
@@ -84,26 +85,36 @@ func TestEnd(t *testing.T) {
 			return
 		}
 
-		if after.State != workloads.StartEnded || !after.EndedAt.Equal(now) || after.Outcome == "" ||
-			!after.Stdout.Sealed || !after.Stderr.Sealed {
-			run.Fatalf("ended as %+v", after.Start)
-		}
+		checkEnd(run, start, after)
 
-		if start.Outcome != "" && (after.Outcome != start.Outcome || after.Reason != start.Reason) {
-			run.Fatalf("%s became %s", start.Outcome, after.Outcome)
-		}
-
-		if after.Stdout.Missing || after.Stderr.Missing {
-			if !after.OutputMissing {
-				run.Fatal("missing output without its mark")
-			}
-		}
-
-		again, changed := domain.End(after, drawEnding(run), now.Add(time.Hour))
-		if changed || !again.EndedAt.Equal(now) || again.Outcome != after.Outcome {
+		again, changed := domain.End(after, drawEnding(run), now().Add(time.Hour))
+		if changed || !again.EndedAt.Equal(now()) || again.Outcome != after.Outcome {
 			run.Fatalf("ended again as %+v", again.Start)
 		}
 	})
+}
+
+func checkEnd(run *rapid.T, start, after domain.StartRecord) {
+	checkSealed(run, after)
+
+	if start.Outcome != "" && (after.Outcome != start.Outcome || after.Reason != start.Reason) {
+		run.Fatalf("%s became %s", start.Outcome, after.Outcome)
+	}
+
+	missing := after.Stdout.Missing || after.Stderr.Missing
+	if missing && !after.OutputMissing {
+		run.Fatal("missing output without its mark")
+	}
+}
+
+// checkSealed expects an ended start with an outcome and two sealed streams.
+func checkSealed(run *rapid.T, after domain.StartRecord) {
+	ended := after.State == workloads.StartEnded && after.EndedAt.Equal(now())
+	sealed := after.Stdout.Sealed && after.Stderr.Sealed
+
+	if !ended || after.Outcome == "" || !sealed {
+		run.Fatalf("ended as %+v", after.Start)
+	}
 }
 
 func claimed() domain.StartRecord {
@@ -114,54 +125,114 @@ func claimed() domain.StartRecord {
 	return start
 }
 
-// Each of the four ways to end a start leaves what a user saw before.
+// endOf ends a start, which the test expects to be open.
+func endOf(t *testing.T, start domain.StartRecord, ending domain.Ending) domain.StartRecord {
+	t.Helper()
+
+	after, ended := domain.End(start, ending, now())
+	if !ended {
+		t.Fatalf("not ended: %+v", start.Start)
+	}
+
+	return after
+}
+
+// wantEnd compares what a user sees of an ended start.
+func wantEnd(t *testing.T, got domain.StartRecord, want end) {
+	t.Helper()
+
+	have := end{
+		got.Outcome,
+		got.Reason,
+		got.StopReason,
+		got.Stdout.State(),
+		got.Stderr.State(),
+		got.OutputMissing,
+	}
+	if have != want {
+		t.Errorf("got %+v, want %+v", have, want)
+	}
+}
+
+type end struct {
+	outcome        workloads.Outcome
+	reason, stop   string
+	stdout, stderr workloads.StreamState
+	missing        bool
+}
+
+// Each way to end a start without its worker leaves what a user saw before.
 func TestEndings(t *testing.T) {
 	t.Parallel()
 
-	stopped, _ := domain.End(domain.StartRecord{}, domain.StopUnclaimed(time.Second), now)
-	if stopped.Outcome != workloads.OutcomeStopped || stopped.Reason != "" ||
-		stopped.StopReason != domain.RequestedStop || !stopped.StopRequestedAt.Equal(now) ||
-		*stopped.Grace != time.Second || *stopped.CreationMarker ||
-		stopped.Stdout.State() != workloads.StreamEmpty || stopped.OutputMissing {
+	var waiting domain.StartRecord
+
+	empty, gone := workloads.StreamEmpty, workloads.StreamMissing
+
+	stopped := endOf(t, waiting, domain.StopUnclaimed(time.Second))
+	wantEnd(
+		t,
+		stopped,
+		end{workloads.OutcomeStopped, "", domain.RequestedStop, empty, empty, false},
+	)
+
+	if !stopped.StopRequestedAt.Equal(now()) || *stopped.Grace != time.Second ||
+		*stopped.CreationMarker {
 		t.Errorf("a stop: %+v", stopped)
 	}
 
-	failed, _ := domain.End(domain.StartRecord{}, domain.FailUnclaimed("why"), now)
-	if failed.Outcome != workloads.OutcomeFailed || failed.Reason != "why" || failed.StopReason != "" ||
-		*failed.CreationMarker || failed.Stderr.State() != workloads.StreamEmpty {
-		t.Errorf("a failure: %+v", failed)
-	}
+	failed := endOf(t, waiting, domain.FailUnclaimed("why"))
+	wantEnd(t, failed, end{workloads.OutcomeFailed, "why", "", empty, empty, false})
 
-	lost, _ := domain.End(claimed(), domain.Lost("why"), now)
-	if lost.Outcome != workloads.OutcomeLost || lost.Reason != "why" || lost.CreationMarker != nil ||
-		lost.Stdout.State() != workloads.StreamMissing || lost.Stdout.Expected != nil ||
-		!lost.OutputMissing {
-		t.Errorf("a lost start: %+v", lost)
-	}
+	lost := endOf(t, claimed(), domain.Lost("why"))
+	wantEnd(t, lost, end{workloads.OutcomeLost, "why", "", gone, gone, true})
 
-	// An outcome before the end counts more bytes than the end does.
+	if *failed.CreationMarker || lost.CreationMarker != nil || lost.Stdout.Expected != nil {
+		t.Errorf("markers: %+v and %+v", failed, lost)
+	}
+}
+
+// recorded is a claimed start with an outcome that counts five bytes of output.
+func recorded(t *testing.T) domain.StartRecord {
+	t.Helper()
+
+	var result workloads.Result
+
 	code := 0
-	recorded, changed := domain.RecordOutcome(claimed(), workloads.Result{
-		ExitCode: &code, Stdout: workloads.ResultStream{Size: 5},
-	})
+	result.ExitCode, result.Stdout.Size = &code, 5
 
-	if !changed || recorded.State != workloads.StartClaimed || *recorded.Stdout.Expected != 5 ||
-		recorded.OutputMissing {
-		t.Errorf("an outcome: %+v", recorded)
+	start, changed := domain.RecordOutcome(claimed(), result)
+	if !changed || start.State != workloads.StartClaimed || *start.Stdout.Expected != 5 ||
+		start.OutputMissing {
+		t.Errorf("an outcome: %+v", start)
 	}
 
-	if _, changed = domain.RecordOutcome(recorded, workloads.Result{}); changed {
+	return start
+}
+
+// The first outcome stays, and a confirmed end doesn't take the worker's word
+// that nothing is missing.
+func TestOutcomeAndConfirmedEnd(t *testing.T) {
+	t.Parallel()
+
+	var none workloads.Result
+
+	start := recorded(t)
+	if _, changed := domain.RecordOutcome(start, none); changed {
 		t.Error("a second outcome counts")
 	}
 
-	if _, changed = domain.RecordOutcome(stopped, workloads.Result{}); changed {
-		t.Error("an ended start takes an outcome")
+	// The outcome before the end counts more bytes than the end does.
+	ended := endOf(t, start, domain.Confirmed(none, true))
+	wantEnd(t, ended, end{
+		workloads.OutcomeSucceeded, "", "", workloads.StreamMissing, workloads.StreamEmpty, true,
+	})
+
+	if *ended.Stdout.Expected != 5 || !*ended.CreationMarker {
+		t.Errorf("a confirmed end: %+v", ended)
 	}
 
-	ended, _ := domain.End(recorded, domain.Confirmed(workloads.Result{}, true), now)
-	if ended.Outcome != workloads.OutcomeSucceeded || *ended.Stdout.Expected != 5 ||
-		ended.Stdout.State() != workloads.StreamMissing || ended.Stderr.State() != workloads.StreamEmpty ||
-		!ended.OutputMissing || !*ended.CreationMarker {
-		t.Errorf("a confirmed end: %+v", ended)
+	if _, changed := domain.RecordOutcome(ended, none); changed {
+		t.Error("an ended start takes an outcome")
 	}
 }

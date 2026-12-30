@@ -93,6 +93,49 @@ func (s *ReportService) Report(ctx context.Context, report workloads.Report) (fu
 	}, nil
 }
 
+// Answer returns what the answer to a report says now, after its wait: every
+// pending stop of the worker, and a stop for each entry that the server doesn't
+// know. It holds the worker's row, so that no stop gets a number between the
+// control number and the list.
+func (s *ReportService) Answer(
+	ctx context.Context, report workloads.Report,
+) (workloads.Answer, error) {
+	var answer workloads.Answer
+
+	err := s.store.InTx(ctx, func(ctx context.Context) error {
+		worker, err := s.store.LockWorker(ctx, report.ID)
+		if err != nil {
+			return errors.Join(err)
+		}
+
+		if worker.Run != report.Run || worker.Sequence != int64(report.Sequence) {
+			answer.Replaced = true
+
+			return nil
+		}
+
+		open, err := s.store.OpenStarts(ctx, report.ID)
+		if err != nil {
+			return errors.Join(err)
+		}
+
+		answer.Control, answer.Stops = worker.Control, domain.AnswerStops(open, report.Starts)
+
+		return nil
+	})
+	if err != nil {
+		return workloads.Answer{}, errors.Join(err)
+	}
+
+	if report.Control == nil {
+		s.mu.Lock()
+		s.told[report.ID] = max(s.told[report.ID], answer.Control)
+		s.mu.Unlock()
+	}
+
+	return answer, nil
+}
+
 // save keeps the newest report of a live worker, including its name, and what it
 // says about the worker's starts, in one transaction. It fails with
 // [workloads.ErrRemoved] for a removed worker.
@@ -174,6 +217,12 @@ func (s *ReportService) applyStart(
 		return s.store.SaveStart(ctx, ended)
 	}
 
+	return s.applyEntries(ctx, start, entries)
+}
+
+func (s *ReportService) applyEntries(
+	ctx context.Context, start domain.StartRecord, entries []workloads.StartReport,
+) error {
 	for _, entry := range entries {
 		after, changed := domain.ApplyEntry(start, entry, time.Now())
 		if !changed {
@@ -182,7 +231,7 @@ func (s *ReportService) applyStart(
 
 		start = after
 
-		err = s.saveEntry(ctx, start)
+		err := s.saveEntry(ctx, start)
 		if err != nil {
 			return err
 		}
@@ -199,49 +248,6 @@ func (s *ReportService) saveEntry(ctx context.Context, start domain.StartRecord)
 	}
 
 	return errors.Join(s.store.SaveStart(ctx, start))
-}
-
-// Answer returns what the answer to a report says now, after its wait: every
-// pending stop of the worker, and a stop for each entry that the server doesn't
-// know. It holds the worker's row, so that no stop gets a number between the
-// control number and the list.
-func (s *ReportService) Answer(
-	ctx context.Context, report workloads.Report,
-) (workloads.Answer, error) {
-	var answer workloads.Answer
-
-	err := s.store.InTx(ctx, func(ctx context.Context) error {
-		worker, err := s.store.LockWorker(ctx, report.ID)
-		if err != nil {
-			return errors.Join(err)
-		}
-
-		if worker.Run != report.Run || worker.Sequence != int64(report.Sequence) {
-			answer.Replaced = true
-
-			return nil
-		}
-
-		open, err := s.store.OpenStarts(ctx, report.ID)
-		if err != nil {
-			return errors.Join(err)
-		}
-
-		answer.Control, answer.Stops = worker.Control, domain.AnswerStops(open, report.Starts)
-
-		return nil
-	})
-	if err != nil {
-		return workloads.Answer{}, errors.Join(err)
-	}
-
-	if report.Control == nil {
-		s.mu.Lock()
-		s.told[report.ID] = max(s.told[report.ID], answer.Control)
-		s.mu.Unlock()
-	}
-
-	return answer, nil
 }
 
 // known returns the newest control number that the worker knows of. A report
@@ -298,7 +304,12 @@ func (s *ReportService) due(ctx context.Context, report workloads.Report, contro
 	return err == nil && (answer.Replaced || answer.NewSince(control))
 }
 
-func (s *ReportService) wait(ctx context.Context, report workloads.Report, control int64, due bool) {
+func (s *ReportService) wait(
+	ctx context.Context,
+	report workloads.Report,
+	control int64,
+	due bool,
+) {
 	identifier, run, sequence := report.ID, report.Run, int64(report.Sequence)
 
 	s.mu.Lock()

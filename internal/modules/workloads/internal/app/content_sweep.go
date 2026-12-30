@@ -4,13 +4,13 @@
 package app
 
 import (
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
-
 	"context"
 	"errors"
 	"fmt"
 	"log/slog"
 	"time"
+
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
 )
 
 // Start gives the service its log before the first request. A server
@@ -91,7 +91,8 @@ func (s *ContentService) leftovers(ctx context.Context) error {
 	deployment, err := s.records.DeploymentID(ctx)
 	if err == nil {
 		err = s.objects.RemoveLeftovers(
-			ctx, deployment+"/", s.now().Add(-domain.LeftoverAge), s.records.HasContent)
+			ctx, deployment+"/", s.now().Add(-domain.LeftoverAge), s.records.HasContent,
+		)
 	}
 
 	if err != nil {

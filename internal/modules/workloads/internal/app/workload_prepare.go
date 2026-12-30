@@ -4,10 +4,10 @@
 package app
 
 import (
-	"go.tbhb.dev/afakt/internal/modules/workloads"
-
 	"context"
 	"errors"
+
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 )
 
 // preparation is what a new workload has before it claims anything.

@@ -4,6 +4,7 @@
 package domain_test
 
 import (
+	"errors"
 	"reflect"
 	"slices"
 	"testing"
@@ -31,7 +32,7 @@ func TestClaimable(t *testing.T) {
 			t.Errorf("%s: %t", state, got)
 		}
 
-		record.TerminationRequestedAt = now
+		record.TerminationRequestedAt = now()
 		if domain.Claimable(record) {
 			t.Errorf("%s takes a claim after a request to terminate it", state)
 		}
@@ -42,26 +43,31 @@ func TestClaimable(t *testing.T) {
 func TestClaimStart(t *testing.T) {
 	t.Parallel()
 
-	claim := workloads.Claim{WorkerID: "w", Run: 2}
+	var (
+		claim  workloads.Claim
+		record workloads.WorkloadRecord
+		given  domain.StartRecord
+	)
 
-	var record workloads.WorkloadRecord
-
+	claim.WorkerID, claim.Run = "w", 2
 	record.State, record.FirstClaimedAt = workloads.WorkloadRunning, time.Unix(1, 0)
-	start, after := domain.ClaimStart(domain.StartRecord{}, record, claim, 7, now)
 
+	start, after := domain.ClaimStart(given, record, claim, 7, now())
 	if after.State != workloads.WorkloadRunning || !after.FirstClaimedAt.Equal(time.Unix(1, 0)) ||
 		after.WorkerID != "w" || !start.Deadline.IsZero() {
 		t.Errorf("got %+v and %+v", start, after)
 	}
 
-	want := workloads.Receipt{Control: 7, Run: 2, ClaimedAt: now}
+	var want workloads.Receipt
+
+	want.Control, want.Run, want.ClaimedAt = 7, 2, now()
 	if got := start.Receipt(); got != want {
 		t.Errorf("receipt %+v", got)
 	}
 
 	record.State = workloads.WorkloadExited
 
-	_, after = domain.ClaimStart(domain.StartRecord{}, record, claim, 1, now)
+	_, after = domain.ClaimStart(given, record, claim, 1, now())
 	if after.State != workloads.WorkloadProvisioning {
 		t.Errorf("an exited workload became %s", after.State)
 	}
@@ -71,7 +77,7 @@ func reserved() domain.StartRecord {
 	var start domain.StartRecord
 
 	start.ID, start.State, start.Reservation = "s", workloads.StartReserved, 2
-	start.ReservedAt = now
+	start.ReservedAt = now()
 
 	return start
 }
@@ -82,8 +88,8 @@ func TestRefuseStart(t *testing.T) {
 
 	start := reserved()
 	for _, delay := range []time.Duration{time.Minute, 2 * time.Minute, 4 * time.Minute} {
-		start = domain.RefuseStart(start, "name", domain.DiskFull, "text\n", now)
-		if start.State != workloads.StartWithdrawn || !start.RetryAfter.Equal(now.Add(delay)) ||
+		start = domain.RefuseStart(start, "name", domain.DiskFull, "text\n", now())
+		if start.State != workloads.StartWithdrawn || !start.RetryAfter.Equal(now().Add(delay)) ||
 			start.RefusedBy != "name" || start.RefusalMessage != "text" {
 			t.Fatalf("after %d: %+v", start.Refusals, start.Start)
 		}
@@ -91,7 +97,7 @@ func TestRefuseStart(t *testing.T) {
 		start.State = workloads.StartReserved
 	}
 
-	permanent := domain.RefuseStart(start, "name", domain.ImageNotFound, "", now)
+	permanent := domain.RefuseStart(start, "name", domain.ImageNotFound, "", now())
 	if permanent.State != workloads.StartEnded || permanent.Refusals != 3 {
 		t.Errorf("got %+v", permanent.Start)
 	}
@@ -101,41 +107,56 @@ func TestRefuseStart(t *testing.T) {
 	}
 }
 
-// Safety: a listing of another reservation says nothing, and only an answering
-// queue makes a start unlisted.
-func TestTakeBack(t *testing.T) {
+func later() time.Time { return now().Add(domain.ContentWriteTime) }
+
+// Safety: a listing of another reservation says nothing about this one.
+func TestReservationOf(t *testing.T) {
 	t.Parallel()
 
+	var worker domain.WorkerRow
+
 	start := reserved()
-	start.ProgressedAt, start.ListedReservation = now, 1
-	worker := domain.WorkerRow{ReportedAt: now.Add(domain.ContentWriteTime)}
+	start.ProgressedAt, start.ListedReservation = now(), 1
+	worker.ReportedAt = later()
 
 	if got := domain.ReservationOf(start, worker); !got.ProgressedAt.IsZero() {
 		t.Errorf("another reservation's listing counts: %+v", got)
 	}
 
 	start.ListedReservation = 2
-	if got := domain.ReservationOf(start, worker); !got.ProgressedAt.Equal(now) {
+	if got := domain.ReservationOf(start, worker); !got.ProgressedAt.Equal(now()) {
 		t.Errorf("the listing is lost: %+v", got)
 	}
+}
 
+// Safety: only an answering queue makes a start unlisted.
+func TestTakeBack(t *testing.T) {
+	t.Parallel()
+
+	var (
+		worker domain.WorkerRow
+		never  time.Time
+	)
+
+	worker.ReportedAt = later()
 	unlisted := domain.ReservationOf(reserved(), worker)
-	later := now.Add(domain.ContentWriteTime)
 
 	for answering, want := range map[time.Time]workloads.Verdict{
-		{}: workloads.Keeps, later: workloads.Keeps, now: workloads.Unlisted,
+		never: workloads.Keeps, later(): workloads.Keeps, now(): workloads.Unlisted,
 	} {
-		if got := domain.TakeBack(unlisted, later, now, answering); got != want {
+		if got := domain.TakeBack(unlisted, later(), now(), answering); got != want {
 			t.Errorf("answering since %s: %d, want %d", answering, got, want)
 		}
 	}
 }
 
+const endedCase = "ended"
+
 func TestStop(t *testing.T) {
 	t.Parallel()
 
 	stopped, ended := reserved(), reserved()
-	stopped.StopRequestedAt, ended.State = now, workloads.StartEnded
+	stopped.StopRequestedAt, ended.State = now(), workloads.StartEnded
 
 	for name, test := range map[string]struct {
 		start domain.StartRecord
@@ -144,79 +165,102 @@ func TestStop(t *testing.T) {
 		"reserved": {reserved(), domain.StopEnds},
 		"claimed":  {claimed(), domain.StopMarks},
 		"stopped":  {stopped, domain.StopNothing},
-		"ended":    {ended, domain.StopNothing},
+		endedCase:  {ended, domain.StopNothing},
 	} {
 		if got := domain.StopOf(test.start); got != test.want {
 			t.Errorf("%s: %d", name, got)
 		}
 	}
 
-	marked := domain.MarkStop(claimed(), 4, time.Second, now)
-	if marked.State != workloads.StartClaimed || marked.StopControl != 4 || *marked.Grace != time.Second ||
-		marked.StopReason != domain.RequestedStop {
+	marked := domain.MarkStop(claimed(), 4, time.Second, now())
+	if marked.State != workloads.StartClaimed || marked.StopControl != 4 ||
+		*marked.Grace != time.Second || marked.StopReason != domain.RequestedStop {
 		t.Errorf("got %+v", marked)
 	}
 }
 
-// Safety: a report loses only a claimed start whose claim it knows of, and its
-// entries change only what's theirs.
-func TestReportRules(t *testing.T) {
+func repeated(complete bool, control int64) workloads.Report {
+	var report workloads.Report
+
+	report.Complete = complete
+	if control > 0 {
+		report.Control = &control
+	}
+
+	return report
+}
+
+// Safety: a report loses only a claimed start whose claim it knows of.
+func TestCoveredBy(t *testing.T) {
 	t.Parallel()
 
 	start := claimed()
 	start.ClaimControl = 3
-	control, before := int64(3), int64(2)
 
 	for name, test := range map[string]struct {
 		report workloads.Report
 		want   bool
 	}{
-		"complete":       {workloads.Report{Complete: true, Control: &control}, true},
-		"incomplete":     {workloads.Report{Control: &control}, false},
-		"no number":      {workloads.Report{Complete: true}, false},
-		"before a claim": {workloads.Report{Complete: true, Control: &before}, false},
+		"complete":       {repeated(true, 3), true},
+		"incomplete":     {repeated(false, 3), false},
+		"no number":      {repeated(true, 0), false},
+		"before a claim": {repeated(true, 2), false},
 	} {
 		if got := domain.CoveredBy(start, test.report); got != test.want {
 			t.Errorf("%s: %t", name, got)
 		}
 	}
 
-	if domain.CoveredBy(reserved(), workloads.Report{Complete: true, Control: &control}) {
+	if domain.CoveredBy(reserved(), repeated(true, 3)) {
 		t.Error("a reserved start is lost")
 	}
+}
+
+func listing(id string, reservation int64) workloads.StartReport {
+	var entry workloads.StartReport
+
+	entry.ID, entry.Reservation = id, reservation
+
+	return entry
+}
+
+func progressed(reservation int64, progress *int64) workloads.StartReport {
+	entry := listing("s", reservation)
+	entry.Progress = progress
+
+	return entry
+}
+
+func started(at time.Time) workloads.StartReport {
+	entry := listing("s", 0)
+	entry.StartedAt = at
+
+	return entry
 }
 
 func TestApplyEntry(t *testing.T) {
 	t.Parallel()
 
 	one, two := int64(1), int64(2)
-	listed := reserved()
+	listed, ended := reserved(), claimed()
 	listed.ListedReservation, listed.Progress = 2, &one
+	ended.State = workloads.StartEnded
 
 	for name, test := range map[string]struct {
 		start   domain.StartRecord
 		entry   workloads.StartReport
 		changes bool
 	}{
-		"first listing":        {reserved(), workloads.StartReport{Reservation: 2}, true},
-		"another reservation":  {reserved(), workloads.StartReport{Reservation: 1}, false},
-		"further":              {listed, workloads.StartReport{Reservation: 2, Progress: &two}, true},
-		"no further":           {listed, workloads.StartReport{Reservation: 2, Progress: &one}, false},
-		"without a number":     {listed, workloads.StartReport{Reservation: 2}, false},
-		"claimed, not started": {claimed(), workloads.StartReport{}, false},
-		"claimed, started":     {claimed(), workloads.StartReport{StartedAt: now}, true},
-		"ended": {
-			func() domain.StartRecord {
-				s := claimed()
-				s.State = workloads.StartEnded
-
-				return s
-			}(),
-			workloads.StartReport{StartedAt: now},
-			false,
-		},
+		"first listing":        {reserved(), progressed(2, nil), true},
+		"another reservation":  {reserved(), progressed(1, nil), false},
+		"further":              {listed, progressed(2, &two), true},
+		"no further":           {listed, progressed(2, &one), false},
+		"without a number":     {listed, progressed(2, nil), false},
+		"claimed, not started": {claimed(), started(time.Time{}), false},
+		"claimed, started":     {claimed(), started(now()), true},
+		endedCase:              {ended, started(now()), false},
 	} {
-		after, changed := domain.ApplyEntry(test.start, test.entry, now)
+		after, changed := domain.ApplyEntry(test.start, test.entry, now())
 		if changed != test.changes || !changed && !reflect.DeepEqual(after, test.start) {
 			t.Errorf("%s: %t, %+v", name, changed, after)
 		}
@@ -229,76 +273,121 @@ func TestAnswerStops(t *testing.T) {
 
 	grace := time.Second
 	first, second, running := claimed(), claimed(), claimed()
-	first.ID, first.StopRequestedAt, first.StopControl, first.Grace = "a", now, 2, &grace
-	second.ID, second.StopRequestedAt, second.StopControl = "b", now, 1
+	first.ID, first.StopRequestedAt, first.StopControl, first.Grace = "a", now(), 2, &grace
+	second.ID, second.StopRequestedAt, second.StopControl = "b", now(), 1
 	running.ID, running.Reservation = "c", 1
 
-	unknown := workloads.StartReport{ID: "d", Reservation: 1}
 	got := domain.AnswerStops(
 		[]domain.StartRecord{first, second, running},
-		[]workloads.StartReport{{ID: "c", Reservation: 1}, {ID: "c", Reservation: 2}, unknown, unknown},
+		[]workloads.StartReport{listing("c", 1), listing("c", 2), listing("d", 1), listing("d", 1)},
 	)
 
-	ids := []string{}
+	ids := make([]string, 0, len(got))
 	for _, stop := range got {
 		ids = append(ids, stop.StartID)
 	}
 
-	if len(got) != 4 || !slices.Equal(ids, []string{"b", "a", "c", "d"}) || got[1].Grace != time.Second ||
-		got[0].Grace != workloads.DefaultTerminationGrace || !got[2].Unknown || got[0].Unknown {
+	if len(got) != 4 || !slices.Equal(ids, []string{"b", "a", "c", "d"}) ||
+		got[1].Grace != time.Second || got[0].Grace != workloads.DefaultTerminationGrace ||
+		!got[2].Unknown || got[0].Unknown {
 		t.Errorf("got %+v", got)
+	}
+}
+
+type placement struct {
+	standing domain.Standing
+	stored   *workloads.StoredPart
+	stream   workloads.Output
+	done     bool
+	want     error
+}
+
+func storedPart(size int64, digest string) *workloads.StoredPart {
+	stored := new(workloads.StoredPart)
+	stored.Size, stored.Digest = size, digest
+
+	return stored
+}
+
+func stream(size int64, sealed, missing bool) workloads.Output {
+	var output workloads.Output
+
+	output.Size, output.Sealed, output.Missing = size, sealed, missing
+
+	return output
+}
+
+func placements() map[string]placement {
+	same, other := storedPart(2, "d"), storedPart(2, "e")
+	empty, next := stream(0, false, false), stream(4, false, false)
+
+	return map[string]placement{
+		"next":        {domain.Holds, nil, next, false, nil},
+		"not held":    {domain.NotHeld, same, empty, false, workloads.ErrOutputRefused},
+		"stored":      {domain.Repeats, same, empty, true, nil},
+		"other bytes": {domain.Holds, other, empty, false, workloads.ErrOutputConflict},
+		"other size": {
+			domain.Holds,
+			storedPart(1, "d"),
+			empty,
+			false,
+			workloads.ErrOutputConflict,
+		},
+		endedCase: {domain.Repeats, nil, empty, false, workloads.ErrOutputRefused},
+		"sealed":  {domain.Holds, nil, stream(0, true, false), true, nil},
+		"missing": {domain.Holds, nil, stream(0, false, true), true, nil},
+		"a gap": {
+			domain.Holds,
+			nil,
+			stream(1, false, false),
+			false,
+			workloads.ErrOutputConflict,
+		},
 	}
 }
 
 func TestPlacePart(t *testing.T) {
 	t.Parallel()
 
-	part := workloads.OutputPart{Offset: 4, Size: 2, Digest: "d"}
-	same := &workloads.StoredPart{Size: 2, Digest: "d"}
-	other := &workloads.StoredPart{Size: 2, Digest: "e"}
+	var part workloads.OutputPart
 
-	for name, test := range map[string]struct {
-		standing domain.Standing
-		stored   *workloads.StoredPart
-		stream   workloads.Output
-		done     bool
-		want     error
-	}{
-		"next":                {domain.Holds, nil, workloads.Output{Size: 4}, false, nil},
-		"not held":            {domain.NotHeld, same, workloads.Output{}, false, workloads.ErrOutputRefused},
-		"stored":              {domain.Repeats, same, workloads.Output{}, true, nil},
-		"other bytes":         {domain.Holds, other, workloads.Output{}, false, workloads.ErrOutputConflict},
-		"ended":               {domain.Repeats, nil, workloads.Output{}, false, workloads.ErrOutputRefused},
-		"sealed":              {domain.Holds, nil, workloads.Output{Sealed: true}, true, nil},
-		"missing":             {domain.Holds, nil, workloads.Output{Missing: true}, true, nil},
-		"a gap":               {domain.Holds, nil, workloads.Output{Size: 1}, false, workloads.ErrOutputConflict},
-		"another size stored": {domain.Holds, &workloads.StoredPart{Size: 1, Digest: "d"}, workloads.Output{}, false, workloads.ErrOutputConflict},
-	} {
+	part.Offset, part.Size, part.Digest = 4, 2, "d"
+
+	for name, test := range placements() {
 		answer, done, err := domain.PlacePart(part, test.standing, test.stored, test.stream)
-		if done != test.done || err != test.want { //nolint:errorlint // Each is the value itself.
+		if done != test.done || !errors.Is(err, test.want) {
 			t.Errorf("%s: %+v, %t, %v", name, answer, done, err)
 		}
 	}
+}
+
+func sized(size int64) workloads.OutputPart {
+	var part workloads.OutputPart
+
+	part.Size = size
+
+	return part
+}
+
+func taken(parts, stored, writing int64) domain.OutputUsage {
+	return domain.OutputUsage{Parts: parts, Stored: stored, Writing: writing}
 }
 
 // Safety: no part goes past a limit of its stream or its start.
 func TestFitsOutput(t *testing.T) {
 	t.Parallel()
 
-	part := workloads.OutputPart{Size: 1}
-	usage := domain.OutputUsage{}
+	part, none := sized(1), taken(0, 0, 0)
 
-	if !domain.FitsOutput(part, usage, domain.MaxOutputStreamSize-1) {
+	if !domain.FitsOutput(part, none, domain.MaxOutputStreamSize-1) {
 		t.Error("the last byte of a stream doesn't fit")
 	}
 
 	for name, over := range map[string]bool{
-		"part": domain.FitsOutput(workloads.OutputPart{Size: domain.MaxOutputPartSize + 1}, usage, 0),
-		"parts": domain.FitsOutput(part,
-			domain.OutputUsage{Parts: domain.MaxOutputStreamParts}, 0),
-		"stream": domain.FitsOutput(part, usage, domain.MaxOutputStreamSize),
-		"start": domain.FitsOutput(part,
-			domain.OutputUsage{Stored: domain.MaxOutputStartSize - 1, Writing: 1}, 0),
+		"part":   domain.FitsOutput(sized(domain.MaxOutputPartSize+1), none, 0),
+		"parts":  domain.FitsOutput(part, taken(domain.MaxOutputStreamParts, 0, 0), 0),
+		"stream": domain.FitsOutput(part, none, domain.MaxOutputStreamSize),
+		"start":  domain.FitsOutput(part, taken(0, domain.MaxOutputStartSize-1, 1), 0),
 	} {
 		if over {
 			t.Errorf("past the limit of the %s", name)
@@ -306,21 +395,32 @@ func TestFitsOutput(t *testing.T) {
 	}
 }
 
-func TestRemoval(t *testing.T) {
+// onWorker is a claimed start of a worker.
+func onWorker(worker string) domain.StartRecord {
+	start := claimed()
+	start.WorkerID = worker
+
+	return start
+}
+
+func TestHeldOn(t *testing.T) {
 	t.Parallel()
 
 	var here, gone, elsewhere workloads.WorkloadRecord
 
 	here.WorkerID, gone.WorkerID = "w", "w"
 	gone.State = workloads.WorkloadTerminated
-	mine, theirs := claimed(), claimed()
-	mine.WorkerID, theirs.WorkerID = "w", "x"
+	mine, theirs := onWorker("w"), onWorker("x")
 
 	if !domain.HeldOn(here, nil, "w") || domain.HeldOn(gone, &mine, "w") ||
 		!domain.HeldOn(elsewhere, &mine, "w") || domain.HeldOn(elsewhere, &theirs, "w") ||
 		domain.HeldOn(elsewhere, nil, "w") {
 		t.Error("held on the wrong workloads")
 	}
+}
+
+func TestRemovalEnding(t *testing.T) {
+	t.Parallel()
 
 	waiting := reserved()
 	waiting.WorkerID = "w"
@@ -331,21 +431,18 @@ func TestRemoval(t *testing.T) {
 		want  workloads.Outcome
 		ends  bool
 	}{
-		"claimed here":           {mine, true, workloads.OutcomeLost, true},
+		"claimed here":           {onWorker("w"), true, workloads.OutcomeLost, true},
 		"waits for it":           {waiting, false, workloads.OutcomeFailed, true},
 		"goes with its workload": {reserved(), true, workloads.OutcomeFailed, true},
-		"another's":              {theirs, false, "", false},
+		"another's":              {onWorker("x"), false, "", false},
 	} {
 		ending, ends := domain.RemovalEnding(test.start, "w", test.goes)
 		if ends != test.ends {
 			t.Errorf("%s: %t", name, ends)
 		}
 
-		if ends {
-			after, _ := domain.End(test.start, ending, now)
-			if after.Outcome != test.want {
-				t.Errorf("%s: %s", name, after.Outcome)
-			}
+		if ends && endOf(t, test.start, ending).Outcome != test.want {
+			t.Errorf("%s: wrong outcome", name)
 		}
 	}
 }

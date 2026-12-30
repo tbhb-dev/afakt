@@ -91,7 +91,10 @@ func AnswerStops(open []StartRecord, entries []workloads.StartReport) []workload
 		stops = append(stops, stop)
 	}
 
-	slices.SortStableFunc(stops, func(a, b workloads.Stop) int { return cmp.Compare(a.Number, b.Number) })
+	slices.SortStableFunc(
+		stops,
+		func(a, b workloads.Stop) int { return cmp.Compare(a.Number, b.Number) },
+	)
 
 	for _, entry := range entries {
 		current := slices.ContainsFunc(open, func(start StartRecord) bool {

@@ -6,9 +6,11 @@ package app_test
 import (
 	"bytes"
 	"errors"
+	"strings"
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/app"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
 )
 
@@ -33,8 +35,7 @@ func part(offset int64, data string) workloads.OutputPart {
 	}
 }
 
-// Parts are stored one after the other, a repeated one gets its answer, and a
-// read returns what's stored.
+// Parts are stored one after the other, and a repeated one gets its answer.
 func TestOutput(t *testing.T) {
 	t.Parallel()
 
@@ -49,16 +50,31 @@ func TestOutput(t *testing.T) {
 	}{
 		{0, "one ", 4, nil},
 		{0, "one ", 4, nil}, // Again.
-		{0, "other", 0, workloads.ErrOutputConflict},
+		{0, otherName, 0, workloads.ErrOutputConflict},
 		{9, "gap", 0, workloads.ErrOutputConflict},
 		{4, "two", 7, nil},
 	} {
-		answer, err := service.StoreOutput(t.Context(), part(step.offset, step.data),
-			bytes.NewReader([]byte(step.data)))
+		answer, err := sendPart(t, service, part(step.offset, step.data), step.data)
 		if !errors.Is(err, step.want) || answer.NextOffset != step.next || answer.Stop {
 			t.Errorf("%q at %d: %+v, %v", step.data, step.offset, answer, err)
 		}
 	}
+
+	assertInOrder(t, store.memory)
+	checkRead(t, service)
+}
+
+func sendPart(
+	t *testing.T, service *app.ContentService, sent workloads.OutputPart, data string,
+) (workloads.OutputAnswer, error) {
+	t.Helper()
+
+	return service.StoreOutput(t.Context(), sent, strings.NewReader(data))
+}
+
+// checkRead reads the stream of TestOutput, from its middle and from behind it.
+func checkRead(t *testing.T, service *app.ContentService) {
+	t.Helper()
 
 	query := workloads.OutputQuery{
 		ProjectID: projectID, WorkloadID: "a", StartID: "s", Stream: workloads.Stdout,
@@ -77,40 +93,25 @@ func TestOutput(t *testing.T) {
 	if !errors.Is(err, workloads.ErrOutputOffset) {
 		t.Errorf("behind the end: %v", err)
 	}
-
-	if len(store.broken) != 0 {
-		t.Error(store.broken)
-	}
 }
 
-// Safety: a part that's beyond a limit, that comes from another sender or whose
-// write fails isn't part of the stream, and its record doesn't stay writing.
-func TestOutputRefused(t *testing.T) {
-	t.Parallel()
+const sentData = "bytes"
 
-	const data = "bytes"
+// Safety: a part whose write fails isn't part of the stream, and its record
+// doesn't stay writing.
+func TestOutputFails(t *testing.T) {
+	t.Parallel()
 
 	store, objects := claimedStored(t), newShelf()
 	service := contentService(store, objects)
-	send := func(sent workloads.OutputPart) (workloads.OutputAnswer, error) {
-		return service.StoreOutput(t.Context(), sent, bytes.NewReader([]byte(data)))
-	}
-
-	other := part(0, data)
-	other.WorkerID = "x"
-
-	_, err := send(other)
-	if !errors.Is(err, workloads.ErrOutputRefused) || len(store.content) != 0 {
-		t.Errorf("another worker: %v, %d records", err, len(store.content))
-	}
 
 	for _, fails := range []string{
-		"DeploymentID", "LockStart", "OutputPart", "OutputUsage", "BeginContent", "CompleteContent",
+		"DeploymentID", callLockStart, "OutputPart", "OutputUsage", "BeginContent", "CompleteContent",
 		"AppendPart",
 	} {
 		store.fail = fails
 
-		_, err = send(part(0, data))
+		_, err := sendPart(t, service, part(0, sentData), sentData)
 		if !errors.Is(err, errDown) {
 			t.Errorf("failing %s: %v", fails, err)
 		}
@@ -118,7 +119,7 @@ func TestOutputRefused(t *testing.T) {
 
 	store.fail, objects.fails = "", errDown
 
-	_, err = send(part(0, data))
+	_, err := sendPart(t, service, part(0, sentData), sentData)
 	if !errors.Is(err, errDown) {
 		t.Errorf("a failed write: %v", err)
 	}
@@ -128,13 +129,29 @@ func TestOutputRefused(t *testing.T) {
 			t.Errorf("%s stays writing", id)
 		}
 	}
+}
 
-	objects.fails = nil
+// Safety: a part of another sender has no record, and one beyond a limit marks
+// its stream as missing.
+func TestOutputRefused(t *testing.T) {
+	t.Parallel()
+
+	store := claimedStored(t)
+	service := contentService(store, newShelf())
+	other := part(0, sentData)
+	other.WorkerID = "x"
+
+	_, err := sendPart(t, service, other, sentData)
+	if !errors.Is(err, workloads.ErrOutputRefused) || len(store.content) != 0 {
+		t.Errorf("another worker: %v, %d records", err, len(store.content))
+	}
+
 	store.usage.Stored = domain.MaxOutputStartSize
 
-	answer, err := send(part(0, data))
-	if err != nil || answer != (workloads.OutputAnswer{NextOffset: 0, Stop: true}) ||
-		!store.start("s").OutputMissing {
+	answer, err := sendPart(t, service, part(0, sentData), sentData)
+	want := workloads.OutputAnswer{NextOffset: 0, Stop: true}
+
+	if err != nil || answer != want || !store.start("s").OutputMissing || len(store.content) != 0 {
 		t.Errorf("over the limit: %+v, %v", answer, err)
 	}
 }
@@ -143,18 +160,19 @@ func TestOutputRefused(t *testing.T) {
 func TestOutputStoredMeanwhile(t *testing.T) {
 	t.Parallel()
 
-	const data = "bytes"
+	const data = sentData
 
 	store, objects := claimedStored(t), newShelf()
 	objects.during = func() {
 		store.parts = append(store.parts, workloads.StoredPart{
 			Offset: 0, Size: int64(len(data)), Digest: domain.Digest([]byte(data)),
-			ObjectName: "other", ObjectNUID: "nuid",
+			ObjectName: otherName, ObjectNUID: fakeNUID,
 		})
 	}
 
 	answer, err := contentService(store, objects).StoreOutput(
-		t.Context(), part(0, data), bytes.NewReader([]byte(data)))
+		t.Context(), part(0, data), bytes.NewReader([]byte(data)),
+	)
 	if err != nil || answer.NextOffset != int64(len(data)) || len(store.discarded) != 1 ||
 		len(store.parts) != 1 {
 		t.Errorf("got %+v, %v, discarded %v", answer, err, store.discarded)
@@ -177,7 +195,11 @@ func TestReadInput(t *testing.T) {
 
 	objects.objects["o"] = []byte("input")
 	store.input["s"] = workloads.StoredPart{
-		Offset: 0, Size: 5, Digest: domain.Digest([]byte("input")), ObjectName: "o", ObjectNUID: "n",
+		Offset:     0,
+		Size:       5,
+		Digest:     domain.Digest([]byte("input")),
+		ObjectName: "o",
+		ObjectNUID: "n",
 	}
 
 	got, err := service.ReadInput(t.Context(), request)

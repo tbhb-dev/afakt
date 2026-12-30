@@ -30,7 +30,11 @@ func (c Claims) Claim(ctx context.Context, claim workloads.Claim) (workloads.Cla
 
 	err := c.store.InTx(ctx, func(ctx context.Context) error {
 		// An older run gets nothing once a newer one has registered.
-		worker, err := c.sender(ctx, claim.WorkerID, func(run int64) bool { return claim.Run >= run })
+		worker, err := c.sender(
+			ctx,
+			claim.WorkerID,
+			func(run int64) bool { return claim.Run >= run },
+		)
 		if err != nil {
 			return err
 		}
@@ -151,7 +155,11 @@ func (c Claims) held(
 	act func(ctx context.Context, worker domain.WorkerRow, start domain.StartRecord) error,
 ) error {
 	return c.store.InTx(ctx, func(ctx context.Context) error {
-		worker, err := c.sender(ctx, claim.WorkerID, func(run int64) bool { return claim.Run == run })
+		worker, err := c.sender(
+			ctx,
+			claim.WorkerID,
+			func(run int64) bool { return claim.Run == run },
+		)
 		if err != nil {
 			return err
 		}

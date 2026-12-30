@@ -81,7 +81,8 @@ func TestWatch(t *testing.T) {
 		stop()
 		time.Sleep(time.Minute)
 
-		if len(seen.at) != 4 || !seen.at[0].Equal(start) || !seen.at[3].Equal(start.Add(15*time.Second)) {
+		if len(seen.at) != 4 || !seen.at[0].Equal(start) ||
+			!seen.at[3].Equal(start.Add(15*time.Second)) {
 			t.Errorf("got the looks %v", seen.at)
 		}
 
@@ -103,13 +104,13 @@ func TestWatcherClears(t *testing.T) {
 	since := time.Date(2026, 12, 29, 10, 0, 0, 0, time.UTC)
 	seen := &looks{nil, nil, []workloads.Unpolled{
 		{ID: "none", Since: since},
-		{ID: "old", Since: since},
+		{ID: oldPoll, Since: since},
 		{ID: "same", Since: since},
 		{ID: later, Since: since},
 	}, nil, nil}
 	server := new(temporal)
 	server.last = map[string]time.Time{
-		"old": since.Add(-time.Second), "same": since, later: since.Add(time.Second),
+		oldPoll: since.Add(-time.Second), "same": since, later: since.Add(time.Second),
 	}
 	watcher := app.NewWatcher(app.Deps{Store: seen, Queue: server}, since)
 
@@ -169,7 +170,14 @@ func watchedReservations() []watched {
 		{"a worker that reports", time.Second, func(m *memory, _ *temporal, now time.Time) {
 			reports(m, now)
 		}, workloads.StartReserved, 0, false},
-		{"a silent worker", late, func(*memory, *temporal, time.Time) {}, workloads.StartWithdrawn, 0, false},
+		{
+			"a silent worker",
+			late,
+			func(*memory, *temporal, time.Time) {},
+			workloads.StartWithdrawn,
+			0,
+			false,
+		},
 		{"an unlisted start", late, func(m *memory, _ *temporal, now time.Time) {
 			reports(m, now)
 		}, workloads.StartWithdrawn, 0, true},
@@ -183,6 +191,7 @@ func watchedReservations() []watched {
 		}, workloads.StartReserved, 0, false},
 		{"unlisted without Temporal", late, func(m *memory, s *temporal, now time.Time) {
 			reports(m, now)
+
 			s.away = true
 		}, workloads.StartReserved, 0, false},
 		{"a removed worker", late, func(m *memory, _ *temporal, _ time.Time) {
@@ -212,7 +221,14 @@ func TestWatcherWithdraws(t *testing.T) {
 
 			if err != nil || got.State != test.state || got.Refusals != test.refusals ||
 				marked != test.marked || len(store.broken) != 0 {
-				t.Errorf("%s: %v, %+v, marked %t, %v", test.name, err, got.Start, marked, store.broken)
+				t.Errorf(
+					"%s: %v, %+v, marked %t, %v",
+					test.name,
+					err,
+					got.Start,
+					marked,
+					store.broken,
+				)
 			}
 		})
 	}
@@ -222,7 +238,7 @@ func TestWatcherWithdraws(t *testing.T) {
 func TestWatcherFails(t *testing.T) {
 	t.Parallel()
 
-	for _, fails := range []string{"ReservedStarts", "LockWorker", "SaveStart", "MarkNotPolling"} {
+	for _, fails := range []string{"ReservedStarts", callLockWorker, callSaveStart, "MarkNotPolling"} {
 		synctest.Test(t, func(t *testing.T) {
 			store := oneStart()
 			watcher := app.NewWatcher(app.Deps{Store: store, Queue: new(temporal)}, time.Now())

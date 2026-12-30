@@ -4,9 +4,6 @@
 package app
 
 import (
-	"go.tbhb.dev/afakt/internal/modules/workloads"
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
-
 	"bytes"
 	"context"
 	"errors"
@@ -19,6 +16,9 @@ import (
 	"time"
 
 	"pgregory.net/rapid"
+
+	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
 )
 
 // fakeAttached ends its start and its main process after a time, unless ctx ends first.
@@ -59,7 +59,7 @@ func (*fakeAttached) Stdin() io.WriteCloser { return shut{} }
 func (f *fakeAttached) Remove(ctx context.Context) error {
 	deadline, limited := ctx.Deadline()
 	if ctx.Err() == nil && limited && time.Until(deadline) <= removeLimit {
-		f.calls = append(f.calls, "remove")
+		f.calls = append(f.calls, removeStep)
 	}
 
 	return f.removeErr
@@ -87,7 +87,7 @@ func TestAttachedCleanup(t *testing.T) {
 		}
 		attached := &fakeAttached{ //nolint:exhaustruct_v5 // The calls fill the rest.
 			followErr: fail("follow"), waitErr: fail("wait"),
-			removeErr: fail("remove"), closeErr: fail("close"),
+			removeErr: fail(removeStep), closeErr: fail("close"),
 			starts: delay("starts"), runs: delay("runs"),
 		}
 		// Between the whole seconds of the fake, so that no two events meet.
@@ -118,7 +118,7 @@ func TestAttachedCleanup(t *testing.T) {
 			attached.starts+attached.runs < cancelAt
 		clean := attached.removeErr == nil && attached.closeErr == nil
 
-		if !slices.Equal(attached.calls, []string{"follow", "remove", "close"}) ||
+		if !slices.Equal(attached.calls, []string{"follow", removeStep, "close"}) ||
 			(code == 7) != ran || (code == UnknownStatus) == ran || (err == nil) != (ran && clean) || took > cancelAt {
 			check.Fatalf("%q: %d, %v; ran %t, took %s", attached.calls, code, err, ran, took)
 		}

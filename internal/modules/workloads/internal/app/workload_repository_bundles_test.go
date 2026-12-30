@@ -102,7 +102,7 @@ func (l *launches) submit(trial *rapid.T) {
 
 // ask asks twice at the same time.
 func (l *launches) ask(ctx context.Context, trial *rapid.T) {
-	launchID := "unknown"
+	launchID := unknownRef
 	if len(l.ids) != 0 {
 		launchID = rapid.SampledFrom(l.ids).Draw(trial, "launch")
 	}

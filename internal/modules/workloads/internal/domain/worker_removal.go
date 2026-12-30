@@ -28,6 +28,8 @@ func RemovalEnding(start StartRecord, worker string, goes bool) (Ending, bool) {
 	case start.WorkerID == worker || goes:
 		return FailUnclaimed(NoWorkerFits), true
 	default:
-		return Ending{}, false
+		var none Ending
+
+		return none, false
 	}
 }

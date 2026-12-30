@@ -30,9 +30,13 @@ func held(state workloads.StartState) situation {
 		start.ClaimedAt, start.ClaimRun = time.Unix(1, 0), 2
 	}
 
+	var worker domain.WorkerRow
+
+	worker.ID, worker.Run = "w", 2
+
 	return situation{
 		start:  start,
-		worker: domain.WorkerRow{ID: "w", Run: 2},
+		worker: worker,
 		claim:  workloads.Claim{StartID: "s", WorkerID: "w", Run: 2, Reservation: 3},
 	}
 }
@@ -48,99 +52,146 @@ func messages() []domain.Message {
 type standings [6]domain.Standing
 
 const (
-	no     = domain.NotHeld
-	yes    = domain.Holds
-	repeat = domain.Repeats
+	refused = domain.NotHeld
+	holds   = domain.Holds
+	repeats = domain.Repeats
 )
 
+type holdCase struct {
+	state  workloads.StartState
+	change func(*situation)
+	want   standings
+}
+
+func checkHold(t *testing.T, cases map[string]holdCase) {
+	t.Helper()
+
+	for name, test := range cases {
+		for index, message := range messages() {
+			given := held(test.state)
+			if test.change != nil {
+				test.change(&given)
+			}
+
+			got := domain.Hold(message, given.start, given.worker, given.claim)
+			if got != test.want[index] {
+				t.Errorf("%s, message %d: got %d, want %d", name, message, got, test.want[index])
+			}
+		}
+	}
+}
+
 // Each row is one of the places where the messages differ.
-func TestHold(t *testing.T) {
+func TestHoldByState(t *testing.T) {
 	t.Parallel()
 
-	for name, test := range map[string]struct {
-		state  workloads.StartState
-		change func(*situation)
-		want   standings
-	}{
-		"reserved": {workloads.StartReserved, nil, standings{yes, yes, no, no, no, yes}},
-		"claimed":  {workloads.StartClaimed, nil, standings{repeat, no, yes, yes, yes, yes}},
+	checkHold(t, map[string]holdCase{
+		"reserved": {
+			workloads.StartReserved,
+			nil,
+			standings{holds, holds, refused, refused, refused, holds},
+		},
+		"claimed": {
+			workloads.StartClaimed,
+			nil,
+			standings{repeats, refused, holds, holds, holds, holds},
+		},
 		// An output part needs a claim. A start that ended without one takes none.
 		"ended after a claim": {
-			workloads.StartEnded, nil, standings{repeat, repeat, repeat, repeat, no, no},
+			workloads.StartEnded,
+			nil,
+			standings{repeats, repeats, repeats, repeats, refused, refused},
 		},
 		"ended without a claim": {
 			workloads.StartEnded, func(s *situation) { s.start.ClaimedAt = time.Time{} },
-			standings{repeat, repeat, repeat, no, no, no},
+			standings{repeats, repeats, repeats, refused, refused, refused},
 		},
 		// Only a refusal counts a withdrawn reservation as done.
-		"withdrawn": {workloads.StartWithdrawn, nil, standings{no, repeat, no, no, no, no}},
-		"waiting":   {workloads.StartWaiting, nil, standings{no, no, no, no, no, no}},
+		"withdrawn": {
+			workloads.StartWithdrawn,
+			nil,
+			standings{refused, repeats, refused, refused, refused, refused},
+		},
+		"waiting": {
+			workloads.StartWaiting,
+			nil,
+			standings{refused, refused, refused, refused, refused, refused},
+		},
+	})
+
+	given := held(workloads.StartClaimed)
+
+	got := domain.Hold(domain.Message(99), given.start, given.worker, given.claim)
+	if got != domain.NotHeld {
+		t.Errorf("an unknown message got %d", got)
+	}
+}
+
+// What a stop, another sender and another run change.
+func TestHoldBySender(t *testing.T) {
+	t.Parallel()
+
+	checkHold(t, map[string]holdCase{
 		// A stop ends what a claim of a reserved start, the input and the preparation get.
 		"reserved with a stop": {
-			workloads.StartReserved, func(s *situation) { s.start.StopRequestedAt = time.Unix(2, 0) },
-			standings{no, yes, no, no, no, no},
+			workloads.StartReserved,
+			func(s *situation) { s.start.StopRequestedAt = time.Unix(2, 0) },
+			standings{refused, holds, refused, refused, refused, refused},
 		},
 		"claimed with a stop": {
-			workloads.StartClaimed, func(s *situation) { s.start.StopRequestedAt = time.Unix(2, 0) },
-			standings{repeat, no, yes, yes, no, no},
+			workloads.StartClaimed,
+			func(s *situation) { s.start.StopRequestedAt = time.Unix(2, 0) },
+			standings{repeats, refused, holds, holds, refused, refused},
 		},
 		// A claim alone gets the end of a start that it doesn't hold.
 		"ended, another worker": {
 			workloads.StartEnded, func(s *situation) { s.claim.WorkerID = "x" },
-			standings{repeat, no, no, no, no, no},
+			standings{repeats, refused, refused, refused, refused, refused},
 		},
 		"ended, another reservation": {
 			workloads.StartEnded, func(s *situation) { s.claim.Reservation = 4 },
-			standings{repeat, no, no, no, no, no},
+			standings{repeats, refused, refused, refused, refused, refused},
 		},
 		// A claim alone takes a run that's newer than the saved one for the end.
 		"ended, an unsaved run": {
 			workloads.StartEnded, func(s *situation) { s.claim.Run = 3 },
-			standings{repeat, no, no, no, no, no},
+			standings{repeats, refused, refused, refused, refused, refused},
 		},
 		"ended, an older run": {
 			workloads.StartEnded, func(s *situation) { s.claim.Run = 1 },
-			standings{no, no, no, no, no, no},
+			standings{refused, refused, refused, refused, refused, refused},
 		},
 		"claimed, an unsaved run": {
 			workloads.StartClaimed, func(s *situation) { s.claim.Run = 3 },
-			standings{no, no, no, no, no, no},
+			standings{refused, refused, refused, refused, refused, refused},
 		},
+	})
+}
+
+// What the run of the claim and a removal of the worker change.
+func TestHoldByRun(t *testing.T) {
+	t.Parallel()
+
+	checkHold(t, map[string]holdCase{
 		// An earlier run's claim gets its receipt in the next run.
 		"claimed by the run before": {
 			workloads.StartClaimed, func(s *situation) { s.start.ClaimRun = 1 },
-			standings{repeat, no, yes, yes, yes, yes},
+			standings{repeats, refused, holds, holds, holds, holds},
 		},
 		"claimed by a later run": {
 			workloads.StartClaimed, func(s *situation) { s.start.ClaimRun = 3 },
-			standings{no, no, yes, yes, yes, yes},
+			standings{refused, refused, holds, holds, holds, holds},
 		},
 		// A removed worker only learns what stands, but no output of it.
 		"removed, reserved": {
 			workloads.StartReserved, func(s *situation) { s.worker.Removed = true },
-			standings{no, no, no, no, no, no},
+			standings{refused, refused, refused, refused, refused, refused},
 		},
 		"removed, ended": {
 			workloads.StartEnded, func(s *situation) { s.worker.Removed = true },
-			standings{repeat, repeat, repeat, no, no, no},
+			standings{repeats, repeats, repeats, refused, refused, refused},
 		},
-	} {
-		for i, message := range messages() {
-			at := held(test.state)
-			if test.change != nil {
-				test.change(&at)
-			}
-
-			if got := domain.Hold(message, at.start, at.worker, at.claim); got != test.want[i] {
-				t.Errorf("%s, message %d: got %d, want %d", name, message, got, test.want[i])
-			}
-		}
-	}
-
-	if got := domain.Hold(domain.Message(99), held(workloads.StartClaimed).start,
-		domain.WorkerRow{Run: 2}, held(workloads.StartClaimed).claim); got != domain.NotHeld {
-		t.Errorf("an unknown message got %d", got)
-	}
+	})
 }
 
 // Safety: no message but a claim gets anything for a start from a sender that
@@ -150,24 +201,27 @@ func TestHoldNeedsTheHolder(t *testing.T) {
 
 	rapid.Check(t, func(run *rapid.T) {
 		states := []workloads.StartState{
-			workloads.StartReserved, workloads.StartClaimed, workloads.StartWithdrawn, workloads.StartEnded,
+			workloads.StartReserved,
+			workloads.StartClaimed,
+			workloads.StartWithdrawn,
+			workloads.StartEnded,
 		}
-		at := held(rapid.SampledFrom(states).Draw(run, "state"))
-		at.claim.WorkerID = rapid.SampledFrom([]string{"w", "x"}).Draw(run, "worker")
-		at.claim.Run = rapid.Int64Range(1, 3).Draw(run, "run")
-		at.claim.Reservation = rapid.Int64Range(2, 4).Draw(run, "reservation")
-		at.worker.Removed = rapid.Bool().Draw(run, "removed")
+		given := held(rapid.SampledFrom(states).Draw(run, "state"))
+		given.claim.WorkerID = rapid.SampledFrom([]string{"w", "x"}).Draw(run, "worker")
+		given.claim.Run = rapid.Int64Range(1, 3).Draw(run, "run")
+		given.claim.Reservation = rapid.Int64Range(2, 4).Draw(run, "reservation")
+		given.worker.Removed = rapid.Bool().Draw(run, "removed")
 		message := rapid.SampledFrom(messages()).Draw(run, "message")
 
-		holds := at.claim.WorkerID == "w" && at.claim.Run == 2 && at.claim.Reservation == 3
-		got := domain.Hold(message, at.start, at.worker, at.claim)
-		disposition := message == domain.ClaimMessage && at.start.State == workloads.StartEnded
+		holds := given.claim.WorkerID == "w" && given.claim.Run == 2 && given.claim.Reservation == 3
+		got := domain.Hold(message, given.start, given.worker, given.claim)
+		disposition := message == domain.ClaimMessage && given.start.State == workloads.StartEnded
 
 		if !holds && got != domain.NotHeld && !disposition {
-			run.Fatalf("%+v got %d for message %d", at.claim, got, message)
+			run.Fatalf("%+v got %d for message %d", given.claim, got, message)
 		}
 
-		if at.worker.Removed && got == domain.Holds {
+		if given.worker.Removed && got == domain.Holds {
 			run.Fatalf("a removed worker holds for message %d", message)
 		}
 	})

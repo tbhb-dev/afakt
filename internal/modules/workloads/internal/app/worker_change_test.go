@@ -4,14 +4,13 @@
 package app_test
 
 import (
-	"go.tbhb.dev/afakt/internal/modules/workloads"
-
 	"errors"
 	"io"
 	"maps"
 	"testing"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/app"
 )
 
@@ -43,7 +42,7 @@ func labelCases() []labelCase {
 	return []labelCase{
 		{"a new label", studio, "a", 1, set("room", ""), nil, nil, 1},
 		{"the same value", "a", "a", 1, set(network, "home"), nil, nil, 0},
-		{"unknown", "attic", "a", 1, set("room", ""), nil, workloads.ErrWorkerNotFound, 0},
+		{unknownRef, "attic", "a", 1, set("room", ""), nil, workloads.ErrWorkerNotFound, 0},
 		{"another ID under the name", studio, "b", 1, set("room", ""), nil, workloads.ErrStale, 0},
 		{"an old revision", studio, "a", 2, set("room", ""), nil, workloads.ErrStale, 0},
 		{

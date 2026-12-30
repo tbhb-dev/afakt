@@ -4,12 +4,12 @@
 package app
 
 import (
-	"go.tbhb.dev/afakt/internal/modules/workloads"
-
 	"context"
 	"io"
 	"sync"
 	"time"
+
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 )
 
 // bundleLimit is how long a worker can ask for a repository: the hour in which a

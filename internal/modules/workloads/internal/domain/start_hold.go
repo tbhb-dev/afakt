@@ -58,30 +58,46 @@ func Hold(
 		return NotHeld
 	}
 
-	claimed := start.State == workloads.StartClaimed
-	open := claimed || start.State == workloads.StartReserved
-	unstopped := start.StopRequestedAt.IsZero()
-
 	switch message {
 	case RefusalMessage:
-		return standing(
-			start.State == workloads.StartReserved && !worker.Removed,
-			start.State == workloads.StartEnded || start.State == workloads.StartWithdrawn,
-		)
+		return holdForRefusal(start, worker.Removed)
 	case ResultMessage:
-		return standing(claimed && !worker.Removed, start.State == workloads.StartEnded)
+		return holdForResult(start, worker.Removed)
 	case OutputMessage:
-		sent := !worker.Removed && !start.ClaimedAt.IsZero()
-
-		return standing(sent && claimed, sent)
-	case InputMessage:
-		return standing(claimed && unstopped && !worker.Removed, false)
-	case PreparationMessage:
-		return standing(open && unstopped && !worker.Removed, false)
+		return holdForOutput(start, worker.Removed)
+	case InputMessage, PreparationMessage:
+		return holdForWork(message, start, worker.Removed)
 	case ClaimMessage: // Answered above.
 	}
 
 	return NotHeld
+}
+
+func holdForRefusal(start StartRecord, removed bool) Standing {
+	done := start.State == workloads.StartEnded || start.State == workloads.StartWithdrawn
+
+	return standing(start.State == workloads.StartReserved && !removed, done)
+}
+
+func holdForResult(start StartRecord, removed bool) Standing {
+	return standing(start.State == workloads.StartClaimed && !removed,
+		start.State == workloads.StartEnded)
+}
+
+// An output part needs a claim, also for a repetition.
+func holdForOutput(start StartRecord, removed bool) Standing {
+	sent := !removed && !start.ClaimedAt.IsZero()
+
+	return standing(sent && start.State == workloads.StartClaimed, sent)
+}
+
+// holdForWork is for what a worker reads to run a start: its input, once it has
+// claimed it, and its preparation, also before. A stop ends both.
+func holdForWork(message Message, start StartRecord, removed bool) Standing {
+	open := start.State == workloads.StartClaimed ||
+		message == PreparationMessage && start.State == workloads.StartReserved
+
+	return standing(open && start.StopRequestedAt.IsZero() && !removed, false)
 }
 
 // standing holds a start that the message can act on, and otherwise repeats the
@@ -111,6 +127,9 @@ func holdForClaim(start StartRecord, worker WorkerRow, claim workloads.Claim, na
 	case start.State == workloads.StartClaimed && start.ClaimRun <= claim.Run:
 		return Repeats
 	default:
-		return standing(start.State == workloads.StartReserved && start.StopRequestedAt.IsZero(), false)
+		return standing(
+			start.State == workloads.StartReserved && start.StopRequestedAt.IsZero(),
+			false,
+		)
 	}
 }

@@ -35,7 +35,7 @@ func (p peers) Dial(_ context.Context, name string, port uint16) (Conn, error) {
 	return p(name, port)
 }
 
-// connects connects unless ask returns an error.
+// connects succeeds unless ask returns an error.
 func connects(ask func(name string, port uint16) error) peers {
 	return func(name string, port uint16) (*net.TCPConn, error) {
 		err := ask(name, port)
@@ -210,7 +210,7 @@ func TestInternalNameLogMatrix(t *testing.T) {
 		public, model string
 	}{
 		"refused":    {deniedAs("private address"), "private address", ""},
-		"internal":   {denial{error: fmt.Errorf("%w: an internal name", errDenied)}, internalRule, ""},
+		"internal":   {denial{rule: "", error: fmt.Errorf("%w: an internal name", errDenied)}, internalRule, ""},
 		"failed":     {net.ErrClosed, net.ErrClosed.Error(), net.ErrClosed.Error()},
 		"model only": {nil, "", errNoRoute.Error()},
 	} {

@@ -4,8 +4,6 @@
 package app
 
 import (
-	"go.tbhb.dev/afakt/internal/modules/workloads"
-
 	"context"
 	"log/slog"
 	"os"
@@ -17,6 +15,8 @@ import (
 	"time"
 
 	"pgregory.net/rapid"
+
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 )
 
 // disk is the worker's folder. A save of a new ID fails as often as broken says.
@@ -199,7 +199,7 @@ func TestRemovals(t *testing.T) {
 
 	rapid.Check(t, func(trial *rapid.T) {
 		steps := rapid.SliceOfN(
-			rapid.SampledFrom([]string{"run", "remove", "while running", "break"}), 1, 12,
+			rapid.SampledFrom([]string{"run", removeStep, "while running", "break"}), 1, 12,
 		).Draw(trial, "steps")
 
 		synctest.Test(t, func(t *testing.T) {
@@ -228,7 +228,7 @@ func TestRemovals(t *testing.T) {
 // take is what happens between two starts of the worker.
 func (r *registry) take(step string) {
 	switch step {
-	case "remove":
+	case removeStep:
 		r.removed[r.disk.saved.id] = true
 	case "while running":
 		r.removeAt = len(r.reports) + 2
