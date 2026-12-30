@@ -1,0 +1,12 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "retry",
+    srcs = [
+        "doc.go",
+        "retry.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/pressly/goose/v3/internal/retry",
+    importpath = "github.com/pressly/goose/v3/internal/retry",
+    visibility = ["//vendor/github.com/pressly/goose/v3:__subpackages__"],
+)
