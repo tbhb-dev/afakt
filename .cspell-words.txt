@@ -119,6 +119,7 @@ confdir
 conftest
 Consolas
 containerregistry
+controlwire
 coredns
 corefile
 covmap

@@ -27,7 +27,7 @@ This page lists what the [agent dispatcher](index.md) calls.
 | `CheckLaunch` (proposed) | Looks for a twin and an account at its limit | It only reads |
 | `AwaitAccount` (proposed) | Waits for a change of the launch's account: a reset, or a limit while another account is free | It reads the account again |
 | `WriteBindingNumber` (proposed) | Writes the number before the creation | It finds the number |
-| `StartWorkload` | Creates the workload on hold, and starts the workload dispatcher as a child | The launch ID and the number are the key, so it finds the same instance. It also returns the IDs if the server has already started the dispatcher |
+| `StartWorkload` | Records the workload and instance on hold and returns both IDs | The launch ID and binding number are the key, so it finds the same instance |
 | `BindLaunch` (proposed) | Writes the workload and the instance in one transaction, unless a stop is there | It finds the binding |
 | `HoldForSwitch` (proposed) | Sets the hold, and notes the next profile | It finds the note |
 | `StopForSwitch` (proposed) | Stops the old instance | It's stopped already |

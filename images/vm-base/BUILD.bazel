@@ -23,8 +23,8 @@ IMAGES = [
 
 # The guest program and the afakt-guest of the images with the new guest programs.
 NEXT_GUEST = {
-    "amd64": ("//cmd/afakt-guest-init-next:guest_amd64", "//cmd/afakt-guest-next:guest_amd64"),
-    "arm64": ("//cmd/afakt-guest-init-next", "//cmd/afakt-guest-next:guest_arm64"),
+    "amd64": ("//cmd/afakt-guest-init-next:guest_amd64", "//cmd/afakt-guest:guest_amd64"),
+    "arm64": ("//cmd/afakt-guest-init-next", "//cmd/afakt-guest"),
 }
 
 # The images above, and next- ones, which no release publishes yet. Those differ only

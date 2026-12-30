@@ -11,4 +11,3 @@ func imageDownloadSlow() faults.FailureMode  { return faults.NewFailureMode("ima
 func imageRegistryUnreachable() faults.FailureMode {
 	return faults.NewFailureMode("image-registry-unreachable")
 }
-func macDiskFull() faults.FailureMode { return faults.NewFailureMode("mac-disk-full") }

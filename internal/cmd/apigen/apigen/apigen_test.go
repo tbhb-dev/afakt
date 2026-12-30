@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"go.tbhb.dev/afakt/internal/cmd/apigen/apigen"
 )
@@ -38,7 +39,7 @@ func TestFails(t *testing.T) {
 	t.Parallel()
 
 	for status, args := range map[int][]string{
-		1: {apiFlag, t.TempDir(), "-folder", "core/v1"},
+		1: {"-api", t.TempDir(), "-folder", "core/v1"},
 		2: {"-unknown"},
 	} {
 		if got := apigen.Main(args, io.Discard); got != status {
@@ -71,33 +72,32 @@ func TestTidies(t *testing.T) {
 	}
 }
 
-const apiFlag, outFlag = "-api", "-out"
-
 // The overlay is written, and the joined file is copied only when it passes.
 func TestGroup(t *testing.T) {
 	t.Parallel()
 
 	folder := t.TempDir()
-	//nolint:exhaustruct_v5 // Only the data matters.
+	bad := "components: {schemas: {A: {properties: {b_c: {}}}}}"
+
 	err := os.CopyFS(folder, fstest.MapFS{
-		"lint.json": {Data: []byte(`{}`)}, "g/v1/index.yaml": {Data: []byte("paths: {}")},
-		"good.yaml": {Data: []byte("paths: {}")},
-		"bad.yaml":  {Data: []byte("components: {schemas: {A: {properties: {b_c: {}}}}}")},
+		"lint.json":       {Data: []byte(`{}`), Mode: 0, ModTime: time.Time{}, Sys: nil},
+		"g/v1/index.yaml": {Data: []byte("paths: {}"), Mode: 0, ModTime: time.Time{}, Sys: nil},
+		"bad.yaml":        {Data: []byte(bad), Mode: 0, ModTime: time.Time{}, Sys: nil},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	out := filepath.Join(folder, "out.yaml")
-	group := []string{apiFlag, folder, "-group", "g/v1"}
+	group := []string{"-api", folder, "-group", "g/v1", "-out"}
 
 	for _, test := range []struct {
 		args   []string
 		status int
 	}{
-		{[]string{outFlag, out}, 0},
-		{[]string{"-joined", filepath.Join(folder, "good.yaml"), outFlag, out}, 0},
-		{[]string{"-joined", filepath.Join(folder, "bad.yaml"), outFlag, out + ".no"}, 1},
+		{[]string{out}, 0},
+		{[]string{out, "-joined", filepath.Join(folder, "g", "v1", "index.yaml")}, 0},
+		{[]string{out + ".no", "-joined", filepath.Join(folder, "bad.yaml")}, 1},
 	} {
 		if got := apigen.Main(append(group, test.args...), io.Discard); got != test.status {
 			t.Errorf("%v: status %d", test.args, got)
@@ -114,7 +114,7 @@ func TestBundles(t *testing.T) {
 	t.Parallel()
 
 	out := filepath.Join(t.TempDir(), "openapi.yaml")
-	args := []string{apiFlag, "../../../../api", "-folder", "guest/v1", "-bundle", out}
+	args := []string{"-api=../../../../api", "-folder", "guest/v1", "-bundle", out}
 
 	if status := apigen.Main(args, io.Discard); status != 0 {
 		t.Fatalf("want status 0, got %d", status)
@@ -125,7 +125,7 @@ func TestBundles(t *testing.T) {
 		t.Errorf("got %d bytes and %v", len(data), err)
 	}
 
-	args[1] = t.TempDir()
+	args[0] = "-api=" + t.TempDir()
 	if status := apigen.Main(args, io.Discard); status != 1 {
 		t.Errorf("want status 1 for a folder without files, got %d", status)
 	}

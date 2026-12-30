@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("\x00\x00\x00x{\"jsonrpc\":\"2.0\",\"id\":\"c_00000000000000000000000000\",\"error\":{\"code\":-32001,\"message\":\"\",\"data\":{\"reason\":\"\\u001b[2J\"}}}")
