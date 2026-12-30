@@ -125,7 +125,7 @@ With `?dryRun=true`, a request only checks the caller, the options, the vendor's
 
 ### Creating a secret
 
-**`create` is one request, because the vendor's sign-in runs in the person's terminal.** Today, `afakt server` takes a Claude token, a saved sign-in of Codex or `agy`, and a token for GitHub packages. For an API key, the answer is `type-unavailable`.
+**`create` is one request, because the vendor's sign-in runs in the person's terminal.** Today, `afakt server` takes a Claude token, a saved sign-in of Codex or `agy`, and a token for GitHub packages. For an API key, an SSH key, or the key of a GitHub App, the answer is `type-unavailable`.
 
 1. `POST /secrets?dryRun=true` has the name and the type. The answer is the path of the vendor's program that the server accepts, or an empty path if the sign-in needs none.
 2. The person runs `claude setup-token` in another terminal. Then they paste the value at the hidden prompt of [`afakt llm profile create`](../../../../manual/reference/commands/afakt/afakt-llm-profile-create.1.md#sign-in-to-claude). Later, the command runs the program from step 1 itself (proposed).

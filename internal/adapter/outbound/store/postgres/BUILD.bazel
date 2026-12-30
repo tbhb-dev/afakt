@@ -52,6 +52,8 @@ go_library(
         "migrations/0035_add_workload_start_refusal.up.sql",
         "migrations/0036_add_workload_start_progress.up.sql",
         "migrations/0037_add_worker_not_polling.up.sql",
+        "migrations/0038_add_key_secret_types.up.sql",
+        "migrations/0039_validate_key_secret_types.up.sql",
     ],
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/store/postgres",
     visibility = ["//:__subpackages__"],

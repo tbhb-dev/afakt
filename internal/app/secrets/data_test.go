@@ -24,8 +24,8 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
-// Each type has a schema file, each file has a type, and the one field that a file
-// requires is the one that a user of the type gets.
+// Each type has a schema file, each file has a type, and a file requires the field that a
+// user of the type gets.
 func TestSchemaFiles(t *testing.T) {
 	t.Parallel()
 
@@ -81,10 +81,12 @@ type schemaField struct {
 	Type        string `json:"type"`
 	MinLength   int    `json:"minLength"`
 	MaxLength   int    `json:"maxLength"`
+	Minimum     int64  `json:"minimum"`
+	Maximum     int64  `json:"maximum"`
 }
 
 // checkKeywords holds a file to what the server applies: one closed object, whose fields
-// are required strings with limits, and no other keyword.
+// are required strings or whole numbers with limits, and no other keyword.
 func checkKeywords(t *testing.T, kind secret.Type, file []byte) {
 	t.Helper()
 
@@ -112,12 +114,35 @@ func checkKeywords(t *testing.T, kind secret.Type, file []byte) {
 func checkFields(t *testing.T, kind secret.Type, fields map[string]schemaField) {
 	t.Helper()
 
+	// A renewed file of 32 KiB has to fit, also in ASCII alone. No tool renews a key.
+	longest := 32 << 10
+	if kind == secret.GitHubApp || kind == secret.SSHKey {
+		longest = 16 << 10
+	}
+
 	for name, field := range fields {
-		// A renewed file of 32 KiB has to fit, also in ASCII alone.
-		if field.Type != "string" || field.MinLength != 1 || field.MaxLength != 32<<10 {
+		var want schemaField
+
+		want.Description, want.Type = field.Description, "string"
+		want.MinLength, want.MaxLength = 1, longest
+
+		if name == "appID" {
+			want.Type, want.MinLength, want.MaxLength = "integer", 0, 0
+			want.Minimum, want.Maximum = 1, 1<<53-1
+		}
+
+		if field != want {
 			t.Errorf("%s: field %s: %+v", kind, name, field)
 		}
 	}
+}
+
+func dataOf(kind secret.Type, value string) secret.Data {
+	if kind == secret.GitHubApp {
+		return secret.NewData(map[string]any{"appID": 1.0, kind.Field(): value})
+	}
+
+	return secret.TextData(kind.Field(), value)
 }
 
 // grantAny grants a secret to the part of the server that uses its type.
@@ -143,10 +168,14 @@ func TestOldItemsAreMissing(t *testing.T) {
 		secret.OpenAIAPIKey:        "12345",
 		secret.GeminiAPIKey:        `"made-up"`,
 		secret.GitHubPackagesToken: "ghp_madeUp",
+		// The types of keys came after data, so they have no old items.
+		secret.GitHubApp: "", secret.SSHKey: "",
 	}
 
 	for _, kind := range secret.Types() {
-		checkOldItem(t, kind, old[kind])
+		if old[kind] != "" {
+			checkOldItem(t, kind, old[kind])
+		}
 	}
 }
 

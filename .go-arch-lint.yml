@@ -544,7 +544,7 @@ deps:
   out_storetest:
     mayDependOn: [app_content, app_llmprofiles, app_ownership, app_secrets, domain_history,
                   domain_llmprofile, domain_ownership, domain_project, domain_secret, domain_typeid, domain_worker,
-                  domain_workload, out_records, s_idbytes]
+                  domain_workload, out_records, out_secretstoretest, s_idbytes]
     canUse: [rapid]
   out_nats: {mayDependOn: [app_content, domain_event, domain_workload, out_nats, s_faults, api_events], canUse: [nats]}
   out_kbmarkdown: {mayDependOn: [domain_kb, app_kb, out_kbmarkdown], canUse: [goldmark, yaml, rapid]}
