@@ -12,8 +12,8 @@ import (
 	"sync"
 	"testing"
 
-	"go.tbhb.dev/afakt/internal/adapter/outbound/store/records"
-	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
 )
 
 // partFixture is a content fixture with a worker that can claim starts.
@@ -37,16 +37,16 @@ func (fixture *partFixture) claimed(ctx context.Context, t *testing.T) string {
 	return start
 }
 
-func part(start string, stream workload.Stream, offset int, data []byte) workload.OutputPart {
-	return workload.OutputPart{
+func part(start string, stream workloads.Stream, offset int, data []byte) workloads.OutputPart {
+	return workloads.OutputPart{
 		StartID: start, WorkerID: statusWorker, Run: 1, Reservation: claimNumber, Stream: stream,
-		Offset: int64(offset), Size: 0, Digest: workload.Digest(data),
+		Offset: int64(offset), Size: 0, Digest: domain.Digest(data),
 	}
 }
 
 func (fixture *partFixture) send(
-	ctx context.Context, sent workload.OutputPart, data []byte,
-) (workload.OutputAnswer, error) {
+	ctx context.Context, sent workloads.OutputPart, data []byte,
+) (workloads.OutputAnswer, error) {
 	answer, err := fixture.service.StoreOutput(ctx, sent, bytes.NewReader(data))
 
 	return answer, errors.Join(err)
@@ -67,10 +67,10 @@ func (fixture *partFixture) stored(ctx context.Context, t *testing.T, start stri
 	return parts, size
 }
 
-func (fixture *partFixture) read(ctx context.Context, t *testing.T, start string) workload.Start {
+func (fixture *partFixture) read(ctx context.Context, t *testing.T, start string) workloads.Start {
 	t.Helper()
 
-	got, err := fixture.records.ReadWorkload.Start(ctx, defaultProject,
+	got, err := fixture.records.ReadStart(ctx, defaultProject,
 		fixture.parents[start], start)
 	must(t, err)
 
@@ -79,7 +79,7 @@ func (fixture *partFixture) read(ctx context.Context, t *testing.T, start string
 
 // OutputParts checks who may send output, how parts follow each other, and each
 // limit.
-func OutputParts(t *testing.T, store records.Store, database *sql.DB, postgres bool) {
+func OutputParts(t *testing.T, store *Server, database *sql.DB, postgres bool) {
 	t.Helper()
 
 	fixture := &partFixture{
@@ -103,30 +103,30 @@ func checkWhoMaySend(t *testing.T, fixture *partFixture) {
 	data := []byte("output")
 	start, waiting := fixture.claimed(ctx, t), fixture.start(ctx, t)
 
-	for name, change := range map[string]func(*workload.OutputPart){
-		"the wrong worker":       func(p *workload.OutputPart) { p.WorkerID = workerPrefix + "7" },
-		"an old run":             func(p *workload.OutputPart) { p.Run = 2 },
-		"a wrong reservation":    func(p *workload.OutputPart) { p.Reservation = 3 },
-		"a start before a claim": func(p *workload.OutputPart) { p.StartID = waiting },
+	for name, change := range map[string]func(*workloads.OutputPart){
+		"the wrong worker":       func(p *workloads.OutputPart) { p.WorkerID = workerPrefix + "7" },
+		"an old run":             func(p *workloads.OutputPart) { p.Run = 2 },
+		"a wrong reservation":    func(p *workloads.OutputPart) { p.Reservation = 3 },
+		"a start before a claim": func(p *workloads.OutputPart) { p.StartID = waiting },
 	} {
-		sent := part(start, workload.Stdout, 0, data)
+		sent := part(start, workloads.Stdout, 0, data)
 		change(&sent)
 
 		_, err := fixture.send(ctx, sent, data)
-		if !errors.Is(err, workload.ErrOutputRefused) {
+		if !errors.Is(err, workloads.ErrOutputRefused) {
 			t.Errorf("%s: got %v", name, err)
 		}
 	}
 
-	missing := part(startPrefix+"z", workload.Stdout, 0, data)
+	missing := part(startPrefix+"z", workloads.Stdout, 0, data)
 	_, err := fixture.send(ctx, missing, data)
-	wantError(t, err, workload.ErrNotFound)
+	wantError(t, err, workloads.ErrWorkloadNotFound)
 
-	_, err = fixture.send(ctx, part(start, workload.Stdout, 0, []byte("other")), data)
-	wantError(t, err, workload.ErrContentDigest)
+	_, err = fixture.send(ctx, part(start, workloads.Stdout, 0, []byte("other")), data)
+	wantError(t, err, workloads.ErrContentDigest)
 
-	_, err = fixture.send(ctx, part(start, workload.Stdout, 0, nil), nil)
-	wantError(t, err, workload.ErrContentSize)
+	_, err = fixture.send(ctx, part(start, workloads.Stdout, 0, nil), nil)
+	wantError(t, err, workloads.ErrContentSize)
 
 	if parts, _ := fixture.stored(ctx, t, start); parts != 0 || fixture.objects.count() != 0 {
 		t.Errorf("a refusal left %d parts and %d objects", parts, fixture.objects.count())
@@ -141,7 +141,7 @@ func checkAfterEnd(t *testing.T, fixture *partFixture, start string) {
 
 	ctx := t.Context()
 	data := []byte("last words")
-	sent := part(start, workload.Stderr, 0, data)
+	sent := part(start, workloads.Stderr, 0, data)
 
 	first, err := fixture.send(ctx, sent, data)
 	must(t, err)
@@ -152,23 +152,23 @@ func checkAfterEnd(t *testing.T, fixture *partFixture, start string) {
 	again, err := fixture.send(ctx, sent, data)
 	must(t, err)
 
-	want := workload.OutputAnswer{NextOffset: int64(len(data)), Stop: false}
+	want := workloads.OutputAnswer{NextOffset: int64(len(data)), Stop: false}
 	if first != want || again != want {
 		t.Errorf("got %+v, then %+v after the end, want %+v", first, again, want)
 	}
 
-	for _, next := range []workload.OutputPart{
-		part(start, workload.Stderr, len(data), data),
-		part(start, workload.Stdout, 0, data),
+	for _, next := range []workloads.OutputPart{
+		part(start, workloads.Stderr, len(data), data),
+		part(start, workloads.Stdout, 0, data),
 	} {
 		_, err = fixture.send(ctx, next, data)
-		wantError(t, err, workload.ErrOutputRefused)
+		wantError(t, err, workloads.ErrOutputRefused)
 	}
 
 	// Even a repetition needs the claim.
 	sent.Run = 2
 	_, err = fixture.send(ctx, sent, data)
-	wantError(t, err, workload.ErrOutputRefused)
+	wantError(t, err, workloads.ErrOutputRefused)
 }
 
 // Each part follows directly on the last one.
@@ -177,12 +177,12 @@ func checkOrder(t *testing.T, fixture *partFixture) {
 
 	ctx := t.Context()
 	start := fixture.claimed(ctx, t)
-	send := func(offset int, data string) (workload.OutputAnswer, error) {
-		return fixture.send(ctx, part(start, workload.Stdout, offset, []byte(data)), []byte(data))
+	send := func(offset int, data string) (workloads.OutputAnswer, error) {
+		return fixture.send(ctx, part(start, workloads.Stdout, offset, []byte(data)), []byte(data))
 	}
 
 	_, err := send(1, "gap")
-	wantError(t, err, workload.ErrOutputConflict)
+	wantError(t, err, workloads.ErrOutputConflict)
 
 	answer, err := send(0, "one ")
 	must(t, err)
@@ -206,7 +206,7 @@ func checkOrder(t *testing.T, fixture *partFixture) {
 		data   string
 	}{{0, "eno "}, {0, "one, longer"}, {2, "overlap"}, {8, "gap"}} {
 		_, err = send(refused.offset, refused.data)
-		wantError(t, err, workload.ErrOutputConflict)
+		wantError(t, err, workloads.ErrOutputConflict)
 	}
 
 	const written = len("one two")
@@ -225,7 +225,7 @@ func checkOrder(t *testing.T, fixture *partFixture) {
 	answer, err = send(written, "end")
 	must(t, err)
 
-	if !answer.Stop || fixture.read(ctx, t, start).Stdout.State() != workload.StreamMissing {
+	if !answer.Stop || fixture.read(ctx, t, start).Stdout.State() != workloads.StreamMissing {
 		t.Errorf("a sealed stream took a part: %+v", answer)
 	}
 }
@@ -243,11 +243,11 @@ func checkAtOnce(t *testing.T, fixture *partFixture) {
 
 		start := fixture.claimed(ctx, t)
 		data := []byte("twice")
-		sent := part(start, workload.Stdout, 0, data)
+		sent := part(start, workloads.Stdout, 0, data)
 
 		var (
 			both    sync.WaitGroup
-			answers [2]workload.OutputAnswer
+			answers [2]workloads.OutputAnswer
 			errs    [2]error
 		)
 
@@ -275,7 +275,7 @@ func checkAtOnce(t *testing.T, fixture *partFixture) {
 
 // fill sends parts of one size to a stream until it has count more of them.
 func (fixture *partFixture) fill(
-	ctx context.Context, t *testing.T, start string, stream workload.Stream, count, size int,
+	ctx context.Context, t *testing.T, start string, stream workloads.Stream, count, size int,
 ) {
 	t.Helper()
 
@@ -293,7 +293,7 @@ func (fixture *partFixture) fill(
 
 // refusedForGood sends a part beyond a limit, and expects the stream to miss it.
 func (fixture *partFixture) refusedForGood(
-	ctx context.Context, t *testing.T, start string, stream workload.Stream, offset, size int,
+	ctx context.Context, t *testing.T, start string, stream workloads.Stream, offset, size int,
 ) {
 	t.Helper()
 
@@ -312,12 +312,12 @@ func (fixture *partFixture) refusedForGood(
 	got := fixture.read(ctx, t, start)
 	output := got.Stdout
 
-	if stream == workload.Stderr {
+	if stream == workloads.Stderr {
 		output = got.Stderr
 	}
 
 	if after, _ := fixture.stored(ctx, t, start); after != before ||
-		output.State() != workload.StreamMissing || !got.OutputMissing {
+		output.State() != workloads.StreamMissing || !got.OutputMissing {
 		t.Errorf("got %d parts after %d, the stream %s", after, before, output.State())
 	}
 }
@@ -329,28 +329,28 @@ func checkFloods(t *testing.T, fixture *partFixture) {
 	fixture.empty(t)
 
 	const (
-		large  = workload.MaxOutputPartSize
-		stream = workload.MaxOutputStreamSize / large
-		rest   = (workload.MaxOutputStartSize - workload.MaxOutputStreamSize) / large
+		large  = domain.MaxOutputPartSize
+		stream = domain.MaxOutputStreamSize / large
+		rest   = (domain.MaxOutputStartSize - domain.MaxOutputStreamSize) / large
 	)
 
 	oversized := fixture.claimed(ctx, t)
-	fixture.refusedForGood(ctx, t, oversized, workload.Stdout, 0, large+1)
+	fixture.refusedForGood(ctx, t, oversized, workloads.Stdout, 0, large+1)
 
 	many := fixture.claimed(ctx, t)
-	fixture.fill(ctx, t, many, workload.Stdout, workload.MaxOutputStreamParts, 1)
-	fixture.refusedForGood(ctx, t, many, workload.Stdout, workload.MaxOutputStreamParts, 1)
+	fixture.fill(ctx, t, many, workloads.Stdout, domain.MaxOutputStreamParts, 1)
+	fixture.refusedForGood(ctx, t, many, workloads.Stdout, domain.MaxOutputStreamParts, 1)
 
 	long := fixture.claimed(ctx, t)
-	fixture.fill(ctx, t, long, workload.Stdout, stream, large)
-	fixture.refusedForGood(ctx, t, long, workload.Stdout, workload.MaxOutputStreamSize, 1)
+	fixture.fill(ctx, t, long, workloads.Stdout, stream, large)
+	fixture.refusedForGood(ctx, t, long, workloads.Stdout, domain.MaxOutputStreamSize, 1)
 
 	// The other stream takes the rest of the start's limit, and no byte more.
-	fixture.fill(ctx, t, long, workload.Stderr, rest, large)
-	fixture.refusedForGood(ctx, t, long, workload.Stderr, rest*large, 1)
+	fixture.fill(ctx, t, long, workloads.Stderr, rest, large)
+	fixture.refusedForGood(ctx, t, long, workloads.Stderr, rest*large, 1)
 
 	// Another start can still write.
-	fixture.fill(ctx, t, fixture.claimed(ctx, t), workload.Stdout, 1, large)
+	fixture.fill(ctx, t, fixture.claimed(ctx, t), workloads.Stdout, 1, large)
 }
 
 // What's being written to the other stream counts against the start's limit.
@@ -361,15 +361,15 @@ func checkWritesCount(t *testing.T, fixture *partFixture) {
 	fixture.empty(t)
 
 	const (
-		large  = workload.MaxOutputPartSize
-		stream = workload.MaxOutputStreamSize / large
-		rest   = (workload.MaxOutputStartSize - workload.MaxOutputStreamSize) / large
+		large  = domain.MaxOutputPartSize
+		stream = domain.MaxOutputStreamSize / large
+		rest   = (domain.MaxOutputStartSize - domain.MaxOutputStreamSize) / large
 	)
 
 	// Both streams have room of their own. Only the start is nearly full.
 	start := fixture.claimed(ctx, t)
-	fixture.fill(ctx, t, start, workload.Stdout, stream-1, large)
-	fixture.fill(ctx, t, start, workload.Stderr, rest, large)
+	fixture.fill(ctx, t, start, workloads.Stdout, stream-1, large)
+	fixture.fill(ctx, t, start, workloads.Stderr, rest, large)
 
 	// The last room goes to a write that hasn't ended.
 	held, release := make(chan struct{}), make(chan struct{})
@@ -383,14 +383,14 @@ func checkWritesCount(t *testing.T, fixture *partFixture) {
 	done := make(chan error, 1)
 
 	go func() {
-		_, err := fixture.send(ctx, part(start, workload.Stderr, rest*large, data), data)
+		_, err := fixture.send(ctx, part(start, workloads.Stderr, rest*large, data), data)
 		done <- err
 	}()
 
 	<-held
 
 	answer, err := fixture.send(ctx,
-		part(start, workload.Stdout, (stream-1)*large, data[:1]), data[:1])
+		part(start, workloads.Stdout, (stream-1)*large, data[:1]), data[:1])
 
 	close(release)
 	must(t, err)
@@ -400,8 +400,8 @@ func checkWritesCount(t *testing.T, fixture *partFixture) {
 		t.Errorf("a write beside one that fills the start: got %+v", answer)
 	}
 
-	if _, size := fixture.stored(ctx, t, start); size != workload.MaxOutputStartSize {
-		t.Errorf("got %d bytes, want %d", size, workload.MaxOutputStartSize)
+	if _, size := fixture.stored(ctx, t, start); size != domain.MaxOutputStartSize {
+		t.Errorf("got %d bytes, want %d", size, domain.MaxOutputStartSize)
 	}
 }
 
@@ -417,7 +417,7 @@ func checkRead(t *testing.T, fixture *partFixture) {
 	whole := ""
 
 	for _, data := range []string{"first ", "second ", "third"} {
-		sent := part(start, workload.Stdout, len(whole), []byte(data))
+		sent := part(start, workloads.Stdout, len(whole), []byte(data))
 		_, err := fixture.send(ctx, sent, []byte(data))
 		must(t, err)
 
@@ -428,12 +428,12 @@ func checkRead(t *testing.T, fixture *partFixture) {
 	execute(t, fixture.database,
 		"UPDATE workers SET removed_at='2026-12-02T00:00:00.000000Z' WHERE name='eight'")
 
-	var asked workload.OutputQuery
+	var asked workloads.OutputQuery
 
-	asked.ProjectID, asked.StartID, asked.Stream = defaultProject, start, workload.Stdout
+	asked.ProjectID, asked.StartID, asked.Stream = defaultProject, start, workloads.Stdout
 	asked.WorkloadID = fixture.parents[start]
 
-	read := func(offset, size int) (workload.OutputSlice, error) {
+	read := func(offset, size int) (workloads.OutputSlice, error) {
 		asked.Offset, asked.Size = int64(offset), int64(size)
 		slice, err := fixture.service.ReadOutput(ctx, asked)
 
@@ -447,14 +447,14 @@ func checkRead(t *testing.T, fixture *partFixture) {
 
 			want := whole[offset:min(offset+size, len(whole))]
 			if string(slice.Data) != want || slice.End != int64(offset+len(want)) ||
-				slice.State != workload.StreamOpen {
+				slice.State != workloads.StreamOpen {
 				t.Fatalf("%d bytes at %d: got %q up to %d", size, offset, slice.Data, slice.End)
 			}
 		}
 	}
 
 	_, err := read(len(whole)+1, 1)
-	wantError(t, err, workload.ErrOutputOffset)
+	wantError(t, err, workloads.ErrOutputOffset)
 
 	checkReadRefusals(t, fixture, asked)
 	checkDamage(t, fixture, read)
@@ -462,45 +462,45 @@ func checkRead(t *testing.T, fixture *partFixture) {
 
 // A read finds only a start of its project and workload. A stream without output
 // is empty so far.
-func checkReadRefusals(t *testing.T, fixture *partFixture, asked workload.OutputQuery) {
+func checkReadRefusals(t *testing.T, fixture *partFixture, asked workloads.OutputQuery) {
 	t.Helper()
 
 	ctx := t.Context()
-	asked.Offset, asked.Size = 0, workload.MaxOutputPartSize
+	asked.Offset, asked.Size = 0, domain.MaxOutputPartSize
 
 	other := asked
-	other.Stream = workload.Stderr
+	other.Stream = workloads.Stderr
 	slice, err := fixture.service.ReadOutput(ctx, other)
 	must(t, err)
 
-	if len(slice.Data) != 0 || slice.End != 0 || slice.State != workload.StreamOpen {
+	if len(slice.Data) != 0 || slice.End != 0 || slice.State != workloads.StreamOpen {
 		t.Errorf("a stream without output: got %+v", slice)
 	}
 
-	for _, change := range []func(*workload.OutputQuery){
-		func(q *workload.OutputQuery) { q.ProjectID = "project_01kc000000e008000000000002" },
-		func(q *workload.OutputQuery) { q.WorkloadID = workloadPrefix + "z" },
-		func(q *workload.OutputQuery) { q.StartID = startPrefix + "z" },
+	for _, change := range []func(*workloads.OutputQuery){
+		func(q *workloads.OutputQuery) { q.ProjectID = "project_01kc000000e008000000000002" },
+		func(q *workloads.OutputQuery) { q.WorkloadID = workloadPrefix + "z" },
+		func(q *workloads.OutputQuery) { q.StartID = startPrefix + "z" },
 	} {
 		other = asked
 		change(&other)
 
 		_, err = fixture.service.ReadOutput(ctx, other)
-		wantError(t, err, workload.ErrNotFound)
+		wantError(t, err, workloads.ErrWorkloadNotFound)
 	}
 }
 
 func checkDamage(
 	t *testing.T, fixture *partFixture,
-	read func(offset, size int) (workload.OutputSlice, error),
+	read func(offset, size int) (workloads.OutputSlice, error),
 ) {
 	t.Helper()
 
 	for _, remove := range []bool{false, true} {
 		fixture.objects.damage(remove)
 
-		slice, err := read(0, workload.MaxOutputPartSize)
-		wantError(t, err, workload.ErrContentDamaged)
+		slice, err := read(0, domain.MaxOutputPartSize)
+		wantError(t, err, workloads.ErrContentDamaged)
 
 		if len(slice.Data) != 0 {
 			t.Errorf("removed %t: got %q beside the error", remove, slice.Data)
@@ -510,6 +510,6 @@ func checkDamage(
 	// A part whose record is gone leaves a gap, which is damage too.
 	execute(t, fixture.database, "DELETE FROM workload_output_parts WHERE part_offset=0")
 
-	_, err := read(0, workload.MaxOutputPartSize)
-	wantError(t, err, workload.ErrContentDamaged)
+	_, err := read(0, domain.MaxOutputPartSize)
+	wantError(t, err, workloads.ErrContentDamaged)
 }

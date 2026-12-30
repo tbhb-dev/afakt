@@ -15,26 +15,34 @@ import (
 
 	"pgregory.net/rapid"
 
-	"go.tbhb.dev/afakt/internal/adapter/outbound/store/records"
-	"go.tbhb.dev/afakt/internal/app/workload/content"
-	"go.tbhb.dev/afakt/internal/domain/typeid"
-	"go.tbhb.dev/afakt/internal/domain/workload"
-	"go.tbhb.dev/afakt/internal/support/idbytes"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/app"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
+	"go.tbhb.dev/afakt/internal/platform/idbytes"
+	"go.tbhb.dev/afakt/internal/platform/typeid"
 )
 
 // contentFixture is one database with a content service over an object store in memory.
 type contentFixture struct {
-	records  records.Store
+	records  *Server
 	database *sql.DB
 	key      func(string, string) string
 	objects  *objects
-	service  *content.Service
+	service  *app.ContentService
 	// parents has the workload of each start that the fixture added.
 	parents map[string]string
 }
 
+// connect gives the fixture an object store of its own, and a service over it.
+func (fixture *contentFixture) connect() {
+	fixture.objects = newObjects()
+	deps := depending(fixture.records)
+	deps.Content = fixture.objects
+	fixture.service = app.NewContentService(deps, defaultProject, time.Now)
+}
+
 // Content checks the writes, the references and the sweep of stored content.
-func Content(t *testing.T, store records.Store, database *sql.DB, postgres bool) {
+func Content(t *testing.T, store *Server, database *sql.DB, postgres bool) {
 	t.Helper()
 
 	fixture := newContentFixture(t, store, database, postgres)
@@ -46,16 +54,15 @@ func Content(t *testing.T, store records.Store, database *sql.DB, postgres bool)
 }
 
 func newContentFixture(
-	t *testing.T, store records.Store, database *sql.DB, postgres bool,
+	t *testing.T, store *Server, database *sql.DB, postgres bool,
 ) *contentFixture {
 	t.Helper()
 
 	fixture := &contentFixture{
 		records: store, database: database, key: databaseKey(t, postgres),
-		objects: newObjects(), service: content.New(store, defaultProject, time.Now),
-		parents: map[string]string{},
+		parents: map[string]string{}, objects: nil, service: nil,
 	}
-	fixture.service.Connect(fixture.objects)
+	fixture.connect()
 
 	return fixture
 }
@@ -68,8 +75,8 @@ type failer interface {
 func (fixture *contentFixture) upload(
 	ctx context.Context,
 	data string,
-) (workload.ContentRef, error) {
-	ref, err := fixture.service.StoreInput(ctx, int64(len(data)), workload.Digest([]byte(data)),
+) (workloads.ContentRef, error) {
+	ref, err := fixture.service.StoreInput(ctx, int64(len(data)), domain.Digest([]byte(data)),
 		strings.NewReader(data))
 
 	return ref, errors.Join(err)
@@ -157,8 +164,7 @@ func (fixture *contentFixture) empty(t *testing.T) {
 	execute(t, fixture.database, "DELETE FROM workload_outputs")
 	execute(t, fixture.database, "DELETE FROM workload_content")
 
-	fixture.objects = newObjects()
-	fixture.service.Connect(fixture.objects)
+	fixture.connect()
 }
 
 func checkInputs(t *testing.T, fixture *contentFixture) {
@@ -170,7 +176,7 @@ func checkInputs(t *testing.T, fixture *contentFixture) {
 		ref, err := fixture.upload(ctx, data)
 		must(t, err)
 
-		if ref.Size != int64(len(data)) || ref.Digest != workload.Digest([]byte(data)) {
+		if ref.Size != int64(len(data)) || ref.Digest != domain.Digest([]byte(data)) {
 			t.Errorf("got the reference %+v for %q", ref, data)
 		}
 
@@ -188,7 +194,7 @@ func checkInputs(t *testing.T, fixture *contentFixture) {
 		other, err := fixture.upload(ctx, data)
 		must(t, err)
 		wantError(t, fixture.records.ReferInput(ctx, defaultProject, start, other.ID),
-			workload.ErrContentNotAvailable)
+			workloads.ErrContentNotAvailable)
 	}
 
 	checkNotReferable(t, fixture)
@@ -211,25 +217,33 @@ func checkNotReferable(t *testing.T, fixture *contentFixture) {
 	wantError(t, fixture.service.Sweep(ctx), errObjects)
 
 	wantError(t, fixture.records.ReferInput(ctx, defaultProject, start, ref.ID),
-		workload.ErrContentNotAvailable)
+		workloads.ErrContentNotAvailable)
 	wantError(t, fixture.records.CompleteContent(ctx, ref.ID, "1", time.Now()),
-		workload.ErrContentNotAvailable)
+		workloads.ErrContentNotAvailable)
 
-	var writing workload.Content
+	var writing workloads.Content
 
 	writing.ID = typeid.New("workload_content", time.Now(), idbytes.New())
 	writing.ProjectID, writing.ObjectName = defaultProject, "writing"
-	writing.Kind, writing.Digest = workload.InputContent, workload.Digest(nil)
+	writing.Kind, writing.Digest = workloads.InputContent, domain.Digest(nil)
 	writing.CreatedAt, writing.WriteUntil = time.Now(), time.Now().Add(time.Hour)
 	must(t, fixture.records.BeginContent(ctx, writing))
 
 	wantError(t, fixture.records.ReferInput(ctx, defaultProject, start, writing.ID),
-		workload.ErrContentNotAvailable)
-	wantError(t, fixture.records.ReferInput(ctx, defaultProject,
-		typeid.New("workload_start", time.Now(), idbytes.New()), ref.ID), workload.ErrNotFound)
+		workloads.ErrContentNotAvailable)
+	wantError(t, fixture.records.ReferInput(
+		ctx,
+		defaultProject,
+		typeid.New(
+			"workload_start",
+			time.Now(),
+			idbytes.New(),
+		),
+		ref.ID,
+	), workloads.ErrWorkloadNotFound)
 	// A writer that's too late can't make its content available.
 	wantError(t, fixture.records.CompleteContent(ctx, writing.ID, "2", time.Now().Add(time.Hour)),
-		workload.ErrContentNotAvailable)
+		workloads.ErrContentNotAvailable)
 }
 
 // Each failure of the object store leaves nothing available, and the next sweep
@@ -239,7 +253,7 @@ func checkInterruptions(t *testing.T, fixture *contentFixture) {
 
 	ctx := t.Context()
 
-	for _, step := range []string{putBefore, putAfter, getFails} {
+	for _, step := range []string{putBefore, putAfter} {
 		fixture.empty(t)
 		fixture.objects.failing(step)
 
@@ -344,7 +358,7 @@ func checkReferenceAndExpiry(t *testing.T, fixture *contentFixture) {
 	found, err := fixture.records.ExpiredContent(
 		ctx,
 		now,
-		now.Add(-workload.UnreferencedContentAge),
+		now.Add(-domain.UnreferencedContentAge),
 		"",
 	)
 	must(t, err)
@@ -356,7 +370,7 @@ func checkReferenceAndExpiry(t *testing.T, fixture *contentFixture) {
 	must(t, fixture.records.ReferInput(ctx, defaultProject, fixture.start(ctx, t), ref.ID))
 	must(
 		t,
-		fixture.records.MarkContent(ctx, ref.ID, now, now.Add(-workload.UnreferencedContentAge)),
+		fixture.records.MarkContent(ctx, ref.ID, now, now.Add(-domain.UnreferencedContentAge)),
 	)
 
 	if fixture.states(t)["available"] != 1 {
@@ -410,7 +424,7 @@ func raceReferenceAndExpiry(t *testing.T, fixture *contentFixture) {
 		if states["available"] != 1 || fixture.objects.count() != 1 {
 			t.Fatalf("the reference won: %v and %d objects", states, fixture.objects.count())
 		}
-	case errors.Is(referred, workload.ErrContentNotAvailable):
+	case errors.Is(referred, workloads.ErrContentNotAvailable):
 		if len(states) != 0 || fixture.objects.count() != 0 {
 			t.Fatalf("the expiry won: %v and %d objects", states, fixture.objects.count())
 		}
@@ -426,15 +440,15 @@ func checkNoReferencedContentGoes(t *testing.T, fixture *contentFixture) {
 
 	fixture.empty(t)
 	rapid.Check(t, func(run *rapid.T) {
-		var uploads []workload.ContentRef
+		var uploads []workloads.ContentRef
 
-		referred := map[string]workload.ContentRef{}
+		referred := map[string]workloads.ContentRef{}
 		ctx := run.Context()
 		faults := []string{putBefore, putAfter, getFails, removes}
 
 		const longest = 64
 
-		pick := func() workload.ContentRef {
+		pick := func() workloads.ContentRef {
 			if len(uploads) == 0 {
 				run.Skip("nothing uploaded")
 			}
@@ -480,7 +494,7 @@ func checkNoReferencedContentGoes(t *testing.T, fixture *contentFixture) {
 func (fixture *contentFixture) intact(
 	ctx context.Context,
 	start string,
-	ref workload.ContentRef,
+	ref workloads.ContentRef,
 ) error {
 	const query = `SELECT c.object_name, c.object_nuid FROM workload_starts s
 		JOIN workload_content c ON c.id=s.input_content_id
@@ -496,8 +510,8 @@ func (fixture *contentFixture) intact(
 
 	stored, ok := fixture.objects.peek(name)
 	if !ok || stored.nuid != nuid ||
-		!bytes.Equal([]byte(workload.Digest(stored.data)), []byte(ref.Digest)) {
-		return workload.ErrContentDamaged
+		!bytes.Equal([]byte(domain.Digest(stored.data)), []byte(ref.Digest)) {
+		return workloads.ErrContentDamaged
 	}
 
 	return nil

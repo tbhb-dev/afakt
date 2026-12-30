@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package records
+package store
 
 import (
 	"context"
@@ -10,327 +10,136 @@ import (
 	"fmt"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/adapter/outbound/store/dialect"
-	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
 )
 
-// AdmitOutput checks a part and, in the same transaction, records the content that
-// it's about to be written to. It returns true with the answer if there's nothing
-// to write: the part is stored already, or the server takes no more of the stream.
-// A part beyond a limit marks its stream as missing.
-func (s Store) AdmitOutput(
-	ctx context.Context, part workload.OutputPart, content workload.Content,
-) (workload.OutputAnswer, bool, error) {
-	var (
-		answer workload.OutputAnswer
-		done   bool
-	)
-
-	keys, err := s.partKeys(part)
+// OutputPart returns the stored part of a stream at the part's offset, or nil.
+func (s *Store) OutputPart(
+	ctx context.Context, part workloads.OutputPart,
+) (*workloads.StoredPart, error) {
+	start, err := s.db.ID("workload_start", part.StartID)
 	if err != nil {
-		return answer, false, err
+		return nil, err
 	}
 
-	err = s.database.Transaction(ctx, func(transaction *sql.Tx) error {
-		place, err := s.placePart(ctx, transaction, keys, part)
-		if err != nil || place.done {
-			answer, done = place.answer, place.done
-
-			return err
-		}
-
-		_, err = transaction.ExecContext(ctx, `INSERT INTO workload_outputs
-			(start_id, stream, complete_size, is_missing) VALUES ($1, $2, 0, false)
-			ON CONFLICT (start_id, stream) DO NOTHING`, keys.start, string(part.Stream))
-		if err != nil {
-			return fmt.Errorf("record output stream: %w", err)
-		}
-
-		fits, err := s.fitsLimits(ctx, transaction, keys, part, content.CreatedAt, place.position)
-		if err != nil {
-			return err
-		}
-
-		if !fits {
-			answer, done = workload.OutputAnswer{NextOffset: place.position, Stop: true}, true
-
-			return markMissing(ctx, transaction, keys.start, part.Stream)
-		}
-
-		return s.insertContent(ctx, transaction, content)
-	})
-
-	return answer, done, err
-}
-
-// CommitOutput makes a part's content available, appends the part and moves the
-// stream's end, all in one transaction.
-func (s Store) CommitOutput(
-	ctx context.Context, part workload.OutputPart, contentID, nuid string, now time.Time,
-) (workload.OutputAnswer, error) {
-	var answer workload.OutputAnswer
-
-	keys, keyErr := s.partKeys(part)
-	content, contentErr := s.database.ID("workload_content", contentID)
-
-	err := errors.Join(keyErr, contentErr)
-	if err != nil {
-		return answer, err
+	stored := workloads.StoredPart{
+		Offset: part.Offset, Size: 0, Digest: "", ObjectName: "", ObjectNUID: "",
 	}
 
-	err = s.database.Transaction(ctx, func(transaction *sql.Tx) error {
-		place, err := s.placePart(ctx, transaction, keys, part)
-		if err != nil {
-			return err
-		}
-
-		answer = place.answer
-		// Another request stored the part meanwhile, or the stream ended.
-		if place.done {
-			return s.discard(ctx, transaction, discardOne, now, content)
-		}
-
-		const complete = `UPDATE workload_content SET state='available', object_nuid=$1,
-			available_at=$2 WHERE id=$3 AND state='writing' AND write_until>$2 RETURNING id`
-
-		err = dialect.WriteOne(
-			transaction.QueryRowContext(ctx, complete, nuid, s.database.TimeValue(now), content),
-			workload.ErrContentNotAvailable,
-		)
-		if err != nil {
-			return err
-		}
-
-		answer = workload.OutputAnswer{NextOffset: part.Offset + part.Size, Stop: false}
-
-		err = appendPart(ctx, transaction, keys.start, content, part)
-		if err != nil {
-			return err
-		}
-
-		// Whatever else was being written to this stream was for the same offset,
-		// so it can't be stored anymore, and doesn't count against a limit.
-		return s.discard(ctx, transaction, discardStream, now,
-			keys.start, string(part.Stream))
-	})
-
-	return answer, err
-}
-
-func appendPart(
-	ctx context.Context, transaction *sql.Tx, start, content string, part workload.OutputPart,
-) error {
-	_, err := transaction.ExecContext(ctx, `INSERT INTO workload_output_parts
-		(start_id, stream, part_offset, size, digest, content_id) VALUES ($1, $2, $3, $4, $5, $6)`,
-		start, string(part.Stream), part.Offset, part.Size, part.Digest, content)
-	if err != nil {
-		return fmt.Errorf("record output part: %w", err)
-	}
-
-	_, err = transaction.ExecContext(ctx, `UPDATE workload_outputs SET complete_size=$1
-		WHERE start_id=$2 AND stream=$3`, part.Offset+part.Size, start, string(part.Stream))
-	if err != nil {
-		return fmt.Errorf("move the end of the output: %w", err)
-	}
-
-	return nil
-}
-
-// Both mark content that's still writing for the sweep to delete: one piece, or
-// all of one stream.
-const (
-	discardOne = `UPDATE workload_content SET state='deleting', deleting_at=$1
-		WHERE state='writing' AND id=$2`
-	discardStream = `UPDATE workload_content SET state='deleting', deleting_at=$1
-		WHERE state='writing' AND start_id=$2 AND stream=$3`
-)
-
-func (s Store) discard(
-	ctx context.Context, transaction *sql.Tx, query string, now time.Time, args ...any,
-) error {
-	_, err := transaction.ExecContext(
-		ctx,
-		query,
-		append([]any{s.database.TimeValue(now)}, args...)...,
-	)
-	if err != nil {
-		return fmt.Errorf("discard content: %w", err)
-	}
-
-	return nil
-}
-
-type partKeys struct{ start, worker string }
-
-func (s Store) partKeys(part workload.OutputPart) (partKeys, error) {
-	start, startErr := s.database.ID("workload_start", part.StartID)
-	worker, workerErr := s.database.ID("worker", part.WorkerID)
-
-	return partKeys{start, worker}, errors.Join(startErr, workerErr)
-}
-
-// placement is where a part goes, or the answer to one that goes nowhere.
-type placement struct {
-	answer   workload.OutputAnswer
-	done     bool
-	position int64
-}
-
-// placePart checks, with the start's row locked, that the sender holds the claim
-// and that the part follows directly on the last one, or is stored already.
-func (s Store) placePart(
-	ctx context.Context, transaction *sql.Tx, keys partKeys, part workload.OutputPart,
-) (placement, error) {
-	var place placement
-
-	open, err := s.checkClaim(ctx, transaction, keys, part)
-	if err != nil {
-		return place, err
-	}
-
-	var (
-		size   int64
-		digest string
-	)
-
-	err = transaction.QueryRowContext(ctx, `SELECT size, digest FROM workload_output_parts
+	err = s.scan(ctx, []any{&stored.Size, &stored.Digest},
+		`SELECT size, digest FROM workload_output_parts
 		WHERE start_id=$1 AND stream=$2 AND part_offset=$3`,
-		keys.start, string(part.Stream), part.Offset).Scan(&size, &digest)
-
-	switch {
-	case err == nil && size == part.Size && digest == part.Digest:
-		place.answer, place.done = workload.OutputAnswer{
-			NextOffset: part.Offset + size,
-			Stop:       false,
-		}, true
-
-		return place, nil
-	case err == nil:
-		return place, workload.ErrOutputConflict
-	case !errors.Is(err, sql.ErrNoRows):
-		return place, fmt.Errorf("read output part: %w", err)
-	case !open:
-		// An ended start takes nothing but a repetition.
-		return place, workload.ErrOutputRefused
-	}
-
-	return followStream(ctx, transaction, keys, part)
-}
-
-// followStream places a part that isn't stored yet at the end of its stream.
-func followStream(
-	ctx context.Context, transaction *sql.Tx, keys partKeys, part workload.OutputPart,
-) (placement, error) {
-	var (
-		place   placement
-		stopped bool
-	)
-
-	err := transaction.QueryRowContext(ctx, `SELECT complete_size, is_missing OR sealed_at IS NOT NULL
-		FROM workload_outputs WHERE start_id=$1 AND stream=$2`,
-		keys.start, string(part.Stream)).
-		Scan(&place.position, &stopped)
-
-	switch {
-	case err != nil && !errors.Is(err, sql.ErrNoRows):
-		return place, fmt.Errorf("read output stream: %w", err)
-	case stopped:
-		place.answer, place.done = workload.OutputAnswer{
-			NextOffset: place.position,
-			Stop:       true,
-		}, true
-	case part.Offset != place.position:
-		return place, workload.ErrOutputConflict
-	}
-
-	return place, nil
-}
-
-// checkClaim locks the start, and refuses anyone but the worker that claimed it,
-// with this reservation and the run of its latest report. It says whether the
-// start is still claimed.
-func (s Store) checkClaim(
-	ctx context.Context, transaction *sql.Tx, keys partKeys, part workload.OutputPart,
-) (bool, error) {
-	var (
-		state       workload.StartState
-		worker      sql.NullString
-		reservation sql.NullInt64
-		claimed     dialect.Time
-	)
-
-	err := transaction.QueryRowContext(ctx, `SELECT state, worker_id, reservation_no, claimed_at
-		FROM workload_starts WHERE id=$1`+s.database.ForUpdate(), keys.start).
-		Scan(&state, &worker, &reservation, &claimed)
+		start, string(part.Stream), part.Offset)
 	if errors.Is(err, sql.ErrNoRows) {
-		return false, workload.ErrNotFound
+		return nil, nil //nolint:nilnil // The port answers nil without a part.
 	}
 
 	if err != nil {
-		return false, fmt.Errorf("read workload start: %w", err)
+		return nil, fmt.Errorf("read output part: %w", err)
 	}
 
-	// The database allows only positive reservation numbers.
-	if claimed.IsZero() || worker.String != keys.worker ||
-		uint64(max(reservation.Int64, 0)) != part.Reservation {
-		return false, workload.ErrOutputRefused
-	}
-
-	var run int64
-
-	err = transaction.QueryRowContext(ctx,
-		"SELECT report_run FROM workers WHERE id=$1 AND removed_at IS NULL", keys.worker).Scan(&run)
-	if errors.Is(err, sql.ErrNoRows) || err == nil && uint64(max(run, 0)) != part.Run {
-		return false, workload.ErrOutputRefused
-	}
-
-	if err != nil {
-		return false, fmt.Errorf("read worker: %w", err)
-	}
-
-	return state == workload.StartClaimed, nil
+	return &stored, nil
 }
 
-// fitsLimits says whether the part fits its stream and its start. What's being
-// written to the other stream counts too. Writes to this one are for the same
-// offset as the part, so only one of them can count.
-func (s Store) fitsLimits(
-	ctx context.Context, transaction *sql.Tx, keys partKeys, part workload.OutputPart,
-	now time.Time, position int64,
-) (bool, error) {
+// OutputUsage counts what the part's start takes. Only writes that still have
+// time at now count.
+func (s *Store) OutputUsage(
+	ctx context.Context, part workloads.OutputPart, now time.Time,
+) (domain.OutputUsage, error) {
+	var usage domain.OutputUsage
+
+	start, err := s.db.ID("workload_start", part.StartID)
+	if err != nil {
+		return usage, err
+	}
+
 	const totals = `SELECT
 		(SELECT count(*) FROM workload_output_parts WHERE start_id=$1 AND stream=$2),
 		(SELECT CAST(coalesce(sum(size), 0) AS bigint) FROM workload_output_parts WHERE start_id=$1),
 		(SELECT coalesce(max(size), 0) FROM workload_content
 			WHERE start_id=$1 AND stream<>$2 AND state='writing' AND write_until>$3)`
 
-	var parts, stored, writing int64
-
-	err := transaction.QueryRowContext(ctx, totals, keys.start, string(part.Stream),
-		s.database.TimeValue(now)).Scan(&parts, &stored, &writing)
+	err = s.scan(ctx, []any{&usage.Parts, &usage.Stored, &usage.Writing}, totals,
+		start, string(part.Stream), s.db.TimeValue(now))
 	if err != nil {
-		return false, fmt.Errorf("add up the output: %w", err)
+		return usage, fmt.Errorf("add up the output: %w", err)
 	}
 
-	return part.Size <= workload.MaxOutputPartSize &&
-		parts < workload.MaxOutputStreamParts &&
-		position+part.Size <= workload.MaxOutputStreamSize &&
-		stored+writing+part.Size <= workload.MaxOutputStartSize, nil
+	return usage, nil
 }
 
-// markMissing records that a stream of a start misses something for good.
-func markMissing(
-	ctx context.Context, transaction *sql.Tx, start string, stream workload.Stream,
+// MarkOutputMissing records that a stream of a locked start misses something for
+// good.
+func (s *Store) MarkOutputMissing(
+	ctx context.Context, startID string, stream workloads.Stream,
 ) error {
-	_, err := transaction.ExecContext(ctx, `UPDATE workload_outputs SET is_missing=true
-		WHERE start_id=$1 AND stream=$2`, start, string(stream))
+	start, err := s.db.ID("workload_start", startID)
+	if err != nil {
+		return err
+	}
+
+	err = s.exec(ctx, `INSERT INTO workload_outputs (start_id, stream, complete_size, is_missing)
+		VALUES ($1, $2, 0, true)
+		ON CONFLICT (start_id, stream) DO UPDATE SET is_missing=true`, start, string(stream))
 	if err == nil {
-		_, err = transaction.ExecContext(ctx,
-			"UPDATE workload_starts SET is_output_missing=true WHERE id=$1", start)
+		err = s.exec(ctx, "UPDATE workload_starts SET is_output_missing=true WHERE id=$1", start)
 	}
 
 	if err != nil {
 		return fmt.Errorf("mark output as missing: %w", err)
+	}
+
+	return nil
+}
+
+// AppendPart records a stored part with its content, and moves the end of its
+// stream behind it.
+func (s *Store) AppendPart(
+	ctx context.Context, part workloads.OutputPart, contentID string,
+) error {
+	start, startErr := s.db.ID("workload_start", part.StartID)
+	content, contentErr := s.db.ID("workload_content", contentID)
+
+	err := errors.Join(startErr, contentErr)
+	if err != nil {
+		return err
+	}
+
+	// The stream's row comes first, because the part refers to it.
+	err = s.exec(ctx, `INSERT INTO workload_outputs (start_id, stream, complete_size, is_missing)
+		VALUES ($1, $2, $3, false)
+		ON CONFLICT (start_id, stream) DO UPDATE SET complete_size=excluded.complete_size`,
+		start, string(part.Stream), part.Offset+part.Size)
+	if err != nil {
+		return fmt.Errorf("move the end of the output: %w", err)
+	}
+
+	err = s.exec(ctx, `INSERT INTO workload_output_parts
+		(start_id, stream, part_offset, size, digest, content_id) VALUES ($1, $2, $3, $4, $5, $6)`,
+		start, string(part.Stream), part.Offset, part.Size, part.Digest, content)
+	if err != nil {
+		return fmt.Errorf("record output part: %w", err)
+	}
+
+	return nil
+}
+
+// DiscardStreamContent marks everything that's still being written to a stream of
+// a start for the sweep to delete.
+func (s *Store) DiscardStreamContent(
+	ctx context.Context, startID string, stream workloads.Stream, now time.Time,
+) error {
+	start, err := s.db.ID("workload_start", startID)
+	if err != nil {
+		return err
+	}
+
+	err = s.exec(ctx, `UPDATE workload_content SET state='deleting', deleting_at=$1
+		WHERE state='writing' AND start_id=$2 AND stream=$3`,
+		s.db.TimeValue(now), start, string(stream))
+	if err != nil {
+		return fmt.Errorf("discard content: %w", err)
 	}
 
 	return nil

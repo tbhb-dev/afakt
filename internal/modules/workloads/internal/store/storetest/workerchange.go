@@ -8,13 +8,12 @@ import (
 	"maps"
 	"testing"
 
-	"go.tbhb.dev/afakt/internal/adapter/outbound/store/records"
-	"go.tbhb.dev/afakt/internal/domain/worker"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 )
 
 // WorkerChanges checks what people change on a worker, over two independent
 // connections. It leaves the table empty.
-func WorkerChanges(t *testing.T, first, second records.Store, database *sql.DB) {
+func WorkerChanges(t *testing.T, first, second *Server, database *sql.DB) {
 	t.Helper()
 
 	ctx := t.Context()
@@ -45,9 +44,9 @@ func WorkerChanges(t *testing.T, first, second records.Store, database *sql.DB) 
 
 	// An old revision and another ID change nothing.
 	_, err = second.SetWorkerLabels(ctx, report.ID, 1, nil)
-	wantError(t, err, worker.ErrStale)
+	wantError(t, err, workloads.ErrStale)
 	_, err = second.SetWorkerLabels(ctx, workerPrefix+"2", changedOnce, labels)
-	wantError(t, err, worker.ErrStale)
+	wantError(t, err, workloads.ErrStale)
 
 	read, err = first.ReadWorker(ctx, report.ID)
 	must(t, err)
@@ -65,9 +64,9 @@ func WorkerChanges(t *testing.T, first, second records.Store, database *sql.DB) 
 	must(t, removeWorker(t, first, report.ID, read.Revision))
 
 	_, err = second.SetWorkerLabels(ctx, report.ID, read.Revision, nil)
-	wantError(t, err, worker.ErrStale)
+	wantError(t, err, workloads.ErrStale)
 	_, err = second.SetWorkerUnschedulable(ctx, report.ID, read.Revision, true)
-	wantError(t, err, worker.ErrStale)
+	wantError(t, err, workloads.ErrStale)
 
 	const kept = "SELECT 1 FROM workers WHERE revision=$1 AND removed_at IS NOT NULL"
 
@@ -78,7 +77,7 @@ func WorkerChanges(t *testing.T, first, second records.Store, database *sql.DB) 
 // cordonBeside closes the worker and opens it, with a report in between. Neither
 // touches what the other one wrote.
 func cordonBeside(
-	t *testing.T, first, second records.Store, seen worker.Record, report worker.Report,
+	t *testing.T, first, second *Server, seen workloads.WorkerRecord, report workloads.Report,
 ) {
 	t.Helper()
 
@@ -101,14 +100,14 @@ func cordonBeside(
 		}
 
 		_, err = second.SetWorkerUnschedulable(ctx, seen.ID, seen.Revision, !closed)
-		wantError(t, err, worker.ErrStale)
+		wantError(t, err, workloads.ErrStale)
 
 		seen = read
 	}
 }
 
 // changesBeside lets two people change the same revision at once. One of them wins.
-func changesBeside(t *testing.T, first, second records.Store, seen worker.Record) {
+func changesBeside(t *testing.T, first, second *Server, seen workloads.WorkerRecord) {
 	t.Helper()
 
 	const rounds = 10
@@ -133,7 +132,7 @@ func changesBeside(t *testing.T, first, second records.Store, seen worker.Record
 		}
 
 		must(t, err)
-		wantError(t, other, worker.ErrStale)
+		wantError(t, other, workloads.ErrStale)
 
 		read, err := first.ReadWorker(ctx, seen.ID)
 		must(t, err)
@@ -143,7 +142,12 @@ func changesBeside(t *testing.T, first, second records.Store, seen worker.Record
 	}
 }
 
-func wantPeople(t *testing.T, got worker.Record, revision uint64, labels map[string]string) {
+func wantPeople(
+	t *testing.T,
+	got workloads.WorkerRecord,
+	revision uint64,
+	labels map[string]string,
+) {
 	t.Helper()
 
 	if got.Revision != revision || !maps.Equal(got.UserLabels, labels) {

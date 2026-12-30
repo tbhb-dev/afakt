@@ -10,12 +10,11 @@ import (
 	"testing"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/adapter/outbound/store/records"
-	"go.tbhb.dev/afakt/internal/domain/worker"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 )
 
 // WorkerList checks what a read of workers returns. It leaves the table empty.
-func WorkerList(t *testing.T, store records.Store, database *sql.DB) {
+func WorkerList(t *testing.T, store *Server, database *sql.DB) {
 	t.Helper()
 
 	ctx := t.Context()
@@ -59,7 +58,7 @@ func WorkerList(t *testing.T, store records.Store, database *sql.DB) {
 }
 
 // checkReadWorker reads the one worker by its name and by its ID, and no removed one.
-func checkReadWorker(t *testing.T, store records.Store, listed worker.Record) {
+func checkReadWorker(t *testing.T, store *Server, listed workloads.WorkerRecord) {
 	t.Helper()
 
 	ctx := t.Context()
@@ -76,12 +75,12 @@ func checkReadWorker(t *testing.T, store records.Store, listed worker.Record) {
 
 	for _, ref := range []string{"gone", workerPrefix + "2", workerPrefix + "3", "nobody", ""} {
 		_, err := store.ReadWorker(ctx, ref)
-		wantError(t, err, worker.ErrNotFound)
+		wantError(t, err, workloads.ErrWorkerNotFound)
 	}
 }
 
 // sample is a first report with a value of its own in every field.
-func sample(identifier, name string) worker.Report {
+func sample(identifier, name string) workloads.Report {
 	const (
 		all, free, gib = 12, 10, 1 << 30
 		memory, room   = 64 * gib, 56 * gib
@@ -90,12 +89,29 @@ func sample(identifier, name string) worker.Report {
 		two, one       = 2, 1
 	)
 
-	return worker.Report{
-		ID: identifier, Name: name, Version: "v0.1.0", OS: macOS, Architecture: macArch,
-		Hypervisor: "vz", Run: run, Sequence: sequence,
-		Capacity:            worker.Resources{CPUs: all, MemoryBytes: memory, Workloads: two},
-		Allocatable:         worker.Resources{CPUs: free, MemoryBytes: room, Workloads: one},
-		OverheadMemoryBytes: overhead, NotReadyReason: "NoHypervisor",
-		Starts: nil, Complete: false, Control: nil,
+	return workloads.Report{
+		ID:           identifier,
+		Name:         name,
+		Version:      "v0.1.0",
+		OS:           macOS,
+		Architecture: macArch,
+		Hypervisor:   "vz",
+		Run:          run,
+		Sequence:     sequence,
+		Capacity: workloads.WorkerResources{
+			CPUs:        all,
+			MemoryBytes: memory,
+			Workloads:   two,
+		},
+		Allocatable: workloads.WorkerResources{
+			CPUs:        free,
+			MemoryBytes: room,
+			Workloads:   one,
+		},
+		OverheadMemoryBytes: overhead,
+		NotReadyReason:      "NoHypervisor",
+		Starts:              nil,
+		Complete:            false,
+		Control:             nil,
 	}
 }

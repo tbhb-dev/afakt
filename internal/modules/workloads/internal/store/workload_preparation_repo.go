@@ -1,17 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package records
+package store
 
 import (
 	"context"
 	"database/sql"
 	"encoding/json/v2"
 	"errors"
-	"fmt"
 
-	"go.tbhb.dev/afakt/internal/domain/worker"
-	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/app"
 )
 
 var errSpec = errors.New("the stored spec of the workload has no image or size")
@@ -27,15 +26,15 @@ type preparedSpec struct {
 	} `json:"containers"`
 }
 
-// Preparation returns what a worker needs to prepare the start that it holds with
-// this reservation, reserved or claimed. Every other sender, and a start with a
-// stop, gets [worker.ErrClaimRefused] before anything of the workload is looked
-// at.
-func (s Store) Preparation(ctx context.Context, claim worker.Claim) (worker.Preparation, error) {
-	var none worker.Preparation
+// ReadPreparation reads at one moment a start, the row of the claim's worker and
+// what the start needs.
+func (s *Store) ReadPreparation(
+	ctx context.Context, claim workloads.Claim,
+) (app.PreparationRow, error) {
+	var none app.PreparationRow
 
-	start, startErr := s.database.ID("workload_start", claim.StartID)
-	holder, holderErr := s.database.ID("worker", claim.WorkerID)
+	start, startErr := s.db.ID("workload_start", claim.StartID)
+	holder, holderErr := s.db.ID("worker", claim.WorkerID)
 
 	err := errors.Join(startErr, holderErr)
 	if err != nil {
@@ -45,45 +44,43 @@ func (s Store) Preparation(ctx context.Context, claim worker.Claim) (worker.Prep
 	var (
 		spec   string
 		digest sql.NullString
+		worker workerRowScan
 	)
 
-	// One statement checks and reads at one moment.
-	err = s.database.DB.QueryRowContext(ctx, `SELECT w.spec, s.image_digest FROM workload_starts s
-		JOIN workloads w ON w.id=s.workload_id JOIN workers k ON k.id=s.worker_id
-		WHERE s.id=$1 AND k.id=$2 AND k.removed_at IS NULL AND k.report_run=$3
-		AND s.reservation_no=$4 AND s.state IN ('reserved','claimed')
-		AND s.stop_requested_at IS NULL`, start, holder, claim.Run, claim.Reservation).
-		Scan(&spec, &digest)
-
-	switch {
-	case errors.Is(err, sql.ErrNoRows):
-		return none, s.absentOr(ctx, start, worker.ErrClaimRefused)
-	case err != nil:
-		return none, fmt.Errorf("read what the start needs: %w", err)
-	case !digest.Valid:
-		return none, worker.ErrImageNotResolved
+	// SQLite numbers the values as they appear, so the worker comes first.
+	record, err := s.readStart(ctx, ", w.spec, s.image_digest, "+workerRowColumns,
+		append([]any{&spec, &digest}, worker.targets()...),
+		`JOIN workloads w ON w.id=s.workload_id LEFT JOIN workers k ON k.id=$1 WHERE s.id=$2`,
+		holder, start)
+	if err != nil {
+		return none, err
 	}
 
-	var parsed preparedSpec
+	row := app.PreparationRow{
+		Start: record, Worker: worker.row(claim.WorkerID),
+		Needs:      workloads.Preparation{Image: "", ImageDigest: "", VCPUs: 0, Memory: ""},
+		Unreadable: nil,
+	}
+	row.Needs, row.Unreadable = needs(spec)
+	row.Needs.ImageDigest = digest.String
+
+	return row, nil
+}
+
+// needs reads the image and the size of a workload's spec.
+func needs(spec string) (workloads.Preparation, error) {
+	var (
+		found  workloads.Preparation
+		parsed preparedSpec
+	)
 
 	// The error of the decoder could quote the spec, which can hold private data.
 	if json.Unmarshal([]byte(spec), &parsed) != nil || len(parsed.Containers) == 0 {
-		return none, errSpec
+		return found, errSpec
 	}
 
-	return worker.Preparation{
-		Image: parsed.Containers[0].Image, ImageDigest: digest.String,
-		VCPUs: parsed.Resources.VCPUs, Memory: parsed.Resources.Memory,
-	}, nil
-}
+	found.Image = parsed.Containers[0].Image
+	found.VCPUs, found.Memory = parsed.Resources.VCPUs, parsed.Resources.Memory
 
-// absentOr returns [workload.ErrNotFound] for a start that doesn't exist, and
-// otherwise the given error.
-func (s Store) absentOr(ctx context.Context, start string, otherwise error) error {
-	_, err := startWorkload(ctx, s.database.DB, start)
-	if errors.Is(err, workload.ErrNotFound) {
-		return err
-	}
-
-	return errors.Join(err, otherwise)
+	return found, nil
 }

@@ -14,8 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/adapter/outbound/store/records"
-	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 )
 
 // claimStart gives a waiting start to a worker.
@@ -25,7 +24,7 @@ const claimStart = `UPDATE workload_starts SET state='claimed', worker_id=$1, re
 
 // moveStart puts the open starts into a state with what belongs to it.
 func moveStart(
-	ctx context.Context, database *sql.DB, state workload.StartState, workerKey string,
+	ctx context.Context, database *sql.DB, state workloads.StartState, workerKey string,
 ) error {
 	const (
 		change   = "UPDATE workload_starts SET state=$1, "
@@ -36,12 +35,12 @@ func moveStart(
 	query, args := change+reserved+"NULL"+open, []any{state, workerKey}
 
 	switch state {
-	case workload.StartHeld, workload.StartWaiting:
+	case workloads.StartHeld, workloads.StartWaiting:
 		query = change + "worker_id=NULL, reservation_no=NULL, reserved_at=NULL, claimed_at=NULL" + open
 		args = args[:1]
-	case workload.StartClaimed:
+	case workloads.StartClaimed:
 		query = change + reserved + "created_at" + open
-	case workload.StartReserved, workload.StartWithdrawn, workload.StartEnded:
+	case workloads.StartReserved, workloads.StartWithdrawn, workloads.StartEnded:
 	}
 
 	_, err := database.ExecContext(ctx, query, args...)
@@ -66,7 +65,7 @@ func ClaimStart(
 const statusWorker = workerPrefix + "8"
 
 // addWorker registers a worker and returns its key in the database.
-func addWorker(t *testing.T, store records.Store, database *sql.DB) string {
+func addWorker(t *testing.T, store *Server, database *sql.DB) string {
 	t.Helper()
 
 	must(t, store.SaveWorkerReport(t.Context(), firstReport(statusWorker, "eight")))
@@ -82,7 +81,7 @@ func addWorker(t *testing.T, store records.Store, database *sql.DB) string {
 type statusCase struct {
 	// set is an UPDATE's SET list, with $2 for the worker.
 	set  string
-	want func(*workload.Start)
+	want func(*workloads.Start)
 }
 
 // The SET lists of the cases, at the hours one to four of a day.
@@ -97,42 +96,42 @@ const (
 
 func atHour(number int) time.Time { return time.Date(2026, 12, 2, number, 0, 0, 0, time.UTC) }
 
-func wantReservation(start *workload.Start) {
+func wantReservation(start *workloads.Start) {
 	const number = 3
 
 	start.WorkerID, start.Reservation, start.ReservedAt = statusWorker, number, atHour(first)
 }
 
-func wantClaim(start *workload.Start) {
+func wantClaim(start *workloads.Start) {
 	wantReservation(start)
-	start.State, start.ClaimedAt = workload.StartClaimed, atHour(second)
+	start.State, start.ClaimedAt = workloads.StartClaimed, atHour(second)
 }
 
 // openCases has each state of a start that hasn't ended, and a claimed start
 // with a known outcome.
 func openCases() []statusCase {
 	return []statusCase{
-		{"state='held'", func(s *workload.Start) { s.State = workload.StartHeld }},
-		{"state='waiting'", func(*workload.Start) {}},
-		{"state='reserved', " + setHeld, func(s *workload.Start) {
+		{"state='held'", func(s *workloads.Start) { s.State = workloads.StartHeld }},
+		{"state='waiting'", func(*workloads.Start) {}},
+		{"state='reserved', " + setHeld, func(s *workloads.Start) {
 			wantReservation(s)
-			s.State = workload.StartReserved
+			s.State = workloads.StartReserved
 		}},
 		{
 			"state='withdrawn', " + setHeld + ", stop_requested_at=" + at3 +
 				", stop_reason='deadline-exceeded'",
-			func(s *workload.Start) {
+			func(s *workloads.Start) {
 				wantReservation(s)
-				s.State, s.StopRequestedAt = workload.StartWithdrawn, atHour(third)
+				s.State, s.StopRequestedAt = workloads.StartWithdrawn, atHour(third)
 				s.StopReason = "deadline-exceeded"
 			},
 		},
 		{"state='claimed', " + setClaim, wantClaim},
 		{
 			"state='claimed', " + setClaim + ", outcome='succeeded', exit_code=0",
-			func(s *workload.Start) {
+			func(s *workloads.Start) {
 				wantClaim(s)
-				s.Outcome, s.ExitCode = workload.Succeeded, new(0)
+				s.Outcome, s.ExitCode = workloads.OutcomeSucceeded, new(0)
 			},
 		},
 	}
@@ -144,24 +143,26 @@ func endedCases() []statusCase {
 		{
 			"state='ended', " + setClaim + ", started_at=" + at2 + ", finished_at=" + at3 +
 				", ended_at=" + at4 + ", outcome='failed', reason='out-of-memory', exit_code=255",
-			func(s *workload.Start) {
+			func(s *workloads.Start) {
 				wantClaim(s)
-				s.State, s.EndedAt = workload.StartEnded, atHour(fourth)
+				s.State, s.EndedAt = workloads.StartEnded, atHour(fourth)
 				s.StartedAt, s.FinishedAt = atHour(second), atHour(third)
-				s.Outcome, s.Reason, s.ExitCode = workload.Failed, "out-of-memory", new(
+				s.Outcome, s.Reason, s.ExitCode = workloads.OutcomeFailed, "out-of-memory", new(
 					math.MaxUint8,
 				)
 			},
 		},
-		{"state='ended', ended_at=" + at4 + ", outcome='lost'", func(s *workload.Start) {
-			s.State, s.EndedAt, s.Outcome = workload.StartEnded, atHour(fourth), workload.StartLost
+		{"state='ended', ended_at=" + at4 + ", outcome='lost'", func(s *workloads.Start) {
+			s.State, s.EndedAt, s.Outcome = workloads.StartEnded, atHour(
+				fourth,
+			), workloads.OutcomeLost
 		}},
 	}
 }
 
 // StartStatus checks that each state comes back with exactly the fields that
 // belong to it, and that the database refuses the ones that don't.
-func StartStatus(t *testing.T, store records.Store, database *sql.DB, postgres bool) {
+func StartStatus(t *testing.T, store *Server, database *sql.DB, postgres bool) {
 	t.Helper()
 
 	key := databaseKey(t, postgres)
@@ -172,7 +173,7 @@ func StartStatus(t *testing.T, store records.Store, database *sql.DB, postgres b
 		identifier := startPrefix + string(rune('a'+index))
 		insertStart(t, database, key, parent, identifier)
 
-		want, err := store.ReadWorkload.Start(t.Context(), defaultProject, parent, identifier)
+		want, err := store.ReadStart(t.Context(), defaultProject, parent, identifier)
 		must(t, err)
 		row.want(&want)
 
@@ -181,7 +182,7 @@ func StartStatus(t *testing.T, store records.Store, database *sql.DB, postgres b
 			setStart(t.Context(), database, row.set, key("workload_start", identifier), workerKey),
 		)
 
-		got, err := store.ReadWorkload.Start(t.Context(), defaultProject, parent, identifier)
+		got, err := store.ReadStart(t.Context(), defaultProject, parent, identifier)
 		must(t, err)
 
 		// The worker's last report is read beside the start, at each read.

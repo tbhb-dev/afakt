@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package records
+package store
 
 import (
 	"context"
@@ -9,15 +9,15 @@ import (
 	"errors"
 	"fmt"
 
-	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 )
 
 // OutputParts returns a stream of a start in the project, with the parts that
 // have bytes of the query's range, in order. One statement reads them, so they
 // never mix two moments.
-func (s Store) OutputParts(
-	ctx context.Context, query workload.OutputQuery,
-) (workload.Output, []workload.StoredPart, error) {
+func (s *Store) OutputParts(
+	ctx context.Context, query workloads.OutputQuery,
+) (workloads.Output, []workloads.StoredPart, error) {
 	const read = `SELECT o.complete_size, o.expected_size, o.is_missing, o.sealed_at,
 		p.part_offset, p.size, p.digest, c.object_name, c.object_nuid
 		FROM workload_starts s
@@ -28,37 +28,23 @@ func (s Store) OutputParts(
 		WHERE s.project_id=$1 AND s.workload_id=$2 AND s.id=$3
 		ORDER BY p.part_offset`
 
-	var output workload.Output
+	var output workloads.Output
 
-	project, projectErr := s.database.ID("project", query.ProjectID)
-	parent, parentErr := s.database.ID("workload", query.WorkloadID)
-	start, startErr := s.database.ID("workload_start", query.StartID)
+	project, projectErr := s.db.ID("project", query.ProjectID)
+	parent, parentErr := s.db.ID("workload", query.WorkloadID)
+	start, startErr := s.db.ID("workload_start", query.StartID)
 
 	err := errors.Join(projectErr, parentErr, startErr)
 	if err != nil {
 		return output, nil, err
 	}
 
-	rows, err := s.database.DB.QueryContext(ctx, read, project, parent, start, string(query.Stream),
-		query.Offset+query.Size, query.Offset)
-	if err != nil {
-		return output, nil, fmt.Errorf("read output: %w", err)
-	}
-
-	defer func() { _ = rows.Close() }()
-
-	return scanOutput(rows)
-}
-
-// scanOutput reads the rows of OutputParts: the stream, each with one part or none.
-func scanOutput(rows *sql.Rows) (workload.Output, []workload.StoredPart, error) {
 	var (
-		output workload.Output
-		parts  []workload.StoredPart
-		found  bool
+		parts []workloads.StoredPart
+		found bool
 	)
 
-	for rows.Next() {
+	err = s.each(ctx, func(rows *sql.Rows) error {
 		var (
 			stream             streamStatus
 			offset, size       sql.NullInt64
@@ -67,23 +53,23 @@ func scanOutput(rows *sql.Rows) (workload.Output, []workload.StoredPart, error) 
 
 		err := rows.Scan(append(stream.targets(), &offset, &size, &digest, &name, &nuid)...)
 		if err != nil {
-			return output, nil, fmt.Errorf("read output: %w", err)
+			return fmt.Errorf("read output: %w", err)
 		}
 
 		output, found = stream.output(), true
 
 		if offset.Valid {
-			parts = append(parts, workload.StoredPart{
+			parts = append(parts, workloads.StoredPart{
 				Offset: offset.Int64, Size: size.Int64, Digest: digest.String,
 				ObjectName: name.String, ObjectNUID: nuid.String,
 			})
 		}
-	}
 
-	err := rows.Err()
+		return nil
+	}, read, project, parent, start, string(query.Stream), query.Offset+query.Size, query.Offset)
 	if err == nil && !found {
-		err = workload.ErrNotFound
+		err = workloads.ErrWorkloadNotFound
 	}
 
-	return output, parts, errors.Join(err)
+	return output, parts, err
 }

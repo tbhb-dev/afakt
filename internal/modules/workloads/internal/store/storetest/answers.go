@@ -9,17 +9,16 @@ import (
 	"testing"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/domain/typeid"
-	"go.tbhb.dev/afakt/internal/domain/worker"
-	"go.tbhb.dev/afakt/internal/domain/workload"
-	"go.tbhb.dev/afakt/internal/support/idbytes"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/platform/idbytes"
+	"go.tbhb.dev/afakt/internal/platform/typeid"
 )
 
 // answer saves the worker's next report with these starts, and returns what the
 // server answers to it.
 func (l *lifecycle) answer(ctx context.Context, t *testing.T, member *testWorker,
-	starts ...worker.StartReport,
-) worker.Answer {
+	starts ...workloads.StartReport,
+) workloads.Answer {
 	t.Helper()
 
 	l.send(ctx, t, member, starts...)
@@ -31,15 +30,15 @@ func (l *lifecycle) answer(ctx context.Context, t *testing.T, member *testWorker
 }
 
 // entry is the report of a start with the reservation that claimNumber gave.
-func entry(start string) worker.StartReport {
-	return running(start, worker.Running, time.Time{})
+func entry(start string) workloads.StartReport {
+	return running(start, workloads.PhaseRunning, time.Time{})
 }
 
 // unknownStop is the stop of an entry that the server doesn't know.
-func unknownStop(start string, reservation uint64) worker.Stop {
-	return worker.Stop{
+func unknownStop(start string, reservation int64) workloads.Stop {
+	return workloads.Stop{
 		StartID: start, Reservation: reservation, Number: 0, Reason: "unknown",
-		Grace: worker.DefaultTerminationGrace, Unknown: true,
+		Grace: workloads.DefaultTerminationGrace, Unknown: true,
 	}
 }
 
@@ -72,12 +71,12 @@ func checkPendingStops(t *testing.T, fixture *lifecycle) {
 	_, err = fixture.stop(ctx, second, time.Minute)
 	must(t, err)
 
-	want := worker.Answer{Replaced: false, Control: fixture.control(ctx, t, mine), Stops: nil}
+	want := workloads.Answer{Replaced: false, Control: fixture.control(ctx, t, mine), Stops: nil}
 	for _, stopped := range []struct {
 		start string
 		grace time.Duration
 	}{{first, time.Second}, {second, time.Minute}} {
-		want.Stops = append(want.Stops, worker.Stop{
+		want.Stops = append(want.Stops, workloads.Stop{
 			StartID: stopped.start, Reservation: claimNumber,
 			Number: want.Control - 1 + int64(len(want.Stops)), Reason: "user-request",
 			Grace: stopped.grace, Unknown: false,
@@ -88,7 +87,7 @@ func checkPendingStops(t *testing.T, fixture *lifecycle) {
 	// outcome.
 	must(t, fixture.record(ctx, mine.claim(first), exited(0)))
 
-	for _, entries := range [][]worker.StartReport{nil, {entry(first), entry(second)}, nil} {
+	for _, entries := range [][]workloads.StartReport{nil, {entry(first), entry(second)}, nil} {
 		got := fixture.answer(ctx, t, mine, entries...)
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("got %+v, want %+v", got, want)
@@ -116,7 +115,7 @@ func checkReplaced(t *testing.T, fixture *lifecycle, mine *testWorker) {
 	got, err := fixture.records.ReportAnswer(ctx, older)
 	must(t, err)
 
-	if !reflect.DeepEqual(got, worker.Answer{Replaced: true, Control: 0, Stops: nil}) {
+	if !reflect.DeepEqual(got, workloads.Answer{Replaced: true, Control: 0, Stops: nil}) {
 		t.Errorf("a replaced report got %+v", got)
 	}
 }
@@ -140,8 +139,8 @@ func checkUnknownEntries(t *testing.T, fixture *lifecycle) {
 	held, ended := fixture.claimed(ctx, t, mine), fixture.claimed(ctx, t, mine)
 	theirs, waiting := fixture.claimed(ctx, t, other), fixture.start(ctx, t)
 	reserved, withdrawn := fixture.start(ctx, t), fixture.start(ctx, t)
-	fixture.move(ctx, t, reserved, workload.StartReserved, mine)
-	fixture.move(ctx, t, withdrawn, workload.StartWithdrawn, mine)
+	fixture.move(ctx, t, reserved, workloads.StartReserved, mine)
+	fixture.move(ctx, t, withdrawn, workloads.StartWithdrawn, mine)
 	must(t, fixture.end(ctx, mine.claim(ended), exited(0)))
 
 	absent := typeid.New("workload_start", time.Now(), idbytes.New())
@@ -150,7 +149,7 @@ func checkUnknownEntries(t *testing.T, fixture *lifecycle) {
 
 	got := fixture.answer(ctx, t, mine, entry(held), entry(reserved), entry(ended),
 		entry(theirs), entry(waiting), entry(withdrawn), entry(absent), moved, entry(absent))
-	want := []worker.Stop{
+	want := []workloads.Stop{
 		unknownStop(ended, claimNumber), unknownStop(theirs, claimNumber),
 		unknownStop(waiting, claimNumber), unknownStop(withdrawn, claimNumber),
 		unknownStop(absent, claimNumber), unknownStop(held, claimNumber+1),

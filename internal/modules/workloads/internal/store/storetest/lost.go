@@ -12,20 +12,22 @@ import (
 
 	"pgregory.net/rapid"
 
-	"go.tbhb.dev/afakt/internal/domain/worker"
-	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 )
 
 // complete is the worker's next report with all of its starts, and the control
 // number that it has stored.
-func (member *testWorker) complete(control int64, starts ...worker.StartReport) worker.Report {
+func (member *testWorker) complete(
+	control int64,
+	starts ...workloads.StartReport,
+) workloads.Report {
 	report := member.next(starts...)
 	report.Complete, report.Control = true, &control
 
 	return report
 }
 
-func (l *lifecycle) deliver(ctx context.Context, t *testing.T, report worker.Report) {
+func (l *lifecycle) deliver(ctx context.Context, t *testing.T, report workloads.Report) {
 	t.Helper()
 
 	must(t, l.records.SaveWorkerReport(ctx, report))
@@ -51,7 +53,7 @@ func checkEachCondition(t *testing.T, fixture *lifecycle) {
 	start := fixture.claimed(ctx, t, mine)
 	claim := mine.claim(start)
 
-	must(t, fixture.output(ctx, claim, workload.Stdout, 0, []byte("half")))
+	must(t, fixture.output(ctx, claim, workloads.Stdout, 0, []byte("half")))
 
 	control := fixture.control(ctx, t, mine)
 	moved := entry(start)
@@ -72,7 +74,12 @@ func checkEachCondition(t *testing.T, fixture *lifecycle) {
 	fixture.deliver(ctx, t, older(mine.complete(control)))
 	fixture.deliver(ctx, t, other.complete(control+1))
 
-	if got := fixture.read(ctx, t, start); got.State != workload.StartClaimed || got.Outcome != "" {
+	if got := fixture.read(
+		ctx,
+		t,
+		start,
+	); got.State != workloads.StartClaimed ||
+		got.Outcome != "" {
 		t.Fatalf("got %s, %s", got.State, got.Outcome)
 	}
 
@@ -89,13 +96,13 @@ func checkLostStart(t *testing.T, fixture *lifecycle, mine *testWorker, start st
 	ctx := t.Context()
 	got := fixture.read(ctx, t, start)
 
-	if got.State != workload.StartEnded || got.Outcome != workload.StartLost ||
+	if got.State != workloads.StartEnded || got.Outcome != workloads.OutcomeLost ||
 		got.EndedAt.IsZero() || !got.StartedAt.IsZero() || fixture.room(ctx, t, mine) != 0 {
 		t.Errorf("got %s, %s, ended %s", got.State, got.Outcome, got.EndedAt)
 	}
 
-	if !got.OutputMissing || got.Stdout.State() != workload.StreamMissing ||
-		got.Stderr.State() != workload.StreamMissing {
+	if !got.OutputMissing || got.Stdout.State() != workloads.StreamMissing ||
+		got.Stderr.State() != workloads.StreamMissing {
 		t.Errorf("got the streams %+v and %+v", got.Stdout, got.Stderr)
 	}
 
@@ -104,7 +111,7 @@ func checkLostStart(t *testing.T, fixture *lifecycle, mine *testWorker, start st
 	// The worker's late end changes nothing.
 	must(t, fixture.end(ctx, mine.claim(start), exited(0)))
 
-	if after := fixture.read(ctx, t, start); after.Outcome != workload.StartLost {
+	if after := fixture.read(ctx, t, start); after.Outcome != workloads.OutcomeLost {
 		t.Errorf("a late end changed the outcome to %s", after.Outcome)
 	}
 }
@@ -136,8 +143,8 @@ func checkLostAfterOutcome(t *testing.T, fixture *lifecycle) {
 	fixture.deliver(ctx, t, mine.complete(fixture.control(ctx, t, mine)))
 
 	got := fixture.read(ctx, t, start)
-	if got.State != workload.StartEnded || got.Outcome != workload.Succeeded ||
-		got.Stdout.State() != workload.StreamMissing {
+	if got.State != workloads.StartEnded || got.Outcome != workloads.OutcomeSucceeded ||
+		got.Stdout.State() != workloads.StreamMissing {
 		t.Errorf("got %s, %s, stdout %s", got.State, got.Outcome, got.Stdout.State())
 	}
 }
@@ -150,14 +157,14 @@ func checkReportOvertakesEnd(t *testing.T, fixture *lifecycle) {
 	ctx := t.Context()
 	mine := fixture.worker(t)
 	start := fixture.claimed(ctx, t, mine)
-	ending := running(start, worker.Ending, atHour(second))
+	ending := running(start, workloads.PhaseEnding, atHour(second))
 
 	fixture.deliver(ctx, t, mine.complete(fixture.control(ctx, t, mine), ending))
 	must(t, fixture.end(ctx, mine.claim(start), exited(1)))
 	fixture.deliver(ctx, t, mine.complete(fixture.control(ctx, t, mine)))
 
 	got := fixture.read(ctx, t, start)
-	if got.Outcome != workload.Failed || !got.StartedAt.Equal(atHour(second)) ||
+	if got.Outcome != workloads.OutcomeFailed || !got.StartedAt.Equal(atHour(second)) ||
 		got.OutputMissing {
 		t.Errorf("got %s, started %s, missing %t", got.Outcome, got.StartedAt, got.OutputMissing)
 	}
@@ -175,7 +182,7 @@ type standIn struct {
 	has   map[string]bool
 	ended map[string]bool
 	// sent are the reports that are on their way, in any order.
-	sent []worker.Report
+	sent []workloads.Report
 }
 
 // Over any order of claims, reports and ends, with lost messages and answers, a
@@ -224,7 +231,7 @@ func (s *standIn) claim(t *testing.T, run *rapid.T) {
 func (s *standIn) compose(run *rapid.T) {
 	complete := rapid.Bool().Draw(run, "complete")
 
-	var starts []worker.StartReport
+	var starts []workloads.StartReport
 
 	for _, start := range slices.Sorted(maps.Keys(s.has)) {
 		if complete || rapid.Bool().Draw(run, "listed") {
@@ -256,7 +263,7 @@ func (s *standIn) arrive(t *testing.T, run *rapid.T) {
 	}
 }
 
-func (s *standIn) learn(run *rapid.T, report worker.Report) {
+func (s *standIn) learn(run *rapid.T, report workloads.Report) {
 	answer, err := s.fixture.records.ReportAnswer(run.Context(), report)
 	expect(run, "answer", err, nil)
 
@@ -282,14 +289,14 @@ func (s *standIn) check(t *testing.T, run *rapid.T) {
 
 	for start := range s.has {
 		got := s.fixture.read(run.Context(), t, start)
-		if got.Outcome == workload.StartLost {
+		if got.Outcome == workloads.OutcomeLost {
 			run.Fatalf("a start that the worker has is lost")
 		}
 	}
 
 	for start := range s.ended {
 		got := s.fixture.read(run.Context(), t, start)
-		if got.Outcome != workload.Succeeded {
+		if got.Outcome != workloads.OutcomeSucceeded {
 			run.Fatalf("an ended start got another outcome")
 		}
 	}
@@ -323,8 +330,8 @@ func (s *standIn) settle(t *testing.T, run *rapid.T) {
 	}
 }
 
-func (s *standIn) entries() map[string]worker.StartReport {
-	all := map[string]worker.StartReport{}
+func (s *standIn) entries() map[string]workloads.StartReport {
+	all := map[string]workloads.StartReport{}
 	for start := range s.has {
 		all[start] = entry(start)
 	}

@@ -1,29 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package records
+package store
 
 import (
 	"context"
 	"database/sql"
 	"errors"
-	"fmt"
 
-	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/app"
 )
 
-// ClaimedInput returns where the input of a start is, for the worker that has
-// claimed it with this reservation in its current run. It returns
-// [workload.ErrNoInput] for a start without one. Before the claim, for every
-// other sender, and after a stop or the end, it returns
-// [workload.ErrInputRefused].
-func (s Store) ClaimedInput(
-	ctx context.Context, request workload.InputRequest,
-) (workload.StoredPart, error) {
-	var none workload.StoredPart
+// ReadInput reads at one moment a start, the row of the request's worker and the
+// start's input.
+func (s *Store) ReadInput(
+	ctx context.Context, request workloads.InputRequest,
+) (app.InputRow, error) {
+	var none app.InputRow
 
-	start, startErr := s.database.ID("workload_start", request.StartID)
-	holder, holderErr := s.database.ID("worker", request.WorkerID)
+	start, startErr := s.db.ID("workload_start", request.StartID)
+	holder, holderErr := s.db.ID("worker", request.WorkerID)
 
 	err := errors.Join(startErr, holderErr)
 	if err != nil {
@@ -33,27 +30,26 @@ func (s Store) ClaimedInput(
 	var (
 		name, nuid, digest sql.NullString
 		size               sql.NullInt64
+		worker             workerRowScan
 	)
 
-	// One statement checks and reads at one moment.
-	err = s.database.DB.QueryRowContext(ctx, `SELECT c.object_name, c.object_nuid, c.size, c.digest
-		FROM workload_starts s JOIN workers k ON k.id=s.worker_id
-		LEFT JOIN workload_content c ON c.id=s.input_content_id
-		WHERE s.id=$1 AND k.id=$2 AND k.removed_at IS NULL AND k.report_run=$3
-		AND s.reservation_no=$4 AND s.state='claimed' AND s.stop_requested_at IS NULL`,
-		start, holder, request.Run, request.Reservation).Scan(&name, &nuid, &size, &digest)
-
-	switch {
-	case errors.Is(err, sql.ErrNoRows):
-		return none, s.absentOr(ctx, start, workload.ErrInputRefused)
-	case err != nil:
-		return none, fmt.Errorf("find the input: %w", err)
-	case !name.Valid:
-		return none, workload.ErrNoInput
+	// SQLite numbers the values as they appear, so the worker comes first.
+	record, err := s.readStart(ctx,
+		", c.object_name, c.object_nuid, c.size, c.digest, "+workerRowColumns,
+		append([]any{&name, &nuid, &size, &digest}, worker.targets()...),
+		`LEFT JOIN workload_content c ON c.id=s.input_content_id
+		LEFT JOIN workers k ON k.id=$1 WHERE s.id=$2`, holder, start)
+	if err != nil {
+		return none, err
 	}
 
-	return workload.StoredPart{
-		Offset: 0, Size: size.Int64, Digest: digest.String,
-		ObjectName: name.String, ObjectNUID: nuid.String,
-	}, nil
+	row := app.InputRow{Start: record, Worker: worker.row(request.WorkerID), Input: nil}
+	if name.Valid {
+		row.Input = &workloads.StoredPart{
+			Offset: 0, Size: size.Int64, Digest: digest.String,
+			ObjectName: name.String, ObjectNUID: nuid.String,
+		}
+	}
+
+	return row, nil
 }

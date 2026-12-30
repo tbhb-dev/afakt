@@ -10,15 +10,18 @@ import (
 	"testing"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/domain/worker"
-	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
 )
 
 // preparing is the report's entry of a reserved start with this progress.
-func preparing(start string, progress int64) worker.StartReport {
-	return worker.StartReport{
-		ID: start, Reservation: claimNumber, Phase: worker.Preparing, StartedAt: time.Time{},
-		Progress: &progress,
+func preparing(start string, progress int64) workloads.StartReport {
+	return workloads.StartReport{
+		ID:          start,
+		Reservation: claimNumber,
+		Phase:       workloads.PhasePreparing,
+		StartedAt:   time.Time{},
+		Progress:    &progress,
 	}
 }
 
@@ -31,7 +34,7 @@ func (l reservations) sweep(ctx context.Context, t *testing.T, ahead time.Durati
 	must(t, l.records.WithdrawStale(ctx, now, time.Time{}, time.Unix(0, 0)))
 }
 
-func (l reservations) state(ctx context.Context, t *testing.T, start string) workload.StartState {
+func (l reservations) state(ctx context.Context, t *testing.T, start string) workloads.StartState {
 	t.Helper()
 
 	return l.read(ctx, t, start).State
@@ -80,7 +83,7 @@ func checkSilence(t *testing.T, fixture reservations) {
 
 	fixture.sweep(ctx, t, soon)
 
-	if got := fixture.state(ctx, t, start); got != workload.StartReserved {
+	if got := fixture.state(ctx, t, start); got != workloads.StartReserved {
 		t.Fatalf("after 20 seconds: %s", got)
 	}
 
@@ -88,19 +91,19 @@ func checkSilence(t *testing.T, fixture reservations) {
 	later := time.Now().Add(time.Hour)
 	must(t, fixture.records.WithdrawStale(ctx, later, later, later))
 
-	if got := fixture.state(ctx, t, start); got != workload.StartReserved {
+	if got := fixture.state(ctx, t, start); got != workloads.StartReserved {
 		t.Errorf("right after a restart: %s", got)
 	}
 
 	fixture.sweep(ctx, t, time.Hour)
 	got := fixture.read(ctx, t, start)
 
-	if got.State != workload.StartWithdrawn || got.Refusals != 0 || !got.RetryAfter.IsZero() ||
+	if got.State != workloads.StartWithdrawn || got.Refusals != 0 || !got.RetryAfter.IsZero() ||
 		got.RefusalReason != "" {
 		t.Errorf("after silence: %+v", got)
 	}
 
-	if state := fixture.state(ctx, t, claimed); state != workload.StartClaimed {
+	if state := fixture.state(ctx, t, claimed); state != workloads.StartClaimed {
 		t.Errorf("silence ended a claimed start: %s", state)
 	}
 
@@ -147,7 +150,7 @@ func checkProgress(t *testing.T, fixture reservations) {
 		fixture.send(ctx, t, mine, preparing(other, 1), preparing(start, progress))
 		fixture.sweep(ctx, t, 0)
 
-		if got := fixture.state(ctx, t, start); got != workload.StartReserved {
+		if got := fixture.state(ctx, t, start); got != workloads.StartReserved {
 			t.Fatalf("a preparation at %d: %s", progress, got)
 		}
 	}
@@ -162,8 +165,8 @@ func checkProgress(t *testing.T, fixture reservations) {
 
 	for _, id := range []string{start} {
 		got := fixture.read(ctx, t, id)
-		if got.State != workload.StartWithdrawn || got.Refusals != 1 ||
-			got.RefusalReason != worker.NoProgress || got.RefusedBy != mine.report.Name ||
+		if got.State != workloads.StartWithdrawn || got.Refusals != 1 ||
+			got.RefusalReason != domain.NoProgress || got.RefusedBy != mine.report.Name ||
 			!near(got.RetryAfter, time.Minute) {
 			t.Errorf("a preparation without progress: %+v", got)
 		}
@@ -203,7 +206,7 @@ func checkReportBesideSweep(t *testing.T, fixture reservations) {
 	must(t, transaction.Commit())
 	must(t, <-done)
 
-	if got := fixture.state(ctx, t, start); got != workload.StartReserved {
+	if got := fixture.state(ctx, t, start); got != workloads.StartReserved {
 		t.Errorf("the job missed a report: %s", got)
 	}
 
@@ -248,7 +251,8 @@ func checkClaimBesideSweep(t *testing.T, fixture reservations) {
 	record, err := fixture.records.ReadWorker(ctx, mine.id)
 	must(t, err)
 
-	if got.State != workload.StartClaimed || got.Refusals != 0 || !record.NotPollingSince.IsZero() {
+	if got.State != workloads.StartClaimed || got.Refusals != 0 ||
+		!record.NotPollingSince.IsZero() {
 		t.Errorf("the job took a claimed start: %+v, marked at %s", got, record.NotPollingSince)
 	}
 
@@ -333,7 +337,7 @@ func checkNotPolling(t *testing.T, fixture reservations) {
 	for _, answering := range []time.Time{{}, time.Now()} {
 		must(t, fixture.records.WithdrawStale(ctx, time.Now(), time.Time{}, answering))
 
-		if got := fixture.state(ctx, t, start); got != workload.StartReserved {
+		if got := fixture.state(ctx, t, start); got != workloads.StartReserved {
 			t.Fatalf("answering since %s: %s", answering, got)
 		}
 	}
@@ -345,7 +349,7 @@ func checkNotPolling(t *testing.T, fixture reservations) {
 	must(t, err)
 
 	since := record.NotPollingSince
-	if got.State != workload.StartWithdrawn || got.Refusals != 0 || since.IsZero() {
+	if got.State != workloads.StartWithdrawn || got.Refusals != 0 || since.IsZero() {
 		t.Fatalf("got %+v, marked at %s", got, since)
 	}
 

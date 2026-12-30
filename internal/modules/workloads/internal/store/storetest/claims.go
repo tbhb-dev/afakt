@@ -10,9 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/adapter/outbound/store/records"
-	"go.tbhb.dev/afakt/internal/domain/worker"
-	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
 )
 
 // reservations is a database with workers and reserved starts, and a second
@@ -20,11 +19,11 @@ import (
 type reservations struct {
 	*lifecycle
 
-	second records.Store
+	second *Server
 }
 
 // Claims checks the claim of a reserved start.
-func Claims(t *testing.T, first, second records.Store, database *sql.DB, postgres bool) {
+func Claims(t *testing.T, first, second *Server, database *sql.DB, postgres bool) {
 	t.Helper()
 
 	fixture := reservations{
@@ -74,7 +73,7 @@ func (l *lifecycle) reserved(ctx context.Context, t *testing.T, member *testWork
 	return start
 }
 
-func claimWith(t *testing.T, store records.Store, claim worker.Claim) worker.ClaimAnswer {
+func claimWith(t *testing.T, store *Server, claim workloads.Claim) workloads.ClaimAnswer {
 	t.Helper()
 
 	answer, err := store.Claim(t.Context(), claim)
@@ -105,19 +104,19 @@ func checkReceipt(t *testing.T, fixture reservations) {
 
 // checkClaimedRows expects the start and the workload as a claim leaves them.
 func checkClaimedRows(
-	t *testing.T, fixture reservations, mine *testWorker, start string, receipt worker.Receipt,
+	t *testing.T, fixture reservations, mine *testWorker, start string, receipt workloads.Receipt,
 ) {
 	t.Helper()
 
 	ctx := t.Context()
 
 	got := fixture.read(ctx, t, start)
-	if got.State != workload.StartClaimed || !got.ClaimedAt.Equal(receipt.ClaimedAt) {
+	if got.State != workloads.StartClaimed || !got.ClaimedAt.Equal(receipt.ClaimedAt) {
 		t.Errorf("the start is %+v", got)
 	}
 
 	parent := fixture.readWorkload(ctx, t, fixture.parents[start])
-	if parent.State != workload.Provisioning || parent.WorkerID != mine.id ||
+	if parent.State != workloads.WorkloadProvisioning || parent.WorkerID != mine.id ||
 		!parent.FirstClaimedAt.Equal(receipt.ClaimedAt) {
 		t.Errorf("the workload is %+v", parent)
 	}
@@ -127,7 +126,7 @@ func checkClaimedRows(
 	mine.report.Control, mine.report.Complete = &receipt.Control, true
 	fixture.send(ctx, t, mine)
 
-	if lost := fixture.read(ctx, t, start); lost.Outcome != workload.StartLost {
+	if lost := fixture.read(ctx, t, start); lost.Outcome != workloads.OutcomeLost {
 		t.Errorf("a claimed start that the report leaves out: %+v", lost)
 	}
 }
@@ -138,7 +137,7 @@ func checkClaimedRows(
 func checkRepeatedClaim(t *testing.T, fixture reservations) {
 	t.Helper()
 
-	var noReceipt worker.Receipt
+	var noReceipt workloads.Receipt
 
 	ctx := t.Context()
 	mine := fixture.worker(t)
@@ -160,7 +159,7 @@ func checkRepeatedClaim(t *testing.T, fixture reservations) {
 	newer.Run++
 
 	_, err = fixture.second.Claim(ctx, newer)
-	wantError(t, err, worker.ErrClaimRefused)
+	wantError(t, err, workloads.ErrClaimRefused)
 
 	mine.report.Run++
 	mine.report.Sequence = 1
@@ -171,12 +170,12 @@ func checkRepeatedClaim(t *testing.T, fixture reservations) {
 	}
 
 	_, err = fixture.records.Claim(ctx, claim)
-	wantError(t, err, worker.ErrClaimRefused)
+	wantError(t, err, workloads.ErrClaimRefused)
 
 	must(t, fixture.end(ctx, newer, exited(0)))
 
 	ended := claimWith(t, fixture.records, newer)
-	if ended.Ended == nil || ended.Ended.Outcome != string(workload.Succeeded) ||
+	if ended.Ended == nil || ended.Ended.Outcome != string(workloads.OutcomeSucceeded) ||
 		ended.Receipt != noReceipt {
 		t.Errorf("a claim of an ended start: %+v", ended)
 	}
@@ -185,12 +184,12 @@ func checkRepeatedClaim(t *testing.T, fixture reservations) {
 // refusedCase changes a reserved start or its claim so that the claim is refused.
 type refusedCase struct {
 	name   string
-	before func(t *testing.T, fixture reservations, start string, claim *worker.Claim)
+	before func(t *testing.T, fixture reservations, start string, claim *workloads.Claim)
 }
 
 func refusedClaims() []refusedCase {
-	update := func(statement string) func(*testing.T, reservations, string, *worker.Claim) {
-		return func(t *testing.T, fixture reservations, start string, _ *worker.Claim) {
+	update := func(statement string) func(*testing.T, reservations, string, *workloads.Claim) {
+		return func(t *testing.T, fixture reservations, start string, _ *workloads.Claim) {
 			t.Helper()
 
 			_, err := fixture.database.ExecContext(t.Context(), statement,
@@ -198,15 +197,15 @@ func refusedClaims() []refusedCase {
 			must(t, err)
 		}
 	}
-	change := func(alter func(*worker.Claim)) func(*testing.T, reservations, string, *worker.Claim) {
-		return func(_ *testing.T, _ reservations, _ string, claim *worker.Claim) { alter(claim) }
+	change := func(alter func(*workloads.Claim)) func(*testing.T, reservations, string, *workloads.Claim) {
+		return func(_ *testing.T, _ reservations, _ string, claim *workloads.Claim) { alter(claim) }
 	}
 
 	return []refusedCase{
-		{"another number", change(func(c *worker.Claim) { c.Reservation++ })},
-		{"an older run", change(func(c *worker.Claim) { c.Run-- })},
-		{"a run without a report", change(func(c *worker.Claim) { c.Run++ })},
-		{"another worker", func(t *testing.T, fixture reservations, _ string, c *worker.Claim) {
+		{"another number", change(func(c *workloads.Claim) { c.Reservation++ })},
+		{"an older run", change(func(c *workloads.Claim) { c.Run-- })},
+		{"a run without a report", change(func(c *workloads.Claim) { c.Run++ })},
+		{"another worker", func(t *testing.T, fixture reservations, _ string, c *workloads.Claim) {
 			t.Helper()
 
 			c.WorkerID = fixture.worker(t).id
@@ -225,7 +224,7 @@ func refusedClaims() []refusedCase {
 func checkRefusedClaims(t *testing.T, fixture reservations) {
 	t.Helper()
 
-	var noAnswer worker.ClaimAnswer
+	var noAnswer workloads.ClaimAnswer
 
 	ctx := t.Context()
 
@@ -236,7 +235,7 @@ func checkRefusedClaims(t *testing.T, fixture reservations) {
 		row.before(t, fixture, start, &claim)
 
 		answer, err := fixture.records.Claim(ctx, claim)
-		if !errors.Is(err, worker.ErrClaimRefused) || answer != noAnswer {
+		if !errors.Is(err, workloads.ErrClaimRefused) || answer != noAnswer {
 			t.Errorf("%s: got %+v, %v", row.name, answer, err)
 		}
 
@@ -247,11 +246,11 @@ func checkRefusedClaims(t *testing.T, fixture reservations) {
 
 	mine := fixture.worker(t)
 	_, err := fixture.records.Claim(ctx, mine.claim(startPrefix+"z"))
-	wantError(t, err, workload.ErrNotFound)
+	wantError(t, err, workloads.ErrWorkloadNotFound)
 
 	start := fixture.start(ctx, t)
 	_, err = fixture.records.Claim(ctx, mine.claim(start))
-	wantError(t, err, worker.ErrClaimRefused)
+	wantError(t, err, workloads.ErrClaimRefused)
 }
 
 // Two claims at once make one claim.
@@ -266,7 +265,7 @@ func checkClaimsAtOnce(t *testing.T, fixture reservations) {
 	for round := range rounds {
 		start := fixture.reserved(ctx, t, mine)
 		claim := mine.claim(start)
-		other := make(chan worker.ClaimAnswer, 1)
+		other := make(chan workloads.ClaimAnswer, 1)
 
 		go func() {
 			answer, err := fixture.second.Claim(ctx, claim)
@@ -287,8 +286,8 @@ func checkClaimsAtOnce(t *testing.T, fixture reservations) {
 // claimAfter holds the worker's row in a transaction of its own, changes the
 // start there, and claims while that transaction is open.
 func (l reservations) claimAfter(
-	t *testing.T, claim worker.Claim, statements ...string,
-) (worker.ClaimAnswer, error) {
+	t *testing.T, claim workloads.Claim, statements ...string,
+) (workloads.ClaimAnswer, error) {
 	t.Helper()
 
 	ctx := t.Context()
@@ -302,7 +301,7 @@ func (l reservations) claimAfter(
 	must(t, err)
 
 	type result struct {
-		answer worker.ClaimAnswer
+		answer workloads.ClaimAnswer
 		err    error
 	}
 
@@ -347,7 +346,7 @@ func checkClaimBesideWithdrawal(t *testing.T, fixture reservations) {
 	// The withdrawal is first.
 	start := fixture.reserved(ctx, t, mine)
 	_, err := fixture.claimAfter(t, mine.claim(start), withdraw)
-	wantError(t, err, worker.ErrClaimRefused)
+	wantError(t, err, workloads.ErrClaimRefused)
 
 	// The claim is first, and a withdrawal finds nothing to take back.
 	start = fixture.reserved(ctx, t, mine)
@@ -355,7 +354,7 @@ func checkClaimBesideWithdrawal(t *testing.T, fixture reservations) {
 	_, err = fixture.database.ExecContext(ctx, withdraw, fixture.key("workload_start", start))
 	must(t, err)
 
-	if got := fixture.read(ctx, t, start); got.State != workload.StartClaimed {
+	if got := fixture.read(ctx, t, start); got.State != workloads.StartClaimed {
 		t.Errorf("a withdrawal after a claim left %s", got.State)
 	}
 }
@@ -372,7 +371,7 @@ func checkClaimBesideStop(t *testing.T, fixture reservations) {
 	must(t, err)
 
 	ended := claimWith(t, fixture.records, mine.claim(start))
-	if ended.Ended == nil || ended.Ended.Outcome != string(workload.Stopped) {
+	if ended.Ended == nil || ended.Ended.Outcome != string(workloads.OutcomeStopped) {
 		t.Errorf("a claim after a stop: %+v", ended)
 	}
 
@@ -409,9 +408,10 @@ func checkStopRacesClaim(t *testing.T, fixture reservations, mine *testWorker) {
 		must(t, <-stopped)
 
 		got := fixture.read(ctx, t, start)
-		claimed := answer.Ended == nil && got.State == workload.StartClaimed &&
+		claimed := answer.Ended == nil && got.State == workloads.StartClaimed &&
 			!got.StopRequestedAt.IsZero()
-		refused := answer.Ended != nil && got.State == workload.StartEnded && got.ClaimedAt.IsZero()
+		refused := answer.Ended != nil && got.State == workloads.StartEnded &&
+			got.ClaimedAt.IsZero()
 
 		if !claimed && !refused {
 			t.Fatalf("got %+v and %+v", answer, got)
@@ -424,7 +424,7 @@ func checkStopRacesClaim(t *testing.T, fixture reservations, mine *testWorker) {
 func checkClaimBesideRemoval(t *testing.T, fixture reservations) {
 	t.Helper()
 
-	var noAnswer worker.ClaimAnswer
+	var noAnswer workloads.ClaimAnswer
 
 	ctx := t.Context()
 	mine := fixture.worker(t)
@@ -435,7 +435,7 @@ func checkClaimBesideRemoval(t *testing.T, fixture reservations) {
 	after := claimWith(t, fixture.records, mine.claim(start))
 	got := fixture.read(ctx, t, start)
 
-	if after.Ended == nil || got.Outcome != workload.StartLost || got.ClaimedAt.IsZero() {
+	if after.Ended == nil || got.Outcome != workloads.OutcomeLost || got.ClaimedAt.IsZero() {
 		t.Errorf("a claim before a removal: %+v and %+v", after, got)
 	}
 
@@ -445,7 +445,7 @@ func checkClaimBesideRemoval(t *testing.T, fixture reservations) {
 	must(t, err)
 
 	after = claimWith(t, fixture.records, mine.claim(start))
-	if after.Ended == nil || after.Ended.Reason != worker.NoWorkerFits {
+	if after.Ended == nil || after.Ended.Reason != domain.NoWorkerFits {
 		t.Errorf("a claim after a removal: %+v", after)
 	}
 
@@ -454,7 +454,7 @@ func checkClaimBesideRemoval(t *testing.T, fixture reservations) {
 	removed, err := fixture.claimAfter(t, mine.claim(start),
 		`UPDATE workers SET removed_at=reported_at WHERE id=
 		(SELECT worker_id FROM workload_starts WHERE id=$1)`)
-	wantError(t, err, worker.ErrClaimRefused)
+	wantError(t, err, workloads.ErrClaimRefused)
 
 	if removed != noAnswer {
 		t.Errorf("a removed worker got %+v", removed)

@@ -15,9 +15,8 @@ import (
 
 	"pgregory.net/rapid"
 
-	"go.tbhb.dev/afakt/internal/adapter/outbound/store/records"
-	"go.tbhb.dev/afakt/internal/domain/typeid"
-	"go.tbhb.dev/afakt/internal/domain/worker"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/platform/typeid"
 )
 
 // Each query gives the name, type, nullability and default for every worker column.
@@ -162,10 +161,10 @@ const (
 
 // BlockedReport checks that a save which waits for another writer's lock ends with its
 // context, so that a server that stops doesn't wait for the database.
-func BlockedReport(t *testing.T, store records.Store, driver, path string) {
+func BlockedReport(t *testing.T, store *Server, driver, path string) {
 	t.Helper()
 
-	var report worker.Report
+	var report workloads.Report
 
 	report.ID, report.Name = workerPrefix+"9", "blocked"
 	report.OS, report.Architecture, report.Version = macOS, macArch, "new"
@@ -200,7 +199,7 @@ func BlockedReport(t *testing.T, store records.Store, driver, path string) {
 	}
 }
 
-func waitForBlockedSave(t *testing.T, store records.Store, driver string, lock *sql.Tx) {
+func waitForBlockedSave(t *testing.T, store *Server, driver string, lock *sql.Tx) {
 	t.Helper()
 
 	// SQLite has one connection, which the blocked writer holds. PostgreSQL
@@ -208,7 +207,7 @@ func waitForBlockedSave(t *testing.T, store records.Store, driver string, lock *
 	wait, cancel := context.WithTimeout(t.Context(), blockedWait)
 	defer cancel()
 
-	if driver == "pgx" {
+	if driver == postgresDriver {
 		const blocked = `SELECT EXISTS (SELECT 1 FROM pg_stat_activity
 			WHERE pg_backend_pid() = ANY(pg_blocking_pids(pid)))`
 
@@ -235,10 +234,10 @@ func waitForBlockedSave(t *testing.T, store records.Store, driver string, lock *
 }
 
 // WorkerReports checks two independent writers and the row left after both close.
-func WorkerReports(t *testing.T, first, second records.Store, driver, path string) {
+func WorkerReports(t *testing.T, first, second *Server, driver, path string) {
 	t.Helper()
 
-	var report worker.Report
+	var report workloads.Report
 
 	report.ID, report.Name = workerPrefix+"1", "studio"
 	report.OS, report.Architecture = macOS, macArch
@@ -263,7 +262,7 @@ func WorkerReports(t *testing.T, first, second records.Store, driver, path strin
 	must(t, first.SaveWorkerReport(ctx, other))
 
 	// Neither a stale report nor a refused rename can refresh either timestamp.
-	const stamp = "2001-01-01T00:00:00Z"
+	const stamp = "2001-01-01T00:00:00.000000Z"
 
 	_, err := database.ExecContext(ctx, "UPDATE workers SET updated_at=$1,reported_at=$1", stamp)
 	must(t, err)
@@ -274,10 +273,10 @@ func WorkerReports(t *testing.T, first, second records.Store, driver, path strin
 	old.Sequence++
 	must(t, first.SaveWorkerReport(ctx, old))
 	old.Sequence++
-	wantError(t, second.SaveWorkerReport(ctx, old), worker.ErrNameInUse)
+	wantError(t, second.SaveWorkerReport(ctx, old), workloads.ErrNameInUse)
 
 	execute(t, database, "UPDATE workers SET removed_at=reported_at WHERE name='renamed'")
-	wantError(t, first.SaveWorkerReport(ctx, report), worker.ErrRemoved)
+	wantError(t, first.SaveWorkerReport(ctx, report), workloads.ErrRemoved)
 	must(t, errors.Join(first.Close(), second.Close(), database.Close()))
 
 	const saved = `SELECT count(*) FROM workers WHERE updated_at=$1 AND reported_at=$1 AND
@@ -289,11 +288,11 @@ func WorkerReports(t *testing.T, first, second records.Store, driver, path strin
 	must(t, OpenSQL(t, driver, path).QueryRowContext(ctx, saved, stamp).Scan(new(int)))
 }
 
-func firstReports(t *testing.T, first, second records.Store, database *sql.DB, old worker.Report) {
+func firstReports(t *testing.T, first, second *Server, database *sql.DB, old workloads.Report) {
 	t.Helper()
 
 	ctx := t.Context()
-	race := func(a, b worker.Report) (error, error) {
+	race := func(a, b workloads.Report) (error, error) {
 		done := make(chan error, 1)
 
 		go func() { done <- first.SaveWorkerReport(ctx, a) }()
@@ -306,7 +305,7 @@ func firstReports(t *testing.T, first, second records.Store, database *sql.DB, o
 	next := old
 	next.Run, next.Sequence, next.Name = 2, 1, "next"
 
-	for _, pair := range [][2]worker.Report{{old, next}, {next, old}} {
+	for _, pair := range [][2]workloads.Report{{old, next}, {next, old}} {
 		execute(t, database, "DELETE FROM workers")
 
 		a, b := race(pair[0], pair[1])
@@ -322,10 +321,10 @@ func firstReports(t *testing.T, first, second records.Store, database *sql.DB, o
 
 	left, right := race(old, next)
 	if left == nil {
-		wantError(t, right, worker.ErrNameInUse)
+		wantError(t, right, workloads.ErrNameInUse)
 	} else {
 		must(t, right)
-		wantError(t, left, worker.ErrNameInUse)
+		wantError(t, left, workloads.ErrNameInUse)
 	}
 
 	const one = "SELECT 1 WHERE (SELECT count(*) FROM workers WHERE name='studio')=1"
@@ -338,7 +337,7 @@ type savedReport struct {
 }
 
 func reportSequences(
-	t *testing.T, store records.Store, database *sql.DB, driver string, report worker.Report,
+	t *testing.T, store *Server, database *sql.DB, driver string, report workloads.Report,
 ) {
 	t.Helper()
 
@@ -356,7 +355,7 @@ func reportSequences(
 
 			var refused error
 			if _, live := want[identifier]; !live {
-				refused = worker.ErrStale
+				refused = workloads.ErrWorkerNotFound
 			} else {
 				delete(want, identifier)
 
@@ -370,10 +369,10 @@ func reportSequences(
 		}, "report": func(run *rapid.T) {
 			report.ID = workerPrefix + ids.Draw(run, "id")
 			report.Name = rapid.SampledFrom([]string{"a", "b", "c"}).Draw(run, "name")
-			report.Run = rapid.IntRange(1, runs).Draw(run, "run")
+			report.Run = rapid.Int64Range(1, runs).Draw(run, "run")
 			report.Sequence = rapid.IntRange(1, sequences).Draw(run, "sequence")
 
-			conflict := worker.ErrRemoved
+			conflict := workloads.ErrRemoved
 			if !removed[report.ID] {
 				conflict = modelReport(want, report)
 			}
@@ -404,7 +403,7 @@ func readReports(run *rapid.T, database *sql.DB, driver string) map[string]saved
 		err = rows.Scan(&identifier, &saved.name, &saved.pair[0], &saved.pair[1])
 		expect(run, "scan", err, nil)
 
-		if driver == "pgx" {
+		if driver == postgresDriver {
 			identifier, err = typeid.FromUUID("worker", identifier)
 			expect(run, "id", err, nil)
 		}
@@ -417,9 +416,9 @@ func readReports(run *rapid.T, database *sql.DB, driver string) map[string]saved
 	return got
 }
 
-func modelReport(want map[string]savedReport, report worker.Report) error {
+func modelReport(want map[string]savedReport, report workloads.Report) error {
 	before := want[report.ID]
-	next := savedReport{name: report.Name, pair: [2]int{report.Run, report.Sequence}}
+	next := savedReport{name: report.Name, pair: [2]int{int(report.Run), report.Sequence}}
 
 	if slices.Compare(next.pair[:], before.pair[:]) <= 0 {
 		return nil
@@ -427,7 +426,7 @@ func modelReport(want map[string]savedReport, report worker.Report) error {
 
 	for id, saved := range want {
 		if id != report.ID && saved.name == next.name {
-			return worker.ErrNameInUse
+			return workloads.ErrNameInUse
 		}
 	}
 

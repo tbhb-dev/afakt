@@ -9,9 +9,10 @@ import (
 	"slices"
 	"strconv"
 	"sync"
+	"time"
 
-	"go.tbhb.dev/afakt/internal/app/workload/content"
-	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/app"
 )
 
 // The steps of an object store at which a test can make it fail.
@@ -48,27 +49,15 @@ func newObjects() *objects {
 	}
 }
 
-// This store has no message below its objects. The leftovers have their tests
-// with a real one.
-func (*objects) WalkMetadata(context.Context, uint64, func([]content.Metadata)) error { return nil }
-
-func (*objects) WalkChunks(context.Context, func([]content.Chunk)) error { return nil }
-
-func (*objects) NewestChunk(context.Context, string) (content.Message, bool, error) {
-	var none content.Message
-
-	return none, false, nil
+// The leftovers have their tests with a real store.
+func (*objects) RemoveLeftovers(
+	context.Context,
+	string,
+	time.Time,
+	app.Recorded,
+) error {
+	return nil
 }
-
-func (*objects) NewestMetadata(context.Context, string) (content.Message, bool, error) {
-	var none content.Message
-
-	return none, false, nil
-}
-
-func (*objects) PurgeChunks(context.Context, string, uint64) error { return nil }
-
-func (*objects) PurgeMetadata(context.Context, string, uint64) error { return nil }
 
 func (o *objects) Put(_ context.Context, name string, data []byte) (string, error) {
 	o.mu.Lock()
@@ -108,7 +97,7 @@ func (o *objects) Get(_ context.Context, name, nuid string, _ int64) ([]byte, er
 	case o.fail[getFails]:
 		return nil, errObjects
 	case !known || found.nuid != nuid:
-		return nil, workload.ErrContentDamaged
+		return nil, workloads.ErrContentDamaged
 	default:
 		return slices.Clone(found.data), nil
 	}

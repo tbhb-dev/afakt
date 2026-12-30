@@ -14,9 +14,8 @@ import (
 
 	"pgregory.net/rapid"
 
-	"go.tbhb.dev/afakt/internal/adapter/outbound/store/records"
-	"go.tbhb.dev/afakt/internal/domain/typeid"
-	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/platform/typeid"
 )
 
 // InsertWorkload takes IDs in the database's spelling. An empty name means no name.
@@ -50,15 +49,13 @@ func databaseKey(t *testing.T, postgres bool) func(prefix, id string) string {
 }
 
 // Workloads checks project boundaries, names, and the record after a termination.
-func Workloads(t *testing.T, store records.Store, database *sql.DB, postgres bool) {
+func Workloads(t *testing.T, store *Server, database *sql.DB, postgres bool) {
 	t.Helper()
 
 	key := databaseKey(t, postgres)
 	ctx := t.Context()
-	added, err := store.InsertProject(ctx, otherName, operator())
-	must(t, err)
 
-	other := added.ID
+	const other = otherProject
 
 	insert := func(number, project, name string) error {
 		id := key("workload", workloadPrefix+number)
@@ -72,9 +69,11 @@ func Workloads(t *testing.T, store records.Store, database *sql.DB, postgres boo
 	checkStarts(t, store, database, key, other)
 
 	for _, number := range []string{"2", "9"} {
-		_, err = store.ReadWorkload.Record(ctx, defaultProject, workloadPrefix+number)
-		wantError(t, err, workload.ErrNotFound)
+		_, err := store.Record(ctx, defaultProject, workloadPrefix+number)
+		wantError(t, err, workloads.ErrWorkloadNotFound)
 	}
+
+	checkByIDs(t, store)
 
 	first := key("workload", workloadPrefix+"1")
 	checkLiveStates(t, store, database, first)
@@ -95,7 +94,28 @@ func Workloads(t *testing.T, store records.Store, database *sql.DB, postgres boo
 	must(t, insert("6", defaultProject, "build"))
 }
 
-func checkLiveStates(t *testing.T, store records.Store, database *sql.DB, first string) {
+// One call takes many IDs, and leaves out those that the project doesn't have.
+func checkByIDs(t *testing.T, store *Server) {
+	t.Helper()
+
+	ids := []string{workloadPrefix + "3", workloadPrefix + "2", workloadPrefix + "1"}
+	found, err := store.GetWorkloadsByIDs(t.Context(), defaultProject, ids)
+	must(t, err)
+
+	if len(found) != 2 || found[0].ID != ids[2] || found[1].ID != ids[0] {
+		t.Errorf("got %+v", found)
+	}
+
+	none, err := store.GetWorkloadsByIDs(t.Context(), defaultProject, nil)
+	if err != nil || len(none) != 0 {
+		t.Errorf("without an ID: %+v, %v", none, err)
+	}
+
+	_, err = store.GetWorkloadsByIDs(t.Context(), defaultProject, []string{"broken"})
+	wantError(t, err, typeid.ErrID)
+}
+
+func checkLiveStates(t *testing.T, store *Server, database *sql.DB, first string) {
 	t.Helper()
 
 	const change = "UPDATE workloads SET state=$1 WHERE id=$2"
@@ -106,9 +126,14 @@ func checkLiveStates(t *testing.T, store records.Store, database *sql.DB, first 
 	_, err = database.ExecContext(ctx, change, "lost", first)
 	checkRefusal(t, err, "workloads_state_ended_check")
 
-	live := []workload.State{
-		workload.Waiting, workload.Provisioning, workload.Created,
-		workload.Running, workload.Exited, workload.Terminating, workload.Quarantined,
+	live := []workloads.State{
+		workloads.WorkloadWaiting,
+		workloads.WorkloadProvisioning,
+		workloads.WorkloadCreated,
+		workloads.WorkloadRunning,
+		workloads.WorkloadExited,
+		workloads.WorkloadTerminating,
+		workloads.WorkloadQuarantined,
 	}
 
 	rapid.Check(t, func(run *rapid.T) {
@@ -116,13 +141,13 @@ func checkLiveStates(t *testing.T, store records.Store, database *sql.DB, first 
 		_, err := database.ExecContext(run.Context(), change, state, first)
 		expect(run, "state", err, nil)
 
-		got, err := store.ReadWorkload.Record(run.Context(), defaultProject, workloadPrefix+"1")
+		got, err := store.Record(run.Context(), defaultProject, workloadPrefix+"1")
 		expect(run, "read", err, nil)
 		expectSame(run, "state", got.State == state, got.State, state)
 	})
 }
 
-func finishWorkload(t *testing.T, store records.Store, database *sql.DB, first string) {
+func finishWorkload(t *testing.T, store *Server, database *sql.DB, first string) {
 	t.Helper()
 
 	ctx := t.Context()
@@ -142,15 +167,24 @@ func finishWorkload(t *testing.T, store records.Store, database *sql.DB, first s
 	const reservation, revision, requested, ended = 2, 4, 2 * time.Hour, 3 * time.Hour
 
 	start := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
-	want := workload.Record{
-		ID: workloadPrefix + "1", ProjectID: defaultProject, Name: "build", Spec: "{}",
-		CreatedAt: start, FirstClaimedAt: start.Add(time.Hour), TTL: time.Hour,
-		LastReservation: reservation, WorkerID: workerPrefix + "7", State: workload.Terminated,
+	want := workloads.WorkloadRecord{
+		ID:                     workloadPrefix + "1",
+		ProjectID:              defaultProject,
+		Name:                   "build",
+		Spec:                   "{}",
+		CreatedAt:              start,
+		FirstClaimedAt:         start.Add(time.Hour),
+		TTL:                    time.Hour,
+		LastReservation:        reservation,
+		WorkerID:               workerPrefix + "7",
+		State:                  workloads.WorkloadTerminated,
 		Reason:                 "",
-		TerminationRequestedAt: start.Add(requested), TerminatedAt: start.Add(ended),
-		EndedAt: start.Add(ended), Revision: revision,
+		TerminationRequestedAt: start.Add(requested),
+		TerminatedAt:           start.Add(ended),
+		EndedAt:                start.Add(ended),
+		Revision:               revision,
 	}
-	got, err := store.ReadWorkload.Record(ctx, defaultProject, want.ID)
+	got, err := store.Record(ctx, defaultProject, want.ID)
 	must(t, err)
 
 	if got != want {
@@ -178,7 +212,7 @@ func InsertStart(ctx context.Context, database *sql.DB, start, parent, key, comm
 
 func checkStarts(
 	t *testing.T,
-	store records.Store,
+	store *Server,
 	database *sql.DB,
 	key func(string, string) string,
 	other string,
@@ -199,8 +233,8 @@ func checkStarts(
 		{defaultProject, workloadPrefix + "3", first},
 		{other, parent, first},
 	} {
-		_, err := store.ReadWorkload.Start(ctx, ids[0], ids[1], ids[2])
-		wantError(t, err, workload.ErrNotFound)
+		_, err := store.ReadStart(ctx, ids[0], ids[1], ids[2])
+		wantError(t, err, workloads.ErrWorkloadNotFound)
 	}
 
 	const duplicate = "request_key"
@@ -244,16 +278,16 @@ func checkNamespaces(
 	must(t, InsertWorkload(ctx, database, key("workload", other),
 		key("project", defaultProject), "", "{}"))
 
-	insert := func(number string, namespace workload.RequestNamespace) error {
+	insert := func(number string, namespace workloads.RequestNamespace) error {
 		_, err := database.ExecContext(ctx, duplicate, key("workload_start", startPrefix+number),
 			key("workload", other), string(namespace), key("workload", parent))
 
 		return errors.Join(err)
 	}
 
-	checkRefusal(t, insert("n", workload.APIRequests), "request_key")
+	checkRefusal(t, insert("n", workloads.APIRequests), "request_key")
 	checkRefusal(t, insert("n", "launch"), "workload_starts_request_namespace_check")
-	must(t, insert("n", workload.InternalRequests))
+	must(t, insert("n", workloads.InternalRequests))
 
 	var both int
 
@@ -268,43 +302,43 @@ func checkNamespaces(
 	_, err := database.ExecContext(ctx, "UPDATE workload_starts SET state='ended', "+
 		"outcome='stopped', ended_at=created_at WHERE workload_id=$1", key("workload", other))
 	must(t, err)
-	checkRefusal(t, insert("p", workload.InternalRequests), "request_key")
+	checkRefusal(t, insert("p", workloads.InternalRequests), "request_key")
 }
 
-func checkStartRecords(t *testing.T, store records.Store) {
+func checkStartRecords(t *testing.T, store *Server) {
 	t.Helper()
 
 	const parent, first = workloadPrefix + "1", startPrefix + "1"
 
-	_, err := store.ReadWorkload.Start(t.Context(), defaultProject, parent, "broken")
+	_, err := store.ReadStart(t.Context(), defaultProject, parent, "broken")
 	wantError(t, err, typeid.ErrID)
 
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
-	_, err = store.ReadWorkload.Start(ctx, defaultProject, parent, first)
+	_, err = store.ReadStart(ctx, defaultProject, parent, first)
 	wantError(t, err, context.Canceled)
 
 	const revision = 2
 
 	age := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
 
-	var ended workload.Start
+	var ended workloads.Start
 
 	ended.ID, ended.WorkloadID, ended.ProjectID = first, parent, defaultProject
-	ended.RequestNamespace = workload.APIRequests
+	ended.RequestNamespace = workloads.APIRequests
 	ended.RequestKey, ended.RequestDigest, ended.Command = "build", digest, `["true"]`
 	ended.CreatedAt, ended.Age, ended.EndedAt = age.Add(time.Hour), age, age.Add(time.Hour)
 	ended.ActiveDeadline, ended.Exclusive, ended.ExclusiveText = time.Hour, true, new("busy")
-	ended.State, ended.Outcome, ended.Revision = workload.StartEnded, workload.Stopped, revision
+	ended.State, ended.Outcome, ended.Revision = workloads.StartEnded, workloads.OutcomeStopped, revision
 
 	open := ended
-	open.ID, open.RequestKey, open.State = startPrefix+"2", "again", workload.StartWaiting
+	open.ID, open.RequestKey, open.State = startPrefix+"2", "again", workloads.StartWaiting
 	open.Exclusive, open.ExclusiveText, open.ActiveDeadline = false, nil, 0
 	open.EndedAt, open.Outcome, open.Revision = time.Time{}, "", 1
 
-	for _, want := range []workload.Start{ended, open} {
-		got, err := store.ReadWorkload.Start(t.Context(), defaultProject, parent, want.ID)
+	for _, want := range []workloads.Start{ended, open} {
+		got, err := store.ReadStart(t.Context(), defaultProject, parent, want.ID)
 		must(t, err)
 
 		if !reflect.DeepEqual(got, want) {
@@ -314,7 +348,7 @@ func checkStartRecords(t *testing.T, store records.Store) {
 }
 
 func checkOpenStarts(
-	t *testing.T, store records.Store, database *sql.DB, second func() error,
+	t *testing.T, store *Server, database *sql.DB, second func() error,
 ) {
 	t.Helper()
 
@@ -349,9 +383,9 @@ func checkOpenStarts(
 		checkRefusal(t, err, "workload_starts_state")
 	}
 
-	open := []workload.StartState{
-		workload.StartHeld, workload.StartWaiting, workload.StartReserved,
-		workload.StartWithdrawn, workload.StartClaimed,
+	open := []workloads.StartState{
+		workloads.StartHeld, workloads.StartWaiting, workloads.StartReserved,
+		workloads.StartWithdrawn, workloads.StartClaimed,
 	}
 
 	rapid.Check(t, func(run *rapid.T) {
@@ -365,5 +399,5 @@ func checkOpenStarts(
 		}
 	})
 
-	must(t, moveStart(t.Context(), database, workload.StartWaiting, worker))
+	must(t, moveStart(t.Context(), database, workloads.StartWaiting, worker))
 }

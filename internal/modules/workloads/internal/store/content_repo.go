@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package records
+package store
 
 import (
 	"context"
@@ -10,8 +10,7 @@ import (
 	"fmt"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/adapter/outbound/store/dialect"
-	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 )
 
 // Lock order: the start, then its stream, then the content. A transaction that
@@ -31,30 +30,32 @@ const unreferenced = `NOT EXISTS (SELECT 1 FROM workload_starts
 const expired = `((state='writing' AND write_until<=$1)
 	OR (state='available' AND available_at<=$2 AND ` + unreferenced + `))`
 
-// BeginContent records content that's about to be written.
-func (s Store) BeginContent(ctx context.Context, content workload.Content) error {
-	return s.database.Transaction(ctx, func(transaction *sql.Tx) error {
-		return s.insertContent(ctx, transaction, content)
-	})
+// DeploymentID tells the database from every other one.
+func (s *Store) DeploymentID(ctx context.Context) (string, error) {
+	identifier, err := s.deployments.DeploymentID(ctx)
+	if err != nil {
+		return "", fmt.Errorf("read deployment ID: %w", err)
+	}
+
+	return identifier, nil
 }
 
-func (s Store) insertContent(
-	ctx context.Context, transaction *sql.Tx, content workload.Content,
-) error {
+// BeginContent records content that's about to be written.
+func (s *Store) BeginContent(ctx context.Context, content workloads.Content) error {
 	const insert = `INSERT INTO workload_content (id, project_id, object_name, kind, start_id,
 		stream, size, digest, state, created_at, write_until)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'writing', $9, $10)`
 
-	key, keyErr := s.database.ID("workload_content", content.ID)
-	project, projectErr := s.database.ID("project", content.ProjectID)
+	key, keyErr := s.db.ID("workload_content", content.ID)
+	project, projectErr := s.db.ID("project", content.ProjectID)
 
 	var (
 		start, stream any
 		startErr      error
 	)
 
-	if content.Kind == workload.OutputContent {
-		start, startErr = s.database.ID("workload_start", content.StartID)
+	if content.Kind == workloads.OutputContent {
+		start, startErr = s.db.ID("workload_start", content.StartID)
 		stream = string(content.Stream)
 	}
 
@@ -63,9 +64,9 @@ func (s Store) insertContent(
 		return err
 	}
 
-	_, err = transaction.ExecContext(ctx, insert, key, project, content.ObjectName,
+	err = s.exec(ctx, insert, key, project, content.ObjectName,
 		string(content.Kind), start, stream, content.Size, content.Digest,
-		s.database.TimeValue(content.CreatedAt), s.database.TimeValue(content.WriteUntil))
+		s.db.TimeValue(content.CreatedAt), s.db.TimeValue(content.WriteUntil))
 	if err != nil {
 		return fmt.Errorf("record content: %w", err)
 	}
@@ -74,9 +75,9 @@ func (s Store) insertContent(
 }
 
 // CompleteContent makes written content available. A writer that's too late, or
-// whose content the sweep has marked, gets [workload.ErrContentNotAvailable].
-func (s Store) CompleteContent(ctx context.Context, id, nuid string, now time.Time) error {
-	key, err := s.database.ID("workload_content", id)
+// whose content the sweep has marked, gets [workloads.ErrContentNotAvailable].
+func (s *Store) CompleteContent(ctx context.Context, id, nuid string, now time.Time) error {
+	key, err := s.db.ID("workload_content", id)
 	if err != nil {
 		return err
 	}
@@ -84,16 +85,13 @@ func (s Store) CompleteContent(ctx context.Context, id, nuid string, now time.Ti
 	const update = `UPDATE workload_content SET state='available', object_nuid=$1, available_at=$2
 		WHERE id=$3 AND state='writing' AND write_until>$2 RETURNING id`
 
-	return dialect.WriteOne(
-		s.database.DB.QueryRowContext(ctx, update, nuid, s.database.TimeValue(now), key),
-		workload.ErrContentNotAvailable,
-	)
+	return s.writeOne(ctx, workloads.ErrContentNotAvailable, update, nuid, s.db.TimeValue(now), key)
 }
 
 // DiscardContent marks content whose write failed, for the next sweep to delete.
 // It leaves content that did become available alone.
-func (s Store) DiscardContent(ctx context.Context, id string, now time.Time) error {
-	key, err := s.database.ID("workload_content", id)
+func (s *Store) DiscardContent(ctx context.Context, id string, now time.Time) error {
+	key, err := s.db.ID("workload_content", id)
 	if err != nil {
 		return err
 	}
@@ -101,7 +99,7 @@ func (s Store) DiscardContent(ctx context.Context, id string, now time.Time) err
 	const update = `UPDATE workload_content SET state='deleting', deleting_at=$1
 		WHERE id=$2 AND state='writing'`
 
-	_, err = s.database.DB.ExecContext(ctx, update, s.database.TimeValue(now), key)
+	err = s.exec(ctx, update, s.db.TimeValue(now), key)
 	if err != nil {
 		return fmt.Errorf("discard content: %w", err)
 	}
@@ -111,30 +109,28 @@ func (s Store) DiscardContent(ctx context.Context, id string, now time.Time) err
 
 // ReferInput makes available input the one of a start. Content that's being
 // written or deleted can't be referred to, and a start keeps its first input.
-func (s Store) ReferInput(ctx context.Context, projectID, startID, contentID string) error {
-	project, projectErr := s.database.ID("project", projectID)
-	start, startErr := s.database.ID("workload_start", startID)
-	content, contentErr := s.database.ID("workload_content", contentID)
+func (s *Store) ReferInput(ctx context.Context, projectID, startID, contentID string) error {
+	project, projectErr := s.db.ID("project", projectID)
+	start, startErr := s.db.ID("workload_start", startID)
+	content, contentErr := s.db.ID("workload_content", contentID)
 
 	err := errors.Join(projectErr, startErr, contentErr)
 	if err != nil {
 		return err
 	}
 
-	return s.database.Transaction(ctx, func(transaction *sql.Tx) error {
-		lockStart := "SELECT id FROM workload_starts WHERE id=$1 AND project_id=$2" + s.database.ForUpdate()
+	return s.InTx(ctx, func(ctx context.Context) error {
+		lockStart := "SELECT id FROM workload_starts WHERE id=$1 AND project_id=$2" + s.db.ForUpdate()
 
-		err := dialect.WriteOne(transaction.QueryRowContext(ctx, lockStart, start, project),
-			workload.ErrNotFound)
+		err := s.writeOne(ctx, workloads.ErrWorkloadNotFound, lockStart, start, project)
 		if err != nil {
 			return err
 		}
 
 		lock := `SELECT id FROM workload_content WHERE id=$1 AND project_id=$2 AND kind='input'
-			AND state='available'` + s.database.ForUpdate()
+			AND state='available'` + s.db.ForUpdate()
 
-		err = dialect.WriteOne(transaction.QueryRowContext(ctx, lock, content, project),
-			workload.ErrContentNotAvailable)
+		err = s.writeOne(ctx, workloads.ErrContentNotAvailable, lock, content, project)
 		if err != nil {
 			return err
 		}
@@ -142,14 +138,13 @@ func (s Store) ReferInput(ctx context.Context, projectID, startID, contentID str
 		const refer = `UPDATE workload_starts SET input_content_id=$1
 			WHERE id=$2 AND (input_content_id IS NULL OR input_content_id=$1) RETURNING id`
 
-		return dialect.WriteOne(transaction.QueryRowContext(ctx, refer, content, start),
-			workload.ErrContentNotAvailable)
+		return s.writeOne(ctx, workloads.ErrContentNotAvailable, refer, content, start)
 	})
 }
 
 // ExpiredContent returns a page of content that's ready to be marked for
 // deletion, after the ID of the last page. The first page comes after "".
-func (s Store) ExpiredContent(
+func (s *Store) ExpiredContent(
 	ctx context.Context, now, unreferencedBefore time.Time, after string,
 ) ([]string, error) {
 	const query = `SELECT id FROM workload_content WHERE id>$3 AND ` + expired + `
@@ -160,40 +155,35 @@ func (s Store) ExpiredContent(
 		return nil, err
 	}
 
-	rows, err := s.database.DB.QueryContext(ctx, query,
-		s.database.TimeValue(now), s.database.TimeValue(unreferencedBefore), cursor, contentPage)
+	var ids []string
+
+	err = s.each(ctx, func(rows *sql.Rows) error {
+		var key string
+
+		err := rows.Scan(&key)
+		if err != nil {
+			return fmt.Errorf("read expired content: %w", err)
+		}
+
+		identifier, err := s.db.PublicID("workload_content", key)
+		ids = append(ids, identifier)
+
+		return errors.Join(err)
+	}, query, s.db.TimeValue(now), s.db.TimeValue(unreferencedBefore), cursor, contentPage)
 	if err != nil {
 		return nil, fmt.Errorf("list expired content: %w", err)
 	}
 
-	defer func() { _ = rows.Close() }()
-
-	var ids []string
-
-	for rows.Next() {
-		var key, identifier string
-
-		err = rows.Scan(&key)
-		if err == nil {
-			identifier, err = s.database.PublicID("workload_content", key)
-		}
-
-		if err != nil {
-			return nil, fmt.Errorf("read expired content: %w", err)
-		}
-
-		ids = append(ids, identifier)
-	}
-
-	return ids, errors.Join(rows.Err())
+	return ids, nil
 }
 
 // cursor spells the ID after which a page starts.
-func (s Store) cursor(after string) (string, error) {
+func (s *Store) cursor(after string) (string, error) {
 	switch {
 	case after != "":
-		return s.database.ID("workload_content", after)
-	case s.database.Postgres:
+		return s.db.ID("workload_content", after)
+	// Only PostgreSQL locks rows, and it can't compare an ID with "".
+	case s.db.ForUpdate() != "":
 		return "00000000-0000-0000-0000-000000000000", nil
 	default:
 		return "", nil
@@ -202,20 +192,20 @@ func (s Store) cursor(after string) (string, error) {
 
 // MarkContent marks one piece of content for deletion, if it's still expired
 // once the transaction holds its row. Otherwise it changes nothing.
-func (s Store) MarkContent(
+func (s *Store) MarkContent(
 	ctx context.Context, id string, now, unreferencedBefore time.Time,
 ) error {
-	key, err := s.database.ID("workload_content", id)
+	key, err := s.db.ID("workload_content", id)
 	if err != nil {
 		return err
 	}
 
-	return s.database.Transaction(ctx, func(transaction *sql.Tx) error {
+	return s.InTx(ctx, func(ctx context.Context) error {
 		// A reference holds this lock. The update after it then sees the reference.
-		lock := "SELECT id FROM workload_content WHERE id=$1" + s.database.ForUpdate()
+		lock := "SELECT id FROM workload_content WHERE id=$1" + s.db.ForUpdate()
 
-		err := dialect.WriteOne(transaction.QueryRowContext(ctx, lock, key), workload.ErrNotFound)
-		if errors.Is(err, workload.ErrNotFound) {
+		err := s.writeOne(ctx, workloads.ErrWorkloadNotFound, lock, key)
+		if errors.Is(err, workloads.ErrWorkloadNotFound) {
 			return nil
 		}
 
@@ -226,8 +216,8 @@ func (s Store) MarkContent(
 		const mark = `UPDATE workload_content SET state='deleting', deleting_at=$1
 			WHERE id=$3 AND ` + expired
 
-		_, err = transaction.ExecContext(ctx, mark,
-			s.database.TimeValue(now), s.database.TimeValue(unreferencedBefore), key)
+		err = s.exec(ctx, mark,
+			s.db.TimeValue(now), s.db.TimeValue(unreferencedBefore), key)
 		if err != nil {
 			return fmt.Errorf("mark content: %w", err)
 		}
@@ -238,7 +228,7 @@ func (s Store) MarkContent(
 
 // DeletingContent returns a page of the content that's marked for deletion, with
 // its ID and object.
-func (s Store) DeletingContent(ctx context.Context, after string) ([]workload.Content, error) {
+func (s *Store) DeletingContent(ctx context.Context, after string) ([]workloads.Content, error) {
 	const query = `SELECT id, object_name, object_nuid FROM workload_content
 		WHERE state='deleting' AND id>$1 ORDER BY id LIMIT $2`
 
@@ -247,49 +237,44 @@ func (s Store) DeletingContent(ctx context.Context, after string) ([]workload.Co
 		return nil, err
 	}
 
-	rows, err := s.database.DB.QueryContext(ctx, query, cursor, contentPage)
-	if err != nil {
-		return nil, fmt.Errorf("list deleting content: %w", err)
-	}
+	var page []workloads.Content
 
-	defer func() { _ = rows.Close() }()
-
-	var page []workload.Content
-
-	for rows.Next() {
+	err = s.each(ctx, func(rows *sql.Rows) error {
 		var (
-			content workload.Content
+			content workloads.Content
 			key     string
 			nuid    sql.NullString
 		)
 
-		err = rows.Scan(&key, &content.ObjectName, &nuid)
-		if err == nil {
-			content.ID, err = s.database.PublicID("workload_content", key)
-		}
-
+		err := rows.Scan(&key, &content.ObjectName, &nuid)
 		if err != nil {
-			return nil, fmt.Errorf("read deleting content: %w", err)
+			return fmt.Errorf("read deleting content: %w", err)
 		}
 
+		content.ID, err = s.db.PublicID("workload_content", key)
 		content.ObjectNUID = nuid.String
 		page = append(page, content)
+
+		return errors.Join(err)
+	}, query, cursor, contentPage)
+	if err != nil {
+		return nil, fmt.Errorf("list deleting content: %w", err)
 	}
 
-	return page, errors.Join(rows.Err())
+	return page, nil
 }
 
 // RemoveContent deletes the record of content whose object is gone. A record
 // that a row refers to stays, because the database refuses its deletion.
-func (s Store) RemoveContent(ctx context.Context, id string) error {
-	key, err := s.database.ID("workload_content", id)
+func (s *Store) RemoveContent(ctx context.Context, id string) error {
+	key, err := s.db.ID("workload_content", id)
 	if err != nil {
 		return err
 	}
 
 	const remove = "DELETE FROM workload_content WHERE id=$1 AND state='deleting'"
 
-	_, err = s.database.DB.ExecContext(ctx, remove, key)
+	err = s.exec(ctx, remove, key)
 	if err != nil {
 		return fmt.Errorf("delete content record: %w", err)
 	}
@@ -298,13 +283,13 @@ func (s Store) RemoveContent(ctx context.Context, id string) error {
 }
 
 // HasContent says whether a record names this object, by its name or its NUID.
-func (s Store) HasContent(ctx context.Context, objectName, nuid string) (bool, error) {
+func (s *Store) HasContent(ctx context.Context, objectName, nuid string) (bool, error) {
 	const query = `SELECT EXISTS (SELECT 1 FROM workload_content
 		WHERE object_name=$1 OR object_nuid=$2)`
 
 	var found bool
 
-	err := s.database.DB.QueryRowContext(ctx, query, objectName, nuid).Scan(&found)
+	err := s.scan(ctx, []any{&found}, query, objectName, nuid)
 	if err != nil {
 		return false, fmt.Errorf("look for content: %w", err)
 	}

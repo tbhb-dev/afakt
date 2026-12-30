@@ -10,13 +10,14 @@ import (
 	"testing"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
 )
 
-func (member *testWorker) wants(start string) workload.InputRequest {
+func (member *testWorker) wants(start string) workloads.InputRequest {
 	claim := member.claim(start)
 
-	return workload.InputRequest{
+	return workloads.InputRequest{
 		StartID: start, WorkerID: claim.WorkerID, Run: claim.Run, Reservation: claim.Reservation,
 	}
 }
@@ -37,7 +38,7 @@ func (l reservations) withInput(
 
 // refusedInput expects no byte of the input.
 func (l reservations) refusedInput(
-	ctx context.Context, t *testing.T, request workload.InputRequest, want error,
+	ctx context.Context, t *testing.T, request workloads.InputRequest, want error,
 ) {
 	t.Helper()
 
@@ -54,18 +55,18 @@ func checkClaimedInput(t *testing.T, fixture reservations) {
 	ctx := t.Context()
 	mine, other := fixture.worker(t), fixture.worker(t)
 
-	for _, data := range []string{strings.Repeat("i", workload.MaxInputSize), ""} {
+	for _, data := range []string{strings.Repeat("i", domain.MaxInputSize), ""} {
 		start := fixture.withInput(ctx, t, mine, data)
 		request := mine.wants(start)
 
 		// Before the claim.
-		fixture.refusedInput(ctx, t, request, workload.ErrInputRefused)
+		fixture.refusedInput(ctx, t, request, workloads.ErrInputRefused)
 		claimWith(t, fixture.records, mine.claim(start))
 
 		got, err := fixture.service.ReadInput(ctx, request)
 		must(t, err)
 
-		if string(got.Data) != data || got.Digest != workload.Digest([]byte(data)) {
+		if string(got.Data) != data || got.Digest != domain.Digest([]byte(data)) {
 			t.Errorf("got %d bytes of %d", len(got.Data), len(data))
 		}
 
@@ -73,15 +74,15 @@ func checkClaimedInput(t *testing.T, fixture reservations) {
 		older.Run++
 		number.Reservation++
 
-		for _, refused := range []workload.InputRequest{older, number, other.wants(start)} {
-			fixture.refusedInput(ctx, t, refused, workload.ErrInputRefused)
+		for _, refused := range []workloads.InputRequest{older, number, other.wants(start)} {
+			fixture.refusedInput(ctx, t, refused, workloads.ErrInputRefused)
 		}
 
 		_, err = fixture.stop(ctx, start, time.Second)
 		must(t, err)
-		fixture.refusedInput(ctx, t, request, workload.ErrInputRefused)
+		fixture.refusedInput(ctx, t, request, workloads.ErrInputRefused)
 		must(t, fixture.end(ctx, mine.claim(start), exited(0)))
-		fixture.refusedInput(ctx, t, request, workload.ErrInputRefused)
+		fixture.refusedInput(ctx, t, request, workloads.ErrInputRefused)
 	}
 
 	checkMissingInput(t, fixture, mine)
@@ -94,26 +95,25 @@ func checkMissingInput(t *testing.T, fixture reservations, mine *testWorker) {
 	ctx := t.Context()
 	start := fixture.reserved(ctx, t, mine)
 	claimWith(t, fixture.records, mine.claim(start))
-	fixture.refusedInput(ctx, t, mine.wants(start), workload.ErrNoInput)
-	fixture.refusedInput(ctx, t, mine.wants(startPrefix+"z"), workload.ErrNotFound)
+	fixture.refusedInput(ctx, t, mine.wants(start), workloads.ErrNoInput)
+	fixture.refusedInput(ctx, t, mine.wants(startPrefix+"z"), workloads.ErrWorkloadNotFound)
 
 	start = fixture.withInput(ctx, t, mine, "input")
 	claimWith(t, fixture.records, mine.claim(start))
 
 	_, err := fixture.database.ExecContext(ctx, `UPDATE workload_content SET digest=$2 WHERE id=
 		(SELECT input_content_id FROM workload_starts WHERE id=$1)`,
-		fixture.key("workload_start", start), workload.Digest(nil))
+		fixture.key("workload_start", start), domain.Digest(nil))
 	must(t, err)
-	fixture.refusedInput(ctx, t, mine.wants(start), workload.ErrContentDamaged)
+	fixture.refusedInput(ctx, t, mine.wants(start), workloads.ErrContentDamaged)
 
 	for _, remove := range []bool{false, true} {
 		// An object store of its own, so that only this input gets damaged.
-		fixture.objects = newObjects()
-		fixture.service.Connect(fixture.objects)
+		fixture.connect()
 
 		start = fixture.withInput(ctx, t, mine, "other")
 		claimWith(t, fixture.records, mine.claim(start))
 		fixture.objects.damage(remove)
-		fixture.refusedInput(ctx, t, mine.wants(start), workload.ErrContentDamaged)
+		fixture.refusedInput(ctx, t, mine.wants(start), workloads.ErrContentDamaged)
 	}
 }

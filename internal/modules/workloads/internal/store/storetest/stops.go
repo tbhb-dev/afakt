@@ -11,13 +11,12 @@ import (
 	"testing"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/domain/worker"
-	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 )
 
 // stop asks a start to stop.
 func (l *lifecycle) stop(ctx context.Context, start string, grace time.Duration) (
-	worker.Notice, error,
+	workloads.Notice, error,
 ) {
 	notice, err := l.records.StopStart(ctx, defaultProject, l.parents[start], start, grace)
 
@@ -25,7 +24,7 @@ func (l *lifecycle) stop(ctx context.Context, start string, grace time.Duration)
 }
 
 // tells says whether a notice has something new for a worker.
-func tells(notice worker.Notice) bool { return notice.Number != 0 || notice.WorkerID != "" }
+func tells(notice workloads.Notice) bool { return notice.Number != 0 || notice.WorkerID != "" }
 
 // A stop marks a start for good. It ends one without a claim at once, and never
 // changes an outcome.
@@ -44,8 +43,8 @@ func checkUnclaimedStops(t *testing.T, fixture *lifecycle) {
 	ctx := t.Context()
 	mine := fixture.worker(t)
 
-	for _, state := range []workload.StartState{
-		workload.StartHeld, workload.StartWaiting, workload.StartReserved, workload.StartWithdrawn,
+	for _, state := range []workloads.StartState{
+		workloads.StartHeld, workloads.StartWaiting, workloads.StartReserved, workloads.StartWithdrawn,
 	} {
 		start := fixture.start(ctx, t)
 		fixture.move(ctx, t, start, state, mine)
@@ -66,34 +65,34 @@ func checkUnclaimedStops(t *testing.T, fixture *lifecycle) {
 
 	_, err := fixture.records.StopStart(ctx, defaultProject, workloadPrefix+"z",
 		fixture.start(ctx, t), time.Second)
-	wantError(t, err, workload.ErrNotFound)
+	wantError(t, err, workloads.ErrWorkloadNotFound)
 }
 
 // checkStopped expects a start that a stop has ended before any claim.
-func checkStopped(t *testing.T, state workload.StartState, got workload.Start) {
+func checkStopped(t *testing.T, state workloads.StartState, got workloads.Start) {
 	t.Helper()
 
-	if got.State != workload.StartEnded || got.Outcome != workload.Stopped ||
+	if got.State != workloads.StartEnded || got.Outcome != workloads.OutcomeStopped ||
 		got.StopReason != "user-request" || got.StopRequestedAt.IsZero() || got.EndedAt.IsZero() {
 		t.Errorf("a stop of a %s start: %+v", state, got)
 	}
 
-	if got.OutputMissing || got.Stdout.State() != workload.StreamEmpty ||
-		got.Stderr.State() != workload.StreamEmpty {
+	if got.OutputMissing || got.Stdout.State() != workloads.StreamEmpty ||
+		got.Stderr.State() != workloads.StreamEmpty {
 		t.Errorf("a stopped %s start has the streams %+v and %+v", state, got.Stdout, got.Stderr)
 	}
 }
 
 // move puts a start of a worker into a state before a claim.
 func (l *lifecycle) move(ctx context.Context, t *testing.T, start string,
-	state workload.StartState, member *testWorker,
+	state workloads.StartState, member *testWorker,
 ) {
 	t.Helper()
 
 	set := "state=$2"
 	args := []any{l.key("workload_start", start), string(state)}
 
-	if state == workload.StartReserved || state == workload.StartWithdrawn {
+	if state == workloads.StartReserved || state == workloads.StartWithdrawn {
 		set += ", worker_id=$3, reservation_no=2, reserved_at=created_at"
 
 		args = append(args, member.key)
@@ -124,7 +123,7 @@ func checkClaimedStops(t *testing.T, fixture *lifecycle) {
 	}
 
 	got := fixture.read(ctx, t, first)
-	if got.State != workload.StartClaimed || got.Outcome != "" || got.StopRequestedAt.IsZero() {
+	if got.State != workloads.StartClaimed || got.Outcome != "" || got.StopRequestedAt.IsZero() {
 		t.Errorf("a stopped claimed start: %+v", got)
 	}
 
@@ -204,7 +203,7 @@ func checkStopBesideEnd(t *testing.T, fixture *lifecycle) {
 		must(t, errors.Join(ended, stopping))
 
 		got := fixture.read(ctx, t, start)
-		if got.State != workload.StartEnded || got.Outcome != workload.Succeeded {
+		if got.State != workloads.StartEnded || got.Outcome != workloads.OutcomeSucceeded {
 			t.Fatalf("got %s, %s", got.State, got.Outcome)
 		}
 	}
@@ -224,7 +223,7 @@ func checkStopBesideStop(t *testing.T, fixture *lifecycle) {
 
 		var (
 			both    sync.WaitGroup
-			notices [2]worker.Notice
+			notices [2]workloads.Notice
 			errs    [2]error
 		)
 

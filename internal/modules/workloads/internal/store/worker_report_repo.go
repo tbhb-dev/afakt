@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package records
+package store
 
 import (
 	"context"
@@ -10,137 +10,169 @@ import (
 	"fmt"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/adapter/outbound/store/dialect"
-	"go.tbhb.dev/afakt/internal/domain/worker"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
+	"go.tbhb.dev/afakt/internal/platform/database"
 )
 
-// SaveWorkerReport keeps the newest report of a live worker, including its name,
-// and what it says about the worker's starts. It fails with worker.ErrRemoved for a
-// removed worker.
-func (s Store) SaveWorkerReport(ctx context.Context, report worker.Report) error {
-	key, err := s.database.ID("worker", report.ID)
-	if err != nil {
-		return err
+// The columns that a report writes, and the values that follow a worker's ID and
+// name in their order.
+const (
+	reportFields = `os,architecture,hypervisor,version,capacity_cpus,capacity_memory_bytes,
+		capacity_workloads,allocatable_cpus,allocatable_memory_bytes,allocatable_workloads,
+		overhead_memory_bytes,worker_not_ready_reason,report_run,report_sequence,reported_at,
+		updated_at`
+	reportValues = "$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$17"
+)
+
+// LockOrRegisterWorker locks the row of the report's worker. Without one, it
+// writes one from the report, and registered is true. It fails with
+// [workloads.ErrNameInUse].
+func (s *Store) LockOrRegisterWorker(
+	ctx context.Context, report workloads.Report,
+) (domain.WorkerRow, bool, error) {
+	row, err := s.LockWorker(ctx, report.ID)
+	if !errors.Is(err, workloads.ErrWorkerNotFound) {
+		return row, false, err
 	}
 
-	transaction, err := s.database.DB.BeginTx(ctx, nil)
+	args, err := s.reportArgs(report)
 	if err != nil {
-		return fmt.Errorf("begin worker report: %w", err)
-	}
-	defer func() { _ = transaction.Rollback() }()
-
-	err = s.writeReport(ctx, transaction, key, report)
-	if err != nil {
-		if s.workerConflict(err) == "workers_name_key" {
-			return worker.ErrNameInUse
-		}
-
-		return err
+		return row, false, err
 	}
 
-	return errors.Join(transaction.Commit())
+	// Without a target, it also takes a repeated name, and a second server that
+	// registers the same worker makes this one wait, and then write nothing.
+	const insert = "INSERT INTO workers (id,name,revision,is_unschedulable,user_labels," +
+		reportFields + ") VALUES ($1,$2,1,false,'{}'," + reportValues +
+		") ON CONFLICT DO NOTHING RETURNING id"
+
+	registered := true
+
+	err = s.writeOne(ctx, sql.ErrNoRows, insert, args...)
+	if errors.Is(err, sql.ErrNoRows) {
+		registered = false
+	} else if err != nil {
+		return row, false, fmt.Errorf("register the worker: %w", err)
+	}
+
+	row, err = s.LockWorker(ctx, report.ID)
+	// Another worker has the name.
+	if errors.Is(err, workloads.ErrWorkerNotFound) {
+		return row, false, workloads.ErrNameInUse
+	}
+
+	return row, registered, err
 }
 
-func (s Store) writeReport(
-	ctx context.Context, transaction *sql.Tx, key string, report worker.Report,
-) error {
-	const fields = `os,architecture,hypervisor,version,capacity_cpus,capacity_memory_bytes,
-		capacity_workloads,allocatable_cpus,allocatable_memory_bytes,allocatable_workloads,
-		overhead_memory_bytes,worker_not_ready_reason,report_run,report_sequence,reported_at,updated_at`
+// SaveWorker writes a newer report on a locked worker. It fails with
+// [workloads.ErrNameInUse].
+func (s *Store) SaveWorker(ctx context.Context, report workloads.Report) error {
+	args, err := s.reportArgs(report)
+	if err != nil {
+		return err
+	}
 
-	const values = "$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$17"
+	const refresh = "UPDATE workers SET (name," + reportFields + ") = ($2," + reportValues +
+		") WHERE id=$1 RETURNING id"
 
-	const insert = `INSERT INTO workers (id,name,revision,is_unschedulable,user_labels,` + fields + `)
-		VALUES ($1,$2,1,false,'{}',` + values + `) RETURNING id`
+	err = s.writeOne(ctx, workloads.ErrWorkerNotFound, refresh, args...)
+	if _, repeated := s.db.UniqueViolation(err); repeated {
+		return workloads.ErrNameInUse
+	}
 
-	const refresh = `UPDATE workers SET (name,` + fields + `) = ($2,` + values + `)
-		WHERE id=$1 RETURNING id`
+	return err
+}
 
-	last, err := s.lockWorker(ctx, transaction, key)
+func (s *Store) reportArgs(report workloads.Report) ([]any, error) {
+	key, err := s.db.ID("worker", report.ID)
+	if err != nil {
+		return nil, err
+	}
 
 	all, free := report.Capacity, report.Allocatable
-	args := []any{
+
+	return []any{
 		key, report.Name, report.OS, report.Architecture, report.Hypervisor, report.Version,
 		all.CPUs, all.MemoryBytes, all.Workloads, free.CPUs, free.MemoryBytes, free.Workloads,
 		report.OverheadMemoryBytes, report.NotReadyReason, report.Run, report.Sequence,
-		s.database.TimeValue(time.Now()),
+		s.db.TimeValue(time.Now()),
+	}, nil
+}
+
+// LockWorker locks a worker's row, also one of a removed worker. It fails with
+// [workloads.ErrWorkerNotFound] without a row.
+func (s *Store) LockWorker(ctx context.Context, workerID string) (domain.WorkerRow, error) {
+	return s.workerRow(ctx, workerID, s.db.ForUpdate())
+}
+
+// ReadWorkerRow reads a worker without a lock. A worker without a row reads as
+// removed.
+func (s *Store) ReadWorkerRow(ctx context.Context, workerID string) (domain.WorkerRow, error) {
+	row, err := s.workerRow(ctx, workerID, "")
+	if errors.Is(err, workloads.ErrWorkerNotFound) {
+		return noWorker(workerID), nil
 	}
 
+	return row, err
+}
+
+func noWorker(workerID string) domain.WorkerRow {
+	return domain.WorkerRow{
+		ID: workerID, Name: "", Run: 0, Sequence: 0, Control: 0, Removed: true,
+		ReportedAt: time.Time{},
+	}
+}
+
+func (s *Store) workerRow(
+	ctx context.Context, workerID, lock string,
+) (domain.WorkerRow, error) {
+	var none domain.WorkerRow
+
+	key, err := s.db.ID("worker", workerID)
+	if err != nil {
+		return none, err
+	}
+
+	var row workerRowScan
+
+	err = s.scan(ctx, row.targets(),
+		"SELECT "+workerRowColumns+" FROM workers k WHERE k.id=$1"+lock, key)
 	if errors.Is(err, sql.ErrNoRows) {
-		// A failed insert aborts a PostgreSQL transaction. Keep a savepoint
-		// so a second read can lock the row a concurrent insert committed.
-		inserted, insertErr := s.registerWorker(ctx, transaction, insert, args)
-		if inserted || insertErr != nil {
-			return insertErr
-		}
-
-		last, err = s.lockWorker(ctx, transaction, key)
+		return none, workloads.ErrWorkerNotFound
 	}
 
 	if err != nil {
-		return err
+		return none, fmt.Errorf("read worker: %w", err)
 	}
 
-	// Before anything else, so that no report brings a removed worker back.
-	if last.removed {
-		return worker.ErrRemoved
-	}
-
-	if !worker.Newer(int64(report.Run), int64(report.Sequence), last.run, last.sequence) {
-		return nil
-	}
-
-	err = dialect.WriteOne(transaction.QueryRowContext(ctx, refresh, args...), sql.ErrNoRows)
-	if err != nil {
-		return err
-	}
-
-	return s.applyReport(ctx, transaction, key, report)
+	return row.row(workerID), nil
 }
 
-type lastReport struct {
-	removed       bool
-	run, sequence int64
+// workerRowColumns are what a change of a start reads of its worker.
+const workerRowColumns = `k.name, k.report_run, k.report_sequence, k.control_no, k.removed_at,
+	k.reported_at`
+
+// workerRowScan reads workerRowColumns. All of it is NULL where a join found no
+// worker.
+type workerRowScan struct {
+	name                   sql.NullString
+	run, sequence, control sql.NullInt64
+	removed, reported      database.Time
 }
 
-func (s Store) lockWorker(
-	ctx context.Context, transaction *sql.Tx, key string,
-) (lastReport, error) {
-	query := "SELECT removed_at IS NOT NULL,report_run,report_sequence FROM workers WHERE id=$1"
-	if s.database.Postgres {
-		query += " FOR UPDATE"
-	}
-
-	var last lastReport
-
-	err := transaction.QueryRowContext(ctx, query, key).
-		Scan(&last.removed, &last.run, &last.sequence)
-	if err != nil {
-		return last, fmt.Errorf("read worker: %w", err)
-	}
-
-	return last, nil
+func (r *workerRowScan) targets() []any {
+	return []any{&r.name, &r.run, &r.sequence, &r.control, &r.removed, &r.reported}
 }
 
-func (s Store) registerWorker(
-	ctx context.Context, transaction *sql.Tx, insert string, args []any,
-) (bool, error) {
-	if s.database.Postgres {
-		_, err := transaction.ExecContext(ctx, "SAVEPOINT registration")
-		if err != nil {
-			return false, fmt.Errorf("prepare registration: %w", err)
-		}
+// row returns the worker with this ID. A worker without a row reads as removed.
+func (r *workerRowScan) row(workerID string) domain.WorkerRow {
+	if !r.name.Valid {
+		return noWorker(workerID)
 	}
 
-	err := dialect.WriteOne(transaction.QueryRowContext(ctx, insert, args...), sql.ErrNoRows)
-	if s.workerConflict(err) != "workers_pkey" {
-		return err == nil, err
+	return domain.WorkerRow{
+		ID: workerID, Name: r.name.String, Run: r.run.Int64, Sequence: r.sequence.Int64,
+		Control: r.control.Int64, Removed: !r.removed.IsZero(), ReportedAt: r.reported.Time,
 	}
-
-	_, err = transaction.ExecContext(ctx, "ROLLBACK TO registration")
-	if err != nil {
-		return false, fmt.Errorf("recover registration: %w", err)
-	}
-
-	return false, nil
 }

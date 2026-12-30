@@ -1,31 +1,40 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package records
+package store
 
 import (
 	"database/sql"
+	"time"
 
-	"go.tbhb.dev/afakt/internal/adapter/outbound/store/dialect"
-	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
+	"go.tbhb.dev/afakt/internal/platform/database"
 )
 
 // startStatusColumns are what became of a start, in the order of targets.
-const startStatusColumns = `worker_id, reservation_no, reserved_at, claimed_at, started_at,
-	finished_at, ended_at, stop_requested_at, stop_reason, outcome, reason, exit_code,
-	refusals, retry_after, refusal_reason, refusal_message, refusal_worker_name,
-	(SELECT reported_at FROM workers WHERE workers.id=workload_starts.worker_id)`
+const startStatusColumns = `s.worker_id, s.reservation_no, s.reserved_at, s.claimed_at,
+	s.started_at, s.finished_at, s.ended_at, s.stop_requested_at, s.stop_reason, s.outcome,
+	s.reason, s.exit_code, s.refusals, s.retry_after, s.refusal_reason, s.refusal_message,
+	s.refusal_worker_name,
+	(SELECT reported_at FROM workers WHERE workers.id=s.worker_id),
+	s.claim_run, s.claim_control_no, s.deadline_at, s.stop_control_no, s.termination_grace,
+	s.had_creation_marker, s.listed_no, s.progress, s.progressed_at`
 
 // startStatus reads the columns that can be NULL until something happens to a start.
 type startStatus struct {
 	worker, stopReason, outcome, reason sql.NullString
 	reservation                         sql.NullInt64
 	exitCode                            sql.Null[int]
-	reserved, claimed, started          dialect.Time
-	finished, ended, stopRequested      dialect.Time
+	reserved, claimed, started          database.Time
+	finished, ended, stopRequested      database.Time
 	refusals                            int
-	retryAfter, reported                dialect.Time
+	retryAfter, reported                database.Time
 	refusal, message, refusedBy         sql.NullString
+	claimRun, claimControl, stopControl sql.NullInt64
+	deadline, progressed                database.Time
+	grace, listed, progress             sql.NullInt64
+	marker                              sql.NullBool
 }
 
 func (s *startStatus) targets() []any {
@@ -33,37 +42,42 @@ func (s *startStatus) targets() []any {
 		&s.worker, &s.reservation, &s.reserved, &s.claimed, &s.started,
 		&s.finished, &s.ended, &s.stopRequested, &s.stopReason, &s.outcome, &s.reason, &s.exitCode,
 		&s.refusals, &s.retryAfter, &s.refusal, &s.message, &s.refusedBy, &s.reported,
+		&s.claimRun, &s.claimControl, &s.deadline, &s.stopControl, &s.grace,
+		&s.marker, &s.listed, &s.progress, &s.progressed,
 	}
 }
 
-// apply puts the values into the domain's record. publicID turns the worker's key
-// into its ID.
-func (s *startStatus) apply(
-	start *workload.Start, publicID func(prefix, identifier string) (string, error),
-) error {
-	// The database allows only positive reservation numbers.
-	start.Reservation = uint64(max(s.reservation.Int64, 0))
+// apply puts the values into the domain's record, apart from the worker's ID.
+func (s *startStatus) apply(start *domain.StartRecord) {
+	start.Reservation = s.reservation.Int64
 	start.ReservedAt, start.ClaimedAt = s.reserved.Time, s.claimed.Time
 	start.StartedAt, start.FinishedAt, start.EndedAt = s.started.Time, s.finished.Time, s.ended.Time
 	start.StopRequestedAt, start.StopReason = s.stopRequested.Time, s.stopReason.String
-	start.Outcome, start.Reason = workload.Outcome(s.outcome.String), s.reason.String
+	start.Outcome, start.Reason = workloads.Outcome(s.outcome.String), s.reason.String
 
 	start.Refusals, start.RetryAfter = s.refusals, s.retryAfter.Time
 	start.RefusalReason, start.RefusalMessage = s.refusal.String, s.message.String
 	start.RefusedBy = s.refusedBy.String
 	start.WorkerReportedAt = s.reported.Time
 
+	start.ClaimRun, start.ClaimControl = s.claimRun.Int64, s.claimControl.Int64
+	start.Deadline, start.StopControl = s.deadline.Time, s.stopControl.Int64
+	start.ListedReservation, start.ProgressedAt = s.listed.Int64, s.progressed.Time
+
 	if s.exitCode.Valid {
 		start.ExitCode = &s.exitCode.V
 	}
 
-	if !s.worker.Valid {
-		return nil
+	if s.grace.Valid {
+		grace := time.Duration(s.grace.Int64)
+		start.Grace = &grace
 	}
 
-	var err error
+	if s.marker.Valid {
+		start.CreationMarker = &s.marker.Bool
+	}
 
-	start.WorkerID, err = publicID("worker", s.worker.String)
-
-	return err
+	if s.progress.Valid {
+		start.Progress = &s.progress.Int64
+	}
 }

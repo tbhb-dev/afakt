@@ -9,13 +9,12 @@ import (
 	"testing"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/adapter/outbound/store/records"
-	"go.tbhb.dev/afakt/internal/domain/worker"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 )
 
 // WorkerRemoval checks both orders of a report beside a removal, over two independent
 // connections. It leaves the table empty.
-func WorkerRemoval(t *testing.T, first, second records.Store, database *sql.DB) {
+func WorkerRemoval(t *testing.T, first, second *Server, database *sql.DB) {
 	t.Helper()
 
 	ctx := t.Context()
@@ -27,20 +26,20 @@ func WorkerRemoval(t *testing.T, first, second records.Store, database *sql.DB) 
 	// Only this ID at this revision goes away, and only once.
 	const later = 2
 
-	wantError(t, removeWorker(t, second, report.ID, later), worker.ErrStale)
-	wantError(t, removeWorker(t, second, workerPrefix+"2", 1), worker.ErrStale)
+	wantError(t, removeWorker(t, second, report.ID, later), workloads.ErrStale)
+	wantError(t, removeWorker(t, second, workerPrefix+"2", 1), workloads.ErrWorkerNotFound)
 	must(t, removeWorker(t, second, report.ID, 1))
-	wantError(t, removeWorker(t, second, report.ID, 1), worker.ErrStale)
+	wantError(t, removeWorker(t, second, report.ID, 1), workloads.ErrWorkerNotFound)
 
 	// The name is free at once, and no report of the removed ID takes it back.
 	other := sample(workerPrefix+"2", "studio")
 	must(t, first.SaveWorkerReport(ctx, other))
 
 	report.Sequence++
-	wantError(t, first.SaveWorkerReport(ctx, report), worker.ErrRemoved)
+	wantError(t, first.SaveWorkerReport(ctx, report), workloads.ErrRemoved)
 
 	report.Name = "attic"
-	wantError(t, first.SaveWorkerReport(ctx, report), worker.ErrRemoved)
+	wantError(t, first.SaveWorkerReport(ctx, report), workloads.ErrRemoved)
 
 	execute(t, database, "DELETE FROM workers")
 	beside(t, first, second, database)
@@ -48,7 +47,7 @@ func WorkerRemoval(t *testing.T, first, second records.Store, database *sql.DB) 
 }
 
 // removeWorker removes a worker without force.
-func removeWorker(t *testing.T, store records.Store, id string, revision uint64) error {
+func removeWorker(t *testing.T, store *Server, id string, revision uint64) error {
 	t.Helper()
 
 	_, err := store.RemoveWorker(t.Context(), id, revision, false)
@@ -58,7 +57,7 @@ func removeWorker(t *testing.T, store records.Store, id string, revision uint64)
 
 // beside runs a removal and a report at once, many times. Whichever comes first, the
 // worker stays removed.
-func beside(t *testing.T, first, second records.Store, database *sql.DB) {
+func beside(t *testing.T, first, second *Server, database *sql.DB) {
 	t.Helper()
 
 	const rounds = 20
@@ -79,18 +78,18 @@ func beside(t *testing.T, first, second records.Store, database *sql.DB) {
 		must(t, removeWorker(t, second, report.ID, 1))
 
 		err := <-done
-		if err != nil && !errors.Is(err, worker.ErrRemoved) {
+		if err != nil && !errors.Is(err, workloads.ErrRemoved) {
 			t.Fatal(err)
 		}
 
 		_, err = second.ReadWorker(ctx, report.ID)
-		wantError(t, err, worker.ErrNotFound)
+		wantError(t, err, workloads.ErrWorkerNotFound)
 	}
 }
 
 // WorkerRemovalOrders holds the row in a transaction of its own, so that each order of a
 // report and a removal happens: the second one starts while the first is still open.
-func WorkerRemovalOrders(t *testing.T, first records.Store, database *sql.DB) {
+func WorkerRemovalOrders(t *testing.T, first *Server, database *sql.DB) {
 	t.Helper()
 
 	const (
@@ -134,12 +133,12 @@ func WorkerRemovalOrders(t *testing.T, first records.Store, database *sql.DB) {
 	// The removal is first: the report that waited for it learns of it.
 	wantError(t, during(remove, func() error {
 		return first.SaveWorkerReport(ctx, later)
-	}), worker.ErrRemoved)
+	}), workloads.ErrRemoved)
 
 	// The report is first: the removal that waited for it still removes the worker.
 	must(t, during(touch, func() error { return removeWorker(t, first, report.ID, 1) }))
 
 	_, err := first.ReadWorker(ctx, report.ID)
-	wantError(t, err, worker.ErrNotFound)
+	wantError(t, err, workloads.ErrWorkerNotFound)
 	execute(t, database, "DELETE FROM workers")
 }

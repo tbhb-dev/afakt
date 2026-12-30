@@ -1,75 +1,42 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package records
+package store
 
 import (
 	"context"
 	"database/sql"
 	"errors"
-	"fmt"
-	"time"
 
-	"go.tbhb.dev/afakt/internal/adapter/outbound/store/dialect"
-	"go.tbhb.dev/afakt/internal/domain/worker"
-	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
 )
 
-// absentStart is a claimed start that a report leaves out.
-type absentStart struct{ key, parent string }
+// LockOpenStart locks the start of a locked workload that hasn't ended. It's
+// false without one.
+func (s *Store) LockOpenStart(
+	ctx context.Context, workloadID string,
+) (domain.StartRecord, bool, error) {
+	var none domain.StartRecord
 
-// lose ends a start that its worker no longer has. An outcome that's already
-// known stays, and nobody learns whether the command ran. What a stream still
-// waited for is missing. No file is deleted.
-// The reason, if there is one, counts only with a new outcome.
-func (s Store) lose(
-	ctx context.Context, transaction *sql.Tx, start absentStart, reason string,
-) error {
-	err := s.lockWorkload(ctx, transaction, start.parent)
+	parent, err := s.db.ID("workload", workloadID)
 	if err != nil {
-		return err
+		return none, false, err
 	}
 
-	locked, _, _, err := s.lockStart(ctx, transaction, start.key)
-	if err != nil || locked.state != workload.StartClaimed {
-		return err
+	var key string
+
+	err = s.scan(ctx, []any{&key}, `SELECT id FROM workload_starts
+		WHERE workload_id=$1 AND state<>'ended'`+s.db.ForUpdate(), parent)
+	if errors.Is(err, sql.ErrNoRows) {
+		return none, false, nil
 	}
 
-	for _, stream := range []workload.Stream{workload.Stdout, workload.Stderr} {
-		err = s.breakStream(ctx, transaction, start.key, stream)
-		if err != nil {
-			return err
-		}
-	}
-
-	_, err = transaction.ExecContext(ctx, `UPDATE workload_starts SET state='ended',
-		outcome=coalesce(outcome, $2), reason=CASE WHEN outcome IS NULL THEN $4 ELSE reason END,
-		ended_at=$3, revision=revision+1 WHERE id=$1`,
-		start.key, worker.Lost, s.database.TimeValue(time.Now()), dialect.Optional(reason))
 	if err != nil {
-		return fmt.Errorf("end the lost start: %w", err)
+		return none, false, err
 	}
 
-	return nil
-}
+	start, err := s.readStart(ctx, "", nil, "WHERE s.id=$1", key)
 
-// breakStream seals a stream that's still open, as one that misses something.
-func (s Store) breakStream(
-	ctx context.Context, transaction *sql.Tx, start string, stream workload.Stream,
-) error {
-	result, err := transaction.ExecContext(ctx, `INSERT INTO workload_outputs
-		(start_id, stream, complete_size, is_missing, sealed_at) VALUES ($1, $2, 0, true, $3)
-		ON CONFLICT (start_id, stream) DO UPDATE SET is_missing=true,
-		sealed_at=excluded.sealed_at WHERE workload_outputs.sealed_at IS NULL`,
-		start, string(stream), s.database.TimeValue(time.Now()))
-	if err != nil {
-		return fmt.Errorf("close a lost stream: %w", err)
-	}
-
-	changed, err := result.RowsAffected()
-	if err != nil || changed == 0 {
-		return errors.Join(err)
-	}
-
-	return markMissing(ctx, transaction, start, stream)
+	return start, err == nil && start.State != workloads.StartEnded, err
 }

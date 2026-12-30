@@ -10,16 +10,15 @@ import (
 	"testing"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/domain/typeid"
-	"go.tbhb.dev/afakt/internal/domain/worker"
-	"go.tbhb.dev/afakt/internal/domain/workload"
-	"go.tbhb.dev/afakt/internal/support/idbytes"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/platform/idbytes"
+	"go.tbhb.dev/afakt/internal/platform/typeid"
 )
 
 // claim is the worker's claim of a start, with its current run.
-func (member *testWorker) claim(start string) worker.Claim {
-	return worker.Claim{
-		StartID: start, WorkerID: member.id, Run: uint64(max(member.report.Run, 0)),
+func (member *testWorker) claim(start string) workloads.Claim {
+	return workloads.Claim{
+		StartID: start, WorkerID: member.id, Run: member.report.Run,
 		Reservation: claimNumber,
 	}
 }
@@ -37,35 +36,35 @@ func (l *lifecycle) room(ctx context.Context, t *testing.T, member *testWorker) 
 }
 
 // exited is the result of a main process that ran and exited.
-func exited(code int) worker.Result {
-	return worker.Result{
+func exited(code int) workloads.Result {
+	return workloads.Result{
 		ExitCode: new(code), Reason: "", StartedAt: atHour(second), FinishedAt: atHour(third),
-		Stdout: worker.ResultStream{Size: 0, Missing: false},
-		Stderr: worker.ResultStream{Size: 0, Missing: false},
+		Stdout: workloads.ResultStream{Size: 0, Missing: false},
+		Stderr: workloads.ResultStream{Size: 0, Missing: false},
 	}
 }
 
 // notHeld returns claims that don't hold a claimed start of the worker: each has
 // one value that's wrong.
-func notHeld(mine, other *testWorker, start, waiting string) map[string]worker.Claim {
-	change := func(alter func(*worker.Claim)) worker.Claim {
+func notHeld(mine, other *testWorker, start, waiting string) map[string]workloads.Claim {
+	change := func(alter func(*workloads.Claim)) workloads.Claim {
 		claim := mine.claim(start)
 		alter(&claim)
 
 		return claim
 	}
 
-	return map[string]worker.Claim{
-		"a foreign worker": change(func(c *worker.Claim) {
-			c.WorkerID, c.Run = other.id, uint64(max(other.report.Run, 0))
+	return map[string]workloads.Claim{
+		"a foreign worker": change(func(c *workloads.Claim) {
+			c.WorkerID, c.Run = other.id, other.report.Run
 		}),
-		"an unknown worker": change(func(c *worker.Claim) {
+		"an unknown worker": change(func(c *workloads.Claim) {
 			c.WorkerID = typeid.New("worker", time.Now(), idbytes.New())
 		}),
-		"an old run":             change(func(c *worker.Claim) { c.Run-- }),
-		"a later run":            change(func(c *worker.Claim) { c.Run++ }),
-		"a wrong reservation":    change(func(c *worker.Claim) { c.Reservation++ }),
-		"a start before a claim": change(func(c *worker.Claim) { c.StartID = waiting }),
+		"an old run":             change(func(c *workloads.Claim) { c.Run-- }),
+		"a later run":            change(func(c *workloads.Claim) { c.Run++ }),
+		"a wrong reservation":    change(func(c *workloads.Claim) { c.Reservation++ }),
+		"a start before a claim": change(func(c *workloads.Claim) { c.StartID = waiting }),
 	}
 }
 
@@ -78,20 +77,20 @@ func checkOutcomes(t *testing.T, fixture *lifecycle) {
 	mine, other := fixture.worker(t), fixture.worker(t)
 	start, waiting := fixture.claimed(ctx, t, mine), fixture.start(ctx, t)
 
-	record := func(claim worker.Claim, result worker.Result) error {
+	record := func(claim workloads.Claim, result workloads.Result) error {
 		return fixture.records.RecordOutcome(ctx,
-			worker.OutcomeReport{Claim: claim, Result: result})
+			workloads.OutcomeReport{Claim: claim, Result: result})
 	}
 
 	for name, claim := range notHeld(mine, other, start, waiting) {
 		err := record(claim, exited(0))
-		if !errors.Is(err, worker.ErrClaimRefused) {
+		if !errors.Is(err, workloads.ErrClaimRefused) {
 			t.Errorf("%s: got %v", name, err)
 		}
 	}
 
 	wantError(t, record(mine.claim(typeid.New("workload_start", time.Now(), idbytes.New())),
-		exited(0)), workload.ErrNotFound)
+		exited(0)), workloads.ErrWorkloadNotFound)
 
 	const code, size = 3, 7
 
@@ -118,10 +117,10 @@ func checkOutcomes(t *testing.T, fixture *lifecycle) {
 	}
 }
 
-func checkOutcome(t *testing.T, got workload.Start, size int64) {
+func checkOutcome(t *testing.T, got workloads.Start, size int64) {
 	t.Helper()
 
-	if got.State != workload.StartClaimed || got.Outcome != workload.Failed ||
+	if got.State != workloads.StartClaimed || got.Outcome != workloads.OutcomeFailed ||
 		got.ExitCode == nil || *got.ExitCode != 3 || !got.EndedAt.IsZero() {
 		t.Errorf("got %s, %s %v, ended %s", got.State, got.Outcome, got.ExitCode, got.EndedAt)
 	}
@@ -135,11 +134,11 @@ func checkOutcome(t *testing.T, got workload.Start, size int64) {
 
 // checkExpected looks at the streams of a start with an outcome that misses
 // something of standard error.
-func checkExpected(t *testing.T, got workload.Start, size int64) {
+func checkExpected(t *testing.T, got workloads.Start, size int64) {
 	t.Helper()
 
 	if got.Stdout.Expected == nil || *got.Stdout.Expected != size || got.Stdout.Sealed ||
-		got.Stderr.State() != workload.StreamMissing || !got.OutputMissing {
+		got.Stderr.State() != workloads.StreamMissing || !got.OutputMissing {
 		t.Errorf("got the streams %+v and %+v", got.Stdout, got.Stderr)
 	}
 }

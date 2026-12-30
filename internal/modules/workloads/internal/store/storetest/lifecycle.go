@@ -9,16 +9,14 @@ import (
 	"testing"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/adapter/outbound/store/records"
-	"go.tbhb.dev/afakt/internal/domain/typeid"
-	"go.tbhb.dev/afakt/internal/domain/worker"
-	"go.tbhb.dev/afakt/internal/domain/workload"
-	"go.tbhb.dev/afakt/internal/support/idbytes"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/platform/idbytes"
+	"go.tbhb.dev/afakt/internal/platform/typeid"
 )
 
 // Lifecycle checks what becomes of a start after its claim: what a worker reports
 // about it, how it ends, and how somebody stops it.
-func Lifecycle(t *testing.T, store records.Store, database *sql.DB, postgres bool) {
+func Lifecycle(t *testing.T, store *Server, database *sql.DB, postgres bool) {
 	t.Helper()
 
 	fixture := &lifecycle{newContentFixture(t, store, database, postgres)}
@@ -39,7 +37,7 @@ type lifecycle struct{ *contentFixture }
 // testWorker is a registered worker and the last report it sent.
 type testWorker struct {
 	id, key string
-	report  worker.Report
+	report  workloads.Report
 }
 
 // worker registers a new worker.
@@ -54,8 +52,8 @@ func (l *lifecycle) worker(t *testing.T) *testWorker {
 }
 
 // firstReport is the report that registers a worker.
-func firstReport(id, name string) worker.Report {
-	var report worker.Report
+func firstReport(id, name string) workloads.Report {
+	var report workloads.Report
 
 	report.ID, report.Name = id, name
 	report.OS, report.Architecture, report.Version = "linux", "amd64", "test"
@@ -65,7 +63,7 @@ func firstReport(id, name string) worker.Report {
 }
 
 // next returns the worker's next report, with these starts.
-func (member *testWorker) next(starts ...worker.StartReport) worker.Report {
+func (member *testWorker) next(starts ...workloads.StartReport) workloads.Report {
 	member.report.Sequence++
 	member.report.Starts = starts
 
@@ -74,7 +72,7 @@ func (member *testWorker) next(starts ...worker.StartReport) worker.Report {
 
 // send saves the worker's next report.
 func (l *lifecycle) send(ctx context.Context, t *testing.T, member *testWorker,
-	starts ...worker.StartReport,
+	starts ...workloads.StartReport,
 ) {
 	t.Helper()
 
@@ -91,18 +89,18 @@ func (l *lifecycle) claimed(ctx context.Context, t *testing.T, member *testWorke
 	return start
 }
 
-func (l *lifecycle) read(ctx context.Context, t *testing.T, start string) workload.Start {
+func (l *lifecycle) read(ctx context.Context, t *testing.T, start string) workloads.Start {
 	t.Helper()
 
-	got, err := l.records.ReadWorkload.Start(ctx, defaultProject, l.parents[start], start)
+	got, err := l.records.ReadStart(ctx, defaultProject, l.parents[start], start)
 	must(t, err)
 
 	return got
 }
 
 // running is the entry of a start whose main process started then.
-func running(start string, phase worker.Phase, started time.Time) worker.StartReport {
-	return worker.StartReport{
+func running(start string, phase workloads.Phase, started time.Time) workloads.StartReport {
+	return workloads.StartReport{
 		ID: start, Reservation: claimNumber, Phase: phase, StartedAt: started, Progress: nil,
 	}
 }
@@ -119,30 +117,30 @@ func checkReportedStarts(t *testing.T, fixture *lifecycle) {
 	untouched := fixture.claimed(ctx, t, mine)
 
 	// The main process has ended before any report that it ran.
-	fixture.send(ctx, t, mine, running(start, worker.Ending, atHour(first)))
-	fixture.send(ctx, t, mine, running(start, worker.Running, atHour(second)))
+	fixture.send(ctx, t, mine, running(start, workloads.PhaseEnding, atHour(first)))
+	fixture.send(ctx, t, mine, running(start, workloads.PhaseRunning, atHour(second)))
 
 	got := fixture.read(ctx, t, start)
-	if !got.StartedAt.Equal(atHour(first)) || got.State != workload.StartClaimed ||
+	if !got.StartedAt.Equal(atHour(first)) || got.State != workloads.StartClaimed ||
 		got.Outcome != "" {
 		t.Errorf("got %s at %s, outcome %q", got.State, got.StartedAt, got.Outcome)
 	}
 
-	old := mine.next(running(untouched, worker.Running, atHour(third)))
+	old := mine.next(running(untouched, workloads.PhaseRunning, atHour(third)))
 	fixture.send(ctx, t, mine)
 
-	for _, report := range []worker.Report{old, older(old)} {
+	for _, report := range []workloads.Report{old, older(old)} {
 		must(t, fixture.records.SaveWorkerReport(ctx, report))
 	}
 
-	fixture.send(ctx, t, other, running(untouched, worker.Running, atHour(third)),
-		running(typeid.New("workload_start", time.Now(), idbytes.New()), worker.Preparing,
+	fixture.send(ctx, t, other, running(untouched, workloads.PhaseRunning, atHour(third)),
+		running(typeid.New("workload_start", time.Now(), idbytes.New()), workloads.PhasePreparing,
 			atHour(third)))
 
-	moved := running(untouched, worker.Running, atHour(third))
+	moved := running(untouched, workloads.PhaseRunning, atHour(third))
 	moved.Reservation++
-	fixture.send(ctx, t, mine, moved, running(waiting, worker.Preparing, atHour(third)),
-		running(untouched, worker.Preparing, time.Time{}))
+	fixture.send(ctx, t, mine, moved, running(waiting, workloads.PhasePreparing, atHour(third)),
+		running(untouched, workloads.PhasePreparing, time.Time{}))
 
 	for _, id := range []string{untouched, waiting} {
 		if got := fixture.read(ctx, t, id); !got.StartedAt.IsZero() {
@@ -152,7 +150,7 @@ func checkReportedStarts(t *testing.T, fixture *lifecycle) {
 }
 
 // older is the report of an earlier run of the worker.
-func older(report worker.Report) worker.Report {
+func older(report workloads.Report) workloads.Report {
 	report.Run--
 	report.Sequence += 100
 

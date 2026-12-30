@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"go.tbhb.dev/afakt/internal/domain/worker"
-	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
 )
 
 const (
@@ -53,11 +53,11 @@ func checkPreparation(t *testing.T, fixture reservations) {
 	fixture.describe(ctx, t, start, privateSpec)
 
 	_, err := fixture.records.Preparation(ctx, claim)
-	wantError(t, err, worker.ErrImageNotResolved)
-	fixture.resolve(ctx, t, start, workload.Digest(nil))
+	wantError(t, err, workloads.ErrImageNotResolved)
+	fixture.resolve(ctx, t, start, domain.Digest(nil))
 
-	want := worker.Preparation{
-		Image: "example.test/tools:1", ImageDigest: workload.Digest(nil), VCPUs: specVCPUs,
+	want := workloads.Preparation{
+		Image: "example.test/tools:1", ImageDigest: domain.Digest(nil), VCPUs: specVCPUs,
 		Memory: "8GiB",
 	}
 
@@ -85,13 +85,13 @@ func checkPreparation(t *testing.T, fixture reservations) {
 	older.Reservation++
 	run.Run++
 
-	for _, refused := range []worker.Claim{older, run, other.claim(start)} {
+	for _, refused := range []workloads.Claim{older, run, other.claim(start)} {
 		_, err := fixture.records.Preparation(ctx, refused)
-		if !errors.Is(err, worker.ErrClaimRefused) {
+		if !errors.Is(err, workloads.ErrClaimRefused) {
 			t.Errorf("%+v: got %v", refused, err)
 		}
 	}
 
 	_, err = fixture.records.Preparation(ctx, mine.claim(startPrefix+"z"))
-	wantError(t, err, workload.ErrNotFound)
+	wantError(t, err, workloads.ErrWorkloadNotFound)
 }

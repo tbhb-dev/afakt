@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package records
+package store
 
 import (
 	"context"
@@ -10,261 +10,154 @@ import (
 	"fmt"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/adapter/outbound/store/dialect"
-	"go.tbhb.dev/afakt/internal/domain/worker"
-	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
 )
 
-// heldBy holds for a workload that the server still has on the worker $1: it
-// hasn't ended, and its disks are there or its start is claimed there.
-const heldBy = `state NOT IN ('terminated','lost') AND (worker_id=$1 OR EXISTS
-	(SELECT 1 FROM workload_starts s WHERE s.workload_id=workloads.id AND s.worker_id=$1
-	AND s.state='claimed'))`
-
-// touchedBy lists the workloads that the removal of the worker $1 changes, in
-// the order of their IDs.
-const touchedBy = "SELECT id FROM workloads WHERE (" + heldBy + ") OR EXISTS (SELECT 1 " +
-	"FROM workload_starts s WHERE s.workload_id=workloads.id AND s.worker_id=$1 " +
-	"AND s.state<>'ended') ORDER BY id"
-
-// isHeld counts the workload $2 if the server still has it on the worker $1.
-const isHeld = "SELECT count(*) FROM workloads WHERE id=$2 AND " + heldBy
-
-// querier is a database or a transaction.
-type querier interface {
-	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
-	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+// nearWorker is a workload that names a worker itself or with its open start.
+type nearWorker struct {
+	held workloads.HeldWorkload
+	// has is [domain.HeldOn], and starts says that the open start is the worker's.
+	has, starts bool
 }
 
-// HeldWorkloads returns the workloads that the server has on a worker. It leaves
-// none out, because somebody may decide to lose them by this list.
-func (s Store) HeldWorkloads(ctx context.Context, workerID string) (worker.Held, error) {
-	key, err := s.database.ID("worker", workerID)
+// near returns, in the order of their IDs, the workloads that the server can have
+// on a worker or has a start of on it. One statement reads them at one moment.
+func (s *Store) near(ctx context.Context, workerID string) ([]nearWorker, error) {
+	key, err := s.db.ID("worker", workerID)
 	if err != nil {
-		return worker.Held{}, err
+		return nil, err
 	}
 
-	return s.held(ctx, s.database.DB, key)
-}
-
-func (s Store) held(ctx context.Context, from querier, key string) (worker.Held, error) {
-	var held worker.Held
-
-	// One statement counts and lists at one moment.
-	rows, err := from.QueryContext(ctx, `SELECT id, name, state, count(*) OVER ()
-		FROM workloads WHERE `+heldBy+" ORDER BY id", key)
+	worker, err := s.db.PublicID("worker", key)
 	if err != nil {
-		return held, fmt.Errorf("list the worker's workloads: %w", err)
+		return nil, err
 	}
 
-	defer func() { _ = rows.Close() }()
+	var found []nearWorker
 
-	for rows.Next() {
-		var (
-			one  worker.HeldWorkload
-			name sql.NullString
-		)
+	err = s.each(ctx, func(rows *sql.Rows) error {
+		one, err := s.scanNear(rows, worker)
+		found = append(found, one)
 
-		err = rows.Scan(&one.ID, &name, &one.State, &held.Total)
-		if err == nil {
-			one.ID, err = s.database.PublicID("workload", one.ID)
-		}
-
-		if err != nil {
-			return held, fmt.Errorf("read a workload of the worker: %w", err)
-		}
-
-		one.Name = name.String
-		held.Workloads = append(held.Workloads, one)
-	}
-
-	return held, errors.Join(rows.Err())
-}
-
-// RemoveWorker keeps the row of a worker and frees its name. It fails with
-// worker.ErrStale unless the worker with this ID is at this revision and not
-// removed. While the server has workloads on it, it fails with a
-// [worker.HasWorkloadsError], unless force marks each of them as lost, which it
-// returns. It also ends each start that waits for this worker without a claim.
-// No file is deleted.
-func (s Store) RemoveWorker(
-	ctx context.Context, identifier string, revision uint64, force bool,
-) (worker.Held, error) {
-	var lost worker.Held
-
-	key, err := s.database.ID("worker", identifier)
-	if err != nil {
-		return lost, err
-	}
-
-	err = s.database.Transaction(ctx, func(transaction *sql.Tx) error {
-		err := s.lockRevision(ctx, transaction, key, revision)
-		if err != nil {
-			return err
-		}
-
-		lost, err = s.held(ctx, transaction, key)
-		if err != nil {
-			return err
-		}
-
-		if lost.Total > 0 && !force {
-			return &worker.HasWorkloadsError{Held: lost}
-		}
-
-		err = s.endOn(ctx, transaction, key)
-		if err != nil {
-			return err
-		}
-
-		_, err = transaction.ExecContext(ctx,
-			"UPDATE workers SET removed_at=$2, updated_at=$2 WHERE id=$1",
-			key, s.database.TimeValue(time.Now()))
-		if err != nil {
-			return fmt.Errorf("remove the worker: %w", err)
-		}
-
-		return nil
-	})
-	if err != nil {
-		return worker.Held{}, err
-	}
-
-	return lost, nil
-}
-
-// endOn ends what the worker still has, once the removal holds its row. It locks
-// the workloads in the order of their IDs. The caller has refused the removal if
-// there's a workload to lose and no force.
-func (s Store) endOn(ctx context.Context, transaction *sql.Tx, key string) error {
-	workloads, err := keys(ctx, transaction, touchedBy, key)
-	if err != nil {
 		return err
+	}, `SELECT w.id, w.name, w.state, w.worker_id, o.state, o.worker_id
+		FROM workloads w
+		LEFT JOIN workload_starts o ON o.workload_id=w.id AND o.state<>'ended'
+		WHERE (w.worker_id=$1 AND w.ended_at IS NULL) OR o.worker_id=$1
+		ORDER BY w.id`, key)
+	if err != nil {
+		return nil, fmt.Errorf("list the worker's workloads: %w", err)
 	}
 
-	for _, id := range workloads {
-		err = s.lockWorkload(ctx, transaction, id)
-		if err == nil {
-			err = s.endStarts(ctx, transaction, key, id)
-		}
-
-		if err != nil {
-			return err
-		}
-	}
-
-	return nil
+	return found, nil
 }
 
-// endStarts ends the open start of a locked workload, and marks the workload as
-// lost if the worker has it.
-func (s Store) endStarts(ctx context.Context, transaction *sql.Tx, key, parent string) error {
-	var here int
-
-	err := transaction.QueryRowContext(ctx, isHeld, key, parent).Scan(&here)
-	if err != nil {
-		return fmt.Errorf("read a workload of the worker: %w", err)
-	}
-
-	err = s.endOpenStart(ctx, transaction, key, parent, here > 0)
-	if err != nil || here == 0 {
-		return err
-	}
-
-	_, err = transaction.ExecContext(ctx, `UPDATE workloads SET state='lost', reason=$2,
-		ended_at=$3, revision=revision+1 WHERE id=$1`,
-		parent, worker.Unconfirmed, s.database.TimeValue(time.Now()))
-	if err != nil {
-		return fmt.Errorf("mark the workload as lost: %w", err)
-	}
-
-	return nil
-}
-
-// endOpenStart ends a claimed start of the worker as lost. A start without a
-// claim ends if it names the worker, or if its workload goes away with it.
-func (s Store) endOpenStart(
-	ctx context.Context, transaction *sql.Tx, key, parent string, goes bool,
-) error {
+func (s *Store) scanNear(rows *sql.Rows, worker string) (nearWorker, error) {
 	var (
-		start, state string
-		holder       sql.NullString
+		one                           nearWorker
+		record                        workloads.WorkloadRecord
+		key                           string
+		name, holder, state, starting sql.NullString
 	)
 
-	err := transaction.QueryRowContext(ctx, `SELECT id, state, worker_id FROM workload_starts
-		WHERE workload_id=$1 AND state<>'ended'`+s.database.ForUpdate(), parent).
-		Scan(&start, &state, &holder)
-
-	switch {
-	case errors.Is(err, sql.ErrNoRows):
-		return nil
-	case err != nil:
-		return fmt.Errorf("lock the open start: %w", err)
-	case workload.StartState(state) == workload.StartClaimed && holder.String == key:
-		return s.lose(ctx, transaction, absentStart{key: start, parent: parent},
-			worker.Unconfirmed)
-	case holder.String == key || goes:
-		return s.failUnclaimed(ctx, transaction, start, worker.NoWorkerFits)
-	default:
-		return nil
+	err := rows.Scan(&key, &name, &record.State, &holder, &state, &starting)
+	if err != nil {
+		return one, fmt.Errorf("read a workload of the worker: %w", err)
 	}
-}
 
-// failUnclaimed ends a start that no worker has claimed as failed for this
-// reason. No virtual machine can exist for it, so its output is empty.
-func (s Store) failUnclaimed(
-	ctx context.Context, transaction *sql.Tx, start, reason string,
-) error {
-	for _, stream := range []workload.Stream{workload.Stdout, workload.Stderr} {
-		err := s.sealStream(ctx, transaction, start, stream, 0, false)
-		if err != nil {
-			return err
+	var keyErr, holderErr, startErr error
+
+	one.held = workloads.HeldWorkload{ID: "", Name: name.String, State: string(record.State)}
+	one.held.ID, keyErr = s.db.PublicID("workload", key)
+
+	if holder.Valid {
+		record.WorkerID, holderErr = s.db.PublicID("worker", holder.String)
+	}
+
+	var open *domain.StartRecord
+
+	if state.Valid {
+		open = new(domain.StartRecord)
+		open.State = workloads.StartState(state.String)
+
+		if starting.Valid {
+			open.WorkerID, startErr = s.db.PublicID("worker", starting.String)
 		}
 	}
 
-	_, err := transaction.ExecContext(ctx, `UPDATE workload_starts SET state='ended',
-		outcome=$2, reason=$3, ended_at=$4, had_creation_marker=$5, revision=revision+1
-		WHERE id=$1`,
-		start, worker.Failed, reason, s.database.TimeValue(time.Now()), false)
+	one.has = domain.HeldOn(record, open, worker)
+	one.starts = open != nil && open.WorkerID == worker
+
+	return one, errors.Join(keyErr, holderErr, startErr)
+}
+
+// HeldWorkloads returns the workloads that the server has on a worker, as
+// [domain.HeldOn] says. It leaves none out, because somebody may decide to lose
+// them by this list.
+func (s *Store) HeldWorkloads(ctx context.Context, workerID string) (workloads.Held, error) {
+	var held workloads.Held
+
+	near, err := s.near(ctx, workerID)
 	if err != nil {
-		return fmt.Errorf("end the start without a claim: %w", err)
+		return held, err
+	}
+
+	for _, one := range near {
+		if one.has {
+			held.Workloads = append(held.Workloads, one.held)
+		}
+	}
+
+	held.Total = len(held.Workloads)
+
+	return held, nil
+}
+
+// TouchedWorkloads returns the IDs of the workloads that the removal of a worker
+// can change, in order.
+func (s *Store) TouchedWorkloads(ctx context.Context, workerID string) ([]string, error) {
+	near, err := s.near(ctx, workerID)
+	if err != nil {
+		return nil, err
+	}
+
+	var ids []string
+
+	for _, one := range near {
+		if one.has || one.starts {
+			ids = append(ids, one.held.ID)
+		}
+	}
+
+	return ids, nil
+}
+
+// LockWorkerRevision holds the row of a worker that isn't removed and is at this
+// revision.
+func (s *Store) LockWorkerRevision(ctx context.Context, workerID string, revision uint64) error {
+	key, err := s.db.ID("worker", workerID)
+	if err != nil {
+		return err
+	}
+
+	return s.writeOne(ctx, workloads.ErrStale,
+		"SELECT id FROM workers WHERE id=$1 AND revision=$2 AND removed_at IS NULL"+
+			s.db.ForUpdate(), key, revision)
+}
+
+// MarkWorkerRemoved keeps the row of a locked worker and frees its name.
+func (s *Store) MarkWorkerRemoved(ctx context.Context, workerID string, when time.Time) error {
+	key, err := s.db.ID("worker", workerID)
+	if err != nil {
+		return err
+	}
+
+	err = s.exec(ctx, "UPDATE workers SET removed_at=$2, updated_at=$2 WHERE id=$1",
+		key, s.db.TimeValue(when))
+	if err != nil {
+		return fmt.Errorf("remove the worker: %w", err)
 	}
 
 	return nil
-}
-
-// keys returns the IDs that a query lists, in the database's spelling.
-func keys(ctx context.Context, from querier, query string, args ...any) ([]string, error) {
-	rows, err := from.QueryContext(ctx, query, args...)
-	if err != nil {
-		return nil, fmt.Errorf("list IDs: %w", err)
-	}
-
-	defer func() { _ = rows.Close() }()
-
-	var found []string
-
-	for rows.Next() {
-		var key string
-
-		err = rows.Scan(&key)
-		if err != nil {
-			return nil, fmt.Errorf("read an ID: %w", err)
-		}
-
-		found = append(found, key)
-	}
-
-	return found, errors.Join(rows.Err())
-}
-
-// lockRevision holds the row of a worker that isn't removed and is at this
-// revision.
-func (s Store) lockRevision(
-	ctx context.Context, transaction *sql.Tx, key string, revision uint64,
-) error {
-	query := "SELECT id FROM workers WHERE id=$1 AND revision=$2 AND removed_at IS NULL" +
-		s.database.ForUpdate()
-
-	return dialect.WriteOne(transaction.QueryRowContext(ctx, query, key, revision), worker.ErrStale)
 }

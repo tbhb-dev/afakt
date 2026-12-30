@@ -10,8 +10,7 @@ import (
 
 	"pgregory.net/rapid"
 
-	"go.tbhb.dev/afakt/internal/domain/worker"
-	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 )
 
 // booking is one start under test, and what its claims have answered.
@@ -20,7 +19,7 @@ type booking struct {
 	number int
 	// receipts has the receipt of each claimed reservation, without its stop, and
 	// holders the worker that may boot it.
-	receipts map[uint64]worker.Receipt
+	receipts map[int64]workloads.Receipt
 	holders  map[string]bool
 }
 
@@ -32,7 +31,7 @@ type claimModel struct {
 	members []*testWorker
 	removed map[*testWorker]bool
 	starts  []*booking
-	sent    []worker.Claim
+	sent    []workloads.Claim
 }
 
 func (m *claimModel) reserveOne(t *testing.T, run *rapid.T) {
@@ -42,7 +41,7 @@ func (m *claimModel) reserveOne(t *testing.T, run *rapid.T) {
 	member := rapid.SampledFrom(m.members).Draw(run, "worker")
 
 	got := m.read(run.Context(), t, one.start)
-	free := got.State == workload.StartWaiting || got.State == workload.StartWithdrawn
+	free := got.State == workloads.StartWaiting || got.State == workloads.StartWithdrawn
 
 	if !free || m.removed[member] {
 		return
@@ -58,10 +57,10 @@ func (m *claimModel) claimOne(t *testing.T, run *rapid.T) {
 
 	one := rapid.SampledFrom(m.starts).Draw(run, "start")
 	member := rapid.SampledFrom(m.members).Draw(run, "worker")
-	claim := worker.Claim{
+	claim := workloads.Claim{
 		StartID: one.start, WorkerID: member.id,
-		Run:         uint64(max(member.report.Run-rapid.IntRange(0, 1).Draw(run, "old run"), 1)),
-		Reservation: uint64(max(one.number-rapid.IntRange(0, 1).Draw(run, "old number"), 1)),
+		Run:         max(member.report.Run-rapid.Int64Range(0, 1).Draw(run, "old run"), 1),
+		Reservation: max(int64(one.number)-rapid.Int64Range(0, 1).Draw(run, "old number"), 1),
 	}
 	m.send(run.Context(), t, run, one, claim)
 }
@@ -83,14 +82,14 @@ func (m *claimModel) repeat(t *testing.T, run *rapid.T) {
 }
 
 func (m *claimModel) send(
-	ctx context.Context, t *testing.T, run *rapid.T, one *booking, claim worker.Claim,
+	ctx context.Context, t *testing.T, run *rapid.T, one *booking, claim workloads.Claim,
 ) {
 	t.Helper()
 
 	m.sent = append(m.sent, claim)
 
 	answer, err := m.records.Claim(ctx, claim)
-	if errors.Is(err, worker.ErrClaimRefused) {
+	if errors.Is(err, workloads.ErrClaimRefused) {
 		return
 	}
 
@@ -153,7 +152,7 @@ func (m *claimModel) removeOne(t *testing.T, run *rapid.T) {
 
 	_, err := m.records.RemoveWorker(run.Context(), member.id, 1,
 		rapid.Bool().Draw(run, "force"))
-	if _, is := errors.AsType[*worker.HasWorkloadsError](err); is {
+	if _, is := errors.AsType[*workloads.HasWorkloadsError](err); is {
 		return
 	}
 
@@ -177,7 +176,7 @@ func checkAnyClaimOrder(t *testing.T, fixture reservations) {
 		for range 2 {
 			model.starts = append(model.starts, &booking{
 				start: fixture.start(run.Context(), t), number: 0,
-				receipts: map[uint64]worker.Receipt{}, holders: map[string]bool{},
+				receipts: map[int64]workloads.Receipt{}, holders: map[string]bool{},
 			})
 		}
 

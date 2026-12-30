@@ -9,15 +9,15 @@ import (
 	"testing"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/adapter/outbound/store/records"
-	"go.tbhb.dev/afakt/internal/domain/typeid"
-	"go.tbhb.dev/afakt/internal/domain/workload"
-	"go.tbhb.dev/afakt/internal/support/idbytes"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
+	"go.tbhb.dev/afakt/internal/platform/idbytes"
+	"go.tbhb.dev/afakt/internal/platform/typeid"
 )
 
 // Outputs checks that empty, missing and incomplete output have different
 // answers, that an offset exists once, and that parts keep their content.
-func Outputs(t *testing.T, store records.Store, database *sql.DB, postgres bool) {
+func Outputs(t *testing.T, store *Server, database *sql.DB, postgres bool) {
 	t.Helper()
 
 	fixture := newContentFixture(t, store, database, postgres)
@@ -30,7 +30,7 @@ func Outputs(t *testing.T, store records.Store, database *sql.DB, postgres bool)
 type streamCase struct {
 	// rows are the values after start_id of the rows of workload_outputs.
 	rows           [][]any
-	stdout, stderr workload.StreamState
+	stdout, stderr workloads.StreamState
 	missing        bool
 }
 
@@ -40,8 +40,8 @@ func streamCases() []streamCase {
 		some, double = 4, 8
 	)
 
-	open, complete := workload.StreamOpen, workload.StreamComplete
-	empty, missing := workload.StreamEmpty, workload.StreamMissing
+	open, complete := workloads.StreamOpen, workloads.StreamComplete
+	empty, missing := workloads.StreamEmpty, workloads.StreamMissing
 	// The stream, complete_size, expected_size, is_missing and sealed_at.
 	row := func(values ...any) []any { return values }
 
@@ -64,8 +64,8 @@ func checkStreamStates(t *testing.T, fixture *contentFixture) {
 
 	ctx := t.Context()
 
-	read := func(start string) workload.Start {
-		got, err := fixture.records.ReadWorkload.Start(ctx, defaultProject,
+	read := func(start string) workloads.Start {
+		got, err := fixture.records.ReadStart(ctx, defaultProject,
 			fixture.parents[start], start)
 		must(t, err)
 
@@ -135,11 +135,11 @@ func checkParts(t *testing.T, fixture *contentFixture) {
 	}
 
 	// The part's content is old, and stays. The refused one has no reference.
-	now := time.Now().Add(workload.UnreferencedContentAge + time.Hour)
+	now := time.Now().Add(domain.UnreferencedContentAge + time.Hour)
 	found, err := fixture.records.ExpiredContent(
 		ctx,
 		now,
-		now.Add(-workload.UnreferencedContentAge),
+		now.Add(-domain.UnreferencedContentAge),
 		typeid.New("workload_content", time.Unix(0, 0), idbytes.New()),
 	)
 	must(t, err)

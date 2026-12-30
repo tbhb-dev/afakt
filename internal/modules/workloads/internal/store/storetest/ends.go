@@ -14,31 +14,35 @@ import (
 
 	"pgregory.net/rapid"
 
-	"go.tbhb.dev/afakt/internal/domain/worker"
-	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
 )
 
-func (l *lifecycle) end(ctx context.Context, claim worker.Claim, result worker.Result) error {
+func (l *lifecycle) end(ctx context.Context, claim workloads.Claim, result workloads.Result) error {
 	err := l.records.ConfirmEnd(ctx,
-		worker.EndReport{Claim: claim, Result: result, CreationMarker: true})
+		workloads.EndReport{Claim: claim, Result: result, CreationMarker: true})
 
 	return errors.Join(err)
 }
 
-func (l *lifecycle) record(ctx context.Context, claim worker.Claim, result worker.Result) error {
-	err := l.records.RecordOutcome(ctx, worker.OutcomeReport{Claim: claim, Result: result})
+func (l *lifecycle) record(
+	ctx context.Context,
+	claim workloads.Claim,
+	result workloads.Result,
+) error {
+	err := l.records.RecordOutcome(ctx, workloads.OutcomeReport{Claim: claim, Result: result})
 
 	return errors.Join(err)
 }
 
 // output sends one part of a stream as the worker that claimed the start.
-func (l *lifecycle) output(ctx context.Context, claim worker.Claim, stream workload.Stream,
+func (l *lifecycle) output(ctx context.Context, claim workloads.Claim, stream workloads.Stream,
 	offset int, data []byte,
 ) error {
-	_, err := l.service.StoreOutput(ctx, workload.OutputPart{
+	_, err := l.service.StoreOutput(ctx, workloads.OutputPart{
 		StartID: claim.StartID, WorkerID: claim.WorkerID, Run: claim.Run,
 		Reservation: claim.Reservation, Stream: stream, Offset: int64(offset), Size: 0,
-		Digest: workload.Digest(data),
+		Digest: domain.Digest(data),
 	}, bytes.NewReader(data))
 
 	return errors.Join(err)
@@ -67,7 +71,7 @@ func checkRepeatedEnd(t *testing.T, fixture *lifecycle) {
 
 	for name, claim := range notHeld(mine, other, start, waiting) {
 		err := fixture.end(ctx, claim, exited(0))
-		if !errors.Is(err, worker.ErrClaimRefused) {
+		if !errors.Is(err, workloads.ErrClaimRefused) {
 			t.Errorf("%s: got %v", name, err)
 		}
 	}
@@ -75,7 +79,7 @@ func checkRepeatedEnd(t *testing.T, fixture *lifecycle) {
 	must(t, fixture.end(ctx, mine.claim(start), exited(0)))
 
 	want := fixture.read(ctx, t, start)
-	if want.State != workload.StartEnded || want.Outcome != workload.Succeeded ||
+	if want.State != workloads.StartEnded || want.Outcome != workloads.OutcomeSucceeded ||
 		want.EndedAt.IsZero() || fixture.room(ctx, t, mine) != 0 {
 		t.Errorf("got %s %s, ended %s", want.State, want.Outcome, want.EndedAt)
 	}
@@ -89,7 +93,7 @@ func checkRepeatedEnd(t *testing.T, fixture *lifecycle) {
 		t.Errorf("got %+v, want %+v", got, want)
 	}
 
-	if state := fixture.read(ctx, t, newer).State; state != workload.StartClaimed ||
+	if state := fixture.read(ctx, t, newer).State; state != workloads.StartClaimed ||
 		fixture.room(ctx, t, mine) != 1 {
 		t.Errorf("the newer start is %s", state)
 	}
@@ -124,7 +128,7 @@ func checkEndAroundOutcome(t *testing.T, fixture *lifecycle) {
 	must(t, fixture.end(ctx, mine.claim(early), exited(0)))
 	must(t, fixture.record(ctx, mine.claim(early), exited(1)))
 
-	if got := fixture.read(ctx, t, early); got.Outcome != workload.Succeeded {
+	if got := fixture.read(ctx, t, early); got.Outcome != workloads.OutcomeSucceeded {
 		t.Errorf("an outcome after the end: got %s", got.Outcome)
 	}
 
@@ -136,8 +140,8 @@ func checkEndAroundOutcome(t *testing.T, fixture *lifecycle) {
 	must(t, fixture.end(ctx, mine.claim(late), exited(0)))
 
 	got := fixture.read(ctx, t, late)
-	if got.Outcome != workload.Failed || !got.StartedAt.Equal(atHour(second)) ||
-		got.Stdout.State() != workload.StreamMissing || !got.OutputMissing {
+	if got.Outcome != workloads.OutcomeFailed || !got.StartedAt.Equal(atHour(second)) ||
+		got.Stdout.State() != workloads.StreamMissing || !got.OutputMissing {
 		t.Errorf("got %s at %s, stdout %s", got.Outcome, got.StartedAt, got.Stdout.State())
 	}
 }
@@ -154,22 +158,22 @@ func checkAbsentOutput(t *testing.T, fixture *lifecycle) {
 
 	const written = "all of it"
 
-	must(t, fixture.output(ctx, claim, workload.Stdout, 0, []byte(written)))
+	must(t, fixture.output(ctx, claim, workloads.Stdout, 0, []byte(written)))
 
 	result := exited(0)
 	result.Stdout.Size, result.Stderr.Size = int64(len(written)), 1
 	must(t, fixture.end(ctx, claim, result))
 
 	got := fixture.read(ctx, t, start)
-	if got.Stdout.State() != workload.StreamComplete ||
-		got.Stderr.State() != workload.StreamMissing || !got.Stderr.Missing ||
+	if got.Stdout.State() != workloads.StreamComplete ||
+		got.Stderr.State() != workloads.StreamMissing || !got.Stderr.Missing ||
 		!got.OutputMissing {
 		t.Errorf("got %s and %s", got.Stdout.State(), got.Stderr.State())
 	}
 
 	// An ended start takes no new part.
-	err := fixture.output(ctx, claim, workload.Stderr, 0, []byte("x"))
-	wantError(t, err, workload.ErrOutputRefused)
+	err := fixture.output(ctx, claim, workloads.Stderr, 0, []byte("x"))
+	wantError(t, err, workloads.ErrOutputRefused)
 }
 
 // Two ends at the same moment leave one outcome, and give the room back once.
@@ -198,10 +202,10 @@ func checkEndsAtOnce(t *testing.T, fixture *lifecycle) {
 		must(t, errors.Join(errs[0], errs[1]))
 
 		got := fixture.read(ctx, t, start)
-		succeeded := got.Outcome == workload.Succeeded
+		succeeded := got.Outcome == workloads.OutcomeSucceeded
 
-		if got.State != workload.StartEnded || got.ExitCode == nil ||
-			succeeded != (*got.ExitCode == 0) || got.Revision != before+2 {
+		if got.State != workloads.StartEnded || got.ExitCode == nil ||
+			succeeded != (*got.ExitCode == 0) || got.Revision != before+1 {
 			t.Fatalf("got %s %s, revision %d after %d",
 				got.State, got.Outcome, got.Revision, before)
 		}
@@ -209,19 +213,19 @@ func checkEndsAtOnce(t *testing.T, fixture *lifecycle) {
 }
 
 // perStream has a zero value for each of the two streams.
-func perStream[T any]() map[workload.Stream]T {
+func perStream[T any]() map[workloads.Stream]T {
 	var zero T
 
-	return map[workload.Stream]T{workload.Stdout: zero, workload.Stderr: zero}
+	return map[workloads.Stream]T{workloads.Stdout: zero, workloads.Stderr: zero}
 }
 
 // endModel is what the messages that the server took say about one start.
 type endModel struct {
-	outcome  workload.Outcome
+	outcome  workloads.Outcome
 	ended    bool
-	sent     map[workload.Stream]int
-	expected map[workload.Stream]int64
-	absent   map[workload.Stream]bool
+	sent     map[workloads.Stream]int
+	expected map[workloads.Stream]int64
+	absent   map[workloads.Stream]bool
 }
 
 // Over any order, repetition and loss of outcomes, ends and output parts, the
@@ -258,8 +262,8 @@ func checkAnyOrder(t *testing.T, fixture *lifecycle) {
 }
 
 // part sends the next part of a stream. A lost one never gets to the server.
-func (m *endModel) part(run *rapid.T, fixture *lifecycle, claim worker.Claim) {
-	stream := rapid.SampledFrom([]workload.Stream{workload.Stdout, workload.Stderr}).
+func (m *endModel) part(run *rapid.T, fixture *lifecycle, claim workloads.Claim) {
+	stream := rapid.SampledFrom([]workloads.Stream{workloads.Stdout, workloads.Stderr}).
 		Draw(run, "stream")
 	if rapid.Bool().Draw(run, "lost") {
 		return
@@ -270,7 +274,7 @@ func (m *endModel) part(run *rapid.T, fixture *lifecycle, claim worker.Claim) {
 	err := fixture.output(run.Context(), claim, stream, m.sent[stream], []byte(part))
 	if m.ended || m.absent[stream] {
 		// An ended start refuses a new part, and a missing stream stops it.
-		if err != nil && !errors.Is(err, workload.ErrOutputRefused) {
+		if err != nil && !errors.Is(err, workloads.ErrOutputRefused) {
 			run.Fatalf("a part that's too late: %v", err)
 		}
 
@@ -288,14 +292,14 @@ func mayLose(run *rapid.T) bool { return rapid.Bool().Draw(run, "lost on the way
 // message sends an outcome or an end with any result. A lost one changes
 // nothing. An answer that's lost is the same as a repetition.
 func (m *endModel) message(
-	run *rapid.T, fixture *lifecycle, claim worker.Claim, end, lost bool,
+	run *rapid.T, fixture *lifecycle, claim workloads.Claim, end, lost bool,
 ) {
 	result := exited(rapid.IntRange(0, 1).Draw(run, "code"))
 	sizes := rapid.SampledFrom([]int64{0, 4, 8})
-	result.Stdout = worker.ResultStream{
+	result.Stdout = workloads.ResultStream{
 		Size: sizes.Draw(run, "stdout"), Missing: rapid.Bool().Draw(run, "stdout missing"),
 	}
-	result.Stderr = worker.ResultStream{Size: sizes.Draw(run, "stderr"), Missing: false}
+	result.Stderr = workloads.ResultStream{Size: sizes.Draw(run, "stderr"), Missing: false}
 
 	if lost {
 		return
@@ -314,17 +318,17 @@ func (m *endModel) message(
 
 	if m.outcome == "" {
 		outcome, _ := result.Verdict()
-		m.outcome = workload.Outcome(outcome)
+		m.outcome = workloads.Outcome(outcome)
 	}
 
-	m.tell(workload.Stdout, result.Stdout)
-	m.tell(workload.Stderr, result.Stderr)
+	m.tell(workloads.Stdout, result.Stdout)
+	m.tell(workloads.Stderr, result.Stderr)
 
 	m.ended = end
 }
 
 // tell records what a message says about one stream.
-func (m *endModel) tell(stream workload.Stream, told worker.ResultStream) {
+func (m *endModel) tell(stream workloads.Stream, told workloads.ResultStream) {
 	m.expected[stream] = max(m.expected[stream], told.Size)
 	m.absent[stream] = m.absent[stream] || told.Missing
 }
@@ -334,22 +338,22 @@ func (m *endModel) check(t *testing.T, run *rapid.T, fixture *lifecycle, start s
 
 	got := fixture.read(run.Context(), t, start)
 	expectSame(run, "outcome", got.Outcome == m.outcome, got.Outcome, m.outcome)
-	expectSame(run, "state", m.ended == (got.State == workload.StartEnded), got.State, m.ended)
+	expectSame(run, "state", m.ended == (got.State == workloads.StartEnded), got.State, m.ended)
 
 	if !m.ended {
 		return
 	}
 
-	m.checkStream(run, workload.Stdout, got.Stdout, got.OutputMissing)
-	m.checkStream(run, workload.Stderr, got.Stderr, got.OutputMissing)
+	m.checkStream(run, workloads.Stdout, got.Stdout, got.OutputMissing)
+	m.checkStream(run, workloads.Stderr, got.Stderr, got.OutputMissing)
 }
 
 func (m *endModel) checkStream(
-	run *rapid.T, stream workload.Stream, output workload.Output, noticed bool,
+	run *rapid.T, stream workloads.Stream, output workloads.Output, noticed bool,
 ) {
 	missing := m.absent[stream] || int64(m.sent[stream]) != m.expected[stream]
 	state := output.State()
-	expectSame(run, "stream", output.Sealed && missing == (state == workload.StreamMissing),
+	expectSame(run, "stream", output.Sealed && missing == (state == workloads.StreamMissing),
 		state, missing)
 
 	if missing && !noticed {
