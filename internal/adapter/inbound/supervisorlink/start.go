@@ -129,7 +129,7 @@ func Start(ctx context.Context, log *slog.Logger, opts Options, gateway Gateway)
 		defer close(done)
 
 		err := Serve(ctx, log, listener, opts, gateway)
-		// ast-grep-ignore: fault-handling-002 -- The server works without it. See the fault model-socket-missing.
+		// The server works without it. See the fault model-socket-missing.
 		if err != nil {
 			log.WarnContext(ctx, "stopped listening on link.sock", "error", err)
 		}
@@ -140,7 +140,12 @@ func Start(ctx context.Context, log *slog.Logger, opts Options, gateway Gateway)
 		}
 	}()
 
-	return func() error { cancel(); <-done; return cut }
+	return func() error {
+		cancel()
+		<-done
+
+		return cut
+	}
 }
 
 func listen(ctx context.Context, opts Options) (net.Listener, error) {

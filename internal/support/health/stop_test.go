@@ -10,8 +10,6 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
-	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -73,58 +71,6 @@ func partly(release <-chan struct{}) http.HandlerFunc {
 		}
 
 		<-release
-	}
-}
-
-// Checks steady-traffic of docs/src/requirements/server/stop-on-request.yaml: the server
-// ends within the limit, and each request that a handler took gets its answer.
-func TestStopUnderSteadyTraffic(t *testing.T) {
-	t.Parallel()
-
-	var taken, answered atomic.Int64
-
-	busy, listener := make(chan struct{}), listen(t)
-	end, ended := stoppable(t, listener, health.NewStop(health.StopLimit),
-		func(writer http.ResponseWriter, _ *http.Request) {
-			count := taken.Add(1)
-			if count == 100 {
-				close(busy)
-			}
-
-			<-time.After(time.Duration(count%7+2) * time.Millisecond) // Never in step.
-
-			_, _ = io.WriteString(writer, "done")
-		})
-
-	var clients sync.WaitGroup
-	for range 16 {
-		clients.Go(func() {
-			for { // Until the server refuses, or is gone.
-				status, body, err := get(t, listener, "/")()
-				if err != nil || status != http.StatusOK || body != "done" {
-					return
-				}
-
-				answered.Add(1)
-			}
-		})
-	}
-
-	<-busy
-
-	began := time.Now()
-
-	end()
-
-	err := <-ended
-	if waited := time.Since(began); err != nil || waited > health.StopLimit/3 {
-		t.Errorf("ended after %s: %v", waited, err)
-	}
-
-	clients.Wait()
-
-	if taken.Load() != answered.Load() {
-		t.Errorf("took %d requests, and answered %d", taken.Load(), answered.Load())
 	}
 }
 

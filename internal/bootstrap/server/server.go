@@ -66,7 +66,7 @@ func Run(home string) func(context.Context, *slog.Logger, config.Config) error {
 		var fetcher vmimage.Fetcher
 
 		return run(ctx, log, cfg, secretstore.New(), secretProviders(home), provider(),
-			privateImage(log, fetcher))
+			privateImage(log, fetcher), health.NewStop(health.StopLimit))
 	}
 }
 
@@ -98,11 +98,12 @@ func privateImage(log *slog.Logger, fetcher vmimage.Fetcher) secrets.Pull {
 }
 
 // run is Run with the parts that a test replaces: the store of secret values, the
-// providers that check new ones, the way to the model provider, and the private image.
+// providers that check new ones, the way to the model provider, the private image, and
+// the end of link.sock.
 func run(
 	ctx context.Context, log *slog.Logger, cfg config.Config,
 	values secrets.ValueStore, providers map[secret.Type]secrets.Provider,
-	upstream llmupstream.Options, images secrets.Pull,
+	upstream llmupstream.Options, images secrets.Pull, stop *health.Stop,
 ) error {
 	err := cfg.Server.Validate()
 	if err != nil {
@@ -132,12 +133,13 @@ func run(
 	defer release()
 	defer stackdump.Catch(ctx, log, cfg.Folders.Store, signals.Driver{}.Quit)()
 
-	return runLocked(ctx, log, cfg, hold, open, values, providers, upstream, images)
+	return runLocked(ctx, log, cfg, hold, stop, open, values, providers, upstream, images)
 }
 
 // runLocked is the part of run that needs the lock. The caller releases it.
 func runLocked(
 	ctx context.Context, log *slog.Logger, cfg config.Config, hold ownership.Hold,
+	stop *health.Stop,
 	open func(context.Context) (records.Store, string, error), values secrets.ValueStore,
 	providers map[secret.Type]secrets.Provider, upstream llmupstream.Options, images secrets.Pull,
 ) error {
@@ -186,7 +188,7 @@ func runLocked(
 
 	// Without the lock there's no loss of it to watch, and no secret for a model request.
 	if !hold.Sole {
-		return runServer(ctx, log, cfg, secret, creator, nil, files, api, nil)
+		return runServer(ctx, log, cfg, secret, creator, nil, files, api, nil, stop)
 	}
 
 	serveCtx, cancelServe := context.WithCancel(ctx)
@@ -198,7 +200,7 @@ func runLocked(
 	gateway := newGateway(log, profiles, upstream, creator.Refresh)
 	// Only a server that alone holds its database lists and removes workers.
 	api.Workers = workers.NewDirectory(store, cfg.Version, reports)
-	err = runServer(serveCtx, log, cfg, secret, creator, gateway, files, api, reports)
+	err = runServer(serveCtx, log, cfg, secret, creator, gateway, files, api, reports, stop)
 
 	return errors.Join(err, unwatch())
 }
@@ -257,7 +259,7 @@ func newAPI(cfg config.Config, files *serverfiles.Files) (*httpapi.Server, error
 func runServer(
 	ctx context.Context, log *slog.Logger, cfg config.Config, secret secret.Bytes,
 	creator *secrets.Creator, gateway supervisorlink.Gateway, files *serverfiles.Files,
-	api *httpapi.Server, reports *workers.Service,
+	api *httpapi.Server, reports *workers.Service, stop *health.Stop,
 ) error {
 	log = log.With("service", "server", "source", cfg.Source)
 
@@ -295,7 +297,7 @@ func runServer(
 	api.Launches.Launches = srv.AgentStarter()
 
 	models := modelOptions(cfg, api.Requests, files, api.Checks, api.Launches.Repositories)
-	models.Reports = reports
+	models.Reports, models.Stop = reports, stop
 
 	// Without the lock, the server takes no output and sends no input, as it takes
 	// no report.

@@ -228,7 +228,12 @@ func TestModelRequests(t *testing.T) {
 
 	waitGone(t, link, values, 1)
 	close(values.end)
-	requireOK(t, <-stopped)
+
+	// The stop cut an answer, so it fails.
+	err := <-stopped
+	if !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "link.sock") {
+		t.Error(err)
+	}
 
 	// The next server finds the socket file as a killed one leaves it.
 	requireOK(t, os.Rename(kept, link))
@@ -355,7 +360,7 @@ func TestFailureDuringSave(t *testing.T) {
 	api, err := newAPI(cfg, files)
 	requireOK(t, err)
 
-	go func() { done <- runServer(ctx, log, cfg, secret.Bytes{}, creator, gateway, files, api, nil) }()
+	go func() { done <- runServer(ctx, log, cfg, secret.Bytes{}, creator, gateway, files, api, nil, nil) }()
 
 	// The server looks for a program behind its path once link.sock is open.
 	_, err = taken.Accept()
@@ -509,7 +514,7 @@ func TestNoModels(t *testing.T) {
 				name, err, admitted, opts.AdmitReport())
 		}
 
-		stop()
+		requireOK(t, stop())
 	}
 }
 
@@ -703,7 +708,7 @@ func startAgyServer(
 
 	var noImages secrets.Pull
 
-	go func() { done <- run(ctx, log, cfg, values, providers, upstream, noImages) }()
+	go func() { done <- run(ctx, log, cfg, values, providers, upstream, noImages, shortStop()) }()
 
 	for range 2 {
 		select {
@@ -969,7 +974,7 @@ func TestStopDuringReport(t *testing.T) {
 
 	go func() {
 		creator := secrets.NewCreator(nil, nil, nil, nil)
-		done <- runServer(ctx, log, cfg, secret.Bytes{}, creator, nil, files, api, reports)
+		done <- runServer(ctx, log, cfg, secret.Bytes{}, creator, nil, files, api, reports, nil)
 	}()
 
 	select {

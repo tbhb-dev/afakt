@@ -51,6 +51,7 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/ownership"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/driver/service"
+	"go.tbhb.dev/afakt/internal/support/health"
 	"go.tbhb.dev/afakt/internal/support/idbytes"
 	"go.tbhb.dev/afakt/internal/support/testkit"
 )
@@ -61,6 +62,9 @@ const nothingListens = "postgres://127.0.0.1:1/db"
 type fakeLock struct{ err error }
 
 func (l *fakeLock) Held(context.Context) error { return l.err }
+
+// shortStop ends a server's link.sock after a second, in place of the usual limit.
+func shortStop() *health.Stop { return health.NewStop(time.Second) }
 
 func (*fakeLock) Release() error { return nil }
 
@@ -348,7 +352,7 @@ func saveRenewal(
 	var noImages secrets.Pull
 
 	go func() {
-		done <- runLocked(ctx, log, cfg, hold, open, values, providers, provider(), noImages)
+		done <- runLocked(ctx, log, cfg, hold, shortStop(), open, values, providers, provider(), noImages)
 	}()
 
 	select {
@@ -550,7 +554,7 @@ func startSignIns(
 
 	var noImages secrets.Pull
 
-	go func() { done <- run(ctx, log, cfg, values, providers, upstream, noImages) }()
+	go func() { done <- run(ctx, log, cfg, values, providers, upstream, noImages, shortStop()) }()
 
 	for range 2 {
 		select {
@@ -833,7 +837,7 @@ func checkSecondServer(t *testing.T, cfg config.Config, values secrets.ValueStor
 	state := cfg.Folders.Store
 	log := slog.New(slog.NewTextHandler(&refused, nil))
 	before, _ := filepath.Glob(filepath.Join(state, "*"))
-	err := run(t.Context(), log, cfg, values, nil, provider(), noImages)
+	err := run(t.Context(), log, cfg, values, nil, provider(), noImages, shortStop())
 
 	want := "uses the folder " + state + ": a second server needs its own AFAKT_STORAGE_ASSETS"
 	if !errors.Is(err, ownership.ErrServerRunning) || !strings.Contains(fmt.Sprint(err), want) ||
