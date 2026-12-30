@@ -101,8 +101,10 @@ func TestBundle(t *testing.T) { //nolint:paralleltest // repository sets HOME.
 func history(t *testing.T, folder, commit string) string {
 	t.Helper()
 
+	const fields = "--format=%T|%P|%an <%ae>|%at|%ct"
+
 	return do(t, folder, "--no-replace-objects", "rev-list", commit) + "\n" +
-		do(t, folder, "--no-replace-objects", "show", "-s", "--format=%T|%P|%an <%ae>|%at|%ct", commit)
+		do(t, folder, "--no-replace-objects", "show", "-s", fields, commit)
 }
 
 func checkBundleFolder(t *testing.T, format, folder, commit string) {
@@ -132,7 +134,7 @@ func checkBundleFolder(t *testing.T, format, folder, commit string) {
 
 // Safety: a repository without its whole history gives no part of it, and Git asks no
 // remote for the rest.
-func TestShallowRepository(t *testing.T) { //nolint:paralleltest // repository sets HOME.
+func TestShallowRepository(t *testing.T) {
 	src, dir := repository(t, "sha1"), t.TempDir()
 	commitFile(t, src, "a", "hello\n")
 
@@ -148,10 +150,15 @@ func TestShallowRepository(t *testing.T) { //nolint:paralleltest // repository s
 	bundle, err := makeBundle(t.Context(), repo, "")
 	left, readErr := os.ReadDir(temp)
 
-	if bundle != nil || !errors.Is(err, errIncomplete) || read(ran) != "" ||
-		!strings.Contains(err.Error(), "shallow or incomplete") ||
-		!strings.Contains(err.Error(), "git fetch --unshallow") || readErr != nil || len(left) != 0 {
+	if bundle != nil || !errors.Is(err, errIncomplete) || read(ran) != "" || readErr != nil ||
+		len(left) != 0 {
 		t.Fatalf("bundle=%v err=%v ran=%q left=%v %v", bundle, err, read(ran), left, readErr)
+	}
+
+	for _, want := range []string{"shallow or incomplete", "git fetch --unshallow"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("the error lacks %q: %v", want, err)
+		}
 	}
 
 	checkRepositoryFiles(t, repo, before)
@@ -211,6 +218,7 @@ func TestSecretsStay(t *testing.T) { //nolint:paralleltest // repository sets HO
 
 	checkSecretsBundle(t, planted, secs, []string{testAuthor, testEmail, older})
 }
+
 func checkSecretsBundle(t *testing.T, root string, secs, along []string) {
 	t.Helper()
 

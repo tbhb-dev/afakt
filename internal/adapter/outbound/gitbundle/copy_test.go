@@ -266,15 +266,7 @@ func checkCopiedRepository(t *testing.T, guest copyGuest, source, commit string)
 		t.Fatal(err)
 	}
 
-	history := copyGit(t, source, "log", "--format=%H %an <%ae> %s")
-	if commit != copyGit(t, source, "rev-parse", "HEAD") ||
-		copyGit(t, dest, "rev-parse", "--symbolic-full-name", "HEAD") != "HEAD" ||
-		copyGit(t, dest, "rev-parse", "HEAD") != commit ||
-		copyGit(t, dest, "log", "--format=%H %an <%ae> %s") != history ||
-		copyGit(t, dest, "status", "--porcelain") != "" ||
-		copyGit(t, dest, "for-each-ref") != "" || copyGit(t, dest, "remote") != "" {
-		t.Fatal("the copied repository differs from the source's commit and history")
-	}
+	checkDetachedCopy(t, source, dest, commit)
 
 	body, err := fs.ReadFile(os.DirFS(dest), "file")
 	if err != nil || string(body) != "committed\n" {
@@ -292,6 +284,28 @@ func checkCopiedRepository(t *testing.T, guest copyGuest, source, commit string)
 
 	if copyGit(t, dest, "rev-parse", "HEAD~1") != commit {
 		t.Fatal("a commit in the copy isn't on top of the source's commit")
+	}
+}
+
+// checkDetachedCopy says that dest has the checked-out commit of source under its own
+// ID, with the same history, a detached HEAD, and no ref or remote.
+func checkDetachedCopy(t *testing.T, source, dest, commit string) {
+	t.Helper()
+
+	const log = "--format=%H %an <%ae> %s"
+
+	for _, check := range []struct{ got, want string }{
+		{commit, copyGit(t, source, "rev-parse", "HEAD")},
+		{copyGit(t, dest, "rev-parse", "HEAD"), commit},
+		{copyGit(t, dest, "rev-parse", "--symbolic-full-name", "HEAD"), "HEAD"},
+		{copyGit(t, dest, "log", log), copyGit(t, source, "log", log)},
+		{copyGit(t, dest, "status", "--porcelain"), ""},
+		{copyGit(t, dest, "for-each-ref"), ""},
+		{copyGit(t, dest, "remote"), ""},
+	} {
+		if check.got != check.want {
+			t.Fatalf("the copied repository has %q, want %q", check.got, check.want)
+		}
 	}
 }
 
