@@ -83,7 +83,7 @@ func New(files fs.FS) (*Checker, error) {
 //
 //nolint:ireturn // The caller's own type.
 func Decode[T any](checker *Checker, definition string, data []byte) (T, error) {
-	var zero T
+	var value, zero T
 
 	err := checker.check(definition, data)
 	if err != nil {
@@ -91,7 +91,7 @@ func Decode[T any](checker *Checker, definition string, data []byte) (T, error) 
 	}
 
 	// The typed decode also refuses what the validator rounds, such as 1e-999999999.
-	value, err := decode[T](data)
+	err = decodeInto(&value, data)
 	if err != nil {
 		return zero, fmt.Errorf("%s: %w", definition, err)
 	}

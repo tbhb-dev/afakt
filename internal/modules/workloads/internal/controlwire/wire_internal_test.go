@@ -61,7 +61,9 @@ func TestScan(t *testing.T) {
 func TestDecode(t *testing.T) {
 	t.Parallel()
 
-	params, err := decode[guestv1.HelloParams]([]byte(`{"session_seq":3}`))
+	var params guestv1.HelloParams
+
+	err := decodeInto(&params, []byte(`{"session_seq":3}`))
 	if err != nil || params.SessionSeq != 3 {
 		t.Fatalf("Decode = %+v, %v", params, err)
 	}
@@ -70,9 +72,11 @@ func TestDecode(t *testing.T) {
 		`{"session_seq":3,"more":1}`,
 		`{"session_seq":"3"}`,
 	} {
-		params, err = decode[guestv1.HelloParams]([]byte(message))
-		if !errors.Is(err, ErrInvalid) || params.SessionSeq != 0 {
-			t.Errorf("Decode(%s) = %+v, %v", message, params, err)
+		var refused guestv1.HelloParams
+
+		err = decodeInto(&refused, []byte(message))
+		if !errors.Is(err, ErrInvalid) || refused.SessionSeq != 0 {
+			t.Errorf("Decode(%s) = %+v, %v", message, refused, err)
 		}
 	}
 }
@@ -83,7 +87,7 @@ func TestErrorTextStaysShort(t *testing.T) {
 	name := strings.Repeat("é", 1000)
 
 	for _, message := range []string{`{"` + name + `":1}`, `{"` + name + `":1,"` + name + `":2}`} {
-		_, err := decode[guestv1.HelloParams]([]byte(message))
+		err := decodeInto(new(guestv1.HelloParams), []byte(message))
 		if err == nil || len(err.Error()) > 300 {
 			t.Errorf("Decode = %v", err)
 		}
@@ -114,7 +118,7 @@ func TestErrorTextIsEscaped(t *testing.T) {
 	t.Parallel()
 
 	// The decoder's own error quotes the unknown member's name.
-	_, decoded := decode[guestv1.HelloParams](
+	decoded := decodeInto(new(guestv1.HelloParams),
 		[]byte(`{"a\nlevel=ERROR\r\u001b[2J\u2028\u202e":1}`),
 	)
 
@@ -143,7 +147,7 @@ func FuzzScan(f *testing.F) {
 		}
 
 		// What passes the scan is JSON that a decode can read.
-		_, err = decode[map[string]any](data)
+		err = decodeInto(new(map[string]any), data)
 		if err != nil && !errors.Is(err, ErrInvalid) {
 			t.Fatalf("Decode after Scan = %v", err)
 		}

@@ -65,25 +65,25 @@ func Scan(data []byte) error {
 	return refuse(ErrDuplicate, err)
 }
 
-// decode scans a message and decodes it into a T. Member names match exactly,
-// and an unknown one is refused. It checks no limit of a field and no missing
-// field.
-//
-//nolint:ireturn // The caller's own type.
-func decode[T any](data []byte) (T, error) {
-	var value, zero T
+// decodeInto scans a message and decodes it into value, which stays as it was
+// after an error. Member names match exactly, and an unknown one is refused. It
+// checks no limit of a field and no missing field.
+func decodeInto[T any](value *T, data []byte) error {
+	var decoded T
 
 	err := Scan(data)
 	if err != nil {
-		return zero, err
+		return err
 	}
 
-	err = json.Unmarshal(data, &value, json.RejectUnknownMembers(true))
+	err = json.Unmarshal(data, &decoded, json.RejectUnknownMembers(true))
 	if err != nil {
-		return zero, Invalid(err)
+		return Invalid(err)
 	}
 
-	return value, nil
+	*value = decoded
+
+	return nil
 }
 
 // Invalid returns ErrInvalid with the text of err, cut short.

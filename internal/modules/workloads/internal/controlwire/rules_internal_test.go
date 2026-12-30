@@ -13,7 +13,9 @@ func check[T any](t *testing.T, rule func(T) error, messages map[string]error) {
 	t.Helper()
 
 	for message, want := range messages {
-		params, err := decode[T]([]byte(message))
+		var params T
+
+		err := decodeInto(&params, []byte(message))
 		if err != nil {
 			t.Fatal(err)
 		}
