@@ -558,6 +558,23 @@ func TestStartAndRun(t *testing.T) {
 	}
 }
 
+// A socket without a folder in its path, and without Runtime, leaves the folders alone. An
+// empty Runtime used to stand for the working directory.
+func TestRelativeSocket(t *testing.T) {
+	t.Chdir(filepath.Dir(socketPath(t))) // A relative path also has room for a socket.
+
+	var opts Options
+
+	opts.Socket = "api.sock"
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	server := newServer(http.NewServeMux(), opts)
+
+	requireOK(t, server.Start(t.Context()))
+	requireOK(t, server.Run(ctx))
+}
+
 // A pattern in the options that the mux doesn't have is an error of Start.
 func TestPatterns(t *testing.T) {
 	t.Parallel()

@@ -96,7 +96,8 @@ func explain(err error) error {
 // prepareFolder makes afakt's own folder private when the socket is in it. It leaves any
 // other folder alone, such as /tmp.
 func prepareFolder(ctx context.Context, log *slog.Logger, opts Options) error {
-	if opts.Socket == "" || filepath.Dir(opts.Socket) != filepath.Clean(opts.Runtime) {
+	if opts.Socket == "" || opts.Runtime == "" ||
+		filepath.Dir(opts.Socket) != filepath.Clean(opts.Runtime) {
 		return nil
 	}
 
