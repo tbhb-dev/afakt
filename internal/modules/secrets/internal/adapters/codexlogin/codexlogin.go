@@ -1,0 +1,264 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+// Package codexlogin imports a Codex sign-in from an auth.json file and has Codex renew it.
+package codexlogin
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"go.tbhb.dev/afakt/internal/modules/secrets"
+	"go.tbhb.dev/afakt/internal/modules/secrets/internal/adapters/vendortool"
+)
+
+const (
+	folderPerm, filePerm   = 0o700, 0o600
+	signInLimit, readTime  = 32 << 10, 2 * time.Second
+	configDir, errNotRenew = ".codex", "Codex didn't renew the sign-in"
+	codexConfig            = "cli_auth_credentials_store = \"file\"\ncheck_for_update_on_startup = false\n"
+)
+
+var versionRe = regexp.MustCompile(`^codex-cli ([0-9]+\.[0-9]+\.[0-9]+)$`)
+
+// Codex returns the vendortool specification for the codex CLI.
+func Codex(personHome string) vendortool.Vendor {
+	return vendortool.Vendor{
+		Name: "codex", Folders: vendortool.InstallFolders(personHome), Answer: versionRe,
+		Oldest: "v0.171.0", Before: "v1.0.0",
+	}
+}
+
+// Provider creates, checks, and renews codex-login secrets.
+type Provider struct{ codex vendortool.Vendor }
+
+type signIn struct {
+	account, refresh string
+	expiry           time.Time
+}
+
+// New returns a provider for codex-login secrets.
+func New(codex vendortool.Vendor) *Provider { return &Provider{codex: codex} }
+
+// Refresh has Codex replace a sign-in that's about to end by running `codex mcp list --json`.
+// Only the files under .codex say what happened, so a new sign-in isn't lost if Codex then
+// fails or hangs, or stops between writing .auth-* and renaming it to auth.json.
+func (p *Provider) Refresh(
+	ctx context.Context, home string, data secrets.Data,
+) (secrets.Result, error) {
+	raw := []byte(data.Text(secrets.CodexLogin.Field()))
+
+	old, err := readSignIn(raw)
+	if err != nil {
+		return secrets.Result{}, fail(secrets.ValueInvalid, "saved Codex sign-in unreadable")
+	}
+
+	tool, err := p.codex.Find(ctx, home)
+	if err != nil {
+		return secrets.Result{}, fmt.Errorf("find codex: %w", err)
+	}
+
+	if !writePrivate(filepath.Join(home, configDir), "auth.json", raw) ||
+		!writePrivate(filepath.Join(home, configDir), "config.toml", []byte(codexConfig)) {
+		return secrets.Result{}, fail(secrets.ToolFailed, "could not write Codex's sign-in")
+	}
+
+	run := ctx
+	if end, limited := ctx.Deadline(); limited {
+		var stop context.CancelFunc
+
+		run, stop = context.WithDeadline(ctx, end.Add(-readTime))
+		defer stop()
+	}
+
+	_, _, runErr := tool.Output(run, home, []string{"RUST_LOG=off"}, "mcp", "list", "--json")
+
+	_ = runErr
+
+	return renewed(home, old)
+}
+
+func writePrivate(dir, name string, value []byte) bool {
+	if os.MkdirAll(dir, folderPerm) != nil {
+		return false
+	}
+
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return false
+	}
+	defer func() { _ = root.Close() }()
+
+	file, err := root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, filePerm)
+	if err != nil {
+		return false
+	}
+
+	_, err = file.Write(value)
+
+	return errors.Join(err, file.Close()) == nil
+}
+
+func renewed(home string, old signIn) (secrets.Result, error) {
+	root, err := os.OpenRoot(home)
+	if err != nil {
+		return secrets.Result{}, fail(secrets.ToolFailed, errNotRenew)
+	}
+	defer func() { _ = root.Close() }()
+
+	dir, err := root.OpenRoot(configDir)
+	if err != nil {
+		return secrets.Result{}, fail(secrets.ToolFailed, errNotRenew)
+	}
+	defer func() { _ = dir.Close() }()
+
+	handle, err := dir.Open(".")
+	if err != nil {
+		return secrets.Result{}, fail(secrets.ToolFailed, errNotRenew)
+	}
+
+	entries, err := handle.ReadDir(-1)
+	if errors.Join(err, handle.Close()) != nil {
+		return secrets.Result{}, fail(secrets.ToolFailed, errNotRenew)
+	}
+
+	best, bestExp, unusable := newest(dir, entries, old)
+
+	switch {
+	case best != nil:
+	case unusable:
+		return secrets.Result{}, fail(secrets.SignInUnusable,
+			"Codex saved a new sign-in that afakt can't use")
+	default:
+		return secrets.Result{}, fail(secrets.ToolFailed, errNotRenew)
+	}
+
+	var res secrets.Result
+
+	res.Data = secrets.TextData(secrets.CodexLogin.Field(), string(best))
+	res.AccessExpires = bestExp
+
+	return res, nil
+}
+
+// newest returns the sign-in in entries that replaces old and ends last, if there is one.
+// unusable says that Codex wrote a new sign-in that can't replace old.
+func newest(dir *os.Root, entries []os.DirEntry, old signIn) ([]byte, time.Time, bool) {
+	best, bestExp, unusable := []byte(nil), time.Time{}, false
+
+	for _, entry := range entries {
+		data, exp := readRenewed(dir, entry.Name(), old)
+		if exp.After(bestExp) {
+			best, bestExp = data, exp
+
+			continue
+		}
+
+		// Codex has spent the saved refresh token if it wrote another one.
+		fresh := refreshToken(data)
+		unusable = unusable || len(data) > signInLimit || fresh != "" && fresh != old.refresh
+	}
+
+	return best, bestExp, unusable
+}
+
+func readRenewed(dir *os.Root, name string, old signIn) ([]byte, time.Time) {
+	if name != "auth.json" && !strings.HasPrefix(name, ".auth-") {
+		return nil, time.Time{}
+	}
+
+	info, err := dir.Lstat(name)
+	if err != nil || !info.Mode().IsRegular() {
+		return nil, time.Time{}
+	}
+
+	file, err := dir.Open(name)
+	if err != nil {
+		return nil, time.Time{}
+	}
+	defer func() { _ = file.Close() }()
+
+	return parseRenewed(file, old)
+}
+
+// readSignIn returns what tells a sign-in from the one that replaces it. Its error names a
+// field of auth.json, and never a value.
+func readSignIn(raw []byte) (signIn, error) {
+	_, account, expiry, err := secrets.ParseCodexLogin(raw)
+	if err != nil {
+		return signIn{}, fail(secrets.ValueInvalid, err.Error())
+	}
+
+	return signIn{account, refreshToken(raw), expiry}, nil
+}
+
+// refreshToken returns the refresh token in an auth.json, or "" if there's none to read.
+func refreshToken(data []byte) string {
+	var file struct {
+		Tokens map[string]any `json:"tokens"`
+	}
+
+	if json.Unmarshal(data, &file) != nil {
+		return ""
+	}
+
+	token, _ := file.Tokens["refresh_token"].(string)
+
+	return token
+}
+
+// parseRenewed returns what the file has. A time comes only with a sign-in that can
+// replace the old one.
+func parseRenewed(file *os.File, old signIn) ([]byte, time.Time) {
+	stat, err := file.Stat()
+	if err != nil || !stat.Mode().IsRegular() {
+		return nil, time.Time{}
+	}
+
+	data, err := io.ReadAll(io.LimitReader(file, signInLimit+1))
+	// A file that isn't UTF-8 can't be a field of data, and nothing repairs it.
+	if err == nil && len(data) <= signInLimit && utf8.Valid(data) {
+		_, acct, exp, parseErr := secrets.ParseCodexLogin(data)
+		if parseErr == nil && acct == old.account && exp.After(old.expiry) {
+			return data, exp
+		}
+	}
+
+	return data, time.Time{}
+}
+
+func fail(code secrets.Code, detail string) error {
+	return &secrets.Error{Code: code, Detail: detail}
+}
+
+// Complete keeps every byte of the file. Check says whether afakt can use it.
+func (*Provider) Complete(data secrets.Data) (secrets.Result, error) {
+	var result secrets.Result
+
+	result.Data = data
+
+	return result, nil
+}
+
+// Check reads the file locally and sends nothing to ChatGPT. It reports no end, because
+// the server renews the access token, whose end isn't the sign-in's.
+func (*Provider) Check(
+	_ context.Context, _ string, data secrets.Data,
+) (secrets.Account, error) {
+	var account secrets.Account
+
+	raw := []byte(data.Text(secrets.CodexLogin.Field()))
+
+	_, err := readSignIn(raw)
+
+	return account, err
+}
