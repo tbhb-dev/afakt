@@ -65,8 +65,6 @@ type Provider struct {
 
 	//exhaustruct:optional
 	Link string // The server's link.sock, for a workload with a profile.
-	//exhaustruct:optional
-	Profile string // The LLM profile of a new workload. Empty means none.
 
 	//exhaustruct:optional
 	client *Client // Set for a worker that waits for the main process.

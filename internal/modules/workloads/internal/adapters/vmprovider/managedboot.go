@@ -268,7 +268,7 @@ func (p Provider) launchStart(
 	handle.logPath, handle.failedLog = p.supervisorLog(start.Dir), p.failedLog(start.Dir)
 	handle.managed, handle.life = true, lifeEnd
 
-	err = p.startLocked(ctx, handle, lock, p.plan(handle, spec))
+	err = p.startLocked(ctx, handle, lock, p.plan(handle, spec, ready.claim.LLMProfile))
 	if err != nil {
 		return errors.Join(err, lifeEnd.Close())
 	}
@@ -287,7 +287,7 @@ func (p Provider) lastCheck(start workloads.Folder, claim claimed) error {
 }
 
 // plan is what the supervisor of the guest of handle gets to boot spec.
-func (p Provider) plan(handle *guest, spec workloads.WorkloadSpec) boot {
+func (p Provider) plan(handle *guest, spec workloads.WorkloadSpec, profile string) boot {
 	dir := handle.dir
 	handle.socket = p.controlSocket(dir)
 	spec.Resources.Disks = cmp.Or(spec.Resources.Disks, workloads.DefaultDiskSizes())
@@ -297,8 +297,8 @@ func (p Provider) plan(handle *guest, spec workloads.WorkloadSpec) boot {
 	}
 	plan.Client, plan.Managed = p.client, p.Managed
 
-	if p.Profile != "" {
-		plan.Model = &Model{Profile: p.Profile, Socket: p.Link, Log: p.modelLog(dir)}
+	if profile != "" {
+		plan.Model = &Model{Profile: profile, Socket: p.Link, Log: p.modelLog(dir)}
 	}
 
 	return plan

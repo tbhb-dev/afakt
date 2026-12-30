@@ -13,6 +13,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -28,7 +29,7 @@ import (
 // partFolder starts the name of a folder that isn't a workload's yet.
 const partFolder = ".new-"
 
-var errOtherReceipt = errors.New("another answer to the same claim has another deadline")
+var errOtherReceipt = errors.New("the launch fields of the claim receipt changed")
 
 // Prepare gets the images of a start, without a virtual machine, a folder of a
 // workload or a claim. progress hears how many bytes of the images are there.
@@ -256,7 +257,8 @@ func (p Provider) Received(start workloads.Folder, answer workloads.ClaimAnswer)
 		return err
 	}
 
-	if !stored.Deadline.Equal(record.Deadline) || !stored.ExpiresAt.Equal(record.ExpiresAt) {
+	if !stored.Deadline.Equal(record.Deadline) || !stored.ExpiresAt.Equal(record.ExpiresAt) ||
+		stored.LLMProfile != record.LLMProfile || !slices.Equal(stored.Command, record.Command) {
 		return fmt.Errorf("folder %s: %w", start.Dir, errOtherReceipt)
 	}
 
@@ -287,7 +289,7 @@ func claimedOf(start ManagedStart, answer workloads.ClaimAnswer) (claimed, strin
 	record.ClaimedAt = receipt.ClaimedAt.UTC().Round(0)
 	record.Deadline = receipt.Deadline.UTC().Round(0)
 	record.ExpiresAt = receipt.ExpiresAt.UTC().Round(0)
-	record.Command = receipt.Command
+	record.Command, record.LLMProfile = receipt.Command, receipt.LLMProfile
 
 	if receipt.Stopped {
 		return record, workloads.StoppedReason

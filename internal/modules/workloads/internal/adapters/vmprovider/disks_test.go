@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -427,25 +428,50 @@ func TestClaimedStartStaysInScan(t *testing.T) {
 	}
 }
 
-func TestReceivedKeepsDeadline(t *testing.T) {
+func TestReceivedKeepsLaunchFields(t *testing.T) {
 	t.Parallel()
 
 	provider := managedProvider(t)
+	provider.Link = filepath.Join(t.TempDir(), "link.sock")
 	deadline := time.Now().Add(time.Hour).UTC().Round(0)
 
 	err := provider.Intend(anIntent())
 	start := onlyStart(t, provider)
-	err = errors.Join(err, provider.Received(start, aReceipt(deadline)),
-		provider.Received(start, aReceipt(deadline)))
-	other := provider.Received(start, aReceipt(deadline.Add(time.Second)))
+	answer := aReceipt(deadline)
+	answer.Receipt.LLMProfile = "claude-code:primary"
+	err = errors.Join(err, provider.Received(start, answer), provider.Received(start, answer))
+	if err != nil {
+		t.Fatal(err)
+	}
 
-	var stored claimed
+	other := answer
+	other.Receipt.Deadline = deadline.Add(time.Second)
+	afterDeadline := provider.Received(start, other)
+	other = answer
+	other.Receipt.LLMProfile = "claude-code:other"
+	afterProfile := provider.Received(start, other)
+	other = answer
+	other.Receipt.Command = []string{"false"}
+	afterCommand := provider.Received(start, other)
 
-	_, readErr := readRecord(start.Dir, claimRecord, &stored)
+	ready, err := readDue(onlyStart(t, provider))
+	if err != nil || !ready.claim.Deadline.Equal(deadline) ||
+		!slices.Equal(ready.claim.Command, answer.Receipt.Command) ||
+		ready.claim.LLMProfile != answer.Receipt.LLMProfile ||
+		!errors.Is(afterDeadline, errOtherReceipt) || !errors.Is(afterProfile, errOtherReceipt) ||
+		!errors.Is(afterCommand, errOtherReceipt) {
+		t.Fatalf("receipt after repeated claims: %+v, %v; changes: %v, %v, %v",
+			ready.claim, err, afterDeadline, afterProfile, afterCommand)
+	}
 
-	if err != nil || readErr != nil || !errors.Is(other, errOtherReceipt) ||
-		!stored.Deadline.Equal(deadline) {
-		t.Errorf("%v, %v, %v, deadline %s", err, readErr, other, stored.Deadline)
+	spec, err := ready.spec()
+	handle := new(guest)
+	handle.dir = start.Dir
+	plan := provider.plan(handle, spec, ready.claim.LLMProfile)
+
+	if err != nil || !slices.Equal(plan.Spec.Command, answer.Receipt.Command) || plan.Model == nil ||
+		plan.Model.Profile != answer.Receipt.LLMProfile || plan.Model.Socket != provider.Link {
+		t.Errorf("boot command %q, model %+v, error %v", plan.Spec.Command, plan.Model, err)
 	}
 }
 
@@ -525,7 +551,6 @@ func claimedStart(t *testing.T, deadline time.Time) (Provider, workloads.Folder)
 		provider.Intend(anIntent()),
 		provider.Received(onlyStart(t, provider), aReceipt(deadline)),
 	)
-
 	if err != nil {
 		t.Fatal(err)
 	}
