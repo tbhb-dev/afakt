@@ -206,6 +206,27 @@ func (r Reporter) heed(ctx context.Context, log *slog.Logger, stops []worker.Sto
 	return failed
 }
 
+// limit stores that a start's deadline or time to live is over, from the times
+// of its stored receipt, so that the next look stops it. A worker that was off
+// meanwhile finds the same.
+func (d *delivery) limit(ctx context.Context, start worker.Folder) {
+	now := time.Now()
+
+	reason := start.Overdue(now)
+	if reason == "" {
+		return
+	}
+
+	d.work.start(ctx, "limit "+start.Dir, func() error {
+		return d.Folders.Cause(ctx, start, worker.Cause{
+			Reason: reason, At: now, Grace: worker.DefaultTerminationGrace,
+		})
+	}, func(err error) {
+		d.log.WarnContext(ctx, "the end of a start's time not recorded",
+			"start", start.StartID, "error", err)
+	})
+}
+
 // halt has the machine of a start with a stored reason stopped.
 func (d *delivery) halt(ctx context.Context, start worker.Folder) {
 	if start.Cause == nil || !start.Held || start.Answer != "" {

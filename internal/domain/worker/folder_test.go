@@ -275,3 +275,64 @@ func TestClaimedPhaseAndExpiry(t *testing.T) {
 		t.Errorf("%s, %s", folder.Entry().Phase, outcome)
 	}
 }
+
+// Safety: a limit ends a start only while its machine may run or its boot is
+// due, and never one that has an exit or a reason already.
+func TestOverdue(t *testing.T) {
+	t.Parallel()
+
+	rapid.Check(t, func(run *rapid.T) {
+		folder := drawFolder(run)
+		folder.Deadline = time.Unix(rapid.Int64Range(100, 300).Draw(run, "deadline"), 0)
+		now := time.Unix(rapid.Int64Range(100, 300).Draw(run, "now"), 0)
+
+		if rapid.Bool().Draw(run, "cause") {
+			folder.Cause = &worker.Cause{Reason: worker.StoppedReason, At: now, Grace: 0}
+		}
+
+		if got, want := folder.Overdue(now), overdueOf(folder, now); got != want {
+			run.Fatalf("overdue %q, want %q for %+v", got, want, folder)
+		}
+	})
+}
+
+func overdueOf(folder worker.Folder, now time.Time) string {
+	over := folder.Cause != nil || folder.ExitCode != nil || folder.Answer != ""
+	gone := !folder.Held && !folder.Unbooted
+
+	if over || gone || now.Before(folder.Deadline) {
+		return ""
+	}
+
+	return worker.DeadlineReason
+}
+
+// Every condition of Overdue has both outcomes.
+func TestOverdueCases(t *testing.T) {
+	t.Parallel()
+
+	past := time.Unix(1, 0)
+
+	for name, test := range map[string]struct {
+		change func(*worker.Folder)
+		want   string
+	}{
+		"running":  {func(f *worker.Folder) { f.Held = true }, worker.DeadlineReason},
+		"due":      {func(f *worker.Folder) { f.Unbooted = true }, worker.DeadlineReason},
+		"gone":     {func(*worker.Folder) {}, ""},
+		"answered": {func(f *worker.Folder) { f.Held, f.Answer = true, "ended" }, ""},
+		"exited":   {func(f *worker.Folder) { f.Held, f.ExitCode = true, new(0) }, ""},
+		"stopped": {func(f *worker.Folder) {
+			f.Held, f.Cause = true, &worker.Cause{Reason: "stopped", At: past, Grace: 0}
+		}, ""},
+	} {
+		var folder worker.Folder
+
+		folder.Deadline = past
+		test.change(&folder)
+
+		if got := folder.Overdue(time.Unix(2, 0)); got != test.want {
+			t.Errorf("%s: %q", name, got)
+		}
+	}
+}

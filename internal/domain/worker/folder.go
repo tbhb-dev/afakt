@@ -46,6 +46,21 @@ type Folder struct {
 	Claimed bool
 	// Unbooted says that the start is claimed and no boot of it has begun.
 	Unbooted bool
+	// Deadline is when the command has to end, and ExpiresAt when the workload's
+	// time to live ends. Both are of the stored receipt, and zero without a limit.
+	Deadline, ExpiresAt time.Time
+}
+
+// Overdue says which limit of a start that may still run is over at now, or
+// nothing. A start that already has an exit or a reason to end has none, and
+// neither has one whose boot is past and whose machine nothing holds: that one
+// ended before anybody stopped it.
+func (f Folder) Overdue(now time.Time) string {
+	if f.Cause != nil || f.ExitCode != nil || f.Answer != "" || !f.Held && !f.Unbooted {
+		return ""
+	}
+
+	return Expired(now, f.Deadline, f.ExpiresAt)
 }
 
 // Waits says that no machine of the start has booted, and one still may: the

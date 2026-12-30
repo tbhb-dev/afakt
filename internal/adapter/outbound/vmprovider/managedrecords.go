@@ -42,6 +42,7 @@ func readClaim(
 	}
 
 	folder.Claimed = found && record.Ended == ""
+	folder.Deadline, folder.ExpiresAt = record.Deadline, record.ExpiresAt
 	folder.Unbooted = folder.Claimed && !booting && !folder.Marker
 
 	return nil

@@ -213,6 +213,8 @@ sequenceDiagram
 
 A worker works from the folders alone, so no workflow takes part. Right before a boot, it looks at the receipt, the folder's lock, the marker, the attempt, a stop, the deadline, and the room. Each check can forbid the boot by itself. The supervisor attaches to the main process itself, and keeps its output in the folder.
 
+At the deadline of the receipt, or at the end of the time to live, the worker stores that reason and stops the machine as for any other stop.
+
 For these workloads, `--local` commands answer with a refusal. In the folders of local ones, the worker looks only at the locks of its slot.
 
 The design goes further:

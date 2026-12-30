@@ -56,6 +56,8 @@ The server's answer to a report lists the worker's reservations. No route or com
 
 Each start gets one boot at most. If the boot fails, the start ends. A stop sends the command `TERM`, and `KILL` once the grace period is over. A supervisor that doesn't answer within one second ends at once, with its virtual machine.
 
+At the deadline of a start, the worker stops the command in the same way, and the start fails with `deadline-exceeded`. At the end of the workload's time to live, the reason is `ttl-expired`. Both times come from the stored receipt, so a restart doesn't move them. The files stay.
+
 **If you stop or restart the worker, its running workloads end.** The command gets `TERM`, and the server shows the start as `lost`. Its files stay, and it never boots again. A claimed start that hadn't begun to boot boots after the restart.
 
 If the worker can't read the computer's memory, it doesn't send a report, and logs `worker report failed` with `read the total memory` and the reason. It tries again every ten seconds.
