@@ -10,14 +10,34 @@ import (
 	"github.com/spf13/cobra"
 
 	"go.tbhb.dev/afakt/internal/platform/cli"
+	"go.tbhb.dev/afakt/internal/platform/cliprompt"
 )
 
 // run builds the command tree, runs the command line of p, and returns the exit status.
 func run(ctx context.Context, process cli.Process) int {
-	root, _ := newRoot(process)
-	ran, err := root.ExecuteContextC(ctx)
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+
+	// It leaves the terminal alone until a command asks a question.
+	session := cliprompt.New(process.Stdin, process.Stderr,
+		func() { cancel(new(cli.CancelError)) })
+	defer session.Close() // The last step, because it shows what someone pastes after it.
 
 	var mode cli.OutputMode
+
+	root, output := newRoot(process)
+
+	err := build(root, shared{
+		client:   connections(process, root.PersistentFlags()),
+		process:  process,
+		output:   output,
+		prompter: session,
+	})
+	if err != nil {
+		return cli.Exit(err, process.Stderr, mode)
+	}
+
+	ran, err := root.ExecuteContextC(ctx)
 
 	// A command that ran has its own format in the error. This is for the errors before that.
 	if _, usage := errors.AsType[*cli.FlagError](err); usage {
