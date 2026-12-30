@@ -8,5 +8,6 @@ import { link, page } from "../../../../records/markdown"
 
 export async function GET() {
   const groups = await apiGroups()
-  return page("API", API_DESCRIPTION, groups.map(({ href, title, description }) => `- ${link(title, href)}: ${description}`).join("\n"))
+  const list = groups.map(({ href, title, description }) => `- ${link(title, href)}: ${description}`).join("\n")
+  return page("API", API_DESCRIPTION, `${list}\n\nThe JSON Schemas of the API are in the ${link("schema catalog", "/knowledge/engineering/schemas/")}.`)
 }
