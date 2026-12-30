@@ -98,6 +98,8 @@ afakt corrects these faults itself, or they're over after a while. Nobody has to
 
 ## Without effect until a later part
 
+[The API answer doesn't arrive in full](../../faults/api-answer-incomplete.md). Whoever called the TypeScript client sees the error once afakt uses the client.
+
 [NATS can't keep the stream for external events](../../faults/event-stream-unavailable.md): signed webhooks get 503. That stops no work today, as afakt has yet to read the stream. An alarm has to come with the first reader, because otherwise nobody would notice that afakt misses changes on GitHub.
 
 [afakt can't read a value in GitHub's webhook](../../faults/github-webhook-unreadable.md): the first reader brings the need for this alarm too.
