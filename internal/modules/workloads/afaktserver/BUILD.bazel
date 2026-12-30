@@ -17,10 +17,12 @@ go_library(
     deps = [
         "//internal/modules/secrets",
         "//internal/modules/workloads",
+        "//internal/modules/workloads/internal/adapters/nats",
         "//internal/modules/workloads/internal/adapters/secretgrants",
         "//internal/modules/workloads/internal/app",
         "//internal/modules/workloads/internal/store",
         "//internal/platform/database",
+        "//internal/platform/events/nats",
     ],
 )
 

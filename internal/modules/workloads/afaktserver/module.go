@@ -17,10 +17,12 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/secrets"
+	contentnats "go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/nats"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/secretgrants"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/app"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/store"
 	"go.tbhb.dev/afakt/internal/platform/database"
+	"go.tbhb.dev/afakt/internal/platform/events/nats"
 )
 
 var errIncomplete = errors.New(
@@ -30,6 +32,12 @@ var errIncomplete = errors.New(
 
 // ContentStore is the object store that holds the bytes of output.
 type ContentStore = app.ContentStore
+
+// OpenContent opens the server's output store. The returned store can still be
+// passed to New when setup fails. Its operations reopen the bucket on demand.
+func OpenContent(ctx context.Context, bus nats.Bus) (ContentStore, error) {
+	return contentnats.Open(ctx, bus)
+}
 
 // Deps is what the module needs from the server.
 type Deps struct {

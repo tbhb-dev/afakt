@@ -11,6 +11,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"slices"
 
 	"go.tbhb.dev/afakt/internal/platform/cli"
 	"go.tbhb.dev/afakt/internal/platform/health"
@@ -108,13 +109,13 @@ func serve(
 		return err
 	}
 
-	prog, err := build(log, cfg, conn, mods)
+	readyCtx, stopReady := context.WithCancel(context.WithoutCancel(ctx))
+	defer stopReady()
+
+	prog, err := build(readyCtx, log, cfg, version, conn, mods)
 	if err != nil {
 		return errors.Join(err, conn.close())
 	}
-
-	readyCtx, stopReady := context.WithCancel(context.WithoutCancel(ctx))
-	defer stopReady()
 
 	srv, err := start(ctx, readyCtx, log, cfg, conn, prog)
 	if err != nil {
@@ -188,7 +189,8 @@ func startListeners(
 			Runtime:          cfg.dataDir,
 			UnencryptedHTTP2: true,
 			BodyLimits:       linkLimits,
-			Streams:          prog.linkStreams,
+			Streams:          slices.Concat(prog.linkStreams, prog.linkWatches),
+			Uncounted:        prog.linkWatches,
 		}),
 		health: httpserver.New(log.With("listener", "health"), healthMux, httpserver.Options{
 			Addresses: []string{cfg.healthAddress},

@@ -1,0 +1,434 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package main
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"go.tbhb.dev/afakt/internal/modules/projects"
+	"go.tbhb.dev/afakt/internal/modules/secrets"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
+	sdk "go.tbhb.dev/afakt/sdk/go"
+	"go.tbhb.dev/afakt/sdk/go/worker"
+	"go.tbhb.dev/afakt/sdk/go/workload"
+	"go.tbhb.dev/afakt/sdk/go/workloads"
+)
+
+const (
+	fixtureToken  = "ghp_workload_integration_fixture"
+	fixtureSecret = "smoke-github"
+	fixtureWorker = "worker_01kc000000e008000000000004"
+	fixtureOutput = "hello world\n"
+)
+
+// The secrets API is registered by a separate change. Store the fixture over the
+// same Unix listener through a test route that calls the real secrets module.
+func workloadTestModules() moduleSet {
+	mods := defaultModules()
+	mods.register = func(deps moduleDeps) (moduleHooks, error) {
+		module, _, hooks, err := wireModules(deps)
+		if err != nil {
+			return moduleHooks{}, err
+		}
+
+		deps.apiMux.HandleFunc("POST /fixture/github-token", func(w http.ResponseWriter, r *http.Request) {
+			value, err := io.ReadAll(r.Body)
+			if err != nil {
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+
+			_, err = module.CreateSecret(r.Context(), projects.DefaultID, fixtureSecret, secrets.GitHubToken,
+				secrets.TextData(secrets.GitHubToken.Field(), string(value)), "uid:fixture", false)
+			if err != nil {
+				deps.log.ErrorContext(r.Context(), "store fixture token", "error", err)
+				w.WriteHeader(http.StatusInternalServerError)
+				return
+			}
+
+			w.WriteHeader(http.StatusCreated)
+		})
+
+		return hooks, nil
+	}
+
+	return mods
+}
+
+func workloadSocket(path string) sdk.Config {
+	return sdk.Config{
+		Socket: path,
+		CheckPeer: func(conn *net.UnixConn) error {
+			return sockets.CheckPeer(conn, os.Geteuid(), sockets.Peer)
+		},
+		Timeout: 15 * time.Second,
+	}
+}
+
+func storeFixtureToken(t *testing.T, client *sdk.Client) {
+	t.Helper()
+
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost,
+		client.URL()+"/fixture/github-token", strings.NewReader(fixtureToken))
+	if err != nil {
+		t.Fatal(workloadError(err))
+
+		return
+	}
+
+	resp, err := client.Do(req)
+	if err != nil {
+		t.Fatal(workloadError(err))
+
+		return
+	}
+
+	defer func() { _ = resp.Body.Close() }()
+
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatal(workloadError(err))
+
+		return
+	}
+	checkWorkloadResponse(t, body, resp.StatusCode, http.StatusCreated)
+}
+
+func workloadError(err error) string {
+	return strings.ReplaceAll(err.Error(), fixtureToken, "[redacted]")
+}
+
+func checkWorkloadResponse(t *testing.T, body []byte, got, want int) {
+	t.Helper()
+
+	if bytes.Contains(body, []byte(fixtureToken)) {
+		t.Fatal("a response exposed the token")
+	}
+
+	if got != want {
+		t.Fatalf("status %d, want %d, body %s", got, want, body)
+	}
+}
+
+func TestWorkloadsWholeProgram(t *testing.T) {
+	t.Setenv("TMPDIR", "/tmp")
+
+	dir := t.TempDir()
+	apiSocket, linkSocket := filepath.Join(dir, apiSocketFile), filepath.Join(dir, linkSocketFile)
+	args := []string{"--data-dir=" + dir, "--secrets-key-file=" + writeTestKeyFile(t, dir)}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+
+	logs, done := startServerWithLogs(ctx, t, args, workloadTestModules())
+	assertPrivatePaths(t, dir, apiSocket, linkSocket)
+	assertWorkloadSocketPeers(t, apiSocket, linkSocket)
+
+	api, err := sdk.New(workloadSocket(apiSocket))
+	if err != nil {
+		t.Fatal(workloadError(err))
+
+		return
+	}
+	storeFixtureToken(t, api)
+
+	people, err := workloads.NewClientWithResponses(api.URL(), workloads.WithHTTPClient(api))
+	if err != nil {
+		t.Fatal(workloadError(err))
+
+		return
+	}
+	work, err := worker.NewFromConfig(workloadSocket(linkSocket))
+	if err != nil {
+		t.Fatal(workloadError(err))
+
+		return
+	}
+	supervisor, err := workload.NewFromConfig(workloadSocket(linkSocket))
+	if err != nil {
+		t.Fatal(workloadError(err))
+
+		return
+	}
+
+	record := createTestWorkload(t, people)
+	claim := claimTestStart(t, work, record.FirstStartID)
+	checkStartToken(t, supervisor, record.FirstStartID, claim)
+	finishTestStart(t, work, record.FirstStartID, claim)
+	checkFinishedWorkload(t, people, record)
+	cancel()
+	checkWorkloadShutdown(t, done, logs, dir)
+
+	restart, stop := context.WithCancel(t.Context())
+	defer stop()
+
+	logs, done = startServerWithLogs(restart, t, args, defaultModules())
+	checkFinishedWorkload(t, people, record)
+	stop()
+	checkWorkloadShutdown(t, done, logs, dir)
+}
+
+func assertWorkloadSocketPeers(t *testing.T, paths ...string) {
+	t.Helper()
+
+	for _, path := range paths {
+		conn, err := new(net.Dialer).DialContext(t.Context(), "unix", path)
+		if err != nil {
+			t.Fatal(workloadError(err))
+
+			return
+		}
+
+		socket, ok := conn.(*net.UnixConn)
+		if !ok {
+			_ = conn.Close()
+			t.Fatal("expected a Unix connection")
+		}
+
+		uid := os.Geteuid()
+		same := sockets.CheckPeer(socket, uid, sockets.Peer)
+		different := sockets.CheckPeer(socket, uid+1, sockets.Peer)
+		_ = conn.Close()
+
+		if same != nil || !errors.Is(different, os.ErrPermission) {
+			t.Fatalf("socket peer check for %s: same user %v, different user %v", path, same, different)
+		}
+	}
+}
+
+func createTestWorkload(t *testing.T, client *workloads.ClientWithResponses) workloads.Workload {
+	t.Helper()
+
+	spec := workloads.WorkloadSpec{
+		Type:      workloads.WorkloadSpecTypeJob,
+		Resources: workloads.WorkloadResources{Vcpus: 2, Memory: "8GiB"},
+		Containers: []workloads.WorkloadContainer{{
+			Name: "main", Image: "alpine@sha256:" + strings.Repeat("1", 64),
+			Command: []string{"printf", fixtureOutput},
+		}},
+		Credentials: new([]workloads.WorkloadCredential{{
+			Name:                      "forge",
+			GithubPersonalAccessToken: workloads.GitHubPersonalAccessToken{SecretName: fixtureSecret},
+		}}),
+	}
+
+	created, err := client.CreateWorkloadWithResponse(t.Context(), spec)
+	if err != nil {
+		t.Fatal(workloadError(err))
+
+		return workloads.Workload{}
+	}
+	checkWorkloadResponse(t, created.Body, created.StatusCode(), http.StatusCreated)
+
+	if created.JSON201 == nil {
+		t.Fatal("missing created workload")
+
+		return workloads.Workload{}
+	}
+
+	return *created.JSON201
+}
+
+func claimTestStart(t *testing.T, client *worker.ClientWithResponses, startID string) worker.StartClaimRequest {
+	t.Helper()
+
+	size := worker.WorkerResources{Cpus: 4, Memory: "16GiB", Workloads: 1}
+	report := worker.WorkerReport{
+		Id: fixtureWorker, Name: "stand-in", Run: 1, Sequence: 1, Version: "test",
+		Labels:   worker.WorkerReportLabels{Os: "linux", Architecture: "amd64", Hypervisor: "cloud-hypervisor"},
+		Capacity: size, Allocatable: size, WorkloadOverhead: worker.WorkerOverhead{Memory: "512MiB"},
+		Conditions: []worker.WorkerReportCondition{{
+			Type: worker.WorkerReportConditionTypeReady, Status: worker.WorkerReportConditionStatusTrue,
+		}},
+		Starts: new([]worker.WorkerReportStart{}), Complete: new(true),
+	}
+
+	answer, err := client.ReportWorkerWithResponse(t.Context(), report)
+	if err != nil {
+		t.Fatal(workloadError(err))
+
+		return worker.StartClaimRequest{}
+	}
+	checkWorkloadResponse(t, answer.Body, answer.StatusCode(), http.StatusOK)
+
+	if answer.JSON200 == nil {
+		t.Fatal("missing worker report answer")
+
+		return worker.StartClaimRequest{}
+	}
+
+	offers := answer.JSON200.Reservations
+	if offers == nil || len(*offers) != 1 || (*offers)[0].Start != startID {
+		t.Fatalf("invalid offer for start %s", startID)
+
+		return worker.StartClaimRequest{}
+	}
+
+	claim := worker.StartClaimRequest{Id: report.Id, Run: report.Run, Reservation: (*offers)[0].Reservation}
+	claimed, err := client.ClaimStartWithResponse(t.Context(), startID, claim)
+	if err != nil {
+		t.Fatal(workloadError(err))
+
+		return worker.StartClaimRequest{}
+	}
+	checkWorkloadResponse(t, claimed.Body, claimed.StatusCode(), http.StatusOK)
+
+	if claimed.JSON200 == nil || claimed.JSON200.Receipt == nil ||
+		!slices.Equal(claimed.JSON200.Receipt.Command, []string{"printf", fixtureOutput}) {
+		t.Fatal("claim did not preserve the command")
+	}
+
+	return claim
+}
+
+func checkStartToken(t *testing.T, client *workload.ClientWithResponses, startID string, claim worker.StartClaimRequest) {
+	t.Helper()
+
+	params := workload.GetStartCredentialsParams{Id: claim.Id, Run: claim.Run, Reservation: claim.Reservation + 1}
+	refused, err := client.GetStartCredentialsWithResponse(t.Context(), startID, &params)
+	if err == nil || strings.Contains(err.Error(), fixtureToken) || refused != nil {
+		t.Fatal("a stale reservation was not safely refused")
+	}
+
+	params.Reservation = claim.Reservation
+	answer, err := client.GetStartCredentialsWithResponse(t.Context(), startID, &params)
+	if err != nil {
+		t.Fatal(workloadError(err))
+
+		return
+	}
+
+	if answer.JSON200 == nil || len(answer.JSON200.Credentials) != 1 {
+		t.Fatal("expected one credential for the claimed start")
+
+		return
+	}
+
+	cred := answer.JSON200.Credentials[0]
+	if cred.Kind != string(secrets.GitHubToken) || cred.Name != "forge" ||
+		string(cred.Token) != fixtureToken || answer.HTTPResponse.Header.Get("Cache-Control") != "no-store" {
+		t.Fatal("unexpected credential or cache policy for the claimed start")
+	}
+}
+
+func finishTestStart(t *testing.T, client *worker.ClientWithResponses, startID string, claim worker.StartClaimRequest) {
+	t.Helper()
+
+	offset := 0
+	for _, part := range []string{"hello ", "world\n"} {
+		uploaded, err := client.AppendStartOutputWithBodyWithResponse(t.Context(), startID,
+			&worker.AppendStartOutputParams{
+				Id: claim.Id, Run: claim.Run, Reservation: claim.Reservation,
+				Stream: worker.AppendStartOutputParamsStreamStdout, Offset: offset,
+				Digest: fmt.Sprintf("sha256:%x", sha256.Sum256([]byte(part))),
+			}, "application/octet-stream", strings.NewReader(part))
+		if err != nil {
+			t.Fatal(workloadError(err))
+
+			return
+		}
+		checkWorkloadResponse(t, uploaded.Body, uploaded.StatusCode(), http.StatusOK)
+
+		offset += len(part)
+		if uploaded.JSON200 == nil || uploaded.JSON200.NextOffset != offset || uploaded.JSON200.Stop {
+			t.Fatalf("unexpected output receipt at offset %d", offset)
+		}
+	}
+
+	at := time.Now().UTC().Format(time.RFC3339)
+	result := worker.StartResult{
+		ExitCode: new(0), StartedAt: &at, FinishedAt: &at,
+		Stdout: worker.StartStreamResult{Size: offset},
+	}
+
+	outcome, err := client.ReportStartOutcomeWithResponse(t.Context(), startID, worker.StartOutcomeReport{
+		Id: claim.Id, Run: claim.Run, Reservation: claim.Reservation, Result: result,
+	})
+	if err != nil {
+		t.Fatal(workloadError(err))
+
+		return
+	}
+	checkWorkloadResponse(t, outcome.Body, outcome.StatusCode(), http.StatusOK)
+
+	end, err := client.ConfirmStartEndWithResponse(t.Context(), startID, worker.StartEndReport{
+		Id: claim.Id, Run: claim.Run, Reservation: claim.Reservation, Result: result, CreationMarker: true,
+	})
+	if err != nil {
+		t.Fatal(workloadError(err))
+
+		return
+	}
+	checkWorkloadResponse(t, end.Body, end.StatusCode(), http.StatusOK)
+}
+
+func checkFinishedWorkload(t *testing.T, client *workloads.ClientWithResponses, record workloads.Workload) {
+	t.Helper()
+
+	start, err := client.GetWorkloadStartWithResponse(t.Context(), record.Id, record.FirstStartID)
+	if err != nil {
+		t.Fatal(workloadError(err))
+
+		return
+	}
+	checkWorkloadResponse(t, start.Body, start.StatusCode(), http.StatusOK)
+
+	if got := start.JSON200; got == nil || got.State != workloads.WorkloadStartStateEnded ||
+		got.ExitCode == nil || *got.ExitCode != 0 || got.Stdout != workloads.WorkloadOutputStateComplete {
+		t.Fatalf("unexpected ended start: %+v", got)
+	}
+
+	output, err := client.ReadWorkloadOutputWithResponse(t.Context(), record.Id, record.FirstStartID,
+		workloads.ReadWorkloadOutputParamsStreamStdout, &workloads.ReadWorkloadOutputParams{Offset: "0", Size: "1024"})
+	if err != nil {
+		t.Fatal(workloadError(err))
+
+		return
+	}
+	checkWorkloadResponse(t, output.Body, output.StatusCode(), http.StatusOK)
+
+	if string(output.Body) != fixtureOutput {
+		t.Fatalf("output %q, want %q", output.Body, fixtureOutput)
+	}
+}
+
+func checkWorkloadShutdown(t *testing.T, done <-chan int, logs func() string, dir string) {
+	t.Helper()
+
+	select {
+	case code := <-done:
+		if code != 0 {
+			t.Fatalf("server exit %d", code)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("server did not stop")
+	}
+
+	if strings.Contains(logs(), fixtureToken) {
+		t.Error("server log contains the token")
+	}
+
+	db, err := os.ReadFile(filepath.Join(dir, "server.db"))
+	if err != nil {
+		t.Fatal(workloadError(err))
+
+		return
+	}
+
+	if bytes.Contains(db, []byte(fixtureToken)) {
+		t.Error("SQLite file contains the token")
+	}
+}

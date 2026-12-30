@@ -24,6 +24,7 @@ import (
 	projectsserver "go.tbhb.dev/afakt/internal/modules/projects/afaktserver"
 	secretsactions "go.tbhb.dev/afakt/internal/modules/secrets/actions"
 	secretsserver "go.tbhb.dev/afakt/internal/modules/secrets/afaktserver"
+	workloadsserver "go.tbhb.dev/afakt/internal/modules/workloads/afaktserver"
 	"go.tbhb.dev/afakt/internal/platform/database"
 	"go.tbhb.dev/afakt/internal/platform/events/nats"
 	"go.tbhb.dev/afakt/internal/platform/health"
@@ -61,6 +62,8 @@ type moduleDeps struct {
 	home          string
 	modelsDial    func(ctx context.Context, network, address string) (net.Conn, error)
 	modelsRoots   *x509.CertPool
+	stopping      context.Context
+	version       string
 }
 
 // moduleHooks returns work that runs before listeners open, streaming link routes,
@@ -69,6 +72,7 @@ type moduleHooks struct {
 	starts      []runnerFunc
 	runners     []runnerFunc
 	linkStreams []string
+	linkWatches []string
 }
 
 // moduleSet defines the migrations and wiring for the modules compiled into the server.
@@ -85,6 +89,7 @@ func defaultModules() moduleSet {
 			projectsserver.Migrations(),
 			secretsserver.Migrations(),
 			modelsserver.Migrations(),
+			workloadsserver.Migrations(),
 		},
 		audit:    nil,
 		register: registerModules,
@@ -147,11 +152,17 @@ func wireModules(
 
 	modelsMod.RegisterHTTP(deps.linkMux)
 
-	return secretsMod, modelsMod, moduleHooks{
+	hooks := moduleHooks{
 		starts:      []runnerFunc{projectsMod.EnsureDefault, secretsMod.Start},
 		runners:     []runnerFunc{secretsMod.Run},
 		linkStreams: []string{modelsLinkRoute},
-	}, nil
+	}
+	err = registerWorkloads(deps, secretsMod.ForWorkloads(), &hooks)
+	if err != nil {
+		return nil, nil, moduleHooks{}, err
+	}
+
+	return secretsMod, modelsMod, hooks, nil
 }
 
 // program holds the shared bus, muxes, health checks, and background runners built
@@ -165,9 +176,13 @@ type program struct {
 	starts      []runnerFunc
 	modules     []runnerFunc
 	linkStreams []string
+	linkWatches []string
 }
 
-func build(log *slog.Logger, cfg serverConfig, conn connections, mods moduleSet) (*program, error) {
+func build(
+	stopping context.Context, log *slog.Logger, cfg serverConfig, version string,
+	conn connections, mods moduleSet,
+) (*program, error) {
 	// The data folder lock keeps a second server off this NATS store directory.
 	bus, err := nats.Start(filepath.Join(cfg.dataDir, natsDirName))
 	if err != nil {
@@ -208,6 +223,8 @@ func build(log *slog.Logger, cfg serverConfig, conn connections, mods moduleSet)
 			home:          home,
 			modelsDial:    nil,
 			modelsRoots:   nil,
+			stopping:      stopping,
+			version:       version,
 		})
 		if err != nil {
 			bus.Stop()
@@ -224,5 +241,6 @@ func build(log *slog.Logger, cfg serverConfig, conn connections, mods moduleSet)
 		starts:      hooks.starts,
 		modules:     hooks.runners,
 		linkStreams: hooks.linkStreams,
+		linkWatches: hooks.linkWatches,
 	}, nil
 }
