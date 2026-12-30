@@ -13,6 +13,8 @@ _FOLDERS = [
     "common/v1",
     "events/v1",
     "guest/v1",
+    "models/v1",
+    "secrets/v1",
     "server/v1",
     "system/v1",
     "workers/v1",
@@ -20,6 +22,8 @@ _FOLDERS = [
 
 # The groups of the public API, which openapi.yaml joins.
 _GROUPS = [
+    "models",
+    "secrets",
     "system",
     "workers",
 ]

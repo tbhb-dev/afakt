@@ -371,7 +371,7 @@ linters:
         text: "Take it from the command's factory"
       # Tests can connect as they like, and the guest never reports faults.
       - path: "(_test\\.go$|^internal/adapter/outbound/vmimage/vmimagetest/[^/]+\\.go$|(^|/)internal/guest/|\
-          ^internal/platform/testutil/vmimagetest/[^/]+\\.go$|^internal/httpapi/guest/)"
+          ^internal/httpapi/guest/)"
         linters: [forbidigo]
         text: 'inside faults\.Call'
       # Its server stands in for a model provider in tests.
