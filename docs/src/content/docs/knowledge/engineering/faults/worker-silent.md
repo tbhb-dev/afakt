@@ -35,7 +35,7 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | [Server](../../../../../systems/server.yaml) | Recover | 2 | 2 | 4 | Reproduced | Stand in |
 
-A worker has a reservation or a claimed start, and the server doesn't get its reports anymore. No route creates or reserves a start yet, and no worker claims one.
+A worker has a reservation or a claimed start, and the server doesn't get its reports anymore. No route creates or reserves a start yet.
 
 ## Effect
 

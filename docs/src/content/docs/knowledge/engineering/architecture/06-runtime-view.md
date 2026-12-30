@@ -93,7 +93,7 @@ A worker that can't prepare a reserved start posts the reason and a short text t
 - Before the claim, for another worker or an old run, and after a stop or the end, the code is `input-not-accepted`.
 - A lost or damaged object is `input-damaged`.
 
-At most four transfers run at once, and each one ends after five minutes. No worker fetches an input yet.
+At most four transfers run at once, and each one ends after five minutes.
 
 ### A reservation without progress
 
