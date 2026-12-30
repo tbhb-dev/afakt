@@ -9,9 +9,11 @@ import (
 )
 
 // The actions on secrets that the audit log records.
-const (
-	Created audit.Action = "created"
-	Granted audit.Action = "granted"
+//
+//nolint:gochecknoglobals // A struct can't be a constant.
+var (
+	Created = audit.Action{Name: "secrets.create", Kind: audit.Act}
+	Granted = audit.Action{Name: "secrets.grant", Kind: audit.HandOver}
 )
 
 // All returns every action of secrets.
