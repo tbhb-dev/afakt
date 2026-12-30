@@ -10,4 +10,8 @@ const keepPage = {
   resolveId: (id) => (id.endsWith('/index.html') ? resolve('index.html') : null),
 }
 
-export default defineConfig({ plugins: [keepPage] })
+export default defineConfig({
+  plugins: [keepPage],
+  // The token package imports a JSON asset by URL. Let Vite transform those imports as it serves them.
+  optimizeDeps: { exclude: ['@afakt/tokens'] },
+})

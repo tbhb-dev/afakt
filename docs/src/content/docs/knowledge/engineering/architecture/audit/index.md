@@ -3,7 +3,7 @@ type: Index
 title: Audit log architecture
 description: What afakt's audit log answers, what an audit record is, and which parts exist, for people and agents who build it.
 status: draft
-updated: "2026-12-29"
+updated: "2026-12-30"
 tags: [afakt, audit, architecture]
 sidebar: {label: Overview, order: 0}
 ---
@@ -111,7 +111,7 @@ afakt doesn't put secrets into the log, but a guest can hide one in a [name that
 | Place | Gets | Who can read it |
 | --- | --- | --- |
 | The server's database | Everything | The server's user, and through the commands the operator |
-| A worker's computer | The records of its own workloads, until the server has them | The worker's user |
+| A host | The records of its own workloads, until the server has them | The worker's user |
 | Backups and exports | Everything from their time | Whoever has the file. afakt can't delete anything in it |
 | Telemetry | The number of records for each action and result | Whoever can open the dashboards |
 

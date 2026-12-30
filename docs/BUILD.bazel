@@ -198,6 +198,13 @@ SITE = TYPED + glob(
 d2_images(
     name = "d2-images",
     srcs = SITE,
+    imports = {
+        "src/content/docs/knowledge/rfcs/0022-passkeys-and-oauth/context.d2": ["src/content/docs/knowledge/engineering/data-flow.d2"],
+        "src/content/docs/knowledge/rfcs/0022-passkeys-and-oauth/sign-in.d2": ["src/content/docs/knowledge/engineering/data-flow.d2"],
+        "src/content/docs/knowledge/rfcs/0023-spiffe-identities/tokens.d2": [
+            "src/content/docs/knowledge/engineering/data-flow.d2",
+        ],
+    },
 )
 
 astro_build(

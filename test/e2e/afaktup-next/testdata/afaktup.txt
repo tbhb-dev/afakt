@@ -70,7 +70,7 @@ stderr '\Aerror: failure: no absolute home folder\n\z'
 
 ! afaktup service enable updater
 ! stdout .
-stderr '\Aerror: failure: no absolute home folder\n\z'
+stderr '\Aerror: failure: unattended updates in afaktup-next wait for the switch\n\z'
 
 ! afaktup service disable updater
 ! stdout .

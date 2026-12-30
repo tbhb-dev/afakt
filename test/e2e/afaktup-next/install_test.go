@@ -73,7 +73,7 @@ func TestInstall(t *testing.T) {
 	here.expect(one, one, one)
 	here.started(firstStarts()...)
 
-	afakt := filepath.Join(here.home, ".local", "bin", "afakt")
+	afakt := filepath.Join(here.bin, "afakt")
 	here.run(here.program(afakt), 0, one)
 	here.started("afakt")
 
@@ -83,7 +83,7 @@ func TestInstall(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	here.run(here.program(filepath.Join(here.home, ".local", "bin", "afaktup"), "install"), 0, one)
+	here.run(here.program(filepath.Join(here.bin, "afaktup"), "install"), 0, one)
 	here.started("afaktup-install") // Both links are current, so nothing is on trial.
 	here.run(here.program(afakt), 0, one)
 }
@@ -126,7 +126,7 @@ func TestInstallAfterADrop(t *testing.T) {
 
 		left.Store(math.MaxInt64)
 
-		bin := filepath.Join(here.home, ".local", "bin")
+		bin := here.bin
 		if here.linked("current") == one && here.linked("updater") == "" {
 			halfway = true
 
@@ -152,7 +152,7 @@ func (w *world) expectAfaktOnly(bin, version, stderr string) {
 	w.Helper()
 
 	commands := w.names(bin)
-	if !slices.Equal(commands, []string{"afakt"}) ||
+	if !slices.Equal(commands, []string{afaktName}) ||
 		!strings.Contains(stderr, "try afaktup check of") {
 		w.Fatalf("commands %v, stderr %s", commands, stderr)
 	}
@@ -177,7 +177,7 @@ func TestUpdateReportsRetryWait(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	command := here.program(filepath.Join(here.home, ".local", "bin", "afaktup"), "update")
+	command := here.program(filepath.Join(here.bin, "afaktup"), "update")
 	command.Env = append(command.Env, "TZ=UTC")
 	here.run(command, 1, "tries again in 5 minutes, at "+retry.Format("15:04 UTC"))
 }
@@ -195,7 +195,7 @@ func TestUpdateLeavesCommands(t *testing.T) {
 			one := here.publish()
 			here.run(here.first(), 0, one)
 
-			bin := filepath.Join(here.home, ".local", "bin")
+			bin := here.bin
 			afakt := filepath.Join(bin, "afakt")
 
 			err := os.Remove(afakt)
@@ -233,7 +233,7 @@ func TestForeignFile(t *testing.T) {
 	here := newWorld(t)
 	one := here.publish()
 
-	theirs := filepath.Join(here.home, ".local", "bin", "afakt")
+	theirs := filepath.Join(here.bin, "afakt")
 
 	err := errors.Join(os.MkdirAll(filepath.Dir(theirs), 0o700),
 		os.WriteFile(theirs, []byte("x"), 0o600))

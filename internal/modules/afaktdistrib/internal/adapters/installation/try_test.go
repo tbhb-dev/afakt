@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"go.tbhb.dev/afakt/internal/modules/afaktdistrib/internal/adapters/installation"
 	release "go.tbhb.dev/afakt/internal/modules/afaktdistrib/internal/domain"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/programs"
 )
@@ -199,5 +200,42 @@ func TestTryCheckWithoutState(t *testing.T) {
 	inst := install(t)
 	script{body: found + "exit 100", mode: programMode}.
 		write(t, filepath.Join(inst.Folder("v1"), updater))
+	check(t, inst.Try(t.Context(), release.Updater, "v1"))
+}
+
+func TestTryCheckUsesNextFolder(t *testing.T) {
+	t.Parallel()
+
+	if programs.New().Executable(updater) != updater {
+		t.Skip("a shell script is no program here")
+	}
+
+	home := t.TempDir()
+	driver := installation.NextDriver(programs.New())
+	folders, err := driver.Folders(func(name string) (string, bool) {
+		if name == "HOME" {
+			return home, true
+		}
+
+		return "", false
+	})
+	check(t, err)
+
+	inst := installation.New(folders, driver)
+	saved := filepath.Join(inst.State(), "releases", "dev.json")
+	write(t, saved, "saved")
+
+	script{
+		body: `[ "$*" = "check --json" ] || exit 2
+copy=$(find "$HOME" -name dev.json)
+case "$copy" in
+	*afaktup-next/state/releases/dev.json) ;;
+	*) echo "unexpected copy path: $copy" >&2; exit 2 ;;
+esac
+[ "$(cat "$copy")" = saved ] || exit 2
+` + found + "exit 100",
+		mode: programMode,
+	}.write(t, filepath.Join(inst.Folder("v1"), updater))
+
 	check(t, inst.Try(t.Context(), release.Updater, "v1"))
 }

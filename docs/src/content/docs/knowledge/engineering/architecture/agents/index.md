@@ -3,7 +3,7 @@ type: Index
 title: Agent architecture
 description: How afakt runs coding agents on top of workloads, and how it knows which agent asked, for people and agents who change that code.
 status: draft
-updated: "2026-12-29"
+updated: "2026-12-30"
 tags: [afakt, agents, architecture]
 sidebar: {label: Overview, order: 0}
 ---
@@ -141,6 +141,6 @@ The run's folders also differ from the ruling on `/output` and `/input`. They're
 
 This question changes the design, and has a recommendation.
 
-- **What's the subject of the launch token?** The token's design, which the operator approved, puts a token for each launch on the outer streams, with the subject `workload/ID/launch/ID` under the workload. Recommendation: the subject `agent/ID/launch/ID`. With either subject, the supervisor adds the token without reading it. Until a verifier outside the server needs the token, the server's records are enough.
+- **What's the subject of the launch token?** The token's design, which the operator approved, puts a token for each launch on the streams of the supervisor-server connection, with the subject `workload/ID/launch/ID` under the workload. Recommendation: the subject `agent/ID/launch/ID`. With either subject, the supervisor adds the token without reading it. Until a verifier outside the server needs the token, the server's records are enough.
   - **With a yes,** the token's subject has the agent and the launch, and no longer the workload. A claim binds it to the supervisor's certificate, and the server checks in its records that the launch runs in that certificate's workload.
   - **With a no,** the subject stays under the workload, and the workload's identities contain its launches. The supervisor still adds the token without reading it, and the agent comes only from the server's records.

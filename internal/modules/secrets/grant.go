@@ -4,6 +4,7 @@
 package secrets
 
 import (
+	"context"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/platform/typeid"
@@ -35,3 +36,27 @@ const (
 	ImageRegistry = "image-registry"
 	ImagePull     = "image-pull" // One pull of afakt's private image, for no launch.
 )
+
+// GatewayGrants is what the LLM gateway gets from secrets.
+type GatewayGrants interface {
+	// ReadSecret returns a secret's record, also a deleted one, and no value.
+	ReadSecret(ctx context.Context, id string) (Secret, error)
+	// GetSecretsByIDs returns the records, also deleted ones, for the IDs that exist.
+	GetSecretsByIDs(ctx context.Context, ids []string) (map[string]Secret, error)
+	// GrantForProfile grants the value of the secret that an LLM profile names.
+	GrantForProfile(ctx context.Context, secretID string) (Grant, error)
+	// Refresh renews the secret's sign-in if this version is still current and due.
+	Refresh(ctx context.Context, secretID string, version uint64) error
+}
+
+// WorkloadGrants is what the part of the server that runs workloads gets from secrets, for
+// the proxy that adds a secret to a workload's requests.
+type WorkloadGrants interface {
+	// GrantWorkload returns the data of the secrets that one workload's credentials name,
+	// by their names in the project, under those names. Only secrets of type [GitHubToken]
+	// are allowed, and the value of one goes only to the hosts of [Type.Hosts]. The call
+	// hands out all of them or none. It fails with [ErrNotFound] for a name that the project
+	// doesn't have, [ErrNotAllowed] for another type, and [ErrUnusable] for a secret whose
+	// state rules out its value.
+	GrantWorkload(ctx context.Context, projectID string, names []string) (map[string]Data, error)
+}

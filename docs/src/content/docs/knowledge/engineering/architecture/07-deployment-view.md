@@ -9,7 +9,7 @@ generated:
     session: sha-256-64:a0ecb0699f263ff2
     at: "2026-12-24T01:10:00Z"
 status: draft
-updated: "2026-12-25"
+updated: "2026-12-30"
 tags: [afakt, architecture]
 title: Deployment view
 type: Architecture Overview
@@ -30,12 +30,12 @@ If the machine is to run workloads, an `afakt-worker` runs beside the server, wi
 
 ## Hosted mode
 
-![Clients connect to the servers through the ingress gateway. Workers exchange reports, reservations, and stops with the servers through a TCP passthrough link balancer. Workload supervisors use the same balancer for their connections. The servers share PostgreSQL, a Temporal cluster, and a NATS JetStream cluster.](./hosted.d2)
+![Clients connect to the servers through the ingress gateway. Workers exchange reports, reservations, and stops with the servers through a TCP passthrough connection balancer. Workload supervisors use the same balancer for their connections. The servers share PostgreSQL, a Temporal cluster, and a NATS JetStream cluster.](./hosted.d2)
 
 - **Servers.** One or more `afakt-server` processes behind the ingress gateway. Any server can serve any request. The design proposes active-active servers in one region and requires at least failover.
 - **Shared services.** PostgreSQL, whose promotion must never lose an acknowledged epoch or fence. Default asynchronous replication can. The design requires safe promotion. Also a Temporal cluster and a NATS JetStream cluster that keeps three replicas of each stream. On creation, afakt requests three copies of `AFAKT_CONTENT`. An existing bucket keeps its number of copies.
 - **Ingress gateway.** The front door for the web UI, the command-line tool, session attach, previews and sign-in, with no stickiness.
-- **Link balancer.** TCP passthrough for worker links and supervisor links, so mutual Transport Layer Security (TLS) ends at a server. Each link's hello raises a counter, and the server holding the older count closes its copy (proposed).
+- **Connection balancer.** TCP passthrough for worker-server connections and supervisor-server connections, so mutual Transport Layer Security (TLS) ends at a server. Each connection's hello raises a counter, and the server holding the older count closes its copy (proposed).
 - **Telemetry.** Servers export OpenTelemetry data to the operator's own stack.
 - **Identity.** afakt's own certificate authority and one trust domain per deployment. Each server needs its own intermediate before a second server runs.
 
@@ -53,7 +53,7 @@ Workers run directly on their hosts, not in containers, because they start light
 | Secret store | Keychain | Secret Service (proposed). A daemon encrypts in the database, with a key file. | Credential Manager |
 | Service manager | launchd | systemd | Windows service manager |
 
-A worker keeps verified Open Container Initiative (OCI) artifacts in its own cache and doesn't run a registry. It joins with a single-use, short-lived grant, then keeps an enrollment key and renews its certificate over the worker link.
+A worker keeps verified Open Container Initiative (OCI) artifacts in its own cache and doesn't run a registry. It joins with a single-use, short-lived grant, then keeps an enrollment key and renews its certificate over the worker-server connection.
 
 On amd64, one guest kernel boots under `cloud-hypervisor` and Firecracker alike, through Advanced Configuration and Power Interface (ACPI) tables and Peripheral Component Interconnect (PCI) devices. CI boots it on both, so a later Firecracker driver can reuse it.
 

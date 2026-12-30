@@ -53,7 +53,7 @@ func TestSchedule(t *testing.T) {
 	}
 
 	want := service.Job{
-		Name: "updater", Every: time.Minute,
+		Name: "updater-next", Every: time.Minute,
 		Command: []string{
 			filepath.Join("root", "updater", programs.New().Executable("afaktup")), "update",
 		},
@@ -63,7 +63,7 @@ func TestSchedule(t *testing.T) {
 	}
 
 	err = schedule.Disable(t.Context())
-	if system.disabled != "updater" || !errors.Is(err, errServices) {
+	if system.disabled != "updater-next" || !errors.Is(err, errServices) {
 		t.Errorf("disable %q: %v", system.disabled, err)
 	}
 }

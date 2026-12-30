@@ -32,6 +32,8 @@ import (
 // commandLimit bounds a command apart from its download, and again after it.
 const commandLimit = 10 * time.Minute
 
+var errScheduleWaits = errors.New("unattended updates in afaktup-next wait for the switch")
+
 // Deps supplies the process and optional test overrides for afaktup. Without List,
 // the published release list is used, whatever else is set.
 type Deps struct {
@@ -95,7 +97,7 @@ func New(deps Deps) (*Module, error) {
 	module.service = service.Options{
 		Enable: enable.Options{
 			Stderr: process.Stderr,
-			Run:    run(module.connect, app.Updater.EnableUpdater),
+			Run:    func(context.Context) (string, error) { return "", errScheduleWaits },
 		},
 		Disable: disable.Options{
 			Run: run(module.connect, app.Updater.DisableUpdater),
@@ -126,7 +128,7 @@ func buildUpdater(
 	notice app.Notices,
 	limit func(context.Context) (context.Context, context.CancelFunc),
 ) (app.Updater, error) {
-	driver := programs.New()
+	driver := installation.NextDriver(programs.New())
 
 	folders, err := driver.Folders(environment)
 	if err != nil {

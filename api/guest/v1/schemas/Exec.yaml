@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: "object"
+description: "Starts a command in a running container, never as root and under the container's rules for commands."
+additionalProperties: false
+required:
+  - "id"
+  - "command"
+properties:
+  id:
+    $ref: "./TaskId.yaml"
+  container:
+    $ref: "./ContainerName.yaml"
+  command:
+    $ref: "./Command.yaml"
+  tty:
+    type: "boolean"
+    description: "Give the command a terminal."
+  tty_size:
+    $ref: "./TtySize.yaml"

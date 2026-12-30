@@ -24,10 +24,11 @@ const played = "INSTALLATION_TEST_PLAYED"
 func TestMain(m *testing.M) {
 	role, copied := os.LookupEnv(played)
 	_, trial := os.LookupEnv(onTrial)
+	_, presentTrial := os.LookupEnv(presentOnTrial)
 	// The fuzzer's workers are copies too, but they have to run the fuzz test.
 	worker := slices.Contains(os.Args, "-test.fuzzworker")
 
-	if (copied || trial) && !worker {
+	if (copied || trial || presentTrial) && !worker {
 		play(role)
 	}
 
@@ -43,7 +44,10 @@ func TestMain(m *testing.M) {
 func play(role string) {
 	switch role {
 	case "answers":
-		_, _ = os.Stdout.WriteString(os.Getenv(onTrial) + strings.Join(os.Args[1:], ","))
+		_, _ = os.Stdout.WriteString(
+			os.Getenv(onTrial) + "," + os.Getenv(presentOnTrial) + ":" +
+				strings.Join(os.Args[1:], ","),
+		)
 		_, _ = os.Stderr.WriteString("a warning")
 
 		os.Exit(0)
@@ -52,6 +56,15 @@ func play(role string) {
 		_, _ = os.Stderr.WriteString("no such option\n\x1b" + strings.Repeat("x", 300))
 	case "tries another":
 		// The second program would answer.
+		_, err := tryProgram(context.Background(), []string{played + "=answers"}, os.Args[0])
+		if errors.Is(err, errOnTrial) {
+			_, _ = os.Stderr.WriteString("refused")
+		}
+	case "tries present":
+		if os.Unsetenv(onTrial) != nil || os.Setenv(presentOnTrial, "1") != nil {
+			os.Exit(2)
+		}
+
 		_, err := tryProgram(context.Background(), []string{played + "=answers"}, os.Args[0])
 		if errors.Is(err, errOnTrial) {
 			_, _ = os.Stderr.WriteString("refused")
@@ -66,15 +79,21 @@ func play(role string) {
 func TestTryProgram(t *testing.T) {
 	t.Parallel()
 
+	if onTrial != "AFAKTUP_NEXT_TRIAL" || presentOnTrial != "AFAKTUP_TRIAL" {
+		t.Fatalf("trial guards = %q, %q; want AFAKTUP_NEXT_TRIAL, AFAKTUP_TRIAL",
+			onTrial, presentOnTrial)
+	}
+
 	self, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	for role, want := range map[string]struct{ out, reason string }{
-		"answers":       {"1--version,v1", ""},
+		"answers":       {"1,1:--version,v1", ""},
 		"fails":         {"some output", `"no such option\n\x1b` + strings.Repeat("x", 184) + `"`},
 		"tries another": {"", "refused"},
+		"tries present": {"", "refused"},
 		"unknown":       {"", "exit status 1"},
 	} {
 		out, err := tryProgram(t.Context(), []string{played + "=" + role}, self, "--version", "v1")

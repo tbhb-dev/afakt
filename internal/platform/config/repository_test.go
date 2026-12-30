@@ -11,12 +11,14 @@ import (
 	"testing"
 )
 
+const repositoryConfigDir = ".afakt"
+
 // Each case makes a checkout in the working directory, and want is a part of the
 // error that loading there gives, or empty when it loads.
 func TestRepositoryMetadata(t *testing.T) {
 	const (
-		git, own, pointer = ".git", ".afakt", "gitdir: "
-		invalid           = "invalid Git directory"
+		git, pointer = ".git", "gitdir: "
+		invalid      = "invalid Git directory"
 	)
 
 	file := func(name, text string) error { return os.WriteFile(name, []byte(text), 0o600) }
@@ -42,10 +44,10 @@ func TestRepositoryMetadata(t *testing.T) {
 			func() error { return folder(filepath.Join(git, "commondir")) }, "", "read Git metadata",
 		},
 		"a file for .afakt": {
-			func() error { return errors.Join(folder(git), file(own, "")) }, "", "inspect config",
+			func() error { return errors.Join(folder(git), file(repositoryConfigDir, "")) }, "", "inspect config",
 		},
 		"a link for .afakt": {
-			func() error { return errors.Join(folder(git), os.Symlink(git, own)) }, "", "symlinks",
+			func() error { return errors.Join(folder(git), os.Symlink(git, repositoryConfigDir)) }, "", "symlinks",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

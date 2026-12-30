@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
+import type { Common } from '@afakt/sdk'
 import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest'
 import { apiClient } from './client'
 import { ApiError, type ApiErrorKind } from './error'
-import type { components } from './schema'
 
 // Node has no page, so give a relative address the origin that a page would.
 class PageRequest extends Request {
@@ -80,7 +80,7 @@ const text: Case[] = [
 ]
 
 function problem(status: number, code: string, kind: ApiErrorKind): Case {
-  const body: components['schemas']['Error'] = { title: 'Title', status, detail: 'Detail', code, traceID }
+  const body: Common.components['schemas']['Error'] = { title: 'Title', status, detail: 'Detail', code, traceID }
   return [code, status, PROBLEM, `${JSON.stringify(body)}\n`, kind, code]
 }
 
@@ -119,6 +119,29 @@ describe('a failed request', () => {
     const client = serve(() => Promise.reject(new TypeError('fetch failed')))
 
     expect(await failure(client.GET('/api/v1/workers'))).toMatchObject({ kind: 'unreachable' })
+  })
+})
+
+describe('a write whose reply is lost', () => {
+  const cordon = {
+    params: { path: { ref: 'worker-a' }, header: { 'If-Match': '"revision"' } },
+  }
+
+  it('has an unknown result and is sent once', async () => {
+    const fetch = vi.fn(() => Promise.reject(new TypeError('connection lost')))
+    const call = serve(fetch).POST('/api/v1/workers/{ref}/cordon', cordon)
+
+    await expect(call).rejects.toBeInstanceOf(ApiError)
+    await expect(call).rejects.toMatchObject({ kind: 'unknown-result' })
+    expect(fetch).toHaveBeenCalledTimes(1)
+  })
+
+  it('preserves a caller abort during the request', async () => {
+    const caller = new AbortController()
+    const call = serve(silent).POST('/api/v1/workers/{ref}/cordon', { ...cordon, signal: caller.signal })
+    caller.abort()
+
+    await expect(call).rejects.toBe(caller.signal.reason)
   })
 })
 
@@ -164,17 +187,6 @@ describe('a good answer', () => {
     expect(sent).toEqual([['http://afakt.test/api/v1/workers', 'error']])
   })
 
-  it('can be raw bytes', async () => {
-    const client = answer(200, 'application/octet-stream', 'hello')
-
-    const { data } = await client.GET('/api/v1/workloads/{id}/starts/{start}/output/{stream}', {
-      params: { path: { id: 'w', start: 's', stream: 'stdout' }, query: { offset: '0', size: '5' } },
-      parseAs: 'text',
-    })
-
-    expect(data).toBe('hello')
-  })
-
   it('can be empty', async () => {
     const { response } = await answer(204, '', null).GET('/api/v1/workers')
 
@@ -191,5 +203,5 @@ it('types an answer with the fields of the contract and no other', async () => {
   expect(data?.workers).toEqual([])
   expectTypeOf<Worker>().toHaveProperty('name')
   expectTypeOf<Worker>().not.toHaveProperty('nope')
-  expectTypeOf<components['schemas']['Error']>().not.toHaveProperty('nope')
+  expectTypeOf<Common.components['schemas']['Error']>().not.toHaveProperty('nope')
 })

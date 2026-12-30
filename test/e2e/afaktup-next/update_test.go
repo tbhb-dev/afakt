@@ -53,7 +53,7 @@ func TestThreeReleases(t *testing.T) {
 	three := here.publish()
 	here.update(0, three)
 	here.expect(three, three, one, two, three)
-	here.run(here.program(filepath.Join(here.home, ".local", "bin", "afakt")), 0, three)
+	here.run(here.program(filepath.Join(here.bin, "afakt")), 0, three)
 	here.clear()
 
 	running()

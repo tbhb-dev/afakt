@@ -56,6 +56,33 @@ func publishedUpdater(
 	}
 }
 
+func nextInstallation(
+	t *testing.T,
+	environment programs.Lookup,
+) (installation.Next, installation.Installation) {
+	t.Helper()
+
+	base := programs.New()
+
+	present, err := base.Folders(environment)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	driver := installation.NextDriver(base)
+
+	folders, err := driver.Folders(environment)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if folders.Root == present.Root || folders.Commands == present.Commands {
+		t.Fatalf("afaktup-next folders %+v share a path with present %+v", folders, present)
+	}
+
+	return driver, installation.New(folders, driver)
+}
+
 // TestPublished checks what New connects without a network request or a write.
 func TestPublished(t *testing.T) {
 	t.Parallel()
@@ -71,14 +98,7 @@ func TestPublished(t *testing.T) {
 		return value, ok
 	}
 
-	driver := programs.New()
-
-	folders, err := driver.Folders(environment)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	inst := installation.New(folders, driver)
+	driver, inst := nextInstallation(t, environment)
 	other := releasebundle.New("elsewhere")
 	_, root := releasefeed.Published()
 	root = bytes.Clone(root)

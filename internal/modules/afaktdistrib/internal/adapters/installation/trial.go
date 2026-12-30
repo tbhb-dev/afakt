@@ -19,7 +19,10 @@ import (
 
 const (
 	// onTrial is set for a program that tryProgram runs.
-	onTrial = "AFAKTUP_TRIAL"
+	onTrial = "AFAKTUP_NEXT_TRIAL"
+	// presentOnTrial is the guard variable of the present afaktup. Setting both
+	// keeps a released program on trial from trying another one before the switch.
+	presentOnTrial = "AFAKTUP_TRIAL"
 
 	trialLimit       = time.Minute
 	pipeDelay        = time.Second // For output that a process outside the group keeps open.
@@ -35,10 +38,12 @@ func trialContext(ctx context.Context) (context.Context, context.CancelFunc) {
 
 // tryProgram runs the program at path for at most one minute, and returns its standard
 // output, also when the program fails. The program gets only the variables in env,
-// and one that keeps it from trying another program in turn.
+// and the trial guard variables that keep it from trying another program in turn.
 func tryProgram(ctx context.Context, env []string, path string, args ...string) (string, error) {
 	_, nested := os.LookupEnv(onTrial)
-	if nested {
+	_, presentNested := os.LookupEnv(presentOnTrial)
+
+	if nested || presentNested {
 		return "", errOnTrial
 	}
 
@@ -49,7 +54,7 @@ func tryProgram(ctx context.Context, env []string, path string, args ...string) 
 
 	command := exec.CommandContext(ctx, path, args...) //nolint:gosec // The caller's program.
 
-	command.Env = append(slices.Clone(env), onTrial+"=1")
+	command.Env = append(slices.Clone(env), onTrial+"=1", presentOnTrial+"=1")
 	command.Stdout, command.Stderr = &stdout, capture.Limit(&stderr, trialStderrLimit)
 	command.WaitDelay = pipeDelay
 	process.Group(command)

@@ -72,7 +72,9 @@ func must(t *testing.T, errs ...error) {
 
 const afakt = "afakt"
 
-func command(home, name string) string { return filepath.Join(home, ".local", "bin", name) }
+func command(home, name string) string {
+	return filepath.Join(home, "afaktup-next", "bin", name)
+}
 
 func setHome(t *testing.T, home string) {
 	t.Helper()
@@ -134,7 +136,7 @@ func TestCheck(t *testing.T) {
 	site := afaktdistribtest.New(t)
 	emptyHome(t, site)
 	run(t, site, 1, "could not download the release list", "check")
-	run(t, site, 1, "isn't installed", "service", "enable", "updater")
+	run(t, site, 1, "wait for the switch", "service", "enable", "updater")
 
 	first := site.Publish(t, bundle(site.Next()), false).Version
 	run(t, site, 100, "afakt    not installed\nafaktup  not installed\nnewest   "+first+"\n",
