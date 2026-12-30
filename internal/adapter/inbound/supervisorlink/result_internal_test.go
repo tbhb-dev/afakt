@@ -19,8 +19,8 @@ import (
 )
 
 const (
-	outcomeBody = `{"id":"` + partWorker + `","run":3,"reservation":4,"result":{"exit_code":255,
-		"started_at":"2026-12-02T01:00:00Z","finished_at":"2026-12-02T02:00:00Z",
+	outcomeBody = `{"id":"` + partWorker + `","run":3,"reservation":4,"result":{"exitCode":255,
+		"startedAt":"2026-12-02T01:00:00Z","finishedAt":"2026-12-02T02:00:00Z",
 		"stdout":{"size":9,"missing":false},"stderr":{"size":0,"missing":true}}}`
 	outcomeRoute = "POST /v1/starts/{id}/outcome"
 )
@@ -31,13 +31,37 @@ type startsFake struct {
 
 	outcome worker.OutcomeReport
 	end     worker.EndReport
+	claimed worker.Claim
+	answer  worker.ClaimAnswer
+	needs   worker.Preparation
+	refused worker.Refusal
 	err     error
+}
+
+func (s *startsFake) Refuse(_ context.Context, refused worker.Refusal) error {
+	s.refused = refused
+
+	return s.err
+}
+
+func (s *startsFake) Preparation(context.Context, worker.Claim) (worker.Preparation, error) {
+	if s.err != nil {
+		return worker.Preparation{}, s.err
+	}
+
+	return s.needs, nil
 }
 
 func (s *startsFake) ConfirmEnd(_ context.Context, report worker.EndReport) error {
 	s.end = report
 
 	return s.err
+}
+
+func (s *startsFake) Claim(_ context.Context, claim worker.Claim) (worker.ClaimAnswer, error) {
+	s.claimed = claim
+
+	return s.answer, s.err
 }
 
 func (s *startsFake) RecordOutcome(_ context.Context, report worker.OutcomeReport) error {
@@ -93,16 +117,16 @@ func TestOutcomeRoute(t *testing.T) {
 		status int
 		err    error
 	}{
-		"not-found":            {http.StatusNotFound, workload.ErrNotFound},
+		codeNotFound:           {http.StatusNotFound, workload.ErrNotFound},
 		"outcome-not-accepted": {http.StatusConflict, worker.ErrClaimRefused},
-		"database-unavailable": {http.StatusServiceUnavailable, context.DeadlineExceeded},
+		codeNoDatabase:         {http.StatusServiceUnavailable, context.DeadlineExceeded},
 	} {
 		fake.err = row.err
 		checkRefused(t, row.status, code, func() (int, string) { return post(fake, outcomeBody) })
 	}
 
 	// A server without the lock of its database.
-	checkRefused(t, http.StatusServiceUnavailable, "workers-unavailable",
+	checkRefused(t, http.StatusServiceUnavailable, codeNoWorkers,
 		func() (int, string) { return post(nil, outcomeBody) })
 }
 
@@ -113,16 +137,16 @@ func TestOutcomeRefusals(t *testing.T) {
 
 	const (
 		bad  = http.StatusBadRequest
-		code = `"exit_code":255`
+		code = `"exitCode":255`
 	)
 
 	fake := new(startsFake)
 
 	for name, change := range map[string][2]string{
-		"a code below the range":   {code, `"exit_code":-1`},
-		"a code above the range":   {code, `"exit_code":256`},
+		"a code below the range":   {code, `"exitCode":-1`},
+		"a code above the range":   {code, `"exitCode":256`},
 		"neither code nor reason":  {code + ",", ""},
-		"an end without a start":   {`"started_at":"2026-12-02T01:00:00Z",`, ""},
+		"an end without a start":   {`"startedAt":"2026-12-02T01:00:00Z",`, ""},
 		"an unknown field":         {`"run":3`, `"run":3,"extra":1`},
 		"another kind of worker":   {partWorker, partStart},
 		"an empty reason":          {code, `"reason":""`},
@@ -150,7 +174,7 @@ func TestEndRoute(t *testing.T) {
 
 	const route = "POST /v1/starts/{id}/end"
 
-	body := strings.Replace(outcomeBody, `"run":3`, `"run":3,"creation_marker":true`, 1)
+	body := strings.Replace(outcomeBody, `"run":3`, `"run":3,"creationMarker":true`, 1)
 	fake := new(startsFake)
 	post := func(body string) (int, string) {
 		return postTo(t, route, end(quiet(), fake, time.Minute), body)

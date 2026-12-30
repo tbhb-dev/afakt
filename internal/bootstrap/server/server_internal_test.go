@@ -792,8 +792,8 @@ func TestLaunchHistory(t *testing.T) {
 	createProfile(t, state, values)
 	send, stop := startSignIns(t, &logs, state, values, nil, noProvider())
 
-	launch := `{"worker":"beta","harness":"claude","llm_profile":"claude-code:try",` +
-		`"image_digest":"sha256:` + strings.Repeat("a", 64) + `","prompt":"- Reply with READY"}`
+	launch := `{"worker":"beta","harness":"claude","llmProfile":"claude-code:try",` +
+		`"imageDigest":"sha256:` + strings.Repeat("a", 64) + `","prompt":"- Reply with READY"}`
 	status, body := send("POST /api/v1/agent-launch-requests", launch)
 
 	requireOK(t, stop())
@@ -1021,7 +1021,7 @@ func TestRemovedWorkerReport(t *testing.T) {
 
 	select {
 	case body := <-answered:
-		if status != http.StatusNoContent || body != removedAnswer {
+		if status != http.StatusOK || body != removedAnswer {
 			t.Errorf("removal %d, open report %s", status, body)
 		}
 	case <-time.After(5 * time.Second): // It's held for ten seconds without a removal.

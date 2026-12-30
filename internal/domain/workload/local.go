@@ -41,11 +41,11 @@ type LocalOptions struct {
 	Worker string // The worker that asked for the workload, if any.
 }
 
-// BundleInfo describes a bundle with the files of one commit of a repository.
+// BundleInfo describes a bundle of one commit of a repository, with its history.
 type BundleInfo struct {
 	Size       int64
 	Source     string   // The commit in the person's repository.
-	Commit     string   // The commit in the bundle, which has no parent.
+	Commit     string   // The commit in the bundle, the same as Source.
 	Format     string   // sha1 or sha256
 	Submodules []string // Their paths. The bundle doesn't have their files.
 }

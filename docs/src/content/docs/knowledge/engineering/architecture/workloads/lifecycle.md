@@ -282,6 +282,7 @@ A lease limits an instance, and [not the workload](instances.md#starting-and-sto
 | `ttl`, the time to live | From the worker's claim of the instance. With `--local`, from creation. Time in which it's `Suspended` doesn't count | `update --ttl` |
 | `idleTimeout` | From the end of the last turn, or of the last `exec` or `shell` if that was later | `update --idle-timeout` |
 
+- **A conversation's workload has no `idleTimeout` in its lease.** The [conversation's own one](instances.md#idle-conversations) suspends the instance in place of ending it. If the `ttl` and that timer run out together, the instance ends, because the lease is a limit.
 - **In use** means that a command from `exec` or `shell` or a turn runs, or that somebody has the editor open (proposed). A running main process counts too, except for the harness of a [conversation between turns](instances.md#idle-conversations). A container with `hold` doesn't count, and neither does a `Suspended` instance. An app that waits for requests is in use, which leaves the `ttl` to end it.
 - **The supervisor enforces both limits.** It keeps them on disk, and they work while the worker is down. An instance has no supervisor before its boot. The server watches both limits then (proposed). With `--local`, a `Finished` workload only takes disk space, and stays until a `delete`.
 - **A `Waiting` instance doesn't use up its lease,** and each new instance gets its own.
@@ -397,7 +398,7 @@ The commands work as in Docker, except for this. `kubectl` is further away: it h
 - **`delete` kills the virtual machine** without a shutdown, and deletes its folder. A record doesn't stay.
 - **The lease has no limits.** A held workload can run until a `delete` or a restart of the computer.
 - **Suspending and launches** come later.
-- **A local workload is** `running`, `exited`, `lost`, or `unknown`. The server has a table for its own workloads and can show one by ID, but it can't create one yet. For a start, it takes a stop from the owner and the outcome and end from a worker, which no worker sends yet.
+- **A local workload is** `running`, `exited`, `lost`, or `unknown`. The server has a table for its own workloads and can show one by ID, but it can't create one yet. For a start, it takes a stop from the owner, and a claim, the outcome, and the end from a worker, which no worker sends yet. A claim moves a workload to `provisioning`, and the server doesn't move it on at the end of the start yet. A [removal of a worker](../../../../manual/reference/commands/afakt/afakt-worker-remove.1.md) with `--force` marks its workloads as `lost`, with the reason `unconfirmed`.
 
 ## Open questions
 

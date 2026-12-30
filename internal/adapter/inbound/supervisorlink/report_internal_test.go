@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -22,7 +23,7 @@ import (
 const bareReport = `{"id":"worker_01kc000000e008000000000001","name":"studio","version":"dev",
 	"run":3,"sequence":1,"labels":{"os":"linux","architecture":"amd64","hypervisor":""},
 	"capacity":{"cpus":4,"memory":"8GiB","workloads":2},
-	"allocatable":{"cpus":2,"memory":"4GiB","workloads":1},"workload_overhead":{"memory":"1MiB"},
+	"allocatable":{"cpus":2,"memory":"4GiB","workloads":1},"workloadOverhead":{"memory":"1MiB"},
 	"conditions":[{"type":"Ready","status":"true","reason":""}]`
 
 func checkerOf(tb testing.TB) *wirecheck.Checker {
@@ -63,10 +64,11 @@ func TestDecodeStarts(t *testing.T) {
 	checker := checkerOf(t)
 	want := worker.StartReport{
 		ID: partStart, Reservation: 2, Phase: worker.Preparing, StartedAt: time.Time{},
+		Progress: new(int64(7)),
 	}
 
 	full, valid := decodeReport(checker, []byte(entries(bound)))
-	if !valid || len(full.Starts) != bound || full.Starts[0] != want {
+	if !valid || len(full.Starts) != bound || !reflect.DeepEqual(full.Starts[0], want) {
 		t.Errorf("a full list: %t %d starts", valid, len(full.Starts))
 	}
 
@@ -85,7 +87,7 @@ func TestDecodeStartsRefusals(t *testing.T) {
 
 	checker := checkerOf(t)
 	started := strings.Replace(entries(1), `"progress":7`,
-		`"started_at":"2026-12-02T03:00:00.5+02:00"`, 1)
+		`"startedAt":"2026-12-02T03:00:00.5+02:00"`, 1)
 	then := time.Date(2026, 12, 2, 1, 0, 0, 5e8, time.UTC)
 
 	timed, valid := decodeReport(checker, []byte(started))
@@ -94,7 +96,7 @@ func TestDecodeStartsRefusals(t *testing.T) {
 	}
 
 	refused := [][2]string{
-		{`"progress":7`, `"started_at":"yesterday"`},
+		{`"progress":7`, `"startedAt":"yesterday"`},
 		{`"reservation":2`, `"reservation":0`},
 		{`"preparing"`, `"sleeping"`},
 		{partStart, partWorker},
@@ -115,7 +117,7 @@ func TestDecodeStartsRefusals(t *testing.T) {
 func FuzzDecodeReport(f *testing.F) {
 	f.Add(bareReport + "}")
 	f.Add(entries(2))
-	f.Add(strings.Replace(entries(1), `"progress":7`, `"started_at":"0001-01-01T00:00:00Z"`, 1))
+	f.Add(strings.Replace(entries(1), `"progress":7`, `"startedAt":"0001-01-01T00:00:00Z"`, 1))
 	f.Add(fmt.Sprintf("%s,%q:null}", bareReport, "starts"))
 
 	checker := checkerOf(f)

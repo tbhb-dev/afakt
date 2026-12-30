@@ -27,8 +27,8 @@ These are the calls from the [design of agents](../../agents/execution.md#agents
 | Call | What it does |
 | --- | --- |
 | `CreateAgent` | Creates an agent with its first launch, and returns the agent's ID without waiting for the launch. If afakt refuses to create the agent, it returns an error with the reason |
-| `Wait` | Waits for the end of the agent's open launch, and returns its result |
-| `Send` | Gives the same agent more work, which makes a new launch. It returns the result after the end of that launch |
+| `Wait` | Waits until the agent has done its current work, and returns the result. For a conversation, that's the end of the turn, and its launch can go on |
+| `Send` | Gives the same agent more work, as a message to its conversation. It returns the result at the end of that turn. The message makes a new launch only if [none is open that can take it](../../agents/execution.md#more-work-for-an-agent) |
 | `ExecuteAgent` | `CreateAgent` and `Wait` in one call |
 
 - **These workflows use `CreateAgent` and `Wait`, and not `ExecuteAgent`.** Between the two, an activity called `RecordAgent` writes the agent's ID to the record that the work belongs to. A build and its pull have separate workflows, and the later one finds the agent only there.

@@ -23,7 +23,7 @@ One run of this workflow is one attempt at the code for a work item or for a [re
 | Started by | The [work item workflow](../work-item/index.md) or the [pull workflow](../pull/index.md), as a child of theirs. For a [request without a work item](#a-build-without-a-work-item), the [work service](../index.md#who-starts-what) |
 | ID | `build/BUILD`, with the ID of the [build's record](#the-record-of-a-build) |
 | Ends | With one of the [results](#results). It doesn't wait for reviews, checks, or the merge |
-| Starts | A launch of [the maker](maker.md#the-maker), one more for each repair, and the one-off workloads [for the hooks and the push](../../../workloads/snapshots.md#the-build-workflow) |
+| Starts | A launch of [the maker](maker.md#the-maker), another turn for each repair, and the one-off workloads [for the hooks and the push](../../../workloads/snapshots.md#the-build-workflow) |
 
 These pages have the rest:
 
@@ -74,12 +74,12 @@ Nobody waits for such a build, so nothing starts another one after a failure. Th
 
 ## States
 
-![The build starts in working, after the start commit and the inputs are fixed. When the maker's launch has ended, checking looks at the results, and runs the checks and hooks. If the output, a check, or a hook failed, the build goes back to working. When they pass, pushing comes next. Without a new commit, the build ends as explained if there are answers or a reason. A short report ends it as delivered, and nothing usable as failed. It ends as too-big if the change stays over the size limit. If the branch has moved, the build is outdated. A head for an open pull ends it as delivered. For a first head, opening makes the pull, and then it's delivered too. Opening ends the build as failed if the search for the source branch finds somebody else's pull with the same name. A dashed line leads from failed to a box with the faults that can be behind it, such as a secret in a report.](./states.d2)
+![The build starts in working, after the start commit and the inputs are fixed. When the maker's turn has ended, checking looks at the results, and runs the checks and hooks. If the output, a check, or a hook failed, the build goes back to working. When they pass, pushing comes next. Without a new commit, the build ends as explained if there are answers or a reason. A short report ends it as delivered, and nothing usable as failed. It ends as too-big if the change stays over the size limit. If the branch has moved, the build is outdated. A head for an open pull ends it as delivered. For a first head, opening makes the pull, and then it's delivered too. Opening ends the build as failed if the search for the source branch finds somebody else's pull with the same name. A dashed line leads from failed to a box with the faults that can be behind it, such as a secret in a report.](./states.d2)
 
 | From | When | To | What the workflow does |
 | --- | --- | --- | --- |
 | Start | `MayStart` says yes | `working` | Fixes the start commit and the version of each input, and gives the work to the maker |
-| `working` | The launch has ended | `checking` | Checks the maker's [`results.json`](../../../workloads/input-output.md#output) and takes a snapshot. Then it runs the [checks and hooks](../../../workloads/snapshots.md#the-build-workflow) |
+| `working` | The maker's turn has ended, and its [output](../../../workloads/input-output.md#output) isn't `Pending` | `checking` | Checks the maker's [`results.json`](../../../workloads/input-output.md#output) and takes a snapshot. Then it runs the [checks and hooks](../../../workloads/snapshots.md#the-build-workflow) |
 | `checking` | The output, a check, or a hook failed | `working` | Gives the same agent the reason as its next message, with `Send` |
 | `checking` | The checks and hooks pass | `pushing` | Pushes the maker's commit |
 | `checking` | A `fix` has no new commit, but an answer to each finding or a reason outside the pull | `explained` | Stores the answers |

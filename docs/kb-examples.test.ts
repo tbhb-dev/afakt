@@ -276,7 +276,7 @@ type: ${type}
 title: Example
 description: A sample page.
 x-afakt-id: 01maf7ecn2erj8sr8ez3xdmwka
-x-afakt-${type.toLowerCase()}-status: ${state}
+x-afakt-${type.toLowerCase().replaceAll(" ", "-")}-status: ${state}
 generated: {by: claude-code/claude-opus-5-6, at: "2026-12-22T19:00:00Z"}
 ${more}---
 # Example
@@ -349,10 +349,16 @@ for (const [source, ...want] of [
 ] as const) refuse("doc.md", source, ...want)
 
 const rfc = (state: string, extra = "") => doc("RFC", state, `x-afakt-label: RFC-0001\n${extra}`)
-const rfcPage = (relations: string) => doc("RFC Page", "draft").replace(/x-afakt-rfc page-status.*\n/, relations)
+const rfcPage = (relations: string) => doc("RFC Page", "draft").replace(/x-afakt-rfc-page-status.*\n/, relations)
 for (const state of ["wip", "draft", "approved"]) vet("doc.md", rfc(state))
 vet("doc.md", rfc("retired", "x-afakt-rfc-outcome: rejected\n"))
 vet("doc.md", rfc("draft", "x-afakt-relations: {depends-on: [../0002-other/index.md]}\n"))
+const screen = (...sections: string[]) => doc("Web UI RFC", "draft", "x-afakt-label: RFC-0001\n") + sections.map(title => `\n## ${title}\n\nText.\n`).join("")
+const screenSections = ["Summary", "Problem", "Proposal", "Decisions to make", "Parts that the design system lacks"]
+vet("doc.md", screen(...screenSections, "Not in the first version"))
+refuse("doc.md", screen(...screenSections).replace("generated: {", "zzz: 1\ngenerated: {"), "page.unknown-key zzz")
+refuse("doc.md", screen(...screenSections.filter(title => title !== "Problem")), "page.bad-outline outline.missing Problem")
+refuse("doc.md", screen(...screenSections).replace("x-afakt-web-ui-rfc-status", "x-afakt-rfc-status"), "page.missing-key x-afakt-web-ui-rfc-status")
 for (const target of ["index.md", "../index.md", ".", "..", "../.."]) vet("doc.md", rfcPage(`x-afakt-relations: {part-of: [${target}]}\n`))
 for (const [source, ...want] of [
   [rfc("retired"), "page.incomplete x-afakt-rfc-outcome"],

@@ -4,6 +4,8 @@ title: Kept files and saved memory
 description: What the kept disks and the saved memory change for security, the files that each boot takes fresh, and rights that a change adds.
 x-afakt-id: 01mb1ab0g4e87t4qbb7fstmhfc
 x-afakt-architecture-status: draft
+x-afakt-relations:
+  derived-from: [../../../rfcs/archived/0008-workload-objects/index.md]
 generated:
   by: claude-code/claude-sonnet-5-6
   at: "2026-12-29T16:31:28Z"

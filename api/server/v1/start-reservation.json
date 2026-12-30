@@ -1,0 +1,95 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.afakt.dev/server/v1/start-reservation.json",
+  "title": "What a worker asks and says about a reservation, on link.sock",
+  "$defs": {
+    "StartClaimRequest": {
+      "description": "A worker claims a reserved start. Only the receipt lets it boot.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "run", "reservation"],
+      "properties": {
+        "id": {"description": "The worker's ID.", "type": "string", "maxLength": 33, "pattern": "^worker_[0-7][0-9a-hjkmnp-tv-z]{25}$"},
+        "run": {"description": "The current run of the worker's program.", "type": "integer", "minimum": 1, "maximum": 9007199254740991},
+        "reservation": {"description": "The number of the reservation.", "type": "integer", "minimum": 1, "maximum": 9007199254740991}
+      }
+    },
+    "StartClaimAnswer": {
+      "description": "The answer to a claim. It has receipt or ended, and never both. A worker boots only with a receipt.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "receipt": {"$ref": "#/$defs/StartClaimReceipt"},
+        "ended": {"$ref": "#/$defs/StartDisposition"}
+      }
+    },
+    "StartClaimReceipt": {
+      "description": "The claim that the server has stored. A repeated claim gets the same one, also after a restart of the server. Only stopped can change.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["control", "run", "claimedAt", "stopped"],
+      "properties": {
+        "control": {"description": "The claim's number in the worker's sequence of claims and stops, for the next report to repeat.", "type": "integer", "minimum": 1, "maximum": 9007199254740991},
+        "run": {"description": "The run of the worker's program that claimed.", "type": "integer", "minimum": 1, "maximum": 9007199254740991},
+        "claimedAt": {"description": "When the server stored the claim, in RFC 3339.", "type": "string", "maxLength": 35},
+        "deadline": {"description": "When the command has to end, in RFC 3339, by the server's clock. It's missing for a start without a limit.", "type": "string", "maxLength": 35},
+        "stopped": {"description": "Whether somebody has stopped the start. The answer to a report says how.", "type": "boolean"}
+      }
+    },
+    "StartPreparation": {
+      "description": "What a worker needs to prepare a start before it claims it. It has no command, environment, input, folder of a repository or credential.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["image", "imageDigest", "resources", "disks"],
+      "properties": {
+        "image": {"description": "The image reference, as the workload's caller wrote it.", "type": "string", "maxLength": 512},
+        "imageDigest": {"description": "The digest of the image that the server recorded for this start.", "type": "string", "maxLength": 71, "pattern": "^sha256:[0-9a-f]{64}$"},
+        "resources": {"$ref": "#/$defs/StartGuestSize"},
+        "disks": {"description": "The writable disks that the start needs.", "type": "array", "maxItems": 2, "items": {"$ref": "#/$defs/StartDisk"}}
+      }
+    },
+    "StartGuestSize": {
+      "description": "The size of the guest.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["vcpus", "memory"],
+      "properties": {
+        "vcpus": {"description": "Virtual processors.", "type": "integer", "minimum": 1, "maximum": 1024},
+        "memory": {"description": "Memory with its unit, as in 8GiB.", "type": "string", "maxLength": 14, "pattern": "^[1-9][0-9]*([KMGT]i)?B$"}
+      }
+    },
+    "StartDisk": {
+      "description": "One writable disk.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "size"],
+      "properties": {
+        "name": {"description": "The disk's name.", "type": "string", "enum": ["workspace", "scratch"]},
+        "size": {"description": "The logical size with its unit, as in 32GiB.", "type": "string", "maxLength": 24, "pattern": "^[0-9]+(B|KiB|MiB|GiB|TiB)$"}
+      }
+    },
+    "StartRefusal": {
+      "description": "A worker doesn't take a reserved start, and says why.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "run", "reservation", "reason"],
+      "properties": {
+        "id": {"description": "The worker's ID.", "type": "string", "maxLength": 33, "pattern": "^worker_[0-7][0-9a-hjkmnp-tv-z]{25}$"},
+        "run": {"description": "The current run of the worker's program.", "type": "integer", "minimum": 1, "maximum": 9007199254740991},
+        "reservation": {"description": "The number of the reservation.", "type": "integer", "minimum": 1, "maximum": 9007199254740991},
+        "reason": {"description": "Why. image-not-found and image-invalid say that no worker could ever run the start, which then fails. disk-full, registry-unreachable, image-in-another-cache, preparation-failed, and any other reason say that it doesn't work now, so the start waits for another try.", "type": "string", "maxLength": 63, "pattern": "^[a-z]+(-[a-z]+)*$"},
+        "message": {"description": "A short text for people. The server keeps no control characters of it.", "type": "string", "maxLength": 200}
+      }
+    },
+    "StartDisposition": {
+      "description": "A start that has ended. The worker doesn't boot it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["outcome"],
+      "properties": {
+        "outcome": {"description": "How the start ended.", "type": "string", "enum": ["succeeded", "failed", "stopped", "lost"]},
+        "reason": {"description": "Why, when a reason came with it.", "type": "string", "maxLength": 63, "pattern": "^[a-z]+(-[a-z]+)*$"}
+      }
+    }
+  }
+}

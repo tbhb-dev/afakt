@@ -249,7 +249,7 @@ func check(ctx context.Context, provider *claudecode.Provider, home, token strin
 	// Run waits for Check, also when ctx ends.
 	free := context.WithoutCancel(ctx)
 	_, err := safego.Run(free, func(context.Context) (secret.Account, error) {
-		return provider.Check(ctx, home, secret.NewBytes([]byte(token)))
+		return provider.Check(ctx, home, secret.TextData("token", token))
 	})
 
 	return err

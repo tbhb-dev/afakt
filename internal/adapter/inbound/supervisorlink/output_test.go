@@ -55,7 +55,7 @@ func TestOutputThroughServe(t *testing.T) {
 	own.Store(true)
 
 	status, answer, err := running.fetch(t, route, "a", nil)
-	if err != nil || status != http.StatusOK || answer != `{"next_offset":1,"stop":false}` ||
+	if err != nil || status != http.StatusOK || answer != `{"nextOffset":1,"stop":false}` ||
 		outputs.stored.Load() != 1 {
 		t.Errorf("got %d %s, %v", status, answer, err)
 	}

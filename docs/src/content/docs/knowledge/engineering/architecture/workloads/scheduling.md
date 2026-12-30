@@ -83,7 +83,7 @@ On the command line, the options are `--worker-selector NAME=VALUE` and `--prior
 
 A virtual machine takes more memory from its computer than its guest sees, for example for the hypervisor and the supervisor. The spec has only the size of the guest, and the server adds the rest, as [KubeVirt does](https://kubevirt.io/user-guide/compute/resources_requests_and_limits/):
 
-- **Memory:** a workload reserves its `memory` and the worker's `workload_overhead`. The worker reports that amount, because it depends on the hypervisor. It needs a measurement. With 28 GiB for workloads and an overhead of 512 MiB, the largest possible guest has 27.5 GiB.
+- **Memory:** a workload reserves its `memory` and the worker's `workloadOverhead`. The worker reports that amount, because it depends on the hypervisor. It needs a measurement. With 28 GiB for workloads and an overhead of 512 MiB, the largest possible guest has 27.5 GiB.
 - **Processors:** each virtual CPU reserves one processor of the worker. Builds that share processors slow each other down. Agents often only wait for a model, so this is stricter than necessary, and a measurement can show how much sharing works.
 - **Disk space:** nothing reserves it. The worker checks it before the claim.
 - **One number instead of two.** Kubernetes and KubeVirt have a request and a limit, so a pod can use more than it reserved. A virtual machine in afakt has a [fixed size](../../../../../../requirements/supervisor/workload-fixed-size.yaml), so what it reserves is also the most that it can use.
@@ -119,7 +119,7 @@ The server keeps an object for each worker, shaped like a [Kubernetes node](http
 | `status.workloadOverhead` | The worker | What each workload takes besides its guest's memory. The number in the example is a placeholder |
 | `status.conditions` | The worker, and the server when reports stop or a claim doesn't come | `Ready` is `True`, `False` with a reason, or `Unknown` after 30 seconds without a report. The server works it out at each read. The time of the last change can come later, when a screen needs it |
 
-On `main`, the names are still `workload_overhead` and `reported_at`, and the condition values are `true`, `false`, and `unknown`.
+On `main`, the condition values are still `true`, `false`, and `unknown`.
 
 ### Reports
 
@@ -214,7 +214,7 @@ The scheduler makes a pass when an instance begins to wait, room becomes free, o
 
 1. **Order.** It takes all instances in `waiting`, by priority, and by age within the same priority.
 2. **Filter.** For the first one, a worker fits if it has every label and enough room. It also has to be `Ready`. Workers that are `unschedulable`, or [left out for this instance](#a-worker-that-cant-take-a-workload), don't count.
-3. **Rank.** If the worker that it [prefers](storage.md#stored-copies) has the newest disks and a free slot, that one gets the instance. Otherwise, it takes the worker that the fewest others need. For each worker, it counts the other waiting instances that fit this one and no other worker with room now. That keeps the only free Mac for work that needs a Mac.
+3. **Rank.** For each worker, it counts the other waiting instances that fit this one and no other worker with room now. It takes the worker with the lowest count, which [keeps the only free Mac](../../../../../../requirements/server/spare-the-only-mac.yaml) for work that needs a Mac. If more than one has the lowest count, the one with the [newest disks](storage.md#stored-copies) gets the instance.
 4. **Break a tie.** The next criterion is the room that would remain. For each worker, it computes the free share of the processors and of the memory after this instance, and compares the smaller of the two. If they're still equal, it takes the first name in the alphabet.
 5. **Reserve.** It changes the row to `reserved` and goes on with the next instance.
 

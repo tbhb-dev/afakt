@@ -4,6 +4,8 @@ title: The workspace volume
 description: The volume for a workload's project files, with its sources, its owner, other volumes inside it, the patch, and its deletion.
 x-afakt-id: 01mb207ezmepvayt6a6ccb0zqd
 x-afakt-architecture-status: draft
+x-afakt-relations:
+  derived-from: [../../../rfcs/archived/0008-workload-objects/index.md]
 generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-29T22:41:43Z"

@@ -8,6 +8,8 @@ tags: [agents]
 x-afakt-synonyms:
   - label: carry-over
     status: deprecated
+x-afakt-relations:
+  derived-from: [../rfcs/archived/0008-workload-objects/index.md]
 generated:
   by: claude-code/claude-sonnet-5-6
   at: "2026-12-29T05:05:00Z"

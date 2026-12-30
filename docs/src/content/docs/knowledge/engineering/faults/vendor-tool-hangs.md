@@ -107,7 +107,7 @@ When a direct child stops on its own on Linux or macOS, afakt checks the child's
 
 Check the network of the computer with the server, and try again. After a failed renewal, wait a minute first. If neither helps, follow [the steps for that](sign-in-not-renewed.md#what-to-do).
 
-`afakt llm profile create` always checks a new Claude Code token. To store one without `claude`, send it to the server yourself, [as for `agy`](../../../manual/reference/commands/afakt/afakt-secret-create.1.md#store-an-agy-sign-in-through-the-server), with `"skip_check": true` and the type `claude-code-oauth-token`. Then create the profile with `--secret` and the name of the secret. The first model request shows whether the token works.
+`afakt llm profile create` always checks a new Claude Code token. To store one without `claude`, send it to the server yourself, [as for `agy`](../../../manual/reference/commands/afakt/afakt-secret-create.1.md#store-an-agy-sign-in-through-the-server), with `"skipCheck": true` and the type `claude-code-oauth-token`. Then create the profile with `--secret` and the name of the secret. The first model request shows whether the token works.
 
 Use `fg` in the controlling shell when a whole process group stops in the terminal. If a sign-in still doesn't react (for example, after a failed state check), find afakt's process ID from another terminal, and run `kill` with it. The terminal can still [behave differently](terminal-left-changed.md) afterward.
 

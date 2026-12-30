@@ -35,7 +35,7 @@ Independent adapters never import each other. When one adapter needs another's w
 | Database | Fenced and queryable state: agents, tasks, conversations, launches, sessions, workloads and their instances, snapshots, secrets metadata, alarms, idempotency keys, and the outbox. Also the [audit log](audit/index.md). |
 | Temporal | Timers and turn order. |
 | JetStream streams | Session transcripts and the event stream. |
-| JetStream object store | The server opens `AFAKT_CONTENT` for workload inputs, outputs, and end records. Its owner can upload an input of up to 8 MiB through the API, and a worker can send the output of a start that it has claimed. Neither workloads nor workers use this yet. The bucket holds up to 512 MiB in files. It never expires objects by itself, and a full one refuses new writes. For each object, the database keeps a record, and a write counts only once that record says `available`. Every five minutes, the server with the database lock deletes content that wasn't completed within five minutes, and what nothing has referred to for 24 hours. Content that a workload refers to stays. The sweep also removes what failed writes left without a record, once it's over an hour old. Because it purges messages directly, a full bucket gets its room back. The planned [archives of workspace files](workspaces/contents.md#the-archive-of-the-files) have up to 256 MiB each, and the limit grows for them. The design also calls for prompts and session archives. [Artifacts](artifacts/storage.md) are to get a store of their own. |
+| JetStream object store | The server opens `AFAKT_CONTENT` for workload inputs, outputs, and end records. Its owner can upload an input of up to 8 MiB through the API, and a worker can fetch the input and send the output of a start that it has claimed. Neither workloads nor workers use this yet. The bucket holds up to 512 MiB in files. It never expires objects by itself, and a full one refuses new writes. For each object, the database keeps a record, and a write counts only once that record says `available`. Every five minutes, the server with the database lock deletes content that wasn't completed within five minutes, and what nothing has referred to for 24 hours. Content that a workload refers to stays. The sweep also removes what failed writes left without a record, once it's over an hour old. Because it purges messages directly, a full bucket gets its room back. The planned [archives of workspace files](workspaces/contents.md#the-archive-of-the-files) have up to 256 MiB each, and the limit grows for them. The design also calls for prompts and session archives. [Artifacts](artifacts/storage.md) are to get a store of their own. |
 | JetStream key-value store | The link registry. |
 | Open Container Initiative (OCI) artifacts | Disk bytes. The database records the digest of each, and a worker attaches a recorded digest, never a tag. |
 | Secret store | Secret values. |
@@ -65,7 +65,7 @@ Every writer that could keep running after its authority ends has a number that 
 | Instance number of a workload | Writes and reports from an instance that has ended or isn't the current one. |
 | A worker's run | At the supervisor, an older worker program of the same worker. |
 | A worker's run and report sequence | An older report of the same worker. |
-| A worker's run and reservation number | Output, outcomes, and ends of claimed starts. |
+| A worker's run and reservation number | The claim of a reserved start, and then its output, outcomes, and end. |
 | A worker's control number | Which claims and stops a report covers. |
 | Link generation (proposed) | An older copy of a worker link or supervisor link. Compare-and-set in the link registry. |
 
@@ -80,7 +80,8 @@ Transcript appends also include the stream's expected last sequence and a messag
 
 ## Idempotency and concurrency
 
-- A start's request key belongs to its project and to one of two namespaces, `api` or `internal`. A worker's messages about a claimed start are safe to repeat: the first outcome and the first end stay, and so does the mark of a stop.
+- A start's request key belongs to its project and to one of two namespaces, `api` or `internal`. A worker's messages about a start are safe to repeat. A repeated claim gets its first receipt. Sending a refusal again doesn't change anything. The first outcome and the first end stay, and so does the mark of a stop.
+- A change of a start that has a worker locks the worker, then the workload, then the start, then what depends on the start. A change with more than one workload locks them in the order of their IDs.
 - A mutating request may include an `Idempotency-Key`, which afakt keeps for 24 hours. It keeps the key that created a task or a conversation as long as that exists (proposed). A repeat returns the first result.
 - Resources have a `metadata.generation` behind their `ETag`. `PATCH`, `DELETE`, and verbs on spec-bearing resources need `If-Match`: a missing header returns 428, and a stale one returns `412 revision-mismatch`. `main` uses that code too. `PATCH` takes JSON Patch.
 - Transcript appends are idempotent, and the guest fills an incomplete workspace again on an empty disk, so retries are safe.
@@ -101,7 +102,7 @@ Process config loads in layers, and each layer overrides the one before it. The 
 
 The [errors and exit codes standard](../../../../../rules/engineering/errors-and-exit-codes.yaml) sets the shared exit codes.
 
-- **API errors** are Request for Comments (RFC) 9457 problem documents with a stable `code`, the `trace_id` and a list of field errors.
+- **API errors** are Request for Comments (RFC) 9457 problem documents with a stable `code`, the `traceID` and a list of field errors.
 - **Command-line tool errors** have types, and each exit code has one meaning across commands: success, failure, interruption, a write a check refused, missing credentials, and a write whose target changed. `workload exec` and `workload shell` pass the remote command's status through. Which codes they use for afakt's own failures is open.
 - **Definitions.** Every error, fault, and alarm has a definition in the repository with a stable ID, and a catalog generated from them.
 
@@ -127,7 +128,14 @@ The [observability architecture](observability/index.md) has the details, and th
 
 ## Naming
 
-API field names are `camelCase`, such as `workloadID`, values from a fixed list are `CamelCase`, and database columns are `snake_case`. [Names and values](../../rfcs/archived/0008-workload-objects/schemas.md#names-and-values) has the rules for the API. A name whose unit isn't clear ends with the unit: `Ms`, `Seconds`, or `Days` for durations, `Bytes` for sizes, and `USDMicros` for money. Instants end with `At`, or `Until` for the end of a period. A column has the same ending in `snake_case`, such as `_bytes`. Alarm IDs start with their subject, such as `launch-stuck`.
+The names in the API follow [the conventions of the Kubernetes API](https://github.com/kubernetes/community/blob/48e09ee386966b817f332c6299ff524be475b277/contributors/devel/sig-architecture/api-conventions.md):
+
+- **Fields are in `camelCase`,** and an initialism has the same case throughout: `workloadID` and `appID`, but `llmProfile` at the start of a name.
+- **A value from a fixed list starts with a capital letter,** such as `Never`, `OnFailure`, and `TimedOut`. An initialism is in capitals, as in `ACP`. This also goes for types, phases, reasons, and the codes of errors.
+- **Names from elsewhere don't change.** Examples are the harnesses `claude`, `codex`, and `agy`, the names of programs, and the architectures `amd64` and `arm64`.
+- **The prefix of an ID stays in lowercase,** because it's a part of the ID and no value of a list.
+
+Database columns are `snake_case`. A name whose unit isn't clear ends with the unit: `Ms`, `Seconds`, or `Days` for durations, `Bytes` for sizes, and `USDMicros` for money. Instants end with `At`, or `Until` for the end of a period. A column has the same ending in `snake_case`, such as `_bytes`. Alarm IDs start with their subject, such as `launch-stuck`.
 
 ## Versioning
 

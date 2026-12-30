@@ -41,7 +41,7 @@ Every start has two output streams, `stdout` and `stderr`, and each is in one of
 | `empty` | As `complete`, with a size of zero. |
 | `missing` | Some of the stream can't come back anymore. |
 
-`GET /api/v1/workloads/{id}/starts/{start}` returns the state of both, and `output_missing` for the whole start.
+`GET /api/v1/workloads/{id}/starts/{start}` returns the state of both, and `outputMissing` for the whole start.
 
 To send output, a worker posts one part at a time to `/v1/starts/{id}/output` on `link.sock`. It names itself, its run, and the reservation number, and it gives the stream, offset, and digest of the part. Only the worker that has claimed the start gets through, and each part has to follow directly on the last one. Sending the same part again gets the same answer.
 
@@ -55,7 +55,55 @@ For reading, the owner calls `GET /api/v1/workloads/{id}/starts/{start}/output/{
 
 In each report on `link.sock`, a named worker can list the starts that it has. For each one, it gives the ID, the reservation number, and a phase: `preparing`, `starting`, `running`, or `ending`. After the main process has started, the entry also has that time. A list has at most 128 entries. If it's longer, the server refuses the whole report. Two more fields say whether the list is complete, and which control number the worker stored last. Today's workers send none of these.
 
-The server keeps the first time that it gets for a main process, and neither a later report nor an older one can move it. It accepts a report with a start that it doesn't know, or that belongs to another worker. The database has no column for the phase or for the progress of a preparation yet. No route claims a start yet.
+The server keeps the first time that it gets for a main process, and neither a later report nor an older one can move it. It accepts a report with a start that it doesn't know, or that belongs to another worker. The database keeps the progress of a preparation, and has no column for the phase yet.
+
+### Preparation
+
+Before the claim, the worker asks `/v1/starts/{id}/preparation` what to prepare, with its ID, its run, and the reservation number. The answer lists:
+
+- The image reference, as the workload's caller wrote it.
+- The digest that the start records for that image.
+- The size of the guest.
+- The disks.
+
+Commands, environments, inputs, folders of repositories, and credentials stay on the server. The server turns other senders away before it looks at the image. A start without a digest gets `image-not-resolved`, which today is every start, because the routes that create one don't exist yet.
+
+### Claim
+
+Before a worker boots anything, it claims the start on `link.sock`, at `/v1/starts/{id}/claim`, with its ID, its run, and the reservation number. In one transaction, the server stores the run, the worker's next control number, the time, the deadline, and the workload's first claim. From then on, the workload's disks count as being on that worker. A receipt goes out after the commit, never before.
+
+A stored claim counts before any other check. If the answer got lost, the worker asks again and gets the same receipt, even from a server that restarted meanwhile. After a restart of the worker, its new run gets the receipt once it has registered with a report. The receipt also says whether somebody has stopped the start since. An ended start gets its outcome in place of a receipt. The server refuses old runs, old numbers, and stops.
+
+Workers don't send claims yet.
+
+### Refusal
+
+A worker that can't prepare a reserved start posts the reason and a short text to `/v1/starts/{id}/refusal`. What happens next depends on the reason:
+
+- **The start can't run anywhere,** as with `image-not-found` or `image-invalid`. It ends as `failed` with that reason, and gives its room back.
+- **It doesn't work now,** as with `disk-full`, `registry-unreachable`, or any reason that the server doesn't know. The server withdraws the reservation, which frees the room, and keeps the reason with the worker's name. The next try is due after a minute, and the delay doubles with each failure, up to ten minutes. The start keeps its age.
+
+`GET` on a withdrawn start shows it as `waiting`, with `refusal` and `retryAfter`. Sending the same refusal again doesn't change anything. After a claim, the server rejects it. Putting a withdrawn start back on the list is the job of the planned scheduler.
+
+### Input of a claimed start
+
+`GET /v1/starts/{id}/input` sends a worker the input of a start that it has claimed, after the same three values as above. Before the first byte leaves, the server reads the whole object from the content store and compares its size and digest with the record. Both travel in front of the content, as `Content-Length` and `Afakt-Content-Digest`.
+
+- A start without an input gets 204.
+- Before the claim, for another worker or an old run, and after a stop or the end, the code is `input-not-accepted`.
+- A lost or damaged object is `input-damaged`.
+
+At most four transfers run at once, and each one ends after five minutes. No worker fetches an input yet.
+
+### A reservation without progress
+
+The server with the database lock checks the unclaimed reservations when it starts, and then every five seconds. It withdraws one whose worker hasn't reported for 30 seconds. That doesn't count against the start.
+
+It also withdraws one whose preparation gets no further for two minutes, and counts that like a refusal with a later retry. Progress counts, not time: the report's entry has a number that grows, and a download of ten minutes stays as long as its number goes up. After a restart, both limits count from the start of the server. The worker learns from the next answer that it has to stop the preparation.
+
+Reports can also arrive from a worker that takes no work, for example without a connection to Temporal. If two minutes after the reservation they haven't listed the start, the server withdraws the reservation and sets the worker's `Ready` to `false` with the reason `NotPolling`. It then asks Temporal for the last time that the worker's poller, whose identity is the worker's ID, asked the queue `workloads/WORKER_ID` for work. A later poll clears the mark, while reports and server restarts leave it. If Temporal doesn't answer, marks don't change. No worker polls that queue yet.
+
+A claimed start is different. After a minute without a report, `GET` shows it as `unreachable`, which the server works out at each read. It keeps its room for as long as the worker stays away.
 
 ### Outcome and end
 
@@ -67,11 +115,11 @@ A late or repeated end doesn't change anything, so a newer start of the same wor
 
 ### Stop
 
-To stop a start, its owner calls `POST /api/v1/workloads/{id}/starts/{start}/stop`, with a `termination_grace` of up to 60 seconds in place of the default 10. That mark never goes away, so a second stop doesn't change anything, not even the grace. Without a claim, the start ends at once as `stopped`, with empty output, and gives its room back. After the claim, it keeps its room until the worker confirms the end, and the stop gets the next control number of that worker. Claims and stops share one sequence. An outcome that's already there doesn't change.
+To stop a start, its owner calls `POST /api/v1/workloads/{id}/starts/{start}/stop`, with a `terminationGrace` of up to 60 seconds in place of the default 10. That mark never goes away, so a second stop doesn't change anything, not even the grace. Without a claim, the start ends at once as `stopped`, with empty output, and gives its room back. After the claim, it keeps its room until the worker confirms the end, and the stop gets the next control number of that worker. Claims and stops share one sequence. An outcome that's already there doesn't change.
 
 ### Stops in the answer
 
-After ten seconds at the latest, each report gets its answer, with every pending stop of that worker. For each stop, it gives the start and the reservation number, and also why and with which `termination_grace`. It also has the latest control number. The worker stores that number and repeats it in its next report. Until the server has the end, each answer has the stop again, so a lost answer doesn't lose a stop.
+After ten seconds at the latest, each report gets its answer, with every pending stop of that worker. For each stop, it gives the start and the reservation number, and also why and with which `terminationGrace`. It also has the latest control number. The worker stores that number and repeats it in its next report. Until the server has the end, each answer has the stop again, so a lost answer doesn't lose a stop.
 
 Entries for a start that the server doesn't know get a stop as well, and so do entries for an ended start or another reservation. Each of these stops has the mark `unknown`. For one of them, the worker removes only the virtual machine of that start and reservation.
 

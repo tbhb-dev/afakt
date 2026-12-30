@@ -107,27 +107,27 @@ The routes start with `/api/v1`. Later routes change, delete, or show an existin
 
 | Request | For |
 | --- | --- |
-| `POST /secrets` | `create`, with a value that the person has already |
+| `POST /secrets` | `create`, with `data` that the person has already |
 | `GET /secrets`, and `GET`, `PATCH`, or `DELETE /secrets/{id}` | `list`, `view`, `update`, and `delete`. The last two need `If-Match` |
 | `POST /secrets/{id}/reveal` | `reveal` |
 | `POST /image-pulls` | Downloads afakt's private image into the server user's cache for a given `reference` (tag or SHA-256 digest), after checking its signature. Returns the signed `digest`, and never the token or a link |
-| `POST /llm-profiles`, `GET /llm-profiles` | [LLM profiles](#llm-profiles): creates one, or lists them with the newest first. With `?secret_id=`, only those with that secret |
+| `POST /llm-profiles`, `GET /llm-profiles` | [LLM profiles](#llm-profiles): creates one, or lists them with the newest first. With `?secretID=`, only those with that secret |
 | `GET /llm-profiles/{ref}` | One of the LLM profiles, by its ID or a name such as `claude-code:primary`. This request loads the secret, so it can wait for a person. A list never does |
 | `PATCH /llm-profiles/{ref}`, `DELETE /llm-profiles/{ref}` | Points one of the LLM profiles to another secret, or deletes it. Both need `If-Match` with the `ETag` of a view. It has the profile's ID and revision. An old one gets status 412, also when a new profile has the same name. The server doesn't load a secret for these requests |
 
-With `?dry_run=true`, a request only checks the caller, the options, the vendor's tool, and the store. Only `POST /secrets` takes it today.
+With `?dryRun=true`, a request only checks the caller, the options, the vendor's tool, and the store. Only `POST /secrets` takes it today.
 
 ### Creating a secret
 
 **`create` is one request, because the vendor's sign-in runs in the person's terminal.** Today, `afakt server` takes a Claude token, a saved sign-in of Codex or `agy`, and a token for GitHub packages. For an API key, the answer is `type-unavailable`.
 
-1. `POST /secrets?dry_run=true` has the name and the type. The answer is the path of the vendor's program that the server accepts, or an empty path if the sign-in needs none.
+1. `POST /secrets?dryRun=true` has the name and the type. The answer is the path of the vendor's program that the server accepts, or an empty path if the sign-in needs none.
 2. The person runs `claude setup-token` in another terminal. Then they paste the value at the hidden prompt of [`afakt llm profile create`](../../../../manual/reference/commands/afakt/afakt-llm-profile-create.1.md#sign-in-to-claude). Later, the command runs the program from step 1 itself (proposed).
-3. `POST /secrets` has the value too, in base64. The server checks it with the vendor and stores it. The answer is the record. With `skip_check`, there's no check. For `codex-login` and `github-packages-token`, the server refuses that option.
+3. `POST /secrets` has [`data`](types.md#data) too. The request's own schema leaves it open, and the server checks it against the schema of the type, then with the vendor, and stores it. The answer is the record. With `skipCheck`, there's no check. For `codex-login` and `github-packages-token`, the server refuses that option.
 
 `rotate` is to take a new value in the same way (proposed). It has no route yet.
 
-A value can have 32 KiB, and a whole request 64 KiB. Other callers get their refusal before the server reads anything, and no request is ever in a log. After 3 minutes, the server gives up. It also does so when the client leaves or when it stops itself, but a save that has started still finishes. A server that stops waits up to a minute for it before it closes the database.
+The encoded `data` can have 32 KiB, and a whole request 64 KiB. The server applies the limit for the request before it reads the JSON. Other callers get their refusal before the server reads anything, and no request is ever in a log. After 3 minutes, the server gives up. It also does so when the client leaves or when it stops itself, but a save that has started still finishes. A server that stops waits up to a minute for it before it closes the database.
 
 **The server creates secrets only with its own database on disk.** Otherwise, the answer is `secret-store-unavailable`, with a fixed message giving the reason and what to change: no store on this system, PostgreSQL, or a problem with the folder for sign-ins.
 

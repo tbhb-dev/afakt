@@ -26,8 +26,6 @@ The list prevents mistakes and isn't a security boundary: the workload is that.
 [{"command": "git diff", "refusedOptions": ["--output", "--ext-diff", "--textconv"]}, {"command": "cat"}]
 ```
 
-That's the form in an agent spec. In the variable that [the check reads](#the-hooks-call), the second key is `refused_options`.
-
 | Part | Meaning |
 | --- | --- |
 | `command` | The program, and the words that must follow it. `git` alone allows every Git command. One space stands between two words |
@@ -56,7 +54,7 @@ A *fixed word* has its whole value in the text. Quotes are fine, and the check c
 
 ### Refused options
 
-These rules hold for a call whose entry has `refused_options`. **They look at every word after the entry's words, also after `--`.** A `--` can end the options, but it can also be the value of the option before it. For a file with such a name, the agent writes `./-O`.
+These rules hold for a call whose entry has `refusedOptions`. **They look at every word after the entry's words, also after `--`.** A `--` can end the options, but it can also be the value of the option before it. For a file with such a name, the agent writes `./-O`.
 
 | Rule | Detail |
 | --- | --- |

@@ -19,6 +19,7 @@ const catalogs = [
   { path: "knowledge/engineering/requirements/", things: "requirements", word: "delete", filter: ["from", "Need"] },
   { path: "knowledge/engineering/rules/", things: "rules", word: "secret", filter: ["level", "should"] },
   { path: "knowledge/design/rules/", things: "rules", word: "flag", filter: ["verification", "program"] },
+  { path: "knowledge/engineering/schemas/", things: "schemas", word: "exec", filter: ["api", "guest"] },
   // A best match of a term names no part.
   { path: "knowledge/terms/", things: "terms", word: "lease", filter: ["status", "draft"], parts: false },
 ]

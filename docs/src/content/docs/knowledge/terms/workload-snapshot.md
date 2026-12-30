@@ -9,6 +9,8 @@ x-afakt-synonyms:
   - label: snapshot
     status: admitted
     note: Where the context is clear.
+x-afakt-relations:
+  derived-from: [../rfcs/archived/0008-workload-objects/index.md]
 generated:
   by: claude-code/claude-sonnet-5-6
   at: "2026-12-30T00:08:53Z"
