@@ -4,6 +4,7 @@
 # gazelle:ignore
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@aspect_rules_js//js:defs.bzl", "js_run_binary")
 load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
 load("@rules_go//go:def.bzl", "go_library")
 load("//api:defs.bzl", "api_types")
@@ -18,23 +19,24 @@ repo_files(exclude = [
 api_types()
 
 # The guest's HTTP API, from index.yaml, paths/ and schemas/.
-genrule(
+js_run_binary(
     name = "openapi",
     srcs = glob([
         "paths/*.yaml",
         "schemas/*.yaml",
-    ]) + [
-        "index.yaml",
-        "//api:lint.json",
-    ],
+    ]) + ["index.yaml"],
     outs = ["openapi.yaml"],
-    cmd = " ".join([
-        "$(execpath //cmd/apigen)",
-        "-api $$(dirname $(execpath //api:lint.json))",
-        "-folder guest/v1",
-        "-bundle $@",
-    ]),
-    tools = ["//cmd/apigen"],
+    args = [
+        "bundle",
+        "api/guest/v1/index.yaml",
+        "-o",
+        "api/guest/v1/openapi.yaml",
+    ],
+    env = {
+        "REDOCLY_SUPPRESS_NOTIFICATIONS": "true",
+        "REDOCLY_TELEMETRY": "off",
+    },
+    tool = "//api:redocly",
     visibility = ["//:__subpackages__"],
 )
 

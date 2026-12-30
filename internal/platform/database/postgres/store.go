@@ -9,8 +9,10 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"iter"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -92,8 +94,7 @@ func await(
 
 	var last error
 
-	// ast-grep-ignore: fault-handling-003 -- Polls for the server's migration, within the caller's limit.
-	for {
+	for range looks(bounded, pollInterval) {
 		err := database.Compare(bounded, pool, files)
 		if err == nil || errors.Is(err, database.ErrTooNew) {
 			return err
@@ -103,16 +104,25 @@ func await(
 		if bounded.Err() == nil || last == nil {
 			last = err
 		}
+	}
 
-		select {
-		case <-bounded.Done():
-			if ctx.Err() == nil && errors.Is(last, database.ErrTooOld) {
-				return last
+	if ctx.Err() == nil && errors.Is(last, database.ErrTooOld) {
+		return last
+	}
+
+	// A stop shows in ctx.Err; anything else is out of reach.
+	return errors.Join(errConnect, ctx.Err())
+}
+
+// looks yields at once, and then after each interval, until ctx ends.
+func looks(ctx context.Context, interval time.Duration) iter.Seq[struct{}] {
+	return func(yield func(struct{}) bool) {
+		for yield(struct{}{}) {
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(interval):
 			}
-
-			// A stop shows in ctx.Err; anything else is out of reach.
-			return errors.Join(errConnect, ctx.Err())
-		case <-time.After(pollInterval):
 		}
 	}
 }
@@ -196,8 +206,7 @@ func withPassword(address, passwordFile string) (string, error) {
 		return "", errConnect
 	}
 
-	// #nosec G304 -- The operator names this password file for the server.
-	data, err := os.ReadFile(passwordFile)
+	data, err := os.ReadFile(filepath.Clean(passwordFile))
 	if err != nil {
 		return "", fmt.Errorf("AFAKT_POSTGRES_PASSWORD_FILE: %w", err)
 	}

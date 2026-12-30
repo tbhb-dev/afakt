@@ -318,7 +318,7 @@ func TestServerLockThroughPgBouncer(t *testing.T) {
 	for range 2 {
 		for _, start := range []postgres.Direct{named, only} {
 			lock, _, err := start.Acquire(t.Context())
-			if lock != nil || !errors.Is(err, ownership.ErrPooled) {
+			if lock.Lock != nil || !errors.Is(err, ownership.ErrPooled) {
 				t.Errorf("%+v through a pooler: %v, %v", start, lock, err)
 			}
 		}
@@ -362,7 +362,7 @@ func TestDirectUnreachable(t *testing.T) {
 	direct := postgres.Direct{DirectURL: "", URL: "postgres://127.0.0.1:1/db", PasswordFile: ""}
 
 	lock, _, err := direct.Acquire(t.Context())
-	if lock != nil || err == nil || !strings.Contains(err.Error(), "AFAKT_POSTGRES_URL") {
+	if lock.Lock != nil || err == nil || !strings.Contains(err.Error(), "AFAKT_POSTGRES_URL") {
 		t.Errorf("a database that refuses: %v, %v", lock, err)
 	}
 }

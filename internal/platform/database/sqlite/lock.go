@@ -38,33 +38,33 @@ type Folder struct {
 // Acquire takes the lock that keeps every other server off the folder with server.db,
 // link.sock, and sign-ins. A server with PostgreSQL takes it too, on the lock file of a
 // server.db that it doesn't have. It's an [ownership.Acquire].
-//
-//nolint:ireturn // It returns the folder's file lock or the stand-in without one.
-func (f Folder) Acquire(ctx context.Context) (ownership.Lock, string, error) {
+func (f Folder) Acquire(ctx context.Context) (ownership.Acquired, string, error) {
+	var none ownership.Acquired
+
 	if f.State == "" {
 		// With no folder, only the PostgreSQL lock can prove ownership.
-		return ownership.Unavailable{}, "", nil
+		return ownership.Acquired{Lock: ownership.Unavailable{}}, "", nil
 	}
 
 	if !filepath.IsAbs(f.State) {
-		return nil, "", fmt.Errorf("AFAKT_STORAGE_ASSETS: %w", os.ErrInvalid)
+		return none, "", fmt.Errorf("AFAKT_STORAGE_ASSETS: %w", os.ErrInvalid)
 	}
 
 	err := privatefolder.Prepare(ctx, f.Log, f.State, "database")
 	if err != nil {
-		return nil, "", fmt.Errorf("prepare the server's database folder: %w", err)
+		return none, "", fmt.Errorf("prepare the server's database folder: %w", err)
 	}
 
 	lock, err := lockServer(filepath.Join(f.State, databaseFile))
 	if errors.Is(err, ownership.ErrServerRunning) {
-		return nil, "", fmt.Errorf("%w: %w", err, errSharedFolder)
+		return none, "", fmt.Errorf("%w: %w", err, errSharedFolder)
 	}
 
 	if err != nil {
-		return nil, "", err
+		return none, "", err
 	}
 
-	return lock, lock.path, nil
+	return ownership.Acquired{Lock: lock}, lock.path, nil
 }
 
 // lockServer takes the system's lock on a file beside the database at path, which
