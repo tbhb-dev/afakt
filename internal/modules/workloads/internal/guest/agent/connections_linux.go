@@ -49,8 +49,10 @@ type connection struct {
 }
 
 func newConnections() *connections {
-	//nolint:exhaustruct_v5 // Nothing has happened yet.
-	return &connections{open: map[string]*connection{}, reported: make(chan struct{}, 1)}
+	made := new(connections)
+	made.open, made.reported = map[string]*connection{}, make(chan struct{}, 1)
+
+	return made
 }
 
 // NextConnection waits for a connection that no caller has had yet.
@@ -116,16 +118,12 @@ func (c *connections) add(name string, port uint16) *connection {
 
 	c.last++
 
-	//nolint:exhaustruct_v5 // The flags start unset.
-	made := &connection{
-		all:    c,
-		opened: make(chan struct{}),
-		done:   make(chan struct{}),
-		what: workloads.GuestConnection{
-			ID:   "c" + strconv.FormatUint(c.last, 10),
-			Name: name,
-			Port: port,
-		},
+	made := new(connection)
+	made.all, made.opened, made.done = c, make(chan struct{}), make(chan struct{})
+	made.what = workloads.GuestConnection{
+		ID:   "c" + strconv.FormatUint(c.last, 10),
+		Name: name,
+		Port: port,
 	}
 	made.fromProgram, made.toHost = io.Pipe()
 	made.fromHost, made.toProgram = io.Pipe()
