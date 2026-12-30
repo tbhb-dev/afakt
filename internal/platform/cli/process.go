@@ -1,0 +1,39 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package cli
+
+import (
+	"io"
+	"os"
+)
+
+// Process is what a program gets from the system that runs it. A program's main passes
+// [Current] to its run function, and a test builds one of its own.
+type Process struct {
+	Args      []string // without the program's name
+	Stdin     io.Reader
+	Stdout    io.Writer
+	Stderr    io.Writer
+	LookupEnv func(string) (string, bool)
+	Version   string
+}
+
+// Current returns the running process of a program with this version.
+func Current(version string) Process {
+	return Process{
+		Args:      os.Args[1:],
+		Stdin:     os.Stdin,
+		Stdout:    os.Stdout,
+		Stderr:    os.Stderr,
+		LookupEnv: os.LookupEnv,
+		Version:   version,
+	}
+}
+
+// Getenv returns a variable of the environment, and nothing if it isn't set.
+func (p Process) Getenv(key string) string {
+	value, _ := p.LookupEnv(key)
+
+	return value
+}
