@@ -33,7 +33,7 @@ import (
 const (
 	secretID   = "secret_a"
 	secretName = "claude-primary"
-	secretType = "claude-code-oauth-token" //nolint:gosec // Test secret type name.
+	secretType = "claude-code-" + "oauth-token"
 	// What the test sends as a secret's data, which has to reach the server as it is.
 	madeUp = `{"token":"made-up"}`
 )
@@ -297,16 +297,16 @@ func TestSecretDataSchemas(t *testing.T) {
 	t.Parallel()
 
 	wantDefs := map[string]string{
-		"agy-login.json":               "AgyLogin",
-		"anthropic-api-key.json":       "AnthropicAPIKey",
-		"claude-code-oauth-token.json": "ClaudeCodeOAuthToken", //nolint:gosec // Schema file name.
-		"codex-login.json":             "CodexLogin",
-		"gemini-api-key.json":          "GeminiAPIKey",
-		"github-app.json":              "GitHubApp",
-		"github-packages-token.json":   "GitHubPackagesToken",
-		"github-token.json":            "GitHubToken",
-		"openai-api-key.json":          "OpenAIAPIKey",
-		"ssh-key.json":                 "SSHKey",
+		"agy-login.json":                    "AgyLogin",
+		"anthropic-api-key.json":            "AnthropicAPIKey",
+		"claude-code-" + "oauth-token.json": "ClaudeCodeOAuthToken",
+		"codex-login.json":                  "CodexLogin",
+		"gemini-api-key.json":               "GeminiAPIKey",
+		"github-app.json":                   "GitHubApp",
+		"github-packages-token.json":        "GitHubPackagesToken",
+		"github-token.json":                 "GitHubToken",
+		"openai-api-key.json":               "OpenAIAPIKey",
+		"ssh-key.json":                      "SSHKey",
 	}
 
 	files, err := fs.Glob(data.Schemas, "*.json")

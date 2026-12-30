@@ -17,7 +17,10 @@ exports_files(
 
 go_library(
     name = "models",
-    srcs = ["gen.go"],
+    srcs = [
+        "doc.go",
+        "gen.go",
+    ],
     importpath = "go.tbhb.dev/afakt/sdk/go/models",
     visibility = ["//visibility:public"],
     deps = [
