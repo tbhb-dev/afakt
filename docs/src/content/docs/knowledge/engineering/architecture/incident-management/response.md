@@ -82,7 +82,7 @@ Then an agent tries to cause the same effect. It installs the product in an empt
 
 A user reports in the tracker that the newest version of a library deletes files.
 
-1. The report becomes an open work item, and somebody with access accepts its text. An agent for `reproduce` follows the report with that version, and loses its files.
+1. Somebody with access accepts the report, and it becomes an open work item. An agent for `reproduce` follows the report with that version, and loses its files.
 2. afakt opens an incident for this release. Because nobody can bring the files back, the level is `now`. The operator gets a message, and another agent starts as the responder.
 3. After the responder has withdrawn the release, new installs get the version before it. More agents for `reproduce` try the older versions, and find none with the fault.
 4. Users learn from a notice which version is bad and what they have to do. The responder has seen which line deletes the files. afakt adds that to the report's work item, which is the `Defect` for the cause. Another agent approves it, and there's no need for a problem.

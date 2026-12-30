@@ -24,7 +24,7 @@ The model of [integrations](../integrations.md) lacks some parts that the workfl
 
 | Gap | Proposal |
 | --- | --- |
-| Where does afakt keep what it still has to read? | In a list to read, with the kind, the outside ID, the time, the reason, and the failures in a row |
+| Where does afakt keep what it still has to read? | In a list to read, one of [the service's own tables](../integration-service/intake.md#the-services-own-tables) |
 | How does afakt read a [comment before its issue](read/index.md#moves)? | The comment's entry has a link to the entry of the issue, and isn't due before that one is over |
 | [How far back](compare/requests.md#the-cursor) does a comparison look? | Each repository of an integration has a cursor |
 | When did afakt last look for [deleted comments](compare/requests.md#deleted-comments)? | Each repository has the time when its last whole list of comments began |
@@ -34,4 +34,4 @@ The model of [integrations](../integrations.md) lacks some parts that the workfl
 | How does afakt recognize [an outside account](read/storing.md#edits-that-need-a-right)? | By the number that the forge gave it, because somebody else can take over an old name |
 | What becomes of a change that the forge [doesn't take](write/index.md#moves)? | The entry is `Refused`, with the reason. A change to the record ends that, and so does a person who sends it again |
 | Do the branch rules [require afakt's check](compare/requests.md#rules-of-the-target-branches)? | The repository's record has the answer, with the time |
-| When did the forge [refuse the credentials](common-rules.md#who-calls-the-forge)? | The integration's record has the time |
+| When did the forge [refuse the credentials](common-rules.md#who-calls-the-forge)? | The forge connection or the installation has the time, which the port writes |

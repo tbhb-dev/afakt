@@ -410,6 +410,7 @@ js_test(
     data = [
         "src/records/once.ts",
         "src/records/schemas.ts",
+        ":node_modules/vite",
         "//api:schemas",
     ],
     entry_point = "schemas.test.ts",

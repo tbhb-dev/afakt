@@ -35,7 +35,7 @@ These pages have the rest:
 
 ## States
 
-![Write starts in Waiting. When a change is due and afakt isn't in safe mode, Comparing looks at both sides. An older version on the forge leads to Writing. After that, it's Waiting again, whether the forge took the change, refused it, or didn't answer, or safe mode began before the call. Comparing leads back to Waiting when there's nothing to write, or when it can't go out now. A refusal of the credentials leads from Comparing and Writing to LockedOut, and also from Waiting if another workflow got it. New credentials lead from LockedOut to Waiting.](./states.d2)
+![Write starts in Waiting. When a change is due and afakt isn't in safe mode, Comparing looks at both sides. An older version on the forge leads to Writing. After that, it's Waiting again, whether the forge took the change, refused it, or didn't answer, or safe mode began before the call. Comparing leads back to Waiting when there's nothing to write, or when it can't go out now. A refusal of the credentials leads from Comparing and Writing to LockedOut, and also from Waiting if another workflow got it. Once the port has removed the mark of the refusal, LockedOut leads to Waiting.](./states.d2)
 
 | State | What happens |
 | --- | --- |
@@ -62,8 +62,8 @@ The end isn't in the diagram, because the removal of the integration can follow 
 | `Writing` | Safe mode has begun before the call | `Waiting` | Leaves the entry on the list, and doesn't call the forge |
 | `Writing` | The forge has taken the change | `Waiting` | Stores the link and the version. The entry goes, unless afakt's record has changed again |
 | `Writing` | The forge refuses this change, for example because somebody has locked the issue | `Waiting` | Marks the entry as `Refused`, with the reason. If the forge has the last word, Read gets its version |
-| `Comparing` or `Writing` | The forge refuses the credentials | `LockedOut` | Writes the time to the integration |
-| `LockedOut` | The operator has set new credentials | `Waiting` | Goes on with the list |
+| `Comparing` or `Writing` | The forge refuses the credentials | `LockedOut` | Nothing more, because the port [has marked](../../integration-service/calls.md#errors) the connection or the installation |
+| `LockedOut` | The port has removed the mark, with or without new credentials, and the integration service has woken the workflow | `Waiting` | Goes on with the list |
 | Any | Somebody removed the integration | The end | Finishes the call that's under way |
 
 **After an outage, each entry begins with `Comparing` again.** That finds a change that did arrive, although its answer never came.

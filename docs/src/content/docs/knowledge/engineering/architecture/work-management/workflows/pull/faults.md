@@ -33,7 +33,7 @@ The [common rules](../common-rules.md#pauses-stops-and-cancellation) apply. The 
 | --- | --- | --- | --- | --- |
 | afakt's check still passes after an approval stopped counting | Code without an approval merges | `CompareMerge` after the merge | Tell the operator, [record what was missing](../../pulls.md#merges), and [have the merged head reviewed](index.md#moves) | 3 × 2 = 6, critical |
 | The forge doesn't answer during a stop or a pause | A pull merges that the operator wanted to hold | The open `LeaveQueue` or `ReportCheck` | Show the pull to the operator, and try until it works | 3 × 2 = 6, critical |
-| The branch rules don't require afakt's check | Every pull merges without a review | A comparison of the rules when a repository joins the project, and once a day | Leave automatic merging off in that repository, and ask the operator to correct the rules | 3 × 2 = 6, critical |
+| The branch rules don't require afakt's check | Every pull merges without a review | A comparison of the rules when a repository joins the project, once a day, and with each comparison for a target branch with an open pull | Leave automatic merging off in that repository, and ask the operator to correct the rules | 3 × 2 = 6, critical |
 | A check never reports | The pull waits | The check is still `Expected` after an hour | Have it repeated once, and then tell somebody | 1 × 3 = 3 |
 | The forge has switched automatic merging off | An approved pull doesn't merge, and the screen doesn't say why | Each `ReadPull` | Switch it on again | 1 × 3 = 3 |
 | A second fix works on the same head | One of them can't push | Temporal refuses the second ID | Wait for the first one | 1 × 2 = 2 |
