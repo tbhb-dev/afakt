@@ -150,7 +150,7 @@ Git's request begins with a list of the changes, and the files come after it. Th
 - then one change, with the entry's old commit, new commit, and branch. For a new branch, the old commit is all zeros,
 - or an empty list of four bytes, `0000`. Git sends that first when a push is large.
 
-It refuses everything else with `403`. That covers a second change, a tag, a deletion, options for the push, a signed push, a compressed body, and a list of more than 64 KiB. Then come the files, which it passes on without reading them or holding them in memory. The [limits](../0019-workload-trust-boundary/denial-of-service.md#limits-of-a-workload) of 1 GiB and an hour (proposed) only keep a push from holding a connection forever, and people can set both.
+It refuses everything else with `403`. That covers a second change, a tag, a deletion, options for the push, a signed push, a compressed body, and a list of more than 64 KiB. Then come the files, which it passes on without reading them or holding them in memory. The [limits](../0019-workload-trust-boundary/denial-of-service.md#limits-of-a-workload) of 2 GiB and an hour (proposed) only keep a push from holding a connection forever, and people can set both. GitHub itself [refuses a push of more than 2 GiB](https://docs.github.com/en/get-started/using-git/troubleshooting-the-2-gb-push-limit).
 
 **The forge checks the old commit too.** If the branch has moved meanwhile, it refuses the push. For the same reason, nobody can use the entry a second time, unless somebody sets the branch back.
 
@@ -161,6 +161,7 @@ A `github-app` requests a token with `contents: write` for this one repository. 
 - **The result of the hooks can be wrong.** They run code from the commit, so a hostile commit can make them pass. It can't push itself, because that workload doesn't have a credential. CI and a review guard the main branch, as they do today.
 - **afakt doesn't check the author, or the files.** The commit's ID fixes both, but the checks before the push see only what a workload shows them. A hostile one can show other files.
 - **The pushed files can have objects that the commit doesn't need.** No branch points to them.
+- **A token that may write contents can also move a branch without a push,** through GitHub's [REST API](https://docs.github.com/en/rest/git/refs#update-a-reference) or its [GraphQL API](https://docs.github.com/en/graphql/reference/git#mutation-updateref). The check of a push doesn't see such a request. For that reason, the push workload doesn't get an entry for the API beside `gitPush`.
 
 ## Logins with SSH
 

@@ -73,7 +73,12 @@ A clone and a fetch over HTTPS use `GET /OWNER/REPO.git/info/refs` and `POST /OW
 
 For `Bearer`, it compares the text after the scheme, and for GitHub's API it also takes the scheme `token`, which `gh` sends. For `Basic`, it compares the decoded password. Without a scheme, it compares the whole header.
 
-**Git needs `required: false`,** also for the clone of a `git` volume. By default, Git and some other programs send a password only after a `401`, and the `403` ends their work.
+**Git's own requests for reading get the credential without this check,** whatever the entry's kind, also in an `http` entry. Git sends a password only after a `401`, so with `required: true`, a `403` would end each clone, also that of a `git` volume. The proxy decides this for each request. These two addresses are exempt, and every other request gets the check:
+
+- `info/refs` with the query `service=git-upload-pack`,
+- `git-upload-pack`.
+
+Another program that sends a password only after a `401` needs `required: false`.
 
 ## Decrypted connections
 

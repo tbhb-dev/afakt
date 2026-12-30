@@ -142,6 +142,8 @@ credentials:
 
 **The rule of the entry still picks the credential.** The placeholder is only a check after the match. It has two uses: a program starts, and a wrong setup fails at once with `PlaceholderMissing`.
 
+**Both GitHub kinds can have a `placeholder`,** because their tokens are for GitHub's API too. For `githubAppInstallationToken`, the API comes later. Git's own requests for reading [get the credential without the check](requests.md#a-request-that-matches), so `required: true` doesn't end a clone.
+
 **A placeholder isn't a secret, and doesn't protect against a hostile guest.** Every program in the guest can read it and send it.
 
 The server refuses a spec with one of these:
@@ -149,20 +151,11 @@ The server refuses a spec with one of these:
 - both `generate` and `value`, or neither,
 - a name in `envNames` that the spec sets itself, that two entries have, or that afakt needs for something else, such as `SSL_CERT_FILE`,
 - `generate` with a secret type whose provider can't make one,
-- a placeholder in a `gitSigning` entry, which adds nothing to a request.
+- a placeholder in a `gitSigning` entry, which adds nothing to a request, or in a `gitPush` entry, which only covers a push over Git.
 
 ### Generated placeholders
 
-The secret's provider makes the text, through one more optional interface beside `Generator` and `Refresher`. **This adds to the [provider interface](../0010-secret-types/types.md#the-provider-interface) of RFC-0010:**
-
-```go
-// Placeholderer makes a text that looks like a secret of the type and isn't one.
-type Placeholderer interface {
-	Placeholder() string
-}
-```
-
-`github-token` gets it first. `http-basic` and `http-token` have no vendor, so their entries need `value`. The server makes a new text for each instance, and sends it to the supervisor with the values (proposed).
+The secret's provider makes the text, through the optional interface `Placeholderer` in the [provider interface](../0010-secret-types/types.md#the-provider-interface) of RFC-0010. `github-token` and `github-app` get it first. `http-basic` and `http-token` have no vendor, so their entries need `value`. The server makes a new text for each instance, and sends it to the supervisor with the values (proposed).
 
 ## Limits of each part
 

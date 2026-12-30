@@ -116,7 +116,7 @@ A restart of the server takes less than 5 minutes. A clone goes on through it.
 
 1. Git first asks for the list of branches, with `service=git-receive-pack`. The proxy adds the credential and connects to the forge itself.
 2. The push then starts with its list of changes. The proxy reads that list and compares both commits and the branch with the entry, [because nothing else can](../0009-credential-brokering/signing.md#the-reason-for-checking-a-push).
-3. Only if it's this one change does the proxy connect, and send the list and the files on. It doesn't read the files. They have [a limit](denial-of-service.md#limits-of-a-workload) of 1 GiB and one hour.
+3. Only if it's this one change does the proxy connect, and send the list and the files on. It doesn't read the files. They have [a limit](denial-of-service.md#limits-of-a-workload) of 2 GiB and one hour.
 4. Anything else gets `403`, and the forge doesn't hear of it.
 
 **The conditions, the limits, and the workflow with three workloads stay as RFC-0009 has them.** Only the place changes, from the server to the proxy.
