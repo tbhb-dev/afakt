@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/adapter/outbound/store/dialect"
 	"go.tbhb.dev/afakt/internal/domain/worker"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
@@ -37,8 +38,8 @@ type claimKeys struct {
 func (s Store) Claim(ctx context.Context, claim worker.Claim) (worker.ClaimAnswer, error) {
 	var answer worker.ClaimAnswer
 
-	start, startErr := s.databaseID("workload_start", claim.StartID)
-	holder, holderErr := s.databaseID("worker", claim.WorkerID)
+	start, startErr := s.database.ID("workload_start", claim.StartID)
+	holder, holderErr := s.database.ID("worker", claim.WorkerID)
 
 	err := errors.Join(startErr, holderErr)
 	if err != nil {
@@ -163,7 +164,7 @@ func (s Store) newClaim(
 	}
 
 	// The disks are on this worker from here on.
-	err := writeOne(transaction.QueryRowContext(ctx, `UPDATE workloads SET
+	err := dialect.WriteOne(transaction.QueryRowContext(ctx, `UPDATE workloads SET
 		first_claimed_at=coalesce(first_claimed_at, $2), worker_id=$3,
 		state=CASE WHEN state IN ('waiting','exited') THEN 'provisioning' ELSE state END,
 		revision=revision+1 WHERE id=$1 AND termination_requested_at IS NULL

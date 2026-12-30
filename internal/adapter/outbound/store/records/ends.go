@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/adapter/outbound/store/dialect"
 	"go.tbhb.dev/afakt/internal/domain/worker"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
@@ -29,8 +30,8 @@ func (s Store) claimant(
 	ctx context.Context, claim worker.Claim,
 	work func(transaction *sql.Tx, start claimedStart) error,
 ) error {
-	startKey, startErr := s.databaseID("workload_start", claim.StartID)
-	workerKey, workerErr := s.databaseID("worker", claim.WorkerID)
+	startKey, startErr := s.database.ID("workload_start", claim.StartID)
+	workerKey, workerErr := s.database.ID("worker", claim.WorkerID)
 
 	err := errors.Join(startErr, workerErr)
 	if err != nil {
@@ -260,7 +261,7 @@ func (s Store) writeResult(
 	_, err := transaction.ExecContext(ctx, `UPDATE workload_starts SET outcome=$2, reason=$3,
 		exit_code=$4, started_at=coalesce(started_at, $5), finished_at=coalesce(finished_at, $6),
 		revision=revision+1 WHERE id=$1`,
-		start, outcome, optional(result.Reason), exitCode,
+		start, outcome, dialect.Optional(result.Reason), exitCode,
 		s.timeValue(result.StartedAt), s.timeValue(result.FinishedAt))
 	if err != nil {
 		return fmt.Errorf("record the outcome: %w", err)

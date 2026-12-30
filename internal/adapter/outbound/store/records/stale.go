@@ -42,8 +42,11 @@ func (s Store) WithdrawStale(ctx context.Context, now, watching, answering time.
 }
 
 func (s Store) reservedStarts(ctx context.Context) ([]reservedStart, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, worker_id, workload_id FROM workload_starts
-		WHERE state='reserved' ORDER BY workload_id`)
+	rows, err := s.database.DB.QueryContext(
+		ctx,
+		`SELECT id, worker_id, workload_id FROM workload_starts
+		WHERE state='reserved' ORDER BY workload_id`,
+	)
 	if err != nil {
 		return nil, fmt.Errorf("list the reservations: %w", err)
 	}

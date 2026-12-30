@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/adapter/outbound/store/dialect"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
@@ -70,7 +71,7 @@ func (s Store) CommitOutput(
 	var answer workload.OutputAnswer
 
 	keys, keyErr := s.partKeys(part)
-	content, contentErr := s.databaseID("workload_content", contentID)
+	content, contentErr := s.database.ID("workload_content", contentID)
 
 	err := errors.Join(keyErr, contentErr)
 	if err != nil {
@@ -92,8 +93,10 @@ func (s Store) CommitOutput(
 		const complete = `UPDATE workload_content SET state='available', object_nuid=$1,
 			available_at=$2 WHERE id=$3 AND state='writing' AND write_until>$2 RETURNING id`
 
-		err = writeOne(transaction.QueryRowContext(ctx, complete, nuid, s.timeValue(now), content),
-			workload.ErrContentNotAvailable)
+		err = dialect.WriteOne(
+			transaction.QueryRowContext(ctx, complete, nuid, s.timeValue(now), content),
+			workload.ErrContentNotAvailable,
+		)
 		if err != nil {
 			return err
 		}
@@ -156,8 +159,8 @@ func (s Store) discard(
 type partKeys struct{ start, worker string }
 
 func (s Store) partKeys(part workload.OutputPart) (partKeys, error) {
-	start, startErr := s.databaseID("workload_start", part.StartID)
-	worker, workerErr := s.databaseID("worker", part.WorkerID)
+	start, startErr := s.database.ID("workload_start", part.StartID)
+	worker, workerErr := s.database.ID("worker", part.WorkerID)
 
 	return partKeys{start, worker}, errors.Join(startErr, workerErr)
 }

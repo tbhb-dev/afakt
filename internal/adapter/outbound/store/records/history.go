@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/adapter/outbound/store/dialect"
 	"go.tbhb.dev/afakt/internal/domain/history"
 	"go.tbhb.dev/afakt/internal/domain/typeid"
 	"go.tbhb.dev/afakt/internal/support/idbytes"
@@ -60,10 +61,10 @@ func (s Store) insertRevision(
 ) error {
 	const prefix = "record_revision"
 
-	key, keyErr := s.databaseID(prefix, typeid.New(prefix, time.Now(), idbytes.New()))
-	project, projectErr := s.optionalID(history.Project.IDPrefix(), change.ProjectID)
-	record, recordErr := s.databaseID(change.Kind.IDPrefix(), change.RecordID)
-	actor, actorErr := s.optionalID(string(change.Actor.Kind), change.Actor.ID)
+	key, keyErr := s.database.ID(prefix, typeid.New(prefix, time.Now(), idbytes.New()))
+	project, projectErr := s.database.OptionalID(history.Project.IDPrefix(), change.ProjectID)
+	record, recordErr := s.database.ID(change.Kind.IDPrefix(), change.RecordID)
+	actor, actorErr := s.database.OptionalID(string(change.Actor.Kind), change.Actor.ID)
 
 	values := map[string]string{}
 	for _, field := range change.Fields {
@@ -83,8 +84,8 @@ func (s Store) insertRevision(
 		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`
 
 	_, err = transaction.ExecContext(ctx, query, key, project, change.Kind, record, change.Revision,
-		change.Actor.Kind, actor, s.timeValue(change.HappenedAt), optional(change.Reason),
-		string(fields), optional(change.SourceURL))
+		change.Actor.Kind, actor, s.timeValue(change.HappenedAt), dialect.Optional(change.Reason),
+		string(fields), dialect.Optional(change.SourceURL))
 	if err != nil {
 		return fmt.Errorf("write revision: %w", err)
 	}
