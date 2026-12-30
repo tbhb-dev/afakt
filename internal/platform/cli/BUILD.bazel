@@ -30,7 +30,9 @@ go_test(
     srcs = [
         "cmdutil_test.go",
         "process_test.go",
+        "read_test.go",
         "terminal_test.go",
+        "usage_test.go",
         "version_test.go",
     ],
     visibility = ["//:__pkg__"],
