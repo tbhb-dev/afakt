@@ -50,7 +50,7 @@ Workers run directly on their hosts, not in containers, because they start light
 | Disk hot-attach | USB mass storage | Proposed: virtio block, added over the API socket | Small Computer System Interface (SCSI) |
 | Guest socket | vsock | Proposed: vsock, through a Unix socket | hvsock |
 | Copy-on-write clone | `clonefile` | `FICLONE`, falling back to `copy_file_range` | ReFS block clone |
-| Secret store | Keychain | Secret Service. A file store for daemons is open. | Credential Manager |
+| Secret store | Keychain | Secret Service (proposed). A daemon encrypts in the database, with a key file. | Credential Manager |
 | Service manager | launchd | systemd | Windows service manager |
 
 A worker keeps verified Open Container Initiative (OCI) artifacts in its own cache and doesn't run a registry. It joins with a single-use, short-lived grant, then keeps an enrollment key and renews its certificate over the worker link.
