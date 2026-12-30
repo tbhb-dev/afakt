@@ -36,6 +36,8 @@ CREATE TABLE workload_starts (
     is_output_missing INTEGER NOT NULL DEFAULT 0 CONSTRAINT workload_starts_is_output_missing_check CHECK (is_output_missing IN (0, 1)),
     had_creation_marker INTEGER
         CONSTRAINT workload_starts_had_creation_marker_check CHECK (had_creation_marker IN (0, 1)),
+    reserve_control_no INTEGER
+        CONSTRAINT workload_starts_reserve_control_no_check CHECK (reserve_control_no >= 1),
     claim_control_no INTEGER
         CONSTRAINT workload_starts_claim_control_no_check CHECK (claim_control_no >= 1),
     stop_control_no INTEGER
@@ -78,3 +80,5 @@ CREATE TABLE workload_starts (
 CREATE INDEX workload_starts_workload_id_idx ON workload_starts (workload_id);
 CREATE INDEX workload_starts_worker_id_idx ON workload_starts (worker_id);
 CREATE UNIQUE INDEX workload_starts_workload_id_key ON workload_starts (workload_id) WHERE ended_at IS NULL;
+CREATE UNIQUE INDEX workload_starts_worker_reserved_key ON workload_starts (worker_id)
+    WHERE state = 'reserved';

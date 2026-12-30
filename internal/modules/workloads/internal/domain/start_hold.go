@@ -15,7 +15,7 @@ const (
 	// ResultMessage is an outcome or a confirmed end.
 	ResultMessage
 	OutputMessage
-	InputMessage
+	CredentialsMessage
 	PreparationMessage
 )
 
@@ -44,7 +44,8 @@ const (
 //   - A refusal, a result and a claim get their answer again after the start has
 //     moved on, also from a removed worker. So does a part of the output that's
 //     stored, but not from a removed worker.
-//   - A stop ends what a claim, the input and the preparation get.
+//   - Credentials require the same worker run that committed the claim.
+//   - A stop ends what a claim, credentials and the preparation get.
 func Hold(
 	message Message, start StartRecord, worker WorkerRow, claim workloads.Claim,
 ) Standing {
@@ -65,8 +66,8 @@ func Hold(
 		return holdForResult(start, worker.Removed)
 	case OutputMessage:
 		return holdForOutput(start, worker.Removed)
-	case InputMessage, PreparationMessage:
-		return holdForWork(message, start, worker.Removed)
+	case CredentialsMessage, PreparationMessage:
+		return holdForWork(message, start, worker.Removed, claim.Run)
 	case ClaimMessage: // Answered above.
 	}
 
@@ -91,13 +92,14 @@ func holdForOutput(start StartRecord, removed bool) Standing {
 	return standing(sent && start.State == workloads.StartClaimed, sent)
 }
 
-// holdForWork is for what a worker reads to run a start: its input, once it has
-// claimed it, and its preparation, also before. A stop ends both.
-func holdForWork(message Message, start StartRecord, removed bool) Standing {
+// holdForWork authorizes preparation before or after a claim, and
+// credentials only after a claim. A stop ends both.
+func holdForWork(message Message, start StartRecord, removed bool, run int64) Standing {
+	authorizedRun := message == PreparationMessage || start.ClaimRun == run
 	open := start.State == workloads.StartClaimed ||
 		message == PreparationMessage && start.State == workloads.StartReserved
 
-	return standing(open && start.StopRequestedAt.IsZero() && !removed, false)
+	return standing(authorizedRun && open && start.StopRequestedAt.IsZero() && !removed, false)
 }
 
 // standing holds a start that the message can act on, and otherwise repeats the

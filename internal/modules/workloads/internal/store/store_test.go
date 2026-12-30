@@ -17,10 +17,22 @@ import (
 func TestSQLite(t *testing.T) {
 	t.Parallel()
 
+	storetest.Contract(t, sqliteDatabase(t))
+}
+
+func TestSchedulingSQLite(t *testing.T) {
+	t.Parallel()
+
+	storetest.Scheduling(t, sqliteDatabase(t))
+}
+
+func sqliteDatabase(t *testing.T) storetest.Database {
+	t.Helper()
+
 	// Nothing here has to survive a failure of the machine.
 	path := sqlitetest.Path(t) + "?_pragma=busy_timeout(5000)&_synchronous=off"
 
-	storetest.Contract(t, storetest.Database{
+	return storetest.Database{
 		Driver: "sqlite", Path: path,
 		Open: func(t *testing.T) *storetest.Server {
 			t.Helper()
@@ -34,15 +46,27 @@ func TestSQLite(t *testing.T) {
 
 			return storetest.NewServer(opened)
 		},
-	})
+	}
 }
 
 func TestPostgres(t *testing.T) {
 	t.Parallel()
 
+	storetest.Contract(t, postgresDatabase(t))
+}
+
+func TestSchedulingPostgres(t *testing.T) {
+	t.Parallel()
+
+	storetest.Scheduling(t, postgresDatabase(t))
+}
+
+func postgresDatabase(t *testing.T) storetest.Database {
+	t.Helper()
+
 	path := pgtest.Address(t) + " synchronous_commit=off"
 
-	storetest.Contract(t, storetest.Database{
+	return storetest.Database{
 		Driver: "pgx", Path: path,
 		Open: func(t *testing.T) *storetest.Server {
 			t.Helper()
@@ -56,5 +80,5 @@ func TestPostgres(t *testing.T) {
 
 			return storetest.NewServer(opened)
 		},
-	})
+	}
 }

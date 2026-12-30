@@ -9,6 +9,7 @@ import (
 	"maps"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -534,10 +535,34 @@ func TestStartLifecycle(t *testing.T) {
 		store := oneStart()
 		life := &lifecycle{
 			store: store, claims: claims(store),
-			reports: app.NewReportService(app.Deps{Store: store}),
+			reports: app.NewReportService(app.Deps{Store: store}, "test"),
 			ended:   nil, outcome: "", sequence: 1,
 		}
 
 		run.Repeat(life.steps(context.Background()))
 	})
+}
+
+// A malformed stored payload cannot commit a claim whose receipt cannot be sent.
+func TestClaimRejectsUnreadableReceipt(t *testing.T) {
+	t.Parallel()
+
+	for _, payload := range []struct {
+		command string
+		spec    workloads.StoredSpec
+	}{
+		{`"private-command"`, "{}"},
+		{"[]", `{"llmProfile":["private-profile"]}`},
+	} {
+		store := oneStart()
+		start, record := store.starts["s"], store.workloads["a"]
+		start.Command, record.Spec = payload.command, payload.spec
+		store.starts["s"], store.workloads["a"] = start, record
+
+		_, err := claims(store).Claim(t.Context(), holder())
+		if err == nil || strings.Contains(err.Error(), "private-") ||
+			store.start("s").State != workloads.StartReserved || store.rows["w"].Control != 0 {
+			t.Fatalf("a bad receipt changed the reservation or exposed its contents: %v", err)
+		}
+	}
 }

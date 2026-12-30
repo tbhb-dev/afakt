@@ -30,7 +30,7 @@ type Server struct {
 func NewServer(opened *database.DB) *Server {
 	records := store.New(opened.For("workloads"), opened)
 	deps := depending(records)
-	reports := app.NewReportService(deps)
+	reports := app.NewReportService(deps, "test")
 
 	return &Server{
 		Store: records, claims: app.NewClaims(deps), reports: reports,
@@ -140,7 +140,7 @@ func (s *Server) StopStart(
 	var records noticed
 
 	records.Store = s.Store
-	service := app.NewReportService(depending(&records))
+	service := app.NewReportService(depending(&records), "test")
 	err := service.StopStart(ctx, projectID, workloadID, startID, grace)
 
 	return records.notice, errors.Join(err)
@@ -155,49 +155,9 @@ func (s *Server) RemoveWorker(
 	return removal.Lost, errors.Join(err)
 }
 
-// queue is a work queue that answers or not, and that no worker has polled.
-type queue struct{ down bool }
-
-func (q *queue) Healthy(context.Context) bool { return !q.down }
-
-func (*queue) LastPoll(context.Context, string, string) (time.Time, error) {
-	return time.Time{}, nil
-}
-
-// WithdrawStale looks at the reservations at now, for a server that has watched
-// since watching, and whose work queue has answered since answering, or doesn't
-// answer if that's zero.
-func (s *Server) WithdrawStale(
-	ctx context.Context, now, watching, answering time.Time,
-) error {
-	work := &queue{down: answering.IsZero()}
-	since := watching
-	// A watcher counts both from one time, unless its queue was away.
-	if since.IsZero() {
-		since = time.Unix(0, 0)
-	}
-
-	deps := depending(s.Store)
-	deps.Queue = work
-	watcher := app.NewWatcher(deps, since)
-
-	if answering.After(since) {
-		work.down = true
-
-		err := watcher.Look(ctx, answering)
-		if err != nil {
-			return errors.Join(err)
-		}
-
-		work.down = false
-		// The first look that the queue answers again is the one that counts from.
-		if !answering.Equal(now) {
-			err = watcher.Look(ctx, answering)
-			if err != nil {
-				return errors.Join(err)
-			}
-		}
-	}
+// WithdrawStale looks at reservations at now for a server that has watched since watching.
+func (s *Server) WithdrawStale(ctx context.Context, now, watching time.Time) error {
+	watcher := app.NewWatcher(depending(s.Store), watching)
 
 	return errors.Join(watcher.Look(ctx, now))
 }

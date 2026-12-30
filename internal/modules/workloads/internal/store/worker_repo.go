@@ -20,7 +20,7 @@ const (
 	workerColumns = `id,name,revision,is_unschedulable,user_labels,os,architecture,
 	hypervisor,version,capacity_cpus,capacity_memory_bytes,capacity_workloads,allocatable_cpus,
 	allocatable_memory_bytes,allocatable_workloads,overhead_memory_bytes,worker_not_ready_reason,
-	reported_at,not_polling_since`
+	reported_at`
 	workerQuery = "SELECT " + workerColumns + " FROM workers WHERE removed_at IS NULL"
 )
 
@@ -82,10 +82,10 @@ func (s *Store) oneWorker(
 
 // workerScan reads workerColumns.
 type workerScan struct {
-	record           workloads.WorkerRecord
-	key              string
-	labels           []byte
-	reported, silent database.Time
+	record   workloads.WorkerRecord
+	key      string
+	labels   []byte
+	reported database.Time
 }
 
 func (r *workerScan) targets() []any {
@@ -96,13 +96,13 @@ func (r *workerScan) targets() []any {
 		&r.key, &record.Name, &record.Revision, &record.Unschedulable, &r.labels,
 		&record.OS, &record.Architecture, &record.Hypervisor, &record.Version,
 		&all.CPUs, &all.MemoryBytes, &all.Workloads, &free.CPUs, &free.MemoryBytes, &free.Workloads,
-		&record.OverheadMemoryBytes, &record.NotReadyReason, &r.reported, &r.silent,
+		&record.OverheadMemoryBytes, &record.NotReadyReason, &r.reported,
 	}
 }
 
 func (s *Store) workerRecord(row *workerScan) (workloads.WorkerRecord, error) {
 	record := row.record
-	record.ReportedAt, record.NotPollingSince = row.reported.Time, row.silent.Time
+	record.ReportedAt = row.reported.Time
 
 	var err error
 

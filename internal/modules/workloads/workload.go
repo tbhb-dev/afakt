@@ -27,8 +27,8 @@ type WorkloadRecord struct {
 	Revision               uint64
 }
 
-// StoredSpec is the complete JSON document for one job. Its command can hold
-// private data. Only the API decodes it, against the WorkloadSpec schema.
+// StoredSpec is the complete JSON document for one job. It includes private
+// commands and credential references.
 type StoredSpec string
 
 // State describes the whole workload, including the time between starts.
@@ -58,8 +58,8 @@ const (
 	InternalRequests RequestNamespace = "internal"
 )
 
-// Start records one use of a workload. Command is private JSON until the API
-// checks it. A zero deadline, number or time means it hasn't been set.
+// Start records one use of a workload. Its command is private JSON. A zero
+// deadline, number or time means it has not been set.
 type Start struct {
 	ID, WorkloadID, ProjectID string
 	RequestNamespace          RequestNamespace

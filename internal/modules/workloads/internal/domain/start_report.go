@@ -76,7 +76,11 @@ func AnswerOffers(open []StartRecord) []workloads.Offer {
 		if start.State == workloads.StartReserved && start.StopRequestedAt.IsZero() {
 			offers = append(
 				offers,
-				workloads.Offer{StartID: start.ID, Reservation: start.Reservation},
+				workloads.Offer{
+					StartID:     start.ID,
+					Reservation: start.Reservation,
+					Number:      start.ReservationControl,
+				},
 			)
 		}
 	}

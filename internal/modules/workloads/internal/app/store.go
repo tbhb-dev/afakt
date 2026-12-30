@@ -29,6 +29,7 @@ type Store interface {
 	StopStore
 	ReportStore
 	ReservationStore
+	SchedulingStore
 	WorkerStore
 	ContentRecords
 	RecordStore
@@ -52,7 +53,7 @@ type StartRows interface {
 	SaveStart(ctx context.Context, start domain.StartRecord) error
 }
 
-// ControlNumbers hands out a worker's control numbers, which claims and stops share.
+// ControlNumbers hands out a worker's control numbers that reservations, claims and stops share.
 type ControlNumbers interface {
 	// NextControl returns the next number of a locked worker.
 	NextControl(ctx context.Context, workerID string) (int64, error)
@@ -72,6 +73,15 @@ type ClaimStore interface {
 	// and what the start needs. It fails with [workloads.ErrWorkloadNotFound]
 	// for a start that doesn't exist. A worker without a row reads as removed.
 	ReadPreparation(ctx context.Context, claim workloads.Claim) (PreparationRow, error)
+	// ReadCredentials takes one snapshot of the start, its spec and the sender.
+	ReadCredentials(ctx context.Context, claim workloads.Claim) (CredentialRow, error)
+}
+
+// CredentialRow is the snapshot against which a start's credentials are read.
+type CredentialRow struct {
+	Start  domain.StartRecord
+	Worker domain.WorkerRow
+	Spec   workloads.StoredSpec
 }
 
 // PreparationRow is what a preparation reads.
@@ -124,12 +134,25 @@ type ReservationStore interface {
 	// ReservedStarts returns every reserved start, without a lock, in the order of
 	// their workloads' IDs.
 	ReservedStarts(ctx context.Context) ([]domain.StartRecord, error)
-	// MarkNotPolling marks a locked worker as taking no work since a time.
-	MarkNotPolling(ctx context.Context, workerID string, since time.Time) error
-	// NotPolling returns the workers that are marked as taking no work.
-	NotPolling(ctx context.Context) ([]workloads.Unpolled, error)
-	// ClearNotPolling removes a worker's mark, if it's still the one from since.
-	ClearNotPolling(ctx context.Context, workerID string, since time.Time) error
+}
+
+// SchedulingStore is what workload creation and reservation read and write.
+type SchedulingStore interface {
+	StartRows
+	ControlNumbers
+
+	CreateWorkload(ctx context.Context, workload workloads.WorkloadRecord, start workloads.Start,
+		imageDigest string) (workloads.CreatedWorkload, error)
+	ListWorkers(ctx context.Context) ([]workloads.WorkerRecord, error)
+	ReadWorker(ctx context.Context, ref string) (workloads.WorkerRecord, error)
+	OpenStarts(ctx context.Context, workerID string) ([]domain.StartRecord, error)
+	SaveWorkload(ctx context.Context, record workloads.WorkloadRecord) error
+	// OldestWaitingStart returns two empty IDs when the worker has no candidate.
+	OldestWaitingStart(
+		ctx context.Context,
+		workerID string,
+		now time.Time,
+	) (startID, workloadID string, err error)
 }
 
 // WorkerStore holds the workers that nobody has removed.
@@ -181,10 +204,6 @@ type ContentRecords interface {
 
 	// DeploymentID tells the database from every other one.
 	DeploymentID(ctx context.Context) (string, error)
-	// ReadInput reads at one moment a start, the row of the request's worker and
-	// the start's input. It fails with [workloads.ErrWorkloadNotFound] for a
-	// start that doesn't exist. A worker without a row reads as removed.
-	ReadInput(ctx context.Context, request workloads.InputRequest) (InputRow, error)
 	BeginContent(ctx context.Context, content workloads.Content) error
 	// CompleteContent makes written content available. A writer that's too late,
 	// or whose content the sweep has marked, gets
@@ -193,14 +212,6 @@ type ContentRecords interface {
 	// DiscardContent marks content whose write failed, for the next sweep to
 	// delete. It leaves content that did become available alone.
 	DiscardContent(ctx context.Context, id string, now time.Time) error
-}
-
-// InputRow is what a request for an input reads.
-type InputRow struct {
-	Start  domain.StartRecord
-	Worker domain.WorkerRow
-	// Input is nil for a start without one.
-	Input *workloads.StoredPart
 }
 
 // SweptRecords is what a sweep asks of the database.

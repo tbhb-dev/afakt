@@ -23,15 +23,7 @@ const (
 const (
 	NoReports       = "NoReports"
 	VersionMismatch = "VersionMismatch"
-	// NotPolling is a worker that reports, but takes no work from its queue.
-	NotPolling = "NotPolling"
 )
-
-// Unpolled is a worker that's marked as NotPolling since a time.
-type Unpolled struct {
-	ID    string
-	Since time.Time
-}
 
 // Condition says whether a worker is ready, and why it isn't. A ready one has no reason.
 type Condition struct{ Status, Reason string }
@@ -45,9 +37,6 @@ type WorkerRecord struct {
 	Unschedulable bool
 	UserLabels    map[string]string // The ones that people set.
 	ReportedAt    time.Time
-	// NotPollingSince is when the server last found the worker not to take work.
-	// It's zero once the worker has polled its queue after that.
-	NotPollingSince time.Time
 }
 
 // Labels joins the labels that people set with the ones that describe the computer.
@@ -66,16 +55,13 @@ func VersionMatches(worker, server string) bool { return worker == server }
 
 // ConditionAt returns whether a worker is ready at now, on a server with this version.
 // After more than [Silence] without a report, nobody knows. A worker of another version
-// isn't ready, and neither is one that takes no work. Otherwise, its own reason
-// counts.
+// is not ready. Otherwise, its own reason counts.
 func (r WorkerRecord) ConditionAt(now time.Time, serverVersion string) Condition {
 	switch {
 	case now.Sub(r.ReportedAt) > Silence:
 		return Condition{ReadyUnknown, NoReports}
 	case !VersionMatches(r.Version, serverVersion):
 		return Condition{ReadyFalse, VersionMismatch}
-	case !r.NotPollingSince.IsZero():
-		return Condition{ReadyFalse, NotPolling}
 	case r.NotReadyReason != "":
 		return Condition{ReadyFalse, r.NotReadyReason}
 	default:

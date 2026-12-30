@@ -19,7 +19,7 @@ const startStatusColumns = `s.worker_id, s.reservation_no, s.reserved_at, s.clai
 	s.refusal_worker_name,
 	(SELECT reported_at FROM workers WHERE workers.id=s.worker_id),
 	s.claim_run, s.claim_control_no, s.deadline_at, s.stop_control_no, s.termination_grace,
-	s.had_creation_marker, s.listed_no, s.progress, s.progressed_at`
+	s.had_creation_marker, s.listed_no, s.progress, s.progressed_at, s.reserve_control_no`
 
 // startStatus reads the columns that can be NULL until something happens to a start.
 type startStatus struct {
@@ -35,6 +35,7 @@ type startStatus struct {
 	deadline, progressed                database.Time
 	grace, listed, progress             sql.NullInt64
 	marker                              sql.NullBool
+	reserveControl                      sql.NullInt64
 }
 
 func (s *startStatus) targets() []any {
@@ -43,13 +44,13 @@ func (s *startStatus) targets() []any {
 		&s.finished, &s.ended, &s.stopRequested, &s.stopReason, &s.outcome, &s.reason, &s.exitCode,
 		&s.refusals, &s.retryAfter, &s.refusal, &s.message, &s.refusedBy, &s.reported,
 		&s.claimRun, &s.claimControl, &s.deadline, &s.stopControl, &s.grace,
-		&s.marker, &s.listed, &s.progress, &s.progressed,
+		&s.marker, &s.listed, &s.progress, &s.progressed, &s.reserveControl,
 	}
 }
 
 // apply puts the values into the domain's record, apart from the worker's ID.
 func (s *startStatus) apply(start *domain.StartRecord) {
-	start.Reservation = s.reservation.Int64
+	start.Reservation, start.ReservationControl = s.reservation.Int64, s.reserveControl.Int64
 	start.ReservedAt, start.ClaimedAt = s.reserved.Time, s.claimed.Time
 	start.StartedAt, start.FinishedAt, start.EndedAt = s.started.Time, s.finished.Time, s.ended.Time
 	start.StopRequestedAt, start.StopReason = s.stopRequested.Time, s.stopReason.String

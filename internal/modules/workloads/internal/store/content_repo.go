@@ -20,9 +20,7 @@ import (
 const contentPage = 100
 
 // unreferenced holds for content that no row refers to.
-const unreferenced = `NOT EXISTS (SELECT 1 FROM workload_starts
-	WHERE workload_starts.input_content_id=workload_content.id)
-	AND NOT EXISTS (SELECT 1 FROM workload_output_parts
+const unreferenced = `NOT EXISTS (SELECT 1 FROM workload_output_parts
 	WHERE workload_output_parts.content_id=workload_content.id)`
 
 // expired holds for content to delete. $1 is now, and $2 the latest time at which
@@ -42,22 +40,14 @@ func (s *Store) DeploymentID(ctx context.Context) (string, error) {
 
 // BeginContent records content that's about to be written.
 func (s *Store) BeginContent(ctx context.Context, content workloads.Content) error {
-	const insert = `INSERT INTO workload_content (id, project_id, object_name, kind, start_id,
+	const insert = `INSERT INTO workload_content (id, project_id, object_name, start_id,
 		stream, size, digest, state, created_at, write_until)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'writing', $9, $10)`
+		VALUES ($1, $2, $3, $4, $5, $6, $7, 'writing', $8, $9)`
 
 	key, keyErr := s.db.ID("workload_content", content.ID)
 	project, projectErr := s.db.ID("project", content.ProjectID)
 
-	var (
-		start, stream any
-		startErr      error
-	)
-
-	if content.Kind == workloads.OutputContent {
-		start, startErr = s.db.ID("workload_start", content.StartID)
-		stream = string(content.Stream)
-	}
+	start, startErr := s.db.ID("workload_start", content.StartID)
 
 	err := errors.Join(keyErr, projectErr, startErr)
 	if err != nil {
@@ -65,7 +55,7 @@ func (s *Store) BeginContent(ctx context.Context, content workloads.Content) err
 	}
 
 	err = s.exec(ctx, insert, key, project, content.ObjectName,
-		string(content.Kind), start, stream, content.Size, content.Digest,
+		start, string(content.Stream), content.Size, content.Digest,
 		s.db.TimeValue(content.CreatedAt), s.db.TimeValue(content.WriteUntil))
 	if err != nil {
 		return fmt.Errorf("record content: %w", err)
@@ -105,41 +95,6 @@ func (s *Store) DiscardContent(ctx context.Context, id string, now time.Time) er
 	}
 
 	return nil
-}
-
-// ReferInput makes available input the one of a start. Content that's being
-// written or deleted can't be referred to, and a start keeps its first input.
-func (s *Store) ReferInput(ctx context.Context, projectID, startID, contentID string) error {
-	project, projectErr := s.db.ID("project", projectID)
-	start, startErr := s.db.ID("workload_start", startID)
-	content, contentErr := s.db.ID("workload_content", contentID)
-
-	err := errors.Join(projectErr, startErr, contentErr)
-	if err != nil {
-		return err
-	}
-
-	return s.InTx(ctx, func(ctx context.Context) error {
-		lockStart := "SELECT id FROM workload_starts WHERE id=$1 AND project_id=$2" + s.db.ForUpdate()
-
-		err := s.writeOne(ctx, workloads.ErrWorkloadNotFound, lockStart, start, project)
-		if err != nil {
-			return err
-		}
-
-		lock := `SELECT id FROM workload_content WHERE id=$1 AND project_id=$2 AND kind='input'
-			AND state='available'` + s.db.ForUpdate()
-
-		err = s.writeOne(ctx, workloads.ErrContentNotAvailable, lock, content, project)
-		if err != nil {
-			return err
-		}
-
-		const refer = `UPDATE workload_starts SET input_content_id=$1
-			WHERE id=$2 AND (input_content_id IS NULL OR input_content_id=$1) RETURNING id`
-
-		return s.writeOne(ctx, workloads.ErrContentNotAvailable, refer, content, start)
-	})
 }
 
 // ExpiredContent returns a page of content that's ready to be marked for

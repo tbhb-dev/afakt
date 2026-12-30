@@ -115,10 +115,9 @@ func checkParts(t *testing.T, fixture *contentFixture) {
 	must(t, err)
 
 	part := func(offset int) error {
-		ref, err := fixture.upload(ctx, "part")
-		must(t, err)
+		ref := fixture.unattached(ctx, t, start, "part")
 
-		_, err = fixture.database.ExecContext(ctx, "INSERT INTO workload_output_parts "+
+		_, err := fixture.database.ExecContext(ctx, "INSERT INTO workload_output_parts "+
 			"(start_id, stream, part_offset, size, digest, content_id) "+
 			"VALUES ($1, 'stdout', $2, 4, $3, $4)",
 			key, offset, ref.Digest, fixture.key("workload_content", ref.ID))

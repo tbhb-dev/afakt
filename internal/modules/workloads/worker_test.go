@@ -135,34 +135,6 @@ func TestLabels(t *testing.T) {
 	}
 }
 
-// The server's mark counts before the worker's own reason, and after silence
-// and another version.
-func TestConditionNotPolling(t *testing.T) {
-	t.Parallel()
-
-	now := time.Date(2026, 12, 29, 10, 0, 0, 0, time.UTC)
-
-	var record workloads.WorkerRecord
-
-	record.ReportedAt, record.Version, record.NotReadyReason = now, "v1", "DiskFull"
-	record.NotPollingSince = now
-
-	for _, row := range []struct {
-		age             time.Duration
-		server          string
-		status, because string
-	}{
-		{0, "v1", workloads.ReadyFalse, workloads.NotPolling},
-		{0, "v2", workloads.ReadyFalse, workloads.VersionMismatch},
-		{time.Minute, "v1", workloads.ReadyUnknown, workloads.NoReports},
-	} {
-		got := record.ConditionAt(now.Add(row.age), row.server)
-		if got != (workloads.Condition{Status: row.status, Reason: row.because}) {
-			t.Errorf("after %s with %s: got %+v", row.age, row.server, got)
-		}
-	}
-}
-
 const (
 	network = "network"
 	home    = "home"

@@ -31,7 +31,7 @@ func (l reservations) sweep(ctx context.Context, t *testing.T, ahead time.Durati
 	t.Helper()
 
 	now := time.Now().Add(ahead)
-	must(t, l.records.WithdrawStale(ctx, now, time.Time{}, time.Unix(0, 0)))
+	must(t, l.records.WithdrawStale(ctx, now, time.Time{}))
 }
 
 func (l reservations) state(ctx context.Context, t *testing.T, start string) workloads.StartState {
@@ -66,7 +66,7 @@ func checkStale(t *testing.T, fixture reservations) {
 	checkReportBesideSweep(t, fixture)
 	checkClaimBesideSweep(t, fixture)
 	checkLockOrder(t, fixture)
-	checkNotPolling(t, fixture)
+	checkUnlisted(t, fixture)
 }
 
 // Silence takes back a reservation and counts nothing against the start. A
@@ -76,8 +76,9 @@ func checkSilence(t *testing.T, fixture reservations) {
 
 	ctx := t.Context()
 	mine := fixture.worker(t)
-	start, claimed := fixture.reserved(ctx, t, mine), fixture.reserved(ctx, t, mine)
+	claimed := fixture.reserved(ctx, t, mine)
 	claimWith(t, fixture.records, mine.claim(claimed))
+	start := fixture.reserved(ctx, t, mine)
 
 	const soon = 20 * time.Second
 
@@ -89,7 +90,7 @@ func checkSilence(t *testing.T, fixture reservations) {
 
 	// A server that was down for an hour gives each worker time to report.
 	later := time.Now().Add(time.Hour)
-	must(t, fixture.records.WithdrawStale(ctx, later, later, later))
+	must(t, fixture.records.WithdrawStale(ctx, later, later))
 
 	if got := fixture.state(ctx, t, start); got != workloads.StartReserved {
 		t.Errorf("right after a restart: %s", got)
@@ -138,16 +139,14 @@ func checkProgress(t *testing.T, fixture reservations) {
 	ctx := t.Context()
 	mine := fixture.worker(t)
 	start := fixture.reserved(ctx, t, mine)
-	// Entries come in the reverse order of the workloads.
-	other := fixture.reserved(ctx, t, mine)
-	fixture.send(ctx, t, mine, preparing(other, 1), preparing(start, 1))
+	fixture.send(ctx, t, mine, preparing(start, 1))
 
 	// A count of bytes doesn't fit 32 bits.
 	const long, more = 3 * time.Minute, int64(1) << 33
 
 	for _, progress := range []int64{2, more} {
 		fixture.ago(ctx, t, "progressed_at", start, long)
-		fixture.send(ctx, t, mine, preparing(other, 1), preparing(start, progress))
+		fixture.send(ctx, t, mine, preparing(start, progress))
 		fixture.sweep(ctx, t, 0)
 
 		if got := fixture.state(ctx, t, start); got != workloads.StartReserved {
@@ -200,7 +199,7 @@ func checkReportBesideSweep(t *testing.T, fixture reservations) {
 
 	done := make(chan error, 1)
 
-	go func() { done <- fixture.second.WithdrawStale(ctx, now, time.Time{}, time.Unix(0, 0)) }()
+	go func() { done <- fixture.second.WithdrawStale(ctx, now, time.Time{}) }()
 
 	<-time.After(reach)
 	must(t, transaction.Commit())
@@ -214,8 +213,7 @@ func checkReportBesideSweep(t *testing.T, fixture reservations) {
 }
 
 // A claim that arrives while the job looks keeps its room: the job reads the
-// start again under its locks, and neither counts a failure nor marks the
-// worker.
+// start again under its locks before counting a failure.
 func checkClaimBesideSweep(t *testing.T, fixture reservations) {
 	t.Helper()
 
@@ -237,7 +235,7 @@ func checkClaimBesideSweep(t *testing.T, fixture reservations) {
 
 	done := make(chan error, 1)
 
-	go func() { done <- fixture.second.WithdrawStale(ctx, later, time.Time{}, time.Unix(0, 0)) }()
+	go func() { done <- fixture.second.WithdrawStale(ctx, later, time.Time{}) }()
 
 	<-time.After(reach)
 
@@ -248,12 +246,9 @@ func checkClaimBesideSweep(t *testing.T, fixture reservations) {
 	must(t, <-done)
 
 	got := fixture.read(ctx, t, start)
-	record, err := fixture.records.ReadWorker(ctx, mine.id)
-	must(t, err)
 
-	if got.State != workloads.StartClaimed || got.Refusals != 0 ||
-		!record.NotPollingSince.IsZero() {
-		t.Errorf("the job took a claimed start: %+v, marked at %s", got, record.NotPollingSince)
+	if got.State != workloads.StartClaimed || got.Refusals != 0 {
+		t.Errorf("the job took a claimed start: %+v", got)
 	}
 
 	fixture.force(ctx, t, mine)
@@ -273,16 +268,18 @@ func checkLockOrder(t *testing.T, fixture reservations) {
 
 	mine := fixture.worker(t)
 
-	starts := []string{
-		fixture.reserved(ctx, t, mine), fixture.reserved(ctx, t, mine),
-		fixture.reserved(ctx, t, mine),
-	}
+	starts := []string{fixture.start(ctx, t), fixture.start(ctx, t), fixture.start(ctx, t)}
 
-	// The middle one is claimed, and the report leaves it out.
+	// The report lists the first claim and the preparation, and leaves the
+	// middle claim out.
 	slices.SortFunc(starts, func(a, b string) int {
 		return strings.Compare(fixture.parents[a], fixture.parents[b])
 	})
+	fixture.reserve(ctx, t, starts[0], mine, claimNumber)
+	claimWith(t, fixture.records, mine.claim(starts[0]))
+	fixture.reserve(ctx, t, starts[1], mine, claimNumber)
 	receipt := claimWith(t, fixture.records, mine.claim(starts[1])).Receipt
+	fixture.reserve(ctx, t, starts[2], mine, claimNumber)
 
 	execute(t, fixture.database, "CREATE TABLE written (number INTEGER PRIMARY KEY, id TEXT)")
 	execute(t, fixture.database, `CREATE TRIGGER note AFTER UPDATE OF progressed_at, ended_at
@@ -293,7 +290,13 @@ func checkLockOrder(t *testing.T, fixture reservations) {
 	})
 
 	mine.report.Control, mine.report.Complete = &receipt.Control, true
-	fixture.send(ctx, t, mine, preparing(starts[2], 1), preparing(starts[0], 1))
+	fixture.send(
+		ctx,
+		t,
+		mine,
+		preparing(starts[2], 1),
+		running(starts[0], workloads.PhaseRunning, time.Now()),
+	)
 
 	rows, err := fixture.database.QueryContext(ctx, "SELECT id FROM written ORDER BY number")
 	must(t, err)
@@ -319,63 +322,23 @@ func checkLockOrder(t *testing.T, fixture reservations) {
 	}
 }
 
-// A worker that reports and never lists a start loses the reservation and is
-// marked, but only while Temporal answers. A report leaves the mark, and only
-// the one from that time clears it.
-func checkNotPolling(t *testing.T, fixture reservations) {
+// An unlisted reservation is withdrawn after the preparation limit, even
+// when the worker continues reporting.
+func checkUnlisted(t *testing.T, fixture reservations) {
 	t.Helper()
 
 	ctx := t.Context()
 	mine := fixture.worker(t)
 	start := fixture.reserved(ctx, t, mine)
-
-	const long = 3 * time.Minute
-
-	fixture.ago(ctx, t, "reserved_at", start, long)
-
-	// While Temporal is away, and right after it's back.
-	for _, answering := range []time.Time{{}, time.Now()} {
-		must(t, fixture.records.WithdrawStale(ctx, time.Now(), time.Time{}, answering))
-
-		if got := fixture.state(ctx, t, start); got != workloads.StartReserved {
-			t.Fatalf("answering since %s: %s", answering, got)
-		}
-	}
+	fixture.ago(ctx, t, "reserved_at", start, workloads.PrepareLimit+time.Second)
 
 	fixture.sweep(ctx, t, 0)
 
 	got := fixture.read(ctx, t, start)
-	record, err := fixture.records.ReadWorker(ctx, mine.id)
-	must(t, err)
-
-	since := record.NotPollingSince
-	if got.State != workloads.StartWithdrawn || got.Refusals != 0 || since.IsZero() {
-		t.Fatalf("got %+v, marked at %s", got, since)
+	if got.State != workloads.StartWithdrawn || got.Refusals != 1 ||
+		got.RefusalReason != domain.NoProgress || !near(got.RetryAfter, time.Minute) {
+		t.Fatalf("an unlisted reservation: %+v", got)
 	}
 
-	checkMarkClears(t, fixture, mine, since)
 	fixture.force(ctx, t, mine)
-}
-
-// A report leaves the mark, and only the one from its time clears it.
-func checkMarkClears(t *testing.T, fixture reservations, mine *testWorker, since time.Time) {
-	t.Helper()
-
-	ctx := t.Context()
-	fixture.send(ctx, t, mine)
-	must(t, fixture.records.ClearNotPolling(ctx, mine.id, since.Add(-time.Second)))
-
-	marked, err := fixture.second.NotPolling(ctx)
-	must(t, err)
-
-	if len(marked) != 1 || marked[0].ID != mine.id || !marked[0].Since.Equal(since) {
-		t.Errorf("got %+v", marked)
-	}
-
-	must(t, fixture.records.ClearNotPolling(ctx, mine.id, since))
-
-	marked, err = fixture.second.NotPolling(ctx)
-	if err != nil || len(marked) != 0 {
-		t.Errorf("after the clear: %+v, %v", marked, err)
-	}
 }

@@ -23,6 +23,8 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/app"
 )
 
+const oldSlot = "old"
+
 const (
 	mac = "darwin_arm64"
 	// soon is how long a free slot may stay unnoticed.
@@ -90,7 +92,7 @@ func TestGatePlatform(t *testing.T) {
 		"linux_amd64":   {workloads.ErrWorkerNoLaunches, 0},
 		"windows_amd64": {workloads.ErrWorkerPlatform, 0},
 	} {
-		slot := newSlot(oldPoll)
+		slot := newSlot(oldSlot)
 
 		err := app.NewGate(slot, platform, slog.New(slog.DiscardHandler)).Open(t.Context())
 		if !errors.Is(err, want.err) || slot.looks != want.looks {
@@ -114,7 +116,7 @@ func TestGateLongHold(t *testing.T) {
 	t.Parallel()
 
 	synctest.Test(t, func(t *testing.T) {
-		slot := newSlot(oldPoll)
+		slot := newSlot(oldSlot)
 		gate := app.NewGate(slot, mac, slog.New(slog.DiscardHandler))
 		granted := make(chan error, 1)
 
@@ -126,7 +128,7 @@ func TestGateLongHold(t *testing.T) {
 			t.Fatalf("after three hours: %d permits, busy %t", len(granted), gate.Busy(t.Context()))
 		}
 
-		slot.set(func() { delete(slot.held, oldPoll) })
+		slot.set(func() { delete(slot.held, oldSlot) })
 
 		freed := time.Now()
 
@@ -144,7 +146,7 @@ func TestGateStop(t *testing.T) {
 	t.Parallel()
 
 	synctest.Test(t, func(t *testing.T) {
-		slot := newSlot(oldPoll)
+		slot := newSlot(oldSlot)
 		gate := app.NewGate(slot, mac, slog.New(slog.DiscardHandler))
 		ctx, cancel := context.WithCancel(t.Context())
 		ended := make(chan error, 2)
@@ -336,7 +338,7 @@ func TestGateOrders(t *testing.T) {
 			what: rapid.SampledFrom([]string{
 				"hold", "free", "break", "mend", "poll", "launch", endStep, "pass",
 			}).Draw(draw, "what"),
-			lock: rapid.SampledFrom([]string{oldPoll, "own"}).Draw(draw, "lock"),
+			lock: rapid.SampledFrom([]string{oldSlot, "own"}).Draw(draw, "lock"),
 		}
 	})
 

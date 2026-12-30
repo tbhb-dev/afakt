@@ -35,6 +35,8 @@ CREATE TABLE workload_starts (
     exit_code integer CONSTRAINT workload_starts_exit_code_check CHECK (exit_code BETWEEN 0 AND 255),
     is_output_missing boolean NOT NULL DEFAULT false,
     had_creation_marker boolean,
+    reserve_control_no bigint
+        CONSTRAINT workload_starts_reserve_control_no_check CHECK (reserve_control_no >= 1),
     claim_control_no bigint CONSTRAINT workload_starts_claim_control_no_check CHECK (claim_control_no >= 1),
     stop_control_no bigint CONSTRAINT workload_starts_stop_control_no_check CHECK (stop_control_no >= 1),
     termination_grace bigint CONSTRAINT workload_starts_termination_grace_check CHECK (termination_grace BETWEEN 0 AND 60000000000), -- nanoseconds
@@ -74,3 +76,5 @@ CREATE TABLE workload_starts (
 CREATE INDEX workload_starts_workload_id_idx ON workload_starts (workload_id);
 CREATE UNIQUE INDEX workload_starts_workload_id_key ON workload_starts (workload_id) WHERE ended_at IS NULL;
 CREATE INDEX workload_starts_worker_id_idx ON workload_starts (worker_id);
+CREATE UNIQUE INDEX workload_starts_worker_reserved_key ON workload_starts (worker_id)
+    WHERE state = 'reserved';

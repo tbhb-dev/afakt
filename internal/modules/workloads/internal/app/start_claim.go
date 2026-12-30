@@ -16,10 +16,13 @@ import (
 
 // Claims takes what a worker says and asks about the starts that it holds, on the
 // server.
-type Claims struct{ store ClaimStore }
+type Claims struct {
+	store  ClaimStore
+	tokens CredentialTokens
+}
 
 // NewClaims changes the starts in d.Store.
-func NewClaims(d Deps) Claims { return Claims{store: d.Store} }
+func NewClaims(d Deps) Claims { return Claims{store: d.Store, tokens: d.CredentialTokens} }
 
 // Claim gives a reserved start to the worker that asks with its current run,
 // which alone lets that worker boot it. A claim that the worker has already made

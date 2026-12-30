@@ -27,7 +27,7 @@ func loaded(t *testing.T) (*memory, *app.Directory) {
 
 	d := app.Deps{Store: store}
 
-	return store, app.NewDirectory(d, "dev", app.NewReportService(d))
+	return store, app.NewDirectory(d, "dev", app.NewReportService(d, "dev"))
 }
 
 // Safety: a removal loses no workload unless somebody forces it.

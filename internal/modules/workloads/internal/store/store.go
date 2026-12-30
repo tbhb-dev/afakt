@@ -27,6 +27,7 @@ var (
 	_ app.StopStore        = (*Store)(nil)
 	_ app.ReportStore      = (*Store)(nil)
 	_ app.ReservationStore = (*Store)(nil)
+	_ app.SchedulingStore  = (*Store)(nil)
 	_ app.WorkerStore      = (*Store)(nil)
 	_ app.ContentRecords   = (*Store)(nil)
 	_ app.SweptRecords     = (*Store)(nil)

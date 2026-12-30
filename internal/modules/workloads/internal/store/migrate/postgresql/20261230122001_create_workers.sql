@@ -3,8 +3,6 @@
 
 -- +goose Up
 -- A worker numbers its claims and stops in one sequence, control_no.
--- not_polling_since is when the server last found that the worker takes no work
--- from its task queue.
 CREATE TABLE workers (
     id uuid CONSTRAINT workers_pkey PRIMARY KEY,
     created_at timestamptz NOT NULL DEFAULT now(),
@@ -30,8 +28,7 @@ CREATE TABLE workers (
     report_sequence bigint NOT NULL DEFAULT 0 CONSTRAINT workers_report_sequence_check CHECK (report_sequence >= 0),
     removed_at timestamptz,
     control_no bigint NOT NULL DEFAULT 0
-        CONSTRAINT workers_control_no_check CHECK (control_no >= 0),
-    not_polling_since timestamptz
+        CONSTRAINT workers_control_no_check CHECK (control_no >= 0)
 );
 
 CREATE UNIQUE INDEX workers_name_key ON workers (name) WHERE removed_at IS NULL;

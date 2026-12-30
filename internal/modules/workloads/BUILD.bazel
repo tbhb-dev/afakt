@@ -12,6 +12,7 @@ go_library(
         "claim.go",
         "config.go",
         "content.go",
+        "credential.go",
         "disk.go",
         "doc.go",
         "errors.go",
@@ -21,6 +22,7 @@ go_library(
         "start.go",
         "worker.go",
         "workload.go",
+        "workload_create.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/modules/workloads",
     visibility = ["//:__subpackages__"],
@@ -32,6 +34,7 @@ go_test(
     srcs = [
         "claim_test.go",
         "config_test.go",
+        "credential_test.go",
         "errors_test.go",
         "image_test.go",
         "output_test.go",

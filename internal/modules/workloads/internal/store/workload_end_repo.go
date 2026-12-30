@@ -38,7 +38,7 @@ func (s *Store) SaveStart(ctx context.Context, start domain.StartRecord) error {
 		refusals=$15, retry_after=$16, refusal_reason=$17, refusal_message=$18,
 		refusal_worker_name=$19, claim_run=$20, claim_control_no=$21, deadline_at=$22,
 		stop_control_no=$23, termination_grace=$24, had_creation_marker=$25, listed_no=$26,
-		progress=$27, progressed_at=$28, is_output_missing=$29, revision=revision+1
+		progress=$27, progressed_at=$28, is_output_missing=$29, reserve_control_no=$30, revision=revision+1
 		WHERE id=$1`
 
 	err = s.exec(ctx, update, key, start.State, worker, positive(start.Reservation),
@@ -52,7 +52,7 @@ func (s *Store) SaveStart(ctx context.Context, start domain.StartRecord) error {
 		positive(start.ClaimRun), positive(start.ClaimControl), s.db.TimeValue(start.Deadline),
 		positive(start.StopControl), grace, start.CreationMarker,
 		positive(start.ListedReservation), start.Progress, s.db.TimeValue(start.ProgressedAt),
-		start.OutputMissing)
+		start.OutputMissing, positive(start.ReservationControl))
 	if err != nil {
 		return fmt.Errorf("save the start: %w", err)
 	}

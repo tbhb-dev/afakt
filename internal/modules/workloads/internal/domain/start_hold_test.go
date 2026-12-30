@@ -44,7 +44,7 @@ func held(state workloads.StartState) situation {
 func messages() []domain.Message {
 	return []domain.Message{
 		domain.ClaimMessage, domain.RefusalMessage, domain.ResultMessage,
-		domain.OutputMessage, domain.InputMessage, domain.PreparationMessage,
+		domain.OutputMessage, domain.CredentialsMessage, domain.PreparationMessage,
 	}
 }
 
@@ -132,7 +132,7 @@ func TestHoldBySender(t *testing.T) {
 	t.Parallel()
 
 	checkHold(t, map[string]holdCase{
-		// A stop ends what a claim of a reserved start, the input and the preparation get.
+		// A stop ends what a claim of a reserved start, credentials and preparation get.
 		"reserved with a stop": {
 			workloads.StartReserved,
 			func(s *situation) { s.start.StopRequestedAt = time.Unix(2, 0) },
@@ -176,11 +176,11 @@ func TestHoldByRun(t *testing.T) {
 		// An earlier run's claim gets its receipt in the next run.
 		"claimed by the run before": {
 			workloads.StartClaimed, func(s *situation) { s.start.ClaimRun = 1 },
-			standings{repeats, refused, holds, holds, holds, holds},
+			standings{repeats, refused, holds, holds, refused, holds},
 		},
 		"claimed by a later run": {
 			workloads.StartClaimed, func(s *situation) { s.start.ClaimRun = 3 },
-			standings{refused, refused, holds, holds, holds, holds},
+			standings{refused, refused, holds, holds, refused, holds},
 		},
 		// A removed worker only learns what stands, but no output of it.
 		"removed, reserved": {

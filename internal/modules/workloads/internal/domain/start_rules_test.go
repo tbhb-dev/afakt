@@ -129,27 +129,6 @@ func TestReservationOf(t *testing.T) {
 	}
 }
 
-// Safety: only an answering queue makes a start unlisted.
-func TestTakeBack(t *testing.T) {
-	t.Parallel()
-
-	var (
-		worker domain.WorkerRow
-		never  time.Time
-	)
-
-	worker.ReportedAt = later()
-	unlisted := domain.ReservationOf(reserved(), worker)
-
-	for answering, want := range map[time.Time]workloads.Verdict{
-		never: workloads.Keeps, later(): workloads.Keeps, now(): workloads.Unlisted,
-	} {
-		if got := domain.TakeBack(unlisted, later(), now(), answering); got != want {
-			t.Errorf("answering since %s: %d, want %d", answering, got, want)
-		}
-	}
-}
-
 const endedCase = "ended"
 
 func TestStop(t *testing.T) {

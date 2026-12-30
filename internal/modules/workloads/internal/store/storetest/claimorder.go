@@ -48,6 +48,13 @@ func (m *claimModel) reserveOne(t *testing.T, run *rapid.T) {
 		return
 	}
 
+	for _, other := range m.starts {
+		start := m.read(run.Context(), t, other.start)
+		if start.State == workloads.StartReserved && start.WorkerID == member.id {
+			return
+		}
+	}
+
 	one.number++
 	m.reserve(run.Context(), t, one.start, member, one.number)
 }

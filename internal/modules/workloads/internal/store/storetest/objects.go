@@ -116,16 +116,6 @@ func (o *objects) Remove(_ context.Context, name, _ string) error {
 	return nil
 }
 
-// peek looks at an object, whatever the store is set to fail at.
-func (o *objects) peek(name string) (object, bool) {
-	o.mu.Lock()
-	defer o.mu.Unlock()
-
-	found, known := o.stored[name]
-
-	return found, known
-}
-
 // failing makes each of these steps fail, and every other one work.
 func (o *objects) failing(steps ...string) {
 	o.mu.Lock()

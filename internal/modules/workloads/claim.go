@@ -20,7 +20,7 @@ type Receipt struct {
 	Deadline time.Time
 	// Stopped says that somebody has stopped the start since.
 	Stopped bool
-	// Command is the main process to boot. Empty uses the image's own command.
+	// Command is the argument vector of the start's main process.
 	Command    []string
 	LLMProfile string
 }

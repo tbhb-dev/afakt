@@ -146,6 +146,8 @@ type Answer struct {
 type Offer struct {
 	StartID     string
 	Reservation int64
+	// Number is the reservation's place in the worker's control sequence.
+	Number int64
 }
 
 // Stop tells a worker to stop one start with one reservation.
@@ -161,9 +163,14 @@ type Stop struct {
 	Unknown bool
 }
 
-// NewSince says whether a stop is newer than the control number that the worker
-// knows of.
+// NewSince says whether a reservation or stop follows the worker's known control number.
 func (a Answer) NewSince(control int64) bool {
+	for _, offer := range a.Reserved {
+		if offer.Number > control {
+			return true
+		}
+	}
+
 	for _, stop := range a.Stops {
 		if stop.Number > control {
 			return true
@@ -180,11 +187,11 @@ const (
 	MaxTerminationGrace     = time.Minute
 )
 
-// Notice says that a worker has a new stop to learn of. The zero value means
+// Notice says that a worker has a reservation or stop to learn of. The zero value means
 // that it has none.
 type Notice struct {
 	WorkerID string
-	// Number is the stop's place in the worker's sequence of claims and stops.
+	// Number is the message's place in the worker's control sequence.
 	Number int64
 }
 
