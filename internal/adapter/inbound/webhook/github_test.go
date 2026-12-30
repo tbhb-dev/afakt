@@ -4,88 +4,254 @@
 package webhook_test
 
 import (
+	"bytes"
+	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
+	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"testing/iotest"
+	"testing/synctest"
+	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/webhook"
+	"go.tbhb.dev/afakt/internal/domain/event"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 )
 
-const key = "test"
+const (
+	key     = "test"
+	commit  = "6dcb09b5b57875f334f61aebed695e2e4193db5e"
+	payload = `{"number":42,"repository":{"id":1296269},"installation":{"id":12345678},` +
+		`"pull_request":{"head":{"sha":"` + commit + `"},"updated_at":"2026-01-15T09:30:00Z"}}`
+)
 
-func sign(payload string) string {
-	mac := hmac.New(sha256.New, []byte(key))
-	_, _ = mac.Write([]byte(payload))
-
-	return "sha256=" + hex.EncodeToString(mac.Sum(nil))
-}
+var errAway = errors.New("NATS is away")
 
 func keyOf(text string) secret.Bytes { return secret.NewBytes([]byte(text)) }
+
+// request is a pull_request webhook as GitHub sends it, signed with key.
+func request(t *testing.T, body string) *http.Request {
+	t.Helper()
+
+	mac := hmac.New(sha256.New, []byte(key))
+	_, _ = mac.Write([]byte(body))
+	req := httptest.NewRequestWithContext(
+		t.Context(), http.MethodPost, "/webhooks/github", strings.NewReader(body),
+	)
+	req.Header.Set("X-Github-Event", "pull_request")
+	req.Header.Set("X-Github-Delivery", "72d3162e")
+	req.Header.Set("X-Hub-Signature-256", "sha256="+hex.EncodeToString(mac.Sum(nil)))
+
+	return req
+}
+
+// unread fails the test if the handler reads the body.
+type unread struct{ t *testing.T }
+
+func (u unread) Read([]byte) (int, error) {
+	u.t.Error("the handler read the body")
+
+	return 0, io.EOF
+}
+
+type delivery struct {
+	name, body string
+	status     int
+	// logged is a part of the log, which is empty without one. hidden isn't in the log.
+	logged, hidden string
+	change         func(*testing.T, *http.Request)
+}
+
+// check compares the answer and the log. Only a 202 publishes.
+func (d delivery) check(t *testing.T, status, calls int, said string) {
+	t.Helper()
+
+	want := 0
+	if d.status == http.StatusAccepted {
+		want = 1
+	}
+
+	if status != d.status || calls != want {
+		t.Errorf("status %d and %d calls, want %d and %d", status, calls, d.status, want)
+	}
+
+	if (d.logged == "") != (said == "") || !strings.Contains(said, d.logged) ||
+		d.hidden != "" && strings.Contains(said, d.hidden) {
+		t.Errorf("log %q, want %q without %q", said, d.logged, d.hidden)
+	}
+}
+
+// with is payload with one part replaced.
+func with(old, replacement string) string { return strings.Replace(payload, old, replacement, 1) }
+
+// wrong is a signed webhook with a value in the wrong form.
+func wrong(name, body, field, hidden string) delivery {
+	return delivery{
+		name,
+		body,
+		http.StatusUnprocessableEntity,
+		"field=" + field + "\n",
+		hidden,
+		nil,
+	}
+}
+
+func deliveries() []delivery {
+	full := payload + strings.Repeat(" ", 5<<20-len(payload))
+	header := func(name, value string) func(*testing.T, *http.Request) {
+		return func(_ *testing.T, req *http.Request) { req.Header.Set(name, value) }
+	}
+	badID := wrong("delivery ID", payload, "X-GitHub-Delivery", "not_an_id")
+	badID.change = header("X-Github-Delivery", "not_an_id")
+
+	return []delivery{
+		{"published", payload, http.StatusAccepted, "", "", nil},
+		{"at the limit", full, http.StatusAccepted, "", "", nil},
+		{
+			"no app or time", `{"number":1,"repository":{"id":2},"installation":null,` +
+				`"pull_request":{"head":{"sha":"` + commit + commit[:24] + `"}}}`,
+			http.StatusAccepted, "", "", nil,
+		},
+		{"too big", full + " ", http.StatusRequestEntityTooLarge, "", "", nil},
+		{
+			"ends early", payload, http.StatusUnauthorized, "", "",
+			func(_ *testing.T, req *http.Request) {
+				req.Body = io.NopCloser(iotest.ErrReader(io.ErrUnexpectedEOF))
+			},
+		},
+		{
+			"no signature", payload, http.StatusUnauthorized, "", "",
+			func(t *testing.T, req *http.Request) {
+				t.Helper()
+				req.Header.Del("X-Hub-Signature-256")
+				req.Body = io.NopCloser(unread{t})
+			},
+		},
+		{"other event", payload, http.StatusNoContent, "", "", header("X-Github-Event", "push")},
+		badID,
+		wrong("not JSON", `{"number":sneaky}`, "body", "sneaky"),
+		wrong("not an object", `["sneaky"]`, "body", "sneaky"),
+		wrong("number as text", with(`:42`, `:"4242"`), "number", "4242"),
+		wrong("number zero", with(`:42`, `:0`), "number", "sneaky"),
+		wrong("21 digits", with(`:42`, `:`+strings.Repeat("7", 21)), "number", "7777"),
+		wrong("repository", with(`{"id":1296269}`, `"sneaky"`), "repository", "sneaky"),
+		wrong("repository ID", with(`1296269`, `1.5`), "repository.id", "1.5"),
+		wrong("installation", with(`"id":12345678`, ``), "installation.id", "sneaky"),
+		wrong("commit", with(commit, "SNEAKY"), "pull_request.head.sha", "SNEAKY"),
+		wrong("time", with("2026-01-15T09:30:00Z", "sneaky"), "pull_request.updated_at", "sneaky"),
+	}
+}
 
 func TestGitHub(t *testing.T) {
 	t.Parallel()
 
-	const pushEvent = "push"
-
-	const (
-		commit = "0123456789abcdef0123456789abcdef01234567"
-		body   = `{"ref":"refs/heads/trunk","after":"` + commit + `",` +
-			`"repository":{"full_name":"org/project","default_branch":"trunk"}}`
-	)
-
-	other := strings.Replace(body, "heads/trunk", "heads/main", 1)
-
-	for _, testCase := range []struct {
-		name, key, event, payload, signature string
-		status, want                         int
-	}{
-		{"valid", key, pushEvent, body, sign(body), http.StatusAccepted, 1},
-		{"tampered", key, pushEvent, body, sign(other), http.StatusUnauthorized, 0},
-		{"missing", key, pushEvent, body, "", http.StatusUnauthorized, 0},
-		{"unconfigured", "", pushEvent, body, sign(body), http.StatusUnauthorized, 0},
-		{"other branch", key, pushEvent, other, sign(other), http.StatusNoContent, 0},
-		{"other event", key, "ping", body, sign(body), http.StatusNoContent, 0},
-	} {
+	for _, testCase := range deliveries() {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
+			var logs bytes.Buffer
+
 			calls := 0
-			handler := webhook.GitHub(keyOf(testCase.key), func(repo, sha string) {
-				calls++
+			handler := webhook.GitHub(slog.New(slog.NewTextHandler(&logs, nil)), keyOf(key),
+				func(context.Context, event.External) error {
+					calls++
 
-				if repo != "org/project" || sha != commit {
-					t.Errorf("unexpected push %q %q", repo, sha)
-				}
-			})
-			req := httptest.NewRequestWithContext(
-				t.Context(),
-				http.MethodPost,
-				"/webhooks/github",
-				strings.NewReader(testCase.payload),
-			)
-			req.Header.Set("X-Github-Event", testCase.event)
+					return nil
+				})
+			req := request(t, testCase.body)
 
-			if testCase.signature != "" {
-				req.Header.Set("X-Hub-Signature-256", testCase.signature)
+			if testCase.change != nil {
+				testCase.change(t, req)
 			}
 
 			rec := httptest.NewRecorder()
 			handler(rec, req)
 
-			if rec.Code != testCase.status || calls != testCase.want {
-				t.Errorf(
-					"got status %d and %d calls, want %d and %d",
-					rec.Code,
-					calls,
-					testCase.status,
-					testCase.want,
-				)
-			}
+			testCase.check(t, rec.Code, calls, logs.String())
+		})
+	}
+}
+
+// Without a secret, the handler refuses before it reads the body.
+func TestGitHubWithoutSecret(t *testing.T) {
+	t.Parallel()
+
+	req := request(t, payload)
+	req.Body = io.NopCloser(unread{t})
+	rec := httptest.NewRecorder()
+	webhook.GitHub(slog.New(slog.DiscardHandler), keyOf(""), nil)(rec, req)
+
+	if rec.Code != http.StatusUnauthorized {
+		t.Error("status", rec.Code)
+	}
+}
+
+// slow is a body that takes three seconds to arrive.
+type slow struct{ io.Reader }
+
+func (s slow) Read(into []byte) (int, error) {
+	n, err := s.Reader.Read(into)
+	if n > 0 {
+		time.Sleep(3 * time.Second)
+	}
+
+	return n, err
+}
+
+func waits(ctx context.Context, _ event.External) error {
+	<-ctx.Done()
+
+	return ctx.Err()
+}
+
+// A publish that fails, or that waits, gets 503 four seconds after the start at most,
+// also after a slow upload.
+func TestGitHubPublishFails(t *testing.T) {
+	t.Parallel()
+
+	for _, testCase := range []struct {
+		name    string
+		publish func(context.Context, event.External) error
+		after   time.Duration
+		logged  string
+		slow    bool
+	}{
+		{"fails", func(context.Context, event.External) error { return errAway }, 0, "NATS is away", false},
+		{"waits", waits, 4 * time.Second, "deadline exceeded", false},
+		{"slow upload", waits, 4 * time.Second, "deadline exceeded", true},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				var logs bytes.Buffer
+
+				log := slog.New(slog.NewTextHandler(&logs, nil))
+				rec, start := httptest.NewRecorder(), time.Now()
+				req := request(t, payload)
+
+				if testCase.slow {
+					req.Body = io.NopCloser(slow{req.Body})
+				}
+
+				webhook.GitHub(log, keyOf(key), testCase.publish)(rec, req)
+
+				if rec.Code != http.StatusServiceUnavailable ||
+					time.Since(start) != testCase.after {
+					t.Errorf("status %d after %s", rec.Code, time.Since(start))
+				}
+
+				if !strings.Contains(logs.String(), testCase.logged) ||
+					!strings.Contains(logs.String(), "delivery=72d3162e") {
+					t.Error("the log lacks the error or the delivery:", logs.String())
+				}
+			})
 		})
 	}
 }

@@ -1,0 +1,35 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+// A mockup of an RFC in a frame. The reader can use it, or open it full size.
+interface Props {
+  // The folder of the RFC and the file's name without .mockup.tsx.
+  name: string
+  // What the frame shows, such as a state of the screen.
+  title: string
+  // The state that the mockup shows, when it has several.
+  state?: string
+  // Show the screen as a phone does.
+  phone?: boolean
+}
+const { name, title, state, phone } = Astro.props
+const src = `/mockups/${name}/${state ? `?state=${state}` : ""}`
+---
+<figure class:list={["mockup", "not-content", { phone }]}>
+  <iframe src={src} title={title} loading="lazy"></iframe>
+  <figcaption>{title}. <a href={src}>Open full size</a></figcaption>
+</figure>
+
+<style>
+  .mockup { margin-block: var(--afakt-space-24) 0; }
+  iframe {
+    display: block;
+    width: 100%;
+    height: 36rem;
+    border: var(--afakt-stroke-rule-width) solid var(--afakt-color-border-default);
+    border-radius: var(--afakt-shape-panel-corner);
+  }
+  .phone iframe { width: min(390px, 100%); height: 40rem; }
+  figcaption { margin-block-start: var(--afakt-space-8); color: var(--afakt-color-fg-muted); }
+</style>

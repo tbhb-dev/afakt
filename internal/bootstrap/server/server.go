@@ -281,7 +281,7 @@ func runServer(
 	// Only a server with the lock sweeps, and it takes reports then too.
 	defer api.Content.Start(ctx, log, bus.Objects(), reports != nil)()
 
-	api.Webhook = webhook.Handler(ctx, log, secret)
+	api.Webhook = webhook.GitHub(log, secret, bus.PublishExternal)
 	api.Launches.Launches = srv.AgentStarter()
 
 	models := modelOptions(cfg, api.Requests, files, api.Checks, api.Launches.Repositories)

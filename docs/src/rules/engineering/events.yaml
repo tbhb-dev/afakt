@@ -22,11 +22,13 @@ x-afakt-rules:
         shows: Each type that the code sends has one of these forms.
   events-003:
     level: must
-    rule: Say in an event which record to read, and never what's in it. Its data has only the [fields for its kind](../../content/docs/knowledge/engineering/architecture/events/envelope.md#the-data).
-    reason: Old content can't mislead a reader, and no secret and no text by a stranger gets into a stream.
+    rule: Say in an event which record to read, and never what's in it. Its data has only the [fields for its kind](../../content/docs/knowledge/engineering/architecture/events/envelope.md#the-data). Leave out secrets, and all text from outside except the name of a branch, which each reader escapes before it shows it.
+    reason: Old content can't mislead a reader, and no secret gets into a stream. A stranger's text could have instructions for an agent, but a branch has no other ID outside.
     verification:
       - method: inspection
-        shows: The JSON Schema of the event allows only those fields, and limits the form and the length of each value that comes from outside afakt.
+        shows: The JSON Schema of the event allows only those fields, and limits the form and the length of each value that comes from outside afakt, and no field takes free text apart from the name of a branch.
+      - method: inspection
+        shows: Each reader that shows the name of a branch escapes it first.
   events-004:
     level: must
     rule: Write a change event to the outbox in the same transaction as the change, and leave its publishing to the relay.

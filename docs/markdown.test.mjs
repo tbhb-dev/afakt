@@ -24,7 +24,8 @@ for (const format of ["html", "md"]) {
   assert.equal(existsSync(root + retired), false, retired)
 }
 for (const file of readdirSync(root, { recursive: true })) {
-  if (!file.endsWith("/index.html")) continue
+  // A mockup is a screen in a frame, not a page with text to copy.
+  if (!file.endsWith("/index.html") || file.startsWith("mockups/")) continue
   const md = file.replace(/html$/, "md")
   assert.ok(read(file).includes('rel="alternate" type="text/markdown" href="/' + md + '"'), file)
   assert.doesNotMatch(read(md), /^import .*\.astro"|^import .*\?raw"/m, md)
