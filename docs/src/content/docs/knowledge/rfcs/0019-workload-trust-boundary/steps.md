@@ -47,13 +47,17 @@ One test uses a made-up token against a stand-in for GitHub. It sends one reques
 
 - **A value never goes through Temporal,** as the input or result of a workflow or an activity, because Temporal stores both.
 - **The proxy passes only model requests on to the server.** A request for values from the guest fails.
-- **The proxy connects to the entry's own host with a checked certificate,** and doesn't follow a redirect.
+- **The names have to agree.** The guest connects to `api.github.com`, and the handshake and `Host` say the same. [Otherwise](../0009-credential-brokering/requests.md#decrypted-connections), the request fails. It doesn't go on without the token.
+- **The proxy looks the host up itself,** so an address from the guest doesn't count. It checks the site's certificate for that name, and never follows a redirect.
+- **The token replaces the guest's own `Authorization` header,** if a program sent one.
 
 ### Gaps
 
 **The later steps close these gaps.** Without a sandbox, a guest that takes the proxy over has the rights of the user's account. A guest can also flood the host. If somebody takes a token back in afakt, a running workload keeps it.
 
 **The request for the values lists the secrets by name,** because the server has no record of a workload that starts with `--local`. Any program of the user's account can use that socket and get a stored GitHub token. A guest can't. In the security model, [the user's own programs aren't attackers](../../engineering/security/assumptions/trusted-computers.md). Once the server has a record of each workload, it answers [from that record](../../../../../requirements/server/brokered-match-own-record.yaml) only.
+
+**The supervisor still reads answers from the guest.** It starts the containers through the proxy, which passes its calls and their answers on. While neither process has a sandbox, that doesn't make a takeover worse. Before the proxy gets one, it has to [start the containers itself](processes.md).
 
 For now, run only code in a workload that you'd accept in your own account. Use a token with only the rights that the work needs, and with an end date.
 
@@ -64,7 +68,7 @@ Each later step replaces the old way in one change, and removes the old code. **
 | Step | Needs | Done when |
 | --- | --- | --- |
 | **The first version** | | [As above](#the-first-version) |
-| **The sandbox** for Linux and macOS, with the hostile program in CI. The supervisor sends the [networks and name servers](processes.md#information-from-the-supervisor), and the list of authorities goes into the program | The first version, and its trial | The hostile program can't open a file or start a program. R1 goes from Critical to High |
+| **The sandbox** for Linux and macOS, with the hostile program in CI. The proxy starts and watches the containers, and the supervisor reads nothing from the guest anymore. The supervisor sends the [networks and name servers](processes.md#information-from-the-supervisor), and the list of authorities goes into the program | The first version, and its trial | The hostile program can't open a file or start a program. R1 goes from Critical to High |
 | **Flood limits,** with a hostile guest in CI. That's the frame counter and the [limits for each workload](floods.md#limits-of-a-workload) | The first version | The [flood test](floods.md#test) passes on macOS and Linux |
 | **Refused addresses,** checked in the proxy, with [tricks](tricks.md) 1 to 3 in the test | The first version | No private listener sees a connection |
 | **Values from the server's own record,** without names in the request | The first version, and workloads in the server's database | A request for a secret that the workload's record doesn't name fails |
@@ -83,7 +87,7 @@ Each later step replaces the old way in one change, and removes the old code. **
 
 ## Trials
 
-**The first version doesn't wait for a trial.** Its build tries the handover of the guest's connection itself. That already worked in an earlier trial on both macOS and Linux. Each trial here belongs to the step that needs it.
+**The first version doesn't wait for a trial.** Its build tries the handover of the guest's connection itself. That already worked in an earlier trial on macOS, and on Linux with Firecracker. Nobody has tried it with Cloud Hypervisor, which afakt uses now. Each trial here belongs to the step that needs it.
 
 | Question | How | Pass mark | Step |
 | --- | --- | --- | --- |

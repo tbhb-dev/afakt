@@ -85,7 +85,7 @@ The diagrams of these pages change with them.
 | [`audit-silent-server`](../../../../../requirements/supervisor/audit-silent-server.yaml) | Goes |
 | [`audit-until-receipt`](../../../../../requirements/supervisor/audit-until-receipt.yaml) | The words `with a signature` go, and the reason becomes a link that breaks |
 | [`secrets-stay-inside`](../../../../../requirements/server/secrets-stay-inside.yaml) | Changed with this RFC. The supervisor of a workload may get the values that its `credentials` name |
-| [`brokered-match-own-record`](../../../../../requirements/server/brokered-match-own-record.yaml) | Changed with this RFC. The server gives out a value only for an entry in its own record of the instance |
+| [`brokered-match-own-record`](../../../../../requirements/server/brokered-match-own-record.yaml) | Changed with this RFC. The server gives out a value only for an entry in its own record of the instance. The [first version](steps.md#gaps) doesn't do that yet |
 | [`brokered-boot-key`](../../../../../requirements/server/brokered-boot-key.yaml) | The certificate replaces the key |
 | [`brokered-secret-outside-host`](../../../../../requirements/server/brokered-secret-outside-host.yaml) | Changed with this RFC. On the host, a value is only in memory. The key of a GitHub App and signing keys stay in the server |
 | [`brokered-grant-record`](../../../../../requirements/server/brokered-grant-record.yaml) | A record each time that the server gives a value out |
