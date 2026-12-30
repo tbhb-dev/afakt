@@ -61,6 +61,7 @@ go_test(
         "//internal/domain/agent",
         "//internal/domain/worker",
         "//internal/domain/workload",
+        "//internal/support/health",
         "//internal/support/wirecheck",
         "//vendor/pgregory.net/rapid",
     ],

@@ -135,6 +135,20 @@ func CloseUnused(srv *http.Server) {
 func Run(
 	ctx context.Context, log *slog.Logger, listener net.Listener, srv *http.Server, message string,
 ) error {
+	return serve(ctx, log, listener, srv, message, func() error {
+		// Running requests can still end, also when the listener has failed.
+		drain, cancel := context.WithTimeout(context.WithoutCancel(ctx), Timeout)
+		defer cancel()
+
+		return srv.Shutdown(drain)
+	})
+}
+
+// serve is Run with drain, which ends srv.
+func serve(
+	ctx context.Context, log *slog.Logger, listener net.Listener, srv *http.Server, message string,
+	drain func() error,
+) error {
 	CloseUnused(srv)
 
 	done := make(chan error, 1)
@@ -149,11 +163,7 @@ func Run(
 	case <-ctx.Done():
 	}
 
-	// Running requests can still end, also when the listener has failed.
-	drain, cancel := context.WithTimeout(context.WithoutCancel(ctx), Timeout)
-	defer cancel()
-
-	err := srv.Shutdown(drain)
+	err := drain()
 
 	if serveErr == nil {
 		serveErr = <-done

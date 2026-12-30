@@ -83,6 +83,15 @@ func waitGone(t *testing.T, socket string, values secrets.ValueStore, count int)
 	}
 }
 
+// requireCut fails the test unless err says that a stop cut an answer on link.sock.
+func requireCut(t *testing.T, err error) {
+	t.Helper()
+
+	if !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "link.sock") {
+		t.Error("the stop that cut an answer:", err)
+	}
+}
+
 // standIn is a model provider. Between the two pieces of an answer, it waits for the
 // channel that it returns.
 func standIn(t *testing.T) (chan<- struct{}, llmupstream.Options) {
@@ -228,7 +237,7 @@ func TestModelRequests(t *testing.T) {
 
 	waitGone(t, link, values, 1)
 	close(values.end)
-	requireOK(t, <-stopped)
+	requireCut(t, <-stopped)
 
 	// The next server finds the socket file as a killed one leaves it.
 	requireOK(t, os.Rename(kept, link))
@@ -355,7 +364,9 @@ func TestFailureDuringSave(t *testing.T) {
 	api, err := newAPI(cfg, files)
 	requireOK(t, err)
 
-	go func() { done <- runServer(ctx, log, cfg, secret.Bytes{}, creator, gateway, files, api, nil) }()
+	go func() {
+		done <- runServer(ctx, log, cfg, secret.Bytes{}, creator, gateway, files, api, nil, nil)
+	}()
 
 	// The server looks for a program behind its path once link.sock is open.
 	_, err = taken.Accept()
@@ -509,7 +520,7 @@ func TestNoModels(t *testing.T) {
 				name, err, admitted, opts.AdmitReport())
 		}
 
-		stop()
+		requireOK(t, stop())
 	}
 }
 
@@ -703,7 +714,7 @@ func startAgyServer(
 
 	var noImages secrets.Pull
 
-	go func() { done <- run(ctx, log, cfg, values, providers, upstream, noImages) }()
+	go func() { done <- run(ctx, log, cfg, values, providers, upstream, noImages, shortStop()) }()
 
 	for range 2 {
 		select {
@@ -969,7 +980,7 @@ func TestStopDuringReport(t *testing.T) {
 
 	go func() {
 		creator := secrets.NewCreator(nil, nil, nil, nil)
-		done <- runServer(ctx, log, cfg, secret.Bytes{}, creator, nil, files, api, reports)
+		done <- runServer(ctx, log, cfg, secret.Bytes{}, creator, nil, files, api, reports, nil)
 	}()
 
 	select {

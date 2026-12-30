@@ -70,6 +70,28 @@ func stopServer(t *testing.T, limit time.Duration) (fixture, savedReports, *work
 	return running, saved, service, starts
 }
 
+// A held report is answered as soon as the server is asked to stop.
+func TestServerStopAnswersHeldReport(t *testing.T) {
+	t.Setenv("TMPDIR", "/tmp")
+
+	running, saved, _, _ := stopServer(t, time.Minute)
+	answered := make(chan int, 1)
+
+	go func() {
+		status, _, _ := running.fetch(t, "/v1/worker-reports", reportBody, nil)
+		answered <- status
+	}()
+
+	<-saved
+	running.stop()
+
+	// A report that still waits at the server's limit gets no answer.
+	status, err := <-answered, <-running.done
+	if status != 200 || err != nil {
+		t.Errorf("got %d, %v", status, err)
+	}
+}
+
 // A stop during a held report arrives without waiting for the end of the wait,
 // and a report that repeats its number waits again.
 func TestStopEndsHeldReport(t *testing.T) {

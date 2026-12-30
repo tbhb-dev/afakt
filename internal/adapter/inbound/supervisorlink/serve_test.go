@@ -20,6 +20,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/inbound/supervisorlink"
 	"go.tbhb.dev/afakt/internal/app/workers"
 	"go.tbhb.dev/afakt/internal/domain/worker"
+	"go.tbhb.dev/afakt/internal/support/health"
 )
 
 const (
@@ -56,6 +57,17 @@ func waiting(release chan struct{}) gateway {
 }
 
 func anyone(net.Conn) bool { return true }
+
+// endingWith serves next on a listener that stop ends.
+func endingWith(stop *health.Stop, next gateway) func(context.Context, net.Listener) error {
+	return func(ctx context.Context, listener net.Listener) error {
+		var opts supervisorlink.Options
+
+		opts.Stop = stop
+
+		return supervisorlink.ServeWithin(ctx, listener, opts, next, time.Minute)
+	}
+}
 
 // fixture is a server on a real socket, and a client of it.
 type fixture struct {
@@ -230,7 +242,7 @@ func TestStopDuringAnswer(t *testing.T) {
 	t.Setenv("TMPDIR", "/tmp")
 
 	ended := make(chan struct{})
-	running := start(t, serving(anyone,
+	running := start(t, endingWith(health.NewStop(time.Second),
 		func(ctx context.Context, writer http.ResponseWriter, _ io.Reader, _ string) {
 			_, _ = io.WriteString(writer, "part")
 			_ = http.NewResponseController(writer).Flush()
@@ -254,8 +266,7 @@ func TestStopDuringAnswer(t *testing.T) {
 	running.stop()
 	<-ended
 
-	// Shutdown alone would wait 2 seconds before anything ends the request.
-	if waited := time.Since(stopped); waited > time.Second {
+	if waited := time.Since(stopped); waited < time.Second || waited > 6*time.Second {
 		t.Errorf("the request ended after %s", waited)
 	}
 
@@ -265,7 +276,7 @@ func TestStopDuringAnswer(t *testing.T) {
 	}
 
 	err = <-running.done
-	if err != nil {
+	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Errorf("stop: %v", err)
 	}
 }
@@ -277,7 +288,7 @@ func TestStuckGateway(t *testing.T) {
 	release := make(chan struct{})
 	defer close(release)
 
-	running := start(t, serving(anyone, waiting(release)))
+	running := start(t, endingWith(health.NewStop(time.Second), waiting(release)))
 
 	response, err := running.send(t, route, "hi", nil)
 	if err != nil {
@@ -296,26 +307,18 @@ func TestStuckGateway(t *testing.T) {
 	}
 }
 
-// unused opens a connection to the server that sends nothing.
-func (f fixture) unused(t *testing.T) net.Conn {
-	t.Helper()
-
-	conn, err := f.client.DialContext(t.Context(), "unix", "")
-	if err != nil || conn == nil {
-		panic(err) // t.Fatal doesn't end the flow for nilaway.
-	}
-
-	t.Cleanup(func() { _ = conn.Close() })
-
-	return conn
-}
-
 // A connection that never sends a request doesn't delay the end.
 func TestStopBesideUnused(t *testing.T) {
 	t.Setenv("TMPDIR", "/tmp")
 
 	running := start(t, serving(anyone, echo))
-	running.unused(t)
+
+	unused, err := running.client.DialContext(t.Context(), "unix", "")
+	if err != nil || unused == nil {
+		panic(err) // t.Fatal doesn't end the flow for nilaway.
+	}
+
+	t.Cleanup(func() { _ = unused.Close() })
 
 	// The server takes connections in their order, so it has the unused one after this.
 	status, _, err := running.fetch(t, route, "hi", nil)
@@ -335,12 +338,13 @@ func TestStopBesideUnused(t *testing.T) {
 	}
 }
 
-// A request that runs when the server ends still gets its answer, also over HTTP/2.
+// A request that runs when the server ends still gets its answer, also over HTTP/2. A new
+// one on the same connection gets status 503.
 func TestStopKeepsAnswer(t *testing.T) {
 	t.Setenv("TMPDIR", "/tmp")
 
-	release := make(chan struct{})
-	running := start(t, serving(anyone,
+	release, stop := make(chan struct{}), health.NewStop(time.Minute)
+	running := start(t, endingWith(stop,
 		func(_ context.Context, writer http.ResponseWriter, _ io.Reader, _ string) {
 			_ = http.NewResponseController(writer).Flush()
 
@@ -348,7 +352,6 @@ func TestStopKeepsAnswer(t *testing.T) {
 
 			_, _ = io.WriteString(writer, "done")
 		}))
-	unused := running.unused(t)
 
 	response, err := running.send(t, route, "hi", nil)
 	if err != nil {
@@ -361,12 +364,11 @@ func TestStopKeepsAnswer(t *testing.T) {
 
 	running.stop()
 
-	// The end of the unused connection shows that the server is ending now.
-	_ = unused.SetReadDeadline(time.Now().Add(time.Minute))
+	<-stop.Asked()
 
-	_, err = unused.Read(make([]byte, 1))
-	if !errors.Is(err, io.EOF) {
-		t.Errorf("the unused connection: %v", err)
+	status, _, err := running.fetch(t, route, "hi", nil)
+	if err != nil || status != http.StatusServiceUnavailable {
+		t.Errorf("a new request: %d, %v", status, err)
 	}
 
 	close(release)

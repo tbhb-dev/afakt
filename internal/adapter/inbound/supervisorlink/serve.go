@@ -6,8 +6,9 @@
 package supervisorlink
 
 import (
+	"cmp"
 	"context"
-	"fmt"
+	"errors"
 	"io"
 	"log/slog"
 	"net"
@@ -27,7 +28,6 @@ const (
 	// requestTimeout limits the start of a request and the wait for a report answer.
 	requestTimeout = 10 * time.Second
 	idleTimeout    = 5 * time.Minute
-	stopTimeout    = 2 * time.Second
 )
 
 var workloadID = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
@@ -45,8 +45,8 @@ type Gateway interface {
 // closes listener. It closes each connection that opts.Own doesn't accept, and
 // without opts.Own, every one.
 //
-// The end of ctx also ends the open requests. Serve then gives their handlers 2
-// seconds to return before closing connections. It waits for every report save.
+// The end of ctx is the request to stop, which opts.Stop handles. An open report is
+// answered then. Serve waits for every report save.
 func Serve(
 	ctx context.Context, log *slog.Logger, listener net.Listener,
 	opts Options, gateway Gateway,
@@ -73,6 +73,8 @@ func serve(
 	mux.HandleFunc("POST /v1/llm/requests", handler(gateway))
 	mux.HandleFunc("/v1/agent-launches/{launch}/repository", repository(log, opts.Repositories))
 
+	stop := cmp.Or(opts.Stop, health.NewStop(health.StopLimit))
+
 	report, stopReports := reports(log, opts, timeout)
 	defer stopReports()
 
@@ -80,43 +82,21 @@ func serve(
 	handleStarts(mux, log, opts, timeout)
 
 	server := &http.Server{ //nolint:exhaustruct_v5 // Go's defaults for the rest.
-		Handler:           mux,
+		Handler:           stop.Count(mux),
 		Protocols:         &protocols,
 		HTTP2:             &streams,
-		BaseContext:       func(net.Listener) context.Context { return ctx },
 		ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelWarn),
 		ReadHeaderTimeout: requestTimeout,
 		ReadTimeout:       timeout,
 		WriteTimeout:      timeout,
 		IdleTimeout:       idleTimeout,
 	}
-	defer func() { _ = server.Close() }() // Cuts what Shutdown left open.
 
-	health.CloseUnused(server)
-
-	done := make(chan error, 1)
-	go func() { done <- server.Serve(listener) }()
-
-	log.InfoContext(ctx, "listening for supervisors")
-
-	select {
-	case err := <-done:
-		return fmt.Errorf("serve supervisors: %w", err)
-	case <-ctx.Done():
+	if opts.Reports != nil {
+		opts.Reports.Stopping = stop.Asked()
 	}
 
-	drain, cancel := context.WithTimeout(context.WithoutCancel(ctx), stopTimeout)
-	defer cancel()
-
-	err := server.Shutdown(drain)
-
-	<-done //nolint:errcheck // Shutdown closed the listener, so its error says nothing new.
-
-	if err != nil {
-		return fmt.Errorf("stop serving supervisors: %w", err)
-	}
-
-	return nil
+	return errors.Join(stop.Run(ctx, log, listener, server, "listening for supervisors"))
 }
 
 // handleStarts adds the routes of the starts that workers hold.
