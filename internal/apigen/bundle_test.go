@@ -25,7 +25,7 @@ const (
 	word   = "type: string\ndescription: d\nmaxLength: 1\n"
 )
 
-const pathFile, schemaA, schemaB = "paths/x.yaml", "schemas/A.yaml", "schemas/B.yaml"
+const bundlePathFile, bundleSchemaA, bundleSchemaB = "paths/x.yaml", "schemas/A.yaml", "schemas/B.yaml"
 
 func file(data []byte) *fstest.MapFile {
 	return &fstest.MapFile{Data: data, Mode: 0, ModTime: time.Time{}, Sys: nil}
@@ -41,7 +41,7 @@ func bundled(t *testing.T, changes map[string]string) (string, error) {
 	}
 
 	files := map[string]string{
-		indexFile: index, pathFile: item, schemaA: object, schemaB: word,
+		indexFile: index, bundlePathFile: item, bundleSchemaA: object, bundleSchemaB: word,
 	}
 	maps.Copy(files, changes)
 
@@ -79,28 +79,28 @@ func TestBundleRefuses(t *testing.T) {
 	t.Parallel()
 
 	for name, test := range map[string]struct{ file, text, want string }{
-		"a ref to no file":  {schemaA, "", "names no type"},
+		"a ref to no file":  {bundleSchemaA, "", "names no type"},
 		"no index":          {indexFile, "", indexFile},
 		"an empty index":    {indexFile, "# nothing", indexFile},
-		"broken YAML":       {schemaB, "{", "B.yaml"},
-		"no path file":      {pathFile, "", "/v1/x"},
+		"broken YAML":       {bundleSchemaB, "{", "B.yaml"},
+		"no path file":      {bundlePathFile, "", "/v1/x"},
 		"a path left out":   {"paths/y.yaml", item, "leaves it out"},
-		"a ref elsewhere":   {pathFile, "get: {$ref: ../x/A.yaml}", "isn't a file in schemas/"},
-		"a schema's ref":    {schemaA, "$ref: ../paths/x.yaml", "isn't a file in schemas/"},
-		"no operationId":    {pathFile, "get: {}", "no operationId"},
-		"no description":    {pathFile, "get: {operationId: x, responses: {\"200\": {}}}", "description"},
-		"an unbounded text": {schemaB, "type: string\ndescription: d\n", "maxLength"},
+		"a ref elsewhere":   {bundlePathFile, "get: {$ref: ../x/A.yaml}", "isn't a file in schemas/"},
+		"a schema's ref":    {bundleSchemaA, "$ref: ../paths/x.yaml", "isn't a file in schemas/"},
+		"no operationId":    {bundlePathFile, "get: {}", "no operationId"},
+		"no description":    {bundlePathFile, "get: {operationId: x, responses: {\"200\": {}}}", "description"},
+		"an unbounded text": {bundleSchemaB, "type: string\ndescription: d\n", "maxLength"},
 		"a camelCase field": {
-			schemaA,
+			bundleSchemaA,
 			"type: object\ndescription: d\nadditionalProperties: false\nproperties:\n  aB:\n    $ref: ./B.yaml\n",
 			"aB",
 		},
 		"a type inside itself": {
-			schemaB,
+			bundleSchemaB,
 			"type: array\ndescription: d\nmaxItems: 1\nitems:\n  $ref: ./A.yaml\n",
 			"contains itself",
 		},
-		"a missing type": {schemaB, "", "names no type"},
+		"a missing type": {bundleSchemaB, "", "names no type"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

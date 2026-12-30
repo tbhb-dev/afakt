@@ -8,6 +8,16 @@ allow:
   depOnAnyVendor: false
   deepScan: false  # The Bazel test parses imports without invoking Go.
 
+# The new tree of RFC 0018 has no components here: the layer tests and depguard
+# check it.
+exclude:
+  - internal/modules
+  - internal/platform
+  - internal/httpapi/guest
+  - cmd/af-next
+  - cmd/afakt-guest-next
+  - cmd/afakt-guest-init-next
+
 components:
   cmd_af: {in: cmd/af}
   cmd_release_list: {in: cmd/release-list}
@@ -170,31 +180,6 @@ components:
   in_web: {in: internal/adapter/inbound/web}
   in_webhook: {in: internal/adapter/inbound/webhook}
   in_guestconn: {in: internal/adapter/inbound/guestconn}
-  # RFC 0018's modules, one for each folder
-  mod_faults: {in: internal/modules/faults}
-  mod_faultstest: {in: internal/modules/faults/faultstest}
-  mod_faults_around: {in: internal/modules/faults/testdata/around}
-  mod_web: {in: internal/modules/web}
-  mod_web_site: {in: internal/modules/web/internal/site}
-  mod_web_server: {in: internal/modules/web/afaktserver}
-  # RFC 0018's shared platform packages without a driver or faults
-  plat_bytesize: {in: internal/platform/bytesize}
-  plat_capture: {in: internal/platform/capture}
-  plat_cli: {in: internal/platform/cli}
-  plat_dropwriter: {in: internal/platform/dropwriter}
-  plat_egress: {in: internal/platform/egress}
-  plat_errs: {in: internal/platform/errs}
-  plat_events_nats: {in: internal/platform/events/nats}
-  plat_health: {in: internal/platform/health}
-  plat_history: {in: internal/platform/history}
-  plat_idbytes: {in: internal/platform/idbytes}
-  plat_lintpackages: {in: internal/platform/lintpackages}
-  plat_safego: {in: internal/platform/safego}
-  plat_telemetry: {in: internal/platform/telemetry}
-  plat_testutil: {in: internal/platform/testutil}
-  plat_testutil_cli: {in: internal/platform/testutil/cli}
-  plat_typeid: {in: internal/platform/typeid}
-  plat_webroutes: {in: internal/platform/webroutes}
   # outbound adapters, one each
   out_temporalserver: {in: internal/adapter/outbound/temporalserver}
   out_dialect: {in: internal/adapter/outbound/store/dialect}
@@ -313,25 +298,11 @@ components:
   guest_runtime: {in: internal/guest/runtime}
   guest_tasklog: {in: internal/guest/tasklog}
   guest_hosttest: {in: internal/guest/hostconn/hosttest}  # the guest's end against the host's
-  # the guest of the workloads module
-  workloads_guest_agent: {in: internal/modules/workloads/internal/guest/agent}
-  workloads_guest_capture: {in: internal/modules/workloads/internal/guest/capture}
-  workloads_guest_dns: {in: internal/modules/workloads/internal/guest/dns}
-  workloads_guest_osdrivers_linux_transparent:
-    in: internal/modules/workloads/internal/guest/osdrivers/linux/transparent
-  workloads_guest_osdrivers_sockets: {in: internal/modules/workloads/internal/guest/osdrivers/sockets}
-  workloads_guest_launch: {in: internal/modules/workloads/internal/guest/launch}
-  workloads_guest_launch_launcher: {in: internal/modules/workloads/internal/guest/launch/testdata/launcher}
-  workloads_guest_launch_limits: {in: internal/modules/workloads/internal/guest/launch/limits}
-  workloads_guest_patch: {in: internal/modules/workloads/internal/guest/patch}
-  workloads_guest_pid1: {in: internal/modules/workloads/internal/guest/pid1}
-  workloads_guest_runtime: {in: internal/modules/workloads/internal/guest/runtime}
-  workloads_guest_tasklog: {in: internal/modules/workloads/internal/guest/tasklog}
-  workloads_guesttest: {in: internal/modules/workloads/internal/adapters/guesttest}
-  workloads_afaktguest: {in: internal/modules/workloads/afaktguest}
-  workloads_afaktguestinit: {in: internal/modules/workloads/afaktguestinit}
-  cmd_afakt_guest: {in: cmd/afakt-guest-next}
-  cmd_afakt_guest_init_next: {in: cmd/afakt-guest-init-next}
+  # RFC 0018's API, for every group
+  sdk: {in: [sdk/go, sdk/go/*]}
+  httpapi: {in: internal/httpapi/*}
+  guestclient: {in: internal/guestclient}
+  api_integration: {in: test/integration/api}
   # composition roots
   boot_agent: {in: internal/bootstrap/agent}
   boot_kb: {in: internal/bootstrap/kb}
@@ -344,11 +315,6 @@ components:
   boot_worker: {in: internal/bootstrap/worker}
   boot_workload: {in: internal/bootstrap/workload}
   boot_watchdog: {in: internal/bootstrap/watchdog}
-
-  # RFC 0018: the guest's HTTP API.
-  guestclient: {in: internal/guestclient}
-  httpapi_guest: {in: internal/httpapi/guest}
-  workloads_root: {in: internal/modules/workloads}
 
 
 vendors:
@@ -380,7 +346,6 @@ vendors:
   containerd:
     in:
       - github.com/containerd/containerd/v2/**
-      - github.com/containerd/continuity/fs
       - github.com/containerd/errdefs
       - github.com/opencontainers/runtime-spec/**
       - github.com/moby/sys/user
@@ -406,15 +371,10 @@ vendors:
   semver: {in: golang.org/x/mod/semver}
   failsafe: {in: [github.com/failsafe-go/failsafe-go, github.com/failsafe-go/failsafe-go/**]}
   rapid: {in: pgregory.net/rapid}
-  oapi_runtime: {in: github.com/oapi-codegen/runtime}
+  gotools: {in: golang.org/x/tools/**}
+  oapi_runtime: {in: [github.com/oapi-codegen/runtime, github.com/oapi-codegen/runtime/**]}
 
 deps:
-  # RFC 0018: the guest's HTTP API.
-  guestclient: {mayDependOn: [guestclient], canUse: [oapi_runtime, rapid]}
-  # Only its test uses rapid.
-  httpapi_guest: {mayDependOn: [guestclient, httpapi_guest, workloads_root, plat_safego], canUse: [oapi_runtime, rapid]}
-  workloads_root: {mayDependOn: [workloads_root]}
-
   cmd_af: {mayDependOn: [af]}
   cmd_release_list: {mayDependOn: [release_list]}
   release_list:
@@ -579,31 +539,6 @@ deps:
                   workflow, activities, out_temporalserver, s_idbytes, drv_files, s_atomicfile]
     canUse: [temporal_sdk, rapid]
   in_web: {mayDependOn: [in_web]}
-  mod_faults: {mayDependOn: [mod_faults, plat_errs], canUse: [failsafe, otel, rapid]}
-  mod_faultstest: {mayDependOn: [mod_faults], canUse: [otel]}
-  mod_faults_around: {mayDependOn: [mod_faults_around]}
-  mod_web: {mayDependOn: [mod_web], canUse: [toml]}  # Only a test can use toml.
-  mod_web_site: {mayDependOn: [mod_web_site, plat_webroutes], canUse: [rapid]}  # Only a test uses rapid.
-  mod_web_server:
-    mayDependOn: [mod_web_server, mod_web, mod_web_site, plat_webroutes, plat_health]
-    canUse: [rapid]  # Only a test can use rapid.
-  plat_bytesize: {mayDependOn: [plat_bytesize], canUse: [rapid]}  # Only a test can use rapid.
-  plat_capture: {mayDependOn: [plat_capture]}
-  plat_cli: {mayDependOn: [plat_cli, plat_errs], canUse: [cobra, pty, term]}  # Only a test can use pty.
-  plat_dropwriter: {mayDependOn: [plat_dropwriter]}
-  plat_egress: {mayDependOn: [plat_egress], canUse: [rapid]}  # Only a test can use rapid.
-  plat_errs: {mayDependOn: [plat_errs]}
-  plat_events_nats: {mayDependOn: [plat_events_nats], canUse: [nats, rapid]}  # Only a test can use rapid.
-  plat_health: {mayDependOn: [plat_health], canUse: [rapid]}  # Only a test can use rapid.
-  plat_history: {mayDependOn: [plat_history, plat_typeid]}
-  plat_idbytes: {mayDependOn: [plat_idbytes]}
-  plat_lintpackages: {mayDependOn: [plat_lintpackages], canUse: [modfile]}
-  plat_safego: {mayDependOn: [plat_safego]}
-  plat_telemetry: {mayDependOn: [plat_telemetry], canUse: [logr, otel]}
-  plat_testutil: {mayDependOn: [plat_testutil], canUse: [testscript]}
-  plat_testutil_cli: {mayDependOn: [plat_testutil_cli], canUse: [cobra]}
-  plat_typeid: {mayDependOn: [plat_typeid], canUse: [rapid]}  # Only a test can use rapid.
-  plat_webroutes: {mayDependOn: [plat_webroutes]}
   in_webhook: {mayDependOn: [in_webhook, domain_event, domain_secret], canUse: [xrate]}
   in_guestconn:
     mayDependOn: [in_guestconn, domain_typeid, s_guestconn, s_idbytes, s_wirecheck, s_guestrules, api_guest]
@@ -817,51 +752,6 @@ deps:
     canUse: [containerd, xsys, pty, rapid]  # Only a test can use rapid.
   guest_tasklog: {mayDependOn: [guest_tasklog]}
 
-  workloads_guest_launch:
-    mayDependOn: [workloads_guest_launch]
-    canUse: [xsys, pty, rapid]  # Only a test can use rapid.
-  workloads_guest_launch_launcher: {mayDependOn: [workloads_guest_launch]}
-  workloads_guest_launch_limits: {mayDependOn: [workloads_guest_launch], canUse: [containerd]}
-  workloads_guest_patch:
-    mayDependOn: [workloads_guest_patch, plat_capture]
-    canUse: [xsys, rapid]  # Only a test can use rapid.
-  workloads_guest_tasklog: {mayDependOn: [workloads_guest_tasklog]}
-  # RFC 0018: the guest's programs. The host drives the agent test through a test-only adapter.
-  workloads_guesttest: {mayDependOn: [guestclient]}
-  workloads_guest_agent:
-    mayDependOn:
-      - workloads_guest_agent
-      - workloads_guest_capture
-      - workloads_guest_dns
-      - workloads_guest_osdrivers_linux_transparent
-      - workloads_guest_osdrivers_sockets
-      - workloads_guest_launch
-      - workloads_guest_patch
-      - workloads_guest_pid1
-      - workloads_guest_runtime
-      - workloads_root
-      - httpapi_guest
-      - workloads_guesttest
-    canUse: [xsys, containerd]
-  workloads_guest_capture: {mayDependOn: [workloads_guest_capture], canUse: [xsys, rapid]}  # Only a test can use rapid.
-  workloads_guest_dns:
-    mayDependOn: [workloads_guest_dns, workloads_guest_osdrivers_sockets]
-    canUse: [dns, rapid]  # Only a test can use rapid.
-  workloads_guest_osdrivers_linux_transparent:
-    mayDependOn: [workloads_guest_osdrivers_linux_transparent]
-    canUse: [xsys]
-  workloads_guest_osdrivers_sockets: {mayDependOn: [workloads_guest_osdrivers_sockets]}
-  workloads_guest_pid1: {mayDependOn: [workloads_guest_pid1, workloads_root], canUse: [xsys]}
-  workloads_guest_runtime:
-    mayDependOn: [workloads_guest_runtime, workloads_guest_launch, workloads_guest_tasklog, workloads_root]
-    canUse: [containerd, xsys, pty, rapid]  # Only a test can use pty and rapid.
-  workloads_afaktguest:
-    mayDependOn: [workloads_guest_agent, workloads_guest_launch, workloads_guest_runtime, workloads_root]
-    canUse: [xsys, vsock]
-  workloads_afaktguestinit: {mayDependOn: [workloads_guest_pid1]}
-  cmd_afakt_guest: {mayDependOn: [workloads_afaktguest]}
-  cmd_afakt_guest_init_next: {mayDependOn: [workloads_afaktguestinit]}
-
   guest_hosttest:
     mayDependOn: [guest_agent, guest_capture, guest_hostconn, guest_runtime, guest_tasklog, in_guestconn, s_guestconn,
                   api_guest]
@@ -879,7 +769,12 @@ deps:
   watchdog_e2e: {mayDependOn: [s_testkit], canUse: [testscript]}
   cmd_guest: {mayDependOn: [guest_pid1]}
   cmd_launch: {mayDependOn: [guest_launch]}
-  apigen_command: {mayDependOn: [apigen, apigen_command]}
+  apigen_command: {mayDependOn: [apigen, apigen_command], canUse: [gotools]}
+  sdk: {mayDependOn: [sdk], canUse: [oapi_runtime]}
+  httpapi: {mayDependOn: [sdk], canUse: [oapi_runtime]}
+  # RFC 0018: the guest's HTTP API.
+  guestclient: {mayDependOn: [guestclient], canUse: [oapi_runtime, rapid]}
+  api_integration: {mayDependOn: [sdk, httpapi]}
   cmd_apigen: {mayDependOn: [apigen_command]}
   faultgen: {mayDependOn: [faultgen], canUse: [yaml]}
   cmd_faultgen: {mayDependOn: [faultgen]}

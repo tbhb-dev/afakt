@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("---\ntitle: Example\n---\n`<Example note={1}>`\n<Example note={`>${{x: '}'} }`}/>\n")

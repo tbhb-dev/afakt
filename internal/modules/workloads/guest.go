@@ -154,6 +154,12 @@ type GuestLink struct {
 	Done <-chan struct{}
 }
 
+// GuestCheckout is a commit to check out of a Git bundle of Size bytes. Format is sha1 or sha256.
+type GuestCheckout struct {
+	ID, Format, Commit string
+	Size               int64
+}
+
 // GuestDiff says what a patch of the workspace doesn't have.
 type GuestDiff struct {
 	NestedRepositories []string

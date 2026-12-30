@@ -16,6 +16,7 @@ bazel-*
 .vale/write-good/
 
 /node_modules/
+/api/node_modules/
 /api/openapi-typescript/node_modules/
 /design/node_modules/
 /design/agent-use/answers/
@@ -40,9 +41,11 @@ bazel-*
 # Copied from Bazel's outputs by go generate ./api/...
 /api/**/gen/
 /api/**/types.gen.go
-/api/**/openapi.yaml
+# The joined files of the YAML files, which //api:generate writes.
+/api/openapi.yaml
+/api/*/v*/openapi.yaml
 /internal/guestclient/gen.go
-/internal/httpapi/*/gen.go
+/internal/httpapi/guest/gen.go
 
 # Copied from Bazel's outputs by //internal/support/faults:generate
 /internal/support/faults/catalog.gen.go
