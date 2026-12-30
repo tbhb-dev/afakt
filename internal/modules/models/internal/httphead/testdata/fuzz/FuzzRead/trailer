@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("POST / HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\nTrailer: Content-Length\r\n\r\n")
