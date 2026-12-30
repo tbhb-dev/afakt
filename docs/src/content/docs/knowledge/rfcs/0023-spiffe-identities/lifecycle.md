@@ -42,7 +42,7 @@ A repeated claim gets the same receipt with a new token. The server never stores
 | Tokens for the API and the models | The supervisor | The same | With less than 90 seconds left, or when the proxy needs one |
 
 - **About halfway means a random moment** between 40% and 60% of the lifetime. Otherwise, all workers that start together would also renew together.
-- **A supervisor renews by itself for 24 hours at most.** At a claim and at `reissue`, the server writes its own time into the token's claim `vouched_at`. A renewal copies that time, and never moves it. When it's more than 24 hours ago by the server's clock, `POST /v1/token` answers 401. The supervisor then asks its worker, as after a sleep. A stolen token can't go on for as long as the instance runs.
+- **A supervisor renews by itself for 24 hours at most.** At a claim and at `reissue`, the server writes its own time into the token's claim `vouched_at`. A renewal copies that time, and never moves it. When it's more than 24 hours ago by the server's clock, `POST /v1/token` answers 401. From then on, the way is the same as after a sleep, through the worker. A stolen token can't go on for as long as the instance runs.
 - **Clients count a token's time from its arrival,** so their clock doesn't matter for it.
 - **After a failure,** a client tries again after 1 second, and then after twice as long each time, up to 1 minute, each with a random part.
 - **A new certificate doesn't disturb the guest's connection.** An open one goes on, and the next one gets the new certificate. A [trial](changes-and-plan.md#trial-results) showed that.
@@ -50,7 +50,7 @@ A repeated claim gets the same receipt with a new token. The server never stores
 
 ## Resume from saved memory
 
-A resume continues the same instance with a new supervisor and a new proxy. The saved memory has no key and no token of an identity. The new proxy has the same certificate authority for programs in the guest as the old one, because that key waits in the encrypted file with the saved memory, as in [RFC-0019](../0019-workload-trust-boundary/processes.md#suspended-instances).
+A resume continues the same instance with a new supervisor and a new proxy. The saved memory has no key and no token of an identity. For programs in the guest, the new proxy has the old one's certificate authority, because that key waits in the encrypted file with the saved memory, as in [RFC-0019](../0019-workload-trust-boundary/processes.md#suspended-instances).
 
 1. With its claim of the resume, the worker gets a new token. The instance number is the same.
 2. As at a start, the new supervisor gets a new certificate.
@@ -73,7 +73,7 @@ If the check fails, because [somebody replaced the authority](authority.md#a-gue
 2. It asks its worker through the control socket, and the worker sends `POST /v1/starts/{id}/reissue`.
 3. With the new token, it gets new ones for the proxy. A program's request waits in the proxy for that long.
 
-**If a request of the proxy gets the 401 first,** the proxy asks its supervisor for new tokens, and the same steps follow. It doesn't send that request again, because it hasn't kept the body. The program gets 503 with `Retry-After: 1`, and `af` or the harness tries again. It never sees the 401, which a harness could take for a failed sign-in. For models, the header `Afakt-Llm-Gateway-Error` tells the server's own 401 from [a provider's](../../engineering/architecture/workloads/network-credentials.md#errors), which goes on to the harness.
+**The proxy's own request may get the 401 first.** Then it requests new tokens from its supervisor, which goes through the same steps. It doesn't send its request again, because it hasn't kept the body. The program gets 503 with `Retry-After: 1`, and `af` or the harness tries again. No program sees the 401, which a harness could take for a failed sign-in. For models, the header `Afakt-Llm-Gateway-Error` tells the server's own 401 from [a provider's](../../engineering/architecture/workloads/network-credentials.md#errors), which goes on to the harness.
 
 If the worker is away too, its workloads have no models and no API until it's back. Their containers run on.
 

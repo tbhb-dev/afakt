@@ -35,7 +35,7 @@ Both are for ECDSA with P-256.
 
 ### One key and no intermediate
 
-**The first version has one key,** which signs every certificate itself. The operator decided that. It replaces an earlier decision, with an offline root and an intermediate in the server.
+**The first version has one key,** which signs every certificate itself. The operator decided that, and it replaces an earlier decision. That one had an offline root, and an intermediate in the server.
 
 | | Root and intermediate in the server | Root offline | One key |
 | --- | --- | --- | --- |
@@ -57,7 +57,7 @@ Both are for ECDSA with P-256.
 
 ### Certificates that the server knows
 
-**The server keeps a list of its certificates for workers, each until it ends.** An entry has the worker's ID, the serial number, and the SHA-256 of the public key. On the worker API, the server refuses a certificate unless all three match an entry, and raises an alarm. A valid signature on any other certificate means that somebody else has the authority's key. A serial number alone wouldn't show that, because they can copy one.
+**The server lists each certificate of a worker until it ends.** An entry has the worker's ID, the serial number, and the SHA-256 of the public key. If a certificate on the worker API doesn't match an entry in all three, the server refuses it and raises an alarm, because a valid signature on such a certificate means that somebody else has the authority's key. They could copy a serial number.
 
 The list is one small table, and the server writes a row whenever it issues. Workloads' certificates aren't on it, because no service of the server accepts them.
 

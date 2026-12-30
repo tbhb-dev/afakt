@@ -138,7 +138,7 @@ These old threats change, and keep their names:
 | R28 | A worker passes for the server at a join | The exact ID, before the token goes out | [Fixed](joining.md#the-requests) |
 | R28 | A compromised proxy connects to the worker API with the workload's certificate | The kind of ID, `/worker/ID` | [Fixed](tokens-and-routes.md#checks-of-a-certificate) |
 | R28 | A token with a second audience, another header, or another algorithm | afakt's checks around the library | [Fixed](tokens-and-routes.md#checks-of-a-token) |
-| R28 | A request has two proofs, and the server checks one and believes the other | Each route counts only its own. A renewal with both fails | [Fixed](tokens-and-routes.md#two-proofs-in-one-request) |
+| R28 | A request has two proofs, and the server checks one and believes the other | Each route counts only its own. A renewal with both fails | [Fixed](tokens-and-routes.md#the-proof-for-each-route) |
 | R29 | A certificate request has the server's name in it, or wants to be an authority | Only the public key counts. The authority's certificate rules out another authority below it | [Fixed](authority.md#a-certificate) |
 | R29 | A hundred joins at once with one token | One transaction | [Fixed](joining.md#a-token-works-once) |
 | R30 | An open connection goes on after its certificate has ended, or after somebody has removed its worker | Each request checks both | [Fixed](tokens-and-routes.md#checks-of-a-certificate) |
@@ -178,7 +178,7 @@ A check that takes one proof for another is the likeliest mistake here. Each cel
 | Workload's certificate | Refused, by its ID | The same | The same | The same | Doesn't count | Doesn't count | Doesn't count |
 | Server's certificate | Refused, by its ID | The same | The same | The same | Doesn't count | Doesn't count | Doesn't count |
 
-**A join needs both parts,** and fails without either. **Doesn't count** means that the server ignores a certificate or never requests one. The route's [own proof](tokens-and-routes.md#two-proofs-in-one-request) still has to come. **Anything from another deployment** fails because of its trust domain, or because of its signature if both have the same name.
+**A join needs both parts,** and fails without either. **Doesn't count** means that the server ignores a certificate or never requests one. The route's [own proof](tokens-and-routes.md#the-proof-for-each-route) still has to come. **Anything from another deployment** fails because of its trust domain, or because of its signature if both have the same name.
 
 | Somebody shows, as the server | To a worker, a supervisor, or the proxy | To a guest |
 | --- | --- | --- |

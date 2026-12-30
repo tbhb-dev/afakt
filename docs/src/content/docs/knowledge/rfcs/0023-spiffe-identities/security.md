@@ -121,7 +121,7 @@ A backup of the database brings back what somebody has removed since then:
 | Instances that ended since the backup | The worker's next report doesn't have them. The server then records their loss |
 | Instances that started since the backup | The server doesn't know them, and [has the worker stop them](../../engineering/architecture/workloads/scheduling.md#reports) |
 
-The manual has this step beside [RFC-0022's two commands after a restore](../0022-passkeys-and-oauth/enrolling.md#after-a-restore), and until the operator takes it, a removed worker can get certificates with its lasting key, and new workloads with their credentials.
+This step comes in the manual beside [RFC-0022's two commands after a restore](../0022-passkeys-and-oauth/enrolling.md#after-a-restore), and until then, a removed worker can get certificates with its lasting key, and new workloads with their credentials.
 
 ## A plain token or one with a key
 

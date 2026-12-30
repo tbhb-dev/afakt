@@ -33,7 +33,7 @@ sidebar: {label: Tokens and routes, order: 4}
 - **On these two, the server shows its X.509-SVID.** The caller checks for the ID `spiffe://prod.example.com/server`, and not for the name in the address.
 - **On the REST API, the certificate depends on who ends the encryption.** If the server does it without a certificate of its own for the name, it's the X.509-SVID. Otherwise, it's an ordinary certificate for the name in the address. The server knows which from its configuration, and says so with each token for the API. The proxy accepts only that one.
 
-**A supervisor learns the addresses of the workload API and the REST API from its worker.** They're in the server's answers to the claim and to `reissue`, and the supervisor passes them on to its proxy.
+**The worker gives a supervisor the addresses of the workload API and the REST API.** They're in the server's answers to the claim and to `reissue`, and the supervisor passes them on to its proxy.
 
 A worker beside its server uses these addresses too, on the computer's own address `127.0.0.1`.
 
@@ -109,9 +109,9 @@ Mistakes in steps 1 to 5 get 401, and failures in 6 or 7 get 403. For a join tok
 
 **The server gives out no session tickets,** which let a client resume an encrypted session. In the trial, the server then skipped its check of the certificate, because Go doesn't repeat it for a resumed session.
 
-### Two proofs in one request
+### The proof for each route
 
-**Each route names its proof, and ignores any other.**
+**A route takes only its own proof, and ignores any other.**
 
 | Route | Proof |
 | --- | --- |

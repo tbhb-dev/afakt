@@ -46,7 +46,7 @@ The operator decided these points on 2026-12-30:
 - The kind of credential for afakt's own API is [`afaktAPI`](tokens-and-routes.md#a-program-in-the-workload). Like the other [kinds](../0009-credential-brokering/rules.md#one-kind-for-each-entry), it has the name of what it opens.
 - The token for the workload API is [a plain one](security.md#a-plain-token-or-one-with-a-key). It stays in the memory of trusted programs, and lasts 15 minutes. Before anybody opens that API to the internet, the token has to be bound to a key.
 - The guest gets the server's certificates [as `PEM`](authority.md#the-guests-files).
-- The first version has [one key for certificates](authority.md#one-key-and-no-intermediate) in the server, without an offline root or an intermediate. This replaces an earlier decision.
+- In the first version, [one key](authority.md#one-key-and-no-intermediate) in the server signs every certificate. The offline root and the intermediate of an earlier decision go.
 - `afakt worker join` [asks before it joins](joining.md#the-question-before-a-join).
 
 **Everything else in these pages is a proposal.** Nobody has built any of it. The [first version of RFC-0019](../0019-workload-trust-boundary/steps.md#the-first-version) comes before this one.
