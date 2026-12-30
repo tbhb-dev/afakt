@@ -23,7 +23,7 @@ import (
 
 const (
 	// The fixed name of the namespace, so that workers still find it after a restart.
-	namespace = "afakt"
+	namespace = "afakt-next"
 
 	dialLimit = 10 * time.Second
 )

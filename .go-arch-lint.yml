@@ -19,6 +19,7 @@ exclude:
   - cmd/af-next
   - cmd/afakt-guest-next
   - cmd/afakt-guest-init-next
+  - cmd/afakt-server-next
 
 components:
   cmd_af: {in: cmd/af}

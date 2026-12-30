@@ -19,6 +19,9 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/privatefolder"
 )
 
+// The errortype analyzer needs this to know how syscall.Errno is used.
+var _ error = syscall.Errno(0)
+
 // listen opens every listener of opts or none.
 func listen(ctx context.Context, log *slog.Logger, opts Options) ([]net.Listener, error) {
 	err := prepareFolder(ctx, log, opts)
@@ -31,7 +34,12 @@ func listen(ctx context.Context, log *slog.Logger, opts Options) ([]net.Listener
 	for _, address := range opts.Addresses {
 		listener, err := listenUnanswered(ctx, "tcp", address)
 		if err != nil {
-			err = fmt.Errorf("listen on %s: %w; if the port is taken, choose another", address, err)
+			if opts.PortAdvice != "" && errors.Is(err, syscall.EADDRINUSE) {
+				err = fmt.Errorf("listen on %s: %w; if the port is taken, %s",
+					address, err, opts.PortAdvice)
+			} else {
+				err = fmt.Errorf("listen on %s: %w", address, err)
+			}
 
 			return nil, errors.Join(err, closeAll(listeners))
 		}

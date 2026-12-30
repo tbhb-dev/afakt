@@ -4,6 +4,7 @@
 package httpserver
 
 import (
+	"context"
 	"sync"
 )
 
@@ -78,12 +79,13 @@ type gate struct {
 	mu      sync.Mutex
 	running int
 	stopped bool
+	begun   chan struct{} // Closed once stopped.
 	idle    chan struct{} // Closed once stopped and no request runs.
 }
 
 func newGate() *gate {
 	created := new(gate)
-	created.idle = make(chan struct{})
+	created.begun, created.idle = make(chan struct{}), make(chan struct{})
 
 	return created
 }
@@ -116,10 +118,27 @@ func (g *gate) stop() <-chan struct{} {
 
 	if !g.stopped {
 		g.stopped = true
+		close(g.begun)
 		g.settle()
 	}
 
 	return g.idle
+}
+
+// stopping returns what gets closed once the server is asked to stop.
+func (g *gate) stopping() <-chan struct{} { return g.begun }
+
+type stoppingKey struct{} // Holds the channel of Stopping.
+
+// Stopping returns a channel that closes when the stop begins of the Server whose request has
+// the context ctx. A handler that waits, such as for a report's answer or for more output,
+// also waits for it, and then answers. ctx doesn't end then, so a save that has begun isn't
+// cut off. Requests.Drain doesn't close it. For any other context it returns nil, which never
+// closes.
+func Stopping(ctx context.Context) <-chan struct{} {
+	stopping, _ := ctx.Value(stoppingKey{}).(<-chan struct{})
+
+	return stopping
 }
 
 // settle closes idle. Once stopped, the number only goes down, so it reaches 0 once.
