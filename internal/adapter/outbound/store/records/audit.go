@@ -93,11 +93,11 @@ func (s Store) ReadSecretAudit(
 	}
 
 	if !query.From.IsZero() {
-		where("created_at>=", s.timeValue(query.From))
+		where("created_at>=", s.database.TimeValue(query.From))
 	}
 
 	if !query.Until.IsZero() {
-		where("created_at<", s.timeValue(query.Until))
+		where("created_at<", s.database.TimeValue(query.Until))
 	}
 
 	statement := `SELECT event, secret_id, version, actor, grant_id, part, purpose, launch_id,
@@ -126,7 +126,7 @@ func (s Store) scanAudit(rows *sql.Rows) ([]secret.AuditRecord, error) {
 			record                              secret.AuditRecord
 			key                                 string
 			actor, grant, part, purpose, launch sql.NullString
-			created                             storedTime
+			created                             dialect.Time
 		)
 
 		err := rows.Scan(&record.Event, &key, &record.Version, &actor, &grant, &part, &purpose,

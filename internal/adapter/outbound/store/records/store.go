@@ -11,18 +11,16 @@ import (
 	"fmt"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/dialect"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/store/projects"
 )
 
 // Store owns a migrated database.
 type Store struct {
-	connection
+	projects.Store
 
+	database       dialect.Database
 	ReadWorkload   workloadReader
 	workerConflict func(error) string
-}
-
-type connection struct {
-	database dialect.Database
 }
 
 // Open opens the database and runs migrate on it.
@@ -51,11 +49,12 @@ func Open(
 		return Store{}, errors.Join(err, database.Close())
 	}
 
-	conn := connection{database: dialect.Database{DB: database, Postgres: driver == "pgx"}}
+	pool := dialect.Database{DB: database, Postgres: driver == "pgx"}
 
 	return Store{
-		connection:     conn,
-		ReadWorkload:   workloadReader{conn},
+		Store:          projects.New(pool),
+		database:       pool,
+		ReadWorkload:   workloadReader{pool},
 		workerConflict: workerConflict,
 	}, nil
 }

@@ -8,7 +8,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/dialect"
 	"go.tbhb.dev/afakt/internal/domain/secret"
@@ -18,7 +17,6 @@ const (
 	//nolint:gosec // G101: these are column names.
 	secretColumns = `id, project_id, name, type, state, state_reason, version, revision,
 		expires_at, expiry, created_at, rotated_at`
-	timeLayout = "2006-01-02T15:04:05.000000Z"
 )
 
 // InsertSecret creates a record with revision one. The domain supplies the ID.
@@ -38,7 +36,7 @@ func (s Store) InsertSecret(ctx context.Context, record secret.Secret) error {
 
 	values := []any{
 		key, project, record.Name, record.Type, record.State, record.Version,
-		s.timeValue(record.ExpiresAt), record.Expiry,
+		s.database.TimeValue(record.ExpiresAt), record.Expiry,
 	}
 
 	return dialect.WriteOne(
@@ -64,7 +62,7 @@ func (s Store) scanSecret(row interface{ Scan(dest ...any) error }) (secret.Secr
 		record                    secret.Secret
 		key, project              string
 		reason                    sql.NullString
-		expires, created, rotated storedTime
+		expires, created, rotated dialect.Time
 	)
 
 	err := row.Scan(&key, &project, &record.Name, &record.Type, &record.State, &reason,
@@ -124,9 +122,15 @@ func (s Store) MoveSecretVersion(
 	}
 
 	change := `revision=revision+1, state=$2, state_reason=NULL, version=$3, expires_at=$4, expiry=$5,
-		rotated_at=` + s.now() + `, updated_at=` + s.now() + `
+		rotated_at=` + s.database.Now() + `, updated_at=` + s.database.Now() + `
 		WHERE id=$1 AND version=$6 AND state<>'deleted'`
-	values := []any{value.State, value.Version, s.timeValue(value.ExpiresAt), value.Expiry, from}
+	values := []any{
+		value.State,
+		value.Version,
+		s.database.TimeValue(value.ExpiresAt),
+		value.Expiry,
+		from,
+	}
 
 	return s.changeSecret(ctx, identifier, change, values...)
 }
@@ -140,7 +144,8 @@ func (s Store) SetSecretState(
 		return fmt.Errorf("%w", err)
 	}
 
-	change := `revision=revision+1, state=$2, state_reason=$3, updated_at=` + s.now() + ` WHERE id=$1 AND revision=$4`
+	change := `revision=revision+1, state=$2, state_reason=$3,
+		updated_at=` + s.database.Now() + ` WHERE id=$1 AND revision=$4`
 	why := sql.NullString{String: reason, Valid: reason != ""}
 
 	return s.changeSecret(ctx, read.ID, change, next, why, read.Revision)
@@ -160,46 +165,3 @@ func (s Store) changeSecret(ctx context.Context, identifier, change string, valu
 
 	return dialect.WriteOne(row, secret.ErrStale)
 }
-
-func (s Store) now() string {
-	if s.database.Postgres {
-		return "now()"
-	}
-
-	return "strftime('%Y-%m-%dT%H:%M:%f000Z', 'now')"
-}
-
-// timeValue gives SQLite, which stores times as text, the form of its defaults.
-func (s Store) timeValue(instant time.Time) any {
-	switch {
-	case instant.IsZero():
-		return nil
-	case s.database.Postgres:
-		return instant
-	default:
-		return instant.UTC().Format(timeLayout)
-	}
-}
-
-// storedTime reads a time from either database. NULL reads as the zero time.
-type storedTime struct{ time.Time }
-
-// Scan implements sql.Scanner.
-func (t *storedTime) Scan(value any) error {
-	var err error
-
-	switch value := value.(type) {
-	case nil:
-		t.Time = time.Time{}
-	case time.Time:
-		t.Time = value.UTC()
-	case string:
-		t.Time, err = time.Parse(timeLayout, value)
-	default:
-		err = fmt.Errorf("%w: %T", errTimeColumn, value)
-	}
-
-	return err
-}
-
-var errTimeColumn = errors.New("unexpected time column")

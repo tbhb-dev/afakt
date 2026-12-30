@@ -9,10 +9,11 @@ import (
 	"errors"
 	"fmt"
 
+	"go.tbhb.dev/afakt/internal/adapter/outbound/store/dialect"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
-type workloadReader struct{ connection }
+type workloadReader struct{ database dialect.Database }
 
 // Record returns a project's workload even after it has ended.
 func (s workloadReader) Record(ctx context.Context, projectID, id string) (workload.Record, error) {
@@ -31,7 +32,7 @@ func (s workloadReader) Record(ctx context.Context, projectID, id string) (workl
 	var (
 		record                                         workload.Record
 		name, worker, reason                           sql.NullString
-		created, claimed, requested, terminated, ended storedTime
+		created, claimed, requested, terminated, ended dialect.Time
 	)
 
 	err = s.database.DB.QueryRowContext(ctx, query, project, key).Scan(
