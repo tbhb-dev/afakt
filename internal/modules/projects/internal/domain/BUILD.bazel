@@ -23,6 +23,7 @@ go_test(
     name = "domain_test",
     srcs = ["project_test.go"],
     args = ["-rapid.nofailfile"],
+    visibility = ["//internal/modules/projects:__pkg__"],
     deps = [
         ":domain",
         "//internal/modules/projects",
