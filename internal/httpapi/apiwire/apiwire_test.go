@@ -10,7 +10,7 @@ import (
 
 	"pgregory.net/rapid"
 
-	"go.tbhb.dev/afakt/internal/platform/apiwire"
+	"go.tbhb.dev/afakt/internal/httpapi/apiwire"
 	"go.tbhb.dev/afakt/internal/platform/problemdetails"
 )
 

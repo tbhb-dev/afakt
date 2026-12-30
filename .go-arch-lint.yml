@@ -142,18 +142,8 @@ components:
   workloads_app: {in: internal/modules/workloads/internal/app}
   workloads_store: {in: internal/modules/workloads/internal/store}
   workloads_storetest: {in: internal/modules/workloads/internal/store/storetest}
-  workloads_afaktserver: {in: internal/modules/workloads/afaktserver}
-  workloads_secretgrants: {in: internal/modules/workloads/internal/adapters/secretgrants}
-  secrets_root: {in: internal/modules/secrets}
-  secrets_secretstest: {in: internal/modules/secrets/secretstest}
-  platform_apiwire: {in: internal/platform/apiwire}
-  platform_httpserver: {in: internal/platform/httpserver}
-  platform_problemdetails: {in: internal/platform/problemdetails}
+  plat_problemdetails: {in: internal/platform/problemdetails}
   api_schemas: {in: api}
-  platform_idbytes: {in: internal/platform/idbytes}
-  platform_typeid: {in: internal/platform/typeid}
-  platform_bytesize: {in: internal/platform/bytesize}
-  platform_egress: {in: internal/platform/egress}
   platform_atomicfile: {in: internal/platform/atomicfile}
   platform_files: {in: internal/platform/osdrivers/files}
   platform_folders: {in: internal/platform/osdrivers/folders}
@@ -165,16 +155,10 @@ components:
   platform_database_sqlite: {in: internal/platform/database/sqlite}
   platform_pgtest: {in: internal/platform/testutil/pgtest}
   platform_sqlitetest: {in: internal/platform/testutil/sqlitetest}
-  platform_capture: {in: internal/platform/capture}
-  platform_cli: {in: internal/platform/cli}
   platform_cli_service: {in: internal/platform/cli/service}
   platform_cliprompt: {in: internal/platform/cliprompt}
   platform_config: {in: internal/platform/config}
-  platform_dropwriter: {in: internal/platform/dropwriter}
-  platform_errs: {in: internal/platform/errs}
-  platform_history: {in: internal/platform/history}
   platform_hostresources: {in: internal/platform/hostresources}
-  platform_lintpackages: {in: internal/platform/lintpackages}
   platform_diskspace: {in: internal/platform/osdrivers/diskspace}
   platform_memory: {in: internal/platform/osdrivers/memory}
   platform_process: {in: internal/platform/osdrivers/process}
@@ -182,10 +166,7 @@ components:
   platform_sockets: {in: internal/platform/osdrivers/sockets}
   platform_terminal: {in: internal/platform/osdrivers/terminal}
   platform_program: {in: internal/platform/program}
-  platform_safego: {in: internal/platform/safego}
   platform_stackdump: {in: internal/platform/stackdump}
-  platform_testutil: {in: internal/platform/testutil}
-  platform_testutil_cli: {in: internal/platform/testutil/cli}
   platform_vmimagetest: {in: internal/platform/testutil/vmimagetest}
   app_agent: {in: internal/app/agent}
   app_kb: {in: internal/app/kb}
@@ -530,11 +511,11 @@ deps:
   # A workload knows nothing of agents, so domain_workload and app_workload never list a package of theirs.
   domain_worker: {mayDependOn: [domain_worker], canUse: [rapid]}
   domain_workload: {mayDependOn: [domain_workload], canUse: [rapid]}
-  workloads_root: {mayDependOn: [workloads_root, platform_bytesize], canUse: [rapid]}
-  workloads_domain: {mayDependOn: [workloads_domain, workloads_root, platform_egress], canUse: [rapid]}
+  workloads_root: {mayDependOn: [workloads_root, plat_bytesize], canUse: [rapid]}
+  workloads_domain: {mayDependOn: [workloads_domain, workloads_root, plat_egress], canUse: [rapid]}
   workloads_app:
-    mayDependOn: [workloads_app, workloads_root, workloads_domain, platform_egress, platform_idbytes,
-                  platform_typeid]
+    mayDependOn: [workloads_app, workloads_root, workloads_domain, plat_egress, plat_idbytes,
+                  plat_typeid]
     canUse: [rapid]
   workloads_store:
     mayDependOn: [workloads_store, workloads_app, workloads_domain, workloads_root, platform_database,
@@ -543,19 +524,15 @@ deps:
                   platform_pgtest, platform_sqlitetest]
   workloads_storetest:
     mayDependOn: [workloads_storetest, workloads_store, workloads_app, workloads_domain,
-                  workloads_root, platform_database, platform_idbytes, platform_typeid]
+                  workloads_root, platform_database, plat_idbytes, plat_typeid]
     canUse: [rapid]
-  platform_idbytes: {mayDependOn: [platform_idbytes]}
-  platform_typeid: {mayDependOn: [platform_typeid], canUse: [rapid]}
-  platform_bytesize: {mayDependOn: [platform_bytesize], canUse: [rapid]}
-  platform_egress: {mayDependOn: [platform_egress]}
-  platform_database: {mayDependOn: [platform_database, platform_typeid], canUse: [goose]}
+  platform_database: {mayDependOn: [platform_database, plat_typeid], canUse: [goose]}
   platform_atomicfile: {mayDependOn: [platform_atomicfile, platform_files]}
   platform_files: {mayDependOn: [platform_files, platform_atomicfile], canUse: [rapid, xsys]}
   platform_folders: {mayDependOn: [platform_folders], canUse: [rapid, xsys]}
   platform_ownership: {mayDependOn: [platform_ownership]}
   platform_privatefolder: {mayDependOn: [platform_privatefolder, platform_folders]}
-  platform_databasetest: {mayDependOn: [platform_database, platform_ownership, platform_typeid]}
+  platform_databasetest: {mayDependOn: [platform_database, platform_ownership, plat_typeid]}
   platform_database_postgres:
     mayDependOn: [platform_database_postgres, platform_database, platform_ownership, platform_databasetest,
                   platform_pgtest]
@@ -566,16 +543,12 @@ deps:
     canUse: [sqlite]
   platform_pgtest: {mayDependOn: [platform_pgtest, platform_database, platform_database_postgres]}
   platform_sqlitetest: {mayDependOn: [platform_sqlitetest, platform_database, platform_database_sqlite]}
-  platform_capture: {mayDependOn: [platform_capture]}
-  platform_cli: {mayDependOn: [platform_cli, platform_errs], canUse: [cobra, pty, term]}
   platform_cli_service:
-    mayDependOn: [platform_cli_service, platform_cli, platform_config, platform_testutil_cli]
+    mayDependOn: [platform_cli_service, plat_cli, platform_config, plat_testutil_cli]
     canUse: [cobra]
   platform_cliprompt: {mayDependOn: [platform_terminal], canUse: [pty, rapid, term]}
   platform_config: {mayDependOn: [platform_config, platform_folders], canUse: [toml]}
-  platform_history: {mayDependOn: [platform_history, platform_typeid]}
   platform_hostresources: {mayDependOn: [platform_hostresources, platform_diskspace, platform_memory]}
-  platform_lintpackages: {mayDependOn: [platform_lintpackages], canUse: [modfile]}
   platform_diskspace: {mayDependOn: [platform_diskspace], canUse: [xsys]}
   platform_memory: {mayDependOn: [platform_memory], canUse: [xsys]}
   platform_process: {mayDependOn: [platform_process], canUse: [xsys]}
@@ -584,8 +557,6 @@ deps:
   platform_terminal: {mayDependOn: [platform_terminal], canUse: [charm_windows, rapid, xsys]}
   platform_program: {mayDependOn: [platform_atomicfile, platform_files]}
   platform_stackdump: {mayDependOn: [platform_stackdump, platform_signals], canUse: [rapid]}
-  platform_testutil: {mayDependOn: [platform_testutil], canUse: [testscript]}
-  platform_testutil_cli: {canUse: [cobra]}
   platform_vmimagetest: {canUse: [oci_registry]}
   app_agent:
     mayDependOn: [app_agent, domain_agent, domain_llmprofile, domain_typeid, domain_workload, s_idbytes]
@@ -906,30 +877,14 @@ deps:
   apigen_command: {mayDependOn: [apigen, apigen_command], canUse: [gotools]}
   sdk: {mayDependOn: [sdk], canUse: [oapi_runtime]}
   httpapi:
-    mayDependOn: [httpapi, sdk, api_schemas, workloads_root, platform_apiwire, platform_bytesize,
-                  platform_idbytes, platform_problemdetails, platform_typeid]
-    canUse: [oapi_runtime]
+    mayDependOn: [httpapi, sdk, api_schemas, workloads_root, plat_bytesize, plat_idbytes,
+                  plat_problemdetails, plat_typeid]
+    # Only httpapi/apiwire checks schemas, and only a test can use rapid.
+    canUse: [oapi_runtime, jsonschema_go, yaml, rapid]
   api_schemas: {mayDependOn: [api_schemas]}
-  platform_apiwire:
-    mayDependOn: [platform_apiwire, platform_problemdetails]
-    canUse: [jsonschema_go, yaml, rapid]  # Only a test can use rapid.
-  platform_problemdetails:
-    mayDependOn: [platform_problemdetails, platform_errs]
+  plat_problemdetails:
+    mayDependOn: [plat_problemdetails, plat_errs]
     canUse: [jsonschema_go]  # Only a test uses it.
-  platform_httpserver:
-    mayDependOn: [platform_httpserver, platform_problemdetails, platform_privatefolder,
-                  platform_safego, platform_sockets]
-    canUse: [rapid]
-  secrets_root: {mayDependOn: [secrets_root, platform_typeid], canUse: [rapid]}
-  secrets_secretstest: {mayDependOn: [secrets_secretstest, secrets_root]}
-  workloads_secretgrants:
-    mayDependOn: [workloads_secretgrants, workloads_root, workloads_app, secrets_root,
-                  secrets_secretstest]  # Only its test uses the fake.
-  # Only its test calls the handlers and the clients.
-  workloads_afaktserver:
-    mayDependOn: [workloads_afaktserver, workloads_secretgrants, workloads_root, workloads_app,
-                  workloads_store, secrets_root, platform_database, platform_database_sqlite,
-                  platform_httpserver, httpapi, sdk]
   api_integration: {mayDependOn: [sdk, httpapi]}
   cmd_apigen: {mayDependOn: [apigen_command]}
   faultgen: {mayDependOn: [faultgen], canUse: [yaml]}

@@ -14,7 +14,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
-	"go.tbhb.dev/afakt/internal/platform/apiwire"
+	"go.tbhb.dev/afakt/internal/httpapi/apiwire"
 	"go.tbhb.dev/afakt/internal/platform/idbytes"
 	"go.tbhb.dev/afakt/internal/platform/problemdetails"
 	"go.tbhb.dev/afakt/internal/platform/typeid"
@@ -33,8 +33,6 @@ const (
 var errRecord = errors.New("a stored workload record can't be read")
 
 // CreateWorkload records a workload and its first start.
-//
-//nolint:ireturn // The generated interface fixes this return type.
 func (h *Handler) CreateWorkload(
 	ctx context.Context, request CreateWorkloadRequestObject,
 ) (CreateWorkloadResponseObject, error) {
@@ -61,8 +59,6 @@ func (h *Handler) CreateWorkload(
 }
 
 // GetWorkload returns one workload.
-//
-//nolint:ireturn // The generated interface fixes this return type.
 func (h *Handler) GetWorkload(
 	ctx context.Context, request GetWorkloadRequestObject,
 ) (GetWorkloadResponseObject, error) {
@@ -82,8 +78,6 @@ func (h *Handler) GetWorkload(
 }
 
 // GetWorkloadStart returns one start of a workload.
-//
-//nolint:ireturn // The generated interface fixes this return type.
 func (h *Handler) GetWorkloadStart(
 	ctx context.Context, request GetWorkloadStartRequestObject,
 ) (GetWorkloadStartResponseObject, error) {
@@ -98,8 +92,6 @@ func (h *Handler) GetWorkloadStart(
 }
 
 // StopWorkloadStart stops one start, and returns it as it is then.
-//
-//nolint:ireturn // The generated interface fixes this return type.
 func (h *Handler) StopWorkloadStart(
 	ctx context.Context, request StopWorkloadStartRequestObject,
 ) (StopWorkloadStartResponseObject, error) {
@@ -127,8 +119,6 @@ func (h *Handler) StopWorkloadStart(
 }
 
 // ReadWorkloadOutput returns stored bytes of one output stream.
-//
-//nolint:ireturn // The generated interface fixes this return type.
 func (h *Handler) ReadWorkloadOutput(
 	ctx context.Context, request ReadWorkloadOutputRequestObject,
 ) (ReadWorkloadOutputResponseObject, error) {
@@ -164,8 +154,6 @@ func (h *Handler) ReadWorkloadOutput(
 }
 
 // CreateWorkloadInput finds no place for an input, because the server stores none yet.
-//
-//nolint:ireturn // The generated interface fixes this return type.
 func (*Handler) CreateWorkloadInput(
 	context.Context, CreateWorkloadInputRequestObject,
 ) (CreateWorkloadInputResponseObject, error) {

@@ -27,8 +27,8 @@ go_library(
     visibility = ["//:__subpackages__"],
     deps = [
         "//api",
+        "//internal/httpapi/apiwire",
         "//internal/modules/workloads",
-        "//internal/platform/apiwire",
         "//internal/platform/bytesize",
         "//internal/platform/problemdetails",
         "//internal/platform/typeid",

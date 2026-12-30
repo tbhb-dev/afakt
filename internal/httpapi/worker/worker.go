@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
-	"go.tbhb.dev/afakt/internal/platform/apiwire"
+	"go.tbhb.dev/afakt/internal/httpapi/apiwire"
 	"go.tbhb.dev/afakt/internal/platform/bytesize"
 	"go.tbhb.dev/afakt/internal/platform/problemdetails"
 	"go.tbhb.dev/afakt/internal/platform/typeid"
@@ -19,8 +19,6 @@ import (
 )
 
 // ReportWorker saves a worker's report, and answers with its reservations and stops.
-//
-//nolint:ireturn // The generated interface fixes this return type.
 func (h *Handler) ReportWorker(
 	ctx context.Context, request ReportWorkerRequestObject,
 ) (ReportWorkerResponseObject, error) {
@@ -45,8 +43,6 @@ func (h *Handler) ReportWorker(
 }
 
 // GetStartPreparation says what a worker needs to prepare a reserved start.
-//
-//nolint:ireturn // The generated interface fixes this return type.
 func (h *Handler) GetStartPreparation(
 	ctx context.Context, request GetStartPreparationRequestObject,
 ) (GetStartPreparationResponseObject, error) {
@@ -75,8 +71,6 @@ func (h *Handler) GetStartPreparation(
 }
 
 // ClaimStart gives a reserved start to its worker.
-//
-//nolint:ireturn // The generated interface fixes this return type.
 func (h *Handler) ClaimStart(
 	ctx context.Context, request ClaimStartRequestObject,
 ) (ClaimStartResponseObject, error) {
@@ -115,8 +109,6 @@ func (h *Handler) ClaimStart(
 }
 
 // RefuseStart takes a worker's word that it doesn't take a reserved start.
-//
-//nolint:ireturn // The generated interface fixes this return type.
 func (h *Handler) RefuseStart(
 	ctx context.Context, request RefuseStartRequestObject,
 ) (RefuseStartResponseObject, error) {
@@ -141,8 +133,6 @@ func (h *Handler) RefuseStart(
 }
 
 // ReportStartOutcome stores how the main process of a claimed start ended.
-//
-//nolint:ireturn // The generated interface fixes this return type.
 func (h *Handler) ReportStartOutcome(
 	ctx context.Context, request ReportStartOutcomeRequestObject,
 ) (ReportStartOutcomeResponseObject, error) {
@@ -167,8 +157,6 @@ func (h *Handler) ReportStartOutcome(
 }
 
 // ConfirmStartEnd ends a claimed start whose virtual machine is gone.
-//
-//nolint:ireturn // The generated interface fixes this return type.
 func (h *Handler) ConfirmStartEnd(
 	ctx context.Context, request ConfirmStartEndRequestObject,
 ) (ConfirmStartEndResponseObject, error) {
@@ -195,8 +183,6 @@ func (h *Handler) ConfirmStartEnd(
 }
 
 // AppendStartOutput stores one part of an output stream of a claimed start.
-//
-//nolint:ireturn // The generated interface fixes this return type.
 func (h *Handler) AppendStartOutput(
 	ctx context.Context, request AppendStartOutputRequestObject,
 ) (AppendStartOutputResponseObject, error) {
