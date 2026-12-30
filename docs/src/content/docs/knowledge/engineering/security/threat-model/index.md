@@ -36,7 +36,7 @@ The model follows the Open Worldwide Application Security Project (OWASP) [MAEST
 | Question | Answer |
 | --- | --- |
 | Is it business-critical or related to safety? | No. A person starts a local workload by hand, and nothing depends on it |
-| Does it process Confidential or Restricted data? | No. The guest gets the commands and input that the user types. **Yes with `--repo`:** the files of a commit go into the guest. **Yes with an LLM profile:** the server uses the user's credential, and an agent sends the provider what it reads |
+| Does it process Confidential or Restricted data? | No. The guest gets the commands and input that the user types. **Yes with `--repo`:** the files of a commit go into the guest. **Yes with an LLM profile:** the server uses the user's credential, and an agent sends the provider what it reads. **Yes for the webhook route:** the server has the [webhook secret](../assets/webhook-secret.md) |
 | Is it externally facing? | No. A local workload doesn't listen on a network. Its programs can connect to public addresses and to private ones that the user allowed, and an agent there reads what others wrote. **Yes for the webhook route:** it's for requests from GitHub, through a proxy or tunnel that the operator sets up |
 | Does it run with full autonomy? | No. The user starts each command, also an agent |
 | Is it multi-agent? | No. afakt doesn't start agents in a local workload or connect them |

@@ -22,7 +22,7 @@ x-afakt-relations:
 
 From [Z6](../zones/internet.md) to [Z3](../zones/user-account.md). The sender opens the connection to `POST /webhooks/github` on `afakt-server`. It's meant to be GitHub, but anyone who reaches the address can send a request.
 
-Even without a [secret](../assets/webhook-secret.md), the server has this route, and answers 401 there before it reads any body. Its listeners are the ones of the API: `server.sock` and a TCP address, which is a loopback address by default. For that address, the server accepts only a loopback, Tailscale, or private one, so GitHub needs a proxy or a tunnel that the operator sets up.
+Even without a [secret](../assets/webhook-secret.md), the server has this route, and the receiver answers 401 there without reading the body. Its listeners are the ones of the API: `server.sock` and a TCP address, which is a loopback address by default. For that address, the server accepts only a loopback, Tailscale, or private one, so GitHub needs a proxy or a tunnel that the operator sets up.
 
 ## What crosses
 

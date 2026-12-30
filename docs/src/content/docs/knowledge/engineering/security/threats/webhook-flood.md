@@ -41,8 +41,10 @@ Somebody who reaches the route sends a great number of requests at once, or larg
 
 ## Controls
 
-A body over 5 MiB gets 413 ([C19](../controls/webhook-signature.md)), and each request has 5 seconds to arrive. The stream of external events keeps at most 64 MiB, apart from the stream of afakt's own change events.
+A body over 5 MiB gets 413 ([C19](../controls/webhook-signature.md)), and each request has 5 seconds to arrive. The stream of external events keeps at most 64 MiB.
 
 ## Residual
 
-The server doesn't limit connections, the bodies in memory at one time, or the rate. Such traffic can use up the server's memory or processor. That also stops the API, which runs in the same process. Signed requests push real events out of the stream. A [trial](../../architecture/events/delivery.md) with the built-in NATS sent tens of thousands of external events each second, and though these didn't remove any change events, they made the server need much more memory.
+The server doesn't limit connections, the bodies in memory at one time, or the rate. Such traffic can use up the server's memory or processor. That also stops the API, which runs in the same process. Signed requests push real events out of the stream.
+
+afakt's own change events are going to have a stream of their own, which doesn't exist yet. A [trial](../../architecture/events/delivery.md) of that design with the built-in NATS sent tens of thousands of external events each second. They didn't remove any change events, but the server needed much more memory.

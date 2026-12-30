@@ -67,9 +67,9 @@ x-afakt-requirements:
 
 ## How it works
 
-The receiver refuses a request without a signature, and each request if the server has no [secret](../assets/webhook-secret.md). Otherwise it reads the body, up to 5 MiB. It compares the body's HMAC-SHA256 under the secret with `X-Hub-Signature-256` in constant time. A test checks the answers, but not the timing.
+The receiver refuses a request without a signature, and each request if the server has no [secret](../assets/webhook-secret.md). It does that before it looks at the body or its size. Go's HTTP server may still read a small rest of such a body from the connection, and then throws it away. With both, the receiver reads the body, up to 5 MiB. It compares the body's HMAC-SHA256 under the secret with `X-Hub-Signature-256` in constant time. A test checks the answers, but not the timing.
 
-From a signed `pull_request` webhook, it decodes only the fields that the event needs. These are the numbers of the pull request, the repository, and the installation, the ID of the head commit, and the time of the last change, each in the expected form. An event's ID comes from the `X-GitHub-Delivery` header, which may have only letters, digits, and hyphens. Last, it adds the time of arrival and publishes the event to NATS. Any other signed event gets 204.
+From a signed `pull_request` webhook, it decodes only the fields that the event needs. These are the numbers of the pull request, the repository, and the installation, the ID of the head commit, and the time of the last change, each in the expected form. The ID of the installation and the time may be missing. An event's ID comes from the `X-GitHub-Delivery` header, which may have only letters, digits, and hyphens. Last, it adds the time of arrival and publishes the event to NATS. Any other signed event gets 204.
 
 The route doesn't change any record in afakt's database. It writes the event and nothing else.
 
@@ -78,7 +78,7 @@ The route doesn't change any record in afakt's database. It writes the event and
 | What must be true | Tests |
 | --- | --- |
 | An event comes only from a body that the secret signed. | `TestPullRequestWebhook` |
-| A request gets 401, and its body isn't read, if it has no signature or the server has no secret. | `TestGitHub`, `TestGitHubWithoutSecret` |
+| A request gets 401, and the receiver doesn't read its body, if it has no signature or the server has no secret. | `TestGitHub`, `TestGitHubWithoutSecret` |
 | A body over 5 MiB gets 413 and publishes nothing. | `TestGitHub` |
 | An event has only identifiers, a commit's ID, and times, and no other text from the body. | `TestPullRequestWebhook` |
 | A signed value in the wrong form gets 422, and the log has the field's name without the value. | `TestGitHub` |
