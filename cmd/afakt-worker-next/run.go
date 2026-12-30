@@ -122,7 +122,7 @@ func serve(
 
 	prog, err := build(ctx, cfg, version, log, conn, mods)
 	if err != nil {
-		conn.close(ctx)
+		conn.close()
 
 		return err
 	}
@@ -132,7 +132,7 @@ func serve(
 
 	healthSrv, err := startHealthListener(ctx, readyCtx, log, cfg, prog)
 	if err != nil {
-		conn.close(ctx)
+		conn.close()
 
 		return err
 	}
@@ -216,7 +216,7 @@ func runAndStop(
 
 	runErr = errors.Join(runErr, healthRunner.wait())
 
-	conn.close(ctx)
+	conn.close()
 
 	return runErr
 }

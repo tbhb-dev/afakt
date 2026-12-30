@@ -523,7 +523,6 @@ internal/platform/lintpackages/modules.go goStatements
 internal/platform/lintpackages/modules.go versions
 internal/platform/safego/safego.go Run
 internal/platform/safego/safego.go Go
-internal/platform/telemetry/telemetry.go Providers.Stop
 internal/platform/typeid/id.go UUID
 internal/platform/typeid/id.go FromUUID
 
