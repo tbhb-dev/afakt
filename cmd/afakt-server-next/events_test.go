@@ -47,6 +47,12 @@ webhook_port = 0
 	sendGitHubWebhook(t, address)
 
 	stream := eventStream(t, <-bus, "AFAKT_EXTERNAL_EVENTS")
+	if stream == nil {
+		t.Fatal("external event stream is missing")
+
+		return
+	}
+
 	if got := stream.CachedInfo().State.Msgs; got != 1 {
 		t.Fatalf("external stream contains %d events, want one", got)
 	}
@@ -54,6 +60,8 @@ webhook_port = 0
 	message, err := stream.GetMsg(t.Context(), 1)
 	if err != nil || message == nil {
 		t.Fatalf("read external event: %v", err)
+
+		return
 	}
 
 	if message.Subject != "afakt.external.github.1296269.pull" ||
@@ -84,6 +92,12 @@ func TestServerRelaysOutbox(t *testing.T) {
 	}
 
 	stream := eventStream(t, <-bus, "AFAKT_EVENTS")
+	if stream == nil {
+		t.Fatal("outbox event stream is missing")
+
+		return
+	}
+
 	message := awaitSubject(t, stream, subject)
 	if got := string(message.Data); got != document || message.Header.Get(jetstream.MsgIDHeader) != id {
 		t.Errorf("unexpected outbox event on %s: %s (%v)", subject, got, message.Header)
@@ -137,8 +151,10 @@ func sendGitHubWebhook(t *testing.T, address string) {
 
 	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost,
 		"http://"+address+"/webhooks/github", strings.NewReader(payload))
-	if err != nil {
-		t.Fatal(err)
+	if err != nil || req == nil {
+		t.Fatalf("create webhook request: %v", err)
+
+		return
 	}
 
 	mac := hmac.New(sha256.New, []byte(testWebhookKey))
@@ -150,6 +166,8 @@ func sendGitHubWebhook(t *testing.T, address string) {
 	response, err := tcpClient().Do(req)
 	if err != nil || response == nil {
 		t.Fatalf("post signed webhook: %v", err)
+
+		return
 	}
 	defer func() { _ = response.Body.Close() }()
 
@@ -167,8 +185,10 @@ func eventStream(t *testing.T, bus nats.Bus, name string) jetstream.Stream {
 	}
 
 	stream, err := client.Stream(t.Context(), name)
-	if err != nil || stream == nil {
+	if err != nil {
 		t.Fatalf("read stream %s: %v", name, err)
+
+		return nil
 	}
 
 	return stream
