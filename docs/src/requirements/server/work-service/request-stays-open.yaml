@@ -8,7 +8,7 @@ x-afakt-ears:
   while:
     - a request waits for its handler, or for the work that it led to
   system: work service
-  shall: keep it open
+  shall: not close it for its age or for a failed launch
 x-afakt-reason: A request that closes by itself is one that somebody lost.
 x-afakt-relations:
   derived-from:

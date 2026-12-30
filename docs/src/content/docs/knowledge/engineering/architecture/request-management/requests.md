@@ -34,7 +34,7 @@ An ask that doesn't belong to a record is a request. These cases aren't:
 
 An ask for access, or for a step that only a person can take, is a request even when a work item waits for it.
 
-A person with access can file a request too, when they want an answer or something that may not turn out to be work. afakt never asks for one before somebody writes a work item.
+A person with access can file a request too, when they want an answer or something that may not turn out to be work. They do that in the web UI or with a command, because their issues become work items. afakt never asks for one before somebody writes a work item.
 
 ## Parts of a request
 

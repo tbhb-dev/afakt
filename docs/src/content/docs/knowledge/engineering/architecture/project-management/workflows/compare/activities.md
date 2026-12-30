@@ -26,7 +26,7 @@ This page lists what the [comparison workflow](index.md) calls, what it waits fo
 | `ListChanges` | Gets one list from the forge, page by page, and stores it for `NoteDifferences`. It sends a heartbeat with each page | It starts again with the first page |
 | `NoteDifferences` | Compares the lists with afakt's records. One transaction adds the entries to the list to read and moves the cursor | It finds the entries |
 | `NoteOwnChanges` | Compares the versions of [afakt's own records](requests.md#afakts-side) with the last ones outside, and adds entries to the list of changes to send | It finds the entries |
-| `ReadRules`, `StoreRules` | Read the branch rules, and store what they require. `StoreRules` also writes the question about a missing rule | They find the same rules and the same question |
+| `ReadRules`, `StoreRules` | Read the branch rules, and store what they require. `StoreRules` also files the request about a missing rule | They find the same rules and the same request |
 | `FinishComparison` | Writes when the comparison began and ended | The times are there already |
 
 The port writes a refusal of the credentials itself, as [for Read](../read/activities.md#activities).
@@ -43,4 +43,4 @@ The port writes a refusal of the credentials itself, as [for Read](../read/activ
 
 ## Records
 
-It writes entries on both lists, the cursors, the times of the comparison and of the looks that are due once a day, and what the branch rules require. If a [rule is missing](requests.md#rules-of-the-target-branches), the question to the operator comes from here too. That's the only record of work that it writes. It never writes a pull, an item, or anything else that it compares.
+It writes entries on both lists, the cursors, the times of the comparison and of the looks that are due once a day, and what the branch rules require. If a [rule is missing](requests.md#rules-of-the-target-branches), the request to the operator comes from here too. That's the only record of work that it writes. It never writes a pull, an item, or anything else that it compares.

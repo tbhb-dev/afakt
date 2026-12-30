@@ -22,12 +22,12 @@ This page says how a [request](requests.md) gets in, and who answers it. It's a 
 
 | Requester | How | What happens first |
 | --- | --- | --- |
-| A person with access | The web UI, a command, or an issue | The request gets a handler |
+| A person with access | The web UI or a command | The request gets a handler |
 | An agent | A tool of its launch | The request gets a handler. Every kind of work can file |
 | afakt | A program that hits a limit or gets to a fixed point | The request gets a handler |
 | A stranger | An issue in a public repository | A person [accepts it](#strangers) |
 
-Somebody who files a request says its kind, except for strangers.
+Somebody who files a request says its kind, except for strangers. An issue that a person with access opens doesn't file one. It becomes a [work item](../project-management/workflows/read/storing.md).
 
 ## Strangers
 
@@ -45,7 +45,7 @@ A person with access reads it and does one of these:
 
 **A person accepts the version that they saw.** If the stranger has edited the issue since, afakt refuses the acceptance and shows the new text. Otherwise, somebody could put orders for an agent into it right before the click.
 
-**Before acceptance, the stranger can edit and close the issue,** and afakt follows. Closing it closes the request as `Withdrawn`. After acceptance, an edit goes back, as for [other edits from outside](../project-management/integrations.md#edits-from-outside), but closing it still withdraws. Records that the request led to stay, and follow their own rules.
+**Before acceptance, the stranger can edit and close the issue,** and afakt follows. Closing it closes the request as `Withdrawn`. When a person with access closes it on the forge, that declines the request. After acceptance, an edit goes back, as for [other edits from outside](../project-management/integrations.md#edits-from-outside), but closing it still withdraws. Records that the request led to stay, and follow their own rules.
 
 **Accepting a request doesn't accept its comments.** A person has to accept each comment from a stranger separately before an agent may read it, also for comments that arrive after the request has a handler.
 
@@ -59,7 +59,7 @@ afakt tells the requester about acceptance and about the ending with fixed words
 
 Before a request reaches its handler, afakt compares it with open and closed requests about the same thing. A program compares titles, and an agent can compare meaning, but only for text that it may read.
 
-**A duplicate keeps its requester.** It closes as `Duplicate` with a link, and the other request adds its requester. Each of them hears how that one ends.
+**A duplicate keeps its requester.** It closes as `Duplicate` with a link, and the other request adds its requester. Each of them hears how that one ends. If it has ended already, the new requester hears that at once.
 
 The same filing can also arrive twice, such as after a repeated event. [One request](../../../../../../requirements/server/work-service/request-filed-once.yaml) comes of it.
 

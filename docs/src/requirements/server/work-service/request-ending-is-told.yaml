@@ -21,4 +21,4 @@ x-afakt-verification:
   duplicate:
     method: test
     level: part
-    shows: A second request for the same thing closes as a duplicate. When the first closes, each requester hears its ending.
+    shows: A second request for the same thing closes as a duplicate. When the first closes, each requester hears its ending. A duplicate of a closed request gets that ending at once.

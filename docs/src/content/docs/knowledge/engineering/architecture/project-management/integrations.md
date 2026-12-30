@@ -53,6 +53,7 @@ For each kind of record, the integration says which way it goes and which side h
 | GitHub | Repositories, pulls, merges, and checks | Both | GitHub |
 | GitHub | Reviews of pulls, with their verdicts. afakt's own go there as [checks](../work-management/reviews.md#verdicts) | Both | The side where somebody gave the verdict |
 | GitHub | Questions as issues, and answers as comments there | Both | afakt |
+| GitHub | Strangers' [requests](../request-management/handling.md#strangers) as issues, and the replies to them | Both | afakt |
 | A second forge | Repositories, pulls, merges, and checks | Both | That forge |
 | An issue tracker | Work items | Both | afakt |
 | A package registry or a store | [Publications](../release-management/publishing.md#publications) | Both | The registry or the store, on what it has |
@@ -60,11 +61,11 @@ For each kind of record, the integration says which way it goes and which side h
 
 **For each record, one side has the last word,** for all the parts that sync. If two sides shared a record, each decision would need an answer from both. Some parts exist only in afakt, such as the launch behind a head, or the verdicts that allowed a merge. Those don't sync.
 
-**For work items and questions, that's always afakt.** A tracker doesn't know the criteria or the verifications, so it can't say that something is `Done`.
+**For work items, questions, and requests, that's always afakt.** A tracker doesn't know the criteria or the verifications, so it can't say that something is `Done`.
 
 ## External records
 
-An **external record** is what stands for a record of afakt in an outside system. For a work item, that can be an issue. For a pull, it's the pull request, and there the outside one came first. afakt keeps a link to each:
+An **external record** is what stands for a record of afakt in an outside system. For a work item or a request, that can be an issue. For a pull, it's the pull request, and there the outside one came first. afakt keeps a link to each:
 
 | Part of the link | Meaning |
 | --- | --- |
