@@ -12,15 +12,15 @@ import (
 
 	"pgregory.net/rapid"
 
-	kb "go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain"
+	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain"
 )
 
 func TestPagePlace(t *testing.T) {
 	t.Parallel()
 
-	var page kb.Page
+	var page domain.Page
 
-	page.Fields = map[string]kb.Span{
+	page.Fields = map[string]domain.Span{
 		"tags":         {Start: 1, End: 9},
 		"tags[1]":      {Start: 4, End: 8},
 		"owner":        {Start: 10, End: 30},
@@ -30,7 +30,7 @@ func TestPagePlace(t *testing.T) {
 
 	for _, row := range []struct {
 		key  string
-		want kb.Span
+		want domain.Span
 	}{
 		{"owner.name", page.Fields["owner.name"]},
 		{"owner.mail", page.Fields["owner"]},
@@ -38,8 +38,8 @@ func TestPagePlace(t *testing.T) {
 		{"tags[1]", page.Fields["tags[1]"]},
 		{"tags[2]", page.Fields["tags"]},
 		{"tags[1].label", page.Fields["tags[1]"]},
-		{"title", kb.Span{Start: 0, End: 0}},
-		{"links[1].url", kb.Span{Start: 0, End: 0}},
+		{"title", domain.Span{Start: 0, End: 0}},
+		{"links[1].url", domain.Span{Start: 0, End: 0}},
 	} {
 		if got := page.Place(row.key); got != row.want {
 			t.Errorf("place %q: got %v, want %v", row.key, got, row.want)
@@ -56,22 +56,22 @@ func TestCorpus(t *testing.T) {
 		statusKey  = "x-afakt-guide-status"
 	)
 
-	first := &kb.Page{
+	first := &domain.Page{
 		Path: "a.md",
-		Kind: kb.Kind{StatusKey: statusKey},
+		Kind: domain.Kind{StatusKey: statusKey},
 		Data: map[string]any{
 			"x-afakt-id": identifier,
 			"type":       "Guide",
-			statusKey:    kb.WIP,
+			statusKey:    domain.WIP,
 		},
 	}
-	second := &kb.Page{
+	second := &domain.Page{
 		Path: "b.md",
-		Data: map[string]any{"x-afakt-id": identifier, "type": 3, "status": kb.WIP},
+		Data: map[string]any{"x-afakt-id": identifier, "type": 3, "status": domain.WIP},
 	}
-	corpus := kb.Corpus{Pages: []*kb.Page{first, second}}
+	corpus := domain.Corpus{Pages: []*domain.Page{first, second}}
 
-	if first.ID() != identifier || first.Type() != "Guide" || first.Status() != kb.WIP {
+	if first.ID() != identifier || first.Type() != "Guide" || first.Status() != domain.WIP {
 		t.Error("metadata was not read")
 	}
 
@@ -102,7 +102,7 @@ func TestPageDescriptions(t *testing.T) {
 		{"Pear", "Green.", []any{"ripe", 3, "sweet"}, "Pear", "Green.", []string{"ripe", "sweet"}},
 		{3, []any{"Green"}, "red", "", "", nil},
 	} {
-		page := &kb.Page{Data: map[string]any{
+		page := &domain.Page{Data: map[string]any{
 			"title": row.title, "description": row.summary, "tags": row.tags,
 		}}
 		if page.Title() != row.wantTitle || page.Description() != row.wantSummary ||
@@ -122,7 +122,7 @@ func TestPageRelations(t *testing.T) {
 		address = "https://example.invalid/a/../b."
 	)
 
-	page := &kb.Page{Path: "a/b/page.md"}
+	page := &domain.Page{Path: "a/b/page.md"}
 
 	for link, want := range map[string]string{
 		peer:            "a/b/peer.md",
@@ -187,7 +187,7 @@ func TestValues(t *testing.T) {
 		{nested, 6, nil},
 		{"other", word, nil},
 	} {
-		page := new(kb.Page)
+		page := new(domain.Page)
 		page.Data = map[string]any{key: row.value}
 
 		if got := page.Values(row.key); !slices.Equal(got, row.want) {
@@ -223,7 +223,7 @@ func TestValuesAtAnyDepth(t *testing.T) {
 		}
 
 		key := strings.Join(append([]string{"top"}, names...), ".")
-		page := new(kb.Page)
+		page := new(domain.Page)
 		page.Data = map[string]any{"top": value, "next": "beside"}
 
 		if got := page.Values(key); !slices.Equal(got, []string{want}) {
@@ -259,7 +259,7 @@ func TestIsRecord(t *testing.T) {
 		{"docs/src/systems/../records/config.yaml", false},
 		{"other/docs/src/systems/one.yaml", false},
 	} {
-		if kb.IsRecord(row.name) != row.want {
+		if domain.IsRecord(row.name) != row.want {
 			t.Errorf("record %q: want %v", row.name, row.want)
 		}
 	}
@@ -300,7 +300,7 @@ func TestCodeKey(t *testing.T) {
 		}
 
 		asked := strings.Join(name, "/") + rapid.SampledFrom([]string{"", "/"}).Draw(run, "slash")
-		page := new(kb.Page)
+		page := new(domain.Page)
 		page.Data = map[string]any{"x-afakt-paths": value, "x-afakt-code": value}
 
 		if got, at := page.CodeKey(asked); got != key || at != listed {
@@ -313,7 +313,7 @@ func TestCodeKey(t *testing.T) {
 func TestHasFile(t *testing.T) {
 	t.Parallel()
 
-	corpus := kb.Corpus{Pages: nil, SitePages: nil, Files: []string{"a-b/c.go", "a/b.go"}}
+	corpus := domain.Corpus{Pages: nil, SitePages: nil, Files: []string{"a-b/c.go", "a/b.go"}}
 
 	for name, want := range map[string]bool{
 		"a/b.go": true, "a/": true, "a": false, "a/b/": false, "0/": false, "b/": false,
@@ -333,7 +333,7 @@ func TestIsCandidate(t *testing.T) {
 		"docs/src/rules/a.yaml": true, pages + "a.md": true, pages + "deep/a.mdx": true,
 		pages + "_a.md": false, pages + "a.yaml": false, "docs/src/a.md": false,
 	} {
-		if got := kb.IsCandidate(name); got != want {
+		if got := domain.IsCandidate(name); got != want {
 			t.Errorf("%q: got %t", name, got)
 		}
 	}
@@ -345,7 +345,7 @@ func TestSitePage(t *testing.T) {
 	for name, want := range map[string]string{
 		"docs/src/pages/a/[id].astro": "a/[id].astro", "docs/src/pages/a.ts": "", "a.astro": "",
 	} {
-		if got, ok := kb.SitePage(name); ok != (want != "") || ok && got != want {
+		if got, ok := domain.SitePage(name); ok != (want != "") || ok && got != want {
 			t.Errorf("%q: got %q, %t", name, got, ok)
 		}
 	}

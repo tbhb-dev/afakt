@@ -11,7 +11,8 @@ import (
 	"pgregory.net/rapid"
 
 	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/adapters/kbmarkdown"
-	kb "go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain"
+
+	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain"
 )
 
 const (
@@ -44,9 +45,9 @@ func TestCitationContexts(t *testing.T) {
 		name := strings.TrimSuffix(guidePath, ".md") + ".mdx"
 		page := new(kbmarkdown.Parser).Parse(name, []byte(src))
 		start := strings.LastIndex(src, ruleID)
-		want := []kb.Citation{
+		want := []domain.Citation{
 			{
-				ID: ruleID, At: kb.Span{Start: start, End: start + len(ruleID)},
+				ID: ruleID, At: domain.Span{Start: start, End: start + len(ruleID)},
 				Key: "", InCode: true,
 			},
 		}
@@ -101,10 +102,10 @@ func TestCitationSpans(t *testing.T) {
 }
 
 // @ marks a rule-link citation (InCode false); $ marks an inline-code citation (InCode true).
-func markedCitations(marked, ruleID, key string) (string, []kb.Citation) {
+func markedCitations(marked, ruleID, key string) (string, []domain.Citation) {
 	var (
 		out  strings.Builder
-		want []kb.Citation
+		want []domain.Citation
 	)
 
 	for index := range len(marked) {
@@ -116,8 +117,8 @@ func markedCitations(marked, ruleID, key string) (string, []kb.Citation) {
 
 		start := out.Len()
 		out.WriteString(ruleID)
-		span := kb.Span{Start: start, End: out.Len()}
-		want = append(want, kb.Citation{
+		span := domain.Span{Start: start, End: out.Len()}
+		want = append(want, domain.Citation{
 			ID: ruleID, At: span, Key: key, InCode: marked[index] == '$',
 		})
 	}
@@ -133,9 +134,9 @@ func TestCitationUseAndFallback(t *testing.T) {
 		"[`go-tesing-103`](../../rules/engineering/go/testing.yaml#go-tesing-103)\n\n" +
 		"[rule]: ../../rules/topic.yaml#go-001\n"
 	page := new(kbmarkdown.Parser).Parse(guidePath, []byte(src))
-	wantRef := kb.Span{Start: len(guideHead), End: len(guideHead) + len("[ref][rule]")}
-	want := make([]kb.Citation, 1, 5)
-	want[0] = kb.Citation{ID: "go-001", At: wantRef, Key: "", InCode: false}
+	wantRef := domain.Span{Start: len(guideHead), End: len(guideHead) + len("[ref][rule]")}
+	want := make([]domain.Citation, 1, 5)
+	want[0] = domain.Citation{ID: "go-001", At: wantRef, Key: "", InCode: false}
 
 	for _, item := range []struct {
 		rule   string
@@ -148,8 +149,8 @@ func TestCitationUseAndFallback(t *testing.T) {
 		{"go-tesing-103", false, "[`"},
 	} {
 		start := strings.Index(src, item.after+item.rule) + len(item.after)
-		span := kb.Span{Start: start, End: start + len(item.rule)}
-		want = append(want, kb.Citation{ID: item.rule, At: span, Key: "", InCode: item.inCode})
+		span := domain.Span{Start: start, End: start + len(item.rule)}
+		want = append(want, domain.Citation{ID: item.rule, At: span, Key: "", InCode: item.inCode})
 	}
 
 	assertCitations(t, page, want)
@@ -157,13 +158,13 @@ func TestCitationUseAndFallback(t *testing.T) {
 	for _, scalar := range []string{`"` + "`go-0" + `\x30` + "1`" + `"`, "*example"} {
 		body := "type: Rules\nother: &example '`go-001`'\ntitle: " + scalar + "\n"
 		page = new(kbmarkdown.Parser).Parse(rulesPath, []byte(body))
-		citation := kb.Citation{ID: "go-001", Key: "title", At: page.Place("title"), InCode: true}
-		assertCitations(t, page, []kb.Citation{citation})
+		citation := domain.Citation{ID: "go-001", Key: "title", At: page.Place("title"), InCode: true}
+		assertCitations(t, page, []domain.Citation{citation})
 		checkSpan(t, page, page.Citations[0].At, scalar)
 	}
 }
 
-func assertCitations(test rapid.TB, page *kb.Page, want []kb.Citation) {
+func assertCitations(test rapid.TB, page *domain.Page, want []domain.Citation) {
 	test.Helper()
 
 	if page.Unreadable != "" || !slices.Equal(page.Citations, want) {

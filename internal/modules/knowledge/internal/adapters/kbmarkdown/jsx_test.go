@@ -9,7 +9,8 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/adapters/kbmarkdown"
-	kb "go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain"
+
+	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain"
 )
 
 func TestJSXAttributes(t *testing.T) {
@@ -105,20 +106,20 @@ func TestJSXInline(t *testing.T) {
 	}
 }
 
-func assertMarkdown(t *testing.T, page *kb.Page, link, heading string) {
+func assertMarkdown(t *testing.T, page *domain.Page, link, heading string) {
 	t.Helper()
 
 	src := string(page.Source)
 	linkStart := strings.Index(src, link)
 
-	wantLink := kb.Link{Target: link, At: kb.Span{Start: linkStart, End: linkStart + len(link)}}
+	wantLink := domain.Link{Target: link, At: domain.Span{Start: linkStart, End: linkStart + len(link)}}
 	if len(page.Links) != 1 || page.Links[0] != wantLink {
 		t.Errorf("links = %v, want %v", page.Links, wantLink)
 	}
 
 	start := strings.Index(src, heading)
 
-	wantSpan := kb.Span{Start: start, End: start + len(heading)}
+	wantSpan := domain.Span{Start: start, End: start + len(heading)}
 	if len(page.Outline.Headings) != 1 || page.Outline.Headings[0].At != wantSpan {
 		t.Errorf("headings = %v, want span %v", page.Outline.Headings, wantSpan)
 	}

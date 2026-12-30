@@ -16,7 +16,7 @@ import (
 	"github.com/yuin/goldmark/v2/ast"
 	"go.yaml.in/yaml/v3"
 
-	kb "go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain"
+	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain"
 )
 
 // Keep the ID grammar aligned with docs/cue/rules.cue. Tokenize first so that
@@ -35,18 +35,18 @@ var (
 	)
 )
 
-func codeCitations(node *ast.CodeSpan, body []byte, linkedRule string) iter.Seq[kb.Citation] {
-	return func(yield func(kb.Citation) bool) {
+func codeCitations(node *ast.CodeSpan, body []byte, linkedRule string) iter.Seq[domain.Citation] {
+	return func(yield func(domain.Citation) bool) {
 		for _, index := range node.Value.Indices() {
 			for _, match := range identifier.FindAllIndex(body[index.Start:index.Stop], -1) {
-				span := kb.Span{Start: index.Start + match[0], End: index.Start + match[1]}
+				span := domain.Span{Start: index.Start + match[0], End: index.Start + match[1]}
 				token := body[span.Start:span.End]
 
 				if !ruleID.Match(token) {
 					continue
 				}
 
-				citation := kb.Citation{
+				citation := domain.Citation{
 					ID: string(token), At: span, Key: "", InCode: string(token) != linkedRule,
 				}
 				if !yield(citation) {
@@ -69,8 +69,8 @@ func enclosingLinkRule(node ast.Node, body []byte, source string, sameTopic bool
 
 func nodeCitations(
 	element ast.Node, body []byte, source string, sameTopic bool,
-) iter.Seq[kb.Citation] {
-	return func(yield func(kb.Citation) bool) {
+) iter.Seq[domain.Citation] {
+	return func(yield func(domain.Citation) bool) {
 		switch node := element.(type) {
 		case *ast.CodeSpan:
 			codeCitations(node, body, enclosingLinkRule(node, body, source, sameTopic))(yield)
@@ -81,7 +81,7 @@ func nodeCitations(
 }
 
 func linkCitations(
-	node *ast.Link, body []byte, source string, sameTopic bool, yield func(kb.Citation) bool,
+	node *ast.Link, body []byte, source string, sameTopic bool, yield func(domain.Citation) bool,
 ) {
 	rule := linkRuleID(node.Destination.Str(body), source, sameTopic)
 	if rule == "" || codeLabelHasID(node, body, rule) {
@@ -97,8 +97,8 @@ func linkCitations(
 		index.Start = index.Stop - len(rule)
 	}
 
-	yield(kb.Citation{
-		ID: rule, At: kb.Span{Start: index.Start, End: index.Stop}, Key: "", InCode: false,
+	yield(domain.Citation{
+		ID: rule, At: domain.Span{Start: index.Start, End: index.Stop}, Key: "", InCode: false,
 	})
 }
 
@@ -148,14 +148,14 @@ func codeLabelHasID(node *ast.Link, body []byte, rule string) bool {
 	return found
 }
 
-func textLabelCitation(node *ast.Link, body []byte) (kb.Citation, bool) {
-	var citation kb.Citation
+func textLabelCitation(node *ast.Link, body []byte) (domain.Citation, bool) {
+	var citation domain.Citation
 
 	for child := node.FirstChild(); child != nil && child.NextSibling() == nil; child = child.FirstChild() {
 		if label, ok := child.(*ast.Text); ok {
 			index := label.Value.Index()
 			citation.ID = label.Value.Str(body)
-			citation.At = kb.Span{Start: index.Start, End: index.Stop}
+			citation.At = domain.Span{Start: index.Start, End: index.Stop}
 
 			return citation, ruleID.MatchString(citation.ID)
 		}
@@ -182,10 +182,10 @@ func citationScalar(node *yaml.Node, key string, rules bool) *yaml.Node {
 }
 
 func (p *Parser) fieldCitations(
-	page *kb.Page,
+	page *domain.Page,
 	node *yaml.Node,
 	key string,
-	span kb.Span,
+	span domain.Span,
 ) {
 	record := path.Ext(page.Path) == yamlExt
 	rules := record && page.Type() == "Rules"
@@ -227,7 +227,7 @@ func (p *Parser) fieldCitations(
 	}
 }
 
-func scalarCitationSpan(location, field kb.Span, positions []int, token bool) kb.Span {
+func scalarCitationSpan(location, field domain.Span, positions []int, token bool) domain.Span {
 	if len(positions) == 0 {
 		return field
 	}
@@ -237,7 +237,7 @@ func scalarCitationSpan(location, field kb.Span, positions []int, token bool) kb
 		return field
 	}
 
-	return kb.Span{Start: field.Start + start, End: field.Start + end}
+	return domain.Span{Start: field.Start + start, End: field.Start + end}
 }
 
 func scalarContent(raw []byte, style yaml.Style) (int, int) {

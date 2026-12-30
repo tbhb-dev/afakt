@@ -19,11 +19,11 @@ import (
 	"github.com/spf13/cobra"
 	"pgregory.net/rapid"
 
-	"go.tbhb.dev/afakt/internal/cmd/af/factory"
 	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/cli/af/kb/check"
-	cmdutil "go.tbhb.dev/afakt/internal/platform/cli"
-	kb "go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain"
-	kblint "go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain/lint"
+	"go.tbhb.dev/afakt/internal/platform/cli"
+
+	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain"
+	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain/lint"
 )
 
 const (
@@ -51,20 +51,20 @@ func runHook(
 
 	var out, stderr bytes.Buffer
 
-	mode := func() (cmdutil.OutputMode, error) {
+	mode := func() (cli.OutputMode, error) {
 		t.Error("the hook read the output mode")
 
-		return cmdutil.OutputMode{}, nil
+		return cli.OutputMode{}, nil
 	}
 	root := new(cobra.Command)
 	root.SilenceErrors, root.SilenceUsage = true, true
-	cmdutil.RegisterOutputFlags(root)
-	root.AddCommand(check.NewCmdCheck(
-		factory.Factory{Stdout: &out, Stderr: &stderr}, mode, load, changed, ruleSet(t),
-	))
+	cli.RegisterOutputFlags(root)
+	root.AddCommand(check.NewCmdCheck(check.Options{
+		Stdout: &out, Mode: mode, Load: load, Changed: changed, Rules: ruleSet(t),
+	}))
 	root.SetIn(input)
 	root.SetArgs(append([]string{"check", "--format", "hook"}, args...))
-	status := cmdutil.Exit(root.ExecuteContext(t.Context()), &stderr, cmdutil.OutputMode{})
+	status := cli.Exit(root.ExecuteContext(t.Context()), &stderr, cli.OutputMode{})
 
 	return out.String(), stderr.String(), status
 }
@@ -79,23 +79,23 @@ func checkSelected(t *testing.T, selected func(string) bool) {
 
 // answerCall runs the hook after a call that edited a.md in a checkout at root.
 func answerCall(
-	t *testing.T, call, root string, failure error, findings ...kblint.Finding,
+	t *testing.T, call, root string, failure error, findings ...lint.Finding,
 ) string {
 	t.Helper()
 
 	load := func(
 		_ context.Context, dir, tree string, pages []string,
 		selected func(string) bool,
-	) (kblint.Report, *kb.Corpus, error) {
+	) (lint.Report, *domain.Corpus, error) {
 		checkSelected(t, selected)
 
 		if dir != root || tree != "" || len(pages) != 0 {
 			t.Errorf("unexpected load inputs: %s %s %v", dir, tree, pages)
 		}
 
-		return kblint.Report{
+		return lint.Report{
 			Pages: 5, Findings: findings,
-		}, new(kb.Corpus), failure
+		}, new(domain.Corpus), failure
 	}
 	changed := func(_ context.Context, dir, file string, since time.Time) (
 		string, func(string) bool,
@@ -118,8 +118,8 @@ func answerCall(
 }
 
 //nolint:exhaustruct_v5 // Tests supply only the fields used by the command.
-func mistake(level kblint.Level, page string, related ...kblint.Related) kblint.Finding {
-	return kblint.Finding{
+func mistake(level lint.Level, page string, related ...lint.Related) lint.Finding {
+	return lint.Finding{
 		Rule: ruleName, Level: level, Page: page, Message: "Bad.", Related: related,
 	}
 }
@@ -130,13 +130,13 @@ func TestCitationSelection(t *testing.T) {
 
 	rapid.Check(t, func(check *rapid.T) {
 		count := rapid.IntRange(1, 20).Draw(check, "other errors")
-		citation := mistake(kblint.Error, "guide.md", kblint.Related{Page: edited})
+		citation := mistake(lint.Error, "guide.md", lint.Related{Page: edited})
 		citation.Rule = "rule.invalid-citation"
 		citation.Message = "Rule topic-001 is retired."
-		items := []kblint.Finding{citation}
+		items := []lint.Finding{citation}
 
 		for index := range count {
-			items = append(items, mistake(kblint.Error, fmt.Sprintf("other-%d.md", index)))
+			items = append(items, mistake(lint.Error, fmt.Sprintf("other-%d.md", index)))
 		}
 
 		items = rapid.Permutation(items).Draw(check, "findings")
@@ -154,12 +154,12 @@ func TestCitationSelection(t *testing.T) {
 func TestHookAnswers(t *testing.T) {
 	t.Parallel()
 
-	advice := mistake(kblint.Advice, "e.md")
+	advice := mistake(lint.Advice, "e.md")
 
 	for _, row := range []struct {
 		name, root, text string
 		failure          error
-		findings         []kblint.Finding
+		findings         []lint.Finding
 	}{
 		{name: "nothing changed"},
 		{
@@ -167,7 +167,7 @@ func TestHookAnswers(t *testing.T) {
 			text: clean,
 		},
 		{
-			name: "advice elsewhere", root: checkout, findings: []kblint.Finding{advice},
+			name: "advice elsewhere", root: checkout, findings: []lint.Finding{advice},
 			text: clean,
 		},
 		{
@@ -178,10 +178,10 @@ func TestHookAnswers(t *testing.T) {
 		},
 		{
 			name: "mixed", root: checkout,
-			findings: []kblint.Finding{
-				mistake(kblint.Advice, edited), mistake(kblint.Error, "b.md"),
-				mistake(kblint.Error, "c.md", kblint.Related{Page: edited}),
-				mistake(kblint.Error, "d.md"), advice,
+			findings: []lint.Finding{
+				mistake(lint.Advice, edited), mistake(lint.Error, "b.md"),
+				mistake(lint.Error, "c.md", lint.Related{Page: edited}),
+				mistake(lint.Error, "d.md"), advice,
 			},
 			text: "af kb check: 3 errors and 1 advice on 4 pages. Checked 5 pages.\n" +
 				"c.md\n  error page.check: Bad. Correct the page.\n" +
@@ -256,10 +256,10 @@ func TestHookLimit(t *testing.T) {
 		t.Run(row.name, func(t *testing.T) {
 			t.Parallel()
 
-			findings := make([]kblint.Finding, 0, 2*pages)
+			findings := make([]lint.Finding, 0, 2*pages)
 			for index := range pages {
-				findings = append(findings, mistake(kblint.Error, edited),
-					mistake(kblint.Error, fmt.Sprintf("other-%d.md%s", index, row.suffix)))
+				findings = append(findings, mistake(lint.Error, edited),
+					mistake(lint.Error, fmt.Sprintf("other-%d.md%s", index, row.suffix)))
 			}
 
 			out := answerCall(t, replaceCall, row.root, nil, findings...)
@@ -318,8 +318,8 @@ func TestHookUsage(t *testing.T) {
 func FuzzHook(f *testing.F) {
 	load := func(
 		context.Context, string, string, []string, func(string) bool,
-	) (kblint.Report, *kb.Corpus, error) {
-		return kblint.Report{Pages: 1}, new(kb.Corpus), nil
+	) (lint.Report, *domain.Corpus, error) {
+		return lint.Report{Pages: 1}, new(domain.Corpus), nil
 	}
 	changed := func(context.Context, string, string, time.Time) (string, func(string) bool) {
 		return checkout, nil

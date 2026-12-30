@@ -15,9 +15,8 @@ import (
 
 	"cuelang.org/go/cue"
 
-	kb "go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain"
-	kblint "go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain/lint"
-	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain/lint/rules"
+	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain"
+	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain/lint"
 )
 
 type errorFixture struct {
@@ -42,7 +41,7 @@ func mustRead(tb testing.TB, p string) []byte {
 func repoSchemas(tb testing.TB) map[string][]byte {
 	tb.Helper()
 
-	root := filepath.Join("..", "..", "..", "..")
+	root := filepath.Join("..", "..", "..", "..", "..", "..")
 
 	entries, err := filepath.Glob(filepath.Join(root, "docs", "cue", "*.cue"))
 	if err != nil || len(entries) == 0 {
@@ -67,10 +66,10 @@ func exampleSource(tb testing.TB) map[string][]byte {
 	return map[string][]byte{"docs/cue/example.cue": mustRead(tb, "testdata/example.cue")}
 }
 
-func ruleSet(tb testing.TB) *kblint.Set {
+func ruleSet(tb testing.TB) *lint.Set {
 	tb.Helper()
 
-	set, err := kblint.NewSet(rules.All()...)
+	set, err := lint.NewSet(lint.All()...)
 	if err != nil {
 		tb.Fatal(err)
 	}
@@ -128,7 +127,7 @@ func TestCompileErrors(t *testing.T) {
 			}
 
 			_, err := compileFiles(files, ruleSet(t))
-			if !errors.Is(err, kb.ErrSchema) || !strings.Contains(err.Error(), row.Want) {
+			if !errors.Is(err, domain.ErrSchema) || !strings.Contains(err.Error(), row.Want) {
 				t.Fatalf("err = %v, want ErrSchema containing %q", err, row.Want)
 			}
 		})
@@ -221,7 +220,7 @@ func TestCompileReportsFirstInvalidSource(t *testing.T) {
 
 	for attempt := range 32 {
 		_, err := compileFiles(files, nil)
-		if !errors.Is(err, kb.ErrSchema) || !strings.Contains(err.Error(), first+":2:5: ") {
+		if !errors.Is(err, domain.ErrSchema) || !strings.Contains(err.Error(), first+":2:5: ") {
 			t.Fatalf("compile %d: want parse error for %s, got %v", attempt+1, first, err)
 		}
 	}

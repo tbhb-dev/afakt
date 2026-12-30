@@ -15,8 +15,8 @@ import (
 	"cuelang.org/go/cue"
 	"cuelang.org/go/cue/cuecontext"
 
-	kb "go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain"
-	kblint "go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain/lint"
+	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain"
+	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain/lint"
 )
 
 const (
@@ -26,9 +26,9 @@ const (
 )
 
 type checkFixture struct {
-	Name string   `json:"name"`
-	Page *kb.Page `json:"page"`
-	Want []string `json:"want"`
+	Name string       `json:"name"`
+	Page *domain.Page `json:"page"`
+	Want []string     `json:"want"`
 }
 
 func checkCases(tb testing.TB) []checkFixture {
@@ -46,7 +46,7 @@ func checkCases(tb testing.TB) []checkFixture {
 }
 
 // findings checks and formats the findings of a page, as the runner would report them.
-func findings(tb testing.TB, schema *Schema, page kb.Page) []string {
+func findings(tb testing.TB, schema *Schema, page domain.Page) []string {
 	tb.Helper()
 
 	page.Kind = schema.Kind(&page)
@@ -56,7 +56,7 @@ func findings(tb testing.TB, schema *Schema, page kb.Page) []string {
 
 	for _, item := range failures {
 		rule, ok := set.Get(item.Rule)
-		if !ok || rule.Scope() != kblint.SchemaScope || item.At.End < 1 || item.Page != page.Path {
+		if !ok || rule.Scope() != lint.SchemaScope || item.At.End < 1 || item.Page != page.Path {
 			tb.Fatalf("incomplete finding %+v", item)
 		}
 
@@ -70,14 +70,14 @@ func findings(tb testing.TB, schema *Schema, page kb.Page) []string {
 	return lines
 }
 
-func pageOf(name, pageType string) *kb.Page {
-	page := new(kb.Page)
+func pageOf(name, pageType string) *domain.Page {
+	page := new(domain.Page)
 	page.Path, page.Data = name, map[string]any{"type": pageType}
 
 	return page
 }
 
-func failedKeys(failures []kblint.Failure) []string {
+func failedKeys(failures []lint.Failure) []string {
 	keys := make([]string, 0, len(failures))
 	for _, failure := range failures {
 		keys = append(keys, failure.Key)
@@ -110,7 +110,7 @@ func TestCheck(t *testing.T) {
 	page.Data["x"] = []any{
 		map[string]any{"a.b": 1, "y": map[any]any{1: "CUE has no text for this key"}},
 	}
-	page.Fields = map[string]kb.Span{"x[0].a.b": {Start: 1, End: 2}, "x[0].y": {Start: 5, End: 9}}
+	page.Fields = map[string]domain.Span{"x[0].a.b": {Start: 1, End: 2}, "x[0].y": {Start: 5, End: 9}}
 
 	const want = "error page.bad-value 5-9 x[0].y: x[0].y has a key that isn't text. Put quotes around it. []"
 	if got := findings(t, schema, *page); !slices.Equal(got, []string{want}) {
@@ -129,7 +129,7 @@ func checkEveryRuleHasCase(t *testing.T, cases []checkFixture) {
 	}
 
 	for _, rule := range ruleSet(t).All() {
-		if rule.Scope() == kblint.SchemaScope &&
+		if rule.Scope() == lint.SchemaScope &&
 			!slices.ContainsFunc(cases, func(row checkFixture) bool {
 				return slices.ContainsFunc(row.Want, func(line string) bool {
 					return strings.Contains(line, " "+string(rule.Name)+" ")
@@ -253,7 +253,7 @@ func FuzzCheck(f *testing.F) {
 	f.Fuzz(func(t *testing.T, name string, data []byte, block string) {
 		page := pageOf(name, "")
 		page.Outline.Preamble = []string{block}
-		page.Outline.Headings = make([]kb.OutlineHeading, len(block)%3)
+		page.Outline.Headings = make([]domain.OutlineHeading, len(block)%3)
 
 		if json.Unmarshal(data, &page.Data) != nil {
 			return

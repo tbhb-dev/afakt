@@ -8,8 +8,8 @@ import (
 	"slices"
 	"testing"
 
-	kb "go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain"
-	kblint "go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain/lint"
+	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain"
+	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain/lint"
 )
 
 const (
@@ -18,31 +18,31 @@ const (
 )
 
 //nolint:exhaustruct_v5 // Tests set only the fields under inspection.
-func rule(name kblint.Name) kblint.Rule {
-	return kblint.Rule{
-		Name: name, Level: kblint.Error, Summary: "summary", Why: "reason", Fix: "fix",
-		Check: kblint.SchemaCheck{},
+func rule(name lint.Name) lint.Rule {
+	return lint.Rule{
+		Name: name, Level: lint.Error, Summary: "summary", Why: "reason", Fix: "fix",
+		Check: lint.SchemaCheck{},
 	}
 }
 
 func TestInvalidRules(t *testing.T) {
 	t.Parallel()
 
-	for name, change := range map[string]func(*kblint.Rule){
-		"name":      func(r *kblint.Rule) { r.Name = "bad" },
-		"check":     func(r *kblint.Rule) { r.Check = nil },
-		"nil func":  func(r *kblint.Rule) { r.Check = kblint.PageCheck(nil) },
-		"level":     func(r *kblint.Rule) { r.Level = "bad" },
-		"summary":   func(r *kblint.Rule) { r.Summary = "" },
-		"why":       func(r *kblint.Rule) { r.Why = "" },
-		"fix":       func(r *kblint.Rule) { r.Fix = "" },
-		"duplicate": func(r *kblint.Rule) { r.Name = "page.first" },
+	for name, change := range map[string]func(*lint.Rule){
+		"name":      func(r *lint.Rule) { r.Name = "bad" },
+		"check":     func(r *lint.Rule) { r.Check = nil },
+		"nil func":  func(r *lint.Rule) { r.Check = lint.PageCheck(nil) },
+		"level":     func(r *lint.Rule) { r.Level = "bad" },
+		"summary":   func(r *lint.Rule) { r.Summary = "" },
+		"why":       func(r *lint.Rule) { r.Why = "" },
+		"fix":       func(r *lint.Rule) { r.Fix = "" },
+		"duplicate": func(r *lint.Rule) { r.Name = "page.first" },
 	} {
 		first, other := rule("page.first"), rule("page.second")
 		change(&other)
 
-		set, err := kblint.NewSet(first, other)
-		if set != nil || !errors.Is(err, kblint.ErrInvalidRule) {
+		set, err := lint.NewSet(first, other)
+		if set != nil || !errors.Is(err, lint.ErrInvalidRule) {
 			t.Errorf("%s: NewSet = %v, %v", name, set, err)
 		}
 	}
@@ -53,10 +53,10 @@ func TestSet(t *testing.T) {
 
 	first, last := rule("fault.score.first"), rule("fault.score.missing")
 
-	last.Level = kblint.Advice
-	last.Check = kblint.PageCheck(func(*kb.Page, kblint.Emit) {})
+	last.Level = lint.Advice
+	last.Check = lint.PageCheck(func(*domain.Page, lint.Emit) {})
 
-	set, err := kblint.NewSet(last, first)
+	set, err := lint.NewSet(last, first)
 	if err != nil || set == nil {
 		t.Fatal(err)
 
@@ -81,12 +81,12 @@ func TestSet(t *testing.T) {
 func TestScope(t *testing.T) {
 	t.Parallel()
 
-	for scope, check := range map[kblint.Scope]kblint.Check{
-		kblint.SchemaScope: kblint.SchemaCheck{},
-		"page":             kblint.PageCheck(func(*kb.Page, kblint.Emit) {}),
-		"corpus":           kblint.CorpusCheck(func(*kb.Page, *kb.Corpus, kblint.Emit) {}),
+	for scope, check := range map[lint.Scope]lint.Check{
+		lint.SchemaScope: lint.SchemaCheck{},
+		"page":           lint.PageCheck(func(*domain.Page, lint.Emit) {}),
+		"corpus":         lint.CorpusCheck(func(*domain.Page, *domain.Corpus, lint.Emit) {}),
 	} {
-		if got := (kblint.Rule{Check: check}).Scope(); got != scope {
+		if got := (lint.Rule{Check: check}).Scope(); got != scope {
 			t.Errorf("Scope = %q, want %q", got, scope)
 		}
 	}
@@ -98,26 +98,26 @@ func TestLevelOn(t *testing.T) {
 
 	descriptor := rule("page.check")
 
-	wip := &kb.Page{
-		Kind: kb.Kind{StatusKey: "x-afakt-guide-status"},
-		Data: map[string]any{"x-afakt-guide-status": kb.WIP},
+	wip := &domain.Page{
+		Kind: domain.Kind{StatusKey: "x-afakt-guide-status"},
+		Data: map[string]any{"x-afakt-guide-status": domain.WIP},
 	}
-	if descriptor.LevelOn(wip) != kblint.Error {
+	if descriptor.LevelOn(wip) != lint.Error {
 		t.Error("default rule level")
 	}
 
 	descriptor.Missing = true
 
-	if descriptor.LevelOn(wip) != kblint.Advice ||
-		descriptor.LevelOn(&kb.Page{Kind: wip.Kind}) != kblint.Error {
+	if descriptor.LevelOn(wip) != lint.Advice ||
+		descriptor.LevelOn(&domain.Page{Kind: wip.Kind}) != lint.Error {
 		t.Error("missing rule level")
 	}
 }
 
 //nolint:exhaustruct_v5 // Tests set only the fields under inspection.
-func finding(name kblint.Name, page string, start int) kblint.Finding {
-	f := kblint.Finding{Rule: name}
-	f.Page, f.At = page, kb.Span{Start: start, End: start}
+func finding(name lint.Name, page string, start int) lint.Finding {
+	f := lint.Finding{Rule: name}
+	f.Page, f.At = page, domain.Span{Start: start, End: start}
 
 	return f
 }
@@ -127,7 +127,7 @@ func TestSort(t *testing.T) {
 
 	first, second := finding(ruleA, pathA, 0), finding(ruleA, pathA, 0)
 	first.Message, second.Message = "a", "b"
-	want := []kblint.Finding{
+	want := []lint.Finding{
 		first, second,
 		finding("page.b", pathA, 0),
 		finding(ruleA, pathA, 3),
@@ -135,9 +135,9 @@ func TestSort(t *testing.T) {
 	}
 	findings := slices.Clone(want)
 	slices.Reverse(findings)
-	kblint.Sort(findings)
+	lint.Sort(findings)
 
-	if !slices.EqualFunc(findings, want, func(a, b kblint.Finding) bool {
+	if !slices.EqualFunc(findings, want, func(a, b lint.Finding) bool {
 		return a.Page == b.Page && a.At == b.At && a.Rule == b.Rule && a.Message == b.Message
 	}) {
 		t.Errorf("Sort order = %v", findings)

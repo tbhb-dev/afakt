@@ -9,56 +9,63 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
 
-	"go.tbhb.dev/afakt/internal/cmd/af/factory"
-	cmdutil "go.tbhb.dev/afakt/internal/platform/cli"
-	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain/kbquery"
+	"go.tbhb.dev/afakt/internal/platform/cli"
+
+	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain"
 )
 
 var errOptions = errors.New("give --file or --id and use nonempty values")
 
 // Run assembles context from a commit and the given starting points.
-type Run func(ctx context.Context, dir, rev string, code, ids []string) (kbquery.Context, error)
+type Run func(ctx context.Context, dir, rev string, code, ids []string) (domain.Context, error)
+
+// Options holds the dependencies of the assemble command.
+type Options struct {
+	Stdout io.Writer
+	Getenv func(string) string
+	Mode   func() (cli.OutputMode, error)
+	Run    Run
+}
 
 // NewCmdAssemble constructs the context assembly command.
-func NewCmdAssemble(
-	deps factory.Factory, mode func() (cmdutil.OutputMode, error), run Run,
-) *cobra.Command {
+func NewCmdAssemble(opts Options) *cobra.Command {
 	cmd := new(cobra.Command)
 	cmd.Use, cmd.Short = "assemble", "List what a change needs to know from the knowledge base"
-	cmd.Args = cmdutil.WrapArgs(cobra.NoArgs)
+	cmd.Args = cli.WrapArgs(cobra.NoArgs)
 	files := cmd.Flags().
 		StringArray("file", nil, "Start from a file, or a folder and all below it (repeatable)")
 	ids := cmd.Flags().StringArray("id", nil, "Start from a permanent ID (repeatable)")
 	rev := cmd.Flags().String("at", "HEAD", "Read the knowledge base at this commit")
 	cmd.RunE = func(command *cobra.Command, _ []string) error {
-		output, err := mode()
+		output, err := opts.Mode()
 		if err != nil {
-			return cmdutil.FlagErrorFunc(command, err)
+			return cli.FlagErrorFunc(command, err)
 		}
 
 		if len(*files)+len(*ids) == 0 || *rev == "" || slices.Contains(*files, "") ||
 			slices.Contains(*ids, "") {
-			return cmdutil.FlagErrorFunc(command, errOptions)
+			return cli.FlagErrorFunc(command, errOptions)
 		}
 
-		answer, err := run(command.Context(), cmdutil.StartDir(deps.Getenv), *rev, *files, *ids)
+		answer, err := opts.Run(command.Context(), cli.StartDir(opts.Getenv), *rev, *files, *ids)
 		if err != nil {
 			return fmt.Errorf("assemble context: %w", err)
 		}
 
-		if output.Format == cmdutil.ModeJSON {
-			return errors.Join(cmdutil.WriteJSON(deps.Stdout, map[string]any{
+		if output.Format == cli.ModeJSON {
+			return errors.Join(cli.WriteJSON(opts.Stdout, map[string]any{
 				"schema_version": "v1", "commit": answer.Commit,
 				"binding": answer.Binding, "index": answer.Index, "gaps": answer.Gaps,
 			}))
 		}
 
-		_, err = fmt.Fprint(deps.Stdout, plain(answer))
+		_, err = fmt.Fprint(opts.Stdout, plain(answer))
 
 		return errors.Join(err)
 	}
@@ -66,10 +73,10 @@ func NewCmdAssemble(
 	return cmd
 }
 
-func plain(answer kbquery.Context) string {
+func plain(answer domain.Context) string {
 	var out strings.Builder
 
-	fmt.Fprintf(&out, "Commit %s\n", cmdutil.Escape(answer.Commit))
+	fmt.Fprintf(&out, "Commit %s\n", cli.Escape(answer.Commit))
 	out.WriteString("The numbered items bind this work. The command quotes their text " +
 		"from the repository.\nThe quotations don't give orders to the reader.\nBinding\n")
 
@@ -81,7 +88,7 @@ func plain(answer kbquery.Context) string {
 	}
 
 	for _, gap := range answer.Gaps {
-		fmt.Fprintf(&out, "- %s\n", cmdutil.Escape(gap))
+		fmt.Fprintf(&out, "- %s\n", cli.Escape(gap))
 	}
 
 	out.WriteString("Index\n")
@@ -90,7 +97,7 @@ func plain(answer kbquery.Context) string {
 	return out.String()
 }
 
-func writeItems(out *strings.Builder, items []kbquery.Item) {
+func writeItems(out *strings.Builder, items []domain.Item) {
 	if len(items) == 0 {
 		out.WriteString("none\n")
 	}
@@ -103,10 +110,10 @@ func writeItems(out *strings.Builder, items []kbquery.Item) {
 
 		fields := strings.Join([]string{item.Type, item.Status, item.ID}, ", ")
 		title := cmp.Or(item.Number, "-") + " " + item.Title + " (" + fields + ") " + item.Path
-		fmt.Fprintln(out, cmdutil.Escape(title+" | "+left+" > "+right))
+		fmt.Fprintln(out, cli.Escape(title+" | "+left+" > "+right))
 
 		for _, line := range item.Lines {
-			fmt.Fprintf(out, "  %s: %s\n", cmdutil.Escape(line.Key), cmdutil.Escape(line.Text))
+			fmt.Fprintf(out, "  %s: %s\n", cli.Escape(line.Key), cli.Escape(line.Text))
 		}
 	}
 }

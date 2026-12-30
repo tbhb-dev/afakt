@@ -16,20 +16,20 @@ import (
 	"cuelang.org/go/cue/ast"
 	"cuelang.org/go/cue/errors"
 
-	kb "go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain"
-	kblint "go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain/lint"
+	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain"
+	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain/lint"
 )
 
 const (
-	typeKey                    = "type"
-	titleKey                   = "title"
-	badValue       kblint.Name = "page.bad-value"
-	badOutline     kblint.Name = "page.bad-outline"
-	missingSection kblint.Name = "section.missing"
-	unknownKey     kblint.Name = "page.unknown-key"
-	partDepth                  = 2 // The labels of a part of the outline: "outline" and its name.
-	boundArgs                  = 2 // The arguments of an error about a bound: the value and the bound.
-	typoLength                 = 2 // The most letters that a mistyped key has wrong, and at most half of them.
+	typeKey                  = "type"
+	titleKey                 = "title"
+	badValue       lint.Name = "page.bad-value"
+	badOutline     lint.Name = "page.bad-outline"
+	missingSection lint.Name = "section.missing"
+	unknownKey     lint.Name = "page.unknown-key"
+	partDepth                = 2 // The labels of a part of the outline: "outline" and its name.
+	boundArgs                = 2 // The arguments of an error about a bound: the value and the bound.
+	typoLength               = 2 // The most letters that a mistyped key has wrong, and at most half of them.
 )
 
 var statusKey = regexp.MustCompile(`^(status|x-afakt-.+-status)$`)
@@ -46,8 +46,8 @@ type diagnosis struct {
 	evaluation
 
 	schema   *Schema
-	page     *kb.Page
-	failures []kblint.Failure
+	page     *domain.Page
+	failures []lint.Failure
 }
 
 // target is the key that an error is about, or the first one that the data lacks above it.
@@ -60,7 +60,7 @@ type target struct {
 }
 
 // Check returns the named findings of one page or record, and only reads it.
-func (s *Schema) Check(page *kb.Page) []kblint.Failure {
+func (s *Schema) Check(page *domain.Page) []lint.Failure {
 	diag := &diagnosis{evaluation: s.evaluate(page), schema: s, page: page, failures: nil}
 
 	switch {
@@ -80,10 +80,10 @@ func (s *Schema) Check(page *kb.Page) []kblint.Failure {
 }
 
 // Kind reads which top-level key holds the status of the page's type.
-func (s *Schema) Kind(page *kb.Page) kb.Kind {
+func (s *Schema) Kind(page *domain.Page) domain.Kind {
 	fields := s.selected(page)
 	if !fields.Exists() {
-		return kb.Kind{StatusKey: ""}
+		return domain.Kind{StatusKey: ""}
 	}
 
 	if !isRecord(page) {
@@ -93,14 +93,14 @@ func (s *Schema) Kind(page *kb.Page) kb.Kind {
 	iter, err := fields.Fields(cue.Optional(true))
 	for err == nil && iter.Next() {
 		if key := iter.Selector().Unquoted(); statusKey.MatchString(key) {
-			return kb.Kind{StatusKey: key}
+			return domain.Kind{StatusKey: key}
 		}
 	}
 
-	return kb.Kind{StatusKey: ""}
+	return domain.Kind{StatusKey: ""}
 }
 
-func (s *Schema) evaluate(page *kb.Page) evaluation {
+func (s *Schema) evaluate(page *domain.Page) evaluation {
 	result := evaluation{selected: s.selected(page), input: s.input(page), errs: nil}
 	if result.selected.Exists() {
 		err := result.selected.Unify(result.input).Validate(cue.Concrete(true))
@@ -111,7 +111,7 @@ func (s *Schema) evaluate(page *kb.Page) evaluation {
 }
 
 // selected returns a value that doesn't exist when no schema covers the page.
-func (s *Schema) selected(page *kb.Page) cue.Value {
+func (s *Schema) selected(page *domain.Page) cue.Value {
 	if isRecord(page) {
 		relative, ok := strings.CutPrefix(page.Path, "docs/src/")
 		if !ok {
@@ -134,12 +134,12 @@ func (s *Schema) selected(page *kb.Page) cue.Value {
 	return cue.Value{}
 }
 
-func isRecord(page *kb.Page) bool { return path.Ext(page.Path) == ".yaml" }
+func isRecord(page *domain.Page) bool { return path.Ext(page.Path) == ".yaml" }
 
-func (s *Schema) input(page *kb.Page) cue.Value { return s.encode(contents(page)) }
+func (s *Schema) input(page *domain.Page) cue.Value { return s.encode(contents(page)) }
 
 // contents returns what the schemas describe: a whole record, or the metadata and outline of a page.
-func contents(page *kb.Page) any {
+func contents(page *domain.Page) any {
 	// Collect also makes a mapping when there's no data. explain can't write into a nil one.
 	var data any = maps.Collect(maps.All(page.Data))
 
@@ -167,7 +167,7 @@ func list(blocks []string) []string { return append([]string{}, blocks...) }
 
 // add puts a finding at its key or heading, or else at the start of the page.
 // A section that no heading follows belongs at the end.
-func (d *diagnosis) add(rule kblint.Name, key, got, message string, allowed ...string) {
+func (d *diagnosis) add(rule lint.Name, key, got, message string, allowed ...string) {
 	span := d.page.Place(key)
 
 	for index, heading := range d.page.Outline.Headings {
@@ -181,7 +181,7 @@ func (d *diagnosis) add(rule kblint.Name, key, got, message string, allowed ...s
 	}
 
 	span.End = max(span.End, span.Start+1)
-	d.failures = append(d.failures, kblint.Failure{
+	d.failures = append(d.failures, lint.Failure{
 		Rule: rule, Page: d.page.Path, At: span, Key: key, Got: got,
 		Message: message, Allowed: allowed, Related: nil,
 	})
@@ -370,7 +370,7 @@ func (d *diagnosis) missing(item target, want cue.Value) {
 	shared := map[bool]cue.Value{true: d.schema.record, false: d.schema.common}[isRecord(d.page)]
 
 	identity := append(lacking(shared, d.page.Data), d.schema.Kind(d.page).StatusKey)
-	rule := map[bool]kblint.Name{true: "page.missing-key", false: "page.incomplete"}
+	rule := map[bool]lint.Name{true: "page.missing-key", false: "page.incomplete"}
 
 	allowed, form := describe(want)
 	message := "The key " + item.key + " is missing. It has to be " + form + "."
@@ -470,7 +470,7 @@ func (d *diagnosis) sections(part, level string) {
 		}
 	}
 
-	if len(titles) == 0 && slices.ContainsFunc(d.failures, func(failure kblint.Failure) bool {
+	if len(titles) == 0 && slices.ContainsFunc(d.failures, func(failure lint.Failure) bool {
 		return strings.HasPrefix(failure.Message, `The section "Handling" is missing.`)
 	}) {
 		return // The section around these is missing too.

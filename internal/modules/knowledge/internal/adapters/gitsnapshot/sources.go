@@ -14,7 +14,8 @@ import (
 	"time"
 
 	app "go.tbhb.dev/afakt/internal/modules/knowledge/internal/app"
-	kb "go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain"
+
+	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain"
 )
 
 var (
@@ -50,7 +51,7 @@ func (Sources) Root(ctx context.Context, dir, tree string) (string, error) {
 }
 
 // Relative resolves names against a folder, and refuses paths outside the root.
-func (Sources) Relative(_ context.Context, paths kb.Paths) ([]string, error) {
+func (Sources) Relative(_ context.Context, paths domain.Paths) ([]string, error) {
 	names := make([]string, 0, len(paths.Names))
 	for _, name := range paths.Names {
 		absolute := name
@@ -101,7 +102,7 @@ func resolvePage(name string) (string, error) {
 // Open lists the files of a view.
 //
 //nolint:ireturn // The use case declares the view that it reads.
-func (Sources) Open(ctx context.Context, spec kb.ViewSpec) (app.View, error) {
+func (Sources) Open(ctx context.Context, spec domain.ViewSpec) (app.View, error) {
 	snapshot, err := openSnapshot(ctx, spec)
 	if err != nil || snapshot == nil {
 		return nil, err
@@ -110,13 +111,13 @@ func (Sources) Open(ctx context.Context, spec kb.ViewSpec) (app.View, error) {
 	return snapshot, nil
 }
 
-func openSnapshot(ctx context.Context, spec kb.ViewSpec) (*Snapshot, error) {
+func openSnapshot(ctx context.Context, spec domain.ViewSpec) (*Snapshot, error) {
 	switch spec.Kind {
-	case kb.DirectoryView:
+	case domain.DirectoryView:
 		return openDir(ctx, spec.Root)
-	case kb.WorktreeView:
+	case domain.WorktreeView:
 		return openWorktree(ctx, spec.Root)
-	case kb.CommitView:
+	case domain.CommitView:
 		return openCommit(ctx, spec.Root, spec.Commit)
 	default:
 		return nil, fmt.Errorf("%w: %d", errViewKind, spec.Kind)
@@ -139,7 +140,7 @@ func (Sources) HasFolder(root, name string) bool {
 // after since. Files can disappear during the walk, so it skips what it can't read.
 func (Sources) Recent(
 	_ context.Context, root, folder string, since time.Time,
-) (kb.Changes, error) {
+) (domain.Changes, error) {
 	tree := os.DirFS(root)
 	recent := make(map[string]bool)
 
@@ -152,7 +153,7 @@ func (Sources) Recent(
 		return nil
 	})
 
-	return kb.Changes{Recent: recent}, errors.Join(err)
+	return domain.Changes{Recent: recent}, errors.Join(err)
 }
 
 // Exists reports whether a file or folder is on disk now. A symbolic link counts

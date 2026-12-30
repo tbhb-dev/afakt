@@ -12,13 +12,11 @@ go_library(
     importpath = "go.tbhb.dev/afakt/internal/modules/knowledge/internal/cli/af/kb",
     visibility = ["//:__subpackages__"],
     deps = [
-        "//internal/cmd/af/factory",
         "//internal/modules/knowledge/internal/cli/af/kb/assemble",
         "//internal/modules/knowledge/internal/cli/af/kb/check",
         "//internal/modules/knowledge/internal/cli/af/kb/export",
         "//internal/modules/knowledge/internal/cli/af/kb/generate-id",
         "//internal/modules/knowledge/internal/cli/af/kb/query",
-        "//internal/modules/knowledge/internal/domain/lint",
         "//internal/platform/cli",
         "//vendor/github.com/spf13/cobra",
     ],

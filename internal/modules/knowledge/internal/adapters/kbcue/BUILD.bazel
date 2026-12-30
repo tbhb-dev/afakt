@@ -41,7 +41,6 @@ go_test(
     deps = [
         "//internal/modules/knowledge/internal/domain",
         "//internal/modules/knowledge/internal/domain/lint",
-        "//internal/modules/knowledge/internal/domain/lint/rules",
         "//vendor/cuelang.org/go/cue",
         "//vendor/cuelang.org/go/cue/cuecontext",
     ],

@@ -2,27 +2,41 @@
 # Copyright Tony Burns
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@afakt_rules_go//:defs.bzl", "gobco_test")
 load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 repo_files()
 
 go_library(
-    name = "kblint",
-    srcs = ["rule.go"],
+    name = "lint",
+    srcs = [
+        "errors.go",
+        "rule.go",
+        "rule_citations.go",
+        "rule_links.go",
+        "rule_schema.go",
+    ],
     importpath = "go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain/lint",
     visibility = ["//:__subpackages__"],
     deps = ["//internal/modules/knowledge/internal/domain"],
 )
 
 go_test(
-    name = "kblint_test",
-    srcs = ["rule_test.go"],
-    visibility = [
-        "//:__pkg__",
-        "//internal/domain:__pkg__",
+    name = "lint_test",
+    srcs = [
+        "rule_links_test.go",
+        "rule_test.go",
     ],
     deps = [
-        ":kblint",
+        ":lint",
         "//internal/modules/knowledge/internal/domain",
+        "//vendor/pgregory.net/rapid",
     ],
+)
+
+gobco_test(
+    name = "lint_gobco_test",
+    data = ["//vendor:modules.txt"],
+    go_mod = "//:go.mod",
+    tests = [":lint_test"],
 )

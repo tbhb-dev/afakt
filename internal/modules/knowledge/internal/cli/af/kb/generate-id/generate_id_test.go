@@ -16,27 +16,28 @@ import (
 
 	"pgregory.net/rapid"
 
-	"go.tbhb.dev/afakt/internal/cmd/af/factory"
 	generateid "go.tbhb.dev/afakt/internal/modules/knowledge/internal/cli/af/kb/generate-id"
-	cmdutil "go.tbhb.dev/afakt/internal/platform/cli"
-	"go.tbhb.dev/afakt/internal/support/testkit"
+	"go.tbhb.dev/afakt/internal/platform/cli"
+	"go.tbhb.dev/afakt/internal/platform/testutil"
 )
 
 // execute runs the command as at this time for an agent, and writes to out.
 func execute(t *testing.T, out io.Writer, milliseconds int64, args ...string) error {
 	t.Helper()
 
-	var flags *cmdutil.OutputFlags
+	var flags *cli.OutputFlags
 
 	//nolint:exhaustruct_v5 // The command writes to Stdout alone.
-	cmd := generateid.NewCmdGenerateID(factory.Factory{Stdout: out, IDBytes: idBytes},
-		func() (cmdutil.OutputMode, error) {
+	cmd := generateid.NewCmdGenerateID(generateid.Options{
+		Stdout: out, IDBytes: idBytes,
+		Mode: func() (cli.OutputMode, error) {
 			env := map[string]string{"AI_AGENT": "1"}
 
 			return flags.Mode(func(name string) string { return env[name] }, false)
 		},
-		func() time.Time { return time.UnixMilli(milliseconds) })
-	flags = cmdutil.RegisterOutputFlags(cmd)
+		Now: func() time.Time { return time.UnixMilli(milliseconds) },
+	})
+	flags = cli.RegisterOutputFlags(cmd)
 	cmd.SetArgs(append([]string{}, args...)) // Cobra reads os.Args for nil.
 	cmd.SilenceErrors, cmd.SilenceUsage = true, true
 
@@ -60,7 +61,7 @@ func idBytes() [10]byte {
 func TestIDs(t *testing.T) {
 	t.Parallel()
 
-	schema, err := os.ReadFile(testkit.Runfile(t, "docs/cue/definitions.cue"))
+	schema, err := os.ReadFile(testutil.Runfile(t, "docs/cue/definitions.cue"))
 	if err != nil {
 		t.Fatal(err)
 	}
