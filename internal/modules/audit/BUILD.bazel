@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library")
+
+repo_files()
+
+go_library(
+    name = "audit",
+    srcs = [
+        "doc.go",
+        "record.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/internal/modules/audit",
+    visibility = ["//:__subpackages__"],
+)

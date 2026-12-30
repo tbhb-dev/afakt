@@ -479,3 +479,24 @@ internal/modules/workloads/internal/guest/launch/launch_linux.go parse
 internal/modules/workloads/internal/guest/launch/terminal_linux.go closeInherited
 internal/modules/workloads/internal/guest/launch/terminal_linux.go parent
 internal/modules/workloads/internal/guest/launch/terminal_linux.go wait
+# They keep the token and the key of afakt-workload-proxy's handover out of
+# logs. Nothing should ever reach them, so they stay.
+internal/modules/workloads/internal/handover/secret.go Key.Format
+internal/modules/workloads/internal/handover/secret.go Key.LogValue
+internal/modules/workloads/internal/handover/secret.go Key.MarshalText
+internal/modules/workloads/internal/handover/secret.go Key.String
+internal/modules/workloads/internal/handover/secret.go Token.Format
+internal/modules/workloads/internal/handover/secret.go Token.LogValue
+internal/modules/workloads/internal/handover/secret.go Token.MarshalText
+internal/modules/workloads/internal/handover/secret.go Token.String
+
+# The supervisor of RFC 0018 will write the handover of afakt-workload-proxy
+# and read its ready line with them (tbhb-dev/afakt#2758).
+internal/modules/workloads/internal/handover/handover.go DecodeReady
+internal/modules/workloads/internal/handover/handover.go Document.Encode
+
+# cmd/afakt-workload-proxy-next will call them when it joins the module models
+# (tbhb-dev/afakt#2758).
+internal/modules/workloads/afaktworkloadproxy/register.go Module.Hosts
+internal/modules/workloads/afaktworkloadproxy/register.go Module.RegisterModels
+internal/modules/workloads/afaktworkloadproxy/register.go Module.Workload

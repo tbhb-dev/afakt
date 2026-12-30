@@ -244,7 +244,7 @@ linters:
         linters: [forbidigo]
         text: 'inside faults\.Call'
       # Its server stands in for a model provider in tests.
-      - path: '^internal/adapter/outbound/llmupstream/llmupstreamtest/[^/]+\.go$'
+      - path: '^internal/(adapter/outbound|modules/models/internal/adapters)/llmupstream/llmupstreamtest/[^/]+\.go$'
         linters: [forbidigo]
         text: 'inside faults\.Call'
       # Reason: prints a failed update's retry time for a person (time-007).
@@ -288,11 +288,11 @@ linters:
         text: '^use of `(http\.)?(Client|Transport)` forbidden'
       # Exceptions to "crypto building blocks", one entry per package.
       # Reason: makes ECDSA keys for certificates that crypto/x509 signs
-      - path: '(^|/)internal/adapter/inbound/llmproxy/[^/]+\.go$'
+      - path: '(^|/)internal/(adapter/inbound|modules/models/internal/adapters)/llmproxy/[^/]+\.go$'
         linters: [depguard]
         text: "^import '(crypto/ecdsa|crypto/elliptic)' is not allowed from list 'crypto building blocks'"
       # Reason: makes the key of a test's own model provider, whose certificate crypto/x509 signs
-      - path: '(^|/)internal/adapter/outbound/llmupstream/llmupstreamtest/[^/]+\.go$'
+      - path: '(^|/)internal/(adapter/outbound|modules/models/internal/adapters)/llmupstream/llmupstreamtest/[^/]+\.go$'
         linters: [depguard]
         text: "^import '(crypto/ecdsa|crypto/elliptic)' is not allowed from list 'crypto building blocks'"
       # Reason: makes ECDSA keys for certificates that crypto/x509 signs
@@ -304,12 +304,12 @@ linters:
         linters: [depguard]
         text: "^import '(crypto/hmac)' is not allowed from list 'crypto building blocks'"
       # Reason: reads the SSH key that a person stores, to check its type and size
-      - path: '(^|/)internal/adapter/outbound/secretprovider/sshkey/[^/]+\.go$'
+      - path: '(^|/)internal/(adapter/outbound/secretprovider|modules/secrets/internal/adapters)/sshkey/[^/]+\.go$'
         linters: [depguard]
         text: "^import '(crypto/ecdsa|crypto/ed25519|crypto/rsa|golang.org/x/crypto/ssh)' \
           is not allowed from list 'crypto building blocks'"
       # Reason: reads the RSA key of a GitHub App, to check its size
-      - path: '(^|/)internal/adapter/outbound/secretprovider/githubapp/[^/]+\.go$'
+      - path: '(^|/)internal/(adapter/outbound/secretprovider|modules/secrets/internal/adapters)/githubapp/[^/]+\.go$'
         linters: [depguard]
         text: "^import '(crypto/rsa)' is not allowed from list 'crypto building blocks'"
       # Reason: signs and parses Ed25519 keys for TUF release metadata
@@ -329,11 +329,15 @@ linters:
         linters: [depguard]
         text: "^import '(crypto/ed25519)' is not allowed from list 'crypto building blocks'"
       # Reason: encrypts secret values with AES-256-GCM of the standard library, which makes the nonce
-      - path: '(^|/)internal/adapter/outbound/secretstore/encrypted/[^/]+\.go$'
+      - path: '(^|/)internal/(adapter/outbound|modules/secrets/internal/adapters)/secretstore/encrypted/[^/]+\.go$'
         linters: [depguard]
         text: "^import '(crypto/aes|crypto/cipher)' is not allowed from list 'crypto building blocks'"
       # Reason: calls macOS Security.framework keychain APIs via cgo
       - path: '(^|/)internal/adapter/outbound/secretstore/[^/]+\.go$'
+        linters: [depguard]
+        text: "^import '(C|unsafe)' is not allowed from list 'crypto building blocks'"
+      # Reason: the same calls, in the module's driver for macOS
+      - path: '(^|/)internal/modules/secrets/internal/adapters/secretstore/osdrivers/macos/[^/]+\.go$'
         linters: [depguard]
         text: "^import '(C|unsafe)' is not allowed from list 'crypto building blocks'"
       # Reason: calls Windows computecore.dll HCS APIs with syscall pointers

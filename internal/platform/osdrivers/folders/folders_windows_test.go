@@ -63,6 +63,7 @@ func TestResolve(t *testing.T) {
 	}
 
 	service.Store = want.Store
+
 	got, err = folders.Resolver{}.Resolve(os.LookupEnv, none, false)
 	if err != nil || got != service {
 		t.Errorf("service: got %+v, %v", got, err)

@@ -1,0 +1,233 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+// Package afaktworkloadproxy is what the module workloads gives afakt-workload-proxy, the process that holds the
+// connection of one boot of one workload's guest.
+//
+// The supervisor starts the process, and package handover says what it gives it. The proxy signs the guest in, serves
+// the guest API to the supervisor, and gives each connection that a program of the workload makes its way. A request
+// to api.github.com gets the workload's token. The proxy ends when the guest's connection or the supervisor's socket
+// ends.
+package afaktworkloadproxy
+
+import (
+	"context"
+	"crypto/tls"
+	"crypto/x509"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"sync"
+	"time"
+
+	"go.tbhb.dev/afakt/internal/guestclient"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/connections"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/githubapi"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
+	"go.tbhb.dev/afakt/internal/platform/egress"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
+)
+
+const (
+	// maxCalls is the most calls of the supervisor at once, which is what a session with a guest takes.
+	maxCalls = 144
+	// lastLimit is how long the answers that are on their way to the supervisor may still take once the proxy ends.
+	lastLimit = 2 * time.Second
+)
+
+var (
+	errKey    = errors.New("the key of the guest's link can't be read")
+	errModels = errors.New(
+		"the module models isn't registered, so the workload has no certificate authority",
+	)
+)
+
+// Deps is what a Module needs.
+type Deps struct {
+	// Handover has the supervisor's document, and Ready gets the proxy's one line.
+	Handover io.Reader
+	Ready    io.Writer
+	Log      *slog.Logger
+	// Guest and Control are the guest's connection and the supervisor's socket. Nil means the descriptor that the
+	// supervisor left.
+	Guest, Control net.Conn
+	// Outside connects to sites. Nil means the public dialer, with the handover's private targets.
+	Outside connections.Dialer
+	// Roots are the authorities of api.github.com. Nil means the system's.
+	Roots *x509.CertPool
+}
+
+// Module is the workload proxy of one boot of one workload.
+type Module struct {
+	ready          io.Writer
+	log            *slog.Logger
+	guest, control net.Conn
+	outside        connections.Dialer
+
+	document handover.Document
+	identity guestclient.Identity
+	// brokered has the hosts that get a credential, each with what answers its requests.
+	brokered map[string]http.Handler
+	models   connections.Models
+	// programs has the connections of the workload's programs. Without it, the proxy takes none. The calls of the
+	// guest API that carry them aren't in guestclient yet.
+	programs func(*guestclient.Session) connections.Programs
+}
+
+// New reads the supervisor's handover, and builds the proxy of that workload.
+func New(deps Deps) (*Module, error) {
+	document, err := handover.Decode(deps.Handover)
+	if err != nil {
+		return nil, err
+	}
+
+	key, err := x509.ParsePKCS8PrivateKey(document.HostKey.Reveal())
+	if err != nil {
+		return nil, errKey // The parser's error says nothing that helps, and it saw the key.
+	}
+
+	var certificate tls.Certificate
+
+	certificate.Certificate, certificate.PrivateKey = [][]byte{document.HostCertificate}, key
+
+	module := &Module{
+		ready:    deps.Ready,
+		log:      deps.Log,
+		guest:    deps.Guest,
+		control:  deps.Control,
+		outside:  deps.Outside,
+		document: document,
+		identity: guestclient.Identity{Certificate: certificate, Guest: document.GuestCertificate},
+		brokered: map[string]http.Handler{},
+		models:   nil,
+		programs: nil,
+	}
+
+	if module.outside == nil {
+		module.outside = egress.New(egress.Config{
+			Policy: egress.NewPolicy(nil, document.AllowPrivate...), Resolver: nil, Timeout: 0,
+		})
+	}
+
+	// The first entry counts.
+	if len(document.Credentials) > 0 {
+		module.brokered[githubapi.Host] = githubapi.New(githubapi.Config{
+			Token:  document.Credentials[0].Token,
+			Dialer: module.outside,
+			Roots:  deps.Roots,
+			Log:    deps.Log,
+		})
+	}
+
+	return module, nil
+}
+
+// Run signs the guest in, serves the guest API to the supervisor, says that it's ready, and then carries the
+// connections of the workload's programs. It returns once the guest's connection or the supervisor's socket has ended,
+// or ctx has.
+func (m *Module) Run(ctx context.Context) error {
+	if m.models == nil {
+		return errModels
+	}
+
+	err := m.inherit()
+	if err != nil {
+		return err
+	}
+
+	defer func() { _ = m.control.Close() }()
+
+	session, err := guestclient.Connect(ctx, m.guest, m.identity)
+	if err != nil {
+		return fmt.Errorf("connect to the guest: %w", err)
+	}
+
+	defer func() { _ = session.Close() }()
+
+	return m.serve(ctx, session)
+}
+
+// inherit takes the connections that the supervisor left, unless the caller gave them.
+func (m *Module) inherit() error {
+	var err error
+
+	if m.guest == nil {
+		m.guest, err = sockets.Inherited(handover.GuestDescriptor, "guest")
+		if err != nil {
+			return fmt.Errorf("the guest's connection: %w", err)
+		}
+	}
+
+	if m.control == nil {
+		m.control, err = sockets.Inherited(handover.ControlDescriptor, "supervisor")
+		if err != nil {
+			return fmt.Errorf("the supervisor's socket: %w", err)
+		}
+	}
+
+	return nil
+}
+
+// serve does the proxy's work on the guest's session until one of the two connections ends.
+func (m *Module) serve(ctx context.Context, session *guestclient.Session) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	supervisor := serveOne(m.control, session.Relay())
+	defer supervisor.stop(context.WithoutCancel(ctx))
+
+	err := handover.Ready{Certificate: string(m.models.Certificate())}.Encode(m.ready)
+	if err != nil {
+		return err
+	}
+
+	var carrying sync.WaitGroup
+
+	defer carrying.Wait()
+	defer cancel()
+
+	stopped := make(chan error, 1)
+
+	if m.programs != nil {
+		router := connections.New(connections.Config{
+			Log: m.log, Endpoint: m.models, Brokered: m.brokeredHosts(), Outside: m.outside,
+		})
+		programs := m.programs(session)
+
+		carrying.Go(func() { stopped <- router.Run(ctx, programs) })
+	}
+
+	select {
+	case <-ctx.Done():
+	case <-supervisor.gone:
+	case <-session.Done():
+	case err = <-stopped:
+	}
+
+	return outcome(session.Err(), err)
+}
+
+// outcome is what the proxy ends with, from why the guest's session ended and why the connections stopped. A guest
+// that broke the protocol is a failure. One that went away is the end of the workload.
+func outcome(session, connections error) error {
+	switch {
+	case errors.Is(session, guestclient.ErrViolation):
+		return fmt.Errorf("the guest's session: %w", session)
+	case errors.Is(session, guestclient.ErrSessionEnded):
+		return nil
+	default:
+		return connections
+	}
+}
+
+func (m *Module) brokeredHosts() []string {
+	hosts := make([]string, 0, len(m.brokered))
+	for host := range m.brokered {
+		hosts = append(hosts, host)
+	}
+
+	return hosts
+}

@@ -69,9 +69,11 @@ jobs:
             //internal/adapter/inbound/temporalworker/servertest:servertest_test \
             //internal/support/cow:cow_test \
             //internal/adapter/outbound/egress:egress_test //internal/domain/network:network_test \
+            //internal/platform/egress:egress_test \
             //internal/adapter/outbound/gitbundle:gitbundle_test \
             //internal/adapter/outbound/imagecache:imagecache_test \
             //internal/adapter/outbound/imagedisk:imagedisk_test \
+            //internal/modules/workloads/internal/adapters/imagedisk:imagedisk_test \
             //internal/adapter/outbound/installation:installation_test \
             //internal/adapter/outbound/llmlink:llmlink_test \
             //internal/adapter/outbound/secretstore:secretstore_test \
@@ -88,7 +90,8 @@ jobs:
             //internal/support/atomicfile:atomicfile_test //internal/support/capture:capture_test \
             //internal/support/cliprompt:cliprompt_test \
             //internal/support/program:program_test \
-            //internal/driver/... //ci/release:macos_sign_test
+            //internal/driver/... //internal/modules/workloads/internal/osdrivers/... \
+            //ci/release:macos_sign_test
       - name: Save Bazel's disk cache
         if: ${{ !cancelled() }}
         uses: ./.github/actions/save-disk-cache
@@ -125,14 +128,16 @@ jobs:
           //internal/adapter/control:control_test //internal/config:config_test
           //internal/support/cow:cow_test
           //internal/adapter/outbound/egress:egress_test //internal/domain/network:network_test
+          //internal/platform/egress:egress_test
           //internal/app/watchdog:watchdog_test
           //internal/support/atomicfile:atomicfile_test //internal/support/capture:capture_test
           //internal/support/cliprompt:cliprompt_test
           //internal/support/program:program_test
           //internal/adapter/outbound/imagedisk:imagedisk_test
+          //internal/modules/workloads/internal/adapters/imagedisk:imagedisk_test
           //internal/adapter/outbound/imagecache:imagecache_test
           //internal/adapter/outbound/vmimage:vmimage_test
-          //internal/driver/...
+          //internal/driver/... //internal/modules/workloads/internal/osdrivers/...
       - name: Save Bazel's disk cache
         if: ${{ !cancelled() }}
         uses: ./.github/actions/save-disk-cache

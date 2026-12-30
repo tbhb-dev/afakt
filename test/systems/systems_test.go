@@ -526,9 +526,9 @@ func checkLimited(found map[string][]string, folder string, files []source, only
 	}
 }
 
-// moved is where RFC 0018 puts code for one system that more than one module uses.
-// The rules on where such code goes don't cover it. The rule on imports does.
-var moved = regexp.MustCompile(`^internal/platform/osdrivers(/|$)`)
+// moved is where RFC 0018 puts code for one system, for more than one module or for
+// one. The rules on where such code goes don't cover it. The rule on imports does.
+var moved = regexp.MustCompile(`^internal/(platform|modules/[^/]+/internal)/osdrivers(/|$)`)
 
 // checkFile applies the rules for the file's folder.
 func checkFile(found map[string][]string, folder string, file source) {
@@ -868,8 +868,11 @@ func (mistake planted) check(t *testing.T, name string) {
 func TestMistakes(t *testing.T) {
 	t.Parallel()
 
+	const app = "internal/modules/m/internal/app/a_linux.go"
+
 	for name, mistake := range map[string]planted{
 		"a file for two systems":          {map[string]string{one: two}, one},
+		"a module's file for one system":  {map[string]string{app: shared}, app},
 		"a file that no system builds":    {map[string]string{one: "//go:build tools\n\n" + shared}, one},
 		"a file that needs cgo":           {map[string]string{one: "//go:build cgo\n\n" + shared}, one},
 		"a file for unix":                 {map[string]string{one: always}, one},
@@ -892,6 +895,7 @@ func TestMistakes(t *testing.T) {
 			one:               "package p\nimport \"syscall\"\nvar _ = syscall.SIGPIPE\n",
 			treeLinux:         xsys,
 			"p/testdata/a.go": signal,
+			"internal/modules/m/internal/osdrivers/p/a_linux.go": shared,
 		}, ""},
 	} {
 		mistake.check(t, name)

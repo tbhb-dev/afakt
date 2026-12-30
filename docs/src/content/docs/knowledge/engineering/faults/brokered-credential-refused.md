@@ -14,10 +14,14 @@ x-afakt-fault-response: none
 x-afakt-fault-severity: 2
 x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 4
-x-afakt-fault-evidence: assumed
-x-afakt-tests: []
+x-afakt-fault-evidence: reproduced
+x-afakt-tests:
+  - test: "internal/modules/workloads/afaktworkloadproxy/module_internal_test.go#TestTheSiteRefusesOrRedirects"
+    shows: stand-in
 x-afakt-code:
   - file: internal/adapter/inbound/llmproxy/proxy.go
+  - file: internal/modules/workloads/internal/adapters/githubapi/githubapi.go
+    names: [New]
 x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
 ---
@@ -26,7 +30,7 @@ x-afakt-relations:
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Server](../../../../../systems/server.yaml) | None | 2 | 2 | 4 | Assumed | No |
+| [Server](../../../../../systems/server.yaml) | None | 2 | 2 | 4 | Reproduced | Stand in |
 
 A program in a workload sends a request to an address that an entry of [`credentials`](../../rfcs/0009-credential-brokering/rules.md) covers. afakt adds the secret, and the site refuses it.
 
@@ -37,6 +41,8 @@ The program gets the site's `401`, so a clone or a call fails. Severity is 2, be
 ## Cause
 
 Somebody typed the value wrong, or the site's token ran out or somebody revoked it. afakt has no way to check the value of an `http-basic` or `http-token` before a request uses it.
+
+The workload proxy does this for `api.github.com`, with the token of a `githubPersonalAccessToken` entry. A test with a stand-in for GitHub, at `53e98a588`, shows that the program gets the site's `401`. No supervisor starts that proxy yet.
 
 The probability is a guess.
 
@@ -52,7 +58,7 @@ None, because nothing can report it yet. The design has the server record `Secre
 
 ### What afakt does
 
-Nothing yet, because this part isn't built.
+The workload proxy passes the site's answer to the program unchanged, and doesn't notice the refusal. The rest isn't built yet.
 
 ### What to do
 
