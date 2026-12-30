@@ -4,7 +4,7 @@
 //go:build cgo
 
 //nolint:testpackage // The tests share a keychain with the store's internals.
-package host
+package storetest
 
 import (
 	"context"
@@ -217,7 +217,7 @@ func setUp() error {
 		}
 	}
 
-	store := secretstore.New(NewKeychain(testKeychain))
+	store := secretstore.New(macos.NewKeychain(testKeychain))
 
 	_, err = security(ctx, "lock-keychain", testKeychain)
 	if err != nil {
@@ -267,7 +267,7 @@ func manage(t *testing.T, command string, args ...string) {
 func TestKeychain(t *testing.T) { //nolint:paralleltest // The tests share one keychain.
 	secretstoretest.Run(t, func(*testing.T) secretstoretest.Fixture {
 		return secretstoretest.Fixture{
-			Store: secretstore.New(NewKeychain(testKeychain)),
+			Store: secretstore.New(macos.NewKeychain(testKeychain)),
 			Lock: func(t *testing.T) {
 				t.Helper()
 				manage(t, "lock-keychain", testKeychain)
@@ -296,7 +296,7 @@ func TestKeychainMissing(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	store := secretstore.New(NewKeychain(filepath.Join(t.TempDir(), "absent.keychain")))
+	store := secretstore.New(macos.NewKeychain(filepath.Join(t.TempDir(), "absent.keychain")))
 
 	_, err = store.Get(t.Context(), domain.Key("deployment", "secret", 1))
 	if !errors.Is(err, secrets.ErrSecretStoreUnavailable) {

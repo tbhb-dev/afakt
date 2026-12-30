@@ -181,10 +181,21 @@ components:
   mod_faults: {in: internal/modules/faults}
   mod_faultstest: {in: internal/modules/faults/faultstest}
   mod_faults_around: {in: internal/modules/faults/testdata/around}
+  mod_audit: {in: internal/modules/audit}
+  mod_models: {in: internal/modules/models}
+  mod_models_server: {in: internal/modules/models/afaktserver}
+  mod_secrets: {in: internal/modules/secrets}
+  mod_secrets_server: {in: internal/modules/secrets/afaktserver}
   mod_web: {in: internal/modules/web}
   mod_web_site: {in: internal/modules/web/internal/site}
   mod_web_server: {in: internal/modules/web/afaktserver}
   # RFC 0018's shared platform packages without a driver or faults
+  plat_apiroute: {in: internal/platform/apiroute}
+  plat_apitest: {in: internal/platform/testutil/apitest}
+  plat_httpserver: {in: internal/platform/httpserver}
+  plat_ownership: {in: internal/platform/ownership}
+  plat_sqlite: {in: internal/platform/database/sqlite}
+  plat_sqlitetest: {in: internal/platform/testutil/sqlitetest}
   plat_bytesize: {in: internal/platform/bytesize}
   plat_capture: {in: internal/platform/capture}
   plat_cli: {in: internal/platform/cli}
@@ -325,6 +336,7 @@ components:
   sdk: {in: [sdk/go, sdk/go/*]}
   httpapi: {in: internal/httpapi/*}
   api_integration: {in: test/integration/api}
+  signin_integration: {in: test/integration/signin}
   # composition roots
   boot_agent: {in: internal/bootstrap/agent}
   boot_kb: {in: internal/bootstrap/kb}
@@ -822,9 +834,15 @@ deps:
   apigen_command: {mayDependOn: [apigen, apigen_command], canUse: [gotools]}
   sdk: {mayDependOn: [sdk], canUse: [oapi_runtime]}
   httpapi:
-    mayDependOn: [httpapi, sdk, plat_health, plat_problemdetails, plat_webroutes]
+    mayDependOn: [httpapi, sdk, mod_models, mod_secrets, plat_apiroute, plat_health,
+                  plat_problemdetails, plat_typeid, plat_webroutes,
+                  mod_audit, mod_models_server, mod_secrets_server,
+                  plat_apitest, plat_httpserver, plat_ownership, plat_sqlite, plat_sqlitetest]
     canUse: [oapi_runtime]
   api_integration: {mayDependOn: [sdk, httpapi, api_secrets_data]}
+  signin_integration:
+    mayDependOn: [httpapi, sdk, mod_audit, mod_models_server, mod_secrets_server,
+                  plat_apitest, plat_httpserver, plat_ownership, plat_sqlite, plat_sqlitetest]
   cmd_apigen: {mayDependOn: [apigen_command]}
   faultgen: {mayDependOn: [faultgen], canUse: [yaml]}
   cmd_faultgen: {mayDependOn: [faultgen]}
