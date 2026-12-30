@@ -13,10 +13,10 @@ allow:
 exclude:
   - internal/modules
   - internal/platform
+  - cmd/af-next
 
 components:
   cmd_af: {in: cmd/af}
-  cmd_af_next: {in: cmd/af-next}
   cmd_release_list: {in: cmd/release-list}
   release_list: {in: internal/cmd/release-list/release-list}
   release_list_root: {in: internal/cmd/release-list/root}
@@ -366,7 +366,6 @@ vendors:
 
 deps:
   cmd_af: {mayDependOn: [af]}
-  cmd_af_next: {canUse: [cobra]}
   cmd_release_list: {mayDependOn: [release_list]}
   release_list:
     mayDependOn:
