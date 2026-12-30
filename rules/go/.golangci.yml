@@ -85,13 +85,13 @@ linters:
           msg: "Take it from the command's factory"
         - pattern: '^http\.(Client|Transport|DefaultClient|DefaultTransport|Get|Head|Post|PostForm)$'
           pkg: '^net/http$'
-          msg: "use faults.NewHTTPClient inside faults.Call or faults.Retry"
+          msg: "use NewHTTPClient inside Call or Retry (internal/platform/retry, or internal/support/faults)"
         - pattern: '^net\.(Dialer|Dial|DialTimeout|DialTCP|DialUDP|DialUnix|DialIP)$'
           pkg: '^net$'
-          msg: "make the connection inside faults.Call or faults.Retry"
+          msg: "make the connection inside Call or Retry (internal/platform/retry, or internal/support/faults)"
         - pattern: '^tls\.(Dialer|Dial|DialWithDialer)$'
           pkg: '^crypto/tls$'
-          msg: "make the connection inside faults.Call or faults.Retry"
+          msg: "make the connection inside Call or Retry (internal/platform/retry, or internal/support/faults)"
         - pattern: '^(fmt\.Print(f|ln)?|print(ln)?)$'
           msg: "Return errors, and write to the factory's streams"
         - pattern: '^os\.(Exit|NewFile|Stdout|Stderr)$'
@@ -124,7 +124,6 @@ linters:
             - "**/internal/modules/*/{actions,events}/**.go"
             - "**/internal/modules/*/*.go"
             - "!**/internal/modules/*/{config,registry}{,_*}.go"
-            - "!**/internal/modules/faults/*.go"
             - "**/internal/platform/{bytesize,history,typeid}/**.go"
             - "**/internal/platform/egress/{address,network}{,_test}.go"
             - "**/internal/platform/ownership/status{,_test}.go"
@@ -215,11 +214,10 @@ linters:
             # Packages for one job that use a library.
             - "!**/internal/modules/afaktdev/internal/{genapi,genfaults,scanvulns}/**"
             - "!**/internal/modules/afaktdistrib/internal/app/**"
-            - "!**/internal/modules/faults/**"
             - "!**/internal/modules/forge/internal/prsize/**"
             - "!**/internal/modules/github/internal/webhook/**"
             - "!**/internal/platform/{activities,cli,cliprompt,config,database,dropwriter,events,health}/**"
-            - "!**/internal/platform/{httpserver,lintpackages,osdrivers,problemdetails,registryhttp}/**"
+            - "!**/internal/platform/{httpserver,lintpackages,osdrivers,problemdetails,registryhttp,retry}/**"
             - "!**/internal/platform/{telemetry,temporalserver,temporalworker,testutil}/**"
           allow:
             - $gostd
@@ -244,7 +242,7 @@ linters:
             - pkg: go.tbhb.dev/tbhbdev
             - pkg: github.com/tbhb-dev/tbhbdev
             - pkg: oras.land/oras-go/v2/registry/remote/retry
-              desc: "use faults.Retry (fault-handling-005)"
+              desc: "use Retry (internal/platform/retry, or internal/support/faults) (fault-handling-005)"
         "non-test files":
           files:
             - "!$test"
@@ -338,10 +336,6 @@ linters:
           ownership/status(_test)?\\.go$)"
         linters: [forbidigo]
         text: '(Pass the clock into|Return the text from) domain code'
-      # Fault handling wraps calls with deadlines and timestamps its reports.
-      - path: '(^|/)internal/modules/faults/[^/]+\.go$'
-        linters: [forbidigo]
-        text: 'Pass the clock into domain code'
       # go-cli-008: commands don't print past their factory's streams or exit. Their tests may.
       - path-except: "^internal/(cmd|cmdutil)/|^internal/modules/[^/]+/internal/(cli|commands)/|\
           ^internal/modules/afaktdev/internal/(genapi|genfaults|scanvulns)/|\
@@ -373,11 +367,11 @@ linters:
       - path: "(_test\\.go$|^internal/adapter/outbound/vmimage/vmimagetest/[^/]+\\.go$|(^|/)internal/guest/|\
           ^internal/platform/testutil/vmimagetest/[^/]+\\.go$|^internal/httpapi/guest/)"
         linters: [forbidigo]
-        text: 'inside faults\.Call'
+        text: 'inside Call'
       # Its server stands in for a model provider in tests.
       - path: '^internal/(adapter/outbound|modules/models/internal/adapters)/llmupstream/llmupstreamtest/[^/]+\.go$'
         linters: [forbidigo]
-        text: 'inside faults\.Call'
+        text: 'inside Call'
       # M44: a test passes its own listener, and only a module's internal/ is held to it.
       - path-except: '(^|/)internal/modules/[^/]+/internal/'
         linters: [forbidigo]
@@ -420,7 +414,7 @@ linters:
       - path: '^(rules/go/)?tools/sdkchecksums/checksums(_test)?\.go$'
         linters: [cyclop, err113, funlen, gocognit, goconst, lll, mnd, nlreturn, noinlineerr, paralleltest,
                   testpackage, varnamelen, wrapcheck, wsl_v5]
-      # Reason: this module can't import faults.NewHTTPClient.
+      # Reason: this module can't import retry.NewHTTPClient or faults.NewHTTPClient.
       - path: '^(rules/go/)?tools/main\.go$'
         linters: [forbidigo]
         text: '^use of `(http\.)?(Client|Transport)` forbidden'

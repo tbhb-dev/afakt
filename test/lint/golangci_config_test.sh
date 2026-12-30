@@ -253,8 +253,8 @@ func say(w io.Writer, text string) (int, error)  { return fmt.Fprintln(w, text) 
 func write(f *os.File, b []byte) (int, error)    { return f.Write(b) }
 GO
 
-no_retry="import '$retry' is not allowed from list 'all files': use faults.Retry (fault-handling-005) (depguard)"
-no_client="use of \`http.Client\` forbidden because \"use faults.NewHTTPClient inside faults.Call or faults.Retry\" (forbidigo)"
+no_retry="import '$retry' is not allowed from list 'all files': use Retry (internal/platform/retry, or internal/support/faults) (fault-handling-005) (depguard)"
+no_client="use of \`http.Client\` forbidden because \"use NewHTTPClient inside Call or Retry (internal/platform/retry, or internal/support/faults)\" (forbidigo)"
 no_context="error returned from external package is unwrapped: sig: func"
 no_local="usage of time.Local (gosmopolitan)"
 # banned PATH LINE LIST IMPORT [DESCRIPTION]: prints depguard's finding.

@@ -172,8 +172,6 @@ components:
   in_guestconn: {in: internal/adapter/inbound/guestconn}
   # RFC 0018's modules, one for each folder
   mod_faults: {in: internal/modules/faults}
-  mod_faultstest: {in: internal/modules/faults/faultstest}
-  mod_faults_around: {in: internal/modules/faults/testdata/around}
   mod_web: {in: internal/modules/web}
   mod_web_site: {in: internal/modules/web/internal/site}
   mod_web_server: {in: internal/modules/web/afaktserver}
@@ -189,6 +187,9 @@ components:
   plat_history: {in: internal/platform/history}
   plat_idbytes: {in: internal/platform/idbytes}
   plat_lintpackages: {in: internal/platform/lintpackages}
+  plat_retry: {in: internal/platform/retry}
+  plat_retry_around: {in: internal/platform/retry/testdata/around}
+  plat_retrytest: {in: internal/platform/retry/retrytest}
   plat_safego: {in: internal/platform/safego}
   plat_telemetry: {in: internal/platform/telemetry}
   plat_testutil: {in: internal/platform/testutil}
@@ -547,9 +548,7 @@ deps:
                   workflow, activities, out_temporalserver, s_idbytes, drv_files, s_atomicfile]
     canUse: [temporal_sdk, rapid]
   in_web: {mayDependOn: [in_web]}
-  mod_faults: {mayDependOn: [mod_faults, plat_errs], canUse: [failsafe, otel, rapid]}
-  mod_faultstest: {mayDependOn: [mod_faults], canUse: [otel]}
-  mod_faults_around: {mayDependOn: [mod_faults_around]}
+  mod_faults: {mayDependOn: [mod_faults, plat_errs]}
   mod_web: {mayDependOn: [mod_web], canUse: [toml]}  # Only a test can use toml.
   mod_web_site: {mayDependOn: [mod_web_site, plat_webroutes], canUse: [rapid]}  # Only a test uses rapid.
   mod_web_server:
@@ -566,6 +565,9 @@ deps:
   plat_history: {mayDependOn: [plat_history, plat_typeid]}
   plat_idbytes: {mayDependOn: [plat_idbytes]}
   plat_lintpackages: {mayDependOn: [plat_lintpackages], canUse: [modfile]}
+  plat_retry: {mayDependOn: [plat_retry, mod_faults], canUse: [failsafe, otel, rapid]}
+  plat_retry_around: {mayDependOn: [plat_retry_around]}
+  plat_retrytest: {mayDependOn: [plat_retry], canUse: [otel]}
   plat_safego: {mayDependOn: [plat_safego]}
   plat_telemetry: {mayDependOn: [plat_telemetry], canUse: [logr, otel]}
   plat_testutil: {mayDependOn: [plat_testutil], canUse: [testscript]}
