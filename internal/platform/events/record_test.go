@@ -32,6 +32,8 @@ const (
 type module struct {
 	handle   *database.Handle
 	postgres bool
+	// other is the handle of another module of the same database.
+	other *database.Handle
 }
 
 // onBoth runs a check on a database of each kind. The helpers that open them add
@@ -49,7 +51,8 @@ func onBoth(t *testing.T, check func(*testing.T, module)) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			check(t, module{open(t, records).For("mine"), name == "postgresql"})
+			db := open(t, records)
+			check(t, module{db.For("mine"), name == "postgresql", db.For("other")})
 		})
 	}
 }

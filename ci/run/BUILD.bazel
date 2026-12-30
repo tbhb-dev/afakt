@@ -175,6 +175,7 @@ sh_test(
         "$(rootpath //internal/modules/forge/internal/store:store_test)",
         "$(rootpath //internal/platform/database/postgres:postgres_test)",
         "$(rootpath //internal/platform/events:events_test)",
+        "$(rootpath //internal/platform/events/relay:relay_test)",
         "$(rootpath //internal/platform/testutil/pgtest:pgtest_test)",
     ],
     data = [
@@ -183,6 +184,7 @@ sh_test(
         "//internal/modules/forge/internal/store:store_test",
         "//internal/platform/database/postgres:postgres_test",
         "//internal/platform/events:events_test",
+        "//internal/platform/events/relay:relay_test",
         "//internal/platform/testutil/pgtest:pgtest_test",
     ],
     tags = [

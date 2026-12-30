@@ -404,6 +404,28 @@ internal/modules/secrets/internal/adapters/vendortool/vendor.go Vendor.check
 internal/modules/secrets/internal/adapters/vendortool/vendor.go Vendor.untested
 internal/modules/secrets/internal/adapters/vendortool/vendor.go normalFile
 
+# The server frame of RFC 0018 will run the outbox relay: it calls New, SetUpStream,
+# Register, and Start, and hands New the outbox of NewOutbox.
+internal/platform/events/outbox.go NewOutbox
+internal/platform/events/outbox.go Outbox.DeletePublished
+internal/platform/events/outbox.go Outbox.MarkPublished
+internal/platform/events/outbox.go Outbox.Pending
+internal/platform/events/relay/pass.go Relay.hasStream
+internal/platform/events/relay/pass.go Relay.mark
+internal/platform/events/relay/pass.go Relay.pass
+internal/platform/events/relay/pass.go Relay.read
+internal/platform/events/relay/pass.go Relay.relayOutbox
+internal/platform/events/relay/pass.go Relay.report
+internal/platform/events/relay/pass.go Relay.turn
+internal/platform/events/relay/pass.go outcome.err
+internal/platform/events/relay/pass.go publish
+internal/platform/events/relay/pass.go publishPage
+internal/platform/events/relay/relay.go New
+internal/platform/events/relay/relay.go Relay.Register
+internal/platform/events/relay/relay.go Relay.SetUpStream
+internal/platform/events/relay/relay.go Start
+internal/platform/events/relay/relay.go outboxRelayWorkflow
+
 # RFC 0018's new server will build the web UI from this module's configuration and code:
 # tbhb-dev/afakt#3008.
 internal/modules/web/config.go Config.Validate
