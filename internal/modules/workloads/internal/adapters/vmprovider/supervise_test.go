@@ -25,6 +25,7 @@ import (
 	"pgregory.net/rapid"
 
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
+	guestapi "go.tbhb.dev/afakt/internal/httpapi/guest"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/control"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/controlwire"
@@ -136,26 +137,77 @@ func TestSuperviseEnds(t *testing.T) {
 	for name, test := range superviseCases() {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
+			synctest.Test(t, test.run)
+		})
+	}
+}
 
-			guest := guestThat(test.save)
-			machine := newEndingVM()
-			stopping := newHalt()
+func (test superviseCase) run(t *testing.T) {
+	guest := guestThat(test.save)
+	machine := newEndingVM()
+	stopping := newHalt()
 
-			var log strings.Builder
+	var log strings.Builder
 
-			test.end(guest, machine, stopping)
+	test.end(guest, machine, stopping)
 
-			err := supervise(machine, guest, stopping, pingEvery, &log)
+	err := supervise(machine, guest, stopping, pingEvery, &log)
 
-			got := ""
-			if err != nil {
-				got = err.Error()
-			}
+	got := ""
+	if err != nil {
+		got = err.Error()
+	}
 
-			if got != test.want || !machine.destroyed.Load() || stopping.saved != test.saved ||
-				log.String() != test.log {
-				t.Fatalf("%v, saved %v: %s", err, stopping.saved, log.String())
-			}
+	if got != test.want || !machine.destroyed.Load() || stopping.saved != test.saved ||
+		log.String() != test.log {
+		t.Fatalf("%v, saved %v: %s", err, stopping.saved, log.String())
+	}
+}
+
+// Safety: a guest that powers off after its wait isn't forced. Liveness: a guest
+// that hangs is forced, once powerLimit is over.
+func TestSuperviseWaitsForPowerOff(t *testing.T) {
+	t.Parallel()
+
+	// After its wait, the guest's init and kernel still need time to turn off.
+	const powerOff = 2 * guestapi.ShutdownLinger
+
+	for name, test := range map[string]struct {
+		powersOff bool
+		log       string
+		took      time.Duration
+	}{
+		"a guest that powers off": {true, "", powerOff},
+		"a guest that hangs":      {false, "forcing the VM to stop\n", powerLimit},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			synctest.Test(t, func(t *testing.T) {
+				machine, stopping := newEndingVM(), newHalt()
+				guest := guestThat(func(context.Context) error {
+					if test.powersOff {
+						time.AfterFunc(powerOff, func() {
+							machine.exited <- workloads.VMExit{Status: 0, Reason: workloads.VMStopped}
+						})
+					}
+
+					return nil
+				})
+
+				var log strings.Builder
+
+				stopping.stop()
+
+				began := time.Now()
+				err := supervise(machine, guest, stopping, pingEvery, &log)
+				took := time.Since(began)
+
+				if err != nil || !stopping.saved || !machine.destroyed.Load() ||
+					log.String() != test.log || took != test.took {
+					t.Fatalf("%v, saved %v, after %v: %q", err, stopping.saved, took, log.String())
+				}
+			})
 		})
 	}
 }

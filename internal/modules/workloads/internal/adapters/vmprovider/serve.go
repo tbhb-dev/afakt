@@ -32,8 +32,10 @@ const (
 	abortLimit    = time.Second // Time for a stopped boot to unwind.
 	// bootGrace is how long a stopped boot has to finish once user code may run,
 	// so that there's a guest to save. The save fits behind it in resultLimit.
-	bootGrace  = 2 * time.Second
-	powerLimit = time.Second
+	bootGrace = 2 * time.Second
+	// powerLimit is how long a saved guest has to power off. The guest first waits
+	// a second, so that its answer to shutdown leaves, so this is clearly longer.
+	powerLimit = 5 * time.Second
 	pingEvery  = 5 * time.Second       // Between checks for a silent guest.
 	hangupPoll = 50 * time.Millisecond // Between checks for a client that's gone.
 )
