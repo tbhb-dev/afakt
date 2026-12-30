@@ -27,6 +27,9 @@ go_library(
     ],
     importpath = "go.tbhb.dev/afakt/cmd/afakt-server-next",
     deps = [
+        "//internal/modules/audit",
+        "//internal/modules/models/afaktserver",
+        "//internal/modules/secrets/afaktserver",
         "//internal/platform/cli",
         "//internal/platform/cli/service",
         "//internal/platform/config",

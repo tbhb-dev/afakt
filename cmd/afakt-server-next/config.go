@@ -32,6 +32,7 @@ const (
 
 	dataDirEnv       = "AFAKT_STORAGE_ASSETS"
 	healthAddressEnv = "AFAKT_HEALTH_ADDRESS"
+	secretKeyFileEnv = "AFAKT_SECRET_KEY_FILE"
 	logLevelEnv      = "AFAKT_LOG_LEVEL"
 	logFormatEnv     = "AFAKT_LOG_FORMAT"
 )
@@ -50,6 +51,7 @@ var (
 type serverConfig struct {
 	dataDir       string
 	healthAddress string
+	secretKeyFile string
 	logLevel      slog.Level
 	logFormat     string
 }
@@ -64,16 +66,19 @@ func (c serverConfig) linkSocket() string { return filepath.Join(c.dataDir, link
 // people's computers, and its database has other migrations.
 func load(proc cli.Process) (serverConfig, bool, error) {
 	var (
-		cfg         serverConfig
-		showVersion bool
-		ran         bool
-		rawDataDir  string
-		rawHealth   string
-		rawLevel    string
-		rawFormat   string
+		cfg              serverConfig
+		showVersion      bool
+		ran              bool
+		rawDataDir       string
+		rawHealth        string
+		rawSecretKeyFile string
+		rawLevel         string
+		rawFormat        string
 	)
 
-	cmd := newRootCommand(&rawDataDir, &rawHealth, &rawLevel, &rawFormat, &showVersion)
+	cmd := newRootCommand(
+		&rawDataDir, &rawHealth, &rawSecretKeyFile, &rawLevel, &rawFormat, &showVersion,
+	)
 	cmd.SetOut(proc.Stdout)
 	cmd.SetErr(proc.Stderr)
 	cmd.SetFlagErrorFunc(cli.FlagErrorFunc)
@@ -86,7 +91,7 @@ func load(proc cli.Process) (serverConfig, bool, error) {
 		}
 
 		loaded, err := resolveConfig(
-			cmd, proc.LookupEnv, rawDataDir, rawHealth, rawLevel, rawFormat,
+			cmd, proc.LookupEnv, rawDataDir, rawHealth, rawSecretKeyFile, rawLevel, rawFormat,
 		)
 		if err != nil {
 			return cmd.FlagErrorFunc()(cmd, err)
@@ -117,7 +122,7 @@ func load(proc cli.Process) (serverConfig, bool, error) {
 var errHelpShown = errors.New("help shown")
 
 func newRootCommand(
-	dataDir, healthAddress, logLevel, logFormat *string,
+	dataDir, healthAddress, secretKeyFile, logLevel, logFormat *string,
 	showVersion *bool,
 ) *cobra.Command {
 	cmd := new(cobra.Command)
@@ -135,6 +140,10 @@ func newRootCommand(
 		"Health listener IP:port ("+healthAddressEnv+")",
 	)
 	flags.StringVar(
+		secretKeyFile, "secrets-key-file", "",
+		"Path to the secret store key file ("+secretKeyFileEnv+")",
+	)
+	flags.StringVar(
 		logLevel, "log-level", defaultLogLevel,
 		"Log level: debug, info, warn, or error ("+logLevelEnv+")",
 	)
@@ -150,7 +159,7 @@ func newRootCommand(
 func resolveConfig(
 	cmd *cobra.Command,
 	lookup func(string) (string, bool),
-	rawDataDir, rawHealth, rawLevel, rawFormat string,
+	rawDataDir, rawHealth, rawSecretKeyFile, rawLevel, rawFormat string,
 ) (serverConfig, error) {
 	flags := cmd.Flags()
 
@@ -188,9 +197,14 @@ func resolveConfig(
 		return serverConfig{}, fmt.Errorf("%w: %q", errLogFormat, format)
 	}
 
+	secretKeyFile := pickValue(
+		flags.Changed("secrets-key-file"), rawSecretKeyFile, secretKeyFileEnv, lookup, "",
+	)
+
 	cfg := serverConfig{
 		dataDir:       filepath.Clean(dataDir),
 		healthAddress: healthAddress,
+		secretKeyFile: secretKeyFile,
 		logLevel:      level,
 		logFormat:     format,
 	}

@@ -23,6 +23,7 @@ const telemetryStopLimit = 5 * time.Second
 // after modules and the event bus have stopped.
 type connections struct {
 	release   func()
+	hold      ownership.Hold
 	db        *database.DB
 	telemetry *telemetry.Providers
 }
@@ -39,7 +40,7 @@ func connect(
 ) (connections, error) {
 	folder := sqlite.Folder{State: cfg.dataDir, Log: log}
 
-	_, release, err := ownership.Take(ctx, folder.Acquire, nil, false, log)
+	hold, release, err := ownership.Take(ctx, folder.Acquire, nil, false, log)
 	if err != nil {
 		return connections{}, fmt.Errorf("acquire data folder lock: %w", err)
 	}
@@ -62,6 +63,7 @@ func connect(
 
 	return connections{
 		release:   release,
+		hold:      hold,
 		db:        database,
 		telemetry: providers,
 	}, nil

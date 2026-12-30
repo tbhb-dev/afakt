@@ -5,45 +5,117 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"net/http"
+	"os"
 	"path/filepath"
 
+	"go.tbhb.dev/afakt/internal/modules/audit"
+	modelsserver "go.tbhb.dev/afakt/internal/modules/models/afaktserver"
+	secretsserver "go.tbhb.dev/afakt/internal/modules/secrets/afaktserver"
 	"go.tbhb.dev/afakt/internal/platform/database"
 	"go.tbhb.dev/afakt/internal/platform/events/nats"
 	"go.tbhb.dev/afakt/internal/platform/health"
+	"go.tbhb.dev/afakt/internal/platform/ownership"
 )
 
-const natsDirName = "nats"
+const (
+	natsDirName    = "nats"
+	defaultProject = "project_01kc000000e008000000000001" // The database's migrations add it.
+)
+
+var errAuditUnavailable = errors.New(
+	"audit store is not wired yet: refusing to start without secret audit logging",
+)
 
 type runnerFunc func(context.Context) error
 
+// secretAuditLog matches what secretsserver.Deps.Audit requires without importing
+// another module's internal package.
+type secretAuditLog interface {
+	AppendSecretAudit(ctx context.Context, entry audit.Entry) error
+	HasSecretCreation(ctx context.Context, secretID string) (bool, error)
+}
+
 // moduleDeps is what modules receive when wired into the server.
 type moduleDeps struct {
-	db      *database.DB
-	bus     nats.Bus
-	apiMux  *http.ServeMux
-	linkMux *http.ServeMux
-	health  health.Registry
+	log           *slog.Logger
+	db            *database.DB
+	hold          ownership.Hold
+	bus           nats.Bus
+	apiMux        *http.ServeMux
+	linkMux       *http.ServeMux
+	health        health.Registry
+	audit         secretAuditLog
+	secretKeyFile string
+	folder        string
+	home          string
+}
+
+// moduleHooks returns work that runs before listeners open and work that runs
+// beside them until shutdown.
+type moduleHooks struct {
+	starts  []runnerFunc
+	runners []runnerFunc
 }
 
 // moduleSet defines the migrations and wiring for the modules compiled into the server.
 type moduleSet struct {
 	migrations []fs.FS
-	register   func(moduleDeps) ([]runnerFunc, error)
+	audit      secretAuditLog
+	register   func(moduleDeps) (moduleHooks, error)
 }
 
 func defaultModules() moduleSet {
 	return moduleSet{
-		migrations: nil,
-		register:   registerModules,
+		migrations: []fs.FS{
+			secretsserver.Migrations(),
+			modelsserver.Migrations(),
+		},
+		audit:    nil,
+		register: registerModules,
 	}
 }
 
 // registerModules builds and registers every module of afakt-server.
-func registerModules(_ moduleDeps) ([]runnerFunc, error) {
-	return nil, nil
+func registerModules(deps moduleDeps) (moduleHooks, error) {
+	if deps.audit == nil {
+		return moduleHooks{}, errAuditUnavailable
+	}
+
+	secretsMod, err := secretsserver.New(secretsserver.Deps{
+		DB:           deps.db.For("secrets"),
+		DeploymentID: deps.db.DeploymentID,
+		Audit:        deps.audit,
+		Hold:         deps.hold,
+		KeyFile:      deps.secretKeyFile,
+		Folder:       deps.folder,
+		Home:         deps.home,
+		Log:          deps.log.With("module", "secrets"),
+	})
+	if err != nil {
+		return moduleHooks{}, fmt.Errorf("build secrets module: %w", err)
+	}
+
+	modelsMod, err := modelsserver.New(modelsserver.Deps{
+		DB:        deps.db.For("models"),
+		Secrets:   secretsMod.ForGateway(),
+		ProjectID: defaultProject,
+		Log:       deps.log.With("module", "models"),
+	})
+	if err != nil {
+		return moduleHooks{}, fmt.Errorf("build models module: %w", err)
+	}
+
+	modelsMod.RegisterHTTP(deps.linkMux)
+
+	return moduleHooks{
+		starts:  []runnerFunc{secretsMod.Start},
+		runners: []runnerFunc{secretsMod.Run},
+	}, nil
 }
 
 // program holds the shared bus, muxes, health checks, and background runners built
@@ -54,10 +126,11 @@ type program struct {
 	apiMux  *http.ServeMux
 	linkMux *http.ServeMux
 	checks  *health.Checklist
+	starts  []runnerFunc
 	modules []runnerFunc
 }
 
-func build(cfg serverConfig, conn connections, mods moduleSet) (*program, error) {
+func build(log *slog.Logger, cfg serverConfig, conn connections, mods moduleSet) (*program, error) {
 	// The data folder lock keeps a second server off this NATS store directory.
 	bus, err := nats.Start(filepath.Join(cfg.dataDir, natsDirName))
 	if err != nil {
@@ -78,14 +151,22 @@ func build(cfg serverConfig, conn connections, mods moduleSet) (*program, error)
 	checks.Ready("database", conn.db.Connected)
 	checks.Ready("nats", bus.Connected)
 
-	var modules []runnerFunc
+	home, _ := os.UserHomeDir() // The server also works without one.
+
+	var hooks moduleHooks
 	if mods.register != nil {
-		modules, err = mods.register(moduleDeps{
-			db:      conn.db,
-			bus:     bus,
-			apiMux:  apiMux,
-			linkMux: linkMux,
-			health:  checks,
+		hooks, err = mods.register(moduleDeps{
+			log:           log,
+			db:            conn.db,
+			hold:          conn.hold,
+			bus:           bus,
+			apiMux:        apiMux,
+			linkMux:       linkMux,
+			health:        checks,
+			audit:         mods.audit,
+			secretKeyFile: cfg.secretKeyFile,
+			folder:        cfg.dataDir,
+			home:          home,
 		})
 		if err != nil {
 			bus.Stop()
@@ -99,6 +180,7 @@ func build(cfg serverConfig, conn connections, mods moduleSet) (*program, error)
 		apiMux:  apiMux,
 		linkMux: linkMux,
 		checks:  checks,
-		modules: modules,
+		starts:  hooks.starts,
+		modules: hooks.runners,
 	}, nil
 }

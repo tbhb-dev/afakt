@@ -108,9 +108,18 @@ func serve(
 		return err
 	}
 
-	prog, err := build(cfg, conn, mods)
+	prog, err := build(log, cfg, conn, mods)
 	if err != nil {
 		return errors.Join(err, conn.close(ctx))
+	}
+
+	for i, start := range prog.starts {
+		err = start(ctx)
+		if err != nil {
+			prog.bus.Stop()
+
+			return errors.Join(fmt.Errorf("start module-%d: %w", i, err), conn.close(ctx))
+		}
 	}
 
 	readyCtx, stopReady := context.WithCancel(context.WithoutCancel(ctx))

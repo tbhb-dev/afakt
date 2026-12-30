@@ -195,22 +195,26 @@ func readProbeNote(ctx context.Context, handle *database.Handle) (string, error)
 func testModule(slowGate <-chan struct{}, events func(string)) moduleSet {
 	return moduleSet{
 		migrations: []fs.FS{probeMigrations()},
-		register: func(deps moduleDeps) ([]runnerFunc, error) {
+		audit:      nil,
+		register: func(deps moduleDeps) (moduleHooks, error) {
 			registerProbeNoteRoutes(deps.apiMux, deps.db)
 			registerSlowRoute(deps.apiMux, slowGate, events)
 			registerLinkRoute(deps.linkMux, deps.bus.Connected)
 
 			deps.health.Ready("probe", func(context.Context) bool { return true })
 
-			return []runnerFunc{func(ctx context.Context) error {
-				<-ctx.Done()
+			return moduleHooks{
+				starts: nil,
+				runners: []runnerFunc{func(ctx context.Context) error {
+					<-ctx.Done()
 
-				if events != nil {
-					events("module-stopped")
-				}
+					if events != nil {
+						events("module-stopped")
+					}
 
-				return nil
-			}}, nil
+					return nil
+				}},
+			}, nil
 		},
 	}
 }
