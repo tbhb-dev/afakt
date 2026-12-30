@@ -32,7 +32,7 @@ The [Server experience](../../product/experiences/server.md) is the record of th
 1. **[What to notice](../../product/experiences/server.md#what-to-notice).** For each sign on the screen, it says what that means, what comes next, and what the person does. It also lists a [draft alarm](../../../../../alarms/keychain-closed.yaml) that the screen can't show.
 2. **A quiet normal.** Passed checks have no color and no mark. A fault gets an outline, a mark, and a word.
 3. **A refresh on a timer.** A visible screen sends its requests again every 30 seconds. Without that, a window that nobody touches would go on saying that all is well.
-4. **Lines about the rest of the server.** A server with a worker that's away isn't all well, even when its own checks pass. One line above the checks says so and leads to the workers. LLM profiles that need a sign-in get the same.
+4. **Lines about the rest of the server.** A server with a worker that's away isn't all well, even when its own checks pass. One line above the checks says so and leads to the workers. LLM profiles that need a person get the same.
 
 ## Decisions to make
 

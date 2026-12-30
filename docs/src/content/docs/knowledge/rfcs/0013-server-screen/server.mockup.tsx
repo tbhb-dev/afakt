@@ -17,12 +17,11 @@ import './server.mockup.css'
 const NOW = '2026-01-15T18:12:00Z'
 const EARLIER = '2026-01-15T18:05:00Z'
 const CHECKS = [
-  { id: 'database', words: 'Database file', means: 'The file or its lock is gone, so the server may not be able to save anything.' },
   { id: 'postgresql', words: 'PostgreSQL', means: 'The server can’t read or save its records, and may stop soon.' },
   { id: 'temporal', words: 'Temporal', means: 'No agent launch can start, and nobody can read a result.' },
   { id: 'nats', words: 'NATS', means: 'The server has lost its message bus.' },
   { id: 'socket', words: 'Socket for commands', means: 'Commands can’t get to the server.' },
-  { id: 'modelSocket', words: 'Socket for workloads and workers', means: 'New connections for model requests and repository downloads fail.' },
+  { id: 'model_socket', words: 'Socket for workloads and workers', means: 'New connections for model requests and repository downloads fail.' },
 ]
 
 // Stand-ins for two parts that the design system lacks. A spinner turns while a refresh takes long.
@@ -35,9 +34,16 @@ function Spinner() {
   )
 }
 
-type PageProps = { line: ReactNode; asOf?: string; version?: string | null; refreshing?: boolean; children?: ReactNode }
+type PageProps = {
+  line: ReactNode
+  asOf?: string
+  version?: string | null
+  versionFrom?: string
+  refreshing?: boolean
+  children?: ReactNode
+}
 
-function Page({ line, asOf, version = '0.4.0', refreshing = false, children }: PageProps) {
+function Page({ line, asOf, version = '0.4.0', versionFrom, refreshing = false, children }: PageProps) {
   // Beside the button, so the button keeps its width, its place and the focus.
   const action = (
     <span className="refresh">
@@ -63,7 +69,10 @@ function Page({ line, asOf, version = '0.4.0', refreshing = false, children }: P
           <div>
             <PageHeader title="Server" action={action} asOf={asOf}>{line}</PageHeader>
             {/* Which server this is, in view at any window size. A person may have more than one. */}
-            <p className="quiet">http://afakt.localhost{version && ` · version ${version}`}</p>
+            <p className="quiet">
+              http://afakt.localhost{version && ` · version ${version}`}
+              {versionFrom && <>, from <Time iso={versionFrom} /></>}
+            </p>
           </div>
           {children}
         </div>
@@ -86,9 +95,9 @@ function Fault() {
 }
 
 // With no new answer, the results are history: a dashed outline, the word Unknown and their time.
-function Checks({ failed = [], stale = false }: { failed?: string[]; stale?: boolean }) {
+function Checks({ failed = [], stale = false, busy = false }: { failed?: string[]; stale?: boolean; busy?: boolean }) {
   return (
-    <section className={stale ? 'group old' : 'group'} aria-labelledby="checks">
+    <section className={stale ? 'group old' : 'group'} aria-labelledby="checks" aria-busy={busy || undefined}>
       <div className="heading">
         <h2 id="checks">Checks</h2>
         {stale && <StateChip state="Unknown" />}
@@ -125,7 +134,7 @@ function Elsewhere() {
   return (
     <ul className="elsewhere">
       <li><Link href="#workspace">1 of 3 workers needs you</Link></li>
-      <li><Link href="#workspace">1 of 4 LLM profiles needs a sign-in</Link></li>
+      <li><Link href="#workspace">1 of 4 LLM profiles needs you</Link></li>
     </ul>
   )
 }
@@ -138,8 +147,8 @@ export default function Server() {
     </Page>
   )
   if (state === 'refreshing') return (
-    <Page line="6 of 6 checks pass" asOf={NOW} refreshing>
-      <Checks />
+    <Page line="5 of 5 checks pass" asOf={NOW} refreshing>
+      <Checks busy />
     </Page>
   )
   if (state === 'error') return (
@@ -149,13 +158,13 @@ export default function Server() {
     </Page>
   )
   if (state === 'failed') return (
-    <Page line="1 of 6 checks fails" asOf={NOW}>
+    <Page line="1 of 5 checks fails" asOf={NOW}>
       <Fault />
       <Checks failed={['temporal']} />
     </Page>
   )
   if (state === 'elsewhere') return (
-    <Page line="6 of 6 checks pass" asOf={NOW}>
+    <Page line="5 of 5 checks pass" asOf={NOW}>
       <Elsewhere />
       <Checks />
     </Page>
@@ -166,17 +175,17 @@ export default function Server() {
     </Page>
   )
   if (state === 'half') return (
-    <Page line="6 of 6 checks pass" asOf={NOW} version="unknown">
+    <Page line="5 of 5 checks pass" asOf={NOW} version="unknown">
       <Checks />
     </Page>
   )
   if (state === 'stale') return (
-    <Page line={<>No answer since <Time iso={EARLIER} /></>}>
+    <Page line={<>No answer since <Time iso={EARLIER} /></>} versionFrom={EARLIER}>
       <Checks stale />
     </Page>
   )
   return (
-    <Page line="6 of 6 checks pass" asOf={NOW}>
+    <Page line="5 of 5 checks pass" asOf={NOW}>
       <Checks />
     </Page>
   )

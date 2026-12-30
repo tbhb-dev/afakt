@@ -36,7 +36,7 @@ generated:
 | The answer is old | Nothing about now | Unknown | Refresh |
 | A worker or a model account needs a person | The server itself is fine, and some agents can't work | Launches that need it wait or fail | Go to [Workers](workers.md) or [LLM profiles](llm-profiles.md) |
 
-While the checks pass, the screen is quiet, without color and with nothing that asks for the person. A check that fails gets an outline, a mark, and the word Fails. That's all for now. [Color](../../design/foundations/color.mdx) keeps red and amber for alarms, and afakt doesn't raise any yet. The box is neutral until the fault has an alarm with a level of its own.
+Passed checks are quiet, without color and with nothing that asks for the person. A check that fails gets an outline, a mark, and the word Fails. That's all for now. [Color](../../design/foundations/color.mdx) keeps red and amber for alarms, and afakt doesn't raise any yet. The box is neutral until the fault has an alarm with a level of its own.
 
 Some faults that have a draft alarm don't show here. The keychain has no check, which means that the screen can report passed checks while the server can't [read a secret](../../../../../alarms/keychain-closed.yaml).
 
@@ -64,7 +64,7 @@ This screen shows the health of the whole server, so it also says when something
 | Line | Comes with |
 | --- | --- |
 | 1 of 3 workers needs you | The first version of [Workers](workers.md), which brings the list to the web listener |
-| 1 of 4 LLM profiles needs a sign-in | The first version of [LLM profiles](llm-profiles.md) |
+| 1 of 4 LLM profiles needs you | The first version of [LLM profiles](llm-profiles.md) |
 
 The lines come above the checks. At the end of the page, a small window would cut them off, and nobody would know to scroll. When the server's own check fails too, that box goes above these lines. A list that the screen couldn't read has no line, and the screen doesn't say that nothing needs a person.
 
@@ -107,14 +107,14 @@ A fault has to show within minutes, also in a window that a person leaves open f
 
 | State | When | First line | Below it |
 | --- | --- | --- | --- |
-| Loading | No answer has arrived | Asking the server | A [skeleton](../../design/patterns/loading.mdx) in place of the checks. No check looks passed or failed yet |
+| Loading | No answer has arrived after 200 ms | Asking the server | A [skeleton](../../design/patterns/loading.mdx) in place of the checks. No check looks passed or failed yet |
 | Refreshing | A refresh takes longer than 200 ms | As before it | As before it, with a spinner at the Refresh button |
-| Passed | Every check is `true` | 6 of 6 checks pass | The checks |
-| Failed | At least one check is `false`. The status is still 200 | 1 of 6 checks fails | The failed checks with their meaning and help, then the others |
+| Passed | Every check is `true` | 5 of 5 checks pass | The checks |
+| Failed | At least one check is `false`. The status is still 200 | 1 of 5 checks fails | The failed checks with their meaning and help, then the others |
 | Empty | The answer is `{"status":"ok"}`, because the server has nothing to check | The server answers | It has no checks |
-| Needs a person elsewhere | The checks pass, and a list has something for a person | 6 of 6 checks pass | [The lines](#what-needs-a-person-elsewhere), then the checks |
+| Needs a person elsewhere | The checks pass, and a list has something for a person | 5 of 5 checks pass | [The lines](#what-needs-a-person-elsewhere), then the checks |
 | Half | One of the two routes fails | The part that arrived | Version unknown, or checks unknown |
 | Error | Both routes fail, and there's no older answer | The server doesn't answer | How to [start it](../../engineering/faults/server-crash.md#what-to-do) on its own computer |
-| Stale | A refresh fails, and there's an older answer | No answer since 14:05 | The old results in the past tense, such as Passed, inside a dashed outline with the word Unknown and their time |
+| Stale | A refresh fails, and there's an older answer | No answer since 14:05 | The old results in the past tense, such as Passed, inside a dashed outline with the word Unknown and their time. The version gets the same time |
 
 A check that fails isn't an error of the screen. The server has answered, and its answer is what the person came for.

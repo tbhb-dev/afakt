@@ -19,7 +19,7 @@
 .nav { display: grid; gap: var(--afakt-space-2); }
 .nav a { padding: var(--afakt-space-8) var(--afakt-space-12); color: var(--afakt-color-fg-default); text-decoration: none; }
 .nav a[aria-current] { background: var(--afakt-color-surface-selected); font-weight: var(--afakt-font-weight-semibold); }
-.refresh { display: inline-flex; align-items: center; gap: var(--afakt-space-12); }
+.refresh { position: relative; display: inline-flex; align-items: center; gap: var(--afakt-space-12); }
 
 /* The movement is light, and it stops within five seconds. The words on the screen stay. */
 .spinner {
@@ -30,7 +30,8 @@
   border-radius: 50%;
   animation: spin 1s linear 5;
 }
-.still { display: none; color: var(--afakt-color-fg-muted); }
+/* While the ring turns, only a screen reader gets the word. */
+.still { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; color: var(--afakt-color-fg-muted); }
 .skeleton { display: grid; gap: var(--afakt-space-16); padding-block: var(--afakt-space-8); }
 .skeleton span {
   width: 70%;
@@ -45,5 +46,5 @@
 @media (prefers-reduced-motion: reduce) {
   .skeleton span { animation: none; }
   .spinner { display: none; }
-  .still { display: inline; }
+  .still { position: static; width: auto; height: auto; overflow: visible; clip-path: none; }
 }
