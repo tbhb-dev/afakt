@@ -73,7 +73,9 @@ type server struct {
 	closed  []int // The reports that were open at each close of the identity.
 }
 
-func (s *server) Report(ctx context.Context, report worker.Report) error {
+func (s *server) Report(ctx context.Context, report worker.Report) (worker.Answer, error) {
+	var none worker.Answer
+
 	s.reports, s.began = append(s.reports, report), append(s.began, time.Since(s.start))
 	s.open++
 	s.overlap = s.overlap || s.open > 1
@@ -92,11 +94,11 @@ func (s *server) Report(ctx context.Context, report worker.Report) error {
 
 	select {
 	case <-time.After(next.after):
-		return next.err
+		return none, next.err
 	case <-woken:
-		return nil
+		return none, nil
 	case <-ctx.Done():
-		return ctx.Err()
+		return none, ctx.Err()
 	}
 }
 
@@ -138,8 +140,15 @@ func (s *server) Busy(context.Context) bool {
 // reporter is a worker that has its identity at once, and reports to s.
 func (s *server) reporter() Reporter {
 	return Reporter{
-		Name: workerName, Version: devVersion, Platform: onMac, Host: s, Sender: s,
-		Reserve: worker.Resources{CPUs: 0, MemoryBytes: reserved, Workloads: 0}, Busy: s.Busy,
+		Name:     workerName,
+		Version:  devVersion,
+		Platform: onMac,
+		Host:     s,
+		Sender:   s,
+		Folders:  noFolders{},
+		Ends:     newStandIn(),
+		Reserve:  worker.Resources{CPUs: 0, MemoryBytes: reserved, Workloads: 0},
+		Busy:     s.Busy,
 		Open: func(context.Context) (*Identity, error) {
 			return &Identity{ID: workerID, Run: 7, Renew: nil, Close: func() error {
 				s.closed = append(s.closed, s.open)
@@ -222,19 +231,16 @@ func TestDescribe(t *testing.T) {
 		want.Capacity.CPUs, want.Capacity.Workloads = runtime.NumCPU(), 1
 		want.OverheadMemoryBytes = 512 << 20
 
-		const later = "TakesNoLaunchesYet"
-
-		for _, test := range []struct{ platform, system, arch, hypervisor, reason string }{
-			{onMac, "macos", "arm64", "vz", ""},
-			{"darwin_amd64", "macos", amd64, "vz", ""},
-			{onLinux, "linux", amd64, "cloud-hypervisor", later},
-			{"linux_arm64", "linux", "arm64", "", later},
+		for _, test := range []struct{ platform, system, arch, hypervisor string }{
+			{onMac, "macos", "arm64", "vz"},
+			{"darwin_amd64", "macos", amd64, "vz"},
+			{onLinux, "linux", amd64, "cloud-hypervisor"},
+			{"linux_arm64", "linux", "arm64", ""},
 		} {
 			want.OS, want.Architecture, want.Hypervisor = test.system, test.arch, test.hypervisor
-			want.NotReadyReason = test.reason
 			reporter := Reporter{
 				Name: want.Name, Version: want.Version, Platform: test.platform,
-				Open: nil, Host: nil, Sender: nil, Busy: nil,
+				Open: nil, Host: nil, Sender: nil, Folders: nil, Ends: nil, Busy: nil,
 				Reserve: worker.Resources{CPUs: 0, MemoryBytes: 0, Workloads: 0},
 			}
 

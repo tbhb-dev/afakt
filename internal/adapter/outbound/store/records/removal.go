@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/adapter/outbound/store/dialect"
 	"go.tbhb.dev/afakt/internal/domain/worker"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
@@ -38,12 +39,12 @@ type querier interface {
 // HeldWorkloads returns the workloads that the server has on a worker. It leaves
 // none out, because somebody may decide to lose them by this list.
 func (s Store) HeldWorkloads(ctx context.Context, workerID string) (worker.Held, error) {
-	key, err := s.databaseID("worker", workerID)
+	key, err := s.database.ID("worker", workerID)
 	if err != nil {
 		return worker.Held{}, err
 	}
 
-	return s.held(ctx, s.db, key)
+	return s.held(ctx, s.database.DB, key)
 }
 
 func (s Store) held(ctx context.Context, from querier, key string) (worker.Held, error) {
@@ -66,7 +67,7 @@ func (s Store) held(ctx context.Context, from querier, key string) (worker.Held,
 
 		err = rows.Scan(&one.ID, &name, &one.State, &held.Total)
 		if err == nil {
-			one.ID, err = s.publicID("workload", one.ID)
+			one.ID, err = s.database.PublicID("workload", one.ID)
 		}
 
 		if err != nil {
@@ -91,7 +92,7 @@ func (s Store) RemoveWorker(
 ) (worker.Held, error) {
 	var lost worker.Held
 
-	key, err := s.databaseID("worker", identifier)
+	key, err := s.database.ID("worker", identifier)
 	if err != nil {
 		return lost, err
 	}
@@ -265,5 +266,5 @@ func (s Store) lockRevision(
 	query := "SELECT id FROM workers WHERE id=$1 AND revision=$2 AND removed_at IS NULL" +
 		s.forUpdate()
 
-	return writeOne(transaction.QueryRowContext(ctx, query, key, revision), worker.ErrStale)
+	return dialect.WriteOne(transaction.QueryRowContext(ctx, query, key, revision), worker.ErrStale)
 }

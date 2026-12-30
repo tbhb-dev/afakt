@@ -27,8 +27,7 @@ import (
 )
 
 const (
-	clientLifeFD = 4           // The first file after the owner lock.
-	followDelay  = time.Second // Between two tries of a signal or of a record.
+	clientLifeFD = 4 // The first file after the owner lock.
 	// disconnectGrace is what a main process has to end after TERM once the
 	// command that waits for it is gone.
 	disconnectGrace = 10 * time.Second
@@ -206,96 +205,6 @@ func (plan boot) finish(room *reception, attached attachment, stopping *halt) fi
 
 		return supervise(machine, guest, stopping, pingEvery, os.Stderr)
 	}
-}
-
-// mainExit passes on how the main process ended.
-type mainExit struct {
-	ended chan struct{} // Closes when it has.
-	code  chan int
-	tried chan struct{} // Closes after the first attempt to record the exit.
-}
-
-func newMainExit() mainExit {
-	return mainExit{ended: make(chan struct{}), code: make(chan int, 1), tried: make(chan struct{})}
-}
-
-// recordMain runs session, and records in dir how the main process ended meanwhile. If
-// it can't, the error has [errUnrecorded] too.
-func recordMain(dir string, session func(exit mainExit, over <-chan struct{}) error) error {
-	exit, over, kept := newMainExit(), make(chan struct{}), make(chan error, 1)
-
-	go func() { kept <- exit.keep(over, dir) }()
-
-	err := session(exit, over)
-
-	close(over) // After the guest's last report.
-
-	return errors.Join(err, <-kept)
-}
-
-// report takes the exit code, once, and never waits.
-func (m mainExit) report(code int) {
-	m.code <- code
-
-	close(m.ended)
-}
-
-// keep records the exit code in dir. over closes when no report can come anymore,
-// and one that has come by then still counts. The error is [errUnrecorded].
-func (m mainExit) keep(over <-chan struct{}, dir string) error {
-	select {
-	case <-m.ended:
-	case <-over:
-	}
-
-	select {
-	case code := <-m.code:
-		return keepExit(over, dir, code, m.tried)
-	default:
-		return nil
-	}
-}
-
-// keepExit records the main process's status in dir. If that fails, such as on a
-// full disk, it retries through shutdown, with one last try once over closes.
-func keepExit(over <-chan struct{}, dir string, status int, tried chan<- struct{}) error {
-	// ast-grep-ignore: fault-handling-003 -- Retries the exit record while running, with one last try at shutdown.
-	for logged, last := false, false; ; logged = true {
-		err := recordExit(dir, status)
-
-		if !logged {
-			close(tried)
-		}
-
-		if err == nil {
-			return nil
-		}
-
-		if last {
-			return fmt.Errorf("%w: %w", errUnrecorded, err)
-		}
-
-		if !logged { // The log is on the same disk.
-			slog.Error("exit status not recorded yet", "reason", err)
-		}
-
-		select {
-		case <-over:
-			last = true
-		case <-time.After(followDelay):
-		}
-	}
-}
-
-func recordExit(dir string, status int) error {
-	path := filepath.Join(dir, exitedRecord)
-
-	err := os.WriteFile(path+".new", []byte(strconv.Itoa(status)), privateFile)
-	if err != nil {
-		return errors.Join(err)
-	}
-
-	return errors.Join(os.Rename(path+".new", path))
 }
 
 // unasked is the error of an end that nobody asked for. A VM that ended by itself

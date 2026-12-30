@@ -10,11 +10,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -57,6 +55,12 @@ type Provider struct {
 	// Telemetry records the calls of image fetches. Nil records nothing.
 	Telemetry *faults.Telemetry //exhaustruct:optional
 	images    source            // Set only by tests.
+
+	// Managed says that the folders are for workloads from the server.
+	//exhaustruct:optional
+	Managed bool
+	//exhaustruct:optional
+	records atomicfile.Writer // Fails only in tests.
 
 	// PullImage has the server download afakt's private image into Cache, and
 	// returns the digest whose signature it checked. Without it, only a named worker
@@ -101,6 +105,10 @@ type guest struct {
 //
 //nolint:ireturn // VMProvider returns the Guest port.
 func (p Provider) Launch(ctx context.Context, spec workload.WorkloadSpec) (app.Guest, error) {
+	if p.Managed {
+		return nil, errManagedLaunch
+	}
+
 	err := os.MkdirAll(p.State, privateDir)
 	if err != nil {
 		return nil, errors.Join(err)
@@ -250,29 +258,6 @@ func (handle *guest) reap(cmd *exec.Cmd, dir string, lock *files.Lock, log *os.F
 	close(handle.done)
 }
 
-// endReason finds at the end of a supervisor's log why the workload ended. It
-// returns nil if someone asked for the end, or if there's no log or no reason.
-func endReason(log *os.File) error {
-	info, err := log.Stat()
-	if err != nil {
-		return nil //nolint:nilerr // A log that nobody can read has no reason.
-	}
-
-	start := max(0, info.Size()-reasonLog)
-	data, _ := io.ReadAll(io.NewSectionReader(log, start, reasonLog))
-
-	var reason error
-
-	for line := range strings.Lines(string(data)) {
-		_, why, found := strings.Cut(line, errEnded.Error()+": ")
-		if found {
-			reason = fmt.Errorf("%w: %s", errEnded, strings.TrimSpace(why))
-		}
-	}
-
-	return reason
-}
-
 // explain replaces the error of a broken connection to a local workload with the
 // reason, if the workload has ended or does so in a moment. A lost running
 // command keeps its error when the log has no reason. An answer from its guest
@@ -367,37 +352,4 @@ func (handle *guest) stageBoot(ctx context.Context, dir string, plan boot, image
 	images.fetcher.Reporter = launchLog{handle}
 
 	return provision(ctx, dir, plan, images)
-}
-
-// launchLog gets the faults of a launch, before there's a supervisor.
-type launchLog struct{ handle *guest }
-
-// Report writes to the log that the supervisor of a local workload goes on with.
-func (l launchLog) Report(ctx context.Context, report faults.Report) {
-	// The supervisor needs the same file, so the launch fails if it doesn't open.
-	file, err := l.handle.openSupervisorLog()
-	if err != nil {
-		return
-	}
-
-	defer func() { _ = file.Close() }()
-
-	faults.LogReporter{Log: slog.New(slog.NewJSONHandler(file, nil))}.Report(ctx, report)
-}
-
-// A local supervisor outlives the invoking CLI and its output pipes.
-func (handle *guest) openSupervisorLog() (*os.File, error) {
-	// A root refuses a link that leads out of it.
-	folder, err := os.OpenRoot(filepath.Dir(handle.logPath))
-	if err != nil {
-		return nil, errors.Join(err)
-	}
-
-	defer func() { _ = folder.Close() }()
-
-	output, err := folder.OpenFile(
-		filepath.Base(handle.logPath), os.O_CREATE|os.O_RDWR|os.O_APPEND, privateFile,
-	)
-
-	return output, errors.Join(err)
 }

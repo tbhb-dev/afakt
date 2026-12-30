@@ -16,8 +16,8 @@ type workloadReader struct{ connection }
 
 // Record returns a project's workload even after it has ended.
 func (s workloadReader) Record(ctx context.Context, projectID, id string) (workload.Record, error) {
-	project, projectErr := s.databaseID("project", projectID)
-	key, keyErr := s.databaseID("workload", id)
+	project, projectErr := s.database.ID("project", projectID)
+	key, keyErr := s.database.ID("workload", id)
 
 	err := errors.Join(projectErr, keyErr)
 	if err != nil {
@@ -34,7 +34,7 @@ func (s workloadReader) Record(ctx context.Context, projectID, id string) (workl
 		created, claimed, requested, terminated, ended storedTime
 	)
 
-	err = s.db.QueryRowContext(ctx, query, project, key).Scan(
+	err = s.database.DB.QueryRowContext(ctx, query, project, key).Scan(
 		&name, &record.Spec, &created, &claimed, &record.TTL, &record.LastReservation,
 		&worker, &record.State, &reason, &requested, &terminated, &ended, &record.Revision,
 	)
@@ -47,14 +47,14 @@ func (s workloadReader) Record(ctx context.Context, projectID, id string) (workl
 	}
 
 	record.Reason = reason.String
-	record.ID, keyErr = s.publicID("workload", key)
-	record.ProjectID, projectErr = s.publicID("project", project)
+	record.ID, keyErr = s.database.PublicID("workload", key)
+	record.ProjectID, projectErr = s.database.PublicID("project", project)
 	record.Name, record.CreatedAt, record.FirstClaimedAt = name.String, created.Time, claimed.Time
 	record.TerminationRequestedAt = requested.Time
 	record.TerminatedAt, record.EndedAt = terminated.Time, ended.Time
 
 	if worker.Valid {
-		record.WorkerID, err = s.publicID("worker", worker.String)
+		record.WorkerID, err = s.database.PublicID("worker", worker.String)
 	}
 
 	return record, errors.Join(keyErr, projectErr, err)

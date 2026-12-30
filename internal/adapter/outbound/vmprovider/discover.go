@@ -51,7 +51,7 @@ func readBoot(dir string) (boot, error) {
 	var record boot
 
 	//nolint:gosec // The record lives in the private workload directory.
-	data, err := os.ReadFile(filepath.Join(dir, "spec"))
+	data, err := os.ReadFile(filepath.Join(dir, bootRecord))
 	if err == nil {
 		//nolint:musttag // Private launch schema shared with the supervisor.
 		err = json.Unmarshal(data, &record)

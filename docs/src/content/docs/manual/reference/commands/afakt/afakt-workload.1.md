@@ -134,15 +134,28 @@ afakt workload delete --local "$id"
 `AFAKT_CONFIG`
 : Use this file for [configuration](afakt.toml.5.md#files). The `assets` key in the `[storage]` table selects a workload folder when `AFAKT_STORAGE_ASSETS` is empty.
 
+## Workloads from the server
+
+A [named worker](afakt-worker-start.1.md#description) keeps the workloads that come from its server in folders of their own. No command with `--local` reaches one of them, and `delete`, `exec`, `shell`, and `view` refuse its ID:
+
+```text
+workload "ID": it's a workload from the server, so --local commands don't reach it
+```
+
+`list --local` leaves them out. Nobody can create such a workload yet.
+
 ## Files
 
-On macOS, afakt uses the folders below and ignores `XDG_*` variables. If you select a workload folder, afakt keeps the disks there and puts state and logs under its `local/` subfolder. Downloaded images stay in the cache.
+On macOS, afakt uses the folders below and ignores `XDG_*` variables. If you select a workload folder, afakt keeps the disks there. State and logs are under its `local/` subfolder, or `managed/` for the workloads from the server. Downloaded images stay in the cache.
 
 `~/Library/Application Support/dev.afakt/`
 : Disk templates for local workloads.
 
 `~/Library/Application Support/dev.afakt/state/`
 : Each workload's disks and boot records, including the control key.
+
+`~/Library/Application Support/dev.afakt/managed/`
+: The same for each [workload from the server](#workloads-from-the-server), with the records of its start. Their logs are in `~/Library/Logs/dev.afakt/managed/`.
 
 `afakt/ID/control`
 : The control socket under the directory that `getconf DARWIN_USER_TEMP_DIR` prints. Here `ID` is the workload's folder name under the state directory. Changing `TMPDIR` or the workload folder leaves this location unchanged. The supervisor restores a missing socket. Both folders under the temporary directory must belong to you and have mode `0700`.
@@ -159,7 +172,7 @@ On macOS, afakt uses the folders below and ignores `XDG_*` variables. If you sel
 `afakt-workload`
 : The program that runs each virtual machine. It must be in the same folder as `afakt`.
 
-On Linux, the templates are in `$XDG_DATA_HOME/afakt/workloads/`, and workload state is in `$XDG_DATA_HOME/afakt/local/`. Logs go to `$XDG_STATE_HOME/afakt/`, and downloads go to `$XDG_CACHE_HOME/afakt/`. The socket is under `$XDG_RUNTIME_DIR/afakt/`, or `$XDG_STATE_HOME/afakt/run/` if there is no runtime directory. Your own assets folder keeps the workload state and logs in its `local/` subfolder.
+On Linux, the templates are in `$XDG_DATA_HOME/afakt/workloads/`, and workload state is in `$XDG_DATA_HOME/afakt/local/`. Logs go to `$XDG_STATE_HOME/afakt/`, and downloads go to `$XDG_CACHE_HOME/afakt/`. The socket is under `$XDG_RUNTIME_DIR/afakt/`, or `$XDG_STATE_HOME/afakt/run/` if there is no runtime directory. Workloads from the server have their state in `$XDG_DATA_HOME/afakt/managed/` and their logs in `$XDG_STATE_HOME/afakt/managed/`. Your own assets folder keeps the workload state and logs in its `local/` subfolder, and in `managed/` for the workloads from the server.
 
 Linux needs the pinned static `cloud-hypervisor` beside `afakt-workload`, access to `/dev/kvm`, Bubblewrap with user namespaces, and Landlock ABI 8. The cache and workload data must share a file system.
 

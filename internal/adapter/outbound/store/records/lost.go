@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/adapter/outbound/store/dialect"
 	"go.tbhb.dev/afakt/internal/domain/worker"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
@@ -44,7 +45,7 @@ func (s Store) lose(
 	_, err = transaction.ExecContext(ctx, `UPDATE workload_starts SET state='ended',
 		outcome=coalesce(outcome, $2), reason=CASE WHEN outcome IS NULL THEN $4 ELSE reason END,
 		ended_at=$3, revision=revision+1 WHERE id=$1`,
-		start.key, worker.Lost, s.timeValue(time.Now()), optional(reason))
+		start.key, worker.Lost, s.timeValue(time.Now()), dialect.Optional(reason))
 	if err != nil {
 		return fmt.Errorf("end the lost start: %w", err)
 	}
