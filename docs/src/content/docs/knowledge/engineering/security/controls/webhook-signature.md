@@ -14,6 +14,18 @@ x-afakt-values:
   - text: 5 MiB
     file: internal/adapter/inbound/webhook/github.go
     code: "maxPayload = 5 << 20"
+  - text: 100 connections
+    file: internal/adapter/inbound/httpapi/webhook.go
+    code: "webhookConnections = 100"
+  - text: 16 KiB
+    file: internal/adapter/inbound/httpapi/webhook.go
+    code: "webhookHeader     = 12 << 10"
+  - text: 2 seconds
+    file: internal/adapter/inbound/httpapi/webhook.go
+    code: "webhookHeaderTime = 2 * time.Second"
+  - text: 3 seconds
+    file: internal/adapter/inbound/httpapi/webhook.go
+    code: "webhookBodyTime   = 3 * time.Second"
 x-afakt-relations:
   mitigates:
     - ../threats/forged-webhook.md
@@ -25,11 +37,13 @@ x-afakt-code:
     names: [GitHub, signedBody, translate]
   - file: internal/adapter/inbound/webhook/secret.go
     names: [ReadSecret]
+  - file: internal/adapter/inbound/httpapi/webhook.go
+    names: [serveWebhooks, limitBodyTime]
 x-afakt-requirements:
   - id: signed
     text: An event comes only from a body that the secret signed.
     evidence:
-      - test: internal/bootstrap/server/server_internal_test.go#TestPullRequestWebhook
+      - test: internal/bootstrap/server/webhook_internal_test.go#TestPullRequestWebhook
         shows: stand-in
   - id: unsigned-unread
     text: A request gets 401, and the receiver doesn't read its body, if it has no signature or the server has no secret.
@@ -46,7 +60,7 @@ x-afakt-requirements:
   - id: identifiers-only
     text: An event has only identifiers, a commit's ID, and times, and no other text from the body.
     evidence:
-      - test: internal/bootstrap/server/server_internal_test.go#TestPullRequestWebhook
+      - test: internal/bootstrap/server/webhook_internal_test.go#TestPullRequestWebhook
         shows: stand-in
   - id: wrong-form
     text: A signed value in the wrong form gets 422, and the log has the field's name without the value.
@@ -74,6 +88,8 @@ From a signed `pull_request` webhook, it decodes only the fields that the event 
 
 The route doesn't change any record in afakt's database. It writes the event and nothing else.
 
+Its listener is separate, and takes at most 100 connections at once. Within 2 seconds, a header of up to 16 KiB has to arrive, followed by 3 seconds for the body.
+
 ## Requirements
 
 | What must be true | Tests |
@@ -90,7 +106,7 @@ The route doesn't change any record in afakt's database. It writes the event and
 - The signature covers the body alone. Somebody with a signed body can [send it again](../threats/repeated-webhook.md) under another delivery ID.
 - The receiver doesn't check which repository or installation a webhook is about.
 - To check a signature, it has to read the whole body. A request with a made-up signature takes as much memory as a real one.
-- The server doesn't limit connections, bodies in memory, or the rate of requests ([R16](../threats/webhook-flood.md)).
+- Limits for bodies in memory and for the rate of requests aren't built ([R16](../threats/webhook-flood.md)).
 - The receiver doesn't log a refused signature.
 - The server accepts a secret of any length, even one character, and reads it only at its start.
 
