@@ -58,8 +58,8 @@ type Handler struct {
 	guard     func(http.Handler) http.Handler
 }
 
-// New returns the handler.
-func New(deps Deps) (*Handler, error) {
+// NewHandler returns the handler.
+func NewHandler(deps Deps) (*Handler, error) {
 	if deps.Workloads == nil || deps.Log == nil {
 		return nil, errIncomplete
 	}

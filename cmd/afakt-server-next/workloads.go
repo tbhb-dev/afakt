@@ -32,7 +32,7 @@ func registerWorkloads(deps moduleDeps, grants secrets.WorkloadGrants, hooks *mo
 		return fmt.Errorf("build workloads module: %w", err)
 	}
 
-	worker, err := workerapi.New(workerapi.Deps{
+	worker, err := workerapi.NewHandler(workerapi.Deps{
 		Workloads: workerReports{Module: module, stopping: deps.stopping}, Log: log,
 	})
 	if err != nil {
