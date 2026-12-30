@@ -1,7 +1,7 @@
 ---
 type: Fault
 title: A workload runs past its limit because its worker hangs
-description: Only the named worker ends a workload from the server at its deadline or time to live, so a hung worker lets it run on.
+description: A workload from the server runs on past its deadline or time to live while its worker hangs.
 x-afakt-id: 01mb35j7cae7bbg99andtzgqsh
 x-afakt-fault-status: draft
 generated:
@@ -35,7 +35,7 @@ A named worker hangs while it runs a workload from the server, and the workload'
 
 ## Effect
 
-The command goes on, and keeps its room, until the worker looks again or ends. Severity is 3 because the limit is what a person counts on to end a command that doesn't end by itself.
+The command goes on and keeps its room until the worker looks again or ends. Severity is 3 because the limit is what a person counts on to end a command that doesn't end by itself.
 
 ## Cause
 
