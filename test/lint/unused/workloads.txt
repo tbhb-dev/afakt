@@ -311,6 +311,8 @@ internal/modules/workloads/credential.go CredentialToken.String
 internal/modules/workloads/credential.go NewCredentialToken
 internal/modules/workloads/internal/domain/claim.go ClaimStart
 internal/modules/workloads/internal/domain/claim.go Claimable
+internal/modules/workloads/internal/domain/claim.go ExitWorkload
+internal/modules/workloads/internal/domain/claim.go RunWorkload
 internal/modules/workloads/internal/domain/content.go Digest
 internal/modules/workloads/internal/domain/disk.go ParseDisks
 internal/modules/workloads/internal/domain/disk.go binaryUnitExponent
@@ -414,6 +416,7 @@ internal/modules/workloads/internal/app/start_reserve.go ReportService.reserveLo
 internal/modules/workloads/internal/app/start_reserve.go hasRoom
 internal/modules/workloads/internal/app/start_result.go Claims.ConfirmEnd
 internal/modules/workloads/internal/app/start_result.go Claims.RecordOutcome
+internal/modules/workloads/internal/app/start_save.go saveStart
 internal/modules/workloads/internal/app/start_stop.go stopHeld
 internal/modules/workloads/internal/app/start_stop.go stopLocked
 internal/modules/workloads/internal/app/start_stop.go stopStart
@@ -426,6 +429,7 @@ internal/modules/workloads/internal/app/worker_change.go Directory.orGone
 internal/modules/workloads/internal/app/worker_change.go Directory.seen
 internal/modules/workloads/internal/app/worker_remove.go Directory.Remove
 internal/modules/workloads/internal/app/worker_remove.go Directory.endOn
+internal/modules/workloads/internal/app/worker_remove.go Directory.endOpen
 internal/modules/workloads/internal/app/worker_remove.go Directory.endStarts
 internal/modules/workloads/internal/app/worker_remove.go Directory.remove
 internal/modules/workloads/internal/app/worker_report.go NewReportService

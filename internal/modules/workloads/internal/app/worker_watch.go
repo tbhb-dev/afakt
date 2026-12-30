@@ -52,8 +52,11 @@ func (w *Watcher) judge(
 	ctx context.Context, seen domain.StartRecord, now time.Time,
 ) error {
 	worker, err := w.store.LockWorker(ctx, seen.WorkerID)
+
+	var workload workloads.WorkloadRecord
+
 	if err == nil {
-		_, err = w.store.LockWorkload(ctx, seen.WorkloadID)
+		workload, err = w.store.LockWorkload(ctx, seen.WorkloadID)
 	}
 
 	var start domain.StartRecord
@@ -73,13 +76,13 @@ func (w *Watcher) judge(
 
 	verdict := domain.ReservationOf(start, worker).Judge(now, w.watching)
 
-	return w.take(ctx, start, worker, verdict, now)
+	return w.take(ctx, workload, start, worker, verdict, now)
 }
 
 // take writes what becomes of a locked reservation.
 func (w *Watcher) take(
-	ctx context.Context, start domain.StartRecord, worker domain.WorkerRow,
-	verdict workloads.Verdict, now time.Time,
+	ctx context.Context, workload workloads.WorkloadRecord, start domain.StartRecord,
+	worker domain.WorkerRow, verdict workloads.Verdict, now time.Time,
 ) error {
 	switch verdict {
 	case workloads.Keeps:
@@ -90,7 +93,7 @@ func (w *Watcher) take(
 		start = domain.RefuseStart(start, worker.Name, domain.NoProgress, "", now)
 	}
 
-	return errors.Join(w.store.SaveStart(ctx, start))
+	return saveStart(ctx, w.store, workload, start)
 }
 
 // Watch looks at once and then every few seconds, until ctx ends or somebody
