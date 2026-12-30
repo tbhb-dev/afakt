@@ -98,6 +98,8 @@ afakt corrects these faults itself, or they're over after a while. Nobody has to
 
 ## Without effect until a later part
 
+[The API answer doesn't arrive in full](../../faults/api-answer-incomplete.md). Whoever called the TypeScript client sees the error once afakt uses the client.
+
 [NATS can't keep the stream for external events](../../faults/event-stream-unavailable.md): signed webhooks get 503. That stops no work today, as afakt has yet to read the stream. An alarm has to come with the first reader, because otherwise nobody would notice that afakt misses changes on GitHub.
 
 [afakt can't read a value in GitHub's webhook](../../faults/github-webhook-unreadable.md): the first reader brings the need for this alarm too.
@@ -140,7 +142,7 @@ Only a test can make a workload from the server yet, so nobody meets these fault
 
 The parts that these belong to aren't built. Whoever starts the workload or the build then gets the error:
 
-- [A site sends the secret back in its answer](../../faults/brokered-answer-has-secret.md)
+- [A request doesn't have the placeholder of its entry](../../faults/brokered-placeholder-missing.md)
 - [A site refuses a credential that afakt added](../../faults/brokered-credential-refused.md)
 - [A secret goes away while a workload uses it](../../faults/brokered-secret-taken-away.md)
 - [A request with a credential breaks off](../../faults/brokered-transfer-breaks.md)
@@ -150,8 +152,12 @@ The parts that these belong to aren't built. Whoever starts the workload or the 
 - [The source branch moves during a build](../../faults/build-source-branch-moved.md)
 - [Somebody else's pull has the branch name of a build](../../faults/build-strangers-pull.md)
 - [A signed commit shows as unverified](../../faults/commit-shows-unverified.md)
+- [A workload's credentials don't arrive](../../faults/credential-delivery-breaks.md)
 - [afakt can't get a token from a GitHub App](../../faults/github-app-token-unavailable.md)
+- [The guest's connection doesn't get to the workload proxy](../../faults/proxy-handover-fails.md)
 - [GitHub doesn't have the new signing key yet](../../faults/signing-key-not-on-account.md)
+- [A program refuses the workload's certificate](../../faults/workload-certificate-refused.md)
+- [The workload proxy ends by itself](../../faults/workload-proxy-ends.md)
 
 ## An alarm can't help
 
