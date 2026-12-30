@@ -50,7 +50,7 @@ Every number in this table is a proposal.
 | `StoreResult` | 30 seconds | None | 1 minute in all, then one try at a time, as for work [that has to finish](../../../fdir/workflows.md#after-the-last-try) |
 | `AwaitAccount`, `WaitRunning`, `Wait` | 24 hours, after which the next try goes on | Every 10 seconds, timeout 1 minute | No limit |
 
-**The waits have no limit on their tries or their total time** (proposed), as the [exception for waits](../../../fdir/workflows.md#the-rules-in-a-workflow) allows. The launch's `time_limit` counts only from the claim, as the workload's `active_deadline`.
+**The waits have no limit on their tries or their total time** (proposed), as the [exception for waits](../../../fdir/workflows.md#the-rules-in-a-workflow) allows. The launch's `timeLimit` counts only from the claim, as the workload's `active_deadline`.
 
 **After the last try, the dispatcher first stops what it started** (proposed). The one exception is a harness that runs already:
 

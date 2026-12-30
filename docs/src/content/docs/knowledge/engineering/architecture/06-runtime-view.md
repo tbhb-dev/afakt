@@ -41,7 +41,7 @@ Every start has two output streams, `stdout` and `stderr`, and each is in one of
 | `empty` | As `complete`, with a size of zero. |
 | `missing` | Some of the stream can't come back anymore. |
 
-`GET /api/v1/workloads/{id}/starts/{start}` returns the state of both, and `output_missing` for the whole start.
+`GET /api/v1/workloads/{id}/starts/{start}` returns the state of both, and `outputMissing` for the whole start.
 
 To send output, a worker posts one part at a time to `/v1/starts/{id}/output` on `link.sock`. It names itself, its run, and the reservation number, and it gives the stream, offset, and digest of the part. Only the worker that has claimed the start gets through, and each part has to follow directly on the last one. Sending the same part again gets the same answer.
 
@@ -115,11 +115,11 @@ A late or repeated end doesn't change anything, so a newer start of the same wor
 
 ### Stop
 
-To stop a start, its owner calls `POST /api/v1/workloads/{id}/starts/{start}/stop`, with a `termination_grace` of up to 60 seconds in place of the default 10. That mark never goes away, so a second stop doesn't change anything, not even the grace. Without a claim, the start ends at once as `stopped`, with empty output, and gives its room back. After the claim, it keeps its room until the worker confirms the end, and the stop gets the next control number of that worker. Claims and stops share one sequence. An outcome that's already there doesn't change.
+To stop a start, its owner calls `POST /api/v1/workloads/{id}/starts/{start}/stop`, with a `terminationGrace` of up to 60 seconds in place of the default 10. That mark never goes away, so a second stop doesn't change anything, not even the grace. Without a claim, the start ends at once as `stopped`, with empty output, and gives its room back. After the claim, it keeps its room until the worker confirms the end, and the stop gets the next control number of that worker. Claims and stops share one sequence. An outcome that's already there doesn't change.
 
 ### Stops in the answer
 
-After ten seconds at the latest, each report gets its answer, with every pending stop of that worker. For each stop, it gives the start and the reservation number, and also why and with which `termination_grace`. It also has the latest control number. The worker stores that number and repeats it in its next report. Until the server has the end, each answer has the stop again, so a lost answer doesn't lose a stop.
+After ten seconds at the latest, each report gets its answer, with every pending stop of that worker. For each stop, it gives the start and the reservation number, and also why and with which `terminationGrace`. It also has the latest control number. The worker stores that number and repeats it in its next report. Until the server has the end, each answer has the stop again, so a lost answer doesn't lose a stop.
 
 Entries for a start that the server doesn't know get a stop as well, and so do entries for an ended start or another reservation. Each of these stops has the mark `unknown`. For one of them, the worker removes only the virtual machine of that start and reservation.
 

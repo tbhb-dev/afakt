@@ -9,4 +9,4 @@ x-afakt-relations:
   part-of: [../objects/llm-profile.yaml]
 x-afakt-attribute:
   kind: metadata
-  from: {route: GET /api/v1/llm-profiles, fields: [created_at, updated_at]}
+  from: {route: GET /api/v1/llm-profiles, fields: [createdAt, updatedAt]}

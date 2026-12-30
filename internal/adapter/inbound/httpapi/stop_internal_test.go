@@ -63,7 +63,7 @@ func TestStopRoute(t *testing.T) {
 
 	for body, grace := range map[string]time.Duration{
 		"": 10 * time.Second, "{}": 10 * time.Second,
-		`{"termination_grace":"0s"}`: 0, `{"termination_grace":"60s"}`: time.Minute,
+		`{"terminationGrace":"0s"}`: 0, `{"terminationGrace":"60s"}`: time.Minute,
 	} {
 		code, answer := post(0, "", body)
 		if code != http.StatusOK || !strings.Contains(answer, startID) || stops.grace != grace {
@@ -74,7 +74,7 @@ func TestStopRoute(t *testing.T) {
 	accepted := len(stops.stops)
 
 	for _, body := range []string{
-		`{"termination_grace":"61s"}`, `{"termination_grace":"1m"}`, `{"termination_grace":10}`,
+		`{"terminationGrace":"61s"}`, `{"terminationGrace":"1m"}`, `{"terminationGrace":10}`,
 		`{"grace":"1s"}`, "[]", "{}" + strings.Repeat(" ", 1<<10),
 	} {
 		code, _ := post(0, "", body)

@@ -416,7 +416,7 @@ func TestPostgresWithoutFolder(t *testing.T) {
 
 const (
 	createRoute  = "POST /api/v1/secrets"
-	dryRunRoute  = createRoute + "?dry_run=true"
+	dryRunRoute  = createRoute + "?dryRun=true"
 	newSignIn    = `{"name":"claude","type":"claude-code-oauth-token"`
 	private      = 0o700
 	signInFolder = "sign-ins"    // Beside the database.
@@ -644,7 +644,7 @@ func checkRestart(
 	askForDump(t)
 
 	_, list := send("GET /api/v1/secrets", "")
-	for _, want := range []string{`"name":"claude"`, `"state":"ready"`, `"created_at":"2`} {
+	for _, want := range []string{`"name":"claude"`, `"state":"ready"`, `"createdAt":"2`} {
 		if strings.Count(list, want) != 1 {
 			t.Errorf("after the restart: %s, want %s once", list, want)
 		}

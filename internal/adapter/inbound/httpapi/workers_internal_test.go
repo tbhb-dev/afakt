@@ -179,8 +179,8 @@ func TestWorkerList(t *testing.T) {
 		`"allocatable":{"cpus":12,"memory":"56GiB","workloads":1},` +
 		`"capacity":{"cpus":12,"memory":"64GiB","workloads":1},` +
 		`"conditions":[{"reason":"VersionMismatch","status":"false","type":"Ready"}],` +
-		`"reported_at":"2026-12-28T20:14:10Z","version":"dev",` +
-		`"workload_overhead":{"memory":"512MiB"}}}]}`
+		`"reportedAt":"2026-12-28T20:14:10Z","version":"dev",` +
+		`"workloadOverhead":{"memory":"512MiB"}}}]}`
 
 	if status != http.StatusOK || !sameJSON(t, body, want) {
 		t.Errorf("got %d %s, want %s", status, body, want)
@@ -271,7 +271,7 @@ func TestWorkerRemoval(t *testing.T) {
 		{"/api/v1/workers/gone", noWorker, http.StatusNotFound, []string{tag}},
 		{route, badRequest, http.StatusBadRequest, []string{"W/" + tag}},
 		{route, badRequest, http.StatusBadRequest, []string{tag, tag}},
-		{route + "?dry_run=true", badRequest, http.StatusBadRequest, []string{tag}},
+		{route + "?dryRun=true", badRequest, http.StatusBadRequest, []string{tag}},
 	} {
 		status, body := removal(t, test.target, test.tags...)
 		if status != test.status || !strings.Contains(body, test.code) {

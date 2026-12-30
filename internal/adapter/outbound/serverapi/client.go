@@ -276,7 +276,7 @@ func hint(code, field string) string {
 	switch {
 	case code == "profile-not-found", code == "id-prefix-mismatch":
 		return ". Name a profile as PROVIDER:NAME, such as claude-code:primary, or by its ID"
-	case code == "invalid-request" && field == "secret_id":
+	case code == "invalid-request" && field == "secretID":
 		return ". Give one secret's whole ID, which starts with secret_"
 	default:
 		return ""

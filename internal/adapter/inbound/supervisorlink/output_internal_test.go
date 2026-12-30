@@ -118,7 +118,7 @@ func TestOutputRoute(t *testing.T) {
 	}
 
 	code, body := post(fake, sent)
-	if code != http.StatusOK || body != `{"next_offset":10,"stop":true}` || fake.body != "bytes" ||
+	if code != http.StatusOK || body != `{"nextOffset":10,"stop":true}` || fake.body != "bytes" ||
 		fake.part.StartID != partStart || fake.part.WorkerID != partWorker || fake.part.Offset != 5 {
 		t.Errorf("got %d %s for %+v", code, body, fake.part)
 	}

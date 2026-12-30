@@ -78,8 +78,8 @@ func checkStartView(t *testing.T, checker *wirecheck.Checker, row viewCase) {
 	}
 
 	want := append([]string{
-		"command", "created_at", "exclusive", "id", "output_missing", "state", "stderr",
-		"stdout", "workload_id",
+		"command", "createdAt", "exclusive", "id", "outputMissing", "state", "stderr",
+		"stdout", "workloadID",
 	}, row.fields...)
 	slices.Sort(want)
 
@@ -89,8 +89,8 @@ func checkStartView(t *testing.T, checker *wirecheck.Checker, row viewCase) {
 		t.Errorf("%s: got %s, want the fields %v: %v", start.State, body, want, err)
 	}
 
-	if row.start.ExitCode != nil && fields["exit_code"] != float64(*row.start.ExitCode) {
-		t.Errorf("exit code: got %v in %s", fields["exit_code"], body)
+	if row.start.ExitCode != nil && fields["exitCode"] != float64(*row.start.ExitCode) {
+		t.Errorf("exit code: got %v in %s", fields["exitCode"], body)
 	}
 }
 
@@ -101,8 +101,8 @@ type viewCase struct {
 
 func startViews() []viewCase {
 	when := time.Date(2026, 12, 2, 1, 0, 0, 0, time.UTC)
-	reserved := []string{"reservation", "reserved_at", "worker_id"}
-	claimed := append([]string{"claimed_at"}, reserved...)
+	reserved := []string{"reservation", "reservedAt", "workerID"}
+	claimed := append([]string{"claimedAt"}, reserved...)
 
 	with := func(state workload.StartState, change func(*workload.Start)) workload.Start {
 		var start workload.Start
@@ -140,10 +140,10 @@ func startViews() []viewCase {
 		{with(workload.StartReserved, nil), reserved},
 		{with(workload.StartWithdrawn, nil), nil}, // It waits.
 		{with(workload.StartClaimed, nil), claimed},
-		{known, append([]string{"exit_code", "outcome"}, claimed...)},
+		{known, append([]string{"exitCode", "outcome"}, claimed...)},
 		{ended, append([]string{
-			"ended_at", "exit_code", "finished_at", "outcome", "reason", "started_at",
-			"stop_reason", "stop_requested_at",
+			"endedAt", "exitCode", "finishedAt", "outcome", "reason", "startedAt",
+			"stopReason", "stopRequestedAt",
 		}, claimed...)},
 	}
 }
@@ -168,8 +168,8 @@ func TestStartViewAfterARefusal(t *testing.T) {
 		{workload.StartWithdrawn, []string{
 			`"state":"waiting"`, `"retryAfter":"2026-12-29T10:01:00Z"`, `"workerName":"studio"`,
 			`"reason":"disk-full"`, `"message":"no space"`, `"count":1`,
-		}, []string{"worker_id", "reservation", "reserved_at"}},
-		{workload.StartReserved, []string{`"worker_id":"worker_1"`}, []string{"refusal", "retryAfter"}},
+		}, []string{"workerID", "reservation", "reservedAt"}},
+		{workload.StartReserved, []string{`"workerID":"worker_1"`}, []string{"refusal", "retryAfter"}},
 	} {
 		start.State = row.state
 
