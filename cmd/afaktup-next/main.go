@@ -17,7 +17,8 @@ var version = "dev"
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	code := run(ctx, cli.Current(version))
+	run := prepareRun(cli.Current(version))
+	code := run(ctx)
 
 	stop()
 	os.Exit(code)

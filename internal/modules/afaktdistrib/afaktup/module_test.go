@@ -182,12 +182,11 @@ func checkSchedule(t *testing.T, name string, updater app.Updater, want app.Inst
 	}
 }
 
-func runCLI(
-	ctx context.Context,
+func prepareCLI(
 	deps afaktup.Deps,
 	args []string,
 	stdout, stderr io.Writer,
-) int {
+) func(context.Context) int {
 	deps.Process.Args = append([]string{}, args...)
 	deps.Process.Stdout = stdout
 	deps.Process.Stderr = stderr
@@ -198,29 +197,30 @@ func runCLI(
 
 	err := program.Hold(deps.Process.Version)
 	if err != nil {
-		return cli.Exit(err, stderr, mode)
+		return func(context.Context) int { return cli.Exit(err, stderr, mode) }
 	}
 
 	mod, err := afaktup.New(deps)
 	if err != nil {
-		return cli.Exit(err, stderr, mode)
+		return func(context.Context) int { return cli.Exit(err, stderr, mode) }
 	}
 
 	root := newRootCommand(deps.Process)
-	//nolint:contextcheck // Cobra passes ExecuteContextC context into command.Context.
 	mod.RegisterCLI(root)
 	root.SetArgs(deps.Process.Args)
 
-	ran, err := root.ExecuteContextC(ctx)
-	if _, usage := errors.AsType[*cli.FlagError](err); usage {
-		mode = cli.UsageMode(ran, err, deps.Process.Args, deps.Process.Getenv)
-	}
+	return func(ctx context.Context) int {
+		ran, err := root.ExecuteContextC(ctx)
+		if _, usage := errors.AsType[*cli.FlagError](err); usage {
+			mode = cli.UsageMode(ran, err, deps.Process.Args, deps.Process.Getenv)
+		}
 
-	if err != nil && mod.Expired() {
-		err = fmt.Errorf("afaktup stopped after ten minutes: %w", err)
-	}
+		if err != nil && mod.Expired() {
+			err = fmt.Errorf("afaktup stopped after ten minutes: %w", err)
+		}
 
-	return cli.Exit(err, stderr, mode)
+		return cli.Exit(err, stderr, mode)
+	}
 }
 
 func newRootCommand(process cli.Process) *cobra.Command {
@@ -311,7 +311,7 @@ func TestUsage(t *testing.T) {
 
 		deps.Process.Version = "v1.2.3"
 
-		code := runCLI(t.Context(), deps, testCase.args, &stdout, &stderr)
+		code := prepareCLI(deps, testCase.args, &stdout, &stderr)(t.Context())
 		if code != testCase.exitCode || stderr.String() != testCase.stderr {
 			t.Errorf("runCLI(%q): exit %d, stderr %q", testCase.args, code, stderr.String())
 		}

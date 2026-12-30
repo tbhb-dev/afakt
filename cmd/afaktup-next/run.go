@@ -14,7 +14,7 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/program"
 )
 
-func run(ctx context.Context, process cli.Process) int {
+func prepareRun(process cli.Process) func(context.Context) int {
 	if process.Version == "" {
 		process.Version = "dev"
 	}
@@ -23,7 +23,7 @@ func run(ctx context.Context, process cli.Process) int {
 
 	err := program.Hold(process.Version)
 	if err != nil {
-		return cli.Exit(err, process.Stderr, mode)
+		return func(context.Context) int { return cli.Exit(err, process.Stderr, mode) }
 	}
 
 	root := new(cobra.Command)
@@ -54,24 +54,25 @@ func run(ctx context.Context, process cli.Process) int {
 	help.Hidden = true
 	root.SetHelpCommand(help)
 
-	//nolint:contextcheck // Cobra passes ExecuteContextC context into command.Context.
 	expired, err := registerModules(root, process)
 	if err != nil {
-		return cli.Exit(err, process.Stderr, mode)
+		return func(context.Context) int { return cli.Exit(err, process.Stderr, mode) }
 	}
 
 	root.AddCommand(cli.NewCmdVersion(root.Name(), process, nil))
 	root.SetArgs(process.Args)
 
-	ran, err := root.ExecuteContextC(ctx)
-	if _, usage := errors.AsType[*cli.FlagError](err); usage {
-		mode = cli.UsageMode(ran, err, process.Args, process.Getenv)
-	}
+	return func(ctx context.Context) int {
+		ran, err := root.ExecuteContextC(ctx)
+		if _, usage := errors.AsType[*cli.FlagError](err); usage {
+			mode = cli.UsageMode(ran, err, process.Args, process.Getenv)
+		}
 
-	// Only the limit ends a part this way. After an interruption, it says canceled.
-	if err != nil && expired() {
-		err = fmt.Errorf("afaktup stopped after ten minutes: %w", err)
-	}
+		// Only the limit ends a part this way. After an interruption, it says canceled.
+		if err != nil && expired() {
+			err = fmt.Errorf("afaktup stopped after ten minutes: %w", err)
+		}
 
-	return cli.Exit(err, process.Stderr, mode)
+		return cli.Exit(err, process.Stderr, mode)
+	}
 }

@@ -15,6 +15,7 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"net/http/httptest"
@@ -110,9 +111,13 @@ func tree(script *testscript.TestScript, _ bool, args []string) {
 		}
 
 		data, err := fs.ReadFile(dir, path)
+		if err != nil {
+			return fmt.Errorf("read release list file %q: %w", path, err)
+		}
+
 		all.WriteString(path + "\n" + string(data) + "\n")
 
-		return err //nolint:wrapcheck // The walk reports it as it is.
+		return nil
 	}))
 	script.Check(os.WriteFile(script.MkAbs(args[0]), []byte(all.String()), 0o600))
 }

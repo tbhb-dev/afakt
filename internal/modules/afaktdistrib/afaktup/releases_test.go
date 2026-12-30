@@ -35,7 +35,7 @@ func run(t *testing.T, site *afaktdistribtest.Site, code int, want string, args 
 	deps.List, deps.Root = site.List, site.Root
 	deps.Transport, deps.Verifier = site.Transport(), afaktdistribtest.Verifier{}
 
-	got := runCLI(t.Context(), deps, args, &stdout, &stderr)
+	got := prepareCLI(deps, args, &stdout, &stderr)(t.Context())
 
 	written, empty := &stdout, &stderr
 	if code == 1 {
@@ -177,7 +177,7 @@ func commandEndsAtLimit(t *testing.T, root []byte) {
 
 	var stderr strings.Builder
 
-	code := runCLI(t.Context(), deps, []string{"check"}, io.Discard, &stderr)
+	code := prepareCLI(deps, []string{"check"}, io.Discard, &stderr)(t.Context())
 	said := stderr.String()
 
 	if elapsed := time.Since(start); elapsed != deps.Limit || code != 1 ||
@@ -192,7 +192,7 @@ func commandEndsAtLimit(t *testing.T, root []byte) {
 	time.AfterFunc(deps.Limit/2, cancel)
 	stderr.Reset()
 
-	code = runCLI(ctx, deps, []string{"check"}, io.Discard, &stderr)
+	code = prepareCLI(deps, []string{"check"}, io.Discard, &stderr)(ctx)
 	if code != 2 || strings.Contains(stderr.String(), "ten minutes") {
 		t.Fatalf("interrupted: exit %d, stderr %q", code, &stderr)
 	}

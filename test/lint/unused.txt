@@ -495,7 +495,6 @@ internal/modules/faults/faults.go Named
 internal/modules/faults/faults.go NewFailureMode
 internal/modules/faults/faults.go Of
 internal/modules/faults/faults.go Wrap
-internal/modules/faults/faults.go faultError.Error
 internal/modules/faults/faults.go faultError.Unwrap
 internal/modules/faults/report.go LogReporter.Report
 

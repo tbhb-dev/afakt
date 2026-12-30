@@ -35,7 +35,7 @@ func TestMain(t *testing.T) {
 			Version:   "v1.2.3",
 		}
 
-		code := run(t.Context(), process)
+		code := prepareRun(process)(t.Context())
 		if code != test.code || stdout.String() != test.out ||
 			!strings.Contains(stderr.String(), test.say) ||
 			(test.say == "") != (stderr.Len() == 0) {

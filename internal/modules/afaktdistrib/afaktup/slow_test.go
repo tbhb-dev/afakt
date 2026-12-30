@@ -125,7 +125,7 @@ func endsAfter(
 		var stdout, stderr strings.Builder
 
 		start := time.Now()
-		got := runCLI(ctx, deps, []string{command}, &stdout, &stderr)
+		got := prepareCLI(deps, []string{command}, &stdout, &stderr)(ctx)
 		took := time.Since(start)
 		said := stdout.String() + stderr.String()
 
