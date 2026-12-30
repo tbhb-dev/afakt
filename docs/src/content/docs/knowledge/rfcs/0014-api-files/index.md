@@ -2,7 +2,7 @@
 type: RFC
 title: The API's files
 description: Proposes one YAML file for each OpenAPI component, in folders by group, joined into one document for each version of the API.
-x-afakt-id: 01mb2b9y7qyq6m0jm5t7xdh3c7
+x-afakt-id: 01mb2j4mcxf71ssvcyjcewgx92
 x-afakt-label: RFC-0014
 x-afakt-rfc-status: draft
 generated:

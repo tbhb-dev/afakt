@@ -2,7 +2,7 @@
 type: RFC Page
 title: Checks and builds
 description: What checks each file, what checks the whole tree, how the files become one document, and how Bazel learns about them.
-x-afakt-id: 01mb2b9y7q16yatzs54bkzra9p
+x-afakt-id: 01mb2j4md9fztsmyn6tcyhr6gj
 generated:
   by: claude-code/claude-sonnet-5-6
   at: "2026-12-30T02:09:29Z"
