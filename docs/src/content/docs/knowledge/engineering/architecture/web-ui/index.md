@@ -68,8 +68,8 @@ These rules are new or change with this design:
 
 | Rule | | What it says |
 | --- | --- | --- |
-| [`security-007`](../../../../../../rules/engineering/security.yaml#security-007) | Changed | If a design lists a route that only reads, it may answer without a sign-in. That's for the same computer and for private networks. Before, only a health check could |
-| [`go-service-007`](../../../../../../rules/engineering/go/service.yaml#go-service-007) | Changed | The listener of a browser app sends the page for an unknown path. Every other service still answers 404 |
+| [`security-007`](../../../../../../rules/engineering/security.yaml#security-007) | Changed | If an approved design lists a page of the web UI as open, that page and the read-only routes it needs may answer without a sign-in on the same computer or a private network. A health check was the only exception before |
+| [`go-service-007`](../../../../../../rules/engineering/go/service.yaml#go-service-007) | Changed | The listener of a browser app sends the page for a `GET` of an unknown path outside its API and its files. The other methods get 405, and an unknown path of the API or the files gets 404 |
 | [`web-bff-014`](../../../../../../rules/engineering/web-bff.yaml#web-bff-014) | New | The backend has a router of its own with a closed list of routes |
 | [`web-bff-015`](../../../../../../rules/engineering/web-bff.yaml#web-bff-015) | New | The backend answers under one address, and refuses requests from any other origin |
 | [`web-bff-001`](../../../../../../rules/engineering/web-bff.yaml#web-bff-001) | Changed | The build makes the client's types, and the repository doesn't store them |

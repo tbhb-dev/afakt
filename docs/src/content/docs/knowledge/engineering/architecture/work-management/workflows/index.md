@@ -19,7 +19,7 @@ The [work model](../index.md) says which records there are. These pages say what
 | --- | --- | --- |
 | [Work item](work-item/index.md) | One item that isn't a goal | The item is `done` or `dropped` |
 | [Goal](goal/index.md) | One goal, with its children in view | The goal is `done` or `dropped` |
-| [Build](build/index.md) | One attempt at the code of an item, or at the fix of a pull | There's a head, or a reason why not |
+| [Build](build/index.md) | One attempt at the code for an item or a request, or at the fix of a pull | There's a head, or a reason why not |
 | [Pull](pull/index.md) | One pull | It's `closed`, or `merged` and judged, or somebody has removed its integration |
 | [Review](review/index.md) | One version of something | It has a verdict, or the version is out of date |
 | [Question](question/index.md) | One question | It has an answer, or nobody needs one any more |
@@ -36,7 +36,7 @@ These pages have the rest:
 
 ## Who starts what
 
-![The work service starts the workflows for work items, goals, pulls, and questions. A build starts from the work item workflow for each new pull, and from the pull workflow for each fix. Reviews of an item and its plan come from the work item workflow, those of a goal and its plan from the goal workflow, and those of a head from the pull workflow. On the forge, the build workflow opens the pull, and the pull workflow allows the merge. Dashed lines mark the work service and the forge, because they aren't workflows.](./starts.d2)
+![The work service starts the workflows for work items, goals, pulls, and questions. A build starts from the work item workflow for each new pull, from the pull workflow for each fix, and from the work service if somebody asks for one without a work item. Reviews of an item and its plan come from the work item workflow, those of a goal and its plan from the goal workflow, and those of a head from the pull workflow. On the forge, the build workflow opens the pull, and the pull workflow allows the merge. Dashed lines mark the work service and the forge, because they aren't workflows.](./starts.d2)
 
 Each kind of start has one starter, and no other workflow does it:
 
@@ -49,6 +49,7 @@ Each kind of start has one starter, and no other workflow does it:
 | Review of a goal or its plan | The goal workflow | A version needs a verdict |
 | Review of a head | The pull workflow | The head has passed its checks, or has merged and lacks an approval that counts |
 | Build of the kind `build` or `research` | The work item workflow | An approved item needs a pull that it doesn't have, or a report |
+| Build [without a work item](build/index.md#a-build-without-a-work-item) | The work service | A person asks for it |
 | Build of the kind `fix` | The pull workflow | A verdict, a check, or a merge calls for one, and the pull [doesn't belong to an attempt](pull/index.md#pulls-of-an-attempt) |
 | Work of the kind `write`, `plan`, or `verify` | The workflow of the item, or of the goal | Its page says when |
 | Work of the kind `validate` | The goal workflow | Everything else about the goal holds |

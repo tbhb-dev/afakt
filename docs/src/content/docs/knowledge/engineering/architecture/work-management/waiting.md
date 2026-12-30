@@ -68,7 +68,7 @@ The limits are first guesses. Real numbers have to come from use. Waits for othe
 
 ## Pauses
 
-Somebody can pause a work item or a pull, with a reason. That's also possible for a change, a problem, and an incident. A pause on an item also covers everything below it. It covers a pull if it covers each item of that pull.
+Somebody can pause a work item or a pull, with a reason. That's also possible for a change, a problem, and an incident. A pause on an item also covers everything below it. It covers a pull that has items if it covers each of them. For a pull without one, somebody pauses the pull itself.
 
 - **No new launch starts, and no attempt of a change.** What runs already can finish. An attempt goes on together with [its pulls](workflows/pull/index.md#pulls-of-an-attempt), and so do their reviews and merges.
 - **No merge starts.** afakt also takes a queued pull out of the merge queue, and that merge ends as [`withdrawn`](pulls.md#merges). After the pause, afakt asks for a new one if the pull still meets the conditions.
@@ -77,7 +77,7 @@ Somebody can pause a work item or a pull, with a reason. That's also possible fo
 
 **Taking a pull out of the merge queue by hand also pauses it,** in the name of whoever did that. Otherwise, afakt would put it straight back.
 
-**Stopping an agent also pauses the work behind it,** in the name of whoever stopped it. That's also true if its launch still waits for a computer. For a review of a pull, afakt pauses the pull. Without the pause, afakt would start the next launch within minutes. A stopped launch doesn't count as a failed one. When afakt ends a launch by itself, the work goes on without a pause. There's none after a stop of everything either, because [safe mode](../fdir/responses.md#safe-mode) already keeps the next launches and merges from starting. When the operator ends it, afakt first lists what the stop has ended. They choose what stays paused, and the rest goes on.
+**Stopping an agent also pauses the work behind it,** in the name of whoever stopped it. That's also true if its launch still waits for a computer. For a review of a pull, afakt pauses the pull. A [build without a work item](workflows/build/index.md#a-build-without-a-work-item) ends instead, because nothing would start another one. Without the pause, afakt would start the next launch within minutes. A stopped launch doesn't count as a failed one. When afakt ends a launch by itself, the work goes on without a pause. There's none after a stop of everything either, because [safe mode](../fdir/responses.md#safe-mode) already keeps the next launches and merges from starting. When the operator ends it, afakt first lists what the stop has ended. They choose what stays paused, and the rest goes on.
 
 **Only the operator can end a pause of their own.**
 

@@ -25,7 +25,7 @@ This workflow follows one [pull](../../pulls.md) from its first head to the merg
 | Ends | With the pull `closed`, or `merged` and judged. If somebody opens it again, or a release [needs a new approval](#moves) of it, the next wake starts a new run. It also ends when somebody removes the integration, which the diagram leaves out |
 | Starts | Reviews of its heads, and builds of the kind `fix` |
 
-A pull without a work item takes the same way. Its reviewer compares it only with its own description.
+A pull without a work item takes the same way. Its reviewer compares it with the [request of its build](../build/index.md#the-record-of-a-build). If afakt didn't build it, there's only its own description.
 
 These pages have the rest:
 
