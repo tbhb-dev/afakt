@@ -382,8 +382,9 @@ func TestRouterLostOutput(t *testing.T) {
 
 	tun := newTun()
 	tun.ended = fmt.Errorf("%w: missing exit status", control.ErrOutputLost)
-	//nolint:exhaustruct_v5 // fixture
-	conn, _, done := serve(t.Context(), &fakeBackend{tunnel: tun}, execReq+`,`+tunJ+`}}`)
+	backend := new(fakeBackend)
+	backend.tunnel = tun
+	conn, _, done := serve(t.Context(), backend, execReq+`,`+tunJ+`}}`)
 
 	defer func() { _ = conn.Close() }()
 
@@ -412,8 +413,9 @@ func TestRouterStreamNotOpened(t *testing.T) {
 
 		tun := newTun()
 		tun.refused = control.ErrNotOpened
-		//nolint:exhaustruct_v5 // fixture
-		conn, _, done := serve(ctx, &fakeBackend{tunnel: tun}, execReq+`,`+tunJ+`}}`)
+		backend := new(fakeBackend)
+		backend.tunnel = tun
+		conn, _, done := serve(ctx, backend, execReq+`,`+tunJ+`}}`)
 
 		defer func() { _ = conn.Close() }()
 
