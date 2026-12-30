@@ -32,6 +32,8 @@ An ask that doesn't belong to a record is a request. These cases aren't:
 | An agent needs work from another agent, and can say what | A work item or a [change](../change-management/changes.md) |
 | A condition that has an [alarm](../alarms/index.md), such as an expired sign-in | The alarm, and the incident if it has one |
 
+An ask for access, or for a step that only a person can take, is a request even when a work item waits for it.
+
 A person with access can file a request too, when they want an answer or something that may not turn out to be work. afakt never asks for one before somebody writes a work item.
 
 ## Parts of a request
