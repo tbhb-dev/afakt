@@ -20,11 +20,11 @@ sidebar: {order: 6}
 
 ## Agent launch
 
-A caller creates a [task or a conversation](agents/tasks-and-conversations.md), and afakt creates each of its launches. [Agent execution](agents/execution.md) has the steps of a launch. In the planned design, three workflows share the work:
+[Agent execution](agents/execution.md) traces a launch from the [task or conversation](agents/tasks-and-conversations.md) that creates it.
 
-1. The [agent dispatcher](../../terms/agent-dispatcher.md) in the server checks the launch and writes the spec of its workload. At the end, it makes the result.
-2. The [workload dispatcher](../../terms/workload-dispatcher.md) in the server gets the workload a worker, as [Workload scheduling](workloads/scheduling.md) describes.
-3. The [workload runner](../../terms/workload-runner.md) on that worker claims the workload. The worker's program then boots it, and cleans up after its end.
+1. For a new launch, the [agent dispatcher](../../terms/agent-dispatcher.md) checks the request and writes its workload spec.
+2. Using the [scheduler](workloads/scheduling.md), the server records a reservation. Once the worker gets it in a report answer, it prepares and claims the workload before boot.
+3. After the claim, the worker starts the supervisor. On restart it adopts any supervisor still running. While the [Workload workflow](workloads/workflows/workload/index.md) tracks the lifecycle, the agent dispatcher waits for the outcome on the instance row.
 
 ## Workload input and output
 
@@ -53,24 +53,24 @@ For reading, the owner calls `GET /api/v1/workloads/{id}/starts/{start}/output/{
 
 ### Entries in a report
 
-In each report on `link.sock`, a named worker can list the starts that it has. For each one, it gives the ID, the reservation number, and a phase: `preparing`, `starting`, `running`, or `ending`. After the main process has started, the entry also has that time. A list has at most 128 entries. If it's longer, the server refuses the whole report. Two more fields say whether the list is complete, and which control number the worker stored last.
+In each report on `link.sock`, a named worker can list the starts that it has. For each one, it gives the ID, the reservation number, and a phase: `preparing`, `starting`, `running`, or `ending`. After the main process has started, the entry also has that time. A list has at most 128 entries. If it's longer, the server refuses the whole report. Two more fields say whether the list is complete and which `control` number the worker stored last. In the design, the server keeps each report open for up to 10 seconds and answers when that number changes. Its answer includes the full `reservations` and `stops` lists.
 
 The server keeps the first time that it gets for a main process, and neither a later report nor an older one can move it. It accepts a report with a start that it doesn't know, or that belongs to another worker. The database keeps the progress of a preparation, and has no column for the phase yet.
 
 ### Preparation
 
-Before the claim, the worker asks `/v1/starts/{id}/preparation` what to prepare, with its ID, its run, and the reservation number. The answer lists:
+Before the claim, the worker asks `/v1/starts/{id}/preparation` what to prepare, with its ID, its run, and the reservation number. On `main`, the answer lists:
 
 - The image reference, as the workload's caller wrote it.
 - The digest that the start records for that image.
 - The size of the guest.
 - The disks.
 
-Commands, environments, inputs, folders of repositories, and credentials stay on the server. The server turns other senders away before it looks at the image. A start without a digest gets `image-not-resolved`, which today is every start, because the routes that create one don't exist yet.
+Commands, environments, inputs, folders of repositories, and credentials stay on the server. In the design, the preparation answer also includes `workloadID`, the claim receipt includes `command` and any `llmProfile`, the worker fetches standard input after the claim, and instance credentials go directly to the supervisor when it requests them with its instance and claim. The server turns other senders away before it looks at the image. A start without a digest gets `image-not-resolved`, which today is every start, because the routes that create one don't exist yet.
 
 ### Claim
 
-Before a worker boots anything, it claims the start on `link.sock`, at `/v1/starts/{id}/claim`, with its ID, its run, and the reservation number. In one transaction, the server stores the run, the worker's next control number, the time, the deadline, and the workload's first claim. From then on, the workload's disks count as being on that worker. A receipt goes out after the commit, never before.
+Before a worker boots anything, it claims the start on `link.sock`, at `/v1/starts/{id}/claim`, with its ID, its run, and the reservation number. In the design, it writes its intent to disk first and asks again every 10 seconds without an answer. In one transaction, the server stores the run, the worker's next control number, the time, the deadline, and the workload's first claim. From then on, the workload's disks count as being on that worker. A receipt goes out after the commit, never before.
 
 A stored claim counts before any other check. If the answer got lost, the worker asks again and gets the same receipt, even from a server that restarted meanwhile. After a restart of the worker, its new run gets the receipt once it has registered with a report. The receipt also says whether somebody has stopped the start since. An ended start gets its outcome in place of a receipt. The server refuses old runs, old numbers, and stops.
 
@@ -81,9 +81,9 @@ Workers don't send claims yet.
 A worker that can't prepare a reserved start posts the reason and a short text to `/v1/starts/{id}/refusal`. What happens next depends on the reason:
 
 - **The start can't run anywhere,** as with `image-not-found` or `image-invalid`. It ends as `failed` with that reason, and gives its room back.
-- **It doesn't work now,** as with `disk-full`, `registry-unreachable`, or any reason that the server doesn't know. The server withdraws the reservation, which frees the room, and keeps the reason with the worker's name. The next try is due after a minute, and the delay doubles with each failure, up to ten minutes. The start keeps its age.
+- **It doesn't work now,** as with `disk-full`, `registry-unreachable`, or any reason that the server doesn't know. The server withdraws the reservation, which frees the room, and keeps the reason with the worker's name. On `main`, the store records `retry_after` on the start, starting at a minute and doubling with each failure up to ten minutes. In the design, the scheduler can try another worker in its next pass. It leaves out the worker that refused until its retry time. The start keeps its age.
 
-`GET` on a withdrawn start shows it as `waiting`, with `refusal` and `retryAfter`. Sending the same refusal again doesn't change anything. After a claim, the server rejects it. Putting a withdrawn start back on the list is the job of the planned scheduler.
+`GET` on a withdrawn start shows it as `waiting`, with `refusal` and `retryAfter`. Sending the same refusal again doesn't change anything. After a claim, the server rejects it. In the design, a withdrawn start is eligible on the next pass. The worker that refused waits until its retry time.
 
 ### Input of a claimed start
 
@@ -97,13 +97,11 @@ At most four transfers run at once, and each one ends after five minutes. No wor
 
 ### A reservation without progress
 
-The server with the database lock checks the unclaimed reservations when it starts, and then every five seconds. It withdraws one whose worker hasn't reported for 30 seconds. That doesn't count against the start.
+Missed reports can expire a reservation. At startup and every five seconds, the server holding the database lock withdraws unclaimed reservations from workers that have been silent for 30 seconds. This doesn't count as a failed preparation.
 
-It also withdraws one whose preparation gets no further for two minutes, and counts that like a refusal with a later retry. Progress counts, not time: the report's entry has a number that grows, and a download of ten minutes stays as long as its number goes up. After a restart, both limits count from the start of the server. The worker learns from the next answer that it has to stop the preparation.
+A separate timer starts with the reservation and resets on each advance the worker reports. When two minutes pass without progress, the server withdraws the reservation. After a restart, both limits count from the start of the server, as on `main`. In its next report answer, the worker gets a stop for that preparation.
 
-Reports can also arrive from a worker that takes no work, for example without a connection to Temporal. If two minutes after the reservation they haven't listed the start, the server withdraws the reservation and sets the worker's `Ready` to `false` with the reason `NotPolling`. It then asks Temporal for the last time that the worker's poller, whose identity is the worker's ID, asked the queue `workloads/WORKER_ID` for work. A later poll clears the mark, while reports and server restarts leave it. If Temporal doesn't answer, marks don't change. No worker polls that queue yet.
-
-A claimed start is different. After a minute without a report, `GET` shows it as `unreachable`, which the server works out at each read. It keeps its room for as long as the worker stays away.
+A claim reserves room during silence. After a minute without a report, `GET` shows the instance as `unreachable`.
 
 ### Outcome and end
 
@@ -171,7 +169,7 @@ On `main`, a restarted worker doesn't adopt a supervisor yet, and a launch ends 
 2. Its health check and its reports begin. As long as a supervisor keeps one of them locked, each report says that the worker isn't ready, with `LegacyWorkloadBusy`.
 3. It looks again every two seconds. Once all locks are free, it connects to Temporal and takes launches.
 
-A named worker also keeps the workloads that come from the server, in folders of their own beside those of local ones. After a restart, and before each report:
+On `main`, a named worker also keeps the records of workloads from the server in their own folders. After a restart, and before each report:
 
 1. It stores the control number of the last answer.
 2. It reads each of these folders: the lock first, then the records. Whatever it can't read, or finds contradicting another record, is no evidence, and the report then says that its list isn't complete and the worker isn't ready, with `WorkloadFoldersUnread`.
@@ -179,7 +177,7 @@ A named worker also keeps the workloads that come from the server, in folders of
 
 The supervisor of such a workload records what happens to its command, each record before the step that it allows:
 
-1. The start and its reservation are in the folder before anything boots there. No worker launches such a workload yet.
+1. On `main`, the start and its reservation are in the folder before anything boots there. No worker launches such a workload yet. In the design, the reservation number and intent are on disk before the claim, and the receipt is on disk before the supervisor starts.
 2. Right after `container.create`, which doesn't start anything, the supervisor writes a marker with the start, the reservation, the attempt, and the identity of this boot. Without the marker on the disk, nothing starts, and nobody can attach. It says that a command may have run, and never that one has.
 3. At the first successful answer to `container.start`, or at `container.exited` if that comes first, it takes the start time from the host's clock. It writes that once, and tries again after a failure.
 4. The exit status and the end time follow the start time onto the disk, once the main process has exited. The guest's own times don't count anywhere.
@@ -187,14 +185,12 @@ The supervisor of such a workload records what happens to its command, each reco
 Slow work on the folders, such as deleting the boot files of a dead supervisor, starts after the first report. The worker then tells the server how each start ran, from the folders alone:
 
 1. An exit status goes to the server at once, as an outcome. The server keeps the room of the start, because its virtual machine may still run.
-2. To prove that the virtual machine has ended, the worker checks that no process holds the folder's lock or still runs as its supervisor, and that the boot files don't exist anymore. Only then does the end go, with a note whether there's a marker. With a marker and no exit status, its reason is `lost`: the command may have run, so the worker doesn't start it again. Without a marker, it's `not-started`, because the command didn't run.
+2. To prove that the virtual machine has ended, the worker checks that no process holds the folder's lock or still runs as its supervisor, and that the boot files don't exist anymore. Only then does the end go, with a note whether there's a marker. On `main`, with a marker and no exit status, its reason is `lost`: the command may have run, so the worker doesn't start it again. Without a marker, it's `not-started`, because the command didn't run. In the design, without a marker the worker prepares the same instance again under the same number, and with a marker and no start time it reports `NotStarted` only if it can prove the command never ran and otherwise `Lost` ([Restart of a worker](workloads/scheduling.md#restart-of-a-worker)).
 3. The worker repeats a message with a pause that grows up to a minute, also after its own restart. Once the server answers, it writes the answer into the folder and leaves the start out of its reports. The files stay.
-
-For these workloads, `--local` commands answer with a refusal. In the folders of local ones, the worker looks only at the locks of its slot.
 
 The design goes further:
 
-- **Worker or server restart.** Workload supervisors keep running. The worker's program finds them through the folders of its workloads. It adopts each one, and sends the output from the last position that the server has. The dispatchers in the server go on too, and [the server's own checks](workloads/scheduling.md#failures) replace one that's missing.
+- **Worker or server restart.** Workload supervisors keep running. From the workload folders, the worker finds and adopts its running supervisors. It resumes output at the last position the server has. Its first report answer has both control lists. The server [restores missing Workload workflows](workloads/workflows/workload/faults.md#recovery) from the database.
 - **What doesn't survive.** If the worker can't adopt a guest, the instance is `Lost`, which [isn't final for its workload](workloads/instances.md#crashes), and its launch ends `lost` `guest-lost`. On vz the VM runs inside `afakt-workload`, so a supervisor crash there has the same result. A server restart interrupts the turn of an agent that runs over the Agent Client Protocol, because [the session runs in the server](agents/execution.md#a-lost-session-owner). On another provider the guest can keep running after its supervisor stops. Whether a new supervisor can re-key that guest is open.
 - **Guest agent restart.** s6 restarts `afakt-guest-agent`. The workload's containers, their tasks and the pinned eBPF hooks survive, and the guest redials the hop. A dropped tunnel replays its task log from the last offset.
 
@@ -211,5 +207,5 @@ Quarantine is the strongest automatic response. It records a latch outside the g
 
 1. `afakt self-update`, or the server for its workers, downloads a release. It verifies the signature and digest. Then it swaps the binary by rename.
 2. On a reload signal the new process inherits the listening sockets. After that, the old one drains, hands over the list of guests to adopt and exits. On macOS and Linux, clients see a short pause. Windows closes and reopens its listeners, and clients retry. A failed handover leaves the old process serving.
-3. After its start, the new server [replaces the open dispatchers](workloads/scheduling.md#updates), and the new ones go on from the database. Workload supervisors keep running across the handover, and the new worker adopts them.
-4. Workers follow the server's desired version. The server accepts workers at its own version and the one before.
+3. After its start, the new server [replaces the open Workload workflows](workloads/scheduling.md#updates). They continue from the database. Workload supervisors keep running across the handover, and the worker adopts them.
+4. Workers follow the server's desired version. Running workloads continue through the handover, and new instances wait for a worker on the same version as the server.

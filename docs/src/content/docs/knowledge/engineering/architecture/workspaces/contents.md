@@ -44,7 +44,7 @@ x-afakt-relations:
 
 ## The first part
 
-**The first part is what one real build of afakt's own repository needs** (proposed). It's small. An agent changes the code and runs the checks in one launch on one worker, which starts from a copied commit and today's agents' image, and the caller then gets the change as a patch. Home disks and workspace images are later.
+**The first part is what one real build of afakt's own repository needs** (proposed). Claiming the reservation gives the worker access to the recorded source commit. It starts the workload from the commit and the agents' image. The result includes a patch. Home disks and workspace images come later.
 
 For it, read about [the toolchain of a build](#the-toolchain-of-a-build), its [disk and memory](#disk-and-memory-for-a-build), and [the patch](#the-patch). The rest is for later. That includes [a workspace without a repository](#a-workspace-without-a-repository). Agent builds use Git, so the first part only covers work that starts in a commit.
 
