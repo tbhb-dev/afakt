@@ -1,0 +1,43 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+
+repo_files()
+
+go_library(
+    name = "afaktworkloadproxy",
+    srcs = [
+        "control.go",
+        "module.go",
+        "register.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/internal/modules/workloads/afaktworkloadproxy",
+    visibility = ["//:__subpackages__"],
+    deps = [
+        "//internal/guestclient",
+        "//internal/modules/workloads/internal/adapters/connections",
+        "//internal/modules/workloads/internal/adapters/githubapi",
+        "//internal/modules/workloads/internal/handover",
+        "//internal/platform/egress",
+        "//internal/platform/osdrivers/sockets",
+    ],
+)
+
+go_test(
+    name = "afaktworkloadproxy_test",
+    srcs = [
+        "module_internal_test.go",
+        "world_internal_test.go",
+    ],
+    embed = [":afaktworkloadproxy"],
+    deps = [
+        "//internal/guestclient",
+        "//internal/httpapi/guest",
+        "//internal/modules/workloads",
+        "//internal/modules/workloads/internal/adapters/connections",
+        "//internal/modules/workloads/internal/handover",
+    ],
+)

@@ -1,0 +1,67 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_binary", "go_library", "go_test")
+load("//cmd/afakt-guest-init:linked.bzl", "linked_test")
+
+repo_files()
+
+go_library(
+    name = "afakt-workload-proxy_lib",
+    srcs = [
+        "main.go",
+        "modules.go",
+        "run.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/cmd/afakt-workload-proxy",
+    visibility = ["//:__pkg__"],
+    deps = [
+        "//internal/modules/workloads/afaktworkloadproxy",
+        "//internal/platform/cli",
+    ],
+)
+
+go_binary(
+    name = "afakt-workload-proxy",
+    embed = [":afakt-workload-proxy_lib"],
+    pure = "on",
+    # Lint the program as built, without cgo.
+    tags = ["go-lint"],
+    visibility = ["//visibility:public"],
+    x_defs = {"main.version": "{BUILD_EMBED_LABEL}"},
+)
+
+go_test(
+    name = "afakt-workload-proxy_test",
+    srcs = ["main_test.go"],
+    embed = [":afakt-workload-proxy_lib"],
+    deps = ["//internal/platform/cli"],
+)
+
+# The proxy reads what a guest sends, and it has the guest's token, so it links only what this list names (M28).
+linked_test(
+    name = "linked_test",
+    allowed_packages = [
+        "github.com/apapsch/go-jsonmerge/v2",
+        "github.com/google/uuid",
+        "github.com/spf13/cobra",
+        "github.com/spf13/pflag",
+        "go.tbhb.dev/afakt/internal/guestclient",
+        "go.tbhb.dev/afakt/internal/modules/workloads",
+        "go.tbhb.dev/afakt/internal/modules/workloads/afaktworkloadproxy",
+        "go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/connections",
+        "go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/githubapi",
+        "go.tbhb.dev/afakt/internal/modules/workloads/internal/domain",
+        "go.tbhb.dev/afakt/internal/modules/workloads/internal/handover",
+        "go.tbhb.dev/afakt/internal/platform/bytesize",
+        "go.tbhb.dev/afakt/internal/platform/cli",
+        "go.tbhb.dev/afakt/internal/platform/egress",
+        "go.tbhb.dev/afakt/internal/platform/errs",
+        "go.tbhb.dev/afakt/internal/platform/osdrivers/sockets",
+        "golang.org/x/sys/unix",
+        "golang.org/x/term",
+    ],
+    allowed_prefixes = ["github.com/oapi-codegen/runtime"],
+    binary = ":afakt-workload-proxy",
+)

@@ -342,6 +342,15 @@ components:
   guestclient: {in: internal/guestclient}
   httpapi_guest: {in: internal/httpapi/guest}
   platform_safego: {in: internal/platform/safego}
+  # RFC 0018: afakt-workload-proxy.
+  cmd_workload_proxy: {in: cmd/afakt-workload-proxy}
+  workloads_afaktworkloadproxy: {in: internal/modules/workloads/afaktworkloadproxy}
+  workloads_connections: {in: internal/modules/workloads/internal/adapters/connections}
+  workloads_githubapi: {in: internal/modules/workloads/internal/adapters/githubapi}
+  workloads_handover: {in: internal/modules/workloads/internal/handover}
+  platform_cli: {in: internal/platform/cli}
+  platform_errs: {in: internal/platform/errs}
+  platform_sockets: {in: internal/platform/osdrivers/sockets}
 
 
 vendors:
@@ -401,8 +410,20 @@ vendors:
   oapi_runtime: {in: github.com/oapi-codegen/runtime}
 
 deps:
+  # RFC 0018: afakt-workload-proxy.
+  cmd_workload_proxy: {mayDependOn: [workloads_afaktworkloadproxy, platform_cli]}
+  workloads_afaktworkloadproxy:
+    mayDependOn: [workloads_connections, workloads_githubapi, workloads_handover, guestclient, httpapi_guest,
+                  workloads_root, platform_egress, platform_sockets]  # Only its test uses httpapi_guest.
+  workloads_connections: {mayDependOn: [workloads_connections, workloads_domain], canUse: [rapid]}
+  workloads_githubapi: {mayDependOn: [workloads_connections, workloads_handover, platform_egress], canUse: [rapid]}
+  workloads_handover: {mayDependOn: [workloads_handover]}
+  platform_cli: {mayDependOn: [platform_cli, platform_errs], canUse: [cobra, term, pty]}
+  platform_errs: {mayDependOn: [platform_errs]}
+  platform_sockets: {mayDependOn: [platform_sockets], canUse: [xsys]}
+
   # RFC 0018: the guest's HTTP API.
-  # Only the workload proxy may import guestclient. Its test drives the guest's handlers.
+  # Only the workload proxy holds the guest's connection, with guestclient. Its test drives the guest's handlers.
   guestclient: {mayDependOn: [guestclient, httpapi_guest, workloads_root], canUse: [oapi_runtime, rapid]}
   # Only its test uses rapid.
   httpapi_guest: {mayDependOn: [httpapi_guest, workloads_root, platform_safego], canUse: [rapid]}
