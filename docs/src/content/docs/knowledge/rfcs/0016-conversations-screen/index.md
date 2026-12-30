@@ -58,12 +58,14 @@ Each part has one job:
 
 Tabs are for large views, and the mockup has one of them. It shows [the work of the conversation](mockups.mdx#work), and answers three questions without a click: what's held up, who has to act, and how much time is left.
 
-- **It says first whether anything is wrong.** One sentence counts the items that need the person and those past their limit. When there are none, it says so.
-- **The stages come next, with their counts.** They're the [states of a work item](../../engineering/architecture/work-management/workflows/work-item/index.md#states), and a click shows only the items in one of them. The mockup leaves out the two states for checks, and an item with a question stays in its stage.
-- **Each open item has a row with its [leading wait](../../engineering/architecture/work-management/waiting.md).** A bar shows the wait so far as a share of its limit, because limits differ. The limit is the same line in every row. The times stand beside it.
-- **What waits for another item is right below it,** without a bar. That shows what an answer sets free.
+- **The goal is at the top,** with the number of its criteria that hold.
+- **Then it says whether anything is wrong.** One sentence counts the items that need the person and those past their limit. When there are none, it says so.
+- **The stages come next, with their counts.** They're the [states of a work item](../../engineering/architecture/work-management/workflows/work-item/index.md#states), and a click shows only the items in one of them. An item in `checking` counts under Writing, and one in `checking-plan` under Planning. An item with a question stays in its stage.
+- **Each open item has a row with its [leading wait](../../engineering/architecture/work-management/waiting.md).** A bar shows the wait so far as a share of its limit, because limits differ. The limit is the same line in every row. A bar ends at the edge, so the time beside it gives the real amount.
+- **What waits for another item is right below it,** without a bar. That shows what the item holds up.
 - **Rows that need the person come first,** and then those that have used the most of their limit.
 - **An item that waits for nothing still gets a row.** Nobody notices such a stall otherwise, because no question or check is open.
+- **A person sees only the items that they may read,** also among those that wait for another one. Titles are plain text, because a stranger can write one.
 
 The form follows the practice for control rooms. Related bars share one scale and one line for the limit, so a bar that crosses it stands out before anybody reads a number. [Normal work is gray](../../design/foundations/principles.mdx), and what needs attention has a mark and words and not only a color. Counts before rows is the [rule for a screen of this level](../../design/foundations/display-levels.mdx). The age of open work shows a problem while somebody can still act. No row shows a usual time worked out from the past, because the [rules for targets](../../design/data/visualization/ranges-and-targets.mdx) forbid it.
 

@@ -19,7 +19,7 @@ type Linked = { id: string; kind: string; title: string; mark: Mark; state: stri
 const LINKED: Linked[] = [
   { id: 'question', kind: 'Questions', title: 'May main skip tests too?', mark: 'Decision', state: 'Needs you', text: 'A pull can skip the tests that its change can’t break. On main, a skipped test could hide a fault until the next release.', facts: [['About', 'Skip tests that a change can’t break'], ['Asked by', 'Faster test results'], ['Waits since', '3 h']] },
   { id: 'request', kind: 'Requests', title: 'Read access to the build statistics', mark: 'Ended', state: 'Fulfilled', text: 'The audit needs the times of the last 500 test runs.', facts: [['Asked by', 'Audit of slow tests'], ['Answered by', 'You']] },
-  { id: 'goal', kind: 'Work items', title: 'Test results within ten minutes', mark: 'Routine', state: 'Active', text: 'Done when half of all test runs end within ten minutes.', facts: [['Type', 'Goal'], ['Children', '2 of 12 done']] },
+  { id: 'goal', kind: 'Work items', title: 'Test results within ten minutes', mark: 'Routine', state: 'Active', text: 'Done when half of all test runs end within ten minutes.', facts: [['Type', 'Goal'], ['Criteria', '0 of 2 hold'], ['Children', '2 of 12 done']] },
   { id: 'reuse', kind: 'Work items', title: 'Reuse more test results', mark: 'Ended', state: 'Done', text: 'Test runs use results of earlier runs when nothing below them changed.', facts: [['Goal', 'Test results within ten minutes'], ['Pull', '#412, merged']] },
   { id: 'skip', kind: 'Work items', title: 'Skip tests that a change can’t break', mark: 'Decision', state: 'Waits for you', text: 'The plan goes on after your answer.', facts: [['Goal', 'Test results within ten minutes'], ['Waits for', 'May main skip tests too?']] },
   { id: 'build', kind: 'Builds', title: 'Delete needless tests', mark: 'Routine', state: 'Working', text: 'The agent is comparing 38 tests with the ones that cover the same code.', facts: [['Work item', 'Delete needless tests'], ['Runs since', '12 min'], ['Attempt', '1']] },
@@ -42,7 +42,7 @@ const ITEMS: Item[] = [
   { id: 'cache', title: 'Cache the compiled test tools', stage: 'Delivering', waits: 'A check of pull #418', min: 48, limit: 60 },
   { id: 'share', title: 'Share that cache between computers', stage: 'Ready', waits: '', min: 0, limit: 0, after: 'cache' },
   { id: 'split', title: 'Split the slow database tests', stage: 'Delivering', waits: 'A review of pull #421', min: 22, limit: 60 },
-  { id: 'build', title: 'Delete needless tests', stage: 'Delivering', waits: 'The agent that builds it', min: 12, limit: 120 },
+  { id: 'needless', title: 'Delete needless tests', stage: 'Delivering', waits: 'The agent that builds it', min: 12, limit: 120 },
   { id: 'random', title: 'Find tests that fail at random', stage: 'Delivering', waits: 'A free computer', min: 9, limit: 60 },
   { id: 'browser', title: 'Give the browser tests a job of their own', stage: 'Verifying', waits: 'The agent that verifies it', min: 4, limit: 60 },
 ]
@@ -210,8 +210,8 @@ function Work({ calm, open }: { calm: boolean; open: (id: string) => void }) {
   const next = Math.min(...items.filter((i) => i.limit && !over(i) && !i.you).map((i) => i.limit - i.min))
   return (
     <div className="work">
-      <div className="bar"><span className="quiet">Goal</span><button type="button" className="name" onClick={() => open('goal')}>Test results within ten minutes</button><span className="grow" /><span className="quiet">As of 14:05</span></div>
-      <h2>{you || late ? [you && `${you} item needs you`, late && `${late} is past its limit`].filter(Boolean).join(', and ') : 'Nothing needs you, and every wait is within its limit'}</h2>
+      <div className="bar"><span className="quiet">Goal</span><button type="button" className="name" onClick={() => open('goal')}>Test results within ten minutes</button><span className="quiet">0 of 2 criteria hold</span><span className="grow" /><span className="quiet">As of 14:05</span></div>
+      <h2>{you || late ? [you && `${you} item needs you`, late && `${late}${you ? '' : ' item'} is past its limit`].filter(Boolean).join(', and ') : 'Nothing needs you, and every wait is within its limit'}</h2>
       <p className="quiet">The next limit is in {next} min.</p>
       <div className="stages" role="group" aria-label="Show only one stage">
         {STAGES.map((name) => {
