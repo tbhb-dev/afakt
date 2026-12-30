@@ -2,8 +2,6 @@
 # Copyright Tony Burns
 
 # Modules' stores, and a server on PostgreSQL, will call them: RFC 0018.
-internal/platform/database/database.go DB.For
-internal/platform/database/deployment.go DB.DeploymentID
 internal/platform/database/postgres/lock.go Direct.Open
 internal/platform/database/postgres/store.go Connect
 internal/platform/database/postgres/store.go Open
@@ -27,32 +25,10 @@ internal/platform/database/postgres/store.go await
 internal/platform/database/postgres/store.go looks
 
 # Each module's store will run its statements through its handle: RFC 0018.
-internal/platform/database/dialect.go Handle.ForUpdate
-internal/platform/database/dialect.go Handle.ID
-internal/platform/database/dialect.go Handle.Now
-internal/platform/database/dialect.go Handle.OptionalID
-internal/platform/database/dialect.go Handle.PublicID
-internal/platform/database/dialect.go Handle.TimeValue
-internal/platform/database/dialect.go Handle.UniqueViolation
-internal/platform/database/dialect.go Optional
-internal/platform/database/dialect.go Time.Scan
-internal/platform/database/dialect.go WriteOne
-internal/platform/database/transaction.go Handle.InTx
-internal/platform/database/transaction.go Handle.Querier
-internal/platform/database/transaction.go Handle.current
-internal/platform/database/transaction.go Statements.ExecContext
-internal/platform/database/transaction.go Statements.QueryContext
-internal/platform/database/transaction.go Statements.QueryRowContext
-internal/platform/database/transaction.go transaction.commit
-internal/platform/database/transaction.go transaction.fail
-internal/platform/database/transaction.go transaction.failure
-internal/platform/database/transaction.go transaction.join
 
 # internal/platform/events writes the outbox through it, for modules to come: RFC 0018.
-internal/platform/database/transaction.go Handle.Tx
 
 # The audit module's store will commit a record with its change: RFC 0018.
-internal/platform/database/transaction.go ForAudit
 
 # Each module's store will record its changes through these: RFC 0018.
 internal/platform/events/record.go RecordChange
@@ -77,7 +53,6 @@ internal/platform/temporalworker/worker.go run
 internal/platform/bytesize/bytesize.go ParseBytes
 internal/platform/bytesize/bytesize.go FormatBytes
 internal/platform/cli/exit.go ChildExit
-internal/platform/cli/read.go Age
 internal/platform/dropwriter/writer.go newWriter
 internal/platform/dropwriter/writer.go lines.Write
 internal/platform/egress/address.go CheckAddress
@@ -143,9 +118,6 @@ internal/platform/retry/telemetry.go Telemetry.start
 internal/platform/safego/safego.go Run
 internal/platform/safego/safego.go Go
 internal/platform/typeid/id.go New
-internal/platform/typeid/id.go Parse
-internal/platform/typeid/id.go UUID
-internal/platform/typeid/id.go FromUUID
 
 # RFC 0018 platform, driver, and workloads root code waits for the module switch
 # to call it: tbhb-dev/afakt#3008.

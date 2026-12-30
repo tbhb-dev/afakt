@@ -14,6 +14,9 @@ import (
 	"go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/worker"
 
+	workloadapi "go.tbhb.dev/afakt/internal/httpapi/workloads"
+	"go.tbhb.dev/afakt/internal/modules/projects"
+	workloadsserver "go.tbhb.dev/afakt/internal/modules/workloads/afaktserver"
 	"go.tbhb.dev/afakt/internal/platform/database"
 	"go.tbhb.dev/afakt/internal/platform/events/nats"
 	"go.tbhb.dev/afakt/internal/platform/health"
@@ -60,12 +63,23 @@ type moduleSet struct {
 }
 
 func defaultModules() moduleSet {
-	return moduleSet{migrations: nil, register: registerModules}
+	return moduleSet{migrations: []fs.FS{workloadsserver.Migrations()}, register: registerModules}
 }
 
 // registerModules builds and registers every module of afakt-server-next. A module adds its
-// migrations to [defaultModules], and its wiring here. None is compiled in yet.
-func registerModules(moduleDeps) (moduleHooks, error) {
+// migrations to [defaultModules], and its wiring here.
+func registerModules(deps moduleDeps) (moduleHooks, error) {
+	workloads := workloadsserver.New(deps.db, projects.DefaultID)
+
+	handler, err := workloadapi.New(
+		workloadapi.Deps{Workloads: workloads, Log: deps.log.With("api", "workloads")},
+	)
+	if err != nil {
+		return moduleHooks{}, fmt.Errorf("build workload routes: %w", err)
+	}
+
+	handler.RegisterHTTP(deps.apiMux)
+
 	return moduleHooks{starts: nil, runners: nil, linkStreams: nil}, nil
 }
 

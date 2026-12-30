@@ -8,6 +8,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/cli/afakt/workload/create"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/cli/afakt/workload/list"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/cli/afakt/workload/logs"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/cli/afakt/workload/stop"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/cli/afakt/workload/view"
@@ -34,6 +35,9 @@ func NewCmdWorkload(opts Options) *cobra.Command {
 		create.NewCmdCreate(create.Options{
 			Client: opts.Client, Process: opts.Process, Output: opts.Output,
 		}, create.Run),
+		list.NewCmdList(list.Options{
+			Client: opts.Client, Process: opts.Process, Output: opts.Output,
+		}, list.Run),
 		view.NewCmdView(view.Options{
 			Client: opts.Client, Process: opts.Process, Output: opts.Output,
 		}, view.Run),

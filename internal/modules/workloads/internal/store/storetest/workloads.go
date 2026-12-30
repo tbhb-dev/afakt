@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"errors"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -66,6 +67,7 @@ func Workloads(t *testing.T, store *Server, database *sql.DB, postgres bool) {
 	must(t, insert("2", other, "build"))
 	must(t, insert("3", defaultProject, ""))
 	must(t, insert("4", defaultProject, ""))
+	checkWorkloadList(t, store)
 	checkStarts(t, store, database, key, other)
 
 	for _, number := range []string{"2", "9"} {
@@ -92,6 +94,43 @@ func Workloads(t *testing.T, store *Server, database *sql.DB, postgres bool) {
 
 	execute(t, database, lose)
 	must(t, insert("6", defaultProject, "build"))
+}
+
+// A cursor continues in ID order without counting or exposing another project's rows.
+func checkWorkloadList(t *testing.T, store *Server) {
+	t.Helper()
+
+	const pageSize = 2
+
+	for _, page := range []struct {
+		after string
+		ids   []string
+	}{
+		{after: "", ids: []string{workloadPrefix + "4", workloadPrefix + "3"}},
+		{after: workloadPrefix + "3", ids: []string{workloadPrefix + "1"}},
+		{after: workloadPrefix + "1", ids: nil},
+	} {
+		records, total, err := store.ListWorkloadRecords(
+			t.Context(),
+			defaultProject,
+			page.after,
+			pageSize,
+		)
+		must(t, err)
+
+		ids := make([]string, 0, len(records))
+		for _, record := range records {
+			if record.CreatedAt.IsZero() {
+				t.Errorf("missing creation time for %s", record.ID)
+			}
+
+			ids = append(ids, record.ID)
+		}
+
+		if total != 3 || !slices.Equal(ids, page.ids) {
+			t.Errorf("workloads after %q = %v, total %d", page.after, ids, total)
+		}
+	}
 }
 
 // One call takes many IDs, and leaves out those that the project doesn't have.
