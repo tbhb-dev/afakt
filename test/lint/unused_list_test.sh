@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-# Usage: unused_list_test.sh JOIN_SCRIPT REPORT_TEMPLATE UNUSED_LIST
+# Usage: unused_list_test.sh JOIN_SCRIPT REPORT_TEMPLATE UNUSED_LIST SOURCE_FILE...
 # Checks that joining unused.txt and unused/*.txt feeds report_test.sh.tpl
 # cleanly: an entry in an area file counts, a stale one fails, a missing reason
 # in an area file fails even if the prior file ends with a comment and no
@@ -12,6 +12,7 @@ set -euo pipefail
 join_script=$1
 report_tpl=$2
 real_list=$3
+shift 3
 
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/unused-list-test.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
@@ -85,11 +86,21 @@ printf 'internal/old/a.go:10:1: unreachable func: OldFunc\n' >"$tmp/report_old.t
 expect_fail "duplicate" "internal/old/a.go OldFunc: listed twice" \
   "$tmp/known_dup.txt" "$tmp/report_old.txt"
 
-# 6. The real combined list includes entries from both unused.txt and unused/*.txt.
-grep -Fq "internal/domain/secret/agysignin.go AgySignIn.Format" "$real_list"
-grep -Fq "internal/modules/faults/faults.go NewFailureMode" "$real_list"
-grep -Fq "internal/platform/errs/errs.go CodeError.Error" "$real_list"
-grep -Fq "internal/platform/events/nats/bus.go Connect" "$real_list"
-grep -Fq "internal/modules/web/config.go Config.Validate" "$real_list"
+# 6. The real combined list includes the first entry of unused.txt and each unused/*.txt file.
+(($# > 0)) || {
+  echo "FAIL (real_list): expected source files" >&2
+  exit 1
+}
+for source_file; do
+  first_entry=$(grep -m1 -E '^[^[:space:]#]' "$source_file" || true)
+  if [[ -z $first_entry ]]; then
+    echo "FAIL (real_list): $source_file has no entries" >&2
+    exit 1
+  fi
+  if ! grep -Fqx "$first_entry" "$real_list"; then
+    echo "FAIL (real_list): missing '$first_entry' from $source_file" >&2
+    exit 1
+  fi
+done
 
 echo "ok: unused_list_test passed"
