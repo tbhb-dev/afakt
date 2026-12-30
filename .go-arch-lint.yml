@@ -14,6 +14,8 @@ exclude:
   - internal/modules
   - internal/platform
   - cmd/af-next
+  - cmd/afakt-server-next
+  - internal/httpapi/system
 
 components:
   cmd_af: {in: cmd/af}
