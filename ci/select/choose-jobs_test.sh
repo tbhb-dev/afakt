@@ -217,7 +217,13 @@ change internal/adapter/outbound/watchdogrecord/watchdogrecord.go mac
 change internal/bootstrap/watchdog/watchdog.go mac
 change internal/cmd/afakt-watchdog/afakt-watchdog/writer.go mac
 change test/e2e/afakt-watchdog/testdata/check.txt mac
+change internal/modules/watchdog/internal/adapters/serverprocess/serverprocess.go mac
+change internal/modules/watchdog/internal/adapters/watchdogrecord/watchdogrecord.go mac
+change internal/modules/watchdog/internal/cli/afaktwatchdog/afaktwatchdog.go mac
+change internal/modules/watchdog/afaktwatchdog/writer.go mac
+change test/e2e/afakt-watchdog-next/testdata/check.txt mac
 change internal/app/watchdog/watchdog.go
+change internal/modules/watchdog/internal/app/watchdog.go
 change internal/driver/linux/programs/programs_linux.go
 change internal/driver/windows/programs/programs_windows.go
 # Below an osdrivers folder, a file's name says if macOS builds it, also in a package

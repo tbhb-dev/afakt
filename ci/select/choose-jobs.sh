@@ -176,6 +176,10 @@ needs() {
         'internal/adapter/outbound/vendortool/*' 'internal/bootstrap/watchdog/*' \
         'internal/adapter/outbound/llmlink/*' 'internal/adapter/outbound/vmprovider/local/*' \
         'internal/cmd/afakt-watchdog/*' 'test/e2e/afakt-watchdog/*' 'internal/domain/network/*' \
+        'internal/modules/watchdog/internal/adapters/serverprocess/*' \
+        'internal/modules/watchdog/internal/adapters/watchdogrecord/*' \
+        'internal/modules/watchdog/internal/cli/afaktwatchdog/*' \
+        'internal/modules/watchdog/afaktwatchdog/*' 'test/e2e/afakt-watchdog-next/*' \
         'internal/app/workload/*' 'internal/adapter/inbound/temporalworker/*' \
         'internal/bootstrap/localworkload/*' ||
       mac_rules || mac_driver || osdrivers_on_mac || mac_code || mac_signing
