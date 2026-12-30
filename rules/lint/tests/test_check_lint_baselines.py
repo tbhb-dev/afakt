@@ -818,3 +818,194 @@ def test_the_last_rule_may_go_with_or_without_the_blank_line_after_it(
     write(repo, ".golangci.yml", head + rule_a + blank + tail)
     write(repo, "main.go", "package main\n")
     assert check(repo, base, commit(repo)) == []
+
+
+# A comment on a line of its own, and one behind code. Both are about a line of Go.
+ABOVE = f"//nolint:gosec // {GOOD_REASON}"
+BEHIND = "//nolint:errcheck // caller already checks this error for us"
+STATE = 'import "example.com/app/internal/domain/secrets"\n'
+OLD_GO = (
+    f"package old\n{STATE}\n{ABOVE}\nvar a secrets.State\n\nfunc f() {{\n"
+    f"\tdefer r.Close() {BEHIND}\n}}\n"
+)
+OLD_PATH = "internal/domain/a.go"
+NEW_PATH = "internal/platform/a.go"
+
+
+def change(repo: Path, files: dict[str, str | None]) -> list[str]:
+    """Commit `files` on top of the last commit, and check that commit."""
+    base = git_output(repo, "rev-parse", "HEAD").decode().strip()
+    for name, content in files.items():
+        if content is None:
+            (repo / name).unlink()
+        else:
+            write(repo, name, content)
+    return check(repo, base, commit(repo))
+
+
+@pytest.fixture
+def old(repo: Path) -> Path:
+    write(repo, OLD_PATH, OLD_GO)
+    commit(repo)
+    return repo
+
+
+@pytest.mark.parametrize(
+    "folder",
+    [
+        "internal/modules/secrets",
+        "internal/platform",
+        "internal/httpapi",
+        "internal/guestclient",
+        "sdk/go",
+    ],
+)
+def test_copy_passes(old: Path, folder: str) -> None:
+    assert change(old, {f"{folder}/a.go": OLD_GO}) == []
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        # The package of the name went away, came, or got another name.
+        OLD_GO.replace("secrets.State", "State"),
+        OLD_GO.replace("domain/secrets", "domain/keys").replace("secrets.", "keys."),
+        OLD_GO.replace(STATE, 'import s "example.com/app/secrets"\n').replace(
+            "secrets.State", "s.State"
+        ),
+        # Spaces, blank lines, and other comments don't count.
+        OLD_GO.replace("var a ", "// State of the run.\n\nvar  a\t").replace(
+            "\tdefer r.Close() ", "  defer r.Close()   "
+        ),
+    ],
+)
+def test_copy_with_the_same_line_passes(old: Path, content: str) -> None:
+    assert change(old, {NEW_PATH: content}) == []
+
+
+@pytest.mark.parametrize(
+    ("path", "content"),
+    [
+        ("internal/app/b.go", OLD_GO),
+        ("cmd/afakt-next/b.go", OLD_GO),
+        ("internal/platformx/b.go", OLD_GO),
+        (NEW_PATH, OLD_GO.replace(GOOD_REASON, "another reason that is just as good")),
+        (NEW_PATH, OLD_GO.replace("nolint:gosec", "nolint:mnd")),
+        (NEW_PATH, OLD_GO.replace("var a ", "var b ")),
+        (NEW_PATH, OLD_GO.replace("r.Close", "w.Close")),
+        (NEW_PATH, OLD_GO.replace("secrets.State", "other.State")),
+    ],
+)
+def test_other_comment_is_not_a_copy(old: Path, path: str, content: str) -> None:
+    errors = change(old, {path: content})
+    assert errors[0].startswith("suppressions grew from 2 to ")
+    assert f"new: {path}:" in errors[1]
+
+
+def test_second_copy_fails(old: Path) -> None:
+    errors = change(old, {NEW_PATH: OLD_GO, "sdk/a.go": OLD_GO})
+    assert errors[:2] == [
+        "suppressions grew from 2 to 4 (one in, one out)",
+        (
+            "new: sdk/a.go:4 nolint (duplicate reason); "
+            "sdk/a.go:8 nolint (duplicate reason)"
+        ),
+    ]
+
+
+def test_second_copy_of_a_merged_copy_fails(old: Path) -> None:
+    assert change(old, {NEW_PATH: OLD_GO}) == []
+    errors = change(old, {"internal/modules/b/a.go": OLD_GO})
+    assert errors[0] == "suppressions grew from 2 to 4 (one in, one out)"
+    assert "internal/modules/b/a.go:4" in errors[1]
+
+
+def test_each_old_comment_covers_one_copy(repo: Path) -> None:
+    write(repo, OLD_PATH, OLD_GO)
+    write(repo, "internal/domain/b.go", OLD_GO)
+    commit(repo)
+    assert change(repo, {NEW_PATH: OLD_GO, "sdk/a.go": OLD_GO}) == []
+    errors = change(repo, {"sdk/b.go": OLD_GO})
+    assert errors[0] == "suppressions grew from 4 to 6 (one in, one out)"
+
+
+def test_new_comment_in_the_new_tree_needs_one_out(old: Path) -> None:
+    own = "//nolint:mnd // the protocol fixes this number of bytes\nvar n = 4\n"
+    errors = change(old, {NEW_PATH: f"{OLD_GO}{own}"})
+    assert errors[:2] == [
+        "suppressions grew from 2 to 3 (one in, one out)",
+        f"new: {NEW_PATH}:10 nolint",
+    ]
+    only_first = OLD_GO.replace(f" {BEHIND}", "")
+    assert change(old, {NEW_PATH: f"{only_first}{own}", OLD_PATH: only_first}) == []
+
+
+def test_removed_copy_makes_no_room(old: Path) -> None:
+    other = "x = 1  # noqa: S603  # fixed command takes no user input\n"
+    assert change(old, {NEW_PATH: OLD_GO}) == []
+    errors = change(old, {NEW_PATH: None, "a.py": other})
+    assert errors[0] == "suppressions grew from 2 to 3 (one in, one out)"
+
+
+def test_changed_line_beside_a_merged_copy_passes(old: Path) -> None:
+    assert change(old, {NEW_PATH: OLD_GO}) == []
+    assert change(old, {NEW_PATH: OLD_GO.replace("var a ", "var b ")}) == []
+    assert change(old, {NEW_PATH: OLD_GO}) == []
+    assert change(old, {OLD_PATH: OLD_GO.replace("var a ", "var b ")}) == []
+
+
+def test_copy_beside_a_changed_line_of_another_passes(repo: Path) -> None:
+    other = OLD_GO.replace("var a ", "var b ")
+    write(repo, OLD_PATH, OLD_GO)
+    write(repo, "internal/domain/b.go", other)
+    commit(repo)
+    assert change(repo, {NEW_PATH: OLD_GO}) == []
+    changed = OLD_GO.replace("var a ", "var c ")
+    assert change(repo, {NEW_PATH: changed, "sdk/b.go": other}) == []
+
+
+def test_copy_passes_when_the_old_line_changes_too(old: Path) -> None:
+    changed = OLD_GO.replace("var a ", "var b ")
+    assert change(old, {NEW_PATH: OLD_GO, OLD_PATH: changed}) == []
+
+
+@pytest.mark.parametrize("merged", [True, False])
+def test_deleting_the_original_passes(old: Path, *, merged: bool) -> None:
+    if merged:
+        assert change(old, {NEW_PATH: OLD_GO}) == []
+        assert change(old, {OLD_PATH: None}) == []
+    else:
+        assert change(old, {NEW_PATH: OLD_GO, OLD_PATH: None}) == []
+    # The number is now what the new tree has, so one more needs one out.
+    own = "x = 1  # noqa: S603  # fixed command takes no user input\n"
+    errors = change(old, {"a.py": own})
+    assert errors[0] == "suppressions grew from 2 to 3 (one in, one out)"
+
+
+def test_moving_one_of_two_alike_makes_no_room(repo: Path) -> None:
+    write(repo, OLD_PATH, OLD_GO)
+    write(repo, "internal/domain/b.go", OLD_GO.replace("var a ", "var b "))
+    commit(repo)
+    own = "x = 1  # noqa: S603  # fixed command takes no user input\n"
+    errors = change(repo, {NEW_PATH: OLD_GO, OLD_PATH: None, "a.py": own})
+    assert errors[0] == "suppressions grew from 4 to 5 (one in, one out)"
+
+
+@pytest.mark.parametrize(
+    ("name", "content"),
+    [
+        ("a.py", f"# ruff: ignore[S404]  # {GOOD_REASON}\n\n# Text.\nimport os\n"),
+        ("a.py", f"x = 1  # noqa: S603  # {GOOD_REASON}\n"),
+        ("BUILD.bazel", f"# buildifier: disable=print  # {GOOD_REASON}\nprint(1)\n"),
+        ("a.md", f"<!-- vale Google.Quotes = NO -- {GOOD_REASON} -->\nSome text.\n"),
+        ("a.ts", f"/* eslint-disable no-console -- {GOOD_REASON} */\nlog();\n"),
+    ],
+)
+def test_copy_in_another_language(repo: Path, name: str, content: str) -> None:
+    write(repo, f"rules/{name}", content)
+    commit(repo)
+    assert change(repo, {f"sdk/{name}": content}) == []
+    other = content.replace("import os", "import re").replace("x = 1", "x = 2")
+    other = other.replace("print(1)", "print(2)").replace("Some", "Other")
+    errors = change(repo, {f"sdk/b/{name}": other.replace("log()", "warn()")})
+    assert errors[0].startswith("suppressions grew from 1 to 2")
