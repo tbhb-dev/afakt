@@ -12,6 +12,7 @@ vendored_library(
     importpath = "go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp/internal/otlpconfig",
     visibility = ["//vendor/go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp:__subpackages__"],
     deps = [
+        "//vendor/go.opentelemetry.io/otel",
         "//vendor/go.opentelemetry.io/otel/exporters/otlp/otlptrace",
         "//vendor/go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp/internal/envconfig",
         "//vendor/go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp/internal/retry",
