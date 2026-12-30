@@ -1,0 +1,30 @@
+# The agents module's use cases and cmd/afakt-server-next will call them to validate
+# launches, execution settings, and allowed commands.
+internal/modules/agents/command.go ParseAllowedCommands
+internal/modules/agents/errors.go Error.Error
+internal/modules/agents/errors.go FieldError.Error
+internal/modules/agents/errors.go FieldError.Unwrap
+internal/modules/agents/internal/domain/command.go Allows
+internal/modules/agents/internal/domain/command.go couldBe
+internal/modules/agents/internal/domain/command.go environment
+internal/modules/agents/internal/domain/command.go fixedText
+internal/modules/agents/internal/domain/command.go gitCall
+internal/modules/agents/internal/domain/command.go match
+internal/modules/agents/internal/domain/command.go permitted
+internal/modules/agents/internal/domain/command.go program
+internal/modules/agents/internal/domain/command.go shellAllows
+internal/modules/agents/internal/domain/command.go skipAssignments
+internal/modules/agents/internal/domain/command.go substitute
+internal/modules/agents/internal/domain/command.go xargs
+internal/modules/agents/internal/domain/launch.go CommandImages
+internal/modules/agents/launch.go Launch.CommandList
+internal/modules/agents/launch.go Launch.Limits
+internal/modules/agents/launch.go Launch.UnmarshalJSON
+internal/modules/agents/launch.go Launch.Validate
+internal/modules/agents/launch.go commandList
+internal/modules/agents/launch.go unknownField
+internal/modules/agents/launch_settings.go ValidateExecutionSettings
+internal/modules/agents/launch_settings.go firstInvalid
+internal/modules/agents/launch_settings.go promptLimit
+internal/modules/agents/launch_settings.go providerOf
+internal/modules/agents/launch_settings.go validCommands
