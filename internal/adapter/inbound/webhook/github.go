@@ -172,7 +172,8 @@ func translate(delivery string, body []byte) (event.External, string) {
 	return event.External{
 		ID: "github:" + delivery, System: "github", Source: "https://github.com",
 		Time: time.Time{}, Kind: "pull", Record: string(hook.Number),
-		RepositoryID: string(hook.Repository.ID), Version: hook.PullRequest.Head.SHA, ChangedAt: changedAt,
+		RepositoryID: string(hook.Repository.ID), Version: hook.PullRequest.Head.SHA,
+		ChangedAt: changedAt,
 	}, ""
 }
 
