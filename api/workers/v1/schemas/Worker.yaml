@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: A worker's computer, as the server knows it from its reports.
+type: object
+additionalProperties: false
+required: [id, name, labels, spec, status]
+properties:
+  id: {description: The worker's ID., type: string, maxLength: 33}
+  name: {description: "The worker's name, which no other worker has.", type: string, maxLength: 63}
+  labels: {$ref: ./WorkerLabels.yaml}
+  spec: {$ref: ./WorkerSpec.yaml}
+  status: {$ref: ./WorkerStatus.yaml}
+  workloads:
+    description: What the server has on the worker. Only the view of one worker has it.
+    $ref: ./WorkerWorkloads.yaml

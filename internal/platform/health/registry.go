@@ -31,6 +31,7 @@ type Registry interface {
 type Checklist struct {
 	ready, live map[string]Check
 	twice       []error // One for each name that came again.
+	shared      cache   // What ready said last.
 }
 
 var _ Registry = (*Checklist)(nil)

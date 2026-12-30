@@ -68,6 +68,56 @@ internal/adapter/outbound/store/postgres/store.go await
 internal/adapter/outbound/store/postgres/store.go checkVersion
 internal/guest/dns/server.go Server.Addr
 
+# cmd/afakt-server-next will call them, as the first program of RFC 0018: tbhb-dev/afakt#3008.
+internal/platform/httpserver/body.go limitBody
+internal/platform/httpserver/caller.go CallerFrom
+internal/platform/httpserver/caller.go SocketUser
+internal/platform/httpserver/caller.go withSocketUser
+internal/platform/httpserver/listen.go closeAll
+internal/platform/httpserver/listen.go closeUnused
+internal/platform/httpserver/listen.go explain
+internal/platform/httpserver/listen.go listen
+internal/platform/httpserver/listen.go listenUnanswered
+internal/platform/httpserver/listen.go prepareFolder
+internal/platform/httpserver/requests.go Requests.Begin
+internal/platform/httpserver/requests.go Requests.Drain
+internal/platform/httpserver/requests.go Requests.Running
+internal/platform/httpserver/requests.go Requests.admit
+internal/platform/httpserver/requests.go Requests.change
+internal/platform/httpserver/requests.go gate.enter
+internal/platform/httpserver/requests.go gate.settle
+internal/platform/httpserver/requests.go gate.stop
+internal/platform/httpserver/requests.go newGate
+internal/platform/httpserver/server.go New
+internal/platform/httpserver/server.go Server.Run
+internal/platform/httpserver/server.go Server.Start
+internal/platform/httpserver/server.go Server.checkPatterns
+internal/platform/httpserver/server.go Server.count
+internal/platform/httpserver/server.go Server.httpServer
+internal/platform/httpserver/server.go Server.limit
+internal/platform/httpserver/server.go Server.recovered
+internal/platform/httpserver/server.go Server.refuse
+internal/platform/httpserver/server.go Server.route
+internal/platform/httpserver/server.go Server.serve
+internal/platform/httpserver/server.go Server.stop
+internal/platform/httpserver/server.go Server.unmatched
+internal/platform/httpserver/server.go answer.Flush
+internal/platform/httpserver/server.go answer.Unwrap
+internal/platform/httpserver/server.go answer.Write
+internal/platform/httpserver/server.go answer.WriteHeader
+internal/platform/httpserver/server.go errStopping
+internal/platform/httpserver/server.go hasPattern
+internal/platform/httpserver/server.go muxAnswer.Header
+internal/platform/httpserver/server.go muxAnswer.Write
+internal/platform/httpserver/server.go muxAnswer.WriteHeader
+internal/platform/problemdetails/problemdetails.go Error.Error
+internal/platform/problemdetails/problemdetails.go Error.Unwrap
+internal/platform/problemdetails/problemdetails.go Errors.Request
+internal/platform/problemdetails/problemdetails.go Errors.Response
+internal/platform/problemdetails/problemdetails.go New
+internal/platform/problemdetails/problemdetails.go find
+internal/platform/problemdetails/problemdetails.go write
+
 # RFC 0018's new server will build the web UI from this module's configuration and code:
 # tbhb-dev/afakt#3008.
 internal/modules/web/config.go Config.Validate
@@ -374,6 +424,17 @@ internal/modules/faults/retry.go retry
 internal/modules/faults/telemetry.go NewTelemetry
 internal/modules/faults/telemetry.go Telemetry.start
 internal/platform/errs/errs.go CodeError.Error
+# cmd/afakt-server-next will call them, to serve the group system: tbhb-dev/afakt#3008.
+internal/httpapi/system/handler.go Handler.RegisterHTTP
+internal/httpapi/system/handler.go Handler.RegisterWeb
+internal/httpapi/system/handler.go New
+internal/httpapi/system/system.go Handler.GetHealth
+internal/httpapi/system/system.go Handler.GetStatus
+internal/httpapi/system/system.go Handler.GetVersion
+internal/httpapi/system/system.go unanswered.VisitGetHealthResponse
+internal/platform/health/readiness.go Checklist.Readiness
+internal/platform/health/readiness.go Checklist.askReady
+
 
 # RFC 0018's new programs and modules will call these shared platform packages: tbhb-dev/afakt#3008.
 internal/platform/bytesize/bytesize.go ParseBytes
