@@ -20,31 +20,33 @@ sidebar: {label: Steps, order: 10}
 
 > An agent in a workload calls GitHub's API with a brokered personal access token.
 
-The workload has an `llmProfile` and one entry of the kind `githubPersonalAccessToken`. Its model requests go through the server. When the agent calls `https://api.github.com`, the proxy adds the token. **It never gets to the guest or into a log.**
+The caller creates the workload on the server, and a worker starts it, also when both run on one computer. Its spec has an `llmProfile` and one entry of the kind [`githubPersonalAccessToken`](../0009-credential-brokering/rules.md#githubs-api) with the `secretName` of the stored token. Its model requests go through the server. When the agent calls `https://api.github.com`, the proxy adds the token. **It never gets to the guest or into a log.**
 
 This start is the operator's decision.
 
 **Parts:**
 
 1. **Two processes.** `afakt-workload` runs the virtual machine. It hands the guest's connection to `afakt-workload-proxy`, which reads the guest and connects to sites.
-2. **The value's way.** The server gives it to the supervisor over its Unix socket on the same computer, and the supervisor passes it to the proxy through a private pipe.
+2. **The value's way.** The supervisor sends a request to the server's Unix socket on the same computer. It has the start of the workload and the worker's claim on it, and doesn't list secrets. The entries come from the server's own record. Only a claimed start that nobody has stopped gets an answer. The supervisor passes the value to the proxy through a private pipe.
 3. **One brokered host,** `api.github.com`. The proxy ends the encrypted session there and writes `Authorization: Bearer` with the token. Every other connection goes through unread, apart from the one for the model.
 4. **Model requests,** which the proxy passes on to the server.
+5. **The workload's certificate** in the image's list, and the variables for it, as the page on images [describes](../../engineering/architecture/workloads/container-images.md#certificates). On `main`, only Node.js gets it. Without this part, `curl` and `gh` refuse the proxy's certificate for `api.github.com`.
 
 ### Pass mark
 
-An agent on Linux and one on macOS each get an answer that GitHub gives only with the token.
+An agent on Linux and one on macOS each get an answer that GitHub gives only with the token, once with `curl` and once with `gh`.
 
-One test uses a made-up token against a stand-in for GitHub. It sends one request that works, and then one that fails. After that, it searches for the token and doesn't find it:
+One test uses a made-up token against a stand-in for GitHub. It sends one request that works, and then one that fails. It searches for the token as plain text and in base64, during the requests and after them, and doesn't find it:
 
 | Where | What |
 | --- | --- |
 | In the guest | The environment, the files, and the answers |
-| On the computer | Arguments and environments of the processes, the workload's folder, and the logs of the server, supervisor, and proxy |
+| On the computer | Arguments and environments of the processes while they run. The workload's folder, temporary files, and crash reports. The logs of the server, worker, supervisor, and proxy, also those that stay after a failure |
 | In the databases of the server and of Temporal | Every record, apart from the encrypted secret itself |
 
 ### Rules for the value
 
+- **The request for the values has no place for a secret's name.** It fails for a start without a claim, with an old claim, or after a stop.
 - **A value never goes through Temporal,** as the input or result of a workflow or an activity, because Temporal stores both.
 - **The proxy passes only model requests on to the server.** A request for values from the guest fails.
 - **The names have to agree.** The guest connects to `api.github.com`, and the handshake and `Host` say the same. [Otherwise](../0009-credential-brokering/requests.md#decrypted-connections), the request fails. It doesn't go on without the token.
@@ -53,9 +55,11 @@ One test uses a made-up token against a stand-in for GitHub. It sends one reques
 
 ### Gaps
 
-**The later steps close these gaps.** Without a sandbox, a guest that takes the proxy over has the rights of the user's account. A guest can also flood the host. If somebody takes a token back in afakt, a running workload keeps it.
+**The later steps close these gaps.** Without a sandbox, a guest that takes the proxy over has the rights of the user's account. A guest can also flood the host. If somebody takes a token back in afakt, a running workload keeps it. If the proxy ends, so does [the workload](processes.md#death-of-a-process).
 
-**The request for the values lists the secrets by name,** because the server has no record of a workload that starts with `--local`. Any program of the user's account can use that socket and get a stored GitHub token. A guest can't. In the security model, [the user's own programs aren't attackers](../../engineering/security/assumptions/trusted-computers.md). Once the server has a record of each workload, it answers [from that record](../../../../../requirements/server/brokered-match-own-record.yaml) only.
+**Every container can use everything that the token may do,** and not only the agent's own. That includes writing and deleting, because [no path or method limits it](../0009-credential-brokering/rules.md#githubs-api). That stays so for this kind. Take a token with fewer rights to limit it.
+
+**Another program of the same user can pose as the supervisor.** If it knows the claim of a running start, it gets the values. A guest can't get to that socket. In the security model, [the user's own programs aren't attackers](../../engineering/security/assumptions/trusted-computers.md). With the encrypted links, a request also needs the instance's certificate.
 
 **The supervisor still reads answers from the guest.** It starts the containers through the proxy, which passes its calls and their answers on. While neither process has a sandbox, that doesn't make a takeover worse. Before the proxy gets one, it has to [start the containers itself](processes.md).
 
@@ -71,17 +75,17 @@ Each later step replaces the old way in one change, and removes the old code. **
 | **The sandbox** for Linux and macOS, with the hostile program in CI. The proxy starts and watches the containers, and the supervisor reads nothing from the guest anymore. The supervisor sends the [networks and name servers](processes.md#information-from-the-supervisor), and the list of authorities goes into the program | The first version, and its trial | The hostile program can't open a file or start a program. R1 goes from Critical to High |
 | **Flood limits,** with a hostile guest in CI. That's the frame counter and the [limits for each workload](floods.md#limits-of-a-workload) | The first version | The [flood test](floods.md#test) passes on macOS and Linux |
 | **Refused addresses,** checked in the proxy, with [tricks](tricks.md) 1 to 3 in the test | The first version | No private listener sees a connection |
-| **Values from the server's own record,** without names in the request | The first version, and workloads in the server's database | A request for a secret that the workload's record doesn't name fails |
+| **A second session** after [a broken guest connection](processes.md#a-broken-guest-connection), also with a new proxy | The first version | The connection breaks during a build, once by itself and once with the end of the proxy. Within 30 seconds, the workload goes on |
 | **Renewal and withdrawal** of a value, with the limit of 5 minutes without the server, and an audit record for each value | The first version | A removed entry ends a running request within 1 second |
 | **More kinds:** `http`, reading with Git, and `githubAppInstallationToken`. The clone of a `git` volume follows with the volumes | Renewal, and the trials of a clone and of sites | Tricks 4 to 14 fail for a hostile guest. A private repository clones, and the server's traffic doesn't grow with its size |
-| **The encrypted links.** The server signs the certificates of each instance. The ID in the header goes | The first version | A request without a certificate, or with one of an ended instance, gets nothing. Workers on other hosts can have `credentials` |
+| **The encrypted links.** The server signs the certificates of each instance. The ID in the header goes | The first version, and a record of each instance in the server | A request without a certificate, or with one of an ended instance, gets nothing. Workers on other hosts can have `credentials` |
 | **Name lookups through the proxy.** The guest passes on whole DNS messages, and the proxy sends them to the computer's name servers | The first version | A name that doesn't exist fails at the lookup, and no longer at the connection. Trick 15 fails |
 | **The resolver in the server** | The links and the lookups | For a workload with a server, its own computer doesn't send a DNS query |
 | **Network rules** in the proxy | The links, and a design of their own | A list of allowed destinations refuses everything else, also at a brokered host |
 | **Windows,** with the split, the sandbox, and the same tests | The sandbox, and its trial | As on the other systems |
 
 - **The sandbox comes next** (proposed), because without it a takeover costs the user's whole account, and not only one token.
-- **Protection in code that moves over may stay,** such as today's checks of addresses, but the first version doesn't add any.
+- **Protection in code that moves over stays.** `main`'s check of addresses is an example, and an [approved requirement](../../../../../requirements/supervisor/refused-connection.yaml) has it. More such checks come in later steps.
 - **`gitPush` and `gitSigning`** wait for [snapshots](../0009-credential-brokering/signing.md#in-a-workflow), as before.
 - **An agent that nobody watches** runs only on a system whose hostile test has passed, as before.
 

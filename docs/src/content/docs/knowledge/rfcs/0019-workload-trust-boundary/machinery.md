@@ -95,7 +95,7 @@ x-afakt-verification:
     shows: It can't read the memory of another process, or the arguments that one started with.
 ```
 
-The cases `key` and `network` go. The operator's decision replaces the requirement that they approved, and the new text takes effect with this RFC.
+The cases `key` and `network` go. **The operator approved the old text, so they have to approve this one before a build relies on it.** They already decided that this process connects to sites and holds the credentials, and that contradicts the old text. Until then, the old text stays in the file.
 
 ## Two processes
 

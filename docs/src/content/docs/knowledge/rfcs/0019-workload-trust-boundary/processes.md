@@ -35,7 +35,7 @@ The proxy opens each connection to a site itself. It gets three kinds of socket 
 | --- | --- | --- |
 | The guest's connection | The guest dials, and the supervisor accepts | It belongs to the hypervisor's driver |
 | The proxy's link to the server | The supervisor connects, and the proxy encrypts it | On one computer, the server listens on a Unix socket, which is a file |
-| A stream on the control socket, such as `exec` with `--local` | The `afakt` command, and the supervisor accepts | The supervisor checks the control key first |
+| A stream on the control socket, such as `exec` | The worker, and the supervisor accepts | The supervisor checks the control key first |
 
 The supervisor reads nothing from the first two. After the handover, the bytes go straight to the proxy.
 
@@ -88,7 +88,7 @@ As in [today's design](../../engineering/architecture/workloads/vm-hardening.md#
 
 **The second link has an ordinary reason.** A guest can fill the proxy's link with its own requests. The order to take a credential back then still gets through on the other one.
 
-1. The supervisor makes two keys in memory, one for each link, and sends one request for both certificates. It goes to the worker and on to the server. With `--local`, the supervisor sends it to the server on the same computer, at the socket that only the user's own programs can open.
+1. The supervisor makes two keys in memory, one for each link, and sends one request for both certificates. It goes to the worker and on to the server.
 2. In its records, the server finds the instance and signs both. A name in the request doesn't count.
 3. The proxy gets its key and certificate through the pipe.
 
@@ -98,7 +98,7 @@ As in [today's design](../../engineering/architecture/workloads/vm-hardening.md#
 - **Each link leads to one workload's rights only.** A trick that turns the proxy against the server must not affect another workload.
 - **When a link breaks,** the supervisor dials again, after 100 milliseconds at first and then up to every 5 seconds (proposed). It hands the proxy's new socket over.
 
-A workload with `--local` doesn't need a server or a link, [as before](../../../../../requirements/command-line-tool/workload-commands/local-without-server.yaml), unless it has a model profile or `credentials`.
+**Workloads always have a server.** By the operator's decision, each one starts through a server and a worker, also on one computer, and the flag `--local` goes. The approved requirement [`local-without-server`](../../../../../requirements/command-line-tool/workload-commands/local-without-server.yaml) still says the opposite. It changes together with the design of workloads, and not with this RFC.
 
 ## Name lookups
 
@@ -112,9 +112,8 @@ A workload with `--local` doesn't need a server or a link, [as before](../../../
 | --- | --- |
 | The server is away | The proxy goes on using answers that it has, for up to 5 minutes after they expire. A new name waits for the link for up to 4 seconds, and then gets `SERVFAIL`. The usual C library gives up on a server [after 5 seconds](https://man7.org/linux/man-pages/man5/resolv.conf.5.html), so this answer comes first |
 | The server doesn't have a resolver yet | The proxy sends the query to the computer's name servers itself, and checks the answer with the same code |
-| A workload without a server | The same, and it stays that way |
 
-- **A workload with a server never falls back to the computer's name servers,** once the server has a resolver. Otherwise, one name could have two answers, depending on the time.
+- **A workload never falls back to the computer's name servers,** once the server has a resolver. Otherwise, one name could have two answers, depending on the time.
 - **Names from the computer's `hosts` file and from `.local` don't work.** They almost always lead to private addresses, which afakt refuses anyway.
 
 ## Records and logs
@@ -132,11 +131,24 @@ Logs and the loop's state need only step 1 and a plain write.
 
 | What ends | What happens to the rest |
 | --- | --- |
-| **Proxy** | Its connections end with it, and its copy of each value. A guest [signs in once for each boot](../../engineering/security/controls/one-connection-per-boot.md) and can't come back. The supervisor destroys the virtual machine and reports the instance as `Lost`. During a quarantine, it leaves the machine paused |
+| **Proxy** | Its connections end with it, and its copy of each value. A guest [signs in once for each boot](../../engineering/security/controls/one-connection-per-boot.md) and can't come back. Until the step for [a second session](steps.md#the-steps), the supervisor destroys the virtual machine and reports the instance as `Lost`. After it, the [30 seconds](#a-broken-guest-connection) apply. During a quarantine, it leaves the machine paused |
 | **Supervisor** | The virtual machine ends [with it](../../engineering/architecture/workloads/supervision.md#dead-processes). The proxy's pipe closes, and it exits. Linux also sends it a signal, and on Windows the job object ends it. On macOS, a proxy that hangs can run on, until the worker or the next `afakt` command kills it |
 | **Hypervisor process** | The supervisor gives the proxy 1 second to hand over the last log lines and records. Then it kills the proxy and writes the end |
 | **Server** | The containers run on, and so do connections to sites. Model requests, signatures, and new names fail. Brokered requests [go on for up to 5 minutes](credentials.md#while-the-server-is-away). The supervisor dials both links until they're back |
 | **Worker** | Nothing. The supervisor runs on, and [the next worker takes over](../../engineering/architecture/workloads/supervision.md#adoption) |
+
+### A broken guest connection
+
+**An approved requirement gives the workload [30 seconds](../../../../../requirements/supervisor/connection-comes-back.yaml)** if the connection breaks while the virtual machine still runs, without the time that the computer sleeps. Neither `main` nor the first version fulfills it, because a guest signs in once for each boot. The step for a second session does:
+
+1. The supervisor keeps the virtual machine running, and accepts connections again.
+2. If the proxy ended, a new one starts. Its values come from the server again, because the supervisor didn't keep them.
+3. The guest's next connection goes to the proxy. On it, the guest shows that it's still the same boot.
+4. If no connection comes in time, it destroys the machine and reports the instance as `Lost`.
+
+A connection to a site ends with the old proxy. The program has to open it again.
+
+### Suspended instances
 
 **A suspended instance has no processes.** For its [saved memory](../../engineering/architecture/workloads/kept-files.md#saved-memory), the supervisor writes the keys of the boot into the encrypted file, as in today's design. A value is never in there. After the resume, the new supervisor requests each one again.
 

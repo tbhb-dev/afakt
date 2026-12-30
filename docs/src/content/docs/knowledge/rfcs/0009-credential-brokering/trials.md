@@ -48,7 +48,7 @@ These ran on 2026-12-29, with neither a virtual machine nor the proposed proxy. 
 | --- | --- |
 | The speed of a large clone through the proxy, also when eight run at once | Reading with Git |
 | Whether `git`, `gh`, `go`, `npm`, `pip`, `cargo`, `curl`, and Bazel trust the certificate in a container without more settings, in both base images | The promise that programs work without settings |
-| Git through this proxy over HTTP/1.1. HTTP/2 through it remains untried, because the first version doesn't offer it | The first build |
+| Git through this proxy over HTTP/1.1. HTTP/2 through it remains untried, because the first version doesn't offer it | Reading with Git |
 | Whether a tool that needs a credential also needs HTTP/2 | Leaving HTTP/2 for later |
 | The real GitHub with a fine-grained token as `Bearer` for the API | The first version, which tries it |
 | The real GitHub with a stored token and an installation token as `Basic` with `x-access-token`, and the answer for a renamed private repository | Reading with Git |

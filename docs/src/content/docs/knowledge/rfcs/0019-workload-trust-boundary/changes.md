@@ -81,11 +81,11 @@ The diagrams of these pages change with them.
 
 | Requirement | Says then |
 | --- | --- |
-| [`confined-reader`](../../../../../requirements/supervisor/confined-reader.yaml), approved | [The new text](machinery.md#the-new-requirement) |
+| [`confined-reader`](../../../../../requirements/supervisor/confined-reader.yaml), approved | [The new text](machinery.md#the-new-requirement), once the operator has approved it |
 | [`audit-silent-server`](../../../../../requirements/supervisor/audit-silent-server.yaml) | Goes |
 | [`audit-until-receipt`](../../../../../requirements/supervisor/audit-until-receipt.yaml) | The words `with a signature` go, and the reason becomes a link that breaks |
 | [`secrets-stay-inside`](../../../../../requirements/server/secrets-stay-inside.yaml) | Changed with this RFC. The supervisor of a workload may get the values that its `credentials` name |
-| [`brokered-match-own-record`](../../../../../requirements/server/brokered-match-own-record.yaml) | Changed with this RFC. The server gives out a value only for an entry in its own record of the instance. The [first version](steps.md#gaps) doesn't do that yet |
+| [`brokered-match-own-record`](../../../../../requirements/server/brokered-match-own-record.yaml) | Changed with this RFC. The server gives out a value only for an entry in its own record of the instance |
 | [`brokered-boot-key`](../../../../../requirements/server/brokered-boot-key.yaml) | The certificate replaces the key |
 | [`brokered-secret-outside-host`](../../../../../requirements/server/brokered-secret-outside-host.yaml) | Changed with this RFC. On the host, a value is only in memory. The key of a GitHub App and signing keys stay in the server |
 | [`brokered-grant-record`](../../../../../requirements/server/brokered-grant-record.yaml) | A record each time that the server gives a value out |
@@ -98,7 +98,7 @@ The diagrams of these pages change with them.
 
 | Area | What changes |
 | --- | --- |
-| Faults | [`brokered-answer-has-secret`](../../engineering/faults/brokered-answer-has-secret.md), [`brokered-credential-refused`](../../engineering/faults/brokered-credential-refused.md), [`brokered-secret-taken-away`](../../engineering/faults/brokered-secret-taken-away.md), and [`brokered-transfer-breaks`](../../engineering/faults/brokered-transfer-breaks.md) name the server as the system, and then the supervisor's. A clone no longer goes through the server. In [`github-app-token-unavailable`](../../engineering/faults/github-app-token-unavailable.md), the entry is without a value from the start. [`server-hangs`](../../engineering/faults/server-hangs.md) gets the limit of 5 minutes. A new page covers a proxy that ends by itself |
+| Faults | [`brokered-answer-has-secret`](../../engineering/faults/brokered-answer-has-secret.md), [`brokered-credential-refused`](../../engineering/faults/brokered-credential-refused.md), [`brokered-secret-taken-away`](../../engineering/faults/brokered-secret-taken-away.md), and [`brokered-transfer-breaks`](../../engineering/faults/brokered-transfer-breaks.md) name the server as the system, and then the supervisor's. A clone no longer goes through the server. In [`github-app-token-unavailable`](../../engineering/faults/github-app-token-unavailable.md), the entry is without a value from the start. [`server-hangs`](../../engineering/faults/server-hangs.md) gets the limit of 5 minutes. This RFC adds [`proxy-handover-fails`](../../engineering/faults/proxy-handover-fails.md), [`credential-delivery-breaks`](../../engineering/faults/credential-delivery-breaks.md), and [`workload-proxy-ends`](../../engineering/faults/workload-proxy-ends.md) |
 | Terms | [`afakt-workload-proxy`](../../terms/afakt-workload-proxy.md), [`afakt-workload`](../../terms/afakt-workload.md), [`supervisor-connection`](../../terms/supervisor-connection.md), [`egress-mediator`](../../terms/egress-mediator.md), [`egress-floor`](../../terms/egress-floor.md), [`guest-connection`](../../terms/guest-connection.md), [`model-endpoint`](../../terms/model-endpoint.md), and [`workload-certificate-authority`](../../terms/workload-certificate-authority.md) say which process does it |
 | Manual | [The kinds for GitHub](credentials.md#kinds-for-github), what to revoke after a takeover, and a warning about an address that returns a request's headers |
 
@@ -106,7 +106,8 @@ The diagrams of these pages change with them.
 
 | Part | Fate |
 | --- | --- |
-| A second session after a break, a lifted quarantine, and calls that go on | **Later.** The guest signs in once for each boot. Nothing here is in the way of a second session |
+| A second session after a break, and calls that go on | **Later,** in [a step of its own](steps.md#the-steps). The guest signs in once for each boot until then |
+| A lifted quarantine | **Later,** because it needs the second session |
 | [Streams with whole IP packets](../../engineering/architecture/workloads/network-egress.md#ip-streams), and UDP | **Later,** as before. The proxy has the sockets for them |
 | [Saved answers](../../engineering/architecture/workloads/network-egress.md#saved-answers) of the name servers for up to 5 minutes | **Kept,** in the proxy |
 | `dns.afakt.internal` in the guest, with a certificate from the supervisor | **Kept** |

@@ -72,7 +72,7 @@ A program that refuses to start without a token can have any text in its setting
 
 - **The names have to agree.** The name in the handshake of Transport Layer Security (TLS) and the one in `Host` have to be the name that the guest looked up. Otherwise the handshake fails, or the request gets `400`. It never goes on with a different name.
 - **The proxy checks the site's real certificate,** as usual.
-- **The certificate authority lists the hosts of the entries** in its [name constraint](../../engineering/architecture/workloads/network-credentials.md#certificates-for-the-proxy), beside the internal names. A constraint also permits the subdomains of a name. The supervisor signs only the listed names, and the constraint limits what a stolen key could do to those names and the names below them.
+- **The certificate authority lists the hosts of the entries** in its [name constraint](../../engineering/architecture/workloads/network-credentials.md#certificates-for-the-proxy), beside the internal names. A constraint also permits the subdomains of a name. The supervisor makes the authority, and the proxy signs only the listed names with its key, and the constraint limits what a stolen key could do to those names and the names below them.
 
 **Every program in the workload meets the same proxy** at such a host, also for public requests:
 

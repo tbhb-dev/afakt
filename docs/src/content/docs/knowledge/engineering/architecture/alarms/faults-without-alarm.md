@@ -148,8 +148,11 @@ The parts that these belong to aren't built. Whoever starts the workload or the 
 - [The source branch moves during a build](../../faults/build-source-branch-moved.md)
 - [Somebody else's pull has the branch name of a build](../../faults/build-strangers-pull.md)
 - [A signed commit shows as unverified](../../faults/commit-shows-unverified.md)
+- [A workload's credentials don't arrive](../../faults/credential-delivery-breaks.md)
 - [afakt can't get a token from a GitHub App](../../faults/github-app-token-unavailable.md)
+- [The guest's connection doesn't get to the workload proxy](../../faults/proxy-handover-fails.md)
 - [GitHub doesn't have the new signing key yet](../../faults/signing-key-not-on-account.md)
+- [The workload proxy ends by itself](../../faults/workload-proxy-ends.md)
 
 ## An alarm can't help
 

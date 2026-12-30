@@ -78,5 +78,5 @@ The table holds as long as the site chooses what to do by the path. An `http` en
 
 **The server gives a value only to the supervisor of the instance that has the entry.** The proxy passes on model requests and signatures, and nothing that asks for a value.
 
-- **In the first version,** both run on one computer, and the supervisor uses the server's socket. Only programs of the server's user can open it, and the server believes the workload's ID that it gets. Any such program could then ask for a workload's values. afakt [treats all programs of one user as one party](../../engineering/security/assumptions/trusted-computers.md).
+- **In the first version,** both run on one computer, and the supervisor uses the server's socket. Only programs of the server's user can open it. The request has a start and the worker's claim on it, and the answer comes from the server's own record. Another program of that user could get the same values if it knows a running claim. afakt [treats all programs of one user as one party](../../engineering/security/assumptions/trusted-computers.md).
 - **Later,** [each process has a link with a certificate](../0019-workload-trust-boundary/processes.md#the-links-to-the-server), which says which instance asks. Workers on other hosts wait for that.
