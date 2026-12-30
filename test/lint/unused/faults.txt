@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+# RFC 0018's new server and modules (starting with models) will call faults and errs: tbhb-dev/afakt#3008.
+internal/modules/faults/faults.go FailureMode.String
+internal/modules/faults/faults.go Named
+internal/modules/faults/faults.go NewFailureMode
+internal/modules/faults/faults.go Of
+internal/modules/faults/faults.go Wrap
+internal/modules/faults/faults.go faultError.Unwrap
+internal/modules/faults/report.go LogReporter.Report
