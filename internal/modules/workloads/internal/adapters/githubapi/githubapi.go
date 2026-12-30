@@ -28,6 +28,8 @@ const Host = "api.github.com"
 const (
 	httpsPort = 443
 	idleLimit = 90 * time.Second
+	// handshakeLimit bounds the TLS handshake with the site, as in Go's own default transport.
+	handshakeLimit = 10 * time.Second
 )
 
 // Config is what the handler needs.
@@ -55,7 +57,7 @@ func New(config Config) http.Handler {
 	trust.MinVersion, trust.ServerName, trust.RootCAs = tls.VersionTLS12, Host, config.Roots
 	transport.TLSClientConfig = &trust
 	transport.ForceAttemptHTTP2, transport.DisableCompression = true, true
-	transport.IdleConnTimeout = idleLimit
+	transport.IdleConnTimeout, transport.TLSHandshakeTimeout = idleLimit, handshakeLimit
 
 	proxy := new(httputil.ReverseProxy)
 	proxy.Transport, proxy.FlushInterval = transport, -1

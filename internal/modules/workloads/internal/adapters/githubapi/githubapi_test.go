@@ -242,6 +242,7 @@ func TestTheTokenTakesThePlaceOfAProgramsOwn(t *testing.T) {
 	request.Header.Add("Authorization", "token one")
 	request.Header.Add("Authorization", "token two")
 	request.Header.Set("Proxy-Authorization", "token four")
+	request.Header.Set("Connection", "Authorization") // A header that names itself for this hop only.
 	request.Trailer = http.Header{"Authorization": {"token three"}}
 
 	recorder := httptest.NewRecorder()
