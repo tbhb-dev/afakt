@@ -1,293 +1,501 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package httpapi
+// Package httpserver serves the routes of an HTTP mux on TCP addresses and a Unix socket.
+// Around every request, it refuses callers that it doesn't know, limits the body, and
+// recovers from a panic, so that no handler has to remember a check. Its errors are
+// application/problem+json documents.
+package httpserver
 
 import (
 	"context"
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net"
 	"net/http"
-	"os"
-	"path/filepath"
-	"strconv"
+	"net/url"
+	"runtime/debug"
+	"slices"
+	"strings"
 	"sync"
 	"time"
 
-	app "go.tbhb.dev/afakt/internal/app/agent"
-	"go.tbhb.dev/afakt/internal/app/workload/content"
-	"go.tbhb.dev/afakt/internal/domain/ownership"
-	"go.tbhb.dev/afakt/internal/domain/workload"
-	"go.tbhb.dev/afakt/internal/driver/signals"
-	"go.tbhb.dev/afakt/internal/driver/sockets"
-	"go.tbhb.dev/afakt/internal/support/health"
-	"go.tbhb.dev/afakt/internal/support/privatefolder"
+	"go.tbhb.dev/afakt/internal/platform/problemdetails"
+	"go.tbhb.dev/afakt/internal/platform/safego"
 )
 
 const (
-	socketCheck  = "socket" // The name in /readyz of the check that watches the API's socket.
-	fileInterval = 15 * time.Second
+	// Timeout is how long a client gets for each part of a request, without other options.
+	Timeout = 5 * time.Second
+	// StopLimit is how long the running requests of a server that stops get.
+	StopLimit = 30 * time.Second
+	// cleanup is how long the handlers of cut requests get to return.
+	cleanup = 2 * time.Second
 )
 
-// Files watches the files that a server needs in place. serverfiles.Files implements it.
-type Files interface {
-	// Add takes the file that's at path now as the server's own.
-	Add(check, path string) error
-	// Present says whether each file of these checks is there and still the server's own.
-	// It's false once service ends.
-	Present(service context.Context, checks ...string) bool
-	// Watch looks at every file each interval until service ends.
-	Watch(service context.Context, interval time.Duration)
+var (
+	errStarted   = errors.New("the server has started already")
+	errNowhere   = errors.New("the server has no socket and no address")
+	errNotOpened = errors.New("the server has no listeners: start it, and run it once")
+	errNoRoute   = errors.New("no route has the pattern")
+)
+
+// Options says where a server listens, and what it does around its routes. A route is named
+// by the pattern that the mux has for it, such as "GET /api/v1/system/health". Start fails
+// on a pattern that the mux doesn't have.
+type Options struct {
+	// Socket is the path of the Unix socket, or empty for none.
+	Socket string //exhaustruct:optional
+	// Runtime is the folder for afakt's own sockets, which Start makes private when Socket
+	// is in it.
+	Runtime string //exhaustruct:optional
+	// Addresses are the host:port pairs for TCP.
+	Addresses []string //exhaustruct:optional
+
+	// Caller says who makes a request. Nil means SocketUser.
+	Caller func(*http.Request) (Caller, bool) //exhaustruct:optional
+	// Open has the routes that anybody can call. They don't count in Requests, so that
+	// strangers can't keep the server from ending.
+	Open []string //exhaustruct:optional
+
+	// BodyLimits names the most bytes of a route's body, in place of MaxBody, or NoLimit.
+	BodyLimits map[string]int64 //exhaustruct:optional
+	// Streams has the routes that read and answer without a time limit. One that does both
+	// at once also needs NoLimit, because a limited body arrives whole before its handler.
+	Streams []string //exhaustruct:optional
+	// Uncounted has the routes that don't delay the end after Requests.Drain, such as a long
+	// watch. Once admission is closed, they're refused like the others.
+	Uncounted []string //exhaustruct:optional
+	// Requests counts the running requests. Nil means a count of the server's own.
+	Requests *Requests //exhaustruct:optional
+
+	// HTTP2 has the settings of HTTP/2. Nil means Go's defaults. It takes effect only with TLS.
+	HTTP2 *http.HTTP2Config //exhaustruct:optional
+
+	// Zero means Timeout for the first four, and StopLimit for the last.
+	HeaderTimeout time.Duration //exhaustruct:optional
+	ReadTimeout   time.Duration //exhaustruct:optional
+	WriteTimeout  time.Duration //exhaustruct:optional
+	IdleTimeout   time.Duration //exhaustruct:optional
+	StopLimit     time.Duration //exhaustruct:optional
 }
 
-// Server is the API with everything behind it. Only Socket, Runtime, Workers, Pull, OpenPart,
-// Content, WebhookAddress, and the web UI's two fields can be empty.
+// Server serves one mux. Start it once, and then run it once.
 type Server struct {
-	Version, Project string
+	log      *slog.Logger
+	mux      *http.ServeMux
+	opts     Options
+	problems problemdetails.Errors
+	requests *Requests
+	gate     *gate
 
-	Host    string
-	Port    uint16
-	Socket  string // The path of the Unix socket, which most routes need.
-	Runtime string // The folder for afakt's own sockets.
-
-	Secrets  SecretService
-	Creator  SecretCreator
-	Profiles LLMProfileService
-	Workers  WorkerService // Nil without the lock on the database.
-	Launches app.Service
-	// Webhook alone answers at WebhookAddress, a host:port pair.
-	Webhook        http.Handler
-	WebhookAddress string
-	// Web alone answers at WebAddresses, the web UI's host:port pairs.
-	Web          http.Handler
-	WebAddresses []string
-	Pull         func(ctx context.Context, reference string) (digest string, err error)
-	// OpenPart opens a file of an image that Pull has checked. It's empty when Pull is.
-	OpenPart func(digest string) (workload.ImagePart, error)
-
-	// Content stores the inputs and outputs of workloads.
-	Content *content.Service
-
-	ReadWorkload interface {
-		Record(ctx context.Context, projectID, id string) (workload.Record, error)
-		Start(ctx context.Context, projectID, workloadID, id string) (workload.Start, error)
-	}
-
-	// Stops records that somebody wants a start to stop.
-	Stops interface {
-		StopStart(ctx context.Context, projectID, workloadID, startID string,
-			grace time.Duration) error
-	}
-
-	Requests *Requests
-	Checks   health.Checks
-	Files    Files
+	mu        sync.Mutex
+	started   bool
+	listeners []net.Listener // From Start until Run takes them.
 }
 
-// Serve answers on the TCP address, the socket, the web UI's addresses, and the webhook's
-// address until ctx ends.
-// After SIGHUP, it ends at the first moment without a counted request.
-func (s *Server) Serve(ctx context.Context, log *slog.Logger) error {
-	ctx, cancel := context.WithCancel(ctx)
+// New returns a server of the routes of mux, which has them all by the time of Start.
+func New(log *slog.Logger, mux *http.ServeMux, opts Options) *Server {
+	if opts.Caller == nil {
+		opts.Caller = SocketUser
+	}
+
+	for limit, fallback := range map[*time.Duration]time.Duration{
+		&opts.HeaderTimeout: Timeout, &opts.ReadTimeout: Timeout, &opts.WriteTimeout: Timeout,
+		&opts.IdleTimeout: Timeout, &opts.StopLimit: StopLimit,
+	} {
+		if *limit == 0 {
+			*limit = fallback
+		}
+	}
+
+	requests := opts.Requests
+	if requests == nil {
+		requests = new(Requests)
+	}
+
+	server := new(Server)
+	server.log, server.mux, server.opts = log, mux, opts
+	server.problems = problemdetails.Errors{Log: log}
+	server.requests, server.gate = requests, newGate()
+
+	return server
+}
+
+// Start opens every listener or none.
+func (s *Server) Start(ctx context.Context) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	switch {
+	case s.started:
+		return errStarted
+	case s.opts.Socket == "" && len(s.opts.Addresses) == 0:
+		return errNowhere
+	}
+
+	err := s.checkPatterns()
+	if err != nil {
+		return err
+	}
+
+	s.listeners, err = listen(ctx, s.log, s.opts)
+	s.started = err == nil
+
+	return err
+}
+
+// Run serves the listeners of Start until ctx ends. It then refuses new requests with status
+// 503, waits for the running ones up to StopLimit, cuts the rest, and returns nil. If serving
+// ends before that, it ends the same way, and returns the error.
+func (s *Server) Run(ctx context.Context) error {
+	s.mu.Lock()
+	listeners := s.listeners
+	s.listeners = nil
+	s.mu.Unlock()
+
+	if len(listeners) == 0 {
+		return errNotOpened
+	}
+
+	if ctx.Err() != nil {
+		return closeAll(listeners)
+	}
+
+	// The end of ctx doesn't end the running requests, only the limit does.
+	requests, cut := context.WithCancel(context.WithoutCancel(ctx))
+	defer cut()
+
+	srv := s.httpServer(requests)
+	closeUnused(srv)
+
+	done := make(chan error, len(listeners))
+	for _, listener := range listeners {
+		go func() { done <- srv.Serve(listener) }()
+
+		s.log.InfoContext(ctx, "listening", "address", listener.Addr().String())
+	}
+
+	var failed error
+
+	ended := 0
+
+	select {
+	case failed = <-done:
+		ended++
+	case <-ctx.Done():
+	}
+
+	s.stop(ctx, srv, cut)
+
+	for range len(listeners) - ended {
+		<-done //nolint:errcheck // Shutdown closed the listener, so its error says nothing new.
+	}
+
+	if failed != nil {
+		return fmt.Errorf("serve HTTP: %w", failed)
+	}
+
+	return nil
+}
+
+func (s *Server) httpServer(requests context.Context) *http.Server {
+	return &http.Server{ //nolint:exhaustruct_v5 // Use net/http defaults for optional hooks.
+		Handler:     http.HandlerFunc(s.serve),
+		BaseContext: func(net.Listener) context.Context { return requests },
+		ConnContext: withSocketUser,
+		ErrorLog:    slog.NewLogLogger(s.log.Handler(), slog.LevelWarn),
+		HTTP2:       s.opts.HTTP2,
+		// Otherwise net/http answers OPTIONS * before anybody checks the caller.
+		DisableGeneralOptionsHandler: true,
+		ReadHeaderTimeout:            s.opts.HeaderTimeout,
+		ReadTimeout:                  s.opts.ReadTimeout,
+		WriteTimeout:                 s.opts.WriteTimeout,
+		IdleTimeout:                  s.opts.IdleTimeout,
+	}
+}
+
+// stop refuses new requests, and ends srv once no request runs, or at the limit. The
+// listeners stay open until then, so that a new request learns why it gets no answer.
+func (s *Server) stop(ctx context.Context, srv *http.Server, cut context.CancelFunc) {
+	idle := s.gate.stop()
+
+	until, cancel := context.WithTimeout(context.WithoutCancel(ctx), s.opts.StopLimit)
 	defer cancel()
 
-	// Until stop, more such signals do nothing.
-	hangup, stop, heard := signals.Driver{}.Hangup(ctx)
-	defer stop()
-
-	// Started with nohup, the server outlives its terminal.
-	if heard {
-		// Once ctx has ended by itself, this changes nothing.
-		context.AfterFunc(hangup, func() { s.Requests.Drain(cancel) })
+	select {
+	case <-idle:
+	case <-until.Done():
 	}
 
-	// It uses the context of the service, because a server that stops deletes its socket,
-	// and that's no loss.
-	s.Checks.Enable(socketCheck, s.Socket != "", func(context.Context) bool {
-		return s.Files.Present(ctx, socketCheck)
-	})
-
-	handler, err := s.routes(ctx, log)
-	if err != nil {
-		return err
-	}
-
-	listeners, err := s.listen(ctx, log)
-	if err != nil {
-		return err
-	}
-
-	web, err := listenOn(ctx, new(net.ListenConfig).Listen, s.WebAddresses,
-		"server.web_addresses and server.web_port", listeners)
-	if err != nil {
-		return err
-	}
-
-	var addresses []string
-	if s.WebhookAddress != "" {
-		addresses = []string{s.WebhookAddress}
-	}
-
-	webhooks, err := listenOn(ctx, listenUnanswered, addresses,
-		"server.webhook_address and server.webhook_port", append(listeners, web...))
-	if err != nil {
-		return err
-	}
-
-	return s.serveAll(ctx, log, listeners, handler, web, webhooks...)
-}
-
-func (s *Server) routes(ctx context.Context, log *slog.Logger) (http.Handler, error) {
-	mux, uid := http.NewServeMux(), os.Geteuid()
-
-	RegisterAPI(ctx, mux, s.Checks)
-	RegisterSecrets(mux, log, s.Secrets, uid)
-	RegisterWorkers(mux, log, s.Workers, uid)
-
-	err := errors.Join(
-		RegisterNewSecret(ctx, mux, log, s.Creator, s.Project, uid),
-		RegisterLLMProfiles(ctx, mux, log, s.Project, s.Profiles, uid),
-		s.registerWorkloads(mux, log, uid),
-		RegisterAgentLaunches(mux, log, s.Launches, uid),
-	)
-	if s.Pull != nil {
-		err = errors.Join(err, RegisterImagePulls(ctx, mux, log, s.Pull, uid))
-	}
-
-	if s.Content != nil {
-		s.registerContent(mux, log, uid)
-	}
-
-	// The status route has its own mux, because its requests don't count.
-	status, routes := http.NewServeMux(), http.NewServeMux()
-	RegisterStatus(status, log, s.Version, s.Requests, uid)
-	routes.Handle("/api/v1/server", status)
-	routes.Handle("/", s.Requests.Count(mux))
-
-	return routes, err
-}
-
-// listen opens both listeners or none. It adds the socket to the server's files, because
-// someone can delete it while the server runs.
-func (s *Server) listen(ctx context.Context, log *slog.Logger) ([]net.Listener, error) {
-	err := s.prepareFolder(ctx, log)
-	if err != nil {
-		return nil, err
-	}
-
-	var lc net.ListenConfig
-
-	address := net.JoinHostPort(s.Host, strconv.Itoa(int(s.Port)))
-
-	tcp, err := lc.Listen(ctx, "tcp", address)
-	if err != nil {
-		return nil, fmt.Errorf("listen on %s: %w; if the port is taken, choose another with --port",
-			address, err)
-	}
-
-	listeners := []net.Listener{tcp}
-	if s.Socket == "" {
-		return listeners, nil
-	}
-
-	socket, err := sockets.Listen(ctx, s.Socket)
+	// It waits for the last answers to leave.
+	err := srv.Shutdown(until)
 	if err == nil {
-		listeners = append(listeners, socket)
-		err = s.Files.Add(socketCheck, s.Socket)
+		return
 	}
 
+	s.log.WarnContext(ctx, "cut the connections that were open at the limit to stop", "error", err)
+
+	_ = srv.Close() // Before cut, so that no cut answer looks whole.
+
+	cut()
+
+	select { // The handlers get a moment to clean up.
+	case <-idle:
+	case <-time.After(cleanup):
+	}
+}
+
+// serve checks a request, and gives it to the mux.
+func (s *Server) serve(writer http.ResponseWriter, request *http.Request) {
+	response := &answer{ResponseWriter: writer, started: false}
+	response.Header().Set("Cache-Control", "no-store")
+
+	defer s.recovered(response, request)
+
+	leave, ok := s.gate.enter()
+	if !ok {
+		s.refuse(response, request, errStopping())
+
+		return
+	}
+
+	defer leave()
+
+	s.route(response, writer, request)
+}
+
+// route refuses a caller that the server doesn't know before anything reads the body, and
+// gives the others to the mux. writer is net/http's own, under response.
+func (s *Server) route(response *answer, writer http.ResponseWriter, request *http.Request) {
+	// The mux says which route it would take, and no handler of it runs yet.
+	handler, pattern := s.mux.Handler(request)
+	caller, known := s.opts.Caller(request)
+	open := slices.Contains(s.opts.Open, pattern)
+
+	if !known && !open {
+		s.refuse(response, request, problemdetails.New(http.StatusForbidden, "not-allowed",
+			"this is served only on the server's Unix socket, to its own user"))
+
+		return
+	}
+
+	if pattern == "" && s.unmatched(response, request, handler) {
+		return
+	}
+
+	if pattern != "" && !open {
+		end, ok := s.count(pattern)
+		if !ok {
+			s.refuse(response, request, errStopping())
+
+			return
+		}
+
+		defer end()
+	}
+
+	ctx := request.Context()
+	if known {
+		ctx = context.WithValue(ctx, callerKey{}, caller)
+	}
+
+	request = request.WithContext(ctx) // A copy, whose body can change.
+
+	err := s.limit(writer, request, pattern)
 	if err != nil {
-		for _, opened := range listeners {
-			err = errors.Join(err, opened.Close())
-		}
+		s.refuse(response, request, err)
 
-		return nil, fmt.Errorf("listen on %s: %w", s.Socket, explain(err))
+		return
 	}
 
-	return listeners, nil
+	s.mux.ServeHTTP(response, request)
 }
 
-// listenOn has listen open a listener on each of addresses, which settings name. If one
-// fails, it closes them and opened.
-func listenOn(
-	ctx context.Context, listen func(context.Context, string, string) (net.Listener, error),
-	addresses []string, settings string, opened []net.Listener,
-) ([]net.Listener, error) {
-	listeners := make([]net.Listener, 0, len(addresses))
-	for _, address := range addresses {
-		listener, err := listen(ctx, "tcp", address)
-		if err != nil {
-			err = fmt.Errorf("listen on %s of %s: %w", address, settings, err)
-
-			for _, other := range append(opened, listeners...) {
-				err = errors.Join(err, other.Close())
-			}
-
-			return nil, err
-		}
-
-		listeners = append(listeners, listener)
+// limit gives a request the limits of the route with pattern: it takes off the time limit of
+// a stream, and reads the body up to the route's limit.
+func (s *Server) limit(writer http.ResponseWriter, request *http.Request, pattern string) error {
+	if slices.Contains(s.opts.Streams, pattern) {
+		// net/http's own writer in the handler's goroutine takes both.
+		control := http.NewResponseController(writer)
+		_ = control.SetReadDeadline(time.Time{})
+		_ = control.SetWriteDeadline(time.Time{})
 	}
 
-	return listeners, nil
-}
-
-// explain adds what a socket that the server can't take means to the person who starts it.
-func explain(err error) error {
-	switch {
-	case errors.Is(err, sockets.ErrInUse):
-		return fmt.Errorf("%w: %w", ownership.ErrServerRunning, err)
-	case errors.Is(err, sockets.ErrKept):
-		return fmt.Errorf("%w: check that no server uses it, then delete it", err)
-	default:
-		return err
+	limit, named := s.opts.BodyLimits[pattern]
+	if !named {
+		limit = MaxBody
 	}
-}
 
-// prepareFolder makes afakt's own folder private when the socket is in it. It leaves any
-// other folder alone, such as /tmp.
-func (s *Server) prepareFolder(ctx context.Context, log *slog.Logger) error {
-	if s.Socket == "" || filepath.Dir(s.Socket) != filepath.Clean(s.Runtime) {
+	if limit < 0 || request.Body == http.NoBody {
 		return nil
 	}
 
-	return privatefolder.Prepare(ctx, log, s.Runtime, "socket")
+	return limitBody(writer, request, limit)
 }
 
-// serveAll ends every listener when the first one ends.
-func (s *Server) serveAll(
-	ctx context.Context, log *slog.Logger, listeners []net.Listener, handler http.Handler,
-	web []net.Listener, webhooks ...net.Listener,
-) error {
-	var watching sync.WaitGroup
-	defer watching.Wait() // After cancel, so that it logs nothing after the server's end.
-
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
-
-	watching.Go(func() { s.Files.Watch(ctx, fileInterval) })
-
-	done := make(chan error, len(listeners)+len(web)+len(webhooks))
-	for _, listener := range listeners {
-		go func() { done <- ServeListener(ctx, log, listener, handler, s.Checks) }()
+// count adds a request of a route that isn't open to Requests, unless admission is closed.
+func (s *Server) count(pattern string) (func(), bool) {
+	if slices.Contains(s.opts.Uncounted, pattern) {
+		return func() {}, s.requests.admit()
 	}
 
-	for _, listener := range web {
-		go func() { done <- health.Run(ctx, log, listener, health.Server(s.Web), "listening for the web UI") }()
+	return s.requests.Begin()
+}
+
+func errStopping() error {
+	return problemdetails.New(http.StatusServiceUnavailable, "server-stopping",
+		"the server is about to stop, so try again shortly")
+}
+
+// refuse answers a request that no handler gets. It logs nothing, because none of these is a
+// failure of the server.
+func (s *Server) refuse(writer http.ResponseWriter, request *http.Request, err error) {
+	// Without this, net/http reads the body before it sends the answer.
+	writer.Header().Set("Connection", "close")
+	s.problems.Request(writer, request, err)
+}
+
+// unmatched answers as a problem document when the mux has no route for the path, or none for
+// the method. It leaves a redirect to the mux.
+func (s *Server) unmatched(
+	writer http.ResponseWriter, request *http.Request, handler http.Handler,
+) bool {
+	tried := &muxAnswer{header: http.Header{}, status: http.StatusOK}
+	handler.ServeHTTP(tried, request)
+
+	var problem error
+
+	switch tried.status {
+	case http.StatusNotFound:
+		problem = problemdetails.New(tried.status, "not-found", "no such route")
+	case http.StatusMethodNotAllowed:
+		writer.Header().Set("Allow", tried.header.Get("Allow"))
+
+		problem = problemdetails.New(tried.status, "method-not-allowed",
+			"this path takes another method")
+	default:
+		return false
 	}
 
-	for _, listener := range webhooks {
-		go func() { done <- serveWebhooks(ctx, log, listener, s.Webhook) }()
+	s.refuse(writer, request, problem)
+
+	return true
+}
+
+// muxAnswer keeps the status and the headers of an answer of the mux's own.
+type muxAnswer struct {
+	header http.Header
+	status int
+}
+
+func (a *muxAnswer) Header() http.Header          { return a.header }
+func (a *muxAnswer) WriteHeader(status int)       { a.status = status }
+func (*muxAnswer) Write(data []byte) (int, error) { return len(data), nil }
+
+// recovered answers 500 after a panic, without its text, which can hold a secret.
+func (s *Server) recovered(response *answer, request *http.Request) {
+	value := recover()
+	if value == nil {
+		return
 	}
 
+	// A handler that panics with it wants net/http to drop the connection.
+	err, ok := value.(error)
+	if ok && errors.Is(err, http.ErrAbortHandler) {
+		panic(http.ErrAbortHandler)
+	}
+
+	s.log.ErrorContext(request.Context(), "recovered a panic",
+		"place", safego.Place(), "stack", string(debug.Stack()))
+
+	if response.started {
+		panic(http.ErrAbortHandler) // So that a cut answer doesn't look whole.
+	}
+
+	s.problems.Response(response, request, safego.ErrPanic)
+}
+
+// answer knows whether an answer has started.
+type answer struct {
+	http.ResponseWriter
+
+	started bool
+}
+
+// WriteHeader starts the answer, unless the status only informs.
+func (a *answer) WriteHeader(status int) {
+	a.started = a.started || status >= http.StatusOK
+	a.ResponseWriter.WriteHeader(status)
+}
+
+func (a *answer) Write(data []byte) (int, error) {
+	a.started = true
+
+	return a.ResponseWriter.Write(data)
+}
+
+// Flush sends what the handler has written.
+func (a *answer) Flush() {
+	a.started = true
+	// The writers of net/http can all flush.
+	_ = http.NewResponseController(a.ResponseWriter).Flush()
+}
+
+// Unwrap lets http.ResponseController reach net/http's writer.
+func (a *answer) Unwrap() http.ResponseWriter { return a.ResponseWriter }
+
+// checkPatterns fails unless the mux has each pattern that the options name.
+func (s *Server) checkPatterns() error {
 	var result error
-	for range cap(done) {
-		result = errors.Join(result, <-done)
 
-		cancel()
+	for _, pattern := range slices.Concat(s.opts.Open, s.opts.Streams, s.opts.Uncounted,
+		slices.Sorted(maps.Keys(s.opts.BodyLimits))) {
+		if !hasPattern(s.mux, pattern) {
+			result = errors.Join(result, fmt.Errorf("%w %q", errNoRoute, pattern))
+		}
 	}
 
 	return result
+}
+
+// hasPattern asks the mux which route a request takes that only pattern is made for. The mux
+// has no list of its patterns.
+func hasPattern(mux *http.ServeMux, pattern string) bool {
+	const filler = "-probe-" // What stands for a wildcard.
+
+	method, rest, found := strings.Cut(pattern, " ")
+	if !found {
+		method, rest = "PROBE", pattern // A route without a method takes any.
+	}
+
+	rest = strings.TrimLeft(rest, " \t")
+
+	slash := strings.IndexByte(rest, '/')
+	if slash < 0 {
+		return false
+	}
+
+	segments := strings.Split(rest[slash:], "/")
+	for i, segment := range segments {
+		switch {
+		case segment == "{$}":
+			segments[i] = ""
+		case strings.HasPrefix(segment, "{"), segment == "" && i > 0 && i == len(segments)-1:
+			segments[i] = filler
+		}
+	}
+
+	path, err := url.Parse(strings.Join(segments, "/"))
+	if err != nil {
+		return false
+	}
+
+	probe := new(http.Request)
+	probe.Method, probe.Host, probe.URL = method, rest[:slash], path
+	_, matched := mux.Handler(probe)
+
+	return matched == pattern
 }

@@ -1,101 +1,112 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package health serves /healthz and /readyz. Their answers have only the state of the
-// program.
-package health
+package httpserver
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
 	"net"
 	"net/http"
-	"os"
-	"strconv"
+	"path/filepath"
 	"sync"
+	"syscall"
 	"time"
+
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
+	"go.tbhb.dev/afakt/internal/platform/privatefolder"
 )
 
-const (
-	// Timeout is how long a listener here gives each part of a request.
-	Timeout = 5 * time.Second
-	maxBody = 25 << 20
-)
+// listen opens every listener of opts or none.
+func listen(ctx context.Context, log *slog.Logger, opts Options) ([]net.Listener, error) {
+	err := prepareFolder(ctx, log, opts)
+	if err != nil {
+		return nil, err
+	}
 
-// Checks probes only configured external clients.
-type Checks map[string]func(context.Context) bool
+	var listeners []net.Listener
 
-// Enable adds the check for name when on says the service is configured. Without
-// it, the service isn't probed at all and doesn't appear in the answer.
-func (checks Checks) Enable(name string, on bool, check func(context.Context) bool) {
-	if on {
-		checks[name] = check
+	for _, address := range opts.Addresses {
+		listener, err := listenUnanswered(ctx, "tcp", address)
+		if err != nil {
+			err = fmt.Errorf("listen on %s: %w; if the port is taken, choose another", address, err)
+
+			return nil, errors.Join(err, closeAll(listeners))
+		}
+
+		listeners = append(listeners, listener)
+	}
+
+	if opts.Socket != "" {
+		listener, err := sockets.Listen(ctx, opts.Socket)
+		if err != nil {
+			err = fmt.Errorf("listen on %s: %w", opts.Socket, explain(err))
+
+			return nil, errors.Join(err, closeAll(listeners))
+		}
+
+		listeners = append(listeners, listener)
+	}
+
+	return listeners, nil
+}
+
+func closeAll(listeners []net.Listener) error {
+	var result error
+	for _, listener := range listeners {
+		result = errors.Join(result, listener.Close())
+	}
+
+	return result
+}
+
+// listenUnanswered listens on address unless something answers there within a second.
+// macOS lets a server listen on 127.0.0.1 beside a program that listens on all addresses,
+// and then gives the server that program's requests.
+//
+//nolint:forbidigo // A probe of a local address, limited to one second.
+func listenUnanswered(ctx context.Context, network, address string) (net.Listener, error) {
+	dialer := new(net.Dialer)
+	dialer.Timeout = time.Second
+
+	conn, err := dialer.DialContext(ctx, network, address)
+	if err == nil {
+		err = fmt.Errorf("something answers there already: %w", syscall.EADDRINUSE)
+
+		return nil, errors.Join(err, conn.Close())
+	}
+
+	return new(net.ListenConfig).Listen(ctx, network, address)
+}
+
+// explain adds what a socket that the server can't take means to the person who starts it.
+func explain(err error) error {
+	switch {
+	case errors.Is(err, sockets.ErrInUse):
+		return fmt.Errorf("another server runs: %w", err)
+	case errors.Is(err, sockets.ErrKept):
+		return fmt.Errorf("%w: check that no server uses it, then delete it", err)
+	default:
+		return err
 	}
 }
 
-// Health reports each check. It answers with the status notReady when one fails, or when the
-// service stops.
-func (checks Checks) Health(service context.Context, notReady int) http.HandlerFunc {
-	return func(writer http.ResponseWriter, request *http.Request) {
-		states := map[string]bool{}
-		ready := service.Err() == nil
-
-		for name, check := range checks {
-			ctx, cancel := context.WithTimeout(request.Context(), time.Second)
-			states[name] = check(ctx) //nolint:contextcheck // Inherit the request deadline.
-
-			cancel()
-
-			ready = ready && states[name]
-		}
-
-		writer.Header().Set("Content-Type", "application/json")
-
-		if !ready {
-			writer.WriteHeader(notReady)
-		}
-
-		if len(states) > 0 {
-			body, _ := json.Marshal(states) //nolint:errchkjson // Only string keys and booleans.
-			_, _ = writer.Write(body)
-		}
+// prepareFolder makes afakt's own folder private when the socket is in it. It leaves any
+// other folder alone, such as /tmp.
+func prepareFolder(ctx context.Context, log *slog.Logger, opts Options) error {
+	if opts.Socket == "" || filepath.Dir(opts.Socket) != filepath.Clean(opts.Runtime) {
+		return nil
 	}
+
+	return privatefolder.Prepare(ctx, log, opts.Runtime, "socket")
 }
 
-// Handler answers /healthz and /readyz itself, and gives every other request to handler.
-func Handler(service context.Context, handler http.Handler, checks Checks) http.Handler {
-	mux := http.NewServeMux()
-	mux.Handle("/", handler)
-
-	alive := fmt.Sprintf(`{"status":"ok","pid":%d}`, os.Getpid())
-
-	mux.HandleFunc("GET /healthz", func(writer http.ResponseWriter, _ *http.Request) {
-		writer.Header().Set("Content-Type", "application/json")
-		_, _ = writer.Write([]byte(alive))
-	})
-	mux.HandleFunc("GET /readyz", checks.Health(service, http.StatusServiceUnavailable))
-
-	return mux
-}
-
-// Server returns a server with the limits of every listener here.
-func Server(handler http.Handler) *http.Server {
-	return &http.Server{ //nolint:exhaustruct_v5 // Use net/http defaults for optional hooks.
-		Handler:           http.MaxBytesHandler(handler, maxBody),
-		ReadHeaderTimeout: Timeout,
-		ReadTimeout:       Timeout,
-		WriteTimeout:      Timeout,
-		IdleTimeout:       Timeout,
-	}
-}
-
-// CloseUnused makes srv.Shutdown close each connection that hasn't sent a request.
+// closeUnused makes srv.Shutdown close each connection that hasn't sent a request.
 // Without it, Shutdown waits for such a connection until it's more than 5 seconds old, which
 // can be longer than its limit. It takes srv.ConnState, so call it before srv serves.
-func CloseUnused(srv *http.Server) {
+func closeUnused(srv *http.Server) {
 	var (
 		lock   sync.Mutex
 		ending bool
@@ -128,59 +139,4 @@ func CloseUnused(srv *http.Server) {
 			_ = conn.Close()
 		}
 	})
-}
-
-// Run answers on listener until ctx ends, and then drains it. It logs message first.
-// It sets srv.ConnState with CloseUnused.
-func Run(
-	ctx context.Context, log *slog.Logger, listener net.Listener, srv *http.Server, message string,
-) error {
-	CloseUnused(srv)
-
-	done := make(chan error, 1)
-	go func() { done <- srv.Serve(listener) }()
-
-	log.InfoContext(ctx, message, "address", listener.Addr().String())
-
-	var serveErr error
-
-	select {
-	case serveErr = <-done:
-	case <-ctx.Done():
-	}
-
-	// Running requests can still end, also when the listener has failed.
-	drain, cancel := context.WithTimeout(context.WithoutCancel(ctx), Timeout)
-	defer cancel()
-
-	err := srv.Shutdown(drain)
-
-	if serveErr == nil {
-		serveErr = <-done
-	}
-
-	if !errors.Is(serveErr, http.ErrServerClosed) {
-		return fmt.Errorf("serve HTTP: %w", serveErr)
-	}
-
-	if err != nil {
-		return fmt.Errorf("shutdown: %w", err)
-	}
-
-	return nil
-}
-
-// Serve answers only /healthz and /readyz, on this port of the computer's own address,
-// until ctx ends.
-func Serve(ctx context.Context, log *slog.Logger, port uint16) error {
-	var lc net.ListenConfig
-
-	listener, err := lc.Listen(ctx, "tcp4", net.JoinHostPort("127.0.0.1", strconv.Itoa(int(port))))
-	if err != nil {
-		return fmt.Errorf("listen on port %d: %w", port, err)
-	}
-
-	server := Server(Handler(ctx, http.NotFoundHandler(), nil))
-
-	return Run(ctx, log, listener, server, "listening")
 }

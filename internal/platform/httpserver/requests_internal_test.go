@@ -1,38 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package httpapi_test
+package httpserver
 
 import (
-	"net/http"
-	"net/http/httptest"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
 
 	"pgregory.net/rapid"
-
-	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
 )
 
 func TestDrain(t *testing.T) {
 	t.Parallel()
 
-	var requests httpapi.Requests
+	var requests Requests
 
 	stops := 0
 	stop := func() { stops++ }
-	work := func(writer http.ResponseWriter, _ *http.Request) {
-		writer.WriteHeader(http.StatusNoContent)
-	}
-	get := func() int {
-		answer := httptest.NewRecorder()
-		request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)
-		requests.Count(http.HandlerFunc(work)).ServeHTTP(answer, request)
-
-		return answer.Code
-	}
 
 	first, _ := requests.Begin()
 
@@ -44,18 +30,18 @@ func TestDrain(t *testing.T) {
 	first()
 	first()
 
-	if !began || stops != 0 || requests.Running() != 1 || get() != http.StatusNoContent {
+	if !began || stops != 0 || requests.Running() != 1 || !requests.admit() {
 		t.Errorf("busy: %d stops, %d running", stops, requests.Running())
 	}
 
 	second()
 	requests.Drain(stop)
 
-	if code := get(); stops != 1 || code != http.StatusServiceUnavailable {
-		t.Errorf("quiet: %d stops, answer %d", stops, code)
+	if _, began = requests.Begin(); stops != 1 || began || requests.admit() {
+		t.Errorf("quiet: %d stops, began %t", stops, began)
 	}
 
-	var idle httpapi.Requests
+	var idle Requests
 
 	idle.Drain(stop)
 
@@ -70,7 +56,7 @@ func TestDrainRace(t *testing.T) {
 	t.Parallel()
 
 	var (
-		requests httpapi.Requests
+		requests Requests
 		stops    atomic.Int32
 		workers  sync.WaitGroup
 	)
@@ -79,10 +65,10 @@ func TestDrainRace(t *testing.T) {
 		workers.Go(func() {
 			for range 1000 {
 				stopped := stops.Load() > 0
-				report := requests.AdmitReport()
+				admitted := requests.admit()
 				end, ok := requests.Begin()
 
-				if (report && stopped) || (ok && stops.Load() > 0) {
+				if (admitted && stopped) || (ok && stops.Load() > 0) {
 					t.Error("work began after the stop")
 				}
 
@@ -99,13 +85,15 @@ func TestDrainRace(t *testing.T) {
 	}
 }
 
-// Reports overlap until the whole sequence ends. Only ordinary requests
-// should keep admission open once the server starts to drain.
-func TestReportAdmission(t *testing.T) {
+const endEvent = "end"
+
+// Uncounted requests overlap until the whole sequence ends. Only counted ones should keep
+// admission open once the program starts to drain.
+func TestUncountedAdmission(t *testing.T) {
 	t.Parallel()
 
 	rapid.Check(t, func(run *rapid.T) {
-		work := rapid.SliceOf(rapid.SampledFrom([]string{"begin", "end", "report"}))
+		work := rapid.SliceOf(rapid.SampledFrom([]string{"begin", endEvent, "admit"}))
 		events := work.Draw(run, "work")
 		drain := rapid.IntRange(0, len(events)).Draw(run, "drain")
 		rapid.SyncTest(run, func(run *rapid.T) { checkAdmission(run, events, drain) })
@@ -114,7 +102,7 @@ func TestReportAdmission(t *testing.T) {
 
 func checkAdmission(run *rapid.T, work []string, drain int) {
 	var (
-		requests httpapi.Requests
+		requests Requests
 		active   []func()
 		stopped  bool
 	)
@@ -122,12 +110,12 @@ func checkAdmission(run *rapid.T, work []string, drain int) {
 	release := make(chan struct{})
 	defer close(release)
 
-	for index, event := range append(work, "report") {
+	for index, event := range append(work, "admit") {
 		if index == drain {
 			requests.Drain(func() { stopped = true })
 		}
 
-		if event == "end" && len(active) > 0 {
+		if event == endEvent && len(active) > 0 {
 			active[0]()
 			active = active[1:]
 		}
@@ -141,7 +129,7 @@ func checkAdmission(run *rapid.T, work []string, drain int) {
 		var admitted bool
 
 		go func() {
-			admitted = requests.AdmitReport()
+			admitted = requests.admit()
 
 			<-release
 		}()
@@ -155,15 +143,15 @@ func checkAdmission(run *rapid.T, work []string, drain int) {
 		end()
 	}
 
-	checkStep(run, &requests, false, requests.AdmitReport(), stopped, 0)
+	checkStep(run, &requests, false, requests.admit(), stopped, 0)
 }
 
-func checkStep(run *rapid.T, requests *httpapi.Requests, open, admitted, stopped bool, active int) {
+func checkStep(run *rapid.T, requests *Requests, open, admitted, stopped bool, active int) {
 	end, began := requests.Begin()
 	end()
 
 	if began != open || admitted != open || requests.Running() != active || stopped == open {
-		run.Fatalf("work %t, report %t, running %d, stopped %t, want open %t with %d active",
+		run.Fatalf("work %t, admitted %t, running %d, stopped %t, want open %t with %d active",
 			began, admitted, requests.Running(), stopped, open, active)
 	}
 }
