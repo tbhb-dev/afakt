@@ -1,0 +1,60 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "installation",
+    srcs = [
+        "add.go",
+        "archive.go",
+        "hidden.go",
+        "installation.go",
+        "links.go",
+        "record.go",
+        "schedule.go",
+        "stage.go",
+        "trial.go",
+        "try.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/internal/modules/afaktdistrib/internal/adapters/installation",
+    visibility = ["//:__subpackages__"],
+    deps = [
+        "//internal/modules/afaktdistrib/internal/app",
+        "//internal/modules/afaktdistrib/internal/domain:release",
+        "//internal/platform/atomicfile",
+        "//internal/platform/capture",
+        "//internal/platform/osdrivers/files",
+        "//internal/platform/osdrivers/process",
+        "//internal/platform/osdrivers/programs",
+        "//internal/platform/osdrivers/service",
+        "//internal/platform/program",
+    ],
+)
+
+go_test(
+    name = "installation_test",
+    srcs = [
+        "add_test.go",
+        "hidden_test.go",
+        "installation_test.go",
+        "record_test.go",
+        "schedule_test.go",
+        "trial_internal_test.go",
+        "try_test.go",
+    ],
+    data = glob(["testdata/**"]),
+    embed = [":installation"],
+    deps = [
+        "//internal/modules/afaktdistrib/internal/app",
+        "//internal/modules/afaktdistrib/internal/domain:release",
+        "//internal/platform/atomicfile",
+        "//internal/platform/osdrivers/files",
+        "//internal/platform/osdrivers/programs",
+        "//internal/platform/osdrivers/service",
+        "//internal/platform/program",
+    ],
+)

@@ -1,0 +1,39 @@
+{
+  "signatures": [
+    {
+      "keyid": "e2a60a1ccc09057bb926651e92f77afea5ea3d2d7cd0fcfd02cbfcffcb956954",
+      "sig": "f5bd33dfb922d6734a9a0c255b9bb9e9b0ad16bbab8de0edc6d5a0bdac4eeb9f7020c5c6e69f592fb552ffb47662f00520a89554f84a8972fdf0a2cd5baea003"
+    }
+  ],
+  "signed": {
+    "_type": "targets",
+    "delegations": {
+      "keys": {
+        "e2a60a1ccc09057bb926651e92f77afea5ea3d2d7cd0fcfd02cbfcffcb956954": {
+          "keytype": "ed25519",
+          "keyval": {
+            "public": "56729804d032cb1ef270591b57eae8f69a0fe092e70805a98e3b7fca689e4ff2"
+          },
+          "scheme": "ed25519"
+        }
+      },
+      "roles": [
+        {
+          "keyids": [
+            "e2a60a1ccc09057bb926651e92f77afea5ea3d2d7cd0fcfd02cbfcffcb956954"
+          ],
+          "name": "dev",
+          "paths": [
+            "dev/*"
+          ],
+          "terminating": true,
+          "threshold": 1
+        }
+      ]
+    },
+    "expires": "2098-01-17T00:00:00Z",
+    "spec_version": "1.0.37",
+    "targets": {},
+    "version": 4039545600
+  }
+}
