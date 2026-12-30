@@ -17,10 +17,9 @@ vendored_library(
         "//vendor/go.opentelemetry.io/otel/internal/global",
         "//vendor/go.opentelemetry.io/otel/metric",
         "//vendor/go.opentelemetry.io/otel/sdk",
-        "//vendor/go.opentelemetry.io/otel/semconv/v1.43.0:v1_43_0",
-        "//vendor/go.opentelemetry.io/otel/semconv/v1.43.0/otelconv",
+        "//vendor/go.opentelemetry.io/otel/semconv/v1.45.0:v1_45_0",
+        "//vendor/go.opentelemetry.io/otel/semconv/v1.45.0/otelconv",
         "//vendor/go.opentelemetry.io/proto/otlp/metrics/v1:metrics",
         "//vendor/google.golang.org/grpc/codes",
-        "//vendor/google.golang.org/grpc/status",
     ],
 )

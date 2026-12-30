@@ -4,9 +4,11 @@ vendored_library(
     name = "tracetransform",
     srcs = [
         "attribute.go",
+        "gen.go",
         "instrumentation.go",
         "resource.go",
         "span.go",
+        "utf8.go",
     ],
     importmap = "go.tbhb.dev/afakt/vendor/go.opentelemetry.io/otel/exporters/otlp/otlptrace/internal/tracetransform",
     importpath = "go.opentelemetry.io/otel/exporters/otlp/otlptrace/internal/tracetransform",
