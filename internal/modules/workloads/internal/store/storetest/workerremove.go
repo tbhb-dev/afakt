@@ -4,6 +4,7 @@
 package storetest
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"testing"
@@ -26,10 +27,15 @@ func WorkerRemoval(t *testing.T, first, second *Server, database *sql.DB) {
 	// Only this ID at this revision goes away, and only once.
 	const later = 2
 
+	// The store checks the revision again under its lock, because somebody can
+	// change the worker after the use case has read it.
+	wantError(t, lockRevision(t, second, report.ID, later), workloads.ErrStale)
 	wantError(t, removeWorker(t, second, report.ID, later), workloads.ErrStale)
 	wantError(t, removeWorker(t, second, workerPrefix+"2", 1), workloads.ErrWorkerNotFound)
 	must(t, removeWorker(t, second, report.ID, 1))
 	wantError(t, removeWorker(t, second, report.ID, 1), workloads.ErrWorkerNotFound)
+
+	wantError(t, lockRevision(t, second, report.ID, 1), workloads.ErrStale)
 
 	// The name is free at once, and no report of the removed ID takes it back.
 	other := sample(workerPrefix+"2", "studio")
@@ -44,6 +50,17 @@ func WorkerRemoval(t *testing.T, first, second *Server, database *sql.DB) {
 	execute(t, database, "DELETE FROM workers")
 	beside(t, first, second, database)
 	execute(t, database, "DELETE FROM workers")
+}
+
+// lockRevision locks a worker at a revision in a transaction of its own.
+func lockRevision(t *testing.T, store *Server, id string, revision uint64) error {
+	t.Helper()
+
+	err := store.InTx(t.Context(), func(ctx context.Context) error {
+		return store.LockWorkerRevision(ctx, id, revision)
+	})
+
+	return errors.Join(err)
 }
 
 // removeWorker removes a worker without force.
