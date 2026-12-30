@@ -362,6 +362,7 @@ func TestNoStream(t *testing.T) {
 	}
 
 	worker.Prepare(t.Context())
+
 	if !strings.Contains(log.String(), "the outbox relay failed, and tries again") {
 		t.Errorf("startup stream failure was not reported: %s", log.String())
 	}
