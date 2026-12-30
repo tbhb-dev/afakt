@@ -14,6 +14,11 @@ real=$(command -v bazel)
 id=$(date +%s%N)
 args=() placed=
 for arg; do
+  # Trial: the first query fetches, beside its loading, two repositories that
+  # the first cquery otherwise waits for.
+  if [[ $arg == "attr(tags,"*"test_suite rule"* ]]; then
+    arg="$arg + filter('^\$', @@hermetic_cc_toolchain++toolchains+zig_config//:* + @@gazelle++non_module_deps+bazel_gazelle_go_repository_tools//:*)"
+  fi
   args+=("$arg")
   # A startup option's value can stand alone, so look for the command itself.
   if [[ -z $placed && $arg =~ ^(build|config|cquery|info|mod|query|shutdown|version)$ ]]; then
