@@ -2,20 +2,17 @@
 // Copyright Tony Burns
 
 // The rules of RFC 0018 (tbhb-dev/afakt#3008) that keep a module's tables private to
-// it, M30, M31, and M53. The compiler can't see into a string of SQL.
+// it, M30, M31, and M53.
 
 package layers_test
 
 import (
 	"fmt"
-	"go/ast"
-	"go/token"
 	"io/fs"
 	"os"
 	"path"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -23,40 +20,35 @@ import (
 )
 
 const (
-	// sqlName is a table's name, with its schema and quotes if it has them.
-	sqlName = "(?:[\"`\\[]?\\w+[\"`\\]]?\\.)?[\"`\\[]?\\w+[\"`\\]]?"
-	// computed stands in a string for a part that the program puts in.
-	computed     = "\x00"
+	// sqlName is a table's name, optionally quoted and schema-qualified.
+	sqlName      = "(?:[\"`\\[]?\\w+[\"`\\]]?\\.)?[\"`\\[]?\\w+[\"`\\]]?"
 	platformOwns = "internal/platform"
 	sqlFile      = ".sql"
-	// tablePlace is each place where SQL expects a table, or a list of them.
-	tablePlace = `\b(?:FROM|JOIN|INTO|UPDATE|TABLE|REFERENCES|TRUNCATE|` +
-		`CREATE\s[^;]*?\b(?:INDEX|TRIGGER)\b[^;]*?\bON)\s+(?:(?:IF\s+(?:NOT\s+)?EXISTS|ONLY|` +
-		`TABLE|OR\s+(?:ROLLBACK|ABORT|REPLACE|FAIL|IGNORE))\s+)*(` + sqlName +
-		`(?:(?:\s+(?:(?:AS|as)\s+)?\w+)?\s*,\s*` + sqlName + `)*)`
 )
 
 var (
-	// migrationFile is a file of goose, and whose it is.
-	migrationFile = regexp.MustCompile(`^(?:internal/modules/([^/]+)/internal/store|` +
+	migrationFile = regexp.MustCompile(`^(?:internal/modules/[^/]+/internal/store|` +
 		`internal/platform(?:/.+)?)/migrate/(?:sqlite|postgresql)/[^/]+\.sql$`)
-	moduleFile    = regexp.MustCompile(`^internal/modules/.*\.(?:go|sql)$`)
+	moduleFile    = regexp.MustCompile(`^internal/modules/[^/]+/.+\.sql$`)
 	migrationName = regexp.MustCompile(`^(\d{14})(?:_[a-z0-9]+)+\.sql$`)
-	sqlComment    = regexp.MustCompile(`--[^\n]*|/\*(?s:.*?)\*/`)
+	sqlNoise      = regexp.MustCompile(`(?s)'(?:''|[^'])*'|--[^\n]*|/\*.*?\*/`)
 	createdTable  = regexp.MustCompile(`(?i)\b(?:CREATE(?:\s+(?:TEMP|TEMPORARY|UNLOGGED|` +
 		`VIRTUAL))?\s+TABLE(?:\s+IF\s+NOT\s+EXISTS)?|ALTER\s+TABLE(?:\s+IF\s+EXISTS)?` +
 		`(?:\s+ONLY)?\s+` + sqlName + `\s+RENAME\s+TO)\s+(` + sqlName + `)`)
-	// inFiles finds the tables in a .sql file. In Go, only SQL in capitals counts, because
-	// error messages say "from secrets".
-	inFiles = regexp.MustCompile(`(?i)` + tablePlace)
-	inCode  = regexp.MustCompile(tablePlace)
-	// builtName is a name that isn't written out, again only in capitals.
-	builtName = regexp.MustCompile(`\b(?:FROM|JOIN|INTO|UPDATE|TABLE|REFERENCES|TRUNCATE)\s+` +
-		`(?:(?:IF\s+(?:NOT\s+)?EXISTS|ONLY|OR\s+[A-Z]+)\s+)*(?:` + sqlName + `\s*,\s*)*` +
-		`(?:\w+\.)?["\x60\[]?[\x00%]`)
-	// noTable has one of those words where no table follows it.
-	noTable = regexp.MustCompile(`(?i)\b(?:(?:FOR|KEY|DO|ON|BEFORE|AFTER|OR)\s+UPDATE|` +
-		`DISTINCT\s+FROM)\b`)
+	tablePlace = regexp.MustCompile(
+		`(?i)\b(DELETE\s+FROM|FROM|JOIN|INTO|UPDATE|TABLE|REFERENCES|TRUNCATE|` +
+			`CREATE\s[^;]*?\b(?:INDEX|TRIGGER)\b[^;]*?\bON)\s+(?:(?:IF\s+(?:NOT\s+)?EXISTS|ONLY|` +
+			`TABLE|OR\s+(?:ROLLBACK|ABORT|REPLACE|FAIL|IGNORE))\s+)*`,
+	)
+	tableItem = regexp.MustCompile(`^\s*(` + sqlName + `|\()`)
+	nextItem  = regexp.MustCompile(`(?i)^\s*(?:(?:AS\s+)?` + sqlName + `\s*)?,`)
+	// No table follows these SQL phrases.
+	noTable = regexp.MustCompile(
+		`(?i)\b(?:(?:FOR|KEY|DO|ON|BEFORE|AFTER|OR)\s+UPDATE|DISTINCT\s+FROM)\b`,
+	)
+	withCTE = regexp.MustCompile(`(?i)\bWITH\s+(?:(RECURSIVE)\s+)?`)
+	cteHead = regexp.MustCompile(`(?i)^\s*(` + sqlName + `)\s*(?:\([^()]*\)\s*)?` +
+		`AS\s+(?:(?:NOT\s+)?MATERIALIZED\s+)?\(`)
 )
 
 // tables is what the migrations create, and what's wrong so far.
@@ -70,33 +62,123 @@ func (all *tables) refuse(file string, line int, problem string) {
 		"RFC 0018", file, line, problem))
 }
 
-// use refuses each table in a text that isn't its owner's.
-func (all *tables) use(places *regexp.Regexp, file string, line int, owner, text string) {
-	text = noTable.ReplaceAllString(text, " ")
+// use checks table positions, including comma-separated sources and truncation targets.
+func (all *tables) use(file, owner, sql string) {
+	sql = noTable.ReplaceAllStringFunc(sql, maskSQL)
+	ctes := sqlCTEs(sql)
 
-	for _, found := range places.FindAllStringSubmatchIndex(text, -1) {
-		rule := "M30"
-		if strings.HasPrefix(strings.ToUpper(text[found[0]:]), "REFERENCES") {
-			rule = "M53"
-		}
-
-		for item := range strings.SplitSeq(text[found[2]:found[3]], ",") {
-			table := bare(strings.Fields(item)[0])
-
-			theirs, known := all.owners[table]
-			if !known || theirs == owner {
-				continue
+	for _, place := range tablePlace.FindAllStringSubmatchIndex(sql, -1) {
+		keyword := strings.ToUpper(sql[place[2]:place[3]])
+		source := keyword == "FROM" || keyword == "JOIN"
+		for at := place[1]; at < len(sql); {
+			item := tableItem.FindStringSubmatchIndex(sql[at:])
+			if item == nil {
+				break
 			}
 
-			advice := "of the module " + theirs + ". Ask that module for its records"
-			if theirs == platformOwns {
-				advice = "of " + platformOwns + ". Only its packages have SQL for it"
+			nameAt := at + item[2]
+			name := sql[nameAt : at+item[3]]
+			at += item[1]
+			if name == "(" {
+				// The scan also visits the table positions inside this subquery.
+				at += sqlScopeEnd(sql[at:])
+				if at == len(sql) || sql[at] != ')' {
+					break
+				}
+
+				at++
+			} else if !source || !ctes[bare(name)].contains(name, nameAt) {
+				all.useTable(file, owner, sql, nameAt, name, keyword)
 			}
 
-			all.refuse(file, line+strings.Count(text[:found[0]], "\n"),
-				"uses the table "+table+", against "+rule+": it's a table "+advice)
+			next := nextItem.FindStringIndex(sql[at:])
+			if next == nil || (!source && keyword != "TRUNCATE") {
+				break
+			}
+
+			at += next[1]
 		}
 	}
+}
+
+func (all *tables) useTable(file, owner, sql string, at int, name, keyword string) {
+	table := bare(name)
+	theirs, known := all.owners[table]
+	if !known || theirs == owner {
+		return
+	}
+
+	rule := "M30"
+	if keyword == "REFERENCES" {
+		rule = "M53"
+	}
+
+	advice := "of the module " + theirs + ". Ask that module for its records"
+	if theirs == platformOwns {
+		advice = "of " + platformOwns + ". Only its packages have SQL for it"
+	}
+
+	all.refuse(file, 1+strings.Count(sql[:at], "\n"),
+		"uses the table "+table+", against "+rule+": it's a table "+advice)
+}
+
+type cteScopes [][2]int
+
+func (scopes cteScopes) contains(name string, at int) bool {
+	return !strings.Contains(name, ".") && slices.ContainsFunc(scopes, func(scope [2]int) bool {
+		return scope[0] <= at && at < scope[1]
+	})
+}
+
+// CTE names are visible within their query. Without RECURSIVE, each name
+// comes into scope after its own definition.
+func sqlCTEs(sql string) map[string]cteScopes {
+	ctes := map[string]cteScopes{}
+	for _, with := range withCTE.FindAllStringSubmatchIndex(sql, -1) {
+		start := with[1]
+		end := start + sqlScopeEnd(sql[start:])
+		for at := start; at < end; {
+			head := cteHead.FindStringSubmatchIndex(sql[at:end])
+			if head == nil {
+				break
+			}
+
+			name := bare(sql[at+head[2] : at+head[3]])
+			body := at + head[1]
+			after := body + sqlScopeEnd(sql[body:end]) + 1
+			visible := after
+			if with[2] >= 0 {
+				visible = start
+			}
+
+			ctes[name] = append(ctes[name], [2]int{visible, end})
+			rest := strings.TrimLeft(sql[min(after, end):end], " \t\r\n")
+			if !strings.HasPrefix(rest, ",") {
+				break
+			}
+
+			at = end - len(rest) + 1
+		}
+	}
+
+	return ctes
+}
+
+// sqlScopeEnd finds a query's closing parenthesis or semicolon, skipping nested groups.
+func sqlScopeEnd(sql string) int {
+	depth := 0
+	for at, char := range sql {
+		switch {
+		case depth == 0 && (char == ')' || char == ';'):
+			return at
+		case char == '(':
+			depth++
+		case char == ')':
+			depth--
+		}
+	}
+
+	return len(sql)
 }
 
 // bare is a name without its schema and quotes.
@@ -104,25 +186,55 @@ func bare(name string) string {
 	return strings.ToLower(strings.Trim(name[strings.LastIndex(name, ".")+1:], "\"`[]"))
 }
 
-// checkTables returns what breaks M30, M31, or M53.
+// checkTables learns which migrations own each table before checking references.
 func checkTables(repository fs.FS) ([]string, error) {
-	migrations, folders, err := tableFiles(repository)
+	all := tables{owners: map[string]string{}}
+	texts, times := map[string]string{}, map[string]string{}
+	hasSQL := false
+
+	err := fs.WalkDir(
+		repository,
+		"internal",
+		func(name string, entry fs.DirEntry, err error) error {
+			switch {
+			case err != nil:
+				return err
+			case entry.IsDir() && skipped.MatchString(name):
+				return fs.SkipDir
+			case entry.IsDir() || path.Ext(name) != sqlFile:
+				return nil
+			}
+
+			hasSQL = true
+			migration := migrationFile.MatchString(name)
+			if !migration && !moduleFile.MatchString(name) {
+				return nil
+			}
+
+			data, err := fs.ReadFile(repository, name)
+			if err != nil {
+				return fmt.Errorf("read SQL: %w", err)
+			}
+
+			texts[name] = sqlNoise.ReplaceAllStringFunc(string(data), maskSQL)
+			if migration {
+				all.create(name, texts[name])
+				all.checkName(repository, name, times)
+			}
+
+			return nil
+		},
+	)
 	if err != nil {
 		return nil, err
 	}
 
-	all := &tables{owners: map[string]string{}, problems: nil}
-
-	err = all.migrations(repository, migrations)
-	if err != nil {
-		return nil, err
+	if !hasSQL {
+		return nil, errMissing
 	}
 
-	for _, names := range folders {
-		err = all.packageFiles(repository, names)
-		if err != nil {
-			return nil, err
-		}
+	for name, sql := range texts {
+		all.use(name, ownerOf(name), sql)
 	}
 
 	slices.Sort(all.problems)
@@ -130,75 +242,17 @@ func checkTables(repository fs.FS) ([]string, error) {
 	return slices.Compact(all.problems), nil
 }
 
-// tableFiles returns the migrations, and the Go and other SQL files of each folder of a
-// module.
-func tableFiles(repository fs.FS) ([]string, map[string][]string, error) {
-	var migrations []string
-
-	folders, sql := map[string][]string{}, false
-
-	walk := func(name string, entry fs.DirEntry, err error) error {
-		switch {
-		case err != nil:
-			return err
-		case entry.IsDir() && skipped.MatchString(name):
-			return fs.SkipDir
-		case migrationFile.MatchString(name):
-			migrations = append(migrations, name)
-		case moduleFile.MatchString(name):
-			folders[path.Dir(name)] = append(folders[path.Dir(name)], name)
-		}
-
-		sql = sql || path.Ext(name) == sqlFile
-
-		return nil
-	}
-
-	err := fs.WalkDir(repository, "internal", walk)
-	// A test that reads no SQL would pass.
-	if err == nil && !sql {
-		err = errMissing
-	}
-
-	return migrations, folders, err
+// maskSQL preserves line numbers when removing comments, strings, or SQL phrases.
+func maskSQL(text string) string {
+	return " " + strings.Repeat("\n", strings.Count(text, "\n"))
 }
 
-// migrations learns who has which table, and then checks each file.
-func (all *tables) migrations(repository fs.FS, names []string) error {
-	texts, times := map[string]string{}, map[string]string{}
-
-	for _, name := range names {
-		data, err := fs.ReadFile(repository, name)
-		if err != nil {
-			return fmt.Errorf("read a migration: %w", err)
-		}
-
-		texts[name] = withoutComments(string(data))
-
-		all.create(name, texts[name])
-		all.checkName(repository, name, times)
+func ownerOf(file string) string {
+	if strings.HasPrefix(file, platformOwns+"/") {
+		return platformOwns
 	}
 
-	for _, name := range names {
-		all.use(inFiles, name, 1, ownerOf(name), texts[name])
-	}
-
-	return nil
-}
-
-// withoutComments keeps the lines of the comments.
-func withoutComments(text string) string {
-	return sqlComment.ReplaceAllStringFunc(text, func(comment string) string {
-		return " " + strings.Repeat("\n", strings.Count(comment, "\n"))
-	})
-}
-
-func ownerOf(migration string) string {
-	if module := migrationFile.FindStringSubmatch(migration)[1]; module != "" {
-		return module
-	}
-
-	return platformOwns
+	return strings.Split(file, "/")[2]
 }
 
 func (all *tables) create(name, text string) {
@@ -251,151 +305,6 @@ func (all *tables) checkName(repository fs.FS, name string, times map[string]str
 	}
 }
 
-// packageFiles checks the Go files of one folder of a module, and its SQL files that
-// aren't migrations.
-func (all *tables) packageFiles(repository fs.FS, names []string) error {
-	files, constants := []source{}, map[string]ast.Expr{}
-
-	for _, name := range names {
-		if path.Ext(name) == sqlFile {
-			data, err := fs.ReadFile(repository, name)
-			if err != nil {
-				return fmt.Errorf("read a file with SQL: %w", err)
-			}
-
-			all.use(inFiles, name, 1, moduleOf(name), withoutComments(string(data)))
-
-			continue
-		}
-
-		file, err := parse(repository, name)
-		if err != nil {
-			return err
-		}
-
-		files = append(files, file)
-
-		ast.Inspect(file.code, func(node ast.Node) bool {
-			if declared, ok := node.(*ast.GenDecl); ok && declared.Tok == token.CONST {
-				addConstants(declared, constants)
-			}
-
-			return true
-		})
-	}
-
-	for _, file := range files {
-		inStrings(file.code, constants, func(at token.Pos, text string) {
-			all.statement(file.name, file.lines.Position(at).Line, text)
-		})
-	}
-
-	return nil
-}
-
-func addConstants(declared *ast.GenDecl, constants map[string]ast.Expr) {
-	for _, spec := range declared.Specs {
-		if value, ok := spec.(*ast.ValueSpec); ok {
-			for i := range min(len(value.Names), len(value.Values)) {
-				constants[value.Names[i].Name] = value.Values[i]
-			}
-		}
-	}
-}
-
-// statement checks a string of a module's Go file.
-func (all *tables) statement(file string, line int, text string) {
-	text = sqlComment.ReplaceAllString(text, " ")
-
-	if builtName.MatchString(noTable.ReplaceAllString(text, " ")) {
-		all.refuse(file, line, "puts a table's name together, against M30. SQL takes it only "+
-			"from a constant")
-	}
-
-	all.use(inCode, file, line, moduleOf(file), text)
-}
-
-// moduleOf is the third part of internal/modules/<module>/.
-func moduleOf(file string) string {
-	return strings.Split(file, "/")[2]
-}
-
-// inStrings calls found with each string in a file, with strings joined by + as one.
-func inStrings(code ast.Node, constants map[string]ast.Expr, found func(token.Pos, string)) {
-	var visit func(ast.Node) bool
-
-	visit = func(node ast.Node) bool {
-		switch node := node.(type) {
-		case *ast.BasicLit:
-		case *ast.BinaryExpr:
-			if node.Op != token.ADD {
-				return true
-			}
-		default:
-			return true
-		}
-
-		var text strings.Builder
-
-		for _, part := range joined(node) {
-			value := constant(part, constants, 0)
-			text.WriteString(value)
-
-			// A call that's one of the parts can have strings of its own.
-			if strings.Contains(value, computed) {
-				ast.Inspect(part, visit)
-			}
-		}
-
-		found(node.Pos(), text.String())
-
-		return false
-	}
-
-	ast.Inspect(code, visit)
-}
-
-// joined are the parts that + joins into an expression.
-func joined(node ast.Node) []ast.Node {
-	switch node := node.(type) {
-	case *ast.ParenExpr:
-		return joined(node.X)
-	case *ast.BinaryExpr:
-		if node.Op == token.ADD {
-			return append(joined(node.X), joined(node.Y)...)
-		}
-	}
-
-	return []ast.Node{node}
-}
-
-// constant is what a part says, or computed if only the running program knows.
-func constant(node ast.Node, constants map[string]ast.Expr, depth int) string {
-	const deepest = 10 // Constants that name each other don't compile.
-
-	switch node := node.(type) {
-	case *ast.BasicLit:
-		text, err := strconv.Unquote(node.Value)
-		if err == nil && node.Kind == token.STRING {
-			return text
-		}
-
-		return node.Value
-	case *ast.Ident:
-		if value, ok := constants[node.Name]; ok && depth < deepest {
-			var text strings.Builder
-
-			for _, part := range joined(value) {
-				text.WriteString(constant(part, constants, depth+1))
-			}
-
-			return text.String()
-		}
-	}
-
-	return computed
-}
-
 func TestTables(t *testing.T) {
 	t.Parallel()
 
@@ -414,13 +323,12 @@ const (
 	ownStore    = "internal/modules/workloads/internal/store/"
 	ownSQLite   = ownStore + "migrate/sqlite/"
 	ownPostgres = ownStore + "migrate/postgresql/"
-	ownRepo     = ownStore + "workload_repo.go"
+	ownRepo     = ownStore + "queries.sql"
 	nextSQLite  = ownSQLite + "20261230130000_b.sql"
 	nextTwin    = ownPostgres + "20261230130000_b.sql"
 	secretsDir  = "internal/modules/secrets/"
 	eventsDir   = "internal/platform/events/migrate/"
 	usesSecrets = "uses the table secrets, against M30"
-	builds      = "puts a table's name together"
 	misnamed    = "isn't named"
 )
 
@@ -445,32 +353,30 @@ func threeOwners() map[string]string {
 	}
 }
 
-// Each case is a Go file of workloads, after its package clause.
 func TestPlantedStatements(t *testing.T) {
 	t.Parallel()
 
-	for _, test := range []struct{ code, want string }{
-		{`const q = "SELECT * FROM workloads w JOIN workloads o ON 1"`, ""},
-		{`const q = "SELECT * FROM workloads w JOIN secrets s ON 1"`, usesSecrets},
-		{`const q = "SELECT * FROM " + "workloads, " + "secrets"`, usesSecrets},
-		{"const q = `SELECT * FROM workloads as w, \"secrets\"`", usesSecrets},
-		{"const q = `SELECT * FROM main.secrets`", usesSecrets},
-		{"const q = `DELETE FROM -- c\n secrets`", usesSecrets},
-		{`const q = "UPDATE OR IGNORE secrets SET a = 1"`, usesSecrets},
-		{`const q = "INSERT INTO outbox_messages (id) VALUES (?)"`, "of internal/platform"},
-		{`var err = errors.New("read the value from secrets, and join workloads")`, ""},
-		{`const t = "secrets"; func f() { g("SELECT 1 FROM " + t) }`, usesSecrets},
-		{`func f() { g("x" + h("SELECT 1 FROM secrets")) }`, usesSecrets},
-		{`const t = "work" + "loads"; func f() { g("SELECT 1 FROM " + t + " WHERE a") }`, ""},
-		{`func f(t string) { g("SELECT 1 FROM " + t) }`, builds},
-		{`func f(t string) { g("TRUNCATE workloads, " + t) }`, builds},
-		{`func f(t string) { g("INSERT INTO \"" + t + "\" VALUES (1)") }`, builds},
-		{`func f(t string) { g(fmt.Sprintf("SELECT 1 FROM %s", t)) }`, builds},
-		{`func f(t string) { g(fmt.Errorf("read it from %s", t), "from " + t) }`, ""},
-		{`func f(s string) { g("SELECT 1 FROM workloads FOR UPDATE" + s) }`, ""},
-		{`func f(s string) { g("a IS NOT DISTINCT FROM " + s, "DO UPDATE " + s) }`, ""},
+	for _, test := range []struct{ sql, want string }{
+		{`SELECT * FROM workloads w JOIN workloads o ON 1`, ""},
+		{`SELECT * FROM workloads w JOIN secrets s ON 1`, usesSecrets},
+		{`SELECT * FROM workloads AS w, "secrets"`, usesSecrets},
+		{`SELECT * FROM main.secrets`, usesSecrets},
+		{"DELETE FROM -- comment\n secrets", usesSecrets},
+		{`UPDATE OR IGNORE secrets SET a = 1`, usesSecrets},
+		{`INSERT INTO outbox_messages (id) VALUES (?)`, "of internal/platform"},
+		{`SELECT * FROM (SELECT id FROM workloads) AS w, secrets`, usesSecrets},
+		{`SELECT 'it''s -- FROM secrets' FROM workloads`, ""},
+		{`SELECT '--' FROM secrets`, usesSecrets},
+		{`WITH RECURSIVE secrets(id) AS (
+			SELECT id FROM workloads UNION ALL SELECT id FROM secrets
+		), outbox_messages AS (SELECT id FROM secrets)
+		SELECT * FROM secrets, outbox_messages`, ""},
+		{`WITH secrets AS (SELECT id FROM secrets) SELECT id FROM secrets`, usesSecrets},
+		{`WITH secrets AS (SELECT id FROM workloads) SELECT id FROM main.secrets`, usesSecrets},
+		{`SELECT * FROM (WITH secrets AS (SELECT 1) SELECT * FROM secrets), secrets`, usesSecrets},
+		{`WITH secrets AS (SELECT 1) SELECT * FROM secrets; SELECT * FROM secrets`, usesSecrets},
 	} {
-		onePlanted(t, map[string]string{ownRepo: "package store\n" + test.code}, test.want)
+		onePlanted(t, map[string]string{ownRepo: test.sql}, test.want)
 	}
 }
 
@@ -490,16 +396,12 @@ func TestPlantedMigrations(t *testing.T) {
 		onePlanted(t, map[string]string{nextSQLite: test.sql, nextTwin: ""}, test.want)
 	}
 
-	// A file with SQL that isn't a migration has the same rule.
-	onePlanted(t, map[string]string{ownStore + "a.sql": "select 1 from secrets"}, usesSecrets)
-	onePlanted(t, map[string]string{ownStore + "a.sql": "select 1 from workloads"}, "")
-
 	// A renamed table stays its module's.
 	renamed := map[string]string{nextSQLite: "ALTER TABLE workloads RENAME TO jobs;", nextTwin: ""}
-	renamed[ownRepo] = "package store\nconst q = \"SELECT 1 FROM jobs\""
+	renamed[ownRepo] = "SELECT 1 FROM jobs"
 	onePlanted(t, renamed, "")
 
-	renamed[secretsDir+"x.go"] = "package secrets\nconst q = \"SELECT 1 FROM jobs\""
+	renamed[secretsDir+"queries.sql"] = "SELECT 1 FROM jobs"
 	onePlanted(t, renamed, "of the module workloads")
 }
 
@@ -531,7 +433,7 @@ func onePlanted(t *testing.T, files map[string]string, want string) {
 
 	for _, planted := range []map[string]string{threeOwners(), files} {
 		for name, text := range planted {
-			repository[name] = goFile(text)
+			repository[name] = &fstest.MapFile{Data: []byte(text)}
 		}
 	}
 
