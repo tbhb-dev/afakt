@@ -26,7 +26,7 @@ type SecretActions struct {
 
 // Module is the module of the audit log in the server.
 type Module struct {
-	store    store.Store
+	store    *store.Store
 	registry *audit.Registry
 	secrets  *audit.ActionLogger
 	created  audit.Action

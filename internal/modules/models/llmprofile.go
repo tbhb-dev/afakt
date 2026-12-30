@@ -168,7 +168,7 @@ func ParseLookup(value string) (Lookup, error) {
 	return lookup, nil
 }
 
-// Profile is the stored pairing of a provider and name with a secrets.
+// Profile is the stored pairing of a provider and name with a secret.
 type Profile struct {
 	ID, ProjectID        string
 	Ref                  Ref
@@ -177,7 +177,7 @@ type Profile struct {
 	CreatedAt, UpdatedAt time.Time
 }
 
-// Record pairs a profile with what the database knows about its secrets.
+// Record pairs a profile with what the database knows about its secret.
 type Record struct {
 	Profile       Profile
 	SecretName    string

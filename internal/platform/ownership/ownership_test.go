@@ -53,14 +53,16 @@ func (l lock) Release() error {
 // acquire returns what takes the named lock. With an error, or without a lock to give, it
 // returns that instead.
 func acquire(log *events, name string, none bool, err error) ownership.Acquire {
-	return func(context.Context) (ownership.Lock, string, error) {
+	return func(context.Context) (ownership.Acquired, string, error) {
 		*log = append(*log, "take "+name)
 
 		if none || err != nil {
-			return nil, "", err
+			return ownership.Acquired{}, "", err
 		}
 
-		return lock{name, time.Time{}, 0, log}, name + ".lock", nil
+		taken := ownership.Acquired{Lock: lock{name, time.Time{}, 0, log}}
+
+		return taken, name + ".lock", nil
 	}
 }
 

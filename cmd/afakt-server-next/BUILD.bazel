@@ -39,6 +39,7 @@ go_library(
         "//internal/platform/config",
         "//internal/platform/database",
         "//internal/platform/database/sqlite",
+        "//internal/platform/events",
         "//internal/platform/events/nats",
         "//internal/platform/health",
         "//internal/platform/httpserver",

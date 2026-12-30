@@ -216,8 +216,7 @@ func TestMigrationKeepsLock(t *testing.T) {
 	}
 }
 
-//nolint:ireturn // The shared PostgreSQL lock checks accept any kind of lock.
-func lockServer(ctx context.Context, address string) (ownership.Lock, error) {
+func lockServer(ctx context.Context, address string) (ownership.Acquired, error) {
 	direct := postgres.Direct{DirectURL: address, URL: nowhere, PasswordFile: ""}
 	lock, _, err := direct.Acquire(ctx)
 

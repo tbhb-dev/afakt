@@ -1,29 +1,47 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package store keeps the projects in the server's database, SQLite or PostgreSQL.
+// Package store keeps the projects in the server's database, SQLite or PostgreSQL. Each
+// new or changed project commits with its history and its event.
 package store
 
 import (
+	"context"
 	"embed"
 	"io/fs"
 
+	"go.tbhb.dev/afakt/internal/modules/projects"
 	"go.tbhb.dev/afakt/internal/platform/database"
+	"go.tbhb.dev/afakt/internal/platform/events"
+	"go.tbhb.dev/afakt/internal/platform/history"
 )
 
-//go:embed migrate
-var files embed.FS
+// Store is the module's records.
+type Store struct{ db *database.Handle }
 
-// Migrations returns the files that make the module's tables, as [database.Collect]
-// takes them.
+// New returns the records behind the module's handle of the database.
+func New(handle *database.Handle) *Store { return &Store{db: handle} }
+
+//go:embed migrate
+var migrations embed.FS
+
+// Migrations are the module's set for [database.Collect].
 func Migrations() fs.FS {
-	set, _ := fs.Sub(files, "migrate") // It fails only for a path that isn't valid.
+	set, _ := fs.Sub(migrations, "migrate") // Sub refuses only a malformed name.
 
 	return set
 }
 
-// Store keeps projects.
-type Store struct{ db *database.Handle }
+// record writes the history and the event of a project's latest revision, in the
+// transaction that made it.
+func (s *Store) record(
+	ctx context.Context, project projects.Project, actor history.Actor,
+) error {
+	var change history.Change
 
-// New returns a store on the module's handle of the database.
-func New(db *database.Handle) Store { return Store{db: db} }
+	change.Kind, change.RecordID, change.ProjectID = history.Project, project.ID, project.ID
+	change.Revision, change.Actor, change.HappenedAt = project.Revision, actor, project.UpdatedAt
+	change.Fields = []history.Field{{Name: "name", Value: project.Name}}
+
+	return events.RecordChange(ctx, s.db, change)
+}

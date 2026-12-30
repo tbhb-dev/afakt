@@ -16,6 +16,8 @@ go_library(
     deps = [
         "//internal/platform/database",
         "//internal/platform/database/postgres",
+        "//internal/platform/events",
+        "//vendor/github.com/jackc/pgx/v5:pgx",
     ],
 )
 

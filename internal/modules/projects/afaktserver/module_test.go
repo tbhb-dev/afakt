@@ -10,6 +10,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/projects/afaktserver"
 	"go.tbhb.dev/afakt/internal/platform/database/databasetest"
 	"go.tbhb.dev/afakt/internal/platform/database/sqlite"
+	"go.tbhb.dev/afakt/internal/platform/events"
 	"go.tbhb.dev/afakt/internal/platform/testutil/sqlitetest"
 )
 
@@ -25,7 +26,7 @@ func TestNewValidation(t *testing.T) {
 func ensureDefaultOnce(t *testing.T, path string) {
 	t.Helper()
 
-	opened, err := sqlite.Open(t.Context(), path, afaktserver.Migrations())
+	opened, err := sqlite.Open(t.Context(), path, events.Migrations(), afaktserver.Migrations())
 	if err != nil || opened == nil {
 		t.Fatal(err)
 

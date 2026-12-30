@@ -17,7 +17,7 @@ import (
 var errIncomplete = errors.New("projects needs a database")
 
 // Module is the module of projects in the server.
-type Module struct{ store store.Store }
+type Module struct{ store *store.Store }
 
 // New returns the module backed by db. The server makes the tables of [Migrations]
 // before [Module.EnsureDefault].
@@ -29,10 +29,11 @@ func New(db *database.Handle) (*Module, error) {
 	return &Module{store: store.New(db)}, nil
 }
 
-// Migrations returns the files that make the module's tables.
+// Migrations returns the files that make the module's tables. The server also needs
+// those of the outbox and the history, which each new or changed project goes into.
 func Migrations() fs.FS { return store.Migrations() }
 
 // EnsureDefault inserts the default project if it does not exist yet.
 func (m *Module) EnsureDefault(ctx context.Context) error {
-	return m.store.EnsureDefault(ctx)
+	return m.store.EnsureDefaultProject(ctx)
 }

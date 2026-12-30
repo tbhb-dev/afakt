@@ -2,6 +2,7 @@
 // Copyright Tony Burns
 
 // Package store keeps the audit log in the server's database, SQLite or PostgreSQL.
+// Entries only get added.
 package store
 
 import (
@@ -12,24 +13,23 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/database"
 )
 
-//go:embed migrate
-var files embed.FS
+var (
+	_ audit.Writer = (*Store)(nil)
+	_ audit.Reader = (*Store)(nil)
+)
 
-// Migrations returns the files that make the module's tables, as [database.Collect]
-// takes them.
+// Store is the log.
+type Store struct{ db *database.Handle }
+
+// New returns the log behind the module's handle of the database.
+func New(handle *database.Handle) *Store { return &Store{db: handle} }
+
+//go:embed migrate
+var migrations embed.FS
+
+// Migrations are the module's set for [database.Collect].
 func Migrations() fs.FS {
-	set, _ := fs.Sub(files, "migrate") // It fails only for a path that isn't valid.
+	set, _ := fs.Sub(migrations, "migrate") // Sub refuses only a malformed name.
 
 	return set
 }
-
-// Store keeps audit records.
-type Store struct{ db *database.Handle }
-
-var (
-	_ audit.Writer = Store{db: nil}
-	_ audit.Reader = Store{db: nil}
-)
-
-// New returns a store on the module's handle of the database.
-func New(db *database.Handle) Store { return Store{db: db} }

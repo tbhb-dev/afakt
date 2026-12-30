@@ -13,6 +13,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/platform/database"
 	"go.tbhb.dev/afakt/internal/platform/database/sqlite"
+	"go.tbhb.dev/afakt/internal/platform/events"
 	"go.tbhb.dev/afakt/internal/platform/ownership"
 	"go.tbhb.dev/afakt/internal/platform/telemetry"
 )
@@ -45,7 +46,10 @@ func connect(
 		return connections{}, fmt.Errorf("acquire data folder lock: %w", err)
 	}
 
-	database, _, err := folder.Open(ctx, migrations...)
+	// Every module's changes go into the outbox and the history, so they come first.
+	sets := append([]fs.FS{events.Migrations()}, migrations...)
+
+	database, _, err := folder.Open(ctx, sets...)
 	if err != nil {
 		release()
 

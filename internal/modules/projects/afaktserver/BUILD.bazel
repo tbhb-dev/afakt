@@ -26,6 +26,7 @@ go_test(
         "//internal/modules/projects",
         "//internal/platform/database/databasetest",
         "//internal/platform/database/sqlite",
+        "//internal/platform/events",
         "//internal/platform/testutil/sqlitetest",
     ],
 )
