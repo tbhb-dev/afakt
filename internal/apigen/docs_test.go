@@ -182,7 +182,7 @@ func plain(number legacy.Number) ([]byte, error) {
 
 	value, err := number.Float64()
 	if err != nil {
-		return []byte("0"), nil //nolint:nilerr // A default of 1e400 doesn't change what fits.
+		value = 0 // A default of 1e400 doesn't change what fits.
 	}
 
 	return []byte(strconv.FormatFloat(value, 'f', -1, 64)), nil
