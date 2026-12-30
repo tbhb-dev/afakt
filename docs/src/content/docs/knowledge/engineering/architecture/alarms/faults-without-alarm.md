@@ -118,6 +118,8 @@ When the server begins to place starts, decide again which of these needs an ala
 
 [The guest can't send the patch of a workspace](../../faults/workspace-patch-missing.md): so far, nothing requests one with `workspaceDiff`. Once the supervisor does, the result of the workload says why the patch is missing.
 
+[Adding a repository fails](../../faults/repository-add-fails.md): no route or command calls the add yet. Once one does, whoever asks for the repository gets the error.
+
 A [worker that can't read or save its ID](../../faults/worker-identity-unavailable.md) still takes launches. It reports to the server once it saves its ID and run number.
 
 - [A workspace can't get its first files](../../faults/repository-refused.md): the reason on the instance has it, once somebody builds the fill.
