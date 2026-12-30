@@ -636,7 +636,7 @@ func managedSupervisor(t *testing.T) (worker.Folder, *net.UnixListener, *os.Proc
 
 	err := errors.Join(
 		atomicfile.Create(filepath.Join(handle.dir, ownerLock)),
-		writeRecord(writer, handle.dir, startRecord, aStart()),
+		writeRecord(writer, handle.dir, startRecord, startOfWorkload(profileOwner)),
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -768,5 +768,20 @@ func TestCause(t *testing.T) {
 
 	if err != nil || got == nil || *got != stopped {
 		t.Errorf("%v: %+v in %s", err, got, dir)
+	}
+}
+
+// Safety: no supervisor ends on a stop of the other kind of workload.
+func TestOtherKind(t *testing.T) {
+	t.Parallel()
+
+	for opcode, ofManaged := range map[byte]bool{'K': false, 'S': false, graceOp: true} {
+		if otherKind(opcode, ofManaged) || !otherKind(opcode, !ofManaged) {
+			t.Errorf("%c isn't only for managed = %t", opcode, ofManaged)
+		}
+	}
+
+	if otherKind(control.CommandOp, true) || otherKind(control.CommandOp, false) {
+		t.Error("a command is for both kinds")
 	}
 }

@@ -75,6 +75,9 @@ func TestStopsStoredBeforeAcknowledged(t *testing.T) {
 	}
 	reporter := serving().reporter()
 	reporter.Folders, reporter.Sender = folders, sender
+	reporter.taken, reporter.Room = new(taken), openRoom{}
+	boot := new(delivery)
+	boot.Reporter = reporter
 
 	var report worker.Report
 
@@ -92,8 +95,8 @@ func TestStopsStoredBeforeAcknowledged(t *testing.T) {
 
 	twice()
 
-	if !slices.Equal(sender.acked, []int64{0, 0}) {
-		t.Fatalf("acknowledged %v without a stored stop", sender.acked)
+	if !slices.Equal(sender.acked, []int64{0, 0}) || boot.free(t.Context()) {
+		t.Fatalf("acknowledged %v without a stored stop, or free to boot", sender.acked)
 	}
 
 	folders.caused = nil
@@ -103,7 +106,7 @@ func TestStopsStoredBeforeAcknowledged(t *testing.T) {
 	first, second := folders.look(0), folders.look(1)
 	if first.Cause == nil || first.Cause.Reason != worker.StoppedReason ||
 		first.Cause.Grace != 30*time.Second || second.Cause != nil ||
-		*report.Control != 2 {
+		*report.Control != 2 || !boot.free(t.Context()) {
 		t.Errorf("causes %+v and %+v, number %d", first.Cause, second.Cause, *report.Control)
 	}
 }

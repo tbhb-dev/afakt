@@ -361,12 +361,39 @@ func TestReceivedFullDisk(t *testing.T) {
 	}
 }
 
+// Safety: a receipt whose folder didn't sync once it was in place allows nothing.
+func TestReceivedUnsyncedPlace(t *testing.T) {
+	t.Parallel()
+
+	provider := managedProvider(t)
+
+	err := provider.Intend(anIntent())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	provider.records.Fail = func(at atomicfile.Step, path string) error {
+		if at == atomicfile.SyncFolder && filepath.Base(path) == claimRecord {
+			return errFull
+		}
+
+		return nil
+	}
+
+	err = provider.Received(onlyStart(t, provider), aReceipt(time.Time{}))
+	if got := onlyStart(t, provider); err == nil || !got.Unclaimed {
+		t.Errorf("%v, %+v", err, got)
+	}
+}
+
 // failingClaim fails the given step of each write of the answer to a claim.
 func failingClaim(step atomicfile.Step) atomicfile.Writer {
 	var writer atomicfile.Writer
 
 	writer.Fail = func(at atomicfile.Step, path string) error {
-		if at == step && strings.HasPrefix(filepath.Base(path), claimRecord+".") {
+		// The record is written under a name of its own, and then placed.
+		name, _, _ := strings.Cut(filepath.Base(path), ".")
+		if at == step && name == claimRecord {
 			return errFull
 		}
 

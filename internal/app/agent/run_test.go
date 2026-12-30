@@ -30,6 +30,20 @@ const timeLimit, exitUnknown = "time-limit", "exit-unknown"
 const claude, harnessFailed = "claude", "harness-failed"
 
 // gone is the lookup of a computer that doesn't have the workload anymore.
+// openSlot is a slot that nothing else wants.
+type openSlot struct{}
+
+func (openSlot) Take(context.Context) error { return nil }
+
+// takenSlot is one that stays taken until the launch gives up.
+type takenSlot struct{}
+
+func (takenSlot) Take(ctx context.Context) error {
+	<-ctx.Done()
+
+	return errors.Join(ctx.Err())
+}
+
 func gone(context.Context, string) (workload.LocalView, error) {
 	return workload.LocalView{}, fs.ErrNotExist
 }
@@ -126,7 +140,7 @@ func TestRunnerArguments(t *testing.T) {
 
 		var calls [][]string
 
-		runner := agent.Runner{View: gone, Run: func(
+		runner := agent.Runner{Slot: openSlot{}, View: gone, Run: func(
 			_ context.Context, opts workload.LocalOptions, bundle *workload.BundleInfo,
 			data io.ReadSeeker, argv []string,
 			stdin io.Reader, _, _ io.Writer,
@@ -206,14 +220,19 @@ func TestRunnerCapture(t *testing.T) {
 
 		var log strings.Builder
 
-		runner := agent.Runner{View: gone, Log: slog.New(slog.NewTextHandler(&log, nil)), Run: func(
-			_ context.Context, _ workload.LocalOptions, _ *workload.BundleInfo, _ io.ReadSeeker, _ []string,
-			_ io.Reader, stdout, stderr io.Writer,
-		) (string, int, error) {
-			outputs = writeChunks(trial, [2]io.Writer{stdout, stderr})
+		runner := agent.Runner{
+			Slot: openSlot{},
+			View: gone,
+			Log:  slog.New(slog.NewTextHandler(&log, nil)),
+			Run: func(
+				_ context.Context, _ workload.LocalOptions, _ *workload.BundleInfo, _ io.ReadSeeker, _ []string,
+				_ io.Reader, stdout, stderr io.Writer,
+			) (string, int, error) {
+				outputs = writeChunks(trial, [2]io.Writer{stdout, stderr})
 
-			return "id", end.code, end.err
-		}}
+				return "id", end.code, end.err
+			},
+		}
 		result := runner.Launch(ctx, launch("go"))
 		// The reason of a failed start goes to the log. The word below has none of it.
 		unstarted := errors.Is(end.err, workload.ErrNotStarted) ||
@@ -248,7 +267,7 @@ func TestClaudeOutputLimits(t *testing.T) {
 
 	for _, size := range []int{errLimit, errLimit + 1} {
 		for _, answer := range []int{outLimit, outLimit + 1} {
-			runner := agent.Runner{View: gone, Run: func(
+			runner := agent.Runner{Slot: openSlot{}, View: gone, Run: func(
 				_ context.Context, _ workload.LocalOptions, _ *workload.BundleInfo, _ io.ReadSeeker,
 				_ []string, _ io.Reader, stdout, stderr io.Writer,
 			) (string, int, error) {
@@ -342,7 +361,7 @@ func TestRunnerCancelled(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(t.Context())
 
-	result := agent.Runner{View: gone, Run: func(
+	result := agent.Runner{Slot: openSlot{}, View: gone, Run: func(
 		runCtx context.Context, _ workload.LocalOptions, _ *workload.BundleInfo, _ io.ReadSeeker, _ []string,
 		_ io.Reader, _, _ io.Writer,
 	) (string, int, error) {
@@ -415,7 +434,8 @@ func checkLeftover(
 
 	asked := []string{}
 	result := agent.Runner{
-		Log: slog.New(slog.NewTextHandler(&log, nil)),
+		Slot: openSlot{},
+		Log:  slog.New(slog.NewTextHandler(&log, nil)),
 		View: func(ctx context.Context, id string) (workload.LocalView, error) {
 			if ctx.Err() != nil {
 				trial.Fatalf("lookup with an ended context: %v", ctx.Err())
@@ -464,7 +484,8 @@ func TestRunnerLeftoverHang(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		began := time.Now()
 		result := agent.Runner{
-			Log: slog.New(slog.DiscardHandler),
+			Slot: openSlot{},
+			Log:  slog.New(slog.DiscardHandler),
 			View: func(ctx context.Context, _ string) (workload.LocalView, error) {
 				<-ctx.Done()
 
@@ -533,6 +554,7 @@ func checkRepository(
 
 	ctx, cancel := context.WithTimeout(t.Context(), limit)
 	result := agent.Runner{
+		Slot: openSlot{},
 		View: gone,
 		Log:  slog.New(slog.NewTextHandler(&log, nil)),
 		Repository: func(
@@ -568,5 +590,19 @@ func checkRepository(
 	if result.Reason != reason || runs != wantRuns || closed != (failure == nil) ||
 		strings.Contains(log.String(), request.LaunchID) != (failure != nil) {
 		t.Errorf("%+v after %d runs, closed: %t, and logged %q", result, runs, closed, &log)
+	}
+}
+
+// A launch that never gets the worker's slot starts no machine.
+func TestLaunchWithoutSlot(t *testing.T) {
+	t.Parallel()
+
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	// Without a Run, a launch that went on would panic.
+	result := agent.Runner{Slot: takenSlot{}, View: gone, Run: nil}.Launch(ctx, launch("x"))
+	if result.Outcome != domain.Failed || result.Reason != domain.WorkloadNotStarted {
+		t.Errorf("%+v", result)
 	}
 }

@@ -34,6 +34,30 @@ type taken struct {
 	offered   []worker.Offer // Of the last answer.
 	preparing map[worker.Offer]*preparing
 	refused   map[worker.Offer]bool // Ones that the worker doesn't take.
+	held      bool                  // A stop of the server isn't stored yet.
+}
+
+// hold says whether a stop isn't stored yet.
+func (t *taken) hold(held bool) {
+	if t == nil {
+		return
+	}
+
+	t.mu.Lock()
+	defer t.mu.Unlock()
+
+	t.held = held
+}
+
+func (t *taken) holds() bool {
+	if t == nil {
+		return false
+	}
+
+	t.mu.Lock()
+	defer t.mu.Unlock()
+
+	return t.held
 }
 
 type preparing struct {
@@ -214,7 +238,7 @@ func (d *delivery) prepare(ctx context.Context, claim worker.Claim) error {
 
 	defer cancel()
 
-	if !d.Room(ctx) || !d.taken.begin(offer, cancel) {
+	if !d.Room.Free(ctx) || !d.taken.begin(offer, cancel) {
 		return nil
 	}
 
@@ -229,7 +253,10 @@ func (d *delivery) prepare(ctx context.Context, claim worker.Claim) error {
 	}
 
 	if err == nil && own.Err() == nil {
-		err = d.Folders.Intend(own, worker.Intent{Claim: claim, Preparation: needs})
+		// If a launch has the slot by now, nothing gets stored, and the offer comes again.
+		_, err = d.Room.Reserve(func() error {
+			return d.Folders.Intend(own, worker.Intent{Claim: claim, Preparation: needs})
+		})
 	}
 
 	if _, last := errors.AsType[worker.RefusalError](err); last {

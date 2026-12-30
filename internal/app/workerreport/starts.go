@@ -282,11 +282,16 @@ func (d *delivery) boot(ctx context.Context, sender *worker.Claim, start worker.
 				return err
 			}
 
-			return d.Folders.Boot(ctx, start, d.Room)
+			return d.Folders.Boot(ctx, start, d.free)
 		},
 		func(err error) {
 			d.log.WarnContext(ctx, "start not booted", "start", start.StartID, "error", err)
 		})
+}
+
+// free says whether a start may boot now.
+func (d *delivery) free(ctx context.Context) bool {
+	return !d.taken.holds() && d.Room.Free(ctx)
 }
 
 // input gets the input of a start into its folder, and says whether it's there.

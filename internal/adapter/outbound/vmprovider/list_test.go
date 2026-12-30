@@ -403,6 +403,14 @@ func aStart() ManagedStart {
 	return ManagedStart{Start: aStartID, Reservation: 2, Attempt: 1}
 }
 
+// startOfWorkload is the record of the start of the workload with this ID.
+func startOfWorkload(workloadID string) intent {
+	record := intentOf(anIntent())
+	record.Workload = workloadID
+
+	return record
+}
+
 // managedFolder writes the records of a start of the workload with this ID before
 // any boot, and returns the folder. Nobody holds its lock.
 func managedFolder(t *testing.T, provider Provider, workloadID string) string {
@@ -417,7 +425,7 @@ func managedFolder(t *testing.T, provider Provider, workloadID string) string {
 	err := errors.Join(
 		os.Mkdir(dir, privateDir),
 		atomicfile.Create(filepath.Join(dir, ownerLock)),
-		writeRecord(provider.records, dir, startRecord, aStart()),
+		writeRecord(provider.records, dir, startRecord, startOfWorkload(workloadID)),
 		writeBoot(dir, record),
 	)
 	if err != nil {
@@ -479,15 +487,19 @@ func damagedRecords() map[string][2]string {
 		"a half-written start": {startRecord, `{"start":"workload_st`},
 		"two starts in one record": {
 			startRecord,
-			`{"start":"workload_start_01kc000000e008000000000001","reservation":1,"attempt":1}{}`,
+			`{"start":"workload_start_01kc000000e008000000000001","reservation":1,"attempt":1,"workload":"one"}{}`,
 		},
 		"an unknown field": {
 			startRecord,
-			`{"start":"workload_start_01kc000000e008000000000001","reservation":1,"old":1}`,
+			`{"start":"workload_start_01kc000000e008000000000001","reservation":1,"attempt":1,"workload":"one","old":1}`,
 		},
 		"no reservation": {
 			startRecord,
-			`{"start":"workload_start_01kc000000e008000000000001","reservation":0,"attempt":1}`,
+			`{"start":"workload_start_01kc000000e008000000000001","reservation":0,"attempt":1,"workload":"one"}`,
+		},
+		"a start without a workload": {
+			startRecord,
+			`{"start":"workload_start_01kc000000e008000000000001","reservation":2,"attempt":1}`,
 		},
 		"a damaged boot record": {bootRecord, "?"},
 		"a local workload's boot record": {
@@ -502,11 +514,12 @@ func damagedRecords() map[string][2]string {
 		},
 		"an empty answer": {answerRecord, ""},
 		"a start ID of another form": {
-			startRecord, `{"start":"workload_start_1","reservation":2,"attempt":1}`,
+			startRecord,
+			`{"start":"workload_start_1","reservation":2,"attempt":1,"workload":"one"}`,
 		},
 		"a reservation too high for the server": {
 			startRecord,
-			`{"start":"workload_start_01kc000000e008000000000001","reservation":9007199254740992,"attempt":1}`,
+			`{"start":"workload_start_01kc000000e008000000000001","reservation":9007199254740992,"attempt":1,"workload":"one"}`,
 		},
 		"a marker of another attempt": {
 			markerRecord,
@@ -648,6 +661,13 @@ func TestUnreadableFolderOfWorkloads(t *testing.T) {
 	}
 }
 
+// unclaimed is a folder that has nothing but the intent to claim its start.
+func unclaimed(folder worker.Folder) worker.Folder {
+	folder.Unclaimed = true
+
+	return folder
+}
+
 // Folders of all kinds stand beside each other: one that's being made and a log
 // say nothing, a running one and a dead one are listed.
 func TestStarts(t *testing.T) {
@@ -691,7 +711,7 @@ func TestStarts(t *testing.T) {
 
 	expected := map[string]worker.Folder{
 		held:   want(held, "held", true, false, ""),
-		making: want(making, "", true, false, ""),
+		making: unclaimed(want(making, "making", true, false, "")),
 		lost:   want(lost, "lost", false, true, ""),
 		done:   want(done, "done", false, true, worker.EndedAnswer),
 	}
@@ -724,6 +744,9 @@ func TestContradictingRecords(t *testing.T) {
 		"another boot":       {finishedRecord, start + `"boot":"b","code":3,` + moment, 1},
 		"an impossible code": {finishedRecord, start + `"boot":"a","code":256,` + moment, 1},
 		"an exit of no time": {finishedRecord, start + `"boot":"a","code":3}`, 1},
+		"an exit of nothing": {finishedRecord, start + `"boot":"a",` + moment, 1},
+		"a lost exit":        {finishedRecord, start + `"boot":"a","lost":true,` + moment, 0},
+		"a lost exit status": {finishedRecord, start + `"boot":"a","lost":true,"code":0,` + moment, 1},
 		"a start of no time": {startedRecord, start + `"boot":"a"}`, 1},
 		"a start of another": {startedRecord, start + `"boot":"b",` + moment, 1},
 		"no boot record":     {bootRecord, "", 1},

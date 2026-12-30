@@ -15,7 +15,6 @@ import (
 	"net"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -777,8 +776,7 @@ func TestOrphanedExit(t *testing.T) {
 
 	provider := managedProvider(t)
 	dir := managedFolder(t, provider, profileOwner)
-	rec := recorderOf(dir)
-	gone := make(chan struct{})
+	rec, gone := recorderOf(dir), make(chan struct{})
 	rec.orphanedBy(gone)
 	told := watched(rec)
 	err := told.config.Created()
@@ -786,15 +784,15 @@ func TestOrphanedExit(t *testing.T) {
 	close(gone)
 	rec.exitedNow()
 
-	err = errors.Join(err, rec.recordExit(137))
-	_, finished := os.Stat(filepath.Join(dir, finishedRecord))
-	_, started := os.Stat(filepath.Join(dir, startedRecord))
+	var finished exitRecord
 
-	if err != nil || !errors.Is(finished, os.ErrNotExist) || started != nil {
-		t.Errorf("%v, finished %v, started %v", err, finished, started)
+	err = errors.Join(err, rec.recordExit(137))
+	// The time of the end stays, without an exit status that the command didn't have.
+	_, readErr := readRecord(dir, finishedRecord, &finished)
+	if errors.Join(err, readErr) != nil || !finished.Lost || finished.Code != nil ||
+		finished.At.IsZero() || ranToEnd(dir) {
+		t.Errorf("%v, finished %+v", errors.Join(err, readErr), finished)
 	}
 
-	var local *recorder
-
-	local.orphanedBy(gone)
+	(*recorder)(nil).orphanedBy(gone) // A local workload has none.
 }

@@ -34,7 +34,7 @@ func readClaim(
 	}
 
 	// An intent to claim names its workload.
-	folder.Unclaimed = !found && !booted && start.Workload != ""
+	folder.Unclaimed = !found && !booted
 
 	booting, err := begun(dir, start, found, marker)
 	if err != nil {
@@ -65,8 +65,7 @@ func begun(dir string, start intent, claimed bool, marker marked) (bool, error) 
 	var none marked
 
 	unmarked := marker == none
-	if attempt.ManagedStart != start.ManagedStart || !unmarked && attempt != marker ||
-		!claimed && start.Workload != "" {
+	if attempt.ManagedStart != start.ManagedStart || !unmarked && attempt != marker || !claimed {
 		return true, fmt.Errorf("record %s of %s: %w", attemptRecord, dir, errContradiction)
 	}
 
@@ -74,7 +73,7 @@ func begun(dir string, start intent, claimed bool, marker marked) (bool, error) 
 }
 
 // ranToEnd says whether dir has a complete record of how the main process of
-// its start and its latest boot ended.
+// its start and its latest boot ended by itself.
 func ranToEnd(dir string) bool {
 	var record intent
 
@@ -82,7 +81,7 @@ func ranToEnd(dir string) bool {
 	boot, err := readBootRecords(dir)
 	attempt, attemptErr := readAttempt(dir, record.ManagedStart)
 
-	return errors.Join(startErr, err, attemptErr) == nil && boot.hasEnd &&
+	return errors.Join(startErr, err, attemptErr) == nil && boot.hasEnd && !boot.finished.Lost &&
 		boot.contradiction(record.ManagedStart) == "" && boot.marker == attempt
 }
 
@@ -127,7 +126,7 @@ func (b bootRecords) fill(folder *worker.Folder, start ManagedStart) error {
 	}
 
 	if b.hasEnd {
-		folder.ExitCode, folder.FinishedAt = &b.finished.Code, b.finished.At
+		folder.ExitCode, folder.FinishedAt = b.finished.Code, b.finished.At
 	}
 
 	return nil
@@ -156,8 +155,12 @@ func (b bootRecords) marksBoot(start ManagedStart) bool {
 func (b bootRecords) endsStart() bool {
 	const highest = 255 // The highest exit status.
 
-	return b.hasStart && b.finished.marked == b.marker && !b.finished.At.IsZero() &&
-		b.finished.Code >= 0 && b.finished.Code <= highest
+	code := b.finished.Code
+	// An exit status, or the word that there's none. A record without either is damaged.
+	said := b.finished.Lost && code == nil ||
+		!b.finished.Lost && code != nil && *code >= 0 && *code <= highest
+
+	return b.hasStart && b.finished.marked == b.marker && !b.finished.At.IsZero() && said
 }
 
 // readHost adds what the supervisor, the host and the server have said about

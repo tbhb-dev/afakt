@@ -106,7 +106,7 @@ func (p Provider) look(ctx context.Context, dir string) (worker.Folder, error) {
 		return folder, withoutStart(dir)
 	case lockErr != nil:
 		return folder, lockErr
-	case !start.valid():
+	case !start.valid() || record.Workload == "":
 		return folder, errBadStart
 	}
 
@@ -152,10 +152,8 @@ func (p Provider) kind(dir string, start intent, unborn bool) (string, bool, err
 	record, err := readBoot(dir)
 
 	switch {
-	case errors.Is(err, os.ErrNotExist) && unborn && start.Workload != "":
-		return start.Workload, false, p.filed(dir, start.Workload)
 	case errors.Is(err, os.ErrNotExist) && unborn:
-		return "", false, p.unnamed(dir)
+		return start.Workload, false, p.filed(dir, start.Workload)
 	case errors.Is(err, os.ErrNotExist):
 		return "", false, errNoBootRecord
 	case err != nil:
@@ -176,15 +174,4 @@ func (p Provider) filed(dir, workloadID string) error {
 	}
 
 	return nil
-}
-
-// unnamed is the error of a folder that nothing names a workload for. A launch
-// that holds the lock may not have written its boot record yet.
-func (p Provider) unnamed(dir string) error {
-	held, err := isHeld(dir)
-	if err == nil && !held {
-		err = errNoBootRecord
-	}
-
-	return err
 }

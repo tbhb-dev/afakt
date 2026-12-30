@@ -60,7 +60,7 @@ func writeFirst(writer atomicfile.Writer, dir, name string, value any) error {
 		return errors.Join(os.Remove(filepath.Join(dir, own)))
 	}
 
-	return errors.Join(err, files.SyncFolder(dir))
+	return errors.Join(err, writer.Keep(filepath.Join(dir, name)))
 }
 
 func readCause(dir string, start ManagedStart) (*worker.Cause, error) {

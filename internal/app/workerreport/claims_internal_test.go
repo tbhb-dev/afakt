@@ -224,7 +224,7 @@ func (w *claimWorld) run(t *testing.T) func() {
 	ctx, cancel := context.WithCancel(t.Context())
 	reporter := serving().reporter()
 	reporter.Folders, reporter.Sender, reporter.Ends, reporter.Starts = claimFolders{w}, w, w, w
-	reporter.Room = func(context.Context) bool { return true }
+	reporter.Room = openRoom{}
 	done := make(chan struct{})
 
 	go func() {

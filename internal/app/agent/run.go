@@ -30,9 +30,18 @@ type RunMain func(
 	data io.ReadSeeker, argv []string, stdin io.Reader, stdout, stderr io.Writer,
 ) (string, int, error)
 
+// Slot is the one slot of a named worker, which a launch shares with the starts from the
+// server.
+type Slot interface {
+	// Take waits for the slot. Only the end of ctx gives an error.
+	Take(ctx context.Context) error
+}
+
 // Runner runs coding agents in workloads.
 type Runner struct {
-	Run RunMain
+	// Slot is taken before any machine of a launch starts.
+	Slot Slot
+	Run  RunMain
 	// View looks up a local workload by its ID, and returns an error matching
 	// [fs.ErrNotExist] for an absent one.
 	View func(context.Context, string) (workload.LocalView, error)
@@ -58,6 +67,13 @@ func (r Runner) Launch(ctx context.Context, launch agent.Launch) agent.Result {
 		bundle *workload.BundleInfo
 		data   io.ReadSeeker
 	)
+
+	err := r.Slot.Take(ctx)
+	if err != nil {
+		result.Outcome, result.Reason = withoutStatus(ctx, errors.Join(err, workload.ErrNotStarted))
+
+		return result
+	}
 
 	if launch.RepositoryCommit != "" {
 		info, file, err := r.Repository(ctx, launch.LaunchID, launch.RepositoryCommit)

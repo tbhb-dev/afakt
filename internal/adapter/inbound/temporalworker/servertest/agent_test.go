@@ -133,7 +133,7 @@ func pollAgent(
 
 // gateOf is a worker's gate over the lock that slot tries.
 func gateOf(slot local.Slot) *local.Gate {
-	return local.NewGate(slot, "darwin_arm64", slog.Default())
+	return local.NewGate(slot, local.Slots(nil), "darwin_arm64", slog.Default())
 }
 
 // lockSlot is the slot of a test: the lock at path, or always free without one.
@@ -185,7 +185,7 @@ func TestAgentWorker(t *testing.T) {
 	for _, name := range []string{agentAlpha, agentBeta} {
 		var busy atomic.Int32
 
-		appRunner := app.Runner{View: absentWorkload, Run: func(
+		appRunner := app.Runner{Slot: openSlot{}, View: absentWorkload, Run: func(
 			_ context.Context, opts workload.LocalOptions, _ *workload.BundleInfo, _ io.ReadSeeker, _ []string,
 			stdin io.Reader, out, stderr io.Writer,
 		) (string, int, error) {
@@ -682,3 +682,8 @@ func checkSlotWaitCase(
 		t.Fatalf("second=%+v calls=%d", second, probe.calls.Load())
 	}
 }
+
+// openSlot is a worker's slot that nothing else wants.
+type openSlot struct{}
+
+func (openSlot) Take(context.Context) error { return nil }

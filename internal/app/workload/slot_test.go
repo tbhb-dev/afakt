@@ -92,7 +92,8 @@ func TestGatePlatform(t *testing.T) {
 	} {
 		slot := newSlot("old")
 
-		err := app.NewGate(slot, platform, slog.New(slog.DiscardHandler)).Open(t.Context())
+		err := app.NewGate(slot, app.Slots(nil), platform, slog.New(slog.DiscardHandler)).
+			Open(t.Context())
 		if !errors.Is(err, want.err) || slot.looks != want.looks {
 			t.Errorf("%s: got %v after %d looks, want %v after %d",
 				platform, err, slot.looks, want.err, want.looks)
@@ -102,7 +103,7 @@ func TestGatePlatform(t *testing.T) {
 	slot := newSlot()
 	slot.err = errNoFolder
 
-	err := app.NewGate(slot, mac, slog.New(slog.DiscardHandler)).Open(t.Context())
+	err := app.NewGate(slot, app.Slots(nil), mac, slog.New(slog.DiscardHandler)).Open(t.Context())
 	if !errors.Is(err, errNoFolder) {
 		t.Errorf("without a folder: %v", err)
 	}
@@ -115,7 +116,7 @@ func TestGateLongHold(t *testing.T) {
 
 	synctest.Test(t, func(t *testing.T) {
 		slot := newSlot("old")
-		gate := app.NewGate(slot, mac, slog.New(slog.DiscardHandler))
+		gate := app.NewGate(slot, app.Slots(nil), mac, slog.New(slog.DiscardHandler))
 		granted := make(chan error, 1)
 
 		go func() { granted <- gate.Acquire(t.Context()) }()
@@ -145,7 +146,7 @@ func TestGateStop(t *testing.T) {
 
 	synctest.Test(t, func(t *testing.T) {
 		slot := newSlot("old")
-		gate := app.NewGate(slot, mac, slog.New(slog.DiscardHandler))
+		gate := app.NewGate(slot, app.Slots(nil), mac, slog.New(slog.DiscardHandler))
 		ctx, cancel := context.WithCancel(t.Context())
 		ended := make(chan error, 2)
 
@@ -186,7 +187,7 @@ func TestGateLog(t *testing.T) {
 	var text bytes.Buffer
 
 	slot := newSlot()
-	gate := app.NewGate(slot, mac, slog.New(slog.NewTextHandler(&text, nil)))
+	gate := app.NewGate(slot, app.Slots(nil), mac, slog.New(slog.NewTextHandler(&text, nil)))
 
 	for _, change := range []func(){
 		func() {},
@@ -351,8 +352,12 @@ func TestGateOrders(t *testing.T) {
 
 			slot := newSlot()
 			run := gateRun{
-				slot: slot, gate: app.NewGate(slot, mac, slog.New(slog.DiscardHandler)),
-				granted: make(chan bool, 2), waiting: 0, out: false, running: false,
+				slot:    slot,
+				gate:    app.NewGate(slot, app.Slots(nil), mac, slog.New(slog.DiscardHandler)),
+				granted: make(chan bool, 2),
+				waiting: 0,
+				out:     false,
+				running: false,
 			}
 			failed = run.play(ctx, events)
 		})
@@ -388,4 +393,63 @@ func TestSlots(t *testing.T) {
 			t.Errorf("%s: %+v, %v", name, locks, err)
 		}
 	}
+}
+
+// Safety: while a permit waits for a launch, a start from the server takes the slot
+// only until the launch does, and never beside it. Liveness: the launch gets the slot
+// once the start's machine is gone.
+func TestGateTake(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		launches, starts := newSlot(), newSlot()
+		gate := app.NewGate(launches, starts, mac, slog.New(slog.DiscardHandler))
+		taken := make(chan error, 1)
+
+		err := gate.Acquire(t.Context()) // The poll's, before any launch or start.
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		reserved, err := gate.Reserve(func() error {
+			starts.set(func() { starts.held["start"] = true })
+
+			return nil
+		})
+		if !reserved || err != nil || !gate.Free(t.Context()) {
+			t.Fatalf("a start beside an idle poll: %t, %v", reserved, err)
+		}
+
+		go func() { taken <- gate.Take(t.Context()) }()
+
+		time.Sleep(soon)
+
+		if len(taken) != 0 || !gate.Free(t.Context()) {
+			t.Fatal("the launch didn't wait for the start, or blocked its boot")
+		}
+
+		starts.set(func() { delete(starts.held, "start") })
+
+		err = <-taken
+		reserved, unrun := gate.Reserve(func() error { return errBroken })
+
+		if err != nil || reserved || unrun != nil || gate.Free(t.Context()) {
+			t.Fatalf("beside a launch: %v, %t, %v", err, reserved, unrun)
+		}
+
+		gate.Release()
+
+		if !gate.Free(t.Context()) {
+			t.Fatal("not free after the launch")
+		}
+
+		launches.set(func() { launches.held["local"] = true })
+		ctx, cancel := context.WithTimeout(t.Context(), soon)
+		defer cancel()
+
+		err = gate.Take(ctx)
+		if !errors.Is(err, context.DeadlineExceeded) || gate.Free(t.Context()) {
+			t.Fatalf("beside another machine: %v", err)
+		}
+	})
 }

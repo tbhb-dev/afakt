@@ -164,7 +164,9 @@ func serve(stopping *halt, connect Connect, driver func(dir string) hypervisor.D
 	room := newReception()
 
 	closeSocket, err := plan.listen(func(conn net.Conn, opcode byte) {
-		take(conn, opcode, room, attached, stopping)
+		if !otherKind(opcode, plan.Managed) {
+			take(conn, opcode, room, attached, stopping)
+		}
 	})
 	if err != nil {
 		return err

@@ -496,16 +496,20 @@ func checkLaunchCommand(t *testing.T, sent agent.Launch, list string) {
 
 	var got []string
 
-	runner := app.Runner{View: func(context.Context, string) (workload.LocalView, error) {
-		return workload.LocalView{}, fs.ErrNotExist
-	}, Run: func(
-		_ context.Context, _ workload.LocalOptions, _ *workload.BundleInfo, _ io.ReadSeeker,
-		argv []string, _ io.Reader, _, _ io.Writer,
-	) (string, int, error) {
-		got = argv
+	runner := app.Runner{
+		Slot: openSlot{},
+		View: func(context.Context, string) (workload.LocalView, error) {
+			return workload.LocalView{}, fs.ErrNotExist
+		},
+		Run: func(
+			_ context.Context, _ workload.LocalOptions, _ *workload.BundleInfo, _ io.ReadSeeker,
+			argv []string, _ io.Reader, _, _ io.Writer,
+		) (string, int, error) {
+			got = argv
 
-		return "id", 0, nil
-	}}
+			return "id", 0, nil
+		},
+	}
 	runner.Launch(t.Context(), launch)
 
 	if want := commandArguments(sent.Harness, list); !reflect.DeepEqual(got, want) {
@@ -754,3 +758,8 @@ func TestLaunchResponse(t *testing.T) {
 		t.Errorf("delayed start returned %d, %v, %s", status, headers, body)
 	}
 }
+
+// openSlot is a worker's slot that nothing else wants.
+type openSlot struct{}
+
+func (openSlot) Take(context.Context) error { return nil }

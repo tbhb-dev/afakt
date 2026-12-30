@@ -76,25 +76,11 @@ func run(
 					Reserve: reserve, Open: open,
 					Host: hostresources.Host{}, Sender: server, Busy: gate.Busy,
 					Folders: localworkload.Server(lookup), Ends: server,
-					Starts: server, Room: room(lookup, gate),
+					Starts: server, Room: gate,
 				}
 
 				return serve(ctx, own, reporter, probes)
 			})
-	}
-}
-
-// room says whether no launch and no other supervisor takes the worker's room,
-// so that a start from the server can have it.
-func room(
-	lookup func(string) (string, bool), gate *app.Gate,
-) func(context.Context) bool {
-	_, here := localworkload.New(lookup, nil, nil)
-
-	return func(ctx context.Context) bool {
-		locks, err := here.Held(ctx)
-
-		return err == nil && locks.Unread == nil && len(locks.Held) == 0 && !gate.Running()
 	}
 }
 
@@ -130,13 +116,14 @@ func connect(
 ) (temporalworker.Options, *app.Gate, *activities.AgentHarness) {
 	workloads, here := localworkload.New(lookup, nil, nil)
 	client := link(ctx, lookup)
+	// The starts from the server that the folders still have take the slot too.
+	gate := app.NewGate(here, localworkload.Server(lookup), platform, log)
 	runner := agent.Runner{
 		Run: workloads.RunMain, View: workloads.View, Repository: client.LaunchRepository, Log: log,
+		Slot: gate,
 	}
 
 	harness := &activities.AgentHarness{Worker: cfg.WorkerName, Run: runner.Launch, Beat: 0}
-	// The starts from the server that the folders still have take the slot too.
-	gate := app.NewGate(app.Slots{here, localworkload.Server(lookup)}, platform, log)
 
 	return temporalworker.Options{
 		Name: cfg.WorkerName, Version: cfg.Version,

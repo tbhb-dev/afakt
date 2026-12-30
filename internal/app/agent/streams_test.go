@@ -281,7 +281,7 @@ func observe(check rapid.TB, run synthetic, stdout, stderr io.Reader) observatio
 
 	var got observation
 
-	result := agent.Runner{View: gone, Run: func(
+	result := agent.Runner{Slot: openSlot{}, View: gone, Run: func(
 		_ context.Context, _ workload.LocalOptions, _ *workload.BundleInfo, _ io.ReadSeeker,
 		argv []string, stdin io.Reader, out, errOut io.Writer,
 	) (string, int, error) {

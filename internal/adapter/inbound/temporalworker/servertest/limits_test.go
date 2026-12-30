@@ -42,7 +42,7 @@ func TestAgentTimeLimit(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), launch.Limits(0).Activity)
 			defer cancel()
 
-			runner := app.Runner{View: absentWorkload, Run: func(
+			runner := app.Runner{Slot: openSlot{}, View: absentWorkload, Run: func(
 				work context.Context, _ workload.LocalOptions, _ *workload.BundleInfo,
 				_ io.ReadSeeker, _ []string, _ io.Reader, _, _ io.Writer,
 			) (string, int, error) {

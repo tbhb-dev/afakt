@@ -198,7 +198,7 @@ func TestNoBootWithoutAnswer(t *testing.T) {
 	start := folder(1)
 	start.Unbooted, start.HasInput, start.Gone = true, true, true
 	run.log, run.Folders = slog.New(slog.DiscardHandler), booting{noFolders{}, &boots}
-	run.Room = func(context.Context) bool { return true }
+	run.Room = openRoom{}
 
 	run.boot(t.Context(), nil, start)
 	run.work.wait()
@@ -212,5 +212,41 @@ func TestNoBootWithoutAnswer(t *testing.T) {
 
 	if boots.Load() != 1 {
 		t.Errorf("%d boots", boots.Load())
+	}
+}
+
+// openRoom is a slot that no launch wants.
+type openRoom struct{}
+
+func (openRoom) Free(context.Context) bool { return true }
+
+func (openRoom) Reserve(record func() error) (bool, error) { return true, record() }
+
+// launchRoom is one that a launch takes between the preparation and the intent.
+type launchRoom struct{}
+
+func (launchRoom) Free(context.Context) bool { return true }
+
+func (launchRoom) Reserve(func() error) (bool, error) { return false, nil }
+
+// Safety: a launch that has the slot by then keeps the intent off the disk.
+func TestNoIntentBesideLaunch(t *testing.T) {
+	t.Parallel()
+
+	for room, intents := range map[Room]int{openRoom{}: 1, launchRoom{}: 0} {
+		w := newClaimWorld()
+		run := new(delivery)
+		run.log, run.Folders = slog.New(slog.DiscardHandler), claimFolders{w}
+		run.Starts, run.Room, run.taken = w, room, new(taken)
+
+		var claim worker.Claim
+
+		claim.StartID, claim.Reservation = theStart, 1
+		run.taken.offer([]worker.Offer{{StartID: theStart, Reservation: 1}})
+
+		err := run.prepare(t.Context(), claim)
+		if found := w.disks.Scan(t.Context()); err != nil || len(found.Starts) != intents {
+			t.Errorf("%T: %d intents, %v", room, len(found.Starts), err)
+		}
 	}
 }

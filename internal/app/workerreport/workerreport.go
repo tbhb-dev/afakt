@@ -62,6 +62,15 @@ type Host interface {
 	TotalMemory() (uint64, error)
 }
 
+// Room is the worker's one slot, which the starts from the server share with its
+// launches.
+type Room interface {
+	// Free says whether no launch has the slot.
+	Free(ctx context.Context) bool
+	// Reserve runs record unless a launch has the slot, and says whether it ran it.
+	Reserve(record func() error) (bool, error)
+}
+
 // Reporter describes a named worker that reports to its server.
 type Reporter struct {
 	Name, Version, Platform string
@@ -77,10 +86,9 @@ type Reporter struct {
 	// takes none.
 	//exhaustruct:optional
 	Starts Starts
-	// Room says whether nothing but the starts from the server takes the
-	// worker's room.
+	// Room is the worker's one slot.
 	//exhaustruct:optional
-	Room func(context.Context) bool
+	Room Room
 
 	//exhaustruct:optional
 	taken *taken // What Run keeps of the reservations.
@@ -321,6 +329,11 @@ func (r Reporter) attempt(
 func (r Reporter) acknowledge(
 	ctx context.Context, log *slog.Logger, report *worker.Report, answer worker.Answer,
 ) {
+	// Nothing boots from here on, until the stops of this answer are stored.
+	if len(answer.Stops) > 0 {
+		r.taken.hold(true)
+	}
+
 	err := r.heed(ctx, log, answer.Stops)
 
 	r.taken.offer(answer.Reserved)
@@ -330,6 +343,7 @@ func (r Reporter) acknowledge(
 		log.WarnContext(ctx, "stops not stored, so the server sends them again", "error", err)
 	// A report that a newer one replaced has an answer without a number.
 	case answer.Control > 0:
+		r.taken.hold(false)
 		report.Control = &answer.Control
 	}
 }

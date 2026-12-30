@@ -22,6 +22,23 @@ import (
 	"go.tbhb.dev/afakt/internal/driver/process"
 )
 
+// graceOp stops a workload from the server. A byte with the grace period in
+// seconds follows it, and the supervisor acknowledges it before anything ends.
+const graceOp byte = 'T'
+
+// otherKind says whether opcode ends a workload of the other kind. One from the server
+// ends only with graceOp, and a local one only without it.
+func otherKind(opcode byte, managed bool) bool {
+	switch opcode {
+	case 'K', 'S':
+		return managed
+	case graceOp:
+		return !managed
+	default:
+		return false
+	}
+}
+
 const (
 	answerLimit = time.Second            // A supervisor accepts a stop within this.
 	termLimit   = 500 * time.Millisecond // Then SIGTERM gets this long.

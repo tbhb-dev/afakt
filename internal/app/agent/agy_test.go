@@ -53,7 +53,7 @@ func TestRunnerAgyCommand(t *testing.T) {
 			input []byte
 		)
 
-		agent.Runner{View: gone, Run: func(
+		agent.Runner{Slot: openSlot{}, View: gone, Run: func(
 			_ context.Context, _ workload.LocalOptions, _ *workload.BundleInfo, _ io.ReadSeeker,
 			command []string, stdin io.Reader, _, _ io.Writer,
 		) (string, int, error) {

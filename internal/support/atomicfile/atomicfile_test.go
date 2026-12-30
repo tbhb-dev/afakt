@@ -5,6 +5,7 @@ package atomicfile_test
 
 import (
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sync"
@@ -221,5 +222,24 @@ func readOften(t *testing.T, path string) {
 		if err != nil || string(got) != sharedContent {
 			t.Errorf("read %q: %v", got, err)
 		}
+	}
+}
+
+// A placed file stays only if its folder syncs.
+func TestKeep(t *testing.T) {
+	t.Parallel()
+
+	var writer, broken atomicfile.Writer
+
+	broken.Fail = func(atomicfile.Step, string) error { return fs.ErrInvalid }
+	path := filepath.Join(t.TempDir(), "file")
+	err := errors.Join(writer.Record(path, []byte("once")), writer.Keep(path))
+
+	_, kept := os.Stat(path)
+	failed := broken.Keep(path)
+	_, gone := os.Stat(path)
+
+	if errors.Join(err, kept) != nil || failed == nil || !errors.Is(gone, fs.ErrNotExist) {
+		t.Errorf("keep: %v, then %v and %v", errors.Join(err, kept), failed, gone)
 	}
 }

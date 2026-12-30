@@ -24,12 +24,12 @@ type recorder struct {
 	now    func() time.Time
 
 	ran chan struct{} // Closes once startedAt is set.
-	// orphaned closes when the worker of the workload has gone. An end after
-	// that is none of the command's own, and isn't recorded.
+	// orphaned closes when the worker of the workload has gone. The exit status of
+	// an end after that is none of the command's own, and isn't recorded.
 	orphaned  <-chan struct{}
 	once      sync.Once
 	startedAt time.Time
-	endedAt   atomic.Pointer[time.Time]
+	endedAt   atomic.Pointer[ending]
 
 	writing sync.Mutex // Guards saved, and the write of the start time.
 	saved   bool
@@ -61,7 +61,7 @@ func openRecorder(dir string) (*recorder, error) {
 		err = errNoStart
 	}
 
-	if err == nil && !start.valid() {
+	if err == nil && (!start.valid() || record.Workload == "") {
 		err = errBadStart
 	}
 
@@ -92,7 +92,13 @@ func readAttempt(dir string, start ManagedStart) (marked, error) {
 	return attempt, err
 }
 
-// orphanedBy has the recorder keep no end that comes after gone has closed.
+// ending is when the main process ended, and whether its worker had gone by then.
+type ending struct {
+	at       time.Time
+	orphaned bool
+}
+
+// orphanedBy has the recorder keep no exit status that comes after gone has closed.
 func (r *recorder) orphanedBy(gone <-chan struct{}) {
 	if r != nil {
 		r.orphaned = gone
@@ -131,14 +137,15 @@ func (r *recorder) ranNow() {
 func (r *recorder) exitedNow() {
 	r.ranNow()
 
+	end := ending{at: r.now().UTC().Round(0), orphaned: false}
+
 	select {
 	case <-r.orphaned:
-		return // The start is lost with its worker.
+		end.orphaned = true // The start is lost with its worker.
 	default:
 	}
 
-	moment := r.now().UTC().Round(0)
-	r.endedAt.CompareAndSwap(nil, &moment)
+	r.endedAt.CompareAndSwap(nil, &end)
 }
 
 // saveStart writes the start time, if there's one that isn't on the disk yet.
@@ -178,7 +185,10 @@ func (r *recorder) recordExit(status int) error {
 
 	var record exitRecord
 
-	record.marked, record.Code, record.At = r.boot, status, *ended
+	record.marked, record.At, record.Lost = r.boot, ended.at, ended.orphaned
+	if !ended.orphaned {
+		record.Code = &status
+	}
 
 	return writeRecord(r.writer, r.dir, finishedRecord, record)
 }

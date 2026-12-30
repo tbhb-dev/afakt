@@ -71,10 +71,6 @@ func attach(life io.Reader, discard, turnOff func()) attachment {
 	return attachment{gone: gone, turnOff: turnOff, claimed: claimed}
 }
 
-// graceOp stops a workload from the server. A byte with the grace period in
-// seconds follows it, and the supervisor acknowledges it before anything ends.
-const graceOp byte = 'T'
-
 // killWait is how long a main process has to end after KILL at such a stop.
 const killWait = 2 * time.Second
 

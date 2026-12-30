@@ -33,7 +33,7 @@ func runEvents(
 ) (domain.Result, []string) {
 	var argv []string
 
-	result := agent.Runner{View: gone, Run: func(
+	result := agent.Runner{Slot: openSlot{}, View: gone, Run: func(
 		_ context.Context, _ workload.LocalOptions, _ *workload.BundleInfo, _ io.ReadSeeker, command []string,
 		_ io.Reader, out, errOut io.Writer,
 	) (string, int, error) {
