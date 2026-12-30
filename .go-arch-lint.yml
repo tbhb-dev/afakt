@@ -170,6 +170,8 @@ components:
   in_guestconn: {in: internal/adapter/inbound/guestconn}
   # outbound adapters, one each
   out_temporalserver: {in: internal/adapter/outbound/temporalserver}
+  out_dialect: {in: internal/adapter/outbound/store/dialect}
+  out_projects: {in: internal/adapter/outbound/store/projects}
   out_records: {in: internal/adapter/outbound/store/records}
   out_sqlite: {in: internal/adapter/outbound/store/sqlite}
   out_postgres: {in: internal/adapter/outbound/store/postgres}
@@ -533,9 +535,10 @@ deps:
   out_postgres:
     mayDependOn: [app_ownership, domain_ownership, out_records, out_postgres, out_storetest]
     canUse: [pgx]
+  out_dialect: {mayDependOn: [domain_typeid]}
+  out_projects: {mayDependOn: [domain_history, domain_project, domain_typeid, out_dialect, s_idbytes]}
   out_records:
-    mayDependOn: [domain_history, domain_llmprofile, domain_project, domain_secret, domain_typeid, domain_worker,
-                  domain_workload, s_idbytes]
+    mayDependOn: [domain_llmprofile, domain_secret, domain_worker, domain_workload, out_dialect, out_projects]
   out_storetest:
     mayDependOn: [app_content, app_llmprofiles, app_ownership, app_secrets, domain_history,
                   domain_llmprofile, domain_ownership, domain_project, domain_secret, domain_typeid, domain_worker,

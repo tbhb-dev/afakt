@@ -53,7 +53,7 @@ func (s Store) absentStarts(
 	listed := make([]string, 0, len(entries))
 
 	for _, entry := range entries {
-		key, err := s.databaseID("workload_start", entry.ID)
+		key, err := s.database.ID("workload_start", entry.ID)
 		if err != nil {
 			return nil, err
 		}
@@ -111,7 +111,7 @@ func (s Store) lose(ctx context.Context, transaction *sql.Tx, start absentStart)
 
 	_, err = transaction.ExecContext(ctx, `UPDATE workload_starts SET state='ended',
 		outcome=coalesce(outcome, $2), ended_at=$3, revision=revision+1 WHERE id=$1`,
-		start.key, worker.Lost, s.timeValue(time.Now()))
+		start.key, worker.Lost, s.database.TimeValue(time.Now()))
 	if err != nil {
 		return fmt.Errorf("end the lost start: %w", err)
 	}
@@ -127,7 +127,7 @@ func (s Store) breakStream(
 		(start_id, stream, complete_size, is_missing, sealed_at) VALUES ($1, $2, 0, true, $3)
 		ON CONFLICT (start_id, stream) DO UPDATE SET is_missing=true,
 		sealed_at=excluded.sealed_at WHERE workload_outputs.sealed_at IS NULL`,
-		start, string(stream), s.timeValue(time.Now()))
+		start, string(stream), s.database.TimeValue(time.Now()))
 	if err != nil {
 		return fmt.Errorf("close a lost stream: %w", err)
 	}

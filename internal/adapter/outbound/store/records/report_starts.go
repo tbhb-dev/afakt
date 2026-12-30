@@ -41,7 +41,7 @@ func (s Store) markStarted(
 		return nil
 	}
 
-	start, err := s.databaseID("workload_start", entry.ID)
+	start, err := s.database.ID("workload_start", entry.ID)
 	if err != nil {
 		return err
 	}
@@ -69,7 +69,7 @@ func (s Store) markStarted(
 	_, err = transaction.ExecContext(ctx, `UPDATE workload_starts
 		SET started_at=$4, revision=revision+1 WHERE id=$1 AND worker_id=$2
 		AND reservation_no=$3 AND state='claimed' AND started_at IS NULL`,
-		start, workerKey, entry.Reservation, s.timeValue(entry.StartedAt))
+		start, workerKey, entry.Reservation, s.database.TimeValue(entry.StartedAt))
 	if err != nil {
 		return fmt.Errorf("record the start of a main process: %w", err)
 	}
@@ -81,7 +81,7 @@ func (s Store) markStarted(
 // the workload.
 func (s Store) lockWorkload(ctx context.Context, transaction *sql.Tx, key string) error {
 	query := "SELECT id FROM workloads WHERE id=$1"
-	if s.postgres {
+	if s.database.Postgres {
 		query += " FOR NO KEY UPDATE"
 	}
 
