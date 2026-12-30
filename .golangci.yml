@@ -348,3 +348,7 @@ linters:
       - path: '(^|/)internal/guest/launch/[^/]+\.go$'
         linters: [depguard]
         text: "^import '(unsafe)' is not allowed from list 'crypto building blocks'"
+      # Reason: calls Linux Landlock syscalls with struct pointers
+      - path: '(^|/)internal/modules/workloads/internal/guest/launch/[^/]+\.go$'
+        linters: [depguard]
+        text: "^import '(unsafe)' is not allowed from list 'crypto building blocks'"

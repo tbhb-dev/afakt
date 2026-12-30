@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+get:
+  operationId: "connections"
+  summary: >-
+    Reports each connection that a program makes, as it's made. The host keeps the call open for as long as the
+    session lasts, and opens the streams of each connection, or closes it.
+  responses:
+    "200":
+      description: "One Connection on each line."
+      content:
+        "application/x-ndjson":
+          schema:
+            $ref: "../schemas/Connection.yaml"
+    default:
+      description: "The call failed."
+      content:
+        "application/json":
+          schema:
+            $ref: "../schemas/Error.yaml"

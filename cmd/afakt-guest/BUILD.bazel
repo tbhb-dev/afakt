@@ -1,0 +1,48 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_binary", "go_library")
+
+repo_files()
+
+go_library(
+    name = "afakt-guest_lib",
+    srcs = [
+        "doc.go",
+        "main_linux.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/cmd/afakt-guest",
+    visibility = ["//:__pkg__"],
+    deps = select({
+        "@rules_go//go/platform:android": [
+            "//internal/modules/workloads/afaktguest",
+        ],
+        "@rules_go//go/platform:linux": [
+            "//internal/modules/workloads/afaktguest",
+        ],
+        "//conditions:default": [],
+    }),
+)
+
+go_binary(
+    name = "afakt-guest",
+    embed = [":afakt-guest_lib"],
+    goarch = "arm64",
+    goos = "linux",
+    pure = "on",
+    # Lint the program as built, so macOS checks its Linux sources too.
+    tags = ["go-lint"],
+    visibility = ["//visibility:public"],
+    x_defs = {"main.version": "{BUILD_EMBED_LABEL}"},
+)
+
+go_binary(
+    name = "guest_amd64",
+    embed = [":afakt-guest_lib"],
+    goarch = "amd64",
+    goos = "linux",
+    pure = "on",
+    visibility = ["//visibility:public"],
+    x_defs = {"main.version": "{BUILD_EMBED_LABEL}"},
+)

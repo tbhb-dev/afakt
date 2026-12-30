@@ -334,6 +334,21 @@ components:
   guest_runtime: {in: internal/guest/runtime}
   guest_tasklog: {in: internal/guest/tasklog}
   guest_hosttest: {in: internal/guest/hostconn/hosttest}  # the guest's end against the host's
+  # the guest of the workloads module
+  workloads_guest_agent: {in: internal/modules/workloads/internal/guest/agent}
+  workloads_guest_capture: {in: internal/modules/workloads/internal/guest/capture}
+  workloads_guest_dns: {in: internal/modules/workloads/internal/guest/dns}
+  workloads_guest_launch: {in: internal/modules/workloads/internal/guest/launch}
+  workloads_guest_launch_launcher: {in: internal/modules/workloads/internal/guest/launch/testdata/launcher}
+  workloads_guest_launch_limits: {in: internal/modules/workloads/internal/guest/launch/limits}
+  workloads_guest_patch: {in: internal/modules/workloads/internal/guest/patch}
+  workloads_guest_pid1: {in: internal/modules/workloads/internal/guest/pid1}
+  workloads_guest_runtime: {in: internal/modules/workloads/internal/guest/runtime}
+  workloads_guest_tasklog: {in: internal/modules/workloads/internal/guest/tasklog}
+  workloads_afaktguest: {in: internal/modules/workloads/afaktguest}
+  workloads_afaktguestinit: {in: internal/modules/workloads/afaktguestinit}
+  cmd_afakt_guest: {in: cmd/afakt-guest}
+  cmd_afakt_guest_init_next: {in: cmd/afakt-guest-init-next}
   # composition roots
   boot_agent: {in: internal/bootstrap/agent}
   boot_kb: {in: internal/bootstrap/kb}
@@ -346,6 +361,10 @@ components:
   boot_worker: {in: internal/bootstrap/worker}
   boot_workload: {in: internal/bootstrap/workload}
   boot_watchdog: {in: internal/bootstrap/watchdog}
+
+  # RFC 0018: the guest's HTTP API.
+  guestclient: {in: internal/guestclient}
+  httpapi_guest: {in: internal/httpapi/guest}
 
 
 vendors:
@@ -403,8 +422,15 @@ vendors:
   semver: {in: golang.org/x/mod/semver}
   failsafe: {in: [github.com/failsafe-go/failsafe-go, github.com/failsafe-go/failsafe-go/**]}
   rapid: {in: pgregory.net/rapid}
+  oapi_runtime: {in: github.com/oapi-codegen/runtime}
 
 deps:
+  # RFC 0018: the guest's HTTP API.
+  # Only the workload proxy may import guestclient. Its test drives the guest's handlers.
+  guestclient: {mayDependOn: [guestclient, httpapi_guest, workloads_root], canUse: [oapi_runtime, rapid]}
+  # Only its test uses rapid.
+  httpapi_guest: {mayDependOn: [httpapi_guest, workloads_root, platform_safego], canUse: [rapid]}
+
   cmd_af: {mayDependOn: [af]}
   cmd_release_list: {mayDependOn: [release_list]}
   release_list:
@@ -840,6 +866,42 @@ deps:
     mayDependOn: [guest_hostconn, guest_launch, guest_tasklog, api_guest, s_guestconn]
     canUse: [containerd, xsys, pty, rapid]  # Only a test can use rapid.
   guest_tasklog: {mayDependOn: [guest_tasklog]}
+
+  workloads_guest_launch:
+    mayDependOn: [workloads_guest_launch]
+    canUse: [xsys, pty, rapid]  # Only a test can use rapid.
+  workloads_guest_launch_launcher: {mayDependOn: [workloads_guest_launch]}
+  workloads_guest_launch_limits: {mayDependOn: [workloads_guest_launch], canUse: [containerd]}
+  workloads_guest_patch:
+    mayDependOn: [workloads_guest_patch, platform_capture]
+    canUse: [xsys, rapid]  # Only a test can use rapid.
+  workloads_guest_tasklog: {mayDependOn: [workloads_guest_tasklog]}
+  # RFC 0018: the guest's programs. Only the agent's test imports guestclient, to drive the guest as its host does.
+  workloads_guest_agent:
+    mayDependOn:
+      - workloads_guest_agent
+      - workloads_guest_capture
+      - workloads_guest_dns
+      - workloads_guest_launch
+      - workloads_guest_patch
+      - workloads_guest_pid1
+      - workloads_guest_runtime
+      - workloads_root
+      - httpapi_guest
+      - guestclient
+    canUse: [xsys, containerd]
+  workloads_guest_capture: {mayDependOn: [workloads_guest_capture], canUse: [xsys, rapid]}  # Only a test can use rapid.
+  workloads_guest_dns: {mayDependOn: [workloads_guest_dns], canUse: [dns, rapid]}  # Only a test can use rapid.
+  workloads_guest_pid1: {mayDependOn: [workloads_guest_pid1, workloads_root], canUse: [xsys]}
+  workloads_guest_runtime:
+    mayDependOn: [workloads_guest_runtime, workloads_guest_launch, workloads_guest_tasklog, workloads_root]
+    canUse: [containerd, xsys, pty, rapid]  # Only a test can use pty and rapid.
+  workloads_afaktguest:
+    mayDependOn: [workloads_guest_agent, workloads_guest_launch, workloads_guest_runtime, workloads_root]
+    canUse: [xsys, vsock]
+  workloads_afaktguestinit: {mayDependOn: [workloads_guest_pid1]}
+  cmd_afakt_guest: {mayDependOn: [workloads_afaktguest]}
+  cmd_afakt_guest_init_next: {mayDependOn: [workloads_afaktguestinit]}
 
   guest_hosttest:
     mayDependOn: [guest_agent, guest_capture, guest_hostconn, guest_runtime, guest_tasklog, in_guestconn, s_guestconn,

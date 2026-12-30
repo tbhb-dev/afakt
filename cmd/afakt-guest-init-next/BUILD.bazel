@@ -1,0 +1,61 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_binary", "go_library")
+load(":linked.bzl", "linked_test")
+
+repo_files()
+
+go_library(
+    name = "afakt-guest-init-next_lib",
+    srcs = [
+        "doc.go",
+        "main_linux.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/cmd/afakt-guest-init-next",
+    visibility = ["//:__pkg__"],
+    deps = select({
+        "@rules_go//go/platform:android": [
+            "//internal/modules/workloads/afaktguestinit",
+        ],
+        "@rules_go//go/platform:linux": [
+            "//internal/modules/workloads/afaktguestinit",
+        ],
+        "//conditions:default": [],
+    }),
+)
+
+go_binary(
+    name = "afakt-guest-init-next",
+    embed = [":afakt-guest-init-next_lib"],
+    goarch = "arm64",
+    goos = "linux",
+    pure = "on",
+    # Lint the program as built, so macOS checks its Linux sources too.
+    tags = ["go-lint"],
+    visibility = ["//visibility:public"],
+    x_defs = {"main.version": "{BUILD_EMBED_LABEL}"},
+)
+
+go_binary(
+    name = "guest_amd64",
+    embed = [":afakt-guest-init-next_lib"],
+    goarch = "amd64",
+    goos = "linux",
+    pure = "on",
+    visibility = ["//visibility:public"],
+    x_defs = {"main.version": "{BUILD_EMBED_LABEL}"},
+)
+
+# Process 1 links little.
+linked_test(
+    name = "linked_test",
+    allowed_packages = ["go.tbhb.dev/afakt/internal/modules/workloads"],
+    allowed_prefixes = [
+        "go.tbhb.dev/afakt/internal/modules/workloads/afaktguestinit",
+        "go.tbhb.dev/afakt/internal/modules/workloads/internal/guest/pid1",
+        "golang.org/x/sys/",
+    ],
+    binary = ":afakt-guest-init-next",
+)
