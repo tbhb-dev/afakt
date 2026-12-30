@@ -147,3 +147,12 @@ internal/modules/web/internal/site/routes.go Routes.route
 internal/modules/web/afaktserver/module.go Module.Routes
 internal/modules/web/internal/site/routes.go Routes.Handle
 internal/modules/web/internal/site/routes.go listed
+
+# cmd/afakt-server-next will call them, to serve the group system: tbhb-dev/afakt#3008.
+internal/httpapi/system/handler.go Handler.RegisterHTTP
+internal/httpapi/system/handler.go Handler.RegisterWeb
+internal/httpapi/system/handler.go New
+internal/httpapi/system/system.go Handler.GetHealth
+internal/httpapi/system/system.go Handler.GetStatus
+internal/httpapi/system/system.go Handler.GetVersion
+internal/platform/health/readiness.go Checklist.Readiness
