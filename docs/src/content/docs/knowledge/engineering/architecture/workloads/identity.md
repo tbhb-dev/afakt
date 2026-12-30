@@ -25,7 +25,7 @@ x-afakt-relations:
 
 # Workload identity
 
-A person picks a workload by its ID. The host has to know which virtual machine is on the other end of a connection. For the server, the question is which workload a request comes from. This page describes how each of them can be sure. Each boot is one [instance](instances.md) of the workload, with keys and certificates of its own for the guest connection. Its instance number fences off older ones. [Agent identity](../agents/identity.md) adds which launch and which agent runs in the workload.
+A person picks a workload by its ID. The host has to know which virtual machine is on the other end of a connection. For the server, the question is which workload a request comes from. This page describes how each of them can be sure. Each boot is one [instance](instances.md) of the workload, with keys and certificates of its own for the guest-proxy connection. Its instance number fences off older ones. [Agent identity](../agents/identity.md) adds which launch and which agent runs in the workload.
 
 **The guest only authenticates to its own host.** None of its keys work anywhere else. The host knows which virtual machine it's talking to, and the server relies on the host's word. If an attacker takes over a guest, they don't find a key there that's useful in another place.
 
@@ -63,13 +63,13 @@ Inside a deployment, each party has a [SPIFFE](https://spiffe.io/docs/latest/spi
 
 ### Certificate of a supervisor
 
-![The worker writes the control key and the workload configuration for the supervisor. For the guest connection, the supervisor sends the proxy the host certificate with its key, and the guest certificate without its key. It also makes a key for itself. Its certificate request goes to the worker and on to the server. The certificate comes back the same way, and with it, the supervisor opens the supervisor connection. Separately, the guest agent connects to the proxy. In one Transport Layer Security (TLS) handshake, the proxy shows the host certificate and the guest agent shows the guest certificate. Each end accepts only the one that it expects.](./identity.d2)
+![The worker writes the control key and the workload configuration for the supervisor. For the guest-proxy connection, the supervisor sends the proxy the host certificate with its key, and the guest certificate without its key. It also makes a key for itself. Its certificate request goes to the worker and on to the server. The certificate comes back the same way, and with it, the supervisor opens the supervisor-server connection. Separately, the guest agent connects to the proxy. In one Transport Layer Security (TLS) handshake, the proxy shows the host certificate and the guest agent shows the guest certificate. Each end accepts only the one that it expects.](./identity.d2)
 
 1. The supervisor makes a key in memory. The key never leaves the process.
 2. It sends a certificate request to the worker over the control socket.
 3. The worker passes the request to the server.
 4. In its own records, the server looks up whether the workload is on this worker, and whether the number of the instance is current. It takes the ID from there and ignores the one in the request.
-5. With the certificate, the supervisor opens the supervisor connection to the server. Later renewals use that connection.
+5. With the certificate, the supervisor opens the supervisor-server connection. Later renewals use that connection.
 
 A worker can only vouch for workloads that the server placed on it. A stolen worker certificate doesn't open the workloads of another host.
 
@@ -84,18 +84,18 @@ A worker can only vouch for workloads that the server placed on it. A stolen wor
 | Key | Made by | Kept in | Lifetime | Good for |
 | --- | --- | --- | --- | --- |
 | Control key, 32 random bytes | Worker | Workload configuration | The workload | Using the control socket |
-| Host certificate of the guest connection, and its key | Supervisor | Proxy. The guest has only the certificate | One boot | Authenticating the proxy to the guest |
-| Guest certificate of the guest connection, and its key | Supervisor | Guest. The proxy has only the certificate | One boot | Authenticating the guest to the proxy |
+| Host certificate of the guest-proxy connection, and its key | Supervisor | Proxy. The guest has only the certificate | One boot | Authenticating the proxy to the guest |
+| Guest certificate of the guest-proxy connection, and its key | Supervisor | Guest. The proxy has only the certificate | One boot | Authenticating the guest to the proxy |
 | Certificate and key for `dns.afakt.internal` | Supervisor | Guest | One boot | Encrypted name lookups inside the guest (proposed) |
-| Supervisor key | Supervisor | Its memory | About an hour | The supervisor connection |
+| Supervisor key | Supervisor | Its memory | About an hour | The supervisor-server connection |
 | Key of the audit chain (proposed) | Supervisor | Its memory | One start of the supervisor | Signing [audit records](../audit/integrity.md#the-chain). The server gets the public half with the first certificate request |
 | Launch token | Server | Supervisor's memory, perhaps the proxy's too | About 5 minutes | Requests of one launch |
 | Certificate authority of the workload | Supervisor | Its memory | One boot | Certificates for internal names. See [Network credentials](network-credentials.md) |
 | Data key, one for each lasting disk | Server | Server, encrypted. A worker gets it to save or restore the disk one time | The disk | [Stored copies](storage.md#stored-copies) of that disk |
 
 - **None of them is in an argument, the environment, or a log.**
-- **The hypervisor process can't read any of them** except the two certificates of the guest connection, the key of the guest certificate, and the certificate and key for `dns.afakt.internal`. Those are in the boot files of its own guest.
-- **afakt's certificate authority doesn't sign the certificates of the guest connection.** Each one signs itself. They don't last about an hour like the ones above. They're valid from 1970 to the year 9999, because a guest's clock can be wrong at boot. Each end trusts one exact certificate, and the next boot replaces it.
+- **The hypervisor process can't read any of them** except the two certificates of the guest-proxy connection, the key of the guest certificate, and the certificate and key for `dns.afakt.internal`. Those are in the boot files of its own guest.
+- **afakt's certificate authority doesn't sign the certificates of the guest-proxy connection.** Each one signs itself. They don't last about an hour like the ones above. They're valid from 1970 to the year 9999, because a guest's clock can be wrong at boot. Each end trusts one exact certificate, and the next boot replaces it.
 - **Credentials for models, forges, and other services are never on this list.** They don't enter the workload. People store them on the server with `afakt secret`. [Network credentials](network-credentials.md) has the details.
 
 ## From the guest to the host
@@ -119,12 +119,12 @@ The handshake has 4 seconds, and the guest's first message, `hello`, has 2 secon
 
 ## From the workload to the server
 
-A model request, or another request to one of afakt's own services, goes to the proxy. The proxy sends it over the supervisor connection, which already identifies the workload and its boot. Launches get [more rules](../agents/identity.md#attribution-of-a-request). These apply to every request:
+A model request, or another request to one of afakt's own services, goes to the proxy. The proxy sends it over the [proxy-server connection](../../../terms/proxy-server-connection.md), carried by the supervisor-server connection, which already identifies the workload and its boot. Launches get [more rules](../agents/identity.md#attribution-of-a-request). These apply to every request:
 
 1. **Credentials from the guest don't count.** For internal names, the proxy removes `Authorization`, cookies, and API keys from the request. A token that a person pasted into a workload can't act there.
 2. **The server checks every request by itself,** also on a connection that's already open. The identity says who asks, and not what they may do.
 3. **An unknown request fails.** It doesn't fall back to the rights of the supervisor or the worker.
-4. **The supervisor's own requests use a separate interface** on the supervisor connection, with types of its own. The proxy never passes a request from the guest there. It does open the streams, so a proxy under the guest's control could send something too. For that reason, the server gives this interface no rights beyond this one workload (proposed).
+4. **The supervisor's own requests use a separate interface** on the supervisor-server connection, with types of its own. The proxy never passes a request from the guest there. It does open the streams, so a proxy under the guest's control could send something too. For that reason, the server gives this interface no rights beyond this one workload (proposed).
 
 ## Who may use a workload
 
@@ -132,7 +132,7 @@ A model request, or another request to one of afakt's own services, goes to the 
 | --- | --- |
 | The server's API | Policy on the server, for each request. It looks at the user, the project, and the operation |
 | Control socket | The control key |
-| Supervisor connection | The server refuses a connection that doesn't fit its records. The supervisor checks the server's certificate |
+| Supervisor-server connection | The server refuses a connection that doesn't fit its records. The supervisor checks the server's certificate |
 | From another workload | Nobody. Workloads can't connect to each other |
 | From inside | A guest can't call the server's API. The names `api.afakt.internal` and `mcp.afakt.internal` fail until the API has authentication. After that, programs in the guest still don't need a token, because the connection identifies them |
 
@@ -150,7 +150,7 @@ Each span, metric, and log line from the supervisor has the workload's ID as `af
 | --- | --- |
 | The guest's certificate is missing or wrong, or the handshake takes too long | The proxy closes the connection. Without a session after 30 seconds, the instance is `Lost` |
 | The server refuses the certificate request | The workload doesn't start |
-| The supervisor connection breaks | The supervisor connects again. Requests to the server fail until then, and the containers run on |
+| The supervisor-server connection breaks | The supervisor connects again. Requests to the server fail until then, and the containers run on |
 | The certificate expires during an outage | The worker vouches again |
 | The supervisor crashes | Its keys disappear with it, and the instance is `Lost`. The next instance has new keys |
 | A worker loses a workload to another one | The next instance has a higher number. The server and the supervisor refuse the old worker |

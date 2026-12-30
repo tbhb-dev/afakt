@@ -72,7 +72,7 @@ containers:
     command: [make, test]
 ```
 
-- **The selector describes the worker's computer,** not the system in the guest, which is always Linux. A worker needs each of its labels.
+- **The selector describes the host,** not the system in the guest, which is always Linux. A worker needs each of its labels.
 - **The images count too.** At the creation, the server looks up each image once, including the one for the workspace. It records the digest of the image's index and the architectures that it offers. Only an architecture that every image has is possible, and the server adds that need itself. With the reservation, the row gets the digests for the worker's architecture. Later instances keep that architecture, because the disks already have files for it.
 - **A workload whose newest disks are only on one worker needs that worker.** The server adds this by itself, and a caller can't. [Stored copies](storage.md#stored-copies) says when another worker can take it, and which one the scheduler prefers.
 - **The size is final before the search.** A default can't come from the worker, because the choice of the worker depends on it.
@@ -81,7 +81,7 @@ On the command line, the options are `--worker-selector NAME=VALUE` and `--prior
 
 ### Size of the guest and room on the worker
 
-A virtual machine takes more memory from its computer than its guest sees, for example for the hypervisor and the supervisor. The spec has only the size of the guest, and the server adds the rest, as [KubeVirt does](https://kubevirt.io/user-guide/compute/resources_requests_and_limits/):
+A virtual machine takes more memory from its host than its guest sees, for example for the hypervisor and the supervisor. The spec has only the size of the guest, and the server adds the rest, as [KubeVirt does](https://kubevirt.io/user-guide/compute/resources_requests_and_limits/):
 
 - **Memory:** a workload reserves its `memory` and the worker's `workloadOverhead`. The worker reports that amount, because it depends on the hypervisor. It needs a measurement. With 28 GiB for workloads and an overhead of 512 MiB, the largest possible guest has 27.5 GiB.
 - **Processors:** each virtual CPU reserves one processor of the worker. Builds that share processors slow each other down. Agents often only wait for a model, so this is stricter than necessary, and a measurement can show how much sharing works.
@@ -114,7 +114,7 @@ The server keeps an object for each worker, shaped like a [Kubernetes node](http
 | `id` | The worker, at its first start | Stays the same through restarts and a change of the name. It's in the worker's own folder, beside the workloads |
 | `labels` | The worker sets `os`, `architecture`, and `hypervisor`. A person adds others on the server, and can't change those three | What `workerSelector` compares with |
 | `spec` | A person | `unschedulable` stops new workloads on this worker, and leaves the running ones alone |
-| `status.capacity` | The worker | What the computer has. `workloads` is the largest number at a time, like `pods` of a node |
+| `status.capacity` | The worker | What the host has. `workloads` is the largest number at a time, like `pods` of a node |
 | `status.allocatable` | The worker | The capacity less a reserve for the computer's owner. The reserve is in the worker's configuration |
 | `status.workloadOverhead` | The worker | What each workload takes besides its guest's memory. The number in the example is a placeholder |
 | `status.conditions` | The worker, and the server when reports stop | `Ready` is `True`, `False` with a reason, or `Unknown` after 30 seconds without a report. The server works it out at each read. The time of the last change can come later, when a screen needs it |
@@ -148,11 +148,11 @@ After a restart, the first answer includes both lists in full. Later reports rep
 
 Completeness also matters. When a complete report covers a claim but leaves out that instance, the server can [record its loss](#the-end-of-an-instance).
 
-**The report is an HTTP request on `link.sock`.** The computer of a worker already has this socket of the server for model requests, on another computer through SSH. Servers on macOS and Linux open it even without the LLM gateway. When the [worker link](../../../terms/worker-link.md) exists, the same requests go through that, and the worker proves its identity with its certificate. Until then, the server believes the ID in the report, as it believes a workload's ID today.
+**The report is an HTTP request on `link.sock`.** A host already has this socket of the server for model requests, through SSH if the server runs elsewhere. Servers on macOS and Linux open it even without the LLM gateway. Once the [worker-server connection](../../../terms/worker-server-connection.md) uses mutual Transport Layer Security (TLS), the same requests go through that, and the worker proves its identity with its certificate. Until then, the server believes the ID in the report, as it believes a workload's ID today.
 
 ### Commands for workers
 
-People change their part on the server, so nobody has to sign in to the worker's computer for a label:
+People change their part on the server, so nobody has to sign in to the host for a label:
 
 ```sh
 afakt worker list
@@ -166,9 +166,9 @@ Except for `remove`, these are the words of `kubectl`.
 
 **One workload on a silent worker can end alone.** `afakt workload delete --force NAME` ends its instance as [`Lost`](lifecycle.md#lost) and frees the room. Its output is `OutputLost`, and the workload is `Terminated`. Nothing else about the worker changes. The command only works for a workload that shows as unreachable. After its return, the worker finds that instance in the answer to its first report. It destroys the virtual machine and deletes the disks.
 
-**`remove` is for a computer that doesn't come back.** If the server still has workloads on it, the command only lists them and ends with an error. That includes finished ones, because their disks are there. With `--force`, it goes on: each instance there that hasn't ended becomes [`Lost`](lifecycle.md#lost), and its room is free. [Crashes](instances.md#crashes) says what becomes of the workloads. The server keeps the worker's ID as removed, and the name is free again.
+**`remove` is for a host that doesn't come back.** If the server still has workloads on it, the command only lists them and ends with an error. That includes finished ones, because their disks are there. With `--force`, it goes on: each instance there that hasn't ended becomes [`Lost`](lifecycle.md#lost), and its room is free. [Crashes](instances.md#crashes) says what becomes of the workloads. The server keeps the worker's ID as removed, and the name is free again.
 
-If the computer comes back, the first answer tells it that somebody removed it and names the old instances on `stops`. The worker destroys those virtual machines and keeps their disks. After that, it makes itself a new ID and registers as a new worker, without its cordon and the labels that people had given it. A name can't belong to two workers at once. The server refuses a report with a name in use, both from a new worker and from a registered one that wants to change its name.
+If the host comes back, the first answer tells it that somebody removed it and names the old instances on `stops`. The worker destroys those virtual machines and keeps their disks. After that, it makes itself a new ID and registers as a new worker, without its cordon and the labels that people had given it. A name can't belong to two workers at once. The server refuses a report with a name in use, both from a new worker and from a registered one that wants to change its name.
 
 ## A spec that fits nowhere
 
@@ -430,7 +430,7 @@ afakt departs from them on purpose here:
 | A Temporal task queue for each worker | The database and the queue would both record work assigned to the worker. The server would have to end the runner before a new try |
 | A task queue for each capability, which every matching worker polls | Temporal gives a task to whichever worker asks first. It can't compare workers, keep the only Mac free, or refuse what fits nowhere |
 | Priorities in a Temporal task queue | They order the tasks of one queue, but this order has to cover all workers |
-| The resource-based worker tuning of Temporal | A worker stops asking for work when its own computer is full. That protects a computer, but it doesn't choose one |
+| The resource-based worker tuning of Temporal | A worker stops asking for work when its own host is full. That protects a host, but it doesn't choose one |
 | The scheduler as one endless workflow | It would need the whole list and all reports in its history. The database already has them |
 | Kubernetes itself | Its nodes run on Linux and Windows, not on macOS, and workers stay [outside a cluster](../../../rfcs/0004-server-on-kubernetes/workers.md) |
-| Building the worker link first | It needs certificates and a network port. Placement can start on the connection that exists |
+| Encrypting the worker-server connection first | It needs certificates and a network port. Placement can start on the socket that exists |

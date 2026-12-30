@@ -16,4 +16,4 @@ x-afakt-verification:
   lost-network:
     method: test
     level: whole
-    shows: A workload's computer loses its network. An empty answer says since when this workload's records are missing.
+    shows: The host loses its network. An empty answer says since when this workload's records are missing.

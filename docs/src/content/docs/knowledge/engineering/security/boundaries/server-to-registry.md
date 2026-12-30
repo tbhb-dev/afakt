@@ -23,9 +23,12 @@ x-afakt-relations:
 
 From [Z3](../zones/user-account.md) to [Z4](../zones/image-registry.md).
 
-## What crosses
+## Attack surface
 
-The GitHub packages token goes to the registry. The private image and its signatures come back.
+| Entry point | Data |
+| --- | --- |
+| Sign-in to the registry | The GitHub packages token |
+| Answers of the registry | The private image and its signatures |
 
 This happens each time `afakt workload create` or `run` with `--local` uses the private image. The command sends `POST /api/v1/image-pulls` to the server's Unix socket. Any other program of the user can send that request too.
 

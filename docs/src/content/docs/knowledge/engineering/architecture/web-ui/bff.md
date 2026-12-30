@@ -84,16 +84,16 @@ The policy has no hash and no `unsafe-inline`, because all scripts and styles ar
 
 ### Workloads
 
-**A workload can connect to the web UI only if a person opened a way for it.** The [supervisor](../workloads/network-egress.md) refuses loopback, the tailnet's range, private addresses, and each address of its own computer. A person can make an exception with `--allow-private ADDRESS:PORT`, but only for a private IPv4 address that isn't the computer's own.
+**A workload can connect to the web UI only if a person opened a way for it.** The [supervisor](../workloads/network-egress.md) refuses loopback, the tailnet's range, private addresses, and each address of its host. A person can make an exception with `--allow-private ADDRESS:PORT`, but only for a private IPv4 address that isn't the host's own.
 
 | Address of the web UI | Can a workload connect to it? |
 | --- | --- |
-| An address of the workload's own computer | No, not even with the exception |
+| An address of the workload's host | No, not even with the exception |
 | On the tailnet | No, not even with the exception |
-| Any other private IPv4 address, such as one of an ingress gateway, or of a container on the same computer | Only if a person allowed this address and port for the workload |
-| A public address, such as one of an ingress gateway | Yes, without an exception, if the gateway lets in the workload's computer |
+| Any other private IPv4 address, such as one of an ingress gateway, or of a container on the same host | Only if a person allowed this address and port for the workload |
+| A public address, such as one of an ingress gateway | Yes, without an exception, if the gateway lets in the host |
 
-**For that reason, an ingress gateway offers the web UI only at a tailnet address or a private one,** and its name leads only there. A check of the sender's address isn't enough, because the workload's computer is in the private network itself.
+**For that reason, an ingress gateway offers the web UI only at a tailnet address or a private one,** and its name leads only there. A check of the sender's address isn't enough, because the host is in the private network itself.
 
 A workload that can connect reads the [open routes](#routes) like any other device in that network. It can't change anything. Once there's a sign-in, it also needs a session.
 

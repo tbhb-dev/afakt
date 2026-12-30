@@ -7,7 +7,7 @@ sidebar:
 description: Start the afakt worker and run it until it's stopped.
 tags: [afakt, cli]
 status: stable
-updated: "2026-12-29"
+updated: "2026-12-30"
 generated:
   - role: generated
     harness: claude-code:2.1.354
@@ -151,9 +151,9 @@ In the log, `worker slot check` names each workload whose supervisor still runs,
 
 ### Before you restart a worker
 
-Stopping a worker ends the launch that it runs, and deletes the launch's workload with its files. You can't undo that. Look at the worker's own computer first, whatever the server says. A 404 for a launch's result only means that Temporal has no record of the launch, and its agent can still be at work. If the worker has stopped already, its launch has ended too, and you can start it again.
+Stopping a worker ends the launch that it runs, and deletes the launch's workload with its files. You can't undo that. Look at the worker's host first, whatever the server says. A 404 for a launch's result only means that Temporal has no record of the launch, and its agent can still be at work. If the worker has stopped already, its launch has ended too, and you can start it again.
 
-1. On the worker's computer, as the user who runs the worker, list the workloads. If the worker has an `AFAKT_STORAGE_ASSETS`, set the same value.
+1. On the worker's host, as the user who runs the worker, list the workloads. If the worker has an `AFAKT_STORAGE_ASSETS`, set the same value.
 
    ```sh
    afakt workload list --local

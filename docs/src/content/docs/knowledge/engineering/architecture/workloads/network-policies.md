@@ -231,12 +231,12 @@ Some checks for ports are in the code, like the built-in deny list, and no rule 
 
 ![The server checks and signs the rules, and sends the signed revision to afakt-workload-proxy, which passes it to afakt-workload. That process checks the signature and then swaps the rules. Later, the proxy sends it a name, port, and protocol. The supervisor checks the built-in deny list first and the rules second. If both allow it, the supervisor connects to the internet. In either case, the proxy gets the result.](./network-policies.d2)
 
-The server watches its store for changes, a [key-value bucket in NATS JetStream](https://docs.nats.io/nats-concepts/jetstream/key-value-store). It sends each supervisor the parts for its workload over the supervisor connection (proposed).
+The server watches its store for changes, a [key-value bucket in NATS JetStream](https://docs.nats.io/nats-concepts/jetstream/key-value-store). It sends each supervisor the parts for its workload over the supervisor-server connection (proposed).
 
 - **A revision is complete.** It contains the rules together with their data, which means the workload with its groups and published ports, and the running launch. The supervisor never mixes rules of one revision with data of another.
-- **A supervisor only gets the parts for its own workload.** The server picks them by the certificate of the supervisor connection, and not by anything in a request. The supervisor has no account at the store.
+- **A supervisor only gets the parts for its own workload.** The server picks them by the certificate of the supervisor-server connection, and not by anything in a request. The supervisor has no account at the store.
 - **Both ends check it.** Before sending, the server checks the rules against the types, and against the ban on `permit` rules about processes. The supervisor repeats that before it uses them. If its check fails, it keeps the old revision and reports the error. A refused revision doesn't extend the [age limit](#age-limit-of-the-rules).
-- **The server signs each revision** (proposed). The supervisor connection ends in the proxy, which could be under the guest's control. With a signature, the proxy can hold back a revision but can't forge one. The signature covers the workload's ID, the number of the revision, and the time. The supervisor refuses a lower number than the one it has.
+- **The server signs each revision** (proposed). The supervisor ends the encrypted connection to the server. The proxy is the HTTP/2 client on it and handles its streams through a pipe, so a proxy under the guest's control reads what arrives. With a signature, the proxy can hold back a revision but can't forge one. The signature covers the workload's ID, the number of the revision, and the time. The supervisor refuses a lower number than the one it has.
 - **The guest doesn't get the rules,** and has no connection to the store. It gets the answers to its requests. The answer to a name lookup includes the programs that may use the name, as [Process identity](process-identity.md) describes.
 
 ### Effect on open connections
@@ -253,18 +253,18 @@ The end of a launch is such a change. Once the launch has disappeared from the d
 
 ### Age limit of the rules
 
-When an operator takes a right away, the news might not arrive, because the supervisor connection is down or the proxy doesn't pass it on. A connection that works but doesn't deliver revisions is as dangerous as a broken one. The workload must not keep the right forever. For this, rules have an age limit, as saved pages have in a web cache. It's 5 minutes (proposed), and the supervisor has a timer for it, which each signed revision restarts, as does a signed heartbeat from the server every minute (proposed).
+When an operator takes a right away, the news might not arrive, because the supervisor-server connection is down or the proxy doesn't pass it on. A connection that works but doesn't deliver revisions is as dangerous as a broken one. The workload must not keep the right forever. For this, rules have an age limit, as saved pages have in a web cache. It's 5 minutes (proposed), and the supervisor has a timer for it, which each signed revision restarts, as does a signed heartbeat from the server every minute (proposed).
 
 | Timer | External connections | Internal names |
 | --- | --- | --- |
 | Running | By the current rules | Work |
-| Expired | New ones fail. Open ones close | Work, if the supervisor connection does |
+| Expired | New ones fail. Open ones close | Work, if the supervisor-server connection does |
 
 The same limit applies to saved answers from name lookups, and to connections into the workload.
 
 **Audit records have the same limit** (proposed). If a record waits 5 minutes for the server's [receipt](../audit/writing.md#from-a-supervisor-to-the-server), the supervisor treats the rules as expired. Otherwise, a proxy under the guest's control could let the rules through and hold back the records.
 
-**The timer never opens anything.** If a missing server meant open rules, an attacker would only have to cut the supervisor connection.
+**The timer never opens anything.** If a missing server meant open rules, an attacker would only have to cut the supervisor-server connection.
 
 ## Traffic that afakt decrypts
 
@@ -298,7 +298,7 @@ Each connection has two records: one from its start, and one from its end. Reque
 | --- | --- |
 | A rule has a mistake | The server refuses it when an operator saves it |
 | The supervisor refuses a revision | It keeps the last one until that reaches the age limit. The server shows the error |
-| The supervisor connection breaks | The last rules apply for up to 5 minutes. After that, only internal names could work, and they need that connection too |
+| The supervisor-server connection breaks | The last rules apply for up to 5 minutes. After that, only internal names could work, and they need that connection too |
 | The proxy holds back or changes a revision | The same |
 | Evaluating a rule fails | The connection fails |
 
@@ -316,7 +316,7 @@ Each connection has two records: one from its start, and one from its end. Reque
 - A revision with a wrong signature, one for another workload, and an older one.
 - A launch that ends while it has open connections. They have to close.
 - A request for the rules or the data of another workload. The server has to refuse it.
-- An open supervisor connection without any revision or heartbeat for 5 minutes. The external connections have to close.
+- An open supervisor-server connection without any revision or heartbeat for 5 minutes. The external connections have to close.
 
 ## In the first iteration
 
@@ -328,7 +328,7 @@ On `main`, the first iteration has these differences:
 
 ## Open questions
 
-- **How do new rules get to the supervisor?** Recommendation: the server watches the store and sends them over the supervisor connection, as this page describes. If each supervisor watched the store itself, it would need an account there. A watch also needs rights for requests and answers, and not only for reading. Tests would have to show that it can't read the data of another workload.
+- **How do new rules get to the supervisor?** Recommendation: the server watches the store and sends them over the supervisor-server connection, as this page describes. If each supervisor watched the store itself, it would need an account there. A watch also needs rights for requests and answers, and not only for reading. Tests would have to show that it can't read the data of another workload.
 - **How does the supervisor know that a revision is real?** Recommendation: a signature by the server. As the alternative, revisions could come through the worker and the control socket, but then no rule could change while the worker is down.
 - **What's the age limit of the rules?** Recommendation: 5 minutes. A shorter one stops workloads during each update of the server.
 - **What does a profile without `sandbox.egress` mean?** With the default set, such a profile gives open access, apart from the built-in deny list. Recommendation: keep it that way, and show it when somebody creates an agent.

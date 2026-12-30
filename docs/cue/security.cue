@@ -177,7 +177,7 @@ pages: "Trust Zone": {
 	frontmatter: #Zone
 }
 pages: "Trust Boundary": {
-	_securityPage & {#prefix: "TB", #sections: ["What crosses", "What protects it"]}
+	_securityPage & {#prefix: "TB", #sections: ["Attack surface", "What protects it"]}
 	frontmatter: #TrustBoundary
 }
 pages: "Threat Actor": {
