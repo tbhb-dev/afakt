@@ -33,7 +33,7 @@ These pages have the rest:
 
 ## States
 
-![Read starts in waiting. When a record is due, reading gets it from the forge, and storing changes afakt's records. After that, it's waiting again, also if storing had to set the entry aside. Without an answer, or if only this record fails, reading goes back to waiting. If the forge refuses the credentials, reading leads to locked-out, and so does waiting when another workflow got that refusal. New credentials lead from locked-out to waiting.](./states.d2)
+![Read starts in waiting. When a record is due, reading gets it from the forge, and storing changes afakt's records. After that, it's waiting again, also if storing had to set the entry aside. Without an answer, or if only this record fails, reading goes back to waiting. If the forge refuses the credentials, reading leads to locked-out, and so does waiting when another workflow got that refusal. Once the port has removed the mark of the refusal, locked-out leads to waiting.](./states.d2)
 
 | State | What happens |
 | --- | --- |
@@ -55,20 +55,20 @@ The end isn't in the diagram, because the removal of the integration can follow 
 | `reading` | The forge doesn't have the record | `storing` | Reads the repository too, and counts the record as gone only if that works |
 | `reading` | The forge doesn't answer, or allows no more calls | `waiting` | Stops for all entries. It goes on at the time that the forge gave, or else asks every minute whether it may. The entry keeps its place, and this doesn't count as a failure of it |
 | `reading` or `storing` | [Only this record fails](../common-rules.md#time-limits) | `waiting` | Sets the entry aside for 10 minutes, and goes on with the next. After the third failure in a row, the integration shows it, and it's due again only after a new event or the next comparison |
-| `reading` | The forge refuses the credentials | `locked-out` | Writes the time to the integration |
-| `storing` | afakt has the change | `waiting` | Takes the entry off the list, unless a new event has renewed it during the read |
+| `reading` | The forge refuses the credentials | `locked-out` | Nothing more, because the port [has marked](../../integration-service/calls.md#errors) the connection or the installation |
+| `storing` | afakt has the change | `waiting` | Takes the entry off the list, unless a new event has raised its [generation](../../integration-service/intake.md#the-services-own-tables) during the read |
 | `storing` | It belongs to a record that afakt doesn't have yet, such as the issue of a comment | `waiting` | Puts that one on the list, and notes in this entry that it waits for it. This entry isn't due before afakt has the other record |
 | `storing` | The forge no longer has the record | `waiting` | Marks the record as gone, if afakt has one. The entry goes, and so do those that wait for it |
-| `locked-out` | The operator has set new credentials | `waiting` | Goes on with the list |
+| `locked-out` | The port has removed the mark, with or without new credentials, and the integration service has woken the workflow | `waiting` | Goes on with the list |
 | Any | Somebody removed the integration | The end | Finishes its entry |
 
-**A renewed entry stays.** Suppose that somebody pushes while afakt reads the pull. The event for that push gives the entry a new time, so Read gets the pull once more and doesn't miss the last change.
+**A renewed entry stays.** Suppose that somebody pushes while afakt reads the pull. The event for that push raises the entry's [generation](../../integration-service/intake.md#the-services-own-tables), so Read gets the pull once more and doesn't miss the last change.
 
 ## Order and share
 
 The entries that work waits for come first. A pull and everything on it lead the list. Branches follow, then issues, and comments come last. Among equals, the oldest leads.
 
-**Reads after events have a [share of the calls](../../../github-webhooks/receiving.md#calls-to-github),** since strangers can cause them. When it's used up, these entries wait for the next hour. Entries from the comparison don't count toward the share. If the comparison finds a record that's already waiting, the entry no longer counts either. Nobody outside can then hold a change back beyond the next comparison.
+**Reads after events have a [share of the calls](../../../github-webhooks/receiving.md#calls-to-github),** since strangers can cause them. When it's used up, these entries wait for the next hour. Entries from the comparison don't count toward the share. If the comparison finds a record that's already waiting, the entry no longer counts either. Nobody outside can then hold a change back beyond the next comparison. The [limiter](../../integration-service/calls.md#the-limiter) also holds back reads after events while less than a quarter of the hour's calls remains.
 
 **Only the more important kinds go onto a long list.** Above 1,000 entries, the integration service leaves out events about issues and comments, and counts them. The comparison finds those changes later.
 

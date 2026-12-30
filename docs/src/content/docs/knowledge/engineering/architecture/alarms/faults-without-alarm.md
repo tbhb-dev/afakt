@@ -114,14 +114,6 @@ The faults of a reserved start don't affect anyone yet, because no route creates
 
 When the server begins to place starts, decide again which of these needs an alarm. Until then, whoever reads a start sees why it waits.
 
-The faults of a token of the GitHub App don't affect anyone yet, because nothing requests one. Once something does, decide again which of these needs an alarm:
-
-- [GitHub refuses the key of the App](../../faults/github-app-key-refused.md)
-- [GitHub refuses a token of the App for a repository](../../faults/github-app-token-refused.md)
-- [GitHub limits the calls of the App](../../faults/github-limits-app-calls.md)
-- [GitHub doesn't answer a request for a token in a usable way](../../faults/github-app-token-unavailable.md)
-- [Somebody renamed or moved a repository on GitHub](../../faults/github-repository-moved.md)
-
 [The guest can't check a repository out](../../faults/guest-checkout-fails.md): no host sends `workspace.checkout` yet. Once one does, whoever started the workload gets the error.
 
 [The guest can't send the patch of a workspace](../../faults/workspace-patch-missing.md): so far, nothing requests one with `workspaceDiff`. Once the supervisor does, the result of the workload says why the patch is missing.
@@ -137,6 +129,23 @@ A [worker that can't read or save its ID](../../faults/worker-identity-unavailab
 - [afakt can't restore saved memory](../../faults/saved-memory-restore-fails.md): the conversation goes on from its disks.
 - If [a snapshot fails or disappears](../../faults/snapshot-fails.md), the step that needs it fails and says so.
 - [A pinned input is no longer there](../../faults/pinned-input-gone.md): whoever creates the workload sees the refusal.
+
+The parts that these belong to aren't built. Whoever starts the workload or the build then gets the error:
+
+- [A site sends the secret back in its answer](../../faults/brokered-answer-has-secret.md)
+- [A site refuses a credential that afakt added](../../faults/brokered-credential-refused.md)
+- [A secret goes away while a workload uses it](../../faults/brokered-secret-taken-away.md)
+- [A request with a credential breaks off](../../faults/brokered-transfer-breaks.md)
+- [A commit of a build contains a secret](../../faults/build-commit-has-secret.md)
+- [A hook of the repository fails in a build](../../faults/build-hook-fails.md)
+- [A build pushes, but can't open its pull](../../faults/build-pull-not-opened.md)
+- [The source branch moves during a build](../../faults/build-source-branch-moved.md)
+- [Somebody else's pull has the branch name of a build](../../faults/build-strangers-pull.md)
+- [A signed commit shows as unverified](../../faults/commit-shows-unverified.md)
+- [afakt can't get a token from a GitHub App](../../faults/github-app-token-unavailable.md)
+- [GitHub doesn't have the new signing key yet](../../faults/signing-key-not-on-account.md)
+- [GitHub limits the calls of the App](../../faults/github-limits-app-calls.md)
+- [Somebody renamed or moved a repository on GitHub](../../faults/github-repository-moved.md)
 
 ## An alarm can't help
 

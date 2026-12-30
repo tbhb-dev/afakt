@@ -29,7 +29,7 @@ x-afakt-relations:
 
 # Secrets and their types
 
-A secret is a credential that afakt keeps for one project and uses for its own calls to a service. This page is for people and agents who build the secrets service, or a part that uses a secret.
+A secret is a credential that afakt keeps for one project and uses for its own work with a service, such as a call or the check of a webhook. This page is for people and agents who build the secrets service, or a part that uses a secret.
 
 ## Record and value
 
@@ -90,6 +90,9 @@ Each type has a [provider](providers.md) of the same name:
 | `agy-login` | `signIn`, the file `antigravity-oauth-token-unified` of `agy` | `unknown` | Yes | Known, without a plan | LLM provider `agy` |
 | `anthropic-api-key`, `openai-api-key`, `gemini-api-key` | `apiKey`, one key | `unknown`, or a date that a person gives | No | Unknown | LLM providers `anthropic-api`, `openai-api`, and `gemini-api` |
 | `github-packages-token` | `token`, a classic token for `tbhb-agent` with only `read:packages` | `exact` from GitHub | No | Known | [Pulls of private images](access.md#tokens-for-private-images) |
+| `github-webhook-secret` (proposed) | `secret`, a text of 32 to 1024 characters | `unknown` | No | Unknown | The [webhook receiver](../github-webhooks/index.md#app-and-secret) |
+
+No entry in a workload's spec takes a `github-webhook-secret`. Its schema is beside the pages of the [integration service](../project-management/integration-service/calls.md#credentials).
 
 For a `codex-login` and an `agy-login`, the server [renews the access token](rotation.md#sign-ins-that-change-in-use). The end of that token isn't the end of the sign-in. Expiry stays `unknown`.
 
