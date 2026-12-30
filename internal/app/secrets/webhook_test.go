@@ -7,7 +7,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"strings"
 	"sync/atomic"
@@ -40,22 +39,24 @@ func TestGrantWebhookCheck(t *testing.T) {
 	t.Parallel()
 
 	past := time.Now().Add(-time.Hour)
+	state := func(state secret.State) func(*secret.Secret) {
+		return func(r *secret.Secret) { r.State = state }
+	}
+	ends := func(expiry secret.Expiry) func(*secret.Secret) {
+		return func(r *secret.Secret) { r.Expiry, r.ExpiresAt = expiry, past }
+	}
 
 	for name, test := range map[string]struct {
 		change func(*secret.Secret) // Of a newer record, "b".
-		want   string
-		err    error
+		want   string               // The ID of the granted one, or none.
 	}{
-		"unchecked":     {func(r *secret.Secret) { r.State = secret.Unchecked }, "b", nil},
-		"estimated end": {func(r *secret.Secret) { r.Expiry, r.ExpiresAt = secret.ExpiryEstimated, past }, "b", nil},
-		"expired": {
-			func(r *secret.Secret) { r.Expiry, r.ExpiresAt = secret.ExpiryExact, past },
-			"", secrets.ErrUnusable,
-		},
-		"missing":       {func(r *secret.Secret) { r.State = secret.Missing }, "", secrets.ErrUnusable},
-		"rotate":        {func(r *secret.Secret) { r.State = secret.NeedsRotation }, "", secrets.ErrUnusable},
-		"other project": {func(r *secret.Secret) { r.ProjectID = "p2" }, "a", nil},
-		"other type":    {func(r *secret.Secret) { r.Type = secret.AnthropicAPIKey }, "a", nil},
+		"unchecked":     {state(secret.Unchecked), "b"},
+		"estimated end": {ends(secret.ExpiryEstimated), "b"},
+		"expired":       {ends(secret.ExpiryExact), ""},
+		"missing":       {state(secret.Missing), ""},
+		"rotate":        {state(secret.NeedsRotation), ""},
+		"other project": {func(r *secret.Secret) { r.ProjectID = "p2" }, "a"},
+		"other type":    {func(r *secret.Secret) { r.Type = secret.AnthropicAPIKey }, "a"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -64,27 +65,31 @@ func TestGrantWebhookCheck(t *testing.T) {
 			test.change(&newer)
 			fix.keep(webhookRecord("a", 1))
 			fix.keep(newer)
-
-			grant, err := fix.service.GrantWebhookCheck(t.Context(), "p1")
-			if !errors.Is(err, test.err) || grant.SecretID != test.want {
-				t.Fatalf("got %q, %v", grant.SecretID, err)
-			}
-
-			entries := fix.database.entries
-			if test.err != nil {
-				if len(entries) != 0 {
-					t.Error("a refusal left entries", entries)
-				}
-
-				return
-			}
-
-			if string(grant.Value()) != webhookValue+test.want || len(entries) != 1 ||
-				entries[0].Part != secret.WebhookReceiver ||
-				entries[0].Purpose != secret.WebhookSignature || entries[0].LaunchID != "" {
-				t.Errorf("value or entries: %+v", entries)
-			}
+			checkWebhookGrant(t, fix, test.want)
 		})
+	}
+}
+
+// checkWebhookGrant expects a grant of the secret want with its entry, or else a refusal
+// without one.
+func checkWebhookGrant(t *testing.T, fix fixture, want string) {
+	t.Helper()
+
+	grant, err := fix.service.GrantWebhookCheck(t.Context(), "p1")
+	entries := fix.database.entries
+
+	if want == "" {
+		if !errors.Is(err, secrets.ErrUnusable) || len(entries) != 0 {
+			t.Error("not refused without entries:", grant.SecretID, err, entries)
+		}
+
+		return
+	}
+
+	if err != nil || string(grant.Value()) != webhookValue+want || len(entries) != 1 ||
+		entries[0].Part != secret.WebhookReceiver || entries[0].LaunchID != "" ||
+		entries[0].Purpose != secret.WebhookSignature {
+		t.Errorf("got %v, entries %+v", err, entries)
 	}
 }
 
@@ -123,8 +128,11 @@ type holdLog struct {
 	end  chan struct{}
 }
 
+func (holdLog) Enabled(context.Context, slog.Level) bool { return true }
+
 func (h holdLog) Handle(_ context.Context, record slog.Record) error {
-	if record.Message == "the webhook receiver has its secret" && h.held.CompareAndSwap(false, true) {
+	granted := record.Message == "the webhook receiver has its secret"
+	if granted && h.held.CompareAndSwap(false, true) {
 		<-h.end
 	}
 
@@ -138,11 +146,11 @@ func TestWebhookKeyReads(t *testing.T) {
 
 	synctest.Test(t, func(t *testing.T) {
 		fix, end := newFixture(), make(chan struct{})
-		log := slog.New(holdLog{slog.NewTextHandler(io.Discard, nil), new(atomic.Bool), end})
+		log := slog.New(holdLog{slog.DiscardHandler, new(atomic.Bool), end})
 		service := secrets.New(fix.database, fix.values, fix.database, fix.lock, log, "d1")
-		creator := secrets.NewCreator(service, map[secret.Type]secrets.Provider{
-			secret.GitHubWebhookSecret: newCFix().prov,
-		}, newCFix().homes, nil)
+		providers := make(map[secret.Type]secrets.Provider)
+		providers[secret.GitHubWebhookSecret] = newCFix().prov
+		creator := secrets.NewCreator(service, providers, newCFix().homes, nil)
 		key := secrets.NewWebhookKey(service, "p1")
 		creator.Feed(key)
 		fix.keep(webhookRecord("a", 0))
@@ -179,8 +187,10 @@ func TestWebhookKeyReads(t *testing.T) {
 			t.Error("the value prints", printed)
 		}
 
-		time.Sleep(time.Millisecond) // The next secret is then the newest.
-		fix.values.FailAfter(3, secret.ErrSecretStoreUnavailable) // Status twice and Put work.
+		// The next secret has to be the newest, and its read has to fail, after the create's
+		// two calls for the status and its one to put the value.
+		time.Sleep(time.Millisecond)
+		fix.values.FailAfter(3, secret.ErrSecretStoreUnavailable)
 		create("unread", webhookValue+"unread")
 
 		if got := key.Value().Reveal(); len(got) != 0 {

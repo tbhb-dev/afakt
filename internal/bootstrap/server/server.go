@@ -178,8 +178,10 @@ func runLocked(
 	api.Secrets, api.Creator, api.Profiles, api.Launches.Profiles = service, creator, profiles, profiles
 
 	enablePull(api, images.Signed(service, defaultProject, cfg.Folders.Cache))
+
 	key, stopReading := readWebhookSecret(ctx, cfg, service, creator)
 	defer stopReading()
+
 	reports := connectDatabase(ctx, api, cfg.PostgresURL != "", store, files, path)
 
 	// Without the lock there's no loss of it to watch, and no secret for a model request.

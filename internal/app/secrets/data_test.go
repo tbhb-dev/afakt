@@ -151,10 +151,11 @@ func dataOf(kind secret.Type, value string) secret.Data {
 
 // grantAny grants a secret to the part of the server that uses its type.
 func grantAny(ctx context.Context, fix fixture, record secret.Secret) (secrets.Grant, error) {
-	switch record.Type { //nolint:exhaustive // The gateway takes the rest.
-	case secret.GitHubPackagesToken:
+	if record.Type == secret.GitHubPackagesToken {
 		return fix.service.GrantImagePull(ctx, record.ProjectID)
-	case secret.GitHubWebhookSecret:
+	}
+
+	if record.Type == secret.GitHubWebhookSecret {
 		return fix.service.GrantWebhookCheck(ctx, record.ProjectID)
 	}
 
@@ -175,7 +176,7 @@ func TestOldItemsAreMissing(t *testing.T) {
 		secret.OpenAIAPIKey:        "12345",
 		secret.GeminiAPIKey:        `"made-up"`,
 		secret.GitHubPackagesToken: "ghp_madeUp",
-		secret.GitHubWebhookSecret: "made-up",
+		secret.GitHubWebhookSecret: "made-up-short",
 		// The types of keys came after data, so they have no old items.
 		secret.GitHubApp: "", secret.SSHKey: "",
 	}

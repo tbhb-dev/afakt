@@ -1171,6 +1171,33 @@ func auditEvents(t *testing.T, state string) []secret.Event {
 	return events
 }
 
+// hookServer is a server with the webhook's listener, and what sends to it.
+type hookServer struct {
+	hooks string
+	send  func(target, body string) (int, string)
+	stop  func()
+}
+
+func serveHooks(
+	t *testing.T, cfg config.Config, handler slog.Handler, values secrets.ValueStore,
+) hookServer {
+	t.Helper()
+
+	_, hooks, send, stop := serve(t, cfg, handler, values)
+
+	return hookServer{hooks, send, stop}
+}
+
+// expect sends a webhook that key signed.
+func (s hookServer) expect(t *testing.T, step, key string, want int) {
+	t.Helper()
+
+	got := deliver(t, s.hooks, "d", pullRequest, sign(key, pullRequest))
+	if got != want {
+		t.Error(step, got, "want", want)
+	}
+}
+
 // A secret from the API reaches the receiver without a restart, and is there after one. A
 // newer one replaces it. Only a create and a start cause grants, and no request does.
 func TestWebhookSecretFromStore(t *testing.T) {
@@ -1182,68 +1209,10 @@ func TestWebhookSecretFromStore(t *testing.T) {
 	cfg := listenerConfig("127.0.0.1", "")
 	cfg.Folders.Store = state
 	handler := slog.NewTextHandler(&logs, nil)
-
-	var hooks string
-
-	deliverSigned := func(key string) int {
-		return deliver(t, hooks, "d", pullRequest, sign(key, pullRequest))
-	}
-	expect := func(step, key string, want int) {
-		t.Helper()
-
-		if got := deliverSigned(key); got != want {
-			t.Error(step, got, "want", want)
-		}
-	}
-
-	_, hooks, send, stop := serve(t, cfg, handler, values)
-	expect("without a secret", webhookKey, http.StatusUnauthorized)
-
-	short := webhookKey[1:]
-	for _, value := range []string{short, short + "\n", webhookKey + "\n", " " + webhookKey} {
-		status, answer := send(createRoute, webhookSecret("first", value))
-		if status != http.StatusUnprocessableEntity || strings.Contains(answer, short) {
-			t.Errorf("%q: %d %s", value, status, answer)
-		}
-	}
-
-	var record struct{ ID string }
-
-	requireOK(t, json.Unmarshal([]byte(createWebhookSecret(t, send, "first", webhookKey)), &record))
-	expect("after the create", webhookKey, http.StatusAccepted)
-
-	status, answer := send("POST /api/v1/llm-profiles",
-		`{"provider":"anthropic-api","name":"hooks","secretID":"`+record.ID+`"}`)
-	if status < http.StatusBadRequest {
-		t.Error("an LLM profile took the secret:", status, answer)
-	}
-
 	newer := webhookKey + "-newer"
-	createWebhookSecret(t, send, "second", newer)
-	expect("the older secret", webhookKey, http.StatusUnauthorized)
-	expect("the newer secret", newer, http.StatusAccepted)
-	stop()
 
-	_, hooks, _, stop = serve(t, cfg, handler, values)
-
-	// The read at start doesn't hold up the start.
-	for end := time.Now().Add(time.Minute); deliverSigned(newer) != http.StatusAccepted; {
-		if time.Now().After(end) {
-			t.Fatal("no secret after the restart")
-		}
-
-		time.Sleep(10 * time.Millisecond)
-	}
-
-	for range 50 {
-		expect("unsigned", "guess", http.StatusUnauthorized)
-
-		if got := deliver(t, hooks, "d", pullRequest, ""); got != http.StatusUnauthorized {
-			t.Error("without a signature:", got)
-		}
-	}
-
-	stop()
+	checkFirstSecret(t, serveHooks(t, cfg, handler, values), newer)
+	checkAfterRestart(t, serveHooks(t, cfg, handler, values), newer)
 	checkLockedStart(t, cfg, values, newer)
 
 	// Without the listener, nothing reads the secret.
@@ -1252,14 +1221,81 @@ func TestWebhookSecretFromStore(t *testing.T) {
 	requireOK(t, last())
 
 	// Three creates, and grants after two of them and at two starts.
-	want := []secret.Event{"created", "created", "created", "granted", "granted", "granted", "granted"}
+	want := slices.Concat(slices.Repeat([]secret.Event{secret.Created}, 3),
+		slices.Repeat([]secret.Event{secret.Granted}, 4))
 	if got := auditEvents(t, state); !slices.Equal(got, want) {
 		t.Error("audit entries:", got)
 	}
 
-	if strings.Contains(logs.String(), short) {
+	if strings.Contains(logs.String(), webhookKey[1:]) {
 		t.Error("the log has a secret:", &logs)
 	}
+}
+
+// checkRefusedSecrets expects no secret that's too short, or has space at an end.
+func checkRefusedSecrets(t *testing.T, server hookServer) {
+	t.Helper()
+
+	short := webhookKey[1:]
+	for _, value := range []string{short, short + "\n", webhookKey + "\n", " " + webhookKey} {
+		status, answer := server.send(createRoute, webhookSecret("first", value))
+		if status != http.StatusUnprocessableEntity || strings.Contains(answer, short) {
+			t.Errorf("%q: %d %s", value, status, answer)
+		}
+	}
+}
+
+// checkFirstSecret gives a server without a secret one, and then a newer one.
+func checkFirstSecret(t *testing.T, server hookServer, newer string) {
+	t.Helper()
+
+	server.expect(t, "without a secret", webhookKey, http.StatusUnauthorized)
+	checkRefusedSecrets(t, server)
+
+	var record struct{ ID string }
+
+	created := createWebhookSecret(t, server.send, "first", webhookKey)
+	requireOK(t, json.Unmarshal([]byte(created), &record))
+	server.expect(t, "after the create", webhookKey, http.StatusAccepted)
+
+	status, answer := server.send("POST /api/v1/llm-profiles",
+		`{"provider":"anthropic-api","name":"hooks","secretID":"`+record.ID+`"}`)
+	if status < http.StatusBadRequest {
+		t.Error("an LLM profile took the secret:", status, answer)
+	}
+
+	createWebhookSecret(t, server.send, "second", newer)
+	server.expect(t, "the older secret", webhookKey, http.StatusUnauthorized)
+	server.expect(t, "the newer secret", newer, http.StatusAccepted)
+	server.stop()
+}
+
+// checkAfterRestart waits for the read at start, which doesn't hold up the start, and
+// then sends many requests that no secret signed.
+func checkAfterRestart(t *testing.T, server hookServer, newer string) {
+	t.Helper()
+
+	signed := sign(newer, pullRequest)
+	accepted := func() bool {
+		return deliver(t, server.hooks, "d", pullRequest, signed) == http.StatusAccepted
+	}
+
+	for end := time.Now().Add(time.Minute); !accepted(); time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("no secret after the restart")
+		}
+	}
+
+	for range 50 {
+		server.expect(t, "wrongly signed", "guess", http.StatusUnauthorized)
+
+		got := deliver(t, server.hooks, "d", pullRequest, "")
+		if got != http.StatusUnauthorized {
+			t.Error("without a signature:", got)
+		}
+	}
+
+	server.stop()
 }
 
 // signalLog says when the receiver has no secret.
@@ -1268,6 +1304,8 @@ type signalLog struct {
 
 	seen chan struct{}
 }
+
+func (signalLog) Enabled(context.Context, slog.Level) bool { return true }
 
 func (l signalLog) Handle(_ context.Context, record slog.Record) error {
 	if strings.HasPrefix(record.Message, "the webhook receiver has no secret") {
@@ -1286,7 +1324,7 @@ func checkLockedStart(
 
 	cfg.Server.Socket = filepath.Join(socketFolder(t), "s")
 	seen, locked := make(chan struct{}, 1), make(chan struct{})
-	log := signalLog{slog.NewTextHandler(io.Discard, nil), seen}
+	log := signalLog{slog.DiscardHandler, seen}
 	_, hooks, send, stop := serve(t, cfg, log, lockedItems{values, locked})
 	signed := sign(key, pullRequest)
 	waiting := deliver(t, hooks, "d", pullRequest, signed)

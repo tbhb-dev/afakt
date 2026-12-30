@@ -158,10 +158,10 @@ func TestRenamedEnvironmentBindings(t *testing.T) {
 	assets := filepath.Join(root, "assets")
 	credentials := filepath.Join(root, "nats.creds")
 	env := map[string]string{
-		configEnv:                           path,
-		"AFAKT_SERVER_PORT":                 "4321",
-		assetsEnv:                           assets,
-		"AFAKT_NATS_CREDENTIALS_FILE":       credentials,
+		configEnv:                     path,
+		"AFAKT_SERVER_PORT":           "4321",
+		assetsEnv:                     assets,
+		"AFAKT_NATS_CREDENTIALS_FILE": credentials,
 	}
 	lookup := func(key string) (string, bool) {
 		value, ok := env[key]
