@@ -887,8 +887,6 @@ internal/modules/web/internal/site/routes.go Routes.Handle
 internal/modules/web/internal/site/routes.go listed
 
 # RFC 0018's new server and modules (starting with models) will call faults and errs: tbhb-dev/afakt#3008.
-internal/modules/faults/faults.go FailureMode.String
-internal/modules/faults/faults.go NewFailureMode
 internal/modules/faults/faults.go Of
 internal/modules/faults/faults.go Wrap
 internal/modules/faults/faults.go faultError.Error
@@ -897,7 +895,6 @@ internal/modules/faults/http.go NewHTTPClient
 internal/modules/faults/http.go transport.RoundTrip
 internal/modules/faults/http.go watched.Close
 internal/modules/faults/http.go watched.Read
-internal/modules/faults/report.go LogReporter.Report
 internal/modules/faults/report.go history.finish
 internal/modules/faults/report.go history.meet
 internal/modules/faults/report.go history.report
