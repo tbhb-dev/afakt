@@ -51,7 +51,7 @@ afakt keeps the value of a secret, its [`data`](#data), in the [secret store](st
 
 `data` is an object with the fields of one secret. Each type has a schema file of its own in `api/server/secrets/v1/`. For the types here, every field is secret.
 
-The schema requires each field and gives it the type `string`. It doesn't allow other fields. Before the type's [provider](providers.md) gets `data`, the server checks it against that file, and it checks again when it reads an item from the store. The error gives a field and a rule, such as `token: TooLong`. It leaves out the name of an unknown field, because a person could have pasted a token there.
+The schema requires each field and gives it the type `string`, or `integer` for the `appID` of a `github-app`. It doesn't allow other fields. Before the type's [provider](providers.md) gets `data`, the server checks it against that file, and it checks again when it reads an item from the store. The error gives a field and a rule, such as `token: TooLong`. It leaves out the name of an unknown field, because a person could have pasted a token there.
 
 **The store has the encoded `data` as one item.** A sign-in file is one string with the whole file, byte for byte. A file or a request that isn't UTF-8 is refused, and nothing repairs it.
 
@@ -90,6 +90,8 @@ Each type has a [provider](providers.md) of the same name:
 | `agy-login` | `signIn`, the file `antigravity-oauth-token-unified` of `agy` | `unknown` | Yes | Known, without a plan | LLM provider `agy` |
 | `anthropic-api-key`, `openai-api-key`, `gemini-api-key` | `apiKey`, one key | `unknown`, or a date that a person gives | No | Unknown | LLM providers `anthropic-api`, `openai-api`, and `gemini-api` |
 | `github-packages-token` | `token`, a classic token for `tbhb-agent` with only `read:packages` | `exact` from GitHub | No | Known | [Pulls of private images](access.md#tokens-for-private-images) |
+| `ssh-key` | `privateKey`, a key in OpenSSH's format without a passphrase | `unknown` | No | Unknown | Nothing yet |
+| `github-app` | `appID`, a whole number, and `privateKey`, an RSA key as in a `.pem` file | `unknown` | No | Unknown | Nothing yet |
 
 For a `codex-login` and an `agy-login`, the server [renews the access token](rotation.md#sign-ins-that-change-in-use). The end of that token isn't the end of the sign-in. Expiry stays `unknown`.
 

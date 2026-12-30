@@ -139,6 +139,28 @@ func TestMigrations(t *testing.T) {
 	})
 }
 
+func TestKeySecrets(t *testing.T) {
+	t.Parallel()
+
+	path := emptySchema(t)
+	storetest.KeySecrets(t, func() storetest.KeyStore {
+		store, err := postgres.Open(t.Context(), path)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		return store
+	})
+}
+
+func TestKeyTypeMigration(t *testing.T) {
+	t.Parallel()
+
+	path := emptySchema(t)
+	storetest.KeyTypeMigration(t, postgres.Migrations(), storetest.OpenSQL(t, "pgx", path),
+		func() error { return open(t.Context(), path) })
+}
+
 func TestMigrationLockTimeout(t *testing.T) {
 	t.Parallel()
 

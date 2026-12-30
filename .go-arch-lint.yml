@@ -194,6 +194,8 @@ components:
   out_secretprovider_claudecode: {in: internal/adapter/outbound/secretprovider/claudecode}
   out_secretprovider_agylogin: {in: internal/adapter/outbound/secretprovider/agylogin}
   out_secretprovider_codexlogin: {in: internal/adapter/outbound/secretprovider/codexlogin}
+  out_secretprovider_githubapp: {in: internal/adapter/outbound/secretprovider/githubapp}
+  out_secretprovider_sshkey: {in: internal/adapter/outbound/secretprovider/sshkey}
   out_serverapi: {in: internal/adapter/outbound/serverapi}
   out_terminaltool: {in: internal/adapter/outbound/terminaltool}
   out_vendortool: {in: internal/adapter/outbound/vendortool}
@@ -333,6 +335,7 @@ vendors:
   tuf: {in: [github.com/theupdateframework/go-tuf/v2/**, github.com/sigstore/sigstore/pkg/signature]}
   sigstore_go: {in: [github.com/sigstore/sigstore-go/**, github.com/sigstore/protobuf-specs/**]}
   xsys: {in: golang.org/x/sys/**}
+  xssh: {in: golang.org/x/crypto/ssh}
   bpf: {in: golang.org/x/net/bpf}
   term: {in: golang.org/x/term}
   goldmark: {in: [github.com/yuin/goldmark/v2, github.com/yuin/goldmark/v2/**]}
@@ -540,7 +543,7 @@ deps:
   out_storetest:
     mayDependOn: [app_content, app_llmprofiles, app_ownership, app_secrets, domain_history,
                   domain_llmprofile, domain_ownership, domain_project, domain_secret, domain_typeid, domain_worker,
-                  domain_workload, out_records, s_idbytes]
+                  domain_workload, out_records, out_secretstoretest, s_idbytes]
     canUse: [rapid]
   out_nats: {mayDependOn: [app_content, domain_event, domain_workload, out_nats, s_faults, api_events], canUse: [nats]}
   out_kbmarkdown: {mayDependOn: [domain_kb, app_kb, out_kbmarkdown], canUse: [goldmark, yaml, rapid]}
@@ -568,6 +571,11 @@ deps:
     mayDependOn: [app_secrets, domain_secret, out_vendortool, out_secretprovider_claudecode, s_safego,
                   s_testkit]
     canUse: [rapid]  # Only a test can use it.
+  out_secretprovider_githubapp:
+    mayDependOn: [app_secrets, domain_secret, out_secretprovider_githubapp]
+  out_secretprovider_sshkey:
+    mayDependOn: [app_secrets, domain_secret, out_secretprovider_sshkey]
+    canUse: [xssh]
   out_serverapi:
     mayDependOn: [out_serverapi, api_server, domain_ownership, domain_workload, drv_files, driver_sockets,
                   s_errs, domain_secret, domain_worker, s_wirecheck]
@@ -840,12 +848,13 @@ deps:
                   out_vmprovider_local, out_secretstoretest, out_vendortool, out_secretprovider_agylogin,
                   out_secretprovider_claudecode,
                   out_secretprovider_codexlogin, out_secretprovider_githubpackages,
+                  out_secretprovider_githubapp, out_secretprovider_sshkey,
                   in_supervisorlink, out_llmupstream, out_llmupstreamtest, out_egress, out_llmlink, out_stackdump,
                   in_llmproxy, s_faults, out_gitbundle,
                   out_serverfiles, out_records, out_storetest, driver_signals, driver_sockets,
                   api_events, s_wirecheck]  # Only TestPullRequestWebhook uses these two.
     # TestLaunchHistory uses temporal_client, and only TestPullRequestWebhook uses nats.
-    canUse: [temporal_client, nats]
+    canUse: [temporal_client, nats, xssh]
   boot_releasesigner: {mayDependOn: [out_releaselist]}
   boot_afaktup:
     mayDependOn: [app_update, boot_afaktup, driver_programs, driver_programs_host, driver_service_host, out_bundlefetch,

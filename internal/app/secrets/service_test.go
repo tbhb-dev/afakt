@@ -162,10 +162,6 @@ func newFixture() fixture {
 }
 
 // dataOf is data of the type with its one field.
-func dataOf(kind secret.Type, value string) secret.Data {
-	return secret.TextData(kind.Field(), value)
-}
-
 // item is what the store keeps for dataOf.
 func item(kind secret.Type, value string) []byte {
 	encoded, _ := dataOf(kind, value).Encode()
@@ -342,7 +338,7 @@ func TestCreateAndGrant(t *testing.T) {
 		grant, err := fix.service.GrantModelRequests(t.Context(), record.ID, "launch")
 
 		switch {
-		case kind == secret.GitHubPackagesToken:
+		case kind == secret.GitHubPackagesToken, kind == secret.SSHKey, kind == secret.GitHubApp:
 			if !errors.Is(err, secrets.ErrNotAllowed) || len(fix.database.entries) != 1 {
 				t.Errorf("%s: %v", kind, err)
 			}
@@ -477,7 +473,7 @@ func TestGrantForProfile(t *testing.T) {
 		want.GrantID, want.Part, want.Purpose = grant.ID, secret.LLMGateway, secret.ProfileLoad
 
 		switch {
-		case kind == secret.GitHubPackagesToken:
+		case kind == secret.GitHubPackagesToken, kind == secret.SSHKey, kind == secret.GitHubApp:
 			if !errors.Is(err, secrets.ErrNotAllowed) || len(fix.database.entries) != 1 {
 				t.Errorf("%s: %v", kind, err)
 			}
