@@ -39,4 +39,4 @@ None stops it. NATS keeps only one of two events with the same ID within two min
 
 ## Residual
 
-Each repeat can store another event, which has an old commit and an old time of change. Enough repeats push older events out of the stream. A copy that arrives with the ID of a real webhook before that one hides it. GitHub still gets 202 for the real one, but NATS drops its event as a repeat. A reader must not treat an event as the newest state of a pull request.
+Each repeat can store another event, which has an old commit and an old time of change. Enough repeats push older events out of the stream. A copy can also hide a real webhook. If it arrives first and has the same ID, NATS drops the event of the real one as a repeat, although GitHub gets 202 for it. A reader must not treat an event as the newest state of a pull request.

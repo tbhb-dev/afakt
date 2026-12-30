@@ -49,7 +49,7 @@ A body over 5 MiB gets 413 ([C19](../controls/webhook-signature.md)), and each r
 
 The server doesn't limit connections, the bodies in memory at one time, or the rate. Such traffic can use up the server's memory or processor. That also stops the API, which runs in the same process. Signed requests push real events out of the stream.
 
-**An update of the server waits for these requests too.** After `SIGHUP`, the server ends once no request is running, and requests to the webhook route count. Three slow ones that overlap were enough to delay it in a trial, for as long as they went on.
+**An update of the server waits for these requests too.** After `SIGHUP`, the server ends once no request is running, and requests to the webhook route count. In a trial, overlapping slow requests delayed the end for as long as they went on.
 
 Refused signatures don't get into the log, so the operator doesn't notice such an attack there.
 
