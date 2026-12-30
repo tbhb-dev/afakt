@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+direction: right
+
+failure: Failure observed
+response: Failure mode response
+retry: Retry step
+cleanup: Cleanup step
+agent: "Agent step\n(procedure, authority, limit)"
+recovered: Recovered
+alarm: Alarm raised
+chain: "Escalation chain\n(skips agent if tried)"
+operator: Operator
+
+failure -> response
+response -> alarm: none defined
+response -> retry
+retry -> recovered: works
+retry -> cleanup: fails
+cleanup -> recovered: verified
+cleanup -> agent: fails
+agent -> recovered: verified
+agent -> alarm: "gives up or\nneeds approval"
+alarm -> chain
+chain -> operator: escalation
