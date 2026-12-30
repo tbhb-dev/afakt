@@ -105,4 +105,4 @@ runs:
         TIMEOUT_MINUTES: ${{ inputs.timeout-minutes }}
         # Only tests set it; a job's own value must not shorten the deadline.
         TIMEOUT_SECONDS: ""
-      run: bash "${GITHUB_ACTION_PATH}/select.sh"
+      run: bash "${GITHUB_ACTION_PATH}/profile.sh" bash "${GITHUB_ACTION_PATH}/select.sh"
