@@ -104,7 +104,7 @@ func TestLLMProfileStates(t *testing.T) {
 	} {
 		body := fmt.Sprintf(`{"state":%q}`, state)
 		if name, reason, ok := strings.Cut(state, ", "); ok {
-			body = fmt.Sprintf(`{"state":%q,"state_reason":%q}`, name, reason)
+			body = fmt.Sprintf(`{"state":%q,"stateReason":%q}`, name, reason)
 		}
 
 		want := "profile-not-ready: The LLM profile claude-code:primary isn't ready: " + state + "."

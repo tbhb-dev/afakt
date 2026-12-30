@@ -45,7 +45,7 @@ To stop an agent, afakt marks the row of its launch. If somebody cancels a calli
 | --- | --- | --- |
 | An activity that uses only the server's database | 10 seconds | 1 minute |
 | A wait for the workload or an account | 24 hours, with a heartbeat | None |
-| The harness | The launch's `time_limit`, from the claim | None |
+| The harness | The launch's `timeLimit`, from the claim | None |
 
 The numbers are proposals.
 
