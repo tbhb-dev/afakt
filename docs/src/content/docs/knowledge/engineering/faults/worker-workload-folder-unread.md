@@ -14,7 +14,7 @@ x-afakt-fault-response: stop
 x-afakt-fault-severity: 3
 x-afakt-fault-probability: 1
 x-afakt-fault-criticality: 3
-x-afakt-fault-evidence: read-in-code
+x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "internal/adapter/outbound/vmprovider/managed_test.go#TestDamagedFolders"
     shows: stand-in
@@ -35,7 +35,7 @@ x-afakt-code:
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Worker](../../../../../systems/worker.yaml) | Stop | 3 | 1 | 3 | Read in code | Stand in |
+| [Worker](../../../../../systems/worker.yaml) | Stop | 3 | 1 | 3 | Reproduced | Stand in |
 
 A named worker keeps each [workload from the server](../../../manual/reference/commands/afakt/afakt-workload.1.md#workloads-from-the-server) in a folder with records of its start. The worker can't read one of them, finds damage in it, or sees it contradict another one. Nobody can create such a workload yet.
 
@@ -46,6 +46,8 @@ The worker can't say which starts it has, so it takes no new work until a person
 ## Cause
 
 Another program changed a file or its rights, the disk is failing, or the worker ended between making a folder and writing its first record. Probability is 1, a guess. Tests with stand-ins cause each kind.
+
+Reproduced at `c7e138889` on Linux with a real virtual machine and a named worker built from that commit. `chmod 000` on the folder of an ended start gave the log line below and `Ready` false with `WorkloadFoldersUnread`. After `chmod 700`, the worker read the folder again at a later report.
 
 ## Prevention
 

@@ -667,7 +667,7 @@ func TestRunStartWithoutRecord(t *testing.T) {
 	}
 	for _, step := range steps() {
 		ways["no "+string(step)] = func(_ *testing.T, p *Provider) {
-			disk := &faulty{record: startRecord, step: step, broken: true}
+			disk := failingDisk(startRecord, step)
 			p.records = disk.writer()
 		}
 	}

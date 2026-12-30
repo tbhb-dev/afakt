@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -347,14 +348,23 @@ func finishExitRetry(
 type faulty struct {
 	record string
 	step   atomicfile.Step
-	broken bool
+	broken atomic.Bool
+}
+
+// failingDisk is a disk that fails the step of this record.
+func failingDisk(record string, step atomicfile.Step) *faulty {
+	disk := new(faulty)
+	disk.record, disk.step = record, step
+	disk.broken.Store(true)
+
+	return disk
 }
 
 func (f *faulty) writer() atomicfile.Writer {
 	var writer atomicfile.Writer
 
 	writer.Fail = func(step atomicfile.Step, path string) error {
-		if f.broken && step == f.step && filepath.Base(path) == f.record {
+		if f.broken.Load() && step == f.step && filepath.Base(path) == f.record {
 			return errFull
 		}
 
@@ -417,7 +427,7 @@ func TestRecorderSteps(t *testing.T) {
 		for _, record := range []string{markerRecord, startedRecord, finishedRecord} {
 			t.Run(record+" "+string(step), func(t *testing.T) {
 				t.Parallel()
-				checkRecorderStep(t, &faulty{record: record, step: step, broken: true})
+				checkRecorderStep(t, failingDisk(record, step))
 			})
 		}
 	}
@@ -464,7 +474,8 @@ func checkExitStep(t *testing.T, provider Provider, rec *recorder, disk *faulty)
 		t.Fatalf("broken: %v, %+v", first, broken)
 	}
 
-	disk.broken = false
+	disk.broken.Store(false)
+
 	err := rec.recordExit(3)
 	after := onlyStart(t, provider)
 
@@ -496,7 +507,7 @@ func TestKeepStart(t *testing.T) {
 
 				rec := recorderOf(dir)
 
-				disk := &faulty{record: startedRecord, step: atomicfile.Write, broken: true}
+				disk := failingDisk(startedRecord, atomicfile.Write)
 				rec.writer = disk.writer()
 				_ = rec.mark()
 
@@ -507,7 +518,7 @@ func TestKeepStart(t *testing.T) {
 				rec.ranNow()
 				synctest.Wait() // The first try has failed.
 
-				time.AfterFunc(test.spaceAfter, func() { disk.broken = false })
+				time.AfterFunc(test.spaceAfter, func() { disk.broken.Store(false) })
 				time.Sleep(test.endsAfter)
 				synctest.Wait()
 				close(over)
@@ -620,7 +631,7 @@ func (m *records) actions() map[string]func(*rapid.T) {
 				[]string{markerRecord, startedRecord, finishedRecord},
 			).Draw(run, "record")
 			m.disk.step = rapid.SampledFrom(steps()).Draw(run, "step")
-			m.disk.broken = rapid.Bool().Draw(run, "broken")
+			m.disk.broken.Store(rapid.Bool().Draw(run, "broken"))
 		},
 	}
 }

@@ -11,6 +11,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/support/atomicfile"
@@ -30,6 +31,13 @@ const (
 
 var errTrailing = errors.New("it has more than one record")
 
+// startIDs is the form of a start's ID. The server refuses a whole report with
+// another one.
+var startIDs = regexp.MustCompile(`^workload_start_[0-7][0-9a-hjkmnp-tv-z]{25}$`)
+
+// maxNumber is the highest reservation that a message to the server can have.
+const maxNumber = 1<<53 - 1
+
 // ManagedStart names the start from the server that a new workload is for.
 type ManagedStart struct {
 	Start       string `json:"start"`
@@ -37,7 +45,10 @@ type ManagedStart struct {
 	Attempt     uint64 `json:"attempt"`
 }
 
-func (s ManagedStart) valid() bool { return s.Start != "" && s.Reservation > 0 && s.Attempt > 0 }
+func (s ManagedStart) valid() bool {
+	return startIDs.MatchString(s.Start) && s.Reservation > 0 && s.Reservation <= maxNumber &&
+		s.Attempt > 0
+}
 
 // marked names one boot of a start. A marker has this.
 type marked struct {

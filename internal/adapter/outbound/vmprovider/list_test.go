@@ -400,7 +400,7 @@ func managedProvider(t *testing.T) Provider {
 }
 
 func aStart() ManagedStart {
-	return ManagedStart{Start: "workload_start_1", Reservation: 2, Attempt: 1}
+	return ManagedStart{Start: aStartID, Reservation: 2, Attempt: 1}
 }
 
 // managedFolder writes the records of a start of the workload with this ID before
@@ -471,14 +471,25 @@ func age(t *testing.T, dir string) {
 	}
 }
 
+const aStartID = "workload_start_01kc000000e008000000000001"
+
 // damagedRecords are records whose content isn't evidence.
 func damagedRecords() map[string][2]string {
 	return map[string][2]string{
-		"a half-written start":     {startRecord, `{"start":"workload_st`},
-		"two starts in one record": {startRecord, `{"start":"a","reservation":1,"attempt":1}{}`},
-		"an unknown field":         {startRecord, `{"start":"a","reservation":1,"old":1}`},
-		"no reservation":           {startRecord, `{"start":"a","reservation":0,"attempt":1}`},
-		"a damaged boot record":    {bootRecord, "?"},
+		"a half-written start": {startRecord, `{"start":"workload_st`},
+		"two starts in one record": {
+			startRecord,
+			`{"start":"workload_start_01kc000000e008000000000001","reservation":1,"attempt":1}{}`,
+		},
+		"an unknown field": {
+			startRecord,
+			`{"start":"workload_start_01kc000000e008000000000001","reservation":1,"old":1}`,
+		},
+		"no reservation": {
+			startRecord,
+			`{"start":"workload_start_01kc000000e008000000000001","reservation":0,"attempt":1}`,
+		},
+		"a damaged boot record": {bootRecord, "?"},
 		"a local workload's boot record": {
 			bootRecord, `{"Spec":{"Labels":{"afakt.workload":"one"}}}`,
 		},
@@ -486,22 +497,33 @@ func damagedRecords() map[string][2]string {
 			bootRecord, `{"Spec":{"Labels":{"afakt.workload":"two"}},"managed":true}`,
 		},
 		"the answer about another start": {
-			answerRecord, `{"start":"b","reservation":1,"attempt":1,"answer":"ended"}`,
+			answerRecord,
+			`{"start":"workload_start_01kc000000e008000000000002","reservation":1,"attempt":1,"answer":"ended"}`,
 		},
 		"an empty answer": {answerRecord, ""},
+		"a start ID of another form": {
+			startRecord, `{"start":"workload_start_1","reservation":2,"attempt":1}`,
+		},
+		"a reservation too high for the server": {
+			startRecord,
+			`{"start":"workload_start_01kc000000e008000000000001","reservation":9007199254740992,"attempt":1}`,
+		},
 		"a marker of another attempt": {
 			markerRecord,
-			`{"start":"workload_start_1","reservation":2,"attempt":2,"boot":"a"}`,
+			`{"start":"workload_start_01kc000000e008000000000001","reservation":2,"attempt":2,"boot":"a"}`,
 		},
 		"a marker without a boot": {
-			markerRecord, `{"start":"workload_start_1","reservation":2,"attempt":1}`,
+			markerRecord,
+			`{"start":"workload_start_01kc000000e008000000000001","reservation":2,"attempt":1}`,
 		},
 		"a start time without a marker": {
-			startedRecord, `{"start":"workload_start_1","reservation":2,"attempt":1,"boot":"a",` +
+			startedRecord,
+			`{"start":"workload_start_01kc000000e008000000000001","reservation":2,"attempt":1,"boot":"a",` +
 				`"at":"2026-12-29T00:00:00Z"}`,
 		},
 		"an exit without a start": {
-			finishedRecord, `{"start":"workload_start_1","reservation":2,"attempt":1,"boot":"a",` +
+			finishedRecord,
+			`{"start":"workload_start_01kc000000e008000000000001","reservation":2,"attempt":1,"boot":"a",` +
 				`"code":3,"at":"2026-12-29T00:00:00Z"}`,
 		},
 	}
@@ -642,7 +664,7 @@ func TestStarts(t *testing.T) {
 	lost := managedFolder(t, provider, "lost")
 	write(t, lost, ".new-half", `{"sta`) // A write that a crash cut off.
 	done := managedFolder(t, provider, "done")
-	record := `{"start":"workload_start_1","reservation":2,"attempt":1,"answer":"ended"}`
+	record := `{"start":"workload_start_01kc000000e008000000000001","reservation":2,"attempt":1,"answer":"ended"}`
 	write(t, done, answerRecord, record)
 	write(t, provider.State, "one.failed.log", "")
 
@@ -684,7 +706,7 @@ func TestContradictingRecords(t *testing.T) {
 	t.Parallel()
 
 	const (
-		start  = `{"start":"workload_start_1","reservation":2,"attempt":1,`
+		start  = `{"start":"workload_start_01kc000000e008000000000001","reservation":2,"attempt":1,`
 		moment = `"at":"2026-12-29T00:00:00Z"}`
 	)
 

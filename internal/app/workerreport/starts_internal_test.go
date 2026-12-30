@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -208,23 +209,44 @@ func TestSlowCleanup(t *testing.T) {
 		folders.starts = []worker.Folder{folder(1)}
 		stand := serving(answer{0, nil}, answer{0, nil}, answer{0, nil})
 
-		var cleanedAt []int // The reports sent by each cleanup.
+		var (
+			sent      counted
+			cleanedAt []int // The reports sent by each cleanup.
+		)
 
+		sent.server = stand
 		folders.clean = func(ctx context.Context, _ worker.Folder) error {
-			cleanedAt = append(cleanedAt, len(stand.reports))
+			cleanedAt = append(cleanedAt, int(sent.reports.Load()))
 
 			<-ctx.Done()
 
 			return context.Cause(ctx)
 		}
 
-		runFor(t, stand, folders, onMac, 25*time.Second)
+		ctx, cancel := context.WithTimeout(t.Context(), 25*time.Second)
+		defer cancel()
+
+		reporter := stand.reporter()
+		reporter.Folders, reporter.Sender, stand.start = folders, &sent, time.Now()
+		reporter.Run(ctx, slog.New(slog.DiscardHandler))
 
 		// One cleanup at a time for a folder, after the first report.
 		if len(stand.reports) != 3 || !slices.Equal(cleanedAt, []int{1}) {
 			t.Errorf("%d reports, cleanups after %v", len(stand.reports), cleanedAt)
 		}
 	})
+}
+
+// counted counts the reports, also for another goroutine.
+type counted struct {
+	server  *server
+	reports atomic.Int32
+}
+
+func (c *counted) Report(ctx context.Context, report worker.Report) (worker.Answer, error) {
+	c.reports.Add(1)
+
+	return c.server.Report(ctx, report)
 }
 
 // A cleanup that fails comes again after a pause that grows up to a minute, and

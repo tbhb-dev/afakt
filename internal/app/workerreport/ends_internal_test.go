@@ -29,6 +29,7 @@ const (
 	goesAway   = "away"
 	cantWrite  = "can't write"
 	stuckClean = "stuck"
+	firstStart = "start-0"
 )
 
 // row is one claimed start on the stand-in server.
@@ -117,6 +118,21 @@ func (s *standInServer) set(change func()) {
 	defer s.mu.Unlock()
 
 	change()
+}
+
+// look returns what the server has of the first start, while the worker may
+// still run.
+func (s *standInServer) look() row {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	var found row
+	if known := s.rows[firstStart]; known != nil {
+		found = *known
+		found.messages = slices.Clone(known.messages)
+	}
+
+	return found
 }
 
 // take applies one message about a start, and may lose the answer.
@@ -266,7 +282,7 @@ func TestServerAway(t *testing.T) {
 		server.set(func() { server.away = false })
 		time.Sleep(longestPause + interval)
 
-		ended := server.rows["start-0"].ended
+		ended := server.look().ended
 		if !listed || ended == nil || *ended.ExitCode != 3 || folders.look(0).Listed() ||
 			len(server.broken) != 0 {
 			t.Errorf("listed %t, then %+v, %v", listed, ended, server.broken)
@@ -285,7 +301,11 @@ func TestOutcomeBeforeProof(t *testing.T) {
 		folders := disksOf(running(0))
 		stuck := true
 		folders.clean = func(context.Context, worker.Folder) error {
-			if stuck {
+			var held bool
+
+			folders.set(func() { held = stuck })
+
+			if held {
 				return errUnreadable
 			}
 
@@ -300,13 +320,13 @@ func TestOutcomeBeforeProof(t *testing.T) {
 		folders.change(0, func(start *worker.Folder) { start.Held = false })
 		time.Sleep(time.Hour)
 
-		claimed := server.rows["start-0"]
-		early := slices.Clone(claimed.messages)
+		early := server.look().messages
 
 		folders.set(func() { stuck = false })
 		time.Sleep(longestPause + glance)
 		run.stop()
 
+		claimed := server.look()
 		if !slices.Equal(early, []string{"outcome"}) ||
 			!slices.Equal(claimed.messages, []string{"outcome", sentEnd}) || !claimed.marker ||
 			!strings.Contains(run.lines.String(), "virtual machine not proven gone") {
@@ -342,7 +362,7 @@ func TestNoWaiting(t *testing.T) {
 		)
 
 		server.hold = func(ctx context.Context, startID string) error {
-			if startID == "start-0" {
+			if startID == firstStart {
 				return nil
 			}
 
@@ -359,8 +379,13 @@ func TestNoWaiting(t *testing.T) {
 		folders.change(0, exits(1))
 		time.Sleep(glance + time.Second)
 
-		if most != count-1 || server.rows["start-0"].outcome == nil {
-			t.Errorf("%d ends at once, outcome %+v", most, server.rows["start-0"].outcome)
+		var atOnce int
+
+		server.set(func() { atOnce = most })
+
+		outcome := server.look().outcome
+		if atOnce != count-1 || outcome == nil {
+			t.Errorf("%d ends at once, outcome %+v", atOnce, outcome)
 		}
 
 		run.stop()
@@ -514,7 +539,11 @@ func newWorld(t *testing.T) *world {
 
 	made.server = newStandIn(made.folders.starts...)
 	made.folders.clean = func(_ context.Context, start worker.Folder) error {
-		if made.stuck {
+		var stuck bool
+
+		made.folders.set(func() { stuck = made.stuck })
+
+		if stuck {
 			return errUnreadable
 		}
 
