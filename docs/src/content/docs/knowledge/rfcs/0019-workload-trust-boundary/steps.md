@@ -20,7 +20,9 @@ sidebar: {label: Steps, order: 10}
 
 > An agent in a workload calls GitHub's API with a brokered personal access token.
 
-The workload has an `llmProfile` and one entry of the kind `githubPersonalAccessToken`. The agent's model requests go through the server. When the agent calls `https://api.github.com`, the proxy adds the token. The answer needs it. **The token never gets to the guest or into a log.** The operator decided to start this way, and that everything else can come later.
+The workload has an `llmProfile` and one entry of the kind `githubPersonalAccessToken`. The agent's model requests go through the server. When the agent calls `https://api.github.com`, the proxy adds the token. The answer needs it. **The token never gets to the guest or into a log.**
+
+The operator decided to start this way.
 
 **It has these parts:**
 
@@ -43,9 +45,7 @@ The workload has an `llmProfile` and one entry of the kind `githubPersonalAccess
 - **The proxy passes only model requests on to the server.** A request for values from the guest fails.
 - **The proxy connects to the entry's own host with a checked certificate,** and doesn't follow a redirect.
 
-**The later steps close its gaps:** the sandbox, the limits, and the withdrawal of a value. Until then, the proxy doesn't have a sandbox, and a guest that takes it over has the rights of the user's account. A guest can also flood the host. After somebody takes a token back in afakt, a running workload still uses it until it ends.
-
-For now, run only code in a workload that you'd accept in your own account. Use a token with only the rights that the work needs, and with an end date.
+**The later steps close its gaps.** Without a sandbox, a guest that takes the proxy over has the rights of the user's account. A guest can also flood the host. After somebody takes a token back in afakt, a running workload still uses it until it ends. For now, run only code in a workload that you'd accept in your own account. Use a token with only the rights that the work needs, and with an end date.
 
 ## The steps
 

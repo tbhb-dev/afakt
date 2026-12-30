@@ -55,7 +55,7 @@ This changes [R1](../../engineering/security/threats/host-process-takeover.md), 
 
 The design doesn't prevent any of these:
 
-1. **After a takeover of the proxy, the network rules don't apply.** The guest can connect to the private network, and on Linux and macOS to services on the same computer. One of these is the server's built-in Temporal, [which has no sign-in](../../engineering/security/assumptions/trusted-computers.md#if-its-wrong). Whoever connects to it can start agents in other workloads and read their prompts and results. [Question 4](index.md#first-version) asks about that one.
+1. **After a takeover of the proxy, the network rules don't apply.** The guest can connect to the private network, and on Linux and macOS to services on the same computer. One of these is the server's built-in Temporal, [which has no sign-in](../../engineering/security/assumptions/trusted-computers.md#if-its-wrong). Whoever connects to it can start agents in other workloads and read their prompts and results. The RFC [proposes to accept that](index.md#first-version).
 2. **After a takeover, the guest can copy each credential of its workload.** A token from a GitHub App ends within the hour, or with the instance. **A long-lived one keeps working after the workload is gone, from anywhere, until somebody replaces it at the site.** afakt can't notice such a copy.
 3. **Everything that an entry allows can happen without a takeover,** as often as a workload likes. It can read the repository of an entry and send it to any address while egress is open.
 4. **A guest can use up [a site's limit](floods.md#what-stays) for a secret,** or a model account's. Other workloads with the same one wait.

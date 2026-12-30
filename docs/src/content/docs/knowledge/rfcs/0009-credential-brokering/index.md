@@ -25,9 +25,9 @@ Workloads need secrets. A common one is a token that an agent's program uses to 
 2. **GitHub gets two short kinds.** `githubPersonalAccessToken` covers GitHub's API with a stored token, and reading with Git. `githubAppInstallationToken` only reads repositories with Git.
 3. **One proxy does this for every service.** Git doesn't get a proxy of its own.
 4. **Only a matching request gets the credential.** Other requests go on without it, so public repositories still work.
-5. **A workload can have its commits signed, and can push one commit.** The [kinds for that](signing.md) are `gitSigning` and `gitPush`. The signing key stays in the server.
-6. **The proxy adds the credential and calls the site.** From the server, the value goes to the supervisor and on to the proxy, as [RFC-0019](../0019-workload-trust-boundary/credentials.md) has it. The value is only in memory there, and never in the virtual machine.
-7. **The proxy decrypts only the hosts in the list.** It passes other connections through unread, as today.
+5. **A workload can have its commits signed, and can push one commit.** Its entries for that have the kinds [`gitSigning` and `gitPush`](signing.md), and the signing key stays in the server.
+6. **The proxy adds the credential and calls the site.** From the server, the value goes to the supervisor and on to the proxy, as [RFC-0019](../0019-workload-trust-boundary/credentials.md) has it. It's only in memory there, and never in the virtual machine.
+7. **Decryption is only for the hosts in the list.** Other connections pass through unread, as today.
 
 The operator decided these points:
 
