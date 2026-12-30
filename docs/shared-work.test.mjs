@@ -6,12 +6,14 @@
 
 import assert from "node:assert/strict"
 import childProcess from "node:child_process"
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { syncBuiltinESMExports } from "node:module"
 import { basename, join, resolve } from "node:path"
 import { pathToFileURL } from "node:url"
+import asMarkdown from "@afakt/starlight-as-markdown"
 import { createRenderer } from "@afakt/starlight-d2"
 import { resolveLink } from "@afakt/starlight-links"
+import { allCurrent, sidebarTree } from "@afakt/starlight-theme/sidebar-tree.mjs"
 import { light, dark } from "@afakt/tokens/values"
 import { createServer } from "vite"
 import { parse } from "yaml"
@@ -92,3 +94,48 @@ writeFileSync(svg, "not a drawing")
 rmSync(png)
 failing.render({ source: "e -> f", folder, location: line => "page.md:" + line })
 assert.throws(() => failing.finish(), /-light\.svg: Error/)
+
+// The sidebar: pages with the same entries render its tree once, and each shows its own current page.
+const holds = entry => entry.type === "link" ? entry.isCurrent : entry.entries.some(holds)
+const markup = entries => "<ul>" + entries.map(entry => entry.type === "link"
+  ? `<a href="${entry.href}"${entry.isCurrent ? ' aria-current="page"' : ""}>${entry.label}</a>`
+  : `<details${holds(entry) || !entry.collapsed ? " open" : ""} class="x"><summary>${entry.label} is open</summary>${markup(entry.entries)}</details>`
+).join("") + "</ul>"
+const entries = (current, last = "Three") => {
+  const link = label => ({ type: "link", label, href: "/" + label, isCurrent: label === current, attrs: {} })
+  const group = (label, ...entries) => ({ type: "group", label, collapsed: true, entries })
+  return [link("One"), group("Outer", group("Inner", link("Two")), link(last)), { ...group("Shown"), collapsed: false }]
+}
+let renders = 0
+const sidebar = tree => sidebarTree(tree, async () => (renders++, markup(allCurrent(tree))))
+for (const current of ["One", "Two", "Three", "None"]) {
+  assert.equal(await sidebar(entries(current)), markup(entries(current)), current)
+}
+assert.equal(renders, 1)
+assert.equal(await sidebar(entries("Four", "Four")), markup(entries("Four", "Four")))
+assert.equal(renders, 2)
+await assert.rejects(sidebarTree(entries("One", "Five"), async () => "<ul></ul>"), /sidebar markup changed/)
+
+// The Markdown copies: threads write them, and what one can't convert fails the build.
+const site = pathToFileURL(mkdtempSync(join(process.env.TEST_TMPDIR, "copies-")) + "/")
+const put = (file, text) => {
+  mkdirSync(new URL("./", new URL(file, site)), { recursive: true })
+  writeFileSync(new URL(file, site), text)
+}
+const shown = `<dl data-attributes="{&quot;status&quot;:&quot;Draft&quot;}"></dl>`
+put("src/content/docs/page.md", "---\ntitle: Page\n---\nText.\n")
+put("dist/page/index.html", shown)
+put("dist/route/index.html", shown)
+put("dist/route/index.md", "---\ntitle: Route\n---\n")
+let copies
+asMarkdown().hooks["config:setup"]({ addIntegration: integration => copies = integration.hooks, addRouteMiddleware() {} })
+copies["astro:config:done"]({ config: { root: site, srcDir: new URL("src/", site), base: "/" } })
+const write = () => copies["astro:build:done"]({ dir: new URL("dist/", site) })
+await write()
+for (const [copy, title] of [["page", "Page"], ["route", "Route"]]) {
+  const text = readFileSync(new URL(`dist/${copy}/index.md`, site), "utf8")
+  assert.ok(text.startsWith(`---\ntitle: ${title}\n`) && text.includes("\nstatus: Draft\n---\n"), text)
+}
+put("src/content/docs/broken.mdx", "---\ntitle: Broken\n---\n<Unknown />\n")
+put("dist/broken/index.html", "")
+await assert.rejects(write(), /broken\.mdx: Unregistered MDX component: Unknown/)
