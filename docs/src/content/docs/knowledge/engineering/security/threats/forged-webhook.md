@@ -36,6 +36,6 @@ The receiver publishes only for a body that the secret signed ([C19](../controls
 
 ## Residual
 
-With the secret, a sender can store an event for any pull request and repository number, even for a repository that doesn't exist or that isn't the operator's. The installation, the commit, and the time of change are the sender's choice too, as long as each has the right form. A new delivery ID makes another event each time. The stream of external events has a size limit and drops its oldest events, so enough forged ones push out real ones.
+With the secret, a sender can store an event for any pull request and repository number, even for a repository that doesn't exist or that isn't the operator's. The commit and the time of change are the sender's choice too, as long as each has the right form. A new delivery ID makes another event each time. The stream of external events has a size limit and drops its oldest events, so enough forged ones push out real ones.
 
 The route can't change a record in afakt's database, or start work. afakt has no reader for the events yet. A reader has to treat an event as a hint, and [read the record at GitHub](../../architecture/events/index.md).
