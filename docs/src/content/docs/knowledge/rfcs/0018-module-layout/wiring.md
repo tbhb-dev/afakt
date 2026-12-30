@@ -27,11 +27,11 @@ sidebar: {label: Programs and wiring, order: 3}
 | `afakt-workload` | `workloads/afaktworkload` |
 | `afakt-workload-proxy` | `afaktworkloadproxy` of `workloads` and `models` |
 | `afakt-watchdog` | `watchdog/afaktwatchdog` |
-| `afakt-guest`, `afakt-guest-init`, `afakt-launch` | `afaktguest`, `afaktguestinit`, and `afaktlaunch` in `workloads` |
+| `afakt-guest`, `afakt-guest-init`, `afakt-entrypoint` | `afaktguest`, `afaktguestinit`, and `afaktentrypoint` in `workloads` |
 | `afaktup`, `afakt-release` | `afaktup` and `afaktrelease` in `afaktdistrib` |
 | `afakt-dev` | `afaktdev/afaktdev` |
 
-`release-list` and `release-root` become one program, `afakt-release`, with four commands: `list publish`, `list renew`, `root create`, and `root renew`. And `apigen`, `lint-packages`, and `vulnscan` become `afakt-dev`, as `gen-api`, `lint-packages`, and `scan-vulns`. The other programs keep their names. When two modules have a package of the same name, `cmd/` imports each under the module's name and the program's, such as `workloadsserver`.
+`afakt-entrypoint` replaces today's `afakt-launch`. `release-list` and `release-root` become one program, `afakt-release`, with four commands: `list publish`, `list renew`, `root create`, and `root renew`. And `apigen`, `lint-packages`, and `vulnscan` become `afakt-dev`, as `gen-api`, `lint-packages`, and `scan-vulns`. The other programs keep their names. When two modules have a package of the same name, `cmd/` imports each under the module's name and the program's, such as `workloadsserver`.
 
 ## The files of a `cmd/` package
 
@@ -86,7 +86,7 @@ func build(cfg config, c connections) (*program, error)
 - **A program without one of these jobs doesn't have the file.** For example, `afakt-dev` has no `connections.go`.
 - **A `cmd/` package has no other Go files,** apart from a `doc.go`, though it can have scripts and Bazel files. Go code that doesn't fit these goes in a module or in `internal/platform/`.
 - **One `cmd/` package can't import another.** Wiring that two program packages of a module share goes in its `internal/wiring`.
-- **The guest's programs are the exception.** `afakt-guest`, `afakt-guest-init`, and `afakt-launch` run on Linux only and don't read configuration. They watch signals in their own way. Each has `main_linux.go`, and a `doc.go` so that the folder builds on other systems.
+- **The guest's programs are the exception.** `afakt-guest`, `afakt-guest-init`, and `afakt-entrypoint` run on Linux only and don't read configuration. They watch signals in their own way. Each has `main_linux.go`, and a `doc.go` so that the folder builds on other systems.
 
 ## A program's package
 
