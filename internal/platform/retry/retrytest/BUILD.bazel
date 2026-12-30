@@ -7,13 +7,13 @@ load("@rules_go//go:def.bzl", "go_library")
 repo_files()
 
 go_library(
-    name = "faultstest",
+    name = "retrytest",
     testonly = True,
-    srcs = ["faultstest.go"],
-    importpath = "go.tbhb.dev/afakt/internal/modules/faults/faultstest",
+    srcs = ["retrytest.go"],
+    importpath = "go.tbhb.dev/afakt/internal/platform/retry/retrytest",
     visibility = ["//:__subpackages__"],
     deps = [
-        "//internal/modules/faults",
+        "//internal/platform/retry",
         "//vendor/go.opentelemetry.io/otel/sdk/trace",
         "//vendor/go.opentelemetry.io/otel/sdk/trace/tracetest",
     ],
