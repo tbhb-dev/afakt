@@ -37,6 +37,21 @@ touches() {
   return 1
 }
 
+# A changed file below an osdrivers folder is tested on macOS. Its name says which systems
+# build it, and a file that names none is for all three (RFC 0018, "Choosing the CI
+# runners"). Every change is tested on Linux.
+osdrivers_on_mac() {
+  local path
+  while IFS= read -r path; do
+    case $path in
+    */osdrivers/*_linux.go | */osdrivers/*_linux_test.go) ;;
+    */osdrivers/*_windows.go | */osdrivers/*_windows_test.go) ;;
+    */osdrivers/*) return 0 ;;
+    esac
+  done <"$work/changed"
+  return 1
+}
+
 # A changed file that isn't in this list needs every job. The jobs read the listed files
 # only through a Bazel target, so feeds finds them, or not at all. Other files change a
 # build without a target that names them, such as a patch in third_party/ or a script in ci/.
@@ -107,10 +122,12 @@ mac_package() {
   ((status != 1))
 }
 
-# A changed file lies in such a package, or in a folder of one.
+# A changed file lies in such a package, or in a folder of one. Below an osdrivers
+# folder, the file's own name decides instead.
 mac_code() {
   local path dir
   while IFS= read -r path; do
+    [[ $path != */osdrivers/* ]] || continue
     dir=$(dirname "$path")
     while [[ $dir != . && ! -f $dir/BUILD.bazel ]]; do
       ! mac_package "$dir" || return 0
@@ -159,7 +176,7 @@ needs() {
         'internal/cmd/afakt-watchdog/*' 'test/e2e/afakt-watchdog/*' 'internal/domain/network/*' \
         'internal/app/workload/*' 'internal/adapter/inbound/temporalworker/*' \
         'internal/bootstrap/localworkload/*' ||
-      mac_rules || mac_driver || mac_code || mac_signing
+      mac_rules || mac_driver || osdrivers_on_mac || mac_code || mac_signing
     ;;
   # The macOS and Windows jobs. No job of another system builds Linux's drivers for
   # their own sake.
@@ -194,7 +211,10 @@ needs() {
 # own CHECK: a changed path shows that the file belongs to this check's system or image.
 own() {
   case $1 in
-  mac) touches 'internal/driver/macos/*' '*_darwin.*' '*_darwin_*' 'ci/release/macos-*' ;;
+  mac)
+    touches 'internal/driver/macos/*' '*_darwin.*' '*_darwin_*' 'ci/release/macos-*' ||
+      osdrivers_on_mac
+    ;;
   binary) own mac || touches 'internal/driver/windows/*' '*_windows.*' '*_windows_*' ;;
   arm_image) touches 'images/kernel/*' 'images/vm-base/*' ;;
   agents) touches 'images/workload-agents/*' 'images/base-*' ;;
