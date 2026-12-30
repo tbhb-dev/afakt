@@ -26,25 +26,10 @@ const renewedLimit = 6*maxSecretBytes + 64
 // SaveLimit is how long an admitted save can take.
 const SaveLimit = time.Minute
 
-// ErrTypeUnavailable means that no provider is configured for the secret's type.
-var ErrTypeUnavailable = errors.New("type-unavailable")
-
-// ErrPostgres means that the server uses PostgreSQL with the system's store of secrets,
-// so it can't create any.
-var ErrPostgres = fmt.Errorf("%w: the database is PostgreSQL", secrets.ErrSecretStoreUnavailable)
-
 // Homes manages private temporary folders for vendor tools. vendortool.Homes satisfies it.
 type Homes interface {
 	Make() (string, error)
 	Remove(home string) error
-}
-
-// NewSecret is a request to check and store a new secret.
-type NewSecret struct {
-	Record    secrets.Secret // Project, name and type.
-	Data      secrets.Data
-	SkipCheck bool
-	Actor     string
 }
 
 // Creator validates a new secret through a provider and stores it.
@@ -67,7 +52,7 @@ type Creator struct {
 func Refusal(postgres, withKey bool, prepared error) error {
 	switch {
 	case postgres && !withKey:
-		return ErrPostgres
+		return secrets.ErrPostgres
 	case prepared != nil:
 		return secrets.ErrSecretStoreUnavailable
 	default:
@@ -120,7 +105,7 @@ func (c *Creator) Prepare(
 
 // Create checks request.Data, asks its provider to confirm it unless SkipCheck is set,
 // and stores the new secret record and data.
-func (c *Creator) Create(ctx context.Context, request NewSecret) (secrets.Secret, error) {
+func (c *Creator) Create(ctx context.Context, request secrets.NewSecret) (secrets.Secret, error) {
 	if request.SkipCheck && request.Record.Type.NeedsCheck() {
 		return secrets.Secret{}, errCheckRequired()
 	}
@@ -261,7 +246,7 @@ func (c *Creator) target(ctx context.Context, rec secrets.Secret) (Provider, err
 	prov, ok := c.providers[rec.Type]
 	switch {
 	case !ok || prov == nil:
-		return nil, ErrTypeUnavailable
+		return nil, secrets.ErrTypeUnavailable
 	case c.homes == nil:
 		return nil, secrets.ErrSecretStoreUnavailable
 	default:
@@ -300,7 +285,7 @@ func (c *Creator) validateNew(
 }
 
 func (c *Creator) save(
-	ctx context.Context, req NewSecret, res secrets.Result, state secrets.State,
+	ctx context.Context, req secrets.NewSecret, res secrets.Result, state secrets.State,
 ) (secrets.Secret, error) {
 	c.mu.Lock()
 	if c.stopping || ctx.Err() != nil {
@@ -410,7 +395,7 @@ func (c *Creator) refreshGrant(
 ) error {
 	provider, ok := c.providers[kind].(Refresher)
 	if !ok || c.homes == nil || c.refusal != nil {
-		return errors.Join(ErrTypeUnavailable, c.refusal)
+		return errors.Join(secrets.ErrTypeUnavailable, c.refusal)
 	}
 
 	// The tool spends the saved refresh token, so the store has to take what comes of it.

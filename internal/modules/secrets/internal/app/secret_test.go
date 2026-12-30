@@ -902,10 +902,10 @@ func TestRenewalRefused(t *testing.T) {
 	})
 	providers := oneProv(vendor)
 	providers[secrets.AgyLogin] = vendor
-	creator := app.NewCreator(fix.service, providers, homes, app.ErrPostgres)
+	creator := app.NewCreator(fix.service, providers, homes, secrets.ErrPostgres)
 
 	err := creator.Refresh(t.Context(), record.ID, 1)
-	if !errors.Is(err, app.ErrPostgres) || homes.made.Load() != 0 || calls != 0 {
+	if !errors.Is(err, secrets.ErrPostgres) || homes.made.Load() != 0 || calls != 0 {
 		t.Errorf("renewal = %v, %d homes made, %d tool calls", err, homes.made.Load(), calls)
 	}
 }

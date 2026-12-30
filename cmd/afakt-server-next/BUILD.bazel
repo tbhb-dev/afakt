@@ -29,6 +29,8 @@ go_library(
     ],
     importpath = "go.tbhb.dev/afakt/cmd/afakt-server-next",
     deps = [
+        "//internal/httpapi/models",
+        "//internal/httpapi/secrets",
         "//internal/httpapi/worker",
         "//internal/httpapi/workload",
         "//internal/httpapi/workloads",

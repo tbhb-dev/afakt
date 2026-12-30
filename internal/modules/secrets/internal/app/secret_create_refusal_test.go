@@ -27,14 +27,14 @@ func TestRefusal(t *testing.T) {
 	}{
 		"ready":                   {false, false, nil, nil},
 		"folder":                  {false, false, failed, secrets.ErrSecretStoreUnavailable},
-		"PostgreSQL":              {true, false, nil, app.ErrPostgres},
-		"PostgreSQL, folder":      {true, false, failed, app.ErrPostgres},
+		"PostgreSQL":              {true, false, nil, secrets.ErrPostgres},
+		"PostgreSQL, folder":      {true, false, failed, secrets.ErrPostgres},
 		"PostgreSQL, key":         {true, true, nil, nil},
 		"PostgreSQL, key, folder": {true, true, failed, secrets.ErrSecretStoreUnavailable},
 	} {
 		got := app.Refusal(test.postgres, test.withKey, test.prepared)
 		if !errors.Is(got, test.want) || got != nil && strings.Contains(got.Error(), "/state") ||
-			(!test.postgres || test.withKey) && errors.Is(got, app.ErrPostgres) {
+			(!test.postgres || test.withKey) && errors.Is(got, secrets.ErrPostgres) {
 			t.Errorf("%s: got %v, want %v", name, got, test.want)
 		}
 	}

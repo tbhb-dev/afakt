@@ -17,6 +17,8 @@ import (
 	"go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/worker"
 
+	modelsapi "go.tbhb.dev/afakt/internal/httpapi/models"
+	secretsapi "go.tbhb.dev/afakt/internal/httpapi/secrets"
 	"go.tbhb.dev/afakt/internal/modules/audit"
 	auditserver "go.tbhb.dev/afakt/internal/modules/audit/afaktserver"
 	modelsserver "go.tbhb.dev/afakt/internal/modules/models/afaktserver"
@@ -150,6 +152,11 @@ func wireModules(
 		return nil, nil, moduleHooks{}, fmt.Errorf("build models module: %w", err)
 	}
 
+	err = registerAPIRoutes(deps.log, deps.apiMux, secretsMod, modelsMod)
+	if err != nil {
+		return nil, nil, moduleHooks{}, err
+	}
+
 	modelsMod.RegisterHTTP(deps.linkMux)
 
 	hooks := moduleHooks{
@@ -164,6 +171,36 @@ func wireModules(
 	}
 
 	return secretsMod, modelsMod, hooks, nil
+}
+
+func registerAPIRoutes(
+	log *slog.Logger,
+	mux *http.ServeMux,
+	secretsMod *secretsserver.Module,
+	modelsMod *modelsserver.Module,
+) error {
+	secretsHandler, err := secretsapi.New(secretsapi.Deps{
+		Log:       log.With("api", "secrets"),
+		Secrets:   secretsMod.Facade(),
+		ProjectID: projects.DefaultID,
+	})
+	if err != nil {
+		return fmt.Errorf("build secrets routes: %w", err)
+	}
+
+	modelsHandler, err := modelsapi.New(modelsapi.Deps{
+		Log:       log.With("api", "models"),
+		Profiles:  modelsMod.Facade(),
+		ProjectID: projects.DefaultID,
+	})
+	if err != nil {
+		return fmt.Errorf("build models routes: %w", err)
+	}
+
+	secretsHandler.RegisterHTTP(mux)
+	modelsHandler.RegisterHTTP(mux)
+
+	return nil
 }
 
 // program holds the shared bus, muxes, health checks, and background runners built

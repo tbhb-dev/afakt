@@ -169,7 +169,7 @@ func (m *Module) CreateSecret(
 		return secrets.Secret{}, err
 	}
 
-	var request app.NewSecret
+	var request secrets.NewSecret
 
 	request.Record.ProjectID, request.Record.Name, request.Record.Type = projectID, name, kind
 	request.Data, request.Actor, request.SkipCheck = data, actor, skipCheck

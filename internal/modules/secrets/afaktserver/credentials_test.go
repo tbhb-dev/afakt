@@ -15,7 +15,6 @@ import (
 	workloadhttp "go.tbhb.dev/afakt/internal/httpapi/workload"
 	"go.tbhb.dev/afakt/internal/modules/secrets"
 	"go.tbhb.dev/afakt/internal/modules/secrets/afaktserver"
-	"go.tbhb.dev/afakt/internal/modules/secrets/internal/app"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	workloadsserver "go.tbhb.dev/afakt/internal/modules/workloads/afaktserver"
 	"go.tbhb.dev/afakt/internal/platform/database"
@@ -102,7 +101,7 @@ func newBothModules(t *testing.T) bothModules {
 func (both bothModules) createSecret(t *testing.T, projectID, name string) {
 	t.Helper()
 
-	var request app.NewSecret
+	var request secrets.NewSecret
 
 	request.Record.ProjectID, request.Record.Name = projectID, name
 	request.Record.Type = secrets.GitHubToken
