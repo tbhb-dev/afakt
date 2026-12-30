@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package github asks GitHub for tokens of a GitHub App. Every error of a call is a *forge.Error, unless the
-// caller's context has ended. It caches nothing and tries nothing again. GitHub's answers are read as its published
-// API description, version 1.1.4, has them. Nobody has recorded answers for a real App yet.
+// Package github asks GitHub for tokens of a GitHub App, and finds or opens pull requests. Every error of a
+// call is a *forge.Error, unless the caller's context has ended. It caches nothing and tries no request again.
+// GitHub's answers are read as its published API description, version 1.1.4, has them. Nobody has recorded answers
+// for a real App yet.
 package github
 
 import (
@@ -31,22 +32,14 @@ import (
 const (
 	address   = "https://api.github.com"
 	callLimit = 30 * time.Second // For both requests together.
-	maxAnswer = 256 << 10
+	maxAnswer = 4 << 20          // A list of pulls has their texts, of up to 65,536 characters each.
 	// A statement starts a minute in the past, for a forge whose clock is behind, and lasts less than ten.
 	backdated, lifetime = 60, 9 * 60 // Seconds.
+	maxMessage          = 200
 )
 
 // GitHub's names, as OWNER/NAME. Neither part can change the path of a request.
 var namePattern = regexp.MustCompile(`^[\w.-]*[\w-][\w.-]*/[\w.-]*[\w-][\w.-]*$`)
-
-// App is a GitHub App with its private key, in PEM as PKCS #1 or PKCS #8.
-type App struct {
-	ID  int64
-	Key secret.Bytes
-}
-
-// Repository is the one repository that a token is for.
-type Repository struct{ Owner, Name string }
 
 // Token is an installation token.
 type Token struct {
@@ -55,7 +48,7 @@ type Token struct {
 	AppSlug   string // Names the App's own pull requests.
 }
 
-// Client asks GitHub for tokens.
+// Client calls GitHub.
 type Client struct {
 	do func(*http.Request) (*http.Response, error)
 }
@@ -74,7 +67,7 @@ func newClient(transport http.RoundTripper) *Client {
 // Token asks for a token for this repository alone, with these permissions alone, such as {"contents": "write"}.
 // It sets its own limit, so it can't run inside faults.Call or faults.Retry.
 func (c *Client) Token(
-	ctx context.Context, app App, repo Repository, permissions map[string]string,
+	ctx context.Context, app forge.App, repo forge.Repository, permissions map[string]string,
 ) (Token, error) {
 	// Without a repository or permissions, GitHub gives a token for everything that the App has.
 	if app.ID <= 0 || len(permissions) == 0 || !namePattern.MatchString(repo.Owner+"/"+repo.Name) {
@@ -95,7 +88,7 @@ func (c *Client) Token(
 	}, func(ctx context.Context) error {
 		path := "/repos/" + repo.Owner + "/" + repo.Name + "/installation"
 
-		err := c.send(ctx, http.MethodGet, path, statement, nil, &got)
+		err := c.send(ctx, http.MethodGet, path, statement, nil, &got, nil)
 		if err != nil {
 			return err
 		}
@@ -107,7 +100,7 @@ func (c *Client) Token(
 		wanted, err := json.Marshal(only)
 
 		// Strings always marshal.
-		return cmp.Or(err, c.send(ctx, http.MethodPost, path, statement, wanted, &got))
+		return cmp.Or(err, c.send(ctx, http.MethodPost, path, statement, wanted, &got, nil))
 	})
 
 	slug, _ := got["app_slug"].(string)
@@ -127,7 +120,7 @@ func (c *Client) Token(
 }
 
 // sign makes the App's statement.
-func sign(app App) (string, error) {
+func sign(app forge.App) (string, error) {
 	block, _ := pem.Decode(app.Key.Reveal())
 	if block == nil {
 		return "", errors.ErrUnsupported
@@ -164,8 +157,11 @@ func sign(app App) (string, error) {
 }
 
 // send sends one request, and decodes a good answer into out. No error of net/http and no body goes into the
-// result, because either can have the statement or a token.
-func (c *Client) send(ctx context.Context, method, path, jwt string, body []byte, out any) error {
+// result, because either can have the statement or a token. A status in own means what own says, and only then
+// does the error have GitHub's message.
+func (c *Client) send(
+	ctx context.Context, method, path, bearer string, body []byte, out any, own map[int]forge.Kind,
+) error {
 	want := map[string]int{http.MethodGet: http.StatusOK, http.MethodPost: http.StatusCreated}[method]
 	unavailable := &forge.Error{Kind: forge.Unavailable, NotBefore: time.Now().Add(time.Minute)}
 
@@ -174,7 +170,7 @@ func (c *Client) send(ctx context.Context, method, path, jwt string, body []byte
 		return &forge.Error{Kind: forge.Invalid}
 	}
 
-	req.Header.Set("Authorization", "Bearer "+jwt)
+	req.Header.Set("Authorization", "Bearer "+bearer)
 	req.Header.Set("Accept", "application/vnd.github+json")
 	req.Header.Set("X-Github-Api-Version", "2022-11-28")
 
@@ -189,7 +185,18 @@ func (c *Client) send(ctx context.Context, method, path, jwt string, body []byte
 
 	switch {
 	case res.StatusCode != want:
-		return refusal(res.StatusCode, data)
+		failure := refusal(res, data)
+		if kind, ok := own[res.StatusCode]; ok && failure.Kind == forge.Refused {
+			var said map[string]any
+
+			_ = json.Unmarshal(data, &said)
+			text, _ := said["message"].(string)
+			// An answer can repeat what was sent.
+			text = strings.ReplaceAll(text, bearer, "[secret]")
+			failure.Kind, failure.Message = kind, text[:min(len(text), maxMessage)]
+		}
+
+		return failure
 	case err != nil || len(data) > maxAnswer || json.Unmarshal(data, out) != nil:
 		return unavailable
 	}
@@ -197,10 +204,9 @@ func (c *Client) send(ctx context.Context, method, path, jwt string, body []byte
 	return nil
 }
 
-// refusal tells apart the answers that aren't good ones. GitHub's message only helps with that, and doesn't
-// get into the error.
-func refusal(status int, data []byte) error {
-	failure := &forge.Error{Kind: forge.Refused}
+// refusal tells apart the answers that aren't good ones. GitHub's message only helps with that.
+func refusal(res *http.Response, data []byte) *forge.Error {
+	status, failure := res.StatusCode, &forge.Error{Kind: forge.Refused}
 
 	switch {
 	case status >= http.StatusInternalServerError || status < http.StatusMultipleChoices:
@@ -210,11 +216,27 @@ func refusal(status int, data []byte) error {
 	// GitHub says which 403 is a limit, of either of its two kinds.
 	case status == http.StatusTooManyRequests ||
 		status == http.StatusForbidden && strings.Contains(string(data), "rate limit"):
-		failure.Kind, failure.NotBefore = forge.NotBefore, time.Now().Add(time.Minute)
+		failure.Kind, failure.NotBefore = forge.NotBefore, allowedAgain(res.Header)
 	// For an App ID that doesn't exist, GitHub says 404 with this message.
 	case status == http.StatusUnauthorized || strings.Contains(string(data), "Integration not found"):
 		failure.Kind = forge.KeyRefused
 	}
 
 	return failure
+}
+
+// allowedAgain is when GitHub takes the next call after a limit: after Retry-After, or else when the calls of the
+// hour start over, if none is left, or else in a minute.
+func allowedAgain(header http.Header) time.Time {
+	seconds, err := strconv.Atoi(header.Get("Retry-After"))
+	if err == nil {
+		return time.Now().Add(time.Duration(seconds) * time.Second)
+	}
+
+	reset, err := strconv.ParseInt(header.Get("X-Ratelimit-Reset"), 10, 64)
+	if err == nil && header.Get("X-Ratelimit-Remaining") == "0" {
+		return time.Unix(reset, 0)
+	}
+
+	return time.Now().Add(time.Minute)
 }

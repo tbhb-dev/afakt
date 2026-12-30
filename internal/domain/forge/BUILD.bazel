@@ -11,6 +11,7 @@ go_library(
     srcs = ["forge.go"],
     importpath = "go.tbhb.dev/afakt/internal/domain/forge",
     visibility = ["//:__subpackages__"],
+    deps = ["//internal/domain/secret"],
 )
 
 go_test(

@@ -8,10 +8,14 @@ repo_files()
 
 go_library(
     name = "github",
-    srcs = ["github.go"],
+    srcs = [
+        "github.go",
+        "pulls.go",
+    ],
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/forge/github",
     visibility = ["//:__subpackages__"],
     deps = [
+        "//internal/app/forge",
         "//internal/domain/forge",
         "//internal/domain/secret",
         "//internal/support/faults",
@@ -21,7 +25,10 @@ go_library(
 
 go_test(
     name = "github_test",
-    srcs = ["github_internal_test.go"],
+    srcs = [
+        "github_internal_test.go",
+        "pulls_internal_test.go",
+    ],
     data = glob(["testdata/**"]),
     embed = [":github"],
     visibility = ["//:__pkg__"],
@@ -29,5 +36,6 @@ go_test(
         "//internal/domain/forge",
         "//internal/domain/secret",
         "//vendor/github.com/go-jose/go-jose/v4:go-jose",
+        "//vendor/pgregory.net/rapid",
     ],
 )

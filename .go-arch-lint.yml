@@ -141,6 +141,7 @@ components:
   app_llmgateway: {in: internal/app/llmgateway}
   app_llmprofiles: {in: internal/app/llmprofiles}
   app_ownership: {in: internal/app/ownership}
+  app_forge: {in: internal/app/forge}
   app_secrets: {in: internal/app/secrets}
   app_supervisor: {in: internal/app/supervisor}
   app_update: {in: internal/app/update}
@@ -436,7 +437,7 @@ deps:
   domain_kblint_rules: {mayDependOn: [domain_kb, domain_kblint, domain_kblint_rules], canUse: [rapid]}
   domain_kbquery: {mayDependOn: [domain_kb, domain_kbquery], canUse: [rapid]}
   domain_event: {mayDependOn: [domain_event]}
-  domain_forge: {mayDependOn: [domain_forge]}
+  domain_forge: {mayDependOn: [domain_forge, domain_secret]}
   domain_llm: {mayDependOn: [domain_llm]}
   domain_llmprofile: {mayDependOn: [domain_llmprofile, domain_secret, domain_typeid]}
   domain_network: {mayDependOn: [domain_network]}
@@ -460,6 +461,7 @@ deps:
                   out_secretstoretest]
     canUse: [rapid]
   app_ownership: {mayDependOn: [app_ownership, domain_ownership, domain_secret]}
+  app_forge: {mayDependOn: [app_forge, domain_forge]}
   app_secrets:
     mayDependOn: [api_server_secrets, app_ownership, domain_ownership, domain_secret, domain_workload, app_secrets,
                   s_idbytes, s_safego, out_secretstoretest]
@@ -619,8 +621,8 @@ deps:
     mayDependOn: [domain_release, drv_files, out_releasefeed, out_releasetest]
     canUse: [tuf, rapid]  # Only a test can use rapid.
   out_forge_github:
-    mayDependOn: [domain_forge, domain_secret, s_faults, out_forge_github]
-    canUse: [jose]
+    mayDependOn: [app_forge, domain_forge, domain_secret, s_faults, out_forge_github]
+    canUse: [jose, rapid]  # Only a test can use rapid.
   out_installation:
     mayDependOn: [app_update, domain_release, out_installation, driver_programs, driver_programs_host, drv_files,
                   driver_process, driver_service, s_program, s_atomicfile, s_capture]

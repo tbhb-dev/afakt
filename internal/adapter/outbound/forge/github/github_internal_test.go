@@ -67,7 +67,7 @@ func with(method string, status int, body string, calls *int) gitHub {
 }
 
 // newApp has its key as PKCS #1.
-func newApp(tb testing.TB) (*rsa.PrivateKey, App) {
+func newApp(tb testing.TB) (*rsa.PrivateKey, forge.App) {
 	tb.Helper()
 
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
@@ -78,14 +78,14 @@ func newApp(tb testing.TB) (*rsa.PrivateKey, App) {
 	der := x509.MarshalPKCS1PrivateKey(key)
 	block := &pem.Block{Type: "RSA PRIVATE KEY", Headers: nil, Bytes: der}
 
-	return key, App{4711, secret.NewBytes(pem.EncodeToMemory(block))}
+	return key, forge.App{ID: 4711, Key: secret.NewBytes(pem.EncodeToMemory(block))}
 }
 
-func repo() Repository { return Repository{"octocat", "Hello-World"} }
+func repo() forge.Repository { return forge.Repository{Owner: "octocat", Name: "Hello-World"} }
 
 func write() map[string]string { return map[string]string{"contents": "write"} }
 
-func ask(ctx context.Context, app App, stand gitHub) (Token, error) {
+func ask(ctx context.Context, app forge.App, stand gitHub) (Token, error) {
 	return newClient(stand).Token(ctx, app, repo(), write())
 }
 
@@ -179,7 +179,7 @@ func TestSendsNothing(t *testing.T) {
 
 	_, app := newApp(t)
 	calls := 0
-	check := func(app App, repo Repository, permissions map[string]string, want forge.Kind) {
+	check := func(app forge.App, repo forge.Repository, permissions map[string]string, want forge.Kind) {
 		_, err := newClient(with("", 0, "", &calls)).Token(t.Context(), app, repo, permissions)
 
 		failure, ok := errors.AsType[*forge.Error](err)
@@ -188,10 +188,10 @@ func TestSendsNothing(t *testing.T) {
 		}
 	}
 
-	check(App{0, app.Key}, repo(), write(), forge.Invalid)
-	check(app, Repository{"..", "x/y"}, write(), forge.Invalid)
+	check(forge.App{ID: 0, Key: app.Key}, repo(), write(), forge.Invalid)
+	check(app, forge.Repository{Owner: "..", Name: "x/y"}, write(), forge.Invalid)
 	check(app, repo(), map[string]string{}, forge.Invalid)
-	check(App{1, secret.NewBytes([]byte("key"))}, repo(), write(), forge.KeyRefused)
+	check(forge.App{ID: 1, Key: secret.NewBytes([]byte("key"))}, repo(), write(), forge.KeyRefused)
 }
 
 func TestSilence(t *testing.T) {
