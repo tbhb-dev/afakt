@@ -335,7 +335,7 @@ func saveRenewal(
 	cfg := listenerConfig("127.0.0.1", "")
 	cfg.Folders.Store, cfg.Folders.Link = state, filepath.Join(state, "link.sock")
 	addresses, done := make(chan string, 1), make(chan error, 1)
-	log := slog.New(listenerLog{slog.NewTextHandler(t.Output(), nil), addresses})
+	log := slog.New(listenerLog{slog.NewTextHandler(t.Output(), nil), addresses, apiListens})
 	ctx, stop := context.WithCancel(t.Context())
 	lockFile := filepath.Join(state, "server.db.lock")
 	requireOK(t, os.WriteFile(lockFile, nil, 0o600))
@@ -542,7 +542,7 @@ func startSignIns(
 	}
 
 	addresses, done := make(chan string, 2), make(chan error, 1)
-	log := slog.New(listenerLog{slog.NewTextHandler(logs, nil), addresses})
+	log := slog.New(listenerLog{slog.NewTextHandler(logs, nil), addresses, apiListens})
 	ctx, cancel := context.WithCancel(context.WithoutCancel(t.Context()))
 	providers := secretProviders("")
 	providers[secret.ClaudeCodeOAuthToken] = claude

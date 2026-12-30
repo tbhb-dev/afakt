@@ -697,7 +697,7 @@ func startAgyServer(
 	cfg.Folders.Store, cfg.Folders.Link = state, filepath.Join(state, "link.sock")
 
 	addresses, done := make(chan string, 2), make(chan error, 1)
-	log := slog.New(listenerLog{slog.NewTextHandler(logs, nil), addresses})
+	log := slog.New(listenerLog{slog.NewTextHandler(logs, nil), addresses, apiListens})
 	ctx, cancel := context.WithCancel(context.WithoutCancel(t.Context()))
 	providers := secretProviders("")
 	providers[secret.AgyLogin] = agy
@@ -963,7 +963,7 @@ func TestStopDuringReport(t *testing.T) {
 		return nil
 	}))
 	addresses, done := make(chan string, 1), make(chan error, 1)
-	log := slog.New(listenerLog{slog.Default().Handler(), addresses})
+	log := slog.New(listenerLog{slog.Default().Handler(), addresses, apiListens})
 	ctx, stop := context.WithCancel(t.Context())
 
 	defer stop()
