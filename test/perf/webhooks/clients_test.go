@@ -122,10 +122,14 @@ func (s *statuses) add(status int) {
 }
 
 // health asks the stand-in once, and says whether it answered.
-func health(sender *http.Client, address string) bool {
-	address = "http://" + address + "/api/v1/system/health"
+func health(ctx context.Context, sender *http.Client, address string) bool {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet,
+		"http://"+address+"/api/v1/system/health", http.NoBody)
+	if err != nil {
+		return false
+	}
 
-	response, err := sender.Get(address) //nolint:noctx // The client has a timeout.
+	response, err := sender.Do(req)
 	if err != nil {
 		return false
 	}
@@ -155,7 +159,7 @@ func probe(t *testing.T, address string) func() {
 		for {
 			began := time.Now()
 
-			if health(sender, address) {
+			if health(t.Context(), sender, address) {
 				answered++
 			} else {
 				failed++

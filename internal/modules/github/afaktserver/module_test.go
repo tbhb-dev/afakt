@@ -53,7 +53,9 @@ func (l *logs) Write(line []byte) (int, error) {
 		l.listening <- strings.TrimSpace(address)
 	}
 
-	return l.text.Write(line) //nolint:wrapcheck // A Builder returns no error.
+	_, _ = l.text.Write(line) // A Builder returns no error.
+
+	return len(line), nil
 }
 
 func (l *logs) String() string {

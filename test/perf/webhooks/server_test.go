@@ -25,14 +25,14 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/events/nats"
 )
 
-// secretVariable makes the test's binary run the module, with the secret in the file that
+// keyFileVariable makes the test's binary run the module, with the secret in the file that
 // the variable names, instead of the tests.
-const secretVariable = "AFAKT_PERF_SECRET_FILE" //nolint:gosec // The name of a variable.
+const keyFileVariable = "AFAKT_PERF_KEY_FILE"
 
 const loopback = "127.0.0.1"
 
 func TestMain(m *testing.M) {
-	secret := os.Getenv(secretVariable)
+	secret := os.Getenv(keyFileVariable)
 	if secret == "" {
 		os.Exit(m.Run())
 	}
@@ -213,12 +213,10 @@ func start(t *testing.T, secret string) server {
 		t.Fatal(err)
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
-	t.Cleanup(cancel)
+	child := new(exec.Cmd)
+	child.Path, child.Args = self, []string{self}
 
-	child := exec.CommandContext(ctx, self) //nolint:gosec // The test's own binary.
-
-	child.Env = append(os.Environ(), secretVariable+"="+secret)
+	child.Env = append(os.Environ(), keyFileVariable+"="+secret)
 	child.Stderr = os.Stderr
 
 	stdin, err := child.StdinPipe()

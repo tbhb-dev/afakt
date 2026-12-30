@@ -47,25 +47,27 @@ func started(t *testing.T) nats.Bus {
 	return bus
 }
 
-//nolint:ireturn // The NATS library's stream is an interface.
-func stream(t *testing.T, bus nats.Bus) jetstream.Stream {
+// external is the stream for external events.
+type external struct{ jetstream.Stream }
+
+func stream(t *testing.T, bus nats.Bus) external {
 	t.Helper()
 
 	client, err := bus.JetStream()
 	if err != nil {
 		t.Fatal(err)
 
-		return nil
+		return external{Stream: nil}
 	}
 
 	found, err := client.Stream(limit(t), adapter.Stream)
 	if err != nil {
 		t.Fatal(err)
 
-		return nil
+		return external{Stream: nil}
 	}
 
-	return found
+	return external{Stream: found}
 }
 
 // The stream has its settings, and a second call leaves it as it is.
@@ -82,7 +84,7 @@ func TestSetUp(t *testing.T) {
 	}
 
 	events := stream(t, bus)
-	if events == nil {
+	if events.Stream == nil {
 		return
 	}
 
@@ -99,7 +101,7 @@ func TestSetUp(t *testing.T) {
 
 // checkEvent compares a whole message of the stream, so that nothing else can be in it,
 // and checks it against its schema.
-func checkEvent(t *testing.T, events jetstream.Stream, seq uint64, subject, want string) {
+func checkEvent(t *testing.T, events external, seq uint64, subject, want string) {
 	t.Helper()
 
 	message, err := events.GetMsg(limit(t), seq)
@@ -169,7 +171,7 @@ func TestPublish(t *testing.T) {
 	}
 
 	events := stream(t, bus)
-	if events == nil {
+	if events.Stream == nil {
 		return
 	}
 

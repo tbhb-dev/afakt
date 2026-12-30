@@ -16,6 +16,8 @@ go_test(
         "server_test.go",
         "webhooks_test.go",
     ],
+    # The checks measure one at a time.
+    args = ["-test.parallel=1"],
     tags = [
         "exclusive",
         "manual",

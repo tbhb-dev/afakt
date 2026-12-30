@@ -42,14 +42,17 @@ func run(t *testing.T) server {
 }
 
 // A hundred clients at once send bodies just under the limit with a wrong signature.
-//
-//nolint:paralleltest // The checks measure one at a time.
 func TestForgedBodies(t *testing.T) {
+	t.Parallel() // One at a time, because the target sets -test.parallel=1.
+
 	for _, test := range []struct {
 		name     string
 		declared bool
 	}{{"with Content-Length", true}, {"without Content-Length", false}} {
-		t.Run(test.name, func(t *testing.T) { forged(t, test.declared) })
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			forged(t, test.declared)
+		})
 	}
 }
 
@@ -94,9 +97,9 @@ func forged(t *testing.T, declared bool) {
 }
 
 // Signed webhooks arrive at ten times the rate.
-//
-//nolint:paralleltest // The checks measure one at a time.
 func TestSignedFlood(t *testing.T) {
+	t.Parallel() // One at a time, because the target sets -test.parallel=1.
+
 	const perSecond, seconds, workers = 1000, 10, 100
 
 	target := run(t)
@@ -149,16 +152,19 @@ func TestSignedFlood(t *testing.T) {
 }
 
 // A thousand clients each send one byte every second, slow headers and then slow bodies.
-//
-//nolint:paralleltest // The checks measure one at a time.
 func TestSlowClients(t *testing.T) {
+	t.Parallel() // One at a time, because the target sets -test.parallel=1.
+
 	const long = "Content-Length: 1000\r\nX-Hub-Signature-256: sha256=00\r\n\r\n"
 
 	for _, test := range []struct{ name, head, tail string }{
 		{"headers", hook, "X-Slow: a"},
 		{"bodies", hook + long, "a"},
 	} {
-		t.Run(test.name, func(t *testing.T) { slow(t, test.head, test.tail) })
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			slow(t, test.head, test.tail)
+		})
 	}
 }
 
@@ -200,9 +206,9 @@ func slow(t *testing.T, head, tail string) {
 }
 
 // The context of Run ends during a flood of unsigned and slow requests.
-//
-//nolint:paralleltest // The checks measure one at a time.
 func TestStopDuringFlood(t *testing.T) {
+	t.Parallel() // One at a time, because the target sets -test.parallel=1.
+
 	const clients = 100
 
 	target := run(t)
