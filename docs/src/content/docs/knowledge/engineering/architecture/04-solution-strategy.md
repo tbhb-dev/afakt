@@ -9,7 +9,7 @@ generated:
     session: sha-256-64:a0ecb0699f263ff2
     at: "2026-12-24T01:10:00Z"
 status: draft
-updated: "2026-12-29"
+updated: "2026-12-30"
 tags: [afakt, architecture]
 title: Solution strategy
 type: Architecture Overview
@@ -22,7 +22,7 @@ sidebar: {order: 4}
 
 | Goal | Approach |
 | --- | --- |
-| Isolate | Each workload gets its own Linux microVM, with one or more containers in it and no network device. Its one path out is the hop to its own supervisor. A confined child, `afakt-workload-proxy`, reads everything the guest sends. `afakt-workload` applies a fixed egress floor and Cedar policy and makes every connection itself. Guests hold inert placeholders. Real credentials stay in the server's LLM and Model Context Protocol (MCP) gateways. |
+| Isolate | Each workload gets its own Linux microVM, with one or more containers in it and no network device. Its one path out is the guest-proxy connection. A confined child of its supervisor, `afakt-workload-proxy`, reads everything the guest sends. `afakt-workload` applies a fixed egress floor and Cedar policy and makes every connection itself. Guests hold inert placeholders. Real credentials stay in the server's LLM and Model Context Protocol (MCP) gateways. |
 | Own once | Workflows own each launch from its creation to its cleanup. Every handover of authority raises a fencing token. Sessions use owner epochs and clients use writer epochs. Each instance of a workload has a [number](workloads/instances.md#counters), which is its fence. The store and the peers refuse stale holders. |
 | Record | Every store write appends an outbox row in the same transaction. The gateways write a request or call record before anything goes upstream. Records, spans, logs, and errors share one W3C trace ID. |
 | End | A launch's end commits first, and then afakt cuts its model access, tool calls, and streams. Quarantine severs a misbehaving workload's connections and revokes its authority. |

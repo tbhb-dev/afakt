@@ -1,2 +1,1 @@
-import 'openapi-fetch'
-import './error'
+import '@afakt/sdk'

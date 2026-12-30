@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-import type { components } from './schema'
+import type { Common } from '@afakt/sdk'
 
-type Problem = components['schemas']['Error']
+type Problem = Common.components['schemas']['Error']
 
 /** What a failed request means to a screen, which chooses its words by it. */
 export type ApiErrorKind =
   | 'unreachable' // No answer came, or none within the time limit.
+  | 'unknown-result' // A write may have taken effect.
   | 'signed-out'
   | 'refused'
   | 'not-found'
@@ -53,14 +54,6 @@ function field(body: unknown, name: keyof Problem): string | undefined {
 }
 
 /** The error of an answer that says no, or whose body isn't what the answer says it is. */
-export function answerError(status: number, type: string, body: string): ApiError {
-  let problem: unknown
-  if (type.startsWith('application/problem+json')) {
-    try {
-      problem = JSON.parse(body)
-    } catch {
-      // A cut or broken document has no code and no ID, and the status still says what happened.
-    }
-  }
+export function answerError(status: number, problem: unknown): ApiError {
   return new ApiError(KINDS[status] ?? 'failed', field(problem, 'code'), field(problem, 'traceID'))
 }

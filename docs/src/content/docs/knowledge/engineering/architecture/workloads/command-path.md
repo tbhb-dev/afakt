@@ -1,7 +1,7 @@
 ---
 type: Architecture
 title: The path of a command
-description: How afakt workload exec reaches a process in a local workload on main, through the control socket, the signed-in guest connection, and containerd, with the limits and the ways it fails.
+description: How afakt workload exec reaches a process in a local workload on main, through the control socket, the signed-in guest-supervisor connection, and containerd, with the limits and the ways it fails.
 x-afakt-id: 01mafsfqeje8yr3jdpwcvhhxc0
 x-afakt-architecture-status: draft
 generated:
@@ -55,7 +55,7 @@ This page follows `afakt workload exec --local ID -- COMMAND` on `main` from the
 | `internal/adapter/outbound/vmprovider` | Both ends of the control socket: the client in `afakt`, and `Serve` in the supervisor |
 | `internal/adapter/control` | Both ends of a request on the control socket. The supervisor's end checks the key and the request |
 | `internal/adapter/supervisor` | What the supervisor does with its guest, from the sign-in to the save of the disks |
-| `internal/adapter/inbound/guestconn` | The host's end of the guest connection, with its limits |
+| `internal/adapter/inbound/guestconn` | The host's end of the guest-supervisor connection, with its limits |
 | `internal/guest/hostconn` | The guest's end of it |
 | `internal/guest/pid1` | Starts the guest, and signs it in |
 | `internal/guest/runtime` | Starts the container and each command with containerd's Go client |
@@ -109,7 +109,7 @@ Every 50 milliseconds, the supervisor looks whether the client still has its con
 
 ## Cross into the guest
 
-Each virtual machine has one guest connection. At boot, the guest dials the host on port 29173 over vsock and signs in with the certificate of this boot. [One connection for each boot](../../security/controls/one-connection-per-boot.md) describes that. The [control API](vm-control-api.md#in-the-first-iteration) describes the connection itself, with Transport Layer Security (TLS) 1.3, HTTP/2, and JSON-RPC.
+Each virtual machine has one guest-supervisor connection. At boot, the guest dials the host on port 29173 over vsock and signs in with the certificate of this boot. [One connection for each boot](../../security/controls/one-connection-per-boot.md) describes that. The [control API](vm-control-api.md#in-the-first-iteration) describes the connection itself, with Transport Layer Security (TLS) 1.3, HTTP/2, and JSON-RPC.
 
 - **The supervisor sends each call once.** A call to start a command has no time limit, and waits until its client leaves or the session ends. If the client leaves first, the supervisor sends the guest a [cancel](vm-control-api.md#cancel-and-time-limits).
 - **The guest answers after the start.** It then opens a stream to the host for the output, and another for the input.

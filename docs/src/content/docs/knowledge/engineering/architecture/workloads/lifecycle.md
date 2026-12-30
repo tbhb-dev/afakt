@@ -116,9 +116,9 @@ Every command goes through the server, including when the worker runs on the sam
 | --- | --- | --- |
 | `create` | The worker claims a server reservation before boot. The instance waits in the database until the scheduler finds room | See [Workload scheduling](scheduling.md) |
 | `stop`, `delete`, `update`, `prune` | The server records the change. For stops, the worker learns what to stop in its report answer and sends the stop through the control socket | The row is enough while the instance waits. The [Workload workflow](workflows/workload/index.md) follows lifecycle changes in the server and finishes pending deletions. How the server delivers a named stop during a database outage remains open in the [effect-first design](../audit/writing.md#effect-first) |
-| `exec`, `shell`, `attach`, `logs`, `stats`, `top`, `fs`, `diff`, `wait`, `port`, `debug` | The supervisor connection | They only read, or send data back and forth |
-| `kill` | The supervisor connection. It doesn't wait for its [audit record](../audit/writing.md#one-rule-for-each-branch) (proposed) | It works at once and doesn't change the spec |
-| Destroying or pausing the virtual machine | The worker, the control socket | The proxy reads what arrives on the supervisor connection, and a guest could control the proxy |
+| `exec`, `shell`, `attach`, `logs`, `stats`, `top`, `fs`, `diff`, `wait`, `port`, `debug` | The supervisor-server connection | They only read, or send data back and forth |
+| `kill` | The supervisor-server connection. It doesn't wait for its [audit record](../audit/writing.md#one-rule-for-each-branch) (proposed) | It works at once and doesn't change the spec |
+| Destroying or pausing the virtual machine | The worker, the control socket | The proxy reads what arrives on the supervisor-server connection, and a guest could control the proxy |
 | `view`, `list`, and for a `Finished` workload `wait`, `logs`, and `diff` | The server's own records, and what the host has stored | They work without the virtual machine. [Container processes](container-init.md#operations-on-an-ended-workload) lists what else does |
 
 `run` is a `create` with an `attach` (proposed). [Network ingress](network-ingress.md) has the paths of `preview` and `editor`.
@@ -386,7 +386,7 @@ The commands work as in Docker, except for this. `kubectl` is further away: it h
 
 On `main`, [local workloads](../../../../manual/explanation/workloads/index.md) have a shorter life:
 
-- **The commands are** `create`, `run`, `exec`, `shell`, `list`, `view`, and `delete`. `stop` and `logs` wait for the new guest connection.
+- **The commands are** `create`, `run`, `exec`, `shell`, `list`, `view`, and `delete`. `stop` and `logs` wait for the new guest-proxy connection.
 - **`create` also starts the container.** Without a command, `catatonit -P` keeps it open. When the main process of `create` or `run` exits with a status, the supervisor records it and asks the guest to save its disks before it stops the virtual machine. The workload is `exited` and keeps its files and status unless `run --rm` deletes it. New `exec` and `shell` calls refuse it from the exit record.
 - **`delete` kills the virtual machine** without a shutdown, and deletes its folder. A record doesn't stay.
 - **The lease has no limits.** A held workload can run until a `delete` or a restart of the computer.

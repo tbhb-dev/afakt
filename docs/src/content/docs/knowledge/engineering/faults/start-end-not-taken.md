@@ -47,7 +47,7 @@ Until the server has the end, it holds the start's claim and room. An exit statu
 
 ## Cause
 
-The server is down or restarts, its database fails, or the link to it breaks. It refuses a message if it doesn't know the start, or if this worker and run don't hold its claim, for example after somebody removed the worker. Probability is 2, a guess.
+The server is down or restarts, its database fails, or the connection to it breaks. It refuses a message if it doesn't know the start, or if this worker and run don't hold its claim, for example after somebody removed the worker. Probability is 2, a guess.
 
 ## Prevention
 
