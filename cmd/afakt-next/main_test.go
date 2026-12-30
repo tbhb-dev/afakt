@@ -97,7 +97,7 @@ func TestCommandNames(t *testing.T) {
 }
 
 // The variables of this program start with AFAKT_NEXT_, those of the present afakt
-// change nothing, and a broken one doesn't stop the version.
+// change nothing, and no variable changes what a version query prints.
 func TestVariables(t *testing.T) {
 	t.Parallel()
 
@@ -119,7 +119,10 @@ func TestVariables(t *testing.T) {
 		{map[string]string{output: broken}, versionWord, 0, e2eVersionLine, ""},
 		{map[string]string{output: broken}, "version --json", 0, versionJSON, ""},
 		{map[string]string{socket: "relative"}, versionFlag, 0, e2eVersionLine, ""},
-		{map[string]string{output: "json"}, versionWord, 0, versionJSON, ""},
+		{map[string]string{output: "json"}, versionWord, 0, e2eVersionLine, ""},
+		{map[string]string{output: "json"}, versionFlag, 0, e2eVersionLine, ""},
+		{map[string]string{"CLAUDECODE": "1"}, versionWord, 0, e2eVersionLine, ""},
+		{map[string]string{"AI_AGENT": "1"}, versionFlag, 0, e2eVersionLine, ""},
 		{map[string]string{output: broken}, "version --format=yaml", 1, "", "error: usage: --format: "},
 		{map[string]string{output: broken}, stopped, 1, "", "error: usage: " + output + ": "},
 		{

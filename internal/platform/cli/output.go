@@ -57,23 +57,6 @@ func (opts *OutputFlags) Mode(getenv func(string) string, stdoutTTY bool) (Outpu
 	return OutputMode{Format: format, Agent: agent}, err
 }
 
-// LenientMode is Mode for a command that has to work with a broken setting, such as
-// version: a variable with an unknown format counts as unset.
-func (opts *OutputFlags) LenientMode(
-	getenv func(string) string, stdoutTTY bool,
-) (OutputMode, error) {
-	return opts.Mode(func(key string) string {
-		value := getenv(key)
-
-		_, err := validateFormat(key, value)
-		if key == opts.variable() && err != nil {
-			return ""
-		}
-
-		return value
-	}, stdoutTTY)
-}
-
 // UsageMode returns the output format for err, a usage error of the command ran. A
 // command without output flags reports its errors as text.
 func (opts *OutputFlags) UsageMode(

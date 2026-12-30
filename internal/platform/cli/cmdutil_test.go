@@ -254,32 +254,6 @@ func TestOutputPrefix(t *testing.T) {
 	}
 }
 
-func TestLenientMode(t *testing.T) {
-	t.Parallel()
-
-	for _, test := range []struct{ flags, variable, want string }{
-		{"", badFormat, cli.ModePlain},
-		{"", cli.ModeJSON, cli.ModeJSON},
-		{"--json", badFormat, cli.ModeJSON},
-		{"--format=bad", cli.ModeJSON, ""},
-	} {
-		root := new(cobra.Command)
-		opts := cli.RegisterOutputFlags(root, prefix)
-
-		err := root.ParseFlags(strings.Fields(test.flags))
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		env := map[string]string{outputKey: test.variable}
-
-		got, err := opts.LenientMode(func(key string) string { return env[key] }, false)
-		if got.Format != test.want || (err != nil) != (test.want == "") {
-			t.Errorf("%q and %q: %+v, %v", test.flags, test.variable, got, err)
-		}
-	}
-}
-
 func TestFlagErrorFunc(t *testing.T) {
 	t.Parallel()
 

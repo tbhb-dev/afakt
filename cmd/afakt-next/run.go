@@ -68,8 +68,9 @@ func newRoot(process cli.Process) (*cobra.Command, *cli.OutputFlags) {
 	addFlags(root.PersistentFlags())
 
 	version := cli.NewCmdVersion("afakt", process, func() (cli.OutputMode, error) {
-		// The version has to show with a broken setting too.
-		return output.LenientMode(process.Getenv, false)
+		// The version is for a report about a fault, so only a flag changes what it
+		// prints, and never the environment.
+		return output.Mode(func(string) string { return "" }, false)
 	})
 	root.AddCommand(version)
 
