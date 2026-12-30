@@ -27,17 +27,22 @@ import (
 	"testing"
 	"time"
 
+	"go.temporal.io/sdk/client"
+
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmlink"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmupstream"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/serverprocess"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/stackdump"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/store/postgres"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/temporalserver"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/watchdogrecord"
 	app "go.tbhb.dev/afakt/internal/app/ownership"
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/app/watchdog"
 	"go.tbhb.dev/afakt/internal/config"
+	"go.tbhb.dev/afakt/internal/domain/agent"
 	"go.tbhb.dev/afakt/internal/domain/network"
 	"go.tbhb.dev/afakt/internal/domain/ownership"
 	"go.tbhb.dev/afakt/internal/domain/secret"
@@ -846,4 +851,70 @@ func TestServersShareFolder(t *testing.T) {
 	if lock != nil {
 		requireOK(t, lock.Release())
 	}
+}
+
+// A hosted server has PostgreSQL and no data folder. Start it before the
+// servers that use the same database through PgBouncer.
+func checkHostedServer(t *testing.T, direct string) {
+	t.Helper()
+
+	ctx := restartContext(t)
+	cfg := listenerConfig("127.0.0.1", "")
+	cfg.PostgresURL = direct
+
+	var entry secret.AuditEntry
+
+	entry.Event, entry.SecretID = secret.Created, secret.NewID(time.Now(), idbytes.New())
+	entry.Version, entry.Actor = 1, "tester"
+
+	for start := range 2 {
+		var folder string
+
+		withServer(ctx, t, cfg, func(conn client.Client) {
+			folder = temporaryNATS(t)
+			store, err := postgres.Open(ctx, direct)
+			requireOK(t, err)
+
+			if start == 0 {
+				requireOK(t, errors.Join(store.AppendSecretAudit(ctx, entry), store.Close()))
+				startWaiting(ctx, t, conn)
+
+				return
+			}
+
+			found, err := store.HasSecretCreation(ctx, entry.SecretID)
+			requireOK(t, errors.Join(err, store.Close()))
+
+			if !found {
+				t.Error("audit entry missing after restart")
+			}
+
+			// The adapter distinguishes a missing workflow from an unavailable server.
+			read, cancel := context.WithTimeout(ctx, 5*time.Second)
+			defer cancel()
+
+			_, err = (temporalserver.AgentStarter{Client: conn}).Result(read, waitingLaunch)
+			if !errors.Is(err, agent.ErrLaunchNotFound) {
+				t.Errorf("workflow after restart: %v, want not found", err)
+			}
+		})
+
+		_, err := os.Stat(folder)
+		if !os.IsNotExist(err) {
+			t.Errorf("NATS left %s after stop: %v", folder, err)
+		}
+	}
+}
+
+func temporaryNATS(t *testing.T) string {
+	t.Helper()
+
+	folders, err := filepath.Glob(filepath.Join(os.TempDir(), "afakt-nats-*"))
+	if err != nil || len(folders) != 1 {
+		t.Fatalf("temporary NATS folders: %v, %v", folders, err)
+
+		return ""
+	}
+
+	return folders[0]
 }

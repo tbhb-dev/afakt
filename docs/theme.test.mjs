@@ -362,9 +362,9 @@ try {
     frame.querySelector(".copy").getBoundingClientRect().top >= frame.querySelector("pre").getBoundingClientRect().bottom),
   "The copy button is below the code on a phone")
   await visit("knowledge/terms/")
-  await page.getByLabel("Filter terms").fill("lease")
-  await page.locator("[data-term-filter]").getByRole("status").filter({ hasText: /^\d+ of \d+ terms$/ }).waitFor()
-  const match = await page.locator("[data-term-results] dt a").first().boundingBox()
+  await page.getByRole("searchbox", { name: "Search terms" }).fill("lease")
+  await page.locator(".catalog [role=status]").filter({ hasText: /^\d+ of \d+ terms$/ }).waitFor()
+  const match = await page.locator(".catalog .best a").first().boundingBox()
   assert.ok(match.y >= 0 && match.y + match.height <= 844, `The first match is on a phone's screen, at ${match.y}px`)
   await visit("knowledge/engineering/requirements/")
   const labelHeights = await page.locator(".catalog fieldset label:not([hidden])").evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().height))

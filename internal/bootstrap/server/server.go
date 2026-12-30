@@ -288,7 +288,7 @@ func runServer(
 		defer workers.Watch(ctx, log, reports.Reservations, srv)()
 	}
 
-	api.Webhook = webhook.Handler(ctx, log, secret)
+	api.Webhook = webhook.GitHub(log, secret, bus.PublishExternal)
 	api.Launches.Launches = srv.AgentStarter()
 
 	models := modelOptions(cfg, api.Requests, files, api.Checks, api.Launches.Repositories)

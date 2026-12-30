@@ -12,15 +12,20 @@ import Prose from "./Prose.astro"
 interface Row {
   href: string
   title: string | InlinePart[]
-  /** Another name that finds the row first, such as a rule's ID. */
-  name?: string
+  /** Other names that find the row first, such as a rule's ID or a term's short forms. */
+  names?: string[]
   /** Text right after the link. */
   note?: string
+  /** A short text below the title, a paragraph for each entry. */
+  text?: InlinePart[][]
   /** The small labels below the title. */
   facts: string[]
   /** The record's status. “Approved” doesn't show. */
   badge?: { variant: string; label: string }
-  /** What the row belongs to, as the best matches name it. The default is the title of the row's section. */
+  /**
+   * What the row belongs to, as the best matches name it. The default is the title of the row's section,
+   * and an empty one names nothing.
+   */
   part?: string
   /** Text that the search finds, but the row leaves out. */
   search?: string
@@ -28,6 +33,8 @@ interface Row {
   messages?: string[]
   /** The row's values in each group of the filter. */
   values: Record<string, string[]>
+  /** A row that only leads to another one. No number counts it, and it shows only while nothing is searched or filtered. */
+  pointer?: boolean
 }
 interface Props {
   /** What the rows are, such as “requirements”. */
@@ -45,8 +52,10 @@ interface Props {
   sections: { path: string; level: number; title: string; href?: string; text?: string; apart?: string; rows: Row[] }[]
 }
 const { things, groups, sections } = Astro.props
-const all = sections.flatMap(({ rows }) => rows)
-const main = sections.flatMap(({ apart, rows }) => apart ? [] : rows)
+// What the numbers count: every row but the pointers.
+const counted = (rows: Row[]) => rows.filter(({ pointer }) => !pointer)
+const all = sections.flatMap(({ rows }) => counted(rows))
+const main = sections.flatMap(({ apart, rows }) => apart ? [] : counted(rows))
 const filters = groups.map(({ name, label, text, inOrder }) => ({
   name,
   label,
@@ -57,7 +66,7 @@ const filters = groups.map(({ name, label, text, inOrder }) => ({
 })).filter(({ name, options }) => options.length > 1 || (options.length === 1 && all.some(({ values }) => !values[name]?.length)))
 const others = sections.flatMap(({ apart, rows }) => apart ? [` and ${rows.length} ${apart}`] : []).join("")
 // Each heading counts its own rows and the rows below it.
-const below = (path: string) => sections.filter(section => section.path.startsWith(path)).reduce((sum, { rows }) => sum + rows.length, 0)
+const below = (path: string) => sections.filter(section => section.path.startsWith(path)).reduce((sum, { rows }) => sum + counted(rows).length, 0)
 ---
 <div class="catalog not-content" data-things={things} data-pagefind-ignore>
   {all.length > 1 && (
@@ -93,19 +102,25 @@ const below = (path: string) => sections.filter(section => section.path.startsWi
           {level > 1 && <Heading>{href ? <a {href}>{capital(title)}</a> : title}{" "}<span class="number">{below(path)}</span></Heading>}
           {text && <p>{text}</p>}
           {rows.length > 0 && <ul>
-            {rows.map(row => (
-              <li data-path={path} data-apart={apart} data-values={JSON.stringify(row.values)} data-name={row.name} data-search={row.search} data-messages={row.messages && JSON.stringify(row.messages)}>
-                <div class="line">
-                  <span><a href={row.href}><Prose {...typeof row.title === "string" ? { text: row.title } : { parts: row.title }} /></a>{row.note}</span>
-                  {apart && <span class="page-status-badge" data-variant="danger" data-best hidden>{capital(apart)}</span>}
-                  {row.badge && !apart && row.badge.label !== "Approved" && <span class="page-status-badge" data-variant={row.badge.variant}>{row.badge.label}</span>}
-                </div>
-                <p class="muted">
-                  <span class="part" data-best hidden>{row.part ?? capital(title)}</span>
-                  {row.facts.map(fact => <span>{fact}</span>)}
-                </p>
-              </li>
-            ))}
+            {rows.map(row => {
+              const part = row.part ?? capital(title)
+              return (
+                <li data-path={path} data-apart={apart} data-pointer={row.pointer} data-values={JSON.stringify(row.values)} data-names={row.names && JSON.stringify(row.names)} data-search={row.search} data-messages={row.messages && JSON.stringify(row.messages)}>
+                  <div class="line">
+                    <span><a href={row.href}><Prose {...typeof row.title === "string" ? { text: row.title } : { parts: row.title }} /></a>{row.note}</span>
+                    {apart && <span class="page-status-badge" data-variant="danger" data-best hidden>{capital(apart)}</span>}
+                    {row.badge && !apart && row.badge.label !== "Approved" && <span class="page-status-badge" data-variant={row.badge.variant}>{row.badge.label}</span>}
+                  </div>
+                  {row.text?.map(parts => <p class="short"><Prose {parts} /></p>)}
+                  {(part || row.facts.length > 0) && (
+                    <p class="muted">
+                      {part && <span class="part" data-best hidden>{part}</span>}
+                      {row.facts.map(fact => <span>{fact}</span>)}
+                    </p>
+                  )}
+                </li>
+              )
+            })}
           </ul>}
         </section>
       )
@@ -130,16 +145,17 @@ const below = (path: string) => sections.filter(section => section.path.startsWi
     const best = catalog.querySelector<HTMLElement>(".best")!
     const sections = [...catalog.querySelectorAll<HTMLElement>("section[data-path]")]
     const rows = [...catalog.querySelectorAll<HTMLElement>("li")].map(element => {
-      const { path, apart, values, name, search = "", messages = "[]" } = element.dataset
+      const { path, apart, pointer, values, names = "[]", search = "", messages = "[]" } = element.dataset
       // What only the best matches show, such as the name of the part, isn't text that a search finds.
       const own = element.cloneNode(true) as HTMLElement
       for (const extra of own.querySelectorAll("[data-best]")) extra.remove()
       return {
-        element, home: element.parentElement!, path: path!, apart, names: [element.querySelector("a")!.textContent!, ...(name ? [name] : [])], text: `${own.textContent} ${search}`,
+        element, home: element.parentElement!, path: path!, apart, pointer: pointer !== undefined, text: `${own.textContent} ${search}`,
+        names: [element.querySelector("a")!.textContent!, ...JSON.parse(names) as string[]],
         values: JSON.parse(values!) as Record<string, string[]>, messages: JSON.parse(messages) as string[],
       }
     })
-    const total = rows.filter(({ apart }) => !apart).length
+    const total = rows.filter(({ apart, pointer }) => !apart && !pointer).length
     const chosen = (name: string) => boxes.filter(box => box.name === name && box.checked).map(box => box.value)
 
     const mark = (shown: typeof rows, q: string) => {
@@ -177,14 +193,14 @@ const below = (path: string) => sections.filter(section => section.path.startsWi
       best.hidden = !searching || !shown.length
       for (const section of sections) {
         // A system keeps its heading as long as one below it has a match.
-        const below = shown.filter(({ path }) => path.startsWith(section.dataset.path!)).length
-        section.hidden = searching || !below
+        const below = shown.filter(({ path }) => path.startsWith(section.dataset.path!))
+        section.hidden = searching || !below.length
         const number = section.querySelector(".number")
-        if (number) number.textContent = String(below)
+        if (number) number.textContent = String(below.filter(({ pointer }) => !pointer).length)
       }
       mark(shown, text.value)
       summary.textContent = inUse ? `Filters (${inUse} in use)` : "Filters"
-      const main = shown.filter(({ apart }) => !apart).length
+      const main = shown.filter(({ apart, pointer }) => !apart && !pointer).length
       const others = [...Map.groupBy(shown.filter(({ apart }) => apart), ({ apart }) => apart)].map(([apart, same]) => ` and ${same.length} ${apart}`).join("")
       clear.hidden = !active
       result.textContent = active && !shown.length ? `No ${things} match` : `${active ? `${main} of` : "All"} ${total} ${things}${others}`
@@ -248,9 +264,12 @@ const below = (path: string) => sections.filter(section => section.path.startsWi
   summary { margin-block: var(--afakt-docs-content-gap-y) var(--afakt-docs-content-title-gap); padding-block: var(--afakt-docs-nav-control-pad-y); font: var(--afakt-docs-text-h5); cursor: pointer; }
   fieldset { margin-block: var(--afakt-docs-content-gap-y); padding: 0; border: 0; }
   legend { padding: 0; font: var(--afakt-docs-text-h5); }
-  li a { color: var(--afakt-docs-text-accent); font-weight: var(--afakt-font-weight-medium); }
+  li a { color: var(--afakt-docs-text-accent); font-weight: var(--afakt-docs-weight-strong); }
   /* A long path in code breaks, so that a narrow screen doesn't scroll sideways. */
   li :global(code) { overflow-wrap: anywhere; }
+  li .short { max-inline-size: var(--afakt-docs-content-prose); }
+  /* Prose draws the links of a short text, so this style's own selectors don't reach them. */
+  li .short :global(a) { color: var(--afakt-docs-text-accent); }
   li .muted { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--afakt-docs-content-title-gap); }
   .line { display: flex; justify-content: space-between; align-items: start; gap: var(--afakt-docs-content-title-gap); }
   .line .page-status-badge { flex: none; }

@@ -40,6 +40,7 @@ Branches have records too, with an ID of their own. The record has the name and 
 | [Merges](#merges) | The attempts to merge it | Any. At most one succeeds |
 | Blockers | Pulls that have to merge first, also in other repositories. [Nothing can wait for itself](work-items.md#blockers) | Any |
 | [Work items](#work-items-of-a-pull) | What it's for | Any |
+| [Builds](workflows/build/index.md#the-record-of-a-build) | The one that opened it, with who asked for it, and one for each `fix`. A pull from outside afakt has only those for a `fix` | Any |
 
 ## States
 
@@ -85,7 +86,7 @@ The forge does the merging. afakt asks for it, and then reads what happened. The
 
 ## Work items of a pull
 
-A pull can have any number of [work items](work-items.md). It can also have none, as when a bot updates a dependency. afakt keeps the link. The description of the pull lists the items too, for people who read it on the forge.
+A pull can have any number of [work items](work-items.md). It can also have none, as when a bot updates a dependency. Another example is a [build without a work item](workflows/build/index.md#a-build-without-a-work-item), whose record says who asked, and for what. afakt keeps the link. The description of the pull lists the items too, for people who read it on the forge.
 
 **Text on the forge doesn't make a link by itself** (proposed). afakt links the pulls that it opens. In a person's pull, an `Issue:` trailer can do it, but only if its author has access and the issue is an item of the same project.
 
@@ -93,6 +94,5 @@ Whether the pull finishes the item isn't on the link. The item's criteria show t
 
 ## Open questions
 
-1. **Does a pull from an agent always need a work item?** The proposal is yes. Each change by an agent then leads back to an intent. People and bots can open a pull without one.
-2. **What do screens call a pull?** The proposal is “Pull” everywhere in afakt, and “pull request” only on the link to GitHub.
-3. **What about a repository that's only a folder on a computer?** It has no forge. Either afakt keeps the pulls itself there, or such a repository has none. The proposal is that it can later be an integration of its own kind.
+1. **What do screens call a pull?** The proposal is “Pull” everywhere in afakt, and “pull request” only on the link to GitHub.
+2. **What about a repository that's only a folder on a computer?** It has no forge. Either afakt keeps the pulls itself there, or such a repository has none. The proposal is that it can later be an integration of its own kind.

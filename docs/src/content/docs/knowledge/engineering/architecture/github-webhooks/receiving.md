@@ -26,7 +26,7 @@ x-afakt-relations:
 
 # Receiving webhooks
 
-This page is for people and agents who build or operate the receiver. It describes a proposal, except for the signature check, which exists.
+This page is for people and agents who build or operate the receiver. Much of it's a proposal. Today the receiver has the signature check, the size limit, and the event for a pull request. The [overview](index.md#today) says what else is missing.
 
 ## Order of the checks
 
@@ -50,7 +50,7 @@ GitHub [waits ten seconds](../../../../../../constraints/github-webhook-ten-seco
 | The signature is right, but a value has the wrong form | 422 |
 | The receiver already has ten bodies in memory | 503 |
 | The rate is above the limit | 503 |
-| NATS doesn't confirm within four seconds | 503 |
+| NATS doesn't confirm within four seconds of the request's header | 503 |
 
 **A success means that NATS has the event.** If the receiver answered first and the server then ended, nobody would know that something is missing. GitHub's list of deliveries would show a success.
 
@@ -73,7 +73,7 @@ Nobody has measured these values yet, except for the memory in the trial.
 
 afakt reads a record at GitHub after a webhook, and GitHub [limits the calls](../../../../../../constraints/github-call-limit.yaml) of an installation, often to 5,000 an hour. The receiver accepts far more webhooks than that. In a public repository, anybody can cause them with comments, and they have a valid signature.
 
-So the integration service has rules for its reads (proposed):
+For that reason, the integration service has rules for its reads (proposed):
 
 - **It first drops events from repositories and installations that the operator hasn't added.** That doesn't take a call.
 - **It reads a record once** for all events about it that are waiting. If another one arrives during the read, it reads the record again afterward, so that it doesn't miss the last change.
@@ -108,16 +108,18 @@ The proposal is to do only the first.
 | Strangers write thousands of comments in a public repository | The [share for webhooks](#calls-to-github), the limit, and the separate stream. Reviews and merges go on |
 | The proxy passes on more than it should | The receiver's port has no other route |
 | The proxy or tunnel service reads along | The operator chooses one that they trust with their code, and turns off its log of bodies |
-| The secret or the content ends up in a log | The receiver logs only the event's name, the delivery ID, and the result |
+| The secret or the content ends up in a log | The receiver never logs the content or the event's name, which the signature doesn't cover. It logs the delivery ID after it has checked its form, the name of a field in the wrong form, and why a publish failed |
 
 ## Faults
 
 | Fault | Effect | What shows it | Response |
 | --- | --- | --- | --- |
 | NATS doesn't answer | Webhooks get an error | `/readyz` | Compare once it's back |
-| The secret is wrong on one side | The receiver refuses every webhook | A row of refused signatures, and the alarm below | The operator sets the secret again |
+| The secret is wrong or missing on one side | The receiver refuses every webhook | A row of refused signatures, and the alarm below | The operator sets the secret again |
 | The public address doesn't work | Webhooks stop, and afakt itself doesn't see an error | The alarm below | The operator repairs the address |
 | GitHub changes its format | Some webhooks get an error | More answers with 422 | Change the translation |
+| The App sends a form, not JSON | Every webhook that afakt uses gets an error | Answers with 422 | The operator sets the media type to JSON |
+| A body is too large, or doesn't arrive in full | afakt doesn't get that webhook | Answers with 413 or 401 in GitHub's list of deliveries | The comparison finds the change |
 
 **In [safe mode](../fdir/responses.md), the receiver goes on.** afakt's records are then up to date, but no work starts because of a webhook.
 
