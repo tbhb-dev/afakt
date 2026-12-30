@@ -527,10 +527,10 @@ func noProvider() llmupstream.Options {
 
 // startSignIns runs a whole server whose database is in state. It returns
 // what sends a request, and what stops the server. It leaves the
-// server's TCP address in state.
+// server's TCP address in state. Each edit changes the server's settings.
 func startSignIns(
 	t *testing.T, logs *bytes.Buffer, state string, values secrets.ValueStore, claude fakeClaude,
-	upstream llmupstream.Options,
+	upstream llmupstream.Options, edits ...func(*config.Config),
 ) (func(target, body string) (int, string), func() error) {
 	t.Helper()
 
@@ -539,6 +539,10 @@ func startSignIns(
 
 	if upstream.Dial != nil {
 		cfg.Folders.Link = filepath.Join(state, "link.sock")
+	}
+
+	for _, edit := range edits {
+		edit(&cfg)
 	}
 
 	addresses, done := make(chan string, 2), make(chan error, 1)
@@ -696,7 +700,7 @@ func TestStopWaitsForSave(t *testing.T) {
 	slow := newSlowStore(values)
 	send, stop := startSignIns(t, &logs, state, slow, func(string) {}, noProvider())
 
-	address, err := os.ReadFile(filepath.Join(state, tcpAddress)) // #nosec G304 -- As above.
+	address, err := os.ReadFile(filepath.Clean(filepath.Join(state, tcpAddress)))
 	requireOK(t, err)
 
 	folder, server := t.TempDir(), serverprocess.New(netip.MustParseAddrPort(string(address)))

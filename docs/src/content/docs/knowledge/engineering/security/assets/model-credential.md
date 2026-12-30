@@ -34,15 +34,15 @@ The user's credential for a model provider, which an LLM profile names. For Clau
 
 ## Location
 
-The user's keychain, and the server's memory from the first use on. How a credential gets into the keychain isn't part of this model yet.
+The user's keychain or, on a server with a [key file](../../architecture/secrets/stores.md#linux-server), its database, encrypted with a key that isn't there. Whoever gets both has every credential. From the first use on, it's also in the server's memory. How a credential gets into the store isn't part of this model yet.
 
 During renewal, the server gives `agy` or `codex` a copy of its whole sign-in, with the refresh token, in a private temporary home. `agy` uses the refresh token to contact Google, and `codex` sends its own to OpenAI.
 
 ## When it's destroyed
 
-The copy in memory goes away when the server stops. afakt has no command that deletes the one in the keychain. An `agy` or Codex access token has an end date, and the server refuses to use it after that. Only the provider can [make a credential worthless](../../../../manual/guides/workloads/stop-model-use.md#2-make-the-token-worthless).
+The copy in memory goes away when the server stops. afakt has no command that deletes the stored one. An `agy` or Codex access token has an end date, and the server refuses to use it after that. Only the provider can [make a credential worthless](../../../../manual/guides/workloads/stop-model-use.md#2-make-the-token-worthless).
 
-After the server makes the replacement current, it deletes the old keychain item. It removes the temporary home when the renewal ends, also after a failure. Each tool has a time limit: 45 seconds for `agy`, and five minutes for `codex`. The home stays longer in one case. While the server retries a save that failed, it keeps the home, and if the server ends first, its next start removes it.
+After the server makes the replacement current, it deletes the old item in the store. It removes the temporary home when the renewal ends, also after a failure. Each tool has a time limit: 45 seconds for `agy`, and five minutes for `codex`. The home stays longer in one case. While the server retries a save that failed, it keeps the home, and if the server ends first, its next start removes it.
 
 ## Controls
 
