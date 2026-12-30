@@ -1,0 +1,50 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@afakt_rules_go//:defs.bzl", "gobco_test")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "domain",
+    srcs = [
+        "address.go",
+        "connection.go",
+        "doc.go",
+        "fields.go",
+        "installation.go",
+        "repository.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/internal/modules/forge/internal/domain",
+    visibility = ["//internal/modules/forge:__subpackages__"],
+    deps = [
+        "//internal/modules/forge",
+        "//internal/platform/typeid",
+    ],
+)
+
+go_test(
+    name = "domain_test",
+    srcs = [
+        "address_test.go",
+        "connection_test.go",
+        "installation_test.go",
+        "repository_test.go",
+    ],
+    data = glob(["testdata/**"]),
+    deps = [
+        ":domain",
+        "//internal/modules/forge",
+        "//vendor/pgregory.net/rapid",
+    ],
+)
+
+gobco_test(
+    name = "gobco_test",
+    # Go reads vendored packages only beside this list.
+    data = ["//vendor:modules.txt"] + glob(["testdata/**"]),
+    go_mod = "//:go.mod",
+    tests = [":domain_test"],
+)
