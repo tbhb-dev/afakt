@@ -46,12 +46,12 @@ The [Server experience](../../product/experiences/server.md) is the record of th
 
 ## Parts that the design system lacks
 
-The mockup draws four plain stand-ins with its own style sheet. The design system gets them before the build:
+The mockup draws two plain stand-ins with its own style sheet. The design system gets them before the build:
 
 - **A box for a fault.** The box for something that needs a person, `ActionNeeded`, always shows the cyan mark of a decision. A fault needs another mark and a stronger outline.
 - **A group of old results.** A dashed outline shows that its values are no longer current.
-- **`ContentSkeleton`.** It holds the place of content before the first answer, with a slow shimmer.
-- **`Spinner`.** It turns while a refresh takes long. The [loading pattern](../../design/patterns/loading.mdx) has the rules for both.
+
+For loading, the mockup uses the design system's `ContentSkeleton` and `Spinner`, as the [loading pattern](../../design/patterns/loading.mdx) asks.
 
 ## Not in the first version
 

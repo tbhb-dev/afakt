@@ -5,8 +5,10 @@
 import { AppShell, AppShellContent, AppShellHeader, AppShellLeftPanel, AppShellPanelButton } from '@afakt/ui/AppShell'
 import { Button } from '@afakt/ui/Button'
 import { CodeBlock } from '@afakt/ui/CodeBlock'
+import { ContentSkeleton } from '@afakt/ui/ContentSkeleton'
 import { Link } from '@afakt/ui/Link'
 import { PageHeader } from '@afakt/ui/PageHeader'
+import { Spinner } from '@afakt/ui/Spinner'
 import { StateChip } from '@afakt/ui/StateChip'
 import { StructuredList } from '@afakt/ui/StructuredList'
 import { Time } from '@afakt/ui/Time'
@@ -24,16 +26,6 @@ const CHECKS = [
   { id: 'model_socket', words: 'Socket for workloads and workers', means: 'New connections for model requests and repository downloads fail.' },
 ]
 
-// Stand-ins for two parts that the design system lacks. A spinner turns while a refresh takes long.
-function Spinner() {
-  return (
-    <>
-      <span className="spinner" aria-hidden="true" />
-      <span className="still">Refreshing</span>
-    </>
-  )
-}
-
 type PageProps = {
   line: ReactNode
   asOf?: string
@@ -47,7 +39,7 @@ function Page({ line, asOf, version = '0.4.0', versionFrom, refreshing = false, 
   // Beside the button, so the button keeps its width, its place and the focus.
   const action = (
     <span className="refresh">
-      {refreshing && <Spinner />}
+      {refreshing && <Spinner label="Refreshing" />}
       <Button>Refresh</Button>
     </span>
   )
@@ -116,15 +108,11 @@ function Checks({ failed = [], stale = false, busy = false }: { failed?: string[
 }
 
 // Before the first answer, shapes hold the place of the checks. They claim no number and no result.
-function ContentSkeleton() {
+function FirstLoad() {
   return (
     <section className="group" aria-labelledby="checks" aria-busy="true">
       <h2 id="checks">Checks</h2>
-      <div className="skeleton" aria-hidden="true">
-        <span />
-        <span />
-        <span />
-      </div>
+      <ContentSkeleton />
     </section>
   )
 }
@@ -143,7 +131,7 @@ export default function Server() {
   const state = new URLSearchParams(window.location.search).get('state')
   if (state === 'loading') return (
     <Page line="Asking the server" version={null}>
-      <ContentSkeleton />
+      <FirstLoad />
     </Page>
   )
   if (state === 'refreshing') return (
