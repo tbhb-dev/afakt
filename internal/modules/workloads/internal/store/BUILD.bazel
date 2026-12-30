@@ -56,13 +56,19 @@ go_library(
 
 go_test(
     name = "store_test",
-    srcs = ["store_test.go"],
+    srcs = [
+        "ordinary_use_test.go",
+        "store_test.go",
+    ],
     visibility = [
         "//:__pkg__",
         "//ci/run:__pkg__",
     ],
     deps = [
         ":store",
+        "//internal/modules/workloads",
+        "//internal/modules/workloads/internal/app",
+        "//internal/modules/workloads/internal/domain",
         "//internal/modules/workloads/internal/store/storetest",
         "//internal/platform/database/postgres",
         "//internal/platform/database/sqlite",
