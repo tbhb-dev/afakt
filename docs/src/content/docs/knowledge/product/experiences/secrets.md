@@ -31,6 +31,18 @@ generated:
 1. The web UI's sign-in, with `afakt web open`.
 2. One route for a signed-in browser that answers with the secrets and the profiles that use each one, because [a screen that needs both gets a route for it](../../engineering/architecture/web-ui/bff.md). Today, requests about secrets come in [only on the server's Unix socket](../../engineering/architecture/secrets/access.md#api). The new route needs [its own security review](../../engineering/architecture/web-ui/bff.md#routes), which covers each field that the browser gets.
 
+## What to notice
+
+| What the person notices | What it means | What comes next | What they do |
+| --- | --- | --- | --- |
+| No secret has a box | Nothing that something uses needs a new value within seven days | The row with the fewest days comes to need one | Leave them alone |
+| A box counts the days | Its profiles work until the secret ends | Those profiles stop, and their agents | Make a new value before the date |
+| A box says that the secret stopped working | Its profiles can't work now | Their agents stop | Take the way out in the box |
+| A line says to sign in | Nothing about the secrets | Unknown | Run `afakt web open` |
+| The answer is old | Nothing about now | Unknown | Refresh |
+
+The list has no sign for the case that [somebody else may know a value](../../../../../alarms/credential-exposed.yaml).
+
 ## Objects
 
 | Object | On this screen |
@@ -104,6 +116,10 @@ Each box has the name, the state or the time left, and one sentence on what stop
 **The screen never shows a command that doesn't exist.** Until `afakt secret rotate` does, the box links to [the steps that work today](../../engineering/faults/provider-refuses-secret.md#what-to-do). A secret that the server's store has lost has [its own steps](../../engineering/faults/secrets-database-mismatch.md#what-to-do).
 
 A provider can also refuse a secret that's `ready`. [LLM profiles](llm-profiles.md) shows that, because the reason belongs to the profile.
+
+## How old the answer may be
+
+A request goes out when the screen opens, on Refresh, and when the window gets the focus again. There's no timer. Most secrets end days ahead, and the screen counts those days with the browser's clock.
 
 ## States of the screen
 
