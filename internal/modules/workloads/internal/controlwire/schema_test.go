@@ -105,19 +105,19 @@ func TestUnknownDefinition(t *testing.T) {
 // golden has a decoder for each definition with golden messages.
 func golden() map[string]func(*controlwire.Checker, []byte) error {
 	return map[string]func(*controlwire.Checker, []byte) error{
-		"HelloParams": decoder[guestv1.HelloParams]("HelloParams"),
-		"HealthParams": decoder[guestv1.HealthParams]("HealthParams"),
-		"HealthResult": decoder[guestv1.HealthResult]("HealthResult"),
-		"SignalParams": decoder[guestv1.SignalParams]("SignalParams"),
-		"SignalResult": decoder[guestv1.SignalResult]("SignalResult"),
-		"ExecParams": decoder[guestv1.ExecParams]("ExecParams"),
-		"ExecResult": decoder[guestv1.ExecResult]("ExecResult"),
-		"AttachParams": decoder[guestv1.AttachParams]("AttachParams"),
-		"AttachResult": decoder[guestv1.AttachResult]("AttachResult"),
-		"ExecStatus": decoder[guestv1.ExecStatus]("ExecStatus"),
-		"Request": decoder[guestv1.Request]("Request"),
+		"HelloParams":    decoder[guestv1.HelloParams]("HelloParams"),
+		"HealthParams":   decoder[guestv1.HealthParams]("HealthParams"),
+		"HealthResult":   decoder[guestv1.HealthResult]("HealthResult"),
+		"SignalParams":   decoder[guestv1.SignalParams]("SignalParams"),
+		"SignalResult":   decoder[guestv1.SignalResult]("SignalResult"),
+		"ExecParams":     decoder[guestv1.ExecParams]("ExecParams"),
+		"ExecResult":     decoder[guestv1.ExecResult]("ExecResult"),
+		"AttachParams":   decoder[guestv1.AttachParams]("AttachParams"),
+		"AttachResult":   decoder[guestv1.AttachResult]("AttachResult"),
+		"ExecStatus":     decoder[guestv1.ExecStatus]("ExecStatus"),
+		"Request":        decoder[guestv1.Request]("Request"),
 		"ResultResponse": decoder[guestv1.ResultResponse]("ResultResponse"),
-		"ErrorResponse": decoder[guestv1.ErrorResponse]("ErrorResponse"),
+		"ErrorResponse":  decoder[guestv1.ErrorResponse]("ErrorResponse"),
 	}
 }
 

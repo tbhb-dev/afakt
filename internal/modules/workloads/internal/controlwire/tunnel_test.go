@@ -66,8 +66,16 @@ func TestFrame(t *testing.T) {
 func TestChannelRefused(t *testing.T) {
 	t.Parallel()
 
-	inputs := []controlwire.Channel{controlwire.Input, controlwire.WindowSize, controlwire.EndOfInput}
-	outputs := []controlwire.Channel{controlwire.Output, controlwire.ErrorOutput, controlwire.Status}
+	inputs := []controlwire.Channel{
+		controlwire.Input,
+		controlwire.WindowSize,
+		controlwire.EndOfInput,
+	}
+	outputs := []controlwire.Channel{
+		controlwire.Output,
+		controlwire.ErrorOutput,
+		controlwire.Status,
+	}
 
 	for number := range 256 {
 		channel := controlwire.Channel(number)
@@ -77,8 +85,8 @@ func TestChannelRefused(t *testing.T) {
 			allowed []controlwire.Channel
 			read    func(io.Reader) error
 		}{
-			"input":    {inputs, discard(controlwire.ReadInput)},
-			"output":   {outputs, discard(controlwire.ReadOutput)},
+			"input":  {inputs, discard(controlwire.ReadInput)},
+			"output": {outputs, discard(controlwire.ReadOutput)},
 		} {
 			err := test.read(bytes.NewReader(framed))
 			if refused := errors.Is(

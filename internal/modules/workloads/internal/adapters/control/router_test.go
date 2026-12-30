@@ -5,7 +5,6 @@ package control_test
 
 import (
 	"bytes"
-	"cmp"
 	"context"
 	"encoding/json/v2"
 	"errors"
@@ -27,6 +26,9 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/controlwire"
 )
 
+// errNoAnswer is what a backend can wrap around the reason of a call.
+var errNoAnswer = errors.New("no answer from the guest")
+
 const (
 	reqPrefix = `{"jsonrpc":"2.0","id":"c_01JFQ3K6Y8T2M4N6P8R0S2V4W6","method":"`
 	tunJ      = `"tunnel":{"id":"t_01JFQ3K7A1B2C3D4E5F6G7H8J9","input_id":"t_01JFQ3K7A1B2C3D4E5F6G7H8JA"}`
@@ -44,14 +46,14 @@ type fakeTunnel struct {
 	once    sync.Once
 	endIn   atomic.Bool
 	refused error // of WriteFrame
-	ended   error // of ReadFrame once out is closed, or io.EOF
+	ended   error // of ReadFrame once out is closed
 }
 
 func (f *fakeTunnel) ReadFrame() (controlwire.Frame, error) {
 	select {
 	case frame, ok := <-f.out:
 		if !ok {
-			return controlwire.Frame{}, cmp.Or(f.ended, io.EOF)
+			return controlwire.Frame{}, f.ended
 		}
 
 		return frame, nil
@@ -192,9 +194,6 @@ func TestRouterAuthAndCalls(t *testing.T) {
 func TestRouterErrors(t *testing.T) {
 	t.Parallel()
 
-	// errNoAnswer is what a backend can wrap around the reason of a call.
-	errNoAnswer := errors.New("no answer from the guest")
-
 	failed := func(code guestv1.ErrorCode, reason, message string) error {
 		return fmt.Errorf("exec: %w", &control.GuestError{
 			Code: code, Message: message, Data: guestv1.ErrorData{Reason: reason},
@@ -302,7 +301,7 @@ func newTun() *fakeTunnel {
 	//nolint:exhaustruct_v5 // zero values
 	return &fakeTunnel{
 		in: make(chan controlwire.Frame, 4), out: make(chan controlwire.Frame, 4),
-		closed: make(chan struct{}),
+		closed: make(chan struct{}), ended: io.EOF,
 	}
 }
 
@@ -361,7 +360,10 @@ func TestRouterRefusedInput(t *testing.T) {
 	conn, _, done := serve(t.Context(), &fakeBackend{tunnel: tun}, execReq+`,`+tunJ+`}}`)
 
 	for range 2 {
-		_ = controlwire.WriteFrame(conn, controlwire.Frame{Channel: controlwire.Input, Payload: []byte("hi")})
+		_ = controlwire.WriteFrame(
+			conn,
+			controlwire.Frame{Channel: controlwire.Input, Payload: []byte("hi")},
+		)
 	}
 
 	tun.out <- controlwire.Frame{Channel: controlwire.Output, Payload: []byte("out")}
@@ -486,7 +488,10 @@ func stallClient(t *testing.T) {
 
 	_ = controlwire.WriteMessage(conn, []byte(reqPrefix+execReq+`,`+tunJ+`}}`))
 	_, _ = controlwire.ReadMessage(conn)
-	_ = controlwire.WriteFrame(conn, controlwire.Frame{Channel: controlwire.Input, Payload: []byte("hi")})
+	_ = controlwire.WriteFrame(
+		conn,
+		controlwire.Frame{Channel: controlwire.Input, Payload: []byte("hi")},
+	)
 	_, _ = os.Stdout.WriteString("ready")
 	_, _ = io.Copy(io.Discard, os.Stdin) // Wait for the end of the test at most.
 }

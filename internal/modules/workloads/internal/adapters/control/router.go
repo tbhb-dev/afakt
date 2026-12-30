@@ -165,7 +165,14 @@ func (r *Router) dispatch(ctx context.Context, req guestv1.Request) (Tunnel, any
 	case "attach":
 		return call(ctx, r, "AttachParams", req.Params, controlwire.CheckAttach, r.Backend.Attach)
 	case "signal":
-		return call(ctx, r, "SignalParams", req.Params, controlwire.CheckSignal, unary(r.Backend.Signal))
+		return call(
+			ctx,
+			r,
+			"SignalParams",
+			req.Params,
+			controlwire.CheckSignal,
+			unary(r.Backend.Signal),
+		)
 	case "health":
 		return call(ctx, r, "HealthParams", req.Params, nil, unary(r.Backend.Health))
 	default:
