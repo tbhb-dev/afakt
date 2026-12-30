@@ -33,7 +33,7 @@ These pages have the rest:
 
 ## States
 
-![The comparison starts in waiting. After ten minutes, or when something is new, listing asks the forge about one repository. Noting then writes down what differs. If there's another repository, noting leads back to listing, and otherwise to waiting. Without an answer or without calls left, listing goes back to waiting. If the forge refuses the credentials, listing leads to locked-out, and so does waiting when another workflow got that refusal. New credentials lead from locked-out to listing.](./states.d2)
+![The comparison starts in waiting. After ten minutes, or when something is new, listing asks the forge about one repository. Noting then writes down what differs. If there's another repository, noting leads back to listing, and otherwise to waiting. Without an answer or without calls left, listing goes back to waiting. If the forge refuses the credentials, listing leads to locked-out, and so does waiting when another workflow got that refusal. Once the port has removed the mark of the refusal, locked-out leads to listing.](./states.d2)
 
 | State | What happens |
 | --- | --- |
@@ -54,10 +54,10 @@ The end isn't in the diagram, because the removal of the integration can follow 
 | `listing` | The lists are complete | `noting` | Compares them with afakt's records |
 | `listing` | Only this repository fails, or the forge no longer has it | `noting` | Notes the failure, and leaves the old cursor |
 | `listing` | The forge doesn't answer, or allows no more calls | `waiting` | Goes on at the time that the forge gave, or else asks every minute whether it may |
-| `listing` | The forge refuses the credentials | `locked-out` | Writes the time to the integration |
+| `listing` | The forge refuses the credentials | `locked-out` | Nothing more, because the port [has marked](../../integration-service/calls.md#errors) the connection or the installation |
 | `noting` | There's another repository | `listing` | Goes on with that one |
 | `noting` | That was the last one | `waiting` | Looks at [afakt's side](requests.md#afakts-side), and writes when this comparison began and ended |
-| `locked-out` | The operator has set new credentials | `listing` | Begins with the first repository |
+| `locked-out` | The port has removed the mark, with or without new credentials, and the integration service has woken the workflow | `listing` | Begins with the first repository |
 | Any | Somebody removed the integration | The end | Leaves the old cursor |
 
 **The ten minutes count from one beginning to the next.** afakt has to [bring in a missed change within 15 minutes](../../../../../../../../requirements/server/integration-service/missed-events.yaml). That leaves 5 minutes for the comparison and the reads after it. Only deleted comments [may take a day](requests.md#deleted-comments).

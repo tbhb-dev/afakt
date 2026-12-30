@@ -28,7 +28,7 @@ This page says what the [comparison workflow](index.md) gets from the forge, and
 | Comments | Those that changed since the cursor | New ones and edits |
 | Branches | The newest commit of each | Pushes, new branches, and deleted ones |
 | Checks without a pull | Those on the newest commit of each target branch, and on each commit where one is `expected` or `running` | Results |
-| [Rules of the target branches](#rules-of-the-target-branches) | Once a day | A missing rule |
+| [Rules of the target branches](#rules-of-the-target-branches) | Once a day, and each time for every target branch with an open pull | A missing rule, and the checks that a branch requires |
 | [All comments](#deleted-comments) | All in the repository, once a day | Deleted ones |
 
 **The lists are cheap.** GitHub returns up to 100 records in one call. A repository with fewer than 100 open pulls and 100 open issues needs about 7 calls (a guess), so 42 in an hour. For 20 repositories, that's 840 of the [5,000 calls](../../../../../../../../constraints/github-call-limit.yaml) in an hour. Only what differs needs a read of its own.
@@ -64,6 +64,6 @@ The cursor is the time up to which afakt knows a repository's changes. Each repo
 
 ## Rules of the target branches
 
-The [pull workflow](../../../work-management/workflows/pull/faults.md#faults) relies on branch rules that require afakt's check. When a repository joins the project, and then once a day, the comparison reads them. For each target branch, it writes to the repository's record whether the rules require the check. A rule also has to accept the check only from afakt's own app.
+The [pull workflow](../../../work-management/workflows/pull/faults.md#faults) relies on branch rules that require afakt's check. When a repository joins the project, and then once a day, the comparison reads them. Each comparison also reads them again if a target branch has an open pull. It writes to the repository's record, for each target branch, whether the rules require the check. To count, a rule also has to accept the check only from afakt's own app. Beside that, the record of the branch keeps [the checks that the rules require](../../integration-service/calls.md#facts-about-github) (proposed).
 
 Is a rule missing? Then the operator gets a [question](../../../work-management/questions.md) with the setting to correct. The work service also wakes the open pulls of that repository, and their workflows leave automatic merging off until the record says otherwise.

@@ -34,7 +34,7 @@ Changes to a record that's already there don't need this. They set the whole tex
 
 Questions come first, because a person has to see them. Repeats of checks follow, because merges wait for them. Then come the states of issues, such as one that opens again, then texts, and then comments. The comments on one record keep their order, and wait until the record itself is there. If Write sets one of them aside, the later ones on that record wait with it. A `refused` one doesn't hold them up.
 
-**One call at a time, and at most one in a second.** GitHub [asks for that](https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api) when a program makes a lot of changes. It also stays below [80 new issues and comments in a minute](../../../../../../../../constraints/github-content-limit.yaml). GitHub allows about 500 in an hour as well. If it refuses more, Write waits as long as the answer says. Without a time there, it waits a minute, and twice as long after each further refusal, up to an hour.
+**One call at a time, and at most one in a second.** GitHub [asks for that](https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api) when a program makes a lot of changes. The [limiter](../../integration-service/calls.md#the-limiter) keeps to it, and stays below [80 new issues and comments in a minute](../../../../../../../../constraints/github-content-limit.yaml). GitHub allows about 500 in an hour as well. If it refuses more, the port doesn't call again before the time in the answer. Without a time there, it waits a minute, and twice as long after each further refusal, up to an hour. Write keeps that time.
 
 ## Before a text goes out
 
