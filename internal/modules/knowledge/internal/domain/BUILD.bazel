@@ -34,10 +34,7 @@ go_test(
 
 gobco_test(
     name = "domain_gobco_test",
-    data = [
-        "testdata/context.json",
-        "//vendor:modules.txt",
-    ],
+    data = ["//vendor:modules.txt"],
     go_mod = "//:go.mod",
     tests = [":domain_test"],
 )
