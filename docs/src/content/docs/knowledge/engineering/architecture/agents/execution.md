@@ -386,7 +386,7 @@ Rulings settle these points, and the rest waits for its own design:
 
 The planned steps of a session:
 
-1. `afakt agent start` creates a conversation, whose first launch opens a session over the Agent Client Protocol (ACP). Bytes of the ACP adapter's standard input and output go to the session owner through the guest agent, the guest-supervisor connection, `afakt-workload`, and the supervisor-server connection.
+1. `afakt agent start` creates a conversation, whose first launch opens a session over the Agent Client Protocol (ACP). Bytes of the ACP adapter's standard input and output go to the session owner through the guest agent, the guest-proxy connection, `afakt-workload-proxy`, and the [proxy-server connection](../../../terms/proxy-server-connection.md) (over the supervisor-server connection).
 2. The session owner is the one ACP client, and it appends each accepted update to the session's capped JetStream stream, fenced by its owner epoch and the stream's expected last sequence.
 3. A client attaches over one WebSocket and replays from its cursor, then follows live. One client at a time has the writer lease, and every writer action includes the writer epoch.
 4. `afakt agent send` stores a [message](#more-work-for-an-agent), and the session owner passes the stored ones on in order.

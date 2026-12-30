@@ -119,7 +119,7 @@ A named worker has one slot, guarded by the gate in `internal/app/workload`. Its
 | --- | --- |
 | Guest endpoint | Ends the guest's Transport Layer Security (TLS) 1.3 session, and accepts only the client certificate of that workload's guest. Serves HTTP/2 for egress, control, and tunnels. Guards the host against a hostile guest with stream budgets, frame limits, and deadlines. |
 | Reconcile loop | (Proposed) Compares the workload specification with its containers and decides start order, restarts, probes, and completion. |
-| Proxy endpoints | The [model endpoint](../../terms/model-endpoint.md) receives connections to `llm.afakt.internal`. Separate endpoints (proposed) receive tool calls to `mcp.afakt.internal` and API calls to `api.afakt.internal`. They end the harness’s TLS. The model endpoint preserves the placeholder for the gateway to check, and the others remove guest credentials. The proxy passes requests to the server over the supervisor-server connection. |
+| Proxy endpoints | The [model endpoint](../../terms/model-endpoint.md) receives connections to `llm.afakt.internal`. Separate endpoints (proposed) receive tool calls to `mcp.afakt.internal` and API calls to `api.afakt.internal`. They end the harness’s TLS. The model endpoint preserves the placeholder for the gateway to check, and the others remove guest credentials. The proxy passes requests to the server over the [proxy-server connection](../../terms/proxy-server-connection.md). |
 
 ## Workload guest components (level 2)
 

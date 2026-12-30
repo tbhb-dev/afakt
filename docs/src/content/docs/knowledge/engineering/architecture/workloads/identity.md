@@ -119,7 +119,7 @@ The handshake has 4 seconds, and the guest's first message, `hello`, has 2 secon
 
 ## From the workload to the server
 
-A model request, or another request to one of afakt's own services, goes to the proxy. The proxy sends it over the supervisor-server connection, which already identifies the workload and its boot. Launches get [more rules](../agents/identity.md#attribution-of-a-request). These apply to every request:
+A model request, or another request to one of afakt's own services, goes to the proxy. The proxy sends it over the [proxy-server connection](../../../terms/proxy-server-connection.md), carried by the supervisor-server connection, which already identifies the workload and its boot. Launches get [more rules](../agents/identity.md#attribution-of-a-request). These apply to every request:
 
 1. **Credentials from the guest don't count.** For internal names, the proxy removes `Authorization`, cookies, and API keys from the request. A token that a person pasted into a workload can't act there.
 2. **The server checks every request by itself,** also on a connection that's already open. The identity says who asks, and not what they may do.

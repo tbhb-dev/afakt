@@ -252,7 +252,7 @@ Names under `afakt.internal` belong to afakt. For these too, the guest gets a vi
 
 | Name | Goes to |
 | --- | --- |
-| `llm.afakt.internal` | The LLM gateway in the server, over the supervisor-server connection. See [Network credentials](network-credentials.md) |
+| `llm.afakt.internal` | The LLM gateway in the server, over the [proxy-server connection](../../../terms/proxy-server-connection.md). See [Network credentials](network-credentials.md) |
 | `dns.afakt.internal` | The guest agent. It never leaves the guest |
 | `api.afakt.internal` | Refused until the server's API has authentication. After that, the `af` command uses it in a launch, and the API decides by the [identity of the launch](identity.md) |
 | `mcp.afakt.internal` | Refused until the server has a gateway for the Model Context Protocol (MCP) |

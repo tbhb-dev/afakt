@@ -38,7 +38,7 @@ The first five qualities are the quality goals in [section 1](01-introduction-an
 
 | Stimulus | Response | Measure |
 | --- | --- | --- |
-| A guest tries another way onto the network. | Its one path out is the guest-supervisor connection. The supervisor refuses private, loopback, link-local, metadata, and rebound addresses for TCP and User Datagram Protocol (UDP). | A device inventory counts zero Network Interface Cards (NIC). Tests run a hostile guest with capture removed. |
+| A guest tries another way onto the network. | Its one path out is the guest-proxy connection. The supervisor refuses private, loopback, link-local, metadata, and rebound addresses for TCP and User Datagram Protocol (UDP). | A device inventory counts zero Network Interface Cards (NIC). Tests run a hostile guest with capture removed. |
 | An answer comes back from a provider. | The harness gets the same bytes, compressed or not, and each piece before the provider sends the next one. An answer that breaks off never looks complete. | Tested with random bytes, headers, and splits into reads, and with `gzip`, `br`, and `zstd` from the harness to the provider. |
 | A scan after a run looks for credentials. | Raw and encoded keys are absent from logs, records, harness homes, process arguments, and environments. | A spike's scan of 149,051 files found none. |
 | A hostile guest floods the guest-supervisor connection. | The guard trips while the supervisor keeps running, and honest bulk traffic doesn't trip it. | A corrected guard, run once offline, tripped within 51 to 197 ms and passed all but three cases. The hostile-guest test still has to pass in VMs. |

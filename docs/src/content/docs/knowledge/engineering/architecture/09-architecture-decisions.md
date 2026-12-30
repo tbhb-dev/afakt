@@ -31,7 +31,7 @@ afakt records each decision as its own file, as the [guide on decision records](
 
 ## Network and credentials
 
-- A guest has no network device. Everything it sends leaves over the guest-supervisor connection.
+- A guest has no network device. Everything it sends leaves over the guest-proxy connection.
 - Each workload's supervisor applies its own mediator behind a fixed egress floor that no policy can lift, and makes every connection itself.
 - No credential enters a guest. The LLM gateway and the Model Context Protocol (MCP) gateway hold model and tool credentials and bind each request to its running launch, and the forge token stays in the forge broker.
 - Interactive sessions use each harness's Agent Client Protocol (ACP) adapter. The server's session owner is the one process that runs the ACP client.

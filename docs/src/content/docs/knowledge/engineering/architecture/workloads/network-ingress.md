@@ -155,14 +155,14 @@ The path isn't always enough. A lot of development servers run as `node`, so afa
 | Step | What happens | Who |
 | --- | --- | --- |
 | 1 | Check that this person may open the published port | Server |
-| 2 | Send `openPort` over the supervisor-server connection, with an ID for the tunnel, the published port, and the generation | Server |
+| 2 | Send `openPort` on the control stream that the proxy opened over the supervisor-server connection, with an ID for the tunnel, the published port, and the generation | Server |
 | 3 | Ask the supervisor for its [check](#check-on-the-host) (proposed) | Proxy |
 | 4 | Send `openPort` to the guest | Proxy |
 | 5 | Connect to the program within 1 second, and answer | Guest agent |
 | 6 | Open the tunnel, `POST /v1/ports/TUNNEL`, on the guest-proxy connection, within 1 second | Guest agent |
-| 7 | Open the same on the supervisor-server connection, and copy the messages between the two without a change | Proxy |
+| 7 | Open the same on the [proxy-server connection](../../../terms/proxy-server-connection.md), and copy the messages between the two without a change | Proxy |
 
-**The guest opens the tunnel, although the host requests the connection.** In HTTP/2, only the client can open a stream, and the guest is the client on the guest-proxy connection. The proxy is the client on the supervisor-server connection, which the supervisor opens and encrypts. [VM control API](vm-control-api.md#from-the-guest-to-the-server) has the details. Both work the same way: the other side asks on the control stream, and the client opens the tunnel.
+**The guest opens the tunnel, although the host requests the connection.** In HTTP/2, only the client can open a stream, and the guest is the client on the guest-proxy connection. The proxy is the client on the proxy-server connection, opening streams through a pipe over the supervisor-server connection that the supervisor opens and encrypts. [VM control API](vm-control-api.md#from-the-guest-to-the-server) has the details. Both work the same way: the other side asks on the control stream, and the client opens the tunnel.
 
 **The worker isn't on this path.** It can restart while a person uses a preview.
 

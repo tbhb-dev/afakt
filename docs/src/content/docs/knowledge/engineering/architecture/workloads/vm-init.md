@@ -139,7 +139,7 @@ These settings differ from the defaults, which are for servers:
 | --- | --- | --- |
 | `-q` | 1,000 milliseconds between `TERM` and `KILL` at the end | The default of 3 seconds makes each stop longer. With 1 second, 27 of 27 stops were clean |
 | `-1` | Write the log to the console too | The console is there when the guest doesn't answer |
-| `-N` | Keep the `/run` of the initrd | The files for the guest-supervisor connection are there |
+| `-N` | Keep the `/run` of the initrd | The files for the guest-proxy connection are there |
 | `-u` | `log` | The logger doesn't need root |
 | Ctrl-Alt-Del, signal `INT` | Power off. The default is a reboot | afakt never reboots a guest |
 | Scripts `crash` and `finish` of `s6-svscan` | Power off. The default is a reboot | The same |

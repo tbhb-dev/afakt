@@ -27,7 +27,7 @@ From [Z1](../zones/guest.md) to [Z3](../zones/user-account.md).
 | Entry point | Data |
 | --- | --- |
 | Results of each command | The output, the errors, and the exit status |
-| Input to the commands that `run`, `exec`, and `shell` start, in the other direction | What the user types. With `run -it` and `shell`, also the terminal's size, and what the terminal itself replies to a program in the guest ([R3](../threats/misleading-terminal-output.md)) |
+| Input to the commands that `run`, `exec`, and `shell` start, in the other direction | What the user types, or data from a pipe or a file. With `run -it` and `shell`, also the terminal's size, and what the terminal itself replies to a program in the guest ([R3](../threats/misleading-terminal-output.md)) |
 
 ## What protects it
 
