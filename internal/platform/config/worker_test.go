@@ -125,3 +125,22 @@ func loadCheckout(t *testing.T, path string) (config.Config, error) {
 
 	return got, err
 }
+
+func TestCheckWorkerName(t *testing.T) {
+	t.Parallel()
+
+	for _, name := range []string{"a", "worker-1", "mac-mini-01", strings.Repeat("a", 63)} {
+		err := config.CheckWorkerName(name)
+		if err != nil {
+			t.Errorf("CheckWorkerName(%q) = %v, want nil", name, err)
+		}
+	}
+
+	bad := []string{"", "Alpha", "1worker", "worker_1", "-worker", strings.Repeat("a", 64)}
+	for _, name := range bad {
+		err := config.CheckWorkerName(name)
+		if err == nil {
+			t.Errorf("CheckWorkerName(%q) = nil, want error", name)
+		}
+	}
+}

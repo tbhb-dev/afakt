@@ -13,6 +13,7 @@ go_library(
         "hangup.go",
         "hangup_unix.go",
         "hangup_windows.go",
+        "inherited.go",
         "listen_unix.go",
         "peer_darwin.go",
         "peer_linux.go",
@@ -64,6 +65,7 @@ go_test(
     srcs = [
         "hangup_internal_unix_test.go",
         "hangup_windows_test.go",
+        "inherited_unix_test.go",
         "listen_internal_unix_test.go",
         "peer_unix_test.go",
         "sockets_test.go",

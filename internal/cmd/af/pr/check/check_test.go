@@ -227,6 +227,24 @@ func TestCheck(t *testing.T) {
 	} {
 		t.Run(name, test.verify)
 	}
+
+	t.Run("large diffs check every Go file", func(t *testing.T) {
+		const fileCount = 129
+
+		got, err := run(t, scenario{
+			args: []string{hookFlag}, diff: strings.Repeat("p/p.go\x00", fileCount),
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		calls := strings.Count(got, "@afakt_rules_go//private:golangci_fmt_tool -- fmt --diff")
+		files := strings.Count(got, "/p/p.go")
+
+		if calls != 2 || files != fileCount {
+			t.Errorf("checked %d of %d files in %d batches", files, fileCount, calls)
+		}
+	})
 }
 
 // verify runs the command, and looks for what the case wants and doesn't.
@@ -317,6 +335,7 @@ func TestTestsQuery(t *testing.T) {
 		"kind('^go_test rule$', //...)",
 		`except attr(tags, '(^\[|, )manual(, |\]$)', //...)`,
 		"+ kind('.*_test rule', rdeps(//internal/domain:all, $changed))",
+		"+ kind('^gobco_test rule$', set(//p:all))",
 	} {
 		if !strings.Contains(query, part) {
 			t.Errorf("%q is missing in the query:\n%s", part, query)
