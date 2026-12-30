@@ -102,7 +102,7 @@ type Resolver interface {
 	Local(
 		ctx context.Context, lookup folders.Lookup, assets folders.Assets,
 	) (folders.Folders, error)
-	HostConfigFiles(lookup folders.Lookup) ([]string, error)
+	HostConfigFiles(lookup folders.Lookup, family string) ([]string, error)
 	AllowRelativeAssets() bool
 }
 
@@ -320,7 +320,9 @@ func (l Loader) files(cfg *Config, lookup func(string) (string, bool), skip bool
 	}
 
 	if !skip {
-		err := l.host(cfg, lookup)
+		err := l.host(lookup, "afakt", func(path string) error {
+			return l.read(cfg, path, "host", false)
+		})
 		if err != nil {
 			return err
 		}
@@ -335,14 +337,14 @@ func (l Loader) files(cfg *Config, lookup func(string) (string, bool), skip bool
 }
 
 // host reads the least important file first, so that later ones win.
-func (l Loader) host(cfg *Config, lookup folders.Lookup) error {
-	paths, err := l.Folders.HostConfigFiles(lookup)
+func (l Loader) host(lookup folders.Lookup, family string, load func(string) error) error {
+	paths, err := l.Folders.HostConfigFiles(lookup, family)
 	if err != nil {
 		return err
 	}
 
 	for _, path := range paths {
-		err = l.read(cfg, path, "host", false)
+		err = load(path)
 		if err != nil {
 			return err
 		}
@@ -351,9 +353,9 @@ func (l Loader) host(cfg *Config, lookup folders.Lookup) error {
 	return nil
 }
 
-func (l Loader) read(cfg *Config, path, source string, committed bool) error {
+func read(path, source string, optional bool, load func([]byte) error) error {
 	data, err := os.ReadFile(path) // #nosec G304 -- Config paths are selected by the operator.
-	if source != configEnv && errors.Is(err, fs.ErrNotExist) {
+	if optional && errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
 
@@ -361,6 +363,16 @@ func (l Loader) read(cfg *Config, path, source string, committed bool) error {
 		return configReadError(source, err)
 	}
 
+	return load(data)
+}
+
+func (l Loader) read(cfg *Config, path, source string, committed bool) error {
+	return read(path, source, source != configEnv, func(data []byte) error {
+		return l.decode(cfg, data, path, source, committed)
+	})
+}
+
+func (l Loader) decode(cfg *Config, data []byte, path, source string, committed bool) error {
 	var file struct {
 		*Addresses
 
@@ -376,9 +388,7 @@ func (l Loader) read(cfg *Config, path, source string, committed bool) error {
 		file.Worker = &cfg.Worker
 	}
 
-	err = toml.NewDecoder(bytes.NewReader(data)).
-		DisallowUnknownFields().
-		Decode(&file)
+	err := strictDecoder(data).Decode(&file)
 	if err != nil {
 		return decodeError(source, err)
 	}
@@ -395,6 +405,10 @@ func (l Loader) read(cfg *Config, path, source string, committed bool) error {
 	}
 
 	return l.setAssets(cfg, file.Storage, source, committed)
+}
+
+func strictDecoder(data []byte) *toml.Decoder {
+	return toml.NewDecoder(bytes.NewReader(data)).DisallowUnknownFields()
 }
 
 func configReadError(source string, err error) error {

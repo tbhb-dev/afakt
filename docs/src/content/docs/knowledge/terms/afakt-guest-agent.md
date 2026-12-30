@@ -11,7 +11,7 @@ x-afakt-synonyms:
 generated:
   by: claude-code/claude-sonnet-5-6
   at: "2026-12-24T00:53:29Z"
-updated: "2026-12-24"
+updated: "2026-12-30"
 ---
 
-afakt plans to run it under [s6](s6.md), where it takes the guest's end of the guest connection and mounts the workspace. It also tells containerd which containers to create and delete. Nobody has built it. Today `afakt-guest-init` is the first process of the guest and does this work. The [VM control API](../engineering/architecture/workloads/vm-control-api.md) describes the planned calls.
+afakt plans to run it under [s6](s6.md), where it takes the guest's end of the guest-proxy connection and mounts the workspace. It also tells containerd which containers to create and delete. Nobody has built it. Today `afakt-guest-init` is the first process of the guest and does this work. The [VM control API](../engineering/architecture/workloads/vm-control-api.md) describes the planned calls.

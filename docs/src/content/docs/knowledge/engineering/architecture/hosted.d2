@@ -10,7 +10,7 @@ clients: Clients {
 
 control: Control plane {
   ingress: Ingress gateway
-  balancer: Link balancer
+  balancer: Connection balancer
   servers: afakt servers {
     s1: afakt-server
     s2: afakt-server
@@ -31,7 +31,7 @@ clients.browser -> control.ingress
 control.ingress -> control.servers
 control.balancer -> control.servers: mTLS ends at a server
 worker_host.worker <-> control.balancer: reports, reservations, and stops
-worker_host.sup -> control.balancer: supervisor link
+worker_host.sup -> control.balancer: supervisor-server connection
 worker_host.worker -> worker_host.sup: Unix socket
 worker_host.sup -> worker_host.guest: owns
 control.servers -> control.postgres

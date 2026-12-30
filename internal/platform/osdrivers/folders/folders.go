@@ -37,9 +37,11 @@ func (Resolver) Local(ctx context.Context, lookup Lookup, assets Assets) (Folder
 	return local(ctx, lookup, assets)
 }
 
-// HostConfigFiles lists where the host keeps config files, with the least important
-// one first. A file may be missing.
-func (Resolver) HostConfigFiles(lookup Lookup) ([]string, error) { return hostConfigFiles(lookup) }
+// HostConfigFiles lists where the host keeps a program family's config files,
+// with the least important one first. A file may be missing.
+func (Resolver) HostConfigFiles(lookup Lookup, family string) ([]string, error) {
+	return hostConfigFiles(lookup, family)
+}
 
 // AllowRelativeAssets says if a config file may name a relative folder for the assets.
 func (Resolver) AllowRelativeAssets() bool { return allowRelativeAssets }

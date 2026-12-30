@@ -76,7 +76,8 @@ def verify(image: Path, cert: Path, work: Path) -> None:
     )
     run("sha256sum", "--strict", "-c", "SHA256SUMS", cwd=work)
     packs = sorted((work / "packs").glob("*.cpio.gz"))
-    extra = {"arm64": "gpu", "amd64": "kvm"}[image.stem.removeprefix("hyperv-")]
+    # The image's name, such as next-hyperv-amd64, ends with its architecture.
+    extra = {"arm64": "gpu", "amd64": "kvm"}[image.stem.rsplit("-", 1)[-1]]
     expected = sorted(f"packs/{name}.cpio.gz" for name in ("docker", extra))
     manifest = (work / "SHA256SUMS").read_text().splitlines()
     if (

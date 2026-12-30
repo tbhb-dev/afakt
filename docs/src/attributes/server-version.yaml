@@ -9,4 +9,4 @@ x-afakt-relations:
   part-of: [../objects/server.yaml]
 x-afakt-attribute:
   kind: metadata
-  from: Planned as GET /api/v1/version. Today GET /api/v1/server has it, on the socket for commands
+  from: Planned as GET /api/v1/system/version. Today GET /api/v1/server has it, on the socket for commands
