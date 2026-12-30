@@ -827,26 +827,13 @@ internal/modules/web/internal/site/routes.go listed
 
 # RFC 0018's new server and modules (starting with models) will call faults and errs: tbhb-dev/afakt#3008.
 internal/modules/faults/faults.go FailureMode.String
+internal/modules/faults/faults.go Named
 internal/modules/faults/faults.go NewFailureMode
 internal/modules/faults/faults.go Of
 internal/modules/faults/faults.go Wrap
 internal/modules/faults/faults.go faultError.Error
 internal/modules/faults/faults.go faultError.Unwrap
-internal/modules/faults/http.go NewHTTPClient
-internal/modules/faults/http.go transport.RoundTrip
-internal/modules/faults/http.go watched.Close
-internal/modules/faults/http.go watched.Read
 internal/modules/faults/report.go LogReporter.Report
-internal/modules/faults/report.go history.finish
-internal/modules/faults/report.go history.meet
-internal/modules/faults/report.go history.report
-internal/modules/faults/report.go history.retry
-internal/modules/faults/retry.go Call
-internal/modules/faults/retry.go Retry
-internal/modules/faults/retry.go outOfTime
-internal/modules/faults/retry.go retry
-internal/modules/faults/telemetry.go NewTelemetry
-internal/modules/faults/telemetry.go Telemetry.start
 
 # RFC 0018's new programs and modules will call these shared platform packages: tbhb-dev/afakt#3008.
 internal/platform/bytesize/bytesize.go ParseBytes
@@ -917,6 +904,20 @@ internal/platform/lintpackages/modules.go union
 internal/platform/lintpackages/modules.go checkModuleBazel
 internal/platform/lintpackages/modules.go goStatements
 internal/platform/lintpackages/modules.go versions
+internal/platform/retry/history.go history.finish
+internal/platform/retry/history.go history.meet
+internal/platform/retry/history.go history.report
+internal/platform/retry/history.go history.retry
+internal/platform/retry/http.go NewHTTPClient
+internal/platform/retry/http.go transport.RoundTrip
+internal/platform/retry/http.go watched.Close
+internal/platform/retry/http.go watched.Read
+internal/platform/retry/retry.go Call
+internal/platform/retry/retry.go Retry
+internal/platform/retry/retry.go outOfTime
+internal/platform/retry/retry.go retry
+internal/platform/retry/telemetry.go NewTelemetry
+internal/platform/retry/telemetry.go Telemetry.start
 internal/platform/safego/safego.go Run
 internal/platform/safego/safego.go Go
 internal/platform/safego/safego.go Place

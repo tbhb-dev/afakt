@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package faults_test
+package retry_test
 
 import (
 	"context"
@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/faults"
+	"go.tbhb.dev/afakt/internal/platform/retry"
 )
 
 const silence = 300 * time.Millisecond
@@ -31,7 +32,7 @@ func get(ctx context.Context, t *testing.T, handler http.HandlerFunc) (string, e
 		t.Fatal(err)
 	}
 
-	resp, err := faults.NewHTTPClient(nil, silence).Do(req)
+	resp, err := retry.NewHTTPClient(nil, silence).Do(req)
 	if err != nil {
 		return "", errors.Join(err)
 	}
@@ -70,12 +71,12 @@ func TestSilence(t *testing.T) {
 				send(writer, "x")
 			}
 		}, "xxxxxxxx", nil},
-		"before the answer": {limit, stay, "", faults.ErrSilent},
-		"after a redirect":  {limit, leave, "", faults.ErrSilent},
+		"before the answer": {limit, stay, "", retry.ErrSilent},
+		"after a redirect":  {limit, leave, "", retry.ErrSilent},
 		"in the body": {limit, func(writer http.ResponseWriter, req *http.Request) {
 			send(writer, "x")
 			<-req.Context().Done()
-		}, "x", faults.ErrSilent},
+		}, "x", retry.ErrSilent},
 		"at the limit": {silence / 3, stay, "", context.DeadlineExceeded},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -84,7 +85,7 @@ func TestSilence(t *testing.T) {
 			var got string
 
 			opts := options(nil, 1, item.limit)
-			err := faults.Call(t.Context(), opts, func(ctx context.Context) error {
+			err := retry.Call(t.Context(), opts, func(ctx context.Context) error {
 				var err error
 
 				got, err = get(ctx, t, item.answer)
@@ -95,7 +96,7 @@ func TestSilence(t *testing.T) {
 			// Only the limit has the caller's failure mode.
 			_, named := faults.Of(err)
 			if got != item.got || !errors.Is(err, item.want) || named != (item.limit < silence) ||
-				errors.Is(err, faults.ErrSilent) != errors.Is(item.want, faults.ErrSilent) {
+				errors.Is(err, retry.ErrSilent) != errors.Is(item.want, retry.ErrSilent) {
 				t.Errorf("got %q and %v, want %q and %v", got, err, item.got, item.want)
 			}
 		})
@@ -108,12 +109,12 @@ func TestSilenceCanceled(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(t.Context())
 
-	_ = faults.Call(ctx, options(nil, 1, limit), func(ctx context.Context) error {
+	_ = retry.Call(ctx, options(nil, 1, limit), func(ctx context.Context) error {
 		_, err := get(ctx, t, func(_ http.ResponseWriter, req *http.Request) {
 			cancel()
 			<-req.Context().Done()
 		})
-		if !errors.Is(err, context.Canceled) || errors.Is(err, faults.ErrSilent) {
+		if !errors.Is(err, context.Canceled) || errors.Is(err, retry.ErrSilent) {
 			t.Errorf("got %v, want only the cancel", err)
 		}
 
@@ -150,12 +151,12 @@ func TestOutside(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	resp, err := faults.NewHTTPClient(server.Client().Transport, silence).Do(req)
+	resp, err := retry.NewHTTPClient(server.Client().Transport, silence).Do(req)
 	if resp != nil {
 		_ = resp.Body.Close()
 	}
 
-	if !errors.Is(err, faults.ErrOutside) || !body.closed.Load() {
+	if !errors.Is(err, retry.ErrOutside) || !body.closed.Load() {
 		t.Errorf("got %v, and the body is closed: %t", err, body.closed.Load())
 	}
 }

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package around makes connections without the faults package. The check has to refuse each one.
+// Package around makes connections without the retry package. The check has to refuse each one.
 package around
 
 import (
