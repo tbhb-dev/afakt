@@ -10,6 +10,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"path"
 	"strconv"
 	"strings"
 
@@ -47,14 +48,14 @@ func (p *pull) ours(slug string) bool {
 }
 
 func (p *pull) answer(repo forge.Repository) forge.Pull {
-	address := "https://github.com/" + repo.Owner + "/" + repo.Name + "/pull/"
+	address := "https://github.com/" + path.Join(
+		repo.Owner,
+		repo.Name,
+		"pull",
+		strconv.Itoa(p.Number),
+	)
 
-	return forge.Pull{
-		Number: p.Number,
-		ID:     p.ID,
-		URL:    address + strconv.Itoa(p.Number),
-		Head:   p.Head.SHA,
-	}
+	return forge.Pull{Number: p.Number, ID: p.ID, URL: address, Head: p.Head.SHA}
 }
 
 // OpenPull finds or opens the pull, with a token that can only write pull requests.
@@ -79,13 +80,13 @@ func (c *Client) OpenPull(
 	wanted := map[string]string{"head": want.Source, "base": want.Target}
 	wanted["title"], wanted["body"] = want.Title, want.Text
 	body, unwritable := json.Marshal(wanted) // Strings always marshal.
-	path := "/repos/" + repo.Owner + "/" + repo.Name + "/pulls"
+	address := "/repos/" + repo.Owner + "/" + repo.Name + "/pulls"
 
 	var made pull
 
 	failed := cmp.Or(
 		unwritable,
-		c.call(ctx, "forge.github.open", token, http.MethodPost, path, body, &made),
+		c.call(ctx, "forge.github.open", token, http.MethodPost, address, body, &made),
 	)
 	if failed == nil && made.between(want) && made.ours(token.AppSlug) {
 		return made.answer(repo), nil
@@ -119,9 +120,9 @@ func (c *Client) find(
 
 		var got []pull
 
-		path := "/repos/" + repo.Owner + "/" + repo.Name + "/pulls?" + query.Encode()
+		address := "/repos/" + repo.Owner + "/" + repo.Name + "/pulls?" + query.Encode()
 
-		err := c.call(ctx, "forge.github.pulls", token, http.MethodGet, path, nil, &got)
+		err := c.call(ctx, "forge.github.pulls", token, http.MethodGet, address, nil, &got)
 		if err != nil {
 			return forge.Pull{}, err
 		}
@@ -150,7 +151,6 @@ func (c *Client) call(
 ) error {
 	bearer, own := string(token.Value.Reveal()), map[int]forge.Kind{
 		http.StatusForbidden: forge.NotAllowed, http.StatusNotFound: forge.NotFound,
-		http.StatusConflict:            forge.NotFound, // An empty repository has no branch.
 		http.StatusUnprocessableEntity: forge.Rejected,
 	}
 	options := faults.Options{

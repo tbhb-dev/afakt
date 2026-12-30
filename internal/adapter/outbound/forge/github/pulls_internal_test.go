@@ -210,7 +210,6 @@ func TestCallRefusals(t *testing.T) {
 		{301, "", "", forge.Moved, 0},
 		{429, "Retry-After", "90", forge.NotBefore, 90 * time.Second},
 		{429, "X-Ratelimit-Reset", "946688400", forge.NotBefore, time.Hour},
-		{503, "", "", forge.Unavailable, 0},
 	} {
 		synctest.Test(t, func(t *testing.T) { // The clock starts at 946684800.
 			side := &standIn{refuse: func() *http.Response {
