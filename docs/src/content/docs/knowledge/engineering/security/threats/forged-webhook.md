@@ -16,6 +16,7 @@ x-afakt-layers: [L4]
 x-afakt-asi: [T9]
 x-afakt-relations:
   carried-out-by:
+    - ../actors/internet-stranger.md
     - ../actors/network-reader.md
 ---
 
@@ -23,11 +24,11 @@ x-afakt-relations:
 
 | Severity | Likelihood | Risk | Layers | Taxonomy | Actors |
 | --- | --- | --- | --- | --- | --- |
-| Low | `Unlikely` | Low | L4 | T9 | [TA4](../actors/network-reader.md) |
+| Low | `Unlikely` | Low | L4 | T9 | [TA4](../actors/network-reader.md), [TA6](../actors/internet-stranger.md) |
 
 ## Attack
 
-Somebody reaches the route and sends a made-up `pull_request` webhook. Without the [secret](../assets/webhook-secret.md), they need a signature that the server accepts. With it, they can sign any body.
+Somebody reaches the route and sends a made-up `pull_request` webhook. Without the [secret](../assets/webhook-secret.md), they need a signature that the server accepts. With it, they can sign any body. The server accepts a secret of any length, so somebody could guess a short one.
 
 ## Controls
 

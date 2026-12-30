@@ -16,14 +16,14 @@ x-afakt-layers: [L4]
 x-afakt-asi: [T6]
 x-afakt-relations:
   carried-out-by:
-    - ../actors/repository-author.md
+    - ../actors/github-user.md
 ---
 
 # Stranger's text in a webhook (R17)
 
 | Severity | Likelihood | Risk | Layers | Taxonomy | Actors |
 | --- | --- | --- | --- | --- | --- |
-| Medium | `Unlikely` | Low | L4 | T6 | [TA5](../actors/repository-author.md) |
+| Medium | `Unlikely` | Low | L4 | T6 | [TA7](../actors/github-user.md) |
 
 ## Attack
 
@@ -37,4 +37,4 @@ The receiver decodes only numbers, a commit's ID, and a time from the body, and 
 
 The delivery ID comes from a header that the signature doesn't cover. Somebody with a signed body can choose up to 64 letters, digits, and hyphens there, which go into the event's ID. The log of a failed publish has the same ID.
 
-This covers the webhook alone. A later reader that fetches the pull request from GitHub gets the stranger's text, and has to treat it as untrusted. Events for pushes aren't built. In the design, they [have a branch name](../../architecture/github-webhooks/translation.md#allowed-values).
+**The rating covers the webhook alone.** A later reader that fetches the pull request from GitHub gets the stranger's text, and has to treat it as untrusted. This threat needs a new rating once such a reader can start agents. An agent could then follow what the text says. Events for pushes aren't built. In the design, they [have a branch name](../../architecture/github-webhooks/translation.md#allowed-values).

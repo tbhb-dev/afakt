@@ -35,4 +35,4 @@ Only a body that the secret signed gets through, up to a size limit, and the eve
 
 The server has no limit on the number of connections or the rate of requests. Requests arrive over plain HTTP, so encryption is the job of whatever is in front of the server.
 
-The route shares its port with the rest of the API. Over TCP, those routes refuse the caller, apart from the health checks, which answer anyone. Let a proxy or tunnel pass on only `/webhooks/github`, and [don't open the route to the internet yet](../../architecture/github-webhooks/index.md#today).
+The route shares its port with the rest of the API. Over TCP, those routes refuse the caller, apart from the health checks, which answer anyone. A proxy or tunnel can read each webhook, and drop it. One that [leads somewhere else](../threats/proxy-past-the-receiver.md) opens more than this route. Let it pass on only `/webhooks/github`, and [don't open the route to the internet yet](../../architecture/github-webhooks/index.md#today).

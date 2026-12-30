@@ -10,7 +10,7 @@ updated: "2026-12-29"
 x-afakt-id: 01mb27y1e3e5zrnh4p47fqfz6c
 x-afakt-label: R15
 x-afakt-threat-severity: low
-x-afakt-threat-likelihood: possible
+x-afakt-threat-likelihood: unlikely
 x-afakt-threat-risk: low
 x-afakt-layers: [L4]
 x-afakt-asi: [T9]
@@ -27,7 +27,7 @@ x-afakt-relations:
 
 | Severity | Likelihood | Risk | Layers | Taxonomy | Actors |
 | --- | --- | --- | --- | --- | --- |
-| Low | `Possible` | Low | L4 | T9 | [TA4](../actors/network-reader.md) |
+| Low | `Unlikely` | Low | L4 | T9 | [TA4](../actors/network-reader.md) |
 
 ## Attack
 
@@ -35,8 +35,8 @@ Somebody gets a copy of a signed webhook, for example from a proxy's log or from
 
 ## Controls
 
-None stops it. NATS keeps only one of two events with the same ID within two minutes. The ID comes from the delivery header, which the signature doesn't cover. A sender who changes it gets past that.
+None stops it. NATS keeps only one of two events with the same ID within two minutes. The ID comes from the delivery header, which the signature doesn't cover. A sender who changes it gets past that. Encryption on the way from GitHub to the proxy makes it hard to get a copy, and the rating assumes it.
 
 ## Residual
 
-Each repeat can store another event, which has an old commit and an old time of change. Enough repeats push older events out of the stream. A reader must not treat an event as the newest state of a pull request.
+Each repeat can store another event, which has an old commit and an old time of change. Enough repeats push older events out of the stream. A copy that arrives with the ID of a real webhook before that one hides it. GitHub still gets 202 for the real one, but NATS drops its event as a repeat. A reader must not treat an event as the newest state of a pull request.

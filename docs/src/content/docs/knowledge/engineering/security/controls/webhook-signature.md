@@ -19,6 +19,7 @@ x-afakt-relations:
     - ../threats/forged-webhook.md
     - ../threats/webhook-flood.md
     - ../threats/strangers-text-in-a-webhook.md
+    - ../threats/receiver-takeover.md
 x-afakt-code:
   - file: internal/adapter/inbound/webhook/github.go
     names: [GitHub, signedBody, translate]
@@ -63,7 +64,7 @@ x-afakt-requirements:
 
 | Satisfies | Mitigates | Tested |
 | --- | --- | --- |
-| None | [R14](../threats/forged-webhook.md), [R16](../threats/webhook-flood.md), [R17](../threats/strangers-text-in-a-webhook.md) | Yes |
+| None | [R14](../threats/forged-webhook.md), [R16](../threats/webhook-flood.md), [R17](../threats/strangers-text-in-a-webhook.md), [R19](../threats/receiver-takeover.md) | Yes |
 
 ## How it works
 
@@ -91,7 +92,7 @@ The route doesn't change any record in afakt's database. It writes the event and
 - To check a signature, it has to read the whole body. A request with a made-up signature takes as much memory as a real one.
 - The server doesn't limit connections, bodies in memory, or the rate of requests ([R16](../threats/webhook-flood.md)).
 - The receiver doesn't log a refused signature.
-- The server accepts a secret of any length, and reads it only at its start.
+- The server accepts a secret of any length, even one character, and reads it only at its start.
 
 ## Source files
 

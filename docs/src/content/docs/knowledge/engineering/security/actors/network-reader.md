@@ -22,7 +22,7 @@ Somebody who can read what crosses a network between the user's computer and a s
 
 ## Starts with
 
-Access to the private network, or to another one on the way, such as a café's. They don't have an account on the user's computers. If a proxy or tunnel opens the server's [webhook route](../boundaries/webhook-sender-to-server.md) to the internet, anyone there can send to it too.
+Access to the private network, or to another one on the way, such as a café's. They don't have an account on the user's computers.
 
 ## Wants
 

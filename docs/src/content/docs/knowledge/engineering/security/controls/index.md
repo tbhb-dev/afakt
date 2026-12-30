@@ -85,7 +85,7 @@ This applies to the server's route for GitHub's webhooks.
 
 | ID | Control | Satisfies | Mitigates | Tested |
 | --- | --- | --- | --- | --- |
-| [C19](webhook-signature.md) | Signature on each webhook | None | [R14](../threats/forged-webhook.md), [R16](../threats/webhook-flood.md), [R17](../threats/strangers-text-in-a-webhook.md) | Yes |
+| [C19](webhook-signature.md) | Signature on each webhook | None | [R14](../threats/forged-webhook.md), [R16](../threats/webhook-flood.md), [R17](../threats/strangers-text-in-a-webhook.md), [R19](../threats/receiver-takeover.md) | Yes |
 
 ## Telemetry
 
