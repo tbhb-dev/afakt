@@ -18,7 +18,6 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/audit"
 	"go.tbhb.dev/afakt/internal/modules/secrets"
 	"go.tbhb.dev/afakt/internal/modules/secrets/afaktserver"
-	"go.tbhb.dev/afakt/internal/modules/secrets/internal/app"
 	"go.tbhb.dev/afakt/internal/platform/database/sqlite"
 	"go.tbhb.dev/afakt/internal/platform/ownership"
 	"go.tbhb.dev/afakt/internal/platform/testutil/sqlitetest"
@@ -120,7 +119,7 @@ func create(
 ) (secrets.Secret, error) {
 	t.Helper()
 
-	var request app.NewSecret
+	var request secrets.NewSecret
 
 	request.Record.ProjectID, request.Record.Name, request.Record.Type = project, name, kind
 	request.Data, request.Actor = secrets.TextData(kind.Field(), value), "uid:1000"

@@ -110,12 +110,12 @@ func newCFix() creatorFix {
 	return creatorFix{fix, homes, prov, app.NewCreator(fix.service, oneProv(prov), homes, nil)}
 }
 
-func newReq(data []byte, skip bool) app.NewSecret {
+func newReq(data []byte, skip bool) secrets.NewSecret {
 	var rec secrets.Secret
 
 	rec.ProjectID, rec.Name, rec.Type = "p1", secretName, secrets.ClaudeCodeOAuthToken
 
-	return app.NewSecret{
+	return secrets.NewSecret{
 		Record: rec, Data: dataOf(rec.Type, string(data)), SkipCheck: skip, Actor: "uid:501",
 	}
 }
@@ -126,7 +126,7 @@ func hasCode(err error, code secrets.Code) bool {
 	return ok && se.Code == code
 }
 
-func assertCreate(t *testing.T, fix creatorFix, req app.NewSecret, want error, items int) {
+func assertCreate(t *testing.T, fix creatorFix, req secrets.NewSecret, want error, items int) {
 	t.Helper()
 
 	_, err := fix.cr.Create(t.Context(), req)
@@ -232,12 +232,12 @@ func TestCreatorPreconditions(t *testing.T) {
 
 	req := newReq(val, false)
 	req.Record.Type, req.Data = secrets.CodexLogin, dataOf(secrets.CodexLogin, madeUpValue)
-	assertCreate(t, newCFix(), req, app.ErrTypeUnavailable, 0)
+	assertCreate(t, newCFix(), req, secrets.ErrTypeUnavailable, 0)
 
 	fix = newCFix()
-	fix.cr = app.NewCreator(fix.service, oneProv(fix.prov), nil, app.ErrPostgres)
-	assertCreate(t, fix, newReq(val, false), app.ErrPostgres, 0)
-	assertCreate(t, fix, newReq(val, true), app.ErrPostgres, 0)
+	fix.cr = app.NewCreator(fix.service, oneProv(fix.prov), nil, secrets.ErrPostgres)
+	assertCreate(t, fix, newReq(val, false), secrets.ErrPostgres, 0)
+	assertCreate(t, fix, newReq(val, true), secrets.ErrPostgres, 0)
 
 	fix = newCFix()
 	fix.homes.makeErr = errDown
@@ -319,14 +319,14 @@ func TestCreatorPrepareStops(t *testing.T) {
 	)
 	stops(fix, rec, false, nil)
 
-	fix.cr = app.NewCreator(fix.service, oneProv(fix.prov), nil, app.ErrPostgres)
-	stops(fix, rec, true, app.ErrPostgres)
-	stops(fix, rec, false, app.ErrPostgres)
+	fix.cr = app.NewCreator(fix.service, oneProv(fix.prov), nil, secrets.ErrPostgres)
+	stops(fix, rec, true, secrets.ErrPostgres)
+	stops(fix, rec, false, secrets.ErrPostgres)
 	checkRefusalOrder(t, fix, rec)
 
 	other := rec
 	other.Type = secrets.AgyLogin
-	stops(newCFix(), other, true, app.ErrTypeUnavailable)
+	stops(newCFix(), other, true, secrets.ErrTypeUnavailable)
 
 	fix = newCFix()
 	rec.ID, rec.State = "o", secrets.Ready
@@ -340,8 +340,8 @@ func checkRefusalOrder(t *testing.T, fix creatorFix, rec secrets.Secret) {
 	fix.values.Fail(secrets.ErrSecretStoreLocked)
 
 	_, err := fix.cr.Prepare(t.Context(), rec, true)
-	if !errors.Is(err, app.ErrPostgres) {
-		t.Fatalf("refusal over locked = %v, want %v", err, app.ErrPostgres)
+	if !errors.Is(err, secrets.ErrPostgres) {
+		t.Fatalf("refusal over locked = %v, want %v", err, secrets.ErrPostgres)
 	}
 
 	fix.values.Fail(secrets.ErrNoSecretStore)

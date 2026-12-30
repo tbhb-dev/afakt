@@ -16,7 +16,7 @@ import (
 	"strings"
 	"testing"
 
-	serversecretsv1 "go.tbhb.dev/afakt/api/server/secrets/v1"
+	secretdata "go.tbhb.dev/afakt/api/secrets/v1/data"
 	"go.tbhb.dev/afakt/internal/modules/secrets"
 	"go.tbhb.dev/afakt/internal/modules/secrets/internal/app"
 	"go.tbhb.dev/afakt/internal/modules/secrets/internal/domain"
@@ -29,7 +29,7 @@ import (
 func TestSchemaFiles(t *testing.T) {
 	t.Parallel()
 
-	files, err := fs.Glob(serversecretsv1.Schemas, "*.json")
+	files, err := fs.Glob(secretdata.Schemas, "*.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -39,7 +39,7 @@ func TestSchemaFiles(t *testing.T) {
 	for _, kind := range secrets.Types() {
 		want = append(want, string(kind)+".json")
 
-		file, err := serversecretsv1.Schemas.ReadFile(string(kind) + ".json")
+		file, err := secretdata.Schemas.ReadFile(string(kind) + ".json")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -93,7 +93,7 @@ func checkKeywords(t *testing.T, kind secrets.Type, file []byte) {
 	var document schemaDocument
 
 	err := json.Unmarshal(file, &document, json.RejectUnknownMembers(true))
-	id := "https://schemas.afakt.dev/server/secrets/v1/" + string(kind) + ".json"
+	id := "https://schemas.afakt.dev/secrets/v1/data/" + string(kind) + ".json"
 
 	if err != nil || document.ID != id || len(document.Defs) != 1 {
 		t.Fatalf("%s: %v, $id %q", kind, err, document.ID)

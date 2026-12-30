@@ -8,7 +8,7 @@ import (
 	"errors"
 	"fmt"
 
-	serversecretsv1 "go.tbhb.dev/afakt/api/server/secrets/v1"
+	secretdata "go.tbhb.dev/afakt/api/secrets/v1/data"
 	"go.tbhb.dev/afakt/internal/modules/secrets"
 	"go.tbhb.dev/afakt/internal/modules/secrets/internal/domain"
 )
@@ -16,7 +16,7 @@ import (
 // checkData checks data against the schema of the type. Data that doesn't fit is a
 // *secrets.Error.
 func checkData(kind secrets.Type, data secrets.Data) error {
-	file, err := serversecretsv1.Schemas.ReadFile(string(kind) + ".json")
+	file, err := secretdata.Schemas.ReadFile(string(kind) + ".json")
 	if err != nil {
 		return secrets.ErrUnknownType
 	}

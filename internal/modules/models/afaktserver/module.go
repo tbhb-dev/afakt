@@ -38,7 +38,10 @@ type Deps struct {
 }
 
 // Module is the module of models in the server.
-type Module struct{ gateway *app.Gateway }
+type Module struct {
+	profiles *app.Service
+	gateway  *app.Gateway
+}
 
 // New returns the module. The server makes the tables of [Migrations] before the first
 // model request.
@@ -57,7 +60,9 @@ func build(deps Deps, upstream llmupstream.Options) (*Module, error) {
 	forwarder := app.NewForwarder(llmupstream.New(upstream), deps.Log,
 		app.Timeout(faults.LogReporter{Log: deps.Log}, time.Now))
 
-	return &Module{app.NewGateway(profiles, forwarder, deps.ProjectID, deps.Secrets.Refresh)}, nil
+	gateway := app.NewGateway(profiles, forwarder, deps.ProjectID, deps.Secrets.Refresh)
+
+	return &Module{profiles, gateway}, nil
 }
 
 // provider connects to public addresses alone, as a workload's own egress does.
