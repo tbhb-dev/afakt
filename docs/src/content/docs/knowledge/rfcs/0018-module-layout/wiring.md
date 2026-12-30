@@ -259,7 +259,7 @@ What a module declares, rather than does, is an exported value in a public packa
 - Actions for authorization
 - Runtime settings
 
-Each module defines its faults and alarms in Go, with their text, in its `faults` and `alarms` packages. The declarations use `faults.New` and `alarms.New`. Each fault and alarm names the system it comes from. A fault that more than one module can have, such as a full disk, goes in `internal/modules/faults`.
+Each module defines its faults and alarms in Go, with their text, in its `faults` and `alarms` packages. Those packages have the declarations, so they define what can go wrong and the rules for alarms, not the occurrences. A module declares a `faults.FailureMode` with `faults.NewFailureMode` and an `alarms.Rule` with `alarms.NewRule`. One occurrence is a `faults.Fault` from `faults.New` or an `alarms.Alarm` from `alarms.New`. Each fault and alarm names the system it comes from. A fault that more than one module can have, such as a full disk, goes in `internal/modules/faults`.
 
 A tool writes the definitions out as data, and the docs site builds their pages from that data. Alarm procedures stay as pages.
 
