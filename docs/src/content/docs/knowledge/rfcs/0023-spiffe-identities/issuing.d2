@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+shape: sequence_diagram
+
+server: afakt server
+worker: afakt-worker
+supervisor: afakt-workload
+proxy: afakt-workload-proxy
+guest: afakt-guest-agent
+
+worker -> server: "POST /v1/starts/{id}/claim\n(worker-api JWT-SVID, run)"
+server -> worker: "receipt, trust bundle,\nworkload-api JWT-SVID"
+worker -> supervisor: "control key, trust bundle,\nworkload-api JWT-SVID (pipe)"
+supervisor -> supervisor: "generate X.509 key in memory"
+supervisor -> server: "POST /v1/token\n(workload-api JWT-SVID, CSR)"
+server -> supervisor: "signed X.509-SVID chain,\ntrust bundle"
+supervisor -> proxy: "X.509-SVID + key, trust bundle,\napi/llm JWT-SVIDs (pipe)"
+supervisor -> guest: "boot initrd:\nbundle.json, workload-id, host-time"
+guest -> proxy: "TLS 1.3 handshake over VM socket\n(no guest cert)"
+proxy -> guest: "workload X.509-SVID"
+guest -> guest: "verify chain with bundle +\nAuthorizeID(workload-id)"
+proxy -> guest: "HTTP/2: hello, syncClock, control"
