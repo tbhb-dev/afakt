@@ -47,7 +47,7 @@ A model knows a tool only by its description. Reviews treat that text like code.
 
 - **Names** are `GROUP_VERB`, with at most 47 characters from lowercase letters, digits, and `_`. A full name such as `afakt__artifacts_list` then fits [every harness](../mcp-gateway/servers.md#names-of-tools). `apigen` refuses other names.
 - **Descriptions** have at most 1,000 characters. The first sentence says what the tool does, and the next ones say when to use it. Codex sends every description with each request to the model. A long one costs tokens each time.
-- **Errors** have the API's `code` and the next step, for example `version-outdated: Version 4 is the newest. View it, and edit again.` When a rule refuses, the error doesn't say which one.
+- **Errors** have the API's `code` and the next step, for example `VersionOutdated: Version 4 is the newest. View it, and edit again.` When a rule refuses, the error doesn't say which one.
 - **Results** have the IDs that the next call needs, and the address that a person can open.
 
 **An agent learns from its list of tools what it may use.** Any other call fails. The gateway's greeting explains the names in one sentence. Nobody has tried which harness shows that to its model, and nothing depends on it.

@@ -7,7 +7,7 @@ x-afakt-requirement-status: approved
 x-afakt-ears:
   if: a workload doesn't answer
   system: delete command
-  shall: remove the workload within 15 seconds
+  shall: return within 15 seconds, and either have removed the workload or say that the removal goes on until the server confirms the output
 x-afakt-reason: A stuck workload is the one that people most want to be rid of, and a hostile one shouldn't be able to delay its end.
 x-afakt-relations:
   derived-from:
@@ -18,4 +18,8 @@ x-afakt-verification:
   silent-guest:
     method: test
     level: whole
-    shows: With a guest that never answers, `delete` succeeds within 15 seconds.
+    shows: With a guest that never answers, `delete` returns within 15 seconds, and the guest no longer runs.
+  unconfirmed-output:
+    method: test
+    level: part
+    shows: The server doesn't confirm the output. `delete` says so and returns after 15 seconds, and the workload disappears once the confirmation arrives.

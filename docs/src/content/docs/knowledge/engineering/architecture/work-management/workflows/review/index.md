@@ -47,7 +47,7 @@ These pages have the rest:
 | `Choosing` | A person takes the review, or [only a person may judge it](reviewers.md#who-may-review) | `Judging` | Waits for them |
 | `Choosing` | The third launch in a row has failed, or nobody may judge it | `Asking` | Asks the operator, with a recommendation |
 | `Asking` | An answer is there, or a person takes the review | `Choosing` | Goes on with that. The count of failed launches starts again |
-| `Judging` | The launch has ended, or the person has judged | `Checking` | Reads the verdict |
+| `Judging` | The agent's turn has ended, or the person has judged | `Checking` | Reads the verdict |
 | `Judging` | A person hasn't judged within a day, and an agent may | `Choosing` | Gives the review to an agent |
 | `Judging` | A day has passed, but no agent may judge it | `Judging` | Marks the review as late, and goes on waiting |
 | `Checking` | The verdict is valid, and the version is still current | `Finished` | Stores the verdict and closes the review, in one transaction |

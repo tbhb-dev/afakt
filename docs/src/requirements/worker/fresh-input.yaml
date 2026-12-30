@@ -1,0 +1,25 @@
+---
+type: Requirement
+tags:
+  - agents
+x-afakt-id: 01mb2acpd6ed6rgj10rr3k3szf
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a workload that has input enabled gets a new instance
+  system: worker
+  shall: write its input anew from the spec and the same digests before its first container starts
+x-afakt-reason: No stored copy has the input, and files of another output could send the work in the wrong direction.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/agents-have-what-they-need.yaml"
+    - "../../needs/trust-finished-work.yaml"
+    - "../../content/docs/knowledge/rfcs/archived/0008-workload-objects/index.md"
+x-afakt-verification:
+  same-files:
+    method: test
+    level: whole
+    shows: The source workload writes a newer output between two instances. The second instance still has the same parameters and files as the first.
+  other-worker:
+    method: test
+    level: whole
+    shows: A new instance on another worker has the same input.

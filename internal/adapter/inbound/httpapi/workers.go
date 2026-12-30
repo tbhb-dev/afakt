@@ -28,8 +28,9 @@ type WorkerService interface {
 	List(ctx context.Context) ([]workers.Worker, error)
 	// Get takes a name or an ID, and fails with worker.ErrNotFound.
 	Get(ctx context.Context, ref string) (workers.Worker, error)
-	// Remove fails with worker.ErrStale unless the worker still has this ID and revision.
-	Remove(ctx context.Context, ref, id string, revision uint64) error
+	// Remove fails with worker.ErrStale unless the worker still has this ID and revision,
+	// and with a [worker.HasWorkloadsError] without force while it has workloads.
+	Remove(ctx context.Context, ref, id string, revision uint64, force bool) (worker.Removal, error)
 	// Label changes the labels of people, under the same condition.
 	Label(
 		ctx context.Context, ref, id string, revision uint64, changes []worker.LabelChange,
@@ -86,7 +87,13 @@ func viewWorker(service WorkerService) secretHandler {
 			return 0, nil, err
 		}
 
-		return showWorker(writer, found)
+		writer.Header().Set("ETag", entityTag(found.ID, found.Revision))
+
+		// Only the view of one worker lists what the server has on it.
+		body := workerBody(found)
+		body.Workloads = new(heldBody(found.Held))
+
+		return http.StatusOK, body, nil
 	}
 }
 
@@ -97,7 +104,8 @@ func showWorker(writer http.ResponseWriter, found workers.Worker) (int, any, err
 	return http.StatusOK, workerBody(found), nil
 }
 
-// removeWorker removes the worker that the caller last saw, which If-Match names.
+// removeWorker removes the worker that the caller last saw, which If-Match names. With
+// force, the server marks its workloads as lost.
 func removeWorker(service WorkerService) secretHandler {
 	return func(_ http.ResponseWriter, request *http.Request) (int, any, error) {
 		identifier, revision, err := seenWorker(request)
@@ -105,14 +113,33 @@ func removeWorker(service WorkerService) secretHandler {
 			return 0, nil, err
 		}
 
-		if request.URL.RawQuery != "" { // Could be a mistyped dry run, as in readBody.
+		// Anything else could be a mistyped dry run, as in readBody.
+		if query := request.URL.RawQuery; query != "" && query != "force=true" {
 			return 0, nil, errInvalidRequest
 		}
 
-		err = service.Remove(request.Context(), request.PathValue("ref"), identifier, revision)
+		removed, err := service.Remove(request.Context(), request.PathValue("ref"), identifier,
+			revision, request.URL.RawQuery != "")
+		if err != nil {
+			return 0, nil, err
+		}
 
-		return http.StatusNoContent, nil, err
+		return http.StatusOK, serverv1.WorkerRemoval{
+			Id: removed.ID, Name: removed.Name, Workloads: heldBody(removed.Lost),
+		}, nil
 	}
+}
+
+// heldBody lists the workloads that the server has on a worker.
+func heldBody(held worker.Held) serverv1.WorkerWorkloads {
+	items := make([]serverv1.WorkerWorkload, 0, len(held.Workloads))
+	for _, one := range held.Workloads {
+		items = append(items, serverv1.WorkerWorkload{
+			Id: one.ID, Name: optional(one.Name), State: serverv1.WorkerWorkloadState(one.State),
+		})
+	}
+
+	return serverv1.WorkerWorkloads{Total: held.Total, Items: items}
 }
 
 // cordonWorker closes the worker that If-Match names to new workloads, or opens it. The
@@ -180,5 +207,6 @@ func workerBody(one workers.Worker) serverv1.Worker {
 			Version:    one.Version,
 			ReportedAt: one.ReportedAt.UTC().Format(time.RFC3339),
 		},
+		Workloads: nil, // Only the view of one worker has it.
 	}
 }

@@ -1,0 +1,20 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mb24ppy6ehjrxt0359f0f88f
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: the server receives the files of an output
+  system: server
+  shall: store its archive without ever unpacking it
+x-afakt-reason: A guest wrote the archive, and a hostile one could use it against the program that opens it.
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/archived/0008-workload-objects/index.md"
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  no-code:
+    method: inspection
+    level: whole
+    shows: No code of the server or the worker unpacks the archive of an output.

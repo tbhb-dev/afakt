@@ -16,14 +16,14 @@ sidebar: {label: Overview, order: 0}
 
 # Build workflow
 
-One run of this workflow is one attempt at the code for a work item or for a [request without one](#a-build-without-a-work-item), or at the fix of a pull. An agent writes the code. The workflow then checks what it left, and makes the commit, the push, and the pull itself, because [an agent never pushes](../../pulls.md#heads). Everything here is a proposal.
+One run of this workflow is one attempt at the code for a work item or for a [request without one](#a-build-without-a-work-item), or at the fix of a pull. An agent writes the code and commits it. The workflow then checks what it left and pushes the commit. It also opens the pull, because [an agent never pushes](../../pulls.md#heads). [The build workflow](../../../workloads/snapshots.md#the-build-workflow) has the stages, with each one's workload and credentials. Everything here is a proposal.
 
 | | |
 | --- | --- |
 | Started by | The [work item workflow](../work-item/index.md) or the [pull workflow](../pull/index.md), as a child of theirs. For a [request without a work item](#a-build-without-a-work-item), the [work service](../index.md#who-starts-what) |
 | ID | `build/BUILD`, with the ID of the [build's record](#the-record-of-a-build) |
 | Ends | With one of the [results](#results). It doesn't wait for reviews, checks, or the merge |
-| Starts | One launch of [the maker](maker.md#the-maker), and a second one only to repair a draft |
+| Starts | A launch of [the maker](maker.md#the-maker), another turn for each repair, and the one-off workloads [for the hooks and the push](../../../workloads/snapshots.md#the-build-workflow) |
 
 These pages have the rest:
 
@@ -35,10 +35,10 @@ These pages have the rest:
 
 | Kind | Started by | Key | What the agent leaves |
 | --- | --- | --- | --- |
-| `Build` | Work item workflow | The item, the target branch, and the number | A patch for a new pull, and the pull's title and description |
+| `Build` | Work item workflow | The item, the target branch, and the number | Commits for a new pull, and the pull's title and description |
 | `Research` | Work item workflow | The item and the number | A report. It becomes a pull with one file. A short one becomes a comment on the item |
 | `Build` or `Research` without a work item | Work service | From the caller | The same. A short report stays in the build's record |
-| `Fix` | Pull workflow | The pull and the number | A patch for the same pull, or an answer to each finding |
+| `Fix` | Pull workflow | The pull and the number | Commits for the same pull, or an answer to each finding |
 
 The [number](../common-rules.md#numbers-for-attempts) says which attempt this is.
 
@@ -74,19 +74,18 @@ Nobody waits for such a build, so nothing starts another one after a failure. Th
 
 ## States
 
-![The build starts in Working, after the commit and the inputs are fixed. When the maker's launch has ended, Checking looks at the result. If only a draft is invalid, the build goes back to Working once. With a usable patch, Committing comes next. Without a patch, the build ends as Explained if there are answers or a reason. A short report ends it as Delivered, and nothing usable as Failed. A patch over the size limit ends it as TooBig. After Committing comes Pushing. If the branch has moved, the build is Outdated. A head for an open pull ends it as Delivered. For a first head, Opening makes the pull, and then it's Delivered too. Opening ends the build as Failed if the search for the source branch finds somebody else's pull with the same name. A dashed line leads from Failed to a box with the faults that can be behind it, such as a secret in the patch.](./states.d2)
+![The build starts in Working, after the start commit and the inputs are fixed. When the maker's turn has ended, Checking looks at the results, and runs the checks and hooks. If the output, a check, or a hook failed, the build goes back to Working. When they pass, Pushing comes next. Without a new commit, the build ends as Explained if there are answers or a reason. A short report ends it as Delivered, and nothing usable as Failed. It ends as TooBig if the change stays over the size limit. If the branch has moved, the build is Outdated. A head for an open pull ends it as Delivered. For a first head, Opening makes the pull, and then it's Delivered too. Opening ends the build as Failed if the search for the source branch finds somebody else's pull with the same name. A dashed line leads from Failed to a box with the faults that can be behind it, such as a secret in a report.](./states.d2)
 
 | From | When | To | What the workflow does |
 | --- | --- | --- | --- |
 | Start | `MayStart` says yes | `Working` | Fixes the start commit and the version of each input, and gives the work to the maker |
-| `Working` | The launch has ended | `Checking` | Reads the patch and the drafts from the launch's result |
-| `Checking` | The patch is good, but a draft is missing or invalid | `Working` | Gives the same agent the drafts alone, once, with `Send`. It ignores any change to the code from then on |
-| `Checking` | There's a usable patch | `Committing` | Makes the commit in afakt's own copy of the repository |
-| `Checking` | A `Fix` has no patch, but an answer to each finding or a reason outside the pull | `Explained` | Stores the answers |
-| `Checking` | A `Research` has no patch, but a [short report](#open-questions) | `Delivered` | Stores the report as a comment on the item, or in the build's record if there's no item |
-| `Checking` | The patch is [over the limit for its size](maker.md#before-the-commit) | `TooBig` | Keeps the patch with the launch, and pushes nothing |
+| `Working` | The maker's turn has ended, and its [output](../../../workloads/input-output.md#output) isn't `Pending` | `Checking` | Checks the maker's [`results.json`](../../../workloads/input-output.md#output) and takes a snapshot. Then it runs the [checks and hooks](../../../workloads/snapshots.md#the-build-workflow) |
+| `Checking` | The output, a check, or a hook failed | `Working` | Gives the same agent the reason as its next message, with `Send` |
+| `Checking` | The checks and hooks pass | `Pushing` | Pushes the maker's commit |
+| `Checking` | A `Fix` has no new commit, but an answer to each finding or a reason outside the pull | `Explained` | Stores the answers |
+| `Checking` | A `Research` has no commit, but a [short report](#open-questions) | `Delivered` | Stores the report as a comment on the item, or in the build's record if there's no item |
+| `Checking` | The change stays [over the limit for its size](maker.md#before-the-push) | `TooBig` | Keeps the patch with the launch, and pushes nothing |
 | `Checking` | None of these | `Failed` | Stores the reason. [A launch that ends without its patch](../../../../faults/agent-result-incomplete.md) can end the workflow here, and so can [other faults](faults.md#faults) |
-| `Committing` | The commit is there | `Pushing` | Pushes it |
 | `Pushing` | The source branch isn't where the build started | `Outdated` | Pushes nothing |
 | `Pushing` | The pull exists | `Delivered` | Records the head with its launch |
 | `Pushing` | It's the first head | `Opening` | Opens the pull |
@@ -119,5 +118,4 @@ An agent may also end with a question, because it can't go on without the answer
 
 ## Open questions
 
-1. **Does a program run the repository's checks again before the push?** The proposal is no. It would take another workload for each build, and the forge does the same right after the push.
-2. **How short is a report that fits into a comment?** The proposal is 300 words.
+1. **How short is a report that fits into a comment?** The proposal is 300 words.

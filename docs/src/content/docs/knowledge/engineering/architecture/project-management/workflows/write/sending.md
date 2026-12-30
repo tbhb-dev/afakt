@@ -38,7 +38,7 @@ Questions come first, because a person has to see them. Repeats of checks follow
 
 ## Before a text goes out
 
-- **A text with a secret doesn't go out.** The same program as [before a commit](../../../work-management/workflows/build/maker.md#before-the-commit) looks through every text. Agents write questions and comments, and a public repository shows them to everybody.
+- **A text with a secret doesn't go out.** The same program as [before a push](../../../work-management/workflows/build/maker.md#before-the-push) looks through every text. Agents write questions and comments, and a public repository shows them to everybody.
 - **Neither does a stranger's text under afakt's name.** It's only where it came from.
 - **Safe mode holds everything back.** `WriteChange` reads the switch right before each call, and also before another try. Even a stop right after `Comparing` then keeps the text in afakt.
 

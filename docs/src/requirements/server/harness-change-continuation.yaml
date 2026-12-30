@@ -1,0 +1,24 @@
+---
+type: Requirement
+tags:
+  - agents
+x-afakt-id: 01mb24ppxzf2gskkf8c7q9dzzz
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a change of a conversation's profile restarts the harness
+  system: server
+  shall: give the new launch what the conversation's `continuationPolicy` says about everything that its earlier harnesses left
+x-afakt-reason: Each harness reads its own files. It wouldn't learn what the others did.
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/archived/0008-workload-objects/index.md"
+    - "../../needs/keep-their-tools.yaml"
+x-afakt-verification:
+  there-and-back:
+    method: test
+    level: part
+    shows: With `Session`, a conversation goes from Claude Code to Codex and back. Each new launch gets a file with the turns that its harness hasn't seen.
+  none:
+    method: test
+    level: part
+    shows: With `None`, the home folder has lost the conversations and notes of every harness before the new one starts.

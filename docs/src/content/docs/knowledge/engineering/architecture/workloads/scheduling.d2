@@ -10,7 +10,7 @@ server: afakt server {
   workflow: Another workflow, such as the agent dispatcher
   dispatcher: Workload dispatcher
   scheduler: Scheduler
-  db: Starts and workers {shape: cylinder}
+  db: Instances and workers {shape: cylinder}
 }
 
 temporal: Task queue of the worker {shape: queue}
@@ -21,8 +21,8 @@ host: Worker host {
 }
 
 caller -> server.api: workload spec
-server.api -> server.dispatcher: start
-server.workflow <-> server.dispatcher: start as a child, get the end
+server.api -> server.dispatcher: new instance
+server.workflow <-> server.dispatcher: run as a child, get the end
 server.dispatcher <-> server.db: wait for the reservation, the claim, and the end
 server.scheduler <-> server.db: filter, rank, reserve
 server.dispatcher -> temporal: start the workload runner

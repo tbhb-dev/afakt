@@ -106,11 +106,29 @@ afakt corrects these faults itself, or they're over after a while. Nobody has to
 
 [A worker's name is in use](../../faults/worker-name-in-use.md): the server refuses its reports, and nothing places a workload by those reports yet. Once the server picks the worker, the fault needs an alarm. Workers don't claim starts yet either. When they do, [a claimed start that its worker no longer has](../../faults/workload-start-lost.md) needs one too, because someone loses their work.
 
+The faults of a reserved start don't affect anyone yet, because no route creates or reserves a start:
+
+- [A worker stops reporting while it holds a start](../../faults/worker-silent.md)
+- [A worker can't prepare a start](../../faults/worker-refuses-start.md)
+- [A worker reports but takes no work](../../faults/worker-takes-no-work.md)
+
+When the server begins to place starts, decide again which of these needs an alarm. Until then, whoever reads a start sees why it waits.
+
 [The guest can't check a repository out](../../faults/guest-checkout-fails.md): no host sends `workspace.checkout` yet. Once one does, whoever started the workload gets the error.
 
 [The guest can't send the patch of a workspace](../../faults/workspace-patch-missing.md): so far, nothing requests one with `workspaceDiff`. Once the supervisor does, the result of the workload says why the patch is missing.
 
 A [worker that can't read or save its ID](../../faults/worker-identity-unavailable.md) still takes launches. It reports to the server once it saves its ID and run number.
+
+- [A workspace can't get its first files](../../faults/repository-refused.md): the reason on the instance has it, once somebody builds the fill.
+- [The output of a workload is missing or invalid](../../faults/output-invalid.md), or [the file system of an output has damage](../../faults/output-file-system-damaged.md): whoever waits for the output gets the reason.
+- If [a worker loses an output](../../faults/output-lost.md), the output says so, and no alarm can bring the files back.
+- [The guest can't unpack an input](../../faults/input-unpack-fails.md): whoever creates the workload sees the failed start.
+- [The host with the newest disks doesn't come back](../../faults/newest-disks-host-gone.md): whether it needs an alarm is open until somebody builds that part.
+- [A workload waits after a quarantine](../../faults/quarantine-destroy-blocks-workload.md): nobody has decided on an alarm for it either.
+- [afakt can't restore saved memory](../../faults/saved-memory-restore-fails.md): the conversation goes on from its disks.
+- If [a snapshot fails or disappears](../../faults/snapshot-fails.md), the step that needs it fails and says so.
+- [A pinned input is no longer there](../../faults/pinned-input-gone.md): whoever creates the workload sees the refusal.
 
 ## An alarm can't help
 

@@ -40,7 +40,7 @@ An activity called `MayStart` answers whether an agent can get work right now. W
 2. No [pause](../waiting.md#pauses) covers the record. This doesn't count for the review of a [pull of an attempt](pull/index.md#pulls-of-an-attempt), or for [`operate`](../../change-management/workflows/common-rules.md#agents).
 3. The item, if there is one, has every yes that [its origin](../origins.md#rights-of-each-origin) calls for. Completing the item's text and the review of that text don't need the operator's yes, because it comes only after the approval. A [stranger's text](../../project-management/integrations.md#edits-from-outside) still needs somebody to accept it first.
 4. If a loop for improvements started the work, its [share of launches](../origins.md#limits-for-improvements) has room.
-5. No other launch of the same kind works on the same record, and the agent that would get the work has no open launch.
+5. No other launch of the same kind works on the same record, and the agent that would get the work isn't in the middle of a turn. A launch that waits for the next message doesn't count.
 6. Fewer than three launches of this kind [have failed in a row](../waiting.md#kinds-of-wait) for this record. The count goes on when another agent takes over.
 
 If the last one isn't true, the operator gets a question. For the others, the workflow waits, and looks again after a wake or a minute.

@@ -64,10 +64,12 @@ The process has [four rounds](https://ooux.com/masterclass-ooux-certification), 
 Someone can start on the screen when its page says all this:
 
 1. Which question the screen answers, who asks it, what they decide with the answer, and how soon they need it.
-2. Its [display level](../../design/foundations/display-levels.mdx) and alarms.
-3. Its objects.
-4. Which of their relationships and attributes appear, and in what order.
-5. What the screen says while it loads, when it's empty, after an error, and when its data is old.
-6. Every action that it offers, and the version that brings it.
+2. What the person notices, what it means, what comes next, and what they do then. This is also the place for draft alarms. Some show on the screen, and the page is as plain about each one that the screen has no way to show, because a quiet screen must never suggest more than it knows.
+3. Its [display level](../../design/foundations/display-levels.mdx) and alarms.
+4. Its objects.
+5. Which of their relationships and attributes appear, and in what order.
+6. What the screen says while it loads, when it's empty, after an error, and when its data is old.
+7. Every action that it offers, and the version that brings it.
+8. How old its answer may be, and how the screen keeps it that new.
 
 The screen itself is ready when it does what the page says with the answers of a real server. After that, a change to one of them changes the other in the same pull request.

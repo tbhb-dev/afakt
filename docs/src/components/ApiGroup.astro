@@ -1,0 +1,27 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+// The page of a group of the API: an inner sidebar with its two parts, and what the page shows beside it.
+const sections = ["Resources", "Operations"]
+---
+<div class="api-group">
+  <nav aria-label="Resources and operations">
+    {sections.map(section => (
+      <section>
+        <h2 id={section.toLowerCase()}>{section}</h2>
+        <p>None yet.</p>
+      </section>
+    ))}
+  </nav>
+  <div><slot /></div>
+</div>
+<style>
+  .api-group { display: grid; gap: var(--afakt-docs-content-gap-y); }
+  @media (min-width: 50rem) {
+    .api-group { grid-template-columns: 1fr 3fr; }
+  }
+  .api-group > * { margin: 0; }
+  nav { border-inline-end: var(--afakt-docs-stroke-rule) solid var(--afakt-docs-hairline-strong); }
+  h2 { font: var(--afakt-docs-text-h5); }
+</style>

@@ -31,13 +31,37 @@ type startsFake struct {
 
 	outcome worker.OutcomeReport
 	end     worker.EndReport
+	claimed worker.Claim
+	answer  worker.ClaimAnswer
+	needs   worker.Preparation
+	refused worker.Refusal
 	err     error
+}
+
+func (s *startsFake) Refuse(_ context.Context, refused worker.Refusal) error {
+	s.refused = refused
+
+	return s.err
+}
+
+func (s *startsFake) Preparation(context.Context, worker.Claim) (worker.Preparation, error) {
+	if s.err != nil {
+		return worker.Preparation{}, s.err
+	}
+
+	return s.needs, nil
 }
 
 func (s *startsFake) ConfirmEnd(_ context.Context, report worker.EndReport) error {
 	s.end = report
 
 	return s.err
+}
+
+func (s *startsFake) Claim(_ context.Context, claim worker.Claim) (worker.ClaimAnswer, error) {
+	s.claimed = claim
+
+	return s.answer, s.err
 }
 
 func (s *startsFake) RecordOutcome(_ context.Context, report worker.OutcomeReport) error {
@@ -93,16 +117,16 @@ func TestOutcomeRoute(t *testing.T) {
 		status int
 		err    error
 	}{
-		"not-found":            {http.StatusNotFound, workload.ErrNotFound},
+		codeNotFound:           {http.StatusNotFound, workload.ErrNotFound},
 		"outcome-not-accepted": {http.StatusConflict, worker.ErrClaimRefused},
-		"database-unavailable": {http.StatusServiceUnavailable, context.DeadlineExceeded},
+		codeNoDatabase:         {http.StatusServiceUnavailable, context.DeadlineExceeded},
 	} {
 		fake.err = row.err
 		checkRefused(t, row.status, code, func() (int, string) { return post(fake, outcomeBody) })
 	}
 
 	// A server without the lock of its database.
-	checkRefused(t, http.StatusServiceUnavailable, "workers-unavailable",
+	checkRefused(t, http.StatusServiceUnavailable, codeNoWorkers,
 		func() (int, string) { return post(nil, outcomeBody) })
 }
 

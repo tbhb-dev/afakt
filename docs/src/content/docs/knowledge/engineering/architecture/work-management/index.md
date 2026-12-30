@@ -36,7 +36,7 @@ Dashed boxes come from the forge, through an [integration](../project-management
 - **A [build](workflows/build/index.md) is one attempt at the code.** It's for a work item or for the fix of a pull. A person can also ask for one without a work item.
 - **A [question](questions.md) goes to a person, and gets an [answer](questions.md#answers).** Work items can wait for it.
 - **A [review](reviews.md) is the request to judge one version, and gets a [verdict](reviews.md#verdicts).** After a push, the old verdicts and [checks](reviews.md#checks) no longer count.
-- **An [agent](agents.md) works on one record at a time and leaves others.** Often, that's a work item, but it can also be a pull that needs a fix or a review that needs a verdict. Each run of the agent is a launch, and afakt links the launch to its record.
+- **An [agent](agents.md) works on one record at a time and leaves others.** Often, that's a work item, but it can also be a pull that needs a fix or a review that needs a verdict. Each run of the agent is a launch, and afakt links the launch to each record that it worked on.
 - **What an item or a pull [waits for](waiting.md) follows from all these records.** afakt says who has to act, and since when.
 - **A [merge](pulls.md#merges) is one attempt to bring a head into the target branch.** It can fail, and a later one can succeed.
 - **A merge never finishes a work item.** Its criteria have to hold, and [verifications](requirements.md#verifications) show whether they do.
