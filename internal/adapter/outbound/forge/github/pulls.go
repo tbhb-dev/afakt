@@ -95,9 +95,9 @@ func (c *Client) OpenPull(
 		return found, nil
 	}
 
-	return forge.Pull{}, errors.Join(
-		cmp.Or(err, failed, error(&forge.Error{Kind: forge.Unavailable})),
-	)
+	lost := &forge.Error{Kind: forge.Unavailable} // For a new pull that the answer didn't describe.
+
+	return forge.Pull{}, errors.Join(cmp.Or(err, failed, error(lost)))
 }
 
 // find returns the App's own open pull of these branches, or none. Somebody else's is an error. Each pull is

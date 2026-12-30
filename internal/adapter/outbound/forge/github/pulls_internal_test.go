@@ -180,14 +180,11 @@ func TestOpenPullAsks(t *testing.T) {
 	pull := forge.NewPull{Source: "a/../b?c#%", Target: "main", Title: "t", Text: "x"}
 	_, err := newClient(side).OpenPull(t.Context(), app, repo(), pull)
 
-	for _, part := range []string{
-		`{"permissions":{"pull_requests":"write"},"repositories":["Hello-World"]}`,
-		`POST /repos/octocat/Hello-World/pulls {"base":"main","body":"x","head":"a/../b?c#%","title":"t"}`,
-	} {
-		// The stand-in's pull is of other branches, so the call can't return it.
-		if err == nil || !strings.Contains(side.asked, part) {
-			t.Error("didn't ask", part, err, side.asked)
-		}
+	token := `{"permissions":{"pull_requests":"write"},"repositories":["Hello-World"]}`
+	post := `POST /repos/octocat/Hello-World/pulls {"base":"main","body":"x","head":"a/../b?c#%","title":"t"}`
+	// The stand-in's pull is of other branches, so the call can't return it.
+	if err == nil || !strings.Contains(side.asked, token) || !strings.Contains(side.asked, post) {
+		t.Error("didn't ask", err, side.asked)
 	}
 
 	side.asked, pull.Source = "", "owner:branch"
