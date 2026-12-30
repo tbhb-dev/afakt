@@ -133,4 +133,4 @@ For a refused address or internal name, the supervisor records the first refusal
 
 ### Not built yet
 
-The plan still has a status of its own for a refused address in the guest connection, and a line for the end of each connection. Today, only `ID.model.log` has a line for one that succeeds, so a workload without an LLM profile has none. A name that a rule refuses would look like one that doesn't exist.
+The plan still has a status of its own for a refused address in the guest-supervisor connection, and a line for the end of each connection. Today, only `ID.model.log` has a line for one that succeeds, so a workload without an LLM profile has none. A name that a rule refuses would look like one that doesn't exist.

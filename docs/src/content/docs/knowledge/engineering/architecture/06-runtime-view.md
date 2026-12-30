@@ -9,7 +9,7 @@ generated:
     session: sha-256-64:6b1619eb031cf87a
     at: "2026-12-20T17:00:41Z"
 status: draft
-updated: "2026-12-29"
+updated: "2026-12-30"
 tags: [afakt, architecture]
 title: Runtime view
 type: Architecture Overview
@@ -129,11 +129,11 @@ A report ends a claimed start as `lost` if it leaves the start out, but only und
 
 ## Model request
 
-![Model request path from the harness through the guest connection and the model endpoint to the LLM gateway](./model-request.d2)
+![Model request path from the harness through the guest-proxy connection and the model endpoint to the LLM gateway](./model-request.d2)
 
-1. Configure the harness's base URL to point at `llm.afakt.internal`. A DNS stub in the guest returns a synthetic address, and `afakt-guest-agent` captures the connection and opens `CONNECT` on the hop.
-2. The [model endpoint](../../terms/model-endpoint.md) ends the harness's Transport Layer Security (TLS) session with a certificate from the [workload certificate authority](../../terms/workload-certificate-authority.md). Its signing key stays in the supervisor. Before sending the request, the proxy checks that the `CONNECT` authority, the TLS server name, and `Host` agree, then sends one `POST /v1/llm/requests` on the supervisor connection with the harness's request as its body.
-3. The LLM gateway binds the request to the launch of this workload and boot. It finds that launch, and with it the agent, from the link's SPIFFE Verifiable Identity Document (SVID) and its own records. It writes the request record before it routes. If it can't write the record, nothing goes upstream.
+1. Configure the harness's base URL to point at `llm.afakt.internal`. A DNS stub in the guest returns a synthetic address, and `afakt-guest-agent` captures the connection and opens `CONNECT` on the guest-proxy connection.
+2. The [model endpoint](../../terms/model-endpoint.md) ends the harness's Transport Layer Security (TLS) session with a certificate from the [workload certificate authority](../../terms/workload-certificate-authority.md). Its signing key stays in the supervisor. Before sending the request, the proxy checks that the `CONNECT` authority, the TLS server name, and `Host` agree, then sends one `POST /v1/llm/requests` on the supervisor-server connection with the harness's request as its body.
+3. The LLM gateway binds the request to the launch of this workload and boot. It finds that launch, and with it the agent, from the connection's SPIFFE Verifiable Identity Document (SVID) and its own records. It writes the request record before it routes. If it can't write the record, nothing goes upstream.
 4. Next, the gateway reads the body to its end and checks the account's state, the spend caps and the launch's model.
 5. It puts the credential in place of the placeholder and forwards the request with every other byte unchanged. It takes any method and path, but only ever connects to the provider's own host. While the response streams back, compressed or not, the gateway passes on each chunk unchanged as it arrives. afakt doesn't search the response for secrets. After a response that breaks off, the gateway resets the stream, so that no part looks complete. When the response ends, the gateway bills the usage and completes the record.
 
@@ -192,7 +192,7 @@ The design goes further:
 
 - **Worker or server restart.** Workload supervisors keep running. From the workload folders, the worker finds and adopts its running supervisors. It resumes output at the last position the server has. Its first report answer has both control lists. The server [restores missing Workload workflows](workloads/workflows/workload/faults.md#recovery) from the database.
 - **What doesn't survive.** If the worker can't adopt a guest, the instance is `Lost`, which [isn't final for its workload](workloads/instances.md#crashes), and its launch ends `lost` `guest-lost`. On vz the VM runs inside `afakt-workload`, so a supervisor crash there has the same result. A server restart interrupts the turn of an agent that runs over the Agent Client Protocol, because [the session runs in the server](agents/execution.md#a-lost-session-owner). On another provider the guest can keep running after its supervisor stops. Whether a new supervisor can re-key that guest is open.
-- **Guest agent restart.** s6 restarts `afakt-guest-agent`. The workload's containers, their tasks and the pinned eBPF hooks survive, and the guest redials the hop. A dropped tunnel replays its task log from the last offset.
+- **Guest agent restart.** s6 restarts `afakt-guest-agent`. The workload's containers, their tasks and the pinned eBPF hooks survive, and the guest dials the proxy again. A dropped tunnel replays its task log from the last offset.
 
 ## Fault, response, and alarm
 

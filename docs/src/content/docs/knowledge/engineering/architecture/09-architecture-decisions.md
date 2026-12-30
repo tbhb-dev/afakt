@@ -1,7 +1,7 @@
 ---
 description: Where afakt's architecture decisions are recorded, and the decisions the destination design rests on.
 status: draft
-updated: "2026-12-25"
+updated: "2026-12-30"
 tags: [afakt, architecture]
 title: Architecture decisions
 type: Architecture Overview
@@ -31,7 +31,7 @@ afakt records each decision as its own file, as the [guide on decision records](
 
 ## Network and credentials
 
-- A guest has no network device. Everything it sends leaves over the hop to its own supervisor.
+- A guest has no network device. Everything it sends leaves over the guest-supervisor connection.
 - Each workload's supervisor applies its own mediator behind a fixed egress floor that no policy can lift, and makes every connection itself.
 - No credential enters a guest. The LLM gateway and the Model Context Protocol (MCP) gateway hold model and tool credentials and bind each request to its running launch, and the forge token stays in the forge broker.
 - Interactive sessions use each harness's Agent Client Protocol (ACP) adapter. The server's session owner is the one process that runs the ACP client.
@@ -40,7 +40,7 @@ afakt records each decision as its own file, as the [guide on decision records](
 
 - The public API is REST and JSON under `/api/v1`, written OpenAPI first.
 - The database's outbox is the event record, and NATS fans events out without keeping them as the record.
-- The JetStream key-value store holds the link registry.
+- The JetStream key-value store holds the connection registry.
 - Every API operation [specifies](audit/adding-an-action.md#statement-of-an-api-operation) the audit records it writes, or why it has none.
 - Each grant of a credential has one audit record, and each model request points to its grant's.
 - State machine columns use the names `state`, `from_state`, and `to_state`.

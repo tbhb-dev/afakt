@@ -139,7 +139,7 @@ These settings differ from the defaults, which are for servers:
 | --- | --- | --- |
 | `-q` | 1,000 milliseconds between `TERM` and `KILL` at the end | The default of 3 seconds makes each stop longer. With 1 second, 27 of 27 stops were clean |
 | `-1` | Write the log to the console too | The console is there when the guest doesn't answer |
-| `-N` | Keep the `/run` of the initrd | The files for the guest connection are there |
+| `-N` | Keep the `/run` of the initrd | The files for the guest-supervisor connection are there |
 | `-u` | `log` | The logger doesn't need root |
 | Ctrl-Alt-Del, signal `INT` | Power off. The default is a reboot | afakt never reboots a guest |
 | Scripts `crash` and `finish` of `s6-svscan` | Power off. The default is a reboot | The same |
@@ -167,7 +167,7 @@ These settings differ from the defaults, which are for servers:
 
 ### Guest agent crashes
 
-**In the first version, a crash of the guest agent ends the instance.** The key for the guest connection was only in the memory of the old guest agent. s6 starts a new one, but it can't authenticate to the host. After 30 seconds, the instance is `Lost`. The new guest agent saves the disks and powers off then, as after any 30 seconds without the host.
+**In the first version, a crash of the guest agent ends the instance.** The key for the guest-supervisor connection was only in the memory of the old guest agent. s6 starts a new one, but it can't authenticate to the host. After 30 seconds, the instance is `Lost`. The new guest agent saves the disks and powers off then, as after any 30 seconds without the host.
 
 **The rest of this section applies once a restarted guest agent has its key.** Whether and how it keeps the key is an [open question](#open-questions).
 
@@ -181,7 +181,7 @@ For the host, such a crash is a broken session and not a lost guest, because the
 | Connections to the standard input of commands | The proxy opens them again |
 | The listeners from the table before | Connections fail for about a second |
 | Watches on ports | The proxy requests them again |
-| The key for the guest connection | The guest agent reads it again. See [Open questions](#open-questions) |
+| The key for the guest-proxy connection | The guest agent reads it again. See [Open questions](#open-questions) |
 
 The new guest agent takes these steps (proposed):
 
@@ -190,7 +190,7 @@ The new guest agent takes these steps (proposed):
 3. Open the pinned BPF programs and their maps. It never loads them itself. If they're missing, the captured connections fail.
 4. Listen again on the ports from the table before.
 5. Load the containers and tasks from containerd, open the pipes with their output again, and go on writing the logs.
-6. Read the certificates and the key for the guest connection again, dial the host, and authenticate.
+6. Read the certificates and the key for the guest-proxy connection again, dial the host, and authenticate.
 7. Send the first message, with the boot ID from `/proc/sys/kernel/random/boot_id`, the number of starts, and the number of the session. The proxy accepts it. If the old session is still open, the proxy closes that one.
 8. Open the control stream. That stops the timer from step 1.
 
@@ -302,7 +302,7 @@ On `main`, [local workloads](../../../../manual/explanation/workloads/index.md) 
 
 ## Open questions
 
-- **Where does the key for the guest connection stay, so that a restarted guest agent can use it?** [Workload identity](identity.md) has the options. Recommendation: `/run/afakt/guestconn/`, a folder in memory that only root can open and that no container gets. Until there's an answer, a crash of the guest agent ends the workload.
+- **Where does the key for the guest-proxy connection stay, so that a restarted guest agent can use it?** [Workload identity](identity.md) has the options. Recommendation: `/run/afakt/guestconn/`, a folder in memory that only root can open and that no container gets. Until there's an answer, a crash of the guest agent ends the workload.
 - **What happens to captured connections while the guest agent is down, with `nftables` alone?** The rules stay and the port has no listener, so they should fail, but nobody has tested it. Recommendation: test it in CI before the guest agent becomes a service.
 - **Does a session continue after a crash of the guest agent?** The tests used stand-ins for the proxy and the guest agent, without authentication, and without calls to repeat. Recommendation: run the crash test with the real programs before s6 becomes PID 1.
 - **Does this design work on each hypervisor?** The current versions of s6 have only run on macOS, with an arm64 guest. Recommendation: the boot test covers Cloud Hypervisor and Hyper-V before an image for them comes out.

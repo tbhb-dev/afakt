@@ -6,7 +6,7 @@ sidebar:
 description: "The VM image that afakt pins, the container image, and their parts."
 tags: [afakt, security, threat-model]
 status: draft
-updated: "2026-12-24"
+updated: "2026-12-30"
 x-afakt-id: 01mafc4gsrfd08q185d4hv9hah
 x-afakt-label: TB5
 x-afakt-relations:
@@ -22,9 +22,11 @@ x-afakt-relations:
 
 From [Z3](../zones/user-account.md) to [Z4](../zones/image-registry.md).
 
-## What crosses
+## Attack surface
 
-The VM image that `afakt` pins, the container image, and their parts.
+| Entry point | Data |
+| --- | --- |
+| Answers of the registry | The VM image that `afakt` pins, the container image, and their parts |
 
 ## What protects it
 

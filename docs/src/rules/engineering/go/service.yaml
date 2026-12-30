@@ -76,7 +76,7 @@ x-afakt-rules:
         shows: The setting for a secret is the path of a file, and no log call or error gets that file's content.
 x-afakt-exceptions:
   - "`go-service-002`: in `afakt server`, `GET /healthz` may also fail if the [fault manager](../../../content/docs/knowledge/engineering/architecture/fdir/watchdog.md#what-it-checks) itself hangs, even though the process runs and can handle a request. This exception is for a plan: `afakt server` doesn't have a fault manager yet. Nothing in the process could react to such a hang. The fault manager is a part of the process there, and not a dependency."
-  - "`go-service-006`: the server for the guest connection in `internal/adapter/inbound/guestconn/session.go` sets only `ReadHeaderTimeout`, because its one session can last as long as the workload runs. The guest has to authenticate first, and the server limits the number of streams and the size of its buffers."
+  - "`go-service-006`: the server for the guest-supervisor connection in `internal/adapter/inbound/guestconn/session.go` sets only `ReadHeaderTimeout`, because its one session can last as long as the workload runs. The guest has to authenticate first, and the server limits the number of streams and the size of its buffers."
 x-afakt-relations:
   see-also:
     - ../standards.yaml

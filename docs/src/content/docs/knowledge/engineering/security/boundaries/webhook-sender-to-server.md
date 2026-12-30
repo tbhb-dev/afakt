@@ -6,7 +6,7 @@ sidebar:
 description: "GitHub, or anyone else who reaches the address, sends the server a webhook."
 tags: [afakt, security, threat-model]
 status: draft
-updated: "2026-12-29"
+updated: "2026-12-30"
 x-afakt-id: 01mb27y1ckejn9wq0sa04gqr67
 x-afakt-label: TB13
 x-afakt-relations:
@@ -24,10 +24,12 @@ From [Z6](../zones/internet.md) to [Z3](../zones/user-account.md). The sender op
 
 The route has a listener of its own, which the server opens only with `server.webhook_address`. Even without a [secret](../assets/webhook-secret.md), the receiver there answers 401 without reading the body. For the address, the server accepts only a loopback, Tailscale, or private one, so GitHub needs a proxy or a tunnel that the operator sets up.
 
-## What crosses
+## Attack surface
 
-- **To the server:** a body of JSON with its signature, and headers that name the event and the delivery. In a real webhook, strangers can write some of the text, such as a title or a branch name.
-- **Back to the sender:** a status without a body from the route.
+| Entry point | Data |
+| --- | --- |
+| Request to the server | A body of JSON with its signature, and headers that name the event and the delivery. In a real webhook, strangers can write some of the text, such as a title or a branch name |
+| Answer to the sender | A status without a body from the route |
 
 ## What protects it
 
