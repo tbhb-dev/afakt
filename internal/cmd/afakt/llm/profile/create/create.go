@@ -99,6 +99,7 @@ func NewCmdCreate(deps factory.Factory, run Runner) *cobra.Command {
 		"LLM providers: " + providers() + "\n\n" +
 		"Exit status: 0 if the profile is ready or on help, 1 on failure, 2 on an interrupt."
 	cmd.Example = "  afakt llm profile create claude-code primary"
+
 	const positional = 2 // The provider and the name.
 
 	cmd.Args = cmdutil.WrapArgs(cobra.ExactArgs(positional))
