@@ -78,7 +78,7 @@ internal/modules/web/internal/site/web.go New
 internal/modules/web/internal/site/web.go refuse
 internal/modules/web/internal/site/web.go setHeaders
 
-# RFC 0018's new server and modules (starting with models) will call faults, registryhttp, and errs: tbhb-dev/afakt#3008.
+# RFC 0018's new server and modules (starting with models) will call faults and errs: tbhb-dev/afakt#3008.
 internal/modules/faults/faults.go FailureMode.String
 internal/modules/faults/faults.go NewFailureMode
 internal/modules/faults/faults.go Of
@@ -101,9 +101,3 @@ internal/modules/faults/retry.go retry
 internal/modules/faults/telemetry.go NewTelemetry
 internal/modules/faults/telemetry.go Telemetry.start
 internal/platform/errs/errs.go CodeError.Error
-internal/platform/registryhttp/registry.go Classify
-internal/platform/registryhttp/registry.go SignIn.RoundTrip
-internal/platform/registryhttp/registry.go Unreachable
-internal/platform/registryhttp/registry.go address
-internal/platform/registryhttp/registry.go statusError
-internal/platform/registryhttp/registry.go transportFailure
