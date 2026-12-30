@@ -18,6 +18,29 @@ type Querier interface {
 	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
 }
 
+// Statements runs a module's statements, on the pool or on a transaction. It
+// keeps which one to itself, so no caller can commit or roll back through it.
+type Statements struct{ on Querier }
+
+// ExecContext runs a statement that returns no rows.
+func (s *Statements) ExecContext(
+	ctx context.Context, query string, args ...any,
+) (sql.Result, error) {
+	return s.on.ExecContext(ctx, query, args...)
+}
+
+// QueryContext runs a statement that returns rows.
+func (s *Statements) QueryContext(
+	ctx context.Context, query string, args ...any,
+) (*sql.Rows, error) {
+	return s.on.QueryContext(ctx, query, args...)
+}
+
+// QueryRowContext runs a statement that returns one row.
+func (s *Statements) QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row {
+	return s.on.QueryRowContext(ctx, query, args...)
+}
+
 // Handle is one module's way to the database.
 type Handle struct {
 	db     *DB
@@ -152,27 +175,23 @@ func (t *transaction) join(ctx context.Context, work func(context.Context) error
 // pool if there's none. So a store that reads inside its own transaction never
 // waits for SQLite's one connection. If another module opened the transaction,
 // Querier returns an error, and the transaction rolls back.
-//
-//nolint:ireturn // A store gets the pool or a transaction through one interface.
-func (h *Handle) Querier(ctx context.Context) (Querier, error) {
+func (h *Handle) Querier(ctx context.Context) (*Statements, error) {
 	open, err := h.current(ctx)
 
 	switch {
 	case err != nil:
 		return nil, err
 	case open != nil:
-		return open.tx, nil
+		return &Statements{on: open.tx}, nil
 	default:
-		return h.db.pool, nil
+		return &Statements{on: h.db.pool}, nil
 	}
 }
 
 // Tx returns the transaction that this module has open, and an error without
 // one. What must not commit apart from the module's records, such as an event,
 // goes through it.
-//
-//nolint:ireturn // Returning *sql.Tx would let the outbox commit or roll back.
-func (h *Handle) Tx(ctx context.Context) (Querier, error) {
+func (h *Handle) Tx(ctx context.Context) (*Statements, error) {
 	_, err := h.current(ctx)
 	if err != nil {
 		return nil, err
@@ -201,9 +220,7 @@ func (h *Handle) current(ctx context.Context) (*transaction, error) {
 // error without one. Only the store of the audit module calls it, because an
 // audit record commits with the change that it records. No other function
 // crosses modules.
-//
-//nolint:ireturn // The audit store must not end another module's transaction.
-func ForAudit(ctx context.Context) (Querier, error) {
+func ForAudit(ctx context.Context) (*Statements, error) {
 	open, ok := ctx.Value(transactionKey{}).(*transaction)
 	if !ok {
 		return nil, errNoTransaction
@@ -214,5 +231,5 @@ func ForAudit(ctx context.Context) (Querier, error) {
 		return nil, fmt.Errorf("%w: it was rolled back or has ended: %w", errNoTransaction, failed)
 	}
 
-	return open.tx, nil
+	return &Statements{on: open.tx}, nil
 }

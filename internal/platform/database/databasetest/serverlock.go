@@ -23,7 +23,7 @@ const holderEnv, holding = "AFAKT_TEST_SERVER_LOCK", "locked\n"
 const noticedIn, pause = 10 * time.Second, 10 * time.Millisecond
 
 // LockServer takes the server's lock on the named database, which can be a folder.
-type LockServer func(ctx context.Context, database string) (ownership.Lock, error)
+type LockServer func(ctx context.Context, database string) (ownership.Acquired, error)
 
 // HoldServerLock is the whole of a test named TestServerLockHolder, which
 // [ServerLock] runs in a child process. In a normal run it does nothing.
@@ -97,15 +97,9 @@ func holdInChild(t *testing.T, database string) func() {
 func startChild(t *testing.T, test, variable, ready string) func() {
 	t.Helper()
 
-	self, err := os.Executable()
-	must(t, err)
+	child := Child(t, test, variable)
 
-	//nolint:gosec // The child runs one test of this same binary.
-	child := exec.CommandContext(t.Context(), self, "-test.run=^"+test+"$")
-	// Without the rest of the environment, Bazel's test wrapper adds no process.
-	child.Env = []string{variable}
-
-	_, err = child.StdinPipe()
+	_, err := child.StdinPipe()
 	must(t, err)
 
 	output, err := child.StdoutPipe()
@@ -122,6 +116,32 @@ func startChild(t *testing.T, test, variable, ready string) func() {
 
 		_ = child.Wait() // It reports the kill.
 	}
+}
+
+// Child returns a process that runs one test of this program, with variable as
+// its whole environment. The caller starts it, and the test's end kills it.
+func Child(t *testing.T, test, variable string) *exec.Cmd {
+	t.Helper()
+
+	self, err := os.Executable()
+	must(t, err)
+
+	child := new(exec.Cmd)
+	child.Path, child.Args = self, []string{self, "-test.run=^" + test + "$"}
+	// Without the rest of the environment, Bazel's test wrapper adds no process.
+	child.Env = []string{variable}
+
+	t.Cleanup(func() {
+		if child.Process == nil {
+			return
+		}
+
+		// Both fail if somebody has waited for the process already.
+		_ = child.Process.Kill()
+		_ = child.Wait()
+	})
+
+	return child
 }
 
 func wantError(t *testing.T, got, want error) {
