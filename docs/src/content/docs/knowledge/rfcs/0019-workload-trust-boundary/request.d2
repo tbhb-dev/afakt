@@ -3,17 +3,21 @@
 
 shape: sequence_diagram
 
-program: Program in the guest
-proxy: Workload proxy
 server: afakt server
+supervisor: afakt-workload
+proxy: afakt-workload-proxy
+program: Program in the guest
 site: Site with an entry
 
+supervisor -> server: the values of this instance
+server -> server: check the right and the hosts,\nand record each one
+server -> supervisor: each value
+supervisor -> proxy: each value, unread.\nNo copy stays
 program -> proxy: a request
 proxy -> proxy: does an entry match?
 proxy -> site: no: the request as it is
-proxy -> server: yes, for the first time:\nthe entry's name
-server -> server: check the right and the hosts,\nand record the grant
-server -> proxy: the value, for 5 minutes\nafter the server's last word
-proxy -> site: the request with\nthe credential
+proxy -> site: yes: the request with\nthe credential
 site -> proxy: the answer
 proxy -> program: the answer
+server -> supervisor: later: a new value,\nor its end
+supervisor -> proxy: the same

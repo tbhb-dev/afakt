@@ -10,14 +10,15 @@ guest: "Virtual machine\nhostile" {
 }
 
 host: Computer of the workload {
-  supervisor: "afakt-workload\nvirtual machine, time limits, files"
+  supervisor: "afakt-workload\nvirtual machine, time limits, files\nreads nothing from the guest"
   proxy: "afakt-workload-proxy\nreads the guest, checks, connects\nin a sandbox: no files, no programs"
-  supervisor -> proxy: "starts, ends,\nhands over sockets"
+  supervisor -> proxy: "starts, ends, hands over\nsockets and credentials"
 }
 
-server: "afakt server\nmodel accounts, signing keys,\nname lookups, rules"
+server: "afakt server\nsecrets, model accounts, signing keys"
 sites: Sites on the internet
 
 guest.agent <-> host.proxy: guest connection
-host.proxy <-> server: "link, HTTP/2 with TLS"
-host.proxy <-> sites: checked addresses only
+host.supervisor <-> server: "link: credentials,\nrules, audit records"
+host.proxy <-> server: "link: model requests,\nsignatures, name lookups"
+host.proxy <-> sites: "checked addresses only,\nwith the credential"

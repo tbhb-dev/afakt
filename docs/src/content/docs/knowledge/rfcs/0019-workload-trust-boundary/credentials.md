@@ -1,7 +1,7 @@
 ---
 type: RFC Page
-title: Who adds a credential
-description: Compares the server and the workload proxy as the place that adds a credential, for each kind of credential, and settles rules, placeholders, and requests that match no entry.
+title: The way of a credential
+description: How a credential gets from the server through the supervisor to the workload proxy, how it's renewed and taken back, the two kinds for GitHub, pushes, signatures, and requests that match no entry.
 x-afakt-id: 01mb38ej1wfd5s4e2nnyr4gnj5
 generated:
   by: claude-code/claude-opus-5-6
@@ -14,161 +14,147 @@ sidebar: {label: Credentials, order: 2}
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Copyright Tony Burns -->
 
-# Who adds a credential
+# The way of a credential
 
-## The answer
+## Who adds it
 
-**For HTTP, the proxy adds the credential, after a check in the server.** Model accounts and signing keys never leave the server, each for a reason of its own:
+The operator decided that the proxy injects each credential, and that the supervisor gets it from the server for that. Model accounts and signing keys never leave the server:
 
-| Credential | Who adds it | Who calls the site | Why |
-| --- | --- | --- | --- |
-| Model account, from `llmProfile` | Server | Server | [One place has to renew it, and to count](#model-accounts) |
-| `githubAppInstallationToken` | Proxy. The server requests the token and keeps the App's key | Proxy | [A narrow token](#private-clones), for much data |
-| `githubPersonalAccessToken` | Proxy | Proxy | [The same way](#long-lived-tokens) |
-| `http` | Proxy | Proxy | The same |
-| `gitPush` | Proxy | Proxy | [The same](#pushes), with a check of the push first |
-| `gitSigning` | Server, which signs | Nobody | [The key never has to leave](#signatures) |
-
-**The value is where the connection is.** If the proxy calls the site, the credential passes through its memory, whoever put it there. A server that adds it keeps the value from the proxy only if it also sends the request, and passes the answer back. **The real question is which process calls the site.**
-
-![A program's request goes to the workload proxy. Without a matching entry, it goes on to the site unchanged. For the first match, the proxy sends the entry's name to the server. There, afakt checks the right and the hosts, and records the grant. The answer has the value, which is good for 5 minutes after the server's last word. Then the proxy adds it to the request for the site. The site's answer goes back to the program.](./request.d2)
-
-## The comparison
-
-| | The server adds it and calls the site | The proxy adds it and calls the site |
+| Credential | Who uses it | Who calls the site |
 | --- | --- | --- |
-| **A guest tricks the proxy** | It gets what the entries allow. The server matches again, but with the same code, so a mistake in matching passes both times | It gets what the entries allow. The proxy connects only to the entry's host and checks its certificate, so no trick with a name sends the value elsewhere |
-| **A guest takes over the proxy** | It can use the entries until the instance ends. It can't copy a value | It can use the entries, and copy the values of this one instance. A copy works until it expires or somebody revokes it |
-| **Somebody else controls the workload's computer** | They can use the entries, and can't copy a value | They can copy the values. The threat model [trusts these computers](../../engineering/security/assumptions/trusted-computers.md), so this row doesn't count against the proxy |
-| **A guest attacks the program that calls the site** | That's the server. It reads heads that a guest wrote, and answers of any site. It has the credentials of all workloads, and doesn't have a sandbox | That's the proxy, in its sandbox, with the values of one instance |
-| **Load** | Each byte crosses the server twice. With eight clones of 1 GiB at once, that's 16 GiB of traffic there | The server sees one small request for each entry |
-| **The server is away** | Every brokered request fails | Requests with a value that the proxy has [go on for up to 5 minutes](#while-the-server-is-away) |
-| **Taking it back** | At once | Within 1 second over the link. Without the link, after 5 minutes |
-| **Audit** | One record for each grant, before the value leaves the store. The server also sees each request | The same record, at the same moment. The proxy logs each request, and a proxy that fell could leave some out |
-| **Code** | A second parser, client, and route in the server | One client in the proxy, which reads the request anyway |
+| `http`, `githubPersonalAccessToken`, `githubAppInstallationToken`, and `gitPush` | Proxy | Proxy |
+| Model account, from `llmProfile` | Server, in the [LLM gateway](../../engineering/architecture/workloads/network-credentials.md#a-model-request) | Server |
+| `gitSigning` | Server, [which signs](#signatures) | Nobody |
 
-**The server's way is better in one row, a takeover.** There, it protects a value against copying. It doesn't protect it against use. In exchange, the process with everyone's credentials reads much more hostile data. Today, that's model requests and the answers of their providers. Then it would also be requests for any site, and the answers of that site. A crafted head that gets through the proxy's reader arrives at the same reader in the server.
+**Model accounts stay in the server for reasons of their own.** Codex demands a [new sign-in](../../../../../constraints/codex-sign-in-one-copy.yaml) after two programs have renewed the same one, so one place has to do it. Somebody also has to count the spending of all workloads together.
 
-With a trusted proxy, that's a bad trade. RFC-0009 called the proxy the worst place for a credential, because it [reads the guest's data](../0009-credential-brokering/proxy.md#alternatives). A sandbox around that process protects more than a second process that reads the same data without one.
+RFC-0009 has the server add each credential and call the site. That's out, and so is a supervisor that makes the request.
 
-**[Five of ten products](research.md#place-of-the-credential) add the credential in the process that reads the traffic,** and OpenShell is one of them. The ones that split the jobs give other reasons for it than a proxy that a guest took over from inside.
+## The steps
 
-## A grant
+![The supervisor requests the values of its instance from the server. There, afakt checks the right and the hosts, and records each value before it goes out. The supervisor passes each one on to the proxy, unread and without a copy. After that, a program's request arrives at the proxy. If no entry matches, it goes on to the site unchanged. Otherwise, the proxy adds the credential first. The site's answer goes back to the program. A new value, or the end of one, takes the same way later.](./request.d2)
 
-1. The server records the instance with its entries. The proxy gets the entries over the link, without values.
-2. A request matches an entry for the first time. Now the proxy requests that entry's value.
-3. By the link's certificate, the server finds the instance, and the entry in its own record. It checks the right to use the secret, and the secret's state. The entry's host also has to be one of the [secret's own hosts](../0009-credential-brokering/rules.md#secret-types).
-4. Next comes the audit record of the grant. Without it, the server refuses.
-5. An answer has the value with its version and host. In the proxy, it's only in memory, and only for requests to that host.
+### The way of a credential
 
-- **The server checks the pair of secret and host.** An approval of the service alone isn't enough. In Docker's sandboxes, a new version of a package [could send an approved key to any host that it chose](https://www.endorlabs.com/learn/cve-2026-136998-docker-sandboxes), because nothing compared the hosts.
-- **Only an entry gets a value.** The guest's text never becomes part of a request for a grant, because the proxy takes the entry's name from its own list.
-- **Without the value, the request fails** with `503`, and doesn't go out bare. E2B's sandboxes [send it without the header](https://docs.e2b.dev/secrets/inject) in that case, and to a program that looks like a wrong token.
-- **The value stays in memory.** It's never in a file, a log, an error, or the pipe to the supervisor, and the proxy turns off core dumps, as the [server plans to](../../engineering/architecture/secrets/exposure.md).
+1. **The supervisor sends one request.** It does that on its link, after the proxy has reported its sandbox and before the virtual machine boots. A machine that boots ahead of its workload gets the values once it has one. The request lasts as long as the instance runs, and doesn't refer to an entry or a secret.
+2. **The server decides by its own record.** The link's certificate has the instance, and the server's record has the entries. For each one, it checks the right to use the secret and the secret's state. The entry's host also has to be one of the [secret's own hosts](../0009-credential-brokering/rules.md#secret-types).
+3. **The server records it, and then sends it.** Each value that it gives out gets an [audit record](../0009-credential-brokering/requests.md#records) first, with the instance, entry, host, secret, and version. Without the record, the value stays in the server.
+4. **Each message goes on to the proxy.** It has the entry's name, the version, the hosts, and the value as a block of bytes with its length. The supervisor copies the block into the pipe without decoding it, and overwrites its buffer.
+5. **In the proxy, the value is in memory,** and only for requests that match that entry.
+
+**An entry without a value has a reason in its place,** such as `SecretNeedsRotation`. A matching request then gets `403` or `503` with it, as [RFC-0009 has it](../0009-credential-brokering/requests.md#changes-to-a-running-instance), and never goes out bare. E2B's sandboxes [send it without the header](https://docs.e2b.dev/secrets/inject) in that case, which looks like a wrong token to a program.
+
+**All entries come at the start,** and not at their first use. Waiting would need one more message, and would only help after a takeover.
+
+### Forbidden places for a value
+
+| Place | Why not |
+| --- | --- |
+| Arguments and variables of a process | Other programs of the same user can read them |
+| A file, also the saved memory of a suspended instance | The supervisor doesn't write it, and the proxy can't open a file |
+| A log, an error, or an audit record | The value has the type `secret.Data`, which [prints as `[secret]`](../0010-secret-types/types.md#the-provider-interface) |
+| A core dump | Both processes turn them off, as the [server plans to](../../engineering/architecture/secrets/exposure.md) |
+| The guest | A value only goes into a request to a site |
+
+**Freed memory is the exception.** Go can leave an old copy there until other data replaces it. The supervisor overwrites its own buffer, but the library for encryption has more of them. After the handover, no variable of the supervisor has the value, and that's as far as the promise goes.
+
+### Renewal
+
+**The server does it, and the open request brings the result.** Neither process on the workload's computer has a timer for that.
+
+| Case | What happens |
+| --- | --- |
+| A token of a GitHub App works [for one hour](../../../../../constraints/github-token-one-hour.yaml) | The server requests the next one 10 minutes before the end and sends it. The old one isn't revoked, because a clone may still use it |
+| Somebody rotates a secret | The server sends the new version at once |
+| A token without an end that afakt knows | Nothing, until somebody rotates it |
+
+The next request uses the new value. Requests that run finish with the old one.
 
 ### Taking a credential back
 
 | Change | What happens |
 | --- | --- |
-| Somebody removes an entry or the right to use the secret, or deletes the secret | The server says so over the link. The proxy forgets the value, and ends the requests that use it within 1 second |
-| Somebody rotates the secret | For the next request, the proxy gets the new version. Requests that run finish with the old one |
+| Somebody removes an entry or the right to use the secret, or deletes the secret | The server sends the entry's name without a value. Within 1 second, the proxy forgets the value and closes each connection that used it, also in the middle of a request |
 | The instance ends | The proxy ends with it. The server revokes each token that it requested for the instance |
-| The link is down | The proxy doesn't hear of it. The value works for up to 5 minutes more |
+| The link is down | The news waits for the link. [After 5 minutes](#while-the-server-is-away), the proxy forgets the values anyway. To be faster, end the workload, which works without the server |
 
-Each connection to a site belongs to one entry and one version of its value, so the proxy can end the right ones. OpenShell [does it in the same way](https://github.com/NVIDIA/OpenShell/blob/cc323cf2bf5c65111aa3a65e41291b7608bf1b94/crates/openshell-core/src/secrets.rs#L285).
+- **Each connection to a site belongs to one entry and one version of its value,** so the proxy can end the right ones. OpenShell [does the same](https://github.com/NVIDIA/OpenShell/blob/cc323cf2bf5c65111aa3a65e41291b7608bf1b94/crates/openshell-core/src/secrets.rs#L285).
+- **Later requests to that host go on without the credential,** as RFC-0009 says.
+- **At the site, a secret that a person stored still works.** afakt can't revoke it there.
 
 ### While the server is away
 
-**A value works for 5 minutes after the server's last word.** The server sends a short message every minute over an idle link. When 5 minutes have passed without one, the proxy forgets its values and ends the requests that use them. New ones get `503`. The [network rules have the same limit](../../engineering/architecture/workloads/network-policies.md#age-limit-of-the-rules), so one timer serves both.
+| What | While the server is away |
+| --- | --- |
+| Model requests and signatures | Fail at once |
+| Requests that match an entry, also a clone that runs | Go on for 5 minutes (proposed). Then the supervisor tells the proxy to forget the values. That ends running requests, and new ones get `503` |
+| Other connections | Go on. Once a workload has rules from the server, [they end after the same 5 minutes](../../engineering/architecture/workloads/network-policies.md#age-limit-of-the-rules) |
+| A new workload with `credentials` | Doesn't start |
 
-A clone that runs goes on through a restart of the server that takes less than 5 minutes. In a longer outage, it breaks off. That's the price for a right that somebody can take away.
+- **One timer serves both, and it's the supervisor's.** It starts when the link breaks or stops answering HTTP/2's own `PING`, which `main` already sends to the server.
+- **Once the link is back, the server sends every value again,** with a record for each. The proxy then replaces its whole set. That covers each change that it missed, without a list of changes.
 
-## Each kind
+A restart of the server takes less than 5 minutes. A clone goes on through it.
 
-### Model accounts
+## Kinds for GitHub
 
-**They stay in the server, and the gateway doesn't change.** It has other reasons than a hostile proxy:
+**A value takes the same way for both types of secret. The risk differs:**
 
-- **One sign-in has one copy.** Codex demands a [new sign-in](../../../../../constraints/codex-sign-in-one-copy.yaml) after two programs have renewed the same one, and more than one workload can use an account.
-- **Somebody has to count.** Spending limits and the usage limit of an account cover all workloads together, and count before each request.
-- **The data is small.** A model's answer is slow text, and not a repository of 1 GiB.
-- **The gateway picks the host itself,** from the profile, and reads each answer for its numbers.
+| | `github-app` | `github-token`, a personal access token |
+| --- | --- | --- |
+| What the proxy gets | A new token that the server requests for this entry. The App's private key stays in the server, which is a reading of the decision and not a part of it | The personal token itself |
+| How long it works after somebody stole it | [One hour at most](https://docs.github.com/en/rest/apps/apps#create-an-installation-access-token-for-an-app). The server revokes it earlier, when the instance ends | Until the day that the person chose, which [can be never](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens). It doesn't end with the workload |
+| What it can reach | The entry's repositories, and only to read them. With `gitPush`, to write to one | Whatever the token may do. A fine-grained one has the repositories and permissions of one owner that the person picked. A classic one gets every repository that the person can access |
+| How to take it back | Remove the entry, or end the workload | Delete the token [in GitHub's settings](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens), and store a new one with `afakt secret rotate` |
+| Work for the person | Create an App once, and install it for each owner | A minute |
 
-A model request needs the server anyway, since the server has the only current sign-in. When the server is away, model requests fail, as today.
+**Recommended: `github-app`.** afakt refuses neither. A personal token fits where nobody can install an App. Then take a fine-grained one with an end date, which can only read the repositories that the work needs.
 
-The proxy takes over one detail. Today, the [token request of `agy`](../../engineering/architecture/workloads/network-credentials.md#settings-in-the-guest) gets its placeholder from the supervisor.
+## Pushes
 
-### Private clones
+**A push goes the same way.** The decision doesn't mention pushes, so this is a reading of it. A `gitPush` entry allows [one commit on one branch](../0009-credential-brokering/signing.md#gitpush).
 
-**Recommendation: replace the ruling that private clones pass through the server.** The proxy clones directly, with a token that the server requested from a GitHub App.
+1. Git first asks for the list of branches, with `service=git-receive-pack`. The proxy adds the credential and connects to the forge itself.
+2. The push then starts with its list of changes. The proxy reads that list and compares both commits and the branch with the entry.
+3. Only if it's this one change does the proxy connect, and send the list and the files on. It doesn't read the files. They have a limit of 1 GiB and one hour.
+4. Anything else gets `403`, and the forge doesn't hear of it.
 
-- **The ruling protects a workload's computer,** which doesn't get a token. But that computer is the operator's own, and counts as trusted. The token is only in the memory of one process there, in a sandbox.
-- **This token is narrow.** It [reads only the listed repositories](https://docs.github.com/en/rest/apps/apps#create-an-installation-access-token-for-an-app), for [one hour](../../../../../constraints/github-token-one-hour.yaml), and the server revokes it at the end of the instance. A guest that copies it can read what it could read already.
-- **The App's private key stays in the server.** It could request tokens for every repository of the App.
-- **The measurement goes away.** RFC-0009 wanted to compare a clone through the server with a direct one first, and planned such a token for the case that the way through the server is too slow. This takes that second choice, without the first.
+**The conditions, the limits, and the workflow with three workloads stay as RFC-0009 has them.** Only the place changes, from the server to the proxy.
 
-**Until the operator answers, the ruling stands.** If they keep it, [the other choice](#long-lived-tokens) applies to the kinds for GitHub too.
+## Signatures
 
-### Long-lived tokens
+**The server signs, as RFC-0009 says.** A program's request to the SSH agent goes from the guest to the proxy, and on its link to the server. The proxy passes it on unread, with a limit of 16 KiB.
 
-Personal access tokens and passwords work until somebody revokes them, often with [more rights than the entry uses](../0009-credential-brokering/security.md#a-token-with-more-rights). If a guest takes over the proxy and copies one, it has all these rights at once.
-
-**Recommendation: these work the same way.** The sandbox and the tests work against a takeover, and these habits limit its damage:
-
-- **For GitHub, use an App.** The manual recommends it, and says what a copied personal token could do.
-- **Give each token only the rights that its entry needs.** For `npm`, that's a token that only reads.
-- **Wait for the first match.** The proxy requests a value only then, so that of an unused entry never gets to the computer.
-
-**The other choice** is that the server sends the requests of `githubPersonalAccessToken`, `http`, and a `gitPush` with a long-lived token. It protects these values against copying. For that, the server gets the whole second path from [the comparison](#the-comparison). It then has a parser and a client for any site, and afakt has two ways to keep right. Pick this if a copied long-lived token would be worse than an attack on the server's parser.
-
-### Pushes
-
-A `gitPush` entry allows [one commit on one branch](../0009-credential-brokering/signing.md#gitpush). A push starts with its list of changes, which the proxy compares with the entry. Only then does it get the token and connect. Up to 1 GiB of files can follow, and they don't cross the server.
-
-After a takeover, a guest could push something else with that token. With an App, that's any branch of this one repository, for an hour. With a personal token, it's whatever that token may do. The forge's own rules for the main branch still apply. The manual recommends an App here most of all.
-
-### Signatures
-
-**The server signs, as RFC-0009 says.** Load doesn't matter here, because a request has at most 16 KiB. The key does. It works for years, and its signatures remain valid even after somebody deletes it. Before each answer, the server also has to [store a record of the signature](../../../../../requirements/server/signature-recorded-first.yaml), so commits fail without a server.
-
-Messages of the SSH agent go through the proxy unread. In the server, their reader accepts two kinds of request and refuses the rest.
+| | |
+| --- | --- |
+| **Stays** | The key in the server, which only lists it or signs with it. The namespace `git`. The [record before each answer](../../../../../requirements/server/signature-recorded-first.yaml). Without the server, a commit fails |
+| **Changes** | The proxy opens the stream, and not the supervisor. The link's certificate says which instance asks, in place of the key of the boot |
+| **New** | [A limit](floods.md#limits-of-a-workload) on the number of signatures, because each one writes a record |
 
 ## A rule or a placeholder
 
 **A rule.** An entry's host, path, and method decide, and a matching request gets the credential whatever the program sent. That's the choice of RFC-0009, and the research confirms it.
 
-| | Rule | Placeholder in the guest |
-| --- | --- | --- |
-| Who chooses the requests | The person who wrote the entry | The program, within the person's limits |
-| Code that has to be right | A match, and the replacement of one header | A search through headers, encoded passwords, queries, and bodies. In one product, that's [about 4,100 lines](https://github.com/superradcompany/microsandbox/blob/e824ec3d09899fe787f77e32f65f242535990e7e/crates/network/lib/engine/secrets/handler.rs) before its tests |
-| Known mistakes | Any program can use the entry | The same product had to [catch placeholders](https://github.com/superradcompany/microsandbox/blob/e824ec3d09899fe787f77e32f65f242535990e7e/docs/changelog/2026-05-15.mdx) that a program encodes or splits. Another one [sent unknown ones on](https://github.com/earendil-works/gondolin/blob/aa075db96ebf566e120e5611fc2905532c5ee8e1/CHANGELOG.md) |
-| Against hostile code in the guest | The entry is the limit | The same. Such code reads the placeholder and uses it |
-| Against an honest program's mistake | Nothing | A placeholder at a wrong host shows a leak |
-| Settings in the guest | None | One variable for each secret |
-
-**A placeholder shows the program's intent,** and a hostile program can imitate that. It helps when one host serves two identities. An entry covers that by path, and two entries with [different secrets for one request](../0009-credential-brokering/rules.md#overlaps) aren't possible.
+- **A placeholder in the guest doesn't stop hostile code.** It reads the placeholder and uses it.
+- **It needs more code beside hostile input.** The proxy would have to find it in headers, encoded passwords, queries, and bodies. In one product, that's [about 4,100 lines](https://github.com/superradcompany/microsandbox/blob/e824ec3d09899fe787f77e32f65f242535990e7e/crates/network/lib/engine/secrets/handler.rs) before its tests, and it had to [catch placeholders](https://github.com/superradcompany/microsandbox/blob/e824ec3d09899fe787f77e32f65f242535990e7e/docs/changelog/2026-05-15.mdx) that a program encodes or splits.
+- **It has one real advantage:** the program shows which request it means. A path in the entry does that too, and two entries with [different secrets for one request](../0009-credential-brokering/rules.md#overlaps) aren't possible.
 
 **The exceptions:**
 
-- **The model gateway replaces its placeholder.** It passes on every path of the provider, and a harness sends some requests without the account on purpose. Only the placeholder shows which ones want it. `agy` works with one too.
-- **A program that refuses to start without a token gets any text.** GitHub's own sandbox does this for Copilot, with [a made-up token in the right format](https://github.com/github/gh-aw-firewall/blob/f7d3fad117505ca7b17ddc8c87bf71c6b383d92a/src/constants/placeholders.ts). The proxy overwrites it, and never adds a header only where one is missing.
+- **The model gateway replaces its placeholder.** It passes on every path of the provider, and a harness sends some requests without the account on purpose. `agy` works with one too.
+- **A program that refuses to start without a token gets any text.** GitHub's own sandbox does this for Copilot, with [a made-up token in the right format](https://github.com/github/gh-aw-firewall/blob/f7d3fad117505ca7b17ddc8c87bf71c6b383d92a/src/constants/placeholders.ts). The proxy overwrites it.
 
 ## A request that matches no entry
 
-A program can send a request to a brokered host with a key that it brought along. The proxy has these choices:
+A program can send a request to a brokered host with a key that it brought along.
 
-| Choice | Effect |
-| --- | --- |
-| Let it pass | Public repositories and a program's own sign-in work. Hostile code can send data to an account of its own at that host |
-| Remove the header | The program gets an answer that it can't explain. Hostile code puts its key into the query or the body instead |
-| Refuse it | Hostile code can't use the host for anything but the entries. Public repositories on the same host fail too |
+| The workload has | The request | Why |
+| --- | --- | --- |
+| Open egress, as today | **Goes on, with its headers unchanged** | Public repositories and a program's own sign-in work. A refusal wouldn't protect anything, because the same program can send its data to any other address |
+| A list of allowed destinations, later | **Gets `403`,** with the reason `NoEntry` (proposed) | An entry then permits only its own requests on that host. For the rest of the host, the operator adds a row to the [network rules](../../engineering/architecture/workloads/network-policies.md#rule-table) |
 
-**With open egress, let it pass, and don't change its headers.** A refusal wouldn't protect anything, because the same program can send its data to any other address. **Removing the header is never right.** It breaks honest programs and stops no hostile one.
+**The proxy never removes only the header.** That breaks honest programs, and hostile code puts its key into the query or the body instead.
 
-**Once a workload has a list of allowed destinations, refuse it.** An entry then permits only its own requests on that host. Any other request gets `403` with the reason `NoEntry`. If the operator also wants the rest of the host, they add a row for it to the [network rules](../../engineering/architecture/workloads/network-policies.md#rule-table), as for every other host. That works without a new field in the entry.
+**The second row has a real case behind it.** In one of Anthropic's products, hidden instructions made the agent send files to an attacker's account, with the attacker's key, at a host that the product needs. The filter [saw an allowed name and passed it](https://www.anthropic.com/engineering/how-we-contain-claude). The fix passes only requests with the session's own token. With a list of allowed destinations, the model gateway needs the same step: it then refuses a request with [any credential but its placeholder](../../engineering/security/threats/data-sent-out-by-a-guest.md).
 
-**This isn't theory.** In one of Anthropic's products, hidden instructions made the agent send files to an attacker's account, at a host that the product can't work without. The filter [saw an allowed name and passed it](https://www.anthropic.com/engineering/how-we-contain-claude). Their fix passes only requests with the session's own token.
-
-**The model gateway needs the same step together with it.** Today, it passes a request with [somebody else's key](../../engineering/security/threats/data-sent-out-by-a-guest.md) on to the provider. With a list of allowed destinations, it refuses each request that has a credential other than its placeholder.
-
-A matching request is safe in this respect, because the proxy replaces the program's credential and removes its cookies.
+On a matching request, the proxy replaces the program's credential and removes its cookies, so a foreign key can't go along.

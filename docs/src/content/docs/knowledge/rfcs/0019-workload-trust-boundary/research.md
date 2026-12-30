@@ -8,7 +8,7 @@ generated:
   at: "2026-12-30T10:38:04Z"
 x-afakt-relations: {part-of: [index.md]}
 tags: [workloads, security, secrets]
-sidebar: {label: Research, order: 8}
+sidebar: {label: Research, order: 11}
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
