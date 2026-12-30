@@ -197,6 +197,7 @@ func failure(err error) error {
 		code, detail string
 	}{
 		{workloads.ErrInvalidWorkload, http.StatusBadRequest, "InvalidRequest", err.Error()},
+		{workloads.ErrImageNotResolved, http.StatusBadRequest, "ImageDigestRequired", err.Error()},
 		{workloads.ErrWorkloadNotFound, http.StatusNotFound, "NotFound", "no such workload or start"},
 		{workloads.ErrWorkloadNameInUse, http.StatusConflict, "NameInUse", "the name is in use"},
 		{
