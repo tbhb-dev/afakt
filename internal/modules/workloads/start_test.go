@@ -15,7 +15,7 @@ import (
 func drawFolder(run *rapid.T) workloads.Folder {
 	var folder workloads.Folder
 
-	folder.StartID, folder.Reservation = "start", rapid.Uint64Range(1, 9).Draw(run, "reservation")
+	folder.StartID, folder.Reservation = "start", rapid.Int64Range(1, 9).Draw(run, "reservation")
 	folder.Held, folder.Marker = rapid.Bool().Draw(run, "held"), rapid.Bool().Draw(run, "marker")
 	folder.Gone = !folder.Held && rapid.Bool().Draw(run, "gone")
 	folder.Answer = rapid.SampledFrom([]string{"", "ended"}).Draw(run, "answer")
@@ -112,7 +112,12 @@ func TestNewSince(t *testing.T) {
 	var known, unknown workloads.Stop
 
 	known.Number = 2
-	answer := workloads.Answer{Replaced: false, Control: 2, Stops: []workloads.Stop{unknown, known}}
+	answer := workloads.Answer{
+		Replaced: false,
+		Control:  2,
+		Stops:    []workloads.Stop{unknown, known},
+		Reserved: nil,
+	}
 
 	if !answer.NewSince(0) || !answer.NewSince(1) || answer.NewSince(2) {
 		t.Error("wrong answer about what's new")
@@ -202,4 +207,31 @@ func TestJudgeKeeps(t *testing.T) {
 			)
 		}
 	})
+}
+
+// Safety: only a claimed start whose worker has gone silent shows as unreachable.
+func TestUnreachable(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
+	silent := now.Add(-workloads.UnreachableAfter - time.Second)
+
+	var start workloads.Start
+
+	for _, test := range []struct {
+		state    workloads.StartState
+		reported time.Time
+		want     bool
+	}{
+		{workloads.StartClaimed, silent, true},
+		{workloads.StartClaimed, now.Add(-workloads.UnreachableAfter), false},
+		{workloads.StartClaimed, time.Time{}, false},
+		{workloads.StartReserved, silent, false},
+		{workloads.StartEnded, silent, false},
+	} {
+		start.State, start.WorkerReportedAt = test.state, test.reported
+		if got := start.Unreachable(now); got != test.want {
+			t.Errorf("%s reported %s: %t", test.state, test.reported, got)
+		}
+	}
 }

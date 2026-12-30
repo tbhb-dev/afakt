@@ -70,7 +70,7 @@ func requireOK(t *testing.T, err error) {
 func socketPath(t *testing.T) string {
 	t.Helper()
 
-	//nolint:usetesting // Socket paths have no room for deep temporary folders.
+	//nolint:usetesting // A path below Bazel's own folder is too long for a socket.
 	folder, err := os.MkdirTemp("/tmp", "afakt")
 	requireOK(t, err)
 	t.Cleanup(func() { requireOK(t, os.RemoveAll(folder)) })
@@ -235,7 +235,7 @@ func TestUnknownCaller(t *testing.T) {
 	} {
 		got := send(dial(t, "tcp", server.tcp), line, "", length(body), "Expect: 100-continue")
 
-		code := strings.Contains(got.body, `"code":"not-allowed"`)
+		code := strings.Contains(got.body, `"code":"NotAllowed"`)
 		if got.status != http.StatusForbidden || !code ||
 			got.header.Get("Content-Type") != "application/problem+json" ||
 			got.header.Get("Cache-Control") != "no-store" || !got.close {
@@ -273,18 +273,28 @@ func TestKnownCaller(t *testing.T) {
 		t.Errorf("open route over TCP: %d %q", open.status, open.body)
 	}
 
+	checkKnownRoutes(t, server.socket)
+}
+
+func checkKnownRoutes(t *testing.T, socket string) {
+	t.Helper()
+
 	for line, want := range map[string]struct {
 		status       int
 		code, header string
 	}{
-		"GET /api/nothing":  {http.StatusNotFound, `"code":"not-found"`, ""},
+		"GET /api/nothing":  {http.StatusNotFound, `"code":"NotFound"`, ""},
 		"GET /api//nothing": {http.StatusTemporaryRedirect, "", ""},
-		"PUT /api/closed":   {http.StatusMethodNotAllowed, `"code":"method-not-allowed"`, "POST"},
+		"PUT /api/closed":   {http.StatusMethodNotAllowed, `"code":"MethodNotAllowed"`, "POST"},
+		"OPTIONS *":         {http.StatusBadRequest, `"code":"InvalidRequest"`, ""},
 		treePath:            {http.StatusTemporaryRedirect, "", ""},
 	} {
-		got := ask(t, "unix", server.socket, line, "")
+		got := ask(t, "unix", socket, line, "")
+
+		problemType := want.code == "" ||
+			got.header.Get("Content-Type") == "application/problem+json"
 		if got.status != want.status || !strings.Contains(got.body, want.code) ||
-			got.header.Get("Allow") != want.header {
+			got.header.Get("Allow") != want.header || !problemType {
 			t.Errorf("%s: %d %v %s", line, got.status, got.header, got.body)
 		}
 	}
@@ -425,7 +435,7 @@ func TestPanic(t *testing.T) {
 	late := ask(t, "unix", server.socket, "GET /late", "")
 
 	if early.status != http.StatusInternalServerError || strings.Contains(early.body, secret) ||
-		!strings.Contains(early.body, `"code":"internal-error"`) {
+		!strings.Contains(early.body, `"code":"InternalError"`) {
 		t.Errorf("before the answer: %d %s %v", early.status, early.body, early.err)
 	}
 
@@ -504,7 +514,22 @@ func TestStartOpensAllOrNone(t *testing.T) {
 		t.Errorf("a taken second address: %v", err)
 	}
 
+	if strings.Contains(err.Error(), "choose another") {
+		t.Errorf("without PortAdvice, got advice: %v", err)
+	}
+
 	requireOK(t, free(t, first))
+
+	// With PortAdvice, the error for a taken address includes the advice.
+	var advised Options
+
+	advised.Addresses, advised.PortAdvice = []string{taken(t)}, "choose another with --port"
+
+	err = newServer(http.NewServeMux(), advised).Start(t.Context())
+	if !errors.Is(err, syscall.EADDRINUSE) ||
+		!strings.Contains(err.Error(), "choose another with --port") {
+		t.Errorf("with PortAdvice: %v", err)
+	}
 
 	// Somebody else's file in the socket's place fails the last listener.
 	requireOK(t, os.WriteFile(socket, nil, 0o600))
@@ -770,15 +795,27 @@ func later(conn net.Conn, line string) <-chan reply {
 }
 
 // A server that stops refuses new requests, on new and on open connections, and waits for
-// the running one, which gets its whole answer.
+// the running one past the write timeout, which gets its whole answer.
 func TestStopWaitsForSave(t *testing.T) {
 	t.Parallel()
 
+	const writeTimeout = 100 * time.Millisecond
+
 	save := newHeld()
 	mux := routes(new(atomic.Int32), openRoute)
-	mux.Handle("POST /api/save", save)
+	// As the server's slow save routes do, this handler extends its own write deadline.
+	mux.HandleFunc("POST /api/save", func(writer http.ResponseWriter, request *http.Request) {
+		err := http.NewResponseController(writer).SetWriteDeadline(time.Now().Add(limit))
+		if err != nil {
+			writer.WriteHeader(http.StatusInternalServerError)
 
-	server := start(t, mux, Options{Open: []string{openRoute}})
+			return
+		}
+
+		save.ServeHTTP(writer, request)
+	})
+
+	server := start(t, mux, Options{Open: []string{openRoute}, WriteTimeout: writeTimeout})
 	kept := dial(t, "unix", server.socket)
 
 	if first := send(kept, openRoute, ""); first.status != http.StatusOK {
@@ -793,6 +830,9 @@ func TestStopWaitsForSave(t *testing.T) {
 	refusing(t, server)
 
 	refused(t, dial(t, "tcp", server.tcp), kept)
+
+	// Hold the save past WriteTimeout so the test shows the answer still leaves.
+	<-time.After(2 * writeTimeout)
 
 	select {
 	case err := <-server.ended:
@@ -821,7 +861,7 @@ func refused(t *testing.T, conns ...net.Conn) {
 	for _, conn := range conns {
 		got := send(conn, openRoute, "")
 		if got.status != http.StatusServiceUnavailable ||
-			!strings.Contains(got.body, `"code":"server-stopping"`) {
+			!strings.Contains(got.body, `"code":"ServerStopping"`) {
 			t.Errorf("after the stop: %d %s %v", got.status, got.body, got.err)
 		}
 	}
@@ -881,7 +921,10 @@ func TestSIGHUPWaitsForRequest(t *testing.T) {
 	}
 
 	// The watch doesn't count, so the server ends, and cuts it at the limit.
-	requireOK(t, server.wait(t))
+	err := server.wait(t)
+	if !errors.Is(err, ErrStopLimit) {
+		t.Errorf("Run: %v, want %v", err, ErrStopLimit)
+	}
 
 	if got := <-watched; got.err == nil {
 		t.Errorf("the watch: %d %q", got.status, got.body)
@@ -889,19 +932,20 @@ func TestSIGHUPWaitsForRequest(t *testing.T) {
 }
 
 // A worker that reports without a gap doesn't hold up the end, and neither does a stranger on
-// an open route. Once admission is closed, the next report on the open connection gets 503,
-// and saves nothing.
+// an open route. After Drain closes admission, uncounted routes keep answering until the
+// server stops, while counted routes get 503.
 func TestReportDrain(t *testing.T) {
 	t.Parallel()
 
-	report, open, requests := newHeld(), newHeld(), new(Requests)
-	mux := http.NewServeMux()
+	report, open, hold, requests := newHeld(), newHeld(), newHeld(), new(Requests)
+	mux := routes(new(atomic.Int32), "POST /api/counted")
 	mux.Handle("POST /v1/reports", report)
+	mux.Handle("GET /api/hold", hold)
 	mux.Handle(openRoute, open)
 
 	server := start(t, mux, Options{
 		Requests: requests, Open: []string{openRoute},
-		Uncounted: []string{"POST /v1/reports"},
+		Uncounted: []string{"POST /v1/reports", "GET /api/hold"},
 	})
 	conn := dial(t, "unix", server.socket)
 	first := later(conn, "POST /v1/reports")
@@ -928,13 +972,46 @@ func TestReportDrain(t *testing.T) {
 	}
 
 	got := <-first
-	next := send(conn, "POST /v1/reports", "", "Content-Length: 0")
+	next := later(conn, "POST /v1/reports")
 
-	if got.status != http.StatusCreated || next.status != http.StatusServiceUnavailable ||
-		report.saves.Load() != 1 {
-		t.Errorf("reports: %d and %d %v, %d saves", got.status, next.status, next.err,
-			report.saves.Load())
+	<-report.began
+
+	nextReply := <-next
+	counted := ask(t, "unix", server.socket, "POST /api/counted", "")
+
+	if got.status != http.StatusCreated || nextReply.status != http.StatusCreated ||
+		report.saves.Load() != 2 || counted.status != http.StatusServiceUnavailable {
+		t.Errorf("reports: %d and %d %v (%d saves), counted: %d %v",
+			got.status, nextReply.status, nextReply.err, report.saves.Load(),
+			counted.status, counted.err)
 	}
+
+	checkStoppedRoute(t, server, hold, "POST /v1/reports")
+}
+
+func checkStoppedRoute(t *testing.T, server running, hold *held, line string) {
+	t.Helper()
+
+	holding := later(dial(t, "unix", server.socket), "GET /api/hold")
+
+	<-hold.began
+
+	server.stop()
+	refusing(t, server)
+
+	stopped := ask(t, "unix", server.socket, line, "")
+	if stopped.status != http.StatusServiceUnavailable ||
+		!strings.Contains(stopped.body, `"code":"ServerStopping"`) {
+		t.Errorf("after stop %s: %d %s %v", line, stopped.status, stopped.body, stopped.err)
+	}
+
+	close(hold.release)
+
+	if heldReply := <-holding; heldReply.status != http.StatusCreated {
+		t.Errorf("held uncounted request: %d %v", heldReply.status, heldReply.err)
+	}
+
+	requireOK(t, server.wait(t))
 }
 
 // Liveness: a request that runs at the limit loses its connection, its context ends, and the
@@ -963,7 +1040,11 @@ func TestStopAtLimit(t *testing.T) {
 	since := time.Now()
 
 	server.stop()
-	requireOK(t, server.wait(t))
+
+	stoppedErr := server.wait(t)
+	if !errors.Is(stoppedErr, ErrStopLimit) {
+		t.Errorf("Run: %v, want %v", stoppedErr, ErrStopLimit)
+	}
 
 	if waited := time.Since(since); waited < time.Second || waited > 4*time.Second {
 		t.Errorf("ended after %s", waited)

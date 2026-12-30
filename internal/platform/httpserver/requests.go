@@ -44,14 +44,6 @@ func (r *Requests) Running() int {
 // be at once. Until then, new work can still begin. Only the first call counts.
 func (r *Requests) Drain(onZero func()) { r.change(0, onZero) }
 
-// admit checks admission without adding work that would delay Drain.
-func (r *Requests) admit() bool {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-
-	return !r.closed
-}
-
 // change closes admission in the same step that finds no active work, so that
 // nothing can begin between the two.
 func (r *Requests) change(running int, onZero func()) {

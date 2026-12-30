@@ -25,7 +25,7 @@ var _ error = (*http.MaxBytesError)(nil) // Tells errortype how net/http uses it
 // although a decoder could stop before its end. writer is net/http's own, which then closes
 // the connection.
 func limitBody(writer http.ResponseWriter, request *http.Request, limit int64) error {
-	tooLarge := problemdetails.New(http.StatusRequestEntityTooLarge, "request-too-large",
+	tooLarge := problemdetails.New(http.StatusRequestEntityTooLarge, "RequestTooLarge",
 		"the request is too large")
 
 	// Before it reads, so that a client that waits for "100 Continue" sends nothing.
@@ -39,7 +39,7 @@ func limitBody(writer http.ResponseWriter, request *http.Request, limit int64) e
 	}
 
 	if err != nil {
-		return problemdetails.New(http.StatusBadRequest, "invalid-request",
+		return problemdetails.New(http.StatusBadRequest, "InvalidRequest",
 			"the request's body didn't arrive")
 	}
 

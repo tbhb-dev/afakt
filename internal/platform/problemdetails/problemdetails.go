@@ -34,7 +34,7 @@ type Error struct {
 	Fields []Field //exhaustruct:optional
 }
 
-// New returns a failure with a status from 400 to 599, a code such as not-found, and a
+// New returns a failure with a status from 400 to 599, a code such as NotFound, and a
 // detail for people. The code and the detail never come from a request or another error.
 func New(status int, code, detail string, fields ...Field) *Error {
 	return &Error{Code: code, Message: detail, Status: status, Fields: fields}
@@ -54,18 +54,19 @@ type Errors struct{ Log *slog.Logger }
 func (e Errors) Request(writer http.ResponseWriter, _ *http.Request, err error) {
 	problem, marked := find(err)
 	if !marked {
-		problem = New(http.StatusBadRequest, "invalid-request", "the request isn't valid")
+		problem = New(http.StatusBadRequest, "InvalidRequest", "the request isn't valid")
 	}
 
 	write(writer, problem)
 }
 
 // Response answers the error of a method. An error that nobody marked for people gets a
-// fixed answer with status 500. The log gets each error of a failure of the server.
+// fixed answer with status 500. For a failure of the server (status 500 or above), the whole
+// error goes to the log and never into the answer, so no error may contain a secret.
 func (e Errors) Response(writer http.ResponseWriter, request *http.Request, err error) {
 	problem, marked := find(err)
 	if !marked {
-		problem = New(http.StatusInternalServerError, "internal-error",
+		problem = New(http.StatusInternalServerError, "InternalError",
 			"the server's log says what failed")
 	}
 
@@ -83,21 +84,11 @@ func find(err error) (*Error, bool) {
 	}
 
 	if _, large := errors.AsType[*http.MaxBytesError](err); large {
-		return New(http.StatusRequestEntityTooLarge, "request-too-large",
+		return New(http.StatusRequestEntityTooLarge, "RequestTooLarge",
 			"the request is too large"), true
 	}
 
 	return nil, false
-}
-
-// document has the fields of Error and FieldError in api/server/v1/secret.json.
-type document struct {
-	Title   string       `json:"title"`
-	Status  int          `json:"status"`
-	Detail  string       `json:"detail"`
-	Code    string       `json:"code"`
-	TraceID string       `json:"traceID"` //nolint:tagliatelle // The schema of Error names the field traceID.
-	Errors  []fieldError `json:"errors,omitempty"`
 }
 
 type fieldError struct {
@@ -110,13 +101,20 @@ func write(writer http.ResponseWriter, problem *Error) string {
 	trace := [16]byte{}
 	rand.Read(trace[:])
 
-	body := document{
-		Title: http.StatusText(problem.Status), Status: problem.Status,
-		Detail: problem.Message, Code: problem.Code,
-		TraceID: hex.EncodeToString(trace[:]), Errors: nil,
+	traceID := hex.EncodeToString(trace[:])
+	// These are the fields of Error in api/common/v1/schemas.
+	body := map[string]any{
+		"title": http.StatusText(problem.Status), "status": problem.Status,
+		"detail": problem.Message, "code": problem.Code, "traceID": traceID,
 	}
+
+	fields := make([]fieldError, 0, len(problem.Fields))
 	for _, field := range problem.Fields {
-		body.Errors = append(body.Errors, fieldError{Field: field.Name, Detail: field.Detail})
+		fields = append(fields, fieldError{Field: field.Name, Detail: field.Detail})
+	}
+
+	if len(fields) > 0 {
+		body["errors"] = fields
 	}
 
 	header := writer.Header()
@@ -129,5 +127,5 @@ func write(writer http.ResponseWriter, problem *Error) string {
 		_, _ = writer.Write(raw) // The caller has gone if this fails.
 	}
 
-	return body.TraceID
+	return traceID
 }

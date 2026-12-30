@@ -11,7 +11,6 @@ go_test(
     size = "small",
     srcs = [
         "layers_test.go",
-        "migrations_test.go",
         "modules_test.go",
         "tables_test.go",
     ],

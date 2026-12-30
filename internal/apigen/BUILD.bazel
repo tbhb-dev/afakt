@@ -11,6 +11,7 @@ go_library(
     srcs = [
         "apigen.go",
         "bundle.go",
+        "group.go",
         "paths.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/apigen",
@@ -27,6 +28,7 @@ go_test(
         "apigen_test.go",
         "bundle_test.go",
         "docs_test.go",
+        "group_test.go",
         "paths_test.go",
     ],
     # A failure then prints its seed, and no file that ends with the sandbox.

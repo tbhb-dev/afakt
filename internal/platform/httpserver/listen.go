@@ -19,6 +19,9 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/privatefolder"
 )
 
+// The errortype analyzer needs this to know how syscall.Errno is used.
+var _ error = syscall.Errno(0)
+
 // listen opens every listener of opts or none.
 func listen(ctx context.Context, log *slog.Logger, opts Options) ([]net.Listener, error) {
 	err := prepareFolder(ctx, log, opts)
@@ -31,7 +34,12 @@ func listen(ctx context.Context, log *slog.Logger, opts Options) ([]net.Listener
 	for _, address := range opts.Addresses {
 		listener, err := listenUnanswered(ctx, "tcp", address)
 		if err != nil {
-			err = fmt.Errorf("listen on %s: %w; if the port is taken, choose another", address, err)
+			if opts.PortAdvice != "" && errors.Is(err, syscall.EADDRINUSE) {
+				err = fmt.Errorf("listen on %s: %w; if the port is taken, %s",
+					address, err, opts.PortAdvice)
+			} else {
+				err = fmt.Errorf("listen on %s: %w", address, err)
+			}
 
 			return nil, errors.Join(err, closeAll(listeners))
 		}
@@ -66,7 +74,7 @@ func closeAll(listeners []net.Listener) error {
 // macOS lets a server listen on 127.0.0.1 beside a program that listens on all addresses,
 // and then gives the server that program's requests.
 //
-//nolint:forbidigo // Asks the shared server's own address, for one second.
+//nolint:forbidigo // A probe of a local address, limited to one second.
 func listenUnanswered(ctx context.Context, network, address string) (net.Listener, error) {
 	dialer := new(net.Dialer)
 	dialer.Timeout = time.Second

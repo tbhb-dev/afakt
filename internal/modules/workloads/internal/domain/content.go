@@ -11,10 +11,6 @@ import (
 
 // The limits on the content that the server stores for workloads.
 const (
-	// MaxInputSize is the largest input of a workload.
-	MaxInputSize = 8 << 20
-	// MaxInputWrites is how many inputs the server stores at once.
-	MaxInputWrites = 4
 	// MaxInputTransfers is how many inputs the server sends to workers at once.
 	MaxInputTransfers = 4
 	// InputTransferTime is how long one of those transfers may take.
