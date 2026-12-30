@@ -142,6 +142,14 @@ components:
   workloads_app: {in: internal/modules/workloads/internal/app}
   workloads_store: {in: internal/modules/workloads/internal/store}
   workloads_storetest: {in: internal/modules/workloads/internal/store/storetest}
+  workloads_afaktserver: {in: internal/modules/workloads/afaktserver}
+  workloads_secretgrants: {in: internal/modules/workloads/internal/adapters/secretgrants}
+  secrets_root: {in: internal/modules/secrets}
+  secrets_secretstest: {in: internal/modules/secrets/secretstest}
+  platform_apiwire: {in: internal/platform/apiwire}
+  platform_httpserver: {in: internal/platform/httpserver}
+  platform_problemdetails: {in: internal/platform/problemdetails}
+  api_schemas: {in: api}
   platform_idbytes: {in: internal/platform/idbytes}
   platform_typeid: {in: internal/platform/typeid}
   platform_bytesize: {in: internal/platform/bytesize}
@@ -866,7 +874,31 @@ deps:
   cmd_launch: {mayDependOn: [guest_launch]}
   apigen_command: {mayDependOn: [apigen, apigen_command], canUse: [gotools]}
   sdk: {mayDependOn: [sdk], canUse: [oapi_runtime]}
-  httpapi: {mayDependOn: [sdk], canUse: [oapi_runtime]}
+  httpapi:
+    mayDependOn: [httpapi, sdk, api_schemas, workloads_root, platform_apiwire, platform_bytesize,
+                  platform_idbytes, platform_problemdetails, platform_typeid]
+    canUse: [oapi_runtime]
+  api_schemas: {mayDependOn: [api_schemas]}
+  platform_apiwire:
+    mayDependOn: [platform_apiwire, platform_problemdetails]
+    canUse: [jsonschema_go, yaml, rapid]  # Only a test can use rapid.
+  platform_problemdetails:
+    mayDependOn: [platform_problemdetails, platform_errs]
+    canUse: [jsonschema_go]  # Only a test uses it.
+  platform_httpserver:
+    mayDependOn: [platform_httpserver, platform_problemdetails, platform_privatefolder,
+                  platform_safego, platform_sockets]
+    canUse: [rapid]
+  secrets_root: {mayDependOn: [secrets_root, platform_typeid], canUse: [rapid]}
+  secrets_secretstest: {mayDependOn: [secrets_secretstest, secrets_root]}
+  workloads_secretgrants:
+    mayDependOn: [workloads_secretgrants, workloads_root, workloads_app, secrets_root,
+                  secrets_secretstest]  # Only its test uses the fake.
+  # Only its test calls the handlers and the clients.
+  workloads_afaktserver:
+    mayDependOn: [workloads_afaktserver, workloads_secretgrants, workloads_root, workloads_app,
+                  workloads_store, secrets_root, platform_database, platform_database_sqlite,
+                  platform_httpserver, httpapi, sdk]
   api_integration: {mayDependOn: [sdk, httpapi]}
   cmd_apigen: {mayDependOn: [apigen_command]}
   faultgen: {mayDependOn: [faultgen], canUse: [yaml]}

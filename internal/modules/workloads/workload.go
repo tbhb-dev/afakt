@@ -13,6 +13,8 @@ import (
 // WorkloadRecord is one workload on the server. A missing time is zero.
 type WorkloadRecord struct {
 	ID, ProjectID, Name string
+	// FirstStartID is the start that was recorded with the workload.
+	FirstStartID        string
 	Spec                StoredSpec
 	CreatedAt           time.Time
 	FirstClaimedAt      time.Time

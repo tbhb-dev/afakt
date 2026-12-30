@@ -205,6 +205,13 @@ const (
 	UnreachableAfter = time.Minute
 )
 
+// Unreachable says whether the worker of a claimed start has been silent for
+// longer than [UnreachableAfter] at now. Nothing stores it.
+func (s Start) Unreachable(now time.Time) bool {
+	return s.State == StartClaimed && !s.WorkerReportedAt.IsZero() &&
+		now.Sub(s.WorkerReportedAt) > UnreachableAfter
+}
+
 // Reservation is what the server knows of one that no worker has claimed.
 type Reservation struct {
 	ReservedAt, ReportedAt time.Time

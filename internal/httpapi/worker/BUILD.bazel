@@ -17,10 +17,20 @@ exports_files(
 
 go_library(
     name = "worker",
-    srcs = ["gen.go"],
+    srcs = [
+        "gen.go",
+        "handler.go",
+        "worker.go",
+    ],
     importpath = "go.tbhb.dev/afakt/internal/httpapi/worker",
     visibility = ["//:__subpackages__"],
     deps = [
+        "//api",
+        "//internal/modules/workloads",
+        "//internal/platform/apiwire",
+        "//internal/platform/bytesize",
+        "//internal/platform/problemdetails",
+        "//internal/platform/typeid",
         "//sdk/go/worker",
         "//vendor/github.com/oapi-codegen/runtime",
     ],

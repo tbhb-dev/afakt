@@ -7,6 +7,7 @@ load("@bazel_lib//lib:copy_to_bin.bzl", "copy_to_bin")
 load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
 load("@design_npm//:defs.bzl", "npm_link_all_packages")
 load("@design_npm//api:@redocly/cli/package_json.bzl", redocly_cli = "bin")
+load("@rules_go//go:def.bzl", "go_library")
 
 # Every folder of schemas with Go types.
 _FOLDERS = [
@@ -114,4 +115,21 @@ write_source_files(
     name = "generate",
     additional_update_targets = [":joined"] + ["//api/%s:generate" % folder for folder in _FOLDERS],
     diff_test = False,
+)
+
+# The schemas that a server checks requests against. Their folders are packages
+# of their own, so they come through each one's files.
+go_library(
+    name = "api",
+    srcs = ["schema.go"],
+    # keep: the schemas are files of other packages, which Gazelle can't list.
+    embedsrcs = [
+        # keep
+        "//api/common/v1:files",
+        "//api/worker/v1:files",
+        "//api/workers/v1:files",
+        "//api/workloads/v1:files",
+    ],
+    importpath = "go.tbhb.dev/afakt/api",
+    visibility = ["//:__subpackages__"],
 )

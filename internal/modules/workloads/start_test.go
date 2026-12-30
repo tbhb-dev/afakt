@@ -208,3 +208,30 @@ func TestJudgeKeeps(t *testing.T) {
 		}
 	})
 }
+
+// Safety: only a claimed start whose worker has gone silent shows as unreachable.
+func TestUnreachable(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
+	silent := now.Add(-workloads.UnreachableAfter - time.Second)
+
+	var start workloads.Start
+
+	for _, test := range []struct {
+		state    workloads.StartState
+		reported time.Time
+		want     bool
+	}{
+		{workloads.StartClaimed, silent, true},
+		{workloads.StartClaimed, now.Add(-workloads.UnreachableAfter), false},
+		{workloads.StartClaimed, time.Time{}, false},
+		{workloads.StartReserved, silent, false},
+		{workloads.StartEnded, silent, false},
+	} {
+		start.State, start.WorkerReportedAt = test.state, test.reported
+		if got := start.Unreachable(now); got != test.want {
+			t.Errorf("%s reported %s: %t", test.state, test.reported, got)
+		}
+	}
+}

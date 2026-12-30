@@ -12,10 +12,11 @@ import (
 	sdk "go.tbhb.dev/afakt/sdk/go"
 )
 
-// New returns a client for the worker API on link.sock or another address, using [sdk.New].
+// NewFromConfig returns a client for the worker API on link.sock or another address,
+// using [sdk.New].
 // Report requests stay open longer than the client's default time limit, so the caller sets
 // their limit through the context.
-func New(config sdk.Config) (*ClientWithResponses, error) {
+func NewFromConfig(config sdk.Config) (*ClientWithResponses, error) {
 	transport, err := sdk.New(config)
 	if err != nil {
 		return nil, fmt.Errorf("create worker API transport: %w", err)
