@@ -117,18 +117,12 @@ func Decode(from io.Reader) (Document, error) {
 		Credentials:      nil,
 		AllowPrivate:     got.AllowPrivate,
 	}
-	for _, credential := range got.Credentials {
-		if credential.Name == "" || credential.Kind == "" || credential.Token == "" {
-			return Document{}, fmt.Errorf("%w: a credential's name, kind or token", errIncomplete)
-		}
-
-		made.Credentials = append(made.Credentials,
-			Credential{
-				Name:  credential.Name,
-				Kind:  credential.Kind,
-				Token: NewToken(credential.Token),
-			})
+	credentials, err := decodeCredentials(got.Credentials)
+	if err != nil {
+		return Document{}, err
 	}
+
+	made.Credentials = credentials
 
 	if got.WorkloadID == "" || got.ServerSocket == "" || len(got.HostCertificate) == 0 ||
 		len(got.HostKey) == 0 ||
@@ -140,6 +134,24 @@ func Decode(from io.Reader) (Document, error) {
 	}
 
 	return made, nil
+}
+
+func decodeCredentials(raw []wireCredential) ([]Credential, error) {
+	var credentials []Credential
+
+	for _, credential := range raw {
+		if credential.Name == "" || credential.Kind == "" || credential.Token == "" {
+			return nil, fmt.Errorf("%w: a credential's name, kind or token", errIncomplete)
+		}
+
+		credentials = append(credentials, Credential{
+			Name:  credential.Name,
+			Kind:  credential.Kind,
+			Token: NewToken(credential.Token),
+		})
+	}
+
+	return credentials, nil
 }
 
 // Ready is the one line that the proxy writes on standard output when it's ready.
