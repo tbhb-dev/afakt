@@ -132,16 +132,10 @@ func registerModules(deps moduleDeps) (moduleHooks, error) {
 		return moduleHooks{}, err
 	}
 
-	workloads := workloadsserver.New(deps.db, projects.DefaultID)
-
-	handler, err := workloadapi.New(
-		workloadapi.Deps{Workloads: workloads, Log: deps.log.With("api", "workloads")},
-	)
+	err = registerWorkloadRoutes(deps.log, deps.db, deps.apiMux)
 	if err != nil {
-		return moduleHooks{}, fmt.Errorf("build workload routes: %w", err)
+		return moduleHooks{}, err
 	}
-
-	handler.RegisterHTTP(deps.apiMux)
 
 	modelsMod.RegisterHTTP(deps.linkMux)
 
@@ -181,6 +175,21 @@ func registerAPIRoutes(
 
 	secretsHandler.RegisterHTTP(mux)
 	modelsHandler.RegisterHTTP(mux)
+
+	return nil
+}
+
+func registerWorkloadRoutes(log *slog.Logger, db *database.DB, mux *http.ServeMux) error {
+	workloads := workloadsserver.New(db, projects.DefaultID)
+
+	handler, err := workloadapi.New(
+		workloadapi.Deps{Workloads: workloads, Log: log.With("api", "workloads")},
+	)
+	if err != nil {
+		return fmt.Errorf("build workload routes: %w", err)
+	}
+
+	handler.RegisterHTTP(mux)
 
 	return nil
 }
