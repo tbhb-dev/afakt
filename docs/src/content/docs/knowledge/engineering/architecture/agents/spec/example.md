@@ -1,7 +1,7 @@
 ---
 type: Architecture
 title: Examples
-description: One agent spec that all three harnesses can express and one with restrictions, with each command and file that afakt renders.
+description: One agent task that all three harnesses can express and one with restrictions, with each command and file that afakt renders.
 x-afakt-id: 01mb03eyf0e9ktcfjdbkp8dca8
 x-afakt-architecture-status: draft
 generated:
@@ -20,24 +20,28 @@ Both examples run headless, and are what [rendering](rendering.md) gives once `f
 
 ## One spec for Claude Code, Codex, and agy
 
-```json
-{
-  "harness": "claude",
-  "llm_profile": "claude-code:primary",
-  "mode": "headless",
-  "model": "M",
-  "effort": "high",
-  "prompt": "Find out why the test in ./internal/clock fails sometimes.",
-  "harness_settings": {"instructions": "Give the file and line for each claim."},
-  "workload": {
-    "worker": "studio",
-    "repository": {"folder": "/Users/me/src/example", "commit": "FULL_COMMIT_ID"},
-    "containers": [{"name": "main", "image": "ghcr.io/example/agent@sha256:DIGEST"}]
-  }
-}
+```yaml
+# An AgentTask
+metadata: {name: find-flaky-test}
+spec:
+  agent:
+    spec:
+      harness: claude
+      llmProfiles: [claude-code:primary]
+      mode: Headless
+      model: M
+      effort: High
+      harnessSettings: {instructions: Give the file and line for each claim.}
+  prompt: Find out why the test in ./internal/clock fails sometimes.
+  workload:
+    template:
+      spec:
+        worker: studio
+        workspace: {folder: {path: /Users/me/src/example, commit: FULL_COMMIT_ID}}
+        containers: [{name: main, image: "ghcr.io/example/agent@sha256:DIGEST"}]
 ```
 
-For another harness, change `harness`, `llm_profile`, and `model`.
+For another harness, change `harness`, `llmProfiles`, and `model`.
 
 ### Claude Code
 
@@ -78,22 +82,21 @@ The input is one line: `{"event":"user","message":{"content":"Find out why …"}
 
 ## A spec with restrictions
 
-A review gets this `harness_settings` and `prompt` in place of those above. `workload.repository` has the new commit, and the prompt has the change, because [the workspace has no history](fields.md#fields-of-the-agent-spec).
+A review gets this `harnessSettings` and `prompt` in place of those above. `workspace.folder` has the new commit, and the prompt has the change.
 
-```json
-{
-  "prompt": "Review the change from BASE_ID to HEAD_ID below. The workspace has HEAD_ID. Don't edit files. End with APPROVE or CHANGES.\n\nTHE DIFF",
-  "harness_settings": {
-    "denied_tools": ["web", "subagents"],
-    "allowed_commands": [
-      {"command": "git grep", "refused_options": ["-O", "--open-files-in-pager"]},
-      {"command": "cat"}
-    ]
-  }
-}
+```yaml
+spec:
+  agent:
+    spec:
+      harnessSettings:
+        deniedTools: [Web, Subagents]
+        allowedCommands:
+          - {command: git grep, refusedOptions: ["-O", "--open-files-in-pager"]}
+          - {command: cat}
+  prompt: "Review the change from BASE_ID to HEAD_ID below. The workspace has HEAD_ID. Don't edit files. End with APPROVE or CHANGES.\n\nTHE DIFF"
 ```
 
-In both cases below, `AFAKT_ALLOWED_COMMANDS` has the list as JSON, set with `env` before the program.
+In both cases below, `AFAKT_ALLOWED_COMMANDS` has the list as JSON, set with `env` before the program. There, the key is `refused_options`, as the [check](allowed-commands.md#the-list) reads it.
 
 ### Claude Code
 
@@ -141,14 +144,14 @@ The result has the review in `answer`. The caller looks for `APPROVE` or `CHANGE
 
 ### Antigravity
 
-The server doesn't create an agent, and answers `400`:
+The server doesn't create a task, and answers `400`:
 
 ```json
 {
   "code": "invalid-request",
   "errors": [
-    {"field": "harness_settings.allowed_commands"},
-    {"field": "harness_settings.denied_tools"}
+    {"field": "spec.agent.spec.harnessSettings.allowedCommands"},
+    {"field": "spec.agent.spec.harnessSettings.deniedTools"}
   ]
 }
 ```

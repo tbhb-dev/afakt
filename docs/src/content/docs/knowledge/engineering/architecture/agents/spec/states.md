@@ -42,6 +42,7 @@ A launch has a `state`. Once it has ended, it also has an `outcome`, and most ou
 | `failed` | `patch-missing` | The harness succeeded in a launch with a `repository`, and no whole patch arrived. From step 6 |
 | `failed` | `workspace-files-too-large` | The harness succeeded in a workspace without a repository, and [the archive of its files](../../workspaces/contents.md#the-archive-of-the-files) was over the limit. From [step 10](steps.md#steps) |
 | `failed` | `workspace-files-missing` | The harness succeeded there, and no whole archive arrived. From step 10 |
+| `failed` | A reason of a [failed output](../../workloads/input-output.md#output), such as `OutputInvalid` | The harness ended without an error, and the output folder failed |
 | `failed` | `workload-not-started` | The harness never started |
 | `failed` | `repository-unavailable` | The worker didn't get the commit from the server |
 | `failed` | `repository-not-copied` | The workload couldn't check the commit out |
@@ -55,19 +56,19 @@ A launch has a `state`. Once it has ended, it also has an `outcome`, and most ou
 | `refused` | `twin` | The project has another live launch with the same work key. This comes with work keys, which the first build doesn't have |
 | `refused` | `no-worker-fits` | Somebody removed the last worker that fitted, after the creation |
 
-**The outcome doesn't wait for the cleanup.** A launch ends once the server has its outcome. A worker may fail to confirm that the virtual machine is gone. The launch then keeps its real outcome, also if a person later ends that workload by force. The workload shows the [unfinished cleanup](../../workloads/scheduling.md#the-end-of-a-start) and doesn't free its room.
+**The outcome doesn't wait for the cleanup.** A launch ends once the server has its outcome. A worker may fail to confirm that the virtual machine is gone. The launch then keeps its real outcome, also if a person later ends that workload by force. The workload shows the [unfinished cleanup](../../workloads/scheduling.md#the-end-of-an-instance) and doesn't free its room.
 
-Some reasons of today's launches go: `workload-not-removed`, `activity-not-started`, and those that start with `heartbeat-timeout-` or `execution-timeout-`. They belong to the one activity that runs a whole launch, which this design doesn't have. `output-invalid` comes with declared drafts.
+Some reasons of today's launches go: `workload-not-removed`, `activity-not-started`, and those that start with `heartbeat-timeout-` or `execution-timeout-`. They belong to the one activity that runs a whole launch, which this design doesn't have.
 
 ## The list of launches
 
-`GET /api/v1/agent-launches` lists the launches of all agents, the newest first, and in pages. Each entry has these fields, and no prompt or output:
+`GET /api/v1/agent-launches` lists the launches of all tasks and conversations, the newest first, and in pages. Each entry has these fields, and no prompt or output:
 
 | Field | Value |
 | --- | --- |
-| `agent_id`, `launch_id` | The IDs |
-| `harness`, `mode`, `llm_profile` | What this launch runs with |
-| `worker`, `workload_id` | Empty until there is one |
-| `created_at`, `started_at`, `ended_at` | Times in UTC. Each one is missing until it happens |
+| `agentID`, `launchID` | The IDs |
+| `harness`, `mode`, `llmProfile` | What this launch runs with |
+| `worker`, `workloadID` | Empty until there is one |
+| `createdAt`, `startedAt`, `endedAt` | Times in UTC. Each one is missing until it happens |
 | `state`, `outcome`, `reason` | As above |
-| `worker_last_report_at` | The last report of the worker that has the launch, missing before a claim |
+| `workerLastReportAt` | The last report of the worker that has the launch, missing before a claim |
