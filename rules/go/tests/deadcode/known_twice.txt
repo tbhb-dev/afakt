@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+# The fixture has this one on purpose.
+tests/deadcode/fixture/dead/dead.go Dead
+tests/deadcode/fixture/dead/dead.go Dead
