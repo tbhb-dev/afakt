@@ -899,3 +899,42 @@ internal/platform/events/nats/streams.go SingleServer
 internal/platform/events/nats/streams.go StreamError
 internal/platform/events/nats/streams.go createStream
 internal/platform/events/nats/streams.go enableJetStream
+
+# The audit module's afaktserver package will build the store with its migrations for
+# cmd/afakt-server-next, which makes it the writer of the registry: RFC 0018.
+internal/modules/audit/internal/store/store.go Migrations
+internal/modules/audit/internal/store/store.go New
+
+# Each module's logger will write through the store, and the audit module's use cases will
+# read through it: RFC 0018.
+internal/modules/audit/internal/store/record_repo.go Store.Has
+internal/modules/audit/internal/store/record_repo.go Store.Read
+internal/modules/audit/internal/store/record_repo.go Store.Write
+internal/modules/audit/internal/store/record_repo.go Store.alone
+internal/modules/audit/internal/store/record_repo.go Store.insert
+internal/modules/audit/internal/store/record_repo.go Store.join
+internal/modules/audit/internal/store/record_repo.go Store.query
+internal/modules/audit/internal/store/record_repo.go Store.scan
+internal/modules/audit/internal/store/record_repo.go apart
+internal/modules/audit/internal/store/record_repo.go outside.Value
+
+# The projects module's afaktserver package will build the store with its migrations for
+# cmd/afakt-server-next, which adds the default project at its start: RFC 0018.
+internal/modules/projects/internal/domain/project.go Default
+internal/modules/projects/internal/store/project_repo.go Store.EnsureDefaultProject
+internal/modules/projects/internal/store/store.go Migrations
+internal/modules/projects/internal/store/store.go New
+
+# The projects module's use cases will create, read, list, and rename projects: RFC 0018.
+internal/modules/projects/internal/domain/project.go Rename
+internal/modules/projects/internal/domain/project.go checkName
+internal/modules/projects/internal/domain/project.go stored
+internal/modules/projects/internal/store/project_repo.go Store.CreateProject
+internal/modules/projects/internal/store/project_repo.go Store.ListProjects
+internal/modules/projects/internal/store/project_repo.go Store.ReadProject
+internal/modules/projects/internal/store/project_repo.go Store.RenameProject
+internal/modules/projects/internal/store/project_repo.go Store.insert
+internal/modules/projects/internal/store/project_repo.go Store.read
+internal/modules/projects/internal/store/project_repo.go Store.scan
+internal/modules/projects/internal/store/project_repo.go Store.update
+internal/modules/projects/internal/store/store.go Store.record
