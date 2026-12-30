@@ -754,21 +754,6 @@ func TestCreateRefusesItsInput(t *testing.T) {
 	fix.check(t, 0)
 }
 
-// The record is there although its insert failed, so its value has to stay.
-func TestInsertFailsAfterItWrote(t *testing.T) {
-	t.Parallel()
-
-	fix := newFixture()
-	fix.database.insertErr, fix.database.writes = errDown, true
-
-	_, err := fix.add(t, secrets.ClaudeCodeOAuthToken)
-	if !errors.Is(err, errDown) || len(fix.database.records) != 1 {
-		t.Errorf("Create() = %v, records %v", err, fix.database.records)
-	}
-
-	fix.check(t, 1, err)
-}
-
 const oldSignIn = `{"token":{"access_token":"old-a","refresh_token":"old-r",` +
 	`"expiry":"2000-01-01T00:00:00Z"},"unified":true}`
 

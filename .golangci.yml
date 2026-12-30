@@ -426,7 +426,7 @@ linters:
         text: '^use of `(http\.)?(Client|Transport)` forbidden'
       # Exceptions to "crypto building blocks", one entry per package.
       # Reason: makes ECDSA keys for certificates that crypto/x509 signs
-      - path: '(^|/)internal/(adapter/inbound|modules/models/internal/adapters)/llmproxy/[^/]+\.go$'
+      - path: '(^|/)internal/adapter/inbound/llmproxy/[^/]+\.go$'
         linters: [depguard]
         text: "^import '(crypto/ecdsa|crypto/elliptic)' is not allowed from list 'crypto building blocks'"
       # Reason: makes ECDSA keys for certificates that crypto/x509 signs
@@ -434,7 +434,7 @@ linters:
         linters: [depguard]
         text: "^import '(crypto/ecdsa|crypto/elliptic)' is not allowed from list 'crypto building blocks'"
       # Reason: makes the key of a test's own model provider, whose certificate crypto/x509 signs
-      - path: '(^|/)internal/(adapter/outbound|modules/models/internal/adapters)/llmupstream/llmupstreamtest/[^/]+\.go$'
+      - path: '(^|/)internal/adapter/outbound/llmupstream/llmupstreamtest/[^/]+\.go$'
         linters: [depguard]
         text: "^import '(crypto/ecdsa|crypto/elliptic)' is not allowed from list 'crypto building blocks'"
       # Reason: makes the key of a test's own model provider, whose certificate crypto/x509 signs
@@ -458,7 +458,7 @@ linters:
         linters: [depguard]
         text: "^import '(crypto/hmac)' is not allowed from list 'crypto building blocks'"
       # Reason: reads the SSH key that a person stores, to check its type and size
-      - path: '(^|/)internal/(adapter/outbound/secretprovider|modules/secrets/internal/adapters)/sshkey/[^/]+\.go$'
+      - path: '(^|/)internal/adapter/outbound/secretprovider/sshkey/[^/]+\.go$'
         linters: [depguard]
         text: "^import '(crypto/ecdsa|crypto/ed25519|crypto/rsa|golang.org/x/crypto/ssh)' \
           is not allowed from list 'crypto building blocks'"
@@ -468,7 +468,7 @@ linters:
         text: "^import '(crypto/ecdsa|crypto/ed25519|crypto/rsa|golang.org/x/crypto/ssh)' \
           is not allowed from list 'crypto building blocks'"
       # Reason: reads the RSA key of a GitHub App, to check its size
-      - path: '(^|/)internal/(adapter/outbound/secretprovider|modules/secrets/internal/adapters)/githubapp/[^/]+\.go$'
+      - path: '(^|/)internal/adapter/outbound/secretprovider/githubapp/[^/]+\.go$'
         linters: [depguard]
         text: "^import '(crypto/rsa)' is not allowed from list 'crypto building blocks'"
       # Reason: reads the RSA key of a GitHub App, to check its size

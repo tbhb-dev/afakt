@@ -61,7 +61,7 @@ func (s *session) Watch(ctx context.Context, _ time.Duration, _ io.Writer) {
 	}
 }
 
-//nolint:ireturn // The control backend requires its tunnel interface.
+//nolint:ireturn // Exec implements the tunnel contract for control backends.
 func (*session) Exec(
 	context.Context,
 	guestv1.ExecParams,
@@ -69,7 +69,7 @@ func (*session) Exec(
 	return guestv1.ExecResult{}, nil, unavailable("exec")
 }
 
-//nolint:ireturn // The control backend requires its tunnel interface.
+//nolint:ireturn // Attach keeps the control backend signature for terminals.
 func (*session) Attach(
 	context.Context,
 	guestv1.AttachParams,
