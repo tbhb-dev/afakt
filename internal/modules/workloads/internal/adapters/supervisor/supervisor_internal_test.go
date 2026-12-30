@@ -332,7 +332,7 @@ func (fixture *world) start(ctx context.Context, status int) vmprovider.Boot {
 
 	create := guestclient.ContainerCreate{
 		Name: "main", Disk: "image", Digest: "sha256:" + strings.Repeat("a", 64), User: "1000",
-		Args: nil, CaCertificate: nil, Env: nil, Hold: false, ImageEnv: nil, Names: nil,
+		Args: new([]string{"/bin/sh", "-c", "run the claimed command"}), CaCertificate: nil, Env: nil, Hold: false, ImageEnv: nil, Names: nil,
 		Security: guestclient.Security{
 			Exec: guestclient.TaskSecurity{
 				Landlock: "none",
@@ -791,7 +791,7 @@ func githubProxy() error {
 
 	id, profile, socket := proxy.Workload()
 
-	endpoint, err := modelproxy.New(id, profile, socket, proxy.Hosts())
+	endpoint, err := modelproxy.NewEndpoint(id, profile, socket, proxy.Hosts())
 	if err != nil {
 		return err
 	}

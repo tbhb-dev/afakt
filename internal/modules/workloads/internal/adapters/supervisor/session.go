@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"slices"
 	"time"
 
@@ -50,6 +51,7 @@ func (s *session) Err() error {
 func (s *session) Close() {
 	s.cancel()
 	<-s.ended
+	<-s.outputDone
 }
 
 // Watch waits for the boot to end. Session loss and the receipt deadline already
@@ -132,6 +134,124 @@ func (s *session) Save(ctx context.Context) error {
 	}
 
 	return nil
+}
+
+const (
+	stdoutFile = "stdout"
+	stderrFile = "stderr"
+	keptOutput = 64 << 20
+	outputMode = 0o600
+)
+
+type outputFile struct {
+	file *os.File
+	left int64
+}
+
+func (o *outputFile) write(data []byte) error {
+	if o.left <= 0 || len(data) == 0 {
+		return nil
+	}
+
+	if int64(len(data)) > o.left {
+		data = data[:o.left]
+	}
+
+	count, err := o.file.Write(data)
+	o.left -= int64(count)
+
+	if err != nil {
+		o.left = 0
+
+		return err
+	}
+
+	return nil
+}
+
+func openOutputFiles(dir string) (*os.Root, *outputFile, *outputFile, error) {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+
+	stdout, err := root.OpenFile(stdoutFile, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, outputMode)
+	if err != nil {
+		_ = root.Close()
+
+		return nil, nil, nil, err
+	}
+
+	stderr, err := root.OpenFile(stderrFile, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, outputMode)
+	if err != nil {
+		_ = stdout.Close()
+		_ = root.Close()
+
+		return nil, nil, nil, err
+	}
+
+	return root, &outputFile{file: stdout, left: keptOutput}, &outputFile{file: stderr, left: keptOutput}, nil
+}
+
+func (s *session) drainOutput(ctx context.Context, taskID, dir string, log io.Writer) {
+	defer close(s.outputDone)
+
+	root, stdout, stderr, err := openOutputFiles(dir)
+	if err != nil {
+		if log != nil {
+			_, _ = fmt.Fprintln(log, "open output files:", err)
+		}
+
+		return
+	}
+
+	defer func() {
+		_ = stdout.file.Close()
+		_ = stderr.file.Close()
+		_ = root.Close()
+	}()
+
+	stream, err := s.guest.Output(ctx, taskID, 0)
+	if err != nil {
+		if log != nil && ctx.Err() == nil {
+			_, _ = fmt.Fprintln(log, "open main output:", err)
+		}
+
+		return
+	}
+
+	defer func() { _ = stream.Close() }()
+
+	var writeErr error
+
+	for {
+		event, nextErr := stream.Next()
+		if errors.Is(nextErr, io.EOF) {
+			break
+		}
+
+		if nextErr != nil {
+			if log != nil && ctx.Err() == nil {
+				_, _ = fmt.Fprintln(log, "read main output:", nextErr)
+			}
+
+			break
+		}
+
+		switch event.Type {
+		case guestclient.TaskEventTypeStdout:
+			writeErr = errors.Join(writeErr, stdout.write(event.Data))
+		case guestclient.TaskEventTypeStderr:
+			writeErr = errors.Join(writeErr, stderr.write(event.Data))
+		case guestclient.TaskEventTypeExit:
+			return
+		case guestclient.TaskEventTypeTruncated:
+		}
+	}
+
+	if writeErr != nil && log != nil {
+		_, _ = fmt.Fprintln(log, "write main output:", writeErr)
+	}
 }
 
 func (s *session) awaitExit(ctx context.Context, exited func(int)) {
