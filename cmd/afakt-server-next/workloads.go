@@ -20,18 +20,12 @@ import (
 func registerWorkloads(deps moduleDeps, grants secrets.WorkloadGrants, hooks *moduleHooks) error {
 	log := deps.log.With("module", "workloads")
 
-	ctx, cancel := context.WithTimeout(deps.stopping, httpserver.Timeout)
+	ctx, cancel := context.WithTimeout(context.Background(), httpserver.Timeout)
 	defer cancel()
 
-	content, err := workloadsserver.OpenContent(ctx, deps.bus)
-	// ast-grep-ignore: fault-handling-002 -- The store reopens the bucket on each operation.
-	if err != nil {
-		log.WarnContext(ctx, "workload output store unavailable at startup", "error", err)
-	}
-
-	module, err := workloadsserver.New(workloadsserver.Deps{
+	module, err := workloadsserver.NewWithContent(ctx, deps.bus, workloadsserver.Deps{
 		DB: deps.db.For("workloads"), DeploymentID: deps.db.DeploymentID,
-		Secrets: grants, Content: content, Project: projects.DefaultID,
+		Secrets: grants, Content: nil, Project: projects.DefaultID,
 		Version: deps.version, Log: log,
 	})
 	if err != nil {
@@ -69,7 +63,7 @@ func registerWorkloads(deps moduleDeps, grants secrets.WorkloadGrants, hooks *mo
 type workerReports struct {
 	*workloadsserver.Module
 
-	stopping context.Context
+	stopping <-chan struct{}
 }
 
 func (w workerReports) Report(
@@ -78,8 +72,13 @@ func (w workerReports) Report(
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
-	stop := context.AfterFunc(w.stopping, cancel)
-	defer stop()
+	go func() {
+		select {
+		case <-w.stopping:
+			cancel()
+		case <-ctx.Done():
+		}
+	}()
 
 	return w.Module.Report(ctx, report)
 }

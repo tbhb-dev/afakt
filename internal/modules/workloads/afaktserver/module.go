@@ -33,12 +33,6 @@ var errIncomplete = errors.New(
 // ContentStore is the object store that holds the bytes of output.
 type ContentStore = app.ContentStore
 
-// OpenContent opens the server's output store. The returned store can still be
-// passed to New when setup fails. Its operations reopen the bucket on demand.
-func OpenContent(ctx context.Context, bus nats.Bus) (ContentStore, error) {
-	return contentnats.Open(ctx, bus)
-}
-
 // Deps is what the module needs from the server.
 type Deps struct {
 	DB *database.Handle // bound to this module
@@ -101,6 +95,26 @@ func New(server Deps) (*Module, error) {
 		stopped: stopped,
 		stop:    sync.OnceFunc(func() { close(stopped) }),
 	}, nil
+}
+
+// NewWithContent opens the server's output store and builds the module. A bucket
+// setup failure is logged because store operations reopen the bucket on demand.
+func NewWithContent(ctx context.Context, bus nats.Bus, server Deps) (*Module, error) {
+	content, openErr := contentnats.Open(ctx, bus)
+	server.Content = content
+
+	module, err := New(server)
+	// ast-grep-ignore: fault-handling-002 -- The store reopens the bucket on each operation.
+	if err == nil && openErr != nil {
+		server.Log.WarnContext(
+			ctx,
+			"workload output store unavailable at startup",
+			"error",
+			openErr,
+		)
+	}
+
+	return module, err
 }
 
 // Migrations returns the files that make the module's tables.

@@ -62,7 +62,7 @@ type moduleDeps struct {
 	home          string
 	modelsDial    func(ctx context.Context, network, address string) (net.Conn, error)
 	modelsRoots   *x509.CertPool
-	stopping      context.Context
+	stopping      <-chan struct{}
 	version       string
 }
 
@@ -72,7 +72,7 @@ type moduleHooks struct {
 	starts      []runnerFunc
 	runners     []runnerFunc
 	linkStreams []string
-	linkWatches []string
+	linkWatches []string //exhaustruct:optional
 }
 
 // moduleSet defines the migrations and wiring for the modules compiled into the server.
@@ -157,6 +157,7 @@ func wireModules(
 		runners:     []runnerFunc{secretsMod.Run},
 		linkStreams: []string{modelsLinkRoute},
 	}
+
 	err = registerWorkloads(deps, secretsMod.ForWorkloads(), &hooks)
 	if err != nil {
 		return nil, nil, moduleHooks{}, err
@@ -180,7 +181,7 @@ type program struct {
 }
 
 func build(
-	stopping context.Context, log *slog.Logger, cfg serverConfig, version string,
+	stopping <-chan struct{}, log *slog.Logger, cfg serverConfig, version string,
 	conn connections, mods moduleSet,
 ) (*program, error) {
 	// The data folder lock keeps a second server off this NATS store directory.
@@ -196,8 +197,7 @@ func build(
 		return nil, fmt.Errorf("enable event streams: %w", err)
 	}
 
-	apiMux := http.NewServeMux()
-	linkMux := http.NewServeMux()
+	apiMux, linkMux := http.NewServeMux(), http.NewServeMux()
 	checks := new(health.Checklist)
 
 	checks.Ready("database", conn.db.Connected)

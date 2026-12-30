@@ -112,7 +112,7 @@ func serve(
 	readyCtx, stopReady := context.WithCancel(context.WithoutCancel(ctx))
 	defer stopReady()
 
-	prog, err := build(readyCtx, log, cfg, version, conn, mods)
+	prog, err := build(readyCtx.Done(), log, cfg, version, conn, mods)
 	if err != nil {
 		return errors.Join(err, conn.close())
 	}

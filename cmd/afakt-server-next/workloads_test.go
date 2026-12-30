@@ -29,6 +29,7 @@ import (
 )
 
 const (
+	//nolint:gosec // G101: This value is a public test fixture.
 	fixtureToken   = "ghp_workload_integration_fixture"
 	fixtureSecret  = "smoke-github"
 	fixtureWorker  = "worker_01kc000000e008000000000004"
@@ -48,15 +49,16 @@ func workloadTestModules() moduleSet {
 
 		deps.apiMux.HandleFunc(
 			"POST /fixture/github-token",
-			func(w http.ResponseWriter, r *http.Request) {
-				value, err := io.ReadAll(r.Body)
+			func(response http.ResponseWriter, request *http.Request) {
+				value, err := io.ReadAll(request.Body)
 				if err != nil {
-					w.WriteHeader(http.StatusBadRequest)
+					response.WriteHeader(http.StatusBadRequest)
+
 					return
 				}
 
 				_, err = module.CreateSecret(
-					r.Context(),
+					request.Context(),
 					projects.DefaultID,
 					fixtureSecret,
 					secrets.GitHubToken,
@@ -65,12 +67,13 @@ func workloadTestModules() moduleSet {
 					false,
 				)
 				if err != nil {
-					deps.log.ErrorContext(r.Context(), "store fixture token", "error", err)
-					w.WriteHeader(http.StatusInternalServerError)
+					deps.log.ErrorContext(request.Context(), "store fixture token", "error", err)
+					response.WriteHeader(http.StatusInternalServerError)
+
 					return
 				}
 
-				w.WriteHeader(http.StatusCreated)
+				response.WriteHeader(http.StatusCreated)
 			},
 		)
 
@@ -82,11 +85,12 @@ func workloadTestModules() moduleSet {
 
 func workloadSocket(path string) sdk.Config {
 	return sdk.Config{
-		Socket: path,
+		Address: "",
+		Socket:  path,
 		CheckPeer: func(conn *net.UnixConn) error {
 			return sockets.CheckPeer(conn, os.Geteuid(), sockets.Peer)
 		},
-		Timeout: 15 * time.Second,
+		Timeout: 15 * time.Second, MaxAnswer: 0,
 	}
 }
 
@@ -116,6 +120,7 @@ func storeFixtureToken(t *testing.T, client *sdk.Client) {
 
 		return
 	}
+
 	checkWorkloadResponse(t, body, resp.StatusCode, http.StatusCreated)
 }
 
@@ -141,6 +146,7 @@ func TestWorkloadsWholeProgram(t *testing.T) {
 	dir := t.TempDir()
 	apiSocket, linkSocket := filepath.Join(dir, apiSocketFile), filepath.Join(dir, linkSocketFile)
 	args := []string{"--data-dir=" + dir, "--secrets-key-file=" + writeTestKeyFile(t, dir)}
+
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 
@@ -154,6 +160,7 @@ func TestWorkloadsWholeProgram(t *testing.T) {
 
 		return
 	}
+
 	storeFixtureToken(t, api)
 
 	people, err := workloads.NewClientWithResponses(api.URL(), workloads.WithHTTPClient(api))
@@ -162,12 +169,14 @@ func TestWorkloadsWholeProgram(t *testing.T) {
 
 		return
 	}
+
 	work, err := worker.NewFromConfig(workloadSocket(linkSocket))
 	if err != nil {
 		t.Fatal(workloadError(err))
 
 		return
 	}
+
 	supervisor, err := workload.NewFromConfig(workloadSocket(linkSocket))
 	if err != nil {
 		t.Fatal(workloadError(err))
@@ -206,6 +215,7 @@ func assertWorkloadSocketPeers(t *testing.T, paths ...string) {
 		socket, ok := conn.(*net.UnixConn)
 		if !ok {
 			_ = conn.Close()
+
 			t.Fatal("expected a Unix connection")
 		}
 
@@ -227,6 +237,8 @@ func assertWorkloadSocketPeers(t *testing.T, paths ...string) {
 
 func createTestWorkload(t *testing.T, client *workloads.ClientWithResponses) workloads.Workload {
 	t.Helper()
+
+	var missing workloads.Workload
 
 	spec := workloads.WorkloadSpec{
 		Type:      workloads.WorkloadSpecTypeJob,
@@ -250,25 +262,28 @@ func createTestWorkload(t *testing.T, client *workloads.ClientWithResponses) wor
 	if err != nil {
 		t.Fatal(workloadError(err))
 
-		return workloads.Workload{}
+		return missing
 	}
+
 	checkWorkloadResponse(t, created.Body, created.StatusCode(), http.StatusCreated)
 
 	if created.JSON201 == nil {
 		t.Fatal("missing created workload")
 
-		return workloads.Workload{}
+		return missing
 	}
 
 	return *created.JSON201
 }
 
-func claimTestStart(
+func offerTestStart(
 	t *testing.T,
 	client *worker.ClientWithResponses,
 	startID string,
 ) worker.StartClaimRequest {
 	t.Helper()
+
+	var missing worker.StartClaimRequest
 
 	size := worker.WorkerResources{Cpus: 4, Memory: "16GiB", Workloads: 1}
 	report := worker.WorkerReport{
@@ -288,51 +303,66 @@ func claimTestStart(
 		Conditions: []worker.WorkerReportCondition{
 			{
 				Type:   worker.WorkerReportConditionTypeReady,
-				Status: worker.WorkerReportConditionStatusTrue,
+				Status: worker.WorkerReportConditionStatusTrue, Reason: "",
 			},
 		},
 		Starts:   new([]worker.WorkerReportStart{}),
-		Complete: new(true),
+		Complete: new(true), Control: nil,
 	}
 
 	answer, err := client.ReportWorkerWithResponse(t.Context(), report)
 	if err != nil {
 		t.Fatal(workloadError(err))
 
-		return worker.StartClaimRequest{}
+		return missing
 	}
+
 	checkWorkloadResponse(t, answer.Body, answer.StatusCode(), http.StatusOK)
 
 	if answer.JSON200 == nil {
 		t.Fatal("missing worker report answer")
 
-		return worker.StartClaimRequest{}
+		return missing
 	}
 
 	offers := answer.JSON200.Reservations
 	if offers == nil || len(*offers) != 1 || (*offers)[0].Start != startID {
 		t.Fatalf("invalid offer for start %s", startID)
 
-		return worker.StartClaimRequest{}
+		return missing
 	}
 
-	claim := worker.StartClaimRequest{
+	return worker.StartClaimRequest{
 		Id:          report.Id,
 		Run:         report.Run,
 		Reservation: (*offers)[0].Reservation,
 	}
+}
+
+func claimTestStart(
+	t *testing.T,
+	client *worker.ClientWithResponses,
+	startID string,
+) worker.StartClaimRequest {
+	t.Helper()
+
+	var missing worker.StartClaimRequest
+
+	claim := offerTestStart(t, client, startID)
+
 	claimed, err := client.ClaimStartWithResponse(t.Context(), startID, claim)
 	if err != nil {
 		t.Fatal(workloadError(err))
 
-		return worker.StartClaimRequest{}
+		return missing
 	}
+
 	checkWorkloadResponse(t, claimed.Body, claimed.StatusCode(), http.StatusOK)
 
 	if claimed.JSON200 == nil || claimed.JSON200.Receipt == nil {
 		t.Fatal("missing claim receipt")
 
-		return worker.StartClaimRequest{}
+		return missing
 	}
 
 	receipt := claimed.JSON200.Receipt
@@ -344,7 +374,7 @@ func claimTestStart(
 	return claim
 }
 
-func checkStartToken(
+func checkStaleReservation(
 	t *testing.T,
 	client *workload.ClientWithResponses,
 	startID string,
@@ -358,6 +388,7 @@ func checkStartToken(
 		Reservation: claim.Reservation + 1,
 	}
 	_, err := client.GetStartCredentialsWithResponse(t.Context(), startID, &params)
+
 	refused, ok := errors.AsType[*sdk.Error](err)
 	if !ok || refused == nil || refused.Problem.Code != "CredentialsNotAccepted" {
 		t.Fatal("expected a credentials refusal for the stale reservation")
@@ -366,8 +397,22 @@ func checkStartToken(
 	}
 
 	checkWorkloadResponse(t, refused.Body, refused.Status, http.StatusConflict)
+}
 
-	params.Reservation = claim.Reservation
+func checkStartToken(
+	t *testing.T,
+	client *workload.ClientWithResponses,
+	startID string,
+	claim worker.StartClaimRequest,
+) {
+	t.Helper()
+
+	checkStaleReservation(t, client, startID, claim)
+
+	params := workload.GetStartCredentialsParams{
+		Id: claim.Id, Run: claim.Run, Reservation: claim.Reservation,
+	}
+
 	answer, err := client.GetStartCredentialsWithResponse(t.Context(), startID, &params)
 	if err != nil {
 		t.Fatal(workloadError(err))
@@ -382,6 +427,7 @@ func checkStartToken(
 	}
 
 	cred := answer.JSON200.Credentials[0]
+
 	tokenMatches := string(cred.Token) == fixtureToken
 	if cred.Kind != string(secrets.GitHubToken) || cred.Name != "forge" ||
 		!tokenMatches || answer.HTTPResponse.Header.Get("Cache-Control") != "no-store" {
@@ -389,12 +435,12 @@ func checkStartToken(
 	}
 }
 
-func finishTestStart(
+func sendTestOutput(
 	t *testing.T,
 	client *worker.ClientWithResponses,
 	startID string,
 	claim worker.StartClaimRequest,
-) {
+) int {
 	t.Helper()
 
 	offset := 0
@@ -408,8 +454,9 @@ func finishTestStart(
 		if err != nil {
 			t.Fatal(workloadError(err))
 
-			return
+			return offset
 		}
+
 		checkWorkloadResponse(t, uploaded.Body, uploaded.StatusCode(), http.StatusOK)
 
 		offset += len(part)
@@ -419,10 +466,24 @@ func finishTestStart(
 		}
 	}
 
+	return offset
+}
+
+func finishTestStart(
+	t *testing.T,
+	client *worker.ClientWithResponses,
+	startID string,
+	claim worker.StartClaimRequest,
+) {
+	t.Helper()
+
+	offset := sendTestOutput(t, client, startID, claim)
 	at := time.Now().UTC().Format(time.RFC3339)
 	result := worker.StartResult{
 		ExitCode: new(0), StartedAt: &at, FinishedAt: &at,
-		Stdout: worker.StartStreamResult{Size: offset},
+		Reason: nil,
+		Stdout: worker.StartStreamResult{Size: offset, Missing: false},
+		Stderr: worker.StartStreamResult{Size: 0, Missing: false},
 	}
 
 	outcome, err := client.ReportStartOutcomeWithResponse(
@@ -437,6 +498,7 @@ func finishTestStart(
 
 		return
 	}
+
 	checkWorkloadResponse(t, outcome.Body, outcome.StatusCode(), http.StatusOK)
 
 	end, err := client.ConfirmStartEndWithResponse(t.Context(), startID, worker.StartEndReport{
@@ -451,6 +513,7 @@ func finishTestStart(
 
 		return
 	}
+
 	checkWorkloadResponse(t, end.Body, end.StatusCode(), http.StatusOK)
 }
 
@@ -467,6 +530,7 @@ func checkFinishedWorkload(
 
 		return
 	}
+
 	checkWorkloadResponse(t, start.Body, start.StatusCode(), http.StatusOK)
 
 	if got := start.JSON200; got == nil || got.State != workloads.WorkloadStartStateEnded ||
@@ -486,6 +550,7 @@ func checkFinishedWorkload(
 
 		return
 	}
+
 	checkWorkloadResponse(t, output.Body, output.StatusCode(), http.StatusOK)
 
 	if string(output.Body) != fixtureOutput {
@@ -509,14 +574,22 @@ func checkWorkloadShutdown(t *testing.T, done <-chan int, logs func() string, di
 		t.Error("server log contains the token")
 	}
 
-	db, err := os.ReadFile(filepath.Join(dir, "server.db"))
+	data, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(workloadError(err))
+
+		return
+	}
+	defer func() { _ = data.Close() }()
+
+	databaseFile, err := data.ReadFile("server.db")
 	if err != nil {
 		t.Fatal(workloadError(err))
 
 		return
 	}
 
-	if bytes.Contains(db, []byte(fixtureToken)) {
+	if bytes.Contains(databaseFile, []byte(fixtureToken)) {
 		t.Error("SQLite file contains the token")
 	}
 }

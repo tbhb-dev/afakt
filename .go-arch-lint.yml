@@ -11,11 +11,13 @@ allow:
 # The new tree of RFC 0018 has no components here: the layer tests and depguard
 # check it.
 exclude:
+  - cmd/afakt-server-next
   - internal/modules
   - internal/platform
   - internal/httpapi
   - internal/guestclient
   - sdk
+  - test/integration/api
 
 components:
   cmd_af: {in: cmd/af}
@@ -113,6 +115,7 @@ components:
   watchdog_e2e: {in: test/e2e/afakt-watchdog}
   cmd_guest: {in: cmd/afakt-guest-init}
   cmd_launch: {in: cmd/afakt-launch}
+  api_schema: {in: api}
   apigen_command: {in: internal/cmd/apigen/apigen}
   cmd_apigen: {in: cmd/apigen}
   faultgen: {in: internal/cmd/faultgen/faultgen}
@@ -361,6 +364,7 @@ vendors:
   shell_syntax: {in: mvdan.cc/sh/v3/syntax}
   scc: {in: github.com/boyter/scc/v4/processor}
   testscript: {in: github.com/rogpeppe/go-internal/testscript}
+  astutil: {in: golang.org/x/tools/go/ast/astutil}
   modfile: {in: golang.org/x/mod/modfile}
   semver: {in: golang.org/x/mod/semver}
   failsafe: {in: [github.com/failsafe-go/failsafe-go, github.com/failsafe-go/failsafe-go/**]}
@@ -761,7 +765,8 @@ deps:
   watchdog_e2e: {mayDependOn: [s_testkit], canUse: [testscript]}
   cmd_guest: {mayDependOn: [guest_pid1]}
   cmd_launch: {mayDependOn: [guest_launch]}
-  apigen_command: {mayDependOn: [apigen, apigen_command]}
+  api_schema: {mayDependOn: [api_schema]}
+  apigen_command: {mayDependOn: [apigen, apigen_command], canUse: [astutil]}
   cmd_apigen: {mayDependOn: [apigen_command]}
   faultgen: {mayDependOn: [faultgen], canUse: [yaml]}
   cmd_faultgen: {mayDependOn: [faultgen]}
