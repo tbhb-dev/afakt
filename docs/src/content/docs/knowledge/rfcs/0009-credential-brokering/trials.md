@@ -5,7 +5,7 @@ description: what earlier trials and small new ones showed, and each unknown wit
 x-afakt-id: 01mb1eqr8gf2pr4wyd4hkjhvkz
 generated:
   by: claude-code/claude-sonnet-5-6
-  at: "2026-12-29T17:55:00Z"
+  at: "2026-12-30T00:30:00Z"
 x-afakt-relations: {part-of: [index.md]}
 tags: [workloads, secrets]
 sidebar: {label: Trials, order: 7}
@@ -29,7 +29,7 @@ These ran in October and November 2026, for a design with other parts.
 
 ## Trials for this RFC
 
-These ran on 2026-12-29, with neither a virtual machine nor the proposed proxy. The ones for signing and pushing ran on one Mac against local servers, and the others on one Linux host.
+These ran on 2026-12-29 and 2026-12-30, with neither a virtual machine nor the proposed proxy. The first ones for signing and pushing ran on one Mac against local servers, and the others on one Linux host.
 
 | Trial | Result |
 | --- | --- |
@@ -40,7 +40,24 @@ These ran on 2026-12-29, with neither a virtual machine nor the proposed proxy. 
 | Git 2.56.0 signs a commit through a filter in front of an SSH agent, and through a small program with Go's package | Both signatures passed `git verify-commit`. Both programs refused another namespace, and the removal of keys |
 | `ssh` with OpenSSH 10.5 logs in to two hosts through that filter, which allows one | The login to that host worked, and the filter refused the other. The request had the host's key in it |
 | Pushes through a small proxy that allows one change | Only the right one passed. The proxy refused another commit, another branch, two changes at once, a tag, a deletion, an option, and a way back with `--force` |
-| A push to a new branch and one to an existing branch, from a shallow clone, through the same proxy | It refused both, because Git sent a `shallow` line first. The [rules](signing.md#the-start-of-a-push) now accept such lines, and nobody has tried them yet |
+| A push to a new branch and one to an existing branch, from a shallow clone, through the same proxy | It refused both, because Git sent a `shallow` line first. The [rules](signing.md#the-start-of-a-push) now accept such lines |
+
+## A finished commit from end to end
+
+This trial ran on 2026-12-29 and 2026-12-30, with containers for the three [workloads](signing.md#in-a-workflow) and a copied folder for the snapshot. GitHub and installed Git hooks weren't part of it. Where a result differs from [Signing and pushing](signing.md), that page doesn't say so yet.
+
+| Trial | Result |
+| --- | --- |
+| `prek` 0.6.2 runs afakt's hooks on new commits. One way gives it `--from-ref` and `--to-ref`. Another goes back to the start commit with `git reset --soft`. The last does that for each commit alone | No way is enough alone. With the first one, Git's index doesn't have the changes, and the secret scan doesn't read any. The second one misses a secret that a later commit removes, which a scan of the range finds. The third one refuses a commit that a later one fixes |
+| Staged and ignored files stay in the folder | Some made a bad commit pass, and others made a good one fail. A new clone gave the right result |
+| A commit changes the list of hooks | The start commit's list, with `-c`, caught a removed hook, an added `prek.toml`, and a nested list. It didn't run a hook that the commit added, so both lists have to run. `prek` didn't see a new file with a list until `--refresh` |
+| `pre-push` hooks under `prek run` | They got file names as arguments and `PRE_COMMIT_` variables, and nothing as input |
+| The hooks in a container without a sign-in | With the pinned tools there and Bazel's caches empty, the secret scan, `buildifier`, and the check of design values needed the network |
+| Git signs in containers of both base images, as user 1000 and as root, with settings from environment variables only | Commits, an amended one, a rebase, a merge, and `git tag -s` passed verification. `git tag -a` didn't sign. The Alpine image lacks `ssh-keygen`, and the Ubuntu image lacks Git too. A user without a line in `/etc/passwd` couldn't sign |
+| What those variables don't override, and a socket that fails | A repository's `committer.email` and `gpg.ssh.program` still count. The library `go-git` didn't sign. A missing or closed socket failed at once. A silent one still held Git after 300 s |
+| The [rules for the start of a push](signing.md#the-start-of-a-push) as a Go program in front of `git http-backend` | Pushes to new and existing branches, from full and shallow clones, also with 300 MB, arrived signed. It refused every other change, a signed push, a compressed body, and a list that was too long. A list that stalls or arrives byte by byte needed a time limit for the list, far below the hour that the rules allow for a push. The program used 7.5 MiB of memory at most, and the times of three large pushes with and without it overlapped |
+| The same entry a second time | Git said `Everything up-to-date` and exited with 0. It didn't upload |
+| One script makes a signed commit and copies the folder. It runs the checks in one container and pushes from another copy | The clean commit arrived. With a failed check, or one that changed a file, nothing did |
 
 ## Unknowns
 
@@ -56,7 +73,8 @@ These ran on 2026-12-29, with neither a virtual machine nor the proposed proxy. 
 | A rotation and a removed entry during a running clone | The table of changes |
 | Whether the server's dialer refuses each private address from the server's own position | Brokering with a server that shares a network with others |
 | Whether GitHub shows a commit as verified that a workload signed this way | `gitSigning` |
-| Whether programs and hooks in both base images find the socket and Git's options, and whether the images have `ssh-keygen` | `gitSigning` |
+| Which programs, other than `git`, sign with the variables that Git reads | `gitSigning` |
 | A push to the real GitHub through the server, also of a new branch, from a shallow clone, and with large files | `gitPush` |
-| Running a `pre-commit` hook on a finished commit. It reads the staged files, so the branch has to go back to the start commit first, with the files unchanged | The workload for the hooks |
+| Whether installed hooks, as Git starts them, and a real snapshot give the same results | The workload for the hooks |
+| Which requests Git Large File Storage (LFS) sends for a push, whether the entry has to allow them, and whether `--no-verify` skips its upload | `gitPush` |
 | What GitHub answers when a commit changes a file in `.github/workflows` and the App's token doesn't have the Workflows permission | `gitPush` with a `github-app` |
