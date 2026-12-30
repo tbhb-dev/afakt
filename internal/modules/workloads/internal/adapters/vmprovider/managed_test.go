@@ -424,17 +424,25 @@ func TestOrphanedExit(t *testing.T) {
 func TestRecorderClaim(t *testing.T) {
 	t.Parallel()
 
-	provider, start := claimedStart(t, time.Now().Add(time.Hour))
+	deadline := time.Now().Add(time.Hour).UTC().Round(0)
+	provider, start := claimedStart(t, deadline)
 	rec := recorderOf(start.Dir)
-	rec.worker = "worker_01kc000000e008000000000001"
 
-	got := rec.claim()
-	if got.StartID != start.StartID || got.Reservation != start.Reservation ||
-		got.WorkerID != rec.worker || got.Run != 1 {
-		t.Errorf("claim = %+v", got)
+	answer := aReceipt(deadline)
+	answer.Receipt.LLMProfile = "claude-code:main"
+	record, _ := claimedOf(rec.boot.ManagedStart, answer)
+	if err := writeRecord(provider.records, start.Dir, claimRecord, record); err != nil {
+		t.Fatal(err)
 	}
 
-	_ = provider
+	rec.worker = "worker_01kc000000e008000000000001"
+
+	got, receipt, err := rec.claim()
+	if err != nil || got.StartID != start.StartID || got.Reservation != start.Reservation ||
+		got.WorkerID != rec.worker || got.Run != 1 || receipt.Run != got.Run ||
+		!receipt.Deadline.Equal(deadline) || receipt.LLMProfile != "claude-code:main" {
+		t.Errorf("claim = %+v, receipt = %+v, err = %v", got, receipt, err)
+	}
 }
 
 func TestRecorderExitBeforeStart(t *testing.T) {

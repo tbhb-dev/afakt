@@ -38,6 +38,8 @@ type Session interface {
 type Boot struct {
 	ID           string
 	Claim        workloads.Claim
+	Receipt      workloads.Receipt
+	ServerSocket string
 	Guest        net.Listener
 	Identity     guestclient.Identity
 	Create       guestclient.ContainerCreate

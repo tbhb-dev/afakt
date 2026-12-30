@@ -106,15 +106,16 @@ type caused struct {
 type claimed struct {
 	ManagedStart
 
-	Control   int64     `json:"control,omitempty"`
-	Run       int64     `json:"run,omitempty"`
-	ClaimedAt time.Time `json:"claimedAt,omitzero"`
-	Deadline  time.Time `json:"deadline,omitzero"`
-	ExpiresAt time.Time `json:"expiresAt,omitzero"`
-	Command   []string  `json:"command,omitempty"`
-	Stopped   bool      `json:"stopped,omitempty"`
-	Ended     string    `json:"ended,omitempty"` // The outcome of a start that has ended.
-	Reason    string    `json:"reason,omitempty"`
+	Control    int64     `json:"control,omitempty"`
+	Run        int64     `json:"run,omitempty"`
+	ClaimedAt  time.Time `json:"claimedAt,omitzero"`
+	Deadline   time.Time `json:"deadline,omitzero"`
+	ExpiresAt  time.Time `json:"expiresAt,omitzero"`
+	Command    []string  `json:"command,omitempty"`
+	Stopped    bool      `json:"stopped,omitempty"`
+	LLMProfile string    `json:"llmProfile,omitempty"`
+	Ended      string    `json:"ended,omitempty"` // The outcome of a start that has ended.
+	Reason     string    `json:"reason,omitempty"`
 }
 
 // answered is what the server said last about a start.

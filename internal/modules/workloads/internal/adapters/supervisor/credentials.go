@@ -13,6 +13,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"path/filepath"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
@@ -29,6 +30,10 @@ var errCredentialAnswer = errors.New("the server returned an invalid credentials
 
 func credentials(ctx context.Context, socket string, claim workloads.Claim) ([]handover.Credential, error) {
 	const requestLimit = 10 * time.Second
+
+	if !filepath.IsAbs(socket) {
+		return nil, errors.New("the claimed start needs an absolute path to link.sock")
+	}
 
 	transport := new(http.Transport) //nolint:forbidigo // A single Unix-socket request with explicit limits.
 	transport.Protocols = new(http.Protocols)

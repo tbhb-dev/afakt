@@ -23,7 +23,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/bootfiles"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/control"
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/cow"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/cow"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/hypervisor"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
 )
@@ -76,9 +76,9 @@ func (plan boot) machine(ctx context.Context) (workloads.Machine, error) {
 	}, nil
 }
 
-// Serve runs in a private workload directory. The worker can disconnect without
-// losing the guest's session or its running container. The error of an end
-// that nobody asked for has [errEnded] and the reason, for [endReason] to find.
+// Serve runs in a private workload directory for one worker. If that worker
+// leaves, the life pipe ends the boot. Unexpected ends carry [errEnded] and
+// their reason.
 //
 //coverage:ignore Only a supervisor process runs Serve.
 func Serve(superviseFn Supervise, driver func(dir string) hypervisor.Driver) error {
@@ -200,12 +200,17 @@ func (h *halt) see(room *reception, run func(context.Context) error) error {
 	case err = <-ended:
 	case <-h.stopped.Done():
 		h.waitForGuest(room, ended)
-		cancel() // It has no effect on a guest that's ready.
 
-		// Some boot steps can't be canceled. Exiting ends the VM whichever is running.
 		select {
 		case <-room.ready:
+			// A ready guest retains its session while the provider saves it.
 			return <-ended
+		default:
+		}
+
+		cancel()
+		// Some boot steps can't be canceled. Exiting ends the VM whichever is running.
+		select {
 		case err = <-ended:
 		case <-time.After(abortLimit):
 		}
@@ -288,9 +293,16 @@ func (plan boot) runGuest(
 		return err
 	}
 
+	claim, receipt, err := plan.records.claim()
+	if err != nil {
+		return fmt.Errorf("open the claimed start: %w", err)
+	}
+
 	bootCfg := Boot{
 		ID:           plan.Spec.Labels[idLabel],
-		Claim:        plan.records.claim(),
+		Claim:        claim,
+		Receipt:      receipt,
+		ServerSocket: plan.Link,
 		Guest:        machine.Guest(),
 		Identity:     identity,
 		Create:       create,

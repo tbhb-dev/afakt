@@ -121,7 +121,7 @@ func (d Driver) Start(
 
 	listener, err := machine.SocketDevices()[0].Listen(spec.GuestPort)
 	if err == nil {
-		started.guest = listener
+		started.guest = guestListener{listener}
 	}
 
 	go started.watch(states, forget)
@@ -211,6 +211,22 @@ func (v *machineVM) watch(states <-chan vz.VirtualMachineState, forget func()) {
 
 	close(v.ended)
 }
+
+// guestListener keeps VZ's accepted connection and exposes descriptor handover.
+type guestListener struct{ net.Listener }
+
+func (l guestListener) Accept() (net.Conn, error) {
+	conn, err := l.Listener.Accept()
+	if err != nil {
+		return nil, fmt.Errorf("accept the guest's VZ connection: %w", err)
+	}
+
+	return guestSocket{conn}, nil
+}
+
+type guestSocket struct{ net.Conn }
+
+func (s guestSocket) File() (*os.File, error) { return GuestFile(s.Conn) }
 
 // GuestFile duplicates the accepted socket from VZ's Go connection. VZ already
 // duplicated the framework's native descriptor before constructing this conn.

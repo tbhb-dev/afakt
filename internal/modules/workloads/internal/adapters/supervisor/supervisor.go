@@ -22,13 +22,6 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/proxyproc"
 )
 
-// Start combines the provider's boot with the receipt and the server's link socket.
-type Start struct {
-	vmprovider.Boot
-	Receipt workloads.Receipt
-	Socket  string
-}
-
 // Supervisor starts the sibling proxy and manages its guest session.
 type Supervisor struct {
 	Proxy  string
@@ -37,7 +30,7 @@ type Supervisor struct {
 
 // Supervise owns the boot's listener. The provider owns the VM and stops it
 // when the returned session ends or Supervise fails.
-func (s Supervisor) Supervise(ctx context.Context, start Start) (vmprovider.Session, error) {
+func (s Supervisor) Supervise(ctx context.Context, start vmprovider.Boot) (vmprovider.Session, error) {
 	defer func() { _ = start.Guest.Close() }()
 
 	ctx, cancel := lifetime(ctx, start.Receipt)
@@ -73,15 +66,20 @@ func (s Supervisor) Supervise(ctx context.Context, start Start) (vmprovider.Sess
 }
 
 func lifetime(ctx context.Context, receipt workloads.Receipt) (context.Context, context.CancelFunc) {
-	if !receipt.Deadline.IsZero() {
-		return context.WithDeadline(ctx, receipt.Deadline)
+	deadline := receipt.Deadline
+	if expires := receipt.ExpiresAt; !expires.IsZero() && (deadline.IsZero() || expires.Before(deadline)) {
+		deadline = expires
+	}
+
+	if !deadline.IsZero() {
+		return context.WithDeadline(ctx, deadline)
 	}
 
 	return context.WithCancel(ctx)
 }
 
 func (s Supervisor) connect(
-	ctx context.Context, start Start,
+	ctx context.Context, start vmprovider.Boot,
 ) (*proxyProcess, *guestclient.Session, string, bool, error) {
 	document, err := prepare(ctx, start)
 	if err != nil {
@@ -109,14 +107,10 @@ func (s Supervisor) connect(
 		return proxy, nil, "", false, fmt.Errorf("open the guest control session: %w", err)
 	}
 
-	if start.SignedIn != nil {
-		start.SignedIn()
-	}
-
 	return proxy, guest, ca, len(document.Credentials) != 0, nil
 }
 
-func prepare(ctx context.Context, start Start) (handover.Document, error) {
+func prepare(ctx context.Context, start vmprovider.Boot) (handover.Document, error) {
 	var none handover.Document
 
 	if start.Receipt.Stopped {
@@ -140,7 +134,7 @@ func prepare(ctx context.Context, start Start) (handover.Document, error) {
 		return none, err
 	}
 
-	document.Credentials, err = credentials(ctx, start.Socket, start.Claim)
+	document.Credentials, err = credentials(ctx, start.ServerSocket, start.Claim)
 	if err != nil {
 		return none, err
 	}
@@ -148,7 +142,7 @@ func prepare(ctx context.Context, start Start) (handover.Document, error) {
 	return document, nil
 }
 
-func describe(start Start) (handover.Document, error) {
+func describe(start vmprovider.Boot) (handover.Document, error) {
 	var none handover.Document
 
 	cert := start.Identity.Certificate
@@ -164,7 +158,7 @@ func describe(start Start) (handover.Document, error) {
 	defer clear(key)
 
 	return handover.Document{
-		WorkloadID: start.ID, LLMProfile: start.Receipt.LLMProfile, ServerSocket: start.Socket,
+		WorkloadID: start.ID, LLMProfile: start.Receipt.LLMProfile, ServerSocket: start.ServerSocket,
 		HostCertificate: cert.Certificate[0], HostKey: handover.NewKey(key), GuestCertificate: start.Identity.Guest,
 		AllowPrivate: nil, Credentials: nil,
 	}, nil
@@ -192,7 +186,7 @@ func acceptFile(ctx context.Context, listener net.Listener) (*os.File, error) {
 }
 
 func createAndStart(
-	ctx context.Context, guest *guestclient.Session, start Start, certificate string, github bool,
+	ctx context.Context, guest *guestclient.Session, start vmprovider.Boot, certificate string, github bool,
 ) error {
 	clock := guestclient.Clock{Now: time.Now().UTC().Format(time.RFC3339Nano)}
 	if _, err := guest.SyncClockWithResponse(ctx, clock); err != nil {
@@ -202,6 +196,10 @@ func createAndStart(
 	create := container(start, certificate, github)
 	if _, err := guest.CreateContainerWithResponse(ctx, create); err != nil {
 		return fmt.Errorf("create the claimed start's container: %w", err)
+	}
+
+	if start.SignedIn != nil {
+		start.SignedIn()
 	}
 
 	if start.Created != nil {
@@ -223,7 +221,7 @@ func createAndStart(
 	return nil
 }
 
-func container(start Start, certificate string, github bool) guestclient.ContainerCreate {
+func container(start vmprovider.Boot, certificate string, github bool) guestclient.ContainerCreate {
 	create := start.Create
 	create.Hold, create.Tty, create.Stdin = false, false, false
 	create.Args = new(slices.Clone(start.Receipt.Command))

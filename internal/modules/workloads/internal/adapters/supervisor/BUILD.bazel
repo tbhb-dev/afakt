@@ -34,9 +34,14 @@ go_library(
 
 go_test(
     name = "supervisor_test",
-    srcs = ["supervisor_test.go"],
-    data = ["//cmd/afakt-workload-proxy-next"],
+    srcs = [
+        "credentials_test.go",
+        "lifetime_test.go",
+        "supervisor_test.go",
+    ],
+    data = ["//cmd/afakt-workload-proxy-next"] + glob(["testdata/fuzz/**"]),
     embed = [":supervisor"],
+    env = {"AFAKT_PROXY_TEST_BINARY": "$(rootpath //cmd/afakt-workload-proxy-next)"},
     deps = [
         "//api/guest/v1",
         "//internal/guestclient",
@@ -46,7 +51,8 @@ go_test(
         "//internal/modules/workloads/afaktworkloadproxy",
         "//internal/modules/workloads/internal/adapters/connections",
         "//internal/modules/workloads/internal/adapters/vmprovider",
+        "//internal/modules/workloads/internal/handover",
+        "//internal/modules/workloads/internal/osdrivers/proxyproc",
         "//internal/platform/egress",
-        "//internal/platform/testutil",
     ],
 )

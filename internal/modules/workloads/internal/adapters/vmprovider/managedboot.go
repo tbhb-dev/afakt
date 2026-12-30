@@ -212,8 +212,7 @@ func (p Provider) machineElsewhere(ctx context.Context, own string) bool {
 }
 
 // spec is what a start boots: the image by exactly its digest, the sizes of the
-// stored workload, and the command of the receipt. It keeps its input open, so
-// that the supervisor can give the command its input and end it.
+// stored workload, and the command of the receipt.
 func (d due) spec() (workloads.WorkloadSpec, error) {
 	var spec workloads.WorkloadSpec
 
@@ -227,8 +226,7 @@ func (d due) spec() (workloads.WorkloadSpec, error) {
 	spec.Resources.Disks.Workspace = d.intent.Workspace
 	spec.Resources.Disks.Scratch = d.intent.Scratch
 	spec.Labels = map[string]string{idLabel: d.intent.Workload}
-	spec.Command, spec.ImageCommand = d.claim.Command, len(d.claim.Command) == 0
-	spec.Streams.Input = true
+	spec.Command = d.claim.Command
 
 	return spec, nil
 }
@@ -260,7 +258,7 @@ func (p Provider) launchStart(
 	defer func() { _ = life.Close() }()
 
 	client := Client{Remove: false}
-	p.client, p.life = &client, life
+	p.client, p.life, p.Profile = &client, life, ready.claim.LLMProfile
 	p.lastLook = func() error { return p.lastCheck(start, ready.claim) }
 
 	handle := new(guest)
@@ -293,7 +291,7 @@ func (p Provider) plan(handle *guest, spec workloads.WorkloadSpec) boot {
 	spec.Resources.Disks = cmp.Or(spec.Resources.Disks, workloads.DefaultDiskSizes())
 	plan := boot{
 		Assets: p.Assets, Templates: "", Cache: p.Cache,
-		Socket: handle.socket, Log: handle.logPath, Spec: spec, Key: nil,
+		Socket: handle.socket, Link: p.Link, Log: handle.logPath, Spec: spec, Key: nil,
 	}
 	plan.Client, plan.Managed = p.client, p.Managed
 

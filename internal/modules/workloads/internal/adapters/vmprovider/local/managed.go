@@ -203,7 +203,7 @@ func (s Server) readied(ctx context.Context) (vmprovider.Provider, error) {
 		return provider, err
 	}
 
-	binary, err := program.Find("afakt-workload")
+	binary, err := program.Find("afakt-workload-next")
 	if err != nil {
 		return provider, errors.Join(err)
 	}

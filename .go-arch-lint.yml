@@ -354,7 +354,7 @@ components:
   workloads_guest_tasklog: {in: internal/modules/workloads/internal/guest/tasklog}
   workloads_afaktguest: {in: internal/modules/workloads/afaktguest}
   workloads_afaktguestinit: {in: internal/modules/workloads/afaktguestinit}
-  cmd_afakt_guest: {in: cmd/afakt-guest}
+  cmd_afakt_guest: {in: cmd/afakt-guest-next}
   cmd_afakt_guest_init_next: {in: cmd/afakt-guest-init-next}
   # RFC 0018's API, for every group
   sdk: {in: [sdk/go, sdk/go/*]}
@@ -396,7 +396,7 @@ components:
   # they use from internal/platform
   platform_faults: {in: internal/platform/faults}
   platform_registryhttp: {in: internal/platform/registryhttp}
-  workloads_cow: {in: internal/modules/workloads/internal/cow}
+  workloads_cow: {in: internal/modules/workloads/internal/adapters/cow}
   workloads_faults: {in: internal/modules/workloads/faults}
   workloads_imagecache: {in: internal/modules/workloads/internal/adapters/imagecache}
   workloads_vmimage: {in: internal/modules/workloads/internal/adapters/vmimage}
@@ -405,7 +405,10 @@ components:
   guestclient: {in: internal/guestclient}
   httpapi_guest: {in: internal/httpapi/guest}
   # RFC 0018: afakt-workload-proxy.
+  cmd_workload_next: {in: cmd/afakt-workload-next}
   cmd_workload_proxy: {in: cmd/afakt-workload-proxy-next}
+  models_workload_proxy: {in: internal/modules/models/afaktworkloadproxy}
+  workloads_afaktworkload: {in: internal/modules/workloads/afaktworkload}
   workloads_afaktworkloadproxy: {in: internal/modules/workloads/afaktworkloadproxy}
   workloads_connections: {in: internal/modules/workloads/internal/adapters/connections}
   workloads_githubapi: {in: internal/modules/workloads/internal/adapters/githubapi}
@@ -472,7 +475,8 @@ vendors:
 
 deps:
   # RFC 0018: afakt-workload-proxy.
-  cmd_workload_proxy: {mayDependOn: [workloads_afaktworkloadproxy, platform_cli]}
+  cmd_workload_next: {mayDependOn: [cmd_workload_next, workloads_afaktworkload, platform_cli], canUse: [cobra]}
+  cmd_workload_proxy: {mayDependOn: [models_workload_proxy, workloads_afaktworkloadproxy, platform_cli]}
   workloads_afaktworkloadproxy:
     mayDependOn: [workloads_connections, workloads_githubapi, workloads_handover, guestclient, httpapi_guest,
                   workloads_root, platform_egress, platform_sockets]  # Only its test uses httpapi_guest.

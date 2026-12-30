@@ -25,7 +25,6 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -42,7 +41,6 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/connections"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider"
 	"go.tbhb.dev/afakt/internal/platform/egress"
-	"go.tbhb.dev/afakt/internal/platform/testutil"
 )
 
 const (
@@ -52,16 +50,23 @@ const (
 )
 
 func TestMain(m *testing.M) {
-	if filepath.Base(os.Args[0]) == proxyFixture {
-		if err := githubProxy(); err != nil {
-			_, _ = fmt.Fprintln(os.Stderr, err)
-			os.Exit(1)
-		}
+	var run func() error
 
-		os.Exit(0)
+	switch filepath.Base(os.Args[0]) {
+	case proxyFixture:
+		run = githubProxy
+	case supervisorFixture:
+		run = runFixtureParent
+	default:
+		os.Exit(m.Run())
 	}
 
-	os.Exit(m.Run())
+	if err := run(); err != nil {
+		_, _ = fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+
+	os.Exit(0)
 }
 
 func TestSuperviseNormalUse(t *testing.T) {
@@ -84,8 +89,10 @@ func TestSuperviseNormalUse(t *testing.T) {
 			start.Exited = func(code int) { exits <- code }
 
 			got, err := w.supervisor.Supervise(w.ctx, start)
-			if err != nil {
+			if err != nil || got == nil {
 				t.Fatal(err)
+
+				return
 			}
 			t.Cleanup(got.Close)
 
@@ -120,6 +127,9 @@ func TestSuperviseNormalUse(t *testing.T) {
 			close(w.guest.exited)
 			if code := receive(t, w.ctx, exits); code != 7 {
 				t.Errorf("exit code = %d, want 7", code)
+			}
+			if err := s.Save(w.ctx); err != nil {
+				t.Errorf("save after the command exited: %v", err)
 			}
 			receive(t, w.ctx, s.Ended())
 
@@ -239,7 +249,7 @@ func newWorld(t *testing.T, proxy func(*testing.T, string) string) *world {
 	}
 }
 
-func (w *world) start(status int) Start {
+func (w *world) start(status int) vmprovider.Boot {
 	w.t.Helper()
 
 	guest := localSocket(w.t, "guest")
@@ -247,7 +257,7 @@ func (w *world) start(status int) Start {
 	if guest == nil || server == nil {
 		w.t.Fatal("the test sockets are unavailable")
 
-		return Start{}
+		return vmprovider.Boot{}
 	}
 
 	var protocols http.Protocols
@@ -286,21 +296,21 @@ func (w *world) start(status int) Start {
 	create := guestclient.ContainerCreate{
 		Name: "main", Disk: "image", Digest: "sha256:" + strings.Repeat("a", 64), User: "1000",
 		Args: nil, CaCertificate: nil, Env: nil, Hold: false, ImageEnv: nil, Names: nil,
-		Security: guestclient.Security{Exec: guestclient.TaskSecurity{Landlock: "none"}, Main: nil},
-		Stdin:    false, Tty: false, WorkingDir: nil,
-	}
-	return Start{
-		Boot: vmprovider.Boot{
-			ID: "wl_1", Claim: workloads.Claim{StartID: "start-1", WorkerID: "worker-1", Run: 13, Reservation: 31},
-			Guest: guest, Identity: w.host, Create: create, AllowPrivate: nil,
-			Model: nil, SignedIn: nil, OnAttach: nil, Created: nil, Ran: nil, Exited: nil,
+		Security: guestclient.Security{
+			Exec: guestclient.TaskSecurity{Landlock: "none"}, Main: &guestclient.TaskSecurity{Landlock: "none"},
 		},
+		Stdin: false, Tty: false, WorkingDir: new("/workspace"),
+	}
+	return vmprovider.Boot{
+		ID: "wl_1", Claim: workloads.Claim{StartID: "start-1", WorkerID: "worker-1", Run: 13, Reservation: 31},
+		Guest: guest, Identity: w.host, Create: create, AllowPrivate: nil,
+		Model: nil, SignedIn: nil, OnAttach: nil, Created: nil, Ran: nil, Exited: nil,
 		Receipt: workloads.Receipt{
 			Control: 0, Run: 13, ClaimedAt: time.Time{}, Deadline: time.Time{}, ExpiresAt: time.Time{},
 			Stopped: false, Command: []string{"/bin/sh", "-c", "run the claimed command"},
 			LLMProfile: "claude-code:main",
 		},
-		Socket: server.Addr().String(),
+		ServerSocket: server.Addr().String(),
 	}
 }
 
@@ -398,6 +408,10 @@ func (g *testGuest) SetClock(context.Context, time.Time) error { return nil }
 func (g *testGuest) Health(context.Context) (workloads.GuestHealth, error) {
 	return workloads.GuestHealth{Uptime: time.Second, ContainerdReady: true}, nil
 }
+func (g *testGuest) Shutdown(context.Context, time.Duration) ([]string, error) {
+	return []string{"workspace"}, nil
+}
+
 func (g *testGuest) CreateContainer(_ context.Context, create workloads.GuestContainer) (workloads.GuestSecurity, error) {
 	g.created <- create
 
@@ -513,7 +527,8 @@ func (w *world) request(authority, host string) (int, string) {
 func realProxy(t *testing.T, _ string) string {
 	t.Helper()
 
-	path, err := filepath.Abs(testutil.Runfile(t, "cmd/afakt-workload-proxy-next/afakt-workload-proxy-next_/afakt-workload-proxy-next"))
+	path, err := filepath.Abs(filepath.Join(os.Getenv("TEST_SRCDIR"), os.Getenv("TEST_WORKSPACE"),
+		os.Getenv("AFAKT_PROXY_TEST_BINARY")))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -638,8 +653,8 @@ func certificate(t *testing.T, name string, usage x509.ExtKeyUsage) tls.Certific
 func (w *world) noSecretInProcess(pid int) {
 	w.t.Helper()
 
-	if runtime.GOOS != "linux" {
-		return
+	if _, err := os.Stat("/proc/self/cmdline"); errors.Is(err, fs.ErrNotExist) {
+		return // This system does not expose process arguments through procfs.
 	}
 
 	for _, process := range []int{pid, os.Getpid()} {

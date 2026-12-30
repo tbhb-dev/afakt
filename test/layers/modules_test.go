@@ -45,9 +45,10 @@ var (
 	inner    = regexp.MustCompile(
 		`^(domain|app|store|mcp|cli|workflows|activities|subscribers|adapters|guest|wiring)$`,
 	)
-	// guestClients can import internal/guestclient: its own folders, and M51's three.
+	// guestClients can import internal/guestclient. The guest integration test
+	// also uses it from the host side of its test connection.
 	guestClients = regexp.MustCompile(`^internal/(guestclient/|(httpapi/guest|` +
-		`modules/workloads/afaktworkloadproxy)/[^/]+$|modules/workloads/internal/adapters/)`)
+		`modules/workloads/afaktworkloadproxy)/[^/]+$|modules/workloads/internal/(adapters/|guest/agent/link_linux_test[.]go$))`)
 )
 
 // imports is the table "Imports" of modules.md: what a folder of a module imports from

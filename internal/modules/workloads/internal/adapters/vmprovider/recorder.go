@@ -94,22 +94,34 @@ func readAttempt(dir string, start ManagedStart) (marked, error) {
 	return attempt, err
 }
 
-// claim fills the [workloads.Claim] of the start from its records.
-func (r *recorder) claim() workloads.Claim {
+// claim reads the worker's authority and the receipt from the same start record.
+func (r *recorder) claim() (workloads.Claim, workloads.Receipt, error) {
+	var claim workloads.Claim
+	var receipt workloads.Receipt
 	if r == nil {
-		return workloads.Claim{StartID: "", WorkerID: "", Run: 0, Reservation: 0}
+		return claim, receipt, errNoStart
 	}
 
 	var received claimed
 
-	_, _ = readRecord(r.dir, claimRecord, &received)
-
-	return workloads.Claim{
-		StartID:     r.boot.Start,
-		WorkerID:    r.worker,
-		Run:         received.Run,
-		Reservation: r.boot.Reservation,
+	found, err := readRecord(r.dir, claimRecord, &received)
+	if err != nil {
+		return claim, receipt, err
 	}
+	if !found || received.ManagedStart != r.boot.ManagedStart || received.Ended != "" {
+		return claim, receipt, errNotDue
+	}
+
+	claim = workloads.Claim{
+		StartID: r.boot.Start, WorkerID: r.worker, Run: received.Run, Reservation: r.boot.Reservation,
+	}
+	receipt = workloads.Receipt{
+		Control: received.Control, Run: received.Run, ClaimedAt: received.ClaimedAt, Deadline: received.Deadline,
+		ExpiresAt: received.ExpiresAt, Stopped: received.Stopped, Command: received.Command,
+		LLMProfile: received.LLMProfile,
+	}
+
+	return claim, receipt, nil
 }
 
 // ending is when the main process ended, and whether its worker had gone by then.

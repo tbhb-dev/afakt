@@ -55,9 +55,9 @@ func SocketPair() (net.Conn, *os.File, error) {
 
 // GuestFile duplicates the accepted guest socket without reading it.
 func GuestFile(conn net.Conn) (*os.File, error) {
-	if socket, ok := conn.(*net.UnixConn); ok {
+	if socket, ok := conn.(interface{ File() (*os.File, error) }); ok {
 		return socket.File()
 	}
 
-	return nativeGuestFile(conn)
+	return nil, fmt.Errorf("export the guest's socket: %w", os.ErrInvalid)
 }

@@ -26,7 +26,7 @@ go_library(
     deps = [
         "//internal/modules/workloads",
         "//internal/modules/workloads/faults",
-        "//internal/modules/workloads/internal/cow",
+        "//internal/modules/workloads/internal/adapters/cow",
         "//internal/platform/atomicfile",
         "//internal/platform/faults",
         "//internal/platform/osdrivers/files",

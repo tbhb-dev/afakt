@@ -69,8 +69,16 @@ func (s *session) awaitExit(ctx context.Context, exited func(int)) {
 		s.err = fmt.Errorf("read the container's exit: %w", err)
 	case answer.JSON200 == nil || answer.JSON200.Code == nil:
 		s.err = errors.New("the guest lost the container's exit code")
-	case exited != nil:
-		exited(*answer.JSON200.Code)
+	default:
+		if exited != nil {
+			exited(*answer.JSON200.Code)
+		}
+
+		// The provider stops the VM after recording the exit. Keep its
+		// control session available during the workspace save.
+		<-s.proxy.done
+
+		return
 	}
 
 	s.cancel()

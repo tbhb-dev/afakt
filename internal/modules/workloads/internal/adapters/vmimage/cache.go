@@ -19,7 +19,7 @@ import (
 
 	"oras.land/oras-go/v2/content"
 
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/cow"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/cow"
 	"go.tbhb.dev/afakt/internal/platform/atomicfile"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/files"
 	"go.tbhb.dev/afakt/internal/platform/registryhttp"

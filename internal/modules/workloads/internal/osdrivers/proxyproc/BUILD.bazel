@@ -9,8 +9,6 @@ repo_files()
 go_library(
     name = "proxyproc",
     srcs = [
-        "guest_darwin.go",
-        "nocgo_darwin.go",
         "process_darwin.go",
         "process_linux.go",
         "process_windows.go",
@@ -26,7 +24,6 @@ go_library(
             "//vendor/golang.org/x/sys/unix",
         ],
         "@rules_go//go/platform:darwin": [
-            "//internal/modules/workloads/internal/osdrivers/macos/vz",
             "//vendor/golang.org/x/sys/unix",
         ],
         "@rules_go//go/platform:dragonfly": [
@@ -39,7 +36,6 @@ go_library(
             "//vendor/golang.org/x/sys/unix",
         ],
         "@rules_go//go/platform:ios": [
-            "//internal/modules/workloads/internal/osdrivers/macos/vz",
             "//vendor/golang.org/x/sys/unix",
         ],
         "@rules_go//go/platform:linux": [

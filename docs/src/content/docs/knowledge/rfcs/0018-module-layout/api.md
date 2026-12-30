@@ -107,7 +107,7 @@ An error has the same `application/problem+json` body on each server, and `inter
 
 `api/guest/v1` is an ordinary HTTP API too. Only the workload proxy calls it, so its client is in `internal/guestclient`, outside `sdk/`.
 
-The host never dials into a guest. Instead, the guest opens an encrypted connection to the proxy and then answers HTTP requests on it, with the handlers from `internal/httpapi/guest` that `cmd/afakt-guest` adds.
+The host never dials into a guest. Instead, the guest opens an encrypted connection to the proxy and then answers HTTP requests on it, with the handlers from `internal/httpapi/guest` that `cmd/afakt-guest-next` adds.
 
 Everything shares that one connection. A program in the guest that connects to the network shows up as an event, and the proxy then opens a stream for its bytes. The proxy limits the size and time of an answer, because a hostile guest could go on without end.
 

@@ -283,6 +283,7 @@ func claimedOf(start ManagedStart, answer workloads.ClaimAnswer) (claimed, strin
 	}
 
 	receipt := answer.Receipt
+	record.LLMProfile = receipt.LLMProfile
 	record.Control, record.Run, record.Stopped = receipt.Control, receipt.Run, receipt.Stopped
 	record.ClaimedAt = receipt.ClaimedAt.UTC().Round(0)
 	record.Deadline = receipt.Deadline.UTC().Round(0)

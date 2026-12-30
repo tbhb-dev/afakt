@@ -42,7 +42,7 @@ The program gets the site's `401`, so a clone or a call fails. Severity is 2, be
 
 Somebody typed the value wrong, or the site's token ran out or somebody revoked it. afakt has no way to check the value of an `http-basic` or `http-token` before a request uses it.
 
-The workload proxy does this for `api.github.com`, with the token of a `githubPersonalAccessToken` entry. A test with a stand-in for GitHub, at `53e98a588`, shows that the program gets the site's `401`. No supervisor starts that proxy yet.
+The workload proxy does this for `api.github.com`, with the token of a `githubPersonalAccessToken` entry. A test with a stand-in for GitHub, at `53e98a588`, shows that the program gets the site's `401`. The next supervisor starts the proxy after the server authorizes the claim.
 
 The probability is a guess.
 
@@ -62,7 +62,7 @@ The workload proxy passes the site's answer to the program unchanged, and doesn'
 
 ### What to do
 
-Nothing yet, because nobody can reach this path.
+When a workload's GitHub request gets `401`, check that the named secret still contains a valid GitHub token.
 
 ### Not built yet
 
