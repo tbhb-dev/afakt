@@ -141,7 +141,7 @@ type WorkloadService struct{ repo WorkloadRepo }
 - **One set of code in `store` serves SQLite and PostgreSQL.** Its tests run each case on both. What differs between the two, such as how a repeated key shows, is in `internal/platform/database`.
 - **`mcp` and `activities` call `app`.** They don't make decisions.
 - **A workflow calls `domain` and starts activities.** It never calls `app`, because Temporal runs a workflow's code again on a replay, and a use case reads the clock and the database. Work on a timer is a Temporal schedule in `workflows`, or part of the module's [`Run`](wiring.md#start-and-stop).
-- **`cli` declares the calls that it needs.** The program's package hands it the [client from `sdk/go`](api.md). For `afakt --local`, it hands over an adapter that starts `afakt-workload`. Either way, `afakt` links no database and no server. The commands of `knowledge` run without a server, and `knowledge/af` gives them its own use cases.
+- **`cli` declares the calls that it needs.** The program's package hands it the [client from `sdk/go`](api.md). `afakt` always calls a server, and links no database and no server. The commands of `knowledge` run without a server, and `knowledge/af` gives them its own use cases.
 - **Domain types and API types stay apart.** `sdk/go` and `internal/guestclient` have the generated types. `internal/httpapi` and `cli` convert.
 
 ## Between modules
@@ -216,4 +216,4 @@ The operator approved this RFC. These pages and rules change with the code that 
 | [The web UI's frontend](../../engineering/architecture/web-ui/frontend.md) and [backend](../../engineering/architecture/web-ui/bff.md) | Modules take the place of the five layers, and the listener is `internal/modules/web` |
 | [Configuration rules](../../../../../rules/engineering/configuration.yaml) | A value that's read at start is a *key*, and [*setting*](wiring.md#configuration-and-settings) means only a runtime one |
 | [Command standard](../../../../../rules/engineering/go/cli.yaml) | A command declares the calls that it needs, and the factory of a whole program goes (`go-cli-002`, `go-cli-006`, and `go-cli-011`). `go-cli-007` gets an exception for the commands of `afakt-dev`. Those for `release-list`, `release-root`, and the tools without subcommands go |
-| RFC 0014, the API's files, still a draft | Its folders: `api/<group>/v1` without `server/`, `common/v1` in place of `core/v1` and the shared `server/v1`, `paths/` in place of `operations/`, an `index.yaml` for each group, and Go types in `sdk/go`. The rest of it stays |
+| RFC 0014, the API's files | Retired. This RFC replaces it |
