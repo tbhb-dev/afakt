@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+get:
+  operationId: "health"
+  summary: "Asks whether the guest's agent works."
+  responses:
+    "200":
+      description: "The agent answers."
+      content:
+        "application/json":
+          schema:
+            $ref: "../schemas/Health.yaml"
+    default:
+      description: "The call failed."
+      content:
+        "application/json":
+          schema:
+            $ref: "../schemas/Error.yaml"
