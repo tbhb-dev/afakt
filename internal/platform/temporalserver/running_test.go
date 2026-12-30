@@ -84,7 +84,7 @@ func TestTemporalExternal(t *testing.T) {
 
 	opts.ID, opts.TaskQueue = "through-client", "nobody"
 
-	_, err = run.Client().ExecuteWorkflow(t.Context(), opts, "job")
+	_, err = run.Client.ExecuteWorkflow(t.Context(), opts, "job")
 	if err == nil {
 		_, err = service.Client.DescribeWorkflowExecution(t.Context(), opts.ID, "")
 	}

@@ -18,7 +18,8 @@ const tracesExporter = "OTEL_TRACES_EXPORTER"
 
 // Running is the Temporal that a server uses, embedded or at an address.
 type Running struct {
-	conn               client.Client
+	// Client is the SDK's client for this Temporal. Stop closes it.
+	Client             client.Client
 	address, namespace string
 	stop               func()
 }
@@ -46,7 +47,7 @@ func Open(
 			return run, fmt.Errorf("start Temporal: %w", err)
 		}
 
-		run.conn = embedded.Client
+		run.Client = embedded.Client
 		run.address, run.namespace = embedded.GetFrontendHostPort(), embedded.GetDefaultNamespace()
 		run.stop = embedded.Stop
 
@@ -62,7 +63,7 @@ func Open(
 		return run, fmt.Errorf("dial Temporal: %w", err)
 	}
 
-	run.conn, run.stop = conn, conn.Close
+	run.Client, run.stop = conn, conn.Close
 	run.address, run.namespace = opts.HostPort, opts.Namespace
 
 	return run, nil
@@ -73,11 +74,6 @@ func (r Running) Address() string { return r.address }
 
 // Namespace is the one that the server's workflows run in.
 func (r Running) Namespace() string { return r.namespace }
-
-// Client is the SDK's client for this Temporal. Stop closes it.
-//
-//nolint:ireturn // The SDK gives its client only as an interface.
-func (r Running) Client() client.Client { return r.conn }
 
 // Stop closes the client, and the embedded Temporal with it.
 func (r Running) Stop() { r.stop() }
@@ -91,7 +87,7 @@ func (r Running) LastPoll(ctx context.Context, queue, identity string) (time.Tim
 	for _, kind := range []enums.TaskQueueType{
 		enums.TASK_QUEUE_TYPE_WORKFLOW, enums.TASK_QUEUE_TYPE_ACTIVITY,
 	} {
-		described, err := r.conn.DescribeTaskQueue(ctx, queue, kind)
+		described, err := r.Client.DescribeTaskQueue(ctx, queue, kind)
 		if err != nil {
 			return time.Time{}, fmt.Errorf("describe the task queue: %w", err)
 		}
@@ -109,7 +105,7 @@ func (r Running) LastPoll(ctx context.Context, queue, identity string) (time.Tim
 
 // Healthy says whether Temporal answers its health check.
 func (r Running) Healthy(ctx context.Context) bool {
-	_, err := r.conn.CheckHealth(ctx, nil)
+	_, err := r.Client.CheckHealth(ctx, nil)
 
 	return err == nil
 }
