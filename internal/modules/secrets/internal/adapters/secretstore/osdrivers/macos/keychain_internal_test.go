@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-//go:build cgo
+//go:build darwin && cgo
 
-//nolint:testpackage // The test reads statuses.
 package macos
 
 import (

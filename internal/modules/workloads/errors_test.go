@@ -21,6 +21,17 @@ func TestRefusalError(t *testing.T) {
 	}
 }
 
+func TestGuestErrorPreservesCause(t *testing.T) {
+	t.Parallel()
+
+	cause := workloads.ErrStopped
+	err := &workloads.GuestError{Kind: workloads.GuestCanceled, Reason: "canceled", Err: cause}
+
+	if !errors.Is(err, cause) || err.Error() != cause.Error() {
+		t.Errorf("guest error %q should wrap %q", err, cause)
+	}
+}
+
 type sentinel struct {
 	err  error
 	text string

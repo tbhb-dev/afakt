@@ -51,8 +51,6 @@ func (Driver) Name() string { return "vz" }
 
 // CheckHost returns nil if Virtualization.framework can run VMs on this Mac.
 // Otherwise its error wraps ErrUnavailable.
-//
-//coverage:ignore The answer depends on the Mac's hardware.
 func (Driver) CheckHost(context.Context) error {
 	if !vz.IsSupported() {
 		return fmt.Errorf("%w: this Mac doesn't support virtualization", ErrUnavailable)

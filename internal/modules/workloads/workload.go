@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-//nolint:tagliatelle // The CLI output and boot record use snake case.
 package workloads
 
 import (
@@ -130,11 +129,11 @@ type WorkloadSpec struct {
 	Command []string `json:"command,omitempty"`
 	// ImageCommand runs the image's own command as the main process. Command is
 	// empty then. Without both, the container is held open.
-	ImageCommand bool `json:"image_command,omitempty"`
+	ImageCommand bool `json:"imageCommand,omitempty"`
 	// Streams sets input and a terminal for the main process of a local workload.
 	Streams Streams `json:"streams,omitzero"`
 	// AllowPrivate lists private IPv4 targets a local workload may connect to.
-	AllowPrivate []netip.AddrPort `json:"allow_private,omitempty"`
+	AllowPrivate []netip.AddrPort `json:"allowPrivate,omitempty"`
 }
 
 // Streams is what the main process of a local workload has besides its output.
@@ -241,10 +240,10 @@ type LocalRun struct {
 type Local struct {
 	ID         string     `json:"id"`
 	State      LocalState `json:"state"`
-	ExitCode   *int       `json:"exit_code,omitempty"`   // Unset while it runs, or if nobody knows it.
-	Image      string     `json:"image,omitempty"`       // Empty only when a record is damaged.
-	CreatedAt  time.Time  `json:"created_at,omitzero"`   // Zero only when a record is damaged.
-	LLMProfile string     `json:"llm_profile,omitempty"` // The saved PROVIDER:NAME reference.
+	ExitCode   *int       `json:"exitCode,omitempty"`   // Unset while it runs, or if nobody knows it.
+	Image      string     `json:"image,omitempty"`      // Empty only when a record is damaged.
+	CreatedAt  time.Time  `json:"createdAt,omitzero"`   // Zero only when a record is damaged.
+	LLMProfile string     `json:"llmProfile,omitempty"` // The saved PROVIDER:NAME reference.
 }
 
 // LocalView describes one workload on this machine in detail. A field that no
@@ -252,9 +251,9 @@ type Local struct {
 type LocalView struct {
 	Local
 
-	ImageDigest string      `json:"image_digest,omitempty"`
-	VMImage     string      `json:"vm_image,omitempty"` // With its digest.
-	HasCommand  *bool       `json:"has_command,omitempty"`
+	ImageDigest string      `json:"imageDigest,omitempty"`
+	VMImage     string      `json:"vmImage,omitempty"` // With its digest.
+	HasCommand  *bool       `json:"hasCommand,omitempty"`
 	Command     []string    `json:"command,omitempty"` // May hold something private.
 	Disks       []LocalDisk `json:"disks"`
 	Folder      string      `json:"folder"`
@@ -265,8 +264,8 @@ type LocalView struct {
 // LocalDisk is one disk of a local workload.
 type LocalDisk struct {
 	Name      string `json:"name"`
-	SizeBytes int64  `json:"size_bytes"`
-	UsedBytes int64  `json:"used_bytes"` // The blocks that it has on this machine.
+	SizeBytes int64  `json:"sizeBytes"`
+	UsedBytes int64  `json:"usedBytes"` // The blocks that it has on this machine.
 }
 
 // Damage names a record that couldn't be read.
