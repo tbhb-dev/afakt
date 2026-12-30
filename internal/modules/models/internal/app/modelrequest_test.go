@@ -139,12 +139,14 @@ func (b *backing) GetSecretsByIDs(
 	if err != nil {
 		return nil, err
 	}
+
 	found := make(map[string]secrets.Secret, len(ids))
 	for _, id := range ids {
 		if id == secretID {
 			found[id] = record
 		}
 	}
+
 	return found, nil
 }
 

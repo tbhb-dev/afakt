@@ -51,11 +51,13 @@ func (g grantRecords) GetSecretsByIDs(
 ) (map[string]secrets.Secret, error) {
 	g.secretBatches++
 	found := make(map[string]secrets.Secret, len(ids))
+
 	for _, id := range ids {
 		if record, ok := g.secrets[id]; ok {
 			found[id] = record
 		}
 	}
+
 	return found, g.secretErr
 }
 
@@ -83,11 +85,13 @@ func (m *memoryStore) GetSecretsByIDs(
 ) (map[string]secrets.Secret, error) {
 	m.secretBatches++
 	found := make(map[string]secrets.Secret, len(ids))
+
 	for _, id := range ids {
 		if record, ok := m.secrets[id]; ok {
 			found[id] = record
 		}
 	}
+
 	return found, m.secretErr
 }
 

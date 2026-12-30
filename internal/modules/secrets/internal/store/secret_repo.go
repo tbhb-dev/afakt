@@ -77,6 +77,7 @@ func (s Store) GetSecretsByIDs(
 	values := make([]any, 0, len(identifiers))
 	placeholders := make([]string, 0, len(identifiers))
 	seen := make(map[string]struct{}, len(identifiers))
+
 	for _, identifier := range identifiers {
 		if _, ok := seen[identifier]; ok {
 			continue
@@ -88,7 +89,9 @@ func (s Store) GetSecretsByIDs(
 		}
 
 		seen[identifier] = struct{}{}
+
 		values = append(values, key)
+
 		placeholders = append(placeholders, fmt.Sprintf("$%d", len(values)))
 	}
 
@@ -99,10 +102,12 @@ func (s Store) GetSecretsByIDs(
 
 	query := "SELECT " + recordColumns + " FROM secrets WHERE id IN (" +
 		strings.Join(placeholders, ",") + ")"
+
 	rows, err := querier.QueryContext(ctx, query, values...)
 	if err != nil {
 		return nil, fmt.Errorf("get secrets by IDs: %w", err)
 	}
+
 	defer func() { _ = rows.Close() }()
 
 	for rows.Next() {
@@ -110,6 +115,7 @@ func (s Store) GetSecretsByIDs(
 		if err != nil {
 			return nil, err
 		}
+
 		records[record.ID] = record
 	}
 

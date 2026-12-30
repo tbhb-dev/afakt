@@ -61,6 +61,7 @@ func (f secretFake) GetSecretsByIDs(
 			found[id] = f.record
 		}
 	}
+
 	return found, nil
 }
 

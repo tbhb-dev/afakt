@@ -58,6 +58,22 @@ func (v *vault) ReadSecret(_ context.Context, id string) (secrets.Secret, error)
 	return record, nil
 }
 
+func (v *vault) GetSecretsByIDs(
+	_ context.Context, ids []string,
+) (map[string]secrets.Secret, error) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+
+	records := make(map[string]secrets.Secret, len(ids))
+	for _, id := range ids {
+		if record, found := v.records[id]; found {
+			records[id] = record
+		}
+	}
+
+	return records, nil
+}
+
 func (v *vault) GrantForProfile(ctx context.Context, secretID string) (secrets.Grant, error) {
 	record, err := v.ReadSecret(ctx, secretID)
 

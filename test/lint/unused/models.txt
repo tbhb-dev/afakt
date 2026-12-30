@@ -25,11 +25,6 @@ internal/modules/models/internal/httphead/head.go readLine
 internal/modules/models/internal/httphead/head.go unexpected
 
 # Carried forward from the RFC 0018 per-module dead-code list.
-internal/modules/models/afaktserver/facade.go Facade.Create
-internal/modules/models/afaktserver/facade.go Facade.Delete
-internal/modules/models/afaktserver/facade.go Facade.Get
-internal/modules/models/afaktserver/facade.go Facade.List
-internal/modules/models/afaktserver/facade.go Facade.Update
 internal/modules/models/afaktserver/facade.go Module.Facade
 internal/modules/models/afaktserver/module.go Migrations
 internal/modules/models/afaktserver/module.go New
@@ -199,3 +194,18 @@ internal/modules/models/internal/store/llmprofile_repo.go Store.UpdateLLMProfile
 internal/modules/models/internal/store/llmprofile_repo.go Store.scanLLMProfile
 internal/modules/models/internal/store/store.go Migrations
 internal/modules/models/internal/store/store.go New
+
+# RFC 0018 server code is waiting for its server program to call these.
+internal/modules/models/afaktserver/facade.go facade.Create
+
+# RFC 0018 server code is waiting for its server program to call these.
+internal/modules/models/afaktserver/facade.go facade.List
+
+# RFC 0018 server code is waiting for its server program to call these.
+internal/modules/models/afaktserver/facade.go facade.Get
+
+# RFC 0018 server code is waiting for its server program to call these.
+internal/modules/models/afaktserver/facade.go facade.Update
+
+# RFC 0018 server code is waiting for its server program to call these.
+internal/modules/models/afaktserver/facade.go facade.Delete

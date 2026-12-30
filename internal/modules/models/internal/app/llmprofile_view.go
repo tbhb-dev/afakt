@@ -59,7 +59,9 @@ func (s *Service) List(
 	for _, profile := range profiles {
 		secret, ok := secretsByID[profile.SecretID]
 		if !ok {
-			return nil, fmt.Errorf("list LLM profiles: read the profile's secret: %w", secrets.ErrNotFound)
+			return nil, fmt.Errorf(
+				"list LLM profiles: read the profile's secret: %w", secrets.ErrNotFound,
+			)
 		}
 
 		record := models.Record{

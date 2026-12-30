@@ -485,3 +485,183 @@ internal/platform/events/relay/relay.go Relay.Register
 internal/platform/events/relay/relay.go Relay.SetUpStream
 internal/platform/events/relay/relay.go Start
 internal/platform/events/relay/relay.go outboxRelayWorkflow
+
+# RFC 0018 server code is waiting for its server program to call these.
+internal/platform/apiroute/answer.go On
+
+# RFC 0018 server code is waiting for its server program to call these.
+internal/platform/apiroute/answer.go Find
+
+# RFC 0018 server code is waiting for its server program to call these.
+internal/platform/apiroute/answer.go Respond
+
+# RFC 0018 server code is waiting for its server program to call these.
+internal/platform/apiroute/answer.go Count
+
+# RFC 0018 server code is waiting for its server program to call these.
+internal/platform/apiroute/answer.go Code
+
+# RFC 0018 server code is waiting for its server program to call these.
+internal/platform/apiroute/answer.go Time
+
+# RFC 0018 server code is waiting for its server program to call these.
+internal/platform/apiroute/apiroute.go Mux.HandleFunc
+
+# RFC 0018 server code is waiting for its server program to call these.
+internal/platform/apiroute/apiroute.go Invalid
+
+# RFC 0018 server code is waiting for its server program to call these.
+internal/platform/apiroute/apiroute.go Body
+
+# RFC 0018 server code is waiting for its server program to call these.
+internal/platform/apiroute/apiroute.go Object
+
+# RFC 0018 server code is waiting for its server program to call these.
+internal/platform/health/readiness.go Checklist.Readiness
+
+# RFC 0018 server code is waiting for its server program to call these.
+internal/platform/health/readiness.go Checklist.askReady
+
+# RFC 0018 server code is waiting for its server program to call these.
+internal/platform/httpserver/body.go limitBody
+
+# RFC 0018 server code is waiting for its server program to call these.
+internal/platform/httpserver/caller.go CallerFrom
+
+# RFC 0018 server code is waiting for its server program to call these.
+internal/platform/httpserver/caller.go SocketUser
+
+# RFC 0018 server code is waiting for its server program to call these.
+internal/platform/httpserver/caller.go withSocketUser
+
+# RFC 0018 server code is waiting for its server program to call these.
+internal/platform/httpserver/listen.go listen
+
+# RFC 0018 server code is waiting for its server program to call these.
+internal/platform/httpserver/listen.go closeAll
+
+# RFC 0018 server code is waiting for its server program to call these.
+internal/platform/httpserver/listen.go listenUnanswered
+
+# RFC 0018 server code is waiting for its server program to call these.
+internal/platform/httpserver/listen.go explain
+
+# RFC 0018 server code is waiting for its server program to call these.
+internal/platform/httpserver/listen.go prepareFolder
+
+# RFC 0018 server code is waiting for its server program to call these.
+internal/platform/httpserver/listen.go closeUnused
+
+# RFC 0018 server code is waiting for its server program to call these.
+internal/platform/httpserver/requests.go Requests.Begin
+
+# RFC 0018 server code is waiting for its server program to call these.
+internal/platform/httpserver/requests.go Requests.Running
+
+# RFC 0018 server code is waiting for its server program to call these.
+internal/platform/httpserver/requests.go Requests.Drain
+
+# RFC 0018 server code is waiting for its server program to call these.
+internal/platform/httpserver/requests.go Requests.admit
+
+# RFC 0018 server code is waiting for its server program to call these.
+internal/platform/httpserver/requests.go Requests.change
+
+# RFC 0018 server code is waiting for its server program to call these.
+internal/platform/httpserver/requests.go newGate
+
+# RFC 0018 server code is waiting for its server program to call these.
+internal/platform/httpserver/requests.go gate.enter
+
+# RFC 0018 server code is waiting for its server program to call these.
+internal/platform/httpserver/requests.go gate.stop
+
+# RFC 0018 server code is waiting for its server program to call these.
+internal/platform/httpserver/requests.go gate.settle
+
+# RFC 0018 server code is waiting for its server program to call these.
+internal/platform/httpserver/server.go New
+
+# RFC 0018 server code is waiting for its server program to call these.
+internal/platform/httpserver/server.go Server.Start
+
+# RFC 0018 server code is waiting for its server program to call these.
+internal/platform/httpserver/server.go Server.Run
+
+# RFC 0018 server code is waiting for its server program to call these.
+internal/platform/httpserver/server.go Server.httpServer
+
+# RFC 0018 server code is waiting for its server program to call these.
+internal/platform/httpserver/server.go Server.stop
+
+# RFC 0018 server code is waiting for its server program to call these.
+internal/platform/httpserver/server.go Server.serve
+
+# RFC 0018 server code is waiting for its server program to call these.
+internal/platform/httpserver/server.go Server.route
+
+# RFC 0018 server code is waiting for its server program to call these.
+internal/platform/httpserver/server.go Server.limit
+
+# RFC 0018 server code is waiting for its server program to call these.
+internal/platform/httpserver/server.go Server.count
+
+# RFC 0018 server code is waiting for its server program to call these.
+internal/platform/httpserver/server.go errStopping
+
+# RFC 0018 server code is waiting for its server program to call these.
+internal/platform/httpserver/server.go Server.refuse
+
+# RFC 0018 server code is waiting for its server program to call these.
+internal/platform/httpserver/server.go Server.unmatched
+
+# RFC 0018 server code is waiting for its server program to call these.
+internal/platform/httpserver/server.go muxAnswer.Header
+
+# RFC 0018 server code is waiting for its server program to call these.
+internal/platform/httpserver/server.go muxAnswer.WriteHeader
+
+# RFC 0018 server code is waiting for its server program to call these.
+internal/platform/httpserver/server.go muxAnswer.Write
+
+# RFC 0018 server code is waiting for its server program to call these.
+internal/platform/httpserver/server.go Server.recovered
+
+# RFC 0018 server code is waiting for its server program to call these.
+internal/platform/httpserver/server.go answer.WriteHeader
+
+# RFC 0018 server code is waiting for its server program to call these.
+internal/platform/httpserver/server.go answer.Write
+
+# RFC 0018 server code is waiting for its server program to call these.
+internal/platform/httpserver/server.go answer.Flush
+
+# RFC 0018 server code is waiting for its server program to call these.
+internal/platform/httpserver/server.go answer.Unwrap
+
+# RFC 0018 server code is waiting for its server program to call these.
+internal/platform/httpserver/server.go Server.checkPatterns
+
+# RFC 0018 server code is waiting for its server program to call these.
+internal/platform/httpserver/server.go hasPattern
+
+# RFC 0018 server code is waiting for its server program to call these.
+internal/platform/problemdetails/problemdetails.go New
+
+# RFC 0018 server code is waiting for its server program to call these.
+internal/platform/problemdetails/problemdetails.go Error.Error
+
+# RFC 0018 server code is waiting for its server program to call these.
+internal/platform/problemdetails/problemdetails.go Error.Unwrap
+
+# RFC 0018 server code is waiting for its server program to call these.
+internal/platform/problemdetails/problemdetails.go Errors.Request
+
+# RFC 0018 server code is waiting for its server program to call these.
+internal/platform/problemdetails/problemdetails.go Errors.Response
+
+# RFC 0018 server code is waiting for its server program to call these.
+internal/platform/problemdetails/problemdetails.go find
+
+# RFC 0018 server code is waiting for its server program to call these.
+internal/platform/problemdetails/problemdetails.go write
