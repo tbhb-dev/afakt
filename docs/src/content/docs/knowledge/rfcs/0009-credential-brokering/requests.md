@@ -56,7 +56,7 @@ A clone and a fetch over HTTPS use `GET /OWNER/REPO.git/info/refs` and `POST /OW
 
 ## A request that matches
 
-**It gets the credential, whatever the program sent in that header.** afakt adds it only in a header, and only on an encrypted connection. The server removes these headers first, and then writes the credential and `Host` itself:
+**It gets the credential, whatever the program sent in that header.** afakt adds it only in a header, and only on an encrypted connection. The proxy removes these headers first, and then writes the credential and `Host` itself:
 
 - `Authorization` and `Proxy-Authorization`, and the header that the entry names,
 - `Cookie`, so that the request can't act in a session of somebody else,
@@ -71,7 +71,7 @@ A program that refuses to start without a token can have any text in its setting
 **The proxy ends the encrypted session for each host and port with an entry, and for no other.** The choice comes from the name in `CONNECT`, which the guest agent takes from the [virtual IP address](../../engineering/architecture/workloads/network-egress.md#name-lookups) of the lookup. A connection to a bare address goes through unread, without a credential.
 
 - **The names have to agree.** The name in the handshake of Transport Layer Security (TLS) and the one in `Host` have to be the name that the guest looked up. Otherwise the handshake fails, or the request gets `400`. It never goes on with a different name.
-- **The caller of the site checks its real certificate,** as usual.
+- **The proxy checks the site's real certificate,** as usual.
 - **The certificate authority lists the hosts of the entries** in its [name constraint](../../engineering/architecture/workloads/network-credentials.md#certificates-for-the-proxy), beside the internal names. A constraint also permits the subdomains of a name. The supervisor signs only the listed names, and the constraint limits what a stolen key could do to those names and the names below them.
 
 **Every program in the workload meets the same proxy** at such a host, also for public requests:
@@ -91,11 +91,11 @@ One workload can't yet have both an entry for a host and a program there that fa
 
 ## Answers
 
-- **A redirect goes back to the program.** The server never follows one. afakt matches the program's next request on its own, and a redirect to another host doesn't get the credential.
+- **A redirect goes back to the program.** The proxy never follows one. It matches the program's next request on its own, and a redirect to another host doesn't get the credential.
 - **The answer streams** to the program as it arrives, byte for byte, apart from the changes in this list.
 - **afakt removes `Set-Cookie`** from the answer to a matching request. A session cookie would be a second credential, and the guest would have it.
 - **afakt refuses a head that repeats the token or the header with it,** with `502` and the reason `SecretInAnswer`. It doesn't search bodies. Compression hides a value from a search, and the site has the credential already. An entry mustn't cover an address that returns the request's headers in its body.
-- **A `401` goes to the program,** and the server records `SecretRefused` on the secret until a request with it succeeds. For an `http-basic` or `http-token`, afakt has no other way to check the value.
+- **A `401` goes to the program,** and afakt records `SecretRefused` on the secret until a request with it succeeds. For an `http-basic` or `http-token`, afakt has no other way to check the value.
 
 ## Changes to a running instance
 
@@ -105,15 +105,15 @@ A new entry, or a wider one, needs a new instance, and that covers another host,
 | --- | --- |
 | The workload suspends, and resumes from memory | It keeps its entries. The server checks each right again, and requests new tokens from a GitHub App |
 | A new or wider entry | None yet. The workload shows that it needs a restart |
-| Somebody removes an entry or a path | The server stops adding the credential for it, and ends its requests that run. The proxy's list doesn't change, so later requests still reach the server, which sends them without the credential |
+| Somebody removes an entry or a path | The server tells the proxy, which ends the requests that run with it. Later ones go on without the credential |
 | Somebody takes the right to use the secret away, or deletes the secret | The same |
 | Somebody rotates the secret | The next request uses the new value. Requests that run finish with the old one |
 | The secret needs rotation | A matching request gets `403` with `SecretNeedsRotation` |
-| The secret store, the database, or the audit log doesn't answer | A matching request gets `503` with the reason, and the server doesn't send it |
-| The server or its connection is down | A matching request gets `503`. Git fails the clone or fetch, and the program can try again. Other requests go on |
+| The secret store, the database, or the audit log doesn't answer | The server doesn't give out a value. Until the proxy has one, a matching request gets `503` with the reason |
+| The server or its connection is down | Matching requests go on [for a limited time](../0019-workload-trust-boundary/credentials.md#while-the-server-is-away). After that they get `503`. Other requests go on |
 | The instance ends | Its requests end within one second |
 
-When somebody deletes a [secret that a model profile uses](../../engineering/architecture/secrets/rotation.md#deletion), the requests that the server already sent can finish. Brokering ends them instead, because a clone can run for a long time after somebody takes the right away.
+When somebody deletes a [secret that a model profile uses](../../engineering/architecture/secrets/rotation.md#deletion), the requests that the server already sent can finish. The proxy ends brokered ones instead, because a clone can run for a long time after somebody takes the right away.
 
 ## Network rules
 
@@ -125,6 +125,6 @@ When somebody deletes a [secret that a model profile uses](../../engineering/arc
 
 ## Records
 
-**The audit ledger records each grant, and not each request.** A grant says that one instance may use one version of one secret for one entry. The server writes it before the value leaves the store for that instance, and refuses the request if it can't. A new version of the secret, or a restart of the server, makes a new grant. Each token that the server requests with a `github-app` counts as a refresh. For signatures, it's different: [each one gets a record](signing.md#meaning-of-a-signature). The record has the instance, entry, host, secret, and version.
+**The audit ledger records each grant, and not each request.** A grant says that one instance may use one version of one secret for one entry. The server writes it before the value goes to the supervisor, and keeps the value if it can't. Each time that the server gives a value out again, there's a new grant. Each token that the server requests with a `github-app` counts as a refresh. For signatures, it's different: [each one gets a record](signing.md#meaning-of-a-signature). The record has the instance, entry, host, secret, and version.
 
-**The ordinary log has one line for each matching request** with these fields: time, instance, entry, grant ID, method, host, path, status or reason, bytes in each direction, and duration. It leaves out the query, the headers, and the body, and a request that doesn't match appears only in the supervisor's line for its connection.
+**The proxy's ordinary log has one line for each matching request** with these fields: time, instance, entry, grant ID, method, host, path, status or reason, bytes in each direction, and duration. It leaves out the query, the headers, and the body, and a request that doesn't match appears only in the supervisor's line for its connection.

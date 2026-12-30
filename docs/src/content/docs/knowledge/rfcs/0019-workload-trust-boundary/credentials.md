@@ -28,7 +28,7 @@ The operator decided that the proxy injects each credential, and that the superv
 
 **Model accounts stay in the server for reasons of their own.** Codex demands a [new sign-in](../../../../../constraints/codex-sign-in-one-copy.yaml) after two programs have renewed the same one, so one place has to do it. Somebody also has to count the spending of all workloads together.
 
-RFC-0009 has the server add each credential and call the site. That's out, and so is a supervisor that makes the request.
+An older version of RFC-0009 had the server add each credential and call the site. That's out, and so is a supervisor that makes the request. **The [first version](steps.md#the-first-version) has only `githubPersonalAccessToken`,** for GitHub's API. It has neither the audit record for each value nor renewal, withdrawal, or a limit without the server.
 
 ## The steps
 
@@ -104,11 +104,11 @@ A restart of the server takes less than 5 minutes. A clone goes on through it.
 | --- | --- | --- |
 | What the proxy gets | A new token that the server requests for this entry. The App's private key stays in the server, which is a reading of the decision and not a part of it | The personal token itself |
 | How long it works after somebody stole it | [One hour at most](https://docs.github.com/en/rest/apps/apps#create-an-installation-access-token-for-an-app). The server revokes it earlier, when the instance ends | Until the day that the person chose, which [can be never](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens). It doesn't end with the workload |
-| What it can reach | The entry's repositories, and only to read them. With `gitPush`, to write to one | Whatever the token may do. A fine-grained one has the repositories and permissions of one owner that the person picked. A classic one gets every repository that the person can access |
+| What it can reach | The entry's repositories, and only to read them. With `gitPush`, to write to one | Whatever the token may do. In [GitHub's API](../0009-credential-brokering/rules.md#githubs-api), the workload can do that too. A fine-grained one has the repositories and permissions of one owner that the person picked. A classic one gets every repository that the person can access |
 | How to take it back | Remove the entry, or end the workload | Delete the token [in GitHub's settings](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens), and store a new one with `afakt secret rotate` |
 | Work for the person | Create an App once, and install it for each owner | A minute |
 
-**Recommended: `github-app`.** afakt refuses neither. A personal token fits where nobody can install an App. Then take a fine-grained one with an end date, which can only read the repositories that the work needs.
+**Recommended for Git: `github-app`.** afakt refuses neither. For the API, take the personal token. A personal token fits where nobody can install an App. Then take a fine-grained one with an end date, which can only read the repositories that the work needs.
 
 ## Pushes
 

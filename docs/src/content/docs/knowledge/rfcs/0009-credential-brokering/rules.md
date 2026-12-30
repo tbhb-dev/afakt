@@ -23,8 +23,8 @@ sidebar: {label: The entry, order: 1}
 | Kind | For | Secret type |
 | --- | --- | --- |
 | `http` | Any site with HTTPS, by host, path, and method | `http-basic`, `http-token`, or `github-token` |
-| `githubPersonalAccessToken` | Reading Git repositories on GitHub with a stored token | `github-token` |
-| `githubAppInstallationToken` | The same, with short-lived tokens that the server requests | `github-app` |
+| `githubPersonalAccessToken` | GitHub's API with a stored token, and reading Git repositories on GitHub | `github-token` |
+| `githubAppInstallationToken` | Reading Git repositories on GitHub, with short-lived tokens that the server requests | `github-app` |
 | [`gitSigning`](signing.md#gitsigning) | Signatures for commits and tags | `ssh-key` |
 | [`gitPush`](signing.md#gitpush) | One push of one commit to one branch | `github-token`, `github-app`, or `http-basic` |
 
@@ -84,35 +84,46 @@ credentials:
       repositories: ["acme/*"]
 ```
 
-**Both kinds only read, and only with Git.** Each covers these requests to `github.com`, for the repositories in its list:
+### GitHub's API
+
+**`githubPersonalAccessToken` adds its token to every request to `api.github.com`,** as `Authorization: Bearer`. It doesn't limit paths or methods, so the token's own rights are the only limit. Take a fine-grained one that has an end date and only the repositories and permissions that the work needs.
+
+- **`repositories` doesn't limit the API.** GraphQL has one address for everything, and [later pages of a list](#read-one-address-of-githubs-api) have the repository's number in their address. A list of names would promise more than it could keep.
+- **For fewer addresses of the API,** write an `http` entry in its place.
+- **A tool that needs a token to start,** such as `gh`, gets any text in `GH_TOKEN`. The proxy replaces it.
+- **The first version has only this part,** with `secretName` as its one field.
+
+### Git over HTTPS
+
+**Both kinds read with Git, for the repositories in their list.** Each covers these requests to `github.com`:
 
 | Request | Path |
 | --- | --- |
 | `GET` | `/OWNER/REPO/info/refs` and `/OWNER/REPO.git/info/refs`, with the query `service=git-upload-pack` and nothing else in it |
 | `POST` | `/OWNER/REPO/git-upload-pack` and `/OWNER/REPO.git/git-upload-pack` |
 
-- **`repositories` has 1 to 32 entries.** Each is `OWNER/REPO`, or `OWNER/*` for all repositories of one owner. The owner is never a wildcard.
+- **`repositories` has 1 to 32 entries.** Each is `OWNER/REPO`, or `OWNER/*` for all repositories of one owner. The owner is never a wildcard. A `githubPersonalAccessToken` without the field doesn't cover Git.
 - **`http` paths can't say this.** No prefix covers each repository of an owner, but only these addresses. GitHub gets kinds of its own for that reason.
-- **The header is always `Basic`.** For a token of GitHub, the user is `x-access-token`.
+- **The header is always `Basic` for Git.** For a token of GitHub, the user is `x-access-token`.
 - **Uppercase and lowercase don't matter here,** because GitHub treats them as the same.
-- **GitHub's API isn't part of them.** Commands such as `gh issue list` use GraphQL, which a path can't limit, and [later pages of a list](#read-one-address-of-githubs-api) have the repository's number as their address. An agent reads issues with a tool instead, and the gateway for tools has a design of its own. For one address of the API, write an `http` entry.
+- **`githubAppInstallationToken` doesn't cover the API yet.** For one address of it, write an `http` entry.
 
 ### Tokens from a GitHub App
 
-**The server requests a new token for each instance.** Neither the App's key nor the token goes to a worker, or into a workload.
+**The server requests a new token for each instance.** The App's key never leaves the server. The token goes to the proxy, and not into the workload.
 
-1. At the first match, the server signs a short statement with the App's key. GitHub then tells it the App's installation at that owner, which is an organization or a person.
+1. Before the workload starts, the server signs a short statement with the App's key. GitHub then tells it the App's installation at that owner, which is an organization or a person.
 2. The next step [requests a token](https://docs.github.com/en/rest/apps/apps#create-an-installation-access-token-for-an-app) with only `contents: read`, and only for the listed repositories. With `OWNER/*`, the token covers what the installation covers.
 3. GitHub gets the token as `Basic` with the user `x-access-token`. A token works for an hour, and the server gets the next one 10 minutes before the end (proposed).
 4. When the instance ends, or somebody removes the entry or one of its repositories, the server [revokes the token](https://docs.github.com/en/rest/apps/installations#revoke-an-installation-access-token).
 
-An installation belongs to one owner. For a list with two owners, the server requests two tokens. They're only in its memory, and after a restart it requests new ones. The old ones run out. A renewal doesn't revoke the old token, because a clone may still use it. Step 4 revokes each token that hasn't run out.
+An installation belongs to one owner. For a list with two owners, the server requests two tokens. Server and proxy have them only in memory, and after a restart the server requests new ones. The old ones run out. A renewal doesn't revoke the old token, because a clone may still use it. Step 4 revokes each token that hasn't run out.
 
 ## Limits of each part
 
 Start with the secret. **Its record says which hosts may get it.** An entry can narrow that, and never widen it. A person who creates a workload can't send somebody's token to a server of their choice.
 
-**Whoever creates the workload needs the right to use each of its secrets.** The server checks that at creation, and again for each request. The record of the instance has the ID of each secret beside its name. If somebody deletes a secret and creates another one with the same name, the running instance doesn't get the new one. An agent never gets [a right on secrets](../../engineering/architecture/secrets/access.md#who-can-do-what), so an agent can't write an entry.
+**Whoever creates the workload needs the right to use each of its secrets.** The server checks that at creation, and again whenever it gives a value out. The record of the instance has the ID of each secret beside its name. If somebody deletes a secret and creates another one with the same name, the running instance doesn't get the new one. An agent never gets [a right on secrets](../../engineering/architecture/secrets/access.md#who-can-do-what), so an agent can't write an entry.
 
 ### Secret types
 
@@ -127,7 +138,7 @@ This adds five [types](../../engineering/architecture/secrets/types.md#types):
 | [`ssh-key`](signing.md#the-secret-type-ssh-key) | One private key: Ed25519, ECDSA, or RSA | None. The server signs with it, and never sends it |
 
 - **`http-basic` and `http-token` need their hosts** when a person creates them, for example `--host npm.example.com` (the option's name is open). Nobody can change them afterward, so the value can't go to another host later.
-- **A `github-token` doesn't say what its token may do,** and afakt doesn't ask GitHub. The entry is the limit, also for [a token that could write](security.md#a-token-with-more-rights).
+- **A `github-token` doesn't say what its token may do,** and afakt doesn't ask GitHub. For Git, the entry is the limit, also for [a token that could write](security.md#a-token-with-more-rights). For the API, the token's rights are.
 - **A `github-app` doesn't have a client ID or client secret.** For the signed statement, the App's ID is enough. The client secret is for signing people in, which afakt doesn't do with the App.
 - **afakt refuses a secret of any other type.** The types for models stay with the [LLM gateway](#model-accounts-and-llmprofile), the one for the image pull stays with the pull, and the types for tools stay with their gateway.
 
@@ -169,7 +180,7 @@ credentials:
 
 Note the numbers. **The second path is for the next pages of the list.** GitHub links them by the repository's number. In a trial, the list at `/repos/OWNER/REPO/issues` linked to `/repositories/NUMBER/issues` as its next page. The query isn't part of the match, so `?page=2` works.
 
-A tool that needs a token to start, such as `gh`, gets any text in `GH_TOKEN`, and `gh api repos/acme/widgets/issues` then works. Some other commands of `gh` use GitHub's GraphQL address, which this entry doesn't cover. An entry for `POST /graphql` would allow each query and change that the token allows.
+With this entry, `gh api repos/acme/widgets/issues` works. Some other commands of `gh` use GitHub's GraphQL address, which it doesn't cover. An entry for `POST /graphql` would allow each query and change that the token allows.
 
 ## `git` volumes
 

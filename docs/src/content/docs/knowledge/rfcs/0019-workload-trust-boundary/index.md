@@ -19,7 +19,7 @@ sidebar: {label: Overview, order: 0}
 
 ## Summary
 
-A program in a virtual machine is hostile. One process on the computer reads what that program sends, the **workload proxy**. Today's design acts as if a guest had taken over that process already. The supervisor checks and opens each connection again and copies each byte, and the server signs the network rules. For the same reason, [RFC-0009](../0009-credential-brokering/index.md) sends each request with a credential through the server.
+A program in a virtual machine is hostile. One process on the computer reads what that program sends, the **workload proxy**. Today's design acts as if a guest had taken over that process already. The supervisor checks and opens each connection again and copies each byte, and the server signs the network rules. For the same reason, [RFC-0009](../0009-credential-brokering/index.md) used to send each request with a credential through the server.
 
 **This RFC secures one boundary. On one side is the guest, and on the other are `afakt-workload` and its proxy.** It assumes that a guest has taken over neither of the two. The rest follows:
 
@@ -45,18 +45,22 @@ The operator decided on 2026-12-30:
 - Only model requests and requests for a signature go through the server, which keeps the signing key.
 - Fewer parts are better.
 
-Private clones went through the server in an older decision, which this replaces. RFC-0009's other decisions still apply. No secret enters the guest. Callers write `credentials`, and one proxy brokers for all services. Limits to paths apply to each credential, and an `http` secret has a fixed list of hosts. Each link to the server uses HTTP/2 with Transport Layer Security (TLS). As before, the operator trusts [their computers and every account on them](../../engineering/security/assumptions/trusted-computers.md).
+The work starts with [one small version](steps.md#the-first-version), and everything else can come later. Private clones went through the server in an older decision, which this replaces. `githubPersonalAccessToken` also covers GitHub's API now. RFC-0009's other decisions still apply. No secret enters the guest. Callers write `credentials`, and one proxy brokers for all services. Limits to paths apply to each credential, and an `http` secret has a fixed list of hosts. Each link to the server uses HTTP/2 with Transport Layer Security (TLS). As before, the operator trusts [their computers and every account on them](../../engineering/security/assumptions/trusted-computers.md).
 
 **Everything else in these pages is a proposal.** Nobody has built any of it.
 
-## Questions for the operator
+## First version
 
-| | Question | Recommendation | What it changes |
-| --- | --- | --- | --- |
-| 1 | Do brokered requests stop once the server has been away for 5 minutes? | **Yes,** with the same limit as the network rules | A right that somebody takes away during an outage ends after 5 minutes at the latest. The price is that a long clone breaks off in a long outage |
-| 2 | Once a workload has a list of allowed destinations, does a brokered host refuse a request that matches no entry? | **Yes.** Until then, it passes, as RFC-0009 says | A guest can't use somebody else's key at such a host to send data out |
-| 3 | May a workload have 200 signatures at once, and then one a second? | **Yes.** More of them wait, and none fails | A hostile guest can't fill the server's disk with records. Signing 500 commits again in a rebase takes 5 minutes |
-| 4 | On Linux and macOS, a guest that took over the proxy could use the built-in Temporal on the same computer, which has no sign-in. It could then start agents in other workloads. Is that a part of the accepted risk? | **Yes.** A guard against it in the sandbox would only help after a takeover. A sign-in for Temporal would help against more, and is work of its own | Nothing here. [The threat model](threat-model.md#accepted-risks) says it |
+**The [first version](steps.md#the-first-version) is as small as possible:** an agent in a workload calls GitHub's API with a brokered personal access token. The operator decided that. The sandbox, limits against floods, refused addresses, encrypted links, renewal, network rules, and Windows come later. These pages describe the later steps too.
+
+**The operator doesn't have to answer anything for it.** These choices are proposals, and each one comes up with its own step:
+
+| Choice | Proposal | Step |
+| --- | --- | --- |
+| Whether brokered requests stop while the server is away | After 5 minutes, the same as for the network rules. A long clone breaks off in a long outage | Renewal and withdrawal |
+| What a brokered host does with a request that matches no entry | It passes while egress is open. Once a workload has a list of allowed destinations, it's refused | Network rules |
+| The limit for signatures of one workload | 200 at once, and then one a second. More of them wait, and none fails | `gitSigning` |
+| A guest that took over the proxy could use the built-in Temporal on the same computer, which has no sign-in | A part of the accepted risk. A sign-in for Temporal is work of its own | None |
 
 ## Pages
 
@@ -71,7 +75,7 @@ Private clones went through the server in an older decision, which this replaces
 | [Machinery](machinery.md) | Each piece that expects a hostile proxy, and whether it goes |
 | [Threat model](threat-model.md) | The new assumption, the takeover, and the accepted risks |
 | [Changes](changes.md) | What each page says today, and what it says then |
-| [Steps](steps.md) | The shortest path from `main`, and the trials |
+| [Steps](steps.md) | The first version, the later steps, and their trials |
 | [Research](research.md) | How other products draw this boundary |
 
 ## Terms

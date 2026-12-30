@@ -20,36 +20,14 @@ Each new way replaces the old one in one go. The updates wait for the approval o
 
 ## RFC-0009
 
-| Page | Says today | Says then |
-| --- | --- | --- |
-| [Overview](../0009-credential-brokering/index.md) | The server adds the credential and calls the site. The token never reaches the workload's host | The proxy adds it and calls the site. It gets the value [through the supervisor](credentials.md#the-way-of-a-credential), and holds it only in memory |
-| | Private clones pass through the server, and a measurement comes first | They go straight to the site. No measurement decides |
-| | The token of `gitPush` stays in the server | Only the signing key does, with the key of a GitHub App |
-| | The diagram has a second way, through the server | One way, from the proxy to the site |
-| [The entry](../0009-credential-brokering/rules.md) | Neither the App's key nor its token goes to a worker | The key doesn't. The token goes to the supervisor and the proxy |
-| | The server requests the App's token at the first match | At the start of the instance, with the other values |
-| | The server checks the right to use a secret again for each request | Whenever it gives a value out, and it takes the value back when the right ends |
-| [Requests](../0009-credential-brokering/requests.md) | The server writes the headers of a matching request. It also refuses an answer that repeats the token, and ends requests | The proxy does |
-| | A request that matches gets `503` while the server is down | It goes on [for 5 minutes](credentials.md#while-the-server-is-away), and gets `503` then |
-| | After somebody removes an entry, its requests go to the server, which sends them on bare | The proxy sends them on bare |
-| | A request that doesn't match goes on | The same while egress is open. With a list of allowed destinations, [it gets `403`](credentials.md#a-request-that-matches-no-entry) |
-| | One audit record for a grant, before the first use. The server logs each matching request | One record each time that the server gives a value out. The proxy writes the line for each request, with the same fields |
-| [The proxy](../0009-credential-brokering/proxy.md) | The proxy sorts, and the server adds. The server doesn't trust the proxy's choice | The proxy does both. The server checks the entry when it gives the value out |
-| | A route `POST /v1/brokered/requests`, and a client for sites in the server | One long request of the supervisor. The client for sites is in the proxy |
-| | The proxy with the credential is the worst alternative | It's the chosen one. The others are out |
-| | The first build in six steps | [Step 5](steps.md#the-steps) here. The kinds and their order are the same |
-| [Security](../0009-credential-brokering/security.md) | A hostile guest can't get a value, even from a proxy under its control | It can't without a takeover. After one, [it gets the values](threat-model.md#accepted-risks) |
-| | The server's parser, and its limits on bodies and memory | The whole section goes. The proxy streams a body and doesn't hold it |
-| | 16 brokered requests at a time, and 32 new ones a second | [The common limit](floods.md#limits-of-a-workload) of 64 open ones and 64 a second, which also covers connections and lookups |
-| | A key for each boot | A certificate for each of the two processes |
-| [Signing and pushing](../0009-credential-brokering/signing.md) | The supervisor opens the stream for a signature, with the key of the boot | The proxy does, on its link, whose certificate says which instance asks |
-| | No limit on the number of signatures | 200 at once, and then one a second |
-| | The server reads the start of a push, and then connects to the forge | The proxy does. The conditions and limits stay |
-| | The key and the SSH agent are in the server. A signature needs a record and the namespace `git`, and a workflow has three workloads | The same |
-| [Changes](../0009-credential-brokering/changes.md) | Tokens stay in the server. The server is the answer to the open question of who adds the token | The proxy, with a link to this RFC |
-| [Trials](../0009-credential-brokering/trials.md) | The speed of a clone through the server is unknown, and blocks the build for workers | The row goes. [T4](steps.md#trials) measures the proxy. The push to the real GitHub goes through the proxy |
+**[RFC-0009](../0009-credential-brokering/index.md) changes together with this RFC.** Its pages already say this:
 
-**The rest of RFC-0009 doesn't change.** That's the list `credentials` with its kinds and fields. It's also how a path matches, the secret types with their fixed hosts, overlaps, and which hosts the proxy decrypts.
+- The proxy adds a credential and calls the site. The value comes from the server through the supervisor.
+- `githubPersonalAccessToken` covers [GitHub's API](../0009-credential-brokering/rules.md#githubs-api), and not only reading with Git.
+- The server doesn't parse brokered requests anymore, and nobody has to measure a clone through it.
+- [A certificate for each link](processes.md#the-links-to-the-server) replaces the key for each boot, in a later step.
+
+The list `credentials`, the matching of a path, the types with their fixed hosts, overlaps, and the hosts that the proxy decrypts stay as they were.
 
 [RFC-0010](../0010-secret-types/types.md) doesn't change. The proxy now needs its type `secret.Data` too, which prints as `[secret]`.
 
@@ -140,7 +118,7 @@ The diagrams of these pages change with them.
 
 | What | When | Reason |
 | --- | --- | --- |
-| A sandbox on Linux and macOS that refuses the ports of afakt's own services | No | It would only help after a takeover. [Question 4](index.md#questions-for-the-operator) |
+| A sandbox on Linux and macOS that refuses the ports of afakt's own services | No | It would only help after a takeover. [A proposal](index.md#first-version) |
 | A value that the proxy requests at its first use | No | The same, and it needs one more message |
 | An authority for certificates that a person added to the computer | Later | Until then, a private forge with its own authority can't be a brokered host |
 | Names from the computer's `hosts` file and `.local` names | No | They lead to private addresses, which afakt refuses |

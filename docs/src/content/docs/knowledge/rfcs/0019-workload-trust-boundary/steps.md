@@ -1,7 +1,7 @@
 ---
 type: RFC Page
 title: Steps and trials
-description: The shortest path from one process without a sandbox to the new boundary, which starts after the first real build run. Each open point has a trial with a pass mark.
+description: In the first version, an agent calls GitHub's API with a brokered token. Everything else follows in later steps, each with its own trials.
 x-afakt-id: 01mb38ej2beqh8wf50smgddn63
 generated:
   by: claude-code/claude-opus-5-6
@@ -16,54 +16,76 @@ sidebar: {label: Steps, order: 10}
 
 # Steps and trials
 
-## What main does today
+## The first version
 
-**One process does both jobs, without a sandbox.** `afakt-workload` starts the virtual machine and reads the guest's messages. It looks names up, checks the addresses, and connects. For a workload with a model profile, it ends the encrypted session of `llm.afakt.internal` and sends the request to the server's Unix socket, without encryption. The server believes the workload's ID in a header. Nobody has built `credentials`, network rules, or audit records of connections. On Linux, CI attacks the sandbox of the hypervisor process, and [no test has a hostile guest](../../engineering/security/threats/host-process-takeover.md#residual).
+> An agent in a workload calls GitHub's API with a brokered personal access token.
 
-**Much of the code can move without a change.** The parts are packages of their own already, and `internal/bootstrap/workload` connects them. A second program can connect the same packages.
+The workload has an `llmProfile` and one entry of the kind `githubPersonalAccessToken`. The agent's model requests go through the server. When the agent calls `https://api.github.com`, the proxy adds the token. The answer needs it. **The token never gets to the guest or into a log.** The operator decided to start this way, and that everything else can come later.
 
-## The first build run comes first
+**It has these parts:**
 
-**The first real build run uses today's `main`.** It doesn't wait for any of these steps, and they may not change the code that it uses before it has passed. Until the sandbox exists, the advice stays the same: run only code in a workload that you'd accept in your own account.
+1. **Two processes.** `afakt-workload` runs the virtual machine. It hands the guest's connection to `afakt-workload-proxy`, which reads the guest and connects to sites.
+2. **The value's way.** The server gives it to the supervisor over its Unix socket on the same computer, and the supervisor passes it to the proxy through a private pipe.
+3. **One brokered host,** `api.github.com`. The proxy ends the encrypted session there and writes `Authorization: Bearer` with the token. Every other connection goes through unread, apart from the one for the model.
+4. **Model requests,** which the proxy passes on to the server.
+
+**It's done when** an agent on Linux and one on macOS each get an answer that GitHub gives only with the token. One test uses a made-up token against a stand-in for GitHub. It sends one request that works, and then one that fails. After that, it searches for the token and doesn't find it:
+
+| Where | What |
+| --- | --- |
+| In the guest | The environment, the files, and the answers |
+| On the computer | Arguments and environments of the processes, the workload's folder, and the logs of the server, supervisor, and proxy |
+| In the databases of the server and of Temporal | Every record, apart from the encrypted secret itself |
+
+**The rules behind that:**
+
+- **A value never goes through Temporal,** as the input or result of a workflow or an activity, because Temporal stores both.
+- **The proxy passes only model requests on to the server.** A request for values from the guest fails.
+- **The proxy connects to the entry's own host with a checked certificate,** and doesn't follow a redirect.
+
+**The later steps close its gaps:** the sandbox, the limits, and the withdrawal of a value. Until then, the proxy doesn't have a sandbox, and a guest that takes it over has the rights of the user's account. A guest can also flood the host. After somebody takes a token back in afakt, a running workload still uses it until it ends.
+
+For now, run only code in a workload that you'd accept in your own account. Use a token with only the rights that the work needs, and with an end date.
 
 ## The steps
 
-Each step replaces the old way in one change, and removes the old code. Between two steps, `main` may fail.
+Each later step replaces the old way in one change, and removes the old code. **Only the column Needs fixes an order.** The operator picks what comes next.
 
-| | Step | Needs | Done when |
-| --- | --- | --- | --- |
-| 1 | **A hostile guest in CI,** with [the limits](floods.md#limits-of-a-workload) that `main` lacks: 64 new connections a second counted on the host, and 2 processors. It tries the floods, and [tricks](tricks.md) 1 to 3 | The first build run, and T1 | The [flood test](floods.md#test) passes on macOS and Linux, and no private listener sees a connection |
-| 2 | **The split for macOS and Linux.** A new program, `afakt-workload-proxy`, gets the guest's connection and the socket to the server from the supervisor. The packages for the guest connection, the dialer, and the model endpoint move over to it | The first build run, and T2 | Every test of a real guest passes. When a test kills the proxy, the workload ends within 1 second. The rules for imports refuse a reader of guest data in the supervisor |
-| 3 | **The sandbox for both systems,** with the hostile program in CI. The supervisor sends the [networks and name servers](processes.md#information-from-the-supervisor), and the list of authorities goes into the program | 2, T3 | The hostile program can't open a file or start a program. R1 goes from Critical to High |
-| 4 | **The encrypted links.** The server signs the certificates of each instance. The ID in the header goes | 2 | A request without a certificate, or with one of an ended instance, gets nothing |
-| 5 | **Brokering.** The server sends the values on the supervisor's link, and the proxy has the matcher and the table of hosts. The first kinds are `http`, `githubPersonalAccessToken`, and `githubAppInstallationToken`. The clone of a `git` volume follows with the volumes | 3, 4, T4, T5 | Tricks 4 to 14 fail for a hostile guest. A private repository clones, and the server's traffic doesn't grow with its size |
-| 6 | **Name lookups through the proxy.** The guest passes on whole DNS messages, and the proxy sends them to the computer's name servers | 2 | A name that doesn't exist fails at the lookup, and no longer at the connection. Trick 15 fails |
-| 7 | **The resolver in the server** | 4, 6 | For a workload with a server, its own computer doesn't send a DNS query |
-| 8 | **Network rules and audit records in the proxy** | 4, and their own designs | A list of allowed destinations refuses everything else, also at a brokered host |
-| 9 | **Windows,** with the split, the sandbox, and the same tests | 3, T6 | As in steps 1 to 3 |
+| Step | Needs | Done when |
+| --- | --- | --- |
+| **The first version** | | [As above](#the-first-version) |
+| **The sandbox** for Linux and macOS, with the hostile program in CI. The supervisor sends the [networks and name servers](processes.md#information-from-the-supervisor), and the list of authorities goes into the program | The first version, and its trial | The hostile program can't open a file or start a program. R1 goes from Critical to High |
+| **Flood limits,** with a hostile guest in CI. That's the frame counter and the [limits for each workload](floods.md#limits-of-a-workload) | The first version | The [flood test](floods.md#test) passes on macOS and Linux |
+| **Refused addresses,** checked in the proxy, with [tricks](tricks.md) 1 to 3 in the test | The first version | No private listener sees a connection |
+| **Renewal and withdrawal** of a value, with the limit of 5 minutes without the server, and an audit record for each value | The first version | A removed entry ends a running request within 1 second |
+| **More kinds:** `http`, reading with Git, and `githubAppInstallationToken`. The clone of a `git` volume follows with the volumes | Renewal, and the trials of a clone and of sites | Tricks 4 to 14 fail for a hostile guest. A private repository clones, and the server's traffic doesn't grow with its size |
+| **The encrypted links.** The server signs the certificates of each instance. The ID in the header goes | The first version | A request without a certificate, or with one of an ended instance, gets nothing. Workers on other hosts can have `credentials` |
+| **Name lookups through the proxy.** The guest passes on whole DNS messages, and the proxy sends them to the computer's name servers | The first version | A name that doesn't exist fails at the lookup, and no longer at the connection. Trick 15 fails |
+| **The resolver in the server** | The links and the lookups | For a workload with a server, its own computer doesn't send a DNS query |
+| **Network rules** in the proxy | The links, and a design of their own | A list of allowed destinations refuses everything else, also at a brokered host |
+| **Windows,** with the split, the sandbox, and the same tests | The sandbox, and its trial | As on the other systems |
 
-- **Private clones need steps 2 to 5.** Step 1 can run beside them, and so can 6.
-- **The sandbox comes before the first credential.** Without it, a guest that takes the process over has the user's account, and a token there would be one more thing to lose.
+- **The sandbox comes next** (proposed), because without it a takeover costs the user's whole account, and not only one token.
+- **Protection in code that moves over may stay,** such as today's checks of addresses, but the first version doesn't add any.
 - **`gitPush` and `gitSigning`** wait for [snapshots](../0009-credential-brokering/signing.md#in-a-workflow), as before.
 - **An agent that nobody watches** runs only on a system whose hostile test has passed, as before.
 
 ## Trials
 
-Each point here is open until its trial passes. Nobody has run one for this RFC.
+**The first version doesn't wait for a trial.** Its build tries the handover of the guest's connection itself. That already worked in an earlier trial on both macOS and Linux. Each trial here belongs to the step that needs it.
 
-| | Question | How | Pass mark | Blocks |
-| --- | --- | --- | --- | --- |
-| T1 | Are 2 processors enough for the proxy, and does a flood stay in its workload? | Download 1 GiB over one connection, and then over 64. Repeat both without the limit. Then the [flood test](floods.md#test) | At least 80% of the speed without the limit. The marks of the flood test | Step 1. If only the speed fails, try 4 |
-| T2 | Can the proxy use the guest's connection from the supervisor on macOS and Linux, and does its end cut everything? | A real guest downloads 1 GiB. The test kills the proxy in the middle, 20 times on each system | At least 95% of the speed of one process. In 20 of 20 tries, the site sees the end within 1 second, and no virtual machine stays | Step 2 |
-| T3 | Can a Go program connect from the sandbox on macOS and Linux, without a way to open a file or start a program? | The [profile](../../engineering/architecture/workloads/macos-vmm.md#proxy) and the filter with the new lines. Connect over TCP and UDP to a public address and to a name server. Then the hostile program tries a file and another program. It also tries a Unix socket and `io_uring`. Repeat it in a signed release | Every connection works, and every try of the hostile program fails | Step 3 |
-| T4 | How fast is a clone that the proxy decrypts? | A repository with 1 GiB of history, once directly, once through the proxy, and then with eight clones at a time | At most 1.5 times as long as a direct one, and less than 256 MiB of memory for the proxy | Step 5 |
-| T5 | Do sites pass with the built-in list of authorities? | Connect to GitHub, npm, PyPI, crates.io, the Go proxy, and Docker Hub on each system | Each site passes | Step 5 |
-| T6 | Does the same design work on Windows? | Hand a Hyper-V socket to a process in the sandbox, with the two capabilities. Use ordinary sockets there, and look a name up. Then the hostile program | The guest's connection works, and so do addresses outside. The hostile program can't open a file, start a program, or use the Host Compute Service | Step 9 |
-| T7 | Does Go's HTTP/2 client withstand a hostile server? | The [forms of flood](../../engineering/security/controls/guest-message-limits.md) that the host's server refuses today, with the sides swapped, and [the two holes of this year](ranking.md#evidence-for-the-guess) | Memory stays below 256 MiB, and the session ends within 1 second | The guest's HTTP API |
-| T8 | Does taking a credential back end a running clone? | Remove an entry in the middle of a clone. Repeat it with the link cut | Within 1 second with the link, and within 5 minutes and 10 seconds without it | Step 5 |
-| T9 | Do the links come back? | Restart the server 20 times, and let a laptop sleep for longer than a certificate lasts | Within 5 seconds after the server is ready, both links are back with the values, each time | Step 4 |
-| T10 | Is a value left anywhere on the computer? | After clones and a rotation with made-up secrets, search the files, logs, arguments, environments, and the pipe's log of both processes, and the memory of the supervisor | Nothing in a file, a log, an argument, or an environment. For the supervisor's memory, the trial only reports what it finds | Step 5, apart from the memory |
+| Question | How | Pass mark | Step |
+| --- | --- | --- | --- |
+| Can a Go program connect from the sandbox on macOS and Linux, without a way to open a file or start a program? | The [profile](../../engineering/architecture/workloads/macos-vmm.md#proxy) and the filter with the new lines. Connect over TCP and UDP to a public address and to a name server. Then the hostile program tries a file and another program. It also tries a Unix socket and `io_uring`. Repeat it in a signed release | Every connection works, and every try of the hostile program fails | Sandbox |
+| Are 2 processors enough for the proxy, and does a flood stay in its workload? | Download 1 GiB over one connection, and then over 64. Repeat both without the limit. Then the [flood test](floods.md#test) | At least 80% of the speed without the limit. The marks of the flood test | Flood limits. If only the speed fails, try 4 |
+| Does taking a credential back end a running clone? | Remove an entry in the middle of a clone. Repeat it with the link cut | Within 1 second with the link, and within 5 minutes and 10 seconds without it | More kinds |
+| How fast is a clone that the proxy decrypts? | A repository with 1 GiB of history, once directly, once through the proxy, and then with eight clones at a time | At most 1.5 times as long as a direct one, and less than 256 MiB of memory for the proxy | More kinds |
+| Do sites pass with the built-in list of authorities? | Connect to GitHub, npm, PyPI, crates.io, the Go proxy, and Docker Hub on each system | Each site passes | Sandbox |
+| Do the links come back? | Restart the server 20 times, and let a laptop sleep for longer than a certificate lasts | Within 5 seconds after the server is ready, both links are back with the values, each time | Encrypted links |
+| Does the same design work on Windows? | Hand a Hyper-V socket to a process in the sandbox, with the two capabilities. Use ordinary sockets there, and look a name up. Then the hostile program | The guest's connection works, and so do addresses outside. The hostile program can't open a file, start a program, or use the Host Compute Service | Windows |
 
-**If T6 fails at the handover,** Windows would need the supervisor to copy the bytes of the guest's one connection. That departs from what the operator decided, so it's a question for them then, and not a way that this RFC opens.
+**A hostile HTTP/2 server** had a trial already, with 42 cases in virtual machines on Linux. With Go's settings alone, most floods never ended. With a frame counter and limits on calls, writes, and sizes, each flood of frames ended within 42 milliseconds, and an endless answer within 88. It didn't cover macOS or Windows. The step for flood limits takes those limits over.
 
-These trials take over what [RFC-0009](../0009-credential-brokering/trials.md#unknowns) still wants to know about programs, certificates, and the real GitHub. T4 doesn't decide who adds a credential. It only finds a slow proxy.
+**If the handover fails on Windows,** the supervisor would have to copy the bytes of the guest's one connection. That departs from what the operator decided, so it's a question for them then, and not a way that this RFC opens.
+
+These trials take over what [RFC-0009](../0009-credential-brokering/trials.md#unknowns) still wants to know about certificates and the speed of a clone.

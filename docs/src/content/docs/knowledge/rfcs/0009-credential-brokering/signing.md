@@ -62,7 +62,7 @@ A workload can't have two entries of this kind.
 
 1. In each container, the guest agent offers a Unix socket and sets `SSH_AUTH_SOCK` to its path. Every user in the workload can open it.
 2. Git calls `ssh-keygen`, which writes its request to the socket. Those bytes then go to the internal name `git-sign.afakt.internal`.
-3. The supervisor opens a stream to the server with the [key of this boot](security.md#the-link-to-the-server). That key tells which instance asks.
+3. The proxy opens a stream to the server on [its link](security.md#the-link-to-the-server), whose certificate tells which instance asks.
 4. The server checks that the instance has the entry and the right to use the secret. It records the signature, signs, and answers.
 
 Git's options come from the guest agent too, in environment variables: `gpg.format`, `user.signingKey` with the public key, `commit.gpgSign`, and the committer. An image needs Git 2.34 or later and `ssh-keygen`.
@@ -138,7 +138,7 @@ As with reading, the name without `.git` works too. **The query keeps reading an
 
 ### The start of a push
 
-Git's request begins with a list of the changes, and the files come after it. The server reads the list, decides, and only then connects to the forge. It accepts:
+Git's request begins with a list of the changes, and the files come after it. The proxy reads the list, decides, and only then sends the push to the forge. It accepts:
 
 - lines `shallow COMMIT`, which Git sends from a shallow clone,
 - then one change, with the entry's old commit, new commit, and branch. For a new branch, the old commit is all zeros,
@@ -153,7 +153,7 @@ A `github-app` requests a token with `contents: write` for this one repository. 
 ### Gaps of the limit
 
 - **The result of the hooks can be wrong.** They run code from the commit, so a hostile commit can make them pass. It can't push itself, because that workload doesn't have a credential. CI and a review guard the main branch, as they do today.
-- **The server doesn't check the author, or the files.** The commit's ID fixes both, but the checks before the push see only what a workload shows them. A hostile one can show other files.
+- **afakt doesn't check the author, or the files.** The commit's ID fixes both, but the checks before the push see only what a workload shows them. A hostile one can show other files.
 - **The pushed files can have objects that the commit doesn't need.** No branch points to them.
 
 ## Logins with SSH

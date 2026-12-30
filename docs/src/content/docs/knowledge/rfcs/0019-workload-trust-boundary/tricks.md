@@ -26,7 +26,7 @@ A guest doesn't need to take the proxy over. It's enough if the proxy misunderst
 | --- | --- | --- |
 | **Dialer** | Opens each connection to the outside. It accepts only addresses that it has checked | `internal/adapter/outbound/egress`, with the rules in `internal/domain/network` |
 | **Head reader** | The only reader of a request's or an answer's head | `internal/support/httphead` |
-| **Matcher** | Compares a request with the entries, without I/O | None yet. Step 1 of [RFC-0009](../0009-credential-brokering/proxy.md#first-build) |
+| **Matcher** | Compares a request with the entries, without I/O | None yet. It comes with the kind `http` of [RFC-0009](../0009-credential-brokering/proxy.md#first-build) |
 | **Broker** | Ends the encrypted session of a brokered host, and builds each request anew | `internal/adapter/inbound/llmproxy`, with a table of hosts |
 | **Site client** | Sends a request to a brokered host with the credential, and reads the answer's head | `internal/adapter/outbound/llmupstream` has most of it, for the server |
 
