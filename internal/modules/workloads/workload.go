@@ -14,14 +14,14 @@ import (
 type WorkloadRecord struct {
 	ID, ProjectID, Name string
 	// FirstStartID is the start that was recorded with the workload.
-	FirstStartID        string
-	Spec                StoredSpec
-	CreatedAt           time.Time
-	FirstClaimedAt      time.Time
-	TTL                 time.Duration
-	LastReservation     int64
-	WorkerID            string
-	State               State
+	FirstStartID    string
+	Spec            StoredSpec
+	CreatedAt       time.Time
+	FirstClaimedAt  time.Time
+	TTL             time.Duration
+	LastReservation int64
+	WorkerID        string
+	State           State
 	// Reason says why the server ended the workload without a plan.
 	Reason                 string
 	TerminationRequestedAt time.Time

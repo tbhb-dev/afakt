@@ -33,9 +33,10 @@ import (
 )
 
 const (
-	project  = "project_01kc000000e008000000000001"
-	workerID = "worker_01kc000000e008000000000004"
-	image    = "example.test/tools@sha256:" +
+	invalidRequest = "InvalidRequest"
+	project        = "project_01kc000000e008000000000001"
+	workerID       = "worker_01kc000000e008000000000004"
+	image          = "example.test/tools@sha256:" +
 		"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 	// answerNow is less than a report's hold, so only a report that something
 	// woke answers within it.
@@ -83,6 +84,33 @@ func start(t *testing.T) *server {
 	t.Helper()
 
 	log := slog.New(slog.DiscardHandler)
+	module, stop := run(t, log)
+
+	forWorkers, err := workerhttp.New(workerhttp.Deps{Workloads: module, Log: log})
+	if err != nil {
+		panic(err)
+	}
+
+	forPeople, err := workloadshttp.New(workloadshttp.Deps{Workloads: module, Log: log})
+	if err != nil {
+		panic(err)
+	}
+
+	// The worker's calls are on link.sock, and the others on the API socket.
+	linkMux, apiMux := http.NewServeMux(), http.NewServeMux()
+	forWorkers.RegisterHTTP(linkMux)
+	forPeople.RegisterHTTP(apiMux)
+
+	link := serve(t, log, linkMux, "link.sock", workerhttp.ReportRoute)
+	srv := connect(t, link, serve(t, log, apiMux, "afakt.sock"))
+	srv.stop = stop
+
+	return srv
+}
+
+// run starts the module on a database of its own, and returns how to stop it.
+func run(t *testing.T, log *slog.Logger) (*afaktserver.Module, func()) {
+	t.Helper()
 
 	opened, err := sqlite.Open(
 		t.Context(), filepath.Join(t.TempDir(), "server.db"), afaktserver.Migrations(),
@@ -101,7 +129,6 @@ func start(t *testing.T) *server {
 		panic(err)
 	}
 
-
 	running, cancel := context.WithCancel(context.Background())
 	ended := make(chan error, 1)
 
@@ -119,45 +146,29 @@ func start(t *testing.T) *server {
 	}
 	t.Cleanup(stop)
 
-	forWorkers, err := workerhttp.New(workerhttp.Deps{Workloads: module, Log: log})
-	if err != nil {
-		panic(err)
-	}
+	return module, stop
+}
 
-
-	forPeople, err := workloadshttp.New(workloadshttp.Deps{Workloads: module, Log: log})
-	if err != nil {
-		panic(err)
-	}
-
-
-	// The worker's calls are on link.sock, and the others on the API socket.
-	linkMux, apiMux := http.NewServeMux(), http.NewServeMux()
-	forWorkers.RegisterHTTP(linkMux)
-	forPeople.RegisterHTTP(apiMux)
-
-	link := serve(t, log, linkMux, "link.sock", workerhttp.ReportRoute)
-	api := serve(t, log, apiMux, "afakt.sock")
+// connect returns a client of each socket.
+func connect(t *testing.T, link, api sdk.Config) *server {
+	t.Helper()
 
 	workerClient, err := worker.NewFromConfig(link)
 	if err != nil {
 		panic(err)
 	}
 
-
 	raw, err := sdk.New(api)
 	if err != nil {
 		panic(err)
 	}
-
 
 	people, err := workloads.NewClientWithResponses(raw.URL(), workloads.WithHTTPClient(raw))
 	if err != nil {
 		panic(err)
 	}
 
-
-	return &server{people: people, worker: workerClient, raw: raw, stop: stop, sequence: 0}
+	return &server{people: people, worker: workerClient, raw: raw, stop: nil, sequence: 0}
 }
 
 // serve serves mux on a Unix socket to this user, and returns how to reach it.
@@ -166,7 +177,8 @@ func serve(
 ) sdk.Config {
 	t.Helper()
 
-	folder, err := os.MkdirTemp("/tmp", "wl") // A socket's path has a short limit.
+	//nolint:usetesting // A test's folder is too long for a socket's path.
+	folder, err := os.MkdirTemp("/tmp", "wl")
 	if err != nil {
 		panic(err)
 	}
@@ -214,16 +226,17 @@ func code(err error) string {
 }
 
 // report is one report of the stand-in worker, with room for a workload.
-func (s *server) report(ctx context.Context, starts ...worker.WorkerReportStart) (
+func (srv *server) report(ctx context.Context, starts ...worker.WorkerReportStart) (
 	*worker.ReportWorkerResponse, error,
 ) {
-	s.sequence++
+	srv.sequence++
+
 	starts = append([]worker.WorkerReportStart{}, starts...) // An array, never null.
 	size := worker.WorkerResources{Cpus: 4, Memory: "16GiB", Workloads: 1}
 	complete := true
 
-	return s.worker.ReportWorkerWithResponse(ctx, worker.WorkerReport{
-		Id: workerID, Name: "stand-in", Run: 1, Sequence: s.sequence, Version: "test",
+	return srv.worker.ReportWorkerWithResponse(ctx, worker.WorkerReport{
+		Id: workerID, Name: "stand-in", Run: 1, Sequence: srv.sequence, Version: "test",
 		Labels: worker.WorkerReportLabels{
 			Os: "linux", Architecture: "amd64", Hypervisor: "cloud-hypervisor",
 		},
@@ -246,20 +259,19 @@ func spec() workloads.WorkloadSpec {
 		}},
 		LlmProfile: new("claude-code:primary"),
 		Credentials: new([]workloads.WorkloadCredential{{
-			Name: "forge",
+			Name:                      "forge",
 			GithubPersonalAccessToken: workloads.GitHubPersonalAccessToken{SecretName: "demo"},
 		}}),
 	}
 }
 
-func (s *server) create(t *testing.T) *workloads.Workload {
+func (srv *server) create(t *testing.T) *workloads.Workload {
 	t.Helper()
 
-	created, err := s.people.CreateWorkloadWithResponse(t.Context(), spec())
+	created, err := srv.people.CreateWorkloadWithResponse(t.Context(), spec())
 	if err != nil {
 		panic(err)
 	}
-
 
 	workload := created.JSON201
 	if workload == nil || created.Headers201 == nil || created.Headers201.Location !=
@@ -270,40 +282,28 @@ func (s *server) create(t *testing.T) *workloads.Workload {
 	return workload
 }
 
-func (s *server) viewStart(t *testing.T, workload *workloads.Workload) workloads.WorkloadStart {
+func (srv *server) viewStart(t *testing.T, workload *workloads.Workload) workloads.WorkloadStart {
 	t.Helper()
 
-	got, err := s.people.GetWorkloadStartWithResponse(t.Context(), workload.Id, workload.FirstStartID)
+	got, err := srv.people.GetWorkloadStartWithResponse(
+		t.Context(),
+		workload.Id,
+		workload.FirstStartID,
+	)
 	if err != nil {
 		panic(err)
 	}
-
 
 	return *got.JSON200
 }
 
 // claimed creates a workload, takes its reservation and claims it.
-func (s *server) claimed(t *testing.T) (*workloads.Workload, worker.StartClaimRequest) {
+func (srv *server) claimed(t *testing.T) (*workloads.Workload, worker.StartClaimRequest) {
 	t.Helper()
 
-	workload := s.create(t)
-	answer, err := s.report(t.Context())
-	if err != nil {
-		panic(err)
-	}
-
-
-	offers := answer.JSON200.Reservations
-	if offers == nil || len(*offers) != 1 || (*offers)[0].Start != workload.FirstStartID {
-		t.Fatalf("reservations %+v for %s", offers, workload.FirstStartID)
-	}
-
-	claim := worker.StartClaimRequest{Id: workerID, Run: 1, Reservation: (*offers)[0].Reservation}
-	_, err = s.worker.ClaimStartWithResponse(t.Context(), workload.FirstStartID, claim)
-	if err != nil {
-		panic(err)
-	}
-
+	workload := srv.create(t)
+	claim := srv.offered(t, workload)
+	srv.claim(t, workload.FirstStartID, claim)
 
 	return workload, claim
 }
@@ -318,16 +318,22 @@ func result() worker.StartResult {
 	}
 }
 
-func (s *server) output(
-	ctx context.Context, id string, claim worker.StartClaimRequest, text string,
+func (srv *server) output(
+	ctx context.Context, startID string, claim worker.StartClaimRequest, text string,
 ) (*worker.AppendStartOutputResponse, error) {
 	sum := sha256.Sum256([]byte(text))
 
-	return s.worker.AppendStartOutputWithBodyWithResponse(ctx, id, &worker.AppendStartOutputParams{
-		Id: claim.Id, Run: claim.Run, Reservation: claim.Reservation,
-		Stream: worker.AppendStartOutputParamsStreamStdout, Offset: 0,
-		Digest: "sha256:" + hex.EncodeToString(sum[:]),
-	}, "application/octet-stream", strings.NewReader(text))
+	return srv.worker.AppendStartOutputWithBodyWithResponse(
+		ctx,
+		startID,
+		&worker.AppendStartOutputParams{
+			Id: claim.Id, Run: claim.Run, Reservation: claim.Reservation,
+			Stream: worker.AppendStartOutputParamsStreamStdout, Offset: 0,
+			Digest: "sha256:" + hex.EncodeToString(sum[:]),
+		},
+		"application/octet-stream",
+		strings.NewReader(text),
+	)
 }
 
 // TestWholeStart takes one start over HTTP from its creation to its view, with a
@@ -335,77 +341,96 @@ func (s *server) output(
 func TestWholeStart(t *testing.T) {
 	t.Parallel()
 
-	s := start(t)
-	ctx := t.Context()
+	srv := start(t)
 
-	workload := s.create(t)
-	id := workload.FirstStartID
-
+	workload := srv.create(t)
 	if workload.State != workloads.WorkloadStateWaiting || workload.Spec.LlmProfile == nil ||
 		workload.Spec.Credentials == nil || len(*workload.Spec.Credentials) != 1 {
 		t.Fatalf("created %+v", workload)
 	}
 
-	answer, err := s.report(ctx)
+	claim := srv.offered(t, workload)
+	srv.prepare(t, workload, claim)
+	srv.refuseOthers(t, workload, claim)
+
+	startID := workload.FirstStartID
+	receipt := srv.claim(t, startID, claim)
+
+	again := srv.claim(t, startID, claim)
+	if again.Control != receipt.Control || again.ClaimedAt != receipt.ClaimedAt {
+		t.Errorf("a repeated claim got %+v, not %+v", again, receipt)
+	}
+
+	srv.finish(t, startID, claim)
+	srv.viewEnd(t, workload)
+}
+
+// offered reports, and returns the claim of the reservation of workload's start.
+func (srv *server) offered(t *testing.T, workload *workloads.Workload) worker.StartClaimRequest {
+	t.Helper()
+
+	answer, err := srv.report(t.Context())
 	if err != nil {
 		panic(err)
 	}
 
-
 	offers := answer.JSON200.Reservations
-	if offers == nil || len(*offers) != 1 || (*offers)[0].Start != id {
-		t.Fatalf("reservations %+v", offers)
+	if offers == nil || len(*offers) != 1 || (*offers)[0].Start != workload.FirstStartID {
+		t.Fatalf("reservations %+v for %s", offers, workload.FirstStartID)
+
+		return worker.StartClaimRequest{Id: "", Run: 0, Reservation: 0} // For the nil analyzer.
 	}
 
-	claim := worker.StartClaimRequest{Id: workerID, Run: 1, Reservation: (*offers)[0].Reservation}
+	return worker.StartClaimRequest{Id: workerID, Run: 1, Reservation: (*offers)[0].Reservation}
+}
 
-	prepared, err := s.worker.GetStartPreparationWithResponse(ctx, id,
+func (srv *server) prepare(
+	t *testing.T, workload *workloads.Workload, claim worker.StartClaimRequest,
+) {
+	t.Helper()
+
+	prepared, err := srv.worker.GetStartPreparationWithResponse(t.Context(), workload.FirstStartID,
 		&worker.GetStartPreparationParams{Id: workerID, Run: 1, Reservation: claim.Reservation})
 	if err != nil {
 		panic(err)
 	}
 
-
 	if needs := prepared.JSON200; needs.Image != image || needs.WorkloadID != workload.Id ||
 		needs.Resources.Vcpus != 2 || len(needs.Disks) != 2 || needs.Disks[0].Size != "32GiB" {
 		t.Fatalf("preparation %+v", needs)
 	}
+}
 
-	// Safety: only the run and the reservation of the offer can claim.
+// Safety: only the run and the reservation of the offer can claim.
+func (srv *server) refuseOthers(
+	t *testing.T, workload *workloads.Workload, claim worker.StartClaimRequest,
+) {
+	t.Helper()
+
 	for name, other := range map[string]worker.StartClaimRequest{
 		"another run":         {Id: workerID, Run: 2, Reservation: claim.Reservation},
 		"another reservation": {Id: workerID, Run: 1, Reservation: claim.Reservation + 1},
 	} {
-		_, err = s.worker.ClaimStartWithResponse(ctx, id, other)
+		_, err := srv.worker.ClaimStartWithResponse(t.Context(), workload.FirstStartID, other)
 		if code(err) != "ClaimNotAccepted" {
 			t.Errorf("claim of %s: %v", name, err)
 		}
 	}
 
-	if got := s.viewStart(t, workload); got.State != workloads.WorkloadStartStateReserved {
+	if got := srv.viewStart(t, workload); got.State != workloads.WorkloadStartStateReserved {
 		t.Errorf("after refused claims, the start is %s", got.State)
 	}
-
-	receipt := s.claim(t, id, claim)
-	if again := s.claim(t, id, claim); again.Control != receipt.Control ||
-		again.ClaimedAt != receipt.ClaimedAt {
-		t.Errorf("a repeated claim got %+v, not %+v", again, receipt)
-	}
-
-	s.finish(t, id, claim)
-	s.viewEnd(t, workload)
 }
 
-func (s *server) claim(
-	t *testing.T, id string, claim worker.StartClaimRequest,
+func (srv *server) claim(
+	t *testing.T, startID string, claim worker.StartClaimRequest,
 ) *worker.StartClaimReceipt {
 	t.Helper()
 
-	got, err := s.worker.ClaimStartWithResponse(t.Context(), id, claim)
+	got, err := srv.worker.ClaimStartWithResponse(t.Context(), startID, claim)
 	if err != nil {
 		panic(err)
 	}
-
 
 	receipt := got.JSON200.Receipt
 	if receipt == nil || receipt.Command[0] != "claude" || receipt.LlmProfile == nil {
@@ -417,23 +442,22 @@ func (s *server) claim(
 
 // finish sends the output, the outcome and the end of a claimed start, and each
 // also from another run, which is refused.
-func (s *server) finish(t *testing.T, id string, claim worker.StartClaimRequest) {
+func (srv *server) finish(t *testing.T, startID string, claim worker.StartClaimRequest) {
 	t.Helper()
 
 	ctx := t.Context()
 	stale := claim
 	stale.Run++
 
-	_, err := s.output(ctx, id, stale, "stale\n")
+	_, err := srv.output(ctx, startID, stale, "stale\n")
 	if code(err) != "OutputNotAccepted" {
 		t.Errorf("output of another run: %v", err)
 	}
 
-	sent, err := s.output(ctx, id, claim, "hello\n")
+	sent, err := srv.output(ctx, startID, claim, "hello\n")
 	if err != nil {
 		panic(err)
 	}
-
 
 	if sent.JSON200.NextOffset != 6 || sent.JSON200.Stop {
 		t.Fatalf("output %+v", sent.JSON200)
@@ -443,42 +467,44 @@ func (s *server) finish(t *testing.T, id string, claim worker.StartClaimRequest)
 		Id: workerID, Run: stale.Run, Reservation: claim.Reservation, Result: result(),
 	}
 
-	_, err = s.worker.ReportStartOutcomeWithResponse(ctx, id, outcome)
+	_, err = srv.worker.ReportStartOutcomeWithResponse(ctx, startID, outcome)
 	if code(err) != "OutcomeNotAccepted" {
 		t.Errorf("outcome of another run: %v", err)
 	}
 
 	outcome.Run = claim.Run
-	_, err = s.worker.ReportStartOutcomeWithResponse(ctx, id, outcome)
+
+	_, err = srv.worker.ReportStartOutcomeWithResponse(ctx, startID, outcome)
 	if err != nil {
 		panic(err)
 	}
-
 
 	end := worker.StartEndReport{
 		Id: workerID, Run: claim.Run, Reservation: claim.Reservation + 1, Result: result(),
 		CreationMarker: true,
 	}
 
-	_, err = s.worker.ConfirmStartEndWithResponse(ctx, id, end)
+	_, err = srv.worker.ConfirmStartEndWithResponse(ctx, startID, end)
 	if code(err) != "EndNotAccepted" {
 		t.Errorf("end of another reservation: %v", err)
 	}
 
 	end.Reservation = claim.Reservation
-	_, err = s.worker.ConfirmStartEndWithResponse(ctx, id, end)
+
+	_, err = srv.worker.ConfirmStartEndWithResponse(ctx, startID, end)
 	if err != nil {
 		panic(err)
 	}
-
 }
 
-func (s *server) viewEnd(t *testing.T, workload *workloads.Workload) {
+func (srv *server) viewEnd(t *testing.T, workload *workloads.Workload) {
 	t.Helper()
 
-	got := s.viewStart(t, workload)
-	if got.State != workloads.WorkloadStartStateEnded || got.ExitCode == nil || *got.ExitCode != 0 ||
-		got.Outcome == nil || *got.Outcome != workloads.WorkloadStartOutcomeSucceeded ||
+	got := srv.viewStart(t, workload)
+	if got.State != workloads.WorkloadStartStateEnded || got.ExitCode == nil ||
+		*got.ExitCode != 0 ||
+		got.Outcome == nil ||
+		*got.Outcome != workloads.WorkloadStartOutcomeSucceeded ||
 		got.Stdout != workloads.WorkloadOutputStateComplete ||
 		got.Stderr != workloads.WorkloadOutputStateEmpty {
 		t.Fatalf("ended start %+v", got)
@@ -487,13 +513,27 @@ func (s *server) viewEnd(t *testing.T, workload *workloads.Workload) {
 	t.Logf("view: %s is %s, %s, exit %d, stdout %s",
 		got.Id, got.State, *got.Outcome, *got.ExitCode, got.Stdout)
 
-	output, err := s.people.ReadWorkloadOutputWithResponse(t.Context(), workload.Id,
+	srv.readOutput(t, workload)
+
+	read, err := srv.people.GetWorkloadWithResponse(t.Context(), workload.Id)
+	if err != nil {
+		panic(err)
+	}
+
+	if read.JSON200.FirstStartID != workload.FirstStartID {
+		t.Errorf("workload %+v", read.JSON200)
+	}
+}
+
+func (srv *server) readOutput(t *testing.T, workload *workloads.Workload) {
+	t.Helper()
+
+	output, err := srv.people.ReadWorkloadOutputWithResponse(t.Context(), workload.Id,
 		workload.FirstStartID, workloads.ReadWorkloadOutputParamsStreamStdout,
 		&workloads.ReadWorkloadOutputParams{Offset: "0", Size: "1024"})
 	if err != nil {
 		panic(err)
 	}
-
 
 	if string(output.Body) != "hello\n" {
 		t.Fatalf("output %q", output.Body)
@@ -502,21 +542,11 @@ func (s *server) viewEnd(t *testing.T, workload *workloads.Workload) {
 	t.Logf("output: %q, to offset %s", output.Body,
 		output.HTTPResponse.Header.Get("Afakt-Output-End"))
 
-	_, err = s.people.ReadWorkloadOutputWithResponse(t.Context(), workload.Id,
+	_, err = srv.people.ReadWorkloadOutputWithResponse(t.Context(), workload.Id,
 		workload.FirstStartID, workloads.ReadWorkloadOutputParamsStreamStdout,
 		&workloads.ReadWorkloadOutputParams{Offset: "7", Size: "1"})
 	if code(err) != "OutputOffsetPastEnd" {
 		t.Errorf("read past the end: %v", err)
-	}
-
-	read, err := s.people.GetWorkloadWithResponse(t.Context(), workload.Id)
-	if err != nil {
-		panic(err)
-	}
-
-
-	if read.JSON200.FirstStartID != workload.FirstStartID {
-		t.Errorf("workload %+v", read.JSON200)
 	}
 }
 
@@ -525,7 +555,7 @@ func (s *server) viewEnd(t *testing.T, workload *workloads.Workload) {
 func TestReportsWake(t *testing.T) {
 	t.Parallel()
 
-	s := start(t)
+	srv := start(t)
 	ctx, cancel := context.WithTimeout(t.Context(), answerNow)
 
 	defer cancel()
@@ -533,7 +563,7 @@ func TestReportsWake(t *testing.T) {
 	answers := make(chan *worker.ReportWorkerResponse, 1)
 
 	go func() {
-		answer, err := s.report(ctx)
+		answer, err := srv.report(ctx)
 		if err != nil {
 			t.Error(err)
 		}
@@ -541,7 +571,7 @@ func TestReportsWake(t *testing.T) {
 		answers <- answer
 	}()
 
-	s.create(t)
+	srv.create(t)
 
 	answer := <-answers
 	if answer == nil || answer.JSON200 == nil || answer.JSON200.Reservations == nil {
@@ -552,26 +582,18 @@ func TestReportsWake(t *testing.T) {
 func TestStops(t *testing.T) {
 	t.Parallel()
 
-	s := start(t)
-	ctx := t.Context()
-	workload, claim := s.claimed(t)
-	waiting := s.create(t)
+	srv := start(t)
+	workload, claim := srv.claimed(t)
+	waiting := srv.create(t)
 
-	for _, one := range []*workloads.Workload{workload, waiting} {
-		_, err := s.people.StopWorkloadStartWithResponse(ctx, one.Id, one.FirstStartID,
-			workloads.WorkloadStopRequest{TerminationGrace: new("3s")})
-		if err != nil {
-			panic(err)
-		}
+	srv.stopStarts(t, workload, waiting)
 
-	}
-
-	if got := s.viewStart(t, waiting); got.Outcome == nil ||
+	if got := srv.viewStart(t, waiting); got.Outcome == nil ||
 		*got.Outcome != workloads.WorkloadStartOutcomeStopped {
 		t.Errorf("a stopped start without a claim: %+v", got)
 	}
 
-	answer, err := s.report(ctx, worker.WorkerReportStart{
+	answer, err := srv.report(t.Context(), worker.WorkerReportStart{
 		Id: workload.FirstStartID, Reservation: claim.Reservation,
 		Phase: worker.WorkerReportStartPhaseRunning, Progress: new(1),
 		StartedAt: new("2026-12-30T12:00:00Z"),
@@ -580,15 +602,26 @@ func TestStops(t *testing.T) {
 		panic(err)
 	}
 
-
 	stops := answer.JSON200.Stops
 	if stops == nil || len(*stops) != 1 || (*stops)[0].Reason != "UserRequest" ||
 		(*stops)[0].TerminationGrace != "3s" {
 		t.Fatalf("stops %+v", stops)
 	}
 
-	if got := s.viewStart(t, workload); got.StartedAt == nil || got.StopReason == nil {
+	if got := srv.viewStart(t, workload); got.StartedAt == nil || got.StopReason == nil {
 		t.Errorf("a claimed start with a stop: %+v", got)
+	}
+}
+
+func (srv *server) stopStarts(t *testing.T, stopped ...*workloads.Workload) {
+	t.Helper()
+
+	for _, one := range stopped {
+		_, err := srv.people.StopWorkloadStartWithResponse(t.Context(), one.Id, one.FirstStartID,
+			workloads.WorkloadStopRequest{TerminationGrace: new("3s")})
+		if err != nil {
+			panic(err)
+		}
 	}
 }
 
@@ -597,17 +630,18 @@ func TestStops(t *testing.T) {
 func TestRefusal(t *testing.T) {
 	t.Parallel()
 
-	s := start(t)
+	srv := start(t)
 	ctx := t.Context()
-	workload := s.create(t)
-	answer, err := s.report(ctx)
+	workload := srv.create(t)
+
+	answer, err := srv.report(ctx)
 	if err != nil {
 		panic(err)
 	}
 
-
 	reservation := (*answer.JSON200.Reservations)[0].Reservation
-	_, err = s.worker.RefuseStartWithResponse(ctx, workload.FirstStartID, worker.StartRefusal{
+
+	_, err = srv.worker.RefuseStartWithResponse(ctx, workload.FirstStartID, worker.StartRefusal{
 		Id: workerID, Run: 1, Reservation: reservation, Reason: "ImageInAnotherCache",
 		Message: new("elsewhere"),
 	})
@@ -615,8 +649,7 @@ func TestRefusal(t *testing.T) {
 		panic(err)
 	}
 
-
-	got := s.viewStart(t, workload)
+	got := srv.viewStart(t, workload)
 	if got.State != workloads.WorkloadStartStateWaiting || got.Refusal == nil ||
 		got.Refusal.Reason != "ImageInAnotherCache" || got.RetryAfter == nil || got.WorkerID != nil {
 		t.Fatalf("refused start %+v", got)
@@ -627,15 +660,15 @@ func TestRefusal(t *testing.T) {
 func TestStopEndsReports(t *testing.T) {
 	t.Parallel()
 
-	s := start(t)
+	srv := start(t)
 	ctx, cancel := context.WithTimeout(t.Context(), answerNow)
 
 	defer cancel()
 
 	// The report has nothing to hear, so it's open when the module stops.
-	go s.stopAfter(ctx, time.Second)
+	go srv.stopAfter(ctx, time.Second)
 
-	answer, err := s.report(ctx)
+	answer, err := srv.report(ctx)
 	if err != nil {
 		t.Fatal(err)
 
@@ -648,11 +681,11 @@ func TestStopEndsReports(t *testing.T) {
 }
 
 // post sends a body as it is to the API socket.
-func (s *server) post(t *testing.T, path, body string) (common.Error, string) {
+func (srv *server) post(t *testing.T, path, body string) (common.Error, string) {
 	t.Helper()
 
 	request, err := http.NewRequestWithContext(
-		t.Context(), http.MethodPost, s.raw.URL()+path, strings.NewReader(body),
+		t.Context(), http.MethodPost, srv.raw.URL()+path, strings.NewReader(body),
 	)
 	if err != nil {
 		panic(err)
@@ -660,7 +693,7 @@ func (s *server) post(t *testing.T, path, body string) (common.Error, string) {
 
 	request.Header.Set("Content-Type", "application/json")
 
-	response, err := s.raw.Do(request)
+	response, err := srv.raw.Do(request)
 	if refused, ok := errors.AsType[*sdk.Error](err); ok {
 		return refused.Problem, string(refused.Body)
 	}
@@ -669,7 +702,6 @@ func (s *server) post(t *testing.T, path, body string) (common.Error, string) {
 		panic(err)
 	}
 
-
 	defer func() { _ = response.Body.Close() }()
 
 	raw, err := io.ReadAll(response.Body)
@@ -677,8 +709,9 @@ func (s *server) post(t *testing.T, path, body string) (common.Error, string) {
 		panic(err)
 	}
 
+	var none common.Error
 
-	return common.Error{}, string(raw)
+	return none, string(raw)
 }
 
 // Safety: a body that doesn't fit the closed schema records nothing, and no
@@ -686,7 +719,7 @@ func (s *server) post(t *testing.T, path, body string) (common.Error, string) {
 func TestCreateRefusals(t *testing.T) {
 	t.Parallel()
 
-	s := start(t)
+	srv := start(t)
 
 	const (
 		head      = `{"type":"Job","resources":{"vcpus":1,"memory":"2GiB"},`
@@ -695,22 +728,22 @@ func TestCreateRefusals(t *testing.T) {
 	)
 
 	for name, test := range map[string]struct{ body, code string }{
-		"unknown field":        {head + container + `}],"private":1}`, "InvalidRequest"},
-		"unknown nested field": {head + container + `,"private":1}]}`, "InvalidRequest"},
-		"a name twice":         {head + container + `}],"type":"Job"}`, "InvalidRequest"},
-		"another case":         {head + container + `}],"Credentials":[]}`, "InvalidRequest"},
-		"no resources":         {`{"type":"Job",` + container + `}]}`, "InvalidRequest"},
-		"not JSON":             {`private`, "InvalidRequest"},
+		"unknown field":        {head + container + `}],"private":1}`, invalidRequest},
+		"unknown nested field": {head + container + `,"private":1}]}`, invalidRequest},
+		"a name twice":         {head + container + `}],"type":"Job"}`, invalidRequest},
+		"another case":         {head + container + `}],"Credentials":[]}`, invalidRequest},
+		"no resources":         {`{"type":"Job",` + container + `}]}`, invalidRequest},
+		"not JSON":             {`private`, invalidRequest},
 		"no digest": {
 			head + `"containers":[{"name":"main","command":[],"image":"private"}]}`,
 			"ImageDigestRequired",
 		},
 		"one credential name twice": {
 			head + container + `}],"credentials":[` + reference + `,` + reference + `]}`,
-			"InvalidRequest",
+			invalidRequest,
 		},
 	} {
-		problem, answer := s.post(t, "/api/v1/workloads", test.body)
+		problem, answer := srv.post(t, "/api/v1/workloads", test.body)
 		if problem.Code != test.code || strings.Contains(answer, "private") {
 			t.Errorf("%s: %s", name, answer)
 		}
@@ -720,18 +753,18 @@ func TestCreateRefusals(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), answerNow)
 	defer cancel()
 
-	go s.stopAfter(ctx, time.Second)
+	go srv.stopAfter(ctx, time.Second)
 
-	answer, err := s.report(ctx)
+	answer, err := srv.report(ctx)
 	if err == nil && answer.JSON200.Reservations != nil {
 		t.Errorf("a refused create left a start: %+v", answer.JSON200.Reservations)
 	}
 }
 
-func (s *server) stopAfter(ctx context.Context, delay time.Duration) {
+func (srv *server) stopAfter(ctx context.Context, delay time.Duration) {
 	select {
 	case <-time.After(delay):
-		s.stop()
+		srv.stop()
 	case <-ctx.Done():
 	}
 }

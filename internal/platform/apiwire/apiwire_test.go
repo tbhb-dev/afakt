@@ -36,9 +36,15 @@ func TestCodeKeepsReason(t *testing.T) {
 func TestGuardNeedsEverySchema(t *testing.T) {
 	t.Parallel()
 
+	file := func(text string) *fstest.MapFile {
+		made := new(fstest.MapFile)
+		made.Data = []byte(text)
+
+		return made
+	}
 	files := fstest.MapFS{
-		"broken.yaml":   {Data: []byte("type: [")},
-		"dangling.yaml": {Data: []byte("properties: {a: {$ref: ./missing.yaml}}")},
+		"broken.yaml":   file("type: ["),
+		"dangling.yaml": file("properties: {a: {$ref: ./missing.yaml}}"),
 	}
 
 	for _, name := range []string{"absent.yaml", "broken.yaml", "dangling.yaml"} {

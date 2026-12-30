@@ -60,12 +60,12 @@ type Handler struct {
 }
 
 // New returns the handler.
-func New(d Deps) (*Handler, error) {
-	if d.Workloads == nil || d.Log == nil {
+func New(deps Deps) (*Handler, error) {
+	if deps.Workloads == nil || deps.Log == nil {
 		return nil, errIncomplete
 	}
 
-	problems := problemdetails.Errors{Log: d.Log}
+	problems := problemdetails.Errors{Log: deps.Log}
 	routes := make(map[string]apiwire.Route)
 
 	for pattern, schema := range map[string]string{
@@ -85,7 +85,7 @@ func New(d Deps) (*Handler, error) {
 		return nil, fmt.Errorf("set up the worker API: %w", err)
 	}
 
-	return &Handler{workloads: d.Workloads, problems: problems, guard: guard}, nil
+	return &Handler{workloads: deps.Workloads, problems: problems, guard: guard}, nil
 }
 
 // RegisterHTTP adds the routes to mux. No route checks who calls, so the server

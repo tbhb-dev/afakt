@@ -78,7 +78,7 @@ func newBothModules(t *testing.T) bothModules {
 		DB: opened.For("workloads"), DeploymentID: opened.DeploymentID,
 		Secrets: secretsModule.ForWorkloads(), Version: version, Project: project, Log: logger,
 		// No credential reads or writes content.
-		Content: struct{ workloadsserver.ContentStore }{},
+		Content: struct{ workloadsserver.ContentStore }{ContentStore: nil},
 	})
 	if err != nil || workloadsModule == nil {
 		t.Fatal(err)
