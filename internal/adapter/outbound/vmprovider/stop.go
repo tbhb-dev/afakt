@@ -177,10 +177,6 @@ func (handle *guest) Kill(ctx context.Context) error {
 		return err
 	}
 
-	if handle.managed {
-		return nil // Its files stay.
-	}
-
 	return handle.filesLeft(handle.left)
 }
 

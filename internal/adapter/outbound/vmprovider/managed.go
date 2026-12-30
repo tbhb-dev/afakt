@@ -16,7 +16,6 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/domain/worker"
-	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/driver/process"
 )
@@ -25,7 +24,7 @@ var (
 	errKind = errors.New(
 		"its boot record says it's the other kind, local or from the server",
 	)
-	errStartKind     = errors.New("only a workload from the server has a start, and it needs one")
+	errManagedLaunch = errors.New("no workload from the server can be launched yet")
 	errNoStart       = errors.New("it has no record of its start")
 	errBadStart      = errors.New("its records don't name one start")
 	errNoLock        = errors.New("it has no lock")
@@ -34,48 +33,6 @@ var (
 	errNotAFolder    = errors.New("it's neither a folder nor a file")
 	errOtherStart    = errors.New("the folder holds another start")
 )
-
-// RunStart is [Provider.Run] for the workload of a start from the server, in the
-// folders of those. It ends with its caller as Run's does, and its files stay in
-// every case.
-func (p Provider) RunStart(
-	ctx context.Context, spec workload.WorkloadSpec, start ManagedStart,
-) (*Attached, error) {
-	if !p.Managed || !start.valid() {
-		return nil, errStartKind
-	}
-
-	p.managedStart = &start
-
-	return p.Run(ctx, spec, Client{Remove: false})
-}
-
-// recordStart writes the start into the new folder dir of a workload from the
-// server, before anything boots there.
-func (p Provider) recordStart(dir string) error {
-	if !p.Managed {
-		return nil
-	}
-
-	for _, folder := range []string{p.State, p.Logs} {
-		if folder == "" {
-			continue
-		}
-
-		err := files.MakePrivate(folder)
-		if err != nil {
-			return errors.Join(err)
-		}
-	}
-
-	// The new folder has to last too.
-	err := files.SyncFolder(p.State)
-	if err != nil {
-		return errors.Join(err)
-	}
-
-	return writeRecord(p.records, dir, startRecord, p.managedStart)
-}
 
 // Starts looks at each folder of the workloads from the server, and changes
 // nothing.

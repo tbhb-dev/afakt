@@ -54,11 +54,12 @@ type Config struct {
 	// OnAttach, if set, makes the main process wait for the first Attach. It
 	// then starts only if OnAttach returns true.
 	OnAttach func() bool
-	// Creating, if set, runs right before the container is created, which is the
-	// last moment before a command may run. After an error, nothing gets created.
+	// Created, if set, runs once the guest has created the container, which starts
+	// nothing yet. It's the last moment before a command may run. After an error,
+	// nothing starts.
 	//
 	//exhaustruct:optional
-	Creating func() error
+	Created func() error
 	// Ran, if set, runs when the guest has answered the start of the main
 	// process, and when that process has exited, whichever comes first. It runs
 	// each time, mustn't block, or call Close.
@@ -226,16 +227,19 @@ func (g *Guest) start(ctx context.Context) error {
 	return nil
 }
 
-// create makes the container, once Creating allows it.
+// create makes the container. Without Created's consent, nothing may start in it.
 func (g *Guest) create(ctx context.Context) error {
-	if g.config.Creating != nil {
-		err := g.config.Creating()
-		if err != nil {
-			return fmt.Errorf("no container without its record: %w", err)
-		}
+	err := g.call(ctx, "container.create", g.config.Create)
+	if err != nil || g.config.Created == nil {
+		return err
 	}
 
-	return g.call(ctx, "container.create", g.config.Create)
+	err = g.config.Created()
+	if err != nil {
+		return fmt.Errorf("no start without its record: %w", err)
+	}
+
+	return nil
 }
 
 func (g *Guest) ran() {

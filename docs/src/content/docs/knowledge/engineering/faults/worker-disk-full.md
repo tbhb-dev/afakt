@@ -16,21 +16,17 @@ x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 6
 x-afakt-fault-evidence: read-in-code
 x-afakt-tests:
-  - test: "internal/adapter/outbound/vmprovider/recorder_test.go#TestRecorderSteps"
+  - test: "internal/adapter/outbound/vmprovider/main_test.go#TestRecorderSteps"
     shows: stand-in
-  - test: "internal/adapter/outbound/vmprovider/recorder_test.go#TestKeepStart"
+  - test: "internal/adapter/outbound/vmprovider/main_test.go#TestKeepStart"
     shows: stand-in
-  - test: "internal/adapter/outbound/vmprovider/managed_test.go#TestRunStartWithoutRecord"
-    shows: stand-in
-  - test: "internal/adapter/supervisor/guesttest/record_test.go#TestRecordBeforeContainer"
+  - test: "internal/adapter/supervisor/guesttest/record_test.go#TestRecordBeforeStart"
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/worker.yaml]
 x-afakt-code:
   - file: internal/adapter/outbound/vmprovider/recorder.go
     names: [mark, saveStart, recordExit, keepStart]
-  - file: internal/adapter/outbound/vmprovider/managed.go
-    names: [recordStart]
   - file: internal/support/atomicfile/atomicfile.go
     names: [Record, Replace]
 ---
@@ -47,9 +43,8 @@ A [workload from the server](../../../manual/reference/commands/afakt/afakt-work
 
 The harm depends on which write fails:
 
-- A launch that can't record its start fails, and doesn't leave a folder.
-- A failed write of the boot record after that leaves the folder with only the start. The worker then [can't use the folder](worker-workload-folder-unread.md) until a person moves it away.
-- A workload whose marker write fails doesn't get a container, and ends.
+- A failed write of the boot record leaves the folder with only the start. The worker then [can't use the folder](worker-workload-folder-unread.md) until a person moves it away.
+- A workload whose marker write fails never starts its command, and ends.
 - A late write can still add the start time and the exit status. If the machine ends first, the server gets an end without one of them.
 
 Severity is 3 because someone can lose the exit status of their work.
@@ -64,7 +59,7 @@ Before it boots a workload, a named worker checks how much space the disk has. I
 
 ## Detection
 
-A failed write of the marker shows in the supervisor's log as `no container without its record`. For the start time it has `start time not recorded yet`, and for the exit status `exit status not recorded yet`. The log can be on the same full disk, so a line can be missing.
+A failed write of the marker shows in the supervisor's log as `no start without its record`. For the start time it has `start time not recorded yet`, and for the exit status `exit status not recorded yet`. The log can be on the same full disk, so a line can be missing.
 
 ## Handling
 

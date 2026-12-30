@@ -60,8 +60,6 @@ type Provider struct {
 	//exhaustruct:optional
 	Managed bool
 	//exhaustruct:optional
-	managedStart *ManagedStart // Set for the launch of such a workload.
-	//exhaustruct:optional
 	records atomicfile.Writer // Fails only in tests.
 
 	// PullImage has the server download afakt's private image into Cache, and
@@ -100,7 +98,6 @@ type guest struct {
 	dialed    func()      // Set only by tests, to delay a request.
 	keep      atomic.Bool // Only a kill deletes the folder.
 	remove    bool        // An attached run asked to delete the folder on exit.
-	managed   bool        // It's from the server, so its folder always stays.
 	left      error       // Why files stayed. Set before done closes.
 }
 
@@ -108,8 +105,8 @@ type guest struct {
 //
 //nolint:ireturn // VMProvider returns the Guest port.
 func (p Provider) Launch(ctx context.Context, spec workload.WorkloadSpec) (app.Guest, error) {
-	if p.Managed != (p.managedStart != nil) {
-		return nil, errStartKind
+	if p.Managed {
+		return nil, errManagedLaunch
 	}
 
 	err := os.MkdirAll(p.State, privateDir)
@@ -123,7 +120,7 @@ func (p Provider) Launch(ctx context.Context, spec workload.WorkloadSpec) (app.G
 	handle.dir = dir
 	handle.logPath, handle.failedLog = p.supervisorLog(dir), p.failedLog(dir)
 	handle.done = make(chan struct{})
-	handle.remove, handle.managed = p.removes(), p.Managed
+	handle.remove = p.removes()
 
 	err = os.Mkdir(dir, privateDir)
 	if err != nil { // A folder that exists may hold the only copy of someone's work.
@@ -170,7 +167,7 @@ func (p Provider) start(ctx context.Context, handle *guest, spec workload.Worklo
 		Assets: p.Assets, Templates: "", Cache: p.Cache,
 		Socket: handle.socket, Log: handle.logPath, Spec: spec, Key: nil,
 	}
-	plan.Client, plan.Managed = p.client, p.Managed
+	plan.Client = p.client
 
 	if p.Profile != "" {
 		plan.Model = &Model{Profile: p.Profile, Socket: p.Link, Log: p.modelLog(dir)}
@@ -183,13 +180,6 @@ func (p Provider) start(ctx context.Context, handle *guest, spec workload.Worklo
 	err := atomicfile.Create(path)
 	if err == nil {
 		lock, err = files.TryLock(path, files.Exclusive)
-	}
-
-	if err == nil {
-		err = p.recordStart(dir)
-		if err != nil {
-			_ = lock.Unlock()
-		}
 	}
 
 	if err != nil {
@@ -235,11 +225,6 @@ func (handle *guest) removeFiles(dir string) {
 }
 
 func (handle *guest) keepsFiles() bool {
-	return handle.managed || handle.hasRun()
-}
-
-// hasRun reports whether the main process has ended by itself, or may have.
-func (handle *guest) hasRun() bool {
 	if handle.kills.Load() > 0 || handle.remove {
 		return false
 	}
@@ -248,16 +233,7 @@ func (handle *guest) hasRun() bool {
 		return true
 	}
 
-	var (
-		exited bool
-		err    error
-	)
-
-	if handle.managed {
-		exited, err = readRecord(handle.dir, finishedRecord, new(exitRecord))
-	} else {
-		_, exited, err = readExit(handle.dir)
-	}
+	_, exited, err := readExit(handle.dir)
 
 	return exited || err != nil // A status that can't be read is one, too.
 }
@@ -344,10 +320,7 @@ func (p Provider) spawn(ctx context.Context, handle *guest, lock *files.Lock, pl
 	err = p.startSupervisor(cmd, lock, plan.Spec.Labels[idLabel])
 	if err != nil {
 		_ = output.Close()
-
-		if !handle.managed { // No process has started there.
-			_ = os.RemoveAll(dir)
-		}
+		_ = os.RemoveAll(dir)
 
 		return errors.Join(err)
 	}

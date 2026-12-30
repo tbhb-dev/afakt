@@ -16,7 +16,7 @@ x-afakt-fault-probability: 1
 x-afakt-fault-criticality: 3
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
-  - test: "internal/adapter/outbound/vmprovider/managed_test.go#TestDamagedFolders"
+  - test: "internal/adapter/outbound/vmprovider/list_test.go#TestDamagedFolders"
     shows: stand-in
   - test: "internal/app/workerreport/starts_internal_test.go#TestUnreadFolders"
     shows: stand-in
@@ -67,7 +67,7 @@ It reports the starts that it can read, and says that the list isn't complete. I
 
 1. Read the worker's log for the folder's path and the reason.
 2. Fix what the reason says, such as the folder's rights. The folder and its files belong to the worker's account, with no rights for others.
-3. For a damaged record, keep a copy of the folder first, because it can have the only copy of someone's work. Then move the folder away. The server declares its start `lost` once a complete report leaves it out, and that can't be undone. That rule of the server isn't built yet.
+3. For a damaged record, keep a copy of the folder first, because it can have the only copy of someone's work. Then move the folder away. The server declares its start `lost` once a complete report leaves it out, and that can't be undone.
 
 ### Not built yet
 

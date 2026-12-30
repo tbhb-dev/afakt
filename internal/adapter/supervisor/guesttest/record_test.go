@@ -19,6 +19,7 @@ import (
 const (
 	recorded = "record"
 	created  = "create"
+	started  = "start"
 	ran      = "ran"
 	exitCode = "exit 3"
 )
@@ -26,11 +27,11 @@ const (
 var errDisk = errors.New("the disk is full")
 
 // hooks notes what the supervisor tells its host, and what reaches the guest.
-func hooks(machine *supervisortest.Machine, events *[]string, creating error) {
-	machine.Config.Creating = func() error {
+func hooks(machine *supervisortest.Machine, events *[]string, record error) {
+	machine.Config.Created = func() error {
 		*events = append(*events, recorded)
 
-		return creating
+		return record
 	}
 	machine.Config.Ran = func() { *events = append(*events, ran) }
 	machine.Config.Exited = func(code int) {
@@ -46,18 +47,19 @@ func hooks(machine *supervisortest.Machine, events *[]string, creating error) {
 	}
 }
 
-// Safety: the record of the creation comes before the container, and without it,
-// the guest never creates one. A start that fails, without an exit, never ran.
-func TestRecordBeforeContainer(t *testing.T) {
+// Safety: the record comes after the container and before its start. Without one of
+// the two, the guest never gets a start. One that fails, without an exit, never ran.
+func TestRecordBeforeStart(t *testing.T) {
 	t.Parallel()
 
 	for name, test := range map[string]struct {
-		record, start error
-		want          []string
+		create, record, start error
+		want                  []string
 	}{
-		"started":           {nil, nil, []string{recorded, created, ran}},
-		"no record":         {errDisk, nil, []string{recorded}},
-		"the start failing": {nil, errDisk, []string{recorded, created}},
+		"started":           {nil, nil, nil, []string{created, recorded, started, ran}},
+		"no container":      {errDisk, nil, nil, []string{created}},
+		"no record":         {nil, errDisk, nil, []string{created, recorded}},
+		"the start failing": {nil, nil, errDisk, []string{created, recorded, started}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -69,13 +71,25 @@ func TestRecordBeforeContainer(t *testing.T) {
 
 				hooks(machine, &events, test.record)
 
-				if test.start != nil {
-					machine.Calls.ContainerStart = func(
-						context.Context, guestv1.ContainerStartParams,
-					) (guestv1.ContainerStartResult, error) {
-						var none guestv1.ContainerStartResult
+				machine.Calls.ContainerStart = func(
+					context.Context, guestv1.ContainerStartParams,
+				) (guestv1.ContainerStartResult, error) {
+					var none guestv1.ContainerStartResult
 
-						return none, test.start
+					events = append(events, started)
+
+					return none, test.start
+				}
+
+				if test.create != nil {
+					machine.Calls.ContainerCreate = func(
+						context.Context, guestv1.ContainerCreateParams,
+					) (guestv1.ContainerCreateResult, error) {
+						var none guestv1.ContainerCreateResult
+
+						events = append(events, created)
+
+						return none, test.create
 					}
 				}
 
@@ -88,7 +102,7 @@ func TestRecordBeforeContainer(t *testing.T) {
 
 				<-machine.Gone
 
-				wanted := errors.Join(test.record, test.start) == nil
+				wanted := errors.Join(test.create, test.record, test.start) == nil
 				if (err == nil) != wanted || !slices.Equal(events, test.want) ||
 					test.record != nil && !errors.Is(err, errDisk) {
 					t.Errorf("%v: %v", events, err)
@@ -104,8 +118,8 @@ func TestExitCountsAsRan(t *testing.T) {
 	t.Parallel()
 
 	for ending, want := range map[string][]string{
-		`"exited","code":3,"started_at_ms":1`: {recorded, created, ran, ran, exitCode},
-		`"lost"`:                              {recorded, created, ran, ran},
+		`"exited","code":3,"started_at_ms":1`: {created, recorded, ran, ran, exitCode},
+		`"lost"`:                              {created, recorded, ran, ran},
 	} {
 		synctest.Test(t, func(t *testing.T) {
 			machine := supervisortest.New(t)
@@ -161,8 +175,8 @@ func TestRanOnAttach(t *testing.T) {
 
 		synctest.Wait()
 
-		if !slices.Equal(before, []string{recorded, created}) ||
-			!slices.Equal(events, []string{recorded, created, ran}) {
+		if !slices.Equal(before, []string{created, recorded}) ||
+			!slices.Equal(events, []string{created, recorded, ran}) {
 			t.Errorf("before the attach %v, then %v", before, events)
 		}
 	})

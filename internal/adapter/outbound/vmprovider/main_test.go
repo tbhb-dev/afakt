@@ -444,7 +444,7 @@ func checkRecorderStep(t *testing.T, disk *faulty) {
 	rec.writer, rec.now = disk.writer(), ticking()
 	told := watched(rec)
 
-	marked := told.config.Creating()
+	marked := told.config.Created()
 	if (marked != nil) != (disk.record == markerRecord) {
 		t.Fatalf("marker: %v", marked)
 	}
@@ -454,7 +454,7 @@ func checkRecorderStep(t *testing.T, disk *faulty) {
 			t.Fatal("a marker is there after its write failed")
 		}
 
-		return // Nothing gets created.
+		return // Nothing starts.
 	}
 
 	told.config.Exited(3)
@@ -568,7 +568,7 @@ func TestRecordedExit(t *testing.T) {
 		told.config.Exited = exit.report
 		rec.watch(&told.config)
 
-		err := told.config.Creating()
+		err := told.config.Created()
 		told.config.Exited(3) // The exit comes before the answer to the start.
 		told.config.Ran()
 
@@ -612,7 +612,7 @@ func (m *records) actions() map[string]func(*rapid.T) {
 			}
 
 			m.tried = true
-			m.created = m.told.config.Creating() == nil
+			m.created = m.told.config.Created() == nil
 		},
 		"answer": func(*rapid.T) {
 			if m.created {
@@ -703,7 +703,7 @@ func TestRecorderKinds(t *testing.T) {
 	err := openRecords(&plan, t.TempDir())
 	told := watched(plan.records)
 
-	if err != nil || plan.records != nil || told.config.Creating != nil || told.config.Ran != nil {
+	if err != nil || plan.records != nil || told.config.Created != nil || told.config.Ran != nil {
 		t.Fatalf("a local workload records: %+v, %v", plan.records, err)
 	}
 }

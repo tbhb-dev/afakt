@@ -583,127 +583,18 @@ func TestFailedDeletionKeepsLog(t *testing.T) {
 	}
 }
 
-// A launch has a start exactly if it's for the workloads from the server.
+// A launch only knows local workloads, and leaves the other folders alone.
 func TestLaunchKind(t *testing.T) {
 	t.Parallel()
 
-	var (
-		spec   workload.WorkloadSpec
-		local  Provider
-		nobody ManagedStart
-	)
-
-	managed := managedProvider(t)
-	local.State = t.TempDir()
-
-	_, launched := managed.Launch(t.Context(), spec)
-	_, started := local.RunStart(t.Context(), spec, aStart())
-	_, unnamed := managed.RunStart(t.Context(), spec, nobody)
-	left, err := os.ReadDir(managed.State)
-
-	if !errors.Is(launched, errStartKind) || !errors.Is(started, errStartKind) ||
-		!errors.Is(unnamed, errStartKind) || err != nil || len(left) != 0 {
-		t.Errorf("%v, %v, %v, left %v: %v", launched, started, unnamed, left, err)
-	}
-}
-
-// managedStandIn launches with a supervisor that runs script, into the folders
-// of the workloads from the server.
-func managedStandIn(t *testing.T, script string) (Provider, workload.WorkloadSpec) {
-	t.Helper()
-
-	provider := standInProvider(t, newFixtureRegistry(t), script)
-	provider.Managed, provider.Logs = true, filepath.Join(t.TempDir(), "logs")
-
 	var spec workload.WorkloadSpec
 
-	spec.ImageRef, spec.Labels = fixtureImage, map[string]string{idLabel: profileOwner}
-	spec.Command = []string{"make"}
+	managed := managedProvider(t)
 
-	return provider, spec
-}
+	_, launched := managed.Launch(t.Context(), spec)
+	left, err := os.ReadDir(managed.State)
 
-// Safety: a workload from the server has its start on record from the launch on. The
-// end of its supervisor fails the launch, but doesn't delete its files.
-func TestRunStartKeepsFiles(t *testing.T) {
-	t.Parallel()
-
-	for name, script := range map[string]string{
-		"a supervisor that ends":  "touch work",
-		"a supervisor that fails": "touch work; exit 1",
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-
-			provider, spec := managedStandIn(t, script)
-
-			_, err := provider.RunStart(t.Context(), spec, aStart())
-
-			_, workErr := os.Stat(filepath.Join(provider.Folder(profileOwner), workDisk))
-			start := onlyStart(t, provider)
-
-			if err == nil || workErr != nil || start.StartID != aStart().Start ||
-				start.WorkloadID != profileOwner ||
-				!start.Gone ||
-				start.Marker {
-				t.Errorf("launch: %v, files: %v, start: %+v", err, workErr, start)
-			}
-		})
-	}
-}
-
-// A launch has worked if the main process ended before the supervisor's first answer.
-// A kill doesn't delete the files.
-func TestRunStartEndsAtOnce(t *testing.T) {
-	t.Parallel()
-
-	provider, spec := managedStandIn(t, "touch work; echo '{}' > "+finishedRecord)
-
-	attached, err := provider.RunStart(t.Context(), spec, aStart())
-	if err != nil {
-		t.Fatal(err)
-
-		return // for nilaway, which doesn't see that Fatal ends the test
-	}
-
-	err = errors.Join(attached.Remove(t.Context()), attached.Close())
-	_, workErr := os.Stat(filepath.Join(provider.Folder(profileOwner), workDisk))
-
-	if err != nil || workErr != nil {
-		t.Errorf("kill: %v, files: %v", err, workErr)
-	}
-}
-
-// Safety: without its record on the disk, nothing boots, and no folder stays.
-func TestRunStartWithoutRecord(t *testing.T) {
-	t.Parallel()
-
-	ways := map[string]func(*testing.T, *Provider){
-		"a file in place of the logs": func(t *testing.T, p *Provider) {
-			t.Helper()
-			write(t, filepath.Dir(p.Logs), filepath.Base(p.Logs), "")
-		},
-	}
-	for _, step := range steps() {
-		ways["no "+string(step)] = func(_ *testing.T, p *Provider) {
-			disk := failingDisk(startRecord, step)
-			p.records = disk.writer()
-		}
-	}
-
-	for name, broken := range ways {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-
-			provider, spec := managedStandIn(t, "touch booted")
-			broken(t, &provider)
-
-			_, err := provider.RunStart(t.Context(), spec, aStart())
-			left, readErr := os.ReadDir(provider.State)
-
-			if err == nil || readErr != nil || len(left) != 0 {
-				t.Errorf("launch: %v, left: %v, %v", err, left, readErr)
-			}
-		})
+	if !errors.Is(launched, errManagedLaunch) || err != nil || len(left) != 0 {
+		t.Errorf("%v, left %v: %v", launched, left, err)
 	}
 }

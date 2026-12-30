@@ -79,7 +79,7 @@ func (r *recorder) watch(config *supervisor.Config) {
 	}
 
 	exited := config.Exited
-	config.Creating, config.Ran = r.mark, r.ranNow
+	config.Created, config.Ran = r.mark, r.ranNow
 	config.Exited = func(code int) {
 		r.exitedNow()
 		exited(code)
