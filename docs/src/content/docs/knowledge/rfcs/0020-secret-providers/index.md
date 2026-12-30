@@ -4,7 +4,7 @@ title: Secret providers in the module of their vendor
 description: Proposes that the module for a vendor registers its secret types, with the adapter that renews a sign-in or makes a token, and that a new resource, ImageRegistry, refers to the http-basic for its registry.
 x-afakt-id: 01mb3ehpebem2as115z7c68sjj
 x-afakt-label: RFC-0020
-x-afakt-rfc-status: draft
+x-afakt-rfc-status: approved
 generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-30T12:24:38Z"
@@ -27,7 +27,7 @@ sidebar: {label: "Secret providers", order: 0}
 4. **One type `github-app` is for Git and for tools.** Only the `github` module uses the key of an App.
 5. **Sign-ins with OAuth to any service, without a module for it, come later.** No planned part of afakt uses one.
 
-The operator decided the first, the third, and the fourth. The details are a proposal. afakt hasn't built any of this.
+The operator decided the first, the third, and the fourth, and approved the rest with this RFC. afakt hasn't built any of this.
 
 ## Types and their modules
 
