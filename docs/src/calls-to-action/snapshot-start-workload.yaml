@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: Call to Action
+title: Start a workload
+x-afakt-id: 01mb287152e41btp840ch13mg7
+x-afakt-call-to-action-status: draft
+x-afakt-relations:
+  part-of: [../objects/snapshot.yaml]
+x-afakt-call-to-action:
+  who: anyone
+  says: Creates a workload that starts from these files. Planned, and `main` doesn't have it yet.

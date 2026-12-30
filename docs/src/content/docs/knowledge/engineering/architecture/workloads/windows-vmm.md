@@ -65,7 +65,7 @@ This page covers what's special about Windows. [Supervision](supervision.md) exp
 | Hypervisor process | `vmwp.exe`, part of Windows | HCS |
 | afakt's service, later | No name yet | Windows, at boot |
 
-Its driver, `hcs`, fits the [interface that all three systems share](supervision.md#virtual-machine-drivers). If it can't run, the start fails with `vmm-unavailable` and a list of what's missing. There's no fallback to another hypervisor. As its version, the workload's status has the build of Windows.
+Its driver, `hcs`, fits the [interface that all three systems share](supervision.md#virtual-machine-drivers). If it can't run, the start fails with `vmm-unavailable` and a list of what's missing. There's no fallback to another hypervisor. As its version, the instance's status has the build of Windows.
 
 - **The short-lived program is necessary** because a service manager can end all children of a service when it stops. A supervisor whose parent has already exited isn't one of them.
 - **The driver calls `computecore.dll` directly.** Microsoft's Go library [`hcsshim`](https://github.com/microsoft/hcsshim) has the same calls in a package that other modules can't import. [`go-winio`](https://github.com/microsoft/go-winio) provides the Hyper-V socket and the named pipe.
@@ -152,7 +152,7 @@ A prototype on Windows created, paused, and destroyed virtual machines, and work
 
 ### Elevated shells
 
-`afakt` refuses to start a workload from an administrator's shell, because the supervisor would inherit those rights. For throwaway machines and CI, the variable `AFAKT_ALLOW_ELEVATED=1` lifts that. Only `create` and `start` read it, because both can boot a virtual machine (proposed). `run`, `exec`, `shell`, `logs`, and `start -a` show text from the guest, so they always refuse. There's no flag for it. A worker ignores the variable. The level is then `elevated`, and `afakt` prints it at each start.
+`afakt` refuses to start a workload from an administrator's shell, because the supervisor would inherit those rights. For throwaway machines and CI, the variable `AFAKT_ALLOW_ELEVATED=1` lifts that. Only `create` reads it, because it can boot a virtual machine (proposed). `run`, `exec`, `shell`, and `logs` show text from the guest, so they always refuse. There's no flag for it. A worker ignores the variable. The level is then `elevated`, and `afakt` prints it at each start.
 
 ## Boot
 
@@ -204,10 +204,10 @@ The supervisor sends HCS this document. The [schema](https://learn.microsoft.com
 
 [VM disks](vm-disks.md) lists the disks, their sizes, and how the host makes them. On Windows:
 
-- **Each disk is a raw file with 512 more bytes at its end.** This footer turns it into a [fixed Virtual Hard Disk (VHD)](https://learn.microsoft.com/en-us/windows/win32/vstor/about-vhd), and the file has to have the extension `.vhd`. When a workspace moves to another system, the worker cuts the footer off. In the other direction, it adds one.
+- **Each disk is a raw file with 512 more bytes at its end.** This footer turns it into a [fixed Virtual Hard Disk (VHD)](https://learn.microsoft.com/en-us/windows/win32/vstor/about-vhd), and the file has to have the extension `.vhd`. When a disk moves to another system, the worker cuts the footer off. In the other direction, it adds one.
 - **The guest finds a disk by its number** on the virtual disk controller, the logical unit number. Hyper-V disks have no serial number that the host could choose. The argument `afakt.luns=` on the kernel's command line lists the names in the order of their numbers.
 - **A copy shares its blocks** with the original on [ReFS](https://learn.microsoft.com/en-us/windows-server/storage/refs/block-cloning). On other file systems, afakt copies only the parts with data.
-- **A disk can join a running virtual machine** within 53 ms, through [`HcsModifyComputeSystem`](https://learn.microsoft.com/en-us/virtualization/api/hcs/reference/hcsmodifycomputesystem). A machine that boots before anyone asks for it keeps a number free for each of the disks that come later. These are the workspace image, the workspace, and the home folder. Each machine has one more, for an image of [`debug --image`](command-execution.md#debug-containers).
+- **A disk can join a running virtual machine** within 53 ms, through [`HcsModifyComputeSystem`](https://learn.microsoft.com/en-us/virtualization/api/hcs/reference/hcsmodifycomputesystem). A machine that boots before anyone asks for it keeps a number free for each of the disks that come later. These are the workspace, home, input, and output disks. Each machine has one more, for an image of [`debug --image`](command-execution.md#debug-containers).
 
 ## Connection to the guest
 
@@ -287,7 +287,7 @@ The list is a proposal. If one check fails, this computer can't run virtual mach
 | The hypervisor process crashes | HCS reports the exit. The supervisor records the reason and exits |
 | The supervisor crashes | HCS ends the virtual machine, and the job object ends the proxy |
 | The proxy crashes during a pause | A lock in the supervisor puts the two in order. [Supervision](supervision.md) has the rule |
-| The service crashes, later | All its virtual machines end, because it has the only handles. The workloads are `lost` (proposed). Until the service is back, no new virtual machine starts |
+| The service crashes, later | All its virtual machines end, because it has the only handles. Their instances are `Lost` (proposed). Until the service is back, no new virtual machine starts |
 
 ## What it doesn't stop
 

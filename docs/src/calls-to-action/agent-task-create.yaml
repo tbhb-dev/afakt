@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: Call to Action
+title: Create
+x-afakt-id: 01mb2878zzetza3n1eggsa971b
+x-afakt-call-to-action-status: draft
+x-afakt-relations:
+  part-of: [../objects/agent-task.yaml]
+x-afakt-call-to-action:
+  who: anyone
+  says: Creates a task with a prompt. Planned, and `main` doesn't have it yet.

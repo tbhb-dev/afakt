@@ -22,12 +22,12 @@ import (
 func (s Store) ReportAnswer(ctx context.Context, report worker.Report) (worker.Answer, error) {
 	var answer worker.Answer
 
-	key, err := s.databaseID("worker", report.ID)
+	key, err := s.database.ID("worker", report.ID)
 	if err != nil {
 		return answer, err
 	}
 
-	err = s.transaction(ctx, func(transaction *sql.Tx) error {
+	err = s.database.Transaction(ctx, func(transaction *sql.Tx) error {
 		last, err := s.lockWorker(ctx, transaction, key)
 		if err != nil {
 			return err
@@ -82,7 +82,7 @@ func (s Store) pendingStops(
 
 		err = rows.Scan(&identifier, &reservation, &number, &reason, &grace)
 		if err == nil {
-			identifier, err = s.publicID("workload_start", identifier)
+			identifier, err = s.database.PublicID("workload_start", identifier)
 		}
 
 		if err != nil {
@@ -131,7 +131,7 @@ func (s Store) stopUnknown(
 func (s Store) isCurrent(
 	ctx context.Context, transaction *sql.Tx, key string, entry worker.StartReport,
 ) (bool, error) {
-	start, err := s.databaseID("workload_start", entry.ID)
+	start, err := s.database.ID("workload_start", entry.ID)
 	if err != nil {
 		return false, err
 	}

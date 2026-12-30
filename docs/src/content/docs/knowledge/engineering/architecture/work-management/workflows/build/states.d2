@@ -15,40 +15,39 @@ start: "" {
   width: 20
   height: 20
 }
-delivered: delivered {
+Delivered: Delivered {
   style.double-border: true
 }
-explained: explained {
+Explained: Explained {
   style.double-border: true
 }
-too-big: too-big {
+TooBig: TooBig {
   style.double-border: true
 }
-outdated: outdated {
+Outdated: Outdated {
   style.double-border: true
 }
-failed: failed {
+Failed: Failed {
   style.double-border: true
 }
-fault: "The patch contains a secret\nSomebody else's pull has the same branch name\nThe maker's workspace is behind the start commit\nThe launch ends without its patch\nThere's no patch, answer, or report" {
+fault: "A report contains a secret\nSomebody else's pull has the same branch name\nThe maker's workspace is behind the start commit\nThe launch ends without its result" {
   class: fault
   link: "faults.md#faults"
 }
 
-start -> working: "commit and\ninputs are fixed"
-working -> checking: "the launch\nhas ended"
-checking -> working: "once, if a\ndraft is invalid"
-checking -> committing: "usable\npatch"
-checking -> explained: "answers or\na reason"
-checking -> delivered: "a short\nreport"
-checking -> too-big: "over the\nsize limit"
-checking -> failed: nothing usable
-committing -> pushing: signed commit
-pushing -> outdated: "the branch\nhas moved"
-pushing -> opening: "first head"
-pushing -> delivered: "head of an\nopen pull"
-opening -> delivered: pull is open
-opening -> failed: "somebody\nelse's pull"
-failed -> fault {
+start -> Working: "start commit and\ninputs are fixed"
+Working -> Checking: "the turn\nhas ended"
+Checking -> Working: "failed output,\ncheck, or hook"
+Checking -> Pushing: "checks and\nhooks pass"
+Checking -> Explained: "answers or\na reason"
+Checking -> Delivered: "a short\nreport"
+Checking -> TooBig: "over the\nsize limit"
+Checking -> Failed: nothing usable
+Pushing -> Outdated: "the branch\nhas moved"
+Pushing -> Opening: "first head"
+Pushing -> Delivered: "head of an\nopen pull"
+Opening -> Delivered: pull is open
+Opening -> Failed: "somebody\nelse's pull"
+Failed -> fault {
   class: fault
 }

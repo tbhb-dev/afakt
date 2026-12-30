@@ -5,10 +5,10 @@ tags:
 x-afakt-id: 01make6jvgf2g94dzvz1h2b5r1
 x-afakt-requirement-status: approved
 x-afakt-ears:
-  if: the supervisor or the virtual machine of a workload crashes after the workload was ready, and before it has ended
+  if: the supervisor or the virtual machine of an instance crashes after `Running`, and before it has ended
   system: worker
-  shall: mark the workload as lost
-x-afakt-reason: A dead workload that looks ready gets new work, and that work fails.
+  shall: mark the instance as `Lost`
+x-afakt-reason: A dead instance that looks ready gets new work, and that work fails.
 x-afakt-relations:
   derived-from:
     - "../../needs/see-whats-going-on.yaml"
@@ -17,20 +17,20 @@ x-afakt-verification:
   while-running:
     method: test
     level: part
-    shows: The supervisor of a `created` workload gets a `SIGKILL`, and so does the one of a `running` workload. Within a minute, the server shows both as `lost`.
+    shows: The supervisor of a `Running` instance gets a `SIGKILL`. Within a minute, the server shows the instance as `Lost`.
   worker-was-away:
     method: test
     level: part
-    shows: When the supervisor ends while the worker is away, the server shows `lost` within a minute after the worker's start.
+    shows: When the supervisor ends while the worker is away, the server shows `Lost` within a minute after the worker's start.
   normal-end:
     method: test
     level: part
-    shows: A workload whose command has ended is `exited`, even if its supervisor crashes afterwards.
+    shows: An instance whose command has ended is `Succeeded`, even if its supervisor crashes afterwards.
   machine-crash:
     method: test
     level: part
-    shows: The process that runs the virtual machine gets a `SIGKILL`, and the supervisor runs on. The workload is `lost` within a minute.
-  during-the-first-start:
+    shows: The process that runs the virtual machine gets a `SIGKILL`, and the supervisor runs on. The instance is `Lost` within a minute.
+  during-the-start:
     method: test
     level: part
-    shows: The supervisor gets a `SIGKILL` before the workload is ready for the first time. The workload never shows as `lost`, and the worker tries the start again.
+    shows: The supervisor gets a `SIGKILL` before the instance is `Running`. It never shows as `Lost`, and the workload tries the start again.

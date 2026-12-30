@@ -41,4 +41,4 @@ The workflows need more than the [problem model](../index.md) has today. Each is
 | --- | --- |
 | How do reviews keep to [the turn](problem/investigation.md#the-turn)? | `MayStart` gets one more condition. If the launch is about a problem, that problem has the turn |
 | What are the [other items](problem/fixes.md#from-the-explanation-to-the-fixes) from an explanation, such as a new alarm? | Improvements. The same risks and limits apply, because they make the product do something new |
-| Which waits are missing? | The turn and the room for a fix, each with a limit of 1 day. A fix that's `done` but not in use everywhere gets 7 days, and the watch 90 |
+| Which waits are missing? | The turn and the room for a fix, each with a limit of 1 day. A fix that's `Done` but not in use everywhere gets 7 days, and the watch 90 |

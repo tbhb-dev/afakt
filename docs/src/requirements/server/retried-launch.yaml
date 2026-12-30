@@ -5,7 +5,7 @@ tags:
 x-afakt-id: 01mam9vhxgfmw8mfdhekkgbjnc
 x-afakt-requirement-status: approved
 x-afakt-ears:
-  when: a new launch repeats one that ended as `lost`
+  when: a new launch continues the work of one that ended without finishing it
   system: server
   shall: show the ID of the new launch with the old one
 x-afakt-reason: Whoever waits for the first launch otherwise sees an end and misses the result.
@@ -14,7 +14,11 @@ x-afakt-relations:
     - "../../needs/see-whats-going-on.yaml"
     - "../../needs/keeps-running.yaml"
 x-afakt-verification:
-  follow-the-retry:
+  follow-the-crash:
     method: test
     level: part
-    shows: A launch is `lost`, and a second one repeats it. A request for the first one returns `lost` and the ID of the second.
+    shows: A task's launch is `lost`, and the task continues in a second one. A request for the first returns `lost` and the ID of the second.
+  follow-a-limit:
+    method: test
+    level: part
+    shows: After a launch ends at a provider's limit, a request for it returns the ID of the launch that continued the work.

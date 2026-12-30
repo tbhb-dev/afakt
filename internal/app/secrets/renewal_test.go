@@ -46,7 +46,7 @@ func signedIn(
 	fix.database.records[record.ID] = record
 	value := signInEnding(kind, time.Now().Add(left))
 
-	_, err := fix.values.Put(ctx, secret.Key("d1", record.ID, 1), []byte(value))
+	_, err := fix.values.Put(ctx, secret.Key("d1", record.ID, 1), item(kind, value))
 	if err != nil {
 		out.Fatal(err)
 	}

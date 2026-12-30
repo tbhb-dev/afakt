@@ -6,6 +6,7 @@ package records
 import (
 	"database/sql"
 
+	"go.tbhb.dev/afakt/internal/adapter/outbound/store/dialect"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
@@ -20,10 +21,10 @@ type startStatus struct {
 	worker, stopReason, outcome, reason sql.NullString
 	reservation                         sql.NullInt64
 	exitCode                            sql.Null[int]
-	reserved, claimed, started          storedTime
-	finished, ended, stopRequested      storedTime
+	reserved, claimed, started          dialect.Time
+	finished, ended, stopRequested      dialect.Time
 	refusals                            int
-	retryAfter, reported                storedTime
+	retryAfter, reported                dialect.Time
 	refusal, message, refusedBy         sql.NullString
 }
 

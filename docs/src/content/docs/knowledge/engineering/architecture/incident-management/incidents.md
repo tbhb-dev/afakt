@@ -129,7 +129,7 @@ Copies that people installed earlier still have the fault. afakt can't replace t
 afakt closes a `restored` incident as soon as it meets these conditions:
 
 1. The time to watch is over.
-2. There's a [problem](../problem-management/problems.md) for the cause, or a `defect` that somebody other than the responder has approved. A sentence in a note isn't enough. If the same thing happens again, afakt opens a problem anyway, once the product works again.
+2. There's a [problem](../problem-management/problems.md) for the cause, or a `Defect` that somebody other than the responder has approved. A sentence in a note isn't enough. If the same thing happens again, afakt opens a problem anyway, once the product works again.
 3. Each temporary step has a change or a work item that ends it.
 4. It has a summary.
 

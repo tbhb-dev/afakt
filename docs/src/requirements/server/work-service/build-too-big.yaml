@@ -1,0 +1,19 @@
+---
+type: Requirement
+tags:
+  - work-management
+x-afakt-id: 01mb28bc9cfda8qb4wajbny4pm
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: "the change is still over the limit for its size after the maker's one further try"
+  system: work service
+  shall: "end the build as `TooBig`, push nothing, and keep the patch"
+x-afakt-reason: "Somebody has to decide about a change that's larger than planned, without losing the work."
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/asked-only-when-needed.yaml"
+x-afakt-verification:
+  limit:
+    method: test
+    level: part
+    shows: "A maker leaves a change over the limit twice. The forge receives nothing. The result has the size and the limit, and a person can read the patch."

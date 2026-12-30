@@ -57,7 +57,7 @@ package docs
 	"x-afakt-call-to-action-status"~(status)!: #Approval
 	"x-afakt-relations"!:  #Relations & {#type: "Call to Action", #retired: status == "retired"} & {"part-of"!: _} // Its object.
 	"x-afakt-call-to-action"!: {
-		who!:     "anyone" | "operator"
+		who!:     "anyone" | "operator" | "creator" | "operator-or-creator"
 		says?:    #Prose
 		command?: =~"^afakt [a-z][a-z -]*[a-z]$" // Only a command that exists.
 	}

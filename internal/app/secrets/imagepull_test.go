@@ -48,7 +48,11 @@ func newImageFixture(records ...secret.Secret) (fixture, imageValues) {
 
 	for _, record := range records {
 		fix.database.records[record.ID] = record
-		_, _ = fix.values.Put(context.Background(), keyOf(record), []byte(madeUpValue+record.ID))
+		_, _ = fix.values.Put(
+			context.Background(),
+			keyOf(record),
+			item(record.Type, madeUpValue+record.ID),
+		)
 	}
 
 	return fix, values

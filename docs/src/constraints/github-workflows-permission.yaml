@@ -1,0 +1,16 @@
+---
+type: Constraint
+sources:
+  - resource: https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/choosing-permissions-for-a-github-app
+    title: Choosing permissions for a GitHub App
+x-afakt-id: 01mb28e18sf869yt9qa3rwg1zq
+x-afakt-constraint-status: draft
+x-afakt-constraint:
+  imposed-by: GitHub
+  fact: requires the Workflows permission for a GitHub App to edit files in `.github/workflows`
+x-afakt-consequence: A token for a push that changes a workflow file needs this permission as well as the one for the contents.
+x-afakt-platforms:
+  - macOS
+  - Linux
+  - Windows
+x-afakt-look-again: A change to the permissions of GitHub Apps

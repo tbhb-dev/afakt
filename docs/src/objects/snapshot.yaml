@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: Object
+title: Snapshot
+x-afakt-id: 01mb286zpbf488meakm4vvh4aa
+x-afakt-object-status: draft
+x-afakt-object:
+  defined-in:
+    - ../content/docs/knowledge/terms/workload-snapshot.md

@@ -20,7 +20,7 @@ x-afakt-verification:
   yes:
     method: test
     level: part
-    shows: The operator says yes, and the goal becomes `done`.
+    shows: The operator says yes, and the goal becomes `Done`.
   later-no:
     method: test
     level: part

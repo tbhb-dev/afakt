@@ -8,23 +8,23 @@ start: "" {
   width: 20
   height: 20
 }
-done: done {
+Done: Done {
   style.double-border: true
 }
 
-start -> checking: opens
-checking -> writing: changes requested
-writing -> checking: new version
-checking -> ready: approved
-ready -> planning: "nothing holds\nit back"
-planning -> checking-plan: "list of children"
-checking-plan -> planning: changes requested
-checking-plan -> splitting: approved
-splitting -> following: children written
-following -> verifying: "all children\nare over"
-verifying -> planning: "a criterion failed"
-verifying -> judging: "all criteria hold"
-judging -> planning: "no"
-judging -> writing: "no, the goal\nwas wrong"
-judging -> done: "yes"
-judging -> following: "something below\nchanged"
+start -> Checking: opens
+Checking -> Writing: ChangesRequested
+Writing -> Checking: new version
+Checking -> Ready: Approved
+Ready -> Planning: "nothing holds\nit back"
+Planning -> CheckingPlan: "list of children"
+CheckingPlan -> Planning: ChangesRequested
+CheckingPlan -> Splitting: Approved
+Splitting -> Following: children written
+Following -> Verifying: "all children\nare over"
+Verifying -> Planning: "a criterion failed"
+Verifying -> Judging: "all criteria hold"
+Judging -> Planning: "no"
+Judging -> Writing: "no, the goal\nwas wrong"
+Judging -> Done: "yes"
+Judging -> Following: "something below\nchanged"

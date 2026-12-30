@@ -102,7 +102,7 @@ Most defects only need a newer release. A withdrawal is for a version that does 
 1. **Withdraw it.** The release gets a reason, with a link to the record behind it, such as an incident or a work item. Where the destination allows that, its channels then offer the one before it.
 2. **Fix it with a higher version.** A package registry [never accepts](https://docs.npmjs.com/policies/unpublish/) a changed file for the same version. In an image registry, [tags can move](https://docs.docker.com/build/building/best-practices/#pin-base-image-versions), but afakt never moves the one of a version. If the fix takes long, the old code gets a new version.
 3. **Tell the users.** The notes of the bad release and of its replacement both say what's wrong and what to do.
-4. **Find who contains it.** Each product of the factory whose newest release contains the bad code gets a `defect`, which [a program writes](workflows/index.md#work-items-from-these-workflows). Other releases with it need a withdrawal too.
+4. **Find who contains it.** Each product of the factory whose newest release contains the bad code gets a `Defect`, which [a program writes](workflows/index.md#work-items-from-these-workflows). Other releases with it need a withdrawal too.
 
 **An agent may withdraw a release alone.** It only stops the spread. Somebody can undo it. Deleting a version can break the builds of others. That's [up to the operator](releases.md#who-decides), as is taking a whole app out of a store. Even a leaked password is no reason, since only a new password helps. A withdrawal doesn't need an incident either. A library runs in the programs of other people, and its defects often arrive as reports.
 
@@ -117,12 +117,12 @@ Most releases need only programs, which can also write the notes from the titles
 | Kind | Subject | Result |
 | --- | --- | --- |
 | `notes`, a new kind | An `open` release with a `semantic` version, or with news that users have to understand | Its notes |
-| `review` | A release, if a channel requires a verdict | A verdict on its version and its notes |
-| `verify` | A criterion about something that has to be out | A verification of the release |
+| `Review` | A release, if a channel requires a verdict | A verdict on its version and its notes |
+| `Verify` | A criterion about something that has to be out | A verification of the release |
 
 [A program writes the work item](workflows/index.md#work-items-from-these-workflows) after a second failed build, a refusal, or a withdrawal. Agents only start on it afterward.
 
-A `build` for an older line starts from the branch of that line, so a work item can have one for each line.
+A `Build` for an older line starts from the branch of that line, so a work item can have one for each line.
 
 ## Open questions
 

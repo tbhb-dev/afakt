@@ -826,10 +826,21 @@ func checkMissingLink(ctx context.Context, t *testing.T, address string, lines <
 	}
 }
 
+// noFolders belongs to a worker without workloads from the server.
+type noFolders struct{ workerreport.Folders }
+
+func (noFolders) Scan(context.Context) worker.Folders {
+	return worker.Folders{Starts: nil, Unread: nil}
+}
+
 // send stands in for what sends a report.
 type send func(context.Context, worker.Report) error
 
-func (s send) Report(ctx context.Context, report worker.Report) error { return s(ctx, report) }
+func (s send) Report(ctx context.Context, report worker.Report) (worker.Answer, error) {
+	var none worker.Answer
+
+	return none, s(ctx, report)
+}
 
 // Safety and liveness: a worker that starts without link.sock takes launches and
 // answers its health check, and its report arrives once a server opens the socket,
@@ -1086,6 +1097,7 @@ func TestServeFailure(t *testing.T) {
 			return &workerreport.Identity{ID: "held", Run: 1, Renew: nil, Close: release}, nil
 		}
 		reporter.Host = hostresources.Host{}
+		reporter.Folders = noFolders{Folders: nil}
 		reporter.Sender = send(func(ctx context.Context, _ worker.Report) error {
 			close(sending)
 			<-ctx.Done()

@@ -1,0 +1,19 @@
+---
+type: Requirement
+tags:
+  - work-management
+x-afakt-id: 01mb28bc4bewpb96p1zgwkeaqs
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: "a build tries again to push or to open its pull"
+  system: work service
+  shall: "go on with the pull that's already open for its source branch, and not open a second one"
+x-afakt-reason: "The forge's answer may never arrive, and a second pull for the same work would confuse everybody."
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/keeps-running.yaml"
+x-afakt-verification:
+  lost-answer:
+    method: test
+    level: part
+    shows: "A stand-in forge opens the pull and drops its answer. The build ends with that one pull."

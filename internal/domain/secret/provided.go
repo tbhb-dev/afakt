@@ -12,11 +12,11 @@ import (
 	"time"
 )
 
-// Result is a new value and what the provider knows about it.
+// Result is new data and what the provider knows about it.
 type Result struct {
-	Value   Bytes
+	Data    Data
 	Account Account
-	// Expires and AccessExpires are when the value and its access token end.
+	// Expires and AccessExpires are when the secret and its access token end.
 	// Zero means that the provider doesn't know a time.
 	Expires, AccessExpires time.Time
 }
@@ -28,7 +28,7 @@ type Account struct {
 	Expires time.Time
 }
 
-// Bytes holds the value of a secret. It formats, logs, and encodes as
+// Bytes holds bytes that are secret. It formats, logs, and encodes as
 // [secret]. Only Reveal returns the bytes.
 type Bytes struct {
 	// A function, because fmt prints what a pointer or a slice field holds.

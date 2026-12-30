@@ -59,31 +59,41 @@ func (f fakeFiles) Watch(service context.Context, _ time.Duration) {
 	close(f.watching)
 }
 
-// newAPI returns a server without services, on a free port and the socket. Its webhook
-// answers once held is closed, and sends to busy before that.
-func newAPI(host, socket string) (*httpapi.Server, chan struct{}, chan struct{}) {
-	api, busy, held := new(httpapi.Server), make(chan struct{}), make(chan struct{})
+// newAPI returns a server without services, on a free port and the socket.
+func newAPI(host, socket string) *httpapi.Server {
+	api := new(httpapi.Server)
 	api.Version, api.Host, api.Socket = apiVersion, host, socket
 	api.Requests, api.Checks = new(httpapi.Requests), health.Checks{}
 	api.Files = fakeFiles{nil, make(chan context.Context, 1), make(chan struct{})}
-	api.Webhook = http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+
+	return api
+}
+
+// holdPulls makes api's download of an image send to the first channel, and answer once
+// the second one is closed.
+func holdPulls(api *httpapi.Server) (chan struct{}, chan struct{}) {
+	busy, held := make(chan struct{}), make(chan struct{})
+	api.Pull = func(context.Context, string) (string, error) {
 		busy <- struct{}{}
 
 		<-held
-	})
 
-	return api, busy, held
+		return "", nil
+	}
+
+	return busy, held
 }
 
-// listening sends the address of each new listener.
+// listening sends the address of each new listener that logs message.
 type listening struct {
 	slog.Handler
 
 	addresses chan string
+	message   string
 }
 
 func (l listening) Handle(ctx context.Context, record slog.Record) error {
-	if record.Message == "listening" {
+	if record.Message == l.message {
 		record.Attrs(func(attr slog.Attr) bool {
 			l.addresses <- attr.Value.String()
 
@@ -102,7 +112,7 @@ func run(
 	t.Helper()
 
 	addresses, ended := make(chan string, 2), make(chan struct{})
-	log := slog.New(listening{slog.NewTextHandler(logs, nil), addresses})
+	log := slog.New(listening{slog.NewTextHandler(logs, nil), addresses, "listening"})
 	ctx, cancel := context.WithCancel(context.WithoutCancel(t.Context()))
 
 	var err error
@@ -160,7 +170,7 @@ func TestServeWeb(t *testing.T) {
 	address := free.Addr().String()
 	requireOK(t, free.Close())
 
-	api, _, _ := newAPI("127.0.0.1", "")
+	api := newAPI("127.0.0.1", "")
 	api.Web, api.WebAddresses = http.NotFoundHandler(), []string{address}
 	_, stop, _ := run(t, api, new(strings.Builder))
 
@@ -170,7 +180,7 @@ func TestServeWeb(t *testing.T) {
 
 	stop()
 
-	api, _, _ = newAPI("127.0.0.1", "")
+	api = newAPI("127.0.0.1", "")
 	// The second one finds the port in use.
 	api.Web, api.WebAddresses = http.NotFoundHandler(), []string{address, address}
 
@@ -242,7 +252,7 @@ func TestServe(t *testing.T) {
 	t.Run("both", func(t *testing.T) {
 		t.Parallel()
 
-		api, _, _ := newAPI("127.0.0.1", socket)
+		api := newAPI("127.0.0.1", socket)
 		tcp, stop, _ := run(t, api, new(strings.Builder))
 
 		for network, address := range map[string]string{tcpNetwork: tcp, unixNetwork: socket} {
@@ -274,7 +284,7 @@ func TestServe(t *testing.T) {
 
 		requireOK(t, free.Close())
 
-		api, _, _ := newAPI("::1", "")
+		api := newAPI("::1", "")
 		tcp, _, _ := run(t, api, new(strings.Builder))
 
 		status, body := ask(t, tcpNetwork, tcp, "GET /healthz")
@@ -291,10 +301,10 @@ func TestRoutes(t *testing.T) {
 
 	const pulls = "POST /api/v1/image-pulls"
 
-	api, _, _ := newAPI("127.0.0.1", "")
+	api := newAPI("127.0.0.1", "")
 	without, _, _ := run(t, api, new(strings.Builder))
 
-	api, _, _ = newAPI("127.0.0.1", "")
+	api = newAPI("127.0.0.1", "")
 	api.Pull = func(context.Context, string) (string, error) { return "", nil }
 	tcp, _, _ := run(t, api, new(strings.Builder))
 
@@ -336,7 +346,7 @@ func TestSocketFolder(t *testing.T) {
 	left.SetUnlinkOnClose(false)
 	requireOK(t, left.Close())
 
-	api, _, _ := newAPI("127.0.0.1", path)
+	api := newAPI("127.0.0.1", path)
 	api.Runtime = runtime
 
 	_, stop, _ := run(t, api, &logs)
@@ -393,10 +403,10 @@ func TestServeRefuses(t *testing.T) {
 
 	t.Cleanup(func() { _ = taken.Close() })
 
-	linked, _, _ := newAPI("127.0.0.1", filepath.Join(link, "server.sock"))
+	linked := newAPI("127.0.0.1", filepath.Join(link, "server.sock"))
 	linked.Runtime = link
 
-	busy, _, _ := newAPI("127.0.0.1", socket)
+	busy := newAPI("127.0.0.1", socket)
 	busy.Port = netip.MustParseAddrPort(taken.Addr().String()).Port()
 
 	// A server that starts by mistake ends without an error.
@@ -425,7 +435,7 @@ func TestServeRefuses(t *testing.T) {
 func TestServerStatus(t *testing.T) {
 	// The test starts itself again as the server.
 	if socket := os.Getenv(statusSocket); socket != "" {
-		api, _, _ := newAPI("127.0.0.1", socket)
+		api := newAPI("127.0.0.1", socket)
 		requireOK(t, api.Serve(t.Context(), slog.New(slog.NewTextHandler(os.Stdout, nil))))
 
 		return
@@ -463,12 +473,13 @@ func TestStatusCount(t *testing.T) {
 	t.Parallel()
 
 	socket := filepath.Join(socketFolder(t), "server.sock")
-	api, busy, held := newAPI("127.0.0.1", socket)
-	tcp, _, _ := run(t, api, new(strings.Builder))
+	api := newAPI("127.0.0.1", socket)
+	busy, held := holdPulls(api)
+	run(t, api, new(strings.Builder))
 
 	wantStatus(t, socket, os.Getpid(), 0)
 
-	answered := webhook(t, tcp)
+	answered := pull(t, socket)
 
 	<-busy
 	wantStatus(t, socket, os.Getpid(), 1)
@@ -477,8 +488,8 @@ func TestStatusCount(t *testing.T) {
 	wantStatus(t, socket, os.Getpid(), 0)
 }
 
-// webhook sends a webhook, and returns what gets closed after its answer.
-func webhook(t *testing.T, tcp string) <-chan struct{} {
+// pull asks for an image, and returns what gets closed after the answer.
+func pull(t *testing.T, socket string) <-chan struct{} {
 	t.Helper()
 
 	answered := make(chan struct{})
@@ -486,9 +497,20 @@ func webhook(t *testing.T, tcp string) <-chan struct{} {
 	go func() {
 		defer close(answered)
 
-		status, body := ask(t, tcpNetwork, tcp, "POST /webhooks/github")
+		const body = `{"reference":"latest"}`
+
+		var dialer net.Dialer
+
+		conn, err := dialer.DialContext(t.Context(), unixNetwork, socket)
+		if err != nil {
+			t.Error(err)
+
+			return
+		}
+
+		status, _, answer := send(conn, "POST /api/v1/image-pulls", len(body), body)
 		if status != http.StatusOK {
-			t.Errorf("webhook: %d %s", status, body)
+			t.Errorf("image pull: %d %s", status, answer)
 		}
 	}()
 
@@ -503,9 +525,10 @@ func TestSIGHUPWaitsForRequest(t *testing.T) {
 	t.Cleanup(func() { signal.Stop(hangups) })
 
 	socket := filepath.Join(socketFolder(t), "server.sock")
-	api, busy, held := newAPI("127.0.0.1", socket)
+	api := newAPI("127.0.0.1", socket)
+	busy, held := holdPulls(api)
 	tcp, _, ended := run(t, api, new(strings.Builder))
-	answered := webhook(t, tcp)
+	answered := pull(t, socket)
 
 	<-busy
 

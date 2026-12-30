@@ -82,6 +82,8 @@ func (d delivery) check(t *testing.T, status, calls int, said string) {
 		t.Errorf("status %d and %d calls, want %d and %d", status, calls, d.status, want)
 	}
 
+	_, said, _ = strings.Cut(said, " ") // A line's time can contain a forbidden text.
+
 	if (d.logged == "") != (said == "") || !strings.Contains(said, d.logged) ||
 		d.hidden != "" && strings.Contains(said, d.hidden) {
 		t.Errorf("log %q, want %q without %q", said, d.logged, d.hidden)
@@ -115,7 +117,15 @@ func deliveries() []delivery {
 		{"published", payload, http.StatusAccepted, "", "", nil},
 		{"at the limit", full, http.StatusAccepted, "", "", nil},
 		{
-			"no app or time", `{"number":1,"repository":{"id":2},"installation":null,` +
+			"installation unread",
+			with(`{"id":12345678}`, `"sneaky"`),
+			http.StatusAccepted,
+			"",
+			"",
+			nil,
+		},
+		{
+			"no time", `{"number":1,"repository":{"id":2},` +
 				`"pull_request":{"head":{"sha":"` + commit + commit[:24] + `"}}}`,
 			http.StatusAccepted, "", "", nil,
 		},
@@ -143,7 +153,6 @@ func deliveries() []delivery {
 		wrong("21 digits", with(`:42`, `:`+strings.Repeat("7", 21)), "number", "7777"),
 		wrong("repository", with(`{"id":1296269}`, `"sneaky"`), "repository", "sneaky"),
 		wrong("repository ID", with(`1296269`, `1.5`), "repository.id", "1.5"),
-		wrong("installation", with(`"id":12345678`, ``), "installation.id", "sneaky"),
 		wrong("commit", with(commit, "SNEAKY"), "pull_request.head.sha", "SNEAKY"),
 		wrong("time", with("2026-01-15T09:30:00Z", "sneaky"), "pull_request.updated_at", "sneaky"),
 	}

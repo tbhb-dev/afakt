@@ -29,11 +29,11 @@ x-afakt-verification:
   defect-done:
     method: test
     level: part
-    shows: After its merge, a pull gets the verdict `changes-requested`. The release with the pull and its fix waits until the defect from that review, which has no criterion about a release or an environment, is `done`. Then it goes out, although nobody has approved that pull.
+    shows: After its merge, a pull gets the verdict `ChangesRequested`. The release with the pull and its fix waits until the defect from that review, which has no criterion about a release or an environment, is `Done`. Then it goes out, although nobody has approved that pull.
   waits-for-environment:
     method: test
     level: part
-    shows: A pull of a hosted service gets `changes-requested` after its merge, and the defect from that review has a criterion about an environment. The repair is ready to release once it has merged and each other criterion holds. Until then, the release with the pull and the repair waits. Then it goes out, a program deploys it, and the defect is `done` once the check in the environment has passed.
+    shows: A pull of a hosted service gets `ChangesRequested` after its merge, and the defect from that review has a criterion about an environment. The repair is ready to release once it has merged and each other criterion holds. Until then, the release with the pull and the repair waits. Then it goes out, a program deploys it, and the defect is `Done` once the check in the environment has passed.
   approval-gone:
     method: test
     level: part

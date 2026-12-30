@@ -18,8 +18,8 @@ x-afakt-verification:
   changes-requested:
     method: test
     level: part
-    shows: Somebody merges a pull on the forge, although a review has the verdict `changes-requested`. The merge in afakt names that verdict, and the operator gets a message about it.
+    shows: Somebody merges a pull on the forge, although a review has the verdict `ChangesRequested`. The merge in afakt names that verdict, and the operator gets a message about it.
   without-a-verdict:
     method: test
     level: part
-    shows: Somebody merges a pull on the forge before anybody has judged it. A review of the merged head starts, and its finding that blocks becomes a `defect`.
+    shows: Somebody merges a pull on the forge before anybody has judged it. A review of the merged head starts, and its finding that blocks becomes a `Defect`.

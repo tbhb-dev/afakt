@@ -33,8 +33,8 @@ This page says what an agent or the operator can do in the [incident workflow](i
 - **The operator's steps take the same way.** Picking a step isn't the yes to a reserved change. That needs an answer to the question about the change.
 - **After a step without an effect, the responder has to undo it, or say why it stays.** That [departs from the response page](index.md#departures-from-the-response-page). `StoreResponse` refuses a result with neither. The undoing is a step too, but doesn't count as a try. Whatever stays is temporary until a change or a work item ends it.
 - **Containment doesn't count as a try either.** It stops damage, and doesn't bring the product back.
-- **Each containment gets a review afterward,** while the other steps go on. The reviewer asks whether the damage called for it, and who undoes it. After `changes-requested`, the findings go to the responder, who writes an answer to them or picks the undoing as the next step.
-- **A repair takes the usual way.** Its work item needs an approval, and the build its reviews. With a `high` risk, it also [needs the operator's yes](../../../work-management/origins.md#rights-of-each-origin). The release with it has to get through the incident's own hold. For that, its change counts as one [for this incident](../gaps.md#gaps-in-other-areas).
+- **Each containment gets a review afterward,** while the other steps go on. The reviewer asks whether the damage called for it, and who undoes it. After `ChangesRequested`, the findings go to the responder, who writes an answer to them or picks the undoing as the next step.
+- **A repair takes the usual way.** Its work item needs an approval, and the build its reviews. With a `High` risk, it also [needs the operator's yes](../../../work-management/origins.md#rights-of-each-origin). The release with it has to get through the incident's own hold. For that, its change counts as one [for this incident](../gaps.md#gaps-in-other-areas).
 
 ### Evidence before a step
 
@@ -46,8 +46,8 @@ A restart can delete logs. **Before every step that would destroy logs, `SaveEvi
 
 ### One work item for the repair
 
-**One failure has one work item for its repair.** It can be there before the incident, for example as an open fix of the problem with the same key. The incident then links to it, and `StoreResponse` writes a `defect` only if there's no such item.
+**One failure has one work item for its repair.** It can be there before the incident, for example as an open fix of the problem with the same key. The incident then links to it, and `StoreResponse` writes a `Defect` only if there's no such item.
 
-**An item doesn't show that somebody knows the cause.** Once the responder does, `StoreResponse` adds the cause to the item as a new version, which needs an approval by somebody other than the responder. The item then counts as the `defect` for the cause.
+**An item doesn't show that somebody knows the cause.** Once the responder does, `StoreResponse` adds the cause to the item as a new version, which needs an approval by somebody other than the responder. The item then counts as the `Defect` for the cause.
 
 After a merge of two incidents that both have an item, the earlier incident's item becomes the [blocker](../../../work-management/work-items.md#blockers) of the other one. No workflow drops an item.

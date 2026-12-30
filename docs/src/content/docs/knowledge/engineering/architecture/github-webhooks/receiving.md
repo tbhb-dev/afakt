@@ -26,7 +26,7 @@ x-afakt-relations:
 
 # Receiving webhooks
 
-This page is for people and agents who build or operate the receiver. Much of it's a proposal. Today the receiver has the signature check, the size limit, and the event for a pull request. The [overview](index.md#today) says what else is missing.
+This page is for people and agents who build or operate the receiver. Much of it's a proposal. Today the receiver has a port of its own, the signature check, the size limit, and the event for a pull request. The [overview](index.md#today) says what else is missing.
 
 ## Order of the checks
 
@@ -75,10 +75,10 @@ afakt reads a record at GitHub after a webhook, and GitHub [limits the calls](..
 
 For that reason, the integration service has rules for its reads (proposed):
 
-- **It first drops events from repositories and installations that the operator hasn't added.** That doesn't take a call.
+- **It first drops events from repositories that no integration has.** That doesn't take a call. The repository alone decides, because an event from an organization's webhook doesn't include an installation.
 - **It reads a record once** for all events about it that are waiting. If another one arrives during the read, it reads the record again afterward, so that it doesn't miss the last change.
-- **Reads because of webhooks get a share of the calls,** such as half of them. The service spreads them over the hour, with at most 300 a minute, because GitHub has a limit for each minute too. After that, the next comparison finds the changes.
-- **Writes to GitHub, and the reads before a merge, go ahead** without waiting for that share. If GitHub still refuses a call, the reads for webhooks stop first, for as long as GitHub's answer says. A stranger's comments then can't hold up a merge.
+- **Reads because of webhooks get a share of the calls,** such as half of them. The service spreads them over the hour, with at most 300 a minute, because GitHub has a limit for each minute too. After that, the next comparison finds the changes. These reads also stop when less than a quarter of the hour's calls remains. The [limiter](../project-management/integration-service/calls.md#the-limiter) keeps both.
+- **Writes to GitHub, and the reads before a merge, go ahead** without waiting for that share. A stranger's comments then can't hold up a merge. If GitHub still refuses a call, the port doesn't call again before the time in GitHub's answer.
 
 ## Repeats and order
 
@@ -102,7 +102,7 @@ The proposal is to do only the first.
 | --- | --- |
 | Somebody sends a false webhook | The signature. Even with a stolen secret, afakt only reads a record at GitHub and finds nothing new |
 | Somebody sends a real webhook again and again | The signature covers only the body, and not the event's name and the delivery ID in the header. With new IDs, NATS doesn't recognize a repeat. afakt then reads the record again, within the [share for webhooks](#calls-to-github) |
-| A stranger installs the App | It's private. Events from repositories that the operator hasn't added also don't lead to a call |
+| A stranger installs the App | It's private, and its webhook is off. Events from repositories that no integration has also don't lead to a call |
 | Somebody sends large or slow requests, or thousands of them | The limits protect the rest of the server, but not the receiver itself: four slow requests every second are enough to occupy all ten places. The proxy keeps such requests out, because it lets in only [GitHub's addresses](https://docs.github.com/en/webhooks/using-webhooks/best-practices-for-using-webhooks). Without that, the comparison still finds the changes |
 | A stranger writes instructions for an agent into a comment | The event doesn't have the text. The integration service decides later who may give agents work |
 | Strangers write thousands of comments in a public repository | The [share for webhooks](#calls-to-github), the limit, and the separate stream. Reviews and merges go on |
@@ -118,7 +118,7 @@ The proposal is to do only the first.
 | The secret is wrong or missing on one side | The receiver refuses every webhook | A row of refused signatures, and the alarm below | The operator sets the secret again |
 | The public address doesn't work | Webhooks stop, and afakt itself doesn't see an error | The alarm below | The operator repairs the address |
 | GitHub changes its format | Some webhooks get an error | More answers with 422 | Change the translation |
-| The App sends a form, not JSON | Every webhook that afakt uses gets an error | Answers with 422 | The operator sets the media type to JSON |
+| The webhook sends a form, not JSON | Every webhook that afakt uses gets an error | Answers with 422 | The operator sets the media type to JSON |
 | A body is too large, or doesn't arrive in full | afakt doesn't get that webhook | Answers with 413 or 401 in GitHub's list of deliveries | The comparison finds the change |
 
 **In [safe mode](../fdir/responses.md), the receiver goes on.** afakt's records are then up to date, but no work starts because of a webhook.

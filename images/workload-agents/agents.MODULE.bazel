@@ -100,3 +100,22 @@ http_archive(
     sha256 = "b5879cc14029d1841f5ef1123052fb4ab1ac0feb720ed1a7e4fd034553963e63",
     url = "https://github.com/jdx/mise/releases/download/v2026.12.18/mise-v2026.12.18-linux-arm64.tar.gz",
 )
+
+# Ubuntu 26.04's library for GCC's atomic functions. Node's official program,
+# which mise installs, doesn't start without it. Launchpad keeps every version.
+[
+    http_archive(
+        name = "libatomic1_" + arch,
+        build_file_content = """exports_files(["data.tar.zst"])""",
+        sha256 = sha256,
+        type = "deb",
+        urls = [
+            "https://%s/pool/main/g/gcc-16/libatomic1_16-20260322-1ubuntu1.1_%s.deb" % (mirror, cpu),
+            "https://launchpad.net/ubuntu/+archive/primary/+files/libatomic1_16-20260322-1ubuntu1.1_%s.deb" % cpu,
+        ],
+    )
+    for arch, cpu, mirror, sha256 in [
+        ("amd64", "amd64", "archive.ubuntu.com/ubuntu", "1d9603234c6caf7ecb6b14f2bff93b608620065b8cf5560f42bd8401b651e81b"),
+        ("arm64_v8", "arm64", "ports.ubuntu.com/ubuntu-ports", "b1fd6dbc45a328e5254f337993c1a8cf2f7ae82807e29bd735fccb8820f903dc"),
+    ]
+]

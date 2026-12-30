@@ -22,6 +22,8 @@ A project can have any number of integrations. Its code can be in two forges whi
 
 The model allows that, and afakt starts with GitHub alone. Except for these points, this page is a proposal.
 
+In the server, the [integration service](integration-service/index.md) does this work. Pages below it cover intake, the calls to a forge, and the order of work.
+
 ## Parts of an integration
 
 | Part | Meaning | Number |
@@ -37,8 +39,8 @@ One GitHub App can cover the repositories of all projects, so it isn't part of a
 
 | Record | Parts |
 | --- | --- |
-| Forge connection | The forge's kind and address, the App's ID and key, and the [webhook secret](../github-webhooks/index.md#app-and-secret). The connection refers to a secret of the type [`github-app`](../../../rfcs/0009-credential-brokering/rules.md#secret-types), which has the ID and the key. That way, afakt stores each only once |
-| Installation | Its connection, its ID on the forge, the account that it's for, and its budget of calls, because GitHub [counts them for each installation](../../../../../../constraints/github-call-limit.yaml) |
+| Forge connection | The forge's kind and address, and the names of two secrets. The first has the type [`github-app`](../../../rfcs/0009-credential-brokering/rules.md#secret-types), which holds the App's ID and key. The second is the [webhook secret](../github-webhooks/index.md#app-and-secret). That way, afakt stores each only once. It also has the mark of a [refused key](integration-service/calls.md#errors) |
+| Installation | Its connection, its ID on the forge, the account that it's for, and its limits for calls, because GitHub [counts them for each installation](../../../../../../constraints/github-call-limit.yaml). It also has the mark of a [refusal](integration-service/calls.md#errors) |
 
 afakt starts with one connection. The integration refers to one installation, so a project with repositories in two accounts has two integrations.
 
@@ -58,7 +60,7 @@ For each kind of record, the integration says which way it goes and which side h
 
 **For each record, one side has the last word,** for all the parts that sync. If two sides shared a record, each decision would need an answer from both. Some parts exist only in afakt, such as the launch behind a head, or the verdicts that allowed a merge. Those don't sync.
 
-**For work items and questions, that's always afakt.** A tracker doesn't know the criteria or the verifications, so it can't say that something is `done`.
+**For work items and questions, that's always afakt.** A tracker doesn't know the criteria or the verifications, so it can't say that something is `Done`.
 
 ## External records
 
@@ -89,7 +91,7 @@ afakt recognizes its own changes when they come back as events, and doesn't send
 
 The [workflows](workflows/index.md) of this area do these steps, and say who starts what.
 
-An event goes to the project whose integration has it in its scope. On a forge, that's a repository, and in an issue tracker, it can be a team. If no scope covers the event, the integration service only counts it.
+An event goes to the project whose integration has it in its scope. On a forge, that's a repository, and in an issue tracker, it can be a team. If no scope covers the event, the integration service only counts it. [Intake](integration-service/intake.md) says how an event from a forge becomes an entry on the list to read.
 
 ## Edits from outside
 
@@ -97,9 +99,9 @@ An event goes to the project whose integration has it in its scope. On a forge, 
 
 **Merges are different.** The forge has the last word, so afakt [records them](../work-management/pulls.md#merges).
 
-**Closing an issue is a request too.** The work item becomes `done` only if it meets [the conditions](../work-management/work-items.md#conditions-for-done), and otherwise the issue opens again, with a comment that says what's missing. When somebody closes it as not planned, afakt drops the item with that reason, unless it still has an open child, pull, or change. In that case, the issue opens again too.
+**Closing an issue is a request too.** The work item becomes `Done` only if it meets [the conditions](../work-management/work-items.md#conditions-for-done), and otherwise the issue opens again, with a comment that says what's missing. When somebody closes it as not planned, afakt drops the item with that reason, unless it still has an open child, pull, or change. In that case, the issue opens again too.
 
-**People without access can still report something.** In a public repository, anybody can open an issue. It becomes an open work item, and its text becomes the description. The [intent](../work-management/work-items.md#intent) is still missing, because a stranger can't start any work. Somebody with access accepts the item by writing one, or by adopting the text. Agents don't get the text before that, because it could try to give them orders. Comments, reviews, and pulls by strangers wait in the same way. Once somebody has accepted the issue, afakt reverts a stranger's changes to it like any other edit without permission.
+**People without access can still report something.** In a public repository, anybody can open an issue. A stranger's arrives as a request, and becomes a work item only once somebody with access accepts it. Its text then becomes the description. The [intent](../work-management/work-items.md#intent) is still missing, because a stranger can't start any work. Whoever accepts it writes one, or adopts the text. Agents don't get the text before that, because it could try to give them orders. Comments, reviews, and pulls by strangers wait in the same way. Once somebody has accepted the issue, afakt reverts a stranger's changes to it like any other edit without permission.
 
 ## Outages
 

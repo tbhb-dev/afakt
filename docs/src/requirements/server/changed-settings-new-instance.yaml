@@ -1,0 +1,24 @@
+---
+type: Requirement
+tags:
+  - agents
+x-afakt-id: 01mb24ppxwe5m8eanjw7xtwkw8
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: a later launch needs another user, security level, or LLM profile than the running instance has
+  system: server
+  shall: start the launch in a new instance of the same workload
+x-afakt-reason: A program that already runs must not gain another account or more rights, and the work needs its files.
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/archived/0008-workload-objects/index.md"
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  other-user:
+    method: test
+    level: whole
+    shows: A conversation's instance runs as the run user. A message with a request for root starts in a new instance with the same files.
+  other-profile:
+    method: test
+    level: part
+    shows: A launch that needs another security level or LLM profile gets a new instance too.
