@@ -35,9 +35,7 @@ var (
 		"users outside its owner and group can read or write it: run chmod o-rw on it",
 	)
 	errNotBase64 = errors.New("it isn't base64: make a key with openssl rand -base64 32")
-	errKeyLength = errors.New(
-		"the key doesn't have 32 bytes: make one with openssl rand -base64 32",
-	)
+	errKeyLength = errors.New("it doesn't have 32 bytes: make a key with openssl rand -base64 32")
 )
 
 // Key encrypts and opens the values of a store.
