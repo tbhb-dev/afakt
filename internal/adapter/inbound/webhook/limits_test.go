@@ -233,20 +233,33 @@ type refusalCase struct {
 }
 
 // check refuses the request a thousand times within a minute, and once more after one.
+// Ten requests at a time arrive together, so each has a place.
 func (c refusalCase) check(t *testing.T) {
 	t.Helper()
 
-	var logs bytes.Buffer
+	var (
+		logs    bytes.Buffer
+		waiting sync.WaitGroup
+	)
 
 	handler := webhook.GitHub(slog.New(slog.NewTextHandler(&logs, nil)), keyOf(key), nil)
 	refuse := func(times int) []string {
-		for range times {
-			if got := serve(handler, c.build(t, c.body)).Code; got != c.status {
-				t.Fatal("status", got)
-			}
+		for sent := range times {
+			req := c.build(t, c.body)
 
-			time.Sleep(10 * time.Millisecond) // Within the rate of signed webhooks.
+			waiting.Go(func() {
+				if got := serve(handler, req).Code; got != c.status {
+					t.Error("status", got)
+				}
+			})
+
+			if sent%10 == 9 {
+				waiting.Wait()
+				time.Sleep(100 * time.Millisecond) // Within the rate of signed webhooks.
+			}
 		}
+
+		waiting.Wait()
 
 		return lines(&logs)
 	}
@@ -281,34 +294,6 @@ func TestRefusalsShareALine(t *testing.T) {
 			synctest.Test(t, test.check)
 		})
 	}
-}
-
-// Refusals at the same time are each counted once.
-func TestRefusalsAtTheSameTime(t *testing.T) {
-	t.Parallel()
-	synctest.Test(t, func(t *testing.T) {
-		var (
-			logs    bytes.Buffer
-			waiting sync.WaitGroup
-		)
-
-		handler := webhook.GitHub(slog.New(slog.NewTextHandler(&logs, nil)), keyOf(""), nil)
-
-		for range 100 {
-			req := request(t, payload)
-
-			waiting.Go(func() { serve(handler, req) })
-		}
-
-		waiting.Wait()
-		time.Sleep(time.Minute)
-		serve(handler, request(t, payload))
-
-		want := []string{refusedLine(1, 0, 0, 0, ""), refusedLine(100, 0, 0, 0, "")}
-		if got := lines(&logs); fmt.Sprint(got) != fmt.Sprint(want) {
-			t.Error("log", got)
-		}
-	})
 }
 
 // Every sequence of six refusals and pauses of 30 seconds logs what a simple count says:
