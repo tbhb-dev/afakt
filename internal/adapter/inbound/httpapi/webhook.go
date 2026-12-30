@@ -34,16 +34,11 @@ func serveWebhooks(
 	mux := http.NewServeMux()
 	mux.Handle("POST /webhooks/github", handler)
 
-	srv := &http.Server{ //nolint:exhaustruct_v5 // Use net/http defaults for optional hooks.
-		Handler:           limitBodyTime(mux),
-		ReadHeaderTimeout: webhookHeaderTime,
-		ReadTimeout:       health.Timeout,
-		WriteTimeout:      health.Timeout,
-		IdleTimeout:       health.Timeout,
-		MaxHeaderBytes:    webhookHeader,
-		// Otherwise net/http answers OPTIONS * with 200 itself.
-		DisableGeneralOptionsHandler: true,
-	}
+	srv := new(http.Server) // Not health.Server, which has the limits of the other listeners.
+	srv.Handler, srv.MaxHeaderBytes = limitBodyTime(mux), webhookHeader
+	srv.ReadHeaderTimeout, srv.ReadTimeout = webhookHeaderTime, health.Timeout
+	srv.WriteTimeout, srv.IdleTimeout = health.Timeout, health.Timeout
+	srv.DisableGeneralOptionsHandler = true // Otherwise net/http answers OPTIONS * with 200.
 
 	return health.Run(ctx, log, netutil.LimitListener(listener, webhookConnections), srv,
 		"listening for webhooks")

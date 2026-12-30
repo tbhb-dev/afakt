@@ -11,10 +11,12 @@ import (
 	"encoding/hex"
 	"encoding/json/v2"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -85,7 +87,12 @@ func (l webhookLog) Handle(ctx context.Context, record slog.Record) error {
 		})
 	}
 
-	return l.Handler.Handle(ctx, record) //nolint:wrapcheck // The handler's own error.
+	err := l.Handler.Handle(ctx, record)
+	if err != nil {
+		return fmt.Errorf("log: %w", err)
+	}
+
+	return nil
 }
 
 func (l webhookLog) WithAttrs(attrs []slog.Attr) slog.Handler {
@@ -412,16 +419,9 @@ func TestNoWebhookAddress(t *testing.T) {
 
 	defer func() { _ = taken.Close() }()
 
-	address, ok := taken.Addr().(*net.TCPAddr)
-	if !ok {
-		t.Fatal("no port")
-
-		return
-	}
-
 	cfg := listenerConfig(localIP, "")
 	cfg.Folders.Store = stateFolder(t)
-	cfg.Server.WebhookPort = uint16(address.Port) // #nosec G115 -- A TCP port fits.
+	cfg.Server.WebhookPort = netip.MustParseAddrPort(taken.Addr().String()).Port()
 
 	var logs bytes.Buffer
 
@@ -605,7 +605,7 @@ func sendAndWait(conn net.Conn, request string, sent chan<- struct{}) {
 // Liveness: after SIGHUP, the server ends although requests without a valid signature keep
 // arriving at the webhook's address, some of them slow.
 //
-//nolint:paralleltest // The signal reaches the server of each test in this process.
+//nolint:paralleltest // SIGHUP would drain the servers of the other tests, too.
 func TestSIGHUPDuringWebhookFlood(t *testing.T) {
 	// This also keeps a signal after the server's end from ending the test.
 	hangups := make(chan os.Signal, 1)
