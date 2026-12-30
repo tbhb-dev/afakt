@@ -1,0 +1,56 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package vmprovider
+
+import (
+	"context"
+	"io"
+	"net"
+	"net/netip"
+	"time"
+
+	"go.tbhb.dev/afakt/internal/guestclient"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/control"
+)
+
+// Model is how a workload's guest gets to its model. The boot record has it, so
+// it has no secret.
+type Model struct {
+	Profile string // The LLM profile, as PROVIDER:NAME.
+	Socket  string // The server's link.sock.
+	Log     string // The file for the guest's connections. A deletion keeps it.
+}
+
+// Session is a started workload, as the supervisor sees it.
+type Session interface {
+	control.Backend
+	Ended() <-chan struct{}
+	Err() error
+	Save(ctx context.Context) error
+	Watch(ctx context.Context, every time.Duration, log io.Writer)
+	MainOutputDone() <-chan struct{}
+	Close()
+}
+
+// Boot is what a supervisor hands to [Supervise] once the machine has booted.
+type Boot struct {
+	ID           string
+	Claim        workloads.Claim
+	Receipt      workloads.Receipt
+	ServerSocket string
+	Guest        net.Listener
+	Identity     guestclient.Identity
+	Create       guestclient.ContainerCreate
+	AllowPrivate []netip.AddrPort
+	Model        *Model
+	SignedIn     func()
+	OnAttach     func() bool
+	Created      func() error
+	Ran          func()
+	Exited       func(code int)
+}
+
+// Supervise starts the workload of a booted machine.
+type Supervise func(ctx context.Context, boot Boot) (Session, error)

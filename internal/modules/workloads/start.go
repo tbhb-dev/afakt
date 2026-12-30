@@ -21,7 +21,7 @@ const (
 // StartReport is one start in a worker's report.
 type StartReport struct {
 	ID          string
-	Reservation uint64
+	Reservation int64
 	Phase       Phase
 	// StartedAt is when the main process started. It's zero until that's known.
 	StartedAt time.Time
@@ -33,12 +33,39 @@ type StartReport struct {
 // the point where a command may run.
 const NotStartedReason = "not-started"
 
+// The reasons of a boot that failed before a command could run.
+const (
+	BootFailedReason = "boot-failed"
+	ImageReason      = "image-not-ready"
+	// InputReason is that of a start whose input the server no longer has.
+	InputReason = "input-unavailable"
+)
+
+// ExpiredReason is the reason of an end at the workload's time to live.
+const ExpiredReason = "ttl-expired"
+
+// Expired says which limit of a start is over at now: its deadline, or its
+// workload's time to live. A zero time is no limit, and the earlier one counts.
+// It returns "" while neither is over.
+func Expired(now, deadline, expires time.Time) string {
+	over := func(limit time.Time) bool { return !limit.IsZero() && !now.Before(limit) }
+
+	switch {
+	case over(deadline) && (!over(expires) || !expires.Before(deadline)):
+		return DeadlineReason
+	case over(expires):
+		return ExpiredReason
+	default:
+		return ""
+	}
+}
+
 // Folder is what a worker's records say about one start of a workload from the
 // server.
 type Folder struct {
 	// Dir has the records.
 	Dir, WorkloadID, StartID string
-	Reservation              uint64
+	Reservation              int64
 	// Held says that a supervisor, or a launch, holds the folder's lock.
 	Held bool
 	// Gone says that the virtual machine is proven gone. It's never true while
@@ -52,6 +79,29 @@ type Folder struct {
 	ExitCode *int
 	// Answer is the server's last word about the start. It's empty until then.
 	Answer string
+	// Cause is the host's reason to end the start. It's nil without one.
+	Cause *Cause
+	// Unclaimed says that the intent to claim is stored, and no answer to the
+	// claim is. Only the same claim again says what stands.
+	Unclaimed bool
+	// Claimed says that a receipt is stored, which alone allows a boot.
+	Claimed bool
+	// Unbooted says that the start is claimed and no boot of it has begun.
+	Unbooted bool
+	// Deadline is when the command has to end, and ExpiresAt when the workload's
+	// time to live ends. Both are of the stored receipt, and zero without a limit.
+	Deadline, ExpiresAt time.Time
+	// HasInput says that the folder has the whole input of the start.
+	HasInput bool
+}
+
+// Cause is why the host ends a start, such as a stop. The first one that the
+// host has stored stays.
+type Cause struct {
+	Reason string
+	At     time.Time
+	// Grace is the time between TERM and KILL of the main process.
+	Grace time.Duration
 }
 
 // Folders is one look at the folders of the workloads from the server.
@@ -113,12 +163,17 @@ func (f Folder) Result() (Result, bool) {
 // Preparation is what a worker needs to prepare a start before it claims it. It
 // has no command, environment, input, folder or credential.
 type Preparation struct {
+	// WorkloadID is the workload that owns the start.
+	WorkloadID string
 	// Image is the reference as the workload's caller wrote it, and ImageDigest
 	// what it has to resolve to.
 	Image, ImageDigest string
 	VCPUs              int
 	// Memory is the size of the guest with its unit, as in 8GiB.
 	Memory string
+	// WorkspaceBytes and ScratchBytes are the sizes of the writable disks. The
+	// server's store leaves them zero, and its answer has the sizes of every job.
+	WorkspaceBytes, ScratchBytes int64
 }
 
 // Refusal is a worker's word that it doesn't take a reserved start.
@@ -136,12 +191,22 @@ type Answer struct {
 	// Control is the newest control number of the worker.
 	Control int64
 	Stops   []Stop
+	// Reserved stays in each answer until the starts are claimed or withdrawn.
+	Reserved []Offer
+}
+
+// Offer is a start that the worker must prepare and claim.
+type Offer struct {
+	StartID     string
+	Reservation int64
+	// Number is the reservation's place in the worker's control sequence.
+	Number int64
 }
 
 // Stop tells a worker to stop one start with one reservation.
 type Stop struct {
 	StartID     string
-	Reservation uint64
+	Reservation int64
 	// Number is the stop's control number. It's zero for a start that the server
 	// doesn't know.
 	Number int64
@@ -151,9 +216,14 @@ type Stop struct {
 	Unknown bool
 }
 
-// NewSince says whether a stop is newer than the control number that the worker
-// knows of.
+// NewSince says whether a reservation or stop follows the worker's known control number.
 func (a Answer) NewSince(control int64) bool {
+	for _, offer := range a.Reserved {
+		if offer.Number > control {
+			return true
+		}
+	}
+
 	for _, stop := range a.Stops {
 		if stop.Number > control {
 			return true
@@ -170,11 +240,11 @@ const (
 	MaxTerminationGrace     = time.Minute
 )
 
-// Notice says that a worker has a new stop to learn of. The zero value means
+// Notice says that a worker has a reservation or stop to learn of. The zero value means
 // that it has none.
 type Notice struct {
 	WorkerID string
-	// Number is the stop's place in the worker's sequence of claims and stops.
+	// Number is the message's place in the worker's control sequence.
 	Number int64
 }
 

@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: "object"
+description: "The guest took the host's first call. It has no fields."
+additionalProperties: false
+properties: {}

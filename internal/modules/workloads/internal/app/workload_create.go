@@ -1,0 +1,127 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package app
+
+import (
+	"context"
+	"encoding/json/v2"
+	"regexp"
+	"strings"
+	"time"
+
+	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
+	"go.tbhb.dev/afakt/internal/platform/idbytes"
+	"go.tbhb.dev/afakt/internal/platform/typeid"
+)
+
+var imageWithDigest = regexp.MustCompile(`^[^@\s]+@(sha256:[0-9a-f]{64})$`)
+
+// CreateWorkload records the workload and its first start, then offers waiting
+// work to an available worker. The IDs are present after creation commits, even
+// if the scheduling attempt fails. A retry with the same key recovers the IDs.
+func (s *ReportService) CreateWorkload(
+	ctx context.Context, request workloads.CreateWorkloadRequest,
+) (workloads.CreatedWorkload, error) {
+	var none workloads.CreatedWorkload
+
+	imageDigest, err := checkCreate(request)
+	if err != nil {
+		return none, err
+	}
+
+	record, start, err := waitingWorkload(request, time.Now().UTC())
+	if err != nil {
+		return none, err
+	}
+
+	created, err := s.store.CreateWorkload(ctx, record, start, imageDigest)
+	if err != nil {
+		return none, err
+	}
+
+	workers, err := s.store.ListWorkers(ctx)
+	if err != nil {
+		return created, err
+	}
+
+	for _, worker := range workers {
+		if !hasRoom(worker, time.Now(), s.version) {
+			continue
+		}
+
+		reserved, err := s.ReserveNext(ctx, worker.ID)
+		if err != nil || reserved {
+			return created, err
+		}
+	}
+
+	return created, nil
+}
+
+func checkCreate(request workloads.CreateWorkloadRequest) (string, error) {
+	if request.Spec.Type != "job" || len(request.Spec.Containers) != 1 ||
+		request.TTL <= 0 || request.RequestKey == "" ||
+		request.Spec.Resources.VCPUs < 1 || request.Spec.Resources.Memory == "" {
+		return "", workloads.ErrInvalidWorkload
+	}
+
+	image := imageWithDigest.FindStringSubmatch(request.Spec.Containers[0].Image)
+	if image == nil {
+		return "", workloads.ErrImageNotResolved
+	}
+
+	if !validCredentialReferences(request.Spec.Credentials) {
+		return "", workloads.ErrInvalidWorkload
+	}
+
+	return image[1], nil
+}
+
+func validCredentialReferences(refs []workloads.CredentialReference) bool {
+	for _, ref := range refs {
+		if ref.Name == "" || ref.GitHubPersonalAccessToken.SecretName == "" {
+			return false
+		}
+	}
+
+	return true
+}
+
+func waitingWorkload(
+	request workloads.CreateWorkloadRequest, now time.Time,
+) (workloads.WorkloadRecord, workloads.Start, error) {
+	var (
+		record workloads.WorkloadRecord
+		start  workloads.Start
+	)
+
+	spec, specErr := json.Marshal(request.Spec)
+	command, commandErr := json.Marshal(request.Spec.Containers[0].Command)
+
+	envelope, envelopeErr := json.Marshal(struct {
+		Name string
+		TTL  int64
+		Spec string
+	}{Name: request.Name, TTL: int64(request.TTL), Spec: string(spec)})
+	if specErr != nil || commandErr != nil || envelopeErr != nil {
+		// A decoder or encoder error can quote a command or credential reference.
+		return record, start, workloads.ErrInvalidWorkload
+	}
+
+	record.ID = typeid.New("workload", now, idbytes.New())
+	record.ProjectID, record.Name, record.TTL = request.ProjectID, request.Name, request.TTL
+	record.Spec, record.CreatedAt, record.State, record.Revision = workloads.StoredSpec(
+		spec,
+	), now, workloads.WorkloadWaiting, 1
+
+	start.ID = typeid.New("workload_start", now, idbytes.New())
+	start.WorkloadID, start.ProjectID = record.ID, record.ProjectID
+	start.RequestNamespace, start.RequestKey = workloads.APIRequests, request.RequestKey
+	start.RequestDigest = strings.TrimPrefix(domain.Digest(envelope), "sha256:")
+	start.CreatedAt, start.Age, start.Command = now, now, string(command)
+	start.State, start.Revision = workloads.StartWaiting, 1
+
+	return record, start, nil
+}

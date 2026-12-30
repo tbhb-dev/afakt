@@ -13,7 +13,12 @@ allow:
 exclude:
   - internal/modules
   - internal/platform
+  - internal/httpapi/guest
   - cmd/af-next
+  - cmd/afakt-guest-next
+  - cmd/afakt-guest-init-next
+  - cmd/afakt-workload-next
+  - cmd/afakt-workload-proxy-next
   - cmd/afakt-watchdog-next
   - test/e2e/afakt-watchdog-next
 
@@ -305,6 +310,7 @@ components:
   plat_health: {in: internal/platform/health}
   plat_problemdetails: {in: internal/platform/problemdetails}
   plat_webroutes: {in: internal/platform/webroutes}
+  guestclient: {in: internal/guestclient}
   api_integration: {in: test/integration/api}
   # composition roots
   boot_agent: {in: internal/bootstrap/agent}
@@ -777,6 +783,8 @@ deps:
   httpapi:
     mayDependOn: [httpapi, sdk, plat_health, plat_problemdetails, plat_webroutes]
     canUse: [oapi_runtime]
+  # RFC 0018: the guest's HTTP API.
+  guestclient: {mayDependOn: [guestclient], canUse: [oapi_runtime, rapid]}
   api_integration: {mayDependOn: [sdk, httpapi, api_secrets_data]}
   cmd_apigen: {mayDependOn: [apigen_command]}
   faultgen: {mayDependOn: [faultgen], canUse: [yaml]}
