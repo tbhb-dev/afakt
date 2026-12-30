@@ -91,8 +91,7 @@ func (c *Client) do(ctx context.Context, ask call, answer any) error {
 }
 
 // exchange is do for a request with an If-Match of match, unless that's empty. It also
-// returns the answer's header. Without an answer to decode into, only a 204 without a
-// body counts.
+// returns the answer's header.
 func (c *Client) exchange(
 	ctx context.Context, ask call, match string, answer any,
 ) (http.Header, error) {

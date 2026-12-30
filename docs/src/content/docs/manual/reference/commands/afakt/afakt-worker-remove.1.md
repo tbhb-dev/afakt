@@ -27,7 +27,7 @@ afakt-worker-remove - remove a worker that doesn't come back
 ## Synopsis
 
 ```text
-afakt worker remove NAME [--force] [--dry-run]
+afakt worker remove NAME [--force] [--dry-run] [--limit N]
 ```
 
 ## Description
@@ -57,6 +57,9 @@ It removes the ID that it found. If the worker changed meanwhile, it reads the s
 
 `--dry-run`
 : Show which worker the command would remove, and the workloads that the server has on it, and don't change anything. With `--force`, it shows what the server would lose.
+
+`--limit N`
+: List at most `N` workloads. The default is 30. When there are more, a note gives the total. The limit only shortens the list, and a removal still applies to every workload. No command shows this list again after a removal, so look at it with `--dry-run` first.
 
 ## Exit status
 

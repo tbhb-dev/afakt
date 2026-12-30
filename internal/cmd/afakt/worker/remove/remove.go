@@ -23,11 +23,16 @@ import (
 const anew = "A worker that still runs registers again, with a new ID and without its " +
 	"cordon and the labels that people gave it."
 
+const defaultLimit = 30
+
+var errLimit = errors.New("--limit must be at least 1")
+
 // Options is one request to remove a worker.
 type Options struct {
 	Name   string // Its name or its ID.
 	DryRun bool
 	Force  bool // Remove it with its workloads, which are then lost.
+	Limit  int  // List at most this many workloads.
 	Out    io.Writer
 }
 
@@ -50,11 +55,18 @@ func NewCmdRemove(deps factory.Factory, run Runner) *cobra.Command {
 	dryRun := cmd.Flags().
 		Bool("dry-run", false, "Show what it would remove, and change nothing")
 	force := cmd.Flags().Bool("force", false, "Remove the worker and mark its workloads as lost")
+	limit := cmd.Flags().Int("limit", defaultLimit, "List at most this many workloads")
 
 	server := deps.Server
 	cmd.RunE = func(command *cobra.Command, args []string) error {
-		return run(command.Context(), server,
-			Options{Name: args[0], DryRun: *dryRun, Force: *force, Out: command.OutOrStdout()})
+		if *limit < 1 {
+			return cmdutil.FlagErrorFunc(command, errLimit)
+		}
+
+		return run(command.Context(), server, Options{
+			Name: args[0], DryRun: *dryRun, Force: *force, Limit: *limit,
+			Out: command.OutOrStdout(),
+		})
 	}
 
 	return cmd
@@ -106,7 +118,7 @@ func refused(opts Options, which string, err error) error {
 		return errors.Join(err)
 	}
 
-	listing := list(opts.Out, held.Held)
+	listing := list(opts, held.Held)
 	if listing != nil {
 		return errors.Join(listing)
 	}
@@ -123,7 +135,7 @@ func done(opts Options, which, name string, removed factory.WorkerRemoval) error
 		return errors.Join(err)
 	}
 
-	err = list(opts.Out, heldBy(removed.Workloads))
+	err = list(opts, heldBy(removed.Workloads))
 	if err != nil {
 		return err
 	}
@@ -158,7 +170,7 @@ func preview(opts Options, which string, held worker.Held) error {
 		return errors.Join(err)
 	}
 
-	err := list(opts.Out, held)
+	err := list(opts, held)
 	if err != nil {
 		return err
 	}
@@ -177,17 +189,23 @@ func preview(opts Options, which string, held worker.Held) error {
 
 // list writes the workloads that the server has on a worker. Their names come
 // from people, and no text reaches the terminal as it is.
-func list(out io.Writer, held worker.Held) error {
+func list(opts Options, held worker.Held) error {
 	var text strings.Builder
 
 	fmt.Fprintf(&text, "Workloads on the worker (%d):\n", held.Total)
 
-	for _, one := range held.Workloads {
+	shown := held.Workloads[:min(len(held.Workloads), opts.Limit)]
+	for _, one := range shown {
 		fmt.Fprintf(&text, "  %s  %s  %s\n", cmdutil.Escape(one.ID),
 			cmdutil.Escape(cmp.Or(one.Name, "-")), cmdutil.Escape(one.State))
 	}
 
-	_, err := io.WriteString(out, text.String())
+	if len(shown) < held.Total {
+		fmt.Fprintf(&text, "Showing %d of %d workloads. Use --limit %d to show all.\n",
+			len(shown), held.Total, held.Total)
+	}
+
+	_, err := io.WriteString(opts.Out, text.String())
 
 	return errors.Join(err)
 }

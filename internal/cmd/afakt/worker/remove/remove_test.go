@@ -330,3 +330,37 @@ func TestRemoveWithWorkloads(t *testing.T) {
 		}
 	}
 }
+
+// A long list stops at the limit, and says how to see the rest. The removal still
+// takes every workload.
+func TestRemoveLimitsTheList(t *testing.T) {
+	t.Parallel()
+
+	var workloads []worker.HeldWorkload
+
+	for number := range 31 {
+		one := worker.HeldWorkload{ID: fmt.Sprintf("workload_%d", number), Name: "", State: exited}
+		workloads = append(workloads, one)
+	}
+
+	stand := serving(&held{idA, name, 1, workloads})
+
+	for _, row := range []struct {
+		args          string
+		status, shown int
+		says          string
+	}{
+		{name, 1, 30, "Showing 30 of 31 workloads. Use --limit 31 to show all.\n"},
+		{name + " --dry-run --limit=1", 0, 1, "Showing 1 of 31 workloads."},
+		{name + " --dry-run --limit=31", 0, 31, "Workloads on the worker (31):\n"},
+		{name + " --limit=0", 1, 0, "--limit must be at least 1"},
+		{name + " --force --limit=2", 0, 2, "Showing 2 of 31 workloads."},
+	} {
+		status, output := execute(t, stand, strings.Fields(row.args)...)
+		if status != row.status || strings.Count(output, "  workload_") != row.shown ||
+			!strings.Contains(output, row.says) ||
+			strings.Contains(output, "Showing") != (row.shown > 0 && row.shown < len(workloads)) {
+			t.Errorf("%s: got %d %q", row.args, status, output)
+		}
+	}
+}
