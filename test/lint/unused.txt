@@ -357,6 +357,41 @@ internal/modules/workloads/internal/app/workload_model.go Model
 internal/modules/workloads/internal/app/workload_refusals.go newRefusals
 internal/modules/workloads/internal/app/workload_refusals.go refusals.record
 
+# The workloads module's server setup will call Open and pass Objects to the
+# workload content use cases and sweep: tbhb-dev/afakt#3008.
+internal/modules/workloads/internal/adapters/nats/content.go Open
+internal/modules/workloads/internal/adapters/nats/content.go checkContentSettings
+internal/modules/workloads/internal/adapters/nats/content.go contentSettings
+internal/modules/workloads/internal/adapters/nats/content.go createContent
+internal/modules/workloads/internal/adapters/nats/content.go ensureContent
+internal/modules/workloads/internal/adapters/nats/leftovers.go Objects.RemoveLeftovers
+internal/modules/workloads/internal/adapters/nats/leftovers.go failures.add
+internal/modules/workloads/internal/adapters/nats/leftovers.go named.add
+internal/modules/workloads/internal/adapters/nats/leftovers.go sweep.old
+internal/modules/workloads/internal/adapters/nats/leftovers.go sweep.orphans
+internal/modules/workloads/internal/adapters/nats/leftovers.go sweep.remove
+internal/modules/workloads/internal/adapters/nats/leftovers.go sweep.removeForgotten
+internal/modules/workloads/internal/adapters/nats/leftovers.go sweep.removeOrphan
+internal/modules/workloads/internal/adapters/nats/leftovers.go sweep.stillForgotten
+internal/modules/workloads/internal/adapters/nats/messages.go Objects.newest
+internal/modules/workloads/internal/adapters/nats/messages.go Objects.newestChunk
+internal/modules/workloads/internal/adapters/nats/messages.go Objects.newestMetadata
+internal/modules/workloads/internal/adapters/nats/messages.go Objects.purge
+internal/modules/workloads/internal/adapters/nats/messages.go Objects.purgeChunks
+internal/modules/workloads/internal/adapters/nats/messages.go Objects.purgeMetadata
+internal/modules/workloads/internal/adapters/nats/messages.go Objects.walk
+internal/modules/workloads/internal/adapters/nats/messages.go Objects.walkChunks
+internal/modules/workloads/internal/adapters/nats/messages.go Objects.walkMetadata
+internal/modules/workloads/internal/adapters/nats/messages.go fetch
+internal/modules/workloads/internal/adapters/nats/messages.go oneSubject
+internal/modules/workloads/internal/adapters/nats/objects.go Objects.Get
+internal/modules/workloads/internal/adapters/nats/objects.go Objects.Put
+internal/modules/workloads/internal/adapters/nats/objects.go Objects.Remove
+internal/modules/workloads/internal/adapters/nats/objects.go Objects.open
+internal/modules/workloads/internal/adapters/nats/objects.go bucket.purgeAll
+internal/modules/workloads/internal/adapters/nats/objects.go contentError
+internal/modules/workloads/internal/adapters/nats/objects.go metaSubject
+
 # RFC 0018's new server will build the web UI from this module: tbhb-dev/afakt#3008.
 internal/modules/web/config.go DefaultConfig
 internal/modules/web/internal/site/files.go contentType

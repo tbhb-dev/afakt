@@ -140,6 +140,8 @@ components:
   workloads_root: {in: internal/modules/workloads}
   workloads_domain: {in: internal/modules/workloads/internal/domain}
   workloads_app: {in: internal/modules/workloads/internal/app}
+  workloads_nats: {in: internal/modules/workloads/internal/adapters/nats}
+  platform_nats: {in: internal/platform/events/nats}
   platform_idbytes: {in: internal/platform/idbytes}
   platform_typeid: {in: internal/platform/typeid}
   platform_bytesize: {in: internal/platform/bytesize}
@@ -470,6 +472,8 @@ deps:
     mayDependOn: [workloads_app, workloads_root, workloads_domain, platform_egress, platform_idbytes,
                   platform_typeid]
     canUse: [rapid]
+  workloads_nats: {mayDependOn: [workloads_app, workloads_root, platform_nats], canUse: [nats]}
+  platform_nats: {mayDependOn: [platform_nats], canUse: [nats, rapid]}
   platform_idbytes: {mayDependOn: [platform_idbytes]}
   platform_typeid: {mayDependOn: [platform_typeid], canUse: [rapid]}
   platform_bytesize: {mayDependOn: [platform_bytesize], canUse: [rapid]}
