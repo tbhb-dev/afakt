@@ -12,6 +12,7 @@ repo_files()
 LOGIC_PACKAGES = [
     "agent",
     "history",
+    "integration",
     "kb",
     "kblint",
     "kblint/rules",

@@ -1,0 +1,14 @@
+---
+type: Event
+title: A record of an integration changed
+description: A project's integration is new or has changed.
+tags:
+  - work
+x-afakt-id: 01mb28svnvfcy9mckrhkt0prsk
+x-afakt-event-status: draft
+x-afakt-event-type: dev.afakt.integration.changed
+x-afakt-event-stream: AFAKT_EVENTS
+x-afakt-event-sent-when: a change to the record of an integration commits
+x-afakt-relations:
+  sent-by:
+    - "../systems/work-service.yaml"

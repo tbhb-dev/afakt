@@ -489,6 +489,22 @@ func TestProjectProperties(t *testing.T) {
 	storetest.ProjectProperties(t, openStore(t, path), openStore(t, path), database)
 }
 
+func TestRepositories(t *testing.T) {
+	t.Parallel()
+
+	path := filepath.Join(t.TempDir(), "store.db") + "?_pragma=busy_timeout(5000)&_synchronous=off"
+	database := storetest.OpenSQL(t, "sqlite", path+"&_pragma=foreign_keys(1)")
+	storetest.Repositories(t, openStore(t, path), database, false)
+}
+
+func TestRepositoryProperties(t *testing.T) {
+	t.Parallel()
+
+	path := filepath.Join(t.TempDir(), "store.db") + "?_pragma=busy_timeout(5000)&_synchronous=off"
+	database := storetest.OpenSQL(t, "sqlite", path)
+	storetest.RepositoryProperties(t, openStore(t, path), openStore(t, path), database)
+}
+
 func TestHistoryCoverage(t *testing.T) {
 	t.Parallel()
 

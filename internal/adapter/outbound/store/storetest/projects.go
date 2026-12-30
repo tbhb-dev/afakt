@@ -148,7 +148,25 @@ func counts(t *testing.T, database *sql.DB) string {
 func checkRefusedEvent(t *testing.T, store ProjectStore, database *sql.DB, postgres bool) {
 	t.Helper()
 
+	before := counts(t, database)
+	allow := refuseEvents(t, database, postgres, "%")
+
+	_, err := store.InsertProject(t.Context(), "refused", operator())
+	checkRefusal(t, err, "no outbox today")
+	allow()
+
+	if after := counts(t, database); after != before {
+		t.Fatalf("rows %s after a refused event, want %s", after, before)
+	}
+}
+
+// refuseEvents has the outbox refuse the events whose subject is like this, until
+// the function that it returns runs.
+func refuseEvents(t *testing.T, database *sql.DB, postgres bool, subjects string) func() {
+	t.Helper()
+
 	refuse := `CREATE TRIGGER refuse_messages BEFORE INSERT ON outbox_messages
+		WHEN NEW.subject LIKE '` + subjects + `'
 		BEGIN SELECT RAISE(ABORT, 'no outbox today'); END`
 	allow := "DROP TRIGGER refuse_messages"
 
@@ -156,21 +174,13 @@ func checkRefusedEvent(t *testing.T, store ProjectStore, database *sql.DB, postg
 		refuse = `CREATE FUNCTION refuse_messages() RETURNS trigger LANGUAGE plpgsql AS $$
 			BEGIN RAISE EXCEPTION 'no outbox today'; END $$;
 			CREATE TRIGGER refuse_messages BEFORE INSERT ON outbox_messages
-			FOR EACH ROW EXECUTE FUNCTION refuse_messages()`
+			FOR EACH ROW WHEN (NEW.subject LIKE '` + subjects + `') EXECUTE FUNCTION refuse_messages()`
 		allow = "DROP TRIGGER refuse_messages ON outbox_messages; DROP FUNCTION refuse_messages()"
 	}
 
-	before := counts(t, database)
-
 	execute(t, database, refuse)
 
-	_, err := store.InsertProject(t.Context(), "refused", operator())
-	checkRefusal(t, err, "no outbox today")
-	execute(t, database, allow)
-
-	if after := counts(t, database); after != before {
-		t.Fatalf("rows %s after a refused event, want %s", after, before)
-	}
+	return func() { execute(t, database, allow) }
 }
 
 // checkAppendOnly tries to change and delete history rows.
