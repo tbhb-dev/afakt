@@ -375,6 +375,7 @@ exports_files(
         "//images/vm-base:__pkg__",
         "//internal/domain:__pkg__",
         "//internal/modules:__subpackages__",
+        "//internal/platform:__subpackages__",
         "//test/lint:__pkg__",
     ],
 )

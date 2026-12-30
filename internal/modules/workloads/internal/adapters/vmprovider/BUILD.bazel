@@ -2,21 +2,88 @@
 # Copyright Tony Burns
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
-load("@rules_go//go:def.bzl", "go_library")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 repo_files()
 
 go_library(
     name = "vmprovider",
     srcs = [
+        "constants.go",
+        "discover.go",
+        "disks.go",
         "doc.go",
+        "exit.go",
+        "halt.go",
+        "images.go",
+        "intent.go",
+        "launch.go",
+        "main.go",
+        "managed.go",
+        "managedboot.go",
+        "managedrecords.go",
+        "managedstop.go",
+        "managedstreams.go",
+        "prepare.go",
+        "provider.go",
+        "recorder.go",
+        "records.go",
         "seam.go",
+        "serve.go",
+        "slot.go",
+        "socket.go",
+        "stop.go",
+        "supervisorlog.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider",
     visibility = ["//internal/modules/workloads:__subpackages__"],
     deps = [
+        "//api/guest/v1",
         "//internal/guestclient",
         "//internal/modules/workloads",
+        "//internal/modules/workloads/internal/adapters/bootfiles",
         "//internal/modules/workloads/internal/adapters/control",
+        "//internal/modules/workloads/internal/adapters/imagecache",
+        "//internal/modules/workloads/internal/adapters/imagedisk",
+        "//internal/modules/workloads/internal/adapters/vmimage",
+        "//internal/modules/workloads/internal/controlwire",
+        "//internal/modules/workloads/internal/cow",
+        "//internal/modules/workloads/internal/domain",
+        "//internal/modules/workloads/internal/osdrivers/hypervisor",
+        "//internal/platform/atomicfile",
+        "//internal/platform/bytesize",
+        "//internal/platform/errs",
+        "//internal/platform/faults",
+        "//internal/platform/osdrivers/files",
+        "//internal/platform/osdrivers/process",
+        "//internal/platform/osdrivers/sockets",
+        "//vendor/github.com/distribution/reference",
+        "//vendor/github.com/opencontainers/go-digest",
+        "//vendor/oras.land/oras-go/v2/errdef",
+    ],
+)
+
+go_test(
+    name = "vmprovider_test",
+    srcs = [
+        "disks_test.go",
+        "managed_test.go",
+        "supervise_test.go",
+    ],
+    args = [
+        "-rapid.checks=30",
+        "-rapid.nofailfile",
+    ],
+    embed = [":vmprovider"],
+    deps = [
+        "//api/guest/v1",
+        "//internal/modules/workloads",
+        "//internal/modules/workloads/internal/adapters/control",
+        "//internal/modules/workloads/internal/controlwire",
+        "//internal/modules/workloads/internal/domain",
+        "//internal/platform/atomicfile",
+        "//internal/platform/osdrivers/files",
+        "//vendor/oras.land/oras-go/v2/errdef",
+        "//vendor/pgregory.net/rapid",
     ],
 )
