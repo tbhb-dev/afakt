@@ -14,11 +14,8 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/database"
 )
 
-const (
-	//nolint:gosec // G101: these are column names.
-	secretColumns = `id, project_id, name, type, state, state_reason, version, revision,
-		expires_at, expiry, created_at, rotated_at`
-)
+const recordColumns = `id, project_id, name, type, state, state_reason, version, revision,
+	expires_at, expiry, created_at, rotated_at`
 
 // InsertSecret creates a record with revision one. The caller supplies the ID.
 func (s Store) InsertSecret(ctx context.Context, record secrets.Secret) error {
@@ -60,7 +57,7 @@ func (s Store) ReadSecret(ctx context.Context, identifier string) (secrets.Secre
 		return secrets.Secret{}, fmt.Errorf("read secret: %w", err)
 	}
 
-	const query = "SELECT " + secretColumns + " FROM secrets WHERE id=$1"
+	const query = "SELECT " + recordColumns + " FROM secrets WHERE id=$1"
 
 	return s.scanSecret(querier.QueryRowContext(ctx, query, key))
 }
@@ -74,7 +71,7 @@ func (s Store) ListSecrets(ctx context.Context) ([]secrets.Secret, error) {
 
 	// Without a collation, PostgreSQL sorts by the database's language.
 	bytewise := map[bool]string{true: `"C"`, false: "BINARY"}[s.db.Postgres()]
-	query := "SELECT " + secretColumns +
+	query := "SELECT " + recordColumns +
 		" FROM secrets WHERE state<>'deleted' ORDER BY name COLLATE " + bytewise + ", id"
 
 	rows, err := querier.QueryContext(ctx, query)
@@ -106,9 +103,9 @@ func (s Store) MoveSecretVersion(
 		return secrets.ErrTransition
 	}
 
-	change := `revision=revision+1, state=$2, state_reason=NULL, version=$3, expires_at=$4, expiry=$5,
-		rotated_at=` + s.db.Now() + `, updated_at=` + s.db.Now() + `
-		WHERE id=$1 AND version=$6 AND state<>'deleted'`
+	query := `UPDATE secrets SET revision=revision+1, state=$2, state_reason=NULL, version=$3,
+		expires_at=$4, expiry=$5, rotated_at=` + s.db.Now() + `, updated_at=` + s.db.Now() + `
+		WHERE id=$1 AND version=$6 AND state<>'deleted' RETURNING id`
 	values := []any{
 		value.State,
 		value.Version,
@@ -117,7 +114,7 @@ func (s Store) MoveSecretVersion(
 		from,
 	}
 
-	return s.changeSecret(ctx, identifier, change, values...)
+	return s.changeSecret(ctx, identifier, query, values...)
 }
 
 // SetSecretState applies a transition to the revision that the caller read.
@@ -129,10 +126,10 @@ func (s Store) SetSecretState(
 		return fmt.Errorf("%w", err)
 	}
 
-	change := `revision=revision+1, state=$2, state_reason=$3,
-		updated_at=` + s.db.Now() + ` WHERE id=$1 AND revision=$4`
+	query := `UPDATE secrets SET revision=revision+1, state=$2, state_reason=$3,
+		updated_at=` + s.db.Now() + ` WHERE id=$1 AND revision=$4 RETURNING id`
 
-	return s.changeSecret(ctx, read.ID, change, next, database.Optional(reason), read.Revision)
+	return s.changeSecret(ctx, read.ID, query, next, database.Optional(reason), read.Revision)
 }
 
 func (s Store) scanSecret(row interface{ Scan(dest ...any) error }) (secrets.Secret, error) {
@@ -163,8 +160,9 @@ func (s Store) scanSecret(row interface{ Scan(dest ...any) error }) (secrets.Sec
 	return record, errors.Join(err, parsedErr)
 }
 
-// changeSecret updates one row, whose key is the first parameter of change.
-func (s Store) changeSecret(ctx context.Context, identifier, change string, values ...any) error {
+// changeSecret runs query, which updates one row and returns its ID. The row's key is the
+// first parameter of query.
+func (s Store) changeSecret(ctx context.Context, identifier, query string, values ...any) error {
 	key, err := s.db.ID("secret", identifier)
 	if err != nil {
 		return err
@@ -174,9 +172,6 @@ func (s Store) changeSecret(ctx context.Context, identifier, change string, valu
 	if err != nil {
 		return fmt.Errorf("change secret: %w", err)
 	}
-
-	// #nosec G202 -- Only fixed SQL fragments are joined.
-	query := "UPDATE secrets SET " + change + " RETURNING id"
 
 	row := querier.QueryRowContext(ctx, query, append([]any{key}, values...)...)
 

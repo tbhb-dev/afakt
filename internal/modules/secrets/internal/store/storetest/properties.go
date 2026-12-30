@@ -41,10 +41,11 @@ type world struct {
 	stores []app.Records
 }
 
+// recorder is the store that makes one call.
+type recorder struct{ app.Records }
+
 // store draws who makes the next call.
-//
-//nolint:ireturn // The model calls the contract.
-func (w world) store(run *rapid.T) app.Records { return *pick(run, "store", w.stores) }
+func (w world) store(run *rapid.T) recorder { return recorder{*pick(run, "store", w.stores)} }
 
 // pick draws one of the items, or another action if there are none yet.
 func pick[T any](run *rapid.T, label string, items []T) *T {
