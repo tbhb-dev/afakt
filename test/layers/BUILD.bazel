@@ -13,6 +13,7 @@ go_test(
         "api_test.go",
         "layers_test.go",
         "modules_test.go",
+        "tables_test.go",
     ],
     # The test reads every Go file, so every file is its input.
     data = ["//:repo_files"],

@@ -213,8 +213,6 @@ The supervisor gets its copy with the signed revisions that [Network policies](n
 - **Authentication comes later.** Once the API has it, this route takes a token like every other one.
 - **UDP support (later)** adds `--udp` with the protocol `afakt.udp.v1`, where each binary message contains one packet.
 
-**With `--local`, there's no server and no published port.** `afakt` opens a stream for each connection through the control socket. Whoever can use the workload's folder can use its ports. The supervisor passes the bytes to the proxy, and steps 4 to 6 are the same.
-
 ## Previews
 
 A preview renders a workload's web page in the browser. Nobody has reviewed that code, so the browser must isolate it from the dashboard and other previews.
@@ -577,7 +575,7 @@ Viewers get the page with `503`. A page with live reload that tries to connect a
 
 The parts come in this order:
 
-1. The list of ports, and `port forward`. With `--local`, both work without a server. There's no BPF program yet.
+1. The list of ports, and `port forward`. There's no BPF program yet.
 2. Previews, `ports_publish`, and sharing with signed-in people, after the server's API has authentication. The editor needs previews.
 3. `external` and `public` shares, UDP, other workloads, and MCP servers in workloads.
 
