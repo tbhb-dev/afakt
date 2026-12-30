@@ -59,6 +59,7 @@ func Connect() (*client.Client, error) {
 
 // Ready waits for containerd to listen.
 func Ready() error {
+	// ast-grep-ignore: fault-handling-003 -- It only waits for containerd to make its socket.
 	for deadline := time.Now().Add(startLimit); ; time.Sleep(startPoll) {
 		_, err := os.Stat(socket)
 		if err == nil || time.Now().After(deadline) {

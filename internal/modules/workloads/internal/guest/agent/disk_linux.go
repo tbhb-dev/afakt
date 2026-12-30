@@ -36,6 +36,7 @@ func Seal(grace time.Duration, held runtime.Held) error {
 		return err
 	}
 
+	// ast-grep-ignore: fault-handling-003 -- It goes on while something still writes to the disk.
 	for deadline := time.Now().Add(sealLimit); ; time.Sleep(retryDelay) {
 		unix.Sync()
 
