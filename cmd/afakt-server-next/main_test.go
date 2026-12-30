@@ -136,27 +136,30 @@ func loadWithEnv(args []string, env map[string]string) (serverConfig, error) {
 	return cfg, err
 }
 
-func TestIgnoresPresentServerEnv(t *testing.T) {
-	t.Parallel()
-
-	const textFormat = "text"
-
+func presentServerEnv() map[string]string {
 	oldKeyPath := filepath.Join(string(filepath.Separator)+"tmp", "old-key")
-	nextKeyPath := filepath.Join(string(filepath.Separator)+"tmp", "next-key")
 	oldKeyEnv := "AFAKT_SECRET_" + "KEY_FILE"
 	oldWebhookKeyEnv := "AFAKT_WEBHOOKS_GITHUB_" + "SECRET_FILE"
 
-	oldEnv := map[string]string{
+	return map[string]string{
 		"AFAKT_STORAGE_ASSETS":     "/tmp/old-afakt",
 		"AFAKT_HEALTH_ADDRESS":     "127.0.0.1:9999",
 		oldKeyEnv:                  oldKeyPath,
 		oldWebhookKeyEnv:           oldKeyPath,
 		"AFAKT_CONFIG":             oldKeyPath,
 		"AFAKT_LOG_LEVEL":          "debug",
-		"AFAKT_LOG_FORMAT":         textFormat,
+		"AFAKT_LOG_FORMAT":         "text",
 		"AFAKT_TEMPORAL_ADDRESS":   "127.0.0.1:7233",
 		"AFAKT_TEMPORAL_NAMESPACE": "afakt",
 	}
+}
+
+func TestIgnoresPresentServerEnv(t *testing.T) {
+	t.Parallel()
+
+	const textFormat = "text"
+
+	oldEnv := presentServerEnv()
 
 	_, err := loadWithEnv(nil, oldEnv)
 	if !errors.Is(err, errMissingDataDir) {
@@ -171,6 +174,7 @@ func TestIgnoresPresentServerEnv(t *testing.T) {
 
 	assertDefaultConfig(t, cfg)
 
+	nextKeyPath := filepath.Join(string(filepath.Separator)+"tmp", "next-key")
 	both := map[string]string{
 		dataDirEnv:           "/tmp/next-af",
 		healthAddressEnv:     "127.0.0.1:8081",
@@ -383,6 +387,7 @@ func launchTestServer(
 		args := []string{"--data-dir=" + dataDir, testHealthFlag}
 		proc := newTestProcess(args, io.Discard, writer, "test")
 		proc.LookupEnv = lookup
+
 		done <- run(ctx, proc, mods)
 	}()
 

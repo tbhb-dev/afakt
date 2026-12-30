@@ -11,7 +11,6 @@ import (
 	"fmt"
 	"log/slog"
 	"path/filepath"
-	"time"
 
 	"github.com/spf13/cobra"
 
@@ -98,19 +97,10 @@ func (w workflows) close() {
 
 // start registers the relay, starts the worker, and starts the relay's workflow.
 func (w workflows) start(ctx context.Context, log *slog.Logger, outbox relay.Relay) error {
-	const setUpLimit = 5 * time.Second
-	limited, cancel := context.WithTimeout(ctx, setUpLimit)
-
-	err := outbox.SetUpStream(limited)
-	cancel()
-
-	if err != nil {
-		log.ErrorContext(ctx, "set up the outbox stream", "error", err)
-	}
-
+	outbox.Prepare(ctx)
 	outbox.Register(w.worker)
 
-	err = w.worker.Start()
+	err := w.worker.Start()
 	if err != nil {
 		return fmt.Errorf("start the server's worker: %w", err)
 	}

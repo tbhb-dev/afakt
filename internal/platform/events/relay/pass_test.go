@@ -352,9 +352,18 @@ func TestNoStream(t *testing.T) {
 	bus := embedded(t)
 	bus.Stop()
 
-	err := relay.New(new(memory), bus, slog.New(slog.DiscardHandler)).SetUpStream(t.Context())
+	var log strings.Builder
+
+	worker := relay.New(new(memory), bus, slog.New(slog.NewTextHandler(&log, nil)))
+
+	err := worker.SetUpStream(t.Context())
 	if err == nil {
 		t.Error("set up a stream on a stopped bus")
+	}
+
+	worker.Prepare(t.Context())
+	if !strings.Contains(log.String(), "the outbox relay failed, and tries again") {
+		t.Errorf("startup stream failure was not reported: %s", log.String())
 	}
 }
 

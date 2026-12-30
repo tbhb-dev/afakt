@@ -46,9 +46,9 @@ webhook_port = 0
 	address := awaitAddress(t, reader, "", "listening for webhooks")
 	sendGitHubWebhook(t, address)
 
-	stream := eventStream(t, <-bus, "AFAKT_EXTERNAL_EVENTS")
-	if stream == nil {
-		t.Fatal("external event stream is missing")
+	stream, err := eventClient(t, <-bus).Stream(t.Context(), "AFAKT_EXTERNAL_EVENTS")
+	if err != nil || stream == nil {
+		t.Fatalf("read external event stream: %v", err)
 
 		return
 	}
@@ -78,29 +78,32 @@ func TestServerRelaysOutbox(t *testing.T) {
 	awaitHealthAddress(t, reader)
 
 	const (
-		id       = "01906ab0-8200-7000-8000-000000000001"
+		eventID  = "01906ab0-8200-7000-8000-000000000001"
 		subject  = "afakt.events.server.project.relay-test"
-		document = `{"id":"` + id + `"}`
+		document = `{"id":"` + eventID + `"}`
 		insert   = `INSERT INTO outbox_messages (id, subject, event_document) VALUES (?, ?, ?)`
 	)
 
-	db := databasetest.OpenSQL(t, "sqlite", filepath.Join(dir, "server.db")+"?_pragma=busy_timeout(5000)")
+	dsn := filepath.Join(dir, "server.db") + "?_pragma=busy_timeout(5000)"
+	db := databasetest.OpenSQL(t, "sqlite", dsn)
 
-	_, err := db.ExecContext(t.Context(), insert, id, subject, document)
+	_, err := db.ExecContext(t.Context(), insert, eventID, subject, document)
 	if err != nil {
 		t.Fatalf("put event in the outbox: %v", err)
 	}
 
-	stream := eventStream(t, <-bus, "AFAKT_EVENTS")
-	if stream == nil {
-		t.Fatal("outbox event stream is missing")
+	stream, err := eventClient(t, <-bus).Stream(t.Context(), "AFAKT_EVENTS")
+	if err != nil || stream == nil {
+		t.Fatalf("read outbox event stream: %v", err)
 
 		return
 	}
 
 	message := awaitSubject(t, stream, subject)
-	if got := string(message.Data); got != document || message.Header.Get(jetstream.MsgIDHeader) != id {
-		t.Errorf("unexpected outbox event on %s: %s (%v)", subject, got, message.Header)
+	gotDocument := string(message.Data)
+
+	if gotDocument != document || message.Header.Get(jetstream.MsgIDHeader) != eventID {
+		t.Errorf("unexpected outbox event on %s: %s (%v)", subject, gotDocument, message.Header)
 	}
 }
 
@@ -119,6 +122,7 @@ func startEventServer(
 
 	ctx, cancel := context.WithCancel(t.Context())
 	reader, done := launchTestServer(ctx, dir, mods, lookup)
+
 	t.Cleanup(func() {
 		cancel()
 
@@ -176,7 +180,7 @@ func sendGitHubWebhook(t *testing.T, address string) {
 	}
 }
 
-func eventStream(t *testing.T, bus nats.Bus, name string) jetstream.Stream {
+func eventClient(t *testing.T, bus nats.Bus) nats.Client {
 	t.Helper()
 
 	client, err := bus.JetStream()
@@ -184,14 +188,7 @@ func eventStream(t *testing.T, bus nats.Bus, name string) jetstream.Stream {
 		t.Fatal(err)
 	}
 
-	stream, err := client.Stream(t.Context(), name)
-	if err != nil {
-		t.Fatalf("read stream %s: %v", name, err)
-
-		return nil
-	}
-
-	return stream
+	return client
 }
 
 func awaitSubject(t *testing.T, stream jetstream.Stream, subject string) *jetstream.RawStreamMsg {
