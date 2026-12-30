@@ -60,9 +60,7 @@ func New(tb testing.TB) *Registry {
 func (r *Registry) Host() string { return strings.TrimPrefix(r.server.URL, "https://") }
 
 // Transport trusts the registry's certificate.
-func (r *Registry) Transport() http.RoundTripper {
-	return r.server.Client().Transport //nolint:forbidigo // The client that trusts this test's registry.
-}
+func (r *Registry) Transport() http.RoundTripper { return r.server.Client().Transport }
 
 // Close stops the registry, so that no one can reach it.
 func (r *Registry) Close() { r.server.Close() }

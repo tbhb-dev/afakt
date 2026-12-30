@@ -24,7 +24,7 @@ type Backend interface {
 	SetSecretState(
 		ctx context.Context, read secrets.Secret, next secrets.State, reason string,
 	) error
-	AppendSecretAudit(ctx context.Context, entry audit.Entry) error
+	AppendSecretAudit(ctx context.Context, entry audit.Record) error
 	Held(ctx context.Context) error
 }
 
@@ -49,7 +49,7 @@ type auditLog struct {
 	Backend
 }
 
-func (a auditLog) AppendSecretAudit(ctx context.Context, entry audit.Entry) error {
+func (a auditLog) AppendSecretAudit(ctx context.Context, entry audit.Record) error {
 	return a.Backend.AppendSecretAudit(ctx, entry)
 }
 

@@ -43,7 +43,7 @@ const AUDIT = {
   "db": [start],
   "config file": [config, command("afakt-config.1")],
   "door": [term("model-endpoint")],
-  "supervisor link": [term("supervisor-connection")],
+  "supervisor link": [term("supervisor-server-connection")],
   "ACP": [term("agent-client-protocol")],
   "CA": [term("workload-certificate-authority")],
   "guest image": [term("vm-image")],

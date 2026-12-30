@@ -205,7 +205,8 @@ jobs:
           test=(bazel test "$GO_ACTION_ENV" --nocache_test_results --test_output=all
             --test_arg=-test.v)
           if [[ $HOSTILE == true ]]; then
-            "${test[@]}" //internal/driver/linux/vmsandbox/hostile:hostile_test
+            "${test[@]}" //internal/driver/linux/vmsandbox/hostile:hostile_test \
+              //internal/modules/workloads/internal/osdrivers/linux/vmsandbox/hostile:hostile_test
           fi
           # The test's own limits print the guest's console well before this one.
           if [[ $BOOT == true ]]; then
@@ -533,6 +534,7 @@ jobs:
           //internal/driver/process:process_test
           //internal/support/program:program_test
           //internal/support/atomicfile:atomicfile_test //internal/support/capture:capture_test
+          //internal/platform/osdrivers/...
           //test/e2e/bundle:bundle_test
       # Room for two attempts and two minutes for diagnostics and restart. Without a
       # disk cache, the job compiles everything, so each attempt gets longer.
@@ -579,8 +581,11 @@ jobs:
           ${{ runner.os == 'macOS' && '//test/e2e/bundle:bundle_test' || '' }}
           //internal/adapter/outbound/imagedisk:imagedisk_test
           //internal/adapter/outbound/imagecache:imagecache_test
+          //internal/modules/workloads/internal/adapters/imagedisk:imagedisk_test
+          //internal/modules/workloads/internal/adapters/imagecache:imagecache_test
           //internal/adapter/outbound/vmimage:vmimage_test
-          //internal/driver/...
+          //internal/driver/... //internal/platform/osdrivers/...
+          //internal/modules/workloads/internal/osdrivers/...
           ${{ runner.os == 'macOS' && '//ci/release:macos_sign_test' || '' }}
       - name: Set up cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab  # v4.1.4

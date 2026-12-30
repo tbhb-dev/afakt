@@ -37,7 +37,7 @@ type database struct {
 	app.Records
 
 	records           map[string]secrets.Secret
-	entries           []audit.Entry
+	entries           []audit.Record
 	insertErr, logErr error
 	readErr, listErr  error
 	moveErr           error
@@ -105,7 +105,7 @@ func (d *database) ListSecrets(context.Context) ([]secrets.Secret, error) {
 	return records, d.fail(d.listErr)
 }
 
-func (d *database) AppendSecretAudit(_ context.Context, entry audit.Entry) error {
+func (d *database) AppendSecretAudit(_ context.Context, entry audit.Record) error {
 	err := d.fail(d.logErr)
 	if err == nil {
 		d.entries = append(d.entries, entry)
@@ -115,8 +115,8 @@ func (d *database) AppendSecretAudit(_ context.Context, entry audit.Entry) error
 }
 
 func (d *database) HasSecretCreation(_ context.Context, id string) (bool, error) {
-	return slices.ContainsFunc(d.entries, func(e audit.Entry) bool {
-		return e.Event == actions.Created && e.SecretID == id
+	return slices.ContainsFunc(d.entries, func(e audit.Record) bool {
+		return e.Action == actions.Created() && e.SecretID == id
 	}), d.fail(d.logErr)
 }
 
@@ -475,9 +475,9 @@ func TestGrantForProfile(t *testing.T) {
 
 		grant, err := fix.service.GrantForProfile(t.Context(), record.ID)
 
-		var want audit.Entry
+		var want audit.Record
 
-		want.Event, want.SecretID, want.Version = actions.Granted, record.ID, record.Version
+		want.Action, want.SecretID, want.Version = actions.Granted(), record.ID, record.Version
 		want.GrantID, want.Part, want.Purpose = grant.ID, secrets.LLMGateway, secrets.ProfileLoad
 
 		switch {
@@ -543,10 +543,10 @@ func TestGrantForProfileRefuses(t *testing.T) {
 	}
 }
 
-func created(id string) audit.Entry {
-	var entry audit.Entry
+func created(id string) audit.Record {
+	var entry audit.Record
 
-	entry.Event, entry.SecretID = actions.Created, id
+	entry.Action, entry.SecretID = actions.Created(), id
 
 	return entry
 }

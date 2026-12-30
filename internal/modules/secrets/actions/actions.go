@@ -8,11 +8,11 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/audit"
 )
 
-// The actions on secrets that the audit log records.
-const (
-	Created audit.Action = "created"
-	Granted audit.Action = "granted"
-)
+// Created is the action of storing a new secret value.
+func Created() audit.Action { return audit.Action{Name: "secrets.create", Kind: audit.Act} }
+
+// Granted is the action of granting a part of afakt use of a secret.
+func Granted() audit.Action { return audit.Action{Name: "secrets.grant", Kind: audit.HandOver} }
 
 // All returns every action of secrets.
-func All() []audit.Action { return []audit.Action{Created, Granted} }
+func All() []audit.Action { return []audit.Action{Created(), Granted()} }

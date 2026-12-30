@@ -12,6 +12,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/platform/database"
 	"go.tbhb.dev/afakt/internal/platform/database/sqlite"
+	"go.tbhb.dev/afakt/internal/platform/events"
 )
 
 // Path names a database file that doesn't exist yet.
@@ -21,12 +22,14 @@ func Path(tb testing.TB) string {
 	return filepath.Join(tb.TempDir(), "server.db")
 }
 
-// Open creates a database with the migrations of each set, and closes it at the
-// test's end.
+// Open creates a database with the migrations of the outbox, of the history of
+// records, and of each set, and closes it at the test's end.
 func Open(tb testing.TB, migrations ...fs.FS) *database.DB {
 	tb.Helper()
 
-	opened, err := sqlite.Open(tb.Context(), Path(tb), migrations...)
+	sets := append([]fs.FS{events.Migrations()}, migrations...)
+
+	opened, err := sqlite.Open(tb.Context(), Path(tb), sets...)
 	if err != nil {
 		tb.Fatal(err)
 	}

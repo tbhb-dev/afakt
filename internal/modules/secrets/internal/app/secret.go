@@ -138,9 +138,9 @@ func (s *Service) Create(
 		record.State = secrets.Unchecked
 	}
 
-	var entry audit.Entry
+	var entry audit.Record
 
-	entry.Event, entry.SecretID, entry.Version, entry.Actor = actions.Created, record.ID, 1, actor
+	entry.Action, entry.SecretID, entry.Version, entry.Actor = actions.Created(), record.ID, 1, actor
 
 	err = s.record(ctx, entry)
 	if err != nil {
@@ -297,11 +297,11 @@ func (s *Service) grantHeld(
 	ctx context.Context, record secrets.Secret, part, purpose, launchID string,
 ) (secrets.Grant, secrets.Data, error) {
 	var (
-		entry audit.Entry
+		entry audit.Record
 		none  secrets.Data
 	)
 
-	entry.Event, entry.SecretID, entry.Version = actions.Granted, record.ID, record.Version
+	entry.Action, entry.SecretID, entry.Version = actions.Granted(), record.ID, record.Version
 	entry.GrantID, entry.LaunchID = secrets.NewGrantID(time.Now(), idbytes.New()), launchID
 	entry.Part, entry.Purpose = part, purpose
 
@@ -422,7 +422,7 @@ func (s *Service) storeStatus(ctx context.Context) (secrets.StoreCapabilities, e
 	return s.values.Status(ctx)
 }
 
-func (s *Service) record(ctx context.Context, entry audit.Entry) error {
+func (s *Service) record(ctx context.Context, entry audit.Record) error {
 	err := s.audit.AppendSecretAudit(ctx, entry)
 	if err != nil {
 		return fmt.Errorf("%w: %w", secrets.ErrAuditUnavailable, err)

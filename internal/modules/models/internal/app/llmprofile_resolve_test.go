@@ -67,7 +67,7 @@ func (*resolving) SetSecretState(context.Context, secrets.Secret, secrets.State,
 	return errors.ErrUnsupported // No grant of these tests changes a state.
 }
 
-func (f *resolving) AppendSecretAudit(context.Context, audit.Entry) error {
+func (f *resolving) AppendSecretAudit(context.Context, audit.Record) error {
 	f.audits.Add(1)
 
 	return f.auditErr

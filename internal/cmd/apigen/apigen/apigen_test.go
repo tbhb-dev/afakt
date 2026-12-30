@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"testing"
 	"testing/fstest"
-	"time"
 
 	"go.tbhb.dev/afakt/internal/cmd/apigen/apigen"
 )
@@ -71,32 +70,33 @@ func TestTidies(t *testing.T) {
 	}
 }
 
+const outFlag = "-out"
+
 // The overlay is written, and the joined file is copied only when it passes.
 func TestGroup(t *testing.T) {
 	t.Parallel()
 
 	folder := t.TempDir()
-	bad := "components: {schemas: {A: {properties: {b_c: {}}}}}"
-
+	//nolint:exhaustruct_v5 // Only the data matters.
 	err := os.CopyFS(folder, fstest.MapFS{
-		"lint.json":       {Data: []byte(`{}`), Mode: 0, ModTime: time.Time{}, Sys: nil},
-		"g/v1/index.yaml": {Data: []byte("paths: {}"), Mode: 0, ModTime: time.Time{}, Sys: nil},
-		"bad.yaml":        {Data: []byte(bad), Mode: 0, ModTime: time.Time{}, Sys: nil},
+		"lint.json": {Data: []byte(`{}`)}, "g/v1/index.yaml": {Data: []byte("paths: {}")},
+		"good.yaml": {Data: []byte("paths: {}")},
+		"bad.yaml":  {Data: []byte("components: {schemas: {A: {properties: {b_c: {}}}}}")},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	out := filepath.Join(folder, "out.yaml")
-	group := []string{"-api", folder, "-group", "g/v1", "-out"}
+	group := []string{"-api", folder, "-group", "g/v1"}
 
 	for _, test := range []struct {
 		args   []string
 		status int
 	}{
-		{[]string{out}, 0},
-		{[]string{out, "-joined", filepath.Join(folder, "g", "v1", "index.yaml")}, 0},
-		{[]string{out + ".no", "-joined", filepath.Join(folder, "bad.yaml")}, 1},
+		{[]string{outFlag, out}, 0},
+		{[]string{"-joined", filepath.Join(folder, "good.yaml"), outFlag, out}, 0},
+		{[]string{"-joined", filepath.Join(folder, "bad.yaml"), outFlag, out + ".no"}, 1},
 	} {
 		if got := apigen.Main(append(group, test.args...), io.Discard); got != test.status {
 			t.Errorf("%v: status %d", test.args, got)

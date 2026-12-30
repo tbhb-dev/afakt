@@ -37,8 +37,8 @@ type Records interface {
 // secret is deleted, and can come before the record of a new secret.
 type AuditLog interface {
 	// AppendSecretAudit returns once the entry is durable.
-	AppendSecretAudit(ctx context.Context, entry audit.Entry) error
-	// HasSecretCreation reports whether the log has a actions.Created entry for the ID.
+	AppendSecretAudit(ctx context.Context, entry audit.Record) error
+	// HasSecretCreation reports whether the log has a actions.Created() entry for the ID.
 	HasSecretCreation(ctx context.Context, secretID string) (bool, error)
 }
 

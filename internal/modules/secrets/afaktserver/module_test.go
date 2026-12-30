@@ -33,9 +33,9 @@ const (
 )
 
 // auditLog stands in for the module audit, which keeps no entry of secrets yet.
-type auditLog struct{ entries []audit.Entry }
+type auditLog struct{ entries []audit.Record }
 
-func (l *auditLog) AppendSecretAudit(_ context.Context, entry audit.Entry) error {
+func (l *auditLog) AppendSecretAudit(_ context.Context, entry audit.Record) error {
 	l.entries = append(l.entries, entry)
 
 	return nil

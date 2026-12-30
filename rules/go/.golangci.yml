@@ -220,6 +220,7 @@ linters:
             - "!**/internal/modules/github/internal/webhook/**"
             - "!**/internal/platform/{activities,cli,cliprompt,config,database,dropwriter,events,health}/**"
             - "!**/internal/platform/{httpserver,lintpackages,osdrivers,problemdetails,registryhttp}/**"
+            - "!**/internal/platform/retry/**"
             - "!**/internal/platform/{telemetry,temporalserver,temporalworker,testutil}/**"
           allow:
             - $gostd
@@ -443,6 +444,10 @@ linters:
         text: "^import '(crypto/ecdsa|crypto/elliptic)' is not allowed from list 'crypto building blocks'"
       # Reason: makes ECDSA keys for certificates that crypto/x509 signs
       - path: '(^|/)internal/support/guestconn/[^/]+\.go$'
+        linters: [depguard]
+        text: "^import '(crypto/ecdsa|crypto/elliptic)' is not allowed from list 'crypto building blocks'"
+      # Reason: makes ECDSA keys for certificates that crypto/x509 signs
+      - path: '(^|/)internal/modules/workloads/internal/adapters/bootfiles/[^/]+\.go$'
         linters: [depguard]
         text: "^import '(crypto/ecdsa|crypto/elliptic)' is not allowed from list 'crypto building blocks'"
       # Reason: makes ECDSA keys for certificates that crypto/x509 signs

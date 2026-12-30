@@ -30,9 +30,12 @@ type Lock interface {
 	Release() error
 }
 
+// Acquired is the lock that an [Acquire] took.
+type Acquired struct{ Lock }
+
 // Acquire takes one lock without waiting, and returns it or an error. It also returns the
 // path of the lock's file, or "" for a lock without one.
-type Acquire func(ctx context.Context) (Lock, string, error)
+type Acquire func(ctx context.Context) (Acquired, string, error)
 
 // Unavailable stands for the lock of a server that reaches PostgreSQL only through a
 // pooler, or that can't name its secrets. Whatever needs the lock is unavailable.
@@ -71,13 +74,13 @@ func Take(
 	}
 
 	// Without this check, a mistake there would hand out secrets without a lock.
-	if first == nil {
+	if first.Lock == nil {
 		return none, func() {}, errNoLock
 	}
 
 	release := func() { _ = first.Release() }
 	if database == nil {
-		return Hold{first, path, true}, release, nil
+		return Hold{first.Lock, path, true}, release, nil
 	}
 
 	second, _, err := database(ctx)
@@ -92,13 +95,13 @@ func Take(
 		release()
 
 		return none, func() {}, errors.Join(err)
-	case second == nil:
+	case second.Lock == nil:
 		release()
 
 		return none, func() {}, errNoDatabaseLock
 	}
 
-	return Hold{second, path, true}, func() { _ = second.Release(); release() }, nil
+	return Hold{second.Lock, path, true}, func() { _ = second.Release(); release() }, nil
 }
 
 // Watch asks at each interval whether the server still holds the lock, also when nothing

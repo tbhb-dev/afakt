@@ -126,7 +126,7 @@ func (b *backing) ReadSecret(context.Context, string) (secrets.Secret, error) {
 	return record, b.secretErr
 }
 
-func (b *backing) AppendSecretAudit(context.Context, audit.Entry) error {
+func (b *backing) AppendSecretAudit(context.Context, audit.Record) error {
 	if b.auditErr == nil {
 		b.grants++
 	}
