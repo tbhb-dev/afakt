@@ -19,7 +19,7 @@ x-afakt-relations:
 
 # Translation of GitHub's events
 
-This page is for people and agents who build the receiver or read its events. It describes a proposal. The [event format](../events/envelope.md) explains the fields.
+This page is for people and agents who build the receiver or read its events. It describes a proposal, of which the receiver translates only `pull_request` today. The [event format](../events/envelope.md) explains the fields.
 
 **One webhook becomes one event, or none.** The type says which kind of record to read, and doesn't repeat GitHub's action. The reader does the same whether somebody closed a pull request or changed its title: it reads the pull request.
 
@@ -73,10 +73,10 @@ GitHub reports a new commit in pull request 42. afakt publishes this to `afakt.e
   "data": {
     "kind": "pull",
     "id": "42",
-    "repository_id": "1296269",
-    "installation_id": "12345678",
+    "repositoryID": "1296269",
+    "installationID": "12345678",
     "version": "6dcb09b5b57875f334f61aebed695e2e4193db5e",
-    "changed_at": "2026-01-15T09:30:00Z"
+    "changedAt": "2026-01-15T09:30:00Z"
   }
 }
 ```

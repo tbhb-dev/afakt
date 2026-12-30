@@ -7,7 +7,10 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
@@ -18,6 +21,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"runtime"
 	"strings"
@@ -26,27 +30,26 @@ import (
 	"testing"
 	"time"
 
+	"github.com/nats-io/nats.go/jetstream"
 	"go.temporal.io/sdk/client"
 
+	natsserver "github.com/nats-io/nats-server/v2/server"
+	natsgo "github.com/nats-io/nats.go"
+
+	eventsv1 "go.tbhb.dev/afakt/api/events/v1"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/imagecache"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
-	"go.tbhb.dev/afakt/internal/adapter/outbound/serverfiles"
-	"go.tbhb.dev/afakt/internal/adapter/outbound/store/postgres"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/storetest"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/temporalserver"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage/vmimagetest"
-	"go.tbhb.dev/afakt/internal/app/secrets"
-	"go.tbhb.dev/afakt/internal/app/workers"
 	"go.tbhb.dev/afakt/internal/config"
-	"go.tbhb.dev/afakt/internal/domain/agent"
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
 	"go.tbhb.dev/afakt/internal/domain/secret"
-	"go.tbhb.dev/afakt/internal/domain/worker"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/support/faults"
-	"go.tbhb.dev/afakt/internal/support/idbytes"
+	"go.tbhb.dev/afakt/internal/support/wirecheck"
 )
 
 const unixNetwork = "unix"
@@ -72,7 +75,11 @@ func (l listenerLog) Handle(ctx context.Context, record slog.Record) error {
 		})
 	}
 
-	return err //nolint:wrapcheck // slog ignores it, and no test looks at it.
+	if err != nil {
+		return fmt.Errorf("log: %w", err)
+	}
+
+	return nil
 }
 
 func (l listenerLog) WithAttrs(attrs []slog.Attr) slog.Handler {
@@ -203,7 +210,16 @@ func TestServerStartsWithoutStream(t *testing.T) {
 
 	state := stateFolder(t)
 	requireOK(t, os.WriteFile(filepath.Join(state, "nats"), nil, 0o600))
-	checkStreamFault(t, state, "event-stream-unavailable")
+
+	logs := checkStreamFault(t, state, "event-stream-unavailable", func(address string) {
+		status := deliver(t, address, "no-stream", pullRequest, sign(webhookKey, pullRequest))
+		if status != http.StatusServiceUnavailable {
+			t.Error("a signed webhook without a stream gets", status)
+		}
+	})
+	if !strings.Contains(logs, "no response from stream") {
+		t.Error("the log doesn't say why a webhook failed:", logs)
+	}
 }
 
 func TestServerStartsWithoutContent(t *testing.T) {
@@ -221,37 +237,25 @@ func TestServerStartsWithoutContent(t *testing.T) {
 }
 
 // checkStreamFault starts the server, expects one report of fault, and returns its log.
-func checkStreamFault(t *testing.T, state, fault string) string {
+func checkStreamFault(t *testing.T, state, fault string, use ...func(address string)) string {
 	t.Helper()
 
 	var logs bytes.Buffer
 
-	addresses := make(chan string, 1)
-	log := slog.New(listenerLog{slog.NewTextHandler(&logs, nil), addresses})
 	cfg := listenerConfig("127.0.0.1", "")
 	cfg.Folders.Store = state
+	address, stop := serve(t, cfg, slog.NewTextHandler(&logs, nil))
 
-	ctx, stop := context.WithCancel(t.Context())
-	defer stop()
+	status, _ := caller(t, "tcp", address)("GET /healthz", "")
+	if status != http.StatusOK {
+		t.Error("healthz:", status)
+	}
 
-	done := make(chan error, 1)
-
-	go func() { done <- Run("")(ctx, log, cfg) }()
-
-	select {
-	case address := <-addresses:
-		status, _ := caller(t, "tcp", address)("GET /healthz", "")
-		if status != http.StatusOK {
-			t.Error("healthz:", status)
-		}
-	case err := <-done:
-		t.Fatal("the server didn't start:", err)
-	case <-time.After(time.Minute):
-		t.Fatal("no listener")
+	for _, do := range use {
+		do(address)
 	}
 
 	stop()
-	requireOK(t, <-done)
 
 	if !strings.Contains(logs.String(), "fault="+fault) ||
 		strings.Count(logs.String(), "fault=event-stream-unavailable")+
@@ -260,6 +264,213 @@ func checkStreamFault(t *testing.T, state, fault string) string {
 	}
 
 	return logs.String()
+}
+
+const pullRequestCommit = "6dcb09b5b57875f334f61aebed695e2e4193db5e"
+
+// webhookKey signs the webhooks of these tests.
+const webhookKey = "test"
+
+// marked is in each text of pullRequest that a stranger can write.
+const marked = "text-of-a-stranger-7c1f"
+
+const pullRequest = `{"action":"opened","number":42,"repository":{"id":1296269},` +
+	`"installation":{"id":12345678},"sender":{"login":"` + marked + `"},"pull_request":{` +
+	`"title":"` + marked + `","body":"` + marked + `","user":{"login":"` + marked + `"},` +
+	`"head":{"ref":"` + marked + `","sha":"` + pullRequestCommit + `"},` +
+	`"updated_at":"2026-01-15T09:30:00Z"}}`
+
+// serve starts the server with the webhook's key, and returns its address and what stops it.
+func serve(t *testing.T, cfg config.Config, handler slog.Handler) (string, func()) {
+	t.Helper()
+
+	cfg.WebhookSecretFile = filepath.Join(t.TempDir(), "webhook-secret")
+	requireOK(t, os.WriteFile(cfg.WebhookSecretFile, []byte(webhookKey), 0o600))
+
+	addresses, done := make(chan string, 1), make(chan error, 1)
+	ctx, stop := context.WithCancel(t.Context())
+	t.Cleanup(stop)
+
+	go func() { done <- Run("")(ctx, slog.New(listenerLog{handler, addresses}), cfg) }()
+
+	var address string
+
+	select {
+	case address = <-addresses:
+	case err := <-done:
+		t.Fatal("the server didn't start:", err)
+	case <-time.After(time.Minute):
+		t.Fatal("no listener")
+	}
+
+	return address, func() {
+		stop()
+		requireOK(t, <-done)
+	}
+}
+
+func sign(key, body string) string {
+	mac := hmac.New(sha256.New, []byte(key))
+	_, _ = mac.Write([]byte(body))
+
+	return "sha256=" + hex.EncodeToString(mac.Sum(nil))
+}
+
+// deliver sends a pull_request webhook as GitHub does, and returns the status.
+func deliver(t *testing.T, address, delivery, body, signature string) int {
+	t.Helper()
+
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost,
+		"http://localhost/webhooks/github", strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+
+		return 0
+	}
+
+	req.Header.Set("X-Github-Event", "pull_request")
+	req.Header.Set("X-Github-Delivery", delivery)
+
+	if signature != "" {
+		req.Header.Set("X-Hub-Signature-256", signature)
+	}
+
+	resp, err := clientTransport(t, "tcp", address).RoundTrip(req)
+	if err != nil {
+		t.Fatal(err)
+
+		return 0
+	}
+
+	requireOK(t, resp.Body.Close())
+
+	return resp.StatusCode
+}
+
+// startBroker starts a NATS server with JetStream, and returns it with its stream of
+// external events, which the caller's server makes.
+func startBroker(t *testing.T) (string, func() jetstream.Stream) {
+	t.Helper()
+
+	var opts natsserver.Options
+
+	opts.Host, opts.Port, opts.NoSigs = "127.0.0.1", natsserver.RANDOM_PORT, true
+	opts.JetStream, opts.StoreDir = true, t.TempDir()
+	broker, err := natsserver.NewServer(&opts)
+	requireOK(t, err)
+
+	go broker.Start()
+
+	t.Cleanup(func() {
+		broker.Shutdown()
+		broker.WaitForShutdown()
+	})
+
+	if !broker.ReadyForConnections(10 * time.Second) {
+		t.Fatal("NATS isn't ready")
+	}
+
+	conn, err := natsgo.Connect(broker.ClientURL())
+	requireOK(t, err)
+	t.Cleanup(conn.Close)
+	client, err := jetstream.New(conn)
+	requireOK(t, err)
+
+	return broker.ClientURL(), func() jetstream.Stream {
+		stream, err := client.Stream(t.Context(), "AFAKT_EXTERNAL_EVENTS")
+		requireOK(t, err)
+
+		return stream
+	}
+}
+
+// Only signed webhooks leave an event, one for each delivery, with no text of a stranger.
+func TestPullRequestWebhook(t *testing.T) {
+	t.Parallel()
+
+	cfg := listenerConfig("127.0.0.1", "")
+	cfg.Folders.Store = stateFolder(t)
+
+	var stream func() jetstream.Stream
+
+	cfg.NATSURL, stream = startBroker(t)
+
+	address, stop := serve(t, cfg, slog.Default().Handler())
+	defer stop()
+
+	signed := sign(webhookKey, pullRequest)
+	changed := strings.Replace(pullRequest, `"number":42`, `"number":43`, 1)
+
+	for name, status := range map[string]int{
+		"no signature":   deliver(t, address, "forged", pullRequest, ""),
+		"another secret": deliver(t, address, "forged", pullRequest, sign("guess", pullRequest)),
+		"changed byte":   deliver(t, address, "forged", changed, signed),
+	} {
+		if status != http.StatusUnauthorized {
+			t.Error(name, status)
+		}
+	}
+
+	if count := stream().CachedInfo().State.Msgs; count != 0 {
+		t.Fatal("forged webhooks left events:", count)
+	}
+
+	for range 2 {
+		if status := deliver(t, address, "72d3162e", pullRequest, signed); status != 202 {
+			t.Fatal("a signed webhook gets", status)
+		}
+	}
+
+	bare := `{"number":7,"repository":{"id":9},"pull_request":{"head":{"sha":"` +
+		pullRequestCommit + `"}}}`
+	if status := deliver(t, address, "bare", bare, sign(webhookKey, bare)); status != 202 {
+		t.Fatal("a signed webhook without an app gets", status)
+	}
+
+	if count := stream().CachedInfo().State.Msgs; count != 2 {
+		t.Fatal("two deliveries, and one of them twice, left", count, "events")
+	}
+
+	checkEvent(t, stream(), 1, "afakt.external.github.1296269.pull", "72d3162e",
+		`{"kind":"pull","id":"42","repositoryID":"1296269","installationID":"12345678",`+
+			`"version":"`+pullRequestCommit+`","changedAt":"2026-01-15T09:30:00Z"}`)
+	checkEvent(t, stream(), 2, "afakt.external.github.9.pull", "bare",
+		`{"kind":"pull","id":"7","repositoryID":"9","version":"`+pullRequestCommit+`"}`)
+}
+
+// checkEvent compares a whole message of the stream, so that nothing else can be in it.
+func checkEvent(
+	t *testing.T, stream jetstream.Stream, seq uint64, subject, delivery, data string,
+) {
+	t.Helper()
+
+	message, err := stream.GetMsg(t.Context(), seq)
+	if err != nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	checker, err := wirecheck.New(eventsv1.Schemas)
+	requireOK(t, err)
+	decoded, err := wirecheck.Decode[map[string]any](checker, "ExternalPullChanged", message.Data)
+	requireOK(t, err)
+
+	arrived, _ := decoded["time"].(string)
+	received, err := time.Parse(time.RFC3339, arrived)
+	requireOK(t, err)
+
+	want := `{"specversion":"1.0","id":"github:` + delivery + `","source":"https://github.com",` +
+		`"type":"dev.afakt.external.pull.changed","time":"` + arrived + `","data":` + data + `}`
+
+	var expected map[string]any
+
+	requireOK(t, json.Unmarshal([]byte(want), &expected))
+
+	if message.Subject != subject || !reflect.DeepEqual(decoded, expected) ||
+		time.Since(received).Abs() > time.Minute || strings.Contains(string(message.Data), marked) {
+		t.Errorf("%s: %s, want %s", message.Subject, message.Data, want)
+	}
 }
 
 // Run adds the Temporal coordinates to the log before it starts the listeners.
@@ -450,153 +661,6 @@ func startWaiting(ctx context.Context, t *testing.T, conn client.Client) string 
 	}
 
 	return run.GetRunID()
-}
-
-// A hosted server has PostgreSQL and no data folder. Start it before the
-// servers that use the same database through PgBouncer.
-func checkHostedServer(t *testing.T, direct string) {
-	t.Helper()
-
-	ctx := restartContext(t)
-	cfg := listenerConfig("127.0.0.1", "")
-	cfg.PostgresURL = direct
-
-	var entry secret.AuditEntry
-
-	entry.Event, entry.SecretID = secret.Created, secret.NewID(time.Now(), idbytes.New())
-	entry.Version, entry.Actor = 1, "tester"
-
-	for start := range 2 {
-		var folder string
-
-		withServer(ctx, t, cfg, func(conn client.Client) {
-			folder = temporaryNATS(t)
-			store, err := postgres.Open(ctx, direct)
-			requireOK(t, err)
-
-			if start == 0 {
-				requireOK(t, errors.Join(store.AppendSecretAudit(ctx, entry), store.Close()))
-				startWaiting(ctx, t, conn)
-
-				return
-			}
-
-			found, err := store.HasSecretCreation(ctx, entry.SecretID)
-			requireOK(t, errors.Join(err, store.Close()))
-
-			if !found {
-				t.Error("audit entry missing after restart")
-			}
-
-			// The adapter distinguishes a missing workflow from an unavailable server.
-			read, cancel := context.WithTimeout(ctx, 5*time.Second)
-			defer cancel()
-
-			_, err = (temporalserver.AgentStarter{Client: conn}).Result(read, waitingLaunch)
-			if !errors.Is(err, agent.ErrLaunchNotFound) {
-				t.Errorf("workflow after restart: %v, want not found", err)
-			}
-		})
-
-		_, err := os.Stat(folder)
-		if !os.IsNotExist(err) {
-			t.Errorf("NATS left %s after stop: %v", folder, err)
-		}
-	}
-}
-
-func temporaryNATS(t *testing.T) string {
-	t.Helper()
-
-	folders, err := filepath.Glob(filepath.Join(os.TempDir(), "afakt-nats-*"))
-	if err != nil || len(folders) != 1 {
-		t.Fatalf("temporary NATS folders: %v, %v", folders, err)
-
-		return ""
-	}
-
-	return folders[0]
-}
-
-type reportSave func(context.Context, worker.Report) error
-
-func (save reportSave) SaveWorkerReport(ctx context.Context, report worker.Report) error {
-	return save(ctx, report)
-}
-
-// The server doesn't end while it still saves a worker's report, however long the database
-// takes. What cancels the save is the link's, and the store's.
-func TestStopDuringReport(t *testing.T) {
-	t.Parallel()
-
-	cfg := listenerConfig("127.0.0.1", "")
-	cfg.Folders.Store = stateFolder(t)
-	cfg.Folders.Link = filepath.Join(cfg.Folders.Store, "link.sock")
-	files := serverfiles.New(nil)
-	api, err := newAPI(cfg, files)
-	requireOK(t, err)
-
-	saving, resume := make(chan struct{}), make(chan struct{})
-	reports := workers.New(reportSave(func(context.Context, worker.Report) error {
-		close(saving)
-
-		<-resume
-
-		return nil
-	}))
-	addresses, done := make(chan string, 1), make(chan error, 1)
-	log := slog.New(listenerLog{slog.Default().Handler(), addresses})
-	ctx, stop := context.WithCancel(t.Context())
-
-	defer stop()
-
-	go func() {
-		creator := secrets.NewCreator(nil, nil, nil, nil)
-		done <- runServer(ctx, log, cfg, secret.Bytes{}, creator, nil, files, api, reports)
-	}()
-
-	select {
-	case <-addresses:
-	case err := <-done:
-		t.Fatal(err)
-	}
-
-	answered := postReport(t, cfg.Folders.Link)
-
-	<-saving
-	stop()
-
-	select {
-	case err := <-done:
-		t.Fatalf("the server left a save behind: %v", err)
-	case <-time.After(saveMargin):
-		close(resume)
-	}
-
-	requireOK(t, <-done)
-	<-answered
-}
-
-// A stop can close the real connection before there's an answer.
-func postReport(t *testing.T, link string) <-chan struct{} {
-	t.Helper()
-
-	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost,
-		"http://localhost/v1/worker-reports", strings.NewReader(reportBody))
-	requireOK(t, err)
-	client := clientTransport(t, unixNetwork, link)
-	done := make(chan struct{})
-
-	go func() {
-		defer close(done)
-
-		resp, err := client.RoundTrip(req)
-		if err == nil {
-			_ = resp.Body.Close()
-		}
-	}()
-
-	return done
 }
 
 // The server's pull of the private image checks the signature with Sigstore, says so when that

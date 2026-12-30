@@ -98,7 +98,9 @@ afakt corrects these faults itself, or they're over after a while. Nobody has to
 
 ## Without effect until a later part
 
-[NATS can't keep the stream for external events](../../faults/event-stream-unavailable.md): afakt doesn't publish to this stream yet, so nobody loses anything. When the webhook receiver publishes to it, the fault needs an alarm, because afakt would then lose GitHub's events and nobody would notice.
+[NATS can't keep the stream for external events](../../faults/event-stream-unavailable.md): signed webhooks get 503. That stops no work today, as afakt has yet to read the stream. An alarm has to come with the first reader, because otherwise nobody would notice that afakt misses changes on GitHub.
+
+[afakt can't read a value in GitHub's webhook](../../faults/github-webhook-unreadable.md): the first reader brings the need for this alarm too.
 
 [NATS can't keep the store for workload content](../../faults/content-store-unavailable.md). Workloads don't use the bucket yet.
 

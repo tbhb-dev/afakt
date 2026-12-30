@@ -6,7 +6,7 @@ workspace "afakt" "The architecture of afakt, a factory that runs AI agents in m
         caller = person "Caller" "A person, agent or automation that creates agents, sends them messages and reads their results."
 
         providers = softwareSystem "Model providers" "Anthropic, OpenAI and Google, reached for model traffic, sign-ins and usage reports." "External"
-        forge = softwareSystem "Forge" "Hosts repositories, sends push webhooks and receives afakt's signed commits." "External"
+        forge = softwareSystem "Forge" "Hosts repositories, sends webhooks and receives afakt's signed commits." "External"
         mcpUpstreams = softwareSystem "MCP upstreams" "Remote MCP servers whose tools agents may call." "External"
         registry = softwareSystem "Image registry" "Serves afakt's releases, its signed VM images and container images." "External"
         telemetry = softwareSystem "Telemetry stack" "The operator's OpenTelemetry back end, in hosted mode." "External"
@@ -92,7 +92,7 @@ workspace "afakt" "The architecture of afakt, a factory that runs AI agents in m
         afakt.cli -> afakt.server.api "Calls the API. Command telemetry is proposed." "HTTPS or Unix socket"
         afakt.cli -> afakt.supervisor.control "Runs local workloads" "Control socket"
         afakt.webUi -> afakt.server.api "Calls and attaches" "HTTPS, SSE, WebSocket"
-        forge -> afakt.server.api "Sends push webhooks" "HTTPS"
+        forge -> afakt.server.api "Sends webhooks" "HTTPS"
         afakt.server.committer -> forge "Pushes the signed commit" "HTTPS"
         afakt.server.forgeProxy -> forge "Fetches one repository" "HTTPS"
         afakt.server.llmGateway -> providers "Forwards model requests" "HTTPS"
