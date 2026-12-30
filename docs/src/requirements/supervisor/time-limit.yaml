@@ -3,9 +3,9 @@ type: Requirement
 tags:
   - workloads
 x-afakt-id: 01maka348hf3w8vkayde246tp9
-x-afakt-requirement-status: approved
+x-afakt-requirement-status: draft
 x-afakt-ears:
-  when: an instance's time to live has passed since the worker's claim, or with `--local` since its creation
+  when: an instance's time to live has passed since the worker's claim
   system: supervisor
   shall: end the instance and keep the workload's disks
 x-afakt-reason: A job that hangs, or a workload that someone forgot, otherwise holds its memory until the computer restarts.

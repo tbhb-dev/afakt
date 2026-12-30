@@ -229,6 +229,8 @@ In a later instance of a workload, steps 2 and 3 find everything there already, 
 
 ## In the first iteration
 
+On `main`, the first iteration has these differences:
+
 - **A workload has two writable disks,** a workspace disk with 32 GiB by default and a scratch disk with 64 GiB. The guest's own files are on scratch too.
 - **A full scratch disk stops commands** for the whole workload. [Issue 646](https://github.com/tbhb-dev/afakt/issues/646) tracks this, and the system disk solves it.
 - **The root is writable,** and `/tmp`, `/var/tmp`, and the home folder are part of it. Processes run as user 1000.

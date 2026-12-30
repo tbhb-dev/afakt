@@ -115,7 +115,7 @@ unless { context.arguments has owner && context.arguments.owner == "example" };
 - **The gateway sends on the arguments that it decided about.** It refuses a call with the same key twice, or with `Owner` where the tool has `owner`. Some servers take those for the same key, and a rule doesn't.
 - **A rule about an argument that no accepted tool has doesn't load.** Cedar can't find that mistake by itself, because each tool has other arguments.
 - **What a server says about its tools never decides.** A tool can call itself read-only and still write.
-- **Without a launch, a workload has no tools.** That includes each one with `--local`.
+- **Without a launch, a workload has no tools.**
 
 ## Limits on arguments
 
