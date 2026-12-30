@@ -155,13 +155,18 @@ func TestBadMarkers(t *testing.T) {
 		".gitattributes": "internal/domain/** -pr-coverage\n", profile: "mode: atomic\n",
 	})
 
+	const ignored, moved = "//coverage:ignore why\nfunc F() {}\n", "in its new places"
+
 	for _, bad := range []struct{ name, source, want string }{
 		{"p/q.go", "//coverage:ignore\nfunc F() {}\n", "give the reason"},
 		{
 			"p/q.go", "func F() {\n\tprintln() //coverage:ignore why\n\tif true {\n\t}\n}\n",
 			"opens a function or a block",
 		},
-		{"internal/domain/d/d.go", "//coverage:ignore why\nfunc F() {}\n", "isn't allowed under"},
+		{"internal/domain/d/d.go", ignored, "isn't allowed under"},
+		{"internal/modules/m/d.go", ignored, moved},
+		{"internal/modules/m/internal/domain/d.go", ignored, moved},
+		{"internal/platform/typeid/d.go", ignored, moved},
 	} {
 		commit(t, map[string]string{bad.name: "package p\n\n" + bad.source})
 

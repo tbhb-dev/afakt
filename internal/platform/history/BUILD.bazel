@@ -4,6 +4,7 @@ load("@rules_go//go:def.bzl", "go_library", "go_test")
 # Copyright Tony Burns
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@afakt_rules_go//:defs.bzl", "gobco_test")
 
 repo_files()
 
@@ -19,4 +20,13 @@ go_test(
     name = "history_test",
     srcs = ["history_test.go"],
     deps = [":history"],
+)
+
+# Every condition here must be both true and false in the tests (go-testing-008).
+gobco_test(
+    name = "history_gobco_test",
+    # Go reads vendored packages only beside this list.
+    data = ["//vendor:modules.txt"],
+    go_mod = "//:go.mod",
+    tests = [":history_test"],
 )

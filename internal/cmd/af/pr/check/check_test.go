@@ -317,6 +317,7 @@ func TestTestsQuery(t *testing.T) {
 		"kind('^go_test rule$', //...)",
 		`except attr(tags, '(^\[|, )manual(, |\]$)', //...)`,
 		"+ kind('.*_test rule', rdeps(//internal/domain:all, $changed))",
+		"+ kind('^gobco_test rule$', set(//p:all))",
 	} {
 		if !strings.Contains(query, part) {
 			t.Errorf("%q is missing in the query:\n%s", part, query)
