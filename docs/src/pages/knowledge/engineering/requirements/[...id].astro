@@ -3,8 +3,9 @@
 // Copyright Tony Burns
 
 import { getCollection } from "astro:content"
-import StarlightPage from "@astrojs/starlight/components/StarlightPage.astro"
 import Prose from "../../../../components/Prose.astro"
+import Record from "../../../../components/Record.astro"
+import { phrases, type InlinePart } from "../../../../records/inline"
 import { plain, requirement } from "../../../../records/model"
 import { COMES_FROM } from "../../../../records/target"
 
@@ -13,39 +14,25 @@ export async function getStaticPaths() {
 }
 
 const { id, sentence, reason, state, part, origins, verifications } = await requirement(Astro.props.entry)
-const headings = [
-  { depth: 2, slug: "why", text: "Why" },
-  { depth: 2, slug: "verification", text: "Verification" },
+const words = (value: string): InlinePart => ({ kind: "text", value })
+const link = (href: string, text: string): InlinePart => ({ kind: "link", href, label: phrases(text) })
+const facts = [
+  { label: "Part of afakt", values: [part.flatMap(({ title, page }, i) => [words(i > 0 ? " › " : ""), link(page, title)])] },
+  { label: COMES_FROM, values: origins.map(({ kind, text, href }) => [words(`${kind}: `), ...(href ? [link(href, text)] : phrases(text))]) },
 ]
+const sections = [{ slug: "why", title: "Why" }, { slug: "verification", title: "Verification" }]
 ---
-<StarlightPage frontmatter={{ type: "Requirement", title: plain(sentence), description: plain(reason), "x-afakt-requirement-status": state }} {headings}>
-  <h2 id="why">Why</h2>
-  <p><Prose text={reason} /></p>
-  <dl class="requirement">
-    <dt>ID</dt>
-    {/* Without a weight, Pagefind joins the ID with the text beside it, and no search finds it. */}
-    <dd><code data-pagefind-weight="10">{id.split("/").at(-1)}</code></dd>
-    <dt>Part of afakt</dt>
-    <dd>{part.map(({ title, page }, i) => <>{i > 0 && " › "}<a href={page}>{title}</a></>)}</dd>
-    <dt>{COMES_FROM}</dt>
-    {origins.map(({ kind, text, href }) => (
-      <dd>{kind}: {href ? <a {href}><Prose {text} /></a> : <Prose {text} />}</dd>
-    ))}
-  </dl>
-  <h2 id="verification">Verification</h2>
-  {verifications.length === 0 && <p>Nobody has written how to verify this yet.</p>}
-  <ul>
-    {verifications.map(({ shows, how }) => (
-      <li>
-        <Prose text={shows} /><br />
-        <small>{how}</small>
-      </li>
-    ))}
-  </ul>
-</StarlightPage>
-<style is:global>
-  /* Astro can load this on every page, so it applies only where a requirement is. Its title is a sentence, which needs smaller text. */
-  :root:has(dl.requirement) .page-title-band h1 {
-    font: var(--afakt-docs-text-h3-wide);
-  }
-</style>
+<Record frontmatter={{ type: "Requirement", title: plain(sentence), description: plain(reason), "x-afakt-requirement-status": state }} sentence id={id.split("/").at(-1)!} {facts} {sections}>
+  <p slot="why"><Prose text={reason} /></p>
+  <Fragment slot="verification">
+    {verifications.length === 0 && <p>Nobody has written how to verify this yet.</p>}
+    <ul>
+      {verifications.map(({ shows, how }) => (
+        <li>
+          <Prose text={shows} /><br />
+          <small>{how}</small>
+        </li>
+      ))}
+    </ul>
+  </Fragment>
+</Record>

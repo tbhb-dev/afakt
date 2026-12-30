@@ -269,3 +269,44 @@ func TestConcurrentOpen(t *testing.T) {
 		}
 	}
 }
+
+// The default level of these stores' transactions is the strictest one, which the
+// store doesn't take for a new project.
+const strictest = " synchronous_commit=off default_transaction_isolation=serializable"
+
+func TestProjects(t *testing.T) {
+	t.Parallel()
+
+	path := emptySchema(t) + strictest
+	storetest.Projects(t, openStore(t, path), storetest.OpenSQL(t, "pgx", path), true)
+}
+
+func TestProjectProperties(t *testing.T) {
+	t.Parallel()
+
+	path := emptySchema(t) + strictest
+	database := storetest.OpenSQL(t, "pgx", path)
+	storetest.ProjectProperties(t, openStore(t, path), openStore(t, path), database)
+}
+
+func TestHistoryCoverage(t *testing.T) {
+	t.Parallel()
+
+	path := emptySchema(t)
+	openStore(t, path)
+	storetest.HistoryCoverage(t, storetest.OpenSQL(t, "pgx", path), true)
+}
+
+func TestProjectWriter(t *testing.T) {
+	t.Parallel()
+
+	storetest.HoldProject(t, postgres.Open)
+}
+
+// The address has no option, so the store has the server's settings for durability.
+func TestProjectSurvives(t *testing.T) {
+	t.Parallel()
+
+	path := emptySchema(t)
+	storetest.ProjectSurvives(t, postgres.Open, path, storetest.OpenSQL(t, "pgx", path))
+}

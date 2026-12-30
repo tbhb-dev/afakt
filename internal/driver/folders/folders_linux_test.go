@@ -18,7 +18,6 @@ import (
 )
 
 const (
-	homeEnv     = "HOME"
 	dataEnv     = "XDG_DATA_HOME"
 	stateEnv    = "XDG_STATE_HOME"
 	cacheEnv    = "XDG_CACHE_HOME"
