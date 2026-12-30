@@ -61,7 +61,6 @@ type box struct {
 	spec   []byte
 }
 
-//nolint:ireturn // The fake daemon answers as the client of containerd.
 func (d *daemon) NewContainer(
 	ctx context.Context, _ string, opts ...client.NewContainerOpts,
 ) (client.Container, error) {
@@ -89,8 +88,6 @@ func (b *box) Spec(context.Context) (*oci.Spec, error) {
 }
 
 // NewTask makes process 1, which catatonit would be.
-//
-//nolint:ireturn // The fake container makes process 1 as containerd does.
 func (b *box) NewTask(
 	_ context.Context, create cio.Creator, _ ...client.NewTaskOpts,
 ) (client.Task, error) {
@@ -121,7 +118,6 @@ func newProcess(owner *daemon, pipes cio.IO, script string) *process {
 	}
 }
 
-//nolint:ireturn // The fake process starts commands through the same interface.
 func (p *process) Exec(
 	_ context.Context, name string, described *specs.Process, create cio.Creator,
 ) (client.Process, error) {
@@ -185,7 +181,6 @@ func (p *process) Wait(ctx context.Context) (<-chan client.ExitStatus, error) {
 
 func (p *process) Pid() uint32 { return p.pid }
 
-//nolint:ireturn // The runtime reads the pipes through the interface of containerd.
 func (p *process) IO() cio.IO { return p.pipes }
 
 func (p *process) CloseIO(context.Context, ...client.IOCloserOpts) error {

@@ -1,0 +1,39 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "afaktserver",
+    srcs = ["module.go"],
+    importpath = "go.tbhb.dev/afakt/internal/modules/web/afaktserver",
+    visibility = ["//:__subpackages__"],
+    deps = [
+        "//internal/modules/web",
+        "//internal/modules/web/internal/site",
+        "//internal/platform/health",
+    ],
+)
+
+go_test(
+    name = "afaktserver_test",
+    srcs = [
+        "helpers_test.go",
+        "module_test.go",
+        "order_test.go",
+        "refusals_test.go",
+    ],
+    # A failure then prints its seed, and no file that ends with the sandbox.
+    args = ["-rapid.nofailfile"],
+    visibility = ["//:__pkg__"],
+    deps = [
+        ":afaktserver",
+        "//internal/modules/web",
+        "//internal/platform/health",
+        "//internal/platform/webroutes",
+        "//vendor/pgregory.net/rapid",
+    ],
+)

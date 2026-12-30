@@ -27,6 +27,7 @@ go_test(
     visibility = ["//:__pkg__"],
     deps = [
         ":dns",
+        "//internal/modules/workloads/internal/guest/osdrivers/sockets",
         "//vendor/codeberg.org/miekg/dns",
         "//vendor/pgregory.net/rapid",
     ],

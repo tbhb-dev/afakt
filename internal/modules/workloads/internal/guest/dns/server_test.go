@@ -22,6 +22,7 @@ import (
 	wire "codeberg.org/miekg/dns"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/guest/dns"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/guest/osdrivers/sockets"
 )
 
 const (
@@ -42,18 +43,20 @@ func start(tb testing.TB, names ...string) (*dns.Table, string) {
 	}
 
 	// The TCP port of the number that UDP got can be taken, so try again.
-	server, err := dns.Listen(tb.Context(), "127.0.0.1:0", table)
+	packets, listener, err := sockets.ListenPair(tb.Context(), "127.0.0.1:0")
 	for range 100 {
 		if !errors.Is(err, syscall.EADDRINUSE) {
 			break
 		}
 
-		server, err = dns.Listen(tb.Context(), "127.0.0.1:0", table)
+		packets, listener, err = sockets.ListenPair(tb.Context(), "127.0.0.1:0")
 	}
 
-	if err != nil || server == nil {
+	if err != nil || packets == nil || listener == nil {
 		panic(err) // nilaway doesn't see that t.Fatal ends the test
 	}
+
+	server := dns.Serve(packets, listener, table)
 
 	tb.Cleanup(server.Close)
 

@@ -173,6 +173,7 @@ components:
   # RFC 0018's modules, one for each folder
   mod_web: {in: internal/modules/web}
   mod_web_site: {in: internal/modules/web/internal/site}
+  mod_web_server: {in: internal/modules/web/afaktserver}
   # RFC 0018's shared platform packages without a driver or faults
   plat_bytesize: {in: internal/platform/bytesize}
   plat_capture: {in: internal/platform/capture}
@@ -190,6 +191,7 @@ components:
   plat_testutil: {in: internal/platform/testutil}
   plat_testutil_cli: {in: internal/platform/testutil/cli}
   plat_typeid: {in: internal/platform/typeid}
+  plat_webroutes: {in: internal/platform/webroutes}
   # outbound adapters, one each
   out_temporalserver: {in: internal/adapter/outbound/temporalserver}
   out_dialect: {in: internal/adapter/outbound/store/dialect}
@@ -312,6 +314,9 @@ components:
   workloads_guest_agent: {in: internal/modules/workloads/internal/guest/agent}
   workloads_guest_capture: {in: internal/modules/workloads/internal/guest/capture}
   workloads_guest_dns: {in: internal/modules/workloads/internal/guest/dns}
+  workloads_guest_osdrivers_linux_transparent:
+    in: internal/modules/workloads/internal/guest/osdrivers/linux/transparent
+  workloads_guest_osdrivers_sockets: {in: internal/modules/workloads/internal/guest/osdrivers/sockets}
   workloads_guest_launch: {in: internal/modules/workloads/internal/guest/launch}
   workloads_guest_launch_launcher: {in: internal/modules/workloads/internal/guest/launch/testdata/launcher}
   workloads_guest_launch_limits: {in: internal/modules/workloads/internal/guest/launch/limits}
@@ -572,7 +577,10 @@ deps:
     canUse: [temporal_sdk, rapid]
   in_web: {mayDependOn: [in_web]}
   mod_web: {mayDependOn: [mod_web], canUse: [toml]}  # Only a test can use toml.
-  mod_web_site: {mayDependOn: [mod_web_site]}
+  mod_web_site: {mayDependOn: [mod_web_site, plat_webroutes], canUse: [rapid]}  # Only a test uses rapid.
+  mod_web_server:
+    mayDependOn: [mod_web_server, mod_web, mod_web_site, plat_webroutes, plat_health]
+    canUse: [rapid]  # Only a test can use rapid.
   plat_bytesize: {mayDependOn: [plat_bytesize], canUse: [rapid]}  # Only a test can use rapid.
   plat_capture: {mayDependOn: [plat_capture]}
   plat_cli: {mayDependOn: [plat_cli, plat_errs], canUse: [cobra, pty, term]}  # Only a test can use pty.
@@ -589,6 +597,7 @@ deps:
   plat_testutil: {mayDependOn: [plat_testutil], canUse: [testscript]}
   plat_testutil_cli: {mayDependOn: [plat_testutil_cli], canUse: [cobra]}
   plat_typeid: {mayDependOn: [plat_typeid], canUse: [rapid]}  # Only a test can use rapid.
+  plat_webroutes: {mayDependOn: [plat_webroutes]}
   in_webhook: {mayDependOn: [in_webhook, domain_event, domain_secret], canUse: [xrate]}
   in_guestconn:
     mayDependOn: [in_guestconn, domain_typeid, s_guestconn, s_idbytes, s_wirecheck, s_guestrules, api_guest]
@@ -818,6 +827,8 @@ deps:
       - workloads_guest_agent
       - workloads_guest_capture
       - workloads_guest_dns
+      - workloads_guest_osdrivers_linux_transparent
+      - workloads_guest_osdrivers_sockets
       - workloads_guest_launch
       - workloads_guest_patch
       - workloads_guest_pid1
@@ -827,7 +838,13 @@ deps:
       - workloads_guesttest
     canUse: [xsys, containerd]
   workloads_guest_capture: {mayDependOn: [workloads_guest_capture], canUse: [xsys, rapid]}  # Only a test can use rapid.
-  workloads_guest_dns: {mayDependOn: [workloads_guest_dns], canUse: [dns, rapid]}  # Only a test can use rapid.
+  workloads_guest_dns:
+    mayDependOn: [workloads_guest_dns, workloads_guest_osdrivers_sockets]
+    canUse: [dns, rapid]  # Only a test can use rapid.
+  workloads_guest_osdrivers_linux_transparent:
+    mayDependOn: [workloads_guest_osdrivers_linux_transparent]
+    canUse: [xsys]
+  workloads_guest_osdrivers_sockets: {mayDependOn: [workloads_guest_osdrivers_sockets]}
   workloads_guest_pid1: {mayDependOn: [workloads_guest_pid1, workloads_root], canUse: [xsys]}
   workloads_guest_runtime:
     mayDependOn: [workloads_guest_runtime, workloads_guest_launch, workloads_guest_tasklog, workloads_root]
