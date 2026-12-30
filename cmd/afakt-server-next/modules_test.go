@@ -104,6 +104,7 @@ func recordingStarts(order *[]string, failAt int) moduleSet {
 
 		for i := range 3 {
 			idx := i
+
 			hooks.starts = append(hooks.starts, moduleStarter{
 				start: func(context.Context) error {
 					*order = append(*order, fmt.Sprintf("start-%d", idx))
@@ -147,7 +148,10 @@ func TestFailedModuleStartStopsStarted(t *testing.T) {
 		recordingStarts(&order, 2))
 
 	if code == 0 || !strings.Contains(stderr.String(), "start module-2") {
-		t.Fatalf("exit = %d, stderr = %q; want non-zero with module-2 failure", code, stderr.String())
+		t.Fatalf(
+			"exit = %d, stderr = %q; want non-zero with module-2 failure",
+			code, stderr.String(),
+		)
 	}
 
 	want := []string{"start-0", "start-1", "start-2", "stop-1", "stop-0"}

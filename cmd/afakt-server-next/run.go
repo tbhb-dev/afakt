@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"slices"
 
 	"go.tbhb.dev/afakt/internal/httpapi/system"
 	"go.tbhb.dev/afakt/internal/platform/cli"
@@ -140,7 +141,7 @@ func start(
 ) (listeners, error) {
 	prog.checks.Ready("temporal", conn.workflows.temporal.Healthy)
 
-	var started []runnerFunc
+	started := make([]runnerFunc, 0, len(prog.starts))
 
 	for i, module := range prog.starts {
 		err := module.start(ctx)
@@ -179,8 +180,8 @@ func stopStarted(ctx context.Context, started []runnerFunc) error {
 
 	var err error
 
-	for i := len(started) - 1; i >= 0; i-- {
-		err = errors.Join(err, started[i](canceled))
+	for _, stop := range slices.Backward(started) {
+		err = errors.Join(err, stop(canceled))
 	}
 
 	return err

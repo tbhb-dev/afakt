@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
 # The models module's use cases and cmd/afakt-server-next will call them to parse and
 # validate LLM profiles and provider references.
 internal/modules/models/errors.go ModelAddressError.Error

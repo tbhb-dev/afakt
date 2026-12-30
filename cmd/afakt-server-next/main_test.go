@@ -13,6 +13,7 @@ import (
 	"io"
 	"io/fs"
 	"log/slog"
+	"maps"
 	"net"
 	"net/http"
 	"os"
@@ -105,71 +106,85 @@ func newTestProcess(args []string, stdout, stderr io.Writer, version string) cli
 	return proc
 }
 
-func TestIgnoresPresentServerEnv(t *testing.T) {
-	t.Parallel()
+func envLookup(env map[string]string) func(string) (string, bool) {
+	return func(name string) (string, bool) {
+		value, ok := env[name]
 
-	oldEnv := map[string]string{
-		"AFAKT_STORAGE_ASSETS":     "/tmp/old-afakt",
-		"AFAKT_HEALTH_ADDRESS":     "127.0.0.1:9999",
-		"AFAKT_LOG_LEVEL":          "debug",
-		"AFAKT_LOG_FORMAT":         "text",
-		"AFAKT_TEMPORAL_ADDRESS":   "127.0.0.1:7233",
-		"AFAKT_TEMPORAL_NAMESPACE": "afakt",
+		return value, ok
 	}
-	lookup := func(env map[string]string) func(string) (string, bool) {
-		return func(name string) (string, bool) {
-			value, ok := env[name]
+}
 
-			return value, ok
-		}
-	}
-
-	proc := newTestProcess(nil, io.Discard, io.Discard, "test")
-	proc.LookupEnv = lookup(oldEnv)
-
-	if _, _, err := load(proc); !errors.Is(err, errMissingDataDir) {
-		t.Fatalf("without --data-dir and with AFAKT_STORAGE_ASSETS: err = %v, want %v",
-			err, errMissingDataDir)
-	}
-
-	proc = newTestProcess([]string{testDataDirFlag}, io.Discard, io.Discard, "test")
-	proc.LookupEnv = lookup(oldEnv)
-
-	cfg, _, err := load(proc)
-	if err != nil {
-		t.Fatalf("load with old env: %v", err)
-	}
+func assertDefaultConfig(t *testing.T, cfg serverConfig) {
+	t.Helper()
 
 	if cfg.dataDir != "/tmp/af" || cfg.healthAddress != defaultHealthAddress ||
 		cfg.logLevel != slog.LevelInfo || cfg.logFormat != defaultLogFormat ||
 		cfg.temporalAddress != "" || cfg.temporalNamespace != "" {
 		t.Fatalf("old env leaked into config: %+v", cfg)
 	}
+}
+
+func TestIgnoresPresentServerEnv(t *testing.T) {
+	t.Parallel()
+
+	const textFormat = "text"
+
+	oldEnv := map[string]string{
+		"AFAKT_STORAGE_ASSETS":     "/tmp/old-afakt",
+		"AFAKT_HEALTH_ADDRESS":     "127.0.0.1:9999",
+		"AFAKT_LOG_LEVEL":          "debug",
+		"AFAKT_LOG_FORMAT":         textFormat,
+		"AFAKT_TEMPORAL_ADDRESS":   "127.0.0.1:7233",
+		"AFAKT_TEMPORAL_NAMESPACE": "afakt",
+	}
+
+	proc := newTestProcess(nil, io.Discard, io.Discard, "test")
+	proc.LookupEnv = envLookup(oldEnv)
+
+	_, _, err := load(proc)
+	if !errors.Is(err, errMissingDataDir) {
+		t.Fatalf("without --data-dir and with AFAKT_STORAGE_ASSETS: err = %v, want %v",
+			err, errMissingDataDir)
+	}
+
+	proc = newTestProcess([]string{testDataDirFlag}, io.Discard, io.Discard, "test")
+	proc.LookupEnv = envLookup(oldEnv)
+
+	cfg, _, err := load(proc)
+	if err != nil {
+		t.Fatalf("load with old env: %v", err)
+	}
+
+	assertDefaultConfig(t, cfg)
 
 	both := map[string]string{
 		dataDirEnv:           "/tmp/next-af",
 		healthAddressEnv:     "127.0.0.1:8081",
 		logLevelEnv:          "warn",
-		logFormatEnv:         "text",
+		logFormatEnv:         textFormat,
 		temporalAddressEnv:   "127.0.0.1:17233",
 		temporalNamespaceEnv: "custom-next",
 	}
-	for k, v := range oldEnv {
-		both[k] = v
-	}
+	maps.Copy(both, oldEnv)
 
 	proc = newTestProcess(nil, io.Discard, io.Discard, "test")
-	proc.LookupEnv = lookup(both)
+	proc.LookupEnv = envLookup(both)
 
 	cfg, _, err = load(proc)
 	if err != nil {
 		t.Fatalf("load with AFAKT_NEXT_* env: %v", err)
 	}
 
-	if cfg.dataDir != "/tmp/next-af" || cfg.healthAddress != "127.0.0.1:8081" ||
-		cfg.logLevel != slog.LevelWarn || cfg.logFormat != "text" ||
-		cfg.temporalAddress != "127.0.0.1:17233" || cfg.temporalNamespace != "custom-next" {
-		t.Fatalf("AFAKT_NEXT_* env not applied: %+v", cfg)
+	want := serverConfig{
+		dataDir:           "/tmp/next-af",
+		healthAddress:     "127.0.0.1:8081",
+		logLevel:          slog.LevelWarn,
+		logFormat:         textFormat,
+		temporalAddress:   "127.0.0.1:17233",
+		temporalNamespace: "custom-next",
+	}
+	if cfg != want {
+		t.Fatalf("AFAKT_NEXT_* config = %+v, want %+v", cfg, want)
 	}
 }
 
