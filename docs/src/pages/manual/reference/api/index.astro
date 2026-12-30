@@ -1,0 +1,20 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+import StarlightPage from "@astrojs/starlight/components/StarlightPage.astro"
+import { apiGroups, API_DESCRIPTION } from "../../../../records/api"
+
+const groups = await apiGroups()
+---
+<StarlightPage frontmatter={{ type: "API", title: "API", description: API_DESCRIPTION, tableOfContents: false, header: { note: `${groups.length} groups`, lead: API_DESCRIPTION } }}>
+  <dl>
+    {groups.map(({ href, title, description }) => (
+      <Fragment>
+        <dt><a {href}>{title}</a></dt>
+        <dd>{description}</dd>
+      </Fragment>
+    ))}
+  </dl>
+  <p>The JSON Schemas of the API are in the <a href="/knowledge/engineering/schemas/">schema catalog</a>.</p>
+</StarlightPage>

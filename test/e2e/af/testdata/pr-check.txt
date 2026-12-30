@@ -4,6 +4,7 @@
 [windows] skip
 
 chmod 755 bin/bazelisk
+chmod 755 bin/gh
 env PATH=$WORK/bin${:}$PATH
 exec git init -q
 exec git config user.name test
@@ -22,6 +23,14 @@ stdout '^FAIL coverage'
 stdout 'uncovered p/p.go:'
 stderr '^error: findings:'
 
+# GitHub's variable exempts a large change.
+cp all.cover go.cover
+exec sh -c 'yes "x = 1" | head -401 >big.py'
+exec git add big.py
+exec git commit -q -m big
+af pr check --base HEAD~1 --hook --plain
+stdout '^PASS size\ncode 0 of 400 lines\nraw  0 of 1500 lines\nPR_SIZE_EXEMPT leaves out 1 file\n'
+
 ! af pr check --base missing --plain
 ! stdout .
 stderr '--base'
@@ -37,6 +46,9 @@ test)
   cp "$WORK/go.cover" "$WORK/logs/p/p_test/test.outputs/go.cover"
   ;;
 esac
+-- bin/gh --
+#!/bin/sh
+[ "$*" = 'variable get PR_SIZE_EXEMPT --repo tbhb-dev/afakt' ] && echo 'big.*'
 -- all.cover --
 go.tbhb.dev/afakt/p/p.go:3.12,13.2 9 1
 -- none.cover --

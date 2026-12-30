@@ -3,6 +3,7 @@
 
 """The generated files of one folder under api/."""
 
+load("@bazel_lib//lib:copy_to_bin.bzl", "copy_to_bin")
 load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
 
 _APIGEN = "//cmd/apigen"
@@ -10,6 +11,8 @@ _GENERATOR = "@com_github_oapi_codegen_oapi_codegen_v2//cmd/oapi-codegen"
 
 def api_types():
     """Writes gen/schema.json, gen/openapi.json and types.gen.go from the folder's *.json files.
+
+    The `schemas` target holds those files for the docs site.
 
     gen/openapi.json also has the operations of paths/*.json, if the folder has any.
 
@@ -25,6 +28,12 @@ def api_types():
             "gen/schema.json",
             "types.gen.go",
         ]},
+        visibility = ["//api:__pkg__"],
+    )
+
+    copy_to_bin(
+        name = "schemas",
+        srcs = native.glob(["*.json"]),
         visibility = ["//api:__pkg__"],
     )
 

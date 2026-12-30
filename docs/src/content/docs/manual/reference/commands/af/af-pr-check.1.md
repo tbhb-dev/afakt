@@ -66,7 +66,7 @@ When a check that runs `bazelisk test` fails, its report lists each test that di
 ## Checks
 
 `size`
-: The same limits as `af pr size`, from the base to `HEAD`.
+: The same limits as `af pr size`, from the base to `HEAD`. Some paths have an [exemption](#exemptions-from-the-size-limit).
 
 `tests`
 : The Bazel tests that depend on the Bazel packages of the changed Go files, without manual tests. It also runs the domain tests that depend on those packages. It leaves out Go files under `vendor/` and `rules/`.
@@ -93,6 +93,23 @@ When a check that runs `bazelisk test` fails, its report lists each test that di
 : `bazelisk run //:gazelle.check`.
 
 A change without Go files in a Bazel package has no `tests` or `coverage` check, and one without Go files has no `Go formatting` check.
+
+## Exemptions from the size limit
+
+Both kinds use the patterns of `.gitattributes`, and Git matches them.
+
+- **Permanent:** a line with `-pr-size` in `.gitattributes`, such as `third_party/** -pr-size`. It counts once it's in the base, so it needs a pull request of its own.
+- **Temporary:** the variable `PR_SIZE_EXEMPT` in the settings of the repository on GitHub, under Actions. It works without a pull request, and applies to every pull request until somebody removes it. After you set it, run the failed check again.
+
+If a line in `.gitattributes` says `pr-size` for a path, that path counts, whatever the variable says. When the variable leaves out changed files, the report of the size gives their number, such as `PR_SIZE_EXEMPT leaves out 12 files`.
+
+## Environment
+
+`PR_SIZE_EXEMPT`
+: Patterns for paths that don't count toward the size, separated by colons, such as `internal/app/**:api/**`. A pattern can't have a space, a tab, or a line break, or start with a quote or an exclamation mark. If the variable is empty and the change is over the limit, the command asks GitHub once for the Actions variable of that name in `tbhb-dev/afakt`. For that, it needs `gh` on `PATH`, signed in with access to the repository's variables. Without an answer within 30 seconds, the check fails, and its report says why there was none.
+
+`AFAKT_PR_BASE`
+: The base without `--base`.
 
 ## Not checked locally
 
