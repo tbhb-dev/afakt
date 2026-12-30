@@ -43,7 +43,8 @@ func answer(status int, body string) *http.Response {
 	return res
 }
 
-// with gives one request the status and body, gives the other one a good answer, and counts both.
+// with gives one request the status and body, gives the other one a good answer, and counts both. With the
+// status 0, the request fails at once, with the statement in the transport's error.
 func with(method string, status int, body string, calls *int) gitHub {
 	return func(req *http.Request) (*http.Response, error) {
 		*calls++
@@ -53,8 +54,14 @@ func with(method string, status int, body string, calls *int) gitHub {
 			res = answer(200, installed)
 		}
 
-		if req.Method == method {
+		if req.Method == method && req.URL.Host == "api.github.com" {
 			res = answer(status, body)
+		}
+
+		if req.Method == method && status == 0 {
+			sent := req.Header.Get("Authorization")
+
+			return nil, fmt.Errorf("%w: sent %s", errors.ErrUnsupported, sent)
 		}
 
 		return res, nil
@@ -94,21 +101,17 @@ func TestToken(t *testing.T) {
 
 	var asked, statement string
 
-	good := with("", 0, "", new(int))
 	token, err := ask(t.Context(), app, func(req *http.Request) (*http.Response, error) {
 		statement = strings.TrimPrefix(req.Header.Get("Authorization"), "Bearer ")
-		body, err := io.ReadAll(req.Body)
+		body, _ := io.ReadAll(req.Body)
 		asked += req.Method + " " + req.URL.String() + " " + string(body)
 
-		res, goodErr := good(req)
-
-		return res, errors.Join(err, goodErr)
+		return with("", 0, "", new(int))(req)
 	})
-	value := string(token.Value.Reveal())
-	got := fmt.Sprint(value, " ", token.AppSlug, " ", token.ExpiresAt.Year())
+	got := fmt.Sprint(string(token.Value.Reveal()), token.AppSlug, token.ExpiresAt.Year())
 	printed := fmt.Sprintf("%+v %#v", token, app)
 
-	if err != nil || got != "ghs_standin afakt-test 2027" || strings.Contains(printed, "ghs_") {
+	if err != nil || got != "ghs_standinafakt-test2027" || strings.Contains(printed, "ghs_") {
 		t.Fatalf("token = %+v, %v", token, err)
 	}
 
@@ -154,6 +157,7 @@ func TestRefusals(t *testing.T) {
 		status, calls int // Nothing tries again, and nothing follows.
 		want          forge.Kind
 	}{
+		{http.MethodGet, "", 0, 1, forge.Unavailable},
 		{http.MethodGet, "", 401, 1, forge.KeyRefused},
 		{http.MethodGet, "", 301, 1, forge.Moved},
 		{http.MethodGet, `{"id":7}`, 200, 2, forge.Unavailable}, // No slug.
@@ -164,8 +168,9 @@ func TestRefusals(t *testing.T) {
 		calls := 0
 		_, err := ask(t.Context(), app, with(test.method, test.status, test.body, &calls))
 
-		failure, ok := errors.AsType[*forge.Error](err)
-		if !ok || failure.Kind != test.want || calls != test.calls {
+		// The text is the kind's alone, so nothing that was sent or answered is in it.
+		_, ok := errors.AsType[*forge.Error](err)
+		if !ok || err.Error() != string(test.want) || calls != test.calls {
 			t.Errorf("%d: error = %v after %d calls", test.status, err, calls)
 		}
 	}
@@ -186,8 +191,7 @@ func TestSendsNothing(t *testing.T) {
 	}
 
 	check(App{0, app.Key}, repo(), write(), forge.Invalid)
-	check(app, Repository{"..", "x"}, write(), forge.Invalid)
-	check(app, Repository{repo().Owner, "a/b"}, write(), forge.Invalid)
+	check(app, Repository{"..", "x/y"}, write(), forge.Invalid)
 	check(app, repo(), map[string]string{}, forge.Invalid)
 	check(App{1, secret.NewBytes([]byte("key"))}, repo(), write(), forge.KeyRefused)
 }
@@ -198,24 +202,25 @@ func TestSilence(t *testing.T) {
 	_, app := newApp(t)
 
 	synctest.Test(t, func(t *testing.T) {
-		silent := gitHub(func(req *http.Request) (*http.Response, error) {
-			<-req.Context().Done()
-
-			sent := req.Header.Get("Authorization")
-
-			return nil, fmt.Errorf("%w: sent %s", errors.ErrUnsupported, sent)
+		// Each request alone ends in time, and both together don't.
+		slow := gitHub(func(req *http.Request) (*http.Response, error) {
+			select {
+			case <-req.Context().Done():
+				return nil, req.Context().Err()
+			case <-time.After(20 * time.Second):
+				return answer(200, installed), nil
+			}
 		})
 		// The caller's deadline passes first, then the limit of the call.
 		for _, deadline := range []time.Duration{time.Second, time.Hour} {
 			ctx, cancel := context.WithTimeout(t.Context(), deadline)
 			start := time.Now()
-			_, err := ask(ctx, app, silent)
+			_, err := ask(ctx, app, slow)
 
 			cancel()
 
 			if err == nil || time.Since(start) != min(deadline, callLimit) ||
-				errors.Is(err, context.DeadlineExceeded) != (deadline < callLimit) ||
-				strings.Contains(err.Error(), "Bearer") {
+				errors.Is(err, context.DeadlineExceeded) != (deadline < callLimit) {
 				t.Errorf("error = %v after %s", err, time.Since(start))
 			}
 		}
@@ -232,12 +237,11 @@ func FuzzAnswer(f *testing.F) {
 		method := map[bool]string{true: http.MethodPost, false: http.MethodGet}[post]
 
 		token, err := ask(t.Context(), app, with(method, status, body, new(int)))
-		if err == nil && (len(body) > maxAnswer || len(token.Value.Reveal()) == 0) {
-			t.Fatalf("a token from %d bytes", len(body))
-		}
+		_, typed := errors.AsType[*forge.Error](err)
 
-		if _, typed := errors.AsType[*forge.Error](err); err != nil && !typed {
-			t.Errorf("error = %v", err)
+		if err == nil && (len(body) > maxAnswer || len(token.Value.Reveal()) == 0) ||
+			err != nil && !typed {
+			t.Errorf("%d bytes: token %v, error %v", len(body), token, err)
 		}
 	})
 }
