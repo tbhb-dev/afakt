@@ -1,0 +1,54 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_binary", "go_library", "go_test")
+
+package(default_visibility = ["//:__pkg__"])
+
+repo_files()
+
+go_binary(
+    name = "afakt-server-next",
+    embed = [":afakt-server-next_lib"],
+    importpath = "go.tbhb.dev/afakt/cmd/afakt-server-next",
+    pure = "on",
+    x_defs = {"main.version": "{BUILD_EMBED_LABEL}"},
+)
+
+go_library(
+    name = "afakt-server-next_lib",
+    srcs = [
+        "config.go",
+        "connections.go",
+        "main.go",
+        "modules.go",
+        "run.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/cmd/afakt-server-next",
+    deps = [
+        "//internal/platform/cli",
+        "//internal/platform/cli/service",
+        "//internal/platform/config",
+        "//internal/platform/database",
+        "//internal/platform/database/sqlite",
+        "//internal/platform/events/nats",
+        "//internal/platform/health",
+        "//internal/platform/httpserver",
+        "//internal/platform/osdrivers/signals",
+        "//internal/platform/ownership",
+        "//internal/platform/telemetry",
+        "//vendor/github.com/spf13/cobra",
+    ],
+)
+
+go_test(
+    name = "afakt-server-next_test",
+    size = "small",
+    srcs = ["main_test.go"],
+    embed = [":afakt-server-next_lib"],
+    deps = [
+        "//internal/platform/cli",
+        "//internal/platform/database",
+    ],
+)

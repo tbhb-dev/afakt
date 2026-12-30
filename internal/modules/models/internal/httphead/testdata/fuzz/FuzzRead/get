@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("GET //a%20b?%zz HTTP/1.1\r\nhost:\r\n\r\n")
