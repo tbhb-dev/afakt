@@ -27,7 +27,11 @@ type Endpoint struct {
 }
 
 // NewEndpoint makes one authority for the model and the hosts with credentials.
-func NewEndpoint(link Link, modelHosts []string, brokered map[string]http.Handler) (*Endpoint, error) {
+func NewEndpoint(
+	link Link,
+	modelHosts []string,
+	brokered map[string]http.Handler,
+) (*Endpoint, error) {
 	names := append(slices.Clone(modelHosts), slices.Collect(maps.Keys(brokered))...)
 
 	authority, err := NewCA(names...)

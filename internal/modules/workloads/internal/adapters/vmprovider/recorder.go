@@ -113,11 +113,19 @@ func (r *recorder) claim() (workloads.Claim, workloads.Receipt, error) {
 	}
 
 	claim = workloads.Claim{
-		StartID: r.boot.Start, WorkerID: r.worker, Run: received.Run, Reservation: r.boot.Reservation,
+		StartID:     r.boot.Start,
+		WorkerID:    r.worker,
+		Run:         received.Run,
+		Reservation: r.boot.Reservation,
 	}
 	receipt = workloads.Receipt{
-		Control: received.Control, Run: received.Run, ClaimedAt: received.ClaimedAt, Deadline: received.Deadline,
-		ExpiresAt: received.ExpiresAt, Stopped: received.Stopped, Command: received.Command,
+		Control:    received.Control,
+		Run:        received.Run,
+		ClaimedAt:  received.ClaimedAt,
+		Deadline:   received.Deadline,
+		ExpiresAt:  received.ExpiresAt,
+		Stopped:    received.Stopped,
+		Command:    received.Command,
 		LLMProfile: received.LLMProfile,
 	}
 

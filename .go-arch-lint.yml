@@ -358,7 +358,14 @@ components:
   cmd_afakt_guest_init_next: {in: cmd/afakt-guest-init-next}
   # RFC 0018's API, for every group
   sdk: {in: [sdk/go, sdk/go/*]}
-  httpapi: {in: [internal/httpapi/system, internal/httpapi/worker, internal/httpapi/workload]}
+  httpapi:
+    in:
+      - internal/httpapi/agents
+      - internal/httpapi/system
+      - internal/httpapi/worker
+      - internal/httpapi/workers
+      - internal/httpapi/workload
+      - internal/httpapi/workloads
   api_integration: {in: test/integration/api}
   # composition roots
   boot_agent: {in: internal/bootstrap/agent}
@@ -406,6 +413,7 @@ components:
   httpapi_guest: {in: internal/httpapi/guest}
   # RFC 0018: afakt-workload-proxy.
   cmd_workload_next: {in: cmd/afakt-workload-next}
+  workload_next_e2e: {in: test/e2e/afakt-workload-next}
   cmd_workload_proxy: {in: cmd/afakt-workload-proxy-next}
   models_workload_proxy: {in: internal/modules/models/afaktworkloadproxy}
   workloads_afaktworkload: {in: internal/modules/workloads/afaktworkload}

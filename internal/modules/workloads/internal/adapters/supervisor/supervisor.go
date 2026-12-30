@@ -30,7 +30,10 @@ type Supervisor struct {
 
 // Supervise owns the boot's listener. The provider owns the VM and stops it
 // when the returned session ends or Supervise fails.
-func (s Supervisor) Supervise(ctx context.Context, start vmprovider.Boot) (vmprovider.Session, error) {
+func (s Supervisor) Supervise(
+	ctx context.Context,
+	start vmprovider.Boot,
+) (vmprovider.Session, error) {
 	defer func() { _ = start.Guest.Close() }()
 
 	ctx, cancel := lifetime(ctx, start.Receipt)
@@ -65,9 +68,13 @@ func (s Supervisor) Supervise(ctx context.Context, start vmprovider.Boot) (vmpro
 	return session, nil
 }
 
-func lifetime(ctx context.Context, receipt workloads.Receipt) (context.Context, context.CancelFunc) {
+func lifetime(
+	ctx context.Context,
+	receipt workloads.Receipt,
+) (context.Context, context.CancelFunc) {
 	deadline := receipt.Deadline
-	if expires := receipt.ExpiresAt; !expires.IsZero() && (deadline.IsZero() || expires.Before(deadline)) {
+	if expires := receipt.ExpiresAt; !expires.IsZero() &&
+		(deadline.IsZero() || expires.Before(deadline)) {
 		deadline = expires
 	}
 
@@ -158,9 +165,14 @@ func describe(start vmprovider.Boot) (handover.Document, error) {
 	defer clear(key)
 
 	return handover.Document{
-		WorkloadID: start.ID, LLMProfile: start.Receipt.LLMProfile, ServerSocket: start.ServerSocket,
-		HostCertificate: cert.Certificate[0], HostKey: handover.NewKey(key), GuestCertificate: start.Identity.Guest,
-		AllowPrivate: nil, Credentials: nil,
+		WorkloadID:       start.ID,
+		LLMProfile:       start.Receipt.LLMProfile,
+		ServerSocket:     start.ServerSocket,
+		HostCertificate:  cert.Certificate[0],
+		HostKey:          handover.NewKey(key),
+		GuestCertificate: start.Identity.Guest,
+		AllowPrivate:     nil,
+		Credentials:      nil,
 	}, nil
 }
 
@@ -186,7 +198,11 @@ func acceptFile(ctx context.Context, listener net.Listener) (*os.File, error) {
 }
 
 func createAndStart(
-	ctx context.Context, guest *guestclient.Session, start vmprovider.Boot, certificate string, github bool,
+	ctx context.Context,
+	guest *guestclient.Session,
+	start vmprovider.Boot,
+	certificate string,
+	github bool,
 ) error {
 	clock := guestclient.Clock{Now: time.Now().UTC().Format(time.RFC3339Nano)}
 	if _, err := guest.SyncClockWithResponse(ctx, clock); err != nil {

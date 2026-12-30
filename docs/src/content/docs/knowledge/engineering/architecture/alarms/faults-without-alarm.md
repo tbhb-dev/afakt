@@ -62,6 +62,7 @@ These faults end a command, a launch, or a request, and the answer says what wen
 - [The server uses another cache](../../faults/server-uses-another-cache.md)
 - [The service manager refuses the updater job](../../faults/service-definition-refused.md)
 - [A workload's supervisor crashes](../../faults/supervisor-crash.md)
+- [A workload proxy ends during a start](../../faults/workload-proxy-ends.md)
 - [A workload's supervisor stops answering](../../faults/supervisor-hangs.md)
 - [A workload's system disk fills up](../../faults/system-disk-full.md)
 - [A killed program leaves the terminal changed](../../faults/terminal-left-changed.md)

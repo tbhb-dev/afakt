@@ -295,7 +295,9 @@ func TestKeychainMissing(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	store := secretstore.NewWithDriver(macos.NewKeychain(filepath.Join(t.TempDir(), "absent.keychain")))
+	store := secretstore.NewWithDriver(
+		macos.NewKeychain(filepath.Join(t.TempDir(), "absent.keychain")),
+	)
 
 	_, err = store.Get(t.Context(), domain.Key("deployment", "secret", 1))
 	if !errors.Is(err, secrets.ErrSecretStoreUnavailable) {

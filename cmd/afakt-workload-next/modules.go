@@ -18,6 +18,8 @@ type factory struct {
 
 func modules() factory {
 	return factory{
-		serve: afaktworkload.Serve, status: afaktworkload.Status, drivers: afaktworkload.DriverCommands(),
+		serve:   afaktworkload.Serve,
+		status:  afaktworkload.Status,
+		drivers: afaktworkload.DriverCommands(),
 	}
 }

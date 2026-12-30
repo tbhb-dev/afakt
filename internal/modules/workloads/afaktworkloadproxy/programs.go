@@ -66,7 +66,11 @@ func (s programStream) Close() error {
 
 type publicDialer struct{ net.Dialer }
 
-func (d publicDialer) Dial(ctx context.Context, name string, port uint16) (connections.Conn, error) {
+func (d publicDialer) Dial(
+	ctx context.Context,
+	name string,
+	port uint16,
+) (connections.Conn, error) {
 	conn, err := d.DialContext(ctx, "tcp", net.JoinHostPort(name, strconv.Itoa(int(port))))
 	if err != nil {
 		return nil, fmt.Errorf("connect to the site: %w", err)

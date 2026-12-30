@@ -119,7 +119,10 @@ func TestSuperviseNormalUse(t *testing.T) {
 			}
 
 			if _, err := s.Signal(w.ctx, guestv1.SignalParams{
-				Container: &create.Name, Signal: guestv1.SignalNameTERM, TaskId: nil, UnderscoreMeta: nil,
+				Container:      &create.Name,
+				Signal:         guestv1.SignalNameTERM,
+				TaskId:         nil,
+				UnderscoreMeta: nil,
 			}); err != nil {
 				t.Errorf("signal: %v", err)
 			}
@@ -241,8 +244,11 @@ func newWorld(t *testing.T, proxy func(*testing.T, string) string) *world {
 	return &world{
 		t: t, ctx: ctx, dir: dir, supervisor: Supervisor{Proxy: proxy(t, dir), Stderr: log},
 		guest: &testGuest{
-			Operations: nil, created: make(chan workloads.GuestContainer, 1), exited: make(chan struct{}),
-			connections: make(chan *testConnection), accepted: make(chan *testConnection, 1),
+			Operations:  nil,
+			created:     make(chan workloads.GuestContainer, 1),
+			exited:      make(chan struct{}),
+			connections: make(chan *testConnection),
+			accepted:    make(chan *testConnection, 1),
 		},
 		host: guestclient.Identity{Certificate: host, Guest: guest.Certificate[0]},
 		peer: guestapi.Identity{Certificate: guest, Host: host.Certificate[0]},
@@ -297,17 +303,39 @@ func (w *world) start(status int) vmprovider.Boot {
 		Name: "main", Disk: "image", Digest: "sha256:" + strings.Repeat("a", 64), User: "1000",
 		Args: nil, CaCertificate: nil, Env: nil, Hold: false, ImageEnv: nil, Names: nil,
 		Security: guestclient.Security{
-			Exec: guestclient.TaskSecurity{Landlock: "none"}, Main: &guestclient.TaskSecurity{Landlock: "none"},
+			Exec: guestclient.TaskSecurity{
+				Landlock: "none",
+			},
+			Main: &guestclient.TaskSecurity{Landlock: "none"},
 		},
 		Stdin: false, Tty: false, WorkingDir: new("/workspace"),
 	}
 	return vmprovider.Boot{
-		ID: "wl_1", Claim: workloads.Claim{StartID: "start-1", WorkerID: "worker-1", Run: 13, Reservation: 31},
-		Guest: guest, Identity: w.host, Create: create, AllowPrivate: nil,
-		Model: nil, SignedIn: nil, OnAttach: nil, Created: nil, Ran: nil, Exited: nil,
+		ID: "wl_1",
+		Claim: workloads.Claim{
+			StartID:     "start-1",
+			WorkerID:    "worker-1",
+			Run:         13,
+			Reservation: 31,
+		},
+		Guest:        guest,
+		Identity:     w.host,
+		Create:       create,
+		AllowPrivate: nil,
+		Model:        nil,
+		SignedIn:     nil,
+		OnAttach:     nil,
+		Created:      nil,
+		Ran:          nil,
+		Exited:       nil,
 		Receipt: workloads.Receipt{
-			Control: 0, Run: 13, ClaimedAt: time.Time{}, Deadline: time.Time{}, ExpiresAt: time.Time{},
-			Stopped: false, Command: []string{"/bin/sh", "-c", "run the claimed command"},
+			Control:    0,
+			Run:        13,
+			ClaimedAt:  time.Time{},
+			Deadline:   time.Time{},
+			ExpiresAt:  time.Time{},
+			Stopped:    false,
+			Command:    []string{"/bin/sh", "-c", "run the claimed command"},
 			LLMProfile: "claude-code:main",
 		},
 		ServerSocket: server.Addr().String(),
@@ -347,21 +375,28 @@ func refuseOrSendCredentials(writer http.ResponseWriter, request *http.Request, 
 	writer.Header().Set("Content-Type", "application/json")
 	writer.Header().Set("Cache-Control", "no-store")
 	writer.WriteHeader(status)
-	_, _ = fmt.Fprintf(writer, `{"credentials":[{"name":"github","kind":"github-token","token":%q}]}`, testToken)
+	_, _ = fmt.Fprintf(
+		writer,
+		`{"credentials":[{"name":"github","kind":"github-token","token":%q}]}`,
+		testToken,
+	)
 }
 
 func answerModel(writer http.ResponseWriter, request *http.Request) {
 	head := request.Header
 	harness, err := http.ReadRequest(bufio.NewReader(request.Body))
 	if err != nil || request.Method != http.MethodPost || head.Get("Afakt-Workload-Id") != "wl_1" ||
-		head.Get("Afakt-Profile") != "claude-code:main" || head.Get("X-Forwarded-Host") != egress.ModelName {
+		head.Get(
+			"Afakt-Profile",
+		) != "claude-code:main" || head.Get("X-Forwarded-Host") != egress.ModelName {
 		writer.WriteHeader(http.StatusBadRequest)
 
 		return
 	}
 	defer func() { _ = harness.Body.Close() }()
 
-	if harness.URL.Path != "/private" || harness.Header.Get("Authorization") != "Bearer placeholder" {
+	if harness.URL.Path != "/private" ||
+		harness.Header.Get("Authorization") != "Bearer placeholder" {
 		writer.WriteHeader(http.StatusForbidden)
 
 		return
@@ -377,7 +412,8 @@ func verifyContainer(t *testing.T, create workloads.GuestContainer, receipt work
 		t.Fatal("the container did not get the receipt's command")
 	}
 	ca := x509.NewCertPool()
-	if !ca.AppendCertsFromPEM([]byte(create.CACertificate)) || !slices.Contains(create.Names, egress.ModelName) {
+	if !ca.AppendCertsFromPEM([]byte(create.CACertificate)) ||
+		!slices.Contains(create.Names, egress.ModelName) {
 		t.Fatal("the guest did not receive the model name and proxy authority")
 	}
 	for _, entry := range []string{
@@ -408,19 +444,32 @@ func (g *testGuest) SetClock(context.Context, time.Time) error { return nil }
 func (g *testGuest) Health(context.Context) (workloads.GuestHealth, error) {
 	return workloads.GuestHealth{Uptime: time.Second, ContainerdReady: true}, nil
 }
+
 func (g *testGuest) Shutdown(context.Context, time.Duration) ([]string, error) {
 	return []string{"workspace"}, nil
 }
 
-func (g *testGuest) CreateContainer(_ context.Context, create workloads.GuestContainer) (workloads.GuestSecurity, error) {
+func (g *testGuest) CreateContainer(
+	_ context.Context,
+	create workloads.GuestContainer,
+) (workloads.GuestSecurity, error) {
 	g.created <- create
 
 	return create.Security, nil
 }
+
 func (g *testGuest) StartContainer(context.Context, workloads.GuestStart) (bool, error) {
 	return true, nil
 }
-func (g *testGuest) SignalContainer(context.Context, string, workloads.GuestSignal) error { return nil }
+
+func (g *testGuest) SignalContainer(
+	context.Context,
+	string,
+	workloads.GuestSignal,
+) error {
+	return nil
+}
+
 func (g *testGuest) ContainerExit(context.Context, string) (workloads.GuestExitWaiter, error) {
 	return func(ctx context.Context) (workloads.GuestContainerExit, error) {
 		select {
@@ -500,11 +549,20 @@ func (w *world) request(authority, host string) (int, string) {
 		w.t.Fatal(err)
 	}
 
-	_, err := fmt.Fprintf(conn, "GET /private HTTP/1.1\r\nHost: %s\r\nAuthorization: Bearer placeholder\r\nConnection: close\r\n\r\n", host)
+	_, err := fmt.Fprintf(
+		conn,
+		"GET /private HTTP/1.1\r\nHost: %s\r\nAuthorization: Bearer placeholder\r\nConnection: close\r\n\r\n",
+		host,
+	)
 	if err != nil {
 		w.t.Fatal(err)
 	}
-	request, err := http.NewRequestWithContext(w.ctx, http.MethodGet, "https://"+host+"/private", nil)
+	request, err := http.NewRequestWithContext(
+		w.ctx,
+		http.MethodGet,
+		"https://"+host+"/private",
+		nil,
+	)
 	if err != nil {
 		w.t.Fatal(err)
 	}
@@ -539,15 +597,18 @@ func realProxy(t *testing.T, _ string) string {
 func fixtureProxy(t *testing.T, dir string) string {
 	t.Helper()
 
-	server := httptest.NewUnstartedServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-		if request.URL.Path != "/private" || request.Header.Get("Authorization") != "Bearer "+testToken {
-			writer.WriteHeader(http.StatusForbidden)
+	server := httptest.NewUnstartedServer(
+		http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+			if request.URL.Path != "/private" ||
+				request.Header.Get("Authorization") != "Bearer "+testToken {
+				writer.WriteHeader(http.StatusForbidden)
 
-			return
-		}
+				return
+			}
 
-		_, _ = io.WriteString(writer, "authorized\n")
-	}))
+			_, _ = io.WriteString(writer, "authorized\n")
+		}),
+	)
 	server.TLS = new(tls.Config)
 	server.TLS.MinVersion, server.TLS.Certificates = tls.VersionTLS12, []tls.Certificate{
 		certificate(t, "api.github.com", x509.ExtKeyUsageServerAuth),
@@ -555,7 +616,9 @@ func fixtureProxy(t *testing.T, dir string) string {
 	server.StartTLS()
 	t.Cleanup(server.Close)
 
-	ca := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Headers: nil, Bytes: server.Certificate().Raw})
+	ca := pem.EncodeToMemory(
+		&pem.Block{Type: "CERTIFICATE", Headers: nil, Bytes: server.Certificate().Raw},
+	)
 	for name, data := range map[string][]byte{
 		"github.pem": ca, "github.addr": []byte(server.Listener.Addr().String()),
 	} {
@@ -609,7 +672,11 @@ func githubProxy() error {
 
 type fixtureDialer struct{ address string }
 
-func (d fixtureDialer) Dial(ctx context.Context, name string, port uint16) (connections.Conn, error) {
+func (d fixtureDialer) Dial(
+	ctx context.Context,
+	name string,
+	port uint16,
+) (connections.Conn, error) {
 	if name != "api.github.com" || port != 443 {
 		return nil, errors.New("unexpected stand-in site")
 	}
@@ -636,7 +703,9 @@ func certificate(t *testing.T, name string, usage x509.ExtKeyUsage) tls.Certific
 	cert.SerialNumber = big.NewInt(1)
 	cert.NotBefore, cert.NotAfter = time.Now().Add(-time.Hour), time.Now().Add(time.Hour)
 	cert.IsCA, cert.BasicConstraintsValid = true, true
-	cert.KeyUsage, cert.ExtKeyUsage = x509.KeyUsageDigitalSignature|x509.KeyUsageCertSign, []x509.ExtKeyUsage{usage}
+	cert.KeyUsage, cert.ExtKeyUsage = x509.KeyUsageDigitalSignature|x509.KeyUsageCertSign, []x509.ExtKeyUsage{
+		usage,
+	}
 	cert.DNSNames = []string{name}
 
 	der, err := x509.CreateCertificate(rand.Reader, cert, cert, public, key)

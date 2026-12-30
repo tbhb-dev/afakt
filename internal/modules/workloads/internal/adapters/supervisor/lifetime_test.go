@@ -69,7 +69,10 @@ func TestProxyDiesWithSupervisor(t *testing.T) {
 			defer func() { _ = parent.Close() }()
 
 			boot := new(vmprovider.Boot)
-			boot.ID, boot.Identity, boot.ServerSocket = "wl_death", w.host, filepath.Join(w.dir, "unused.sock")
+			boot.ID, boot.Identity, boot.ServerSocket = "wl_death", w.host, filepath.Join(
+				w.dir,
+				"unused.sock",
+			)
 
 			document, err := describe(*boot)
 			if err != nil {

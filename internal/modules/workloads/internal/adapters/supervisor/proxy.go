@@ -52,7 +52,11 @@ func startProxy(
 	return proxy, certificate, nil
 }
 
-func launchProxy(cmd *exec.Cmd, control net.Conn, document handover.Document) (*proxyProcess, string, error) {
+func launchProxy(
+	cmd *exec.Cmd,
+	control net.Conn,
+	document handover.Document,
+) (*proxyProcess, string, error) {
 	toChild, err := cmd.StdinPipe()
 	if err != nil {
 		return nil, "", fmt.Errorf("open the workload proxy's input: %w", err)

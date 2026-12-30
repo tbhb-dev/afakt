@@ -85,28 +85,39 @@ func (s *session) awaitExit(ctx context.Context, exited func(int)) {
 	<-s.proxy.done
 }
 
-func (*session) Exec(context.Context, guestv1.ExecParams) (guestv1.ExecResult, control.Tunnel, error) {
+func (*session) Exec(
+	context.Context,
+	guestv1.ExecParams,
+) (guestv1.ExecResult, control.Tunnel, error) {
 	return guestv1.ExecResult{}, nil, unavailable("exec")
 }
 
-func (*session) Attach(context.Context, guestv1.AttachParams) (guestv1.AttachResult, control.Tunnel, error) {
+func (*session) Attach(
+	context.Context,
+	guestv1.AttachParams,
+) (guestv1.AttachResult, control.Tunnel, error) {
 	return guestv1.AttachResult{}, nil, unavailable("attach")
 }
 
 func unavailable(method string) error {
 	return &control.Error{
-		Code: guestv1.ErrorCodeMethodNotFound, Message: method + " is unavailable for this workload",
-		Data: guestv1.ErrorData{Reason: "method_not_allowed"},
+		Code:    guestv1.ErrorCodeMethodNotFound,
+		Message: method + " is unavailable for this workload",
+		Data:    guestv1.ErrorData{Reason: "method_not_allowed"},
 	}
 }
 
-func (s *session) Signal(ctx context.Context, params guestv1.SignalParams) (guestv1.SignalResult, error) {
+func (s *session) Signal(
+	ctx context.Context,
+	params guestv1.SignalParams,
+) (guestv1.SignalResult, error) {
 	var result guestv1.SignalResult
 
 	if params.TaskId != nil || params.Container == nil || *params.Container != s.container {
 		return result, &control.Error{
-			Code: guestv1.ErrorCodeInvalidParams, Message: "the signal must name the main container",
-			Data: guestv1.ErrorData{Reason: "invalid_params"},
+			Code:    guestv1.ErrorCodeInvalidParams,
+			Message: "the signal must name the main container",
+			Data:    guestv1.ErrorData{Reason: "invalid_params"},
 		}
 	}
 
@@ -117,7 +128,10 @@ func (s *session) Signal(ctx context.Context, params guestv1.SignalParams) (gues
 	return result, controlError(err)
 }
 
-func (s *session) Health(ctx context.Context, _ guestv1.HealthParams) (guestv1.HealthResult, error) {
+func (s *session) Health(
+	ctx context.Context,
+	_ guestv1.HealthParams,
+) (guestv1.HealthResult, error) {
 	answer, err := s.guest.HealthWithResponse(ctx)
 	if err != nil {
 		return guestv1.HealthResult{}, controlError(err)
@@ -134,7 +148,8 @@ func (s *session) Save(ctx context.Context) error {
 		return fmt.Errorf("the guest did not confirm the save: %w", err)
 	}
 
-	if answer.JSON200 == nil || !slices.Contains(answer.JSON200.Saved, guestclient.SavedDiskWorkspace) {
+	if answer.JSON200 == nil ||
+		!slices.Contains(answer.JSON200.Saved, guestclient.SavedDiskWorkspace) {
 		return errors.New("the guest did not confirm the workspace save")
 	}
 

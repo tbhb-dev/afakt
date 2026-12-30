@@ -142,14 +142,17 @@ func (m *Module) Run(ctx context.Context) error {
 	ready := make(chan struct{})
 	var relay http.Handler
 
-	supervisor := serveOne(m.control, http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-		select {
-		case <-ready:
-			relay.ServeHTTP(writer, request)
-		case <-request.Context().Done():
-		case <-ctx.Done():
-		}
-	}))
+	supervisor := serveOne(
+		m.control,
+		http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+			select {
+			case <-ready:
+				relay.ServeHTTP(writer, request)
+			case <-request.Context().Done():
+			case <-ctx.Done():
+			}
+		}),
+	)
 	defer supervisor.stop(context.WithoutCancel(ctx))
 
 	// In particular, the supervisor can die during the guest's TLS handshake.

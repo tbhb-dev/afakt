@@ -28,14 +28,20 @@ const maxCredentials = 1 << 20
 
 var errCredentialAnswer = errors.New("the server returned an invalid credentials answer")
 
-func credentials(ctx context.Context, socket string, claim workloads.Claim) ([]handover.Credential, error) {
+func credentials(
+	ctx context.Context,
+	socket string,
+	claim workloads.Claim,
+) ([]handover.Credential, error) {
 	const requestLimit = 10 * time.Second
 
 	if !filepath.IsAbs(socket) {
 		return nil, errors.New("the claimed start needs an absolute path to link.sock")
 	}
 
-	transport := new(http.Transport) //nolint:forbidigo // A single Unix-socket request with explicit limits.
+	transport := new(
+		http.Transport,
+	) //nolint:forbidigo // A single Unix-socket request with explicit limits.
 	transport.Protocols = new(http.Protocols)
 	transport.Protocols.SetUnencryptedHTTP2(true)
 	transport.DisableKeepAlives = true
@@ -58,7 +64,10 @@ func credentials(ctx context.Context, socket string, claim workloads.Claim) ([]h
 	}
 	defer transport.CloseIdleConnections()
 
-	client, err := workload.NewClient("http://afakt", workload.WithHTTPClient(socketRequest{transport}))
+	client, err := workload.NewClient(
+		"http://afakt",
+		workload.WithHTTPClient(socketRequest{transport}),
+	)
 	if err != nil {
 		return nil, fmt.Errorf("make the credentials client: %w", err)
 	}
@@ -66,9 +75,13 @@ func credentials(ctx context.Context, socket string, claim workloads.Claim) ([]h
 	ctx, cancel := context.WithTimeout(ctx, requestLimit)
 	defer cancel()
 
-	answer, err := client.GetStartCredentials(ctx, claim.StartID, &workload.GetStartCredentialsParams{
-		Id: claim.WorkerID, Run: int(claim.Run), Reservation: int(claim.Reservation),
-	})
+	answer, err := client.GetStartCredentials(
+		ctx,
+		claim.StartID,
+		&workload.GetStartCredentialsParams{
+			Id: claim.WorkerID, Run: int(claim.Run), Reservation: int(claim.Reservation),
+		},
+	)
 	if err != nil {
 		// The transport error can contain the address or invalid response bytes.
 		if cause := context.Cause(ctx); cause != nil {
@@ -81,7 +94,10 @@ func credentials(ctx context.Context, socket string, claim workloads.Claim) ([]h
 	defer func() { _ = answer.Body.Close() }()
 
 	if answer.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("the server refused the claimed start's credentials (HTTP %d)", answer.StatusCode)
+		return nil, fmt.Errorf(
+			"the server refused the claimed start's credentials (HTTP %d)",
+			answer.StatusCode,
+		)
 	}
 
 	media, _, _ := mime.ParseMediaType(answer.Header.Get("Content-Type"))
@@ -126,10 +142,17 @@ func takeCredentials(data []byte) ([]handover.Credential, error) {
 		}
 
 		if !entry.Kind.Valid() || entry.Token == "" {
-			return nil, fmt.Errorf("credential %q has a missing token or an unsupported kind: %w", entry.Name, errCredentialAnswer)
+			return nil, fmt.Errorf(
+				"credential %q has a missing token or an unsupported kind: %w",
+				entry.Name,
+				errCredentialAnswer,
+			)
 		}
 
-		credentials = append(credentials, handover.Credential{Name: entry.Name, Token: handover.NewToken(string(entry.Token))})
+		credentials = append(
+			credentials,
+			handover.Credential{Name: entry.Name, Token: handover.NewToken(string(entry.Token))},
+		)
 	}
 
 	return credentials, nil

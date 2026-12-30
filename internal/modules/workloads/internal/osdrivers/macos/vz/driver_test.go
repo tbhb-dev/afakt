@@ -9,12 +9,12 @@ import (
 	"errors"
 	"io"
 	"net"
+	"os"
 	"reflect"
+	"testing"
 	"time"
 
 	binding "github.com/Code-Hex/vz/v4"
-	"os"
-	"testing"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/macos/vz"

@@ -238,7 +238,10 @@ func GuestFile(conn net.Conn) (*os.File, error) {
 
 	raw := reflect.ValueOf(socket).Elem().FieldByName("rawConn")
 	if !raw.IsValid() || raw.Type() != reflect.TypeFor[net.Conn]() {
-		return nil, fmt.Errorf("VZ no longer exposes the accepted socket in rawConn: %w", os.ErrInvalid)
+		return nil, fmt.Errorf(
+			"VZ no longer exposes the accepted socket in rawConn: %w",
+			os.ErrInvalid,
+		)
 	}
 
 	read := reflect.NewAt(raw.Type(), raw.Addr().UnsafePointer()).Elem()

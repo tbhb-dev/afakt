@@ -33,7 +33,12 @@ func setEnvironment(create *guestclient.ContainerCreate, profile, certificate st
 	}
 
 	if github {
-		env = append(env, "CURL_CA_BUNDLE="+bundle, "SSL_CERT_FILE="+bundle, "GIT_SSL_CAINFO="+bundle)
+		env = append(
+			env,
+			"CURL_CA_BUNDLE="+bundle,
+			"SSL_CERT_FILE="+bundle,
+			"GIT_SSL_CAINFO="+bundle,
+		)
 	}
 
 	if len(env) > 0 {

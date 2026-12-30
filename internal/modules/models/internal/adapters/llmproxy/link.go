@@ -28,7 +28,9 @@ func NewLink(id, profile string, dial func(context.Context) (net.Conn, error)) *
 
 	const pingAfter, linkTimeout = 15 * time.Second, 30 * time.Second
 
-	transport := new(http.Transport) //nolint:forbidigo // The server receives streaming HTTP on a Unix socket.
+	transport := new(
+		http.Transport,
+	) //nolint:forbidigo // The server receives streaming HTTP on a Unix socket.
 	transport.Protocols = protocols
 	transport.DisableCompression = true
 	transport.HTTP2 = new(http.HTTP2Config)
@@ -53,7 +55,12 @@ func (l *ServerLink) Send(
 ) (models.ModelResponse, io.ReadCloser, error) {
 	var none models.ModelResponse
 
-	request, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://afakt/v1/llm/requests", message)
+	request, err := http.NewRequestWithContext(
+		ctx,
+		http.MethodPost,
+		"http://afakt/v1/llm/requests",
+		message,
+	)
 	if err != nil {
 		return none, nil, fmt.Errorf("build the server request: %w", err)
 	}
@@ -63,10 +70,15 @@ func (l *ServerLink) Send(
 	request.Header.Set("Afakt-Workload-Id", l.id)
 	request.Header.Set("Afakt-Profile", l.profile)
 
-	response, err := l.transport.RoundTrip(request) //nolint:bodyclose // The model connection closes the stream.
+	response, err := l.transport.RoundTrip(
+		request,
+	) //nolint:bodyclose // The model connection closes the stream.
 	if err != nil {
 		return none, nil, fmt.Errorf("send the model request: %w", err)
 	}
 
-	return models.ModelResponse{Status: response.StatusCode, Header: response.Header}, response.Body, nil
+	return models.ModelResponse{
+		Status: response.StatusCode,
+		Header: response.Header,
+	}, response.Body, nil
 }

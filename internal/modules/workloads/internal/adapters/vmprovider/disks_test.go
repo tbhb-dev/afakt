@@ -525,7 +525,6 @@ func claimedStart(t *testing.T, deadline time.Time) (Provider, workloads.Folder)
 		provider.Intend(anIntent()),
 		provider.Received(onlyStart(t, provider), aReceipt(deadline)),
 	)
-
 	if err != nil {
 		t.Fatal(err)
 	}
