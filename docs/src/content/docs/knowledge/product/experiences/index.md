@@ -57,7 +57,7 @@ The process has [four rounds](https://ooux.com/masterclass-ooux-certification), 
 - **Whatever is true on each screen goes into those records.** That includes the API's fields, the words for each value, and anything that no screen may show.
 - **An experience has the rest,** which is true of one screen only. It ranks the attributes and says where each goes. It also marks the first version, and has the words for loading and for errors.
 - **If a screen needs another object, the domain model changes first,** in a pull request before the experience.
-- **The code has the same names.** For example, `llm-profiles` is the name of the page here, of the folder in `web/src/features/`, and of the file in `web/src/data/`.
+- **The code has the same names.** For example, `llm-profiles` is the name of the page here and of the folder in `web/src/modules/`.
 
 ## The finished design
 
