@@ -61,9 +61,6 @@ func (Driver) CheckHost(context.Context) error {
 
 // Start boots machine. It returns once the VM runs, before the guest has
 // connected.
-//
-//nolint:ireturn // Start has to match hypervisor.Driver, also on macOS.
-//coverage:ignore Only a real hypervisor runs a VM.
 func (d Driver) Start(
 	ctx context.Context, spec workloads.Machine,
 ) (_ hypervisor.VM, failure error) {
