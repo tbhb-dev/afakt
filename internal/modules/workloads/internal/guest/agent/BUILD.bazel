@@ -60,8 +60,8 @@ go_test(
     deps = select({
         "@rules_go//go/platform:android": [
             "//internal/modules/workloads/internal/adapters/guesttest",
+            "//internal/modules/workloads/internal/entrypoint",
             "//internal/modules/workloads/internal/guest/capture",
-            "//internal/modules/workloads/internal/guest/launch",
             "//internal/modules/workloads/internal/guest/runtime",
             "//vendor/github.com/containerd/containerd/v2/client",
             "//vendor/github.com/containerd/containerd/v2/pkg/cio",
@@ -69,8 +69,8 @@ go_test(
         ],
         "@rules_go//go/platform:linux": [
             "//internal/modules/workloads/internal/adapters/guesttest",
+            "//internal/modules/workloads/internal/entrypoint",
             "//internal/modules/workloads/internal/guest/capture",
-            "//internal/modules/workloads/internal/guest/launch",
             "//internal/modules/workloads/internal/guest/runtime",
             "//vendor/github.com/containerd/containerd/v2/client",
             "//vendor/github.com/containerd/containerd/v2/pkg/cio",

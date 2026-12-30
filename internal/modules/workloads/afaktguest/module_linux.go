@@ -13,8 +13,8 @@ import (
 	"golang.org/x/sys/unix"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/entrypoint"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/guest/agent"
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/guest/launch"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/guest/runtime"
 )
 
@@ -36,7 +36,7 @@ func (Module) Run(ctx context.Context) error {
 		Workspace: runtime.Workspace,
 	}
 	container.Prepare = func(disk string) error {
-		_, err := launch.CheckLandlock()
+		_, err := entrypoint.CheckLandlock()
 		if err != nil {
 			return err
 		}
