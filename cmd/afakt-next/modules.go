@@ -8,6 +8,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	modelsafakt "go.tbhb.dev/afakt/internal/modules/models/afakt"
 	secretsafakt "go.tbhb.dev/afakt/internal/modules/secrets/afakt"
 	"go.tbhb.dev/afakt/internal/platform/cli"
 	"go.tbhb.dev/afakt/internal/platform/cliprompt"
@@ -32,6 +33,15 @@ func build(root *cobra.Command, with shared) error {
 	}
 
 	secrets.RegisterCLI(root)
+
+	models, err := modelsafakt.New(modelsafakt.Deps{
+		Client: with.client, Process: with.process, Output: with.output,
+	})
+	if err != nil {
+		return fmt.Errorf("build the module models: %w", err)
+	}
+
+	models.RegisterCLI(root)
 
 	return nil
 }
