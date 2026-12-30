@@ -64,7 +64,7 @@ A request also has the [parts of every record](../work-management/index.md#parts
 | `Work` | Something built or fixed | What's wrong or missing | The work that it led to is over, and the requester has what they asked for |
 | `Configuration` | Another setting or policy of the factory | The setting, the new value, and the reason | The change or the pull for the new value is over |
 
-An example of `Configuration` is a [loop that could start more alone](../work-management/origins.md#rights-of-a-loop). afakt files the request, and the operator grants it by changing the setting.
+An example of `Configuration` is work on improvement that finds a better value for a setting or a policy of the factory. It files the request, which leads to a [change](../change-management/changes.md). Where that sort of change has a [routine procedure](../change-management/permission.md#routine-procedures), the change runs from it. Another example is a [loop that could start more alone](../work-management/origins.md#rights-of-a-loop).
 
 A project doesn't add kinds of its own. The kind only has to say who handles a request and what it needs.
 
@@ -83,7 +83,7 @@ Its state is `Open` or `Closed`. Closing it records an ending, along with who ga
 - **A request doesn't close by itself** while it waits for its handler or for work.
 - **A closed request can open again,** by its requester or by anybody who may work in the project. It keeps its history.
 - **The requester hears about the ending,** with the reason.
-- **A request that led to work closes when the work does.** A dropped item, for example, leaves the handler to choose the reply and the ending.
+- **A request that led to work closes when the work does.** For work that ends without a result, such as a dropped item, the handler chooses both the reply and the ending.
 
 ## Waiting
 
@@ -99,7 +99,7 @@ A request waits like other records, and [says for whom](../work-management/waiti
 
 The limits are first guesses. A request past its limit reaches people in the [same way as any late wait](../work-management/waiting.md#when-something-takes-too-long).
 
-**Work can wait for a request.** While one of them waits, its launches pause, unless it can go on another way. When the request closes, the work wakes, and whoever goes on reads the reply and the ending. A `Declined` request also unblocks the work.
+**Work can wait for a request.** A record that waits for one doesn't get a new launch unless it can go on another way. When the request closes, the work wakes, and whoever goes on reads the reply and the ending. A `Declined` request also unblocks the work.
 
 **Waits never form a circle.** A request that led to a work item can't also hold it up, and afakt refuses the link that would do that.
 

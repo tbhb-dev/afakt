@@ -24,7 +24,7 @@ This page says how a [request](requests.md) gets in, and who answers it. It's a 
 | --- | --- | --- |
 | A person with access | The web UI, a command, or an issue | The request gets a handler |
 | An agent | A tool of its launch | The request gets a handler. Every kind of work can file |
-| afakt | A program, at a limit, or at a fixed point | The request gets a handler |
+| afakt | A program that hits a limit or gets to a fixed point | The request gets a handler |
 | A stranger | An issue in a public repository | A person [accepts it](#strangers) |
 
 Somebody who files a request says its kind, except for strangers.
@@ -47,7 +47,7 @@ A person with access reads it and does one of these:
 
 **Before acceptance, the stranger can edit and close the issue,** and afakt follows. Closing it closes the request as `Withdrawn`. After acceptance, an edit goes back, as for [other edits from outside](../project-management/integrations.md#edits-from-outside), but closing it still withdraws. Records that the request led to stay, and follow their own rules.
 
-Comments from a stranger wait for acceptance too.
+**Accepting a request doesn't accept its comments.** A person has to accept each comment from a stranger separately before an agent may read it, also for comments that arrive after the request has a handler.
 
 **A work item that the request leads to gets an issue of its own** if the project keeps work items as issues. No external record stands for two records, so afakt links the two issues.
 
@@ -83,11 +83,11 @@ A request has one handler at a time. Agents, programs, and people with access ca
 
 ## Work for agents
 
-`Fulfil` is a new [kind of work](../work-management/agents.md#kinds-of-work):
+`Fulfill` is a new [kind of work](../work-management/agents.md#kinds-of-work):
 
 | Kind | Subject | Result |
 | --- | --- | --- |
-| `Fulfil` | An open request that the agent may read | A reply, an ending, or records that the request leads to |
+| `Fulfill` | An open request that the agent may read | A reply, an ending, or records that the request leads to |
 
 It has no rights besides its own result. Like every kind, it can propose work items and ask questions, and it can request changes. It can't grant access, because that's never an agent's to give.
 
@@ -95,7 +95,7 @@ It has no rights besides its own result. Like every kind, it can propose work it
 
 ## Strangers at scale
 
-A public tracker can get hundreds of issues at once. They cost no launches, because work waits for acceptance. But they can bury what a person has to see. Above ten, the list for one person shows strangers' requests as one entry with a count. [Reads for them](../github-webhooks/receiving.md#calls-to-github) have a share of the calls.
+A public tracker can get hundreds of issues at once. They cost no launches, because work waits for acceptance. But they can bury what a person has to see. The [list for one person](../work-management/waiting.md#the-list-for-one-person) can then show strangers' requests as one entry with a count. [Reads for them](../github-webhooks/receiving.md#calls-to-github) have a share of the calls.
 
 ## Open questions
 

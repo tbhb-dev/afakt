@@ -67,7 +67,7 @@ These drafts have the promises that matter most:
 - [A stranger's issue arrives as a request](../../../../../../requirements/server/work-service/stranger-issue-is-a-request.yaml)
 - [Agents don't get a stranger's text before a person accepts it](../../../../../../requirements/server/work-service/text-from-strangers.yaml)
 - [A request grants nobody a right](../../../../../../requirements/server/work-service/request-gives-no-right.yaml)
-- [Only a person or an agent ends a request](../../../../../../requirements/server/work-service/request-stays-open.yaml)
+- [A request can't time out while it waits for its handler](../../../../../../requirements/server/work-service/request-stays-open.yaml)
 - [Whoever asked hears how it ended](../../../../../../requirements/server/work-service/request-ending-is-told.yaml)
 - [The same filing makes one request](../../../../../../requirements/server/work-service/request-filed-once.yaml)
 
