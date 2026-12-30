@@ -196,7 +196,7 @@ The supervisor of such a workload records what happens to its command, each reco
 Slow work on the folders, such as deleting the boot files of a dead supervisor, starts after the first report. The worker then tells the server how each start ran, from the folders alone:
 
 1. An exit status goes to the server at once, as an outcome. The server keeps the room of the start, because its virtual machine may still run.
-2. To prove that the virtual machine has ended, the worker checks that no process holds the folder's lock or still runs as its supervisor, and that the boot files don't exist anymore. Only then does the end go, with a note whether there's a marker. With a marker and no exit status, its reason is `lost`, and the worker never starts that command again. Without a marker, it's `not-started`, because the command never ran.
+2. To prove that the virtual machine has ended, the worker checks that no process holds the folder's lock or still runs as its supervisor, and that the boot files don't exist anymore. Only then does the end go, with a note whether there's a marker. With a marker and no exit status, its reason is `lost`: the command may have run, so the worker doesn't start it again. Without a marker, it's `not-started`, because the command didn't run.
 3. The worker repeats a message with a pause that grows up to a minute, also after its own restart. Once the server answers, it writes the answer into the folder and leaves the start out of its reports. The files stay.
 
 For these workloads, `--local` commands answer with a refusal. In the folders of local ones, the worker looks only at the locks of its slot.
