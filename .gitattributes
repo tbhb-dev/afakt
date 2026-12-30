@@ -87,6 +87,10 @@ third_party/** -pr-size
 /internal/workflow/** -pr-size
 /test/e2e/afakt/** -pr-size
 
+# Temporary: api/ is being arranged by subsystem, as api/<group>/v1.
+# Remove this line once every schema is in its group's folder.
+/api/** -pr-size
+
 # `af pr coverage` skips paths with -pr-coverage.
 # Test helpers, build tools, and rule modules that the tests here don't measure.
 internal/adapter/outbound/store/storetest/** -pr-coverage
