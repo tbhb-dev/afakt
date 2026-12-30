@@ -18,8 +18,9 @@ import (
 const (
 	keySize = 32 // For AES-256.
 	// idPurpose says what the hash of a key is for, so that it equals no other hash of it.
-	idPurpose = "afakt secret store key ID\x00"
-	idSize    = 8
+	idPurpose      = "afakt secret store key ID\x00"
+	idSize         = 8
+	keyFileSetting = "AFAKT_NEXT_SECRETS_KEY_FILE (--secrets-key-file)"
 )
 
 var (
@@ -38,17 +39,17 @@ type Key struct {
 func ReadKey(path string) (Key, error) {
 	raw, err := readKeyFile(path)
 	if err != nil {
-		return Key{}, fmt.Errorf("AFAKT_SECRET_KEY_FILE: %s: %w", path, err)
+		return Key{}, fmt.Errorf("%s: %s: %w", keyFileSetting, path, err)
 	}
 
 	block, err := aes.NewCipher(raw)
 	if err != nil {
-		return Key{}, fmt.Errorf("AFAKT_SECRET_KEY_FILE: %w", err)
+		return Key{}, fmt.Errorf("%s: %w", keyFileSetting, err)
 	}
 
 	aead, err := cipher.NewGCMWithRandomNonce(block)
 	if err != nil {
-		return Key{}, fmt.Errorf("AFAKT_SECRET_KEY_FILE: %w", err)
+		return Key{}, fmt.Errorf("%s: %w", keyFileSetting, err)
 	}
 
 	sum := sha256.Sum256(append([]byte(idPurpose), raw...))
