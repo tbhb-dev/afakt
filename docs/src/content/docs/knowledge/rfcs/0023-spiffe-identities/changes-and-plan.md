@@ -54,7 +54,7 @@ Each step replaces the old way in one change, and removes its code, tests, and p
 | [C5](../../engineering/security/controls/one-connection-per-boot.md) | The guest checks the host's certificate, and shows none |
 | [`control-key`](../../../../../requirements/supervisor/control-key.yaml) and [C7](../../engineering/security/controls/control-key.md) | Nothing. The control socket keeps its key |
 
-The threat model has [14 new requirements](threat-model.md#requirements). New pages under `engineering/faults/` cover a worker token that somebody else has used, two workers with one key, a certificate that the server didn't issue, and a worker that can't check its server anymore. Five more cover a supervisor that has renewed for 24 hours without its worker, a clock that the server refuses, a join that broke off, a signing that fails after the join's transaction, and a `reissue` that fails after a restart.
+The threat model has [14 new requirements](threat-model.md#requirements). New pages under `engineering/faults/` cover a worker token that somebody else has used, two workers with one key, a certificate that isn't on the server's list, and a worker that can't check its server anymore. Five more cover a supervisor that has renewed for 24 hours without its worker, a clock that the server refuses, a join that broke off, a signing that fails after the join's transaction, and a `reissue` that fails after a restart.
 
 The page for each new route in `manual/reference/api` comes with the step that builds the route.
 

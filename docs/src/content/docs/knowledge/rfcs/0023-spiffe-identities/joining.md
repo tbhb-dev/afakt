@@ -168,7 +168,7 @@ It's a key for signatures (ECDSA with P-256), and it doesn't end by itself. The 
 | Linux with a desktop | Secret Service |
 | Linux without one, or a container | A file that only the worker's user can read (mode `0600`), in the worker's own folder. In a container, the folder is on a volume |
 
-**The file is the proposal for a worker without a keychain.** RFC-0004 [encrypts the server's secrets](../0004-server-on-kubernetes/workers.md#a-store-for-secrets) in its database, with a key in a mounted file. A worker has no database, and only this one secret. Encrypting it with a second file beside it wouldn't keep anybody out who can read both. With `AFAKT_SECRET_KEY_FILE`, the worker does it anyway, because systemd can [seal that key to the machine](../../engineering/architecture/secrets/stores.md#linux-server). A copy of the disk is then useless elsewhere.
+**The file is only for a worker without a keychain.** RFC-0004 [encrypts the server's secrets](../0004-server-on-kubernetes/workers.md#a-store-for-secrets) in its database, with a key in a mounted file. A worker has no database, and only this one secret. Encrypting it with a second file beside it wouldn't keep anybody out who can read both. With `AFAKT_SECRET_KEY_FILE`, the worker does it anyway, because systemd can [seal that key to the machine](../../engineering/architecture/secrets/stores.md#linux-server). A copy of the disk is then useless elsewhere.
 
 **The worker never picks another place by itself,** and a keychain that doesn't answer makes the join fail.
 

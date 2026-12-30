@@ -20,12 +20,12 @@ The private key of a worker's or workload's certificate stays in the process tha
 
 ## The start of a workload
 
-![With its certificate, the worker claims a start on the worker API. It gets the receipt, a token for the workload API, the trust bundle, and the addresses of the workload API and the REST API. All but the receipt go to the supervisor through a pipe. The supervisor makes a key. With its token, it sends a certificate request to the workload API, which returns a certificate for the workload. Its proxy starts and gets the certificate, the key, and the tokens for the API and the models. Then the guest boots with files that contain no secret. Its agent connects, and the proxy shows the certificate. After that passes, the agent sends hello and opens the control stream. The proxy's first call on it sets the clock, and all others follow.](./issuing.d2)
+![With its certificate, the worker claims a start on the worker API. It gets the receipt, a token for the workload API, the trust bundle, and the addresses of the workload API and the REST API. All but the receipt go to the supervisor through a pipe. The supervisor makes a key. With its token, it sends a certificate request to the workload API, which returns a certificate for the workload. Its proxy starts and gets the certificate, the key, the trust bundle, and the tokens for the API and the models. Then the guest boots with files that contain no secret. Its agent connects, and the proxy shows the certificate. After that passes, the agent sends hello and opens the control stream. The proxy's first call on it sets the clock, and all others follow.](./issuing.d2)
 
 1. **The worker claims the start** with `POST /v1/starts/{id}/claim`. If the worker has the reservation, the answer has the receipt. Beside it are a token for the workload API, the trust bundle, and [two addresses](tokens-and-routes.md#services-and-addresses).
 2. **The worker starts the supervisor** and passes these three and the [control key](../../engineering/security/controls/control-key.md) through a pipe. The token and the control key are never in an argument or a variable. Only the control key is also in a file, in the workload's folder.
 3. **A new key comes next.** With it, the supervisor sends a certificate request to the workload API, and the server signs a certificate for the token's workload.
-4. **Then it starts the proxy** and passes it the certificate with its key, the two addresses, and the tokens for the API and the models if the spec allows them. It deletes its own copy of the key.
+4. **Then it starts the proxy** and passes it the certificate with its key, the trust bundle for checking the server, the two addresses, and the tokens for the API and the models if the spec allows them. It deletes its own copy of the key.
 5. **The guest boots** with [two files that aren't secret](authority.md#the-guests-files). The guest agent dials the host and checks the certificate.
 6. **As [today](../../engineering/architecture/workloads/vm-control-api.md#setup), the guest agent sends `hello`** and opens the control stream. Then the port closes. The first call on the stream is `syncClock`, and all others follow.
 
@@ -45,6 +45,7 @@ A repeated claim gets the same receipt with a new token. The server never stores
 - **A supervisor renews by itself for 24 hours at most.** At a claim and at `reissue`, the server writes its own time into the token's claim `vouched_at`. A renewal copies that time, and never moves it. When it's more than 24 hours ago by the server's clock, `POST /v1/token` answers 401. From then on, the way is the same as after a sleep, through the worker. A stolen token can't go on for as long as the instance runs.
 - **Clients count a token's time from its arrival,** so their clock doesn't matter for it.
 - **After a failure,** a client tries again after 1 second, and then after twice as long each time, up to 1 minute, each with a random part.
+- **With its new tokens, the proxy also gets the current trust bundle.** Otherwise, it couldn't check the server after a change of the authority.
 - **A new certificate doesn't disturb the guest's connection.** An open one goes on, and the next one gets the new certificate. A [trial](changes-and-plan.md#trial-results) showed that.
 - **A stop never waits for a renewal.**
 
@@ -53,7 +54,7 @@ A repeated claim gets the same receipt with a new token. The server never stores
 A resume continues the same instance with a new supervisor and a new proxy. The saved memory has no key and no token of an identity. For programs in the guest, the new proxy has the old one's certificate authority, because that key waits in the encrypted file with the saved memory, as in [RFC-0019](../0019-workload-trust-boundary/processes.md#suspended-instances).
 
 1. With its claim of the resume, the worker gets a new token. The instance number is the same.
-2. As at a start, the new supervisor gets a new certificate.
+2. As at a start, the new supervisor gets a new certificate, and passes its proxy everything in step 4 there, also the trust bundle.
 3. The guest agent loses its connection and dials again. It checks the new certificate with the files that it has.
 4. After `hello` and the control stream, the proxy's first call sets the guest's clock.
 

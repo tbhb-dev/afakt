@@ -84,7 +84,7 @@ This is a case of [R21](../0019-workload-trust-boundary/threat-model.md#new-thre
 
 No check can tell a good request from a bad one here. **A short list of rights helps.** Each route refuses a workload unless it says that it takes one. Routes for workers, worker tokens, secrets, and passkeys never do. Each request's record has the launch and the agent.
 
-An agent that runs outside a workload, in the operator's own account, can use the server's Unix socket and create a worker token. That's [a limit that RFC-0022 has too](../0022-passkeys-and-oauth/security.md#limits-of-the-first-version).
+An agent that runs outside a workload, in the operator's own account, can use the server's Unix socket and create a worker token. That's [a risk that RFC-0022 has too](../0022-passkeys-and-oauth/security.md#risks-for-the-operator-to-accept).
 
 ## After a stolen authority key
 

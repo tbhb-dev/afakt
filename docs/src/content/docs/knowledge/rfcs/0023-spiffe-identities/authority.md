@@ -57,7 +57,9 @@ Both are for ECDSA with P-256.
 
 ### Certificates that the server knows
 
-**The server lists each certificate of a worker until it ends.** An entry has the worker's ID, the serial number, and the SHA-256 of the public key. If a certificate on the worker API doesn't match an entry in all three, the server refuses it and raises an alarm, because a valid signature on such a certificate means that somebody else has the authority's key. They could copy a serial number.
+**The server lists each certificate of a worker until it ends.** An entry has the worker's ID, the serial number, and the SHA-256 of the public key. If a certificate on the worker API doesn't match an entry in all three, the server refuses it and raises an alarm. A serial number alone isn't enough, because a thief could copy it.
+
+**The alarm has two possible causes.** Either somebody else has the authority's key, or the operator restored an older backup, and its list lacks the certificates that the server [issued since then](security.md#after-a-restore). The server refuses the certificate in both cases.
 
 The list is one small table, and the server writes a row whenever it issues. Workloads' certificates aren't on it, because no service of the server accepts them.
 
@@ -75,6 +77,7 @@ The bundle has the certificates of the authority that belong to a trust domain, 
 | --- | --- | --- |
 | Worker | In the pasted string, and then with each new certificate | Its folder |
 | Supervisor | From its worker at the start, and then with each new token | Memory |
+| Proxy | From its supervisor at the start, and then with its new tokens | Memory |
 | Guest | In its boot files | A folder in memory |
 
 A worker never accepts a bundle with a lower number than its own.

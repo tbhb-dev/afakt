@@ -4,7 +4,7 @@ title: SPIFFE identities for workers, supervisors, and workloads
 description: Proposes identities from afakt's own authority. A worker joins with one pasted command and then shows a certificate, a supervisor shows a token, and the guest has no secret.
 x-afakt-id: 01mb43qh9vfyc9k8rkgzwgq5bp
 x-afakt-label: RFC-0023
-x-afakt-rfc-status: draft
+x-afakt-rfc-status: approved
 generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-30T20:30:00Z"
@@ -49,7 +49,7 @@ The operator decided these points on 2026-12-30:
 - In the first version, [one key](authority.md#one-key-and-no-intermediate) in the server signs every certificate. The offline root and the intermediate of an earlier decision go.
 - `afakt worker join` [asks before it joins](joining.md#the-question-before-a-join).
 
-**Everything else in these pages is a proposal.** Nobody has built any of it. The [first version of RFC-0019](../0019-workload-trust-boundary/steps.md#the-first-version) comes before this one.
+**The operator approved the rest of the design on 2026-12-30, and nobody has built any of it.** The [first version of RFC-0019](../0019-workload-trust-boundary/steps.md#the-first-version) comes before this one.
 
 ## The join
 
