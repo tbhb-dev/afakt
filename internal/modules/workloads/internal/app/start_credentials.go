@@ -11,12 +11,14 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
 )
 
-// CredentialTokens reads a named GitHub access token in a project.
+// CredentialTokens reads a named GitHub access token and supplies placeholders.
 type CredentialTokens interface {
 	GitHubToken(
 		ctx context.Context,
 		projectID, secretName string,
 	) (workloads.CredentialToken, error)
+	CheckGitHubPlaceholder(ctx context.Context, projectID, secretName string) error
+	GitHubPlaceholder() string
 }
 
 // Credentials returns the stored spec's credentials to the run that claimed
@@ -58,9 +60,21 @@ func (c Claims) Credentials(
 			return nil, workloads.ErrCredentialsUnavailable
 		}
 
-		credentials = append(credentials, workloads.Credential{
+		credential := workloads.Credential{
 			Name: ref.Name, Kind: workloads.GitHubTokenKind, Token: token,
-		})
+		}
+		if ref.Placeholder != nil {
+			value := c.tokens.GitHubPlaceholder()
+			if value == "" {
+				return nil, workloads.ErrCredentialsUnavailable
+			}
+
+			credential.Placeholder = &workloads.IssuedPlaceholder{
+				EnvNames: ref.Placeholder.EnvNames, Value: value,
+			}
+		}
+
+		credentials = append(credentials, credential)
 	}
 
 	// The secrets store is outside our transaction. Recheck in case a stop,

@@ -7,6 +7,7 @@ package githubtoken
 
 import (
 	"context"
+	"crypto/rand"
 	"strings"
 	"time"
 
@@ -23,10 +24,17 @@ const (
 // Provider creates github-token secrets.
 type Provider struct{}
 
-var _ app.Provider = (*Provider)(nil)
+var (
+	_ app.Provider      = (*Provider)(nil)
+	_ app.Placeholderer = (*Provider)(nil)
+)
 
 // New returns a provider for github-token secrets.
 func New() *Provider { return new(Provider) }
+
+// Placeholder returns a PAT-shaped substitute. The extra underscore separates
+// it from GitHub's alphanumeric token body.
+func (*Provider) Placeholder() string { return classicPrefix + "afakt_test" + rand.Text() }
 
 // Complete takes the space around the value, and keeps what's left if it has the form of a
 // personal access token: one line that starts with one of GitHub's two prefixes.

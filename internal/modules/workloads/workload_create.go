@@ -3,7 +3,10 @@
 
 package workloads
 
-import "time"
+import (
+	"regexp"
+	"time"
+)
 
 // CreateWorkloadRequest is a project's request to create a workload and its first
 // start. Repeating a request key with the same values recovers the original IDs.
@@ -42,6 +45,39 @@ type JobContainer struct {
 type CredentialReference struct {
 	Name                      string                    `json:"name"`
 	GitHubPersonalAccessToken GitHubPersonalAccessToken `json:"githubPersonalAccessToken"`
+	Placeholder               *CredentialPlaceholder    `json:"placeholder,omitempty"` //exhaustruct:optional
+}
+
+// CredentialPlaceholder requests a generated substitute for the named variables.
+type CredentialPlaceholder struct {
+	EnvNames []string `json:"envNames"`
+	Generate bool     `json:"generate"`
+}
+
+// CredentialFieldError identifies an invalid field without quoting its value.
+type CredentialFieldError struct {
+	Field, Reason string
+}
+
+func (e *CredentialFieldError) Error() string { return e.Field + ": " + e.Reason }
+
+func (*CredentialFieldError) Unwrap() error { return ErrInvalidWorkload }
+
+// MaxPlaceholderEnvNames caps the names per credential.
+const MaxPlaceholderEnvNames = 4
+
+var placeholderEnvName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,63}$`)
+
+// ValidPlaceholderEnvName reports whether afakt can assign a placeholder to the name.
+func ValidPlaceholderEnvName(name string) bool {
+	switch name {
+	case "HOME", "HOSTNAME", "CURL_CA_BUNDLE", "SSL_CERT_FILE", "GIT_SSL_CAINFO",
+		"ANTHROPIC_BASE_URL", "CLAUDE_CODE_OAUTH_TOKEN", "NODE_EXTRA_CA_CERTS",
+		"CODEX_CA_CERTIFICATE", "CLOUD_CODE_URL", "USER_INFO_OVERRIDE_URL", "AGY_CA_CERT":
+		return false
+	default:
+		return placeholderEnvName.MatchString(name)
+	}
 }
 
 // GitHubPersonalAccessToken identifies a GitHub token by its name in the

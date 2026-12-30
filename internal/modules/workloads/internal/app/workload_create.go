@@ -6,6 +6,8 @@ package app
 import (
 	"context"
 	"encoding/json/v2"
+	"errors"
+	"strconv"
 	"strings"
 	"time"
 
@@ -25,6 +27,14 @@ func (s *ReportService) CreateWorkload(
 
 	imageDigest, err := checkCreate(request)
 	if err != nil {
+		return none, err
+	}
+
+	if err := s.checkPlaceholderProviders(
+		ctx,
+		request.ProjectID,
+		request.Spec.Credentials,
+	); err != nil {
 		return none, err
 	}
 
@@ -69,26 +79,107 @@ func checkCreate(request workloads.CreateWorkloadRequest) (string, error) {
 		return "", workloads.ErrImageNotResolved
 	}
 
-	if !validCredentialReferences(request.Spec.Credentials) {
-		return "", workloads.ErrInvalidWorkload
+	if err := checkCredentialReferences(request.Spec.Credentials); err != nil {
+		return "", err
 	}
 
 	return digest, nil
 }
 
-// validCredentialReferences says whether each reference names a secret, under
-// a name that no other one of the workload has.
-func validCredentialReferences(refs []workloads.CredentialReference) bool {
+func checkCredentialReferences(refs []workloads.CredentialReference) error {
 	names := make(map[string]bool, len(refs))
-	for _, ref := range refs {
-		if ref.Name == "" || names[ref.Name] || ref.GitHubPersonalAccessToken.SecretName == "" {
-			return false
+	envNames := make(map[string]bool)
+
+	for i, ref := range refs {
+		field := "credentials[" + strconv.Itoa(i) + "]"
+		if ref.Name == "" || names[ref.Name] {
+			return &workloads.CredentialFieldError{
+				Field:  field + ".name",
+				Reason: "must be present and unique",
+			}
 		}
 
 		names[ref.Name] = true
+
+		if ref.GitHubPersonalAccessToken.SecretName == "" {
+			return &workloads.CredentialFieldError{
+				Field:  field + ".githubPersonalAccessToken.secretName",
+				Reason: "must name a secret",
+			}
+		}
+
+		if ref.Placeholder != nil {
+			err := checkPlaceholder(field+".placeholder", *ref.Placeholder, envNames)
+			if err != nil {
+				return err
+			}
+		}
 	}
 
-	return true
+	return nil
+}
+
+func (s *ReportService) checkPlaceholderProviders(
+	ctx context.Context, projectID string, refs []workloads.CredentialReference,
+) error {
+	for i, ref := range refs {
+		if ref.Placeholder == nil {
+			continue
+		}
+
+		if s.tokens == nil {
+			return workloads.ErrCredentialsUnavailable
+		}
+
+		err := s.tokens.CheckGitHubPlaceholder(
+			ctx,
+			projectID,
+			ref.GitHubPersonalAccessToken.SecretName,
+		)
+		if errors.Is(err, workloads.ErrInvalidWorkload) {
+			return &workloads.CredentialFieldError{
+				Field:  "credentials[" + strconv.Itoa(i) + "].placeholder.generate",
+				Reason: "the named secret cannot supply a generated placeholder",
+			}
+		}
+
+		if err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+func checkPlaceholder(
+	field string,
+	placeholder workloads.CredentialPlaceholder,
+	seen map[string]bool,
+) error {
+	if !placeholder.Generate {
+		return &workloads.CredentialFieldError{Field: field + ".generate", Reason: "must be true"}
+	}
+
+	if len(placeholder.EnvNames) == 0 ||
+		len(placeholder.EnvNames) > workloads.MaxPlaceholderEnvNames {
+		return &workloads.CredentialFieldError{
+			Field:  field + ".envNames",
+			Reason: "must contain one to four names",
+		}
+	}
+
+	for i, name := range placeholder.EnvNames {
+		if !workloads.ValidPlaceholderEnvName(name) || seen[name] {
+			return &workloads.CredentialFieldError{
+				Field:  field + ".envNames[" + strconv.Itoa(i) + "]",
+				Reason: "must be a valid, unique name that afakt does not use",
+			}
+		}
+
+		seen[name] = true
+	}
+
+	return nil
 }
 
 func waitingWorkload(

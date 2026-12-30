@@ -5,6 +5,7 @@ package workloads
 
 import (
 	"context"
+	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
@@ -64,7 +65,7 @@ func New(deps Deps) (*Handler, error) {
 		"POST /api/v1/workloads": {
 			Schema:  schemas + "WorkloadSpec.yaml",
 			Limit:   0,
-			Refusal: unpinned,
+			Refusal: specRefusal,
 		},
 		"POST /api/v1/workloads/{id}/starts/{start}/stop": {
 			Schema: schemas + "WorkloadStopRequest.yaml", Limit: 0, Refusal: nil,
@@ -75,6 +76,67 @@ func New(deps Deps) (*Handler, error) {
 	}
 
 	return &Handler{workloads: deps.Workloads, problems: problems, guard: guard}, nil
+}
+
+func specRefusal(body []byte) error {
+	var spec struct {
+		Credentials []struct {
+			Placeholder jsontext.Value `json:"placeholder"`
+		} `json:"credentials"`
+	}
+
+	if json.Unmarshal(body, &spec) == nil {
+		for i, credential := range spec.Credentials {
+			if err := placeholderRefusal(i, credential.Placeholder); err != nil {
+				return err
+			}
+		}
+	}
+
+	return unpinned(body)
+}
+
+// placeholderRefusal names fields rejected by the schema without quoting their values.
+func placeholderRefusal(index int, raw jsontext.Value) error {
+	if len(raw) == 0 {
+		return nil
+	}
+
+	field := "credentials[" + strconv.Itoa(index) + "].placeholder"
+	var placeholder map[string]jsontext.Value
+
+	switch {
+	case raw.Kind() != '{' || json.Unmarshal(raw, &placeholder) != nil:
+		return invalidCredentialField(field, "must be an object")
+	case placeholder["value"] != nil:
+		return invalidCredentialField(field+".value", "is not supported")
+	case placeholder["required"] != nil:
+		return invalidCredentialField(field+".required", "is not supported")
+	case string(placeholder["generate"]) != "true":
+		return invalidCredentialField(field+".generate", "must be true")
+	}
+
+	var names []string
+	if json.Unmarshal(placeholder["envNames"], &names) != nil ||
+		len(names) == 0 || len(names) > workloads.MaxPlaceholderEnvNames {
+		return invalidCredentialField(field+".envNames", "must contain one to four names")
+	}
+
+	seen := make(map[string]bool, len(names))
+	for i, name := range names {
+		if !workloads.ValidPlaceholderEnvName(name) || seen[name] {
+			return invalidCredentialField(field+".envNames["+strconv.Itoa(i)+"]",
+				"must be a valid, unique name that afakt does not use")
+		}
+		seen[name] = true
+	}
+
+	return nil
+}
+
+func invalidCredentialField(field, reason string) error {
+	return problemdetails.New(http.StatusBadRequest, "InvalidRequest", "the credential is invalid",
+		problemdetails.Field{Name: field, Detail: reason})
 }
 
 // RegisterHTTP adds the routes to mux. No route checks who calls, so the server

@@ -53,7 +53,7 @@ func (s Supervisor) Supervise(
 
 	ctx, cancel := lifetime(ctx, start.Receipt)
 
-	proxy, guest, certificate, github, err := s.connect(ctx, start)
+	proxy, guest, environment, err := s.connect(ctx, start)
 	if err != nil {
 		cancel()
 
@@ -66,7 +66,7 @@ func (s Supervisor) Supervise(
 
 	mainTaskID := "main"
 
-	err = createAndStart(ctx, guest, start, certificate, github, mainTaskID)
+	err = createAndStart(ctx, guest, start, environment, mainTaskID)
 	if err != nil {
 		cancel()
 
@@ -108,68 +108,75 @@ func lifetime(
 
 func (s Supervisor) connect(
 	ctx context.Context, start vmprovider.Boot,
-) (*proxyProcess, *guestclient.Session, string, bool, error) {
-	document, err := prepare(ctx, start)
+) (*proxyProcess, *guestclient.Session, containerEnvironment, error) {
+	var environment containerEnvironment
+
+	document, placeholders, err := prepare(ctx, start)
 	if err != nil {
-		return nil, nil, "", false, err
+		return nil, nil, environment, err
 	}
 
 	defer clear(document.Credentials)
+	environment.github = len(document.Credentials) != 0
+	environment.placeholders = placeholders
 
 	conn, err := acceptFile(ctx, start.Guest)
 	if err != nil {
-		return nil, nil, "", false, err
+		return nil, nil, environment, err
 	}
 
 	defer func() { _ = conn.Close() }()
 
 	proxy, certificate, err := startProxy(ctx, s.Proxy, s.Stderr, conn, document)
 	if err != nil {
-		return nil, nil, "", false, err
+		return nil, nil, environment, err
 	}
+	environment.certificate = certificate
 
 	guest, err := guestclient.ConnectPlain(ctx, proxy.control)
 	if err != nil {
 		_ = proxy.control.Close()
 
-		return proxy, nil, "", false, fmt.Errorf("open the guest control session: %w", err)
+		return proxy, nil, environment, fmt.Errorf("open the guest control session: %w", err)
 	}
 
-	return proxy, guest, certificate, len(document.Credentials) != 0, nil
+	return proxy, guest, environment, nil
 }
 
-func prepare(ctx context.Context, start vmprovider.Boot) (handover.Document, error) {
+func prepare(ctx context.Context, start vmprovider.Boot) (handover.Document, []string, error) {
 	var none handover.Document
 
 	if start.Receipt.Stopped {
-		return none, errStopped
+		return none, nil, errStopped
 	}
 
 	err := ctx.Err()
 	if err != nil {
-		return none, fmt.Errorf("the claimed start has ended: %w", err)
+		return none, nil, fmt.Errorf("the claimed start has ended: %w", err)
 	}
 
 	if len(start.Receipt.Command) == 0 {
-		return none, errNoCommand
+		return none, nil, errNoCommand
 	}
 
 	err = proxyproc.DisableCoreDumps()
 	if err != nil {
-		return none, fmt.Errorf("disable core dumps before reading credentials: %w", err)
+		return none, nil, fmt.Errorf("disable core dumps before reading credentials: %w", err)
 	}
 
 	document, err := describe(start)
 	if err != nil {
-		return none, err
+		return none, nil, err
 	}
 
-	document.Credentials, err = credentials(ctx, start.ServerSocket, start.Claim)
+	answer, err := credentials(ctx, start.ServerSocket, start.Claim)
 	if err != nil {
-		return none, err
+		return none, nil, err
 	}
 
-	return document, nil
+	document.Credentials = answer.brokered
+
+	return document, answer.env, nil
 }
 
 func describe(start vmprovider.Boot) (handover.Document, error) {
@@ -224,8 +231,7 @@ func createAndStart(
 	ctx context.Context,
 	guest *guestclient.Session,
 	start vmprovider.Boot,
-	certificate string,
-	github bool,
+	environment containerEnvironment,
 	taskID string,
 ) error {
 	clock := guestclient.Clock{Now: time.Now().UTC().Format(time.RFC3339Nano)}
@@ -235,7 +241,9 @@ func createAndStart(
 		return fmt.Errorf("set the guest's clock: %w", err)
 	}
 
-	create := container(start, certificate, github)
+	create := start.Create
+	create.Hold, create.Tty, create.Stdin = false, false, false
+	environment.apply(&create, start.Receipt.LLMProfile)
 
 	_, err = guest.CreateContainerWithResponse(ctx, create)
 	if err != nil {
@@ -269,12 +277,4 @@ func createAndStart(
 	}
 
 	return nil
-}
-
-func container(start vmprovider.Boot, certificate string, github bool) guestclient.ContainerCreate {
-	create := start.Create
-	create.Hold, create.Tty, create.Stdin = false, false, false
-	setEnvironment(&create, start.Receipt.LLMProfile, certificate, github)
-
-	return create
 }

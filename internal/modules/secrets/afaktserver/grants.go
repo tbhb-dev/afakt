@@ -14,3 +14,26 @@ func (m *Module) ForGateway() *wiring.GatewayGrants {
 func (m *Module) ForWorkloads() *wiring.WorkloadGrants {
 	return wiring.NewWorkloadGrants(&m.services)
 }
+
+// CheckWorkloadPlaceholder checks whether the named secret supports a placeholder.
+func (g WorkloadGrants) CheckWorkloadPlaceholder(
+	ctx context.Context,
+	projectID, name string,
+) error {
+	started, err := g.module.started()
+	if err != nil {
+		return err
+	}
+
+	return started.creator.CheckWorkloadPlaceholder(ctx, projectID, name)
+}
+
+// WorkloadPlaceholder generates a substitute for the secret type through its provider.
+func (g WorkloadGrants) WorkloadPlaceholder(kind secrets.Type) string {
+	started, err := g.module.started()
+	if err != nil {
+		return ""
+	}
+
+	return started.creator.WorkloadPlaceholder(kind)
+}

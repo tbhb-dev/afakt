@@ -244,12 +244,20 @@ func invalid() error {
 // failure answers an error of the module. An error without an answer here is a
 // failure of the server.
 func failure(err error) error {
+	if field, ok := errors.AsType[*workloads.CredentialFieldError](err); ok {
+		return invalidCredentialField(field.Field, field.Reason)
+	}
+
 	for _, known := range []struct {
 		err          error
 		status       int
 		code, detail string
 	}{
 		{workloads.ErrInvalidWorkload, http.StatusBadRequest, "InvalidRequest", err.Error()},
+		{
+			workloads.ErrCredentialsUnavailable, http.StatusServiceUnavailable, "CredentialsUnavailable",
+			"the server can't read the workload's credential references",
+		},
 		{workloads.ErrImageNotResolved, http.StatusBadRequest, "ImageDigestRequired", err.Error()},
 		{workloads.ErrWorkloadNotFound, http.StatusNotFound, "NotFound", "no such workload or start"},
 		{workloads.ErrWorkloadNameInUse, http.StatusConflict, "NameInUse", "the name is in use"},
@@ -297,12 +305,20 @@ func jobOf(spec api.WorkloadSpec) workloads.JobSpec {
 
 	if spec.Credentials != nil {
 		for _, credential := range *spec.Credentials {
-			job.Credentials = append(job.Credentials, workloads.CredentialReference{
+			ref := workloads.CredentialReference{
 				Name: credential.Name,
 				GitHubPersonalAccessToken: workloads.GitHubPersonalAccessToken{
 					SecretName: credential.GithubPersonalAccessToken.SecretName,
 				},
-			})
+			}
+			if credential.Placeholder != nil {
+				ref.Placeholder = &workloads.CredentialPlaceholder{
+					EnvNames: credential.Placeholder.EnvNames,
+					Generate: credential.Placeholder.Generate,
+				}
+			}
+
+			job.Credentials = append(job.Credentials, ref)
 		}
 	}
 
@@ -338,12 +354,19 @@ func workloadView(record workloads.WorkloadRecord) (api.Workload, error) {
 
 	credentials := make([]api.WorkloadCredential, 0, len(job.Credentials))
 	for _, reference := range job.Credentials {
-		credentials = append(credentials, api.WorkloadCredential{
+		credential := api.WorkloadCredential{
 			Name: reference.Name,
 			GithubPersonalAccessToken: api.GitHubPersonalAccessToken{
 				SecretName: reference.GitHubPersonalAccessToken.SecretName,
 			},
-		})
+		}
+		if reference.Placeholder != nil {
+			credential.Placeholder = &api.CredentialPlaceholder{
+				EnvNames: reference.Placeholder.EnvNames, Generate: reference.Placeholder.Generate,
+			}
+		}
+
+		credentials = append(credentials, credential)
 	}
 
 	if len(credentials) > 0 {

@@ -14,8 +14,15 @@ const GitHubTokenKind = "github-token"
 
 // Credential is one named credential of a claimed start.
 type Credential struct {
-	Name, Kind string
-	Token      CredentialToken
+	Name, Kind  string
+	Token       CredentialToken
+	Placeholder *IssuedPlaceholder //exhaustruct:optional
+}
+
+// IssuedPlaceholder is the substitute supplied to the supervisor for one start.
+type IssuedPlaceholder struct {
+	EnvNames []string
+	Value    string
 }
 
 // CredentialToken carries a secret that only its intended recipient should see.
