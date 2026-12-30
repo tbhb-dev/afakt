@@ -889,8 +889,6 @@ def test_copy_with_the_same_line_passes(old: Path, content: str) -> None:
         ("internal/app/b.go", OLD_GO),
         ("cmd/afakt-next/b.go", OLD_GO),
         ("internal/platformx/b.go", OLD_GO),
-        (NEW_PATH, OLD_GO.replace(GOOD_REASON, "another reason that is just as good")),
-        (NEW_PATH, OLD_GO.replace("nolint:gosec", "nolint:mnd")),
         (NEW_PATH, OLD_GO.replace("var a ", "var b ")),
         (NEW_PATH, OLD_GO.replace("r.Close", "w.Close")),
         (NEW_PATH, OLD_GO.replace("secrets.State", "other.State")),
@@ -1009,3 +1007,126 @@ def test_copy_in_another_language(repo: Path, name: str, content: str) -> None:
     other = other.replace("print(1)", "print(2)").replace("Some", "Other")
     errors = change(repo, {f"sdk/b/{name}": other.replace("log()", "warn()")})
     assert errors[0].startswith("suppressions grew from 1 to 2")
+
+
+# Old code without comments, with a short line and a long one.
+SHORT = "\tfor {\n"
+LONG = "\t\tvalue := strings.TrimSpace(input.Header.Name)\n"
+CODE = f"package old\n\nfunc f() {{\n{SHORT}{LONG}\t}}\n}}\n"
+
+
+def noted(line: str, reason: str = GOOD_REASON) -> str:
+    """Put a new comment above a line of code."""
+    return f"//nolint:mnd // {reason}\n{line}"
+
+
+@pytest.fixture
+def plain(repo: Path) -> Path:
+    write(repo, OLD_PATH, CODE)
+    commit(repo)
+    return repo
+
+
+@pytest.mark.parametrize(
+    ("path", "content"),
+    [
+        (NEW_PATH, CODE.replace(SHORT, noted(SHORT))),
+        (NEW_PATH, CODE.replace(LONG, noted(LONG))),
+        ("sdk/go/renamed.go", noted(LONG)),
+        (NEW_PATH, f"{LONG.rstrip()} //nolint:mnd // {GOOD_REASON}\n"),
+        (NEW_PATH, CODE.replace(SHORT, noted("  for{\n"))),
+    ],
+)
+def test_new_comment_on_moved_code_passes(plain: Path, path: str, content: str) -> None:
+    assert change(plain, {path: content}) == []
+
+
+@pytest.mark.parametrize(
+    ("path", "content"),
+    [
+        (NEW_PATH, noted(LONG.replace("Name", "Kind"))),
+        (NEW_PATH, noted("\tfor range 3 {\n")),
+        ("internal/platform/renamed.go", noted(SHORT)),
+        ("internal/platform/a.sh", f"# shellcheck disable=SC2086  # {GOOD_REASON}\n"),
+        ("internal/app/a.go", noted(LONG)),
+        ("cmd/afakt-next/a.go", noted(SHORT)),
+    ],
+)
+def test_new_comment_on_other_code_fails(plain: Path, path: str, content: str) -> None:
+    errors = change(plain, {path: content})
+    assert errors[0] == "suppressions grew from 0 to 1 (one in, one out)"
+    assert errors[1].startswith(f"new: {path}:1 ")
+
+
+@pytest.mark.parametrize("merged", [True, False])
+def test_line_covers_as_often_as_the_old_code_has_it(
+    plain: Path, *, merged: bool
+) -> None:
+    first = {NEW_PATH: noted(LONG)}
+    second = {"sdk/a.go": noted(LONG, "the peer sends this header with padding")}
+    if merged:
+        assert change(plain, first) == []
+    errors = change(plain, second if merged else first | second)
+    assert errors[:2] == [
+        "suppressions grew from 0 to 1 (one in, one out)",
+        "new: sdk/a.go:1 nolint",
+    ]
+
+
+def test_line_that_the_old_code_has_twice_covers_two(plain: Path) -> None:
+    write(plain, "internal/domain/b.go", LONG)
+    commit(plain)
+    second = noted(LONG, "the peer sends this header with padding")
+    assert change(plain, {NEW_PATH: noted(LONG), "sdk/a.go": second}) == []
+
+
+@pytest.mark.parametrize(
+    ("reason", "expected"),
+    [("too short", "reason has 2 words, need 5-12"), (GOOD_REASON, "duplicate reason")],
+)
+def test_comment_on_moved_code_needs_its_own_reason(
+    plain: Path, reason: str, expected: str
+) -> None:
+    own = f"x = 1  # noqa: S603  # {GOOD_REASON}\n"
+    write(plain, "a.py", own)
+    commit(plain)
+    errors = change(plain, {NEW_PATH: noted(LONG, reason)})
+    assert errors[0] == f"new: {NEW_PATH}:1 nolint ({expected})"
+
+
+def test_removed_comment_on_moved_code_makes_no_room(plain: Path) -> None:
+    other = "x = 1  # noqa: S603  # fixed command takes no user input\n"
+    assert change(plain, {NEW_PATH: noted(LONG)}) == []
+    errors = change(plain, {NEW_PATH: LONG, "a.py": other})
+    assert errors[0] == "suppressions grew from 0 to 1 (one in, one out)"
+
+
+def test_counted_comment_does_not_take_a_freed_line(plain: Path) -> None:
+    second = noted(LONG, "the peer sends this header with padding")
+    write(plain, NEW_PATH, noted(LONG))
+    write(plain, "sdk/a.go", second)
+    commit(plain)
+    other = "x = 1  # noqa: S603  # fixed command takes no user input\n"
+    errors = change(plain, {NEW_PATH: None, "a.py": other})
+    assert errors[0] == "suppressions grew from 1 to 2 (one in, one out)"
+
+
+def test_changed_line_under_a_merged_comment_fails(plain: Path) -> None:
+    assert change(plain, {NEW_PATH: noted(LONG)}) == []
+    errors = change(plain, {NEW_PATH: noted(LONG.replace("Name", "Kind"))})
+    assert errors[:2] == [
+        "suppressions grew from 0 to 1 (one in, one out)",
+        f"new: {NEW_PATH}:1 nolint",
+    ]
+
+
+@pytest.mark.parametrize("merged", [True, False])
+def test_deleting_the_old_code_under_moved_comments_passes(
+    plain: Path, *, merged: bool
+) -> None:
+    if merged:
+        assert change(plain, {NEW_PATH: noted(LONG)}) == []
+        assert change(plain, {OLD_PATH: None}) == []
+    else:
+        assert change(plain, {NEW_PATH: noted(LONG), OLD_PATH: None}) == []
+    assert change(plain, {"a.py": "x = 1\n"}) == []
