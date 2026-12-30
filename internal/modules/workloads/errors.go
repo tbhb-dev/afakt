@@ -1,0 +1,153 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package workloads
+
+import (
+	"errors"
+	"fmt"
+)
+
+// Error is a comparable failure of a provider or of an image pull.
+type Error string
+
+func (e Error) Error() string { return string(e) }
+
+// VMProvider errors.
+const (
+	ErrStopped     Error = "workload stopped"
+	ErrUnsupported Error = "unsupported workload operation"
+	ErrImage       Error = "workload image not ready" // A launch couldn't fetch or make it.
+	ErrUnsaved     Error = "guest stopped before it saved its disks: unwritten data is lost"
+	ErrFilesLeft   Error = "workload stopped, but not all its files were deleted"
+	// ErrNotStarted marks a failure after which the main process certainly didn't run.
+	ErrNotStarted Error = "the main process didn't start"
+	// ErrManaged marks a workload from the server. A named worker keeps those,
+	// and no command for local workloads touches them.
+	ErrManaged Error = "it's a workload from the server, so --local commands don't reach it"
+	// ErrNotCheckedOut marks a workload that ended without a checkout of its repository.
+	ErrNotCheckedOut Error = "the repository wasn't checked out, so the command didn't start"
+)
+
+// ErrWorkloadNotFound also covers a workload outside the caller's project.
+const ErrWorkloadNotFound Error = "no such workload"
+
+// ErrWorkerPlatform means that this platform doesn't support a named worker.
+const ErrWorkerPlatform Error = "this platform doesn't support a named worker"
+
+// ErrWorkerNoLaunches means that a named worker reports to its server, but takes
+// no launches.
+const ErrWorkerNoLaunches Error = "named workers on Linux report, but take no launches yet"
+
+// ErrNoRepository means that a launch has no repository, or none anymore.
+const ErrNoRepository Error = "the launch has no repository"
+
+// The kinds of an ImageError.
+const (
+	ErrImageNotFound Error = "image-not-found"
+	ErrImageRefused  Error = "image-token-refused"
+	ErrImageUnsigned Error = "image-not-signed"
+	ErrImagePull     Error = "image-pull-failed"
+)
+
+// ImageError says why a pull failed. A log can have all of it, so whoever makes one
+// uses only the errors above and fixed words.
+type ImageError struct {
+	Kind   error  // One of the errors above.
+	Reason string // In afakt's own words, or "". Never text from a vendor, or an address.
+}
+
+func (e *ImageError) Error() string {
+	if e.Reason == "" {
+		return e.Kind.Error()
+	}
+
+	return e.Kind.Error() + ": " + e.Reason
+}
+
+func (e *ImageError) Unwrap() error { return e.Kind }
+
+// ErrPrivateTarget reports a value that isn't a plain private IPv4 address
+// and nonzero port.
+const ErrPrivateTarget Error = "needs a private IPv4 address (10.0.0.0/8, 172.16.0.0/12, " +
+	"or 192.168.0.0/16) and a port, such as 10.0.0.5:5432"
+
+// The errors of stored content. Each text is the code of the API's answer.
+const (
+	ErrContentTooLarge         Error = "content-too-large"
+	ErrContentSize             Error = "content-size-mismatch"
+	ErrContentDigest           Error = "content-digest-mismatch"
+	ErrContentBusy             Error = "content-writes-busy"
+	ErrContentStoreFull        Error = "content-store-full"
+	ErrContentStoreUnavailable Error = "content-store-unavailable"
+	ErrContentDamaged          Error = "content-damaged"
+	// ErrContentNotAvailable means that nothing can refer to the content.
+	ErrContentNotAvailable Error = "content-not-available"
+	// ErrInputRefused means that the sender doesn't hold the claim of a start
+	// that still runs.
+	ErrInputRefused Error = "input-not-accepted"
+	// ErrNoInput means that the start has no input.
+	ErrNoInput Error = "no-input"
+)
+
+// The errors of an output part.
+const (
+	// ErrOutputRefused means that the sender doesn't hold this start's claim.
+	ErrOutputRefused Error = "output-not-accepted"
+	// ErrOutputConflict means that the offset leaves a gap, or has other bytes.
+	ErrOutputConflict Error = "output-conflict"
+)
+
+// ErrOutputOffset means that a read starts behind what's stored of the stream.
+const ErrOutputOffset Error = "output-offset-past-end"
+
+// ErrWorkerNotFound means that no worker has this name or ID, or that somebody removed it.
+var ErrWorkerNotFound = errors.New("worker not found")
+
+// ErrStale means that the worker with this ID isn't at this revision.
+var ErrStale = errors.New("worker changed")
+
+// ErrRemoved means that somebody removed the worker with this ID. It never comes back.
+var ErrRemoved = errors.New("worker removed")
+
+// ErrInvalidLabel means that a person can't make this change to any worker.
+var ErrInvalidLabel = errors.New("invalid label change")
+
+// ErrNoLabel means that a change replaces or removes a label that the worker lacks.
+var ErrNoLabel = errors.New("no such label")
+
+// ErrTooManyLabels means that the changes leave more labels than a worker may have.
+var ErrTooManyLabels = errors.New("too many labels")
+
+// ErrImageNotResolved means that nobody has looked up the digest of the start's
+// image, so no worker may boot it.
+var ErrImageNotResolved = errors.New("the start's image has no digest")
+
+// ErrHasWorkloads means that the server still has workloads on the worker.
+var ErrHasWorkloads = errors.New("the worker still has workloads")
+
+// HasWorkloadsError refuses to remove a worker that the server still has
+// workloads on.
+type HasWorkloadsError struct{ Held Held }
+
+func (e *HasWorkloadsError) Error() string {
+	return fmt.Sprintf("%s: %d", ErrHasWorkloads, e.Held.Total)
+}
+
+// Unwrap makes the error an [ErrHasWorkloads].
+func (e *HasWorkloadsError) Unwrap() error { return ErrHasWorkloads }
+
+// ErrClaimRefused means that the sender doesn't hold the claim of this start.
+var ErrClaimRefused = errors.New("the worker doesn't hold this start's claim")
+
+// ErrNameInUse means that the report can't register this ID under this name.
+var ErrNameInUse = errors.New("worker name in use")
+
+// RefusalError is the server's final answer that it takes no message about a start
+// from this worker.
+type RefusalError struct {
+	// Answer is the server's code for it, such as not-found.
+	Answer string
+}
+
+func (r RefusalError) Error() string { return "the server refused it for good: " + r.Answer }
