@@ -8,6 +8,13 @@ allow:
   depOnAnyVendor: false
   deepScan: false  # The Bazel test parses imports without invoking Go.
 
+# The new tree of RFC 0018 has no components here: the layer tests and depguard
+# check it.
+exclude:
+  - internal/modules
+  - internal/platform
+  - cmd/af-next
+
 components:
   cmd_af: {in: cmd/af}
   cmd_release_list: {in: cmd/release-list}
@@ -170,9 +177,6 @@ components:
   in_web: {in: internal/adapter/inbound/web}
   in_webhook: {in: internal/adapter/inbound/webhook}
   in_guestconn: {in: internal/adapter/inbound/guestconn}
-  # RFC 0018's modules, one for each folder
-  mod_web: {in: internal/modules/web}
-  mod_web_site: {in: internal/modules/web/internal/site}
   # outbound adapters, one each
   out_temporalserver: {in: internal/adapter/outbound/temporalserver}
   out_dialect: {in: internal/adapter/outbound/store/dialect}
@@ -291,6 +295,10 @@ components:
   guest_runtime: {in: internal/guest/runtime}
   guest_tasklog: {in: internal/guest/tasklog}
   guest_hosttest: {in: internal/guest/hostconn/hosttest}  # the guest's end against the host's
+  # RFC 0018's API, for every group
+  sdk: {in: [sdk/go, sdk/go/*]}
+  httpapi: {in: internal/httpapi/*}
+  api_integration: {in: test/integration/api}
   # composition roots
   boot_agent: {in: internal/bootstrap/agent}
   boot_kb: {in: internal/bootstrap/kb}
@@ -359,6 +367,8 @@ vendors:
   semver: {in: golang.org/x/mod/semver}
   failsafe: {in: [github.com/failsafe-go/failsafe-go, github.com/failsafe-go/failsafe-go/**]}
   rapid: {in: pgregory.net/rapid}
+  gotools: {in: golang.org/x/tools/**}
+  oapi_runtime: {in: [github.com/oapi-codegen/runtime, github.com/oapi-codegen/runtime/**]}
 
 deps:
   cmd_af: {mayDependOn: [af]}
@@ -525,8 +535,6 @@ deps:
                   workflow, activities, out_temporalserver, s_idbytes, drv_files, s_atomicfile]
     canUse: [temporal_sdk, rapid]
   in_web: {mayDependOn: [in_web]}
-  mod_web: {mayDependOn: [mod_web], canUse: [toml]}  # Only a test can use toml.
-  mod_web_site: {mayDependOn: [mod_web_site]}
   in_webhook: {mayDependOn: [in_webhook, domain_event, domain_secret], canUse: [xrate]}
   in_guestconn:
     mayDependOn: [in_guestconn, domain_typeid, s_guestconn, s_idbytes, s_wirecheck, s_guestrules, api_guest]
@@ -757,7 +765,10 @@ deps:
   watchdog_e2e: {mayDependOn: [s_testkit], canUse: [testscript]}
   cmd_guest: {mayDependOn: [guest_pid1]}
   cmd_launch: {mayDependOn: [guest_launch]}
-  apigen_command: {mayDependOn: [apigen, apigen_command]}
+  apigen_command: {mayDependOn: [apigen, apigen_command], canUse: [gotools]}
+  sdk: {mayDependOn: [sdk], canUse: [oapi_runtime]}
+  httpapi: {mayDependOn: [sdk], canUse: [oapi_runtime]}
+  api_integration: {mayDependOn: [sdk, httpapi]}
   cmd_apigen: {mayDependOn: [apigen_command]}
   faultgen: {mayDependOn: [faultgen], canUse: [yaml]}
   cmd_faultgen: {mayDependOn: [faultgen]}

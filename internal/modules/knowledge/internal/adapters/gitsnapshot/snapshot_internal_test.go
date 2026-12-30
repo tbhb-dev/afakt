@@ -1,0 +1,274 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package gitsnapshot
+
+import (
+	"context"
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+)
+
+func repository(t *testing.T) string {
+	t.Helper()
+
+	for _, entry := range os.Environ() {
+		key, _, _ := strings.Cut(entry, "=")
+		if strings.HasPrefix(key, "GIT_") {
+			t.Setenv(key, "")
+
+			err := os.Unsetenv(key)
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+
+	root := t.TempDir()
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	t.Setenv("GIT_TEMPLATE_DIR", t.TempDir())
+	runGit(t, root, "init", "-q")
+	runGit(t, root, "config", "user.name", "Test")
+	runGit(t, root, "config", "user.email", "test@example.invalid")
+
+	return root
+}
+
+func runGit(t *testing.T, dir string, args ...string) string {
+	t.Helper()
+	//nolint:gosec // Test repository commands use separate arguments.
+	cmd := exec.CommandContext(t.Context(), "git", args...)
+	cmd.Dir = dir
+
+	data, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("git %v: %s: %v", args, data, err)
+	}
+
+	return strings.TrimSuffix(string(data), "\n")
+}
+
+func write(t *testing.T, root, name, content string) {
+	t.Helper()
+
+	file := filepath.Join(root, name)
+
+	err := os.MkdirAll(filepath.Dir(file), 0o700)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = os.WriteFile(file, []byte(content), 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+//nolint:paralleltest // The fixture isolates Git configuration through the environment.
+func TestSources(t *testing.T) {
+	err := os.WriteFile(filepath.Join(t.TempDir(), "two\nlines"), nil, 0o600)
+	if err != nil {
+		t.Skipf("the test needs file names with newlines: %v", err)
+	}
+
+	root := repository(t)
+
+	const (
+		ignoreFile = ".gitignore"
+		goneFile   = "gone"
+	)
+
+	name := "résumé space\nfile.go"
+	write(t, root, name, "package p; func Old() {}")
+	write(t, root, goneFile, goneFile)
+	write(t, root, ignoreFile, "ignored\n")
+	runGit(t, root, "add", ".")
+	runGit(t, root, "commit", "-qm", "base")
+
+	write(t, root, name, "package p; func Disk() {}")
+	write(t, root, "untracked", "untracked")
+	write(t, root, "ignored", "ignored")
+
+	err = os.Remove(filepath.Join(root, goneFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	ctx := t.Context()
+
+	disk, err := openWorktree(ctx, root)
+	if err != nil || disk == nil {
+		t.Errorf("open disk: %v", err)
+
+		return
+	}
+
+	commit, err := openCommit(ctx, root, "HEAD")
+	if err != nil || commit == nil {
+		t.Errorf("open commit: %v", err)
+
+		return
+	}
+
+	checkView(t, disk, []string{ignoreFile, name, "untracked"}, name, "Disk", "untracked")
+	checkView(t, commit, []string{ignoreFile, goneFile, name}, name, "Old", goneFile)
+	checkSnapshotEdges(t, disk, commit, goneFile)
+}
+
+func checkSnapshotEdges(t *testing.T, disk, commit *Snapshot, goneFile string) {
+	t.Helper()
+
+	ctx := t.Context()
+
+	_, err := disk.readAll(ctx, []string{goneFile})
+	if !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("deleted tracked file read = %v; want ErrNotExist", err)
+	}
+
+	got, err := commit.readAll(ctx, nil)
+	if err != nil || len(got) != 0 {
+		t.Fatalf("empty ReadAll = %v, %v", got, err)
+	}
+
+	for _, entry := range []string{"no-tab", "100644 blob\tfile", "120000 blob abc\tlink"} {
+		if _, _, ok := parseObjectEntry(entry); ok {
+			t.Fatalf("accepted invalid object entry %q", entry)
+		}
+	}
+}
+
+const (
+	ignoredFile = "ignored"
+	nestedFile  = "nested/page"
+)
+
+func TestOpenDir(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+
+	root := t.TempDir()
+
+	for _, name := range []string{".git/config", "nested/.git/config", nestedFile, ignoredFile, "gitfile/.git"} {
+		write(t, root, name, "contents")
+	}
+
+	write(t, root, ".gitignore", ignoredFile+"\n")
+
+	err := os.Symlink("nested", filepath.Join(root, "alias"))
+	if err != nil {
+		t.Logf("without a link to skip, because the host refuses it: %v", err)
+	}
+
+	snapshot, err := openDir(t.Context(), root)
+	if err != nil || snapshot == nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	checkList(t, snapshot, "", []string{".gitignore", ignoredFile, nestedFile})
+
+	data, err := snapshot.readAll(t.Context(), []string{nestedFile})
+	if err != nil || string(data[nestedFile]) != "contents" {
+		t.Fatalf("read: %q, %v", data, err)
+	}
+
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	_, err = openDir(ctx, root)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled walk: %v", err)
+	}
+
+	_, err = openDir(t.Context(), filepath.Join(root, "absent"))
+	if !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("missing root: %v", err)
+	}
+}
+
+func checkView(t *testing.T, snapshot *Snapshot, want []string, file, decl, other string) {
+	t.Helper()
+	ctx := t.Context()
+
+	checkList(t, snapshot, "", want)
+	checkList(t, snapshot, "rés", []string{file})
+
+	files, err := snapshot.readAll(ctx, []string{file, other})
+	if err != nil || !strings.Contains(string(files[file]), decl) || string(files[other]) != other {
+		t.Fatalf("read files = %q, %v", files, err)
+	}
+
+	_, err = snapshot.readAll(ctx, []string{file, "absent\nfile"})
+	if err == nil || !strings.Contains(err.Error(), "absent") {
+		t.Fatal("missing file returned successfully")
+	}
+}
+
+func checkList(t *testing.T, s *Snapshot, prefix string, want []string) {
+	t.Helper()
+
+	names, err := s.List(t.Context(), prefix)
+	if err != nil || !slices.Equal(names, want) {
+		t.Fatalf("files with prefix %q = %q, %v; want %q", prefix, names, err, want)
+	}
+}
+
+//nolint:paralleltest // The fixture isolates Git configuration through the environment.
+func TestRootAndCommitErrors(t *testing.T) {
+	root := repository(t)
+	write(t, root, "file", "")
+	runGit(t, root, "add", ".")
+	runGit(t, root, "commit", "-qm", "base")
+	base := runGit(t, root, "rev-parse", "HEAD")
+	write(t, root, "file", "second")
+	runGit(t, root, "commit", "-qam", "second")
+	linked := filepath.Join(t.TempDir(), "linked worktree")
+	runGit(t, root, "worktree", "add", "--detach", linked, base)
+	ctx := t.Context()
+
+	absolute, err := filepath.EvalSymlinks(linked)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := worktreeRoot(ctx, linked)
+	if err != nil || got != absolute {
+		t.Fatalf("root = %q, %v; want %q", got, err, absolute)
+	}
+
+	got, err = resolveCommit(ctx, root, "HEAD~")
+	if err != nil || got != base {
+		t.Fatalf("commit = %q, %v", got, err)
+	}
+
+	for _, rev := range []string{strings.Repeat("f", 40), "--help"} {
+		_, err := resolveCommit(ctx, root, rev)
+		if err == nil || !strings.Contains(err.Error(),
+			strconv.Quote(rev)+" (it may be missing from this clone") {
+			t.Fatalf("error for %q = %v", rev, err)
+		}
+	}
+
+	cancelled, cancel := context.WithCancel(ctx)
+	cancel()
+
+	_, err = worktreeRoot(cancelled, root)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled root: %v", err)
+	}
+}
+
+func FuzzDecodeBatch(f *testing.F) {
+	f.Fuzz(func(t *testing.T, data []byte) {
+		_, _ = decodeBatch(t.Context(), []string{"file"}, data)
+	})
+}
