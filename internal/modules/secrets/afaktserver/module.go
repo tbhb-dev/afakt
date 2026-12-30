@@ -159,6 +159,29 @@ func (m *Module) Start(ctx context.Context) error {
 	return nil
 }
 
+// CreateSecret checks and stores a new secret through the module's creator.
+func (m *Module) CreateSecret(
+	ctx context.Context, projectID, name string, kind secrets.Type,
+	data secrets.Data, actor string, skipCheck bool,
+) (secrets.Secret, error) {
+	started, err := m.started()
+	if err != nil {
+		return secrets.Secret{}, err
+	}
+
+	var request app.NewSecret
+
+	request.Record.ProjectID, request.Record.Name, request.Record.Type = projectID, name, kind
+	request.Data, request.Actor, request.SkipCheck = data, actor, skipCheck
+
+	record, err := started.creator.Create(ctx, request)
+	if err != nil {
+		return secrets.Secret{}, fmt.Errorf("create secret: %w", err)
+	}
+
+	return record, nil
+}
+
 // Run waits until ctx ends, and then for the secrets that are being saved.
 func (m *Module) Run(ctx context.Context) error {
 	started, err := m.started()

@@ -58,9 +58,16 @@ go_test(
     ],
     embed = [":afakt-server-next_lib"],
     deps = [
+        "//internal/modules/audit",
+        "//internal/modules/models",
+        "//internal/modules/models/afaktserver",
+        "//internal/modules/models/afaktworkloadproxy",
         "//internal/modules/projects",
+        "//internal/modules/secrets",
+        "//internal/modules/secrets/afaktserver",
         "//internal/platform/cli",
         "//internal/platform/database",
         "//internal/platform/database/databasetest",
+        "//internal/platform/egress",
     ],
 )

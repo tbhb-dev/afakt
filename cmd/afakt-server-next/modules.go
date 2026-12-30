@@ -5,9 +5,11 @@ package main
 
 import (
 	"context"
+	"crypto/x509"
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -25,7 +27,10 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/ownership"
 )
 
-const natsDirName = "nats"
+const (
+	natsDirName     = "nats"
+	modelsLinkRoute = "POST /v1/llm/requests"
+)
 
 type runnerFunc func(context.Context) error
 
@@ -49,13 +54,16 @@ type moduleDeps struct {
 	secretKeyFile string
 	folder        string
 	home          string
+	modelsDial    func(ctx context.Context, network, address string) (net.Conn, error)
+	modelsRoots   *x509.CertPool
 }
 
-// moduleHooks returns work that runs before listeners open and work that runs
-// beside them until shutdown.
+// moduleHooks returns work that runs before listeners open, streaming link routes,
+// and work that runs beside listeners until shutdown.
 type moduleHooks struct {
-	starts  []runnerFunc
-	runners []runnerFunc
+	starts      []runnerFunc
+	runners     []runnerFunc
+	linkStreams []string
 }
 
 // moduleSet defines the migrations and wiring for the modules compiled into the server.
@@ -80,9 +88,17 @@ func defaultModules() moduleSet {
 
 // registerModules builds and registers every module of afakt-server.
 func registerModules(deps moduleDeps) (moduleHooks, error) {
+	_, _, hooks, err := wireModules(deps)
+
+	return hooks, err
+}
+
+func wireModules(
+	deps moduleDeps,
+) (*secretsserver.Module, *modelsserver.Module, moduleHooks, error) {
 	projectsMod, err := projectsserver.New(deps.db.For("projects"))
 	if err != nil {
-		return moduleHooks{}, fmt.Errorf("build projects module: %w", err)
+		return nil, nil, moduleHooks{}, fmt.Errorf("build projects module: %w", err)
 	}
 
 	auditLog := deps.audit
@@ -92,7 +108,7 @@ func registerModules(deps moduleDeps) (moduleHooks, error) {
 			Granted: secretsactions.Granted(),
 		})
 		if auditErr != nil {
-			return moduleHooks{}, fmt.Errorf("build audit module: %w", auditErr)
+			return nil, nil, moduleHooks{}, fmt.Errorf("build audit module: %w", auditErr)
 		}
 
 		auditLog = auditMod
@@ -109,7 +125,7 @@ func registerModules(deps moduleDeps) (moduleHooks, error) {
 		Log:          deps.log.With("module", "secrets"),
 	})
 	if err != nil {
-		return moduleHooks{}, fmt.Errorf("build secrets module: %w", err)
+		return nil, nil, moduleHooks{}, fmt.Errorf("build secrets module: %w", err)
 	}
 
 	modelsMod, err := modelsserver.New(modelsserver.Deps{
@@ -117,16 +133,19 @@ func registerModules(deps moduleDeps) (moduleHooks, error) {
 		Secrets:   secretsMod.ForGateway(),
 		ProjectID: projects.DefaultID,
 		Log:       deps.log.With("module", "models"),
+		Dial:      deps.modelsDial,
+		Roots:     deps.modelsRoots,
 	})
 	if err != nil {
-		return moduleHooks{}, fmt.Errorf("build models module: %w", err)
+		return nil, nil, moduleHooks{}, fmt.Errorf("build models module: %w", err)
 	}
 
 	modelsMod.RegisterHTTP(deps.linkMux)
 
-	return moduleHooks{
-		starts:  []runnerFunc{projectsMod.EnsureDefault, secretsMod.Start},
-		runners: []runnerFunc{secretsMod.Run},
+	return secretsMod, modelsMod, moduleHooks{
+		starts:      []runnerFunc{projectsMod.EnsureDefault, secretsMod.Start},
+		runners:     []runnerFunc{secretsMod.Run},
+		linkStreams: []string{modelsLinkRoute},
 	}, nil
 }
 
@@ -134,12 +153,13 @@ func registerModules(deps moduleDeps) (moduleHooks, error) {
 // by modules.go. The link mux stays separate from its listener so a future TLS
 // listener for remote workers can serve the same mux.
 type program struct {
-	bus     nats.Bus
-	apiMux  *http.ServeMux
-	linkMux *http.ServeMux
-	checks  *health.Checklist
-	starts  []runnerFunc
-	modules []runnerFunc
+	bus         nats.Bus
+	apiMux      *http.ServeMux
+	linkMux     *http.ServeMux
+	checks      *health.Checklist
+	starts      []runnerFunc
+	modules     []runnerFunc
+	linkStreams []string
 }
 
 func build(log *slog.Logger, cfg serverConfig, conn connections, mods moduleSet) (*program, error) {
@@ -179,6 +199,8 @@ func build(log *slog.Logger, cfg serverConfig, conn connections, mods moduleSet)
 			secretKeyFile: cfg.secretKeyFile,
 			folder:        cfg.dataDir,
 			home:          home,
+			modelsDial:    nil,
+			modelsRoots:   nil,
 		})
 		if err != nil {
 			bus.Stop()
@@ -188,11 +210,12 @@ func build(log *slog.Logger, cfg serverConfig, conn connections, mods moduleSet)
 	}
 
 	return &program{
-		bus:     bus,
-		apiMux:  apiMux,
-		linkMux: linkMux,
-		checks:  checks,
-		starts:  hooks.starts,
-		modules: hooks.runners,
+		bus:         bus,
+		apiMux:      apiMux,
+		linkMux:     linkMux,
+		checks:      checks,
+		starts:      hooks.starts,
+		modules:     hooks.runners,
+		linkStreams: hooks.linkStreams,
 	}, nil
 }

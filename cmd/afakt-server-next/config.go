@@ -32,7 +32,7 @@ const (
 
 	dataDirEnv       = "AFAKT_STORAGE_ASSETS"
 	healthAddressEnv = "AFAKT_HEALTH_ADDRESS"
-	secretKeyFileEnv = "AFAKT_SECRET_KEY_FILE"
+	keyFileEnv       = "AFAKT_SECRET_KEY_FILE"
 	logLevelEnv      = "AFAKT_LOG_LEVEL"
 	logFormatEnv     = "AFAKT_LOG_FORMAT"
 )
@@ -141,7 +141,7 @@ func newRootCommand(
 	)
 	flags.StringVar(
 		secretKeyFile, "secrets-key-file", "",
-		"Path to the secret store key file ("+secretKeyFileEnv+")",
+		"Path to the secret store key file ("+keyFileEnv+")",
 	)
 	flags.StringVar(
 		logLevel, "log-level", defaultLogLevel,
@@ -181,32 +181,19 @@ func resolveConfig(
 		return serverConfig{}, err
 	}
 
-	levelText := pickValue(
-		flags.Changed("log-level"), rawLevel, logLevelEnv, lookup, defaultLogLevel,
-	)
-
-	level, err := parseLogLevel(levelText)
+	level, format, err := resolveLogConfig(cmd, lookup, rawLevel, rawFormat)
 	if err != nil {
 		return serverConfig{}, err
 	}
 
-	format := strings.ToLower(pickValue(
-		flags.Changed("log-format"), rawFormat, logFormatEnv, lookup, defaultLogFormat,
-	))
-	if format != "json" && format != "text" {
-		return serverConfig{}, fmt.Errorf("%w: %q", errLogFormat, format)
-	}
-
-	secretKeyFile := pickValue(
-		flags.Changed("secrets-key-file"), rawSecretKeyFile, secretKeyFileEnv, lookup, "",
-	)
-
 	cfg := serverConfig{
 		dataDir:       filepath.Clean(dataDir),
 		healthAddress: healthAddress,
-		secretKeyFile: secretKeyFile,
-		logLevel:      level,
-		logFormat:     format,
+		secretKeyFile: pickValue(
+			flags.Changed("secrets-key-file"), rawSecretKeyFile, keyFileEnv, lookup, "",
+		),
+		logLevel:  level,
+		logFormat: format,
 	}
 
 	err = errors.Join(
@@ -218,6 +205,31 @@ func resolveConfig(
 	}
 
 	return cfg, nil
+}
+
+func resolveLogConfig(
+	cmd *cobra.Command,
+	lookup func(string) (string, bool),
+	rawLevel, rawFormat string,
+) (slog.Level, string, error) {
+	flags := cmd.Flags()
+	levelText := pickValue(
+		flags.Changed("log-level"), rawLevel, logLevelEnv, lookup, defaultLogLevel,
+	)
+
+	level, err := parseLogLevel(levelText)
+	if err != nil {
+		return 0, "", err
+	}
+
+	format := strings.ToLower(pickValue(
+		flags.Changed("log-format"), rawFormat, logFormatEnv, lookup, defaultLogFormat,
+	))
+	if format != "json" && format != "text" {
+		return 0, "", fmt.Errorf("%w: %q", errLogFormat, format)
+	}
+
+	return level, format, nil
 }
 
 func pickValue(
