@@ -35,6 +35,9 @@ const (
 	cleanup = 2 * time.Second
 )
 
+// ErrStopLimit says that running requests lasted past StopLimit when the server stopped.
+var ErrStopLimit = errors.New("requests lasted past the limit to stop")
+
 var (
 	errStarted   = errors.New("the server has started already")
 	errNowhere   = errors.New("the server has no socket and no address")
@@ -53,6 +56,9 @@ type Options struct {
 	Runtime string //exhaustruct:optional
 	// Addresses are the host:port pairs for TCP.
 	Addresses []string //exhaustruct:optional
+	// PortAdvice tells a person how to choose another port when an address is in use, such as
+	// "choose another with --port". Empty means no advice.
+	PortAdvice string //exhaustruct:optional
 
 	// Caller says who makes a request. Nil means SocketUser.
 	Caller func(*http.Request) (Caller, bool) //exhaustruct:optional
@@ -65,8 +71,8 @@ type Options struct {
 	// Streams has the routes that read and answer without a time limit. One that does both
 	// at once also needs NoLimit, because a limited body arrives whole before its handler.
 	Streams []string //exhaustruct:optional
-	// Uncounted has the routes that don't delay the end after Requests.Drain, such as a long
-	// watch. Once admission is closed, they're refused like the others.
+	// Uncounted has the routes that don't delay the end after Requests.Drain, such as a status
+	// route or a long watch. They keep answering until the server stops.
 	Uncounted []string //exhaustruct:optional
 	// Requests counts the running requests. Nil means a count of the server's own.
 	Requests *Requests //exhaustruct:optional
@@ -148,8 +154,9 @@ func (s *Server) Start(ctx context.Context) error {
 }
 
 // Run serves the listeners of Start until ctx ends. It then refuses new requests with status
-// 503, waits for the running ones up to StopLimit, cuts the rest, and returns nil. If serving
-// ends before that, it ends the same way, and returns the error.
+// 503, waits for the running ones up to StopLimit, cuts the rest, and returns nil, or an
+// error that wraps ErrStopLimit if requests lasted past the limit. If serving ends before
+// that, it ends the same way, and returns the error.
 func (s *Server) Run(ctx context.Context) error {
 	s.mu.Lock()
 	listeners := s.listeners
@@ -188,7 +195,7 @@ func (s *Server) Run(ctx context.Context) error {
 	case <-ctx.Done():
 	}
 
-	s.stop(ctx, srv, cut)
+	stopErr := s.stop(ctx, srv, cut)
 
 	// Shutdown closed the other listeners, so only another error says something new.
 	for range len(listeners) - ended {
@@ -199,10 +206,10 @@ func (s *Server) Run(ctx context.Context) error {
 	}
 
 	if failed != nil {
-		return fmt.Errorf("serve HTTP: %w", failed)
+		return errors.Join(fmt.Errorf("serve HTTP: %w", failed), stopErr)
 	}
 
-	return nil
+	return stopErr
 }
 
 func (s *Server) httpServer(requests context.Context) *http.Server {
@@ -221,7 +228,7 @@ func (s *Server) httpServer(requests context.Context) *http.Server {
 
 // stop refuses new requests, and ends srv once no request runs, or at the limit. The
 // listeners stay open until then, so that a new request learns why it gets no answer.
-func (s *Server) stop(ctx context.Context, srv *http.Server, cut context.CancelFunc) {
+func (s *Server) stop(ctx context.Context, srv *http.Server, cut context.CancelFunc) error {
 	idle := s.gate.stop()
 
 	until, cancel := context.WithTimeout(context.WithoutCancel(ctx), s.opts.StopLimit)
@@ -235,7 +242,7 @@ func (s *Server) stop(ctx context.Context, srv *http.Server, cut context.CancelF
 	// It waits for the last answers to leave.
 	err := srv.Shutdown(until)
 	if err == nil {
-		return
+		return nil
 	}
 
 	s.log.WarnContext(ctx, "cut the connections that were open at the limit to stop", "error", err)
@@ -248,6 +255,8 @@ func (s *Server) stop(ctx context.Context, srv *http.Server, cut context.CancelF
 	case <-idle:
 	case <-time.After(cleanup):
 	}
+
+	return fmt.Errorf("%w: %w", ErrStopLimit, err)
 }
 
 // serve checks a request, and gives it to the mux.
@@ -284,12 +293,12 @@ func (s *Server) route(response *answer, writer http.ResponseWriter, request *ht
 		return
 	}
 
-	if pattern == "" && s.unmatched(response, request, handler) {
+	if s.unmatched(response, request, handler, pattern) {
 		return
 	}
 
-	if pattern != "" && !open {
-		end, ok := s.count(pattern)
+	if pattern != "" && !open && !slices.Contains(s.opts.Uncounted, pattern) {
+		end, ok := s.requests.Begin()
 		if !ok {
 			s.refuse(response, request, errStopping())
 
@@ -338,15 +347,6 @@ func (s *Server) limit(writer http.ResponseWriter, request *http.Request, patter
 	return limitBody(writer, request, limit)
 }
 
-// count adds a request of a route that isn't open to Requests, unless admission is closed.
-func (s *Server) count(pattern string) (func(), bool) {
-	if slices.Contains(s.opts.Uncounted, pattern) {
-		return func() {}, s.requests.admit()
-	}
-
-	return s.requests.Begin()
-}
-
 func errStopping() error {
 	return problemdetails.New(http.StatusServiceUnavailable, "ServerStopping",
 		"the server is about to stop, so try again shortly")
@@ -360,11 +360,23 @@ func (s *Server) refuse(writer http.ResponseWriter, request *http.Request, err e
 	s.problems.Request(writer, request, err)
 }
 
-// unmatched answers as a problem document when the mux has no route for the path, or none for
-// the method. It leaves a redirect to the mux.
+// unmatched answers as a problem document when the request is OPTIONS *, or when the mux has
+// no route for the path or none for the method. It leaves a redirect to the mux.
 func (s *Server) unmatched(
-	writer http.ResponseWriter, request *http.Request, handler http.Handler,
+	writer http.ResponseWriter, request *http.Request, handler http.Handler, pattern string,
 ) bool {
+	// ServeMux.ServeHTTP answers OPTIONS * with a bare 400 before consulting Handler.
+	if request.Method == http.MethodOptions && request.RequestURI == "*" {
+		s.refuse(writer, request, problemdetails.New(http.StatusBadRequest, "InvalidRequest",
+			"OPTIONS * isn't supported"))
+
+		return true
+	}
+
+	if pattern != "" {
+		return false
+	}
+
 	tried := &muxAnswer{header: http.Header{}, status: http.StatusOK}
 	handler.ServeHTTP(tried, request)
 

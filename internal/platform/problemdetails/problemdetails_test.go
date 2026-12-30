@@ -51,7 +51,21 @@ func errorSchema(t *testing.T) *jsonschema.Resolved {
 	}
 
 	// The new API writes codes in CamelCase, as api/common/v1/schemas/Error.yaml says.
-	file.Defs["Error"].Properties["code"].Pattern = "^[A-Z][A-Za-z]*$"
+	errorDef, hasError := file.Defs["Error"]
+	if !hasError || errorDef == nil {
+		t.Fatalf("%s has no Error schema in $defs", schema)
+
+		return nil
+	}
+
+	codeProp, hasCode := errorDef.Properties["code"]
+	if !hasCode || codeProp == nil {
+		t.Fatalf("%s has no code property in $defs.Error", schema)
+
+		return nil
+	}
+
+	codeProp.Pattern = "^[A-Z][A-Za-z]*$"
 	root.Ref, root.Defs = "#/$defs/Error", file.Defs
 
 	resolved, err := root.Resolve(nil)

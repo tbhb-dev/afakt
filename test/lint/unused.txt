@@ -82,7 +82,6 @@ internal/platform/httpserver/listen.go prepareFolder
 internal/platform/httpserver/requests.go Requests.Begin
 internal/platform/httpserver/requests.go Requests.Drain
 internal/platform/httpserver/requests.go Requests.Running
-internal/platform/httpserver/requests.go Requests.admit
 internal/platform/httpserver/requests.go Requests.change
 internal/platform/httpserver/requests.go gate.enter
 internal/platform/httpserver/requests.go gate.settle
@@ -92,7 +91,6 @@ internal/platform/httpserver/server.go New
 internal/platform/httpserver/server.go Server.Run
 internal/platform/httpserver/server.go Server.Start
 internal/platform/httpserver/server.go Server.checkPatterns
-internal/platform/httpserver/server.go Server.count
 internal/platform/httpserver/server.go Server.httpServer
 internal/platform/httpserver/server.go Server.limit
 internal/platform/httpserver/server.go Server.recovered
