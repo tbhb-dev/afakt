@@ -35,6 +35,8 @@ This page is for people and agents who build the API, the audit log, or a part o
 | --- | --- | --- | --- |
 | The person who runs afakt | Yes | No | Only through [reveal](#reveal) |
 | LLM gateway | Lists and views its own types, and can ask for a refresh | Its own types | |
+| Webhook receiver (proposed) | No | The webhook secret of a [forge connection](../project-management/integrations.md#parts-of-an-integration) | No |
+| Forge port (proposed) | No | The App's key of a forge connection | No |
 | `afakt` with `--local` | No | No. It asks the server to download the [private image](#tokens-for-private-images) | No |
 | A worker, or an agent with an identity of its own | No | No | No |
 | A workload | No | Through the gateway, which adds the credential outside the workload | No |
@@ -66,8 +68,12 @@ A **grant** allows one part of the server to use one secret for one purpose:
 | LLM gateway | The model requests of one launch, through one profile | With the launch |
 | LLM gateway | Loading the secret of an LLM profile (`profile-load`) | When the server stops, the secret gets a new version, or someone deletes the secret or its last profile |
 | Image registry | One pull of afakt's private image (`image-pull`) | With the pull |
+| Webhook receiver (proposed) | Checking the signature of webhooks | A day after the secret gets a new version, and at once when the server stops or someone deletes the secret |
+| [Forge port](../project-management/integration-service/calls.md#credentials) (proposed) | Calls to a forge | When the server stops, the secret gets a new version, or someone deletes it |
 
 **Every grant also ends when the server stops, the secret gets a new version, or someone [deletes](rotation.md#deletion) it.** If the type allows that part, the secrets service writes the [grant's one record](../audit/record.md#the-grant-of-a-credential) and hands out the value. The part keeps the value and the grant's ID in memory. Launches with the same secret share the value there, and each has a grant of its own (proposed). Today, the gateway only has the grant from loading, and all requests share it.
+
+**The one exception is the receiver's grant for the old webhook secret** (proposed). It lasts one more day after a new version, so events still pass while GitHub signs with the old value.
 
 ## Tokens for private images
 

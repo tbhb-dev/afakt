@@ -1,0 +1,25 @@
+---
+type: Requirement
+tags:
+  - credentials
+x-afakt-id: 01mb28bbjyegx87a3yjan4cpe9
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: "the server requests a token from a GitHub App for a `gitPush` entry"
+  system: server
+  shall: "request `contents: write` for that one repository, and the Workflows permission only if the entry sets `workflows`"
+x-afakt-reason: "A token for one push mustn't change other repositories. The person who creates the workload decides about workflow files."
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/0009-credential-brokering/index.md"
+    - "../../constraints/github-workflows-permission.yaml"
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  without:
+    method: test
+    level: part
+    shows: "For an entry without `workflows`, a stand-in for GitHub doesn't receive a request for the Workflows permission."
+  with:
+    method: test
+    level: whole
+    shows: "A push that changes a file in `.github/workflows` reaches the forge with an entry that sets `workflows`."

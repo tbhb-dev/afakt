@@ -2,7 +2,7 @@
 type: Term
 title: agent spec
 x-afakt-id: 01mazybemfemyar5c71sasbknz
-description: What a caller sends to create an agent.
+description: The harness, model, and limits that a task or conversation gives inline instead of naming a profile.
 x-afakt-term-status: approved
 tags: [agents, workloads]
 x-afakt-relations:
@@ -13,4 +13,4 @@ generated:
 updated: "2026-12-29"
 ---
 
-An agent spec says what the [agent](agent.md) should do, with which [harness](agent-harness.md) and [LLM profile](llm-profile.md), and for how long. It can contain the spec of a [workload](workload.md), as a Kubernetes Job contains the template of its pod. From that template, each [launch](agent-launch.md) of the agent gets a workload. But unlike in a Job, this part is optional. The agents layer fills in what the caller leaves out. afakt plans to keep the spec unchanged beside the version with every default filled in. Nobody can create an agent this way yet. [Agent execution](../engineering/architecture/agents/execution.md#the-agent-spec) describes the design.
+It's an `AgentProfileSpec` at `spec.agent.spec` of the [agent](agent.md) of an [agent task](agent-task.md) or [agent conversation](agent-conversation.md). A spec has either this or the name of an [agent profile](agent-profile.md), never both. Its fields cover the [harness](agent-harness.md), the [LLM profiles](llm-profile.md), the mode, the model, the effort, the harness's settings, and the security level. The prompt, the time limits, and the [workload template](workload-template.md) are outside it. Nobody can use one yet. See [names below the types](../engineering/architecture/agents/tasks-and-conversations.md#names-below-the-types) and the [rules for each field](../engineering/architecture/agents/spec/fields.md).

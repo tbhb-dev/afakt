@@ -53,8 +53,8 @@ A program first looks for a problem with the same failure, in any state. If ther
 | Sign | When |
 | --- | --- |
 | An incident without a known cause | When it's [`restored`](../incident-management/incidents.md#states) |
-| Any other incident | When its time to watch is over, unless somebody other than the responder has approved a `defect` for the cause |
-| The same failure again, although its cause has a `defect` | For an incident, when it's `restored`. For any other failure, at once. It doesn't matter whether the `defect` is still open |
+| Any other incident | When its time to watch is over, unless somebody other than the responder has approved a `Defect` for the cause |
+| The same failure again, although its cause has a `Defect` | For an incident, when it's `restored`. For any other failure, at once. It doesn't matter whether the `Defect` is still open |
 | A failed launch, check, or merge | The second time within 90 days that it looks the same for another subject |
 | A failure that a finished work item should have ended | The same: an incident when it's `restored`, and any other failure at once |
 | The budget of an [objective](../service-levels/budgets.md#when-afakt-acts) runs out, or would within a week or two | At once |
@@ -92,7 +92,7 @@ afakt works out the rest from other records:
 | --- | --- | --- |
 | Waiting | It has no reason for [an investigation](#when-somebody-looks-into-it) yet | Another case |
 | Without a known cause | It has no approved explanation, or that one says that the cause is unknown | The investigation, its reviewer, or another case |
-| With a known cause | A work item that removes a cause isn't `done`, or its result isn't in use yet | Whoever works on it |
+| With a known cause | A work item that removes a cause isn't `Done`, or its result isn't in use yet | Whoever works on it |
 | Under watch | The results are in use | [Enough time or tries](#the-watch) without a new case |
 
 ## Workaround
@@ -112,7 +112,7 @@ A **workaround** ends a failure without removing its cause. It says:
 
 A problem is `solved` under these conditions:
 
-1. It has an approved explanation with at least one cause that has to go. For each of these causes in its current version, the work item is `done`.
+1. It has an approved explanation with at least one cause that has to go. For each of these causes in its current version, the work item is `Done`.
 2. The result is in use where the cases were. A test only needs the merge. For a service, that means a [deployment](../change-management/environments.md#deployments) in each of these environments, and for a library or an app, a [release](../release-management/releases.md) that people can get.
 3. The [watch](#the-watch) is over without a new case, or the test in its place has passed.
 
@@ -141,7 +141,7 @@ The result is a [verification](../work-management/requirements.md#verifications)
 - **If it comes from an environment without the fix,** the explanation stays, and the fix has to get there too.
 - **A report about an old version of a library doesn't count,** because its users pick the version.
 
-If another cause leads to the same failure, that one gets a problem of its own. The finished work items stay `done`.
+If another cause leads to the same failure, that one gets a problem of its own. The finished work items stay `Done`.
 
 ## Acceptance
 

@@ -1,0 +1,24 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mb24ppy4edfadx2c6t5ykty2
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a delete of a workload includes a request for a snapshot
+  system: server
+  shall: delete the workload only once the server has stored the snapshot
+x-afakt-reason: A delete that runs ahead of its snapshot loses the only copy.
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/archived/0008-workload-objects/index.md"
+    - "../../needs/trust-finished-work.yaml"
+x-afakt-verification:
+  stored:
+    method: test
+    level: whole
+    shows: "`delete --snapshot` answers with the snapshot's ID, and the workload goes once the snapshot is `Stored`."
+  failed:
+    method: test
+    level: part
+    shows: If the snapshot fails, the workload stays, and the caller learns why.

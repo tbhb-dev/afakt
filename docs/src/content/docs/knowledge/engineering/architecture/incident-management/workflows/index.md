@@ -34,7 +34,7 @@ Each kind of start has one starter, as in [work management](../../work-managemen
 | --- | --- | --- |
 | Incident workflow | The work service | An incident is `open` or `restored` |
 | Work of the kind `respond` | The incident workflow | The incident needs its next step, or its summary |
-| Work of the kind `verify`, for an end condition | The incident workflow | No program can check it |
+| Work of the kind `Verify`, for an end condition | The incident workflow | No program can check it |
 | Work of the kind `reproduce`, for an end condition | The incident workflow | A release has to show whether it still has the effect |
 | Review of a containment | The incident workflow | The server has contained something |
 | Change, work item, or question workflow | The work service, as for every one of these records | The incident workflow has written the record |

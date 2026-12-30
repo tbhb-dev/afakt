@@ -35,7 +35,7 @@ The local watchdog detects server hangs, and the remote observer (proposed) noti
 | Worker | `afakt-worker` runs workloads on its host, whether an agent runs in one or not. It prepares disks and starts supervisors. A worker on the server's computer runs as its own program. The design also has it adopt running supervisors and enroll with the server (proposed). |
 | Workload supervisor | `afakt-workload` holds the VM and keys and makes every connection. It continues running during a worker restart, but a crash of a named worker ends its current agent run. It also parses the guest's data until the workload proxy exists. See [Workload supervision](workloads/supervision.md). |
 | Workload proxy | (Proposed) `afakt-workload-proxy` parses data from the guest. The supervisor copies its bytes to and from the outside. The proxy can't open files, sockets, or programs. See [Workload supervision](workloads/supervision.md). |
-| Workload guest | An untrusted Linux microVM that has one container while the workload runs, or more by design (proposed). An `exited` workload keeps its disks on the host and has no VM. |
+| Workload guest | An untrusted Linux microVM that has one container while the workload runs, or more by design (proposed). A workload without an instance has no VM, and [keeps its disks](workloads/storage.md#stored-copies). |
 | Watchdog | On the server's computer, `afakt-watchdog` can end a hung server once an hour. The service manager starts it again. Today, a person starts each check, and the restart works on a Mac. Nobody has built the rest of this row yet. If the server stays down or hangs again within the hour, the watchdog alarms the operator and attempts to start one Claude agent outside a workload. The agent runs under a dedicated user account with fixed commands, and shares the watchdog's restart limit. If the server runs but isn't ready, such as without its database, the fault manager directs recovery, and the watchdog only raises an alarm. Later, the watchdog could also start the agent at the server's request (proposed). The design proposes a watchdog for every computer with a worker. See [The watchdog](fdir/watchdog.md). |
 | Observer | (Proposed) On a separate computer, `afakt-observer` alarms the operator if the watchdog's signal stops. It has no access to the server's computer. It replies to each signal so the watchdog can also detect its absence. See [The observer](fdir/observer.md). |
 | Updater | `afaktup` installs and updates releases on supported hosts, including worker hosts. Server deployment is separate. See [afaktup](https://github.com/tbhb-dev/afakt/issues/571). |
@@ -79,8 +79,7 @@ Services and containers start `afakt-server` and `afakt-worker` directly. In the
 | Content service | Stores the inputs that the owner uploads and the output that workers send. It returns output to the owner, and a claimed start's input to its worker. It keeps a record in the database for each object, and sweeps what nothing refers to. It's in `internal/app/workload/content`. |
 | Fault manager | (Proposed) Correlates fault reports and starts recovery. New work needs its permit. See [Fault management](fdir/index.md). |
 | Telemetry collector | Collects telemetry from commands, the web UI, workers, supervisors, and the server (proposed). See [Observability](observability/index.md). |
-| Forge proxy | Adds a read-only token to fetch the workload's repository (proposed). See [Network credentials](workloads/network-credentials.md). |
-| Committer | Checks a launch's patch against a trusted copy of the repository and signs the commit (proposed). |
+| Forge proxy | Adds a token to the Git requests that an entry in the workload's `credentials` allows (proposed). See [Network credentials](workloads/network-credentials.md). |
 | Scheduler | (Proposed) Chooses the worker for each workload that waits, and reserves its room there. See [Workload scheduling](workloads/scheduling.md). |
 | Server workflows | (Proposed) The agent dispatcher, the workload dispatcher, the session workflows, the outbox relay, alarm response, and the scheduled sweeps. They run on the server's own Temporal worker, not on `afakt-worker`. Today the server starts one workflow, `AgentLauncher`, on the queue of an `afakt-worker`. |
 
@@ -91,7 +90,7 @@ Services and containers start `afakt-server` and `afakt-worker` directly. In the
 | Component | Responsibility |
 | --- | --- |
 | Workload runner | (Proposed) The workflow on the worker's own task queue that claims a workload, and follows it until its end. The worker's program boots the virtual machine and cleans up. It doesn't know agents. Today one activity, `RunHarness`, does this for agent launches only. Their workspace is empty or has the files of one commit. |
-| Artifact cache | Holds verified OCI artifacts by digest, including VM images and container images. The design adds workspace images and suspended disks (proposed). |
+| Artifact cache | Holds verified OCI artifacts by digest, including VM images and container images. The design adds stored disks (proposed). |
 | Warm pool | Keeps booted VMs ready to claim (proposed). The design omits a macOS pool because attaching disks after boot is slow. See [Workload lifecycle](workloads/lifecycle.md). |
 | Telemetry endpoint | Receives and limits harness telemetry, and replaces the identity the workload reports with its assigned identity (proposed). |
 

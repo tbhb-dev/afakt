@@ -117,7 +117,7 @@ If `curl` tries the same, the supervisor answers `403`. The guest agent resets t
 
 **From the list to a file.** The list has paths and hashes. The guest agent opens the path as the asking program sees it, through `/proc/PID/root/PATH`, because each container has its own files. If the hash fits, it stores the device and the `inode` of the file in the hook's table.
 
-**`gh` has no credential in this example.** afakt never adds one for a forge to a program's request. For other services, [Network credentials](network-credentials.md#other-services) says how a secret gets into a request, and the program's name has no part in it.
+**`gh` runs without a credential in this example,** because the workload's spec lacks an entry for that host. [Network credentials](network-credentials.md#other-services) says how an entry adds a secret to a request, whatever the program's name is.
 
 ## Use of the information
 
@@ -145,7 +145,7 @@ A lie can only switch off a rule that refuses something. The attacker then has w
 | UDP other than name lookups | A test didn't find the program in every case |
 | Packets that Docker forwards between networks | The hook runs in the container's network, and the target there needs a listener |
 | IPv6 | Nobody has tested it |
-| `io_uring`, another way to make system calls | Nobody has tested it. The system call filter refuses it in containers, except in `privileged` ones, which have no filter |
+| `io_uring`, another way to make system calls | Nobody has tested it. The system call filter refuses it in containers, except in `Privileged` ones, which have no filter |
 | A container with Docker's socket and the host's network | It can connect to the guest agent's port directly. Nobody has checked which program the information names then |
 | Scripts | The program is the interpreter, such as `python3`. The script's name isn't in the information |
 

@@ -2,7 +2,7 @@
 type: Term
 title: agent profile
 x-afakt-id: 01majw4zw3fzp9dwm2sbqag24k
-description: The defaults and limits for an agent, including its harness, models, security level, and network rules.
+description: A named set of an agent's harness, models, restrictions, and highest security level.
 x-afakt-term-status: approved
 tags: [agents]
 generated:
@@ -11,4 +11,4 @@ generated:
 updated: "2026-12-29"
 ---
 
-It can also specify accounts, MCP servers, skills, sandbox settings, and instructions. In afakt's plan, a caller may narrow it for an agent but never widen it. A workload doesn't refer to a profile. An agent profile isn't an [LLM profile](llm-profile.md), which pairs a model provider with a secret. afakt doesn't read agent profiles today. [Agent execution](../engineering/architecture/agents/execution.md#the-agent-profile) has the details.
+A person creates an `AgentProfile`, and each change makes a new version. A task or conversation that names it keeps the version that it got, so a later change doesn't affect it. Its list `llmProfiles` limits the accounts, and the server picks one for each [instance](workload-instance.md). A caller who wants something narrower sends an inline [agent spec](agent-spec.md) instead (proposed). A workload doesn't refer to a profile. An agent profile isn't an [LLM profile](llm-profile.md), which pairs a model provider with a secret. afakt doesn't read agent profiles today. See [tasks and conversations](../engineering/architecture/agents/tasks-and-conversations.md#names-below-the-types) and [the agent profile](../engineering/architecture/agents/execution.md#the-agent-profile).

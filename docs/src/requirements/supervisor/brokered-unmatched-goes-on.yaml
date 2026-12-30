@@ -1,0 +1,25 @@
+---
+type: Requirement
+tags:
+  - credentials
+  - workloads
+x-afakt-id: 01mb28bazvevtv63xdr994p436
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: "a request to a host with an entry of `credentials` matches no entry"
+  system: supervisor
+  shall: "send it to the site itself, without a credential from afakt"
+x-afakt-reason: "Public repositories and a program's own sign-in have to keep working, and no secret may go to an address that nobody listed."
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/0009-credential-brokering/index.md"
+    - "../../needs/agents-have-what-they-need.yaml"
+x-afakt-verification:
+  other-path:
+    method: test
+    level: whole
+    shows: "A workload with an entry for one repository clones a public one on the same host. The clone works, and the site doesn't receive a credential."
+  own-header:
+    method: test
+    level: part
+    shows: "The site receives a request that matches no entry with the headers as the program wrote them."

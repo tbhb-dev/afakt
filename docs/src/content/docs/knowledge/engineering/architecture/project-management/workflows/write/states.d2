@@ -9,12 +9,12 @@ start: "" {
   height: 20
 }
 
-start -> waiting: "an integration\nis there"
-waiting -> comparing: "due"
-comparing -> writing: "the forge has\nan older version"
-comparing -> waiting: "not now, or\nnot needed"
-writing -> waiting: "written, refused,\nor not now"
-comparing -> locked-out: "credentials\nrefused"
-writing -> locked-out: "credentials\nrefused"
-waiting -> locked-out: "refused\nelsewhere"
-locked-out -> waiting: new credentials
+start -> Waiting: "an integration\nis there"
+Waiting -> Comparing: "due"
+Comparing -> Writing: "the forge has\nan older version"
+Comparing -> Waiting: "not now, or\nnot needed"
+Writing -> Waiting: "written, refused,\nor not now"
+Comparing -> LockedOut: "credentials\nrefused"
+Writing -> LockedOut: "credentials\nrefused"
+Waiting -> LockedOut: "refused\nelsewhere"
+LockedOut -> Waiting: "mark removed"

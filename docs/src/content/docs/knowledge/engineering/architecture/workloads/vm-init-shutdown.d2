@@ -19,4 +19,4 @@ agent -> host: saved
 agent -> s6: power off
 s6 -> s6: "stop the services, in reverse"
 s6 -> host: powered off
-host -> host: "destroy the virtual machine,\nafter 5 seconds at the latest"
+host -> host: "destroy the virtual machine,\nafter 1 second at the latest"

@@ -9,12 +9,12 @@ start: "" {
   height: 20
 }
 
-start -> waiting: "an integration\nis there"
-waiting -> listing: "it's due"
-listing -> noting: "listed,\nor failed"
-noting -> listing: "next one"
-noting -> waiting: "the last one"
-listing -> waiting: "no answer, or\nno more calls"
-listing -> locked-out: "credentials\nrefused"
-waiting -> locked-out: "refused\nelsewhere"
-locked-out -> listing: new credentials
+start -> Waiting: "an integration\nis there"
+Waiting -> Listing: "it's due"
+Listing -> Noting: "listed,\nor failed"
+Noting -> Listing: "next one"
+Noting -> Waiting: "the last one"
+Listing -> Waiting: "no answer, or\nno more calls"
+Listing -> LockedOut: "credentials\nrefused"
+Waiting -> LockedOut: "refused\nelsewhere"
+LockedOut -> Listing: "mark removed"

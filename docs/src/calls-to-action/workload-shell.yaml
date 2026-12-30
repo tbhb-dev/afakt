@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: Call to Action
+title: Open a shell
+x-afakt-id: 01mb286sepfghse2m456xxzqn9
+x-afakt-call-to-action-status: draft
+x-afakt-relations:
+  part-of: [../objects/workload.yaml]
+x-afakt-call-to-action:
+  who: anyone
+  says: >-
+    Opens an interactive shell in a workload that has a running instance. After a one-off workload's command ends, a
+    shell needs a new workload.
+  command: afakt workload shell

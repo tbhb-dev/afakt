@@ -1,0 +1,20 @@
+---
+type: Requirement
+tags:
+  - agents
+x-afakt-id: 01mb24ppy2e45bwbtttwj5jb60
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a task or conversation starts from a snapshot of another one's workload
+  system: server
+  shall: give it only `/workspace` from the snapshot
+x-afakt-reason: A hostile first agent could otherwise run code with the second one's rights, through its hooks, settings, or shell files.
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/archived/0008-workload-objects/index.md"
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  other-agent:
+    method: test
+    level: whole
+    shows: A task starts from a snapshot of another agent's workload. A hook in the source's home folder isn't there and doesn't run.

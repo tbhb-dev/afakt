@@ -6,8 +6,8 @@ x-afakt-id: 01mb12rf7gfwxtcx76127naew1
 x-afakt-requirement-status: draft
 x-afakt-ears:
   system: server
-  shall: decide only by its own record from the creation of a workspace whether that workspace has a repository
-x-afakt-reason: A guest could otherwise clone something, and get the forge's read route or a run of its own setup script with it.
+  shall: decide only by the workload's spec and recorded start whether a workspace has a repository
+x-afakt-reason: A guest could otherwise clone something, and have afakt treat it as the workload's own repository.
 x-afakt-relations:
   derived-from:
     - "../../needs/unattended-without-risk.yaml"
@@ -15,12 +15,8 @@ x-afakt-verification:
   clone-inside:
     method: test
     level: whole
-    shows: In a workspace without a repository, a command runs `git init` and clones a repository that has an `.afakt/setup.sh`. After the next start, the record still has no repository, the script hasn't run, and no request to the forge got afakt's token.
+    shows: A command runs `git init` and clones a repository in a workspace that started empty. In the next instance, the record still has no commit, and the files leave as an archive instead of a patch.
   false-report:
     method: test
     level: part
-    shows: A guest reports a commit and a finished setup script for such a workspace. The record stays the same.
-  no-image:
-    method: test
-    level: part
-    shows: No build of a workspace image starts for a workspace without a repository.
+    shows: A guest reports a commit for such a workspace. The record stays the same.

@@ -1,0 +1,75 @@
+{
+  "files": {
+    "api/core/v1/a.json": {
+      "$id": "https://schemas.afakt.dev/core/v1/a.json",
+      "$defs": {
+        "A": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["names"],
+          "properties": {
+            "names": {
+              "type": "array",
+              "items": {"type": "string", "maxLength": 2, "examples": ["ab", "abc"]},
+              "maxItems": 1
+            },
+            "count": {"type": "integer", "enum": [1, 2], "examples": [2, 3]}
+          },
+          "examples": [{"names": ["ab"], "count": 1}, {}, {"names": [], "more": 1}]
+        },
+        "C": {"type": "string", "maxLength": 1e1, "default": 1e400, "examples": ["abcdefghij", "abcdefghijk"]}
+      }
+    },
+    "api/guest/v1/b.json": {
+      "$id": "https://schemas.afakt.dev/guest/v1/b.json",
+      "$defs": {
+        "B": {
+          "$ref": "../../core/v1/a.json#/$defs/A",
+          "examples": [{"names": ["ab"]}, {"names": [1]}],
+          "x-afakt-relations": {
+            "see-also": [
+              "../../../docs/src/content/docs/knowledge/terms/a.md",
+              "../../../docs/src/content/docs/knowledge/engineering/index.mdx",
+              "../../../docs/src/rules/engineering/go/a.yaml#go-001",
+              "../../../docs/src/requirements/server/a.yaml",
+              "../../../docs/src/constraints/a.yaml",
+              "../../../docs/src/content/docs/knowledge/terms/b.md",
+              "../../../docs/src/content/docs/knowledge/terms/a.md#a",
+              "../../../docs/src/rules/engineering/go/a.yaml#go-002",
+              "../../../docs/src/rules/engineering/go/a.yaml",
+              "../../../docs/src/rules/engineering/go/b.yaml#go-001",
+              "../../../docs/src/requirements/b.yaml",
+              "../../../docs/src/needs/a.yaml",
+              "../../../docs/src/content/docs/_a.md",
+              "../../core/v1/a.json"
+            ]
+          }
+        }
+      }
+    },
+    "docs/src/content/docs/knowledge/terms/a.md": "",
+    "docs/src/content/docs/knowledge/engineering/index.mdx": "",
+    "docs/src/content/docs/_a.md": "",
+    "docs/src/rules/engineering/go/a.yaml": {"x-afakt-rules": {"go-001": {}}},
+    "docs/src/requirements/server/a.yaml": {},
+    "docs/src/constraints/a.yaml": {},
+    "docs/src/needs/a.yaml": {}
+  },
+  "faults": [
+    "api/core/v1/a.json: /$defs/A/examples/1: ",
+    "api/core/v1/a.json: /$defs/A/examples/2: ",
+    "api/core/v1/a.json: /$defs/A/properties/count/examples/1: ",
+    "api/core/v1/a.json: /$defs/A/properties/names/items/examples/1: ",
+    "api/core/v1/a.json: /$defs/C/examples/1: ",
+    "api/guest/v1/b.json: /$defs/B/examples/1: ",
+    "api/guest/v1/b.json: /$defs/B/x-afakt-relations/see-also/5: ../../../docs/src/content/docs/knowledge/terms/b.md: there is no ",
+    "api/guest/v1/b.json: /$defs/B/x-afakt-relations/see-also/6: ../../../docs/src/content/docs/knowledge/terms/a.md#a: only a rule",
+    "api/guest/v1/b.json: /$defs/B/x-afakt-relations/see-also/7: ../../../docs/src/rules/engineering/go/a.yaml#go-002: docs/src/rules/engineering/go/a.yaml has no rule go-002",
+    "api/guest/v1/b.json: /$defs/B/x-afakt-relations/see-also/8: ../../../docs/src/rules/engineering/go/a.yaml: only a rule",
+    "api/guest/v1/b.json: /$defs/B/x-afakt-relations/see-also/9: ../../../docs/src/rules/engineering/go/b.yaml#go-001: there is no ",
+    "api/guest/v1/b.json: /$defs/B/x-afakt-relations/see-also/10: ../../../docs/src/requirements/b.yaml: there is no ",
+    "api/guest/v1/b.json: /$defs/B/x-afakt-relations/see-also/11: ../../../docs/src/needs/a.yaml: names no ",
+    "api/guest/v1/b.json: /$defs/B/x-afakt-relations/see-also/12: ../../../docs/src/content/docs/_a.md: names no ",
+    "api/guest/v1/b.json: /$defs/B/x-afakt-relations/see-also/13: ../../core/v1/a.json: names no "
+  ]
+}
