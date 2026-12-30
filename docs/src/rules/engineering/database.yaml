@@ -417,7 +417,6 @@ x-afakt-retired-rules:
   - database-036
 x-afakt-exceptions:
   - "`database-020`: `secret_audit_events.secret_id` doesn't declare a foreign key, because an entry can precede its secret's record and remains after that record is gone."
-  - "`database-020`: `record_revisions.record_id` and `record_revisions.actor_id` don't declare a foreign key, because the table that each one points into depends on the row."
 x-afakt-relations:
   explained-by:
     - ../../content/docs/knowledge/engineering/guides/database.md
