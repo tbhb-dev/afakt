@@ -28,4 +28,4 @@ x-afakt-verification:
   local:
     method: test
     level: whole
-    shows: With one byte less than 10 GiB free, `create --local` fails, and its error has the name of the fault and the free space.
+    shows: With one byte less than 10 GiB free on a person's computer with a server and a worker, `create` fails, and its error has the name of the fault and the free space.
