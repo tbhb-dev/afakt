@@ -55,6 +55,7 @@ linters:
       replace-allow-list:  # go.mod gives the reasons.
         - github.com/spf13/pflag
         - go.opentelemetry.io/otel/exporters/prometheus
+        - modernc.org/libc
     gocognit:
       min-complexity: 15
     nolintlint:

@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 
 	"go.tbhb.dev/afakt/internal/platform/atomicfile"
@@ -119,6 +120,34 @@ func (l *serverLock) Release() error {
 	}
 
 	return nil
+}
+
+// lockMigrations waits until no other process migrates the database at path, or
+// until ctx ends. goose has no lock for SQLite, and two processes on a new file
+// would both apply its migrations.
+func lockMigrations(ctx context.Context, path string) (*files.Lock, error) {
+	// The path can have settings of its own for the connection.
+	file, _, _ := strings.Cut(path, "?")
+
+	beside, err := lockPath(file)
+	if err != nil {
+		return nil, fmt.Errorf("lock migrations: %w", err)
+	}
+
+	// The server holds the lock at beside for as long as it runs.
+	beside = strings.TrimSuffix(beside, ".lock") + ".migrate.lock"
+
+	err = atomicfile.Create(beside)
+	if err != nil {
+		return nil, fmt.Errorf("lock migrations: %w", err)
+	}
+
+	lock, err := files.WaitLock(ctx, beside, files.Exclusive)
+	if err != nil {
+		return nil, fmt.Errorf("lock migrations: %w", err)
+	}
+
+	return lock, nil
 }
 
 // lockPath resolves symbolic links in path so two names for the same SQLite

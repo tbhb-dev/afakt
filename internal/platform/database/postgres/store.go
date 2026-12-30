@@ -59,8 +59,8 @@ func repeated(err error) (string, bool) {
 	return "", false
 }
 
-// Await waits, for no longer than wait, until the database records the version
-// that the migrations of each set give it. It takes no lock and writes nothing.
+// Await waits, for no longer than wait, until the database records each migration
+// of each set. It takes no lock and writes nothing.
 func Await(
 	ctx context.Context, address, passwordFile string, wait time.Duration, migrations ...fs.FS,
 ) error {
@@ -80,11 +80,13 @@ func Await(
 	}
 	defer func() { _ = pool.Close() }()
 
-	return await(ctx, pool, files.Latest(), wait)
+	return await(ctx, pool, files, wait)
 }
 
 // A database that's too old or out of reach may become ready, so only those wait.
-func await(ctx context.Context, pool *sql.DB, latest int, wait time.Duration) error {
+func await(
+	ctx context.Context, pool *sql.DB, files database.Migrations, wait time.Duration,
+) error {
 	bounded, cancel := context.WithTimeout(ctx, wait)
 	defer cancel()
 
@@ -92,7 +94,7 @@ func await(ctx context.Context, pool *sql.DB, latest int, wait time.Duration) er
 
 	// ast-grep-ignore: fault-handling-003 -- Polls for the server's migration, within the caller's limit.
 	for {
-		err := checkVersion(bounded, pool, latest)
+		err := database.Compare(bounded, pool, files)
 		if err == nil || errors.Is(err, database.ErrTooNew) {
 			return err
 		}
@@ -115,26 +117,6 @@ func await(ctx context.Context, pool *sql.DB, latest int, wait time.Duration) er
 	}
 }
 
-func checkVersion(ctx context.Context, pool *sql.DB, latest int) error {
-	var recorded bool
-
-	// Selecting from a missing table would log an error on the server at each look.
-	const exists = `SELECT to_regclass('schema_migrations') IS NOT NULL`
-
-	err := pool.QueryRowContext(ctx, exists).Scan(&recorded)
-	if err != nil {
-		return fmt.Errorf("check migration record: %w", err)
-	}
-
-	if !recorded {
-		return fmt.Errorf("%w (database 0, afakt %d)", database.ErrTooOld, latest)
-	}
-
-	_, err = database.Compare(ctx, pool, latest)
-
-	return err
-}
-
 // openOwn opens a pool that leaves no prepared statement on a connection, which
 // PgBouncer in transaction mode can hand to another program.
 func openOwn(path string) (*sql.DB, error) {
@@ -148,8 +130,9 @@ func openOwn(path string) (*sql.DB, error) {
 	return stdlib.OpenDB(*config), nil
 }
 
-// migrateDatabase holds the lock for one transaction. PgBouncer in transaction
-// mode can release a session's lock on another connection.
+// migrateDatabase holds the lock in a transaction, beside those of the
+// migrations. PgBouncer in transaction mode can release a session's lock on
+// another connection.
 func migrateDatabase(ctx context.Context, path string, files database.Migrations) error {
 	pool, err := openOwn(path)
 	if err != nil {
@@ -157,11 +140,27 @@ func migrateDatabase(ctx context.Context, path string, files database.Migrations
 	}
 	defer func() { _ = pool.Close() }()
 
-	// Each schema takes its own turns.
-	const lock = `SELECT pg_advisory_xact_lock(
-		hashtextextended('afakt.migrate.' || current_schema(), 0))`
+	// No migration has failed yet, and the error can have the database's address.
+	holder, err := pool.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin migrations: %w", err)
+	}
+	// The transaction writes nothing, and its end frees the lock.
+	defer func() { _ = holder.Rollback() }()
 
-	return database.Migrate(ctx, pool, files, lock)
+	// Each schema takes its own turns. The transaction is idle while the
+	// migrations run, which the role's time limits mustn't end.
+	const lock = `SET LOCAL idle_in_transaction_session_timeout = 0;
+		SET LOCAL transaction_timeout = 0;
+		SELECT pg_advisory_xact_lock(
+			hashtextextended('afakt.migrate.' || current_schema(), 0))`
+
+	_, err = holder.ExecContext(ctx, lock)
+	if err != nil {
+		return fmt.Errorf("%w: %w", database.ErrMigration, err)
+	}
+
+	return database.Migrate(ctx, pool, files)
 }
 
 // Connect opens the configured database for the server without exposing

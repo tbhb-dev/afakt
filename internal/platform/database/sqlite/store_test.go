@@ -18,10 +18,13 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 
+	"go.tbhb.dev/afakt/internal/platform/atomicfile"
 	"go.tbhb.dev/afakt/internal/platform/database"
 	"go.tbhb.dev/afakt/internal/platform/database/databasetest"
 	"go.tbhb.dev/afakt/internal/platform/database/sqlite"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/files"
 	"go.tbhb.dev/afakt/internal/platform/ownership"
 	"go.tbhb.dev/afakt/internal/platform/testutil/sqlitetest"
 )
@@ -349,6 +352,16 @@ func TestFolderBroken(t *testing.T) {
 // openerEnv makes TestOpener open the databases that its input names.
 const openerEnv = "AFAKT_TEST_OPENER"
 
+// slowSet has a migration that takes a moment, so that a second process would
+// run it too without a lock.
+func slowSet() fs.FS {
+	const slow = `CREATE TABLE slow AS WITH RECURSIVE numbers (i) AS
+		(SELECT 1 UNION ALL SELECT i + 1 FROM numbers WHERE i < 100000)
+		SELECT count(*) AS total FROM numbers;`
+
+	return databasetest.Set(20990101000001, "count_slowly", slow, slow)
+}
+
 // TestOpener is what TestConcurrentOpen runs in its child processes. In a normal
 // run it does nothing.
 func TestOpener(t *testing.T) {
@@ -359,7 +372,7 @@ func TestOpener(t *testing.T) {
 	}
 
 	for paths := bufio.NewScanner(os.Stdin); paths.Scan(); {
-		db, err := sqlite.Open(t.Context(), paths.Text())
+		db, err := sqlite.Open(t.Context(), paths.Text(), slowSet())
 		if err == nil {
 			err = db.Close()
 		}
@@ -417,7 +430,7 @@ func TestConcurrentOpen(t *testing.T) {
 			}
 		}
 
-		openAndClose(t, path)
+		openAndClose(t, path, slowSet())
 	}
 }
 
@@ -427,37 +440,37 @@ func TestMigrationEndsTransaction(t *testing.T) {
 	t.Parallel()
 
 	path := filepath.Join(t.TempDir(), "store.db")
+	openAndClose(t, path)
+
 	database := databasetest.OpenSQL(t, "sqlite", path)
 
-	const firstStep = `CREATE TABLE others (id TEXT PRIMARY KEY);
-		CREATE TRIGGER fail BEFORE INSERT ON others BEGIN SELECT RAISE(ROLLBACK, 'no space'); END;
-		CREATE TABLE schema_migrations (version bigint, dirty boolean);
-		INSERT INTO schema_migrations VALUES (1, false)`
+	const trigger = `CREATE TABLE others (id TEXT PRIMARY KEY);
+		CREATE TRIGGER fail BEFORE INSERT ON others BEGIN SELECT RAISE(ROLLBACK, 'no space'); END`
 
-	_, err := database.ExecContext(t.Context(), firstStep)
+	_, err := database.ExecContext(t.Context(), trigger)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	const want = "open sqlite: migrate database: 0002_insert_other.up.sql: " +
+	const want = "open sqlite: migrate database: 20990101000001_insert_other.sql: " +
 		"constraint failed: no space (1811)"
 
-	const insert = "INSERT INTO others (id) VALUES ('a')"
+	const insert = "INSERT INTO others (id) VALUES ('a');"
 
-	set := databasetest.Set(2, "insert_other", insert, insert)
+	set := databasetest.Set(20990101000001, "insert_other", insert, insert)
 
 	_, err = sqlite.Open(t.Context(), path, set)
-	if err == nil || err.Error() != want {
+	if err == nil || !strings.HasPrefix(err.Error(), want) {
 		t.Fatalf("got %v, want %s", err, want)
 	}
 
-	var record string
+	var applied int
 
-	const query = "SELECT version || ' ' || dirty FROM schema_migrations"
+	const query = "SELECT count(*) FROM goose_db_version WHERE version_id > 0"
 
-	err = database.QueryRowContext(t.Context(), query).Scan(&record)
-	if err != nil || record != "1 0" {
-		t.Fatalf("recorded %q, want the first step alone: %v", record, err)
+	err = database.QueryRowContext(t.Context(), query).Scan(&applied)
+	if err != nil || applied != 1 {
+		t.Fatalf("recorded %d files, want the database's own alone: %v", applied, err)
 	}
 
 	_, err = database.ExecContext(t.Context(), "DROP TRIGGER fail")
@@ -466,4 +479,34 @@ func TestMigrationEndsTransaction(t *testing.T) {
 	}
 
 	openAndClose(t, path, set)
+}
+
+// Another process migrates the database, and this one is stopped as it waits.
+func TestStopWhileWaitingToMigrate(t *testing.T) {
+	t.Parallel()
+
+	path := sqlitetest.Path(t)
+	beside := path + ".migrate.lock"
+
+	err := atomicfile.Create(beside)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	holder, err := files.TryLock(beside, files.Exclusive)
+	if err != nil {
+		t.Fatal(err)
+
+		return // For the nil analyzer.
+	}
+
+	defer func() { requireNoError(t, holder.Unlock()) }()
+
+	ctx, stop := context.WithTimeout(t.Context(), time.Second)
+	defer stop()
+
+	_, err = sqlite.Open(ctx, path)
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("got %v, want %v", err, context.DeadlineExceeded)
+	}
 }

@@ -134,7 +134,7 @@ func TestDirectOpen(t *testing.T) {
 	}
 }
 
-// Migration 2 changes a table that a reader still holds.
+// A module's migration changes a table that a reader still holds.
 func TestMigrationLockTimeout(t *testing.T) {
 	t.Parallel()
 
@@ -146,9 +146,9 @@ func TestMigrationLockTimeout(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	const change = "ALTER TABLE deployments ADD COLUMN note text"
+	const change = "ALTER TABLE deployments ADD COLUMN note text;"
 
-	set := databasetest.Set(2, "add_note", change, change)
+	set := databasetest.Set(20990101000001, "add_note", change, change)
 
 	reader, err := pool.BeginTx(t.Context(), nil)
 	if err != nil {
@@ -162,7 +162,7 @@ func TestMigrationLockTimeout(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	const reason = "0002_add_note.up.sql: " +
+	const reason = "20990101000001_add_note.sql: " +
 		"ERROR: canceling statement due to lock timeout (SQLSTATE 55P03)"
 
 	impatient := path + " lock_timeout=100"
@@ -172,18 +172,47 @@ func TestMigrationLockTimeout(t *testing.T) {
 		t.Fatalf("got %v, want %s", err, reason)
 	}
 
-	var version int
+	var applied int
 
-	const recorded = "SELECT version FROM schema_migrations"
+	const recorded = "SELECT count(*) FROM goose_db_version WHERE version_id > 0"
 
-	err = pool.QueryRowContext(t.Context(), recorded).Scan(&version)
-	if err != nil || version != 1 {
-		t.Fatalf("recorded %d after the failure, want 1: %v", version, err)
+	err = pool.QueryRowContext(t.Context(), recorded).Scan(&applied)
+	if err != nil || applied != 1 {
+		t.Fatalf("recorded %d files after the failure, want 1: %v", applied, err)
 	}
 
 	err = errors.Join(reader.Rollback(), open(t.Context(), impatient, set))
 	if err != nil {
 		t.Fatalf("the start after the lock ended: %v", err)
+	}
+}
+
+// The transaction with the lock is idle while a migration runs. The migration
+// here counts the locks of its role after the role's limits have passed.
+func TestMigrationKeepsLock(t *testing.T) {
+	t.Parallel()
+
+	path := pgtest.Address(t)
+
+	const count = `SELECT pg_sleep(0.5);
+		CREATE TABLE held AS SELECT count(*) AS locks FROM pg_locks JOIN pg_stat_activity USING (pid)
+		WHERE locktype = 'advisory' AND usename = current_user;`
+
+	impatient := path + " idle_in_transaction_session_timeout=100 transaction_timeout=10000"
+	set := databasetest.Set(20990101000001, "count_locks", count, count)
+
+	err := open(t.Context(), impatient, set)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var locks int
+
+	const held = "SELECT locks FROM held"
+
+	err = databasetest.OpenSQL(t, "pgx", path).QueryRowContext(t.Context(), held).Scan(&locks)
+	if err != nil || locks != 1 {
+		t.Fatalf("got %d locks while the migration ran, want 1: %v", locks, err)
 	}
 }
 

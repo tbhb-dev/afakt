@@ -16,21 +16,21 @@ import (
 	"path"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 )
 
-var migrationName = regexp.MustCompile(`^([0-9]{4})_[a-z0-9_]+\.up\.sql$`)
+var migrationName = regexp.MustCompile(`^([0-9]{14})_[a-z0-9_]+\.sql$`)
 
 // migrationDatabases are the folders of a set, one for each database.
 func migrationDatabases() []string { return []string{"postgresql", "sqlite"} }
 
-// migrationFiles returns the files of each number, as paths, and those that
-// aren't named or placed as a migration is.
-func migrationFiles(repository fs.FS) (map[int][]string, []string, error) {
-	files, problems := map[int][]string{}, []string{}
+// migrationFiles returns the files of each time, as paths, and those that aren't
+// named or placed as a migration is.
+func migrationFiles(repository fs.FS) (map[string][]string, []string, error) {
+	files, problems := map[string][]string{}, []string{}
 
 	for _, tree := range []string{"internal/platform", "internal/modules"} {
 		names, err := sqlFiles(repository, tree)
@@ -39,19 +39,31 @@ func migrationFiles(repository fs.FS) (map[int][]string, []string, error) {
 		}
 
 		for _, name := range names {
-			parts := migrationName.FindStringSubmatch(path.Base(name))
-			if parts == nil || !slices.Contains(migrationDatabases(), path.Base(path.Dir(name))) {
-				problems = append(problems, name+" isn't sqlite/ or postgresql/NNNN_name.up.sql")
+			instant, named := migrationTime(path.Base(name))
+			if !named || !slices.Contains(migrationDatabases(), path.Base(path.Dir(name))) {
+				problems = append(problems,
+					name+" isn't sqlite/ or postgresql/YYYYMMDDHHMMSS_name.sql, with a time in UTC")
 
 				continue
 			}
 
-			number, _ := strconv.Atoi(parts[1]) // Four digits always convert.
-			files[number] = append(files[number], name)
+			files[instant] = append(files[instant], name)
 		}
 	}
 
 	return files, problems, nil
+}
+
+// migrationTime returns the time in a migration's name, if it has one.
+func migrationTime(name string) (string, bool) {
+	parts := migrationName.FindStringSubmatch(name)
+	if parts == nil {
+		return "", false
+	}
+
+	_, err := time.Parse("20060102150405", parts[1])
+
+	return parts[1], err == nil
 }
 
 // sqlFiles lists the SQL files of a tree, apart from test data.
@@ -79,8 +91,8 @@ func sqlFiles(repository fs.FS, tree string) ([]string, error) {
 	return names, nil
 }
 
-// migrationProblems says what breaks M31: each number is one migration of one
-// set, with a file for each database, and none is missing.
+// migrationProblems says what breaks M31: each time is one migration of one set,
+// with a file for each database. Gaps between times are normal.
 func migrationProblems(repository fs.FS) ([]string, error) {
 	files, problems, err := migrationFiles(repository)
 	if err != nil {
@@ -92,21 +104,11 @@ func migrationProblems(repository fs.FS) ([]string, error) {
 		return append(problems, "no migration at all"), nil
 	}
 
-	numbers := slices.Sorted(maps.Keys(files))
-	for index, number := range numbers {
-		want := 1
-		if index > 0 {
-			want = numbers[index-1] + 1
-		}
-
-		if number != want {
-			problems = append(problems, fmt.Sprintf("number %04d is missing", want))
-		}
-
+	for _, instant := range slices.Sorted(maps.Keys(files)) {
 		// One migration has one name in one set, once for each database.
 		var found, migrations []string
 
-		for _, name := range files[number] {
+		for _, name := range files[instant] {
 			database := path.Base(path.Dir(name))
 			found = append(found, database)
 			migrations = append(migrations, path.Join(path.Dir(path.Dir(name)), path.Base(name)))
@@ -115,16 +117,16 @@ func migrationProblems(repository fs.FS) ([]string, error) {
 		slices.SortFunc(found, cmp.Compare)
 
 		if len(slices.Compact(migrations)) != 1 || !slices.Equal(found, migrationDatabases()) {
-			problems = append(problems, fmt.Sprintf("number %04d needs one file in each of %s "+
-				"of one set, and has %s", number, strings.Join(migrationDatabases(), " and "),
-				strings.Join(files[number], ", ")))
+			problems = append(problems, fmt.Sprintf("time %s needs one file in each of %s "+
+				"of one set, and has %s", instant, strings.Join(migrationDatabases(), " and "),
+				strings.Join(files[instant], ", ")))
 		}
 	}
 
 	return problems, nil
 }
 
-func TestMigrationNumbers(t *testing.T) {
+func TestMigrationTimes(t *testing.T) {
 	t.Parallel()
 
 	problems, err := migrationProblems(os.DirFS("../.."))
@@ -138,15 +140,16 @@ func TestMigrationNumbers(t *testing.T) {
 }
 
 // Each planted tree breaks M31 in one way, or in none.
-func TestMigrationNumberRules(t *testing.T) {
+func TestMigrationTimeRules(t *testing.T) {
 	t.Parallel()
 
 	const (
-		repeated = "number 0001 needs"
+		repeated = "time 20270101000001 needs"
+		wrong    = "isn't sqlite/ or postgresql/"
 		first    = "internal/platform/database/migrate/"
 		second   = "internal/modules/m/internal/store/migrate/"
-		one      = "/0001_a.up.sql"
-		two      = "/0002_b.up.sql"
+		one      = "/20270101000001_a.sql"
+		two      = "/20270101000002_b.sql"
 	)
 
 	both := func(set, file string) []string {
@@ -159,17 +162,18 @@ func TestMigrationNumberRules(t *testing.T) {
 	}{
 		"two sets":        {slices.Concat(both(first, one), both(second, two)), ""},
 		"one set":         {slices.Concat(both(first, one), both(first, two)), ""},
+		"gaps":            {slices.Concat(both(first, one), both(second, "/20280630120000_b.sql")), ""},
 		"a repeat":        {slices.Concat(both(first, one), both(second, one)), repeated},
-		"a repeat in one": {slices.Concat(both(first, one), both(first, "/0001_c.up.sql")), repeated},
-		"a gap":           {slices.Concat(both(first, one), both(second, "/0003_b.up.sql")), "0002 is missing"},
-		"a late start":    {both(second, two), "number 0001 is missing"},
+		"a repeat in one": {slices.Concat(both(first, one), both(first, "/20270101000001_c.sql")), repeated},
 		"one database":    {[]string{first + "sqlite" + one}, repeated},
 		"two names": {
-			[]string{first + "sqlite" + one, first + "postgresql/0001_c.up.sql"}, repeated,
+			[]string{first + "sqlite" + one, first + "postgresql/20270101000001_c.sql"}, repeated,
 		},
 		"two halves":     {[]string{first + "sqlite" + one, second + "postgresql" + one}, repeated},
-		"a wrong folder": {append(both(first, one), first+"mysql"+two), "isn't sqlite/ or postgresql/"},
-		"a wrong name":   {append(both(first, one), first+"sqlite/two.sql"), "isn't sqlite/ or"},
+		"a wrong folder": {append(both(first, one), first+"mysql"+two), wrong},
+		"a wrong name":   {append(both(first, one), first+"sqlite/two.sql"), wrong},
+		"a number":       {both(first, "/0001_a.up.sql"), wrong},
+		"no such time":   {both(first, "/20271301000000_a.sql"), wrong},
 		"none":           {[]string{"internal/platform/a.go"}, "no migration at all"},
 	} {
 		planted := fstest.MapFS{}

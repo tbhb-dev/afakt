@@ -22,7 +22,7 @@ import (
 
 // Short waits are meant to run out, and long ones never should. The workers
 // start together, as they did when they hung.
-const short, long, workers, update = 3 * time.Second, time.Minute, 8, "UPDATE schema_migrations "
+const short, long, workers = 3 * time.Second, time.Minute, 8
 
 func TestAwaitBeforeServer(t *testing.T) {
 	t.Parallel()
@@ -54,9 +54,11 @@ func TestAwaitBeforeServer(t *testing.T) {
 func TestAwaitRefusals(t *testing.T) {
 	t.Parallel()
 
+	const newer = "INSERT INTO goose_db_version (version_id, is_applied) VALUES (99, true)"
+
 	for change, want := range map[string]error{
-		"SET version = 99": database.ErrTooNew,
-		"SET version = 0":  database.ErrTooOld,
+		newer: database.ErrTooNew,
+		"DELETE FROM goose_db_version WHERE version_id > 0": database.ErrTooOld,
 	} {
 		t.Run(change, func(t *testing.T) {
 			t.Parallel()
@@ -68,7 +70,7 @@ func TestAwaitRefusals(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			_, err = databasetest.OpenSQL(t, "pgx", path).ExecContext(t.Context(), update+change)
+			_, err = databasetest.OpenSQL(t, "pgx", path).ExecContext(t.Context(), change)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -98,17 +100,18 @@ func TestUnreachable(t *testing.T) {
 	}
 }
 
-// A set that has no place in the order of versions fails before any connection.
+// A set that has no place in the order of times fails before any connection.
 func TestRefusedSets(t *testing.T) {
 	t.Parallel()
 
-	const statement = "SELECT 1"
+	const statement, at = "SELECT 1;", 20990101000001
 
-	set := databasetest.Set(1, "taken", statement, statement)
+	first := databasetest.Set(at, "taken", statement, statement)
+	second := databasetest.Set(at, "taken_again", statement, statement)
 
-	_, opened := postgres.Open(t.Context(), nowhere, set)
-	_, connected := postgres.Connect(t.Context(), nowhere, "", set)
-	awaited := postgres.Await(t.Context(), nowhere, "", time.Millisecond, set)
+	_, opened := postgres.Open(t.Context(), nowhere, first, second)
+	_, connected := postgres.Connect(t.Context(), nowhere, "", first, second)
+	awaited := postgres.Await(t.Context(), nowhere, "", time.Millisecond, first, second)
 
 	for _, err := range []error{opened, connected, awaited} {
 		if !errors.Is(err, database.ErrMigration) {
@@ -149,13 +152,14 @@ func TestPasswordFile(t *testing.T) {
 	}
 }
 
-// Await wants the version that the migrations of its sets give the database.
+// Await wants a row for each migration of its sets.
 func TestAwaitSets(t *testing.T) {
 	t.Parallel()
 
-	const create = "CREATE TABLE others (id integer)"
+	const create = "CREATE TABLE others (id integer);"
 
-	path, set := pgtest.Address(t), databasetest.Set(2, "create_others", create, create)
+	path := pgtest.Address(t)
+	set := databasetest.Set(20990101000001, "create_others", create, create)
 
 	err := open(t.Context(), path)
 	if err != nil {

@@ -17,10 +17,13 @@ go_library(
         "transaction.go",
     ],
     embedsrcs = [
-        "migrate/postgresql/0001_create_deployments.up.sql",
-        "migrate/sqlite/0001_create_deployments.up.sql",
+        "migrate/postgresql/20261230114359_create_deployments.sql",
+        "migrate/sqlite/20261230114359_create_deployments.sql",
     ],
     importpath = "go.tbhb.dev/afakt/internal/platform/database",
     visibility = ["//:__subpackages__"],
-    deps = ["//internal/platform/typeid"],
+    deps = [
+        "//internal/platform/typeid",
+        "//vendor/github.com/pressly/goose/v3:goose",
+    ],
 )

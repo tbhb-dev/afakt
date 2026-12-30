@@ -1,0 +1,19 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "database",
+    srcs = [
+        "dialects.go",
+        "doc.go",
+        "sql_extended.go",
+        "store.go",
+        "store_extended.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/pressly/goose/v3/database",
+    importpath = "github.com/pressly/goose/v3/database",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/pressly/goose/v3/database/dialect",
+        "//vendor/github.com/pressly/goose/v3/internal/dialects",
+    ],
+)

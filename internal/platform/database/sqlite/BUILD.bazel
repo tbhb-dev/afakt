@@ -33,8 +33,10 @@ go_test(
     visibility = ["//:__pkg__"],
     deps = [
         ":sqlite",
+        "//internal/platform/atomicfile",
         "//internal/platform/database",
         "//internal/platform/database/databasetest",
+        "//internal/platform/osdrivers/files",
         "//internal/platform/ownership",
         "//internal/platform/testutil/sqlitetest",
     ],

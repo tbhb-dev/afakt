@@ -1,0 +1,14 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "legacystore",
+    srcs = ["legacystore.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/pressly/goose/v3/internal/legacystore",
+    importpath = "github.com/pressly/goose/v3/internal/legacystore",
+    visibility = ["//vendor/github.com/pressly/goose/v3:__subpackages__"],
+    deps = [
+        "//vendor/github.com/pressly/goose/v3/database",
+        "//vendor/github.com/pressly/goose/v3/database/dialect",
+        "//vendor/github.com/pressly/goose/v3/internal/dialects",
+    ],
+)

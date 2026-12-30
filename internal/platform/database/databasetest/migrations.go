@@ -8,6 +8,7 @@ import (
 	"errors"
 	"io/fs"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -15,25 +16,27 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/database"
 )
 
-// failure is the whole error: the file, then the database's reason, and no SQL.
-var failure = regexp.MustCompile(
-	`^[a-z: ]+: migrate database: 0005_create_blocked\.up\.sql: [A-Za-z: ]+` +
-		`"?taken"? already exists \([A-Z0-9 ]+\)$`,
+// mistake is the whole error: the file, then the database's reason, and no SQL.
+var mistake = regexp.MustCompile(
+	`^[a-z: ]+: migrate database: 20990101000003_create_blocked\.sql: [A-Za-z: ]+` +
+		`[^\n]*syntax error[^\n]*\([A-Z0-9 ]+\)$`,
 )
 
 // The queries of the two tables that every database gets.
-const noRecord, noDeployment = "SELECT 1 FROM schema_migrations", "SELECT 1 FROM deployments"
+const noRecord, noDeployment = "SELECT 1 FROM goose_db_version", "SELECT 1 FROM deployments"
 
-// Migrations checks that opening records each migration once, that a failed one
-// leaves nothing behind, so that a later open works, and which sets it refuses.
+// Migrations checks that opening applies each file once, also one that merged
+// late, that a failed one leaves nothing of itself behind, and which databases
+// and sets it refuses.
 func Migrations(t *testing.T, empty Empty) {
 	t.Helper()
 
 	for name, check := range map[string]func(*testing.T, Empty){
-		"applies sets with a gap, each file once": checkOnce,
-		"tries a failed migration again":          checkFailed,
-		"refuses a newer database":                checkNewer,
-		"refuses sets that it can't order":        checkRefused,
+		"applies each file to an empty database, once": checkOnce,
+		"applies a file that merged late":              checkLate,
+		"goes on after a mistake in a file":            checkFailed,
+		"refuses a newer database":                     checkNewer,
+		"refuses sets that it can't order":             checkRefused,
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -42,57 +45,75 @@ func Migrations(t *testing.T, empty Empty) {
 	}
 }
 
+// openWith opens the database with the sets and closes it, as one start does.
+func openWith(t *testing.T, open func(...fs.FS) (*database.DB, error), sets ...fs.FS) {
+	t.Helper()
+
+	db, err := open(sets...)
+	must(t, err)
+	must(t, db.Close())
+}
+
 func checkOnce(t *testing.T, empty Empty) {
 	t.Helper()
 
 	open, inspect := empty(t)
-	// A second run of any migration would fail: none tolerates its own work. The
-	// last open has one more set, and applies only that one.
-	for _, run := range []struct {
-		sets    []fs.FS
-		version int
-	}{
-		{[]fs.FS{records()}, recordsNumber},
-		{[]fs.FS{records()}, recordsNumber},
-		{[]fs.FS{events(), records()}, eventsNumber},
-		{[]fs.FS{records(), events()}, eventsNumber},
-	} {
-		db, err := open(run.sets...)
-		must(t, err)
-		must(t, db.Close())
-		checkRecord(t, inspect, run.version)
-	}
 
+	openWith(t, open, events(), records())
+	checkRecord(t, inspect, recordsTime, eventsTime)
 	execute(t, inspect, countRecords)
 	execute(t, inspect, countEvents)
+
+	const count = "SELECT count(*) FROM goose_db_version"
+
+	// A second run of any migration would fail: none tolerates its own work.
+	before := countIn(t, inspect, count)
+	openWith(t, open, records(), events())
+
+	if after := countIn(t, inspect, count); after != before {
+		t.Errorf("a start with nothing to do made %d rows into %d", before, after)
+	}
+}
+
+func checkLate(t *testing.T, empty Empty) {
+	t.Helper()
+
+	open, inspect := empty(t)
+
+	openWith(t, open, records(), events())
+	checkAbsent(t, inspect, countNotes)
+
+	openWith(t, open, records(), notes(), events())
+	// The rows are in the order in which the files ran.
+	checkRecord(t, inspect, recordsTime, eventsTime, lateTime)
+	execute(t, inspect, countNotes)
 }
 
 func checkFailed(t *testing.T, empty Empty) {
 	t.Helper()
 
 	open, inspect := empty(t)
-	// The migration creates its table, then finds its index's name taken.
-	execute(t, inspect, "CREATE TABLE blocker (id integer)")
-	execute(t, inspect, "CREATE INDEX taken ON blocker (id)")
 
-	const blocked = `CREATE TABLE blocked (id integer); CREATE INDEX taken ON blocked (id)`
+	// The first statement works, and the second one has a mistake.
+	const table = "CREATE TABLE blocked (id integer);\n"
 
-	sets := []fs.FS{records(), Set(eventsNumber, "create_blocked", blocked, blocked)}
+	blocked := table + "CREATE TABEL others (id integer);"
+	mended := table + "CREATE TABLE others (id integer);"
 
-	_, err := open(sets...)
-	if err == nil || !failure.MatchString(err.Error()) {
-		t.Fatalf("got %v, want an error like %s", err, failure)
+	_, err := open(records(), Set(eventsTime, "create_blocked", blocked, blocked))
+	if err == nil || !mistake.MatchString(err.Error()) {
+		t.Fatalf("got %v, want an error like %s", err, mistake)
 	}
 
-	// The files before it worked, and don't stay either.
-	checkAbsent(t, inspect, noRecord, noDeployment, countRecords, "SELECT 1 FROM blocked")
+	// The files before it stay applied, and nothing of the failed one does.
+	checkRecord(t, inspect, recordsTime)
+	execute(t, inspect, noDeployment)
+	execute(t, inspect, countRecords)
+	checkAbsent(t, inspect, "SELECT 1 FROM blocked")
 
-	execute(t, inspect, "DROP TABLE blocker")
-
-	db, err := open(sets...)
-	must(t, err)
-	must(t, db.Close())
-	checkRecord(t, inspect, eventsNumber)
+	openWith(t, open, records(), Set(eventsTime, "create_blocked", mended, mended))
+	checkRecord(t, inspect, recordsTime, eventsTime)
+	execute(t, inspect, "SELECT 1 FROM others")
 }
 
 func checkNewer(t *testing.T, empty Empty) {
@@ -100,38 +121,43 @@ func checkNewer(t *testing.T, empty Empty) {
 
 	open, inspect := empty(t)
 
-	db, err := open(records(), events())
-	must(t, err)
-	must(t, db.Close())
+	openWith(t, open, records(), events())
 
-	_, err = open(records())
-	if !errors.Is(err, database.ErrTooNew) {
-		t.Errorf("fewer sets than the database has: %v, want %v", err, database.ErrTooNew)
+	// The second program also has a file that the database lacks.
+	for _, sets := range [][]fs.FS{{records()}, {records(), notes()}} {
+		_, err := open(sets...)
+		if !errors.Is(err, database.ErrTooNew) {
+			t.Errorf("without a file that the database has: %v, want %v", err, database.ErrTooNew)
+		}
 	}
 
-	checkRecord(t, inspect, eventsNumber)
+	checkRecord(t, inspect, recordsTime, eventsTime)
+	checkAbsent(t, inspect, countNotes)
 }
 
 func checkRefused(t *testing.T, empty Empty) {
 	t.Helper()
 
-	const create = "CREATE TABLE others (id integer)"
+	const create = "CREATE TABLE others (id integer);"
+
+	const badName = "isn't YYYYMMDDHHMMSS_name.sql"
+
+	const month13 int64 = 20991301000000
 
 	open, inspect := empty(t)
 
 	for want, sets := range map[string][]fs.FS{
-		"0002_create_records.up.sql and 0002_create_others.up.sql have one number": {
-			records(), Set(recordsNumber, "create_others", create, create),
+		"20990101000001_create_records.sql and 20990101000001_create_others.sql have one time": {
+			records(), Set(recordsTime, "create_others", create, create),
 		},
-		"have one number": {Set(1, "create_others", create, create)},
-		"isn't NNNN_name.up.sql": {
-			Set(0, "create_others", create, create),
+		"20991301000000_create_others.sql " + badName: {
+			Set(month13, "create_others", create, create),
 		},
-		"create_others.sql isn't NNNN_name.up.sql": {fstest.MapFS{
-			"sqlite/create_others.sql":     mapFile(create),
-			"postgresql/create_others.sql": mapFile(create),
+		"0002_create_others.up.sql " + badName: {fstest.MapFS{
+			"sqlite/0002_create_others.up.sql":     mapFile(create),
+			"postgresql/0002_create_others.up.sql": mapFile(create),
 		}},
-		"a set has no files": {fstest.MapFS{"0002_create_others.up.sql": mapFile(create)}},
+		"a set has no files": {fstest.MapFS{"20990101000001_create_others.sql": mapFile(create)}},
 	} {
 		_, err := open(sets...)
 
@@ -144,18 +170,44 @@ func checkRefused(t *testing.T, empty Empty) {
 	checkAbsent(t, inspect, noRecord, noDeployment)
 }
 
-// checkRecord expects one record of the version.
-func checkRecord(t *testing.T, inspect *sql.DB, want int) {
+// countIn returns what a query that counts rows finds.
+func countIn(t *testing.T, inspect *sql.DB, query string) int {
 	t.Helper()
 
-	var rows, version int
+	var rows int
 
-	const query = "SELECT count(*), max(version) FROM schema_migrations"
+	must(t, inspect.QueryRowContext(t.Context(), query).Scan(&rows))
 
-	must(t, inspect.QueryRowContext(t.Context(), query).Scan(&rows, &version))
+	return rows
+}
 
-	if rows != 1 || version != want {
-		t.Fatalf("recorded %d in %d rows, want %d in one", version, rows, want)
+// checkRecord expects the rows of the modules' files, in the order in which they
+// ran.
+func checkRecord(t *testing.T, inspect *sql.DB, want ...int64) {
+	t.Helper()
+
+	const query = `SELECT version_id FROM goose_db_version
+		WHERE version_id >= 20990000000000 ORDER BY id`
+
+	rows, err := inspect.QueryContext(t.Context(), query)
+	must(t, err)
+
+	defer func() { must(t, rows.Close()) }()
+
+	var got []int64
+
+	for rows.Next() {
+		var version int64
+
+		must(t, rows.Scan(&version))
+
+		got = append(got, version)
+	}
+
+	must(t, rows.Err())
+
+	if !slices.Equal(got, want) {
+		t.Fatalf("recorded %d, want %d", got, want)
 	}
 }
 

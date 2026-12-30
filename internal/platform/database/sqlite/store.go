@@ -29,7 +29,13 @@ func Open(ctx context.Context, path string, migrations ...fs.FS) (*database.DB, 
 	driver := database.Driver{Name: "sqlite", Postgres: false, Repeated: repeated}
 
 	opened, err := database.Open(ctx, driver, address(path), func(pool *sql.DB) error {
-		return database.Migrate(ctx, pool, files, "")
+		lock, err := lockMigrations(ctx, path)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = lock.Unlock() }()
+
+		return database.Migrate(ctx, pool, files)
 	})
 	if err != nil {
 		return nil, fmt.Errorf("open sqlite: %w", err)
@@ -82,8 +88,8 @@ func address(path string) string {
 	// takes the first _synchronous, so that a test's path can turn it off.
 	const durable = "_synchronous=extra&_pragma=fullfsync(1)"
 
-	// Each transaction takes the write lock at its beginning, so that servers
-	// migrate in turn. One that read first and then wrote could fail at once.
+	// Each transaction takes the write lock at its beginning. One that read first
+	// and then wrote could fail at once.
 	return path + separator + durable +
 		"&_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)&_txlock=immediate"
 }
