@@ -37,6 +37,7 @@ import (
 	"go.tbhb.dev/afakt/internal/app/llmprofiles"
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/app/workers"
+	"go.tbhb.dev/afakt/internal/config"
 	"go.tbhb.dev/afakt/internal/domain/network"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/domain/worker"
@@ -689,12 +690,16 @@ func createUnifiedAgy(
 
 func startAgyServer(
 	t *testing.T, logs *bytes.Buffer, state string, values secrets.ValueStore,
-	agy secrets.Provider, upstream llmupstream.Options,
+	agy secrets.Provider, upstream llmupstream.Options, edits ...func(*config.Config),
 ) (func(target, body string) (int, string), func() error) {
 	t.Helper()
 
 	cfg := listenerConfig("127.0.0.1", filepath.Join(socketFolder(t), "s"))
 	cfg.Folders.Store, cfg.Folders.Link = state, filepath.Join(state, "link.sock")
+
+	for _, edit := range edits {
+		edit(&cfg)
+	}
 
 	addresses, done := make(chan string, 2), make(chan error, 1)
 	log := slog.New(listenerLog{slog.NewTextHandler(logs, nil), addresses})

@@ -32,6 +32,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmlink"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmupstream"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/llmupstream/llmupstreamtest"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/serverprocess"
@@ -993,6 +994,95 @@ func checkSecretAfterRestart(t *testing.T, database func(*config.Config)) {
 	}
 }
 
+// renewingAgy takes any sign-in, and renews it as its fakeAgyRefresher says.
+type renewingAgy struct{ *fakeAgyRefresher }
+
+func (renewingAgy) Clean(value secret.Bytes) (secret.Result, error) {
+	var result secret.Result
+
+	result.Value = value
+
+	return result, nil
+}
+
+// A renewal saves a second version in the database, and after a restart the gateway
+// uses that one.
+func TestRenewedSignInAfterRestart(t *testing.T) {
+	t.Parallel()
+
+	checkRenewalAfterRestart(t, func(*config.Config) {})
+}
+
+func checkRenewalAfterRestart(t *testing.T, database func(*config.Config)) {
+	t.Helper()
+
+	const renewed = "made-up-access-v2"
+
+	var logs bytes.Buffer
+
+	state := stateFolder(t)
+	path := keyFile(t, base64.StdEncoding.EncodeToString(serverKey()), 0o600)
+	withKey := func(cfg *config.Config) {
+		database(cfg)
+		cfg.SecretKeyFile = path
+	}
+	upstream := llmupstreamtest.ServeTLS(t, agyAPIHost,
+		func(writer http.ResponseWriter, request *http.Request) {
+			got := request.Header.Values("Authorization")
+			if !slices.Equal(got, []string{"Bearer " + renewed}) {
+				t.Errorf("the provider didn't get the renewed token alone: %q", got)
+			}
+
+			_, _ = io.WriteString(writer, "ok")
+		})
+
+	released := make(chan struct{})
+	close(released)
+
+	refresher := &fakeAgyRefresher{
+		next:  unifiedAgyJSON(renewed, "made-up-refresh-v2", time.Now().Add(time.Hour)),
+		calls: atomic.Int64{}, started: make(chan struct{}), once: sync.Once{}, release: released,
+	}
+	send, stop := startAgyServer(t, &logs, state, secretstore.New(), renewingAgy{refresher},
+		upstream, withKey)
+
+	old := unifiedAgyJSON("made-up-access-v1", "made-up-refresh-v1", time.Now().Add(2*time.Minute))
+	status, created := send(createRoute, `{"name":"agy","type":"agy-login","skip_check":true,`+
+		`"value":"`+base64.StdEncoding.EncodeToString([]byte(old))+`"}`)
+
+	var record struct {
+		ID string `json:"id"`
+	}
+
+	requireOK(t, json.Unmarshal([]byte(created), &record))
+
+	profiled, profile := send("POST /api/v1/llm-profiles",
+		fmt.Sprintf(`{"provider":"agy","name":"try","secret_id":%q}`, record.ID))
+	if status != http.StatusCreated || profiled != http.StatusCreated {
+		t.Fatalf("secret %d %s, profile %d %s, log %s", status, created, profiled, profile, &logs)
+	}
+
+	link := filepath.Join(state, "link.sock")
+
+	for start := range 2 {
+		if start > 0 {
+			_, stop = startAgyServer(t, &logs, state, secretstore.New(), renewingAgy{refresher},
+				upstream, withKey)
+		}
+
+		answer := agyProxy(t, link)(network.ModelName, agyRequest)
+		if answer.status != http.StatusOK || answer.body != "ok" {
+			t.Errorf("start %d: %d %q, log %s", start, answer.status, answer.body, &logs)
+		}
+
+		requireOK(t, stop())
+	}
+
+	if calls := refresher.calls.Load(); calls != 1 || strings.Contains(logs.String(), renewed) {
+		t.Errorf("renewals: %d, want 1, and no token in the log %s", calls, &logs)
+	}
+}
+
 // One line break at the end of the key file doesn't count, a group can read it, and
 // Kubernetes mounts it as a link.
 func TestSecretKeyFileForms(t *testing.T) {
@@ -1093,6 +1183,14 @@ func TestSecretsWithPostgres(t *testing.T) {
 		const reset = "DROP SCHEMA IF EXISTS key_file CASCADE; CREATE SCHEMA key_file"
 
 		checkSecretAfterRestart(t, emptied(t, "key_file", reset))
+	})
+
+	t.Run("after a renewal and a restart", func(t *testing.T) {
+		t.Parallel()
+
+		const reset = "DROP SCHEMA IF EXISTS renewal CASCADE; CREATE SCHEMA renewal"
+
+		checkRenewalAfterRestart(t, emptied(t, "renewal", reset))
 	})
 
 	t.Run("without a key file", func(t *testing.T) {
