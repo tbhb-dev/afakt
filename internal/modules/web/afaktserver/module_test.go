@@ -18,8 +18,8 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/web/afaktserver"
+	"go.tbhb.dev/afakt/internal/platform/health"
 	"go.tbhb.dev/afakt/internal/platform/webroutes"
-	"go.tbhb.dev/afakt/internal/support/health"
 )
 
 // New refuses a configuration that it can't serve, and never opens a port.

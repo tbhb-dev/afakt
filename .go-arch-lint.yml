@@ -546,7 +546,7 @@ deps:
   mod_web: {mayDependOn: [mod_web], canUse: [toml]}  # Only a test can use toml.
   mod_web_site: {mayDependOn: [mod_web_site, plat_webroutes], canUse: [rapid]}  # Only a test uses rapid.
   mod_web_server:
-    mayDependOn: [mod_web_server, mod_web, mod_web_site, plat_webroutes, s_health]
+    mayDependOn: [mod_web_server, mod_web, mod_web_site, plat_webroutes, plat_health]
     canUse: [rapid]  # Only a test can use rapid.
   plat_bytesize: {mayDependOn: [plat_bytesize], canUse: [rapid]}  # Only a test can use rapid.
   plat_capture: {mayDependOn: [plat_capture]}

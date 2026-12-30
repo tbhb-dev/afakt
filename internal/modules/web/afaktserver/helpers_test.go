@@ -18,7 +18,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/modules/web"
 	"go.tbhb.dev/afakt/internal/modules/web/afaktserver"
-	"go.tbhb.dev/afakt/internal/support/health"
+	"go.tbhb.dev/afakt/internal/platform/health"
 )
 
 const (
