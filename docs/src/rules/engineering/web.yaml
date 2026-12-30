@@ -22,20 +22,20 @@ x-afakt-rules:
         shows: Vite builds the app, and its entry file gives the router from `createBrowserRouter` to a `RouterProvider`.
   web-002:
     level: must
-    rule: Keep an app's route definitions in `src/routes/`.
-    reason: Readers find the whole navigation tree in one folder. [React-Router](https://reactrouter.com/start/data/route-object)
+    rule: Keep an app's route definitions in `src/app/` and in the `routes.ts` of each module in `src/modules/`.
+    reason: Readers find the whole navigation tree from one folder and one known file of each module. [React-Router](https://reactrouter.com/start/data/route-object)
     verification:
       - method: inspection
-        shows: Each route object that the app gives to its router comes from a file below `src/routes/`.
+        shows: Each route object that the app gives to its router comes from a file below `src/app/` or from a module's `routes.ts`.
   web-003:
     level: must
-    rule: Give each object of the product one folder in `src/features/` with the object's name, and keep its components and decisions there, outside route files.
+    rule: Give each object of the product one folder in `src/modules/` with the object's name, and keep its components and decisions there, outside route files.
     reason: The code and the design of a screen use the same words, and route files compose features instead of holding their logic. [React-Router](https://reactrouter.com/start/data/route-object)
     verification:
       - method: inspection
-        shows: Each folder in `src/features/` has the name of one object in the domain model.
+        shows: Each folder in `src/modules/` has the name of one object in the domain model.
       - method: inspection
-        shows: A file below `src/routes/` gets its components from `src/features/` and its data from `src/data/`, and has no request, calculation, or state of its own.
+        shows: A module's `routes.ts` gets its components from the module's `pages/` and `components/` and its data from its `api/`, and neither it nor a route file in `src/app/` has a request, calculation, or state of its own.
   web-004:
     level: should
     rule: Keep transient interaction state in the component that uses it.
@@ -261,19 +261,19 @@ x-afakt-rules:
     reason: A wrong object or a missing state costs one edit of a page, and later a change to finished code.
     verification:
       - method: inspection
-        shows: Each route object in `web/src/routes/` that shows a screen has the name of its experience in `handle.experience`, and `docs/src/content/docs/knowledge/product/experiences/` has a page with that name.
+        shows: Each route object in `web/src/app/`, or in a `routes.ts` below `web/src/modules/`, that shows a screen has the name of its experience in `handle.experience`, and `docs/src/content/docs/knowledge/product/experiences/` has a page with that name.
   web-042:
     level: must
     rule: Wire a browser app together in its entry file alone, and keep every decision out of that file.
     reason: Nobody can test or reuse logic in the wiring without the whole app.
     verification:
       - method: inspection
-        shows: Only `src/main.tsx` creates the client, the cache, and the router.
+        shows: Only `src/app/main.tsx` creates the client, the cache, and the router.
       - method: inspection
-        shows: The entry file `src/main.tsx` has no condition, loop, component, or hook.
+        shows: The entry file `src/app/main.tsx` has no condition, loop, component, or hook.
   web-043:
     level: must
-    rule: In a browser app, talk to the server only through the client in `src/api/`.
+    rule: In a browser app, talk to the server only through the client in `src/shared/api/`.
     reason: One place then handles sign-in and errors for the whole app.
     verification:
       - method: inspection
