@@ -23,6 +23,7 @@ go_library(
         "//internal/modules/workloads/internal/adapters/connections",
         "//internal/modules/workloads/internal/adapters/githubapi",
         "//internal/modules/workloads/internal/handover",
+        "//internal/platform/egress",
         "//internal/platform/osdrivers/sockets",
     ],
 )
@@ -40,5 +41,6 @@ go_test(
         "//internal/modules/workloads",
         "//internal/modules/workloads/internal/adapters/connections",
         "//internal/modules/workloads/internal/handover",
+        "//internal/platform/egress",
     ],
 )

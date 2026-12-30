@@ -28,6 +28,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/connections"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/githubapi"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
+	"go.tbhb.dev/afakt/internal/platform/egress"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
 )
 
@@ -54,7 +55,7 @@ type Deps struct {
 	// Guest and Control are the guest's connection and the supervisor's socket. Nil means the descriptor that the
 	// supervisor left.
 	Guest, Control net.Conn
-	// Outside connects to sites. Nil means a TCP dialer.
+	// Outside connects to sites. Nil means the egress dialer with the policy and AllowPrivate targets.
 	Outside connections.Dialer
 	// Roots are the authorities of api.github.com. Nil means the system's.
 	Roots *x509.CertPool
@@ -106,7 +107,11 @@ func New(deps Deps) (*Module, error) {
 	}
 
 	if module.outside == nil {
-		module.outside = new(publicDialer)
+		module.outside = egress.New(egress.Config{
+			Policy:   egress.NewPolicy(nil, document.AllowPrivate...),
+			Resolver: nil,
+			Timeout:  0,
+		})
 	}
 
 	// The first github-token entry counts.

@@ -9,17 +9,12 @@ import (
 	"fmt"
 	"io"
 	"math"
-	"net"
-	"strconv"
 
 	"go.tbhb.dev/afakt/internal/guestclient"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/connections"
 )
 
-var (
-	errProgramPort = errors.New("the guest reported a port outside the TCP range")
-	errNotTCP      = errors.New("the site connection is not TCP")
-)
+var errProgramPort = errors.New("the guest reported a port outside the TCP range")
 
 type guestPrograms struct {
 	session *guestclient.Session
@@ -77,32 +72,4 @@ type programStream struct {
 
 func (s programStream) Close() error {
 	return errors.Join(s.ReadCloser.Close(), s.Upload.Close())
-}
-
-//nolint:forbidigo // Guest connection errors return on the guest protocol.
-type publicDialer struct{ net.Dialer }
-
-// Dial is as [connections.Dialer] says.
-func (d publicDialer) Dial(
-	ctx context.Context,
-	name string,
-	port uint16,
-) (interface {
-	net.Conn
-	CloseWrite() error
-}, error,
-) {
-	conn, err := d.DialContext(ctx, "tcp", net.JoinHostPort(name, strconv.Itoa(int(port))))
-	if err != nil {
-		return nil, fmt.Errorf("connect to the site: %w", err)
-	}
-
-	tcp, ok := conn.(*net.TCPConn)
-	if !ok {
-		_ = conn.Close()
-
-		return nil, errNotTCP
-	}
-
-	return tcp, nil
 }
