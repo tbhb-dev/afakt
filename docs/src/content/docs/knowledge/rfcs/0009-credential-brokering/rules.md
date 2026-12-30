@@ -1,7 +1,7 @@
 ---
 type: RFC Page
 title: The entry of credentials
-description: The kinds of a brokered credential, their fields, the two for GitHub, the secret types, examples, git volumes, and how other products write such rules.
+description: The kinds of a brokered credential, their fields, placeholders, the two for GitHub, the secret types, examples, git volumes, and how other products write such rules.
 x-afakt-id: 01mb1eqpcxfq59wkh1yc06y9nx
 generated:
   by: claude-code/claude-sonnet-5-6
@@ -18,11 +18,11 @@ sidebar: {label: The entry, order: 1}
 
 ## One kind for each entry
 
-`credentials` is a field of the workload's spec, beside `llmProfile` and `volumes`. It has up to 32 entries. **Each has a `name` and one field for its kind.** Another way to add a credential, for another protocol, gets a kind of its own later.
+`credentials` is a field of the workload's spec, beside `llmProfile` and `volumes`. It has up to 32 entries. **Each has a `name`, one field for its kind, and perhaps a [`placeholder`](#placeholders).** Another way to add a credential, for another protocol, gets a kind of its own later.
 
 | Kind | For | Secret type |
 | --- | --- | --- |
-| `http` | Any site with HTTPS, by host, path, and method | `http-basic`, `http-token`, or `github-token` |
+| `http` | Any site with HTTPS, by host name, path, and method | `http-basic`, `http-token`, or `github-token` |
 | `githubPersonalAccessToken` | GitHub's API with a stored token, and reading Git repositories on GitHub | `github-token` |
 | `githubAppInstallationToken` | Reading Git repositories on GitHub, with short-lived tokens that the server requests | `github-app` |
 | [`gitSigning`](signing.md#gitsigning) | Signatures for commits and tags | `ssh-key` |
@@ -64,7 +64,7 @@ credentials:
 | `methods` | One or more of `GET`, `HEAD`, `POST`, `PUT`, `PATCH`, and `DELETE` | All six |
 
 - **A `Prefix` covers whole segments.** `/tbhb-dev/afakt` covers itself and everything below it, but neither `/tbhb-dev/afakt-private` nor `/tbhb-dev/afakt.git`. The example has two paths, because Git asks at the address that it got, with or without `.git`.
-- **The whole host is `{pathType: Prefix, path: /}`.** An entry can't mean it by leaving `paths` out.
+- **The whole site is `{pathType: Prefix, path: /}`.** An entry can't mean it by leaving `paths` out.
 - **Patterns don't exist,** such as `*` or a regular expression, and an entry can't match a query or a header. A wrong pattern is hard to notice.
 - **afakt refuses a path that could never match,** such as one with `..` in it. [Matching a path](requests.md#matching-a-path) has the list.
 - **Each scheme needs its own kind of secret.** `Basic` needs a user name and a password, which `http-basic` has. A `github-token` works too, and afakt then fills in the user `x-access-token`. `Bearer`, or no scheme, takes an `http-token` or a `github-token`.
@@ -90,8 +90,8 @@ credentials:
 
 - **`repositories` doesn't limit the API.** GraphQL has one address for everything, and [later pages of a list](#read-one-address-of-githubs-api) have the repository's number in their address. A list of names would promise more than it could keep.
 - **For fewer addresses of the API,** write an `http` entry in its place.
-- **A tool that needs a token to start,** such as `gh`, gets any text in `GH_TOKEN`. The proxy replaces it.
-- **The first version has only this part,** with `secretName` as its one field.
+- **A tool that needs a token to start,** such as `gh`, gets a [placeholder](#placeholders).
+- **The first version has only this part,** with `secretName` as its one field. Until placeholders come, a person sets `GH_TOKEN` to any text in the container's `env`.
 
 ### Git over HTTPS
 
@@ -119,9 +119,54 @@ credentials:
 
 An installation belongs to one owner. For a list with two owners, the server requests two tokens. Server and proxy have them only in memory, and after a restart the server requests new ones. The old ones run out. A renewal doesn't revoke the old token, because a clone may still use it. Step 4 revokes each token that hasn't run out.
 
+## Placeholders
+
+Some programs refuse to start without a token. An entry can give them one that isn't real:
+
+```yaml
+credentials:
+  - name: github
+    githubPersonalAccessToken:
+      secretName: github-agent
+    placeholder:
+      envNames: [GH_TOKEN, GITHUB_TOKEN]
+      generate: true
+```
+
+| Field | Meaning | Without it |
+| --- | --- | --- |
+| `envNames` | Variables that afakt sets to the placeholder in every container | Required |
+| `generate` | `true` has afakt make the text, in the form that the vendor's own programs expect | `value` has the text |
+| `value` | The text itself | `generate` makes it |
+| `required` | Whether a request without the placeholder [gets `403`](requests.md#a-request-that-matches) | `true` |
+
+**The rule of the entry still picks the credential.** The placeholder is only a check after the match. It has two uses: a program starts, and a wrong setup fails at once with `PlaceholderMissing`.
+
+**A placeholder isn't a secret, and doesn't protect against a hostile guest.** Every program in the guest can read it and send it.
+
+The server refuses a spec with one of these:
+
+- both `generate` and `value`, or neither,
+- a name in `envNames` that the spec sets itself, that two entries have, or that afakt needs for something else, such as `SSL_CERT_FILE`,
+- `generate` with a secret type whose provider can't make one,
+- a placeholder in a `gitSigning` entry, which adds nothing to a request.
+
+### Generated placeholders
+
+The secret's provider makes the text, through one more optional interface beside `Generator` and `Refresher`. **This adds to the [provider interface](../0010-secret-types/types.md#the-provider-interface) of RFC-0010:**
+
+```go
+// Placeholderer makes a text that looks like a secret of the type and isn't one.
+type Placeholderer interface {
+	Placeholder() string
+}
+```
+
+`github-token` gets it first. `http-basic` and `http-token` have no vendor, so their entries need `value`. The server makes a new text for each instance, and sends it to the supervisor with the values (proposed).
+
 ## Limits of each part
 
-Start with the secret. **Its record says which hosts may get it.** An entry can narrow that, and never widen it. A person who creates a workload can't send somebody's token to a server of their choice.
+Start with the secret. **Its record says which host names may get it.** An entry can narrow that, and never widen it. A person who creates a workload can't send somebody's token to a server of their choice.
 
 **Whoever creates the workload needs the right to use each of its secrets.** The server checks that at creation, and again whenever it gives a value out. The record of the instance has the ID of each secret beside its name. If somebody deletes a secret and creates another one with the same name, the running instance doesn't get the new one. An agent never gets [a right on secrets](../../engineering/architecture/secrets/access.md#who-can-do-what), so an agent can't write an entry.
 
@@ -137,7 +182,7 @@ This adds five [types](../../engineering/architecture/secrets/types.md#types):
 | `github-app` | `appID` and `privateKeyBase64` | The same |
 | [`ssh-key`](signing.md#the-secret-type-ssh-key) | One private key: Ed25519, ECDSA, or RSA | None. The server signs with it, and never sends it |
 
-- **`http-basic` and `http-token` need their hosts** when a person creates them, for example `--host npm.example.com` (the option's name is open). Nobody can change them afterward, so the value can't go to another host later.
+- **`http-basic` and `http-token` need their host names** when a person creates them, for example `--host npm.example.com` (the option's name is open). Nobody can change them afterward, so the value can't go to another site later.
 - **A `github-token` doesn't say what its token may do,** and afakt doesn't ask GitHub. For Git, the entry is the limit, also for [a token that could write](security.md#a-token-with-more-rights). For the API, the token's rights are.
 - **A `github-app` doesn't have a client ID or client secret.** For the signed statement, the App's ID is enough. The client secret is for signing people in, which afakt doesn't do with the App.
 - **afakt refuses a secret of any other type.** The types for models stay with the [LLM gateway](#model-accounts-and-llmprofile), the one for the image pull stays with the pull, and the types for tools stay with their gateway.
@@ -207,7 +252,7 @@ credentials:
 
 ## Model accounts and `llmProfile`
 
-A model account needs more than a credential in a header. The harness connects to `llm.afakt.internal`, and the [LLM gateway](../../engineering/architecture/workloads/network-credentials.md#a-model-request) chooses the provider's host. It also renews sign-ins and answers the token request of `agy`. It counts spending, and replaces only its placeholder. An instance has one account, without a list of paths. For these reasons, `llmProfile` remains a field of its own.
+A model account needs more than a credential in a header. The harness connects to `llm.afakt.internal`, and the [LLM gateway](../../engineering/architecture/workloads/network-credentials.md#a-model-request) chooses the provider's host name. It also renews sign-ins and answers the token request of `agy`. It counts spending, and replaces only its placeholder. An instance has one account, without a list of paths. For these reasons, `llmProfile` remains a field of its own.
 
 ## Other products
 
@@ -216,7 +261,7 @@ A model account needs more than a credential in a header. The harness connects t
 | [Vercel Sandbox](https://vercel.com/docs/sandbox/concepts/firewall) | A domain, then rules in order with `match` and `transform` headers | Exact, prefix, or regular expression, and also method, query, and headers | Goes on without the credential | The rule sets the header |
 | [Freestyle](https://www.freestyle.sh/docs/vms/network/tls-outbound) | A domain, a source, a destination, `match`, and `transform` | Exact raw path and method | Goes on without the credential | Not stated |
 | [Docker's sandboxes](https://github.com/docker/sandbox-kit-spec/blob/a09a310bee80ce8d680437a04e5c0f0c889403f6/docs/spec/capabilities/com.docker.sandbox/credential@1.md) | A domain, a header, and a format | None in the specification | Not stated | A variable in the sandbox has a sentinel instead of the value |
-| [Agent Substrate](https://github.com/agent-substrate/substrate/pull/1751) | Patterns of hosts, ports, and effects | None in this change | Denied without a matching rule | Replaced only if the request already has the header |
+| [Agent Substrate](https://github.com/agent-substrate/substrate/pull/1751) | Patterns of host names, ports, and effects | None in this change | Denied without a matching rule | Replaced only if the request already has the header |
 | [Envoy's credential injector](https://www.envoyproxy.io/docs/envoy/latest/configuration/http/http_filters/credential_injector_filter) | One credential for each filter | From the rest of Envoy's configuration | Depends on that configuration | An `overwrite` setting |
 
-This proposal is closest to Vercel and Freestyle. The choice is for each host, and a request that doesn't match goes on. Like Freestyle, it compares the raw path, and it adds prefixes. It leaves out expressions, and a header's free text. The entry has a scheme, and the value comes from the secret.
+This proposal is closest to Vercel and Freestyle. The choice is for each host name, and a request that doesn't match goes on. Like Freestyle, it compares the raw path, and it adds prefixes. It leaves out expressions, and a header's free text. The entry has a scheme, and the value comes from the secret.

@@ -10,7 +10,7 @@ program: Program in the guest
 site: Site with an entry
 
 supervisor -> server: the values of this instance
-server -> server: check the right and the hosts,\nand record each one
+server -> server: check the right,\ncheck the host names,\nand record each one
 server -> supervisor: each value
 supervisor -> proxy: each value, unread.\nNo copy stays
 program -> proxy: a request
@@ -18,6 +18,6 @@ proxy -> proxy: does an entry match?
 proxy -> site: no: the request as it is
 proxy -> site: yes: the request with\nthe credential
 site -> proxy: the answer
-proxy -> program: the answer
+proxy -> program: the answer, with\nthe credential redacted
 server -> supervisor: later: a new value,\nor its end
 supervisor -> proxy: the same

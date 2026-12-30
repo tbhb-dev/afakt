@@ -1,7 +1,7 @@
 ---
 type: RFC Page
 title: Security of brokered credentials
-description: Attempts by a hostile guest with the answer to each, what a read-only or wider credential allows, and the link to the server.
+description: Attempts by a hostile guest with the answer to each, what a read-only or wider credential allows, and the connections to the server.
 x-afakt-id: 01mb1eqqhtfwg81r8man0wetnk
 generated:
   by: claude-code/claude-sonnet-5-6
@@ -16,7 +16,7 @@ sidebar: {label: Security, order: 4}
 
 # Security
 
-The guest is hostile, with root in the virtual machine. Whatever it says can take a right away, and never add one. It can use each entry of its own instance, so **the entries are what a hostile workload can do.** It can't get a value, unless it [takes the proxy over](../0019-workload-trust-boundary/threat-model.md#accepted-risks).
+The guest is hostile, with root in the virtual machine. Whatever it says can take a right away, and never add one. It can use each entry of its own instance, so **the entries are what a hostile workload can do.** It can't get a value, unless it [compromises the proxy](../0019-workload-trust-boundary/threat-model.md#accepted-risks).
 
 ## Attempts by a hostile guest
 
@@ -26,22 +26,24 @@ The guest is hostile, with root in the virtual machine. Whatever it says can tak
 | Dot segments, encoded slashes, or other capitals | [Unusual paths and other cases don't match](requests.md#matching-a-path), and afakt never cleans a path |
 | Another repository that a wildcard doesn't mean, such as `acme/../other/x` | An owner and a repository are one whole segment each, and the path is unusual |
 | Another action through the query or a header | The query picks nothing. afakt removes the headers that override a method or path |
-| Another host behind the same address | The name in `CONNECT` decides. The handshake and `Host` have to agree with it. The proxy connects to the entry's host and writes `Host` itself |
+| Another site behind the same address | The name in `CONNECT` decides. The handshake and `Host` have to agree with it. The proxy connects to the entry's host name and writes `Host` itself |
 | `Host` and `:authority` that differ in one HTTP/2 request | The proxy speaks HTTP/1.1 only, and writes `Host` itself |
 | A wrong name in the handshake of a connection that afakt doesn't decrypt | Such a connection goes without a credential |
 | A second request smuggled into one connection | A connection has one request at a time. The proxy writes its own chunks, and accepts one message |
-| Different readings of length, chunks, spaces, or repeated headers | The reader of heads refuses folded lines, bare line ends, spaces before a colon, two lengths, and a length with chunks. afakt removes every repeat of a header with a credential |
-| A redirect to a server of its choice | afakt never follows it, and a credential goes only to the entry's host |
-| A name that points to a private address | The proxy checks every address against the [built-in deny list](../../engineering/architecture/workloads/network-egress.md#built-in-deny-list), with the networks of its computer, before it connects |
+| Different readings of length, chunks, spaces, or repeated headers | The HTTP parser refuses folded lines, bare line ends, spaces before a colon, two lengths, and a length with chunks. afakt removes every repeat of a header with a credential |
+| A redirect to a server of its choice | afakt never follows it, and a credential goes only to the entry's host name |
+| A name that points to a private address | The proxy checks every address against the [built-in deny list](../../engineering/architecture/workloads/network-egress.md#built-in-deny-list), with the networks of its host, before it connects |
 | An old address after a lookup expired or failed, or on an open connection | Each new connection needs a valid answer to its lookup. After 5 minutes, an open connection takes no further request (proposed). One that still runs, such as a large clone, can finish |
 | A request that keeps running after somebody takes the right away | The proxy ends it |
-| Requests faster than the proxy can serve them | [Limits for each workload](../0019-workload-trust-boundary/floods.md#limits-of-a-workload) |
+| Requests faster than the proxy can serve them | [Limits for each workload](../0019-workload-trust-boundary/denial-of-service.md#limits-of-a-workload) |
 | `TRACE`, to get its headers back | An entry can't allow it |
+| A redirect or an error whose headers repeat the credential | The proxy [redacts it](requests.md#answers) |
+| Reading the placeholder from a variable, and sending it | It works, and gives nothing that the entry doesn't allow. A placeholder [isn't a secret](rules.md#placeholders) |
 | Another commit, branch, or tag in a push, or a second change beside the right one | The proxy reads the list of changes before it sends them on, and [accepts only the entry's one](signing.md#the-start-of-a-push) |
 | A login or another kind of signature with the signing key | The server signs only data with the namespace `git` |
 | A signature for a commit that the agent didn't show anybody | Possible, and [the audit ledger has it](signing.md#meaning-of-a-signature) |
 | A request for the values themselves | The proxy never sends one on. Only the supervisor can ask, and only for its own instance |
-| Plain HTTP to a brokered host | The request goes without a credential |
+| Plain HTTP to a destination with a credential | The request goes without a credential |
 
 ## Limits of the protection
 
@@ -74,9 +76,9 @@ Suppose that an entry of the kind `githubAppInstallationToken` or an `http` entr
 
 The table holds as long as the site chooses what to do by the path. An `http` entry with a prefix is wider, though afakt refuses a push there too. A token that can only read one repository is still the better choice, and a GitHub App gives one for each instance.
 
-## The link to the server
+## Connections to the server
 
 **The server gives a value only to the supervisor of the instance that has the entry.** The proxy passes on model requests and signatures, and nothing that asks for a value.
 
-- **In the first version,** both run on one computer, and the supervisor uses the server's socket. Only programs of the server's user can open it. The request has a start and the worker's claim on it, and the answer comes from the server's own record. Another program of that user could get the same values if it knows a running claim. afakt [treats all programs of one user as one party](../../engineering/security/assumptions/trusted-computers.md).
-- **Later,** [each process has a link with a certificate](../0019-workload-trust-boundary/processes.md#the-links-to-the-server), which says which instance asks. Workers on other hosts wait for that.
+- **In the first version,** both run on one host, and the supervisor uses the server's socket. Only programs of the server's user can open it. The request has a start and the worker's claim on it, and the answer comes from the server's own record. Another program of that user could get the same values if it knows a running claim. afakt [treats all programs of one user as one party](../../engineering/security/assumptions/trusted-computers.md).
+- **Later,** [each process has a connection with a certificate](../0019-workload-trust-boundary/processes.md#connections-to-the-server), which says which instance asks. Workers on other hosts wait for that.

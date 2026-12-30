@@ -60,4 +60,4 @@ Nothing yet, because nobody can reach this path.
 
 ### Not built yet
 
-The first version destroys the virtual machine and reports the instance as `Lost`. After that, a step in the plan gives the workload [30 seconds for a new connection](../../rfcs/0019-workload-trust-boundary/processes.md#a-broken-guest-connection), with a new proxy.
+The first version destroys the virtual machine and reports the instance as `Lost`. After that, a step in the plan gives the workload [30 seconds for a new connection](../../rfcs/0019-workload-trust-boundary/processes.md#a-broken-guest-proxy-connection), with a new proxy.

@@ -53,7 +53,7 @@ These ran on 2026-12-29, with neither a virtual machine nor the proposed proxy. 
 | The real GitHub with a fine-grained token as `Bearer` for the API | The first version, which tries it |
 | The real GitHub with a stored token and an installation token as `Basic` with `x-access-token`, and the answer for a renamed private repository | Reading with Git |
 | `npm install` and `npm ci` of a private package through the proxy, from a real private registry, and the requests of `pnpm` and `yarn` | The npm example |
-| Whether 16 connections for each host are enough, when npm alone opens up to 15 | The limits |
+| Whether 16 connections for each site are enough, when npm alone opens up to 15 | The limits |
 | A rotation and a removed entry during a running clone | The table of changes |
 | Whether the proxy's dialer refuses each private address from its own position | An agent that nobody watches |
 | Whether GitHub shows a commit as verified that a workload signed this way | `gitSigning` |

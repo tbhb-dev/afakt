@@ -28,7 +28,7 @@ x-afakt-relations:
 | --- | --- | --- | --- | --- | --- | --- |
 | [Supervisor](../../../../../systems/supervisor.yaml) | None | 2 | 2 | 4 | Assumed | No |
 
-The workload proxy reads the guest's connection, and gets it from the supervisor in [a handover](../../rfcs/0019-workload-trust-boundary/processes.md#sockets-that-the-supervisor-hands-over).
+The workload proxy reads the guest's connection, and gets it from the supervisor in [a handover](../../rfcs/0019-workload-trust-boundary/processes.md#sockets-that-the-supervisor-passes-on).
 
 ## Effect
 

@@ -28,7 +28,7 @@ x-afakt-relations:
 | --- | --- | --- | --- | --- | --- | --- |
 | [Supervisor](../../../../../systems/supervisor.yaml) | None | 2 | 2 | 4 | Assumed | No |
 
-The supervisor requests [the values of a workload's credentials](../../rfcs/0019-workload-trust-boundary/credentials.md#the-way-of-a-credential) from the server, and passes them on to the workload proxy.
+The supervisor requests [the values of a workload's credentials](../../rfcs/0019-workload-trust-boundary/credentials.md#from-the-server-to-the-proxy) from the server, and passes them on to the workload proxy.
 
 ## Effect
 

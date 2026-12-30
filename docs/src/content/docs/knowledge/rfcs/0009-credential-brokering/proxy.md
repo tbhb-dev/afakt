@@ -21,15 +21,15 @@ sidebar: {label: The proxy, order: 3}
 **The proxy does, and it calls the site itself.** It ends the session of a program and compares each request with the instance's entries. A matching one gets the credential.
 
 1. At the start, the supervisor requests the values of its instance from the server.
-2. afakt finds the instance in the server's own record. For each secret, it checks the right to use it and its hosts, and writes the audit record of the grant.
-3. With the answer, the supervisor passes the values on through a private pipe to the proxy. It doesn't keep a copy.
+2. afakt finds the instance in the server's own record. For each secret, it checks the right to use it and its host names, and writes the audit record of the grant.
+3. With the answer, the supervisor passes the values on to the proxy, through the supervisor-proxy pipe. It doesn't keep a copy.
 4. In the proxy, a value is only in memory, and only for requests that match its entry.
 
 - **Requests don't go through the server,** also the matching ones. A private clone goes straight from the proxy to the site.
-- **The proxy counts as trusted.** A guest that takes it over anyway gets the values of its own workload. The operator [accepts that](../0019-workload-trust-boundary/threat-model.md#accepted-risks).
+- **The proxy is on the trusted side.** A guest that compromises it anyway gets the values of its own workload. The operator [accepts that](../0019-workload-trust-boundary/threat-model.md#accepted-risks).
 - **Not every site has short-lived credentials.** A stored token is then as dangerous as its own rights and its end date make it. [The kinds for GitHub](../0019-workload-trust-boundary/credentials.md#kinds-for-github) compares the two there.
 
-[RFC-0019](../0019-workload-trust-boundary/index.md) describes the two processes and the pipe, and also [renewal, withdrawal, and an outage of the server](../0019-workload-trust-boundary/credentials.md#renewal).
+[RFC-0019](../0019-workload-trust-boundary/index.md) describes the two processes and their connections, and also [renewal, withdrawal, and an outage of the server](../0019-workload-trust-boundary/credentials.md#renewal).
 
 ## One proxy with the LLM gateway
 
@@ -37,12 +37,12 @@ sidebar: {label: The proxy, order: 3}
 
 | Today | Then |
 | --- | --- |
-| The model endpoint of the supervisor: the certificate authority, `Dial` with its limits, the encryption, and the loop that reads and answers requests | One brokering proxy with a table of hosts, each with its handler. `llm.afakt.internal` is one of them. For the hosts of entries, it accepts version 1.2 of the protocol too |
+| The model endpoint of the supervisor: the certificate authority, `Dial` with its limits, the encryption, and the loop that reads and answers requests | One brokering proxy with a table of host names, each with its handler. `llm.afakt.internal` is one of them. For the names in entries, it accepts version 1.2 of the protocol too |
 | The client of the server's socket, with its checks of stalls | The same, for model requests |
-| The reader of a request's head, and the one of a body in the LLM gateway | One shared reader of requests |
+| The parser of a request's head, and the one of a body in the LLM gateway | One shared parser of requests |
 | The rest of the LLM gateway | Unchanged |
 | The client to the sites of model providers | The proxy gets one of its own. It keeps connections apart by entry and secret version |
-| The dialer of the supervisor | A dialer in the proxy that sends the hosts of entries to their handler, and everything else to the site |
+| The dialer of the supervisor | A dialer in the proxy that sends the names in entries to their handler, and everything else to the site |
 | Matching a path | A package without I/O |
 
 New names for the packages follow their new jobs, and the old ones go.
@@ -62,13 +62,13 @@ New names for the packages follow their new jobs, and the old ones go.
 
 ## Alternatives
 
-| Who adds the credential | Token on the workload's host | Price |
+| Who adds the credential | Token on the host | Price |
 | --- | --- | --- |
-| **The proxy** (chosen) | Yes, in its memory | A guest that takes the proxy over gets it |
-| The server, which calls the site | No | All matching traffic crosses the server. That's more machinery against a takeover, and the operator accepts that risk instead |
+| **The proxy** (chosen) | Yes, in its memory | A guest that compromises the proxy gets it |
+| The server, which calls the site | No | All matching traffic crosses the server. That's more code against a compromise, and the operator accepts that risk instead |
 | The supervisor, with the value from the server | Yes, in its memory | It has to read requests that a guest wrote |
 
 **Other choices:**
 
 - **Envoy as the proxy.** It added credentials over HTTP/1 and HTTP/2 in a trial. The same trial found [gaps in its rules](trials.md#earlier-trials), and it's another program to build for three systems. afakt's proxy is in Go, and much of it runs today.
-- **A placeholder that the proxy replaces.** It's one more thing to keep track of, and a program that doesn't send it wouldn't get the credential.
+- **A placeholder that picks the credential.** The proxy would have to search each request for it. As [a check after the match](rules.md#placeholders), it's a part of the design.

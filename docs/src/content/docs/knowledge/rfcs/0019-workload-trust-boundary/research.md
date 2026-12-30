@@ -16,7 +16,7 @@ sidebar: {label: Research, order: 11}
 
 # Boundaries of other products
 
-Each statement here comes from the linked source, read on 2026-12-30. Nobody ran these programs for this RFC.
+Each statement here comes from the linked source. Nobody ran these programs for this RFC.
 
 ## OpenShell
 
@@ -25,15 +25,15 @@ OpenShell is the closest relative, and its boundary is the one that this RFC pro
 - **It's trusted, and it decides.** The documentation puts [the supervisor and the sandbox on opposite sides](https://github.com/NVIDIA/OpenShell/blob/cc323cf2bf5c65111aa3a65e41291b7608bf1b94/docs/about/architecture.mdx#L41-L45) of the boundary.
 - **It has the real credentials in its memory,** in [a table from placeholders to values](https://github.com/NVIDIA/OpenShell/blob/cc323cf2bf5c65111aa3a65e41291b7608bf1b94/crates/openshell-core/src/secrets.rs#L266-L280), and adds them itself.
 - **It opens the connections itself,** to [addresses that it has checked](https://github.com/NVIDIA/OpenShell/blob/cc323cf2bf5c65111aa3a65e41291b7608bf1b94/crates/openshell-supervisor-network/src/proxy.rs#L5080).
-- **It doesn't have a sandbox on the host,** as far as a search of its code found. Its own RFC [leaves open](https://github.com/NVIDIA/OpenShell/blob/cc323cf2bf5c65111aa3a65e41291b7608bf1b94/rfc/0018-multi-sandbox-ha-supervisors/README.md#L282) whether a takeover is acceptable for a supervisor that sandboxes share.
+- **It doesn't have a sandbox on the host,** as far as a search of its code found. Its own RFC [leaves open](https://github.com/NVIDIA/OpenShell/blob/cc323cf2bf5c65111aa3a65e41291b7608bf1b94/rfc/0018-multi-sandbox-ha-supervisors/README.md#L282) whether a compromise is acceptable for a supervisor that sandboxes share.
 
-| Taken over from it | Different here |
+| Adopted from it | Different here |
 | --- | --- |
-| A credential belongs to a host with a port and a path. The check is at the place that adds the value | One proxy for each workload, always |
+| A credential belongs to a host name with a port and a path. The check is at the place that adds the value | One proxy for each workload, always |
 | [The name of the tunnel and of the request agree](https://github.com/NVIDIA/OpenShell/blob/cc323cf2bf5c65111aa3a65e41291b7608bf1b94/crates/openshell-supervisor-network/src/l7/relay.rs#L317-L333) | A sandbox around the proxy |
 | [HTTP/1.1 only](https://github.com/NVIDIA/OpenShell/blob/cc323cf2bf5c65111aa3a65e41291b7608bf1b94/crates/openshell-supervisor-network/src/l7/tls.rs#L232) where it decrypts | A name in the rules [doesn't open private addresses](https://github.com/NVIDIA/OpenShell/blob/cc323cf2bf5c65111aa3a65e41291b7608bf1b94/crates/openshell-supervisor-network/src/proxy.rs#L5184-L5203). Whoever controls its DNS would choose the address |
-| Connections end when the credential that they used changes | It decrypts only brokered hosts, and not every connection |
-| A change of the rules leads to [another check of open connections](https://github.com/NVIDIA/OpenShell/blob/cc323cf2bf5c65111aa3a65e41291b7608bf1b94/crates/openshell-supervisor-network/src/opa/revalidation.rs#L4-L29) | An answer whose head has the credential doesn't get to the guest. OpenShell [doesn't change answers](https://github.com/NVIDIA/OpenShell/blob/cc323cf2bf5c65111aa3a65e41291b7608bf1b94/docs/how-it-works/providers/overview.mdx#L304-L308) |
+| Connections end when the credential that they used changes | It decrypts only destinations with a credential, and not every connection |
+| A change of the rules leads to [another check of open connections](https://github.com/NVIDIA/OpenShell/blob/cc323cf2bf5c65111aa3a65e41291b7608bf1b94/crates/openshell-supervisor-network/src/opa/revalidation.rs#L4-L29) | The proxy redacts a credential in an answer's headers. OpenShell [doesn't change answers](https://github.com/NVIDIA/OpenShell/blob/cc323cf2bf5c65111aa3a65e41291b7608bf1b94/docs/how-it-works/providers/overview.mdx#L304-L308) yet, and has [a proposal for the same](https://github.com/ai-openshell/openshell/issues/6653) |
 
 ## Place of the credential
 
@@ -50,7 +50,7 @@ OpenShell is the closest relative, and its boundary is the one that this RFC pro
 | [Agent Substrate](https://github.com/agent-substrate/substrate/blob/e25999d9378a3ea22b66ef61b6bc9bb90c92c818/docs/guides/egress-traffic.md) | A gateway for all workloads does. A forwarder beside each workload doesn't | Nothing that the guest says about its destination counts as proof |
 | [`srt proxy`](https://github.com/anthropic-experimental/sandbox-runtime/blob/47408b1994099a3c42dbb849e95d225dbfabaf2b/docs/srt-proxy.md) | A second process decides and has the credentials. The proxy gets the value with each permission | A closed door for `TRACE`. It also shows that the value passes through whichever process connects |
 
-**Five of these ten add the credential in the process that reads the traffic.** Two don't say, and three split the jobs. This research read the pages and files behind the table, and didn't find a plan for a guest that takes that process over from inside. For Agent Substrate, [a worker counts as trusted](https://github.com/agent-substrate/substrate/blob/e25999d9378a3ea22b66ef61b6bc9bb90c92c818/docs/security/threat-model.md#L28). Against a takeover of its gateway, the project recommends other computers for it.
+**Five of these ten add the credential in the process that reads the traffic.** Two don't say, and three split the jobs. This research read the pages and files behind the table, and didn't find a plan for a guest that compromises that process. For Agent Substrate, [its workers are on the trusted side](https://github.com/agent-substrate/substrate/blob/e25999d9378a3ea22b66ef61b6bc9bb90c92c818/docs/security/threat-model.md#L28). Against a compromise of its gateway, the project recommends other computers for it.
 
 ## A sandboxed process with a network
 
@@ -58,4 +58,4 @@ Browsers have built what this RFC needs from a sandbox. [Processes](processes.md
 
 ## A machine without a network card
 
-One finding is about afakt's hypervisors, and not about the proxy. `gondolin` started machines without a network card, and its hypervisor library then [gave the guest the computer's own network](https://github.com/earendil-works/gondolin/blob/aa075db96ebf566e120e5611fc2905532c5ee8e1/CHANGELOG.md) through the socket device. afakt uses other hypervisors. Its test that [nothing gets out without the capture rules](../../engineering/architecture/workloads/network-egress.md#tests-that-have-to-pass) covers this case, so it belongs to the first tests with a hostile guest.
+One finding is about afakt's hypervisors, and not about the proxy. `gondolin` started machines without a network card, and its hypervisor library then [gave the guest the host's own network](https://github.com/earendil-works/gondolin/blob/aa075db96ebf566e120e5611fc2905532c5ee8e1/CHANGELOG.md) through the socket device. afakt uses other hypervisors. Its test that [nothing gets out without the capture rules](../../engineering/architecture/workloads/network-egress.md#tests-that-have-to-pass) covers this case, so it belongs to the first tests with a hostile guest.

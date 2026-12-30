@@ -1,0 +1,29 @@
+---
+type: Requirement
+tags:
+  - credentials
+  - workloads
+x-afakt-id: 01mb3tae9gfvztnqzy1ew05f74
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: "a request matches an entry of `credentials` that requires its placeholder, and doesn't have it"
+  system: supervisor
+  shall: "answer `403` with the reason `PlaceholderMissing`, and send nothing to the site"
+x-afakt-reason: "A wrong setup of a program then shows at its first request, and not as a strange answer from the site."
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/0009-credential-brokering/index.md"
+    - "../../needs/agents-have-what-they-need.yaml"
+x-afakt-verification:
+  missing:
+    method: test
+    level: part
+    shows: "A request without the placeholder and one with another token each get `403` with the reason. The stand-in site doesn't get a request."
+  present:
+    method: test
+    level: part
+    shows: "The same request with the placeholder gets to the site with the real token."
+  not-required:
+    method: test
+    level: part
+    shows: "With `required: false`, a request without the placeholder gets to the site with the real token."
