@@ -18,7 +18,7 @@ go_library(
         "syscalls_amd64.go",
         "syscalls_arm64.go",
     ],
-    importpath = "go.tbhb.dev/afakt/internal/driver/linux/vmsandbox",
+    importpath = "go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/linux/vmsandbox",
     target_compatible_with = ["@platforms//os:linux"],
     visibility = ["//:__subpackages__"],
     deps = select({
@@ -101,8 +101,8 @@ go_test(
 sh_test(
     name = "launcher_smoke_test",
     srcs = ["launcher_smoke.sh"],
-    args = ["$(rootpath //cmd/afakt-workload)"],
-    data = ["//cmd/afakt-workload"],
+    args = ["$(rootpath //internal/modules/workloads/internal/osdrivers/linux/vmsandbox/testdata/launcher)"],
+    data = ["//internal/modules/workloads/internal/osdrivers/linux/vmsandbox/testdata/launcher"],
     tags = [
         "local",
         "manual",

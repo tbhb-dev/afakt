@@ -299,6 +299,19 @@ components:
   boot_worker: {in: internal/bootstrap/worker}
   boot_workload: {in: internal/bootstrap/workload}
   boot_watchdog: {in: internal/bootstrap/watchdog}
+  # The image disk and the VM sandbox of the workloads module of RFC 0018, and what
+  # they use from internal/platform
+  platform_atomicfile: {in: internal/platform/atomicfile}
+  platform_files: {in: internal/platform/osdrivers/files}
+  mod_workloads: {in: internal/modules/workloads}
+  workloads_imagedisk: {in: internal/modules/workloads/internal/adapters/imagedisk}
+  workloads_imagedisktest: {in: internal/modules/workloads/internal/adapters/imagedisk/imagedisktest}
+  workloads_vmsandbox: {in: internal/modules/workloads/internal/osdrivers/linux/vmsandbox}
+  workloads_vmsandbox_hostile: {in: internal/modules/workloads/internal/osdrivers/linux/vmsandbox/hostile}
+  workloads_vmsandbox_guestprobe:
+    in: internal/modules/workloads/internal/osdrivers/linux/vmsandbox/testdata/guestprobe
+  workloads_vmsandbox_launcher:
+    in: internal/modules/workloads/internal/osdrivers/linux/vmsandbox/testdata/launcher
 
 
 vendors:
@@ -885,3 +898,19 @@ deps:
                   activities, boot_localworkload, boot_worker, domain_agent, domain_worker, drv_files,
                   driver_programs_host, out_serverapi, out_temporalserver, app_workerreport,
                   out_workeridentity, out_hostresources, s_testkit]
+
+  # The image disk and the VM sandbox of the workloads module
+  platform_atomicfile: {mayDependOn: [platform_atomicfile, platform_files]}
+  platform_files:
+    mayDependOn: [platform_files, platform_atomicfile]  # Only a test uses atomicfile.
+    canUse: [xsys, rapid]  # Only a test can use rapid.
+  mod_workloads: {mayDependOn: [mod_workloads]}
+  workloads_imagedisk:
+    mayDependOn: [workloads_imagedisk, workloads_imagedisktest, api_guest, platform_atomicfile, platform_files]
+    canUse: [erofs, compress, oci_registry, jsonschema_go]
+  workloads_imagedisktest: {mayDependOn: [workloads_imagedisk]}
+  # bpf is for the test of the filter. depguard keeps it out of other files.
+  workloads_vmsandbox: {canUse: [bpf, xsys]}
+  workloads_vmsandbox_hostile: {canUse: [xsys]}
+  workloads_vmsandbox_guestprobe: {mayDependOn: [workloads_vmsandbox], canUse: [vsock, xsys]}
+  workloads_vmsandbox_launcher: {mayDependOn: [workloads_vmsandbox]}

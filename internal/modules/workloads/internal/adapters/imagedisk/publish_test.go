@@ -11,8 +11,8 @@ import (
 	"sync"
 	"testing"
 
-	"go.tbhb.dev/afakt/internal/adapter/outbound/imagedisk"
-	"go.tbhb.dev/afakt/internal/adapter/outbound/imagedisk/imagedisktest"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/imagedisk"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/imagedisk/imagedisktest"
 )
 
 // onlyLock is what a cache without a disk has in its folder.

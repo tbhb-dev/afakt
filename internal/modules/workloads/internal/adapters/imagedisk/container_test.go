@@ -15,19 +15,11 @@ import (
 
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 
-	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
-	"go.tbhb.dev/afakt/internal/adapter/outbound/imagedisk"
-	"go.tbhb.dev/afakt/internal/support/wire/guestrules"
-	"go.tbhb.dev/afakt/internal/support/wirecheck"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/imagedisk"
 )
 
 func TestContainer(t *testing.T) {
 	t.Parallel()
-
-	checker, err := wirecheck.New(guestv1.Schemas)
-	if err != nil {
-		t.Fatal(err)
-	}
 
 	sum := "sha256:" + strings.Repeat("a", 64)
 	env := []string{"A=b"}
@@ -69,13 +61,7 @@ func TestContainer(t *testing.T) {
 			t.Errorf("%s: %v\n%s\n%s", name, err, got, want)
 		}
 
-		params, err := wirecheck.Decode[guestv1.ContainerCreateParams](
-			checker, "ContainerCreateParams", got,
-		)
-		if err == nil {
-			err = guestrules.ContainerCreate(params)
-		}
-
+		err = imagedisk.CheckCreate(image.Container(test.command))
 		if err != nil {
 			t.Errorf("%s: %v", name, err)
 		}

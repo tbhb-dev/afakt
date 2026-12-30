@@ -16,8 +16,8 @@ go_test(
         "confinement_test.go",
         "program_test.go",
     ],
-    data = ["//cmd/afakt-workload"],
-    env = {"AFAKT_LAUNCHER": "$(rootpath //cmd/afakt-workload)"},
+    data = ["//internal/modules/workloads/internal/osdrivers/linux/vmsandbox/testdata/launcher"],
+    env = {"AFAKT_LAUNCHER": "$(rootpath //internal/modules/workloads/internal/osdrivers/linux/vmsandbox/testdata/launcher)"},
     pure = "on",
     tags = [
         "local",

@@ -18,8 +18,8 @@ import (
 
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 
-	"go.tbhb.dev/afakt/internal/adapter/outbound/imagedisk"
-	"go.tbhb.dev/afakt/internal/adapter/outbound/imagedisk/imagedisktest"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/imagedisk"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/imagedisk/imagedisktest"
 )
 
 const gzipped, zstded = "gzip", "zstd"

@@ -11,8 +11,6 @@ import (
 	"slices"
 
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
-	"go.tbhb.dev/afakt/internal/support/wire/guestrules"
-	"go.tbhb.dev/afakt/internal/support/wirecheck"
 )
 
 const (
@@ -98,39 +96,4 @@ func checkSettings(params guestv1.ContainerCreateParams) error {
 	}
 
 	return checkContainer(data)
-}
-
-// checkContainer checks the whole request with params as the guest's end of the
-// connection does.
-func checkContainer(params []byte) error {
-	checker, err := wirecheck.New(guestv1.Schemas)
-	if err != nil {
-		return fmt.Errorf("guest schemas: %w", err)
-	}
-
-	request, err := json.Marshal(guestv1.Request{
-		Jsonrpc: guestv1.VersionN20, Id: createID, Method: "container.create", Params: params,
-	})
-	if err == nil {
-		// This comes first, because it's the one that checks the size.
-		_, err = wirecheck.Decode[guestv1.Request](checker, "Request", request)
-	}
-
-	var create guestv1.ContainerCreateParams
-
-	if err == nil {
-		create, err = wirecheck.Decode[guestv1.ContainerCreateParams](
-			checker, "ContainerCreateParams", params,
-		)
-	}
-
-	if err == nil {
-		err = guestrules.ContainerCreate(create)
-	}
-
-	if err != nil {
-		return fmt.Errorf("%w: %w", errUnfit, err)
-	}
-
-	return nil
 }

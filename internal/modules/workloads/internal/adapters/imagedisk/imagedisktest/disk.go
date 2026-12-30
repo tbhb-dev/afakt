@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/adapter/outbound/imagedisk"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/imagedisk"
 )
 
 // Entry is one entry of a layer. Its user name stands for its content.

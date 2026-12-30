@@ -12,8 +12,8 @@ import (
 	"strings"
 	"testing"
 
-	"go.tbhb.dev/afakt/internal/adapter/outbound/imagedisk"
-	"go.tbhb.dev/afakt/internal/adapter/outbound/imagedisk/imagedisktest"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/imagedisk"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/imagedisk/imagedisktest"
 )
 
 // The kernel reads the disks in images/kernel/erofstest. Here, equal trees have to give equal bytes.
