@@ -42,8 +42,8 @@ go_test(
         "slow_test.go",
     ],
     data = ["//docs:afaktup_command_pages"],
+    embed = [":afaktup"],
     deps = [
-        ":afaktup",
         "//internal/modules/afaktdistrib/afaktdistribtest",
         "//internal/modules/afaktdistrib/internal/adapters/bundlefetch",
         "//internal/modules/afaktdistrib/internal/adapters/installation",

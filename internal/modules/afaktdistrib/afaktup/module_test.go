@@ -33,7 +33,11 @@ const pagesDir = "../../../../docs/src/content/docs/manual/reference/commands/af
 
 // publishedUpdater is what New connects for an explicit source, apart from the
 // notices, schedule, clock and time limit.
-func publishedUpdater(inst installation.Installation, platform, path string, source afaktup.Deps) app.Updater {
+func publishedUpdater(
+	inst installation.Installation,
+	platform, path string,
+	source afaktup.Deps,
+) app.Updater {
 	verifier := source.Verifier
 	if verifier == nil {
 		verifier = releasebundle.New(inst.TrustDir())
@@ -41,7 +45,10 @@ func publishedUpdater(inst installation.Installation, platform, path string, sou
 
 	return app.Updater{
 		Releases: releasefeed.Feed{
-			Folder: inst.ReleasesDir(), List: source.List, Root: source.Root, Transport: source.Transport,
+			Folder:    inst.ReleasesDir(),
+			List:      source.List,
+			Root:      source.Root,
+			Transport: source.Transport,
 		},
 		Bundles: bundlefetch.Fetcher{Transport: source.Transport}, Verifier: verifier,
 		Installation: inst, State: inst.Record(), Platform: platform, Path: path,
@@ -55,16 +62,17 @@ func TestPublished(t *testing.T) {
 
 	const published = "https://releases.tbhb.dev/afakt"
 
-	home, path := t.TempDir(), "/a/path:/of/its/own"
-	environment := func(name string) (string, bool) {
-		if name == "PATH" {
-			return path, true
-		}
+	const path = "/a/path:/of/its/own"
 
-		return home, name == "HOME"
+	values := map[string]string{"HOME": t.TempDir(), "PATH": path}
+	environment := func(name string) (string, bool) {
+		value, ok := values[name]
+
+		return value, ok
 	}
 
 	driver := programs.New()
+
 	folders, err := driver.Folders(environment)
 	if err != nil {
 		t.Fatal(err)
@@ -74,11 +82,9 @@ func TestPublished(t *testing.T) {
 	other := releasebundle.New("elsewhere")
 	_, root := releasefeed.Published()
 	root = bytes.Clone(root)
-	if len(root) == 0 {
-		t.Fatal("empty published root")
-	}
 
 	var empty afaktup.Deps
+
 	empty.Process.LookupEnv = environment
 	partial := empty
 	partial.Root, partial.Transport, partial.Verifier = []byte("x"), silentList{}, other
@@ -100,45 +106,79 @@ func TestPublished(t *testing.T) {
 		{"another list", whole, whole},
 		{"another list without a verifier", withoutVerifier, withoutVerifier},
 	} {
-		module, err := afaktup.New(test.source)
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		updater, err := module.ConnectForTest()
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		schedule, ok := updater.Schedule.(installation.Schedule)
-		if !ok || schedule.Services == nil || !reflect.DeepEqual(schedule.Installation, inst) {
-			t.Errorf("%s: got the schedule %+v", test.name, updater.Schedule)
-		}
-
-		if updater.Now == nil || updater.Limit == nil || updater.Notices == nil {
-			t.Errorf("%s: missing clock, limit or notices", test.name)
-		}
-
-		updater.Now, updater.Limit, updater.Notices, updater.Schedule = nil, nil, nil, nil
-		if want := publishedUpdater(inst, driver.Platform(), path, test.want); !reflect.DeepEqual(updater, want) {
-			t.Fatalf("%s: got %+v, want %+v", test.name, updater, want)
-		}
+		want := publishedUpdater(inst, driver.Platform(), path, test.want)
+		wiredRoot := checkPublished(t, test.name, test.source, want)
 
 		if test.source.List == "" {
-			feed, ok := updater.Releases.(releasefeed.Feed)
-			if !ok {
-				t.Fatalf("%s: got release feed %T", test.name, updater.Releases)
-			}
-
-			roots = append(roots, feed.Root)
+			roots = append(roots, wiredRoot)
 		}
 	}
 
-	first, second := roots[0], roots[1]
+	checkRootCopies(t, roots[0], roots[1], root)
+}
+
+func checkRootCopies(t *testing.T, first, second, root []byte) {
+	t.Helper()
+
+	if len(first) == 0 || len(second) == 0 {
+		t.Fatal("missing published root")
+
+		return
+	}
+
 	first[0] ^= 1
-	defer func() { first[0] ^= 1 }()
-	if !bytes.Equal(second, root) {
+	shared := !bytes.Equal(second, root)
+	first[0] ^= 1
+
+	if shared {
 		t.Error("New shared the published root between calls")
+	}
+}
+
+func checkPublished(t *testing.T, name string, source afaktup.Deps, want app.Updater) []byte {
+	t.Helper()
+
+	module, err := afaktup.New(source)
+	if err != nil {
+		t.Fatal(err)
+
+		return []byte{}
+	}
+
+	updater, err := module.ConnectForTest()
+	if err != nil {
+		t.Fatal(err)
+
+		return []byte{}
+	}
+
+	checkSchedule(t, name, updater, want.Installation)
+
+	if updater.Now == nil || updater.Limit == nil || updater.Notices == nil {
+		t.Errorf("%s: missing clock, limit or notices", name)
+	}
+
+	updater.Now, updater.Limit, updater.Notices, updater.Schedule = nil, nil, nil, nil
+	if !reflect.DeepEqual(updater, want) {
+		t.Fatalf("%s: got %+v, want %+v", name, updater, want)
+	}
+
+	feed, ok := updater.Releases.(releasefeed.Feed)
+	if !ok {
+		t.Fatalf("%s: got release feed %T", name, updater.Releases)
+
+		return []byte{}
+	}
+
+	return feed.Root
+}
+
+func checkSchedule(t *testing.T, name string, updater app.Updater, want app.Installation) {
+	t.Helper()
+
+	schedule, ok := updater.Schedule.(installation.Schedule)
+	if !ok || schedule.Services == nil || !reflect.DeepEqual(schedule.Installation, want) {
+		t.Errorf("%s: got the schedule %+v", name, updater.Schedule)
 	}
 }
 
