@@ -218,3 +218,35 @@ func TestJudgeKeeps(t *testing.T) {
 		}
 	})
 }
+
+// The earlier limit ends the workload. A zero time sets no limit.
+func TestExpired(t *testing.T) {
+	t.Parallel()
+
+	now := time.Unix(100, 0)
+	before, after := now.Add(-time.Second), now.Add(time.Second)
+	zero := time.Time{}
+
+	for _, trial := range []struct {
+		deadline, expiry time.Time
+		reason           string
+	}{
+		{zero, zero, ""},
+		{after, after, ""},
+		{now, zero, workloads.DeadlineReason},
+		{zero, now, workloads.ExpiredReason},
+		{before, now, workloads.DeadlineReason},
+		{now, before, workloads.ExpiredReason},
+		{now, now, workloads.DeadlineReason},
+	} {
+		if got := workloads.Expired(now, trial.deadline, trial.expiry); got != trial.reason {
+			t.Errorf(
+				"deadline %v, expiry %v: got %q, want %q",
+				trial.deadline,
+				trial.expiry,
+				got,
+				trial.reason,
+			)
+		}
+	}
+}

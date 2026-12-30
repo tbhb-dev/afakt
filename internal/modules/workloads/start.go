@@ -33,6 +33,33 @@ type StartReport struct {
 // the point where a command may run.
 const NotStartedReason = "not-started"
 
+// The reasons of a boot that failed before a command could run.
+const (
+	BootFailedReason = "boot-failed"
+	ImageReason      = "image-not-ready"
+	// InputReason is that of a start whose input the server no longer has.
+	InputReason = "input-unavailable"
+)
+
+// ExpiredReason is the reason of an end at the workload's time to live.
+const ExpiredReason = "ttl-expired"
+
+// Expired says which limit of a start is over at now: its deadline, or its
+// workload's time to live. A zero time is no limit, and the earlier one counts.
+// It returns "" while neither is over.
+func Expired(now, deadline, expires time.Time) string {
+	over := func(limit time.Time) bool { return !limit.IsZero() && !now.Before(limit) }
+
+	switch {
+	case over(deadline) && (!over(expires) || !expires.Before(deadline)):
+		return DeadlineReason
+	case over(expires):
+		return ExpiredReason
+	default:
+		return ""
+	}
+}
+
 // Folder is what a worker's records say about one start of a workload from the
 // server.
 type Folder struct {
@@ -52,6 +79,29 @@ type Folder struct {
 	ExitCode *int
 	// Answer is the server's last word about the start. It's empty until then.
 	Answer string
+	// Cause is the host's reason to end the start. It's nil without one.
+	Cause *Cause
+	// Unclaimed says that the intent to claim is stored, and no answer to the
+	// claim is. Only the same claim again says what stands.
+	Unclaimed bool
+	// Claimed says that a receipt is stored, which alone allows a boot.
+	Claimed bool
+	// Unbooted says that the start is claimed and no boot of it has begun.
+	Unbooted bool
+	// Deadline is when the command has to end, and ExpiresAt when the workload's
+	// time to live ends. Both are of the stored receipt, and zero without a limit.
+	Deadline, ExpiresAt time.Time
+	// HasInput says that the folder has the whole input of the start.
+	HasInput bool
+}
+
+// Cause is why the host ends a start, such as a stop. The first one that the
+// host has stored stays.
+type Cause struct {
+	Reason string
+	At     time.Time
+	// Grace is the time between TERM and KILL of the main process.
+	Grace time.Duration
 }
 
 // Folders is one look at the folders of the workloads from the server.
@@ -121,6 +171,9 @@ type Preparation struct {
 	VCPUs              int
 	// Memory is the size of the guest with its unit, as in 8GiB.
 	Memory string
+	// WorkspaceBytes and ScratchBytes are the sizes of the writable disks. The
+	// server's store leaves them zero, and its answer has the sizes of every job.
+	WorkspaceBytes, ScratchBytes int64
 }
 
 // Refusal is a worker's word that it doesn't take a reserved start.

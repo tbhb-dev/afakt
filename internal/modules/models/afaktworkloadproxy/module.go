@@ -13,6 +13,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"slices"
 
 	"go.tbhb.dev/afakt/internal/modules/faults"
 	"go.tbhb.dev/afakt/internal/modules/models"
@@ -42,6 +43,7 @@ type Deps struct {
 type Module struct {
 	proxy       *llmproxy.Proxy
 	certificate []byte
+	hosts       []string
 }
 
 // New returns the proxy, with a certificate authority of its own. It opens no file and no
@@ -70,12 +72,16 @@ func New(deps Deps) (*Module, error) {
 		return nil, fmt.Errorf("open the model proxy: %w", err)
 	}
 
-	return &Module{proxy, certificate}, nil
+	return &Module{proxy, certificate, append([]string{egress.ModelName}, tokenHosts...)}, nil
 }
 
 // CertificatePEM returns the certificate of the authority, which the workload has to
 // trust.
 func (m *Module) CertificatePEM() []byte { return m.certificate }
+
+// ModelHosts returns the names that the proxy answers, apart from those of Deps.Hosts:
+// llm.afakt.internal, and each provider's host whose place it takes.
+func (m *Module) ModelHosts() []string { return slices.Clone(m.hosts) }
 
 // Dial opens a connection to the proxy, for a connection of the workload to a name that the
 // proxy answers, on port 443. It waits for [Module.Run] or until ctx ends.

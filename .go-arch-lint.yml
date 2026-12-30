@@ -20,6 +20,8 @@ exclude:
   - cmd/af-next
   - cmd/afakt-guest-next
   - cmd/afakt-guest-init-next
+  - cmd/afakt-workload-next
+  - cmd/afakt-workload-proxy-next
   - cmd/afakt-watchdog-next
   - test/e2e/afakt-watchdog-next
   - cmd/afakt-server-next

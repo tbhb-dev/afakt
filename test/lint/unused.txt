@@ -1,12 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-# Functions that no program reaches on Linux, for //:deadcode_test. Whoever deletes
-# or uses one takes it off, and nobody adds one: code for later comes with the
-# change that calls it. Entries for the new tree (`internal/modules/`,
-# `internal/platform/`, `internal/httpapi/`, and `sdk/`) go in files under
-# `test/lint/unused/*.txt`, one per area.
-
 # They keep a secret out of logs. Nothing should ever reach them, so they stay.
 internal/domain/secret/agysignin.go AgySignIn.Format
 internal/domain/secret/agysignin.go AgySignIn.LogValue
@@ -16,8 +10,6 @@ internal/support/guestconn/credentials.go PrivateKey.GoString
 internal/support/guestconn/credentials.go PrivateKey.LogValue
 internal/support/guestconn/credentials.go PrivateKey.MarshalText
 internal/support/guestconn/credentials.go PrivateKey.String
-
-# Agent runs on the local machine will call them: tbhb-dev/afakt#1666, tbhb-dev/afakt#1667.
 
 # afaktup will call them on Linux to set up its service: tbhb-dev/afakt#573.
 internal/driver/linux/service/systemd_linux.go Driver.Disable
