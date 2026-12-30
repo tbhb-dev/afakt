@@ -23,15 +23,15 @@ import (
 
 // fixture creates an empty database. It returns how to open it as a server does, and a
 // second connection to it.
-type fixture func(t *testing.T) (open func() storetest.Server, inspect *sql.DB)
+type fixture func(t *testing.T) (open func() serverStart, inspect *sql.DB)
 
 type opener func(context.Context, string, ...fs.FS) (*database.DB, error)
 
 // server is how to open the database at address, and closes it at the test's end.
-func server(t *testing.T, open opener, address string) func() storetest.Server {
+func server(t *testing.T, open opener, address string) func() serverStart {
 	t.Helper()
 
-	return func() storetest.Server {
+	return func() serverStart {
 		t.Helper()
 
 		opened, err := open(t.Context(), address, store.Migrations())
@@ -41,7 +41,7 @@ func server(t *testing.T, open opener, address string) func() storetest.Server {
 
 		t.Cleanup(func() { _ = opened.Close() }) // A test can have closed it.
 
-		return storetest.Server{
+		return serverStart{
 			Store:        store.New(opened.For("secrets")),
 			DeploymentID: opened.DeploymentID,
 			Close:        opened.Close,
@@ -49,7 +49,7 @@ func server(t *testing.T, open opener, address string) func() storetest.Server {
 	}
 }
 
-func onSQLite(t *testing.T) (func() storetest.Server, *sql.DB) {
+func onSQLite(t *testing.T) (func() serverStart, *sql.DB) {
 	t.Helper()
 
 	path := sqlitetest.Path(t)
@@ -59,7 +59,7 @@ func onSQLite(t *testing.T) (func() storetest.Server, *sql.DB) {
 	return open, databasetest.OpenSQL(t, "sqlite", path+"?_pragma=busy_timeout(5000)")
 }
 
-func onPostgreSQL(t *testing.T) (func() storetest.Server, *sql.DB) {
+func onPostgreSQL(t *testing.T) (func() serverStart, *sql.DB) {
 	t.Helper()
 
 	address := pgtest.Address(t)
@@ -73,22 +73,22 @@ func onPostgreSQL(t *testing.T) (func() storetest.Server, *sql.DB) {
 func contracts(t *testing.T, empty fixture) {
 	t.Helper()
 
-	for name, check := range map[string]func(*testing.T, func() storetest.Server, *sql.DB){
-		"secrets": func(t *testing.T, open func() storetest.Server, inspect *sql.DB) {
+	for name, check := range map[string]func(*testing.T, func() serverStart, *sql.DB){
+		"secrets": func(t *testing.T, open func() serverStart, inspect *sql.DB) {
 			t.Helper()
 			storetest.Secrets(t, open().Store, open().Store, inspect)
 		},
-		"properties": func(t *testing.T, open func() storetest.Server, inspect *sql.DB) {
+		"properties": func(t *testing.T, open func() serverStart, inspect *sql.DB) {
 			t.Helper()
 			storetest.Properties(t, open().Store, open().Store, inspect)
 		},
-		"secret values": func(t *testing.T, open func() storetest.Server, inspect *sql.DB) {
+		"secret values": func(t *testing.T, open func() serverStart, inspect *sql.DB) {
 			t.Helper()
-			storetest.SecretValues(t, open().Store, inspect)
+			secretValues(t, open().Store, inspect)
 		},
-		"key secrets": func(t *testing.T, open func() storetest.Server, _ *sql.DB) {
+		"key secrets": func(t *testing.T, open func() serverStart, _ *sql.DB) {
 			t.Helper()
-			storetest.KeySecrets(t, open)
+			keySecrets(t, open)
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

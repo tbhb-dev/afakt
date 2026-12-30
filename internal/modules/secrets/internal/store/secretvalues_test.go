@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package storetest
+package store_test
 
 import (
 	"bytes"
@@ -33,9 +33,9 @@ func madeUpKey(t *testing.T) encrypted.Key {
 	return key
 }
 
-// SecretValues checks the encrypted store of secret values on a database without one.
+// secretValues checks the encrypted store of secret values on a database without one.
 // database is a second connection to it.
-func SecretValues(t *testing.T, rows encrypted.Rows, database *sql.DB) {
+func secretValues(t *testing.T, rows encrypted.Rows, database *sql.DB) {
 	t.Helper()
 
 	const hidden = "ALTER TABLE hidden_values RENAME TO secret_values"
