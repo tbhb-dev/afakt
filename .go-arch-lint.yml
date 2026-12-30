@@ -119,6 +119,7 @@ components:
   api_events: {in: api/events/v1}
   domain_agent: {in: internal/domain/agent}
   domain_history: {in: internal/domain/history}
+  domain_integration: {in: internal/domain/integration}
   domain_kb: {in: internal/domain/kb}
   domain_kblint: {in: internal/domain/kblint}
   domain_kblint_rules: {in: internal/domain/kblint/rules}
@@ -430,6 +431,7 @@ deps:
     mayDependOn: [domain_agent, domain_llmprofile, domain_typeid, domain_workload]
     canUse: [rapid]
   domain_history: {mayDependOn: [domain_history, domain_typeid]}
+  domain_integration: {mayDependOn: [domain_history, domain_integration]}
   domain_kb: {mayDependOn: [domain_kb], canUse: [rapid]}
   domain_kblint: {mayDependOn: [domain_kb, domain_kblint]}
   domain_kblint_rules: {mayDependOn: [domain_kb, domain_kblint, domain_kblint_rules], canUse: [rapid]}
@@ -543,8 +545,8 @@ deps:
     mayDependOn: [domain_llmprofile, domain_secret, domain_worker, domain_workload, out_dialect, out_projects]
   out_storetest:
     mayDependOn: [app_content, app_llmprofiles, app_ownership, app_secrets, domain_history,
-                  domain_llmprofile, domain_ownership, domain_project, domain_secret, domain_typeid, domain_worker,
-                  domain_workload, out_records, s_idbytes]
+                  domain_integration, domain_llmprofile, domain_ownership, domain_project, domain_secret,
+                  domain_typeid, domain_worker, domain_workload, out_records, s_idbytes]
     canUse: [rapid]
   out_nats: {mayDependOn: [app_content, domain_event, domain_workload, out_nats, s_faults, api_events], canUse: [nats]}
   out_kbmarkdown: {mayDependOn: [domain_kb, app_kb, out_kbmarkdown], canUse: [goldmark, yaml, rapid]}
