@@ -87,6 +87,7 @@ internal/adapter/outbound/store/postgres/store.go checkVersion
 internal/guest/dns/server.go Server.Addr
 
 # These methods redact credential responses when the RFC 0018 server serves the supervisor API.
+# Remove these entries at the switch: tbhb-dev/afakt#3013.
 internal/httpapi/workload/credentials.go GetStartCredentials200JSONResponse.Format
 internal/httpapi/workload/credentials.go GetStartCredentials200JSONResponse.GoString
 internal/httpapi/workload/credentials.go GetStartCredentials200JSONResponse.LogValue
@@ -145,6 +146,20 @@ internal/modules/faults/retry.go retry
 internal/modules/faults/telemetry.go NewTelemetry
 internal/modules/faults/telemetry.go Telemetry.start
 internal/platform/errs/errs.go CodeError.Error
+
+# RFC 0018's new programs and the server's secrets handlers will call these to send, decode,
+# and mask secret data. Remove these entries at the switch: tbhb-dev/afakt#3013.
+sdk/go/common/hidden.go HiddenJSON.Format
+sdk/go/common/hidden.go HiddenJSON.String
+sdk/go/common/hidden.go HiddenJSON.GoString
+sdk/go/common/hidden.go HiddenJSON.LogValue
+sdk/go/common/hidden.go HiddenJSON.MarshalText
+sdk/go/common/hidden.go HiddenJSON.MarshalJSON
+sdk/go/common/hidden.go HiddenJSON.UnmarshalJSON
+sdk/go/secrets/redact.go NewSecret.LogValue
+
+# slog will call it when a secrets handler logs a request. Remove this entry at the switch: tbhb-dev/afakt#3013.
+internal/httpapi/secrets/redact.go CreateSecretRequestObject.LogValue
 
 # RFC 0018's new programs and modules will call these shared platform packages: tbhb-dev/afakt#3008.
 internal/platform/bytesize/bytesize.go ParseBytes

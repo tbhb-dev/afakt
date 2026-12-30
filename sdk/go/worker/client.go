@@ -11,8 +11,8 @@ import (
 )
 
 // New returns a client for the worker API on link.sock or another address, using [sdk.New].
-// The server's report wait and the client's default timeout are both 10 seconds.
-// Callers of ReportWorker must set a context deadline more than 10 seconds away.
+// The server can wait 10 seconds for a report response, which is also the client's
+// default timeout. Give ReportWorker a context deadline 20 seconds away.
 func New(config sdk.Config) (*ClientWithResponses, error) {
 	transport, err := sdk.New(config)
 	if err != nil {
