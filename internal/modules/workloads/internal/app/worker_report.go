@@ -209,7 +209,7 @@ func (s *ReportService) applyStart(
 		return nil
 	}
 
-	_, err := s.store.LockWorkload(ctx, start.WorkloadID)
+	workload, err := s.store.LockWorkload(ctx, start.WorkloadID)
 	if err == nil {
 		start, err = s.store.LockStart(ctx, start.ID)
 	}
@@ -224,26 +224,35 @@ func (s *ReportService) applyStart(
 			return nil
 		}
 
-		return s.store.SaveStart(ctx, ended)
+		return saveStart(ctx, s.store, workload, ended)
 	}
 
-	return s.applyEntries(ctx, start, entries)
+	return s.applyEntries(ctx, workload, start, entries)
 }
 
 func (s *ReportService) applyEntries(
-	ctx context.Context, start domain.StartRecord, entries []workloads.StartReport,
+	ctx context.Context, workload workloads.WorkloadRecord, start domain.StartRecord,
+	entries []workloads.StartReport,
 ) error {
 	for _, entry := range entries {
 		after, changed := domain.ApplyEntry(start, entry, time.Now())
-		if !changed {
-			continue
+		if changed {
+			start = after
+
+			err := s.saveEntry(ctx, start)
+			if err != nil {
+				return err
+			}
 		}
 
-		start = after
+		ran, runs := domain.RunWorkload(workload, start, entry)
+		if runs {
+			workload = ran
 
-		err := s.saveEntry(ctx, start)
-		if err != nil {
-			return err
+			err := s.store.SaveWorkload(ctx, workload)
+			if err != nil {
+				return errors.Join(err)
+			}
 		}
 	}
 

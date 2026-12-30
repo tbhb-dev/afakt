@@ -57,8 +57,10 @@ func stopLocked(
 		_, err = store.LockWorker(ctx, seen.WorkerID)
 	}
 
+	var workload workloads.WorkloadRecord
+
 	if err == nil {
-		_, err = store.LockWorkload(ctx, keys.workload)
+		workload, err = store.LockWorkload(ctx, keys.workload)
 	}
 
 	var start domain.StartRecord
@@ -74,12 +76,13 @@ func stopLocked(
 		return notice, errMoved
 	}
 
-	return stopHeld(ctx, store, start, grace)
+	return stopHeld(ctx, store, workload, start, grace)
 }
 
 // stopHeld writes what a stop does to a locked start.
 func stopHeld(
-	ctx context.Context, store StopStore, start domain.StartRecord, grace time.Duration,
+	ctx context.Context, store StopStore, workload workloads.WorkloadRecord,
+	start domain.StartRecord, grace time.Duration,
 ) (workloads.Notice, error) {
 	var notice workloads.Notice
 
@@ -96,7 +99,7 @@ func stopHeld(
 	case domain.StopEnds:
 		ended, _ := domain.End(start, domain.StopUnclaimed(grace), time.Now())
 
-		return notice, store.SaveStart(ctx, ended)
+		return notice, saveStart(ctx, store, workload, ended)
 	case domain.StopNothing:
 	}
 
