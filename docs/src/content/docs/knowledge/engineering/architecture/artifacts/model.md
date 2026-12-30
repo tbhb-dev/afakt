@@ -39,10 +39,10 @@ An artifact is one record in one project. It has a title and any number of versi
 | `owner` | The agent that created it. After a [promotion](access.md#promotion), it's the project. An artifact that a person creates belongs to the project from the start |
 | `createdBy`, `createdAt` | The first maker. That stays after a promotion |
 | `newestVersion` | A number, from 1 on |
-| `kind` | `page`, `document`, `image`, `data`, or `other`. It follows from the entry file of the newest version, and nobody sets it. Lists use it for an icon and a filter |
+| `kind` | `Page`, `Document`, `Image`, `Data`, or `Other`. It follows from the entry file of the newest version, and nobody sets it. Lists use it for an icon and a filter |
 | `revision` | Grows with every change to the record, for `ETag` and `If-Match` |
 
-Agent tasks and agent conversations get separate records, in a design of their own. The owner of an artifact can be either.
+[Agent tasks and agent conversations](../agents/tasks-and-conversations.md) are separate records. The owner of an artifact can be either.
 
 ## Versions
 
@@ -65,7 +65,7 @@ Agent tasks and agent conversations get separate records, in a design of their o
 
 ### Entry file
 
-`--entry` names it. Without that, it's the only file, or else `index.html`, or else `index.md`. If none of these exists, the server refuses the publish with `entry-missing`.
+`--entry` names it. Without that, it's the only file, or else `index.html`, or else `index.md`. If none of these exists, the server refuses the publish with `EntryMissing`.
 
 ### Paths
 
@@ -85,10 +85,10 @@ Links in the workspace don't become links in a version. The command follows none
 
 **A publish says which version it builds on,** and the server [refuses it](../../../../../../requirements/server/artifact-newer-version.yaml) if that isn't the newest one. Without that, the second of two agents would undo the work of the first, and nobody would notice.
 
-The refusal is `version-outdated`. It says what to do next:
+The refusal is `VersionOutdated`. It says what to do next:
 
 ```text
-version-outdated: version 3 is the newest, and you built on version 2.
+VersionOutdated: version 3 is the newest, and you built on version 2.
 Get it with: af artifact download artifact_01mb1byvtef3tsmbymgjc1dtx0 --to newest
 Put your change into it, and upload it with --base 3.
 ```
@@ -105,11 +105,11 @@ Each number is a proposal and a setting of the server, under `[artifacts]`:
 
 | Setting | Default | [Over it](../../../../../../requirements/server/artifact-over-limit.yaml) |
 | --- | --- | --- |
-| `max_file_size` | 64 MiB | `too-large`, with the path |
-| `max_version_size` | 256 MiB | `too-large`. That's also the size of the [largest archive](../workspaces/contents.md#the-archive-of-the-files) from a workload |
-| `max_version_files` | 1,000 | `too-many-files` |
-| `max_project_size` | 10 GiB, each content counted once | `project-full`, and deleting something helps |
-| `max_agent_artifacts` | 100 for each agent | `too-many-artifacts` |
+| `max_file_size` | 64 MiB | `TooLarge`, with the path |
+| `max_version_size` | 256 MiB | `TooLarge`. That's also the size of the [largest archive](../workspaces/contents.md#the-archive-of-the-files) from a workload |
+| `max_version_files` | 1,000 | `TooManyFiles` |
+| `max_project_size` | 10 GiB, each content counted once | `ProjectFull`, and deleting something helps |
+| `max_agent_artifacts` | 100 for each agent | `TooManyArtifacts` |
 | `max_publishes` | 60 an hour for each agent | `429` with `Retry-After` |
 | `keep_versions` | 50 for each artifact | The upload works, and [the oldest version loses its files](#how-long-afakt-keeps-them) |
 
