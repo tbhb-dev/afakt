@@ -2,7 +2,7 @@
 // Copyright Tony Burns
 
 // The first rules of RFC 0018 (tbhb-dev/afakt#3008), for the tree that grows beside
-// the present one. M1 to M52 are its numbers. They take no exceptions.
+// the present one. M1 to M55 are its numbers. They take no exceptions.
 
 package layers_test
 
@@ -27,6 +27,7 @@ const (
 	osRow, flowsRow                           = "osdrivers", "workflows"
 
 	modules = "internal/modules/"
+	shared  = "shared" // The module that M55 puts at the bottom.
 	trees   = "RFC 0018's two trees"
 
 	sdkRule, guestRule, tableRule = "M21", "M51", "M15"
@@ -45,9 +46,9 @@ var (
 	inner    = regexp.MustCompile(
 		`^(domain|app|store|mcp|cli|workflows|activities|subscribers|adapters|guest|wiring)$`,
 	)
-	// guestClients can import internal/guestclient: its own folders, and M51's two.
-	guestClients = regexp.MustCompile(`^internal/(guestclient/|` +
-		`(httpapi/guest|modules/workloads/afaktworkloadproxy)/[^/]+$)`)
+	// guestClients can import internal/guestclient: its own folders, and M51's three.
+	guestClients = regexp.MustCompile(`^internal/(guestclient/|(httpapi/guest|` +
+		`modules/workloads/afaktworkloadproxy)/[^/]+$|modules/workloads/internal/adapters/)`)
 )
 
 // imports is the table "Imports" of modules.md: what a folder of a module imports from
@@ -155,23 +156,23 @@ func refusal(name, local string) (string, string) {
 	case from.module+">"+target.module == "workloads>agents":
 		return "M19", "Workloads don't know agents. Let agents call workloads instead"
 	case strings.HasPrefix(local+"/", "internal/guestclient/") && !guestClients.MatchString(name):
-		return guestRule, "Only the workload proxy and httpapi/guest call a guest. Let one of them do it"
+		return guestRule, "Only workloads' adapters and proxy, and httpapi/guest, call a guest"
 	case target.module != "" && from.module == "":
-		return fromOutside(name, target.row)
+		return fromOutside(name, target)
 	default:
 		return inside(name, local)
 	}
 }
 
 // fromOutside is refusal for a file outside the modules that imports one.
-func fromOutside(name, row string) (string, string) {
+func fromOutside(name string, target place) (string, string) {
 	switch {
-	case strings.HasPrefix(name, "internal/platform/"):
-		return "M20", "Move what's shared into internal/platform, or this code into the module"
+	case strings.HasPrefix(name, "internal/platform/") && target.module != shared:
+		return "M20", "Of the modules, use only shared here, or move this code into the module"
 	case strings.HasPrefix(name, "sdk/"):
 		return sdkRule, "Other programs import sdk. Use its own types, and convert in cli"
 	case strings.HasPrefix(name, "internal/httpapi/") && !strings.HasSuffix(name, "_test.go") &&
-		row != rootRow && row != declRow:
+		target.row != rootRow && target.row != declRow:
 		return "M50", "A handler imports a module's root and declarations. Declare what it " +
 			"calls in handler.go, and let cmd pass it in"
 	default:
@@ -193,6 +194,8 @@ func inside(name, local string) (string, string) {
 	switch {
 	case !ruled(name):
 		return "", ""
+	case from.module == shared && local != "internal/platform/typeid":
+		return "M55", "shared is at the bottom: of afakt, import only internal/platform/typeid"
 	case !slices.Contains(strings.Fields(imports()[from.row]), osRow) &&
 		slices.Contains(strings.Split(local, "/"), osRow):
 		return "M17", "Declare an interface in app, and call code for one system from adapters"
@@ -247,7 +250,7 @@ func reaches(calls map[string][]call, from, end string, seen map[string]bool) bo
 	})
 }
 
-// checkFolder looks at where a file is, for M1 and M2.
+// checkFolder looks at where a file is, for M1, M2, and M55.
 func checkFolder(file source, names []string) {
 	own := placeOf(path.Dir(file.name))
 
@@ -255,7 +258,11 @@ func checkFolder(file source, names []string) {
 		file.refuse(file.code, "is in no module", "M1", "Move it into "+modules+"<module>/")
 	}
 
-	if own.module != "" && own.row == "" {
+	switch {
+	case own.module == shared && own.rel != "":
+		file.refuse(file.code, "is in a folder of shared", "M55",
+			"shared is one package. Put this into it, or into the module that owns it")
+	case own.module != "" && own.row == "":
 		file.refuse(file.code, "is in a public folder that no list names", "M2",
 			"Use events, actions, alarms, faults, settings, "+own.module+"test, or a program's "+
 				"name, or move it below "+modules+own.module+"/internal/")
@@ -284,7 +291,7 @@ func checkModuleImports(file source, calls map[string][]call) {
 			file.refuse(imported, "imports "+local, rule, advice)
 		}
 
-		if to := placeOf(local).module; counted && to != "" && to != from.module {
+		if to := placeOf(local).module; counted && to != "" && to != from.module && to != shared {
 			calls[from.module] = append(calls[from.module], call{file, imported, to, local})
 		}
 	}
@@ -382,21 +389,13 @@ func oneImport(t *testing.T, file, imported, want string) {
 
 // The folders and files that the tables use.
 const (
-	mine      = modules + "m/"
-	mineRoot  = modules + "m"
-	other     = modules + "n"
-	appDir    = mine + "internal/app"
-	domainDir = mine + "internal/domain"
-	storeDir  = mine + "internal/store"
-	cliDir    = mine + "internal/cli/af/pr"
-	flowsDir  = mine + "internal/workflows"
-	actsDir   = mine + "internal/activities"
-	serverDir = mine + "afaktserver"
-	jobDir    = mine + "internal/prsize"
-	guestDir  = mine + "internal/guest/runtime"
-	system    = "internal/platform/osdrivers/files"
-	client    = "internal/guestclient"
-	adapter   = mine + "internal/adapters/a/x.go"
+	mine, mineRoot, other = modules + "m/", modules + "m", modules + "n"
+	appDir, domainDir     = mine + "internal/app", mine + "internal/domain"
+	storeDir, cliDir      = mine + "internal/store", mine + "internal/cli/af/pr"
+	flowsDir, actsDir     = mine + "internal/workflows", mine + "internal/activities"
+	serverDir, jobDir     = mine + "afaktserver", mine + "internal/prsize"
+	guestDir, adapter     = mine + "internal/guest/runtime", mine + "internal/adapters/a/x.go"
+	system, client        = "internal/platform/osdrivers/files", "internal/guestclient"
 )
 
 // Each row of the table Imports, and each other rule, with an import that passes it and
@@ -428,7 +427,8 @@ func TestModuleRules(t *testing.T) {
 		{"M16", flowsDir + "/x.go", domainDir, mine + "settings"},
 		{"M52", flowsDir + "/x.go", actsDir, appDir},
 		{"M19", modules + "workloads/internal/subscribers/a.go", other, modules + "agents/events"},
-		{"M20", "internal/platform/q/x.go", "internal/platform/config", mineRoot},
+		{"M20", "internal/platform/q/x.go", modules + shared, mineRoot},
+		{"M55", modules + "shared/x.go", "internal/platform/typeid", "internal/platform/config"},
 		{sdkRule, "sdk/go/x.go", "sdk/go/common", mineRoot},
 		{sdkRule, appDir + "/x.go", domainDir, "sdk/go"},
 		{"M50", "internal/httpapi/g/x.go", mine + "faults", mine + "events"},
@@ -443,10 +443,11 @@ func TestModuleRules(t *testing.T) {
 		oneImport(t, test.file, test.mayNot, test.rule)
 	}
 
-	// Of these folders of internal/, only the first three import an osdrivers.
-	for i, folder := range strings.Fields("adapters/a guest wiring domain app store mcp " +
+	// Each of these folders of internal/ imports shared, and the first four an osdrivers.
+	for i, folder := range strings.Fields("adapters/a guest wiring osdrivers/f domain app store mcp " +
 		"activities workflows subscribers cli prsize") {
-		oneImport(t, mine+"internal/"+folder+"/x.go", system, map[bool]string{true: "M17"}[i >= 3])
+		oneImport(t, mine+"internal/"+folder+"/x.go", system, map[bool]string{true: "M17"}[i >= 4])
+		oneImport(t, mine+"internal/"+folder+"/x.go", modules+shared, "")
 	}
 }
 
@@ -464,6 +465,10 @@ func TestModuleFolders(t *testing.T) {
 		{modules + "workloads/afaktworkloadproxy/x.go", client, ""},
 		{"internal/httpapi/guest/x.go", client, ""},
 		{modules + "models/afaktworkloadproxy/x.go", client, guestRule},
+		{modules + "workloads/internal/adapters/c/x.go", client, ""},
+		{modules + "workloads/internal/app/x.go", client, guestRule},
+		{"internal/platform/q/x.go", system, ""},
+		{modules + "shared/events/x.go", "", "M55"},
 		{cliDir + "/pr.go", "sdk/go/worker", ""},
 		{"cmd/afakt-dev/main.go", modules + "afaktdev/afaktdev", ""},
 		{"test/integration/x_test.go", serverDir, ""},
@@ -476,10 +481,8 @@ func TestModuleCycles(t *testing.T) {
 	t.Parallel()
 
 	const (
-		first  = modules + "a/internal/app/x.go"
-		second = modules + "b/internal/app/x.go"
-		third  = modules + "c/internal/app/x.go"
-		heard  = modules + "b/internal/subscribers/a.go"
+		first, second = modules + "a/internal/app/x.go", modules + "b/internal/app/x.go"
+		third, heard  = modules + "c/internal/app/x.go", modules + "b/internal/subscribers/a.go"
 	)
 
 	for _, test := range []struct {
@@ -489,6 +492,7 @@ func TestModuleCycles(t *testing.T) {
 		{map[string]string{first: modules + "b", second: modules + "c"}, ""},
 		{map[string]string{first: modules + "b", second: modules + "c", third: modules + "a"}, "M18"},
 		{map[string]string{first: modules + "b", heard: modules + "a/events"}, ""},
+		{map[string]string{first: modules + shared, modules + "shared/x.go": modules + "a"}, "M55"},
 	} {
 		if got := broken(t, test.files); got != test.want {
 			t.Errorf("%v: got %q, want %q", test.files, got, test.want)
