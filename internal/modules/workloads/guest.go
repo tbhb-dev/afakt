@@ -26,7 +26,7 @@ const (
 	GuestWorkspacePath = "/work/workspace"
 	// GuestBootFolder is where the guest's /init puts the files that the host adds to the initramfs of one boot. It's
 	// in memory.
-	GuestBootFolder = "/run/afakt-next/guestconn"
+	GuestBootFolder = "/run/afakt/guestconn"
 	// GuestTasksFolder is on the guest's scratch disk, for the output of processes.
 	GuestTasksFolder = "/run/tasks"
 )
