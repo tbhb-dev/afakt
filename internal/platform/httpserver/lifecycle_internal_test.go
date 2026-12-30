@@ -6,6 +6,7 @@ package httpserver
 import (
 	"bufio"
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"net"
@@ -19,7 +20,10 @@ import (
 	"pgregory.net/rapid"
 )
 
-const stopLimit = 9 * time.Second // On the fake clock of a bubble.
+const (
+	endEvent  = "end"
+	stopLimit = 9 * time.Second // On the fake clock of a bubble.
+)
 
 // pipes is a listener in memory, so that the server runs on the fake clock of a bubble.
 type pipes struct {
@@ -149,7 +153,7 @@ func newWorld(run *rapid.T) *world {
 
 	go func() {
 		err := server.Run(ctx)
-		if err != nil {
+		if err != nil && !errors.Is(err, ErrStopLimit) {
 			run.Errorf("Run: %v", err)
 		}
 

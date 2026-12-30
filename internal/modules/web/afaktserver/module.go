@@ -18,8 +18,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/modules/web"
 	"go.tbhb.dev/afakt/internal/modules/web/internal/site"
-	"go.tbhb.dev/afakt/internal/platform/webroutes"
-	"go.tbhb.dev/afakt/internal/support/health"
+	"go.tbhb.dev/afakt/internal/platform/health"
 )
 
 var (
@@ -32,7 +31,8 @@ var (
 // Deps is what the server passes to the module.
 type Deps struct {
 	Config web.Config
-	Log    *slog.Logger
+	// Log gets what the listeners report. Without it, the module logs nothing.
+	Log *slog.Logger
 	// Permits says whether the server can listen on an address without a sign-in. Without it,
 	// a web UI with an origin doesn't start.
 	Permits func(netip.Addr) bool
@@ -73,8 +73,13 @@ func New(deps Deps) (*Module, error) {
 		listen = new(net.ListenConfig).Listen
 	}
 
+	log := deps.Log
+	if log == nil {
+		log = slog.New(slog.DiscardHandler)
+	}
+
 	return &Module{
-		log: deps.Log, listen: listen, addresses: addresses, routes: routes, handler: handler,
+		log: log, listen: listen, addresses: addresses, routes: routes, handler: handler,
 		lock: sync.Mutex{}, started: false, ready: false, listeners: nil,
 	}, nil
 }
@@ -109,8 +114,8 @@ func checked(config web.Config, permits func(netip.Addr) bool) ([]string, error)
 }
 
 // Routes is where the handlers of API groups register the routes that a browser can use,
-// before Start.
-func (m *Module) Routes() webroutes.Registry { //nolint:ireturn // Callers only get to register routes.
+// before Start. The result is a webroutes.Registry.
+func (m *Module) Routes() *site.Routes {
 	return m.routes
 }
 

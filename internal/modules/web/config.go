@@ -23,7 +23,12 @@ const defaultPort = 8082 // Beside 8080 and 8081.
 
 // Config is what the web UI's listener reads at start.
 type Config struct {
-	Origin    string   `toml:"origin"` // Without it, there's no web UI.
+	// Origin is the web UI's address as people open it, such as https://afakt.example.com.
+	// Without it, there's no web UI. A browser on another host needs https here. It sends
+	// Sec-Fetch-Site only to https or to its own computer, and without that header both
+	// routes of the API answer 403. The listener speaks plain HTTP, so something in front
+	// of it has to end the TLS.
+	Origin    string   `toml:"origin"`
 	Addresses []string `toml:"addresses"`
 	Port      uint16   `toml:"port"`
 }

@@ -30,6 +30,7 @@ go_test(
     name = "httpserver_test",
     size = "small",
     srcs = [
+        "drain_internal_test.go",
         "lifecycle_internal_test.go",
         "requests_internal_test.go",
         "server_internal_test.go",

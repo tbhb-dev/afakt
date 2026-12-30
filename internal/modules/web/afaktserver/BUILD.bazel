@@ -14,8 +14,7 @@ go_library(
     deps = [
         "//internal/modules/web",
         "//internal/modules/web/internal/site",
-        "//internal/platform/webroutes",
-        "//internal/support/health",
+        "//internal/platform/health",
     ],
 )
 
@@ -33,7 +32,8 @@ go_test(
     deps = [
         ":afaktserver",
         "//internal/modules/web",
-        "//internal/support/health",
+        "//internal/platform/health",
+        "//internal/platform/webroutes",
         "//vendor/pgregory.net/rapid",
     ],
 )

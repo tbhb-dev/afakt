@@ -61,7 +61,8 @@ func (e Errors) Request(writer http.ResponseWriter, _ *http.Request, err error) 
 }
 
 // Response answers the error of a method. An error that nobody marked for people gets a
-// fixed answer with status 500. The log gets each error of a failure of the server.
+// fixed answer with status 500. For a failure of the server (status 500 or above), the whole
+// error goes to the log and never into the answer, so no error may contain a secret.
 func (e Errors) Response(writer http.ResponseWriter, request *http.Request, err error) {
 	problem, marked := find(err)
 	if !marked {
