@@ -70,8 +70,6 @@ Everything in this design has to help answer one of these. What helps with none 
 
 The trace ID connects them. An audit record leads to the logs of the same request, as long as those exist.
 
-**With `--local`, there's no audit log.** The person, their programs, and the workload's folder all belong to one user, so a log there wouldn't prove anything. The supervisor writes an event log into the folder with the same lines, so that people can look something up. A `delete` of the workload removes it. A local agent's use of a model goes through the server, which records the grant.
-
 ## What's settled
 
 - The records are events in [OCSF](record.md), with an extension for what it doesn't have.

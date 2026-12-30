@@ -178,7 +178,6 @@ In the preceding example, `web` starts from `Strict` and has a writable root fil
 | --- | --- |
 | A person or a service, through the API | The server's policies for `workloads.create`. They see `addons` and `securityLevel` (the highest effective level in the spec) |
 | Whoever starts a launch of an agent | The `security` field in the agent's profile. It has a `default` and a `max`, and both are `Strict` unless the profile says something else |
-| A person with `--local` | None. The virtual machine is a process of their own. The event log of the workload records the level |
 | A program in a guest | It can't ask. Guests have no access to this API |
 
 - **The first releases have no policies in the API.** Until then, whoever can create a workload can create a `Privileged` one. The virtual machine and the network rules apply all the same.

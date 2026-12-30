@@ -21,7 +21,10 @@ go_library(
 
 go_test(
     name = "cli_test",
-    srcs = ["tree_internal_test.go"],
+    srcs = [
+        "pages_test.go",
+        "tree_internal_test.go",
+    ],
     embed = [":cli"],
     deps = ["//vendor/github.com/spf13/cobra"],
 )

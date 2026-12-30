@@ -78,10 +78,6 @@ Decisions exist only for these points. Everything else on these pages is a propo
 
 `GET /readyz` checks Temporal, NATS, and PostgreSQL if they run outside the server. It also checks that [the server's own files](../../faults/server-folder-deleted.md) and, when the server allows Unix sockets and has a path for it, [`link.sock`](../../faults/model-socket-missing.md) are still there, but not whether the built-in services still work. No part of afakt collects faults or links them. afakt doesn't raise alarms either. Each subsystem has its own way to try again, and some never report that they gave up. [Losing NATS](../../faults/nats-down.md) is an example.
 
-## Without a server
-
-Workloads with `--local` have no fault manager. The subsystem's own handling is all there is, and it works the same. Reports go into the workload's log, and the command shows the fault to the person. The first version of `--local` needs only the [standard](../../../../../../rules/engineering/fault-handling.yaml) and the [report](reports.md), not the fault manager.
-
 ## Names
 
 - **FDIR** is the usual short form in space engineering of Fault Detection, Isolation, and Recovery (FDIR). The “R” is recovery here, as in the European standard. The draft [Fault Management Handbook](https://www.nasa.gov/wp-content/uploads/2015/04/636372main_NASA-HDBK-1002_Draft.pdf) from NASA has “response.”

@@ -33,7 +33,8 @@ func every() []sent {
 	list := func(values ...string) []string { return values }
 	all := cross(make([]sent, 1), func(to *sent, v string) { to.method = v }, "GET", "HEAD", "POST")
 	all = cross(all, func(to *sent, v string) { to.path = v },
-		"/", "/runs", "/api/v1/health", "/api/v1/secrets", "/assets/app.js")
+		"/", "/runs", "/api/v1/system/health", "/api/v1/system/version", "/api/v1/health",
+		"/api/v1/secrets", "/assets/app.js")
 	all = cross(all, func(to *sent, v string) { to.host = v },
 		host, "", "evil.example:8082", "127.0.0.1:8082", "localhost:8082")
 	all = cross(all, func(to *sent, v []string) { to.origins = v },
@@ -44,6 +45,11 @@ func every() []sent {
 		list("same-site"), list("cross-site"), list("none"), list(same, "same-site"))
 }
 
+// open says whether path is a route on the closed list.
+func open(path string) bool {
+	return path == "/api/v1/system/health" || path == "/api/v1/system/version"
+}
+
 // model is the table of checks and routes: the status that a request gets.
 func model(request sent) int {
 	below := strings.HasPrefix(request.path, "/api/")
@@ -52,7 +58,7 @@ func model(request sent) int {
 	case request.host != host || below && !slices.Equal(request.sites, []string{same}),
 		slices.ContainsFunc(request.origins, func(value string) bool { return value != origin }):
 		return http.StatusForbidden
-	case below || strings.HasPrefix(request.path, "/assets/"):
+	case !open(request.path) && (below || strings.HasPrefix(request.path, "/assets/")):
 		return http.StatusNotFound
 	case request.method != http.MethodGet:
 		return http.StatusMethodNotAllowed
@@ -61,7 +67,8 @@ func model(request sent) int {
 	}
 }
 
-// Every request gets the answer of the model, with the headers.
+// Every request gets the answer of the model, with the headers. A handler runs only for a
+// GET of its route that passed every check.
 func TestEveryRequest(t *testing.T) {
 	t.Parallel()
 
@@ -73,21 +80,47 @@ func TestEveryRequest(t *testing.T) {
 			t.Fatalf("%q: %d, want %d", request, answer.Code, status)
 		}
 
-		cache := "no-cache"
-		if strings.HasPrefix(request.path, "/api/") {
-			cache = "no-store"
-		}
+		checkRoute(t, request, answer)
+		checkHeaders(t, request, answer)
+	}
+}
 
-		for name, want := range map[string]string{
-			"Content-Security-Policy": "default-src 'self'; object-src 'none'; " +
-				"base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
-			"Cross-Origin-Opener-Policy": same, "Cross-Origin-Resource-Policy": same,
-			"Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff",
-			"Cache-Control": cache, "Access-Control-Allow-Origin": "",
-		} {
-			if got := answer.Header().Get(name); got != want {
-				t.Fatalf("%q: %s is %q, want %q", request, name, got, want)
-			}
+// checkRoute fails unless the handler of a route ran just for the answers that it gave,
+// and a 405 names GET.
+func checkRoute(t *testing.T, request sent, answer *httptest.ResponseRecorder) {
+	t.Helper()
+
+	body := answer.Body.String()
+	runs := strings.HasPrefix(body, ran)
+
+	if runs != (answer.Code == http.StatusOK && open(request.path)) ||
+		runs && body != ran+"GET "+request.path {
+		t.Fatalf("%q: a handler ran: %t %q", request, runs, body)
+	}
+
+	if answer.Code == http.StatusMethodNotAllowed && answer.Header().Get("Allow") != "GET" {
+		t.Fatalf("%q: Allow is %q", request, answer.Header().Get("Allow"))
+	}
+}
+
+// checkHeaders fails unless answer has the headers of every answer.
+func checkHeaders(t *testing.T, request sent, answer *httptest.ResponseRecorder) {
+	t.Helper()
+
+	cache := "no-cache"
+	if strings.HasPrefix(request.path, "/api/") {
+		cache = "no-store"
+	}
+
+	for name, want := range map[string]string{
+		"Content-Security-Policy": "default-src 'self'; object-src 'none'; " +
+			"base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+		"Cross-Origin-Opener-Policy": same, "Cross-Origin-Resource-Policy": same,
+		"Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff",
+		"Cache-Control": cache, "Access-Control-Allow-Origin": "",
+	} {
+		if got := answer.Header().Get(name); got != want {
+			t.Fatalf("%q: %s is %q, want %q", request, name, got, want)
 		}
 	}
 }

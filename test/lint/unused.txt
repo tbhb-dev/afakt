@@ -540,7 +540,11 @@ internal/platform/problemdetails/problemdetails.go find
 internal/platform/problemdetails/problemdetails.go write
 
 # RFC 0018's new server will build the web UI from this module: tbhb-dev/afakt#3008.
+# RFC 0018's new server will build the web UI from this module's configuration and code:
+# tbhb-dev/afakt#3008.
+internal/modules/web/config.go Config.Validate
 internal/modules/web/config.go DefaultConfig
+internal/modules/web/config.go browserForm
 internal/modules/web/internal/site/files.go contentType
 internal/modules/web/internal/site/files.go next
 internal/modules/web/internal/site/files.go open
@@ -1477,6 +1481,62 @@ internal/modules/workloads/internal/adapters/vmprovider/supervisorlog.go endReas
 internal/modules/workloads/internal/adapters/vmprovider/supervisorlog.go guest.openSupervisorLog
 internal/modules/workloads/internal/adapters/vmprovider/supervisorlog.go launchLog.Report
 internal/platform/atomicfile/atomicfile.go Writer.Keep
+internal/modules/web/internal/site/web.go site.answer
+
+# The new server's program will build the module, start it, and run it: tbhb-dev/afakt#3008.
+internal/modules/web/afaktserver/module.go Module.Run
+internal/modules/web/afaktserver/module.go Module.Start
+internal/modules/web/afaktserver/module.go Module.serve
+internal/modules/web/afaktserver/module.go New
+internal/modules/web/afaktserver/module.go checked
+internal/modules/web/afaktserver/module.go closeAll
+internal/modules/web/internal/site/routes.go NewRoutes
+internal/modules/web/internal/site/routes.go Routes.Close
+internal/modules/web/internal/site/routes.go Routes.route
+
+# The handler of the group system will register its two routes: tbhb-dev/afakt#3008.
+internal/modules/web/afaktserver/module.go Module.Routes
+internal/modules/web/internal/site/routes.go Routes.Handle
+internal/modules/web/internal/site/routes.go listed
+
+# RFC 0018's new programs and modules will call these shared platform packages: tbhb-dev/afakt#3008.
+internal/platform/egress/address.go CheckAddress
+internal/platform/egress/address.go isAllowed
+internal/platform/egress/address.go kindOf
+internal/platform/egress/address.go checkOwn
+internal/platform/egress/address.go normalize
+internal/platform/egress/dialer.go New
+internal/platform/egress/dialer.go Dialer.Dial
+internal/platform/egress/dialer.go canonical
+internal/platform/egress/dialer.go Dialer.resolve
+internal/platform/egress/dialer.go Dialer.connectAny
+internal/platform/egress/dialer.go Dialer.dialTCP
+internal/platform/egress/dialer.go Dialer.control
+internal/platform/egress/network.go DeniedError.Error
+internal/platform/egress/network.go DeniedError.Unwrap
+internal/platform/egress/policy.go NewPolicy
+internal/platform/egress/policy.go Policy.Check
+internal/platform/egress/policy.go Policy.networks
+internal/platform/egress/policy.go interfaceNetworks
+internal/platform/egress/policy.go parseNetworks
+internal/platform/health/health.go Handler
+internal/platform/health/health.go healthz
+internal/platform/health/health.go readyz
+internal/platform/health/health.go passed
+internal/platform/health/health.go Server
+internal/platform/health/health.go CloseUnused
+internal/platform/health/health.go Run
+internal/platform/health/health.go Serve
+internal/platform/health/registry.go Checklist.Ready
+internal/platform/health/registry.go Checklist.Live
+internal/platform/health/registry.go Checklist.add
+internal/platform/health/reuse.go run.spent
+internal/platform/health/reuse.go reused
+internal/platform/health/reuse.go start
+internal/platform/health/reuse.go run.collect
+internal/platform/telemetry/telemetry.go New
+internal/platform/telemetry/telemetry.go Providers.Stop
+internal/platform/telemetry/telemetry.go Providers.stopMeters
 
 # The new server of RFC 0018 and its modules will call them: tbhb-dev/afakt#3013.
 internal/platform/events/nats/bus.go Bus.Connected
