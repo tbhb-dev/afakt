@@ -77,9 +77,8 @@ The VM image is only one of the sources. The others change at other times, and c
 | `afakt-guest-agent`, `afakt-launch`, `catatonit` | The installed afakt | Somebody updates afakt |
 | The files of a container, with the agents | A [container image](container-images.md) | The spec refers to another one |
 | A [toolchain snapshot](container-filesystem.md#image-volumes) | The worker, which builds it from the project's lock file | The lock file changes |
-| The workspace image | A build of the [repository](../workspaces/contents.md#workspace-images) | Somebody pushes |
-| System and scratch disks | Copies of templates | Each workload gets new ones, and keeps them until its termination |
-| Workspace and home disks | Copies of templates at first, and then the workload | They stay with the workload, and with the workspace after a suspend |
+| System disks | Copies of a template | Each instance gets a new one |
+| Scratch, workspace, home, and output disks | Copies of templates at first, and then the workload | They [stay with the workload](instances.md#what-survives) until it's deleted |
 
 ### Targets
 
@@ -314,7 +313,7 @@ The rules:
 - **The number goes up when the guest agent of today would no longer work.** A new module doesn't change it.
 - **An afakt supports one contract.** `afakt-workload` compares the number before the boot, and refuses other sets with both numbers in the message. It has no code for older ones.
 - **After an update of afakt with a new contract, the sets on the machine don't fit anymore.** The next `create` downloads the one that the new afakt names.
-- **Machines that are running go on,** because their supervisor and their guest are both from before the update. If the server refuses such a supervisor, the person deletes the workload and starts again.
+- **Machines that are running go on,** because their supervisor and their guest are both from before the update. If the server refuses such a supervisor, the person deletes the workload and creates it again.
 - **CI boots the newest set with the newest guest agent,** before either side comes out.
 
 ## Build
@@ -408,7 +407,7 @@ A set can come out only after each of its targets has booted. The tests run the 
 | Modules | All packs load. A module without a signature, with another key's, or with changed bytes doesn't. After the lock, not even a good one does |
 | Base | The guest agent answers, a container runs, and a stop saves the disks |
 | Docker | With the add-on attached, `dockerd` starts, and runs a container |
-| Disks | The kernel mounts a sample of the [ext4 disks](vm-disks.md#making-a-disk) and of the workspace images |
+| Disks | The kernel mounts a sample of the [ext4 disks](vm-disks.md#making-a-disk) |
 | Guest agent | The newest guest agent starts on this image. A change to the guest agent runs the same test on the newest set. [VM init](vm-init.md#tests) lists what it checks |
 
 | Target | Where it boots |
@@ -500,7 +499,7 @@ The signature must come from this identity alone. afakt has both values built in
 
 - **A worker that isn't ready stays on its set** and keeps working.
 - **The server refuses a set with another contract than its own.** That way, the server, its workers, and the set change together. A worker still on the old version reports `failed` with both numbers, and takes no new workloads until then (proposed).
-- **A workload keeps its set for all its boots** (proposed), because its [system disk](vm-disks.md) has the records of containerd and changes to the base. A restart of the worker doesn't change that. If an update of afakt has brought another contract, an `exited` workload can't start anymore, and the error has both numbers. Its workspace can still continue in a new workload. A local one has no such way, so somebody has to copy the files before the update. When somebody resumes a [suspended workspace](lifecycle.md), the new workload gets the current set (proposed). Its disks are plain ext4 and don't depend on the set. Its container images stay the same.
+- **A workload keeps its set for all its instances** (proposed). A restart of the worker doesn't change that. If an update of afakt has brought another contract, the workload can't get another instance, and the error has both numbers. Its files can still continue in a new workload [from a snapshot](snapshots.md#starting-from-one), which gets the current set (proposed). The disks are plain ext4 and don't depend on the set, and the container images stay the same. A local workload has no such way, so somebody has to copy the files before the update.
 - **Going back is a switch to the digest before.** Each worker still has it, so there's no download and nothing to convert. That works within one contract. Workloads on the bad set stay until they end. The server can list them by digest.
 
 ### On a person's machine
@@ -539,7 +538,7 @@ A worker keeps four kinds of sets, and deletes the others:
 - the current one,
 - the one before it, for a rollback,
 - one in the preparation or trial stage,
-- each one that a workload on the host uses, also an `exited` one.
+- each one that a workload on the host uses, also an `Idle` one.
 
 A file goes when no set and no container image needs it. Downloads, cleanup, and starts take the same lock, so a cleanup can't delete a file that a start is about to use.
 
@@ -554,7 +553,7 @@ A file goes when no set and no container image needs it. Downloads, cleanup, and
 
 A job looks for new versions and opens a pull request with the new hashes. The tests decide about the rest.
 
-**Only new workloads use a fix.** On a person's machine, they get it after an update of afakt. One that has been there for weeks still has the old kernel, also after a `stop` and a `start`. `view` shows the version. To update it, somebody has to suspend and resume its workspace, or replace the workload.
+**Only new workloads use a fix.** On a person's machine, they get it after an update of afakt. One that has been there for weeks still has the old kernel. `view` shows the version. To update it, somebody has to replace the workload.
 
 ## When something fails
 

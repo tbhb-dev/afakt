@@ -49,8 +49,8 @@ This design counts on the virtual machine as the boundary. Whatever the guest sa
 | --- | --- | --- | --- |
 | For a model provider: a sign-in or an API key | Server | LLM gateway, in the server | Never. A placeholder |
 | Forge token for reading | Server | Server (proposed) | Never |
-| Forge token for writing | Server | Server, in the steps after a run | Never |
-| Key for signing commits | Server | Server, in the steps after a run | Never |
+| Forge token for writing | Server | Server, for the [push of a build](snapshots.md#the-build-workflow) | Never |
+| Key for signing commits | Server | Server, when a maker signs its commits | Never |
 | For reports about usage and cost | Server | Server, for its own reports | Never |
 | For other services, later | Server | Server (proposed) | Never. A placeholder |
 | For pulling private images: a GitHub packages token | Server | The server checks it with GitHub before storing it, and uses it on `POST /api/v1/image-pulls` on a Mac. No command or worker gets it. See [image pulls](container-images.md#sign-in-to-a-private-registry) | Never |
@@ -114,11 +114,10 @@ The gateway knows six **LLM providers**. Unlike a secret provider, an LLM provid
 | `openai-api` | `openai-api-key` | `api.openai.com` | `Authorization: Bearer` |
 | `gemini-api` | `gemini-api-key` | `generativelanguage.googleapis.com` | `x-goog-api-key`, or `key` in the query |
 
-**An LLM profile pairs an LLM provider with a secret,** and has a name such as `claude-code:primary` or `codex:primary`. A second sign-in for the same provider gets another profile, such as `claude-code:secondary`. Whoever creates an agent picks the profile. The server stores the choice with each launch, and it doesn't change until that launch ends (proposed).
+**An LLM profile pairs an LLM provider with a secret,** and has a name such as `claude-code:primary` or `codex:primary`. A second sign-in for the same provider gets another profile, such as `claude-code:secondary`. A one-off workload has its own in `llmProfile`. For a task or conversation, [the server picks one](../agents/tasks-and-conversations.md#llm-profiles) from the agent's `llmProfiles` for each instance. You find it in the instance's `status.llmProfile`, and it doesn't change until the launch ends (proposed).
 
 With `agy`, the gateway compares the raw request path before the first `?` and leaves encodings and dot segments untouched. Only `/oauth2/v2/userinfo` goes to `www.googleapis.com`. Every other path goes to `daily-cloudcode-pa.googleapis.com`. Guests don't choose either host, and idle connections serve one host alone.
 
-- **afakt never switches to another LLM profile by itself.** Picking one automatically may come later.
 - **A new version of the secret,** or a profile that somebody points to another secret, applies from the next request. The launch doesn't restart.
 - **To stop every profile,** end the server. [Stop all model use at once](../../../../manual/guides/workloads/stop-model-use.md) has the steps.
 
@@ -243,7 +242,7 @@ The harness gets the provider's `401`. The LLM profile keeps its state, with the
 
 **During a renewal,** requests go on with the current version of the sign-in while it's valid. Otherwise, they wait for up to 60 seconds. [Rotation and versions](../secrets/rotation.md#sign-ins-that-change-in-use) describes how the server renews a sign-in, and what it does [after a crash](../secrets/rotation.md#after-a-crash).
 
-**A usage limit isn't an error of the secret.** When a provider refuses a request for that reason, the gateway remembers the time of the reset. New launches with this LLM profile wait in the queue until then (proposed), and so do those with another profile that uses the same secret. A launch whose agent may also use a second account starts with that one. A running launch can go on trying, because the provider decides. Only answers from the provider count here. The harness's own text about a limit doesn't, because an agent could write it.
+**A usage limit isn't an error of the secret.** When a provider refuses a request for that reason, the gateway remembers the time of the reset. New launches with this LLM profile wait in the queue until then (proposed), and so do those with another profile that uses the same secret. A task or conversation whose agent has another account [can go on with that one](../agents/execution.md#an-account-at-its-limit). Only answers from the provider count here. The harness's own text about a limit doesn't, because an agent could write it.
 
 ## Spending
 
@@ -265,12 +264,12 @@ A workload whose workspace has a repository reads it from a forge. For a private
 | `POST /OWNER/REPO.git/git-upload-pack` for the same repository | Goes to the forge, with the token |
 | Everything else, such as a push, another repository, Git Large File Storage, or the forge's API | `403` |
 
-- **It only works during a fetch that afakt starts.** The first one hydrates the workspace, and afakt opens this route for that time. It closes before any code from the repository runs, and a request that's still open then ends. A later `fetch` or `pull` that a person starts through afakt opens it again (proposed).
+- **It only works during a fetch that afakt starts.** The first one is the clone of a [`git` workspace](../workspaces/volume.md#git), and afakt opens this route for that time. It closes before any code from the repository runs, and a request that's still open then ends. A later `fetch` or `pull` that a person starts through afakt opens it again (proposed).
 - **It never opens for a [workspace without a repository](../workspaces/contents.md#git-in-other-parts).** Only the server's record counts for that, and not a clone in the workspace.
 - **At other times,** the forge's host is an ordinary site (proposed). Public repositories work, and private ones don't.
-- **The token reads one repository** and can't write. The repository comes from the server's record of the workspace, and not from the request.
+- **The token reads one repository** and can't write. The repository comes from the workload's spec, and not from the request.
 - **It only works over HTTPS.** Git over SSH would need a proxy of its own.
-- **The server pushes.** After a run, it checks the patch from the workspace against its own copy of the repository. It then signs the commits and pushes them with its own token. A hostile guest can fake the diff and the answer of `workspaceStatus`, so neither one gives a right. No code of the agent runs in these steps.
+- **A build pushes from a workload of its own.** The maker commits, and a [workload from its snapshot](snapshots.md#the-build-workflow) pushes that one commit.
 - **For a repository on the host's disk,** the host answers these requests itself, without a token.
 - **The [rules for the network](network-policies.md) and the audit log** apply to these requests too.
 

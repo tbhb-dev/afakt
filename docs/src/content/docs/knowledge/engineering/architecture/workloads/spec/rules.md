@@ -24,11 +24,10 @@ These rules and limits apply to the [fields](fields.md) of every spec.
 - **Units are part of the value,** as in `4h`, `1h30m`, or `8GiB`. A duration uses `ms`, `s`, `m`, and `h`, and a size uses `B`, `KiB`, `MiB`, `GiB`, and `TiB`. Numbers are whole: `1536MiB` works and `1.5GiB` doesn't.
 - **An empty `command` differs from a missing one.** Empty removes the command of the image, and missing keeps it.
 - **A path starts with `/` or `~/`,** and has no `..` part. `~/` stands for the home folder of the container's user.
-- **A mount refers to an entry in `volumes`.** Paths are unique among the mounts of a container, and names are unique among the volumes.
+- **A mount refers to an entry in `volumes`, or to the [`workspace` volume](../../workspaces/volume.md#the-volume).** Paths are unique among the mounts of a container, and names are unique among the volumes.
 - **An init container can't be the default container.**
-- **Only the main container of an `empty` workload has `hold`.** There it's always true. The spec can leave it out, but can't set it to false. [`start --hold`](../lifecycle.md#start) keeps any workload open for one boot, and doesn't change the spec.
-- **afakt resolves a tag to a digest once,** when it creates the workload. A restart never picks up a newer image. An `image` volume always needs a digest.
-- **Containers are final at creation.** An image arrives as a disk that the host attaches, because the guest can't pull one. The exceptions are `editor` and `debug-ID`, which afakt adds on request. A spec can't use those names. A later `start` can have another command (proposed), but no other image.
+- **afakt resolves a tag to a digest when it creates the workload,** and again when somebody changes `image`. A restart or a new instance never picks up a newer image. An `image` volume always needs a digest.
+- **The containers and their images don't change within an instance.** An image arrives as a disk that the host attaches, because the guest can't pull one. The exceptions are `editor` and `debug-ID`, which afakt adds on request. A spec can't use those names. A later instance gets a new image or container, as [Effect of a change](../instances.md#effect-of-a-change) says.
 
 ## Limits
 

@@ -145,7 +145,7 @@ A lie can only switch off a rule that refuses something. The attacker then has w
 | UDP other than name lookups | A test didn't find the program in every case |
 | Packets that Docker forwards between networks | The hook runs in the container's network, and the target there needs a listener |
 | IPv6 | Nobody has tested it |
-| `io_uring`, another way to make system calls | Nobody has tested it. The system call filter refuses it in containers, except in `privileged` ones, which have no filter |
+| `io_uring`, another way to make system calls | Nobody has tested it. The system call filter refuses it in containers, except in `Privileged` ones, which have no filter |
 | A container with Docker's socket and the host's network | It can connect to the guest agent's port directly. Nobody has checked which program the information names then |
 | Scripts | The program is the interpreter, such as `python3`. The script's name isn't in the information |
 
