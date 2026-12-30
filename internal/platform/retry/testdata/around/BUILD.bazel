@@ -13,9 +13,9 @@ go_library(
     name = "around",
     testonly = True,
     srcs = ["around.go"],
-    importpath = "go.tbhb.dev/afakt/internal/modules/faults/testdata/around",
+    importpath = "go.tbhb.dev/afakt/internal/platform/retry/testdata/around",
     tags = ["no-go-lint"],
-    visibility = ["//internal/modules/faults:__subpackages__"],
+    visibility = ["//internal/platform/retry:__subpackages__"],
 )
 
 golangci_lint_test(

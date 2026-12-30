@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package faults
+package retry
 
 import (
 	"context"
@@ -11,6 +11,8 @@ import (
 
 	"github.com/failsafe-go/failsafe-go"
 	"github.com/failsafe-go/failsafe-go/retrypolicy"
+
+	"go.tbhb.dev/afakt/internal/modules/faults"
 )
 
 // The waits between tries double from the first to the longest. All three numbers are guesses.
@@ -30,11 +32,11 @@ type Options struct {
 	Limit     time.Duration // The time for all tries and waits. Zero passes at once.
 	Tries     int           // How often Retry tries, at least once. Call ignores it.
 	// Again has the failure modes that another try can fix. Retry returns every other error at once.
-	Again []FailureMode //exhaustruct:optional
+	Again []faults.FailureMode //exhaustruct:optional
 	// Fault is what it means if Limit passes during a try. Zero names nothing.
-	Fault FailureMode //exhaustruct:optional
+	Fault faults.FailureMode //exhaustruct:optional
 	// Reporter gets each change. Nil drops the reports.
-	Reporter Reporter //exhaustruct:optional
+	Reporter faults.Reporter //exhaustruct:optional
 	// Telemetry records the call. Nil records nothing.
 	Telemetry *Telemetry //exhaustruct:optional
 }
@@ -91,7 +93,7 @@ func retry(
 
 	policy := retrypolicy.NewBuilder[any]().
 		HandleIf(func(_ any, err error) bool {
-			fault, named := Of(err)
+			fault, named := faults.Of(err)
 
 			return named && slices.Contains(opts.Again, fault)
 		}).
@@ -111,7 +113,7 @@ func retry(
 
 			err = try(limited)
 			if outOfTime(limited, err) {
-				err = Wrap(opts.Fault, opts.Subject, err)
+				err = faults.Wrap(opts.Fault, opts.Subject, err)
 			}
 		}
 

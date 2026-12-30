@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package faults_test
+package retry_test
 
 import (
 	"context"
@@ -21,12 +21,12 @@ import (
 
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 
-	"go.tbhb.dev/afakt/internal/modules/faults"
+	"go.tbhb.dev/afakt/internal/platform/retry"
 )
 
 // collected is what a Telemetry recorded.
 type collected struct {
-	telemetry *faults.Telemetry
+	telemetry *retry.Telemetry
 	spans     *tracetest.SpanRecorder
 	reader    *metric.ManualReader
 }
@@ -36,7 +36,7 @@ func collect(t *testing.T) collected {
 
 	spans, reader := tracetest.NewSpanRecorder(), metric.NewManualReader()
 
-	telemetry, err := faults.NewTelemetry(
+	telemetry, err := retry.NewTelemetry(
 		sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(spans)),
 		metric.NewMeterProvider(metric.WithReader(reader)),
 	)
@@ -198,7 +198,7 @@ func (c collected) retry(t *testing.T, limit time.Duration, try func(context.Con
 	opts := options(nil, 3, limit)
 	opts.Telemetry = c.telemetry
 
-	_ = faults.Retry(ctx, opts, func(ctx context.Context) error {
+	_ = retry.Retry(ctx, opts, func(ctx context.Context) error {
 		time.Sleep(time.Second)
 
 		if started := c.spans.Started(); !trace.SpanContextFromContext(ctx).
@@ -265,16 +265,16 @@ func TestNoTelemetry(t *testing.T) {
 	t.Parallel()
 
 	// Without providers, it works and records nothing.
-	silent, err := faults.NewTelemetry(nil, nil)
+	silent, err := retry.NewTelemetry(nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	for _, telemetry := range []*faults.Telemetry{nil, silent} {
+	for _, telemetry := range []*retry.Telemetry{nil, silent} {
 		opts := options(nil, 1, limit)
 		opts.Telemetry = telemetry
 
-		err = faults.Call(t.Context(), opts, refuse)
+		err = retry.Call(t.Context(), opts, refuse)
 		if !errors.Is(err, errUnreachable) {
 			t.Errorf("got %v, want the error of the try", err)
 		}
@@ -289,10 +289,10 @@ func TestNestedHasNoSpan(t *testing.T) {
 	opts := options(nil, 1, limit)
 	opts.Telemetry = seen.telemetry
 
-	_ = faults.Call(
+	_ = retry.Call(
 		t.Context(),
 		opts,
-		func(ctx context.Context) error { return faults.Call(ctx, opts, refuse) },
+		func(ctx context.Context) error { return retry.Call(ctx, opts, refuse) },
 	)
 
 	_, _, err := seen.only(t.Context())
