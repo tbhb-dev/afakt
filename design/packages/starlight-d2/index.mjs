@@ -4,10 +4,8 @@
 import fs from "node:fs"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
-import { light, dark } from "@afakt/tokens/values"
-import sharp from "sharp"
+import { siteRenderer, takeFinished } from "./images.mjs"
 import { overlay } from "./links.mjs"
-import { createRenderer } from "./render.mjs"
 
 export { createRenderer, renderPlan } from "./render.mjs"
 
@@ -17,7 +15,8 @@ function integration(parse) {
   function setup({ command, config, createCodegenDir, updateConfig }) {
     const dir = fileURLToPath(createCodegenDir())
     fs.mkdirSync(dir, { recursive: true })
-    renderer = createRenderer({ directory: dir, palettes: { light, dark }, version: sharp.versions })
+    renderer = siteRenderer(dir)
+    if (command === "build") takeFinished(config.root, dir)
     const site = { root: fileURLToPath(new URL("content/docs/", config.srcDir)), base: config.base, parse }
     updateConfig({ image: { service: { entrypoint: "@afakt/starlight-d2/png" } } })
     config.markdown.processor.options.mdastPlugins.push(({ fileURL }) => {
