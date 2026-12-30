@@ -23,7 +23,10 @@ import (
 	"go.tbhb.dev/afakt/sdk/go/workload"
 )
 
-const testSecretKind = "module-token"
+const (
+	cacheNoStore   = "no-store"
+	testSecretKind = "module-token"
+)
 
 type workloadCredentialsServer struct {
 	testValue workload.Token

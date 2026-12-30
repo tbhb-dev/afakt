@@ -20,7 +20,8 @@ guest: Guest {
   agent: afakt-guest-agent
 }
 
-server -> worker: jobs
+worker -> server: reports
+server -> worker: reservations and stops
 worker -> workload.supervisor: control socket
 server <-> workload.supervisor: supervisor connection
 workload.vmm -> guest: runs

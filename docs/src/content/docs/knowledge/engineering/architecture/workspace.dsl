@@ -1,4 +1,4 @@
-workspace "afakt" "The architecture of afakt, a factory that runs AI agents in microVMs through Temporal workflows and keeps the record of their work." {
+workspace "afakt" "The architecture of afakt, a factory that runs workloads in microVMs and keeps the record of their work." {
     !identifiers hierarchical
 
     model {
@@ -23,7 +23,7 @@ workspace "afakt" "The architecture of afakt, a factory that runs AI agents in m
                 "structurizr.inspection.model.softwaresystem.decisions" "ignore"
             }
 
-            cli = container "CLI" "afakt, the command for people. Calls the API. With --local, it runs a workload on this machine without a worker." "Go"
+            cli = container "CLI" "afakt, the command for people. Calls the server API for every workload." "Go"
             webUi = container "Web UI" "The single-page dashboard, served by the server and run in the browser." "React, TypeScript"
 
             server = container "Server" "afakt-server, the control plane. Serves the API, and runs the gateways, the session owners, the secrets service and the fault manager." "Go" {
@@ -38,12 +38,12 @@ workspace "afakt" "The architecture of afakt, a factory that runs AI agents in m
                 secrets = component "Secrets service" "Creates, refreshes and lends secrets. Each type has a provider in the server's code." "Go"
                 faultManager = component "Fault manager" "Collects fault reports, finds a common cause, starts recovery, gives permits for new work and keeps safe mode." "Go"
                 collector = component "Telemetry collector" "Proposed. Receives telemetry from commands, the web UI, workers, supervisors and the server. Stores or exports it. Agents, the web UI and detectors read it through the server." "Go, OpenTelemetry"
-                workflowsServer = component "Server workflows" "The agent dispatcher, the workload dispatcher, the session workflows, the outbox relay, alarm response and the scheduled sweeps." "Go, Temporal SDK"
+                workflowsServer = component "Server workflows" "The agent dispatcher, the Workload workflow, the session workflows, the outbox relay, alarm response and the scheduled sweeps." "Go, Temporal SDK"
                 scheduler = component "Scheduler" "Proposed. Chooses the worker for each workload that waits, and reserves its room there." "Go"
             }
 
-            worker = container "Worker" "afakt-worker runs on hosts of managed workloads, including beside a server. Prepares disks and starts and adopts supervisors. Local workloads use no worker." "Go" {
-                workloadRunner = component "Workload runner" "Proposed. Claims a workload, prepares its workspace, and follows its VM from the boot to the cleanup. Doesn't know agents." "Go, Temporal SDK"
+            worker = container "Worker" "afakt-worker runs workloads, including beside a server. Takes reservations and stops from the server and starts and adopts supervisors." "Go" {
+                execution = component "Workload execution" "Proposed. Reports to the server, prepares and claims reservations, and reports outcomes. Keeps a receipt on disk before starting a supervisor." "Go"
                 cache = component "Artifact cache" "The local store of verified OCI artifacts: VM images, container images and stored disks." "Go"
                 pool = component "Warm pool" "Proposed. Keeps booted machines without a workload ready to claim. macOS has no warm pool in this design." "Go"
                 harnessTelemetry = component "Telemetry endpoint" "Proposed. Accepts and limits harness telemetry and supplies the workload identity." "Go, OpenTelemetry"
@@ -90,7 +90,6 @@ workspace "afakt" "The architecture of afakt, a factory that runs AI agents in m
         operator -> afakt.webUi "Watches work, attaches to sessions and answers approvals" "Browser"
         caller -> afakt.server.api "Creates agents and reads results" "HTTPS, JSON"
         afakt.cli -> afakt.server.api "Calls the API. Command telemetry is proposed." "HTTPS or Unix socket"
-        afakt.cli -> afakt.supervisor.control "Runs local workloads" "Control socket"
         afakt.webUi -> afakt.server.api "Calls and attaches" "HTTPS, SSE, WebSocket"
         forge -> afakt.server.webhooks "Sends webhooks" "HTTPS"
         afakt.server.forgeProxy -> forge "Fetches repositories and pushes commits" "HTTPS"
@@ -121,7 +120,7 @@ workspace "afakt" "The architecture of afakt, a factory that runs AI agents in m
         afakt.server.forgeProxy -> afakt.server.secrets "Borrows a token" "In process"
         afakt.server.workflowsServer -> afakt.server.faultManager "Asks before new work" "In process"
         afakt.server.faultManager -> afakt.server.workflowsServer "Raises alarms" "In process"
-        afakt.server.workflowsServer -> afakt.server.scheduler "Has a workload placed" "In process"
+        afakt.server.workflowsServer -> afakt.database "Follows workload and launch records" "SQL"
         afakt.server.scheduler -> afakt.database "Reads the workers and reserves room" "SQL"
         afakt.server.api -> afakt.database "Reads and writes records and the outbox" "SQL"
         afakt.server.faultManager -> afakt.database "Keeps the history of faults" "SQL"
@@ -133,12 +132,11 @@ workspace "afakt" "The architecture of afakt, a factory that runs AI agents in m
         afakt.server -> afakt.inference "Runs local models" "gRPC"
 
         # Data plane
-        afakt.worker.workloadRunner -> afakt.temporal "Polls its task queue" "gRPC"
-        afakt.worker -> afakt.server.connections "Enrolls, renews, relays CSRs, sends faults and telemetry" "Worker link: gRPC, mTLS"
+        afakt.worker -> afakt.server.connections "Enrolls, reports workloads, receives reservations and stops, claims and reports ends" "Worker link: gRPC, mTLS"
         afakt.worker.harnessTelemetry -> afakt.server.connections "Passes harness telemetry on" "Worker link: gRPC, mTLS"
-        afakt.worker -> afakt.supervisor.control "Starts, adopts and controls" "Control socket"
+        afakt.worker.execution -> afakt.supervisor.control "Starts, adopts and controls" "Control socket"
         afakt.worker.pool -> afakt.supervisor.control "Boots and claims machines" "Control socket"
-        afakt.supervisor.control -> afakt.server.connections "Carries commands, tunnels, requests, audit records, fault reports and telemetry" "Supervisor connection: HTTP/2, mTLS"
+        afakt.supervisor.control -> afakt.server.connections "Carries commands, tunnels, credential requests, audit records, faults and telemetry" "Supervisor connection: HTTP/2, mTLS"
         afakt.supervisor.control -> afakt.supervisor.driverMacos "Uses on macOS" "In process"
         afakt.supervisor.control -> afakt.supervisor.driverLinux "Uses on Linux" "In process"
         afakt.supervisor.control -> afakt.supervisor.driverWindows "Uses on Windows" "In process"

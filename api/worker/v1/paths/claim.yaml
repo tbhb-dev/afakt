@@ -25,7 +25,7 @@ post:
           schema: {$ref: ../schemas/StartClaimAnswer.yaml}
     '400':
       $ref: ../../../common/v1/responses/Problem.yaml
-      description: 'InvalidRequest: the claim message is malformed or over its size limit.'
+      description: 'InvalidRequest: the claim message is malformed or exceeds 64 KiB.'
     '404':
       $ref: ../../../common/v1/responses/Problem.yaml
       description: 'NotFound: no such start.'

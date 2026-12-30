@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: >-
+  A new LLM profile. The server checks the provider and the name itself, so that an unknown provider has an error
+  code of its own.
+type: object
+additionalProperties: false
+required: [provider, name, secretID]
+properties:
+  provider: {description: The LLM provider., type: string, maxLength: 64}
+  name: {description: "The name, unique for its provider and project.", type: string, maxLength: 256}
+  secretID: {description: The secret's ID., type: string, maxLength: 64}

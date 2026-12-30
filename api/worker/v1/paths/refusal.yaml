@@ -22,7 +22,7 @@ post:
           schema: {$ref: ../schemas/StartReportAnswer.yaml}
     '400':
       $ref: ../../../common/v1/responses/Problem.yaml
-      description: 'InvalidRequest: the refusal message is malformed or over its size limit.'
+      description: 'InvalidRequest: the refusal message is malformed or exceeds 64 KiB.'
     '404':
       $ref: ../../../common/v1/responses/Problem.yaml
       description: 'NotFound: no such start.'
