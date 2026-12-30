@@ -1,0 +1,87 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: 'One start of a workload: what it runs, its state and what became of it.'
+type: object
+additionalProperties: false
+required: [id, workloadID, createdAt, command, exclusive, state, stdout, stderr, outputMissing]
+properties:
+  id:
+    description: The ID of this start.
+    type: string
+    maxLength: 41
+    pattern: ^workload_start_[0-7][0-9a-hjkmnp-tv-z]{25}$
+  workloadID:
+    description: The ID of its workload.
+    type: string
+    maxLength: 35
+    pattern: ^workload_[0-7][0-9a-hjkmnp-tv-z]{25}$
+  createdAt: {description: 'When the server recorded the start, in RFC 3339.', type: string, maxLength: 32}
+  command: {$ref: ./WorkloadCommand.yaml, description: The program and arguments for this start.}
+  activeDeadline:
+    description: How long the command may run from the worker's claim, for example 1h30m.
+    type: string
+    maxLength: 32
+  exclusive: {description: Whether one launcher uses the workload alone., type: boolean}
+  state:
+    description: Where the start is. Only Ended is final. A start whose reservation the server took back is Waiting.
+    type: string
+    enum: [Held, Waiting, Reserved, Claimed, Ended]
+    maxLength: 8
+  workerID:
+    description: The worker of the reservation, once there is one.
+    type: string
+    maxLength: 33
+    pattern: ^worker_[0-7][0-9a-hjkmnp-tv-z]{25}$
+  reservation:
+    description: The number of the reservation, once there is one.
+    type: integer
+    minimum: 1
+    maximum: 9007199254740991
+  reservedAt: {description: When the worker got the reservation in RFC 3339., type: string, maxLength: 32}
+  claimedAt: {description: When the worker claimed the start in RFC 3339., type: string, maxLength: 32}
+  startedAt: {description: 'When the main process started, in RFC 3339, once it has.', type: string, maxLength: 32}
+  finishedAt: {description: 'When the main process ended, in RFC 3339, once it has.', type: string, maxLength: 32}
+  endedAt: {description: 'When the start ended, in RFC 3339, on an ended start.', type: string, maxLength: 32}
+  stopRequestedAt:
+    description: When someone asked to stop the start, in RFC 3339, after such a request.
+    type: string
+    maxLength: 32
+  stopReason:
+    description: Why the start has to stop, after a request to stop it.
+    type: string
+    maxLength: 63
+    pattern: ^[A-Z][A-Za-z]*$
+  outcome:
+    description: How the start ended, once that's known.
+    type: string
+    enum: [Succeeded, Failed, Stopped, Lost]
+    maxLength: 9
+  reason:
+    description: Why the outcome is what it is, when a reason came with it.
+    type: string
+    maxLength: 63
+    pattern: ^[A-Z][A-Za-z]*$
+  exitCode:
+    description: The exit status of the main process, when it came with the outcome.
+    type: integer
+    minimum: 0
+    maximum: 255
+  stdout:
+    description: What became of the output that the main process wrote to standard output.
+    $ref: ./WorkloadOutputState.yaml
+  stderr:
+    description: What became of the output that the main process wrote to standard error.
+    $ref: ./WorkloadOutputState.yaml
+  outputMissing: {description: Whether some output of the start is gone for good., type: boolean}
+  exclusiveText: {description: Why the launcher needs the workload to itself., type: string, maxLength: 1024}
+  refusal: {$ref: ./WorkloadStartRefusal.yaml, description: The last time that a worker didn't take the start.}
+  unreachable:
+    description: 'The worker has claimed the start and hasn''t reported for a minute. Nothing else changes: the
+      start keeps its room.'
+    type: boolean
+  retryAfter:
+    description: When the next try is due, in RFC 3339, while a start waits after a failed one.
+    type: string
+    maxLength: 35

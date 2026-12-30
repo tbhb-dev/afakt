@@ -10,6 +10,7 @@ go_test(
     name = "layers_test",
     size = "small",
     srcs = [
+        "api_test.go",
         "layers_test.go",
         "migrations_test.go",
         "modules_test.go",
