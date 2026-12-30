@@ -171,11 +171,20 @@ type Error = common.Error
 // FieldError What's wrong with one field of a request.
 type FieldError = common.FieldError
 
+// GitHubPersonalAccessToken A GitHub personal access token reference.
+type GitHubPersonalAccessToken struct {
+	// SecretName The name of an existing secret of type github-token.
+	SecretName string `json:"secretName"`
+}
+
 // ServerStopping The server refused the request before dispatching it because it is stopping.
 type ServerStopping = common.ServerStopping
 
 // Workload One workload in the server's project, including one that has ended.
 type Workload struct {
+	// FirstStartID The permanent ID of the start recorded when the workload was created. Use it to read output and the exit code.
+	FirstStartID string `json:"firstStartID"`
+
 	// Id The permanent ID.
 	Id string `json:"id"`
 
@@ -222,6 +231,15 @@ type WorkloadContentRef struct {
 	Size int `json:"size"`
 }
 
+// WorkloadCredential A named reference to exactly one kind of credential for a workload.
+type WorkloadCredential struct {
+	// GithubPersonalAccessToken A reference to a stored GitHub personal access token.
+	GithubPersonalAccessToken GitHubPersonalAccessToken `json:"githubPersonalAccessToken"`
+
+	// Name The name of this credential within the workload.
+	Name string `json:"name"`
+}
+
 // WorkloadOutputBytes Raw bytes that a workload wrote. They're data from a guest, and nothing about them is checked.
 type WorkloadOutputBytes = string
 
@@ -237,10 +255,16 @@ type WorkloadResources struct {
 	Vcpus int `json:"vcpus"`
 }
 
-// WorkloadSpec What this workload runs, with all defaults filled in.
+// WorkloadSpec What the workload runs. The server fills in defaults when it returns the spec.
 type WorkloadSpec struct {
 	// Containers The one main container.
 	Containers []WorkloadContainer `json:"containers"`
+
+	// Credentials Credential references for the workload. Each name must be unique in this list.
+	Credentials *[]WorkloadCredential `json:"credentials,omitempty"`
+
+	// LlmProfile The name of an existing LLM profile, in the form PROVIDER:NAME.
+	LlmProfile *string `json:"llmProfile,omitempty"`
 
 	// Resources The size of the virtual machine.
 	Resources WorkloadResources `json:"resources"`
@@ -390,6 +414,9 @@ type ReadWorkloadOutputParams struct {
 // ReadWorkloadOutputParamsStream defines parameters for ReadWorkloadOutput.
 type ReadWorkloadOutputParamsStream string
 
+// CreateWorkloadJSONRequestBody defines body for CreateWorkload for application/json ContentType.
+type CreateWorkloadJSONRequestBody = WorkloadSpec
+
 // StopWorkloadStartJSONRequestBody defines body for StopWorkloadStart for application/json ContentType.
 type StopWorkloadStartJSONRequestBody = WorkloadStopRequest
 
@@ -467,6 +494,24 @@ func WithRequestEditorFn(fn RequestEditorFn) ClientOption {
 // The interface specification for the client above.
 type ClientInterface interface {
 
+	// CreateWorkloadWithBody Create a workload and record its first start.
+	//
+	// The server picks the worker that will run the start.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /api/v1/workloads (the `CreateWorkload` operationId).
+	CreateWorkloadWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateWorkload Create a workload and record its first start.
+	//
+	// The server picks the worker that will run the start.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /api/v1/workloads (the `CreateWorkload` operationId).
+	CreateWorkload(ctx context.Context, body CreateWorkloadJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// CreateWorkloadInputWithBody Store an input of a workload, and get a reference to it.
 	//
 	// Takes any type of body and a specified content type.
@@ -504,6 +549,44 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /api/v1/workloads/{id}/starts/{start}/stop (the `StopWorkloadStart` operationId).
 	StopWorkloadStart(ctx context.Context, id WorkloadID, start StartID, body StopWorkloadStartJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+}
+
+// CreateWorkloadWithBody Create a workload and record its first start.
+//
+// The server picks the worker that will run the start.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /api/v1/workloads (the `CreateWorkload` operationId).
+func (c *Client) CreateWorkloadWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateWorkloadRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateWorkload Create a workload and record its first start.
+//
+// The server picks the worker that will run the start.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /api/v1/workloads (the `CreateWorkload` operationId).
+func (c *Client) CreateWorkload(ctx context.Context, body CreateWorkloadJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateWorkloadRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
 }
 
 // CreateWorkloadInputWithBody Store an input of a workload, and get a reference to it.
@@ -602,6 +685,46 @@ func (c *Client) StopWorkloadStart(ctx context.Context, id WorkloadID, start Sta
 		return nil, err
 	}
 	return c.Client.Do(req)
+}
+
+// NewCreateWorkloadRequest calls the generic CreateWorkload builder with application/json body
+func NewCreateWorkloadRequest(server string, body CreateWorkloadJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateWorkloadRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewCreateWorkloadRequestWithBody constructs an http.Request for the CreateWorkload method, with any body, and a specified content type
+func NewCreateWorkloadRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/workloads"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
 }
 
 // NewCreateWorkloadInputRequestWithBody constructs an http.Request for the CreateWorkloadInput method, with any body, and a specified content type
@@ -916,6 +1039,24 @@ func WithBaseURL(baseURL string) ClientOption {
 // ClientWithResponsesInterface is the interface specification for the client with responses above.
 type ClientWithResponsesInterface interface {
 
+	// CreateWorkloadWithBodyWithResponse Create a workload and record its first start.
+	//
+	// The server picks the worker that will run the start.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/workloads (the `CreateWorkload` operationId).
+	CreateWorkloadWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateWorkloadResponse, error)
+
+	// CreateWorkloadWithResponse Create a workload and record its first start.
+	//
+	// The server picks the worker that will run the start.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/workloads (the `CreateWorkload` operationId).
+	CreateWorkloadWithResponse(ctx context.Context, body CreateWorkloadJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateWorkloadResponse, error)
+
 	// CreateWorkloadInputWithBodyWithResponse Store an input of a workload, and get a reference to it.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -959,6 +1100,103 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /api/v1/workloads/{id}/starts/{start}/stop (the `StopWorkloadStart` operationId).
 	StopWorkloadStartWithResponse(ctx context.Context, id WorkloadID, start StartID, body StopWorkloadStartJSONRequestBody, reqEditors ...RequestEditorFn) (*StopWorkloadStartResponse, error)
+}
+
+// CreateWorkloadResponse201Headers the declared response headers of an HTTP 201 response for CreateWorkload
+type CreateWorkloadResponse201Headers struct {
+	Location string
+}
+
+type CreateWorkloadResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *Workload
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *Problem
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Error
+	// ApplicationproblemJSON504 the response for an HTTP 504 `application/problem+json` response
+	ApplicationproblemJSON504 *Problem
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers201 the parsed response headers for an HTTP 201 response
+	Headers201 *CreateWorkloadResponse201Headers
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateWorkloadResponse) GetJSON201() *Workload {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CreateWorkloadResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r CreateWorkloadResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CreateWorkloadResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r CreateWorkloadResponse) GetApplicationproblemJSON500() *Problem {
+	return r.ApplicationproblemJSON500
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r CreateWorkloadResponse) GetApplicationproblemJSON503() *Error {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSON504 returns the response for an HTTP 504 `application/problem+json` response
+func (r CreateWorkloadResponse) GetApplicationproblemJSON504() *Problem {
+	return r.ApplicationproblemJSON504
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreateWorkloadResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateWorkloadResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateWorkloadResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateWorkloadResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateWorkloadResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
 }
 
 type CreateWorkloadInputResponse struct {
@@ -1433,6 +1671,36 @@ func (r StopWorkloadStartResponse) ContentType() string {
 	return ""
 }
 
+// CreateWorkloadWithBodyWithResponse Create a workload and record its first start.
+//
+// The server picks the worker that will run the start.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/workloads (the `CreateWorkload` operationId).
+func (c *ClientWithResponses) CreateWorkloadWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateWorkloadResponse, error) {
+	rsp, err := c.CreateWorkloadWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateWorkloadResponse(rsp)
+}
+
+// CreateWorkloadWithResponse Create a workload and record its first start.
+//
+// The server picks the worker that will run the start.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/workloads (the `CreateWorkload` operationId).
+func (c *ClientWithResponses) CreateWorkloadWithResponse(ctx context.Context, body CreateWorkloadJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateWorkloadResponse, error) {
+	rsp, err := c.CreateWorkload(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateWorkloadResponse(rsp)
+}
+
 // CreateWorkloadInputWithBodyWithResponse Store an input of a workload, and get a reference to it.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -1511,6 +1779,97 @@ func (c *ClientWithResponses) StopWorkloadStartWithResponse(ctx context.Context,
 		return nil, err
 	}
 	return ParseStopWorkloadStartResponse(rsp)
+}
+
+// ParseCreateWorkloadResponse parses an HTTP response from a CreateWorkloadWithResponse call
+func ParseCreateWorkloadResponse(rsp *http.Response) (*CreateWorkloadResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateWorkloadResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest Workload
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 504:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON504 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	case rsp.StatusCode == 503:
+		// Content-type (text/plain) unsupported
+
+	}
+
+	switch {
+	case rsp.StatusCode == 201:
+		var headers CreateWorkloadResponse201Headers
+		if values := rsp.Header.Values("Location"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Location", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.Location = value
+		}
+		response.Headers201 = &headers
+	}
+
+	return response, nil
 }
 
 // ParseCreateWorkloadInputResponse parses an HTTP response from a CreateWorkloadInputWithResponse call

@@ -22,6 +22,9 @@ import (
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
+	// CreateWorkload Create a workload and record its first start.
+	// (POST /api/v1/workloads)
+	CreateWorkload(w http.ResponseWriter, r *http.Request)
 	// CreateWorkloadInput Store an input of a workload, and get a reference to it.
 	// (POST /api/v1/workloads/inputs)
 	CreateWorkloadInput(w http.ResponseWriter, r *http.Request, params CreateWorkloadInputParams)
@@ -47,6 +50,20 @@ type ServerInterfaceWrapper struct {
 }
 
 type MiddlewareFunc func(http.Handler) http.Handler
+
+// CreateWorkload operation middleware
+func (siw *ServerInterfaceWrapper) CreateWorkload(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateWorkload(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
 
 // CreateWorkloadInput operation middleware
 func (siw *ServerInterfaceWrapper) CreateWorkloadInput(w http.ResponseWriter, r *http.Request) {
@@ -378,6 +395,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 		ErrorHandlerFunc:   options.ErrorHandlerFunc,
 	}
 
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/workloads", wrapper.CreateWorkload)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/workloads/{id}", wrapper.GetWorkload)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/workloads/{id}/starts/{start}", wrapper.GetWorkloadStart)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/workloads/{id}/starts/{start}/stop", wrapper.StopWorkloadStart)
@@ -388,6 +406,156 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 }
 
 type ProblemApplicationProblemPlusJSONResponse Error
+
+type CreateWorkloadRequestObject struct {
+	Body *CreateWorkloadJSONRequestBody
+}
+
+type CreateWorkloadResponseObject interface {
+	VisitCreateWorkloadResponse(w http.ResponseWriter) error
+}
+
+type CreateWorkload201ResponseHeaders struct {
+	Location string
+}
+
+type CreateWorkload201JSONResponse struct {
+	Body    Workload
+	Headers CreateWorkload201ResponseHeaders
+}
+
+func (response CreateWorkload201JSONResponse) VisitCreateWorkloadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Location", response.Headers.Location, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Location: %w", err)
+		}
+		w.Header().Set("Location", v)
+	}
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateWorkload400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response CreateWorkload400ApplicationProblemPlusJSONResponse) VisitCreateWorkloadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateWorkload403ApplicationProblemPlusJSONResponse Error
+
+func (response CreateWorkload403ApplicationProblemPlusJSONResponse) VisitCreateWorkloadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateWorkload404ApplicationProblemPlusJSONResponse Error
+
+func (response CreateWorkload404ApplicationProblemPlusJSONResponse) VisitCreateWorkloadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateWorkload500ApplicationProblemPlusJSONResponse Error
+
+func (response CreateWorkload500ApplicationProblemPlusJSONResponse) VisitCreateWorkloadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateWorkload503ApplicationProblemPlusJSONResponse Error
+
+func (response CreateWorkload503ApplicationProblemPlusJSONResponse) VisitCreateWorkloadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateWorkload503TextResponse ServerStopping
+
+func (response CreateWorkload503TextResponse) VisitCreateWorkloadResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "text/plain")
+	w.WriteHeader(503)
+
+	_, err := w.Write([]byte(fmt.Sprint(response)))
+	return err
+}
+
+type CreateWorkload504ApplicationProblemPlusJSONResponse Error
+
+func (response CreateWorkload504ApplicationProblemPlusJSONResponse) VisitCreateWorkloadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateWorkloaddefaultApplicationProblemPlusJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response CreateWorkloaddefaultApplicationProblemPlusJSONResponse) VisitCreateWorkloadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
 
 type CreateWorkloadInputRequestObject struct {
 	Params CreateWorkloadInputParams
@@ -1146,6 +1314,9 @@ func (response StopWorkloadStartdefaultApplicationProblemPlusJSONResponse) Visit
 
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
+	// CreateWorkload Create a workload and record its first start.
+	// (POST /api/v1/workloads)
+	CreateWorkload(ctx context.Context, request CreateWorkloadRequestObject) (CreateWorkloadResponseObject, error)
 	// CreateWorkloadInput Store an input of a workload, and get a reference to it.
 	// (POST /api/v1/workloads/inputs)
 	CreateWorkloadInput(ctx context.Context, request CreateWorkloadInputRequestObject) (CreateWorkloadInputResponseObject, error)
@@ -1203,6 +1374,37 @@ type strictHandler struct {
 	ssi         StrictServerInterface
 	middlewares []StrictMiddlewareFunc
 	options     StrictHTTPServerOptions
+}
+
+// CreateWorkload operation middleware
+func (sh *strictHandler) CreateWorkload(w http.ResponseWriter, r *http.Request) {
+	var request CreateWorkloadRequestObject
+
+	var body CreateWorkloadJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateWorkload(ctx, request.(CreateWorkloadRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateWorkload")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateWorkloadResponseObject); ok {
+		if err := validResponse.VisitCreateWorkloadResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
 }
 
 // CreateWorkloadInput operation middleware

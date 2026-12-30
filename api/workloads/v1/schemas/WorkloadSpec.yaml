@@ -2,7 +2,7 @@
 # Copyright Tony Burns
 
 ---
-description: What this workload runs, with all defaults filled in.
+description: What the workload runs. The server fills in defaults when it returns the spec.
 type: object
 additionalProperties: false
 required: [type, resources, containers]
@@ -19,3 +19,13 @@ properties:
     minItems: 1
     maxItems: 1
     items: {$ref: ./WorkloadContainer.yaml}
+  llmProfile:
+    description: 'The name of an existing LLM profile, in the form PROVIDER:NAME.'
+    type: string
+    maxLength: 75
+    pattern: '^[a-z][a-z0-9-]*:[a-z][a-z0-9-]{0,62}$'
+  credentials:
+    description: Credential references for the workload. Each name must be unique in this list.
+    type: array
+    maxItems: 32
+    items: {$ref: ./WorkloadCredential.yaml}
