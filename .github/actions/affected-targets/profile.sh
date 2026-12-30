@@ -15,7 +15,8 @@ id=$(date +%s%N)
 args=() placed=
 for arg; do
   args+=("$arg")
-  if [[ -z $placed && $arg != -* ]]; then
+  # A startup option's value can stand alone, so look for the command itself.
+  if [[ -z $placed && $arg =~ ^(build|config|cquery|info|mod|query|shutdown|version)$ ]]; then
     placed=1
     args+=("--profile=$dir/$id.profile.gz" --noslim_profile
       --experimental_collect_pressure_stall_indicators
