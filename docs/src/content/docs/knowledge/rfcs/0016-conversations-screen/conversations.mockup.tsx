@@ -10,7 +10,7 @@ import { StateChip } from '@afakt/ui/StateChip'
 import { Tabs } from '@afakt/ui/Tabs'
 import { TextArea } from '@afakt/ui/TextArea'
 import '@afakt/ui/styles.css'
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import './conversations.mockup.css'
 
 type Mark = 'Routine' | 'Watch' | 'Decision' | 'Unknown' | 'Ended'
@@ -44,8 +44,16 @@ function Said({ by, children }: { by: string; children: ReactNode }) {
   return <article className="said" data-you={by === 'You' || undefined}><strong>{by}</strong><div>{children}</div></article>
 }
 
+// The answer to the question is one value, so every part of the screen shows the same. Unsent text is kept for each conversation.
+const Shared = createContext<{ answer: string; setAnswer: (a: string) => void; drafts: Record<string, string>; setDraft: (to: string, text: string) => void }>(null!)
+
+function useLinked() {
+  const { answer } = useContext(Shared)
+  return LINKED.map((l): Linked => !answer ? l : l.id === 'question' ? { ...l, mark: 'Ended', state: 'Answered' } : l.id === 'skip' ? { ...l, mark: 'Routine', state: 'Building', text: 'The build started after your answer.', facts: l.facts.slice(0, 1) } : l)
+}
+
 function Card({ id, open }: { id: string; open: (id: string) => void }) {
-  const item = LINKED.find((l) => l.id === id)!
+  const item = useLinked().find((l) => l.id === id)!
   return (
     <button type="button" className="card" onClick={() => open(id)}>
       <span className="quiet">{item.kind.replace(/s$/, '')}</span><strong>{item.title}</strong><StateChip state={item.mark}>{item.state}</StateChip>
@@ -53,28 +61,28 @@ function Card({ id, open }: { id: string; open: (id: string) => void }) {
   )
 }
 
-function Composer({ to, busy, first }: { to?: string; busy?: boolean; first?: boolean }) {
-  const [text, setText] = useState('')
-  const [sent, setSent] = useState('')
+function Composer({ to, busy, onSend, onStop }: { to?: string; busy?: boolean; onSend: (text: string) => void; onStop?: () => void }) {
+  const { drafts, setDraft } = useContext(Shared)
+  const key = to ?? ''
+  const text = drafts[key] ?? ''
   return (
-    <form className="composer" onSubmit={(e) => { e.preventDefault(); if (text.trim()) { setSent(text); setText('') } }}>
-      {sent && <p className="quiet" role="status">{busy ? 'The agent reads this after its current step' : 'Sent'}: {sent}</p>}
-      <TextArea label={to ? `Message to ${to}` : 'First message'} rows={first ? 4 : 2} value={text} onChange={(e) => setText(e.target.value)} />
+    <form className="composer" onSubmit={(e) => { e.preventDefault(); if (text.trim()) { setDraft(key, ''); onSend(text.trim()) } }}>
+      <TextArea label={to ? `Message to ${to}` : 'First message'} rows={to ? 2 : 4} value={text} onChange={(e) => setDraft(key, e.target.value)} />
       <div className="bar">
-        <span className="bar settings" data-first={first}>
-          <Select label="Agent profile" options={['Coordinator', 'Researcher', 'Builder']} defaultValue="Coordinator" />
-          <Select label="Project" options={['No project', 'afakt', 'phone-app']} defaultValue={first ? 'No project' : 'afakt'} />
+        <span className="bar settings" data-first={!to || undefined}>
+          <Select label="Agent profile" options={['Coordinator', 'Researcher', 'Reviewer']} defaultValue="Coordinator" />
+          {to ? <span className="quiet">Project: afakt</span> : <Select label="Project" options={['No project', 'afakt', 'phone-app']} defaultValue="No project" />}
         </span>
         <span className="grow" />
-        {busy && <Button type="button">Stop</Button>}
-        <Button primary disabled={!text.trim()}>{first ? 'Start' : 'Send'}</Button>
+        {busy && <Button type="button" onClick={onStop}>Stop</Button>}
+        <Button primary disabled={!text.trim()}>{to ? 'Send' : 'Start'}</Button>
       </div>
     </form>
   )
 }
 
 function Question() {
-  const [answer, setAnswer] = useState('')
+  const { answer, setAnswer } = useContext(Shared)
   return (
     <section className="ask" aria-label="A question for you">
       <div className="bar"><strong>May main skip tests too?</strong><span className="grow" /><StateChip state={answer ? 'Ended' : 'Decision'}>{answer ? 'Answered' : 'Needs you'}</StateChip></div>
@@ -84,13 +92,7 @@ function Question() {
   )
 }
 
-function Thread({ view, stopped, open }: { view: string; stopped: boolean; open: (id: string) => void }) {
-  if (view === VIEWS[1]) return (
-    <>
-      <Said by="Faster test results"><p>Compare three tools that pick the tests for a change. We need one that works with Bazel.</p></Said>
-      <Said by="Compare test tools"><p>Two of the three work with Bazel. I’m trying both on the last 50 changes.</p></Said>
-    </>
-  )
+function Story({ open }: { open: (id: string) => void }) {
   return (
     <>
       <Said by="You"><p>The tests take too long. I want results within ten minutes.</p></Said>
@@ -106,60 +108,97 @@ function Thread({ view, stopped, open }: { view: string; stopped: boolean; open:
         <Card id="report" open={open} />
         <Question />
       </Said>
-      {stopped
-        ? <p className="notice"><StateChip state="Watch">Interrupted</StateChip> The agent stopped in the middle of its reply. Your next message continues from here.</p>
-        : <p className="quiet bar" role="status"><span className="spinner" aria-hidden="true" />Working for 40 s · comparing the two tools</p>}
     </>
   )
 }
 
-// Any other conversation of the list is idle and short.
-function Idle({ name }: { name: string }) {
+const FIRST = (
+  <>
+    <Said by="You"><p>The tests take too long. What could we do about it?</p></Said>
+    <Said by="Agent">
+      <details><summary>Read 14 files</summary><p className="quiet">Read · 14 files · 6 s</p></details>
+      <p>Most of the time goes to tests whose inputs didn’t change. Reusing their earlier results would help most.</p>
+    </Said>
+    <Said by="You"><p>How much would that save?</p></Said>
+    <Said by="Agent"><p>About five of the 14 minutes. I’m checking that against the last 50 runs, and</p></Said>
+  </>
+)
+const COMPARE = (
+  <>
+    <Said by="Faster test results"><p>Compare three tools that pick the tests for a change. We need one that works with Bazel.</p></Said>
+    <Said by="Compare test tools"><p>Two of the three work with Bazel. I’m trying both on the last 50 changes.</p></Said>
+  </>
+)
+const OLD = <Said by="Agent"><p>Here’s what I found. Tell me if you want me to go on.</p></Said>
+
+type Reply = 'working' | 'stopped' | 'interrupted' | 'idle'
+
+// The messages of one conversation, with its composer. A message sent during a reply waits until the reply ends.
+function Talk({ name, start, children, below }: { name: string; start: Reply; children: ReactNode; below?: ReactNode }) {
+  const [reply, setReply] = useState(start)
+  const [sent, setSent] = useState<{ text: string; waits: boolean }[]>([])
+  const busy = reply === 'working'
+  const stop = () => {
+    if (!sent.some((m) => m.waits)) setReply('stopped')
+    setSent(sent.map((m) => ({ ...m, waits: false })))
+  }
+  const thread = useRef<HTMLDivElement>(null)
+  // A chat opens at its newest message, and follows it.
+  useLayoutEffect(() => { thread.current!.scrollTop = thread.current!.scrollHeight }, [sent, reply])
   return (
     <div className="chat">
-      <div className="thread">
-        <Said by="You"><p>{name}</p></Said>
-        <Said by="Agent"><p>Here’s what I found. Tell me if you want me to go on.</p></Said>
-        <p className="quiet">Idle. Your next message continues with the same files and history.</p>
+      <div className="thread" ref={thread}>
+        {children}
+        {sent.filter((m) => !m.waits).map((m, i) => <Said key={i} by="You"><p>{m.text}</p></Said>)}
+        {busy && <p className="quiet bar" role="status"><span className="spinner" aria-hidden="true" />Working for 40 s</p>}
+        {reply === 'stopped' && <p className="quiet" role="status">You stopped this reply.</p>}
+        {reply === 'interrupted' && <p><StateChip state="Watch">Interrupted</StateChip> The agent stopped in the middle of its reply. Your next message continues from here.</p>}
+        {reply === 'idle' && <p className="quiet">Idle. Your next message continues with the same files and history.</p>}
+        {sent.filter((m) => m.waits).map((m, i) => <Said key={i} by="You"><p>{m.text}</p><p className="quiet">Waits until this reply ends</p></Said>)}
       </div>
-      <div className="foot"><Composer to={name} /></div>
+      <div className="foot">
+        <Composer to={name} busy={busy} onStop={stop} onSend={(text) => { setSent([...sent, { text, waits: busy }]); setReply('working') }} />
+        {below}
+      </div>
     </div>
   )
 }
 
-function Chat({ start, stopped, open }: { start: string; stopped: boolean; open: (id: string) => void }) {
+function Chat({ start, reply, open }: { start: string; reply: Reply; open: (id: string) => void }) {
   const [view, setView] = useState(start)
-  const task = view === VIEWS[2]
-  const thread = useRef<HTMLDivElement>(null)
-  // A chat opens at its newest message.
-  useLayoutEffect(() => { thread.current!.scrollTop = thread.current!.scrollHeight }, [view])
-  return (
-    <div className="chat">
-      <div className="thread" ref={thread}>{task ? <LogViewer lines={LOG} initialFollow /> : <Thread view={view} stopped={stopped} open={open} />}</div>
-      <div className="foot">
-        {task ? <p className="quiet">A task takes no messages. Its result goes to Faster test results.</p> : <Composer key={view} to={view === VIEWS[0] ? 'Faster test results' : view} busy={!stopped} />}
-        <div className="switcher" role="group" aria-label="Show">
-          {VIEWS.map((v, i) => <button type="button" key={v} aria-pressed={v === view} onClick={() => setView(v)}>{v}<span className="quiet">{['', 'Conversation · working', 'Task · ended'][i]}</span></button>)}
-        </div>
-      </div>
+  const switcher = (
+    <div className="switcher" role="group" aria-label="Show">
+      {VIEWS.map((v, i) => <button type="button" key={v} aria-pressed={v === view} onClick={() => setView(v)}>{v}<span className="quiet">{['', 'Conversation · working', 'Task · ended'][i]}</span></button>)}
     </div>
   )
+  if (view === VIEWS[2]) return (
+    <div className="chat">
+      <div className="thread"><LogViewer lines={LOG} initialFollow /></div>
+      <div className="foot"><p className="quiet">A task takes no messages. Its result goes to Faster test results.</p>{switcher}</div>
+    </div>
+  )
+  return view === VIEWS[1]
+    ? <Talk key={view} name={view} start="working" below={switcher}>{COMPARE}</Talk>
+    : <Talk key={view} name="Faster test results" start={reply} below={switcher}><Story open={open} /></Talk>
 }
 
 function Work({ open }: { open: (id: string) => void }) {
+  const linked = useLinked()
   return (
     <div className="work">
-      <dl className="sums">{[['Test runs, median', '11 min'], ['Goal', '10 min'], ['Parts done', '1 of 3'], ['Needs you', '1']].map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
-      {LINKED.filter((l) => l.kind === 'Work items' || l.kind === 'Builds').map((l) => <Card key={l.id} id={l.id} open={open} />)}
+      <dl className="sums">{[['Test runs, median', '11 min'], ['Goal', '10 min'], ['Parts done', '1 of 3'], ['Needs you', String(linked.filter((l) => l.id === 'question' && l.mark === 'Decision').length)]].map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+      {linked.filter((l) => l.kind === 'Work items' || l.kind === 'Builds').map((l) => <Card key={l.id} id={l.id} open={open} />)}
     </div>
   )
 }
 
 function Race() {
+  const { answer } = useContext(Shared)
+  const race = RACE.map((lane): typeof lane => answer && lane[2] === 'Waits for you' ? [lane[0], 1, 'Building'] : lane)
   return (
     <div className="race">
       <div className="lane quiet"><span />{STAGES.map((s) => <span key={s}>{s}</span>)}</div>
-      {RACE.map(([name, at, state]) => (
+      {race.map(([name, at, state]) => (
         <div className="lane" key={name}><span><strong>{name}</strong><br /><span className="quiet">{state}</span></span>{STAGES.map((s, i) => <span key={s} className="step" data-past={i <= at || undefined}>{i === at && <span role="img" aria-label={`Here: ${s}`}>🐌</span>}</span>)}</div>
       ))}
     </div>
@@ -167,7 +206,8 @@ function Race() {
 }
 
 function Panel({ shown, open }: { shown: string; open: (id: string) => void }) {
-  const item = LINKED.find((l) => l.id === shown)
+  const linked = useLinked()
+  const item = linked.find((l) => l.id === shown)
   if (item) return (
     <div className="linked">
       <div><Button onClick={() => open('')}>Back</Button></div>
@@ -175,6 +215,7 @@ function Panel({ shown, open }: { shown: string; open: (id: string) => void }) {
       <h2>{item.title}</h2>
       <div><StateChip state={item.mark}>{item.state}</StateChip></div>
       <p>{item.text}</p>
+      {item.id === 'question' && <Question />}
       <dl className="facts">{item.facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
       <a href="#workspace">Open full page</a>
     </div>
@@ -182,8 +223,8 @@ function Panel({ shown, open }: { shown: string; open: (id: string) => void }) {
   return (
     <div className="linked">
       <h2>Linked</h2>
-      {[...new Set(LINKED.map((l) => l.kind))].map((kind) => (
-        <section key={kind}><h3>{kind}</h3>{LINKED.filter((l) => l.kind === kind).map((l) => (
+      {[...new Set(linked.map((l) => l.kind))].map((kind) => (
+        <section key={kind}><h3>{kind}</h3>{linked.filter((l) => l.kind === kind).map((l) => (
           <button type="button" className="link" key={l.id} onClick={() => open(l.id)}><span>{l.title}</span><StateChip state={l.mark}>{l.state}</StateChip></button>
         ))}</section>
       ))}
@@ -191,11 +232,11 @@ function Panel({ shown, open }: { shown: string; open: (id: string) => void }) {
   )
 }
 
-function Conversations({ current, loading, pick }: { current: string; loading: boolean; pick: (name: string) => void }) {
+function Conversations({ current, loading, groups, pick }: { current: string; loading: boolean; groups: typeof LIST; pick: (name: string) => void }) {
   return (
     <nav className="list" aria-label="Conversations">
       <Button primary onClick={() => pick('')}>New conversation</Button>
-      {loading ? <Loading what="the conversations" /> : LIST.map(([group, items]) => (
+      {loading ? <Loading what="the conversations" /> : groups.filter(([, items]) => items.length).map(([group, items]) => (
         <section key={group}><h2>{group}</h2>{items.map(([name, , note]) => (
           <button type="button" key={name} aria-current={name === current ? 'page' : undefined} onClick={() => pick(name)}><span>{name}</span><span className="quiet">{note}</span></button>
         ))}</section>
@@ -204,33 +245,65 @@ function Conversations({ current, loading, pick }: { current: string; loading: b
   )
 }
 
+const MAIN = 'Faster test results'
+
 export default function ConversationsScreen() {
   const state = new URLSearchParams(window.location.search).get('state')
-  const [current, setCurrent] = useState(state === 'new' ? '' : 'Faster test results')
-  const [list, setList] = useState(state === 'list' || !window.matchMedia('(max-width: 66rem)').matches)
-  const [shown, setShown] = useState(state === 'record' ? 'build' : '')
-  const [panel, setPanel] = useState(state === 'record' || !window.matchMedia('(max-width: 82rem)').matches)
-  const open = (id: string) => { setShown(id); setPanel(true) }
+  const narrow = (width: string) => window.matchMedia(`(max-width: ${width})`).matches
+  const first = state === 'first'
   const loading = state === 'loading'
-  const start = state === 'task' ? VIEWS[2] : state === 'sub' ? VIEWS[1] : VIEWS[0]
+  const [current, setCurrent] = useState(state === 'new' ? '' : MAIN)
+  const [started, setStarted] = useState<{ name: string; text: string }[]>([])
+  const [list, setList] = useState(state === 'list' || !narrow('66rem'))
+  const [shown, setShown] = useState(state === 'record' ? 'build' : '')
+  const [panel, setPanel] = useState(state !== 'record' && !narrow('82rem'))
+  // On a phone, the shell opens a panel only after the page has loaded.
+  useEffect(() => { if (state === 'record') setPanel(true) }, [state])
+  const [answer, setAnswer] = useState('')
+  const [drafts, setDrafts] = useState<Record<string, string>>({})
+  const open = (id: string) => { setShown(id); setPanel(true) }
+  const own = started.find((c) => c.name === current)
+  const linked = current === MAIN && !first
+  const working: typeof LIST[0][1] = [...started.map((c): [string, Mark, string] => [c.name, 'Routine', 'Just now']), ...(first || answer ? [[MAIN, 'Routine', 'Now'] as [string, Mark, string]] : []), ...(first ? [] : LIST[1]![1])]
+  const groups: typeof LIST = [['Needs you', first || answer ? [] : LIST[0]![1]], ['Working', working], LIST[2]!]
+  const begin = (text: string) => {
+    const short = text.split('\n')[0]!.slice(0, 40)
+    const name = [short, ...[2, 3, 4, 5, 6, 7, 8, 9].map((n) => `${short} (${n})`)].find((n) => !groups.some(([, items]) => items.some(([other]) => other === n)))!
+    setStarted([{ name, text }, ...started])
+    setCurrent(name)
+  }
+  const pick = (name: string) => { setCurrent(name); if (narrow('42rem')) setList(false) }
+  const reply: Reply = state === 'interrupted' ? 'interrupted' : 'working'
+  let middle = <Talk key={current} name={current} start="idle"><Said by="You"><p>{current}</p></Said>{OLD}</Talk>
+  if (loading) middle = <div className="thread"><Loading what="the messages" /></div>
+  else if (!current) middle = <div className="new"><h2>What do you want to do?</h2><p className="quiet">Ask something, plan work, or start a project.</p><Composer onSend={begin} /></div>
+  else if (own) middle = <Talk key={current} name={current} start="working"><Said by="You"><p>{own.text}</p></Said></Talk>
+  else if (first && current === MAIN) middle = <Talk key={current} name={current} start="working">{FIRST}</Talk>
+  else if (linked) middle = (
+    <Tabs key={current} label="Views" defaultValue={state === 'work' ? 'Work' : state === 'race' ? 'Race' : 'Chat'} items={{
+      Chat: <Chat start={state === 'task' ? VIEWS[2]! : state === 'sub' ? VIEWS[1]! : VIEWS[0]!} reply={reply} open={open} />,
+      Work: <Work open={open} />,
+      Race: <Race />,
+    }} />
+  )
   return (
-    <AppShell>
-      <AppShellHeader><AppShellPanelButton panel="left" label="Navigation" /><strong>afakt</strong><span className="grow" /><AppShellPanelButton panel="right" label="Linked" /></AppShellHeader>
-      <AppShellLeftPanel label="Navigation" defaultOpen={!window.matchMedia('(max-width: 96rem)').matches}>
-        <div className="nav">{['Conversations', 'Server', 'Workers', 'LLM profiles'].map((n, i) => <a key={n} href="#workspace" aria-current={i ? undefined : 'page'}>{n}</a>)}</div>
-      </AppShellLeftPanel>
-      <AppShellContent>
-        <div className="conversations" data-list={list || undefined}>
-          {list && <Conversations current={current} loading={loading} pick={(name) => { setCurrent(name); if (window.matchMedia('(max-width: 42rem)').matches) setList(false) }} />}
-          <div className="main">
-            <div className="bar title"><Button aria-expanded={list} onClick={() => setList(!list)}>{list ? 'Hide list' : 'Conversations'}</Button><h1>{current || 'New conversation'}</h1></div>
-            {loading ? <div className="thread"><Loading what="the messages" /></div> : current && current !== 'Faster test results' ? <Idle key={current} name={current} /> : current
-              ? <Tabs key={current} label="Views" defaultValue={state === 'work' ? 'Work' : state === 'race' ? 'Race' : 'Chat'} items={{ Chat: <Chat start={start} stopped={state === 'interrupted'} open={open} />, Work: <Work open={open} />, Race: <Race /> }} />
-              : <div className="new"><h2>What do you want to do?</h2><p className="quiet">Ask something, plan work, or start a project. The conversation can start tasks and other conversations for you.</p><Composer first /></div>}
+    <Shared.Provider value={{ answer, setAnswer, drafts, setDraft: (to, text) => setDrafts({ ...drafts, [to]: text }) }}>
+      <AppShell>
+        <AppShellHeader><AppShellPanelButton panel="left" label="Navigation" /><strong>afakt</strong><span className="grow" />{linked && <AppShellPanelButton panel="right" label="Linked" />}</AppShellHeader>
+        <AppShellLeftPanel label="Navigation" defaultOpen={!narrow('96rem')}>
+          <div className="nav">{['Conversations', 'Server', 'Workers', 'LLM profiles'].map((n, i) => <a key={n} href="#workspace" aria-current={i ? undefined : 'page'}>{n}</a>)}</div>
+        </AppShellLeftPanel>
+        <AppShellContent>
+          <div className="conversations" data-list={list || undefined}>
+            {list && <Conversations current={current} loading={loading} groups={groups} pick={pick} />}
+            <div className="main">
+              <div className="bar title"><Button aria-expanded={list} onClick={() => setList(!list)}>{list ? 'Hide list' : 'Conversations'}</Button><h1>{current || 'New conversation'}</h1></div>
+              {middle}
+            </div>
           </div>
-        </div>
-      </AppShellContent>
-      {current === 'Faster test results' && <AppShellRightPanel label="Linked" open={panel} onOpenChange={setPanel}>{loading ? <Loading what="the linked records" /> : <Panel shown={shown} open={setShown} />}</AppShellRightPanel>}
-    </AppShell>
+        </AppShellContent>
+        {linked && <AppShellRightPanel label="Linked" open={panel} onOpenChange={setPanel}>{loading ? <Loading what="the linked records" /> : <Panel shown={shown} open={setShown} />}</AppShellRightPanel>}
+      </AppShell>
+    </Shared.Provider>
   )
 }

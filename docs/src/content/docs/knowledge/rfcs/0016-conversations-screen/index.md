@@ -50,7 +50,7 @@ Each part has one job:
 - **A question shows up in the chat and in Linked.** It's one record, so an answer in one place counts in both.
 - **A task shows its log and has no composer.** It takes no messages.
 - **Messages from afakt are one quiet line,** such as `Got 3 updates from afakt`. It opens on a click. A person's own messages stand out from them.
-- **A message sent during a reply waits.** The screen says so, and Stop ends the reply at once.
+- **A message sent during a reply waits until the reply ends.** The screen says so. Stop ends the reply at once, and then the agent gets what waits.
 - **What loads shows a skeleton,** and a reply in progress shows a small spinner. Neither claims a result, and both stay still for people who prefer less motion.
 - **The screen marks an interrupted reply.** afakt doesn't send the message to the agent again.
 
@@ -60,14 +60,15 @@ The Work and Race tabs in the mockup are examples of large views. A whiteboard c
 
 A person can start a conversation and send messages. They see the reply arrive and can stop it. After a reload or a restart of the server, the chat is complete. After a pause, the next message continues with the same history and files.
 
-It has no tabs, switcher, or Linked panel, because nothing would be in them yet. These parts have to exist first, in this order:
+It comes without tabs, a switcher, or a Linked panel, because they'd be empty. These parts have to exist first, in this order:
 
 1. **Workloads that the server starts and ends.** The first build run needs the same.
 2. **An empty workspace,** for a conversation without a repository.
-3. **The conversation in the database,** with its messages and the API's routes to create, list, read, send, and stop.
-4. **The owner of the agent's session in the server.** It speaks the Agent Client Protocol (ACP) with the agent, and stores each update before a viewer gets it. Trials with Claude Code and Codex already did this through a restart.
-5. **A sign-in for the browser.** The web UI [can't change anything](../../engineering/architecture/web-ui/auth.md) today, and sending a message is a change.
-6. **The screen.**
+3. **The conversation in the database,** with the API's routes to create, list, read, send, and stop. Its transcript goes into a stream of its own in JetStream, as the [design of sessions](../../engineering/architecture/agents/execution.md#sessions-and-agent-start) says.
+4. **The owner of the agent's session in the server.** It speaks the Agent Client Protocol (ACP) with the agent, and stores each update before a viewer gets it. In trials with Claude Code and Codex, another process took over as the owner without a gap in the transcript. Nobody has restarted the whole server in such a trial.
+5. **Files that stay when a workload is idle.** The next launch needs the workspace, and the home folder with the agent's own session files. The trials loaded a session only in the workload where it began, so this needs a trial of its own.
+6. **A sign-in for the browser.** The web UI [can't change anything](../../engineering/architecture/web-ui/auth.md) today, and sending a message is a change.
+7. **The screen.**
 
 Each later step adds one part to the screen:
 
@@ -89,7 +90,7 @@ Each later step adds one part to the screen:
 | How does an agent know that a message comes from the operator? | From the sender that the server recorded. The text of a message never counts as proof |
 | Who can read a conversation without a project? | Its creator and the person who runs the server. Its events follow the same rule |
 | Who can give it a project later? | The same people, and never an agent. The change takes effect with the next launch |
-| Which secrets can it use before that? | Those of the default project that its profile allows. So that project should contain only what the models need |
+| Which secrets can a conversation use without a project? | Those of the default project that its profile allows. So that project should contain only what the models need |
 | Which profile does a new conversation get? | The one that the person used last |
 
 **Still open:** which conversations may send each other messages. The step that lets a conversation start others decides it.
@@ -121,7 +122,7 @@ A fault gets its page once there's code to handle it:
 
 | Fault | Effect | What limits it |
 | --- | --- | --- |
-| Conversations keep waking each other | They use up the plan's limit, and other work waits | A limit on messages that no person has seen |
+| Conversations keep waking each other | They use up the plan's limit, and other work waits | A limit on automated messages in a row |
 | The agent can't load its old session | It goes on without its history, and the person doesn't notice | The screen says so before the next reply |
 | A text pretends to come from the operator | The agent acts without permission | The recorded sender, and the rights of the profile |
 
