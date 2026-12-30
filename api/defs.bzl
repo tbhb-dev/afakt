@@ -6,6 +6,7 @@
 load("@aspect_rules_js//js:defs.bzl", "js_run_binary")
 load("@bazel_lib//lib:copy_to_bin.bzl", "copy_to_bin")
 load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
+load("@design_npm//api:@redocly/cli/package_json.bzl", redocly_cli = "bin")
 
 _APIGEN = "//cmd/apigen"
 _REDOCLY_ENV = {"REDOCLY_SUPPRESS_NOTIFICATIONS": "true", "REDOCLY_TELEMETRY": "off"}
@@ -90,6 +91,7 @@ def api_group(uses = [], server = True):
     The targets:
       overlay: follows each $ref, and gives the types of other folders their Go packages.
       openapi: the joined file, which the bundler writes from index.yaml, once it passes the checks.
+      spec_test: the joined file has the structure that OpenAPI 3.2 asks for.
       generate: `bazel run` writes openapi.yaml here, which git ignores, and gen.go into sdk/go/<group> and, for
         a group with a server, internal/httpapi/<group>. Its tests fail when a gen.go is out of date.
 
@@ -152,6 +154,19 @@ def api_group(uses = [], server = True):
         cmd = apigen + " -joined $(execpath :bundle.yaml) -out $@",
         tools = [_APIGEN],
         visibility = ["//api:__pkg__"],
+    )
+
+    # The spec rule set checks the structure alone, and no style.
+    redocly_cli.redocly_test(
+        name = "spec_test",
+        size = "small",
+        args = [
+            "lint",
+            native.package_name() + "/openapi.yaml",
+            "--extends=spec",
+        ],
+        data = [":openapi.yaml"],
+        env = _REDOCLY_ENV,
     )
 
     outputs = {"//sdk/go/%s:gen.go" % group: _go("sdk", group, "sdk/go/" + group)}
