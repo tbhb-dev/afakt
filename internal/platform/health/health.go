@@ -25,37 +25,66 @@ const (
 	maxBody = 25 << 20
 )
 
-// Checks probes only configured external clients.
-type Checks map[string]func(context.Context) bool
-
-// Enable adds the check for name when on says the service is configured. Without
-// it, the service isn't probed at all and doesn't appear in the answer.
-func (checks Checks) Enable(name string, on bool, check func(context.Context) bool) {
-	if on {
-		checks[name] = check
+// Handler answers /healthz and /readyz itself, and gives every other request to handler.
+// /healthz answers from the checks of liveness. /readyz answers from those of readiness,
+// and isn't ready once service ends. Add every check first: it takes the checks that are
+// there, and fails if two have one name. Without checks, checks can be nil.
+func Handler(
+	service context.Context, handler http.Handler, checks *Checklist,
+) (http.Handler, error) {
+	if checks == nil {
+		checks = new(Checklist)
 	}
+
+	err := errors.Join(checks.twice...)
+	if err != nil {
+		return nil, err
+	}
+
+	mux := http.NewServeMux()
+	mux.Handle("/", handler)
+	// A program that stops is still alive, so these checks don't end with service.
+	mux.HandleFunc("GET /healthz", healthz(reused(context.WithoutCancel(service), checks.live)))
+	mux.HandleFunc("GET /readyz", readyz(service, reused(service, checks.ready)))
+
+	return mux, nil
 }
 
-// Health reports each check. It answers with the status notReady when one fails, or when the
-// service stops.
-func (checks Checks) Health(service context.Context, notReady int) http.HandlerFunc {
+// healthz answers with the program's process ID, and with the status 503 when a check of
+// liveness fails.
+func healthz(live ask) http.HandlerFunc {
 	return func(writer http.ResponseWriter, request *http.Request) {
-		states := map[string]bool{}
-		ready := service.Err() == nil
-
-		for name, check := range checks {
-			ctx, cancel := context.WithTimeout(request.Context(), time.Second)
-			states[name] = check(ctx) //nolint:contextcheck // Inherit the request deadline.
-
-			cancel()
-
-			ready = ready && states[name]
+		states, answered := live(request.Context())
+		if !answered {
+			return
 		}
 
 		writer.Header().Set("Content-Type", "application/json")
 
-		if !ready {
-			writer.WriteHeader(notReady)
+		status := "ok"
+		if !passed(states) {
+			status = "failed"
+
+			writer.WriteHeader(http.StatusServiceUnavailable)
+		}
+
+		_, _ = fmt.Fprintf(writer, `{"status":%q,"pid":%d}`, status, os.Getpid())
+	}
+}
+
+// readyz reports each check of readiness. It answers with the status 503 when one fails,
+// or when the service stops.
+func readyz(service context.Context, ready ask) http.HandlerFunc {
+	return func(writer http.ResponseWriter, request *http.Request) {
+		states, answered := ready(request.Context()) //nolint:contextcheck // A run outlasts it.
+		if !answered {
+			return
+		}
+
+		writer.Header().Set("Content-Type", "application/json")
+
+		if service.Err() != nil || !passed(states) {
+			writer.WriteHeader(http.StatusServiceUnavailable)
 		}
 
 		if len(states) > 0 {
@@ -65,20 +94,15 @@ func (checks Checks) Health(service context.Context, notReady int) http.HandlerF
 	}
 }
 
-// Handler answers /healthz and /readyz itself, and gives every other request to handler.
-func Handler(service context.Context, handler http.Handler, checks Checks) http.Handler {
-	mux := http.NewServeMux()
-	mux.Handle("/", handler)
+// passed says whether every check did.
+func passed(states map[string]bool) bool {
+	for _, state := range states {
+		if !state {
+			return false
+		}
+	}
 
-	alive := fmt.Sprintf(`{"status":"ok","pid":%d}`, os.Getpid())
-
-	mux.HandleFunc("GET /healthz", func(writer http.ResponseWriter, _ *http.Request) {
-		writer.Header().Set("Content-Type", "application/json")
-		_, _ = writer.Write([]byte(alive))
-	})
-	mux.HandleFunc("GET /readyz", checks.Health(service, http.StatusServiceUnavailable))
-
-	return mux
+	return true
 }
 
 // Server returns a server with the limits of every listener here.
@@ -171,8 +195,14 @@ func Run(
 }
 
 // Serve answers only /healthz and /readyz, on this port of the computer's own address,
-// until ctx ends.
-func Serve(ctx context.Context, log *slog.Logger, port uint16) error {
+// until ctx ends. It takes checks as [Handler] does, and doesn't listen if it refuses
+// them.
+func Serve(ctx context.Context, log *slog.Logger, port uint16, checks *Checklist) error {
+	handler, err := Handler(ctx, http.NotFoundHandler(), checks)
+	if err != nil {
+		return err
+	}
+
 	var lc net.ListenConfig
 
 	listener, err := lc.Listen(ctx, "tcp4", net.JoinHostPort("127.0.0.1", strconv.Itoa(int(port))))
@@ -180,7 +210,5 @@ func Serve(ctx context.Context, log *slog.Logger, port uint16) error {
 		return fmt.Errorf("listen on port %d: %w", port, err)
 	}
 
-	server := Server(Handler(ctx, http.NotFoundHandler(), nil))
-
-	return Run(ctx, log, listener, server, "listening")
+	return Run(ctx, log, listener, Server(handler), "listening")
 }
