@@ -11,4 +11,4 @@ generated:
 updated: "2026-12-29"
 ---
 
-A workload that claims a machine keeps it, so no machine returns to the pool. afakt plans to group them by container images, CPU architecture, hypervisor, and size, and to have new workloads and resumed workspaces claim them. The [placement](placement.md) of a workload doesn't depend on the pool. The pool isn't built, and the design proposes none on macOS. See the [workload lifecycle](../engineering/architecture/workloads/lifecycle.md).
+An instance that claims a machine keeps it, so no machine returns to the pool. afakt plans to group them by container images, CPU architecture, hypervisor, and size, and to have new [workloads](workload.md) claim them. A warm machine for a later [instance](workload-instance.md), with the root filesystem that it kept, may come later. The [placement](placement.md) of a workload doesn't depend on the pool. The pool isn't built, and the design proposes none on macOS. See the [workload lifecycle](../engineering/architecture/workloads/lifecycle.md#warm-pool).

@@ -1,5 +1,5 @@
 ---
-description: How an agent launch, a model request, a tool call, a session, suspend and resume, a restart, a fault and an upgrade run.
+description: How an agent launch, a model request, a tool call, a session, an idle conversation, a restart, a fault and an upgrade run.
 generated:
   - role: generated
     harness: claude-code:2.1.353
@@ -20,7 +20,7 @@ sidebar: {order: 6}
 
 ## Agent launch
 
-A caller creates an agent, and afakt creates each of its launches. [Agent execution](agents/execution.md) has the steps of a launch. In the planned design, three workflows share the work:
+A caller creates a [task or a conversation](agents/tasks-and-conversations.md), and afakt creates each of its launches. [Agent execution](agents/execution.md) has the steps of a launch. In the planned design, three workflows share the work:
 
 1. The [agent dispatcher](../../terms/agent-dispatcher.md) in the server checks the launch and writes the spec of its workload. At the end, it makes the result.
 2. The [workload dispatcher](../../terms/workload-dispatcher.md) in the server gets the workload a worker, as [Workload scheduling](workloads/scheduling.md) describes.
@@ -145,7 +145,7 @@ Ending the launch cuts every stream within a second of the commit, and later req
 
 1. Harness calls go to `mcp.afakt.internal`, which reaches the Model Context Protocol (MCP) gateway through the workload proxy's tool endpoint in the same way as a model request.
 2. At the launch's first MCP request, the gateway lists each allowed upstream with its credential and builds the launch's tool table, and stores its digest. From then on the table can narrow but never widen.
-3. For each `tools/call` the gateway maps the exposed name through the tool table and decides again with the agent's creation-time entitlements and the current policy. It writes the intent record before dispatch. With no record, there's no call.
+3. For each `tools/call` the gateway maps the exposed name through the tool table and decides again with the rights that the launch has and the current policy. It writes the intent record before dispatch. With no record, there's no call.
 4. A call that needs approval waits for the writer lease holder or the profile's unattended rule. Meanwhile the gateway sends progress so the harness doesn't give up, and answers before the harness's own deadline.
 5. Next, it injects the upstream's credential, dispatches and checks the result for echoed credentials. It never retries a call whose upstream may have acted. After a restart, open calls end `interrupted`.
 
@@ -155,22 +155,13 @@ Ending the launch cuts every stream within a second of the commit, and later req
 
 ## Workspace preparation
 
-1. Before the server creates the workload, it resolves the repository and ref to a start commit and [picks a workspace image](workspaces/contents.md#picking-an-image). A [workspace without a repository](workspaces/contents.md#a-workspace-without-a-repository) skips this step, and starts empty.
-2. The worker pulls the image into its cache, if there is one, and only then [claims the workload](workloads/scheduling.md#from-the-reservation-to-the-start). It makes the two blank writable disks and takes a warm single-use guest, which has had its scratch disk since boot. `afakt-workload` hot-attaches the two disks with write access, and the image without it, then calls `workspace.hydrate`.
-3. With a repository, the guest checks out the start commit from the image and answers. Only then does the repository's setup script run. Without one, the guest mounts the disks and answers. Whether a hydration may start from an older image and fetch the rest from the forge is an [open question](workspaces/contents.md#open-question).
+The guest [fills the workspace](workspaces/volume.md#the-first-instance-only) once, before the workload's first container starts.
 
 On `main`, nothing claims a workload yet. A start checks the free disk space first, and then fetches the images and checks each part by its digest, before the supervisor runs.
 
-[Hydration](workspaces/contents.md#hydration) has the details.
+## Idle conversations
 
-## Suspend and resume
-
-1. After the [auto-suspend delay](workspaces/suspend-and-resume.md#auto-suspend-delay) without a use of the workload (proposed 5 minutes), one guarded update of the server stops new launches and starts. Then the workspace is `suspending`, and the workload `terminating`.
-2. Since the end of the workload, the host has `/output` and its patch, or the [archive of its files](workspaces/contents.md#the-archive-of-the-files) without a repository. At that end, the guest synced and unmounted its disks, and raised the disk generation.
-3. Next, the worker packs the workspace and home disks into encrypted chunks with the workspace's data key, and stores them as Open Container Initiative (OCI) artifacts in its cache and the server's registry. Once they're stored, the workspace is `suspended`, and the workload `terminated`.
-4. A resume moves the workspace to `resuming` and creates a new workload. Its worker gets, checks, and decrypts the disks. It then takes a warm guest for them. After a check of the generation in the guest, the harness continues its session.
-
-[Suspend and resume](workspaces/suspend-and-resume.md) has the details.
+Between turns, a conversation that nobody writes to [gives up its machine in stages](workloads/instances.md#idle-conversations).
 
 ## Restarts
 
@@ -183,7 +174,7 @@ On `main`, a restarted worker doesn't adopt a supervisor yet, and a launch ends 
 The design goes further:
 
 - **Worker or server restart.** Workload supervisors keep running. The worker's program finds them through the folders of its workloads. It adopts each one, and sends the output from the last position that the server has. The dispatchers in the server go on too, and [the server's own checks](workloads/scheduling.md#failures) replace one that's missing.
-- **What doesn't survive.** If the worker can't adopt a guest, the workload is `lost`, and a launch in it ends `lost` `guest-lost`. On vz the VM runs inside `afakt-workload`, so a supervisor crash there has the same result. A server restart interrupts the turn of an agent that runs over the Agent Client Protocol, because [the session runs in the server](agents/execution.md#a-lost-session-owner). On another provider the guest can keep running after its supervisor stops. Whether a new supervisor can re-key that guest is open.
+- **What doesn't survive.** If the worker can't adopt a guest, the instance is `Lost`, which [isn't final for its workload](workloads/instances.md#crashes), and its launch ends `lost` `guest-lost`. On vz the VM runs inside `afakt-workload`, so a supervisor crash there has the same result. A server restart interrupts the turn of an agent that runs over the Agent Client Protocol, because [the session runs in the server](agents/execution.md#a-lost-session-owner). On another provider the guest can keep running after its supervisor stops. Whether a new supervisor can re-key that guest is open.
 - **Guest agent restart.** s6 restarts `afakt-guest-agent`. The workload's containers, their tasks and the pinned eBPF hooks survive, and the guest redials the hop. A dropped tunnel replays its task log from the last offset.
 
 ## Fault, response, and alarm

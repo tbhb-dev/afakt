@@ -22,6 +22,22 @@ const (
 	GitHubPackagesToken  Type = "github-packages-token"
 )
 
+// Field returns the field of the data that a user of the type gets, or "" for an unknown type.
+func (t Type) Field() string {
+	switch t {
+	case ClaudeCodeOAuthToken, GitHubPackagesToken:
+		return "token"
+	case CodexLogin:
+		return "auth"
+	case AgyLogin:
+		return "signIn"
+	case AnthropicAPIKey, OpenAIAPIKey, GeminiAPIKey:
+		return "apiKey"
+	}
+
+	return ""
+}
+
 // The lint test fails when a type is missing here.
 var gatewayTypes = map[Type]bool{ //nolint:gochecknoglobals // The table of types.
 	AgyLogin: true, AnthropicAPIKey: true, ClaudeCodeOAuthToken: true, CodexLogin: true,

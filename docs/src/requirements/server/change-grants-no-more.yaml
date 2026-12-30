@@ -1,0 +1,20 @@
+---
+type: Requirement
+tags:
+  - agents
+x-afakt-id: 01mb24ppy7fp2szr3drs0w6w7z
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: a new profile would grant more than the caller has
+  system: server
+  shall: refuse the change
+x-afakt-reason: A change of profile would otherwise be a way to hand out rights that the caller doesn't have.
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/archived/0008-workload-objects/index.md"
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  too-many-rights:
+    method: test
+    level: part
+    shows: The server refuses a creator's profile with a right that the creator doesn't have, and the conversation keeps its profile.

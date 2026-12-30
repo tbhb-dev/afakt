@@ -1,0 +1,75 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package secrets
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	serversecretsv1 "go.tbhb.dev/afakt/api/server/secrets/v1"
+	"go.tbhb.dev/afakt/internal/domain/secret"
+)
+
+// checkData checks data against the schema of the type. Data that doesn't fit is a
+// *secret.Error.
+func checkData(kind secret.Type, data secret.Data) error {
+	file, err := serversecretsv1.Schemas.ReadFile(string(kind) + ".json")
+	if err != nil {
+		return ErrUnknownType
+	}
+
+	schema, err := secret.ParseSchema(file)
+	if err != nil {
+		return fmt.Errorf("check data: %w", err)
+	}
+
+	return schema.Check(data)
+}
+
+// openItem reads a stored item as data of the type. An item from before a secret had data
+// doesn't fit the schema, and counts as missing. Nothing converts it.
+func openItem(kind secret.Type, item []byte) (secret.Data, error) {
+	data, err := secret.DecodeData(item)
+	if err == nil {
+		err = checkData(kind, data)
+	}
+
+	if _, unfit := errors.AsType[*secret.Error](err); unfit {
+		err = secret.ErrSecretNotFound
+	}
+
+	return data, err
+}
+
+// markMissing records that an item can't be read and never will be, so that a command no
+// longer offers its secret, and asks a person to sign in again. It deletes nothing.
+func (s *Service) markMissing(ctx context.Context, record secret.Secret) error {
+	err := s.lock.Held(ctx)
+	if err == nil {
+		err = s.records.SetSecretState(ctx, record, secret.Missing, "secret-missing")
+	}
+
+	if err != nil {
+		return fmt.Errorf("mark secret as missing: %w", err)
+	}
+
+	return nil
+}
+
+// checkRoom fails if the store can't take an item of size bytes.
+func (s *Service) checkRoom(ctx context.Context, size int) error {
+	done, err := s.wait(ctx)
+	if err != nil {
+		return err
+	}
+	defer done()
+
+	caps, err := s.values.Status(ctx)
+	if err == nil && caps.MaxBytes > 0 && size > caps.MaxBytes {
+		err = secret.ErrSecretTooLarge
+	}
+
+	return err
+}

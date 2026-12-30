@@ -115,6 +115,7 @@ components:
   vulnscan_e2e: {in: test/e2e/vulnscan}
   api_guest: {in: api/guest/v1}
   api_server: {in: api/server/v1}
+  api_server_secrets: {in: api/server/secrets/v1}
   api_events: {in: api/events/v1}
   domain_agent: {in: internal/domain/agent}
   domain_history: {in: internal/domain/history}
@@ -460,7 +461,7 @@ deps:
     canUse: [rapid]
   app_ownership: {mayDependOn: [app_ownership, domain_ownership, domain_secret]}
   app_secrets:
-    mayDependOn: [app_ownership, domain_ownership, domain_secret, domain_workload, app_secrets,
+    mayDependOn: [api_server_secrets, app_ownership, domain_ownership, domain_secret, domain_workload, app_secrets,
                   s_idbytes, s_safego, out_secretstoretest]
     canUse: [rapid]
   app_supervisor: {mayDependOn: [domain_llmprofile, domain_network], canUse: [rapid]}
@@ -749,6 +750,7 @@ deps:
   vulnscan_e2e: {mayDependOn: [s_testkit], canUse: [testscript]}
   api_guest: {mayDependOn: [api_guest]}
   api_server: {mayDependOn: [api_server]}
+  api_server_secrets: {mayDependOn: [api_server_secrets]}
   afakt:
     mayDependOn: [afakt_factory, afakt_root, boot_afakt, afakt, cmdutil, s_cliprompt, s_faults,
                   s_program, s_telemetry, s_testkit, service, domain_secret]
@@ -839,6 +841,7 @@ deps:
                   domain_agent, domain_worker, domain_workload, app_agent, app_workers,
                   app_llmgateway, app_llmprofiles, app_ownership, app_secrets, app_content, config, s_idbytes,
                   s_health, in_httpapi, in_web, in_webhook,
+                  s_testkit,  # Only a test writes the stand-ins for the vendors' tools.
                   out_temporalserver, out_sqlite, out_postgres,
                   out_nats, out_secretstore, out_imagecache, out_vmimage, out_vmimagetest, out_releasebundle,
                   out_vmprovider_local, out_secretstoretest, out_vendortool, out_secretprovider_agylogin,

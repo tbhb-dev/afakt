@@ -1,0 +1,28 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mb24ppxvf7e8x7mp5mqj6pw3
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: somebody other than the owner's layer asks to change, delete, or start a new instance of a workload that has an owner
+  system: server
+  shall: refuse it with `WorkloadOwned`, with the owner's type and ID
+x-afakt-reason: A direct change could get around the limits of the profile that the owner applies.
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/archived/0008-workload-objects/index.md"
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  each-change:
+    method: test
+    level: part
+    shows: For the workload of a task, a change of its spec, a request for a new instance, and a delete each get `WorkloadOwned`.
+  reading:
+    method: test
+    level: part
+    shows: "`exec` and reads of the same workload still work for whoever has the permission."
+  quarantine:
+    method: test
+    level: whole
+    shows: A quarantine of that workload still acts on its instance.

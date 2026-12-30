@@ -18,21 +18,21 @@ sidebar: {label: Alternatives, order: 8}
 
 ## Rules that bind the design
 
-- Callers create agents, never launches, and a launch is one object without a separate request.
+- Callers create tasks and conversations, never launches, and a launch is one object without a separate request.
 - A launch runs in one virtual machine.
 - afakt never alters a harness. It only puts the token in place.
 - The default for every harness is the Agent Client Protocol (ACP), beside a supported headless mode.
-- Each workload uses one model provider from the agent's list, which only the creation sets.
+- Each instance uses one LLM profile from the agent's list.
 - There's no code for older versions.
 
 ## What stays from the older design
 
 | Part | What it says |
 | --- | --- |
-| Profiles only narrow | A profile can set a default or a lower limit, and never a right that the caller doesn't have |
+| Profiles stay within the caller's rights | A profile never gives a right that the caller doesn't have |
 | Reserved variables | The server refuses names that look like credentials and names that afakt sets. The first build has no field for variables |
 | Typed objects | afakt writes each file of a harness from typed values, once, and never fills a template with text |
-| Fresh configuration | afakt writes the files again before every start |
+| Fresh configuration | afakt writes its files again at every boot |
 | Digests | Each launch records what the harness got |
 | Model Context Protocol (MCP) | Only through the gateway, as one server, without a credential in the guest |
 
@@ -40,7 +40,7 @@ sidebar: {label: Alternatives, order: 8}
 
 | Part | Before | Now |
 | --- | --- | --- |
-| Where settings live | Profiles from a catalog and a repository | Fields of the agent spec. A profile gives defaults and limits |
+| Where settings live | Profiles from a catalog and a repository | Fields of `AgentProfileSpec` in an inline or a named profile |
 | Root | `run_as` in the profile, for every launch of the agent | A choice for each launch, if the [profile's `max`](../execution.md#the-agent-profile) allows it. The first build has no field for it |
 | Server of the gateway over ACP | In `session/new` for all | In a file for Codex and `agy`, because `session/new` can't set a time limit |
 | Check of loaded extensions | An inventory before each start refused unknown sources | Each harness's own switch, and tests that plant them. `agy` has no switch |
@@ -59,5 +59,4 @@ Limits of turns and money, a catalog of profiles, a harness's own settings, and 
 | --- | --- | --- |
 | Ignore a setting that a harness can't express | Every spec works everywhere | A review would run without its limits, and nobody would see it |
 | The rules of each harness for commands | afakt has no check to maintain | None works the same way in all, and some let a command through |
-| The same home folder for all launches of an agent | Conversations survive without any further build | An agent could leave a hook for its next launch, where a list of commands then doesn't hold |
-| Separate requests for launches | A request could wait before admission | A launch can already wait, and end as `refused` |
+| Separate requests for launches | A request could wait before admission | A launch can already wait, and end as `Refused` |
