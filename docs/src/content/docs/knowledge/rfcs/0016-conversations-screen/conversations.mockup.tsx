@@ -17,11 +17,11 @@ type Mark = 'Routine' | 'Watch' | 'Decision' | 'Unknown' | 'Ended'
 type Linked = { id: string; kind: string; title: string; mark: Mark; state: string; facts: [string, string][]; text: string }
 
 const LINKED: Linked[] = [
-  { id: 'question', kind: 'Questions', title: 'May main skip tests too?', mark: 'Decision', state: 'Needs you', text: 'A pull request can skip the tests that its change can’t break. On main, a skipped test could hide a fault until the next release.', facts: [['About', 'Skip tests that a change can’t break'], ['Asked by', 'Faster test results'], ['Waits since', '4 min']] },
+  { id: 'question', kind: 'Questions', title: 'May main skip tests too?', mark: 'Decision', state: 'Needs you', text: 'A pull can skip the tests that its change can’t break. On main, a skipped test could hide a fault until the next release.', facts: [['About', 'Skip tests that a change can’t break'], ['Asked by', 'Faster test results'], ['Waits since', '3 h']] },
   { id: 'request', kind: 'Requests', title: 'Read access to the build statistics', mark: 'Ended', state: 'Fulfilled', text: 'The audit needs the times of the last 500 test runs.', facts: [['Asked by', 'Audit of slow tests'], ['Answered by', 'You']] },
-  { id: 'goal', kind: 'Work items', title: 'Test results within ten minutes', mark: 'Routine', state: 'Active', text: 'Done when half of all test runs end within ten minutes.', facts: [['Type', 'Goal'], ['Children', '1 of 3 done'], ['Now', '14 min']] },
-  { id: 'reuse', kind: 'Work items', title: 'Reuse more test results', mark: 'Ended', state: 'Done', text: 'Test runs use results of earlier runs when nothing below them changed.', facts: [['Goal', 'Test results within ten minutes'], ['Pull request', '#412, merged']] },
-  { id: 'skip', kind: 'Work items', title: 'Skip tests that a change can’t break', mark: 'Decision', state: 'Waits for you', text: 'The plan is approved. The build starts after your answer.', facts: [['Goal', 'Test results within ten minutes'], ['Waits for', 'May main skip tests too?']] },
+  { id: 'goal', kind: 'Work items', title: 'Test results within ten minutes', mark: 'Routine', state: 'Active', text: 'Done when half of all test runs end within ten minutes.', facts: [['Type', 'Goal'], ['Children', '2 of 12 done']] },
+  { id: 'reuse', kind: 'Work items', title: 'Reuse more test results', mark: 'Ended', state: 'Done', text: 'Test runs use results of earlier runs when nothing below them changed.', facts: [['Goal', 'Test results within ten minutes'], ['Pull', '#412, merged']] },
+  { id: 'skip', kind: 'Work items', title: 'Skip tests that a change can’t break', mark: 'Decision', state: 'Waits for you', text: 'The plan goes on after your answer.', facts: [['Goal', 'Test results within ten minutes'], ['Waits for', 'May main skip tests too?']] },
   { id: 'build', kind: 'Builds', title: 'Delete needless tests', mark: 'Routine', state: 'Working', text: 'The agent is comparing 38 tests with the ones that cover the same code.', facts: [['Work item', 'Delete needless tests'], ['Runs since', '12 min'], ['Attempt', '1']] },
   { id: 'report', kind: 'Artifacts', title: 'Where the 14 minutes go', mark: 'Ended', state: 'Version 2', text: 'Eight of the 14 minutes go to tests whose inputs didn’t change.', facts: [['From', 'Audit of slow tests'], ['Type', 'Report']] },
 ]
@@ -31,8 +31,21 @@ const LIST: [string, [string, Mark, string][]][] = [
   ['Idle', [['A new project for the phone app', 'Ended', 'Yesterday'], ['Why did the release wait?', 'Ended', 'Monday'], ['Names for the new commands', 'Ended', '8 Jan']]],
 ]
 const VIEWS = ['This conversation', 'Compare test tools', 'Audit of slow tests']
-const STAGES = ['Plan', 'Build', 'Review', 'Merge', 'Done']
-const RACE: [string, number, string][] = [['Reuse more test results', 4, 'Done'], ['Skip tests that a change can’t break', 0, 'Waits for you'], ['Delete needless tests', 1, 'Working']]
+const STAGES = ['Writing', 'Ready', 'Planning', 'Delivering', 'Verifying', 'Done']
+// What each open item waits for, with the minutes so far and the limit of that wait. An item after another one has no limit of its own.
+type Item = { id: string; title: string; stage: string; waits: string; min: number; limit: number; you?: boolean; after?: string }
+const ITEMS: Item[] = [
+  { id: 'skip', title: 'Skip tests that a change can’t break', stage: 'Planning', waits: 'You, to answer “May main skip tests too?”', min: 180, limit: 1440, you: true },
+  { id: 'show', title: 'Show which tests a pull skipped', stage: 'Ready', waits: '', min: 0, limit: 0, after: 'skip' },
+  { id: 'warn', title: 'Warn when a skipped test would have failed', stage: 'Ready', waits: '', min: 0, limit: 0, after: 'skip' },
+  { id: 'keep', title: 'Keep test results for 30 days', stage: 'Ready', waits: 'Nothing. afakt hasn’t started the next step', min: 14, limit: 10 },
+  { id: 'cache', title: 'Cache the compiled test tools', stage: 'Delivering', waits: 'A check of pull #418', min: 48, limit: 60 },
+  { id: 'share', title: 'Share that cache between computers', stage: 'Ready', waits: '', min: 0, limit: 0, after: 'cache' },
+  { id: 'split', title: 'Split the slow database tests', stage: 'Delivering', waits: 'A review of pull #421', min: 22, limit: 60 },
+  { id: 'build', title: 'Delete needless tests', stage: 'Delivering', waits: 'The agent that builds it', min: 12, limit: 120 },
+  { id: 'random', title: 'Find tests that fail at random', stage: 'Delivering', waits: 'A free computer', min: 9, limit: 60 },
+  { id: 'browser', title: 'Give the browser tests a job of their own', stage: 'Verifying', waits: 'The agent that verifies it', min: 4, limit: 60 },
+]
 const LOG = ['Reading the times of 500 test runs', 'Grouping 1,204 tests by what they need', 'Found 38 tests that cover the same code', 'Writing the report', 'Saved the report as version 2'].map((message, i) => ({ iso: `2026-01-15T18:0${i}:12Z`, message }))
 
 // It holds the place of content that hasn't arrived, and claims no result and no count.
@@ -49,7 +62,7 @@ const Shared = createContext<{ answer: string; setAnswer: (a: string) => void; d
 
 function useLinked() {
   const { answer } = useContext(Shared)
-  return LINKED.map((l): Linked => !answer ? l : l.id === 'question' ? { ...l, mark: 'Ended', state: 'Answered' } : l.id === 'skip' ? { ...l, mark: 'Routine', state: 'Building', text: 'The build started after your answer.', facts: l.facts.slice(0, 1) } : l)
+  return LINKED.map((l): Linked => !answer ? l : l.id === 'question' ? { ...l, mark: 'Ended', state: 'Answered' } : l.id === 'skip' ? { ...l, mark: 'Routine', state: 'Planning', text: 'The plan goes on with your answer.', facts: l.facts.slice(0, 1) } : l)
 }
 
 function Card({ id, open }: { id: string; open: (id: string) => void }) {
@@ -86,8 +99,8 @@ function Question() {
   return (
     <section className="ask" aria-label="A question for you">
       <div className="bar"><strong>May main skip tests too?</strong><span className="grow" /><StateChip state={answer ? 'Ended' : 'Decision'}>{answer ? 'Answered' : 'Needs you'}</StateChip></div>
-      <p>I’d say no. Main then still runs every test, and pull requests get their results in about six minutes.</p>
-      {answer ? <p className="quiet">Your answer: {answer}</p> : <div className="bar"><Button primary onClick={() => setAnswer('Only pull requests')}>Only pull requests</Button><Button onClick={() => setAnswer('Main too')}>Main too</Button></div>}
+      <p>I’d say no. Main then still runs every test, and pulls get their results in about six minutes.</p>
+      {answer ? <p className="quiet">Your answer: {answer}</p> : <div className="bar"><Button primary onClick={() => setAnswer('Only pulls')}>Only pulls</Button><Button onClick={() => setAnswer('Main too')}>Main too</Button></div>}
     </section>
   )
 }
@@ -98,13 +111,13 @@ function Story({ open }: { open: (id: string) => void }) {
       <Said by="You"><p>The tests take too long. I want results within ten minutes.</p></Said>
       <Said by="Agent">
         <details><summary>Read 14 test reports and started an audit</summary><p className="quiet">afakt__tasks_create · Audit of slow tests · 2 s</p></details>
-        <p>Half of all runs take over 14 minutes today. I wrote that down as a goal with three parts.</p>
+        <p>Half of all runs take over 14 minutes today. I wrote that down as a goal, and split the work into 12 items.</p>
         <Card id="goal" open={open} />
       </Said>
       <Said by="You"><p>Good. Start with whatever helps most.</p></Said>
       <Said by="Agent">
-        <details><summary>Got 3 updates from afakt</summary><p className="quiet">Pull request #412 merged · Audit of slow tests ended · A build started</p></details>
-        <p>The first part is done, and runs are down to 11 minutes. The second one needs a decision from you.</p>
+        <details><summary>Got 3 updates from afakt</summary><p className="quiet">Pull #412 merged · Audit of slow tests ended · A build started</p></details>
+        <p>The first two items are done. Another one needs a decision from you.</p>
         <Card id="report" open={open} />
         <Question />
       </Said>
@@ -182,32 +195,48 @@ function Chat({ start, reply, open }: { start: string; reply: Reply; open: (id: 
     : <Talk key={view} name="Faster test results" start={reply} below={switcher}><Story open={open} /></Talk>
 }
 
-function Work({ open }: { open: (id: string) => void }) {
-  const linked = useLinked()
+const time = (min: number) => min < 60 ? `${min} min` : min < 1440 ? `${Math.floor(min / 60)} h${min % 60 ? ` ${min % 60} min` : ''}` : `${min / 1440} day`
+
+// The items that need somebody come first, and then those that have used the most of their limit. What waits for another item follows it.
+function Work({ calm, open }: { calm: boolean; open: (id: string) => void }) {
+  const { answer } = useContext(Shared)
+  const [stage, setStage] = useState('')
+  const items = ITEMS.map((i): Item => i.you && answer ? { ...i, waits: 'The agent that plans it', min: 1, limit: 60, you: false } : calm && i.min > i.limit ? { ...i, stage: 'Planning', waits: 'The agent that plans it', min: 3, limit: 60 } : i)
+  const over = (i: Item) => i.min > i.limit
+  const rank = (i: Item) => (i.you ? 9 : 0) + i.min / i.limit
+  const rows = items.filter((i) => !i.after).sort((a, b) => rank(b) - rank(a)).flatMap((i) => [i, ...items.filter((k) => k.after === i.id)]).filter((i) => !stage || i.stage === stage)
+  const you = items.filter((i) => i.you).length
+  const late = items.filter(over).length
+  const next = Math.min(...items.filter((i) => i.limit && !over(i) && !i.you).map((i) => i.limit - i.min))
   return (
     <div className="work">
-      <dl className="sums">{[['Test runs, median', '11 min'], ['Goal', '10 min'], ['Parts done', '1 of 3'], ['Needs you', String(linked.filter((l) => l.id === 'question' && l.mark === 'Decision').length)]].map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
-      {linked.filter((l) => l.kind === 'Work items' || l.kind === 'Builds').map((l) => <Card key={l.id} id={l.id} open={open} />)}
-    </div>
-  )
-}
-
-function Race() {
-  const { answer } = useContext(Shared)
-  const race = RACE.map((lane): typeof lane => answer && lane[2] === 'Waits for you' ? [lane[0], 1, 'Building'] : lane)
-  return (
-    <div className="race">
-      <div className="lane quiet"><span />{STAGES.map((s) => <span key={s}>{s}</span>)}</div>
-      {race.map(([name, at, state]) => (
-        <div className="lane" key={name}><span><strong>{name}</strong><br /><span className="quiet">{state}</span></span>{STAGES.map((s, i) => <span key={s} className="step" data-past={i <= at || undefined}>{i === at && <span role="img" aria-label={`Here: ${s}`}>🐌</span>}</span>)}</div>
-      ))}
+      <div className="bar"><span className="quiet">Goal</span><button type="button" className="name" onClick={() => open('goal')}>Test results within ten minutes</button><span className="grow" /><span className="quiet">As of 14:05</span></div>
+      <h2>{you || late ? [you && `${you} item needs you`, late && `${late} is past its limit`].filter(Boolean).join(', and ') : 'Nothing needs you, and every wait is within its limit'}</h2>
+      <p className="quiet">The next limit is in {next} min.</p>
+      <div className="stages" role="group" aria-label="Show only one stage">
+        {STAGES.map((name) => {
+          const here = items.filter((i) => i.stage === name)
+          if (name === 'Done') return <div key={name}><span><strong>2</strong> {name}</span></div>
+          return <button type="button" key={name} aria-pressed={name === stage} onClick={() => setStage(name === stage ? '' : name)}><span><strong>{here.length}</strong> {name}</span>{here.some((i) => i.you) && <StateChip state="Decision">Needs you</StateChip>}{here.some(over) && <StateChip state="Watch">Past limit</StateChip>}</button>
+        })}
+      </div>
+      <div className="item head quiet" aria-hidden="true"><span>Work item</span><span>Waits for</span><span className="wait"><span>Limit</span></span><span>Time left</span></div>
+      <ul>{rows.map((i) => (
+        <li className="item" key={i.id} data-after={i.after} data-over={over(i) || undefined}>
+          <span><button type="button" className="name" onClick={() => open(i.id)}>{i.title}</button>{!i.after && <span className="quiet">{i.stage}</span>}</span>
+          <span>{!i.after ? i.waits : stage ? `“${items.find((k) => k.id === i.after)!.title}”` : <span className="quiet">The item above</span>}</span>
+          <span className="wait" aria-hidden="true">{!i.after && <i style={{ width: `${Math.min(1.5, i.min / i.limit) / 1.5 * 100}%` }} />}</span>
+          <span>{!i.after && <>{i.you ? <StateChip state="Decision">Needs you</StateChip> : over(i) && <StateChip state="Watch">Past limit</StateChip>}<span>{over(i) ? `${time(i.min - i.limit)} over` : `${time(i.limit - i.min)} left`}</span><span className="quiet">Limit {time(i.limit)}</span></>}</span>
+        </li>
+      ))}</ul>
     </div>
   )
 }
 
 function Panel({ shown, open }: { shown: string; open: (id: string) => void }) {
   const linked = useLinked()
-  const item = linked.find((l) => l.id === shown)
+  const work = ITEMS.find((i) => i.id === shown)
+  const item = linked.find((l) => l.id === shown) ?? (work && { ...work, kind: 'Work items', mark: 'Routine' as const, state: work.stage, text: 'Part of the goal “Test results within ten minutes”.', facts: [['Waits for', work.after ? ITEMS.find((i) => i.id === work.after)!.title : work.waits]] })
   if (item) return (
     <div className="linked">
       <div><Button onClick={() => open('')}>Back</Button></div>
@@ -259,7 +288,7 @@ export default function ConversationsScreen() {
   const [panel, setPanel] = useState(state !== 'record' && !narrow('82rem'))
   // On a phone, the shell opens a panel only after the page has loaded.
   useEffect(() => { if (state === 'record') setPanel(true) }, [state])
-  const [answer, setAnswer] = useState('')
+  const [answer, setAnswer] = useState(state === 'calm' ? 'Only pulls' : '')
   const [drafts, setDrafts] = useState<Record<string, string>>({})
   const open = (id: string) => { setShown(id); setPanel(true) }
   const own = started.find((c) => c.name === current)
@@ -280,10 +309,9 @@ export default function ConversationsScreen() {
   else if (own) middle = <Talk key={current} name={current} start="working"><Said by="You"><p>{own.text}</p></Said></Talk>
   else if (first && current === MAIN) middle = <Talk key={current} name={current} start="working">{FIRST}</Talk>
   else if (linked) middle = (
-    <Tabs key={current} label="Views" defaultValue={state === 'work' ? 'Work' : state === 'race' ? 'Race' : 'Chat'} items={{
+    <Tabs key={current} label="Views" defaultValue={state === 'work' || state === 'calm' ? 'Work' : 'Chat'} items={{
       Chat: <Chat start={state === 'task' ? VIEWS[2]! : state === 'sub' ? VIEWS[1]! : VIEWS[0]!} reply={reply} open={open} />,
-      Work: <Work open={open} />,
-      Race: <Race />,
+      Work: <Work calm={state === 'calm'} open={open} />,
     }} />
   )
   return (

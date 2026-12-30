@@ -31,7 +31,7 @@ A person who works with agents has to move between places. They ask in one and r
 
 - **It doesn't need a project.** A person can start one to ask something, or to plan a project that doesn't exist yet. Its workload, LLM profile, and secrets then come from the server's default project.
 - **Any conversation can coordinate.** There's no special kind for it. A conversation can start tasks and other conversations, and gets a message when they end.
-- **A conversation that coordinates doesn't write code.** Code for a pull request goes through a work item or a build. The rights of the conversation's agent profile enforce this, not only its prompt.
+- **A conversation that coordinates doesn't write code.** Code for a pull goes through a work item or a build. The rights of the conversation's agent profile enforce this, not only its prompt.
 - **It sleeps when nothing happens.** The next message wakes it, whether a person, another conversation, or an event sent it.
 
 ### Parts of the screen
@@ -54,7 +54,20 @@ Each part has one job:
 - **What loads shows a skeleton,** and a reply in progress shows a small spinner. Neither claims a result, and both stay still for people who prefer less motion.
 - **The screen marks an interrupted reply.** afakt doesn't send the message to the agent again.
 
-The Work and Race tabs in the mockup are examples of large views. A whiteboard could be another.
+### The work of a conversation
+
+Tabs are for large views, and the mockup has one of them. It shows [the work of the conversation](mockups.mdx#work), and answers three questions without a click: what's held up, who has to act, and how much time is left.
+
+- **It says first whether anything is wrong.** One sentence counts the items that need the person and those past their limit. When there are none, it says so.
+- **The stages come next, with their counts.** They're the [states of a work item](../../engineering/architecture/work-management/workflows/work-item/index.md#states), and a click shows only the items in one of them. The mockup leaves out the two states for checks, and an item with a question stays in its stage.
+- **Each open item has a row with its [leading wait](../../engineering/architecture/work-management/waiting.md).** A bar shows the wait so far as a share of its limit, because limits differ. The limit is the same line in every row. The times stand beside it.
+- **What waits for another item is right below it,** without a bar. That shows what an answer sets free.
+- **Rows that need the person come first,** and then those that have used the most of their limit.
+- **An item that waits for nothing still gets a row.** Nobody notices such a stall otherwise, because no question or check is open.
+
+The form follows the practice for control rooms. Related bars share one scale and one line for the limit, so a bar that crosses it stands out before anybody reads a number. [Normal work is gray](../../design/foundations/principles.mdx), and what needs attention has a mark and words and not only a color. Counts before rows is the [rule for a screen of this level](../../design/foundations/display-levels.mdx). The age of open work shows a problem while somebody can still act. No row shows a usual time worked out from the past, because the [rules for targets](../../design/data/visualization/ranges-and-targets.mdx) forbid it.
+
+It covers one conversation. The overview of everything that afakt does is a separate design. A whiteboard could be another tab.
 
 ## First version
 
@@ -104,6 +117,7 @@ The mockup draws plain stand-ins with its own style sheet. The design system get
 - **Messages of an agent.** They need tool calls and a sender that isn't a person. A reply can still be arriving, and a message can wait.
 - **A switcher** between chats and logs.
 - **A card for a record** inside a message.
+- **A bar for the share of a limit,** with the limit at the same place in each row. `RangeIndicator` has a fixed scale.
 - **A skeleton and a spinner,** as in the RFC for the Server screen.
 
 ## Requirements and faults
