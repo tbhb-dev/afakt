@@ -7,7 +7,7 @@ x-afakt-label: RFC-0023
 x-afakt-rfc-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-30T19:45:00Z"
+  at: "2026-12-30T20:30:00Z"
 tags: [workloads, security, agents]
 sidebar: {label: Overview, order: 0}
 ---
@@ -57,6 +57,11 @@ Run this on the worker's computer within 5 minutes. It works once.
 
 ```console
 $ echo afakt_wt_eyJhZGRyZXNzIjoiaHR0cHM6Ly93b3JrZXIt… | afakt worker join -
+Server:        https://worker-api.example.com:8443
+Trust domain:  prod.example.com
+
+This server can then run virtual machines on this computer and use its network.
+Join it? [y/N] y
 Joined prod.example.com as worker-example.
 ```
 
@@ -66,7 +71,7 @@ In these pages, the trust domain is `prod.example.com`. It's made up, and it isn
 
 | Party | SPIFFE ID | What it shows | Where the secret part is |
 | --- | --- | --- | --- |
-| Server | `spiffe://prod.example.com/server` | X.509-SVID | [Its authority's keys](authority.md#keys) in the secret store |
+| Server | `spiffe://prod.example.com/server` | X.509-SVID | [Its authority's key](authority.md#keys) in the secret store |
 | Worker token | `spiffe://prod.example.com/worker-token/ID` | JWT-SVID, once | In the pasted command |
 | Worker | `spiffe://prod.example.com/worker/ID` | X.509-SVID. After a long sleep, a statement signed with the lasting key | Certificate key in memory. Lasting key in [the keychain](joining.md#the-lasting-key) |
 | Supervisor, `afakt-workload` | `spiffe://prod.example.com/workload/ID` | JWT-SVID for the workload API | Memory |
@@ -79,18 +84,31 @@ In these pages, the trust domain is `prod.example.com`. It's made up, and it isn
 
 | Page | Covers |
 | --- | --- |
-| [Authority and trust domain](authority.md) | The server's keys, their change, the name of the trust domain, and how the guest gets the trust bundle |
+| [Authority and trust domain](authority.md) | The server's two keys, what a certificate looks like, the name of the trust domain, and how a guest checks its host |
 | [Joining a worker](joining.md) | The worker token, the pasted string, each request, and the lasting key |
 | [Issuing and lifecycle](lifecycle.md) | The start of a workload, renewal, sleep, restarts, and all lifetimes |
 | [Tokens and routes](tokens-and-routes.md) | Services and addresses, audiences, claims, the checks, every route, and policies |
-| [Security](security.md) | The risks, and what limits them |
+| [Security](security.md) | The risks with their limits, a plan for a stolen key, and what the operator accepts |
+| [Threat model](threat-model.md) | The tables behind it: actors, boundaries, assets, ratings, each attack, each pair of proofs, and requirements |
 | [Changes and build plan](changes-and-plan.md) | What this replaces, the steps, and the results of the trials |
+
+## Changes from the threat model
+
+- **[One key](authority.md#one-key-and-no-intermediate) signs certificates,** without an intermediate. A second key in the same server wouldn't protect more.
+- **[The token key](authority.md#keys) is only in memory.** It can't be in a backup, and a restored database brings no token back.
+- **The guest has less to do.** It never updates its trust bundle, and [doesn't need a clock](authority.md#the-guests-check).
+- **The server checks a worker at [each request](tokens-and-routes.md#checks-of-a-certificate),** and knows every certificate that it issued.
+- **A supervisor needs its worker [once a day](lifecycle.md#renewal).** A stolen token can't renew itself forever.
+- **[A question](joining.md#the-question-before-a-join) comes before a join.**
 
 ## Questions for the operator
 
 | # | Question | Recommendation |
 | --- | --- | --- |
 | 1 | Is the kind of credential for afakt's own API called `afaktAPI` or `afaktJWT`? | `afaktAPI`. The other [kinds](../0009-credential-brokering/rules.md#one-kind-for-each-entry) have the name of what they open, and not of the format |
-| 2 | Is the token for the workload API a plain bearer token, or does it work only with a key of the supervisor? | [Plain](security.md#a-plain-token-or-one-with-a-key). It never leaves the supervisor's memory and its encrypted connection |
-| 3 | Does the guest get the authority's certificates as a SPIFFE bundle in JSON, or in the older `PEM` format? | JSON, as in your sketch. It has a sequence number, which helps with an update. `PEM` saves about 0.9 MiB in the guest's program |
-| 4 | Do model requests have an audience of their own? | Yes. A workload with a model but without afakt's API then has no token that the API takes |
+| 2 | Is the token for the workload API a plain bearer token, or does it work only with a key of the supervisor? | [Plain](security.md#a-plain-token-or-one-with-a-key). It's only in the memory of programs that you trust, and on encrypted connections |
+| 3 | Your sketch has a SPIFFE bundle in JSON for the guest. May it get the same certificates in the `PEM` format? | Yes. The bundle's sequence number only helps with an update, and [a running guest gets none](authority.md#a-guest-and-a-new-authority). `PEM` also saves about 0.9 MiB in the guest's program |
+| 4 | An earlier decision has an offline root and an intermediate. Is [one key](authority.md#one-key-and-no-intermediate) in the server enough for the first version? | Yes. The offline root would need your signature each month, and a stolen intermediate would still work until its end |
+| 5 | May `afakt worker join` [ask before it joins](joining.md#the-question-before-a-join)? It's one more key to press after the paste | Yes. Otherwise, one wrong paste gives your computer to somebody else's server |
+
+**Model requests have an audience of their own,** and that's no longer a question. The proxy may not have the token for the workload API, and one for the REST API would let a workload without an `afaktAPI` entry call it.

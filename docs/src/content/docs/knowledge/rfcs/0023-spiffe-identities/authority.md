@@ -1,11 +1,11 @@
 ---
 type: RFC Page
 title: Authority and trust domain
-description: The keys of the afakt server's own authority and how they change, the name of the trust domain, and how a guest gets the trust bundle.
+description: The keys of the afakt server's own authority, what a certificate looks like, the name of the trust domain, and how a guest checks its host.
 x-afakt-id: 01mb43qh9weyva2sxym25nz8va
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-30T19:45:00Z"
+  at: "2026-12-30T20:30:00Z"
 x-afakt-relations: {part-of: [index.md]}
 tags: [workloads, security]
 sidebar: {label: Authority, order: 1}
@@ -22,39 +22,60 @@ The authority is a part of `afakt-server`, built with `go-spiffe` v2. It follows
 
 ### Keys
 
-Each key is for ECDSA with P-256.
+Both are for ECDSA with P-256.
 
 | Key | Signs | Lasts | Place |
 | --- | --- | --- | --- |
-| Root | The intermediate | 5 years | Secret store |
-| Intermediate | Certificates of the server, workers, and workloads | 30 days | Secret store, and the server's memory |
-| Token key | Tokens (`ES256`) | 7 days | Secret store, and the server's memory |
+| **Authority's key** | Certificates of the server, workers, and workloads | 10 years | The server's [secret store](../../engineering/architecture/secrets/stores.md) |
+| **Token key** | Tokens (`ES256`) | 1 day | The server's memory, and nowhere else |
 
-The [secret store](../../engineering/architecture/secrets/stores.md) is the one that the server has for its other keys.
+**The server makes a new token key at each start,** and then each day. It accepts tokens of the old one for another hour. Only the server checks these tokens, and nobody else needs to know the key. A thief doesn't find it on a disk or in a backup. It also doesn't need a plan for its change.
+
+**After a restart of the server, every token is void.** Supervisors get new ones through their workers, in the same way as [after a long sleep](lifecycle.md#restarts). An error in that way then shows up soon, and not first after a sleep.
+
+### One key and no intermediate
+
+An earlier decision has a root that's offline and an intermediate in the server. **This RFC proposes one key for the first version,** which signs every certificate itself. It's [question 4](index.md#questions-for-the-operator).
+
+| | Root and intermediate in the server | Root offline | One key |
+| --- | --- | --- | --- |
+| Somebody gets into the server's secret store | They have both | They have the intermediate | They have the key |
+| What they sign afterward works until | The root changes | The intermediate ends, up to 30 days | The key changes |
+| To end it sooner | Each worker joins again | Each worker joins again | Each worker joins again |
+| Work for the operator without an attack | None | A signature from the offline root each month. Without it, everything stops | None |
+
+- **A trust bundle has only roots.** Taking a stolen intermediate back isn't possible with it. In a [trial](changes-and-plan.md#trial-results), a certificate from a stolen intermediate still passed after the server had a new one.
+- **The server of the SPIFFE Runtime Environment (SPIRE)** can also [sign with a key of its own](https://spiffe.io/docs/latest/deploying/configuring/), without another authority above it.
+- **A second server** is the reason for intermediates later, one for each. [RFC-0004](../0004-server-on-kubernetes/workers.md#more-than-one-server) doesn't plan one yet.
 
 ### A certificate
 
-- **The SPIFFE ID is its only URI.** It comes from the server's records.
-- **For signatures, and not for signing other certificates.** The standard requires both `serverAuth` and `clientAuth` in it, so the format doesn't say whether it's for a server or a worker. Only [the ID does](tokens-and-routes.md#checks-of-a-certificate).
-- **It's valid from one minute before its issue,** because two clocks differ.
+- **The SPIFFE ID is its only URI.** It comes from the server's records. From the request, the server takes the public key and ignores the rest.
+- **It can't sign other certificates.** The authority's own certificate also rules out another authority below it (path length 0).
+- **The standard requires both `serverAuth` and `clientAuth`,** so the format doesn't say whether it's for a server or a worker. Only [the ID does](tokens-and-routes.md#checks-of-a-certificate).
+- **It's valid from ten minutes before its issue,** because a worker's clock can be behind the server's. The authority's certificate is valid from the day before, since no other one may start sooner.
 
-### Changing a key
+### Certificates that the server knows
 
-1. **Add.** The server makes the new key and adds the public half to the trust bundle, which gets the next sequence number.
-2. **Switch.** Once everybody has the new bundle, the server signs with the new key.
-3. **Remove.** Once nothing signed by the old key still works, the old one leaves the bundle.
+**The server keeps the serial number of each certificate for a worker until that one ends.** On the worker API, it refuses one that isn't on the list, and raises an alarm. A valid signature on an unknown certificate means that somebody else has the authority's key.
 
-A new intermediate doesn't change the bundle, because a party sends the intermediate along with its own certificate.
+The list is one small table, and the server writes a row whenever it issues. Workloads' certificates aren't on it, because no service of the server accepts them.
+
+### Changing the authority
+
+In the first version, a new authority only helps [after a theft](security.md#after-a-stolen-authority-key). Each worker then joins again.
+
+**A planned change without that comes [later](changes-and-plan.md#later),** and has 10 years' time. The trust bundle then has the new certificate for 90 days before the server signs with it. A worker that was off for a month still comes back by itself. If it misses the whole 90 days, it joins again.
 
 ## The trust bundle
 
-The bundle is the list of public keys that belong to a trust domain, as JSON in the SPIFFE format, with a sequence number that goes up with each change.
+The bundle has the certificates of the authority that belong to a trust domain, as JSON in the SPIFFE format, with a sequence number that goes up with each change. Token keys aren't in it.
 
 | Who | Gets it | Keeps it in |
 | --- | --- | --- |
 | Worker | In the pasted string, and then with each new certificate | Its folder |
 | Supervisor | From its worker at the start, and then with each new token | Memory |
-| Guest | In its boot files, and later from the proxy | A folder in memory |
+| Guest | In its boot files | A folder in memory |
 
 A worker never accepts a bundle with a lower number than its own.
 
@@ -75,23 +96,26 @@ An ID in one trust domain means nothing in another. A deployment refuses the wor
 
 ## The guest's files
 
-On `main`, each boot gets two certificates that sign themselves, and the guest gets the key of one. These files replace them:
+On `main`, each boot gets two certificates that sign themselves, and the guest gets the key of one. These replace them:
 
 | File in `/run/afakt/guestconn/` | Content |
 | --- | --- |
-| `bundle.json` | The trust bundle |
+| `authorities.pem` | The certificates in the trust bundle |
 | `workload-id` | The ID that the host has to show, `spiffe://prod.example.com/workload/ID` |
-| `host-time` | The host's time when it starts the virtual machine |
 
-- **They take the way of today's files.** The supervisor appends them to the initial file system that the machine boots from, and `init` copies them into a folder in memory that no container gets. The folder has 64 KiB, and the files take less than half of that.
+- **They take the way of today's files.** The supervisor appends them to the initial file system that the machine boots from, and `init` copies them into a folder in memory that no container gets. The folder has 64 KiB, and the files take two pages of 4 KiB.
 - **None is a secret,** so they stay there. If the guest agent crashes, it can connect again. That answers an [open question](../../engineering/architecture/workloads/identity.md#open-questions).
 
 ### The guest's check
 
-As today, the guest agent dials the host. It accepts only a certificate that the bundle's authority signed and that has the ID in `workload-id`, and doesn't show one of its own.
+As today, the guest agent dials the host. It accepts only a certificate that one of these authorities signed and that has the ID in `workload-id`, and doesn't show one of its own.
 
-**The guest's clock is the difficulty.** A supervisor sets it only after the connection stands, and by then the certificate must have passed. With a clock three hours behind, the usual check of `go-spiffe` refuses a certificate that lasts an hour. The guest agent checks for another time instead, with the library's option `x509svid.WithTime`: the time in `host-time`, and what has passed since on the kernel's own clock.
+**It doesn't check whether the certificate has ended.** Until the supervisor sets it, the guest's clock is wrong, and that happens after the connection stands. With a clock three hours behind, the usual check of `go-spiffe` refuses a certificate that lasts an hour. Instead, the guest agent gives the library the certificate's own start as the time, with the option `x509svid.WithTime`.
 
-### A new bundle for a running guest
+That departs from the standard's [path validation](https://github.com/spiffe/spiffe/blob/14c9d4ff5094a8a6bd1613136bba3d4e46a799f7/standards/X509-SVID.md#51-path-validation), and doesn't cost anything here. An old certificate of this workload is only useful to somebody at the other end of this machine's virtual socket, and that's its own host. The host would also be the one to tell the guest the time.
 
-If the authority's root changes while a guest runs, the proxy sends the new bundle with `POST /v1/trust-bundle` on the guest's API. The guest agent takes it if the sequence number is higher, and writes it to `bundle.json`.
+### A guest and a new authority
+
+**A running guest never gets a new bundle.** It needs the authority only when it dials, and that's at the boot, after a resume, or after a broken connection. If the authority has changed by then, the check fails, and the instance starts again from its disks with new files. In a planned change, only instances that are older than 90 days can meet that.
+
+The guest's API doesn't need a route for it.

@@ -5,7 +5,7 @@ description: How a workload gets its identity at the start, how each party renew
 x-afakt-id: 01mb43qh9xej18b4dtcfz0ebw2
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-30T19:45:00Z"
+  at: "2026-12-30T20:30:00Z"
 x-afakt-relations: {part-of: [index.md]}
 tags: [workloads, security]
 sidebar: {label: Lifecycle, order: 3}
@@ -26,7 +26,7 @@ A private key stays in the process that made it. There's one exception. For the 
 2. **The worker starts the supervisor** and passes the token, the bundle, and the [control key](../../engineering/security/controls/control-key.md) through a pipe. They're never in an argument, a variable, or a file.
 3. **A new key comes next.** With it, the supervisor sends a certificate request to the workload API, and the server signs a certificate for the token's workload.
 4. **Then it starts the proxy** and passes it the certificate with its key, and the tokens for the API and the models if the spec allows them. It deletes its own copy of the key.
-5. **The guest boots** with [files that aren't secret](authority.md#the-guests-files). The guest agent dials the host and checks the certificate.
+5. **The guest boots** with [two files that aren't secret](authority.md#the-guests-files). The guest agent dials the host and checks the certificate.
 6. **The rest is as today:** `hello`, the clock, and the control stream, in this order. Then the port closes.
 
 A repeated claim gets the same receipt with a new token. The server never stores the token beside the receipt, and neither the token nor the bundle goes through Temporal.
@@ -42,6 +42,8 @@ A repeated claim gets the same receipt with a new token. The server never stores
 | Tokens for the API and the models | The supervisor | The same | With less than 90 seconds left, or when the proxy needs one |
 
 - **About halfway means a random moment** between 40% and 60% of the lifetime. Otherwise, all workers that start together would also renew together.
+- **A supervisor renews by itself for 24 hours at most.** Its token has the time when a worker last vouched for it. After that, it asks its worker, as after a sleep. A stolen token then can't go on for as long as the instance runs.
+- **Clients count a token's time from its arrival,** so their clock doesn't matter for it.
 - **After a failure,** a client tries again after 1 second, and then after twice as long each time, up to 1 minute, each with a random part.
 - **A new certificate doesn't disturb the guest's connection.** An open one goes on, and the next one gets the new certificate. A [trial](changes-and-plan.md#trial-results) showed that.
 - **A stop never waits for a renewal.**
@@ -55,7 +57,7 @@ A resume continues the same instance with a new supervisor and a new proxy. The 
 3. The guest agent loses its connection and dials again. It checks the new certificate with the files that it has.
 4. Before anything else, the proxy sets the guest's clock.
 
-If the check fails, because the authority changed in the meantime, the worker discards the memory and starts a new instance from the disks.
+If the check fails, because [somebody replaced the authority](authority.md#a-guest-and-a-new-authority) in the meantime, the worker discards the memory and starts a new instance from the disks.
 
 ## Restarts
 
@@ -65,7 +67,13 @@ If the check fails, because the authority changed in the meantime, the worker di
 2. With the lasting key, it gets a certificate.
 3. Each supervisor changes over to it through the control socket, as [today](../../engineering/architecture/workloads/supervision.md#adoption). A supervisor then refuses a worker with a lower run number.
 
-**The server restarts.** After it has loaded its keys from the secret store, every certificate and token still works. Clients connect again.
+**The server restarts.** Certificates still work, and workers connect again. Tokens don't, because the server [makes a new token key](authority.md#keys) at each start:
+
+1. A supervisor's next request gets 401.
+2. It asks its worker through the control socket, and the worker sends `POST /v1/starts/{id}/reissue`.
+3. With the new token, it gets new ones for the proxy. A program's request waits in the proxy for that long.
+
+If the worker is away too, its workloads have no models and no API until it's back. Their containers run on.
 
 **A supervisor crashes.** Its keys and tokens go with it, and the instance is `Lost`. Its successor has a new number.
 
@@ -95,22 +103,22 @@ These are constants in one file of the module `identity`. They can become settin
 | What | Value |
 | --- | --- |
 | Join token | 5 minutes |
-| Worker's signed statement | 5 minutes |
-| Certificate of the server, a worker, or a workload | 1 hour, valid from 1 minute before its issue |
+| Worker's signed statement | 10 minutes |
+| Certificate of the server, a worker, or a workload | 1 hour, valid from 10 minutes before its issue |
 | Token for the workload API | 15 minutes |
 | Token for the API or the models | 5 minutes |
+| Renewals of a supervisor without its worker | 24 hours |
 | Difference of clocks that a token's check allows | 1 minute |
-| Root | 5 years |
-| Intermediate | 30 days, with a new one after 15 |
-| Token key | 7 days, with a new one after 3 |
+| Authority's certificate | 10 years |
+| Token key | 1 day, and its tokens work for 1 hour more. A restart ends it at once |
 | Lasting key | Until somebody removes the worker |
 
 ## When something fails
 
 | Failure | Result |
 | --- | --- |
-| The worker's or the server's clock is wrong by more than an hour | The worker refuses the server's certificate before it sends anything. The error has both times |
+| A worker's clock is more than 10 minutes behind the server's, or about half an hour ahead | The worker refuses the server's certificate before it sends anything. It says so with its own time, and tries again |
 | The server is away | Containers run on. Everything that needs the server fails, and works again after the next try |
-| The worker is away | Supervisors renew by themselves. Only a sleep needs the worker |
+| The worker is away | Supervisors renew by themselves for up to 24 hours. After a sleep, or a restart of the server, they need the worker |
 | Somebody locked the keychain before the worker's start | The worker says so and tries again each minute. [Its supervisors run on](../../engineering/faults/keychain-locked.md) |
-| The worker was off while the root changed | It can't check the server anymore. It joins again with `afakt worker leave` and a new token, and [stays the same worker](joining.md#a-token-works-once) |
+| Somebody replaced the authority | It can't check the server anymore. It joins again with `afakt worker leave` and a new token, and [stays the same worker](joining.md#a-token-works-once) |

@@ -5,7 +5,7 @@ description: The server's five services with their addresses, the audience and c
 x-afakt-id: 01mb43qh9yf47bzdq2n9bf46be
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-30T19:45:00Z"
+  at: "2026-12-30T20:30:00Z"
 x-afakt-relations: {part-of: [index.md]}
 tags: [workloads, security, agents]
 sidebar: {label: Tokens and routes, order: 4}
@@ -67,6 +67,7 @@ A token is a JSON Web Token (JWT) in the [JWT-SVID format](https://github.com/sp
 
 - **The header has only these fields:** `alg` with `ES256`, `typ` with `JWT`, and `kid`.
 - **`https://afakt.internal/instance` is the number of the instance.** Each token of a workload has it, unlike the join token.
+- **The token for the workload API also has `https://afakt.internal/vouched_at`,** the time when a worker last [vouched for the supervisor](lifecycle.md#renewal).
 - **`jti` is for records only.** An audit record then refers to a token by a harmless number.
 - **There's no launch and no agent in it.** [The server looks both up](#from-a-token-to-an-agent).
 
@@ -96,7 +97,24 @@ A token with a mistake in steps 1 to 5 gets 401, and a failure in 6 or 7 gets 40
 
 **Nobody accepts every certificate of the trust domain.** The library offers that check as `AuthorizeMemberOf`, and afakt's code doesn't use it.
 
+**The server checks at each request, and not only when a connection opens.** By then, the certificate may have ended, or somebody may have removed the worker. It also has to be one that [the server knows](authority.md#certificates-that-the-server-knows). In a [trial](changes-and-plan.md#trial-results), an open connection went on after its certificate had ended.
+
+**The server gives out no session tickets,** which let a client resume an encrypted session. In the trial, the server then skipped its check of the certificate, because Go doesn't repeat it for a resumed session.
+
 `POST /v1/join` works without a certificate, and so does `POST /v1/token` with a signed statement.
+
+### Limits
+
+A signature costs far more to check than a wrong form. These hold before the first signature, on the worker API and the workload API:
+
+| Limit | Value |
+| --- | --- |
+| Time for the encrypted handshake | 5 seconds |
+| Connections that haven't proven anything yet | 64 at a time |
+| A token or a signed statement | 4 KiB |
+| A body | 64 KiB, as `main` has it for reports and claims. Model requests keep [their own](../0019-workload-trust-boundary/attack-surface.md) |
+
+Limits for each network address come [later](changes-and-plan.md#later). On one processor, the server in the trial checked thousands of tokens a second.
 
 ## Worker API
 
@@ -113,6 +131,23 @@ A token with a mistake in steps 1 to 5 gets 401, and a failure in 6 or 7 gets 40
 | The other routes below `/v1/starts/{id}/` | As today |
 
 **There's no route `POST /v1/claims`** beside `POST /v1/starts/{id}/claim`, because `main` has the second one already.
+
+### Rights of a hostile worker
+
+A worker whose computer somebody has taken over still has its certificate. For each route, this is the worst case:
+
+| Route | It can | It can't |
+| --- | --- | --- |
+| `POST /v1/token` | Stay a worker until somebody removes it | Get another ID |
+| `GET /v1/whoami` | See itself | See other workers |
+| `POST /v1/worker-reports` | Claim to have much free room, and get more work. Hide what runs | Report for another worker, or change a label that a person set |
+| `GET /v1/starts/{id}/preparation` and `/input` | Read the spec and the files of its own starts | Read others |
+| `POST /v1/starts/{id}/claim` and `/refusal` | Take or refuse what's reserved for it | Take a claim from another worker. The reservation has the worker's ID |
+| `POST /v1/starts/{id}/output`, `/outcome`, and `/end` | Send false output and a false result for its own starts | Do that for others |
+| `POST /v1/starts/{id}/reissue` | Get tokens for its own instances, and with them their credentials | Get one for an instance that has ended, or that runs elsewhere |
+
+- **A start of another worker gets 404,** the same as one that doesn't exist. IDs contain a time and random text, so nobody learns of others by trying.
+- **After a workload has moved,** the old worker's tokens have the number of an old instance, and fail at the next request.
 
 ### The run of a worker
 

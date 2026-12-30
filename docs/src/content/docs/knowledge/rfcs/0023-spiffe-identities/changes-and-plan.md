@@ -5,7 +5,7 @@ description: What this RFC replaces in earlier decisions, RFCs, architecture pag
 x-afakt-id: 01mb43qha0f9z8xsb7gdm293f4
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-30T19:45:00Z"
+  at: "2026-12-30T20:30:00Z"
 x-afakt-relations: {part-of: [index.md]}
 tags: [workloads, security, go]
 sidebar: {label: Changes and plan, order: 7}
@@ -22,7 +22,7 @@ Each step replaces the old way in one change, and removes its code, tests, and p
 
 | Source | Replaced | Kept |
 | --- | --- | --- |
-| The decision for afakt's own authority, and for a token of each launch | The supervisor's certificate toward the server. The token's subject was a launch, and is now the workload with the number of its instance | An authority in the server, `go-spiffe`, a certificate request, whose key never leaves the process, and renewal near halfway |
+| The decision for afakt's own authority, and for a token of each launch | The offline root with an intermediate, which is [question 4](index.md#questions-for-the-operator). The supervisor's certificate toward the server. The token's subject was a launch, and is now the workload with the number of its instance | An authority in the server, `go-spiffe`, a certificate request, whose key never leaves the process, and renewal near halfway |
 | [RFC-0019](../0019-workload-trust-boundary/processes.md#connections-to-the-server) | A certificate for each of the two connections to the server. Tokens replace them | Two processes, two connections, the proxy's sandbox, and the way of a credential |
 | [RFC-0009](../0009-credential-brokering/rules.md) | Nothing | It gets one more kind, `afaktAPI` |
 | [RFC-0018](../0018-module-layout/api.md#workers-and-workloads) | The certificate as proof on `workload/v1`. That's a token now | The certificate as proof on `worker/v1`, and all folders |
@@ -37,6 +37,9 @@ Each step replaces the old way in one change, and removes its code, tests, and p
 | [Network credentials](../../engineering/architecture/workloads/network-credentials.md) | A model request has a token in place of the header `Afakt-Workload-Id` |
 | [Network egress](../../engineering/architecture/workloads/network-egress.md) | `api.afakt.internal` opens for a workload with an `afaktAPI` entry |
 | [Supervision](../../engineering/architecture/workloads/supervision.md) and [kept files](../../engineering/architecture/workloads/kept-files.md) | Saved memory has no key of the guest's connection |
+| [Security records](../../engineering/security/index.md) | The [new threats, controls, and boundaries](threat-model.md), once a step is on `main`. A1 gets a link to A9. AF7 goes |
+| [Audited actions](../../engineering/architecture/audit/actions.md) | The [new records](security.md#records) |
+| [Command standard](../../../../../rules/engineering/go/cli.yaml#go-cli-007) | The nouns `token` and `authority`, and the verbs `join` and `leave` |
 | [Workload scheduling](../../engineering/architecture/workloads/scheduling.md) | The join creates a worker, and not its first report. The server makes the ID |
 | [Deployment view](../../engineering/architecture/07-deployment-view.md) | A worker token in place of the grant, and one address for each service |
 
@@ -49,6 +52,8 @@ Each step replaces the old way in one change, and removes its code, tests, and p
 | [`launch-of-a-stream`](../../../../../requirements/server/launch-of-a-stream.yaml) and [`request-without-launch`](../../../../../requirements/server/request-without-launch.yaml) | They also cover requests to the API |
 | [C5](../../engineering/security/controls/one-connection-per-boot.md) | The guest checks the host's certificate, and shows none |
 | [`control-key`](../../../../../requirements/supervisor/control-key.yaml) and [C7](../../engineering/security/controls/control-key.md) | Nothing. The control socket keeps its key |
+
+The threat model has [14 new requirements](threat-model.md#requirements). New pages under `engineering/faults/` cover a worker token that somebody else has used, two workers with one key, a certificate that the server didn't issue, and a worker that can't check its server anymore.
 
 The page for each new route in `manual/reference/api` comes with the step that builds the route.
 
@@ -67,20 +72,74 @@ This follows [RFC-0018](../0018-module-layout/index.md#the-folders).
 
 ## Steps
 
-RFC-0019's first version comes before the first step. Each step is useful without the next one.
+RFC-0019's first version comes first. Each step is useful without the next one. Step 1 is the largest, with three pull requests. They're the authority with every check, the worker API with the join, and last the change of the old routes.
 
 | Step | Contains | Replaces | Done when |
 | --- | --- | --- | --- |
-| **1. A worker joins** | The authority, the worker API at its own address, worker tokens, the join, renewal, and the lasting key | The worker's ID in reports and claims, and `link.sock` for workers | A worker on a second computer joins with the pasted command and takes a workload. It goes on after three hours of sleep |
-| **2. A supervisor has a token** | The workload API at its own address, the token with a claim, renewal, and `reissue` | The worker's ID and claim in the address of the credentials | Workloads on a second computer can have `credentials`. An ended instance gets nothing |
+| **1. A worker joins** | The authority, [each check](threat-model.md#each-pair) with its test, the worker API at its own address, worker tokens, the question, the join, renewal, the lasting key, and the records | The worker's ID in reports and claims, and `link.sock` for workers | A worker on a second computer joins with the pasted command and takes a workload. It goes on after three hours of sleep. A removed one fails with its next request |
+| **2. A supervisor has a token** | The workload API at its own address, the token key, the token with a claim, renewal, and `reissue` | The worker's ID and claim in the address of the credentials | Workloads on a second computer can have `credentials`. An ended instance gets nothing. After a restart of the server, every workload has a new token within 10 seconds |
 | **3. Model requests with a token** | The audience `llm` | The header `Afakt-Workload-Id`, and `link.sock` | A token for another service, or of an ended instance, fails |
-| **4. `af` calls the API** | `afaktAPI`, the audience `api`, the launch of a request, and the kinds of caller for each route | The refusal of `api.afakt.internal` | `af` gets an answer from the API in a workload |
-| **5. The guest checks a certificate** | The guest's new files and its check | Both certificates of each boot, which sign themselves | A certificate of another workload fails on each system, also with a clock three hours behind |
-| **6. A change of the root** | Adding, switching, and removing a key, and the guest's new route | | A running guest accepts a certificate under the new root |
+| **4. `af` calls the API** | `afaktAPI`, the audience `api`, the launch of a request, and the kinds of caller on each route | The refusal of `api.afakt.internal` | `af` gets an answer from the API in a workload, and a refusal from every route for workers |
+| **5. The guest checks a certificate** | The guest's two files and its check | Both certificates of each boot, which sign themselves | A certificate of another workload fails on each system. The right one passes, also with a clock three hours behind |
 
-Later, the web UI's page for workers can create a token.
+**Some checks belong to these steps although nobody would miss them in ordinary use.** They're the exact names, the check at each request, and the list of issued certificates. The server also has to leave out session tickets, and a test has to search the logs for secrets. Otherwise, somebody could get another party's rights or credentials.
+
+### Later
+
+| What | When |
+| --- | --- |
+| A planned [change of the authority](authority.md#changing-the-authority) | Within 10 years, or with the first deployment that can't join its workers again by hand |
+| [A token with a key](security.md#a-plain-token-or-one-with-a-key), and limits for each network address | Before anybody opens the worker API or the workload API to the internet |
+| An approval with a passkey for a worker token from another computer | With the [approvals](../0022-passkeys-and-oauth/steps.md#order) of RFC-0022 |
+| A narrower scope and a role for workers | With the second person |
+| The web UI's page for workers, which creates the same command | After the sign-in of RFC-0022 |
+| An identity for the service for artifacts | With its design |
+| An intermediate for each server | With a second server |
+| Lifetimes as settings | When somebody needs another value |
 
 ## Trial results
+
+All trials ran outside the repository, on one busy Linux host, over connections to the same host. They used `go-spiffe` v2.9.0 and keys made for them.
+
+### Second round
+
+This round followed the [threat model](threat-model.md), with Go 1.27.5 and `go-jose` v4.1.9.
+
+1. **Tokens at the wrong place.** 25 kinds of token went to the join, the workload API, the route for models, the REST API, and the route for the signed statement. With one audience for each place, the library refused all five ordinary kinds everywhere but at their own place. It accepted these, and afakt's checks around it refused them:
+
+   | Token | The library alone | With afakt's checks |
+   | --- | --- | --- |
+   | One with the audiences of the API and of the workload API | Accepted by both | Refused by both |
+   | A workload's token with the audience of the worker API, at the join | Accepted | Refused, because of its subject |
+   | No instance, or one that isn't a number | Accepted | Refused |
+   | Another field in the header, such as `jku` | Accepted, and ignored the field | Refused |
+   | No `typ` | Accepted | Refused |
+
+   Both refused `alg` with `none`, a signature with the public key as a shared secret, another algorithm, a key inside the header, a token from another deployment, and one signed before a restart. A token that had ended 30 seconds ago still passed, because the library allows for one minute.
+
+2. **A wrong server at a join.** With the library's check for any member of the trust domain, a worker's certificate and a workload's certificate both passed, and got the request that would have had the join token. With the exact ID, both failed, and no request got to their listeners.
+
+3. **Certificates at the worker API.** With the check for any member, a workload, the server, and an ID with a longer path all got in. With the check for `/worker/ID`, none did. A certificate signed with a copy of the authority's key passed every check but the list of issued certificates.
+
+4. **Open connections.** After a certificate had ended, requests on the open connection still worked. They failed once the handler compared the time at each request.
+
+5. **Resumed sessions.** With the library's configuration for a server, a client resumed its session, and the server didn't call its check of the certificate again. With `SessionTicketsDisabled`, it did.
+
+6. **Certificate requests.** One had the names `/server` and another worker's ID. Another wanted to be an authority. Code that copied from the request issued a certificate for `/server`, and an authority that then signed a valid `/server` itself. A path length of 0 in the authority's certificate stopped the second one. Code that took only the public key issued an ordinary certificate for the worker.
+
+7. **One key or two.** A certificate from a stolen intermediate still passed after the server had switched to a new intermediate. It failed 31 days later, or at once with another root in the bundle. With one key, a new authority in the bundle had the same effect.
+
+8. **The guest's check.** With the certificate's own start as the time, the right certificate passed, and also after its end. The check refused those of another workload and of another authority, and the authority's own. With a clock three hours behind, the usual check refused the right one. A certificate that starts a minute before its authority fails too. That's the reason for an authority that's valid from the day before.
+
+9. **Joins at once.** Of 100 joins with one token and different keys, one got a worker, in SQLite with one conditional update. 100 with the same key got the same worker. A name in use didn't use up the token.
+
+10. **The signed statement.** It failed with another certificate request, and for another worker.
+
+11. **Sizes and speed.** The join token had 374 bytes, and the whole string 1,620 characters. `sh` and `bash` passed it on unchanged. On one thread of the busy host, the server issued about 1,100 certificates a second, and checked about 2,800 tokens. One client at a time got through about 250 handshakes a second, with both ends on this host. A token that was too long failed about 1,200 times faster than one with a wrong signature.
+
+**Not tried:** PowerShell, `zsh`, `fish`, macOS, Windows, a real sleep, a real virtual machine, PostgreSQL, and a keychain. The code of the trials was a stand-in for afakt's.
+
+### First round
 
 All five trials ran outside the repository on Linux (`amd64`) with `go1.27.5`, `github.com/spiffe/go-spiffe/v2@v2.9.0` (commit [`77c6d2e0`](https://github.com/spiffe/go-spiffe/tree/77c6d2e0c1203e36804e26a02faa8f893d72e7e5)), and `github.com/go-jose/go-jose/v4@v4.1.9` over localhost TCP:
 

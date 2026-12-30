@@ -5,7 +5,7 @@ description: How an operator creates a worker token, what the pasted string cont
 x-afakt-id: 01mb478zgjfzcr5vq2n68fkwbm
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-30T19:45:00Z"
+  at: "2026-12-30T20:30:00Z"
 x-afakt-relations: {part-of: [index.md]}
 tags: [workloads, security, cli]
 sidebar: {label: Joining a worker, order: 2}
@@ -20,7 +20,7 @@ A worker joins a server once. There's no shortcut for one that runs beside its s
 
 On both computers, the operator only runs a command:
 
-![With the afakt command, the operator creates a worker token on the server and gets back one encoded string. On the worker's computer, the operator pastes the printed command. afakt worker join gives the string to the running worker over a local socket. There, the worker makes a certificate key and a lasting key. After connecting to the worker API, it checks that the server's certificate has the server's own ID. Then it sends the join token with a certificate request and the public half of the lasting key. In return, it gets the worker object, a certificate, and the trust bundle. With the new certificate, the worker requests its own object. Last, it reports to the command that it has joined.](./join.d2)
+![With the afakt command, the operator creates a worker token on the server and gets back one encoded string. On the worker's computer, the operator pastes the printed command. afakt worker join shows the server and asks. After a yes, it gives the string to the running worker over a local socket. There, the worker makes a certificate key and a lasting key. After connecting to the worker API, it checks that the server's certificate has the server's own ID. Then it sends the join token with a certificate request and the public half of the lasting key. In return, it gets the worker object, a certificate, and the trust bundle. With the new certificate, the worker requests its own object. Last, it reports to the command that it has joined.](./join.d2)
 
 ## The worker token
 
@@ -74,13 +74,32 @@ The string is `afakt_wt_`, and then JSON in base64url:
 `afakt worker join -` reads the string from its standard input. `--token STRING` and `--token-file PATH` work as well, but a program that lists processes shows `--token`.
 
 1. It decodes the string, and refuses one with a missing part.
-2. It finds the running worker by the [worker's own Unix socket](../0018-module-layout/wiring.md#the-administration-server), which only the worker's account can open.
-3. It gives the worker the string, waits, and shows the result.
+2. It shows the server and [asks](#the-question-before-a-join).
+3. It finds the running worker by the [worker's own Unix socket](../0018-module-layout/wiring.md#the-administration-server), which only the worker's account can open.
+4. It gives the worker the string, waits, and shows the result.
 
 | Case | What the command says and does |
 | --- | --- |
 | There's no running worker | It says so, and shows how to start one. The token still works |
 | The worker has a server already | It says which one and does nothing. `afakt worker leave` makes the worker forget it |
+
+### The question before a join
+
+```console
+$ echo afakt_wt_eyJhZGRyZXNzIjoiaHR0cHM6Ly93b3JrZXIt… | afakt worker join -
+Server:        https://worker-api.example.com:8443
+Trust domain:  prod.example.com
+
+This server can then run virtual machines on this computer and use its network.
+Join it? [y/N] y
+Joined prod.example.com as worker-example.
+```
+
+**A stranger's command looks the same as your own.** Whoever runs that server could then start virtual machines on your computer, and use its network from there. Outside a virtual machine, a server can't start a program on a worker. The question is the one moment when a person can notice a wrong name.
+
+- **The answer comes from the terminal,** because the standard input has the string.
+- **A script uses `--yes`.** Without a terminal and without `--yes`, the command does nothing.
+- **It only helps against a mistake.** A stranger's command can have `--yes` in it, or be another command.
 
 ## The requests
 
@@ -102,6 +121,7 @@ The [worker API](tokens-and-routes.md#worker-api) uses Transport Layer Security 
 | Any other key | 401 with `WorkerTokenUsed` |
 
 - **Of all joins at once, one wins,** because one statement in the database marks the token as used. In a trial with 100 of them, one got a worker.
+- **`WorkerTokenUsed` can mean that a stranger was first.** The command says so, with the ID of the token. `afakt worker token list` shows which worker used it, and `afakt worker remove` ends that one.
 - **A refused join doesn't use the token up.** If another worker [has the name](../../engineering/faults/worker-name-in-use.md), the answer is 409 with `NameInUse`. The operator picks another name and pastes the same command again.
 - **A new token with a known lasting key gives the same worker.** A worker that kept its key but can't check the server anymore comes back this way.
 
@@ -123,7 +143,7 @@ For this, the worker connects without a certificate of its own, and checks the s
 | Header | `alg` is `ES256`, and `typ` is `afakt-worker-statement+jwt` |
 | `iss` and `sub` | `spiffe://prod.example.com/worker/ID` |
 | `aud` | `spiffe://prod.example.com/service/worker-api` |
-| `iat` and `exp` | Now, and five minutes later |
+| `exp` | Ten minutes from now, by the worker's clock |
 | `csr_sha256` | The SHA-256 of the certificate request in the same HTTP request |
 
 The server finds the worker by `sub`, and checks the signature with the public key from the join.
@@ -150,6 +170,20 @@ It's a key for signatures (ECDSA with P-256), and it doesn't end by itself. The 
 **The file is the proposal for a worker without a keychain.** RFC-0004 [encrypts the server's secrets](../0004-server-on-kubernetes/workers.md#a-store-for-secrets) in its database, with a key in a mounted file. A worker has no database, and only this one secret. Encrypting it with a second file beside it wouldn't keep anybody out who can read both. With `AFAKT_SECRET_KEY_FILE`, the worker does it anyway, because systemd can [seal that key to the machine](../../engineering/architecture/secrets/stores.md#linux-server). A copy of the disk is then useless elsewhere.
 
 **The worker never picks another place by itself,** and a keychain that doesn't answer makes the join fail.
+
+### A copied key
+
+Somebody clones a virtual machine or restores a backup, and two computers have the same lasting key and the same folder.
+
+**The [run number](tokens-and-routes.md#the-run-of-a-worker) shows it.** After an ordinary restart, the old process is gone, and nobody uses the lower number anymore. If a report with a lower run arrives more than a minute after one with a higher run, two programs are alive. Both may also have the same run. For that case, each program makes a random number at its start, and its reports have that too.
+
+1. The server gives neither of them new work, and shows the condition `Duplicate` in `afakt worker list`. It also raises an alarm.
+2. Workloads that run go on.
+3. The operator turns the copy off, and restarts the right one. Its higher run ends the condition.
+
+To keep both computers, run `afakt worker leave --new-key` on the copy, and join it with a new token.
+
+**A thief who takes only the key** can avoid that by never sending a report. Each use of a lasting key has a [record](security.md#records) with the network address. An honest worker uses it only after a start or a sleep.
 
 ## After a join
 
