@@ -34,7 +34,7 @@ func Bundle(api fs.FS, folder string) ([]byte, error) {
 		return nil, err
 	}
 
-	document["paths"], document["components"] = routes, map[string]any{"schemas": schemas}
+	document["paths"], document["components"] = routes, map[string]any{schemasKey: schemas}
 
 	return encode(folder, document)
 }
@@ -89,10 +89,7 @@ func linted(api fs.FS, folder string, all map[string]any) error {
 	}
 
 	err = rules.Validate(map[string]any{
-		"$schema": "https://json-schema.org/draft/2020-12/schema",
-		"$id":     host + folder + "/bundle.json",
-		"title":   folder,
-		"$defs":   all,
+		schemaKey: draft, idKey: host + folder + "/bundle.json", title: folder, defsKey: all,
 	})
 	if err != nil {
 		return fmt.Errorf("%w: %s: %w", errRefused, folder, err)

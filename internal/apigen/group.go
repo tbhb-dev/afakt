@@ -82,7 +82,7 @@ func overlay(group string, files []string) ([]byte, error) {
 
 		names[kind+"/"+name] = file
 
-		if kind == "schemas" && !strings.HasPrefix(file, group+"/") {
+		if kind == schemasKey && !strings.HasPrefix(file, group+"/") {
 			owner, _, _ := strings.Cut(file, "/")
 			actions = append(actions, map[string]any{
 				"target": "$.components.schemas." + name,
@@ -201,7 +201,7 @@ func Lint(api fs.FS, group string, joined []byte) error {
 	}
 
 	err = rules.Validate(map[string]any{
-		"$schema": draft, "$id": host + group + "/joined.json", title: group, "$defs": all,
+		schemaKey: draft, idKey: host + group + "/joined.json", title: group, defsKey: all,
 	})
 	if err != nil {
 		return fmt.Errorf("%w: %s breaks api/lint.json: %w", errRefused, group, err)

@@ -51,7 +51,10 @@ go_binary(
 # Process 1 links little.
 linked_test(
     name = "linked_test",
-    allowed_packages = ["go.tbhb.dev/afakt/internal/modules/workloads"],
+    allowed_packages = [
+        "go.tbhb.dev/afakt/internal/modules/workloads",
+        "go.tbhb.dev/afakt/internal/platform/bytesize",
+    ],
     allowed_prefixes = [
         "go.tbhb.dev/afakt/internal/modules/workloads/afaktguestinit",
         "go.tbhb.dev/afakt/internal/modules/workloads/internal/guest/pid1",
