@@ -16,6 +16,7 @@ exclude:
   - internal/guestclient
   - internal/httpapi
   - cmd/af-next
+  - cmd/afakt-server-next
   - cmd/afakt-worker-next
 
 components:
