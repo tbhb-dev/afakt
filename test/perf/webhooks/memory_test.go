@@ -12,7 +12,11 @@ import (
 	"time"
 )
 
-const mebibyte = 1 << 20
+const (
+	mebibyte = 1 << 20
+	// growthLimit is what a check's load must not add to the memory of the server.
+	growthLimit = 100 * mebibyte
+)
 
 // memory reads a value of the process's status, such as VmRSS, in bytes.
 func memory(t *testing.T, pid int, name string) int {
@@ -43,8 +47,9 @@ func memory(t *testing.T, pid int, name string) int {
 }
 
 // growth measures how far the memory of the process rises above what it has now. The
-// returned function reports it, from the kernel's own record of the peak.
-func growth(t *testing.T, pid int) func() int {
+// returned function reports it, from the kernel's own record of the peak, and fails the test
+// at growthLimit or more.
+func growth(t *testing.T, pid int) func() {
 	t.Helper()
 
 	time.Sleep(time.Second) // What the start left behind settles.
@@ -57,13 +62,15 @@ func growth(t *testing.T, pid int) func() int {
 
 	before := memory(t, pid, "VmRSS")
 
-	return func() int {
+	return func() {
 		t.Helper()
 
 		peak := memory(t, pid, "VmHWM")
 		t.Logf("VmRSS %.1f MiB before, peak %.1f MiB, growth %.1f MiB",
 			float64(before)/mebibyte, float64(peak)/mebibyte, float64(peak-before)/mebibyte)
 
-		return peak - before
+		if peak-before >= growthLimit {
+			t.Error("the memory grew by", peak-before, "bytes")
+		}
 	}
 }

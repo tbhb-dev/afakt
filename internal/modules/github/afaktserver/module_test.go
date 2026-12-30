@@ -177,8 +177,13 @@ func TestWebhookBecomesEvent(t *testing.T) {
 	built, said := deps(t, t.TempDir())
 	run(t, built)
 
-	if status := deliver(t, <-said.listening); status != http.StatusAccepted {
-		t.Fatal("a signed webhook gets", status)
+	address := <-said.listening
+
+	// The second one repeats the delivery, which gets 202 too and adds no event.
+	for range 2 {
+		if status := deliver(t, address); status != http.StatusAccepted {
+			t.Fatal("a signed webhook gets", status)
+		}
 	}
 
 	client, err := built.Bus.JetStream()
