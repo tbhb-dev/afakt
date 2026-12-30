@@ -13,6 +13,7 @@ go_library(
         "ca.go",
         "doc.go",
         "errors.go",
+        "handler.go",
         "proxy.go",
         "serve.go",
         "token.go",
@@ -32,6 +33,7 @@ go_test(
     srcs = [
         "ca_test.go",
         "export_test.go",
+        "handler_test.go",
         "proxy_test.go",
         "serve_test.go",
         "token_test.go",

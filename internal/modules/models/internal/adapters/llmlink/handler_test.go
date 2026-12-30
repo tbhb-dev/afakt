@@ -14,10 +14,10 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/models/internal/adapters/llmlink"
 )
 
-// echo answers with the names and the message that arrived.
-type echo struct{}
+// names answers with the names and the message that arrived.
+type names struct{}
 
-func (echo) Serve(
+func (names) Serve(
 	_ context.Context, writer http.ResponseWriter, message io.Reader, workloadID, profile string,
 ) {
 	_, _ = io.WriteString(writer, workloadID+" "+profile+" ")
@@ -36,7 +36,7 @@ func TestHandle(t *testing.T) {
 	)
 
 	mux := http.NewServeMux()
-	llmlink.Handle(mux, echo{})
+	llmlink.Handle(mux, names{})
 
 	set := func(name string, values ...string) func(http.Header) {
 		return func(header http.Header) { header[name] = values }

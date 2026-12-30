@@ -10,16 +10,32 @@ repo_files()
 go_library(
     name = "llmlink",
     srcs = [
+        "client.go",
         "doc.go",
         "handler.go",
+        "report.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/modules/models/internal/adapters/llmlink",
     visibility = ["//internal/modules/models:__subpackages__"],
-    deps = ["//internal/platform/egress"],
+    deps = [
+        "//internal/modules/models",
+        "//internal/modules/models/faults",
+        "//internal/platform/egress",
+        "//internal/platform/faults",
+    ],
 )
 
 go_test(
     name = "llmlink_test",
-    srcs = ["handler_test.go"],
-    deps = [":llmlink"],
+    srcs = [
+        "client_test.go",
+        "handler_test.go",
+        "report_test.go",
+    ],
+    deps = [
+        ":llmlink",
+        "//internal/modules/models",
+        "//internal/platform/faults",
+        "//vendor/pgregory.net/rapid",
+    ],
 )
