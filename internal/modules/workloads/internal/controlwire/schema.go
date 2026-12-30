@@ -10,7 +10,7 @@ import (
 	"io/fs"
 	"net/url"
 
-	"github.com/google/jsonschema-go/jsonschema"
+	"github.com/google/jsonschema-go/jsonschema" //nolint:depguard // Moved from wirecheck; validates guest schemas.
 )
 
 // ErrDefinition reports a name that no schema file defines.
