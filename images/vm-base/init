@@ -82,17 +82,23 @@ echo "127.0.0.1 localhost" >/new/etc/hosts
 touch /new/etc/resolv.conf
 ln -sf busybox /new/bin/gzip
 cp /guest /new/sbin/afakt-guest-init
+# Only the image with the new guest programs has afakt-guest, which its guest program
+# runs.
+[ ! -e /afakt-guest ] || cp /afakt-guest /new/sbin/afakt-guest
 # Containers get this folder as /.afakt.
 mkdir -p /new/usr/lib/afakt/container/bin
 cp /launch /new/usr/lib/afakt/container/bin/afakt-launch
 cp /usr/bin/catatonit /new/usr/lib/afakt/container/bin/catatonit
 # The host adds the certificates of this boot. The key stays in memory: the rest of
-# /run is on the scratch disk.
+# /run is on the scratch disk. The new guest programs read them from a folder of
+# their own.
 step "copy guestconn"
+run=/new/run/afakt
+[ ! -e /afakt-guest ] || run=/new/run/afakt-next
 if [ -e /guestconn ]; then
-	mkdir -p /new/run/afakt
-	mount -t tmpfs -o size=64k,mode=0700,nosuid,nodev,noexec tmpfs /new/run/afakt
-	cp -a /guestconn /new/run/afakt/
+	mkdir -p "$run"
+	mount -t tmpfs -o size=64k,mode=0700,nosuid,nodev,noexec tmpfs "$run"
+	cp -a /guestconn "$run/"
 fi
 step "move mounts"
 for dir in proc sys dev; do mount -o move "/$dir" "/new/$dir"; done
