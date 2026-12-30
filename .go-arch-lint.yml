@@ -277,6 +277,10 @@ components:
   driver_macos_vz: {in: internal/driver/macos/vz}
   driver_windows_hcs: {in: internal/driver/windows/hcs}
   out_guestprobe: {in: internal/driver/linux/vmsandbox/testdata/guestprobe}
+  # RFC 0018: the new tree's programs and service packages
+  platform_programs: {in: internal/platform/osdrivers/programs}
+  platform_programstest: {in: internal/platform/osdrivers/programs/programstest}
+  platform_service: {in: internal/platform/osdrivers/service}
   out_llmupstream: {in: internal/adapter/outbound/llmupstream}
   out_llmupstreamtest: {in: internal/adapter/outbound/llmupstream/llmupstreamtest}
   out_llmlink: {in: internal/adapter/outbound/llmlink}
@@ -334,6 +338,12 @@ components:
   guest_runtime: {in: internal/guest/runtime}
   guest_tasklog: {in: internal/guest/tasklog}
   guest_hosttest: {in: internal/guest/hostconn/hosttest}  # the guest's end against the host's
+  # the guest of the workloads module
+  workloads_guest_launch: {in: internal/modules/workloads/internal/guest/launch}
+  workloads_guest_launch_launcher: {in: internal/modules/workloads/internal/guest/launch/testdata/launcher}
+  workloads_guest_launch_limits: {in: internal/modules/workloads/internal/guest/launch/limits}
+  workloads_guest_patch: {in: internal/modules/workloads/internal/guest/patch}
+  workloads_guest_tasklog: {in: internal/modules/workloads/internal/guest/tasklog}
   # composition roots
   boot_agent: {in: internal/bootstrap/agent}
   boot_kb: {in: internal/bootstrap/kb}
@@ -346,6 +356,29 @@ components:
   boot_worker: {in: internal/bootstrap/worker}
   boot_workload: {in: internal/bootstrap/workload}
   boot_watchdog: {in: internal/bootstrap/watchdog}
+  # The image disk and the VM sandbox of the workloads module of RFC 0018, and what
+  # they use from internal/platform
+  workloads_imagedisk: {in: internal/modules/workloads/internal/adapters/imagedisk}
+  workloads_imagedisktest: {in: internal/modules/workloads/internal/adapters/imagedisk/imagedisktest}
+  workloads_vmsandbox: {in: internal/modules/workloads/internal/osdrivers/linux/vmsandbox}
+  workloads_vmsandbox_hostile: {in: internal/modules/workloads/internal/osdrivers/linux/vmsandbox/hostile}
+  workloads_vmsandbox_guestprobe:
+    in: internal/modules/workloads/internal/osdrivers/linux/vmsandbox/testdata/guestprobe
+  workloads_vmsandbox_launcher:
+    in: internal/modules/workloads/internal/osdrivers/linux/vmsandbox/testdata/launcher
+  # The hypervisor drivers of the workloads module of RFC 0018
+  workloads_hypervisor: {in: internal/modules/workloads/internal/osdrivers/hypervisor}
+  workloads_hypervisor_host: {in: internal/modules/workloads/internal/osdrivers/hypervisor/host}
+  workloads_cloudhypervisor: {in: internal/modules/workloads/internal/osdrivers/linux/cloudhypervisor}
+  workloads_vz: {in: internal/modules/workloads/internal/osdrivers/macos/vz}
+  workloads_hcs: {in: internal/modules/workloads/internal/osdrivers/windows/hcs}
+  # The control socket of the workloads module of RFC 0018
+  workloads_control: {in: internal/modules/workloads/internal/adapters/control}
+  workloads_controlwire: {in: internal/modules/workloads/internal/controlwire}
+
+  # RFC 0018: the guest's HTTP API.
+  guestclient: {in: internal/guestclient}
+  httpapi_guest: {in: internal/httpapi/guest}
 
 
 vendors:
@@ -403,8 +436,16 @@ vendors:
   semver: {in: golang.org/x/mod/semver}
   failsafe: {in: [github.com/failsafe-go/failsafe-go, github.com/failsafe-go/failsafe-go/**]}
   rapid: {in: pgregory.net/rapid}
+  oapi_runtime: {in: github.com/oapi-codegen/runtime}
 
 deps:
+  # RFC 0018: the guest's HTTP API.
+  # Only the workload proxy may import guestclient. Its test drives the guest's handlers.
+  guestclient: {mayDependOn: [guestclient, httpapi_guest, workloads_root], canUse: [oapi_runtime, rapid]}
+  # Only its test uses rapid.
+  httpapi_guest: {mayDependOn: [httpapi_guest, workloads_root, platform_safego], canUse: [rapid]}
+  workloads_root: {mayDependOn: [workloads_root, platform_bytesize], canUse: [rapid]}
+
   cmd_af: {mayDependOn: [af]}
   cmd_release_list: {mayDependOn: [release_list]}
   release_list:
@@ -500,7 +541,6 @@ deps:
   # A workload knows nothing of agents, so domain_workload and app_workload never list a package of theirs.
   domain_worker: {mayDependOn: [domain_worker], canUse: [rapid]}
   domain_workload: {mayDependOn: [domain_workload], canUse: [rapid]}
-  workloads_root: {mayDependOn: [workloads_root, platform_bytesize], canUse: [rapid]}
   workloads_domain: {mayDependOn: [workloads_domain, workloads_root, platform_egress], canUse: [rapid]}
   workloads_app:
     mayDependOn: [workloads_app, workloads_root, workloads_domain, platform_egress, platform_idbytes,
@@ -710,6 +750,10 @@ deps:
   # Only a test can use s_atomicfile and rapid.
   drv_files: {mayDependOn: [drv_files, s_atomicfile], canUse: [xsys, rapid]}
   drv_folders: {mayDependOn: [drv_folders], canUse: [rapid, xsys]}  # Only a test can use rapid.
+  # RFC 0018: the new tree's programs and service packages
+  platform_programs: {mayDependOn: [platform_programs, platform_programstest], canUse: [xsys]}
+  platform_programstest: {mayDependOn: [platform_programs]}
+  platform_service: {mayDependOn: [platform_service], canUse: [rapid]}
   driver_programs: {mayDependOn: [driver_programs]}
   driver_programs_host: {mayDependOn: [driver_linux_programs, driver_macos_programs, driver_windows_programs]}
   driver_programstest: {mayDependOn: [driver_programs]}
@@ -840,6 +884,16 @@ deps:
     mayDependOn: [guest_hostconn, guest_launch, guest_tasklog, api_guest, s_guestconn]
     canUse: [containerd, xsys, pty, rapid]  # Only a test can use rapid.
   guest_tasklog: {mayDependOn: [guest_tasklog]}
+
+  workloads_guest_launch:
+    mayDependOn: [workloads_guest_launch]
+    canUse: [xsys, pty, rapid]  # Only a test can use rapid.
+  workloads_guest_launch_launcher: {mayDependOn: [workloads_guest_launch]}
+  workloads_guest_launch_limits: {mayDependOn: [workloads_guest_launch], canUse: [containerd]}
+  workloads_guest_patch:
+    mayDependOn: [workloads_guest_patch, platform_capture]
+    canUse: [xsys, rapid]  # Only a test can use rapid.
+  workloads_guest_tasklog: {mayDependOn: [workloads_guest_tasklog]}
 
   guest_hosttest:
     mayDependOn: [guest_agent, guest_capture, guest_hostconn, guest_runtime, guest_tasklog, in_guestconn, s_guestconn,
@@ -996,3 +1050,30 @@ deps:
                   activities, boot_localworkload, boot_worker, domain_agent, domain_worker, drv_files,
                   driver_programs_host, out_serverapi, out_temporalserver, app_workerreport,
                   out_workeridentity, out_hostresources, s_testkit]
+
+  # The image disk and the VM sandbox of the workloads module
+  workloads_imagedisk:
+    mayDependOn: [workloads_imagedisk, workloads_imagedisktest, api_guest, platform_atomicfile, platform_files]
+    canUse: [erofs, compress, oci_registry, jsonschema_go]
+  workloads_imagedisktest: {mayDependOn: [workloads_imagedisk]}
+  # bpf is for the test of the filter. depguard keeps it out of other files.
+  workloads_vmsandbox: {canUse: [bpf, xsys]}
+  workloads_vmsandbox_hostile: {canUse: [xsys]}
+  workloads_vmsandbox_guestprobe: {mayDependOn: [workloads_vmsandbox], canUse: [vsock, xsys]}
+  workloads_vmsandbox_launcher: {mayDependOn: [workloads_vmsandbox]}
+  # The hypervisor drivers of the workloads module
+  workloads_hypervisor: {mayDependOn: [workloads_hypervisor, workloads_root]}
+  workloads_hypervisor_host:
+    mayDependOn: [workloads_hypervisor, workloads_cloudhypervisor, workloads_vz, workloads_root,
+                  workloads_hypervisor_host]  # Its test for Windows is in a package of its own.
+  workloads_cloudhypervisor:
+    mayDependOn: [workloads_cloudhypervisor, workloads_hypervisor, workloads_vmsandbox, workloads_root,
+                  platform_capture]
+    canUse: [xsys]
+  workloads_vz: {mayDependOn: [workloads_vz, workloads_hypervisor, workloads_root], canUse: [vz]}
+  workloads_hcs:
+    mayDependOn: [workloads_hcs, workloads_hypervisor, workloads_root]
+    canUse: [winio, xsys]
+  # The control socket of the workloads module
+  workloads_control: {mayDependOn: [workloads_control, workloads_controlwire, api_guest]}
+  workloads_controlwire: {mayDependOn: [workloads_controlwire, api_guest], canUse: [jsonschema_go]}

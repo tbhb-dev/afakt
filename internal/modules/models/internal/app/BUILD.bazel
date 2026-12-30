@@ -1,0 +1,73 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "app",
+    srcs = [
+        "doc.go",
+        "llmprofile.go",
+        "llmprofile_cache.go",
+        "llmprofile_resolve.go",
+        "llmprofile_view.go",
+        "modelrequest.go",
+        "modelrequest_agy.go",
+        "modelrequest_body.go",
+        "modelrequest_claudecode.go",
+        "modelrequest_codex.go",
+        "modelrequest_memory.go",
+        "modelrequest_relay.go",
+        "modelrequest_stream.go",
+        "modelrequest_timeout.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/internal/modules/models/internal/app",
+    visibility = ["//internal/modules/models:__subpackages__"],
+    deps = [
+        "//internal/modules/models",
+        "//internal/modules/models/faults",
+        "//internal/modules/models/internal/httphead",
+        "//internal/modules/secrets",
+        "//internal/platform/faults",
+        "//internal/platform/idbytes",
+        "//internal/platform/ownership",
+        "//internal/platform/safego",
+    ],
+)
+
+go_test(
+    name = "app_test",
+    srcs = [
+        "export_test.go",
+        "llmprofile_resolve_test.go",
+        "llmprofile_test.go",
+        "llmprofile_view_test.go",
+        "modelrequest_agy_test.go",
+        "modelrequest_body_test.go",
+        "modelrequest_codex_test.go",
+        "modelrequest_memory_test.go",
+        "modelrequest_relay_test.go",
+        "modelrequest_stream_test.go",
+        "modelrequest_test.go",
+        "renewal_test.go",
+    ],
+    args = [
+        "-rapid.checks=1000",
+        "-rapid.nofailfile",
+    ],
+    data = glob(["testdata/**"]),
+    embed = [":app"],
+    deps = [
+        "//internal/modules/audit",
+        "//internal/modules/models",
+        "//internal/modules/secrets",
+        "//internal/modules/secrets/secretstest",
+        "//internal/platform/idbytes",
+        "//internal/platform/ownership",
+        "//internal/platform/safego",
+        "//vendor/pgregory.net/rapid",
+    ],
+)

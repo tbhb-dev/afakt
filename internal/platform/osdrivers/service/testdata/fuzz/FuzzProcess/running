@@ -1,0 +1,2 @@
+go test fuzz v1
+string("user/501/dev.afakt.server = {\n\tactive count = 1\n\tstate = running\n\n\tpid = 71234\n\tresource coalition = {\n\t\tstate = active\n\t\tpid = 7\n\t}\n}")
