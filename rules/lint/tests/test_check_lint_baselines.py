@@ -3,6 +3,7 @@
 
 import re
 import sys
+lazy from collections.abc import Mapping
 lazy from pathlib import Path
 
 import pytest
@@ -832,7 +833,7 @@ OLD_PATH = "internal/domain/a.go"
 NEW_PATH = "internal/platform/a.go"
 
 
-def change(repo: Path, files: dict[str, str | None]) -> list[str]:
+def change(repo: Path, files: Mapping[str, str | None]) -> list[str]:
     """Commit `files` on top of the last commit, and check that commit."""
     base = git_output(repo, "rev-parse", "HEAD").decode().strip()
     for name, content in files.items():
