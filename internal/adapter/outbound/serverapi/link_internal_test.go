@@ -546,10 +546,14 @@ func TestReportStarts(t *testing.T) {
 	report.OS, report.Architecture = "linux", "amd64"
 	report.Control = new(int64(4))
 	report.Starts = []worker.StartReport{
-		{ID: startID, Reservation: 2, Phase: worker.Preparing, StartedAt: time.Time{}},
+		{
+			ID: startID, Reservation: 2, Phase: worker.Preparing, StartedAt: time.Time{},
+			Progress: new(int64(5)),
+		},
 		{
 			ID: startID, Reservation: 3, Phase: worker.Ending,
 			StartedAt: time.Date(2026, 12, 29, 1, 2, 3, 4, time.UTC),
+			Progress:  nil,
 		},
 	}
 
@@ -561,6 +565,16 @@ func TestReportStarts(t *testing.T) {
 	}
 
 	checkStarts(t, *got.Starts, startID)
+	checkProgress(t, *got.Starts)
+}
+
+// checkProgress wants the number of the preparing entry, and none of the other.
+func checkProgress(t *testing.T, sent []serverv1.WorkerReportStart) {
+	t.Helper()
+
+	if sent[0].Progress == nil || *sent[0].Progress != 5 || sent[1].Progress != nil {
+		t.Errorf("progress in %+v", sent)
+	}
 }
 
 // checkStarts wants the two entries of TestReportStarts.

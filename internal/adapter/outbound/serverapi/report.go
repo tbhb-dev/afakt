@@ -52,7 +52,7 @@ func (c *Client) Report(ctx context.Context, report worker.Report) (worker.Answe
 			report.Starts,
 		),
 		Complete: &report.Complete,
-		Control:  control(report.Control),
+		Control:  optional(report.Control),
 	})
 	if err != nil {
 		return got, errors.Join(err)
@@ -82,19 +82,20 @@ func starts(entries []worker.StartReport) *[]serverv1.WorkerReportStart {
 		wire = append(wire, serverv1.WorkerReportStart{
 			Id: entry.ID, Reservation: int(min(entry.Reservation, math.MaxInt64)),
 			Phase:    serverv1.WorkerReportStartPhase(entry.Phase),
-			Progress: nil, StartedAt: stamp(entry.StartedAt),
+			Progress: optional(entry.Progress), StartedAt: stamp(entry.StartedAt),
 		})
 	}
 
 	return &wire
 }
 
-func control(number *int64) *int {
-	if number == nil {
+// optional puts an optional number into its form on the wire.
+func optional(value *int64) *int {
+	if value == nil {
 		return nil
 	}
 
-	return new(int(*number))
+	return new(int(*value))
 }
 
 // stamp writes a time in RFC 3339, and leaves a missing one out.

@@ -60,6 +60,7 @@ func (f Folder) Entry() StartReport {
 
 	return StartReport{
 		ID: f.StartID, Reservation: f.Reservation, Phase: phase, StartedAt: f.StartedAt,
+		Progress: nil,
 	}
 }
 
