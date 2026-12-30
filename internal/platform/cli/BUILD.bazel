@@ -29,6 +29,7 @@ go_test(
     name = "cli_test",
     srcs = [
         "cmdutil_test.go",
+        "exit_test.go",
         "process_test.go",
         "read_test.go",
         "terminal_test.go",
