@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"os"
 	"os/exec"
@@ -39,6 +40,14 @@ func TestSecretAndProfileRoutesAcrossRestart(t *testing.T) {
 	}
 
 	dir := t.TempDir()
+
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { _ = root.Close() })
+
 	keyFile := writeTestKeyFile(t, dir)
 	transport := unixClient(filepath.Join(dir, apiSocketFile))
 	t.Cleanup(transport.CloseIdleConnections)
@@ -49,6 +58,7 @@ func TestSecretAndProfileRoutesAcrossRestart(t *testing.T) {
 
 		return
 	}
+
 	modelClient, err := models.NewClientWithResponses(testAPI, models.WithHTTPClient(transport))
 	if err != nil || modelClient == nil {
 		t.Fatal(err)
@@ -56,61 +66,82 @@ func TestSecretAndProfileRoutesAcrossRestart(t *testing.T) {
 		return
 	}
 
-	stop := startRouteProcess(t, binary, dir, keyFile, "first.log", transport)
+	stop := startRouteProcess(t, root, binary, keyFile, "first.log", transport)
 	github := createRouteSecret(t, secretClient, "github", "github-token", testGitHubPAT, false)
-	claude := createRouteSecret(t, secretClient, "claude", "claude-code-oauth-token", testClaudeAuth, true)
+	claude := createRouteSecret(
+		t,
+		secretClient,
+		"claude",
+		"claude-code-oauth-token",
+		testClaudeAuth,
+		true,
+	)
 	profile := createRouteProfile(t, modelClient, claude)
-	checkRouteRecords(t, secretClient, modelClient, github, claude, profile)
+	checkRouteSecrets(t, secretClient, github, claude)
+	checkRouteProfile(t, modelClient, claude, profile)
 	stop()
 
-	stop = startRouteProcess(t, binary, dir, keyFile, "restart.log", transport)
-	checkRouteRecords(t, secretClient, modelClient, github, claude, profile)
+	stop = startRouteProcess(t, root, binary, keyFile, "restart.log", transport)
+	checkRouteSecrets(t, secretClient, github, claude)
+	checkRouteProfile(t, modelClient, claude, profile)
 	stop()
+
+	checkRouteFiles(t, root)
+}
+
+func checkRouteFiles(t *testing.T, root *os.Root) {
+	t.Helper()
 
 	for _, name := range []string{
 		"first.log", "restart.log", "server.db", filepath.Join(temporalDirName, "builtin-temporal.db"),
 	} {
-		data, err := os.ReadFile(filepath.Join(dir, name))
+		data, err := root.ReadFile(name)
 		if err != nil || len(data) == 0 {
 			t.Fatalf("read %s: %d bytes, %v", name, len(data), err)
 		}
+
 		checkNoSecretValues(t, name, data)
 	}
 }
 
 func startRouteProcess(
-	t *testing.T, binary, dir, keyFile, logName string, transport *http.Client,
+	t *testing.T, root *os.Root, binary, keyFile, logName string, transport *http.Client,
 ) func() {
 	t.Helper()
 	transport.CloseIdleConnections()
 
-	log, err := os.Create(filepath.Join(dir, logName))
+	log, err := root.Create(logName)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	cmd := exec.CommandContext(t.Context(), binary, "--data-dir="+dir,
+	//nolint:gosec // Executes only the server binary supplied by Bazel.
+	cmd := exec.CommandContext(t.Context(), binary, "--data-dir="+root.Name(),
 		"--secrets-key-file="+keyFile, testHealthFlag)
-	cmd.Env = []string{"HOME=" + dir}
+	cmd.Env = []string{"HOME=" + root.Name()}
 	cmd.Stdout, cmd.Stderr = log, log
 
-	startErr := cmd.Start()
-	closeErr := log.Close()
-	if startErr != nil || closeErr != nil {
-		t.Fatalf("start server: %v, close log: %v", startErr, closeErr)
+	err = errors.Join(cmd.Start(), log.Close())
+	if err != nil {
+		t.Fatalf("start server: %v", err)
 	}
 
 	finished := make(chan struct{})
+
 	var exitErr error
+
 	go func() {
 		exitErr = cmd.Wait()
+
 		close(finished)
 	}()
+
 	t.Cleanup(func() {
 		select {
 		case <-finished:
 		default:
 			_ = cmd.Process.Kill()
+
 			<-finished
 		}
 	})
@@ -119,9 +150,12 @@ func startRouteProcess(
 
 	return func() {
 		t.Helper()
-		if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
+
+		err := cmd.Process.Signal(syscall.SIGTERM)
+		if err != nil {
 			t.Fatal(err)
 		}
+
 		select {
 		case <-finished:
 			if exitErr != nil {
@@ -152,11 +186,14 @@ func awaitRouteProcess(
 	defer ticker.Stop()
 
 	for {
-		health, err := system.GetHealthWithResponse(ctx)
-		if err == nil && health != nil && health.JSON200 != nil && health.JSON200.Status == systemapi.HealthStatusOk {
+		health, _ := system.GetHealthWithResponse(ctx) // The socket may not be listening yet.
+		if health != nil && health.JSON200 != nil &&
+			health.JSON200.Status == systemapi.HealthStatusOk {
 			checkNoSecretValues(t, "system health response", health.Body)
+
 			break
 		}
+
 		select {
 		case <-ticker.C:
 		case <-finished:
@@ -166,13 +203,26 @@ func awaitRouteProcess(
 		}
 	}
 
+	checkRouteStatus(ctx, t, system, pid)
+}
+
+func checkRouteStatus(
+	ctx context.Context,
+	t *testing.T,
+	system *systemapi.ClientWithResponses,
+	pid int,
+) {
+	t.Helper()
+
 	status, err := system.GetStatusWithResponse(ctx)
 	if err != nil || status == nil || status.JSON200 == nil {
 		t.Fatalf("read server status: %v", err)
 
 		return
 	}
+
 	checkNoSecretValues(t, "system status response", status.Body)
+
 	if status.JSON200.Pid != pid || status.JSON200.Requests != 0 {
 		t.Fatalf("server status = %+v, want pid %d and no running requests", status.JSON200, pid)
 	}
@@ -183,24 +233,30 @@ func createRouteSecret(
 ) secrets.Secret {
 	t.Helper()
 
+	var zero secrets.Secret
+
 	data, err := json.Marshal(map[string]string{"token": value})
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	hidden := common.HiddenJSON(data)
+
 	response, err := client.CreateSecretWithResponse(t.Context(), new(secrets.CreateSecretParams),
 		secrets.NewSecret{Data: &hidden, Name: name, SkipCheck: &skipCheck, Type: kind})
 	if err != nil || response == nil {
 		t.Fatalf("create %s: %v", name, err)
 
-		return secrets.Secret{}
+		return zero
 	}
+
 	checkNoSecretValues(t, "create secret response", response.Body)
+
 	if response.JSON201 == nil || response.JSON201.Id == "" ||
 		response.JSON201.Name != name || response.JSON201.Type != kind {
 		t.Fatalf("create %s: HTTP %d, record %+v", name, response.StatusCode(), response.JSON201)
 
-		return secrets.Secret{}
+		return zero
 	}
 
 	return *response.JSON201
@@ -211,28 +267,34 @@ func createRouteProfile(
 ) models.LLMProfile {
 	t.Helper()
 
-	response, err := client.CreateLLMProfileWithResponse(t.Context(), models.CreateLLMProfileRequest{
-		Provider: "claude-code", Name: "route-test", SecretID: claude.Id,
-	})
+	var zero models.LLMProfile
+
+	response, err := client.CreateLLMProfileWithResponse(
+		t.Context(),
+		models.CreateLLMProfileRequest{
+			Provider: "claude-code", Name: "route-test", SecretID: claude.Id,
+		},
+	)
 	if err != nil || response == nil {
 		t.Fatal(err)
 
-		return models.LLMProfile{}
+		return zero
 	}
+
 	checkNoSecretValues(t, "create profile response", response.Body)
+
 	if response.JSON201 == nil || response.JSON201.Ref != "claude-code:route-test" ||
 		response.JSON201.SecretID != claude.Id {
 		t.Fatalf("create profile: HTTP %d, record %+v", response.StatusCode(), response.JSON201)
 
-		return models.LLMProfile{}
+		return zero
 	}
 
 	return *response.JSON201
 }
 
-func checkRouteRecords(
-	t *testing.T, secretClient *secrets.ClientWithResponses, modelClient *models.ClientWithResponses,
-	github, claude secrets.Secret, profile models.LLMProfile,
+func checkRouteSecrets(
+	t *testing.T, secretClient *secrets.ClientWithResponses, github, claude secrets.Secret,
 ) {
 	t.Helper()
 
@@ -243,12 +305,23 @@ func checkRouteRecords(
 
 			return
 		}
+
 		checkNoSecretValues(t, "read secret response", response.Body)
+
 		got := response.JSON200
 		if got == nil || got.Id != want.Id || got.Type != want.Type || got.Name != want.Name {
 			t.Fatalf("read %s: HTTP %d, record %+v", want.Name, response.StatusCode(), got)
 		}
 	}
+}
+
+func checkRouteProfile(
+	t *testing.T,
+	modelClient *models.ClientWithResponses,
+	claude secrets.Secret,
+	profile models.LLMProfile,
+) {
+	t.Helper()
 
 	response, err := modelClient.GetLLMProfileWithResponse(t.Context(), profile.Ref)
 	if err != nil || response == nil {
@@ -256,7 +329,9 @@ func checkRouteRecords(
 
 		return
 	}
+
 	checkNoSecretValues(t, "read profile response", response.Body)
+
 	got := response.JSON200
 	if got == nil || got.Id != profile.Id || got.Ref != profile.Ref ||
 		got.SecretID != claude.Id || got.State != models.LLMProfileStateReady {
@@ -266,6 +341,7 @@ func checkRouteRecords(
 
 func checkNoSecretValues(t *testing.T, source string, data []byte) {
 	t.Helper()
+
 	for _, value := range []string{testGitHubPAT, testClaudeAuth} {
 		if bytes.Contains(data, []byte(value)) {
 			t.Fatalf("%s contains a secret value", source)

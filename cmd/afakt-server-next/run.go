@@ -173,21 +173,10 @@ func startListeners(
 		return listeners{}, fmt.Errorf("build health handler: %w", err)
 	}
 
-	readiness, err := prog.checks.Readiness(readyCtx)
+	requests, err := registerSystemRoutes(readyCtx, log, version, prog.checks, prog.apiMux)
 	if err != nil {
-		return listeners{}, fmt.Errorf("build readiness check: %w", err)
+		return listeners{}, err
 	}
-
-	requests := new(httpserver.Requests)
-	systemHandler, err := system.New(system.Deps{
-		Log: log.With("api", "system"), Ready: readiness, Version: version,
-		PID: os.Getpid(), Requests: requests,
-	})
-	if err != nil {
-		return listeners{}, fmt.Errorf("build system routes: %w", err)
-	}
-
-	systemHandler.RegisterHTTP(prog.apiMux)
 
 	healthMux := http.NewServeMux()
 	healthMux.Handle("GET /healthz", healthHandler)
@@ -219,6 +208,39 @@ func startListeners(
 		}),
 	}
 
+	err = srv.start(ctx)
+
+	return srv, err
+}
+
+func registerSystemRoutes(
+	readyCtx context.Context,
+	log *slog.Logger,
+	version string,
+	checks *health.Checklist,
+	mux *http.ServeMux,
+) (*httpserver.Requests, error) {
+	readiness, err := checks.Readiness(readyCtx)
+	if err != nil {
+		return nil, fmt.Errorf("build readiness check: %w", err)
+	}
+
+	requests := new(httpserver.Requests)
+
+	systemHandler, err := system.New(system.Deps{
+		Log: log.With("api", "system"), Ready: readiness, Version: version,
+		PID: os.Getpid(), Requests: requests,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("build system routes: %w", err)
+	}
+
+	systemHandler.RegisterHTTP(mux)
+
+	return requests, nil
+}
+
+func (srv listeners) start(ctx context.Context) error {
 	var started []*httpserver.Server
 
 	for _, entry := range []struct {
@@ -229,17 +251,17 @@ func startListeners(
 		{"link", srv.link},
 		{"health", srv.health},
 	} {
-		err = entry.s.Start(ctx)
+		err := entry.s.Start(ctx)
 		if err != nil {
 			closeStarted(ctx, started)
 
-			return listeners{}, fmt.Errorf("start %s listener: %w", entry.name, err)
+			return fmt.Errorf("start %s listener: %w", entry.name, err)
 		}
 
 		started = append(started, entry.s)
 	}
 
-	return srv, nil
+	return nil
 }
 
 // closeStarted closes listeners opened by Start when a later Start fails.

@@ -117,26 +117,11 @@ func registerModules(deps moduleDeps) (moduleHooks, error) {
 		return moduleHooks{}, fmt.Errorf("build models module: %w", err)
 	}
 
-	secretsHandler, err := secretsapi.New(secretsapi.Deps{
-		Log:       deps.log.With("api", "secrets"),
-		Secrets:   secretsMod.Facade(),
-		ProjectID: projects.DefaultID,
-	})
+	err = registerAPIRoutes(deps.log, deps.apiMux, secretsMod, modelsMod)
 	if err != nil {
-		return moduleHooks{}, fmt.Errorf("build secrets routes: %w", err)
+		return moduleHooks{}, err
 	}
 
-	modelsHandler, err := modelsapi.New(modelsapi.Deps{
-		Log:       deps.log.With("api", "models"),
-		Profiles:  modelsMod.Facade(),
-		ProjectID: projects.DefaultID,
-	})
-	if err != nil {
-		return moduleHooks{}, fmt.Errorf("build models routes: %w", err)
-	}
-
-	secretsHandler.RegisterHTTP(deps.apiMux)
-	modelsHandler.RegisterHTTP(deps.apiMux)
 	modelsMod.RegisterHTTP(deps.linkMux)
 
 	return moduleHooks{
@@ -144,6 +129,36 @@ func registerModules(deps moduleDeps) (moduleHooks, error) {
 		runners:     []runnerFunc{secretsMod.Run},
 		linkStreams: []string{modelsLinkRoute},
 	}, nil
+}
+
+func registerAPIRoutes(
+	log *slog.Logger,
+	mux *http.ServeMux,
+	secretsMod *secretsserver.Module,
+	modelsMod *modelsserver.Module,
+) error {
+	secretsHandler, err := secretsapi.New(secretsapi.Deps{
+		Log:       log.With("api", "secrets"),
+		Secrets:   secretsMod.Facade(),
+		ProjectID: projects.DefaultID,
+	})
+	if err != nil {
+		return fmt.Errorf("build secrets routes: %w", err)
+	}
+
+	modelsHandler, err := modelsapi.New(modelsapi.Deps{
+		Log:       log.With("api", "models"),
+		Profiles:  modelsMod.Facade(),
+		ProjectID: projects.DefaultID,
+	})
+	if err != nil {
+		return fmt.Errorf("build models routes: %w", err)
+	}
+
+	secretsHandler.RegisterHTTP(mux)
+	modelsHandler.RegisterHTTP(mux)
+
+	return nil
 }
 
 // program holds the shared bus, muxes, health checks, and background runners built
