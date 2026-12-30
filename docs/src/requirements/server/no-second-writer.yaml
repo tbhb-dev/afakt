@@ -1,0 +1,24 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mb24ppxvfjm83cy1fskac5yt
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: the worker with a workload's newest disks doesn't answer
+  system: server
+  shall: hold back any other instance of that workload
+x-afakt-reason: A second writer can damage a disk, and nobody can tell whether the first machine still runs.
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/archived/0008-workload-objects/index.md"
+    - "../../needs/keeps-running.yaml"
+x-afakt-verification:
+  silent-worker:
+    method: test
+    level: whole
+    shows: A worker loses its network while a conversation runs, and a message arrives. No other worker starts an instance.
+  host-gone:
+    method: test
+    level: part
+    shows: After a person removes the worker, the workload is `Blocked` until that person continues from the stored copy or deletes it.

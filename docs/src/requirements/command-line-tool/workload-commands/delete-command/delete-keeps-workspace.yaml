@@ -3,7 +3,7 @@ type: Requirement
 tags:
   - workloads
 x-afakt-id: 01mapypagye3xrfps544hb7atn
-x-afakt-requirement-status: approved
+x-afakt-requirement-status: retired
 x-afakt-ears:
   when: a person deletes a workload through a server without `--discard`
   system: delete command

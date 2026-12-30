@@ -1,0 +1,20 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mb24ppxweqt8bnv1c98pyxge
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: somebody asks for the output of the containers of an earlier instance
+  system: server
+  shall: give it until its retention time runs out
+x-afakt-reason: The reason for a failure is often in the output of the instance before.
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/archived/0008-workload-objects/index.md"
+    - "../../needs/see-whats-going-on.yaml"
+x-afakt-verification:
+  after-a-crash:
+    method: test
+    level: whole
+    shows: After a crash and a new instance, `logs --instance 1` still shows the output of the first one.

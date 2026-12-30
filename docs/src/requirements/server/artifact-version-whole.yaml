@@ -21,4 +21,4 @@ x-afakt-verification:
   store-fails:
     method: test
     level: part
-    shows: The store refuses the second of three files. The publish fails with `store-unavailable`, and the newest version is the one from before.
+    shows: The store refuses the second of three files. The publish fails with `StoreUnavailable`, and the newest version is the one from before.

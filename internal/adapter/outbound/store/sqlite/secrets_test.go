@@ -47,7 +47,12 @@ func create(t *testing.T, service *secrets.Service, name string) secret.Secret {
 	record.ProjectID, record.Name = project, name
 	record.Type, record.Expiry = secret.ClaudeCodeOAuthToken, secret.ExpiryUnknown
 
-	record, err := service.Create(t.Context(), "uid:1000", record, []byte("made-up-value-41d2"))
+	record, err := service.Create(
+		t.Context(),
+		"uid:1000",
+		record,
+		secret.TextData("token", "made-up-value-41d2"),
+	)
 	if err != nil {
 		t.Fatal(err)
 	}

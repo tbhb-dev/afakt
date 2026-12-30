@@ -20,15 +20,13 @@ A volume is storage with a name, and containers mount it. These are the kinds:
 
 | Kind | Contents | Lifetime |
 | --- | --- | --- |
-| `workspace` | `/workspace` and `/output` | The workspace. A stop and a suspend keep it |
-| `home` | The whole home folder. It starts with a copy of that folder from the default container's image | The workspace. A stop and a suspend keep it. A start can have a new one, as each launch of an agent does |
-| `run_files` | `/input` and `/context`, read-only. afakt writes them before the main process starts | One start of the workload |
-| `scratch` | A folder that starts with the image's files at that path | The workload. A stop keeps it, and a suspend doesn't |
+| `workspace` | The [workspace volume](../../workspaces/volume.md), at `/workspace` | The workload. [The next instance](../instances.md#what-survives) has it |
+| `home` | The whole home folder. It starts with a copy of that folder from the default container's image | The workload. The next instance has it |
+| `scratch` | A folder that starts with the image's files at that path | The workload. The next instance has it |
 | `image` | The files of an image, by digest. Unless the mount is read-only, changes go to scratch | The workload |
 
-- **Main containers get the `workspace`, `home`, and `run_files` volumes by default.** Other containers only get what the spec lists, because a database has no use for the source code. The [editor](../network-ingress.md#container-of-the-editor) has a home folder of its own.
+- **Main containers get the `workspace` and `home` volumes by default,** and the [input and output folders](../input-output.md#the-folders) that the spec enables. Other containers only get what the spec lists, because a database has no use for the source code. The [editor](../network-ingress.md#container-of-the-editor) has a home folder of its own.
 - **Containers don't share `/tmp` and `/var/tmp`.** Each has its own, on the scratch disk.
-- **A scratch volume can hide part of the home folder.** A mount at `~/.cache/bazel` keeps a large cache out of what a suspend saves.
 - **afakt doesn't lock the workspace** when more than one container writes to it. The status shows which containers can write.
 - **Only the guest agent mounts disks.** The host attaches them (at the boot or later). The guest never fetches an image, so a volume can only use a disk that the worker already has.
 
@@ -36,7 +34,7 @@ A volume is storage with a name, and containers mount it. These are the kinds:
 
 ## Files of a launcher
 
-A program can need files outside `/input` and `/context`, such as its settings. For that, a launcher passes `files` (proposed). The API of workloads doesn't have this field yet.
+A program can need files of its own, such as its settings. For that, a launcher passes `files` (proposed). The API of workloads doesn't have this field yet.
 
 | Part | Rule |
 | --- | --- |

@@ -3,7 +3,7 @@ type: Requirement
 tags:
   - workspaces
 x-afakt-id: 01mayhcxqbeedayh02be7myd0c
-x-afakt-requirement-status: draft
+x-afakt-requirement-status: retired
 x-afakt-ears:
   if: somebody deletes a workspace during a launch, or while it's `suspending` or `resuming`
   system: server

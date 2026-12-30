@@ -7,7 +7,7 @@ x-afakt-requirement-status: approved
 x-afakt-ears:
   if: a usage limit or an outage of the model provider stops an agent in the middle of its work
   system: server
-  shall: continue the agent's session when the provider answers again
+  shall: start a new launch that continues the work, at once with another free account that the task or conversation may use, or else when the provider answers again
 x-afakt-reason: Otherwise a limit that resets at night still costs the whole night.
 x-afakt-relations:
   derived-from:
@@ -17,12 +17,20 @@ x-afakt-verification:
   limit:
     method: test
     level: part
-    shows: The provider refuses an account until 10:50, after the third answer of a session. The provider gets its next request for this account at 10:50 or later, and the session goes on by itself. Its conversation and files are the same.
+    shows: The provider refuses the only account on the list until 10:50, after the third answer. The provider gets its next request for this account at 10:50 or later, and a new launch goes on by itself with the same conversation and files.
+  another-account:
+    method: test
+    level: part
+    shows: The list has a second account that's free. A new launch goes on with it at once, without a person.
+  account-asked-for:
+    method: test
+    level: part
+    shows: The task's spec has the account that's at its limit, and the list has another one that's free. The new launch waits for the reset, and doesn't use the other account.
   outage:
     method: test
     level: part
-    shows: The provider is away for 20 minutes, and then the session goes on by itself. Nothing is missing from it.
+    shows: The provider is away for 20 minutes, and then a new launch goes on by itself. Nothing is missing from the conversation.
   ended-by-a-person:
     method: test
     level: part
-    shows: A person ends the launch while it waits for the provider. The session doesn't go on.
+    shows: A person cancels the task while it waits for the provider. No new launch starts.

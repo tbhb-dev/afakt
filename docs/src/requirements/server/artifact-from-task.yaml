@@ -20,8 +20,8 @@ x-afakt-verification:
   missing-path:
     method: test
     level: part
-    shows: A task requires two paths, and one is missing. The launch is `failed` with `output-missing`, and the other path is an artifact.
+    shows: A task requires two paths, and one is missing. The launch is `Failed` with `OutputMissing`, and the other path is an artifact.
   newer-version:
     method: test
     level: part
-    shows: The task updates an artifact that gets another version meanwhile. The files are a new artifact, and the result has `version-outdated`.
+    shows: The task updates an artifact that gets another version meanwhile. The files are a new artifact, and the result has `VersionOutdated`.

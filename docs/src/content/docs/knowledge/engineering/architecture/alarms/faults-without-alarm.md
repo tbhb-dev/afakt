@@ -120,6 +120,16 @@ When the server begins to place starts, decide again which of these needs an ala
 
 A [worker that can't read or save its ID](../../faults/worker-identity-unavailable.md) still takes launches. It reports to the server once it saves its ID and run number.
 
+- [A workspace can't get its first files](../../faults/repository-refused.md): the reason on the instance has it, once somebody builds the fill.
+- [The output of a workload is missing or invalid](../../faults/output-invalid.md), or [the file system of an output has damage](../../faults/output-file-system-damaged.md): whoever waits for the output gets the reason.
+- If [a worker loses an output](../../faults/output-lost.md), the output says so, and no alarm can bring the files back.
+- [The guest can't unpack an input](../../faults/input-unpack-fails.md): whoever creates the workload sees the failed start.
+- [The host with the newest disks doesn't come back](../../faults/newest-disks-host-gone.md): whether it needs an alarm is open until somebody builds that part.
+- [A workload waits after a quarantine](../../faults/quarantine-destroy-blocks-workload.md): nobody has decided on an alarm for it either.
+- [afakt can't restore saved memory](../../faults/saved-memory-restore-fails.md): the conversation goes on from its disks.
+- If [a snapshot fails or disappears](../../faults/snapshot-fails.md), the step that needs it fails and says so.
+- [A pinned input is no longer there](../../faults/pinned-input-gone.md): whoever creates the workload sees the refusal.
+
 Only a test can make a workload from the server yet, so nobody meets these faults:
 
 - [A worker can't read a workload's folder](../../faults/worker-workload-folder-unread.md). It needs an alarm as soon as people can make such workloads: the worker then takes no work, and whoever waits can't tell why.

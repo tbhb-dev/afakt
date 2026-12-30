@@ -35,7 +35,7 @@ A **snapshot** is a copy of all lasting disks of a workload at one moment. It is
 - **The push doesn't repeat the hooks.** With `--no-verify`, Git skips `pre-push`, which has run already. The agent's workload wrote these disks, including Git's settings, so its programs can still run here. The entry lets them push only one commit, and the workflow fixed that one before the hooks ran.
 - **For the hooks, afakt runs their installation again** (proposed), with a command from the project's settings. The ones in the snapshot's `.git` folder come from the agent's workload, which could have changed or removed them. In the agent's workload, afakt installs none.
 - **`pre-push` gets what a real push gives it:** the remote as arguments, and the change of the branch as input.
-- **Today's [checks before the commit](../../engineering/architecture/work-management/workflows/build/maker.md#before-the-commit) stay,** and run before the hooks. The one for secrets then has to read each commit since the start, and not only the patch. Otherwise a secret that one commit adds and a later one removes would go out with the push.
+- **Today's [checks before the commit](../../engineering/architecture/work-management/workflows/build/maker.md#before-the-push) stay,** and run before the hooks. The one for secrets then has to read each commit since the start, and not only the patch. Otherwise a secret that one commit adds and a later one removes would go out with the push.
 
 At the end, the workflow opens the pull request with the forge's API, outside any workload.
 

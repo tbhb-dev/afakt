@@ -23,7 +23,7 @@ This page says what stops the [review workflow](index.md) and what can go wrong 
 A review has no pause of its own. If one [covers its subject](../common-rules.md#pauses-stops-and-cancellation), no reviewer starts, and one that's at work can finish. Its verdict counts after the pause. The review of a [pull of an attempt](../pull/index.md#pulls-of-an-attempt) doesn't wait for a pause. If somebody stops the reviewer, that pauses the subject. After the pause, the same agent gets the review again.
 
 - **After a cancellation,** the workflow waits until the agent has stopped and withdraws the review.
-- **If this workflow fails,** the agent finishes. The review is still `open`. Its starter then runs the workflow again, with the same ID. The new run waits for the end of the agent's launch, and then has the same agent complete its verdict.
+- **If this workflow fails,** the agent finishes. The review is still `open`. Its starter then runs the workflow again, with the same ID. The new run waits until the agent has done its current work, and then has the same agent complete its verdict.
 
 ## Faults
 

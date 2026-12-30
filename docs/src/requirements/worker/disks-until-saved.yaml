@@ -5,9 +5,9 @@ tags:
 x-afakt-id: 01mak76yb5f8z8ew4hvvrwc592
 x-afakt-requirement-status: approved
 x-afakt-ears:
-  when: the worker suspends a workspace
+  when: the worker saves the disks of a workload
   system: worker
-  shall: keep the disks until the server has confirmed the saved copy
+  shall: keep them until the server has confirmed the whole set
 x-afakt-reason: A crash while saving could otherwise cost the only copy of a day's work.
 x-afakt-relations:
   derived-from:
@@ -20,4 +20,4 @@ x-afakt-verification:
       - macOS
       - Linux
       - Windows
-    shows: When the worker crashes before the server confirms, a new try still saves the workspace with all its files.
+    shows: When the worker crashes before the server confirms, a new try still saves every disk with all its files.
