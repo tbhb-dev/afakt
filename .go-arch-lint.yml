@@ -554,7 +554,7 @@ deps:
   out_gitsnapshot: {mayDependOn: [domain_kb, app_kb]}
   out_secretstoretest: {mayDependOn: [app_secrets, domain_secret, out_secretstoretest]}
   out_secretstore_encrypted:
-    mayDependOn: [app_secrets, domain_secret, drv_files, out_secretstore_encrypted]
+    mayDependOn: [domain_secret, drv_files, out_secretstore_encrypted]
   out_secretstore:
     mayDependOn: [app_secrets, domain_secret, driver_secret, out_secretstore, out_secretstoretest, s_safego]
     canUse: [cgo, rapid]  # Only a test can use rapid.

@@ -950,7 +950,7 @@ func createWithProfile(
 	requireOK(t, json.Unmarshal([]byte(created), &record))
 
 	profiled, profile := send("POST /api/v1/llm-profiles",
-		fmt.Sprintf(`{"provider":%q,"name":"try","secret_id":%q}`, provider, record.ID))
+		fmt.Sprintf(`{"provider":%q,"name":"try","secretID":%q}`, provider, record.ID))
 	if status != http.StatusCreated || profiled != http.StatusCreated {
 		t.Fatalf("secret %d %s, profile %d %s", status, created, profiled, profile)
 	}
@@ -1026,7 +1026,7 @@ func checkRenewalAfterRestart(t *testing.T, database func(*config.Config)) {
 		upstream, withKey)
 
 	old := unifiedAgyJSON("made-up-access-v1", "made-up-refresh-v1", time.Now().Add(2*time.Minute))
-	createWithProfile(t, send, `{"name":"agy","type":"agy-login","skip_check":true,"value":"`+
+	createWithProfile(t, send, `{"name":"agy","type":"agy-login","skipCheck":true,"value":"`+
 		base64.StdEncoding.EncodeToString([]byte(old))+`"}`, "agy")
 
 	link := filepath.Join(state, "link.sock")

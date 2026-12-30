@@ -3,7 +3,6 @@
 
 package encrypted
 
-//nolint:depguard // AES-256-GCM of the standard library encrypts the secret values.
 import (
 	"bytes"
 	"crypto/aes"
