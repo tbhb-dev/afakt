@@ -1,13 +1,13 @@
 ---
 type: RFC
 title: Fault and alarm definitions
-description: How each module defines its faults and alarms in Go, how code reports a fault, and how the docs show where it began.
+description: Define failure modes, alarm rules, and systems in Go. Show what failed, where it began, and what to do.
 x-afakt-id: 01mb3kh5v3e91b1f0ty5gn8f7r
 x-afakt-label: RFC-0021
 x-afakt-rfc-status: draft
 generated:
   by: codex/gpt-6
-  at: "2026-12-30T13:51:44Z"
+  at: "2026-12-30T17:12:00Z"
 tags: [go, faults, alarms]
 sidebar: {label: Overview, order: 0}
 ---
@@ -17,27 +17,92 @@ sidebar: {label: Overview, order: 0}
 
 # Fault and alarm definitions
 
-A disk can fill up and cost someone their work. That's a **fault**. If afakt can't make room and someone has to act today, there's an **alarm**. Severity describes the worst loss. Priority says how soon to act. Follow the alarm's link to [what to do](../../processes/fault-management/alarms/free-disk-space.md).
+When the database is unavailable, afakt can lose a service it needs to start work. The database outage and the loss of service are two **failure modes**. One outage is a **failure**. An **alarm rule** says which failures can call for action. Each **alarm** is one occurrence of that rule. Severity rates the harm from a failure mode. Priority tells the operator when to act on an alarm.
 
-**Settled.** Each module defines its faults and alarms in Go. The site builds both kinds of pages from Go. Procedures stay pages. This reverses [RFC 0018 on declarations](../0018-module-layout/wiring.md#declarations). See [what moves and what goes](changes.md) for the fields and the order of the work.
+**Settled.** Define failure modes, alarm rules, and systems in Go. Build their pages from Go and keep procedures as pages. Give each mode one written local effect and put the hierarchy in the first version. Review every definition as it moves. Merging the reviewed change approves it. See [what moves and what goes](changes.md).
 
-The decision covers the module roots, constructors, Markdown support, system, severity type, and priorities. Names last forever. This draft proposes how to wire the packages and check the definitions.
+## Go packages
 
-## The packages
+| Package | What it holds and uses |
+| --- | --- |
+| `internal/modules/shared` | `System`, `SystemSpec`, and system handles. Parents are other system values in this package. |
+| `internal/modules/faults` | The public types and constructors for modes and failures. The manager publishes failure reports and clears through `internal/modules/faults/events`. |
+| `internal/modules/alarms` | The public types and constructors for rules and alarms. Its `internal/subscribers/faults.go` takes events from `faults/events` and passes them to the evaluator. Imports go from alarms to faults. |
+| A module's `faults` and `alarms` | Export the declarations using their type packages and `shared`. Each folder exports `All` for program wiring. It contains declarations and their embedded descriptions. |
+| `internal/modules/faults/faults` | The top modes and shared declarations, including an upper mode that would create a cycle in its own module. Callers can import the relevant declarations by alias. |
 
-- `internal/modules/faults` defines the fault types, `New`, `Wrap`, and [reporting](../../engineering/architecture/fdir/reports.md). Its fault manager publishes a change of a fault's state through `faults/events`.
-- `internal/modules/alarms` defines the alarm types and `New`. Its `internal/subscribers/faults.go` hears the event and checks which alarms apply. Each time an alarm opens, it starts an occurrence of the same definition. `alarms` imports `faults`. The reverse import would make a cycle.
-- Each module exports its values and `All` in its own `faults/faults.go` and `alarms/alarms.go`. The program in `cmd/` passes the lists in at startup. That keeps both managers independent of their callers.
+**Proposed import rules.** In [RFC 0018's import table](../0018-module-layout/modules.md#imports), let a module's `alarms` import its sibling `faults`. Add the reporter package below to the public folder list in M2 and the import table in M15. Keep M10 for the declaration lists. Tighten M20 so that platform imports only `shared` from modules. Keep M14, M19, M50, and M55. Put API reporting middleware outside `internal/httpapi` in the program wiring. Keep [watchdog](../../engineering/architecture/fdir/watchdog.md) separate, so it can observe a stopped server.
 
-**Where does a shared fault go?** Prefer the module that can tell what went wrong. Other modules import that public declaration. Put a condition common to unrelated callers, such as a full disk, in `faults/faults`. Keep [watchdog](../../engineering/architecture/fdir/watchdog.md) separate so it can still run when the server stops.
+**What if the hierarchy needs an import back toward a caller?** Recommend excluding imports between failure declaration packages from the module graph check in M18. The top declarations then can import a lower module's declarations even when that module uses the faults root. Go still checks the package graph. If an upper mode would cross M19 or close a Go import cycle in its owner, move it to `faults/faults`. If a lower declaration would then import that same package, move the declarations needed to break the cycle there too. Check M18 on all other imports apart from the existing subscriber exception. Keep declaration packages free of runtime wiring. See [the numbered rules](../0018-module-layout/rules.md#imports).
 
-## The Go values
+## Failure modes and effects
 
-These are the public signatures. Each `New` returns a value with a private name and spec. Copy the alarm's slice on the way in and out so a caller can't change the catalog.
+**Proposed hierarchy.** An upper mode lists its immediate causes in `CausedBy`. A mode can cause more than one upper mode. The effect of a lower system's failure becomes a mode at the higher level. This follows the integration model of the European Cooperation for Space Standardization in its [failure analysis standard](https://ecss.nl/standard/ecss-q-st-30-02c-failure-modes-effects-and-criticality-analysis-fmeafmeca/). Follow the system hierarchy and allow skipped levels. Use the local effect of each immediate upper mode for effects at the next level and that of each reachable top for end effects. An occurrence records which of those possibilities happened.
 
-`internal/modules/faults` has these types. The numbers increase with harm. Zero is invalid. [Severity](../../processes/fault-management/fault-pages.md#scores) ranges from a delay through blocked work and repairs to lost work or exposed data. The [proposal for criticality](#proposed-criticality) needs `Per`.
+Reverse today's `can-cause` links, then review them against the new system tree. For example, a damaged image disk can lead to a failed workload start. A host restart leading to a full disk links conditions at the same level. Keep that explanation in the cause text, and link each condition to the upper effect it can cause.
+
+Cross-branch links, such as a database outage followed by an interrupted workload create, belong under their common upper effect. Keep the sequence in its description. Apply the same treatment to links that could go both ways.
+
+**Proposed top modes.** Map the [current outcome categories](../../processes/fault-management/fault-pages.md#outcomes) to the duties below. Review modes against all applicable duties as they move.
+
+| Current outcome | Proposed top modes |
+| --- | --- |
+| `service-down` | `server-unavailable`, `service-unavailable`, `worker-unavailable` |
+| `cannot-start` | `workload-start-failed`, `agent-start-failed` |
+| `work-blocked` | `workload-unresponsive`, `workload-blocked`, `agent-unresponsive`, `agent-blocked` |
+| `cannot-stop` | `workload-stop-failed` |
+| `work-lost` | `work-lost` |
+| `wrong-answer` | `result-wrong`, `record-lost` |
+| `exposed` | `credential-exposed`, `data-exposed` |
+| `not-cleaned-up` | `update-failed`, `resource-left-behind` |
+| `computer-affected` | `host-affected` |
+
+**How fine should the split be?** Recommend qualifying the thing where it helps the reader place it, such as `workload-start-failed`. Split a mode only when afakt can tell the cases apart and the response or severity differs. Blocked workloads still answer but can't make progress. An unresponsive workload fails to answer. Keep finer distinctions in the cause text. Put database, Temporal, NATS and registry outages, a full host disk, exhausted host memory, and a lost host below the tops. Add systems for the agent, host, database, Temporal, NATS, and registry. Put shared dependencies under afakt and the agent under the workload where it runs.
+
+Name a failed action `<thing>-failed`. Report it once when it happens. An ended attempt has no clear, even when a new attempt works. Use an adjective for a lasting condition, such as `unavailable`, `unresponsive`, `blocked`, or `degraded`. Report it when found and clear it when it ends. **Proposed.** Use an explicit kind for reporting so a name such as `record-lost` can still say that it records one occurrence. Apply the new naming guidance to new modes and keep the [issued names](changes.md#keeping-a-name) of modes kept after review.
+
+**Proposed severity check.** Rate each mode on its own. Modes with the same end effect can do different harm. From lowest to highest, `Negligible` is a small setback, `Major` blocks work or needs repair, `Critical` defeats an essential function or puts work at serious risk, and `Catastrophic` can lose work or expose protected data. Refuse an unset value. A lower mode's rating must be at most the worst of its immediate upper modes' ratings. A `Critical` or `Catastrophic` mode needs a passing test before release. Count observed failures. This design assigns neither a probability nor a computed criticality to software modes.
+
+### Defect families
+
+Use the [Common Defect Enumeration (CDE) published by `Waru`](https://www.waru.edu/artifact/appndix-b-common-defect-enumeration-cde). These are afakt's descriptions of the categories.
+
+| Code | Use when the defect is in |
+| --- | --- |
+| `SM` | Keeping or changing state, such as keeping a claim after release. |
+| `EH` | Spotting an error or dealing with it afterward. |
+| `FC` | Providing the behavior that a function promises. |
+| `PR` | Taking in, transforming, or writing data during an operation. |
+| `T` | Meeting a deadline or doing work at the right time. |
+| `U` | Making a control or result understandable and usable. |
+| `DD` | Defining data shapes, meanings, or valid values. |
+| `SE` | Doing steps in the order their dependencies require. |
+| `A` | The method for computing or choosing the result. |
+| `ML` | Training a machine learning model or applying its output. |
+
+**What if none fits?** A disk filled by ordinary use or a host lost to a power cut has no defect family on that evidence. A leak that fills the disk may belong to `SM`. Define that failure separately if it warrants a different response. Require `CDEFamily` below the tops. Recommend an explicit `OutsideCDE` value, outside the ten codes, with the reason in the description. Zero marks a top mode. In review, check whether the condition comes from outside the software or the defect family still needs investigation.
+
+## Go declarations
+
+These are the proposed public signatures. Definition values keep their fields private, and constructors and accessors copy slices. A system has a stable name and a spec with a title, description, and parent. System values form one rooted tree. `shared.NewSystem` sets the parent at initialization, with no later writes. Go rejects initializer cycles in these declarations.
 
 ```go
+// Package shared.
+type System struct {
+	name string
+	spec SystemSpec
+}
+
+type SystemSpec struct {
+	Title, Description string
+	Parent             *System
+}
+
+func NewSystem(name string, spec SystemSpec) *System
+```
+
+```go
+// Package faults.
 type Severity uint8
 
 const (
@@ -47,58 +112,112 @@ const (
 	Catastrophic
 )
 
-type Per string
+type CDEFamily string
 
-type Spec struct {
-	System                shared.System
-	Title, Description    string
-	Effect, Cause, Remedy string
-	Severity              Severity
-	Per                   Per
-}
+const (
+	SM         CDEFamily = "SM"
+	EH         CDEFamily = "EH"
+	FC         CDEFamily = "FC"
+	PR         CDEFamily = "PR"
+	T          CDEFamily = "T"
+	U          CDEFamily = "U"
+	DD         CDEFamily = "DD"
+	SE         CDEFamily = "SE"
+	A          CDEFamily = "A"
+	ML         CDEFamily = "ML"
+	OutsideCDE CDEFamily = "outside-cde"
+)
 
-type Fault struct {
+type Kind uint8
+
+const (
+	Once Kind = iota + 1
+	Condition
+)
+
+type FailureMode struct {
 	name string
-	spec Spec
+	spec FailureModeSpec
 }
 
-func New(name string, spec Spec) Fault
+type FailureModeSpec struct {
+	System                     *shared.System
+	Title, Description         string
+	LocalEffect, Cause, Remedy string
+	Kind                       Kind
+	Severity                   Severity
+	CDEFamily                  CDEFamily
+	CausedBy                   []*FailureMode
+}
+
+type Failure struct {
+	Mode    *FailureMode
+	Subject string
+	Causes  []error
+}
+
+func NewFailureMode(name string, spec FailureModeSpec) *FailureMode
+func New(mode *FailureMode, subject string, causes ...error) *Failure
+func (f *Failure) Error() string
+func (f *Failure) Unwrap() []error
 ```
 
-`internal/modules/alarms` has these. Priority belongs to the alarm. Its severity on the site is the highest among the faults it covers.
-
 ```go
+// Package alarms.
 type Priority uint8
 
 const (
-	High   Priority = iota + 1 // Act now.
-	Medium                     // Today.
-	Low                        // This week.
+	High Priority = iota + 1 // Act now.
+	Medium                  // Act today.
+	Low                     // Act this week.
 )
 
-type Spec struct {
-	System                           shared.System
-	Title, Description               string
-	Priority                         Priority
-	Faults                           []faults.Fault
-	Consequence, EndsWhen, Procedure string
+type Rule struct {
+	name string
+	spec RuleSpec
 }
 
 type Alarm struct {
-	name string
-	spec Spec
+	Rule    *Rule
+	Subject string
 }
 
-func New(name string, spec Spec) Alarm
+type RuleSpec struct {
+	System                           *shared.System
+	Title, Description               string
+	Priority                         Priority
+	Modes                            []*faults.FailureMode
+	Consequence, EndsWhen, Procedure string
+}
+
+func NewRule(name string, spec RuleSpec) *Rule
+func New(rule *Rule, subject string) *Alarm
 ```
 
-### A disk with too little room
+**Proposed coverage.** A rule must cover at least one mode. Only the rule evaluator opens alarms, and a rule on an upper mode covers its descendants. The alarm page derives its severity from the worst rating in that set. Add a rule at the level where its procedure fits every covered mode. How rules use counts, rates, and windows over reports comes later.
 
-Choose one system. Use the one where the condition starts, even when another part of afakt handles it. Each file stem in `docs/src/systems/` has a matching string constant of type `shared.System`. Here the disk serves [afakt](../../../../../systems/afakt.yaml), and the [server](../../../../../systems/server.yaml) notices that a worker has stopped taking workloads.
+### Example
 
-In `internal/modules/faults/faults/faults.go`, put the explanation in `mac-disk-full.md` beside the code. Explain that a workload's disks grow as it writes files, so it can run out of room even if the check passed at startup. Vale checks these files. A Markdown file can contain backticks that would end a raw Go string.
+![A service can become unavailable because its database is unavailable. The rule references the service mode and covers both.](./service-outage.d2)
+
+These files show an outage of a database running on its own and the loss of a service that can follow. Each description is Markdown beside its Go file and enters the spec with `go:embed`. The example procedure would land with the example rule.
 
 ```go
+// internal/modules/shared/systems.go, alongside the Afakt and Server declarations.
+package shared
+
+import _ "embed"
+
+//go:embed database.md
+var databaseDescription string
+
+var Database = NewSystem("database", SystemSpec{
+	Title: "Database", Description: databaseDescription, Parent: Server,
+})
+```
+
+```go
+// internal/modules/faults/faults/faults.go
 package faults
 
 import (
@@ -108,28 +227,39 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/shared"
 )
 
-const PerDiskDay faults.Per = "disk-day"
+//go:embed database-unavailable.md
+var databaseDescription string
 
-//go:embed mac-disk-full.md
-var diskFull string
+//go:embed service-unavailable.md
+var serviceDescription string
 
-var MacDiskFull = faults.New("mac-disk-full", faults.Spec{
-	System:      shared.Afakt,
-	Title:       "The Mac runs out of disk space",
-	Description: diskFull,
-	Effect:      "Writes fail and a workload can lose files.",
-	Cause:       "Workload disks and saved images fill the disk.",
-	Remedy:      "Free space outside afakt first. Save work before deleting a workload.",
-	Severity:    faults.Catastrophic,
-	Per:         PerDiskDay,
+var DatabaseUnavailable = faults.NewFailureMode("database-unavailable", faults.FailureModeSpec{
+	System: shared.Database, Title: "Database unavailable", Description: databaseDescription,
+	LocalEffect: "The database accepts no connections.",
+	Cause:       "The database stopped accepting connections outside afakt.",
+	Remedy:      "Restore the database connection.",
+	Kind:        faults.Condition,
+	Severity:    faults.Major,
+	CDEFamily:   faults.OutsideCDE,
 })
 
-func All() []faults.Fault { return []faults.Fault{MacDiskFull} }
+var ServiceUnavailable = faults.NewFailureMode("service-unavailable", faults.FailureModeSpec{
+	System: shared.Afakt, Title: "Service unavailable", Description: serviceDescription,
+	LocalEffect: "The operator cannot start work that needs the service.",
+	Cause:       "A dependency cannot serve requests.",
+	Remedy:      "Check which dependency is unavailable.",
+	Kind:        faults.Condition,
+	Severity:    faults.Major,
+	CausedBy:    []*faults.FailureMode{DatabaseUnavailable},
+})
+
+func All() []*faults.FailureMode {
+	return []*faults.FailureMode{DatabaseUnavailable, ServiceUnavailable}
+}
 ```
 
-In `internal/modules/workloads/alarms/alarms.go`, `disk-full.md` explains why waiting for the next write to fail would be too late.
-
 ```go
+// internal/modules/alarms/alarms/alarms.go
 package alarms
 
 import (
@@ -141,71 +271,52 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/shared"
 )
 
-//go:embed disk-full.md
-var lowSpace string
+//go:embed service-unavailable.md
+var serviceDescription string
 
-var DiskFull = alarms.New("disk-full", alarms.Spec{
-	System:      shared.Server,
-	Title:       "A worker has too little disk space",
-	Description: lowSpace,
+var ServiceUnavailable = alarms.NewRule("service-unavailable", alarms.RuleSpec{
+	System: shared.Afakt, Title: "Restore a service", Description: serviceDescription,
 	Priority:    alarms.Medium,
-	Faults:      []faults.Fault{commonfaults.MacDiskFull},
-	Consequence: "New workloads wait and running ones can lose files.",
-	EndsWhen:    "The worker has room to start a workload again.",
-	Procedure:   "processes/fault-management/alarms/free-disk-space.md",
+	Modes:       []*faults.FailureMode{commonfaults.ServiceUnavailable},
+	Consequence: "Work that needs the service stays blocked.",
+	EndsWhen:    "The service answers requests again.",
+	Procedure:   "processes/fault-management/alarms/restore-a-service.md",
 })
 
-func All() []alarms.Alarm { return []alarms.Alarm{DiskFull} }
+func All() []*alarms.Rule { return []*alarms.Rule{ServiceUnavailable} }
 ```
 
-**Which imports change?** This proposal changes two rules in [RFC 0018's module table](../0018-module-layout/modules.md#imports). Let a module's `alarms` import its sibling `faults` for the values it covers. Let a declaration export its `Per` constants too. Keep M10 and apply [M14 through M20](../0018-module-layout/rules.md#imports) with that change to M15. If a reference would form a cycle, put the alarm on the side that already imports the other. A fault in the fault manager itself can have its alarm in the alarms module.
+## Naming and reporting failures
 
-## Raising a fault
+**On main.** The faults root already has a name-only `FailureMode`, `NewFailureMode(name)`, `Wrap` and `Of`. `Call` and `Retry` produce reports with handling, unresolved and ended states, and can record telemetry. It also has a log reporter, a transport that times out a silent HTTP response, and test helpers. Add the spec and public `Failure` in place of the private wrapped error. Rename `Options.Fault` and `Report.Fault` to `Mode`. Keep the present retry and error behavior. Move the HTTP transport and its error types into platform and move reporting into the wrapper package.
 
-On main, `internal/adapter/outbound/nats/streams.go` has `StreamErrors.Report`. The server calls it in `internal/bootstrap/server/server.go`. Moving that method into `internal/platform/` would break M20. Only `shared` can come from a module there.
-
-**Who gives the failure its name?** Use the first caller that knows enough. The platform bus keeps `EnsureStreams`, including its separate plain errors for events and content. It removes private text at the boundary. The server can still start if a stream fails. Here's the events case at startup, with the fault values from `faults/faults`.
+**Where platform meets a failure.** On main, `internal/platform` has no faults import. The dependency the move must remove is in the adapters that would go there. `internal/adapter/outbound/nats/streams.go` uses `internal/support/faults` in `StreamErrors.Report`, called by server bootstrap. Keep the separate plain `Events` and `Content` errors from `EnsureStreams`, with safe error text. Delete its `Report` method. At startup a server wiring callback returns the failure to the reporting wrapper. Keep the startup decision in the caller, which can proceed after a stream fails. If `EnsureStreams` also returns a content error, the callback for that result names it `content-store-unavailable`. The caller runs setup once and passes each result to its wrapper.
 
 ```go
-failed := bus.EnsureStreams(ctx, limit)
-if err := failed.Events; err != nil {
-	reporter.Report(ctx, faults.Report{
-		Fault: commonfaults.EventStreamUnavailable, Subject: "AFAKT_EXTERNAL_EVENTS",
-		State: faults.Unresolved, Since: time.Now(), Tries: 1,
-		LastError: err.Error(), Source: "start the server",
-	})
+func eventStreamFailure(err error) error {
+	if err == nil {
+		return nil
+	}
+	return faults.New(commonfaults.EventStreamUnavailable, "external events", err)
 }
 ```
 
-The other field gets `ContentStoreUnavailable`. Where an error goes back to a caller, use `return faults.Wrap(commonfaults.MacDiskFull, "", err)` only on proof of that condition. A check that can't read free space leaves the cause unknown. `Wrap` preserves an earlier name. One source reports the finding and each change, including recovery. Inside `Call` or `Retry`, that helper does it alone.
+The registry adapter's `ErrSilent` check then uses the platform transport error and the bundle fetch adapter's `faults.Call` moves to its caller. For each case, the site links the naming call and the possible origins separately. For events it follows `EnsureStreams` and the assignments to `Events` back to the errors they return.
 
-[RFC 0002](../0002-errors/index.md#proposal) stands. Other callers pass the error on. A name changes neither retries nor exit status. Before a local workload has a record, show the fault without a report. Leave an unknown failure as a plain error and log it once where it ends. When investigation turns up a new condition, define it in Go.
+**Proposed occurrence and report boundary.** `faults.New` builds an error without reading a clock or using a context. An upper failure can include a lower one in `Causes`, and `errors.As` finds a failure through the error chain. Give an ordinary propagated error its first proven name, closest to the cause. Add an upper occurrence only when afakt observes the upper failure too. Report those observations once even if the same error passes through other wrappers. Send the mode name and subject across a process boundary, and resolve the mode against the catalog there. Wire a reporter with `Report` and `Clear` once in each reporting program.
 
-## Source links on the site
+Follow [RFC 0002](../0002-errors/index.md#proposal). An unknown failure stays a plain error and gets one log entry where it ends. Skip reports for refusals and cancellations. If a refusal comes from a known failure, the wrapper that observed the failure reports it. Preserve the first error alongside any failed cleanup and preserve public error codes, retry policy, and exit status. Before a local workload has a record, show the error with its name and skip reporting.
 
-**How can the site find both ends?** Use `afakt-dev gen-faults` in `afaktdev`. Bazel gives it Go sources and tests for macOS and Linux, embedded files, systems, and procedures. It reads typed syntax for each target, then joins the results by name and source location. It never runs a package to discover its values.
+| Situation | Proposed reporting procedure |
+| --- | --- |
+| Returned error | Name it at the first caller that can identify it, or pass an already named error through. The retry wrapper reports inside `Call` or `Retry`. API middleware reports only failures the API owns. An API handler can pass a failure through after another wrapper reports it. |
+| Detector | Return the finding and subject to the runner. The runner reports the first finding and clears a lasting condition when the check verifies recovery. The watcher reports a dead program or a lost worker when it detects either condition. |
+| Event subscriber | Return the failure to the subscriber wrapper. It reports after the handler returns, using the event identity to avoid reporting the same observation on redelivery. Pass the error back for the delivery retry policy. |
+| Temporal activity or workflow | Return the failure from the activity and let Temporal retry it. Give a timeout its mode in the activity registration when the timeout identifies a known condition. The wrapper around the activity reports what it observes during retries. The workflow wrapper submits the final transition through a reporting activity keyed by the same observation, including timeouts or worker loss that a returned error can't show. Skip reporting when Temporal replays a workflow. |
+| Guard, hook, or transaction | Return an error or finding to the wrapper that would report it. Call the reporter after the transaction has ended and only report outcomes that actually occurred. |
 
-- Read literal `New` calls and embedded text. Take the owner from the folder. Resolve references by Go object, so aliases work. Follow the guarded `failed.Events` back to `EnsureStreams` and its assignments to `Events`. Link the possible origins separately from the report. Only a trace can show which branch ran.
-- Find calls to `Wrap`, reports, alarm raises, and test assertions on those values. For a loop over alarms, link the common raise and the matching definition. Show any gaps. Show file, function, and line at the built revision.
-- Write sorted JSON with the specs, names, owners, source locations, tests, and links. Add the output of a `//docs` action to `SITE` in `docs/BUILD.bazel`. Astro reads it for `//docs:dist`, the indexes, and system pages. The JSON stays in Bazel's output tree.
-
-Both pages show those details and render the Markdown. The fault adds its effect, cause, remedy and links back to alarms found by reversing `Faults`. The alarm shows urgency, worst harm, covered faults, consequence, end condition, and a link to the procedure. Resolve `Procedure` under `docs/src/content/docs/knowledge/` and check the page type. Alarms can share a procedure.
-
-## Proposed criticality
-
-**Which faults need a fix first?** Rank them in a running afakt by severity times observed probability level, highest first. Keep criticality off the site and out of the release check.
-
-Count a try once, including its retries. For example, define `const PerModelRequest faults.Per = "model-request"` beside the fault and call `counter.Begin(modelfaults.PerModelRequest)` before the retry loop. Count a disk once per monitored day. For each fault divide tries with at least one occurrence by all completed tries for the same system and unit since counting began. Ignore repeated reports of one occurrence.
-
-| Fraction of tries | Level | Score |
-| --- | --- | --- |
-| Above 1 in 10 | Probable | 4 |
-| Above 1 in 1,000 through 1 in 10 | Occasional | 3 |
-| Above 1 in 100,000 through 1 in 1,000 | Remote | 2 |
-| At most 1 in 100,000 | `Extremely remote` | 1 |
-
-**How much evidence suffices?** Use exact binomial bounds, each at 95% one-sided confidence. Show unknown until both bounds lie in one band. With independent tries at a steady rate of 1 in 1,000, the chance of seeing none is `0.999^n`. It first falls below 5% at `ceil(log(0.05) / log(0.999)) = 2,995`. That rules out the higher rates but still leaves two bands. Days in the same outage aren't independent. Keep the score unknown where that assumption fails.
+**Who may import reporting?** Recommend `internal/modules/faults/faultreport` for the reporter, the reporting wrappers and the moved `Call` and `Retry`. Use `depguard` or `go-arch-lint` to allow that package only at named wrapper and wiring sites, and keep reporter values there. Ban the faults packages in every `internal/domain` with `depguard`. Domain returns domain errors and app gives them names. Use `ast-grep` to reject direct reporter calls in guards, hooks, workflow bodies and transaction callbacks, including ones in an allowed package. Review callbacks where a helper starts the transaction. Keep platform and SDK restrictions in the layer tests.
 
 ## If nobody acts
 
-**Open for the next discussion.** Who hears about an unanswered alarm, how long can it wait and what may the server or an agent do alone? Revisit [handover](../../engineering/architecture/alarms/index.md#handover-conditions), [delivery](../../engineering/architecture/alarms/delivery.md), and [recovery](../../engineering/architecture/fdir/recovery.md) together. Priority alone doesn't give anyone permission to act.
+**Open.** Who hears about an unanswered alarm, after how long, and what may the server or an agent do on its own? Recommend deciding this with the alarm response design. See [handover](../../engineering/architecture/alarms/index.md#handover-conditions), [delivery](../../engineering/architecture/alarms/delivery.md), and [recovery](../../engineering/architecture/fdir/recovery.md). Service level objectives are out of scope.

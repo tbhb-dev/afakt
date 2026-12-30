@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+direction: down
+
+rule: Service outage alarm rule
+service: Service unavailable
+database: Database unavailable
+
+rule -> service: names
+service -> database: caused by
