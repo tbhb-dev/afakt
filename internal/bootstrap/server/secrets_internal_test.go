@@ -700,7 +700,7 @@ func TestStopWaitsForSave(t *testing.T) {
 	slow := newSlowStore(values)
 	send, stop := startSignIns(t, &logs, state, slow, func(string) {}, noProvider())
 
-	address, err := os.ReadFile(filepath.Join(state, tcpAddress)) // #nosec G304 -- As above.
+	address, err := os.ReadFile(filepath.Clean(filepath.Join(state, tcpAddress)))
 	requireOK(t, err)
 
 	folder, server := t.TempDir(), serverprocess.New(netip.MustParseAddrPort(string(address)))
