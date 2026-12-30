@@ -95,7 +95,7 @@ spec:
   prompt: "Review the change from BASE_ID to HEAD_ID below. The workspace has HEAD_ID. Don't edit files. End with APPROVE or CHANGES.\n\nTHE DIFF"
 ```
 
-In both cases below, `AFAKT_ALLOWED_COMMANDS` has the list as JSON, set with `env` before the program. There, the key is `refused_options`, as the [check](allowed-commands.md#the-list) reads it.
+In both cases below, `AFAKT_ALLOWED_COMMANDS` has the list as JSON, set with `env` before the program.
 
 ### Claude Code
 

@@ -26,8 +26,6 @@ The list prevents mistakes and isn't a security boundary: the workload is that.
 [{"command": "git diff", "refusedOptions": ["--output", "--ext-diff", "--textconv"]}, {"command": "cat"}]
 ```
 
-That's the form in an agent spec. In the variable that [the check reads](#the-hooks-call), the second key is `refused_options`.
-
 | Part | Meaning |
 | --- | --- |
 | `command` | The program, and the words that must follow it. `git` alone allows every Git command. One space stands between two words |

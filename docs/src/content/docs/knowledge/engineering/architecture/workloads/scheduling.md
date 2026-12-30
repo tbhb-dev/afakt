@@ -119,7 +119,7 @@ The server keeps an object for each worker, shaped like a [Kubernetes node](http
 | `status.workloadOverhead` | The worker | What each workload takes besides its guest's memory. The number in the example is a placeholder |
 | `status.conditions` | The worker, and the server when reports stop or a claim doesn't come | `Ready` is `True`, `False` with a reason, or `Unknown` after 30 seconds without a report. The server works it out at each read. The time of the last change can come later, when a screen needs it |
 
-On `main`, the names are still `workload_overhead` and `reported_at`, and the condition values are `true`, `false`, and `unknown`.
+On `main`, the condition values are still `true`, `false`, and `unknown`.
 
 ### Reports
 
