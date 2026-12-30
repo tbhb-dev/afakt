@@ -500,6 +500,10 @@ linters:
         linters: [depguard]
         text: "^import '(crypto/ed25519)' is not allowed from list 'crypto building blocks'"
       # Reason: signs and parses Ed25519 keys for TUF release metadata
+      - path: '(^|/)internal/modules/afaktdistrib/internal/adapters/releaselist/[^/]+\.go$'
+        linters: [depguard]
+        text: "^import '(crypto/ed25519)' is not allowed from list 'crypto building blocks'"
+      # Reason: signs and parses Ed25519 keys for TUF release metadata
       - path: '(^|/)internal/modules/afaktdistrib/afaktrelease/[^/]+\.go$'
         linters: [depguard]
         text: "^import '(crypto/ed25519)' is not allowed from list 'crypto building blocks'"
