@@ -33,6 +33,33 @@ type StartReport struct {
 // the point where a command may run.
 const NotStartedReason = "not-started"
 
+// The reasons of a boot that failed before a command could run.
+const (
+	BootFailedReason = "boot-failed"
+	ImageReason      = "image-not-ready"
+	// InputReason is that of a start whose input the server no longer has.
+	InputReason = "input-unavailable"
+)
+
+// ExpiredReason is the reason of an end at the workload's time to live.
+const ExpiredReason = "ttl-expired"
+
+// Expired says which limit of a start is over at now: its deadline, or its
+// workload's time to live. A zero time is no limit, and the earlier one counts.
+// It returns "" while neither is over.
+func Expired(now, deadline, expires time.Time) string {
+	over := func(limit time.Time) bool { return !limit.IsZero() && !now.Before(limit) }
+
+	switch {
+	case over(deadline) && (!over(expires) || !expires.Before(deadline)):
+		return DeadlineReason
+	case over(expires):
+		return ExpiredReason
+	default:
+		return ""
+	}
+}
+
 // Folder is what a worker's records say about one start of a workload from the
 // server.
 type Folder struct {
@@ -52,6 +79,29 @@ type Folder struct {
 	ExitCode *int
 	// Answer is the server's last word about the start. It's empty until then.
 	Answer string
+	// Cause is the host's reason to end the start. It's nil without one.
+	Cause *Cause
+	// Unclaimed says that the intent to claim is stored, and no answer to the
+	// claim is. Only the same claim again says what stands.
+	Unclaimed bool
+	// Claimed says that a receipt is stored, which alone allows a boot.
+	Claimed bool
+	// Unbooted says that the start is claimed and no boot of it has begun.
+	Unbooted bool
+	// Deadline is when the command has to end, and ExpiresAt when the workload's
+	// time to live ends. Both are of the stored receipt, and zero without a limit.
+	Deadline, ExpiresAt time.Time
+	// HasInput says that the folder has the whole input of the start.
+	HasInput bool
+}
+
+// Cause is why the host ends a start, such as a stop. The first one that the
+// host has stored stays.
+type Cause struct {
+	Reason string
+	At     time.Time
+	// Grace is the time between TERM and KILL of the main process.
+	Grace time.Duration
 }
 
 // Folders is one look at the folders of the workloads from the server.
@@ -66,16 +116,39 @@ type Folders struct {
 // server has had its last word and the virtual machine is gone.
 func (f Folder) Listed() bool { return !f.Gone || f.Answer == "" }
 
+// Waits says whether the folder still needs its claim answered or its boot.
+func (f Folder) Waits() bool { return f.Unclaimed || f.Unbooted && f.Cause == nil }
+
+// TakesRoom says whether a start still occupies the worker's slot.
+func (f Folder) TakesRoom() bool { return !f.Gone || f.Answer == "" && f.Waits() }
+
+// RecordedEnd says whether the supervisor recorded an end, including a loss.
+func (f Folder) RecordedEnd() bool { return f.ExitCode != nil || !f.FinishedAt.IsZero() }
+
+// Overdue says which limit of a start that can still run has passed.
+func (f Folder) Overdue(now time.Time) string {
+	if f.Cause != nil || f.RecordedEnd() || f.Answer != "" || !f.Held && !f.Unbooted {
+		return ""
+	}
+
+	return Expired(now, f.Deadline, f.ExpiresAt)
+}
+
 // Entry is the start as a report has it.
 func (f Folder) Entry() StartReport {
 	phase := PhasePreparing
 
 	switch {
-	case !f.Held || f.ExitCode != nil:
+	case f.Cause != nil || f.RecordedEnd():
+		phase = PhaseEnding
+	case f.Unclaimed:
+	case f.Unbooted:
+		phase = PhaseStarting
+	case !f.Held:
 		phase = PhaseEnding
 	case !f.StartedAt.IsZero():
 		phase = PhaseRunning
-	case f.Marker:
+	case f.Marker || f.Claimed:
 		phase = PhaseStarting
 	}
 
@@ -90,24 +163,33 @@ func (f Folder) Entry() StartReport {
 func (f Folder) Result() (Result, bool) {
 	var result Result
 
-	if f.ExitCode == nil && !f.Gone {
+	if !f.RecordedEnd() && (!f.Gone || f.Waits()) {
 		return result, false
 	}
 
 	result.ExitCode = f.ExitCode
 	result.StartedAt, result.FinishedAt = f.StartedAt, f.FinishedAt
-	// A worker keeps no output of these workloads yet.
-	result.Stdout.Missing, result.Stderr.Missing = true, true
 
 	switch {
+	case f.causePrecedesEnd():
+		result.ExitCode, result.Reason = nil, f.Cause.Reason
 	case f.ExitCode != nil:
-	case f.Marker:
+	case f.Marker || f.RecordedEnd():
 		result.Reason = LostReason
 	default:
 		result.Reason = NotStartedReason
 	}
 
 	return result, true
+}
+
+func (f Folder) causePrecedesEnd() bool {
+	// A stop request does not settle whether the marked command ran.
+	if f.Marker && f.StartedAt.IsZero() && !f.RecordedEnd() {
+		return false
+	}
+
+	return f.Cause != nil && (f.FinishedAt.IsZero() || !f.FinishedAt.Before(f.Cause.At))
 }
 
 // Preparation is what a worker needs to prepare a start before it claims it. It
@@ -121,6 +203,9 @@ type Preparation struct {
 	VCPUs              int
 	// Memory is the size of the guest with its unit, as in 8GiB.
 	Memory string
+	// WorkspaceBytes and ScratchBytes are the sizes of the writable disks. The
+	// server's store leaves them zero, and its answer has the sizes of every job.
+	WorkspaceBytes, ScratchBytes int64
 }
 
 // Refusal is a worker's word that it doesn't take a reserved start.

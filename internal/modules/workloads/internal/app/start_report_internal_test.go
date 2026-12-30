@@ -7,6 +7,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"io/fs"
 	"log/slog"
 	"slices"
 	"strconv"
@@ -26,7 +28,7 @@ import (
 var errUnreadable = errors.New("folder /state/managed/1: permission denied")
 
 // noFolders is a worker without a start from the server.
-type noFolders struct{}
+type noFolders struct{ Taking }
 
 func (noFolders) Scan(context.Context) workloads.Folders {
 	var none workloads.Folders
@@ -38,8 +40,22 @@ func (noFolders) Clean(context.Context, workloads.Folder) error { return nil }
 
 func (noFolders) Answered(context.Context, workloads.Folder, string) error { return nil }
 
+func (noFolders) Cause(context.Context, workloads.Folder, workloads.Cause) error { return nil }
+
+func (noFolders) Stop(context.Context, workloads.Folder) error { return nil }
+
+func (noFolders) OpenOutput(
+	context.Context,
+	workloads.Folder,
+	workloads.Stream,
+) (io.ReadCloser, error) {
+	return nil, fs.ErrNotExist
+}
+
 // disks stands in for the folders of the workloads from the server.
 type disks struct {
+	noFolders
+
 	mu      sync.Mutex
 	starts  []workloads.Folder
 	unread  []error
@@ -310,10 +326,10 @@ func TestControlBeforeFolders(t *testing.T) {
 		reporter := serving().reporter()
 		reporter.Folders, reporter.Sender = folders, sender
 
-		for range 4 {
-			_, err := reporter.attempt(t.Context(), &report)
-			if err != nil {
-				t.Fatal(err)
+		for _, wantErr := range []error{nil, errReportReplaced, nil, nil} {
+			_, err := reporter.attempt(t.Context(), slog.New(slog.DiscardHandler), &report)
+			if !errors.Is(err, wantErr) {
+				t.Fatalf("report: %v, want %v", err, wantErr)
 			}
 		}
 
@@ -346,6 +362,7 @@ func (n *numbered) Report(_ context.Context, report workloads.Report) (workloads
 
 	if len(n.numbers) > 0 {
 		got.Control, n.numbers = n.numbers[0], n.numbers[1:]
+		got.Replaced = got.Control == 0
 	}
 
 	return got, nil
