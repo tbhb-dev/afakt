@@ -10,11 +10,15 @@ go_library(
     name = "apigen",
     srcs = [
         "apigen.go",
+        "group.go",
         "paths.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/apigen",
     visibility = ["//:__subpackages__"],
-    deps = ["//vendor/github.com/google/jsonschema-go/jsonschema"],
+    deps = [
+        "//vendor/github.com/google/jsonschema-go/jsonschema",
+        "//vendor/go.yaml.in/yaml/v3:yaml",
+    ],
 )
 
 go_test(
@@ -22,6 +26,7 @@ go_test(
     srcs = [
         "apigen_test.go",
         "docs_test.go",
+        "group_test.go",
         "paths_test.go",
     ],
     # A failure then prints its seed, and no file that ends with the sandbox.
