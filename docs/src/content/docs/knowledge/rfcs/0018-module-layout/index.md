@@ -4,7 +4,7 @@ title: A module for each area
 description: Proposes that each area of afakt is one folder with its layers, API files, database code, and the packages that programs import.
 x-afakt-id: 01mb2qphyrekntsqcv2gnva90q
 x-afakt-label: RFC-0018
-x-afakt-rfc-status: draft
+x-afakt-rfc-status: approved
 generated:
   by: claude-code/claude-sonnet-5-6
   at: "2026-12-30T05:47:00Z"
@@ -201,7 +201,7 @@ Folder names, exported names, and imports come from fixed lists, so a test can c
 
 ## Pages that change on approval
 
-These change only after the operator's approval of this RFC.
+The operator approved this RFC. These pages and rules change with the code that they're about.
 
 | Page or rule | What changes |
 | --- | --- |
