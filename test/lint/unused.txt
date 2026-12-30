@@ -77,3 +77,6 @@ internal/modules/web/internal/site/files.go unpack
 internal/modules/web/internal/site/web.go New
 internal/modules/web/internal/site/web.go refuse
 internal/modules/web/internal/site/web.go setHeaders
+
+# slog will call it when a handler of the server's secrets operations logs a request: tbhb-dev/afakt#3008.
+internal/httpapi/secrets/redact.go CreateSecretRequestObject.LogValue

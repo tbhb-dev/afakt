@@ -21,4 +21,6 @@ To add a group:
 4. Run `bazelisk run //api:generate`, then `bazelisk run //:gazelle_go`.
 5. Add a test in `test/integration/api` that calls each operation through the generated server and client.
 
+Every answer has `Cache-Control: no-store`, and a refusal with 403 closes its connection. The package `internal/platform/httpserver` does both for every group, so no group's files or handlers have to repeat them.
+
 `sdk.Client` reads a whole answer before the generated client sees it. A group with a stream has to change that first.

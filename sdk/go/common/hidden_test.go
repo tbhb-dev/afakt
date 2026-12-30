@@ -97,3 +97,13 @@ func TestHiddenJSONKeepsJSONBytes(t *testing.T) {
 		t.Error("unmarshal into nil pointer succeeded")
 	}
 }
+
+// encoding/json's own error for bytes that aren't JSON quotes a character of them.
+func TestHiddenJSONEncodeErrorQuotesNothing(t *testing.T) {
+	t.Parallel()
+
+	_, err := common.HiddenJSON(`{"token":made-up}`).MarshalJSON()
+	if err == nil || err.Error() != "the hidden value isn't JSON" {
+		t.Errorf("got %v", err)
+	}
+}
