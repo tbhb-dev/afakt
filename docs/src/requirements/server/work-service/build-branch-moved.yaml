@@ -7,7 +7,7 @@ x-afakt-requirement-status: draft
 x-afakt-ears:
   if: "the source branch isn't where the build started, and doesn't have the maker's commit"
   system: work service
-  shall: "push nothing, and end as `outdated`"
+  shall: "push nothing, and end as `Outdated`"
 x-afakt-reason: "A push would take back what somebody else pushed meanwhile."
 x-afakt-relations:
   derived-from:
@@ -16,7 +16,7 @@ x-afakt-verification:
   moved:
     method: test
     level: part
-    shows: "Somebody pushes to the branch during a build. Their commit stays, and the build ends as `outdated`."
+    shows: "Somebody pushes to the branch during a build. Their commit stays, and the build ends as `Outdated`."
   retried:
     method: test
     level: part

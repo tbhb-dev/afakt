@@ -7,7 +7,7 @@ x-afakt-requirement-status: draft
 x-afakt-ears:
   if: "the maker's workspace is behind the start commit of the build"
   system: work service
-  shall: "end the build as `failed` before the push"
+  shall: "end the build as `Failed` before the push"
 x-afakt-reason: "The maker's commit would take back somebody else's change."
 x-afakt-relations:
   derived-from:
@@ -16,4 +16,4 @@ x-afakt-verification:
   behind:
     method: test
     level: part
-    shows: "A maker's workspace lacks the newest commit of the branch. The build ends as `failed`, and the forge receives nothing."
+    shows: "A maker's workspace lacks the newest commit of the branch. The build ends as `Failed`, and the forge receives nothing."

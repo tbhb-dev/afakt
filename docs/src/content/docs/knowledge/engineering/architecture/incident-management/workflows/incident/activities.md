@@ -25,7 +25,7 @@ This page lists what the [incident workflow](index.md) calls, what it waits for,
 | `ReadIncident` | Reads the incident with its signals, checks, steps, reviews, agents, and pauses, and the changes, releases, work items, and saved logs behind it, in one transaction | It only reads |
 | `ReadProblem` | Reads the workarounds and the open fixes of the problem with the same key | It only reads |
 | `SaveEvidence` | Saves the logs that the next step would delete, and the measurements from that time | It finds what it has saved for that step |
-| `AddCase` | Finds or opens a problem, and adds the incident as a case. It runs when the product works again and nobody knows the cause, and after the time to watch if no `defect` has an approval. It's a call of problem management | It finds the case |
+| `AddCase` | Finds or opens a problem, and adds the incident as a case. It runs when the product works again and nobody knows the cause, and after the time to watch if no `Defect` has an approval. It's a call of problem management | It finds the case |
 | `RecordWorkaround` | Writes to the problem that a step used one of its workarounds, and what it did. Adds a new workaround from the responder | It finds the entry of that step, or the workaround from that launch |
 | `MayStart`, `OpenReview`, `Ask` | The same as [for a work item](../../../work-management/workflows/work-item/activities.md#activities) | |
 | `ChooseResponder` | Compares the last responder with the agents behind the suspects, and with the rights that the next step needs. If an agent may have acted without permission, it picks another provider | It only reads |
@@ -58,7 +58,7 @@ This page lists what the [incident workflow](index.md) calls, what it waits for,
 | Writes | Never writes |
 | --- | --- |
 | The incident's state, notes, suspects, steps, saved logs, and summary | A signal, which comes from whoever noticed it |
-| Changes, withdrawals, and work items, without any approval | The result of a change or a withdrawal, or the state `dropped` of a work item |
+| Changes, withdrawals, and work items, without any approval | The result of a change or a withdrawal, or the state `Dropped` of a work item |
 | Holds, together with the state | A verdict |
 | A case of a problem, only through `AddCase`, a new workaround, and each use of one | The cause of a problem |
 | Its questions and its agents, the links to their launches, and each review when it opens one | An answer, or a yes from the operator |

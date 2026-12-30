@@ -18,7 +18,7 @@ x-afakt-verification:
   finish:
     method: test
     level: part
-    shows: All criteria of a `feature` hold, and one child is open. After that child is over, the `feature` becomes `done`, and not before.
+    shows: All criteria of a `Feature` hold, and one child is open. After that child is over, the `Feature` becomes `Done`, and not before.
   drop:
     method: test
     level: part
@@ -30,4 +30,4 @@ x-afakt-verification:
   second-pull:
     method: test
     level: part
-    shows: The first of two pulls merges, and every criterion holds. The item becomes `done` only once the second pull is over. If that one merged, it takes a new verification too.
+    shows: The first of two pulls merges, and every criterion holds. The item becomes `Done` only once the second pull is over. If that one merged, it takes a new verification too.

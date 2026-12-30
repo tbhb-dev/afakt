@@ -60,7 +60,7 @@ For each kind of record, the integration says which way it goes and which side h
 
 **For each record, one side has the last word,** for all the parts that sync. If two sides shared a record, each decision would need an answer from both. Some parts exist only in afakt, such as the launch behind a head, or the verdicts that allowed a merge. Those don't sync.
 
-**For work items and questions, that's always afakt.** A tracker doesn't know the criteria or the verifications, so it can't say that something is `done`.
+**For work items and questions, that's always afakt.** A tracker doesn't know the criteria or the verifications, so it can't say that something is `Done`.
 
 ## External records
 
@@ -99,7 +99,7 @@ An event goes to the project whose integration has it in its scope. On a forge, 
 
 **Merges are different.** The forge has the last word, so afakt [records them](../work-management/pulls.md#merges).
 
-**Closing an issue is a request too.** The work item becomes `done` only if it meets [the conditions](../work-management/work-items.md#conditions-for-done), and otherwise the issue opens again, with a comment that says what's missing. When somebody closes it as not planned, afakt drops the item with that reason, unless it still has an open child, pull, or change. In that case, the issue opens again too.
+**Closing an issue is a request too.** The work item becomes `Done` only if it meets [the conditions](../work-management/work-items.md#conditions-for-done), and otherwise the issue opens again, with a comment that says what's missing. When somebody closes it as not planned, afakt drops the item with that reason, unless it still has an open child, pull, or change. In that case, the issue opens again too.
 
 **People without access can still report something.** In a public repository, anybody can open an issue. A stranger's arrives as a request, and becomes a work item only once somebody with access accepts it. Its text then becomes the description. The [intent](../work-management/work-items.md#intent) is still missing, because a stranger can't start any work. Whoever accepts it writes one, or adopts the text. Agents don't get the text before that, because it could try to give them orders. Comments, reviews, and pulls by strangers wait in the same way. Once somebody has accepted the issue, afakt reverts a stranger's changes to it like any other edit without permission.
 
