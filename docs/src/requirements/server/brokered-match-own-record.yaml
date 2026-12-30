@@ -12,7 +12,7 @@ x-afakt-reason: "A caller could otherwise name a secret that belongs to another 
 x-afakt-relations:
   derived-from:
     - "../../content/docs/knowledge/rfcs/0009-credential-brokering/index.md"
-    - "../../content/docs/knowledge/rfcs/0019-workload-trust-boundary/credentials.md"
+    - "../../content/docs/knowledge/rfcs/0019-workload-trust-boundary/index.md"
     - "../../needs/unattended-without-risk.yaml"
 x-afakt-verification:
   forged-choice:

@@ -2,7 +2,7 @@
 type: Fault
 title: The guest's connection doesn't get to the workload proxy
 description: The supervisor accepts the guest's connection, but can't hand it over to the workload proxy.
-x-afakt-id: 01mb3gktxspkctbpgkcfm26e7b
+x-afakt-id: 01mb3hdt15f0xr07jhgd1y2pzp
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6

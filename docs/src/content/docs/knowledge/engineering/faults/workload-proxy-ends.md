@@ -2,7 +2,7 @@
 type: Fault
 title: The workload proxy ends by itself
 description: The process that reads a workload's guest crashes or reaches its memory limit while the workload runs.
-x-afakt-id: 01mb3gktxvbwfyayccn552vhn1
+x-afakt-id: 01mb3hdv35ev1a5h9r7rveabw1
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6

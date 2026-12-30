@@ -51,9 +51,9 @@ The work starts with [one small version](steps.md#the-first-version), and everyt
 
 ## First version
 
-**The [first version](steps.md#the-first-version) is as small as possible:** an agent in a workload calls GitHub's API with a brokered personal access token. The operator decided that. The sandbox, limits against floods, refused addresses, encrypted links, renewal, network rules, and Windows come later. These pages describe the later steps too.
+**The [first version](steps.md#the-first-version) is as small as possible:** an agent in a workload calls GitHub's API with a brokered personal access token. The operator decided that. The sandbox, limits against floods, more checks of addresses, encrypted links, renewal, network rules, and Windows come later. These pages describe the later steps too.
 
-**The operator doesn't have to answer anything for it.** These choices are proposals, and each one comes up with its own step:
+**The operator still has to approve one text:** the [new `confined-reader`](machinery.md#the-new-requirement), before a build relies on it. These other choices are proposals, and each one comes up with its own step:
 
 | Choice | Proposal | Step |
 | --- | --- | --- |

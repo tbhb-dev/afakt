@@ -89,7 +89,7 @@ The next request uses the new value. Requests that run finish with the old one.
 | Model requests and signatures | Fail at once |
 | Requests that match an entry, also a clone that runs | Go on for 5 minutes (proposed). Then the supervisor tells the proxy to forget the values. That ends running requests, and new ones get `503` |
 | Other connections | Go on. Once a workload has rules from the server, [they end after the same 5 minutes](../../engineering/architecture/workloads/network-policies.md#age-limit-of-the-rules) |
-| A new workload with `credentials` | Doesn't start |
+| A new workload | Doesn't start |
 
 - **One timer serves both, and it's the supervisor's.** It starts when the link breaks or stops answering HTTP/2's own `PING`, which `main` already sends to the server.
 - **Once the link is back, the server sends every value again,** with a record for each. The proxy then replaces its whole set. That covers each change that it missed, without a list of changes.

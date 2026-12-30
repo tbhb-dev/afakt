@@ -98,7 +98,7 @@ As in [today's design](../../engineering/architecture/workloads/vm-hardening.md#
 - **Each link leads to one workload's rights only.** A trick that turns the proxy against the server must not affect another workload.
 - **When a link breaks,** the supervisor dials again, after 100 milliseconds at first and then up to every 5 seconds (proposed). It hands the proxy's new socket over.
 
-**Workloads always have a server.** By the operator's decision, each one starts through a server and a worker, also on one computer, and the flag `--local` goes. The approved requirement [`local-without-server`](../../../../../requirements/command-line-tool/workload-commands/local-without-server.yaml) still says the opposite. It changes together with the design of workloads, and not with this RFC.
+**Workloads always have a server.** By the operator's decision, each one starts through a server and a worker, also on one computer, and the flag `--local` goes. An approved requirement, [`local-without-server`](../../../../../requirements/command-line-tool/workload-commands/local-without-server.yaml), still says the opposite. It changes together with the design of workloads, and not with this RFC.
 
 ## Name lookups
 
@@ -146,7 +146,7 @@ Logs and the loop's state need only step 1 and a plain write.
 3. The guest's next connection goes to the proxy. On it, the guest shows that it's still the same boot.
 4. If no connection comes in time, it destroys the machine and reports the instance as `Lost`.
 
-A connection to a site ends with the old proxy. The program has to open it again.
+A connection to a site ends with the old proxy. Programs have to open it again.
 
 ### Suspended instances
 

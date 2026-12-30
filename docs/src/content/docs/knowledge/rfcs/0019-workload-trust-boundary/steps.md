@@ -55,15 +55,13 @@ One test uses a made-up token against a stand-in for GitHub. It sends one reques
 
 ### Gaps
 
-**The later steps close these gaps.** Without a sandbox, a guest that takes the proxy over has the rights of the user's account. A guest can also flood the host. If somebody takes a token back in afakt, a running workload keeps it. If the proxy ends, so does [the workload](processes.md#death-of-a-process).
+**The later steps close these gaps.** Without a sandbox, a guest that takes the proxy over has the rights of the user's account. A guest can also flood the host. If somebody takes a token back in afakt, a running workload keeps it. If the proxy ends, so does [the workload](processes.md#death-of-a-process). For now, run only code in a workload that you'd accept in your own account. Use a token with only the rights that the work needs, and with an end date.
 
 **Every container can use everything that the token may do,** and not only the agent's own. That includes writing and deleting, because [no path or method limits it](../0009-credential-brokering/rules.md#githubs-api). That stays so for this kind. Take a token with fewer rights to limit it.
 
 **Another program of the same user can pose as the supervisor.** If it knows the claim of a running start, it gets the values. A guest can't get to that socket. In the security model, [the user's own programs aren't attackers](../../engineering/security/assumptions/trusted-computers.md). With the encrypted links, a request also needs the instance's certificate.
 
 **The supervisor still reads answers from the guest.** It starts the containers through the proxy, which passes its calls and their answers on. While neither process has a sandbox, that doesn't make a takeover worse. Before the proxy gets one, it has to [start the containers itself](processes.md).
-
-For now, run only code in a workload that you'd accept in your own account. Use a token with only the rights that the work needs, and with an end date.
 
 ## The steps
 
@@ -80,7 +78,7 @@ Each later step replaces the old way in one change, and removes the old code. **
 | **More kinds:** `http`, reading with Git, and `githubAppInstallationToken`. The clone of a `git` volume follows with the volumes | Renewal, and the trials of a clone and of sites | Tricks 4 to 14 fail for a hostile guest. A private repository clones, and the server's traffic doesn't grow with its size |
 | **The encrypted links.** The server signs the certificates of each instance. The ID in the header goes | The first version, and a record of each instance in the server | A request without a certificate, or with one of an ended instance, gets nothing. Workers on other hosts can have `credentials` |
 | **Name lookups through the proxy.** The guest passes on whole DNS messages, and the proxy sends them to the computer's name servers | The first version | A name that doesn't exist fails at the lookup, and no longer at the connection. Trick 15 fails |
-| **The resolver in the server** | The links and the lookups | For a workload with a server, its own computer doesn't send a DNS query |
+| **The resolver in the server** | The links and the lookups | A workload's own computer doesn't send a DNS query |
 | **Network rules** in the proxy | The links, and a design of their own | A list of allowed destinations refuses everything else, also at a brokered host |
 | **Windows,** with the split, the sandbox, and the same tests | The sandbox, and its trial | As on the other systems |
 

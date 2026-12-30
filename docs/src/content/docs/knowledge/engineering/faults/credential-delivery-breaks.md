@@ -2,7 +2,7 @@
 type: Fault
 title: A workload's credentials don't arrive
 description: The supervisor doesn't get the values of a workload's credentials, or can't pass them on to the workload proxy.
-x-afakt-id: 01mb3gktxtsc1hvzdy9ymrwe0t
+x-afakt-id: 01mb3hdre2egtbm0g5835dmjac
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
