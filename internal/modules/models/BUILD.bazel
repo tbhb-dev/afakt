@@ -13,6 +13,7 @@ go_library(
         "doc.go",
         "errors.go",
         "llmprofile.go",
+        "manager.go",
         "modelrequest.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/modules/models",

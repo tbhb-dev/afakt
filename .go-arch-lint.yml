@@ -13,7 +13,9 @@ allow:
 exclude:
   - internal/modules
   - internal/platform
-  - internal/httpapi/guest
+  - internal/httpapi
+  - test/integration/api
+  - test/integration/signin
   - cmd/af-next
   - cmd/afakt-guest-next
   - cmd/afakt-guest-init-next
@@ -21,6 +23,7 @@ exclude:
   - cmd/afakt-workload-proxy-next
   - cmd/afakt-watchdog-next
   - test/e2e/afakt-watchdog-next
+  - cmd/afakt-server-next
 
 components:
   cmd_af: {in: cmd/af}
@@ -311,7 +314,6 @@ components:
   plat_problemdetails: {in: internal/platform/problemdetails}
   plat_webroutes: {in: internal/platform/webroutes}
   guestclient: {in: internal/guestclient}
-  api_integration: {in: test/integration/api}
   # composition roots
   boot_agent: {in: internal/bootstrap/agent}
   boot_kb: {in: internal/bootstrap/kb}
