@@ -149,6 +149,7 @@ func (h *Handler) ReadWorkloadOutput(
 		Headers: ReadWorkloadOutput200ResponseHeaders{
 			AfaktOutputEnd:   slice.End,
 			AfaktOutputState: api.WorkloadOutputState(apiwire.Code(string(slice.State))),
+			ContentLength:    int64(len(slice.Data)),
 		},
 	}, nil
 }

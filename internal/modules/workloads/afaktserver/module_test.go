@@ -88,7 +88,7 @@ func start(t *testing.T) *server {
 	log := slog.New(slog.DiscardHandler)
 	module, stop := run(t, log)
 
-	forWorkers, err := workerhttp.New(workerhttp.Deps{Workloads: module, Log: log})
+	forWorkers, err := workerhttp.NewHandler(workerhttp.Deps{Workloads: module, Log: log})
 	if err != nil {
 		panic(err)
 	}
