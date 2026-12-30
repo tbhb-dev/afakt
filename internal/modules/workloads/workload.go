@@ -178,6 +178,17 @@ const (
 	Kill      Signal = "KILL"
 )
 
+// LocalState says whether a local workload's supervisor and main process are there.
+type LocalState string
+
+// States of a local workload.
+const (
+	LocalRunning LocalState = "running" // A process holds the workload, even while it boots.
+	LocalExited  LocalState = "exited"  // Its main process has ended.
+	LocalLost    LocalState = "lost"    // The supervisor ended first. The disks remain.
+	LocalUnknown LocalState = "unknown" // The records don't say.
+)
+
 // LocalOptions are the settings of a new workload on this machine.
 type LocalOptions struct {
 	Image string // Empty means the default image.
@@ -224,4 +235,50 @@ func CommitFormat(commit string) string {
 type Locks struct {
 	Held   []string // The workload of each lock that a supervisor holds.
 	Unread error    // Why a lock couldn't be read or tried.
+}
+
+// LocalRun describes a workload launched for a foreground run.
+type LocalRun struct {
+	Options LocalOptions
+	Command []string
+	Remove  bool
+	Streams Streams
+}
+
+// Local describes a workload on this machine.
+type Local struct {
+	ID         string     `json:"id"`
+	State      LocalState `json:"state"`
+	ExitCode   *int       `json:"exit_code,omitempty"`   //nolint:tagliatelle // CLI output uses snake case.
+	Image      string     `json:"image,omitempty"`       // Empty only when a record is damaged.
+	CreatedAt  time.Time  `json:"created_at,omitzero"`   //nolint:tagliatelle // CLI output uses snake case.
+	LLMProfile string     `json:"llm_profile,omitempty"` //nolint:tagliatelle // CLI output uses snake case.
+}
+
+// LocalView describes one workload on this machine in detail. A field that no
+// record gives is left empty.
+type LocalView struct {
+	Local
+
+	ImageDigest string      `json:"image_digest,omitempty"` //nolint:tagliatelle // CLI output uses snake case.
+	VMImage     string      `json:"vm_image,omitempty"`     //nolint:tagliatelle // CLI output uses snake case.
+	HasCommand  *bool       `json:"has_command,omitempty"`  //nolint:tagliatelle // CLI output uses snake case.
+	Command     []string    `json:"command,omitempty"`      // May hold something private.
+	Disks       []LocalDisk `json:"disks"`
+	Folder      string      `json:"folder"`
+	Log         string      `json:"log"`
+	Damaged     []Damage    `json:"damaged,omitempty"`
+}
+
+// LocalDisk is one disk of a local workload.
+type LocalDisk struct {
+	Name      string `json:"name"`
+	SizeBytes int64  `json:"size_bytes"` //nolint:tagliatelle // CLI output uses snake case.
+	UsedBytes int64  `json:"used_bytes"` //nolint:tagliatelle // CLI output uses snake case.
+}
+
+// Damage names a record that couldn't be read.
+type Damage struct {
+	Record string `json:"record"` // Its path in the workload's folder.
+	Reason string `json:"reason"`
 }
