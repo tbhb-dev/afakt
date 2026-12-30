@@ -1,2 +1,0 @@
-import 'vitest'
-import './routes'

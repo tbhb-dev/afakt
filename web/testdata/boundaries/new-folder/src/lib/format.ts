@@ -1,1 +1,1 @@
-import '../shared/api/client'
+import '../api/client'
