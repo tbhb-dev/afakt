@@ -124,6 +124,15 @@ func assertDefaultConfig(t *testing.T, cfg serverConfig) {
 	}
 }
 
+func loadWithEnv(args []string, env map[string]string) (serverConfig, error) {
+	proc := newTestProcess(args, io.Discard, io.Discard, "test")
+	proc.LookupEnv = envLookup(env)
+
+	cfg, _, err := load(proc)
+
+	return cfg, err
+}
+
 func TestIgnoresPresentServerEnv(t *testing.T) {
 	t.Parallel()
 
@@ -138,19 +147,13 @@ func TestIgnoresPresentServerEnv(t *testing.T) {
 		"AFAKT_TEMPORAL_NAMESPACE": "afakt",
 	}
 
-	proc := newTestProcess(nil, io.Discard, io.Discard, "test")
-	proc.LookupEnv = envLookup(oldEnv)
-
-	_, _, err := load(proc)
+	_, err := loadWithEnv(nil, oldEnv)
 	if !errors.Is(err, errMissingDataDir) {
 		t.Fatalf("without --data-dir and with AFAKT_STORAGE_ASSETS: err = %v, want %v",
 			err, errMissingDataDir)
 	}
 
-	proc = newTestProcess([]string{testDataDirFlag}, io.Discard, io.Discard, "test")
-	proc.LookupEnv = envLookup(oldEnv)
-
-	cfg, _, err := load(proc)
+	cfg, err := loadWithEnv([]string{testDataDirFlag}, oldEnv)
 	if err != nil {
 		t.Fatalf("load with old env: %v", err)
 	}
@@ -167,10 +170,7 @@ func TestIgnoresPresentServerEnv(t *testing.T) {
 	}
 	maps.Copy(both, oldEnv)
 
-	proc = newTestProcess(nil, io.Discard, io.Discard, "test")
-	proc.LookupEnv = envLookup(both)
-
-	cfg, _, err = load(proc)
+	cfg, err = loadWithEnv(nil, both)
 	if err != nil {
 		t.Fatalf("load with AFAKT_NEXT_* env: %v", err)
 	}
