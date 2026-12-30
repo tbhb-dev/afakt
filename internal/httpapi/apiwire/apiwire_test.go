@@ -5,6 +5,9 @@ package apiwire_test
 
 import (
 	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 	"testing/fstest"
 
@@ -49,10 +52,48 @@ func TestGuardNeedsEverySchema(t *testing.T) {
 
 	for _, name := range []string{"absent.yaml", "broken.yaml", "dangling.yaml"} {
 		_, err := apiwire.Guard(files, map[string]apiwire.Route{
-			"POST /v1/x": {Schema: name, Refusal: nil},
+			"POST /v1/x": {Schema: name, Limit: 0, Refusal: nil},
 		}, problemdetails.Errors{Log: slog.New(slog.DiscardHandler)})
 		if err == nil {
 			t.Errorf("%s: no error", name)
+		}
+	}
+}
+
+// Safety: a body over the limit of its route never gets to the decoder.
+func TestGuardLimit(t *testing.T) {
+	t.Parallel()
+
+	const limit = 8
+
+	made := new(fstest.MapFile)
+	made.Data = []byte("type: object")
+
+	guard, err := apiwire.Guard(fstest.MapFS{"any.yaml": made}, map[string]apiwire.Route{
+		"POST /v1/x": {Schema: "any.yaml", Limit: limit, Refusal: nil},
+	}, problemdetails.Errors{Log: slog.New(slog.DiscardHandler)})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	mux := http.NewServeMux()
+	mux.Handle("POST /v1/x", guard(http.HandlerFunc(
+		func(writer http.ResponseWriter, _ *http.Request) {
+			writer.WriteHeader(http.StatusNoContent)
+		})))
+
+	for body, want := range map[string]int{
+		`{"a":12}`:  http.StatusNoContent,
+		`{"a":123}`: http.StatusBadRequest,
+		"":          http.StatusNoContent,
+	} {
+		answer := httptest.NewRecorder()
+		mux.ServeHTTP(answer, httptest.NewRequestWithContext(
+			t.Context(), http.MethodPost, "/v1/x", strings.NewReader(body),
+		))
+
+		if answer.Code != want {
+			t.Errorf("%q: status %d", body, answer.Code)
 		}
 	}
 }

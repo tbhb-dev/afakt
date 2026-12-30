@@ -13,7 +13,8 @@ import (
 const redactedToken = "[redacted]"
 
 // Token holds a credential's token value and redacts it from formatting and logging.
-// Nobody writes a token to a log or a disk.
+// fmt exposes tokens in unexported fields, and slog's JSON handler exposes tokens nested
+// in another struct. Keep tokens out of those structs when formatting or logging them.
 type Token string
 
 // String returns a redacted placeholder instead of the token.

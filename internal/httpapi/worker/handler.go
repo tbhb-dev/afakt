@@ -21,6 +21,9 @@ import (
 // has to give it no time limit, because a report waits for news.
 const ReportRoute = "POST /v1/worker-reports"
 
+// bodyLimit is the most bytes of a worker's JSON message.
+const bodyLimit = 64 << 10
+
 var (
 	_ StrictServerInterface = (*Handler)(nil)
 
@@ -72,7 +75,7 @@ func New(deps Deps) (*Handler, error) {
 		"POST /v1/starts/{id}/end":     "StartEndReport",
 	} {
 		routes[pattern] = apiwire.Route{
-			Schema: "worker/v1/schemas/" + schema + ".yaml", Refusal: nil,
+			Schema: "worker/v1/schemas/" + schema + ".yaml", Limit: bodyLimit, Refusal: nil,
 		}
 	}
 

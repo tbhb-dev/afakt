@@ -26,6 +26,9 @@ import (
 // Route is a route with a body, and the path of the body's schema.
 type Route struct {
 	Schema string
+	// Limit is the most bytes that the body has, when the route has a lower
+	// limit than its server. Zero is none.
+	Limit int
 	// Refusal says why a body that fails the schema gets no answer, when the
 	// route has a better one than InvalidRequest. It returns nil otherwise.
 	Refusal func(body []byte) error
@@ -57,9 +60,16 @@ func Guard(
 				return
 			}
 
+			route := routes[request.Pattern]
+
 			body, err := io.ReadAll(request.Body)
-			if err == nil && len(body) > 0 {
-				err = check(schema, body, routes[request.Pattern].Refusal)
+			switch {
+			case err != nil || len(body) == 0:
+			case route.Limit > 0 && len(body) > route.Limit:
+				err = problemdetails.New(http.StatusBadRequest, "InvalidRequest",
+					"the body is over the limit of this route")
+			default:
+				err = check(schema, body, route.Refusal)
 			}
 
 			if err != nil {
