@@ -1,0 +1,10 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "controller",
+    srcs = ["store.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/pressly/goose/v3/internal/controller",
+    importpath = "github.com/pressly/goose/v3/internal/controller",
+    visibility = ["//vendor/github.com/pressly/goose/v3:__subpackages__"],
+    deps = ["//vendor/github.com/pressly/goose/v3/database"],
+)
