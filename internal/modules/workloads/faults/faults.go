@@ -26,7 +26,12 @@ func WorkerIdentityUnavailable() faults.Fault { return faults.Declare("worker-id
 
 // ReportWorkerIdentity reports failure or recovery of the worker's identity.
 func ReportWorkerIdentity(
-	ctx context.Context, log *slog.Logger, resolved bool, since time.Time, tries int, lastError string,
+	ctx context.Context,
+	log *slog.Logger,
+	resolved bool,
+	since time.Time,
+	tries int,
+	lastError string,
 ) {
 	state := faults.Unresolved
 	if resolved {
@@ -42,6 +47,9 @@ func ReportWorkerIdentity(
 // All returns every fault of workloads.
 func All() []faults.Fault {
 	return []faults.Fault{
-		CachedImageDamaged(), ImageDownloadSlow(), ImageRegistryUnreachable(), WorkerIdentityUnavailable(),
+		CachedImageDamaged(),
+		ImageDownloadSlow(),
+		ImageRegistryUnreachable(),
+		WorkerIdentityUnavailable(),
 	}
 }

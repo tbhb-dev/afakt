@@ -44,7 +44,11 @@ func (noFolders) Cause(context.Context, workloads.Folder, workloads.Cause) error
 
 func (noFolders) Stop(context.Context, workloads.Folder) error { return nil }
 
-func (noFolders) OpenOutput(context.Context, workloads.Folder, workloads.Stream) (io.ReadCloser, error) {
+func (noFolders) OpenOutput(
+	context.Context,
+	workloads.Folder,
+	workloads.Stream,
+) (io.ReadCloser, error) {
 	return nil, fs.ErrNotExist
 }
 

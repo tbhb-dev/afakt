@@ -4,6 +4,7 @@
 package workerapi
 
 import (
+	"errors"
 	"fmt"
 	"time"
 
@@ -11,6 +12,8 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/bytesize"
 	"go.tbhb.dev/afakt/sdk/go/worker"
 )
+
+var errStopGrace = errors.New("invalid termination grace")
 
 func wireReport(report workloads.Report) worker.WorkerReport {
 	ready := worker.WorkerReportCondition{
@@ -31,15 +34,23 @@ func wireReport(report workloads.Report) worker.WorkerReport {
 	}
 
 	return worker.WorkerReport{
-		Id: report.ID, Name: report.Name, Version: report.Version,
-		Run: int(report.Run), Sequence: report.Sequence,
+		Id:       report.ID,
+		Name:     report.Name,
+		Version:  report.Version,
+		Run:      int(report.Run),
+		Sequence: report.Sequence,
 		Labels: worker.WorkerReportLabels{
 			Os: report.OS, Architecture: report.Architecture, Hypervisor: report.Hypervisor,
 		},
-		Capacity: resources(report.Capacity), Allocatable: resources(report.Allocatable),
-		WorkloadOverhead: worker.WorkerOverhead{Memory: bytesize.FormatBytes(report.OverheadMemoryBytes)},
-		Conditions:       []worker.WorkerReportCondition{ready},
-		Starts:           &starts, Complete: &report.Complete, Control: optionalInt(report.Control),
+		Capacity:    resources(report.Capacity),
+		Allocatable: resources(report.Allocatable),
+		WorkloadOverhead: worker.WorkerOverhead{
+			Memory: bytesize.FormatBytes(report.OverheadMemoryBytes),
+		},
+		Conditions: []worker.WorkerReportCondition{ready},
+		Starts:     &starts,
+		Complete:   &report.Complete,
+		Control:    optionalInt(report.Control),
 	}
 }
 
@@ -101,18 +112,32 @@ func readReport(reply worker.WorkerReportAnswer) (workloads.Answer, error) {
 	}
 
 	if reply.Stops != nil {
-		for _, stop := range *reply.Stops {
-			grace, err := time.ParseDuration(stop.TerminationGrace)
-			if err != nil || grace < 0 || grace > workloads.MaxTerminationGrace || grace%time.Second != 0 {
-				return workloads.Answer{}, fmt.Errorf("invalid termination grace for start %s", stop.Start)
-			}
+		var err error
 
-			answer.Stops = append(answer.Stops, workloads.Stop{
-				StartID: stop.Start, Reservation: int64(stop.Reservation), Number: 0,
-				Reason: stop.Reason, Grace: grace, Unknown: stop.Unknown,
-			})
+		answer.Stops, err = readStops(*reply.Stops)
+		if err != nil {
+			return workloads.Answer{}, err
 		}
 	}
 
 	return answer, nil
+}
+
+func readStops(stops []worker.WorkerStop) ([]workloads.Stop, error) {
+	list := make([]workloads.Stop, 0, len(stops))
+
+	for _, stop := range stops {
+		grace, err := time.ParseDuration(stop.TerminationGrace)
+		if err != nil || grace < 0 || grace > workloads.MaxTerminationGrace ||
+			grace%time.Second != 0 {
+			return nil, fmt.Errorf("%w for start %s", errStopGrace, stop.Start)
+		}
+
+		list = append(list, workloads.Stop{
+			StartID: stop.Start, Reservation: int64(stop.Reservation), Number: 0,
+			Reason: stop.Reason, Grace: grace, Unknown: stop.Unknown,
+		})
+	}
+
+	return list, nil
 }

@@ -15,6 +15,8 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
 )
 
+var errOutputOffset = errors.New("unexpected offset in output acknowledgment")
+
 // sendOutput sends retained output before the end seals the streams. A retry
 // uses the same offsets and digests because the supervisor has stopped writing.
 func (d *delivery) sendOutput(
@@ -62,6 +64,14 @@ func (d *delivery) sendStream(
 		Reservation: claim.Reservation, Stream: stream, Offset: 0, Size: 0, Digest: "",
 	}
 
+	return d.sendParts(ctx, part, file, buffer)
+}
+
+func (d *delivery) sendParts(
+	ctx context.Context, part workloads.OutputPart, file io.Reader, buffer []byte,
+) (workloads.ResultStream, error) {
+	var result workloads.ResultStream
+
 	for ctx.Err() == nil {
 		count, readErr := io.ReadFull(file, buffer)
 		switch {
@@ -84,14 +94,11 @@ func (d *delivery) sendStream(
 		case err != nil:
 			return result, errors.Join(err)
 		case answer.NextOffset != part.Offset+part.Size:
-			return result, fmt.Errorf("unexpected output offset %d after part at %d with size %d",
-				answer.NextOffset, part.Offset, part.Size)
+			return result, fmt.Errorf("%w: %d after part at %d with size %d",
+				errOutputOffset, answer.NextOffset, part.Offset, part.Size)
 		}
 
 		part.Offset, result.Size = answer.NextOffset, answer.NextOffset
-		if errors.Is(readErr, io.ErrUnexpectedEOF) {
-			return result, nil
-		}
 	}
 
 	return result, errors.Join(ctx.Err())

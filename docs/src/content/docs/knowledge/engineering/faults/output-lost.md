@@ -48,7 +48,7 @@ Nobody can get the files back. Severity is 4 because people can lose work.
 
 The probability is a guess.
 
-For a claimed start, a stand-in server stores a part and loses the reply. The restarted worker sends the same bytes and offsets from the retained stream. Loss of the disk is covered by reading the code.
+For a claimed start, a stand-in server stores a part and loses the reply. The restarted worker sends the same bytes and offsets from the retained stream. The disk failure follows from the code.
 
 ## Prevention
 
@@ -56,7 +56,7 @@ The worker keeps the disk and tries again while it can't reach the server. A del
 
 ## Detection
 
-The next worker marks a retained stream as `missing` in its end report if bytes are gone. The design gives files from the output disk the reason `OutputLost` once it proves their loss.
+None in the worker's log for a missing stream file. The worker records `missing` in its end report if it can't find the retained stream. The design gives files from the output disk the reason `OutputLost` once it proves their loss.
 
 ## Handling
 

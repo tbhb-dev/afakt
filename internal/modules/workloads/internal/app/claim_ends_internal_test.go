@@ -114,6 +114,7 @@ func (s *standInServer) End(ctx context.Context, report workloads.EndReport) err
 			outcome.Stdout, outcome.Stderr = start.outcome.Stdout, start.outcome.Stderr
 			s.same(report.StartID, start.outcome, outcome)
 		}
+
 		s.same(report.StartID, start.ended, report.Result)
 
 		if start.ended == nil {

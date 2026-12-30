@@ -18,8 +18,18 @@ import (
 
 const outputMediaType = "application/octet-stream"
 
+var (
+	errDiskSize    = errors.New("invalid disk size")
+	errDisk        = errors.New("unexpected disk")
+	errClaimAnswer = errors.New("claim answer needs a receipt or an ended start")
+	errStream      = errors.New("unknown output stream")
+)
+
 // Preparation reads the image and resources of a reserved start.
-func (c Client) Preparation(ctx context.Context, claim workloads.Claim) (workloads.Preparation, error) {
+func (c Client) Preparation(
+	ctx context.Context,
+	claim workloads.Claim,
+) (workloads.Preparation, error) {
 	ctx, cancel := context.WithTimeout(ctx, callTimeout)
 	defer cancel()
 
@@ -32,19 +42,24 @@ func (c Client) Preparation(ctx context.Context, claim workloads.Claim) (workloa
 		return workloads.Preparation{}, fmt.Errorf("read preparation: %w", err)
 	}
 
-	return readPreparation(reply)
+	return readPreparation(*reply)
 }
 
 func readPreparation(reply worker.StartPreparation) (workloads.Preparation, error) {
 	result := workloads.Preparation{
-		WorkloadID: reply.WorkloadID, Image: reply.Image, ImageDigest: reply.ImageDigest,
-		VCPUs: reply.Resources.Vcpus, Memory: reply.Resources.Memory, WorkspaceBytes: 0, ScratchBytes: 0,
+		WorkloadID:     reply.WorkloadID,
+		Image:          reply.Image,
+		ImageDigest:    reply.ImageDigest,
+		VCPUs:          reply.Resources.Vcpus,
+		Memory:         reply.Resources.Memory,
+		WorkspaceBytes: 0,
+		ScratchBytes:   0,
 	}
 
 	for _, disk := range reply.Disks {
 		size, err := bytesize.ParseBytes(disk.Size)
 		if err != nil || size <= 0 {
-			return workloads.Preparation{}, fmt.Errorf("invalid size for disk %q", disk.Name)
+			return workloads.Preparation{}, fmt.Errorf("%w for %q", errDiskSize, disk.Name)
 		}
 
 		switch {
@@ -53,7 +68,7 @@ func readPreparation(reply worker.StartPreparation) (workloads.Preparation, erro
 		case disk.Name == worker.StartDiskNameScratch && result.ScratchBytes == 0:
 			result.ScratchBytes = size
 		default:
-			return workloads.Preparation{}, fmt.Errorf("unexpected disk %q", disk.Name)
+			return workloads.Preparation{}, fmt.Errorf("%w %q", errDisk, disk.Name)
 		}
 	}
 
@@ -74,7 +89,7 @@ func (c Client) Claim(ctx context.Context, claim workloads.Claim) (workloads.Cla
 		return workloads.ClaimAnswer{}, fmt.Errorf("claim start: %w", err)
 	}
 
-	return readClaim(reply)
+	return readClaim(*reply)
 }
 
 func readClaim(reply worker.StartClaimAnswer) (workloads.ClaimAnswer, error) {
@@ -84,14 +99,19 @@ func readClaim(reply worker.StartClaimAnswer) (workloads.ClaimAnswer, error) {
 
 		return workloads.ClaimAnswer{Receipt: receipt, Ended: nil}, err
 	case reply.Receipt == nil && reply.Ended != nil:
+		var empty workloads.Receipt
+
 		return workloads.ClaimAnswer{
-			Receipt: workloads.Receipt{},
+			Receipt: empty,
 			Ended: &workloads.Disposition{
-				Outcome: strings.ToLower(string(reply.Ended.Outcome)), Reason: value(reply.Ended.Reason),
+				Outcome: strings.ToLower(
+					string(reply.Ended.Outcome),
+				),
+				Reason: value(reply.Ended.Reason),
 			},
 		}, nil
 	default:
-		return workloads.ClaimAnswer{}, errors.New("claim answer needs a receipt or an ended start")
+		return workloads.ClaimAnswer{}, errClaimAnswer
 	}
 }
 
@@ -100,7 +120,8 @@ func readReceipt(wire worker.StartClaimReceipt) (workloads.Receipt, error) {
 	deadline, deadlineErr := readTime(wire.Deadline)
 	expires, expiresErr := readTime(wire.ExpiresAt)
 
-	if err := errors.Join(claimedErr, deadlineErr, expiresErr); err != nil {
+	err := errors.Join(claimedErr, deadlineErr, expiresErr)
+	if err != nil {
 		return workloads.Receipt{}, fmt.Errorf("invalid time in claim receipt: %w", err)
 	}
 
@@ -182,12 +203,13 @@ func (c Client) AppendOutput(
 	defer cancel()
 
 	stream := worker.AppendStartOutputParamsStreamStdout
+
 	switch part.Stream {
 	case workloads.Stdout:
 	case workloads.Stderr:
 		stream = worker.AppendStartOutputParamsStreamStderr
 	default:
-		return workloads.OutputAnswer{}, fmt.Errorf("unknown output stream %q", part.Stream)
+		return workloads.OutputAnswer{}, fmt.Errorf("%w %q", errStream, part.Stream)
 	}
 
 	params := worker.AppendStartOutputParams{
@@ -207,10 +229,18 @@ func (c Client) AppendOutput(
 
 func wireResult(result workloads.Result) worker.StartResult {
 	return worker.StartResult{
-		ExitCode: result.ExitCode, Reason: optionalText(wireReason(result.Reason)),
-		StartedAt: stamp(result.StartedAt), FinishedAt: stamp(result.FinishedAt),
-		Stdout: worker.StartStreamResult{Size: int(result.Stdout.Size), Missing: result.Stdout.Missing},
-		Stderr: worker.StartStreamResult{Size: int(result.Stderr.Size), Missing: result.Stderr.Missing},
+		ExitCode:   result.ExitCode,
+		Reason:     optionalText(wireReason(result.Reason)),
+		StartedAt:  stamp(result.StartedAt),
+		FinishedAt: stamp(result.FinishedAt),
+		Stdout: worker.StartStreamResult{
+			Size:    int(result.Stdout.Size),
+			Missing: result.Stdout.Missing,
+		},
+		Stderr: worker.StartStreamResult{
+			Size:    int(result.Stderr.Size),
+			Missing: result.Stderr.Missing,
+		},
 	}
 }
 

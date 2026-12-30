@@ -43,15 +43,22 @@ func Open(ctx context.Context, dir string) (*app.Identity, error) {
 	}
 
 	path := filepath.Join(dir, recordName)
+
 	next, err := advance(path)
 	if err == nil {
 		err = save(path, next)
 	}
+
 	if err != nil {
 		return nil, fmt.Errorf("check worker.json: %w", err)
 	}
 
-	identity := &app.Identity{ID: next.ID, Run: next.Run, Renew: nil, Close: func() error { return nil }}
+	identity := &app.Identity{
+		ID:    next.ID,
+		Run:   next.Run,
+		Renew: nil,
+		Close: func() error { return nil },
+	}
 	identity.Renew = func() error {
 		fresh := first()
 
@@ -78,6 +85,7 @@ func save(path string, next record) error {
 	if cause, ok := errors.AsType[*os.PathError](err); ok {
 		return fmt.Errorf("save identity: %w", cause.Err)
 	}
+
 	if rename, ok := errors.AsType[*os.LinkError](err); ok {
 		return fmt.Errorf("save identity: %w", rename.Err)
 	}
@@ -87,6 +95,7 @@ func save(path string, next record) error {
 
 func advance(path string) (record, error) {
 	var saved record
+
 	info, err := os.Lstat(path)
 
 	switch {
@@ -112,6 +121,7 @@ func advance(path string) (record, error) {
 	if err != nil || id != saved.ID {
 		return saved, fmt.Errorf("invalid worker ID: %w", typeid.ErrID)
 	}
+
 	if saved.Run < 1 || saved.Run >= maxRun {
 		return saved, fmt.Errorf("invalid run: %w", os.ErrInvalid)
 	}

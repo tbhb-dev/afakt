@@ -11,10 +11,11 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/workeridentity"
 )
 
-func TestOpenAndRenew(t *testing.T) {
+func TestReopen(t *testing.T) {
 	t.Parallel()
 
 	dir := t.TempDir()
+
 	first, err := workeridentity.Open(t.Context(), dir)
 	if err != nil || first == nil {
 		t.Fatalf("first run: %v", err)
@@ -30,11 +31,33 @@ func TestOpenAndRenew(t *testing.T) {
 	}
 
 	if first.ID == "" || first.ID != next.ID || first.Run != 1 || next.Run != 2 {
-		t.Fatalf("record reopened as %s run %d after %s run %d", next.ID, next.Run, first.ID, first.Run)
+		t.Fatalf(
+			"record reopened as %s run %d after %s run %d",
+			next.ID,
+			next.Run,
+			first.ID,
+			first.Run,
+		)
+	}
+}
+
+func TestRenew(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+
+	identity, err := workeridentity.Open(t.Context(), dir)
+	if err != nil || identity == nil {
+		t.Fatalf("open: %v", err)
+
+		return
 	}
 
-	if err := next.Renew(); err != nil || next.ID == first.ID || next.Run != 1 {
-		t.Fatalf("renewed as %s run %d: %v", next.ID, next.Run, err)
+	old := identity.ID
+
+	err = identity.Renew()
+	if err != nil || identity.ID == old {
+		t.Fatalf("renewed as %s run %d: %v", identity.ID, identity.Run, err)
 	}
 
 	fresh, err := workeridentity.Open(t.Context(), dir)
@@ -44,8 +67,13 @@ func TestOpenAndRenew(t *testing.T) {
 		return
 	}
 
-	if fresh.ID != next.ID || fresh.Run != 2 {
-		t.Fatalf("fresh record reopened as %s run %d, want %s run 2", fresh.ID, fresh.Run, next.ID)
+	if fresh.ID != identity.ID || fresh.Run != 2 {
+		t.Fatalf(
+			"fresh record reopened as %s run %d, want %s run 2",
+			fresh.ID,
+			fresh.Run,
+			identity.ID,
+		)
 	}
 }
 
@@ -55,7 +83,9 @@ func TestBrokenRecord(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "worker.json")
 	data := []byte("{")
-	if err := os.WriteFile(path, data, 0o600); err != nil {
+
+	err := os.WriteFile(path, data, 0o600)
+	if err != nil {
 		t.Fatal(err)
 	}
 
@@ -64,7 +94,14 @@ func TestBrokenRecord(t *testing.T) {
 		t.Fatalf("broken record: identity %t, err %v", identity != nil, err)
 	}
 
-	stored, err := os.ReadFile(path)
+	folder, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer func() { _ = folder.Close() }()
+
+	stored, err := folder.ReadFile("worker.json")
 	if err != nil || string(stored) != string(data) {
 		t.Fatalf("broken record got replaced: %q, %v", stored, err)
 	}

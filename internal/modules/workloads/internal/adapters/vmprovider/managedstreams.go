@@ -32,13 +32,22 @@ const (
 // how much it writes, so the rest is read and dropped.
 const keptOutput = 64 << 20
 
+var (
+	errOutputChanging = errors.New("output may still be changing")
+	errOutputStream   = errors.New("unknown output stream")
+)
+
 // OpenOutput opens the kept stream of a start after its supervisor is gone.
-func (p Provider) OpenOutput(start workloads.Folder, stream workloads.Stream) (io.ReadCloser, error) {
+func (p Provider) OpenOutput(
+	start workloads.Folder,
+	stream workloads.Stream,
+) (io.ReadCloser, error) {
 	if !start.Gone {
-		return nil, errors.New("output may still be changing")
+		return nil, errOutputChanging
 	}
 
-	if err := p.filed(start.Dir, start.WorkloadID); err != nil {
+	err := p.filed(start.Dir, start.WorkloadID)
+	if err != nil {
 		return nil, err
 	}
 
@@ -50,7 +59,7 @@ func (p Provider) OpenOutput(start workloads.Folder, stream workloads.Stream) (i
 	case workloads.Stderr:
 		name = stderrFile
 	default:
-		return nil, fmt.Errorf("unknown output stream %q", stream)
+		return nil, fmt.Errorf("%w %q", errOutputStream, stream)
 	}
 
 	folder, err := os.OpenRoot(start.Dir)
@@ -59,6 +68,15 @@ func (p Provider) OpenOutput(start workloads.Folder, stream workloads.Stream) (i
 	}
 
 	defer func() { _ = folder.Close() }()
+
+	info, err := folder.Lstat(name)
+	if err != nil {
+		return nil, errors.Join(err)
+	}
+
+	if !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("output %s: %w", name, os.ErrInvalid)
+	}
 
 	file, err := folder.Open(name)
 	if err != nil {

@@ -9,6 +9,7 @@ allow:
   deepScan: false  # The Bazel test parses imports without invoking Go.
 
 components:
+  cmd_afakt_worker_next: {in: cmd/afakt-worker-next}
   cmd_af: {in: cmd/af}
   cmd_release_list: {in: cmd/release-list}
   release_list: {in: internal/cmd/release-list/release-list}
@@ -158,9 +159,13 @@ components:
   platform_cliprompt: {in: internal/platform/cliprompt}
   platform_config: {in: internal/platform/config}
   platform_hostresources: {in: internal/platform/hostresources}
+  platform_httpserver: {in: internal/platform/httpserver}
+  platform_problemdetails: {in: internal/platform/problemdetails}
   platform_diskspace: {in: internal/platform/osdrivers/diskspace}
   platform_memory: {in: internal/platform/osdrivers/memory}
   platform_process: {in: internal/platform/osdrivers/process}
+  platform_programs: {in: internal/platform/osdrivers/programs}
+  platform_programstest: {in: internal/platform/osdrivers/programs/programstest}
   platform_signals: {in: internal/platform/osdrivers/signals}
   platform_sockets: {in: internal/platform/osdrivers/sockets}
   platform_terminal: {in: internal/platform/osdrivers/terminal}
@@ -390,8 +395,13 @@ components:
   workloads_cow: {in: internal/modules/workloads/internal/adapters/cow}
   workloads_faults: {in: internal/modules/workloads/faults}
   workloads_imagecache: {in: internal/modules/workloads/internal/adapters/imagecache}
+  workloads_bootfiles: {in: internal/modules/workloads/internal/adapters/bootfiles}
   workloads_vmimage: {in: internal/modules/workloads/internal/adapters/vmimage}
+  workloads_vmprovider: {in: internal/modules/workloads/internal/adapters/vmprovider}
+  workloads_vmprovider_local: {in: internal/modules/workloads/internal/adapters/vmprovider/local}
+  workloads_vmprovider_osdrivers: {in: internal/modules/workloads/internal/adapters/vmprovider/osdrivers}
   workloads_workerapi: {in: internal/modules/workloads/internal/adapters/workerapi}
+  workloads_workeridentity: {in: internal/modules/workloads/internal/adapters/workeridentity}
 
   # RFC 0018: the guest's HTTP API.
   guestclient: {in: internal/guestclient}
@@ -457,6 +467,14 @@ vendors:
   oapi_runtime: {in: [github.com/oapi-codegen/runtime, github.com/oapi-codegen/runtime/**]}
 
 deps:
+  cmd_afakt_worker_next:
+    mayDependOn: [cmd_afakt_worker_next, workloads_afaktworker, plat_cli, plat_health, plat_telemetry,
+                  platform_atomicfile, platform_cli_service, platform_config, platform_files, platform_httpserver,
+                  platform_ownership, platform_privatefolder, platform_signals, platform_sockets, sdk]
+    canUse: [cobra]
+  workloads_root: {mayDependOn: [workloads_root, plat_bytesize], canUse: [rapid]}
+  guestclient: {mayDependOn: [guestclient, httpapi_guest, workloads_root], canUse: [oapi_runtime, rapid]}
+  httpapi_guest: {mayDependOn: [httpapi_guest, workloads_root, plat_safego], canUse: [rapid]}
   cmd_af: {mayDependOn: [af]}
   cmd_release_list: {mayDependOn: [release_list]}
   release_list:
@@ -557,7 +575,10 @@ deps:
     mayDependOn: [workloads_app, workloads_root, workloads_domain, plat_egress, plat_idbytes,
                   plat_typeid]
     canUse: [rapid]
-  workloads_afaktworker: {mayDependOn: [workloads_root, workloads_app]}
+  workloads_afaktworker:
+    mayDependOn: [workloads_root, workloads_app, workloads_faults, workloads_hypervisor_host,
+                  workloads_vmprovider_local, workloads_workerapi, workloads_workeridentity,
+                  platform_diskspace, platform_folders, platform_memory, platform_programs, sdk]
   workloads_store:
     mayDependOn: [workloads_store, workloads_app, workloads_domain, workloads_root, platform_database,
                   # Only its test opens a database and runs the contracts.
@@ -590,6 +611,12 @@ deps:
   platform_cliprompt: {mayDependOn: [platform_terminal], canUse: [pty, rapid, term]}
   platform_config: {mayDependOn: [platform_config, platform_folders], canUse: [toml]}
   platform_hostresources: {mayDependOn: [platform_hostresources, platform_diskspace, platform_memory]}
+  platform_httpserver:
+    mayDependOn: [platform_httpserver, platform_problemdetails, platform_sockets, platform_privatefolder, plat_safego]
+    canUse: [rapid]  # Only a test uses rapid.
+  platform_problemdetails: {mayDependOn: [platform_problemdetails, plat_errs], canUse: [jsonschema_go]}
+  platform_programs: {mayDependOn: [platform_programs, platform_programstest], canUse: [xsys]}
+  platform_programstest: {mayDependOn: [platform_programstest, platform_programs]}
   platform_diskspace: {mayDependOn: [platform_diskspace], canUse: [xsys]}
   platform_memory: {mayDependOn: [platform_memory], canUse: [xsys]}
   platform_process: {mayDependOn: [platform_process], canUse: [xsys]}
@@ -685,7 +712,9 @@ deps:
   plat_idbytes: {mayDependOn: [plat_idbytes]}
   plat_lintpackages: {mayDependOn: [plat_lintpackages], canUse: [modfile]}
   plat_safego: {mayDependOn: [plat_safego]}
-  plat_telemetry: {mayDependOn: [plat_telemetry], canUse: [logr, otel]}
+  plat_telemetry:
+    mayDependOn: [plat_telemetry, platform_faults]  # Only its test reports a fault.
+    canUse: [logr, otel, otel_proto, grpc]
   plat_testutil: {mayDependOn: [plat_testutil], canUse: [testscript]}
   plat_testutil_cli: {mayDependOn: [plat_testutil_cli], canUse: [cobra]}
   plat_typeid: {mayDependOn: [plat_typeid], canUse: [rapid]}  # Only a test can use rapid.
@@ -1105,6 +1134,19 @@ deps:
   platform_registryhttp: {mayDependOn: [platform_faults], canUse: [oci_registry]}
   workloads_cow: {mayDependOn: [workloads_cow, platform_files], canUse: [rapid]}
   workloads_workerapi: {mayDependOn: [workloads_workerapi, workloads_root, workloads_app, plat_bytesize, sdk]}
+  workloads_workeridentity:
+    mayDependOn: [workloads_workeridentity, workloads_app, platform_atomicfile, plat_idbytes, plat_typeid]
+  workloads_bootfiles: {mayDependOn: [workloads_bootfiles, guestclient]}
+  workloads_vmprovider:
+    mayDependOn: [workloads_vmprovider, workloads_root, workloads_domain, workloads_hypervisor, workloads_bootfiles,
+                  workloads_control, workloads_cow, workloads_imagecache, workloads_imagedisk, workloads_vmimage,
+                  workloads_controlwire, platform_atomicfile, plat_bytesize, plat_errs, platform_faults,
+                  platform_files, platform_process, platform_sockets, api_guest, guestclient]
+    canUse: [oci_registry, rapid]
+  workloads_vmprovider_local:
+    mayDependOn: [workloads_vmprovider_local, workloads_root, workloads_vmprovider, workloads_vmprovider_osdrivers,
+                  workloads_domain, platform_files, platform_folders, platform_program]
+  workloads_vmprovider_osdrivers: {mayDependOn: [workloads_vmprovider_osdrivers]}
   workloads_faults: {mayDependOn: [workloads_faults, platform_faults]}
   workloads_imagecache:
     mayDependOn: [workloads_imagecache, workloads_root, platform_atomicfile, platform_files]

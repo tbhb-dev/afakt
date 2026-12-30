@@ -439,6 +439,7 @@ func TestReceivedKeepsLaunchFields(t *testing.T) {
 	start := onlyStart(t, provider)
 	answer := aReceipt(deadline)
 	answer.Receipt.LLMProfile = "claude-code:primary"
+
 	err = errors.Join(err, provider.Received(start, answer), provider.Received(start, answer))
 	if err != nil {
 		t.Fatal(err)
@@ -454,23 +455,40 @@ func TestReceivedKeepsLaunchFields(t *testing.T) {
 	other.Receipt.Command = []string{"false"}
 	afterCommand := provider.Received(start, other)
 
+	for _, rejection := range []error{afterDeadline, afterProfile, afterCommand} {
+		if !errors.Is(rejection, errOtherReceipt) {
+			t.Errorf("the driver took changed launch fields: %v", rejection)
+		}
+	}
+
 	ready, err := readDue(onlyStart(t, provider))
 	if err != nil || !ready.claim.Deadline.Equal(deadline) ||
 		!slices.Equal(ready.claim.Command, answer.Receipt.Command) ||
-		ready.claim.LLMProfile != answer.Receipt.LLMProfile ||
-		!errors.Is(afterDeadline, errOtherReceipt) || !errors.Is(afterProfile, errOtherReceipt) ||
-		!errors.Is(afterCommand, errOtherReceipt) {
-		t.Fatalf("receipt after repeated claims: %+v, %v; changes: %v, %v, %v",
-			ready.claim, err, afterDeadline, afterProfile, afterCommand)
+		ready.claim.LLMProfile != answer.Receipt.LLMProfile {
+		t.Fatalf("receipt after repeated claims: %+v, %v", ready.claim, err)
 	}
 
+	checkClaimPlan(t, provider, start.Dir, ready, answer.Receipt)
+}
+
+func checkClaimPlan(
+	t *testing.T,
+	provider Provider,
+	dir string,
+	ready due,
+	receipt workloads.Receipt,
+) {
+	t.Helper()
+
 	spec, err := ready.spec()
+
 	handle := new(guest)
-	handle.dir = start.Dir
+	handle.dir = dir
+
 	plan := provider.plan(handle, spec, ready.claim.LLMProfile)
 
-	if err != nil || !slices.Equal(plan.Spec.Command, answer.Receipt.Command) || plan.Model == nil ||
-		plan.Model.Profile != answer.Receipt.LLMProfile || plan.Model.Socket != provider.Link {
+	if err != nil || !slices.Equal(plan.Spec.Command, receipt.Command) || plan.Model == nil ||
+		plan.Model.Profile != receipt.LLMProfile || plan.Model.Socket != provider.Link {
 		t.Errorf("boot command %q, model %+v, error %v", plan.Spec.Command, plan.Model, err)
 	}
 }
@@ -547,6 +565,7 @@ func claimedStart(t *testing.T, deadline time.Time) (Provider, workloads.Folder)
 	t.Helper()
 
 	provider := managedProvider(t)
+
 	err := errors.Join(
 		provider.Intend(anIntent()),
 		provider.Received(onlyStart(t, provider), aReceipt(deadline)),

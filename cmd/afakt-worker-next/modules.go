@@ -41,7 +41,10 @@ func defaultModules() moduleSet {
 
 // registerModules builds and registers every module of afakt-worker.
 func registerModules(ctx context.Context, deps moduleDeps) ([]runnerFunc, error) {
-	wire, err := worker.NewClientWithResponses("http://afakt", worker.WithHTTPClient(deps.linkClient))
+	wire, err := worker.NewClientWithResponses(
+		"http://afakt",
+		worker.WithHTTPClient(deps.linkClient),
+	)
 	if err != nil {
 		return nil, fmt.Errorf("connect workloads to the server: %w", err)
 	}

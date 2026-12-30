@@ -101,6 +101,15 @@ func writeWorkerRecords(record workerRecords) error {
 	return os.WriteFile(record.Folder.Dir, data.Bytes(), 0o600)
 }
 
+func saveWorkerRecords(t *testing.T, record workerRecords) {
+	t.Helper()
+
+	err := writeWorkerRecords(record)
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
 func (d *workerDisk) Prepare(
 	_ context.Context,
 	_ workloads.Preparation,

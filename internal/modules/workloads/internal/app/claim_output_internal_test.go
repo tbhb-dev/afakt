@@ -34,32 +34,15 @@ func TestWorkerSendsOutputInParts(t *testing.T) {
 			data := append(bytes.Repeat([]byte{'a'}, maxBytes), bytes.Repeat([]byte{'b'}, tail)...)
 			disk, start := outputFolder(t, data)
 			server := new(workerServer)
-			var parts []workloads.OutputPart
-			var stored []byte
-
-			server.output = func(part workloads.OutputPart, body io.Reader) (workloads.OutputAnswer, error) {
-				data, err := io.ReadAll(body)
-				if err != nil {
-					return workloads.OutputAnswer{}, errors.Join(err)
-				}
-
-				parts = append(parts, part)
-				if part.Offset == int64(len(stored)) {
-					stored = append(stored, data...)
-				}
-
-				if len(parts) == 1 {
-					return workloads.OutputAnswer{}, errLostReply
-				}
-
-				return workloads.OutputAnswer{NextOffset: part.Offset + int64(len(data)), Stop: false}, nil
-			}
+			receiver := new(lostOutputReply)
+			server.output = receiver.append
 
 			sender := loopClaim()
 			loop := workerLoop(disk, server)
 
 			loop.send(t.Context(), sender, start)
 			loop.work.wait()
+
 			if server.ended.StartID != "" {
 				t.Fatal("the end went out before the server acknowledged the output")
 			}
@@ -77,13 +60,43 @@ func TestWorkerSendsOutputInParts(t *testing.T) {
 				outputPart(sender, maxBytes, data[maxBytes:]),
 			}
 			result := server.ended.Result
-			if !slices.Equal(parts, want) || !bytes.Equal(stored, data) || server.ended.Run != sender.Run ||
-				result.Stdout.Size != int64(len(data)) || result.Stdout.Missing || result.Stderr.Size != 0 ||
-				result.Stderr.Missing {
-				t.Fatalf("parts %+v, stored %d/%d bytes, result %+v", parts, len(stored), len(data), result)
+			wantOutput := workloads.ResultStream{Size: int64(len(data)), Missing: false}
+
+			var empty workloads.ResultStream
+
+			if !slices.Equal(receiver.parts, want) || !bytes.Equal(receiver.stored, data) ||
+				server.ended.Run != sender.Run || result.Stdout != wantOutput || result.Stderr != empty {
+				t.Fatalf("parts %+v, stored %d/%d bytes, result %+v",
+					receiver.parts, len(receiver.stored), len(data), result)
 			}
 		})
 	})
+}
+
+type lostOutputReply struct {
+	parts  []workloads.OutputPart
+	stored []byte
+}
+
+func (s *lostOutputReply) append(
+	part workloads.OutputPart,
+	body io.Reader,
+) (workloads.OutputAnswer, error) {
+	data, err := io.ReadAll(body)
+	if err != nil {
+		return workloads.OutputAnswer{}, errors.Join(err)
+	}
+
+	s.parts = append(s.parts, part)
+	if part.Offset == int64(len(s.stored)) {
+		s.stored = append(s.stored, data...)
+	}
+
+	if len(s.parts) == 1 {
+		return workloads.OutputAnswer{}, errLostReply
+	}
+
+	return workloads.OutputAnswer{NextOffset: part.Offset + int64(len(data)), Stop: false}, nil
 }
 
 func TestWorkerOutputStops(t *testing.T) {
@@ -94,6 +107,7 @@ func TestWorkerOutputStops(t *testing.T) {
 	for _, failure := range []error{nil, workloads.ErrOutputRefused} {
 		disk, start := outputFolder(t, data)
 		server := new(workerServer)
+
 		var sends int
 
 		server.output = func(part workloads.OutputPart, _ io.Reader) (workloads.OutputAnswer, error) {
@@ -141,7 +155,13 @@ func outputFolder(t *testing.T, data []byte) (*workerDisk, workloads.Folder) {
 
 func outputPart(claim workloads.Claim, offset int64, data []byte) workloads.OutputPart {
 	return workloads.OutputPart{
-		StartID: claim.StartID, WorkerID: claim.WorkerID, Run: claim.Run, Reservation: claim.Reservation,
-		Stream: workloads.Stdout, Offset: offset, Size: int64(len(data)), Digest: domain.Digest(data),
+		StartID:     claim.StartID,
+		WorkerID:    claim.WorkerID,
+		Run:         claim.Run,
+		Reservation: claim.Reservation,
+		Stream:      workloads.Stdout,
+		Offset:      offset,
+		Size:        int64(len(data)),
+		Digest:      domain.Digest(data),
 	}
 }

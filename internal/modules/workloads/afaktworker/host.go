@@ -30,7 +30,12 @@ type HostConfig struct {
 }
 
 // Connect wires the named worker to its implementation of the host and server ports.
-func Connect(ctx context.Context, cfg HostConfig, wire *worker.ClientWithResponses, log *slog.Logger) *Module {
+func Connect(
+	ctx context.Context,
+	cfg HostConfig,
+	wire *worker.ClientWithResponses,
+	log *slog.Logger,
+) *Module {
 	var paths folders.Folders
 
 	paths.Assets = cfg.DataDir
@@ -42,13 +47,21 @@ func Connect(ctx context.Context, cfg HostConfig, wire *worker.ClientWithRespons
 	reserve := workloads.DefaultConfig()
 
 	return New(Deps{
-		Name: cfg.Name, Version: cfg.Version, Platform: programs.New().Platform(),
-		Reserve: workloads.WorkerResources{CPUs: reserve.ReservedCPUs, MemoryBytes: reserve.ReservedBytes, Workloads: 0},
-		Log:     log,
+		Name:     cfg.Name,
+		Version:  cfg.Version,
+		Platform: programs.New().Platform(),
+		Reserve: workloads.WorkerResources{
+			CPUs:        reserve.ReservedCPUs,
+			MemoryBytes: reserve.ReservedBytes,
+			Workloads:   0,
+		},
+		Log: log,
 		Open: func(ctx context.Context) (*app.Identity, error) {
 			return workeridentity.Open(ctx, cfg.DataDir)
 		},
-		Computer: computer{}, Hypervisor: checkHypervisor(ctx), Faults: workerFaults{},
+		Computer:   computer{},
+		Hypervisor: checkHypervisor(ctx),
+		Faults:     workerFaults{},
 		Folders: local.Server{
 			Folders: func(context.Context) (folders.Folders, error) { return paths, nil },
 			Free:    diskspace.Free,
@@ -69,6 +82,7 @@ type hypervisor struct {
 func checkHypervisor(ctx context.Context) hypervisor {
 	binary, err := local.SupervisorBinary()
 	driver := host.New(binary, "")
+
 	if err == nil {
 		err = driver.CheckHost(ctx)
 	}
@@ -86,6 +100,17 @@ func (h hypervisor) RunsWorkloads() bool { return h.ready }
 
 type workerFaults struct{}
 
-func (workerFaults) WorkerIdentity(ctx context.Context, log *slog.Logger, report app.IdentityFault) {
-	faults.ReportWorkerIdentity(ctx, log, report.Resolved, report.Since, report.Tries, report.LastError)
+func (workerFaults) WorkerIdentity(
+	ctx context.Context,
+	log *slog.Logger,
+	report app.IdentityFault,
+) {
+	faults.ReportWorkerIdentity(
+		ctx,
+		log,
+		report.Resolved,
+		report.Since,
+		report.Tries,
+		report.LastError,
+	)
 }

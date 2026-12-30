@@ -22,7 +22,11 @@ import (
 type Ends interface {
 	Outcome(ctx context.Context, report workloads.OutcomeReport) error
 	End(ctx context.Context, report workloads.EndReport) error
-	AppendOutput(ctx context.Context, part workloads.OutputPart, body io.Reader) (workloads.OutputAnswer, error)
+	AppendOutput(
+		ctx context.Context,
+		part workloads.OutputPart,
+		body io.Reader,
+	) (workloads.OutputAnswer, error)
 }
 
 // delivery does the work that the folders of the starts call for.

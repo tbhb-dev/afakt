@@ -22,6 +22,8 @@ const (
 	reportTimeout = 20 * time.Second
 )
 
+var errUnexpectedResponse = errors.New("unexpected worker API response")
+
 // Client sends a worker's messages through the generated API client.
 type Client struct{ wire *worker.ClientWithResponses }
 
@@ -41,7 +43,7 @@ func (c Client) Report(ctx context.Context, report workloads.Report) (workloads.
 		return workloads.Answer{}, fmt.Errorf("report worker: %w", err)
 	}
 
-	return readReport(response)
+	return readReport(*response)
 }
 
 type response[T any] interface {
@@ -53,21 +55,20 @@ type response[T any] interface {
 	GetApplicationproblemJSONDefault() *worker.Problem
 }
 
-func receive[T any](reply response[T], err error) (T, error) {
-	var none T
-
+func receive[T any](reply response[T], err error) (*T, error) {
 	if problem, ok := errors.AsType[*sdk.Error](err); ok {
-		return none, problemError(problem.Status, &problem.Problem)
+		return nil, problemError(problem.Status, &problem.Problem)
 	}
+
 	if err != nil {
-		return none, err
+		return nil, err
 	}
 
 	if got := reply.GetJSON200(); got != nil {
-		return *got, nil
+		return got, nil
 	}
 
-	return none, problemError(reply.StatusCode(), readProblem(reply))
+	return nil, problemError(reply.StatusCode(), readProblem(reply))
 }
 
 func readProblem[T any](reply response[T]) *worker.Problem {
@@ -91,30 +92,56 @@ func readProblem[T any](reply response[T]) *worker.Problem {
 	return reply.GetApplicationproblemJSONDefault()
 }
 
+type rejection struct {
+	status int
+	err    error
+}
+
 func problemError(status int, problem *worker.Problem) error {
 	if problem != nil {
-		switch problem.Code {
-		case "NameInUse":
-			return workloads.ErrNameInUse
-		case "NotFound", "PreparationNotAccepted", "ClaimNotAccepted", "RefusalNotAccepted",
-			"OutcomeNotAccepted", "EndNotAccepted":
-			return workloads.RefusalError{Answer: problem.Code}
-		case "OutputNotAccepted":
-			return workloads.ErrOutputRefused
-		case "OutputConflict":
-			return workloads.ErrOutputConflict
-		case "ImageNotResolved":
-			return workloads.ErrImageNotResolved
-		case "ContentSizeMismatch":
-			return workloads.ErrContentSize
-		case "ContentDigestMismatch":
-			return workloads.ErrContentDigest
-		case "ContentStoreFull":
-			return workloads.ErrContentStoreFull
-		case "ContentStoreUnavailable":
-			return workloads.ErrContentStoreUnavailable
+		rejections := map[string]rejection{
+			"NameInUse": {http.StatusConflict, workloads.ErrNameInUse},
+			"NotFound":  {http.StatusNotFound, workloads.RefusalError{Answer: "NotFound"}},
+			"PreparationNotAccepted": {
+				http.StatusConflict,
+				workloads.RefusalError{Answer: "PreparationNotAccepted"},
+			},
+			"ClaimNotAccepted": {
+				http.StatusConflict,
+				workloads.RefusalError{Answer: "ClaimNotAccepted"},
+			},
+			"RefusalNotAccepted": {
+				http.StatusConflict,
+				workloads.RefusalError{Answer: "RefusalNotAccepted"},
+			},
+			"OutcomeNotAccepted": {
+				http.StatusConflict,
+				workloads.RefusalError{Answer: "OutcomeNotAccepted"},
+			},
+			"EndNotAccepted": {
+				http.StatusConflict,
+				workloads.RefusalError{Answer: "EndNotAccepted"},
+			},
+			"OutputNotAccepted":     {http.StatusConflict, workloads.ErrOutputRefused},
+			"OutputConflict":        {http.StatusConflict, workloads.ErrOutputConflict},
+			"ImageNotResolved":      {http.StatusConflict, workloads.ErrImageNotResolved},
+			"ContentSizeMismatch":   {http.StatusBadRequest, workloads.ErrContentSize},
+			"ContentDigestMismatch": {http.StatusBadRequest, workloads.ErrContentDigest},
+			"ContentStoreFull": {
+				http.StatusInsufficientStorage,
+				workloads.ErrContentStoreFull,
+			},
+			"ContentStoreUnavailable": {
+				http.StatusServiceUnavailable,
+				workloads.ErrContentStoreUnavailable,
+			},
+		}
+
+		known, ok := rejections[problem.Code]
+		if ok && status == known.status {
+			return known.err
 		}
 	}
 
-	return fmt.Errorf("unexpected worker API response (HTTP %d)", status)
+	return fmt.Errorf("%w (HTTP %d)", errUnexpectedResponse, status)
 }

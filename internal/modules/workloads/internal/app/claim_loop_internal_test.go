@@ -105,10 +105,7 @@ func checkRecoveredLoss(
 	// The supervisor recorded the workload's loss as the worker went away.
 	record.Folder.Held, record.Folder.Gone = false, true
 
-	err := writeWorkerRecords(record)
-	if err != nil {
-		t.Fatal(err)
-	}
+	saveWorkerRecords(t, record)
 
 	// A recovered boot marker alone forbids a second boot, even before the
 	// worker knows the time that the supervisor stopped.
@@ -121,10 +118,7 @@ func checkRecoveredLoss(
 
 	record.Folder.FinishedAt = time.Now()
 
-	err = writeWorkerRecords(record)
-	if err != nil {
-		t.Fatal(err)
-	}
+	saveWorkerRecords(t, record)
 
 	sender.Run++
 	recovered := new(workerDisk)
@@ -138,10 +132,16 @@ func checkRecoveredLoss(
 
 	checkCompleteStart(t, workerReport(t, loop, sender), workloads.PhaseEnding)
 
+	if recovered.causes != 0 {
+		t.Fatal("the worker stored a stop for an already recorded end")
+	}
+
+	loop = restartWithLateCause(t, record, recovered, server, &sender)
+
 	workerPass(t, loop, &sender)
 
 	result := server.ended.Result
-	if recovered.boots != 0 || recovered.causes != 0 || server.ended.Run != sender.Run ||
+	if recovered.boots != 0 || server.ended.Run != sender.Run ||
 		result.Reason != workloads.LostReason || result.ExitCode != nil ||
 		!result.FinishedAt.Equal(record.Folder.FinishedAt) {
 		t.Fatalf(
@@ -158,6 +158,29 @@ func checkRecoveredLoss(
 		record.Receipt.Command,
 		result.Reason,
 	)
+}
+
+func restartWithLateCause(
+	t *testing.T,
+	record workerRecords,
+	recovered *workerDisk,
+	server *workerServer,
+	sender *workloads.Claim,
+) *delivery {
+	t.Helper()
+
+	// A stop writer could have read the folder before the supervisor recorded
+	// the loss. The cause on disk still comes after the finish time.
+	record.Folder.Cause = &workloads.Cause{
+		Reason: workloads.StoppedReason, At: record.Folder.FinishedAt.Add(time.Second), Grace: 0,
+	}
+	saveWorkerRecords(t, record)
+
+	sender.Run++
+	loop := workerLoop(recovered, server)
+	checkCompleteStart(t, workerReport(t, loop, *sender), workloads.PhaseEnding)
+
+	return loop
 }
 
 func checkCompleteStart(t *testing.T, report workloads.Report, phase workloads.Phase) {
