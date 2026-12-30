@@ -501,8 +501,11 @@ internal/httpapi/workload/credentials.go GetStartCredentials200JSONResponse.GoSt
 internal/httpapi/workload/credentials.go GetStartCredentials200JSONResponse.LogValue
 internal/httpapi/workload/credentials.go GetStartCredentials200JSONResponse.String
 
-# RFC 0018's new server will build the web UI from this module: tbhb-dev/afakt#3008.
+# RFC 0018's new server will build the web UI from this module's configuration and code:
+# tbhb-dev/afakt#3008.
+internal/modules/web/config.go Config.Validate
 internal/modules/web/config.go DefaultConfig
+internal/modules/web/config.go browserForm
 internal/modules/web/internal/site/files.go contentType
 internal/modules/web/internal/site/files.go next
 internal/modules/web/internal/site/files.go open
@@ -510,6 +513,23 @@ internal/modules/web/internal/site/files.go unpack
 internal/modules/web/internal/site/web.go New
 internal/modules/web/internal/site/web.go refuse
 internal/modules/web/internal/site/web.go setHeaders
+internal/modules/web/internal/site/web.go site.answer
+
+# The new server's program will build the module, start it, and run it: tbhb-dev/afakt#3008.
+internal/modules/web/afaktserver/module.go Module.Run
+internal/modules/web/afaktserver/module.go Module.Start
+internal/modules/web/afaktserver/module.go Module.serve
+internal/modules/web/afaktserver/module.go New
+internal/modules/web/afaktserver/module.go checked
+internal/modules/web/afaktserver/module.go closeAll
+internal/modules/web/internal/site/routes.go NewRoutes
+internal/modules/web/internal/site/routes.go Routes.Close
+internal/modules/web/internal/site/routes.go Routes.route
+
+# The handler of the group system will register its two routes: tbhb-dev/afakt#3008.
+internal/modules/web/afaktserver/module.go Module.Routes
+internal/modules/web/internal/site/routes.go Routes.Handle
+internal/modules/web/internal/site/routes.go listed
 
 # RFC 0018's new programs and modules will call these shared platform packages: tbhb-dev/afakt#3008.
 internal/platform/bytesize/bytesize.go ParseBytes
@@ -635,3 +655,18 @@ internal/platform/typeid/id.go Suffix
 internal/platform/typeid/id.go Parse
 internal/platform/typeid/id.go UUID
 internal/platform/typeid/id.go FromUUID
+
+# The new server of RFC 0018 and its modules will call them: tbhb-dev/afakt#3013.
+internal/platform/events/nats/bus.go Bus.Connected
+internal/platform/events/nats/bus.go Bus.Stop
+internal/platform/events/nats/bus.go Bus.connect
+internal/platform/events/nats/bus.go Bus.shutdown
+internal/platform/events/nats/bus.go Connect
+internal/platform/events/nats/bus.go Start
+internal/platform/events/nats/streams.go Bus.EnableStreams
+internal/platform/events/nats/streams.go Bus.JetStream
+internal/platform/events/nats/streams.go EnsureStream
+internal/platform/events/nats/streams.go SingleServer
+internal/platform/events/nats/streams.go StreamError
+internal/platform/events/nats/streams.go createStream
+internal/platform/events/nats/streams.go enableJetStream
