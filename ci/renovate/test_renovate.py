@@ -474,6 +474,27 @@ def test_vm_images_match() -> None:
     assert again.group("currentValue", "amd64Digest", "arm64Digest") == tuple(new)
 
 
+def test_vm_images_ignore_next_tags() -> None:
+    """Renovate never matches or accepts a next-VERSION tag."""
+    (manager,) = [
+        m for m in CONFIG["customManagers"] if m.get("depNameTemplate") == VM_NAMES[0]
+    ]
+    pattern = manager["matchStrings"][0].replace("(?<", "(?P<")
+    versioning = (
+        manager["versioningTemplate"].removeprefix("regex:").replace("(?<", "(?P<")
+    )
+    next_version = "next-v0.2.0-dev.9999_abcdef0"
+    block = "\n".join(
+        [
+            f"# version: {next_version}",
+            f"{VM_NAMES[0]}@sha256:{'a' * 64}",
+            f"{VM_NAMES[1]}@sha256:{'b' * 64}",
+        ]
+    )
+    assert re.search(pattern, block) is None
+    assert re.fullmatch(versioning, next_version) is None
+
+
 def test_vm_images_wait_for_a_person() -> None:
     update = {
         "manager": "custom.regex",

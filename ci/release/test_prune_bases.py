@@ -257,10 +257,40 @@ def test_a_platform_goes_if_every_index_that_lists_it_goes(registry: Registry) -
     assert sorted(registry.prune()) == sorted(old)
 
 
-@pytest.mark.parametrize("tag", ["latest", "stable"])
+@pytest.mark.parametrize("tag", ["latest", "next", "stable"])
 def test_another_tag_keeps_all_of_an_image(registry: Registry, tag: str) -> None:
     registry.publish(10, 400, registry.tag(1, 400), tag)
     assert not registry.prune()
+
+
+def test_old_next_image_goes_and_unknown_next_commit_stays(registry: Registry) -> None:
+    old = registry.publish(10, 30.1, f"next-{registry.tag(10, 30.1)}")
+    kept = registry.publish(20, 29.9, f"next-{registry.tag(20, 29.9)}")
+    unknown = registry.publish(30, 400, "next-v0.1.0-dev.30_abcdef0")
+    assert registry.prune() == old
+    assert set(registry.versions) == {*kept, *unknown}
+
+
+def test_ceiling_keeps_newest_of_today_and_newest_next(registry: Registry) -> None:
+    old_today = registry.publish(10, 6, registry.tag(10, 6))
+    new_today = registry.publish(20, 5, registry.tag(20, 5))
+    old_next = registry.publish(30, 4, f"next-{registry.tag(30, 4)}")
+    new_next = registry.publish(40, 3, f"next-{registry.tag(40, 3)}")
+    for platform in (13, 23, 33, 43):
+        registry.weigh(platform, 11)
+    assert registry.prune() == [*old_today, *old_next]
+    assert set(registry.versions) == {*new_today, *new_next}
+
+
+def test_pinned_next_image_stays_under_ceiling(registry: Registry) -> None:
+    pinned_next = registry.publish(10, 5, f"next-{registry.tag(10, 5)}")
+    old_next = registry.publish(20, 4, f"next-{registry.tag(20, 4)}")
+    new_next = registry.publish(30, 3, f"next-{registry.tag(30, 3)}")
+    registry.answers[PIN_FILE] = digest(10)
+    for platform in (13, 23, 33):
+        registry.weigh(platform, 10)
+    assert registry.prune() == old_next
+    assert set(registry.versions) == {*pinned_next, *new_next}
 
 
 def test_a_running_publication_loses_nothing(registry: Registry) -> None:

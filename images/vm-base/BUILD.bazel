@@ -27,8 +27,8 @@ NEXT_GUEST = {
     "arm64": ("//cmd/afakt-guest-init-next", "//cmd/afakt-guest"),
 }
 
-# The images above, and next- ones, which no release publishes yet. Those differ only
-# in the guest program, and in the afakt-guest that goes beside it.
+# The images above, and next- ones, which differ only in the guest program and in the
+# afakt-guest that goes beside it. base-images.yml publishes next-arm64 and next-amd64.
 ALL_IMAGES = [
     (image, arch, guest, None, launcher, runc, kernel)
     for image, arch, guest, launcher, runc, kernel in IMAGES
@@ -122,6 +122,28 @@ genquery(
 filegroup(
     name = "programs",
     srcs = PROGRAMS,
+    visibility = ["//ci/release:__pkg__"],
+)
+
+# The programs of this repository in the published next images, for arm64 and amd64.
+NEXT_PROGRAMS = {
+    program: None
+    for image, _, guest, agent, launcher, _, _ in ALL_IMAGES
+    if image in ("next-arm64", "next-amd64")
+    for program in (guest, agent, launcher)
+}.keys()
+
+genquery(
+    name = "next_program_packages",
+    expression = "filter('^//(?!vendor/|:)', kind('source file', deps(%s)))" % " + ".join(NEXT_PROGRAMS),
+    opts = ["--output=package"],
+    scope = NEXT_PROGRAMS,
+    visibility = ["//ci/release:__pkg__"],
+)
+
+filegroup(
+    name = "next_programs",
+    srcs = NEXT_PROGRAMS,
     visibility = ["//ci/release:__pkg__"],
 )
 
