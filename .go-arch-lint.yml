@@ -574,7 +574,8 @@ deps:
     canUse: [rapid]  # Only a test can use it.
   out_secretprovider_githubpackages:
     mayDependOn: [app_secrets, domain_secret, out_secretprovider_githubpackages]
-  out_secretprovider_githubwebhook: {mayDependOn: [app_secrets, domain_secret]}
+  out_secretprovider_githubwebhook:
+    mayDependOn: [api_server_secrets, app_secrets, domain_secret, out_secretprovider_githubwebhook]
   out_secretprovider_claudecode:
     mayDependOn: [app_secrets, domain_secret, out_vendortool, out_secretprovider_claudecode, s_safego,
                   s_testkit]
