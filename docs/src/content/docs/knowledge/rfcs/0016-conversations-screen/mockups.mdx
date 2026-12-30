@@ -1,0 +1,65 @@
+---
+type: RFC Page
+title: Mockups of the Conversations screen
+description: The Conversations screen in each of its states, as frames that a reader can use.
+x-afakt-id: 01mb2damyne9cahajbdf4waz6m
+generated:
+  by: claude-code/claude-opus-5-6
+  at: "2026-12-30T02:50:00Z"
+x-afakt-relations: {part-of: [index.md]}
+tags: [web-ui, sessions]
+sidebar: {label: Mockups, order: 1}
+---
+
+import Mockup from "../../../../../components/Mockup.astro"
+
+{/* SPDX-License-Identifier: Apache-2.0 */}
+{/* Copyright Tony Burns */}
+
+The data is invented. The list, the tabs, the switcher, the cards, and the composer work in each frame. The [first version](index.md#first-version) has only the list and the chat.
+
+## A reply is in progress
+
+<Mockup name="0016-conversations-screen/conversations" title="A question needs an answer, and the agent goes on" />
+
+<Mockup name="0016-conversations-screen/conversations" title="The same, on a phone" phone />
+
+## A new conversation
+
+<Mockup name="0016-conversations-screen/conversations" state="new" title="The start of a conversation, without a project" />
+
+<Mockup name="0016-conversations-screen/conversations" state="new" title="The same, on a phone" phone />
+
+## The list on a phone
+
+<Mockup name="0016-conversations-screen/conversations" state="list" title="The conversations that need somebody come first" phone />
+
+## A linked record
+
+<Mockup name="0016-conversations-screen/conversations" state="record" title="A build opens beside the chat" />
+
+<Mockup name="0016-conversations-screen/conversations" state="record" title="The same, on a phone" phone />
+
+## Another conversation
+
+<Mockup name="0016-conversations-screen/conversations" state="sub" title="A conversation that this one started" />
+
+## A task
+
+<Mockup name="0016-conversations-screen/conversations" state="task" title="The log of a task" />
+
+## Loading
+
+<Mockup name="0016-conversations-screen/conversations" state="loading" title="No answer has arrived" />
+
+## An interrupted reply
+
+<Mockup name="0016-conversations-screen/conversations" state="interrupted" title="The agent stopped in the middle of its reply" />
+
+## Work
+
+<Mockup name="0016-conversations-screen/conversations" state="work" title="The work that belongs to the conversation" />
+
+## Race
+
+<Mockup name="0016-conversations-screen/conversations" state="race" title="The same work as a race" />

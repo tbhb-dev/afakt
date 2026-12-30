@@ -1,0 +1,20 @@
+---
+type: Requirement
+tags:
+  - sessions
+x-afakt-id: 01mb2danchewzr5wnjefk3zzsw
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a message arrives for a conversation
+  system: server
+  shall: record its sender from the authenticated caller, never from its text
+x-afakt-reason: An agent acts on what the operator says, and any text can claim to come from them.
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/0016-conversations-screen/index.md"
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  claims-to-be-operator:
+    method: test
+    level: part
+    shows: A conversation sends another one a message that says it comes from the operator. In the record, the sender is the conversation.

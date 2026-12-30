@@ -1,0 +1,20 @@
+---
+type: Requirement
+tags:
+  - sessions
+x-afakt-id: 01mb2dan5neqgbbgwe303b8b4b
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a person starts a conversation and chooses only a profile
+  system: server
+  shall: create the conversation with an empty workspace
+x-afakt-reason: A person can start a conversation to plan a project that doesn't exist yet.
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/0016-conversations-screen/index.md"
+    - "../../needs/say-it-and-get-it-built.yaml"
+x-afakt-verification:
+  no-project:
+    method: test
+    level: whole
+    shows: A person starts a conversation with only a message and a profile. The agent answers and can write a file in its workspace.

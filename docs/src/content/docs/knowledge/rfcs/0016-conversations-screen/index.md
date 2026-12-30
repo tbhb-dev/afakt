@@ -1,0 +1,132 @@
+---
+type: Web UI RFC
+title: The conversations screen
+description: One screen where a person talks with an agent and follows the work that comes out of it.
+x-afakt-id: 01mb2damr0e0rtc2v9j1s3kjq1
+x-afakt-label: RFC-0016
+x-afakt-web-ui-rfc-status: draft
+generated:
+  by: claude-code/claude-opus-5-6
+  at: "2026-12-30T02:50:00Z"
+tags: [web-ui, sessions]
+sidebar: {label: Overview, order: 0}
+---
+
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright Tony Burns -->
+
+# The conversations screen
+
+## Summary
+
+A person says here what they want, and stays while agents work on it. The chat is in the middle. Beside it are the list of conversations and everything that belongs to the open one. The [mockups](mockups.mdx) show each state. The [first version](#first-version) is only the list and the chat.
+
+## Problem
+
+A person who works with agents has to move between places. They ask in one and read the result in another, and a question waits somewhere else. Long work makes this worse, because it goes on for days and starts other work. afakt has no place yet where a person can say what they want and then follow it to the end.
+
+## Proposal
+
+### A conversation
+
+- **It doesn't need a project.** A person can start one to ask something, or to plan a project that doesn't exist yet. Its workload, LLM profile, and secrets then come from the server's default project.
+- **Any conversation can coordinate.** There's no special kind for it. A conversation can start tasks and other conversations, and gets a message when they end.
+- **A conversation that coordinates doesn't write code.** Code for a pull request goes through a work item or a build. The rights of the conversation's agent profile enforce this, not only its prompt.
+- **It sleeps when nothing happens.** The next message wakes it, whether a person, another conversation, or an event sent it.
+
+### Parts of the screen
+
+Each part has one job:
+
+| Part | Shows | On a phone |
+| --- | --- | --- |
+| List | The conversations that a person started, with those that need them first. It collapses | A page of its own |
+| Tabs | Large views of the open conversation. Chat always comes first | Tabs |
+| Chat | The messages, with a small card for each record that the agent made or changed | The page |
+| Composer | The message to send, the agent profile, and the project. It names who gets the message | Without the profile and the project |
+| Switcher | Whose chat or log fills the middle. That's this conversation or something that it started | A row that scrolls |
+| Linked | The questions, requests, work items, builds, and artifacts of the conversation. Each opens in place, with a way back | A sheet |
+
+- **A question shows up in the chat and in Linked.** It's one record, so an answer in one place counts in both.
+- **A task shows its log and has no composer.** It takes no messages.
+- **Messages from afakt are one quiet line,** such as `Got 3 updates from afakt`. It opens on a click. A person's own messages stand out from them.
+- **A message sent during a reply waits.** The screen says so, and Stop ends the reply at once.
+- **What loads shows a skeleton,** and a reply in progress shows a small spinner. Neither claims a result, and both stay still for people who prefer less motion.
+- **The screen marks an interrupted reply.** afakt doesn't send the message to the agent again.
+
+The Work and Race tabs in the mockup are examples of large views. A whiteboard could be another.
+
+## First version
+
+A person can start a conversation and send messages. They see the reply arrive and can stop it. After a reload or a restart of the server, the chat is complete. After a pause, the next message continues with the same history and files.
+
+It has no tabs, switcher, or Linked panel, because nothing would be in them yet. These parts have to exist first, in this order:
+
+1. **Workloads that the server starts and ends.** The first build run needs the same.
+2. **An empty workspace,** for a conversation without a repository.
+3. **The conversation in the database,** with its messages and the API's routes to create, list, read, send, and stop.
+4. **The owner of the agent's session in the server.** It speaks the Agent Client Protocol (ACP) with the agent, and stores each update before a viewer gets it. Trials with Claude Code and Codex already did this through a restart.
+5. **A sign-in for the browser.** The web UI [can't change anything](../../engineering/architecture/web-ui/auth.md) today, and sending a message is a change.
+6. **The screen.**
+
+Each later step adds one part to the screen:
+
+| Step | Adds to afakt | Adds to the screen |
+| --- | --- | --- |
+| Tasks and conversations that a conversation starts | Tools in afakt's Model Context Protocol (MCP) server, and an inbox for each conversation | The switcher |
+| Records | Links between a conversation and what it made | Cards, and the Linked panel |
+| Events and schedules | Subscriptions that wake a conversation | The quiet line for updates |
+| Large views | A view of the work that belongs to a conversation | Tabs |
+
+## Decisions to make
+
+| Question | Proposal |
+| --- | --- |
+| What does the list contain? | Only conversations that a person started. The others are in the switcher of the one that started them |
+| What does the list sort by? | Needs you, then Working, then Idle. The newest comes first in each group |
+| What happens to a message sent during a reply? | It waits for the end of the turn. ACP has no standard way yet to pass a message into a running turn |
+| Can a person write to a conversation that another one started? | Yes. The composer names it, so nobody writes to the wrong one |
+| How does an agent know that a message comes from the operator? | From the sender that the server recorded. The text of a message never counts as proof |
+| Who can read a conversation without a project? | Its creator and the person who runs the server. Its events follow the same rule |
+| Who can give it a project later? | The same people, and never an agent. The change takes effect with the next launch |
+| Which secrets can it use before that? | Those of the default project that its profile allows. So that project should contain only what the models need |
+| Which profile does a new conversation get? | The one that the person used last |
+
+**Still open:** which conversations may send each other messages. The step that lets a conversation start others decides it.
+
+## Parts that the design system lacks
+
+The mockup draws plain stand-ins with its own style sheet. The design system gets them before the build:
+
+- **A second panel on the left.** `AppShell` has one on each side. The list needs one of its own that collapses alone, and that becomes a page on a phone.
+- **A composer for a running reply.** It keeps an unsent message for each conversation, and shows Stop beside Send.
+- **Messages of an agent.** They need tool calls and a sender that isn't a person. A reply can still be arriving, and a message can wait.
+- **A switcher** between chats and logs.
+- **A card for a record** inside a message.
+- **A skeleton and a spinner,** as in the RFC for the Server screen.
+
+## Requirements and faults
+
+These drafts come with this RFC:
+
+- [A conversation doesn't need a project](../../../../../requirements/server/conversation-without-project.yaml).
+- [Only its creator and the person who runs the server read it](../../../../../requirements/server/conversation-without-project-readers.yaml).
+- [The server records who sent a message](../../../../../requirements/server/message-sender-recorded.yaml).
+- [A viewer never sees an update that isn't stored](../../../../../requirements/server/conversation-stored-before-shown.yaml).
+- [A conversation hears how its work ended](../../../../../requirements/server/conversation-hears-the-end.yaml).
+
+Approved ones already cover [the order of messages](../../../../../requirements/server/messages-in-order.yaml), [a transcript without gaps](../../../../../requirements/server/transcript-without-gaps.yaml), and [an interrupted turn](../../../../../requirements/server/interrupted-turn.yaml).
+
+A fault gets its page once there's code to handle it:
+
+| Fault | Effect | What limits it |
+| --- | --- | --- |
+| Conversations keep waking each other | They use up the plan's limit, and other work waits | A limit on messages that no person has seen |
+| The agent can't load its old session | It goes on without its history, and the person doesn't notice | The screen says so before the next reply |
+| A text pretends to come from the operator | The agent acts without permission | The recorded sender, and the rights of the profile |
+
+## Not in the first version
+
+- Passing a message into a running turn.
+- Files and images in a message.
+- Conversations that people share with each other.
