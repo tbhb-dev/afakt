@@ -15,6 +15,7 @@ import (
 	"log/slog"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -215,12 +216,11 @@ func (r *refusals) add(ctx context.Context, log *slog.Logger, status int, field 
 	}
 
 	r.sometimes.Do(func() {
-		counts := []any{
-			"401", r.counts[http.StatusUnauthorized],
-			"413", r.counts[http.StatusRequestEntityTooLarge],
-			"422", r.counts[http.StatusUnprocessableEntity],
-			"503", r.counts[http.StatusServiceUnavailable],
+		var counts []any
+		for _, status := range []int{401, 413, 422, 503} {
+			counts = append(counts, strconv.Itoa(status), r.counts[status])
 		}
+
 		if r.counts[http.StatusUnprocessableEntity] > 0 {
 			counts = append(counts, "field", r.field)
 		}

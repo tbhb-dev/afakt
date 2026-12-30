@@ -71,17 +71,13 @@ func TestEventOutlivesItsBody(t *testing.T) {
 	t.Parallel()
 
 	var (
-		first event.External
-		said  []string
+		published []event.External
+		said      []string
 	)
 
 	handler := webhook.GitHub(slog.New(slog.DiscardHandler), keyOf(key),
 		func(_ context.Context, got event.External) error {
-			if len(said) == 0 {
-				first = got
-			}
-
-			said = append(said, fmt.Sprint(got))
+			published, said = append(published, got), append(said, fmt.Sprint(got))
 
 			return nil
 		})
@@ -93,8 +89,8 @@ func TestEventOutlivesItsBody(t *testing.T) {
 		serve(handler, request(t, other.Replace(payload)))
 	}
 
-	if len(said) != 11 || fmt.Sprint(first) != said[0] {
-		t.Errorf("events %q, and the first is now %v", said, first)
+	if now := fmt.Sprint(published); len(said) != 11 || now != fmt.Sprint(said) {
+		t.Errorf("the events were %q, and are now %s", said, now)
 	}
 }
 
@@ -190,32 +186,27 @@ func TestSignedRate(t *testing.T) {
 
 				return nil
 			})
-		status := func(req *http.Request) int { return serve(handler, req).Code }
 
 		for range 200 {
-			status(forged(t, payload))
+			serve(handler, forged(t, payload))
 		}
 
 		// No time has passed, so forged webhooks would have used up the rate.
-		for i := range 100 {
-			if got := status(request(t, payload)); got != http.StatusAccepted {
-				t.Fatal("after forged webhooks, signed webhook", i+1, "gets", got)
-			}
+		for range 100 {
+			serve(handler, request(t, payload))
 		}
 
-		above := status(request(t, payload))
-		if above != http.StatusServiceUnavailable || calls != 100 {
-			t.Error("above the rate:", above, "with", calls, "events")
-		}
+		above := serve(handler, request(t, payload)).Code
 
 		time.Sleep(10 * time.Millisecond)
 
-		if got := status(request(t, payload)); got != http.StatusAccepted {
-			t.Error("a moment later:", got)
+		later := serve(handler, request(t, payload)).Code
+		if above != http.StatusServiceUnavailable || later != http.StatusAccepted || calls != 101 {
+			t.Error("above the rate:", above, "a moment later:", later, "events:", calls)
 		}
 
 		time.Sleep(time.Minute)
-		status(forged(t, payload))
+		serve(handler, forged(t, payload))
 
 		want := []string{refusedLine(1, 0, 0, 0, ""), refusedLine(200, 0, 0, 1, "")}
 		if got := lines(&logs); fmt.Sprint(got) != fmt.Sprint(want) {
@@ -310,12 +301,8 @@ func TestRefusalSequences(t *testing.T) {
 		for sequence := range 1 << 12 { // Four steps, six times.
 			handler := webhook.GitHub(log, keyOf(key), nil)
 
-			var (
-				unsigned, wrong int
-				field           string
-				logged          time.Time
-				want            []string
-			)
+			// count has the refused signatures, and the values in the wrong form.
+			want, count, field, logged := []string(nil), [2]int{}, "", time.Time{}
 
 			for steps, rest := 0, sequence; steps < 6; steps, rest = steps+1, rest/4 {
 				switch step := rest % 4; step {
@@ -326,16 +313,16 @@ func TestRefusalSequences(t *testing.T) {
 				case 2:
 					serve(handler, forged(t, "sneaky"))
 
-					unsigned++
+					count[0]++
 				default:
 					serve(handler, request(t, bodies[step]))
 
-					wrong, field = wrong+1, fields[step]
+					count[1], field = count[1]+1, fields[step]
 				}
 
 				if time.Since(logged) >= time.Minute {
-					want = append(want, refusedLine(unsigned, 0, wrong, 0, field))
-					unsigned, wrong, field, logged = 0, 0, "", time.Now()
+					want = append(want, refusedLine(count[0], 0, count[1], 0, field))
+					count, field, logged = [2]int{}, "", time.Now()
 				}
 			}
 
