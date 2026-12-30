@@ -68,7 +68,7 @@ An agent's program shows ``server-unavailable: the afakt server can't be reached
 
 If the supervisor can't connect, it sends a 503. A connection that opens but [stops answering](server-hangs.md) can give a 504 with code `server-hung` before the response head.
 
-When the server shuts down and closes the connection, pending requests end with a connection error. A caller reading an answer sees it break off. The supervisor never repeats a request that the server may have received. Once the server is back, the next request works without a workload restart.
+A server that's asked to stop gives running requests on `link.sock` up to 30 seconds, so most answers finish. Meanwhile, it answers a new model request with status 503, which the agent gets. When the server closes the connection, pending requests end with a connection error. A caller reading an answer sees it break off. The supervisor never repeats a request that the server may have received. Once the server is back, the next request works without a workload restart.
 
 Claude Code tries 10 more times, and waits longer before each try:
 

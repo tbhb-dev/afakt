@@ -22,6 +22,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/inbound/supervisorlink"
 	"go.tbhb.dev/afakt/internal/app/workers"
 	"go.tbhb.dev/afakt/internal/domain/worker"
+	"go.tbhb.dev/afakt/internal/support/health"
 )
 
 const key = "model_socket"
@@ -36,6 +37,8 @@ type listening struct {
 }
 
 func (l *listening) Accept() (net.Conn, error) { return nil, errRefused }
+
+func (*listening) Addr() net.Addr { return new(net.UnixAddr) }
 
 func (l *listening) Close() error {
 	l.closed.Store(true)
@@ -56,7 +59,7 @@ func newFakes(t *testing.T, listener net.Listener) *fakes {
 
 	fake := new(fakes)
 	fake.Options = supervisorlink.Options{
-		Enabled: true, Path: filepath.Join(t.TempDir(), "link.sock"), API: "", Key: key,
+		Stop: nil, Enabled: true, Path: filepath.Join(t.TempDir(), "link.sock"), API: "", Key: key,
 		Validate: func(string) error { return nil },
 		Own:      anyone,
 		Listen: func(context.Context, string) (net.Listener, error) {
@@ -114,7 +117,7 @@ func TestStartOff(t *testing.T) {
 		fake.Enabled, fake.Path = false, path
 
 		log, logs := quiet()
-		supervisorlink.Start(t.Context(), log, fake.Options, gateway(echo))()
+		requireOK(t, supervisorlink.Start(t.Context(), log, fake.Options, gateway(echo))())
 
 		if fake.listened.Load() || len(fake.Checks) != 0 ||
 			!strings.Contains(logs.String(), warning) || (logs.Len() == 0) != (warning == "") {
@@ -136,7 +139,9 @@ func TestStartWithoutGateway(t *testing.T) {
 	})
 
 	log, _ := quiet()
-	defer supervisorlink.Start(t.Context(), log, fake.Options, nil)()
+	stop := supervisorlink.Start(t.Context(), log, fake.Options, nil)
+
+	defer func() { requireOK(t, stop()) }()
 
 	worker := new(link)
 	worker.client = clientTo(fake.Path)
@@ -213,7 +218,7 @@ func TestStartRefused(t *testing.T) {
 		test.change(fake)
 
 		log, logs := quiet()
-		supervisorlink.Start(t.Context(), log, fake.Options, gateway(echo))()
+		requireOK(t, supervisorlink.Start(t.Context(), log, fake.Options, gateway(echo))())
 
 		check, has := fake.Checks[key]
 
@@ -244,7 +249,16 @@ func TestStartServeFails(t *testing.T) {
 		}
 	}
 
-	stop()
+	requireOK(t, stop())
+}
+
+// requireOK fails the test with err.
+func requireOK(t *testing.T, err error) {
+	t.Helper()
+
+	if err != nil {
+		t.Error(err)
+	}
 }
 
 // listenUnix opens a real socket, for the tests that send a request.
@@ -280,7 +294,7 @@ func TestStartOwn(t *testing.T) {
 
 		_, got, err := client.fetch(t, route, "hi", nil)
 
-		stop()
+		requireOK(t, stop())
 
 		if (err == nil) != own || (got == "answered") != own || (calls.Load() == 1) != own {
 			t.Errorf("%s: answer %q, error %v, gateway called %d times",
@@ -308,7 +322,7 @@ func TestStartFolderMode(t *testing.T) {
 	}
 
 	log, _ := quiet()
-	supervisorlink.Start(t.Context(), log, fake.Options, gateway(echo))()
+	requireOK(t, supervisorlink.Start(t.Context(), log, fake.Options, gateway(echo))())
 
 	info, err := os.Stat(folder)
 	if err != nil || info.Mode().Perm() != 0o700 {
@@ -360,10 +374,61 @@ func TestStartCounts(t *testing.T) {
 
 	close(release)
 	<-status
-	stop()
+	requireOK(t, stop())
 
 	if got := running.Load(); got != 0 {
 		t.Errorf("%d requests after the answer, want 0", got)
+	}
+}
+
+// Safety: a stop that cuts a model request returns an error, so that the server doesn't
+// exit with success. One whose request ends in time returns none.
+func TestStartCutRequest(t *testing.T) {
+	t.Setenv("TMPDIR", "/tmp")
+
+	for name, limit := range map[string]time.Duration{
+		"ends in time": time.Minute, "still runs at the limit": 100 * time.Millisecond,
+	} {
+		entered, release := make(chan struct{}), make(chan struct{})
+		model := gateway(func(ctx context.Context, _ http.ResponseWriter, _ io.Reader, _ string) {
+			close(entered)
+
+			select {
+			case <-release:
+			case <-ctx.Done():
+			}
+		})
+
+		fake := newFakes(t, nil)
+		fake.Listen, fake.Stop = listenUnix, health.NewStop(limit)
+
+		log, _ := quiet()
+		stop := supervisorlink.Start(t.Context(), log, fake.Options, model)
+		client := fixture{client: clientTo(fake.Path), stop: nil, done: nil}
+		answered := make(chan struct{})
+
+		go func() {
+			defer close(answered)
+
+			_, _, _ = client.fetch(t, route, "hi", nil)
+		}()
+
+		<-entered
+
+		cut := limit < time.Minute
+		if !cut {
+			go func() {
+				<-fake.Stop.Asked()
+				close(release)
+			}()
+		}
+
+		err := stop()
+		if errors.Is(err, context.DeadlineExceeded) != cut || !cut && err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+
+		<-answered
 	}
 }
 
@@ -392,7 +457,7 @@ const reportRoute = "/v1/worker-reports"
 // its connection has gone.
 func startReports(
 	t *testing.T, fake *fakes, save saving, saved <-chan struct{},
-) (fixture, func(), <-chan struct{}) {
+) (fixture, func() error, <-chan struct{}) {
 	t.Helper()
 
 	fake.Listen, fake.Reports = listenUnix, workers.New(save)
@@ -448,7 +513,7 @@ func TestReportDrain(t *testing.T) {
 	next := strings.Replace(reportBody, `"sequence":1`, `"sequence":2`, 1)
 	status, answer, err := client.fetch(t, reportRoute, next, nil)
 
-	stop()
+	requireOK(t, stop())
 	<-answered
 
 	if err != nil || status != http.StatusServiceUnavailable ||
@@ -464,7 +529,9 @@ func TestStopWaitsForReport(t *testing.T) {
 
 	saved, release := make(chan struct{}, 1), make(chan struct{})
 	ended := make(chan error, 1)
-	_, stop, answered := startReports(t, newAdmitting(t),
+	fake := newAdmitting(t)
+	fake.Stop = health.NewStop(time.Second)
+	_, stop, answered := startReports(t, fake,
 		func(ctx context.Context, _ worker.Report) error {
 			saved <- struct{}{}
 
@@ -481,7 +548,10 @@ func TestStopWaitsForReport(t *testing.T) {
 	go func() {
 		defer close(stopped)
 
-		stop()
+		err := stop()
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Error("a stop that cut the report:", err)
+		}
 	}()
 
 	err := <-ended

@@ -9,6 +9,7 @@ services:
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     restart: unless-stopped
+    stop_grace_period: 40s  # The server gives running requests 30 seconds.
     volumes: ["state:/var/lib/afakt"]
     tmpfs: ["/tmp:mode=1777"]
     environment:

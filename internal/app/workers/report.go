@@ -45,9 +45,12 @@ type Service struct {
 	Starts Starts
 	// Reservations is what [Watch] looks at.
 	Reservations Reservations
-	records      Records
-	mu           sync.Mutex
-	latest       map[string]saved
+	// Stopping is closed when the server stops, and ends the wait of each report. It can
+	// be nil.
+	Stopping <-chan struct{}
+	records  Records
+	mu       sync.Mutex
+	latest   map[string]saved
 	// stops has the number of each worker's newest stop since the server started.
 	stops map[string]int64
 	// told has the newest number in an answer to a report without one.
@@ -67,6 +70,7 @@ func New(records Records) *Service {
 	return &Service{
 		Starts:       nil,
 		Reservations: nil,
+		Stopping:     nil,
 		records:      records,
 		mu:           sync.Mutex{},
 		latest:       make(map[string]saved),
@@ -94,8 +98,8 @@ func (s *Service) StopStart(
 
 // Report saves the report. On success the caller releases its hold on the
 // database and calls the returned function, even if ctx ended during the save.
-// That function waits until the answer is due: when ctx ends, a newer report
-// arrives, or there's a stop that the worker doesn't know of. It says whether
+// That function waits until the answer is due: when ctx ends, the server stops, a
+// newer report arrives, or there's a stop that the worker doesn't know of. It says whether
 // somebody has removed the worker by then.
 func (s *Service) Report(ctx context.Context, report worker.Report) (func() bool, error) {
 	err := s.records.SaveWorkerReport(ctx, report)
@@ -218,6 +222,7 @@ func (s *Service) wait(ctx context.Context, report worker.Report, control int64,
 	select {
 	case <-wake:
 		return
+	case <-s.Stopping:
 	case <-ctx.Done():
 	}
 

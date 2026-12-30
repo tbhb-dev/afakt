@@ -39,8 +39,8 @@ func inputRoute(log *slog.Logger, inputs Inputs) http.Handler {
 }
 
 // ServeHTTP answers with the whole input, its size and its digest in front. The
-// transfer ends when the worker goes away, when the server stops, and after the
-// limit. No log line has any byte of an input.
+// transfer ends when the worker goes away, after the limit, and at the limit of a
+// server that stops. No log line has any byte of an input.
 func (t *inputTransfers) ServeHTTP(writer http.ResponseWriter, request *http.Request) {
 	ctx, cancel := context.WithTimeout(request.Context(), t.limit)
 	defer cancel()

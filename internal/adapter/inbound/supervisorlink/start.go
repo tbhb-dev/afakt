@@ -6,6 +6,7 @@ package supervisorlink
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -15,6 +16,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/app/workers"
 	"go.tbhb.dev/afakt/internal/driver/folders"
+	"go.tbhb.dev/afakt/internal/support/health"
 )
 
 var errAPISocket = errors.New("server.socket has the same path")
@@ -51,6 +53,8 @@ type Options struct {
 	Inputs  Inputs
 	// AdmitReport checks the same admission as Count without delaying a restart.
 	AdmitReport func() bool
+	// Stop ends this listener with the server's other ones. Without it, it ends alone.
+	Stop *health.Stop
 }
 
 // counting wraps a handler in Count, if there is one.
@@ -78,15 +82,18 @@ func (c counted) Serve(
 }
 
 // Start listens for this user's supervisors until ctx ends. The function it returns
-// stops the listener and waits for open requests. If the socket doesn't open or
-// can't be identified, Start logs a warning and the check stays false.
-func Start(ctx context.Context, log *slog.Logger, opts Options, gateway Gateway) func() {
+// stops the listener and waits for open requests, and its error says that one still ran at
+// the limit. If the socket doesn't open or can't be identified, Start logs a warning and
+// the check stays false.
+func Start(ctx context.Context, log *slog.Logger, opts Options, gateway Gateway) func() error {
+	nothing := func() error { return nil }
+
 	if !opts.Enabled {
 		if opts.Path == "" {
 			log.WarnContext(ctx, "no absolute path for link.sock")
 		}
 
-		return func() {}
+		return nothing
 	}
 
 	// Present returns true for a check with no file, so false comes first.
@@ -104,7 +111,7 @@ func Start(ctx context.Context, log *slog.Logger, opts Options, gateway Gateway)
 	if err != nil {
 		log.WarnContext(ctx, "could not open link.sock", "error", err)
 
-		return func() {}
+		return nothing
 	}
 
 	opts.Checks[opts.Key] = func(context.Context) bool { return opts.Present(ctx, opts.Key) }
@@ -116,6 +123,8 @@ func Start(ctx context.Context, log *slog.Logger, opts Options, gateway Gateway)
 	ctx, cancel := context.WithCancel(ctx)
 	done := make(chan struct{})
 
+	var cut error
+
 	go func() {
 		defer close(done)
 
@@ -124,9 +133,14 @@ func Start(ctx context.Context, log *slog.Logger, opts Options, gateway Gateway)
 		if err != nil {
 			log.WarnContext(ctx, "stopped listening on link.sock", "error", err)
 		}
+
+		// Only a requested stop that cut a request fails the server's stop.
+		if ctx.Err() != nil && errors.Is(err, context.DeadlineExceeded) {
+			cut = fmt.Errorf("stop serving on link.sock: %w", err)
+		}
 	}()
 
-	return func() { cancel(); <-done }
+	return func() error { cancel(); <-done; return cut }
 }
 
 func listen(ctx context.Context, opts Options) (net.Listener, error) {

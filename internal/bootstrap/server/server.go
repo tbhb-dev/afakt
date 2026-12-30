@@ -307,7 +307,7 @@ func runServer(
 	err = api.Serve(ctx, log)
 
 	// First, because ctx goes on when Serve fails by itself, and a save can take long.
-	stopModels()
+	err = errors.Join(err, stopModels())
 
 	// The database and its lock stay available until admitted renewals have saved.
 	wait, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute+secrets.SaveLimit)
@@ -363,7 +363,7 @@ func modelOptions(
 		Own: sockets.SameUser, Listen: sockets.Listen,
 		Add: files.Add, Present: files.Present, Count: requests.Count, Checks: checks,
 		Repositories: repositories, Reports: nil, Outputs: nil, Inputs: nil,
-		AdmitReport: requests.AdmitReport,
+		AdmitReport: requests.AdmitReport, Stop: nil,
 	}
 }
 

@@ -81,7 +81,7 @@ def start(version: str) -> None:
         "--wait-timeout",
         "100",
         "server",
-        timeout=135,
+        timeout=175,  # The old server's stop can take 40 seconds.
     )
 
 
