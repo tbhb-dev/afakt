@@ -26,6 +26,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/claudecode"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/codexlogin"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/githubpackages"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/sshkey"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/serverfiles"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/stackdump"
@@ -77,6 +78,7 @@ func secretProviders(home string) map[secret.Type]secrets.Provider {
 		secret.ClaudeCodeOAuthToken: claudecode.New(claudecode.Claude(home)),
 		secret.CodexLogin:           codexlogin.New(codexlogin.Codex(home)),
 		secret.GitHubPackagesToken:  githubpackages.New(nil, nil),
+		secret.SSHKey:               sshkey.New(),
 	}
 }
 
@@ -236,6 +238,7 @@ func newAPI(cfg config.Config, files *serverfiles.Files) (*httpapi.Server, error
 	api.Launches.Repositories = agent.NewRepositories(gitbundle.Repository{})
 	api.Host, api.Port = cfg.Server.API, cfg.Port
 	api.WebAddresses = cfg.Server.WebListen()
+	api.WebhookAddress = cfg.Server.WebhookListen()
 	api.Socket, api.Runtime = cfg.Server.Socket, cfg.Folders.Runtime
 	api.Requests, api.Checks, api.Files = new(httpapi.Requests), health.Checks{}, files
 

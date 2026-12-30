@@ -7,6 +7,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"maps"
+	"math"
 	"slices"
 	"unicode/utf8"
 )
@@ -20,12 +21,17 @@ type Schema struct {
 }
 
 type property struct {
-	MinLength int `json:"minLength"`
-	MaxLength int `json:"maxLength"`
+	Type      string `json:"type"`
+	MinLength int    `json:"minLength"`
+	MaxLength int    `json:"maxLength"`
+	// The limits of a whole number.
+	Minimum float64 `json:"minimum"`
+	Maximum float64 `json:"maximum"`
 }
 
-// ParseSchema reads the schema file of a type, whose fields are all text. The files are a
-// part of the program, and a test holds each one to the keywords that Check applies.
+// ParseSchema reads the schema file of a type, whose fields are text or whole numbers. The
+// files are a part of the program, and a test holds each one to the keywords that Check
+// applies.
 func ParseSchema(file []byte) (Schema, error) {
 	var document struct {
 		Defs map[string]struct {
@@ -69,16 +75,45 @@ func (s Schema) Check(data Data) error {
 			continue
 		}
 
-		text, isText := value.(string)
-
-		switch rule := s.properties[name]; {
-		case !isText:
-			return dataError(name, "NotString")
-		case utf8.RuneCountInString(text) < rule.MinLength:
-			return dataError(name, "TooShort")
-		case utf8.RuneCountInString(text) > rule.MaxLength:
-			return dataError(name, "TooLong")
+		err := s.properties[name].check(name, value)
+		if err != nil {
+			return err
 		}
+	}
+
+	return nil
+}
+
+func (p property) check(name string, value any) error {
+	if p.Type == "integer" {
+		return p.checkWhole(name, value)
+	}
+
+	text, isText := value.(string)
+
+	switch {
+	case !isText:
+		return dataError(name, "NotString")
+	case utf8.RuneCountInString(text) < p.MinLength:
+		return dataError(name, "TooShort")
+	case utf8.RuneCountInString(text) > p.MaxLength:
+		return dataError(name, "TooLong")
+	}
+
+	return nil
+}
+
+// A decoded JSON number is a float64.
+func (p property) checkWhole(name string, value any) error {
+	number, isNumber := value.(float64)
+
+	switch {
+	case !isNumber || number != math.Trunc(number):
+		return dataError(name, "NotInteger")
+	case number < p.Minimum:
+		return dataError(name, "TooSmall")
+	case number > p.Maximum:
+		return dataError(name, "TooLarge")
 	}
 
 	return nil

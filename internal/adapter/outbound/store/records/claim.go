@@ -24,7 +24,7 @@ type claimRow struct {
 	holder, outcome, reason   sql.NullString
 	reservation, run, control sql.NullInt64
 	limit                     sql.NullInt64
-	claimed, deadline, stop   storedTime
+	claimed, deadline, stop   dialect.Time
 	command                   string
 	ttl                       int64
 }
@@ -53,7 +53,7 @@ func (s Store) Claim(ctx context.Context, claim worker.Claim) (worker.ClaimAnswe
 
 	keys := claimKeys{start: start, worker: holder, claim: claim}
 
-	err = s.transaction(ctx, func(transaction *sql.Tx) error {
+	err = s.database.Transaction(ctx, func(transaction *sql.Tx) error {
 		var err error
 
 		answer, err = s.claim(ctx, transaction, keys)
@@ -174,7 +174,7 @@ func (s Store) newClaim(
 		state=CASE WHEN state IN ('waiting','exited') THEN 'provisioning' ELSE state END,
 		revision=revision+1 WHERE id=$1 AND termination_requested_at IS NULL
 		AND state NOT IN ('terminating','terminated','lost','quarantined') RETURNING id`,
-		parent, s.timeValue(now), keys.worker), worker.ErrClaimRefused)
+		parent, s.database.TimeValue(now), keys.worker), worker.ErrClaimRefused)
 	if err != nil {
 		return none, err
 	}
@@ -186,8 +186,8 @@ func (s Store) newClaim(
 
 	_, err = transaction.ExecContext(ctx, `UPDATE workload_starts SET state='claimed',
 		claimed_at=$2, claim_run=$3, claim_control_no=$4, deadline_at=$5, revision=revision+1
-		WHERE id=$1`, keys.start, s.timeValue(now), keys.claim.Run, number,
-		s.timeValue(deadline))
+		WHERE id=$1`, keys.start, s.database.TimeValue(now), keys.claim.Run, number,
+		s.database.TimeValue(deadline))
 	if err != nil {
 		return none, fmt.Errorf("claim the start: %w", err)
 	}
@@ -208,7 +208,7 @@ func (s Store) claimRow(ctx context.Context, transaction *sql.Tx, start string) 
 		reservation_no, claim_run, claim_control_no, active_deadline, claimed_at, deadline_at,
 		stop_requested_at, command,
 		(SELECT ttl FROM workloads WHERE workloads.id=workload_starts.workload_id)
-		FROM workload_starts WHERE id=$1`+s.forUpdate(), start).
+		FROM workload_starts WHERE id=$1`+s.database.ForUpdate(), start).
 		Scan(&row.state, &row.holder, &row.outcome, &row.reason, &row.reservation, &row.run,
 			&row.control, &row.limit, &row.claimed, &row.deadline, &row.stop, &row.command,
 			&row.ttl)

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package records
+package projects
 
 import (
 	"context"
@@ -35,12 +35,12 @@ func (s Store) InsertProject(
 		return project.Project{}, fmt.Errorf("prepare project: %w", err)
 	}
 
-	err = s.readCommitted(ctx, func(transaction *sql.Tx) error {
+	err = s.database.Transaction(ctx, func(transaction *sql.Tx) error {
 		const query = `INSERT INTO projects (id, name, revision, created_at, updated_at)
 			VALUES ($1,$2,1,$3,$4) ON CONFLICT (name) DO NOTHING RETURNING id`
 
 		row := transaction.QueryRowContext(ctx, query, key, record.Name,
-			s.timeValue(record.CreatedAt), s.timeValue(record.UpdatedAt))
+			s.database.TimeValue(record.CreatedAt), s.database.TimeValue(record.UpdatedAt))
 
 		err := dialect.WriteOne(row, project.ErrNameTaken)
 		if err != nil {
@@ -113,7 +113,7 @@ func (s Store) scanProject(row interface{ Scan(dest ...any) error }) (project.Pr
 	var (
 		record           project.Project
 		key              string
-		created, updated storedTime
+		created, updated dialect.Time
 	)
 
 	err := row.Scan(&key, &record.Name, &record.Revision, &created, &updated)
@@ -129,17 +129,4 @@ func (s Store) scanProject(row interface{ Scan(dest ...any) error }) (project.Pr
 	record.CreatedAt, record.UpdatedAt = created.Time, updated.Time
 
 	return record, errors.Join(err)
-}
-
-// readCommitted is transaction with READ COMMITTED on PostgreSQL, whatever the
-// database's default is. A stricter level would fail a taken name with an error
-// of its own.
-func (s connection) readCommitted(ctx context.Context, work func(*sql.Tx) error) error {
-	var options *sql.TxOptions
-
-	if s.database.Postgres {
-		options = &sql.TxOptions{Isolation: sql.LevelReadCommitted, ReadOnly: false}
-	}
-
-	return s.transactionWith(ctx, options, work)
 }

@@ -21,6 +21,7 @@ go_library(
         "server.go",
         "startview.go",
         "status.go",
+        "webhook.go",
         "workerlabels.go",
         "workers.go",
         "workloads.go",
@@ -45,6 +46,7 @@ go_library(
         "//internal/support/health",
         "//internal/support/privatefolder",
         "//internal/support/wirecheck",
+        "//vendor/golang.org/x/net/netutil",
     ],
 )
 
@@ -65,12 +67,16 @@ go_test(
         "server_test.go",
         "startview_internal_test.go",
         "stop_internal_test.go",
+        "webhook_test.go",
         "worker_report_test.go",
         "workerlabels_internal_test.go",
         "workers_internal_test.go",
     ],
     args = ["-rapid.nofailfile"],
-    data = glob(["testdata/**"]) + ["//api/server/v1:gen/openapi.json"],
+    data = glob([
+        "*.go",
+        "testdata/**",
+    ]) + ["//api/server/v1:gen/openapi.json"],
     embed = [":httpapi"],
     deps = [
         "//api/server/v1",

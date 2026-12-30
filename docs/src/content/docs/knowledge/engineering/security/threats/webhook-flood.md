@@ -18,9 +18,18 @@ x-afakt-values:
   - text: 5 MiB
     file: internal/adapter/inbound/webhook/github.go
     code: "maxPayload = 5 << 20"
-  - text: 5 seconds
-    file: internal/support/health/health.go
-    code: "Timeout = 5 * time.Second"
+  - text: 100 connections
+    file: internal/adapter/inbound/httpapi/webhook.go
+    code: "webhookConnections = 100"
+  - text: 16 KiB
+    file: internal/adapter/inbound/httpapi/webhook.go
+    code: "webhookHeader     = 12 << 10"
+  - text: 2 seconds
+    file: internal/adapter/inbound/httpapi/webhook.go
+    code: "webhookHeaderTime = 2 * time.Second"
+  - text: 3 seconds
+    file: internal/adapter/inbound/httpapi/webhook.go
+    code: "webhookBodyTime   = 3 * time.Second"
   - text: 64 MiB
     file: internal/adapter/outbound/nats/streams.go
     code: "externalBytes = 64 << 20"
@@ -43,13 +52,13 @@ Somebody who reaches the route sends a great number of requests at once, or larg
 
 ## Controls
 
-A body over 5 MiB gets 413 ([C19](../controls/webhook-signature.md)), and each request has 5 seconds to arrive. The stream of external events keeps at most 64 MiB.
+The route's own listener takes at most 100 connections. A header can have up to 16 KiB and has 2 seconds to arrive, and the body then has 3 seconds. A body over 5 MiB gets 413 ([C19](../controls/webhook-signature.md)). The stream of external events keeps at most 64 MiB.
 
 ## Residual
 
-The server doesn't limit connections, the bodies in memory at one time, or the rate. Such traffic can use up the server's memory or processor. That also stops the API, which runs in the same process. Signed requests push real events out of the stream.
+Limits for the bodies in memory and for the rate aren't built. Bodies on 100 connections can use up the server's memory, and fast requests its processor. That also stops the API, which runs in the same process. Slow requests can take all 100 connections, so that GitHub's webhooks don't get through. Signed requests push real events out of the stream.
 
-**An update of the server waits for these requests too.** After `SIGHUP`, the server ends once no request is running, and requests to the webhook route count. In a trial, overlapping slow requests delayed the end for as long as they went on.
+**These requests don't delay an update.** After `SIGHUP`, the server waits until no API or model request is running, and leaves webhooks out of that count. A stranger who keeps sending them can't keep it from ending. A webhook in flight still gets its answer.
 
 Refused signatures don't get into the log, so the operator doesn't notice such an attack there.
 

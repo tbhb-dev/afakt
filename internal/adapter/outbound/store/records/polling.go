@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/adapter/outbound/store/dialect"
 	"go.tbhb.dev/afakt/internal/domain/worker"
 )
 
@@ -27,7 +28,7 @@ func (s Store) NotPolling(ctx context.Context) ([]worker.Unpolled, error) {
 	for rows.Next() {
 		var (
 			key   string
-			since storedTime
+			since dialect.Time
 		)
 
 		err = rows.Scan(&key, &since)
@@ -53,7 +54,7 @@ func (s Store) ClearNotPolling(ctx context.Context, identifier string, since tim
 	}
 
 	_, err = s.database.DB.ExecContext(ctx, `UPDATE workers SET not_polling_since=NULL
-		WHERE id=$1 AND not_polling_since=$2`, key, s.timeValue(since))
+		WHERE id=$1 AND not_polling_since=$2`, key, s.database.TimeValue(since))
 	if err != nil {
 		return fmt.Errorf("clear the mark of a worker that takes work: %w", err)
 	}

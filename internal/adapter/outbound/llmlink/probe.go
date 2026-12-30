@@ -49,7 +49,8 @@ func (p Probe) Check(ctx context.Context, path string) error {
 		return faults.Wrap(faults.ModelSocketMissing, "", errNoServer)
 	}
 
-	dialer := net.Dialer{Timeout: time.Second} //nolint:exhaustruct_v5 // Defaults fit a probe.
+	dialer := new(net.Dialer)
+	dialer.Timeout = time.Second
 
 	conn, err := dialer.DialContext(ctx, "unix", path)
 	if err == nil {

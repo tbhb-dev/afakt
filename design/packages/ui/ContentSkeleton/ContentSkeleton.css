@@ -1,0 +1,31 @@
+/* The reveal is a delay and nothing else, so reduced motion leaves it on. */
+.content-skeleton {
+  display: grid;
+  gap: var(--afakt-space-16);
+  padding-block: var(--afakt-space-8);
+  animation: content-skeleton-hidden 0s var(--afakt-surface-skeleton-delay) both;
+}
+/* Two shimmers after the reveal, then still. */
+.content-skeleton span {
+  width: 70%;
+  height: var(--afakt-space-16);
+  background: var(--afakt-color-surface-skeleton);
+  animation: content-skeleton-shimmer var(--afakt-surface-skeleton-period) var(--afakt-motion-easing-standard) var(--afakt-surface-skeleton-delay) 2 both;
+}
+.content-skeleton span:nth-child(2) {
+  width: 55%;
+}
+.content-skeleton span:nth-child(3) {
+  width: 62%;
+}
+@keyframes content-skeleton-hidden {
+  from { opacity: 0; }
+}
+@keyframes content-skeleton-shimmer {
+  50% { background-color: var(--afakt-color-surface-skeleton-element); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .content-skeleton span {
+    animation: none;
+  }
+}
