@@ -17,6 +17,7 @@ exclude:
   - internal/httpapi/guest
   - test/integration/api
   - test/integration/signin
+  - test/perf/webhooks
   - cmd/af-next
   - cmd/afakt-guest-next
   - cmd/afakt-guest-init-next
