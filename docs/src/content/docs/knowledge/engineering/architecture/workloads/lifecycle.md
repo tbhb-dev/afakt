@@ -25,7 +25,6 @@ x-afakt-relations:
     - ../../../../../../requirements/command-line-tool/workload-commands/remove-ended.yaml
     - ../../../../../../requirements/command-line-tool/workload-commands/run-command/run-new-workload.yaml
     - ../../../../../../requirements/command-line-tool/workload-commands/same-as-server.yaml
-    - ../../../../../../requirements/command-line-tool/workload-commands/start-command/start-keeps-files.yaml
     - ../../../../../../requirements/command-line-tool/workload-commands/stop-workload.yaml
     - ../../../../../../requirements/ended-workload-files.yaml
     - ../../../../../../requirements/run-rm.yaml
@@ -66,6 +65,7 @@ An instance and its workload each have a phase, and [Phases](instances.md#phases
 - **`Quarantined` ends in one of two ways.** When afakt destroys the virtual machine, the instance is `Lost`, with the reason `Quarantined`, and the workload is `Blocked`. When an operator accepts the risk and lifts the quarantine, the instance returns to its earlier phase. If an agent launch ran in it, the agents layer has already ended that launch and now ends the instance.
 - **If an instance fails before its main process runs,** the workload [tries again](instances.md#starting-and-stopping).
 - **After such a failure, the disks stay if they have files from an earlier instance** (proposed). afakt changes nothing on them, and the next instance checks them again.
+- **A failed copy or clone of a disk ends the instance as `Failed`,** with a reason from [the first instance](../workspaces/volume.md#the-first-instance-only). The workload stays until [its retention time](storage.md#deletion-by-age).
 
 An ended instance also has an outcome:
 
@@ -177,7 +177,7 @@ The proxy then runs the reconcile loop, with the order from [Workload model](mod
 
 - **Init containers run after each boot** (proposed), so in each instance. An init container has to work when its own results are already there.
 - **Containers keep their files** from one instance to the next, as [What survives](instances.md#what-survives) lists.
-- **Each boot of a workload uses the same [set of VM images](vm-images.md#which-set-a-workload-gets)** (proposed), because the system disk only fits that one.
+- **The system disk is new for each instance** and comes from the current [set of VM images](vm-images.md), so a workload can boot from a newer set next time. A container's root filesystem keeps the digest of its image.
 
 `run` is `create` and `attach` in one command. It returns the exit code of the default container. The codes 125 to 127 stand for a program that couldn't start, or a failure of afakt itself.
 
@@ -230,7 +230,7 @@ When a main process ends, its container ends. If the restart policy requires it,
 6. The instance is `Succeeded` or `Failed`. Its disks stay on the host, and the worker [stores a copy](storage.md#stored-copies).
 7. A `delete`, or [their time](storage.md#deletion-by-age), removes the disks. With `run --rm`, that happens at once.
 
-- **Step 3 has at most 1 minute** (proposed), and the host has its own limit for the sizes. After a `stop`, it has only what's left of the stop, because [a stop ends the workload](../../../../../../requirements/command-line-tool/workload-commands/stop-workload.yaml) at most 10 seconds after its grace period. Step 4 comes out of the same time. The supervisor keeps some of it back for that step (proposed). What doesn't arrive counts as missing, and the record says so. The files themselves are still on the disks.
+- **The guest's part of step 3 has at most 1 minute** (proposed), and the host has its own limit for the sizes. After a `stop`, it has only what's left of the stop, because [a stop ends the workload](../../../../../../requirements/command-line-tool/workload-commands/stop-workload.yaml) at most 10 seconds after its grace period. Step 4 comes out of the same time. The supervisor keeps some of it back for that step (proposed). A patch or archive that doesn't arrive counts as missing, and the record says so. The files themselves are still on the disks. The worker keeps the output disk until the server has [confirmed the output](input-output.md#when-afakt-collects-it).
 - **The host decides about the end,** because it has the restart policy. A guest that never reports the end of its command runs until its lease is over.
 - **A guest that doesn't save in time** loses its virtual machine all the same. The instance ends then too, and its record says that the save isn't confirmed (proposed). The next boot repairs the file systems from their journals. Files without a completed sync can be missing.
 - **A workload without a command** has nothing that could end. Its instance ends by a `stop`, or after a time without use.
@@ -245,12 +245,12 @@ When a main process ends, its container ends. If the restart policy requires it,
 
 | Option | Waits until |
 | --- | --- |
-| `--for exited`, the default | The default container has ended. `-c NAME` picks another, and `--all` waits for all main containers. It then prints the exit code, with one line for each container |
+| `--for finished`, the default | The default container has ended. `-c NAME` picks another, and `--all` waits for all main containers. It then prints the exit code, with one line for each container |
 | `--for ready` | The condition `ContainersReady` is true (proposed) |
 | `--for terminated` | The workload is `Terminated` |
 | `--timeout TIME` | The time is over, at the latest |
 
-In a workload without a command, `--for exited` waits for a `stop` or the end of the lease.
+In a workload without a command, `--for finished` waits for a `stop` or the end of the lease.
 
 ## Disconnects
 
@@ -280,13 +280,13 @@ A lease limits an instance, and [not the workload](instances.md#starting-and-sto
 | Limit | Counts | Change it with |
 | --- | --- | --- |
 | `ttl`, the time to live | From the worker's claim of the instance. With `--local`, from creation. Time in which it's `Suspended` doesn't count | `update --ttl` |
-| `idleTimeout` | From the last use | `update --idle-timeout` |
+| `idleTimeout` | From the end of the last turn, or of the last `exec` or `shell` if that was later | `update --idle-timeout` |
 
-- **In use** means that a command from `exec` or `shell` or a main process runs, or that somebody has the editor open (proposed). A container with `hold` doesn't count, and neither does a `Suspended` instance. An app that waits for requests is in use, which leaves the `ttl` to end it.
+- **In use** means that a command from `exec` or `shell` or a turn runs, or that somebody has the editor open (proposed). A running main process counts too, except for the harness of a [conversation between turns](instances.md#idle-conversations). A container with `hold` doesn't count, and neither does a `Suspended` instance. An app that waits for requests is in use, which leaves the `ttl` to end it.
 - **The supervisor enforces both limits.** It keeps them on disk, and they work while the worker is down. An instance has no supervisor before its boot. The server watches both limits then (proposed). With `--local`, a `Finished` workload only takes disk space, and stays until a `delete`.
 - **A `Waiting` instance doesn't use up its lease,** and each new instance gets its own.
 - **In the code, the lease has no states of its own.** Users and launchers only see the phases.
-- **A worker that has lost its instance without noticing it can't write for it.** [The instance number](instances.md#counters) is the fence.
+- **A worker that has lost its instance without noticing it can't write for it.** At the server, [the instance number](instances.md#counters) is the fence. At the supervisor, it's the worker's run, a number that goes up each time the worker program starts. A supervisor accepts a new worker program only with a higher run of the same worker, and it keeps the highest run that it has seen on disk.
 
 ## Termination
 
@@ -310,6 +310,8 @@ A workload without an instance has no virtual machine, so steps 2 to 4 don't app
 
 **After a `delete`, the grace period doesn't apply to a guest that doesn't answer.** After the request to shut down, the supervisor also calls [`health`](vm-control-api.md#clock-and-health). If no answer comes within 5 seconds, it destroys the virtual machine at once (proposed). An error counts as an answer. That way, a `delete` of a stuck workload takes less than 15 seconds. The normal timer applies when a limit of the lease runs out, because nobody waits for that end. On a busy computer, an honest guest can take longer than 5 seconds to answer, and would lose its save.
 
+**`delete` waits until the server has confirmed the output.** If 15 seconds pass first, the command says so and returns. The server finishes the delete in the background, which can take until the worker is back. [`delete --force`](scheduling.md#commands-for-workers) doesn't wait for a silent worker, and you lose the output.
+
 **A `delete` takes the workspace with it,** and asks first in a terminal. [Deletion](../workspaces/volume.md#deletion) has `--force`, which skips the question, and `--snapshot`, which keeps a copy.
 
 **When a limit runs out, the supervisor ends the instance itself** and tells the server. The workload keeps its disks.
@@ -325,7 +327,7 @@ A workload without an instance has no virtual machine, so steps 2 to 4 don't app
 | --- | --- |
 | `until=TIME` | Those that are older |
 | `label=KEY=VALUE` | Those with the label |
-| `state=running` | Also those with a `Running` instance, such as a forgotten one for `shell`, except for those that a launcher [uses alone](launchers.md#exclusive-use). No other filter adds workloads |
+| `phase=Running` | Also those with a `Running` instance, such as a forgotten one for `shell`, except for those that a launcher [uses alone](launchers.md#exclusive-use). No other filter adds workloads |
 
 Their workspaces go, as after a `delete`. With `--local`, all files go (proposed).
 
@@ -399,7 +401,7 @@ The commands work as in Docker, except for this. `kubectl` is further away: it h
 
 ## Open questions
 
-- **When does an instance count as in use?** Recommendation: as [Lease](#lease) proposes, because the idle timeout then doesn't end a program that somebody started on purpose.
+- **Does an open editor count as use?** Recommendation: yes, as [Lease](#lease) proposes, because the idle timeout then doesn't end work that somebody has open.
 - **Does `kill` need a Temporal workflow?** Recommendation: no. It should work at once. Ending or pausing the virtual machine always goes through the worker.
 - **Which labels can a filter find?** `prune` and `list` filter by label, but the spec has no field for labels yet. Recommendation: add `labels` to the spec together with the filter.
 - **What does the server call the end of a workload in its API?** Recommendation: `terminate`, like the phases. The command stays `delete`, as people know it from Docker and Kubernetes.

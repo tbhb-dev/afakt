@@ -60,7 +60,7 @@ The virtual machine has four disks, a socket device, and a source of random numb
 | Guest to `afakt` | Streams inside that connection. The supervisor checks each frame before `afakt` gets it |
 | Caller to `afakt-server` | HTTP over `server.sock`. Only the server's Unix user can submit an agent launch |
 | `afakt-server` to Temporal | The server starts `AgentLauncher` on `agents/<worker>`. The built-in service listens on loopback without a sign-in |
-| Supervisor and `afakt-worker` to `afakt-server` | The Unix socket `link.sock` in a private folder, with HTTP/2. Both sides check that the other one runs as the same user. Supervisors send model requests, and workers download repositories |
+| Supervisor and `afakt-worker` to `afakt-server` | The Unix socket `link.sock` in a private folder, with HTTP/2. Both sides check that the other one runs as the same user. Supervisors send model requests. Workers download repositories and send reports. `main` also has routes for the output, outcome, and end of a workload start, which no worker uses yet. In the design, workers use them. They also fetch the preparation and the input of a start, and claim or refuse it |
 | `afakt-worker` to Temporal | gRPC without encryption or a sign-in, to any address that the user configures. The manual recommends the same computer or an SSH forward, but `afakt-worker` accepts any other address too |
 | `afakt-server` to the model provider | HTTPS with the user's credential. The host is `api.anthropic.com` for Claude Code and `chatgpt.com` for Codex. For `agy`, it's `daily-cloudcode-pa.googleapis.com` or `www.googleapis.com` |
 | Supervisor to the internet | TCP to public addresses and to private ones that the user allowed. The programs in the guest choose the protocol and check the other side |
@@ -80,6 +80,14 @@ The virtual machine has four disks, a socket device, and a source of random numb
 6. **Repository.** With `--repo`: the user's Git → `afakt` → supervisor → guest. A script in the guest unpacks the files.
 7. **Stop.** `afakt` → supervisor → the virtual machine process.
 8. **Agent launch.** Same-user caller → server API, which checks the request's LLM profile → Temporal → named worker. The prompt and profile name cross both links. The profile credential stays in the server and goes to the model provider on the model request path.
+
+## Resume from saved memory
+
+The design lets a conversation that waits [suspend its instance](../../architecture/workloads/instances.md#idle-conversations). `main` doesn't have this yet. It adds one asset at rest and one path:
+
+- **An encrypted file on the worker** has the memory of the guest, the key of the workload's certificate authority, and the key of the boot. Until the resume, afakt doesn't keep these keys anywhere else.
+- **The file works once.** The new supervisor reads the keys. The worker restores the memory and then deletes the file.
+- **The server makes the key of the file** and keeps it. The worker forgets its copy once the file is complete, and gets it again only for a resume. [Saved memory](../../architecture/workloads/kept-files.md#saved-memory) has the rest.
 
 ---
 

@@ -197,7 +197,7 @@ A task never gets variables from another process. The guest agent puts them toge
 | Order | Source | Contents |
 | --- | --- | --- |
 | 1 | The image | Its `Env` |
-| 2 | afakt | `HOME` and `USER` from the task's entry in the image's `/etc/passwd`, `TERM`, `LANG`, `XDG_RUNTIME_DIR` (proposed), `AFAKT_SERVER`, the [variables for certificates](container-images.md#certificates), and, for the [input and output folders](container-filesystem.md#input-and-output) that the spec enables, `AFAKT_INPUT_DIR` and `AFAKT_OUTPUT_DIR` |
+| 2 | afakt | `HOME` and `USER` from the task's entry in the image's `/etc/passwd`, `TERM`, `LANG`, `XDG_RUNTIME_DIR` (proposed), `AFAKT_SERVER`, and the [variables for certificates](container-images.md#certificates) |
 | 3 | The container's `env` | From the spec, for all tasks |
 | 4 | The request | The command's own variables. For a launch, also the settings for the LLM gateway |
 

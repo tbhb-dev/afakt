@@ -26,7 +26,7 @@ In the first build, an agent has one launch. This page is the plan for more of t
 | --- | --- |
 | None open | Starts a new launch |
 | Open over the Agent Client Protocol (ACP) | The session owner passes it on in its turn. If the launch ends before that, the message starts the next one |
-| Open and `headless` | It waits in the queue for the next launch |
+| Open and `Headless` | It waits in the queue for the next launch |
 
 A crash and a provider's limit [start launches too](../tasks-and-conversations.md#after-a-crash).
 

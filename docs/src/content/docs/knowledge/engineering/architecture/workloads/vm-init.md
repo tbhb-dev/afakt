@@ -67,7 +67,7 @@ afakt uses [s6](https://skarnet.org/software/s6/) for it. s6 is a small set of p
 | 5 | Start all services in their order | [s6-rc](https://skarnet.org/software/s6-rc/) |
 | 6 | Dial the host, and introduce itself | Guest agent |
 
-In tests, it took about 0.7 seconds from PID 1 to a guest agent that answers. After step 6, the host sets the clock and hydrates the workspace through the control API.
+In tests, it took about 0.7 seconds from PID 1 to a guest agent that answers. After step 6, the host sets the clock, hydrates the workspace through the control API. It then sends the input the same way.
 
 ## Services
 
@@ -200,7 +200,7 @@ Each step has to work when the last guest agent's files are still there.
 
 ## Shutdown
 
-**The guest returns the result of a `shutdown` only when the files are safe.** All processes that could write must have ended. The guest must have synced and unmounted the workspace, home, scratch, and output disks. From that answer on, the host may cut the power at any time.
+**The guest returns the result of a `shutdown` only when the files are safe.** All processes that could write must have ended. The guest must have synced and unmounted the scratch, workspace, home, volume, and output disks. From that answer on, the host may cut the power at any time.
 
 The choice of the init matters less than this order. In tests, the host cut the power at the moment of the answer, while a container wrote to the disk:
 
@@ -210,7 +210,7 @@ The choice of the init matters less than this order. In tests, the host cut the 
 | Answer, then let the init stop everything | 22 | Every disk needed a repair. In the later runs, the file was gone |
 | End the processes, unmount, sync, then answer | 104 | Every disk was clean, and nothing was missing |
 
-![The host starts its timer and sends the shutdown request to the guest agent. The guest agent sends the containers the signal to end. After the grace period it forcibly ends what's left. When no process remains, it unmounts the disks and syncs. Only then does it answer that everything is saved. After that, it asks s6 to power off, which stops the services in reverse order. The host destroys the virtual machine after the power-off, or 5 seconds later at the latest.](./vm-init-shutdown.d2)
+![The host starts its timer and sends the shutdown request to the guest agent. The guest agent sends the containers the signal to end. After the grace period it forcibly ends what's left. When no process remains, it unmounts the disks and syncs. Only then does it answer that everything is saved. After that, it asks s6 to power off, which stops the services in reverse order. The host destroys the virtual machine after the power-off, or 1 second later at the latest.](./vm-init-shutdown.d2)
 
 | Step | What the guest agent does |
 | --- | --- |
@@ -221,7 +221,7 @@ The choice of the init matters less than this order. In tests, the host cut the 
 | 5 | Stop the services of add-ons with `s6-rc`, and all containers that they started |
 | 6 | Delete the tasks in containerd, so nothing keeps a mount busy |
 | 7 | Give free blocks back to the host with [`fstrim`](https://man7.org/linux/man-pages/man8/fstrim.8.html), for 3 seconds at most (proposed). Then write the next [`disksVersion`](instances.md#counters) to the disks |
-| 8 | Unmount the workspace, home, scratch, and output disks. Never with a lazy unmount, which reports success while files are still open |
+| 8 | Unmount the scratch, workspace, home, volume, and output disks. Never with a lazy unmount, which reports success while files are still open |
 | 9 | Sync, and check for errors |
 | 10 | Answer |
 | 11 | Run [`s6-linux-init-shutdown -p now`](https://skarnet.org/software/s6-linux-init/s6-linux-init-shutdown.html) |
@@ -233,7 +233,7 @@ After step 11, s6 takes over:
 3. It waits 1 second, and sends `KILL`.
 4. It unmounts the rest, syncs, and powers off.
 
-The workspace, home, scratch, and output disks are safe before any of that. The host waits up to 5 seconds for the power-off (proposed). If the guest never answers, the supervisor's timer ends the virtual machine.
+The scratch, workspace, home, volume, and output disks are safe before any of that. The host waits up to 1 second for the power-off. If the guest never answers, the supervisor's timer ends the virtual machine.
 
 - **A disk that can't be unmounted, or an error while writing, makes the answer an error.** It identifies the disk. The host then knows that the save isn't confirmed. It still destroys the virtual machine, and the record says so (proposed).
 - **Time:** in tests without `fstrim`, the median save took about 0.5 seconds. The slowest took 1.4 seconds, with a grace period of 0.5 seconds. The supervisor's timer is the grace period and 10 seconds (proposed). [Workload lifecycle](lifecycle.md) lists the limits.

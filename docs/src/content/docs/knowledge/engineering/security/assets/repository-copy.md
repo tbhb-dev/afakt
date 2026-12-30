@@ -39,4 +39,4 @@ With the workload. If the copy fails, `create` deletes the workload. After a `ki
 
 ## Controls
 
-The copy contains only the files of the chosen commit ([C18](../controls/only-the-checked-out-commit.md)). Once they're in the guest, they're on a disk that the host doesn't mount ([C3](../controls/separate-disks.md)).
+The copy contains only the chosen commit and its history ([C18](../controls/only-the-checked-out-commit.md)). Once they're in the guest, they're on a disk that the host doesn't mount ([C3](../controls/separate-disks.md)).

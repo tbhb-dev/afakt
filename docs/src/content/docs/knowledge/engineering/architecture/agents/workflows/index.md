@@ -25,7 +25,7 @@ The agents layer has one Temporal workflow of its own. It runs on the server, an
 
 | Start | Only starter | When |
 | --- | --- | --- |
-| Agent dispatcher | The API server, or `CreateAgent` in a calling workflow. The server also starts a missing one | A launch is `queued`, or has no open workflow |
+| Agent dispatcher | The API server, or `CreateAgent` in a calling workflow. The server also starts a missing one | A launch is `Queued`, or has no open workflow |
 | [Workload dispatcher](../../workloads/workflows/workload-dispatcher/index.md) | The agent dispatcher, through `StartWorkload` | The launch has a spec |
 
 ## How they work

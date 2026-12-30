@@ -23,8 +23,8 @@ sidebar: {order: 0.5}
 | For | One piece of work, such as a review | Work that goes on with further messages |
 | Ends | With a result | When somebody deletes it |
 | Profile | Nobody can change it | Can change, and can add rights. One provider for each instance |
-| Mode of the harness | The Agent Client Protocol (`ACP`) or `Headless` | `ACP`, or `Headless` with one launch for each message |
-| Instances | One, and one more after a crash or a provider's limit | A new one after a long break, a change that needs it, or a crash |
+| Mode of the harness | The Agent Client Protocol (`ACP`) or `Headless` | `ACP`, or `Headless` with a new instance for each message |
+| Instances | One, and one more after a crash or a provider's limit | A new one after a long break, a change that needs it, or a crash, and with `Headless` for each message |
 
 Each task and each conversation has **one agent**. A reviewer is another task or conversation, as a [review needs another agent](identity.md#providers).
 
@@ -101,7 +101,7 @@ A task's time limit counts the time that its launches run, without the time that
 
 ## Routes
 
-Tasks and conversations each have routes of their own on the server's socket, and their launches are below them. `main` still has the routes under `/api/v1/agents` and `/api/v1/agent-launch-requests`, which go with the build of these.
+Tasks and conversations each have routes of their own on the server's socket, and their launches are below them. `main` has none of these routes yet. It starts and reads launches through `/api/v1/agent-launch-requests` and `/api/v1/agent-launches/{id}`, which go with the build of these.
 
 | What | Task | Conversation |
 | --- | --- | --- |
@@ -123,7 +123,7 @@ A creation answers `202` with the object and the `Location` of the new one. Supp
 
 A **launch** is one run of the harness, as the main process of one instance. The agents layer records it with its task or conversation, instance, harness, model, and the messages that it handled. Its states, outcomes, and reasons don't change from [the design](spec/states.md), apart from the [reasons of a failed output](../workloads/input-output.md#output).
 
-Over the Agent Client Protocol, one launch can take more than one message, and a headless launch takes one. A launch also goes on after a resume from memory. Results differ. A task's result is that of its last launch, so a continuation after a crash replaces what the interrupted launch had, while a conversation keeps one answer for each turn on the launch that gave it. `status.result` has the answer, the exit code, the patch, the files, and the [output](../workloads/input-output.md#for-agents). In a conversation, the message has the output of its turn. The launch has everything else from today's result, such as the error output and the settings that it ran with.
+Over the Agent Client Protocol, one launch can take more than one message. A headless launch takes one, so each message of a headless conversation gets a new instance. After a resume from memory, a launch also goes on. Results differ. A task's result is that of its last launch, so a continuation after a crash replaces what the interrupted launch had, while a conversation keeps one answer for each turn on the launch that gave it. `status.result` has the answer, the exit code, the patch, the files, and the [output](../workloads/input-output.md#for-agents). In a conversation, the message has the output of its turn. The launch has everything else from today's result, such as the error output and the settings that it ran with.
 
 ## Root
 

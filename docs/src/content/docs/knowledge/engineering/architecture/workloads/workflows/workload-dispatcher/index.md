@@ -16,7 +16,7 @@ sidebar: {label: Overview, order: 0}
 
 # Workload dispatcher
 
-The [workload dispatcher](../../../../../terms/workload-dispatcher.md) follows one [instance](../../instances.md#workload-and-instance) of a workload. First it waits for a worker. There it starts the [workload runner](../workload-runner/index.md), and at the end it returns the outcome. It keeps nothing that isn't in the instance's row. None of this is on `main` yet.
+The [workload dispatcher](../../../../../terms/workload-dispatcher.md) follows one [instance](../../instances.md#workload-and-instance) of a workload. First it waits for a worker. There it starts the [workload runner](../workload-runner/index.md), and at the end it returns the outcome. It keeps nothing that isn't in the instance's row. The workflow isn't on `main` yet.
 
 | | |
 | --- | --- |

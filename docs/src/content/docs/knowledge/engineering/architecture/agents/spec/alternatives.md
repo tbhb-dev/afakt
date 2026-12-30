@@ -59,4 +59,4 @@ Limits of turns and money, a catalog of profiles, a harness's own settings, and 
 | --- | --- | --- |
 | Ignore a setting that a harness can't express | Every spec works everywhere | A review would run without its limits, and nobody would see it |
 | The rules of each harness for commands | afakt has no check to maintain | None works the same way in all, and some let a command through |
-| Separate requests for launches | A request could wait before admission | A launch can already wait, and end as `refused` |
+| Separate requests for launches | A request could wait before admission | A launch can already wait, and end as `Refused` |

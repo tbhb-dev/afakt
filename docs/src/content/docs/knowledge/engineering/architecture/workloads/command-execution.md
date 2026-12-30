@@ -205,14 +205,6 @@ A position counts the bytes of standard output and standard error together, from
 
 **A workload that a launcher [uses alone](launchers.md#exclusive-use) only has readers.** Its input and output belong to that launcher, for example to the program that controls an agent. A person's keys would disturb it.
 
-The commands for agents show something else than these:
-
-| | `afakt workload attach`, `logs` | `afakt agent attach`, `logs` |
-| --- | --- | --- |
-| Works with | The bytes of a process | The session of the agent, with its messages |
-| Source | The log in the guest | The records of the server |
-| Kept | Until 10 minutes after the end | As long as the server keeps the session |
-
 ## Detach from a command
 
 | What happens | Effect on the command |
@@ -291,7 +283,7 @@ The output of a main process takes the same path, but the host stores it. People
 afakt workload fs read W /etc/os-release -c db
 ```
 
-- **Paths start at the container's `/`,** and not at `/workspace`. For a relative one, it's the container's working folder. The commands of `afakt workspace fs` have the same verbs, but only see the workspace.
+- **Paths start at the container's `/`,** and not at `/workspace`. For a relative one, it's the container's working folder.
 - **A link can't lead out of the container.** [Container filesystem](container-filesystem.md#access-from-outside) says how the guest agent makes sure of that.
 - **It runs as the run user.** Changing a file that belongs to root takes `debug`.
 - **A copy can lack some entries.** A folder or more than one file arrives without each `.git` and without links that lead out, among others. The command then [prints the number of entries that it left out](../../../../../../requirements/command-line-tool/workload-commands/copy-files-out.yaml). [Workspace contents](../workspaces/contents.md#entries-that-stay-out) has the list.
@@ -301,7 +293,7 @@ afakt workload fs read W /etc/os-release -c db
 
 ## Changes
 
-- **`afakt workload diff W`** compares the workspace with the commit that it started from. `--from REV` picks another commit. `--stat` and `--name-only` shorten the output. Without a repository, it later compares with the [start of the last launch](../workspaces/contents.md#launch-trees) (proposed).
+- **`afakt workload diff W`** compares the workspace with the commit that it started from. `--from REV` picks another commit. `--stat` and `--name-only` shorten the output. Without a repository in the spec, there's no such commit, and the command [fails with `no-repository`](../../../../../../requirements/server/no-git-without-repository.yaml).
 - **`afakt workload diff W -c NAME`** compares the root filesystem of a container with its image, as `docker diff` does. A letter stands before each path: `A` for added, `C` for changed, and `D` for deleted.
 
 ## Terminals of the editor
@@ -354,7 +346,7 @@ Errors of a start:
 | `workload-busy` | A launcher uses the workload alone, and `--force` is missing |
 | `workload-exited` | The one-off workload has finished, and takes no more commands (proposed) |
 | `container-not-running` | This container has stopped, and another one runs |
-| `container-paused` | Someone paused the container |
+| `container-paused` | A [quarantine](containment.md#quarantine) has paused the container |
 | `too-many-tasks` | 16 commands are running already |
 | `task-exists` | This ID belongs to a different command |
 | `landlock-unavailable` | The guest's kernel is too old. See [Container hardening](container-hardening.md) |

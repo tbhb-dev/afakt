@@ -18,13 +18,13 @@ sidebar: {order: 0.5}
 
 A **workspace** is the volume of a workload for the project's files, at `/workspace`. It has a disk of its own, and starts empty or from Git. Like any other volume, it belongs to its workload. The next instance has the same files, and a delete of the workload deletes them. A workspace doesn't have an ID.
 
-**It replaces everything that `main` has for workspaces,** without a way to convert anything. Prebuilt workspaces come [later](#prebuilt-workspaces-later).
+**It replaces everything that `main` has for workspaces,** without a way to convert anything. Prebuilt workspaces come [later](#prebuilt-workspaces-later). The operations here, such as `workspace.hydrate`, replace `workspace.checkout` and `workspaceDiff` in the guest's API. Each build removes the old part in the same change.
 
 ## The volume
 
 - **It's mounted at `/workspace`** in every container of `containers`. `/mnt/workload/workspace` is a symbolic link to it, beside [`input` and `output`](../workloads/input-output.md). The mount is at `/workspace` because Git and other tools record the path without links. It also hides a folder of that name in an image, which a link couldn't replace.
 - **Init containers and sidecars mount it only if they ask for it.** The volume's name is `workspace`, and no other volume can have that name.
-- **It belongs to the user and group of the default container's main process.** The guest sets that once, before the first command. Files keep their owners when somebody later changes the container's `user`.
+- **It belongs to the user and group of the default container's main process.** If that's root, it belongs to user 1000, because a command from [`exec`](../workloads/command-execution.md) never runs as root. Root can write there anyway. The guest sets that once, before the first command. Files keep their owners when somebody later changes the container's `user`.
 - **Its disk has a size in `resources.disks`.**
 - **A [snapshot](../workloads/snapshots.md) has it like every other disk.**
 
@@ -85,7 +85,7 @@ The server reads this commit with its history from the repository, and the guest
 - **`status.workspace` records the start:** the commit, and the branch if there is one. The [patch](#the-patch) compares with that commit.
 - **A later instance leaves the files alone.** It never clones or checks anything out.
 - **If the first attempt stops in the middle, the next one starts over** on an empty disk. Once the files are complete, the guest's `init` writes a mark outside the workspace. Without the mark, it empties the disk.
-- **An error here ends the instance before its first container.** It's `Failed`, with one of these reasons: `RepositoryRefused`, `RefNotFound`, `BranchNotFound`, `CommitNotFound`, or `WorkspaceFull`.
+- **An error here ends the instance before its first container.** It's `Failed`, with one of these reasons: `RepositoryRefused`, `RefNotFound`, `BranchNotFound`, `CommitNotFound`, or `WorkspaceFull`. The workload remains until its retention time deletes it.
 - **A workload from a snapshot has the files of the snapshot.** The server refuses a spec with both `fromSnapshot` and `workspace`.
 
 ## Other volumes inside it
@@ -123,20 +123,6 @@ Deletion by age takes no snapshot.
 ## Prebuilt workspaces, later
 
 A prebuilt workspace is a prepared disk with a clone and perhaps a build. **It only makes a start faster.** `git` already says which files the caller wants. The server can look for a prebuilt disk of the same repository, and the guest then fetches what's missing and ends with the same files as after a clone. The fields here can stay the same. Prebuilt workspaces get a design and an object of their own.
-
-## What goes
-
-| On `main` or planned there | What happens |
-| --- | --- |
-| The workspace as an object, with an ID, states, and a record of its own | Dropped |
-| A workspace that remains after its workload, and `--discard` | Dropped. A delete can take a snapshot first |
-| A new workload that takes over an earlier workspace | Dropped. It starts from a snapshot |
-| `workspace.checkout` and `workspaceDiff` in the guest's API | Replaced by operations that fit this page |
-| User 1000 as the fixed owner of `/workspace` | Replaced by the user of the default container |
-| `repository` in a launch, and the script that copies a repository in | Replaced by `workspace.folder` |
-| Workspace images, and their build | Wait for the design of prebuilt workspaces |
-
-Each build removes the old part in the same change.
 
 ## Order of the builds
 

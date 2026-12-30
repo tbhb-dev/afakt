@@ -78,7 +78,7 @@ The VM image is only one of the sources. The others change at other times, and c
 | The files of a container, with the agents | A [container image](container-images.md) | The spec refers to another one |
 | A [toolchain snapshot](container-filesystem.md#image-volumes) | The worker, which builds it from the project's lock file | The lock file changes |
 | System disks | Copies of a template | Each instance gets a new one |
-| Scratch, workspace, home, and output disks | Copies of templates at first, and then the workload | They [stay with the workload](instances.md#what-survives) until it's deleted |
+| Scratch, workspace, home, volume, and output disks | Copies of templates at first, and then the workload | They [stay with the workload](instances.md#what-survives) until it's deleted |
 
 ### Targets
 
@@ -294,7 +294,7 @@ The configuration of a manifest tells the host what it needs to know before it b
 
 ### Version
 
-- **The digest of the index is the identity.** A workload records it, together with the digest of each file. `view` shows both.
+- **The digest of the index is the identity.** Each instance records it, together with the digest of each file. `view` shows both.
 - **The version is for people.** It's `v0.1.0-dev.COUNT_COMMIT`: the number of commits on `main`, and the short hash of the commit. A higher count is newer.
 - **Only the tag `latest` moves.** It refers to the newest set.
 - **The version is independent of afakt's.** A new release of afakt can use the same set as the one before. A new set doesn't need a new release, but a person's machine only gets it with one.
@@ -313,7 +313,7 @@ The rules:
 - **The number goes up when the guest agent of today would no longer work.** A new module doesn't change it.
 - **An afakt supports one contract.** `afakt-workload` compares the number before the boot, and refuses other sets with both numbers in the message. It has no code for older ones.
 - **After an update of afakt with a new contract, the sets on the machine don't fit anymore.** The next `create` downloads the one that the new afakt names.
-- **Machines that are running go on,** because their supervisor and their guest are both from before the update. If the server refuses such a supervisor, the person deletes the workload and creates it again.
+- **Machines that are running go on,** because their supervisor and their guest are both from before the update. If the server refuses such a supervisor, the instance has to end. The next one gets the current set.
 - **CI boots the newest set with the newest guest agent,** before either side comes out.
 
 ## Build
@@ -494,13 +494,13 @@ The signature must come from this identity alone. afakt has both values built in
 | Step | What happens | It goes on when |
 | --- | --- | --- |
 | 1. Prepare | Each worker downloads and checks the set in the background, and boots it once without a workload. It then reports `ready`, or `failed` with the reason | One worker is ready |
-| 2. Try | That worker uses the set for new workloads | 20 launches have ended without a fault of the guest |
-| 3. Switch | All workers that are ready use it for new workloads | |
+| 2. Try | That worker uses the set for new instances | 20 launches have ended without a fault of the guest |
+| 3. Switch | All workers that are ready use it for new instances | |
 
 - **A worker that isn't ready stays on its set** and keeps working.
-- **The server refuses a set with another contract than its own.** That way, the server, its workers, and the set change together. A worker still on the old version reports `failed` with both numbers, and takes no new workloads until then (proposed).
-- **A workload keeps its set for all its instances** (proposed). A restart of the worker doesn't change that. If an update of afakt has brought another contract, the workload can't get another instance, and the error has both numbers. Its files can still continue in a new workload [from a snapshot](snapshots.md#starting-from-one), which gets the current set (proposed). The disks are plain ext4 and don't depend on the set, and the container images stay the same. A local workload has no such way, so somebody has to copy the files before the update.
-- **Going back is a switch to the digest before.** Each worker still has it, so there's no download and nothing to convert. That works within one contract. Workloads on the bad set stay until they end. The server can list them by digest.
+- **The server refuses a set with another contract than its own.** That way, the server, its workers, and the set change together. A worker still on the old version reports `failed` with both numbers, and takes no new instances until then (proposed).
+- **A workload has no set of its own.** Each new instance gets a new system disk and takes the current set. A [resume from memory](instances.md#idle-conversations) continues the same instance, with its set. The lasting disks are plain ext4 and don't depend on the set. A container's root filesystem depends on the digest of its image.
+- **Going back is a switch to the digest before.** Each worker still has it, so there's no download and nothing to convert. That works within one contract. Instances on the bad set stay until they end, and the next instance of each workload takes the set from before. The server can list them by digest.
 
 ### On a person's machine
 
@@ -523,11 +523,11 @@ Using both options is an error.
 
 | Command | Effect |
 | --- | --- |
-| `afakt vm-image list` | Version, digest, size, and the workloads that use each set |
+| `afakt vm-image list` | Version, digest, size, and the workloads with an instance that uses each set |
 | `afakt vm-image view VERSION` | The configuration and the files of one set |
 | `afakt vm-image pull [VERSION]` | Downloads and checks a set, by default the one that the installed afakt boots |
-| `afakt vm-image delete VERSION` | Deletes a set. It refuses if a workload uses it, and names the workload |
-| `afakt vm-image prune` | Deletes all sets that no workload uses, except the one that the installed afakt boots (proposed) |
+| `afakt vm-image delete VERSION` | Deletes a set. It refuses if an instance that hasn't ended uses it, and names the workload |
+| `afakt vm-image prune` | Deletes all sets that no such instance uses, except the one that the installed afakt boots (proposed) |
 
 After an update of afakt, `create` takes the set of the new version. The old ones stay on a person's machine unless the person removes them with these commands.
 
@@ -538,7 +538,7 @@ A worker keeps four kinds of sets, and deletes the others:
 - the current one,
 - the one before it, for a rollback,
 - one in the preparation or trial stage,
-- each one that a workload on the host uses, also an `Idle` one.
+- each one that an instance on the host uses, until that instance ends, also a `Suspended` one.
 
 A file goes when no set and no container image needs it. Downloads, cleanup, and starts take the same lock, so a cleanup can't delete a file that a start is about to use.
 
@@ -553,7 +553,7 @@ A file goes when no set and no container image needs it. Downloads, cleanup, and
 
 A job looks for new versions and opens a pull request with the new hashes. The tests decide about the rest.
 
-**Only new workloads use a fix.** On a person's machine, they get it after an update of afakt. One that has been there for weeks still has the old kernel. `view` shows the version. To update it, somebody has to replace the workload.
+**Only new instances use a fix.** On a person's machine, they get it after an update of afakt. An instance that has run for weeks still has the old kernel. `view` shows the version. To update it, the instance has to end.
 
 ## When something fails
 

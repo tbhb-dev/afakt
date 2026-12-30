@@ -5,8 +5,9 @@ tags:
 x-afakt-id: 01mb24ppy5ez58f8zfanae21rz
 x-afakt-requirement-status: draft
 x-afakt-ears:
+  when: an instance with an output ends
   system: worker
-  shall: keep the output's disk
+  shall: keep the output's disk until the server has confirmed the output, or a person forces a delete of the workload
 x-afakt-reason: A server that's down at the end of the work would otherwise cost the whole result.
 x-afakt-relations:
   derived-from:
@@ -21,3 +22,7 @@ x-afakt-verification:
     method: test
     level: part
     shows: A delete of the workload waits for the confirmation too.
+  forced:
+    method: test
+    level: part
+    shows: After `delete --force` on a silent worker, the output is `OutputLost`, and the worker deletes the disks when it comes back.

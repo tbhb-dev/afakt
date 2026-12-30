@@ -56,8 +56,7 @@ Uploaded files and a work key aren't part of the first build. Files come with th
 | Key | Value | Left out |
 | --- | --- | --- |
 | `resources` | `vcpus` and `memory` | The defaults of a workload |
-| `worker` | The worker's name. It goes once [the scheduler exists](../../workloads/scheduling.md#the-split) | Refused |
-| `workerSelector`, `priority` | From the scheduler on, in place of `worker` | Any worker that fits, and the default priority |
+| `workerSelector`, `priority` | Which workers can take the workload, and its urgency | Any worker that fits, and the default priority |
 | `workspace` | [`folder`](../../workspaces/volume.md#folder), with an absolute path on the server's computer and a whole commit ID | An empty folder, without Git |
 | `containers` | A list with one entry, `{"name": "main", "image": …}`, with the image by its digest | [afakt's image with the harnesses](../execution.md#the-image-with-the-harnesses). Until afakt publishes that one, a spec has to name it |
 
@@ -100,7 +99,7 @@ The routes for one launch and for the list add these rules:
 | `GET …/launches/{launch}/workspace-files` | From [step 10](steps.md#steps): the archive of the launch's files unchanged, or `404` if it has none |
 | `GET /api/v1/agent-launches` | The [list of launches](states.md#the-list-of-launches) of all tasks and conversations |
 
-A cancel before the claim takes the launch off the waiting list, and nothing of it ever runs. A cancel after that ends the instance. The outcome is `cancelled` in both cases, unless the harness had already ended.
+A cancel before the claim takes the launch off the waiting list, and nothing of it ever runs. A cancel after that ends the instance. The outcome is `Cancelled` in both cases, unless the harness had already ended.
 
 While a launch waits, its `reason` says for what, and `createdAt` since when. Its place in the queue and a change of its priority belong to [its workload](../../workloads/scheduling.md), whose ID is in the entry.
 
@@ -115,7 +114,7 @@ While a launch waits, its `reason` says for what, and `createdAt` since when. It
 | `workspaceFiles` | From [step 10](steps.md#steps): the size and SHA-256 digest of [the archive of the files](../../workspaces/contents.md#the-archive-of-the-files), and the guest's report on it. Missing with `workspace.folder`, or without a whole archive |
 | `output` | The [output](../../workloads/input-output.md#for-agents), if the template enables it |
 
-**A launch without an answer has failed.** If the harness ends without an error and the final message is empty or only has spaces and line breaks, the outcome is `failed` with `output-missing`. A reached time limit stays `timed-out`. afakt can't tell yet whether an answer has the verdict that the prompt asked for. The caller checks that. For a result that the server checks, the agent writes `results.json`, with a [`resultsSchema`](../../workloads/input-output.md#output).
+**A launch without an answer has failed.** If the harness ends without an error and the final message is empty or only has spaces and line breaks, the outcome is `Failed` with `AnswerMissing`. A reached time limit stays `TimedOut`. afakt can't tell yet whether an answer has the verdict that the prompt asked for. The caller checks that. For a result that the server checks, the agent writes `results.json`, with a [`resultsSchema`](../../workloads/input-output.md#output).
 
 **The server stores the complete output,** up to the workload's limit. For Codex and `agy` that's every event, so it's the transcript too. For Claude Code, it's only the answer in this mode.
 
@@ -128,7 +127,7 @@ The server checks the whole spec before it stores anything. For a bad value, it 
 On `main`, the launch route checks five settings with `ValidateExecutionSettings` in `internal/domain/agent/settings.go`: the harness, the provider of the profile, `model`, `effort`, and `allowed_commands`. A request with a bad one gets an error for the first of them in that order. The routes for tasks and conversations are to use the same function. A launch has no `mode`, and no other key of `harness_settings`.
 
 - **A restriction without a test** for this harness, mode, and image gets an error with the restriction's field.
-- **An unknown field in a stored launch** ends it as `failed` with `invalid-launch`. Until step 4 of the [order of work](steps.md), the worker gets the launch through Temporal, which drops unknown fields when it decodes a typed value. For that reason, afakt's own decoder keeps the name of an unknown field, at any depth. The workflow then refuses the launch before it schedules anything, and the activity checks what it gets once more. A worker and a guest do the same with the fields of a workload, such as `files`.
+- **An unknown field in a stored launch** ends it as `Failed` with `InvalidLaunch`. Until step 4 of the [order of work](steps.md), the worker gets the launch through Temporal, which drops unknown fields when it decodes a typed value. For that reason, afakt's own decoder keeps the name of an unknown field, at any depth. The workflow then refuses the launch before it schedules anything, and the activity checks what it gets once more. A worker and a guest do the same with the fields of a workload, such as `files`.
 
 ## Files that afakt writes
 

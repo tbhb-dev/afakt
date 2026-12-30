@@ -88,7 +88,7 @@ Headless mode takes options, and ACP takes session options. `E` is the harness's
 | agy headless | `--model M` | `--effort E` |
 | agy ACP | Session option `model` | Session option `thought_level` |
 
-The adapter's session options get their values from `session/set_config_option`, after `session/new` and before the first prompt. If the adapter refuses the value, the launch ends as `failed` with the reason `harness-refused-setting` (proposed), and no prompt goes out.
+The adapter's session options get their values from `session/set_config_option`, after `session/new` and before the first prompt. If the adapter refuses the value, the launch ends as `Failed` with the reason `HarnessRefusedSetting` (proposed), and no prompt goes out.
 
 If the spec leaves a value out, afakt passes nothing. The harness then picks its own. The names of models differ for each harness, and `agy` puts a level into some names, such as `gemini-4-neon-high`. Nobody knows yet which values of `thought_level` match those of `effort`. Until a trial has the list, afakt refuses `effort` for `agy` over ACP (proposed).
 
@@ -96,7 +96,7 @@ If the spec leaves a value out, afakt passes nothing. The harness then picks its
 
 `CLAUDE_CODE_EFFORT_LEVEL` wins over `--effort`, and `ANTHROPIC_MODEL` may win over a session option. afakt sets neither, and a spec has no field for variables. The [rule for images](fields.md#restrictions-and-the-image) says what happens with those of an image.
 
-If a model doesn't accept the effort, the launch ends with `harness-failed`.
+If a model doesn't accept the effort, the launch ends with `HarnessFailed`.
 
 ## Instructions
 
@@ -205,9 +205,9 @@ The adapter reads the stored output after the end, and takes [`answer`](fields.m
 | Codex | `text` of the last `item.completed` with an `agent_message`, in the last turn | `turn.completed` | `turn.failed`, or no `turn.completed` |
 | agy | `result.response` of the last event `result` | `result.status` is `SUCCESS`, and the response isn't blank | Any other status, a blank response, or no event `result` |
 
-These are the rules of `main`. In `agy`, a `SUCCESS` can come with an empty `response`. It ends as `harness-failed` on `main`, and as `output-missing` in the plan. An event `step_update` with `DONE` only ends a step. The plan is that the adapter doesn't guess about stored output that isn't complete, and ends the launch with `output-incomplete`.
+These are the rules of `main`. In `agy`, a `SUCCESS` can come with an empty `response`. It ends as `harness-failed` on `main`, and as `AnswerMissing` in the plan. An event `step_update` with `DONE` only ends a step. The plan is that the adapter doesn't guess about stored output that isn't complete, and ends the launch with `OutputIncomplete`.
 
-On `main`, `OutputReader` in `internal/app/agent/output.go` applies these rules to the two streams as they arrive. **It proves only what's in the lines that it read.** It skips a line of events over 2 MiB, and leaves out a last line that has no newline. It can't tell whether it got a whole stream. For `output-incomplete`, the adapter needs evidence from the side that stores the output.
+On `main`, `OutputReader` in `internal/app/agent/output.go` applies these rules to the two streams as they arrive. **It proves only what's in the lines that it read.** It skips a line of events over 2 MiB, and leaves out a last line that has no newline. It can't tell whether it got a whole stream. For `OutputIncomplete`, the adapter needs evidence from the side that stores the output.
 
 ### A stored copy and its limits
 

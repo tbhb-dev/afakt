@@ -36,7 +36,6 @@ spec:
   workload:
     template:
       spec:
-        worker: studio
         workspace: {folder: {path: /Users/me/src/example, commit: FULL_COMMIT_ID}}
         containers: [{name: main, image: "ghcr.io/example/agent@sha256:DIGEST"}]
 ```

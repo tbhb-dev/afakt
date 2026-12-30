@@ -130,7 +130,7 @@ A repeated start on disks that have nothing from an earlier instance gets empty 
 
 **afakt never suspends an instance in the middle of a turn,** because at that moment the harness has an open request to its model. A task runs until it's done. Only a conversation stops when idle, and only between turns. Some work has to wait a long time for something outside, such as CI or an approval. Then the workflow around the agent waits, and starts the next task or sends the next message when the answer is there.
 
-A lease limits an instance, and not the workload. Otherwise a conversation that somebody leaves for a day would lose its files. **Neither its lease nor its active deadline counts the time in which an instance is `Suspended`.** Each new instance of a conversation gets its own lease, so a conversation can go on for months, although none of its instances can.
+A lease limits an instance, and not the workload. Otherwise a conversation that somebody leaves for a day would lose its files. **Neither its lease nor its active deadline counts the time in which an instance is `Suspended`.** Each new instance of a conversation gets its own lease, so a conversation can go on for months, although none of its instances can. The lease of a [quarantined and paused](containment.md) instance goes on. At its end, the supervisor destroys the machine and keeps the forensic data.
 
 ## Idle conversations
 
@@ -160,6 +160,7 @@ The patch comes before the freeze, since nobody can make it once the guest is go
 - when a message arrives and the worker has no free slot,
 - for a change that needs a new instance,
 - after a change of the worker's hypervisor or processor,
+- after an update of afakt on the worker, because the guest, the supervisor, and the proxy come from the same release,
 - if the restore fails.
 
 That ends the instance with `Succeeded` and the reason `Idle`. Its worker stores the frozen disks as one set, from which the next instance starts. With no free slot, the message has to wait for that copy, and then any worker that fits can take it.
@@ -196,7 +197,7 @@ The phases of an instance are those of one boot, and the workload has those that
 
 ## One-off workloads
 
-`afakt workload run`, `create`, `exec`, `shell`, and `stop` keep working. A workload that a person creates has no owner and one instance. The end of its command, a `stop`, or its lease makes the workload `Finished`, which frees its memory and keeps its files. From what the host stored, `logs`, `diff`, and `wait` still work. `exec` and `shell` refuse it, and so does everything else that needs a new instance.
+`afakt workload run`, `create`, `exec`, `shell`, and `stop` keep working. A workload that a person creates has no owner. Only one instance runs its command, and a start that failed before the main process ran can lead to another one. The end of its command, a `stop`, or its lease makes the workload `Finished`, which frees its memory and keeps its files. From what the host stored, `logs`, `diff`, and `wait` still work. `exec` and `shell` refuse it, and so does everything else that needs a new instance.
 
 **An ended command can't start again,** because the container's command is [its PID 1](container-init.md). To run it once more, create another workload.
 
@@ -284,7 +285,7 @@ After a crash, afakt can't tell which work already happened. What keeps the next
 - **A conversation** waits for a message, and a queued message counts.
 - **A task** [continues by itself](../agents/tasks-and-conversations.md#after-a-crash).
 - **While a host doesn't answer, everything waits.** The instance keeps its phase, and the condition `WorkerReachable` is false. A disk must never have a second writer, and nobody can tell whether the first machine still runs.
-- **If the host never comes back,** only the last stored copy is left. A long turn can then lose hours of work in files. The transcript is on the server already. A person removes the worker. The instance becomes `Lost`, and the workload `Blocked`. That person then either continues from the copy, which loses the newer work, or deletes the workload.
+- **If the host never comes back,** only the last stored copy is left. A long turn can then lose hours of work in files. The transcript is on the server already. A person removes the worker. The instance becomes `Lost`, and the workload `Blocked`. That person then either continues from the copy, which loses the newer work, or deletes the workload. How to tell afakt to continue isn't designed yet.
 
 ## Compared with KubeVirt and Kubernetes
 

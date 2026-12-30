@@ -13,7 +13,7 @@ sidebar: {label: Overview, order: 0}
 
 # Workflows of workloads
 
-To place and run a workload, afakt uses Temporal. A workflow waits in the server, and another works on the chosen worker. Everything here is a proposal, and none of it has code yet.
+To place and run a workload, afakt uses Temporal. A workflow waits in the server, and another works on the chosen worker. Everything here is a proposal, and neither workflow has code yet. On `main`, the server already keeps rows, states, and stored content for instances, and no worker takes a start yet.
 
 | Workflow | One run takes care of | It ends when |
 | --- | --- | --- |

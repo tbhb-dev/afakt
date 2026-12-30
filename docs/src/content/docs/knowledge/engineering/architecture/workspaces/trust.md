@@ -43,10 +43,10 @@ The server now keeps the patch, and a hostile guest can put any text into it. A 
 | --- | --- | --- |
 | Write any bytes to its workspace and home disks, such as a crafted file system | Only a guest's kernel ever mounts the disks | The host never reads the file system ([below](#guest-disks-stay-unread-on-the-host)) |
 | Fill its disks | Its own writes fail with `ENOSPC`. [Workspace full](../../faults/workspace-full.md) has the rest | The disks have fixed sizes, and a worker takes no new workloads with less than 10 GiB free |
-| Lie in a report: the hydration, `workspaceStatus`, the nested repositories, the list of repositories in an archive, the changes since the start of a launch, the ignored files, the setup script | A misleading report about its own workload | The host doesn't base any decision outside the workload on them |
-| Send a patch with anything in it | People and programs see what it sent | The host stops at its own limit while it reads. Whatever makes a commit applies the patch to its own copy of the repository, and review sees it |
+| Lie in a report: the hydration, `workspaceStatus`, the nested repositories, the list of repositories in an archive, the ignored files, the setup script | A misleading report about its own workload | The host doesn't base any decision outside the workload on them |
+| Send a patch with anything in it | People and programs see what it sent | The host stops at its own limit while it reads. Whoever applies it does so on their own copy of the repository, and review sees it |
 | Send an archive of its output, or of the files of a workspace without a repository, with anything in it, such as a `.git` whose settings start a program, or a link that leads out | The host stores it. Somebody can unpack it on their own computer, which makes it riskier than a patch | The host stops at its own limit and [never unpacks it](#the-archive-on-the-host). afakt unpacks it for a person only by [fixed rules](#unpacking-for-a-person). Those protect the computer during the unpacking. Whoever then runs a file from it runs a stranger's code |
-| Run `git init`, clone a repository, or plant an `.afakt/setup.sh` in a workspace without a repository | They're only files | [The kind in the server's record](#the-kind-comes-from-the-record) is still the same. The read route opens only for the other kind, and afakt doesn't run the script |
+| Run `git init`, clone a repository, or plant an `.afakt/setup.sh` in a workspace without a repository | They're only files | [The kind in the server's record](#the-kind-comes-from-the-record) is still the same. `git.run` still gets an error, and afakt doesn't run the script |
 | Leave files that run later, such as a shell profile, harness settings, or Git hooks | They run in a later instance of the same workload, or in a one-off workload from its snapshot | A later one can have [more rights](../workloads/kept-files.md#added-rights), which then apply to these files too. afakt's own Git steps turn hooks and `core.fsmonitor` off |
 | Lose its files on purpose, or refuse to save | The save isn't confirmed, so there's no new stored copy | The workload only harms itself |
 | As a builder, export a crafted image | The kernel of each later guest of the repository mounts it | Those guests run the repository's own setup script anyway |
@@ -85,7 +85,6 @@ A [workspace without a repository](contents.md#a-workspace-without-a-repository)
 
 The server saves at creation whether a workspace has a repository. [Nothing that a guest says or writes changes that](../../../../../../requirements/server/repository-from-the-record.yaml), so an agent can't get more rights with a clone or a `git init`. From its creation to its deletion, such a workspace has these limits:
 
-- The forge's read route never opens.
 - Each `git.run` gets a clear error.
 - afakt doesn't build a workspace image from it.
 - afakt doesn't run a setup script that turned up in the files.
@@ -116,10 +115,6 @@ The guest makes the archive. The host stores the bytes and only counts them. It 
 
 **The web UI shows a file [only as text or as a download](../../../../../../requirements/server/web-files-as-text.yaml),** never as a page from afakt's own address. A script in such a page would have the web UI's access. The server doesn't unpack an archive for that. The web UI shows single files only from a workload that runs, and for the archive it shows the command of `afakt` that unpacks it (proposed).
 
-### Comparing with the start of a launch
-
-[The comparison](contents.md#launch-trees) happens in the guest. The Git that afakt uses there has its data outside `/workspace`. Hooks, `core.fsmonitor`, and all configuration from the workspace are off. The result is a report by the guest, so nothing outside the workload rests on it.
-
 ### Files from elsewhere
 
 At first, a workspace without a repository [doesn't start from a folder or an archive](contents.md#other-sources). If it ever can, only the guest unpacks that source. The files of another workspace count as hostile there too.
@@ -129,15 +124,15 @@ At first, a workspace without a repository [doesn't start from a folder or an ar
 Workspace images wait for the design of [prebuilt workspaces](volume.md#prebuilt-workspaces-later). A workspace image is a disk that a builder guest made, with the output of the repository's setup script. The guests of later workloads mount it.
 
 - **For its own commit only.** An image from a branch other than the default branch serves only workspaces whose start commit is that image's commit. Such a workspace would run the same setup script anyway.
-- **Across commits, only from the default branch** (proposed). Its code passed review, and the setup script of an unreviewed branch can leave anything in the image. Whether an older image may serve at all is [the open question](contents.md#open-question).
+- **Across commits, only from the default branch** (proposed). Its code passed review, and the setup script of an unreviewed branch can leave anything in the image.
 - **By recorded digest, never by tag.** A hydration takes only a digest that the server recorded at the end of a build, and the worker checks it while it gets the image. A worker can't sign an image. The record takes the place of a signature (proposed).
 - **Changes to tracked files stop the build.** A setup script that hid such a change from the check would put it in each later patch, where review sees it.
 
 ## Reading from the forge
 
-**The route never opens for a workspace without a repository.** That follows from the server's record, and a clone in the files doesn't change it. If the agent there clones a public repository, it does so as any program on the network, without afakt's token.
+**A private repository needs an entry of `credentials`,** and the [forge proxy](../workloads/network-credentials.md#git) adds the token to a request that matches it. **The entry allows its requests for as long as the instance has it,** whoever in the workload makes them. Anything that runs there can read the repository. A setup script is no exception.
 
-For a workspace with a repository, whether a hydration may fetch from the forge is [open](contents.md#open-question). If it may, it uses afakt's token through the route that [Network credentials](../workloads/network-credentials.md#git) describes. The workspace adds one rule to it: the guest's answer to `workspace.hydrate` comes after the fetch and before the setup script. The host closes the route when the answer arrives, so no code from the repository runs while it's open. A later instance never opens it.
+A workspace without a repository has nothing to fetch. If the agent there clones a public repository, it does so as any program on the network.
 
 ## Stored copies
 
@@ -153,6 +148,5 @@ For a workspace with a repository, whether a hydration may fetch from the forge 
 - That the output has what the agent wrote, and the patch what changed.
 - That the archive of the files is complete, and has no `.git` in it. The rules for unpacking check the second again.
 - That the report on the archive is true, such as the commit of each repository.
-- That the comparison with the start of a launch is true.
 
 A hostile guest can fake each of them. The worst result is a misleading report about its own workload. What protects a person's computer doesn't depend on the guest: that's the [unpacking](#unpacking-for-a-person).

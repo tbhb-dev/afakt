@@ -63,6 +63,7 @@ Every writer that could keep running after its authority ends has a number that 
 | Session owner epoch and owner lease | Which server's session owner may append to a transcript and control the session. |
 | Writer epoch | Which attached client may send writer actions. |
 | Instance number of a workload | Writes and reports from an instance that has ended or isn't the current one. |
+| A worker's run | At the supervisor, an older worker program of the same worker. |
 | A worker's run and report sequence | An older report of the same worker. |
 | A worker's run and reservation number | Output, outcomes, and ends of claimed starts. |
 | A worker's control number | Which claims and stops a report covers. |
@@ -81,8 +82,8 @@ Transcript appends also include the stream's expected last sequence and a messag
 
 - A start's request key belongs to its project and to one of two namespaces, `api` or `internal`. A worker's messages about a claimed start are safe to repeat: the first outcome and the first end stay, and so does the mark of a stop.
 - A mutating request may include an `Idempotency-Key`, which afakt keeps for 24 hours. It keeps the key that created a task or a conversation as long as that exists (proposed). A repeat returns the first result.
-- Resources have a `revision` behind their `ETag`. `PATCH`, `DELETE`, and verbs on spec-bearing resources need `If-Match`: a missing header returns 428, and a stale one returns `412 revision-mismatch`. `PATCH` takes JSON Patch.
-- The setup script, attach actions, and transcript appends are idempotent, and the guest fills an incomplete workspace again on an empty disk, so retries are safe.
+- Resources have a `metadata.generation` behind their `ETag`. `PATCH`, `DELETE`, and verbs on spec-bearing resources need `If-Match`: a missing header returns 428, and a stale one returns `412 revision-mismatch`. `main` uses that code too. `PATCH` takes JSON Patch.
+- Transcript appends are idempotent, and the guest fills an incomplete workspace again on an empty disk, so retries are safe.
 
 ## Configuration
 
@@ -126,7 +127,7 @@ The [observability architecture](observability/index.md) has the details, and th
 
 ## Naming
 
-API field names are `camelCase`, such as `workloadID`, values from a fixed list are `CamelCase`, and database columns are `snake_case`. [Names and values](../../rfcs/archived/0008-workload-objects/schemas.md#names-and-values) has the rules for the API. A name whose unit isn't clear ends with the unit: `_ms`, `_seconds` or `_days` for durations, `_bytes` for sizes and `_usd_micros` for money. Instants end with `_at`, or `_until` for the end of a period. Alarm IDs start with their subject, such as `launch-stuck`.
+API field names are `camelCase`, such as `workloadID`, values from a fixed list are `CamelCase`, and database columns are `snake_case`. [Names and values](../../rfcs/archived/0008-workload-objects/schemas.md#names-and-values) has the rules for the API. A name whose unit isn't clear ends with the unit: `Ms`, `Seconds`, or `Days` for durations, `Bytes` for sizes, and `USDMicros` for money. Instants end with `At`, or `Until` for the end of a period. A column has the same ending in `snake_case`, such as `_bytes`. Alarm IDs start with their subject, such as `launch-stuck`.
 
 ## Versioning
 

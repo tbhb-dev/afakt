@@ -79,7 +79,7 @@ Services and containers start `afakt-server` and `afakt-worker` directly. In the
 | Content service | Stores the inputs that the owner uploads and the output that workers send, and returns output to the owner. It keeps a record in the database for each object, and sweeps what nothing refers to. It's in `internal/app/workload/content`. |
 | Fault manager | (Proposed) Correlates fault reports and starts recovery. New work needs its permit. See [Fault management](fdir/index.md). |
 | Telemetry collector | Collects telemetry from commands, the web UI, workers, supervisors, and the server (proposed). See [Observability](observability/index.md). |
-| Forge proxy | Adds a read-only token to fetch the workload's repository (proposed). See [Network credentials](workloads/network-credentials.md). |
+| Forge proxy | Adds a token to the Git requests that an entry in the workload's `credentials` allows (proposed). See [Network credentials](workloads/network-credentials.md). |
 | Scheduler | (Proposed) Chooses the worker for each workload that waits, and reserves its room there. See [Workload scheduling](workloads/scheduling.md). |
 | Server workflows | (Proposed) The agent dispatcher, the workload dispatcher, the session workflows, the outbox relay, alarm response, and the scheduled sweeps. They run on the server's own Temporal worker, not on `afakt-worker`. Today the server starts one workflow, `AgentLauncher`, on the queue of an `afakt-worker`. |
 

@@ -86,7 +86,7 @@ A task gets these when it starts. `runc` sets the user, the capabilities, and `n
 - **`no_new_privs` is off in `Standard`** for a main process, on purpose. containerd turns it on by default, but Docker doesn't, and images with `sudo` depend on that.
 - **A launch is the same in every preset.** Its limits come from the agent's profile, and root is a choice for one launch. In a `Standard` container, the root filesystem is writable, and Landlock still stops the launch from writing there. But the container itself has fewer limits, and so have its neighbors, such as a main process without `no_new_privs` in a sidecar. For that reason, the highest level in its profile has to cover the container.
 - **A command never runs as root,** in any preset. For a root shell, use [`afakt workload debug`](command-execution.md).
-- **Port lists don't depend on the preset.** Commands have the default list, and launches the one from their profile.
+- **Port lists don't depend on the preset.** Commands and launches have the [same list](container-hardening.md#ports).
 
 ## Which one to use
 

@@ -46,6 +46,7 @@ An instance needs the harness and the settings of its own spec, and not the ones
 | The folders for system settings, `/etc/claude-code`, `/etc/afakt/claude`, and `/etc/codex` | Folders in memory, which the guest agent fills from the launch's stored files |
 | afakt's entries that a harness reads from the home folder, such as `config.toml` and `auth.json` of Codex, the files of `agy` under `.gemini`, and `.claude.json` | Stored content and the image. The guest agent replaces each file before the harness starts |
 | Files of a launcher, and read-only volumes that the server fills | Stored content |
+| `~/.pki/nssdb`, which has the certificate authority of the boot | The guest agent |
 | `/.afakt`, `passwd`, `group`, `hosts`, `resolv.conf`, and the certificates | Memory |
 
 Everything else in the home folder stays from one instance to the next, with the conversations, plugins, hooks, and shell startup files that the agent has put there.

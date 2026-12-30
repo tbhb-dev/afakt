@@ -256,7 +256,7 @@ For readers who know how Kubernetes works inside, these parts have the same job:
 | --- | --- |
 | The spec breaks a rule | `create` refuses it, with all the problems in one answer |
 | A setting is against policy | `create` refuses it, and the message says which setting |
-| It needs something that none of the registered workers has | `create` refuses it with [`no-worker-fits`](scheduling.md#a-spec-that-fits-nowhere) |
+| It needs something that none of the registered workers has | `create` refuses it with [`NoWorkerFits`](scheduling.md#a-spec-that-fits-nowhere) |
 | A tag doesn't exist | `create` refuses the spec, because it resolves tags first |
 | An image doesn't match its digest, or no registry has it anymore | The [instance fails](scheduling.md#a-worker-that-cant-take-a-workload) before the virtual machine boots |
 | An add-on doesn't become ready | The instance fails before any container exists. See [Add-ons](add-ons.md) |

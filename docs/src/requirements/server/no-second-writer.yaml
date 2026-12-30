@@ -5,6 +5,7 @@ tags:
 x-afakt-id: 01mb24ppxvfjm83cy1fskac5yt
 x-afakt-requirement-status: draft
 x-afakt-ears:
+  if: the worker with a workload's newest disks doesn't answer
   system: server
   shall: hold back any other instance of that workload
 x-afakt-reason: A second writer can damage a disk, and nobody can tell whether the first machine still runs.

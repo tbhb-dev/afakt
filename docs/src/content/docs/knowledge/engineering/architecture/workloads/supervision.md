@@ -76,7 +76,7 @@ On macOS and Windows, the hypervisor process is part of the system. On Linux, it
 | Resolving names, checking the network rules, and connecting | Supervisor |
 | Starting, pausing, and destroying the virtual machine | Supervisor |
 | The lease and the quarantine flag | Supervisor. A proxy under the guest's control can't extend its own life |
-| Files: the lease generation, the quarantine flag, logs, the state of the reconcile loop, and a journal of calls (proposed) | Supervisor. It picks the names and limits the sizes |
+| Files: the highest run of its worker, the quarantine flag, logs, the state of the reconcile loop, and a journal of calls (proposed) | Supervisor. It picks the names and limits the sizes |
 
 **The supervisor copies bytes, and never hands over a socket.** The guest's connection and each network connection end in the supervisor. All that the proxy has is pipes. To open a connection, it sends the supervisor a name with a port and a protocol, and the supervisor checks the rules and connects.
 
@@ -154,7 +154,7 @@ A supervisor ends with its virtual machine. During a planned end, it first has t
 1. The proxy reports that the last main container has ended permanently. A `stop`, a `delete`, or an expired time limit also triggers the end.
 2. The proxy has the guest end the sidecars. Then the supervisor stores the rest of what the containers printed, the changes in the workspace, and [the output](input-output.md#when-afakt-collects-it).
 3. After that, the proxy sends `shutdown`. The guest saves its disks, answers, and powers off.
-4. For up to 5 seconds, the supervisor waits for the power-off. Then it destroys any remaining part of the virtual machine. If no answer came within the time limit, it destroys the machine right away.
+4. For up to 1 second, the supervisor waits for the power-off. Then it destroys any remaining part of the virtual machine. If no answer came within the time limit, it destroys the machine right away.
 5. The supervisor writes the **record of the end**. It has the [number of the instance](instances.md#counters), the outcome, the exit code of each main container, `disksVersion`, whether the guest confirmed the save, and whether this was a termination.
 6. The supervisor tells the worker (and the server, if connected). Then it exits and lets go of the lock.
 
@@ -169,7 +169,7 @@ Each workload has a folder that only its user can open:
 | Lock file | Nothing. Whoever runs the workload has a lock on it | Worker, then supervisor |
 | Workload configuration | The spec and the hypervisor, the control key, and whether a worker manages the workload (proposed) | Worker, before anything else |
 | Boot configuration | What to boot: kernel, disks, image digest | Worker, as its last step |
-| Lease generation file | The current lease generation | Supervisor |
+| Worker run file | The highest [run of its worker](#adoption) that the supervisor has seen | Supervisor |
 | Process file | The process ID and start time of the supervisor | Supervisor |
 | State of the reconcile loop | Restart counts, delays, and the last known state of each container | Supervisor, with contents from the proxy |
 | Journal of calls (proposed) | The ID of each open call, and the position in its output | Supervisor, with contents from the proxy |
@@ -200,7 +200,9 @@ The worker and the `afakt` command talk to the supervisor through the control so
 | Status, events | Read the state of all containers, or follow the changes as a stream |
 | Statistics | The numbers for each container, which come from the guest, and those of the virtual machine, which the host measures |
 | Change the lease | Set new time limits |
-| Adopt | Accept a new worker, with a higher lease generation |
+| `suspend` (proposed) | Save the memory for a [suspension](instances.md#idle-conversations), and end the machine |
+| `snapshot` (proposed) | Copy the lasting disks for a [snapshot](snapshots.md#taking-one) |
+| Adopt | Accept a new worker program, with a higher [run](#adoption) of the same worker |
 | Open a stream | For a command, a file, or a port. The supervisor passes the bytes to the proxy |
 | Destroy or pause the virtual machine | End or freeze it, without asking the guest |
 | Quarantine, lift the quarantine | See [Containment](containment.md) |
@@ -210,6 +212,8 @@ The worker and the `afakt` command talk to the supervisor through the control so
 **Destroying or pausing the virtual machine, quarantine, and lease changes only exist here.** The supervisor's connection to the server isn't safe enough for them. The proxy reads what arrives there, and a guest that controls the proxy could drop or forge a request. For these, the server goes through the worker. If the worker is down, they have to wait until it's back, and until then the time limits bound the workload.
 
 **A [suspension](instances.md#idle-conversations) saves the memory.** The guest writes everything to its disks and freezes their file systems, and the worker pauses the virtual machine and saves its memory. Its process then ends. The worker stores the disks once the memory goes.
+
+**A resume starts a new supervisor.** Programs in the saved guest still accept the certificate authority of the boot. For that reason, the key of that authority and the key of the boot go into the encrypted file with the saved memory, and nowhere else. The new supervisor reads them once, and the worker deletes the file. Both keys give a reader nothing that the memory itself doesn't.
 
 **A destroy doesn't wait for anyone.** The supervisor kills the hypervisor process and the proxy, and then answers. A guest, a proxy, or a boot in progress can't delay it.
 
@@ -247,7 +251,7 @@ Where the code goes (proposed), below `internal/`:
 
 | Package | Contents | Part of |
 | --- | --- | --- |
-| `app/supervisor` | The supervisor's loop, how it ends, which connections the guest gets, and the rule for the lease generation. The same on each system | `afakt-workload` |
+| `app/supervisor` | The supervisor's loop, how it ends, which connections the guest gets, and the rule for the worker's run. The same on each system | `afakt-workload` |
 | `driver/macos/vz`, `driver/linux/cloudhypervisor`, and `driver/windows/hcs` | One driver each, which compiles on its own system only, as [`go-layout-011`](../../../../../../rules/engineering/go/layout.yaml#go-layout-011) demands | `afakt-workload` |
 | `driver/linux` | Beside the hypervisor's package, the launcher, Landlock, and the filter | `afakt-workload` |
 | `adapter/supervisor` | The guest's sign-in, its only session, the start of its container, and the commands in it. The same on each system | `afakt-workload` |
@@ -313,11 +317,11 @@ The proxy exits when its pipe closes. On Linux, a parent-death signal ends it as
 
 Workers starting up scan every workload folder on the host:
 
-1. **The lock file.** If the worker can get the lock, the supervisor has ended. The [record of the end](#end) says how. With a record, the instance has ended, and the record says how (proposed). If there's no record, the worker kills remaining workload processes. A folder with the [marker](scheduling.md#restart-of-a-worker) for this instance means that a command may have run, and the instance is `Lost`. Otherwise, the worker prepares the same instance again. It doesn't delete anything: disks and logs stay until somebody deletes the workload or [their time runs out](storage.md#deletion-by-age). Linux has one exception: a new supervisor needs a moment to take the lock. Checking the supervisor's systemd unit distinguishes the two cases, because an active unit means the instance is starting (proposed).
+1. **The lock file.** If the worker can get the lock, the supervisor has ended. The [record of the end](#end) says how. With a record, the instance has ended, and the record says how (proposed). If there's no record, the worker kills remaining workload processes. A folder with the [marker](scheduling.md#restart-of-a-worker) for this instance, but no start time of the main process, ends the instance as `NotStarted`, and the workload may run elsewhere. With a start time but no exit status, the instance is `Lost`. Without the marker, the worker prepares the same instance again. It doesn't delete anything: disks and logs stay until somebody deletes the workload or [their time runs out](storage.md#deletion-by-age). Linux has one exception: a new supervisor needs a moment to take the lock. Checking the supervisor's systemd unit distinguishes the two cases, because an active unit means the instance is starting (proposed). A [suspended](instances.md#idle-conversations) instance also has no supervisor, but it hasn't ended. How its folder shows that isn't designed yet.
 2. **The boot configuration.** If it's missing, nothing has booted yet. A workload from the server is then the worker's own to prepare again. With `--local`, an `afakt` command is still preparing the workload, and the worker leaves it alone.
-3. **The adoption.** After reading the control key from the workload configuration, the worker connects and presents the new lease generation. The supervisor writes that to the lease generation file.
+3. **The adoption.** After reading the control key from the workload configuration, the worker connects and presents its **run**. That number goes up each time the worker program starts, and the worker's [reports](scheduling.md) have it too. The supervisor accepts a new worker program only with a higher run of the same worker, and writes the number to the worker run file.
 
-From then on, the supervisor refuses calls with a lower generation. Any old worker still running can't stop or change the workload. As [Workload lifecycle](lifecycle.md) explains, the database refuses its writes too.
+From then on, the supervisor refuses calls with a lower run. Any old worker still running can't stop or change the workload. As [Workload lifecycle](lifecycle.md) explains, the database refuses its writes too.
 
 **Open calls continue as well** (proposed). The supervisor keeps a journal with the ID of each open call and the position in its output. A new worker reads the journal and continues from there. Without one, it would have to guess whether the guest ever got a call.
 
@@ -350,7 +354,7 @@ On macOS and Linux, `afakt` starts the supervisor directly for `--local`. Comman
 | Who prepares and starts | The worker | `afakt`, in `create` or `run` |
 | Who may use it | Policy on the server | Whoever can open the folder |
 | Audit | The server's [audit log](../audit/index.md) | A log of events in the folder. It [doesn't prove anything](../audit/index.md#definition-of-an-audit-record), because the user can change it |
-| Owner | A worker with a lease generation | None. Any `afakt` of the same user |
+| Owner | A worker, which the supervisor knows by its [run](#adoption) | None. Any `afakt` of the same user |
 | Time limits | The supervisor. The server, between instances (proposed) | The supervisor. Nobody, once the instance has ended |
 | After a crash of the supervisor | The worker kills leftover processes and reports the instance as `Lost` | The next command with `--local` does the same |
 | ID | From the server | From `afakt`, in the same format |

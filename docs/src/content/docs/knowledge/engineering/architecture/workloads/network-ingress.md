@@ -85,7 +85,7 @@ The guest agent finds the owner in the same way as [Process identity](process-id
 
 ### Ports that a program can use
 
-A program that runs under Landlock can only listen on the ports in its list. [Container hardening](container-hardening.md#ports) has them. It includes the usual ports of development servers, such as 3000, 5173, and 8080. On any other port, the program gets `EACCES`, unless `sandbox.ports` adds it.
+A program that runs under Landlock can only listen on the ports in its list. [Container hardening](container-hardening.md#ports) has them. It includes the usual ports of development servers, such as 3000, 5173, and 8080. On any other port, the program gets `EACCES`, unless a container declares it in `ports`.
 
 - **Landlock doesn't hide a port.** The guest agent finds each of them.
 - **Other tasks of the workload can connect** to a port on that list, because they have the same list for connecting.
@@ -134,6 +134,7 @@ A **published port** makes one port of one workload available, and says for whom
 | Somebody confirms the other program | `disabled` | Deleted. A new published port with a new address takes its place |
 | The workload goes into quarantine | Any | `disabled` |
 | Somebody confirms it after an operator lifted the quarantine | `disabled` | `live`, or `waiting` |
+| The quarantine ends with a destroy | `disabled` | `waiting` |
 | The workload has no running instance (proposed) | `live` | `waiting`. In the next instance, the first two rows apply again |
 | Somebody unpublishes it, the workload terminates, or the `port forward` command ends | Any | Deleted |
 
@@ -351,8 +352,8 @@ The editor runs in a container of its own, named `editor`. afakt adds it on requ
 | Language servers, such as for Go | Run in the editor's container, without the tools of the workload | Have the workload's tools |
 
 - **Image.** afakt builds it on its own [Ubuntu base image](container-images.md#base-images), with a fixed version of code-server, 4.151.0 at first. Builds verify the package's SHA-256 before the host attaches the image as a disk. code-server's own image isn't usable, because it contains a `setuid` program and listens on all addresses.
-- **User.** The editor runs as user 1000, so saved files have the same owner as the agent's.
-- **Files.** `/workspace` and `/mnt/workload/output` are writable, and `/mnt/workload/input` is read-only. The last two exist only if the spec enables them. Home sits at `/home/editor` on the scratch disk, staying across editor stops until the workload terminates. The root filesystem is read-only. The container has no access to task logs or Docker's socket.
+- **User.** The editor runs as the [user of the workspace](../workspaces/volume.md), which is never root, so saved files have the same owner as the agent's.
+- **Files.** `/workspace` and `/mnt/workload/output` are writable, and `/mnt/workload/input` is read-only. The last two exist only if the spec enables them. Home sits at `/home/editor` on the scratch disk, staying across editor stops until the instance ends. The root filesystem is read-only. The container has no access to task logs or Docker's socket.
 - **Network.** Sharing the workload's network ensures extension downloads follow [network policies](network-policies.md).
 - **Socket.** Rather than opening a port, code-server listens on a Unix socket, `/.afakt/editor/code-server.sock`, with mode 0600. No other container mounts that folder (`/run/afakt/editor/ID/` in the guest). Read-only [`/.afakt`](container-filesystem.md#paths) includes an empty `editor` folder for this mount. In step 5 of the [path](#path-of-a-connection), the guest agent connects to this socket. `openPort` supports port numbers only so far, and needs a way to name a socket.
 - **Options.** `--auth none`, `--disable-proxy`, `--disable-telemetry`, and `--disable-update-check`. Without `--disable-proxy`, code-server's path `/proxy/PORT` would expose every port in the workload past the published ports. In a test, it returned `403` with the option. afakt's image also leaves out the Copilot runtime that code-server starts by itself.
@@ -548,6 +549,8 @@ These numbers are a proposal:
 Viewers get the page with `503`. A page with live reload that tries to connect again gets the same answer, and stops. [Containment](containment.md#quarantine) has the steps on the host.
 
 **No port opens again by itself.** A workload that replaces this one has new published ports with new addresses. If an operator [lifts the quarantine](containment.md#lift-a-quarantine), the owner has to confirm each published port, and share it again.
+
+**A [destroy](containment.md#afterwards) moves the published ports from `disabled` to `waiting`,** and shares stay off. The server waits for an operator to allow the next instance.
 
 ### Egress block
 

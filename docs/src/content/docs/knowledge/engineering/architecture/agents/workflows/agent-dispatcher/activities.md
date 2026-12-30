@@ -33,8 +33,8 @@ This page lists what the [agent dispatcher](index.md) calls.
 | `StopForSwitch` (proposed) | Stops the old instance | It's stopped already |
 | `Unbind` (proposed) | Removes the old binding and raises the number, in one transaction | It doesn't find a next profile, and leaves the row alone |
 | `Release` | Lifts the hold | An old release can't lift a newer hold |
-| `WaitRunning` | Waits until the row has the time of `running`, or the instance has ended without it | It reads the row again |
-| `MarkRunning` (proposed) | Changes the launch to `running`, and sends the event | The guarded update fails |
+| `WaitRunning` | Waits until the row has the time of `Running`, or the instance has ended without it | It reads the row again |
+| `MarkRunning` (proposed) | Changes the launch to `Running`, and sends the event | The guarded update fails |
 | `Wait` | Returns the end of the instance | It reads the end again |
 | `CollectResult` (proposed) | Runs the harness's adapter on the stored output, and reads the state of the output folder | The same input gives the same result |
 | `StoreResult` (proposed) | Stores the result and ends the access, with the event | The launch has ended already, so nothing changes |
@@ -54,8 +54,8 @@ Every number in this table is a proposal.
 
 | Activity | After its last try |
 | --- | --- |
-| `MarkRunning` | The dispatcher goes on to `Wait`. The launch shows as `queued` until it ends |
-| Any other that has an instance | The dispatcher stops the instance with one try at a time, and waits for its end. The launch then ends as `failed` with the fault's name |
-| One without an instance | The launch ends as `failed` with the fault's name |
+| `MarkRunning` | The dispatcher goes on to `Wait`. The launch shows as `Queued` until it ends |
+| Any other that has an instance | The dispatcher stops the instance with one try at a time, and waits for its end. The launch then ends as `Failed` with the fault's name |
+| One without an instance | The launch ends as `Failed` with the fault's name |
 
 Whoever waits for the launch gets an answer in each case.

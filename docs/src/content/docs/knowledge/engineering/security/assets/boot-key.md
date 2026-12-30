@@ -33,6 +33,8 @@ On the computer, the file `initrd.signed` in the workload's folder `boot`, until
 
 The supervisor empties and deletes the file when the guest signs in, or when the boot fails. The guest deletes its copy as soon as it has read it. After a crash of the supervisor, the file stays until the next command for the workload, such as `list` or `delete`. None of this erases the data from the computer's storage.
 
+In the design, [saved memory](../../architecture/workloads/instances.md#idle-conversations) is the exception. The key then goes into the encrypted file with the memory, because the new supervisor needs it after a resume. The worker deletes that file after its one use.
+
 ## Controls
 
 The file has mode `0600`, and its folder is private to the user. The supervisor takes only one session for each boot ([C5](../controls/one-connection-per-boot.md)).

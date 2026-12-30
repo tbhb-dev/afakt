@@ -117,7 +117,7 @@ If `curl` tries the same, the supervisor answers `403`. The guest agent resets t
 
 **From the list to a file.** The list has paths and hashes. The guest agent opens the path as the asking program sees it, through `/proc/PID/root/PATH`, because each container has its own files. If the hash fits, it stores the device and the `inode` of the file in the hook's table.
 
-**`gh` has no credential in this example.** afakt never adds one for a forge to a program's request. For other services, [Network credentials](network-credentials.md#other-services) says how a secret gets into a request, and the program's name has no part in it.
+**`gh` runs without a credential in this example,** because the workload's spec lacks an entry for that host. [Network credentials](network-credentials.md#other-services) says how an entry adds a secret to a request, whatever the program's name is.
 
 ## Use of the information
 

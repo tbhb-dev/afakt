@@ -73,6 +73,8 @@ Inside a deployment, each party has a [SPIFFE](https://spiffe.io/docs/latest/spi
 
 A worker can only vouch for workloads that the server placed on it. A stolen worker certificate doesn't open the workloads of another host.
 
+**A resume from memory continues the same boot with a new supervisor.** The guest still accepts certificates from the certificate authority of the boot, so the key of that authority and the key of the boot wait in the encrypted file with the [saved memory](kept-files.md#saved-memory), and nowhere else. The new supervisor reads them once, and the worker deletes the file. Both keys give a reader nothing that the memory itself doesn't.
+
 **When a supervisor gets a new worker,** it keeps its key and certificate. If a second connection claims to be the supervisor of the same instance, the server closes the older one before the newer one may do anything. It refuses one from an instance with a lower [number](instances.md#counters).
 
 **After a long sleep, certificates have expired.** The worker has a second, permanent key in the keychain of the operating system, which it registered when it joined. With it, the worker gets a new certificate and then vouches for its supervisors again. Revoking this key removes the host.

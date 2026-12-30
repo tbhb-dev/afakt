@@ -98,7 +98,7 @@ The guest's kernel settings apply to all containers, and one container can't cha
 | The image's user | From the image | Main processes in `Standard` and `Privileged` |
 | Root | 0 | A main process, if its preset allows it. A launch, if somebody asks for it there and the agent's profile allows it (proposed) |
 
-The home disk belongs to the run user. The workspace belongs to the [user and group of the default container's main process](../workspaces/volume.md#the-volume). A main process with another ID can't write to `/workspace`, unless its group can. Mounts that map the owner could solve that later.
+The home disk belongs to the run user. The workspace belongs to the [user and group of the default container's main process](../workspaces/volume.md#the-volume), or to user 1000 if that's root. A main process with another ID can't write to `/workspace`, unless its group can. Mounts that map the owner could solve that later.
 
 ## Landlock
 
@@ -188,11 +188,11 @@ Landlock knows ports, and no addresses. One rule for a port covers the guest its
 | Development | 3000 to 3010, 4000 to 4010, 5000 to 5010, 5173, 8000 to 8010, 8080 to 8090, 9000 to 9010 |
 | Ephemeral ports | 60000 to 61023 |
 
-Ports that a container declares in the spec join this list for all launches and commands of the workload (proposed). The list has no message brokers, such as RabbitMQ on 5672, Kafka on 9092, or NATS on 4222. A sidecar with one works without another setting, if its spec declares the port. For one outside the workload, the profile adds the port.
+Ports that a container declares in the spec join this list for all launches and commands of the workload (proposed). The list has no message brokers, such as RabbitMQ on 5672, Kafka on 9092, or NATS on 4222. A sidecar with one works without another setting, if its spec declares the port. No field widens Landlock's network rules beyond that yet, so a task can't connect to a broker outside the workload on such a port.
 
-**A server in a task can listen on** the ports for development, databases, caches, and debuggers, and on the ephemeral ones. That way, a local database works on the port that its clients expect. It can also ask for port 0, which means that the kernel picks one. For UDP, port 0 is the only choice. A [preview](network-ingress.md) needs a port from this list too.
+**A server in a task can listen on** the ports for development, databases, caches, and debuggers, and on the ephemeral ones. The ports that a container declares count too (proposed). That way, a local database works on the port that its clients expect. It can also ask for port 0, which means that the kernel picks one. For UDP, port 0 is the only choice. A [preview](network-ingress.md) needs a port from this list too.
 
-**Port 0 is in every list.** A profile or a request for a task or conversation can't remove it. Some harnesses open a server for themselves that way, and exit if they can't.
+**Port 0 is in every list.** Some harnesses open a server for themselves that way, and exit if they can't.
 
 ### Reserved ports
 
@@ -203,28 +203,9 @@ The guest agent listens on two ports of the guest for the network. No task may c
 | 14443 | Target for redirected connections. See [Process identity](process-identity.md) |
 | 15001 | Entry to the network for all containers. See [Network egress](network-egress.md) |
 
-The server refuses a list with one of them as an entry, with the error `sandbox-ports-invalid`. A range may include one, and the guest agent cuts it out. Because rules have no addresses, a task can't connect to these ports on the internet either.
+The server refuses a spec with one of them in a container's `ports`, with the error `sandbox-ports-invalid`. A range in `common` may include one, and the guest agent cuts it out. Because rules have no addresses, a task can't connect to these ports on the internet either.
 
 **DNS is the exception.** The guest agent answers on port 53, and tasks need it.
-
-### Other port lists
-
-An agent's profile can set `sandbox.ports`, and so can the request that creates a task or conversation. The value of the request replaces the one from the profile.
-
-| Value | Effect |
-| --- | --- |
-| `common` | The default |
-| `{add_connect, add_bind}` | The default with more ports |
-| `{connect, bind}` | Lists of your own, which replace the default. One that you leave out stays at the default |
-| `all-but-listeners` | Connecting to all ports from 1 to 65535 but the reserved ones. Listening stays at the default |
-
-- A list has single ports and ranges, such as `7000-7010`, with 256 entries at most. UDP follows the list for connecting.
-- The rules for port 0 and for the reserved ports apply to every form.
-- For one more port, use the form with `add_`. Such a profile also gets later changes of the default.
-- A command from `exec` always has `common`, because it has no profile.
-- The host sends the list as written. The guest agent expands it and gives the launcher single ports and ranges.
-
-`all-but-listeners` takes about 65,000 rules. From measurements with 56,600 rules, a task should start 55 to 65 milliseconds later with it.
 
 ### Kernel settings
 
@@ -249,8 +230,8 @@ afakt's tests ran agents, browsers, package managers, and databases as launches.
 | The sandbox of a harness | Sandboxes don't nest | afakt turns it off. The task's own limits replace it |
 | `sudo` | It's a `setuid` program | Use [`afakt workload debug`](command-execution.md), or do the work when you build the image |
 | `script`, `expect`, `tmux` | They open a terminal | Run them from a main process in `Standard` |
-| A server on an unusual port, such as 6006 | The port isn't in the list | Add it to `add_bind` in `sandbox.ports`, and to `add_connect` if another task has to reach it |
-| A port that Docker publishes in the guest, such as 9999 | The task can't connect to it, if it isn't in the list | Publish on a port for development, or add it to `add_connect` |
+| A server on an unusual port, such as 6006 | The port isn't in the list | Start the server on a port for development |
+| A port that Docker publishes in the guest, such as 9999 | The task can't connect to it, if it isn't in the list | Publish on a port for development |
 
 **Without its own sandbox, Chrome doesn't separate web pages from the task.** A page that takes over the browser has the rights of the agent, which include its workspace and its network. The task's limits and the virtual machine still hold.
 
@@ -280,13 +261,14 @@ For that reason, a container with the Docker add-on counts as `Privileged` for a
 - **Reading process information.** Tasks of the same user see each other's command lines in `/proc`. Landlock stops them from reading the other's memory and environment.
 - **Bugs in the kernel.** Whoever has one controls the guest.
 - **Programs that aren't tasks,** such as the ones in containers from Docker.
+- **A hook that somebody plants in a workspace runs at the next start.** afakt accepts that, because the boundary is the virtual machine. It never runs Git on the host with a guest's `.git` folder.
 
 ## When something is wrong
 
 | Situation | Result |
 | --- | --- |
 | The kernel has no Landlock, or less than ABI 6 | The task doesn't start: `landlock-unavailable`. afakt never runs it without the rules |
-| A list has a reserved port, or has more than 256 entries | The server refuses the profile, or the spec of the task or conversation: `sandbox-ports-invalid` |
+| A container's `ports` has a reserved port, or more than 256 entries | The server refuses the spec: `sandbox-ports-invalid` |
 | A program touches a forbidden file or port | The program gets `Permission denied`, as with file permissions. afakt doesn't get a report |
 | `sudo` in a command | `sudo` fails with a message about the `no new privileges` flag |
 | The guest's settings differ from the ones that the host sent | The host notices when it compares them, and the create fails (proposed). A hostile guest can lie about that |
@@ -298,13 +280,13 @@ For that reason, a container with the Docker add-on counts as `Privileged` for a
 - **Every harness** finishes a real task under `common`.
 - **Common programs run as launches.** Examples are Chrome, Playwright, Puppeteer, npm, pip, Git over SSH, a development server, PostgreSQL, the debugger of Node.js, and Docker with Compose.
 - **Codex with a terminal of its own.** One of its tools has an option for that.
-- **The time to start a task** with the narrow rules, the wide rules, and `all-but-listeners`.
+- **The time to start a task** with the narrow rules and the wide rules.
 
 Some of this ran with a prototype, on Linux 6.12 with ABI 6 and on a kernel with ABI 11. **These parts are open:**
 
 - The harnesses ran under a list a little shorter than `common`. For listening, only ports 5432 and 9229 had a test of their own.
 - Nobody has tried a kernel with ABI 9 or later on macOS.
-- The wide rules, `all-but-listeners`, and Landlock together with the capture through `nftables` have no measurement yet.
+- The wide rules, and Landlock together with the capture through `nftables` have no measurement yet.
 
 ## In the first iteration
 

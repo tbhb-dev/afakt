@@ -16,7 +16,7 @@ sidebar: {label: Overview, order: 0}
 
 # Agent dispatcher
 
-The [agent dispatcher](../../../../../terms/agent-dispatcher.md) takes one launch of an agent from `queued` to a stored result. On the way, it checks the launch and has a workload made for it. After the run, it reads the output. None of this is on `main` yet.
+The [agent dispatcher](../../../../../terms/agent-dispatcher.md) takes one launch of an agent from `Queued` to a stored result. On the way, it checks the launch and has a workload made for it. After the run, it reads the output. None of this is on `main` yet.
 
 | | |
 | --- | --- |
@@ -37,37 +37,37 @@ These pages have the rest:
 
 ![The agent dispatcher starts in checking. From there, an account at its limit leads to account-wait, and a reset leads back to checking. Once the checks pass, the launch goes through preparing and binding to queued. It's running while the harness runs. Whenever the start ends, queued or running leads to collecting, also after a stop, and collecting leads to finished. For another account, queued leads to switching, and from there back to binding. If a worker has claimed the workload already, switching leads back to queued. After a stop, it leads to collecting. A hold leaves the launch in queued. Before queued, a stop or a refusal leads straight to finished. A dashed line leads from finished to a box with the faults that can be behind it, such as an incomplete result.](./states.d2)
 
-A state here is a step of the workflow. The launch's row has only `queued`, `running`, and the end with its outcome.
+A state here is a step of the workflow. The launch's row has only `Queued`, `Running`, and the end with its outcome.
 
 | State | Launch | When | To | What the agent dispatcher does |
 | --- | --- | --- | --- | --- |
-| `checking` | `queued` | The work key and an account are fine | `preparing` | Checks both |
-| `checking` | `queued` | A live launch has the same work key | finished | Stores `refused` with the reason `twin`. [A second launch for the same work](faults.md#faults) can end the workflow here |
-| `checking` or `preparing` | `queued` | The [account is at its limit](../../execution.md#an-account-at-its-limit) | `account-wait` | Waits for the reset |
-| `account-wait` | `queued` | The limit has reset | `checking` | Checks again |
-| `preparing` | `queued` | The spec is ready | `binding` | Picks an account, and writes the spec. The project's files come from [`workspace`](../../../workspaces/volume.md#sources) in the template |
-| `binding` | `queued` | The launch is bound and released | `queued` | Writes the binding number, starts the workload on hold, binds, and releases |
-| `queued` | `queued` | The harness runs | `running` | Marks the launch as `running`. A launch over the Agent Client Protocol (ACP) gets its session owner |
-| `queued` | `queued` | The account reaches its limit, another one on the list is free, and the task or conversation didn't ask for one | `switching` | Gets that from `AwaitAccount` |
-| `switching` | `queued` | The old instance has ended, and nothing of it has run | `binding` | Goes through the [steps of a switch](#a-switch-to-another-account) |
-| `switching` | `queued` | The hold fails with `already-started` | `queued` | Leaves the workload alone, because a worker has it |
-| `switching` | `queued` | A stop | `collecting` | Waits for the end of the old instance, and doesn't start another |
-| `queued` | `queued` | The account reaches its limit, and no other one is free | `queued` | Nothing. The agents layer in the server sets the hold, and releases it after the reset. The dispatcher only reads the result (proposed) |
-| `queued` | `queued` | The instance ends before the harness runs, as for a guest that doesn't boot | `collecting` | `WaitRunning` returns `false`, and `Wait` has the end with its reason. The launch is never `running`, and ends with that reason |
-| `running` | `running` | The workload ends, also after a stop | `collecting` | Waits in `Wait` |
-| `collecting` | `queued` or `running`, then ended | The server has the result | finished | Reads the output, and the state of the [output folder](../../../workloads/input-output.md#for-agents). After that, it ends the access to the gateway and stores one outcome. [An incomplete result](../../../../faults/agent-result-incomplete.md) or [a failed output](faults.md#faults) can end the workflow here |
-| Any before `queued` | ended | A stop, or a refusal | finished | Stops a held workload, and stores `cancelled` or `refused` |
+| `checking` | `Queued` | The work key and an account are fine | `preparing` | Checks both |
+| `checking` | `Queued` | A live launch has the same work key | finished | Stores `Refused` with the reason `Twin`. [A second launch for the same work](faults.md#faults) can end the workflow here |
+| `checking` or `preparing` | `Queued` | The [account is at its limit](../../execution.md#an-account-at-its-limit) | `account-wait` | Waits for the reset |
+| `account-wait` | `Queued` | The limit has reset | `checking` | Checks again |
+| `preparing` | `Queued` | The spec is ready | `binding` | Picks an account, and writes the spec. The project's files come from [`workspace`](../../../workspaces/volume.md#sources) in the template |
+| `binding` | `Queued` | The launch is bound and released | `queued` | Writes the binding number, starts the workload on hold, binds, and releases |
+| `queued` | `Queued` | The harness runs | `running` | Marks the launch as `Running`. A launch over the Agent Client Protocol (ACP) gets its session owner |
+| `queued` | `Queued` | The account reaches its limit, another one on the list is free, and the task or conversation didn't ask for one | `switching` | Gets that from `AwaitAccount` |
+| `switching` | `Queued` | The old instance has ended, and nothing of it has run | `binding` | Goes through the [steps of a switch](#a-switch-to-another-account) |
+| `switching` | `Queued` | The hold fails with `AlreadyStarted` | `queued` | Leaves the workload alone, because a worker has it |
+| `switching` | `Queued` | A stop | `collecting` | Waits for the end of the old instance, and doesn't start another |
+| `queued` | `Queued` | The account reaches its limit, and no other one is free | `queued` | Nothing. The agents layer in the server sets the hold, and releases it after the reset. The dispatcher only reads the result (proposed) |
+| `queued` | `Queued` | The instance ends before the harness runs, as for a guest that doesn't boot | `collecting` | `WaitRunning` returns `false`, and `Wait` has the end with its reason. The launch is never `Running`, and ends with that reason |
+| `running` | `Running` | The workload ends, also after a stop | `collecting` | Waits in `Wait` |
+| `collecting` | `Queued` or `Running`, then ended | The server has the result | finished | Reads the output, and the state of the [output folder](../../../workloads/input-output.md#for-agents). After that, it ends the access to the gateway and stores one outcome. [An incomplete result](../../../../faults/agent-result-incomplete.md) or [a failed output](faults.md#faults) can end the workflow here |
+| Any before `queued` | ended | A stop, or a refusal | finished | Stops a held workload, and stores `Cancelled` or `Refused` |
 
-A launch ends as `succeeded`, `failed`, `cancelled`, `timed-out`, `lost`, or `refused`. To decide, the workflow reads [the end of the instance](../../../workloads/scheduling.md#the-end-of-an-instance) and the output.
+A launch ends as `Succeeded`, `Failed`, `Cancelled`, `TimedOut`, `Lost`, or `Refused`. To decide, the workflow reads [the end of the instance](../../../workloads/scheduling.md#the-end-of-an-instance) and the output.
 
 ### A switch to another account
 
 [An instance has one account](../../execution.md#an-account-at-its-limit), so another account needs another instance of the same workload. Only one of the two may ever run. This has five steps (proposed):
 
-1. **Hold.** The dispatcher sets a hold on the old instance. If a worker has claimed it in the meantime, the hold fails with `already-started`, and the launch stays with its account.
+1. **Hold.** The dispatcher sets a hold on the old instance. If a worker has claimed it in the meantime, the hold fails with `AlreadyStarted`, and the launch stays with its account.
 2. **Note the switch.** It writes the new LLM profile into the launch's row as the next one. From here on, the end of the old instance isn't the end of the launch.
 3. **Stop.** It stops the old instance, and waits.
-4. **Unbind.** One transaction removes the old binding and raises the binding number. The next profile becomes the current one. With a stop mark, the transaction fails, and the launch ends as `cancelled`.
+4. **Unbind.** One transaction removes the old binding and raises the binding number. The next profile becomes the current one. With a stop mark, the transaction fails, and the launch ends as `Cancelled`.
 5. **Start again.** The dispatcher goes on in `binding`, and asks for a new instance with the new number.
 
 A new dispatcher that finds a next profile in the row goes on with step 3. Without one, it can't take the end of a stopped instance for a switch.

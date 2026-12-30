@@ -34,7 +34,7 @@ Every writable path belongs to a known disk. That way, it's clear [what the next
 
 [Volumes](spec/volumes.md) defines the volumes, and [Workload model](model.md) the other terms. [VM disks](vm-disks.md) describes how the host makes and attaches the disks, and which folders they have in the guest.
 
-![The paths of a container, grouped by what's behind them. The image disk is read-only and gives the root. On the scratch disk are the writable layer of the root, /tmp, /var/tmp, and scratch volumes. The workspace disk has /workspace and /output, and the home disk has the home folder. On the system disk are /input and /context, which are read-only for the container. Memory has /run and /dev/shm.](./container-filesystem.d2)
+![The paths of a container, grouped by what's behind them. The image disk is read-only and gives the root. On the scratch disk are the writable layer of the root, /tmp, /var/tmp, and scratch volumes. The workspace disk has /workspace, and the home disk has the home folder. You find /mnt/workload/output on the output disk. For input there's a disk with /mnt/workload/input, which is read-only for the container. Memory has /run and /dev/shm.](./container-filesystem.d2)
 
 ## Disks
 
@@ -58,7 +58,7 @@ Every writable path belongs to a known disk. That way, it's clear [what the next
 | --- | --- | --- | --- |
 | `/` | The image disk. If it's writable, changes go to scratch | Read-only in the preset `Strict` | In `Standard` and `Privileged`, whoever the file permissions allow |
 | `/tmp`, `/var/tmp` | Folders on scratch, one pair for each container | `nosuid`, `nodev` | All users |
-| `/workspace`, with a link to it at `/mnt/workload/workspace` | The workspace disk | `nosuid`, `nodev` | Its [owner](../workspaces/volume.md#the-volume), the user of the default container's main process |
+| `/workspace`, with a link to it at `/mnt/workload/workspace` | The workspace disk | `nosuid`, `nodev` | Its [owner](../workspaces/volume.md#the-volume), the user of the default container's main process, or user 1000 if that's root |
 | `/mnt/workload/output` | The output disk | `nosuid`, `nodev` | The run user |
 | The home folder | The home disk | `nosuid`, `nodev` | The run user |
 | Scratch volumes | Folders on scratch | `nosuid`, `nodev` | The owner of the image's folder, or the run user |

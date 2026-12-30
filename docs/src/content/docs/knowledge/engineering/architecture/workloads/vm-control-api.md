@@ -202,7 +202,7 @@ Calls go from the host to the guest, which sends the answers. After a break, the
 | --- | --- | --- | --- |
 | `health` | Checks guest agent health | Yes | 1 s, 5 s |
 | `syncClock` | Sets the clock | Yes | 1 s, 5 s |
-| `workspace.hydrate` | Mounts the disks and hydrates the workspace | Yes | 10 min, 1 h |
+| `workspace.hydrate` | Mounts the disks and fills the workspace | Yes | 10 min, 1 h |
 | `workspace.checkout` | Checks a commit of a Git bundle out in an empty workspace | Yes | 5 min, 1 h |
 | `workspaceStatus` | Checks for file changes since the start | Yes | 10 min, 1 h |
 | `workspaceDiff` | Sends the changes as a patch | Yes | 10 min, 1 h |
@@ -230,7 +230,7 @@ Calls go from the host to the guest, which sends the answers. After a break, the
 | `git.run` | Runs one Git operation | Reading: yes. Else by ID | 10 min, 1 h |
 | `shutdown` | Ends everything and saves the disks | Yes | Grace period and 10 s |
 
-The `container.*`, `fs.*`, and `git.*` groups, `top`, and `confirmOutput` are proposals.
+The `container.*`, `fs.*`, and `git.*` groups, `top`, `confirmOutput`, `input.write`, `freeze`, and `thaw` are proposals. [Workspace](#workspace) describes the last three. The table leaves these three out, because their repeat rules and time limits aren't designed yet.
 
 The guest sends **notifications,** which have no answer:
 
@@ -276,7 +276,7 @@ The names in the parameter tables below are complete, and an unknown one is an e
 
 [Containers](#containers) and [Files and repository operations](#files-and-repository-operations) have the rules for `container.*` and `git.run`.
 
-**`shutdown`** answers with `saved`, the names of the disks that the guest saved: `workspace`, `home`, and `scratch`.
+**`shutdown`** answers with `saved`, the names of the disks that the guest saved. On `main`, these are `workspace`, `home`, and `scratch`. Names for the other lasting disks aren't designed yet.
 
 **In answers,** `shutdown` always has `saved`, `health` always has `uptime_ms`, `workspaceStatus` always has `changed`, `workspaceDiff` always has each of its fields, and `taskExited` always has `task_id` and `code`. Other fields in these messages are optional.
 
@@ -287,7 +287,7 @@ Some calls need another one first:
 | Once this has happened | These calls work |
 | --- | --- |
 | The control stream has opened | `syncClock` as the first call. Then `health`, `workspace.hydrate`, `watchPorts`, `openPort`, and `shutdown` |
-| `workspace.hydrate` has answered | `extractChanges` |
+| `workspace.hydrate` has answered | `input.write` (proposed) before the first container, and `extractChanges` |
 | `workspace.hydrated` has arrived | `workspaceStatus`, `workspaceDiff`, `workspace.archive`, `container.create`, `fs.*`, and `git.run`. In a builder, `workspace.export` |
 | `container.create` has answered | `workspace.checkout`, once in each boot, and only before `container.start` |
 | `container.start` has answered | `exec`, `debug`, and `top` for this container, until its first process ends |
@@ -331,38 +331,38 @@ Before a launch, the worker gives the proxy the command of the launch, for `cont
 
 ### Workspace
 
-[The workspace volume](../workspaces/volume.md) says how a workspace gets its files, and it calls for other operations than `workspace.checkout` and `workspaceDiff`, which aren't designed yet. Workspace images, and so `workspace.export` and builders, wait for the design of prebuilt workspaces.
+[The workspace volume](../workspaces/volume.md) says how a workspace gets its files, and it calls for other operations than `workspace.checkout` and `workspaceDiff`, which aren't designed yet. Workspace images, and so `workspace.export`, builders, and the mode and disks that they need, wait for the design of prebuilt workspaces.
 
-**`workspace.hydrate`** runs once in each boot, before the first container. [Workspace contents](../workspaces/contents.md#hydration) says what hydration means, and how the workspace picks the mode. On a Mac, `afakt workload create --repo` doesn't use `workspace.hydrate`: it sends a Git bundle over `exec` and unpacks it in `/workspace`.
+**`workspace.hydrate`** runs once in each boot, before the first container. It mounts every disk of the instance by its role. It fills the workspace on the [first instance only](../workspaces/volume.md#the-first-instance-only): empty, from Git, or from the bundle of a folder. [Workspace contents](../workspaces/contents.md#hydration) says what hydration means, and how the workspace picks the mode. On a Mac, `afakt workload create --repo` doesn't use `workspace.hydrate`: it sends a Git bundle over `exec` and unpacks it in `/workspace`.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `mode` | `fresh`, `empty`, `restart`, `build` | See below |
-| `devices` | 1 to 4 | The disks: `role`, `identity`, and `bytes` |
-| `generation` | Integer from 0 | The [number of the last set](instances.md#counters) that included the disks |
-| `image` | `digest` and `commit` | The workspace image. For `fresh`, and for `restart` if the workspace has one |
-| `start_commit` | 40 to 64 hex digits | The commit to check out. For `fresh` and `build` |
+| `mode` | `fresh`, `empty`, `restart` | See below |
+| `devices` | A list | The disks: `role`, `identity`, and `bytes` |
+| `generation` | Integer from 0 | The [`disksVersion`](instances.md#counters) of the set of disks |
+| `start_commit` | 40 to 64 hex digits | The commit to check out. For `fresh` |
 | `start_ref` | String, up to 1,024 | The ref to fetch it from |
 | `fetch_refs` | Up to 64 strings of 1,024 | More refs that the launch needs |
 | `setup_timeout_ms` | Integer from 1 | The time for the repository's setup script |
 
-A device's `role` is `image`, `workspace`, `home`, `scratch`, or `build`. Its `identity`, up to 128 characters, is the serial number, the number on the controller, or the place on the USB controller. `bytes` is the exact size. [VM disks](vm-disks.md) has the checks.
+A device's `role` is `scratch`, `workspace`, `home`, `volume`, `output`, or `input`. Its `identity`, up to 128 characters, is the serial number, the number on the controller, or the place on the USB controller. `bytes` is the exact size. [VM disks](vm-disks.md) has the checks.
 
-| Mode | Disks | Steps |
+| Mode | Instance | Steps |
 | --- | --- | --- |
-| `fresh` | `image`, `workspace`, `home`, `scratch` | Mount. Fetch `start_ref` if the image isn't at the start commit, and `fetch_refs` if there are any. Check out. If the image was older, run the setup script. Both fetches depend on [an open question](../workspaces/contents.md#open-question) |
-| `empty` | `workspace`, `home`, `scratch` | Mount. Nothing else. For a new workspace without a repository |
-| `restart` (proposed) | `workspace`, `home`, `scratch`, and `image` if the workspace has one. All from an earlier instance | Mount, and compare the generation with the one on the disk. Keep the disks without formatting them. Skip the fetch and the setup script |
-| `build` | `build`, `scratch` | Clone the start commit into `/work/build/tree`, and run the setup script with `AFAKT_SETUP_PHASE=build` |
+| `fresh` | The first, with a repository | Mount. Fetch `start_ref` and any `fetch_refs`. Check out. With a credential, the fetch goes through the [forge proxy](network-credentials.md#git) |
+| `empty` | The first, without a repository | Mount. Nothing else |
+| `restart` (proposed) | A later one | Mount, and compare `generation` with the one on the disks. Keep the lasting disks without formatting them. Skip the fetch and the setup script |
+
+No mode takes the bundle of a folder yet.
 
 1. The guest checks the devices, mounts them, fetches, and checks out.
 2. **Then it answers,** with `mounted` (the roles) and `generation`.
-3. After the answer, it runs the setup script and checks that no file under Git's control changed.
+3. After the answer, it runs the setup script, if one is due, and checks that no file under Git's control changed.
 4. It writes `hydrated.json`, with the generation, and the commits if there's a repository, and sends `workspace.hydrated`.
 
 Without a repository, the guest only checks and mounts the disks in steps 1 to 3.
 
-**The answer comes before the setup script** so that the route to the forge has closed before code from the repository runs. [Hydration](../workspaces/contents.md#hydration) has the reason, and [Network credentials](network-credentials.md#git) the rules.
+**The setup script waits for [prebuilt workspaces](../workspaces/volume.md#prebuilt-workspaces-later),** and so do step 3 and all fields with `setup` in their name. Until then, a spec can do such work in an init container, whose [logs](command-execution.md) have the output. The answer comes before the script because its result doesn't change whether the workspace has its files.
 
 - **Git runs as the run user,** with hooks and `core.fsmonitor` off.
 - **A repeat on the same disks** returns the stored answer and sends the stored report again, from `hydrated.json`.
@@ -373,7 +373,7 @@ Without a repository, the guest only checks and mounts the disks in steps 1 to 3
 | Field | Meaning |
 | --- | --- |
 | `request_id` | The ID of the `workspace.hydrate` call |
-| `head`, `image_commit` | The commits. Missing without a repository |
+| `head` | The commit. Missing without a repository |
 | `fetched` | Whether it fetched |
 | `setup` | `status` (`none`, `ok`, `failed`, `timed-out`), `exit_code`, `duration_ms`, and `output_tail` with the last 4 KiB |
 | `tracked_clean` | Whether the files under Git's control are unchanged. Missing without a repository |
@@ -383,7 +383,7 @@ Without a repository, the guest only checks and mounts the disks in steps 1 to 3
 - **Only `request_id` is always there.** After a success, all fields but `error` are, except for those that need a repository. If a guest sends one of those without a repository, the host drops it. With an `error`, the others say how far the guest got.
 - **After a `restart`,** `fetched` is `false`, and the status of `setup` is `none`.
 - **A setup script that fails isn't an error here.** The launch goes on, and the report says so.
-- **After any real error, in the answer or in the report, the host destroys the machine.** That's also what happens when the time runs out. In `fresh`, `empty`, and `build`, it never uses the disks again, and another try gets empty ones. After a failed `restart`, the disks stay with the workload, which [tries again](instances.md#starting-and-stopping).
+- **After any real error, in the answer or in the report, the host destroys the machine.** That's also what happens when the time runs out. In `fresh` and `empty`, it never uses the disks again, and another try gets empty ones. After a failed `restart`, the disks stay with the workload, which [tries again](instances.md#starting-and-stopping).
 - **The host accepts one report for each call,** and drops any other.
 
 | Error of `workspace.hydrate` | Code |
@@ -404,13 +404,13 @@ Without a repository, the guest only checks and mounts the disks in steps 1 to 3
 
 **`workspaceStatus` and `workspaceDiff` never use the agent's Git folder.** [The patch](../workspaces/contents.md#the-patch) has the steps, what `from` may name, and the limit.
 
-**Input doesn't need a call here.** The guest writes the [input disk](input-output.md#input) before the first container starts.
+**The input comes after `workspace.hydrate` and before the first container.** The host sends each archive through a stream, with `input.write` (proposed). The guest unpacks it onto the [input disk](input-output.md#input) by the rules there.
 
 **`extractChanges`** only has the output: `results.json` and `failure`, and then an uncompressed tar file of the rest. [Input and output](input-output.md#when-afakt-collects-it) has the order. Changes in `/workspace` leave through `workspaceDiff`, or without a repository through `workspace.archive`. The method has no parameter for a Git ref, and the guest refuses one. `left_out` is the number of entries that [each archive leaves out](../workspaces/contents.md#entries-that-stay-out), such as the `.git` of a clone.
 
 **`workspace.archive`** sends the files in `/workspace` as a tar file with `zstd`, without any `.git`. [The archive of the files](../workspaces/contents.md#the-archive-of-the-files) has what's in it, and the fields of the report. The host counts the bytes, stops at its own limit, and never unpacks them.
 
-**At the end of an instance,** the supervisor calls `extractChanges`, and `workspaceDiff` or `workspace.archive`, after the last container has ended, and `shutdown` after that (proposed). It picks by whether the workspace started from a repository, and never by the disk. It stores both results without reading them, and the numbers from the answers beside them. After a `stop`, these calls have only [what's left of the stop](lifecycle.md#exit). No call packs a disk, because the worker does that once the virtual machine is gone. A [suspension](instances.md#idle-conversations) also needs the guest to pause the programs and freeze the file systems, and no call does that yet.
+**At the end of an instance,** the supervisor calls `extractChanges`, and `workspaceDiff` or `workspace.archive`, after the last container has ended, and `shutdown` after that (proposed). It picks by whether the workspace started from a repository, and never by the disk. It stores both results without reading them, and the numbers from the answers beside them. After a `stop`, these calls have only [what's left of the stop](lifecycle.md#exit). No call packs a disk, because the worker does that once the virtual machine is gone. A [suspension](instances.md#idle-conversations) and a [snapshot](snapshots.md#taking-one) also need `freeze` and `thaw` (proposed), which freeze the file systems in the guest and thaw them. The guest thaws itself after a limit and when it loses its connection, and reports whether the [freeze](snapshots.md#the-freeze) lasted the whole time. The parameters, time limits, and errors of both calls aren't designed yet.
 
 **`workspace.export`** turns the clone of a builder into a workspace image. [The build](../workspaces/contents.md#the-build) has the steps. `limit` is the largest image that the repository may have. A guest that isn't a builder returns `no_export_image`.
 
@@ -514,9 +514,10 @@ A **mount** has a `type`, a `path`, and `read_only`. Each uses `nosuid` and `nod
 | Type | More fields | Rule |
 | --- | --- | --- |
 | `workspace`, `output` | | At most once |
-| `input`, `context` | | At most once, and `read_only` is true |
+| `input` | | At most once, and `read_only` is true |
 | `home` | `seed`: first copy this image's home folder to a new home disk | At most once. The host creates the default container first, with `seed` |
 | `scratch` | `name` | |
+| `volume` (proposed) | `name` | A volume with a disk of its own |
 | `image` | `name`, `digest` | With `read_only` false, changes go to scratch |
 
 `path` is absolute, `~`, or `~/PATH`. The guest replaces `~` with the run user's home in the image. The fixed mounts aren't in the list: `/tmp`, `/var/tmp`, `/run`, `/dev`, `/proc`, `/sys`, `/.afakt`, and files in `/etc`. In the [editor's container](network-ingress.md#container-of-the-editor), the guest agent adds the editor's two sockets to `/.afakt` itself, because it knows the container by its reserved name (proposed).
@@ -639,7 +640,7 @@ A *task* is a process with a log. This includes main processes, commands, and de
 | `container` | The name. Without it, the default container |
 | `command` | `args` (1 to 4,096), `env` (up to 256, `NAME=value`), and `dir` (an absolute path). `debug` can leave it out, and starts the image's shell |
 | `tty_size` | `{"width": 120, "height": 40}`, each 1 to 65,535 |
-| `ports` | The [Landlock](container-hardening.md) rules for ports: `{"preset": "common"}`, `{"preset": "all-but-listeners"}`, or lists with up to 256 entries in `connect` and `bind` or in `add_connect` and `add_bind` (proposed). An entry can be `"8080"` or `"8000-8100"`. Without `ports`, `common`. The host sends the rules as somebody wrote them, and the guest agent expands them |
+| `ports` | The [Landlock](container-hardening.md) rules for ports: `{"preset": "common"}`, `{"preset": "all-but-listeners"}`, or lists with up to 256 entries in `connect` and `bind`. No field widens the Landlock network rules yet. An entry can be `"8080"` or `"8000-8100"`. Without `ports`, `common`. The host sends the rules as somebody wrote them, and the guest agent expands them |
 | `tunnel` | `id` for the output stream, `input_id` for the input stream, and `offset` (0 by default). Without this field, `exec` runs detached. The schema has no `role` yet, so each tunnel is the writer, and `exec` has no `ports` yet |
 
 - **The guest agent starts each task through containerd.** It sends the signals and writes the log itself. [Container processes](container-init.md#commands-from-exec) has the steps in the container.
@@ -789,7 +790,7 @@ These checks guard against accidents. The boundary is the virtual machine. In th
 
 **`shutdown`** takes `grace_ms`, from 0 (the default) to 60,000, and returns `saved`, the names of the disks that it saved. It's also to return `generation`, the [`disksVersion`](instances.md#counters) that it wrote (proposed).
 
-- **The answer means that the files are safe.** All processes have ended, and the guest has synced and unmounted the disks. The guest then powers off, and the host ends the machine after 5 seconds at the latest (proposed).
+- **The answer means that the files are safe.** All processes have ended, and the guest has synced and unmounted the disks. The guest then powers off, and the host ends the machine after 1 second at the latest.
 - **An error leaves the save unconfirmed,** because a disk couldn't be unmounted, a write failed, or a process was still there a second after `KILL`. The code is `-32603`, with the reason `save_failed`. The host ends the machine anyway.
 - **[VM init](vm-init.md) has the order** of the steps in the guest.
 - **The supervisor starts its own timer first,** of the grace period plus 10 seconds. A guest that never answers can't delay the end.
@@ -1084,7 +1085,7 @@ A map has no `properties`, `required`, or `minProperties`. The published schema 
 
 ## Versions
 
-**The guest agent, the supervisor, and the proxy come from the same release.** The guest agent isn't part of the VM image. The supervisor puts its own copy into the [files that the guest boots from](vm-images.md#files-from-the-host). When somebody updates afakt, a running workload keeps all three until it ends.
+**The guest agent, the supervisor, and the proxy come from the same release.** The guest agent isn't part of the VM image. The supervisor puts its own copy into the [files that the guest boots from](vm-images.md#files-from-the-host). When somebody updates afakt, a running workload keeps all three until it ends. A [suspended one](instances.md#idle-conversations) can't go on with the supervisor of another release. The worker then deletes its saved memory, and the next instance boots from its disks.
 
 For that reason, afakt has no code for two ends that don't match:
 

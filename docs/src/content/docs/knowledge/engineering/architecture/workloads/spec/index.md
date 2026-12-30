@@ -16,7 +16,7 @@ sidebar: {label: Overview, order: 0}
 
 # The workload spec
 
-A spec describes one workload. afakt fills in the defaults and stores the result with the workload, so a record always shows what ran.
+A spec describes one workload. afakt [stores the spec](../instances.md#the-template) as its caller wrote it, with the fixed defaults, and puts what it picks itself in the status. That way, a record always shows what ran.
 
 [Workload model](../model.md) defines the terms.
 

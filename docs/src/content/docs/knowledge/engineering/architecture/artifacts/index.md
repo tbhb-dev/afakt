@@ -103,8 +103,7 @@ These pages describe artifacts only. After an approval, each of the following ge
 | [Events](../events/envelope.md#the-catalog) | The types `dev.afakt.artifact.changed` and `dev.afakt.artifact.deleted` |
 | [Audit](../audit/actions.md#by-area) | The [actions for artifacts](access.md#audit-records), all in the class API Activity |
 | [Secrets](../secrets/types.md#types) | The type `s3-access-key`, with the server itself as its user |
-| [Workspaces](../workspaces/index.md) | `/output`, its archive, and their faults go away. [A workload's output](../workloads/input-output.md) replaces them |
-| [Agent execution](../agents/execution.md#the-runs-folders) | The request to delete a task or a conversation says what becomes of its artifacts. The [agent profile](../agents/execution.md#the-agent-profile) gets the [two rights](access.md#rights-of-an-agent), and afakt's review profiles set `read: own` |
+| [Agent execution](../agents/execution.md#the-runs-folders) | The request to delete a task or a conversation says what becomes of its artifacts. The [agent profile](../agents/execution.md#the-agent-profile) gets the [two rights](access.md#rights-of-an-agent), and afakt's review profiles set `read: Own` |
 | [Agent spec](../agents/spec/fields.md) | `artifacts` in the spec of a task, and in the result. [Rendering](../agents/spec/rendering.md#instructions) adds one sentence to the instructions |
 | [Project management](../project-management/index.md#parts-of-a-project) | A row for artifacts among the parts of a project |
 | [Network ingress](../workloads/network-ingress.md) | Previews and artifacts share the way to pass a one-time code. A preview page counts as a stranger for an artifact, and the other way round |
@@ -115,8 +114,6 @@ These pages describe artifacts only. After an approval, each of the following ge
 | [Server on Kubernetes](../../../rfcs/0004-server-on-kubernetes/index.md) | An S3 store in the chart, because the pod's own disk ends with the pod |
 | [Release management](../release-management/index.md) | The word [release artifact](../../../terms/release-artifact.md) at the first mention on each page |
 | [Threat model](../../security/threats/index.md) | A threat for a page that attacks its reader, and a control for its frame |
-
-The draft requirements [drafts in the result](../../../../../../requirements/server/drafts-in-result.yaml) and [invalid draft](../../../../../../requirements/server/invalid-draft.yaml) describe the declared drafts that [`results.json`](../workloads/input-output.md) replaces.
 
 ## Not in this design
 
@@ -157,8 +154,8 @@ These records belong to this design, and all have the status `draft`.
 
 | Fault | Leads to | Handled by | Response | Severity | Probability | Criticality |
 | --- | --- | --- | --- | --- | --- | --- |
-| The artifact store doesn't answer, or refuses the server's key | Work blocked | Server | Retry, and then fail with `store-unavailable`. The artifact is as before, and the files are still in the workload | 2 | 3 | 6 |
-| The artifact store is full, or the server's disk is | Work blocked | Server | Fail with `store-full`, and publish nothing | 2 | 2 | 4 |
+| The artifact store doesn't answer, or refuses the server's key | Work blocked | Server | Retry, and then fail with `StoreUnavailable`. The artifact is as before, and the files are still in the workload | 2 | 3 | 6 |
+| The artifact store is full, or the server's disk is | Work blocked | Server | Fail with `StoreFull`, and publish nothing | 2 | 2 | 4 |
 | A version's file is missing in the store, or has another digest | Work lost | Server | Fail for this file, and never send the wrong bytes. The other files still open | 3 | 1 | 3 |
 | The settings lead to another store than the database knows | Can't start | Server | Fail at the start, with both names | 2 | 1 | 2 |
 | Something ends a publish partway | Not cleaned up | Server | None at first. The daily run removes the files without a version | 1 | 3 | 3 |

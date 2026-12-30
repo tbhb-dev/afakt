@@ -30,20 +30,19 @@ outdated: outdated {
 failed: failed {
   style.double-border: true
 }
-fault: "The patch contains a secret\nSomebody else's pull has the same branch name\nThe maker's workspace is behind the start commit\nThe launch ends without its patch\nThere's no patch, answer, or report" {
+fault: "A report contains a secret\nSomebody else's pull has the same branch name\nThe maker's workspace is behind the start commit\nThe launch ends without its result" {
   class: fault
   link: "faults.md#faults"
 }
 
-start -> working: "commit and\ninputs are fixed"
+start -> working: "start commit and\ninputs are fixed"
 working -> checking: "the launch\nhas ended"
-checking -> working: "once, if a\ndraft is invalid"
-checking -> committing: "usable\npatch"
+checking -> working: "failed output,\ncheck, or hook"
+checking -> pushing: "checks and\nhooks pass"
 checking -> explained: "answers or\na reason"
 checking -> delivered: "a short\nreport"
 checking -> too-big: "over the\nsize limit"
 checking -> failed: nothing usable
-committing -> pushing: signed commit
 pushing -> outdated: "the branch\nhas moved"
 pushing -> opening: "first head"
 pushing -> delivered: "head of an\nopen pull"

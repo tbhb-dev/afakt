@@ -16,7 +16,7 @@ sidebar: {label: Overview, order: 0}
 
 # Workload runner
 
-The [workload runner](../../../../../terms/workload-runner.md) handles one reservation on the chosen worker. It prepares and claims the workload, and then only waits for the end. It's the only workflow that an [`afakt-worker`](../../../../../terms/afakt-worker.md) serves. None of this is on `main` yet.
+The [workload runner](../../../../../terms/workload-runner.md) handles one reservation on the chosen worker. It prepares and claims the workload, and then only waits for the end. It's the only workflow that an [`afakt-worker`](../../../../../terms/afakt-worker.md) serves. The workflow isn't on `main` yet.
 
 | | |
 | --- | --- |

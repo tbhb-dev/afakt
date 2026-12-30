@@ -56,7 +56,7 @@ This design counts on the virtual machine as the boundary. Whatever the guest sa
 | For pulling private images: a GitHub packages token | Server | The server checks it with GitHub before storing it, and uses it on `POST /api/v1/image-pulls` on a Mac. No command or worker gets it. See [image pulls](container-images.md#sign-in-to-a-private-registry) | Never |
 | For servers of the Model Context Protocol, later | Server | A gateway in the server | Never |
 | Launch token | Supervisor's memory | Proxy (proposed) | Never |
-| Certificate authority of the workload, a new one for each boot | Supervisor's memory | Signs certificates | Its certificate, without the key |
+| Certificate authority of the workload, a new one for each boot | Supervisor's memory, and during a suspension the encrypted file with the saved memory | Signs certificates | Its certificate, without the key |
 
 - **The server keeps secrets in a store** behind an interface. The first one is the keychain of the operating system. LLM profiles and grants refer to a secret by its ID, and settings by its [name](../secrets/types.md#names-and-references). They don't say which store has it.
 - **No process on the host of a workload has a provider's secret.** That includes the supervisor and the proxy.
@@ -254,42 +254,30 @@ With an API key, each request costs money. The gateway adds up the cost from the
 
 ## Git
 
-A workload whose workspace has a repository reads it from a forge. For a private one, that needs a token. The **forge proxy** is the part of afakt that adds it. The [building block view](../05-building-block-view.md) calls the same part the forge broker, and leaves open whether a workload may fetch through it.
+A workload whose workspace has a repository reads it from a forge. For a private one, that needs a token. The **forge proxy** is the part of afakt that adds it.
 
-**The guest runs plain Git without a token.** For the forge's host, the proxy ends the encrypted session, as for a model. It then sends the request to the server, which adds the token (proposed).
+**The guest runs plain Git without a token.** The token for a request comes from an entry of [`credentials`](../../../rfcs/0009-credential-brokering/rules.md), which has the secret's name, the site, and what a program may do there. For each host and port with an entry, the proxy ends the encrypted session, as for a model. It then sends a matching request to the server, which adds the token (proposed). A request that matches no entry [goes on without the token](../../../rfcs/0009-credential-brokering/requests.md#a-request-that-doesnt-match).
 
-| Request | Answer |
-| --- | --- |
-| `GET /OWNER/REPO.git/info/refs?service=git-upload-pack` for the workload's repository | Goes to the forge, with the token |
-| `POST /OWNER/REPO.git/git-upload-pack` for the same repository | Goes to the forge, with the token |
-| Everything else, such as a push, another repository, Git Large File Storage, or the forge's API | `403` |
-
-- **It only works during a fetch that afakt starts.** The first one is the clone of a [`git` workspace](../workspaces/volume.md#git), and afakt opens this route for that time. It closes before any code from the repository runs, and a request that's still open then ends. A later `fetch` or `pull` that a person starts through afakt opens it again (proposed).
-- **It never opens for a [workspace without a repository](../workspaces/contents.md#git-in-other-parts).** Only the server's record counts for that, and not a clone in the workspace.
-- **At other times,** the forge's host is an ordinary site (proposed). Public repositories work, and private ones don't.
-- **The token reads one repository** and can't write. The repository comes from the workload's spec, and not from the request.
+- **An entry allows its requests as long as the instance has it,** whoever in the workload makes them. With an entry for a private repository, every program of the workload can read it and [send it anywhere that the network allows](../../../rfcs/0009-credential-brokering/security.md#limits-of-the-protection).
+- **The kinds for GitHub only read,** and only with Git, for the repositories in the entry's list. The list comes from the entry, and not from the request. [Kinds for GitHub](../../../rfcs/0009-credential-brokering/rules.md#kinds-for-github) has the addresses.
 - **It only works over HTTPS.** Git over SSH would need a proxy of its own.
-- **A build pushes from a workload of its own.** The maker commits, and a [workload from its snapshot](snapshots.md#the-build-workflow) pushes that one commit.
-- **For a repository on the host's disk,** the host answers these requests itself, without a token.
+- **A build pushes from a workload of its own.** The maker commits, and a [workload from its snapshot](snapshots.md#the-build-workflow) pushes that one commit, with a [`gitPush`](../../../rfcs/0009-credential-brokering/signing.md#gitpush) entry.
+- **A [`folder` workspace](../workspaces/volume.md#folder) doesn't need a token.** The server reads the commit from the repository on disk.
 - **The [rules for the network](network-policies.md) and the audit log** apply to these requests too.
 
 ## Other services
 
-Later, the same method works for services such as a package registry. A program in the guest gets a placeholder in a variable such as `NPM_TOKEN`. When a request goes to the right host, the server replaces it. This method also works for a build in a workload that starts from a private image on `ghcr.io` (proposed).
-
-- **A rule with `inject` has to allow it** for this host. See [Network policies](network-policies.md).
-- **The secret comes from the launch's record.** Neither the placeholder nor the name of the program can pick another one.
-- **Forges are never part of this,** because agents don't get to act on them directly.
+An entry of the kind `http` in the workload's `credentials` does this for any other service, such as a package registry or a private image registry (proposed). [RFC-0009](../../../rfcs/0009-credential-brokering/index.md) has its rules. The proxy adds the secret to each request that matches the entry's host, method, and path, whichever program sends it. Programs need no placeholder for that. Other requests go on without the secret.
 
 ## Certificates for the proxy
 
 To read a request, the proxy has to be the other end of the encrypted session. The guest must trust it for that.
 
-1. The supervisor makes a certificate authority for each boot of a workload. Its key stays in the supervisor's memory, and is gone when the virtual machine stops.
+1. The supervisor makes a certificate authority for each boot of a workload. Its key stays in the supervisor's memory, and is gone when the virtual machine stops. A [suspension](instances.md#idle-conversations) is the exception. The key then goes into the encrypted file with the saved memory, and nowhere else. The new supervisor reads it once, and the worker deletes the file.
 2. Its certificate goes to the guest in [`container.create`](vm-control-api.md#containers), and not in the boot files. Both ends refuse anything but the one certificate, so the key can't go with it. In the container, it's a file on the scratch disk, which is new for each boot. [Container images](container-images.md#certificates) has the details.
 3. When the proxy needs a certificate for a name, it asks the supervisor, which signs one for this name and a short time. The proxy never gets the authority's key.
 
-- **The authority only works for a list of names** (proposed). It has the internal names and the workload's forge, as well as names with `inspect` or a placeholder. The [limit is part of its certificate](https://www.rfc-editor.org/rfc/rfc5280#section-4.2.1.10), so programs in the guest refuse others. The list can't change until the next boot. [Network policies](network-policies.md) says what happens to a name that comes later.
+- **The authority only works for a list of names** (proposed). It has the internal names and the [hosts of the entries](../../../rfcs/0009-credential-brokering/requests.md#decrypted-connections), as well as names with `inspect` or a placeholder. The [limit is part of its certificate](https://www.rfc-editor.org/rfc/rfc5280#section-4.2.1.10), so programs in the guest refuse others. The list can't change until the next boot. [Network policies](network-policies.md) says what happens to a name that comes later.
 - **The supervisor has the same list,** and doesn't sign anything else.
 - **The model proxy's authority covers `llm.afakt.internal`.** For an `agy` profile it also covers `oauth2.googleapis.com`. Each name has its own server certificate.
 - **The signatures are classical for now** (proposed). A later quantum computer could forge them.
@@ -336,9 +324,10 @@ Single requests aren't in the audit log. Each has a row in the gateway's own tab
 
 **For Git:**
 
-- A request without a fetch by afakt, and one after the end of a fetch. Neither gets the token, and neither can read a private repository.
-- A request that's still open when the fetch ends. The proxy cuts it off.
-- During a fetch, a push (`git-receive-pack`), another repository, and the forge's API. All get `403`.
+- A workload without an entry can't read a private repository, and the server doesn't add a token to its requests.
+- With an entry for one repository, a request for another one and a push go without the token.
+- After somebody removes the entry, no request gets the token, and the server ends the requests that are running.
+- After the instance ends, its open requests end within 1 second.
 
 ## In the first iteration
 
@@ -355,7 +344,7 @@ An agent in a workload uses these parts:
 
 ## Open questions
 
-- **Who adds the forge's token?** Recommendation: the server, so that no process on the host has it. All clones then go through the server, so measure a large one first. If that's too slow, the supervisor could add the token to a request that the proxy writes in a small and fixed form. As a third way, the proxy could have the token itself, limited to reading one repository until the workload ends. That would put it into the process that reads the guest's data.
+- **Who adds the forge's token?** Recommendation: the server, so that no process on the host has it. All clones then go through the server, so measure a large one first. If that's too slow, the supervisor could add the token to a request that the proxy writes in a small and fixed form. As a third way, the proxy could have the token itself, limited to reading one repository until the instance ends. That would put it into the process that reads the guest's data.
 - **Where do a harness's own connections to its provider go?** Recommendation: record them for each harness, and leave its settings alone. Later, add built-in rules that refuse a provider's sign-in hosts.
 - **Does Codex work without a WebSocket?** Recommendation: refuse WebSockets, and test a full session with an API key.
 - **Does an operator's limit for spending follow the calendar month?** Recommendation: yes, in UTC.

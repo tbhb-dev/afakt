@@ -84,7 +84,7 @@ A second copy of a workload whose worker is silent belongs to [scheduling](../..
 | Now | Then |
 | --- | --- |
 | `POST /api/v1/agent-launch-requests` and one launch for each call | [Routes for tasks and conversations](../tasks-and-conversations.md#routes), with launches below them |
-| The caller picks the worker | First `worker` in the template, and with the scheduler `workerSelector`. See [the order of work](../../workloads/scheduling.md#order-of-work) |
+| The caller picks the worker | `workerSelector` in the template, which limits the workers. See [the needs of a workload](../../workloads/scheduling.md#needs-of-a-workload) |
 | No choice of model, effort, commands, or tools | The fields of this design |
 | A review and a build run with the same settings | A spec narrows each one |
 

@@ -5,7 +5,7 @@ tags:
 x-afakt-id: 01mayhcxnaf3rscanqtdx759wp
 x-afakt-requirement-status: draft
 x-afakt-ears:
-  when: the idle timeout of a conversation has passed since its last turn ended, and no message waits
+  when: the idle timeout of a conversation has passed since its last turn ended, or since its last `exec` or `shell` if that's later, and no message waits
   system: server
   shall: suspend the conversation's instance
 x-afakt-reason: An idle virtual machine holds a slot and memory that other work could use.
@@ -21,6 +21,10 @@ x-afakt-verification:
     method: test
     level: whole
     shows: An hour later, the instance is `Succeeded` with the reason `Idle`, and the next message starts a new one with the same files.
+  after-a-command:
+    method: test
+    level: part
+    shows: An `exec` after the last turn starts the idle timeout again.
   during-a-turn:
     method: test
     level: part

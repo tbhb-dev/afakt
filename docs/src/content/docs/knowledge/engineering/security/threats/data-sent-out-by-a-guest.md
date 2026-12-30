@@ -38,7 +38,7 @@ An agent sends what it reads to the provider in any case, because that's how it 
 
 ## Controls
 
-None stops the sending. A copied repository gives a guest less to send, because it has the files of one commit and no history ([C18](../controls/only-the-checked-out-commit.md)).
+None stops the sending. A copied repository gives a guest less to send, because it has one commit with its history, and no other branch and no uncommitted change ([C18](../controls/only-the-checked-out-commit.md)).
 
 ## Residual
 

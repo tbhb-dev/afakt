@@ -49,7 +49,7 @@ The server, the worker, the supervisor, and the workload keep the [SPIFFE](https
 
 Requests from the guest go to the server over the supervisor's connection, which proves the workload and its boot. The agents layer adds these rules:
 
-1. **A request belongs to the launch that's [bound](execution.md#the-binding) to its boot,** and to the agent of that launch. The launch's state may still say `queued`, because it changes to `running` a moment after the harness has started. See [launch of a stream](../../../../../../requirements/server/launch-of-a-stream.yaml).
+1. **A request belongs to the launch that's [bound](execution.md#the-binding) to its boot,** and to the agent of that launch. The launch's state may still say `Queued`, because it changes to `Running` a moment after the harness has started. See [launch of a stream](../../../../../../requirements/server/launch-of-a-stream.yaml).
 2. **Without a bound launch, a workload that an agent has used gets `403 launch-not-running`.** That holds before the binding, after its end, and when the server doesn't find a launch. Only reports of its ports and its telemetry still go through. A leftover program would otherwise use the model for whoever created the workload, which would change the principal within one boot. See [request without a launch](../../../../../../requirements/server/request-without-launch.yaml).
 3. **The server looks up the launch at each new stream.** The guest can't influence that lookup. When the launch ends, the server cancels its streams.
 4. **A workload never gets more than its launch.** Only a workload that no agent has ever used makes requests of its own, which count for whoever created it. It has access to models through the LLM profile from its creation, as [Layers](index.md#layers) decides. After the end of a launch, what still runs in its last moments gains nothing.
@@ -144,6 +144,6 @@ These come from the code on `main`:
 - A workload has two launches, in two instances. A late request on the first one's connection never gets the secret of the second.
 - A change to a policy that would widen a running agent's rights changes nothing for it, and a change that narrows them applies at the next check.
 - A launch of an agent with an LLM profile that isn't on the agent's list is refused before a workload starts.
-- A model request arrives while the launch still shows as `queued`, after its binding. It gets the launch's secret.
+- A model request arrives while the launch still shows as `Queued`, after its binding. It gets the launch's secret.
 - A program that keeps running after its launch's end gets `403 launch-not-running` for a model request.
 - A second agent on a snapshot of the first one's workspace finds none of the first one's home folder.

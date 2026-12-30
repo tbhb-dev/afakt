@@ -135,7 +135,7 @@ The design departs from these readings of the ruling that fixes an agent's right
 - **A new launch always gets a new boot.** The reading lets the same agent launch again in the same boot. Here, the launch is the main process of an instance, and the virtual machine ends with it. A later launch of the same agent runs in a new instance of the same workload. The ruling's own words allow a new launch in the same workload, and that still holds. See [One principal for each boot](identity.md#one-principal-for-each-boot).
 - **The server fixes the principal of a boot, and not the host.** The reading has the host fix it at the boot. Here, the host starts a virtual machine without knowing the agent, and only knows the instance's number. The server's records bind the launch to the workload before the boot, and the boot's first stream ties the boot to that launch. See [One principal for each boot](identity.md#one-principal-for-each-boot).
 
-The run's folders also differ from the ruling on `/output` and `/input`. They're below `/mnt/workload`, and there's no folder for context. See [The run's folders](execution.md#the-runs-folders).
+The run's folders also differ from the ruling on `/output` and `/input`. They're below `/mnt/workload`, each only if the workload enables it, and there's no folder for context. See [The run's folders](execution.md#the-runs-folders).
 
 ## Open questions
 

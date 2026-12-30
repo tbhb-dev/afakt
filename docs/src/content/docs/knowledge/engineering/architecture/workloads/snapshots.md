@@ -52,13 +52,13 @@ Nothing may write to the disks during the copy. The server accepts these sources
 
 In the middle of a turn, or while the command of a one-off workload runs, the answer is `StillRunning`. After a crash, a snapshot has to wait for the next instance to save its disks, because nobody has repaired their file systems yet.
 
-**The copy shares its data with the original,** because a conversation waits, frozen, for as long as the copy takes. The file systems of macOS and Windows workers can share data between two files. On Linux, `ext4` [can't](../../../../../../constraints/linux-shared-copies.yaml). Workers there use [layers](#layers-on-linux) instead.
+**The copy shares its data with the original,** so that it takes little time. A conversation waits, frozen, until the copy ends. The file systems of macOS and Windows workers can share data between two files. On Linux, `ext4` [can't](../../../../../../constraints/linux-shared-copies.yaml). Workers there use [layers](#layers-on-linux) instead.
 
 ### The freeze
 
 - **The guest thaws itself after a limit,** and also when it loses its connection to the worker. Without that, a worker that stops in the middle would leave the conversation frozen.
-- **After the thaw, the guest reports whether it stayed frozen the whole time.** If it didn't, the worker throws the copy away and tries again.
-- **A program in the guest may wait longer than its own time limit,** because a write to a frozen file system only returns after the thaw.
+- **After the thaw, the guest reports whether the freeze lasted the whole time.** If it didn't, the worker throws the copy away and tries again.
+- **A program in the guest may see its own time limit run out,** because a write to a frozen file system only returns after the thaw.
 
 ### Layers on Linux
 
@@ -69,7 +69,7 @@ The guest mounts each lasting disk through a `dm-linear` device from its boot. T
 3. On the machine, the new layer takes the place of each disk, with the old disk as its backing file. The guest points the device at it.
 4. After the thaw, the old disk is the copy, and nothing writes to it anymore. Each machine that starts from it gets a layer of its own.
 
-[A trial](instance-trials.md) froze the guest for less than a second this way, and for about 26 seconds with a full copy.
+In [a trial](instance-trials.md), layers froze the guest for less than a second. A full copy froze it for about 26 seconds.
 
 - **A disk has at most 10 layers,** because Cloud Hypervisor refuses more. The worker merges them before that.
 - **If the switch fails, the worker adds the old disk again,** and the guest goes on without a copy.
@@ -77,7 +77,7 @@ The guest mounts each lasting disk through a `dm-linear` device from its boot. T
 
 ### Where it is
 
-**It's usable at once on its worker.** In the background, the worker encrypts the disks with the snapshot's key and uploads them to the server. A worker that disappears before the end of the upload takes the snapshot with it. Any step that still needs it fails, and its workflow says what to repeat.
+**It's usable at once on its worker.** In the background, the worker encrypts the disks with the snapshot's key and uploads them to the server. A worker that disappears before the end of the upload takes the snapshot with it. A step that still needs it fails, and its workflow says what to repeat.
 
 ## Starting from one
 

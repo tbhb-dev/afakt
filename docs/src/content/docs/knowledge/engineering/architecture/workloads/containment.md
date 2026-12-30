@@ -170,7 +170,7 @@ If the save fails, the destroy happens anyway, and the record says why.
 
 ### Afterwards
 
-**After a destroy, the instance never runs again.** An attacker may have written to the disks, so the server [doesn't create another one](instances.md#phases) until an operator allows it. The other choice is to delete the workload.
+**After a destroy, the instance never runs again.** An attacker may have written to the disks, so the server [doesn't create another one](instances.md#phases) until an operator allows it. The other choice is to delete the workload. The destroy moves its [published ports](network-ingress.md#quarantine) from `disabled` to `waiting`.
 
 The forensic data stays until an operator deletes the workload.
 

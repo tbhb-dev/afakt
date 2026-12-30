@@ -1,0 +1,27 @@
+---
+type: Requirement
+tags:
+  - audit
+x-afakt-id: 01mb277j6zf2mt5nhv8hpbjnwe
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a workload asks for a signature
+  system: server
+  shall: store the audit record of the signature, with the instance, the secret's version, and the full hash, before it answers
+x-afakt-reason: The server sees only a hash, so the record is the only way to tell later which workload got a commit signed.
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/0009-credential-brokering/signing.md"
+    - "../../needs/see-whats-going-on.yaml"
+x-afakt-verification:
+  before-the-answer:
+    method: test
+    level: part
+    shows: Each signature that a workload receives has its record, also when the server stops right after the answer.
+  failing-log:
+    method: test
+    level: part
+    shows: With an audit log that fails, the workload gets no signature.
+generated:
+  by: claude-code/claude-sonnet-5-6
+  at: "2026-12-30T00:57:31Z"

@@ -22,7 +22,6 @@ x-afakt-relations:
   describes:
     - ../../../../../../systems/workload.yaml
     - ../../../../../../requirements/command-line-tool/workload-commands/create-command/no-extra-programs.yaml
-    - ../../../../../../requirements/command-line-tool/workload-commands/start-command/start-keeps-files.yaml
     - ../../../../../../requirements/disks-not-mounted.yaml
     - ../../../../../../requirements/ended-workload-files.yaml
     - ../../../../../../requirements/space-for-the-computer.yaml
@@ -52,9 +51,9 @@ A guest can't see the host's files. It doesn't share folders with the host. All 
 
 [Workload model](model.md) defines the terms.
 
-![Read-only disks are the base system, one for each add-on, the container images, and the toolbox. The virtual machine writes to the system disk for the guest and the input disk, which belong to one instance. It also writes to the scratch, workspace, home, and output disks, which belong to the workload.](./vm-disks.d2)
+![Read-only disks are the base system, one for each add-on, the container images, and the toolbox. The virtual machine writes to the system disk for the guest and the input disk, which belong to one instance. It also writes to the scratch, the workspace, home, volume, and output disks, which belong to the workload.](./vm-disks.d2)
 
-**The lasting disks outlast each virtual machine.** The scratch, workspace, home, and output disks belong to the workload, and its next instance gets them. [Storage](storage.md#deletion-by-age) says when afakt deletes them.
+**The lasting disks outlast each virtual machine.** The scratch, workspace, home, volume, and output disks belong to the workload, and its next instance gets them. [Storage](storage.md#deletion-by-age) says when afakt deletes them.
 
 ## Disks
 
@@ -68,6 +67,7 @@ A guest can't see the host's files. It doesn't share folders with the host. All 
 | **Scratch** | Changes to container roots, `/tmp` and `/var/tmp` of containers, scratch volumes, Docker's data | ext4 | Write | At boot (proposed) | Yes |
 | **Workspace** | `/workspace` | ext4 | Write | At the claim | Yes |
 | **Home** | The home folder of the run user | ext4 | Write | At the claim | Yes |
+| **Volume**, one each | The files of a [volume](spec/volumes.md) on a disk | ext4 | Write | At the claim | Yes |
 | **Input** | `/mnt/workload/input`, only with `input.enabled` | ext4 | Write | At the claim | No. Each instance gets [its input anew](input-output.md#input) |
 | **Output** | `/mnt/workload/output`, only with `output.enabled` | ext4 | Write | At the claim | Yes |
 
@@ -79,7 +79,7 @@ A guest can't see the host's files. It doesn't share folders with the host. All 
 
 **With a claim or at boot?** A warm virtual machine boots before anybody asks for it, so it can't know the sizes or the workspace. Those disks arrive later, and [Attaching](#attaching) explains how. A machine that boots for a specific workload gets all its disks at boot. That's so with `--local`, and for a later instance of a workload.
 
-**Scratch is there at boot in warm machines too,** in the default size (proposed). containerd and add-ons such as Docker start at boot and keep their data there, so it can't come later. A workload with a request for another size boots a machine of its own.
+**Scratch is there at boot in warm machines too,** in the default size (proposed). containerd and add-ons such as Docker start at boot and keep their data there, so it can't come later. A workload with a request for another size boots a machine of its own, and so does a later instance, which needs its stored scratch disk.
 
 ### Folders on the disks
 
@@ -110,6 +110,7 @@ A container's `/tmp` and `/var/tmp` don't share a disk with the guest, and peopl
 | Home | 16 GiB by default | The spec |
 | Scratch | 64 GiB by default | The spec |
 | Output | 1 GiB by default | `output.maxSizeBytes` in the spec |
+| Input | As large as the inputs need, up to 16 GiB (proposed) | Nobody |
 
 The defaults are estimates until somebody [measures real projects](#measurements-for-the-defaults).
 
@@ -124,7 +125,7 @@ The defaults are estimates until somebody [measures real projects](#measurements
 - **`create` and `run` take a flag for each:** `--disk workspace=64GiB --disk scratch=128GiB`.
 - **The order is** the flag, the spec, the configuration, and the default of afakt. Use the first source with a value.
 - **The worker's configuration has an upper limit** for each disk. A larger request fails, and the message gives the limit.
-- **Sizes are powers of two, from 2 GiB.** Another value rounds up, and `view` shows the result. Each size needs a template, as the next section explains.
+- **Sizes are powers of two, from 2 GiB.** Another value rounds up, and `view` shows the result. Each size needs a template, as the next section explains. The input and output disks can be smaller, with sizes from 64 MiB (proposed). For the output, `output.maxSizeBytes` rounds up in the same way, and it stays the limit for what the server takes.
 - **The size never changes after `create`.** Nobody has tried yet to grow a disk on all hypervisors.
 - **A scratch volume has no size of its own.** The disk is its only limit. A spec that requests such a size fails, so nobody relies on one.
 
