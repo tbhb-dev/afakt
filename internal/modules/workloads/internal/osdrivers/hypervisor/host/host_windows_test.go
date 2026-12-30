@@ -22,15 +22,13 @@ func TestNoHypervisor(t *testing.T) {
 	checked := driver.CheckHost(t.Context())
 
 	vm, started := driver.Start(t.Context(), machine)
-	if vm != nil {
-		t.Errorf("Start() = %v; want no VM", vm)
+	if vm != nil || !errors.Is(started, hypervisor.ErrNone) {
+		t.Errorf("Start() = %v, %v; want no VM, %v", vm, started, hypervisor.ErrNone)
 	}
 
-	for call, err := range map[string]error{"CheckHost": checked, "Start": started} {
-		if !errors.Is(err, hypervisor.ErrNone) ||
-			fmt.Sprint(err) != "local workloads require macOS or Linux" {
-			t.Errorf("%s: %v", call, err)
-		}
+	if !errors.Is(checked, hypervisor.ErrNone) ||
+		fmt.Sprint(checked) != "local workloads require macOS or Linux" {
+		t.Errorf("CheckHost() = %v", checked)
 	}
 
 	if len(host.Commands()) != 0 {

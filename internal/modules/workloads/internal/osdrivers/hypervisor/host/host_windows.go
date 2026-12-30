@@ -7,7 +7,6 @@ package host
 import (
 	"context"
 
-	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/hypervisor"
 )
 
@@ -28,13 +27,6 @@ type driver struct{ hypervisor.None }
 
 // CheckHost returns an error that matches [hypervisor.ErrNone].
 func (driver) CheckHost(context.Context) error { return systemError{} }
-
-// Start returns the error of CheckHost and no VM.
-//
-//nolint:ireturn // The stand-in has the same method as every real Driver.
-func (driver) Start(context.Context, workloads.Machine) (hypervisor.VM, error) {
-	return nil, systemError{}
-}
 
 // systemError is [hypervisor.ErrNone] with the text that a person reads on Windows.
 type systemError struct{}
