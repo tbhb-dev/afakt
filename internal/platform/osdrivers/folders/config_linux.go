@@ -13,7 +13,7 @@ const allowRelativeAssets = false
 
 // hostConfigFiles lists the files of XDG_CONFIG_DIRS, and then the user's. It
 // ignores relative folders.
-func hostConfigFiles(lookup Lookup) ([]string, error) {
+func hostConfigFiles(lookup Lookup, family string) ([]string, error) {
 	system, _ := lookup("XDG_CONFIG_DIRS")
 	dirs := systemDirs(system)
 
@@ -28,7 +28,7 @@ func hostConfigFiles(lookup Lookup) ([]string, error) {
 	}
 
 	for index, dir := range dirs {
-		dirs[index] = filepath.Join(dir, "afakt", "config.toml")
+		dirs[index] = filepath.Join(dir, family, "config.toml")
 	}
 
 	return dirs, nil
