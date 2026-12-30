@@ -189,12 +189,12 @@ func play(folder, list, version string) int {
 		return cli.Exit(err, process.Stderr, mode)
 	}
 
-	cmd := newStandinCommand(process, mod)
+	cmd, output := newStandinCommand(process, mod)
 	cmd.SetArgs(process.Args)
 
 	ran, err := cmd.ExecuteContextC(context.Background())
 	if _, usage := errors.AsType[*cli.FlagError](err); usage {
-		mode = cli.UsageMode(ran, err, process.Args, process.Getenv)
+		mode = output.UsageMode(ran, err, process.Args, process.Getenv)
 	}
 
 	if err != nil && mod.Expired() {
@@ -204,7 +204,7 @@ func play(folder, list, version string) int {
 	return cli.Exit(err, process.Stderr, mode)
 }
 
-func newStandinCommand(process cli.Process, mod *afaktup.Module) *cobra.Command {
+func newStandinCommand(process cli.Process, mod *afaktup.Module) (*cobra.Command, *cli.OutputFlags) {
 	cmd := new(cobra.Command)
 	cmd.Use, cmd.Short = "afaktup", "Install and update afakt"
 	cmd.Args = cli.WrapArgs(cobra.NoArgs)
@@ -229,8 +229,8 @@ func newStandinCommand(process cli.Process, mod *afaktup.Module) *cobra.Command 
 	help := new(cobra.Command)
 	help.Hidden = true
 	cmd.SetHelpCommand(help)
-	mod.RegisterCLI(cmd)
+	output := mod.RegisterCLI(cmd)
 	cmd.AddCommand(cli.NewCmdVersion(cmd.Name(), process, nil))
 
-	return cmd
+	return cmd, output
 }
