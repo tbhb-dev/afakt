@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+# The server's program of RFC 0018 will check who signed afakt's private image
+# with these, as internal/bootstrap/server does with the old VerifyImage:
+# tbhb-dev/afakt#3008.
+internal/modules/afaktdistrib/internal/adapters/releasebundle/releasebundle.go VerifyImage
+internal/modules/afaktdistrib/internal/adapters/releasebundle/releasebundle.go Verifier.verifyImage
+internal/modules/afaktdistrib/internal/adapters/releasebundle/releasebundle.go imageSigner

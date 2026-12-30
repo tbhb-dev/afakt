@@ -120,8 +120,6 @@ internal/platform/temporalworker/worker.go run
 # RFC 0018's new programs and modules will call these shared platform packages: tbhb-dev/afakt#3008.
 internal/platform/bytesize/bytesize.go ParseBytes
 internal/platform/bytesize/bytesize.go FormatBytes
-internal/platform/capture/capture.go Limit
-internal/platform/capture/capture.go limited.Write
 internal/platform/cli/exit.go NewCodeError
 internal/platform/cli/exit.go ChildExit
 internal/platform/cli/read.go Age
@@ -186,20 +184,7 @@ internal/platform/lintpackages/modules.go union
 internal/platform/lintpackages/modules.go checkModuleBazel
 internal/platform/lintpackages/modules.go goStatements
 internal/platform/lintpackages/modules.go versions
-internal/platform/retry/history.go history.finish
-internal/platform/retry/history.go history.meet
-internal/platform/retry/history.go history.report
-internal/platform/retry/history.go history.retry
-internal/platform/retry/http.go NewHTTPClient
-internal/platform/retry/http.go transport.RoundTrip
-internal/platform/retry/http.go watched.Close
-internal/platform/retry/http.go watched.Read
-internal/platform/retry/retry.go Call
-internal/platform/retry/retry.go Retry
-internal/platform/retry/retry.go outOfTime
-internal/platform/retry/retry.go retry
 internal/platform/retry/telemetry.go NewTelemetry
-internal/platform/retry/telemetry.go Telemetry.start
 internal/platform/safego/safego.go Run
 internal/platform/safego/safego.go Go
 internal/platform/safego/safego.go Place
@@ -213,15 +198,9 @@ internal/platform/typeid/id.go FromUUID
 
 # RFC 0018 platform, driver, and workloads root code waits for the module switch
 # to call it: tbhb-dev/afakt#3008.
-internal/platform/atomicfile/atomicfile.go Create
 internal/platform/atomicfile/atomicfile.go Place
 internal/platform/atomicfile/atomicfile.go Read
-internal/platform/atomicfile/atomicfile.go Replace
 internal/platform/atomicfile/atomicfile.go Writer.Record
-internal/platform/atomicfile/atomicfile.go Writer.Replace
-internal/platform/atomicfile/atomicfile.go Writer.step
-internal/platform/atomicfile/atomicfile.go rename
-internal/platform/atomicfile/atomicfile.go wrap
 internal/platform/cli/service/service.go Args
 internal/platform/cli/service/service.go Configured
 internal/platform/cli/service/service.go Main
@@ -312,33 +291,22 @@ internal/platform/osdrivers/diskspace/diskspace.go Free
 internal/platform/osdrivers/diskspace/diskspace_unix.go free
 internal/platform/osdrivers/files/files.go CheckOwnedDir
 internal/platform/osdrivers/files/files.go CloneFile
-internal/platform/osdrivers/files/files.go MakePrivate
 internal/platform/osdrivers/files/files.go MarkSparse
 internal/platform/osdrivers/files/files.go NextData
 internal/platform/osdrivers/files/files.go OwnedDir
 internal/platform/osdrivers/files/files.go SocketOwner
 internal/platform/osdrivers/files/files.go Used
 internal/platform/osdrivers/files/files.go wrap
-internal/platform/osdrivers/files/locks.go Lock.Close
-internal/platform/osdrivers/files/locks.go Lock.Stat
 internal/platform/osdrivers/files/locks.go Poll
-internal/platform/osdrivers/files/locks.go TryLock
 internal/platform/osdrivers/files/locks.go WaitLock
-internal/platform/osdrivers/files/locks_unix.go Lock.ShareWith
-internal/platform/osdrivers/files/locks_unix.go Lock.Unlock
-internal/platform/osdrivers/files/locks_unix.go acquire
-internal/platform/osdrivers/files/locks_unix.go flock
-internal/platform/osdrivers/files/locks_unix.go tryLock
 internal/platform/osdrivers/files/locks_unix.go waitLock
 internal/platform/osdrivers/files/private_unix.go checkOwnedDir
-internal/platform/osdrivers/files/private_unix.go makePrivate
 internal/platform/osdrivers/files/private_unix.go ownedDir
 internal/platform/osdrivers/files/private_unix.go owner
 internal/platform/osdrivers/files/sparse_linux.go cloneFile
 internal/platform/osdrivers/files/sparse_unix.go markSparse
 internal/platform/osdrivers/files/sparse_unix.go nextData
 internal/platform/osdrivers/files/sparse_unix.go used
-internal/platform/osdrivers/files/sync_unix.go SyncFolder
 internal/platform/osdrivers/folders/config_linux.go hostConfigFiles
 internal/platform/osdrivers/folders/config_linux.go systemDirs
 internal/platform/osdrivers/folders/folders.go CheckSocket
@@ -358,38 +326,15 @@ internal/platform/osdrivers/memory/memory.go Total
 internal/platform/osdrivers/memory/memory_linux.go total
 internal/platform/osdrivers/process/identity_linux.go identity
 internal/platform/osdrivers/process/process.go Detach
-internal/platform/osdrivers/process/process.go Group
 internal/platform/osdrivers/process/process.go Groups
 internal/platform/osdrivers/process/process.go Identity
 internal/platform/osdrivers/process/process.go KillGroup
 internal/platform/osdrivers/process/process.go Paused
 internal/platform/osdrivers/process/process.go Terminate
-internal/platform/osdrivers/process/process_linux.go allEnded
-internal/platform/osdrivers/process/process_unix.go attributes
 internal/platform/osdrivers/process/process_unix.go detach
-internal/platform/osdrivers/process/process_unix.go group
-internal/platform/osdrivers/process/process_unix.go killGroup
 internal/platform/osdrivers/process/process_unix.go paused
 internal/platform/osdrivers/process/process_unix.go terminate
-internal/platform/osdrivers/programs/programs.go Point
-internal/platform/osdrivers/programs/programs.go Sync
-internal/platform/osdrivers/programs/programs.go isLink
-internal/platform/osdrivers/programs/programs_linux.go Linux.Executable
-internal/platform/osdrivers/programs/programs_linux.go Linux.Folders
-internal/platform/osdrivers/programs/programs_linux.go Linux.Platform
-internal/platform/osdrivers/programs/programs_linux.go Linux.Point
-internal/platform/osdrivers/programs/programs_linux.go Linux.Sync
-internal/platform/osdrivers/programs/programs_linux.go New
 internal/platform/osdrivers/service/service.go Ours
-internal/platform/osdrivers/service/service.go Run
-internal/platform/osdrivers/service/service.go Unsupported.Disable
-internal/platform/osdrivers/service/service.go Unsupported.Enable
-internal/platform/osdrivers/service/service.go Unsupported.Enabled
-internal/platform/osdrivers/service/service.go Unsupported.Process
-internal/platform/osdrivers/service/service.go Unsupported.RequestDump
-internal/platform/osdrivers/service/service.go Unsupported.Restart
-internal/platform/osdrivers/service/systemd_linux.go New
-internal/platform/osdrivers/service/systemd_linux.go NewSystemd
 internal/platform/osdrivers/service/systemd_linux.go Systemd.Disable
 internal/platform/osdrivers/service/systemd_linux.go Systemd.Enable
 internal/platform/osdrivers/service/systemd_linux.go Systemd.Enabled
@@ -399,7 +344,6 @@ internal/platform/osdrivers/service/systemd_linux.go Systemd.system
 internal/platform/osdrivers/service/systemd_linux.go checkUnit
 internal/platform/osdrivers/service/systemd_linux.go remove
 internal/platform/osdrivers/service/systemd_linux.go render
-internal/platform/osdrivers/service/systemd_linux.go run
 internal/platform/osdrivers/signals/signals.go Driver.Hangup
 internal/platform/osdrivers/signals/signals.go Driver.Interrupts
 internal/platform/osdrivers/signals/signals.go Driver.Quit
@@ -435,14 +379,6 @@ internal/platform/osdrivers/terminal/terminal_unix.go resizeSignal
 internal/platform/privatefolder/privatefolder.go Prepare
 internal/platform/program/program.go Become
 internal/platform/program/program.go Find
-internal/platform/program/program.go Hold
-internal/platform/program/program.go checkDamage
-internal/platform/program/program.go checkMissing
-internal/platform/program/program.go checkSame
-internal/platform/program/program.go findFile
-internal/platform/program/program.go hold
-internal/platform/program/program.go keep
-internal/platform/program/program.go refuse
 internal/platform/stackdump/catch.go Catch
 internal/platform/stackdump/stackdump.go Folder.Newest
 internal/platform/stackdump/stackdump.go Open
@@ -544,3 +480,11 @@ internal/platform/problemdetails/problemdetails.go write
 # cmd/afakt-server-next will call them, to serve the group system: tbhb-dev/afakt#3008.
 internal/platform/health/readiness.go Checklist.Readiness
 internal/platform/health/readiness.go Checklist.askReady
+
+# The image download of RFC 0018's new tree will call them, as
+# internal/adapter/outbound/vmimage calls the old copies: Unreachable to judge a
+# failed request, and SignIn, with address, to keep the private image's sign-in
+# at its registry. tbhb-dev/afakt#3008.
+internal/platform/registryhttp/registry.go SignIn.RoundTrip
+internal/platform/registryhttp/registry.go Unreachable
+internal/platform/registryhttp/registry.go address
