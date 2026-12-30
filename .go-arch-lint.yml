@@ -188,7 +188,6 @@ components:
   plat_telemetry: {in: internal/platform/telemetry}
   plat_testutil: {in: internal/platform/testutil}
   plat_testutil_cli: {in: internal/platform/testutil/cli}
-  plat_testutil_vmimagetest: {in: internal/platform/testutil/vmimagetest}
   plat_typeid: {in: internal/platform/typeid}
   # outbound adapters, one each
   out_temporalserver: {in: internal/adapter/outbound/temporalserver}
@@ -558,7 +557,6 @@ deps:
   plat_telemetry: {mayDependOn: [plat_telemetry], canUse: [logr, otel]}
   plat_testutil: {mayDependOn: [plat_testutil], canUse: [testscript]}
   plat_testutil_cli: {mayDependOn: [plat_testutil_cli], canUse: [cobra]}
-  plat_testutil_vmimagetest: {mayDependOn: [plat_testutil_vmimagetest], canUse: [oci_registry]}
   plat_typeid: {mayDependOn: [plat_typeid], canUse: [rapid]}  # Only a test can use rapid.
   in_webhook: {mayDependOn: [in_webhook, domain_event, domain_secret], canUse: [xrate]}
   in_guestconn:
