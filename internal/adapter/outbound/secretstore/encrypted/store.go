@@ -48,7 +48,7 @@ func New(rows Rows, key Key) *Store { return &Store{rows: rows, key: key, pause:
 // Put writes a new item. After a failed write, it reads the row back, because the
 // commit can have happened. If it can't, the channel closes once it could.
 func (s *Store) Put(ctx context.Context, key string, value []byte) (<-chan struct{}, error) {
-	// #nosec G407 -- The cipher of NewGCMWithRandomNonce takes no nonce, and makes its own.
+	// #nosec G407 -- NewGCMWithRandomNonce takes no nonce here, and makes its own.
 	sealed := s.key.aead.Seal(nil, nil, value, []byte(key))
 
 	bounded, cancel := context.WithTimeout(ctx, callLimit)
@@ -154,19 +154,20 @@ func (s *Store) read(ctx context.Context, key string) (string, []byte, error) {
 	return s.rows.ReadSecretValue(ctx, key)
 }
 
-// settle closes settled once the database says again what the row has.
+// settle closes settled once the database says again what the row has. It only waits
+// for that answer, without which the channel mustn't close.
 func (s *Store) settle(ctx context.Context, key string, settled chan<- struct{}) {
 	defer close(settled)
 
-	// ast-grep-ignore: fault-handling-003 -- Only waits for an answer, without which the channel mustn't close.
-	for {
+	for !s.answers(ctx, key) {
 		<-time.After(s.pause)
-
-		_, _, err := s.read(ctx, key)
-		if err == nil || errors.Is(err, secret.ErrSecretNotFound) {
-			return
-		}
 	}
+}
+
+func (s *Store) answers(ctx context.Context, key string) bool {
+	_, _, err := s.read(ctx, key)
+
+	return err == nil || errors.Is(err, secret.ErrSecretNotFound)
 }
 
 func unavailable(err error) error {

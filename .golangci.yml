@@ -299,10 +299,6 @@ linters:
       - path: '(^|/)internal/support/guestconn/[^/]+\.go$'
         linters: [depguard]
         text: "^import '(crypto/ecdsa|crypto/elliptic)' is not allowed from list 'crypto building blocks'"
-      # Reason: encrypts secret values with the AES-256-GCM of the standard library
-      - path: '(^|/)internal/adapter/outbound/secretstore/encrypted/[^/]+\.go$'
-        linters: [depguard]
-        text: "^import '(crypto/aes|crypto/cipher)' is not allowed from list 'crypto building blocks'"
       # Reason: verifies GitHub X-Hub-Signature-256 webhook signatures
       - path: '(^|/)internal/adapter/inbound/webhook/[^/]+\.go$'
         linters: [depguard]

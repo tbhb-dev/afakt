@@ -698,7 +698,7 @@ func TestStopWaitsForSave(t *testing.T) {
 	slow := newSlowStore(values)
 	send, stop := startSignIns(t, &logs, state, slow, func(string) {}, noProvider())
 
-	address, err := os.ReadFile(filepath.Join(state, tcpAddress)) // #nosec G304 -- As above.
+	address, err := os.ReadFile(filepath.Clean(filepath.Join(state, tcpAddress)))
 	requireOK(t, err)
 
 	folder, server := t.TempDir(), serverprocess.New(netip.MustParseAddrPort(string(address)))
@@ -730,8 +730,7 @@ func TestStopWaitsForSave(t *testing.T) {
 		checkOnce(t, server, folder, 0)
 	}
 
-	// #nosec G304 -- As above.
-	record, err := os.ReadFile(filepath.Join(folder, "watchdog.json"))
+	record, err := os.ReadFile(filepath.Clean(filepath.Join(folder, "watchdog.json")))
 	if err != nil || !strings.HasPrefix(string(record), `{"state":"down",`) {
 		t.Errorf("the watchdog's record: %s, %v", record, err)
 	}
@@ -1077,12 +1076,12 @@ func TestSecretsWithPostgres(t *testing.T) {
 		t.Skip("set AFAKT_TEST_SERVER_POSTGRES")
 	}
 
-	schema := func(t *testing.T) func(*config.Config) {
+	// emptied runs reset, which empties the schema name, and returns what makes it the
+	// database of a server.
+	emptied := func(t *testing.T, name, reset string) func(*config.Config) {
 		t.Helper()
 
-		name := fmt.Sprintf("secrets_%d", time.Now().UnixNano())
-		admin := storetest.OpenSQL(t, "pgx", direct)
-		_, err := admin.ExecContext(t.Context(), "CREATE SCHEMA "+name) // #nosec G202 -- A number.
+		_, err := storetest.OpenSQL(t, "pgx", direct).ExecContext(t.Context(), reset)
 		requireOK(t, err)
 
 		return func(cfg *config.Config) { cfg.PostgresURL = direct + " search_path=" + name }
@@ -1090,16 +1089,21 @@ func TestSecretsWithPostgres(t *testing.T) {
 
 	t.Run("after a restart", func(t *testing.T) {
 		t.Parallel()
-		checkSecretAfterRestart(t, schema(t))
+
+		const reset = "DROP SCHEMA IF EXISTS key_file CASCADE; CREATE SCHEMA key_file"
+
+		checkSecretAfterRestart(t, emptied(t, "key_file", reset))
 	})
 
 	t.Run("without a key file", func(t *testing.T) {
 		t.Parallel()
 
+		const reset = "DROP SCHEMA IF EXISTS no_key_file CASCADE; CREATE SCHEMA no_key_file"
+
 		var logs bytes.Buffer
 
 		send, stop := startSignIns(t, &logs, stateFolder(t), secretstore.New(),
-			func(string) {}, noProvider(), schema(t))
+			func(string) {}, noProvider(), emptied(t, "no_key_file", reset))
 
 		status, refused := send(createRoute, signIn())
 		if status != http.StatusServiceUnavailable ||

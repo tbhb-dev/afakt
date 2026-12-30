@@ -3,6 +3,7 @@
 
 package encrypted
 
+//nolint:depguard // AES-256-GCM of the standard library encrypts the secret values.
 import (
 	"bytes"
 	"crypto/aes"
@@ -14,6 +15,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 
 	"go.tbhb.dev/afakt/internal/driver/files"
 )
@@ -69,7 +71,7 @@ func ReadKey(path string) (Key, error) {
 }
 
 func readKeyFile(path string) ([]byte, error) {
-	file, err := os.Open(path) // #nosec G304 -- The operator names the file.
+	file, err := os.Open(filepath.Clean(path))
 	if err != nil {
 		return nil, fmt.Errorf("can't open it: %w", err)
 	}
