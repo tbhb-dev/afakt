@@ -21,7 +21,7 @@ This page says what stops the [write workflow](index.md) and what can go wrong i
 ## Pause, stop, and failure
 
 - **During a pause of an item or a pull,** it goes on. Texts and states aren't work.
-- **After a stop of everything,** it finishes the call that's under way, and doesn't make another one, not even a second try. The other entries stay on the list until the operator ends safe mode, and then start with `comparing`.
+- **After a stop of everything,** it finishes the call that's under way, and doesn't make another one, not even a second try. The other entries stay on the list until the operator ends safe mode, and then start with `Comparing`.
 - **After a removal of the integration,** the issues and comments remain on the forge.
 - **After a failure,** the next run finds the entry that was under way, and looks for its result first.
 

@@ -35,7 +35,7 @@ These pages describe a planned design without any code yet. It's the same for ev
 A work item says what should be different. But a problem says what's true, even if nobody works on it. They also differ in these points:
 
 - **How it starts:** nobody can work on an item before it has an [intent and approved criteria](../work-management/work-items.md#parts-of-a-work-item). A problem starts when nobody knows what to do.
-- **How it ends:** an item is `done` or `dropped`. A problem can also still exist, because somebody has decided to live with it.
+- **How it ends:** an item is `Done` or `Dropped`. A problem can also still exist, because somebody has decided to live with it.
 - **What happens if it comes back:** when an item opens again, [those above it open too](../work-management/work-items.md#parents-and-children). One new failure could then open a goal that the operator signed off long ago.
 
 A problem leads to work items, and these have the criteria and the plans.
@@ -50,7 +50,7 @@ Other pages describe the records with dashed lines.
 - **A program [opens a problem](problems.md#when-afakt-opens-a-problem), and an agent [looks into it](causes.md) later.** Opening one costs nearly nothing. Most investigations wait for the second case.
 - **Until then, a [workaround](problems.md#workaround) says what to do.** Whoever handles the next incident gets it at once.
 - **An [explanation](causes.md#explanations) has the causes, with evidence.** Nearly always, there's more than one. Another agent tries to refute it before anybody relies on it.
-- **Work items remove the causes.** Even when they're `done`, the problem isn't `solved` until the [watch](problems.md#the-watch) is over.
+- **Work items remove the causes.** Even when they're `Done`, the problem isn't `solved` until the [watch](problems.md#the-watch) is over.
 - **Silence is evidence only if it lasted long enough.** How long depends on how often the failure came before.
 - **Somebody can [accept](problems.md#acceptance) a problem and live with it.** If it can do serious harm, only the operator can do that.
 
@@ -61,8 +61,8 @@ Other pages describe the records with dashed lines.
 3. When one environment has a second open problem, an agent looks at both. It starts with the logs and the measurements. The database could fill the disk, and so could log files or old images. For each, the agent writes down what would rule it out.
 4. The log files have a limit, and the database hasn't grown. In a test environment, ten deployments leave ten more images. That fits the second failure too, because the new image was bigger than the free space on the disk.
 5. Another agent tries to refute this, and can't. It approves the explanation. Now the second problem ends as a duplicate, and its incident moves to the first.
-6. From the explanation, afakt makes a work item that deletes old images after each deployment. Another warns before the disk is full, which helps the next time. Only the first has to be `done` before the problem can end.
-7. Now the fix is `done` and deployed. Before it, there seemed to be a failure each week. That makes a watch of three weeks. In that time, the number of images stays the same after every deployment.
+6. From the explanation, afakt makes a work item that deletes old images after each deployment. Another warns before the disk is full, which helps the next time. Only the first has to be `Done` before the problem can end.
+7. Now the fix is `Done` and deployed. Before it, there seemed to be a failure each week. That makes a watch of three weeks. In that time, the number of images stays the same after every deployment.
 8. The problem is `solved`. If the disk is full again a month later, it opens again, with everything that afakt already knows.
 
 ## afakt's own requirements

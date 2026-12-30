@@ -25,18 +25,18 @@ The agent that makes the code is the maker. It stays from the first build to the
 | Situation | What the build calls |
 | --- | --- |
 | The item has no maker for this target branch, or the pull has none, such as one that a person hands over | `CreateAgent` and `Wait` |
-| A person asked for the build [without a work item](index.md#a-build-without-a-work-item) | `CreateAgent` and `Wait`. Each later `fix` of its pull goes to this maker |
+| A person asked for the build [without a work item](index.md#a-build-without-a-work-item) | `CreateAgent` and `Wait`. Each later `Fix` of its pull goes to this maker |
 | The maker is there, as for most fixes and for each repair of a draft | `Send`, at the level [`session`](../agents.md#what-carries-over) |
 | One of the [four cases](../agents.md#who-gets-the-work) for a new maker is true, for example a changed plan | `CreateAgent` and `Wait`. The new maker takes the place of the earlier one in the record |
 
-- **The record has the maker's ID from the start.** As soon as `CreateAgent` returns, `RecordAgent` writes the agent's ID to the build's record. It also goes to the item, or to the pull for a `fix`. When the build opens a pull, that gets the ID too. Each `fix` finds the maker there. Another build of the item takes the maker of its last pull on that branch, because a `fix` may have created a new one.
-- **One agent can do every kind.** `build` and `fix` have [the same rights](../../agents.md#rights-of-each-kind). The fix of a report needs no more than `research` has.
+- **The record has the maker's ID from the start.** As soon as `CreateAgent` returns, `RecordAgent` writes the agent's ID to the build's record. It also goes to the item, or to the pull for a `Fix`. When the build opens a pull, that gets the ID too. Each `Fix` finds the maker there. Another build of the item takes the maker of its last pull on that branch, because a `Fix` may have created a new one.
+- **One agent can do every kind.** `Build` and `Fix` have [the same rights](../../agents.md#rights-of-each-kind). The fix of a report needs no more than `Research` has.
 - **Its workspace has to be at the start commit.** The maker still has its files from last time, but the branch may have moved, for example because the pull workflow merged the target branch. Before the launch, afakt brings the start commit into the workspace and keeps what the maker hasn't delivered yet. Otherwise, the next patch would take back somebody else's change.
 
 ## Inputs for the agent
 
-- **The current item and the approved plan,** each in the version that the review was about. Without an item, it gets the [request](index.md#the-record-of-a-build), word for word. A `fix` of such a pull gets that request too, so the provider of its agent also sees it.
-- **For a `fix`, everything that's wrong at once.** That includes the findings, each failed check, and the cause of a failed merge, so that one fix can settle them together.
+- **The current item and the approved plan,** each in the version that the review was about. Without an item, it gets the [request](index.md#the-record-of-a-build), word for word. A `Fix` of such a pull gets that request too, so the provider of its agent also sees it.
+- **For a `Fix`, everything that's wrong at once.** That includes the findings, each failed check, and the cause of a failed merge, so that one fix can settle them together.
 - **Each question with its answer,** in the person's own words.
 - **After a lost launch, the order to look first** at [what's already there](../agents.md#after-a-failed-launch).
 - **The command that runs the repository's checks.** The agent runs it before it ends, so that CI has nothing new to say. Its word for that isn't proof. The [checks](../../reviews.md#checks) on the head are.
@@ -56,4 +56,4 @@ A program checks what came back, because so far it's only the agent's claim:
 
 A short report only has to pass the third check, because it never becomes a commit.
 
-A patch or a report with a secret never leaves the server. The build ends as `failed`, and the operator gets a message with the name of the file and the kind of secret, but without the secret itself.
+A patch or a report with a secret never leaves the server. The build ends as `Failed`, and the operator gets a message with the name of the file and the kind of secret, but without the secret itself.

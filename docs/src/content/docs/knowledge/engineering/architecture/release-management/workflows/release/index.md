@@ -63,7 +63,7 @@ The diagram leaves out that somebody can [drop or withdraw](channels.md#drop-or-
 | `proving` | A check failed or a reviewer asked for changes, and the repair has merged | `dropped` | Runs `DropRelease`, which also opens the next release |
 | `building` | The build has succeeded, and all evidence is there | `describing` | Runs `StoreArtifacts`, and writes the notes |
 | `building` | The build failed for the first time | `building` | Runs `StartBuild` once more |
-| `building` | It failed for the second time | `dropped` | Runs `DropRelease`, which also [writes a `defect`](build-and-notes.md#a-failed-build) |
+| `building` | It failed for the second time | `dropped` | Runs `DropRelease`, which also [writes a `Defect`](build-and-notes.md#a-failed-build) |
 | `describing` | There are notes that `CheckNotes` accepts, or an answer to each finding | `offering` | Works out what each channel lacks |
 | `describing` | The agent says that the [version is wrong](build-and-notes.md#a-wrong-version) | `dropped`, or `released` if a destination has the release | Opens the next release, and closes each channel that this one isn't in yet. Then it waits for the publications that run. [A fault](faults.md#faults) can end the workflow here |
 | `describing` | For the third time in a row, a launch has failed, the notes weren't valid, or a reviewer has asked for changes | `asking` | Asks the operator. The question has the three reasons and a recommendation |

@@ -30,7 +30,7 @@ This page lists what the [build workflow](index.md) calls, what it waits for, an
 | `Commit` | Makes one signed commit. The workflow fixes its author, time, and parent before the first try | It makes the same commit again, with the same ID |
 | `Push` | Moves the source branch to that commit, if the branch is where the build expects it | The branch is there already |
 | `OpenPull` | Opens the pull, and switches on [merging by the forge](../pull/merges.md#merges-by-the-forge) | It finds the open pull of that source branch |
-| `StoreText` | Writes the answers of a `fix` to their findings, or a short report as a comment on the item. Without an item, the report goes into the build's record | It finds the text of that launch |
+| `StoreText` | Writes the answers of a `Fix` to their findings, or a short report as a comment on the item. Without an item, the report goes into the build's record | It finds the text of that launch |
 | `StoreHead` | Records the head, the pull with its maker, and the pull's links to the build and to its work items | It finds the head |
 
 **The link exists while the agent works,** and not only afterward. Otherwise, the item or the build would look as if nobody had started. `CreateAgent` returns the agent's ID at once, and `RecordAgent` runs before `Wait`. With that ID, everybody can read the launch's ID too. `Send` returns only at the end of the launch, so `RecordAgent` runs beside it. The record has the agent's ID already. With that ID, `RecordAgent` looks for the agent's open launch, and tries again until there is one. It's the right one, because an agent has at most one, and `MayStart` found none before. What if the launch is over before `RecordAgent` finds it? Then the result of `Send` has the launch's ID.

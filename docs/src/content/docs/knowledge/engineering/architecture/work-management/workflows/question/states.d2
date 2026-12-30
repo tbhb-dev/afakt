@@ -8,17 +8,17 @@ start: "" {
   width: 20
   height: 20
 }
-answered: answered {
+Answered: Answered {
   style.double-border: true
 }
-withdrawn: withdrawn {
+Withdrawn: Withdrawn {
   style.double-border: true
 }
 
-start -> searching: somebody asks
-searching -> offering: "an earlier answer,\nand the asker still runs"
-searching -> open: "nothing found, or the\nasker's launch is over"
-offering -> withdrawn: that answer is enough
-offering -> open: "still needed, or\nno reply in time"
-open -> answered: the person answers
-open -> withdrawn: "nobody needs\nit any more"
+start -> Searching: somebody asks
+Searching -> Offering: "an earlier answer,\nand the asker still runs"
+Searching -> Open: "nothing found, or the\nasker's launch is over"
+Offering -> Withdrawn: that answer is enough
+Offering -> Open: "still needed, or\nno reply in time"
+Open -> Answered: the person answers
+Open -> Withdrawn: "nobody needs\nit any more"

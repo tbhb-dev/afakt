@@ -59,10 +59,10 @@ An attempt can fail although the destination has the files, and a failure alone 
 With the request, the release is `withdrawn` at once, and has a reason. That already stops every attempt to put it somewhere else, because [no further write](../publication/conditions.md#before-each-write) gets a permit. The workflow then does this:
 
 1. It starts the publication workflow for each destination that may have the release. If one runs already, it gets a wake. Then each of them [takes the release out](../publication/attempts.md#withdrawals).
-2. `OpenDefects` writes a `defect` for each product whose newest release has the bad code, unless there's one already. That includes the product itself, as long as its branch has the code. Work on them [waits for the operator's yes](../index.md#work-items-from-these-workflows), and the withdrawal doesn't.
+2. `OpenDefects` writes a `Defect` for each product whose newest release has the bad code, unless there's one already. That includes the product itself, as long as its branch has the code. Work on them [waits for the operator's yes](../index.md#work-items-from-these-workflows), and the withdrawal doesn't.
 3. `WarnUsers` adds the reason to the notes in a fixed form, with the versions, the effect, and the way out.
 
-Another release of the factory can contain the withdrawn one, such as an app with the library inside. Its `defect` says so, and the agent that works on it can request a withdrawal there as well. This workflow doesn't. The app may never use the bad part.
+Another release of the factory can contain the withdrawn one, such as an app with the library inside. Its `Defect` says so, and the agent that works on it can request a withdrawal there as well. This workflow doesn't. The app may never use the bad part.
 
 ### An undone withdrawal
 

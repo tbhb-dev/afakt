@@ -27,7 +27,7 @@ This page says what the [comparison workflow](index.md) gets from the forge, and
 | Pulls and issues that are over | Those that changed since the cursor | Edits, and those that opened and closed between two comparisons |
 | Comments | Those that changed since the cursor | New ones and edits |
 | Branches | The newest commit of each | Pushes, new branches, and deleted ones |
-| Checks without a pull | Those on the newest commit of each target branch, and on each commit where one is `expected` or `running` | Results |
+| Checks without a pull | Those on the newest commit of each target branch, and on each commit where one is `Expected` or `Running` | Results |
 | [Rules of the target branches](#rules-of-the-target-branches) | Once a day | A missing rule |
 | [All comments](#deleted-comments) | All in the repository, once a day | Deleted ones |
 
@@ -49,7 +49,7 @@ After the last repository, `NoteOwnChanges` looks at afakt's own records, withou
 
 **Without a repository, there's nothing to compare yet.** Before an integration gets its first repository, both the comparison and this look wait (proposed), because an issue needs a repository too. The first one starts a comparison at once, and the look then finds everything from before.
 
-**It leaves out a `refused` version.** That one is due again after a change to the record, or when a person sends it again.
+**It leaves out a `Refused` version.** That one is due again after a change to the record, or when a person sends it again.
 
 ## The cursor
 
