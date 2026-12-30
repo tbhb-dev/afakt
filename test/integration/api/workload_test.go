@@ -166,9 +166,7 @@ func mustGetCredentials(
 		resp.HTTPResponse.Header.Get("Cache-Control") != cacheNoStore ||
 		resp.JSON200.Credentials[0].Kind != workload.WorkloadCredentialKindGithubToken ||
 		string(resp.JSON200.Credentials[0].Token) != testFakeToken {
-		t.Fatalf("get credentials: resp=%v err=%v", resp, err)
-
-		panic(err)
+		panic(fmt.Sprintf("get credentials: resp=%v err=%v", resp, err))
 	}
 
 	return resp

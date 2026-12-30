@@ -458,15 +458,7 @@ func checkWorkerInput(
 		return
 	}
 
-	data, err := io.ReadAll(inputResp.Body)
-	_ = inputResp.Body.Close()
-
-	if err != nil || string(data) != "input-bytes" ||
-		inputResp.Header.Get("Afakt-Content-Digest") != digest ||
-		inputResp.Header.Get("Cache-Control") != cacheNoStore ||
-		inputResp.Header.Get("X-Content-Type-Options") != "nosniff" {
-		t.Errorf("input body=%q headers=%v err=%v", data, inputResp.Header, err)
-	}
+	assertInputResponse(t, inputResp)
 
 	handlers.emptyInput = true
 	emptyResp, err := client.GetStartInput(ctx, startID, params)
@@ -480,6 +472,20 @@ func checkWorkerInput(
 	}
 }
 
+func assertInputResponse(t *testing.T, inputResp *http.Response) {
+	t.Helper()
+
+	data, err := io.ReadAll(inputResp.Body)
+	_ = inputResp.Body.Close()
+
+	if err != nil || string(data) != "input-bytes" ||
+		inputResp.Header.Get("Afakt-Content-Digest") != digest ||
+		inputResp.Header.Get("Cache-Control") != cacheNoStore ||
+		inputResp.Header.Get("X-Content-Type-Options") != "nosniff" {
+		t.Errorf("input body=%q headers=%v err=%v", data, inputResp.Header, err)
+	}
+}
+
 func checkWorkerClaims(
 	t *testing.T,
 	client *worker.ClientWithResponses,
@@ -490,13 +496,7 @@ func checkWorkerClaims(
 	ctx := t.Context()
 	req := worker.StartClaimRequest{Id: testWorkerID, Run: 3, Reservation: 2}
 
-	claimed, err := client.ClaimStartWithResponse(ctx, startID, req)
-	if err != nil || claimed == nil || claimed.JSON200 == nil || claimed.JSON200.Receipt == nil ||
-		!slices.Equal(claimed.JSON200.Receipt.Command, []string{"make", "test"}) ||
-		claimed.JSON200.Receipt.LlmProfile == nil ||
-		*claimed.JSON200.Receipt.LlmProfile != testProfile {
-		t.Fatalf("claim with profile: resp=%v err=%v", claimed, err)
-	}
+	checkClaimWithProfile(t, client, req)
 
 	handlers.omitProfile = true
 	withoutProfile, err := client.ClaimStartWithResponse(ctx, startID, req)
@@ -512,6 +512,22 @@ func checkWorkerClaims(
 	refused, ok := errors.AsType[*sdk.Error](err)
 	if !ok || refused.Status != http.StatusConflict || refused.Problem.Code != "ClaimNotAccepted" {
 		t.Errorf("expected ClaimNotAccepted refusal, got %v", err)
+	}
+}
+
+func checkClaimWithProfile(
+	t *testing.T,
+	client *worker.ClientWithResponses,
+	req worker.StartClaimRequest,
+) {
+	t.Helper()
+
+	claimed, err := client.ClaimStartWithResponse(t.Context(), startID, req)
+	if err != nil || claimed == nil || claimed.JSON200 == nil || claimed.JSON200.Receipt == nil ||
+		!slices.Equal(claimed.JSON200.Receipt.Command, []string{"make", "test"}) ||
+		claimed.JSON200.Receipt.LlmProfile == nil ||
+		*claimed.JSON200.Receipt.LlmProfile != testProfile {
+		t.Fatalf("claim with profile: resp=%v err=%v", claimed, err)
 	}
 }
 
@@ -546,12 +562,16 @@ func checkWorkerLifecycle(
 		Stderr:     worker.StartStreamResult{Size: 0, Missing: false},
 	}
 
-	outcomeResp, err := client.ReportStartOutcomeWithResponse(ctx, startID, worker.StartOutcomeReport{
-		Id:          testWorkerID,
-		Run:         3,
-		Reservation: 2,
-		Result:      result,
-	})
+	outcomeResp, err := client.ReportStartOutcomeWithResponse(
+		ctx,
+		startID,
+		worker.StartOutcomeReport{
+			Id:          testWorkerID,
+			Run:         3,
+			Reservation: 2,
+			Result:      result,
+		},
+	)
 	if err != nil || outcomeResp == nil || outcomeResp.JSON200 == nil {
 		t.Fatalf("report outcome: resp=%v err=%v", outcomeResp, err)
 	}

@@ -2,6 +2,8 @@
 // Copyright Tony Burns
 
 // Package worker provides the generated types and client for the worker API.
+//
+//nolint:godoclint // gen.go carries a generated package comment.
 package worker
 
 import (
