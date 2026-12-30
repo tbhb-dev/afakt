@@ -51,11 +51,13 @@ func errorSchema(t *testing.T) *jsonschema.Resolved {
 	}
 
 	// The new API writes codes in CamelCase, as api/common/v1/schemas/Error.yaml says.
-	if object := file.Defs["Error"]; object != nil {
-		if code := object.Properties["code"]; code != nil {
-			code.Pattern = "^[A-Z][A-Za-z]*$"
-		}
+	object := file.Defs["Error"]
+	if object == nil || object.Properties["code"] == nil {
+		// Not t.Fatal, which nilaway doesn't see end the test.
+		panic("the schema has no code of an Error")
 	}
+
+	object.Properties["code"].Pattern = "^[A-Z][A-Za-z]*$"
 
 	root.Ref, root.Defs = "#/$defs/Error", file.Defs
 
