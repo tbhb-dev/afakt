@@ -18,14 +18,16 @@ sidebar: {label: The move, order: 2}
 
 The server's API moves in one change, made by a script. That way each type and operation has one source at each moment, and nothing has to join old and new files.
 
-Until then, work goes on in `api/server/v1/` as before. The script converts what's there when it runs. After the move, a JSON file in that folder fails the test of the tree, and the script converts it.
+Until then, work goes on in `api/server/v1/` as before. The script moves all it finds there when it runs, including JSON Schema files in a group's own folder, such as `api/server/secrets/v1/`. After the move, a hand-written JSON file under `api/server/` fails the test of the tree.
 
 ## The steps
 
 1. **Tools first.** Before any API file changes, the bundle, the schemas, the tests, the Gazelle extension, and the Vale views pass on a tree of test files.
 2. **`apigen` reads the bundle.** Its rules stay. Planned operations drop out there.
-   Both `gen/openapi.json` and `gen/schema.json` come out as before, which spares whatever reads them.
-3. **The files move over.** A script converts `api/server/v1/` and deletes the old files. An identical `types.gen.go`, byte for byte, is the proof.
+   Both `gen/openapi.json` and `gen/schema.json` come out as before, which spares whatever reads them. `apigen` keeps writing OpenAPI 3.0.3 there, from a bundle in 3.2.
+3. **The files move over.** A script converts `api/server/v1/` and deletes the old files. The Go types split into one package for each group, and every import changes in the same change, with no alias for an old name. For proof, `gen/openapi.json` and `gen/schema.json` are the same as before. Each old Go type turns up once in the new packages.
+   The server checks a message by the name of its schema, so one `gen/schema.json` with every schema is enough. `api/server/v1/schema.go` embeds that file in place of `*.json`, and no caller changes.
+   Names change to the `Request` and `Response` endings after the move, and descriptions that start another way get new words.
 4. **Paths change,** if the [open question](index.md#open-questions) says so, together with the clients.
 
 The guest's and the events' schemas keep their folders, their `api/lint.json`, and today's way through `apigen`.
@@ -34,7 +36,7 @@ The guest's and the events' schemas keep their folders, their `api/lint.json`, a
 
 | What | Why |
 | --- | --- |
-| The catalog of schemas | It reads only JSON files, one folder deep |
+| The catalog of schemas | It reads only `api/*/v*/*.json`, which misses a group's folder. Its pages move to the API's pages |
 | [Adding an action to the audit record](../../engineering/architecture/audit/adding-an-action.md) | Says where an operation's statement goes |
 | [From an operation to a tool](../../engineering/architecture/mcp/tools.md) | Says where the types and operations are |
 | [Frontend of the web UI](../../engineering/architecture/web-ui/frontend.md) | Says where the client's types come from |

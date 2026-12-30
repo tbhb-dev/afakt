@@ -28,9 +28,12 @@ One test for each version of the API checks what a test of one file can't see:
 
 - Each `$ref` has a target.
 - `index.yaml` reaches each file.
-- No two components have the same name, also when only the case differs.
+- No two components of one kind have the same name, also when only the case differs.
+- No groups use each other in a cycle, and what's shared doesn't use a group.
+- Each request body and response is a named schema, and its name ends as [the types' rules](index.md#go-types) say.
+- A description starts as [doc comments](index.md#doc-comments) need.
 - An operation's file has the name of its `operationId`.
-- The group in a path is the group of its operation's folder.
+- The group in a path is the group of its operation's folder. This check starts with [the change of the paths](moving.md#the-steps).
 - No type contains itself, and each required name has its field, as today.
 
 ## The bundle
@@ -47,9 +50,10 @@ In a trial, a pair of files that refer to each other passed, and so did an empty
 
 - When the extension doesn't load, `gazelle` and `gazelle.check` still succeed. CI fails instead, through a pair of guards. The script that runs Gazelle looks for the message about the failed load, and a test looks for a YAML file under `api/` that no build file names. On a developer's machine, the message is the only sign.
 - `api/server/v1/BUILD.bazel` tells Gazelle to ignore it. That line goes, and the hand-written library rule gets `# keep`.
+- A group's Go library needs a dependency for each group it uses. Gazelle's Go rules can't read them from `types.gen.go`, which git ignores, so the extension for the API files has to write them. The trial didn't cover this.
 
 ## Prose
 
-Vale reads the prose in these files through [views](https://docs.vale.sh/topics/views), one for each kind of component. A view selects each `description` and `summary` at any depth, and the texts of `x-afakt-audit`.
+Vale reads the prose in these files through [views](https://docs.vale.sh/topics/views), one for each kind of component. Each view selects every `description` and `summary` at any depth, plus the texts of `x-afakt-audit`. Nobody has tried them.
 
-A view with a wrong selector doesn't check any text, and still succeeds. For this reason, each view has a test file that has to raise an alert.
+A wrong selector is silent: the view skips the text and still succeeds. A test file for each view has to raise an alert.

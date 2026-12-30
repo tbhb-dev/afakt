@@ -58,7 +58,7 @@ Each file contains one component, and the file's name is the component's name. A
 | `requests/` | A request body object |
 | `links/` | A link object |
 
-A component name is unique in the whole version of the API, not only in its group, because the bundled document has one list of components.
+A component name is unique among its kind in the whole version of the API, not only in its group, because the bundled document has one list for each kind.
 
 ## Groups and paths
 
@@ -77,6 +77,25 @@ paths:
 ```
 
 OpenAPI has no `$ref` in place of a whole operation. The bundler resolves it, and `index.yaml` has a small schema of its own.
+
+## Go types
+
+Each group's folder becomes one Go package, much as the Kubernetes API does it. The domain keeps types of its own, and code converts between the two at the edge. `api/server/workloads/v1/` is `go.tbhb.dev/afakt/api/server/workloads/v1`. Its package `workloadsv1` has types such as `Workload`, `WorkloadSpec`, and `WorkloadStatus`. Nobody writes its `types.gen.go` by hand: the group's schema files are the source.
+
+Each request body, response, and resource is a named schema in `schemas/`, so each has a Go type, and a file in `requests/` or `responses/` points at one. A request body has the name of its operation with `Request` at the end, such as `CreateWorkloadRequest`. A response that's more than one resource alone ends in `Response`, such as `ListWorkloadsResponse`. When a response is only the resource, it uses the resource's type.
+
+A group can use what `core` and `api/server/v1/schemas/` share, and other groups. In a bundled document a `$ref` no longer shows its folder, so `apigen` looks up each component's group by its name. For each group it writes the input of `oapi-codegen`. There, a reference into another package gets `x-go-type` and `x-go-type-import`, so the generated file imports that package by a readable name, such as `workspacesv1`. The published documents keep their `$ref`s. Go refuses import cycles, so no two groups use each other. Where two would, the type moves to the shared folder, or one resource keeps only the other's ID.
+
+### Doc comments
+
+Each description serves both the API's pages and Go, so it has to read well in the two places. It starts with `A`, `An`, `The`, `What`, `When`, `Where`, `Why`, `How`, or `Whether`. The pages show it as written. For Go, `apigen` puts the name and a verb in front:
+
+| Description | Doc comment |
+| --- | --- |
+| A program that runs in a VM. | `Workload is a program that runs in a VM.` |
+| Whether it has ended. | `Done reports whether it has ended.` |
+
+A description is plain text, because a Go doc comment shows Markdown links and headings as they're typed.
 
 ## Keywords that afakt adds
 
@@ -98,5 +117,6 @@ Each has a proposed answer.
 | --- | --- |
 | Where do schemas go that the server, the guest, and the events share? | `api/core/v1/`, beside the surfaces and not under `server/` |
 | Which groups take workers, LLM profiles, and the server's status? | `workers`, `models`, and `system`. Image pulls go to `workloads` |
+| Which groups take agent launches, the results of a start, workers' reports, and a workload's content? | `agents`, `workloads`, `workers`, and `workloads` |
 | Do the paths that the server has today change to fit `/api/v1/<group>`? | Yes, after the move, such as `/api/v1/llm-profiles` to `/api/v1/models/llm-profiles` |
 | Do the guest's and the events' schemas get one file for each component too? | Not with this move. Neither is an HTTP API that OpenAPI describes. Each needs a bundle of its own kind |
