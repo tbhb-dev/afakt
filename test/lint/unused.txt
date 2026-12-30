@@ -336,7 +336,6 @@ internal/modules/workloads/internal/guest/tasklog/reader.go Reader.Missed
 internal/modules/workloads/internal/guest/tasklog/reader.go Reader.Read
 internal/modules/workloads/internal/guest/tasklog/reader.go Reader.next
 internal/modules/workloads/internal/guest/tasklog/reader.go readAt
-||||||| 146f5e3f21
 
 # The new server of RFC 0018 and its modules will call them: tbhb-dev/afakt#3013.
 internal/platform/events/nats/bus.go Bus.Connected
@@ -352,3 +351,35 @@ internal/platform/events/nats/streams.go SingleServer
 internal/platform/events/nats/streams.go StreamError
 internal/platform/events/nats/streams.go createStream
 internal/platform/events/nats/streams.go enableJetStream
+
+# RFC 0018's cmd/afakt-server will call these when it builds the module github and
+# runs it: tbhb-dev/afakt#3008.
+internal/modules/github/afaktserver/module.go Module.Run
+internal/modules/github/afaktserver/module.go Module.Start
+internal/modules/github/afaktserver/module.go Module.setUpStream
+internal/modules/github/afaktserver/module.go New
+internal/modules/github/afaktserver/module.go listenUnanswered
+internal/modules/github/config.go Config.Validate
+internal/modules/github/config.go Config.WebhookListen
+internal/modules/github/config.go DefaultConfig
+internal/modules/github/internal/adapters/nats/nats.go Publish
+internal/modules/github/internal/adapters/nats/nats.go SetUp
+internal/modules/github/internal/adapters/webhook/listener.go Serve
+internal/modules/github/internal/adapters/webhook/listener.go limitBodyTime
+internal/modules/github/internal/adapters/webhook/receiver.go Receiver
+internal/modules/github/internal/adapters/webhook/receiver.go emptied
+internal/modules/github/internal/adapters/webhook/receiver.go optionalTime
+internal/modules/github/internal/webhook/signature.go ReadSigned
+internal/modules/github/internal/adapters/webhook/receiver.go receiver.accept
+internal/modules/github/internal/adapters/webhook/receiver.go receiver.admit
+internal/modules/github/internal/adapters/webhook/receiver.go receiver.refuse
+internal/modules/github/internal/adapters/webhook/receiver.go receiver.refuseUnread
+internal/modules/github/internal/adapters/webhook/receiver.go receiver.serve
+internal/modules/github/internal/adapters/webhook/receiver.go refusals.add
+internal/modules/github/internal/adapters/webhook/receiver.go translate
+internal/modules/github/internal/adapters/webhook/receiver.go undecoded
+internal/modules/github/internal/webhook/secret.go ReadSecret
+
+# RFC 0018's cmd/afakt-dev will call this when gen-faults compares the modules'
+# declarations with the fault pages: tbhb-dev/afakt#3008.
+internal/modules/github/faults/faults.go All
