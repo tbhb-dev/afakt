@@ -91,18 +91,16 @@ func defaultModules() moduleSet {
 
 // registerModules builds and registers every module of afakt-server-next.
 func registerModules(deps moduleDeps) (moduleHooks, error) {
-	_, _, hooks, err := wireModules(deps)
+	_, hooks, err := wireModules(deps)
 
 	return hooks, err
 }
 
-// wireModules is [registerModules] that also returns the modules a test calls.
-func wireModules(
-	deps moduleDeps,
-) (*secretsserver.Module, *modelsserver.Module, moduleHooks, error) {
+// wireModules is [registerModules] that also returns the module a test calls.
+func wireModules(deps moduleDeps) (*secretsserver.Module, moduleHooks, error) {
 	projectsMod, err := projectsserver.New(deps.db.For("projects"))
 	if err != nil {
-		return nil, nil, moduleHooks{}, fmt.Errorf("build projects module: %w", err)
+		return nil, moduleHooks{}, fmt.Errorf("build projects module: %w", err)
 	}
 
 	auditLog, err := auditserver.New(deps.db.For("audit"), auditserver.SecretActions{
@@ -110,7 +108,7 @@ func wireModules(
 		Granted: secretsactions.Granted(),
 	})
 	if err != nil {
-		return nil, nil, moduleHooks{}, fmt.Errorf("build audit module: %w", err)
+		return nil, moduleHooks{}, fmt.Errorf("build audit module: %w", err)
 	}
 
 	secretsMod, err := secretsserver.New(secretsserver.Deps{
@@ -124,7 +122,7 @@ func wireModules(
 		Log:          deps.log.With("module", "secrets"),
 	})
 	if err != nil {
-		return nil, nil, moduleHooks{}, fmt.Errorf("build secrets module: %w", err)
+		return nil, moduleHooks{}, fmt.Errorf("build secrets module: %w", err)
 	}
 
 	modelsMod, err := modelsserver.New(modelsserver.Deps{
@@ -134,12 +132,12 @@ func wireModules(
 		Log:       deps.log.With("module", "models"),
 	})
 	if err != nil {
-		return nil, nil, moduleHooks{}, fmt.Errorf("build models module: %w", err)
+		return nil, moduleHooks{}, fmt.Errorf("build models module: %w", err)
 	}
 
 	err = registerAPIRoutes(deps.log, deps.apiMux, secretsMod, modelsMod)
 	if err != nil {
-		return nil, nil, moduleHooks{}, err
+		return nil, moduleHooks{}, err
 	}
 
 	modelsMod.RegisterHTTP(deps.linkMux)
@@ -155,10 +153,10 @@ func wireModules(
 
 	err = registerWorkloads(deps, secretsMod.ForWorkloads(), &hooks)
 	if err != nil {
-		return nil, nil, moduleHooks{}, err
+		return nil, moduleHooks{}, err
 	}
 
-	return secretsMod, modelsMod, hooks, nil
+	return secretsMod, hooks, nil
 }
 
 func registerAPIRoutes(

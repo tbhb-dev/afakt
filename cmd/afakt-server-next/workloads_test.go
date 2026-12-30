@@ -42,7 +42,7 @@ const (
 func workloadTestModules() moduleSet {
 	mods := defaultModules()
 	mods.register = func(deps moduleDeps) (moduleHooks, error) {
-		module, _, hooks, err := wireModules(deps)
+		module, hooks, err := wireModules(deps)
 		if err != nil {
 			return moduleHooks{}, err
 		}
@@ -61,9 +61,10 @@ func workloadTestModules() moduleSet {
 
 				record.ProjectID, record.Name = projects.DefaultID, fixtureSecret
 				record.Type = secrets.GitHubToken
+				token := secrets.TextData(secrets.GitHubToken.Field(), string(value))
+
 				_, err = module.Facade().Create(request.Context(), secrets.NewSecret{
-					Record: record, Data: secrets.TextData(secrets.GitHubToken.Field(), string(value)),
-					SkipCheck: false, Actor: "uid:fixture",
+					Record: record, Data: token, SkipCheck: false, Actor: "uid:fixture",
 				})
 				if err != nil {
 					deps.log.ErrorContext(request.Context(), "store fixture token", "error", err)
