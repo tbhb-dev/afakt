@@ -52,12 +52,10 @@ func TestLastPoll(t *testing.T) {
 	}
 
 	began := time.Now()
-
 	pollOnce(ctx, t, run, queue, identity)
 
 	// What the server does with a mark: only a later poll counts.
 	mark, old := time.Now(), lastPoll(identity)
-
 	// Temporal can still note the end of the stopped poller's last request.
 	for old.After(mark) {
 		mark, old = time.Now(), lastPoll(identity)
