@@ -730,7 +730,7 @@ deps:
                   workflow, activities, out_temporalserver, s_idbytes, drv_files, s_atomicfile]
     canUse: [temporal_sdk, rapid]
   in_web: {mayDependOn: [in_web]}
-  mod_faults: {mayDependOn: [mod_faults, plat_errs], canUse: [failsafe, otel, rapid]}
+  mod_faults: {mayDependOn: [mod_faults, platform_errs], canUse: [failsafe, otel, rapid]}
   mod_faultstest: {mayDependOn: [mod_faults], canUse: [otel]}
   mod_faults_around: {mayDependOn: [mod_faults_around]}
   mod_web: {mayDependOn: [mod_web], canUse: [toml]}  # Only a test can use toml.
