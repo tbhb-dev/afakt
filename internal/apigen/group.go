@@ -121,13 +121,7 @@ func overlay(api fs.FS, group string, files []string) ([]byte, error) {
 		}
 
 		owner, _, _ := strings.Cut(file, "/")
-		actions = append(actions, action("$.components.schemas."+name, map[string]any{
-			"x-go-type": owner + "." + name,
-			"x-go-type-import": map[string]any{
-				"name": owner,
-				"path": "go.tbhb.dev/afakt/sdk/go/" + owner,
-			},
-		}))
+		actions = append(actions, action("$.components.schemas."+name, goImport(owner, name)))
 	}
 
 	return encode(group, map[string]any{
@@ -142,29 +136,26 @@ func action(target string, update map[string]any) map[string]any {
 	return map[string]any{"target": target, "update": update}
 }
 
+// goImport tells oapi-codegen to use a type from another group's package in sdk/go.
+func goImport(owner, name string) map[string]any {
+	return map[string]any{
+		"x-go-type": owner + "." + name,
+		"x-go-type-import": map[string]any{
+			"name": owner,
+			"path": "go.tbhb.dev/afakt/sdk/go/" + owner,
+		},
+	}
+}
+
 // rawObjects returns an action for each raw object of a schema file, at its place in the joined file.
+// Raw objects in the new groups use common.HiddenJSON so printed and logged requests hide their value.
 func rawObjects(node any, target string) []any {
 	schema, _ := node.(map[string]any)
 
 	var actions []any
 
 	if schema["additionalProperties"] == true {
-		var update map[string]any
-		if schema["writeOnly"] == true {
-			update = map[string]any{
-				"x-go-type": "common.HiddenJSON",
-				"x-go-type-import": map[string]any{
-					"name": "common",
-					"path": "go.tbhb.dev/afakt/sdk/go/common",
-				},
-			}
-		} else {
-			update = map[string]any{"additionalProperties": true}
-			goType(update)
-			delete(update, "additionalProperties")
-		}
-
-		actions = append(actions, action(target, update))
+		actions = append(actions, action(target, goImport("common", "HiddenJSON")))
 	}
 
 	properties, _ := schema["properties"].(map[string]any)

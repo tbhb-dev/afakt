@@ -106,21 +106,17 @@ func TestOverlayUnlisted(t *testing.T) {
 	}
 }
 
-// A raw object gets the Go type that keeps its bytes, wherever it is in a schema of the group.
-// A writeOnly raw object gets common.HiddenJSON so printed and logged requests hide its value.
+// A raw object gets common.HiddenJSON so it keeps its bytes and hides its value from fmt and slog.
 func TestOverlayRawObjects(t *testing.T) {
 	t.Parallel()
 
 	got, err := apigen.Overlay(
 		planted(schemaA, "{type: object, additionalProperties: false, properties: "+
-			"{b: {type: array, items: {type: object, additionalProperties: true}}, "+
-			"c: {type: object, additionalProperties: true, writeOnly: true}}}"),
+			"{b: {type: array, items: {type: object, additionalProperties: true}}}}"),
 		"g/v1",
 	)
 	if err != nil ||
 		!strings.Contains(string(got), `"target":"$.components.schemas.A.properties.b.items"`) ||
-		!strings.Contains(string(got), `"x-go-type":"jsontext.Value"`) ||
-		!strings.Contains(string(got), `"target":"$.components.schemas.A.properties.c"`) ||
 		!strings.Contains(string(got), `"x-go-type":"common.HiddenJSON"`) {
 		t.Errorf("got %s, %v", got, err)
 	}

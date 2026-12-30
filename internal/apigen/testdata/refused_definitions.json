@@ -94,6 +94,5 @@
   {"description": "d", "type": "object", "additionalProperties": true, "minProperties": 0},
   {"description": "d", "type": "object", "additionalProperties": true, "maxProperties": 10001},
   {"description": "d", "type": "object", "additionalProperties": true, "maxProperties": 1, "minProperties": 10001},
-  {"description": "d", "type": "object", "additionalProperties": true, "maxProperties": 1, "writeOnly": "yes"},
   {"description": "d", "type": "object", "additionalProperties": true, "maxProperties": 1, "x-go-type": "jsontext.Value"}
 ]

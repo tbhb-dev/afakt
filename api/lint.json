@@ -164,8 +164,7 @@
         "type": true,
         "additionalProperties": true,
         "minProperties": {"$ref": "#/$defs/count"},
-        "maxProperties": {"$ref": "#/$defs/count"},
-        "writeOnly": {"type": "boolean"}
+        "maxProperties": {"$ref": "#/$defs/count"}
       },
       "unevaluatedProperties": false
     }

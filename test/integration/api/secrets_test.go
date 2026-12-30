@@ -33,7 +33,7 @@ import (
 const (
 	secretID   = "secret_a"
 	secretName = "claude-primary"
-	secretType = "claude-code-oauth-token"
+	secretType = "claude-code-oauth-token" //nolint:gosec // Test secret type name.
 	// What the test sends as a secret's data, which has to reach the server as it is.
 	madeUp = `{"token":"made-up"}`
 )
@@ -262,7 +262,10 @@ func TestSecretProblems(t *testing.T) {
 func TestNewSecretHidesData(t *testing.T) {
 	t.Parallel()
 
+	skipCheck := true
 	asked := newSecret(secretName)
+	asked.SkipCheck = &skipCheck
+
 	const value = "made-up"
 
 	for verb, got := range map[string]string{
@@ -296,7 +299,7 @@ func TestSecretDataSchemas(t *testing.T) {
 	wantDefs := map[string]string{
 		"agy-login.json":               "AgyLogin",
 		"anthropic-api-key.json":       "AnthropicAPIKey",
-		"claude-code-oauth-token.json": "ClaudeCodeOAuthToken",
+		"claude-code-oauth-token.json": "ClaudeCodeOAuthToken", //nolint:gosec // Schema file name.
 		"codex-login.json":             "CodexLogin",
 		"gemini-api-key.json":          "GeminiAPIKey",
 		"github-app.json":              "GitHubApp",
@@ -326,7 +329,13 @@ func TestSecretDataSchemas(t *testing.T) {
 		if err != nil || !known ||
 			schema.ID != "https://schemas.afakt.dev/secrets/v1/data/"+file ||
 			!slices.Equal(slices.Collect(maps.Keys(schema.Defs)), []string{wantDef}) {
-			t.Errorf("%s: $id %q, defs %v, %v", file, schema.ID, slices.Collect(maps.Keys(schema.Defs)), err)
+			t.Errorf(
+				"%s: $id %q, defs %v, %v",
+				file,
+				schema.ID,
+				slices.Collect(maps.Keys(schema.Defs)),
+				err,
+			)
 		}
 	}
 }
