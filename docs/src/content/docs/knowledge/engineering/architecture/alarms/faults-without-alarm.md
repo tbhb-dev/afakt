@@ -114,6 +114,14 @@ The faults of a reserved start don't affect anyone yet, because no route creates
 
 When the server begins to place starts, decide again which of these needs an alarm. Until then, whoever reads a start sees why it waits.
 
+The faults of a token of the GitHub App don't affect anyone yet, because nothing requests one. Once something does, decide again which of these needs an alarm:
+
+- [GitHub refuses the key of the App](../../faults/github-app-key-refused.md)
+- [GitHub refuses a token of the App for a repository](../../faults/github-app-token-refused.md)
+- [GitHub limits the calls of the App](../../faults/github-limits-app-calls.md)
+- [GitHub doesn't answer a request for a token in a usable way](../../faults/github-app-token-unavailable.md)
+- [Somebody renamed or moved a repository on GitHub](../../faults/github-repository-moved.md)
+
 [The guest can't check a repository out](../../faults/guest-checkout-fails.md): no host sends `workspace.checkout` yet. Once one does, whoever started the workload gets the error.
 
 [The guest can't send the patch of a workspace](../../faults/workspace-patch-missing.md): so far, nothing requests one with `workspaceDiff`. Once the supervisor does, the result of the workload says why the patch is missing.

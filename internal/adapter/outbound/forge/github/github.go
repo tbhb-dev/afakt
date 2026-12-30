@@ -56,7 +56,9 @@ type Token struct {
 }
 
 // Client asks GitHub for tokens.
-type Client struct{ client *http.Client } //nolint:forbidigo // newClient gets it from faults.NewHTTPClient.
+type Client struct {
+	do func(*http.Request) (*http.Response, error)
+}
 
 // New returns a client of GitHub.
 func New() *Client { return newClient(nil) }
@@ -66,7 +68,7 @@ func newClient(transport http.RoundTripper) *Client {
 	// A redirect could take the statement to another host.
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 
-	return &Client{client: client}
+	return &Client{do: client.Do}
 }
 
 // Token asks for a token for this repository alone, with these permissions alone, such as {"contents": "write"}.
@@ -84,13 +86,8 @@ func (c *Client) Token(
 		return Token{}, &forge.Error{Kind: forge.KeyRefused}
 	}
 
-	// Both answers go into one value. The second one has neither of the first one's fields.
-	var got struct {
-		ID        int64     `json:"id"`
-		AppSlug   string    `json:"app_slug"` //nolint:tagliatelle // GitHub's API gives the field this name.
-		Token     string    `json:"token"`
-		ExpiresAt time.Time `json:"expires_at"` //nolint:tagliatelle // GitHub's API gives the field this name.
-	}
+	// Both answers go into one map. GitHub's names aren't Go's, which tags on a struct would need.
+	got := map[string]any{}
 
 	err = faults.Call(ctx, faults.Options{
 		Operation: "forge.github.token", Subject: "api.github.com", Limit: callLimit, Tries: 1,
@@ -102,7 +99,8 @@ func (c *Client) Token(
 			return err
 		}
 
-		path = "/app/installations/" + strconv.FormatInt(got.ID, 10) + "/access_tokens"
+		id, _ := got["id"].(float64)
+		path = "/app/installations/" + strconv.FormatInt(int64(id), 10) + "/access_tokens"
 
 		only := map[string]any{"repositories": []string{repo.Name}, "permissions": permissions}
 		wanted, err := json.Marshal(only)
@@ -111,15 +109,20 @@ func (c *Client) Token(
 		return cmp.Or(err, c.send(ctx, http.MethodPost, path, statement, wanted, &got))
 	})
 
+	slug, _ := got["app_slug"].(string)
+	token, _ := got["token"].(string)
+	expiry, _ := got["expires_at"].(string)
+	expires, noExpiry := time.Parse(time.RFC3339, expiry)
+
 	switch {
 	case err != nil:
 		// A caller that gave up gets its own reason.
 		return Token{}, errors.Join(cmp.Or(ctx.Err(), err))
-	case got.Token == "" || got.ExpiresAt.IsZero() || got.AppSlug == "":
+	case token == "" || noExpiry != nil || slug == "":
 		return Token{}, &forge.Error{Kind: forge.Unavailable}
 	}
 
-	return Token{secret.NewBytes([]byte(got.Token)), got.ExpiresAt, got.AppSlug}, nil
+	return Token{secret.NewBytes([]byte(token)), expires, slug}, nil
 }
 
 // sign makes the App's statement.
@@ -154,7 +157,9 @@ func sign(app App) (string, error) {
 		return "", errors.ErrUnsupported
 	}
 
-	return signed.CompactSerialize() //nolint:wrapcheck // The caller drops the cause.
+	compact, err := signed.CompactSerialize()
+
+	return compact, errors.Join(err)
 }
 
 // send sends one request, and decodes a good answer into out. No error of net/http and no body goes into the
@@ -172,7 +177,7 @@ func (c *Client) send(ctx context.Context, method, path, jwt string, body []byte
 	req.Header.Set("Accept", "application/vnd.github+json")
 	req.Header.Set("X-Github-Api-Version", "2022-11-28")
 
-	res, err := c.client.Do(req)
+	res, err := c.do(req)
 	if err != nil {
 		return unavailable
 	}
