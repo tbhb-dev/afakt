@@ -38,51 +38,75 @@ func (s Store) claimant(
 	}
 
 	return s.transaction(ctx, func(transaction *sql.Tx) error {
-		err := s.lockRun(ctx, transaction, workerKey, claim.Run)
+		found, err := s.lockHeld(ctx, transaction, workerKey, startKey, claim)
 		if err != nil {
 			return err
 		}
 
-		parent, err := startWorkload(ctx, transaction, startKey)
-		if err == nil {
-			err = s.lockWorkload(ctx, transaction, parent)
-		}
-
-		if err != nil {
-			return err
-		}
-
-		start, holder, reservation, err := s.lockStart(ctx, transaction, startKey)
-		if err != nil {
-			return err
-		}
-
-		if holder != workerKey || reservation != claim.Reservation ||
-			start.state != workload.StartClaimed && start.state != workload.StartEnded {
+		// A removed worker only learns what stands.
+		open := found.start.state == workload.StartClaimed && !found.removed
+		if !found.holds || !open && found.start.state != workload.StartEnded {
 			return worker.ErrClaimRefused
 		}
 
-		return work(transaction, start)
+		return work(transaction, found.start)
 	})
 }
 
-// lockRun holds the row of a worker that isn't removed and whose current run is
-// this one.
-func (s Store) lockRun(ctx context.Context, transaction *sql.Tx, key string, run uint64) error {
-	last, err := s.lockWorker(ctx, transaction, key)
-	if errors.Is(err, sql.ErrNoRows) ||
-		err == nil && (last.removed || uint64(max(last.run, 0)) != run) {
-		return worker.ErrClaimRefused
+// lockedStart is a start that a worker says something about, under the locks.
+type lockedStart struct {
+	start claimedStart
+	// holds says that the start names the worker with the message's
+	// reservation, and removed that somebody has removed the worker.
+	holds, removed bool
+}
+
+// lockHeld locks the worker with the message's run, then the workload of the
+// start, then the start.
+func (s Store) lockHeld(
+	ctx context.Context, transaction *sql.Tx, workerKey, startKey string, claim worker.Claim,
+) (lockedStart, error) {
+	var found lockedStart
+
+	removed, err := s.lockRun(ctx, transaction, workerKey, claim.Run)
+	if err != nil {
+		return found, err
 	}
 
-	return err
+	parent, err := startWorkload(ctx, transaction, startKey)
+	if err == nil {
+		err = s.lockWorkload(ctx, transaction, parent)
+	}
+
+	if err != nil {
+		return found, err
+	}
+
+	start, holder, reservation, err := s.lockStart(ctx, transaction, startKey)
+	found.start, found.removed = start, removed
+	found.holds = holder == workerKey && reservation == claim.Reservation
+
+	return found, err
+}
+
+// lockRun holds the row of a worker whose last run is this one, and says whether
+// somebody removed the worker.
+func (s Store) lockRun(
+	ctx context.Context, transaction *sql.Tx, key string, run uint64,
+) (bool, error) {
+	last, err := s.lockWorker(ctx, transaction, key)
+	if errors.Is(err, sql.ErrNoRows) || err == nil && uint64(max(last.run, 0)) != run {
+		return false, worker.ErrClaimRefused
+	}
+
+	return last.removed, err
 }
 
 // startWorkload returns the workload of a start, which never changes.
-func startWorkload(ctx context.Context, transaction *sql.Tx, start string) (string, error) {
+func startWorkload(ctx context.Context, from querier, start string) (string, error) {
 	var parent string
 
-	err := transaction.QueryRowContext(ctx,
+	err := from.QueryRowContext(ctx,
 		"SELECT workload_id FROM workload_starts WHERE id=$1", start).Scan(&parent)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", workload.ErrNotFound

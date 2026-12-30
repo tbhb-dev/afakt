@@ -22,9 +22,9 @@ x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
 x-afakt-code:
   - file: internal/adapter/outbound/store/records/lost.go
-    names: [loseAbsent, absentStarts, lose, breakStream]
+    names: [lose, breakStream]
   - file: internal/adapter/outbound/store/records/report_starts.go
-    names: [applyReport]
+    names: [applyReport, openStarts, applyStart]
 ---
 
 # A worker no longer has a start that it claimed

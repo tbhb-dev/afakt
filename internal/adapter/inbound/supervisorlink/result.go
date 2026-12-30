@@ -37,7 +37,7 @@ type claimRoute struct {
 func (r claimRoute) serve(
 	ready bool,
 	take func(start string, checker *wirecheck.Checker, raw []byte) (
-		worker.Claim, func(context.Context) error),
+		worker.Claim, func(context.Context) (any, error)),
 ) http.HandlerFunc {
 	checker, setup := wirecheck.New(serverv1.Schemas)
 
@@ -65,7 +65,7 @@ func (r claimRoute) serve(
 			return
 		}
 
-		err := apply(ctx)
+		answer, err := apply(ctx)
 		if err != nil {
 			r.refuseClaim(ctx, writer, claim, err)
 
@@ -74,7 +74,7 @@ func (r claimRoute) serve(
 
 		writer.Header().Set("Content-Type", "application/json")
 
-		if json.MarshalWrite(writer, serverv1.StartReportAnswer{}) != nil {
+		if json.MarshalWrite(writer, answer) != nil {
 			r.log.DebugContext(ctx, "worker disconnected")
 		}
 	}
@@ -103,15 +103,15 @@ func outcome(log *slog.Logger, starts workers.Starts, timeout time.Duration) htt
 	route := claimRoute{log: log, timeout: timeout, refused: "outcome-not-accepted"}
 
 	return route.serve(starts != nil, func(start string, checker *wirecheck.Checker, raw []byte) (
-		worker.Claim, func(context.Context) error,
+		worker.Claim, func(context.Context) (any, error),
 	) {
 		report, valid := decodeOutcome(start, checker, raw)
 		if !valid {
 			return report.Claim, nil
 		}
 
-		return report.Claim, func(ctx context.Context) error {
-			return starts.RecordOutcome(ctx, report)
+		return report.Claim, func(ctx context.Context) (any, error) {
+			return serverv1.StartReportAnswer{}, starts.RecordOutcome(ctx, report)
 		}
 	})
 }
@@ -139,15 +139,15 @@ func end(log *slog.Logger, starts workers.Starts, timeout time.Duration) http.Ha
 	route := claimRoute{log: log, timeout: timeout, refused: "end-not-accepted"}
 
 	return route.serve(starts != nil, func(start string, checker *wirecheck.Checker, raw []byte) (
-		worker.Claim, func(context.Context) error,
+		worker.Claim, func(context.Context) (any, error),
 	) {
 		report, valid := decodeEnd(start, checker, raw)
 		if !valid {
 			return report.Claim, nil
 		}
 
-		return report.Claim, func(ctx context.Context) error {
-			return starts.ConfirmEnd(ctx, report)
+		return report.Claim, func(ctx context.Context) (any, error) {
+			return serverv1.StartReportAnswer{}, starts.ConfirmEnd(ctx, report)
 		}
 	})
 }
