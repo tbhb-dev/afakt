@@ -67,20 +67,7 @@ internal/platform/lintpackages/modules.go union
 internal/platform/lintpackages/modules.go checkModuleBazel
 internal/platform/lintpackages/modules.go goStatements
 internal/platform/lintpackages/modules.go versions
-internal/platform/retry/history.go history.finish
-internal/platform/retry/history.go history.meet
-internal/platform/retry/history.go history.report
-internal/platform/retry/history.go history.retry
-internal/platform/retry/http.go NewHTTPClient
-internal/platform/retry/http.go transport.RoundTrip
-internal/platform/retry/http.go watched.Close
-internal/platform/retry/http.go watched.Read
-internal/platform/retry/retry.go Call
-internal/platform/retry/retry.go Retry
-internal/platform/retry/retry.go outOfTime
-internal/platform/retry/retry.go retry
 internal/platform/retry/telemetry.go NewTelemetry
-internal/platform/retry/telemetry.go Telemetry.start
 
 # RFC 0018 platform, driver, and workloads root code waits for the module switch
 # to call it: tbhb-dev/afakt#3008.
@@ -172,7 +159,6 @@ internal/platform/osdrivers/diskspace/diskspace.go Free
 internal/platform/osdrivers/diskspace/diskspace_unix.go free
 internal/platform/osdrivers/files/files.go CheckOwnedDir
 internal/platform/osdrivers/files/files.go CloneFile
-internal/platform/osdrivers/files/files.go MakePrivate
 internal/platform/osdrivers/files/files.go MarkSparse
 internal/platform/osdrivers/files/files.go NextData
 internal/platform/osdrivers/files/files.go OwnedDir
@@ -180,7 +166,6 @@ internal/platform/osdrivers/files/files.go SocketOwner
 internal/platform/osdrivers/files/files.go Used
 internal/platform/osdrivers/files/files.go wrap
 internal/platform/osdrivers/files/private_unix.go checkOwnedDir
-internal/platform/osdrivers/files/private_unix.go makePrivate
 internal/platform/osdrivers/files/private_unix.go ownedDir
 internal/platform/osdrivers/files/private_unix.go owner
 internal/platform/osdrivers/files/sparse_linux.go cloneFile
@@ -203,15 +188,6 @@ internal/platform/osdrivers/memory/memory.go Total
 internal/platform/osdrivers/memory/memory_linux.go total
 internal/platform/osdrivers/process/process.go Terminate
 internal/platform/osdrivers/process/process_unix.go terminate
-internal/platform/osdrivers/programs/programs.go Point
-internal/platform/osdrivers/programs/programs.go Sync
-internal/platform/osdrivers/programs/programs.go isLink
-internal/platform/osdrivers/programs/programs_linux.go Linux.Executable
-internal/platform/osdrivers/programs/programs_linux.go Linux.Folders
-internal/platform/osdrivers/programs/programs_linux.go Linux.Platform
-internal/platform/osdrivers/programs/programs_linux.go Linux.Point
-internal/platform/osdrivers/programs/programs_linux.go Linux.Sync
-internal/platform/osdrivers/programs/programs_linux.go New
 internal/platform/osdrivers/service/service.go Ours
 internal/platform/osdrivers/service/systemd_linux.go Systemd.Disable
 internal/platform/osdrivers/service/systemd_linux.go Systemd.Enable
@@ -287,6 +263,14 @@ internal/platform/events/relay/relay.go Relay.Register
 internal/platform/events/relay/relay.go Relay.SetUpStream
 internal/platform/events/relay/relay.go Start
 internal/platform/events/relay/relay.go outboxRelayWorkflow
+
+# The image download of RFC 0018's new tree will call them, as
+# internal/adapter/outbound/vmimage calls the old copies: Unreachable to judge a
+# failed request, and SignIn, with address, to keep the private image's sign-in
+# at its registry. tbhb-dev/afakt#3008.
+internal/platform/registryhttp/registry.go SignIn.RoundTrip
+internal/platform/registryhttp/registry.go Unreachable
+internal/platform/registryhttp/registry.go address
 
 # Routes that wait, or that act for their caller, will call them: tbhb-dev/afakt#3008.
 internal/platform/httpserver/requests.go Stopping

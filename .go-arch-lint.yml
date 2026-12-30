@@ -17,13 +17,18 @@ exclude:
   - internal/httpapi/guest
   - test/integration/api
   - test/integration/signin
+  - test/perf/webhooks
   - cmd/af-next
   - cmd/afakt-guest-next
   - cmd/afakt-guest-init-next
-  - cmd/afakt-watchdog-next
-  - test/e2e/afakt-watchdog-next
+  - cmd/afakt-release
   - cmd/afakt-server-next
+  - cmd/afakt-watchdog-next
+  - cmd/afaktup-next
   - internal/httpapi/system
+  - test/e2e/afakt-release
+  - test/e2e/afakt-watchdog-next
+  - test/e2e/afaktup-next
 
 components:
   cmd_af: {in: cmd/af}
