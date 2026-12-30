@@ -34,7 +34,7 @@ var (
 	// newTree is what RFC 0018 adds. The rest of internal and cmd is the present tree.
 	newTree = regexp.MustCompile(`^(internal/(modules|platform|httpapi|guestclient)|sdk|` +
 		`cmd/([^/]+-next|afakt-release|afakt-dev))(/|$)`)
-	presentTree = regexp.MustCompile(`^(internal|cmd)(/.*|$)`)
+	presentTree = regexp.MustCompile(`^(internal|cmd)(/|$)`)
 
 	// programs are the packages for the programs in the table of wiring.md, and for
 	// afakt-workload-proxy, which only moving.md names.
@@ -127,11 +127,14 @@ func mayImport(from, target place) bool {
 
 // treeOf says which of the two trees a folder is in, if it's in one.
 func treeOf(folder string) string {
-	if newTree.MatchString(folder) {
+	switch {
+	case newTree.MatchString(folder):
 		return "new"
+	case presentTree.MatchString(folder):
+		return "present"
 	}
 
-	return presentTree.ReplaceAllString(presentTree.FindString(folder), "present")
+	return ""
 }
 
 // refusal returns the rule that an import of a file breaks, and what to do instead, or
@@ -243,17 +246,13 @@ func checkFolder(file source, names []string) {
 		file.refuse(file.code, "is in no module", "M1", "Move it into "+modules+"<module>/")
 	}
 
-	if own.module == "" {
-		return
-	}
-
-	if own.row == "" {
+	if own.module != "" && own.row == "" {
 		file.refuse(file.code, "is in a public folder that no list names", "M2",
 			"Use events, actions, alarms, faults, settings, "+own.module+"test, or a program's "+
 				"name, or move it below "+modules+own.module+"/internal/")
 	}
 
-	if doc := modules + own.module + "/doc.go"; !slices.Contains(names, doc) {
+	if doc := modules + own.module + "/doc.go"; own.module != "" && !slices.Contains(names, doc) {
 		file.name = doc
 		file.refuse(file.code, "is missing", "M1", "Add it, and say there what the module is for")
 	}
