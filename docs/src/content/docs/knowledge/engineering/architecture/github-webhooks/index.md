@@ -101,8 +101,8 @@ afakt starts with GitHub alone, so this design goes no further.
 
 - `POST /webhooks/github` is on a port of its own, which has no other route. The [settings `webhook_address` and `webhook_port`](../../../../manual/reference/commands/afakt/afakt.toml.5.md#the-server-table) turn it on. By default, the address is unset.
 - It [checks the signature](../../../../../../../../internal/adapter/inbound/webhook/github.go) with one secret from a file.
-- The port takes at most 100 connections at once, and a header of at most 16 KiB within 2 seconds. A body then has 3 seconds.
+- Each part of a request has 5 seconds to arrive, as on the API's port.
 - For each `pull_request` webhook, it publishes an [external event](../events/index.md) to `AFAKT_EXTERNAL_EVENTS`. It answers 202 once NATS has the event, and 503 if NATS doesn't confirm it within four seconds. It answers any other event with 204.
 - It refuses a body over 5 MiB with 413, and a [value in the wrong form](../../faults/github-webhook-unreadable.md) with 422.
-- The limits for bodies in memory and for the rate aren't built. **Don't open the route to the internet yet.** [Those limits](https://github.com/tbhb-dev/afakt/issues/2499) come first.
+- It has no limits for connections, for bodies in memory, or for the rate. **Don't open the route to the internet yet.** [Those limits](https://github.com/tbhb-dev/afakt/issues/2499) come first.
 - afakt doesn't read the events, and can't read pull requests from GitHub yet. It also has no way to find a lost webhook later.

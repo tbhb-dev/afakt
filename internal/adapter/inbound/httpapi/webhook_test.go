@@ -14,19 +14,21 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
-	"sync"
 	"syscall"
 	"testing"
 	"time"
+
+	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
 )
 
-// The webhook's limits are net/http's own deadlines on real sockets, which a synctest
+// The webhook's time limits are net/http's own deadlines on real sockets, which a synctest
 // bubble can't hold. So the tests here wait in real time, each with a deadline.
 
-// serveWebhooks runs a server whose webhook's route is handler, and returns that route's
-// address and what ends the server.
-func serveWebhooks(t *testing.T, handler http.HandlerFunc) (string, func()) {
+// serveWebhooks runs a server whose webhook's route is handler, and returns it with that
+// route's address.
+func serveWebhooks(t *testing.T, handler http.HandlerFunc) (*httpapi.Server, string) {
 	t.Helper()
 
 	api := newAPI("127.0.0.1", "")
@@ -40,7 +42,7 @@ func serveWebhooks(t *testing.T, handler http.HandlerFunc) (string, func()) {
 
 	go func() { done <- api.Serve(ctx, log) }()
 
-	stop := sync.OnceFunc(func() {
+	t.Cleanup(func() {
 		cancel()
 
 		err := <-done
@@ -48,16 +50,16 @@ func serveWebhooks(t *testing.T, handler http.HandlerFunc) (string, func()) {
 			t.Error(err)
 		}
 	})
-	t.Cleanup(stop)
+
+	var address string
 
 	select {
-	case address := <-addresses:
-		return address, stop
+	case address = <-addresses:
 	case err := <-done:
 		t.Fatal(err)
-
-		return "", nil
 	}
+
+	return api, address
 }
 
 // begin connects to address, and writes sent. The connection has wait to be answered.
@@ -96,114 +98,136 @@ func answer(conn net.Conn) int {
 
 const hook = "POST /webhooks/github HTTP/1.1\r\nHost: a\r\n"
 
-// Safety: the listener has at most 100 open connections. Liveness: the next one gets its
-// turn when one of them closes.
-func TestWebhookConnections(t *testing.T) {
-	t.Parallel()
+// apiRoutes returns each pattern in the API's code, so that a route that a later change adds
+// is in it too.
+func apiRoutes(t *testing.T) []string {
+	t.Helper()
 
-	busy, held := make(chan struct{}), make(chan struct{})
-	address, _ := serveWebhooks(t, func(http.ResponseWriter, *http.Request) {
-		busy <- struct{}{}
+	files, _ := filepath.Glob("*.go")
 
-		<-held
-	})
+	var source []byte
 
-	const request = hook + "Connection: close\r\n\r\n"
+	for _, file := range files {
+		data, err := os.ReadFile(filepath.Clean(file))
+		requireOK(t, err)
 
-	for range 100 {
-		begin(t, address, request, time.Minute)
-		<-busy
-	}
-
-	begin(t, address, request, time.Minute)
-
-	select {
-	case <-busy:
-		t.Fatal("a 101st connection reached the handler")
-	case <-time.After(time.Second):
-	}
-
-	held <- struct{}{} // One handler returns, and its connection closes.
-
-	select {
-	case <-busy:
-	case <-time.After(3 * time.Second):
-		t.Error("no room after a connection closed")
-	}
-
-	close(held)
-}
-
-// Safety: a header has at most 16 KiB. Liveness: an unfinished one ends after 2 seconds.
-func TestWebhookHeader(t *testing.T) {
-	t.Parallel()
-
-	address, _ := serveWebhooks(t, func(writer http.ResponseWriter, _ *http.Request) {
-		writer.WriteHeader(http.StatusNoContent)
-	})
-
-	for size, want := range map[int]int{8 << 10: 204, 17 << 10: 431, 32 << 10: 431} {
-		header := "X-Filler: " + strings.Repeat("a", size) + "\r\n\r\n"
-
-		if status := answer(begin(t, address, hook+header, 4*time.Second)); status != want {
-			t.Errorf("a header of %d bytes gets %d, want %d", size, status, want)
+		if !strings.HasSuffix(file, "_test.go") {
+			source = append(source, data...)
 		}
 	}
 
-	// Less than the 5 seconds that ReadTimeout would give it.
-	_, err := io.ReadAll(begin(t, address, hook, 4*time.Second))
-	if errors.Is(err, os.ErrDeadlineExceeded) {
-		t.Error("an unfinished header is still open")
+	literal := regexp.MustCompile(`"(?:(?:GET|POST|PUT|PATCH|DELETE) )?/[^" ]*"`)
+
+	return literal.FindAllString(string(source), -1)
+}
+
+// Safety: the webhook's address has no route but the webhook's, and neither the API's port
+// nor its socket has that one.
+func TestWebhookAddressHasOneRoute(t *testing.T) {
+	t.Parallel()
+
+	var listen net.ListenConfig
+
+	free, err := listen.Listen(t.Context(), tcpNetwork, "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	requireOK(t, free.Close())
+
+	socket := filepath.Join(socketFolder(t), "server.sock")
+	api := newAPI("127.0.0.1", socket)
+	api.WebhookAddress = free.Addr().String()
+	api.Webhook = http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})
+	tcp, _, _ := run(t, api, new(strings.Builder))
+
+	routes := apiRoutes(t)
+	if len(routes) < 20 {
+		t.Fatal("the list of routes is too short", routes)
+	}
+
+	refused := func(network, address, target string) {
+		t.Helper()
+
+		status, body := ask(t, network, address, target)
+		if status != http.StatusBadRequest && status != http.StatusNotFound &&
+			status != http.StatusMethodNotAllowed {
+			t.Errorf("%s at %s: %d %s", target, address, status, body)
+		}
+	}
+
+	others := []string{
+		`"/healthz"`, `"/readyz"`, `"/"`, `"/assets/app.js"`, `"GET /webhooks/github"`,
+		`"OPTIONS *"`, // net/http answers it with 200 by itself.
+	}
+	for _, pattern := range append(routes, others...) {
+		method, path, named := strings.Cut(strings.Trim(pattern, `"`), " ")
+		if !named {
+			method, path = http.MethodGet, method
+		}
+
+		if method+path != "POST/webhooks/github" {
+			path = regexp.MustCompile(`\{[^}]*\}`).ReplaceAllString(path, "x")
+			refused(tcpNetwork, api.WebhookAddress, method+" "+path)
+		}
+	}
+
+	refused(tcpNetwork, tcp, "POST /webhooks/github")
+	refused(unixNetwork, socket, "POST /webhooks/github")
+}
+
+// Safety: without an address, the server opens no listener for webhooks.
+func TestNoWebhookAddress(t *testing.T) {
+	t.Parallel()
+
+	api := newAPI("127.0.0.1", "")
+	api.Webhook = http.NotFoundHandler()
+
+	var logs strings.Builder
+
+	_, stop, _ := run(t, api, &logs)
+	stop()
+
+	if strings.Contains(logs.String(), "listening for webhooks") {
+		t.Error("expected the API's listener alone:", logs.String())
 	}
 }
 
-// Safety: the time for a body doesn't cancel a request without one, or with all of it,
-// whose handler takes longer. Liveness: a body that takes more than 3 seconds is refused.
-func TestWebhookBodyTime(t *testing.T) {
+// Liveness: an unfinished header and an unfinished body end, after the 5 seconds that the
+// API's port gives them.
+func TestWebhookTimeLimits(t *testing.T) {
 	t.Parallel()
 
-	address, _ := serveWebhooks(t, func(writer http.ResponseWriter, request *http.Request) {
+	_, address := serveWebhooks(t, func(writer http.ResponseWriter, request *http.Request) {
 		_, err := io.ReadAll(request.Body)
 		if err != nil {
 			writer.WriteHeader(http.StatusRequestTimeout)
-
-			return
-		}
-
-		select {
-		case <-request.Context().Done():
-			writer.WriteHeader(http.StatusGone)
-		case <-time.After(3500 * time.Millisecond):
-			writer.WriteHeader(http.StatusNoContent)
 		}
 	})
 
-	for name, test := range map[string]struct {
-		sent string
-		wait time.Duration
-		want int
-	}{
-		"no body":   {"\r\n", time.Minute, http.StatusNoContent},
-		"full body": {"Content-Length: 2\r\n\r\n{}", time.Minute, http.StatusNoContent},
-		// Less than the 5 seconds that ReadTimeout would give it.
-		"slow body": {"Content-Length: 2\r\n\r\n{", 4500 * time.Millisecond, 408},
+	for name, sent := range map[string]string{
+		"header": hook, "body": hook + "Content-Length: 2\r\n\r\n{",
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			if status := answer(begin(t, address, hook+test.sent, test.wait)); status != test.want {
-				t.Error("got", status, "want", test.want)
+			_, err := io.ReadAll(begin(t, address, sent, 8*time.Second))
+			if errors.Is(err, os.ErrDeadlineExceeded) {
+				t.Error("the request is still open")
 			}
 		})
 	}
 }
 
-// Liveness: a webhook that's in flight when the server ends still gets its answer.
-func TestWebhookInFlight(t *testing.T) {
+// Safety: a webhook in flight counts as a running request, so that the server waits for it
+// after SIGHUP.
+func TestWebhookCounts(t *testing.T) {
 	t.Parallel()
 
 	busy, held := make(chan struct{}), make(chan struct{})
-	address, stop := serveWebhooks(t, func(writer http.ResponseWriter, _ *http.Request) {
+	api, address := serveWebhooks(t, func(writer http.ResponseWriter, _ *http.Request) {
 		busy <- struct{}{}
 
 		<-held
@@ -214,36 +238,15 @@ func TestWebhookInFlight(t *testing.T) {
 
 	<-busy
 
-	stopped := make(chan struct{})
-
-	go func() {
-		defer close(stopped)
-
-		stop()
-	}()
-
-	var dialer net.Dialer
-	// The drain has begun once the listener is closed.
-	for deadline := time.Now().Add(4 * time.Second); ; <-time.After(10 * time.Millisecond) {
-		other, err := dialer.DialContext(t.Context(), tcpNetwork, address)
-		if err != nil {
-			break
-		}
-
-		requireOK(t, other.Close())
-
-		if time.Now().After(deadline) {
-			t.Fatal("the listener is still open")
-		}
+	if running := api.Requests.Running(); running != 1 {
+		t.Error("requests that run:", running)
 	}
 
 	close(held)
 
 	if status := answer(conn); status != http.StatusAccepted {
-		t.Error("the webhook in flight gets", status)
+		t.Error("the webhook gets", status)
 	}
-
-	<-stopped
 }
 
 // A server that can't open the webhook's port ends, names both settings, and leaves no
