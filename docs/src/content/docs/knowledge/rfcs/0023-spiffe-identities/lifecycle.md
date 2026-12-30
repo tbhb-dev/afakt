@@ -16,18 +16,18 @@ sidebar: {label: Lifecycle, order: 3}
 
 # Issuing and lifecycle
 
-A private key stays in the process that made it. There's one exception. For the guest's connection, the supervisor makes the key, and its proxy uses it.
+The private key of a worker's or workload's certificate stays in the process that made it. There's one exception. For the guest's connection, the supervisor makes the key, and its proxy uses it. The supervisor's [control key](../../engineering/security/controls/control-key.md) isn't one of these. The workload's folder keeps it, for the [adoption](../../engineering/architecture/workloads/supervision.md#adoption).
 
 ## The start of a workload
 
-![With its certificate, the worker claims a start on the worker API. It gets the receipt, a token for the workload API, and the trust bundle, and passes the last two to the supervisor through a pipe. The supervisor makes a key. With its token, it sends a certificate request to the workload API, which returns a certificate for the workload. Its proxy starts and gets the certificate, the key, and the tokens for the API and the models. Then the guest boots with files that contain no secret. Its agent connects, and the proxy shows the certificate. After that passes, the proxy sends its first call.](./issuing.d2)
+![With its certificate, the worker claims a start on the worker API. It gets the receipt, a token for the workload API, and the trust bundle, and passes the last two to the supervisor through a pipe. The supervisor makes a key. With its token, it sends a certificate request to the workload API, which returns a certificate for the workload. Its proxy starts and gets the certificate, the key, and the tokens for the API and the models. Then the guest boots with files that contain no secret. Its agent connects, and the proxy shows the certificate. After that passes, the agent sends hello and opens the control stream. The proxy's first call on it sets the clock, and all others follow.](./issuing.d2)
 
 1. **The worker claims the start** with `POST /v1/starts/{id}/claim`. If the worker has the reservation, the answer has the receipt, and beside it a token for the workload API and the trust bundle.
 2. **The worker starts the supervisor** and passes the token, the bundle, and the [control key](../../engineering/security/controls/control-key.md) through a pipe. They're never in an argument, a variable, or a file.
 3. **A new key comes next.** With it, the supervisor sends a certificate request to the workload API, and the server signs a certificate for the token's workload.
 4. **Then it starts the proxy** and passes it the certificate with its key, and the tokens for the API and the models if the spec allows them. It deletes its own copy of the key.
 5. **The guest boots** with [two files that aren't secret](authority.md#the-guests-files). The guest agent dials the host and checks the certificate.
-6. **The rest is as today:** `hello`, the clock, and the control stream, in this order. Then the port closes.
+6. **As [today](../../engineering/architecture/workloads/vm-control-api.md#setup), the guest agent sends `hello`** and opens the control stream. Then the port closes. The first call on the stream is `syncClock`, and all others follow.
 
 A repeated claim gets the same receipt with a new token. The server never stores the token beside the receipt, and neither the token nor the bundle goes through Temporal.
 
@@ -55,7 +55,7 @@ A resume continues the same instance with a new supervisor and a new proxy. The 
 1. With its claim of the resume, the worker gets a new token. The instance number is the same.
 2. As at a start, the new supervisor gets a new certificate.
 3. The guest agent loses its connection and dials again. It checks the new certificate with the files that it has.
-4. Before anything else, the proxy sets the guest's clock.
+4. After `hello` and the control stream, the proxy's first call sets the guest's clock.
 
 If the check fails, because [somebody replaced the authority](authority.md#a-guest-and-a-new-authority) in the meantime, the worker discards the memory and starts a new instance from the disks.
 
@@ -74,6 +74,8 @@ If the check fails, because [somebody replaced the authority](authority.md#a-gue
 3. With the new token, it gets new ones for the proxy. A program's request waits in the proxy for that long.
 
 If the worker is away too, its workloads have no models and no API until it's back. Their containers run on.
+
+**Both restart at once.** The worker waits for the server, and gets a certificate with its lasting key. The supervisors wait for the worker, which then gets a new token for each.
 
 **A supervisor crashes.** Its keys and tokens go with it, and the instance is `Lost`. Its successor has a new number.
 
@@ -118,6 +120,7 @@ These are constants in one file of the module `identity`. They can become settin
 | Failure | Result |
 | --- | --- |
 | A worker's clock is more than 10 minutes behind the server's, or about half an hour ahead | The worker refuses the server's certificate before it sends anything. It says so with its own time, and tries again |
+| The clock is as far behind, but the server's certificate is old enough to pass | The server refuses the [signed statement](joining.md#the-signed-statement) with 401 and `StatementExpired`. The worker says so with its own time, and tries again with a new statement. It never sets the computer's clock |
 | The server is away | Containers run on. Everything that needs the server fails, and works again after the next try |
 | The worker is away | Supervisors renew by themselves for up to 24 hours. After a sleep, or a restart of the server, they need the worker |
 | Somebody locked the keychain before the worker's start | The worker says so and tries again each minute. [Its supervisors run on](../../engineering/faults/keychain-locked.md) |

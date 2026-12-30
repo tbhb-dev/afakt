@@ -18,7 +18,7 @@ sidebar: {label: Authority, order: 1}
 
 ## The server's authority
 
-The authority is a part of `afakt-server`, built with `go-spiffe` v2. It follows the SPIFFE standards for [certificates](https://github.com/spiffe/spiffe/blob/14c9d4ff5094a8a6bd1613136bba3d4e46a799f7/standards/X509-SVID.md), [tokens](https://github.com/spiffe/spiffe/blob/14c9d4ff5094a8a6bd1613136bba3d4e46a799f7/standards/JWT-SVID.md), and [bundles](https://github.com/spiffe/spiffe/blob/14c9d4ff5094a8a6bd1613136bba3d4e46a799f7/standards/SPIFFE_Trust_Domain_and_Bundle.md). It serves only afakt's own server, workers, and workloads. Another program can't request an identity.
+The authority is a part of `afakt-server`. It signs certificates with Go's `crypto/x509`, and tokens with `go-jose`, because `go-spiffe` v2 only parses and checks. Outside its tests, that library has no code that signs. The authority follows the SPIFFE standards for [certificates](https://github.com/spiffe/spiffe/blob/14c9d4ff5094a8a6bd1613136bba3d4e46a799f7/standards/X509-SVID.md), [tokens](https://github.com/spiffe/spiffe/blob/14c9d4ff5094a8a6bd1613136bba3d4e46a799f7/standards/JWT-SVID.md), and [bundles](https://github.com/spiffe/spiffe/blob/14c9d4ff5094a8a6bd1613136bba3d4e46a799f7/standards/SPIFFE_Trust_Domain_and_Bundle.md). It serves only afakt's own server, workers, and workloads. Another program can't request an identity.
 
 ### Keys
 
@@ -44,7 +44,7 @@ An earlier decision has a root that's offline and an intermediate in the server.
 | To end it sooner | Each worker joins again | Each worker joins again | Each worker joins again |
 | Work for the operator without an attack | None | A signature from the offline root each month. Without it, everything stops | None |
 
-- **A trust bundle has only roots.** Taking a stolen intermediate back isn't possible with it. In a [trial](changes-and-plan.md#trial-results), a certificate from a stolen intermediate still passed after the server had a new one.
+- **A trust bundle has only roots.** That's afakt's rule, and the standard only [recommends](https://github.com/spiffe/spiffe/blob/14c9d4ff5094a8a6bd1613136bba3d4e46a799f7/standards/X509-SVID.md#61-publishing-spiffe-bundle-elements) it. Taking a stolen intermediate back isn't possible with it. In a [trial](changes-and-plan.md#trial-results), a certificate from a stolen intermediate still passed after the server had a new one.
 - **The server of the SPIFFE Runtime Environment (SPIRE)** can also [sign with a key of its own](https://spiffe.io/docs/latest/deploying/configuring/), without another authority above it.
 - **A second server** is the reason for intermediates later, one for each. [RFC-0004](../0004-server-on-kubernetes/workers.md#more-than-one-server) doesn't plan one yet.
 
@@ -52,7 +52,7 @@ An earlier decision has a root that's offline and an intermediate in the server.
 
 - **The SPIFFE ID is its only URI.** It comes from the server's records. From the request, the server takes the public key and ignores the rest.
 - **It can't sign other certificates.** The authority's own certificate also rules out another authority below it (path length 0).
-- **The standard requires both `serverAuth` and `clientAuth`,** so the format doesn't say whether it's for a server or a worker. Only [the ID does](tokens-and-routes.md#checks-of-a-certificate).
+- **It has both `serverAuth` and `clientAuth`,** so the format doesn't say whether it's for a server or a worker. Only [the ID does](tokens-and-routes.md#checks-of-a-certificate). The standard [recommends the extension](https://github.com/spiffe/spiffe/blob/14c9d4ff5094a8a6bd1613136bba3d4e46a799f7/standards/X509-SVID.md#44-extended-key-usage) with these two, and never allows only one of them there.
 - **It's valid from ten minutes before its issue,** because a worker's clock can be behind the server's. The authority's certificate is valid from the day before, since no other one may start sooner.
 
 ### Certificates that the server knows

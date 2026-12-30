@@ -20,7 +20,7 @@ A worker joins a server once. There's no shortcut for one that runs beside its s
 
 On both computers, the operator only runs a command:
 
-![With the afakt command, the operator creates a worker token on the server and gets back one encoded string. On the worker's computer, the operator pastes the printed command. afakt worker join shows the server and asks. After a yes, it gives the string to the running worker over a local socket. There, the worker makes a certificate key and a lasting key. After connecting to the worker API, it checks that the server's certificate has the server's own ID. Then it sends the join token with a certificate request and the public half of the lasting key. In return, it gets the worker object, a certificate, and the trust bundle. With the new certificate, the worker requests its own object. Last, it reports to the command that it has joined.](./join.d2)
+![With the afakt command, the operator creates a worker token on the server and gets back one encoded string. On the worker's computer, the operator pastes the printed command. afakt worker join shows the server and asks. After a yes, it gives the string to the running worker over a local socket. There, the worker makes a certificate key and a lasting key. After connecting to the worker API, it checks that the server's certificate has the server's own ID. Then it sends the join token with a certificate request, the public half of the lasting key, and a statement signed with that key. In return, it gets the worker object, a certificate, and the trust bundle. With the new certificate, the worker requests its own object. Last, it reports to the command that it has joined.](./join.d2)
 
 ## The worker token
 
@@ -105,10 +105,10 @@ Joined prod.example.com as worker-example.
 
 The [worker API](tokens-and-routes.md#worker-api) uses Transport Layer Security (TLS) 1.3.
 
-1. **First, the worker makes two keys.** One is for the certificate and stays in memory. A certificate request has its public half. The other is the lasting key, which the worker stores in the keychain before it sends anything. If that fails, the join ends here, and the token still works.
+1. **First, the worker makes two keys.** One is for the certificate and stays in memory. A certificate request has its public half. The other is the lasting key, which the worker stores in the keychain before it sends anything. If that fails, the join ends here, and the token still works. A worker that has a lasting key already uses that one again.
 2. **Then it connects, and checks the server.** The server's certificate has to come from the bundle in the string, and to have the ID `spiffe://prod.example.com/server`. **A certificate of the trust domain isn't enough,** because each worker and each workload has one too. In a [trial](changes-and-plan.md#trial-results), a worker's certificate passed the weaker check. The worker sends the token only after this check.
-3. **`POST /v1/join` follows,** with the token in the `Authorization` header. Its body has the certificate request, the public half of the lasting key, and the worker's name.
-4. **The server uses the token up and creates the `Worker`,** in one transaction. It makes the worker's ID itself, and answers 201 with the `Worker`, an X.509-SVID for `spiffe://prod.example.com/worker/ID`, and the current trust bundle.
+3. **`POST /v1/join` follows,** with the token in the `Authorization` header. Its body has the certificate request, the public half of the lasting key, a [statement](#the-signed-statement) signed with that key, and the worker's name.
+4. **The server uses the token up and creates the `Worker`,** in one transaction. It makes the worker's ID itself. After the transaction, it signs the certificate, and answers 201 with the `Worker`, an X.509-SVID for `spiffe://prod.example.com/worker/ID`, and the current trust bundle.
 5. **The worker connects again with its certificate** and sends `GET /v1/whoami`. The answer is the `Worker`, which completes the join.
 
 **From the certificate request, the server takes only the public key,** and ignores names in it.
@@ -117,10 +117,11 @@ The [worker API](tokens-and-routes.md#worker-api) uses Transport Layer Security 
 
 | Request with a token that somebody has used | Answer |
 | --- | --- |
-| The same lasting key, because the network lost an answer | The same worker, with a new certificate |
+| The same lasting key, because the network lost an answer or the server couldn't sign | The same worker, with a new certificate |
 | Any other key | 401 with `WorkerTokenUsed` |
 
 - **Of all joins at once, one wins,** because one statement in the database marks the token as used. In a trial with 100 of them, one got a worker.
+- **Without an answer, a worker asks again with its saved lasting key.** After a restart of its program, the operator pastes the same command again, or one with a new token after the five minutes.
 - **`WorkerTokenUsed` can mean that a stranger was first.** The command says so, with the ID of the token. `afakt worker token list` shows which worker used it, and `afakt worker remove` ends that one.
 - **A refused join doesn't use the token up.** If another worker [has the name](../../engineering/faults/worker-name-in-use.md), the answer is 409 with `NameInUse`. The operator picks another name and pastes the same command again.
 - **A new token with a known lasting key gives the same worker.** A worker that kept its key but can't check the server anymore comes back this way.

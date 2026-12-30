@@ -41,7 +41,7 @@ A token is for one service, which is its audience. The name is below the deploym
 
 | Audience | Accepted by | Who has the token |
 | --- | --- | --- |
-| `spiffe://prod.example.com/service/worker-api` | `POST /v1/join`, and the signed statement at `POST /v1/token`, both on the worker API | A joining worker |
+| `spiffe://prod.example.com/service/worker-api` | The worker API. It takes a join token or a signed statement there | A joining worker |
 | `spiffe://prod.example.com/service/workload-api` | The workload API, apart from the route for models | The supervisor |
 | `spiffe://prod.example.com/service/llm` | The route for models on the workload API | The proxy |
 | `spiffe://prod.example.com/service/api` | The REST API | The proxy |
@@ -79,11 +79,16 @@ The order is the same in each service, with the cheap ones first.
 2. **Signature, expiry, and audience,** with `jwtsvid.ParseAndValidate` and this route's one audience.
 3. **One audience.** `go-spiffe` also accepts a token with more than one, if the right one is among them. afakt doesn't.
 4. **Subject.** `/worker-token/ID` at the join, and `/workload/ID` elsewhere. The ID has one part.
-5. **Number of the instance,** a whole number from 1 up.
-6. **Record in the server,** for each request. There, the instance is this workload's newest. Its worker has claimed it, and it hasn't ended and isn't in quarantine.
-7. **Rights.** On the REST API, that's [the launch and the policies](#from-a-token-to-an-agent).
 
-A token with a mistake in steps 1 to 5 gets 401, and a failure in 6 or 7 gets 403. The answer has the reason, and never quotes the token.
+Because a join token has no instance, the subject decides about the next steps:
+
+| Step | Token of a workload | Join token |
+| --- | --- | --- |
+| 5 | **Number of the instance,** a whole number from 1 up | **[Signed statement](joining.md#the-signed-statement)** in the body. Its signature is from the lasting key beside it. Its `sub` is this token's, and its `csr_sha256` fits the certificate request |
+| 6 | **Record in the server,** for each request. There, the instance is this workload's newest. Its worker has claimed it, and it hasn't ended and isn't in quarantine | **Record of the token,** in the transaction of the join. Nobody has deleted it, or [used it with another lasting key](joining.md#a-token-works-once) |
+| 7 | **Rights.** On the REST API, that's [the launch and the policies](#from-a-token-to-an-agent) | None |
+
+Mistakes in steps 1 to 5 get 401, and failures in 6 or 7 get 403. For a join token, step 6 also gets 401. Each answer has the reason, and never quotes the token.
 
 **The REST API takes two kinds of token.** One that starts with `afakt_at_` belongs to a [person](../0022-passkeys-and-oauth/oauth.md#checking-a-request), and the server looks it up. Any other has to pass the checks here. A token that fails one way doesn't get a try the other way.
 
@@ -112,7 +117,8 @@ A signature costs far more to check than a wrong form. These hold before the fir
 | Time for the encrypted handshake | 5 seconds |
 | Connections that haven't proven anything yet | 64 at a time |
 | A token or a signed statement | 4 KiB |
-| A body | 64 KiB, as `main` has it for reports and claims. Model requests keep [their own](../0019-workload-trust-boundary/attack-surface.md) |
+| A part of the output, at `/v1/starts/{id}/output` | 128 KiB, as on `main` |
+| Any other body | 64 KiB. `main` has that for `/v1/worker-reports`, `/claim`, `/refusal`, `/outcome`, and `/end`, and the new routes get it too. Model requests keep [their own](../0019-workload-trust-boundary/attack-surface.md) |
 
 Limits for each network address come [later](changes-and-plan.md#later). On one processor, the server in the trial checked thousands of tokens a second.
 

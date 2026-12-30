@@ -23,7 +23,7 @@ On `main`, a request to the server says which worker or workload it comes from, 
 
 This RFC gives each part of afakt an identity that it can prove, in the [SPIFFE](https://github.com/spiffe/spiffe/blob/14c9d4ff5094a8a6bd1613136bba3d4e46a799f7/standards/SPIFFE-ID.md) standard. An identity is a name such as `spiffe://prod.example.com/worker/ID`, and an [SVID](../../terms/svid.md) proves it. That's either a certificate with a private key (X.509-SVID) or a signed JSON Web Token (JWT), called a JWT-SVID.
 
-1. **The server is the authority.** It signs each certificate and each token itself, with the library `go-spiffe`. A deployment doesn't need another service for that.
+1. **The server is the authority.** It signs each certificate itself with Go's `crypto/x509`, and each token with `go-jose`. The library [`go-spiffe`](authority.md#the-servers-authority) only parses and checks them. A deployment doesn't need another service for that.
 2. **A worker joins with one pasted command.** The operator creates a worker token on the server and runs the printed command on the worker's computer. The token works once, for five minutes.
 3. **A worker then shows a certificate,** which lasts an hour. With a lasting key in the keychain, it gets a new one after a long sleep, and nobody signs in.
 4. **A supervisor shows a token.** It has the workload's ID and the number of its instance, so an old instance can't pass for a new one.

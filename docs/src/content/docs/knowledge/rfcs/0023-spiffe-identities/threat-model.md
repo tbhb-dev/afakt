@@ -161,12 +161,13 @@ These old threats change, and keep their names:
 
 ## Each pair
 
-A check that takes one proof for another is the likeliest mistake here. Each cell says what refuses the proof first. The [trial](changes-and-plan.md#trial-results) ran every pair of tokens and every certificate at the worker API.
+A check that takes one proof for another is the likeliest mistake here. Each cell says what refuses the proof first. The [trial](changes-and-plan.md#trial-results) ran every pair of tokens and every certificate at the worker API, but not the two statements in each other's place.
 
 | Somebody shows | `POST /v1/join` | `POST /v1/token`, worker API | Rest of the worker API | Workload API | Route for models | REST API |
 | --- | --- | --- | --- | --- | --- | --- |
-| Join token | **Works** | `typ` | No certificate | Audience | Audience | Audience |
-| Worker's statement | `typ` | **Works** | No certificate | `typ` | `typ` | `typ` |
+| Join token | **Works,** but only with the statement of a join | `typ` | No certificate | Audience | Audience | Audience |
+| Statement of a join, with the join token in `sub` | **Works,** but only with that token | `sub` | No certificate | `typ` | `typ` | `typ` |
+| Statement of a renewal, with the worker in `sub` | `typ` as the token, `sub` as the statement | **Works** | No certificate | `typ` | `typ` | `typ` |
 | Token for the workload API | Audience | `typ` | No certificate | **Works** | Audience | Audience |
 | Token for the models | Audience | `typ` | No certificate | Audience | **Works** | Audience |
 | Token for the API | Audience | `typ` | No certificate | Audience | Audience | **Works** |
@@ -180,11 +181,12 @@ A check that takes one proof for another is the likeliest mistake here. Each cel
 
 | Somebody shows, as the server | To a worker, a supervisor, or the proxy | To a guest |
 | --- | --- | --- |
-| Server's certificate | **Works** | Refused, by its ID |
+| Server's certificate | **Works.** On the REST API, only if [the server says](tokens-and-routes.md#services-and-addresses) that it shows this one | Refused, by its ID |
+| Ordinary certificate for a host name | Refused, by its authority. **Works** only for the proxy on the REST API, if the server says so | Refused, by its authority |
 | Worker's certificate | Refused, by its ID | Refused, by its ID |
 | Workload's certificate | Refused, by its ID | **Works,** if it's the guest's own workload |
 
-**The format doesn't separate them.** A signed JSON Web Token (JWT) may only have the type `JWT` or `JOSE` in SPIFFE, and a certificate has to allow both ends of a connection. What's left is the audience, the subject, and the exact ID. RFC 8725 calls these [rules that exclude each other](https://www.rfc-editor.org/rfc/rfc8725.html#section-3.12).
+**The format doesn't separate them.** A signed JSON Web Token (JWT) may only have the type `JWT` or `JOSE` in SPIFFE, and afakt's certificates allow both ends of a connection. What's left is the audience, the subject, and the exact ID. RFC 8725 calls these [rules that exclude each other](https://www.rfc-editor.org/rfc/rfc8725.html#section-3.12).
 
 ## Controls (phase 7)
 
@@ -214,7 +216,7 @@ These are proposals for `docs/src/requirements/`. Each gets its file with the st
 | Name | If or when | System | Response | Test |
 | --- | --- | --- | --- | --- |
 | `join-token-once` | If a join token comes back with another key | Server | refuse it | 100 joins at once with one token create one worker |
-| `join-lost-answer` | If the same key joins again with its token | Server | answer with the same worker | The network loses the answer, and the second try gets the same ID |
+| `join-lost-answer` | If the same key joins again with its token | Server | answer with the same worker | The network loses the answer, or the signing fails. The second try gets the same ID |
 | `join-checks-server` | When a worker joins | Worker | check for the server's own ID before it sends the token | No request gets to a listener with another worker's certificate |
 | `join-asks-first` | When a person runs `afakt worker join` | Command-line tool | show the server's address and trust domain, and wait for a yes | Without a terminal and without `--yes`, nothing happens |
 | `certificate-names-from-record` | When it signs a certificate | Server | take only the public key from the request | A request with the server's name and with an authority's rights gets a worker's ordinary certificate |

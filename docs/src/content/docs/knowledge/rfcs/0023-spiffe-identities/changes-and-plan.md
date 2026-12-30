@@ -50,10 +50,11 @@ Each step replaces the old way in one change, and removes its code, tests, and p
 | [`token-after-launch`](../../../../../requirements/server/token-after-launch.yaml) | The old text has the certificate of another workload. Now the server refuses a token whose instance has ended or isn't the newest, and one for another service |
 | [`launch-token-outside-guest`](../../../../../requirements/supervisor/launch-token-outside-guest.yaml) | It covers each token of a workload, and the key of its certificate |
 | [`launch-of-a-stream`](../../../../../requirements/server/launch-of-a-stream.yaml) and [`request-without-launch`](../../../../../requirements/server/request-without-launch.yaml) | They also cover requests to the API |
+| [`removed-worker-registers-anew`](../../../../../requirements/worker/removed-worker-registers-anew.yaml) | A removed worker no longer registers by itself. It needs a new token, and still gets a new ID |
 | [C5](../../engineering/security/controls/one-connection-per-boot.md) | The guest checks the host's certificate, and shows none |
 | [`control-key`](../../../../../requirements/supervisor/control-key.yaml) and [C7](../../engineering/security/controls/control-key.md) | Nothing. The control socket keeps its key |
 
-The threat model has [14 new requirements](threat-model.md#requirements). New pages under `engineering/faults/` cover a worker token that somebody else has used, two workers with one key, a certificate that the server didn't issue, and a worker that can't check its server anymore.
+The threat model has [14 new requirements](threat-model.md#requirements). New pages under `engineering/faults/` cover a worker token that somebody else has used, two workers with one key, a certificate that the server didn't issue, and a worker that can't check its server anymore. Three more cover a supervisor that has renewed for 24 hours without its worker, a clock that the server refuses, and a join that broke off.
 
 The page for each new route in `manual/reference/api` comes with the step that builds the route.
 
@@ -63,10 +64,12 @@ This follows [RFC-0018](../0018-module-layout/index.md#the-folders).
 
 | Place | Content |
 | --- | --- |
-| `internal/modules/identity/` (new) | The authority, worker tokens, joining, issuing, and the constants for all lifetimes. The keys go through the secret store |
+| `internal/modules/identity/` (new) | The authority, the token key, signing, the list of issued certificates, and the constants for all lifetimes. The authority's key goes through the secret store |
 | `internal/platform/spiffe/` (new) | The checks of certificates and tokens for every program. It's the only importer of `go-spiffe` |
-| `internal/modules/workloads/` | Renewal in the worker and the supervisor, the proxy's tokens, and the guest's check |
+| `internal/modules/workloads/` | Worker tokens and the join, beside the record of a worker. Renewal in the worker and the supervisor, the proxy's tokens, and the guest's check |
 | `api/worker/v1/`, `api/workload/v1/`, and `api/workers/v1/` | The routes |
+
+**The join is in `workloads`,** because one transaction uses the token up and creates the worker. In RFC-0018, [records that must commit together](../0018-module-layout/rules.md#records-and-events) belong to one module, and a transaction doesn't call another one. `identity` signs after the transaction. If that fails, the worker exists without a certificate. The same lasting key asks again and [gets the same worker](joining.md#a-token-works-once).
 
 `go-spiffe` v2.9.0 is in afakt's modules already, because another module needs it.
 
@@ -76,13 +79,15 @@ RFC-0019's first version comes first. Each step is useful without the next one. 
 
 | Step | Contains | Replaces | Done when |
 | --- | --- | --- | --- |
-| **1. A worker joins** | The authority, [each check](threat-model.md#each-pair) with its test, the worker API at its own address, worker tokens, the question, the join, renewal, the lasting key, and the records | The worker's ID in reports and claims, and `link.sock` for workers | A worker on a second computer joins with the pasted command and takes a workload. It goes on after three hours of sleep. A removed one fails with its next request |
-| **2. A supervisor has a token** | The workload API at its own address, the token key, the token with a claim, renewal, and `reissue` | The worker's ID and claim in the address of the credentials | Workloads on a second computer can have `credentials`. An ended instance gets nothing. After a restart of the server, every workload has a new token within 10 seconds |
+| **1. A worker joins** | The authority, the token key, [each check](threat-model.md#each-pair) with its test, the worker API at its own address, worker tokens, the question, the join, renewal, the lasting key, and the records | The worker's ID in reports and claims, and `link.sock` for workers | A worker on a second computer joins with the pasted command and takes a workload. It goes on after three hours of sleep. A removed one fails with its next request |
+| **2. A supervisor has a token** | The workload API at its own address, the token with a claim, renewal, and `reissue` | The worker's ID and claim in the address of the credentials | Workloads on a second computer can have `credentials`. An ended instance gets nothing. After a restart of the server, a supervisor has a new token within 10 seconds of its first request |
 | **3. Model requests with a token** | The audience `llm` | The header `Afakt-Workload-Id`, and `link.sock` | A token for another service, or of an ended instance, fails |
 | **4. `af` calls the API** | `afaktAPI`, the audience `api`, the launch of a request, and the kinds of caller on each route | The refusal of `api.afakt.internal` | `af` gets an answer from the API in a workload, and a refusal from every route for workers |
 | **5. The guest checks a certificate** | The guest's two files and its check | Both certificates of each boot, which sign themselves | A certificate of another workload fails on each system. The right one passes, also with a clock three hours behind |
 
 **Some checks belong to these steps although nobody would miss them in ordinary use.** They're the exact names, the check at each request, and the list of issued certificates. The server also has to leave out session tickets, and a test has to search the logs for secrets. Otherwise, somebody could get another party's rights or credentials.
+
+**The ratings also rely on the proxy's sandbox,** which the step [The sandbox](../0019-workload-trust-boundary/steps.md#the-steps) of RFC-0019 brings. Until then, a guest that compromises its proxy has the rights of the user's account, and can take every identity on that computer.
 
 ### Later
 
