@@ -57,6 +57,14 @@ linters:
         - go.opentelemetry.io/otel/exporters/prometheus
     gocognit:
       min-complexity: 15
+    ireturn:
+      allow:
+        - anon
+        - error
+        - empty
+        - stdlib
+        # oapi-codegen has a handler return its response as an interface.
+        - ^go\.tbhb\.dev/afakt/internal/httpapi/.+ResponseObject$
     nolintlint:
       require-explanation: true
       require-specific: true
@@ -172,7 +180,7 @@ linters:
             - "**/internal/modules/*/internal/domain/**.go"
             - "**/internal/platform/{bytesize,history,typeid}/**.go"
             - "**/internal/platform/egress/{address,network}{,_test}.go"
-            - "**/internal/platform/ownership/status{,_test}.go"
+            - "**/internal/platform/ownership/status.go"
           allow:
             - go.tbhb.dev/afakt/internal/platform/bytesize$
             - go.tbhb.dev/afakt/internal/platform/egress$
@@ -196,18 +204,19 @@ linters:
         "outside libraries":
           list-mode: strict
           files:
-            - "**/internal/{modules,platform,guestclient}/**.go"
+            - "**/internal/{modules,platform}/**.go"
             - "!$test"
-            - "!**/internal/{modules,platform,guestclient}/**/*test/**"
+            - "!**/internal/{modules,platform}/**/*test/**"
             - "!**/internal/modules/*/internal/{activities,adapters,cli,commands,guest,mcp,osdrivers,wiring,workflows}/**"
             - "!**/internal/modules/*/{af,afakt,afaktdev,afaktguest,afaktguestinit,afaktlaunch}/**"
-            - "!**/internal/modules/*/{afaktrelease,afaktserver,afaktup,afaktworker,afaktworkload,afaktworkloadproxy}/**"
+            - "!**/internal/modules/*/{afaktrelease,afaktserver,afaktup,afaktwatchdog,afaktworker,afaktworkload,afaktworkloadproxy}/**"
             - "!**/internal/modules/*/config{,_*}.go"
             # Packages for one job that use a library.
             - "!**/internal/modules/afaktdev/internal/{genapi,genfaults,scanvulns}/**"
             - "!**/internal/modules/afaktdistrib/internal/app/**"
             - "!**/internal/modules/forge/internal/prsize/**"
-            - "!**/internal/platform/{cli,cliprompt,config,database,dropwriter,events,faults,health}/**"
+            - "!**/internal/modules/github/internal/webhook/**"
+            - "!**/internal/platform/{activities,cli,cliprompt,config,database,dropwriter,events,faults,health}/**"
             - "!**/internal/platform/{httpserver,lintpackages,osdrivers,problemdetails,registryhttp}/**"
             - "!**/internal/platform/{telemetry,temporalserver,temporalworker,testutil}/**"
           allow:
@@ -239,7 +248,7 @@ linters:
             - "!$test"
           deny:
             - pkg: go.tbhb.dev/afakt/internal/support/testkit
-            - pkg: go.tbhb.dev/afakt/internal/platform/testutil$
+            - pkg: go.tbhb.dev/afakt/internal/platform/testutil
             - pkg: math/rand$
               desc: "Use math/rand/v2 instead"
             - pkg: golang.org/x/net/bpf
