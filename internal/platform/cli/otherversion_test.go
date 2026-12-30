@@ -106,7 +106,8 @@ func version(number int, commit string) string {
 // difference is what an error has to say about two builds. The order comes from their
 // numbers alone.
 func difference(own, server int, ours, theirs, process string) string {
-	restart := "Stop the server" + process + " and start it again."
+	restart := "Stop the server" + process +
+		" and start it again: afakt-server-next --data-dir DIR"
 
 	switch {
 	case own < 0, ours == theirs:
@@ -257,7 +258,7 @@ func TestOtherVersionKeepsTheCommand(t *testing.T) {
 	const older = `{"version":"v1.0.0","pid":1}`
 
 	versions := "The running afakt server (v1.0.0) is older than this afakt (v1.2.3). " +
-		"Stop the server and start it again."
+		"Stop the server and start it again: afakt-server-next --data-dir DIR."
 	failure := &cli.ModeError{
 		Err:  &commanded{cause: cli.UnreadError("unknown-result", "Run: afakt-next run")},
 		Mode: cli.OutputMode{Format: cli.ModeJSON, Agent: false},

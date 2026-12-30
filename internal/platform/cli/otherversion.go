@@ -113,7 +113,7 @@ func ExplainVersion(ctx context.Context, server Requester, own string, failure e
 
 	// A command stays at the end, so that a copy of it has nothing after it.
 	if command != "" && strings.HasSuffix(message, command) {
-		message = versions + " " + message
+		message = strings.TrimSuffix(versions, ".") + ". " + message
 	} else {
 		message = strings.TrimSuffix(message, ".") + ". " + versions
 	}
@@ -195,8 +195,9 @@ func advice(own, server string, order, pid int) string {
 		which = fmt.Sprintf(", which is process %d,", pid)
 	}
 
-	// This program has no command that starts a server, so the advice names none.
-	restart := "Stop the server" + which + " and start it again."
+	// Only the person knows the data folder, so DIR stands for it.
+	restart := "Stop the server" + which +
+		" and start it again: afakt-server-next --data-dir DIR"
 	if order < 0 {
 		return fmt.Sprintf("The running afakt server (%s) is older than this afakt (%s). %s",
 			server, own, restart)

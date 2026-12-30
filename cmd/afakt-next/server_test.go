@@ -113,7 +113,8 @@ func (s otherServer) ServeHTTP(writer http.ResponseWriter, req *http.Request) {
 const (
 	oldVersion, newVersion = "v1.0.0", "v2.0.0"
 	olderAdvice            = "The running afakt server (v1.0.0) is older than this afakt " +
-		"(v1.2.3). Stop the server, which is process 4711, and start it again."
+		"(v1.2.3). Stop the server, which is process 4711, and start it again: " +
+		"afakt-server-next --data-dir DIR"
 	newerAdvice = "This afakt (v1.2.3) is older than the running afakt server (v2.0.0). " +
 		"Update it."
 	cannotRead = "The afakt server gave an answer that this afakt can't read."
