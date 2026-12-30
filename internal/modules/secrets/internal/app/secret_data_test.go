@@ -145,6 +145,13 @@ func dataOf(kind secrets.Type, value string) secrets.Data {
 	return secrets.TextData(kind.Field(), value)
 }
 
+// notForModels are the types that no grant of the LLM gateway hands out.
+func notForModels() []secrets.Type {
+	return []secrets.Type{
+		secrets.GitHubApp, secrets.GitHubPackagesToken, secrets.GitHubToken, secrets.SSHKey,
+	}
+}
+
 // grantAny grants a secret to the part of the server that uses its type.
 func grantAny(ctx context.Context, fix fixture, record secrets.Secret) (secrets.Grant, error) {
 	if record.Type == secrets.GitHubPackagesToken {
@@ -168,8 +175,8 @@ func TestOldItemsAreMissing(t *testing.T) {
 		secrets.OpenAIAPIKey:        "12345",
 		secrets.GeminiAPIKey:        `"made-up"`,
 		secrets.GitHubPackagesToken: "ghp_madeUp",
-		// The types of keys came after data, so they have no old items.
-		secrets.GitHubApp: "", secrets.SSHKey: "",
+		// The types of keys and of a GitHub token came after data, so they have no old items.
+		secrets.GitHubApp: "", secrets.GitHubToken: "", secrets.SSHKey: "",
 	}
 
 	for _, kind := range secrets.Types() {

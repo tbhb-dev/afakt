@@ -331,13 +331,6 @@ func TestCreateReturnsStoredRecord(t *testing.T) {
 	}
 }
 
-// notForModels are the types that no grant of the LLM gateway hands out.
-func notForModels() []secrets.Type {
-	return []secrets.Type{
-		secrets.GitHubApp, secrets.GitHubPackagesToken, secrets.GitHubToken, secrets.SSHKey,
-	}
-}
-
 func TestCreateAndGrant(t *testing.T) {
 	t.Parallel()
 
