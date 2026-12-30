@@ -24,10 +24,8 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/secret"
 )
 
-const (
-	installed = `{"id":7,"app_slug":"afakt-test"}`
-	granted   = `{"token":"ghs_standin","expires_at":"2027-01-01T00:00:00Z"}`
-)
+const installed, granted = `{"id":7,"app_slug":"afakt-test"}`,
+	`{"token":"ghs_standin","expires_at":"2027-01-01T00:00:00Z"}`
 
 // gitHub is the transport in place of GitHub, so no socket keeps a synctest clock still.
 type gitHub func(*http.Request) (*http.Response, error)

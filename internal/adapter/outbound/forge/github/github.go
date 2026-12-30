@@ -29,7 +29,6 @@ import (
 )
 
 const (
-	address   = "https://api.github.com"
 	callLimit = 30 * time.Second // For both requests together.
 	maxAnswer = 256 << 10
 	// A statement starts a minute in the past, for a forge whose clock is behind, and lasts less than ten.
@@ -168,7 +167,12 @@ func (c *Client) send(ctx context.Context, method, path, jwt string, body []byte
 	want := map[string]int{http.MethodGet: http.StatusOK, http.MethodPost: http.StatusCreated}[method]
 	unavailable := &forge.Error{Kind: forge.Unavailable, NotBefore: time.Now().Add(time.Minute)}
 
-	req, err := http.NewRequestWithContext(ctx, method, address+path, bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(
+		ctx,
+		method,
+		"https://api.github.com"+path,
+		bytes.NewReader(body),
+	)
 	if err != nil {
 		return &forge.Error{Kind: forge.Invalid}
 	}
