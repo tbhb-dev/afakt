@@ -29,13 +29,11 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/inbound/temporalworker"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/hostresources"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/temporalserver"
-	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider/local"
 	"go.tbhb.dev/afakt/internal/app/workerreport"
 	"go.tbhb.dev/afakt/internal/config"
 	"go.tbhb.dev/afakt/internal/domain/agent"
 	"go.tbhb.dev/afakt/internal/domain/worker"
 	"go.tbhb.dev/afakt/internal/driver/files"
-	"go.tbhb.dev/afakt/internal/driver/folders"
 	programs "go.tbhb.dev/afakt/internal/driver/programs/host"
 	"go.tbhb.dev/afakt/internal/support/testkit"
 )
@@ -828,6 +826,13 @@ func checkMissingLink(ctx context.Context, t *testing.T, address string, lines <
 	}
 }
 
+// noFolders belongs to a worker without workloads from the server.
+type noFolders struct{ workerreport.Folders }
+
+func (noFolders) Scan(context.Context) worker.Folders {
+	return worker.Folders{Starts: nil, Unread: nil}
+}
+
 // send stands in for what sends a report.
 type send func(context.Context, worker.Report) error
 
@@ -1092,10 +1097,7 @@ func TestServeFailure(t *testing.T) {
 			return &workerreport.Identity{ID: "held", Run: 1, Renew: nil, Close: release}, nil
 		}
 		reporter.Host = hostresources.Host{}
-		lookup := settings(t.TempDir())
-		reporter.Folders = local.Server{Folders: func(ctx context.Context) (folders.Folders, error) {
-			return config.ManagedFolders(ctx, lookup)
-		}}
+		reporter.Folders = noFolders{Folders: nil}
 		reporter.Sender = send(func(ctx context.Context, _ worker.Report) error {
 			close(sending)
 			<-ctx.Done()
