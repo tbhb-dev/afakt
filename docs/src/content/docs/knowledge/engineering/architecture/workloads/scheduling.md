@@ -261,6 +261,8 @@ Each instance keeps the hypervisor it starts with. A later instance may use anot
 | The number and the marker, without a start time | Reports `NotStarted` if it can prove the command never ran. Otherwise, reports `Lost` |
 | A start time, without an exit status | Reports `Lost`, and never starts it again under this number |
 
+Proof that the command never ran is a record on the disk that the guest refused to start it or that the supervisor hadn't sent the request yet, and an ended virtual machine isn't proof. After `NotStarted`, the workload may run elsewhere as a new instance, by the same rule as for other starts that failed.
+
 If the preparation after a claim fails three times, the instance ends as `Failed` with the last reason. Once the server has confirmed an end, the worker notes that in the folder. Its reports then leave out this instance, even if the workload keeps its files.
 
 If the worker can't read the folders of its workloads, it marks its report incomplete and sets `Ready` to `False` with the reason `WorkloadFoldersUnread`. The server waits for a complete report before treating a missing claim as lost.
