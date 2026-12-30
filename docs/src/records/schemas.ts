@@ -58,7 +58,8 @@ export function readSchemas(files: Record<string, string>) {
   const read = new Map(Object.entries(files).map(([path, source]) => [path, { source, ...(JSON.parse(source) as Source) }]))
   const address = (path: string) => `${SCHEMAS}${path.replace(/\.json$/, "")}/`
   return [...read].sort(([a], [b]) => a.localeCompare(b)).map(([path, { source, title, $defs }]) => {
-    const [api, version, file] = path.split("/") as [string, string, string]
+    const parts = path.split("/")
+    const [api, file] = [parts[0]!, parts.at(-1)!]
     const links = new Map<string, string>()
     const used = new Set<string>()
     const fields: string[] = []
@@ -78,7 +79,7 @@ export function readSchemas(files: Record<string, string>) {
     const params = definitions.find(name => name.endsWith("Params"))
     const kind = title.includes("notification") ? "Notification" : "Request"
     return {
-      path: `${api}/${version}/${file.replace(/\.json$/, "")}`,
+      path: path.replace(/\.json$/, ""),
       name: file.replace(/\.json$/, ""),
       api,
       apiName: `${api[0]!.toUpperCase()}${api.slice(1)} API`,
@@ -100,7 +101,7 @@ export function readSchemas(files: Record<string, string>) {
 
 export const schemas = once(async () => {
   // The build also sees its output tree, where rules_go can leave a package file, such as v1.pkg.json, beside the schemas.
-  const files = import.meta.glob<string>(["../../../api/*/v*/*.json", "!../../../api/*/v*/*.pkg.json"], { eager: true, query: "?raw", import: "default" })
+  const files = import.meta.glob<string>(["../../../api/*/v*/*.json", "../../../api/*/*/v*/*.json", "!../../../api/**/*.pkg.json"], { eager: true, query: "?raw", import: "default" })
   return readSchemas(Object.fromEntries(Object.entries(files).map(([path, source]) => [path.slice("../../../api/".length), source])))
 })
 

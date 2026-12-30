@@ -49,7 +49,7 @@ A false webhook does little harm, because afakt reads the record at GitHub befor
 
 GitHub's servers have to reach the receiver, but afakt's API must not be open to the internet.
 
-**The receiver gets an address of its own in the server (proposed).** It listens on its own port, which has only the one route. A mistake in a proxy then can't expose the API or the web UI. The server doesn't open the port until the operator sets it.
+**The receiver has an address of its own in the server.** It listens on its own port, which has only the one route. A mistake in a proxy then can't expose the API or the web UI. The server doesn't open the port until the operator sets [its address](../../../../manual/reference/commands/afakt/afakt.toml.5.md#the-server-table).
 
 In front of it, the operator puts whatever they already use:
 
@@ -86,7 +86,7 @@ afakt starts with GitHub alone, so this design goes no further.
 
 1. **The first kind of event (built).** The receiver translates webhooks about pull requests, and publishes them. The stream and its settings came with this step.
 2. **The first reader.** The [integration service](../project-management/integration-service/steps.md) reads the pull request at GitHub and updates afakt's record.
-3. **The port and the limits,** before anybody opens the receiver to the internet.
+3. **The port and the limits (partly built),** before anybody opens the receiver to the internet.
 4. **Pushes, reviews, checks, comments, and issues,** each together with its reader.
 5. **The alarm** for webhooks that stop coming, on servers with an address for them.
 
@@ -99,8 +99,10 @@ afakt starts with GitHub alone, so this design goes no further.
 
 ## Today
 
-- `POST /webhooks/github` is on the same port as the API. It [checks the signature](../../../../../../../../internal/adapter/inbound/webhook/github.go) with one secret from a file.
+- `POST /webhooks/github` is on a port of its own, which has no other route. The [settings `webhook_address` and `webhook_port`](../../../../manual/reference/commands/afakt/afakt.toml.5.md#the-server-table) turn it on. By default, the address is unset.
+- It [checks the signature](../../../../../../../../internal/adapter/inbound/webhook/github.go) with one secret from a file.
+- Each part of a request has 5 seconds to arrive, as on the API's port.
 - For each `pull_request` webhook, it publishes an [external event](../events/index.md) to `AFAKT_EXTERNAL_EVENTS`. It answers 202 once NATS has the event, and 503 if NATS doesn't confirm it within four seconds. It answers any other event with 204.
 - It refuses a body over 5 MiB with 413, and a [value in the wrong form](../../faults/github-webhook-unreadable.md) with 422.
-- It has no port of its own, and no limits for connections, for bodies in memory, or for the rate. **Don't open the route to the internet yet.** [The port and the limits](https://github.com/tbhb-dev/afakt/issues/2499) come first.
+- It has no limits for connections, for bodies in memory, or for the rate. **Don't open the route to the internet yet.** [Those limits](https://github.com/tbhb-dev/afakt/issues/2499) come first.
 - afakt doesn't read the events, and can't read pull requests from GitHub yet. It also has no way to find a lost webhook later.

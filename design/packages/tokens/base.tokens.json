@@ -712,7 +712,7 @@
         "value": 0,
         "unit": "ms"
       },
-      "$description": "DTCG duration. Carbon's six durations (fast-01 to slow-02), plus 0 and two HMI periods: the 2 s automation heartbeat and the 30 s select-before-operate timeout (IEC 61850 sboTimeout). Values from IBM Carbon v11 (@carbon/motion)."
+      "$description": "DTCG duration. Carbon's six durations (fast-01 to slow-02), plus 0, the 200 ms wait before a loading mark shows, the 1 s turn of a spinner, and two HMI periods: the 2 s automation heartbeat and the 30 s select-before-operate timeout (IEC 61850 sboTimeout). Values from IBM Carbon v11 (@carbon/motion)."
     },
     "70": {
       "$type": "duration",
@@ -735,6 +735,13 @@
         "unit": "ms"
       }
     },
+    "200": {
+      "$type": "duration",
+      "$value": {
+        "value": 200,
+        "unit": "ms"
+      }
+    },
     "240": {
       "$type": "duration",
       "$value": {
@@ -753,6 +760,13 @@
       "$type": "duration",
       "$value": {
         "value": 700,
+        "unit": "ms"
+      }
+    },
+    "1000": {
+      "$type": "duration",
+      "$value": {
+        "value": 1000,
         "unit": "ms"
       }
     },

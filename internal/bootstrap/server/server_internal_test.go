@@ -56,20 +56,21 @@ import (
 	"go.tbhb.dev/afakt/internal/support/wirecheck"
 )
 
-const unixNetwork = "unix"
+const unixNetwork, apiListens = "unix", "listening" // apiListens is a log message.
 
 // Capture the actual ephemeral ports without reserving and releasing a port.
 type listenerLog struct {
 	slog.Handler
 
 	addresses chan string
+	message   string // Of the listeners whose addresses it passes on.
 }
 
 func (l listenerLog) Handle(ctx context.Context, record slog.Record) error {
 	// First, because a test that has the addresses can read the log.
 	err := l.Handler.Handle(ctx, record)
 
-	if record.Message == "listening" {
+	if record.Message == l.message {
 		record.Attrs(func(attr slog.Attr) bool {
 			if attr.Key == "address" {
 				l.addresses <- attr.Value.String()
@@ -87,7 +88,7 @@ func (l listenerLog) Handle(ctx context.Context, record slog.Record) error {
 }
 
 func (l listenerLog) WithAttrs(attrs []slog.Attr) slog.Handler {
-	return listenerLog{l.Handler.WithAttrs(attrs), l.addresses}
+	return listenerLog{l.Handler.WithAttrs(attrs), l.addresses, l.message}
 }
 
 func requireOK(t *testing.T, err error) {
@@ -179,6 +180,7 @@ func listenerConfig(host, socket string) config.Config {
 			API: host, Socket: socket,
 			UnauthenticatedBinds: []string{"loopback", "unix", "100.64.0.0/10"},
 			WebOrigin:            "", WebAddresses: nil, WebPort: 0,
+			WebhookAddress: "", WebhookPort: 0,
 		},
 	}
 }
@@ -187,7 +189,7 @@ func TestRunRefusesWildcard(t *testing.T) {
 	t.Parallel()
 
 	addresses := make(chan string, 1)
-	log := slog.New(listenerLog{slog.Default().Handler(), addresses})
+	log := slog.New(listenerLog{slog.Default().Handler(), addresses, apiListens})
 
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
@@ -258,14 +260,14 @@ func TestServerStartsWithoutContent(t *testing.T) {
 }
 
 // checkStreamFault starts the server, expects one report of fault, and returns its log.
-func checkStreamFault(t *testing.T, state, fault string, use ...func(address string)) string {
+func checkStreamFault(t *testing.T, state, fault string, use ...func(webhooks string)) string {
 	t.Helper()
 
 	var logs bytes.Buffer
 
 	cfg := listenerConfig("127.0.0.1", "")
 	cfg.Folders.Store = state
-	address, stop := serve(t, cfg, slog.NewTextHandler(&logs, nil))
+	address, webhooks, stop := serve(t, cfg, slog.NewTextHandler(&logs, nil))
 
 	status, _ := caller(t, "tcp", address)("GET /healthz", "")
 	if status != http.StatusOK {
@@ -273,7 +275,7 @@ func checkStreamFault(t *testing.T, state, fault string, use ...func(address str
 	}
 
 	for _, do := range use {
-		do(address)
+		do(webhooks)
 	}
 
 	stop()
@@ -301,18 +303,26 @@ const pullRequest = `{"action":"opened","number":42,"repository":{"id":1296269},
 	`"head":{"ref":"` + marked + `","sha":"` + pullRequestCommit + `"},` +
 	`"updated_at":"2026-01-15T09:30:00Z"}}`
 
-// serve starts the server with the webhook's key, and returns its address and what stops it.
-func serve(t *testing.T, cfg config.Config, handler slog.Handler) (string, func()) {
+// serve starts the server with the webhook's key. It returns the address of the API, that
+// of the webhook route, and what stops the server.
+func serve(t *testing.T, cfg config.Config, handler slog.Handler) (string, string, func()) {
 	t.Helper()
+
+	cfg.Server.WebhookAddress = "127.0.0.1"
 
 	cfg.WebhookSecretFile = filepath.Join(t.TempDir(), "webhook-secret")
 	requireOK(t, os.WriteFile(cfg.WebhookSecretFile, []byte(webhookKey), 0o600))
 
 	addresses, done := make(chan string, 1), make(chan error, 1)
+	webhooks := make(chan string, 1)
 	ctx, stop := context.WithCancel(t.Context())
 	t.Cleanup(stop)
 
-	go func() { done <- Run("")(ctx, slog.New(listenerLog{handler, addresses}), cfg) }()
+	log := slog.New(listenerLog{
+		listenerLog{handler, webhooks, "listening for webhooks"}, addresses, apiListens,
+	})
+
+	go func() { done <- Run("")(ctx, log, cfg) }()
 
 	var address string
 
@@ -324,7 +334,7 @@ func serve(t *testing.T, cfg config.Config, handler slog.Handler) (string, func(
 		t.Fatal("no listener")
 	}
 
-	return address, func() {
+	return address, <-webhooks, func() {
 		stop()
 		requireOK(t, <-done)
 	}
@@ -416,7 +426,7 @@ func TestPullRequestWebhook(t *testing.T) {
 
 	cfg.NATSURL, stream = startBroker(t)
 
-	address, stop := serve(t, cfg, slog.Default().Handler())
+	_, address, stop := serve(t, cfg, slog.Default().Handler())
 	defer stop()
 
 	signed := sign(webhookKey, pullRequest)
@@ -525,7 +535,7 @@ func withServer(ctx context.Context, t *testing.T, cfg config.Config, use func(c
 	var opts client.Options
 
 	handler := temporalLog{slog.NewTextHandler(t.Output(), nil), &opts}
-	log := slog.New(listenerLog{handler, addresses})
+	log := slog.New(listenerLog{handler, addresses, apiListens})
 
 	run, stop := context.WithCancel(ctx)
 	defer stop()
