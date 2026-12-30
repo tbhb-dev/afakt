@@ -50,4 +50,4 @@ post:
     default: {$ref: ../../../common/v1/responses/Problem.yaml}
   x-afakt-audit:
     records: []
-    why: The call records references by name. The workload receives its credentials separately.
+    why: The call records names for later credential brokering.

@@ -15,7 +15,6 @@ go_test(
         "workload_creation_test.go",
         "workloads_test.go",
     ],
-    data = ["//api/workloads/v1:repo_files"],
     deps = [
         "//internal/httpapi/agents",
         "//internal/httpapi/workers",
@@ -25,7 +24,5 @@ go_test(
         "//sdk/go/common",
         "//sdk/go/workers",
         "//sdk/go/workloads",
-        "//vendor/github.com/google/jsonschema-go/jsonschema",
-        "//vendor/sigs.k8s.io/yaml",
     ],
 )

@@ -185,6 +185,7 @@ func workloadClient(t *testing.T, handlers workloadServer) *workloads.ClientWith
 		server.NewStrictHandler(nil, []server.StrictMiddlewareFunc{handlers.answer}),
 		http.NewServeMux(),
 	)
+
 	return newWorkloadsClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		handler.ServeHTTP(flushWriter{ResponseWriter: w}, r)
 	}))
@@ -194,6 +195,7 @@ func newWorkloadsClient(t *testing.T, handler http.Handler) *workloads.ClientWit
 	t.Helper()
 
 	transport := serveUnix(t, handler)
+
 	client, err := workloads.NewClientWithResponses(
 		transport.URL(),
 		workloads.WithHTTPClient(transport),
