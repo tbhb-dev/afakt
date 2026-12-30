@@ -3,7 +3,7 @@
 
 // Package github asks GitHub for tokens of a GitHub App. Every error of a call is a *forge.Error, unless the
 // caller's context has ended. It caches nothing and tries nothing again. GitHub's answers are read as its published
-// API description, version 1.1.4, has them. Nobody has recorded real ones yet.
+// API description, version 1.1.4, has them. Nobody has recorded answers for a real App yet.
 package github
 
 import (
@@ -72,6 +72,7 @@ func newClient(transport http.RoundTripper) *Client {
 }
 
 // Token asks for a token for this repository alone, with these permissions alone, such as {"contents": "write"}.
+// It sets its own limit, so it can't run inside faults.Call or faults.Retry.
 func (c *Client) Token(
 	ctx context.Context, app App, repo Repository, permissions map[string]string,
 ) (Token, error) {
