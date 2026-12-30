@@ -153,3 +153,18 @@ internal/platform/events/migrations.go Migrations
 internal/platform/events/record.go RecordChange
 internal/platform/events/record.go insertMessage
 internal/platform/events/record.go insertRevision
+
+# The new server of RFC 0018 and its modules will call them: tbhb-dev/afakt#3013.
+internal/platform/events/nats/bus.go Bus.Connected
+internal/platform/events/nats/bus.go Bus.Stop
+internal/platform/events/nats/bus.go Bus.connect
+internal/platform/events/nats/bus.go Bus.shutdown
+internal/platform/events/nats/bus.go Connect
+internal/platform/events/nats/bus.go Start
+internal/platform/events/nats/streams.go Bus.EnableStreams
+internal/platform/events/nats/streams.go Bus.JetStream
+internal/platform/events/nats/streams.go EnsureStream
+internal/platform/events/nats/streams.go SingleServer
+internal/platform/events/nats/streams.go StreamError
+internal/platform/events/nats/streams.go createStream
+internal/platform/events/nats/streams.go enableJetStream
