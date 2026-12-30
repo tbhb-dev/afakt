@@ -89,6 +89,13 @@ func TestCredentials(t *testing.T) {
 			}},
 			`{"credentials":[{"kind":"github-token","name":"forge","token":"` + madeUp + `"}]}`,
 		},
+		"other kind": {
+			[]workloads.Credential{{
+				Name: "other", Kind: "other-kind",
+				Token: workloads.NewCredentialToken(madeUp),
+			}},
+			`{"credentials":[{"kind":"other-kind","name":"other","token":"` + madeUp + `"}]}`,
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
