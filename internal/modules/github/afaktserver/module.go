@@ -16,6 +16,7 @@ import (
 	"syscall"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/modules/faults"
 	"go.tbhb.dev/afakt/internal/modules/github"
 	githubfaults "go.tbhb.dev/afakt/internal/modules/github/faults"
 	adapter "go.tbhb.dev/afakt/internal/modules/github/internal/adapters/nats"
@@ -23,7 +24,6 @@ import (
 	security "go.tbhb.dev/afakt/internal/modules/github/internal/webhook"
 	"go.tbhb.dev/afakt/internal/platform/config"
 	"go.tbhb.dev/afakt/internal/platform/events/nats"
-	"go.tbhb.dev/afakt/internal/platform/faults"
 )
 
 // streamTime is how long Start waits for the stream.
@@ -133,7 +133,7 @@ func (m *Module) setUpStream(ctx context.Context) {
 
 	m.log.ErrorContext(ctx, message, "error", err)
 	faults.LogReporter{Log: m.log}.Report(ctx, faults.Report{
-		Fault: faults.Declare(githubfaults.EventStreamUnavailable), Subject: adapter.Stream,
+		Fault: githubfaults.EventStreamUnavailable(), Subject: adapter.Stream,
 		State: faults.Unresolved, Since: time.Now(), Tries: 1, LastError: err.Error(),
 		Source: "start the server",
 	})

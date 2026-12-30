@@ -11,5 +11,5 @@ go_library(
     srcs = ["faults.go"],
     importpath = "go.tbhb.dev/afakt/internal/modules/github/faults",
     visibility = ["//:__subpackages__"],
-    deps = ["//internal/platform/faults"],
+    deps = ["//internal/modules/faults"],
 )

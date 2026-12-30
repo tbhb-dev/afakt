@@ -4,10 +4,12 @@
 // Package faults declares the faults of the module github.
 package faults
 
-import "go.tbhb.dev/afakt/internal/platform/faults"
+import "go.tbhb.dev/afakt/internal/modules/faults"
 
-// EventStreamUnavailable names the fault for a stream that could not be set up.
-const EventStreamUnavailable = "event-stream-unavailable"
+// EventStreamUnavailable is a stream that could not be set up.
+func EventStreamUnavailable() faults.FailureMode {
+	return faults.NewFailureMode("event-stream-unavailable")
+}
 
 // All returns each fault of the module.
-func All() []faults.Fault { return []faults.Fault{faults.Declare(EventStreamUnavailable)} }
+func All() []faults.FailureMode { return []faults.FailureMode{EventStreamUnavailable()} }

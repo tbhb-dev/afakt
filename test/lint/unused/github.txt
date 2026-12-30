@@ -1,0 +1,34 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+# The server's fault catalog will collect the GitHub module's fault declarations.
+internal/modules/github/faults/faults.go All
+
+# The server will build the module and start its listener. The module supplies
+# the HTTP handler and publishes its events to NATS.
+internal/modules/github/afaktserver/module.go Module.Run
+internal/modules/github/afaktserver/module.go Module.Start
+internal/modules/github/afaktserver/module.go Module.setUpStream
+internal/modules/github/afaktserver/module.go New
+internal/modules/github/afaktserver/module.go listenUnanswered
+internal/modules/github/config.go Config.Validate
+internal/modules/github/config.go Config.WebhookListen
+internal/modules/github/config.go DefaultConfig
+internal/modules/github/faults/faults.go EventStreamUnavailable
+internal/modules/github/internal/adapters/nats/nats.go Publish
+internal/modules/github/internal/adapters/nats/nats.go SetUp
+internal/modules/github/internal/adapters/webhook/listener.go Serve
+internal/modules/github/internal/adapters/webhook/listener.go limitBodyTime
+internal/modules/github/internal/adapters/webhook/receiver.go Receiver
+internal/modules/github/internal/adapters/webhook/receiver.go emptied
+internal/modules/github/internal/adapters/webhook/receiver.go optionalTime
+internal/modules/github/internal/adapters/webhook/receiver.go receiver.accept
+internal/modules/github/internal/adapters/webhook/receiver.go receiver.admit
+internal/modules/github/internal/adapters/webhook/receiver.go receiver.refuse
+internal/modules/github/internal/adapters/webhook/receiver.go receiver.refuseUnread
+internal/modules/github/internal/adapters/webhook/receiver.go receiver.serve
+internal/modules/github/internal/adapters/webhook/receiver.go refusals.add
+internal/modules/github/internal/adapters/webhook/receiver.go translate
+internal/modules/github/internal/adapters/webhook/receiver.go undecoded
+internal/modules/github/internal/webhook/secret.go ReadSecret
+internal/modules/github/internal/webhook/signature.go ReadSigned

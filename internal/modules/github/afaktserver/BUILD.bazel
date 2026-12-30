@@ -12,6 +12,7 @@ go_library(
     importpath = "go.tbhb.dev/afakt/internal/modules/github/afaktserver",
     visibility = ["//:__subpackages__"],
     deps = [
+        "//internal/modules/faults",
         "//internal/modules/github",
         "//internal/modules/github/faults",
         "//internal/modules/github/internal/adapters/nats",
@@ -19,7 +20,6 @@ go_library(
         "//internal/modules/github/internal/webhook",
         "//internal/platform/config",
         "//internal/platform/events/nats",
-        "//internal/platform/faults",
     ],
 )
 
