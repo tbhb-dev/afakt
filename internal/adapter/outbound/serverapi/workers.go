@@ -32,7 +32,7 @@ func (c *Client) Workers(ctx context.Context) ([]serverv1.Worker, error) {
 func (c *Client) Worker(ctx context.Context, ref string) (serverv1.Worker, string, error) {
 	var found serverv1.Worker
 
-	ask := call{http.MethodGet, workerPath(ref), nil, shortLimit, maxAnswer, false}
+	ask := call{http.MethodGet, workerPath(ref), nil, shortLimit, maxList, false}
 
 	header, err := c.exchange(ctx, ask, "", &found)
 	if err != nil {
@@ -60,7 +60,7 @@ func (c *Client) DeleteWorker(
 
 	var removed serverv1.WorkerRemoval
 
-	ask := call{http.MethodDelete, path, nil, shortLimit, maxAnswer, true}
+	ask := call{http.MethodDelete, path, nil, shortLimit, maxList, true}
 	_, err := c.exchange(ctx, ask, tag, &removed)
 
 	if err == nil && removed.Id != identifier {

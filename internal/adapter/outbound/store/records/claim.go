@@ -81,13 +81,15 @@ func (s Store) claim(
 		none.Ended = &worker.Disposition{Outcome: row.outcome.String, Reason: row.reason.String}
 
 		return none, nil
-	case last.removed || !row.names(keys):
+	// A run gets a receipt only once it has registered. Until then, the run before
+	// it may still have the same one.
+	case last.removed || !row.names(keys) || keys.claim.Run != uint64(max(last.run, 0)):
 		return none, worker.ErrClaimRefused
 	// The receipt comes before any look at a stop or a hold. Otherwise, a lost
 	// answer would leave a start that nobody ends.
 	case row.claimedBy(keys.claim.Run):
 		return row.answer(), nil
-	case row.open() && keys.claim.Run == uint64(max(last.run, 0)):
+	case row.open():
 		return s.newClaim(ctx, transaction, keys, parent, row.limit)
 	default:
 		return none, worker.ErrClaimRefused

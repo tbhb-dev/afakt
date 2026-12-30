@@ -223,7 +223,7 @@ func checkWorkerRoutes(t *testing.T, socket string, sole bool) {
 	tag = expect(http.MethodPatch, one, tag, http.StatusOK)
 	tag = expect(http.MethodPost, one+"/cordon", tag, http.StatusOK)
 	tag = expect(http.MethodPost, one+"/uncordon", tag, http.StatusOK)
-	expect(http.MethodDelete, one, tag, http.StatusNoContent)
+	expect(http.MethodDelete, one, tag, http.StatusOK)
 }
 
 // workerExchange sends one request to the API, and returns the ETag and the status.

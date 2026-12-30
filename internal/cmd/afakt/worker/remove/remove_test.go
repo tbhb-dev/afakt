@@ -282,7 +282,7 @@ func listed(workloads []worker.HeldWorkload) *factory.WorkerWorkloads {
 }
 
 func refusal(workloads []worker.HeldWorkload) error {
-	held := worker.Held{Workloads: workloads, Total: len(workloads) + 2}
+	held := worker.Held{Workloads: workloads, Total: len(workloads)}
 
 	return fmt.Errorf("%w: %w", cmdutil.NewCodeError("worker-has-workloads", "refused"),
 		&worker.HasWorkloadsError{Held: held})
@@ -306,7 +306,7 @@ func TestRemoveWithWorkloads(t *testing.T) {
 		says         []string
 	}{
 		{name, 1, 1, []string{
-			"Workloads on the worker (4):\n", "  workload_2  -  exited\n  and 2 more\n",
+			"Workloads on the worker (2):\n", "  workload_2  -  exited\n",
 			"error: worker-has-workloads: The server still has",
 		}},
 		{name + " --dry-run", 0, 1, []string{

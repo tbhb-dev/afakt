@@ -21,7 +21,7 @@ func checkRemoval(t *testing.T, fixture *lifecycle) {
 	t.Helper()
 
 	checkRefusedInEachState(t, fixture)
-	checkListBound(t, fixture)
+	checkWholeList(t, fixture)
 	checkRemovalBesideDisks(t, fixture)
 	checkForcedInEachState(t, fixture)
 	checkWaitingStarts(t, fixture)
@@ -124,20 +124,21 @@ func checkRefusedInEachState(t *testing.T, fixture *lifecycle) {
 	}
 }
 
-func checkListBound(t *testing.T, fixture *lifecycle) {
+// A list that left some out would hide what a forced removal loses.
+func checkWholeList(t *testing.T, fixture *lifecycle) {
 	t.Helper()
 
 	ctx := t.Context()
 	mine := fixture.worker(t)
 
-	const total = worker.MaxListedWorkloads + 3
+	const total = 53
 
 	for range total {
 		fixture.held(ctx, t, mine, workload.Exited)
 	}
 
 	held := fixture.refused(ctx, t, mine)
-	if held.Total != total || len(held.Workloads) != worker.MaxListedWorkloads {
+	if held.Total != total || len(held.Workloads) != total {
 		t.Errorf("got %d of %d", len(held.Workloads), held.Total)
 	}
 }

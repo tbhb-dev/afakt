@@ -187,10 +187,6 @@ func list(out io.Writer, held worker.Held) error {
 			cmdutil.Escape(cmp.Or(one.Name, "-")), cmdutil.Escape(one.State))
 	}
 
-	if more := held.Total - len(held.Workloads); more > 0 {
-		fmt.Fprintf(&text, "  and %d more\n", more)
-	}
-
 	_, err := io.WriteString(out, text.String())
 
 	return errors.Join(err)

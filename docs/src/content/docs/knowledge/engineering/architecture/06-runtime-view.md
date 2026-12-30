@@ -55,7 +55,7 @@ For reading, the owner calls `GET /api/v1/workloads/{id}/starts/{start}/output/{
 
 In each report on `link.sock`, a named worker can list the starts that it has. For each one, it gives the ID, the reservation number, and a phase: `preparing`, `starting`, `running`, or `ending`. After the main process has started, the entry also has that time. A list has at most 128 entries. If it's longer, the server refuses the whole report. Two more fields say whether the list is complete, and which control number the worker stored last. Today's workers send none of these.
 
-The server keeps the first time that it gets for a main process, and neither a later report nor an older one can move it. It accepts a report with a start that it doesn't know, or that belongs to another worker. The database has no column for the phase or for the progress of a preparation yet.
+The server keeps the first time that it gets for a main process, and neither a later report nor an older one can move it. It accepts a report with a start that it doesn't know, or that belongs to another worker. The database keeps the progress of a preparation, and has no column for the phase yet.
 
 ### Preparation
 
@@ -72,7 +72,7 @@ Commands, environments, inputs, folders of repositories, and credentials stay on
 
 Before a worker boots anything, it claims the start on `link.sock`, at `/v1/starts/{id}/claim`, with its ID, its run, and the reservation number. In one transaction, the server stores the run, the worker's next control number, the time, the deadline, and the workload's first claim. From then on, the workload's disks count as being on that worker. A receipt goes out after the commit, never before.
 
-A stored claim counts before any other check. If the answer got lost, the worker asks again and gets the same receipt, even from a server that restarted meanwhile. The receipt also says whether somebody has stopped the start since. An ended start gets its outcome in place of a receipt. The server refuses old runs, old numbers, and stops.
+A stored claim counts before any other check. If the answer got lost, the worker asks again and gets the same receipt, even from a server that restarted meanwhile. After a restart of the worker, its new run gets the receipt once it has registered with a report. The receipt also says whether somebody has stopped the start since. An ended start gets its outcome in place of a receipt. The server refuses old runs, old numbers, and stops.
 
 Workers don't send claims yet.
 

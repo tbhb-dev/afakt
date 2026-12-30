@@ -8,15 +8,11 @@ import (
 	"fmt"
 )
 
-// MaxListedWorkloads is how many workloads of a worker an answer names at most.
-const MaxListedWorkloads = 50
-
 // HeldWorkload is a workload that the server still has on a worker. Its name can
 // be empty.
 type HeldWorkload struct{ ID, Name, State string }
 
-// Held is what the server still has on a worker. Total counts every workload,
-// also those that Workloads leaves out.
+// Held is what the server still has on a worker. Total counts the workloads.
 type Held struct {
 	Workloads []HeldWorkload
 	Total     int

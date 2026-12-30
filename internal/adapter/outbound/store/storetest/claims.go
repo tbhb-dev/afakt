@@ -133,8 +133,8 @@ func checkClaimedRows(
 }
 
 // A lost answer gets the same receipt, also from a server that started anew, and
-// with the stop that has come since. A newer run gets it too, and an older one
-// nothing.
+// with the stop that has come since. A newer run gets it too once it has
+// registered, and an older one nothing.
 func checkRepeatedClaim(t *testing.T, fixture reservations) {
 	t.Helper()
 
@@ -156,12 +156,15 @@ func checkRepeatedClaim(t *testing.T, fixture reservations) {
 		t.Errorf("got %+v, want %+v", again.Receipt, want.Receipt)
 	}
 
+	newer := claim
+	newer.Run++
+
+	_, err = fixture.second.Claim(ctx, newer)
+	wantError(t, err, worker.ErrClaimRefused)
+
 	mine.report.Run++
 	mine.report.Sequence = 1
 	must(t, fixture.records.SaveWorkerReport(ctx, mine.report))
-
-	newer := claim
-	newer.Run++
 
 	if again := claimWith(t, fixture.second, newer); again.Receipt != want.Receipt {
 		t.Errorf("after a restart of the worker: got %+v", again.Receipt)

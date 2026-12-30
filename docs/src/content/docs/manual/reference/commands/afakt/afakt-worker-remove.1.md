@@ -34,7 +34,7 @@ afakt worker remove NAME [--force] [--dry-run]
 
 Removes a worker from the [server](afakt-server-start.1.md#description) on this computer, for example one whose computer never comes back. Its name is free at once, and [`afakt worker list`](afakt-worker-list.1.md) no longer shows it. `NAME` is the worker's name or its ID. Run the command on the server's computer, as the server's user. It prints the worker's name, ID, and the time of its last report.
 
-If the server still has [workloads](../../../explanation/workloads/index.md) on the worker, the command lists them and doesn't remove anything, unless you give `--force`. Their disks are on that computer. An `exited` workload counts too, and a `terminated` or `lost` one doesn't. The list has each workload's ID, name, and state. It stops after 50 of them, and then gives the total.
+If the server still has [workloads](../../../explanation/workloads/index.md) on the worker, the command lists them and doesn't remove anything, unless you give `--force`. Their disks are on that computer. An `exited` workload counts too, and a `terminated` or `lost` one doesn't. The list has each workload's ID, name, and state.
 
 A worker that still runs registers again, with a new ID. It loses its [cordon](afakt-worker-cordon.1.md) and the [labels](afakt-worker-label.1.md) that people gave it.
 

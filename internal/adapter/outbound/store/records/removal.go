@@ -35,8 +35,8 @@ type querier interface {
 	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
 }
 
-// HeldWorkloads returns the workloads that the server has on a worker, up to
-// [worker.MaxListedWorkloads] of them, and how many there are.
+// HeldWorkloads returns the workloads that the server has on a worker. It leaves
+// none out, because somebody may decide to lose them by this list.
 func (s Store) HeldWorkloads(ctx context.Context, workerID string) (worker.Held, error) {
 	key, err := s.databaseID("worker", workerID)
 	if err != nil {
@@ -51,7 +51,7 @@ func (s Store) held(ctx context.Context, from querier, key string) (worker.Held,
 
 	// One statement counts and lists at one moment.
 	rows, err := from.QueryContext(ctx, `SELECT id, name, state, count(*) OVER ()
-		FROM workloads WHERE `+heldBy+" ORDER BY id LIMIT $2", key, worker.MaxListedWorkloads)
+		FROM workloads WHERE `+heldBy+" ORDER BY id", key)
 	if err != nil {
 		return held, fmt.Errorf("list the worker's workloads: %w", err)
 	}

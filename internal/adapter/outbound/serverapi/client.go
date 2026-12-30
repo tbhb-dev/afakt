@@ -36,13 +36,6 @@ const (
 	maxList   = 16 << 20
 )
 
-// noAnswer is for a call that expects an empty 204: every answer to decode is wrong.
-type noAnswer struct{}
-
-var errUnexpected = errors.New("an answer where none has a body")
-
-func (*noAnswer) UnmarshalJSON([]byte) error { return errUnexpected }
-
 // Client sends each request once, over a connection of its own.
 type Client struct {
 	version string // Of the program that runs, or "" to never compare it.
@@ -110,7 +103,7 @@ func (c *Client) exchange(
 	status, header, raw, err := c.send(limited, ask, match)
 	if err == nil {
 		// The request's own limit can be nearly over by now.
-		err = c.read(ctx, ask.path, status, raw, answer)
+		err = c.decode(ctx, ask.path, status, raw, answer)
 		if ask.path == reportsPath && status == http.StatusConflict {
 			problem, ok := errors.AsType[*errs.CodeError](err)
 			if ok && problem.Code == "name-in-use" {
@@ -217,19 +210,6 @@ func (c *Client) connect(ctx context.Context) (net.Conn, error) {
 	}
 
 	return conn, nil
-}
-
-// read is decode, and also takes the empty 204 of a call that expects no answer.
-func (c *Client) read(ctx context.Context, path string, status int, raw []byte, answer any) error {
-	if answer == nil {
-		if status == http.StatusNoContent && len(raw) == 0 {
-			return nil
-		}
-
-		answer = new(noAnswer)
-	}
-
-	return c.decode(ctx, path, status, raw, answer)
 }
 
 // decode reads the answer from path. An error is an RFC 9457 problem document.
