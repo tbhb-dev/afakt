@@ -580,7 +580,6 @@ jobs:
           ${{ runner.os == 'macOS' && '//test/e2e/afakt-watchdog:afakt-watchdog_test' || '' }}
           ${{ runner.os == 'macOS' && '//test/e2e/bundle:bundle_test' || '' }}
           //internal/adapter/outbound/imagedisk:imagedisk_test
-          //internal/modules/workloads/internal/adapters/imagedisk:imagedisk_test
           //internal/adapter/outbound/imagecache:imagecache_test
           //internal/modules/workloads/internal/adapters/imagedisk:imagedisk_test
           //internal/modules/workloads/internal/adapters/imagecache:imagecache_test

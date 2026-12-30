@@ -327,7 +327,7 @@ func connect(
 }
 
 // close closes idle link connections, flushes telemetry, and releases the folder lock last.
-func (c connections) close(ctx context.Context) {
+func (c connections) close() {
 	if c.link != nil && c.link.transport != nil {
 		c.link.transport.CloseIdleConnections()
 	}
