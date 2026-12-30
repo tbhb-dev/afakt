@@ -59,3 +59,28 @@ func TestKey(t *testing.T) {
 		t.Errorf("Key() = %q, want %q", got, want)
 	}
 }
+
+func TestCheckForWorkload(t *testing.T) {
+	t.Parallel()
+
+	for _, kind := range secrets.Types() {
+		for state, want := range map[secrets.State]error{
+			secrets.Ready: nil, secrets.Unchecked: nil,
+			secrets.NeedsRotation: secrets.ErrUnusable, secrets.Missing: secrets.ErrUnusable,
+			secrets.Deleted: secrets.ErrUnusable,
+		} {
+			if kind != secrets.GitHubToken {
+				want = secrets.ErrNotAllowed
+			}
+
+			var record secrets.Secret
+
+			record.Type, record.State = kind, state
+
+			err := domain.CheckForWorkload(record)
+			if !errors.Is(err, want) {
+				t.Errorf("%s that is %s: %v, want %v", kind, state, err, want)
+			}
+		}
+	}
+}
