@@ -1,6 +1,5 @@
 rules/
 node_modules
-api/node_modules
 api/openapi-typescript/node_modules
 design/node_modules
 design/packages/fixtures/node_modules

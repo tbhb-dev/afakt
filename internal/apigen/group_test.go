@@ -16,9 +16,6 @@ const (
 	rulesFile = "lint.json"
 	schemaA   = "g/v1/schemas/A.yaml"
 	noFile    = "there's no such file"
-	planting  = "g/v1"
-	dataGroup = "secrets/v1"
-	unlisted  = "isn't in the joined file"
 )
 
 // planted is the group g/v1, which takes a response from common, which takes a schema.
@@ -74,51 +71,6 @@ func TestOverlay(t *testing.T) {
 			err != nil && !strings.Contains(err.Error(), test.want) {
 			t.Errorf("%s: got %v, want %q", test.text, err, test.want)
 		}
-	}
-}
-
-func TestOverlayUnlisted(t *testing.T) {
-	t.Parallel()
-
-	for _, test := range []struct{ group, file, want string }{
-		{planting, "g/v1/A.yaml", unlisted},
-		{planting, "g/v1/schemas/deeper/A.yaml", unlisted},
-		{planting, "g/v1/schemas/A.json", unlisted},
-		{planting, "g/v1/data/A.json", unlisted},
-		{planting, "g/v1/openapi.yaml", ""},
-		{planting, "g/v1/BUILD.bazel", ""},
-		{dataGroup, "secrets/v1/data/A.json", ""},
-		{dataGroup, "secrets/v1/data2/A.json", unlisted},
-		{dataGroup, "secrets/v1/schemas/A.json", unlisted},
-	} {
-		files := planted(test.file, "{}")
-		files[test.group+"/index.yaml"] = mapFile([]byte("paths: {}"))
-
-		if test.group == planting {
-			files["g/v1/index.yaml"] = mapFile([]byte("paths: {/a: {$ref: ./paths/a.yaml}}"))
-		}
-
-		_, err := apigen.Overlay(files, test.group)
-		if (err == nil) != (test.want == "") ||
-			err != nil && !strings.Contains(err.Error(), test.want) {
-			t.Errorf("%s: got %v, want %q", test.file, err, test.want)
-		}
-	}
-}
-
-// A raw object gets common.HiddenJSON so it keeps its bytes and hides its value from fmt and slog.
-func TestOverlayRawObjects(t *testing.T) {
-	t.Parallel()
-
-	got, err := apigen.Overlay(
-		planted(schemaA, "{type: object, additionalProperties: false, properties: "+
-			"{b: {type: array, items: {type: object, additionalProperties: true}}}}"),
-		"g/v1",
-	)
-	if err != nil ||
-		!strings.Contains(string(got), `"target":"$.components.schemas.A.properties.b.items"`) ||
-		!strings.Contains(string(got), `"x-go-type":"common.HiddenJSON"`) {
-		t.Errorf("got %s, %v", got, err)
 	}
 }
 

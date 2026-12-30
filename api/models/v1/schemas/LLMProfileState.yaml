@@ -1,7 +1,0 @@
-# SPDX-License-Identifier: Apache-2.0
-# Copyright Tony Burns
-
----
-description: Whether the LLM gateway can use the profile's secret.
-type: string
-enum: [Ready, NotLoaded, Unavailable, NeedsRotation, SecretDeleted]

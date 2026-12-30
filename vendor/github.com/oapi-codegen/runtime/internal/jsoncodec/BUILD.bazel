@@ -1,9 +1,0 @@
-load("//:vendor.bzl", "vendored_library")
-
-vendored_library(
-    name = "jsoncodec",
-    srcs = ["jsoncodec.go"],
-    importmap = "go.tbhb.dev/afakt/vendor/github.com/oapi-codegen/runtime/internal/jsoncodec",
-    importpath = "github.com/oapi-codegen/runtime/internal/jsoncodec",
-    visibility = ["//vendor/github.com/oapi-codegen/runtime:__subpackages__"],
-)

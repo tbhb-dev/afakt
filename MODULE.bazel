@@ -313,7 +313,6 @@ npm.npm_translate_lock(
     data = [
         "//:package.json",
         "//:pnpm-workspace.yaml",
-        "//api:package.json",
         "//api/openapi-typescript:package.json",
         "//design:package.json",
         "//design/agent-use:package.json",

@@ -1,7 +1,0 @@
-{
-  "name": "@afakt/api",
-  "private": true,
-  "dependencies": {
-    "@redocly/cli": "2.99.0"
-  }
-}

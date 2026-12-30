@@ -5,21 +5,12 @@
 package apigen
 
 import (
-	"bytes"
 	"flag"
 	"fmt"
-	"go/ast"
 	"go/format"
-	"go/parser"
-	"go/token"
 	"io"
 	"os"
 	"path/filepath"
-	"regexp"
-	"slices"
-	"strings"
-
-	"golang.org/x/tools/go/ast/astutil"
 
 	"go.tbhb.dev/afakt/internal/apigen"
 )
@@ -40,7 +31,6 @@ func Main(args []string, stderr io.Writer) int {
 	schema := flags.String("schema", "", "the file for the published schema")
 	openapi := flags.String("openapi", "", "the file for the OpenAPI document")
 	source := flags.String("format", "", "a Go file to format in place, in place of the other work")
-	generated := flags.String("generated", "", "oapi-codegen's file, to finish in place")
 	group := flags.String("group", "", "a group, such as workers/v1, for its overlay")
 	joined := flags.String("joined", "", "the group's joined file, to check")
 	out := flags.String("out", "", "the file for the overlay or checked file")
@@ -53,8 +43,6 @@ func Main(args []string, stderr io.Writer) int {
 	switch {
 	case *source != "":
 		err = gofmt(*source)
-	case *generated != "":
-		err = tidy(*generated)
 	case *group != "":
 		err = forGroup(*api, *group, *joined, *out)
 	default:
@@ -106,58 +94,6 @@ func forGroup(api, group, joined, out string) error {
 	}
 
 	return save(out, data)
-}
-
-// The first lines of a generated file that stays in the tree, which the check of licenses asks for.
-const license = "// SPDX-License-Identifier: Apache-2.0\n// Copyright Tony Burns\n\n"
-
-// A generated file's package comment goes in its group's doc.go beside gen.go, because revive doesn't read a
-// generated file and godoclint refuses a second comment.
-var serverDoc = regexp.MustCompile(`(?m)^// Package .*\n//\n(// Code.*\n)`)
-
-// tidy finishes a file of oapi-codegen, whose formatter needs the go command. Its template imports more than
-// each file uses. Its server has a function Handler, which takes the name of the type that a group's handler.go
-// declares, and HandlerFromMux does the same work. It also drops the server's package comment.
-func tidy(file string) error {
-	files := token.NewFileSet()
-
-	parsed, err := parser.ParseFile(files, file, nil, parser.ParseComments)
-	if err != nil {
-		return fmt.Errorf("parse %s: %w", file, err)
-	}
-
-	comments := ast.NewCommentMap(files, parsed, parsed.Comments)
-	parsed.Decls = slices.DeleteFunc(parsed.Decls, func(declared ast.Decl) bool {
-		function, ok := declared.(*ast.FuncDecl)
-
-		return ok && function.Recv == nil && function.Name.Name == "Handler"
-	})
-	parsed.Comments = comments.Filter(parsed).Comments()
-
-	for _, spec := range slices.Clone(parsed.Imports) {
-		from, name := strings.Trim(spec.Path.Value, `"`), ""
-		if spec.Name != nil {
-			name = spec.Name.Name
-		}
-
-		if !astutil.UsesImport(parsed, from) {
-			astutil.DeleteNamedImport(files, parsed, name, from)
-		}
-	}
-
-	out := bytes.NewBufferString(license)
-
-	err = format.Node(out, files, parsed)
-	if err != nil {
-		return fmt.Errorf("print %s: %w", file, err)
-	}
-
-	err = save(file, serverDoc.ReplaceAll(out.Bytes(), []byte("$1\n")))
-	if err != nil {
-		return err
-	}
-
-	return gofmt(file)
 }
 
 // gofmt formats a file as the gofmt command does.

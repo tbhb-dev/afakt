@@ -150,7 +150,6 @@ repo_layout_test(
         "images",
         "internal",
         "rules",
-        "sdk",
         "test",
         "third_party",
         "web",

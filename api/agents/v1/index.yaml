@@ -1,9 +1,0 @@
-# SPDX-License-Identifier: Apache-2.0
-# Copyright Tony Burns
-
----
-openapi: 3.2.0
-info: {title: afakt agents, version: v1}
-paths:
-  /api/v1/agents/launches: {$ref: ./paths/launches.yaml}
-  /api/v1/agents/launches/{id}/result: {$ref: ./paths/result.yaml}

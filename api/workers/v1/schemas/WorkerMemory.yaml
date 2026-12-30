@@ -1,8 +1,0 @@
-# SPDX-License-Identifier: Apache-2.0
-# Copyright Tony Burns
-
----
-description: An amount of memory in B, KiB, MiB, GiB or TiB.
-type: string
-maxLength: 24
-pattern: "^[0-9]+(B|KiB|MiB|GiB|TiB)$"

@@ -1,8 +1,0 @@
-# SPDX-License-Identifier: Apache-2.0
-# Copyright Tony Burns
-
----
-description: Whether the output can grow, is whole, or has lost data.
-type: string
-enum: [Open, Complete, Empty, Missing]
-maxLength: 8

@@ -1,5 +1,4 @@
 packages:
-  - api
   - api/openapi-typescript
   - design
   - design/agent-use

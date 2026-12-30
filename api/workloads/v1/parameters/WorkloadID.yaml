@@ -1,9 +1,0 @@
-# SPDX-License-Identifier: Apache-2.0
-# Copyright Tony Burns
-
----
-name: id
-in: path
-required: true
-description: The workload ID, with or without workload_.
-schema: {type: string, maxLength: 35, pattern: '^(workload_)?[0-7][0-9a-hjkmnp-tv-z]{25}$'}

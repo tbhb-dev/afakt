@@ -1,9 +1,0 @@
-# SPDX-License-Identifier: Apache-2.0
-# Copyright Tony Burns
-
----
-openapi: 3.2.0
-info: {title: afakt models, version: v1}
-paths:
-  /api/v1/models/llm-profiles: {$ref: ./paths/llm-profiles.yaml}
-  /api/v1/models/llm-profiles/{ref}: {$ref: ./paths/llm-profile.yaml}
