@@ -54,6 +54,10 @@ type serverConfig struct {
 	secretKeyFile string
 	logLevel      slog.Level
 	logFormat     string
+
+	// An outside Temporal. Without an address, the server runs its own.
+	temporalAddress   string
+	temporalNamespace string
 }
 
 func (c serverConfig) apiSocket() string  { return filepath.Join(c.dataDir, apiSocketFile) }
@@ -152,6 +156,7 @@ func newRootCommand(
 		"Log format: json or text ("+logFormatEnv+")",
 	)
 	flags.BoolVar(showVersion, "version", false, "Print the version")
+	addTemporalFlags(cmd)
 
 	return cmd
 }
@@ -194,7 +199,10 @@ func resolveConfig(
 		),
 		logLevel:  level,
 		logFormat: format,
+
+		temporalAddress: "", temporalNamespace: "",
 	}
+	cfg.temporalAddress, cfg.temporalNamespace = temporalSettings(cmd, lookup)
 
 	err = errors.Join(
 		config.CheckSocket(cfg.apiSocket()),

@@ -24,6 +24,7 @@ go_library(
         "main.go",
         "modules.go",
         "run.go",
+        "temporal.go",
     ],
     importpath = "go.tbhb.dev/afakt/cmd/afakt-server-next",
     deps = [
@@ -41,21 +42,28 @@ go_library(
         "//internal/platform/database/sqlite",
         "//internal/platform/events",
         "//internal/platform/events/nats",
+        "//internal/platform/events/relay",
         "//internal/platform/health",
         "//internal/platform/httpserver",
         "//internal/platform/osdrivers/signals",
         "//internal/platform/ownership",
+        "//internal/platform/privatefolder",
         "//internal/platform/telemetry",
+        "//internal/platform/temporalserver",
+        "//internal/platform/temporalworker",
         "//vendor/github.com/spf13/cobra",
+        "//vendor/go.temporal.io/sdk/client",
+        "//vendor/go.temporal.io/sdk/worker",
     ],
 )
 
 go_test(
     name = "afakt-server-next_test",
-    size = "small",
+    size = "medium",
     srcs = [
         "main_test.go",
         "modules_test.go",
+        "temporal_test.go",
     ],
     embed = [":afakt-server-next_lib"],
     deps = [
@@ -70,5 +78,14 @@ go_test(
         "//internal/platform/database",
         "//internal/platform/database/databasetest",
         "//internal/platform/egress",
+        "//internal/platform/events",
+        "//internal/platform/events/relay",
+        "//internal/platform/history",
+        "//internal/platform/idbytes",
+        "//internal/platform/temporalserver",
+        "//internal/platform/temporalworker",
+        "//internal/platform/typeid",
+        "//vendor/go.temporal.io/sdk/client",
+        "//vendor/go.temporal.io/sdk/workflow",
     ],
 )

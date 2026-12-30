@@ -21,16 +21,17 @@ import (
 const telemetryStopLimit = 5 * time.Second
 
 // connections holds the shared resources opened before modules start and closed
-// after modules and the event bus have stopped.
+// after modules, the server's worker, and the event bus have stopped.
 type connections struct {
 	release       func()
 	hold          ownership.Hold
 	db            *database.DB
 	stopTelemetry func(limit time.Duration) // Nil without telemetry.
+	workflows     workflows
 }
 
 // connect locks the data folder, opens the SQLite database with the given module
-// migrations, and starts telemetry.
+// migrations, starts telemetry, and opens Temporal.
 func connect(
 	ctx context.Context,
 	log *slog.Logger,
@@ -65,17 +66,31 @@ func connect(
 		return connections{}, errors.Join(fmt.Errorf("start telemetry: %w", err), closeErr)
 	}
 
-	conn := connections{release: release, hold: hold, db: database, stopTelemetry: nil}
+	var unopened workflows // Until the rest is here to close after a failure.
+
+	conn := connections{
+		release: release, hold: hold, db: database, stopTelemetry: nil, workflows: unopened,
+	}
 	if providers != nil {
 		conn.stopTelemetry = providers.Stop
+	}
+
+	conn.workflows, err = openWorkflows(ctx, log, cfg, version)
+	if err != nil {
+		return connections{}, errors.Join(err, conn.close())
 	}
 
 	return conn, nil
 }
 
-// close shuts down the database, flushes telemetry, and releases the folder lock last.
+// close stops Temporal, shuts down the database, flushes telemetry, and releases the
+// folder lock last.
 func (c connections) close() error {
 	var err error
+
+	if c.workflows.worker != nil {
+		c.workflows.close()
+	}
 
 	if c.db != nil {
 		err = errors.Join(err, c.db.Close())

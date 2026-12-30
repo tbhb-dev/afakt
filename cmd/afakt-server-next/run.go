@@ -113,26 +113,45 @@ func serve(
 		return errors.Join(err, conn.close())
 	}
 
-	for i, start := range prog.starts {
-		err = start(ctx)
-		if err != nil {
-			prog.bus.Stop()
-
-			return errors.Join(fmt.Errorf("start module-%d: %w", i, err), conn.close())
-		}
-	}
-
 	readyCtx, stopReady := context.WithCancel(context.WithoutCancel(ctx))
 	defer stopReady()
 
-	srv, err := startListeners(ctx, readyCtx, log, cfg, prog)
+	srv, err := start(ctx, readyCtx, log, cfg, conn, prog)
 	if err != nil {
+		conn.workflows.worker.Stop() // Its activities use the bus.
 		prog.bus.Stop()
 
 		return errors.Join(err, conn.close())
 	}
 
 	return runAndStop(ctx, stopReady, srv, prog, conn)
+}
+
+// start registers the outbox relay, starts the modules, then the server's worker and its
+// workflows, and opens the listeners.
+func start(
+	ctx, readyCtx context.Context,
+	log *slog.Logger,
+	cfg serverConfig,
+	conn connections,
+	prog *program,
+) (listeners, error) {
+	prog.checks.Ready("temporal", conn.workflows.temporal.Healthy)
+	conn.workflows.outboxRelay(ctx, log, conn.db, prog.bus)
+
+	for i, module := range prog.starts {
+		err := module(ctx)
+		if err != nil {
+			return listeners{}, fmt.Errorf("start module-%d: %w", i, err)
+		}
+	}
+
+	err := conn.workflows.start(ctx, log)
+	if err != nil {
+		return listeners{}, err
+	}
+
+	return startListeners(ctx, readyCtx, log, cfg, prog)
 }
 
 func startListeners(
@@ -207,10 +226,11 @@ func closeStarted(ctx context.Context, started []*httpserver.Server) {
 	}
 }
 
-// runAndStop runs listeners and modules until ctx ends or any runner returns, then
-// stops in reverse dependency order: readiness off, API and link listeners drained,
-// modules stopped, health listener stopped, event bus stopped, database closed,
-// telemetry flushed, and folder lock released.
+// runAndStop runs listeners, modules, and the server's worker until ctx ends or any
+// runner returns, then stops in reverse dependency order: readiness off, API and link
+// listeners drained, worker stopped, modules stopped, health listener stopped, event bus
+// stopped, Temporal stopped, database closed, telemetry flushed, and folder lock
+// released. The worker stops before the modules, because its activities call them.
 func runAndStop(
 	ctx context.Context,
 	stopReady context.CancelFunc,
@@ -221,6 +241,7 @@ func runAndStop(
 	base := context.WithoutCancel(ctx)
 	apiCtx, cancelAPI := context.WithCancel(base)
 	linkCtx, cancelLink := context.WithCancel(base)
+	workCtx, cancelWork := context.WithCancel(base)
 	modCtx, cancelMods := context.WithCancel(base)
 	healthCtx, cancelHealth := context.WithCancel(base)
 
@@ -228,6 +249,7 @@ func runAndStop(
 	apiRunner := startRunner(apiCtx, "api", srv.api.Run, early)
 	linkRunner := startRunner(linkCtx, "link", srv.link.Run, early)
 	healthRunner := startRunner(healthCtx, "health", srv.health.Run, early)
+	workRunner := startRunner(workCtx, "temporal-worker", conn.workflows.worker.Run, early)
 
 	modRunners := make([]*runner, 0, len(prog.modules))
 	for i, fn := range prog.modules {
@@ -246,6 +268,10 @@ func runAndStop(
 	cancelLink()
 
 	runErr := errors.Join(apiRunner.wait(), linkRunner.wait())
+
+	cancelWork()
+
+	runErr = errors.Join(runErr, workRunner.wait())
 
 	cancelMods()
 

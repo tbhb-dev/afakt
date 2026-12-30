@@ -14,6 +14,9 @@ import (
 	"os"
 	"path/filepath"
 
+	"go.temporal.io/sdk/client"
+	"go.temporal.io/sdk/worker"
+
 	"go.tbhb.dev/afakt/internal/modules/audit"
 	auditserver "go.tbhb.dev/afakt/internal/modules/audit/afaktserver"
 	modelsserver "go.tbhb.dev/afakt/internal/modules/models/afaktserver"
@@ -47,6 +50,8 @@ type moduleDeps struct {
 	db            *database.DB
 	hold          ownership.Hold
 	bus           nats.Bus
+	temporal      client.Client
+	registry      worker.Registry // Of the server's worker, for a module's RegisterTemporal.
 	apiMux        *http.ServeMux
 	linkMux       *http.ServeMux
 	health        health.Registry
@@ -192,6 +197,8 @@ func build(log *slog.Logger, cfg serverConfig, conn connections, mods moduleSet)
 			db:            conn.db,
 			hold:          conn.hold,
 			bus:           bus,
+			temporal:      conn.workflows.temporal.Client,
+			registry:      conn.workflows.worker,
 			apiMux:        apiMux,
 			linkMux:       linkMux,
 			health:        checks,
