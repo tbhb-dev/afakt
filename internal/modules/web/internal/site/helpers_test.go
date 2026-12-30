@@ -24,11 +24,35 @@ type sent struct {
 	origins, sites     []string
 }
 
-// listen returns the listener with the web app that Bazel built.
+// ran begins the answer of each handler that a test registers, so that an answer without
+// it shows that no handler ran.
+const ran = "ran "
+
+// The patterns on the closed list.
+const (
+	healthRoute  = "GET /api/v1/system/health"
+	versionRoute = "GET /api/v1/system/version"
+)
+
+// listen returns the listener with the web app that Bazel built, and a handler for each
+// route on the closed list.
 func listen(t *testing.T) http.Handler {
 	t.Helper()
 
-	listener, err := site.New(origin)
+	routes := site.NewRoutes()
+
+	for _, pattern := range []string{healthRoute, versionRoute} {
+		err := routes.Handle(pattern, http.HandlerFunc(
+			func(writer http.ResponseWriter, _ *http.Request) {
+				_, _ = writer.Write([]byte(ran + pattern))
+			},
+		))
+		if err != nil {
+			t.Error(err)
+		}
+	}
+
+	listener, err := site.New(origin, routes)
 	if err != nil {
 		t.Error(err)
 
