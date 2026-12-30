@@ -421,8 +421,10 @@ func TestAsksGitHubForExemptions(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Setenv("PR_SIZE_EXEMPT", test.set)
 			synctest.Test(t, func(t *testing.T) {
-				//nolint:exhaustruct_v5 // The case names what it changes.
-				got, _ := run(t, scenario{size: test.size, github: test.github})
+				var change scenario
+
+				change.size, change.github = test.size, test.github
+				got, _ := run(t, change)
 
 				asked := strings.Count(got, question)
 				if !strings.Contains(got, test.want) || (asked == 1) != (test.github != nil) ||
