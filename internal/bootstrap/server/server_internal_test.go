@@ -8,13 +8,10 @@ import (
 	"bytes"
 	"context"
 	"crypto/ed25519"
-	"crypto/hmac"
 	"crypto/rand"
 	"crypto/rsa"
-	"crypto/sha256"
 	"crypto/x509"
 	"encoding/base64"
-	"encoding/hex"
 	"encoding/json/v2"
 	"encoding/pem"
 	"errors"
@@ -354,13 +351,6 @@ func serve(
 		stop()
 		requireOK(t, <-done)
 	}
-}
-
-func sign(key, body string) string {
-	mac := hmac.New(sha256.New, []byte(key))
-	_, _ = mac.Write([]byte(body))
-
-	return "sha256=" + hex.EncodeToString(mac.Sum(nil))
 }
 
 // deliver sends a pull_request webhook as GitHub does, and returns the status.
