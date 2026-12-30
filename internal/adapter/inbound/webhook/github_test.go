@@ -4,6 +4,7 @@
 package webhook_test
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"crypto/hmac"
@@ -12,6 +13,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -35,6 +37,49 @@ const (
 var errAway = errors.New("NATS is away")
 
 func keyOf(text string) secret.Bytes { return secret.NewBytes([]byte(text)) }
+
+// A refusal that leaves the body unread is sent at once, while the body is still unsent. It
+// needs a real socket, because net/http decides there when the answer leaves.
+func TestAnswersBeforeTheBody(t *testing.T) {
+	t.Parallel()
+
+	for name, test := range map[string]struct{ secret, header string }{
+		"no secret":    {"", "X-Hub-Signature-256: sha256=00\r\n"},
+		"no signature": {key, ""},
+	} {
+		server := httptest.NewServer(webhook.GitHub(slog.New(slog.DiscardHandler),
+			keyOf(test.secret), nil))
+		t.Cleanup(server.Close)
+
+		var dialer net.Dialer
+
+		conn, err := dialer.DialContext(t.Context(), "tcp", server.Listener.Addr().String())
+		if err != nil {
+			t.Fatal(err)
+
+			return
+		}
+
+		t.Cleanup(func() { _ = conn.Close() })
+
+		_, err = io.WriteString(conn, "POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 9\r\n"+
+			test.header+"\r\n")
+		err = errors.Join(err, conn.SetReadDeadline(time.Now().Add(2*time.Second)))
+
+		response, readErr := http.ReadResponse(bufio.NewReader(conn), nil)
+		if err != nil || readErr != nil {
+			t.Fatal(name, err, readErr)
+
+			return
+		}
+
+		if response.StatusCode != http.StatusUnauthorized || !response.Close {
+			t.Error(name, response.Status, response.Close)
+		}
+
+		_ = response.Body.Close()
+	}
+}
 
 // request is a pull_request webhook as GitHub sends it, signed with key.
 func request(t *testing.T, body string) *http.Request {
