@@ -122,6 +122,9 @@ func pinned(reference, digest string) string {
 	return name + "@" + digest
 }
 
+// valid says whether the record names one start and its workload.
+func (r intent) valid() bool { return r.ManagedStart.valid() && r.Workload != "" }
+
 // intentOf is the record of the intent to claim a start. Each reservation has
 // one attempt.
 func intentOf(start worker.Intent) intent {
@@ -142,7 +145,7 @@ func intentOf(start worker.Intent) intent {
 // makes way for a later one. Any other folder of the workload stays as it is.
 func (p Provider) Intend(start worker.Intent) error {
 	record := intentOf(start)
-	if !p.Managed || !record.valid() || record.Workload == "" {
+	if !p.Managed || !record.valid() {
 		return errBadStart
 	}
 

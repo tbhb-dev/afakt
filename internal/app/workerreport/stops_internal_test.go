@@ -61,6 +61,11 @@ func stopOf(start worker.Folder, reservation uint64) worker.Stop {
 	}
 }
 
+// storedStop says whether the cause is the stop that the server asked for.
+func storedStop(cause *worker.Cause) bool {
+	return cause != nil && cause.Reason == worker.StoppedReason && cause.Grace == 30*time.Second
+}
+
 // Safety: a report repeats an answer's number only once its stops are stored, and
 // a stop with another reservation stops nothing.
 func TestStopsStoredBeforeAcknowledged(t *testing.T) {
@@ -104,8 +109,7 @@ func TestStopsStoredBeforeAcknowledged(t *testing.T) {
 	twice()
 
 	first, second := folders.look(0), folders.look(1)
-	if first.Cause == nil || first.Cause.Reason != worker.StoppedReason ||
-		first.Cause.Grace != 30*time.Second || second.Cause != nil ||
+	if !storedStop(first.Cause) || second.Cause != nil ||
 		*report.Control != 2 || !boot.free(t.Context()) {
 		t.Errorf("causes %+v and %+v, number %d", first.Cause, second.Cause, *report.Control)
 	}

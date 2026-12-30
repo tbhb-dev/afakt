@@ -395,6 +395,20 @@ func TestSlots(t *testing.T) {
 	}
 }
 
+// reserveBesidePoll reserves a start from the server while no launch has the slot yet.
+func reserveBesidePoll(t *testing.T, gate *app.Gate, starts *fakeSlot) {
+	t.Helper()
+
+	reserved, err := gate.Reserve(func() error {
+		starts.set(func() { starts.held["start"] = true })
+
+		return nil
+	})
+	if !reserved || err != nil || !gate.Free(t.Context()) {
+		t.Fatalf("a start beside an idle poll: %t, %v", reserved, err)
+	}
+}
+
 // Safety: while a permit waits for a launch, a start from the server takes the slot
 // only until the launch does, and never beside it. Liveness: the launch gets the slot
 // once the start's machine is gone.
@@ -411,14 +425,7 @@ func TestGateTake(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		reserved, err := gate.Reserve(func() error {
-			starts.set(func() { starts.held["start"] = true })
-
-			return nil
-		})
-		if !reserved || err != nil || !gate.Free(t.Context()) {
-			t.Fatalf("a start beside an idle poll: %t, %v", reserved, err)
-		}
+		reserveBesidePoll(t, gate, starts)
 
 		go func() { taken <- gate.Take(t.Context()) }()
 
@@ -442,8 +449,25 @@ func TestGateTake(t *testing.T) {
 		if !gate.Free(t.Context()) {
 			t.Fatal("not free after the launch")
 		}
+	})
+}
+
+// Safety: a launch doesn't get the slot beside another machine, and no start from
+// the server boots beside that machine.
+func TestGateTakeBesideMachine(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		launches := newSlot()
+		gate := app.NewGate(launches, newSlot(), mac, slog.New(slog.DiscardHandler))
+
+		err := gate.Acquire(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
 
 		launches.set(func() { launches.held["local"] = true })
+
 		ctx, cancel := context.WithTimeout(t.Context(), soon)
 		defer cancel()
 

@@ -144,7 +144,7 @@ func (f Folder) phase() Phase {
 		return Ending
 	case f.Unclaimed:
 		return Preparing
-	case f.Unbooted && f.StartedAt.IsZero():
+	case f.Unbooted:
 		return Starting
 	case !f.Held || f.ExitCode != nil:
 		return Ending

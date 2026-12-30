@@ -39,7 +39,7 @@ func phaseOf(folder worker.Folder) worker.Phase {
 	switch {
 	case folder.Cause != nil:
 		return worker.Ending
-	case folder.Unclaimed || folder.Unbooted && folder.StartedAt.IsZero():
+	case folder.Unclaimed || folder.Unbooted:
 		return waitingPhase(folder)
 	}
 

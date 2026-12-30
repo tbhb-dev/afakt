@@ -344,6 +344,7 @@ func (r Reporter) acknowledge(
 	// A report that a newer one replaced has an answer without a number.
 	case answer.Control > 0:
 		r.taken.hold(false)
+
 		report.Control = &answer.Control
 	}
 }

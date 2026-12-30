@@ -111,10 +111,6 @@ func readBootRecords(dir string) (bootRecords, error) {
 // fill adds what the records say about the start to folder. It refuses records
 // that contradict each other, such as an exit of another boot.
 func (b bootRecords) fill(folder *worker.Folder, start ManagedStart) error {
-	if b.marked && folder.WorkloadID == "" {
-		return errNoBootRecord // It's there before any supervisor.
-	}
-
 	wrong := b.contradiction(start)
 	if wrong != "" {
 		return fmt.Errorf("record %s: %w", filepath.Join(b.dir, wrong), errContradiction)

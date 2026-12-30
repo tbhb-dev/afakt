@@ -61,7 +61,7 @@ func openRecorder(dir string) (*recorder, error) {
 		err = errNoStart
 	}
 
-	if err == nil && (!start.valid() || record.Workload == "") {
+	if err == nil && !record.valid() {
 		err = errBadStart
 	}
 

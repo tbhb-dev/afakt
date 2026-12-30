@@ -106,7 +106,7 @@ func (p Provider) look(ctx context.Context, dir string) (worker.Folder, error) {
 		return folder, withoutStart(dir)
 	case lockErr != nil:
 		return folder, lockErr
-	case !start.valid() || record.Workload == "":
+	case !record.valid():
 		return folder, errBadStart
 	}
 
@@ -114,7 +114,7 @@ func (p Provider) look(ctx context.Context, dir string) (worker.Folder, error) {
 
 	var booted bool
 
-	folder.WorkloadID, booted, err = p.kind(dir, record, held || !boot.marked)
+	folder.WorkloadID, booted, err = p.kind(dir, record, !boot.marked)
 	if err != nil {
 		return folder, err
 	}

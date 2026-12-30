@@ -175,15 +175,6 @@ func (g *Gate) Take(ctx context.Context) error {
 	return errors.Join(ctx.Err())
 }
 
-func (g *Gate) take(ctx context.Context) bool {
-	g.taking.Lock()
-	defer g.taking.Unlock()
-
-	g.taken = g.free(ctx)
-
-	return g.taken
-}
-
 // Reserve runs record unless a launch has the slot, and says whether it ran it. No launch
 // takes the slot meanwhile, so what record stores is there when the next one looks.
 func (g *Gate) Reserve(record func() error) (bool, error) {
@@ -210,6 +201,15 @@ func (g *Gate) Free(ctx context.Context) bool {
 	locks, err := g.launches.Held(ctx)
 
 	return err == nil && locks.Unread == nil && len(locks.Held) == 0
+}
+
+func (g *Gate) take(ctx context.Context) bool {
+	g.taking.Lock()
+	defer g.taking.Unlock()
+
+	g.taken = g.free(ctx)
+
+	return g.taken
 }
 
 // free looks at the locks once.

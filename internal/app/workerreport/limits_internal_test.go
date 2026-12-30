@@ -234,10 +234,10 @@ func TestNoIntentBesideLaunch(t *testing.T) {
 	t.Parallel()
 
 	for room, intents := range map[Room]int{openRoom{}: 1, launchRoom{}: 0} {
-		w := newClaimWorld()
+		world := newClaimWorld()
 		run := new(delivery)
-		run.log, run.Folders = slog.New(slog.DiscardHandler), claimFolders{w}
-		run.Starts, run.Room, run.taken = w, room, new(taken)
+		run.log, run.Folders = slog.New(slog.DiscardHandler), claimFolders{world}
+		run.Starts, run.Room, run.taken = world, room, new(taken)
 
 		var claim worker.Claim
 
@@ -245,7 +245,7 @@ func TestNoIntentBesideLaunch(t *testing.T) {
 		run.taken.offer([]worker.Offer{{StartID: theStart, Reservation: 1}})
 
 		err := run.prepare(t.Context(), claim)
-		if found := w.disks.Scan(t.Context()); err != nil || len(found.Starts) != intents {
+		if found := world.disks.Scan(t.Context()); err != nil || len(found.Starts) != intents {
 			t.Errorf("%T: %d intents, %v", room, len(found.Starts), err)
 		}
 	}

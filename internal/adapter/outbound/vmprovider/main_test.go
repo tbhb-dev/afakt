@@ -392,15 +392,19 @@ func watched(r *recorder) *hooked {
 // recorderOf opens the recorder of dir. It panics, because nilaway doesn't know
 // that t.Fatal ends the test.
 func recorderOf(dir string) *recorder {
-	var writer atomicfile.Writer
+	var (
+		writer atomicfile.Writer
+		answer claimed
+	)
 
+	answer.ManagedStart = aStart()
+
+	// A boot follows the answer to a claim.
 	_, err := os.Stat(filepath.Join(dir, attemptRecord))
 	if errors.Is(err, os.ErrNotExist) {
-		err = writeRecord(
-			writer,
-			dir,
-			attemptRecord,
-			marked{ManagedStart: aStart(), Boot: "boot-1"},
+		err = errors.Join(
+			writeRecord(writer, dir, claimRecord, answer),
+			writeRecord(writer, dir, attemptRecord, marked{ManagedStart: aStart(), Boot: "boot-1"}),
 		)
 	}
 
