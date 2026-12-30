@@ -21,7 +21,7 @@ import (
 	"oras.land/oras-go/v2/errdef"
 	"oras.land/oras-go/v2/registry/remote/errcode"
 
-	"go.tbhb.dev/afakt/internal/modules/faults"
+	"go.tbhb.dev/afakt/internal/platform/retry"
 )
 
 var (
@@ -46,8 +46,8 @@ func Classify(ctx context.Context, err error) error {
 	var answer *errcode.ErrorResponse
 
 	switch {
-	case errors.Is(err, faults.ErrSilent):
-		return faults.ErrSilent
+	case errors.Is(err, retry.ErrSilent):
+		return retry.ErrSilent
 	case errors.Is(err, ErrOrigin):
 		return ErrOrigin
 	case errors.As(err, &answer):
@@ -117,7 +117,7 @@ func Unreachable(ctx context.Context, err error) bool {
 			answer.StatusCode == http.StatusTooManyRequests
 	}
 
-	return errors.Is(err, faults.ErrSilent) || errors.As(err, &requests)
+	return errors.Is(err, retry.ErrSilent) || errors.As(err, &requests)
 }
 
 // SignIn keeps the sign-in at one registry. It refuses a request with an

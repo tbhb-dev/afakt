@@ -28,8 +28,8 @@ import (
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 
 	release "go.tbhb.dev/afakt/internal/modules/afaktdistrib/internal/domain"
-	"go.tbhb.dev/afakt/internal/modules/faults"
 	"go.tbhb.dev/afakt/internal/platform/registryhttp"
+	"go.tbhb.dev/afakt/internal/platform/retry"
 )
 
 const (
@@ -127,7 +127,7 @@ func (f Fetcher) call(
 	}
 
 	// No fault page covers bundles, so an error has no fault.
-	return errors.Join(faults.Call(ctx, faults.Options{
+	return errors.Join(retry.Call(ctx, retry.Options{
 		Operation: "bundlefetch.fetch",
 		Subject:   repo.Reference.Registry,
 		Limit:     downloadLimit,
@@ -216,7 +216,7 @@ func (f Fetcher) repository(address string) (*remote.Repository, *hosts, error) 
 
 	var client auth.Client
 
-	client.Client, client.Cache = faults.NewHTTPClient(f.Transport, silenceLimit), auth.NewCache()
+	client.Client, client.Cache = retry.NewHTTPClient(f.Transport, silenceLimit), auth.NewCache()
 	repo.Client, repo.MaxMetadataBytes = &client, documentLimit
 
 	asked, web := new(hosts), client.Client

@@ -12,7 +12,7 @@ go_library(
     importpath = "go.tbhb.dev/afakt/internal/platform/registryhttp",
     visibility = ["//:__subpackages__"],
     deps = [
-        "//internal/modules/faults",
+        "//internal/platform/retry",
         "//vendor/oras.land/oras-go/v2/content",
         "//vendor/oras.land/oras-go/v2/errdef",
         "//vendor/oras.land/oras-go/v2/registry/remote/errcode",

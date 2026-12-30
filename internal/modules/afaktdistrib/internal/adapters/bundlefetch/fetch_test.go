@@ -21,7 +21,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/modules/afaktdistrib/internal/adapters/bundlefetch"
 	release "go.tbhb.dev/afakt/internal/modules/afaktdistrib/internal/domain"
-	"go.tbhb.dev/afakt/internal/modules/faults"
+	"go.tbhb.dev/afakt/internal/platform/retry"
 	"go.tbhb.dev/afakt/internal/platform/testutil/vmimagetest"
 )
 
@@ -61,7 +61,7 @@ func TestArchive(t *testing.T) {
 
 	for mode, want := range map[string]string{
 		"good": "", "ARCHIVE": "want 7 bytes", "archive extra": "got 8 bytes",
-		silentMode: faults.ErrSilent.Error(), cancelled: context.Canceled.Error(),
+		silentMode: retry.ErrSilent.Error(), cancelled: context.Canceled.Error(),
 	} {
 		t.Run(mode, func(t *testing.T) {
 			t.Parallel()
@@ -97,7 +97,7 @@ func run(t *testing.T, mode, want string) {
 	fetcher := bundlefetch.Fetcher{Transport: reg.Transport()}
 
 	if mode == silentMode {
-		fetcher.Transport = faults.NewHTTPClient(reg.Transport(), 300*time.Millisecond).Transport
+		fetcher.Transport = retry.NewHTTPClient(reg.Transport(), 300*time.Millisecond).Transport
 	}
 
 	// No folder has the name before "..", so only the cleaned path leads to the file.
@@ -150,9 +150,9 @@ func TestArchiveSilenceLimit(t *testing.T) {
 			t.Context(), listed, platform, filepath.Join(t.TempDir(), name),
 		)
 
-		if !errors.Is(err, faults.ErrSilent) ||
+		if !errors.Is(err, retry.ErrSilent) ||
 			strings.Contains(err.Error(), invalid) {
-			t.Fatalf("got %v, want %v alone", err, faults.ErrSilent)
+			t.Fatalf("got %v, want %v alone", err, retry.ErrSilent)
 		}
 
 		if got := time.Since(started); got != 30*time.Second {
