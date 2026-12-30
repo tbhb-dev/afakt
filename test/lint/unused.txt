@@ -225,6 +225,8 @@ internal/modules/workloads/start.go Answer.NewSince
 internal/modules/workloads/start.go Folder.Entry
 internal/modules/workloads/start.go Folder.Listed
 internal/modules/workloads/start.go Folder.Result
+internal/modules/workloads/start.go Folder.causePrecedesEnd
+internal/modules/workloads/start.go Folder.recordedEnd
 internal/modules/workloads/start.go Reservation.Judge
 internal/modules/workloads/worker.go LabelChange.Check
 internal/modules/workloads/worker.go Newer
@@ -516,11 +518,6 @@ internal/modules/workloads/errors.go ImageError.Error
 internal/modules/workloads/errors.go ImageError.Unwrap
 internal/modules/workloads/errors.go RefusalError.Error
 internal/modules/workloads/output.go Output.State
-internal/modules/workloads/start.go Answer.NewSince
-internal/modules/workloads/start.go Folder.Entry
-internal/modules/workloads/start.go Folder.Listed
-internal/modules/workloads/start.go Folder.Result
-internal/modules/workloads/start.go Reservation.Judge
 internal/modules/workloads/worker.go LabelChange.Check
 internal/modules/workloads/worker.go Newer
 internal/modules/workloads/worker.go OwnLabel

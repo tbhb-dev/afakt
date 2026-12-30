@@ -266,6 +266,43 @@ func (w runningWorker) stop() {
 	<-w.done
 }
 
+// Safety: a stop recorded after a loss can't change the result a restarted worker sends.
+func TestRecoveryKeepsRecordedLoss(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		folders := disksOf(running(0))
+		server := newStandIn(folders.starts...)
+		worker := startWorker(t, 1, folders, server)
+
+		synctest.Wait()
+		worker.stop()
+
+		finished := time.Now()
+
+		folders.change(0, func(start *workloads.Folder) {
+			ends(start)
+			start.FinishedAt = finished
+			start.Cause = &workloads.Cause{
+				Reason: workloads.StoppedReason, At: finished.Add(time.Second), Grace: 0,
+			}
+		})
+
+		restarted := startWorker(t, 2, folders, server)
+
+		time.Sleep(2 * glance)
+		restarted.stop()
+
+		result := server.look().ended
+		if result == nil || result.Reason != workloads.LostReason || result.ExitCode != nil ||
+			!result.FinishedAt.Equal(finished) {
+			t.Fatalf("end after restart: %+v", result)
+		}
+
+		t.Log("the restarted worker reported lost with the stored finish time and no exit code")
+	})
+}
+
 // Liveness: a server that's away for an hour gets the end within 70 seconds of
 // its return, and the start stays in the reports until then.
 func TestServerAway(t *testing.T) {

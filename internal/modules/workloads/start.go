@@ -121,7 +121,7 @@ func (f Folder) Entry() StartReport {
 	phase := PhasePreparing
 
 	switch {
-	case !f.Held || f.ExitCode != nil:
+	case !f.Held || f.recordedEnd():
 		phase = PhaseEnding
 	case !f.StartedAt.IsZero():
 		phase = PhaseRunning
@@ -140,7 +140,7 @@ func (f Folder) Entry() StartReport {
 func (f Folder) Result() (Result, bool) {
 	var result Result
 
-	if f.ExitCode == nil && !f.Gone {
+	if !f.recordedEnd() && !f.Gone {
 		return result, false
 	}
 
@@ -150,14 +150,22 @@ func (f Folder) Result() (Result, bool) {
 	result.Stdout.Missing, result.Stderr.Missing = true, true
 
 	switch {
+	case f.causePrecedesEnd():
+		result.ExitCode, result.Reason = nil, f.Cause.Reason
 	case f.ExitCode != nil:
-	case f.Marker:
+	case f.Marker || f.recordedEnd():
 		result.Reason = LostReason
 	default:
 		result.Reason = NotStartedReason
 	}
 
 	return result, true
+}
+
+func (f Folder) recordedEnd() bool { return f.ExitCode != nil || !f.FinishedAt.IsZero() }
+
+func (f Folder) causePrecedesEnd() bool {
+	return f.Cause != nil && (f.FinishedAt.IsZero() || !f.FinishedAt.Before(f.Cause.At))
 }
 
 // Preparation is what a worker needs to prepare a start before it claims it. It

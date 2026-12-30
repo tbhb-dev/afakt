@@ -208,3 +208,37 @@ func TestJudgeKeeps(t *testing.T) {
 		}
 	})
 }
+
+// Safety: a stored stop supersedes an end only if it came first or the end is undated.
+func TestFolderEndPrecedesLateStop(t *testing.T) {
+	t.Parallel()
+
+	stoppedAt := time.Unix(200, 0)
+
+	rapid.Check(t, func(run *rapid.T) {
+		var folder workloads.Folder
+
+		offset := rapid.IntRange(-10, 10).Draw(run, "finish offset")
+		folder.Gone, folder.Marker = true, true
+		folder.FinishedAt = stoppedAt.Add(time.Duration(offset))
+		folder.Cause = &workloads.Cause{At: stoppedAt, Reason: workloads.StoppedReason, Grace: 0}
+
+		if rapid.Bool().Draw(run, "exit code") {
+			folder.ExitCode = new(3)
+		}
+
+		want, code := workloads.StoppedReason, (*int)(nil)
+		if offset < 0 {
+			want, code = workloads.LostReason, folder.ExitCode
+			if code != nil {
+				want = ""
+			}
+		}
+
+		result, decided := folder.Result()
+		if !decided || result.Reason != want || result.ExitCode != code ||
+			!result.FinishedAt.Equal(folder.FinishedAt) {
+			run.Fatalf("result %+v decided %t for %+v", result, decided, folder)
+		}
+	})
+}
