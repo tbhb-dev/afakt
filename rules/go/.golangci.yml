@@ -523,14 +523,6 @@ linters:
       - path: '(^|/)internal/cmd/release-root/release-root/[^/]+\.go$'
         linters: [depguard]
         text: "^import '(crypto/ed25519)' is not allowed from list 'crypto building blocks'"
-      # Reason: reads, generates and passes the Ed25519 keys of both release programs
-      - path: '(^|/)internal/modules/afaktdistrib/internal/commands/[^/]+\.go$'
-        linters: [depguard]
-        text: "^import '(crypto/ed25519)' is not allowed from list 'crypto building blocks'"
-      # Reason: passes the Ed25519 keys of a new TUF root to releaselist
-      - path: '(^|/)internal/modules/afaktdistrib/internal/cli/afaktrelease/root/renew/[^/]+\.go$'
-        linters: [depguard]
-        text: "^import '(crypto/ed25519)' is not allowed from list 'crypto building blocks'"
       # Reason: encrypts secret values with AES-256-GCM of the standard library, which makes the nonce
       - path: '(^|/)internal/adapter/outbound/secretstore/encrypted/[^/]+\.go$'
         linters: [depguard]
