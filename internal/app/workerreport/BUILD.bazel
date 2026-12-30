@@ -27,6 +27,7 @@ go_test(
         "ends_internal_test.go",
         "removed_internal_test.go",
         "starts_internal_test.go",
+        "stops_internal_test.go",
         "workerreport_internal_test.go",
     ],
     embed = [":workerreport"],

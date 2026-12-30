@@ -162,12 +162,7 @@ func serve(stopping *halt, connect Connect, driver func(dir string) hypervisor.D
 	room := newReception()
 
 	closeSocket, err := plan.listen(func(conn net.Conn, opcode byte) {
-		// Only commands wait for boot. A stop is served at any step.
-		if opcode == control.CommandOp {
-			room.serve(stopping.stopped, conn)
-		} else {
-			handleRequest(conn, opcode, stopping.request)
-		}
+		take(conn, opcode, room, attached, stopping)
 	})
 	if err != nil {
 		return err

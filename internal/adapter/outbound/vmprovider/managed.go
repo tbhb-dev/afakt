@@ -116,7 +116,7 @@ func (p Provider) look(ctx context.Context, dir string) (worker.Folder, error) {
 		return folder, err
 	}
 
-	folder.Answer, err = readAnswer(dir, start)
+	err = readSaid(dir, start, &folder)
 	if err != nil {
 		return folder, err
 	}
@@ -241,6 +241,16 @@ func (b bootRecords) endsStart() bool {
 		b.finished.Code >= 0 && b.finished.Code <= highest
 }
 
+// readSaid adds what the host and the server have said about the start.
+func readSaid(dir string, start ManagedStart, folder *worker.Folder) error {
+	var causeErr, answerErr error
+
+	folder.Cause, causeErr = readCause(dir, start)
+	folder.Answer, answerErr = readAnswer(dir, start)
+
+	return errors.Join(causeErr, answerErr)
+}
+
 func readAnswer(dir string, start ManagedStart) (string, error) {
 	var record answered
 
@@ -320,18 +330,34 @@ func (p Provider) Clean(dir string) error {
 
 // Answered records the server's last word about the start in the folder dir.
 func (p Provider) Answered(start worker.Folder, answer string) error {
-	var record answered
+	var (
+		record answered
+		err    error
+	)
 
-	found, err := readRecord(start.Dir, startRecord, &record.ManagedStart)
+	record.ManagedStart, err = startOf(start)
 	if err != nil {
 		return err
-	}
-
-	if !found || record.Start != start.StartID || record.Reservation != start.Reservation {
-		return fmt.Errorf("folder %s: %w", start.Dir, errOtherStart)
 	}
 
 	record.Answer = answer
 
 	return writeRecord(p.records, start.Dir, answerRecord, record)
+}
+
+// startOf reads the start that the folder of start is for, and refuses another
+// one, such as after a later reservation has taken the folder.
+func startOf(start worker.Folder) (ManagedStart, error) {
+	var record ManagedStart
+
+	found, err := readRecord(start.Dir, startRecord, &record)
+	if err != nil {
+		return record, err
+	}
+
+	if !found || record.Start != start.StartID || record.Reservation != start.Reservation {
+		return record, fmt.Errorf("folder %s: %w", start.Dir, errOtherStart)
+	}
+
+	return record, nil
 }

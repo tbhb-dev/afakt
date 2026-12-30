@@ -13,8 +13,10 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"testing/synctest"
@@ -557,4 +559,78 @@ func unixPair(t *testing.T) (net.Conn, net.Conn) {
 	}
 
 	return ends[0], ends[1]
+}
+
+// Safety: a main process gets TERM first, and KILL once the grace period is over.
+// One that never started never does.
+func TestEndMain(t *testing.T) {
+	t.Parallel()
+
+	for name, test := range map[string]struct {
+		grace   time.Duration
+		started bool
+		want    []workload.Signal
+	}{
+		"ignores TERM":  {3 * time.Second, true, []workload.Signal{workload.Terminate, workload.Kill}},
+		"no grace":      {0, true, []workload.Signal{workload.Kill}},
+		"never started": {3 * time.Second, false, nil},
+	} {
+		synctest.Test(t, func(t *testing.T) {
+			var sent []workload.Signal
+
+			ended, stopping := make(chan struct{}), newHalt()
+			send := func(signal workload.Signal, _ time.Time) bool {
+				sent = append(sent, signal)
+
+				if signal == workload.Kill {
+					close(ended)
+				}
+
+				return true
+			}
+			end := func(grace time.Duration) { endProcess(send, ended, grace) }
+			stopping.main.Store(&end)
+
+			attached := attachment{gone: nil, turnOff: nil, claimed: new(atomic.Bool)}
+			attached.claimed.Store(test.started)
+
+			began := time.Now()
+
+			attached.endMain(stopping, test.grace)
+
+			want := time.Duration(0)
+			if test.started {
+				want = test.grace
+			}
+
+			if !slices.Equal(sent, test.want) || time.Since(began) != want ||
+				stopping.stopped.Err() == nil || attached.start() {
+				t.Errorf("%s: sent %v after %v", name, sent, time.Since(began))
+			}
+		})
+	}
+}
+
+// The supervisor reads the grace period and acknowledges before it stops.
+func TestTakeGraceful(t *testing.T) {
+	t.Parallel()
+
+	ours, theirs := net.Pipe()
+	stopping := newHalt()
+	attached := attachment{gone: nil, turnOff: nil, claimed: new(atomic.Bool)}
+
+	go takeGraceful(theirs, attached, stopping)
+
+	var ack [1]byte
+
+	_, err := ours.Write([]byte{0})
+	if err == nil {
+		_, err = io.ReadFull(ours, ack[:])
+	}
+
+	<-stopping.stopped.Done()
+
+	if err != nil || ack[0] != graceOp || stopping.forced.Err() != nil {
+		t.Errorf("stop: %q, %v", ack, err)
+	}
 }

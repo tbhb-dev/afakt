@@ -37,6 +37,10 @@ func (noFolders) Clean(context.Context, worker.Folder) error { return nil }
 
 func (noFolders) Answered(context.Context, worker.Folder, string) error { return nil }
 
+func (noFolders) Cause(context.Context, worker.Folder, worker.Cause) error { return nil }
+
+func (noFolders) Stop(context.Context, worker.Folder) error { return nil }
+
 // disks stands in for the folders of the workloads from the server.
 type disks struct {
 	mu      sync.Mutex
@@ -46,6 +50,53 @@ type disks struct {
 	cleaned []string
 	scanned func()
 	answer  func(start worker.Folder, answer string) error
+
+	caused  func() error // Fails a write of a reason to end.
+	stop    func(ctx context.Context, start worker.Folder) error
+	stopped []string
+}
+
+// Cause keeps the first reason, as the folder's record does.
+func (d *disks) Cause(_ context.Context, start worker.Folder, cause worker.Cause) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+
+	if d.caused != nil {
+		err := d.caused()
+		if err != nil {
+			return err
+		}
+	}
+
+	for index := range d.starts {
+		if d.starts[index].Dir == start.Dir && d.starts[index].Cause == nil {
+			d.starts[index].Cause = &cause
+		}
+	}
+
+	return nil
+}
+
+func (d *disks) Stop(ctx context.Context, start worker.Folder) error {
+	d.mu.Lock()
+	stop := d.stop
+	d.stopped = append(d.stopped, start.StartID)
+	d.mu.Unlock()
+
+	if stop != nil {
+		return stop(ctx, start)
+	}
+
+	d.mu.Lock()
+	defer d.mu.Unlock()
+
+	for index := range d.starts {
+		if d.starts[index].Dir == start.Dir {
+			d.starts[index].Held, d.starts[index].Gone = false, true
+		}
+	}
+
+	return nil
 }
 
 func (d *disks) Scan(context.Context) worker.Folders {
@@ -309,7 +360,7 @@ func TestControlBeforeFolders(t *testing.T) {
 		reporter.Folders, reporter.Sender = folders, sender
 
 		for range 4 {
-			_, err := reporter.attempt(t.Context(), &report)
+			_, err := reporter.attempt(t.Context(), slog.New(slog.DiscardHandler), &report)
 			if err != nil {
 				t.Fatal(err)
 			}

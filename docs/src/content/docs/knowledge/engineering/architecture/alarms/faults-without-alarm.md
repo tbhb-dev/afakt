@@ -135,6 +135,7 @@ Only a test can make a workload from the server yet, so nobody meets these fault
 - [A worker can't read a workload's folder](../../faults/worker-workload-folder-unread.md). It needs an alarm as soon as people can make such workloads: the worker then takes no work, and whoever waits can't tell why.
 - [A full disk refuses a record of a workload from the server](../../faults/worker-disk-full.md). The alarm for a full disk covers its cause.
 - [The server doesn't take the end of a start](../../faults/start-end-not-taken.md). The worker tries again, and a refusal needs an alarm once people can make such workloads.
+- [The machine of a stopped start doesn't go away](../../faults/start-machine-stays.md). It needs an alarm once people can make such workloads, because the start keeps its room.
 
 The parts that these belong to aren't built. Whoever starts the workload or the build then gets the error:
 

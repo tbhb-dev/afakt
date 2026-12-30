@@ -79,6 +79,8 @@ type Provider struct {
 	life *os.File // That command's pipe, which the supervisor reads.
 	//exhaustruct:optional
 	launch time.Duration // Set only by tests, in place of launchLimit.
+	//exhaustruct:optional
+	slack time.Duration // Set only by tests, in place of stopSlack.
 }
 type guest struct {
 	stops    atomic.Int32 // Stops in progress, or that ended the guest.

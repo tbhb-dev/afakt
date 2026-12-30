@@ -7,6 +7,7 @@ import (
 	"context"
 	"net"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -23,6 +24,9 @@ type halt struct {
 	saved           bool
 	replies         sync.WaitGroup
 	joining         sync.Mutex // Orders each new reply before or after settled.
+	// main ends the main process of a workload from the server within a grace
+	// period. It's nil until that process can get a signal.
+	main atomic.Pointer[func(grace time.Duration)]
 }
 
 func newHalt() *halt {

@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"math"
 	"net/http"
 	"time"
@@ -18,8 +19,8 @@ import (
 const reportsPath = "/v1/worker-reports"
 
 // Report sends one report of a named worker on link.sock. The worker is ready
-// unless the report has a reason. The answer has the control number to repeat, and
-// no stops yet. It fails with worker.ErrRemoved if somebody removed the worker.
+// unless the report has a reason. The answer has the control number to repeat,
+// and every start to stop. It fails with worker.ErrRemoved if somebody removed the worker.
 func (c *Client) Report(ctx context.Context, report worker.Report) (worker.Answer, error) {
 	var got worker.Answer
 
@@ -71,7 +72,30 @@ func (c *Client) Report(ctx context.Context, report worker.Report) (worker.Answe
 		got.Control = int64(*answer.Control)
 	}
 
+	if err == nil && answer.Stops != nil {
+		got.Stops, err = stops(*answer.Stops)
+	}
+
 	return got, err
+}
+
+// stops reads the stops of an answer. The schema bounds each grace period.
+func stops(wire []serverv1.WorkerStop) ([]worker.Stop, error) {
+	list := make([]worker.Stop, 0, len(wire))
+
+	for _, entry := range wire {
+		grace, err := time.ParseDuration(entry.TerminationGrace)
+		if err != nil {
+			return nil, fmt.Errorf("read the grace period of a stop: %w", err)
+		}
+
+		list = append(list, worker.Stop{
+			StartID: entry.Start, Reservation: uint64(max(entry.Reservation, 0)), Number: 0,
+			Reason: entry.Reason, Grace: grace, Unknown: entry.Unknown,
+		})
+	}
+
+	return list, nil
 }
 
 // starts puts the entries of a report into their form on the wire.

@@ -54,6 +54,7 @@ func (r Reporter) deliver(
 
 		for _, start := range work.Folders.Scan(ctx).Starts {
 			work.clean(ctx, start)
+			work.halt(ctx, start)
 
 			if sender != nil && start.Answer == "" {
 				work.send(ctx, *sender, start)

@@ -13,6 +13,8 @@ import (
 	"net"
 	"net/http"
 	"reflect"
+	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -719,5 +721,28 @@ func TestStartRefusals(t *testing.T) {
 		if err == nil || final != test.final || final && refusal.Answer != code {
 			t.Errorf("%s: %v", code, err)
 		}
+	}
+}
+
+// Each stop of an answer arrives with its reservation and grace period.
+func TestReportAnswerStops(t *testing.T) {
+	t.Parallel()
+
+	var report worker.Report
+
+	report.ID, report.Name, report.Version = workerID, workerName, "v1"
+	report.Run, report.Sequence, report.OS, report.Architecture = 1, 1, runtime.GOOS, runtime.GOARCH
+
+	const startID = "workload_start_01kc000000e008000000000001"
+
+	answer, _ := sendOnce(t, report, `{"control":7,"stops":[{"start":"`+startID+`",
+		"reservation":2,"reason":"user-request","terminationGrace":"30s","unknown":false}]}`)
+
+	want := []worker.Stop{{
+		StartID: startID, Reservation: 2, Number: 0, Reason: worker.RequestedStop,
+		Grace: 30 * time.Second, Unknown: false,
+	}}
+	if !slices.Equal(answer.Stops, want) {
+		t.Errorf("stops %+v", answer.Stops)
 	}
 }

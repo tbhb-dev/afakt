@@ -6,6 +6,7 @@ package local
 import (
 	"context"
 	"errors"
+	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider"
 	"go.tbhb.dev/afakt/internal/domain/worker"
@@ -55,6 +56,32 @@ func (s Server) Answered(ctx context.Context, start worker.Folder, answer string
 	}
 
 	return provider.Answered(start, answer)
+}
+
+// Cause stores why the worker ends a start, unless a reason is there already.
+func (s Server) Cause(ctx context.Context, start worker.Folder, cause worker.Cause) error {
+	provider, err := s.open(ctx)
+	if err != nil {
+		return err
+	}
+
+	return provider.Cause(start, cause)
+}
+
+// Stop ends the virtual machine of a start, with the grace period of its stored
+// reason.
+func (s Server) Stop(ctx context.Context, start worker.Folder) error {
+	provider, err := s.open(ctx)
+	if err != nil {
+		return err
+	}
+
+	var grace time.Duration
+	if start.Cause != nil {
+		grace = start.Cause.Grace
+	}
+
+	return provider.Stop(ctx, start, grace)
 }
 
 // Held returns the starts whose virtual machine isn't proven gone. They take

@@ -34,7 +34,7 @@ func drawFolder(run *rapid.T) worker.Folder {
 // phaseOf is how far the start in a folder is.
 func phaseOf(folder worker.Folder) worker.Phase {
 	switch {
-	case !folder.Held || folder.ExitCode != nil:
+	case !folder.Held || folder.ExitCode != nil || folder.Cause != nil:
 		return worker.Ending
 	case !folder.StartedAt.IsZero():
 		return worker.Running
@@ -103,4 +103,37 @@ func TestFolderResult(t *testing.T) {
 			run.Fatalf("result %+v of %+v", result, folder)
 		}
 	})
+}
+
+// Safety: of a stop and an exit, the one that the host saw first stays.
+func TestFolderCause(t *testing.T) {
+	t.Parallel()
+
+	rapid.Check(t, func(run *rapid.T) {
+		folder := drawFolder(run)
+		stopped := time.Unix(rapid.Int64Range(150, 250).Draw(run, "stopped"), 0)
+		folder.Cause = &worker.Cause{Reason: worker.StoppedReason, At: stopped, Grace: time.Second}
+
+		result, decided := folder.Result()
+		if decided != (folder.ExitCode != nil || folder.Gone) {
+			run.Fatalf("decided: %t for %+v", decided, folder)
+		}
+
+		if folder.Entry().Phase != worker.Ending {
+			run.Fatalf("phase of %+v", folder)
+		}
+
+		if decided && !standsFirst(folder, result, stopped) {
+			run.Fatalf("result %+v of %+v", result, folder)
+		}
+	})
+}
+
+// standsFirst says whether the result has the earlier of the stop and the exit.
+func standsFirst(folder worker.Folder, result worker.Result, stopped time.Time) bool {
+	if folder.ExitCode != nil && folder.FinishedAt.Before(stopped) {
+		return result.Reason == "" && result.ExitCode == folder.ExitCode
+	}
+
+	return result.Reason == worker.StoppedReason && result.ExitCode == nil
 }

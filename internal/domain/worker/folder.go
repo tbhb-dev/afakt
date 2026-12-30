@@ -31,6 +31,17 @@ type Folder struct {
 	ExitCode *int
 	// Answer is the server's last word about the start. It's empty until then.
 	Answer string
+	// Cause is the host's reason to end the start. It's nil without one.
+	Cause *Cause
+}
+
+// Cause is why the host ends a start, such as a stop. The first one that the
+// host has stored stays.
+type Cause struct {
+	Reason string
+	At     time.Time
+	// Grace is the time between TERM and KILL of the main process.
+	Grace time.Duration
 }
 
 // Folders is one look at the folders of the workloads from the server.
@@ -50,7 +61,7 @@ func (f Folder) Entry() StartReport {
 	phase := Preparing
 
 	switch {
-	case !f.Held || f.ExitCode != nil:
+	case !f.Held || f.ExitCode != nil || f.Cause != nil:
 		phase = Ending
 	case !f.StartedAt.IsZero():
 		phase = Running
@@ -79,6 +90,8 @@ func (f Folder) Result() (Result, bool) {
 	result.Stdout.Missing, result.Stderr.Missing = true, true
 
 	switch {
+	case f.overrules():
+		result.ExitCode, result.Reason = nil, f.Cause.Reason
 	case f.ExitCode != nil:
 	case f.Marker:
 		result.Reason = LostReason
@@ -87,4 +100,10 @@ func (f Folder) Result() (Result, bool) {
 	}
 
 	return result, true
+}
+
+// overrules says whether the host's reason stands in place of the exit: there's
+// one, and no exit that came before it.
+func (f Folder) overrules() bool {
+	return f.Cause != nil && (f.ExitCode == nil || !f.FinishedAt.Before(f.Cause.At))
 }

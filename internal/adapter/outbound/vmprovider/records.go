@@ -18,14 +18,14 @@ import (
 )
 
 // The records of a start from the server, in its workload's folder. They're the
-// host's: no guest can reach the folder. Each one is written after the ones above
-// it here, and only once.
+// host's: no guest can reach the folder. Each one is written only once.
 const (
 	bootRecord     = "spec"     // The boot record, which every workload has.
 	startRecord    = "start"    // The start that the folder is for.
 	markerRecord   = "marker"   // A command may have run.
 	startedRecord  = "started"  // When the main process started.
 	finishedRecord = "finished" // How and when it ended.
+	causeRecord    = "cause"    // The host's reason to end the start.
 	answerRecord   = "answer"   // The server's last word about the start.
 )
 
@@ -71,6 +71,15 @@ type exitRecord struct {
 
 	Code int       `json:"code"`
 	At   time.Time `json:"at"`
+}
+
+// caused is the host's reason to end a start.
+type caused struct {
+	ManagedStart
+
+	Reason string        `json:"reason"`
+	At     time.Time     `json:"at"`
+	Grace  time.Duration `json:"grace"`
 }
 
 // answered is what the server said last about a start.

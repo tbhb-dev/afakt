@@ -175,7 +175,7 @@ func (r Reporter) send(
 
 	for ctx.Err() == nil {
 		began := time.Now()
-		missed, err := r.attempt(ctx, &report)
+		missed, err := r.attempt(ctx, log, &report)
 
 		sayUnread(ctx, log, &unread, missed)
 		reported()
@@ -275,7 +275,9 @@ func renew(ctx context.Context, log *slog.Logger, identity *Identity) bool {
 // Without a measurement, it sends none, so that the server never gets invented
 // room. It returns why the list of starts isn't complete. The control number of
 // the answer stays in report, stored before the folders are read for the next one.
-func (r Reporter) attempt(ctx context.Context, report *worker.Report) ([]error, error) {
+func (r Reporter) attempt(
+	ctx context.Context, log *slog.Logger, report *worker.Report,
+) ([]error, error) {
 	total, err := r.Host.TotalMemory()
 	if err != nil {
 		return nil, fmt.Errorf("read the total memory: %w", err)
@@ -290,12 +292,27 @@ func (r Reporter) attempt(ctx context.Context, report *worker.Report) ([]error, 
 	report.Sequence++
 
 	answer, err := r.Sender.Report(ctx, *report)
-	// A report that a newer one replaced has an answer without a number.
-	if err == nil && answer.Control > 0 {
-		report.Control = &answer.Control
+	if err == nil {
+		r.acknowledge(ctx, log, report, answer)
 	}
 
 	return found.Unread, errors.Join(err)
+}
+
+// acknowledge stores what an answer asks for, and then takes its number for the
+// next report. Without the store, the server sends the same again.
+func (r Reporter) acknowledge(
+	ctx context.Context, log *slog.Logger, report *worker.Report, answer worker.Answer,
+) {
+	err := r.heed(ctx, log, answer.Stops)
+
+	switch {
+	case err != nil:
+		log.WarnContext(ctx, "stops not stored, so the server sends them again", "error", err)
+	// A report that a newer one replaced has an answer without a number.
+	case answer.Control > 0:
+		report.Control = &answer.Control
+	}
 }
 
 // notReady says why a worker on system takes no start now, or nothing.

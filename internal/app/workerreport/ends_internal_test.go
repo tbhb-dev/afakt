@@ -503,10 +503,12 @@ type event struct {
 
 const startCount = 3
 
+const restartEvent = "restart"
+
 func drawEvents(run *rapid.T) []event {
 	kinds := []string{
 		"exit", "kill", sentEnd, goesAway, "back", "lose an answer", stuckClean, "free",
-		cantWrite, "can write", "restart",
+		cantWrite, "can write", restartEvent,
 	}
 
 	return rapid.SliceOfN(rapid.Custom(func(run *rapid.T) event {
@@ -592,7 +594,7 @@ func (w *world) happen(t *testing.T, what event) {
 		w.server.set(func() { w.server.away = what.what == goesAway })
 	case "lose an answer":
 		w.server.set(func() { w.server.lose++ })
-	case "restart":
+	case restartEvent:
 		w.restart(t)
 	default:
 		w.fault(what.what)

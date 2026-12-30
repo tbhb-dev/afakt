@@ -26,6 +26,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/control"
 	"go.tbhb.dev/afakt/internal/adapter/supervisor"
 	app "go.tbhb.dev/afakt/internal/app/workload"
+	"go.tbhb.dev/afakt/internal/domain/worker"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/support/atomicfile"
@@ -135,12 +136,14 @@ func fakeSupervisor(t *testing.T) (*guest, *net.UnixListener, *os.Process) {
 	return handle, listener, cmd.Process
 }
 
+const silent = "silent"
+
 // Only a silent, recorded supervisor is ended, and a shutdown always keeps the disks.
 func TestStopFallback(t *testing.T) {
 	t.Parallel()
 
 	for name, change := range map[string]func(*guest, net.Listener) error{
-		"silent": func(*guest, net.Listener) error { return nil },
+		silent: func(*guest, net.Listener) error { return nil },
 		"reused process ID": func(handle *guest, _ net.Listener) error {
 			path := filepath.Join(handle.dir, processRecord)
 			data, err := os.ReadFile(path) //nolint:gosec // The test's own directory.
@@ -164,7 +167,7 @@ func TestStopFallback(t *testing.T) {
 			err := handle.Shutdown(t.Context())
 
 			want, ended := workload.ErrStopped, false
-			if name == "silent" {
+			if name == silent {
 				want, ended = workload.ErrUnsaved, true
 			}
 
@@ -615,4 +618,155 @@ func answerStop(t *testing.T, dir string, lock *os.File, result byte) {
 		_ = conn.Close()
 		_ = syscall.Flock(int(lock.Fd()), syscall.LOCK_UN)
 	}()
+}
+
+// managedSupervisor is fakeSupervisor for a start from the server, whose lock the
+// test holds until the process has ended.
+func managedSupervisor(t *testing.T) (worker.Folder, *net.UnixListener, *os.Process) {
+	t.Helper()
+
+	handle, listener, process := fakeSupervisor(t)
+	handle.keep.Store(true)
+
+	var folder worker.Folder
+
+	folder.Dir, folder.StartID, folder.Reservation = handle.dir, aStartID, aStart().Reservation
+
+	var writer atomicfile.Writer
+
+	err := errors.Join(
+		atomicfile.Create(filepath.Join(handle.dir, ownerLock)),
+		writeRecord(writer, handle.dir, startRecord, aStart()),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	release := hold(t, handle.dir)
+
+	go func() { <-handle.done; release() }()
+
+	return folder, listener, process
+}
+
+// takeStop acts as a supervisor that acknowledges one stop, and ends its process
+// after ends. The grace period that it got goes to graces.
+func takeStop(
+	listener *net.UnixListener,
+	process *os.Process,
+	ends time.Duration,
+	graces chan<- byte,
+) {
+	conn, err := listener.Accept()
+	if err != nil {
+		return
+	}
+
+	defer func() { _ = conn.Close() }()
+
+	var request [control.KeySize + 2]byte // The key, the operation and the grace.
+
+	_, err = io.ReadFull(conn, request[:])
+	if err != nil {
+		return
+	}
+
+	_, _ = conn.Write([]byte{request[control.KeySize]})
+	graces <- request[control.KeySize+1]
+
+	time.Sleep(ends)
+
+	_ = process.Kill()
+}
+
+// Safety and liveness: a supervisor that doesn't acknowledge a stop is ended
+// within five seconds. One that does gets its whole grace period, and is ended
+// only after that.
+func TestStopOfStart(t *testing.T) {
+	t.Parallel()
+
+	const grace, slack = 3 * time.Second, time.Second
+
+	for name, test := range map[string]struct {
+		ends      time.Duration // Zero for a silent one.
+		from, to  time.Duration
+		delivered bool
+	}{
+		silent:              {0, 0, 5 * time.Second, false},
+		"at work":           {2 * time.Second, 2 * time.Second, grace + slack, true},
+		"after its promise": {time.Minute, grace + slack, grace + slack + 2*time.Second, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			took, graces := stopStandIn(t, test.ends, grace, slack)
+
+			if took < test.from || took > test.to || test.delivered != (len(graces) == 1) {
+				t.Fatalf("stopped after %v", took)
+			}
+
+			if test.delivered && <-graces != 3 {
+				t.Error("the grace period didn't arrive")
+			}
+		})
+	}
+}
+
+// stopStandIn stops the start of a stand-in supervisor, which acknowledges and
+// ends after ends, or stays silent for zero. The machine has to be gone then.
+func stopStandIn(t *testing.T, ends, grace, slack time.Duration) (time.Duration, chan byte) {
+	t.Helper()
+
+	folder, listener, process := managedSupervisor(t)
+	graces := make(chan byte, 1)
+
+	if ends > 0 {
+		go takeStop(listener, process, ends, graces)
+	}
+
+	var provider Provider
+
+	provider.slack = slack
+	began := time.Now()
+	err := provider.Stop(t.Context(), folder, grace)
+	took := time.Since(began)
+	held, heldErr := isHeld(folder.Dir)
+
+	if err != nil || heldErr != nil || held {
+		t.Fatalf("stop: %v, %v, held %t, after %v", err, heldErr, held, took)
+	}
+
+	return took, graces
+}
+
+// Safety: a folder that another reservation has taken stops nothing, and the
+// first reason to end a start stays.
+func TestCause(t *testing.T) {
+	t.Parallel()
+
+	provider := managedProvider(t)
+	dir := managedFolder(t, provider, profileOwner)
+	old := onlyStart(t, provider)
+	old.Reservation++
+
+	stopped := worker.Cause{
+		Reason: worker.StoppedReason,
+		At:     time.Unix(10, 0).UTC(),
+		Grace:  time.Second,
+	}
+	later := worker.Cause{Reason: worker.DeadlineReason, At: time.Unix(20, 0).UTC(), Grace: 0}
+
+	if !errors.Is(provider.Cause(old, stopped), errOtherStart) ||
+		!errors.Is(provider.Stop(t.Context(), old, 0), errOtherStart) {
+		t.Error("another reservation got through")
+	}
+
+	start := onlyStart(t, provider)
+	err := errors.Join(provider.Cause(start, stopped), provider.Cause(start, later),
+		provider.Stop(t.Context(), start, 0))
+	got := onlyStart(t, provider).Cause
+
+	if err != nil || got == nil || *got != stopped {
+		t.Errorf("%v: %+v in %s", err, got, dir)
+	}
 }

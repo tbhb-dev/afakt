@@ -36,6 +36,12 @@ type Folders interface {
 	Clean(ctx context.Context, start worker.Folder) error
 	// Answered records the server's last word about a start, so that it lasts.
 	Answered(ctx context.Context, start worker.Folder, answer string) error
+	// Cause stores why the worker ends a start, so that it lasts. The first
+	// reason stays.
+	Cause(ctx context.Context, start worker.Folder, cause worker.Cause) error
+	// Stop ends the virtual machine of a start with a stored reason. It can take
+	// the whole grace period.
+	Stop(ctx context.Context, start worker.Folder) error
 }
 
 // entries returns the entries of a report, and whether they're all of them.
@@ -154,4 +160,49 @@ func (m *marks) has(key string) bool {
 	defer m.mu.Unlock()
 
 	return m.set[key]
+}
+
+// heed stores the stops of an answer, so that a worker that starts again still
+// carries them out. Only after that may a report repeat the answer's number.
+// A stop with another reservation than the folder's stops nothing.
+func (r Reporter) heed(ctx context.Context, log *slog.Logger, stops []worker.Stop) error {
+	if len(stops) == 0 {
+		return nil
+	}
+
+	found := r.Folders.Scan(ctx)
+	// A folder that's no evidence may be the one of a stop.
+	failed := errors.Join(found.Unread...)
+
+	for _, stop := range stops {
+		for _, start := range found.Starts {
+			switch {
+			case start.StartID != stop.StartID || start.Answer != "" || start.Cause != nil:
+			case start.Reservation != stop.Reservation:
+				log.WarnContext(ctx, "a stop names another reservation, so it stops nothing",
+					"start", stop.StartID, "stop_reservation", stop.Reservation,
+					"reservation", start.Reservation)
+			default:
+				failed = errors.Join(failed, r.Folders.Cause(ctx, start, worker.Cause{
+					Reason: worker.StoppedReason, At: time.Now(), Grace: stop.Grace,
+				}))
+			}
+		}
+	}
+
+	return failed
+}
+
+// halt has the machine of a start with a stored reason stopped.
+func (d *delivery) halt(ctx context.Context, start worker.Folder) {
+	if start.Cause == nil || !start.Held || start.Answer != "" {
+		return
+	}
+
+	d.work.start(ctx, "stop "+start.Dir,
+		func() error { return d.Folders.Stop(ctx, start) },
+		func(err error) {
+			d.log.WarnContext(ctx, "virtual machine not stopped",
+				"start", start.StartID, "error", err)
+		})
 }
