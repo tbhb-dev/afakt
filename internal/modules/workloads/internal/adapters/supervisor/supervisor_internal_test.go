@@ -99,12 +99,12 @@ func TestSuperviseNormalUse(t *testing.T) {
 func verifySupervision(t *testing.T, host string, proxy func(*testing.T, string) string) {
 	t.Helper()
 
-	fixture := newWorld(t, proxy)
-	start := fixture.start(http.StatusOK)
+	ctx, fixture := newWorld(t, proxy)
+	start := fixture.start(ctx, http.StatusOK)
 	exits := make(chan int, 1)
 	start.Exited = func(code int) { exits <- code }
 
-	got, err := fixture.supervisor.Supervise(fixture.ctx, start)
+	got, err := fixture.supervisor.Supervise(ctx, start)
 	if err != nil || got == nil {
 		t.Fatal(err)
 
@@ -118,11 +118,11 @@ func verifySupervision(t *testing.T, host string, proxy func(*testing.T, string)
 		t.Fatal("unexpected session type")
 	}
 
-	create := receive(fixture.ctx, t, fixture.guest.created)
+	create := receive(ctx, t, fixture.guest.created)
 	verifyContainer(t, create, start.Receipt)
 	fixture.noSecretInProcess(sessionState.proxy.process.Pid)
 
-	status, answer := fixture.request(create.CACertificate, host)
+	status, answer := fixture.request(ctx, create.CACertificate, host)
 	if status != http.StatusOK || answer != "authorized\n" {
 		t.Errorf("got response status %d and %d bytes", status, len(answer))
 	}
@@ -144,12 +144,12 @@ func verifySession(
 ) {
 	t.Helper()
 
-	health, err := sessionState.Health(fixture.ctx, guestv1.HealthParams{UnderscoreMeta: nil})
+	health, err := sessionState.Health(ctx, guestv1.HealthParams{UnderscoreMeta: nil})
 	if err != nil || health.UptimeMs != 1000 {
 		t.Errorf("health: %+v, %v", health, err)
 	}
 
-	_, err = sessionState.Signal(fixture.ctx, guestv1.SignalParams{
+	_, err = sessionState.Signal(ctx, guestv1.SignalParams{
 		Container:      &container,
 		Signal:         guestv1.SignalNameTERM,
 		TaskId:         nil,
@@ -161,16 +161,16 @@ func verifySession(
 
 	close(fixture.guest.exited)
 
-	if code := receive(fixture.ctx, t, exits); code != 7 {
+	if code := *receive(ctx, t, exits); code != 7 {
 		t.Errorf("exit code = %d, want 7", code)
 	}
 
-	err = sessionState.Save(fixture.ctx)
+	err = sessionState.Save(ctx)
 	if err != nil {
 		t.Errorf("save after the command exited: %v", err)
 	}
 
-	receive(fixture.ctx, t, sessionState.Ended())
+	receive(ctx, t, sessionState.Ended())
 
 	err = sessionState.Err()
 	if err != nil {
@@ -194,13 +194,13 @@ func TestSuperviseRefusesStart(t *testing.T) {
 		t.Run(variant.name, func(t *testing.T) {
 			t.Parallel()
 
-			fixture := newWorld(t, realProxy)
-			start := fixture.start(variant.status)
+			ctx, fixture := newWorld(t, realProxy)
+			start := fixture.start(ctx, variant.status)
 			start.Receipt.Stopped = variant.stopped
 			listener := &observedListener{Listener: start.Guest, accepts: 0}
 			start.Guest = listener
 
-			sessionState, err := fixture.supervisor.Supervise(fixture.ctx, start)
+			sessionState, err := fixture.supervisor.Supervise(ctx, start)
 			if sessionState != nil {
 				t.Cleanup(sessionState.Close)
 			}
@@ -261,7 +261,6 @@ func (l *observedListener) Accept() (net.Conn, error) {
 
 type world struct {
 	t          *testing.T
-	ctx        context.Context //nolint:containedctx // All fixture requests share one test deadline.
 	dir        string
 	supervisor Supervisor
 	guest      *testGuest
@@ -269,7 +268,7 @@ type world struct {
 	peer       guestapi.Identity
 }
 
-func newWorld(t *testing.T, proxy func(*testing.T, string) string) *world {
+func newWorld(t *testing.T, proxy func(*testing.T, string) string) (context.Context, *world) {
 	t.Helper()
 
 	// Real Unix sockets and a subprocess require an external I/O deadline.
@@ -294,8 +293,8 @@ func newWorld(t *testing.T, proxy func(*testing.T, string) string) *world {
 
 	t.Cleanup(func() { _ = log.Close() })
 
-	return &world{
-		t: t, ctx: ctx, dir: dir, supervisor: Supervisor{Proxy: proxy(t, dir), Stderr: log},
+	return ctx, &world{
+		t: t, dir: dir, supervisor: Supervisor{Proxy: proxy(t, dir), Stderr: log},
 		guest: &testGuest{
 			Operations:  nil,
 			created:     make(chan workloads.GuestContainer, 1),
@@ -308,7 +307,7 @@ func newWorld(t *testing.T, proxy func(*testing.T, string) string) *world {
 	}
 }
 
-func (fixture *world) start(status int) vmprovider.Boot {
+func (fixture *world) start(ctx context.Context, status int) vmprovider.Boot {
 	fixture.t.Helper()
 
 	guest := localSocket(fixture.t, "guest")
@@ -323,7 +322,7 @@ func (fixture *world) start(status int) vmprovider.Boot {
 	}
 
 	fixture.serveLink(server, status)
-	fixture.serveGuest(guest)
+	fixture.serveGuest(ctx, guest)
 
 	create := guestclient.ContainerCreate{
 		Name: "main", Disk: "image", Digest: "sha256:" + strings.Repeat("a", 64), User: "1000",
@@ -393,12 +392,12 @@ func (fixture *world) serveLink(server net.Listener, status int) {
 	fixture.t.Cleanup(func() { _ = link.Close() })
 }
 
-func (fixture *world) serveGuest(listener net.Listener) {
+func (fixture *world) serveGuest(ctx context.Context, listener net.Listener) {
 	fixture.t.Helper()
 
 	dialer := new(net.Dialer)
 
-	peer, err := dialer.DialContext(fixture.ctx, "unix", listener.Addr().String())
+	peer, err := dialer.DialContext(ctx, "unix", listener.Addr().String())
 	if err != nil {
 		fixture.t.Fatal(err)
 	}
@@ -413,7 +412,7 @@ func (fixture *world) serveGuest(listener net.Listener) {
 	mux := http.NewServeMux()
 	handler.RegisterHTTP(mux)
 
-	go func() { _ = handler.Serve(fixture.ctx, peer, fixture.peer, mux) }()
+	go func() { _ = handler.Serve(ctx, peer, fixture.peer, mux) }()
 }
 
 func localSocket(t *testing.T, name string) net.Listener {
@@ -421,7 +420,7 @@ func localSocket(t *testing.T, name string) net.Listener {
 
 	// Keep the Unix socket path short under Bazel's long test temporary paths.
 	//nolint:usetesting // Bazel paths can exceed the Unix socket limit.
-	dir, err := os.MkdirTemp("", "afakt-")
+	dir, err := os.MkdirTemp("/tmp", "afakt-")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -614,7 +613,7 @@ type testConnection struct {
 	guest net.Conn
 }
 
-func (fixture *world) request(authority, host string) (int, string) {
+func (fixture *world) request(ctx context.Context, authority, host string) (int, string) {
 	fixture.t.Helper()
 
 	program, peer := net.Pipe()
@@ -623,8 +622,8 @@ func (fixture *world) request(authority, host string) (int, string) {
 
 	select {
 	case fixture.guest.connections <- &testConnection{host: host, guest: peer}:
-	case <-fixture.ctx.Done():
-		fixture.t.Fatal(fixture.ctx.Err())
+	case <-ctx.Done():
+		fixture.t.Fatal(ctx.Err())
 	}
 
 	roots := x509.NewCertPool()
@@ -637,18 +636,20 @@ func (fixture *world) request(authority, host string) (int, string) {
 
 	conn := tls.Client(program, config)
 
-	err := conn.HandshakeContext(fixture.ctx)
+	err := conn.HandshakeContext(ctx)
 	if err != nil {
 		fixture.t.Fatal(err)
 	}
 
-	return fixture.requestSite(conn, host)
+	return fixture.requestSite(ctx, conn, host)
 }
 
-func (fixture *world) requestSite(conn net.Conn, host string) (int, string) {
+func (fixture *world) requestSite(
+	ctx context.Context, conn net.Conn, host string,
+) (int, string) {
 	fixture.t.Helper()
 
-	deadline, _ := fixture.ctx.Deadline()
+	deadline, _ := ctx.Deadline()
 
 	err := conn.SetDeadline(deadline)
 	if err != nil {
@@ -665,7 +666,7 @@ func (fixture *world) requestSite(conn net.Conn, host string) (int, string) {
 	}
 
 	request, err := http.NewRequestWithContext(
-		fixture.ctx,
+		ctx,
 		http.MethodGet,
 		"https://"+host+"/private",
 		nil,
@@ -797,12 +798,15 @@ func githubProxy() error {
 
 type fixtureDialer struct{ address string }
 
-//nolint:ireturn // Implements the proxy connections router dialer contract.
+// Dial is as [connections.Dialer] says.
 func (d fixtureDialer) Dial(
 	ctx context.Context,
 	name string,
 	port uint16,
-) (connections.Conn, error) {
+) (interface {
+	net.Conn
+	CloseWrite() error
+}, error) {
 	if name != "api.github.com" || port != 443 {
 		return nil, errFixtureSite
 	}
@@ -909,18 +913,16 @@ func leaks(data []byte) bool {
 		bytes.Contains(data, []byte(base64.StdEncoding.EncodeToString([]byte(testToken))))
 }
 
-//nolint:ireturn // Returns the concrete value from each typed channel.
-func receive[T any](ctx context.Context, t *testing.T, receive <-chan T) T {
+// receive returns what comes next on from.
+func receive[T any](ctx context.Context, t *testing.T, from <-chan T) *T {
 	t.Helper()
 
 	select {
-	case value := <-receive:
-		return value
+	case value := <-from:
+		return &value
 	case <-ctx.Done():
 		t.Fatal(ctx.Err())
 
-		var none T
-
-		return none
+		return nil
 	}
 }

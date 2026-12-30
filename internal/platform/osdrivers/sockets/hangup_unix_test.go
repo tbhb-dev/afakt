@@ -20,7 +20,7 @@ import (
 func pair(t *testing.T) (*net.UnixConn, *net.UnixConn, syscall.RawConn) {
 	t.Helper()
 
-	dir, err := os.MkdirTemp("/tmp", "hup") //nolint:usetesting // t.TempDir is too long.
+	dir, err := os.MkdirTemp("/tmp", "hup")
 	if err != nil {
 		t.Fatal(err)
 	}

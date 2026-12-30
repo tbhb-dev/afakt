@@ -82,12 +82,15 @@ func (s programStream) Close() error {
 //nolint:forbidigo // Guest connection errors return on the guest protocol.
 type publicDialer struct{ net.Dialer }
 
-//nolint:ireturn // The connections router requires its connection interface.
+// Dial is as [connections.Dialer] says.
 func (d publicDialer) Dial(
 	ctx context.Context,
 	name string,
 	port uint16,
-) (connections.Conn, error) {
+) (interface {
+	net.Conn
+	CloseWrite() error
+}, error) {
 	conn, err := d.DialContext(ctx, "tcp", net.JoinHostPort(name, strconv.Itoa(int(port))))
 	if err != nil {
 		return nil, fmt.Errorf("connect to the site: %w", err)

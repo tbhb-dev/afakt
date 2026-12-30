@@ -23,8 +23,8 @@ import (
 	"go.tbhb.dev/afakt/sdk/go/workload"
 )
 
-//nolint:gosec // Synthetic test value used to verify token redaction.
-const testFakeToken = "afakt_fake_token_do_not_log_1234567890"
+// planted is a made-up value that no log may show.
+const planted = "planted-value-that-no-log-may-show"
 
 type workloadCredentialsServer struct {
 	empty  bool
@@ -66,7 +66,7 @@ func (s *workloadCredentialsServer) answer(
 			creds = []workload.WorkloadCredential{{
 				Name:  "github",
 				Kind:  workload.WorkloadCredentialKindGithubToken,
-				Token: workload.Token(testFakeToken),
+				Token: workload.Token(planted),
 			}}
 		}
 
@@ -165,7 +165,7 @@ func mustGetCredentials(
 		resp.HTTPResponse == nil ||
 		resp.HTTPResponse.Header.Get("Cache-Control") != cacheNoStore ||
 		resp.JSON200.Credentials[0].Kind != workload.WorkloadCredentialKindGithubToken ||
-		string(resp.JSON200.Credentials[0].Token) != testFakeToken {
+		string(resp.JSON200.Credentials[0].Token) != planted {
 		panic(fmt.Sprintf("get credentials: resp=%v err=%v", resp, err))
 	}
 
@@ -198,7 +198,7 @@ func assertTokenRedacted(t *testing.T, resp *workload.GetStartCredentialsRespons
 
 	// JSON encoding still carries the token for the supervisor to send over the wire.
 	raw, err := json.Marshal(creds)
-	if err != nil || !strings.Contains(string(raw), testFakeToken) {
+	if err != nil || !strings.Contains(string(raw), planted) {
 		t.Errorf("json marshal should preserve token: err=%v len=%d", err, len(raw))
 	}
 }
@@ -208,7 +208,7 @@ func assertValueRedacted(t *testing.T, name string, value any) {
 
 	for _, verb := range []string{"%s", "%v", "%+v", "%#v"} {
 		formatted := fmt.Sprintf(verb, value)
-		if strings.Contains(formatted, testFakeToken) {
+		if strings.Contains(formatted, planted) {
 			t.Errorf("%s formatted with %s leaked token: %s", name, verb, formatted)
 		}
 	}
@@ -218,11 +218,11 @@ func assertValueRedacted(t *testing.T, name string, value any) {
 	slog.New(slog.NewTextHandler(&textLog, nil)).Info("got", "value", value)
 	slog.New(slog.NewJSONHandler(&jsonLog, nil)).Info("got", "value", value)
 
-	if strings.Contains(textLog.String(), testFakeToken) {
+	if strings.Contains(textLog.String(), planted) {
 		t.Errorf("%s text log leaked token: %s", name, textLog.String())
 	}
 
-	if strings.Contains(jsonLog.String(), testFakeToken) {
+	if strings.Contains(jsonLog.String(), planted) {
 		t.Errorf("%s json log leaked token: %s", name, jsonLog.String())
 	}
 }

@@ -34,10 +34,10 @@ var (
 func TestKilledProxyEndsSession(t *testing.T) {
 	t.Parallel()
 
-	fixture := newWorld(t, realProxy)
-	start := fixture.start(http.StatusOK)
+	ctx, fixture := newWorld(t, realProxy)
+	start := fixture.start(ctx, http.StatusOK)
 
-	got, err := fixture.supervisor.Supervise(fixture.ctx, start)
+	got, err := fixture.supervisor.Supervise(ctx, start)
 	if err != nil || got == nil {
 		t.Fatal(err)
 
@@ -58,7 +58,7 @@ func TestKilledProxyEndsSession(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	receive(fixture.ctx, t, sessionState.Ended())
+	receive(ctx, t, sessionState.Ended())
 
 	if sessionState.Err() == nil {
 		t.Fatal("the supervisor treated proxy death as a successful command")
@@ -80,7 +80,7 @@ func TestProxyDiesWithSupervisor(t *testing.T) {
 func verifyParentDeath(t *testing.T, mode string) {
 	t.Helper()
 
-	fixture := newWorld(t, realProxy)
+	ctx, fixture := newWorld(t, realProxy)
 
 	parent, machine := testGuestSocket(fixture)
 	defer func() { _ = parent.Close() }()
@@ -105,7 +105,7 @@ func verifyParentDeath(t *testing.T, mode string) {
 
 	// #nosec G204 -- Launches only the fixture and built proxy.
 	cmd := exec.CommandContext(
-		fixture.ctx,
+		ctx,
 		fixtureParent(t, fixture.dir),
 		fixture.supervisor.Proxy,
 		mode,
@@ -131,8 +131,8 @@ func verifyParentDeath(t *testing.T, mode string) {
 
 	_ = parent.Close()
 
-	proveProxyEnds(fixture.ctx, t, stdout, cmd.Process)
-	receive(fixture.ctx, t, machine)
+	proveProxyEnds(ctx, t, stdout, cmd.Process)
+	receive(ctx, t, machine)
 }
 
 func proveProxyEnds(ctx context.Context, t *testing.T, stdout io.ReadCloser, parent *os.Process) {
@@ -171,7 +171,7 @@ func testGuestSocket(fixture *world) (*os.File, <-chan struct{}) {
 		return nil, nil
 	}
 
-	conn, err := new(net.Dialer).DialContext(fixture.ctx, "unix", listener.Addr().String())
+	conn, err := new(net.Dialer).DialContext(ctx, "unix", listener.Addr().String())
 	if err != nil {
 		fixture.t.Fatal(err)
 	}
@@ -201,7 +201,7 @@ func testGuestSocket(fixture *world) (*os.File, <-chan struct{}) {
 	go func() {
 		defer close(machine)
 
-		_ = handler.Serve(fixture.ctx, conn, fixture.peer, mux)
+		_ = handler.Serve(ctx, conn, fixture.peer, mux)
 	}()
 
 	return parent, machine
@@ -275,13 +275,13 @@ func runFixtureParent() error {
 func TestExpiredReceiptDoesNotReachLinkOrGuest(t *testing.T) {
 	t.Parallel()
 
-	fixture := newWorld(t, realProxy)
-	start := fixture.start(http.StatusOK)
+	ctx, fixture := newWorld(t, realProxy)
+	start := fixture.start(ctx, http.StatusOK)
 	start.Receipt.Deadline = time.Unix(1, 0)
 	listener := &observedListener{Listener: start.Guest, accepts: 0}
 	start.ServerSocket, start.Guest = filepath.Join(fixture.dir, "unreachable.sock"), listener
 
-	_, err := fixture.supervisor.Supervise(fixture.ctx, start)
+	_, err := fixture.supervisor.Supervise(ctx, start)
 	if !errors.Is(err, context.DeadlineExceeded) || listener.accepts != 0 {
 		t.Fatalf("expired boot had %d accepts, returned %v", listener.accepts, err)
 	}
@@ -290,11 +290,11 @@ func TestExpiredReceiptDoesNotReachLinkOrGuest(t *testing.T) {
 func TestRunningReceiptDeadlineWithoutServer(t *testing.T) {
 	t.Parallel()
 
-	fixture := newWorld(t, realProxy)
-	start := fixture.start(http.StatusOK)
+	ctx, fixture := newWorld(t, realProxy)
+	start := fixture.start(ctx, http.StatusOK)
 	start.Receipt.Deadline = time.Now().Add(3 * time.Second)
 
-	running, err := fixture.supervisor.Supervise(fixture.ctx, start)
+	running, err := fixture.supervisor.Supervise(ctx, start)
 	if err != nil || running == nil {
 		t.Fatal(err)
 
@@ -310,7 +310,7 @@ func TestRunningReceiptDeadlineWithoutServer(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	receive(fixture.ctx, t, running.Ended())
+	receive(ctx, t, running.Ended())
 
 	if !errors.Is(running.Err(), context.DeadlineExceeded) {
 		t.Fatalf("the receipt's deadline did not end the session: %v", running.Err())
