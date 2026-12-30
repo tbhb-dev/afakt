@@ -24,13 +24,13 @@ import (
 
 	"github.com/containerd/containerd/v2/client"
 
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/guest/launch"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/entrypoint"
 )
 
 const (
 	// probeEnv makes this binary the command that the launcher starts.
 	probeEnv = "AFAKT_PROBE"
-	launcher = "/usr/lib/afakt/container/bin/afakt-launch"
+	launcher = "/usr/lib/afakt/container/bin/afakt-entrypoint"
 	// The first kernel version that limits UDP.
 	udpABI = 10
 	// The exit status of a launcher that failed.
@@ -157,11 +157,11 @@ func probe(step string) string {
 }
 
 // launched runs the launcher with a command and its limits.
-func launched(t *testing.T, limits *launch.Landlock, command ...string) (int, string) {
+func launched(t *testing.T, limits *entrypoint.Landlock, command ...string) (int, string) {
 	t.Helper()
 
 	data, err := json.Marshal(
-		launch.Request{Dir: "/", Command: command, Landlock: limits, Terminal: false},
+		entrypoint.Request{Dir: "/", Command: command, Landlock: limits, Terminal: false},
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -183,7 +183,7 @@ func launched(t *testing.T, limits *launch.Landlock, command ...string) (int, st
 func TestVersions(t *testing.T) {
 	t.Parallel()
 
-	abi, err := launch.CheckLandlock()
+	abi, err := entrypoint.CheckLandlock()
 	if err != nil || abi < udpABI {
 		t.Errorf("Landlock ABI %d and %v, want %d or later", abi, err, udpABI)
 	}
@@ -480,8 +480,8 @@ func TestLimits(t *testing.T) {
 
 	// The cases share sockets and ports, so they run one after another.
 	limited(t, self, "", strings.Split(allowed, "\n"))
-	limited(t, self, launch.RulesLaunch, narrow)
-	limited(t, self, launch.RulesWide, wide)
+	limited(t, self, entrypoint.RulesLaunch, narrow)
+	limited(t, self, entrypoint.RulesWide, wide)
 	linkedTemp(t)
 }
 
@@ -496,9 +496,9 @@ func limited(t *testing.T, self, rules string, want []string) {
 		command = append(command, step)
 	}
 
-	var limits *launch.Landlock
+	var limits *entrypoint.Landlock
 	if rules != "" {
-		limits = new(launch.Landlock)
+		limits = new(entrypoint.Landlock)
 		limits.Rules, limits.Home = rules, "/root/home"
 	}
 
@@ -518,8 +518,8 @@ func linkedTemp(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for _, rules := range []string{launch.RulesLaunch, launch.RulesWide} {
-		limits := new(launch.Landlock)
+	for _, rules := range []string{entrypoint.RulesLaunch, entrypoint.RulesWide} {
+		limits := new(entrypoint.Landlock)
 		limits.Rules = rules
 
 		code, output := launched(t, limits, "/bin/true")

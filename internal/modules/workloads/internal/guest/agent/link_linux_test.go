@@ -32,9 +32,9 @@ import (
 	"github.com/opencontainers/runtime-spec/specs-go"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/guesttest"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/entrypoint"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/guest/agent"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/guest/capture"
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/guest/launch"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/guest/runtime"
 )
 
@@ -99,7 +99,7 @@ func (m *machine) NewTask(
 func (s *shell) Exec(
 	ctx context.Context, _ string, described *specs.Process, create cio.Creator,
 ) (client.Process, error) {
-	var request launch.Request
+	var request entrypoint.Request
 
 	err := json.Unmarshal([]byte(described.Args[1]), &request)
 	if err != nil {
