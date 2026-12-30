@@ -3,6 +3,7 @@
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
 load("@rules_go//go:def.bzl", "go_binary", "go_library")
+load(":uncovered.bzl", "uncovered")
 
 repo_files()
 
@@ -31,6 +32,15 @@ go_binary(
     embed = [":launcher_lib"],
     pure = "on",
     static = "on",
+    target_compatible_with = ["@platforms//os:linux"],
+    visibility = ["//visibility:private"],
+)
+
+# The tests run this one.
+uncovered(
+    name = "uncovered",
+    testonly = True,
+    binary = ":launcher",
     target_compatible_with = ["@platforms//os:linux"],
     visibility = ["//internal/modules/workloads/internal/guest/launch:__pkg__"],
 )
