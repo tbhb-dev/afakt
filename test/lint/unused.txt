@@ -76,3 +76,6 @@ internal/modules/audit/registry.go NewRegistry
 internal/modules/audit/registry.go Registry.Logger
 internal/modules/audit/registry.go logger.Log
 internal/modules/secrets/actions/actions.go All
+
+# The use case of the projects module that creates a project will call it.
+internal/modules/projects/internal/domain/project.go New
