@@ -5,7 +5,6 @@ import { satteri } from "@astrojs/markdown-satteri"
 import react from "@astrojs/react"
 import starlight from "@astrojs/starlight"
 import asMarkdown from "@afakt/starlight-as-markdown"
-import registry from "./src/markdown-components.mjs"
 import breadcrumbs from "@afakt/starlight-breadcrumbs"
 import frontmatter from "@afakt/starlight-frontmatter"
 import diagrams from "@afakt/starlight-d2"
@@ -46,7 +45,7 @@ export default {
     routeMiddleware: ["./src/design-tabs.ts", "./src/page-dates.ts"],
     plugins: [
       frontmatter, links(parse), diagrams(parse), theme, lightbox, breadcrumbs, sidebar, terms,
-      asMarkdown({ registry }),
+      asMarkdown({ registry: "./src/markdown-components.mjs" }),
     ],
   }))],
 }
