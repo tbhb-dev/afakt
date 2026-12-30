@@ -287,6 +287,13 @@ components:
   guest_runtime: {in: internal/guest/runtime}
   guest_tasklog: {in: internal/guest/tasklog}
   guest_hosttest: {in: internal/guest/hostconn/hosttest}  # the guest's end against the host's
+  platform_capture: {in: internal/platform/capture}  # patch writes through it
+  # the guest of the workloads module
+  workloads_guest_launch: {in: internal/modules/workloads/internal/guest/launch}
+  workloads_guest_launch_launcher: {in: internal/modules/workloads/internal/guest/launch/testdata/launcher}
+  workloads_guest_launch_limits: {in: internal/modules/workloads/internal/guest/launch/limits}
+  workloads_guest_patch: {in: internal/modules/workloads/internal/guest/patch}
+  workloads_guest_tasklog: {in: internal/modules/workloads/internal/guest/tasklog}
   # composition roots
   boot_agent: {in: internal/bootstrap/agent}
   boot_kb: {in: internal/bootstrap/kb}
@@ -730,6 +737,17 @@ deps:
     mayDependOn: [guest_hostconn, guest_launch, guest_tasklog, api_guest, s_guestconn]
     canUse: [containerd, xsys, pty, rapid]  # Only a test can use rapid.
   guest_tasklog: {mayDependOn: [guest_tasklog]}
+
+  platform_capture: {mayDependOn: [platform_capture]}
+  workloads_guest_launch:
+    mayDependOn: [workloads_guest_launch]
+    canUse: [xsys, pty, rapid]  # Only a test can use rapid.
+  workloads_guest_launch_launcher: {mayDependOn: [workloads_guest_launch]}
+  workloads_guest_launch_limits: {mayDependOn: [workloads_guest_launch], canUse: [containerd]}
+  workloads_guest_patch:
+    mayDependOn: [workloads_guest_patch, platform_capture]
+    canUse: [xsys, rapid]  # Only a test can use rapid.
+  workloads_guest_tasklog: {mayDependOn: [workloads_guest_tasklog]}
 
   guest_hosttest:
     mayDependOn: [guest_agent, guest_capture, guest_hostconn, guest_runtime, guest_tasklog, in_guestconn, s_guestconn,
