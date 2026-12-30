@@ -1,0 +1,40 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "webhook",
+    srcs = [
+        "doc.go",
+        "listener.go",
+        "receiver.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/internal/modules/github/internal/adapters/webhook",
+    visibility = ["//internal/modules/github:__subpackages__"],
+    deps = [
+        "//internal/modules/github",
+        "//internal/modules/github/internal/webhook",
+        "//internal/platform/health",
+        "//vendor/golang.org/x/net/netutil",
+        "//vendor/golang.org/x/time/rate",
+    ],
+)
+
+go_test(
+    name = "webhook_test",
+    srcs = [
+        "limits_test.go",
+        "listener_test.go",
+        "receiver_test.go",
+        "secret_test.go",
+    ],
+    deps = [
+        ":webhook",
+        "//internal/modules/github",
+        "//internal/modules/github/internal/webhook",
+    ],
+)
