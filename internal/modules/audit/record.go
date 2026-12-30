@@ -27,6 +27,12 @@ type Entry struct {
 	At time.Time
 }
 
+// Query selects entries of the log. A zero field doesn't restrict.
+type Query struct {
+	SecretID    string
+	From, Until time.Time // From is included, Until isn't.
+}
+
 // Writer stores records. A store of the log implements it.
 type Writer interface {
 	// Write stores r according to r.Action.Kind, as described in
@@ -56,6 +62,10 @@ type Writer interface {
 	//     can't be written. The outcome is written after the effect, on its own; a
 	//     failure to write the outcome never holds anything up and the effect stands.
 	//
+	// SQLite has one writer, and a transaction holds it from its start. There a
+	// HandOver, and the intent of an Act, can't commit while ctx carries an open
+	// transaction, so the store refuses them: log them before it.
+	//
 	// Refusals are not an Action.Kind; they are written after the refusal regardless
 	// of the action's kind, and if writing fails the request is refused anyway.
 	Write(ctx context.Context, r Record) error
@@ -65,4 +75,6 @@ type Writer interface {
 type Reader interface {
 	// Has reports whether the log has a record of the action for the secret.
 	Has(ctx context.Context, action Action, secretID string) (bool, error)
+	// Read returns the entries that q selects, in the order in which they were written.
+	Read(ctx context.Context, q Query) ([]Entry, error)
 }

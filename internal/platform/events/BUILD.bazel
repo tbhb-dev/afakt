@@ -11,6 +11,7 @@ go_library(
     name = "events",
     srcs = [
         "migrations.go",
+        "outbox.go",
         "record.go",
     ],
     embedsrcs = [
@@ -31,7 +32,10 @@ go_library(
 
 go_test(
     name = "events_test",
-    srcs = ["record_test.go"],
+    srcs = [
+        "outbox_test.go",
+        "record_test.go",
+    ],
     visibility = [
         "//:__pkg__",
         "//ci/run:__pkg__",
