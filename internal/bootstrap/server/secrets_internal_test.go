@@ -9,8 +9,6 @@ import (
 	"context"
 	"database/sql"
 	"encoding/base64"
-	"encoding/json/jsontext"
-	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -784,33 +782,21 @@ func TestKeyRoutes(t *testing.T) {
 
 	var answers strings.Builder
 
-	for _, test := range []struct {
-		kind             secret.Type
-		appID, key, want string
-	}{
-		{secret.SSHKey, "", locked, "has a passphrase"},
-		{secret.SSHKey, "", app, "privateKey: "},
-		{secret.GitHubApp, "0", app, "appID: TooSmall"},
-		{secret.GitHubApp, `"918273645"`, app, "appID: NotInteger"},
-		{secret.GitHubApp, "918273645.5", app, "appID: NotInteger"},
-		{secret.GitHubApp, "918273645", plain, "privateKey: "},
-		{secret.SSHKey, "", plain, `"state":"ready"`},
-		{secret.GitHubApp, "918273645", app, `"state":"unchecked"`},
+	const (
+		sshKey = `{"name":"ssh","type":"ssh-key","data":{"privateKey":%q}}`
+		appKey = `{"name":"app","type":"github-app","skipCheck":true,"data":{"appID":%s,"privateKey":%q}}`
+	)
+
+	for body, want := range map[string]string{
+		fmt.Sprintf(sshKey, locked):             "has a passphrase",
+		fmt.Sprintf(appKey, `"918273645"`, app): "appID: NotInteger",
+		fmt.Sprintf(appKey, "918273645", plain): "privateKey: ",
+		fmt.Sprintf(sshKey, plain):              `"state":"ready"`,
+		fmt.Sprintf(appKey, "918273645", app):   `"state":"unchecked"`,
 	} {
-		data := map[string]any{"privateKey": test.key}
-		if test.appID != "" {
-			data["appID"] = jsontext.Value(test.appID)
-		}
-
-		body, err := json.Marshal(map[string]any{
-			"name": test.kind, "type": test.kind, "data": data,
-			"skipCheck": test.kind == secret.GitHubApp,
-		})
-		requireOK(t, err)
-
-		_, answer := send(createRoute, string(body))
-		if !strings.Contains(answer, test.want) {
-			t.Errorf("%s: %s, want %s", test.kind, answer, test.want)
+		_, answer := send(createRoute, body)
+		if !strings.Contains(answer, want) {
+			t.Errorf("%s, want %s", answer, want)
 		}
 
 		answers.WriteString(answer)

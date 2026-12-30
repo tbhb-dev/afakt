@@ -183,7 +183,7 @@ jq -Rs '{name: "signing", type: "ssh-key", data: {privateKey: .}}' "$folder/sign
   curl --unix-socket "$socket" --json @- http://localhost/api/v1/secrets
 ```
 
-Set `socket` to the server's Unix socket, whose default on macOS is under [Files in afakt-server-start(1)](afakt-server-start.1.md#files). The secret has the state `ready`.
+Set `socket` to the server's Unix socket, whose default on macOS is under [Files in afakt-server-start(1)](afakt-server-start.1.md#files). The response shows the state `ready`. Look for it before you go on, because `curl` also ends without an error if the server refuses the key.
 
 Then [add the public key to your GitHub account](https://docs.github.com/en/authentication/connecting-to-github-with-ssh/adding-a-new-ssh-key-to-your-github-account) as a **signing key**. It's the file `signing.pub` in that folder, and afakt doesn't show it yet. After that, delete the folder.
 
@@ -202,7 +202,7 @@ jq -Rs '{name: "app", type: "github-app", data: {appID: 123456, privateKey: .}, 
   curl --unix-socket "$socket" --json @- http://localhost/api/v1/secrets
 ```
 
-The server can't ask GitHub about the key yet, so the secret has the state `unchecked`. Without `skipCheck`, the response has status 502 and `check-failed`. Once the server has saved the key, delete the file.
+The server can't ask GitHub about the key yet, so the secret has the state `unchecked`. Without `skipCheck`, the response has status 502 and `check-failed`. Once the response shows that state, delete the file.
 
 ## Failures
 
