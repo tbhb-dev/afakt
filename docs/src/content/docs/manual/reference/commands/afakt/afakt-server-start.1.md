@@ -46,7 +46,7 @@ The server can also listen on a Unix socket, which only your user can open. On a
 
 With the `web_origin` key in that table, the server also listens for [the web UI](afakt.toml.5.md#the-web-ui), on port 8082 of `127.0.0.1` and `::1` by default. It doesn't start if it can't open each of those addresses.
 
-With the `webhook_address` key in that table, the server also listens for GitHub's webhooks, on port 8084 of that address by default, and logs `listening for webhooks` with the address. That port has `POST /webhooks/github` and no other route, and neither the API's address nor its socket has that route. Each part of a request has 5 seconds to arrive, as on the API's address. If the server can't open the port, it doesn't start.
+With the `webhook_address` key in that table, the server also listens for GitHub's webhooks, on port 8084 of that address by default, and logs `listening for webhooks` with the address. That port has `POST /webhooks/github` and no other route, and neither the API's address nor its socket has that route. Each part of a request has 5 seconds to arrive, as on the API's address. If the server can't open the port, or something already answers there, it doesn't start.
 
 The routes for secrets, LLM profiles, workloads, agent launches, and the server's status answer only on that socket, and only to the user that runs the server. A request on the TCP address or from another user gets status 403 with `not-allowed`. On Windows, every request does.
 

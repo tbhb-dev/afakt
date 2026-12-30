@@ -56,6 +56,8 @@ func serveWebhooks(t *testing.T, handler http.HandlerFunc) (*httpapi.Server, str
 	select {
 	case address = <-addresses:
 	case err := <-done:
+		done <- nil // The cleanup waits for a result, too.
+
 		t.Fatal(err)
 	}
 
@@ -126,9 +128,7 @@ func apiRoutes(t *testing.T) []string {
 func TestWebhookAddressHasOneRoute(t *testing.T) {
 	t.Parallel()
 
-	var listen net.ListenConfig
-
-	free, err := listen.Listen(t.Context(), tcpNetwork, "127.0.0.1:0")
+	free, err := new(net.ListenConfig).Listen(t.Context(), tcpNetwork, "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 
@@ -153,7 +153,8 @@ func TestWebhookAddressHasOneRoute(t *testing.T) {
 
 		status, body := ask(t, network, address, target)
 		if status != http.StatusBadRequest && status != http.StatusNotFound &&
-			status != http.StatusMethodNotAllowed {
+			status != http.StatusMethodNotAllowed &&
+			status != http.StatusTemporaryRedirect {
 			t.Errorf("%s at %s: %d %s", target, address, status, body)
 		}
 	}
@@ -162,6 +163,8 @@ func TestWebhookAddressHasOneRoute(t *testing.T) {
 		`"/healthz"`, `"/readyz"`, `"/"`, `"/assets/app.js"`, `"GET /webhooks/github"`,
 		`"OPTIONS *"`, // net/http answers it with 200 by itself.
 	}
+	// The mux redirects these two before it matches a route.
+	routes = append(routes, `"POST //webhooks/github"`, `"/webhooks/../healthz"`)
 	for _, pattern := range append(routes, others...) {
 		method, path, named := strings.Cut(strings.Trim(pattern, `"`), " ")
 		if !named {
@@ -254,9 +257,7 @@ func TestWebhookCounts(t *testing.T) {
 func TestWebhookPortTaken(t *testing.T) {
 	t.Parallel()
 
-	var listen net.ListenConfig
-
-	taken, err := listen.Listen(t.Context(), tcpNetwork, "127.0.0.1:0")
+	taken, err := new(net.ListenConfig).Listen(t.Context(), tcpNetwork, "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 
@@ -273,10 +274,12 @@ func TestWebhookPortTaken(t *testing.T) {
 	defer cancel()
 
 	err = api.Serve(ctx, slog.New(slog.DiscardHandler))
-	want := fmt.Sprintf("%s of server.webhook_address and server.webhook_port", taken.Addr())
+	// Only the check before the listener says that something answers.
+	want := fmt.Sprintf("%s of server.webhook_address and server.webhook_port: "+
+		"something answers there already", taken.Addr())
 
 	if !errors.Is(err, syscall.EADDRINUSE) || !strings.Contains(err.Error(), want) {
-		t.Error("want an error that names both settings:", err)
+		t.Error("want the check's error, with both settings:", err)
 	}
 
 	_, err = os.Lstat(socket)
