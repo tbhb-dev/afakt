@@ -218,11 +218,7 @@ func TestTemporalSettings(t *testing.T) {
 			append([]string{testDataDirFlag}, test.args...), io.Discard, io.Discard, "test",
 		)
 
-		proc.LookupEnv = func(name string) (string, bool) {
-			value, ok := test.env[name]
-
-			return value, ok
-		}
+		proc.LookupEnv = envLookup(test.env)
 
 		cfg, _, err := load(proc)
 		if err != nil || cfg.temporalAddress != test.address ||

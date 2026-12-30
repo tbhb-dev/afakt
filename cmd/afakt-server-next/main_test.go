@@ -18,6 +18,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -61,7 +62,8 @@ func cliCases() []cliCase {
 	}
 }
 
-func emptyEnv(string) (string, bool) { return "", false }
+// emptyEnv has only an empty configuration file, so that no test reads the computer's.
+func emptyEnv(name string) (string, bool) { return envLookup(nil)(name) }
 
 func TestCLI(t *testing.T) {
 	t.Parallel()
@@ -106,9 +108,13 @@ func newTestProcess(args []string, stdout, stderr io.Writer, version string) cli
 	return proc
 }
 
+// envLookup looks up env. Without a configuration file there, it names an empty one.
 func envLookup(env map[string]string) func(string) (string, bool) {
 	return func(name string) (string, bool) {
 		value, ok := env[name]
+		if !ok && name == configEnv {
+			return os.DevNull, true
+		}
 
 		return value, ok
 	}
@@ -120,7 +126,8 @@ func assertDefaultConfig(t *testing.T, cfg serverConfig) {
 	if cfg.dataDir != "/tmp/af" || cfg.healthAddress != defaultHealthAddress ||
 		cfg.secretKeyFile != "" ||
 		cfg.logLevel != slog.LevelInfo || cfg.logFormat != defaultLogFormat ||
-		cfg.temporalAddress != "" || cfg.temporalNamespace != "" {
+		cfg.temporalAddress != "" || cfg.temporalNamespace != "" ||
+		!reflect.DeepEqual(cfg.web, defaultWebConfig()) {
 		t.Fatalf("old env leaked into config: %+v", cfg)
 	}
 }
@@ -190,8 +197,9 @@ func TestIgnoresPresentServerEnv(t *testing.T) {
 		logFormat:         textFormat,
 		temporalAddress:   "127.0.0.1:17233",
 		temporalNamespace: "custom-next",
+		web:               defaultWebConfig(),
 	}
-	if cfg != want {
+	if !reflect.DeepEqual(cfg, want) {
 		t.Fatalf("AFAKT_NEXT_* config = %+v, want %+v", cfg, want)
 	}
 }

@@ -221,7 +221,7 @@ func launchRouteCommand(
 	cmd.Args = []string{
 		binary, "--data-dir=" + root.Name(), "--secrets-key-file=" + keyFile, testHealthFlag,
 	}
-	cmd.Env = []string{"HOME=" + root.Name()}
+	cmd.Env = []string{"HOME=" + root.Name(), configEnv + "=" + os.DevNull}
 	cmd.Stdout, cmd.Stderr = log, log
 
 	err = errors.Join(cmd.Start(), log.Close())

@@ -15,6 +15,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"go.tbhb.dev/afakt/internal/modules/web"
 	"go.tbhb.dev/afakt/internal/platform/cli"
 	"go.tbhb.dev/afakt/internal/platform/cli/service"
 	"go.tbhb.dev/afakt/internal/platform/config"
@@ -58,12 +59,14 @@ type serverConfig struct {
 	// An outside Temporal. Without an address, the server runs its own.
 	temporalAddress   string
 	temporalNamespace string
+
+	web web.Config
 }
 
 func (c serverConfig) apiSocket() string  { return filepath.Join(c.dataDir, apiSocketFile) }
 func (c serverConfig) linkSocket() string { return filepath.Join(c.dataDir, linkSocketFile) }
 
-// load parses flags and environment variables for afakt-server-next. It returns
+// load parses flags, environment variables, and configuration files. It returns
 // showVersion as true when --version was passed.
 //
 // The data folder has no default. Today's server uses the default folder on
@@ -157,6 +160,7 @@ func newRootCommand(
 	)
 	flags.BoolVar(showVersion, "version", false, "Print the version")
 	addTemporalFlags(cmd)
+	addWebFlags(cmd)
 
 	return cmd
 }
@@ -191,6 +195,11 @@ func resolveConfig(
 		return serverConfig{}, err
 	}
 
+	webUI, err := webSettings(flags, lookup)
+	if err != nil {
+		return serverConfig{}, err
+	}
+
 	cfg := serverConfig{
 		dataDir:       filepath.Clean(dataDir),
 		healthAddress: healthAddress,
@@ -200,7 +209,7 @@ func resolveConfig(
 		logLevel:  level,
 		logFormat: format,
 
-		temporalAddress: "", temporalNamespace: "",
+		temporalAddress: "", temporalNamespace: "", web: webUI,
 	}
 	cfg.temporalAddress, cfg.temporalNamespace = temporalSettings(cmd, lookup)
 
