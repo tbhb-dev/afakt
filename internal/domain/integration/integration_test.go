@@ -7,13 +7,19 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"pgregory.net/rapid"
 
 	"go.tbhb.dev/afakt/internal/domain/integration"
 )
 
-const forgeAddress = "https://forge.test"
+const (
+	forgeAddress  = "https://forge.test"
+	fieldExternal = "external ID"
+	fieldName     = "name"
+	fieldAddress  = "address"
+)
 
 func TestParseAddress(t *testing.T) {
 	t.Parallel()
@@ -77,4 +83,96 @@ func FuzzParseAddress(f *testing.F) {
 			t.Fatalf("%q gave %q, which gave %q, %v", address, got, again, err)
 		}
 	})
+}
+
+func valid() integration.NewRepository {
+	var repository integration.NewRepository
+
+	repository.Installation.Forge = integration.Forge{
+		Kind:    "forge-2",
+		Address: "https://Forge.test:443/",
+	}
+	repository.Installation.ExternalID, repository.Installation.Account = "0a", "Owner"
+	repository.ExternalID, repository.Name = "1296269", "repo"
+	repository.Address = "https://FORGE.test/Owner/repo"
+
+	return repository
+}
+
+func TestNormalize(t *testing.T) {
+	t.Parallel()
+
+	got, err := valid().Normalize()
+	if err != nil || got.Installation.Forge.Address != forgeAddress ||
+		got.Address != "https://forge.test/Owner/repo" {
+		t.Fatalf("Normalize() = %+v, %v", got, err)
+	}
+
+	type change = func(n *integration.NewRepository, value string)
+
+	installationID := func(n *integration.NewRepository, v string) { n.Installation.ID = v }
+	connectionID := func(n *integration.NewRepository, v string) { n.Installation.ConnectionID = v }
+	kind := func(n *integration.NewRepository, v string) { n.Installation.Forge.Kind = v }
+	forge := func(n *integration.NewRepository, v string) { n.Installation.Forge.Address = v }
+	installation := func(n *integration.NewRepository, v string) { n.Installation.ExternalID = v }
+	account := func(n *integration.NewRepository, v string) { n.Installation.Account = v }
+	external := func(n *integration.NewRepository, v string) { n.ExternalID = v }
+	name := func(n *integration.NewRepository, v string) { n.Name = v }
+	address := func(n *integration.NewRepository, v string) { n.Address = v }
+
+	for _, wrong := range []struct {
+		field, value string
+		set          change
+	}{
+		{"installation IDs", "installation_x", installationID},
+		{"installation IDs", "forge_connection_x", connectionID},
+		{"forge kind", "Forge", kind},
+		{"forge kind", strings.Repeat("k", 64), kind},
+		{"forge address", "http://forge.test", forge},
+		{"installation's external ID", "", installation},
+		{"account", "", account},
+		{fieldExternal, "01296269", external},
+		{fieldExternal, "a/b", external},
+		{fieldExternal, "a\tb", external},
+		{fieldExternal, "é", external},
+		{fieldExternal, strings.Repeat("1", 65), external},
+		{fieldName, strings.Repeat("n", 256), name},
+		{fieldName, "a\x7fb", name},
+		{fieldName, "a\xffb", name},
+		{fieldAddress, "https://other.test/owner/repo", address},
+		{fieldAddress, "https://forge.test/", address},
+		{fieldAddress, "forge.test/owner/repo", address},
+		{fieldAddress, "https://forge.test/é", address},
+		{fieldAddress, "https://forge.test/" + strings.Repeat("r", 2030), address},
+	} {
+		repository := valid()
+		wrong.set(&repository, wrong.value)
+
+		_, err = repository.Normalize()
+		if !errors.Is(err, integration.ErrInvalid) ||
+			!strings.HasSuffix(err.Error(), ": "+wrong.field) {
+			t.Errorf("Normalize() with %q = %v, want the field %q", wrong.value, err, wrong.field)
+		}
+	}
+}
+
+func TestNewID(t *testing.T) {
+	t.Parallel()
+
+	got := integration.NewID(integration.ConnectionKind, time.Unix(0, 0), [10]byte{})
+	if !strings.HasPrefix(got, "forge_connection_") {
+		t.Errorf("NewID() = %q", got)
+	}
+}
+
+func TestTakenError(t *testing.T) {
+	t.Parallel()
+
+	var err error = integration.TakenError{SameProject: true}
+
+	taken, ok := errors.AsType[integration.TakenError](err)
+	if !ok || !taken.SameProject || !errors.Is(err, integration.ErrRepositoryTaken) ||
+		err.Error() != integration.ErrRepositoryTaken.Error() {
+		t.Errorf("TakenError: %+v, %v", taken, err)
+	}
 }

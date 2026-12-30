@@ -15,7 +15,7 @@ sidebar: {label: Overview, order: 0}
 
 A **project** is the container for everything that belongs together. It has the repositories, the work items, the agents, and the secrets that they need. No two projects have the same name.
 
-This page is a planned design, and a proposal except for the [settled points](../work-management/index.md#settled-points). The code covers only workspaces, workloads, secrets, and LLM profiles today.
+This page is a planned design, and a proposal except for the [settled points](../work-management/index.md#settled-points). The code covers only workspaces, workloads, secrets, and LLM profiles today, and the storage of projects and their repositories.
 
 ## Parts of a project
 

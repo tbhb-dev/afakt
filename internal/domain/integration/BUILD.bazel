@@ -14,7 +14,10 @@ go_library(
     ],
     importpath = "go.tbhb.dev/afakt/internal/domain/integration",
     visibility = ["//:__subpackages__"],
-    deps = ["//internal/domain/history"],
+    deps = [
+        "//internal/domain/history",
+        "//internal/domain/typeid",
+    ],
 )
 
 go_test(

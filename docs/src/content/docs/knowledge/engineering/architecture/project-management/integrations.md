@@ -24,6 +24,8 @@ The model allows that, and afakt starts with GitHub alone. Except for these poin
 
 In the server, the [integration service](integration-service/index.md) does this work. Pages below it cover intake, the calls to a forge, and the order of work.
 
+Today, the server's database can keep forge connections, installations, integrations, and repositories, with the [history](../work-management/history.md) of each. No command or route adds one yet, and nothing calls a forge.
+
 ## Parts of an integration
 
 | Part | Meaning | Number |
@@ -42,7 +44,9 @@ One GitHub App can cover the repositories of all projects, so it isn't part of a
 | Forge connection | The forge's kind and address, and the names of two secrets. The first has the type [`github-app`](../../../rfcs/0009-credential-brokering/rules.md#secret-types), which holds the App's ID and key. The second is the [webhook secret](../github-webhooks/index.md#app-and-secret). That way, afakt stores each only once. It also has the mark of a [refused key](integration-service/calls.md#errors) |
 | Installation | Its connection, its ID on the forge, the account that it's for, and its limits for calls, because GitHub [counts them for each installation](../../../../../../constraints/github-call-limit.yaml). It also has the mark of a [refusal](integration-service/calls.md#errors) |
 
-afakt starts with one connection. The integration refers to one installation, so a project with repositories in two accounts has two integrations.
+afakt starts with one connection, which can have any number of installations. The integration refers to one installation, so a project with repositories in two accounts has two integrations. Its scope is the list of repositories that the operator has added, even where an installation covers more.
+
+No repository is in two projects. afakt takes a forge's address for the same one, whether somebody types its host in capital letters or adds the port 443 that HTTPS uses anyway.
 
 ## What afakt syncs
 
