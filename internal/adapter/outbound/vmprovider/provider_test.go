@@ -15,6 +15,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -24,6 +25,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"go.tbhb.dev/afakt/internal/domain/worker"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/files"
 )
@@ -596,5 +598,115 @@ func TestLaunchKind(t *testing.T) {
 
 	if !errors.Is(launched, errManagedLaunch) || err != nil || len(left) != 0 {
 		t.Errorf("%v, left %v: %v", launched, left, err)
+	}
+}
+
+// managedStandIn has a claimed start that's due, and a supervisor that runs
+// script in its folder.
+func managedStandIn(t *testing.T, script string) (Provider, worker.Folder) {
+	t.Helper()
+
+	reg := newFixtureRegistry(t)
+	provider := standInProvider(t, reg, script)
+	provider.Managed, provider.Logs = true, filepath.Join(t.TempDir(), "logs")
+	claim := anIntent()
+	claim.Image, claim.ImageDigest = publishTools(t, reg)
+
+	err := errors.Join(os.MkdirAll(provider.Logs, privateDir), provider.Intend(claim))
+
+	err = errors.Join(err, provider.Received(onlyStart(t, provider), aReceipt(time.Time{})))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return provider, onlyStart(t, provider)
+}
+
+// wholeRecords writes the records of a main process that has ended, as a
+// supervisor does: each has the start and the boot of the attempt.
+const wholeRecords = `A=$(cat attempt); printf %s "$A" > marker
+printf '%s,"at":"2026-12-30T00:00:00Z"}' "${A%\}}" > started
+printf '%s,"code":0,"at":"2026-12-30T00:00:01Z"}' "${A%\}}" > finished`
+
+// Safety: the files of a workload from the server stay when its supervisor ends
+// or fails, and the start ends as a boot that failed.
+func TestRunStartKeepsFiles(t *testing.T) {
+	t.Parallel()
+
+	for name, script := range map[string]string{
+		"a supervisor that ends":  "touch work",
+		"a supervisor that fails": "touch work; exit 1",
+		"an empty record":         "touch work; echo '{}' > " + finishedRecord,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			provider, start := managedStandIn(t, script)
+
+			err := provider.RunStart(t.Context(), start, free)
+
+			_, workErr := os.Stat(filepath.Join(start.Dir, workDisk))
+			cause := storedCause(t, start.Dir)
+
+			if err == nil || workErr != nil || cause != worker.BootFailedReason {
+				t.Errorf("launch: %v, files: %v, cause %q", err, workErr, cause)
+			}
+		})
+	}
+}
+
+// A launch has worked if the main process ended before the supervisor's first
+// answer. The supervisor gets exactly what the intent and the receipt say.
+func TestRunStartEndsAtOnce(t *testing.T) {
+	t.Parallel()
+
+	provider, start := managedStandIn(t, "touch work; "+wholeRecords)
+
+	err := provider.RunStart(t.Context(), start, free)
+	again := provider.RunStart(t.Context(), start, free)
+	record, readErr := readBoot(start.Dir)
+	got := onlyStart(t, provider)
+
+	if errors.Join(err, again, readErr) != nil || got.ExitCode == nil || *got.ExitCode != 0 ||
+		got.Cause != nil {
+		t.Fatalf("launch: %v, %v, %v, %+v", err, again, readErr, got)
+	}
+
+	checkBootRecord(t, record)
+}
+
+// checkBootRecord wants what the intent and the receipt of managedStandIn say.
+func checkBootRecord(t *testing.T, record boot) {
+	t.Helper()
+
+	spec := record.Spec
+	want := workload.Resources{
+		VCPUs: 1, MemoryBytes: 1 << 30,
+		Disks: workload.DiskSizes{
+			Workspace: workload.MinDiskSize, Scratch: workload.MinDiskSize,
+		},
+	}
+
+	if !record.Managed || record.Client == nil || !spec.Streams.Input || spec.ImageCommand ||
+		!slices.Equal(spec.Command, []string{"make"}) || spec.Resources != want ||
+		spec.Labels[idLabel] != profileOwner || !strings.Contains(spec.ImageRef, "@sha256:") {
+		t.Errorf("boot record %+v", record)
+	}
+}
+
+// Safety: without the record of the attempt on the disk, nothing boots.
+func TestRunStartWithoutRecord(t *testing.T) {
+	t.Parallel()
+
+	for _, step := range steps() {
+		provider, start := managedStandIn(t, "touch booted")
+		provider.records = failingDisk(attemptRecord, step).writer()
+
+		err := provider.RunStart(t.Context(), start, free)
+
+		_, booted := os.Stat(filepath.Join(start.Dir, "booted"))
+		if err == nil || !errors.Is(booted, os.ErrNotExist) {
+			t.Errorf("%s: %v, %v", step, err, booted)
+		}
 	}
 }

@@ -23,6 +23,7 @@ go_library(
         "main.go",
         "managed.go",
         "managedboot.go",
+        "managedrecords.go",
         "managedstop.go",
         "model.go",
         "prepare.go",

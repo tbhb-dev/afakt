@@ -103,7 +103,10 @@ type guest struct {
 	dialed    func()      // Set only by tests, to delay a request.
 	keep      atomic.Bool // Only a kill deletes the folder.
 	remove    bool        // An attached run asked to delete the folder on exit.
-	left      error       // Why files stayed. Set before done closes.
+	managed   bool        // It's from the server, so its folder always stays.
+	// life is the pipe of such a supervisor, which ends with this program.
+	life *os.File
+	left error // Why files stayed. Set before done closes.
 }
 
 // Launch boots a new guest in a new folder, and fails if the folder exists.
@@ -153,11 +156,6 @@ func (p Provider) RunStart(
 	return p.bootOnce(ctx, start, room, p.launchStart)
 }
 
-// launchStart starts the supervisor of a start that's due.
-func (p Provider) launchStart(_ context.Context, lock *files.Lock, _ due) error {
-	return errors.Join(errManagedLaunch, lock.Unlock())
-}
-
 // removes reports whether an attached run asked to delete the folder on exit.
 func (p Provider) removes() bool { return p.client != nil && p.client.Remove }
 
@@ -179,38 +177,25 @@ func (p Provider) supervisorLog(dir string) string {
 
 func (p Provider) start(ctx context.Context, handle *guest, spec workload.WorkloadSpec) error {
 	dir := handle.dir
-	handle.socket = p.controlSocket(dir)
-	spec.Resources.Disks = cmp.Or(spec.Resources.Disks, workload.DefaultDiskSizes())
-	plan := boot{
-		Assets: p.Assets, Templates: "", Cache: p.Cache,
-		Socket: handle.socket, Log: handle.logPath, Spec: spec, Key: nil,
-	}
-	plan.Client = p.client
+	plan := p.plan(handle, spec)
 
-	if p.Profile != "" {
-		plan.Model = &Model{Profile: p.Profile, Socket: p.Link, Log: p.modelLog(dir)}
-	}
-
-	var lock *files.Lock
-
-	path := filepath.Join(dir, ownerLock)
-
-	err := atomicfile.Create(path)
-	if err == nil {
-		lock, err = files.TryLock(path, files.Exclusive)
-	}
-
+	lock, err := newLock(dir)
 	if err != nil {
-		// The folder is new, so at most the lock's file is in it.
-		_ = os.Remove(path)
-		_ = os.Remove(dir)
-
-		return errors.Join(err)
+		return err
 	}
 
+	return p.startLocked(ctx, handle, lock, plan)
+}
+
+// startLocked starts the supervisor of the folder whose lock the caller holds,
+// and hands the lock over to it.
+func (p Provider) startLocked(
+	ctx context.Context, handle *guest, lock *files.Lock, plan boot,
+) error {
+	dir := handle.dir
 	plan.Key = make([]byte, control.KeySize)
 
-	_, err = rand.Read(plan.Key)
+	_, err := rand.Read(plan.Key)
 	if err == nil {
 		handle.key = plan.Key
 
@@ -243,17 +228,15 @@ func (handle *guest) removeFiles(dir string) {
 }
 
 func (handle *guest) keepsFiles() bool {
+	if handle.managed {
+		return true
+	}
+
 	if handle.kills.Load() > 0 || handle.remove {
 		return false
 	}
 
-	if handle.keep.Load() {
-		return true
-	}
-
-	_, exited, err := readExit(handle.dir)
-
-	return exited || err != nil // A status that can't be read is one, too.
+	return handle.keep.Load() || handle.hasRun()
 }
 
 // reap waits for the spawned supervisor and removes its boot assets.
@@ -270,6 +253,10 @@ func (handle *guest) reap(cmd *exec.Cmd, dir string, lock *files.Lock, log *os.F
 	_ = log.Close()
 
 	handle.removeFiles(dir)
+
+	if handle.life != nil {
+		_ = handle.life.Close()
+	}
 
 	_ = lock.Unlock() // First, as in watch.
 
@@ -342,7 +329,10 @@ func (p Provider) spawn(ctx context.Context, handle *guest, lock *files.Lock, pl
 	err = p.startSupervisor(cmd, lock, plan.Spec.Labels[idLabel])
 	if err != nil {
 		_ = output.Close()
-		_ = os.RemoveAll(dir)
+
+		if !handle.managed { // No process has started there.
+			_ = os.RemoveAll(dir)
+		}
 
 		return errors.Join(err)
 	}

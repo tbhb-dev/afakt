@@ -7,6 +7,7 @@ package vmprovider
 // and for one that a worker finds after it has started again.
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"errors"
@@ -18,6 +19,7 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/worker"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/files"
+	"go.tbhb.dev/afakt/internal/support/atomicfile"
 )
 
 // errNotDue means that the start mustn't boot now.
@@ -36,7 +38,7 @@ type due struct {
 // worker stops, and the start ends without another boot.
 func (p Provider) bootOnce(
 	ctx context.Context, start worker.Folder, room func(context.Context) bool,
-	launch func(context.Context, *files.Lock, due) error,
+	launch func(context.Context, worker.Folder, *files.Lock, due) error,
 ) error {
 	lock, taken, err := takeFolder(start.Dir)
 	if !taken {
@@ -68,7 +70,11 @@ func (p Provider) bootOnce(
 
 	passed = true
 
-	err = launch(ctx, lock, ready)
+	err = launch(ctx, start, lock, ready)
+	if errors.Is(err, errNotDue) {
+		return nil // The reason to end is stored.
+	}
+
 	if err == nil || ctx.Err() != nil {
 		return err
 	}
@@ -156,13 +162,13 @@ func readDue(start worker.Folder) (due, error) {
 		return ready, errNotDue
 	}
 
-	return ready, unbooted(start.Dir)
+	return ready, absent(start.Dir, attemptRecord, markerRecord, causeRecord)
 }
 
-// unbooted fails with errNotDue if the folder has anything of a boot or a reason
-// to end. A record that's damaged counts, too.
-func unbooted(dir string) error {
-	for _, name := range []string{attemptRecord, markerRecord, causeRecord} {
+// absent fails with errNotDue if the folder has one of the records, which are of
+// a boot or of a reason to end. A record that's damaged counts, too.
+func absent(dir string, records ...string) error {
+	for _, name := range records {
 		_, err := os.Lstat(filepath.Join(dir, name))
 		if err == nil {
 			return errNotDue
@@ -207,4 +213,125 @@ func (p Provider) machineElsewhere(ctx context.Context, own string) bool {
 	}
 
 	return len(found.Unread) > 0
+}
+
+// spec is what a start boots: the image by exactly its digest, the sizes of the
+// stored workload, and the command of the receipt. It keeps its input open, so
+// that the supervisor can give the command its input and end it.
+func (d due) spec() (workload.WorkloadSpec, error) {
+	var spec workload.WorkloadSpec
+
+	memory, err := worker.ParseBytes(d.intent.Memory)
+	if err != nil {
+		return spec, fmt.Errorf("read the memory of the start: %w", err)
+	}
+
+	spec.ImageRef = pinned(d.intent.Image, d.intent.ImageDigest)
+	spec.Resources.VCPUs, spec.Resources.MemoryBytes = d.intent.VCPUs, memory
+	spec.Resources.Disks.Workspace = d.intent.Workspace
+	spec.Resources.Disks.Scratch = d.intent.Scratch
+	spec.Labels = map[string]string{idLabel: d.intent.Workload}
+	spec.Command, spec.ImageCommand = d.claim.Command, len(d.claim.Command) == 0
+	spec.Streams.Input = true
+
+	return spec, nil
+}
+
+// launchStart starts the supervisor of a start that's due, and returns once it
+// has taken over. The pipe to it stays open for as long as this program runs, so
+// that the workload ends with its worker.
+func (p Provider) launchStart(
+	ctx context.Context, start worker.Folder, lock *files.Lock, ready due,
+) error {
+	spec, err := ready.spec()
+	if err != nil {
+		return errors.Join(err, lock.Unlock())
+	}
+
+	life, lifeEnd, err := os.Pipe()
+	if err != nil {
+		return errors.Join(err, lock.Unlock())
+	}
+	// Only the supervisor may hold this end.
+	defer func() { _ = life.Close() }()
+
+	client := Client{Remove: false}
+	p.client, p.life = &client, life
+	p.lastLook = func() error { return p.lastCheck(start, ready.claim) }
+
+	handle := new(guest)
+	handle.dir, handle.done = start.Dir, make(chan struct{})
+	handle.logPath, handle.failedLog = p.supervisorLog(start.Dir), p.failedLog(start.Dir)
+	handle.managed, handle.life = true, lifeEnd
+
+	err = p.startLocked(ctx, handle, lock, p.plan(handle, spec))
+	if err != nil {
+		return errors.Join(err, lifeEnd.Close())
+	}
+
+	return handle.ready(ctx, cmp.Or(p.launch, launchLimit))
+}
+
+// lastCheck refuses a supervisor whose start has a reason to end by now.
+func (p Provider) lastCheck(start worker.Folder, claim claimed) error {
+	err := absent(start.Dir, markerRecord, causeRecord)
+	if err != nil {
+		return err
+	}
+
+	return p.inTime(start, claim)
+}
+
+// plan is what the supervisor of the guest of handle gets to boot spec.
+func (p Provider) plan(handle *guest, spec workload.WorkloadSpec) boot {
+	dir := handle.dir
+	handle.socket = p.controlSocket(dir)
+	spec.Resources.Disks = cmp.Or(spec.Resources.Disks, workload.DefaultDiskSizes())
+	plan := boot{
+		Assets: p.Assets, Templates: "", Cache: p.Cache,
+		Socket: handle.socket, Log: handle.logPath, Spec: spec, Key: nil,
+	}
+	plan.Client, plan.Managed = p.client, p.Managed
+
+	if p.Profile != "" {
+		plan.Model = &Model{Profile: p.Profile, Socket: p.Link, Log: p.modelLog(dir)}
+	}
+
+	return plan
+}
+
+// newLock takes the lock of the new folder dir, and removes the folder if it
+// can't.
+func newLock(dir string) (*files.Lock, error) {
+	var lock *files.Lock
+
+	path := filepath.Join(dir, ownerLock)
+
+	err := atomicfile.Create(path)
+	if err == nil {
+		lock, err = files.TryLock(path, files.Exclusive)
+	}
+
+	if err != nil {
+		// The folder is new, so at most the lock's file is in it.
+		_ = os.Remove(path)
+		_ = os.Remove(dir)
+
+		return nil, errors.Join(err)
+	}
+
+	return lock, nil
+}
+
+// hasRun reports whether the main process has ended by itself, or may have. For
+// a workload from the server, only a complete record of this start and this boot
+// says so.
+func (handle *guest) hasRun() bool {
+	if handle.managed {
+		return ranToEnd(handle.dir)
+	}
+
+	_, exited, err := readExit(handle.dir)
+
+	return exited || err != nil // A status that can't be read is one, too.
 }

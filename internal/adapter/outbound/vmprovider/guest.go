@@ -382,6 +382,16 @@ func (i taskInput) Close() error {
 
 func (g *guest) Done() <-chan struct{} { return g.done }
 
+// launched says whether a supervisor that has ended did its work. A folder from
+// the server always stays, so only its records say.
+func (g *guest) launched() bool {
+	if g.managed {
+		return g.hasRun()
+	}
+
+	return g.keepsFiles()
+}
+
 // ready waits for the first answer of the supervisor. A command of create can end
 // before that, and the supervisor with it. Then the launch has worked, too.
 func (g *guest) ready(ctx context.Context, limit time.Duration) error {
@@ -395,7 +405,7 @@ func (g *guest) ready(ctx context.Context, limit time.Duration) error {
 
 		select {
 		case <-g.done:
-			if g.keepsFiles() {
+			if g.launched() {
 				return nil
 			}
 

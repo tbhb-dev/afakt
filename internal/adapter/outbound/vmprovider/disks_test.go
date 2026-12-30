@@ -384,16 +384,10 @@ func TestPrepareStart(t *testing.T) {
 	reg := newFixtureRegistry(t)
 	provider := standInProvider(t, reg, "exit 1")
 	provider.Managed = true
-	layer := reg.Put("application/vnd.oci.image.layer.v1.tar", vmimagetest.Tar(t, nil))
-	config := reg.Put("application/vnd.oci.image.config.v1+json", fmt.Appendf(nil,
-		`{"os":"linux","architecture":%q,"rootfs":{"type":"layers","diff_ids":[%q]}}`,
-		runtime.GOARCH, layer.Digest))
-	image := reg.Manifest(t, config, layer)
-	reg.Tag("custom/tools", latestTag, image)
 
 	var needs worker.Preparation
 
-	needs.Image, needs.ImageDigest = reg.Host()+"/custom/tools:latest", image.Digest.String()
+	needs.Image, needs.ImageDigest = publishTools(t, reg)
 
 	var heard atomic.Int64
 
@@ -445,7 +439,7 @@ type launches struct {
 	failure error
 }
 
-func (l *launches) launch(_ context.Context, lock *files.Lock, _ due) error {
+func (l *launches) launch(_ context.Context, _ worker.Folder, lock *files.Lock, _ due) error {
 	l.count++
 
 	return errors.Join(l.failure, lock.Unlock())
@@ -580,29 +574,36 @@ func TestBootFailsBeforeMarker(t *testing.T) {
 	cancel()
 
 	for name, test := range map[string]struct {
-		failure error
-		marker  bool
-		ctx     context.Context //nolint:containedctx // The row's own.
-		cause   string
+		failure  error
+		marker   bool
+		shutdown bool
+		cause    string
 	}{
-		"a supervisor":  {errFull, false, t.Context(), worker.BootFailedReason},
-		"an image":      {workload.ErrImage, false, t.Context(), worker.ImageReason},
-		"after marker":  {errFull, true, t.Context(), ""},
-		"shutting down": {context.Canceled, false, ended, ""},
+		"a supervisor":  {errFull, false, false, worker.BootFailedReason},
+		"an image":      {workload.ErrImage, false, false, worker.ImageReason},
+		"after marker":  {errFull, true, false, ""},
+		"shutting down": {context.Canceled, false, true, ""},
 	} {
 		provider, start := claimedStart(t, time.Time{})
 		boots := launches{count: 0, failure: test.failure}
 		launch := boots.launch
 
 		if test.marker {
-			launch = func(ctx context.Context, lock *files.Lock, ready due) error {
+			launch = func(
+				ctx context.Context, start worker.Folder, lock *files.Lock, ready due,
+			) error {
 				write(t, start.Dir, markerRecord, "{}")
 
-				return boots.launch(ctx, lock, ready)
+				return boots.launch(ctx, start, lock, ready)
 			}
 		}
 
-		err := provider.bootOnce(test.ctx, start, free, launch)
+		ctx := t.Context()
+		if test.shutdown {
+			ctx = ended
+		}
+
+		err := provider.bootOnce(ctx, start, free, launch)
 		cause := storedCause(t, start.Dir)
 
 		if !errors.Is(err, test.failure) || cause != test.cause || boots.count != 1 {
@@ -654,4 +655,19 @@ func TestBootOrders(t *testing.T) {
 			run.Fatalf("%d boots", boots.count)
 		}
 	})
+}
+
+// publishTools adds an image of a workload to reg, and returns its reference and
+// its digest.
+func publishTools(t *testing.T, reg *fixtureRegistry) (string, string) {
+	t.Helper()
+
+	layer := reg.Put("application/vnd.oci.image.layer.v1.tar", vmimagetest.Tar(t, nil))
+	config := reg.Put("application/vnd.oci.image.config.v1+json", fmt.Appendf(nil,
+		`{"os":"linux","architecture":%q,"rootfs":{"type":"layers","diff_ids":[%q]}}`,
+		runtime.GOARCH, layer.Digest))
+	image := reg.Manifest(t, config, layer)
+	reg.Tag("custom/tools", latestTag, image)
+
+	return reg.Host() + "/custom/tools:latest", image.Digest.String()
 }
