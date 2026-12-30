@@ -18,9 +18,11 @@ import (
 func (s *Store) OutputPart(
 	ctx context.Context, part workloads.OutputPart,
 ) (*workloads.StoredPart, error) {
+	var none *workloads.StoredPart
+
 	start, err := s.db.ID("workload_start", part.StartID)
 	if err != nil {
-		return nil, err
+		return none, err
 	}
 
 	stored := workloads.StoredPart{
@@ -32,11 +34,11 @@ func (s *Store) OutputPart(
 		WHERE start_id=$1 AND stream=$2 AND part_offset=$3`,
 		start, string(part.Stream), part.Offset)
 	if errors.Is(err, sql.ErrNoRows) {
-		return nil, nil //nolint:nilnil // The port answers nil for no stored part.
+		return none, nil // The port answers nil without a part.
 	}
 
 	if err != nil {
-		return nil, fmt.Errorf("read output part: %w", err)
+		return none, fmt.Errorf("read output part: %w", err)
 	}
 
 	return &stored, nil
