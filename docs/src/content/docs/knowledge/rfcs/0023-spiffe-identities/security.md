@@ -121,7 +121,7 @@ A backup of the database brings back what somebody has removed since then:
 | Instances that ended since the backup | The worker's next report doesn't have them. The server then records their loss |
 | Instances that started since the backup | The server doesn't know them, and [has the worker stop them](../../engineering/architecture/workloads/scheduling.md#reports) |
 
-RFC-0022 has [two commands after a restore](../0022-passkeys-and-oauth/steps.md#after-approval) for people's sign-ins. The list of workers comes beside them in the manual.
+The manual has this step beside [RFC-0022's two commands after a restore](../0022-passkeys-and-oauth/enrolling.md#after-a-restore), and until the operator takes it, a removed worker can get certificates with its lasting key, and new workloads with their credentials.
 
 ## A plain token or one with a key
 
@@ -134,7 +134,7 @@ The token for the workload API is a bearer token. Whoever has it can use it. If 
 | Each request | The token | The token, and a signature over the request with the time |
 | To build | Nothing more | A first exchange that binds the token, a signature in the supervisor and its check in the server, and a rule for repeated ones. That's about a week with its tests, a guess |
 
-**Recommended: the plain one.** What's left is a token in a log, and [a test](threat-model.md#requirements) searches the logs for it. If the workload API ever has to be open to the internet, build the key first.
+**The operator chose the plain one.** What's left is a token in a log, and [a test](threat-model.md#requirements) searches the logs for it. If the workload API ever has to be open to the internet, build the key first.
 
 ## On the open internet
 

@@ -124,7 +124,7 @@ The [worker API](tokens-and-routes.md#worker-api) uses Transport Layer Security 
 - **Without an answer, a worker asks again with its saved lasting key.** After a restart of its program, the operator pastes the same command again, or one with a new token after the five minutes.
 - **`WorkerTokenUsed` can mean that a stranger was first.** The command says so, with the ID of the token. `afakt worker token list` shows which worker used it, and `afakt worker remove` ends that one.
 - **A refused join doesn't use the token up.** If another worker [has the name](../../engineering/faults/worker-name-in-use.md), the answer is 409 with `NameInUse`. The operator picks another name and pastes the same command again.
-- **A new token with a known lasting key gives the same worker.** A worker that kept its key but can't check the server anymore comes back this way.
+- **A new token with a known lasting key gives the same worker,** unless somebody has removed that one. After a removal, the worker gets a new ID. A worker that kept its key but can't check the server anymore comes back this way.
 
 ## Renewal
 
@@ -137,7 +137,7 @@ The [worker API](tokens-and-routes.md#worker-api) uses Transport Layer Security 
 
 ### The signed statement
 
-For this, the worker connects without a certificate of its own, and checks the server's as at the join. Then it sends a JWT that it has signed itself:
+For this, the worker connects without a certificate of its own, and checks the server's as at the join. Then it sends a JWT that it has signed itself, in the `Authorization` header:
 
 | Part | Content |
 | --- | --- |

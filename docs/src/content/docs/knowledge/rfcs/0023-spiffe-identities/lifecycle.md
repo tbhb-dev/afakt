@@ -20,12 +20,12 @@ The private key of a worker's or workload's certificate stays in the process tha
 
 ## The start of a workload
 
-![With its certificate, the worker claims a start on the worker API. It gets the receipt, a token for the workload API, and the trust bundle, and passes the last two to the supervisor through a pipe. The supervisor makes a key. With its token, it sends a certificate request to the workload API, which returns a certificate for the workload. Its proxy starts and gets the certificate, the key, and the tokens for the API and the models. Then the guest boots with files that contain no secret. Its agent connects, and the proxy shows the certificate. After that passes, the agent sends hello and opens the control stream. The proxy's first call on it sets the clock, and all others follow.](./issuing.d2)
+![With its certificate, the worker claims a start on the worker API. It gets the receipt, a token for the workload API, the trust bundle, and the addresses of the workload API and the REST API. All but the receipt go to the supervisor through a pipe. The supervisor makes a key. With its token, it sends a certificate request to the workload API, which returns a certificate for the workload. Its proxy starts and gets the certificate, the key, and the tokens for the API and the models. Then the guest boots with files that contain no secret. Its agent connects, and the proxy shows the certificate. After that passes, the agent sends hello and opens the control stream. The proxy's first call on it sets the clock, and all others follow.](./issuing.d2)
 
-1. **The worker claims the start** with `POST /v1/starts/{id}/claim`. If the worker has the reservation, the answer has the receipt, and beside it a token for the workload API and the trust bundle.
-2. **The worker starts the supervisor** and passes the token, the bundle, and the [control key](../../engineering/security/controls/control-key.md) through a pipe. They're never in an argument, a variable, or a file.
+1. **The worker claims the start** with `POST /v1/starts/{id}/claim`. If the worker has the reservation, the answer has the receipt. Beside it are a token for the workload API, the trust bundle, and [two addresses](tokens-and-routes.md#services-and-addresses).
+2. **The worker starts the supervisor** and passes these three and the [control key](../../engineering/security/controls/control-key.md) through a pipe. The token and the control key are never in an argument or a variable. Only the control key is also in a file, in the workload's folder.
 3. **A new key comes next.** With it, the supervisor sends a certificate request to the workload API, and the server signs a certificate for the token's workload.
-4. **Then it starts the proxy** and passes it the certificate with its key, and the tokens for the API and the models if the spec allows them. It deletes its own copy of the key.
+4. **Then it starts the proxy** and passes it the certificate with its key, the two addresses, and the tokens for the API and the models if the spec allows them. It deletes its own copy of the key.
 5. **The guest boots** with [two files that aren't secret](authority.md#the-guests-files). The guest agent dials the host and checks the certificate.
 6. **As [today](../../engineering/architecture/workloads/vm-control-api.md#setup), the guest agent sends `hello`** and opens the control stream. Then the port closes. The first call on the stream is `syncClock`, and all others follow.
 
@@ -42,7 +42,7 @@ A repeated claim gets the same receipt with a new token. The server never stores
 | Tokens for the API and the models | The supervisor | The same | With less than 90 seconds left, or when the proxy needs one |
 
 - **About halfway means a random moment** between 40% and 60% of the lifetime. Otherwise, all workers that start together would also renew together.
-- **A supervisor renews by itself for 24 hours at most.** Its token has the time when a worker last vouched for it. After that, it asks its worker, as after a sleep. A stolen token then can't go on for as long as the instance runs.
+- **A supervisor renews by itself for 24 hours at most.** At a claim and at `reissue`, the server writes its own time into the token's claim `vouched_at`. A renewal copies that time, and never moves it. When it's more than 24 hours ago by the server's clock, `POST /v1/token` answers 401. The supervisor then asks its worker, as after a sleep. A stolen token can't go on for as long as the instance runs.
 - **Clients count a token's time from its arrival,** so their clock doesn't matter for it.
 - **After a failure,** a client tries again after 1 second, and then after twice as long each time, up to 1 minute, each with a random part.
 - **A new certificate doesn't disturb the guest's connection.** An open one goes on, and the next one gets the new certificate. A [trial](changes-and-plan.md#trial-results) showed that.
@@ -50,7 +50,7 @@ A repeated claim gets the same receipt with a new token. The server never stores
 
 ## Resume from saved memory
 
-A resume continues the same instance with a new supervisor and a new proxy. The saved memory has no key and no token of afakt's.
+A resume continues the same instance with a new supervisor and a new proxy. The saved memory has no key and no token of an identity. The new proxy has the same certificate authority for programs in the guest as the old one, because that key waits in the encrypted file with the saved memory, as in [RFC-0019](../0019-workload-trust-boundary/processes.md#suspended-instances).
 
 1. With its claim of the resume, the worker gets a new token. The instance number is the same.
 2. As at a start, the new supervisor gets a new certificate.
@@ -72,6 +72,8 @@ If the check fails, because [somebody replaced the authority](authority.md#a-gue
 1. A supervisor's next request gets 401.
 2. It asks its worker through the control socket, and the worker sends `POST /v1/starts/{id}/reissue`.
 3. With the new token, it gets new ones for the proxy. A program's request waits in the proxy for that long.
+
+**If a request of the proxy gets the 401 first,** the proxy asks its supervisor for new tokens, and the same steps follow. It doesn't send that request again, because it hasn't kept the body. The program gets 503 with `Retry-After: 1`, and `af` or the harness tries again. It never sees the 401, which a harness could take for a failed sign-in. For models, the header `Afakt-Llm-Gateway-Error` tells the server's own 401 from [a provider's](../../engineering/architecture/workloads/network-credentials.md#errors), which goes on to the harness.
 
 If the worker is away too, its workloads have no models and no API until it's back. Their containers run on.
 
@@ -120,7 +122,7 @@ These are constants in one file of the module `identity`. They can become settin
 | Failure | Result |
 | --- | --- |
 | A worker's clock is more than 10 minutes behind the server's, or about half an hour ahead | The worker refuses the server's certificate before it sends anything. It says so with its own time, and tries again |
-| The clock is as far behind, but the server's certificate is old enough to pass | The server refuses the [signed statement](joining.md#the-signed-statement) with 401 and `StatementExpired`. The worker says so with its own time, and tries again with a new statement. It never sets the computer's clock |
+| The clock is so far behind that the statement ended more than the permitted minute ago, but the server's certificate is old enough to pass | The server refuses the [signed statement](joining.md#the-signed-statement) with 401 and `StatementExpired`. The worker says so with its own time, and tries again with a new statement. It never sets the computer's clock |
 | The server is away | Containers run on. Everything that needs the server fails, and works again after the next try |
 | The worker is away | Supervisors renew by themselves for up to 24 hours. After a sleep, or a restart of the server, they need the worker |
 | Somebody locked the keychain before the worker's start | The worker says so and tries again each minute. [Its supervisors run on](../../engineering/faults/keychain-locked.md) |

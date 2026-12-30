@@ -22,7 +22,7 @@ Each step replaces the old way in one change, and removes its code, tests, and p
 
 | Source | Replaced | Kept |
 | --- | --- | --- |
-| The decision for afakt's own authority, and for a token of each launch | The offline root with an intermediate, which is [question 4](index.md#questions-for-the-operator). The supervisor's certificate toward the server. The token's subject was a launch, and is now the workload with the number of its instance | An authority in the server, `go-spiffe`, a certificate request, whose key never leaves the process, and renewal near halfway |
+| The decision for afakt's own authority, and for a token of each launch | The offline root with an intermediate. The server has [one key](authority.md#one-key-and-no-intermediate) instead. The supervisor's certificate toward the server. The token's subject was a launch, and is now the workload with the number of its instance | An authority in the server, `go-spiffe`, a certificate request, whose key never leaves the process, and renewal near halfway |
 | [RFC-0019](../0019-workload-trust-boundary/processes.md#connections-to-the-server) | A certificate for each of the two connections to the server. Tokens replace them | Two processes, two connections, the proxy's sandbox, and the way of a credential |
 | [RFC-0009](../0009-credential-brokering/rules.md) | Nothing | It gets one more kind, `afaktAPI` |
 | [RFC-0018](../0018-module-layout/api.md#workers-and-workloads) | The certificate as proof on `workload/v1`. That's a token now | The certificate as proof on `worker/v1`, and all folders |
@@ -36,7 +36,7 @@ Each step replaces the old way in one change, and removes its code, tests, and p
 | [Agent identity](../../engineering/architecture/agents/identity.md) | The launch token goes. The workload's token takes its place |
 | [Network credentials](../../engineering/architecture/workloads/network-credentials.md) | A model request has a token in place of the header `Afakt-Workload-Id` |
 | [Network egress](../../engineering/architecture/workloads/network-egress.md) | `api.afakt.internal` opens for a workload with an `afaktAPI` entry |
-| [Supervision](../../engineering/architecture/workloads/supervision.md) and [kept files](../../engineering/architecture/workloads/kept-files.md) | Saved memory has no key of the guest's connection |
+| [Supervision](../../engineering/architecture/workloads/supervision.md) and [kept files](../../engineering/architecture/workloads/kept-files.md) | Saved memory has no key of the guest's connection. The key of the workload's certificate authority stays in its file |
 | [Security records](../../engineering/security/index.md) | The [new threats, controls, and boundaries](threat-model.md), once a step is on `main`. A1 gets a link to A9. AF7 goes |
 | [Audited actions](../../engineering/architecture/audit/actions.md) | The [new records](security.md#records) |
 | [Command standard](../../../../../rules/engineering/go/cli.yaml#go-cli-007) | The nouns `token` and `authority`, and the verbs `join` and `leave` |
@@ -54,7 +54,7 @@ Each step replaces the old way in one change, and removes its code, tests, and p
 | [C5](../../engineering/security/controls/one-connection-per-boot.md) | The guest checks the host's certificate, and shows none |
 | [`control-key`](../../../../../requirements/supervisor/control-key.yaml) and [C7](../../engineering/security/controls/control-key.md) | Nothing. The control socket keeps its key |
 
-The threat model has [14 new requirements](threat-model.md#requirements). New pages under `engineering/faults/` cover a worker token that somebody else has used, two workers with one key, a certificate that the server didn't issue, and a worker that can't check its server anymore. Three more cover a supervisor that has renewed for 24 hours without its worker, a clock that the server refuses, and a join that broke off.
+The threat model has [14 new requirements](threat-model.md#requirements). New pages under `engineering/faults/` cover a worker token that somebody else has used, two workers with one key, a certificate that the server didn't issue, and a worker that can't check its server anymore. Five more cover a supervisor that has renewed for 24 hours without its worker, a clock that the server refuses, a join that broke off, a signing that fails after the join's transaction, and a `reissue` that fails after a restart.
 
 The page for each new route in `manual/reference/api` comes with the step that builds the route.
 
@@ -80,7 +80,7 @@ RFC-0019's first version comes first. Each step is useful without the next one. 
 | Step | Contains | Replaces | Done when |
 | --- | --- | --- | --- |
 | **1. A worker joins** | The authority, the token key, [each check](threat-model.md#each-pair) with its test, the worker API at its own address, worker tokens, the question, the join, renewal, the lasting key, and the records | The worker's ID in reports and claims, and `link.sock` for workers | A worker on a second computer joins with the pasted command and takes a workload. It goes on after three hours of sleep. A removed one fails with its next request |
-| **2. A supervisor has a token** | The workload API at its own address, the token with a claim, renewal, and `reissue` | The worker's ID and claim in the address of the credentials | Workloads on a second computer can have `credentials`. An ended instance gets nothing. After a restart of the server, a supervisor has a new token within 10 seconds of its first request |
+| **2. A supervisor has a token** | The workload API at its own address, both addresses and the token with a claim, renewal, and `reissue` | The worker's ID and claim in the address of the credentials | Workloads on a second computer can have `credentials`. An ended instance gets nothing. After a restart of the server, a supervisor has a new token within 10 seconds of its first request |
 | **3. Model requests with a token** | The audience `llm` | The header `Afakt-Workload-Id`, and `link.sock` | A token for another service, or of an ended instance, fails |
 | **4. `af` calls the API** | `afaktAPI`, the audience `api`, the launch of a request, and the kinds of caller on each route | The refusal of `api.afakt.internal` | `af` gets an answer from the API in a workload, and a refusal from every route for workers |
 | **5. The guest checks a certificate** | The guest's two files and its check | Both certificates of each boot, which sign themselves | A certificate of another workload fails on each system. The right one passes, also with a clock three hours behind |

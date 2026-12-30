@@ -35,7 +35,7 @@ Both are for ECDSA with P-256.
 
 ### One key and no intermediate
 
-An earlier decision has a root that's offline and an intermediate in the server. **This RFC proposes one key for the first version,** which signs every certificate itself. It's [question 4](index.md#questions-for-the-operator).
+**The first version has one key,** which signs every certificate itself. The operator decided that. It replaces an earlier decision, with an offline root and an intermediate in the server.
 
 | | Root and intermediate in the server | Root offline | One key |
 | --- | --- | --- | --- |
@@ -57,7 +57,7 @@ An earlier decision has a root that's offline and an intermediate in the server.
 
 ### Certificates that the server knows
 
-**The server keeps the serial number of each certificate for a worker until that one ends.** On the worker API, it refuses one that isn't on the list, and raises an alarm. A valid signature on an unknown certificate means that somebody else has the authority's key.
+**The server keeps a list of its certificates for workers, each until it ends.** An entry has the worker's ID, the serial number, and the SHA-256 of the public key. On the worker API, the server refuses a certificate unless all three match an entry, and raises an alarm. A valid signature on any other certificate means that somebody else has the authority's key. A serial number alone wouldn't show that, because they can copy one.
 
 The list is one small table, and the server writes a row whenever it issues. Workloads' certificates aren't on it, because no service of the server accepts them.
 
@@ -104,6 +104,7 @@ On `main`, each boot gets two certificates that sign themselves, and the guest g
 | `workload-id` | The ID that the host has to show, `spiffe://prod.example.com/workload/ID` |
 
 - **They take the way of today's files.** The supervisor appends them to the initial file system that the machine boots from, and `init` copies them into a folder in memory that no container gets. The folder has 64 KiB, and the files take two pages of 4 KiB.
+- **They're `PEM`, and not the bundle's JSON.** Its sequence number only helps with an update, and [a running guest gets none](#a-guest-and-a-new-authority). `PEM` also saves about 0.9 MiB in the guest's program.
 - **None is a secret,** so they stay there. If the guest agent crashes, it can connect again. That answers an [open question](../../engineering/architecture/workloads/identity.md#open-questions).
 
 ### The guest's check

@@ -120,7 +120,7 @@ These old threats change, and keep their names:
 | R22 | A backup or a copy of the disk has the authority's key | It's in the secret store. The token key is in no store at all | [Fixed](authority.md#keys) |
 | R22 | Somebody signs a certificate for a worker with the stolen key | The server knows each certificate that it issued. It refuses this one and raises an alarm | [Fixed](authority.md#certificates-that-the-server-knows) |
 | R22 | Somebody passes for the server toward a worker | They also need a place in the network between the two. Only a new authority helps | Accepted, with [steps for the operator](security.md#after-a-stolen-authority-key) |
-| R22 | Somebody steals an intermediate, and not the root | The design doesn't have one. It would have worked on until its end | [Fixed](authority.md#one-key-and-no-intermediate), question 4 |
+| R22 | Somebody steals an intermediate, and not the root | The design doesn't have one. It would have worked on until its end | [Fixed](authority.md#one-key-and-no-intermediate) |
 | R23 | Somebody finds the string in a chat, a history, or a list of processes, and uses it first | It works once, for 5 minutes. The operator's own paste then fails with `WorkerTokenUsed`, and says to remove the other worker | [Fixed](joining.md#a-token-works-once) |
 | R23 | Somebody with a stolen sign-in of the operator creates a token | A record with the sign-in, and the list of workers | Accepted. Later, an approval with a passkey |
 | R24 | The operator pastes a command from somebody else | The command shows the server and asks, unless it has `--yes` | [Fixed](joining.md#the-question-before-a-join) |
@@ -131,13 +131,14 @@ These old threats change, and keep their names:
 | R26 | A hostile worker tries to get the input or the credentials of another worker's workload | The ID comes from the certificate. A start of another worker gets 404, like one that doesn't exist | [Fixed](tokens-and-routes.md#rights-of-a-hostile-worker) |
 | R26 | It says that it has much free room, and gets more work | A label that a person set decides where sensitive work goes | Accepted |
 | R26 | It keeps the credentials that its workloads had | The operator revokes them at each site | Accepted |
-| R27 | Somebody sends a token from another computer | It ends after 5 or 15 minutes, or with the instance | Accepted, question 2 |
+| R27 | Somebody sends a token from another computer | It ends after 5 or 15 minutes, or with the instance | [Accepted](security.md#a-plain-token-or-one-with-a-key) |
 | R27 | They renew it again and again | After 24 hours, only the worker can get a new one | [Fixed](lifecycle.md#renewal) |
 | R27 | An ingress gateway in front of the REST API reads a token | The operator trusts it already, because it sees their own tokens too | Accepted |
 | R27 | A late request of an old instance meets the next launch | The number of the instance is in the token | [Fixed](tokens-and-routes.md#checks-of-a-token) |
 | R28 | A worker passes for the server at a join | The exact ID, before the token goes out | [Fixed](joining.md#the-requests) |
 | R28 | A compromised proxy connects to the worker API with the workload's certificate | The kind of ID, `/worker/ID` | [Fixed](tokens-and-routes.md#checks-of-a-certificate) |
 | R28 | A token with a second audience, another header, or another algorithm | afakt's checks around the library | [Fixed](tokens-and-routes.md#checks-of-a-token) |
+| R28 | A request has two proofs, and the server checks one and believes the other | Each route counts only its own. A renewal with both fails | [Fixed](tokens-and-routes.md#two-proofs-in-one-request) |
 | R29 | A certificate request has the server's name in it, or wants to be an authority | Only the public key counts. The authority's certificate rules out another authority below it | [Fixed](authority.md#a-certificate) |
 | R29 | A hundred joins at once with one token | One transaction | [Fixed](joining.md#a-token-works-once) |
 | R30 | An open connection goes on after its certificate has ended, or after somebody has removed its worker | Each request checks both | [Fixed](tokens-and-routes.md#checks-of-a-certificate) |
@@ -161,23 +162,23 @@ These old threats change, and keep their names:
 
 ## Each pair
 
-A check that takes one proof for another is the likeliest mistake here. Each cell says what refuses the proof first. The [trial](changes-and-plan.md#trial-results) ran every pair of tokens and every certificate at the worker API, but not the two statements in each other's place.
+A check that takes one proof for another is the likeliest mistake here. Each cell says what refuses the proof first. The [trial](changes-and-plan.md#trial-results) ran every pair of tokens and every certificate at the worker API. It didn't try the two statements in each other's place, or a token in the body of a join.
 
-| Somebody shows | `POST /v1/join` | `POST /v1/token`, worker API | Rest of the worker API | Workload API | Route for models | REST API |
-| --- | --- | --- | --- | --- | --- | --- |
-| Join token | **Works,** but only with the statement of a join | `typ` | No certificate | Audience | Audience | Audience |
-| Statement of a join, with the join token in `sub` | **Works,** but only with that token | `sub` | No certificate | `typ` | `typ` | `typ` |
-| Statement of a renewal, with the worker in `sub` | `typ` as the token, `sub` as the statement | **Works** | No certificate | `typ` | `typ` | `typ` |
-| Token for the workload API | Audience | `typ` | No certificate | **Works** | Audience | Audience |
-| Token for the models | Audience | `typ` | No certificate | Audience | **Works** | Audience |
-| Token for the API | Audience | `typ` | No certificate | Audience | Audience | **Works** |
-| A person's access token | Form | Form | No certificate | Form | Form | **Works,** as that person |
-| Placeholder of a guest | Form | Form | No certificate | Form | Form | Form |
-| Worker's certificate | Doesn't count | **Works** | **Works** | Doesn't count | Doesn't count | Doesn't count |
-| Workload's certificate | Refused, by its ID | Refused, by its ID | Refused, by its ID | Doesn't count | Doesn't count | Doesn't count |
-| Server's certificate | The same | The same | The same | Doesn't count | Doesn't count | Doesn't count |
+| Somebody shows | `POST /v1/join`, header | `POST /v1/join`, body | `POST /v1/token`, worker API | Rest of the worker API | Workload API | Route for models | REST API |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Join token | **Works,** but only with the statement in the body | `typ` | `typ` | No certificate | Audience | Audience | Audience |
+| Statement of a join, with the join token in `sub` | `typ` | **Works,** but only with that token in the header | `sub` | No certificate | `typ` | `typ` | `typ` |
+| Statement of a renewal, with the worker in `sub` | `typ` | `sub` | **Works** | No certificate | `typ` | `typ` | `typ` |
+| Token for the workload API | Audience | `typ` | `typ` | No certificate | **Works** | Audience | Audience |
+| Token for the models | Audience | `typ` | `typ` | No certificate | Audience | **Works** | Audience |
+| Token for the API | Audience | `typ` | `typ` | No certificate | Audience | Audience | **Works** |
+| A person's access token | Form | Form | Form | No certificate | Form | Form | **Works,** as that person |
+| Placeholder of a guest | Form | Form | Form | No certificate | Form | Form | Form |
+| Worker's certificate | Doesn't count | Doesn't count | **Works** | **Works** | Doesn't count | Doesn't count | Doesn't count |
+| Workload's certificate | Refused, by its ID | The same | The same | The same | Doesn't count | Doesn't count | Doesn't count |
+| Server's certificate | Refused, by its ID | The same | The same | The same | Doesn't count | Doesn't count | Doesn't count |
 
-**Doesn't count** means that the server never requests a certificate there. A token still has to come. **Anything from another deployment** fails because of its trust domain, or because of its signature if both have the same name.
+**A join needs both parts,** and fails without either. **Doesn't count** means that the server ignores a certificate or never requests one. The route's [own proof](tokens-and-routes.md#two-proofs-in-one-request) still has to come. **Anything from another deployment** fails because of its trust domain, or because of its signature if both have the same name.
 
 | Somebody shows, as the server | To a worker, a supervisor, or the proxy | To a guest |
 | --- | --- | --- |
@@ -220,9 +221,9 @@ These are proposals for `docs/src/requirements/`. Each gets its file with the st
 | `join-checks-server` | When a worker joins | Worker | check for the server's own ID before it sends the token | No request gets to a listener with another worker's certificate |
 | `join-asks-first` | When a person runs `afakt worker join` | Command-line tool | show the server's address and trust domain, and wait for a yes | Without a terminal and without `--yes`, nothing happens |
 | `certificate-names-from-record` | When it signs a certificate | Server | take only the public key from the request | A request with the server's name and with an authority's rights gets a worker's ordinary certificate |
-| `proof-of-another-kind` | If a route gets a proof that's for another route | Server | refuse it | Each cell of the [table](#each-pair) |
+| `proof-of-another-kind` | If a route gets a proof that's for another route | Server | give it no right | Each cell of the [table](#each-pair), a join without one of its two parts, and a renewal with two proofs |
 | `certificate-at-each-request` | While a worker's connection is open | Server | check the certificate's end and the worker's record at each request | The certificate ends, and somebody removes the worker. Each time, the next request fails |
-| `certificate-not-issued` | If a certificate is valid and isn't on the server's list | Server | refuse it, and raise an alarm | A certificate that a copy of the authority's key signed |
+| `certificate-not-issued` | If a certificate is valid and isn't on the server's list | Server | refuse it, and raise an alarm | A certificate that a copy of the authority's key signed, also with a serial number from the list |
 | `worker-own-starts` | If a worker sends the ID of another worker's start | Server | answer as if it didn't exist | Each route below `/v1/starts/{id}/` |
 | `two-workers-one-key` | If two running workers have the same identity | Server | give neither of them new work, and raise an alarm | A copied folder starts on a second computer |
 | `identity-after-sleep` | When a computer wakes up after its certificates have ended | Worker | get a new one without a person | The clock moves on by three hours, and by 30 days |

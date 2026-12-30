@@ -43,6 +43,11 @@ The operator decided these points on 2026-12-30:
 - [A worker joins](joining.md) with a token from the command line first. The web UI's page for workers comes later.
 - Each service of the server has [a listener and an address of its own](tokens-and-routes.md#services-and-addresses).
 - [Lifetimes](lifecycle.md#lifetimes) can become settings later. The first build has them as constants in one place.
+- The kind of credential for afakt's own API is [`afaktAPI`](tokens-and-routes.md#a-program-in-the-workload). Like the other [kinds](../0009-credential-brokering/rules.md#one-kind-for-each-entry), it has the name of what it opens.
+- The token for the workload API is [a plain one](security.md#a-plain-token-or-one-with-a-key). It stays in the memory of trusted programs, and lasts 15 minutes. Before anybody opens that API to the internet, the token has to be bound to a key.
+- The guest gets the server's certificates [as `PEM`](authority.md#the-guests-files).
+- The first version has [one key for certificates](authority.md#one-key-and-no-intermediate) in the server, without an offline root or an intermediate. This replaces an earlier decision.
+- `afakt worker join` [asks before it joins](joining.md#the-question-before-a-join).
 
 **Everything else in these pages is a proposal.** Nobody has built any of it. The [first version of RFC-0019](../0019-workload-trust-boundary/steps.md#the-first-version) comes before this one.
 
@@ -100,15 +105,3 @@ In these pages, the trust domain is `prod.example.com`. It's made up, and it isn
 - **The server checks a worker at [each request](tokens-and-routes.md#checks-of-a-certificate),** and knows every certificate that it issued.
 - **A supervisor needs its worker [once a day](lifecycle.md#renewal).** A stolen token can't renew itself forever.
 - **[A question](joining.md#the-question-before-a-join) comes before a join.**
-
-## Questions for the operator
-
-| # | Question | Recommendation |
-| --- | --- | --- |
-| 1 | Is the kind of credential for afakt's own API called `afaktAPI` or `afaktJWT`? | `afaktAPI`. The other [kinds](../0009-credential-brokering/rules.md#one-kind-for-each-entry) have the name of what they open, and not of the format |
-| 2 | Is the token for the workload API a plain bearer token, or does it work only with a key of the supervisor? | [Plain](security.md#a-plain-token-or-one-with-a-key). It's only in the memory of programs that you trust, and on encrypted connections |
-| 3 | Your sketch has a SPIFFE bundle in JSON for the guest. May it get the same certificates in the `PEM` format? | Yes. The bundle's sequence number only helps with an update, and [a running guest gets none](authority.md#a-guest-and-a-new-authority). `PEM` also saves about 0.9 MiB in the guest's program |
-| 4 | An earlier decision has an offline root and an intermediate. Is [one key](authority.md#one-key-and-no-intermediate) in the server enough for the first version? | Yes. The offline root would need your signature each month, and a stolen intermediate would still work until its end |
-| 5 | May `afakt worker join` [ask before it joins](joining.md#the-question-before-a-join)? It's one more key to press after the paste | Yes. Otherwise, one wrong paste gives your computer to somebody else's server |
-
-**Model requests have an audience of their own,** and that's no longer a question. The proxy may not have the token for the workload API, and one for the REST API would let a workload without an `afaktAPI` entry call it.

@@ -33,6 +33,8 @@ sidebar: {label: Tokens and routes, order: 4}
 - **On these two, the server shows its X.509-SVID.** The caller checks for the ID `spiffe://prod.example.com/server`, and not for the name in the address.
 - **On the REST API, the certificate depends on who ends the encryption.** If the server does it without a certificate of its own for the name, it's the X.509-SVID. Otherwise, it's an ordinary certificate for the name in the address. The server knows which from its configuration, and says so with each token for the API. The proxy accepts only that one.
 
+**A supervisor learns the addresses of the workload API and the REST API from its worker.** They're in the server's answers to the claim and to `reissue`, and the supervisor passes them on to its proxy.
+
 A worker beside its server uses these addresses too, on the computer's own address `127.0.0.1`.
 
 ## Audiences
@@ -48,6 +50,7 @@ A token is for one service, which is its audience. The name is below the deploym
 
 - **The form is the same everywhere,** and code builds it in one place from the trust domain and the service. The standard [recommends](https://github.com/spiffe/spiffe/blob/14c9d4ff5094a8a6bd1613136bba3d4e46a799f7/standards/JWT-SVID.md#32-audience) an audience for one service, and one per token.
 - **The trust domain is in it,** so a token of one deployment has the wrong audience in another.
+- **Model requests have one of their own.** The proxy may not have the token for the workload API. With one for the REST API, a workload without an `afaktAPI` entry could call that.
 - **No certificate and no token has a subject below `/service/`.** These names are only audiences.
 
 ## Claims
@@ -106,7 +109,18 @@ Mistakes in steps 1 to 5 get 401, and failures in 6 or 7 get 403. For a join tok
 
 **The server gives out no session tickets,** which let a client resume an encrypted session. In the trial, the server then skipped its check of the certificate, because Go doesn't repeat it for a resumed session.
 
-`POST /v1/join` works without a certificate, and so does `POST /v1/token` with a signed statement.
+### Two proofs in one request
+
+**Each route names its proof, and ignores any other.**
+
+| Route | Proof |
+| --- | --- |
+| `POST /v1/join` | The join token in the header, together with the statement in the body |
+| `POST /v1/token` on the worker API | The certificate, or a signed statement in the header. A request with a certificate and an `Authorization` header gets 401 |
+| The rest of the worker API | The certificate |
+| The workload API and the REST API | The token. The server never requests a certificate there |
+
+On the worker API, a certificate that isn't a worker's fails on every route.
 
 ### Limits
 
@@ -132,8 +146,8 @@ Limits for each network address come [later](changes-and-plan.md#later). On one 
 | `POST /v1/token` | [Gives a new certificate](joining.md#renewal), with the trust bundle |
 | `GET /v1/whoami` | Answers with the `Worker` of the certificate |
 | `POST /v1/worker-reports` | As today |
-| `POST /v1/starts/{id}/claim` | As today. The answer also has a token for the workload API and the trust bundle |
-| `POST /v1/starts/{id}/reissue` | A new token for the workload API, for an instance that this worker has claimed |
+| `POST /v1/starts/{id}/claim` | As today. The answer also has a token for the workload API, the trust bundle, and [two addresses](#services-and-addresses) |
+| `POST /v1/starts/{id}/reissue` | The same three with a new token, for an instance that this worker has claimed |
 | The other routes below `/v1/starts/{id}/` | As today |
 
 **There's no route `POST /v1/claims`** beside `POST /v1/starts/{id}/claim`, because `main` has the second one already.
