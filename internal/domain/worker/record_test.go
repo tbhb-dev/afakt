@@ -130,3 +130,31 @@ func TestLabels(t *testing.T) {
 		t.Errorf("with set labels: %v, set %v", got, record.UserLabels)
 	}
 }
+
+// The server's mark counts before the worker's own reason, and after silence
+// and another version.
+func TestConditionNotPolling(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 12, 29, 10, 0, 0, 0, time.UTC)
+
+	var record worker.Record
+
+	record.ReportedAt, record.Version, record.NotReadyReason = now, "v1", "DiskFull"
+	record.NotPollingSince = now
+
+	for _, row := range []struct {
+		age             time.Duration
+		server          string
+		status, because string
+	}{
+		{0, "v1", worker.ReadyFalse, worker.NotPolling},
+		{0, "v2", worker.ReadyFalse, worker.VersionMismatch},
+		{time.Minute, "v1", worker.ReadyUnknown, worker.NoReports},
+	} {
+		got := record.ConditionAt(now.Add(row.age), row.server)
+		if got != (worker.Condition{Status: row.status, Reason: row.because}) {
+			t.Errorf("after %s with %s: got %+v", row.age, row.server, got)
+		}
+	}
+}

@@ -25,7 +25,7 @@ This page lists what the [build workflow](index.md) calls, what it waits for, an
 | `MayStart` | Says whether [the launch can begin](../common-rules.md#before-each-launch) | It only reads |
 | `FixInputs` | Reads the newest commit of the branch, and the versions of the item, the plan, and the findings. Without an item, it reads the request | The first answer stays in the workflow's history |
 | `CreateAgent`, `Wait`, `Send` | The [calls for the maker](../agents.md#agents-and-their-launches) | They find the agent or the launch of that step |
-| `RecordAgent` | Writes the maker's ID to the build's record, and to the item or the pull if there is one. It also writes the [link between the launch and its subject](../../agents.md#parts-of-the-link) | It finds the ID and the link |
+| `RecordAgent` | Writes the maker's ID to the build's record, and to the item or the pull if there is one. It also [links the launch](../../agents.md#parts-of-the-link) and the message with the work to the subject | It finds the ID and the link |
 | `CheckResult` | Checks the maker's [`results.json`](../../../workloads/input-output.md#output) against the build's schema | It only reads |
 | `Push` | Moves the source branch to the maker's commit, if the branch is where the build expects it, from a [one-off workload](../../../workloads/snapshots.md#the-build-workflow) | The branch is there already |
 | `OpenPull` | Opens the pull, and switches on [merging by the forge](../pull/merges.md#merges-by-the-forge) | It finds the open pull of that source branch |

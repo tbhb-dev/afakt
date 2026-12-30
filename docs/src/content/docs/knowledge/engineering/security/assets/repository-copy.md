@@ -3,7 +3,7 @@ type: Asset
 title: "Copy of a repository (AF12)"
 sidebar:
   order: 12
-description: "The files of a commit that the user has copied into a workload."
+description: "A commit and its history that the user has copied into a workload."
 tags: [afakt, security, threat-model]
 status: draft
 updated: "2026-12-29"
@@ -21,7 +21,7 @@ x-afakt-relations:
 
 # Copy of a repository (AF12)
 
-The files of the commit that `create --repo` copies into a workload, or that an agent run starts from.
+The commit that `create --repo` copies into a workload, or that an agent run starts from, with its history. That's the files, messages, and authors of it and of each earlier commit.
 
 | Class | Crosses |
 | --- | --- |

@@ -7,14 +7,16 @@ import "time"
 
 // Record is one workload on the server. A missing time is zero.
 type Record struct {
-	ID, ProjectID, Name    string
-	Spec                   StoredSpec
-	CreatedAt              time.Time
-	FirstClaimedAt         time.Time
-	TTL                    time.Duration
-	LastReservation        uint64
-	WorkerID               string
-	State                  State
+	ID, ProjectID, Name string
+	Spec                StoredSpec
+	CreatedAt           time.Time
+	FirstClaimedAt      time.Time
+	TTL                 time.Duration
+	LastReservation     uint64
+	WorkerID            string
+	State               State
+	// Reason says why the server ended the workload without a plan.
+	Reason                 string
 	TerminationRequestedAt time.Time
 	TerminatedAt, EndedAt  time.Time
 	Revision               uint64
@@ -77,6 +79,14 @@ type Start struct {
 	Outcome  Outcome
 	Reason   string
 	ExitCode *int
+	// The last time that a worker didn't take the start: its name, the reason and
+	// its text. Refusals counts the failed tries, and RetryAfter is when the
+	// next one is due.
+	RefusedBy, RefusalReason, RefusalMessage string
+	Refusals                                 int
+	RetryAfter                               time.Time
+	// WorkerReportedAt is when the worker of the reservation last reported.
+	WorkerReportedAt time.Time
 	// OutputMissing says that some output of the start is gone for good.
 	OutputMissing  bool
 	Stdout, Stderr Output

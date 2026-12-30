@@ -16,7 +16,7 @@ sidebar: {label: Overview, order: 0}
 
 # Agent dispatcher
 
-The [agent dispatcher](../../../../../terms/agent-dispatcher.md) takes one launch of an agent from `Queued` to a stored result. On the way, it checks the launch and has a workload made for it. After the run, it reads the output. None of this is on `main` yet.
+The [agent dispatcher](../../../../../terms/agent-dispatcher.md) takes one launch of an agent from `Queued` to a stored result. Before the run, it checks the launch and has a workload made for it. Once that has ended, it reads the output. None of this is on `main` yet.
 
 | | |
 | --- | --- |
@@ -26,7 +26,7 @@ The [agent dispatcher](../../../../../terms/agent-dispatcher.md) takes one launc
 | Input | The ID of the launch (proposed). The prompt and the files are [references](../../../workloads/launchers.md#content-stays-out-of-workflows) |
 | Result | The IDs of the agent and the launch, the outcome with its reason, and references to the patch or the archive of the files, and to the output |
 
-The API server or `CreateAgent` creates the agent and its launch before the agent dispatcher starts, and the caller reads the result after it ends. [From the agent to the result](../../execution.md#from-the-agent-to-the-result) has all steps. This page has the workflow's part.
+The API server or `CreateAgent` creates the agent and its launch before the agent dispatcher starts. A task's caller reads the result after this workflow ends. In a conversation, this workflow can go on for the next message, so callers don't wait for its end. With [`Wait` or `Send`](../../execution.md#agents-in-a-workflow), they read [the output of their message](../../../../../../../../requirements/server/drafts-in-result.yaml) at the end of its turn. [From the agent to the result](../../execution.md#from-the-agent-to-the-result) has all steps. This page has the workflow's part.
 
 These pages have the rest:
 

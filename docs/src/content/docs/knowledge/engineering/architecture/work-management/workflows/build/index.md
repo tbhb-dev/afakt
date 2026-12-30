@@ -23,7 +23,7 @@ One run of this workflow is one attempt at the code for a work item or for a [re
 | Started by | The [work item workflow](../work-item/index.md) or the [pull workflow](../pull/index.md), as a child of theirs. For a [request without a work item](#a-build-without-a-work-item), the [work service](../index.md#who-starts-what) |
 | ID | `build/BUILD`, with the ID of the [build's record](#the-record-of-a-build) |
 | Ends | With one of the [results](#results). It doesn't wait for reviews, checks, or the merge |
-| Starts | A launch of [the maker](maker.md#the-maker), one more for each repair, and the one-off workloads [for the hooks and the push](../../../workloads/snapshots.md#the-build-workflow) |
+| Starts | A launch of [the maker](maker.md#the-maker), another turn for each repair, and the one-off workloads [for the hooks and the push](../../../workloads/snapshots.md#the-build-workflow) |
 
 These pages have the rest:
 

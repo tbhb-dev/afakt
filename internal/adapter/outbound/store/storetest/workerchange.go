@@ -62,7 +62,7 @@ func WorkerChanges(t *testing.T, first, second records.Store, database *sql.DB) 
 	// A removed worker keeps its row as it was.
 	read, err = first.ReadWorker(ctx, report.ID)
 	must(t, err)
-	must(t, first.RemoveWorker(ctx, report.ID, read.Revision))
+	must(t, removeWorker(t, first, report.ID, read.Revision))
 
 	_, err = second.SetWorkerLabels(ctx, report.ID, read.Revision, nil)
 	wantError(t, err, worker.ErrStale)

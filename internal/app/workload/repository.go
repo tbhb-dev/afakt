@@ -42,8 +42,8 @@ var (
 
 // Repository reads the repositories on this computer.
 type Repository interface {
-	// Bundle makes a bundle with the files of one commit in folder. commit is a whole ID,
-	// or "" for the checked-out commit. The caller closes the bundle.
+	// Bundle makes a bundle of one commit in folder, with its history. commit is a whole
+	// ID, or "" for the checked-out commit. The caller closes the bundle.
 	Bundle(ctx context.Context, folder, commit string) (workload.BundleInfo, io.ReadCloser, error)
 }
 
@@ -308,8 +308,9 @@ func killFailedCopy(ctx context.Context, guest Guest, workloadID string) error {
 }
 
 func writeRepositoryMessage(out io.Writer, bundle workload.BundleInfo) error {
-	_, err := fmt.Fprintf(out, "Copying commit %s (%s), without its history.\n"+
-		"Only what's committed goes along. Everything else in the repository stays on this computer.\n",
+	_, err := fmt.Fprintf(out, "Copying commit %s (%s) with its history, "+
+		"so earlier commits and their authors go too.\n"+
+		"Everything else in the repository stays on this computer.\n",
 		bundle.Source, bundleSize(bundle.Size))
 	if err != nil {
 		return errors.Join(err)

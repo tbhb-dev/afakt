@@ -113,7 +113,7 @@ Only the server creates an instance, when:
 - somebody creates a workload,
 - a conversation gets a message and its workload has no instance,
 - a task continues after a crash, once by default,
-- an account reaches its limit during a launch, and the work goes on with [another one from the agent's list](../agents/tasks-and-conversations.md#llm-profiles) at once, or after the limit has passed if none is free,
+- an account reaches its limit during a launch, and the work goes on with [another one from the agent's list](../agents/tasks-and-conversations.md#llm-profiles) at once. If none is free, or the task or conversation asked for one account, it goes on after the limit has passed,
 - a change needs a new instance, as [the table](#effect-of-a-change) says,
 - a start fails before the main process ran, and the workload tries again.
 

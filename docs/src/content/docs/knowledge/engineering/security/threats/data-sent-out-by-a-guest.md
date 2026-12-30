@@ -40,7 +40,7 @@ In the design, an entry of [`credentials`](../../architecture/workloads/network-
 
 ## Controls
 
-None stops the sending. A copied repository gives a guest less to send, because it has one commit with its history, and no other branch and no uncommitted change ([C18](../controls/only-the-checked-out-commit.md)).
+None stops the sending. A copied repository has one commit and its history, without other branches or uncommitted files ([C18](../controls/only-the-checked-out-commit.md)). A guest can send every earlier commit too. Any secret in them goes with it, as do the authors' names and email addresses.
 
 ## Residual
 

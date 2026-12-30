@@ -65,11 +65,11 @@ The guest agent makes the folders on these two disks when it first mounts them. 
 
 ## Sources
 
-[The workspace volume](volume.md#sources) has the sources: an empty start, `git`, and `folder`. [The first instance](volume.md#the-first-instance-only) fills the workspace once. On `main`, `afakt workload create --local --repo PATH` copies the checked-out commit of a folder on the person's computer, without its history.
+[The workspace volume](volume.md#sources) has the sources: an empty start, `git`, and `folder`. [The first instance](volume.md#the-first-instance-only) fills the workspace once. On `main`, `afakt workload create --local --repo PATH` copies the checked-out commit of a folder on the person's computer, with its history.
 
 **A workspace doesn't need a repository.** A launch without one works from start to end, and none of its steps needs Git in the container's image. [Its files](#the-archive-of-the-files) come out as an archive.
 
-**The copy of a local repository on `main`** has the files of one commit, as a new commit without a parent. In the design, the workload gets [the commit with its history](volume.md#folder). [Only the chosen commit](../../security/controls/only-the-checked-out-commit.md) describes what both leave out.
+**The copy of a local repository** has one commit under its own ID, with its history, and the guest checks it out with a detached `HEAD`. That's also what the design has for [a folder](volume.md#folder). [Only the chosen commit](../../security/controls/only-the-checked-out-commit.md) describes what it leaves out.
 
 A newer guest call, [`workspace.checkout`](../workloads/vm-control-api.md#workspacecheckout), can check such a copy out before the main command starts. It takes the bundle on a stream of its own, so the command's input and output keep only the command's bytes. Today no host sends it, and the operations of [the workspace volume](volume.md) replace it and `workspaceDiff` in the guest's API. Both `create --repo` and agent launches still give the bundle to a script in the guest, which runs beside the main process or becomes it, so neither uses this newer way.
 
@@ -199,7 +199,7 @@ If the setup and the first check take more than 15 minutes (proposed), the next 
 | --- | --- | --- |
 | Virtual CPUs | 4 | The same |
 | Memory | 6 GiB, of which the guest keeps 384 MiB from the container | The trial above built and tested a part with it. The whole check is `UNPROVEN` |
-| `/workspace` disk | 32 GiB | A copy of the repository with its checkout took 481 MiB on a Linux host |
+| `/workspace` disk | 32 GiB | A copy of the repository with its history and checkout took 521 MiB in a local workload on a Linux host |
 | Scratch disk, with the home folder and `/tmp` | 64 GiB | 4.4 GiB in the trial above. The whole check is `UNPROVEN` |
 | Free space on the host at the start | 10 GiB | The same. The disks are sparse, and the host needs room for what the build writes |
 
@@ -274,7 +274,7 @@ In a build, one patch from the start commit to the final files in `/workspace` s
 
 **The call exists on both ends of the connection,** though the supervisor doesn't make it yet. [The VM control API](../workloads/vm-control-api.md#workspacediff) says what it does so far.
 
-**`from` is the commit that the workspace started with,** and the supervisor gets its ID from the worker. In today's copy, that commit has another ID than the caller's, and the same tree. The patch then applies to the caller's commit.
+**`from` is the commit that the workspace started with,** and the supervisor gets its ID from the worker. That's the caller's own commit, under the same ID. The patch applies to it.
 
 | The launch | Outcome | Patch |
 | --- | --- | --- |
@@ -353,7 +353,7 @@ The output and the files that a person copies keep what a `.gitignore` excludes,
 
 ### At the end of a workload
 
-`afakt workload diff` on a `Finished` workload shows the patch that the supervisor stored at the [end of the instance](../workloads/lifecycle.md#exit) (proposed). A conversation also gets a patch [before each suspension](../workloads/instances.md#idle-conversations). Without a repository, there's no patch. The output then refers to the command that unpacks [the archive of the files](#the-archive-of-the-files). For a workspace without a repository, nobody has designed a comparison yet that [lists the changed files](../../../../../../requirements/command-line-tool/workload-commands/changed-files.yaml).
+`afakt workload diff` on a `Finished` workload shows the patch that the supervisor stored at the [end of the instance](../workloads/lifecycle.md#exit) (proposed). A conversation also gets a patch [before each suspension](../workloads/instances.md#idle-conversations). Without a repository, there's no patch. The output then refers to the command that unpacks [the archive of the files](#the-archive-of-the-files). For a workspace without a repository, nobody has designed a comparison yet that [lists the changed files](../../../../../../requirements/command-line-tool/workload-commands/changed-files.yaml). That comes in a step of its own, after the first build through the server.
 
 What becomes of the patch, the archive of the files, and the archive of the output belongs to the design for agents. Whatever applies a patch does that on its own copy of the repository at the start commit, and checks it there. The host never applies it to the workspace's files.
 

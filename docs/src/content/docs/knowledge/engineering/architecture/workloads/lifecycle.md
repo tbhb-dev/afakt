@@ -398,7 +398,7 @@ The commands work as in Docker, except for this. `kubectl` is further away: it h
 - **`delete` kills the virtual machine** without a shutdown, and deletes its folder. A record doesn't stay.
 - **The lease has no limits.** A held workload can run until a `delete` or a restart of the computer.
 - **Suspending and launches** come later.
-- **A local workload is** `running`, `exited`, `lost`, or `unknown`. The server has a table for its own workloads and can show one by ID, but it can't create one yet. For a start, it takes a stop from the owner and the outcome and end from a worker, which no worker sends yet.
+- **A local workload is** `running`, `exited`, `lost`, or `unknown`. The server has a table for its own workloads and can show one by ID, but it can't create one yet. For a start, it takes a stop from the owner, and a claim, the outcome, and the end from a worker, which no worker sends yet. A claim moves a workload to `provisioning`, and the server doesn't move it on at the end of the start yet. A [removal of a worker](../../../../manual/reference/commands/afakt/afakt-worker-remove.1.md) with `--force` marks its workloads as `lost`, with the reason `unconfirmed`.
 
 ## Open questions
 

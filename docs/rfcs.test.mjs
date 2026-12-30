@@ -22,7 +22,7 @@ function check(root) {
   for (const [name, data] of pages) {
     const [, folder, archived, number, rest] = /^(knowledge\/rfcs\/(archived\/)?(\d{4})-[a-z0-9]+(?:-[a-z0-9]+)*)\/(.+)$/.exec(name) ?? []
     const index = rest === "index.md"
-    if ((data.type === "RFC") !== index) failures.push(`${name}: the index.md of a numbered folder has the type RFC, and no other page does`)
+    if (["RFC", "Web UI RFC"].includes(data.type) !== index) failures.push(`${name}: the index.md of a numbered folder has the type RFC or Web UI RFC, and no other page does`)
     if ((data.type === "RFC Page") !== (rest !== undefined && !index)) failures.push(`${name}: every other page in an RFC's folder has the type RFC Page, and no page outside one does`)
     if (data.type === "RFC Page" && folder) {
       const target = (data["x-afakt-relations"]?.["part-of"]?.[0] ?? "").replace(/^[./]+$/, "$&/index.md") // Dots name a folder's index.
@@ -32,7 +32,12 @@ function check(root) {
     }
     if (!index) continue
     if (data["x-afakt-label"] !== `RFC-${number}`) failures.push(`${name}: x-afakt-label must be RFC-${number}, like the folder`)
-    if ((data["x-afakt-rfc-status"] === "retired") !== Boolean(archived)) failures.push(`${name}: an RFC is in archived/ exactly when it's retired`)
+    const retired = (data["x-afakt-rfc-status"] ?? data["x-afakt-web-ui-rfc-status"]) === "retired"
+    if (retired !== Boolean(archived)) failures.push(`${name}: an RFC is in archived/ exactly when it's retired`)
+    // Closing an RFC removes its mockups, so only an open one has to show a frame.
+    const frame = `<Mockup name="${folder.split("/").pop()}/`
+    const shows = [...pages.keys()].some(page => page.startsWith(`${folder}/`) && readFileSync(join(root, page), "utf8").includes(frame))
+    if (data.type === "Web UI RFC" && !retired && !shows) failures.push(`${name}: a page of a Web UI RFC shows one of its mockups`)
     if (numbers.has(number)) failures.push(`${name}: ${numbers.get(number)} already has the number ${number}. Take the next free one`)
     numbers.set(number, folder)
   }
@@ -51,6 +56,7 @@ const site = files => {
 }
 const rfc = (number, state = "draft") => `type: RFC\nx-afakt-label: RFC-${number}\nx-afakt-rfc-status: ${state}`
 const part = target => `type: RFC Page\nx-afakt-relations: {part-of: [${target}]}`
+const screen = (number, state = "draft") => `type: Web UI RFC\nx-afakt-label: RFC-${number}\nx-afakt-web-ui-rfc-status: ${state}`
 const good = {
   "guide.md": "type: Guide",
   "knowledge/rfcs/0001-disks/index.md": rfc("0001"),
@@ -59,6 +65,9 @@ const good = {
   "knowledge/rfcs/0001-disks/research/reserve.md": part("../index.md"),
   "knowledge/rfcs/0001-disks/research/quotas.md": part(".."),
   "knowledge/rfcs/archived/0002-old/index.md": rfc("0002", "retired"),
+  "knowledge/rfcs/0005-screen/index.md": screen("0005"),
+  "knowledge/rfcs/0005-screen/mockups.mdx": `${part("index.md")}\n---\n<Mockup name="0005-screen/list" />`,
+  "knowledge/rfcs/archived/0006-closed/index.md": screen("0006", "retired"),
 }
 assert.deepEqual(site(good), [])
 for (const [files, want] of [
@@ -73,6 +82,8 @@ for (const [files, want] of [
   [{ "knowledge/rfcs/0001-disks/other.md": "type: Guide" }, /has the type RFC Page/],
   [{ "knowledge/rfcs/3-new/index.md": rfc("0003") }, /numbered folder/],
   [{ "part.md": part("index.md") }, /no page outside/],
+  [{ "knowledge/rfcs/0007-bare/index.md": screen("0007") }, /shows one of its mockups/],
+  [{ "knowledge/rfcs/0007-done/index.md": screen("0007", "retired") }, /exactly when it's retired/],
 ]) {
   const failures = site({ ...good, ...files })
   assert.equal(failures.length, 1, `${want}: ${failures.join("; ")}`)

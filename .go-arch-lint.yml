@@ -406,7 +406,7 @@ deps:
   af_pr:
     mayDependOn: [af_factory, af_pr_check, af_pr_size, af_pr_coverage, cmdutil, lintpackages, prsize]
     canUse: [cobra]
-  af_pr_check: {mayDependOn: [af_factory, af_pr_check, cmdutil], canUse: [cobra]}
+  af_pr_check: {mayDependOn: [af_factory, af_pr_check, cmdutil, prsize], canUse: [cobra]}
   af_pr_coverage: {mayDependOn: [af_factory, af_pr_coverage, cmdutil], canUse: [cobra]}
   af_pr_size: {mayDependOn: [af_factory, af_pr_size, cmdutil, prsize], canUse: [cobra]}
   af_version: {mayDependOn: [af_factory, cmdutil], canUse: [cobra]}
@@ -786,7 +786,7 @@ deps:
     mayDependOn: [afakt_factory, cmdutil, domain_worker, afakt_worker_label]
     canUse: [cobra, rapid]
   afakt_worker_remove:
-    mayDependOn: [afakt_factory, cmdutil, afakt_worker_remove]
+    mayDependOn: [afakt_factory, cmdutil, afakt_worker_remove, domain_worker]
     canUse: [cobra, rapid]
   afakt_worker_list: {mayDependOn: [afakt_factory, cmdutil, afakt_worker_list], canUse: [cobra, rapid]}
   afakt_worker_start: {mayDependOn: [service], canUse: [cobra]}

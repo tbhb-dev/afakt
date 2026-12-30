@@ -50,7 +50,7 @@ The linked fault pages describe `main`, where one workflow runs the launch on th
 | [A lost answer to the start](../../../../faults/agent-launch-unacknowledged.md) | The caller doesn't know whether the launch exists | The call ends with an error | The same key finds the launch | 2 × 2 = 4 |
 | The workflow fails or vanishes | The launch stands still | The every-minute check | Start a new one | 2 × 2 = 4 |
 | [An incomplete result](../../../../faults/agent-result-incomplete.md) | Part of the output goes missing | The output says that something is missing | Store it, marked as incomplete | 2 × 2 = 4 |
-| The [output folder fails](../../../workloads/input-output.md#for-agents), as for a `results.json` that doesn't fit its schema. It has no fault page yet | The caller can't use the output | The check of `results.json` | `Failed` with a reason such as `OutputInvalid`. There's no second turn to repair it | 2 × 2 = 4 |
+| The [output is missing or invalid](../../../../faults/output-invalid.md), as for a `results.json` that doesn't fit its schema | The caller can't use the output | The check of `results.json` | `Failed` with a reason such as `OutputInvalid`. There's no second turn to repair it | 2 × 2 = 4 |
 | [The account reaches its limit](../../../../faults/usage-limit-reached.md) | The launch waits, or the provider refuses its requests | The gateway reports the limit | Hold, or switch the account | 1 × 4 = 4 |
 | A stop arrives between binding and release | A stopped agent could run | The mark in the row | `Release` checks the mark. A stopped instance never gets a worker | 3 × 1 = 3 |
 | A second launch for the same work | Work happens twice | The work key | The server refuses it with `Twin` | 2 × 2 = 4 |
