@@ -1,0 +1,72 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: "object"
+description: >-
+  One container, with each setting resolved by the host, so the guest never reads the image's configuration. It
+  creates the container and starts nothing.
+additionalProperties: false
+required:
+  - "name"
+  - "disk"
+  - "digest"
+  - "hold"
+  - "user"
+  - "tty"
+  - "stdin"
+  - "security"
+properties:
+  name:
+    $ref: "./ContainerName.yaml"
+  disk:
+    type: "string"
+    description: "The name of the attached disk that holds the image."
+    maxLength: 14
+    pattern: "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$"
+  digest:
+    $ref: "./Digest.yaml"
+  hold:
+    type: "boolean"
+    description: "True: catatonit keeps the container open for commands, and there's no main process."
+  args:
+    type: "array"
+    description: "The main process's whole argument list, merged with the image's Entrypoint and Cmd."
+    maxItems: 4096
+    items:
+      type: "string"
+      maxLength: 65536
+    minItems: 1
+  working_dir:
+    $ref: "./Path.yaml"
+  image_env:
+    type: "array"
+    description: "The image's variables. Each task starts from them."
+    maxItems: 256
+    items:
+      $ref: "./EnvVar.yaml"
+  env:
+    type: "array"
+    description: "The workload's variables, for each task. They override image_env and the guest's own."
+    maxItems: 256
+    items:
+      $ref: "./EnvVar.yaml"
+  user:
+    type: "string"
+    description: >-
+      USER or USER:GROUP, for the main process. Only digits mean a number. The guest looks names up in the image.
+    maxLength: 128
+    pattern: "^[A-Za-z0-9_][A-Za-z0-9_.-]*(:[A-Za-z0-9_][A-Za-z0-9_.-]*)?$"
+  tty:
+    type: "boolean"
+    description: "Give the main process a terminal. Requires stdin to be true."
+  stdin:
+    type: "boolean"
+    description: "Keep the main process's input open. False gives it /dev/null."
+  security:
+    $ref: "./Security.yaml"
+  ca_certificate:
+    type: "string"
+    description: >-
+      The certificate of the workload's own authority in PEM, without its key. The container has it as
+      /.afakt/ca/afakt.pem.
+    maxLength: 8192

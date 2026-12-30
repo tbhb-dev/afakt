@@ -8,10 +8,27 @@ repo_files()
 
 go_test(
     name = "api_test",
-    srcs = ["workers_test.go"],
+    srcs = [
+        "agents_test.go",
+        "socket_test.go",
+        "worker_test.go",
+        "workers_test.go",
+        "workload_creation_test.go",
+        "workload_test.go",
+        "workloads_test.go",
+    ],
     deps = [
+        "//internal/httpapi/agents",
+        "//internal/httpapi/worker",
         "//internal/httpapi/workers",
+        "//internal/httpapi/workload",
+        "//internal/httpapi/workloads",
         "//sdk/go",
+        "//sdk/go/agents",
+        "//sdk/go/common",
+        "//sdk/go/worker",
         "//sdk/go/workers",
+        "//sdk/go/workload",
+        "//sdk/go/workloads",
     ],
 )

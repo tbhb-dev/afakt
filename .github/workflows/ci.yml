@@ -528,6 +528,7 @@ jobs:
           //internal/adapter/control:control_test //internal/config:config_test
           //internal/support/cow:cow_test //internal/driver/files:files_test
           //internal/adapter/outbound/egress:egress_test //internal/domain/network:network_test
+          //internal/platform/egress:egress_test
           //internal/app/watchdog:watchdog_test //internal/driver/service:service_test
           //internal/bootstrap/localworkload:localworkload_test
           //internal/driver/process:process_test
@@ -551,6 +552,7 @@ jobs:
           //internal/adapter/control:control_test //internal/config:config_test
           //internal/support/cow:cow_test
           //internal/adapter/outbound/egress:egress_test //internal/domain/network:network_test
+          //internal/platform/egress:egress_test
           //internal/app/watchdog:watchdog_test
           //internal/bootstrap/localworkload:localworkload_test
           //internal/support/cliprompt:cliprompt_test
@@ -561,6 +563,8 @@ jobs:
           //internal/adapter/outbound/installation:installation_test
           ${{ runner.os == 'macOS' && '//internal/adapter/outbound/llmlink:llmlink_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/adapter/outbound/secretstore:secretstore_test' || '' }}
+          ${{ runner.os == 'macOS' && '//internal/modules/secrets/internal/adapters/secretstore:secretstore_test' ||
+          '' }}
           ${{ runner.os == 'macOS' &&
           '//internal/modules/secrets/internal/adapters/secretstore/osdrivers/macos:macos_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/adapter/outbound/terminaltool:terminaltool_test' || '' }}
@@ -569,12 +573,14 @@ jobs:
           ${{ runner.os == 'macOS' && '//internal/app/workload:workload_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/adapter/outbound/serverprocess:serverprocess_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/adapter/outbound/vendortool:vendortool_test' || '' }}
+          ${{ runner.os == 'macOS' && '//internal/modules/secrets/internal/adapters/vendortool:vendortool_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/adapter/outbound/watchdogrecord:watchdogrecord_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/bootstrap/watchdog:watchdog_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/cmd/afakt-watchdog/afakt-watchdog:afakt-watchdog_test' || '' }}
           ${{ runner.os == 'macOS' && '//test/e2e/afakt-watchdog:afakt-watchdog_test' || '' }}
           ${{ runner.os == 'macOS' && '//test/e2e/bundle:bundle_test' || '' }}
           //internal/adapter/outbound/imagedisk:imagedisk_test
+          //internal/modules/workloads/internal/adapters/imagedisk:imagedisk_test
           //internal/adapter/outbound/imagecache:imagecache_test
           //internal/adapter/outbound/vmimage:vmimage_test
           //internal/driver/... //internal/platform/osdrivers/...

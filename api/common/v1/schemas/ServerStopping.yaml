@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: The server refused the request before dispatching it because it is stopping.
+type: string
+maxLength: 51
+pattern: "^the server is about to stop, so try again shortly\\n$"

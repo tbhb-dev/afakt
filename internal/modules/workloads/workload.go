@@ -12,13 +12,15 @@ import (
 // WorkloadRecord is one workload on the server. A missing time is zero.
 type WorkloadRecord struct {
 	ID, ProjectID, Name string
-	Spec                StoredSpec
-	CreatedAt           time.Time
-	FirstClaimedAt      time.Time
-	TTL                 time.Duration
-	LastReservation     uint64
-	WorkerID            string
-	State               State
+	// FirstStartID is the start that was recorded with the workload.
+	FirstStartID    string
+	Spec            StoredSpec
+	CreatedAt       time.Time
+	FirstClaimedAt  time.Time
+	TTL             time.Duration
+	LastReservation int64
+	WorkerID        string
+	State           State
 	// Reason says why the server ended the workload without a plan.
 	Reason                 string
 	TerminationRequestedAt time.Time
@@ -26,8 +28,8 @@ type WorkloadRecord struct {
 	Revision               uint64
 }
 
-// StoredSpec is the complete JSON document for one job. Its command can hold
-// private data. Only the API decodes it, against the WorkloadSpec schema.
+// StoredSpec is the complete JSON document for one job. It includes private
+// commands and credential references.
 type StoredSpec string
 
 // State describes the whole workload, including the time between starts.
@@ -57,8 +59,8 @@ const (
 	InternalRequests RequestNamespace = "internal"
 )
 
-// Start records one use of a workload. Command is private JSON until the API
-// checks it. A zero deadline, number or time means it hasn't been set.
+// Start records one use of a workload. Its command is private JSON. A zero
+// deadline, number or time means it has not been set.
 type Start struct {
 	ID, WorkloadID, ProjectID string
 	RequestNamespace          RequestNamespace
@@ -71,7 +73,7 @@ type Start struct {
 	State                     StartState
 	// The reservation stays on a start that has ended, if it had one.
 	WorkerID                       string
-	Reservation                    uint64
+	Reservation                    int64
 	ReservedAt, ClaimedAt          time.Time
 	StartedAt, FinishedAt, EndedAt time.Time
 	StopRequestedAt                time.Time

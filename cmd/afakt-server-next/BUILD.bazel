@@ -1,0 +1,104 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_binary", "go_library", "go_test")
+
+package(default_visibility = ["//:__pkg__"])
+
+repo_files()
+
+go_binary(
+    name = "afakt-server-next",
+    embed = [":afakt-server-next_lib"],
+    importpath = "go.tbhb.dev/afakt/cmd/afakt-server-next",
+    pure = "on",
+    x_defs = {"main.version": "{BUILD_EMBED_LABEL}"},
+)
+
+go_library(
+    name = "afakt-server-next_lib",
+    srcs = [
+        "config.go",
+        "connections.go",
+        "main.go",
+        "modules.go",
+        "run.go",
+        "temporal.go",
+        "workloads.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/cmd/afakt-server-next",
+    deps = [
+        "//internal/httpapi/worker",
+        "//internal/httpapi/workload",
+        "//internal/httpapi/workloads",
+        "//internal/modules/audit",
+        "//internal/modules/audit/afaktserver",
+        "//internal/modules/models/afaktserver",
+        "//internal/modules/projects",
+        "//internal/modules/projects/afaktserver",
+        "//internal/modules/secrets",
+        "//internal/modules/secrets/actions",
+        "//internal/modules/secrets/afaktserver",
+        "//internal/modules/workloads",
+        "//internal/modules/workloads/afaktserver",
+        "//internal/platform/cli",
+        "//internal/platform/cli/service",
+        "//internal/platform/config",
+        "//internal/platform/database",
+        "//internal/platform/database/sqlite",
+        "//internal/platform/events",
+        "//internal/platform/events/nats",
+        "//internal/platform/events/relay",
+        "//internal/platform/health",
+        "//internal/platform/httpserver",
+        "//internal/platform/osdrivers/signals",
+        "//internal/platform/ownership",
+        "//internal/platform/privatefolder",
+        "//internal/platform/telemetry",
+        "//internal/platform/temporalserver",
+        "//internal/platform/temporalworker",
+        "//vendor/github.com/spf13/cobra",
+        "//vendor/go.temporal.io/sdk/client",
+        "//vendor/go.temporal.io/sdk/worker",
+    ],
+)
+
+go_test(
+    name = "afakt-server-next_test",
+    size = "medium",
+    srcs = [
+        "main_test.go",
+        "modules_test.go",
+        "temporal_test.go",
+        "workloads_test.go",
+    ],
+    embed = [":afakt-server-next_lib"],
+    deps = [
+        "//internal/modules/audit",
+        "//internal/modules/models",
+        "//internal/modules/models/afaktserver",
+        "//internal/modules/models/afaktworkloadproxy",
+        "//internal/modules/projects",
+        "//internal/modules/secrets",
+        "//internal/modules/secrets/afaktserver",
+        "//internal/platform/cli",
+        "//internal/platform/database",
+        "//internal/platform/database/databasetest",
+        "//internal/platform/egress",
+        "//internal/platform/events",
+        "//internal/platform/events/relay",
+        "//internal/platform/history",
+        "//internal/platform/idbytes",
+        "//internal/platform/osdrivers/sockets",
+        "//internal/platform/temporalserver",
+        "//internal/platform/temporalworker",
+        "//internal/platform/typeid",
+        "//sdk/go",
+        "//sdk/go/worker",
+        "//sdk/go/workload",
+        "//sdk/go/workloads",
+        "//vendor/go.temporal.io/sdk/client",
+        "//vendor/go.temporal.io/sdk/workflow",
+    ],
+)

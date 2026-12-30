@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "temporalworker",
+    srcs = ["worker.go"],
+    importpath = "go.tbhb.dev/afakt/internal/platform/temporalworker",
+    visibility = ["//:__subpackages__"],
+    deps = [
+        "//vendor/go.temporal.io/sdk/client",
+        "//vendor/go.temporal.io/sdk/worker",
+    ],
+)
+
+go_test(
+    name = "temporalworker_test",
+    srcs = [
+        "worker_internal_test.go",
+        "worker_test.go",
+    ],
+    embed = [":temporalworker"],
+    deps = [
+        "//internal/platform/temporalserver",
+        "//vendor/go.temporal.io/sdk/activity",
+        "//vendor/go.temporal.io/sdk/client",
+        "//vendor/go.temporal.io/sdk/workflow",
+    ],
+)

@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: "object"
+description: "Ends the containers, saves the disks and powers the guest off."
+additionalProperties: false
+properties:
+  grace_ms:
+    type: "integer"
+    description: "The time between TERM and KILL. 0 or absent means none."
+    minimum: 0
+    maximum: 60000

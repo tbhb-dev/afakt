@@ -205,9 +205,9 @@ linters:
         "outside libraries":
           list-mode: strict
           files:
-            - "**/internal/{modules,platform}/**.go"
+            - "**/internal/{modules,platform,guestclient}/**.go"
             - "!$test"
-            - "!**/internal/{modules,platform}/**/*test/**"
+            - "!**/internal/{modules,platform,guestclient}/**/*test/**"
             - "!**/internal/modules/*/internal/{activities,adapters,cli,commands,guest,mcp,osdrivers,wiring,workflows}/**"
             - "!**/internal/modules/*/{af,afakt,afaktdev,afaktguest,afaktguestinit,afaktlaunch}/**"
             - "!**/internal/modules/*/{afaktrelease,afaktserver,afaktup,afaktwatchdog,afaktworker,afaktworkload,afaktworkloadproxy}/**"
@@ -218,7 +218,7 @@ linters:
             - "!**/internal/modules/faults/**"
             - "!**/internal/modules/forge/internal/prsize/**"
             - "!**/internal/modules/github/internal/webhook/**"
-            - "!**/internal/platform/{activities,cli,cliprompt,config,database,dropwriter,events,health}/**"
+            - "!**/internal/platform/{activities,cli,cliprompt,config,database,dropwriter,events,faults,health}/**"
             - "!**/internal/platform/{httpserver,lintpackages,osdrivers,problemdetails,registryhttp}/**"
             - "!**/internal/platform/{telemetry,temporalserver,temporalworker,testutil}/**"
           allow:

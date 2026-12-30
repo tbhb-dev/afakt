@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: Raw bytes that a workload wrote. They're data from a guest, and nothing about them is checked.
+type: string
+maxLength: 1048576

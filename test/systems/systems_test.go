@@ -860,6 +860,8 @@ func (mistake planted) check(t *testing.T, name string) {
 func TestMistakes(t *testing.T) {
 	t.Parallel()
 
+	const adapterLinux = "internal/modules/m/internal/adapters/s/a_linux.go"
+
 	for name, mistake := range map[string]planted{
 		"a file for two systems":          {map[string]string{one: two}, one},
 		"a file that no system builds":    {map[string]string{one: "//go:build tools\n\n" + shared}, one},
@@ -880,6 +882,13 @@ func TestMistakes(t *testing.T) {
 		"a small job with a picker": {map[string]string{
 			treeLinux: shared, "internal/driver/files/host/host.go": shared,
 		}, "internal/driver/files/host"},
+		"an adapter driver for one system is fine": {map[string]string{
+			"internal/modules/m/internal/adapters/s/osdrivers/linux/p/a_linux.go": shared,
+		}, ""},
+		"a module driver for one system is fine": {map[string]string{
+			"internal/modules/m/internal/osdrivers/linux/p/a_linux.go": shared,
+		}, ""},
+		"an adapter driver out of place": {map[string]string{adapterLinux: shared}, adapterLinux},
 		"packages that are fine": {map[string]string{
 			one:               "package p\nimport \"syscall\"\nvar _ = syscall.SIGPIPE\n",
 			treeLinux:         xsys,
