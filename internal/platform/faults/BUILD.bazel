@@ -33,6 +33,7 @@ go_library(
 go_test(
     name = "faults_test",
     srcs = [
+        "declare_test.go",
         "declared_test.go",
         "faults_test.go",
         "http_test.go",
@@ -50,6 +51,7 @@ go_test(
     deps = [
         ":faults",
         "//internal/platform/errs",
+        "//internal/platform/faults/testdata/module/faults",
         "//vendor/go.opentelemetry.io/otel/attribute",
         "//vendor/go.opentelemetry.io/otel/codes",
         "//vendor/go.opentelemetry.io/otel/sdk/metric",

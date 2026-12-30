@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("//internal/platform/faults:declare.bzl", "fault_declarations")
+
+repo_files()
+
+# A module's faults folder looks like this one. The test beside declare.bzl imports it.
+# As a folder of a test, it takes no ID away from a module.
+fault_declarations(
+    ids = [
+        "image-download-slow",
+        "image-registry-unreachable",
+    ],
+)

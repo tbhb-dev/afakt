@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 # gazelle:js_pnpm_lockfile pnpm-lock.yaml
+# fault_declarations declares the library of a faults folder, so Gazelle doesn't see it.
+# gazelle:resolve_regexp go ^go\.tbhb\.dev/afakt/(internal/.+/faults)$ //$1
 # web/ has its targets by hand, because each check takes the whole package.
 # gazelle:exclude web
 
