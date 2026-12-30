@@ -21,7 +21,7 @@ sidebar: {label: Overview, order: 0}
 
 Pictures go stale. They also can't show what happens when a person opens a row. Here a change to the web UI comes with a mockup that runs, built from the same parts as the product.
 
-1. **A new screen needs an RFC,** and a change to the layout or the states of a screen needs one too. Fixing words or a fault doesn't. The first version of the server, workers, and LLM profiles screens doesn't need an RFC. Work on those three starts now.
+1. **A new screen needs an RFC,** and a change to the layout or the states of a screen needs one too. Fixing words or a fault doesn't. A proposal for a screen has the type `Web UI RFC`, and the check of the knowledge base requires its sections, including one for the parts that the design system lacks. The first version of the server, workers, and LLM profiles screens doesn't need an RFC. Work on those three starts now.
 2. **The mockup is code beside the pages of the RFC**, in a file that ends in `.mockup.tsx`. It uses the components and tokens of the design system, with invented data.
 3. **The docs site gives each mockup a page of its own**, and the RFC shows it in a [frame](mockups.mdx). With a whole window to itself, the app shell behaves as it does in the product.
 4. **Readers see one frame for each state** on the experience page of the screen, and one at the width of a phone.

@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: Call to Action
+title: Stop
+x-afakt-id: 01mb286smjeacbrm35v42e959m
+x-afakt-call-to-action-status: draft
+x-afakt-relations:
+  part-of: [../objects/workload.yaml]
+x-afakt-call-to-action:
+  who: anyone
+  says: Ends a one-off workload for good and keeps its files. Planned, and `main` doesn't have it yet.

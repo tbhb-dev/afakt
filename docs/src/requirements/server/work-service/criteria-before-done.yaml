@@ -21,7 +21,7 @@ x-afakt-verification:
   last-criterion:
     method: test
     level: part
-    shows: A `chore` without children gets the last verification that it needs, and becomes `done`.
+    shows: A `Chore` without children gets the last verification that it needs, and becomes `Done`.
   old-wording:
     method: test
     level: part
@@ -29,11 +29,11 @@ x-afakt-verification:
   two-lines:
     method: test
     level: part
-    shows: A fix has a pull and a criterion for each of two release lines. No branch contains both pulls. After each criterion has a verification on the branch of its line, the item becomes `done`.
+    shows: A fix has a pull and a criterion for each of two release lines. No branch contains both pulls. After each criterion has a verification on the branch of its line, the item becomes `Done`.
   release:
     method: test
     level: part
-    shows: A criterion is about the newest release. The only pull has merged, but no release has it yet, and the item is still open. After one is out and a verification of it has passed, the item becomes `done`.
+    shows: A criterion is about the newest release. The only pull has merged, but no release has it yet, and the item is still open. After one is out and a verification of it has passed, the item becomes `Done`.
   two-expected:
     method: test
     level: part

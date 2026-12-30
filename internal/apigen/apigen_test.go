@@ -111,7 +111,7 @@ func TestAllows(t *testing.T) {
 		`"propertyNames":{"pattern":"^[a-z]{1,8}$"}`,
 		`"maximum":9223372036854775807`, `"minimum":-9223372036854775808`, `"enum":[9007199254740991]`,
 		`"default":{"$ref":"b.json","required":["x"]}`,
-		`{"default":1e400,"description":"d","enum":["1e9999999"],"examples":[1e400],"maxLength":1e1,"type":"string"}`,
+		`{"default":1e400,"description":"d","enum":["1e9999999"],"maxLength":1e1,"type":"string"}`,
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("want %s in %s", want, got)
@@ -159,7 +159,7 @@ func TestFieldNames(t *testing.T) {
 			[]string{"id", "exitCode", "timeLimitSeconds", "sha256Digest", "launchID", "secretIDs", "idle", "isIdle"},
 			[]string{"exit_code", "_meta", "ExitCode", "launchId", "secretIds", "workloadIdAt"},
 		},
-		"events/v1": {[]string{"specversion", "installationID"}, []string{"installation_id", "installationId"}},
+		"events/v1": {[]string{"specversion", "repositoryID"}, []string{"repository_id", "repositoryId"}},
 		"guest/v1":  {[]string{"id", "exit_code", "_meta"}, []string{"exitCode"}},
 	} {
 		check := func(name string, refused bool) {

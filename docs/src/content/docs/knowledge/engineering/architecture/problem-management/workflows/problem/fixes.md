@@ -29,7 +29,7 @@ This page says what follows in the [problem workflow](index.md) once somebody kn
 | System | The part of the product that has the cause |
 
 - **The approval of the explanation isn't one for the item.** The [work item workflow](../../../work-management/workflows/work-item/index.md) has it reviewed like any other. A plan can remove the cause with pulls or [changes](../../../change-management/index.md), or with both.
-- **One item for each cause.** If the cause already has an open `defect`, that one counts. If the same cause is back after a fix, it gets a new item.
+- **One item for each cause.** If the cause already has an open `Defect`, that one counts. If the same cause is back after a fix, it gets a new item.
 - **The fix waits if there's no room.** A project has at most [five open items](../common-rules.md#agents-that-nobody-asked-for) of this kind. The next one goes to the problem with the highest severity, and then to the oldest.
 - **If the cause is in another project's product,** a problem opens there too, [as the model proposes](../../problems.md#open-questions). Here, a fix makes this product cope with it, or somebody accepts the problem.
 
@@ -37,7 +37,7 @@ This page says what follows in the [problem workflow](index.md) once somebody kn
 
 ### Open fixes
 
-**A problem can't be over while a fix for one of its causes is open.** Only the causes in the newest approved explanation count. Otherwise, somebody would work on a problem that everybody has agreed to live with. `EndProblem` refuses it, and names the items. As soon as they're `done` or `dropped`, the end goes on by itself. A duplicate can end at once, because its fixes move. If the older problem is `accepted`, they don't open it, and go on like any other item (proposed).
+**A problem can't be over while a fix for one of its causes is open.** Only the causes in the newest approved explanation count. Otherwise, somebody would work on a problem that everybody has agreed to live with. `EndProblem` refuses it, and names the items. As soon as they're `Done` or `Dropped`, the end goes on by itself. A duplicate can end at once, because its fixes move. If the older problem is `accepted`, they don't open it, and go on like any other item (proposed).
 
 A cause can be missing from the newest approved explanation while its fix is still open. That fix goes on like any other item, and the problem can end without it.
 
@@ -60,14 +60,14 @@ If a fix still isn't in use somewhere after 7 days, afakt tells somebody and goe
 
 **`CountWatch` runs once a day** and after each wake. A chance counts only if it came after the last place got its fix, and if somebody would have noticed the failure. It leaves out the time in which a detector or an alarm was off.
 
-**The test is the proof of the explanation.** If a check has already run it on a merged commit with every fix, and it failed without them, that's the result. Otherwise, an agent for `verify` runs it. A missing result isn't a failure, and the agent completes it.
+**The test is the proof of the explanation.** If a check has already run it on a merged commit with every fix, and it failed without them, that's the result. Otherwise, an agent for `Verify` runs it. A missing result isn't a failure, and the agent completes it.
 
 ### Conditions for the end
 
 `EndProblem` checks these for `solved`, in the transaction that ends the problem:
 
 1. The newest version of the explanation has an approval, and isn't out of date.
-2. Each cause in it that has to go has an item that's `done`.
+2. Each cause in it that has to go has an item that's `Done`.
 3. Each place with a case has every fix.
 4. The watch is over, or a verification of this version has passed. Its author had no part in the fix.
 5. No open incident has one of the fixes among its suspects (proposed). A fix that breaks something else hasn't helped.

@@ -6,13 +6,25 @@ x-afakt-id: 01mafxg3zmem49xty6bp2raexh
 x-afakt-requirement-status: approved
 x-afakt-ears:
   system: workload
-  shall: give each command write access to `/workspace`
-x-afakt-reason: The workspace is where the work goes.
+  shall: give `/workspace` to the user and group of the default container's main process before the first command, or to user 1000 if it runs as root
+x-afakt-reason: The workspace is where the work goes, so the main process has to own the files.
 x-afakt-relations:
   derived-from:
     - "../../needs/agents-have-what-they-need.yaml"
 x-afakt-verification:
-  new-file:
+  each-source:
     method: test
     level: whole
-    shows: In a new workload, `touch /workspace/x` succeeds.
+    shows: With an empty workspace, one from `git`, and one from a folder, the main process creates and changes files in `/workspace`.
+  image-user:
+    method: test
+    level: whole
+    shows: In an image whose main process has another user than the run user, `/workspace` and its files belong to that user and group.
+  root-user:
+    method: test
+    level: whole
+    shows: In an image whose main process runs as root, `/workspace` and its files belong to user 1000.
+  later-change:
+    method: test
+    level: part
+    shows: Files keep their owners after somebody changes the container's `user`.

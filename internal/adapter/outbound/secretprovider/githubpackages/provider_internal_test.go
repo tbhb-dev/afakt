@@ -21,7 +21,7 @@ const validUser = `{"login":"tbhb-agent"}`
 
 var errUnexpectedRequest = errors.New("unexpected request")
 
-func TestClean(t *testing.T) {
+func TestComplete(t *testing.T) {
 	t.Parallel()
 
 	provider := New(nil, nil)
@@ -37,10 +37,10 @@ func TestClean(t *testing.T) {
 		{"ghp_" + strings.Repeat("b", 35) + "-", "", secret.ValueInvalid},
 		{"github_pat_" + strings.Repeat("A", 80), "", secret.ValueInvalid},
 	} {
-		result, err := provider.Clean(secret.NewBytes([]byte(input.given)))
+		result, err := provider.Complete(secret.TextData("token", input.given))
 		assertCode(t, err, input.code)
 
-		if string(result.Value.Reveal()) != input.want ||
+		if result.Data.Text("token") != input.want ||
 			strings.Contains(fmt.Sprint(err), input.given) {
 			t.Fatal("the wrong value, or an error with the token")
 		}
@@ -114,7 +114,7 @@ func TestCheck(t *testing.T) {
 		})
 
 		provider := New(client, func() time.Time { return now })
-		acct, err := provider.Check(t.Context(), "", secret.NewBytes([]byte(token)))
+		acct, err := provider.Check(t.Context(), "", secret.TextData("token", token))
 		assertCode(t, err, test.code)
 
 		if requests != 1 || strings.Contains(fmt.Sprint(err, logs.String()), token) ||

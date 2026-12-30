@@ -1,0 +1,19 @@
+---
+type: Requirement
+tags:
+  - work-management
+x-afakt-id: 01mb28bc86fqdb60hjs6hmpbkf
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: "the maker's workspace is behind the start commit of the build"
+  system: work service
+  shall: "end the build as `Failed` before the push"
+x-afakt-reason: "The maker's commit would take back somebody else's change."
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/trust-finished-work.yaml"
+x-afakt-verification:
+  behind:
+    method: test
+    level: part
+    shows: "A maker's workspace lacks the newest commit of the branch. The build ends as `Failed`, and the forge receives nothing."

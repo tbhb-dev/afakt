@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: Call to Action
+title: See the changes
+x-afakt-id: 01mb2j8sjrf1qaw4836hnwvzqr
+x-afakt-call-to-action-status: draft
+x-afakt-relations:
+  part-of: [../objects/workload.yaml]
+x-afakt-call-to-action:
+  who: anyone
+  says: >-
+    Compares the workspace with the commit that it started from. It still works after a one-off workload ends. It isn't
+    designed for a workspace without a repository. Planned, and `afakt` doesn't have the command yet.

@@ -1,7 +1,7 @@
 ---
 type: Architecture
 title: Workload model
-description: How the containers of a workload share one virtual machine and its network. Also covers the types and the status of a workload. Defines the terms that the other workload pages use.
+description: How the containers of a workload share one virtual machine and its network. Also covers the status of a workload. Defines the terms that the other workload pages use.
 x-afakt-id: 01mag7azrped3v7j98jabr98qy
 x-afakt-architecture-status: wip
 generated:
@@ -26,11 +26,11 @@ x-afakt-relations:
 
 # Workload model
 
-A **workload** is one virtual machine with one or more containers in it. Its containers share the network, the workspace, and the lifetime of the machine, and they use the same memory. afakt runs a test, a build, an app with its database, or a coding agent in a workload.
+A **workload** is the lasting place for a piece of work, and each of its [instances](instances.md#workload-and-instance) is one virtual machine with one or more containers in it. Its containers share the network, the workspace, and the lifetime of the machine, and they use the same memory. afakt runs a test, a build, an app with its database, or a coding agent in a workload.
 
 A unit like this exists because afakt runs code that nobody has read. Containers alone share the kernel of their host, and a program that breaks that kernel controls the host. In a workload, programs meet a kernel of their own. **That makes the virtual machine the security boundary.** Inside it, containers give programs the files and tools they expect, and don't protect the host.
 
-Each virtual machine serves one workload, and never another one. It stops when the workload's command has ended. The files stay on the host, and a `start` boots a new machine on them.
+Each virtual machine serves one workload, and never another one. It stops when the workload's command has ended. The files stay, and the next instance boots a new machine with them.
 
 ![On the host, the supervisor afakt-workload boots the virtual machine and shares a pipe with its child afakt-workload-proxy. In the virtual machine, s6 runs the guest agent, containerd, and the services of add-ons. The guest agent opens the guest connection to the proxy. It has containerd create, start, and stop the containers: init containers, sidecars, main containers, and afakt's own editor and debug containers. The containers mount volumes.](./model.d2)
 
@@ -42,18 +42,19 @@ All workload pages use these words in this sense.
 
 | Term | Meaning |
 | --- | --- |
-| **Workload** | One spec, its containers, and their disks on one host, from creation to termination, with the record of it. It has one virtual machine at a time, and none while it's `exited` |
+| **Workload** | One spec and its disks, from creation until a delete, with the record of its instances. See [Workloads and instances](instances.md) |
+| **Instance** | One virtual machine on one worker, for one boot of a workload. A workload has at most one that hasn't ended |
 | **Specification**, or spec | The document that says what one workload runs |
-| **Template** | A named resource with versions that fills in part of a spec. See [Templates](spec/templates.md) |
-| **Main container** | An entry in `containers`. A job ends when its last main container has ended |
-| **Init container** | An entry in `init_containers`. It runs to its end before the next one starts |
-| **Sidecar** | An init container with `restart_policy: always`. It keeps running beside the main containers |
+| **Template** | `metadata` and a `spec`, from which the server creates a workload. See [The template](instances.md#the-template) |
+| **Main container** | An entry in `containers`. An instance ends when its last main container has ended |
+| **Init container** | An entry in `initContainers`. It runs to its end before the next one starts |
+| **Sidecar** | An init container with `restartPolicy: Always`. It keeps running beside the main containers |
 | **Main process** | The program from the image or from `command`. It's the first process of its container, and the container ends with it |
 | **Task** | A process that afakt starts in a container, with its log. The main process is one, and so is each command from `exec` |
 | **Launch** | A term of the agents layer. See [Agent execution](../agents/execution.md#terms) |
 | **Volume** | Named storage that containers mount |
 | **Scratch** | Storage that ends with the workload. `/tmp` is on it |
-| **Workspace** | The files that afakt keeps after the workload: `/workspace` and `/output`, with the home folder. A separate resource with its own ID. See [Workspace architecture](../workspaces/index.md) |
+| **Workspace** | The volume of a workload for the project's files, at `/workspace`. See [The workspace volume](../workspaces/volume.md) |
 | **Builder** | A workload that makes an image: the one that later workspaces of a repository start from, or one for a [development container](security-presets.md#development-containers) |
 | **Add-on** | Something in the virtual machine that a container can't bring along, such as Docker. See [Add-ons](add-ons.md) |
 | **Preset** | A named set of security settings for a container. See [Security presets](security-presets.md) |
@@ -80,20 +81,18 @@ All workload pages use these words in this sense.
 
 | Term | Meaning |
 | --- | --- |
-| **Lease** | How long a workload may live, and who owns it |
-| **Lease generation** | A number that goes up when a workload gets a new owner. The database and the supervisor refuse an older one, so it's a [fencing token](https://martin.kleppmann.com/2016/02/08/how-to-do-distributed-locking.html) |
-| **Disk generation** | A number on the workspace that goes up each time afakt saves its disks. It shows which copy is the newest. See [Disk generation](../workspaces/suspend-and-resume.md#disk-generation) |
+| **Lease** | Limits on the life of one instance. See [Lease](lifecycle.md#lease) |
+| **Instance number** | A number that goes up with each new instance of a workload. The server refuses writes from an older one, so it's a [fencing token](https://martin.kleppmann.com/2016/02/08/how-to-do-distributed-locking.html). See [Counters](instances.md#counters) |
+| **`disksVersion`** | The version of a workload's disks, saved together as one set. It goes up at each confirmed save |
 | **Warm pool** | Virtual machines that a worker has booted in advance. None of them has a workload yet. See [Workload lifecycle](lifecycle.md#warm-pool) |
-| **Reservation** | The room that the scheduler keeps on a worker for one start of a workload, with a number. See [Workload scheduling](scheduling.md#the-states-of-a-start) |
+| **Reservation** | The room that the scheduler keeps on a worker for one instance, with a number. See [Workload scheduling](scheduling.md#the-placement-states-of-an-instance) |
 | **Claim** | Take something so that nobody else can. A worker claims a reservation before it boots the workload, and it claims a virtual machine from the warm pool |
 | **Adopt** | Take over a running supervisor after a restart of the worker |
-| **`waiting`** | The first state: no worker has claimed the workload yet |
-| **`running`** | The state after the main containers have started |
-| **`exited`** | The state after the end of the command, or after a `stop`. The virtual machine is gone, and the disks are still on the host |
-| **Suspend** | Pack the workspace of an `exited` workload, store it, and terminate the workload. That frees the space on the host |
-| **Resume** | Continue with a suspended workspace, in a new workload. See [Suspend and resume](../workspaces/suspend-and-resume.md) |
+| **Phase** | Where a workload or an instance is in its life. See [Phases](instances.md#phases) |
+| **Suspend** | Save the memory of an idle conversation's instance, and stop its virtual machine. See [Idle conversations](instances.md#idle-conversations) |
+| **Resume** | Continue a suspended instance from its saved memory |
 | **Termination** | The planned end of a workload. Its virtual machine goes, and its record stays. The command is `delete` |
-| **`lost`** | The unplanned end of a workload, such as when its guest or its supervisor stops answering |
+| **`Lost`** | The unplanned end of an instance, such as when its guest or its supervisor stops answering |
 
 [Workload lifecycle](lifecycle.md) describes most of these. [Workload scheduling](scheduling.md) has the reservation and its claim, and [Supervision](supervision.md) has adoption.
 
@@ -110,32 +109,13 @@ All workload pages use these words in this sense.
 
 ## The specification
 
-[Workload spec](spec/index.md) has an example, and its pages have the [fields](spec/fields.md), the [rules and limits](spec/rules.md), and [templates](spec/templates.md).
-
-## Types
-
-The type sets the defaults and can't change later.
-
-| Type | Main containers | Ends | `restart_policy` | Security preset |
-| --- | --- | --- | --- | --- |
-| `empty` | One without a command, for `exec` and `shell` | At a stop, or after a time without use | None | `standard` |
-| `job` | One or more, each with its command | When every main container has ended | `never` | `standard` |
-| `app` | One or more | At a stop | `always` | `standard` |
-| `temporal-worker` (proposed, `worker` in the code) | One, with a [Temporal worker](https://docs.temporal.io/workers) | At a stop | `always` | `standard` |
-
-An `empty` workload can omit `containers`. afakt then adds one named `main`.
-
-**There's no type for agents.** An agent runs in a `job` with the `strict` preset, and the [agents layer](../agents/execution.md#the-agent-spec) sets that.
-
-**An end leaves a workload `exited`.** It has no virtual machine, but its files stay. The lease or a `delete` terminates it.
-
-Containers without an image get the public `base-ubuntu` (proposed). The image with the harnesses is a default of the agents layer. See [Container images](container-images.md#images-with-agents).
-
-**A `job` completes by itself,** and so does an `app` or a `temporal-worker` whose `restart_policy` isn't `always`. All others end at a stop, when their lease runs out, or as `lost`. [Workload lifecycle](lifecycle.md#exit) has the rules and the exit codes.
+[Workload spec](spec/index.md) has an example, and its pages have the [fields](spec/fields.md) and the [rules and limits](spec/rules.md).
 
 ## Containers
 
 **The first process of a container is its command,** as in Docker. afakt doesn't put a program of its own around it. When the command ends, the container ends, and everything that `exec` started in it does too. [`catatonit`](https://github.com/openSUSE/catatonit), a small program that only waits, keeps a container without a command open. [Container processes](container-init.md) describes both, and what a command as first process has to take care of. **When the last main container has ended permanently, the virtual machine stops.** The files stay, and [Workload lifecycle](lifecycle.md#exit) has the steps.
+
+Containers without an image get the public `base-ubuntu` (proposed). The image with the harnesses is a default of the agents layer. See [Container images](container-images.md#images-with-agents).
 
 **Order.** The reconcile loop starts containers in this order:
 
@@ -147,7 +127,7 @@ At a stop, the main containers get `TERM` first. The sidecars follow in reverse 
 
 Because order matters, sidecars belong in the list of init containers rather than having one of their own. In the [example of a spec](spec/index.md#an-example), `migrate` has to start after `db` and before `main`. `view` shows such a container as `sidecar`.
 
-**Restarts.** After a main process ends, afakt starts its container again in the same virtual machine if the policy says so. Files that it wrote are still there, and commands from `exec` have ended. The delay grows from 10 seconds to 5 minutes, and starts over after 10 minutes without a restart. When a plain init container fails, `never` fails the workload, and the other two policies try again.
+**Restarts.** After a main process ends, afakt starts its container again in the same virtual machine if the policy says so. Files that it wrote are still there, and commands from `exec` have ended. The delay grows from 10 seconds to 5 minutes, and starts over after 10 minutes without a restart. When a plain init container fails, `Never` fails the instance, and the other two policies try again.
 
 **The host decides, and the guest carries out.** The reconcile loop runs in the workload proxy, so a local workload has it too, without a worker. The guest agent creates, starts, and stops containers when the host asks, and reports what happened. If the guest made those decisions, it could lie about them. [Supervision](supervision.md) has the loop's place among the processes.
 
@@ -157,17 +137,17 @@ Commands from `exec` run as the run user, under Landlock. For the main process, 
 
 | Preset | User of the main process | Landlock |
 | --- | --- | --- |
-| `strict` | The run user, 1000:1000, without capabilities | Yes |
-| `standard`, `privileged` | The one that the image names | No |
+| `Strict` | The run user, 1000:1000, without capabilities | Yes |
+| `Standard`, `Privileged` | The one that the image names | No |
 
-`user` changes that for one container. Root needs `standard`, and the agents layer refuses it for an agent whose profile allows no more than `strict`. Root in a container can become root in the guest, and the virtual machine is still the boundary.
+`user` changes that for one container. Root needs `Standard`, and the agents layer refuses it for an agent whose profile allows no more than `Strict`. Root in a container can become root in the guest, and the virtual machine is still the boundary.
 
 ### Probes
 
 | Probe | Question | Effect |
 | --- | --- | --- |
-| `startup_probe` | Has the container started? | The next container waits for it |
-| `readiness_probe` | Is the container ready for work? | Shows in the status |
+| `startupProbe` | Has the container started? | The next container waits for it |
+| `readinessProbe` | Is the container ready for work? | Shows in the status |
 
 A probe is either `exec`, a command that passes with exit code 0, or `tcp`, a port that has to accept a connection on localhost. The guest agent makes that connection. afakt has no HTTP probe, because the host has no route into the guest's network. `exec` with `curl` does the same. There's no liveness probe either, so a program that hangs doesn't restart by itself.
 
@@ -205,40 +185,39 @@ The last two are afakt's own containers. A spec can't name them, and the status 
 
 ## Status
 
-afakt's own processes write the status, and callers only read it. On `main`, no server writes this status yet, but `GET /api/v1/workloads/{id}/starts/{start}` shows a record of each start with its state, times, outcome, and output. As planned, the status has three parts:
+afakt's own processes write the status, and callers only read it. On `main`, no server writes this status yet, but `GET /api/v1/workloads/{id}/starts/{start}` shows a record of each start with its state, times, outcome, and output, and with why a worker didn't take it. As planned, a workload and each of its instances have a status with these parts:
 
-- **`state`** is the workload's place in its life, such as `running` or `exited`. See [Workload lifecycle](lifecycle.md).
+- **`phase`** is the place in its life, with a `reason`. See [Phases](instances.md#phases).
 - **Conditions** say which parts are ready.
-- **Container statuses** have an entry for each container, in the lists `containers`, `init_containers`, and `debug_containers`.
+- **Container statuses** of an instance have an entry for each container, in the lists `containers`, `initContainers`, and `debugContainers`.
 
 | Condition | True when |
 | --- | --- |
-| `Placed` | A worker has claimed the workload. Until then, the reason says what it [waits for](scheduling.md#the-states-of-a-start) |
+| `Placed` | A worker has claimed the instance. Until then, the reason says what it [waits for](scheduling.md#the-placement-states-of-an-instance) |
 | `GuestReady` | The guest agent has introduced itself |
 | `AddonsReady` | All add-ons pass their checks |
 | `WorkspaceReady` | The workspace has its files |
 | `Initialized` | Each plain init container ended with 0, and each sidecar has started |
 | `ContainersReady` | Every main container and sidecar runs, and passes its readiness probe if it has one |
-| `Paused` | A `pause` of the whole workload is in force |
 | `Debugged` | A debug container has run as root in this workload |
 
-A container status has `name`, `image`, `image_digest`, `state`, `last_state`, `ready`, `started`, and `restart_count`. The state is one of these:
+A container status has `name`, `image`, `imageDigest`, `state`, `lastState`, `ready`, `started`, and `restartCount`. The state is one of these:
 
 | State of a container | Fields |
 | --- | --- |
-| `waiting` | `reason` |
-| `running` | `started_at` |
-| `terminated` | `exit_code`, `reason`, `started_at`, and `finished_at` |
+| `Waiting` | `reason` |
+| `Running` | `startedAt` |
+| `Terminated` | `exitCode`, `reason`, `startedAt`, and `finishedAt` |
 
-**A container that's `terminated` doesn't mean that the workload is.** The container can start again. If the last main container ended, the workload is `exited`. [Workload lifecycle](lifecycle.md#uses-of-the-terminated-state) compares the states with this name.
+**A container that's `Terminated` doesn't mean that the workload is.** The restart policy can start the container again. If the last main container ended, the instance has ended. [Workload lifecycle](lifecycle.md#uses-of-the-terminated-state) compares the states with this name.
 
-`restart_count` counts every restart. The `reason` in `last_state` tells them apart: `policy` if the restart policy caused it, and `requested` if a person did.
+`restartCount` counts every restart.
 
 **Most of that comes from the guest.** The digest is the only part of a container status that the host knows by itself. The boot, the first contact with the guest, the end of the virtual machine, and the lease are the host's own observations too. Policy and billing use only those.
 
 ## Compared with Kubernetes and Docker
 
-The spec takes its field names from a Kubernetes [pod](https://kubernetes.io/docs/concepts/workloads/pods/), and the commands take their verbs from Docker. Where the meaning matches, the name does too: `init_containers`, `restart_policy`, and the container statuses work as in Kubernetes. Kubernetes writes [sidecars](https://kubernetes.io/docs/concepts/workloads/pods/sidecar-containers/) in the same way.
+The spec takes its field names from a Kubernetes [pod](https://kubernetes.io/docs/concepts/workloads/pods/), and the commands take their verbs from Docker. Where the meaning matches, the name does too: `initContainers`, `restartPolicy`, and the container statuses work as in Kubernetes. Kubernetes writes [sidecars](https://kubernetes.io/docs/concepts/workloads/pods/sidecar-containers/) in the same way.
 
 | Subject | Kubernetes or Docker | afakt |
 | --- | --- | --- |
@@ -277,10 +256,10 @@ For readers who know how Kubernetes works inside, these parts have the same job:
 | --- | --- |
 | The spec breaks a rule | `create` refuses it, with all the problems in one answer |
 | A setting is against policy | `create` refuses it, and the message says which setting |
-| It needs something that none of the registered workers has | `create` refuses it with [`no-worker-fits`](scheduling.md#a-spec-that-fits-nowhere) |
+| It needs something that none of the registered workers has | `create` refuses it with [`NoWorkerFits`](scheduling.md#a-spec-that-fits-nowhere) |
 | A tag doesn't exist | `create` refuses the spec, because it resolves tags first |
-| An image doesn't match its digest, or no registry has it anymore | The [start fails](scheduling.md#a-worker-that-cant-take-a-workload) before the virtual machine boots |
-| An add-on doesn't become ready | The start fails before any container exists. See [Add-ons](add-ons.md) |
+| An image doesn't match its digest, or no registry has it anymore | The [instance fails](scheduling.md#a-worker-that-cant-take-a-workload) before the virtual machine boots |
+| An add-on doesn't become ready | The instance fails before any container exists. See [Add-ons](add-ons.md) |
 | A container uses all the memory of the virtual machine | The guest's kernel ends a process. The host doesn't notice |
 | A disk is full | The write fails, and the next command can still run and delete files |
 
@@ -298,17 +277,16 @@ For readers who know how Kubernetes works inside, these parts have the same job:
 
 The first iteration runs [local workloads](../../../../manual/explanation/workloads/index.md) on macOS, with `--local` on every command. Linux and Windows follow.
 
-- **A workload has one container.** It runs Alpine Linux. A spec file isn't available yet, and neither are templates, probes, and restarts. `create` can only set the command of the main process.
+- **A workload has one container.** It runs Alpine Linux. A spec file isn't available yet, and neither are probes and restarts. `create` can only set the command of the main process.
 - **Every workload has 4 virtual CPUs** and 6 GiB of memory.
 - **A workload connects to public addresses,** and to its model if it has an LLM profile. `--allow-private` also opens single private IPv4 addresses, each with one port. `--repo` copies a commit into `/workspace`, which starts empty otherwise. Home disks and add-ons come later.
 - **`afakt-guest-init` takes the place of s6 and the guest agent.** A small boot script runs before it, and uses s6 for a moment to load kernel modules. After mounting the disks, the script hands over to `afakt-guest-init`, which is then the first process.
 - **The virtual machine stops when the command ends.** The supervisor saves its exit status and asks the guest to save its disks. `exec` and `shell` refuse the ended workload. Without a command, `catatonit -P` holds the container open.
 - **The guest connection and network access are in `afakt-guest-init`.** Later, s6 becomes the first process and `afakt-guest-agent` runs under it. Add-ons follow, because they need s6.
-- **Suspending a workspace and running an agent** come later too.
+- **Suspending an instance and running an agent** come later too.
 
 ## Open questions
 
 - **Does a workload have a list of containers?** This page depends on it, but nobody has decided it yet. Recommendation: yes, and start with one container. The same spec then describes one container or more, and its fields don't have to change later.
 - **May commands and launches connect to the ports that other containers declare?** Otherwise, each agent has to list a port such as 5672 itself. Recommendation: yes. The author of the spec wrote the port down, and commands still can't connect to the ports of the guest agent. See [Container hardening](container-hardening.md).
 - **When does a probe run, and when has it failed?** The spec has no fields for the interval and the number of tries. Recommendation: fixed values at first. When a startup probe hasn't passed after its limit, the container counts as failed, and the restart policy decides.
-- **How does afakt store templates, and which commands manage them?** The rules under [Templates](spec/templates.md) don't cover the table and the commands. Recommendation: design both before the first `create --template`.

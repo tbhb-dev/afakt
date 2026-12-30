@@ -26,6 +26,18 @@ generated:
 | [Display level](../../design/foundations/display-levels.mdx) | 2: compare the workers, and see which one needs work |
 | Alarms | None until afakt has alarms. The draft alarm "A worker can't start agents" is about one row of this screen. Until then, the boxes on top are the only warning |
 
+## What to notice
+
+| What the person notices | What it means | What comes next | What they do |
+| --- | --- | --- | --- |
+| No worker has a box | The workers report, with the server's version | Nothing | Leave them alone |
+| A box says that a worker hasn't reported | The server has heard nothing from that computer | Launches that name it wait | Check the computer and its worker |
+| A box shows two versions | The worker and the server differ | The screen can't say what happens to a launch there | Give the worker the server's version |
+| The server can't show workers | It has no direct connection to PostgreSQL | The list stays away until the connection changes | Give the server a direct connection |
+| The answer is old | Nothing about now | Unknown | Refresh |
+
+A ready worker can still [fail to start agents](../../../../../alarms/worker-cannot-start-agents.yaml). The list also says nothing about [memory](../../../../../alarms/memory-short.yaml) or [disk space](../../../../../alarms/disk-full.yaml).
+
 ## Objects
 
 | Object | On this screen |
@@ -108,6 +120,10 @@ Most important first. Fields and the words for each value are in the [catalog](.
 | A reason that isn't in the catalog | Yes | The reason as the worker wrote it |
 
 The list has only the worker's version. The server's comes from the version route that the [Server](server.md) screen uses. If that request fails, the box shows the worker's alone.
+
+## How old the answer may be
+
+A request goes out when the screen opens, on Refresh, and when the window gets the focus again. There's no timer. Each row also says how long the server has had no report from its worker.
 
 ## States of the screen
 

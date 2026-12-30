@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: Attribute
+title: Mode
+x-afakt-id: 01mb2875yvfxqv3tdz69dy7ygf
+x-afakt-attribute-status: draft
+x-afakt-relations:
+  part-of: [../objects/agent-profile.yaml]
+x-afakt-attribute:
+  kind: core
+  from: >-
+    Planned as `spec` of `GET /api/v1/agent-profiles/{name}`, see the
+    [design](../content/docs/knowledge/engineering/architecture/agents/tasks-and-conversations.md#routes). `main`
+    doesn't have it yet
+  values:
+    ACP:
+      words: Agent Client Protocol
+    Headless:
+      words: Headless

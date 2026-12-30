@@ -1,0 +1,20 @@
+---
+type: Requirement
+tags:
+  - credentials
+x-afakt-id: 01mb28bbhef25ahw4he4taa9jm
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: "an instance ends, or somebody removes its entry or one of its repositories"
+  system: server
+  shall: "revoke the token that it requested from the GitHub App for that entry"
+x-afakt-reason: "A token can work for up to an hour, long after the right ends."
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/0009-credential-brokering/index.md"
+    - "../../needs/stop-anything.yaml"
+x-afakt-verification:
+  end:
+    method: test
+    level: part
+    shows: "After the instance ends, a stand-in for GitHub receives a revocation for each token that hasn't run out."

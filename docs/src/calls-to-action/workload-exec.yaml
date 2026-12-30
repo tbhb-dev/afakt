@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: Call to Action
+title: Run a command
+x-afakt-id: 01mb286s6ve79a1xc54yk2c86q
+x-afakt-call-to-action-status: draft
+x-afakt-relations:
+  part-of: [../objects/workload.yaml]
+x-afakt-call-to-action:
+  who: anyone
+  says: Runs a command in a workload that has a running instance.
+  command: afakt workload exec

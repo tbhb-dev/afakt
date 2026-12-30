@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: Relationship
+title: Agent conversation
+x-afakt-id: 01mb286w7heygvbj9adq3ypj83
+x-afakt-relationship-status: draft
+x-afakt-relations:
+  part-of: [../objects/agent-launch.yaml]
+x-afakt-relationship:
+  to: ../content/docs/knowledge/terms/agent-conversation.md
+  count: one
+  says: The conversation that it works for, if there is one.

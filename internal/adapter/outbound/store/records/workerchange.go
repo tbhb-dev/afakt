@@ -40,7 +40,7 @@ func (s Store) SetWorkerUnschedulable(
 func (s Store) changeWorker(
 	ctx context.Context, identifier string, revision uint64, column string, value any,
 ) (worker.Record, error) {
-	key, err := s.databaseID("worker", identifier)
+	key, err := s.database.ID("worker", identifier)
 	if err != nil {
 		return worker.Record{}, err
 	}
@@ -49,7 +49,7 @@ func (s Store) changeWorker(
 	query := "UPDATE workers SET " + column + "=$1,revision=revision+1,updated_at=" + s.now() +
 		" WHERE id=$2 AND revision=$3 AND removed_at IS NULL RETURNING " + workerColumns
 
-	record, err := s.scanWorker(s.db.QueryRowContext(ctx, query, value, key, revision))
+	record, err := s.scanWorker(s.database.DB.QueryRowContext(ctx, query, value, key, revision))
 	if errors.Is(err, sql.ErrNoRows) {
 		return worker.Record{}, worker.ErrStale
 	}

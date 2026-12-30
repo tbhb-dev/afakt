@@ -146,6 +146,7 @@ func finishWorkload(t *testing.T, store records.Store, database *sql.DB, first s
 		ID: workloadPrefix + "1", ProjectID: defaultProject, Name: "build", Spec: "{}",
 		CreatedAt: start, FirstClaimedAt: start.Add(time.Hour), TTL: time.Hour,
 		LastReservation: reservation, WorkerID: workerPrefix + "7", State: workload.Terminated,
+		Reason:                 "",
 		TerminationRequestedAt: start.Add(requested), TerminatedAt: start.Add(ended),
 		EndedAt: start.Add(ended), Revision: revision,
 	}

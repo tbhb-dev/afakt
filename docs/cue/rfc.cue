@@ -5,16 +5,36 @@
 // //docs:rfcs_test checks what needs more than one page, such as unique numbers.
 package docs
 
-#RFC: {
+import "list"
+
+// What every type of RFC has. Each type adds its own status key.
+#Proposal: {
 	#Common...
+	#kind:                  "RFC" | "Web UI RFC"
+	#over:                  bool
+	type:                   #kind
+	"x-afakt-relations"?:   #Relations & {#type: #kind, #retired: #over}
+	"x-afakt-label"!:       =~"^RFC-[0-9]{4}$"
+	"x-afakt-rfc-outcome"?: "completed" | "rejected" | "withdrawn"
+	if #over {"x-afakt-rfc-outcome"!: _}
+	if !#over {"x-afakt-rfc-outcome"?: error("only a retired RFC has an outcome")}
+}
+
+#RFC: {
+	#Proposal...
+	#kind:                     "RFC"
 	#status:                   S
-	type:                      "RFC"
-	"x-afakt-relations"?:      #Relations & {#type: "RFC", #retired: S == "retired"}
-	"x-afakt-label"!:          =~"^RFC-[0-9]{4}$"
+	#over:                     S == "retired"
 	"x-afakt-rfc-status"~(S)!: #Approval
-	"x-afakt-rfc-outcome"?:    "completed" | "rejected" | "withdrawn"
-	if S == "retired" {"x-afakt-rfc-outcome"!: _}
-	if S != "retired" {"x-afakt-rfc-outcome"?: error("only a retired RFC has an outcome")}
+}
+
+// A proposal for a screen of the web UI, with mockups.
+#WebUIRFC: {
+	#Proposal...
+	#kind:                            "Web UI RFC"
+	#status:                          S
+	#over:                            S == "retired"
+	"x-afakt-web-ui-rfc-status"~(S)!: #Approval
 }
 
 #RFCPage: {
@@ -25,3 +45,15 @@ package docs
 
 pages: "RFC":      {frontmatter: #RFC}
 pages: "RFC Page": {frontmatter: #RFCPage}
+
+pages: "Web UI RFC": {
+	frontmatter: #WebUIRFC
+	outline: {
+		headings!: _
+		_sections: [for h in headings if h.level == 2 {h.title}]
+		// `sections` would refuse a section of the author's own, so this looks for each one.
+		for s in ["Summary", "Problem", "Proposal", "Decisions to make", "Parts that the design system lacks"] if !list.Contains(_sections, s) {
+			"missing \(s)": error("the page needs the section \"\(s)\"")
+		}
+	}
+}

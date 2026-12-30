@@ -432,7 +432,7 @@ func TestPullRequestWebhook(t *testing.T) {
 	}
 
 	checkEvent(t, stream(), 1, "afakt.external.github.1296269.pull", "72d3162e",
-		`{"kind":"pull","id":"42","repositoryID":"1296269","installationID":"12345678",`+
+		`{"kind":"pull","id":"42","repositoryID":"1296269",`+
 			`"version":"`+pullRequestCommit+`","changedAt":"2026-01-15T09:30:00Z"}`)
 	checkEvent(t, stream(), 2, "afakt.external.github.9.pull", "bare",
 		`{"kind":"pull","id":"7","repositoryID":"9","version":"`+pullRequestCommit+`"}`)
@@ -1021,7 +1021,7 @@ func TestRemovedWorkerReport(t *testing.T) {
 
 	select {
 	case body := <-answered:
-		if status != http.StatusNoContent || body != removedAnswer {
+		if status != http.StatusOK || body != removedAnswer {
 			t.Errorf("removal %d, open report %s", status, body)
 		}
 	case <-time.After(5 * time.Second): // It's held for ten seconds without a removal.

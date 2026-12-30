@@ -5,16 +5,20 @@ tags:
 x-afakt-id: 01mb031s6zf2csn2k95krf040y
 x-afakt-requirement-status: draft
 x-afakt-ears:
-  when: a launch of an agent starts
+  when: a workload instance that runs a harness boots
   system: worker
-  shall: give it a home folder new from the image, with the files of its spec, before the harness starts
-x-afakt-reason: A setting or a hook that an earlier launch wrote could remove the limits of the next one.
+  shall: give the harness new copies of afakt's own files for it before it starts
+x-afakt-reason: A setting that an earlier launch wrote could remove the limits of the next one, and an old file would outlast an update.
 x-afakt-relations:
   derived-from:
     - "../../needs/unattended-without-risk.yaml"
     - "../../needs/trust-finished-work.yaml"
 x-afakt-verification:
-  planted-hook:
+  changed-setting:
     method: test
     level: whole
-    shows: A launch writes a hook into its home folder. The next launch of the same agent doesn't run it.
+    shows: A launch changes a file that afakt puts into the home folder for the harness. The next instance has afakt's version again.
+  system-settings:
+    method: test
+    level: whole
+    shows: A file that a launch added to the harness's folder for system settings doesn't exist in the next instance.

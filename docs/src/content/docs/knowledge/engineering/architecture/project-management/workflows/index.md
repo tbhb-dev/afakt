@@ -21,7 +21,7 @@ An [integration](../integrations.md) connects a [project](../index.md) to a forg
 | [Comparison](compare/index.md) | The regular comparison of one integration with its forge | The same |
 | [Write](write/index.md) | The changes that wait for one integration | The same |
 
-**Each integration has one of each, and not one for each record.** The credentials, the limits for calls, and an outage all belong to the integration. GitHub also asks its clients to [send one request after the other](https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api). One workflow can keep to that, but a hundred at once would need somebody to coordinate them.
+**Each integration has one of each, and not one for each record.** The credentials belong to the forge connection and the installation, and the limits and an outage to the installation. GitHub also asks its clients to [send one request after the other](https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api). The [limiter](../integration-service/calls.md#the-limiter) keeps to that across the workflows of all integrations that use one installation.
 
 No agent works in any of them, so none creates one. They only bring in what others have written, and the workflows of [work management](../../work-management/workflows/index.md) decide what follows.
 
@@ -56,7 +56,7 @@ These workflows don't start any others. A new pull gets its workflow [from the w
 
 The [shared rules](../../work-management/workflows/common-rules.md#how-they-work) of the workflows in work management hold here too. In this area, they mean:
 
-- **`wake` is the only signal,** and it also starts a missing workflow. The integration service sends it after each new entry, and after a change to the integration, such as new credentials.
+- **`wake` is the only signal,** and it also starts a missing workflow. The integration service sends it after each new entry, after a change to the integration, and when the port removes a mark of refused credentials.
 - **Every five minutes, the integration service wakes all three** for each integration, like the look at everything open. A workflow that has nothing to do goes on waiting.
 - **The ID contains the ID of the integration,** as in `read/INTEGRATION`. Temporal then refuses a second one.
 - **The records decide.** On each wake, a workflow reads its list and the integration, and nothing in its memory counts more than that.
@@ -76,14 +76,14 @@ The [target](../../change-management/environments.md#targets) of a change can be
 | No `running` attempt has it, and none has left it like that | Read writes a change that's [already `done`](../../change-management/changes.md#changes-from-outside), in the same transaction. It starts nothing. A target that a `halfway` attempt still has is no exception, because that attempt has ended and can't run a check. If a stop ended it, and an outside system finishes its step only afterward, the change names that attempt |
 
 - **Such an integration has Read and the comparison.** It has a Write workflow only if records of afakt's sync there. In the comparison, a target takes the place of a repository, and doesn't need a cursor, because afakt always reads the whole state.
-- **The rules for calls are the same as at a forge.** An adapter never waits, and a refusal of the credentials counts for every caller.
+- **The rules for calls are the same as at a forge.** An adapter never waits for a limit or an outage, and a refusal of the credentials counts for every caller.
 - **Safe mode is up to whoever calls.** An attempt asks before each step, as Write does before each call.
 
 ## What works without a workflow
 
 - **Projects and products.** To create or change one is a write to afakt's database, in the request of whoever does it. It doesn't have to wait for anybody, and a restart can't leave it half done.
 - **Adding or removing an integration or a repository.** That's a write as well. The wake after it has the comparison bring in a new repository.
-- **Taking in an event.** The integration service reads it from NATS and finds the project. Then it adds an entry to the list to read, and only after that confirms the event. If the server ends before the last step, NATS [sends the event again](../../events/delivery.md#readers-that-were-away). [GitHub webhooks](../../github-webhooks/index.md) has the way up to there.
+- **Taking in an event.** [Intake](../integration-service/intake.md), in the integration service, reads it from NATS and finds the repository and with it the project. Then it adds an entry to the list to read, and only after that confirms the event. If the server ends before the last step, NATS [sends the event again](../../events/delivery.md#readers-that-were-away). [GitHub webhooks](../../github-webhooks/index.md) has the way up to there.
 - **Judging an edit.** Whether a person may do something in afakt is a check of the work service, in the same transaction as the change.
 
 ## Open questions

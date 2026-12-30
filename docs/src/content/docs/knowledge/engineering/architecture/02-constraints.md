@@ -39,7 +39,7 @@ sidebar: {order: 2}
 | --- | --- |
 | Public repository | The code and these pages are public under Apache-2.0. They leave out private hosts, accounts, and credentials. |
 | Subscriptions first | Model access starts from subscription sign-ins, captured from each provider's own command-line tool. Provider API keys are a second source, billed per token, which need the operator's approval. |
-| No forge actions inside a run | Agents never receive a forge credential. Commits, pushes and pull requests come from afakt's own components after the run. |
+| No forge actions inside a run | Agents never receive a forge credential. Pushes and pull requests come from afakt's own workflows and workloads after the run. |
 | Every change reviewed | A change merges after an independent review and green CI, never before. |
 | Every push to main is a release | Each push produces a signed development release. |
 

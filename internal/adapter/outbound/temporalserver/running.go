@@ -8,7 +8,9 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"time"
 
+	"go.temporal.io/api/enums/v1"
 	"go.temporal.io/sdk/client"
 )
 
@@ -77,6 +79,31 @@ func (r Running) AgentStarter() AgentStarter { return AgentStarter{Client: r.con
 
 // Stop closes the client, and the embedded Temporal with it.
 func (r Running) Stop() { r.stop() }
+
+// LastPoll returns when the poller with this identity last asked queue for a
+// task, or zero if Temporal knows of no such poller. Any other poller of the
+// queue doesn't count.
+func (r Running) LastPoll(ctx context.Context, queue, identity string) (time.Time, error) {
+	var last time.Time
+
+	for _, kind := range []enums.TaskQueueType{
+		enums.TASK_QUEUE_TYPE_WORKFLOW, enums.TASK_QUEUE_TYPE_ACTIVITY,
+	} {
+		described, err := r.conn.DescribeTaskQueue(ctx, queue, kind)
+		if err != nil {
+			return time.Time{}, fmt.Errorf("describe the task queue: %w", err)
+		}
+
+		for _, poller := range described.GetPollers() {
+			polled := poller.GetLastAccessTime().AsTime()
+			if poller.GetIdentity() == identity && polled.After(last) {
+				last = polled
+			}
+		}
+	}
+
+	return last, nil
+}
 
 // Healthy says whether Temporal answers its health check.
 func (r Running) Healthy(ctx context.Context) bool {
