@@ -1,0 +1,2 @@
+go test fuzz v1
+string("user/501/dev.afakt.server = {\n  active count = 1\n  state = not running\n  pid = 71234\n}")
