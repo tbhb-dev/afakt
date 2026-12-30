@@ -47,8 +47,8 @@ func TestNew(t *testing.T) {
 	_, err := driver.Enable(t.Context(), job("/bin/true"))
 	require(t, errors.Is(err, errors.ErrUnsupported), err)
 
-	systemd := service.NewSystemd()
-	require(t, systemd.Run != nil && systemd.Prefix == "afakt-", systemd.Prefix)
+	scheduler := service.NewSystemd()
+	require(t, scheduler.Run != nil && scheduler.Prefix == "afakt-", scheduler.Prefix)
 }
 
 func TestForeignUnitStays(t *testing.T) {

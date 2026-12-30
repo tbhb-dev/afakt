@@ -37,7 +37,7 @@ const (
 	Background = "Background"
 )
 
-var _ Driver = Launchd{}
+var _ Driver = New()
 
 // Tells the errortype analyzer how ExitError is used.
 var _ error = (*exec.ExitError)(nil)

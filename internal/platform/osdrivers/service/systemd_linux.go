@@ -25,7 +25,7 @@ const (
 )
 
 var (
-	_ Driver = Systemd{}
+	_ Driver = NewSystemd()
 	_ error  = (*exec.ExitError)(nil)
 )
 
