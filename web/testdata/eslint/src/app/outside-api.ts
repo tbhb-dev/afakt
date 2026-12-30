@@ -1,3 +1,5 @@
+import '@afakt/sdk' // refused: no-restricted-imports
+
 void fetch('/api') // refused: no-restricted-globals
 void window.fetch('/api') // refused: no-restricted-globals
 export const request = new XMLHttpRequest() // refused: no-restricted-globals

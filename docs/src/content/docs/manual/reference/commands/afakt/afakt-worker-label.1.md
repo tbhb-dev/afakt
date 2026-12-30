@@ -7,7 +7,7 @@ sidebar:
 description: Set or remove the labels of a worker.
 tags: [afakt, cli]
 status: stable
-updated: "2026-12-29"
+updated: "2026-12-30"
 generated:
   - role: generated
     harness: claude-code
@@ -32,7 +32,7 @@ afakt worker label NAME KEY=VALUE... KEY-...
 
 ## Description
 
-Sets and removes the labels that people give a worker, such as `network=home` for the Mac in the study. The labels are on the [server](afakt-server-start.1.md#description) of this computer, so nobody has to sign in to the worker's computer. They stay when the worker or the server restarts, and [`afakt worker list`](afakt-worker-list.1.md) shows them. `NAME` is the worker's name or its ID. Run the command on the server's computer, as the server's user.
+Sets and removes the labels that people give a worker, such as `network=home` for the Mac in the study. The labels are on the [server](afakt-server-start.1.md#description) of this computer, so nobody has to sign in to the worker's host. They stay when the worker or the server restarts, and [`afakt worker list`](afakt-worker-list.1.md) shows them. `NAME` is the worker's name or its ID. Run the command on the server's computer, as the server's user.
 
 `KEY=VALUE` sets a label, also one that's there. `KEY-` removes one, and it's no error to remove a label that's absent. An empty value, as `KEY=` sets it, isn't the same as no label. One call changes all the labels that it names, or none of them.
 

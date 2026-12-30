@@ -72,13 +72,13 @@ Each time a block or a quarantine starts or ends, afakt writes an [audit record]
 
 | Where | Limit |
 | --- | --- |
-| The guest connection | Streams, bytes in flight, and frames per second. The last one stops known floods of HTTP/2, such as [rapid resets](https://nvd.nist.gov/vuln/detail/CVE-2023-44487), endless headers, pings, and settings. [VM control API](vm-control-api.md) has the numbers |
+| The guest-proxy connection | Streams, bytes in flight, and frames per second. The last one stops known floods of HTTP/2, such as [rapid resets](https://nvd.nist.gov/vuln/detail/CVE-2023-44487), endless headers, pings, and settings. [VM control API](vm-control-api.md) has the numbers |
 | All traffic of a workload | Bytes per second in each direction, new connections per second, open connections, name lookups per second, and packets per second for the User Datagram Protocol (UDP) |
 | Destinations | Different ones per minute. A high number looks like a scan |
 | One destination | A circuit breaker |
 | Traffic that afakt decrypts anyway: models, tools, name lookups over HTTPS, and hosts that get a credential | Requests per second for each service, and a breaker on errors. Models also have a budget for tokens and cost |
 | The host | A fair share for each workload |
-| The server | The same limits again for each supervisor connection, in case a supervisor is under attack itself |
+| The server | The same limits again for each supervisor-server connection, in case a supervisor is under attack itself |
 
 A token bucket enforces each rate. It allows short bursts and holds the average. More than that waits, and the wait travels back through HTTP/2 flow control until the program in the guest blocks. For UDP, the proxy drops packets instead.
 
@@ -230,7 +230,7 @@ Some workloads may only talk to approved sites. For them, a list of names isn't 
 - The supervisor crashes between each pair of steps of a quarantine. The virtual machine is gone, and the next worker reports the instance as `Lost`, with the reason `Quarantined`.
 - A worker and a server restart during a quarantine. Both read the flag before they do anything.
 - A program connects with the right key during a quarantine. The supervisor refuses it. After an operator lifts the quarantine, the guest agent gets in with the same key.
-- The guest floods the guest connection when the quarantine starts. The supervisor still cuts the workload off in the usual time.
+- The guest floods the guest-proxy connection when the quarantine starts. The supervisor still cuts the workload off in the usual time.
 - The disk or the file for audit records is full. The quarantine isn't slower, and the workload remains cut off.
 - The save fails. The supervisor destroys the machine and records why.
 - A pause that takes longer than 500 milliseconds causes the supervisor to destroy the virtual machine (proposed).

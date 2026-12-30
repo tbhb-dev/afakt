@@ -59,7 +59,7 @@ In the transaction that saves the report, the server ends the start and marks it
 
 ### What to do
 
-Look at the workload's folder on the worker's computer before you delete anything, because the files can still be there.
+Look at the workload's folder on the worker's host before you delete anything, because the files can still be there.
 
 ### Not built yet
 

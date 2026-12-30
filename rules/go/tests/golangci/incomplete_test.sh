@@ -85,8 +85,9 @@ found() {
 }
 
 read_write="fatal error: concurrent map read and map write"
+iteration_write="fatal error: concurrent map iteration and map write"
 writes="fatal error: concurrent map writes"
-for crash in "$read_write" "$writes"; do
+for crash in "$read_write" "$iteration_write" "$writes"; do
   stand_in_fails "$crash"
   found
   ran 2

@@ -49,7 +49,7 @@ Reports go through the server's socket, and work comes through Temporal. Either 
 
 ## Prevention
 
-Keep the connection from the worker's computer to Temporal open.
+Keep the connection from the worker's host to Temporal open.
 
 ## Detection
 

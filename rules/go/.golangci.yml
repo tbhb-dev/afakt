@@ -465,10 +465,6 @@ linters:
       - path: '(^|/)internal/modules/workloads/internal/adapters/bootfiles/[^/]+\.go$'
         linters: [depguard]
         text: "^import '(crypto/ecdsa|crypto/elliptic)' is not allowed from list 'crypto building blocks'"
-      # Reason: makes ECDSA keys for certificates that crypto/x509 signs
-      - path: '(^|/)internal/guestclient/[^/]+\.go$'
-        linters: [depguard]
-        text: "^import '(crypto/ecdsa|crypto/elliptic)' is not allowed from list 'crypto building blocks'"
       # Reason: verifies GitHub X-Hub-Signature-256 webhook signatures
       - path: '(^|/)internal/adapter/inbound/webhook/[^/]+\.go$'
         linters: [depguard]
@@ -521,14 +517,6 @@ linters:
         text: "^import '(crypto/ed25519)' is not allowed from list 'crypto building blocks'"
       # Reason: generates and passes Ed25519 keys to releaselist for TUF root metadata
       - path: '(^|/)internal/cmd/release-root/release-root/[^/]+\.go$'
-        linters: [depguard]
-        text: "^import '(crypto/ed25519)' is not allowed from list 'crypto building blocks'"
-      # Reason: reads, generates and passes the Ed25519 keys of both release programs
-      - path: '(^|/)internal/modules/afaktdistrib/internal/commands/[^/]+\.go$'
-        linters: [depguard]
-        text: "^import '(crypto/ed25519)' is not allowed from list 'crypto building blocks'"
-      # Reason: passes the Ed25519 keys of a new TUF root to releaselist
-      - path: '(^|/)internal/modules/afaktdistrib/internal/cli/afaktrelease/root/renew/[^/]+\.go$'
         linters: [depguard]
         text: "^import '(crypto/ed25519)' is not allowed from list 'crypto building blocks'"
       # Reason: encrypts secret values with AES-256-GCM of the standard library, which makes the nonce

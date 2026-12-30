@@ -90,7 +90,7 @@ afakt attempts removal and closes the pipe that the supervisor watches. If remov
 
 ### What to do
 
-If the reason is `output-too-large` or ends in `-workload-may-still-run`, look for the result's workload ID on the worker's computer, as for [a workload left running](workload-left-running.md#what-to-do). You can't undo `delete`, and the files go too, so [copy what you need](main-process-ends-first.md#what-to-do) first.
+If the reason is `output-too-large` or ends in `-workload-may-still-run`, look for the result's workload ID on the worker's host, as for [a workload left running](workload-left-running.md#what-to-do). You can't undo `delete`, and the files go too, so [copy what you need](main-process-ends-first.md#what-to-do) first.
 
 Then start a new run, which repeats the work and its model requests. After excess output or a timeout, give it a smaller task or ask for a shorter answer.
 
