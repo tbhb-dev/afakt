@@ -15,8 +15,10 @@ exclude:
   - internal/platform
   - cmd/af-next
   - cmd/afakt-release
+  - cmd/afakt-watchdog-next
   - cmd/afaktup-next
   - test/e2e/afakt-release
+  - test/e2e/afakt-watchdog-next
   - test/e2e/afaktup-next
 
 components:

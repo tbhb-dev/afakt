@@ -324,15 +324,11 @@ internal/platform/osdrivers/folders/local.go workloads
 internal/platform/osdrivers/folders/private_unix.go secure
 internal/platform/osdrivers/memory/memory.go Total
 internal/platform/osdrivers/memory/memory_linux.go total
-internal/platform/osdrivers/process/identity_linux.go identity
 internal/platform/osdrivers/process/process.go Detach
 internal/platform/osdrivers/process/process.go Groups
-internal/platform/osdrivers/process/process.go Identity
 internal/platform/osdrivers/process/process.go KillGroup
-internal/platform/osdrivers/process/process.go Paused
 internal/platform/osdrivers/process/process.go Terminate
 internal/platform/osdrivers/process/process_unix.go detach
-internal/platform/osdrivers/process/process_unix.go paused
 internal/platform/osdrivers/process/process_unix.go terminate
 internal/platform/osdrivers/service/service.go Ours
 internal/platform/osdrivers/service/systemd_linux.go Systemd.Disable
@@ -380,10 +376,8 @@ internal/platform/privatefolder/privatefolder.go Prepare
 internal/platform/program/program.go Become
 internal/platform/program/program.go Find
 internal/platform/stackdump/catch.go Catch
-internal/platform/stackdump/stackdump.go Folder.Newest
 internal/platform/stackdump/stackdump.go Open
 internal/platform/stackdump/stackdump.go Write
-internal/platform/stackdump/stackdump.go list
 
 # cmd/afakt-server-next passes Server.Permits into the web module.
 internal/platform/config/binds.go Server.Permits
