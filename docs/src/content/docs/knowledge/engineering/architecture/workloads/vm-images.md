@@ -435,9 +435,9 @@ This test doesn't cover the confinement of the hypervisor process. [Virtual mach
 
 ### Download and check
 
-The [worker](model.md) gets the images and keeps them in a folder of its own. There's no registry on the host. With `--local`, `afakt` does it for the user with the same code, in the user's own cache, such as `~/Library/Caches/dev.afakt/` on macOS.
+The [worker](model.md) gets the images and keeps them in a folder of its own. There's no registry on the host.
 
-1. Get the digest of the set: from the server, or from the installed afakt for a local workload.
+1. Get the digest of the set from the server.
 2. Download the index and the signature. Check the digest, and then the signature with [`cosign`'s rules](https://docs.sigstore.dev/cosign/verifying/verify/).
 3. Pick the manifest for the target. Check its digest, the schema, and the contract.
 4. Download the missing files. Check the size and the digest of each one.
@@ -451,7 +451,7 @@ The signature must come from this identity alone. afakt has both values built in
 | Issuer | `https://token.actions.githubusercontent.com` |
 
 - **The signature covers the index, and the digests cover the rest.** Everything in the set is then as good as signed.
-- **A signature doesn't say that a set is the newest.** Somebody who controls the registry could move `latest` to an older one, with its bugs. That doesn't affect workloads, because the server and the installed afakt both specify a digest.
+- **A signature doesn't say that a set is the newest.** Somebody who controls the registry could move `latest` to an older one, with its bugs. That doesn't affect workloads, because the server specifies a digest.
 
 | Limit | Value |
 | --- | --- |
@@ -561,7 +561,7 @@ A job looks for new versions and opens a pull request with the new hashes. The t
 | --- | --- |
 | A boot test fails | Don't publish any target. `latest` stays |
 | The machine with the module key is down | No new set. Everything that's published still works |
-| The registry is down | Workers use what they have. A local `create` works if the set of the installed afakt is on the machine |
+| The registry is down | Workers use what they have. |
 | The signature is wrong or missing | The set isn't used. The worker stays on its set, and reports `failed` |
 | A damaged file in the cache | Found before the boot, and later by `dm-verity` for the base (proposed). The worker downloads it again |
 | The contract doesn't fit | `afakt-workload` refuses, with both numbers |

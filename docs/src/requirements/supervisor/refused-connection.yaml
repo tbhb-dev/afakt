@@ -28,4 +28,4 @@ x-afakt-verification:
   opened-private-address:
     method: test
     level: part
-    shows: After `create --local --allow-private` with a private address and one of its ports, a program reaches that port. The supervisor refuses another port of the same address, and every other private address.
+    shows: After `create --allow-private` with a private address and one of its ports, a program reaches that port. The supervisor refuses another port of the same address, and every other private address.

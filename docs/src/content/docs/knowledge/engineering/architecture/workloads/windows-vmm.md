@@ -21,7 +21,7 @@ x-afakt-relations:
   describes:
     - ../../../../../../systems/supervisor.yaml
     - ../../../../../../requirements/command-line-tool/workload-commands/create-command/weaker-isolation-stated.yaml
-    - ../../../../../../requirements/command-line-tool/workload-commands/create-command/windows-vm-group.yaml
+    - ../../../../../../requirements/worker/windows-vm-group.yaml
     - ../../../../../../requirements/private-files.yaml
     - ../../../../../../requirements/standard-folders.yaml
     - ../../../../../../requirements/supervisor/confined-reader.yaml
@@ -50,7 +50,7 @@ Windows runs each virtual machine in a process with an account of its own, so on
 
 This page covers what's special about Windows. [Supervision](supervision.md) explains the processes, and [VM hardening](vm-hardening.md) explains what the confinement has to stop. The pages for [macOS](macos-vmm.md) and [Linux](linux-vmm.md) have the same sections.
 
-![The worker, or the afakt command for a local workload, talks to afakt-workload through the control socket. afakt-workload exchanges bytes through pipes with afakt-workload-proxy, which runs in a sandbox and a job object. In the first iteration, afakt-workload calls the Host Compute Service itself, through membership of the group. Later, it sends a verb and a workload ID to afakt's service, and that sends the whole configuration to the Host Compute Service. The Host Compute Service starts vmwp.exe under an account for this one virtual machine. The guest in it connects to afakt-workload over a Hyper-V socket.](./windows-vmm.d2)
+![The worker talks to afakt-workload through the control socket. afakt-workload exchanges bytes through pipes with afakt-workload-proxy, which runs in a sandbox and a job object. In the first iteration, afakt-workload calls the Host Compute Service itself, through membership of the group. Later, it sends a verb and a workload ID to afakt's service, and that sends the whole configuration to the Host Compute Service. The Host Compute Service starts vmwp.exe under an account for this one virtual machine. The guest in it connects to afakt-workload over a Hyper-V socket.](./windows-vmm.d2)
 
 ## Comparison
 
@@ -60,7 +60,7 @@ This page covers what's special about Windows. [Supervision](supervision.md) exp
 
 | Process | Program | Started by |
 | --- | --- | --- |
-| Supervisor | `afakt-workload` | A short-lived program that the worker or `afakt` starts, and that exits at once |
+| Supervisor | `afakt-workload` | A short-lived program that the worker starts, and that exits at once |
 | Proxy | `afakt-workload-proxy` | Supervisor |
 | Hypervisor process | `vmwp.exe`, part of Windows | HCS |
 | afakt's service, later | No name yet | Windows, at boot |
@@ -128,9 +128,9 @@ Microsoft describes the members as having [complete and unrestricted access to a
 
 Windows refused to attach a file as a disk that the account can't open.
 
-**This applies to every program of that person,** and not to afakt alone. For that reason, only `--local` may use the group. A worker waits for the service.
+**This applies to every program of that account,** and not to afakt alone. In the first iteration, the worker on Windows uses the group, by the operator's decision. The service replaces the group later.
 
-At the first start, `afakt` warns that the account controls every virtual machine, and in effect any file on the computer. It prints the isolation level `Hyper-V group` at each start.
+At the first start, the worker warns that the account controls every virtual machine, and in effect any file on the computer. It records the isolation level `Hyper-V group` at each start.
 
 ### The service
 
@@ -309,7 +309,7 @@ With the service, the isolation level is `full`, because the system confines eac
 
 ## In the first iteration
 
-The first iteration is `--local`. Windows follows macOS and Linux there. The driver can create, start, watch, and end a virtual machine, but only its boot test calls it yet. That test ran by hand on Windows 11 with the guest for Hyper-V, as an account in the group. It takes disks with their footer, which `AddFooter` in the driver's package writes to a raw disk. As on macOS, the guest signs in with the certificates from its `initrd`.
+On `main`, the first iteration is `--local`. Windows follows macOS and Linux there. The driver can create, start, watch, and end a virtual machine, but only its boot test calls it yet. That test ran by hand on Windows 11 with the guest for Hyper-V, as an account in the group. It takes disks with their footer, which `AddFooter` in the driver's package writes to a raw disk. As on macOS, the guest signs in with the certificates from its `initrd`.
 
 - **The account is in the Hyper-V Administrators group,** with all that [the section about it](#rights-of-the-group) lists. There's no service.
 - **There's no proxy.** The supervisor reads the guest's messages itself, with the rights of the group. A guest that takes it over gets those rights too, because it has no sandbox yet.
@@ -322,6 +322,6 @@ The first iteration is `--local`. Windows follows macOS and Linux there. The dri
 - **How does the service learn the size of a machine, and add a disk?** A verb and an ID aren't enough for either. Recommendation: `create` gets two numbers for CPUs and memory, with an upper limit in the service. `attach` gets the name of a disk from a fixed list, and the service builds the path from it.
 - **What happens to the virtual machines when the service crashes?** A machine keeps running after the crash only if somebody else has a handle or if the setting that ends it with its last handle is off. If the supervisor has a handle, the account still controls the machine, which the service should prevent. If nobody has one, the machine of a dead supervisor runs on until the service is back. Recommendation: only the service has a handle, and the machines end with it. A test has to show that. The alternative is a list of the machines on disk, where only the service can write, so that it takes them back after a restart.
 - **What may run on Windows before the proxy exists?** Recommendation: only code that the person trusts. A guest that takes over the supervisor controls the whole computer until then.
-- **Can two accounts use one service?** A worker and a person with `--local` could share a computer. Recommendation: the administrator lists both at the installation. The service stores the account with each machine and lets nobody act on another account's.
-- **When does the service have to be there?** Recommendation: before the first worker on Windows. Until then, `--local` uses the group.
+- **Can two accounts use one service?** For example, two workers or an account for administration could share a computer. Recommendation: the administrator lists both at the installation. The service stores the account with each machine and lets nobody act on another account's.
+- **When does the service have to be there?** Recommendation: after the first iteration. By the operator's decision, the worker uses the group in the first iteration, and the service replaces it later.
 - **What's the name of the service?** Recommendation: `afakt-vm-service`. The name shows in the list of services and in the event log.

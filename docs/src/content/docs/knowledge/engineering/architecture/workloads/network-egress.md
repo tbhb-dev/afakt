@@ -213,7 +213,7 @@ The supervisor does this for each connection:
 
 ### Built-in deny list
 
-The built-in deny list has the addresses that afakt refuses to every workload by default. Rules in a network policy can't change it. For a local workload, a person can pass `--allow-private ADDRESS:PORT` at launch to allow one private IPv4 address (RFC 1918) and nonzero port, except the host's own addresses.
+The built-in deny list has the addresses that afakt refuses to every workload by default. Rules in a network policy can't change it. A person can pass `--allow-private ADDRESS:PORT` at launch to allow one private IPv4 address (RFC 1918) and nonzero port, except the host's own addresses.
 
 | Refused | IPv4 | IPv6 |
 | --- | --- | --- |
@@ -262,7 +262,7 @@ Until there's an MCP gateway, afakt starts Claude Code with `--strict-mcp-config
 
 ### Supervisor connection
 
-Requests for the server share the supervisor connection, which the supervisor opens to the server. It's HTTP/2 over TLS, and both ends show a certificate. The supervisor does the encryption, and the proxy opens the streams. [Workload identity](identity.md) describes these certificates. A local workload has none, and uses the server's Unix socket on the same computer (proposed). See [Network credentials](network-credentials.md#in-the-first-iteration).
+Requests for the server share the supervisor connection, which the supervisor opens to the server. It's HTTP/2 over TLS, and both ends show a certificate. The supervisor does the encryption, and the proxy opens the streams. [Workload identity](identity.md) describes these certificates. On `main` today, a local workload has none, and uses the server's Unix socket on the same computer. See [Network credentials](network-credentials.md#in-the-first-iteration).
 
 - **Model requests come first.** Later, new rules, name lookups for the server's resolver, telemetry, and audit records follow. Each of these is an ordinary HTTP request. Commands and ports use the same connection, with the [streams that VM control API describes](vm-control-api.md#from-the-guest-to-the-server).
 - **It doesn't pass through the worker.** An answer from a model goes on while the worker restarts.
@@ -333,8 +333,7 @@ The supervisor writes one line for each connection. It has the destination with 
 
 - **Metrics** count connections, bytes, and refusals by reason, and measure the time to connect.
 - **Traces** get one span for each stream, under the trace of the launch.
-- **With a server,** these records go to it over the supervisor connection, and never through the workload's own way out or straight to the internet. A buffer in memory covers interruptions of the supervisor connection.
-- **With `--local`,** the lines go to the workload's folder.
+- **These records go to the server** over the supervisor connection, and never through the workload's own way out or straight to the internet. A buffer in memory covers interruptions of the supervisor connection.
 
 Telemetry can lose lines. [Network policies](network-policies.md#audit) describes the audit records, which exist for each permitted connection. They wait on the host's disk, and not in memory.
 
@@ -354,7 +353,7 @@ Each of them runs on every hypervisor, including the one of Windows.
 
 ## In the first iteration
 
-**A local workload has public TCP access,** with or without an LLM profile, and its supervisor is the only process on the host that takes part. There's no proxy yet, and no server that sends rules. The built-in deny list is the only rule, and with `--local` that stays so, apart from the `--allow-private ADDRESS:PORT` exceptions that a person sets at launch. [How local workloads work](../../../../manual/explanation/workloads/index.md) describes the rest.
+On `main`, **a local workload has public TCP access,** with or without an LLM profile, and its supervisor is the only process on the host that takes part. There's no proxy yet, and no server that sends rules. The built-in deny list is the only rule, and on `main` that stays so, apart from the `--allow-private ADDRESS:PORT` exceptions that a person sets at launch. [How local workloads work](../../../../manual/explanation/workloads/index.md) describes the rest.
 
 **The guest has its part:**
 
@@ -395,6 +394,7 @@ A program in the container sees this:
 
 ## Open questions
 
+- **Who may give `--allow-private` to a server?** Recommendation: the server's policy decides.
 - **Do connections leave from the host of the workload?** Recommendation: yes, directly. The other way is through the server, which would be a bottleneck.
 - **Is `POST` fast enough for UDP?** Recommendation: measure DNS, HTTP/3, and echo with it on all hypervisors before writing the rest. Do the same with `ping` before IP streams.
 - **Which resolver does the server get later?** Recommendation: run [Unbound](https://nlnetlabs.nl/projects/unbound/about/) beside the server, because it checks DNSSEC signatures. A small resolver inside the server would be simpler, but it would have to trust the one that it asks.

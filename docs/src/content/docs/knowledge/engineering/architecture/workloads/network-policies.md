@@ -42,7 +42,7 @@ A connection to the outside passes these checks in order. The first refusal ends
 | 3 | The rules on this page | Operator, agent profile | Supervisor |
 
 - **Layer 1 only helps against mistakes.** A hostile guest can remove it. The layers on the host then still apply.
-- **Layer 2 always wins over Cedar rules.** A Cedar rule that allows `10.0.0.5` has no effect. The only exception is a private IPv4 address (RFC 1918) and port that a person passes with `--allow-private` when launching a local workload, which still never opens the host's own addresses.
+- **Layer 2 always wins over Cedar rules.** A Cedar rule that allows `10.0.0.5` has no effect. The only exception is a private IPv4 address (RFC 1918) and port that a person passes with `--allow-private`, which still never opens the host's own addresses.
 - **The security preset of a container** doesn't change any of these layers.
 
 ## Rule table
@@ -266,8 +266,6 @@ The same limit applies to saved answers from name lookups, and to connections in
 
 **The timer never opens anything.** If a missing server meant open rules, an attacker would only have to cut the supervisor connection.
 
-**With `--local`, there's no timer.** A local workload doesn't get rules from a server. It applies only the built-in deny list and any `--allow-private` exceptions set at launch, and neither can go out of date. If a local workload uses the LLM gateway, the rules for that are in the server.
-
 ## Traffic that afakt decrypts
 
 Encryption hides the contents of a connection from the rules. That leaves a gap: after connecting to an allowed address, a program can request another site from the same server. With UDP, the gap is wider, because afakt can't tell HTTP/3 from other data.
@@ -322,13 +320,15 @@ Each connection has two records: one from its start, and one from its end. Reque
 
 ## In the first iteration
 
+On `main`, the first iteration has these differences:
+
 - **A local workload connects to every public address over TCP and on any port.** That doesn't depend on an LLM profile. It gets to its model only if a person chose a profile for it.
 - **The built-in deny list is the only rule.** There's nothing else to decide, and no setting turns the access off.
 - **Rows, Cedar, revisions, and audit records follow later.**
-- **For `--local`, the built-in deny list plus any `--allow-private` exceptions set at launch is the final design.**
 
 ## Open questions
 
+- **Who may give `--allow-private` to a server?** Recommendation: the server's policy decides.
 - **How do new rules get to the supervisor?** Recommendation: the server watches the store and sends them over the supervisor connection, as this page describes. If each supervisor watched the store itself, it would need an account there. A watch also needs rights for requests and answers, and not only for reading. Tests would have to show that it can't read the data of another workload.
 - **How does the supervisor know that a revision is real?** Recommendation: a signature by the server. As the alternative, revisions could come through the worker and the control socket, but then no rule could change while the worker is down.
 - **What's the age limit of the rules?** Recommendation: 5 minutes. A shorter one stops workloads during each update of the server.
