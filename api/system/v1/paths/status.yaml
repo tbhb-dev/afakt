@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+get:
+  operationId: getStatus
+  summary: Which server answers, and how busy it is.
+  description: >-
+    Only for the server's own user on its Unix socket. Others get NotAllowed. This request doesn't count in the
+    answer.
+  responses:
+    "200":
+      description: The server's status.
+      content:
+        application/json:
+          schema: {$ref: ../schemas/ServerStatus.yaml}
+    default: {$ref: ../../../common/v1/responses/Problem.yaml}
+  x-afakt-audit:
+    records: []
+    why: The call changes nothing, reads no secret's value, and grants no credential.

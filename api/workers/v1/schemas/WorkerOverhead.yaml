@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: What each workload uses besides the resources of its guest.
+type: object
+additionalProperties: false
+required: [memory]
+properties:
+  memory: {$ref: ./WorkerMemory.yaml}

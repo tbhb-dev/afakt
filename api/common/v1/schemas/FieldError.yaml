@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: What's wrong with one field of a request.
+type: object
+additionalProperties: false
+required: [field, detail]
+properties:
+  field: {description: The name of the field., type: string, maxLength: 64}
+  detail: {description: Text for people., type: string, maxLength: 2048}

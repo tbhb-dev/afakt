@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: Whether the server can answer requests.
+type: object
+additionalProperties: false
+required: [status]
+properties:
+  status:
+    description: Failing when a service that the server needs doesn't answer, or while the server stops.
+    type: string
+    enum: [Ok, Failing]

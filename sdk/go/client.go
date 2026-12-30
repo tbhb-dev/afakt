@@ -1,9 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package serverapi calls the API of the afakt server on this computer, through
-// its Unix socket.
-package serverapi
+// Package sdk is the part of afakt's Go client that a person writes. The generated
+// client of each group, such as sdk/go/workers, sends its requests through a [Client]:
+//
+//	server, err := sdk.New(sdk.Config{Socket: path, CheckPeer: sameUser})
+//	client, err := workers.NewClientWithResponses(server.URL(), workers.WithHTTPClient(server))
+//
+// An answer that isn't a success comes back as an [*Error].
+package sdk
 
 import (
 	"bytes"
@@ -14,288 +19,224 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"os"
 	"path/filepath"
 	"strings"
 	"time"
 	"unicode"
 
-	serverv1 "go.tbhb.dev/afakt/api/server/v1"
-	"go.tbhb.dev/afakt/internal/domain/worker"
-	"go.tbhb.dev/afakt/internal/driver/files"
-	"go.tbhb.dev/afakt/internal/driver/sockets"
-	"go.tbhb.dev/afakt/internal/support/errs"
+	"go.tbhb.dev/afakt/sdk/go/common"
 )
 
 const (
-	shortLimit   = 10 * time.Second // For a request that waits for no person or vendor.
-	prepareLimit = 2*time.Minute + 30*time.Second
-	createLimit  = 3*time.Minute + 30*time.Second
-
-	maxAnswer = 1 << 20
-	maxList   = 16 << 20
+	timeLimit = 10 * time.Second // For a request without a deadline of its own.
+	maxAnswer = 16 << 20
 )
 
-// Client sends each request once, over a connection of its own.
+var (
+	// ErrConfig means that a [Config] can't make a client.
+	ErrConfig = errors.New("set Address, or an absolute Socket with CheckPeer")
+	// ErrUnreachable means that the request never left, because no connection opened.
+	ErrUnreachable = errors.New("no afakt server takes the connection")
+	// ErrUnknownResult means that a request that isn't a read left, and its answer
+	// never came whole. The server may have done what it asks.
+	ErrUnknownResult = errors.New(
+		"the answer was lost, so the server may have done what the request asks",
+	)
+	// ErrAnswerTooLarge means that an answer is over the size limit.
+	ErrAnswerTooLarge = errors.New("the afakt server's answer is over the size limit")
+)
+
+// Config says where the server is, and limits its answers.
+type Config struct {
+	// Address is the server's base URL, such as http://127.0.0.1:8421.
+	Address string
+	// Socket is the absolute path of the server's Unix socket, in place of Address.
+	Socket string
+	// CheckPeer refuses a connection to a process that mustn't get requests, which can
+	// hold a secret. afakt's own programs ask for the server to run as their user. A
+	// Socket needs it.
+	CheckPeer func(*net.UnixConn) error
+	// Timeout limits a request whose context has no deadline. Zero is 10 seconds.
+	Timeout time.Duration
+	// MaxAnswer is the size limit of an answer in bytes. Zero is 16 MiB.
+	MaxAnswer int64
+}
+
+// Client sends each request once, over a connection of its own, and follows no
+// redirect. It repeats only a read whose answer was lost.
 type Client struct {
-	version string // Of the program that runs, or "" to never compare it.
-	socket  func() (string, error)
-	uid     int // The user that the socket and the server have to belong to.
-	peerUID func(fd uintptr) (int, error)
-	open    func(context.Context) (net.Conn, error) // connect, except in a test.
-
-	protocols *http.Protocols // Nil is HTTP/1.1.
+	url       string
+	timeout   time.Duration
+	size      int64
+	transport *http.Transport //nolint:forbidigo // Do limits each request, and faults is internal.
 }
 
-// New returns a client for a program with this version. socket returns the path, or ""
-// if there's none.
-func New(version string, socket func() (string, error)) *Client {
+// New returns a client for one server.
+func New(config Config) (*Client, error) {
 	client := &Client{
-		version: version,
-		socket:  socket,
-		uid:     os.Geteuid(),
-		peerUID: sockets.Peer,
-		open:    nil,
-
-		protocols: nil,
-	}
-	client.open = client.connect
-
-	return client
-}
-
-// call is one request, and the limits for its answer.
-type call struct {
-	method, path string
-	body         []byte
-	limit        time.Duration
-	size         int64
-	saves        bool // Without an answer, nobody knows whether the server saved it.
-}
-
-// unsure is what an error says when nobody knows what the server did.
-func (c call) unsure() string {
-	if c.saves {
-		return " It may have saved your request."
+		url:     config.Address,
+		timeout: config.Timeout,
+		size:    config.MaxAnswer,
+		transport: &http.Transport{ //nolint:exhaustruct_v5,forbidigo // Do limits each request, and faults is internal.
+			DisableKeepAlives: true, // So the transport never sends a request again.
+		},
 	}
 
-	return ""
+	if client.timeout <= 0 {
+		client.timeout = timeLimit
+	}
+
+	if client.size <= 0 {
+		client.size = maxAnswer
+	}
+
+	switch {
+	case config.Socket == "" && config.Address != "":
+		client.transport.DialContext = dial
+	case config.Address == "" && filepath.IsAbs(config.Socket) && config.CheckPeer != nil:
+		client.url = "http://afakt"
+		client.transport.DialContext = dialSocket(config.Socket, config.CheckPeer)
+	default:
+		return nil, fmt.Errorf("new client: %w", ErrConfig)
+	}
+
+	return client, nil
 }
 
-// do sends a request and decodes its answer. No error quotes the request, or an
-// answer that the client can't read.
-func (c *Client) do(ctx context.Context, ask call, answer any) error {
-	_, err := c.exchange(ctx, ask, "", answer)
+// URL is the base URL for a generated client.
+func (c *Client) URL() string { return c.url }
 
-	return err
-}
-
-// exchange is do for a request with an If-Match of match, unless that's empty. It also
-// returns the answer's header.
-func (c *Client) exchange(
-	ctx context.Context, ask call, match string, answer any,
-) (http.Header, error) {
-	limited, cancel := context.WithTimeoutCause(ctx, ask.limit, coded("server-timeout",
-		"The afakt server took too long to answer. Its log can say why."+ask.unsure()))
+// Do sends a request of a generated client, and reads the whole answer.
+func (c *Client) Do(request *http.Request) (*http.Response, error) {
+	request, cancel := c.limit(request)
 	defer cancel()
 
-	status, header, raw, err := c.send(limited, ask, match)
-	if err == nil {
-		// The request's own limit can be nearly over by now.
-		err = c.decode(ctx, ask.path, status, raw, answer)
-		if ask.path == reportsPath && status == http.StatusConflict {
-			problem, ok := errors.AsType[*errs.CodeError](err)
-			if ok && problem.Code == "name-in-use" {
-				return header, worker.ErrNameInUse
-			}
-		}
+	read := request.Method == http.MethodGet || request.Method == http.MethodHead
 
-		return header, err
+	response, body, err := c.exchange(request)
+	if read && again(request.Context(), err) {
+		response, body, err = c.exchange(request)
 	}
-
-	if limited.Err() != nil {
-		return nil, context.Cause(limited) //nolint:wrapcheck // Ctrl+C has to stay an interruption.
-	}
-
-	return nil, err
-}
-
-func (c *Client) send(
-	ctx context.Context, ask call, match string,
-) (int, http.Header, []byte, error) {
-	request, err := http.NewRequestWithContext(ctx, ask.method, "http://afakt"+ask.path,
-		bytes.NewReader(ask.body))
-	if err != nil {
-		return 0, nil, nil, fmt.Errorf("make the request: %w", err)
-	}
-
-	request.Header.Set("Content-Type", "application/json")
-
-	if match != "" {
-		request.Header.Set("If-Match", match)
-	}
-
-	conn, err := c.open(ctx)
-	if err != nil {
-		return 0, nil, nil, err
-	}
-	defer func() { _ = conn.Close() }()
-
-	response, err := c.transport(conn).RoundTrip(request)
-	if err == nil {
-		defer func() { _ = response.Body.Close() }()
-
-		raw, err := io.ReadAll(io.LimitReader(response.Body, ask.size))
-		if err == nil {
-			return response.StatusCode, response.Header, raw, nil
-		}
-	}
-
-	return 0, nil, nil, stopped(" before it answered." + ask.unsure())
-}
-
-// transport sends one request on conn. Using it directly follows no redirect. It has no
-// proxy, and repeats a request only on a connection that had an earlier one.
-//
-//nolint:forbidigo // The callers limit each request. A command shows the fault.
-func (c *Client) transport(conn net.Conn) *http.Transport {
-	//nolint:exhaustruct_v5 // Go's defaults for the rest.
-	return &http.Transport{
-		Protocols:         c.protocols,
-		DisableKeepAlives: true,
-		DialContext:       func(context.Context, string, string) (net.Conn, error) { return conn, nil },
-	}
-}
-
-// connect opens a connection to a server that runs as the client's own user. A
-// request can hold a secret, so nothing is sent to anyone else.
-//
-//nolint:forbidigo // do limits the dial as part of its request. A command shows the fault to the person.
-func (c *Client) connect(ctx context.Context) (net.Conn, error) {
-	path, err := c.socket()
 
 	switch {
+	case err != nil && !read && !errors.Is(err, ErrUnreachable):
+		return nil, fmt.Errorf("%w: %w", ErrUnknownResult, err)
 	case err != nil:
-		return nil, fmt.Errorf("find the server's socket: %w", err)
-	case path == "":
-		return nil, unreachable(". The setting server.socket in the configuration names its socket")
-	case !filepath.IsAbs(path):
-		return nil, untrusted(path, "the path isn't absolute")
+		return nil, err
+	case response.StatusCode < http.StatusOK || response.StatusCode >= http.StatusMultipleChoices:
+		return nil, problem(response.StatusCode, body)
 	}
 
-	owner, err := files.SocketOwner(path)
+	response.Body = io.NopCloser(bytes.NewReader(body))
 
-	switch {
-	case errors.Is(err, errors.ErrUnsupported):
-		return nil, fmt.Errorf("check the server's socket: %w", err)
-	case errors.Is(err, os.ErrInvalid):
-		return nil, untrusted(path, "it's a link or isn't a socket")
-	case err != nil:
-		return nil, unreachable("")
-	case owner != c.uid:
-		return nil, untrusted(path, "it belongs to another user")
+	return response, nil
+}
+
+// limit gives a request without a deadline the client's.
+func (c *Client) limit(request *http.Request) (*http.Request, context.CancelFunc) {
+	if _, set := request.Context().Deadline(); set {
+		return request, func() {}
 	}
 
-	conn, err := new(net.Dialer).DialUnix(ctx, "unix", nil, &net.UnixAddr{Name: path, Net: "unix"})
+	ctx, cancel := context.WithTimeout(request.Context(), c.timeout)
+
+	return request.WithContext(ctx), cancel
+}
+
+// again says whether another try of a read can end differently.
+func again(ctx context.Context, err error) bool {
+	return err != nil && ctx.Err() == nil && !errors.Is(err, ErrUnreachable) &&
+		!errors.Is(err, ErrAnswerTooLarge)
+}
+
+// exchange sends a request once, and returns its answer with the body.
+func (c *Client) exchange(request *http.Request) (*http.Response, []byte, error) {
+	response, err := c.transport.RoundTrip(request)
 	if err != nil {
-		return nil, unreachable("")
+		return nil, nil, fmt.Errorf("send the request: %w", err)
 	}
 
-	// The file at the path can change after the check of its owner.
-	if sockets.CheckPeer(conn, c.uid, c.peerUID) != nil {
-		_ = conn.Close()
+	defer func() { _ = response.Body.Close() }()
 
-		return nil, untrusted(path, "the server there doesn't run as your user")
+	body, err := io.ReadAll(io.LimitReader(response.Body, c.size+1))
+	if err != nil {
+		return nil, nil, fmt.Errorf("read the answer: %w", err)
+	}
+
+	if int64(len(body)) > c.size {
+		return nil, nil, ErrAnswerTooLarge
+	}
+
+	return response, body, nil
+}
+
+//nolint:forbidigo // The request's context limits the dial.
+func dial(ctx context.Context, network, address string) (net.Conn, error) {
+	conn, err := new(net.Dialer).DialContext(ctx, network, address)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrUnreachable, err)
 	}
 
 	return conn, nil
 }
 
-// decode reads the answer from path. An error is an RFC 9457 problem document.
-func (c *Client) decode(
-	ctx context.Context, path string, status int, raw []byte, answer any,
-) error {
-	decoder := json.NewDecoder(bytes.NewReader(raw))
-
-	var problem struct {
-		Code, Detail string
-		Errors       []struct{ Field string }
-		// Workloads is what a refused removal of a worker adds.
-		Workloads *serverv1.WorkerWorkloads
-	}
-
-	failed := status < http.StatusOK || status >= http.StatusMultipleChoices
-	if failed {
-		answer = &problem
-	} else {
-		decoder.DisallowUnknownFields()
-	}
-
-	err := decoder.Decode(answer)
-	if err == nil && !failed {
-		return nil
-	}
-
-	if err != nil || problem.Code == "" {
-		if versions := c.versions(ctx, path, "", status, raw); versions != "" {
-			return coded("version-mismatch", versions)
+// dialSocket connects to the socket, and checks who answers before a byte is sent.
+func dialSocket(
+	path string, check func(*net.UnixConn) error,
+) func(context.Context, string, string) (net.Conn, error) {
+	return func(ctx context.Context, _, _ string) (net.Conn, error) {
+		//nolint:forbidigo // The request's context limits the dial.
+		conn, err := new(
+			net.Dialer,
+		).DialUnix(ctx, "unix", nil, &net.UnixAddr{Name: path, Net: "unix"})
+		if err != nil {
+			return nil, fmt.Errorf("%w: %w", ErrUnreachable, err)
 		}
 
-		return coded("server-error", fmt.Sprintf("The afakt server gave an answer with status %d "+
-			"that this command can't read. The server's log can say why.", status))
-	}
+		err = check(conn)
+		if err != nil {
+			_ = conn.Close()
 
-	// A server's text must not control the terminal.
-	words := strings.FieldsFunc(problem.Detail, unicode.IsControl)
+			return nil, fmt.Errorf("%w: don't trust %q: %w", ErrUnreachable, path, err)
+		}
 
-	wrong := "" // The server names one field at most.
-	if len(problem.Errors) > 0 {
-		wrong = problem.Errors[0].Field
-	}
-
-	message := strings.Join(words, " ") + hint(problem.Code, wrong)
-
-	if versions := c.versions(ctx, path, problem.Code, status, raw); versions != "" {
-		message += ". " + versions
-	}
-
-	return problemError(problem.Code, message, problem.Workloads)
-}
-
-// problemError is the error of a problem, with the workloads of a refused removal.
-func problemError(code, message string, workloads *serverv1.WorkerWorkloads) error {
-	if code == "worker-has-workloads" && workloads != nil {
-		return fmt.Errorf("%w: %w", coded(code, message), hasWorkloads(*workloads))
-	}
-
-	return coded(code, message)
-}
-
-// hint says what to do about an error of the server, if its own text doesn't.
-func hint(code, field string) string {
-	switch {
-	case code == "profile-not-found", code == "id-prefix-mismatch":
-		return ". Name a profile as PROVIDER:NAME, such as claude-code:primary, or by its ID"
-	case code == "invalid-request" && field == "secretID":
-		return ". Give one secret's whole ID, which starts with secret_"
-	default:
-		return ""
+		return conn, nil
 	}
 }
 
-func coded(code, message string) error { return &errs.CodeError{Code: code, Message: message} }
-
-func stopped(how string) error {
-	return coded("server-stopped", "The afakt server stopped"+how+
-		" Start it in another terminal: afakt server start. Then run this command again.")
+// Error is an answer of the server that isn't a success.
+type Error struct {
+	Status int
+	// Problem is the RFC 9457 document of the answer. It's empty if the client can't
+	// read the answer.
+	Problem common.Error
+	// Body is the answer's body, for what a problem of one operation adds.
+	Body []byte
 }
 
-func unreachable(more string) error {
-	return coded("server-unreachable", "No afakt server answers on this computer. "+
-		"Start one in another terminal: afakt server start"+more)
+// Error returns the problem's code and text, without control characters, because a
+// server's text must not control a terminal.
+func (e *Error) Error() string {
+	if e.Problem.Code == "" {
+		return fmt.Sprintf(
+			"the afakt server gave an answer with status %d that this client can't read",
+			e.Status,
+		)
+	}
+
+	return printable(e.Problem.Code) + ": " + printable(e.Problem.Detail)
 }
 
-func untrusted(path, reason string) error {
-	return coded("server-not-trusted", fmt.Sprintf("afakt doesn't use the socket %q, because %s. "+
-		"Check server.socket in the configuration.", path, reason))
+func printable(text string) string {
+	return strings.Join(strings.FieldsFunc(text, unicode.IsControl), " ")
+}
+
+func problem(status int, body []byte) *Error {
+	var refused Error
+
+	refused.Status, refused.Body = status, body
+	// What doesn't decode leaves the code empty, which Error says.
+	_ = json.Unmarshal(body, &refused.Problem)
+
+	return &refused
 }

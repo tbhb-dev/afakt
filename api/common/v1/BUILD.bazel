@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("//api:defs.bzl", "api_group")
+
+# The generate target writes it here, and git ignores it.
+repo_files(exclude = ["openapi.yaml"])
+
+api_group(server = False)

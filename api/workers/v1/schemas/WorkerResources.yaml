@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: The size of a worker.
+type: object
+additionalProperties: false
+required: [cpus, memory, workloads]
+properties:
+  cpus: {description: The number of processors., type: integer, minimum: 0, maximum: 65535}
+  memory: {$ref: ./WorkerMemory.yaml}
+  workloads: {description: How many workloads can run at once., type: integer, minimum: 0, maximum: 65535}

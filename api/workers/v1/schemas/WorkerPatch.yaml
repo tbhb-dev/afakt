@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: One change to one label. replace and remove fail if the worker lacks the label.
+type: object
+additionalProperties: false
+required: [op, path]
+properties:
+  op: {description: What to do with the label., type: string, enum: [add, replace, remove]}
+  path:
+    description: The label, as /labels/KEY. os, architecture and hypervisor belong to the worker.
+    type: string
+    pattern: "^/labels/[a-z][a-z0-9_.-]{0,62}$"
+    maxLength: 71
+  value:
+    description: The new value, which can be empty. add and replace need it, and remove has none.
+    type: string
+    maxLength: 63
+    pattern: "^[A-Za-z0-9_.-]{0,63}$"

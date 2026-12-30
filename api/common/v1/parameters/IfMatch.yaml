@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+name: If-Match
+in: header
+required: true
+description: The ETag from a read of the object that the request changes.
+schema: {type: string, maxLength: 128}

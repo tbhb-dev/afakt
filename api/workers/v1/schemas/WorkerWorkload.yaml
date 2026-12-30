@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: A workload that the server has on a worker.
+type: object
+additionalProperties: false
+required: [id, state]
+properties:
+  id: {description: The workload's ID., type: string, maxLength: 35}
+  name: {description: "The workload's name, if it has one.", type: string, maxLength: 63}
+  state:
+    description: The workload's state.
+    type: string
+    enum: [Waiting, Provisioning, Created, Running, Exited, Terminating, Quarantined]

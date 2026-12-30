@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: The request failed, and the body says why.
+content:
+  application/problem+json:
+    schema: {$ref: ../schemas/Error.yaml}

@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+get:
+  operationId: getHealth
+  summary: Whether the server can answer requests.
+  description: Open to anybody.
+  responses:
+    "200":
+      description: The server's health.
+      content:
+        application/json:
+          schema: {$ref: ../schemas/Health.yaml}
+    default: {$ref: ../../../common/v1/responses/Problem.yaml}
+  x-afakt-audit:
+    records: []
+    why: The call changes nothing, reads no secret's value, and grants no credential.
