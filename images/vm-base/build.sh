@@ -138,6 +138,10 @@ cp /input/init ram/init
 cp /input/guest ram/guest
 cp /input/launch ram/launch
 chmod 755 ram/init ram/guest ram/launch
+# Only the image with the new guest programs has it. init tells the two apart by it.
+if [ -f /input/afakt-guest ]; then
+  install -m 755 /input/afakt-guest ram/afakt-guest
+fi
 (cd ram && find . >/entries && sort /entries >/sorted && cpio -o -H newc </sorted >/archive && gzip -1c /archive >/out/initrd)
 cd /out
 wc -c base kernel initrd
