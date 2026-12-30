@@ -2,8 +2,6 @@
 # Copyright Tony Burns
 
 # Modules' stores, and a server on PostgreSQL, will call them: RFC 0018.
-internal/platform/database/database.go DB.For
-internal/platform/database/deployment.go DB.DeploymentID
 internal/platform/database/postgres/lock.go Direct.Open
 internal/platform/database/postgres/store.go Connect
 internal/platform/database/postgres/store.go Open
@@ -26,39 +24,6 @@ internal/platform/database/postgres/store.go Await
 internal/platform/database/postgres/store.go await
 internal/platform/database/postgres/store.go looks
 
-# Each module's store will run its statements through its handle: RFC 0018.
-internal/platform/database/dialect.go Handle.ForUpdate
-internal/platform/database/dialect.go Handle.ID
-internal/platform/database/dialect.go Handle.Now
-internal/platform/database/dialect.go Handle.OptionalID
-internal/platform/database/dialect.go Handle.PublicID
-internal/platform/database/dialect.go Handle.TimeValue
-internal/platform/database/dialect.go Handle.UniqueViolation
-internal/platform/database/dialect.go Optional
-internal/platform/database/dialect.go Time.Scan
-internal/platform/database/dialect.go WriteOne
-internal/platform/database/transaction.go Handle.InTx
-internal/platform/database/transaction.go Handle.Querier
-internal/platform/database/transaction.go Handle.current
-internal/platform/database/transaction.go Statements.ExecContext
-internal/platform/database/transaction.go Statements.QueryContext
-internal/platform/database/transaction.go Statements.QueryRowContext
-internal/platform/database/transaction.go transaction.commit
-internal/platform/database/transaction.go transaction.fail
-internal/platform/database/transaction.go transaction.failure
-internal/platform/database/transaction.go transaction.join
-
-# internal/platform/events writes the outbox through it, for modules to come: RFC 0018.
-internal/platform/database/transaction.go Handle.Tx
-
-# The audit module's store will commit a record with its change: RFC 0018.
-internal/platform/database/transaction.go ForAudit
-
-# Each module's store will record its changes through these: RFC 0018.
-internal/platform/events/record.go RecordChange
-internal/platform/events/record.go insertMessage
-internal/platform/events/record.go insertRevision
-
 # No program asks Temporal for its worker's last poll yet: tbhb-dev/afakt#3008.
 internal/platform/temporalserver/running.go Running.LastPoll
 
@@ -74,8 +39,6 @@ internal/platform/temporalworker/worker.go poll
 internal/platform/temporalworker/worker.go run
 
 # RFC 0018's new programs and modules will call these shared platform packages: tbhb-dev/afakt#3008.
-internal/platform/bytesize/bytesize.go ParseBytes
-internal/platform/bytesize/bytesize.go FormatBytes
 internal/platform/cli/exit.go NewCodeError
 internal/platform/cli/exit.go ChildExit
 internal/platform/cli/read.go Age
@@ -83,37 +46,10 @@ internal/platform/cli/terminal.go Process.ReadOutput
 internal/platform/cli/terminal.go Interactive
 internal/platform/dropwriter/writer.go newWriter
 internal/platform/dropwriter/writer.go lines.Write
-internal/platform/egress/address.go CheckAddress
-internal/platform/egress/address.go isAllowed
-internal/platform/egress/address.go kindOf
-internal/platform/egress/address.go checkOwn
-internal/platform/egress/address.go normalize
-internal/platform/egress/dialer.go New
-internal/platform/egress/dialer.go Dialer.Dial
-internal/platform/egress/dialer.go canonical
-internal/platform/egress/dialer.go Dialer.resolve
-internal/platform/egress/dialer.go Dialer.connectAny
-internal/platform/egress/dialer.go Dialer.dialTCP
-internal/platform/egress/dialer.go Dialer.control
-internal/platform/egress/network.go DeniedError.Error
-internal/platform/egress/network.go DeniedError.Unwrap
-internal/platform/egress/policy.go NewPolicy
-internal/platform/egress/policy.go Policy.Check
-internal/platform/egress/policy.go Policy.networks
-internal/platform/egress/policy.go interfaceNetworks
-internal/platform/egress/policy.go parseNetworks
 internal/platform/health/health.go Server
 internal/platform/health/health.go CloseUnused
 internal/platform/health/health.go Run
 internal/platform/health/health.go Serve
-internal/platform/history/history.go Kind.IDPrefix
-internal/platform/history/history.go Change.Check
-internal/platform/history/history.go Change.EventType
-internal/platform/history/history.go Change.Subject
-internal/platform/history/history.go Actor.valid
-internal/platform/history/history.go isID
-internal/platform/history/history.go fits
-internal/platform/history/history.go distinct
 internal/platform/lintpackages/lintpackages.go Select
 internal/platform/lintpackages/lintpackages.go packages
 internal/platform/lintpackages/lintpackages.go changes
@@ -130,17 +66,9 @@ internal/platform/lintpackages/modules.go checkModuleBazel
 internal/platform/lintpackages/modules.go goStatements
 internal/platform/lintpackages/modules.go versions
 internal/platform/retry/telemetry.go NewTelemetry
-internal/platform/safego/safego.go Run
-internal/platform/safego/safego.go Go
-internal/platform/typeid/id.go New
-internal/platform/typeid/id.go Parse
-internal/platform/typeid/id.go UUID
-internal/platform/typeid/id.go FromUUID
 
 # RFC 0018 platform, driver, and workloads root code waits for the module switch
 # to call it: tbhb-dev/afakt#3008.
-internal/platform/atomicfile/atomicfile.go Place
-internal/platform/atomicfile/atomicfile.go Writer.Record
 internal/platform/cli/service/service.go Args
 internal/platform/cli/service/service.go Configured
 internal/platform/cli/service/service.go Main
@@ -206,7 +134,6 @@ internal/platform/config/config.go checkPostgresURL
 internal/platform/config/config.go configReadError
 internal/platform/config/config.go defaults
 internal/platform/config/config.go skipUserConfig
-internal/platform/config/config.go validWorkerName
 internal/platform/config/folders.go Config.ModelsEnabled
 internal/platform/config/folders.go Loader.Local
 internal/platform/config/folders.go Loader.Managed
@@ -223,22 +150,8 @@ internal/platform/config/worker.go defaultWorker
 internal/platform/config/worker.go parseBytes
 internal/platform/hostresources/hostresources.go Host.Free
 internal/platform/hostresources/hostresources.go Host.TotalMemory
-internal/platform/osdrivers/diskspace/diskspace.go Free
-internal/platform/osdrivers/diskspace/diskspace_unix.go free
 internal/platform/osdrivers/files/files.go CheckOwnedDir
-internal/platform/osdrivers/files/files.go CloneFile
-internal/platform/osdrivers/files/files.go MarkSparse
-internal/platform/osdrivers/files/files.go NextData
-internal/platform/osdrivers/files/files.go OwnedDir
-internal/platform/osdrivers/files/files.go SocketOwner
 internal/platform/osdrivers/files/files.go Used
-internal/platform/osdrivers/files/files.go wrap
-internal/platform/osdrivers/files/private_unix.go checkOwnedDir
-internal/platform/osdrivers/files/private_unix.go ownedDir
-internal/platform/osdrivers/files/private_unix.go owner
-internal/platform/osdrivers/files/sparse_linux.go cloneFile
-internal/platform/osdrivers/files/sparse_unix.go markSparse
-internal/platform/osdrivers/files/sparse_unix.go nextData
 internal/platform/osdrivers/files/sparse_unix.go used
 internal/platform/osdrivers/folders/config_linux.go hostConfigFiles
 internal/platform/osdrivers/folders/config_linux.go systemDirs
@@ -252,14 +165,6 @@ internal/platform/osdrivers/folders/folders_linux.go resolve
 internal/platform/osdrivers/folders/folders_linux.go xdg
 internal/platform/osdrivers/folders/local.go Own
 internal/platform/osdrivers/folders/local.go workloads
-internal/platform/osdrivers/memory/memory.go Total
-internal/platform/osdrivers/memory/memory_linux.go total
-internal/platform/osdrivers/process/process.go Detach
-internal/platform/osdrivers/process/process.go Groups
-internal/platform/osdrivers/process/process.go KillGroup
-internal/platform/osdrivers/process/process.go Terminate
-internal/platform/osdrivers/process/process_unix.go detach
-internal/platform/osdrivers/process/process_unix.go terminate
 internal/platform/osdrivers/service/service.go Ours
 internal/platform/osdrivers/service/systemd_linux.go Systemd.Disable
 internal/platform/osdrivers/service/systemd_linux.go Systemd.Enable
@@ -274,9 +179,6 @@ internal/platform/osdrivers/signals/signals.go Driver.Hangup
 internal/platform/osdrivers/signals/signals.go Driver.Quit
 internal/platform/osdrivers/signals/signals_unix.go hangup
 internal/platform/osdrivers/signals/signals_unix.go quit
-internal/platform/osdrivers/sockets/hangup.go HungUp
-internal/platform/osdrivers/sockets/hangup_unix.go hungUp
-internal/platform/osdrivers/sockets/sockets.go Peer
 internal/platform/osdrivers/terminal/terminal.go Check
 internal/platform/osdrivers/terminal/terminal.go CheckChild
 internal/platform/osdrivers/terminal/terminal.go ChildSignal
@@ -291,7 +193,6 @@ internal/platform/osdrivers/terminal/terminal_unix.go keepLines
 internal/platform/osdrivers/terminal/terminal_unix.go read
 internal/platform/osdrivers/terminal/terminal_unix.go resizeSignal
 internal/platform/program/program.go Become
-internal/platform/program/program.go Find
 internal/platform/stackdump/catch.go Catch
 internal/platform/stackdump/stackdump.go Open
 internal/platform/stackdump/stackdump.go Write
@@ -299,19 +200,9 @@ internal/platform/stackdump/stackdump.go Write
 # cmd/afakt-server-next passes Server.Permits into the web module.
 internal/platform/config/binds.go Server.Permits
 
-# cmd/afakt-server-next will call Loader.LoadNext to read its web configuration.
-internal/platform/config/config.go Loader.decode
-internal/platform/config/config.go read
-internal/platform/config/config.go strictDecoder
-internal/platform/config/next.go Loader.LoadNext
-internal/platform/config/next.go decodeNext
-
 # The new server of RFC 0018 and its modules will call them: tbhb-dev/afakt#3013.
 internal/platform/events/nats/bus.go Connect
-internal/platform/events/nats/streams.go Bus.JetStream
 internal/platform/events/nats/streams.go EnsureStream
-internal/platform/events/nats/streams.go SingleServer
-internal/platform/events/nats/streams.go StreamError
 internal/platform/events/nats/streams.go createStream
 
 # The server frame of RFC 0018 will run the outbox relay: it calls New, SetUpStream,
@@ -336,44 +227,9 @@ internal/platform/events/relay/relay.go Relay.SetUpStream
 internal/platform/events/relay/relay.go Start
 internal/platform/events/relay/relay.go outboxRelayWorkflow
 
-# RFC 0018 server code is waiting for its server program to call these.
-internal/platform/apiroute/answer.go On
-
-# The image download of RFC 0018's new tree will call them, as
-# internal/adapter/outbound/vmimage calls the old copies: Unreachable to judge a
-# failed request, and SignIn, with address, to keep the private image's sign-in
-# at its registry. tbhb-dev/afakt#3008.
-internal/platform/registryhttp/registry.go SignIn.RoundTrip
-internal/platform/registryhttp/registry.go Unreachable
-internal/platform/registryhttp/registry.go address
-
-# RFC 0018 server code is waiting for its server program to call these.
-internal/platform/apiroute/answer.go Find
-
-# RFC 0018 server code is waiting for its server program to call these.
-internal/platform/apiroute/answer.go Respond
-
-# RFC 0018 server code is waiting for its server program to call these.
-internal/platform/apiroute/answer.go Count
-
-# RFC 0018 server code is waiting for its server program to call these.
-internal/platform/apiroute/answer.go Code
-
-# RFC 0018 server code is waiting for its server program to call these.
-internal/platform/apiroute/answer.go Time
-
-# RFC 0018 server code is waiting for its server program to call these.
-internal/platform/apiroute/apiroute.go Mux.HandleFunc
-
-# RFC 0018 server code is waiting for its server program to call these.
-internal/platform/apiroute/apiroute.go Invalid
-
-# RFC 0018 server code is waiting for its server program to call these.
-internal/platform/apiroute/apiroute.go Body
-
-# RFC 0018 server code is waiting for its server program to call these.
-internal/platform/apiroute/apiroute.go Object
-
-# Routes that wait, or that act for their caller, will call them: tbhb-dev/afakt#3008.
-internal/platform/httpserver/caller.go CallerFrom
-internal/platform/httpserver/requests.go Stopping
+# cmd/afakt-server-next will call Loader.LoadNext to read its web configuration.
+internal/platform/config/config.go Loader.decode
+internal/platform/config/config.go read
+internal/platform/config/config.go strictDecoder
+internal/platform/config/next.go Loader.LoadNext
+internal/platform/config/next.go decodeNext

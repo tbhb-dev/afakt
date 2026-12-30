@@ -12,8 +12,10 @@ go_library(
     srcs = [
         "ca.go",
         "doc.go",
+        "endpoint.go",
         "errors.go",
         "handler.go",
+        "link.go",
         "proxy.go",
         "serve.go",
         "token.go",

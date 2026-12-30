@@ -21,9 +21,13 @@ exclude:
   - cmd/af-next
   - cmd/afakt-guest-next
   - cmd/afakt-guest-init-next
-  - cmd/afakt-release
-  - cmd/afakt-server-next
+  - cmd/afakt-workload-next
+  - cmd/afakt-workload-proxy-next
   - cmd/afakt-watchdog-next
+  - test/e2e/afakt-watchdog-next
+  - cmd/afakt-server-next
+  - cmd/afakt-worker-next
+  - cmd/afakt-release
   - cmd/afaktup-next
   - internal/httpapi/system
   - test/e2e/afakt-release
@@ -312,6 +316,7 @@ components:
   guest_tasklog: {in: internal/guest/tasklog}
   guest_hosttest: {in: internal/guest/hostconn/hosttest}  # the guest's end against the host's
   # RFC 0018's API, for every group
+  api_schema: {in: api}
   sdk: {in: [sdk/go, sdk/go/*]}
   guestclient: {in: internal/guestclient}
   # composition roots

@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library")
+
+repo_files()
+
+go_library(
+    name = "afaktworkload",
+    srcs = ["module.go"],
+    importpath = "go.tbhb.dev/afakt/internal/modules/workloads/afaktworkload",
+    visibility = ["//:__subpackages__"],
+    deps = [
+        "//internal/modules/workloads/internal/adapters/supervisor",
+        "//internal/modules/workloads/internal/adapters/vmprovider",
+        "//internal/modules/workloads/internal/osdrivers/hypervisor",
+        "//internal/modules/workloads/internal/osdrivers/hypervisor/host",
+    ],
+)

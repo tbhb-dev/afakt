@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"reflect"
 	"slices"
@@ -108,13 +109,24 @@ func (s *standInServer) Outcome(ctx context.Context, report workloads.OutcomeRep
 func (s *standInServer) End(ctx context.Context, report workloads.EndReport) error {
 	return s.take(ctx, report.Claim, func(start *row) {
 		start.messages = append(start.messages, sentEnd)
-		s.same(report.StartID, start.outcome, report.Result)
+		if start.outcome != nil {
+			outcome := report.Result
+			outcome.Stdout, outcome.Stderr = start.outcome.Stdout, start.outcome.Stderr
+			s.same(report.StartID, start.outcome, outcome)
+		}
+
 		s.same(report.StartID, start.ended, report.Result)
 
 		if start.ended == nil {
 			start.ended, start.marker = &report.Result, report.CreationMarker
 		}
 	})
+}
+
+func (*standInServer) AppendOutput(
+	context.Context, workloads.OutputPart, io.Reader,
+) (workloads.OutputAnswer, error) {
+	return workloads.OutputAnswer{}, errWorkerFixture
 }
 
 func (s *standInServer) set(change func()) {
