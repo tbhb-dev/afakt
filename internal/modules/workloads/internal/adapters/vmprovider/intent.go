@@ -38,7 +38,7 @@ func (p Provider) Prepare(
 ) error {
 	var plan boot
 
-	plan.Assets, plan.Cache = p.Assets, p.Cache
+	plan.Assets, plan.Cache, plan.Managed = p.Assets, p.Cache, p.Managed
 	plan.Spec.ImageRef = pinned(needs.Image, needs.ImageDigest)
 
 	for _, folder := range []string{p.State, p.Cache} {
