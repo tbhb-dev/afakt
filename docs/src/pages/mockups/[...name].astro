@@ -1,0 +1,34 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+// One page for each mockup of an RFC, so that a full screen gets a window of its own.
+// The app shell is as tall as the window, and picks its phone layout from the window's width.
+// Design CSS applies inside .afakt-example, which is the body here.
+import "@afakt/ui"
+import MockupHost from "../../components/MockupHost.tsx"
+
+export function getStaticPaths() {
+  const files = import.meta.glob("../../content/docs/knowledge/rfcs/**/*.mockup.tsx")
+  return Object.keys(files).map((path) => ({ params: { name: path.replace(/^.*\/rfcs\//, "").replace(/\.mockup\.tsx$/, "") } }))
+}
+
+const name = Astro.params.name!
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Mockup {name}</title>
+    <script>
+      // Follow the theme that the reader chose on the site.
+      const theme = localStorage.getItem("starlight-theme")
+      if (theme === "light" || theme === "dark") document.documentElement.dataset.mode = theme
+    </script>
+  </head>
+  <body class="afakt-example">
+    <MockupHost client:only="react" name={name} />
+  </body>
+</html>

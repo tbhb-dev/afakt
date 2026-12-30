@@ -2,6 +2,15 @@
 type: Architecture
 title: The web UI's backend
 description: The part of afakt-server for the browser, with its open routes and the checks of each request.
+x-afakt-paths:
+  - internal/adapter/inbound/web/
+x-afakt-relations:
+  describes:
+    - "../../../../../../requirements/server/web-open-routes.yaml"
+    - "../../../../../../requirements/server/web-other-names.yaml"
+    - "../../../../../../requirements/server/web-other-sites.yaml"
+    - "../../../../../../requirements/server/web-server-state.yaml"
+    - "../../security/threats/web-ui-used-by-others.md"
 x-afakt-id: 01mayjwb40ecnrb57jvr9dawv8
 x-afakt-architecture-status: draft
 generated:

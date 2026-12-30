@@ -37,7 +37,7 @@ try {
   const clear = page.getByRole("button", { name: "Clear", exact: true })
   const box = (name, value) => page.locator(`.catalog input[name="${name}"][value="${value}"]`)
   const rows = page.locator(".catalog li:visible")
-  const ids = () => rows.evaluateAll(nodes => nodes.map(node => node.dataset.name))
+  const ids = () => rows.evaluateAll(nodes => nodes.map(node => JSON.parse(node.dataset.names)[0]))
   const shell = (...numbers) => numbers.map(n => `shell-${String(n).padStart(3, "0")}`)
   const headings = async () => (await page.locator(".catalog section[data-path] h2 a").allTextContents()).sort()
   const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)
@@ -49,7 +49,7 @@ try {
   // A search shows the best matches, and this is the first one.
   const first = async id => {
     await search.fill(id)
-    await page.waitForFunction(id => document.querySelector(".catalog .best:not([hidden]) li")?.dataset.name === id, id)
+    await page.waitForFunction(id => JSON.parse(document.querySelector(".catalog .best:not([hidden]) li")?.dataset.names ?? "[]")[0] === id, id)
   }
   // Each row says what its topic's file says: the sentence with its code, then the labels, and the status of a topic that isn't approved.
   const rowsSay = async (area, topics) => {
@@ -65,7 +65,7 @@ try {
         badges: status === "approved" ? [] : [status === "draft" ? "Draft" : "In progress"],
       }]
     }))
-    const shown = await page.locator(".catalog li").evaluateAll(nodes => nodes.map(node => [node.dataset.name, {
+    const shown = await page.locator(".catalog li").evaluateAll(nodes => nodes.map(node => [JSON.parse(node.dataset.names)[0], {
       href: node.querySelector("a").getAttribute("href"),
       sentence: node.querySelector("a").textContent.trim(),
       code: [...node.querySelectorAll("a code")].map(code => code.textContent),

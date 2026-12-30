@@ -4,7 +4,7 @@
 import assert from "node:assert/strict"
 import { globSync, readdirSync, readFileSync } from "node:fs"
 import { check, folder, newId, read, slug } from "./terms.mjs"
-import { fold, rank } from "./src/terms/filter.ts"
+import { fold, matchingRows, rank } from "./src/records/filter.ts"
 
 for (const entry of readdirSync(folder, { withFileTypes: true })) {
   assert.ok(entry.isFile() && (entry.name === "_sidebar.yaml" || /\.md$/.test(entry.name)), `Unexpected entry: ${entry.name}`)
@@ -70,11 +70,20 @@ for (const [given, want] of [
   if (want) assert.ok(failures.some(failure => want.test(failure)), failures.join("\n"))
   else assert.deepEqual(failures, [])
 }
-const row = { names: ["Agent Client Protocol", "ACP"], text: "A protocol for coding agents.", areas: ["sessions"] }
-for (const [query, areas, want] of [
-  ["", [], 0], ["acp", [], 0], ["agent-client protocol", [], 0],
-  ["agent", [], 1], ["protocol client", [], 2], ["protocol coding", [], 3],
-  ["gateway", [], -1], ["", ["sessions", "agents"], 0], ["acp", ["agents"], -1],
-]) assert.equal(rank(row, query, areas), want)
+const row = { names: ["Agent Client Protocol", "ACP"], text: "A protocol for coding agents." }
+for (const [query, want] of [
+  ["", 0], ["acp", 0], ["agent-client protocol", 0],
+  ["agent", 1], ["protocol client", 2], ["protocol coding", 3],
+  ["gateway", -1],
+]) assert.equal(rank(row, query), want)
+// A row that only leads to another one, such as “See …”, has its place in the list. No search and no filter finds it.
+const listed = [
+  { names: ["ACP"], text: "ACP See Agent Client Protocol", values: {}, pointer: true },
+  { names: ["Agent Client Protocol", "ACP"], text: `${row.text} Also: ACP`, values: { area: ["sessions"] } },
+]
+for (const [q, chosen, want] of [
+  ["", {}, listed], [" ", { area: [] }, listed],
+  ["acp", {}, [listed[1]]], ["-", {}, [listed[1]]], ["see agent client protocol", {}, []], ["", { area: ["sessions"] }, [listed[1]]],
+]) assert.deepEqual(matchingRows(listed, { q, chosen }), want, JSON.stringify([q, chosen]))
 assert.equal(fold("  Café-Bar "), "cafe bar")
 assert.equal(fold("Didn’t ‘start’ “now”"), `didn't 'start' "now"`)
