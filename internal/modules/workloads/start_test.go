@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package workloads_test
+package workload_test
 
 import (
 	"testing"
@@ -9,7 +9,7 @@ import (
 
 	"pgregory.net/rapid"
 
-	"go.tbhb.dev/afakt/internal/modules/workloads"
+	workloads "go.tbhb.dev/afakt/internal/modules/workloads"
 )
 
 func drawFolder(run *rapid.T) workloads.Folder {

@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package workloads_test
+package workload_test
 
 import (
 	"errors"
 	"testing"
 
-	"go.tbhb.dev/afakt/internal/modules/workloads"
+	workloads "go.tbhb.dev/afakt/internal/modules/workloads"
 )
 
 func TestImageError(t *testing.T) {

@@ -17,7 +17,7 @@ import (
 
 	"github.com/Microsoft/go-winio"
 
-	"go.tbhb.dev/afakt/internal/modules/workloads"
+	workloads "go.tbhb.dev/afakt/internal/modules/workloads"
 )
 
 const work = "work"

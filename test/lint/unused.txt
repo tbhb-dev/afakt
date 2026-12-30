@@ -269,7 +269,6 @@ internal/platform/cliprompt/secret.go newEntry
 internal/platform/config/binds.go Server.Validate
 internal/platform/config/binds.go Server.WebListen
 internal/platform/config/binds.go Server.WebhookListen
-internal/platform/config/binds.go Server.allowed
 internal/platform/config/binds.go Server.permits
 internal/platform/config/binds.go Server.validateWeb
 internal/platform/config/binds.go WithoutServerVariables
@@ -531,3 +530,6 @@ internal/platform/typeid/id.go New
 internal/platform/typeid/id.go Parse
 internal/platform/typeid/id.go Suffix
 internal/platform/typeid/id.go UUID
+
+# cmd/afakt-server-next passes Server.Permits into the web module.
+internal/platform/config/binds.go Server.Permits

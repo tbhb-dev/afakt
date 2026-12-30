@@ -21,7 +21,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"go.tbhb.dev/afakt/internal/modules/workloads"
+	workloads "go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/hypervisor"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/linux/vmsandbox"
 	"go.tbhb.dev/afakt/internal/platform/capture"

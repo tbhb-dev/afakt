@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package workloads_test
+package workload_test
 
 import (
 	"testing"
 
-	"go.tbhb.dev/afakt/internal/modules/workloads"
+	workloads "go.tbhb.dev/afakt/internal/modules/workloads"
 )
 
 // A stream is complete or empty only when it's sealed, has its expected size and

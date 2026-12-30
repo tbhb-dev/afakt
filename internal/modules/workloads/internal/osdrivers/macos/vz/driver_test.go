@@ -10,7 +10,7 @@ import (
 	"os"
 	"testing"
 
-	"go.tbhb.dev/afakt/internal/modules/workloads"
+	workloads "go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/macos/vz"
 )
 

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package workloads
+package workload
 
 // Output is how far one output stream of a start is stored. A stream that
 // nothing has arrived for is the zero value.

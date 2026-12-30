@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-//nolint:tagliatelle // The CLI output and boot record use snake case.
-package workloads
+//nolint:tagliatelle // The CLI output uses snake case JSON fields.
+package workload
 
 import (
 	"net/netip"
@@ -10,8 +10,8 @@ import (
 	"time"
 )
 
-// WorkloadRecord is one workload on the server. A missing time is zero.
-type WorkloadRecord struct {
+// Record is one workload on the server. A missing time is zero.
+type Record struct {
 	ID, ProjectID, Name string
 	Spec                StoredSpec
 	CreatedAt           time.Time
@@ -28,7 +28,7 @@ type WorkloadRecord struct {
 }
 
 // StoredSpec is the complete JSON document for one job. Its command can hold
-// private data. Only the API decodes it, against the WorkloadSpec schema.
+// private data. Only the API decodes it, against the Spec schema.
 type StoredSpec string
 
 // State describes the whole workload, including the time between starts.
@@ -119,10 +119,10 @@ const (
 	StartEnded     StartState = "ended"
 )
 
-// WorkloadSpec describes the requested guest.
-type WorkloadSpec struct {
+// Spec describes the requested guest.
+type Spec struct {
 	ImageRef  string
-	Resources WorkloadResources
+	Resources Resources
 	Labels    map[string]string
 	// Command is the main process of a local workload. It may hold secrets, so
 	// it's never logged. Empty keeps the workload running until it's deleted,
@@ -144,8 +144,8 @@ type Streams struct {
 	Terminal string `json:"terminal,omitempty"`
 }
 
-// WorkloadResources describes guest capacity.
-type WorkloadResources struct {
+// Resources describes guest capacity.
+type Resources struct {
 	VCPUs       int
 	MemoryBytes int64
 	Disks       DiskSizes

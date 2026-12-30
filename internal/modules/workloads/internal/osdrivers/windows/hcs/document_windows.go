@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"strings"
 
-	"go.tbhb.dev/afakt/internal/modules/workloads"
+	workloads "go.tbhb.dev/afakt/internal/modules/workloads"
 )
 
 const (

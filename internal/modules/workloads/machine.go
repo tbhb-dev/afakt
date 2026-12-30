@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package workloads
+package workload
 
 // Machine is what a VM boots with. The paths are on the host.
 type Machine struct {

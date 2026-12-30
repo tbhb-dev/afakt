@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package workloads_test
+package workload_test
 
 import (
 	"errors"
 	"strings"
 	"testing"
 
-	"go.tbhb.dev/afakt/internal/modules/workloads"
+	workloads "go.tbhb.dev/afakt/internal/modules/workloads"
 )
 
 func TestRefusalError(t *testing.T) {
@@ -18,6 +18,17 @@ func TestRefusalError(t *testing.T) {
 
 	if !strings.HasSuffix(refused.Error(), ": not-found") {
 		t.Errorf("got %q", refused.Error())
+	}
+}
+
+func TestGuestErrorPreservesCause(t *testing.T) {
+	t.Parallel()
+
+	cause := workloads.ErrStopped
+	err := &workloads.GuestError{Kind: workloads.GuestCanceled, Reason: "canceled", Err: cause}
+
+	if !errors.Is(err, cause) || err.Error() != cause.Error() {
+		t.Errorf("guest error %q should wrap %q", err, cause)
 	}
 }
 

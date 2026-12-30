@@ -113,6 +113,29 @@ func (s Server) WebhookListen() string {
 	return net.JoinHostPort(s.WebhookAddress, strconv.Itoa(int(s.WebhookPort)))
 }
 
+// Permits says whether the server can listen on addr without a sign-in.
+func (s Server) Permits(addr netip.Addr) bool {
+	host := addr.Unmap()
+
+	const tailnet = "100.64.0.0/10"
+
+	tail := netip.MustParsePrefix(tailnet).Contains(host)
+	if !host.IsLoopback() && !tail && !host.IsPrivate() {
+		return false
+	}
+
+	return slices.ContainsFunc(s.UnauthenticatedBinds, func(rule string) bool {
+		if rule == "loopback" && host.IsLoopback() || rule == tailnet && tail ||
+			rule == host.String() {
+			return true
+		}
+
+		name, ok := strings.CutPrefix(rule, "interface:")
+
+		return ok && assigned(name, host)
+	})
+}
+
 // validateWeb checks the web UI's settings. Its listener compares Host and Origin with
 // web_origin byte for byte, so only the form that browsers send can work.
 func (s Server) validateWeb() error {
@@ -153,29 +176,7 @@ func browserForm(origin *url.URL, raw string) bool {
 func (s Server) permits(address string) bool {
 	host, err := netip.ParseAddr(address)
 
-	return err == nil && s.allowed(host)
-}
-
-func (s Server) allowed(host netip.Addr) bool {
-	host = host.Unmap()
-
-	const tailnet = "100.64.0.0/10"
-
-	tail := netip.MustParsePrefix(tailnet).Contains(host)
-	if !host.IsLoopback() && !tail && !host.IsPrivate() {
-		return false
-	}
-
-	return slices.ContainsFunc(s.UnauthenticatedBinds, func(rule string) bool {
-		if rule == "loopback" && host.IsLoopback() || rule == tailnet && tail ||
-			rule == host.String() {
-			return true
-		}
-
-		name, ok := strings.CutPrefix(rule, "interface:")
-
-		return ok && assigned(name, host)
-	})
+	return err == nil && s.Permits(host)
 }
 
 func assigned(name string, host netip.Addr) bool {

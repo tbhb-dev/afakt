@@ -3,40 +3,31 @@
 
 //go:build unix
 
-package sockets_test
+package sockets
 
 import (
 	"net"
-	"os"
-	"path/filepath"
 	"syscall"
 	"testing"
 	"time"
-
-	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
 )
 
 // pair returns both ends of a Unix socket, and the server's descriptor.
 func pair(t *testing.T) (*net.UnixConn, *net.UnixConn, syscall.RawConn) {
 	t.Helper()
 
-	dir, err := os.MkdirTemp("/tmp", "hup") //nolint:usetesting // t.TempDir is too long.
-	if err != nil {
-		t.Fatal(err)
-	}
+	address := &net.UnixAddr{Name: place(t), Net: unixNetwork}
+	listener, err := net.ListenUnix(unixNetwork, address)
+	check(t, err)
+	t.Cleanup(func() { _ = listener.Close() })
 
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	far, err := net.DialUnix(unixNetwork, nil, address)
+	check(t, err)
+	t.Cleanup(func() { _ = far.Close() })
 
-	listener, err := new(net.ListenConfig).Listen(t.Context(), "unix", filepath.Join(dir, "s"))
-	client, server := ends(t, listener, err)
-	t.Cleanup(func() { _, _, _ = client.Close(), server.Close(), listener.Close() })
-
-	near, isNear := server.(*net.UnixConn)
-	far, isFar := client.(*net.UnixConn)
-
-	if !isNear || !isFar {
-		t.Fatalf("got %T and %T", server, client)
-	}
+	near, err := listener.AcceptUnix()
+	check(t, err)
+	t.Cleanup(func() { _ = near.Close() })
 
 	raw, err := near.SyscallConn()
 	if err != nil || raw == nil {
@@ -54,7 +45,7 @@ func TestHungUpKeepsAWaitingClient(t *testing.T) {
 
 	client, server, raw := pair(t)
 
-	if sockets.HungUp(raw) {
+	if HungUp(raw) {
 		t.Error("an open client hung up")
 	}
 
@@ -67,7 +58,7 @@ func TestHungUpKeepsAWaitingClient(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if sockets.HungUp(raw) {
+	if HungUp(raw) {
 		t.Error("a half-closed client hung up")
 	}
 
@@ -89,7 +80,7 @@ func TestHungUpSeesAClosedClient(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for deadline := time.Now().Add(10 * time.Second); !sockets.HungUp(raw); {
+	for deadline := time.Now().Add(10 * time.Second); !HungUp(raw); {
 		if time.Now().After(deadline) {
 			t.Fatal("a closed client didn't hang up")
 		}
@@ -108,7 +99,7 @@ func TestHungUpOfAClosedSocket(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if !sockets.HungUp(raw) {
+	if !HungUp(raw) {
 		t.Error("a socket that's closed on this side didn't hang up")
 	}
 }
