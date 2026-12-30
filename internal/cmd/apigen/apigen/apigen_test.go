@@ -66,3 +66,69 @@ func TestBundles(t *testing.T) {
 		t.Errorf("want status 1 for a folder without files, got %d", status)
 	}
 }
+
+// A generated file gets the license, loses its unused imports, and loses the Handler that handler.go's type needs.
+func TestTidies(t *testing.T) {
+	t.Parallel()
+
+	file := filepath.Join(t.TempDir(), "gen.go")
+	source := "package a\nimport (\n\"os\"\ny \"gopkg.in/yaml.v3\"\n)\n// Handler serves.\nfunc Handler() {}\n" +
+		"func A() { os.Exit(0) }\n"
+
+	err := os.WriteFile(file, []byte(source), 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	status := apigen.Main([]string{"-generated", file}, io.Discard)
+	got, err := os.ReadFile(filepath.Clean(file))
+	want := "// SPDX-License-Identifier: Apache-2.0\n// Copyright Tony Burns\n\npackage a\n\nimport (\n\t\"os\"\n)\n\n" +
+		"func A() { os.Exit(0) }\n"
+
+	if status != 0 || err != nil || string(got) != want {
+		t.Errorf("status %d, %v, got %q", status, err, got)
+	}
+}
+
+const outFlag = "-out"
+
+// The overlay is written, and the joined file is copied only when it passes.
+func TestGroup(t *testing.T) {
+	t.Parallel()
+
+	folder := t.TempDir()
+	for name, text := range map[string]string{
+		"lint.json": `{}`, "g/v1/index.yaml": "paths: {}", "good.yaml": "paths: {}",
+		"bad.yaml": "components: {schemas: {A: {properties: {b_c: {}}}}}",
+	} {
+		err := os.MkdirAll(filepath.Join(folder, filepath.Dir(name)), 0o700)
+		if err == nil {
+			err = os.WriteFile(filepath.Join(folder, name), []byte(text), 0o600)
+		}
+
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	out := filepath.Join(folder, "out.yaml")
+	group := []string{"-api", folder, "-group", "g/v1"}
+
+	for _, test := range []struct {
+		args   []string
+		status int
+	}{
+		{[]string{outFlag, out}, 0},
+		{[]string{"-joined", filepath.Join(folder, "good.yaml"), outFlag, out}, 0},
+		{[]string{"-joined", filepath.Join(folder, "bad.yaml"), outFlag, out + ".no"}, 1},
+	} {
+		if got := apigen.Main(append(group, test.args...), io.Discard); got != test.status {
+			t.Errorf("%v: status %d", test.args, got)
+		}
+	}
+
+	_, err := os.Stat(out + ".no")
+	if err == nil {
+		t.Error("a joined file that fails was copied")
+	}
+}

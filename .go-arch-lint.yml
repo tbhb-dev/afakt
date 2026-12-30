@@ -353,6 +353,10 @@ components:
   workloads_afaktguestinit: {in: internal/modules/workloads/afaktguestinit}
   cmd_afakt_guest: {in: cmd/afakt-guest}
   cmd_afakt_guest_init_next: {in: cmd/afakt-guest-init-next}
+  # RFC 0018's API, for every group
+  sdk: {in: [sdk/go, sdk/go/*]}
+  httpapi: {in: [internal/httpapi/system, internal/httpapi/worker, internal/httpapi/workload]}
+  api_integration: {in: test/integration/api}
   # composition roots
   boot_agent: {in: internal/bootstrap/agent}
   boot_kb: {in: internal/bootstrap/kb}
@@ -451,7 +455,8 @@ vendors:
   semver: {in: golang.org/x/mod/semver}
   failsafe: {in: [github.com/failsafe-go/failsafe-go, github.com/failsafe-go/failsafe-go/**]}
   rapid: {in: pgregory.net/rapid}
-  oapi_runtime: {in: github.com/oapi-codegen/runtime}
+  gotools: {in: golang.org/x/tools/**}
+  oapi_runtime: {in: [github.com/oapi-codegen/runtime, github.com/oapi-codegen/runtime/**]}
 
 deps:
   # RFC 0018: afakt-workload-proxy.
@@ -961,7 +966,10 @@ deps:
   watchdog_e2e: {mayDependOn: [s_testkit], canUse: [testscript]}
   cmd_guest: {mayDependOn: [guest_pid1]}
   cmd_launch: {mayDependOn: [guest_launch]}
-  apigen_command: {mayDependOn: [apigen, apigen_command]}
+  apigen_command: {mayDependOn: [apigen, apigen_command], canUse: [gotools]}
+  sdk: {mayDependOn: [sdk], canUse: [oapi_runtime]}
+  httpapi: {mayDependOn: [sdk], canUse: [oapi_runtime]}
+  api_integration: {mayDependOn: [sdk, httpapi]}
   cmd_apigen: {mayDependOn: [apigen_command]}
   faultgen: {mayDependOn: [faultgen], canUse: [yaml]}
   cmd_faultgen: {mayDependOn: [faultgen]}
