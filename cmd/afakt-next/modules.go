@@ -1,0 +1,37 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package main
+
+import (
+	"fmt"
+
+	"github.com/spf13/cobra"
+
+	secretsafakt "go.tbhb.dev/afakt/internal/modules/secrets/afakt"
+	"go.tbhb.dev/afakt/internal/platform/cli"
+	"go.tbhb.dev/afakt/internal/platform/cliprompt"
+	sdk "go.tbhb.dev/afakt/sdk/go"
+)
+
+// shared is what the commands of the modules use.
+type shared struct {
+	client   func() (*sdk.Client, error)
+	process  cli.Process
+	output   *cli.OutputFlags
+	prompter *cliprompt.Session
+}
+
+// build creates each module and adds its commands to root.
+func build(root *cobra.Command, with shared) error {
+	secrets, err := secretsafakt.New(secretsafakt.Deps{
+		Client: with.client, Process: with.process, Output: with.output, Prompter: with.prompter,
+	})
+	if err != nil {
+		return fmt.Errorf("build the module secrets: %w", err)
+	}
+
+	secrets.RegisterCLI(root)
+
+	return nil
+}
