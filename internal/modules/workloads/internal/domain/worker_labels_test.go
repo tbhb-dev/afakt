@@ -102,6 +102,7 @@ func TestChangeLabelsRejectsBatch(t *testing.T) {
 			test.change,
 		}
 		after, err := domain.ChangeLabels(before, changes)
+
 		if after != nil || !errors.Is(err, test.want) {
 			t.Errorf("%+v left %v and returned %v, want %v", test.change, after, err, test.want)
 		}

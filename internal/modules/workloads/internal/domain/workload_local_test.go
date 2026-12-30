@@ -14,13 +14,19 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
 )
 
-func TestParsePrivateTarget(t *testing.T) {
+func TestParsePrivateTargetAcceptsPrivateIPv4(t *testing.T) {
 	t.Parallel()
 
 	const private = "10.0.0.5:5432"
-	if got, err := domain.ParsePrivateTarget(private); err != nil || got.String() != private {
+
+	got, err := domain.ParsePrivateTarget(private)
+	if err != nil || got.String() != private {
 		t.Errorf("ParsePrivateTarget(%q) = %v, %v", private, got, err)
 	}
+}
+
+func TestParsePrivateTarget(t *testing.T) {
+	t.Parallel()
 
 	edges := []string{
 		"10.0.0.0", "10.255.255.255", "172.16.0.0", "172.31.255.255",

@@ -167,6 +167,7 @@ func TestEndings(t *testing.T) {
 	t.Parallel()
 
 	var waiting domain.StartRecord
+
 	waiting.State = workloads.StartWaiting
 
 	if after, changed := domain.End(waiting, domain.Lost("why"), now()); changed ||
@@ -251,7 +252,7 @@ func TestOutcomeAndConfirmedEnd(t *testing.T) {
 		t.Error("an ended start takes an outcome")
 	}
 
-	again, changed := domain.End(ended, domain.Lost("why"), now().Add(time.Hour))
+	again, changed := domain.End(ended, domain.Confirmed(none, false), now().Add(time.Hour))
 	if changed || !reflect.DeepEqual(again, ended) {
 		t.Errorf("a second end changed the start: %+v", again)
 	}
@@ -261,6 +262,7 @@ func TestLostKeepsRecordedOutcome(t *testing.T) {
 	t.Parallel()
 
 	start := recorded(t)
+
 	start.OutputMissing = true
 	start.Stdout.Size = 5
 	start.Stdout.Sealed, start.Stderr.Sealed = true, true
@@ -275,13 +277,19 @@ func TestConfirmedEndWithoutOutcome(t *testing.T) {
 	t.Parallel()
 
 	var result workloads.Result
+
 	code := 0
 	result.ExitCode, result.Stdout.Missing = &code, true
+	result.Stdout.Size = 3
 
 	after := endOf(t, claimed(), domain.Confirmed(result, true))
 	wantEnd(t, after, end{
 		workloads.OutcomeSucceeded, "", "", workloads.StreamMissing, workloads.StreamEmpty, true,
 	})
+
+	if after.Stdout.Expected == nil || *after.Stdout.Expected != result.Stdout.Size {
+		t.Errorf("a confirmed end lost the reported stdout size: %+v", after.Stdout)
+	}
 }
 
 func TestRecordOutcomeKeepsMissing(t *testing.T) {

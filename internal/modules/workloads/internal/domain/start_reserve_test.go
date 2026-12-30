@@ -79,7 +79,7 @@ func TestReservableWorkerMatch(t *testing.T) {
 func TestReservableStart(t *testing.T) {
 	t.Parallel()
 
-	at := now()
+	instant, unset := now(), time.Time{}
 	for _, test := range []struct {
 		name       string
 		state      workloads.StartState
@@ -88,20 +88,22 @@ func TestReservableStart(t *testing.T) {
 		terminate  time.Time
 		want       bool
 	}{
-		{name: "waiting without a worker", state: workloads.StartWaiting, want: true},
-		{name: "withdrawn at retry time", state: workloads.StartWithdrawn, retryAfter: at, want: true},
-		{name: "withdrawn before retry time", state: workloads.StartWithdrawn, retryAfter: at.Add(time.Second)},
-		{name: "already reserved", state: workloads.StartReserved},
-		{name: "stop requested", state: workloads.StartWaiting, stop: at},
-		{name: "termination requested", state: workloads.StartWaiting, terminate: at},
+		{"waiting without a worker", workloads.StartWaiting, unset, unset, unset, true},
+		{"withdrawn at retry time", workloads.StartWithdrawn, instant, unset, unset, true},
+		{"withdrawn before retry time", workloads.StartWithdrawn, instant.Add(time.Second), unset, unset, false},
+		{"already reserved", workloads.StartReserved, unset, unset, unset, false},
+		{"stop requested", workloads.StartWaiting, unset, instant, unset, false},
+		{"termination requested", workloads.StartWaiting, unset, unset, instant, false},
 	} {
-		var start domain.StartRecord
+		var (
+			start domain.StartRecord
+			job   workloads.WorkloadRecord
+		)
+
 		start.State, start.RetryAfter, start.StopRequestedAt = test.state, test.retryAfter, test.stop
-		job := workloads.WorkloadRecord{
-			State:                  workloads.WorkloadWaiting,
-			TerminationRequestedAt: test.terminate,
-		}
-		if got := domain.Reservable(job, start, "w", at); got != test.want {
+		job.State, job.TerminationRequestedAt = workloads.WorkloadWaiting, test.terminate
+
+		if got := domain.Reservable(job, start, "w", instant); got != test.want {
 			t.Errorf("%s: reservable = %t, want %t", test.name, got, test.want)
 		}
 	}
