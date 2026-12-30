@@ -99,7 +99,8 @@ export function readSchemas(files: Record<string, string>) {
 }
 
 export const schemas = once(async () => {
-  const files = import.meta.glob<string>("../../../api/*/v*/*.json", { eager: true, query: "?raw", import: "default" })
+  // The build also sees its output tree, where rules_go can leave a package file, such as v1.pkg.json, beside the schemas.
+  const files = import.meta.glob<string>(["../../../api/*/v*/*.json", "!../../../api/*/v*/*.pkg.json"], { eager: true, query: "?raw", import: "default" })
   return readSchemas(Object.fromEntries(Object.entries(files).map(([path, source]) => [path.slice("../../../api/".length), source])))
 })
 
