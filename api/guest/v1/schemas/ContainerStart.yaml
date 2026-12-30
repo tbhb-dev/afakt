@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: "object"
+description: "Starts a created container. A container with hold takes no task_id and no tty_size."
+additionalProperties: false
+properties:
+  task_id:
+    $ref: "./TaskId.yaml"
+  tty_size:
+    $ref: "./TtySize.yaml"

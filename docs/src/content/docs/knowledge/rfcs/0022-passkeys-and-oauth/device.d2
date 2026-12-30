@@ -13,5 +13,7 @@ command -> page: the person types\nWDJB-MJHT
 page -> server: the user code
 server -> page: which computer asks,\nand a challenge
 page -> server: yes, with a passkey
-command -> server: is it approved?
+server -> page: number 8306
+page -> command: the person types 8306
+command -> server: device code\nand 8306
 server -> command: access token and\nrefresh token

@@ -187,7 +187,6 @@ internal/platform/lintpackages/modules.go versions
 internal/platform/retry/telemetry.go NewTelemetry
 internal/platform/safego/safego.go Run
 internal/platform/safego/safego.go Go
-internal/platform/safego/safego.go Place
 internal/platform/telemetry/telemetry.go New
 internal/platform/telemetry/telemetry.go Providers.Stop
 internal/platform/telemetry/telemetry.go Providers.stopMeters

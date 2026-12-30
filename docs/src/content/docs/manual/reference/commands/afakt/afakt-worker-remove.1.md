@@ -7,7 +7,7 @@ sidebar:
 description: Remove a worker that doesn't come back.
 tags: [afakt, cli]
 status: stable
-updated: "2026-12-29"
+updated: "2026-12-30"
 generated:
   - role: generated
     harness: claude-code
@@ -44,7 +44,7 @@ With `--force`, each of those workloads becomes `lost`, with the reason `unconfi
 
 - Its room on the worker is free, and you can give its name to a new workload.
 - An outcome that the server already has stays. What the server hasn't received of an open output is missing from then on.
-- The disks stay on the worker's computer, and the command names that computer. A virtual machine there may still run.
+- The disks stay on the worker's host, and the command names that host. A virtual machine there may still run.
 
 Each removal, with or without `--force`, also ends a start that waits for this worker and that the worker hasn't claimed. Such a start fails with `no-worker-fits`.
 

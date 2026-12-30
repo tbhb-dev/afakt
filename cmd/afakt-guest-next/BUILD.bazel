@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library")
+
+repo_files()
+
+go_library(
+    name = "afakt-guest-next",
+    srcs = [
+        "doc.go",
+        "main_linux.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/cmd/afakt-guest-next",
+    visibility = ["//cmd/afakt-guest:__pkg__"],
+    deps = select({
+        "@rules_go//go/platform:android": [
+            "//internal/modules/workloads/afaktguest",
+        ],
+        "@rules_go//go/platform:linux": [
+            "//internal/modules/workloads/afaktguest",
+        ],
+        "//conditions:default": [],
+    }),
+)

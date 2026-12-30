@@ -105,7 +105,7 @@ The API and model requests fail until the server resumes or someone restarts it.
 
 The harness can keep retrying before it shows the error. In one trial, Claude Code 2.1.352 took 8 minutes and 31 seconds to end its turn against a stand-in that returned a 504 every 30 seconds.
 
-Before the supervisor checked for silence, a test at `00763aa28` paused the server's own code for 10 minutes. Claude Code 2.1.330 sent its requests through the supervisor's proxy, with stand-ins for the provider, the keychain, and the guest connection.
+Before the supervisor checked for silence, a test at `00763aa28` paused the server's own code for 10 minutes. Claude Code 2.1.330 sent its requests through the supervisor's proxy, with stand-ins for the provider, the keychain, and the guest-supervisor connection.
 
 - **A request that waits for its answer** ended after 6 minutes, because the program has a limit of its own. After that, it sends the request again, as with [a provider that doesn't answer](provider-unreachable.md). That can take more than an hour.
 - **An answer that had begun** ended after 5 minutes without a new piece.

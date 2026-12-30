@@ -15,7 +15,7 @@ supervisor -> supervisor: make a key
 supervisor -> worker: certificate request
 worker -> server: certificate request
 server -> supervisor: certificate, through the worker
-supervisor -> server: supervisor connection, with the certificate
+supervisor -> server: supervisor-server connection, with the certificate
 One TLS handshake: {
   proxy -> guest: host certificate
   guest -> guest: accept only this one

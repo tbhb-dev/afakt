@@ -3,7 +3,7 @@ type: Index
 title: Workflows of workloads
 description: The server workflow that follows the workload lifecycle and its relation to scheduling and the earlier factory's workflows.
 status: draft
-updated: "2026-12-29"
+updated: "2026-12-30"
 tags: [afakt, workloads, workflows, architecture]
 sidebar: {label: Overview, order: 0}
 ---
@@ -45,4 +45,4 @@ An earlier design of this factory had more workflows, and so did the first desig
 | A gate for a needed tool that's missing | A workload's tools come in its images, so a worker doesn't need them |
 | Alarms for a host under pressure | [Step 6](../scheduling.md#order-of-work) brings the conditions, and alarms can use them |
 | An alarm for a host that's silent for 30 minutes | [The alarm for a worker that can't start agents](../../../../../../../alarms/worker-cannot-start-agents.yaml) covers a worker that's away |
-| A canary for new host settings, checks for drift, and an alarm for a drain that stalls | The setup of the workers' computers isn't part of afakt |
+| A canary for new host settings, checks for drift, and an alarm for a drain that stalls | The setup of the hosts isn't part of afakt |
