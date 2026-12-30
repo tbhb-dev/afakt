@@ -331,15 +331,27 @@ func (fixture *world) start(ctx context.Context, status int) vmprovider.Boot {
 	fixture.serveGuest(ctx, guest)
 
 	create := guestclient.ContainerCreate{
-		Name: "main", Disk: "image", Digest: "sha256:" + strings.Repeat("a", 64), User: "1000",
-		Args: new([]string{"/bin/sh", "-c", "run the claimed command"}), CaCertificate: nil, Env: nil, Hold: false, ImageEnv: nil, Names: nil,
+		Name:   "main",
+		Disk:   "image",
+		Digest: "sha256:" + strings.Repeat("a", 64),
+		User:   "1000",
+		Args: new(
+			[]string{"/bin/sh", "-c", "run the claimed command"},
+		),
+		CaCertificate: nil,
+		Env:           nil,
+		Hold:          false,
+		ImageEnv:      nil,
+		Names:         nil,
 		Security: guestclient.Security{
 			Exec: guestclient.TaskSecurity{
 				Landlock: "none",
 			},
 			Main: &guestclient.TaskSecurity{Landlock: "none"},
 		},
-		Stdin: false, Tty: false, WorkingDir: new("/workspace"),
+		Stdin:      false,
+		Tty:        false,
+		WorkingDir: new("/workspace"),
 	}
 
 	return vmprovider.Boot{

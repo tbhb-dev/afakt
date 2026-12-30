@@ -397,15 +397,34 @@ func TestDefaultDialerUsesEgressPolicy(t *testing.T) {
 	}
 
 	withAllowed := build([]netip.AddrPort{allowed})
-	if _, err := withAllowed.outside.Dial(canceled, "10.0.0.2", 443); !errors.Is(err, egress.ErrDenied) {
+	if _, err := withAllowed.outside.Dial(
+		canceled,
+		"10.0.0.2",
+		443,
+	); !errors.Is(
+		err,
+		egress.ErrDenied,
+	) {
 		t.Errorf("unlisted private target: got %v, want egress.ErrDenied", err)
 	}
 
-	if _, err := withAllowed.outside.Dial(canceled, "127.0.0.1", 443); !errors.Is(err, egress.ErrDenied) {
+	if _, err := withAllowed.outside.Dial(
+		canceled,
+		"127.0.0.1",
+		443,
+	); !errors.Is(
+		err,
+		egress.ErrDenied,
+	) {
 		t.Errorf("loopback target: got %v, want egress.ErrDenied", err)
 	}
 
-	if _, err := withAllowed.outside.Dial(canceled, "10.0.0.1", 443); errors.Is(err, egress.ErrDenied) || err == nil {
+	if _, err := withAllowed.outside.Dial(
+		canceled,
+		"10.0.0.1",
+		443,
+	); errors.Is(err, egress.ErrDenied) ||
+		err == nil {
 		t.Errorf("allowed private target: got %v, want non-policy dial error", err)
 	}
 }

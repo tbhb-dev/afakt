@@ -190,7 +190,13 @@ func openOutputFiles(dir string) (*os.Root, *outputFile, *outputFile, error) {
 		return nil, nil, nil, err
 	}
 
-	return root, &outputFile{file: stdout, left: keptOutput}, &outputFile{file: stderr, left: keptOutput}, nil
+	return root, &outputFile{
+		file: stdout,
+		left: keptOutput,
+	}, &outputFile{
+		file: stderr,
+		left: keptOutput,
+	}, nil
 }
 
 func (s *session) drainOutput(ctx context.Context, taskID, dir string, log io.Writer) {
