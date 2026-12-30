@@ -25,14 +25,16 @@ import (
 const askLimit = 30 * time.Second
 
 // testsQuery lists the tests that depend on the changed packages, without the
-// manual ones, and every domain test that depends on them. The universe of the
+// manual ones, every domain test that depends on them, and the packages' own
+// gobco tests. The universe of the
 // search is the tests, and it must not be //...: Bazel then loads what every
 // target needs, and downloads gigabytes of tools for every platform.
 const testsQuery = "let changed = kind('go_library|go_binary|go_test', set(%s)) in " +
 	"let tests = kind('^go_test rule$', //...) " +
 	`except attr(tags, '(^\[|, )manual(, |\]$)', //...) in ` +
 	"(rdeps($tests, $changed) intersect $tests) " +
-	"+ kind('.*_test rule', rdeps(//internal/domain:all, $changed))"
+	"+ kind('.*_test rule', rdeps(//internal/domain:all, $changed)) " +
+	"+ kind('^gobco_test rule$', set(%s))"
 
 // profileOf names a test's profile, below Bazel's execution root. A test with a
 // setting of its own, such as cgo, has another folder than the rest. A test that
@@ -44,7 +46,8 @@ const profileOf = "(lambda name, run: run.root.path.removesuffix('bin') + 'testl
 // needsPostgres finds the lines of a profile that no test here ran, in the two
 // packages whose tests CI runs again with Postgres.
 var needsPostgres = regexp.MustCompile(
-	`(?m)^(\S+/internal/(?:adapter/outbound/store/postgres|bootstrap/server)/\S+ \d+) 0$`,
+	`(?m)^(\S+/internal/(?:adapter/outbound/store/postgres|bootstrap/server|` +
+		`platform/database/postgres)/\S+ \d+) 0$`,
 )
 
 // testEvent finds a test's label, or its summary's status, in Bazel's events as
@@ -363,7 +366,7 @@ func (c *checker) packages(ctx context.Context, base string) ([]string, error) {
 // checkTests runs the tests that depend on the packages, and returns them.
 func (c *checker) checkTests(ctx context.Context, packages []string) []string {
 	out, err := c.read(ctx, "bazelisk", "query",
-		fmt.Sprintf(testsQuery, strings.Join(packages, " ")))
+		fmt.Sprintf(testsQuery, strings.Join(packages, " "), strings.Join(packages, " ")))
 	tests := strings.Fields(out)
 	named := ""
 
