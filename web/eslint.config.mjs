@@ -2,12 +2,15 @@ import tseslint from 'typescript-eslint'
 
 const STORE = 'Keep data out of the browser’s storage.'
 const refuse = (message, names) => names.map((name) => ({ name, message }))
-const NETWORK = refuse('Call the server from src/shared/api/ only.', [
+const NETWORK = refuse('Call the server through the SDK in src/shared/api/.', [
   'fetch',
   'XMLHttpRequest',
   'WebSocket',
   'EventSource',
 ])
+const TRANSPORT = { regex: '^openapi-fetch(?:/|$)', message: 'Use @afakt/sdk for API types and requests.' }
+const SDK = { regex: '^@afakt/sdk(?:/|$)', message: 'Import the SDK from shared/api or a module’s api folder.' }
+const imports = (...patterns) => ['error', { patterns }]
 const STORAGE = refuse(STORE, ['localStorage', 'sessionStorage', 'indexedDB'])
 // Also refuses window.fetch, globalThis.localStorage, and the like.
 const globals = (names) => ['error', { globals: names, checkGlobalObject: true }]
@@ -51,9 +54,14 @@ export default tseslint.config(
     languageOptions: { globals: { window: 'readonly', self: 'readonly' } },
     rules: {
       'no-restricted-globals': globals([...NETWORK, ...STORAGE]),
+      'no-restricted-imports': imports(TRANSPORT),
       'no-restricted-properties': ['error', { object: 'document', property: 'cookie', message: STORE }],
     },
   },
-  { files: ['src/shared/api/**'], rules: { 'no-restricted-globals': globals(STORAGE) } },
+  {
+    files: ['src/**'],
+    ignores: ['src/shared/api/**', 'src/modules/*/api/**'],
+    rules: { 'no-restricted-imports': imports(TRANSPORT, SDK) },
+  },
   { files: ['src/app/main.tsx'], rules: { 'no-restricted-syntax': ['error', ...WIRING] } },
 )
