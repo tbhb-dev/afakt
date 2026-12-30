@@ -105,7 +105,6 @@ This profile has parameters:
 | --- | --- |
 | `@WL@` | The workload's folder, with its disks, configuration, and logs |
 | `@SOCK@` | The folder of its control socket (proposed) |
-| `@SERVER@` | The Unix socket of an afakt server on the same Mac (proposed) |
 | `@ASSETS@` | Kernel and images |
 | `@CACHE@` | The user's cache folder |
 
@@ -131,7 +130,6 @@ This profile has parameters:
 (allow network-outbound (remote ip) (literal "/private/var/run/mDNSResponder"))
 (allow file-read* file-write* (subpath "@SOCK@"))
 (allow network-bind network-inbound (subpath "@SOCK@"))
-(allow network-outbound (literal "@SERVER@"))
 ```
 
 - **`file-issue-extension`** lets the framework pass the files on to the hypervisor process.

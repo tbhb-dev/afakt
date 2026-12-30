@@ -347,7 +347,7 @@ Log text comes from the guest. A program that prints it to a terminal has to rem
 
 On macOS and Linux, `afakt` starts the supervisor directly for `--local`. Commands don't need a server, a worker, or a database.
 
-**A local workload with a model profile on macOS needs the server.** Its model requests go through the large language model (LLM) gateway in `afakt server`. A person creates a secret for a provider there once, with `afakt secret create`. That's enough for all workloads. [Network credentials](network-credentials.md) describes the secrets. The supervisor connects to a server on the same computer through a Unix socket (proposed).
+**A local workload with a model profile on macOS needs the server.** Its model requests go through the large language model (LLM) gateway in `afakt server`. A person creates a secret for a provider there once, with `afakt secret create`. That's enough for all workloads. [Network credentials](network-credentials.md) describes the secrets. A server on the same computer gets the same [supervisor connection](network-egress.md#supervisor-connection) as one on another.
 
 | Subject | With a server | With `--local` |
 | --- | --- | --- |

@@ -262,7 +262,7 @@ Until there's an MCP gateway, afakt starts Claude Code with `--strict-mcp-config
 
 ### Supervisor connection
 
-Requests for the server share the supervisor connection, which the supervisor opens to the server. It's HTTP/2 over TLS, and both ends show a certificate. The supervisor does the encryption, and the proxy opens the streams. [Workload identity](identity.md) describes these certificates. A local workload has none, and uses the server's Unix socket on the same computer (proposed). See [Network credentials](network-credentials.md#in-the-first-iteration).
+Requests for the server share the supervisor connection, which the supervisor opens to the server. It's HTTP/2 over TLS, and both ends show a certificate. The supervisor does the encryption, and the proxy opens the streams. [Workload identity](identity.md) describes these certificates. A local workload connects the same way, to a server on the same computer. Where it gets its first certificate is an [open question](#open-questions). [Network credentials](network-credentials.md#in-the-first-iteration) describes what it does today.
 
 - **Model requests come first.** Later, new rules, name lookups for the server's resolver, telemetry, and audit records follow. Each of these is an ordinary HTTP request. Commands and ports use the same connection, with the [streams that VM control API describes](vm-control-api.md#from-the-guest-to-the-server).
 - **It doesn't pass through the worker.** An answer from a model goes on while the worker restarts.
@@ -395,6 +395,7 @@ A program in the container sees this:
 
 ## Open questions
 
+- **Where does a local workload get its first certificate?** A supervisor sends its certificate request through the worker, and a local workload has no worker. Recommendation: send it over the server's API socket, which only the same user can open.
 - **Do connections leave from the host of the workload?** Recommendation: yes, directly. The other way is through the server, which would be a bottleneck.
 - **Is `POST` fast enough for UDP?** Recommendation: measure DNS, HTTP/3, and echo with it on all hypervisors before writing the rest. Do the same with `ping` before IP streams.
 - **Which resolver does the server get later?** Recommendation: run [Unbound](https://nlnetlabs.nl/projects/unbound/about/) beside the server, because it checks DNSSEC signatures. A small resolver inside the server would be simpler, but it would have to trust the one that it asks.
