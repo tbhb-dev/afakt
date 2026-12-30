@@ -17,6 +17,7 @@ exclude:
   - cmd/af-next
   - cmd/afakt-guest-next
   - cmd/afakt-guest-init-next
+  - cmd/afakt-entrypoint
   - cmd/afakt-watchdog-next
   - test/e2e/afakt-watchdog-next
 

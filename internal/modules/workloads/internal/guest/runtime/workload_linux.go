@@ -25,7 +25,7 @@ import (
 	passwd "github.com/moby/sys/user"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/guest/launch"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/entrypoint"
 )
 
 const (
@@ -34,7 +34,7 @@ const (
 	// The reasons of a container's exit.
 	exitedReason, lostReason = "exited", "lost"
 
-	launcher = "/.afakt/bin/afakt-launch"
+	launcher = "/.afakt/bin/afakt-entrypoint"
 	// catatonit is process 1 of a container that's held open without a command.
 	catatonit = "/.afakt/bin/catatonit"
 )
@@ -181,7 +181,7 @@ func mainProcess(params workloads.GuestContainer) oci.SpecOpts {
 		process.Args = []string{catatonit, "-P"}
 
 		if !params.Hold {
-			argument, err := json.Marshal(launch.Request{
+			argument, err := json.Marshal(entrypoint.Request{
 				Dir: params.WorkingDir, Command: params.Args,
 				Landlock: landlock(params.Security.Main, home), Terminal: params.TTY,
 			})
@@ -206,12 +206,12 @@ func mainProcess(params workloads.GuestContainer) oci.SpecOpts {
 }
 
 // landlock is the launcher's rules for a kind of task, or nil for none.
-func landlock(rules workloads.GuestLandlock, home string) *launch.Landlock {
+func landlock(rules workloads.GuestLandlock, home string) *entrypoint.Landlock {
 	if rules == "" || rules == noRules {
 		return nil
 	}
 
-	return &launch.Landlock{
+	return &entrypoint.Landlock{
 		Rules: string(rules), Home: home, WritePaths: []string{"/result"},
 		RuntimeDir: "", ReadPaths: nil,
 	}

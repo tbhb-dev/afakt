@@ -11,15 +11,15 @@ go_library(
     name = "launcher_lib",
     testonly = True,
     srcs = ["main_linux.go"],
-    importpath = "go.tbhb.dev/afakt/internal/modules/workloads/internal/guest/launch/testdata/launcher",
+    importpath = "go.tbhb.dev/afakt/internal/modules/workloads/internal/entrypoint/testdata/launcher",
     target_compatible_with = ["@platforms//os:linux"],
     visibility = ["//visibility:private"],
     deps = select({
         "@rules_go//go/platform:android": [
-            "//internal/modules/workloads/internal/guest/launch",
+            "//internal/modules/workloads/internal/entrypoint",
         ],
         "@rules_go//go/platform:linux": [
-            "//internal/modules/workloads/internal/guest/launch",
+            "//internal/modules/workloads/internal/entrypoint",
         ],
         "//conditions:default": [],
     }),
@@ -42,5 +42,5 @@ uncovered(
     testonly = True,
     binary = ":launcher",
     target_compatible_with = ["@platforms//os:linux"],
-    visibility = ["//internal/modules/workloads/internal/guest/launch:__pkg__"],
+    visibility = ["//internal/modules/workloads/internal/entrypoint:__pkg__"],
 )

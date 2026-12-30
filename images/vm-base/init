@@ -87,7 +87,9 @@ cp /guest /new/sbin/afakt-guest-init
 [ ! -e /afakt-guest ] || cp /afakt-guest /new/sbin/afakt-guest
 # Containers get this folder as /.afakt.
 mkdir -p /new/usr/lib/afakt/container/bin
-cp /launch /new/usr/lib/afakt/container/bin/afakt-launch
+launcher=afakt-launch
+[ ! -e /afakt-guest ] || launcher=afakt-entrypoint
+cp /launch "/new/usr/lib/afakt/container/bin/$launcher"
 cp /usr/bin/catatonit /new/usr/lib/afakt/container/bin/catatonit
 # The host adds the certificates of this boot. The key stays in memory: the rest of
 # /run is on the scratch disk. The new guest programs read them from a folder of
