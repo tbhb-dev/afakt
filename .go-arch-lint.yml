@@ -502,7 +502,7 @@ deps:
   in_llmproxy: {mayDependOn: [in_llmproxy, domain_llm, domain_network, s_httphead], canUse: [rapid]}
   in_supervisorlink:
     mayDependOn: [in_supervisorlink, domain_agent, domain_network, domain_workload, drv_folders, domain_worker,
-                  domain_typeid, app_workers, api_server, s_wirecheck]
+                  domain_typeid, app_workers, api_server, s_health, s_wirecheck]
     canUse: [rapid]
   # The worker's generic part, like the code for workloads, never imports code for agents: its
   # list has no domain_agent, app_agent, workflow or activities. in_temporalworker_agents is
