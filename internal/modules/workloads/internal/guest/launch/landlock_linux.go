@@ -206,7 +206,6 @@ func (l *Landlock) allowFiles(rules ruleset) error {
 		}
 	}
 
-	//coverage:ignore TestLandlock/wide runs the launcher in a child process.
 	if l.Rules == RulesWide {
 		err := rules.allowTop()
 		if err != nil {

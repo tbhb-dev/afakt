@@ -56,7 +56,6 @@ func Run(args []string) (int, error) {
 		return exitFailed, err
 	}
 
-	//coverage:ignore The TestTerminal tests run the launcher in a child process.
 	if request.Terminal {
 		return parent(request)
 	}
