@@ -803,7 +803,8 @@ func TestKeyRoutes(t *testing.T) {
 	}
 
 	_, list := send("GET /api/v1/secrets", "")
-	if !strings.Contains(list, `"type":"ssh-key"`) || !strings.Contains(list, `"type":"github-app"`) {
+	if !strings.Contains(list, `"type":"ssh-key"`) ||
+		!strings.Contains(list, `"type":"github-app"`) {
 		t.Errorf("not both keys in %s", list)
 	}
 
