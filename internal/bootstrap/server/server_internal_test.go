@@ -180,7 +180,7 @@ func listenerConfig(host, socket string) config.Config {
 	return config.Config{
 		Addresses:            addresses,
 		Folders:              unset.Folders,
-		PostgresPasswordFile: "", NATSCredsFile: "", WebhookSecretFile: "",
+		PostgresPasswordFile: "", NATSCredsFile: "", WebhookSecretFile: "", SecretKeyFile: "",
 		Version: "test",
 
 		Port: 0, Source: "test", WorkerName: "", Worker: unset.Worker,

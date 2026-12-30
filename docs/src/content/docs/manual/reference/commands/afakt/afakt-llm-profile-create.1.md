@@ -47,7 +47,7 @@ If the server has no usable secret for `claude-code` and you leave out `--secret
 1. It asks the server whether it can check and save a token. If it can't, you learn that before you sign in.
 2. Run `claude setup-token` in another terminal, or on another computer with a browser. Copy the token that it shows at the end.
 3. Paste the token at the hidden prompt. Press Enter afterward, or Ctrl+D if Enter does nothing. The prompt takes up to 32 KiB, and it drops spaces and line breaks.
-4. The server checks the token with one short request to Claude, which can take 2 minutes. Then it saves the token in your keychain as `claude-code-NAME`, and the command creates the profile.
+4. The server checks the token with one short request to Claude, which can take 2 minutes. Then it saves the token as `claude-code-NAME`, and the command creates the profile.
 
 From the prompt until the command ends, the terminal shows nothing that you type or paste, and the command drops it. Ctrl+C still ends the command, and Ctrl+Z does nothing. Once the command has ended, don't paste the token into that terminal, because your shell would show it.
 
@@ -69,7 +69,7 @@ Without `--secret`, each new `agy` profile asks for a new sign-in, even if the s
 
 2. Paste the line that starts with `{"token":`, up to its last `}`, at the hidden prompt. It takes up to 32 KiB and drops line breaks. Press Enter afterward, or Ctrl+D if Enter does nothing.
 
-3. Your keychain gets the file unchanged, as `agy-NAME`, and the command creates the profile. **afakt doesn't check the sign-in yet,** so the secret has the state `unchecked`.
+3. The server saves the file unchanged, as `agy-NAME`, and the command creates the profile. **afakt doesn't check the sign-in yet,** so the secret has the state `unchecked`.
 
 As with [the prompt for Claude](#sign-in-to-claude), you need a terminal. When you're done, copy something else, and close the window that showed the sign-in. Until then, both still have it.
 
@@ -181,7 +181,7 @@ There's no Claude sign-in yet. To sign in, run this in another terminal, or on a
 Paste the token (it stays hidden; press Enter after pasting, or Ctrl+D when done):
 Got the token, so don't paste it again. Checking it with one very short request to Claude, which can take 2 minutes.
 ✓ Claude accepts the token.
-✓ Saved in your keychain as "claude-code-primary".
+✓ Saved as "claude-code-primary".
 Profile claude-code:primary is ready.
 A copied token is still in your clipboard, and in the window where claude showed it. Copy something else, and close that window, when you're done.
 ```
@@ -199,7 +199,7 @@ Sign in to `agy`, where `...` stands for the lines that the steps above explain:
 $ afakt llm profile create agy primary
 ...
 Got the sign-in, so don't paste it again.
-✓ Saved in your keychain as "agy-primary".
+✓ Saved as "agy-primary".
 Nothing has checked the sign-in yet.
 Profile agy:primary is ready.
 A copied sign-in is still in your clipboard, and in the window where the command showed it. Copy something else, and close that window, when you're done.
