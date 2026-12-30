@@ -46,8 +46,9 @@ var (
 		`(?:(?:\s+(?:AS\s+)?\w+)?\s*,\s*` + sqlName + `)*)`)
 	// builtName is a name that isn't written out. Only capitals count here, because
 	// error messages say "from %s".
-	builtName = regexp.MustCompile(`\b(?:FROM|JOIN|INTO|UPDATE|TABLE|REFERENCES)\s+` +
-		`(?:(?:IF\s+(?:NOT\s+)?EXISTS|ONLY)\s+)*(?:\w+\.)?["\x60\[]?[\x00%]`)
+	builtName = regexp.MustCompile(`\b(?:FROM|JOIN|INTO|UPDATE|TABLE|REFERENCES|TRUNCATE)\s+` +
+		`(?:(?:IF\s+(?:NOT\s+)?EXISTS|ONLY|OR\s+[A-Z]+)\s+)*(?:` + sqlName + `\s*,\s*)*` +
+		`(?:\w+\.)?["\x60\[]?[\x00%]`)
 	// noTable has one of those words where no table follows it.
 	noTable = regexp.MustCompile(`(?i)\b(?:(?:FOR|KEY|DO|ON|BEFORE|AFTER|OR)\s+UPDATE|` +
 		`DISTINCT\s+FROM)\b`)
@@ -435,6 +436,7 @@ func TestPlantedStatements(t *testing.T) {
 		{`func f() { g("x" + h("SELECT 1 FROM secrets")) }`, usesSecrets},
 		{`const t = "work" + "loads"; func f() { g("SELECT 1 FROM " + t + " WHERE a") }`, ""},
 		{`func f(t string) { g("SELECT 1 FROM " + t) }`, builds},
+		{`func f(t string) { g("TRUNCATE workloads, " + t) }`, builds},
 		{`func f(t string) { g("INSERT INTO \"" + t + "\" VALUES (1)") }`, builds},
 		{`func f(t string) { g(fmt.Sprintf("SELECT 1 FROM %s", t)) }`, builds},
 		{`func f(t string) { g(fmt.Errorf("read it from %s", t), "from " + t) }`, ""},
