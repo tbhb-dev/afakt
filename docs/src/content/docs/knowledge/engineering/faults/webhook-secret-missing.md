@@ -15,7 +15,7 @@ x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 4
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
-  - test: internal/bootstrap/server/server_internal_test.go#TestWebhookSecretFromStore
+  - test: internal/bootstrap/server/server_internal_test.go#TestPullRequestWebhook
     shows: stand-in
   - test: internal/app/secrets/webhook_test.go#TestGrantWebhookCheck
     shows: stand-in

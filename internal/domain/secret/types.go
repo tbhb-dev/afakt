@@ -20,7 +20,7 @@ const (
 	OpenAIAPIKey         Type = "openai-api-key"    //nolint:gosec // A type's name.
 	GeminiAPIKey         Type = "gemini-api-key"    //nolint:gosec // A type's name.
 	GitHubPackagesToken  Type = "github-packages-token"
-	GitHubWebhookSecret  Type = "github-webhook-secret" //nolint:gosec // A type's name.
+	GitHubWebhookSecret  Type = "github-webhook-secret" //nolint:gosec // The name of a type, not a credential.
 	SSHKey               Type = "ssh-key"
 	GitHubApp            Type = "github-app"
 )

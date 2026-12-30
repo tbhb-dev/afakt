@@ -1082,3 +1082,66 @@ func checkSignIn(t *testing.T, test signInCase) {
 			len(second.Value()), second.Version)
 	}
 }
+
+// createWebhookSecret stores value, and returns the record.
+func createWebhookSecret(
+	t *testing.T, send func(target, body string) (int, string), name, value string,
+) string {
+	t.Helper()
+
+	status, record := send(createRoute, webhookSecret(name, value))
+	if status != http.StatusCreated {
+		t.Fatal("create:", status, record)
+	}
+
+	return record
+}
+
+// checkWebhookRestart expects the server to take the secret again after a restart.
+func checkWebhookRestart(t *testing.T, cfg config.Config, values secrets.ValueStore) {
+	t.Helper()
+
+	var logs bytes.Buffer
+
+	_, hooks, _, stop := serve(t, cfg, slog.NewTextHandler(&logs, nil), values)
+	signed := sign(webhookKey, pullRequest)
+	deliverAs := func(signature string) int {
+		return deliver(t, hooks, "again", pullRequest, signature)
+	}
+
+	for end := time.Now().Add(time.Minute); deliverAs(signed) != http.StatusAccepted; time.Sleep(1) {
+		if time.Now().After(end) {
+			t.Fatal("no secret after the restart")
+		}
+	}
+
+	for range 50 {
+		if deliverAs("") != http.StatusUnauthorized ||
+			deliverAs(sign("guess", pullRequest)) != http.StatusUnauthorized {
+			t.Error("a request that the secret didn't sign got in")
+		}
+	}
+
+	stop()
+
+	if strings.Contains(logs.String(), webhookKey) {
+		t.Error("the log has the secret:", &logs)
+	}
+}
+
+// grants returns how many grants the audit log of the server in state has.
+func grants(t *testing.T, state string) int {
+	t.Helper()
+
+	store, _, err := sqlite.Folder{State: state, Log: nil}.Open(t.Context())
+	requireOK(t, err)
+
+	var everything secret.AuditQuery
+
+	records, err := store.ReadSecretAudit(t.Context(), everything)
+	requireOK(t, errors.Join(err, store.Close()))
+
+	return len(slices.DeleteFunc(records, func(record secret.AuditRecord) bool {
+		return record.Event != secret.Granted
+	}))
+}

@@ -92,18 +92,17 @@ func (k *WebhookKey) Read(ctx context.Context) {
 	k.reading <- struct{}{}
 	defer func() { <-k.reading }()
 
-	var value secret.Bytes
-
 	grant, err := k.service.GrantWebhookCheck(ctx, k.project)
-	// ast-grep-ignore: fault-handling-002 -- The receiver refuses every webhook until another read.
 	if err != nil {
+		k.value.Store(new(secret.Bytes))
 		k.service.log.WarnContext(ctx,
 			"the webhook receiver has no secret, so it refuses every webhook", "error", err)
-	} else {
-		value = secret.NewBytes(grant.Value())
-		k.service.log.InfoContext(ctx, "the webhook receiver has its secret",
-			"secret_id", grant.SecretID)
+
+		return
 	}
 
+	value := secret.NewBytes(grant.Value())
+	k.service.log.InfoContext(ctx, "the webhook receiver has its secret",
+		"secret_id", grant.SecretID)
 	k.value.Store(&value)
 }

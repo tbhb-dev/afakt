@@ -24,8 +24,6 @@ import (
 	"reflect"
 	"regexp"
 	"runtime"
-	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -333,26 +331,6 @@ func serve(
 	}
 }
 
-// webhookSecret is the request that stores value as the webhook's secret.
-func webhookSecret(name, value string) string {
-	return `{"name":"` + name + `","type":"github-webhook-secret","data":{"secret":` +
-		strconv.Quote(value) + `}}`
-}
-
-// createWebhookSecret stores value, and returns the record.
-func createWebhookSecret(
-	t *testing.T, send func(target, body string) (int, string), name, value string,
-) string {
-	t.Helper()
-
-	status, record := send(createRoute, webhookSecret(name, value))
-	if status != http.StatusCreated {
-		t.Fatal("create:", status, record)
-	}
-
-	return record
-}
-
 func sign(key, body string) string {
 	mac := hmac.New(sha256.New, []byte(key))
 	_, _ = mac.Write([]byte(body))
@@ -434,20 +412,27 @@ func TestPullRequestWebhook(t *testing.T) {
 
 	cfg := listenerConfig("127.0.0.1", "")
 	cfg.Folders.Store = stateFolder(t)
+	values := secretstoretest.NewFake(0)
 
 	var stream func() jetstream.Stream
 
 	cfg.NATSURL, stream = startBroker(t)
 
-	_, address, send, stop := serve(t, cfg, slog.Default().Handler(), secretstoretest.NewFake(0))
-	defer stop()
+	_, address, send, stop := serve(t, cfg, slog.Default().Handler(), values)
+	unset := deliver(t, address, "forged", pullRequest, sign(webhookKey, pullRequest))
 
-	createWebhookSecret(t, send, "hooks", webhookKey)
+	checkRefusedSecrets(t, send)
+	createWebhookSecret(t, send, "older", webhookKey+"-older")
+	checkRefusedProfile(t, send, createWebhookSecret(t, send, "hooks", webhookKey))
+
+	older := sign(webhookKey+"-older", pullRequest)
 
 	signed := sign(webhookKey, pullRequest)
 	changed := strings.Replace(pullRequest, `"number":42`, `"number":43`, 1)
 
 	for name, status := range map[string]int{
+		"no secret yet":  unset,
+		"older secret":   deliver(t, address, "forged", pullRequest, older),
 		"no signature":   deliver(t, address, "forged", pullRequest, ""),
 		"another secret": deliver(t, address, "forged", pullRequest, sign("guess", pullRequest)),
 		"changed byte":   deliver(t, address, "forged", changed, signed),
@@ -482,6 +467,15 @@ func TestPullRequestWebhook(t *testing.T) {
 			`"version":"`+pullRequestCommit+`","changedAt":"2026-01-15T09:30:00Z"}`)
 	checkEvent(t, stream(), 2, "afakt.external.github.9.pull", "bare",
 		`{"kind":"pull","id":"7","repositoryID":"9","version":"`+pullRequestCommit+`"}`)
+	stop()
+	checkWebhookRestart(t, cfg, values)
+	checkLockedStart(t, cfg, values)
+
+	// A grant after each of the two creates and at each of the two restarts, and none for
+	// a request.
+	if got := grants(t, cfg.Folders.Store); got != 4 {
+		t.Error("grants:", got)
+	}
 }
 
 // checkEvent compares a whole message of the stream, so that nothing else can be in it.
@@ -1132,213 +1126,4 @@ func awaitTag(ctx context.Context, t *testing.T, api http.RoundTripper, path str
 	}
 
 	return tag
-}
-
-// lockedItems is a store that opens, and gives out no value. A read waits for unlock, as
-// for a person at a prompt.
-type lockedItems struct {
-	*secretstoretest.Fake
-
-	unlock chan struct{}
-}
-
-func (l lockedItems) Get(context.Context, string) ([]byte, error) {
-	<-l.unlock
-
-	return nil, secret.ErrSecretStoreLocked
-}
-
-// auditEvents returns what the audit log of the server in state has.
-func auditEvents(t *testing.T, state string) []secret.Event {
-	t.Helper()
-
-	store, _, err := sqlite.Folder{State: state, Log: nil}.Open(t.Context())
-	requireOK(t, err)
-
-	records, err := store.ReadSecretAudit(t.Context(), secret.AuditQuery{
-		SecretID: "", From: time.Time{}, Until: time.Time{},
-	})
-	requireOK(t, err)
-	requireOK(t, store.Close())
-
-	events := make([]secret.Event, len(records))
-	for index, record := range records {
-		events[index] = record.Event
-	}
-
-	slices.Sort(events)
-
-	return events
-}
-
-// hookServer is a server with the webhook's listener, and what sends to it.
-type hookServer struct {
-	hooks string
-	send  func(target, body string) (int, string)
-	stop  func()
-}
-
-func serveHooks(
-	t *testing.T, cfg config.Config, handler slog.Handler, values secrets.ValueStore,
-) hookServer {
-	t.Helper()
-
-	_, hooks, send, stop := serve(t, cfg, handler, values)
-
-	return hookServer{hooks, send, stop}
-}
-
-// expect sends a webhook that key signed.
-func (s hookServer) expect(t *testing.T, step, key string, want int) {
-	t.Helper()
-
-	got := deliver(t, s.hooks, "d", pullRequest, sign(key, pullRequest))
-	if got != want {
-		t.Error(step, got, "want", want)
-	}
-}
-
-// A secret from the API reaches the receiver without a restart, and is there after one. A
-// newer one replaces it. Only a create and a start cause grants, and no request does.
-func TestWebhookSecretFromStore(t *testing.T) {
-	t.Parallel()
-
-	var logs bytes.Buffer
-
-	state, values := stateFolder(t), secretstoretest.NewFake(0)
-	cfg := listenerConfig("127.0.0.1", "")
-	cfg.Folders.Store = state
-	handler := slog.NewTextHandler(&logs, nil)
-	newer := webhookKey + "-newer"
-
-	checkFirstSecret(t, serveHooks(t, cfg, handler, values), newer)
-	checkAfterRestart(t, serveHooks(t, cfg, handler, values), newer)
-	checkLockedStart(t, cfg, values, newer)
-
-	// Without the listener, nothing reads the secret.
-	send, last := startSignIns(t, &logs, state, values, nil, noProvider())
-	createWebhookSecret(t, send, "third", webhookKey+"-third")
-	requireOK(t, last())
-
-	// Three creates, and grants after two of them and at two starts.
-	want := slices.Concat(slices.Repeat([]secret.Event{secret.Created}, 3),
-		slices.Repeat([]secret.Event{secret.Granted}, 4))
-	if got := auditEvents(t, state); !slices.Equal(got, want) {
-		t.Error("audit entries:", got)
-	}
-
-	if strings.Contains(logs.String(), webhookKey[1:]) {
-		t.Error("the log has a secret:", &logs)
-	}
-}
-
-// checkRefusedSecrets expects no secret that's too short, or has space at an end.
-func checkRefusedSecrets(t *testing.T, server hookServer) {
-	t.Helper()
-
-	short := webhookKey[1:]
-	for _, value := range []string{short, short + "\n", webhookKey + "\n", " " + webhookKey} {
-		status, answer := server.send(createRoute, webhookSecret("first", value))
-		if status != http.StatusUnprocessableEntity || strings.Contains(answer, short) {
-			t.Errorf("%q: %d %s", value, status, answer)
-		}
-	}
-}
-
-// checkFirstSecret gives a server without a secret one, and then a newer one.
-func checkFirstSecret(t *testing.T, server hookServer, newer string) {
-	t.Helper()
-
-	server.expect(t, "without a secret", webhookKey, http.StatusUnauthorized)
-	checkRefusedSecrets(t, server)
-
-	var record struct{ ID string }
-
-	created := createWebhookSecret(t, server.send, "first", webhookKey)
-	requireOK(t, json.Unmarshal([]byte(created), &record))
-	server.expect(t, "after the create", webhookKey, http.StatusAccepted)
-
-	status, answer := server.send("POST /api/v1/llm-profiles",
-		`{"provider":"anthropic-api","name":"hooks","secretID":"`+record.ID+`"}`)
-	if status < http.StatusBadRequest {
-		t.Error("an LLM profile took the secret:", status, answer)
-	}
-
-	createWebhookSecret(t, server.send, "second", newer)
-	server.expect(t, "the older secret", webhookKey, http.StatusUnauthorized)
-	server.expect(t, "the newer secret", newer, http.StatusAccepted)
-	server.stop()
-}
-
-// checkAfterRestart waits for the read at start, which doesn't hold up the start, and
-// then sends many requests that no secret signed.
-func checkAfterRestart(t *testing.T, server hookServer, newer string) {
-	t.Helper()
-
-	signed := sign(newer, pullRequest)
-	accepted := func() bool {
-		return deliver(t, server.hooks, "d", pullRequest, signed) == http.StatusAccepted
-	}
-
-	for end := time.Now().Add(time.Minute); !accepted(); time.Sleep(10 * time.Millisecond) {
-		if time.Now().After(end) {
-			t.Fatal("no secret after the restart")
-		}
-	}
-
-	for range 50 {
-		server.expect(t, "wrongly signed", "guess", http.StatusUnauthorized)
-
-		got := deliver(t, server.hooks, "d", pullRequest, "")
-		if got != http.StatusUnauthorized {
-			t.Error("without a signature:", got)
-		}
-	}
-
-	server.stop()
-}
-
-// signalLog says when the receiver has no secret.
-type signalLog struct {
-	slog.Handler
-
-	seen chan struct{}
-}
-
-func (signalLog) Enabled(context.Context, slog.Level) bool { return true }
-
-func (l signalLog) Handle(_ context.Context, record slog.Record) error {
-	if strings.HasPrefix(record.Message, "the webhook receiver has no secret") {
-		l.seen <- struct{}{} // A second report would block the server, and fail the test.
-	}
-
-	return nil
-}
-
-// The server starts while the read at start waits, and a grant that fails leaves it
-// running, with a listener that answers 401.
-func checkLockedStart(
-	t *testing.T, cfg config.Config, values *secretstoretest.Fake, key string,
-) {
-	t.Helper()
-
-	cfg.Server.Socket = filepath.Join(socketFolder(t), "s")
-	seen, locked := make(chan struct{}, 1), make(chan struct{})
-	log := signalLog{slog.DiscardHandler, seen}
-	_, hooks, send, stop := serve(t, cfg, log, lockedItems{values, locked})
-	signed := sign(key, pullRequest)
-	waiting := deliver(t, hooks, "d", pullRequest, signed)
-
-	close(locked)
-	<-seen
-
-	failed := deliver(t, hooks, "d", pullRequest, signed)
-	status, _ := send("GET /api/v1/secrets", "")
-
-	if waiting != http.StatusUnauthorized || failed != http.StatusUnauthorized ||
-		status != http.StatusOK {
-		t.Error("with a locked store:", waiting, failed, status)
-	}
-
-	stop()
 }

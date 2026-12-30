@@ -9,6 +9,7 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -18,6 +19,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -37,6 +39,7 @@ import (
 	"go.tbhb.dev/afakt/internal/app/llmprofiles"
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/app/workers"
+	"go.tbhb.dev/afakt/internal/config"
 	"go.tbhb.dev/afakt/internal/domain/network"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/domain/worker"
@@ -1015,4 +1018,93 @@ func postReport(t *testing.T, link string) <-chan struct{} {
 	}()
 
 	return done
+}
+
+// lockedItems is a store that opens, and gives out no value. A read says that it's there,
+// and waits for unlock, as for a person at a prompt.
+type lockedItems struct {
+	*secretstoretest.Fake
+
+	reading, unlock chan struct{}
+}
+
+func (l lockedItems) Get(context.Context, string) ([]byte, error) {
+	close(l.reading)
+	<-l.unlock
+
+	return nil, secret.ErrSecretStoreLocked
+}
+
+// checkLockedStart expects a server that starts while the read at start waits, and keeps
+// running after that fails, with one report and a listener that answers 401.
+func checkLockedStart(t *testing.T, cfg config.Config, values *secretstoretest.Fake) {
+	t.Helper()
+
+	var logs bytes.Buffer
+
+	locked := lockedItems{values, make(chan struct{}), make(chan struct{})}
+	_, hooks, send, stop := serve(t, cfg, slog.NewTextHandler(&logs, nil), locked)
+
+	<-locked.reading
+
+	signed := sign(webhookKey, pullRequest)
+	waiting := deliver(t, hooks, "locked", pullRequest, signed)
+
+	close(locked.unlock)
+
+	failed := deliver(t, hooks, "locked", pullRequest, signed)
+	status, _ := send("GET /api/v1/secrets", "")
+
+	stop()
+
+	if waiting != http.StatusUnauthorized || failed != http.StatusUnauthorized ||
+		status != http.StatusOK || strings.Count(logs.String(), "has no secret") != 1 {
+		t.Error("with a locked store:", waiting, failed, status, &logs)
+	}
+}
+
+// checkRefusedSecrets expects no webhook secret that's too short, or has space at an end,
+// and no answer that repeats it.
+func checkRefusedSecrets(t *testing.T, send func(target, body string) (int, string)) {
+	t.Helper()
+
+	short := webhookKey[1:]
+	for _, value := range []string{short, short + "\n", webhookKey + "\n", " " + webhookKey} {
+		status, answer := send(createRoute, webhookSecret("hooks", value))
+		if status != http.StatusUnprocessableEntity || strings.Contains(answer, short) {
+			t.Errorf("%q: %d %s", value, status, answer)
+		}
+	}
+}
+
+// checkRefusedProfile expects no LLM profile with the secret of record.
+func checkRefusedProfile(
+	t *testing.T, send func(target, body string) (int, string), record string,
+) {
+	t.Helper()
+
+	var created struct{ ID string }
+
+	requireOK(t, json.Unmarshal([]byte(record), &created))
+
+	status, answer := send("POST /api/v1/llm-profiles",
+		`{"provider":"anthropic-api","name":"hooks","secretID":"`+created.ID+`"}`)
+	if status < http.StatusBadRequest {
+		t.Error("an LLM profile took the secret:", status, answer)
+	}
+}
+
+// webhookSecret is the request that stores value as a webhook's secret.
+func webhookSecret(name, value string) string {
+	return `{"name":"` + name + `","type":"github-webhook-secret","data":{"secret":` +
+		strconv.Quote(value) + `}}`
+}
+
+// Without the listener, nothing reads the webhook's secret. These empty parts would crash.
+func TestNoWebhookListener(t *testing.T) {
+	t.Parallel()
+
+	_, stop := readWebhookSecret(
+		t.Context(), listenerConfig("127.0.0.1", ""), new(secrets.Service), new(secrets.Creator))
+	stop()
 }
