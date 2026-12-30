@@ -22,7 +22,7 @@ import (
 	"time"
 )
 
-var migrationName = regexp.MustCompile(`^([0-9]{14})_[a-z0-9_]+\.sql$`)
+var timestampedMigrationName = regexp.MustCompile(`^([0-9]{14})_[a-z0-9_]+\.sql$`)
 
 // migrationDatabases are the folders of a set, one for each database.
 func migrationDatabases() []string { return []string{"postgresql", "sqlite"} }
@@ -33,7 +33,7 @@ func migrationFiles(repository fs.FS) (map[string][]string, []string, error) {
 	files, problems := map[string][]string{}, []string{}
 
 	for _, tree := range []string{"internal/platform", "internal/modules"} {
-		names, err := sqlFiles(repository, tree)
+		names, err := migrationSQLFiles(repository, tree)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -56,7 +56,7 @@ func migrationFiles(repository fs.FS) (map[string][]string, []string, error) {
 
 // migrationTime returns the time in a migration's name, if it has one.
 func migrationTime(name string) (string, bool) {
-	parts := migrationName.FindStringSubmatch(name)
+	parts := timestampedMigrationName.FindStringSubmatch(name)
 	if parts == nil {
 		return "", false
 	}
@@ -66,8 +66,8 @@ func migrationTime(name string) (string, bool) {
 	return parts[1], err == nil
 }
 
-// sqlFiles lists the SQL files of a tree, apart from test data.
-func sqlFiles(repository fs.FS, tree string) ([]string, error) {
+// migrationSQLFiles lists the SQL files of a tree, apart from test data.
+func migrationSQLFiles(repository fs.FS, tree string) ([]string, error) {
 	var names []string
 
 	err := fs.WalkDir(repository, tree, func(name string, entry fs.DirEntry, err error) error {
