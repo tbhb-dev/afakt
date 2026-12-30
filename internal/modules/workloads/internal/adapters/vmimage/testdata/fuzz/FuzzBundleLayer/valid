@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("{\"artifactType\":\"application/vnd.dev.sigstore.bundle.v0.3+json\",\"subject\":{\"digest\":\"sha256:6105d6cc76af400325e94d588ce511be5bfdbb73b437dc51eca43917d7a43e3d\"},\"layers\":[{\"mediaType\":\"application/vnd.dev.sigstore.bundle.v0.3+json\",\"size\":1,\"digest\":\"sha256:6105d6cc76af400325e94d588ce511be5bfdbb73b437dc51eca43917d7a43e3d\"}]}")
