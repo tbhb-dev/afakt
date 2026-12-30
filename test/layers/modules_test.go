@@ -24,11 +24,12 @@ const (
 	// The rows of the table "Imports" that more than one place names.
 	rootRow, eventsRow, declRow, jobRow       = "root", "events", "declarations", "job"
 	cliRow, programRow, fakesRow, subscribers = "cli", "program", "fakes", "subscribers"
-	osRow                                     = "osdrivers"
+	osRow, flowsRow                           = "osdrivers", "workflows"
 
 	modules = "internal/modules/"
-	sdkRule = "M21"
 	trees   = "RFC 0018's two trees"
+
+	sdkRule, guestRule, tableRule = "M21", "M51", "M15"
 )
 
 var (
@@ -62,7 +63,7 @@ func imports() map[string]string {
 		rootRow: "", eventsRow: rootRow, declRow: rootRow, jobRow: rootRow, "domain": rootRow,
 		osRow: "root osdrivers", "app": "domain root events job",
 		"store": edge, "mcp": edge, "activities": edge, subscribers: edge,
-		"adapters": edge + " osdrivers", "workflows": "activities domain root events",
+		"adapters": edge + " osdrivers", flowsRow: "activities domain root events",
 		"guest": "root job osdrivers", cliRow: "domain root job",
 		programRow: everything, "wiring": everything,
 	}
@@ -151,10 +152,10 @@ func refusal(name, local string) (string, string) {
 	case mine != "" && its != "" && mine != its:
 		return trees, "The new tree and the present one don't import each other. Each has " +
 			"its own copy of the code until the switch"
-	case from.module == "workloads" && target.module == "agents":
+	case from.module+">"+target.module == "workloads>agents":
 		return "M19", "Workloads don't know agents. Let agents call workloads instead"
 	case strings.HasPrefix(local+"/", "internal/guestclient/") && !guestClients.MatchString(name):
-		return "M51", "Only the workload proxy and httpapi/guest call a guest. Let one of them do it"
+		return guestRule, "Only the workload proxy and httpapi/guest call a guest. Let one of them do it"
 	case target.module != "" && from.module == "":
 		return fromOutside(name, target.row)
 	default:
@@ -198,10 +199,8 @@ func inside(name, local string) (string, string) {
 	case strings.HasPrefix(local, "sdk/") &&
 		!slices.Contains([]string{cliRow, "adapters", programRow}, from.row):
 		return sdkRule, "Only cli, adapters, and program packages import sdk. Let one of them do it"
-	case from.row == "workflows" && target.rel == "settings":
+	case from.row == flowsRow && target.rel == "settings":
 		return "M16", "A replay could read a changed value. Read it in an activity, and pass it in"
-	case from.row == "workflows" && target.row == "app":
-		return "M52", "A workflow doesn't import app. Call it from an activity"
 	default:
 		return byRow(from, target)
 	}
@@ -217,13 +216,15 @@ func byRow(from, target place) (string, string) {
 	case !listed || target.module == "" || own && mayImport(from, target) || !own && public:
 		return "", ""
 	case !own:
-		return "M15", "Of another module, import only its root, events, and declarations. " +
+		return tableRule, "Of another module, import only its root, events, and declarations. " +
 			"Declare an interface in app, and let cmd pass the value in"
 	}
 
-	rule := "M15"
+	rule := tableRule
 	if from.row == jobRow {
 		rule = "M3"
+	} else if from.row+">"+target.row == flowsRow+">app" {
+		rule = "M52"
 	}
 
 	return rule, "The row " + from.row + " of the table Imports in modules.md names [" + row +
@@ -381,22 +382,21 @@ func oneImport(t *testing.T, file, imported, want string) {
 
 // The folders and files that the tables use.
 const (
-	mine       = modules + "m/"
-	mineRoot   = modules + "m"
-	other      = modules + "n"
-	appDir     = mine + "internal/app"
-	domainDir  = mine + "internal/domain"
-	storeDir   = mine + "internal/store"
-	cliDir     = mine + "internal/cli/af/pr"
-	flowsDir   = mine + "internal/workflows"
-	actsDir    = mine + "internal/activities"
-	serverDir  = mine + "afaktserver"
-	jobDir     = mine + "internal/prsize"
-	guestDir   = mine + "internal/guest/runtime"
-	system     = "internal/platform/osdrivers/files"
-	client     = "internal/guestclient"
-	adapter    = mine + "internal/adapters/a/x.go"
-	agentsRoot = modules + "agents"
+	mine      = modules + "m/"
+	mineRoot  = modules + "m"
+	other     = modules + "n"
+	appDir    = mine + "internal/app"
+	domainDir = mine + "internal/domain"
+	storeDir  = mine + "internal/store"
+	cliDir    = mine + "internal/cli/af/pr"
+	flowsDir  = mine + "internal/workflows"
+	actsDir   = mine + "internal/activities"
+	serverDir = mine + "afaktserver"
+	jobDir    = mine + "internal/prsize"
+	guestDir  = mine + "internal/guest/runtime"
+	system    = "internal/platform/osdrivers/files"
+	client    = "internal/guestclient"
+	adapter   = mine + "internal/adapters/a/x.go"
 )
 
 // Each row of the table Imports, and each other rule, with an import that passes it and
@@ -404,37 +404,35 @@ const (
 func TestModuleRules(t *testing.T) {
 	t.Parallel()
 
-	const row = "M15"
-
 	for _, test := range []struct{ rule, file, may, mayNot string }{
-		{row, mine + "x.go", "internal/platform/health", mine + "events"},
-		{row, mine + "events/x.go", mineRoot, domainDir},
-		{row, mine + "faults/x.go", mineRoot, mine + "alarms"},
-		{row, mine + "internal/osdrivers/f/x.go", mineRoot, jobDir},
-		{row, mine + "internal/adapters/a/osdrivers/x.go", mine + "internal/osdrivers/f", adapter},
-		{row, domainDir + "/x.go", mine + "settings", jobDir},
-		{row, appDir + "/x.go", jobDir, storeDir},
-		{row, storeDir + "/x.go", jobDir, mine + "internal/adapters/a"},
-		{row, adapter, jobDir, storeDir},
-		{row, mine + "internal/mcp/x.go", jobDir, actsDir},
-		{row, actsDir + "/x.go", jobDir, flowsDir},
-		{row, flowsDir + "/x.go", actsDir, jobDir},
-		{row, mine + "internal/subscribers/n.go", jobDir, actsDir},
-		{row, guestDir + "/x.go", jobDir, appDir},
-		{row, cliDir + "/pr.go", cliDir + "/check", appDir},
-		{row, cliDir + "/check/check.go", jobDir, cliDir},
-		{row, serverDir + "/x.go", system, mine + "afaktworker"},
-		{row, mine + "internal/wiring/x.go", guestDir, serverDir},
-		{row, appDir + "/x.go", other, other + "/afaktserver"},
+		{tableRule, mine + "x.go", "internal/platform/health", mine + "events"},
+		{tableRule, mine + "events/x.go", mineRoot, domainDir},
+		{tableRule, mine + "faults/x.go", mineRoot, mine + "alarms"},
+		{tableRule, mine + "internal/osdrivers/f/x.go", mineRoot, jobDir},
+		{tableRule, mine + "internal/adapters/a/osdrivers/x.go", mine + "internal/osdrivers/f", adapter},
+		{tableRule, domainDir + "/x.go", mine + "settings", jobDir},
+		{tableRule, appDir + "/x.go", jobDir, storeDir},
+		{tableRule, storeDir + "/x.go", jobDir, mine + "internal/adapters/a"},
+		{tableRule, adapter, jobDir, storeDir},
+		{tableRule, mine + "internal/mcp/x.go", jobDir, actsDir},
+		{tableRule, actsDir + "/x.go", jobDir, flowsDir},
+		{tableRule, flowsDir + "/x.go", actsDir, jobDir},
+		{tableRule, mine + "internal/subscribers/n.go", jobDir, actsDir},
+		{tableRule, guestDir + "/x.go", jobDir, appDir},
+		{tableRule, cliDir + "/pr.go", cliDir + "/check", appDir},
+		{tableRule, cliDir + "/check/check.go", jobDir, cliDir},
+		{tableRule, serverDir + "/x.go", system, mine + "afaktworker"},
+		{tableRule, mine + "internal/wiring/x.go", guestDir, serverDir},
+		{tableRule, appDir + "/x.go", other, other + "/afaktserver"},
 		{"M3", jobDir + "/x.go", jobDir + "/sub", domainDir},
 		{"M16", flowsDir + "/x.go", domainDir, mine + "settings"},
 		{"M52", flowsDir + "/x.go", actsDir, appDir},
-		{"M19", modules + "workloads/internal/subscribers/a.go", other, agentsRoot + "/events"},
+		{"M19", modules + "workloads/internal/subscribers/a.go", other, modules + "agents/events"},
 		{"M20", "internal/platform/q/x.go", "internal/platform/config", mineRoot},
 		{sdkRule, "sdk/go/x.go", "sdk/go/common", mineRoot},
 		{sdkRule, appDir + "/x.go", domainDir, "sdk/go"},
 		{"M50", "internal/httpapi/g/x.go", mine + "faults", mine + "events"},
-		{"M51", "internal/httpapi/g/x.go", mineRoot, client},
+		{guestRule, "internal/httpapi/g/x.go", mineRoot, client},
 		{trees, mine + "x.go", "", "internal/domain/p"},
 		{trees, client + "/x_test.go", client, "internal/guest"},
 		{trees, "cmd/p-next/main.go", serverDir, "internal/config"},
@@ -450,8 +448,12 @@ func TestModuleRules(t *testing.T) {
 		"activities workflows subscribers cli prsize") {
 		oneImport(t, mine+"internal/"+folder+"/x.go", system, map[bool]string{true: "M17"}[i >= 3])
 	}
+}
 
-	// Where a file may be, and what the rules leave alone.
+// Where a file may be, and what the rules leave alone.
+func TestModuleFolders(t *testing.T) {
+	t.Parallel()
+
 	for _, test := range []struct{ file, imported, want string }{
 		{modules + "nodoc/x.go", "", "M1"},
 		{modules + "x.go", "", "M1"},
@@ -461,9 +463,8 @@ func TestModuleRules(t *testing.T) {
 		{appDir + "/x_test.go", mine + "mtest", ""},
 		{modules + "workloads/afaktworkloadproxy/x.go", client, ""},
 		{"internal/httpapi/guest/x.go", client, ""},
-		{modules + "models/afaktworkloadproxy/x.go", client, "M51"},
+		{modules + "models/afaktworkloadproxy/x.go", client, guestRule},
 		{cliDir + "/pr.go", "sdk/go/worker", ""},
-		{"internal/httpapi/g/x.go", mineRoot, ""},
 		{"cmd/afakt-dev/main.go", modules + "afaktdev/afaktdev", ""},
 		{"test/integration/x_test.go", serverDir, ""},
 	} {
