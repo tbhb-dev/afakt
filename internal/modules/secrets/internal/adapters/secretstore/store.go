@@ -31,10 +31,14 @@ type store struct {
 }
 
 // New returns a store that uses the native driver.
-func New() app.ValueStore { return NewWithDriver(host.New()) } //nolint:ireturn // The app defines the store interface.
+func New() app.ValueStore { return newStore(host.New()) } //nolint:ireturn // The app defines the store interface.
 
 // NewWithDriver returns a store that uses driver, including a test keychain.
-func NewWithDriver(driver secret.Driver) *store { return newStore(driver) }
+//
+//nolint:ireturn // Lets tests exercise the application store contract.
+func NewWithDriver(driver secret.Driver) app.ValueStore {
+	return newStore(driver)
+}
 
 func newStore(driver secret.Driver) *store { return &store{driver: driver, limit: promptLimit} }
 

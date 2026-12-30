@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+	"unicode/utf8"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
@@ -77,6 +78,10 @@ func credentials(
 
 	defer func() { _ = answer.Body.Close() }()
 
+	return decodeCredentialResponse(answer)
+}
+
+func decodeCredentialResponse(answer *http.Response) ([]handover.Credential, error) {
 	if answer.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf(
 			"%w (HTTP %d)", errCredentialRefused, answer.StatusCode,
@@ -144,7 +149,7 @@ func (r socketRequest) Do(request *http.Request) (*http.Response, error) {
 }
 
 func takeCredentials(data []byte) ([]handover.Credential, error) {
-	const maxEntries = 32
+	const maxEntries, maxName, maxToken = 32, 63, 4096
 
 	var answer workload.WorkloadCredentials
 
@@ -159,15 +164,18 @@ func takeCredentials(data []byte) ([]handover.Credential, error) {
 	credentials := make([]handover.Credential, 0, len(answer.Credentials))
 
 	for index, entry := range answer.Credentials {
-		if entry.Name == "" {
-			return nil, fmt.Errorf("credential %d has no name: %w", index+1, errCredentialAnswer)
+		nameLength := utf8.RuneCountInString(entry.Name)
+		if nameLength == 0 || nameLength > maxName {
+			return nil, fmt.Errorf(
+				"credential entry %d has an invalid name: %w", index+1, errCredentialAnswer,
+			)
 		}
 
-		if !entry.Kind.Valid() || entry.Token == "" {
+		tokenLength := utf8.RuneCountInString(string(entry.Token))
+		if !entry.Kind.Valid() || tokenLength == 0 || tokenLength > maxToken {
 			return nil, fmt.Errorf(
-				"credential %q has a missing token or an unsupported kind: %w",
-				entry.Name,
-				errCredentialAnswer,
+				"credential entry %d has an invalid token or kind: %w",
+				index+1, errCredentialAnswer,
 			)
 		}
 

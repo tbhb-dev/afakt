@@ -55,7 +55,8 @@ func TestKillWithParent(t *testing.T) {
 
 	defer func() { _ = output.Close() }()
 
-	if err := parent.Start(); err != nil {
+	err = parent.Start()
+	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() {
@@ -73,18 +74,21 @@ func verifyChildEnds(ctx context.Context, t *testing.T, output io.ReadCloser, pa
 	defer stop()
 
 	lines := bufio.NewReader(output)
-	if line, err := lines.ReadString('\n'); err != nil || line != "ready\n" {
+
+	line, err := lines.ReadString('\n')
+	if err != nil || line != "ready\n" {
 		t.Fatal("the child did not start")
 	}
 
-	err := parent.Kill()
+	err = parent.Kill()
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	// The child still has an open input and no control socket. Only the
 	// parent-death signal ends it and closes its copy of the output.
-	if _, err := io.Copy(io.Discard, lines); err != nil || ctx.Err() != nil {
+	_, err = io.Copy(io.Discard, lines)
+	if err != nil || ctx.Err() != nil {
 		t.Fatal("the child survived its parent's death")
 	}
 }
@@ -105,7 +109,8 @@ func runParent(t *testing.T) {
 	}
 	defer func() { _ = child.Wait() }()
 
-	if _, err := fmt.Fprintln(os.Stdout, "ready"); err != nil {
+	_, err = fmt.Fprintln(os.Stdout, "ready")
+	if err != nil {
 		t.Fatal(err)
 	}
 }

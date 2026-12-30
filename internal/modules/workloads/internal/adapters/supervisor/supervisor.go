@@ -219,12 +219,16 @@ func createAndStart(
 	github bool,
 ) error {
 	clock := guestclient.Clock{Now: time.Now().UTC().Format(time.RFC3339Nano)}
-	if _, err := guest.SyncClockWithResponse(ctx, clock); err != nil {
+
+	_, err := guest.SyncClockWithResponse(ctx, clock)
+	if err != nil {
 		return fmt.Errorf("set the guest's clock: %w", err)
 	}
 
 	create := container(start, certificate, github)
-	if _, err := guest.CreateContainerWithResponse(ctx, create); err != nil {
+
+	_, err = guest.CreateContainerWithResponse(ctx, create)
+	if err != nil {
 		return fmt.Errorf("create the claimed start's container: %w", err)
 	}
 
@@ -241,7 +245,8 @@ func createAndStart(
 
 	request := guestclient.ContainerStart{TaskId: nil, TtySize: nil}
 
-	if _, err := guest.StartContainerWithResponse(ctx, create.Name, request); err != nil {
+	_, err = guest.StartContainerWithResponse(ctx, create.Name, request)
+	if err != nil {
 		return fmt.Errorf("start the claimed start's container: %w", err)
 	}
 

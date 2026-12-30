@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package supervisor //nolint:testpackage // The fuzz target tests the private decoder.
+package supervisor
 
 import "testing"
 

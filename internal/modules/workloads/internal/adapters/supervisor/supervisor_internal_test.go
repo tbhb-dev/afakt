@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package supervisor //nolint:testpackage // Tests exercise private process and session state.
+package supervisor
 
 import (
 	"bufio"
@@ -149,12 +149,13 @@ func verifySession(
 		t.Errorf("health: %+v, %v", health, err)
 	}
 
-	if _, err := sessionState.Signal(fixture.ctx, guestv1.SignalParams{
+	_, err = sessionState.Signal(fixture.ctx, guestv1.SignalParams{
 		Container:      &container,
 		Signal:         guestv1.SignalNameTERM,
 		TaskId:         nil,
 		UnderscoreMeta: nil,
-	}); err != nil {
+	})
+	if err != nil {
 		t.Errorf("signal: %v", err)
 	}
 
@@ -164,13 +165,15 @@ func verifySession(
 		t.Errorf("exit code = %d, want 7", code)
 	}
 
-	if err := sessionState.Save(fixture.ctx); err != nil {
+	err = sessionState.Save(fixture.ctx)
+	if err != nil {
 		t.Errorf("save after the command exited: %v", err)
 	}
 
 	receive(fixture.ctx, t, sessionState.Ended())
 
-	if err := sessionState.Err(); err != nil {
+	err = sessionState.Err()
+	if err != nil {
 		t.Fatalf("unexpected result: %v", err)
 	}
 }
@@ -273,7 +276,14 @@ func newWorld(t *testing.T, proxy func(*testing.T, string) string) *world {
 	host := certificate(t, "host.test", x509.ExtKeyUsageServerAuth)
 	guest := certificate(t, "guest.test", x509.ExtKeyUsageClientAuth)
 
-	log, err := os.Create(filepath.Join(dir, "proxy.log"))
+	files, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { _ = files.Close() })
+
+	log, err := files.Create("proxy.log")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -635,11 +645,13 @@ func (fixture *world) requestSite(conn net.Conn, host string) (int, string) {
 	fixture.t.Helper()
 
 	deadline, _ := fixture.ctx.Deadline()
-	if err := conn.SetDeadline(deadline); err != nil {
+
+	err := conn.SetDeadline(deadline)
+	if err != nil {
 		fixture.t.Fatal(err)
 	}
 
-	_, err := fmt.Fprintf(
+	_, err = fmt.Fprintf(
 		conn,
 		"GET /private HTTP/1.1\r\nHost: %s\r\nAuthorization: Bearer placeholder\r\nConnection: close\r\n\r\n",
 		host,
@@ -727,7 +739,9 @@ func fixtureProxy(t *testing.T, dir string) string {
 	}
 
 	path := filepath.Join(dir, proxyFixture)
-	if err := os.Symlink(self, path); err != nil {
+
+	err = os.Symlink(self, path)
+	if err != nil {
 		t.Fatal(err)
 	}
 
@@ -747,13 +761,13 @@ func githubProxy() error {
 		return err
 	}
 
-	ca, err := dir.ReadFile("github.pem")
+	certificate, err := dir.ReadFile("github.pem")
 	if err != nil {
 		return err
 	}
 
 	roots := x509.NewCertPool()
-	if !roots.AppendCertsFromPEM(ca) {
+	if !roots.AppendCertsFromPEM(certificate) {
 		return errFixtureCA
 	}
 
@@ -891,6 +905,7 @@ func leaks(data []byte) bool {
 		bytes.Contains(data, []byte(base64.StdEncoding.EncodeToString([]byte(testToken))))
 }
 
+//nolint:ireturn // Returns the concrete value from each typed channel.
 func receive[T any](ctx context.Context, t *testing.T, receive <-chan T) T {
 	t.Helper()
 

@@ -35,9 +35,9 @@ go_library(
 go_test(
     name = "supervisor_test",
     srcs = [
-        "credentials_test.go",
-        "lifetime_test.go",
-        "supervisor_test.go",
+        "credentials_internal_test.go",
+        "lifetime_internal_test.go",
+        "supervisor_internal_test.go",
     ],
     data = ["//cmd/afakt-workload-proxy-next"] + glob(["testdata/fuzz/**"]),
     embed = [":supervisor"],

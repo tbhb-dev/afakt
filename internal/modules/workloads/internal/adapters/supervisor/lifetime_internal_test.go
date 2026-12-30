@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package supervisor //nolint:testpackage // Tests inspect and stop their own child process.
+package supervisor
 
 import (
 	"bufio"
@@ -53,7 +53,8 @@ func TestKilledProxyEndsSession(t *testing.T) {
 		return
 	}
 
-	if err := sessionState.proxy.process.Kill(); err != nil {
+	err = sessionState.proxy.process.Kill()
+	if err != nil {
 		t.Fatal(err)
 	}
 
@@ -96,7 +97,9 @@ func verifyParentDeath(t *testing.T, mode string) {
 	}
 
 	var config bytes.Buffer
-	if err := document.Encode(&config); err != nil {
+
+	err = document.Encode(&config)
+	if err != nil {
 		t.Fatal(err)
 	}
 
@@ -117,7 +120,8 @@ func verifyParentDeath(t *testing.T, mode string) {
 
 	defer func() { _ = stdout.Close() }()
 
-	if err := cmd.Start(); err != nil {
+	err = cmd.Start()
+	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() {
@@ -138,18 +142,21 @@ func proveProxyEnds(ctx context.Context, t *testing.T, stdout io.ReadCloser, par
 	defer stop()
 
 	lines := bufio.NewReader(stdout)
-	if line, err := lines.ReadString('\n'); err != nil || line != "ready\n" {
+
+	line, err := lines.ReadString('\n')
+	if err != nil || line != "ready\n" {
 		t.Fatal("the proxy did not get ready")
 	}
 
-	err := parent.Kill()
+	err = parent.Kill()
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	// The proxy inherited this pipe for stderr. EOF proves that it
 	// closed its copy following the supervisor's SIGKILL.
-	if _, err := io.Copy(io.Discard, lines); err != nil || ctx.Err() != nil {
+	_, err = io.Copy(io.Discard, lines)
+	if err != nil || ctx.Err() != nil {
 		t.Fatal("the proxy kept the supervisor's pipe open after SIGKILL")
 	}
 }
@@ -209,7 +216,9 @@ func fixtureParent(t *testing.T, dir string) string {
 	}
 
 	path := filepath.Join(dir, supervisorFixture)
-	if err := os.Symlink(self, path); err != nil {
+
+	err = os.Symlink(self, path)
+	if err != nil {
 		t.Fatal(err)
 	}
 
@@ -242,7 +251,7 @@ func runFixtureParent() error {
 	defer func() { _ = control.Close() }()
 	defer func() { _ = child.Close() }()
 
-	// #nosec G204 -- Argv names the test's built proxy.
+	// #nosec G204 G702 -- Argv names the test's built proxy.
 	cmd := exec.CommandContext(ctx, os.Args[1])
 
 	cmd.Env, cmd.Stderr, cmd.ExtraFiles = []string{}, os.Stdout, []*os.File{socket, child}
