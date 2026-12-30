@@ -37,7 +37,12 @@ This page says what stops the [agent dispatcher](index.md), what can go wrong in
 
 ## Waiting in a calling workflow
 
-`agent.Wait` gets the result from the child that `CreateAgent` started. A failure or an update can replace that child. `Wait` then falls back to an activity, `AwaitLaunch`, which waits on the launch's row and returns the stored result (proposed). It's a wait without a limit on its tries, like the others.
+A caller waits for a task's launch, but only for the message of a conversation.
+
+- **For a task,** `agent.Wait` gets the result from the child that `CreateAgent` started. A failure or an update can replace that child. `Wait` then falls back to an activity, `AwaitLaunch`, which waits on the launch's row and returns the stored result (proposed).
+- **For a conversation,** `Wait` and `Send` never wait for that child or for the launch, because both can go on after the answer. They use an activity, `AwaitMessage`, which waits on the row of their message and returns [the output stored with it](../../execution.md#agents-in-a-workflow) (proposed). If a launch ends during that message's turn, the activity returns the end with its reason. A message whose turn hasn't started [goes to the next launch](../../execution.md#more-work-for-an-agent), and the wait goes on.
+
+Both activities wait without a limit on their tries, like the others.
 
 If an update also has to end the calling workflow, this fallback doesn't help. That question is [still open](../../../workloads/workflows/workload-dispatcher/index.md#open-questions).
 
