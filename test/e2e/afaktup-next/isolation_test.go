@@ -9,6 +9,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -46,15 +47,16 @@ func TestLeavesPresentInstallation(t *testing.T) {
 	here.update(0, two)
 	here.expect(two, two, one, two)
 
-	// Exercise the real binary's service commands too; on Linux service.New is Unsupported.
+	// Verify the real binary refuses service enable without touching any service manager.
+	// service disable is not run here because on macOS launchd would talk to the account's domain.
 	binary := os.Getenv("AFAKTUP_TEST_BINARY")
 	if binary != "" {
-		for _, args := range [][]string{
-			{"service", "enable", updaterName},
-			{"service", "disable", updaterName},
-		} {
-			cmd := here.program(binary, args...)
-			_, _ = cmd.CombinedOutput()
+		cmd := here.program(binary, "service", "enable", updaterName)
+
+		out, err := cmd.CombinedOutput()
+		if err == nil || !strings.Contains(string(out), "wait for the switch") {
+			t.Fatalf("service enable %s: %v, %q; want refusal waiting for the switch",
+				updaterName, err, out)
 		}
 	}
 

@@ -7,3 +7,7 @@
 internal/modules/afaktdistrib/internal/adapters/releasebundle/releasebundle.go VerifyImage
 internal/modules/afaktdistrib/internal/adapters/releasebundle/releasebundle.go Verifier.verifyImage
 internal/modules/afaktdistrib/internal/adapters/releasebundle/releasebundle.go imageSigner
+
+# afaktup-next refuses service enable updater until the switch of RFC 0018:
+# tbhb-dev/afakt#3008.
+internal/modules/afaktdistrib/internal/app/service.go Updater.EnableUpdater
