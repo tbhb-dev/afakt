@@ -5,8 +5,11 @@
 post:
   operationId: submitAgentLaunch
   summary: Launch an agent on a named worker.
+  description: The server allows up to 50 seconds to submit a launch. This includes up to 35 seconds to load the
+    model profile, which can wait for keychain access. The response write deadline is 55 seconds after decoding
+    the request. Set a request context deadline that allows for these limits when using the Go SDK.
   requestBody:
-    description: The agent to run and what it should do.
+    description: The agent to run and what it should do. The entire request body is limited to 1,600 KiB.
     required: true
     content:
       application/json:

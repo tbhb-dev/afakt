@@ -486,7 +486,7 @@ type ClientInterface interface {
 
 	// ReadWorkloadOutput Read one output stream of a workload start from an offset.
 	//
-	// The answer contains the bytes available for this range. While the state is Open, read again from Afakt-Output-End to get bytes that arrived later.
+	// The answer contains the bytes available for this range. While the state is Open, read again from Afakt-Output-End to get bytes that arrived later. The server can spend up to 25 seconds reading the output from the store and has a 30-second write deadline that includes that read. Set a request context deadline that allows for these limits when using the Go SDK.
 	//
 	// Corresponds with GET /api/v1/workloads/{id}/starts/{start}/output/{stream} (the `ReadWorkloadOutput` operationId).
 	ReadWorkloadOutput(ctx context.Context, id WorkloadID, start StartID, stream ReadWorkloadOutputParamsStream, params *ReadWorkloadOutputParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -555,7 +555,7 @@ func (c *Client) GetWorkloadStart(ctx context.Context, id WorkloadID, start Star
 
 // ReadWorkloadOutput Read one output stream of a workload start from an offset.
 //
-// The answer contains the bytes available for this range. While the state is Open, read again from Afakt-Output-End to get bytes that arrived later.
+// The answer contains the bytes available for this range. While the state is Open, read again from Afakt-Output-End to get bytes that arrived later. The server can spend up to 25 seconds reading the output from the store and has a 30-second write deadline that includes that read. Set a request context deadline that allows for these limits when using the Go SDK.
 //
 // Corresponds with GET /api/v1/workloads/{id}/starts/{start}/output/{stream} (the `ReadWorkloadOutput` operationId).
 func (c *Client) ReadWorkloadOutput(ctx context.Context, id WorkloadID, start StartID, stream ReadWorkloadOutputParamsStream, params *ReadWorkloadOutputParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -939,7 +939,7 @@ type ClientWithResponsesInterface interface {
 
 	// ReadWorkloadOutputWithResponse Read one output stream of a workload start from an offset.
 	//
-	// The answer contains the bytes available for this range. While the state is Open, read again from Afakt-Output-End to get bytes that arrived later.
+	// The answer contains the bytes available for this range. While the state is Open, read again from Afakt-Output-End to get bytes that arrived later. The server can spend up to 25 seconds reading the output from the store and has a 30-second write deadline that includes that read. Set a request context deadline that allows for these limits when using the Go SDK.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -1249,6 +1249,7 @@ func (r GetWorkloadStartResponse) ContentType() string {
 type ReadWorkloadOutputResponse200Headers struct {
 	AfaktOutputEnd   int64
 	AfaktOutputState WorkloadOutputState
+	ContentLength    int64
 }
 
 type ReadWorkloadOutputResponse struct {
@@ -1474,7 +1475,7 @@ func (c *ClientWithResponses) GetWorkloadStartWithResponse(ctx context.Context, 
 
 // ReadWorkloadOutputWithResponse Read one output stream of a workload start from an offset.
 //
-// The answer contains the bytes available for this range. While the state is Open, read again from Afakt-Output-End to get bytes that arrived later.
+// The answer contains the bytes available for this range. While the state is Open, read again from Afakt-Output-End to get bytes that arrived later. The server can spend up to 25 seconds reading the output from the store and has a 30-second write deadline that includes that read. Set a request context deadline that allows for these limits when using the Go SDK.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -1852,6 +1853,13 @@ func ParseReadWorkloadOutputResponse(rsp *http.Response) (*ReadWorkloadOutputRes
 				return nil, err
 			}
 			headers.AfaktOutputState = value
+		}
+		if values := rsp.Header.Values("Content-Length"); len(values) > 0 {
+			var value int64
+			if err := runtime.BindStyledParameterWithOptions("simple", "Content-Length", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			}
+			headers.ContentLength = value
 		}
 		response.Headers200 = &headers
 	}

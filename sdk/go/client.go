@@ -22,6 +22,7 @@ import (
 	"net/http"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 
@@ -57,8 +58,12 @@ type Config struct {
 	// hold a secret. afakt's own programs ask for the server to run as their user. A
 	// Socket needs it.
 	CheckPeer func(*net.UnixConn) error
-	// Timeout limits a request whose context has no deadline. For streams,
-	// it limits each read's wait for bytes. Zero is 10 seconds.
+	// Timeout limits the wait for a response when the request has no context
+	// deadline. Each read of upload bytes restarts the wait. Timeout also limits
+	// each read from a streamed response. Zero is 10 seconds.
+	// Set a context deadline to allow for up to 50 seconds of launch submission
+	// work, including up to 35 seconds to load the model profile, or up to
+	// 25 seconds for the server to read workload output from the store.
 	Timeout time.Duration
 	// MaxAnswer limits a buffered answer or a single stream read, in bytes.
 	// Zero is 16 MiB.
@@ -66,7 +71,7 @@ type Config struct {
 }
 
 // Client sends each request once, over a connection of its own, and follows no
-// redirect. It repeats only a read whose answer was lost.
+// redirect. It repeats only a bodyless read whose answer was lost.
 type Client struct {
 	url     string
 	timeout time.Duration
@@ -152,22 +157,16 @@ func (c *Client) Do(request *http.Request) (*http.Response, error) {
 	ctx, cancel := context.WithCancelCause(request.Context())
 	request = request.WithContext(ctx)
 
-	var opening *time.Timer
-
-	if _, set := ctx.Deadline(); !set {
-		opening = time.AfterFunc(c.timeout, func() { cancel(context.DeadlineExceeded) })
-	}
-
+	hasBody := request.Body != nil && request.Body != http.NoBody
+	stop := c.limitOpening(request, cancel, hasBody)
 	read := request.Method == http.MethodGet || request.Method == http.MethodHead
 
 	response, err := c.exchange(request, cancel)
-	if read && again(ctx, err) {
+	if read && !hasBody && again(ctx, err) {
 		response, err = c.exchange(request, cancel)
 	}
 
-	if opening != nil {
-		opening.Stop()
-	}
+	stop()
 
 	if err != nil {
 		cancel(nil)
@@ -180,6 +179,59 @@ func (c *Client) Do(request *http.Request) (*http.Response, error) {
 	}
 
 	return response, nil
+}
+
+func (c *Client) limitOpening(
+	request *http.Request, cancel context.CancelCauseFunc, hasBody bool,
+) func() {
+	if _, set := request.Context().Deadline(); set {
+		return func() {}
+	}
+
+	timer := time.AfterFunc(c.timeout, func() { cancel(context.DeadlineExceeded) })
+
+	if !hasBody {
+		return func() { timer.Stop() }
+	}
+
+	body := &uploadBody{
+		ReadCloser: request.Body,
+		mu:         sync.Mutex{},
+		timer:      timer,
+		timeout:    c.timeout,
+	}
+	request.Body = body
+
+	return body.stop
+}
+
+type uploadBody struct {
+	io.ReadCloser
+
+	mu      sync.Mutex
+	timer   *time.Timer
+	timeout time.Duration
+}
+
+func (b *uploadBody) Read(p []byte) (int, error) {
+	count, err := b.ReadCloser.Read(p)
+	if count > 0 {
+		b.mu.Lock()
+		// The transport can still be reading when an early response arrives.
+		// Stop returns false if the timer has expired or Do already stopped it.
+		if b.timer.Stop() {
+			b.timer.Reset(b.timeout)
+		}
+		b.mu.Unlock()
+	}
+
+	return count, err
+}
+
+func (b *uploadBody) stop() {
+	b.mu.Lock()
+	b.timer.Stop()
+	b.mu.Unlock()
 }
 
 // again says whether another try of a read can end differently.
