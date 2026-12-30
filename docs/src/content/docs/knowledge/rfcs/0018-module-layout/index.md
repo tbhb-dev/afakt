@@ -53,7 +53,7 @@ internal/
       faults/  settings/            each in a package
       events/                     what other modules can subscribe to
       af/  afakt/  afaktserver/  afaktworker/  afaktworkload/
-      afaktworkloadproxy/  afaktguest/  afaktguestinit/  afaktlaunch/
+      afaktworkloadproxy/  afaktguest/  afaktguestinit/  afaktentrypoint/
       internal/
         domain/                   workload.go: rules, as functions of values
         app/                      use cases, and the interfaces that they call
@@ -201,7 +201,7 @@ GetWorkloadsByIDs(ctx context.Context, ids []workloads.WorkloadID) (map[workload
 
 ## Imports and checks
 
-![The layers of one module. A program uses a module's package for it. That package connects the edges, such as store and activities. The edges call app, app calls domain, and domain uses the module's root. Workflows start activities and call domain, and never app. From outside the module, the public parts are its root with its events and declarations. A module's subscribers call its app and hear another module. Every package can use shared, and shared doesn't use any module.](./layers.d2)
+![The layers of one module. A program uses a module's package for it. That package connects the edges, such as store and activities. The edges call app, app calls domain, and domain uses the module's root. Workflows start activities and call domain, and never app. From outside the module, the public parts are its root with its events and declarations. A module's subscribers call its app and hear another module. Every package can use shared, and shared doesn't use any module. Code in internal/platform can also use the root of the faults module.](./layers.d2)
 
 Folder names, exported names, and imports come from fixed lists, so a test can check them by name. See [the structure of a module](modules.md) for the lists, and [rules](rules.md) for each rule and its check.
 
@@ -216,6 +216,7 @@ The operator approved this RFC. These pages and rules change with the code that 
 | Rules for testing, commands, configuration, databases, and [the web app](../../../../../rules/engineering/web.yaml) | The paths that they name |
 | [Database rules](../../../../../rules/engineering/database.yaml) | `database-029` names a migration by its time and not by the next number. `database-020` asks for no foreign key to another module's table |
 | [How to test Go code](../../engineering/guides/go-testing.md) | Its paths, and the shared helpers |
+| [How to write a fault page](../../processes/fault-management/fault-pages.md) | A module declares its faults in Go, with their text, in its `faults` package. A fault that more than one module can have goes in `internal/modules/faults` |
 | [The integration service](../../engineering/architecture/project-management/integration-service/index.md) | Its parts go to `github` and `forge`, and two events replace the transaction that a read shares with the work service |
 | [Events architecture](../../engineering/architecture/events/index.md) and [events standard](../../../../../rules/engineering/events.yaml) | Parts of the server react to each other's records through a module's `subscribers` |
 | [Building block view](../../engineering/architecture/05-building-block-view.md) and [crosscutting concepts](../../engineering/architecture/08-crosscutting-concepts.md) | The package table and the section about ports and adapters |

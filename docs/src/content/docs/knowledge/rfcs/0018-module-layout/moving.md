@@ -21,8 +21,8 @@ sidebar: {label: The move, order: 7}
 The new code goes in `internal/modules/`, `internal/platform/`, `internal/httpapi/`, `sdk/`, and `api/<group>/`, with programs of its own: `cmd/afakt-next`, `cmd/afakt-server-next`, `cmd/afakt-worker-next`, and one for each other program. The present programs still run during the move.
 
 - **The trees don't import each other.** A test checks that from the first change.
-- **`afakt-release` and `afakt-dev` don’t need `-next`,** because no present program has those names.
-- **`afakt-dev` replaces the four old tools in one change,** for both trees. Nothing that’s installed uses them.
+- **`afakt-release`, `afakt-dev`, and `afakt-entrypoint` don’t need `-next`,** because no present program has those names.
+- **`afakt-dev` replaces the old tools in one change,** for both trees. Nothing that’s installed uses them.
 - **The first `osdrivers` folder comes with new patterns in `choose-jobs.sh`.** The old patterns stay until the switch.
 - **A `-next` program doesn't share files or addresses with a present one.** The `-next` in its name is also in its data folder, configuration file, prefix for environment variables, and Temporal namespace, and in the names of the programs that it starts. Its default ports differ. It starts with an empty database, and never with a copy of the present one.
 - **No release has a `-next` program.** The updater tries each program in a release, so a broken one would block every update.
