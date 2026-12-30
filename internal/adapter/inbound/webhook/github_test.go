@@ -46,6 +46,7 @@ func TestAnswersBeforeTheBody(t *testing.T) {
 	for name, test := range map[string]struct{ secret, header string }{
 		"no secret":    {"", "X-Hub-Signature-256: sha256=00\r\n"},
 		"no signature": {key, ""},
+		"too large":    {key, "X-Hub-Signature-256: sha256=00\r\n"},
 	} {
 		server := httptest.NewServer(webhook.GitHub(slog.New(slog.DiscardHandler),
 			keyOf(test.secret), nil))
@@ -62,8 +63,13 @@ func TestAnswersBeforeTheBody(t *testing.T) {
 
 		t.Cleanup(func() { _ = conn.Close() })
 
-		_, err = io.WriteString(conn, "POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 9\r\n"+
-			test.header+"\r\n")
+		length, status := "9", http.StatusUnauthorized
+		if name == "too large" {
+			length, status = "5242881", http.StatusRequestEntityTooLarge
+		}
+
+		_, err = io.WriteString(conn, "POST / HTTP/1.1\r\nHost: a\r\nContent-Length: "+
+			length+"\r\n"+test.header+"\r\n")
 		err = errors.Join(err, conn.SetReadDeadline(time.Now().Add(2*time.Second)))
 
 		response, readErr := http.ReadResponse(bufio.NewReader(conn), nil)
@@ -73,7 +79,7 @@ func TestAnswersBeforeTheBody(t *testing.T) {
 			return
 		}
 
-		if response.StatusCode != http.StatusUnauthorized || !response.Close {
+		if response.StatusCode != status || !response.Close {
 			t.Error(name, response.Status, response.Close)
 		}
 
@@ -135,6 +141,16 @@ func (d delivery) check(t *testing.T, status, calls int, said string) {
 	}
 }
 
+func unreadBody(t *testing.T, req *http.Request) {
+	t.Helper()
+	req.Body = io.NopCloser(unread{t})
+}
+
+// declared changes the length that the request declares for its body.
+func declared(length int64) func(*testing.T, *http.Request) {
+	return func(_ *testing.T, req *http.Request) { req.ContentLength = length }
+}
+
 // with is payload with one part replaced.
 func with(old, replacement string) string { return strings.Replace(payload, old, replacement, 1) }
 
@@ -158,7 +174,7 @@ func deliveries() []delivery {
 	badID := wrong("delivery ID", payload, "X-GitHub-Delivery", "not_an_id")
 	badID.change = header("X-Github-Delivery", "not_an_id")
 
-	return []delivery{
+	return append(limitDeliveries(full), []delivery{
 		{"published", payload, http.StatusAccepted, "", "", nil},
 		{"at the limit", full, http.StatusAccepted, "", "", nil},
 		{
@@ -174,21 +190,6 @@ func deliveries() []delivery {
 				`"pull_request":{"head":{"sha":"` + commit + commit[:24] + `"}}}`,
 			http.StatusAccepted, "", "", nil,
 		},
-		{"too big", full + " ", http.StatusRequestEntityTooLarge, "", "", nil},
-		{
-			"ends early", payload, http.StatusUnauthorized, "", "",
-			func(_ *testing.T, req *http.Request) {
-				req.Body = io.NopCloser(iotest.ErrReader(io.ErrUnexpectedEOF))
-			},
-		},
-		{
-			"no signature", payload, http.StatusUnauthorized, "", "",
-			func(t *testing.T, req *http.Request) {
-				t.Helper()
-				req.Header.Del("X-Hub-Signature-256")
-				req.Body = io.NopCloser(unread{t})
-			},
-		},
 		{"other event", payload, http.StatusNoContent, "", "", header("X-Github-Event", "push")},
 		badID,
 		wrong("not JSON", `{"number":sneaky}`, "body", "sneaky"),
@@ -200,6 +201,39 @@ func deliveries() []delivery {
 		wrong("repository ID", with(`1296269`, `1.5`), "repository.id", "1.5"),
 		wrong("commit", with(commit, "SNEAKY"), "pull_request.head.sha", "SNEAKY"),
 		wrong("time", with("2026-01-15T09:30:00Z", "sneaky"), "pull_request.updated_at", "sneaky"),
+	}...)
+}
+
+// limitDeliveries are the webhooks around the limit of a body, and without all of one.
+// full is a body at the limit.
+func limitDeliveries(full string) []delivery {
+	const (
+		unauthorized = "401=1"
+		tooLarge     = "413=1"
+	)
+
+	large, refused := full+" ", http.StatusRequestEntityTooLarge
+	unknown, longer := declared(-1), declared(int64(len(payload))+1)
+
+	return []delivery{
+		{"too big", large, refused, tooLarge, commit, unreadBody},
+		{"unknown length at the limit", full, http.StatusAccepted, "", "", unknown},
+		{"unknown length too big", large, refused, tooLarge, commit, unknown},
+		{"shorter than declared", payload, http.StatusUnauthorized, unauthorized, commit, longer},
+		{
+			"ends early", payload, http.StatusUnauthorized, unauthorized, commit,
+			func(_ *testing.T, req *http.Request) {
+				req.Body = io.NopCloser(iotest.ErrReader(io.ErrUnexpectedEOF))
+			},
+		},
+		{
+			"no signature", payload, http.StatusUnauthorized, unauthorized, commit,
+			func(t *testing.T, req *http.Request) {
+				t.Helper()
+				req.Header.Del("X-Hub-Signature-256")
+				unreadBody(t, req)
+			},
+		},
 	}
 }
 

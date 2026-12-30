@@ -338,6 +338,7 @@ vendors:
   xsys: {in: golang.org/x/sys/**}
   bpf: {in: golang.org/x/net/bpf}
   netutil: {in: golang.org/x/net/netutil}
+  xrate: {in: golang.org/x/time/rate}
   term: {in: golang.org/x/term}
   goldmark: {in: [github.com/yuin/goldmark/v2, github.com/yuin/goldmark/v2/**]}
   yaml: {in: go.yaml.in/yaml/v3}
@@ -517,7 +518,7 @@ deps:
                   workflow, activities, out_temporalserver, s_idbytes, drv_files, s_atomicfile]
     canUse: [temporal_sdk, rapid]
   in_web: {mayDependOn: [in_web]}
-  in_webhook: {mayDependOn: [in_webhook, domain_event, domain_secret]}
+  in_webhook: {mayDependOn: [in_webhook, domain_event, domain_secret], canUse: [xrate]}
   in_guestconn:
     mayDependOn: [in_guestconn, domain_typeid, s_guestconn, s_idbytes, s_wirecheck, s_guestrules, api_guest]
     canUse: [rapid]

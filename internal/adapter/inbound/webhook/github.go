@@ -4,6 +4,7 @@
 package webhook
 
 import (
+	"bytes"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
@@ -11,19 +12,29 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
-	"io"
 	"log/slog"
 	"net/http"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
+
+	"golang.org/x/time/rate"
 
 	"go.tbhb.dev/afakt/internal/domain/event"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 )
 
+// The limits of what the receiver reads and accepts. The design is
+// knowledge/engineering/architecture/github-webhooks/receiving.md.
 const (
 	maxPayload = 5 << 20
+	// maxBodies is how many bodies the receiver holds at once.
+	maxBodies = 10
+	// signedPerSecond is the rate of signed webhooks, and their burst.
+	signedPerSecond = 100
+	// refusalLogTime is the shortest time between two log lines about refused webhooks.
+	refusalLogTime = time.Minute
 	// publishTimeout starts when the handler does, so that a slow upload leaves time for
 	// the 503 before the server's five seconds for a response end.
 	publishTimeout = 4 * time.Second
@@ -61,84 +72,214 @@ var (
 )
 
 // GitHub publishes an event for each pull_request webhook that key signed. It answers
-// 202 only if publish succeeds.
+// 202 only if publish succeeds. All requests share the handler's limits.
 func GitHub(
 	log *slog.Logger, key secret.Bytes, publish func(context.Context, event.External) error,
 ) http.HandlerFunc {
-	return func(writer http.ResponseWriter, req *http.Request) {
-		arrived := time.Now()
+	refused := new(refusals)
+	refused.sometimes.Interval = refusalLogTime
 
-		body, refusal := signedBody(writer, req, key.Reveal())
-		if refusal != 0 {
-			writer.WriteHeader(refusal)
-
-			return
-		}
-
-		// Nothing signs the headers, so the event's name stays out of the log.
-		if req.Header.Get("X-Github-Event") != "pull_request" {
-			writer.WriteHeader(http.StatusNoContent)
-
-			return
-		}
-
-		changed, wrong := translate(req.Header.Get("X-Github-Delivery"), body)
-		if wrong != "" {
-			log.WarnContext(req.Context(), "a signed webhook has a value in the wrong form",
-				"field", wrong)
-			writer.WriteHeader(http.StatusUnprocessableEntity)
-
-			return
-		}
-
-		changed.Time = arrived
-
-		ctx, cancel := context.WithDeadline(req.Context(), arrived.Add(publishTimeout))
-		defer cancel()
-
-		err := publish(ctx, changed)
-		// ast-grep-ignore: fault-handling-002 -- GitHub gets 503, and its delivery list shows it.
-		if err != nil {
-			log.ErrorContext(ctx, "can't publish the event of a webhook",
-				"delivery", req.Header.Get("X-Github-Delivery"), "error", err)
-			writer.WriteHeader(http.StatusServiceUnavailable)
-
-			return
-		}
-
-		writer.WriteHeader(http.StatusAccepted)
+	intake := &receiver{
+		log: log, key: key, publish: publish, refused: refused,
+		places: make(chan *bytes.Buffer, maxBodies),
+		signed: rate.NewLimiter(signedPerSecond, signedPerSecond),
 	}
+	for range maxBodies {
+		intake.places <- new(bytes.Buffer)
+	}
+
+	return intake.serve
 }
 
-// signedBody returns the body of a request that key signed, or else the status that
-// refuses the request. The signature covers the body alone.
-func signedBody(writer http.ResponseWriter, req *http.Request, key []byte) ([]byte, int) {
-	signature := req.Header.Get("X-Hub-Signature-256")
-	if len(key) == 0 || signature == "" {
-		// Otherwise net/http reads up to 256 KiB of the body before it sends the answer.
-		writer.Header().Set("Connection", "close")
+type receiver struct {
+	log     *slog.Logger
+	key     secret.Bytes
+	publish func(context.Context, event.External) error
+	// places has a buffer for each body that the receiver can still take.
+	places  chan *bytes.Buffer
+	signed  *rate.Limiter
+	refused *refusals
+}
 
-		return nil, http.StatusUnauthorized
+// serve checks a request from the cheapest check to the dearest.
+func (r *receiver) serve(writer http.ResponseWriter, req *http.Request) {
+	arrived := time.Now()
+
+	if len(r.key.Reveal()) == 0 || req.Header.Get("X-Hub-Signature-256") == "" {
+		r.refuseUnread(writer, req, http.StatusUnauthorized)
+
+		return
 	}
 
-	body, err := io.ReadAll(http.MaxBytesReader(writer, req.Body, maxPayload))
+	if req.ContentLength > maxPayload {
+		r.refuseUnread(writer, req, http.StatusRequestEntityTooLarge)
+
+		return
+	}
+
+	var body *bytes.Buffer
+
+	select {
+	case body = <-r.places:
+	default:
+		r.refuseUnread(writer, req, http.StatusServiceUnavailable)
+
+		return
+	}
+
+	body = emptied(body, req.ContentLength)
+	// Nothing may keep a part of the body, because the next request overwrites it.
+	defer func() { r.places <- body }()
+
+	refusal := readSigned(writer, req, r.key.Reveal(), body)
+	// This limit comes after the signature, so that false requests don't use it up.
+	if refusal == 0 && !r.signed.Allow() {
+		refusal = http.StatusServiceUnavailable
+	}
+
+	if refusal != 0 {
+		r.refuse(writer, req, refusal, "")
+
+		return
+	}
+
+	r.accept(writer, req, body.Bytes(), arrived)
+}
+
+// accept publishes the event of a signed webhook.
+func (r *receiver) accept(
+	writer http.ResponseWriter, req *http.Request, body []byte, arrived time.Time,
+) {
+	// Nothing signs the headers, so the event's name stays out of the log.
+	if req.Header.Get("X-Github-Event") != "pull_request" {
+		writer.WriteHeader(http.StatusNoContent)
+
+		return
+	}
+
+	changed, wrong := translate(req.Header.Get("X-Github-Delivery"), body)
+	if wrong != "" {
+		r.refuse(writer, req, http.StatusUnprocessableEntity, wrong)
+
+		return
+	}
+
+	changed.Time = arrived
+
+	ctx, cancel := context.WithDeadline(req.Context(), arrived.Add(publishTimeout))
+	defer cancel()
+
+	err := r.publish(ctx, changed)
+	// ast-grep-ignore: fault-handling-002 -- GitHub gets 503, and its delivery list shows it.
 	if err != nil {
-		if _, large := errors.AsType[*http.MaxBytesError](err); large {
-			return nil, http.StatusRequestEntityTooLarge
+		r.log.ErrorContext(ctx, "can't publish the event of a webhook",
+			"delivery", req.Header.Get("X-Github-Delivery"), "error", err)
+		writer.WriteHeader(http.StatusServiceUnavailable)
+
+		return
+	}
+
+	writer.WriteHeader(http.StatusAccepted)
+}
+
+// refuseUnread refuses a request whose body the receiver doesn't read.
+func (r *receiver) refuseUnread(writer http.ResponseWriter, req *http.Request, status int) {
+	// Otherwise net/http reads up to 256 KiB of the body before it sends the answer.
+	writer.Header().Set("Connection", "close")
+	r.refuse(writer, req, status, "")
+}
+
+// refuse answers with status, and counts it. field names the value in the wrong form of
+// a 422. It comes from afakt's own code, never from the sender.
+func (r *receiver) refuse(writer http.ResponseWriter, req *http.Request, status int, field string) {
+	writer.WriteHeader(status)
+	r.refused.add(req.Context(), r.log, status, field)
+}
+
+// refusals counts the refused webhooks since the last log line about them.
+type refusals struct {
+	mu                                             sync.Mutex
+	unauthorized, tooLarge, wrongForm, unavailable int
+	field                                          string
+	sometimes                                      rate.Sometimes
+}
+
+// add counts a refusal, and logs the counts at most once in refusalLogTime.
+func (r *refusals) add(ctx context.Context, log *slog.Logger, status int, field string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	switch status {
+	case http.StatusUnauthorized:
+		r.unauthorized++
+	case http.StatusRequestEntityTooLarge:
+		r.tooLarge++
+	case http.StatusUnprocessableEntity:
+		r.wrongForm++
+		r.field = field
+	case http.StatusServiceUnavailable:
+		r.unavailable++
+	}
+
+	r.sometimes.Do(func() {
+		counts := []any{
+			"401", r.unauthorized, "413", r.tooLarge, "422", r.wrongForm, "503", r.unavailable,
+		}
+		if r.wrongForm > 0 {
+			counts = append(counts, "field", r.field)
 		}
 
-		return nil, http.StatusUnauthorized
+		log.WarnContext(ctx, "refused webhooks", counts...)
+
+		r.unauthorized, r.tooLarge, r.wrongForm, r.unavailable = 0, 0, 0, 0
+	})
+}
+
+// emptied returns an empty buffer with room for a body of the declared length, which is
+// negative if it's unknown. It reuses body if that's large enough.
+func emptied(body *bytes.Buffer, declared int64) *bytes.Buffer {
+	if declared < 0 {
+		declared = maxPayload
+	}
+
+	// ReadFrom grows a buffer with less room than bytes.MinRead, also before the end.
+	need := int(declared) + bytes.MinRead
+	if body.Cap() < need {
+		return bytes.NewBuffer(make([]byte, 0, need)) // Grow may double the size.
+	}
+
+	body.Reset()
+
+	return body
+}
+
+// readSigned reads the body of req into body, and returns 0 if key signed it, or else
+// the status that refuses the request. The signature covers the body alone.
+func readSigned(
+	writer http.ResponseWriter, req *http.Request, key []byte, body *bytes.Buffer,
+) int {
+	_, err := body.ReadFrom(http.MaxBytesReader(writer, req.Body, maxPayload))
+	if err != nil {
+		if _, large := errors.AsType[*http.MaxBytesError](err); large {
+			return http.StatusRequestEntityTooLarge
+		}
+
+		return http.StatusUnauthorized
+	}
+
+	if req.ContentLength >= 0 && int64(body.Len()) != req.ContentLength {
+		return http.StatusUnauthorized
 	}
 
 	mac := hmac.New(sha256.New, key)
-	_, _ = mac.Write(body)
+	_, _ = mac.Write(body.Bytes())
 
 	expected := "sha256=" + hex.EncodeToString(mac.Sum(nil))
-	if !hmac.Equal([]byte(expected), []byte(signature)) {
-		return nil, http.StatusUnauthorized
+	if !hmac.Equal([]byte(expected), []byte(req.Header.Get("X-Hub-Signature-256"))) {
+		return http.StatusUnauthorized
 	}
 
-	return body, 0
+	return 0
 }
 
 // translate returns the event of a signed pull_request webhook, without its time of
