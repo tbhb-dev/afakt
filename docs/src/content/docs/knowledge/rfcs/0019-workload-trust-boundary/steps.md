@@ -51,7 +51,11 @@ One test uses a made-up token against a stand-in for GitHub. It sends one reques
 
 ### Gaps
 
-**The later steps close these gaps.** Without a sandbox, a guest that takes the proxy over has the rights of the user's account. A guest can also flood the host. After somebody takes a token back in afakt, a running workload still uses it until it ends. For now, run only code in a workload that you'd accept in your own account. Use a token with only the rights that the work needs, and with an end date.
+**The later steps close these gaps.** Without a sandbox, a guest that takes the proxy over has the rights of the user's account. A guest can also flood the host. After somebody takes a token back in afakt, a running workload still uses it until it ends.
+
+**The supervisor names the secrets that it wants,** because the server has no record of a workload that starts with `--local`. Any program of the user's account can therefore get a stored GitHub token through that socket. The security model [trusts these programs](../../engineering/security/assumptions/trusted-computers.md), and a guest can't connect to the socket. Once the server has a record of each workload, it answers [from that record](../../../../../requirements/server/brokered-match-own-record.yaml) only.
+
+For now, run only code in a workload that you'd accept in your own account. Use a token with only the rights that the work needs, and with an end date.
 
 ## The steps
 
@@ -63,6 +67,7 @@ Each later step replaces the old way in one change, and removes the old code. **
 | **The sandbox** for Linux and macOS, with the hostile program in CI. The supervisor sends the [networks and name servers](processes.md#information-from-the-supervisor), and the list of authorities goes into the program | The first version, and its trial | The hostile program can't open a file or start a program. R1 goes from Critical to High |
 | **Flood limits,** with a hostile guest in CI. That's the frame counter and the [limits for each workload](floods.md#limits-of-a-workload) | The first version | The [flood test](floods.md#test) passes on macOS and Linux |
 | **Refused addresses,** checked in the proxy, with [tricks](tricks.md) 1 to 3 in the test | The first version | No private listener sees a connection |
+| **Values from the server's own record,** without names in the request | The first version, and workloads in the server's database | A request for a secret that the workload's record doesn't name fails |
 | **Renewal and withdrawal** of a value, with the limit of 5 minutes without the server, and an audit record for each value | The first version | A removed entry ends a running request within 1 second |
 | **More kinds:** `http`, reading with Git, and `githubAppInstallationToken`. The clone of a `git` volume follows with the volumes | Renewal, and the trials of a clone and of sites | Tricks 4 to 14 fail for a hostile guest. A private repository clones, and the server's traffic doesn't grow with its size |
 | **The encrypted links.** The server signs the certificates of each instance. The ID in the header goes | The first version | A request without a certificate, or with one of an ended instance, gets nothing. Workers on other hosts can have `credentials` |
