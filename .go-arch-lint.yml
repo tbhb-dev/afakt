@@ -10,6 +10,7 @@ allow:
 
 components:
   cmd_af: {in: cmd/af}
+  cmd_af_next: {in: cmd/af-next}
   cmd_release_list: {in: cmd/release-list}
   release_list: {in: internal/cmd/release-list/release-list}
   release_list_root: {in: internal/cmd/release-list/root}
@@ -173,6 +174,21 @@ components:
   # RFC 0018's modules, one for each folder
   mod_web: {in: internal/modules/web}
   mod_web_site: {in: internal/modules/web/internal/site}
+  mod_knowledge: {in: internal/modules/knowledge}
+  mod_knowledge_af: {in: internal/modules/knowledge/af}
+  mod_knowledge_gitsnapshot: {in: internal/modules/knowledge/internal/adapters/gitsnapshot}
+  mod_knowledge_kbcue: {in: internal/modules/knowledge/internal/adapters/kbcue}
+  mod_knowledge_kbmarkdown: {in: internal/modules/knowledge/internal/adapters/kbmarkdown}
+  mod_knowledge_app: {in: internal/modules/knowledge/internal/app}
+  mod_knowledge_kb: {in: internal/modules/knowledge/internal/cli/af/kb}
+  mod_knowledge_assemble: {in: internal/modules/knowledge/internal/cli/af/kb/assemble}
+  mod_knowledge_check: {in: internal/modules/knowledge/internal/cli/af/kb/check}
+  mod_knowledge_export: {in: internal/modules/knowledge/internal/cli/af/kb/export}
+  mod_knowledge_generate_id: {in: internal/modules/knowledge/internal/cli/af/kb/generate-id}
+  mod_knowledge_query: {in: internal/modules/knowledge/internal/cli/af/kb/query}
+  mod_knowledge_domain: {in: internal/modules/knowledge/internal/domain}
+  mod_knowledge_kbquery: {in: internal/modules/knowledge/internal/domain/kbquery}
+  mod_knowledge_lint: {in: internal/modules/knowledge/internal/domain/lint}
   # RFC 0018's shared platform packages without a driver or faults
   plat_bytesize: {in: internal/platform/bytesize}
   plat_capture: {in: internal/platform/capture}
@@ -378,6 +394,7 @@ vendors:
 
 deps:
   cmd_af: {mayDependOn: [af]}
+  cmd_af_next: {mayDependOn: [mod_knowledge_af, plat_cli], canUse: [cobra]}
   cmd_release_list: {mayDependOn: [release_list]}
   release_list:
     mayDependOn:
@@ -543,6 +560,35 @@ deps:
   in_web: {mayDependOn: [in_web]}
   mod_web: {mayDependOn: [mod_web], canUse: [toml]}  # Only a test can use toml.
   mod_web_site: {mayDependOn: [mod_web_site]}
+  mod_knowledge: {mayDependOn: [mod_knowledge]}
+  mod_knowledge_af:
+    mayDependOn: [mod_knowledge_gitsnapshot, mod_knowledge_kbcue, mod_knowledge_kbmarkdown,
+                  mod_knowledge_app, mod_knowledge_kb, mod_knowledge_assemble, mod_knowledge_check,
+                  mod_knowledge_export, mod_knowledge_generate_id, mod_knowledge_query,
+                  mod_knowledge_lint, plat_cli, plat_idbytes]
+    canUse: [cobra]
+  mod_knowledge_gitsnapshot: {mayDependOn: [mod_knowledge_app, mod_knowledge_domain]}
+  mod_knowledge_kbcue: {mayDependOn: [mod_knowledge_app, mod_knowledge_domain, mod_knowledge_lint], canUse: [cue]}
+  mod_knowledge_kbmarkdown:
+    mayDependOn: [mod_knowledge_app, mod_knowledge_domain, mod_knowledge_kbmarkdown]
+    canUse: [goldmark, yaml, rapid]
+  mod_knowledge_app: {mayDependOn: [mod_knowledge_domain, mod_knowledge_kbquery, mod_knowledge_lint], canUse: [rapid]}
+  mod_knowledge_kb:
+    mayDependOn: [mod_knowledge_assemble, mod_knowledge_check, mod_knowledge_export, mod_knowledge_generate_id,
+                  mod_knowledge_query, plat_cli]
+    canUse: [cobra]
+  mod_knowledge_assemble: {mayDependOn: [mod_knowledge_kbquery, plat_cli], canUse: [cobra]}
+  mod_knowledge_check:
+    mayDependOn: [mod_knowledge_check, mod_knowledge_domain, mod_knowledge_lint, plat_cli]
+    canUse: [cobra, rapid]
+  mod_knowledge_export: {mayDependOn: [mod_knowledge_export, mod_knowledge_kbquery, plat_cli], canUse: [cobra]}
+  mod_knowledge_generate_id:
+    mayDependOn: [mod_knowledge_generate_id, plat_cli, plat_testutil, plat_typeid]
+    canUse: [cobra, rapid]
+  mod_knowledge_query: {mayDependOn: [mod_knowledge_query, mod_knowledge_kbquery, plat_cli], canUse: [cobra]}
+  mod_knowledge_domain: {mayDependOn: [mod_knowledge_domain], canUse: [rapid]}
+  mod_knowledge_kbquery: {mayDependOn: [mod_knowledge_domain, mod_knowledge_kbquery], canUse: [rapid]}
+  mod_knowledge_lint: {mayDependOn: [mod_knowledge_domain, mod_knowledge_lint], canUse: [rapid]}
   plat_bytesize: {mayDependOn: [plat_bytesize], canUse: [rapid]}  # Only a test can use rapid.
   plat_capture: {mayDependOn: [plat_capture]}
   plat_cli: {mayDependOn: [plat_cli, plat_errs], canUse: [cobra, pty, term]}  # Only a test can use pty.
