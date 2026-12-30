@@ -19,6 +19,8 @@ Show that a read or command remains in progress until its result arrives.
 
 On first load reserve space for headings and rows with quiet placeholders. Hide decorative placeholders from speech. Use a local busy label for one action. Reserve a blocking screen for a prerequisite such as identity.
 
+Show light movement while something loads or refreshes. On a first load, the placeholders are a skeleton with a slow shimmer. They don't claim a result or a count. On a refresh, keep what's on the screen and show a small spinner. Show the skeleton or the spinner only when the answer takes longer than 200 ms, as [the command line does](/knowledge/design/cli/waiting-and-progress/). Keep the button's width and the focus. [Motion](/knowledge/design/foundations/motion/#while-something-loads) says when the movement stops.
+
 During refresh show the last observation with its time. Mark partial coverage and block dependent commands. Give a completed count only when the total has a reliable source. Otherwise name the current step.
 
 On failure show Retry beside the failed read. Resolve uncertain writes through their receipts. Restore the selected row on success.
