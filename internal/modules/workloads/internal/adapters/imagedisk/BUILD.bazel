@@ -1,0 +1,53 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "imagedisk",
+    srcs = [
+        "container.go",
+        "disk.go",
+        "image.go",
+        "layer.go",
+        "publish.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/imagedisk",
+    visibility = ["//:__subpackages__"],
+    deps = [
+        "//api/guest/v1",
+        "//internal/driver/files",
+        "//internal/support/atomicfile",
+        "//internal/support/wire/guestrules",
+        "//internal/support/wirecheck",
+        "//vendor/github.com/erofs/go-erofs",
+        "//vendor/github.com/klauspost/compress/zstd",
+        "//vendor/github.com/opencontainers/go-digest",
+        "//vendor/github.com/opencontainers/image-spec/specs-go/v1:specs-go",
+    ],
+)
+
+go_test(
+    name = "imagedisk_test",
+    srcs = [
+        "container_test.go",
+        "disk_test.go",
+        "image_test.go",
+        "layer_test.go",
+        "publish_test.go",
+    ],
+    visibility = ["//:__pkg__"],
+    deps = [
+        ":imagedisk",
+        "//api/guest/v1",
+        "//internal/adapter/outbound/imagedisk/imagedisktest",
+        "//internal/support/wire/guestrules",
+        "//internal/support/wirecheck",
+        "//vendor/github.com/klauspost/compress/zstd",
+        "//vendor/github.com/opencontainers/go-digest",
+        "//vendor/github.com/opencontainers/image-spec/specs-go/v1:specs-go",
+    ],
+)
