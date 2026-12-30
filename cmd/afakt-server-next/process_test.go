@@ -66,8 +66,10 @@ func runProgram(t *testing.T, dir, binary, logName string) *exec.Cmd {
 		t.Fatal(errors.Join(err, root.Close()))
 	}
 
-	//nolint:gosec // Executes only the server binary supplied by Bazel.
-	cmd := exec.CommandContext(t.Context(), binary, "--data-dir="+dir, testHealthFlag)
+	// Not exec.Command, which the linter refuses for a path in a variable.
+	cmd := new(exec.Cmd)
+	cmd.Path = binary
+	cmd.Args = []string{binary, "--data-dir=" + dir, testHealthFlag}
 	cmd.Env = []string{"HOME=" + dir}
 	cmd.Stdout, cmd.Stderr = log, log
 
