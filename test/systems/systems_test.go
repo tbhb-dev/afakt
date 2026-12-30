@@ -64,8 +64,8 @@ var (
 	job = regexp.MustCompile(`^internal/driver/[^/]+$`)
 
 	// exempt folders hold code that never runs on a host system.
-	exempt = regexp.MustCompile(`^(internal/guest|images|third_party|test/systems|` +
-		`cmd/afakt-guest-init|cmd/afakt-launch)(/|$)`)
+	exempt = regexp.MustCompile(`^(internal/guest|internal/modules/workloads/internal/guest|` +
+		`images|third_party|test/systems|cmd/afakt-guest-init|cmd/afakt-launch)(/|$)`)
 
 	// skipped folders aren't part of the module's packages. Bazel leaves some of
 	// them out of the test's files, and they matter to a run from the source tree.
@@ -1058,6 +1058,9 @@ func TestGuestMistakes(t *testing.T) {
 	const hidden, suffixed, importer = "internal/guest/p/a_linux_internal_test.go",
 		"internal/guest/p/a_unix.go", "internal/guest/q/a.go"
 
+	const inGuest, app = "internal/modules/workloads/internal/guest/p/a_linux.go",
+		"internal/modules/workloads/internal/app/a_linux.go"
+
 	for name, mistake := range map[string]planted{
 		"a test whose name hides its system": {
 			map[string]string{guestLinux: shared, hidden: shared}, hidden,
@@ -1072,6 +1075,8 @@ func TestGuestMistakes(t *testing.T) {
 		"a function that only Linux has is fine": {
 			map[string]string{guest: shared, "internal/guest/p/b_linux.go": xsys}, "",
 		},
+		"a module's guest may have a file for Linux": {map[string]string{inGuest: shared}, ""},
+		"the rest of a module may not":               {map[string]string{app: shared}, app},
 	} {
 		mistake.check(t, name)
 	}

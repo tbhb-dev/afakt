@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: "object"
+description: "The container exists."
+additionalProperties: false
+required:
+  - "applied"
+properties:
+  applied:
+    $ref: "./Security.yaml"
