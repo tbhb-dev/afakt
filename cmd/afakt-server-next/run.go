@@ -110,7 +110,7 @@ func serve(
 
 	prog, err := build(log, cfg, conn, mods)
 	if err != nil {
-		return errors.Join(err, conn.close(ctx))
+		return errors.Join(err, conn.close())
 	}
 
 	for i, start := range prog.starts {
@@ -118,7 +118,7 @@ func serve(
 		if err != nil {
 			prog.bus.Stop()
 
-			return errors.Join(fmt.Errorf("start module-%d: %w", i, err), conn.close(ctx))
+			return errors.Join(fmt.Errorf("start module-%d: %w", i, err), conn.close())
 		}
 	}
 
@@ -129,7 +129,7 @@ func serve(
 	if err != nil {
 		prog.bus.Stop()
 
-		return errors.Join(err, conn.close(ctx))
+		return errors.Join(err, conn.close())
 	}
 
 	return runAndStop(ctx, stopReady, srv, prog, conn)
@@ -259,5 +259,5 @@ func runAndStop(
 
 	prog.bus.Stop()
 
-	return errors.Join(runErr, conn.close(ctx))
+	return errors.Join(runErr, conn.close())
 }

@@ -74,7 +74,7 @@ func connect(
 }
 
 // close shuts down the database, flushes telemetry, and releases the folder lock last.
-func (c connections) close(ctx context.Context) error {
+func (c connections) close() error {
 	var err error
 
 	if c.db != nil {

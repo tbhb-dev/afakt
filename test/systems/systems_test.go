@@ -888,9 +888,7 @@ func TestMistakes(t *testing.T) {
 		"a module driver for one system is fine": {map[string]string{
 			"internal/modules/m/internal/osdrivers/linux/p/a_linux.go": shared,
 		}, ""},
-		"an adapter file for one system outside osdrivers": {
-			map[string]string{adapterLinux: shared}, adapterLinux,
-		},
+		"an adapter driver out of place": {map[string]string{adapterLinux: shared}, adapterLinux},
 		"packages that are fine": {map[string]string{
 			one:               "package p\nimport \"syscall\"\nvar _ = syscall.SIGPIPE\n",
 			treeLinux:         xsys,
