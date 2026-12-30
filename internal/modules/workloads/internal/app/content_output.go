@@ -4,13 +4,13 @@
 package app
 
 import (
-	"go.tbhb.dev/afakt/internal/modules/workloads"
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
-
 	"context"
 	"errors"
 	"fmt"
 	"io"
+
+	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
 )
 
 // StoreOutput stores one part of an output stream. The answer says where the
@@ -175,7 +175,8 @@ func (s *ContentService) place(ctx context.Context, part workloads.OutputPart) (
 		Run: part.Run, Reservation: part.Reservation,
 	}
 	answer, done, err := domain.PlacePart(
-		part, domain.Hold(domain.OutputMessage, start, worker, claim), stored, stream)
+		part, domain.Hold(domain.OutputMessage, start, worker, claim), stored, stream,
+	)
 
 	return answer, done, stream, errors.Join(err)
 }

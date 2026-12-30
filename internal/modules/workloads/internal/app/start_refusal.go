@@ -18,6 +18,7 @@ func (c Claims) Refuse(ctx context.Context, refusal workloads.Refusal) error {
 	return c.held(ctx, domain.RefusalMessage, refusal.Claim,
 		func(ctx context.Context, worker domain.WorkerRow, start domain.StartRecord) error {
 			return c.store.SaveStart(ctx, domain.RefuseStart(
-				start, worker.Name, refusal.Reason, refusal.Message, time.Now()))
+				start, worker.Name, refusal.Reason, refusal.Message, time.Now(),
+			))
 		})
 }

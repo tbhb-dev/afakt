@@ -33,7 +33,8 @@ func (c Claims) ConfirmEnd(ctx context.Context, report workloads.EndReport) erro
 	return c.held(ctx, domain.ResultMessage, report.Claim,
 		func(ctx context.Context, _ domain.WorkerRow, start domain.StartRecord) error {
 			after, changed := domain.End(
-				start, domain.Confirmed(report.Result, report.CreationMarker), time.Now())
+				start, domain.Confirmed(report.Result, report.CreationMarker), time.Now(),
+			)
 			if !changed {
 				return nil
 			}

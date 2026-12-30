@@ -4,8 +4,6 @@
 package app_test
 
 import (
-	"go.tbhb.dev/afakt/internal/modules/workloads"
-
 	"context"
 	"errors"
 	"io"
@@ -14,6 +12,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/app"
 )
 
@@ -101,7 +100,8 @@ func TestList(t *testing.T) {
 		check("a-b unknown NoReports", "a1 unknown NoReports", studio+" unknown NoReports")
 	})
 
-	_, err := app.NewDirectory(app.Deps{Store: registry{nil, nil, io.ErrClosedPipe}}, "dev", nil).List(t.Context())
+	_, err := app.NewDirectory(app.Deps{Store: registry{nil, nil, io.ErrClosedPipe}}, "dev", nil).
+		List(t.Context())
 	if !errors.Is(err, io.ErrClosedPipe) {
 		t.Errorf("got %v", err)
 	}
@@ -122,7 +122,7 @@ func TestGet(t *testing.T) {
 			t.Errorf("got %+v, %v", found, err)
 		}
 
-		_, err = directory.Get(t.Context(), "other")
+		_, err = directory.Get(t.Context(), otherName)
 		if !errors.Is(err, workloads.ErrWorkerNotFound) {
 			t.Errorf("another name: %v", err)
 		}

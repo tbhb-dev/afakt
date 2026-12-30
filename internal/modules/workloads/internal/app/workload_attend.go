@@ -4,12 +4,12 @@
 package app
 
 import (
-	"go.tbhb.dev/afakt/internal/modules/workloads"
-
 	"context"
 	"errors"
 	"io"
 	"time"
+
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 )
 
 const (

@@ -119,7 +119,7 @@ func TestSignedImages(t *testing.T) {
 				reference := rapid.SampledFrom(references).Draw(run, "reference")
 				pending = append(pending, startPull(t.Context(), images, held, reference))
 			},
-			"end": func(run *rapid.T) {
+			endStep: func(run *rapid.T) {
 				if len(pending) == 0 {
 					run.Skip("no pull")
 				}
@@ -141,7 +141,7 @@ func TestSignedImages(t *testing.T) {
 
 // checkOpen expects the files of the good images to open, and no other one.
 func checkOpen(run *rapid.T, images *app.SignedImages, good map[string]bool) {
-	for _, part := range []string{imageA, imageB, imageC, sharedFile, "own-a", "own-b", "other"} {
+	for _, part := range []string{imageA, imageB, imageC, sharedFile, "own-a", "own-b", otherName} {
 		want := false
 		for digest, files := range imageFiles() {
 			want = want || good[digest] && slices.Contains(files, part)

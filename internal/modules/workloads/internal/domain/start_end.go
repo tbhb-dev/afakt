@@ -31,36 +31,42 @@ type Ending struct {
 // StopUnclaimed ends a start that no worker has claimed, because somebody stops
 // it. No virtual machine can exist for it, so its output is empty.
 func StopUnclaimed(grace time.Duration) Ending {
-	return Ending{
-		kind: endUnclaimed, outcome: workloads.OutcomeStopped, reason: "", stop: &grace,
-		result: workloads.Result{}, marker: false,
-	}
+	ending := unclaimed(workloads.OutcomeStopped, "")
+	ending.stop = &grace
+
+	return ending
 }
 
 // FailUnclaimed ends a start that no worker has claimed as failed for this
 // reason. Its output is empty too.
 func FailUnclaimed(reason string) Ending {
-	return Ending{
-		kind: endUnclaimed, outcome: workloads.OutcomeFailed, reason: reason, stop: nil,
-		result: workloads.Result{}, marker: false,
-	}
+	return unclaimed(workloads.OutcomeFailed, reason)
 }
 
 // Lost ends a claimed start that its worker no longer has. Nobody learns whether
 // the command ran, and what a stream still waited for is missing. The reason, if
 // there is one, counts only with a new outcome. No file is deleted.
 func Lost(reason string) Ending {
-	return Ending{
-		kind: endLost, outcome: workloads.OutcomeLost, reason: reason, stop: nil,
-		result: workloads.Result{}, marker: false,
-	}
+	ending := unclaimed(workloads.OutcomeLost, reason)
+	ending.kind = endLost
+
+	return ending
 }
 
 // Confirmed ends a claimed start whose worker says that its virtual machine is gone.
 func Confirmed(result workloads.Result, creationMarker bool) Ending {
+	ending := unclaimed("", "")
+	ending.kind, ending.result, ending.marker = endConfirmed, result, creationMarker
+
+	return ending
+}
+
+func unclaimed(outcome workloads.Outcome, reason string) Ending {
+	var result workloads.Result
+
 	return Ending{
-		kind: endConfirmed, outcome: "", reason: "", stop: nil,
-		result: result, marker: creationMarker,
+		kind: endUnclaimed, outcome: outcome, reason: reason, stop: nil, result: result,
+		marker: false,
 	}
 }
 
@@ -77,26 +83,10 @@ func End(start StartRecord, ending Ending, now time.Time) (StartRecord, bool) {
 	after := start
 	after.State, after.EndedAt = workloads.StartEnded, now
 
-	switch ending.kind {
-	case endConfirmed:
-		if after.Outcome == "" {
-			setOutcome(&after, ending.result)
-		}
-
-		setTimes(&after, ending.result)
-		after.CreationMarker = &ending.marker
-		after.Stdout = closeStream(start.Stdout, ending.result.Stdout)
-		after.Stderr = closeStream(start.Stderr, ending.result.Stderr)
-	case endLost:
-		if after.Outcome == "" {
-			after.Outcome, after.Reason = ending.outcome, ending.reason
-		}
-
-		after.Stdout, after.Stderr = breakStream(start.Stdout), breakStream(start.Stderr)
-	case endUnclaimed:
-		after.Outcome, after.Reason = ending.outcome, ending.reason
-		after.CreationMarker = &ending.marker
-		after.Stdout, after.Stderr = emptyStream(start.Stdout), emptyStream(start.Stderr)
+	if ending.kind == endConfirmed {
+		closeClaimed(&after, ending)
+	} else {
+		endWithout(&after, ending)
 	}
 
 	if ending.stop != nil {
@@ -106,6 +96,34 @@ func End(start StartRecord, ending Ending, now time.Time) (StartRecord, bool) {
 	after.OutputMissing = start.OutputMissing || after.Stdout.Missing || after.Stderr.Missing
 
 	return after, true
+}
+
+// closeClaimed ends a start with what its worker saw of it.
+func closeClaimed(start *StartRecord, ending Ending) {
+	if start.Outcome == "" {
+		setOutcome(start, ending.result)
+	}
+
+	setTimes(start, ending.result)
+	start.CreationMarker = &ending.marker
+	start.Stdout = closeStream(start.Stdout, ending.result.Stdout)
+	start.Stderr = closeStream(start.Stderr, ending.result.Stderr)
+}
+
+// endWithout ends a start that no worker has said anything about.
+func endWithout(start *StartRecord, ending Ending) {
+	if start.Outcome == "" {
+		start.Outcome, start.Reason = ending.outcome, ending.reason
+	}
+
+	if ending.kind == endLost {
+		start.Stdout, start.Stderr = breakStream(start.Stdout), breakStream(start.Stderr)
+
+		return
+	}
+
+	start.CreationMarker = &ending.marker
+	start.Stdout, start.Stderr = emptyStream(start.Stdout), emptyStream(start.Stderr)
 }
 
 // RecordOutcome returns the start with how its main process ended. The start
@@ -128,7 +146,9 @@ func RecordOutcome(start StartRecord, result workloads.Result) (StartRecord, boo
 
 func setOutcome(start *StartRecord, result workloads.Result) {
 	outcome, exitCode := result.Verdict()
-	start.Outcome, start.Reason, start.ExitCode = workloads.Outcome(outcome), result.Reason, exitCode
+	start.Outcome, start.Reason, start.ExitCode = workloads.Outcome(
+		outcome,
+	), result.Reason, exitCode
 }
 
 // setTimes keeps each time that the start already has.

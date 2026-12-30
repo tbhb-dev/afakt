@@ -4,8 +4,6 @@
 package app
 
 import (
-	"go.tbhb.dev/afakt/internal/modules/workloads"
-
 	"context"
 	"errors"
 	"fmt"
@@ -16,6 +14,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 )
 
 // interval is the shortest time from one report to the next, and between two checks
@@ -144,6 +144,7 @@ func (r Reporter) describe(identity *Identity) workloads.Report {
 	report.Capacity.CPUs, report.Capacity.Workloads = runtime.NumCPU(), 1
 	report.OverheadMemoryBytes = overhead
 	report.OS, report.Architecture, _ = strings.Cut(r.Platform, "_")
+
 	if report.OS == "darwin" {
 		report.OS = macOS
 	}

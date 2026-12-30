@@ -4,8 +4,6 @@
 package app_test
 
 import (
-	"go.tbhb.dev/afakt/internal/modules/workloads"
-
 	"bufio"
 	"context"
 	"errors"
@@ -20,6 +18,7 @@ import (
 	"testing/iotest"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/app"
 )
 
@@ -150,7 +149,15 @@ func TestExecInput(t *testing.T) {
 
 			args := shellArgs(test.script)
 			code, err := app.Exec(
-				t.Context(), inside{guest}, noFaults{}, "", args, test.input, &stdout, io.Discard, nil,
+				t.Context(),
+				inside{guest},
+				noFaults{},
+				"",
+				args,
+				test.input,
+				&stdout,
+				io.Discard,
+				nil,
 			)
 
 			killed := err == nil || <-guest.sent == workloads.Kill
@@ -241,9 +248,8 @@ func (test interruptCase) check(t *testing.T) {
 		output <- ready + string(rest)
 	}()
 
-	_, err := app.Exec(
-		ctx, inside{guest}, noFaults{}, "", shellArgs(test.script), nil, writer, io.Discard, signals,
-	)
+	args := shellArgs(test.script)
+	_, err := app.Exec(ctx, inside{guest}, noFaults{}, "", args, nil, writer, io.Discard, signals)
 
 	_ = writer.Close()
 	stdout := <-output

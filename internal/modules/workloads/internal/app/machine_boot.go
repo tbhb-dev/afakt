@@ -4,9 +4,9 @@
 package app
 
 import (
-	"go.tbhb.dev/afakt/internal/modules/workloads"
-
 	"context"
+
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 )
 
 // Boot starts one new workload, in the folders that were set when it was opened.

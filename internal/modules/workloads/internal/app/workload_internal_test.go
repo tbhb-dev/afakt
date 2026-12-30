@@ -4,8 +4,6 @@
 package app
 
 import (
-	"go.tbhb.dev/afakt/internal/modules/workloads"
-
 	"context"
 	"errors"
 	"io"
@@ -13,6 +11,8 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 )
 
 const (
@@ -209,7 +209,10 @@ func (pressed) Interrupts() (<-chan workloads.Signal, func()) {
 	signals := make(chan workloads.Signal, 2)
 
 	for press := range cap(signals) {
-		time.AfterFunc(time.Duration(press+1)*time.Second, func() { signals <- workloads.Interrupt })
+		time.AfterFunc(
+			time.Duration(press+1)*time.Second,
+			func() { signals <- workloads.Interrupt },
+		)
 	}
 
 	return signals, func() {}

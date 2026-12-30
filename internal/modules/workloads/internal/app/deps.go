@@ -12,33 +12,54 @@ import (
 // Deps is what the use cases call. A program sets what its use cases need.
 type Deps struct {
 	// The server.
-	Store   Store
+	//exhaustruct:optional
+	Store Store
+	//exhaustruct:optional
 	Content ContentStore
-	Queue   Temporal
-	Git     Git
+	//exhaustruct:optional
+	Queue Temporal
+	//exhaustruct:optional
+	Git Git
+	//exhaustruct:optional
 	Secrets Secrets
-	Images  Images
+	//exhaustruct:optional
+	Images Images
 
 	// The computer that runs workloads.
+	//exhaustruct:optional
 	Hypervisor Hypervisor
-	Computer   Computer
-	Cache      Cache
-	Models     Models
-	Faults     Faults
+	//exhaustruct:optional
+	Computer Computer
+	//exhaustruct:optional
+	Cache Cache
+	//exhaustruct:optional
+	Models Models
+	//exhaustruct:optional
+	Faults Faults
 
 	// Local workloads.
-	Host        Host
+	//exhaustruct:optional
+	Host Host
+	//exhaustruct:optional
 	ModelSocket ModelSocket
-	DiskSpace   DiskSpace
-	Signals     Signals
-	Terminal    Terminal
-	Repository  Repository
+	//exhaustruct:optional
+	DiskSpace DiskSpace
+	//exhaustruct:optional
+	Signals Signals
+	//exhaustruct:optional
+	Terminal Terminal
+	//exhaustruct:optional
+	Repository Repository
 
 	// A named worker.
-	Open    Open
-	Sender  Sender
+	//exhaustruct:optional
+	Open Open
+	//exhaustruct:optional
+	Sender Sender
+	//exhaustruct:optional
 	Folders Folders
-	Ends    Ends
+	//exhaustruct:optional
+	Ends Ends
 }
 
 // Hypervisor is the driver that runs virtual machines on this computer.

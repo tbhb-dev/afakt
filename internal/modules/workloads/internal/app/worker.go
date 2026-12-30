@@ -4,13 +4,13 @@
 package app
 
 import (
-	"go.tbhb.dev/afakt/internal/modules/workloads"
-
 	"cmp"
 	"context"
 	"fmt"
 	"slices"
 	"time"
+
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 )
 
 // Directory answers what people ask about workers, on the server that holds the
@@ -44,7 +44,10 @@ func (d *Directory) List(ctx context.Context) ([]Worker, error) {
 	}
 
 	// Here and not in the query, because the databases order text differently.
-	slices.SortFunc(records, func(a, b workloads.WorkerRecord) int { return cmp.Compare(a.Name, b.Name) })
+	slices.SortFunc(
+		records,
+		func(a, b workloads.WorkerRecord) int { return cmp.Compare(a.Name, b.Name) },
+	)
 
 	now := time.Now()
 	found := make([]Worker, 0, len(records))

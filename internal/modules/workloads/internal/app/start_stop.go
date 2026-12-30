@@ -74,6 +74,15 @@ func stopLocked(
 		return notice, errMoved
 	}
 
+	return stopHeld(ctx, store, start, grace)
+}
+
+// stopHeld writes what a stop does to a locked start.
+func stopHeld(
+	ctx context.Context, store StopStore, start domain.StartRecord, grace time.Duration,
+) (workloads.Notice, error) {
+	var notice workloads.Notice
+
 	switch domain.StopOf(start) {
 	case domain.StopMarks:
 		number, err := store.NextControl(ctx, start.WorkerID)

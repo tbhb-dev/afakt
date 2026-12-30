@@ -4,8 +4,6 @@
 package app
 
 import (
-	"go.tbhb.dev/afakt/internal/modules/workloads"
-
 	"context"
 	"errors"
 	"log/slog"
@@ -20,6 +18,8 @@ import (
 	"time"
 
 	"pgregory.net/rapid"
+
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 )
 
 // Run a failed case again with the seed from its output:
@@ -208,7 +208,10 @@ func TestRecovery(t *testing.T) {
 			return nil, err
 		}
 
-		got := Reporter{Faults: faultNames{}}.acquire(t.Context(), log, open)
+		var reporter Reporter
+
+		reporter.Faults = faultNames{}
+		got := reporter.acquire(t.Context(), log, open)
 		text := lines.String()
 
 		if got == nil || time.Since(start) != 30*time.Second ||

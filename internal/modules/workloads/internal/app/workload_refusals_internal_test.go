@@ -54,7 +54,10 @@ func TestRefusalsKeepTheRule(t *testing.T) {
 		{"loopback address", deniedAs("loopback address")},
 		{
 			internalRule,
-			denial{error: fmt.Errorf("%w: api.afakt.internal port 443 is an internal name", errDenied)},
+			denial{
+				rule:  "",
+				error: fmt.Errorf("%w: api.afakt.internal port 443 is an internal name", errDenied),
+			},
 		},
 	}
 

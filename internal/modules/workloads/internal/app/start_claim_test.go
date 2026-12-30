@@ -6,7 +6,9 @@ package app_test
 import (
 	"context"
 	"errors"
+	"maps"
 	"reflect"
+	"slices"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -15,6 +17,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/app"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
 )
 
 const projectID = "project"
@@ -45,8 +48,8 @@ func exited(code int) workloads.Result {
 	return result
 }
 
-// A claim gives the start to its worker, and every repetition gets the same
-// receipt, then with the stop that has come, and at last the disposition.
+// A claim gives the start to its worker, moves its workload on, and every
+// repetition gets the same receipt.
 func TestClaim(t *testing.T) {
 	t.Parallel()
 
@@ -55,17 +58,12 @@ func TestClaim(t *testing.T) {
 		start := store.starts["s"]
 		start.ActiveDeadline = time.Hour
 		store.starts["s"] = start
-		service, ctx := claims(store), t.Context()
 
-		first, err := service.Claim(ctx, holder())
 		want := workloads.Receipt{
 			Control: 1, Run: 2, ClaimedAt: time.Now(), Deadline: time.Now().Add(time.Hour),
 			Stopped: false,
 		}
-
-		if err != nil || first.Ended != nil || first.Receipt != want {
-			t.Fatalf("claimed %+v, %v", first, err)
-		}
+		wantReceipt(t, store, want)
 
 		parent := store.workloads["a"]
 		if parent.State != workloads.WorkloadProvisioning || parent.WorkerID != "w" ||
@@ -74,41 +72,65 @@ func TestClaim(t *testing.T) {
 		}
 
 		time.Sleep(time.Minute)
-
-		again, err := service.Claim(ctx, holder())
-		if err != nil || again.Receipt != want {
-			t.Errorf("repeated %+v, %v", again, err)
-		}
-
-		err = app.NewReportService(app.Deps{Store: store}).StopStart(ctx, projectID, "a", "s", time.Second)
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		stopped, err := service.Claim(ctx, holder())
-		want.Stopped = true
-
-		if err != nil || stopped.Receipt != want {
-			t.Errorf("after a stop %+v, %v", stopped, err)
-		}
-
-		end := workloads.EndReport{Claim: holder(), Result: exited(0), CreationMarker: true}
-
-		err = service.ConfirmEnd(ctx, end)
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		ended, err := service.Claim(ctx, holder())
-		if err != nil || ended.Ended == nil ||
-			*ended.Ended != (workloads.Disposition{Outcome: workloads.ResultSucceeded, Reason: ""}) {
-			t.Errorf("after the end %+v, %v", ended, err)
-		}
-
-		if len(store.broken) != 0 {
-			t.Error(store.broken)
-		}
+		wantReceipt(t, store, want)
+		assertInOrder(t, store)
 	})
+}
+
+// wantReceipt claims the start, which has to give this receipt.
+func wantReceipt(t *testing.T, store *memory, want workloads.Receipt) {
+	t.Helper()
+
+	got, err := claims(store).Claim(t.Context(), holder())
+	if err != nil || got.Ended != nil || got.Receipt != want {
+		t.Errorf("claimed %+v, %v, want %+v", got, err, want)
+	}
+}
+
+func assertInOrder(t *testing.T, store *memory) {
+	t.Helper()
+
+	if len(store.broken) != 0 {
+		t.Error(store.broken)
+	}
+}
+
+// A repeated claim has the stop that has come since, and after the end it gets
+// the disposition.
+func TestClaimRepeated(t *testing.T) {
+	t.Parallel()
+
+	store := oneStart()
+	ctx := t.Context()
+
+	first, err := claims(store).Claim(ctx, holder())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = reportService(store).StopStart(ctx, projectID, "a", "s", time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := first.Receipt
+	want.Stopped = true
+	wantReceipt(t, store, want)
+
+	end := workloads.EndReport{Claim: holder(), Result: exited(0), CreationMarker: true}
+
+	err = claims(store).ConfirmEnd(ctx, end)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	ended, err := claims(store).Claim(ctx, holder())
+	if err != nil || ended.Ended == nil ||
+		*ended.Ended != (workloads.Disposition{Outcome: workloads.ResultSucceeded, Reason: ""}) {
+		t.Errorf("after the end %+v, %v", ended, err)
+	}
+
+	assertInOrder(t, store)
 }
 
 // refused is a claim that the server takes nothing from.
@@ -118,13 +140,8 @@ type refused struct {
 	want   error
 }
 
-func refusals() []refused {
-	edit := func(store *memory, change func(*workloads.WorkloadRecord)) {
-		record := store.workloads["a"]
-		change(&record)
-		store.workloads["a"] = record
-	}
-
+// senderRefusals are claims of a sender that doesn't hold the start.
+func senderRefusals() []refused {
 	return []refused{
 		{
 			"an unknown worker",
@@ -136,8 +153,16 @@ func refusals() []refused {
 			func(_ *memory, c *workloads.Claim) { c.WorkerID = "x" },
 			workloads.ErrClaimRefused,
 		},
-		{"an older run", func(_ *memory, c *workloads.Claim) { c.Run = 1 }, workloads.ErrClaimRefused},
-		{"an unsaved run", func(_ *memory, c *workloads.Claim) { c.Run = 3 }, workloads.ErrClaimRefused},
+		{
+			"an older run",
+			func(_ *memory, c *workloads.Claim) { c.Run = 1 },
+			workloads.ErrClaimRefused,
+		},
+		{
+			"an unsaved run",
+			func(_ *memory, c *workloads.Claim) { c.Run = 3 },
+			workloads.ErrClaimRefused,
+		},
 		{
 			"another reservation",
 			func(_ *memory, c *workloads.Claim) { c.Reservation = 2 },
@@ -148,6 +173,18 @@ func refusals() []refused {
 			func(_ *memory, c *workloads.Claim) { c.StartID = "t" },
 			workloads.ErrWorkloadNotFound,
 		},
+	}
+}
+
+// stateRefusals are claims that the state of the server or of its store refuses.
+func stateRefusals() []refused {
+	edit := func(store *memory, change func(*workloads.WorkloadRecord)) {
+		record := store.workloads["a"]
+		change(&record)
+		store.workloads["a"] = record
+	}
+
+	return []refused{
 		{"a removed worker", func(m *memory, _ *workloads.Claim) {
 			row := m.rows["w"]
 			row.Removed = true
@@ -157,12 +194,31 @@ func refusals() []refused {
 			edit(m, func(r *workloads.WorkloadRecord) { r.State = workloads.WorkloadTerminating })
 		}, workloads.ErrClaimRefused},
 		{"a requested termination", func(m *memory, _ *workloads.Claim) {
-			edit(m, func(r *workloads.WorkloadRecord) { r.TerminationRequestedAt = time.Unix(1, 0) })
+			edit(
+				m,
+				func(r *workloads.WorkloadRecord) { r.TerminationRequestedAt = time.Unix(1, 0) },
+			)
 		}, workloads.ErrClaimRefused},
-		{"a database that fails", func(m *memory, _ *workloads.Claim) { m.fail = "SaveStart" }, errDown},
-		{"a locked worker that fails", func(m *memory, _ *workloads.Claim) { m.fail = "LockWorker" }, errDown},
-		{"a locked start that fails", func(m *memory, _ *workloads.Claim) { m.fail = "LockStart" }, errDown},
-		{"numbers that fail", func(m *memory, _ *workloads.Claim) { m.fail = "NextControl" }, errDown},
+		{
+			"a database that fails",
+			func(m *memory, _ *workloads.Claim) { m.fail = callSaveStart },
+			errDown,
+		},
+		{
+			"a locked worker that fails",
+			func(m *memory, _ *workloads.Claim) { m.fail = callLockWorker },
+			errDown,
+		},
+		{
+			"a locked start that fails",
+			func(m *memory, _ *workloads.Claim) { m.fail = callLockStart },
+			errDown,
+		},
+		{
+			"numbers that fail",
+			func(m *memory, _ *workloads.Claim) { m.fail = "NextControl" },
+			errDown,
+		},
 	}
 }
 
@@ -171,13 +227,16 @@ func refusals() []refused {
 func TestClaimRefused(t *testing.T) {
 	t.Parallel()
 
-	for _, test := range refusals() {
+	for _, test := range slices.Concat(senderRefusals(), stateRefusals()) {
 		store, claim := oneStart(), holder()
 		test.change(store, &claim)
 		start, parent := store.starts["s"], store.workloads["a"]
 
+		var none workloads.Receipt
+
 		answer, err := claims(store).Claim(t.Context(), claim)
-		if !errors.Is(err, test.want) || answer.Ended != nil || answer.Receipt != (workloads.Receipt{}) {
+		if !errors.Is(err, test.want) || answer.Ended != nil ||
+			answer.Receipt != none {
 			t.Errorf("%s: %+v, %v", test.name, answer, err)
 		}
 
@@ -188,46 +247,66 @@ func TestClaimRefused(t *testing.T) {
 	}
 }
 
-// A refusal withdraws a reservation and delays the next try, or ends a start that
-// no worker could run. A repeated one changes nothing.
+// A refusal withdraws a reservation and delays the next try. A repeated one
+// changes nothing.
 func TestRefuse(t *testing.T) {
 	t.Parallel()
 
-	for reason, state := range map[string]workloads.StartState{
-		"disk-full": workloads.StartWithdrawn, "image-invalid": workloads.StartEnded,
-	} {
-		synctest.Test(t, func(t *testing.T) {
-			store := oneStart()
-			refusal := workloads.Refusal{Claim: holder(), Reason: reason, Message: " no\nroom "}
+	synctest.Test(t, func(t *testing.T) {
+		got := refuseTwice(t, "disk-full")
+		if got.State != workloads.StartWithdrawn || got.Refusals != 1 ||
+			!got.RetryAfter.Equal(time.Now().Add(time.Minute)) || got.Outcome != "" {
+			t.Errorf("got %+v", got.Start)
+		}
+	})
+}
 
-			err := claims(store).Refuse(t.Context(), refusal)
-			got := store.start("s")
+// A reason that no worker can get past ends the start as failed.
+func TestRefuseForGood(t *testing.T) {
+	t.Parallel()
 
-			if err != nil || got.State != state || got.RefusedBy != "w-name" ||
-				got.RefusalReason != reason || got.RefusalMessage != "no room" {
-				t.Fatalf("%s: %v, %+v", reason, err, got.Start)
-			}
-
-			permanent := state == workloads.StartEnded
-			if permanent != (got.Outcome == workloads.OutcomeFailed && got.Reason == reason) ||
-				permanent == (got.Refusals == 1 && got.RetryAfter.Equal(time.Now().Add(time.Minute))) {
-				t.Errorf("%s: %+v", reason, got.Start)
-			}
-
-			err = claims(store).Refuse(t.Context(), refusal)
-			if err != nil || !reflect.DeepEqual(store.start("s"), got) {
-				t.Errorf("%s: repeated %v, %+v", reason, err, store.start("s").Start)
-			}
-		})
+	got := refuseTwice(t, "image-invalid")
+	if got.State != workloads.StartEnded || got.Outcome != workloads.OutcomeFailed ||
+		got.Reason != "image-invalid" || got.Refusals != 0 {
+		t.Errorf("got %+v", got.Start)
 	}
+}
+
+// refuseTwice refuses the start, and repeats that, which changes nothing.
+func refuseTwice(t *testing.T, reason string) domain.StartRecord {
+	t.Helper()
 
 	store := oneStart()
+	refusal := workloads.Refusal{Claim: holder(), Reason: reason, Message: " no\nroom "}
+
+	err := claims(store).Refuse(t.Context(), refusal)
+	got := store.start("s")
+
+	if err != nil || got.RefusedBy != "w-name" || got.RefusalReason != reason ||
+		got.RefusalMessage != "no room" {
+		t.Fatalf("%s: %v, %+v", reason, err, got.Start)
+	}
+
+	err = claims(store).Refuse(t.Context(), refusal)
+	if err != nil || !reflect.DeepEqual(store.start("s"), got) {
+		t.Errorf("%s: repeated %v, %+v", reason, err, store.start("s").Start)
+	}
+
+	return got
+}
+
+func TestRefuseClaimed(t *testing.T) {
+	t.Parallel()
+
+	store := oneStart()
+
 	_, err := claims(store).Claim(t.Context(), holder())
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	err = claims(store).Refuse(t.Context(), workloads.Refusal{Claim: holder(), Reason: "x", Message: ""})
+	err = claims(store).Refuse(t.Context(),
+		workloads.Refusal{Claim: holder(), Reason: "x", Message: ""})
 	if !errors.Is(err, workloads.ErrClaimRefused) {
 		t.Errorf("a claimed start: %v", err)
 	}
@@ -246,6 +325,9 @@ func TestPreparation(t *testing.T) {
 	}
 
 	want := workloads.Preparation{Image: "i", ImageDigest: "d", VCPUs: 2, Memory: "8GiB"}
+
+	var none workloads.Preparation
+
 	store.needs["s"] = want
 
 	got, err := claims(store).Preparation(t.Context(), holder())
@@ -257,7 +339,7 @@ func TestPreparation(t *testing.T) {
 	other.WorkerID = "x"
 
 	got, err = claims(store).Preparation(t.Context(), other)
-	if !errors.Is(err, workloads.ErrClaimRefused) || got != (workloads.Preparation{}) {
+	if !errors.Is(err, workloads.ErrClaimRefused) || got != none {
 		t.Errorf("another worker got %+v, %v", got, err)
 	}
 
@@ -329,15 +411,7 @@ func (l *lifecycle) check(run *rapid.T) {
 	l.outcome = start.Outcome
 
 	if start.State == workloads.StartEnded {
-		if start.Outcome == "" || start.EndedAt.IsZero() || !start.Stdout.Sealed || !start.Stderr.Sealed {
-			run.Fatalf("ended without its outcome or an open stream: %+v", start.Start)
-		}
-
-		if (start.Stdout.State() == workloads.StreamMissing ||
-			start.Stderr.State() == workloads.StreamMissing) != start.OutputMissing {
-			run.Fatalf("the mark of missing output is wrong: %+v", start.Start)
-		}
-
+		checkEnded(run, start.Start)
 		l.ended = &start.Start
 	}
 
@@ -346,8 +420,22 @@ func (l *lifecycle) check(run *rapid.T) {
 	}
 }
 
+// checkEnded expects an outcome and two sealed streams of an ended start.
+func checkEnded(run *rapid.T, start workloads.Start) {
+	if start.Outcome == "" || start.EndedAt.IsZero() || !start.Stdout.Sealed ||
+		!start.Stderr.Sealed {
+		run.Fatalf("ended without its outcome or with an open stream: %+v", start)
+	}
+
+	missing := start.Stdout.State() == workloads.StreamMissing ||
+		start.Stderr.State() == workloads.StreamMissing
+	if missing != start.OutputMissing {
+		run.Fatalf("the mark of missing output is wrong: %+v", start)
+	}
+}
+
 func (l *lifecycle) steps(ctx context.Context) map[string]func(*rapid.T) {
-	return map[string]func(*rapid.T){
+	steps := map[string]func(*rapid.T){
 		"claim": func(run *rapid.T) {
 			l.send(run, func(c workloads.Claim) error {
 				_, err := l.claims.Claim(ctx, c)
@@ -358,23 +446,39 @@ func (l *lifecycle) steps(ctx context.Context) map[string]func(*rapid.T) {
 		"refuse": func(run *rapid.T) {
 			reason := rapid.SampledFrom([]string{"disk-full", "image-invalid"}).Draw(run, "reason")
 			l.send(run, func(c workloads.Claim) error {
-				return l.claims.Refuse(ctx, workloads.Refusal{Claim: c, Reason: reason, Message: ""})
+				return l.claims.Refuse(
+					ctx,
+					workloads.Refusal{Claim: c, Reason: reason, Message: ""},
+				)
 			})
 		},
 		"outcome": func(run *rapid.T) {
 			result := exited(rapid.IntRange(0, 1).Draw(run, "code"))
 			result.Stdout.Size = int64(rapid.IntRange(0, 1).Draw(run, "size"))
 			l.send(run, func(c workloads.Claim) error {
-				return l.claims.RecordOutcome(ctx, workloads.OutcomeReport{Claim: c, Result: result})
+				return l.claims.RecordOutcome(
+					ctx,
+					workloads.OutcomeReport{Claim: c, Result: result},
+				)
 			})
 		},
-		"end": func(run *rapid.T) {
+		endStep: func(run *rapid.T) {
 			result := exited(rapid.IntRange(0, 1).Draw(run, "code"))
 			l.send(run, func(c workloads.Claim) error {
 				return l.claims.ConfirmEnd(ctx,
 					workloads.EndReport{Claim: c, Result: result, CreationMarker: true})
 			})
 		},
+		"": l.check,
+	}
+	maps.Copy(steps, l.others(ctx))
+
+	return steps
+}
+
+// others are what happens to a start besides the messages of its sender.
+func (l *lifecycle) others(ctx context.Context) map[string]func(*rapid.T) {
+	return map[string]func(*rapid.T){
 		"stop": func(run *rapid.T) {
 			err := l.reports.StopStart(ctx, projectID, "a", "s", time.Second)
 			if err != nil {
@@ -401,7 +505,6 @@ func (l *lifecycle) steps(ctx context.Context) map[string]func(*rapid.T) {
 				run.Fatal(err)
 			}
 		},
-		"": l.check,
 	}
 }
 

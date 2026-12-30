@@ -31,6 +31,8 @@ type vault struct {
 	err     error
 }
 
+//
+//nolint:ireturn // A fake has to return what the Secrets port returns.
 func (v *vault) GrantImagePull(_ context.Context, project string) (app.ImageToken, error) {
 	if v.err != nil {
 		return nil, v.err

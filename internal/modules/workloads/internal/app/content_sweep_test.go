@@ -4,9 +4,6 @@
 package app_test
 
 import (
-	"go.tbhb.dev/afakt/internal/modules/workloads"
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
-
 	"context"
 	"errors"
 	"log/slog"
@@ -15,7 +12,9 @@ import (
 	"testing/synctest"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/app"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
 )
 
 var errFull = errors.New("full")
@@ -44,7 +43,14 @@ func (r *expiring) DeploymentID(context.Context) (string, error) { return deploy
 // nothing is an object store without any leftover.
 type nothing struct{ app.ContentStore }
 
-func (nothing) RemoveLeftovers(context.Context, string, time.Time, app.Recorded) error { return nil }
+func (nothing) RemoveLeftovers(
+	context.Context,
+	string,
+	time.Time,
+	app.Recorded,
+) error {
+	return nil
+}
 
 func sweeper(records app.Store, objects app.ContentStore) *app.ContentService {
 	return app.NewContentService(app.Deps{Store: records, Content: objects}, "project", time.Now)
@@ -184,7 +190,7 @@ func (l *leftovers) RemoveLeftovers(
 	ctx context.Context, prefix string, before time.Time, recorded app.Recorded,
 ) error {
 	l.prefix, l.before = prefix, before
-	l.found, _ = recorded(ctx, "name", "nuid")
+	l.found, _ = recorded(ctx, "name", fakeNUID)
 
 	return l.err
 }
@@ -193,7 +199,7 @@ func (l *leftovers) RemoveLeftovers(
 type known struct{ stuck }
 
 func (*known) HasContent(_ context.Context, name, nuid string) (bool, error) {
-	return name == "name" && nuid == "nuid", nil
+	return name == "name" && nuid == fakeNUID, nil
 }
 
 // Safety: a sweep asks for leftovers only of its own database's objects, only for

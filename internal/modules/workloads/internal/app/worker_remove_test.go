@@ -4,8 +4,6 @@
 package app_test
 
 import (
-	"go.tbhb.dev/afakt/internal/modules/workloads"
-
 	"context"
 	"errors"
 	"io"
@@ -13,6 +11,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/app"
 )
 
@@ -55,19 +54,6 @@ func (t *table) MarkWorkerRemoved(context.Context, string, time.Time) error {
 	return nil
 }
 
-// check refuses what isn't the worker at this revision.
-func (t *table) check(id string, revision uint64) error {
-	if t.fails != nil {
-		return t.fails
-	}
-
-	if t.gone || id != t.row.ID || revision != t.row.Revision {
-		return workloads.ErrStale
-	}
-
-	return nil
-}
-
 func (t *table) HeldWorkloads(context.Context, string) (workloads.Held, error) {
 	var none workloads.Held
 
@@ -98,6 +84,19 @@ func (t *table) SetWorkerUnschedulable(
 	t.row.Unschedulable = unschedulable
 
 	return t.row, nil
+}
+
+// check refuses what isn't the worker at this revision.
+func (t *table) check(id string, revision uint64) error {
+	if t.fails != nil {
+		return t.fails
+	}
+
+	if t.gone || id != t.row.ID || revision != t.row.Revision {
+		return workloads.ErrStale
+	}
+
+	return nil
 }
 
 // write runs what every change of the worker does before it writes.
@@ -133,7 +132,7 @@ func TestRemoveRefused(t *testing.T) {
 		change        func(*table)
 		want          error
 	}{
-		{"unknown", "attic", "a", 1, nil, workloads.ErrWorkerNotFound},
+		{unknownRef, "attic", "a", 1, nil, workloads.ErrWorkerNotFound},
 		{"another ID under the name", studio, "b", 1, nil, workloads.ErrStale},
 		{"an old revision", studio, "a", 2, nil, workloads.ErrStale},
 		{"removed", "a", "a", 1, func(rows *table) { rows.gone = true }, workloads.ErrWorkerNotFound},

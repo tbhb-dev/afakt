@@ -4,8 +4,6 @@
 package app_test
 
 import (
-	"go.tbhb.dev/afakt/internal/modules/workloads"
-
 	"bufio"
 	"context"
 	"errors"
@@ -16,6 +14,7 @@ import (
 	"testing"
 	"testing/iotest"
 
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/app"
 )
 

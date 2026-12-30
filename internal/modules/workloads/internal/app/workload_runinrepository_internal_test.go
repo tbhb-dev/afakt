@@ -4,8 +4,6 @@
 package app
 
 import (
-	"go.tbhb.dev/afakt/internal/modules/workloads"
-
 	"bytes"
 	"errors"
 	"fmt"
@@ -18,6 +16,8 @@ import (
 	"testing/iotest"
 
 	"pgregory.net/rapid"
+
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 )
 
 var _ error = (*exec.ExitError)(nil) // A linter wants to know that it's a pointer.

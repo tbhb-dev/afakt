@@ -4,9 +4,6 @@
 package app
 
 import (
-	"go.tbhb.dev/afakt/internal/modules/workloads"
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
-
 	"context"
 	"errors"
 	"fmt"
@@ -20,6 +17,9 @@ import (
 	"time"
 
 	"pgregory.net/rapid"
+
+	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
 )
 
 var errAway = errors.New("the server is away")
@@ -66,7 +66,10 @@ func newStandIn(starts ...workloads.Folder) *standInServer {
 	return server
 }
 
-func (s *standInServer) Report(_ context.Context, report workloads.Report) (workloads.Answer, error) {
+func (s *standInServer) Report(
+	_ context.Context,
+	report workloads.Report,
+) (workloads.Answer, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 

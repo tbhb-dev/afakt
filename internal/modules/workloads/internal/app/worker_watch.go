@@ -122,7 +122,17 @@ func (w *Watcher) judge(
 		return nil
 	}
 
-	switch domain.TakeBack(domain.ReservationOf(start, worker), now, w.watching, answering) {
+	verdict := domain.TakeBack(domain.ReservationOf(start, worker), now, w.watching, answering)
+
+	return w.take(ctx, start, worker, verdict, now)
+}
+
+// take writes what becomes of a locked reservation.
+func (w *Watcher) take(
+	ctx context.Context, start domain.StartRecord, worker domain.WorkerRow,
+	verdict workloads.Verdict, now time.Time,
+) error {
+	switch verdict {
 	case workloads.Keeps:
 		return nil
 	case workloads.Silent:
@@ -130,7 +140,7 @@ func (w *Watcher) judge(
 	case workloads.Stalled:
 		start = domain.RefuseStart(start, worker.Name, domain.NoProgress, "", now)
 	case workloads.Unlisted:
-		err = w.store.MarkNotPolling(ctx, seen.WorkerID, now)
+		err := w.store.MarkNotPolling(ctx, start.WorkerID, now)
 		if err != nil {
 			return errors.Join(err)
 		}
@@ -169,8 +179,8 @@ func (w *Watcher) clear(ctx context.Context) error {
 // calls the function that it returns, which also waits for the last look. Only
 // a server with the lock on its database may call it. Without a store, it does
 // nothing.
-func Watch(ctx context.Context, log *slog.Logger, d Deps) func() {
-	if d.Store == nil {
+func Watch(ctx context.Context, log *slog.Logger, deps Deps) func() {
+	if deps.Store == nil {
 		return func() {}
 	}
 
@@ -180,7 +190,7 @@ func Watch(ctx context.Context, log *slog.Logger, d Deps) func() {
 	go func() {
 		defer close(done)
 
-		NewWatcher(d, time.Now()).run(ctx, log)
+		NewWatcher(deps, time.Now()).run(ctx, log)
 	}()
 
 	return func() { cancel(); <-done }

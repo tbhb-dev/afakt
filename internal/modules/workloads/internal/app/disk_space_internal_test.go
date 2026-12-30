@@ -4,10 +4,10 @@
 package app
 
 import (
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
-
 	"errors"
 	"testing"
+
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
 )
 
 func TestCheckSpace(t *testing.T) {
