@@ -166,14 +166,14 @@ func invalidSettings() []struct {
 		change func(*domain.Launch)
 	}{
 		{"harness", func(l *domain.Launch) { l.Harness = "gemini" }},
-		{"llm_profile", func(l *domain.Launch) { l.LLMProfile = codexProfile }},
+		{"llmProfile", func(l *domain.Launch) { l.LLMProfile = codexProfile }},
 		{"model", func(l *domain.Launch) { l.Model = "-p" }},
 		{"effort", func(l *domain.Launch) { l.Effort = "ultra" }},
 		{
 			domain.AllowedCommandsField,
 			func(l *domain.Launch) { l.HarnessSettings.AllowedCommands = twice },
 		},
-		{"image_digest", func(l *domain.Launch) { l.ImageDigest = "latest" }},
+		{"imageDigest", func(l *domain.Launch) { l.ImageDigest = "latest" }},
 	}
 }
 

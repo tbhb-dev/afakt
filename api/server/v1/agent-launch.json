@@ -7,17 +7,17 @@
       "description": "A request to run an agent on one named worker.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["worker", "harness", "llm_profile", "image_digest", "prompt"],
+      "required": ["worker", "harness", "llmProfile", "imageDigest", "prompt"],
       "properties": {
         "worker": {"description": "The name of the worker that should run the agent.", "type": "string", "maxLength": 63},
         "harness": {"description": "The harness to run: claude for Claude Code, codex for Codex, or agy for Antigravity.", "type": "string", "maxLength": 6},
-        "llm_profile": {"description": "The LLM profile as PROVIDER:NAME.", "type": "string", "maxLength": 75},
-        "image_digest": {"description": "The digest of the private image.", "type": "string", "maxLength": 71},
+        "llmProfile": {"description": "The LLM profile as PROVIDER:NAME.", "type": "string", "maxLength": 75},
+        "imageDigest": {"description": "The digest of the private image.", "type": "string", "maxLength": 71},
         "model": {"description": "The model for the harness: 1 to 64 letters, digits, and . _ : / [ ] -, starting with a letter or digit. Without it, the harness's default.", "type": "string", "maxLength": 256},
         "effort": {"description": "How hard the model reasons: low, medium, high, xhigh, or max. Without it, the harness's default.", "type": "string", "maxLength": 64},
-        "harness_settings": {"$ref": "#/$defs/AgentHarnessSettings"},
+        "harnessSettings": {"$ref": "#/$defs/AgentHarnessSettings"},
         "prompt": {"description": "The prompt for the harness. The server checks its limit of 256 KiB, or 184 KiB for agy, itself, so that it has an error code of its own.", "type": "string", "maxLength": 1048576},
-        "time_limit_seconds": {"description": "The longest that the run may take. Without it, 1800.", "type": "integer", "minimum": 60, "maximum": 7200},
+        "timeLimitSeconds": {"description": "The longest that the run may take. Without it, 1800.", "type": "integer", "minimum": 60, "maximum": 7200},
         "repository": {"$ref": "#/$defs/AgentLaunchRepository"}
       }
     },
@@ -26,7 +26,7 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "allowed_commands": {
+        "allowedCommands": {
           "description": "Shell commands the harness may start. An empty list allows none. Without the list, the harness may start any command. agy takes no list.",
           "type": "array",
           "maxItems": 8192,
@@ -41,7 +41,7 @@
       "required": ["command"],
       "properties": {
         "command": {"description": "The program and any required words, separated by single spaces.", "type": "string", "maxLength": 65536},
-        "refused_options": {
+        "refusedOptions": {
           "description": "Options that the command may not have.",
           "type": "array",
           "maxItems": 8192,
@@ -63,18 +63,18 @@
       "description": "The launch that Temporal acknowledged.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["launch_id"],
+      "required": ["launchID"],
       "properties": {
-        "launch_id": {"description": "The ID of the acknowledged launch.", "type": "string", "maxLength": 39}
+        "launchID": {"description": "The ID of the acknowledged launch.", "type": "string", "maxLength": 39}
       }
     },
     "AgentLaunchPending": {
       "description": "A launch that hasn't ended.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["launch_id", "outcome"],
+      "required": ["launchID", "outcome"],
       "properties": {
-        "launch_id": {"description": "The ID of the launch.", "type": "string", "maxLength": 39},
+        "launchID": {"description": "The ID of the launch.", "type": "string", "maxLength": 39},
         "outcome": {"description": "That the launch is still running.", "type": "string", "enum": ["running"]}
       }
     },
@@ -82,13 +82,13 @@
       "description": "How a launch ended.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["launch_id", "worker", "workload_id", "outcome", "exit_code", "stdout", "stderr", "reason"],
+      "required": ["launchID", "worker", "workloadID", "outcome", "exitCode", "stdout", "stderr", "reason"],
       "properties": {
-        "launch_id": {"description": "The ID of the launch.", "type": "string", "maxLength": 39},
+        "launchID": {"description": "The ID of the launch.", "type": "string", "maxLength": 39},
         "worker": {"description": "The name of the worker that ran it, empty if unknown.", "type": "string", "maxLength": 63},
-        "workload_id": {"description": "The ID of the workload, empty if unknown.", "type": "string", "maxLength": 35},
+        "workloadID": {"description": "The ID of the workload, empty if unknown.", "type": "string", "maxLength": 35},
         "outcome": {"description": "How the launch ended.", "type": "string", "enum": ["succeeded", "failed", "timed-out", "lost"]},
-        "exit_code": {"description": "The agent's exit status. It's null if nobody knows it.", "type": ["integer", "null"], "minimum": 0, "maximum": 255},
+        "exitCode": {"description": "The agent's exit status. It's null if nobody knows it.", "type": ["integer", "null"], "minimum": 0, "maximum": 255},
         "stdout": {"description": "The captured standard output.", "type": "string", "maxLength": 262144},
         "stderr": {"description": "The captured standard error.", "type": "string", "maxLength": 16384},
         "reason": {"description": "A code in kebab case, empty after success.", "type": "string", "maxLength": 63}

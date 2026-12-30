@@ -7,7 +7,7 @@
       "image": "synthetic",
       "platform": "synthetic",
       "result": {
-        "exit_code": 0
+        "exitCode": 0
       },
       "complete": true,
       "bytes": {
@@ -21,7 +21,7 @@
       "image": "synthetic",
       "platform": "synthetic",
       "result": {
-        "exit_code": 0
+        "exitCode": 0
       },
       "complete": true,
       "bytes": {
@@ -35,7 +35,7 @@
       "image": "synthetic",
       "platform": "synthetic",
       "result": {
-        "exit_code": 0
+        "exitCode": 0
       },
       "complete": true,
       "bytes": {

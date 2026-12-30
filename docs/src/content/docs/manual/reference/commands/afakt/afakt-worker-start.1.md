@@ -125,7 +125,7 @@ afakt worker start --name alpha --temporal-address 127.0.0.1:17233 --temporal-na
 
 ```sh
 curl -i --unix-socket "$HOME/Library/Application Support/dev.afakt/run/server.sock" \
-  --json '{"worker":"alpha","harness":"claude","llm_profile":"claude-code:primary","image_digest":"DIGEST","prompt":"Reply with READY"}' \
+  --json '{"worker":"alpha","harness":"claude","llmProfile":"claude-code:primary","imageDigest":"DIGEST","prompt":"Reply with READY"}' \
   http://localhost/api/v1/agent-launch-requests
 ```
 

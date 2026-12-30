@@ -39,8 +39,8 @@ const (
 	profileNotReady = "profile-not-ready"
 )
 
-const launchBody = `{"worker":"alpha","harness":"claude","llm_profile":"claude-code:primary",` +
-	`"image_digest":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","prompt":"- Reply"}`
+const launchBody = `{"worker":"alpha","harness":"claude","llmProfile":"claude-code:primary",` +
+	`"imageDigest":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","prompt":"- Reply"}`
 
 // agyBody asks for what launchBody asks, from agy.
 func agyBody() string {
@@ -122,8 +122,8 @@ func TestLaunchResult(t *testing.T) {
 		status int
 		holds  string
 	}{
-		{os.Geteuid(), launchID, lost, nil, 200, `"exit_code":null`},
-		{os.Geteuid(), launchID, done, nil, 200, `"exit_code":0`},
+		{os.Geteuid(), launchID, lost, nil, 200, `"exitCode":null`},
+		{os.Geteuid(), launchID, done, nil, 200, `"exitCode":0`},
 		{os.Geteuid(), launchID, lost, agent.ErrLaunchPending, 202, `"outcome":"running"`},
 		{os.Geteuid(), launchID, lost, agent.ErrLaunchNotFound, 404, "launch-not-found"},
 		{os.Geteuid(), launchID, lost, unavailable, 503, "temporal-unavailable"},
@@ -366,6 +366,42 @@ func TestLaunchAdmission(t *testing.T) {
 	}
 }
 
+// Safety: a request with a name that the API doesn't have, such as an older one, starts
+// nothing, also when all that it asks for is there, and the answer has that name.
+func TestLaunchUnknownName(t *testing.T) {
+	t.Parallel()
+
+	srv := startLaunches(t, unixNetwork, os.Geteuid(), false,
+		func(_ context.Context, call string) (llmprofile.View, error) {
+			return profileView(call), nil
+		}, func(context.Context, agent.Launch) error {
+			t.Error("a launch with an unknown name reached Temporal")
+
+			return nil
+		})
+
+	long := strings.Repeat("x", 100)
+
+	for name, member := range map[string]string{
+		"llm_profile":        `"llm_profile":"claude-code:primary",`,
+		"image_digest":       `"image_digest":"sha256:` + strings.Repeat("a", 64) + `",`,
+		"time_limit_seconds": `"time_limit_seconds":60,`,
+		"harness_settings":   `"harness_settings":{},`,
+		"allowed_commands":   `"harnessSettings":{"allowed_commands":[]},`,
+		"refused_options": `"harnessSettings":{"allowedCommands":[` +
+			`{"command":"cat","refused_options":["-v"]}]},`,
+		long[:64]: `"` + long + `":1,`,
+	} {
+		asked := strings.Replace(launchBody, "{", "{"+member, 1)
+		status, headers, body := send(srv.dial(t), postLaunch, len(asked), asked)
+
+		if status != http.StatusBadRequest || headers.Get("Location") != "" ||
+			!strings.Contains(body, `"field":"`+name+`"`) {
+			t.Errorf("%s: got %d, %v, %s", name, status, headers, body)
+		}
+	}
+}
+
 // Safety: a list reaches the harness intact, and only on an image tested with the hook.
 func TestLaunchCommands(t *testing.T) {
 	t.Parallel()
@@ -408,9 +444,9 @@ type commandCase struct{ request, settings, want, problem string }
 
 func commandCases() []commandCase {
 	const (
-		list   = `[{"command":"git diff","refused_options":["--output"]},{"command":"cat"}]`
-		field  = `"field":"harness_settings.allowed_commands"`
-		prefix = `"harness_settings":{"allowed_commands":`
+		list   = `[{"command":"git diff","refusedOptions":["--output"]},{"command":"cat"}]`
+		field  = `"field":"harnessSettings.allowedCommands"`
+		prefix = `"harnessSettings":{"allowedCommands":`
 	)
 
 	// Six bytes on the wire for each byte of both the longest prompt and the longest list.
@@ -424,15 +460,15 @@ func commandCases() []commandCase {
 		{other, "", "", ""},
 		{other, prefix + "[]}", "", field},
 		{other, prefix + list + "}", "", field},
-		{launchBody, `"harness_settings":null`, "", invalid},
+		{launchBody, `"harnessSettings":null`, "", invalid},
 		{launchBody, prefix + "null}", "", invalid},
-		{launchBody, `"harness_settings":{"other":[]}`, "", invalid},
+		{launchBody, `"harnessSettings":{"other":[]}`, "", invalid},
 		{launchBody, prefix + `[{"command":"cat","Other":1}]}`, "", invalid},
 		{launchBody, prefix + `[{"command":"cat"},{"command":"cat"}]}`, "", field},
-		{launchBody, prefix + `[{"command":"cat","refused_options":["bad"]}]}`, "", field},
+		{launchBody, prefix + `[{"command":"cat","refusedOptions":["bad"]}]}`, "", field},
 		{launchBody, prefix + strings.Replace(long, "0061", "0061a", 1) + "}", "", field},
 		{big, prefix + long + "}", strings.ReplaceAll(long, `\u0061`, "a"), ""},
-		{launchBody, `"harness_settings":{}`, "", ""},
+		{launchBody, `"harnessSettings":{}`, "", ""},
 		{launchBody, prefix + "[]}", "[]", ""},
 		{launchBody, prefix + list + "}", list, ""},
 		{codex, "", "", ""},
@@ -454,7 +490,7 @@ func checkLaunchCommand(t *testing.T, sent agent.Launch, list string) {
 	requireOK(t, json.Unmarshal(stored, &launch))
 	requireOK(t, launch.Validate())
 
-	if strings.Contains(string(stored), `"harness_settings"`) != (list != "") {
+	if strings.Contains(string(stored), `"harnessSettings"`) != (list != "") {
 		t.Fatalf("unexpected settings in %.300s", stored)
 	}
 
@@ -659,7 +695,7 @@ func limitedBody(field string) string {
 		return launchBody
 	}
 
-	return strings.Replace(launchBody, "{", `{"time_limit_seconds":`+field+",", 1)
+	return strings.Replace(launchBody, "{", `{"timeLimitSeconds":`+field+",", 1)
 }
 
 // startedLimit returns the limit of the launch that a request with this field starts, and
@@ -688,7 +724,7 @@ func expectLaunchReply(
 	accepted, err := wirecheck.Decode[serverv1.AgentLaunchAccepted](
 		checker, "AgentLaunchAccepted", []byte(strings.TrimSuffix(body, "<nil>")),
 	)
-	if lost || status != 202 || err != nil || accepted.LaunchId != launch.LaunchID {
+	if lost || status != 202 || err != nil || accepted.LaunchID != launch.LaunchID {
 		trial.Fatalf("reply got %d %s, %v", status, body, err)
 	}
 }

@@ -19,8 +19,8 @@ import (
 )
 
 const (
-	outcomeBody = `{"id":"` + partWorker + `","run":3,"reservation":4,"result":{"exit_code":255,
-		"started_at":"2026-12-02T01:00:00Z","finished_at":"2026-12-02T02:00:00Z",
+	outcomeBody = `{"id":"` + partWorker + `","run":3,"reservation":4,"result":{"exitCode":255,
+		"startedAt":"2026-12-02T01:00:00Z","finishedAt":"2026-12-02T02:00:00Z",
 		"stdout":{"size":9,"missing":false},"stderr":{"size":0,"missing":true}}}`
 	outcomeRoute = "POST /v1/starts/{id}/outcome"
 )
@@ -113,16 +113,16 @@ func TestOutcomeRefusals(t *testing.T) {
 
 	const (
 		bad  = http.StatusBadRequest
-		code = `"exit_code":255`
+		code = `"exitCode":255`
 	)
 
 	fake := new(startsFake)
 
 	for name, change := range map[string][2]string{
-		"a code below the range":   {code, `"exit_code":-1`},
-		"a code above the range":   {code, `"exit_code":256`},
+		"a code below the range":   {code, `"exitCode":-1`},
+		"a code above the range":   {code, `"exitCode":256`},
 		"neither code nor reason":  {code + ",", ""},
-		"an end without a start":   {`"started_at":"2026-12-02T01:00:00Z",`, ""},
+		"an end without a start":   {`"startedAt":"2026-12-02T01:00:00Z",`, ""},
 		"an unknown field":         {`"run":3`, `"run":3,"extra":1`},
 		"another kind of worker":   {partWorker, partStart},
 		"an empty reason":          {code, `"reason":""`},
@@ -150,7 +150,7 @@ func TestEndRoute(t *testing.T) {
 
 	const route = "POST /v1/starts/{id}/end"
 
-	body := strings.Replace(outcomeBody, `"run":3`, `"run":3,"creation_marker":true`, 1)
+	body := strings.Replace(outcomeBody, `"run":3`, `"run":3,"creationMarker":true`, 1)
 	fake := new(startsFake)
 	post := func(body string) (int, string) {
 		return postTo(t, route, end(quiet(), fake, time.Minute), body)
