@@ -252,7 +252,7 @@ func startHTTP2(ctx context.Context, secured net.Conn, scheme string) (*http.Cli
 	limits.MaxReceiveBufferPerStream = streamWindow
 	limits.MaxReceiveBufferPerConnection = connectionWindow
 
-	dialer := new(http.Transport) //nolint:forbidigo // The guest dialed, so nothing retries.
+	dialer := new(http.Transport) //nolint:forbidigo // Faults can't start HTTP/2 after accept.
 	dialer.Protocols, dialer.HTTP2 = &protocols, limits
 	dialer.DisableCompression, dialer.MaxResponseHeaderBytes = true, maxHeaderBytes
 	once := func(context.Context, string, string) (net.Conn, error) {

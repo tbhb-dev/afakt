@@ -99,7 +99,6 @@ func serve(
 	mux http.Handler,
 	heard *atomic.Bool,
 ) error {
-	// ast-grep-ignore: fault-handling-003 -- The guest has one host, and dials until its hello.
 	for {
 		conn, err := dial(ctx)
 		if err == nil {

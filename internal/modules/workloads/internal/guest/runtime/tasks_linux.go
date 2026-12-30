@@ -122,7 +122,6 @@ func (w *Workload) Cancel(taskID string) {
 		<-command.settled
 
 		err := command.signal(unix.SIGKILL, unix.PIDFD_SIGNAL_PROCESS_GROUP)
-		// ast-grep-ignore: fault-handling-002 -- A cancel has no caller left to hear of it.
 		if err != nil {
 			slog.Warn("a canceled command may still run", "task", command.id, "error", err)
 		}

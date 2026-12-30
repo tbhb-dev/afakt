@@ -6,12 +6,15 @@ package agent
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"strings"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/guest/capture"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/guest/dns"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/guest/osdrivers/linux/transparent"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/guest/osdrivers/sockets"
 )
 
 // resolvConf names the resolver of the guest's programs. /init creates it empty.
@@ -50,10 +53,12 @@ func network(ctx context.Context, names []string, dial capture.DialFunc) error {
 		return failure(workloads.GuestInternal, "network_names", err)
 	}
 
-	server, err := dns.Listen(ctx, dns.Address, table)
+	packets, listener, err := sockets.ListenPair(ctx, dns.Address)
 	if err != nil {
 		return failure(workloads.GuestInternal, "network_dns", err)
 	}
+
+	server := dns.Serve(packets, listener, table)
 
 	context.AfterFunc(ctx, server.Close)
 
@@ -67,8 +72,25 @@ func network(ctx context.Context, names []string, dial capture.DialFunc) error {
 		return failure(workloads.GuestInternal, "network_resolver", err)
 	}
 
-	err = capture.Start(ctx, table, dial)
+	address := fmt.Sprintf(":%d", capture.Port)
+
+	ipv4, err := transparent.Listen(ctx, "tcp4", address)
 	if err != nil {
+		return failure(workloads.GuestInternal, "network_capture", err)
+	}
+
+	ipv6, err := transparent.Listen(ctx, "tcp6", address)
+	if err != nil {
+		_ = ipv4.Close()
+
+		return failure(workloads.GuestInternal, "network_capture", err)
+	}
+
+	err = capture.Start(ctx, table, dial, ipv4, ipv6)
+	if err != nil {
+		_ = ipv4.Close()
+		_ = ipv6.Close()
+
 		return failure(workloads.GuestInternal, "network_capture", err)
 	}
 

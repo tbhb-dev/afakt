@@ -5,7 +5,6 @@ package dns
 
 import (
 	"context"
-	"fmt"
 	"io"
 	"net"
 	"sync"
@@ -30,24 +29,9 @@ type Server struct {
 	udp, tcp *dns.Server
 }
 
-// Listen binds address over UDP and TCP and answers until Close. With port 0,
-// both use the port that UDP gets. It serves at most 64 TCP connections at a
-// time, and closes any more at once.
-func Listen(ctx context.Context, address string, table *Table) (*Server, error) {
-	var config net.ListenConfig
-
-	packets, err := config.ListenPacket(ctx, "udp", address)
-	if err != nil {
-		return nil, fmt.Errorf("listen for DNS over UDP: %w", err)
-	}
-
-	listener, err := config.Listen(ctx, "tcp", packets.LocalAddr().String())
-	if err != nil {
-		_ = packets.Close()
-
-		return nil, fmt.Errorf("listen for DNS over TCP: %w", err)
-	}
-
+// Serve answers queries on packets and listener until Close. It serves at most
+// 64 TCP connections at a time, and closes any more at once.
+func Serve(packets net.PacketConn, listener net.Listener, table *Table) *Server {
 	server := &Server{address: packets.LocalAddr(), udp: dns.NewServer(), tcp: dns.NewServer()}
 	server.udp.PacketConn = packets
 	slots := make(chan struct{}, maxTCPConns)
@@ -64,7 +48,7 @@ func Listen(ctx context.Context, address string, table *Table) (*Server, error) 
 		<-started
 	}
 
-	return server, nil
+	return server
 }
 
 // limitListener closes each connection that has no free slot.

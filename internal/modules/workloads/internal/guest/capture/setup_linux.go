@@ -5,15 +5,11 @@ package capture
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net"
 	"os"
 	"os/exec"
 	"strings"
-	"syscall"
-
-	"golang.org/x/sys/unix"
 
 	_ "embed"
 )
@@ -30,9 +26,9 @@ const (
 )
 
 // Start makes afakt0, loads the capture rules and serves the captured
-// connections until ctx ends. It needs to run once in the guest, as root,
-// before any workload program starts.
-func Start(ctx context.Context, names Names, dial DialFunc) error {
+// connections on listeners until ctx ends. It needs to run once in the guest,
+// as root, before any workload program starts.
+func Start(ctx context.Context, names Names, dial DialFunc, listeners ...net.Listener) error {
 	err := setup(ctx)
 	if err != nil {
 		return err
@@ -41,15 +37,7 @@ func Start(ctx context.Context, names Names, dial DialFunc) error {
 	// Once, so that IPv4 and IPv6 share the limits.
 	dial = Limit(dial)
 
-	for network, option := range map[string][2]int{
-		"tcp4": {unix.SOL_IP, unix.IP_TRANSPARENT},
-		"tcp6": {unix.SOL_IPV6, unix.IPV6_TRANSPARENT},
-	} {
-		listener, err := transparent(ctx, network, option[0], option[1])
-		if err != nil {
-			return err
-		}
-
+	for _, listener := range listeners {
 		go Serve(ctx, listener, names, dial)
 	}
 
@@ -104,31 +92,4 @@ func run(ctx context.Context, stdin, command string) error {
 	}
 
 	return nil
-}
-
-// transparent listens with a socket that accepts connections to any address.
-func transparent(ctx context.Context, network string, level, option int) (net.Listener, error) {
-	var config net.ListenConfig
-
-	config.Control = func(_, _ string, raw syscall.RawConn) error {
-		var optionErr error
-
-		err := raw.Control(func(fd uintptr) {
-			optionErr = unix.SetsockoptInt(int(fd), level, option, 1)
-		})
-
-		err = errors.Join(err, optionErr)
-		if err != nil {
-			return fmt.Errorf("make the socket transparent: %w", err)
-		}
-
-		return nil
-	}
-
-	listener, err := config.Listen(ctx, network, fmt.Sprintf(":%d", Port))
-	if err != nil {
-		return nil, fmt.Errorf("listen for captured connections: %w", err)
-	}
-
-	return listener, nil
 }
