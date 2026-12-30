@@ -229,7 +229,6 @@ func (s *Server) httpServer(requests context.Context) *http.Server {
 	srv := new(http.Server)
 	srv.Handler = http.HandlerFunc(s.serve)
 	srv.ConnContext, srv.HTTP2 = withSocketUser, s.opts.HTTP2
-
 	if s.opts.UnencryptedHTTP2 {
 		var protocols http.Protocols
 
@@ -237,7 +236,6 @@ func (s *Server) httpServer(requests context.Context) *http.Server {
 		protocols.SetUnencryptedHTTP2(true)
 		srv.Protocols = &protocols
 	}
-
 	srv.BaseContext = func(net.Listener) context.Context {
 		return context.WithValue(requests, stoppingKey{}, s.gate.stopping())
 	}

@@ -10,7 +10,6 @@ ignore_directories([
     ".bazel-*",
     "bazel-*",
     "rules",
-    "api/openapi-typescript/node_modules",
     "design/node_modules",
     "design/agent-use/node_modules",
     "design/packages/*/node_modules",
