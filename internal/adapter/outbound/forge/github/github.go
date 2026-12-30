@@ -30,7 +30,8 @@ import (
 )
 
 const (
-	address   = "https://api.github.com"
+	host      = "api.github.com"
+	address   = "https://" + host
 	callLimit = 30 * time.Second // For both requests together.
 	maxAnswer = 4 << 20          // A list of pulls has their texts, of up to 65,536 characters each.
 	// A statement starts a minute in the past, for a forge whose clock is behind, and lasts less than ten.
@@ -84,7 +85,7 @@ func (c *Client) Token(
 	got := map[string]any{}
 
 	err = faults.Call(ctx, faults.Options{
-		Operation: "forge.github.token", Subject: "api.github.com", Limit: callLimit, Tries: 1,
+		Operation: "forge.github.token", Subject: host, Limit: callLimit, Tries: 1,
 	}, func(ctx context.Context) error {
 		path := "/repos/" + repo.Owner + "/" + repo.Name + "/installation"
 

@@ -84,10 +84,7 @@ func (c *Client) OpenPull(
 
 	var made pull
 
-	failed := cmp.Or(
-		unwritable,
-		c.call(ctx, "forge.github.open", token, http.MethodPost, address, body, &made),
-	)
+	failed := cmp.Or(unwritable, c.call(ctx, "open", token, http.MethodPost, address, body, &made))
 	if failed == nil && made.between(want) && made.ours(token.AppSlug) {
 		return made.answer(repo), nil
 	}
@@ -122,7 +119,7 @@ func (c *Client) find(
 
 		address := "/repos/" + repo.Owner + "/" + repo.Name + "/pulls?" + query.Encode()
 
-		err := c.call(ctx, "forge.github.pulls", token, http.MethodGet, address, nil, &got)
+		err := c.call(ctx, "pulls", token, http.MethodGet, address, nil, &got)
 		if err != nil {
 			return forge.Pull{}, err
 		}
@@ -152,8 +149,8 @@ func (c *Client) call(
 		http.StatusUnprocessableEntity: forge.Rejected,
 	}
 	options := faults.Options{
-		Operation: operation,
-		Subject:   "api.github.com",
+		Operation: "forge.github." + operation,
+		Subject:   host,
 		Limit:     callLimit,
 		Tries:     1,
 	}

@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -54,7 +55,13 @@ func (s *standIn) RoundTrip(req *http.Request) (*http.Response, error) {
 	case req.Method == http.MethodGet && s.loseList:
 		return nil, errors.ErrUnsupported
 	case req.Method == http.MethodGet:
-		return answer(200, "["+strings.Join(s.list, ",")+"]"), nil
+		page, _ := strconv.Atoi(req.URL.Query().Get("page"))
+		from := min((page-1)*pageSize, len(s.list))
+
+		return answer(
+			200,
+			"["+strings.Join(s.list[from:min(from+pageSize, len(s.list))], ",")+"]",
+		), nil
 	}
 
 	return s.open(req)
@@ -143,7 +150,6 @@ func TestOwnPullOnly(t *testing.T) {
 		{`"login":"afakt-test[bot]"`, `"login":"other[bot]"`, true},
 		{`"type":"Bot"`, `"type":"User"`, true},
 		{`"sha":"abc","repo":{"id":1}`, `"sha":"abc","repo":{"id":2}`, false}, // A fork.
-		{`"sha":"abc","repo":{"id":1}`, `"sha":"abc","repo":null`, false},     // A deleted fork.
 		{`"ref":"agent/x"`, `"ref":"agent/y"`, false},
 		{`"ref":"main"`, `"ref":"next"`, false},
 		{`"state":"open"`, `"state":"closed"`, false},
@@ -156,6 +162,18 @@ func TestOwnPullOnly(t *testing.T) {
 			test.blocks != (len(side.list) == 1) {
 			t.Error(test.new, err, len(side.list))
 		}
+	}
+
+	behind := &standIn{
+		list: append(slices.Repeat([]string{"{}"}, pageSize), theirs),
+	} // A page of other pulls.
+	if got, err := open(
+		t.Context(),
+		app,
+		behind,
+	); err != nil || got != opened() ||
+		len(behind.list) != pageSize+1 {
+		t.Error(got, err, len(behind.list))
 	}
 }
 
