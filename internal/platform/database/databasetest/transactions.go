@@ -440,13 +440,17 @@ func checkOwnReads(t *testing.T, env modules) {
 func checkKept(t *testing.T, env modules) {
 	t.Helper()
 
-	var joined []context.Context // Each one is kept past the end of its transaction.
+	joined := make([]context.Context, 0, 1) // Each one is kept past the end of its transaction.
 
 	must(t, inTx(t, env.mine, func(ctx context.Context) error {
 		joined = append(joined, context.WithoutCancel(ctx))
 
 		return nil
 	}))
+
+	if len(joined) == 0 {
+		t.Fatal("the transaction never ran")
+	}
 
 	kept := joined[len(joined)-1]
 

@@ -37,7 +37,6 @@ import (
 	modelproxy "go.tbhb.dev/afakt/internal/modules/models/afaktworkloadproxy"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/afaktworkloadproxy"
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/connections"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmprovider"
 	"go.tbhb.dev/afakt/internal/platform/egress"
 )
@@ -119,7 +118,13 @@ func verifySupervision(t *testing.T, host string, proxy func(*testing.T, string)
 	}
 
 	create := receive(ctx, t, fixture.guest.created)
-	verifyContainer(t, create, start.Receipt)
+	if create == nil {
+		t.Fatal("no container created")
+
+		return
+	}
+
+	verifyContainer(t, *create, start.Receipt)
 	fixture.noSecretInProcess(sessionState.proxy.process.Pid)
 
 	status, answer := fixture.request(ctx, create.CACertificate, host)
@@ -131,11 +136,12 @@ func verifySupervision(t *testing.T, host string, proxy func(*testing.T, string)
 		t.Fatal("the response contained the token")
 	}
 
-	verifySession(t, fixture, sessionState, create.Name, exits)
+	verifySession(ctx, t, fixture, sessionState, create.Name, exits)
 	fixture.noSecretInFiles()
 }
 
 func verifySession(
+	ctx context.Context,
 	t *testing.T,
 	fixture *world,
 	sessionState *session,
@@ -161,8 +167,8 @@ func verifySession(
 
 	close(fixture.guest.exited)
 
-	if code := *receive(ctx, t, exits); code != 7 {
-		t.Errorf("exit code = %d, want 7", code)
+	if code := receive(ctx, t, exits); code == nil || *code != 7 {
+		t.Errorf("exit code = %v, want 7", code)
 	}
 
 	err = sessionState.Save(ctx)
@@ -310,9 +316,9 @@ func newWorld(t *testing.T, proxy func(*testing.T, string) string) (context.Cont
 func (fixture *world) start(ctx context.Context, status int) vmprovider.Boot {
 	fixture.t.Helper()
 
-	guest := localSocket(fixture.t, "guest")
+	guest := localSocket(ctx, fixture.t, "guest")
 
-	server := localSocket(fixture.t, "link")
+	server := localSocket(ctx, fixture.t, "link")
 	if guest == nil || server == nil {
 		fixture.t.Fatal("the test sockets are unavailable")
 
@@ -415,11 +421,10 @@ func (fixture *world) serveGuest(ctx context.Context, listener net.Listener) {
 	go func() { _ = handler.Serve(ctx, peer, fixture.peer, mux) }()
 }
 
-func localSocket(t *testing.T, name string) net.Listener {
+func localSocket(ctx context.Context, t *testing.T, name string) net.Listener {
 	t.Helper()
 
 	// Keep the Unix socket path short under Bazel's long test temporary paths.
-	//nolint:usetesting // Bazel paths can exceed the Unix socket limit.
 	dir, err := os.MkdirTemp("/tmp", "afakt-")
 	if err != nil {
 		t.Fatal(err)
@@ -427,7 +432,7 @@ func localSocket(t *testing.T, name string) net.Listener {
 
 	t.Cleanup(func() { _ = os.RemoveAll(dir) })
 
-	listener, err := new(net.ListenConfig).Listen(t.Context(), "unix", filepath.Join(dir, name))
+	listener, err := new(net.ListenConfig).Listen(ctx, "unix", filepath.Join(dir, name))
 	if err != nil || listener == nil {
 		t.Fatal(err)
 
@@ -806,7 +811,8 @@ func (d fixtureDialer) Dial(
 ) (interface {
 	net.Conn
 	CloseWrite() error
-}, error) {
+}, error,
+) {
 	if name != "api.github.com" || port != 443 {
 		return nil, errFixtureSite
 	}

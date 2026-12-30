@@ -90,7 +90,8 @@ func (d publicDialer) Dial(
 ) (interface {
 	net.Conn
 	CloseWrite() error
-}, error) {
+}, error,
+) {
 	conn, err := d.DialContext(ctx, "tcp", net.JoinHostPort(name, strconv.Itoa(int(port))))
 	if err != nil {
 		return nil, fmt.Errorf("connect to the site: %w", err)

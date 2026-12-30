@@ -82,7 +82,7 @@ func verifyParentDeath(t *testing.T, mode string) {
 
 	ctx, fixture := newWorld(t, realProxy)
 
-	parent, machine := testGuestSocket(fixture)
+	parent, machine := testGuestSocket(ctx, fixture)
 	defer func() { _ = parent.Close() }()
 
 	boot := new(vmprovider.Boot)
@@ -161,10 +161,10 @@ func proveProxyEnds(ctx context.Context, t *testing.T, stdout io.ReadCloser, par
 	}
 }
 
-func testGuestSocket(fixture *world) (*os.File, <-chan struct{}) {
+func testGuestSocket(ctx context.Context, fixture *world) (*os.File, <-chan struct{}) {
 	fixture.t.Helper()
 
-	listener := localSocket(fixture.t, "death")
+	listener := localSocket(ctx, fixture.t, "death")
 	if listener == nil {
 		fixture.t.Fatal("no test listener")
 
