@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+# The title of openapi.yaml, which //api:openapi joins from the groups.
+openapi: 3.2.0
+info: {title: afakt, version: v1}
+paths: {}

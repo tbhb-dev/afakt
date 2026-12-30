@@ -1,0 +1,44 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+post:
+  operationId: reportStartOutcome
+  summary: Report how the main process of a claimed start ended.
+  description: >-
+    Records the outcome of the main process while the virtual machine may still exist. A repeated or late report
+    gets the same acknowledgment as the first.
+  parameters:
+    - {$ref: ../parameters/StartID.yaml}
+  requestBody:
+    required: true
+    description: The outcome of the main process.
+    content:
+      application/json:
+        schema: {$ref: ../schemas/StartOutcomeReport.yaml}
+  responses:
+    '200':
+      description: The outcome is acknowledged.
+      content:
+        application/json:
+          schema: {$ref: ../schemas/StartReportAnswer.yaml}
+    '400':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'InvalidRequest: the outcome message is malformed or over its size limit.'
+    '404':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'NotFound: no such start.'
+    '409':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'OutcomeNotAccepted: this worker and run don''t hold this start''s claim with this reservation.'
+    '503':
+      description: 'WorkersUnavailable or DatabaseUnavailable.'
+      content:
+        application/problem+json:
+          schema: {$ref: ../../../common/v1/schemas/Error.yaml}
+        text/plain:
+          schema: {$ref: ../../../common/v1/schemas/ServerStopping.yaml}
+    default: {$ref: ../../../common/v1/responses/Problem.yaml}
+  x-afakt-audit:
+    records: []
+    why: The call updates the start's outcome state and returns no secret value or credential.

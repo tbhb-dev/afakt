@@ -1,0 +1,45 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+post:
+  operationId: claimStart
+  summary: Claim a reserved start.
+  description: >-
+    Commits the worker's claim of a reserved start. Only the receipt lets the worker boot the virtual machine. The
+    receipt carries command and may carry llmProfile. A repeated claim returns the same receipt, also after a server
+    restart.
+  parameters:
+    - {$ref: ../parameters/StartID.yaml}
+  requestBody:
+    required: true
+    description: The worker, its run, and the reservation number.
+    content:
+      application/json:
+        schema: {$ref: ../schemas/StartClaimRequest.yaml}
+  responses:
+    '200':
+      description: Either the stored receipt or the disposition if the start already ended.
+      content:
+        application/json:
+          schema: {$ref: ../schemas/StartClaimAnswer.yaml}
+    '400':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'InvalidRequest: the claim message is malformed or over its size limit.'
+    '404':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'NotFound: no such start.'
+    '409':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'ClaimNotAccepted: this worker and run don''t hold this start''s reservation.'
+    '503':
+      description: 'WorkersUnavailable or DatabaseUnavailable.'
+      content:
+        application/problem+json:
+          schema: {$ref: ../../../common/v1/schemas/Error.yaml}
+        text/plain:
+          schema: {$ref: ../../../common/v1/schemas/ServerStopping.yaml}
+    default: {$ref: ../../../common/v1/responses/Problem.yaml}
+  x-afakt-audit:
+    records: []
+    why: Claiming a start records the worker's claim in the start's own state and returns no secret value or credential.

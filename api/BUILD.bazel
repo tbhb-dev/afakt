@@ -2,17 +2,78 @@
 # Copyright Tony Burns
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@aspect_rules_js//js:defs.bzl", "js_run_binary")
 load("@bazel_lib//lib:copy_to_bin.bzl", "copy_to_bin")
 load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
+load("@design_npm//:defs.bzl", "npm_link_all_packages")
+load("@design_npm//api:@redocly/cli/package_json.bzl", redocly_cli = "bin")
 
 # Every folder of schemas with Go types.
 _FOLDERS = [
+    "agents/v1",
+    "common/v1",
     "events/v1",
     "guest/v1",
     "server/v1",
+    "system/v1",
+    "worker/v1",
+    "workers/v1",
+    "workload/v1",
+    "workloads/v1",
 ]
 
-repo_files()
+# The groups of the public API, which openapi.yaml joins.
+_GROUPS = [
+    "agents",
+    "system",
+    "workers",
+    "workloads",
+]
+
+# The generate target writes openapi.yaml here, and git ignores it.
+repo_files(exclude = ["openapi.yaml"])
+
+npm_link_all_packages(name = "node_modules")
+
+# The bundler that joins a group's files. Bazel doesn't have it otherwise.
+redocly_cli.redocly_binary(
+    name = "redocly",
+    visibility = ["//api:__subpackages__"],
+)
+
+# A check reads the rules beside the copies of a group's files.
+copy_to_bin(
+    name = "lint",
+    srcs = ["lint.json"],
+    visibility = ["//api:__subpackages__"],
+)
+
+# Every group of the public API in one file. index.yaml gives it its title.
+js_run_binary(
+    name = "openapi",
+    srcs = ["index.yaml"] + ["//api/%s/v1:openapi" % group for group in _GROUPS],
+    outs = ["openapi.yaml"],
+    args = [
+        "join",
+        "api/index.yaml",
+    ] + ["api/%s/v1/openapi.yaml" % group for group in _GROUPS] + [
+        "--without-x-tag-groups",
+        "-o",
+        "api/openapi.yaml",
+    ],
+    env = {
+        "REDOCLY_SUPPRESS_NOTIFICATIONS": "true",
+        "REDOCLY_TELEMETRY": "off",
+    },
+    silent_on_success = False,
+    tool = ":redocly",
+)
+
+write_source_files(
+    name = "joined",
+    diff_test = False,
+    files = {"openapi.yaml": ":openapi.yaml"},
+)
 
 exports_files(
     [
@@ -51,6 +112,6 @@ copy_to_bin(
 # Writes every folder's generated files into the source tree, for the tools outside Bazel.
 write_source_files(
     name = "generate",
-    additional_update_targets = ["//api/%s:generate" % folder for folder in _FOLDERS],
+    additional_update_targets = [":joined"] + ["//api/%s:generate" % folder for folder in _FOLDERS],
     diff_test = False,
 )
