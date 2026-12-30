@@ -524,9 +524,10 @@ func checkLimited(found map[string][]string, folder string, files []source, only
 	}
 }
 
-// moved is where RFC 0018 puts code for one system that more than one module uses.
-// The rules on where such code goes don't cover it. The rule on imports does.
-var moved = regexp.MustCompile(`^internal/platform/osdrivers(/|$)`)
+// moved is where RFC 0018 puts code for one system, either below internal/platform when
+// more than one module uses it or inside a module's internal folder. The rules on where
+// such code goes don't cover it; the rule on imports does.
+var moved = regexp.MustCompile(`^internal/(platform|modules/[^/]+/internal)/osdrivers(/|$)`)
 
 // checkFile applies the rules for the file's folder.
 func checkFile(found map[string][]string, folder string, file source) {

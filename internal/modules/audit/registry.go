@@ -39,9 +39,7 @@ func NewRegistry(w Writer) *Registry {
 
 // Logger claims the actions and returns a logger for them. It refuses an action whose
 // name is claimed already, also twice in one call, and a refused call claims nothing.
-//
-//nolint:ireturn // Modules depend on the interface, never its type.
-func (r *Registry) Logger(actions ...Action) (Logger, error) {
+func (r *Registry) Logger(actions ...Action) (*ActionLogger, error) {
 	r.mutex.Lock()
 	defer r.mutex.Unlock()
 
@@ -60,16 +58,19 @@ func (r *Registry) Logger(actions ...Action) (Logger, error) {
 	}
 
 	// The caller can change its slice later.
-	return logger{writer: r.writer, actions: slices.Clone(actions)}, nil
+	return &ActionLogger{writer: r.writer, actions: slices.Clone(actions)}, nil
 }
 
-type logger struct {
+// ActionLogger logs records for the actions that a Registry assigned to it.
+type ActionLogger struct {
 	writer  Writer
 	actions []Action
 }
 
+var _ Logger = (*ActionLogger)(nil)
+
 // Log compares the whole action, so that a record can't give an action another kind.
-func (l logger) Log(ctx context.Context, record Record) error {
+func (l *ActionLogger) Log(ctx context.Context, record Record) error {
 	action := record.Action
 	if !slices.Contains(l.actions, action) {
 		return fmt.Errorf("%w: %s of kind %s", errNotClaimed, action.Name, action.Kind)
