@@ -9,7 +9,10 @@ repo_files()
 go_test(
     name = "systems_test",
     size = "small",
-    srcs = ["systems_test.go"],
+    srcs = [
+        "osdrivers_test.go",
+        "systems_test.go",
+    ],
     # The test reads every Go file, so every file is its input.
     data = [
         "//:repo_files",
