@@ -21,23 +21,24 @@ x-afakt-relations:
 
 Both sides are in [Z3](../zones/user-account.md).
 
-## What crosses
+## Attack surface
 
-These go over the server's Unix socket `link.sock`:
+These entry points are on the server's Unix socket `link.sock`:
 
-- **From a supervisor:** the model requests of its workload, and the answers. The supervisor adds the workload's ID and the LLM profile. The requests come from the guest, so they're as untrusted as the guest is.
-- **To a worker:** the [copy of a repository](../assets/repository-copy.md) for an agent run. The worker sends the launch's ID, and the server gives each copy out once.
-- **To the server:** reports about a worker, with its ID, name, version, and free room. While it runs, a named `afakt-worker` sends such reports again and again.
-- **From a worker, about a workload start that it has claimed:** the standard output and error of the main process in parts (`output`), and the exit status (`outcome`). After the virtual machine has stopped, the worker also reports the end of the start (`end`). The output comes from the guest, and it's untrusted.
+| Entry point | Data |
+| --- | --- |
+| Model requests, from a supervisor | The requests of its workload, and the answers. The supervisor adds the workload's ID and the LLM profile. The requests come from the guest, so they're as untrusted as the guest is |
+| Repositories, for a worker | The [copy of a repository](../assets/repository-copy.md) for an agent run. The worker sends the launch's ID, and the server gives each copy out once |
+| Reports about a worker | Its ID, name, version, and free room. While it runs, a named `afakt-worker` sends such reports again and again |
+| `GET preparation`, for the worker with a reserved or claimed start | The server's answer with what the worker needs to prepare the start |
+| `GET input`, for the worker that has claimed the start | The files that go into the workload |
+| `POST claim`, from the worker with the reservation for the start | The worker's claim of a reserved start |
+| `POST refusal`, from the same worker | The worker's word that it doesn't take a reserved start |
+| `output`, from the worker that has claimed the start | The standard output and error of the main process in parts. They come from the guest, and they're untrusted |
+| `outcome`, from the same worker | The exit status |
+| `end`, from the same worker | The end of the start, after the virtual machine has stopped |
 
-The last three are routes below `/v1/starts/{id}/`, and so are the ones in this table. They're all on `main`. But no worker claims a start yet, so nobody uses these routes today:
-
-| Route | Contents | Who may call it |
-| --- | --- | --- |
-| `GET preparation` | The server's answer with what the worker needs to prepare the start | The worker with a reserved or claimed start |
-| `GET input` | The files that go into the workload | The worker that has claimed the start |
-| `POST claim` | The worker's claim of a reserved start | The worker with the reservation for the start |
-| `POST refusal` | The worker's word that it doesn't take a reserved start | The same worker |
+The last seven are routes below `/v1/starts/{id}/`. They're all on `main`. But no worker claims a start yet, so nobody uses these routes today.
 
 ## What protects it
 

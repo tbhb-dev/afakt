@@ -43,11 +43,11 @@ Before the claim, the start waits again, before any command has run. After the c
 
 ## Cause
 
-The worker's computer is off or asleep, its program has stopped, or the connection to the server is down. Probability is 2, a guess.
+The worker's host is off or asleep, its program has stopped, or the connection to the server is down. Probability is 2, a guess.
 
 ## Prevention
 
-Keep the worker's computer awake and connected while it has work.
+Keep the worker's host awake and connected while it has work.
 
 ## Detection
 
@@ -61,7 +61,7 @@ Every five seconds, the server with the database lock looks at the reservations 
 
 ### What to do
 
-Start by checking the worker's computer and restarting `afakt-worker` on it. For a computer that's lost, there's [`afakt worker remove NAME --force`](../../../manual/reference/commands/afakt/afakt-worker-remove.1.md). Each of its workloads is then `lost`.
+Start by checking the worker's host and restarting `afakt-worker` on it. For a host that's lost, there's [`afakt worker remove NAME --force`](../../../manual/reference/commands/afakt/afakt-worker-remove.1.md). Each of its workloads is then `lost`.
 
 ### Not built yet
 

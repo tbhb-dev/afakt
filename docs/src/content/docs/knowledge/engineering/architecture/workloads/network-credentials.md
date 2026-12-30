@@ -70,7 +70,7 @@ Each secret has a [type](../secrets/types.md#types), such as `codex-login`. Each
 
 A **harness** is the program that talks to the model, such as Claude Code, Codex, or Antigravity (`agy`). Most have a setting for the address of the provider's API, and afakt points it to `llm.afakt.internal`. From there, the request goes to the **LLM gateway**, a part of the server that has the secrets. This page calls it the gateway from here on. afakt uses those settings so it doesn't have to change the harness.
 
-![First, afakt-workload signs a certificate for afakt-workload-proxy. With a placeholder in it, the harness in the guest sends its request to the proxy. That passes on the same request with the launch token, over the supervisor connection that afakt-workload holds, to the gateway in the server. The gateway finds the launch and its LLM profile, and replaces the placeholder. The request with the secret goes to the model provider. The gateway passes the provider's answer on to the harness unchanged.](./network-credentials.d2)
+![First, afakt-workload signs a certificate for afakt-workload-proxy. With a placeholder in it, the harness in the guest sends its request to the proxy. That passes on the same request with the launch token, over the supervisor-server connection that afakt-workload holds, to the gateway in the server. The gateway finds the launch and its LLM profile, and replaces the placeholder. The request with the secret goes to the model provider. The gateway passes the provider's answer on to the harness unchanged.](./network-credentials.d2)
 
 | Step | What happens | Who |
 | --- | --- | --- |
@@ -78,7 +78,7 @@ A **harness** is the program that talks to the model, such as Claude Code, Codex
 | 2 | Recognize the name, and pass the connection to the proxy's **model endpoint**. No other port works on this name | Supervisor |
 | 3 | End the encrypted session, with a certificate for this name | Proxy |
 | 4 | Read the request's head and check it. The names in `CONNECT`, in the handshake, and in `Host` have to match | Proxy |
-| 5 | Send one `POST /v1/llm/requests` over the supervisor connection, with the harness's request as its body | Proxy |
+| 5 | Send one `POST /v1/llm/requests` over the [proxy-server connection](../../../terms/proxy-server-connection.md), with the harness's request as its body | Proxy |
 | 6 | Find the workload, its open launch, and the launch's [LLM profile](#profiles) | Gateway |
 | 7 | Write a record of the request. Without the record, the request fails | Gateway |
 | 8 | Check the state of the secret and the spending limit, if the request has the placeholder | Gateway |
@@ -86,7 +86,7 @@ A **harness** is the program that talks to the model, such as Claude Code, Codex
 | 10 | Replace the placeholder with the secret, and send the request to the provider | Gateway |
 | 11 | Pass each part of the answer on at once, unchanged | Gateway |
 
-**The harness's request doesn't say who it's from.** Step 6 uses the supervisor connection and the server's own records. A copied placeholder or a forged header can't change the LLM profile.
+**The harness's request doesn't say who it's from.** Step 6 uses the supervisor-server connection and the server's own records. A copied placeholder or a forged header can't change the LLM profile.
 
 **The harness's request is the body of another one,** which keeps their headers apart (proposed):
 
@@ -173,14 +173,14 @@ With `agy`, the gateway compares the raw request path before the first `?` and l
 | --- | --- |
 | Connections to the model endpoint | 16 for each workload, and 16 new ones per second. One more closes at once |
 | Model requests at a time | 16 for each launch |
-| New requests on the supervisor connection | 32 per second, with bursts of 16 |
+| New requests on the supervisor-server connection | 32 per second, with bursts of 16 |
 | Encrypted handshake | 10 seconds |
 | Head of a request | 64 KiB, within 10 seconds |
 | Body of a request | 32 MiB. 128 MiB at a time for each workload, and 512 MiB for the server |
 | Upload | 30 seconds without progress, or 5 minutes in total |
-| Supervisor connection without a frame from the server | Send an HTTP/2 ping after 15 seconds |
-| Supervisor connection read without progress | 30 seconds |
-| Supervisor connection write without progress | 30 seconds, including the connection preface |
+| Supervisor-server connection without a frame from the server | Send an HTTP/2 ping after 15 seconds |
+| Supervisor-server connection read without progress | 30 seconds |
+| Supervisor-server connection write without progress | 30 seconds, including the connection preface |
 | Complete provider response head | 4 minutes and 45 seconds from arrival at the gateway, including preparation |
 | Gap in the answer, or a harness that stops reading | 5 minutes |
 | Idle connection of a harness | 60 seconds |
@@ -301,7 +301,7 @@ Single requests aren't in the audit log. Each has a row in the gateway's own tab
 
 | Failure | Result |
 | --- | --- |
-| The supervisor connection breaks during an answer | The harness sees a broken connection and tries again by itself. afakt never repeats a model request |
+| The supervisor-server connection breaks during an answer | The harness sees a broken connection and tries again by itself. afakt never repeats a model request |
 | The server is down | Model requests get `503` with `server-unavailable`. The workload runs on |
 | The server stops answering on an open connection | The supervisor logs `server-hangs` for each affected request. A request waiting for its response head gets `504` with `server-hung` if the harness can still read it |
 | The launch ends | Open requests end, and new ones get `403` |

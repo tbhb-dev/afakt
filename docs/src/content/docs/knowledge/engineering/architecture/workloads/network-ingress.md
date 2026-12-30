@@ -32,11 +32,11 @@ An agent has started a web server in its workload, and a person wants to look at
 
 **A port opens only through a published port.** That's a record on the server with one port of one workload, and the people who may use it. What the guest reports about its ports never opens anything.
 
-**Most parts of this page are proposals.** Decisions have settled the guest connection and the supervisor connection with their tunnels, the WebSockets between a person's programs and the server, and the commands `port list` and `port forward`.
+**Most parts of this page are proposals.** Decisions have settled the guest-proxy connection and the supervisor-server connection with their tunnels, the WebSockets between a person's programs and the server, and the commands `port list` and `port forward`.
 
 [Workload model](model.md) defines the terms. For traffic in the other direction, see [Network egress](network-egress.md).
 
-![A browser, or a port forward, connects to the afakt server. The server checks whether this person may open the port, and sends the request to open it to afakt-workload-proxy. The proxy asks afakt-workload whether the published port and its generation are valid, and gets the permission. It sends the request on to afakt-guest-agent, which connects to the program in the container. The guest agent then answers and opens a tunnel to the proxy on the guest connection, and the proxy opens one to the server on the supervisor connection. From then on, bytes flow between the person and the program.](./network-ingress.d2)
+![A browser, or a port forward, connects to the afakt server. The server checks whether this person may open the port, and sends the request to open it to afakt-workload-proxy. The proxy asks afakt-workload whether the published port and its generation are valid, and gets the permission. It sends the request on to afakt-guest-agent, which connects to the program in the container. The guest agent then answers and opens a tunnel to the proxy on the guest-proxy connection, and the proxy opens one to the server on the supervisor-server connection. From then on, bytes flow between the person and the program.](./network-ingress.d2)
 
 ## Finding ports
 
@@ -155,14 +155,14 @@ The path isn't always enough. A lot of development servers run as `node`, so afa
 | Step | What happens | Who |
 | --- | --- | --- |
 | 1 | Check that this person may open the published port | Server |
-| 2 | Send `openPort` over the supervisor connection, with an ID for the tunnel, the published port, and the generation | Server |
+| 2 | Send `openPort` on the control stream that the proxy opened over the supervisor-server connection, with an ID for the tunnel, the published port, and the generation | Server |
 | 3 | Ask the supervisor for its [check](#check-on-the-host) (proposed) | Proxy |
 | 4 | Send `openPort` to the guest | Proxy |
 | 5 | Connect to the program within 1 second, and answer | Guest agent |
-| 6 | Open the tunnel, `POST /v1/ports/TUNNEL`, on the guest connection, within 1 second | Guest agent |
-| 7 | Open the same on the supervisor connection, and copy the messages between the two without a change | Proxy |
+| 6 | Open the tunnel, `POST /v1/ports/TUNNEL`, on the guest-proxy connection, within 1 second | Guest agent |
+| 7 | Open the same on the [proxy-server connection](../../../terms/proxy-server-connection.md), and copy the messages between the two without a change | Proxy |
 
-**The guest opens the tunnel, although the host requests the connection.** In HTTP/2, only the client can open a stream, and the guest is the client on the guest connection. The proxy is the client on the supervisor connection, which the supervisor opens and encrypts. [VM control API](vm-control-api.md#from-the-guest-to-the-server) has the details. Both work the same way: the other side asks on the control stream, and the client opens the tunnel.
+**The guest opens the tunnel, although the host requests the connection.** In HTTP/2, only the client can open a stream, and the guest is the client on the guest-proxy connection. The proxy is the client on the proxy-server connection, opening streams through a pipe over the supervisor-server connection that the supervisor opens and encrypts. [VM control API](vm-control-api.md#from-the-guest-to-the-server) has the details. Both work the same way: the other side asks on the control stream, and the client opens the tunnel.
 
 **The worker isn't on this path.** It can restart while a person uses a preview.
 
@@ -176,12 +176,12 @@ The path isn't always enough. A lot of development servers run as `node`, so afa
 
 **The server decides, and step 3 only guards against mistakes.** The supervisor doesn't run a rule, and no rule can loosen its check:
 
-- The request came over the supervisor connection.
+- The request came over the supervisor-server connection.
 - Its copy of the data has the published port, and the port is `live`.
 - The generation fits, and is from this boot.
 - The [limits](#limits) allow one more connection.
 
-The supervisor gets its copy with the signed revisions that [Network policies](network-policies.md) describes. **If it hasn't had news for 5 minutes, it refuses new connections and closes open ones.** Without news, it can't know that somebody unpublished a port. When the supervisor connection is down, the server can't ask for a connection anyway. The rule is for a connection that only works in part.
+The supervisor gets its copy with the signed revisions that [Network policies](network-policies.md) describes. **If it hasn't had news for 5 minutes, it refuses new connections and closes open ones.** Without news, it can't know that somebody unpublished a port. When the supervisor-server connection is down, the server can't ask for a connection anyway. The rule is for a connection that only works in part.
 
 ### Connection in the guest
 
@@ -322,7 +322,7 @@ When there's nothing to show from the program, the server returns a page of its 
 | Page | When | Behavior |
 | --- | --- | --- |
 | Not listening | The state is `waiting` | Tries again every 2 seconds. If the workload has no running instance, the page says so and doesn't try again |
-| Reconnecting | The supervisor connection is down | Tries again |
+| Reconnecting | The supervisor-server connection is down | Tries again |
 | Disabled | Another program has the port | Asks the owner to confirm it |
 | Quarantined | The workload is in quarantine | `503`, and doesn't try again |
 | Ended | The published port or the workload no longer exists | `410`, forever |
@@ -448,9 +448,9 @@ The calls count as the launch's. The server finds out which launch it's, and the
 **Another workload can't connect,** as [Workload identity](identity.md) says. Later, tests in one workload could use an API server in another one (proposed):
 
 1. Workload B connects to `NAME.port.afakt.internal`. That's an internal name, so it gets a virtual IP address and never a real one.
-2. B's supervisor checks its rule `connect`, and the stream goes over B's supervisor connection.
+2. B's supervisor checks its rule `connect`, and the stream goes over B's supervisor-server connection.
 3. The server checks the rule `open`, with B's agent as the one who asks, and `via` set to `service`.
-4. The server connects the stream to a tunnel on A's supervisor connection. From there, it's a connection like any other.
+4. The server connects the stream to a tunnel on A's supervisor-server connection. From there, it's a connection like any other.
 
 Both sides have a say that way. B's rules can forbid the connection, and A's published port has to allow B. Each leaves an [audit record](../audit/actions.md#network): `network.connect` at B's supervisor, and `ports.open` at the server.
 
@@ -516,9 +516,9 @@ These numbers are a proposal:
 | Upload in one request | 1 GiB. A setting | `413` |
 | Bandwidth | A limit for each workload that nothing else shares. No number yet | It gets slower |
 
-**They have their own part of the guest connection's streams.** A browser opens up to 6 connections for a page, plus another for live reload. The server also keeps some unused ones. If they shared the streams of commands, open tabs could block a signal. [VM control API](vm-control-api.md#streams) has the numbers for the whole guest connection: 144 streams, and a window of 9 MiB for the connection.
+**They have their own part of the guest-proxy connection's streams.** A browser opens up to 6 connections for a page, plus another for live reload. The server also keeps some unused ones. If they shared the streams of commands, open tabs could block a signal. [VM control API](vm-control-api.md#streams) has the numbers for the whole guest-proxy connection: 144 streams, and a window of 9 MiB for the connection.
 
-**On the supervisor connection, the windows for flow control grow with the distance.** With the 64 KiB of the guest connection, an upload to a host 20 milliseconds away would stop at about 3 MiB/s. Go's HTTP/2 client adjusts them up to a cap, and the bandwidth limit covers the total.
+**On the supervisor-server connection, the windows for flow control grow with the distance.** With the 64 KiB of the guest-proxy connection, an upload to a host 20 milliseconds away would stop at about 3 MiB/s. Go's HTTP/2 client adjusts them up to a cap, and the bandwidth limit covers the total.
 
 ## When something fails
 
@@ -528,8 +528,8 @@ These numbers are a proposal:
 | Another program takes the port | Close | The published port is `disabled` |
 | The worker restarts | Go on | Nothing |
 | The server restarts | Close | The browser connects again. Published ports, shares, and sessions are in the database, so cookies remain valid |
-| The supervisor connection breaks | Close. New ones fail at once | A page that tries again |
-| The guest connection breaks | Close | The same page. When the guest agent is back, the proxy starts a new watch. A published port stays `live` if its program is still there. Otherwise, it's `waiting` or `disabled` |
+| The supervisor-server connection breaks | Close. New ones fail at once | A page that tries again |
+| The guest-proxy connection breaks | Close | The same page. When the guest agent is back, the proxy starts a new watch. A published port stays `live` if its program is still there. Otherwise, it's `waiting` or `disabled` |
 | The supervisor or the proxy crashes | Close | The instance is `Lost`, and the published port is `waiting` (proposed) |
 | The workload terminates | Close | `410`, forever. A new workload has new published ports |
 | Over the connection limit | Continue | `429` for new ones |
@@ -560,7 +560,7 @@ Viewers get the page with `503`. A page with live reload that tries to connect a
 - **Changes.** Verify a restart of a development server, another program on the same port, and two programs with the same path. Check that `openPort` with an old generation gets `stale_listener`.
 - **Load.** Run a real browser against development servers with 48 connections at once. Commands and signals must remain fast.
 - **Closing.** Unpublish, end a share, and start a quarantine, each with an open WebSocket, an open event stream, and a port forward. Measure the time until the browser and the program notice. Repeat while a connection is opening, and with a second person whose access remains.
-- **Broken supervisor connection.** After 5 minutes without a revision, the supervisor refuses connections.
+- **Broken supervisor-server connection.** After 5 minutes without a revision, the supervisor refuses connections.
 - **One direction ends.** A client that has finished sending still gets its answer, and the place is free afterwards.
 - **Browser.** Test a cookie from one preview for the shared domain and a service worker after the end of its preview. Also test passing the code in a form with a `Lax` cookie.
 - **Requests between sites.** Check that a form from one preview to another and a preview in a frame both get `403`. Calls from a preview to the API or editor must also get `403`.
