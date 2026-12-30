@@ -48,6 +48,14 @@ func (d Data) Text(field string) string {
 	return text
 }
 
+// Whole returns the number of a field, or 0 if there's no such field of a number. The schema
+// of a type makes sure that the number of a whole one has no fraction.
+func (d Data) Whole(field string) int64 {
+	number, _ := d.fields()[field].(float64)
+
+	return int64(number)
+}
+
 // Encode returns the data as the JSON object that the secret store keeps. It refuses text that
 // isn't UTF-8.
 func (d Data) Encode() ([]byte, error) {

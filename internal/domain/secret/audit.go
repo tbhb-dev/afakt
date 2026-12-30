@@ -28,6 +28,8 @@ const (
 	ProfileLoad   = "profile-load" // Loading an LLM profile's secret, for no launch.
 	ImageRegistry = "image-registry"
 	ImagePull     = "image-pull" // One pull of afakt's private image, for no launch.
+	ForgePort     = "forge-port"
+	PullRequests  = "pull-requests" // The port's calls that read and open pulls, for no launch.
 )
 
 // AuditEntry is one entry of the audit log. It never holds a value. Fields that

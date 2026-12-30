@@ -69,7 +69,9 @@ A **grant** allows one part of the server to use one secret for one purpose:
 | LLM gateway | Loading the secret of an LLM profile (`profile-load`) | When the server stops, the secret gets a new version, or someone deletes the secret or its last profile |
 | Image registry | One pull of afakt's private image (`image-pull`) | With the pull |
 | Webhook receiver (proposed) | Checking the signature of webhooks | A day after the secret gets a new version, and at once when the server stops or someone deletes the secret |
-| [Forge port](../project-management/integration-service/calls.md#credentials) (proposed) | Calls to a forge | When the server stops, the secret gets a new version, or someone deletes it |
+| [Forge port](../project-management/integration-service/calls.md#credentials) | Calls to a forge that read and open pulls (`pull-requests`) | When the server stops, the secret gets a new version, or someone deletes it (proposed) |
+
+**The forge port's grant exists, and nothing asks for it yet.** It takes a project and the name of a `github-app` secret in that project, and gives the App's ID and key. It takes a secret that's `ready` or `unchecked`, and never changes the state, because only a call to the forge can check a key. If the value is gone or doesn't fit its type, the state becomes `missing`.
 
 **Every grant also ends when the server stops, the secret gets a new version, or someone [deletes](rotation.md#deletion) it.** If the type allows that part, the secrets service writes the [grant's one record](../audit/record.md#the-grant-of-a-credential) and hands out the value. The part keeps the value and the grant's ID in memory. Launches with the same secret share the value there, and each has a grant of its own (proposed). Today, the gateway only has the grant from loading, and all requests share it.
 

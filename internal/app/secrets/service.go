@@ -156,6 +156,10 @@ type Grant struct {
 // Value returns the one field of the secret's data that a user of its type gets.
 func (g Grant) Value() []byte { return g.value() }
 
+// AppID returns the ID of the App in a grant of a github-app secret, whose Value is the
+// App's private key. It's 0 for every other type.
+func (g Grant) AppID() int64 { return g.data.Whole("appID") }
+
 // GrantModelRequests lets the LLM gateway use a secret for the model requests of
 // one launch.
 func (s *Service) GrantModelRequests(
@@ -301,6 +305,11 @@ func (s *Service) grantHeld(
 
 	item, err := s.values.Get(ctx, secret.Key(s.deployment, record.ID, record.Version))
 	if err != nil {
+		// The forge port's grant also marks a secret whose item is gone.
+		if part == secret.ForgePort && errors.Is(err, secret.ErrSecretNotFound) {
+			err = errors.Join(err, s.markMissing(ctx, record))
+		}
+
 		return Grant{}, fmt.Errorf("grant: %w", err)
 	}
 

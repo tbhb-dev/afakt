@@ -83,6 +83,15 @@ func TestDataKeepsOtherKinds(t *testing.T) {
 	}
 }
 
+func TestDataWhole(t *testing.T) {
+	t.Parallel()
+
+	data := secret.NewData(map[string]any{"number": 123456.0, "text": "7"})
+	if data.Whole("number") != 123456 || data.Whole("text") != 0 || data.Whole("absent") != 0 {
+		t.Error("Whole gave another number")
+	}
+}
+
 // Neither a decoder nor an encoder repairs what isn't UTF-8, and no error has the input.
 func TestDataRefusesWhatItCantKeep(t *testing.T) {
 	t.Parallel()

@@ -53,18 +53,22 @@ func SecretAudit(t *testing.T, log auditLog, database *sql.DB) {
 	pulled.GrantID = secret.NewGrantID(time.Now(), idbytes.New())
 	pulled.Part, pulled.Purpose = secret.ImageRegistry, secret.ImagePull
 
+	opened := loaded // A call of the forge port, which has no launch either.
+	opened.GrantID = secret.NewGrantID(time.Now(), idbytes.New())
+	opened.Part, opened.Purpose = secret.ForgePort, secret.PullRequests
+
 	other := created
 	other.SecretID, other.Actor = secret.NewID(time.Now(), idbytes.New()), "second"
 
 	var everything secret.AuditQuery
 
-	refuseValues(t, log, created, granted, loaded, pulled)
-	refuseLaunches(t, log, granted, created, loaded, pulled)
-	refuseMismatchedParts(t, log, loaded, pulled)
+	refuseValues(t, log, created, granted, loaded, pulled, opened)
+	refuseLaunches(t, log, granted, created, loaded, pulled, opened)
+	refuseMismatchedParts(t, log, loaded, pulled, opened)
 	checkEntries(t, log, everything)
 	checkCreation(t, log, created.SecretID, false)
 
-	for _, entry := range []secret.AuditEntry{created, other, granted, loaded, pulled} {
+	for _, entry := range []secret.AuditEntry{created, other, granted, loaded, pulled, opened} {
 		must(t, log.AppendSecretAudit(t.Context(), entry))
 	}
 
@@ -81,12 +85,13 @@ func SecretAudit(t *testing.T, log auditLog, database *sql.DB) {
 	last := created
 	last.Actor = "last"
 
-	records := checkEntries(t, log, everything, created, other, granted, loaded, pulled, last)
+	all := []secret.AuditEntry{created, other, granted, loaded, pulled, opened, last}
+	records := checkEntries(t, log, everything, all...)
 	checkQueries(t, log, created.SecretID, sharedTime(t, records),
-		created, granted, loaded, pulled, last)
+		created, granted, loaded, pulled, opened, last)
 	checkNoColumnHolds(t, database, madeUp)
 	refuseChanges(t, database)
-	checkEntries(t, log, everything, created, other, granted, loaded, pulled, last)
+	checkEntries(t, log, everything, all...)
 }
 
 // sharedTime returns the time of the first and the last entry, which is one.
@@ -178,15 +183,18 @@ func refuseLaunches(
 	}
 }
 
-// refuseMismatchedParts expects image-registry and image-pull to appear only together.
+// refuseMismatchedParts expects image-registry and image-pull to appear only together, and
+// forge-port and pull-requests too.
 func refuseMismatchedParts(
-	t *testing.T, log secrets.AuditLog, loaded, pulled secret.AuditEntry,
+	t *testing.T, log secrets.AuditLog, loaded, pulled, opened secret.AuditEntry,
 ) {
 	t.Helper()
 
+	wrongLoad, wrongOpen := loaded, opened
+	wrongLoad.Purpose, wrongOpen.Purpose = secret.PullRequests, secret.ProfileLoad
 	loaded.Purpose, pulled.Purpose = secret.ImagePull, secret.ProfileLoad
 
-	for _, entry := range []secret.AuditEntry{loaded, pulled} {
+	for _, entry := range []secret.AuditEntry{loaded, pulled, wrongLoad, wrongOpen} {
 		err := log.AppendSecretAudit(t.Context(), entry)
 		checkRefusal(t, err, "secret_audit_events_event_grant_check")
 	}
