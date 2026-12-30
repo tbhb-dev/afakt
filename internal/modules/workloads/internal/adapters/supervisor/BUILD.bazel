@@ -37,6 +37,7 @@ go_test(
     srcs = [
         "credentials_internal_test.go",
         "lifetime_internal_test.go",
+        "output_internal_test.go",
         "supervisor_internal_test.go",
     ],
     data = ["//cmd/afakt-workload-proxy-next"] + glob(["testdata/fuzz/**"]),

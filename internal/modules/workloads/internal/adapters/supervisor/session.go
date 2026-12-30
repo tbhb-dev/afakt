@@ -31,7 +31,8 @@ type session struct {
 	cancel     context.CancelFunc
 	ended      chan struct{}
 	outputDone chan struct{}
-	err        error // published by closing ended
+	cutOutput  context.CancelFunc // ends the drain of a stream that doesn't end
+	err        error              // published by closing ended
 }
 
 var _ vmprovider.Session = (*session)(nil)
@@ -141,27 +142,31 @@ const (
 	stderrFile = "stderr"
 	keptOutput = 64 << 20
 	outputMode = 0o600
+	// drainLimit is how long output may still arrive after the command's exit.
+	drainLimit = 5 * time.Second
 )
 
 type outputFile struct {
 	file *os.File
 	left int64
+	cut  bool // output past the limit was dropped
+	bad  bool // a write failed
 }
 
 func (o *outputFile) write(data []byte) error {
-	if o.left <= 0 || len(data) == 0 {
+	if o.bad || len(data) == 0 {
 		return nil
 	}
 
 	if int64(len(data)) > o.left {
-		data = data[:o.left]
+		data, o.cut = data[:o.left], true
 	}
 
 	count, err := o.file.Write(data)
 	o.left -= int64(count)
 
 	if err != nil {
-		o.left = 0
+		o.bad = true
 
 		return err
 	}
@@ -193,9 +198,13 @@ func openOutputFiles(dir string) (*os.Root, *outputFile, *outputFile, error) {
 	return root, &outputFile{
 		file: stdout,
 		left: keptOutput,
+		cut:  false,
+		bad:  false,
 	}, &outputFile{
 		file: stderr,
 		left: keptOutput,
+		cut:  false,
+		bad:  false,
 	}, nil
 }
 
@@ -228,8 +237,23 @@ func (s *session) drainOutput(ctx context.Context, taskID, dir string, log io.Wr
 
 	defer func() { _ = stream.Close() }()
 
-	var writeErr error
+	var (
+		writeErr error
+		missed   bool
+	)
 
+	// One line each, however much the guest sends.
+	defer func() {
+		if missed {
+			logLine(log, "main output is incomplete: the guest dropped some of it")
+		}
+
+		if stdout.cut || stderr.cut {
+			logLine(log, "main output is incomplete: cut at", keptOutput>>20, "MiB")
+		}
+	}()
+
+read:
 	for {
 		event, nextErr := stream.Next()
 		if errors.Is(nextErr, io.EOF) {
@@ -250,8 +274,9 @@ func (s *session) drainOutput(ctx context.Context, taskID, dir string, log io.Wr
 		case guestclient.TaskEventTypeStderr:
 			writeErr = errors.Join(writeErr, stderr.write(event.Data))
 		case guestclient.TaskEventTypeExit:
-			return
+			break read
 		case guestclient.TaskEventTypeTruncated:
+			missed = true
 		}
 	}
 
@@ -260,7 +285,30 @@ func (s *session) drainOutput(ctx context.Context, taskID, dir string, log io.Wr
 	}
 }
 
-func (s *session) awaitExit(ctx context.Context, exited func(int)) {
+func logLine(log io.Writer, line ...any) {
+	if log != nil {
+		_, _ = fmt.Fprintln(log, line...)
+	}
+}
+
+// finishOutput waits for the rest of the command's output, which the VM's stop
+// after its exit would lose. It gives up a stream that doesn't end within limit.
+func (s *session) finishOutput(limit time.Duration, log io.Writer) {
+	select {
+	case <-s.outputDone:
+		return
+	case <-time.After(limit):
+	}
+
+	s.cutOutput()
+	<-s.outputDone
+	logLine(log, "main output is incomplete: it didn't end within", limit, "of the exit")
+}
+
+// awaitExit reports the exit only after its output, and ends with the proxy.
+func (s *session) awaitExit(
+	ctx context.Context, exited func(int), limit time.Duration, log io.Writer,
+) {
 	defer close(s.ended)
 	defer func() { _ = s.guest.Close() }()
 
@@ -274,6 +322,8 @@ func (s *session) awaitExit(ctx context.Context, exited func(int)) {
 	case answer.JSON200 == nil || answer.JSON200.Code == nil:
 		s.err = errExitCode
 	default:
+		s.finishOutput(limit, log)
+
 		if exited != nil {
 			exited(*answer.JSON200.Code)
 		}

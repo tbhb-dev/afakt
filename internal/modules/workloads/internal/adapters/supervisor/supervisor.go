@@ -36,6 +36,9 @@ type Supervisor struct {
 	// OutputDir holds stdout and stderr from the main container. Empty uses ".".
 	//exhaustruct:optional
 	OutputDir string
+	// DrainLimit bounds the wait for output after the exit. Zero uses 5 s.
+	//exhaustruct:optional
+	DrainLimit time.Duration
 }
 
 // Supervise owns the boot's listener. The provider owns the VM and stops it
@@ -74,13 +77,14 @@ func (s Supervisor) Supervise(
 		return nil, err
 	}
 
+	drain, cutOutput := context.WithCancel(ctx)
 	session := &session{
 		guest: guest, proxy: proxy, container: start.Create.Name, cancel: cancel,
-		ended: make(chan struct{}), outputDone: make(chan struct{}), err: nil,
+		ended: make(chan struct{}), outputDone: make(chan struct{}), cutOutput: cutOutput, err: nil,
 	}
 
-	go session.drainOutput(ctx, mainTaskID, cmp.Or(s.OutputDir, "."), s.Stderr)
-	go session.awaitExit(ctx, start.Exited)
+	go session.drainOutput(drain, mainTaskID, cmp.Or(s.OutputDir, "."), s.Stderr)
+	go session.awaitExit(ctx, start.Exited, cmp.Or(s.DrainLimit, drainLimit), s.Stderr)
 
 	return session, nil
 }
