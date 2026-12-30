@@ -28,6 +28,7 @@ workspace "afakt" "The architecture of afakt, a factory that runs AI agents in m
 
             server = container "Server" "afakt-server, the control plane. Serves the API, and runs the gateways, the session owners, the secrets service and the fault manager." "Go" {
                 api = component "API server" "Serves REST and JSON under /api/v1, attach and exec streams, and the event watch. Admits each operation with Cedar. The application code behind it writes the audit records that the operation states (proposed)." "Go, chi"
+                webhooks = component "Webhook receiver" "Takes GitHub's webhooks on a port of its own, checks the signature and publishes an external event." "Go"
                 sessionOwner = component "Session owner" "The ACP client of each agent session it owns. Appends the transcript and fences writer actions." "Go"
                 llmGateway = component "LLM gateway" "Binds each model request to its running launch, records it, adds the secret of the launch's LLM profile and forwards it. Keeps the spend ledger." "Go"
                 mcpGateway = component "MCP gateway" "One MCP endpoint per launch, also for afakt's own tools. Freezes the tool table, handles approvals, and decides and records each call." "Go"
@@ -92,7 +93,7 @@ workspace "afakt" "The architecture of afakt, a factory that runs AI agents in m
         afakt.cli -> afakt.server.api "Calls the API. Command telemetry is proposed." "HTTPS or Unix socket"
         afakt.cli -> afakt.supervisor.control "Runs local workloads" "Control socket"
         afakt.webUi -> afakt.server.api "Calls and attaches" "HTTPS, SSE, WebSocket"
-        forge -> afakt.server.api "Sends webhooks" "HTTPS"
+        forge -> afakt.server.webhooks "Sends webhooks" "HTTPS"
         afakt.server.committer -> forge "Pushes the signed commit" "HTTPS"
         afakt.server.forgeProxy -> forge "Fetches one repository" "HTTPS"
         afakt.server.llmGateway -> providers "Forwards model requests" "HTTPS"
@@ -131,6 +132,7 @@ workspace "afakt" "The architecture of afakt, a factory that runs AI agents in m
         afakt.server.sessionOwner -> afakt.jetstream "Appends transcripts" "NATS"
         afakt.server.workflowsServer -> afakt.temporal "Runs workflows" "gRPC"
         afakt.server.workflowsServer -> afakt.jetstream "Publishes outbox rows" "NATS"
+        afakt.server.webhooks -> afakt.jetstream "Publishes external events" "NATS"
         afakt.server.secrets -> afakt.secretStore "Stores and reads values" "Secret store port"
         afakt.server -> afakt.inference "Runs local models" "gRPC"
 
@@ -201,15 +203,13 @@ workspace "afakt" "The architecture of afakt, a factory that runs AI agents in m
             include afakt.server.api afakt.server.connections afakt.server.sessionOwner afakt.server.identity
             include afakt.server.llmGateway afakt.server.mcpGateway afakt.server.forgeProxy afakt.server.secrets
             include providers mcpUpstreams forge afakt.secretStore
-            exclude "forge -> afakt.server.api"
             autoLayout tb
         }
 
         component afakt.server "server-work" "The components of afakt-server that start work, watch over it and keep its record." {
             include afakt.server.api afakt.server.workflowsServer afakt.server.faultManager afakt.server.collector
-            include afakt.server.committer afakt.server.connections afakt.server.scheduler
+            include afakt.server.committer afakt.server.connections afakt.server.scheduler afakt.server.webhooks
             include afakt.worker forge telemetry afakt.database afakt.temporal afakt.jetstream afakt.watchdog
-            exclude "forge -> afakt.server.api"
             exclude "afakt.server.connections -> afakt.server.api"
             exclude "afakt.watchdog -> afakt.worker"
             autoLayout lr

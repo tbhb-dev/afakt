@@ -19,11 +19,13 @@ x-afakt-tests:
     shows: real-service
   - test: "internal/adapter/inbound/httpapi/server_test.go#TestServeWeb"
     shows: real-service
+  - test: "internal/adapter/inbound/httpapi/webhook_test.go#TestWebhookPortTaken"
+    shows: real-service
 x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
 x-afakt-code:
   - file: internal/adapter/inbound/httpapi/server.go
-    names: [listen, listenWeb, serveAll]
+    names: [listen, listenOn, serveAll]
 ---
 
 # Another program uses the server's port
@@ -32,7 +34,7 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | [Server](../../../../../systems/server.yaml) | Fail | 2 | 3 | 6, critical | Reproduced | Real service |
 
-The server listens on port 8080 of `127.0.0.1` by default. Other development tools often use that port too. With `web_origin`, it also listens on port 8082 of `127.0.0.1` and `::1` for the web UI, and it needs each of those addresses.
+The server listens on port 8080 of `127.0.0.1` by default. Other development tools often use that port too. With `web_origin`, it also listens on port 8082 of `127.0.0.1` and `::1` for the web UI, and it needs each of those addresses. With `webhook_address`, it also needs port 8084 of that address for GitHub's webhooks.
 
 ## Effect
 
@@ -44,7 +46,7 @@ The server doesn't start if the other program listens on the same address, and t
 
 Another program, or a second afakt server with a folder and a database of its own. A server that [hangs](server-hangs.md) keeps the port as well. Reproduced at `00763aa28` with a second server and another database folder. Probability is 3, a guess, because 8080 is a common choice.
 
-A port of the web UI that's taken stops the start too, and the server then closes the listeners that it had opened. The same happens with an address in `web_addresses` that this computer doesn't have, such as `::1` where IPv6 is off.
+A port of the web UI or for webhooks that's taken stops the start too, and the server then closes the listeners that it had opened. The same happens with an address in `web_addresses` or `webhook_address` that this computer doesn't have, such as `::1` where IPv6 is off.
 
 ## Prevention
 
@@ -58,6 +60,12 @@ For the web UI, the settings are part of the message:
 
 ```text
 server: listen on [::1]:8082 of server.web_addresses and server.web_port: listen tcp [::1]:8082: bind: address already in use
+```
+
+For webhooks, two other settings are part of the message:
+
+```text
+server: listen on 127.0.0.1:8084 of server.webhook_address and server.webhook_port: listen tcp 127.0.0.1:8084: bind: address already in use
 ```
 
 If the other program is a server with the same data folder or the same database, the error is `server-already-running: another afakt server uses the folder` with its path, or `server-already-running: another afakt server uses this database`.
@@ -74,7 +82,7 @@ The server exits with status 1. It doesn't try another port, and leaves the othe
 
 For a port that's taken, find the program. Use the port from the error if it isn't 8080. On a Mac or Linux, run `lsof -nP -iTCP:8080 -sTCP:LISTEN`. On Windows, `(Get-NetTCPConnection -LocalPort 8080 -State Listen).OwningProcess` in PowerShell prints its process number.
 
-When the web UI's port is the one that's taken, you can stop the other program. The other way is a free port in both `web_port` and `web_origin`. A missing address has its own fix, which is to list only existing ones in `web_addresses`.
+When the web UI's port is the one that's taken, you can stop the other program. The other way is a free port in both `web_port` and `web_origin`. A missing address has its own fix, which is to list only existing ones in `web_addresses`. For the port for webhooks, you can also choose a free one in `webhook_port`, and then point the proxy or tunnel at it.
 
 If it's a server of yours, use that one. If it doesn't answer, see [the server stops answering](server-hangs.md). To run a second one beside it, give it its own `AFAKT_STORAGE_ASSETS`, port, and `server.socket`.
 
