@@ -9,16 +9,14 @@ import (
 	"strings"
 	"testing"
 
-	"go.tbhb.dev/afakt/internal/domain/network"
+	"go.tbhb.dev/afakt/internal/platform/egress"
 )
 
 // Safety property: CheckAddress never allows an address that a rule refuses, in
 // whatever form it's written.
 
 const (
-	publicV4 = "93.184.216.34"
-	publicV6 = "2606:2800:220:1::1"
-	private  = "private address"
+	private = "private address"
 )
 
 func parse(networks ...string) []netip.Prefix {
@@ -30,25 +28,28 @@ func parse(networks ...string) []netip.Prefix {
 	return own
 }
 
-const testPort = 443
+// ipv6Forms are the prefixes that can stand before an IPv4 address, with none first.
+func ipv6Forms() []string {
+	return []string{"", "::ffff:", "64:ff9b::", "64:ff9b:1::", "::", "::ffff:0:"}
+}
 
-func allow(t *testing.T, own []netip.Prefix, addrs ...string) {
+func permits(t *testing.T, own []netip.Prefix, addrs ...string) {
 	t.Helper()
 
 	for _, a := range addrs {
 		target := netip.AddrPortFrom(netip.MustParseAddr(a), testPort)
 
-		err := network.CheckAddress(target, own, nil, nil)
+		err := egress.CheckAddress(target, own, nil, nil)
 		if err != nil {
 			t.Errorf("CheckAddress(%s:%d) = %v, want nil", a, testPort, err)
 		}
 	}
 }
 
-func deny(t *testing.T, own []netip.Prefix, addrs ...string) {
+func bars(t *testing.T, own []netip.Prefix, addrs ...string) {
 	t.Helper()
 
-	forms := []string{"", "::ffff:", "64:ff9b::", "64:ff9b:1::", "::", "::ffff:0:"}
+	forms := ipv6Forms()
 
 	for _, addr := range addrs {
 		parsed := netip.MustParseAddr(addr)
@@ -64,8 +65,8 @@ func deny(t *testing.T, own []netip.Prefix, addrs ...string) {
 		for _, form := range check {
 			target := netip.AddrPortFrom(netip.MustParseAddr(form), testPort)
 
-			err := network.CheckAddress(target, own, nil, nil)
-			if !errors.Is(err, network.ErrDenied) {
+			err := egress.CheckAddress(target, own, nil, nil)
+			if !errors.Is(err, egress.ErrDenied) {
 				t.Errorf("CheckAddress(%s:%d) = %v, want ErrDenied", form, testPort, err)
 			}
 		}
@@ -112,8 +113,8 @@ func TestRanges(t *testing.T) {
 	for _, r := range ranges {
 		t.Run(r.name, func(t *testing.T) {
 			t.Parallel()
-			deny(t, nil, addrs(r.edges)...)
-			allow(t, nil, addrs(r.neighbors)...)
+			bars(t, nil, addrs(r.edges)...)
+			permits(t, nil, addrs(r.neighbors)...)
 		})
 	}
 }
@@ -146,9 +147,9 @@ func TestKinds(t *testing.T) {
 		for addr := range strings.FieldsSeq(test.addrs) {
 			target := netip.AddrPortFrom(netip.MustParseAddr(addr), testPort)
 
-			err := network.CheckAddress(target, test.own, test.unlisted, nil)
+			err := egress.CheckAddress(target, test.own, test.unlisted, nil)
 
-			denied, ok := errors.AsType[*network.DeniedError](err)
+			denied, ok := errors.AsType[*egress.DeniedError](err)
 			if !ok || denied.Kind != test.kind {
 				t.Errorf("CheckAddress(%s) = %v, want the kind %q", addr, err, test.kind)
 			}
@@ -163,24 +164,24 @@ func TestInnerAddresses(t *testing.T) {
 
 	own := parse(host + "/32")
 
-	allow(t, own, publicV4, "::ffff:"+publicV4, "64:ff9b::"+publicV4)
-	deny(t, own, "10.0.0.1", "::ffff:10.0.0.1", "64:ff9b::10.0.0.1")
-	deny(t, own, host, "::ffff:"+host, "64:ff9b::"+host)
+	permits(t, own, publicV4, "::ffff:"+publicV4, "64:ff9b::"+publicV4)
+	bars(t, own, "10.0.0.1", "::ffff:10.0.0.1", "64:ff9b::10.0.0.1")
+	bars(t, own, host, "::ffff:"+host, "64:ff9b::"+host)
 	// The edges of the NAT64 prefix, and the prefixes that never follow the
 	// inner address: local NAT64, IPv4-compatible, and IPv4-translated.
-	deny(t, own, "64:ff9b::", "64:ff9b::ffff:ffff", "64:ff9a:ffff:ffff:ffff:ffff:"+publicV4,
+	bars(t, own, "64:ff9b::", "64:ff9b::ffff:ffff", "64:ff9a:ffff:ffff:ffff:ffff:"+publicV4,
 		"64:ff9b::1:0:0", "64:ff9b:1::"+publicV4, "::"+publicV4, "::ffff:0:"+publicV4)
 }
 
-func TestInvalidAndZoned(t *testing.T) {
+func TestCheckInvalidAndZoned(t *testing.T) {
 	t.Parallel()
 
-	err := network.CheckAddress(netip.AddrPort{}, nil, nil, nil)
-	if !errors.Is(err, network.ErrDenied) {
+	err := egress.CheckAddress(netip.AddrPort{}, nil, nil, nil)
+	if !errors.Is(err, egress.ErrDenied) {
 		t.Errorf("CheckAddress(invalid) = %v, want ErrDenied", err)
 	}
 
-	deny(t, nil, publicV6+"%eth0", "fe80::1%eth0", "::ffff:"+publicV4+"%eth0")
+	bars(t, nil, publicV6+"%eth0", "fe80::1%eth0", "::ffff:"+publicV4+"%eth0")
 }
 
 func TestOwnNetworks(t *testing.T) {
@@ -189,32 +190,32 @@ func TestOwnNetworks(t *testing.T) {
 	// Each form that own may return refuses each form of a neighbor's address.
 	for _, subnet := range []string{publicV4 + "/24", "64:ff9b::" + publicV4 + "/120"} {
 		own := parse(subnet)
-		deny(t, own, publicV4, "93.184.216.0", "::ffff:93.184.216.255", "64:ff9b::93.184.216.1")
-		allow(t, own, "93.184.215.255", "93.184.217.0", publicV6)
+		bars(t, own, publicV4, "93.184.216.0", "::ffff:93.184.216.255", "64:ff9b::93.184.216.1")
+		permits(t, own, "93.184.215.255", "93.184.217.0", publicV6)
 	}
 
 	own := parse(publicV6 + "/64")
-	deny(t, own, publicV6, "2606:2800:220:1::", "2606:2800:220:1:ffff:ffff:ffff:ffff")
-	allow(t, own, "2606:2800:220:0:ffff:ffff:ffff:ffff", "2606:2800:220:2::", publicV4)
+	bars(t, own, publicV6, "2606:2800:220:1::", "2606:2800:220:1:ffff:ffff:ffff:ffff")
+	permits(t, own, "2606:2800:220:0:ffff:ffff:ffff:ffff", "2606:2800:220:2::", publicV4)
 }
 
 func TestOwnNetworksInvalid(t *testing.T) {
 	t.Parallel()
 
 	mapped := netip.MustParseAddr("::ffff:" + publicV4)
-	deny(t, []netip.Prefix{netip.PrefixFrom(mapped, 120)}, publicV4)
+	bars(t, []netip.Prefix{netip.PrefixFrom(mapped, 120)}, publicV4)
 
 	// An unclear network refuses everything, and never passes for no network.
 	for _, own := range []netip.Prefix{{}, netip.PrefixFrom(mapped, 95)} {
-		deny(t, []netip.Prefix{own}, publicV4, publicV6)
+		bars(t, []netip.Prefix{own}, publicV4, publicV6)
 	}
 }
 
-func TestOwnNetworksFail(t *testing.T) {
+func TestCheckOwnNetworksFail(t *testing.T) {
 	t.Parallel()
 
-	err := network.CheckAddress(netip.MustParseAddrPort(publicV4+":443"), nil, errLookup, nil)
-	if !errors.Is(err, network.ErrDenied) || !errors.Is(err, errLookup) {
+	err := egress.CheckAddress(netip.MustParseAddrPort(publicV4+":443"), nil, errLookup, nil)
+	if !errors.Is(err, egress.ErrDenied) || !errors.Is(err, errLookup) {
 		t.Errorf("CheckAddress = %v, want ErrDenied and the lookup's error", err)
 	}
 }
@@ -240,15 +241,15 @@ func TestAllowed(t *testing.T) {
 		addr := netip.MustParseAddrPort(target)
 		allowed := []netip.AddrPort{netip.AddrPortFrom(addr.Addr().Unmap(), addr.Port())}
 
-		err := network.CheckAddress(addr, own, nil, allowed)
-		if errors.Is(err, network.ErrDenied) != denied || (err != nil) != denied {
+		err := egress.CheckAddress(addr, own, nil, allowed)
+		if errors.Is(err, egress.ErrDenied) != denied || (err != nil) != denied {
 			t.Errorf("CheckAddress(%s) = %v, want it denied: %t", target, err, denied)
 		}
 
 		other := netip.AddrPortFrom(addr.Addr(), addr.Port()+1)
 
-		err = network.CheckAddress(other, own, nil, allowed)
-		if !errors.Is(err, network.ErrDenied) {
+		err = egress.CheckAddress(other, own, nil, allowed)
+		if !errors.Is(err, egress.ErrDenied) {
 			t.Errorf("CheckAddress(%s) = %v, want ErrDenied", other, err)
 		}
 	}

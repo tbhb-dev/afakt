@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package faults names the known faults of afakt, and makes calls that can meet them. The build makes one Fault for
-// each fault page. For the Go tools outside Bazel, go generate writes them into this folder.
+// Package faults has the type of a known fault, and makes calls that can meet one. Each module declares its own faults.
 package faults
 
 import (
@@ -11,10 +10,12 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/errs"
 )
 
-//go:generate bazel run :generate
-
-// Fault is a known fault. Only the build makes one, from the fault's page.
+// Fault is a known fault, which has a page. The zero value names none.
 type Fault struct{ name string }
+
+// Declare returns the fault whose page has name, such as image-download-slow. Only a module's declarations of its
+// faults call it.
+func Declare(name string) Fault { return Fault{name: name} }
 
 // String returns the name of the fault's page, such as image-download-slow.
 func (f Fault) String() string { return f.name }

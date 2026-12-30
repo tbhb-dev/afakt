@@ -21,7 +21,7 @@ import (
 
 // Run a failed case again with the seed from its output:
 //
-//	bazelisk test //internal/support/faults:faults_test --test_arg=-rapid.seed=SEED
+//	bazelisk test //internal/platform/faults:faults_test --test_arg=-rapid.seed=SEED
 //
 // The waits between tries are random, and a seed doesn't fix them. So tries take whole minutes, and limits and cancels
 // come a little after a whole minute, where no wait can end. Then the length of a wait never changes a result.
@@ -31,7 +31,7 @@ const (
 	never     = -1
 )
 
-var errElsewhere = faults.Wrap(faults.ImageRegistryUnreachable, "docker.io", errRefused)
+var errElsewhere = faults.Wrap(imageRegistryUnreachable, "docker.io", errRefused)
 
 // step is what one try does.
 type step struct {
@@ -116,7 +116,7 @@ func plans(deaf *rapid.Generator[bool]) *rapid.Generator[plan] {
 				Draw(run, "allowed"),
 			again: rapid.SliceOfDistinct(
 				rapid.SampledFrom(
-					[]faults.Fault{faults.ImageRegistryUnreachable, faults.ImageDownloadSlow},
+					[]faults.Fault{imageRegistryUnreachable, imageDownloadSlow},
 				),
 				rapid.ID,
 			).Draw(run, "again"),

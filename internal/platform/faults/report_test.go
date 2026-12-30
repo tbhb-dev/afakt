@@ -44,7 +44,7 @@ func TestLogReporter(t *testing.T) {
 		var out strings.Builder
 
 		logTo(&out, slog.TimeKey).Report(t.Context(), faults.Report{
-			Fault:     faults.ImageDownloadSlow,
+			Fault:     imageDownloadSlow,
 			Subject:   registry,
 			State:     state,
 			Since:     start,
@@ -67,7 +67,7 @@ func TestSubjects(t *testing.T) {
 		var out strings.Builder
 
 		reporter := logTo(&out, "time", "level", "msg", "fault", "since", "last_error", "source")
-		other := faults.Wrap(faults.ImageRegistryUnreachable, "docker.io", errRefused)
+		other := faults.Wrap(imageRegistryUnreachable, "docker.io", errRefused)
 		tries := 0
 
 		err := faults.Retry(

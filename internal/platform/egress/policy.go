@@ -4,16 +4,11 @@
 package egress
 
 import (
-	"errors"
 	"fmt"
 	"net"
 	"net/netip"
 	"slices"
-
-	"go.tbhb.dev/afakt/internal/domain/network"
 )
-
-var errNetwork = errors.New("no valid IP network")
 
 // Policy refuses the addresses that a workload may not connect to, except the
 // private IPv4 targets given to NewPolicy. Its zero value has no exceptions.
@@ -34,11 +29,11 @@ func NewPolicy(own func() ([]netip.Prefix, error), allowed ...netip.AddrPort) *P
 }
 
 // Check returns nil if a workload may connect to destination, and otherwise the
-// error of [network.CheckAddress].
+// error of [CheckAddress].
 func (p *Policy) Check(destination netip.AddrPort) error {
 	own, err := p.networks()
 
-	return network.CheckAddress(destination, own, err, p.allowed)
+	return CheckAddress(destination, own, err, p.allowed)
 }
 
 func (p *Policy) networks() ([]netip.Prefix, error) {

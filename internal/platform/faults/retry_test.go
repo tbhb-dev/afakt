@@ -24,11 +24,11 @@ const (
 
 var (
 	errDiskFull    = errors.New("no space left")
-	errFull        = faults.Wrap(faults.MacDiskFull, registry, errDiskFull)
+	errFull        = faults.Wrap(macDiskFull, registry, errDiskFull)
 	errHang        = errors.New("wait for the limit")
 	errReset       = errors.New("connection reset")
-	errSlow        = faults.Wrap(faults.ImageDownloadSlow, registry, errReset)
-	errUnreachable = faults.Wrap(faults.ImageRegistryUnreachable, registry, errRefused)
+	errSlow        = faults.Wrap(imageDownloadSlow, registry, errReset)
+	errUnreachable = faults.Wrap(imageRegistryUnreachable, registry, errRefused)
 )
 
 // recorder writes each report as a line, and checks the fields that never change.
@@ -136,8 +136,8 @@ func TestRetry(t *testing.T) {
 func options(reporter faults.Reporter, tries int, limit time.Duration) faults.Options {
 	return faults.Options{
 		Operation: operation, Subject: registry, Limit: limit, Tries: tries,
-		Again: []faults.Fault{faults.ImageRegistryUnreachable, faults.ImageDownloadSlow},
-		Fault: faults.ImageDownloadSlow, Reporter: reporter,
+		Again: []faults.Fault{imageRegistryUnreachable, imageDownloadSlow},
+		Fault: imageDownloadSlow, Reporter: reporter,
 	}
 }
 
@@ -264,7 +264,7 @@ func TestCancelInReport(t *testing.T) {
 		span, _, spanErr := recorded.only(t.Context())
 
 		if !errors.Is(err, errSlow) || len(seen.lines) != 3 || spanErr != nil ||
-			span.Status.Description != faults.ImageDownloadSlow.String() {
+			span.Status.Description != imageDownloadSlow.String() {
 			t.Errorf("got %v, %+v, %v, and the reports %q", err, span.Status, spanErr, seen.lines)
 		}
 	})

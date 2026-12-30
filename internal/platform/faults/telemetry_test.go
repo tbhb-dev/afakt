@@ -148,7 +148,7 @@ func TestTelemetry(t *testing.T) {
 	for name, item := range map[string]recording{
 		"works at once":      {limit, []error{nil}, "ok", 1, ""},
 		"recovers":           {limit, []error{errUnreachable, nil}, "recovered", 2, ""},
-		"gives up":           {limit, []error{errUnreachable}, outcomeFailed, 3, faults.ImageRegistryUnreachable.String()},
+		"gives up":           {limit, []error{errUnreachable}, outcomeFailed, 3, imageRegistryUnreachable.String()},
 		"unnamed error":      {limit, []error{errDiskFull}, outcomeFailed, 1, unnamed},
 		"no time":            {0, []error{nil}, outcomeFailed, 0, unnamed},
 		"the caller cancels": {limit, []error{errUnreachable, errCancel}, "canceled", 2, ""},

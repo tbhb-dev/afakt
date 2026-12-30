@@ -15,8 +15,6 @@ import (
 	"syscall"
 	"time"
 	"unicode"
-
-	"go.tbhb.dev/afakt/internal/domain/network"
 )
 
 var errNoAddress = errors.New("the name has no address")
@@ -71,8 +69,8 @@ func New(config Config) *Dialer {
 }
 
 // Dial connects to a port of a name or an IP address. It returns
-// [network.ErrInvalidTarget], wrapped, for a target without a clear form, and
-// [network.ErrDenied] for one that a workload may not connect to. A name is
+// [ErrInvalidTarget], wrapped, for a target without a clear form, and
+// [ErrDenied] for one that a workload may not connect to. A name is
 // resolved once, and one refused address in the answer refuses the name. The
 // connection is a *net.TCPConn.
 func (d *Dialer) Dial(ctx context.Context, name string, port uint16) (interface {
@@ -82,11 +80,11 @@ func (d *Dialer) Dial(ctx context.Context, name string, port uint16) (interface 
 ) {
 	host, ok := canonical(name)
 	if !ok || port == 0 {
-		return nil, fmt.Errorf("%w: %q port %d", network.ErrInvalidTarget, name, port)
+		return nil, fmt.Errorf("%w: %q port %d", ErrInvalidTarget, name, port)
 	}
 
-	if host == network.Zone || strings.HasSuffix(host, "."+network.Zone) {
-		return nil, fmt.Errorf("%w: %s port %d is an internal name", network.ErrDenied, host, port)
+	if host == Zone || strings.HasSuffix(host, "."+Zone) {
+		return nil, fmt.Errorf("%w: %s port %d is an internal name", ErrDenied, host, port)
 	}
 
 	ctx, cancel := context.WithTimeout(ctx, d.config.Timeout)
@@ -161,7 +159,7 @@ func (d *Dialer) connectAny(
 
 		failure = err
 		// An attempt's deadline can fire before the one of ctx, at the same instant.
-		if errors.Is(err, network.ErrDenied) || ctx.Err() != nil || time.Until(deadline) <= 0 {
+		if errors.Is(err, ErrDenied) || ctx.Err() != nil || time.Until(deadline) <= 0 {
 			break
 		}
 	}
@@ -185,12 +183,12 @@ func (d *Dialer) dialTCP(ctx context.Context, addr netip.AddrPort) (*net.TCPConn
 // control checks the address that a socket is about to connect to.
 func (d *Dialer) control(_ context.Context, family, address string, _ syscall.RawConn) error {
 	if family != "tcp4" && family != "tcp6" {
-		return fmt.Errorf("%w: network %s", network.ErrDenied, family)
+		return fmt.Errorf("%w: network %s", ErrDenied, family)
 	}
 
 	target, err := netip.ParseAddrPort(address)
 	if err != nil {
-		return fmt.Errorf("%w: %w", network.ErrDenied, err)
+		return fmt.Errorf("%w: %w", ErrDenied, err)
 	}
 
 	return d.check(target)

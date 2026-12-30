@@ -14,8 +14,6 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
-
-	"go.tbhb.dev/afakt/internal/domain/network"
 )
 
 // Safety property: Dial opens no connection to an address that its policy
@@ -95,26 +93,26 @@ func TestDialRefused(t *testing.T) {
 	for addr := range strings.FieldsSeq(`127.0.0.1 0.0.0.0 10.0.0.1 172.16.0.1 192.168.0.1
 		100.64.0.1 169.254.169.254 168.63.129.16 224.0.0.1 255.255.255.255 ::1 :: fc00::1 fe80::1
 		ff02::1 2002:a00:1:: ::ffff:127.0.0.1 ::FFFF:10.0.0.1 64:ff9b::10.0.0.1 127.0.0.1.`) {
-		refuse(t, unused(t), addr, 443, network.ErrDenied)
-		refuse(t, answer(strings.TrimSuffix(addr, ".")), "some.example", 443, network.ErrDenied)
+		refuse(t, unused(t), addr, 443, ErrDenied)
+		refuse(t, answer(strings.TrimSuffix(addr, ".")), "some.example", 443, ErrDenied)
 	}
 
 	// Each system's resolver reads these differently, so its answer decides.
 	for name := range strings.FieldsSeq("localhost 127.1 2130706433 0x7f000001 0177.0.0.1") {
-		refuse(t, answer("127.0.0.1"), name, 443, network.ErrDenied)
+		refuse(t, answer("127.0.0.1"), name, 443, ErrDenied)
 	}
 
 	for _, name := range []string{
 		"", ".", ".a.com", "a..com", "a.com..", "a b.com", "a.com\n", "fe80::1%eth0", "a%2e.com",
 	} {
-		refuse(t, unused(t), name, 443, network.ErrInvalidTarget)
+		refuse(t, unused(t), name, 443, ErrInvalidTarget)
 	}
 
-	refuse(t, unused(t), "a.com", 0, network.ErrInvalidTarget)
+	refuse(t, unused(t), "a.com", 0, ErrInvalidTarget)
 	refuse(t, answer(""), "a.com", 443, errNoAddress)
-	refuse(t, answer("fe80::1%eth0"), "a.com", 443, network.ErrDenied)
-	refuse(t, answer(remoteV4+" "+inside), "a.com", 443, network.ErrDenied)
-	refuse(t, answer(inside+" "+remoteV4), "a.com", 443, network.ErrDenied)
+	refuse(t, answer("fe80::1%eth0"), "a.com", 443, ErrDenied)
+	refuse(t, answer(remoteV4+" "+inside), "a.com", 443, ErrDenied)
+	refuse(t, answer(inside+" "+remoteV4), "a.com", 443, ErrDenied)
 	refuse(t, func(string) ([]netip.Addr, error) { return nil, errFake }, "a.com", 443, errFake)
 }
 
@@ -125,8 +123,8 @@ func TestDialInternal(t *testing.T) {
 		"afakt.internal", "API.afakt.internal.", "a.llm.afakt.internal", "llm.afakt.internal",
 		"LLM.Afakt.INTERNAL.",
 	} {
-		refuse(t, unused(t), name, 80, network.ErrDenied)
-		refuse(t, unused(t), name, 443, network.ErrDenied)
+		refuse(t, unused(t), name, 80, ErrDenied)
+		refuse(t, unused(t), name, 443, ErrDenied)
 	}
 }
 
@@ -146,7 +144,7 @@ func TestDialResolvesOnce(t *testing.T) {
 	_, second := dialer.Dial(t.Context(), "changing.example", 8443)
 
 	checked := []netip.AddrPort{netip.MustParseAddrPort(remoteV4 + ":8443")}
-	if first != nil || !errors.Is(second, network.ErrDenied) || !slices.Equal(*attempts, checked) ||
+	if first != nil || !errors.Is(second, ErrDenied) || !slices.Equal(*attempts, checked) ||
 		!slices.Equal(hosts, []string{"changing.example", "changing.example"}) {
 		t.Errorf("Dial = %v, then %v, attempts %v, lookups %v", first, second, *attempts, hosts)
 	}
@@ -242,7 +240,7 @@ func TestDialLoopback(t *testing.T) {
 	_, first := dialer.Dial(t.Context(), "127.0.0.1", addr.Port())
 
 	_, second := dialer.connect(t.Context(), addr)
-	if !errors.Is(first, network.ErrDenied) || !errors.Is(second, network.ErrDenied) {
+	if !errors.Is(first, ErrDenied) || !errors.Is(second, ErrDenied) {
 		t.Fatalf("Dial = %v, connect = %v, want ErrDenied", first, second)
 	}
 
@@ -302,13 +300,13 @@ func TestControl(t *testing.T) {
 	_, err := dialer.Dial(t.Context(), "a.com", 443)
 
 	var failed *net.OpError
-	if !errors.Is(err, network.ErrDenied) || !errors.As(err, &failed) || calls != 3 {
+	if !errors.Is(err, ErrDenied) || !errors.As(err, &failed) || calls != 3 {
 		t.Errorf("Dial = %v after %d checks, want ErrDenied from the first socket", err, calls)
 	}
 
 	for family, address := range map[string]string{"udp4": remoteV4 + ":443", "tcp6": "unclear"} {
 		err := dialer.control(t.Context(), family, address, nil)
-		if !errors.Is(err, network.ErrDenied) {
+		if !errors.Is(err, ErrDenied) {
 			t.Errorf("control(%s, %s) = %v, want ErrDenied", family, address, err)
 		}
 	}
@@ -329,9 +327,9 @@ func TestDialAllowed(t *testing.T) {
 		{"literal", allowedIP, "", 5432, []netip.AddrPort{target}, nil},
 		{"name", "db.example", allowedIP, 5432, []netip.AddrPort{target}, nil},
 		{"public", remoteV4, "", 443, []netip.AddrPort{netip.MustParseAddrPort(remoteV4 + ":443")}, nil},
-		{"other port", allowedIP, "", 5433, nil, network.ErrDenied},
-		{"other addr", "10.0.0.6", "", 5432, nil, network.ErrDenied},
-		{"mixed", "db.example", allowedIP + " 10.0.0.6", 5432, nil, network.ErrDenied},
+		{"other port", allowedIP, "", 5433, nil, ErrDenied},
+		{"other addr", "10.0.0.6", "", 5432, nil, ErrDenied},
+		{"mixed", "db.example", allowedIP + " 10.0.0.6", 5432, nil, ErrDenied},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()

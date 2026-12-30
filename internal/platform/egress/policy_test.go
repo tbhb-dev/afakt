@@ -11,7 +11,6 @@ import (
 
 	"pgregory.net/rapid"
 
-	"go.tbhb.dev/afakt/internal/domain/network"
 	"go.tbhb.dev/afakt/internal/platform/egress"
 )
 
@@ -52,7 +51,7 @@ func allow(t *testing.T, policy *egress.Policy, addrs ...string) {
 func deny(t *testing.T, policy *egress.Policy, addrs ...string) {
 	t.Helper()
 
-	forms := []string{"", "::ffff:", "64:ff9b::", "64:ff9b:1::", "::", "::ffff:0:"}
+	forms := ipv6Forms()
 
 	for _, addr := range addrs {
 		parsed := netip.MustParseAddr(addr)
@@ -67,7 +66,7 @@ func deny(t *testing.T, policy *egress.Policy, addrs ...string) {
 
 		for _, form := range check {
 			err := policy.Check(netip.AddrPortFrom(netip.MustParseAddr(form), testPort))
-			if !errors.Is(err, network.ErrDenied) {
+			if !errors.Is(err, egress.ErrDenied) {
 				t.Errorf("Check(%s:%d) = %v, want ErrDenied", form, testPort, err)
 			}
 		}
@@ -80,7 +79,7 @@ func TestInvalidAndZoned(t *testing.T) {
 	policy := egress.NewPolicy(fixed())
 
 	err := policy.Check(netip.AddrPort{})
-	if !errors.Is(err, network.ErrDenied) {
+	if !errors.Is(err, egress.ErrDenied) {
 		t.Errorf("Check(invalid) = %v, want ErrDenied", err)
 	}
 
@@ -107,7 +106,7 @@ func TestOwnNetworksFail(t *testing.T) {
 	policy := egress.NewPolicy(func() ([]netip.Prefix, error) { return nil, errList })
 
 	err := policy.Check(netip.MustParseAddrPort(publicV4 + ":443"))
-	if !errors.Is(err, network.ErrDenied) || !errors.Is(err, errList) {
+	if !errors.Is(err, egress.ErrDenied) || !errors.Is(err, errList) {
 		t.Errorf("Check = %v, want ErrDenied and the error of own", err)
 	}
 }

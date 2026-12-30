@@ -9,8 +9,6 @@ import (
 	"net/netip"
 	"slices"
 	"testing"
-
-	"go.tbhb.dev/afakt/internal/domain/network"
 )
 
 func TestNilOwnListsInterfaces(t *testing.T) {
@@ -43,7 +41,7 @@ func TestNilOwnRefusesHost(t *testing.T) {
 		private := target.Addr().Is4() && target.Addr().IsPrivate()
 		err := NewPolicy(nil, target).Check(target)
 
-		denied, ok := errors.AsType[*network.DeniedError](err)
+		denied, ok := errors.AsType[*DeniedError](err)
 		if !ok || (private && denied.Kind != "the host's own address") {
 			t.Errorf("Check(%s) = %v, want it denied as the host's own address", target, err)
 		}

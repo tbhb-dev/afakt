@@ -14,15 +14,16 @@ import (
 
 var errRefused = errors.New("connection refused")
 
-func TestCatalog(t *testing.T) {
+// A declared fault has the name of its page, and a second declaration of it is the same fault.
+func TestDeclare(t *testing.T) {
 	t.Parallel()
 
 	for want, fault := range map[string]faults.Fault{
-		"cached-image-damaged":       faults.CachedImageDamaged,
-		"image-download-slow":        faults.ImageDownloadSlow,
-		"image-registry-unreachable": faults.ImageRegistryUnreachable,
+		"cached-image-damaged":       cachedImageDamaged,
+		"image-download-slow":        imageDownloadSlow,
+		"image-registry-unreachable": imageRegistryUnreachable,
 	} {
-		if got := fault.String(); got != want {
+		if got := fault.String(); got != want || fault != faults.Declare(want) {
 			t.Errorf("got %q, want %q", got, want)
 		}
 	}
@@ -35,14 +36,14 @@ func TestWrap(t *testing.T) {
 		"ghcr.io": "ghcr.io: connection refused",
 		"":        "connection refused",
 	} {
-		err := faults.Wrap(faults.ImageRegistryUnreachable, subject, errRefused)
+		err := faults.Wrap(imageRegistryUnreachable, subject, errRefused)
 		err = fmt.Errorf("fetch: %w", err)
 
 		if want := "fetch: image-registry-unreachable: " + message; err.Error() != want {
 			t.Errorf("got %q, want %q", err, want)
 		}
 
-		if fault, ok := faults.Of(err); !ok || fault != faults.ImageRegistryUnreachable {
+		if fault, ok := faults.Of(err); !ok || fault != imageRegistryUnreachable {
 			t.Errorf("Of(%q) returned %q, %t", err, fault, ok)
 		}
 
@@ -60,7 +61,7 @@ func TestWrap(t *testing.T) {
 func TestUnnamed(t *testing.T) {
 	t.Parallel()
 
-	err := faults.Wrap(faults.ImageDownloadSlow, "ghcr.io", nil)
+	err := faults.Wrap(imageDownloadSlow, "ghcr.io", nil)
 	if err != nil {
 		t.Errorf("Wrap without an error returned %v", err)
 	}
@@ -82,21 +83,21 @@ func TestSeveral(t *testing.T) {
 
 	const named = "image-registry-unreachable: ghcr.io: connection refused"
 
-	refused := faults.Wrap(faults.ImageRegistryUnreachable, "ghcr.io", errRefused)
-	slow := faults.Wrap(faults.ImageDownloadSlow, "ghcr.io", errRefused)
+	refused := faults.Wrap(imageRegistryUnreachable, "ghcr.io", errRefused)
+	slow := faults.Wrap(imageDownloadSlow, "ghcr.io", errRefused)
 	coded := &errs.CodeError{Code: "server-unreachable", Message: "no answer"}
-	recoded := faults.Wrap(faults.ImageRegistryUnreachable, "ghcr.io", coded)
+	recoded := faults.Wrap(imageRegistryUnreachable, "ghcr.io", coded)
 
 	for _, item := range []struct {
 		err  error
 		want string
 	}{
-		{faults.Wrap(faults.ImageDownloadSlow, "vm", refused), named},
+		{faults.Wrap(imageDownloadSlow, "vm", refused), named},
 		{errors.Join(refused, slow), named + "\nimage-download-slow: ghcr.io: connection refused"},
 		{recoded, "image-registry-unreachable: ghcr.io: no answer"},
 	} {
 		fault, ok := faults.Of(item.err)
-		if !ok || fault != faults.ImageRegistryUnreachable || item.err.Error() != item.want {
+		if !ok || fault != imageRegistryUnreachable || item.err.Error() != item.want {
 			t.Errorf("got %q with the fault %q, want %q", item.err, fault, item.want)
 		}
 	}
