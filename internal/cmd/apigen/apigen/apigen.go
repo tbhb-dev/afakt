@@ -15,6 +15,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -110,9 +111,13 @@ func forGroup(api, group, joined, out string) error {
 // The first lines of a generated file that stays in the tree, which the check of licenses asks for.
 const license = "// SPDX-License-Identifier: Apache-2.0\n// Copyright Tony Burns\n\n"
 
+// The generator writes a build line for a server alone. A server's package comment is in its group's doc.go,
+// beside gen.go, because revive doesn't read a generated file and godoclint refuses a second comment.
+var serverDoc = regexp.MustCompile(`(//go:build .*\n\n)// Package .*\n//\n(// Code.*\n)`)
+
 // tidy finishes a file of oapi-codegen, whose formatter needs the go command. Its template imports more than
 // each file uses. Its server has a function Handler, which takes the name of the type that a group's handler.go
-// declares, and HandlerFromMux does the same work.
+// declares, and HandlerFromMux does the same work. It also drops the server's package comment.
 func tidy(file string) error {
 	files := token.NewFileSet()
 
@@ -147,7 +152,7 @@ func tidy(file string) error {
 		return fmt.Errorf("print %s: %w", file, err)
 	}
 
-	err = save(file, out.Bytes())
+	err = save(file, serverDoc.ReplaceAll(out.Bytes(), []byte("$1$2\n")))
 	if err != nil {
 		return err
 	}

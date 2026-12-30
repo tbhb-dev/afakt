@@ -16,7 +16,7 @@ Put a file that more than one of the server's groups uses in `server/v1`, and on
 To add a group:
 
 1. Write its files in `api/<group>/v1`, with a `BUILD.bazel` that calls `api_group` of [`defs.bzl`](defs.bzl). Name in `uses` each other group that a `$ref` leads to, apart from `common`.
-2. Copy `oapi.cfg.yaml` and `BUILD.bazel` from the `workers` folders into `sdk/go/<group>` and `internal/httpapi/<group>`, and change the group's name in them. Gazelle writes the `go_library` again.
+2. Copy `oapi.cfg.yaml` and `BUILD.bazel` from the `workers` folders into `sdk/go/<group>` and `internal/httpapi/<group>`, and change the group's name in them. Gazelle writes the `go_library` again. Write the package comment of `internal/httpapi/<group>` in a `doc.go` there, because the server's `gen.go` has none.
 3. Add `<group>/v1` to `_FOLDERS` and `<group>` to `_GROUPS` in [`BUILD.bazel`](BUILD.bazel).
 4. Run `bazelisk run //api:generate`, then `bazelisk run //:gazelle_go`.
 5. Add a test in `test/integration/api` that calls each operation through the generated server and client.
