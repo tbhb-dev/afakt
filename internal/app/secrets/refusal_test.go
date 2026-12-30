@@ -22,17 +22,19 @@ func TestRefusal(t *testing.T) {
 	failed := fmt.Errorf("the path /state: %w", os.ErrInvalid)
 
 	for name, test := range map[string]struct {
-		postgres       bool
-		prepared, want error
+		postgres, withKey bool
+		prepared, want    error
 	}{
-		"ready":              {false, nil, nil},
-		"folder":             {false, failed, secret.ErrSecretStoreUnavailable},
-		"PostgreSQL":         {true, nil, secrets.ErrPostgres},
-		"PostgreSQL, folder": {true, failed, secrets.ErrPostgres},
+		"ready":                   {false, false, nil, nil},
+		"folder":                  {false, false, failed, secret.ErrSecretStoreUnavailable},
+		"PostgreSQL":              {true, false, nil, secrets.ErrPostgres},
+		"PostgreSQL, folder":      {true, false, failed, secrets.ErrPostgres},
+		"PostgreSQL, key":         {true, true, nil, nil},
+		"PostgreSQL, key, folder": {true, true, failed, secret.ErrSecretStoreUnavailable},
 	} {
-		got := secrets.Refusal(test.postgres, test.prepared)
+		got := secrets.Refusal(test.postgres, test.withKey, test.prepared)
 		if !errors.Is(got, test.want) || got != nil && strings.Contains(got.Error(), "/state") ||
-			!test.postgres && errors.Is(got, secrets.ErrPostgres) {
+			(!test.postgres || test.withKey) && errors.Is(got, secrets.ErrPostgres) {
 			t.Errorf("%s: got %v, want %v", name, got, test.want)
 		}
 	}

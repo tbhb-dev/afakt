@@ -32,11 +32,11 @@ A classic token of the account `tbhb-agent`. The server uses it to download [afa
 
 ## Location
 
-The user's keychain, and the server's memory during a check or a download. It can stay in that memory afterward, because the server doesn't overwrite each copy.
+The user's keychain or, on a server with a [key file](../../architecture/secrets/stores.md#linux-server), its database in encrypted form. It's also in the server's memory during a check or a download. It can stay in that memory afterward, because the server doesn't overwrite each copy.
 
 ## When it's destroyed
 
-It ends at its own date, at most 366 days after the server checked it. afakt has no command that deletes it from the keychain. Its owner can delete it at GitHub, which makes every copy worthless.
+It ends at its own date, at most 366 days after the server checked it. afakt has no command that deletes it from the store. Its owner can delete it at GitHub, which makes every copy worthless.
 
 ## Controls
 
