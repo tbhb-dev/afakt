@@ -14,7 +14,10 @@ import (
 	"math"
 	"math/big"
 	"os"
+	"strings"
 	"testing"
+
+	"github.com/jackc/pgx/v5"
 
 	"go.tbhb.dev/afakt/internal/platform/database"
 	"go.tbhb.dev/afakt/internal/platform/database/postgres"
@@ -45,20 +48,19 @@ func Address(tb testing.TB) string {
 	}
 
 	name := "store_" + number.String()
+	// DDL takes no parameters, so the name goes in as a quoted identifier.
+	quoted := pgx.Identifier{name}.Sanitize()
+	named := func(statement string) string { return strings.ReplaceAll(statement, "$name", quoted) }
 
-	// #nosec G202 -- The role's name is a prefix and a random number.
-	create := "CREATE ROLE " + name + " LOGIN; CREATE SCHEMA AUTHORIZATION " + name
-
-	_, err = admin.ExecContext(tb.Context(), create)
+	_, err = admin.ExecContext(tb.Context(),
+		named("CREATE ROLE $name LOGIN; CREATE SCHEMA AUTHORIZATION $name"))
 	if err != nil {
 		tb.Fatal(err)
 	}
 
 	tb.Cleanup(func() {
-		// #nosec G202 -- Drops the schema and role that this test just made.
-		drop := "DROP SCHEMA " + name + " CASCADE; DROP ROLE " + name
-
-		_, err := admin.ExecContext(context.Background(), drop)
+		_, err := admin.ExecContext(context.Background(),
+			named("DROP SCHEMA $name CASCADE; DROP ROLE $name"))
 		if err != nil {
 			tb.Error(err)
 		}
