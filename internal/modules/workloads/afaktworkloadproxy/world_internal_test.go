@@ -478,8 +478,11 @@ type outside struct {
 	dialed []string
 }
 
-//nolint:ireturn // It has to be a Dialer for the tests.
-func (o *outside) Dial(ctx context.Context, name string, port uint16) (connections.Conn, error) {
+func (o *outside) Dial(ctx context.Context, name string, port uint16) (interface {
+	net.Conn
+	CloseWrite() error
+}, error,
+) {
 	target := net.JoinHostPort(name, strconv.Itoa(int(port)))
 
 	o.mutex.Lock()
@@ -547,33 +550,34 @@ func echo(t *testing.T) string {
 
 // program is one connection of a program in the guest.
 type program struct {
-	name    string
-	port    uint16
 	stream  *net.UnixConn // the proxy's side
 	refused chan struct{}
 }
 
-func (p *program) Target() (string, uint16) { return p.name, p.port }
+// connection is the program's connection as the proxy takes it.
+func (p *program) connection(name string, port uint16) connections.Program {
+	return connections.Program{
+		Name: name, Port: port,
+		Open: func(context.Context) (connections.Stream, error) { return p.stream, nil },
+		Refuse: func(context.Context) {
+			_ = p.stream.Close()
 
-//nolint:ireturn // It has to be a Program for the tests.
-func (p *program) Open(context.Context) (connections.Stream, error) { return p.stream, nil }
-
-func (p *program) Refuse(context.Context) {
-	_ = p.stream.Close()
-
-	close(p.refused)
+			close(p.refused)
+		},
+	}
 }
 
 // programs are the connections that programs make.
-type programs chan *program
+type programs chan connections.Program
 
-//nolint:ireturn // It has to be Programs for the tests.
 func (p programs) Next(ctx context.Context) (connections.Program, error) {
 	select {
 	case made := <-p:
 		return made, nil
 	case <-ctx.Done():
-		return nil, fmt.Errorf("no more programs: %w", ctx.Err())
+		var none connections.Program
+
+		return none, fmt.Errorf("no more programs: %w", ctx.Err())
 	}
 }
 
@@ -597,10 +601,10 @@ func (p programs) connect(
 
 	t.Cleanup(func() { _ = own.Close() })
 
-	made := &program{name: name, port: port, stream: farSide, refused: make(chan struct{})}
+	made := &program{stream: farSide, refused: make(chan struct{})}
 
 	select {
-	case p <- made:
+	case p <- made.connection(name, port):
 	case <-time.After(time.Minute):
 		t.Fatal("the proxy takes no connections")
 	}

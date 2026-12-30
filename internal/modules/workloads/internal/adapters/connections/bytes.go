@@ -4,8 +4,8 @@
 package connections
 
 import (
-	"cmp"
 	"context"
+	"errors"
 	"io"
 	"net"
 	"sync"
@@ -64,13 +64,11 @@ func (p *pipes) Write(data []byte) (int, error) { return p.out.Write(data) }
 func (p *pipes) CloseWrite() error { return p.out.Close() }
 
 // Close closes both directions.
-//
-//nolint:wrapcheck // A connection passes its errors through.
-func (p *pipes) Close() error { return cmp.Or(p.out.Close(), p.Conn.Close()) }
+func (p *pipes) Close() error { return errors.Join(p.out.Close(), p.Conn.Close()) }
 
 // SetDeadline sets both deadlines.
 func (p *pipes) SetDeadline(at time.Time) error {
-	return cmp.Or(p.SetReadDeadline(at), p.SetWriteDeadline(at)) //nolint:wrapcheck // as above
+	return errors.Join(p.SetReadDeadline(at), p.SetWriteDeadline(at))
 }
 
 // SetWriteDeadline limits how long a send may wait for the program.

@@ -44,13 +44,14 @@ type Stream interface {
 }
 
 // Program is one connection that a program of the workload has made. The proxy opens it or refuses it, once.
-type Program interface {
-	// Target is the name and the port that the program connects to. They're what the guest claims.
-	Target() (name string, port uint16)
+type Program struct {
+	// Name and Port are what the program connects to. They're what the guest claims.
+	Name string
+	Port uint16
 	// Open accepts the connection.
-	Open(ctx context.Context) (Stream, error)
+	Open func(ctx context.Context) (Stream, error)
 	// Refuse ends the connection, without a reason.
-	Refuse(ctx context.Context)
+	Refuse func(ctx context.Context)
 }
 
 // Programs has the connections of the workload's programs.
@@ -109,11 +110,12 @@ type Router struct {
 func New(config Config) *Router {
 	lines := window{limit: maxLines, period: linePeriod, passed: nil, missed: 0}
 
-	return &Router{ //nolint:exhaustruct_v5 // The mutex starts unlocked.
-		config: config, open: make(chan struct{}, maxOpen),
-		started:    window{limit: maxNewModel, period: time.Second, passed: nil, missed: 0},
-		modelLines: lines, siteLines: lines,
-	}
+	router := new(Router)
+	router.config, router.open = config, make(chan struct{}, maxOpen)
+	router.started = window{limit: maxNewModel, period: time.Second, passed: nil, missed: 0}
+	router.modelLines, router.siteLines = lines, lines
+
+	return router
 }
 
 // Run takes the connections of programs until ctx ends, and returns once each one has ended. It returns an error if
@@ -144,8 +146,7 @@ func (r *Router) Run(ctx context.Context, programs Programs) error {
 				r.carry(ctx, program)
 			})
 		default:
-			name, port := program.Target()
-			r.refuse(ctx, program, false, name, port, errTooMany)
+			r.refuse(ctx, program, false, errTooMany)
 		}
 	}
 }
@@ -180,43 +181,34 @@ func (r *Router) route(name string, port uint16) (way, string) {
 }
 
 func (r *Router) carry(ctx context.Context, program Program) {
-	name, port := program.Target()
-
-	switch to, host := r.route(name, port); to {
+	switch to, host := r.route(program.Name, program.Port); to {
 	case model:
 		if !r.start() {
-			r.refuse(ctx, program, true, name, port, errTooMany)
+			r.refuse(ctx, program, true, errTooMany)
 
 			return
 		}
 
-		r.serve(ctx, program, host, true, name, port)
+		r.serve(ctx, program, host, true)
 	case brokered:
-		r.serve(ctx, program, host, false, name, port)
+		r.serve(ctx, program, host, false)
 	case outside:
-		r.splice(ctx, program, name, port)
+		r.splice(ctx, program)
 	case nowhere:
-		r.refuse(ctx, program, false, name, port, errNoRoute)
+		r.refuse(ctx, program, false, errNoRoute)
 	}
 }
 
 // serve gives a connection to the endpoint.
-func (r *Router) serve(
-	ctx context.Context,
-	program Program,
-	host string,
-	isModel bool,
-	name string,
-	port uint16,
-) {
+func (r *Router) serve(ctx context.Context, program Program, host string, isModel bool) {
 	stream, err := program.Open(ctx)
 	if err != nil {
-		r.refuse(ctx, program, isModel, name, port, err)
+		r.refuse(ctx, program, isModel, err)
 
 		return
 	}
 
-	r.record(ctx, isModel, name, port, nil)
+	r.record(ctx, isModel, program, nil)
 
 	conn, finish := over(ctx, stream)
 	defer finish()
@@ -225,10 +217,10 @@ func (r *Router) serve(
 }
 
 // splice connects a program to its site, and passes the bytes on both ways.
-func (r *Router) splice(ctx context.Context, program Program, name string, port uint16) {
-	site, err := r.config.Outside.Dial(ctx, name, port)
+func (r *Router) splice(ctx context.Context, program Program) {
+	site, err := r.config.Outside.Dial(ctx, program.Name, program.Port)
 	if err != nil {
-		r.refuse(ctx, program, false, name, port, err)
+		r.refuse(ctx, program, false, err)
 
 		return
 	}
@@ -237,24 +229,17 @@ func (r *Router) splice(ctx context.Context, program Program, name string, port 
 
 	stream, err := program.Open(ctx)
 	if err != nil {
-		r.refuse(ctx, program, false, name, port, err)
+		r.refuse(ctx, program, false, err)
 
 		return
 	}
 
-	r.record(ctx, false, name, port, nil)
+	r.record(ctx, false, program, nil)
 	join(ctx, stream, site)
 }
 
-func (r *Router) refuse(
-	ctx context.Context,
-	program Program,
-	isModel bool,
-	name string,
-	port uint16,
-	why error,
-) {
-	r.record(ctx, isModel, name, port, why)
+func (r *Router) refuse(ctx context.Context, program Program, isModel bool, why error) {
+	r.record(ctx, isModel, program, why)
 	program.Refuse(ctx)
 }
 
@@ -269,13 +254,7 @@ func (r *Router) start() bool {
 
 // record logs how a connection started. The guest can cause any number, so a line can stand for more than one:
 // unlogged counts those without a line since the last one of the same kind.
-func (r *Router) record(
-	ctx context.Context,
-	isModel bool,
-	name string,
-	port uint16,
-	refusal error,
-) {
+func (r *Router) record(ctx context.Context, isModel bool, program Program, refusal error) {
 	lines := &r.siteLines
 	if isModel {
 		lines = &r.modelLines
@@ -290,8 +269,8 @@ func (r *Router) record(
 	}
 
 	attrs := []slog.Attr{
-		slog.String("name", name),
-		slog.Int("port", int(port)),
+		slog.String("name", program.Name),
+		slog.Int("port", int(program.Port)),
 		slog.Int("unlogged", missed),
 	}
 

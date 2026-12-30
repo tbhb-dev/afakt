@@ -57,27 +57,29 @@ type program struct {
 	opened, refused int
 }
 
-func (p *program) Target() (string, uint16) { return p.name, p.port }
+// connection is the program's connection as the router takes it.
+func (p *program) connection() connections.Program {
+	return connections.Program{
+		Name: p.name, Port: p.port,
+		Open: func(context.Context) (connections.Stream, error) {
+			p.mutex.Lock()
+			defer p.mutex.Unlock()
 
-//nolint:ireturn // It has to be a Program for the tests.
-func (p *program) Open(context.Context) (connections.Stream, error) {
-	p.mutex.Lock()
-	defer p.mutex.Unlock()
+			if p.broken {
+				return nil, errGone
+			}
 
-	if p.broken {
-		return nil, errGone
+			p.opened++
+
+			return empty{}, nil
+		},
+		Refuse: func(context.Context) {
+			p.mutex.Lock()
+			defer p.mutex.Unlock()
+
+			p.refused++
+		},
 	}
-
-	p.opened++
-
-	return empty{}, nil
-}
-
-func (p *program) Refuse(context.Context) {
-	p.mutex.Lock()
-	defer p.mutex.Unlock()
-
-	p.refused++
 }
 
 func (p *program) became() (int, int) {
@@ -111,22 +113,23 @@ type listed struct {
 	err      error
 }
 
-//nolint:ireturn // It has to be Programs for the tests.
 func (l *listed) Next(ctx context.Context) (connections.Program, error) {
+	var none connections.Program
+
 	if len(l.programs) == 0 {
 		if l.err != nil {
-			return nil, l.err
+			return none, l.err
 		}
 
 		<-ctx.Done()
 
-		return nil, ctx.Err()
+		return none, ctx.Err()
 	}
 
 	next := l.programs[0]
 	l.programs = l.programs[1:]
 
-	return next, nil
+	return next.connection(), nil
 }
 
 // world records what the router asks of its endpoint and its dialer.
@@ -150,8 +153,11 @@ func (w *world) Serve(ctx context.Context, host string, _ net.Conn) {
 	}
 }
 
-//nolint:ireturn // It has to be a Dialer for the tests.
-func (w *world) Dial(_ context.Context, name string, port uint16) (connections.Conn, error) {
+func (w *world) Dial(_ context.Context, name string, port uint16) (interface {
+	net.Conn
+	CloseWrite() error
+}, error,
+) {
 	w.mutex.Lock()
 	defer w.mutex.Unlock()
 
@@ -301,7 +307,6 @@ type gaps struct {
 	gap time.Duration
 }
 
-//nolint:ireturn // It has to be Programs for the tests.
 func (g gaps) Next(ctx context.Context) (connections.Program, error) {
 	time.Sleep(g.gap)
 	synctest.Wait()

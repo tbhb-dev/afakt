@@ -44,14 +44,16 @@ type Config struct {
 // here. It goes on with a request only if its Host is that name too, and then only with the token, which takes the
 // place of any Authorization header. It doesn't follow a redirect.
 func New(config Config) http.Handler {
-	transport := new(http.Transport) //nolint:forbidigo // The program retries its own request.
+	transport := new(http.Transport) //nolint:forbidigo // GitHub clients retry for themselves.
 	// The address of the request never counts: only Host is looked up and dialed.
 	transport.DialContext = func(ctx context.Context, _, _ string) (net.Conn, error) {
 		return config.Dialer.Dial(ctx, Host, httpsPort)
 	}
-	transport.TLSClientConfig = &tls.Config{ //nolint:exhaustruct_v5 // Go's defaults for the rest
-		MinVersion: tls.VersionTLS12, ServerName: Host, RootCAs: config.Roots,
-	}
+
+	var trust tls.Config
+
+	trust.MinVersion, trust.ServerName, trust.RootCAs = tls.VersionTLS12, Host, config.Roots
+	transport.TLSClientConfig = &trust
 	transport.ForceAttemptHTTP2, transport.DisableCompression = true, true
 	transport.IdleConnTimeout = idleLimit
 

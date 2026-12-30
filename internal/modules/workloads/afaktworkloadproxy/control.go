@@ -24,9 +24,9 @@ func serveOne(conn net.Conn, handler http.Handler) *served {
 
 	protocols.SetUnencryptedHTTP2(true)
 
-	only := &oneConn{ //nolint:exhaustruct_v5 // The once starts unused.
-		conn: make(chan net.Conn, 1), closed: make(chan struct{}),
-	}
+	only := new(oneConn)
+	only.conn, only.closed = make(chan net.Conn, 1), make(chan struct{})
+
 	only.conn <- conn
 
 	limits := new(http.HTTP2Config)

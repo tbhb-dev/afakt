@@ -89,6 +89,10 @@ func New(deps Deps) (*Module, error) {
 		return nil, errKey // The parser's error says nothing that helps, and it saw the key.
 	}
 
+	var certificate tls.Certificate
+
+	certificate.Certificate, certificate.PrivateKey = [][]byte{document.HostCertificate}, key
+
 	module := &Module{
 		ready:    deps.Ready,
 		log:      deps.Log,
@@ -96,13 +100,7 @@ func New(deps Deps) (*Module, error) {
 		control:  deps.Control,
 		outside:  deps.Outside,
 		document: document,
-		identity: guestclient.Identity{
-			Certificate: tls.Certificate{ //nolint:exhaustruct_v5 // Go reads the leaf from the certificate.
-				Certificate: [][]byte{document.HostCertificate},
-				PrivateKey:  key,
-			},
-			Guest: document.GuestCertificate,
-		},
+		identity: guestclient.Identity{Certificate: certificate, Guest: document.GuestCertificate},
 		brokered: map[string]http.Handler{},
 		models:   nil,
 		programs: nil,

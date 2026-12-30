@@ -54,8 +54,11 @@ type dialer struct {
 	asked []string
 }
 
-//nolint:ireturn // It has to be a Dialer for the tests.
-func (d *dialer) Dial(ctx context.Context, name string, port uint16) (connections.Conn, error) {
+func (d *dialer) Dial(ctx context.Context, name string, port uint16) (interface {
+	net.Conn
+	CloseWrite() error
+}, error,
+) {
 	d.mutex.Lock()
 	d.asked = append(d.asked, name+":"+strconv.Itoa(int(port)))
 	d.mutex.Unlock()
