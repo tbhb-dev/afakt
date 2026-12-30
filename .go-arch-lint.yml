@@ -499,8 +499,8 @@ deps:
   platform_egress: {mayDependOn: [platform_egress]}
   platform_database: {mayDependOn: [platform_database, platform_typeid], canUse: [goose]}
   platform_atomicfile: {mayDependOn: [platform_atomicfile, platform_files]}
-  platform_files: {mayDependOn: [platform_files, platform_atomicfile]}
-  platform_folders: {mayDependOn: [platform_folders]}
+  platform_files: {mayDependOn: [platform_files, platform_atomicfile], canUse: [rapid, xsys]}
+  platform_folders: {mayDependOn: [platform_folders], canUse: [rapid, xsys]}
   platform_ownership: {mayDependOn: [platform_ownership]}
   platform_privatefolder: {mayDependOn: [platform_privatefolder, platform_folders]}
   platform_databasetest: {mayDependOn: [platform_database, platform_ownership, platform_typeid]}
@@ -512,8 +512,8 @@ deps:
     mayDependOn: [platform_database_sqlite, platform_database, platform_atomicfile, platform_files,
                   platform_ownership, platform_privatefolder, platform_databasetest, platform_sqlitetest]
     canUse: [sqlite]
-  platform_pgtest: {mayDependOn: [platform_pgtest]}
-  platform_sqlitetest: {mayDependOn: [platform_sqlitetest]}
+  platform_pgtest: {mayDependOn: [platform_pgtest, platform_database, platform_database_postgres]}
+  platform_sqlitetest: {mayDependOn: [platform_sqlitetest, platform_database, platform_database_sqlite]}
   app_agent:
     mayDependOn: [app_agent, domain_agent, domain_llmprofile, domain_typeid, domain_workload, s_idbytes]
     canUse: [rapid]

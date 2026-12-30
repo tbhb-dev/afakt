@@ -92,6 +92,7 @@ func TestOrdinaryUse(t *testing.T) {
 
 	answer, err := server.ReportAnswer(t.Context(), report)
 	noError(t, err)
+
 	want := workloads.Offer{StartID: useStart, Reservation: 1}
 	if len(answer.Reserved) != 1 || answer.Reserved[0] != want {
 		t.Fatalf("got the reservations %+v", answer.Reserved)
