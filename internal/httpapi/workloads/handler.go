@@ -86,7 +86,8 @@ func specRefusal(body []byte) error {
 
 	if json.Unmarshal(body, &spec) == nil {
 		for i, credential := range spec.Credentials {
-			if err := placeholderRefusal(i, credential.Placeholder); err != nil {
+			err := placeholderRefusal(i, credential.Placeholder)
+			if err != nil {
 				return err
 			}
 		}
@@ -101,33 +102,31 @@ func placeholderRefusal(index int, raw jsontext.Value) error {
 		return nil
 	}
 
-	field := "credentials[" + strconv.Itoa(index) + "].placeholder"
 	var placeholder map[string]jsontext.Value
 
+	field := "credentials[" + strconv.Itoa(index) + "].placeholder"
+	err := json.Unmarshal(raw, &placeholder)
+
 	switch {
-	case raw.Kind() != '{' || json.Unmarshal(raw, &placeholder) != nil:
+	case err != nil || placeholder == nil:
 		return invalidCredentialField(field, "must be an object")
 	case placeholder["value"] != nil:
 		return invalidCredentialField(field+".value", "is not supported")
 	case placeholder["required"] != nil:
 		return invalidCredentialField(field+".required", "is not supported")
-	case string(placeholder["generate"]) != "true":
-		return invalidCredentialField(field+".generate", "must be true")
 	}
 
-	var names []string
-	if json.Unmarshal(placeholder["envNames"], &names) != nil ||
-		len(names) == 0 || len(names) > workloads.MaxPlaceholderEnvNames {
-		return invalidCredentialField(field+".envNames", "must contain one to four names")
+	requested := workloads.CredentialPlaceholder{
+		EnvNames: nil, Generate: string(placeholder["generate"]) == "true",
+	}
+	err = json.Unmarshal(placeholder["envNames"], &requested.EnvNames)
+	if err != nil {
+		requested.EnvNames = nil
 	}
 
-	seen := make(map[string]bool, len(names))
-	for i, name := range names {
-		if !workloads.ValidPlaceholderEnvName(name) || seen[name] {
-			return invalidCredentialField(field+".envNames["+strconv.Itoa(i)+"]",
-				"must be a valid, unique name that afakt does not use")
-		}
-		seen[name] = true
+	err = requested.Check(field, make(map[string]bool))
+	if err != nil {
+		return failure(err)
 	}
 
 	return nil

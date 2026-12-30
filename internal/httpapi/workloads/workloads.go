@@ -307,6 +307,7 @@ func workloadView(record workloads.WorkloadRecord) (api.Workload, error) {
 			GithubPersonalAccessToken: api.GitHubPersonalAccessToken{
 				SecretName: reference.GitHubPersonalAccessToken.SecretName,
 			},
+			Placeholder: nil,
 		}
 		if reference.Placeholder != nil {
 			credential.Placeholder = &api.CredentialPlaceholder{

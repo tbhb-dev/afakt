@@ -32,9 +32,10 @@ const (
 	secondWorker = "worker_01kc000000e008000000000005"
 	version      = "test"
 
-	stored  = "stored-token"
-	deleted = "deleted-token"
-	foreign = "foreign-token"
+	stored          = "stored-token"
+	deleted         = "deleted-token"
+	foreign         = "foreign-token"
+	forgeCredential = "forge"
 )
 
 // bothModules is the two modules on one database, and the workload API over HTTP.
@@ -170,7 +171,7 @@ func (both bothModules) claimed(
 
 	for _, secretName := range secretNames {
 		credentials = append(credentials, workloads.CredentialReference{
-			Name: "forge",
+			Name: forgeCredential,
 			GitHubPersonalAccessToken: workloads.GitHubPersonalAccessToken{
 				SecretName: secretName,
 			},
@@ -187,6 +188,8 @@ func (both bothModules) claimWith(
 	credentials []workloads.CredentialReference,
 ) (workloads.CreatedWorkload, workloads.Claim) {
 	t.Helper()
+
+	var none workloads.Claim
 
 	created, err := both.workloads.Reports().CreateWorkload(t.Context(),
 		workloads.CreateWorkloadRequest{
@@ -223,7 +226,7 @@ func (both bothModules) claimWith(
 
 	t.Fatalf("no reservation of %s in %+v", created.StartID, answer.Reserved)
 
-	return created, workloads.Claim{}
+	return created, none
 }
 
 func (both bothModules) ask(
@@ -256,7 +259,7 @@ func (both bothModules) readToken(t *testing.T, claim workloads.Claim) {
 	}
 
 	credential := answer.JSON200.Credentials[0]
-	if credential.Name != "forge" || string(credential.Token) != pasted ||
+	if credential.Name != forgeCredential || string(credential.Token) != pasted ||
 		credential.Kind != workloads.GitHubTokenKind ||
 		answer.HTTPResponse.Header.Get("Cache-Control") != "no-store" {
 		t.Errorf("got %v, with Cache-Control %q",
@@ -360,7 +363,7 @@ func TestClaimedStartsGetFreshPlaceholders(t *testing.T) {
 	names := []string{"GH_TOKEN", "GITHUB_TOKEN"}
 	refs := []workloads.CredentialReference{
 		{
-			Name:                      "forge",
+			Name:                      forgeCredential,
 			GitHubPersonalAccessToken: workloads.GitHubPersonalAccessToken{SecretName: stored},
 			Placeholder: &workloads.CredentialPlaceholder{
 				EnvNames: names,
@@ -374,18 +377,26 @@ func TestClaimedStartsGetFreshPlaceholders(t *testing.T) {
 
 		worker := report(workerID, name, 1)
 		both.register(t, worker)
+
 		_, claim := both.claimWith(t, worker, name, refs)
 		answer := both.ask(t, claim)
+
 		if answer.JSON200 == nil || len(answer.JSON200.Credentials) != 1 {
 			t.Fatal("the claimed start did not receive the credential")
+
+			return ""
 		}
 
 		credential := answer.JSON200.Credentials[0]
 		placeholder := credential.Placeholder
-		if string(credential.Token) != pasted || placeholder == nil || !slices.Equal(placeholder.EnvNames, names) ||
+
+		if string(credential.Token) != pasted || placeholder == nil ||
+			!slices.Equal(placeholder.EnvNames, names) ||
 			!strings.HasPrefix(placeholder.Value, "ghp_afakt_test") ||
 			strings.Contains(placeholder.Value, pasted) {
 			t.Fatal("the answer did not carry a generated substitute and the separate token")
+
+			return ""
 		}
 
 		return placeholder.Value
@@ -395,7 +406,12 @@ func TestClaimedStartsGetFreshPlaceholders(t *testing.T) {
 	if first == second {
 		t.Fatal("two starts received the same placeholder")
 	}
+}
 
+func TestNamedSecretWithoutPlaceholderProvider(t *testing.T) {
+	t.Parallel()
+
+	both := newBothModules(t)
 	kind := secrets.ClaudeCodeOAuthToken
 	_, err := both.secrets.CreateSecret(
 		t.Context(),
@@ -411,11 +427,8 @@ func TestClaimedStartsGetFreshPlaceholders(t *testing.T) {
 	)
 	noError(t, err)
 
-	if err := both.secrets.ForWorkloads().
-		CheckWorkloadPlaceholder(t.Context(), project, "other"); !errors.Is(
-		err,
-		secrets.ErrNotAllowed,
-	) {
+	err = both.secrets.ForWorkloads().CheckWorkloadPlaceholder(t.Context(), project, "other")
+	if !errors.Is(err, secrets.ErrNotAllowed) {
 		t.Errorf("a different secret type got a placeholder: %v", err)
 	}
 }

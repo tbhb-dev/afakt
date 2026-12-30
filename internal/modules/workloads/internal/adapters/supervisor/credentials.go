@@ -185,6 +185,7 @@ func takeCredentials(data []byte) (credentialAnswer, error) {
 
 		kindLength := utf8.RuneCountInString(entry.Kind)
 		tokenLength := utf8.RuneCountInString(string(entry.Token))
+
 		if kindLength > maxKind || tokenLength == 0 || tokenLength > maxToken {
 			return credentialAnswer{}, fmt.Errorf(
 				"credential entry %d has an invalid token or kind: %w",
@@ -196,11 +197,9 @@ func takeCredentials(data []byte) (credentialAnswer, error) {
 			continue
 		}
 
-		if entry.Placeholder != nil {
-			got.env, err = appendPlaceholder(got.env, seen, *entry.Placeholder)
-			if err != nil {
-				return credentialAnswer{}, err
-			}
+		got.env, err = appendPlaceholder(got.env, seen, entry.Placeholder)
+		if err != nil {
+			return credentialAnswer{}, err
 		}
 
 		got.brokered = append(
@@ -219,8 +218,12 @@ func takeCredentials(data []byte) (credentialAnswer, error) {
 func appendPlaceholder(
 	env []string,
 	seen map[string]bool,
-	placeholder workload.IssuedPlaceholder,
+	placeholder *workload.IssuedPlaceholder,
 ) ([]string, error) {
+	if placeholder == nil {
+		return env, nil
+	}
+
 	if !placeholderValue.MatchString(placeholder.Value) || len(placeholder.EnvNames) == 0 ||
 		len(placeholder.EnvNames) > workloads.MaxPlaceholderEnvNames {
 		return nil, errCredentialAnswer

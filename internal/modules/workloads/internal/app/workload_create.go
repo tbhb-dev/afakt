@@ -30,11 +30,12 @@ func (s *ReportService) CreateWorkload(
 		return none, err
 	}
 
-	if err := s.checkPlaceholderProviders(
+	err = s.checkPlaceholderProviders(
 		ctx,
 		request.ProjectID,
 		request.Spec.Credentials,
-	); err != nil {
+	)
+	if err != nil {
 		return none, err
 	}
 
@@ -79,7 +80,8 @@ func checkCreate(request workloads.CreateWorkloadRequest) (string, error) {
 		return "", workloads.ErrImageNotResolved
 	}
 
-	if err := checkCredentialReferences(request.Spec.Credentials); err != nil {
+	err := checkCredentialReferences(request.Spec.Credentials)
+	if err != nil {
 		return "", err
 	}
 
@@ -109,7 +111,7 @@ func checkCredentialReferences(refs []workloads.CredentialReference) error {
 		}
 
 		if ref.Placeholder != nil {
-			err := checkPlaceholder(field+".placeholder", *ref.Placeholder, envNames)
+			err := ref.Placeholder.Check(field+".placeholder", envNames)
 			if err != nil {
 				return err
 			}
@@ -122,7 +124,7 @@ func checkCredentialReferences(refs []workloads.CredentialReference) error {
 func (s *ReportService) checkPlaceholderProviders(
 	ctx context.Context, projectID string, refs []workloads.CredentialReference,
 ) error {
-	for i, ref := range refs {
+	for index, ref := range refs {
 		if ref.Placeholder == nil {
 			continue
 		}
@@ -138,7 +140,7 @@ func (s *ReportService) checkPlaceholderProviders(
 		)
 		if errors.Is(err, workloads.ErrInvalidWorkload) {
 			return &workloads.CredentialFieldError{
-				Field:  "credentials[" + strconv.Itoa(i) + "].placeholder.generate",
+				Field:  "credentials[" + strconv.Itoa(index) + "].placeholder.generate",
 				Reason: "the named secret cannot supply a generated placeholder",
 			}
 		}
@@ -146,37 +148,6 @@ func (s *ReportService) checkPlaceholderProviders(
 		if err != nil {
 			return err
 		}
-	}
-
-	return nil
-}
-
-func checkPlaceholder(
-	field string,
-	placeholder workloads.CredentialPlaceholder,
-	seen map[string]bool,
-) error {
-	if !placeholder.Generate {
-		return &workloads.CredentialFieldError{Field: field + ".generate", Reason: "must be true"}
-	}
-
-	if len(placeholder.EnvNames) == 0 ||
-		len(placeholder.EnvNames) > workloads.MaxPlaceholderEnvNames {
-		return &workloads.CredentialFieldError{
-			Field:  field + ".envNames",
-			Reason: "must contain one to four names",
-		}
-	}
-
-	for i, name := range placeholder.EnvNames {
-		if !workloads.ValidPlaceholderEnvName(name) || seen[name] {
-			return &workloads.CredentialFieldError{
-				Field:  field + ".envNames[" + strconv.Itoa(i) + "]",
-				Reason: "must be a valid, unique name that afakt does not use",
-			}
-		}
-
-		seen[name] = true
 	}
 
 	return nil

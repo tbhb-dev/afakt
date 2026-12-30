@@ -117,6 +117,7 @@ func (s Supervisor) connect(
 	}
 
 	defer clear(document.Credentials)
+
 	environment.github = len(document.Credentials) != 0
 	environment.placeholders = placeholders
 
@@ -131,6 +132,7 @@ func (s Supervisor) connect(
 	if err != nil {
 		return nil, nil, environment, err
 	}
+
 	environment.certificate = certificate
 
 	guest, err := guestclient.ConnectPlain(ctx, proxy.control)

@@ -5,6 +5,7 @@ package workloads
 
 import (
 	"regexp"
+	"strconv"
 	"time"
 )
 
@@ -52,6 +53,32 @@ type CredentialReference struct {
 type CredentialPlaceholder struct {
 	EnvNames []string `json:"envNames"`
 	Generate bool     `json:"generate"`
+}
+
+// Check reserves the placeholder's names within the spec and reports an invalid field.
+func (placeholder CredentialPlaceholder) Check(field string, seen map[string]bool) error {
+	if !placeholder.Generate {
+		return &CredentialFieldError{Field: field + ".generate", Reason: "must be true"}
+	}
+
+	if len(placeholder.EnvNames) == 0 || len(placeholder.EnvNames) > MaxPlaceholderEnvNames {
+		return &CredentialFieldError{
+			Field: field + ".envNames", Reason: "must contain one to four names",
+		}
+	}
+
+	for index, name := range placeholder.EnvNames {
+		if !ValidPlaceholderEnvName(name) || seen[name] {
+			return &CredentialFieldError{
+				Field:  field + ".envNames[" + strconv.Itoa(index) + "]",
+				Reason: "must be a valid, unique name that afakt does not use",
+			}
+		}
+
+		seen[name] = true
+	}
+
+	return nil
 }
 
 // CredentialFieldError identifies an invalid field without quoting its value.
