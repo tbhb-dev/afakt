@@ -303,6 +303,8 @@ components:
   # RFC 0018: the guest's HTTP API.
   guestclient: {in: internal/guestclient}
   httpapi_guest: {in: internal/httpapi/guest}
+  workloads_root: {in: internal/modules/workloads}
+  platform_safego: {in: internal/platform/safego}
 
 
 vendors:
@@ -363,8 +365,11 @@ vendors:
 
 deps:
   # RFC 0018: the guest's HTTP API.
-  guestclient: {mayDependOn: [guestclient], canUse: [oapi_runtime]}
-  httpapi_guest: {mayDependOn: [httpapi_guest]}
+  # Only the workload proxy may import guestclient. Its test drives the guest's handlers.
+  guestclient: {mayDependOn: [guestclient, httpapi_guest, workloads_root], canUse: [oapi_runtime, rapid]}
+  # Only its test uses rapid.
+  httpapi_guest: {mayDependOn: [httpapi_guest, workloads_root, platform_safego], canUse: [rapid]}
+  workloads_root: {mayDependOn: [workloads_root]}
 
   cmd_af: {mayDependOn: [af]}
   cmd_release_list: {mayDependOn: [release_list]}
