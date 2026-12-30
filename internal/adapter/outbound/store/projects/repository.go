@@ -109,8 +109,8 @@ func (s Store) insertRepository(
 
 	integrated, err := s.add(ctx, transaction, record{
 		change: firstRevision(integration.IntegrationKind, projectID, now,
-			history.Field{Name: "forge_connection_id", Value: connection.id},
-			history.Field{Name: "forge_installation_id", Value: installation.id}),
+			history.Field{Name: "forgeConnectionID", Value: connection.id},
+			history.Field{Name: "forgeInstallationID", Value: installation.id}),
 		insert: `INSERT INTO integrations
 			(id, created_at, updated_at, project_id, forge_installation_id, forge_connection_id)
 			VALUES ($1,$2,$3,$4,$5,$6)
@@ -128,17 +128,17 @@ func (s Store) insertRepository(
 
 	repository, err := s.add(ctx, transaction, record{
 		change: firstRevision(integration.RepositoryKind, projectID, now,
-			history.Field{Name: "integration_id", Value: integrated.id},
-			history.Field{Name: "external_id", Value: wanted.ExternalID},
+			history.Field{Name: "integrationID", Value: integrated.id},
+			history.Field{Name: "externalID", Value: wanted.ExternalID},
 			history.Field{Name: "name", Value: wanted.Name},
 			history.Field{Name: "address", Value: wanted.Address}),
 		insert: `INSERT INTO repositories (id, created_at, updated_at,
-			forge_connection_id, external_id, project_id, integration_id, name, address)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
-			ON CONFLICT (forge_connection_id, external_id) DO NOTHING RETURNING id`,
-		read:   "SELECT id, project_id FROM repositories WHERE forge_connection_id=$1 AND external_id=$2",
-		unique: []any{connection.key, wanted.ExternalID},
-		values: []any{projectKey, integrated.key, wanted.Name, wanted.Address},
+			forge_address, external_id, project_id, integration_id, forge_connection_id, name, address)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+			ON CONFLICT (forge_address, external_id) DO NOTHING RETURNING id`,
+		read:   "SELECT id, project_id FROM repositories WHERE forge_address=$1 AND external_id=$2",
+		unique: []any{wanted.Installation.Forge.Address, wanted.ExternalID},
+		values: []any{projectKey, integrated.key, connection.key, wanted.Name, wanted.Address},
 		found:  []any{&owner},
 	})
 	if err == nil && !repository.isNew {
@@ -178,9 +178,9 @@ func (s Store) addInstallation(
 
 	installation, err := s.add(ctx, transaction, record{
 		change: firstRevision(integration.InstallationKind, "", now,
-			history.Field{Name: "forge_connection_id", Value: connection.id},
-			history.Field{Name: "external_id", Value: wanted.ExternalID},
-			history.Field{Name: "account_name", Value: wanted.Account}),
+			history.Field{Name: "forgeConnectionID", Value: connection.id},
+			history.Field{Name: "externalID", Value: wanted.ExternalID},
+			history.Field{Name: "accountName", Value: wanted.Account}),
 		insert: `INSERT INTO forge_installations
 			(id, created_at, updated_at, forge_connection_id, external_id, account_name)
 			VALUES ($1,$2,$3,$4,$5,$6)
@@ -275,11 +275,11 @@ func (s Store) readRepository(
 	const query = `SELECT r.id, r.project_id, r.integration_id, r.revision, r.external_id,
 		r.name, r.address, r.default_branch, r.created_at, r.updated_at,
 		i.id, i.external_id, i.account_name, c.id, c.kind, c.address
-		FROM forge_connections AS c
-		JOIN repositories AS r ON r.forge_connection_id=c.id
+		FROM repositories AS r
+		JOIN forge_connections AS c ON c.id=r.forge_connection_id
 		JOIN integrations AS g ON g.id=r.integration_id
 		JOIN forge_installations AS i ON i.id=g.forge_installation_id
-		WHERE c.address=$1 AND r.external_id=$2`
+		WHERE r.forge_address=$1 AND r.external_id=$2`
 
 	var (
 		record           integration.Repository

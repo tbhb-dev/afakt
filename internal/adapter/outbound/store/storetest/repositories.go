@@ -143,27 +143,27 @@ func firstRevisions(added integration.Repository) []firstRevision {
 			integration.InstallationKind,
 			"",
 			map[string]string{
-				"forge_connection_id": installation.ConnectionID,
-				"external_id":         "1",
-				"account_name":        accountName,
+				"forgeConnectionID": installation.ConnectionID,
+				"externalID":        "1",
+				"accountName":       accountName,
 			},
 		},
 		{
 			integration.IntegrationKind,
 			added.ProjectID,
 			map[string]string{
-				"forge_connection_id":   installation.ConnectionID,
-				"forge_installation_id": installation.ID,
+				"forgeConnectionID":   installation.ConnectionID,
+				"forgeInstallationID": installation.ID,
 			},
 		},
 		{
 			integration.RepositoryKind,
 			added.ProjectID,
 			map[string]string{
-				"integration_id": added.IntegrationID,
-				"external_id":    "10",
-				"name":           repoName,
-				"address":        added.Address,
+				"integrationID": added.IntegrationID,
+				"externalID":    "10",
+				"name":          repoName,
+				"address":       added.Address,
 			},
 		},
 	}
@@ -318,16 +318,13 @@ func checkMixedRows(
 	fresh := func(kind history.Kind) string {
 		return stored(kind, integration.NewID(kind, time.Now(), idbytes.New()))
 	}
-	repository := func(projectID, integrationID, connectionID string) string {
-		return fmt.Sprintf(
-			`INSERT INTO repositories
-			(id, project_id, integration_id, forge_connection_id, external_id, name, address)
-			VALUES ('%s', '%s', '%s', '%s', '99', 'repo', 'https://forge.test/a')`,
-			fresh(integration.RepositoryKind),
-			stored(history.Project, projectID),
+	repository := func(projectID, integrationID, connectionID, forge string) string {
+		return fmt.Sprintf(`INSERT INTO repositories
+			(id, project_id, integration_id, forge_connection_id, forge_address, external_id, name, address)
+			VALUES ('%s', '%s', '%s', '%s', '%s', '99', 'repo', 'https://forge.test/a')`,
+			fresh(integration.RepositoryKind), stored(history.Project, projectID),
 			stored(integration.IntegrationKind, integrationID),
-			stored(integration.ConnectionKind, connectionID),
-		)
+			stored(integration.ConnectionKind, connectionID), forge)
 	}
 	connection, installation := added.Installation.ConnectionID, other.Installation.ID
 	mixedIntegration := fmt.Sprintf(
@@ -343,8 +340,10 @@ func checkMixedRows(
 	)
 
 	for _, statement := range []string{
-		repository(secondProject, added.IntegrationID, connection),
-		repository(added.ProjectID, added.IntegrationID, other.Installation.ConnectionID),
+		repository(secondProject, added.IntegrationID, connection, forgeAddress),
+		repository(added.ProjectID, added.IntegrationID, other.Installation.ConnectionID, "https://other.test"),
+		// A second address would let a second project take the same ID.
+		repository(added.ProjectID, added.IntegrationID, connection, "https://other.test"),
 		mixedIntegration,
 	} {
 		refused := "FOREIGN KEY constraint failed"
@@ -357,7 +356,7 @@ func checkMixedRows(
 	}
 
 	// The same statement with the columns of one project is fine.
-	execute(t, database, repository(added.ProjectID, added.IntegrationID, connection))
+	execute(t, database, repository(added.ProjectID, added.IntegrationID, connection, forgeAddress))
 	execute(t, database, "DELETE FROM repositories WHERE external_id='99'")
 }
 

@@ -8,5 +8,6 @@ CREATE TABLE forge_connections (
     revision bigint NOT NULL DEFAULT 1 CONSTRAINT forge_connections_revision_check CHECK (revision >= 1),
     kind text NOT NULL CONSTRAINT forge_connections_kind_check CHECK (length(kind) <= 63 AND kind ~ '^[a-z0-9]+(-[a-z0-9]+)*$'),
     address text NOT NULL CONSTRAINT forge_connections_address_check CHECK (octet_length(address) BETWEEN 1 AND 2048),
-    CONSTRAINT forge_connections_address_key UNIQUE (address)
+    CONSTRAINT forge_connections_address_key UNIQUE (address),
+    CONSTRAINT forge_connections_id_address_key UNIQUE (id, address)
 );
