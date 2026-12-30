@@ -5,7 +5,7 @@ tags:
 x-afakt-id: 01mayhcxp9fqfbcxf2yd5zrxss
 x-afakt-requirement-status: draft
 x-afakt-ears:
-  if: the generation, the number of chunks, the size, or a digest of a stored copy of a workspace's disk differs from the server's record
+  if: the version, the number of chunks, the size, or a digest of a stored copy of a workload's disk differs from the server's record
   system: worker
   shall: refuse the copy before it attaches any part of it
 x-afakt-reason: An older, shortened, or swapped copy would lose work without an error, or bring back files that somebody had deleted.
@@ -16,4 +16,4 @@ x-afakt-verification:
   changed-copies:
     method: test
     level: part
-    shows: A copy with a swapped, missing, reordered, or cut chunk, and a copy of an older generation, each fail the resume.
+    shows: A copy with a swapped, missing, reordered, or cut chunk, and a copy of an older `disksVersion`, each fail the start of the instance.

@@ -56,7 +56,7 @@ The routes for secrets, LLM profiles, workloads, agent launches, and the server'
 
 `GET /api/v1/server` shows the server's version (`version`), its process number (`pid`), and the number of API requests and model requests that it's working on (`requests`). That number leaves out webhooks, worker reports, and requests for the status itself, `/healthz`, and `/readyz`.
 
-`POST /api/v1/secrets` stores a credential that you supply as base64 in the `value` field. [`afakt llm profile create`](afakt-llm-profile-create.1.md#sign-in-to-claude) uses it. For `claude-code-oauth-token`, the server checks the token with `claude` and keeps it in your login keychain. It refuses a token with spaces or line breaks inside it, and `tr` in [the example](#examples) removes them. With `?dryRun=true` and no value, it doesn't store a secret. It then says whether it could create the secret, and which `claude` it accepts. Creating a secret works only on a Mac, with the built-in database on disk. Otherwise, such as with `--postgres-url`, the response has status 503 and `secret-store-unavailable`, and its message gives the reason and what to change. When you stop the server while it saves a secret, it waits up to one minute for that.
+`POST /api/v1/secrets` stores a credential from the `data` object. The type decides its fields: `claude-code-oauth-token` has `token`. [`afakt llm profile create`](afakt-llm-profile-create.1.md#sign-in-to-claude) uses it. For `claude-code-oauth-token`, the server checks the token with `claude` and keeps it in your login keychain. It refuses a token with spaces or line breaks inside it, and `tr` in [the example](#examples) removes them. With `?dryRun=true` and no `data`, it doesn't store a secret. It then says whether it could create the secret, and which `claude` it accepts. Creating a secret works only on a Mac, with the built-in database on disk. Otherwise, such as with `--postgres-url`, the response has status 503 and `secret-store-unavailable`, and its message gives the reason and what to change. When you stop the server while it saves a secret, it waits up to one minute for that.
 
 To store a `codex-login`, send the contents of Codex's `auth.json`. The server checks the file locally, and takes it also when its access token has ended. It [renews the sign-in](afakt-llm-profile-create.1.md#renewal) when a model request needs that. [See how to import a Codex sign-in.](afakt-secret-create.1.md#store-a-codex-sign-in-through-the-server)
 
@@ -290,7 +290,7 @@ Copy a token from `claude setup-token`, and create a secret from the clipboard. 
 
 ```sh
 pbpaste | tr -d '[:space:]' |
-  jq -Rs '{name: "claude", type: "claude-code-oauth-token", value: @base64}' |
+  jq -Rs '{name: "claude", type: "claude-code-oauth-token", data: {token: .}}' |
   curl --unix-socket ~/Library/Application\ Support/dev.afakt/run/server.sock \
     --json @- http://localhost/api/v1/secrets
 ```

@@ -1,0 +1,24 @@
+---
+type: Requirement
+tags:
+  - agents
+x-afakt-id: 01mb24ppy2fmhrzq04jrdcmb18
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a review of a maker's change needs the files
+  system: server
+  shall: start it from a snapshot of the maker's workspace
+x-afakt-reason: A reviewer has to see the maker's exact work, without changing it or getting the maker's context.
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/archived/0008-workload-objects/index.md"
+    - "../../needs/trust-finished-work.yaml"
+x-afakt-verification:
+  review:
+    method: test
+    level: whole
+    shows: A reviewer changes a file. The maker's workspace keeps its content.
+  no-context:
+    method: test
+    level: part
+    shows: The reviewer's home folder has no conversation of the maker.

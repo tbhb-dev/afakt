@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/spf13/cobra"
 
@@ -308,8 +309,15 @@ func notReady(ref llmprofile.Ref, profile factory.LLMProfile) error {
 			"and choose Always Allow"
 	case llmprofile.ReasonSecretNeedsRotation, llmprofile.ReasonSecretMissing,
 		llmprofile.ReasonSecretDeleted:
-		advice = "Its secret no longer works. Use another name and a new secret" +
-			line(llmprofile.Ref{Provider: ref.Provider, Name: ref.Name + "-2"}, "NEW-SECRET")
+		next := llmprofile.Ref{Provider: ref.Provider, Name: ref.Name + "-2"}
+		again := line(next, "NEW-SECRET")
+		// Without --secret, the command asks for the sign-in that it can take itself.
+		if _, known := signIns[ref.Provider]; known {
+			again = strings.TrimSuffix(line(next, ""), " --secret SECRET")
+		}
+
+		advice = "Its secret no longer works, so sign in again. Use another name and a new " +
+			"secret" + again
 	}
 
 	return failure(code, "The LLM profile %s exists now, but it isn't ready. %s", ref, advice)
@@ -377,8 +385,15 @@ func (s *signIn) save(
 ) (factory.Secret, error) {
 	s.say(s.text.got)
 
-	kind, token := string(s.Ref.Provider.SecretType()), typed.Without(s.text.drops)
-	saved, err := s.server.CreateSecret(ctx, name, kind, token, s.text.skipCheck)
+	kind, token := s.Ref.Provider.SecretType(), typed.Without(s.text.drops).Reveal()
+	// An encoder could replace a byte that isn't UTF-8, and the file has to stay as it is.
+	if !utf8.Valid(token) {
+		return factory.Secret{}, failure("value-invalid", "The %s isn't UTF-8 text, so afakt "+
+			"didn't save it", s.text.noun)
+	}
+
+	data := secret.TextData(kind.Field(), string(token))
+	saved, err := s.server.CreateSecret(ctx, name, string(kind), data, s.text.skipCheck)
 
 	code, coded := cmdutil.ErrorCode(err)
 	unsure := []string{"server-stopped", "server-timeout", "server-error", "version-mismatch"}

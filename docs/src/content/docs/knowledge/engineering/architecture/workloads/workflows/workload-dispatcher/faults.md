@@ -22,11 +22,11 @@ This page says what stops the [workload dispatcher](index.md), what can go wrong
 
 | What happens | What the workload dispatcher does |
 | --- | --- |
-| A stop of the start | The stop is a mark in the row. A start that isn't claimed ends at once. A claimed one ends when the worker reports it |
-| Somebody cancels a calling workflow | Its [call](../../launchers.md#start-a-workload-and-wait-for-it) marks the start as stopped and waits for the end. It starts the child in a context that the cancellation doesn't affect |
+| A stop of the instance | The stop is a mark in the row. An instance that isn't claimed ends at once. A claimed one ends when the worker reports it |
+| Somebody cancels a calling workflow | Its [call](../../launchers.md#start-a-workload-and-wait-for-it) marks the instance as stopped and waits for the end. It starts the child in a context that the cancellation doesn't affect |
 | Somebody cancels or terminates it | The workload goes on. Within a minute, the server starts a successor |
 | The server restarts | The row and the history are still there. The activities read the row again |
-| A worker restarts | The workload dispatcher goes on waiting. The server withdraws a start that doesn't get a claim, as under [Failures](../../scheduling.md#failures) |
+| A worker restarts | The workload dispatcher goes on waiting. The server withdraws an instance's reservation that doesn't get a claim, as under [Failures](../../scheduling.md#failures) |
 | A new version of the server | It terminates the open workload dispatchers and starts new ones, which go on from the row |
 
 For the last row, afakt doesn't need version checks, because the workload dispatcher doesn't keep state of its own.
@@ -37,24 +37,24 @@ For the last row, afakt doesn't need version checks, because the workload dispat
 
 | Fault | Effect | What shows it | Response | Score |
 | --- | --- | --- | --- | --- |
-| The server ends between writing the row and starting the workflow | The start waits without a workflow | The every-minute check | Start one, which goes on from the row | 1 × 3 = 3 |
-| The workflow fails | The start stands still | The same check, and the [stuck workflows](../../../fdir/workflows.md#stuck-workflows) detector | A successor | 2 × 2 = 4 |
-| [A worker stops reporting](../../../../faults/remote-worker-unavailable.md) before the claim | The start waits in `reserved` | No report for 30 seconds | Withdraw, and wait again | 1 × 3 = 3 |
-| The runner never starts on the worker | No preparation | The start isn't in the reports after two minutes | Withdraw, and mark the worker `NotPolling` | 2 × 2 = 4 |
-| A worker stops reporting after the claim | The start keeps its room | The workload shows as unreachable after a minute | Wait. Only a person can end it | 2 × 3 = 6, critical |
-| The server leaves out each worker with room | The start waits | After three minutes, the alarm for a stuck queue | A person removes the cause | 2 × 2 = 4 |
+| The server ends between writing the row and starting the workflow | The instance waits without a workflow | The every-minute check | Start one, which goes on from the row | 1 × 3 = 3 |
+| The workflow fails | The instance stands still | The same check, and the [stuck workflows](../../../fdir/workflows.md#stuck-workflows) detector | A successor | 2 × 2 = 4 |
+| [A worker stops reporting](../../../../faults/remote-worker-unavailable.md) before the claim | The instance waits in `reserved` | No report for 30 seconds | Withdraw, and wait again | 1 × 3 = 3 |
+| The runner never starts on the worker | No preparation | The instance isn't in the reports after two minutes | Withdraw, and mark the worker `NotPolling` | 2 × 2 = 4 |
+| A worker stops reporting after the claim | The instance keeps its room | The workload shows as unreachable after a minute | Wait. Only a person can end it | 2 × 3 = 6, critical |
+| The server leaves out each worker with room | The instance waits | After three minutes, the alarm for a stuck queue | A person removes the cause | 2 × 2 = 4 |
 
 The linked fault page still describes `main`, where a person chooses the worker for each launch.
 
 ## Tests that have to pass
 
-- The states of a start, with random orders, repetitions, and losses of every message. No order starts a main process twice or loses a reported outcome.
-- Somebody terminates a workload dispatcher, and the caller still gets the result of the same start.
+- The placement states of an instance, with random orders, repetitions, and losses of every message. No order starts a main process twice or loses a reported outcome.
+- Somebody terminates a workload dispatcher, and the caller still gets the result of the same instance.
 - The server's check starts a dispatcher before the caller does. The caller still gets the IDs, the hold stays, and `Release` works.
-- A hold arrives before the runner starts. The start goes back to `held`, also without any runner.
+- A hold arrives before the runner starts. The instance goes back to `held`, also without any runner.
 - A restart of the server while workloads wait. They start in the same order as without it.
 - A stop at each point between the reservation and the end. Nothing of the workload runs afterwards.
-- A worker loses only its connection to Temporal. The start moves to another worker after one missed claim.
+- A worker loses only its connection to Temporal. The instance moves to another worker after one missed claim.
 - After more than 100 withdrawals, the workflow goes on in a new run. It keeps any stop, and doesn't start a second runner (proposed).
 - A workload dispatcher that finds a runner with the reservation's ID waits for the claim, and doesn't start another (proposed).
 - A lint rule refuses an import of the agents layer in this code.

@@ -28,20 +28,22 @@ The table of GitHub's events is in [Translation](translation.md). [Receiving](re
 
 ## App and secret
 
-**The operator creates a private GitHub App for their afakt (proposed),** and installs it for the repositories where afakt works. [Its webhook](https://docs.github.com/en/webhooks/types-of-webhooks) covers them all with one address and one secret. Its media type has to be JSON, because the receiver refuses a form.
+**A webhook of the organization delivers the events (proposed).** The operator adds [that webhook](https://docs.github.com/en/webhooks/types-of-webhooks) on GitHub, with one address and one secret for the repositories of the organization. Its media type has to be JSON, because the receiver refuses a form. GitHub has such webhooks for organizations only. It offers [each event that afakt reads](translation.md) [there too](https://docs.github.com/en/webhooks/webhook-events-and-payloads).
 
-**It has to be private.** Any GitHub user could [install a public one](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/making-a-github-app-public-or-private), and GitHub would sign the webhooks from their repositories with the operator's secret. GitHub installs a private one only on the account where somebody registered it. For repositories in two organizations, the operator needs two Apps, and each is a [forge connection](../project-management/integrations.md#parts-of-an-integration). afakt starts with one. Later, the receiver accepts the secret of each.
+**The App is for the calls.** The operator also creates a private GitHub App for their afakt and installs it for the repositories where afakt works. Its webhook stays off.
+
+**The App has to be private,** because any GitHub user could [install a public one](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/making-a-github-app-public-or-private). GitHub installs a private one only on the account where somebody registered it. For repositories in two organizations, the operator needs two Apps, and each is a [forge connection](../project-management/integrations.md#parts-of-an-integration) with a webhook secret of its own. afakt starts with one. Later, the receiver accepts the secret of each.
 
 | Way | Advantage | Disadvantage |
 | --- | --- | --- |
-| **An App with one secret** | The operator sets it up once, also for repositories that come later | Whoever has the secret can send false webhooks for every repository |
-| A webhook and a secret for each repository | A stolen secret affects one repository | Somebody has to set up each repository. An App doesn't offer this |
+| **A webhook of the organization, with one secret** | The operator sets it up once, also for repositories that come later | Whoever has the secret can send false webhooks for every repository |
+| A webhook and a secret for each repository | A stolen secret affects one repository | Somebody has to set up each repository |
 
 A false webhook does little harm, because afakt reads the record at GitHub before it changes anything. The worst case is needless calls to GitHub, so one secret is enough.
 
-**At first, the secret comes from the server's configuration,** as [today](#today), and the receiver keeps it in memory. Later, it's in afakt's [secret store](../secrets/index.md) (proposed). afakt refuses one with fewer than 32 characters.
+**The secret is in afakt's [secret store](../secrets/index.md),** with the type [`github-webhook-secret`](../secrets/types.md#types) (proposed). afakt refuses one with fewer than 32 characters. [Today](#today), the receiver reads it from a file, so put only a test value there. The secret store comes before the first real delivery from GitHub, and no server ever gets a real secret by way of a file.
 
-**A new secret doesn't lose webhooks.** While the operator changes it, the receiver accepts the old one as well, for a day at most. After a theft, the operator can end the old one at once.
+**A new secret doesn't lose webhooks.** After a rotation, the receiver accepts the old secret as well, for a day at most. After a theft, the operator can end the old one at once with a restart of the server. Deleting the secret ends it too, and removes the new one.
 
 ## The way in from the internet
 
@@ -83,7 +85,7 @@ afakt starts with GitHub alone, so this design goes no further.
 ## Steps
 
 1. **The first kind of event (built).** The receiver translates webhooks about pull requests, and publishes them. The stream and its settings came with this step.
-2. **The first reader.** The integration service reads the pull request at GitHub and updates afakt's record.
+2. **The first reader.** The [integration service](../project-management/integration-service/steps.md) reads the pull request at GitHub and updates afakt's record.
 3. **The port and the limits (partly built),** before anybody opens the receiver to the internet.
 4. **Pushes, reviews, checks, comments, and issues,** each together with its reader.
 5. **The alarm** for webhooks that stop coming, on servers with an address for them.

@@ -75,7 +75,7 @@ func checkRefresh(gen *rapid.T, prov *codexlogin.Provider, home, old, kind strin
 
 	taken := acct == oldAcct && delta > 0 && size <= limit
 	want, exp := stage(gen, home, kind, content, taken, delta)
-	res, err := prov.Refresh(gen.Context(), home, secret.NewBytes([]byte(old)))
+	res, err := prov.Refresh(gen.Context(), home, secret.TextData("auth", old))
 	code := failureOf(kind, size > limit || spent)
 
 	if !okResult(want, code, exp, res, err) ||
@@ -102,6 +102,11 @@ func TestRefreshLimits(t *testing.T) {
 		"one byte too large": {
 			authJSON(newVal, oldAcct, later, limit+1), secret.SignInUnusable,
 		},
+		// A JSON reader would take it, and data could keep it only if something repaired it.
+		"not UTF-8": {
+			strings.Replace(authJSON(newVal, oldAcct, later, 0), marker+"-r", marker+"-\xff", 1),
+			secret.SignInUnusable,
+		},
 		"the same end":    {authJSON(newVal, oldAcct, oldUnix, 0), secret.ToolFailed},
 		"another account": {authJSON(newVal, marker+"-o", later, 0), secret.ToolFailed},
 	} {
@@ -113,7 +118,7 @@ func TestRefreshLimits(t *testing.T) {
 			want, exp = test.content, time.Unix(later, 0).UTC()
 		}
 
-		res, err := prov.Refresh(t.Context(), home, secret.NewBytes([]byte(old)))
+		res, err := prov.Refresh(t.Context(), home, secret.TextData("auth", old))
 		if !okResult(want, test.code, exp, res, err) {
 			t.Errorf("%s: %v", name, err)
 		}
@@ -174,7 +179,7 @@ func TestRefreshEnds(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 
-	res, err := fakeProvider(t).Refresh(ctx, home, secret.NewBytes([]byte(old)))
+	res, err := fakeProvider(t).Refresh(ctx, home, secret.TextData("auth", old))
 	if ctx.Err() != nil || read(home, "args") == "" ||
 		!okResult(fresh, "", time.Unix(oldUnix+3600, 0).UTC(), res, err) {
 		t.Fatalf("err=%v ctx=%v", err, ctx.Err())
@@ -192,7 +197,7 @@ func TestRefreshRefuses(t *testing.T) {
 		home := t.TempDir()
 		mustWrite(t, home, ".codex/auth.json", marker)
 
-		_, err := fakeProvider(t).Refresh(t.Context(), home, secret.NewBytes([]byte(saved)))
+		_, err := fakeProvider(t).Refresh(t.Context(), home, secret.TextData("auth", saved))
 
 		failed, ok := errors.AsType[*secret.Error](err)
 		if !ok || failed.Code != want || strings.Contains(err.Error(), marker) ||
@@ -233,10 +238,10 @@ func okResult(
 
 		return ok && failed.Code == code &&
 			!strings.Contains(err.Error(), marker) &&
-			string(res.Value.Reveal()) == "" && res.AccessExpires.IsZero()
+			res.Data.Text("auth") == "" && res.AccessExpires.IsZero()
 	}
 
-	return err == nil && string(res.Value.Reveal()) == want &&
+	return err == nil && res.Data.Text("auth") == want &&
 		res.AccessExpires.Equal(wantExp) && res.Expires.IsZero()
 }
 

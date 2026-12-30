@@ -41,10 +41,9 @@ var (
 //
 //nolint:tagliatelle // GitHub specifies snake_case fields.
 type pullRequestWebhook struct {
-	Number       jsontext.Value `json:"number"`
-	Repository   identified     `json:"repository"`
-	Installation *identified    `json:"installation"`
-	PullRequest  struct {
+	Number      jsontext.Value `json:"number"`
+	Repository  identified     `json:"repository"`
+	PullRequest struct {
 		Head struct {
 			SHA string `json:"sha"`
 		} `json:"head"`
@@ -159,19 +158,11 @@ func translate(delivery string, body []byte) (event.External, string) {
 		return none, undecoded(err)
 	}
 
-	var installation jsontext.Value
-
-	if hook.Installation != nil {
-		installation = hook.Installation.ID
-	}
-
 	switch {
 	case !number.Match(hook.Number):
 		return none, "number"
 	case !number.Match(hook.Repository.ID):
 		return none, "repository.id"
-	case hook.Installation != nil && !number.Match(installation):
-		return none, "installation.id"
 	case !commitID.MatchString(hook.PullRequest.Head.SHA):
 		return none, "pull_request.head.sha"
 	}
@@ -184,8 +175,8 @@ func translate(delivery string, body []byte) (event.External, string) {
 	return event.External{
 		ID: "github:" + delivery, System: "github", Source: "https://github.com",
 		Time: time.Time{}, Kind: "pull", Record: string(hook.Number),
-		RepositoryID: string(hook.Repository.ID), InstallationID: string(installation),
-		Version: hook.PullRequest.Head.SHA, ChangedAt: changedAt,
+		RepositoryID: string(hook.Repository.ID), Version: hook.PullRequest.Head.SHA,
+		ChangedAt: changedAt,
 	}, ""
 }
 

@@ -159,7 +159,7 @@ func TestFieldNames(t *testing.T) {
 			[]string{"id", "exitCode", "timeLimitSeconds", "sha256Digest", "launchID", "secretIDs", "idle", "isIdle"},
 			[]string{"exit_code", "_meta", "ExitCode", "launchId", "secretIds", "workloadIdAt"},
 		},
-		"events/v1": {[]string{"specversion", "installationID"}, []string{"installation_id", "installationId"}},
+		"events/v1": {[]string{"specversion", "repositoryID"}, []string{"repository_id", "repositoryId"}},
 		"guest/v1":  {[]string{"id", "exit_code", "_meta"}, []string{"exitCode"}},
 	} {
 		check := func(name string, refused bool) {

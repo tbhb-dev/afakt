@@ -69,4 +69,4 @@ A waiting `exec` or `run` prints `the connection to the guest was lost, and the 
 
 ### Not built yet
 
-The plan has a command that copies files out of a workload. Nobody has decided whether the error should say that they're still there.
+The plan has no command that copies files out of an ended workload. A [snapshot](../architecture/workloads/snapshots.md#taking-one) and a workload from it do that, after the next instance has saved the disks. Nobody has decided whether the error should say that the files are still there.

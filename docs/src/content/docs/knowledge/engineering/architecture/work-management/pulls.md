@@ -24,7 +24,7 @@ This page is a proposal, except for the [settled points](index.md#settled-points
 
 A repository belongs to one [project](../project-management/index.md). It comes from one [integration](../project-management/integrations.md), so a project can have repositories in two or more forges. afakt keeps the ID that the forge gave it, because the name can change. On GitHub, that's the numeric `repository.id`. Across all projects, afakt takes each pair of a forge's address and such an ID only once, even if two connections lead to that forge.
 
-Branches have records too, with an ID of their own. The record has the name and the newest commit. A new commit there can start other work, such as the build of a workspace image.
+Branches have records too, with an ID of their own. The record has the name and the newest commit. A new commit there can start other work, such as the preparation of a [prebuilt workspace](../workspaces/volume.md#prebuilt-workspaces-later).
 
 ## Parts of a pull
 
@@ -57,7 +57,7 @@ The forge has the last word about the state. A pull in the merge queue is still 
 
 The **head** is the commit that a pull proposes right now. Each push moves the pull to another one, which also ends a queued merge. afakt keeps every head that it has seen, with the time and the [launch](agents.md) behind it, if there was one. There's one record for each pull and commit (proposed). After a push back to an earlier commit, the pull refers to the old record again. Its history says when.
 
-An agent never pushes. After the launch has ended, afakt makes the signed commit and pushes it. Then it opens the pull. That way, afakt knows which launch a head came from, and doesn't have to believe what an agent wrote.
+An agent never pushes. It commits, and the [build workflow](workflows/build/index.md) pushes that signed commit from a workload of its own, in [these stages](../workloads/snapshots.md#the-build-workflow). Then it opens the pull. That way, afakt knows which launch a head came from, and doesn't have to believe what an agent wrote.
 
 [Verdicts](reviews.md#verdicts) belong to a head and not to the pull, and [checks](reviews.md#checks) to its commit.
 

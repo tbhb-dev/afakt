@@ -7,7 +7,7 @@ x-afakt-requirement-status: approved
 x-afakt-ears:
   when: a person lists workloads
   system: list command
-  shall: show the ID, state, image, and age of each workload that nobody has deleted, up to the limit for one list
+  shall: show the ID, phase, image, and age of each workload that nobody has deleted, up to the limit for one list
 x-afakt-reason: A workload that nobody can find goes on using memory and disk.
 x-afakt-relations:
   derived-from:
@@ -16,7 +16,7 @@ x-afakt-verification:
   running-and-crashed:
     method: test
     level: whole
-    shows: The list has two running workloads and one that crashed, each with its ID, state, image, and age.
+    shows: The list has two `Active` workloads and one one-off workload that crashed, which is `Finished`. Each has its ID, phase, image, and age.
   more-than-the-limit:
     method: test
     level: part
