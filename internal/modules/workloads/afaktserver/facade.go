@@ -29,7 +29,7 @@ func (m *Module) CreateWorkload(
 		return workloads.WorkloadRecord{}, err
 	}
 
-	// The workload exists, and a later report of a worker reserves it.
+	// ast-grep-ignore: fault-handling-002 -- The workload exists, and a later report reserves it.
 	if err != nil {
 		m.log.WarnContext(ctx, "created a workload, and couldn't reserve a worker for it",
 			"workload", created.WorkloadID, "error", err)
