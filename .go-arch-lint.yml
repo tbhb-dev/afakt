@@ -373,6 +373,8 @@ components:
   httpapi:
     in:
       - internal/httpapi/agents
+      - internal/httpapi/models
+      - internal/httpapi/secrets
       - internal/httpapi/system
       - internal/httpapi/worker
       - internal/httpapi/workers
