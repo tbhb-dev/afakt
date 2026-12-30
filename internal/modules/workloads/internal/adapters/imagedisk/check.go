@@ -39,12 +39,12 @@ const (
 var (
 	errSize    = errors.New("the request is over the size limit")
 	errInvalid = errors.New("invalid message")
-	errHold = errors.New("hold takes no args, working_dir, security.main, tty or stdin")
-	errMain = errors.New("without hold, args, working_dir and security.main are required")
-	errTTY  = errors.New("tty requires stdin")
-	errPath = errors.New("working_dir isn't a clean path")
-	errNUL  = errors.New("a NUL in an argument, a variable or a path")
-	errCA   = errors.New("ca_certificate isn't just one PEM certificate of an authority")
+	errHold    = errors.New("hold takes no args, working_dir, security.main, tty or stdin")
+	errMain    = errors.New("without hold, args, working_dir and security.main are required")
+	errTTY     = errors.New("tty requires stdin")
+	errPath    = errors.New("working_dir isn't a clean path")
+	errNUL     = errors.New("a NUL in an argument, a variable or a path")
+	errCA      = errors.New("ca_certificate isn't just one PEM certificate of an authority")
 )
 
 // checkContainer checks the whole request with params as the guest's end of the

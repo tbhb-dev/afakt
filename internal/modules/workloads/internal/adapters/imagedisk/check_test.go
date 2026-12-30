@@ -208,7 +208,8 @@ func TestCheckCreateCACertificate(t *testing.T) {
 
 		// Each base64 of DER begins with MI. The schema's error quotes the start of a
 		// text that's too long, as before.
-		if name != "a long one" && (strings.Contains(text, "BEGIN") || strings.Contains(text, "MI")) {
+		quoted := strings.Contains(text, "BEGIN") || strings.Contains(text, "MI")
+		if name != "a long one" && quoted {
 			t.Errorf("%s: the error quotes the text: %v", name, err)
 		}
 	}
