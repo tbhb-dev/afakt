@@ -1,0 +1,37 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+
+repo_files()
+
+go_library(
+    name = "afaktserver",
+    srcs = [
+        "module.go",
+        "register.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/internal/modules/models/afaktserver",
+    visibility = ["//:__subpackages__"],
+    deps = [
+        "//internal/modules/models/internal/adapters/llmlink",
+        "//internal/modules/models/internal/adapters/llmupstream",
+        "//internal/modules/models/internal/app",
+        "//internal/modules/models/internal/store",
+        "//internal/platform/database",
+        "//internal/platform/egress",
+        "//internal/platform/faults",
+    ],
+)
+
+go_test(
+    name = "afaktserver_test",
+    srcs = [
+        "export_test.go",
+        "module_test.go",
+    ],
+    embed = [":afaktserver"],
+    deps = ["//internal/modules/models/internal/adapters/llmupstream"],
+)
