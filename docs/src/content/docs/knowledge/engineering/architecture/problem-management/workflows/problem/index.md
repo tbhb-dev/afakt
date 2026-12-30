@@ -77,8 +77,8 @@ The diagram leaves out:
 | `checking` | `Approved`, a suspicion can't happen, and the problem has no case | `dropped` | Links the explanation as the reason |
 | `waiting`, `investigating`, `checking` | An investigation is due, but [three have run](investigation.md#the-third-investigation) since the operator's last answer | `asking` | Gives the operator the choice between another investigation and acceptance |
 | `fixing` | There's room for the next fix | `fixing` | Runs `OpenFixes` for it |
-| `fixing` | Each cause that has to go has a work item that's `done`, and [each place](fixes.md#places) has the results | `watching` | Runs `StartWatch` |
-| `fixing` | All these items are over, but one is `dropped` | `asking` | Gives the operator the choice between a new item, another investigation, and acceptance |
+| `fixing` | Each cause that has to go has a work item that's `Done`, and [each place](fixes.md#places) has the results | `watching` | Runs `StartWatch` |
+| `fixing` | All these items are over, but one is `Dropped` | `asking` | Gives the operator the choice between a new item, another investigation, and acceptance |
 | `fixing` | The explanation is [out of date](investigation.md#new-cases) | `waiting` | Keeps the open fixes. The new case is the reason for the next investigation |
 | `watching` | The [watch](fixes.md#the-watch-or-a-test) is over without a new case, or the test has passed | `solved` | Runs `EndProblem` |
 | `watching` | A case comes from a place without a fix, a place has lost one, or an item has opened again | `fixing` | Reads the places again. A new watch starts after that |

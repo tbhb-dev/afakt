@@ -70,7 +70,7 @@ The diagram leaves out that somebody can [drop or withdraw](channels.md#drop-or-
 | `describing` | The agent can't go on without an answer | `asking` | Waits for the answer to the agent's question |
 | `asking` | An answer is there | `describing` | Starts `notes` with the question and the answer. The count starts again |
 | `offering` | A reviewer asks for changes | `describing` | Starts `notes` with the findings |
-| `offering` | Somebody edits the notes | `offering` | The review of the old version and a question about it end as `withdrawn`. The workflow gets new ones |
+| `offering` | Somebody edits the notes | `offering` | The review of the old version and a question about it end as `Withdrawn`. The workflow gets new ones |
 | `offering` | [Nothing is missing](../index.md#settled-releases), and a destination has the release | `released` | Ends |
 | `offering` | Nothing is missing, and no destination has it | `dropped` | Runs `DropRelease`, with the newer release or the operator's no as the reason |
 | `proving`, `building`, `describing`, `offering`, `asking` | Somebody drops the release while [no destination can have it](channels.md#drop-or-withdraw) | `dropped` | Cancels what runs, such as its build, and waits until that has stopped |
