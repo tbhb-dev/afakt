@@ -115,7 +115,7 @@ func (c *Client) find(
 
 	var blocked error
 
-	for page := 1; page <= maxPages; page++ {
+	for page, full := 1, true; full && page <= maxPages; page++ {
 		query.Set("page", strconv.Itoa(page))
 
 		var got []pull
@@ -137,9 +137,7 @@ func (c *Client) find(
 			}
 		}
 
-		if len(got) < pageSize {
-			break
-		}
+		full = len(got) == pageSize
 	}
 
 	return forge.Pull{}, blocked

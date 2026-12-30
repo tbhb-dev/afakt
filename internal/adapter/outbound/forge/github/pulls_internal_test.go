@@ -66,7 +66,6 @@ func (s *standIn) open(req *http.Request) (*http.Response, error) {
 		return s.refuse(), nil
 	case s.strict && slices.Contains(s.list, theirs):
 		return answer(422, `{"message":"Validation Failed"}`), nil
-	default:
 	}
 
 	s.list = append(s.list, theirs)
