@@ -50,8 +50,11 @@ func (p Provider) Lost(workloadID string) (bool, error) {
 	switch {
 	case errors.Is(recordErr, os.ErrNotExist) && time.Since(info.ModTime()) < recordGrace:
 		return false, os.ErrNotExist
-	case recordErr == nil && record.Spec.Labels[idLabel] != workloadID:
-		return false, os.ErrNotExist
+	case recordErr == nil:
+		err = p.holds(record, workloadID)
+		if err != nil {
+			return false, err
+		}
 	}
 
 	// A shared lock, so that two readers never see each other as a supervisor.
@@ -70,6 +73,19 @@ func (p Provider) Lost(workloadID string) (bool, error) {
 	removeBoot(dir)
 
 	return true, errors.Join(lock.Unlock())
+}
+
+// holds says whether a boot record is one of this workload, of the kind that
+// this provider keeps.
+func (p Provider) holds(record boot, workloadID string) error {
+	switch {
+	case record.Spec.Labels[idLabel] != workloadID:
+		return os.ErrNotExist
+	case record.Managed != p.Managed:
+		return errKind
+	default:
+		return nil
+	}
 }
 
 // removeBoot deletes the boot files in dir, which only a running supervisor needs.
@@ -181,6 +197,10 @@ func (handle *guest) watch(dir string, log *os.File) {
 // DiscardLost removes the folder and the disks of a lost workload. It
 // refuses while a supervisor holds the lock, and holds the lock as it removes.
 func (p Provider) DiscardLost(workloadID string) error {
+	if p.Managed {
+		return workload.ErrManaged
+	}
+
 	lost, err := p.Lost(workloadID)
 	if err != nil {
 		return err

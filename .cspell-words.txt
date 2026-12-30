@@ -352,6 +352,7 @@ Landlock
 launchoperator
 ldconfig
 leapsectz
+libatomic
 libc
 libexec
 libfontconfig
