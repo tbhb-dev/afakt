@@ -155,5 +155,6 @@ internal/httpapi/system/handler.go New
 internal/httpapi/system/system.go Handler.GetHealth
 internal/httpapi/system/system.go Handler.GetStatus
 internal/httpapi/system/system.go Handler.GetVersion
+internal/httpapi/system/system.go unanswered.VisitGetHealthResponse
 internal/platform/health/readiness.go Checklist.Readiness
 internal/platform/health/readiness.go Checklist.askReady

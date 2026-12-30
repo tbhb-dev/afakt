@@ -5,6 +5,8 @@ package system
 
 import (
 	"context"
+	"errors"
+	"net/http"
 
 	sdk "go.tbhb.dev/afakt/sdk/go/system"
 )
@@ -16,6 +18,11 @@ func (h *Handler) GetHealth(
 ) (GetHealthResponseObject, error) {
 	ready, err := h.deps.Ready(ctx)
 	if err != nil {
+		// A caller who has left isn't a failure of the server.
+		if errors.Is(err, ctx.Err()) {
+			return unanswered{}, nil
+		}
+
 		return nil, err
 	}
 
@@ -42,3 +49,8 @@ func (h *Handler) GetVersion(
 ) (GetVersionResponseObject, error) {
 	return GetVersion200JSONResponse{Version: h.deps.Version}, nil
 }
+
+// unanswered writes nothing, as /healthz and /readyz do for a caller who has left.
+type unanswered struct{}
+
+func (unanswered) VisitGetHealthResponse(http.ResponseWriter) error { return nil }

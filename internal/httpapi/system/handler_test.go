@@ -7,9 +7,11 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"maps"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -145,6 +147,31 @@ func TestClientGetsProblem(t *testing.T) {
 	}
 }
 
+// A caller who leaves before the checks answer gets nothing and causes no log line, as with
+// /healthz and /readyz.
+func TestCallerWhoLeaves(t *testing.T) {
+	t.Parallel()
+
+	var log bytes.Buffer
+
+	mux := http.NewServeMux()
+	handler(t, deps(func(ctx context.Context) (bool, error) {
+		return false, fmt.Errorf("health checks: %w", ctx.Err())
+	}, &log)).RegisterHTTP(mux)
+
+	gone, leave := context.WithCancel(t.Context())
+	leave()
+
+	answer := httptest.NewRecorder()
+	mux.ServeHTTP(answer, httptest.NewRequestWithContext(
+		gone, http.MethodGet, "/api/v1/system/health", nil,
+	))
+
+	if answer.Body.Len() != 0 || log.Len() != 0 {
+		t.Errorf("answer %d %q, log %q", answer.Code, answer.Body, log.String())
+	}
+}
+
 // Safety: the routes that anybody can call say nothing about the computer.
 func TestOpenAnswersHaveNothingElse(t *testing.T) {
 	t.Parallel()
@@ -235,16 +262,27 @@ func TestRegisterWebReturnsRegistryError(t *testing.T) {
 	}
 }
 
+// The highest process ID that the schema of ServerStatus allows is still good.
+func TestNewTakesHighestProcessID(t *testing.T) {
+	t.Parallel()
+
+	d := deps(says(true, nil), io.Discard)
+	d.PID = math.MaxUint32
+
+	handler(t, d)
+}
+
 func TestNewRefusesMissingDeps(t *testing.T) {
 	t.Parallel()
 
 	for name, spoil := range map[string]func(*system.Deps){
-		"log":          func(d *system.Deps) { d.Log = nil },
-		"readiness":    func(d *system.Deps) { d.Ready = nil },
-		"version":      func(d *system.Deps) { d.Version = "" },
-		"long version": func(d *system.Deps) { d.Version = strings.Repeat("v", 129) },
-		"process ID":   func(d *system.Deps) { d.PID = 0 },
-		"requests":     func(d *system.Deps) { d.Requests = nil },
+		"log":             func(d *system.Deps) { d.Log = nil },
+		"readiness":       func(d *system.Deps) { d.Ready = nil },
+		"version":         func(d *system.Deps) { d.Version = "" },
+		"long version":    func(d *system.Deps) { d.Version = strings.Repeat("v", 129) },
+		"process ID":      func(d *system.Deps) { d.PID = 0 },
+		"high process ID": func(d *system.Deps) { d.PID = math.MaxUint32 + 1 },
+		"requests":        func(d *system.Deps) { d.Requests = nil },
 	} {
 		d := deps(says(true, nil), io.Discard)
 		spoil(&d)
