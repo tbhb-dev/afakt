@@ -52,6 +52,13 @@ func TestNextDataSkipsHoles(t *testing.T) {
 
 	next, err = files.NextData(file, past)
 	if !errors.Is(err, io.EOF) && (err != nil || next < tail) {
-		t.Errorf("data from %d is at %d: %v; want %v, or at least %d", past, next, err, io.EOF, tail)
+		t.Errorf(
+			"data from %d is at %d: %v; want %v, or at least %d",
+			past,
+			next,
+			err,
+			io.EOF,
+			tail,
+		)
 	}
 }

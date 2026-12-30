@@ -1,0 +1,65 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+config_setting(
+    name = "darwin_cgo",
+    constraint_values = ["@platforms//os:macos"],
+    flag_values = {"@rules_go//go/config:pure": "false"},
+)
+
+go_library(
+    name = "host",
+    srcs = [
+        "host_darwin.go",
+        "host_linux.go",
+        "host_windows.go",
+        "nocgo_darwin.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/hypervisor/host",
+    visibility = ["//:__subpackages__"],
+    # keep
+    # Gazelle cannot infer the pure transition from the cgo build tag.
+    deps = [
+        "//internal/modules/workloads/internal/osdrivers/hypervisor",
+    ] + select({
+        ":darwin_cgo": [
+            "//internal/modules/workloads/internal/osdrivers/macos/vz",
+        ],
+        "@rules_go//go/platform:android": [
+            "//internal/modules/workloads/internal/osdrivers/linux/cloudhypervisor",
+        ],
+        "@rules_go//go/platform:linux": [
+            "//internal/modules/workloads/internal/osdrivers/linux/cloudhypervisor",
+        ],
+        "//conditions:default": [],
+    }),
+)
+
+go_test(
+    name = "host_test",
+    srcs = [
+        "host_linux_test.go",
+        "host_windows_test.go",
+    ],
+    embed = [":host"],
+    deps = select({
+        "@rules_go//go/platform:android": [
+            "//internal/modules/workloads/internal/osdrivers/hypervisor",
+            "//internal/modules/workloads/internal/osdrivers/linux/cloudhypervisor",
+        ],
+        "@rules_go//go/platform:linux": [
+            "//internal/modules/workloads/internal/osdrivers/hypervisor",
+            "//internal/modules/workloads/internal/osdrivers/linux/cloudhypervisor",
+        ],
+        "@rules_go//go/platform:windows": [
+            "//internal/modules/workloads",
+            "//internal/modules/workloads/internal/osdrivers/hypervisor",
+        ],
+        "//conditions:default": [],
+    }),
+)
