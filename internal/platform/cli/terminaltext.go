@@ -171,8 +171,8 @@ func colorSize(text []byte) (int, bool) {
 	return end + 1, true
 }
 
-// isColor reports whether the parameters of a style sequence only set colors and weights
-// that leave the text on the screen. Hidden or blinking text, for one, doesn't count.
+// isColor reports whether the parameters of a style sequence only set and end colors.
+// Bold, underline and every other style don't count.
 func isColor(params string) bool {
 	fields := strings.Split(params, ";")
 
@@ -191,7 +191,7 @@ func isColor(params string) bool {
 // colorFields returns how many fields the parameter at the start of fields takes, or
 // zero if it isn't allowed.
 func colorFields(fields []string) int {
-	const foreground, background, underline = 38, 48, 4
+	const foreground, background = 38, 48
 
 	head, _, joined := strings.Cut(fields[0], ":")
 
@@ -206,7 +206,7 @@ func colorFields(fields []string) int {
 		}
 
 		return namedColor(fields[1:])
-	case joined && code != underline || !isStyle(code):
+	case joined || !isColorCode(code):
 		return 0
 	}
 
@@ -218,22 +218,27 @@ func colorFields(fields []string) int {
 func namedColor(rest []string) int {
 	const palette, parts = 2, 4
 
+	used := 0
+
 	switch {
 	case len(rest) >= palette && rest[0] == "5" && rest[1] != "":
-		return 1 + palette
+		used = palette
 	case len(rest) >= parts && rest[0] == "2":
-		return 1 + parts
+		used = parts
 	}
 
-	return 0
+	// A part after a colon can be a style of its own, such as 4:3.
+	if used == 0 || strings.Contains(strings.Join(rest[:used], ";"), ":") {
+		return 0
+	}
+
+	return 1 + used
 }
 
-// isStyle allows reset, bold, faint, italic, underline and reverse and their ends, and
-// the colors of the text and of the background.
-func isStyle(code int) bool {
-	allowed := [][2]int{
-		{0, 4}, {7, 7}, {22, 24}, {27, 27}, {30, 37}, {39, 47}, {49, 49}, {90, 97}, {100, 107},
-	}
+// isColorCode allows the reset, which ends a color, and the colors of the text and of the
+// background.
+func isColorCode(code int) bool {
+	allowed := [][2]int{{0, 0}, {30, 37}, {39, 47}, {49, 49}, {90, 97}, {100, 107}}
 
 	return slices.ContainsFunc(allowed, func(codes [2]int) bool {
 		return code >= codes[0] && code <= codes[1]

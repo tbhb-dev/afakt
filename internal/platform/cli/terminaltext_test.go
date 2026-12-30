@@ -37,8 +37,8 @@ func shown(t *testing.T, pieces ...string) string {
 func TestTerminalText(t *testing.T) {
 	t.Parallel()
 
-	const kept = "a\tb\r\nc\n\x1b[31mred\x1b[0m \x1b[01;34mfolder\x1b[m \x1b[1;38;5;196;48;2;1;2;3mX" +
-		"\x1b[38:2::1:2:3m\x1b[4:3m\x1b[97;107;39;49;22m می\u200cخواهم 👩\u200d💻 é\ufffd"
+	const kept = "a\tb\r\nc\n\x1b[31mred\x1b[0m \x1b[00;34mfolder\x1b[m \x1b[;38;5;196;48;2;1;2;3mX" +
+		"\x1b[38:2::1:2:3m\x1b[48:5:9m\x1b[30;47;90;97;100;107;39;49m می\u200cخواهم 👩\u200d💻 é\ufffd"
 
 	for name, test := range map[string]struct{ text, want string }{
 		"plain output":     {kept, kept},
@@ -49,6 +49,13 @@ func TestTerminalText(t *testing.T) {
 		"query":            {"\x1b[6n\x1b[c", `\x1b[6n\x1b[c`},
 		"hidden text":      {"\x1b[8mx\x1b[31;8m\x1b[5m", `\x1b[8mx\x1b[31;8m\x1b[5m`},
 		"private style":    {"\x1b[>4;2m\x1b[?25l", `\x1b[>4;2m\x1b[?25l`},
+		"bold":             {"\x1b[1mx\x1b[22m", `\x1b[1mx\x1b[22m`},
+		"faint":            {"\x1b[2m", `\x1b[2m`},
+		"italic":           {"\x1b[3mx\x1b[23m", `\x1b[3mx\x1b[23m`},
+		"underline":        {"\x1b[4mx\x1b[24m\x1b[4:3m", `\x1b[4mx\x1b[24m\x1b[4:3m`},
+		"reverse":          {"\x1b[7mx\x1b[27m", `\x1b[7mx\x1b[27m`},
+		"style and color":  {"\x1b[01;34mfolder\x1b[0m", `\x1b[01;34mfolder` + "\x1b[0m"},
+		"style in a color": {"\x1b[38;5;4:3m\x1b[48;2;1;2;4:3m", `\x1b[38;5;4:3m\x1b[48;2;1;2;4:3m`},
 		"half a color":     {"\x1b[38m\x1b[38;5m\x1b[48;2;1m\x1b[38;9;1m", `\x1b[38m\x1b[38;5m\x1b[48;2;1m\x1b[38;9;1m`},
 		"long sequence":    {"\x1b[" + strings.Repeat("1;", 40) + "m", `\x1b[` + strings.Repeat("1;", 40) + "m"},
 		"turned text":      {"a\u202eb\u2066c\u200fd\u061c", `a\u202eb\u2066c\u200fd\u061c`},
