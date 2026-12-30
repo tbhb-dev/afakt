@@ -17,6 +17,8 @@ exclude:
   - cmd/af-next
   - cmd/afakt-guest-next
   - cmd/afakt-guest-init-next
+  - cmd/afakt-watchdog-next
+  - test/e2e/afakt-watchdog-next
 
 components:
   cmd_af: {in: cmd/af}
