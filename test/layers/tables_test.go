@@ -9,6 +9,7 @@ package layers_test
 import (
 	"fmt"
 	"io/fs"
+	"iter"
 	"os"
 	"path"
 	"regexp"
@@ -70,40 +71,54 @@ func (all *tables) use(file, owner, sql string) {
 	for _, place := range tablePlace.FindAllStringSubmatchIndex(sql, -1) {
 		keyword := strings.ToUpper(sql[place[2]:place[3]])
 		source := keyword == "FROM" || keyword == "JOIN"
-		for at := place[1]; at < len(sql); {
-			item := tableItem.FindStringSubmatchIndex(sql[at:])
-			if item == nil {
-				break
+
+		for name, offset := range tableItems(sql, place[1], source || keyword == "TRUNCATE") {
+			if source && !strings.Contains(name, ".") && ctes[bare(name)].contains(offset) {
+				continue
 			}
 
-			nameAt := at + item[2]
-			name := sql[nameAt : at+item[3]]
-			at += item[1]
-			if name == "(" {
-				// The scan also visits the table positions inside this subquery.
-				at += sqlScopeEnd(sql[at:])
-				if at == len(sql) || sql[at] != ')' {
-					break
-				}
-
-				at++
-			} else if !source || !ctes[bare(name)].contains(name, nameAt) {
-				all.useTable(file, owner, sql, nameAt, name, keyword)
-			}
-
-			next := nextItem.FindStringIndex(sql[at:])
-			if next == nil || (!source && keyword != "TRUNCATE") {
-				break
-			}
-
-			at += next[1]
+			all.useTable(file, owner, sql, offset, name, keyword)
 		}
 	}
 }
 
-func (all *tables) useTable(file, owner, sql string, at int, name, keyword string) {
+func tableItems(sql string, start int, list bool) iter.Seq2[string, int] {
+	return func(yield func(string, int) bool) {
+		for offset := start; offset < len(sql); {
+			item := tableItem.FindStringSubmatchIndex(sql[offset:])
+			if item == nil {
+				return
+			}
+
+			nameAt, end := offset+item[2], offset+item[3]
+			name := sql[nameAt:end]
+
+			if name == "(" {
+				// The table position scan also visits the subquery itself.
+				end += sqlScopeEnd(sql[end:])
+				if end == len(sql) || sql[end] != ')' {
+					return
+				}
+
+				end++
+			} else if !yield(name, nameAt) {
+				return
+			}
+
+			next := nextItem.FindStringIndex(sql[end:])
+			if !list || next == nil {
+				return
+			}
+
+			offset = end + next[1]
+		}
+	}
+}
+
+func (all *tables) useTable(file, owner, sql string, offset int, name, keyword string) {
 	table := bare(name)
 	theirs, known := all.owners[table]
+
 	if !known || theirs == owner {
 		return
 	}
@@ -118,15 +133,15 @@ func (all *tables) useTable(file, owner, sql string, at int, name, keyword strin
 		advice = "of " + platformOwns + ". Only its packages have SQL for it"
 	}
 
-	all.refuse(file, 1+strings.Count(sql[:at], "\n"),
+	all.refuse(file, 1+strings.Count(sql[:offset], "\n"),
 		"uses the table "+table+", against "+rule+": it's a table "+advice)
 }
 
 type cteScopes [][2]int
 
-func (scopes cteScopes) contains(name string, at int) bool {
-	return !strings.Contains(name, ".") && slices.ContainsFunc(scopes, func(scope [2]int) bool {
-		return scope[0] <= at && at < scope[1]
+func (scopes cteScopes) contains(offset int) bool {
+	return slices.ContainsFunc(scopes, func(scope [2]int) bool {
+		return scope[0] <= offset && offset < scope[1]
 	})
 }
 
@@ -134,30 +149,34 @@ func (scopes cteScopes) contains(name string, at int) bool {
 // comes into scope after its own definition.
 func sqlCTEs(sql string) map[string]cteScopes {
 	ctes := map[string]cteScopes{}
+
 	for _, with := range withCTE.FindAllStringSubmatchIndex(sql, -1) {
 		start := with[1]
 		end := start + sqlScopeEnd(sql[start:])
-		for at := start; at < end; {
-			head := cteHead.FindStringSubmatchIndex(sql[at:end])
+
+		for offset := start; offset < end; {
+			head := cteHead.FindStringSubmatchIndex(sql[offset:end])
 			if head == nil {
 				break
 			}
 
-			name := bare(sql[at+head[2] : at+head[3]])
-			body := at + head[1]
+			name := bare(sql[offset+head[2] : offset+head[3]])
+			body := offset + head[1]
 			after := body + sqlScopeEnd(sql[body:end]) + 1
 			visible := after
+
 			if with[2] >= 0 {
 				visible = start
 			}
 
 			ctes[name] = append(ctes[name], [2]int{visible, end})
 			rest := strings.TrimLeft(sql[min(after, end):end], " \t\r\n")
+
 			if !strings.HasPrefix(rest, ",") {
 				break
 			}
 
-			at = end - len(rest) + 1
+			offset = end - len(rest) + 1
 		}
 	}
 
@@ -167,6 +186,7 @@ func sqlCTEs(sql string) map[string]cteScopes {
 // sqlScopeEnd finds a query's closing parenthesis or semicolon, skipping nested groups.
 func sqlScopeEnd(sql string) int {
 	depth := 0
+
 	for at, char := range sql {
 		switch {
 		case depth == 0 && (char == ')' || char == ';'):
@@ -188,49 +208,25 @@ func bare(name string) string {
 
 // checkTables learns which migrations own each table before checking references.
 func checkTables(repository fs.FS) ([]string, error) {
-	all := tables{owners: map[string]string{}}
-	texts, times := map[string]string{}, map[string]string{}
-	hasSQL := false
-
-	err := fs.WalkDir(
-		repository,
-		"internal",
-		func(name string, entry fs.DirEntry, err error) error {
-			switch {
-			case err != nil:
-				return err
-			case entry.IsDir() && skipped.MatchString(name):
-				return fs.SkipDir
-			case entry.IsDir() || path.Ext(name) != sqlFile:
-				return nil
-			}
-
-			hasSQL = true
-			migration := migrationFile.MatchString(name)
-			if !migration && !moduleFile.MatchString(name) {
-				return nil
-			}
-
-			data, err := fs.ReadFile(repository, name)
-			if err != nil {
-				return fmt.Errorf("read SQL: %w", err)
-			}
-
-			texts[name] = sqlNoise.ReplaceAllStringFunc(string(data), maskSQL)
-			if migration {
-				all.create(name, texts[name])
-				all.checkName(repository, name, times)
-			}
-
-			return nil
-		},
-	)
+	names, err := sqlFiles(repository)
 	if err != nil {
 		return nil, err
 	}
 
-	if !hasSQL {
-		return nil, errMissing
+	all := tables{owners: map[string]string{}, problems: nil}
+	texts, times := map[string]string{}, map[string]string{}
+
+	for _, name := range names {
+		data, err := fs.ReadFile(repository, name)
+		if err != nil {
+			return nil, fmt.Errorf("read SQL: %w", err)
+		}
+
+		texts[name] = sqlNoise.ReplaceAllStringFunc(string(data), maskSQL)
+		if migrationFile.MatchString(name) {
+			all.create(name, texts[name])
+			all.checkName(repository, name, times)
+		}
 	}
 
 	for name, sql := range texts {
@@ -240,6 +236,41 @@ func checkTables(repository fs.FS) ([]string, error) {
 	slices.Sort(all.problems)
 
 	return slices.Compact(all.problems), nil
+}
+
+func sqlFiles(repository fs.FS) ([]string, error) {
+	var names []string
+
+	hasSQL := false
+	walk := func(name string, entry fs.DirEntry, err error) error {
+		switch {
+		case err != nil:
+			return err
+		case entry.IsDir() && skipped.MatchString(name):
+			return fs.SkipDir
+		case entry.IsDir() || path.Ext(name) != sqlFile:
+			return nil
+		}
+
+		hasSQL = true
+
+		if migrationFile.MatchString(name) || moduleFile.MatchString(name) {
+			names = append(names, name)
+		}
+
+		return nil
+	}
+
+	err := fs.WalkDir(repository, "internal", walk)
+	if err != nil {
+		return nil, fmt.Errorf("find SQL files: %w", err)
+	}
+
+	if !hasSQL {
+		return nil, errMissing
+	}
+
+	return names, nil
 }
 
 // maskSQL preserves line numbers when removing comments, strings, or SQL phrases.
@@ -298,8 +329,8 @@ func (all *tables) checkName(repository fs.FS, name string, times map[string]str
 	}
 
 	for _, database := range []string{"sqlite", "postgresql"} {
-		_, err := fs.Stat(repository, path.Join(folder, database, file))
-		if err != nil {
+		info, err := fs.Stat(repository, path.Join(folder, database, file))
+		if err != nil || info.IsDir() {
 			all.refuse(name, 1, "has no file of its name in "+database+", against M31")
 		}
 	}
@@ -433,7 +464,12 @@ func onePlanted(t *testing.T, files map[string]string, want string) {
 
 	for _, planted := range []map[string]string{threeOwners(), files} {
 		for name, text := range planted {
-			repository[name] = &fstest.MapFile{Data: []byte(text)}
+			repository[name] = &fstest.MapFile{
+				Data:    []byte(text),
+				Mode:    0,
+				ModTime: time.Time{},
+				Sys:     nil,
+			}
 		}
 	}
 
