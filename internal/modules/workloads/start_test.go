@@ -226,6 +226,7 @@ func TestExpired(t *testing.T) {
 	now := time.Unix(100, 0)
 	before, after := now.Add(-time.Second), now.Add(time.Second)
 	zero := time.Time{}
+
 	for _, trial := range []struct {
 		deadline, expiry time.Time
 		reason           string

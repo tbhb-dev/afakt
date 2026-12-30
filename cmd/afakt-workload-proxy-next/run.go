@@ -22,13 +22,14 @@ var errArguments = errors.New("afakt-workload-proxy-next takes no argument but -
 func run(ctx context.Context, process cli.Process) int {
 	var plain cli.OutputMode
 
-	root := NewCmdRoot(process, start)
+	root := NewCmdRoot(ctx, process, start)
 
 	return cli.Exit(root.ExecuteContext(ctx), process.Stderr, plain)
 }
 
 // NewCmdRoot builds the proxy command without reading the handover.
 func NewCmdRoot(
+	ctx context.Context,
 	process cli.Process,
 	serve func(context.Context, cli.Process) error,
 ) *cobra.Command {
@@ -62,7 +63,7 @@ func NewCmdRoot(
 			return nil
 		}
 
-		return serve(cmd.Context(), process)
+		return serve(ctx, process)
 	}
 
 	return root

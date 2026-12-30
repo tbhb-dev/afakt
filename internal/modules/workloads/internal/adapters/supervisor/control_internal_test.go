@@ -21,6 +21,8 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/controlwire"
 )
 
+var errGuestRefusal = errors.New("the guest refused the call")
+
 type refusedHealth struct {
 	session
 
@@ -38,6 +40,7 @@ func controlClient(t *testing.T, backend control.Backend) (context.Context, net.
 	t.Helper()
 
 	ctx, cancel := context.WithTimeout(t.Context(), testLimit)
+
 	router, err := control.NewRouter(backend, slog.New(slog.DiscardHandler))
 	if err != nil {
 		cancel()
@@ -49,12 +52,15 @@ func controlClient(t *testing.T, backend control.Backend) (context.Context, net.
 
 	go func() {
 		defer close(done)
+
 		router.Serve(ctx, server)
 	}()
 
 	t.Cleanup(func() {
 		cancel()
+
 		_ = client.Close()
+
 		<-done
 	})
 
@@ -66,11 +72,14 @@ func requireControlError(
 ) {
 	t.Helper()
 
-	ctx, client := controlClient(t, &refusedHealth{session: session{}, cause: cause})
-	err := control.Call(ctx, client, "health", guestv1.HealthParams{}, nil)
+	backend := new(refusedHealth)
+	backend.cause = cause
+	ctx, client := controlClient(t, backend)
+	err := control.Call(ctx, client, "health", guestv1.HealthParams{UnderscoreMeta: nil}, nil)
 
 	want := guestv1.Error{Code: code, Message: message, Data: guestv1.ErrorData{Reason: reason}}
-	if got, ok := errors.AsType[*control.Error](err); !ok || guestv1.Error(*got) != want {
+	got, ok := errors.AsType[*control.Error](err)
+	if !ok || guestv1.Error(*got) != want {
 		t.Errorf("control caller got %v, want %v", err, (*control.Error)(&want))
 	}
 }
@@ -98,9 +107,11 @@ func TestControlGuestRefusals(t *testing.T) {
 		t.Run(http.StatusText(refusal.status), func(t *testing.T) {
 			t.Parallel()
 
-			const reason, message = "test_refusal", "the guest refused the call"
+			const reason = "test_refusal"
+			message := errGuestRefusal.Error()
+
 			requireControlError(t, &workloads.GuestError{
-				Kind: refusal.kind, Reason: reason, Err: errors.New(message),
+				Kind: refusal.kind, Reason: reason, Err: errGuestRefusal,
 			}, refusal.code, reason, message)
 			requireControlError(t, &guestclient.GuestError{
 				Status: refusal.status, Reason: reason, Message: message,
@@ -112,6 +123,8 @@ func TestControlGuestRefusals(t *testing.T) {
 func TestControlGuestLinkFailures(t *testing.T) {
 	t.Parallel()
 
+	const lost = "guest connection lost"
+
 	for _, failure := range []struct {
 		cause   error
 		code    guestv1.ErrorCode
@@ -119,9 +132,9 @@ func TestControlGuestLinkFailures(t *testing.T) {
 		message string
 	}{
 		{guestclient.ErrBusy, guestv1.ErrorCodeUnavailable, "not_sent", "call not sent to the guest"},
-		{guestclient.ErrSessionEnded, guestv1.ErrorCodeUnavailable, "unavailable", "guest connection lost"},
-		{guestclient.ErrViolation, guestv1.ErrorCodeUnavailable, "unavailable", "guest connection lost"},
-		{guestclient.ErrConnection, guestv1.ErrorCodeUnavailable, "unavailable", "guest connection lost"},
+		{guestclient.ErrSessionEnded, guestv1.ErrorCodeUnavailable, "unavailable", lost},
+		{guestclient.ErrViolation, guestv1.ErrorCodeUnavailable, "unavailable", lost},
+		{guestclient.ErrConnection, guestv1.ErrorCodeUnavailable, "unavailable", lost},
 		{guestclient.ErrSlow, guestv1.ErrorCodeDeadlineExceeded, "deadline_exceeded", "timeout"},
 		{guestclient.ErrPatch, guestv1.ErrorCodeInternal, "internal", "internal error"},
 		{io.ErrUnexpectedEOF, guestv1.ErrorCodeInternal, "internal", "internal error"},
@@ -169,15 +182,20 @@ func TestControlGuestOutputLost(t *testing.T) {
 	t.Parallel()
 
 	ctx, client := controlClient(t, new(lostOutputBackend))
-	var params guestv1.AttachParams
-	params.TaskId, params.Tunnel = "main", *control.TunnelIDs()
-	if err := control.Call(ctx, client, "attach", params, nil); err != nil {
+	params := guestv1.AttachParams{
+		UnderscoreMeta: nil,
+		TaskId:         "main",
+		TtySize:        nil,
+		Tunnel:         *control.TunnelIDs(),
+	}
+	err := control.Call(ctx, client, "attach", params, nil)
+	if err != nil {
 		t.Fatal(err)
 	}
 
 	var output bytes.Buffer
 
-	_, err := control.NewStream(client).Copy(&output, io.Discard)
+	_, err = control.NewStream(client).Copy(&output, io.Discard)
 	if !errors.Is(err, control.ErrStatusLost) || output.String() != "partial output" {
 		t.Errorf(
 			"control caller got %q and %v, want partial output with lost status",

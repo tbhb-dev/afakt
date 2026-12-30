@@ -373,6 +373,8 @@ func controlError(err error) error {
 
 func workloadErrorCode(kind workloads.GuestErrorKind) guestv1.ErrorCode {
 	switch kind {
+	case workloads.GuestInternal:
+		return guestv1.ErrorCodeInternal
 	case workloads.GuestInvalid:
 		return guestv1.ErrorCodeInvalidParams
 	case workloads.GuestNotFound:
