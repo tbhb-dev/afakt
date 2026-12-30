@@ -157,6 +157,28 @@ components:
   platform_database_sqlite: {in: internal/platform/database/sqlite}
   platform_pgtest: {in: internal/platform/testutil/pgtest}
   platform_sqlitetest: {in: internal/platform/testutil/sqlitetest}
+  platform_capture: {in: internal/platform/capture}
+  platform_cli: {in: internal/platform/cli}
+  platform_cli_service: {in: internal/platform/cli/service}
+  platform_cliprompt: {in: internal/platform/cliprompt}
+  platform_config: {in: internal/platform/config}
+  platform_dropwriter: {in: internal/platform/dropwriter}
+  platform_errs: {in: internal/platform/errs}
+  platform_history: {in: internal/platform/history}
+  platform_hostresources: {in: internal/platform/hostresources}
+  platform_lintpackages: {in: internal/platform/lintpackages}
+  platform_diskspace: {in: internal/platform/osdrivers/diskspace}
+  platform_memory: {in: internal/platform/osdrivers/memory}
+  platform_process: {in: internal/platform/osdrivers/process}
+  platform_signals: {in: internal/platform/osdrivers/signals}
+  platform_sockets: {in: internal/platform/osdrivers/sockets}
+  platform_terminal: {in: internal/platform/osdrivers/terminal}
+  platform_program: {in: internal/platform/program}
+  platform_safego: {in: internal/platform/safego}
+  platform_stackdump: {in: internal/platform/stackdump}
+  platform_testutil: {in: internal/platform/testutil}
+  platform_testutil_cli: {in: internal/platform/testutil/cli}
+  platform_vmimagetest: {in: internal/platform/testutil/vmimagetest}
   app_agent: {in: internal/app/agent}
   app_kb: {in: internal/app/kb}
   app_llmgateway: {in: internal/app/llmgateway}
@@ -514,6 +536,27 @@ deps:
     canUse: [sqlite]
   platform_pgtest: {mayDependOn: [platform_pgtest, platform_database, platform_database_postgres]}
   platform_sqlitetest: {mayDependOn: [platform_sqlitetest, platform_database, platform_database_sqlite]}
+  platform_capture: {mayDependOn: [platform_capture]}
+  platform_cli: {mayDependOn: [platform_cli, platform_errs], canUse: [cobra, pty, term]}
+  platform_cli_service:
+    mayDependOn: [platform_cli_service, platform_cli, platform_config, platform_testutil_cli]
+    canUse: [cobra]
+  platform_cliprompt: {mayDependOn: [platform_terminal], canUse: [pty, rapid, term]}
+  platform_config: {mayDependOn: [platform_config, platform_folders], canUse: [toml]}
+  platform_history: {mayDependOn: [platform_history, platform_typeid]}
+  platform_hostresources: {mayDependOn: [platform_hostresources, platform_diskspace, platform_memory]}
+  platform_lintpackages: {mayDependOn: [platform_lintpackages], canUse: [modfile]}
+  platform_diskspace: {mayDependOn: [platform_diskspace], canUse: [xsys]}
+  platform_memory: {mayDependOn: [platform_memory], canUse: [xsys]}
+  platform_process: {mayDependOn: [platform_process], canUse: [xsys]}
+  platform_signals: {mayDependOn: [platform_signals]}
+  platform_sockets: {mayDependOn: [platform_sockets], canUse: [xsys]}
+  platform_terminal: {mayDependOn: [platform_terminal], canUse: [charm_windows, rapid, xsys]}
+  platform_program: {mayDependOn: [platform_atomicfile, platform_files]}
+  platform_stackdump: {mayDependOn: [platform_stackdump, platform_signals], canUse: [rapid]}
+  platform_testutil: {mayDependOn: [platform_testutil], canUse: [testscript]}
+  platform_testutil_cli: {canUse: [cobra]}
+  platform_vmimagetest: {canUse: [oci_registry]}
   app_agent:
     mayDependOn: [app_agent, domain_agent, domain_llmprofile, domain_typeid, domain_workload, s_idbytes]
     canUse: [rapid]
