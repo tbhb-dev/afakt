@@ -185,6 +185,9 @@ components:
   in_web: {in: internal/adapter/inbound/web}
   in_webhook: {in: internal/adapter/inbound/webhook}
   in_guestconn: {in: internal/adapter/inbound/guestconn}
+  # RFC 0018's modules, one for each folder
+  mod_web: {in: internal/modules/web}
+  mod_web_site: {in: internal/modules/web/internal/site}
   # outbound adapters, one each
   out_temporalserver: {in: internal/adapter/outbound/temporalserver}
   out_dialect: {in: internal/adapter/outbound/store/dialect}
@@ -562,6 +565,8 @@ deps:
                   workflow, activities, out_temporalserver, s_idbytes, drv_files, s_atomicfile]
     canUse: [temporal_sdk, rapid]
   in_web: {mayDependOn: [in_web]}
+  mod_web: {mayDependOn: [mod_web], canUse: [toml]}  # Only a test can use toml.
+  mod_web_site: {mayDependOn: [mod_web_site]}
   in_webhook: {mayDependOn: [in_webhook, domain_event, domain_secret], canUse: [xrate]}
   in_guestconn:
     mayDependOn: [in_guestconn, domain_typeid, s_guestconn, s_idbytes, s_wirecheck, s_guestrules, api_guest]

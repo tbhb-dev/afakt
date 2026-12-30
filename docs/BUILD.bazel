@@ -672,6 +672,7 @@ js_test(
         "src/records/*",
         "src/terms/*",
     ]) + [
+        ":node_modules/@afakt/starlight-as-markdown",
         ":node_modules/@afakt/starlight-d2",
         ":node_modules/@afakt/starlight-links",
         ":node_modules/@afakt/starlight-theme",

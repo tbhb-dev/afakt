@@ -147,3 +147,13 @@ internal/modules/workloads/internal/store/workload_start_repo.go startRow.target
 internal/modules/workloads/internal/store/workload_start_status_repo.go startStatus.apply
 internal/modules/workloads/internal/store/workload_start_status_repo.go startStatus.targets
 internal/modules/workloads/internal/store/workload_stop_repo.go Store.NextControl
+
+# RFC 0018's new server will build the web UI from this module: tbhb-dev/afakt#3008.
+internal/modules/web/config.go DefaultConfig
+internal/modules/web/internal/site/files.go contentType
+internal/modules/web/internal/site/files.go next
+internal/modules/web/internal/site/files.go open
+internal/modules/web/internal/site/files.go unpack
+internal/modules/web/internal/site/web.go New
+internal/modules/web/internal/site/web.go refuse
+internal/modules/web/internal/site/web.go setHeaders
