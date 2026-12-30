@@ -1,0 +1,25 @@
+---
+type: Requirement
+tags:
+  - credentials
+  - audit
+x-afakt-id: 01mb28bb89e7t9acrtq1w59vqb
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: "an instance is about to use a version of a secret for an entry for the first time since the server started"
+  system: server
+  shall: "store an audit record of this grant before the value leaves the secret store, and refuse the request if it can't"
+x-afakt-reason: "The record is how a person finds out later which workload could use which secret."
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/0009-credential-brokering/index.md"
+    - "../../needs/see-whats-going-on.yaml"
+x-afakt-verification:
+  record:
+    method: test
+    level: part
+    shows: "After a matching request, the audit log has a grant with the instance, entry, host, secret, and version."
+  failing-log:
+    method: test
+    level: part
+    shows: "With an audit log that fails, the request gets `503`, and the site receives nothing."

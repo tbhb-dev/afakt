@@ -28,7 +28,7 @@ This page says what the [read workflow](index.md) does with a record from the fo
 | The forge has the last word, for example about a pull | afakt's record becomes the same as the forge's |
 | afakt has the last word, as for a work item | The edit is a [request](#edits-that-need-a-right) |
 | Both sides changed, and afakt has the last word | afakt's version stays, for the parts that both changed. The one outside gets it back through the list of changes to send |
-| afakt doesn't know the record | It makes one that has a link and its [source](../../../work-management/index.md#parts-of-every-record) |
+| afakt doesn't know the record | It makes one that has a link and its [source](../../../work-management/index.md#parts-of-every-record). A [stranger's](#strangers) issue arrives as a request |
 | The forge [no longer has the record](../../integrations.md#external-records) | The link says so. An open pull ends as `closed`, and a work item or a question goes on without its issue |
 
 **All that belongs together changes in one transaction.** A pull changes together with its head, and with the reviews and checks of that head. Workflows then never see a new verdict next to an old head. The [change events](../../../events/delivery.md#from-a-change-to-the-stream) commit there too.
@@ -67,7 +67,7 @@ Read never writes to the forge. What has to go back is a new entry on the list o
 
 ### Strangers
 
-An account that belongs to nobody in the project is a stranger's. What it writes comes in as text that [waits for a person](../../integrations.md#edits-from-outside), and no agent gets it before that. Until then, the stranger can still edit or close their issue, and afakt follows. The table above applies only after the acceptance.
+An account that belongs to nobody in the project is a stranger's. A stranger's issue arrives as a request, and [becomes a work item only once somebody accepts it](../../integrations.md#edits-from-outside). What else a stranger writes waits for a person in the same way, and no agent gets any of it before that. Until then, the stranger can still edit or close their issue, and afakt follows. The table above applies only after the acceptance.
 
 **A person accepts the version that they saw** (proposed). Otherwise, somebody could put orders for an agent into a text right before the click. Does afakt know of a newer version by then? It refuses the acceptance, and shows the person the new text. An edit that afakt reads only afterward goes back, as after every other edit by a stranger to an accepted issue.
 

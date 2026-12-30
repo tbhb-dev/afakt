@@ -1,0 +1,21 @@
+---
+type: Requirement
+tags:
+  - credentials
+  - secrets
+x-afakt-id: 01mb28bbbdfaq9sdgb70w3dfzc
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: "somebody rotates a secret that a running workload uses for its requests"
+  system: server
+  shall: "use the new value from the next request on"
+x-afakt-reason: "A person rotates a secret without stopping work, and often because the old value leaked."
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/0009-credential-brokering/index.md"
+    - "../../needs/keeps-running.yaml"
+x-afakt-verification:
+  next:
+    method: test
+    level: part
+    shows: "After a rotation, the next matching request of a running instance has the new value, without a restart."
