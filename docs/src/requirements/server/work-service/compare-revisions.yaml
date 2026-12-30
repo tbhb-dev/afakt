@@ -1,0 +1,19 @@
+---
+type: Requirement
+tags:
+  - work
+x-afakt-id: 01mb23qdvrftga5emvtfeddmvs
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: somebody compares two revisions of a record
+  system: work service
+  shall: give each part that differs, with both values
+x-afakt-reason: People look at an old record to find out what changed since then.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/see-whats-going-on.yaml"
+x-afakt-verification:
+  two-changes:
+    method: test
+    level: part
+    shows: Between the two, the title changes and a blocker comes and goes. The answer has the title with both values, and no blocker.
