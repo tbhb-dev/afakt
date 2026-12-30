@@ -9,17 +9,23 @@ repo_files()
 go_library(
     name = "health",
     srcs = [
+        "files.go",
         "health.go",
         "registry.go",
         "reuse.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/platform/health",
     visibility = ["//:__subpackages__"],
+    deps = [
+        "//internal/platform/faults",
+        "//internal/platform/health/faults",
+    ],
 )
 
 go_test(
     name = "health_test",
     srcs = [
+        "files_test.go",
         "health_test.go",
         "reuse_test.go",
     ],
@@ -27,6 +33,7 @@ go_test(
     args = ["-rapid.nofailfile"],
     deps = [
         ":health",
+        "//internal/platform/faults",
         "//vendor/pgregory.net/rapid",
     ],
 )
