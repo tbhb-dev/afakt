@@ -12,8 +12,8 @@ import (
 	"net/http"
 
 	"go.tbhb.dev/afakt/api"
-	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/httpapi/apiwire"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/platform/problemdetails"
 )
 
