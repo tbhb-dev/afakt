@@ -20,9 +20,9 @@ var _ error = (*exec.ExitError)(nil) // errors.AsType matches the pointer.
 // signalDelay bounds the wait for the signal that killed Git to reach af.
 const signalDelay = time.Second
 
-func run(ctx context.Context, p cli.Process) int {
-	if p.Version == "" {
-		p.Version = "dev"
+func run(ctx context.Context, process cli.Process) int {
+	if process.Version == "" {
+		process.Version = "dev"
 	}
 
 	root := new(cobra.Command)
@@ -32,11 +32,11 @@ func run(ctx context.Context, p cli.Process) int {
 	root.Args = cli.WrapArgs(cobra.NoArgs)
 	root.RunE = func(c *cobra.Command, _ []string) error { return c.Help() }
 	root.SilenceErrors, root.SilenceUsage = true, true
-	root.Version = p.Version
+	root.Version = process.Version
 	root.SetVersionTemplate("{{.Version}}\n")
-	root.SetIn(p.Stdin)
-	root.SetOut(p.Stdout)
-	root.SetErr(p.Stderr)
+	root.SetIn(process.Stdin)
+	root.SetOut(process.Stdout)
+	root.SetErr(process.Stderr)
 	root.SetFlagErrorFunc(cli.FlagErrorFunc)
 	root.CompletionOptions.DisableDefaultCmd = true
 	help := new(cobra.Command)
@@ -45,20 +45,22 @@ func run(ctx context.Context, p cli.Process) int {
 
 	flags := cli.RegisterOutputFlags(root)
 	mode := sync.OnceValues(func() (cli.OutputMode, error) {
-		return flags.Mode(p.Getenv, false)
+		return flags.Mode(process.Getenv, false)
 	})
-	if err := registerModules(root, p, mode); err != nil {
-		return cli.Exit(err, p.Stderr, cli.OutputMode{})
-	}
-
-	root.AddCommand(cli.NewCmdVersion(root.Name(), p, mode))
-	root.SetArgs(p.Args)
-
-	ran, err := root.ExecuteContextC(ctx)
 
 	var output cli.OutputMode
+
+	err := registerModules(root, process, mode)
+	if err != nil {
+		return cli.Exit(err, process.Stderr, output)
+	}
+
+	root.AddCommand(cli.NewCmdVersion(root.Name(), process, mode))
+	root.SetArgs(process.Args)
+
+	ran, err := root.ExecuteContextC(ctx)
 	if _, usage := errors.AsType[*cli.FlagError](err); usage {
-		output = cli.UsageMode(ran, err, p.Args, p.Getenv)
+		output = cli.UsageMode(ran, err, process.Args, process.Getenv)
 	} else {
 		output, _ = mode()
 	}
@@ -67,7 +69,7 @@ func run(ctx context.Context, p cli.Process) int {
 		err = new(cli.CancelError)
 	}
 
-	return cli.Exit(err, p.Stderr, output)
+	return cli.Exit(err, process.Stderr, output)
 }
 
 // Ctrl+C also reaches Git, which can end before the signal cancels the context.

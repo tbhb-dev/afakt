@@ -31,7 +31,7 @@ func TestExportAnyCorpus(t *testing.T) {
 			pages = append(pages, page)
 
 			if tagged {
-				page.Data["tags"], want = []any{"in"}, append(want, page.Path)
+				page.Data[tagsKey], want = []any{"in"}, append(want, page.Path)
 			}
 		}
 

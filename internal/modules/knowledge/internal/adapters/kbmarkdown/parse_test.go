@@ -11,7 +11,6 @@ import (
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/adapters/kbmarkdown"
-
 	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain"
 )
 

@@ -115,7 +115,7 @@ func addStarts(name string, pages []*Page, add func(Step, bool), gaps *[]string)
 		}
 
 		if key != "" && page.Unreadable == "" {
-			matched, covered = true, page.Type() != "Rules" || covered
+			matched, covered = true, page.Type() != rulesType || covered
 			add(Step{From: from, By: key, Back: false, page: page}, true)
 		}
 	}
@@ -129,9 +129,9 @@ func addStarts(name string, pages []*Page, add func(Step, bool), gaps *[]string)
 }
 
 func binds(page *Page) bool {
-	types := []string{"Requirement", "Constraint", "Security Control", "Rules"}
+	types := []string{"Requirement", "Constraint", "Security Control", rulesType}
 
-	return slices.Contains(types, page.Type()) && page.Status() != "retired" &&
+	return slices.Contains(types, page.Type()) && page.Status() != retiredStatus &&
 		page.Status() != "deprecated"
 }
 

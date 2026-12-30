@@ -13,10 +13,9 @@ import (
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/cli/af/kb/check"
-	"go.tbhb.dev/afakt/internal/platform/cli"
-
 	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain"
 	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain/lint"
+	"go.tbhb.dev/afakt/internal/platform/cli"
 )
 
 const (
@@ -160,7 +159,7 @@ func (r runner) execute(
 	}
 	chooseMode := func() (cli.OutputMode, error) { return mode, nil }
 	cmd := check.NewCmdCheck(check.Options{
-		Stdout: &out, Getenv: noEnv, Mode: chooseMode, Load: load, Rules: r.rules,
+		Stdout: &out, Getenv: noEnv, Mode: chooseMode, Load: load, Changed: nil, Rules: r.rules,
 	})
 	args := []string{oldPage}
 
@@ -231,13 +230,18 @@ func (r runner) checkUnreadableAndRecordLink(t *testing.T) {
 
 	const record = "docs/src/requirements/team/empty.yaml"
 
-	now := &domain.Corpus{Pages: []*domain.Page{{Path: record}, {Path: oldPage, Source: []byte("link")}}}
+	now := &domain.Corpus{
+		Pages: []*domain.Page{{Path: record}, {Path: oldPage, Source: []byte("link")}},
+	}
 	first := lint.Finding{
 		Rule: "page.unreadable", Level: lint.Error, Page: record, Message: "Empty..",
 	}
 	second := lint.Finding{
-		Rule: "link.broken", Level: lint.Error,
-		Page: oldPage, At: domain.Span{Start: 0, End: 4}, Message: "Missing document " + record + ".",
+		Rule:    "link.broken",
+		Level:   lint.Error,
+		Page:    oldPage,
+		At:      domain.Span{Start: 0, End: 4},
+		Message: "Missing document " + record + ".",
 		Related: []lint.Related{{Page: record, Note: "Target path"}},
 	}
 

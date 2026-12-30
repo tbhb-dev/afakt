@@ -71,7 +71,11 @@ func (r *Reader) commitPaths(ctx context.Context, dir string) (domain.Paths, err
 
 // openCommit reads the whole commit that rev names. A commit without pages is
 // returned with errNoPages.
-func (r *Reader) openCommit(ctx context.Context, paths domain.Paths, rev string) (committed, error) {
+func (r *Reader) openCommit(
+	ctx context.Context,
+	paths domain.Paths,
+	rev string,
+) (committed, error) {
 	commit, err := r.sources.ResolveCommit(ctx, paths.Root, rev)
 	if err != nil {
 		return committed{}, revisionError{fmt.Errorf("read repository revision: %w", err)}

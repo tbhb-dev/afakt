@@ -135,17 +135,12 @@ func TestCitationNames(t *testing.T) {
 	}
 	guide := &domain.Page{Path: "docs/src/content/docs/guide.md"}
 
-	for index, ruleID := range ids {
-		guide.Citations = append(guide.Citations, domain.Citation{
-			ID: ruleID, At: domain.Span{Start: 20 * index, End: 20*index + len(ruleID)}, InCode: true,
-		})
-	}
-
 	links := []string{"go-tesing-103", sha256Name}
-	for offset, ruleID := range links {
-		index := len(ids) + offset
+	for index, ruleID := range slices.Concat(ids, links) {
 		guide.Citations = append(guide.Citations, domain.Citation{
-			ID: ruleID, At: domain.Span{Start: 20 * index, End: 20*index + len(ruleID)}, InCode: false,
+			ID:     ruleID,
+			At:     domain.Span{Start: 20 * index, End: 20*index + len(ruleID)},
+			InCode: index < len(ids),
 		})
 	}
 
@@ -181,7 +176,12 @@ const (
 	missingMDX      = "missing.mdx"
 )
 
-func problems(t *testing.T, name lint.Name, page *domain.Page, peers ...*domain.Page) []lint.Problem {
+func problems(
+	t *testing.T,
+	name lint.Name,
+	page *domain.Page,
+	peers ...*domain.Page,
+) []lint.Problem {
 	t.Helper()
 
 	return corpusProblems(
@@ -406,18 +406,22 @@ func TestBrokenRelation(t *testing.T) {
 
 	const key = "x-afakt-relations"
 
-	page := &domain.Page{Path: root + "guide/sub/source.md", Data: map[string]any{key: map[string]any{
-		"z-last": []any{
-			"absent.md",
-			"present.yaml",
-			3,
-			nil,
-			"https://example.invalid/page.md",
-			"invalid.txt",
-		},
-		"a-first":   []any{".", "..", "../..", missingMDX},
-		"malformed": missingMarkdown,
-	}}, Fields: map[string]domain.Span{key + ".a-first[3]": {Start: 10, End: 20}}}
+	page := &domain.Page{
+		Path: root + "guide/sub/source.md",
+		Data: map[string]any{key: map[string]any{
+			"z-last": []any{
+				"absent.md",
+				"present.yaml",
+				3,
+				nil,
+				"https://example.invalid/page.md",
+				"invalid.txt",
+			},
+			"a-first":   []any{".", "..", "../..", missingMDX},
+			"malformed": missingMarkdown,
+		}},
+		Fields: map[string]domain.Span{key + ".a-first[3]": {Start: 10, End: 20}},
+	}
 	peers := []*domain.Page{
 		{Path: root + "guide/sub/index.md"},
 		{Path: root + "guide/index.md"},

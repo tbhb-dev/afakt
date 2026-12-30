@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/adapters/kbmarkdown"
-
 	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain"
 )
 
@@ -112,7 +111,10 @@ func assertMarkdown(t *testing.T, page *domain.Page, link, heading string) {
 	src := string(page.Source)
 	linkStart := strings.Index(src, link)
 
-	wantLink := domain.Link{Target: link, At: domain.Span{Start: linkStart, End: linkStart + len(link)}}
+	wantLink := domain.Link{
+		Target: link,
+		At:     domain.Span{Start: linkStart, End: linkStart + len(link)},
+	}
 	if len(page.Links) != 1 || page.Links[0] != wantLink {
 		t.Errorf("links = %v, want %v", page.Links, wantLink)
 	}

@@ -18,7 +18,6 @@ import (
 	"cuelang.org/go/cue/parser"
 
 	app "go.tbhb.dev/afakt/internal/modules/knowledge/internal/app"
-
 	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain"
 	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain/lint"
 )

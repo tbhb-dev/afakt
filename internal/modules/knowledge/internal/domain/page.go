@@ -276,12 +276,6 @@ func (p *Page) Status() string {
 	return p.field(p.Kind.StatusKey)
 }
 
-func (p *Page) field(key string) string {
-	value, _ := p.Data[key].(string)
-
-	return value
-}
-
 // At finds a page by repository-relative path.
 func (c *Corpus) At(path string) *Page {
 	for _, p := range c.Pages {
@@ -306,6 +300,11 @@ func (c *Corpus) WithID(id string) []*Page {
 	return pages
 }
 
+const (
+	rulesType     = "Rules"
+	retiredStatus = "retired"
+)
+
 // PageRule is a rule that the file of a topic has in force or lists as retired.
 type PageRule struct {
 	ID      string
@@ -319,13 +318,13 @@ type PageRule struct {
 // the file. Only a readable record of type Rules has any, and one whose status is
 // retired has none in force.
 func (p *Page) Rules() []PageRule {
-	if p.Unreadable != "" || !IsRecord(p.Path) || p.Type() != "Rules" {
+	if p.Unreadable != "" || !IsRecord(p.Path) || p.Type() != rulesType {
 		return nil
 	}
 
 	var rules []PageRule
 
-	if p.Status() != "retired" {
+	if p.Status() != retiredStatus {
 		active, _ := p.Data["x-afakt-rules"].(map[string]any)
 		for _, id := range slices.Sorted(maps.Keys(active)) {
 			fields, _ := active[id].(map[string]any)
@@ -436,6 +435,12 @@ func (p *Page) Text(pieces []Piece) string {
 }
 
 // words reads a string, or joins the strings of a list with between.
+func (p *Page) field(key string) string {
+	value, _ := p.Data[key].(string)
+
+	return value
+}
+
 func (p *Page) words(key, between string) string {
 	var value any = p.Data
 

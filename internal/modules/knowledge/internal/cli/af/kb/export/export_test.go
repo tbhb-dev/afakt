@@ -14,9 +14,8 @@ import (
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/cli/af/kb/export"
-	"go.tbhb.dev/afakt/internal/platform/cli"
-
 	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain"
+	"go.tbhb.dev/afakt/internal/platform/cli"
 )
 
 type missing struct{ error }
