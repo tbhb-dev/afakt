@@ -90,13 +90,21 @@ func ServerLock(t *testing.T, lock LockServer, database string) {
 func holdInChild(t *testing.T, database string) func() {
 	t.Helper()
 
+	return startChild(t, "TestServerLockHolder", holderEnv+"="+database, holding)
+}
+
+// startChild runs one test of this program in a child process, and returns once
+// it prints ready, with what kills it.
+func startChild(t *testing.T, test, variable, ready string) func() {
+	t.Helper()
+
 	self, err := os.Executable()
 	must(t, err)
 
 	//nolint:gosec // This test's own program.
-	child := exec.CommandContext(t.Context(), self, "-test.run=^TestServerLockHolder$")
+	child := exec.CommandContext(t.Context(), self, "-test.run=^"+test+"$")
 	// Without the rest of the environment, Bazel's test wrapper adds no process.
-	child.Env = []string{holderEnv + "=" + database}
+	child.Env = []string{variable}
 
 	_, err = child.StdinPipe()
 	must(t, err)
@@ -106,8 +114,8 @@ func holdInChild(t *testing.T, database string) func() {
 	must(t, child.Start())
 
 	line, err := bufio.NewReader(output).ReadString('\n')
-	if line != holding {
-		t.Fatalf("the holder said %q: %v", line, err)
+	if line != ready {
+		t.Fatalf("the child said %q: %v", line, err)
 	}
 
 	return func() {

@@ -1,0 +1,15 @@
+---
+type: Constraint
+sources:
+  - resource: https://github.com/openai/codex/blob/def35dcf1e9d26e96d542cbe87d9db15d088cb6b/codex-rs/codex-mcp/src/rmcp_client.rs#L1535
+    title: Codex 0.179.0, the version of the protocol that it requests
+x-afakt-id: 01mb1cv6x2f1pvm4bfm1rv7v13
+x-afakt-constraint-status: draft
+x-afakt-constraint:
+  imposed-by: Codex
+  fact: allows only version `2025-06-18` of the Model Context Protocol (MCP) over HTTP by default, with its sessions, and reads the list of tools once in each
+x-afakt-consequence: The MCP gateway speaks this version beside the newest one. A list of tools stays the same for a whole launch.
+x-afakt-platforms:
+  - Linux
+  - macOS
+x-afakt-look-again: A version of Codex that turns its feature `mcp_2026_07_28` on by default

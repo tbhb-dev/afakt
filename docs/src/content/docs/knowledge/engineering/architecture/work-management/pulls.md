@@ -22,7 +22,7 @@ This page is a proposal, except for the [settled points](index.md#settled-points
 
 ## Repositories
 
-A repository belongs to one [project](../project-management/index.md). It comes from one [integration](../project-management/integrations.md), so a project can have repositories in two or more forges. afakt keeps the ID that the forge gave it, because the name can change.
+A repository belongs to one [project](../project-management/index.md). It comes from one [integration](../project-management/integrations.md), so a project can have repositories in two or more forges. afakt keeps the ID that the forge gave it, because the name can change. On GitHub, that's the numeric `repository.id`. Across all projects, afakt takes each pair of a forge's address and such an ID only once, even if two connections lead to that forge.
 
 Branches have records too, with an ID of their own. The record has the name and the newest commit. A new commit there can start other work, such as the build of a workspace image.
 
@@ -33,13 +33,14 @@ Branches have records too, with an ID of their own. The record has the name and 
 | Repository | Where the pull is | 1 |
 | Number | What the forge calls it | 1 |
 | Title and description | What changes and why | 1 |
-| Target branch | Where the change goes | 1 |
-| Source branch | Where the change comes from. It can be in a fork | 1 |
+| Target branch | Where the change goes, as a link to the branch's record | 1 |
+| Source branch | Where the change comes from: its name, with the name of its repository and the forge's ID for that. It can be in a fork, which has no record in afakt | 1 |
 | [State](#states) | One of the four states | 1 |
 | [Head](#heads) | The commit that it proposes | 1 at a time |
 | [Merges](#merges) | The attempts to merge it | Any. At most one succeeds |
 | Blockers | Pulls that have to merge first, also in other repositories. [Nothing can wait for itself](work-items.md#blockers) | Any |
 | [Work items](#work-items-of-a-pull) | What it's for | Any |
+| [Builds](workflows/build/index.md#the-record-of-a-build) | The one that opened it, with who asked for it, and one for each `fix`. A pull from outside afakt has only those for a `fix` | Any |
 
 ## States
 
@@ -54,11 +55,11 @@ The forge has the last word about the state. A pull in the merge queue is still 
 
 ## Heads
 
-The **head** is the commit that a pull proposes right now. Each push makes a new one, which also ends a queued merge. afakt keeps every head that it has seen, with the time and the [launch](agents.md) behind it, if there was one.
+The **head** is the commit that a pull proposes right now. Each push moves the pull to another one, which also ends a queued merge. afakt keeps every head that it has seen, with the time and the [launch](agents.md) behind it, if there was one. There's one record for each pull and commit (proposed). After a push back to an earlier commit, the pull refers to the old record again. Its history says when.
 
 An agent never pushes. After the launch has ended, afakt makes the signed commit and pushes it. Then it opens the pull. That way, afakt knows which launch a head came from, and doesn't have to believe what an agent wrote.
 
-[Verdicts and checks](reviews.md) belong to a head and not to the pull.
+[Verdicts](reviews.md#verdicts) belong to a head and not to the pull, and [checks](reviews.md#checks) to its commit.
 
 **A blocker can close without a merge.** Then the pull no longer waits for it, and needs a new review. The earlier verdicts expected both changes, so the new one has to say whether this one also works alone. That can be a review of the same head.
 
@@ -85,12 +86,13 @@ The forge does the merging. afakt asks for it, and then reads what happened. The
 
 ## Work items of a pull
 
-A pull can have any number of [work items](work-items.md). It can also have none, as when a bot updates a dependency. afakt keeps the link. The description of the pull lists the items too, for people who read it on the forge.
+A pull can have any number of [work items](work-items.md). It can also have none, as when a bot updates a dependency. Another example is a [build without a work item](workflows/build/index.md#a-build-without-a-work-item), whose record says who asked, and for what. afakt keeps the link. The description of the pull lists the items too, for people who read it on the forge.
 
-The link doesn't say whether the pull finishes the item. The item's criteria show that, and a second answer on the link could contradict them.
+**Text on the forge doesn't make a link by itself** (proposed). afakt links the pulls that it opens. In a person's pull, an `Issue:` trailer can do it, but only if its author has access and the issue is an item of the same project.
+
+Whether the pull finishes the item isn't on the link. The item's criteria show that, and a second answer could contradict them.
 
 ## Open questions
 
-1. **Does a pull from an agent always need a work item?** The proposal is yes. Each change by an agent then leads back to an intent. People and bots can open a pull without one.
-2. **What do screens call a pull?** The proposal is “Pull” everywhere in afakt, and “pull request” only on the link to GitHub.
-3. **What about a repository that's only a folder on a computer?** It has no forge. Either afakt keeps the pulls itself there, or such a repository has none.
+1. **What do screens call a pull?** The proposal is “Pull” everywhere in afakt, and “pull request” only on the link to GitHub.
+2. **What about a repository that's only a folder on a computer?** It has no forge. Either afakt keeps the pulls itself there, or such a repository has none. The proposal is that it can later be an integration of its own kind.

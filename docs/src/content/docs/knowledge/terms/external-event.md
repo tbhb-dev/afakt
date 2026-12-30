@@ -11,4 +11,4 @@ generated:
 updated: "2026-12-28"
 ---
 
-afakt plans to publish one for each webhook that it understands. Only one part of the server reads it. That part looks at the outside system and changes afakt's own record, which sends a [change event](change-event.md). See [how the two differ](../engineering/architecture/events/index.md#change-events-and-external-events).
+afakt publishes one for each webhook about a pull request, and plans to do so for each webhook that it understands. The plan has one part of the server read it. That part looks at the outside system and changes afakt's own record, which sends a [change event](change-event.md). See [how the two differ](../engineering/architecture/events/index.md#change-events-and-external-events).

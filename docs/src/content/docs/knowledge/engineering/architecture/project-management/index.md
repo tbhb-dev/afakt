@@ -38,7 +38,7 @@ Each [event](../events/envelope.md#names) contains its project, so the server ca
 
 Planned [workflows](workflows/index.md) keep a project's records and its forge in step.
 
-Workers don't belong to a project. They're the computers that run the workloads of all projects. The server doesn't belong to one either, because it keeps them all.
+Workers don't belong to a project. They're the computers that run the workloads of all projects. The server doesn't belong to one either, because it keeps them all. Neither do its [forge connection and the installations](integrations.md#parts-of-an-integration), which any number of projects can use.
 
 ## Work across repositories and integrations
 
@@ -67,6 +67,7 @@ That works because of these rules:
 ## Rules
 
 - **Each part belongs to one project.** None belongs to two.
+- **Each record has [version history](../work-management/history.md),** so anybody can see what it said before.
 - **Links don't leave the project.** A work item is in the same project as its parent and its pulls. That goes for the items that block it, too. Permissions can then end at the project, and a link can't show somebody a title that they may not see.
 
 ## Open questions

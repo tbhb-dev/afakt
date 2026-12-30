@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+vars: {
+  d2-config: {
+    layout-engine: elk
+  }
+}
+
+direction: down
+
+workload: Workload {
+  label.near: top-left
+  style.font-size: 16
+  agent: "Agent"
+  command: "Command af\nwith files"
+}
+
+server: afakt server {
+  label.near: top-left
+  style.font-size: 16
+  gateway: "MCP gateway\n(checks the grant,\nwrites the row)"
+  own: "afakt's MCP server"
+  api: "API\n(checks the rights,\nwrites the audit record)"
+  store: "Store of the content" {
+    shape: cylinder
+  }
+
+  gateway -> own: "call, with the\nagent's identity"
+  own -> api: "request in the\nsame process"
+  api -> store
+}
+
+workload.agent -> server.gateway: "afakt__artifacts_list"
+workload.command -> server.api: "files, to\napi.afakt.internal"

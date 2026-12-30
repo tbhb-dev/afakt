@@ -20,6 +20,8 @@ const catalogs = [
   { path: "knowledge/engineering/rules/", things: "rules", word: "secret", filter: ["level", "should"] },
   { path: "knowledge/design/rules/", things: "rules", word: "flag", filter: ["verification", "program"] },
   { path: "knowledge/engineering/schemas/", things: "schemas", word: "exec", filter: ["api", "guest"] },
+  // A best match of a term names no part.
+  { path: "knowledge/terms/", things: "terms", word: "lease", filter: ["status", "draft"], parts: false },
 ]
 
 const server = await preview({ build: { outDir: "dist" }, preview: { port: 0, host: "127.0.0.1" } })
@@ -41,7 +43,7 @@ try {
   const listed = () => rows.locator("a").evaluateAll(links => links.map(link => link.getAttribute("href")))
   const marked = () => page.evaluate(() => [...CSS.highlights.get("catalog-match")].map(range => range.toString().toLowerCase()))
 
-  for (const { path, things, word, filter: [name, value] } of catalogs) {
+  for (const { path, things, word, filter: [name, value], parts = true } of catalogs) {
     await page.setViewportSize({ width: 1280, height: 900 })
     const list = address(path)
     await page.goto(list)
@@ -115,7 +117,7 @@ try {
     const found = await listed()
     assert.ok(found.length > 1 && found.length < total, path)
     assert.ok((await rows.first().locator("a").textContent()).toLowerCase().includes(word), `${path}: the best match comes first`)
-    assert.equal(await page.locator(".catalog li:visible .part:visible").count(), found.length, path)
+    assert.equal(await page.locator(".catalog li:visible .part:visible").count(), parts ? found.length : 0, path)
     assert.ok((await marked()).length && (await marked()).every(text => text === word), `${path}: ${await marked()}`)
     await accessible()
 

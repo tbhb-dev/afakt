@@ -28,7 +28,7 @@ This page is a proposal, except for the [settled points](index.md#settled-points
 | --- | --- | --- |
 | [Work item](work-items.md) | Would this fulfill the [intent](work-items.md#intent), and does it fit its origin? | The version of its text |
 | [Plan](work-items.md#plan) | Does it reach the criteria, and is there a simpler way? | The versions of the plan and the item |
-| [Pull](pulls.md) | Does the change do what the work item and the plan say? | The [head](pulls.md#heads), and the versions of the items and the plan |
+| [Pull](pulls.md) | Does the change do what the work item and the plan say, or the [request](workflows/build/index.md#the-record-of-a-build) if there's no item? | The [head](pulls.md#heads), and the versions of the items and the plan |
 | [Change](../change-management/changes.md) | Does it do what it's for, and would each way back work? | The version of its [steps](../change-management/changes.md#steps) |
 | [Explanation of a problem](../problem-management/causes.md#the-review) | Can the data of the cases refute it? | The version of the explanation |
 | [Acceptance of a problem](../problem-management/problems.md#acceptance) | Is living with it better than the fix? | The version of the proposal |
@@ -84,13 +84,13 @@ Only a verdict lets work go on. If an agent's launch ends without one, the revie
 
 **Verdicts can come from outside too.** Agents and people give them in afakt, and an [integration](../project-management/integrations.md#events-from-outside) brings in those from a forge. On a forge, both happen in one step. afakt makes the same two records from it, so whatever waits for a verdict doesn't need to know where it came from. A review on the forge without a verdict becomes a [comment](index.md#parts-of-every-record).
 
-**On the forge, a verdict from afakt is a check.** GitHub [refuses an approval](../../../../../../constraints/github-own-pull-request.yaml) by the account that opened the pull, and afakt opens the pulls of its agents. A second account only for approvals would be one more to protect. A check fits better anyway, because it belongs to one head. A rule for the target branch can require it before a merge. The rule has to [accept it only from afakt's own app](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets), because a workflow could report one with the same name. If the approval stops counting, for example after a changed criterion, afakt resets the check and takes the pull out of the merge queue. The forge can be faster, so afakt compares the versions again after each merge. An approval that no longer counted is then [missing](pulls.md#merges) there. A merge queue tests a commit of its own, so afakt reports the check there too, once each pull in it has its approval.
+**On the forge, a verdict from afakt is a check.** GitHub [refuses an approval](../../../../../../constraints/github-own-pull-request.yaml) by the account that opened the pull, and afakt opens the pulls of its agents. A second account only for approvals would be one more to protect. A check fits better anyway, because it belongs to one commit. A rule for the target branch can require it before a merge. The rule has to [accept it only from afakt's own app](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets), because a workflow could report one with the same name. If the approval stops counting, for example after a changed criterion, afakt resets the check and takes the pull out of the merge queue. The forge can be faster, so afakt compares the versions again after each merge. An approval that no longer counted is then [missing](pulls.md#merges) there. A merge queue tests a commit of its own, so afakt reports the check there too, once each pull in it has its approval.
 
 ## Checks
 
 A check has a name, a state, and the commit of a repository that it ran on. It's `expected`, `running`, `passed`, `failed`, or `skipped`. A check that a merge needs is `expected` as soon as the commit is there. That way, afakt also sees one that never reports.
 
-Often, the commit is the head of a pull, or the one that the queue tested for a [merge](pulls.md#merges). It can also be any other commit.
+**It belongs to that commit and not to a head.** Often, the commit is the head of a pull. It can also be the one that the queue tested for a [merge](pulls.md#merges), or any other.
 
 **A check doesn't need a pull.** Some run on the target branch after a merge, or once a day. A failure there is a record like any other.
 
