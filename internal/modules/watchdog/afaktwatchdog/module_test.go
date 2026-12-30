@@ -73,6 +73,19 @@ func writeDump(folder, name string, later time.Duration) error {
 		os.Chtimes(path, written, written))
 }
 
+func readRecord(folder string) ([]byte, error) {
+	root, err := os.OpenRoot(folder)
+	if err != nil {
+		return nil, errors.Join(err)
+	}
+
+	defer func() { _ = root.Close() }()
+
+	data, err := root.ReadFile("watchdog.json")
+
+	return data, errors.Join(err)
+}
+
 func runMain(ctx context.Context, t *testing.T, deps afaktwatchdog.Deps) int {
 	t.Helper()
 
@@ -162,8 +175,7 @@ func TestCheck(t *testing.T) {
 		}
 	}
 
-	//nolint:gosec // The test's own temporary folder.
-	record, readErr := os.ReadFile(filepath.Join(folder, "watchdog.json"))
+	record, readErr := readRecord(folder)
 	if errors.Join(err, readErr) != nil || services.dumps != 1 || services.restarts != 1 ||
 		!strings.HasPrefix(string(record), `{"state":"restarted",`) ||
 		!strings.Contains(text.String(), `"afakt.server.dump":"`+dump+`"`) {

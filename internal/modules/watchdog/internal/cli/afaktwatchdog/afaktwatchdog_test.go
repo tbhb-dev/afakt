@@ -4,7 +4,6 @@
 package afaktwatchdog_test
 
 import (
-	"context"
 	"errors"
 	"io"
 	"net/netip"
@@ -21,7 +20,7 @@ func TestRunnerGetsOptions(t *testing.T) {
 
 	var got []afaktwatchdog.Options
 
-	run := func(_ context.Context, options afaktwatchdog.Options) error {
+	run := func(options afaktwatchdog.Options) error {
 		got = append(got, options)
 
 		return errRun

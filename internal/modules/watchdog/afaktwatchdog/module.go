@@ -100,18 +100,33 @@ func (m *Module) run(ctx context.Context) error {
 		return errors.Join(err)
 	}
 
-	//nolint:contextcheck // The check gets ctx from the command, which has it from here.
+	var (
+		parsed watchdogcli.Options
+		doRun  bool
+	)
+
 	cmd := watchdogcli.NewCmdRoot(watchdogcli.Deps{
 		Stdout:  m.stdout,
 		Stderr:  m.stderr,
 		Version: m.version,
-		Run: func(ctx context.Context, options watchdogcli.Options) error {
-			return check(ctx, options, m.stderr, m.withService)
+		Run: func(options watchdogcli.Options) error {
+			parsed, doRun = options, true
+
+			return nil
 		},
 	})
 	cmd.SetArgs(m.args)
 
-	return errors.Join(cmd.ExecuteContext(ctx))
+	err = cmd.ExecuteContext(ctx)
+	if err != nil {
+		return errors.Join(err)
+	}
+
+	if !doRun {
+		return nil
+	}
+
+	return check(ctx, parsed, m.stderr, m.withService)
 }
 
 func (m *Module) withService(

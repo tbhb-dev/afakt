@@ -5,7 +5,6 @@
 package afaktwatchdog
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -27,7 +26,7 @@ type Options struct {
 type Deps struct {
 	Stdout, Stderr io.Writer
 	Version        string // The program's version.
-	Run            func(context.Context, Options) error
+	Run            func(Options) error
 }
 
 var errOptions = errors.New("it needs --service, --address and --folder")
@@ -69,7 +68,7 @@ func NewCmdRoot(deps Deps) *cobra.Command {
 			return cli.FlagErrorFunc(cmd, errOptions)
 		}
 
-		return deps.Run(cmd.Context(), options)
+		return deps.Run(options)
 	}
 
 	return cmd
