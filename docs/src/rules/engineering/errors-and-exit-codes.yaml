@@ -51,11 +51,11 @@ x-afakt-rules:
         shows: If a command exits with the number that a program it ran gave it, `--help` says so, and any other command turns that number into one of the classes.
   errors-and-exit-codes-005:
     level: must
-    rule: Call the field, variable, or key that holds a process exit status `exit_code`.
+    rule: Call the field, variable, or key that holds a process exit status `exit_code`, or `exitCode` in the server's API.
     reason: One name lets a reader find the status in logs, results, and tests.
     verification:
       - method: inspection
-        shows: The name beside each exit status that the code stores or prints is `exit_code`, or the same two words in the spelling of the language, such as `ExitCode`.
+        shows: The name beside each exit status that the code stores or prints is `exit_code`, or the same two words in the spelling of the language or of the server's API, such as `ExitCode` and `exitCode`.
   errors-and-exit-codes-006:
     level: must
     rule: "Report each failure as one line on `stderr` in the form `error: <code>: <message>`, where `<code>` is a stable lowercase identifier with hyphens and `<message>` has no line break. Report a second failure, such as a failed cleanup, on the same line as the first, under the first failure's code."

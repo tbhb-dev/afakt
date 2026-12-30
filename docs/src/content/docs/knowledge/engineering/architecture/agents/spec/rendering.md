@@ -28,7 +28,7 @@ How far can you trust a way of rendering? These labels say:
 | Documented | The vendor's documentation, or the source of the harness or its adapter, says so. Nobody has tried it here |
 | Unknown | Neither |
 
-One kind of setting matters most here. A *restriction* is a setting that takes something away: `allowed_commands`, `denied_tools`, and `repository_settings` with `none` or `text`. **For those, none of the labels is enough.** afakt accepts one for a harness and mode only after a test in a workload, with the harness of the [image](../execution.md#the-image-with-the-harnesses), has shown it (proposed). Until then, a spec with it gets an error that has the name of the field. A new version of the harness needs the test again. For a setting that only expresses a wish, such as `model`, documentation is enough.
+One kind of setting matters most here. A *restriction* is a setting that takes something away: `allowedCommands`, `deniedTools`, and `repositorySettings` with `none` or `text`. **For those, none of the labels is enough.** afakt accepts one for a harness and mode only after a test in a workload, with the harness of the [image](../execution.md#the-image-with-the-harnesses), has shown it (proposed). Until then, a spec with it gets an error that has the name of the field. A new version of the harness needs the test again. For a setting that only expresses a wish, such as `model`, documentation is enough.
 
 As for versions, the image has Claude Code 2.1.352, Codex 0.180.0, and Antigravity (`agy`) 1.6.4, without an ACP adapter yet.
 
@@ -37,17 +37,17 @@ As for versions, the image has Claude Code 2.1.352, Codex 0.180.0, and Antigravi
 | `model` | Tried | Documented | Tried | Documented | Tried | Tried |
 | `effort` | Tried | Documented | Tried | Documented | Documented | Unknown |
 | `instructions` | Documented | Documented | Documented | Documented | Documented | Documented |
-| `allowed_commands` | Tried | Unknown | Tried | Unknown | Unknown | Unknown |
-| `denied_tools`: `web` | Documented | Documented | Documented | Unknown | Unknown | Unknown |
-| `denied_tools`: `subagents` | Documented | Documented | Documented | Unknown | Unknown | Unknown |
-| Gateway in `mcp_servers` | Tried | Tried | Tried | Tried | Tried | Tried |
+| `allowedCommands` | Tried | Unknown | Tried | Unknown | Unknown | Unknown |
+| `deniedTools`: `web` | Documented | Documented | Documented | Unknown | Unknown | Unknown |
+| `deniedTools`: `subagents` | Documented | Documented | Documented | Unknown | Unknown | Unknown |
+| Gateway in `mcpServers` | Tried | Tried | Tried | Tried | Tried | Tried |
 | No server from the repository | Tried | Documented | Documented | Unknown | Unknown | Unknown |
-| `repository_settings`: `text` | Documented | Documented | Documented | Unknown | Unknown | Unknown |
-| `repository_settings`: `none` | Documented | Documented | Unknown for skills | Unknown | Unknown | Unknown |
+| `repositorySettings`: `text` | Documented | Documented | Documented | Unknown | Unknown | Unknown |
+| `repositorySettings`: `none` | Documented | Documented | Unknown for skills | Unknown | Unknown | Unknown |
 
 | Tried cell | What the trial ran |
 | --- | --- |
-| Claude headless and Codex headless: `model`, `effort`, and `allowed_commands` | The versions of the image, outside a workload, against a program that plays the model's API. The hook was a stand-in for `af agent check-command` |
+| Claude headless and Codex headless: `model`, `effort`, and `allowedCommands` | The versions of the image, outside a workload, against a program that plays the model's API. The hook was a stand-in for `af agent check-command` |
 | `model`, agy headless | `agy` 1.6.5 on x86-64 Linux, outside a workload, which refused a model that it didn't know |
 | `model`, agy ACP | `agy` 1.6.0 |
 | Gateway, Claude, both modes | Claude Code 2.1.347, and `claude-agent-acp` 0.118.1 |
@@ -142,7 +142,7 @@ For Claude ACP, afakt passes the same names in `disallowedTools` of the options.
 
 ## Tools from the gateway
 
-The harness gets at most one Model Context Protocol (MCP) server from afakt. Its name is `afakt`, its address is `https://mcp.afakt.internal/mcp`, and the guest doesn't need a credential for it. At the gateway, `mcp_servers` of the spec sets which tools the agent sees. afakt leaves the server out for an empty list. There's no gateway yet. Until there is, the server refuses a list with names.
+The harness gets at most one Model Context Protocol (MCP) server from afakt. Its name is `afakt`, its address is `https://mcp.afakt.internal/mcp`, and the guest doesn't need a credential for it. At the gateway, `mcpServers` of the spec sets which tools the agent sees. afakt leaves the server out for an empty list. There's no gateway yet. Until there is, the server refuses a list with names.
 
 | Harness and mode | Where the server goes | Time limit for a tool |
 | --- | --- | --- |
@@ -161,12 +161,12 @@ The harness gets at most one Model Context Protocol (MCP) server from afakt. Its
 
 ## Repository settings
 
-`repository_settings` says which of the repository's files for a harness it loads. MCP servers aren't part of it.
+`repositorySettings` says which of the repository's files for a harness it loads. MCP servers aren't part of it.
 
 | Value | Instructions, such as `CLAUDE.md` or `AGENTS.md`, and skills | Settings and hooks |
 | --- | --- | --- |
 | `all`, the default | Loaded | Loaded |
-| `text`, the default with `allowed_commands` | Depends on the harness | Never |
+| `text`, the default with `allowedCommands` | Depends on the harness | Never |
 | `none` | Never | Never |
 
 **A list of commands needs `text` or `none`,** because a hook or a setting of the repository could get around the list. Text can't, because the hook checks each command that comes from it. It can still influence the agent.

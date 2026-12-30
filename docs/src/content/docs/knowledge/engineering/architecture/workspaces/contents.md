@@ -192,7 +192,7 @@ A build changes files and runs the repository's checks. For afakt, that takes `m
 - **The agent runs the script, and not afakt.** A setup script is code from the repository, which the agent can run anyway.
 - **Downloads go over the public connections** that each local workload [has](../workloads/network-egress.md).
 - **There's no remote cache.** A workload has no token for one, and this design doesn't give it one.
-- **A caller sets `time_limit` to `2h`,** the longest one, because the setup counts against it.
+- **A caller sets `timeLimit` to `2h`,** the longest one, because the setup counts against it.
 
 **What a cold build costs.** One trial of a local workload on an arm64 Mac, with 4 virtual CPUs and 6 GiB of memory, built `//cmd/afakt` in 137 seconds, then ran the tests of `//internal/domain/...` in 104 seconds. Afterwards, 4.4 GiB of the scratch disk were in use ([tbhb-dev/afakt#1787](https://github.com/tbhb-dev/afakt/pull/1787)). It used a Debian build image. It didn't run the setup script or the whole check.
 

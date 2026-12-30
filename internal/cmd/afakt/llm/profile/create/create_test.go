@@ -137,9 +137,9 @@ func TestRefusals(t *testing.T) {
 	)
 
 	long := strings.Repeat("a", 62) // With "-2", it's too long.
-	used := `{"provider":"claude-code","name":"primary","secret_name":"new"},
+	used := `{"provider":"claude-code","name":"primary","secretName":"new"},
 		{"provider":"claude-code","name":"primary-2"},{"provider":"codex","name":"primary-3"},
-		{"provider":"claude-code","name":"` + long + `","secret_name":"new"}`
+		{"provider":"claude-code","name":"` + long + `","secretName":"new"}`
 	down := cmdutil.NewCodeError("server-unreachable", "No server.")
 
 	check(t, &fake{}, "claude primary", 1, `error: usage: unknown LLM provider "claude": use one`)
@@ -191,7 +191,7 @@ func TestAfterCreate(t *testing.T) {
 		"secret-needs-rotation":    "Its secret no longer works. Use another name ",
 		"secret-store-unavailable": "The server's log can say why\n",
 	} {
-		view := `{"state":"unavailable","state_reason":"` + reason + `"}`
+		view := `{"state":"unavailable","stateReason":"` + reason + `"}`
 		check(t, &fake{view: view}, work, 1,
 			"error: "+reason+": "+exists+"it isn't ready. "+advice, saved)
 	}
@@ -391,7 +391,7 @@ func TestAgyCommand(t *testing.T) {
 func TestAgyRefusals(t *testing.T) {
 	t.Parallel()
 
-	taken := &fake{profiles: `{"provider":"agy","name":"primary","secret_name":"old"}`}
+	taken := &fake{profiles: `{"provider":"agy","name":"primary","secretName":"old"}`}
 	check(t, taken, "agy primary", 1, "error: profile-exists: The LLM profile agy:primary "+
 		"exists already, with the secret old. Choose another name: "+
 		"afakt llm profile create agy primary-2\n")
