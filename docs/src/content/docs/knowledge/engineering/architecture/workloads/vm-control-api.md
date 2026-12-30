@@ -311,16 +311,16 @@ Before passing on a request, the proxy checks where it comes from. Callers look 
 | `workspaceDiff`, `extractChanges` | The supervisor, at the end of an instance (proposed). The worker, for the workload's `diff` |
 | `exec`, `attach`, `signal` | The worker for its own steps. Others need `workloads.exec`, `workloads.execs.attach`, or `workloads.execs.signal` |
 | `debug` | Whoever has `workloads.debug`, after the audit record |
-| `openPort` | The server, for a port forward or a preview that it has allowed. For a local workload, the `afakt` command. The worker isn't involved, so it can restart meanwhile |
+| `openPort` | The server, for a port forward or a preview that it has allowed. The worker isn't involved, so it can restart meanwhile |
 | `top` | Whoever may see the workload |
 | `fs.*` that read | Whoever has `workspaces.files.read`. The worker too, to get files from `/mnt/workload/output` |
 | `fs.*` that write | Whoever has `workspaces.files.write`. While a launcher [uses the workload alone](launchers.md#exclusive-use), also `workspaces.write-busy` |
 | `git.run` | Whoever has `workspaces.git.read`, `workspaces.git.write`, or `workspaces.git.fetch`. The worker, for `format-patch` and to update the branch after a push |
 | `shutdown` | The supervisor, at the end of an instance |
 
-The dotted names that start with `workloads` and `workspaces` are permissions on the server. For a local workload, whoever can use its control socket may call each of these methods. [Command execution](command-execution.md) has the routes.
+The dotted names that start with `workloads` and `workspaces` are permissions on the server. [Command execution](command-execution.md) has the routes.
 
-Before a launch, the worker gives the proxy the command of the launch, for `container.create`. For a local workload, the `afakt` command does that.
+Before a launch, the worker gives the proxy the command of the launch, for `container.create`.
 
 **An `exec` can't request root or turn Landlock off** (proposed), since its schema has no fields for these choices. afakt's own steps don't need either choice, because the guest agent takes them from outside the containers.
 
@@ -1213,7 +1213,7 @@ Most of them need a hostile guest: a program that completes authentication and t
 
 ## In the first iteration
 
-Local workloads on a Mac use this connection. [The path of a command](command-path.md) follows a command through it. The supervisor itself reads the guest's messages, because there's no proxy yet.
+On `main`, local workloads on a Mac use this connection. [The path of a command](command-path.md) traces it. There's no proxy yet. The supervisor reads the guest's messages itself.
 
 At the host's end are sessions, calls on the control stream, and the two streams of a task. On its side, the guest opens a session, and returns results for the host's calls, at most 16 at once. For each connection of a program, the guest opens a network tunnel with `CONNECT`. The supervisor connects it to a public address, or to the model proxy for `llm.afakt.internal` in a workload with an LLM profile. In the hello, the guest sends only `session_seq` so far, and the host's answer is empty.
 

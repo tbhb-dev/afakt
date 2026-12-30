@@ -42,7 +42,7 @@ Apple runs each virtual machine in a process of its own and confines that proces
 
 This page covers what's special about macOS. [Supervision](supervision.md) explains the processes, and [VM hardening](vm-hardening.md) explains what the confinement has to stop. The pages for [Linux](linux-vmm.md) and [Windows](windows-vmm.md) have the same sections.
 
-![The worker, or the afakt command for a local workload, talks to afakt-workload through the control socket. afakt-workload runs under a sandbox profile of its own and exchanges bytes through pipes with afakt-workload-proxy, which has a stricter profile. Through the Virtualization framework, afakt-workload starts the hypervisor process, which runs in Apple's sandbox. The guest in it connects to afakt-workload over a socket. The hypervisor process reads and writes the disks in the workload's folder, and only afakt-workload writes the state files.](./macos-vmm.d2)
+![The worker talks to afakt-workload through the control socket. afakt-workload runs under a sandbox profile of its own and exchanges bytes through pipes with afakt-workload-proxy, which has a stricter profile. Through the Virtualization framework, afakt-workload starts the hypervisor process, which runs in Apple's sandbox. The guest in it connects to afakt-workload over a socket. The hypervisor process reads and writes the disks in the workload's folder, and only afakt-workload writes the state files.](./macos-vmm.d2)
 
 ## Comparison
 
@@ -52,7 +52,7 @@ This page covers what's special about macOS. [Supervision](supervision.md) expla
 
 | Process | Program | Started by |
 | --- | --- | --- |
-| Supervisor | `afakt-workload` | The worker, or `afakt` with `--local` |
+| Supervisor | `afakt-workload` | The worker |
 | Proxy | `afakt-workload-proxy` | Supervisor |
 | Hypervisor process | `com.apple.Virtualization.VirtualMachine`, part of macOS | macOS, when the supervisor creates the virtual machine |
 
@@ -193,7 +193,7 @@ The guest always connects to the host. The supervisor listens on vsock port 2917
 | Folder | Contents |
 | --- | --- |
 | `~/Library/Application Support/dev.afakt/` | Configuration, and the templates of the disks |
-| `state/ID/` in that folder | Disks and configuration for one local workload, along with the logs of its main processes |
+| `state/ID/` in that folder | Disks and configuration for one workload, along with the logs of its main processes |
 | `~/Library/Caches/dev.afakt/` | Downloaded images and kernels |
 | `~/Library/Logs/dev.afakt/` | One log for each supervisor, and the last 5 of failed starts |
 | `/Library/Application Support/dev.afakt/config.toml` | Configuration for all users |
@@ -211,7 +211,7 @@ The guest always connects to the host. The supervisor listens on vsock port 2917
 | Power off in the guest | The framework reports the new state | Not measured |
 | The supervisor crashes | macOS ends the hypervisor process | 8 ms |
 
-**The proxy can run on.** macOS sends a process no signal when its parent ends. A normal proxy exits when its pipe closes. A compromised one could stay and use the CPU, but it can't reach anything. The worker looks for such processes and kills them. With `--local`, the next `afakt` command does it (proposed).
+**The proxy can run on.** macOS sends a process no signal when its parent ends. A normal proxy exits when its pipe closes. A compromised one could stay and use the CPU, but it can't reach anything. The worker looks for such processes and kills them.
 
 ## Host requirements
 
@@ -281,7 +281,7 @@ The hostile program's first run without a sandbox can't use `/usr/bin/open` and 
 
 ## In the first iteration
 
-The first iteration is `--local`, and it starts on macOS. [How local workloads work](../../../../manual/explanation/workloads/index.md) describes it.
+On `main`, the first iteration is `--local`, and it starts on macOS. [How local workloads work](../../../../manual/explanation/workloads/index.md) describes it.
 
 - **There's no proxy.** The supervisor reads the guest's messages itself.
 - **The supervisor has no sandbox** until the code contains the profiles. A guest that takes it over has the rights of your account.

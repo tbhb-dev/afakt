@@ -335,7 +335,7 @@ Single requests aren't in the audit log. Each has a row in the gateway's own tab
 - **The LLM gateway runs on macOS and Linux.** `afakt server` takes model requests on [`link.sock`](../../../../manual/reference/commands/afakt/afakt-server-start.1.md#files), the Unix socket that workers also use for repository downloads. It closes each connection from another user. The supervisor's half is `connectModel` in `internal/bootstrap/workload`. `Open` in `internal/adapter/inbound/llmproxy` makes the proxy, and `NewLocal` in `internal/adapter/outbound/llmlink` connects it to the server. `ModelDialer` in `internal/app/supervisor` routes connections, and `AllowModel` in `internal/adapter/supervisor` gives the container its certificate and settings. For `agy` profiles, the dialer directs `oauth2.googleapis.com:443` to the proxy and refuses that name on other ports or with different capitalization or a final dot. Each proxy name has room for 16 connections. The proxy starts before the guest signs in, and ends after its session.
 - **The gateway believes the supervisor.** It takes the workload's ID and the LLM profile from the headers of the outer request, and has no record of the launch. The guest can't change those headers, but any other program of the same user can send its own. It can use each LLM profile that way, and never gets a secret.
 
-An agent in a workload uses these parts:
+An agent in a workload on `main` uses these parts:
 
 - **It runs with `--local` and `--llm-profile`,** and uses the gateway in `afakt server`. The server has to run on the same computer. It doesn't need a worker.
 - **A person signs in once,** on the server. Nobody signs in inside a workload.

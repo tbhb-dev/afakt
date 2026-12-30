@@ -150,6 +150,7 @@ repo_layout_test(
         "images",
         "internal",
         "rules",
+        "sdk",
         "test",
         "third_party",
         "web",
@@ -374,6 +375,8 @@ exports_files(
         "//ci/workflows:__pkg__",
         "//images/vm-base:__pkg__",
         "//internal/domain:__pkg__",
+        "//internal/modules:__subpackages__",
+        "//internal/platform:__subpackages__",
         "//test/lint:__pkg__",
     ],
 )
