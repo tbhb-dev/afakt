@@ -116,7 +116,10 @@ func TestTypeFields(t *testing.T) {
 			t.Errorf("%s has no field", kind)
 		}
 
-		checked := kind == secret.GitHubPackagesToken || kind == secret.CodexLogin
+		// A packages token and a sign-in of Codex need their vendor's answer, and an SSH key
+		// is checked here.
+		checked := kind == secret.GitHubPackagesToken || kind == secret.CodexLogin ||
+			kind == secret.SSHKey
 		if kind.NeedsCheck() != checked || kind.Field() == "privateKey" && kind.ForGateway() {
 			t.Errorf("%s: needs a check %t, gateway %t", kind, kind.NeedsCheck(), kind.ForGateway())
 		}

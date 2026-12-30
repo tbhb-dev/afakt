@@ -51,6 +51,7 @@ require (
 	go.temporal.io/server v1.32.3
 	go.uber.org/nilaway v0.0.0-20261207123437-be94db5d41cc
 	go.yaml.in/yaml/v3 v3.0.6
+	golang.org/x/crypto v0.61.0
 	golang.org/x/mod v0.44.0
 	golang.org/x/net v0.64.0
 	golang.org/x/sys v0.51.0
@@ -350,7 +351,6 @@ require (
 	go.uber.org/multierr v1.11.0 // indirect
 	go.uber.org/zap v1.28.0 // indirect
 	go.yaml.in/yaml/v2 v2.4.5 // indirect
-	golang.org/x/crypto v0.61.0 // indirect
 	golang.org/x/exp v0.0.0-20261120130654-b6de8d37927a // indirect
 	golang.org/x/exp/typeparams v0.0.0-20260908205506-85c1c2202aba // indirect
 	golang.org/x/oauth2 v0.38.0 // indirect
