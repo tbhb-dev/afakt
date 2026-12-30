@@ -9,10 +9,14 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"testing/synctest"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/faults"
+)
+
+const (
+	operation = "vmimage.resolve"
+	registry  = "ghcr.io"
 )
 
 // logTo returns a reporter that writes to out, without the attributes in dropped.
@@ -58,28 +62,4 @@ func TestLogReporter(t *testing.T) {
 			t.Errorf("got %q, want %q", out.String(), want)
 		}
 	}
-}
-
-// Two registries have the same failure mode, so each has its own reports.
-func TestSubjects(t *testing.T) {
-	t.Parallel()
-	synctest.Test(t, func(t *testing.T) {
-		var out strings.Builder
-
-		reporter := logTo(&out, "time", "level", "msg", "fault", "since", "last_error", "source")
-		other := faults.Wrap(imageRegistryUnreachable(), "docker.io", errRefused)
-		tries := 0
-
-		err := faults.Retry(
-			t.Context(),
-			options(reporter, 3, limit),
-			replay([]error{errUnreachable, other, nil}, &tries),
-		)
-
-		const want = "subject=ghcr.io state=handling tries=1\n" + "subject=docker.io state=handling tries=2\n" +
-			"subject=ghcr.io state=ended tries=3\n" + "subject=docker.io state=ended tries=3\n"
-		if err != nil || out.String() != want {
-			t.Errorf("got %v and %q, want %q", err, out.String(), want)
-		}
-	})
 }

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package faults_test
+package retry_test
 
 import (
 	"context"
@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/faults"
+	"go.tbhb.dev/afakt/internal/platform/retry"
 )
 
 const (
@@ -26,6 +27,7 @@ var (
 	errDiskFull    = errors.New("no space left")
 	errFull        = faults.Wrap(macDiskFull(), registry, errDiskFull)
 	errHang        = errors.New("wait for the limit")
+	errRefused     = errors.New("connection refused")
 	errReset       = errors.New("connection reset")
 	errSlow        = faults.Wrap(imageDownloadSlow(), registry, errReset)
 	errUnreachable = faults.Wrap(imageRegistryUnreachable(), registry, errRefused)
@@ -117,7 +119,7 @@ func TestRetry(t *testing.T) {
 
 			opts := options(seen, item.allowed, limit)
 
-			err := faults.Retry(t.Context(), opts, replay(item.results, &tries))
+			err := retry.Retry(t.Context(), opts, replay(item.results, &tries))
 			if err != nil {
 				message = err.Error()
 			}
@@ -133,8 +135,8 @@ func TestRetry(t *testing.T) {
 	}
 }
 
-func options(reporter faults.Reporter, tries int, limit time.Duration) faults.Options {
-	return faults.Options{
+func options(reporter faults.Reporter, tries int, limit time.Duration) retry.Options {
+	return retry.Options{
 		Operation: operation, Subject: registry, Limit: limit, Tries: tries,
 		Again: []faults.FailureMode{imageRegistryUnreachable(), imageDownloadSlow()},
 		Fault: imageDownloadSlow(), Reporter: reporter,
@@ -155,7 +157,7 @@ func TestWaits(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			seen := &recorder{t: t, lines: nil}
 			start := time.Now()
-			err := faults.Retry(t.Context(), options(seen, 3, item.limit), refuse)
+			err := retry.Retry(t.Context(), options(seen, 3, item.limit), refuse)
 
 			if took := time.Since(start); took < item.shortest || took > item.longest {
 				t.Errorf("took %s, want %s to %s", took, item.shortest, item.longest)
@@ -176,7 +178,7 @@ func TestCancel(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())
 			seen := &recorder{t: t, lines: nil}
 
-			err := faults.Retry(ctx, options(seen, 3, limit), func(context.Context) error {
+			err := retry.Retry(ctx, options(seen, 3, limit), func(context.Context) error {
 				if delay == 0 {
 					cancel()
 				} else {
@@ -201,9 +203,9 @@ func TestCancel(t *testing.T) {
 func TestCall(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		plain := faults.Options{Operation: operation, Subject: registry, Limit: limit, Tries: 3}
+		plain := retry.Options{Operation: operation, Subject: registry, Limit: limit, Tries: 3}
 
-		err := faults.Call(t.Context(), plain, hang)
+		err := retry.Call(t.Context(), plain, hang)
 		if _, named := faults.Of(err); named || !errors.Is(err, context.DeadlineExceeded) {
 			t.Errorf("got %v, want the plain deadline error", err)
 		}
@@ -211,14 +213,14 @@ func TestCall(t *testing.T) {
 		tries := 0
 		count := replay([]error{errUnreachable}, &tries)
 
-		err = faults.Call(t.Context(), plain, count)
+		err = retry.Call(t.Context(), plain, count)
 		if tries != 1 || !errors.Is(err, errRefused) {
 			t.Errorf("%d tries returned %v", tries, err)
 		}
 
 		plain.Limit = 0
 
-		err = faults.Call(t.Context(), plain, count)
+		err = retry.Call(t.Context(), plain, count)
 		if tries != 1 || !errors.Is(err, context.DeadlineExceeded) {
 			t.Errorf("without a limit, %d tries returned %v", tries-1, err)
 		}
@@ -235,10 +237,10 @@ func TestLate(t *testing.T) {
 	t.Parallel()
 
 	for result, want := range map[error]bool{
-		errDiskFull: false, os.ErrDeadlineExceeded: true, tardy{errReset}: true, faults.ErrSilent: false, nil: false,
+		errDiskFull: false, os.ErrDeadlineExceeded: true, tardy{errReset}: true, retry.ErrSilent: false, nil: false,
 	} {
 		synctest.Test(t, func(t *testing.T) {
-			err := faults.Call(t.Context(), options(nil, 1, limit), func(context.Context) error {
+			err := retry.Call(t.Context(), options(nil, 1, limit), func(context.Context) error {
 				time.Sleep(limit) // It ignores its context.
 
 				return result
@@ -260,7 +262,7 @@ func TestCancelInReport(t *testing.T) {
 		opts, recorded := options(seen, 2, limit), collect(t)
 		opts.Subject, opts.Telemetry = "another host", recorded.telemetry
 
-		err := faults.Retry(ctx, opts, replay([]error{errUnreachable, errSlow}, &tries))
+		err := retry.Retry(ctx, opts, replay([]error{errUnreachable, errSlow}, &tries))
 		span, _, spanErr := recorded.only(t.Context())
 
 		if !errors.Is(err, errSlow) || len(seen.lines) != 3 || spanErr != nil ||
@@ -275,12 +277,12 @@ func TestNested(t *testing.T) {
 
 	tries := 0
 
-	err := faults.Retry(t.Context(), options(nil, 3, limit), func(ctx context.Context) error {
+	err := retry.Retry(t.Context(), options(nil, 3, limit), func(ctx context.Context) error {
 		tries++
 
-		return faults.Call(ctx, options(nil, 3, limit), refuse)
+		return retry.Call(ctx, options(nil, 3, limit), refuse)
 	})
-	if tries != 1 || !errors.Is(err, faults.ErrNested) {
+	if tries != 1 || !errors.Is(err, retry.ErrNested) {
 		t.Errorf("%d tries returned %v, want ErrNested after one", tries, err)
 	}
 }
