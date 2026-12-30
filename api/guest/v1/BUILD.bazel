@@ -13,6 +13,7 @@ load("//api:defs.bzl", "api_types")
 repo_files(exclude = [
     "gen/**",
     "openapi.yaml",
+    "server-openapi.yaml",
     "types.gen.go",
 ])
 
@@ -38,6 +39,15 @@ js_run_binary(
     },
     tool = "//api:redocly",
     visibility = ["//:__subpackages__"],
+)
+
+# Keep the HTTP bindings in the server and resolve schema types in the client.
+genrule(
+    name = "server_openapi",
+    srcs = [":openapi"],
+    outs = ["server-openapi.yaml"],
+    cmd = "sed 's|#/components/schemas/|openapi.yaml#/components/schemas/|g' $< > $@",
+    visibility = ["//internal/httpapi/guest:__pkg__"],
 )
 
 write_source_files(
