@@ -98,6 +98,7 @@ export default {
         components: {
           ...config.components,
           PageTitle: "@afakt/starlight-theme/PageTitle.astro",
+          Sidebar: "@afakt/starlight-theme/Sidebar.astro",
           TwoColumnContent: "@afakt/starlight-theme/TwoColumnContent.astro",
         },
         customCss: [...(config.customCss ?? []), "@afakt/starlight-theme/theme.css"],
