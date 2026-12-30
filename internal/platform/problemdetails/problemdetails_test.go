@@ -26,7 +26,7 @@ import (
 const (
 	schema   = "../../../api/server/v1/secret.json"
 	secret   = "made-up-value-of-a-request"
-	internal = "internal-error"
+	internal = "InternalError"
 )
 
 var (
@@ -50,6 +50,8 @@ func errorSchema(t *testing.T) *jsonschema.Resolved {
 		t.Fatal(err)
 	}
 
+	// The new API writes codes in CamelCase, as api/common/v1/schemas/Error.yaml says.
+	file.Defs["Error"].Properties["code"].Pattern = "^[A-Z][A-Za-z]*$"
 	root.Ref, root.Defs = "#/$defs/Error", file.Defs
 
 	resolved, err := root.Resolve(nil)
@@ -134,9 +136,9 @@ func TestAnswers(t *testing.T) {
 
 	quoting := fmt.Errorf("can't decode JSON body: %w", errQuoting)
 	large := fmt.Errorf("can't decode JSON body: %w", &http.MaxBytesError{Limit: 1})
-	missing := problemdetails.New(http.StatusNotFound, "thing-not-found", "no such thing")
+	missing := problemdetails.New(http.StatusNotFound, "ThingNotFound", "no such thing")
 	broken := fmt.Errorf("%w: %w", problemdetails.New(http.StatusServiceUnavailable,
-		"store-unavailable", "the store failed"), errDisk)
+		"StoreUnavailable", "the store failed"), errDisk)
 
 	for name, test := range map[string]struct {
 		err          error
@@ -144,15 +146,15 @@ func TestAnswers(t *testing.T) {
 		status       int
 		code, logged string
 	}{
-		"a body that doesn't decode": {quoting, request, 400, "invalid-request", ""},
-		"a large body to decode":     {large, request, 413, "request-too-large", ""},
-		"a marked request error":     {missing, request, 404, "thing-not-found", ""},
-		"a marked error":             {fmt.Errorf("get: %w", missing), response, 404, "thing-not-found", ""},
-		"a marked failure":           {broken, response, 503, "store-unavailable", "disk on fire"},
-		"a large body in a method":   {large, response, 413, "request-too-large", ""},
+		"a body that doesn't decode": {quoting, request, 400, "InvalidRequest", ""},
+		"a large body to decode":     {large, request, 413, "RequestTooLarge", ""},
+		"a marked request error":     {missing, request, 404, "ThingNotFound", ""},
+		"a marked error":             {fmt.Errorf("get: %w", missing), response, 404, "ThingNotFound", ""},
+		"a marked failure":           {broken, response, 503, "StoreUnavailable", "disk on fire"},
+		"a large body in a method":   {large, response, 413, "RequestTooLarge", ""},
 		"an error that isn't marked": {quoting, response, 500, internal, secret},
 		"a code without a status": {
-			&errs.CodeError{Code: "some-code", Message: secret}, response, 500, internal, secret,
+			&errs.CodeError{Code: "SomeCode", Message: secret}, response, 500, internal, secret,
 		},
 		"a status that isn't a failure": {
 			problemdetails.New(http.StatusOK, "fine", secret), response, 500, internal, secret,
@@ -182,7 +184,7 @@ func TestAnswers(t *testing.T) {
 func TestFields(t *testing.T) {
 	t.Parallel()
 
-	problem := problemdetails.New(http.StatusUnprocessableEntity, "invalid-name", "not a name",
+	problem := problemdetails.New(http.StatusUnprocessableEntity, "InvalidName", "not a name",
 		problemdetails.Field{Name: "name", Detail: "not a name"})
 
 	got := answer(t, problem, response)
@@ -191,7 +193,7 @@ func TestFields(t *testing.T) {
 	}
 
 	coded, ok := errors.AsType[*errs.CodeError](error(problem))
-	if !ok || coded.Code != "invalid-name" || problem.Error() != "invalid-name: not a name" {
+	if !ok || coded.Code != "InvalidName" || problem.Error() != "InvalidName: not a name" {
 		t.Error(problem)
 	}
 }

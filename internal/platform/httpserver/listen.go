@@ -66,7 +66,7 @@ func closeAll(listeners []net.Listener) error {
 // macOS lets a server listen on 127.0.0.1 beside a program that listens on all addresses,
 // and then gives the server that program's requests.
 //
-//nolint:forbidigo // Asks the shared server's own address, for one second.
+//nolint:forbidigo // A probe of a local address, limited to one second.
 func listenUnanswered(ctx context.Context, network, address string) (net.Listener, error) {
 	dialer := new(net.Dialer)
 	dialer.Timeout = time.Second

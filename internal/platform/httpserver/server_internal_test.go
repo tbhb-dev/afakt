@@ -70,7 +70,7 @@ func requireOK(t *testing.T, err error) {
 func socketPath(t *testing.T) string {
 	t.Helper()
 
-	//nolint:usetesting // Socket paths have no room for deep temporary folders.
+	//nolint:usetesting // A path below Bazel's own folder is too long for a socket.
 	folder, err := os.MkdirTemp("/tmp", "afakt")
 	requireOK(t, err)
 	t.Cleanup(func() { requireOK(t, os.RemoveAll(folder)) })
@@ -235,7 +235,7 @@ func TestUnknownCaller(t *testing.T) {
 	} {
 		got := send(dial(t, "tcp", server.tcp), line, "", length(body), "Expect: 100-continue")
 
-		code := strings.Contains(got.body, `"code":"not-allowed"`)
+		code := strings.Contains(got.body, `"code":"NotAllowed"`)
 		if got.status != http.StatusForbidden || !code ||
 			got.header.Get("Content-Type") != "application/problem+json" ||
 			got.header.Get("Cache-Control") != "no-store" || !got.close {
@@ -277,9 +277,9 @@ func TestKnownCaller(t *testing.T) {
 		status       int
 		code, header string
 	}{
-		"GET /api/nothing":  {http.StatusNotFound, `"code":"not-found"`, ""},
+		"GET /api/nothing":  {http.StatusNotFound, `"code":"NotFound"`, ""},
 		"GET /api//nothing": {http.StatusTemporaryRedirect, "", ""},
-		"PUT /api/closed":   {http.StatusMethodNotAllowed, `"code":"method-not-allowed"`, "POST"},
+		"PUT /api/closed":   {http.StatusMethodNotAllowed, `"code":"MethodNotAllowed"`, "POST"},
 		treePath:            {http.StatusTemporaryRedirect, "", ""},
 	} {
 		got := ask(t, "unix", server.socket, line, "")
@@ -425,7 +425,7 @@ func TestPanic(t *testing.T) {
 	late := ask(t, "unix", server.socket, "GET /late", "")
 
 	if early.status != http.StatusInternalServerError || strings.Contains(early.body, secret) ||
-		!strings.Contains(early.body, `"code":"internal-error"`) {
+		!strings.Contains(early.body, `"code":"InternalError"`) {
 		t.Errorf("before the answer: %d %s %v", early.status, early.body, early.err)
 	}
 
@@ -821,7 +821,7 @@ func refused(t *testing.T, conns ...net.Conn) {
 	for _, conn := range conns {
 		got := send(conn, openRoute, "")
 		if got.status != http.StatusServiceUnavailable ||
-			!strings.Contains(got.body, `"code":"server-stopping"`) {
+			!strings.Contains(got.body, `"code":"ServerStopping"`) {
 			t.Errorf("after the stop: %d %s %v", got.status, got.body, got.err)
 		}
 	}
