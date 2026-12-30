@@ -25,7 +25,7 @@ Downloads of images sometimes fail, and the next try comes so soon that it fails
 1. The loop files a `Configuration` request. In it are the standard change for runtime settings, the setting with its new value, and the measurement that should get better.
 2. An agent from outside the loop agrees with the request, and writes a change whose origin is the loop.
 3. Next, the workflow checks that the setting exists and that the value is valid. It reads the current value for the way back, and writes a version with one step. A program writes the value, the check is that the server has loaded it and passes its health check, and the way back is `Undo`.
-4. Because the standard change is pre-approved and the first three rows don't fit, the table asks nobody. But users, agents, or programs notice the difference, and that makes the risk `Medium`. A question goes to the operator, unless the loop may start `Medium` alone.
+4. The rows before the sixth one don't fit, so the row for a pre-approved standard change does, and the table asks nobody. But users, agents, or programs notice the difference, and that makes the risk `Medium`. A question goes to the operator, unless the loop may start `Medium` alone.
 5. After a yes, the attempt runs. The check passes, and the change is `Done`.
 6. Later, the loop looks at its measurement.
 
