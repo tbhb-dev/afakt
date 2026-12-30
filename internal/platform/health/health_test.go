@@ -14,79 +14,199 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strconv"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/platform/health"
 )
 
-// A service without a setting isn't asked, and the answer doesn't name it.
-func TestEnable(t *testing.T) {
-	t.Parallel()
+// handler returns what answers the probes of a program with these checks.
+func handler(service context.Context, t *testing.T, checks *health.Checklist) http.Handler {
+	t.Helper()
 
-	up := func(context.Context) bool { return true }
-	checks := health.Checks{}
-	checks.Enable("configured", true, up)
-	checks.Enable("absent", false, nil)
+	probes, err := health.Handler(service, http.NotFoundHandler(), checks)
+	if err != nil || probes == nil {
+		t.Fatal(err)
+
+		return http.NotFoundHandler() // for nilaway, which doesn't see that Fatal ends the test
+	}
+
+	return probes
+}
+
+// probe returns the answer to a GET of path.
+func probe(t *testing.T, probes http.Handler, path string) (int, string) {
+	t.Helper()
 
 	response := httptest.NewRecorder()
-	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/readyz", nil)
-	health.Handler(t.Context(), http.NotFoundHandler(), checks).ServeHTTP(response, request)
+	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil)
+	probes.ServeHTTP(response, request)
 
-	body := response.Body.String()
-	if response.Code != http.StatusOK || !strings.HasPrefix(body, `{"configured":true}`) {
-		t.Errorf("got %d %s", response.Code, body)
+	return response.Code, response.Body.String()
+}
+
+func up(context.Context) bool   { return true }
+func down(context.Context) bool { return false }
+
+// alive is the answer of /healthz when nothing is wrong.
+func alive() string { return fmt.Sprintf(`{"status":"ok","pid":%d}`, os.Getpid()) }
+
+// Without checks, the program is ready and alive, and /readyz has no body.
+func TestNoChecks(t *testing.T) {
+	t.Parallel()
+
+	for _, checks := range []*health.Checklist{nil, new(health.Checklist)} {
+		probes := handler(t.Context(), t, checks)
+
+		if code, body := probe(t, probes, "/readyz"); code != http.StatusOK || body != "" {
+			t.Errorf("/readyz: %d %q", code, body)
+		}
+
+		if code, body := probe(t, probes, "/healthz"); code != http.StatusOK || body != alive() {
+			t.Errorf("/healthz: %d %q", code, body)
+		}
 	}
 }
 
-func TestNotReadyWhileStopping(t *testing.T) {
+// A check of readiness doesn't count for /healthz, nor one of liveness for /readyz.
+func TestReadinessAndLiveness(t *testing.T) {
+	t.Parallel()
+
+	failed := fmt.Sprintf(`{"status":"failed","pid":%d}`, os.Getpid())
+
+	for _, ready := range []bool{true, false} {
+		for _, live := range []bool{true, false} {
+			checks := new(health.Checklist)
+			checks.Ready("database", func(context.Context) bool { return ready })
+			checks.Live("loop", func(context.Context) bool { return live })
+
+			probes := handler(t.Context(), t, checks)
+			status := map[bool]int{true: http.StatusOK, false: http.StatusServiceUnavailable}
+
+			code, body := probe(t, probes, "/readyz")
+			if code != status[ready] || body != fmt.Sprintf(`{"database":%t}`, ready) {
+				t.Errorf("ready %t, live %t: /readyz %d %s", ready, live, code, body)
+			}
+
+			code, body = probe(t, probes, "/healthz")
+			if code != status[live] || body != map[bool]string{true: alive(), false: failed}[live] {
+				t.Errorf("ready %t, live %t: /healthz %d %s", ready, live, code, body)
+			}
+		}
+	}
+}
+
+// While a program stops, it isn't ready, but it's still alive.
+func TestStopping(t *testing.T) {
 	t.Parallel()
 
 	service, stop := context.WithCancel(t.Context())
 	stop()
 
-	checks := health.Checks{"up": func(context.Context) bool { return true }}
-	response := httptest.NewRecorder()
-	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/readyz", nil)
-	checks.Health(service, http.StatusServiceUnavailable)(response, request)
+	checks := new(health.Checklist)
+	checks.Live("loop", func(ctx context.Context) bool { return ctx.Err() == nil })
 
-	if response.Code != http.StatusServiceUnavailable {
-		t.Errorf("got %d %s", response.Code, response.Body)
+	probes := handler(service, t, checks)
+
+	if code, body := probe(t, probes, "/readyz"); code != http.StatusServiceUnavailable {
+		t.Errorf("/readyz: %d %s", code, body)
+	}
+
+	if code, body := probe(t, probes, "/healthz"); code != http.StatusOK || body != alive() {
+		t.Errorf("/healthz: %d %s", code, body)
 	}
 }
 
 func TestReadiness(t *testing.T) {
 	t.Parallel()
 
-	for _, down := range []string{"temporal", "postgresql", "nats", ""} {
-		checks := health.Checks{}
+	for _, failing := range []string{"temporal", "postgresql", "nats", ""} {
+		checks := new(health.Checklist)
 		want := map[string]bool{}
 
 		for _, name := range []string{"temporal", "postgresql", "nats"} {
-			want[name] = name != down
-			checks[name] = func(context.Context) bool { return name != down }
+			want[name] = name != failing
+			checks.Ready(name, func(context.Context) bool { return name != failing })
 		}
 
 		status := http.StatusOK
-		if down != "" {
+		if failing != "" {
 			status = http.StatusServiceUnavailable
 		}
 
-		response := httptest.NewRecorder()
-		request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/readyz", nil)
-		checks.Health(t.Context(), http.StatusServiceUnavailable)(response, request)
+		code, body := probe(t, handler(t.Context(), t, checks), "/readyz")
 
 		var states map[string]bool
 
-		err := json.Unmarshal(response.Body.Bytes(), &states)
+		err := json.Unmarshal([]byte(body), &states)
 		if err != nil {
 			t.Fatal(err)
 		}
 
-		if response.Code != status || !maps.Equal(states, want) {
-			t.Fatalf("down %q: %d %v", down, response.Code, states)
+		if code != status || !maps.Equal(states, want) {
+			t.Fatalf("down %q: %d %v", failing, code, states)
+		}
+	}
+}
+
+// A probe that leaves before the checks have answered gets nothing.
+func TestProbeThatLeaves(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		slow := func(context.Context) bool {
+			time.Sleep(time.Second / 2)
+
+			return true
+		}
+		checks := new(health.Checklist)
+		checks.Ready("database", slow)
+		checks.Live("loop", slow)
+
+		probes := handler(t.Context(), t, checks)
+		gone, leave := context.WithCancel(t.Context())
+		leave()
+
+		for _, path := range []string{"/readyz", "/healthz"} {
+			response := httptest.NewRecorder()
+			request := httptest.NewRequestWithContext(gone, http.MethodGet, path, nil)
+			probes.ServeHTTP(response, request)
+
+			if response.Body.Len() != 0 {
+				t.Errorf("%s: %s", path, response.Body)
+			}
+		}
+
+		time.Sleep(time.Second) // Both runs end.
+	})
+}
+
+// Two checks with one name keep a program from starting, also when one is of readiness and
+// one of liveness.
+func TestOneNameTwice(t *testing.T) {
+	t.Parallel()
+
+	for name, add := range map[string]func(health.Registry){
+		"readiness": func(r health.Registry) { r.Ready("nats", up); r.Ready("nats", down) },
+		"liveness":  func(r health.Registry) { r.Live("nats", up); r.Live("nats", down) },
+		"both":      func(r health.Registry) { r.Ready("nats", up); r.Live("nats", down) },
+		"the other": func(r health.Registry) { r.Live("nats", up); r.Ready("nats", down) },
+	} {
+		checks := new(health.Checklist)
+		add(checks)
+
+		probes, err := health.Handler(t.Context(), http.NotFoundHandler(), checks)
+		if probes != nil || err == nil || err.Error() != `two health checks have one name: "nats"` {
+			t.Errorf("%s: Handler returned %v", name, err)
+		}
+
+		err = health.Serve(t.Context(), slog.New(slog.DiscardHandler), 0, checks)
+		if err == nil || !strings.HasPrefix(err.Error(), "two health checks") {
+			t.Errorf("%s: Serve returned %v", name, err)
 		}
 	}
 }
@@ -145,7 +265,7 @@ func TestServe(t *testing.T) {
 	log := logged{slog.DiscardHandler, make(chan string, 1)}
 	ended := make(chan error, 1)
 
-	go func() { ended <- health.Serve(ctx, slog.New(log), 0) }()
+	go func() { ended <- health.Serve(ctx, slog.New(log), 0, nil) }()
 
 	address := <-log.address
 
@@ -165,7 +285,7 @@ func TestServe(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	err = health.Serve(ctx, slog.New(slog.DiscardHandler), uint16(port))
+	err = health.Serve(ctx, slog.New(slog.DiscardHandler), uint16(port), nil)
 	if err == nil || !strings.HasPrefix(err.Error(), "listen on port "+text) {
 		t.Errorf("on a port in use: %v", err)
 	}

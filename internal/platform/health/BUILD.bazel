@@ -8,13 +8,25 @@ repo_files()
 
 go_library(
     name = "health",
-    srcs = ["health.go"],
+    srcs = [
+        "health.go",
+        "registry.go",
+        "reuse.go",
+    ],
     importpath = "go.tbhb.dev/afakt/internal/platform/health",
     visibility = ["//:__subpackages__"],
 )
 
 go_test(
     name = "health_test",
-    srcs = ["health_test.go"],
-    deps = [":health"],
+    srcs = [
+        "health_test.go",
+        "reuse_test.go",
+    ],
+    # A failure then prints its seed, and no file.
+    args = ["-rapid.nofailfile"],
+    deps = [
+        ":health",
+        "//vendor/pgregory.net/rapid",
+    ],
 )
