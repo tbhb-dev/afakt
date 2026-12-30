@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+shape: sequence_diagram
+
+program: Program in the guest
+proxy: Workload proxy
+server: afakt server
+site: Site with an entry
+
+program -> proxy: a request
+proxy -> proxy: does an entry match?
+proxy -> site: no: the request as it is
+proxy -> server: yes, for the first time:\nthe entry's name
+server -> server: check the right and the hosts,\nand record the grant
+server -> proxy: the value, for 5 minutes\nafter the server's last word
+proxy -> site: the request with\nthe credential
+site -> proxy: the answer
+proxy -> program: the answer

@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+direction: down
+
+guest: "Virtual machine\nhostile" {
+  program: Program
+  agent: Guest agent
+  program -> agent: any connection
+}
+
+host: Computer of the workload {
+  supervisor: "afakt-workload\nvirtual machine, time limits, files"
+  proxy: "afakt-workload-proxy\nreads the guest, checks, connects\nin a sandbox: no files, no programs"
+  supervisor -> proxy: "starts, ends,\nhands over sockets"
+}
+
+server: "afakt server\nmodel accounts, signing keys,\nname lookups, rules"
+sites: Sites on the internet
+
+guest.agent <-> host.proxy: guest connection
+host.proxy <-> server: "link, HTTP/2 with TLS"
+host.proxy <-> sites: checked addresses only
