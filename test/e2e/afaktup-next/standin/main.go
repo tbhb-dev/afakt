@@ -204,7 +204,10 @@ func play(folder, list, version string) int {
 	return cli.Exit(err, process.Stderr, mode)
 }
 
-func newStandinCommand(process cli.Process, mod *afaktup.Module) (*cobra.Command, *cli.OutputFlags) {
+func newStandinCommand(
+	process cli.Process,
+	mod *afaktup.Module,
+) (*cobra.Command, *cli.OutputFlags) {
 	cmd := new(cobra.Command)
 	cmd.Use, cmd.Short = "afaktup", "Install and update afakt"
 	cmd.Args = cli.WrapArgs(cobra.NoArgs)
