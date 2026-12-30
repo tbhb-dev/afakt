@@ -31,11 +31,13 @@ go_library(
     srcs = [
         "doc.go",
         "files.go",
+        "routes.go",
         "web.go",
     ],
     embedsrcs = ["page.html"] + _APP,  # keep
     importpath = "go.tbhb.dev/afakt/internal/modules/web/internal/site",
     visibility = ["//internal/modules/web:__subpackages__"],
+    deps = ["//internal/platform/webroutes"],
 )
 
 go_test(
@@ -43,12 +45,19 @@ go_test(
     srcs = [
         "files_internal_test.go",
         "helpers_test.go",
+        "routes_test.go",
         "web_test.go",
+    ],
+    # A failure then prints its seed, and no file that ends with the sandbox.
+    args = [
+        "-rapid.checks=1000",
+        "-rapid.nofailfile",
     ],
     # The API's routes, which the test sends to this listener.
     data = ["//internal/adapter/inbound/httpapi:go_files"],
     embed = [":site"],
     visibility = ["//:__pkg__"],
+    deps = ["//vendor/pgregory.net/rapid"],
 )
 
 # TestApp needs the web app, so a Windows computer doesn't build it.

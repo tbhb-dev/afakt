@@ -154,8 +154,11 @@ internal/platform/events/record.go RecordChange
 internal/platform/events/record.go insertMessage
 internal/platform/events/record.go insertRevision
 
-# RFC 0018's new server will build the web UI from this module: tbhb-dev/afakt#3008.
+# RFC 0018's new server will build the web UI from this module's configuration and code:
+# tbhb-dev/afakt#3008.
+internal/modules/web/config.go Config.Validate
 internal/modules/web/config.go DefaultConfig
+internal/modules/web/config.go browserForm
 internal/modules/web/internal/site/files.go contentType
 internal/modules/web/internal/site/files.go next
 internal/modules/web/internal/site/files.go open
@@ -163,6 +166,23 @@ internal/modules/web/internal/site/files.go unpack
 internal/modules/web/internal/site/web.go New
 internal/modules/web/internal/site/web.go refuse
 internal/modules/web/internal/site/web.go setHeaders
+internal/modules/web/internal/site/web.go site.answer
+
+# The new server's program will build the module, start it, and run it: tbhb-dev/afakt#3008.
+internal/modules/web/afaktserver/module.go Module.Run
+internal/modules/web/afaktserver/module.go Module.Start
+internal/modules/web/afaktserver/module.go Module.serve
+internal/modules/web/afaktserver/module.go New
+internal/modules/web/afaktserver/module.go checked
+internal/modules/web/afaktserver/module.go closeAll
+internal/modules/web/internal/site/routes.go NewRoutes
+internal/modules/web/internal/site/routes.go Routes.Close
+internal/modules/web/internal/site/routes.go Routes.route
+
+# The handler of the group system will register its two routes: tbhb-dev/afakt#3008.
+internal/modules/web/afaktserver/module.go Module.Routes
+internal/modules/web/internal/site/routes.go Routes.Handle
+internal/modules/web/internal/site/routes.go listed
 
 # RFC 0018's new programs and modules will call these shared platform packages: tbhb-dev/afakt#3008.
 internal/platform/bytesize/bytesize.go ParseBytes
