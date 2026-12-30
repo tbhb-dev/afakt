@@ -24,7 +24,7 @@ import (
 const (
 	workloadLocation = "/api/v1/workloads/01jzzzzzzzzzzzzzzzzzzzzzzz"
 	workloadImage    = "example.test/job"
-	testProfile      = "claude-code:subscription"
+	creationProfile  = "claude-code:subscription"
 	githubReader     = "github-reader"
 	invalidRequest   = "InvalidRequest"
 	credentialField  = "credentials"
@@ -68,7 +68,7 @@ func (workloadCreationServer) createWorkload(
 		return invalidWorkload("ImageDigestRequired", "containers[0].image"), nil
 	}
 
-	if spec.LlmProfile != nil && *spec.LlmProfile != testProfile {
+	if spec.LlmProfile != nil && *spec.LlmProfile != creationProfile {
 		return server.CreateWorkload404ApplicationProblemPlusJSONResponse(
 			workloadProblem(http.StatusNotFound, "ProfileNotFound", "llmProfile"),
 		), nil
@@ -242,7 +242,7 @@ func TestCreateWorkload(t *testing.T) {
 
 	client := workloadCreationClient(t)
 	named := creationSpec()
-	named.LlmProfile = new(testProfile)
+	named.LlmProfile = new(creationProfile)
 	named.Credentials = new([]workloads.WorkloadCredential{
 		{
 			Name: "git",
