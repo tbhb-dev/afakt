@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("---\r\ntitle: é\r\n---\r\n\r\n## *Heading\r\n\r\n- ### Nested\r\n\r\n~~~\r\n# unclosed fence")

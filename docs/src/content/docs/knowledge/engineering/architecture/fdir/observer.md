@@ -59,7 +59,6 @@ The watchdog gets an answer to each heartbeat. If none comes for an hour, it rep
 | More than one computer | On any of them that isn't the server's, such as one with a worker |
 | One computer | A service on the internet that expects a heartbeat does the same job |
 | Kubernetes | Outside the cluster |
-| `afakt` with `--local` | Isn't needed, because there's no server |
 
 ## Tests that have to pass
 
