@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+get:
+  operationId: getVersion
+  summary: The version of the server's afakt.
+  description: Open to anybody, so the answer has nothing about the computer.
+  responses:
+    "200":
+      description: The version.
+      content:
+        application/json:
+          schema: {$ref: ../schemas/Version.yaml}
+    default: {$ref: ../../../common/v1/responses/Problem.yaml}
+  x-afakt-audit:
+    records: []
+    why: The call changes nothing, reads no secret's value, and grants no credential.
