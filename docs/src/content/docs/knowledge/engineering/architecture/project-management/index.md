@@ -67,6 +67,7 @@ That works because of these rules:
 ## Rules
 
 - **Each part belongs to one project.** None belongs to two.
+- **Each record has [version history](../work-management/history.md),** so anybody can see what it said before.
 - **Links don't leave the project.** A work item is in the same project as its parent and its pulls. That goes for the items that block it, too. Permissions can then end at the project, and a link can't show somebody a title that they may not see.
 
 ## Open questions
