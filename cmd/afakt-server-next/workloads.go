@@ -24,6 +24,7 @@ func registerWorkloads(deps moduleDeps, grants secrets.WorkloadGrants, hooks *mo
 	defer cancel()
 
 	content, err := workloadsserver.OpenContent(ctx, deps.bus)
+	// ast-grep-ignore: fault-handling-002 -- The store reopens the bucket on each operation.
 	if err != nil {
 		log.WarnContext(ctx, "workload output store unavailable at startup", "error", err)
 	}

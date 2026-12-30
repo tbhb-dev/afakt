@@ -29,10 +29,11 @@ import (
 )
 
 const (
-	fixtureToken  = "ghp_workload_integration_fixture"
-	fixtureSecret = "smoke-github"
-	fixtureWorker = "worker_01kc000000e008000000000004"
-	fixtureOutput = "hello world\n"
+	fixtureToken   = "ghp_workload_integration_fixture"
+	fixtureSecret  = "smoke-github"
+	fixtureWorker  = "worker_01kc000000e008000000000004"
+	fixtureOutput  = "hello world\n"
+	fixtureProfile = "claude-code:primary"
 )
 
 // The secrets API is registered by a separate change. Store the fixture over the
@@ -45,23 +46,33 @@ func workloadTestModules() moduleSet {
 			return moduleHooks{}, err
 		}
 
-		deps.apiMux.HandleFunc("POST /fixture/github-token", func(w http.ResponseWriter, r *http.Request) {
-			value, err := io.ReadAll(r.Body)
-			if err != nil {
-				w.WriteHeader(http.StatusBadRequest)
-				return
-			}
+		deps.apiMux.HandleFunc(
+			"POST /fixture/github-token",
+			func(w http.ResponseWriter, r *http.Request) {
+				value, err := io.ReadAll(r.Body)
+				if err != nil {
+					w.WriteHeader(http.StatusBadRequest)
+					return
+				}
 
-			_, err = module.CreateSecret(r.Context(), projects.DefaultID, fixtureSecret, secrets.GitHubToken,
-				secrets.TextData(secrets.GitHubToken.Field(), string(value)), "uid:fixture", false)
-			if err != nil {
-				deps.log.ErrorContext(r.Context(), "store fixture token", "error", err)
-				w.WriteHeader(http.StatusInternalServerError)
-				return
-			}
+				_, err = module.CreateSecret(
+					r.Context(),
+					projects.DefaultID,
+					fixtureSecret,
+					secrets.GitHubToken,
+					secrets.TextData(secrets.GitHubToken.Field(), string(value)),
+					"uid:fixture",
+					false,
+				)
+				if err != nil {
+					deps.log.ErrorContext(r.Context(), "store fixture token", "error", err)
+					w.WriteHeader(http.StatusInternalServerError)
+					return
+				}
 
-			w.WriteHeader(http.StatusCreated)
-		})
+				w.WriteHeader(http.StatusCreated)
+			},
+		)
 
 		return hooks, nil
 	}
@@ -204,7 +215,12 @@ func assertWorkloadSocketPeers(t *testing.T, paths ...string) {
 		_ = conn.Close()
 
 		if same != nil || !errors.Is(different, os.ErrPermission) {
-			t.Fatalf("socket peer check for %s: same user %v, different user %v", path, same, different)
+			t.Fatalf(
+				"socket peer check for %s: same user %v, different user %v",
+				path,
+				same,
+				different,
+			)
 		}
 	}
 }
@@ -219,10 +235,15 @@ func createTestWorkload(t *testing.T, client *workloads.ClientWithResponses) wor
 			Name: "main", Image: "alpine@sha256:" + strings.Repeat("1", 64),
 			Command: []string{"printf", fixtureOutput},
 		}},
-		Credentials: new([]workloads.WorkloadCredential{{
-			Name:                      "forge",
-			GithubPersonalAccessToken: workloads.GitHubPersonalAccessToken{SecretName: fixtureSecret},
-		}}),
+		LlmProfile: new(fixtureProfile),
+		Credentials: new([]workloads.WorkloadCredential{
+			{
+				Name: "forge",
+				GithubPersonalAccessToken: workloads.GitHubPersonalAccessToken{
+					SecretName: fixtureSecret,
+				},
+			},
+		}),
 	}
 
 	created, err := client.CreateWorkloadWithResponse(t.Context(), spec)
@@ -242,18 +263,36 @@ func createTestWorkload(t *testing.T, client *workloads.ClientWithResponses) wor
 	return *created.JSON201
 }
 
-func claimTestStart(t *testing.T, client *worker.ClientWithResponses, startID string) worker.StartClaimRequest {
+func claimTestStart(
+	t *testing.T,
+	client *worker.ClientWithResponses,
+	startID string,
+) worker.StartClaimRequest {
 	t.Helper()
 
 	size := worker.WorkerResources{Cpus: 4, Memory: "16GiB", Workloads: 1}
 	report := worker.WorkerReport{
-		Id: fixtureWorker, Name: "stand-in", Run: 1, Sequence: 1, Version: "test",
-		Labels:   worker.WorkerReportLabels{Os: "linux", Architecture: "amd64", Hypervisor: "cloud-hypervisor"},
-		Capacity: size, Allocatable: size, WorkloadOverhead: worker.WorkerOverhead{Memory: "512MiB"},
-		Conditions: []worker.WorkerReportCondition{{
-			Type: worker.WorkerReportConditionTypeReady, Status: worker.WorkerReportConditionStatusTrue,
-		}},
-		Starts: new([]worker.WorkerReportStart{}), Complete: new(true),
+		Id:       fixtureWorker,
+		Name:     "stand-in",
+		Run:      1,
+		Sequence: 1,
+		Version:  "test",
+		Labels: worker.WorkerReportLabels{
+			Os:           "linux",
+			Architecture: "amd64",
+			Hypervisor:   "cloud-hypervisor",
+		},
+		Capacity:         size,
+		Allocatable:      size,
+		WorkloadOverhead: worker.WorkerOverhead{Memory: "512MiB"},
+		Conditions: []worker.WorkerReportCondition{
+			{
+				Type:   worker.WorkerReportConditionTypeReady,
+				Status: worker.WorkerReportConditionStatusTrue,
+			},
+		},
+		Starts:   new([]worker.WorkerReportStart{}),
+		Complete: new(true),
 	}
 
 	answer, err := client.ReportWorkerWithResponse(t.Context(), report)
@@ -277,7 +316,11 @@ func claimTestStart(t *testing.T, client *worker.ClientWithResponses, startID st
 		return worker.StartClaimRequest{}
 	}
 
-	claim := worker.StartClaimRequest{Id: report.Id, Run: report.Run, Reservation: (*offers)[0].Reservation}
+	claim := worker.StartClaimRequest{
+		Id:          report.Id,
+		Run:         report.Run,
+		Reservation: (*offers)[0].Reservation,
+	}
 	claimed, err := client.ClaimStartWithResponse(t.Context(), startID, claim)
 	if err != nil {
 		t.Fatal(workloadError(err))
@@ -286,22 +329,43 @@ func claimTestStart(t *testing.T, client *worker.ClientWithResponses, startID st
 	}
 	checkWorkloadResponse(t, claimed.Body, claimed.StatusCode(), http.StatusOK)
 
-	if claimed.JSON200 == nil || claimed.JSON200.Receipt == nil ||
-		!slices.Equal(claimed.JSON200.Receipt.Command, []string{"printf", fixtureOutput}) {
-		t.Fatal("claim did not preserve the command")
+	if claimed.JSON200 == nil || claimed.JSON200.Receipt == nil {
+		t.Fatal("missing claim receipt")
+
+		return worker.StartClaimRequest{}
+	}
+
+	receipt := claimed.JSON200.Receipt
+	if !slices.Equal(receipt.Command, []string{"printf", fixtureOutput}) ||
+		receipt.LlmProfile == nil || *receipt.LlmProfile != fixtureProfile {
+		t.Fatal("claim did not preserve the command and model profile")
 	}
 
 	return claim
 }
 
-func checkStartToken(t *testing.T, client *workload.ClientWithResponses, startID string, claim worker.StartClaimRequest) {
+func checkStartToken(
+	t *testing.T,
+	client *workload.ClientWithResponses,
+	startID string,
+	claim worker.StartClaimRequest,
+) {
 	t.Helper()
 
-	params := workload.GetStartCredentialsParams{Id: claim.Id, Run: claim.Run, Reservation: claim.Reservation + 1}
-	refused, err := client.GetStartCredentialsWithResponse(t.Context(), startID, &params)
-	if err == nil || strings.Contains(err.Error(), fixtureToken) || refused != nil {
-		t.Fatal("a stale reservation was not safely refused")
+	params := workload.GetStartCredentialsParams{
+		Id:          claim.Id,
+		Run:         claim.Run,
+		Reservation: claim.Reservation + 1,
 	}
+	_, err := client.GetStartCredentialsWithResponse(t.Context(), startID, &params)
+	refused, ok := errors.AsType[*sdk.Error](err)
+	if !ok || refused == nil || refused.Problem.Code != "CredentialsNotAccepted" {
+		t.Fatal("expected a credentials refusal for the stale reservation")
+
+		return
+	}
+
+	checkWorkloadResponse(t, refused.Body, refused.Status, http.StatusConflict)
 
 	params.Reservation = claim.Reservation
 	answer, err := client.GetStartCredentialsWithResponse(t.Context(), startID, &params)
@@ -318,13 +382,19 @@ func checkStartToken(t *testing.T, client *workload.ClientWithResponses, startID
 	}
 
 	cred := answer.JSON200.Credentials[0]
+	tokenMatches := string(cred.Token) == fixtureToken
 	if cred.Kind != string(secrets.GitHubToken) || cred.Name != "forge" ||
-		string(cred.Token) != fixtureToken || answer.HTTPResponse.Header.Get("Cache-Control") != "no-store" {
+		!tokenMatches || answer.HTTPResponse.Header.Get("Cache-Control") != "no-store" {
 		t.Fatal("unexpected credential or cache policy for the claimed start")
 	}
 }
 
-func finishTestStart(t *testing.T, client *worker.ClientWithResponses, startID string, claim worker.StartClaimRequest) {
+func finishTestStart(
+	t *testing.T,
+	client *worker.ClientWithResponses,
+	startID string,
+	claim worker.StartClaimRequest,
+) {
 	t.Helper()
 
 	offset := 0
@@ -343,7 +413,8 @@ func finishTestStart(t *testing.T, client *worker.ClientWithResponses, startID s
 		checkWorkloadResponse(t, uploaded.Body, uploaded.StatusCode(), http.StatusOK)
 
 		offset += len(part)
-		if uploaded.JSON200 == nil || uploaded.JSON200.NextOffset != offset || uploaded.JSON200.Stop {
+		if uploaded.JSON200 == nil || uploaded.JSON200.NextOffset != offset ||
+			uploaded.JSON200.Stop {
 			t.Fatalf("unexpected output receipt at offset %d", offset)
 		}
 	}
@@ -354,9 +425,13 @@ func finishTestStart(t *testing.T, client *worker.ClientWithResponses, startID s
 		Stdout: worker.StartStreamResult{Size: offset},
 	}
 
-	outcome, err := client.ReportStartOutcomeWithResponse(t.Context(), startID, worker.StartOutcomeReport{
-		Id: claim.Id, Run: claim.Run, Reservation: claim.Reservation, Result: result,
-	})
+	outcome, err := client.ReportStartOutcomeWithResponse(
+		t.Context(),
+		startID,
+		worker.StartOutcomeReport{
+			Id: claim.Id, Run: claim.Run, Reservation: claim.Reservation, Result: result,
+		},
+	)
 	if err != nil {
 		t.Fatal(workloadError(err))
 
@@ -365,7 +440,11 @@ func finishTestStart(t *testing.T, client *worker.ClientWithResponses, startID s
 	checkWorkloadResponse(t, outcome.Body, outcome.StatusCode(), http.StatusOK)
 
 	end, err := client.ConfirmStartEndWithResponse(t.Context(), startID, worker.StartEndReport{
-		Id: claim.Id, Run: claim.Run, Reservation: claim.Reservation, Result: result, CreationMarker: true,
+		Id:             claim.Id,
+		Run:            claim.Run,
+		Reservation:    claim.Reservation,
+		Result:         result,
+		CreationMarker: true,
 	})
 	if err != nil {
 		t.Fatal(workloadError(err))
@@ -375,7 +454,11 @@ func finishTestStart(t *testing.T, client *worker.ClientWithResponses, startID s
 	checkWorkloadResponse(t, end.Body, end.StatusCode(), http.StatusOK)
 }
 
-func checkFinishedWorkload(t *testing.T, client *workloads.ClientWithResponses, record workloads.Workload) {
+func checkFinishedWorkload(
+	t *testing.T,
+	client *workloads.ClientWithResponses,
+	record workloads.Workload,
+) {
 	t.Helper()
 
 	start, err := client.GetWorkloadStartWithResponse(t.Context(), record.Id, record.FirstStartID)
@@ -391,8 +474,13 @@ func checkFinishedWorkload(t *testing.T, client *workloads.ClientWithResponses, 
 		t.Fatalf("unexpected ended start: %+v", got)
 	}
 
-	output, err := client.ReadWorkloadOutputWithResponse(t.Context(), record.Id, record.FirstStartID,
-		workloads.ReadWorkloadOutputParamsStreamStdout, &workloads.ReadWorkloadOutputParams{Offset: "0", Size: "1024"})
+	output, err := client.ReadWorkloadOutputWithResponse(
+		t.Context(),
+		record.Id,
+		record.FirstStartID,
+		workloads.ReadWorkloadOutputParamsStreamStdout,
+		&workloads.ReadWorkloadOutputParams{Offset: "0", Size: "1024"},
+	)
 	if err != nil {
 		t.Fatal(workloadError(err))
 
