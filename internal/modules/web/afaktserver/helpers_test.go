@@ -164,8 +164,13 @@ func exchange(t *testing.T, listener net.Listener, line, headers string) answer 
 
 	method, _, _ := strings.Cut(line, " ")
 
-	response, err := http.ReadResponse(bufio.NewReader(conn),
-		&http.Request{Method: method}) //nolint:exhaustruct_v5 // Only the method counts.
+	// Only its method counts: the answer to HEAD has no body.
+	sent, err := http.NewRequestWithContext(t.Context(), method, origin, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	response, err := http.ReadResponse(bufio.NewReader(conn), sent)
 	if err != nil || response == nil {
 		panic(err) // t.Fatal doesn't end the flow for nilaway.
 	}

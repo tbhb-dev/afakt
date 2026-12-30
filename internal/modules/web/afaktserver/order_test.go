@@ -28,14 +28,13 @@ func (c counted) Close() error {
 // order is a module with what the calls so far should have done to it.
 type order struct {
 	built                      *afaktserver.Module
-	ended                      context.Context //nolint:containedctx // A test's fixed input.
 	open, addresses            int
 	started, registered, taken bool
 }
 
-func newOrder(ended context.Context, run *rapid.T) *order {
+func newOrder(run *rapid.T) *order {
 	state := &order{
-		built: nil, ended: ended, open: 0,
+		built: nil, open: 0,
 		addresses: rapid.IntRange(1, 3).Draw(run, "addresses"),
 		started:   false, registered: false, taken: false,
 	}
@@ -64,8 +63,8 @@ func (o *order) handle(run *rapid.T) {
 	o.registered = o.registered || err == nil
 }
 
-func (o *order) start(run *rapid.T) {
-	err := o.built.Start(o.ended)
+func (o *order) start(ctx context.Context, run *rapid.T) {
+	err := o.built.Start(ctx)
 	if (err == nil) == o.started {
 		run.Fatalf("Start a second time %t: %v", o.started, err)
 	}
@@ -73,8 +72,9 @@ func (o *order) start(run *rapid.T) {
 	o.started = true
 }
 
-func (o *order) run(run *rapid.T) {
-	err := o.built.Run(o.ended)
+// run calls Run with a context that has ended.
+func (o *order) run(ended context.Context, run *rapid.T) {
+	err := o.built.Run(ended)
 	if err != nil {
 		run.Fatal(err)
 	}
@@ -102,9 +102,12 @@ func TestAnyOrder(t *testing.T) {
 	cancel()
 
 	rapid.Check(t, func(run *rapid.T) {
-		state := newOrder(ended, run)
+		state := newOrder(run)
 		run.Repeat(map[string]func(*rapid.T){
-			"handle": state.handle, "start": state.start, "run": state.run, "": state.check,
+			"handle": state.handle,
+			"start":  func(run *rapid.T) { state.start(ended, run) },
+			"run":    func(run *rapid.T) { state.run(ended, run) },
+			"":       state.check,
 		})
 	})
 }
