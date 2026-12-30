@@ -838,7 +838,7 @@ func TestReportDrain(t *testing.T) {
 }
 
 // Liveness: a request that runs at the limit loses its connection, its context ends, and the
-// server ends. A connection that sent nothing doesn't hold it up.
+// server ends.
 func TestStopAtLimit(t *testing.T) {
 	t.Parallel()
 
@@ -856,7 +856,6 @@ func TestStopAtLimit(t *testing.T) {
 	})
 
 	server := start(t, mux, Options{StopLimit: time.Second, IdleTimeout: limit})
-	_ = dial(t, "tcp", server.tcp)
 	answered := later(dial(t, "unix", server.socket), "GET /long")
 
 	<-began
@@ -877,6 +876,28 @@ func TestStopAtLimit(t *testing.T) {
 	err := <-long
 	if !errors.Is(err, context.Canceled) {
 		t.Errorf("the request's context: %v", err)
+	}
+}
+
+// Liveness: a connection that sent nothing doesn't hold up the end.
+func TestStopBesideUnused(t *testing.T) {
+	t.Parallel()
+
+	var opts Options
+
+	opts.Open, opts.HeaderTimeout = []string{openRoute}, limit
+	server := start(t, routes(new(atomic.Int32), openRoute), opts)
+	_ = dial(t, "tcp", server.tcp)
+	// Connections are accepted in order, so this one's answer says that the first one is.
+	got := ask(t, "tcp", server.tcp, openRoute, "")
+
+	since := time.Now()
+
+	server.stop()
+	requireOK(t, server.wait(t))
+
+	if waited := time.Since(since); got.status != http.StatusOK || waited > 2*time.Second {
+		t.Errorf("answered %d, and ended after %s", got.status, waited)
 	}
 }
 
