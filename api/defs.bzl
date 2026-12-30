@@ -105,9 +105,15 @@ def api_group(uses = [], server = True):
     group = folder.split("/")[0]
     others = [other for other in ["common"] + uses if other != group]
 
+    # A package below would hide its files from the check for files that nothing leads to. secrets/v1/data may,
+    # whose JSON Schemas stay out of the joined file.
+    for below in native.subpackages(include = ["**"], allow_empty = True):
+        if folder + "/" + below != "secrets/v1/data":
+            fail("api/%s/%s is a package of its own, so nothing checks its files: delete its BUILD file" % (folder, below))
+
     copy_to_bin(
         name = "files",
-        srcs = native.glob(["**/*.yaml"], exclude = ["openapi.yaml"]),
+        srcs = native.glob(["**/*.json", "**/*.yaml", "**/*.yml"], allow_empty = True, exclude = ["openapi.yaml"]),
         visibility = ["//api:__subpackages__"],
     )
     files = [":files"] + ["//api/%s/v1:files" % other for other in others]
@@ -153,7 +159,10 @@ def api_group(uses = [], server = True):
         outs = ["openapi.yaml"],
         cmd = apigen + " -joined $(execpath :bundle.yaml) -out $@",
         tools = [_APIGEN],
-        visibility = ["//api:__pkg__"],
+        visibility = [
+            "//api:__pkg__",
+            "//sdk/ts:__pkg__",
+        ],
     )
 
     # The spec rule set checks the structure alone, and no style.
@@ -191,6 +200,7 @@ def api_group(uses = [], server = True):
 def _go(name, package, directory):
     """One gen.go, from the joined file and the oapi.cfg.yaml in directory."""
     config = "//%s:oapi.cfg.yaml" % directory
+    output = "$$root/$(execpath %s.gen.go)" % name
 
     # The generator runs beside the overlay, because the configuration names it by a relative path.
     native.genrule(
@@ -206,9 +216,9 @@ def _go(name, package, directory):
             "$$root/$(execpath %s)" % _GENERATOR,
             "-config $$root/$(execpath %s)" % config,
             "-package " + package,
-            "-o $$root/$(execpath %s.gen.go)" % name,
+            "-o " + output,
             "openapi.yaml &&",
-            "$$root/$(execpath %s) -generated $$root/$(execpath %s.gen.go)" % (_APIGEN, name),
+            "$$root/$(execpath %s) -generated " % _APIGEN + output,
         ]),
         tools = [
             _APIGEN,

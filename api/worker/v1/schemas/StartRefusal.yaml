@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: A worker doesn't take a reserved start, and says why.
+type: object
+additionalProperties: false
+required: [id, run, reservation, reason]
+properties:
+  id:
+    description: The worker's ID.
+    type: string
+    maxLength: 33
+    pattern: '^worker_[0-7][0-9a-hjkmnp-tv-z]{25}$'
+  run:
+    description: The current run of the worker's program.
+    type: integer
+    minimum: 1
+    maximum: 9007199254740991
+  reservation:
+    description: The number of the reservation.
+    type: integer
+    minimum: 1
+    maximum: 9007199254740991
+  reason:
+    description: >-
+      Why. ImageNotFound and ImageInvalid say that no worker could ever run the start, which then fails.
+      DiskFull, RegistryUnreachable, ImageInAnotherCache, PreparationFailed, and any other reason say that it
+      doesn't work now, so the start waits for another try.
+    type: string
+    maxLength: 63
+    pattern: '^[A-Z][A-Za-z]*$'
+  message:
+    description: A short text for people. The server keeps no control characters of it.
+    type: string
+    maxLength: 200

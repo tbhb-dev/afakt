@@ -17,10 +17,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"mime"
 	"net"
 	"net/http"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 
@@ -56,14 +58,20 @@ type Config struct {
 	// hold a secret. afakt's own programs ask for the server to run as their user. A
 	// Socket needs it.
 	CheckPeer func(*net.UnixConn) error
-	// Timeout limits a request whose context has no deadline. Zero is 10 seconds.
+	// Timeout limits the wait for a response when the request has no context
+	// deadline. Each read of upload bytes restarts the wait. Timeout also limits
+	// each read from a streamed response. Zero is 10 seconds.
+	// Set a context deadline to allow for up to 50 seconds of launch submission
+	// work, including up to 35 seconds to load the model profile, or up to
+	// 25 seconds for the server to read workload output from the store.
 	Timeout time.Duration
-	// MaxAnswer is the size limit of an answer in bytes. Zero is 16 MiB.
+	// MaxAnswer limits a buffered answer or a single stream read, in bytes.
+	// Zero is 16 MiB.
 	MaxAnswer int64
 }
 
 // Client sends each request once, over a connection of its own, and follows no
-// redirect. It repeats only a read whose answer was lost.
+// redirect. It repeats only a bodyless read whose answer was lost.
 type Client struct {
 	url     string
 	timeout time.Duration
@@ -141,25 +149,148 @@ func transport(socket string, check func(*net.UnixConn) error) http.RoundTripper
 // URL is the base URL for a generated client.
 func (c *Client) URL() string { return c.url }
 
-// Do sends a request of a generated client, and reads the whole answer.
+// Do sends a request, passing its body directly to the transport. Successful
+// octet streams and JSON lines are read through Response.Body, which the
+// caller must close. Use the generated method without a WithResponse suffix
+// for a stream. Other answers are buffered.
 func (c *Client) Do(request *http.Request) (*http.Response, error) {
-	request, cancel := c.limit(request)
-	defer cancel()
+	ctx, cancel := context.WithCancelCause(request.Context())
+	request = request.WithContext(ctx)
 
+	hasBody := request.Body != nil && request.Body != http.NoBody
+	stop := c.limitOpening(request, cancel, hasBody)
 	read := request.Method == http.MethodGet || request.Method == http.MethodHead
 
-	response, body, err := c.exchange(request)
-	if read && again(request.Context(), err) {
-		response, body, err = c.exchange(request)
+	response, err := c.exchange(request, cancel)
+	if read && !hasBody && again(ctx, err) {
+		response, err = c.exchange(request, cancel)
 	}
 
-	switch {
-	case err != nil && !read && !errors.Is(err, ErrUnreachable):
-		return nil, fmt.Errorf("%w: %w", ErrUnknownResult, err)
-	case err != nil:
-		return nil, err
-	case response.StatusCode < http.StatusOK || response.StatusCode >= http.StatusMultipleChoices:
-		return nil, problem(response.StatusCode, body)
+	stop()
+
+	if err != nil {
+		cancel(nil)
+
+		return nil, requestError(read, err)
+	}
+
+	if _, streamed := response.Body.(*streamBody); !streamed {
+		cancel(nil)
+	}
+
+	return response, nil
+}
+
+func (c *Client) limitOpening(
+	request *http.Request, cancel context.CancelCauseFunc, hasBody bool,
+) func() {
+	if _, set := request.Context().Deadline(); set {
+		return func() {}
+	}
+
+	timer := time.AfterFunc(c.timeout, func() { cancel(context.DeadlineExceeded) })
+
+	if !hasBody {
+		return func() { timer.Stop() }
+	}
+
+	body := &uploadBody{
+		ReadCloser: request.Body,
+		mu:         sync.Mutex{},
+		timer:      timer,
+		timeout:    c.timeout,
+	}
+	request.Body = body
+
+	return body.stop
+}
+
+type uploadBody struct {
+	io.ReadCloser
+
+	mu      sync.Mutex
+	timer   *time.Timer
+	timeout time.Duration
+}
+
+func (b *uploadBody) Read(p []byte) (int, error) {
+	count, err := b.ReadCloser.Read(p)
+	if count > 0 {
+		b.mu.Lock()
+		// The transport can still be reading when an early response arrives.
+		// Stop returns false if the timer has expired or Do already stopped it.
+		if b.timer.Stop() {
+			b.timer.Reset(b.timeout)
+		}
+		b.mu.Unlock()
+	}
+
+	return count, err
+}
+
+func (b *uploadBody) stop() {
+	b.mu.Lock()
+	b.timer.Stop()
+	b.mu.Unlock()
+}
+
+// again says whether another try of a read can end differently.
+func again(ctx context.Context, err error) bool {
+	var refused *Error
+
+	return err != nil && ctx.Err() == nil && !errors.Is(err, ErrUnreachable) &&
+		!errors.Is(err, ErrAnswerTooLarge) && !errors.As(err, &refused)
+}
+
+func requestError(read bool, err error) error {
+	var refused *Error
+
+	if !read && !errors.Is(err, ErrUnreachable) && !errors.As(err, &refused) {
+		return fmt.Errorf("%w: %w", ErrUnknownResult, err)
+	}
+
+	return err
+}
+
+// exchange sends a request once. Only a successful stream keeps its connection open.
+func (c *Client) exchange(
+	request *http.Request,
+	cancel context.CancelCauseFunc,
+) (*http.Response, error) {
+	response, err := c.through.RoundTrip(request)
+	if err != nil {
+		return nil, fmt.Errorf("send the request: %w", err)
+	}
+
+	success := response.StatusCode >= http.StatusOK &&
+		response.StatusCode < http.StatusMultipleChoices
+	mediaType, _, _ := mime.ParseMediaType(response.Header.Get("Content-Type"))
+
+	if success && (mediaType == "application/octet-stream" || mediaType == "application/jsonl") {
+		response.Body = &streamBody{
+			body:    response.Body,
+			cancel:  cancel,
+			timeout: c.timeout,
+			size:    c.size,
+		}
+
+		return response, nil
+	}
+
+	source := response.Body
+	defer func() { _ = source.Close() }()
+
+	body, err := io.ReadAll(io.LimitReader(source, c.size+1))
+	if err != nil {
+		return nil, fmt.Errorf("read the answer: %w", err)
+	}
+
+	if int64(len(body)) > c.size {
+		return nil, ErrAnswerTooLarge
+	}
+
+	if !success {
+		return nil, problem(response, body)
 	}
 
 	response.Body = io.NopCloser(bytes.NewReader(body))
@@ -167,42 +298,29 @@ func (c *Client) Do(request *http.Request) (*http.Response, error) {
 	return response, nil
 }
 
-// limit gives a request without a deadline the client's.
-func (c *Client) limit(request *http.Request) (*http.Request, context.CancelFunc) {
-	if _, set := request.Context().Deadline(); set {
-		return request, func() {}
-	}
-
-	ctx, cancel := context.WithTimeout(request.Context(), c.timeout)
-
-	return request.WithContext(ctx), cancel
+type streamBody struct {
+	body    io.ReadCloser
+	cancel  context.CancelCauseFunc
+	timeout time.Duration
+	size    int64
 }
 
-// again says whether another try of a read can end differently.
-func again(ctx context.Context, err error) bool {
-	return err != nil && ctx.Err() == nil && !errors.Is(err, ErrUnreachable) &&
-		!errors.Is(err, ErrAnswerTooLarge)
+func (s *streamBody) Read(p []byte) (int, error) {
+	timer := time.AfterFunc(s.timeout, func() { s.cancel(context.DeadlineExceeded) })
+	defer timer.Stop()
+
+	count, err := s.body.Read(p[:min(int64(len(p)), s.size)])
+	if err != nil {
+		s.cancel(nil)
+	}
+
+	return count, err
 }
 
-// exchange sends a request once, and returns its answer with the body.
-func (c *Client) exchange(request *http.Request) (*http.Response, []byte, error) {
-	response, err := c.through.RoundTrip(request)
-	if err != nil {
-		return nil, nil, fmt.Errorf("send the request: %w", err)
-	}
+func (s *streamBody) Close() error {
+	s.cancel(nil)
 
-	defer func() { _ = response.Body.Close() }()
-
-	body, err := io.ReadAll(io.LimitReader(response.Body, c.size+1))
-	if err != nil {
-		return nil, nil, fmt.Errorf("read the answer: %w", err)
-	}
-
-	if int64(len(body)) > c.size {
-		return nil, nil, ErrAnswerTooLarge
-	}
-
-	return response, body, nil
+	return s.body.Close()
 }
 
 // Error is an answer of the server that isn't a success.
@@ -213,6 +331,9 @@ type Error struct {
 	Problem common.Error
 	// Body is the answer's body, for what a problem of one operation adds.
 	Body []byte
+	// Header has the response headers, including Location when the server
+	// may have started a launch without acknowledging it.
+	Header http.Header
 }
 
 // Error returns the problem's code and text, without control characters, because a
@@ -232,10 +353,10 @@ func printable(text string) string {
 	return strings.Join(strings.FieldsFunc(text, unicode.IsControl), " ")
 }
 
-func problem(status int, body []byte) *Error {
+func problem(response *http.Response, body []byte) *Error {
 	var refused Error
 
-	refused.Status, refused.Body = status, body
+	refused.Status, refused.Body, refused.Header = response.StatusCode, body, response.Header
 	// What doesn't decode leaves the code empty, which Error says.
 	_ = json.Unmarshal(body, &refused.Problem)
 

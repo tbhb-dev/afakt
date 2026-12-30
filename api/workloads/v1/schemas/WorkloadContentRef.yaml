@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: A reference to stored content of a workload.
+type: object
+additionalProperties: false
+required: [id, size, digest]
+properties:
+  id:
+    description: The content's ID.
+    type: string
+    maxLength: 43
+    pattern: ^workload_content_[0-7][0-9a-hjkmnp-tv-z]{25}$
+  size: {description: The number of bytes., type: integer, minimum: 0, maximum: 8388608}
+  digest: {description: The SHA-256 digest of the bytes., type: string, maxLength: 71, pattern: '^sha256:[0-9a-f]{64}$'}

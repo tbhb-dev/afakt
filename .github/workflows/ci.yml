@@ -529,6 +529,7 @@ jobs:
           //internal/modules/workloads/internal/adapters/control:control_test
           //internal/modules/workloads/internal/controlwire:controlwire_test
           //internal/support/cow:cow_test //internal/driver/files:files_test
+          //internal/modules/workloads/internal/adapters/cow:cow_test
           //internal/adapter/outbound/egress:egress_test //internal/domain/network:network_test
           //internal/app/watchdog:watchdog_test //internal/driver/service:service_test
           //internal/bootstrap/localworkload:localworkload_test
@@ -553,6 +554,7 @@ jobs:
           //internal/adapter/control:control_test //internal/config:config_test
           //internal/modules/workloads/internal/adapters/control:control_test
           //internal/support/cow:cow_test
+          //internal/modules/workloads/internal/adapters/cow:cow_test
           //internal/adapter/outbound/egress:egress_test //internal/domain/network:network_test
           //internal/app/watchdog:watchdog_test
           //internal/bootstrap/localworkload:localworkload_test

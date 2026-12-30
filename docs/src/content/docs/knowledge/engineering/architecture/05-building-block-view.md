@@ -29,7 +29,7 @@ The local watchdog detects server hangs, and the remote observer (proposed) noti
 
 | Container | Responsibility |
 | --- | --- |
-| Command-line tool | `afakt` calls the API over a local socket, or through the ingress gateway (proposed). `afakt server start` and `afakt worker start` start their respective programs from the same directory. With `--local`, the command runs a workload on this computer without a worker or Temporal. An agent in a local workload still needs the server for model requests. |
+| Command-line tool | `afakt` calls the API over a local socket, or through the ingress gateway (proposed). `afakt server start` and `afakt worker start` start their respective programs from the same directory. On `main`, `--local` commands start workloads directly. In the design, even workloads on the server's computer go through the API and a worker |
 | Web UI | (Proposed) The dashboard, a single-page app the server embeds and serves. It watches events and attaches to sessions through the API. |
 | Server | `afakt-server` serves the API and accepts supervisor connections. It runs the LLM gateway and the secrets service, and never starts a worker. It takes the reports of named workers and what they say about their starts, and records a stop from the owner. Claims and refusals of reserved starts go to it too. With the database lock, it also takes back reservations without progress. The design also gives it worker links, the web UI, the Model Context Protocol (MCP) gateway, session owners, the fault manager, and the telemetry collector (proposed). |
 | Worker | `afakt-worker` runs workloads on its host, whether an agent runs in one or not. It prepares disks and starts supervisors. A worker on the server's computer runs as its own program. The design also has it adopt running supervisors and enroll with the server (proposed). |
@@ -82,7 +82,7 @@ Services and containers start `afakt-server` and `afakt-worker` directly. In the
 | Telemetry collector | Collects telemetry from commands, the web UI, workers, supervisors, and the server (proposed). See [Observability](observability/index.md). |
 | Forge proxy | Adds a token to the Git requests that an entry in the workload's `credentials` allows (proposed). See [Network credentials](workloads/network-credentials.md). |
 | Scheduler | (Proposed) Chooses the worker for each workload that waits, and reserves its room there. See [Workload scheduling](workloads/scheduling.md). |
-| Server workflows | (Proposed) The agent dispatcher, the workload dispatcher, the session workflows, the outbox relay, alarm response, and the scheduled sweeps. They run on the server's own Temporal worker, not on `afakt-worker`. Today the server starts one workflow, `AgentLauncher`, on the queue of an `afakt-worker`. |
+| Server workflows | (Proposed) The agent dispatcher, the [Workload workflow](workloads/workflows/workload/index.md), the session workflows, the outbox relay, alarm response, and scheduled sweeps. All run on the server's own Temporal worker. Today the server starts `AgentLauncher` on the queue of an `afakt-worker` |
 
 ## Worker components (level 2)
 
@@ -90,12 +90,12 @@ Services and containers start `afakt-server` and `afakt-worker` directly. In the
 
 | Component | Responsibility |
 | --- | --- |
-| Workload runner | (Proposed) The workflow on the worker's own task queue that claims a workload, and follows it until its end. The worker's program boots the virtual machine and cleans up. It doesn't know agents. Today one activity, `RunHarness`, does this for agent launches only. Their workspace is empty or has the files of one commit. |
+| Workload execution | (Proposed) The worker prepares and claims the reservations it receives in report answers. It starts supervisors and adopts them after a restart. The report answers also tell it which workloads to stop. On `main`, one activity, `RunHarness`, runs agent launches on the worker |
 | Artifact cache | Holds verified OCI artifacts by digest, including VM images and container images. The design adds stored disks (proposed). |
 | Warm pool | Keeps booted VMs ready to claim (proposed). The design omits a macOS pool because attaching disks after boot is slow. See [Workload lifecycle](workloads/lifecycle.md). |
 | Telemetry endpoint | Receives and limits harness telemetry, and replaces the identity the workload reports with its assigned identity (proposed). |
 
-On `main`, the life of each poller is generic: it dials Temporal, polls, and stops. What it registers comes from the composition root, so `internal/adapter/inbound/temporalworker` doesn't import code for agents. Today's one registration, `AgentLauncher` with its activities, is in `temporalworker/agentlaunches`, the one exception in `.go-arch-lint.yml` until the workload runner replaces it. For `/healthz` and `/readyz`, the server's API and the worker share `internal/support/health`, which puts only the program's state into an answer.
+On `main`, the life of each poller is generic: it dials Temporal, polls, and stops. What it registers comes from the composition root, so `internal/adapter/inbound/temporalworker` doesn't import code for agents. Today's one registration, `AgentLauncher` with its activities, is in `temporalworker/agentlaunches`, the one exception in `.go-arch-lint.yml` until [the split](workloads/scheduling.md#the-split) replaces `AgentLauncher`. For `/healthz` and `/readyz`, the server's API and the worker share `internal/support/health`, which puts only the program's state into an answer.
 
 A named worker has one slot, guarded by the gate in `internal/app/workload`. Its one permit to poll goes out only when no other is out, and no supervisor of any name that the worker had still runs. Meanwhile, the health check and the reports go on, and the gate's answer goes into each report as the `Ready` condition. Agent launches take the slot. A start from the server takes it too, for as long as its virtual machine may still run, although only a test can make such a start. `internal/adapter/outbound/vmprovider` reads and writes the folders of these starts. `internal/app/workerreport` puts what they say into the reports, and sends the server the outcome and the end of each one.
 
@@ -188,7 +188,7 @@ The folders `linux`, `macos`, and `windows` hold what only one system has, such 
 
 Only a composition root says which adapter each interface gets, and that holds for small programs too.
 
-First it builds the parts and connects them. Then it starts them, waits, and stops them in order. The code between the parts always has another home, even if it's one line. For example, a check whether a socket belongs to the right user is a driver's work, and the choice to retry is a use case's. Entry packages only pass on values, and leave the choice of adapters and drivers to the composition root. When programs run the same parts, they can share a composition root, as `afakt` and the worker do with `bootstrap/localworkload`.
+First it builds the parts and connects them. Then it starts them, waits, and stops them in order. The code between the parts always has another home, even if it's one line. For example, a check whether a socket belongs to the right user is a driver's work, and the choice to retry is a use case's. Entry packages only pass on values, and leave the choice of adapters and drivers to the composition root. On `main`, `afakt` and the worker share `bootstrap/localworkload`.
 
 A composition root is one file and at most one test. Its test only shows that the program starts, answers, refuses a wrong start, and stops. With an interface or a method, the root would have behavior of its own. To replace a part, a test passes in another value, such as an address, a folder, or its own version of the use case's interface.
 

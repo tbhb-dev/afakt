@@ -1,0 +1,61 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+get:
+  operationId: listLLMProfiles
+  summary: List the LLM profiles, newest first.
+  description: >-
+    It loads no secret, so it never waits for a person. Only for the server's own user on its Unix socket, like
+    each operation on LLM profiles. Others get NotAllowed. A query that doesn't parse or has another name gets
+    InvalidRequest, and so does a secretID that isn't one secret's ID. A read that takes too long gets Timeout,
+    a request that ends during it gets Cancelled, and a failure of the server gets InternalError.
+  parameters:
+    - name: secretID
+      in: query
+      required: false
+      description: Only the profiles of this secret. Without it, or empty, all of them.
+      schema: {type: string, maxLength: 33}
+  responses:
+    "200":
+      description: The profiles.
+      content:
+        application/json:
+          schema: {$ref: ../schemas/LLMProfileList.yaml}
+    default: {$ref: ../../../common/v1/responses/Problem.yaml}
+  x-afakt-audit:
+    records: []
+    why: The call changes nothing, reads no secret's value, and grants no credential.
+post:
+  operationId: createLLMProfile
+  summary: Save a profile that pairs an LLM provider with a secret.
+  description: >-
+    It doesn't read the secret's value. A query, a body that isn't a new profile, a bad name, and a secretID
+    that isn't a secret's ID get InvalidRequest, and a body over 64 KiB gets RequestTooLarge. It refuses a
+    provider with UnknownProvider, a secret with SecretNotFound or SecretTypeMismatch, and a name that the
+    provider has a profile for with ProfileExists. A request can also end with Cancelled, Timeout or
+    InternalError.
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: {$ref: ../schemas/CreateLLMProfileRequest.yaml}
+  responses:
+    "201":
+      description: The new profile.
+      headers:
+        Location:
+          description: The path of the new profile, by its provider and name.
+          required: true
+          schema: {type: string, maxLength: 160}
+        ETag:
+          description: The profile's ID and revision, which a change or a delete needs.
+          required: true
+          schema: {type: string, maxLength: 128}
+      content:
+        application/json:
+          schema: {$ref: ../schemas/LLMProfile.yaml}
+    default: {$ref: ../../../common/v1/responses/Problem.yaml}
+  x-afakt-audit:
+    records: []
+    why: The server writes no audit record for a change to an LLM profile.

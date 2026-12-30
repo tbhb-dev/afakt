@@ -33,7 +33,7 @@ internal/modules/workloads/
   afaktserver/                  module.go, register.go, flags.go
   afaktworker/  afakt/  af/     the same names
   afaktworkload/  afaktworkloadproxy/
-  afaktguest/  afaktguestinit/  afaktlaunch/   the programs in the guest
+  afaktguest/  afaktguestinit/  afaktentrypoint/   the programs in the guest
   workloadstest/                fakes that other modules' tests need
   internal/
     domain/                     workload.go, workload_state.go

@@ -9,16 +9,18 @@ Put a file that more than one of the server's groups uses in `server/v1`, and on
 
 ## The groups of the new server
 
-[RFC 0018](../docs/src/content/docs/knowledge/rfcs/0018-module-layout/api.md) moves each group to `api/<group>/v1`, with one YAML file for each component. `common`, `system`, and `workers` are there. The files above stay until the switch, and the site's pages still come from them.
+[RFC 0018](../docs/src/content/docs/knowledge/rfcs/0018-module-layout/api.md) moves each group to `api/<group>/v1`, with one YAML file for each component. `agents`, `common`, `models`, `secrets`, `system`, `worker`, `workers`, `workload`, and `workloads` are there. The files above stay until the switch, and the site's pages still come from them.
 
-`index.yaml` maps each path to its file in `paths/`. A schema, a response, and a parameter each have a file in `schemas/`, `responses/`, or `parameters/`, and the file's name is its component's name. `bazelisk run //api:generate` writes the types and the client into `sdk/go/<group>`, the server's interface into `internal/httpapi/<group>`, and the joined files, which Git ignores.
+`index.yaml` maps each path to its file in `paths/`. A schema, a response, and a parameter each have a file in `schemas/`, `responses/`, or `parameters/`, and the file's name is its component's name. `bazelisk run //api:generate` writes the types and the client into `sdk/go/<group>`, the server's interface into `internal/httpapi/<group>`, and the joined files, which Git ignores. The build refuses a YAML or JSON file of a group that the joined file lacks. Only `secrets/v1/data` is apart: it has the JSON Schema of the data of each secret type, under the type's name.
 
 To add a group:
 
 1. Write its files in `api/<group>/v1`, with a `BUILD.bazel` that calls `api_group` of [`defs.bzl`](defs.bzl). Name in `uses` each other group that a `$ref` leads to, apart from `common`.
-2. Copy `oapi.cfg.yaml` and `BUILD.bazel` from the `workers` folders into `sdk/go/<group>` and `internal/httpapi/<group>`, and change the group's name in them. Gazelle writes the `go_library` again. Write the package comment of `internal/httpapi/<group>` in a `doc.go` there, because the server's `gen.go` has none.
+2. Copy `oapi.cfg.yaml` and `BUILD.bazel` from the `workers` folders into `sdk/go/<group>` and `internal/httpapi/<group>`, and change the group's name in them. Gazelle writes the `go_library` again. Write each folder's package comment in its own `doc.go`.
 3. Add `<group>/v1` to `_FOLDERS` and `<group>` to `_GROUPS` in [`BUILD.bazel`](BUILD.bazel).
 4. Run `bazelisk run //api:generate`, then `bazelisk run //:gazelle_go`.
 5. Add a test in `test/integration/api` that calls each operation through the generated server and client.
 
-`sdk.Client` reads a whole answer before the generated client sees it. A group with a stream has to change that first.
+Every answer has `Cache-Control: no-store`, and a refusal with 403 closes its connection. The package `internal/platform/httpserver` does both for every group, so no group's files or handlers have to repeat them.
+
+For a streaming answer, use the generated method without the `WithResponse` suffix. Read from and close its `Response.Body`. For a streaming request, pass a reader to the generated `WithBody` method.
