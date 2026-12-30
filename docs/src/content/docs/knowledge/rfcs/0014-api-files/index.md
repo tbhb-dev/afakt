@@ -99,3 +99,4 @@ Each has a proposed answer.
 | Where do schemas go that the server, the guest, and the events share? | `api/core/v1/`, beside the surfaces and not under `server/` |
 | Which groups take workers, LLM profiles, and the server's status? | `workers`, `models`, and `system`. Image pulls go to `workloads` |
 | Do the paths that the server has today change to fit `/api/v1/<group>`? | Yes, after the move, such as `/api/v1/llm-profiles` to `/api/v1/models/llm-profiles` |
+| Do the guest's and the events' schemas get one file for each component too? | Not with this move. Neither is an HTTP API that OpenAPI describes. Each needs a bundle of its own kind |
