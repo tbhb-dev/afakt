@@ -809,7 +809,7 @@ func (w *world) get(client *http.Client, url, host string) (int, http.Header, st
 	}
 
 	request.Host = host
-	request.Header.Set("Authorization", "token the-program's-own")
+	request.Header.Set("Authorization", ownHeader)
 
 	response, err := client.Do(request)
 	if err != nil || response == nil {
