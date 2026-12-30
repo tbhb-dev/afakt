@@ -59,7 +59,7 @@ Each restart, also after a normal stop and with any Temporal, loses the reposito
 
 With a folder for data, the built-in NATS keeps the messages it confirmed before the crash. Without one, it leaves its temporary folder behind, as `afakt-nats-` and a number.
 
-An input or a part of output that the server had confirmed is still there after the restart. A write that the crash cut off counts for nothing, because its record doesn't say `available`. The next sweep deletes it once five minutes have passed, and any bytes without a record after an hour. A worker sends its part again.
+An input or a part of output that the server had confirmed is still there after the restart. A write that the crash cut off counts for nothing, because its record doesn't say `available`. The next sweep deletes it once five minutes have passed, and any bytes without a record after an hour. In the design, a worker then sends its part again. Today's workers don't send output yet.
 
 Saved secrets and LLM profiles stay. A server [saves a secret](../../../manual/reference/commands/afakt/afakt-server-start.1.md#description) on a Mac with a database on disk, and anywhere with a [key file](../architecture/secrets/stores.md#linux-server).
 

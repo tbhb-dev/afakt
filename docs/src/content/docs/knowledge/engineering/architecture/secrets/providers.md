@@ -110,6 +110,7 @@ For renewal, `agy` gets 45 seconds, and Codex five minutes. Codex 0.171.0 renews
 | `anthropic-api-key`, `openai-api-key`, `gemini-api-key` | Nothing | Pastes a key at a hidden prompt | The key |
 | `github-packages-token` | Nothing | Supplies a classic personal access token through the Unix socket | The token |
 | `ssh-key` | Nothing | [Makes a key without a passphrase and sends it](../../../../manual/reference/commands/afakt/afakt-secret-create.1.md#store-an-ssh-key-through-the-server) through the Unix socket | The key, unchanged |
+| `github-app` | Nothing | [Sends the App's ID and the key from GitHub](../../../../manual/reference/commands/afakt/afakt-secret-create.1.md#store-the-key-of-a-github-app-through-the-server) through the Unix socket | The ID and the key, unchanged |
 
 - **Codex:** a real sign-in worked on a computer without a browser. The person first has to allow [device codes](https://learn.chatgpt.com/docs/auth) in ChatGPT's security settings.
 - **`agy`:** a real sign-in worked in a terminal on a Mac. A Linux server then used the stored files for a model request.
@@ -154,6 +155,7 @@ For renewal, `agy` gets 45 seconds, and Codex five minutes. Codex 0.171.0 renews
 | `gemini-api-key` | `agy` sends one, with the key in the variable `GEMINI_API_KEY`, and `modelProvider` set to `gemini` in its settings | About 0.4 cents |
 | `github-packages-token` | The provider calls [GitHub](https://docs.github.com/en/rest/users/users#get-the-authenticated-user) to check the account and scope. It asks for `tbhb-agent` with only `read:packages` and a date no more than 366 days away | None |
 | `ssh-key` | Reads the key locally: one Ed25519, ECDSA, or RSA key of at least 2,048 bits, in OpenSSH's format, without a passphrase | None |
+| `github-app` | None yet. The key has to be one RSA private key of at least 2,048 bits with no passphrase. The server saves it only with `skipCheck`. | None |
 
 - **The costs come from short runs with real keys,** for Gemini with Google's `gemini` command. `agy` has run only with a made-up key against a made-up model.
 - **`agy` [reads a key](https://antigravity.google/docs/cli/install) only from its environment (proposed),** so other programs of the server's user can see it for those seconds.
