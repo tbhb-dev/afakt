@@ -196,14 +196,14 @@ Ports that a container declares in the spec join this list for all launches and 
 
 ### Reserved ports
 
-The guest agent listens on two ports of the guest for the network. No task may connect to them, whatever its list says:
+For the network, the guest agent listens on two ports of the guest. No task may connect to them.
 
 | Port | Use |
 | --- | --- |
 | 14443 | Target for redirected connections. See [Process identity](process-identity.md) |
 | 15001 | Entry to the network for all containers. See [Network egress](network-egress.md) |
 
-The server refuses a spec with one of them in a container's `ports`, with the error `sandbox-ports-invalid`. A range in `common` may include one, and the guest agent cuts it out. Because rules have no addresses, a task can't connect to these ports on the internet either.
+Its own list doesn't change that. The server refuses a spec with one of them in a container's `ports`, with the error `sandbox-ports-invalid`. A range in `common` may include one, and the guest agent cuts it out. Because rules have no addresses, a task can't connect to these ports on the internet either.
 
 **DNS is the exception.** The guest agent answers on port 53, and tasks need it.
 

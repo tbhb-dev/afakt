@@ -6,7 +6,7 @@ x-afakt-id: 01mafxg3zmem49xty6bp2raexh
 x-afakt-requirement-status: approved
 x-afakt-ears:
   system: workload
-  shall: make `/workspace` belong to the user and group of the default container's main process, or to user 1000 if that process runs as root, before the first command
+  shall: give `/workspace` to the user and group of the default container's main process before the first command, or to user 1000 if it runs as root
 x-afakt-reason: The workspace is where the work goes, so the main process has to own the files.
 x-afakt-relations:
   derived-from:

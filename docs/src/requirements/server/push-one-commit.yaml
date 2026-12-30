@@ -21,7 +21,4 @@ x-afakt-verification:
   the-one:
     method: test
     level: whole
-    shows: The push that the entry names reaches the forge.
-generated:
-  by: claude-code/claude-sonnet-5-6
-  at: "2026-12-30T00:57:31Z"
+    shows: The forge accepts the push that the entry names.

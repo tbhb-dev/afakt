@@ -16,6 +16,8 @@ x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 4
 x-afakt-fault-evidence: assumed
 x-afakt-tests: []
+x-afakt-code:
+  - file: internal/guest/runtime/checkout_linux.go
 x-afakt-relations:
   handled-by: [../../../../../systems/workload.yaml]
 ---

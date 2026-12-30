@@ -5,10 +5,10 @@ tags:
 x-afakt-id: 01mb277j5bejh92v8kf6mzxysf
 x-afakt-requirement-status: draft
 x-afakt-ears:
-  when: an instance is suspended
+  when: the server suspends an instance
   system: supervisor
   shall: write the keys of the boot's certificate authority and of the boot into the encrypted file with the saved memory, and nowhere else
-x-afakt-reason: The guest still trusts the authority of its boot after a resume, so the new supervisor needs both keys, and a second copy would outlive the memory.
+x-afakt-reason: After a resume, the guest still accepts only the authority of its boot, and the new supervisor has to use both keys. A second copy could still be there after the worker deletes the memory.
 x-afakt-relations:
   derived-from:
     - "../../content/docs/knowledge/engineering/architecture/workloads/kept-files.md"
@@ -22,6 +22,3 @@ x-afakt-verification:
     method: test
     level: whole
     shows: After a resume, the new supervisor's connections to the guest work, and the worker has deleted the file.
-generated:
-  by: claude-code/claude-sonnet-5-6
-  at: "2026-12-30T00:57:31Z"

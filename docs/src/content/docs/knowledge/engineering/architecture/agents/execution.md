@@ -131,7 +131,7 @@ For the start of a launch, [Temporal doesn't acknowledge an agent launch](../../
 
 ### Launches in the server's database
 
-![Callers create a task or a conversation through the API server, which stores it with its first launch and starts the agent dispatcher. A workflow does the same with a call. The dispatcher creates a workload with a hold and records which instance belongs to the launch. After that, it releases the hold. The workloads layer finds a worker and runs the harness as the main process. When that ends, the dispatcher reads the output and stores the result. The guest's model and tool requests go to the server.](./launch-planned.d2)
+![Callers create a task or a conversation through the API server, which stores it with its first launch and starts the agent dispatcher. A workflow does the same with a call. First, the dispatcher creates a workload that must not start yet, and records which instance belongs to the launch. After that, it lets the workload start. On a worker that the workloads layer finds, the harness runs as the main process. When that ends, the dispatcher reads the output and stores the result. The guest's model and tool requests go to the server.](./launch-planned.d2)
 
 **Callers create a task or a conversation, and never a launch.** A launch is one run of its agent. [Tasks and conversations](tasks-and-conversations.md) has the two types, the [agent behind them](tasks-and-conversations.md#the-agent-behind-both), and [their routes](tasks-and-conversations.md#routes). The server creates the first launch, and each later one too.
 
@@ -147,7 +147,7 @@ afakt doesn't have any of this yet, and the first build of the agent routes leav
 
 #### The agent spec
 
-A task or a conversation has the [agent's settings and its workload](tasks-and-conversations.md#names-below-the-types) side by side. `spec.agent` has the settings, inline or as the name of a profile. `spec.workload.template` says what the agent runs in, as a Kubernetes Job contains the template of its pod. The server creates the agent's workload from that template.
+A task or a conversation has the [agent's settings and its workload](tasks-and-conversations.md#names-below-the-types) side by side. `spec.agent` has the settings, inline or as the name of a profile. `spec.workload.template` says what the agent runs in, as a Kubernetes Job contains the template of its pod. From that template, the server creates the agent's workload.
 
 - **A workload template must fit within its profile.** The first version accepts only [some keys](spec/fields.md) of it, and refuses every other one.
 - **The server keeps the spec** as [Spec and status](../workloads/instances.md#spec-and-status) says.
@@ -315,11 +315,11 @@ One long activity could also start the agent and wait for it. But the agent disp
 
 ### A repository
 
-On `main`, a launch can already start in one commit of a repository on the server's computer. The worker gets it from the server, and the workload checks it out. [Workspace contents](../workspaces/contents.md) has the details.
+On `main`, a launch can already start in one commit of a repository on the server's computer. Its worker gets that commit from the server, and the workload checks it out. [Workspace contents](../workspaces/contents.md) has the details.
 
-In the plan, [`workspace`](../workspaces/volume.md#sources) in the workload template says where the project's files come from. The workspace is a volume of the agent's workload.
+Later, [`workspace`](../workspaces/volume.md#sources) in the workload template says where the project's files come from. That workspace is a volume of the agent's workload.
 
-These steps are the same for an agent that works on one task alone, and for one that a client controls through the Agent Client Protocol:
+This is the same for an agent that works on one task alone, and for one that a client controls through the Agent Client Protocol:
 
 1. First, the agents layer creates the agent's workload, unless it has one. The server creates an [instance](../workloads/instances.md#starting-and-stopping).
 2. A worker gets a reservation for it and downloads what's missing. Then it claims the workload, and the virtual machine boots.
@@ -329,9 +329,9 @@ These steps are the same for an agent that works on one task alone, and for one 
 
 #### The run's folders
 
-An agent's workload has an [input and an output folder](../workloads/input-output.md#the-folders) below `/mnt/workload`, each only if the template enables it. The agents layer [tells the agent about both](../workloads/input-output.md#for-agents). The agent's output is a claim, and [nobody trusts what comes out](../workloads/input-output.md#nobody-trusts-what-comes-out). Files that a caller uploads, such as background for a task, come with the RFC on volumes.
+An agent's workload has an [input and an output folder](../workloads/input-output.md#the-folders) below `/mnt/workload`, each only if the template enables it. The agents layer [tells the agent about both](../workloads/input-output.md#for-agents). An agent's output is a claim. [Nobody trusts what comes out](../workloads/input-output.md#nobody-trusts-what-comes-out). Uploaded files, such as background for a task, come with the RFC on volumes.
 
-On `main`, every container gets `/result`, and none of `/input`, `/context`, or `/output`. `internal/guest/runtime/container_linux.go` binds `/work/result` to `/result`, and `internal/guest/runtime/workload_linux.go` lets Landlock allow writes there. `internal/guest/pid1/init_linux.go` makes `/work/result` as root with mode `0750`, and gives only the workspace to the run user. The run user can't write to `/result`. The Landlock rules in `internal/guest/launch/landlock_linux.go` already name `/output`, `/input`, and `/context`.
+On `main`, every container gets `/result`, and none of `/input`, `/context`, or `/output`. `internal/guest/runtime/container_linux.go` binds `/work/result` to `/result`, and `internal/guest/runtime/workload_linux.go` lets Landlock allow writes there. `internal/guest/pid1/init_linux.go` makes `/work/result` as root with mode `0750`, and gives only the workspace to the run user, who can't write to `/result`. Rules for Landlock in `internal/guest/launch/landlock_linux.go` already name `/output`, `/input`, and `/context`.
 
 ### Codex and agy
 

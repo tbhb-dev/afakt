@@ -64,20 +64,20 @@ In the middle of a turn, or while the command of a one-off workload runs, the an
 
 The guest mounts each lasting disk through a `dm-linear` device from its boot. That lets the worker replace the file below while the machine runs:
 
-1. For each disk, the worker makes an empty `qcow2` layer.
-2. Inside the guest, the file systems freeze, and the `dm-linear` devices are on hold.
-3. On the machine, the new layer takes the place of each disk, with the old disk as its backing file. The guest points the device at it.
-4. After the thaw, the old disk is the copy, and nothing writes to it anymore. Each machine that starts from it gets a layer of its own.
+1. The worker makes an empty `qcow2` layer for each disk.
+2. Inside the guest, all file systems freeze, and the `dm-linear` devices are on hold.
+3. Each new layer takes the place of its disk, with the old disk as the backing file. Its `dm-linear` device then points there.
+4. Then they thaw. From now on, the old disk is the copy, and nothing writes to it, because each machine that starts from it gets a layer of its own.
 
 In [a trial](instance-trials.md), layers froze the guest for less than a second. A full copy froze it for about 26 seconds.
 
-- **A disk has at most 10 layers,** because Cloud Hypervisor refuses more. The worker merges them before that.
+- **A disk has at most 10 layers,** because Cloud Hypervisor refuses more. Before that, the worker merges them.
 - **If the switch fails, the worker adds the old disk again,** and the guest goes on without a copy.
 - **A backing file only ever comes from the worker.** Guests write the contents of their disks, so the worker always declares such a disk as raw. Otherwise a guest could write a header that points to a file of the host.
 
-### Where it is
+### Location
 
-**It's usable at once on its worker.** In the background, the worker encrypts the disks with the snapshot's key and uploads them to the server. A worker that disappears before the end of the upload takes the snapshot with it. A step that still needs it fails, and its workflow says what to repeat.
+**A snapshot is usable at once on its worker.** In the background, the worker encrypts the disks with the snapshot's key and uploads them to the server. If the worker disappears before the end of the upload, so does the snapshot. Any step that still needs it then fails, and the workflow says what to repeat.
 
 ## Starting from one
 

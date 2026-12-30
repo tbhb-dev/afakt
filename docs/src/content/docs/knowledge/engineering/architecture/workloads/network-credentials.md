@@ -267,7 +267,7 @@ A workload whose workspace has a repository reads it from a forge. For a private
 
 ## Other services
 
-An entry of the kind `http` in the workload's `credentials` does this for any other service, such as a package registry or a private image registry (proposed). [RFC-0009](../../../rfcs/0009-credential-brokering/index.md) has its rules. The proxy adds the secret to each request that matches the entry's host, method, and path, whichever program sends it. Programs need no placeholder for that. Other requests go on without the secret.
+An entry of the kind `http` in the workload's `credentials` does this for any other service, such as a package registry or a private image registry (proposed). [RFC-0009](../../../rfcs/0009-credential-brokering/index.md) has its rules. The proxy adds the secret to each request that matches the entry's host, method, and path, whichever program sends it. Programs don't need a placeholder for that. Other requests go on without the secret.
 
 ## Certificates for the proxy
 

@@ -88,18 +88,18 @@ In the first build, creating a task also creates its only launch. For another tr
 
 ## Routes
 
-The routes are on the server's Unix socket, for the same caller as the routes for launches have today. They replace `POST /api/v1/agent-launch-requests` and the route for its result. afakt removes the old ones. [Tasks and conversations](../tasks-and-conversations.md#routes) lists the new ones, and what a creation answers.
+Callers use the server's Unix socket, as for launches today. These routes replace `POST /api/v1/agent-launch-requests` and the route for its result. Afterward, nothing answers at the old ones. [Tasks and conversations](../tasks-and-conversations.md#routes) lists the new ones, and what a creation answers.
 
-The routes for one launch and for the list add these rules:
+For one launch and for the list, these rules come on top:
 
 | Route | Answer |
 | --- | --- |
-| `GET …/launches/{launch}` | The entry of the list of launches, and after the end also [the result](#the-result) |
+| `GET …/launches/{launch}` | Its entry in the list of launches, and after the end also [the result](#the-result) |
 | `GET …/launches/{launch}/patch` | From [step 6](steps.md#steps): the launch's patch unchanged, or `404` if it has none |
 | `GET …/launches/{launch}/workspace-files` | From [step 10](steps.md#steps): the archive of the launch's files unchanged, or `404` if it has none |
-| `GET /api/v1/agent-launches` | The [list of launches](states.md#the-list-of-launches) of all tasks and conversations |
+| `GET /api/v1/agent-launches` | A [list of launches](states.md#the-list-of-launches) of all tasks and conversations |
 
-A cancel before the claim takes the launch off the waiting list, and nothing of it ever runs. A cancel after that ends the instance. The outcome is `Cancelled` in both cases, unless the harness had already ended.
+A cancel before the claim takes the launch off the waiting list, and nothing of it ever runs. A cancel after that ends the instance. Both have the outcome `Cancelled`, unless the harness had already ended.
 
 While a launch waits, its `reason` says for what, and `createdAt` since when. Its place in the queue and a change of its priority belong to [its workload](../../workloads/scheduling.md), whose ID is in the entry.
 
@@ -107,18 +107,18 @@ While a launch waits, its `reason` says for what, and `createdAt` since when. It
 
 | Field | Value |
 | --- | --- |
-| `answer` | The harness's final message, up to 256 KiB. The harness's [adapter](rendering.md#the-answer) takes it from the stored output |
-| `exitCode`, `stderr` | The harness's own. afakt cuts `stderr` after 16 KiB, and the launch doesn't fail because of that. |
+| `answer` | Final message of the harness, up to 256 KiB. Its [adapter](rendering.md#the-answer) takes it from the stored output |
+| `exitCode`, `stderr` | From the harness itself. afakt cuts `stderr` after 16 KiB, and the launch doesn't fail because of that. |
 | `ranWith` | Harness, digest of the image, profile, model, effort, and the digests of the files and arguments that the harness got |
 | `patch` | From [step 6](steps.md#steps): the size and SHA-256 digest of [the patch](../../workspaces/contents.md#the-patch-in-the-first-part). Missing without `workspace.folder`, or without a whole patch |
 | `workspaceFiles` | From [step 10](steps.md#steps): the size and SHA-256 digest of [the archive of the files](../../workspaces/contents.md#the-archive-of-the-files), and the guest's report on it. Missing with `workspace.folder`, or without a whole archive |
-| `output` | The [output](../../workloads/input-output.md#for-agents), if the template enables it |
+| `output` | Files from the [output folder](../../workloads/input-output.md#for-agents), if the template enables it |
 
-**A launch without an answer has failed.** If the harness ends without an error and the final message is empty or only has spaces and line breaks, the outcome is `Failed` with `AnswerMissing`. A reached time limit stays `TimedOut`. afakt can't tell yet whether an answer has the verdict that the prompt asked for. The caller checks that. For a result that the server checks, the agent writes `results.json`, with a [`resultsSchema`](../../workloads/input-output.md#output).
+**A launch without an answer has failed.** If the harness ends without an error and the final message is empty or only has spaces and line breaks, the outcome is `Failed` with `AnswerMissing`. At a time limit, it stays `TimedOut`. Whether an answer has the verdict that the prompt asked for, only the caller can check today. For a result that the server checks, the agent writes `results.json`, with a [`resultsSchema`](../../workloads/input-output.md#output).
 
-**The server stores the complete output,** up to the workload's limit. For Codex and `agy` that's every event, so it's the transcript too. For Claude Code, it's only the answer in this mode.
+**The server stores the complete output,** up to the workload's limit. That's every event of Codex and `agy`, so it's the transcript too. Claude Code gives only the answer in this mode.
 
-**Changes of files come with [step 6](steps.md#steps),** as [the patch](../../workspaces/contents.md#the-patch-in-the-first-part). Before that step, a launch is for work whose result is an answer, such as a review, an audit, or a plan. A launch without `workspace.folder` gives its files back from [step 10](steps.md#steps) on.
+**Changes of files come with [step 6](steps.md#steps),** as [the patch](../../workspaces/contents.md#the-patch-in-the-first-part). Before that step, a launch is for work whose result is an answer, such as a review, an audit, or a plan. Without `workspace.folder`, a launch gives its files back from [step 10](steps.md#steps) on.
 
 ## Refused requests
 

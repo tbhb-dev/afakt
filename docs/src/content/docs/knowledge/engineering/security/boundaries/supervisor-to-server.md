@@ -43,8 +43,6 @@ The last three are routes below `/v1/starts/{id}/`. `main` has them, but no work
 
 Nothing that this model counts, because both sides run on computers that the user trusts ([A1](../assumptions/trusted-computers.md)). As a precaution, the socket is in a private folder, and each side checks that the other one has the same user.
 
-The server doesn't check whose ID a request has. Each program of that user can use any LLM profile, and send a report with any worker's ID. With a launch's ID, it can also take the repository before the launch's worker does.
-
-For a route about a start, the caller names a worker, its run, and the reservation number. The server checks that these belong to the start. It can't check that the caller is that worker, so a program of the same user that knows these values can send false output or a false end. In the design, it can also read the input.
+The server doesn't check whose ID a request has. Each program of that user can use any LLM profile, and send a report with any worker's ID. With a launch's ID, it can also take the repository before the launch's worker does. For a route about a start, the caller names a worker, its run, and the reservation number. The server checks that these belong to the start. It can't check that the caller is that worker. A program of the same user that knows these values can send false output or a false end. In the design, it can also read the input.
 
 When a remote worker forwards `link.sock` over OpenSSH, the Unix peer checks terminate at the SSH processes on each computer, and SSH authenticates the remote worker account. That account can do on this socket whatever the server's own user can. Workers also connect [to Temporal](server-and-workers-to-temporal.md).

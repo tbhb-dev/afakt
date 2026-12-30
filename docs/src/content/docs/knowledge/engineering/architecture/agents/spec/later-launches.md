@@ -38,7 +38,7 @@ The harness, the accounts, the model, and the effort change with the [conversati
 
 ## Home folder
 
-**The home folder stays with the workload,** from one instance to the next. At each boot, afakt [takes its own files fresh](../../workloads/kept-files.md#files-that-a-boot-takes-fresh), so settings, hooks, and servers of the spec replace older ones. What else an earlier launch left there stays, such as a hook of its own. [Restrictions inside the guest](../../workloads/kept-files.md#restrictions-inside-the-guest) are guidance for that reason.
+**The home folder stays with the workload,** from one instance to the next. At each boot, afakt [takes its own files fresh](../../workloads/kept-files.md#files-that-a-boot-takes-fresh), so settings, hooks, and servers of the spec replace older ones. Everything else that an earlier launch left there stays. That includes a hook of its own. [Restrictions inside the guest](../../workloads/kept-files.md#restrictions-inside-the-guest) are guidance for that reason.
 
 [The continuation policy](../tasks-and-conversations.md#continuation-policy) says what a new launch knows about the ones before it.
 

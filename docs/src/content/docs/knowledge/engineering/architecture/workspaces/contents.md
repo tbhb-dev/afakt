@@ -119,8 +119,8 @@ A **workspace image** is one read-only ext4 file system with a checkout of the r
 
 ### The build
 
-1. When afakt records a new commit on a branch of the repository, the server queues a build for that commit, once for each CPU architecture of its workers (proposed). A repeated or late notice of the same commit doesn't start a second build, because a build is for one commit and one architecture.
-2. A [builder](../workloads/model.md), a workload without an agent and without a home disk, clones the repository through the [forge proxy](../workloads/network-credentials.md#git). For a private one, its entry of `credentials` allows requests for as long as the instance has it.
+1. The server queues a build for each new commit that afakt records on a branch of the repository, once for each CPU architecture of its workers (proposed). It ignores late or repeated notices.
+2. A [builder](../workloads/model.md) clones the repository through the [forge proxy](../workloads/network-credentials.md#git). It's a workload without an agent and without a home disk. For a private repository, its entry of `credentials` allows requests for as long as the instance has it.
 3. Next, the builder runs the repository's setup script, `.afakt/setup.sh`, if there is one.
 4. With `workspace.export`, the guest prepares the image:
    1. First it removes the remote and the hooks, and resets `.git/config`.
@@ -128,7 +128,7 @@ A **workspace image** is one read-only ext4 file system with a checkout of the r
    3. From the tree, [`mke2fs -d`](https://man7.org/linux/man-pages/man8/mke2fs.8.html) makes an ext4 file system whose root belongs to the run user.
    4. Last, the guest compresses the file system in the `zstd` format and sends it.
 5. While it receives the image, the worker hashes it and stops at the repository's limit for its size. Its own digest counts, never the guest's. It publishes the result as an OCI artifact with one file, `workspace.ext4.zst`, and the server records the digest.
-6. Afterwards, the builder's virtual machine and its disks go.
+6. Then the builder goes, with its disks.
 
 - **The artifact records its sources,** which are the commit, toolchain, and setup script hash, along with the container image digest, CPU architecture, and disk size.
 - **A build that fails publishes nothing,** and the last image stays the newest. A build that a launch waits for fails the launch too.
