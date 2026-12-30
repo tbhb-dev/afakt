@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "control",
+    srcs = [
+        "client.go",
+        "control.go",
+        "router.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/control",
+    visibility = ["//:__subpackages__"],
+    deps = [
+        "//api/guest/v1",
+        "//internal/modules/workloads/internal/controlwire",
+    ],
+)
+
+go_test(
+    name = "control_test",
+    srcs = [
+        "client_test.go",
+        "control_test.go",
+        "router_test.go",
+    ],
+    data = glob(["testdata/**"]),
+    visibility = ["//:__pkg__"],
+    deps = [
+        ":control",
+        "//api/guest/v1",
+        "//internal/modules/workloads/internal/controlwire",
+    ],
+)
