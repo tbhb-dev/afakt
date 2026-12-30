@@ -17,12 +17,7 @@ import (
 func TestReadKeyErrorNamesServerNextSetting(t *testing.T) {
 	t.Parallel()
 
-	const (
-		expectedEnv  = "AFAKT_NEXT_SECRETS_KEY_FILE"
-		expectedFlag = "--secrets-key-file"
-		oldEnv       = "AFAKT_SECRET_KEY_FILE"
-		shortKeySize = 16
-	)
+	const shortKeySize = 16
 
 	dir := t.TempDir()
 	missingPath := filepath.Join(dir, "missing.key")
@@ -53,30 +48,42 @@ func TestReadKeyErrorNamesServerNextSetting(t *testing.T) {
 		{name: "wrong length", path: shortKeyPath, leak: shortKey},
 	}
 
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			_, readErr := encrypted.ReadKey(tc.path)
-			if readErr == nil {
-				t.Fatalf("ReadKey(%q) succeeded; want error", tc.path)
-			}
-
-			msg := readErr.Error()
-			for _, want := range []string{expectedEnv, expectedFlag, tc.path} {
-				if !strings.Contains(msg, want) {
-					t.Errorf("ReadKey(%q) error = %q; want substring %q", tc.path, msg, want)
-				}
-			}
-
-			if strings.Contains(msg, oldEnv) {
-				t.Errorf("ReadKey(%q) error = %q; must not contain %q", tc.path, msg, oldEnv)
-			}
-
-			if tc.leak != "" && strings.Contains(msg, tc.leak) {
-				t.Errorf("ReadKey(%q) error leaked file content", tc.path)
-			}
+			checkKeyError(t, testCase.path, testCase.leak)
 		})
+	}
+}
+
+func checkKeyError(t *testing.T, path, leak string) {
+	t.Helper()
+
+	const (
+		expectedEnv  = "AFAKT_NEXT_SECRETS_KEY_FILE"
+		expectedFlag = "--secrets-key-file"
+		oldEnv       = "AFAKT_SECRET_KEY_FILE"
+	)
+
+	_, readErr := encrypted.ReadKey(path)
+	if readErr == nil {
+		t.Fatalf("ReadKey(%q) succeeded; want error", path)
+	}
+
+	msg := readErr.Error()
+	for _, want := range []string{expectedEnv, expectedFlag, path} {
+		if !strings.Contains(msg, want) {
+			t.Errorf("ReadKey(%q) error = %q; want substring %q", path, msg, want)
+		}
+	}
+
+	if strings.Contains(msg, oldEnv) {
+		t.Errorf("ReadKey(%q) error = %q; must not contain %q", path, msg, oldEnv)
+	}
+
+	if leak != "" && strings.Contains(msg, leak) {
+		t.Errorf("ReadKey(%q) error leaked file content", path)
 	}
 }
 
