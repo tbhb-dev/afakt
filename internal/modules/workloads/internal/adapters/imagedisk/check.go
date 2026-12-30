@@ -57,14 +57,10 @@ func checkContainer(params []byte) error {
 		err = errSize
 	}
 
-	if err == nil {
-		err = checkSchema(params)
-	}
-
 	var create guestv1.ContainerCreateParams
 
 	if err == nil {
-		err = json.Unmarshal(params, &create, json.RejectUnknownMembers(true))
+		err = checkSchema(params, &create)
 	}
 
 	if err == nil {
@@ -79,8 +75,9 @@ func checkContainer(params []byte) error {
 }
 
 // checkSchema checks params against the guest's schema, which holds the limits
-// that the Go types don't.
-func checkSchema(params []byte) error {
+// that the Go types don't, and then reads them into create. Either error can carry
+// text of the request, so both are quoted.
+func checkSchema(params []byte, create *guestv1.ContainerCreateParams) error {
 	var (
 		root, definition jsonschema.Schema
 		options          jsonschema.ResolveOptions
@@ -107,6 +104,10 @@ func checkSchema(params []byte) error {
 				err = inner
 			}
 		}
+	}
+
+	if err == nil {
+		err = json.Unmarshal(params, create, json.RejectUnknownMembers(true))
 	}
 
 	if err != nil {
