@@ -107,14 +107,17 @@ func New(deps Deps) (*Module, error) {
 	return module, nil
 }
 
-// RegisterCLI adds the afaktup commands to the root command.
-func (m *Module) RegisterCLI(root *cobra.Command) {
+// RegisterCLI adds the afaktup commands and returns the check command's output flags.
+func (m *Module) RegisterCLI(root *cobra.Command) *cli.OutputFlags {
+	checkCmd, output := check.NewCmdCheck(m.check)
 	root.AddCommand(
-		check.NewCmdCheck(m.check),
+		checkCmd,
 		install.NewCmdInstall(m.install),
 		service.NewCmdService(m.service),
 		update.NewCmdUpdate(m.update),
 	)
+
+	return output
 }
 
 // Expired reports whether the command's own ten-minute limit ended its last step.
