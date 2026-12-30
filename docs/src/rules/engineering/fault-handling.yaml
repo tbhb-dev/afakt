@@ -4,7 +4,7 @@ title: Fault handling
 description: How a subsystem of afakt handles a fault inside itself, when it gives up, and what it reports.
 x-afakt-id: 01mamffk70ety83mkxrtr07xjx
 x-afakt-rules-status: draft
-x-afakt-scope: Every subsystem of afakt that runs in the server, in a worker, or in a workload supervisor has to follow this standard. `afakt` with `--local` has to follow it too, with one exception. The checks of a command before its workload has a record show a fault, and don't report it. A [fault](/knowledge/engineering/faults/) is a known failure condition. Wrong input from a caller isn't one, and neither is a refusal that works as designed. The [fault manager](../../content/docs/knowledge/engineering/architecture/fdir/index.md) responds to a fault that affects more than one subsystem. The [fault management process](../../content/docs/knowledge/processes/fault-management/index.md) says how people and agents keep track of faults.
+x-afakt-scope: Every subsystem of afakt that runs in the server, in a worker, or in a workload supervisor has to follow this standard. A [fault](/knowledge/engineering/faults/) is a known failure condition. Wrong input from a caller isn't one, and neither is a refusal that works as designed. The [fault manager](../../content/docs/knowledge/engineering/architecture/fdir/index.md) responds to a fault that affects more than one subsystem. The [fault management process](../../content/docs/knowledge/processes/fault-management/index.md) says how people and agents keep track of faults.
 x-afakt-rules:
   fault-handling-001:
     level: must
@@ -113,11 +113,11 @@ x-afakt-rules:
         shows: If the code stops a process with work in it because of a fault, the page of that fault argues why going on would do more harm.
   fault-handling-013:
     level: must
-    rule: As soon as the server has a [fault manager](../../content/docs/knowledge/engineering/architecture/fdir/responses.md#restrictions), start new work, such as a workload or an agent launch, only with a permit from it, and let code without one fail to compile. With `--local`, there's always a permit.
+    rule: As soon as the server has a [fault manager](../../content/docs/knowledge/engineering/architecture/fdir/responses.md#restrictions), start new work, such as a workload or an agent launch, only with a permit from it, and let code without one fail to compile.
     reason: A restriction takes effect everywhere, and nobody can forget to ask.
     verification:
       - method: inspection
-        shows: From the first fault manager on, each function that starts new work takes a permit as an argument and refuses an empty one, and no code makes a permit apart from the fault manager and, with `--local`, what takes its place.
+        shows: From the first fault manager on, each function that starts new work takes a permit as an argument and refuses an empty one, and no code makes a permit apart from the fault manager.
   fault-handling-014:
     level: must
     rule: Add a test that causes the fault, and checks the report and the state after the limit.
