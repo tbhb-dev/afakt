@@ -2,8 +2,6 @@
 # Copyright Tony Burns
 
 # Modules' stores, and a server on PostgreSQL, will call them: RFC 0018.
-internal/platform/database/database.go DB.For
-internal/platform/database/deployment.go DB.DeploymentID
 internal/platform/database/postgres/lock.go Direct.Open
 internal/platform/database/postgres/store.go Connect
 internal/platform/database/postgres/store.go Open
@@ -25,39 +23,6 @@ internal/platform/ownership/ownership.go Hold.untilLost
 internal/platform/database/postgres/store.go Await
 internal/platform/database/postgres/store.go await
 internal/platform/database/postgres/store.go looks
-
-# Each module's store will run its statements through its handle: RFC 0018.
-internal/platform/database/dialect.go Handle.ForUpdate
-internal/platform/database/dialect.go Handle.ID
-internal/platform/database/dialect.go Handle.Now
-internal/platform/database/dialect.go Handle.OptionalID
-internal/platform/database/dialect.go Handle.PublicID
-internal/platform/database/dialect.go Handle.TimeValue
-internal/platform/database/dialect.go Handle.UniqueViolation
-internal/platform/database/dialect.go Optional
-internal/platform/database/dialect.go Time.Scan
-internal/platform/database/dialect.go WriteOne
-internal/platform/database/transaction.go Handle.InTx
-internal/platform/database/transaction.go Handle.Querier
-internal/platform/database/transaction.go Handle.current
-internal/platform/database/transaction.go Statements.ExecContext
-internal/platform/database/transaction.go Statements.QueryContext
-internal/platform/database/transaction.go Statements.QueryRowContext
-internal/platform/database/transaction.go transaction.commit
-internal/platform/database/transaction.go transaction.fail
-internal/platform/database/transaction.go transaction.failure
-internal/platform/database/transaction.go transaction.join
-
-# internal/platform/events writes the outbox through it, for modules to come: RFC 0018.
-internal/platform/database/transaction.go Handle.Tx
-
-# The audit module's store will commit a record with its change: RFC 0018.
-internal/platform/database/transaction.go ForAudit
-
-# Each module's store will record its changes through these: RFC 0018.
-internal/platform/events/record.go RecordChange
-internal/platform/events/record.go insertMessage
-internal/platform/events/record.go insertRevision
 
 # No program asks Temporal for its worker's last poll yet: tbhb-dev/afakt#3008.
 internal/platform/temporalserver/running.go Running.LastPoll
@@ -83,37 +48,10 @@ internal/platform/cli/terminal.go Process.ReadOutput
 internal/platform/cli/terminal.go Interactive
 internal/platform/dropwriter/writer.go newWriter
 internal/platform/dropwriter/writer.go lines.Write
-internal/platform/egress/address.go CheckAddress
-internal/platform/egress/address.go isAllowed
-internal/platform/egress/address.go kindOf
-internal/platform/egress/address.go checkOwn
-internal/platform/egress/address.go normalize
-internal/platform/egress/dialer.go New
-internal/platform/egress/dialer.go Dialer.Dial
-internal/platform/egress/dialer.go canonical
-internal/platform/egress/dialer.go Dialer.resolve
-internal/platform/egress/dialer.go Dialer.connectAny
-internal/platform/egress/dialer.go Dialer.dialTCP
-internal/platform/egress/dialer.go Dialer.control
-internal/platform/egress/network.go DeniedError.Error
-internal/platform/egress/network.go DeniedError.Unwrap
-internal/platform/egress/policy.go NewPolicy
-internal/platform/egress/policy.go Policy.Check
-internal/platform/egress/policy.go Policy.networks
-internal/platform/egress/policy.go interfaceNetworks
-internal/platform/egress/policy.go parseNetworks
 internal/platform/health/health.go Server
 internal/platform/health/health.go CloseUnused
 internal/platform/health/health.go Run
 internal/platform/health/health.go Serve
-internal/platform/history/history.go Kind.IDPrefix
-internal/platform/history/history.go Change.Check
-internal/platform/history/history.go Change.EventType
-internal/platform/history/history.go Change.Subject
-internal/platform/history/history.go Actor.valid
-internal/platform/history/history.go isID
-internal/platform/history/history.go fits
-internal/platform/history/history.go distinct
 internal/platform/lintpackages/lintpackages.go Select
 internal/platform/lintpackages/lintpackages.go packages
 internal/platform/lintpackages/lintpackages.go changes
@@ -143,12 +81,6 @@ internal/platform/retry/retry.go outOfTime
 internal/platform/retry/retry.go retry
 internal/platform/retry/telemetry.go NewTelemetry
 internal/platform/retry/telemetry.go Telemetry.start
-internal/platform/safego/safego.go Run
-internal/platform/safego/safego.go Go
-internal/platform/typeid/id.go New
-internal/platform/typeid/id.go Parse
-internal/platform/typeid/id.go UUID
-internal/platform/typeid/id.go FromUUID
 
 # RFC 0018 platform, driver, and workloads root code waits for the module switch
 # to call it: tbhb-dev/afakt#3008.
@@ -269,16 +201,7 @@ internal/platform/osdrivers/folders/local.go Own
 internal/platform/osdrivers/folders/local.go workloads
 internal/platform/osdrivers/memory/memory.go Total
 internal/platform/osdrivers/memory/memory_linux.go total
-internal/platform/osdrivers/process/process.go Detach
-internal/platform/osdrivers/process/process.go Group
-internal/platform/osdrivers/process/process.go Groups
-internal/platform/osdrivers/process/process.go KillGroup
 internal/platform/osdrivers/process/process.go Terminate
-internal/platform/osdrivers/process/process_linux.go allEnded
-internal/platform/osdrivers/process/process_unix.go attributes
-internal/platform/osdrivers/process/process_unix.go detach
-internal/platform/osdrivers/process/process_unix.go group
-internal/platform/osdrivers/process/process_unix.go killGroup
 internal/platform/osdrivers/process/process_unix.go terminate
 internal/platform/osdrivers/programs/programs.go Point
 internal/platform/osdrivers/programs/programs.go Sync
@@ -358,36 +281,5 @@ internal/platform/events/relay/relay.go Relay.SetUpStream
 internal/platform/events/relay/relay.go Start
 internal/platform/events/relay/relay.go outboxRelayWorkflow
 
-# RFC 0018 server code is waiting for its server program to call these.
-internal/platform/apiroute/answer.go On
-
-# RFC 0018 server code is waiting for its server program to call these.
-internal/platform/apiroute/answer.go Find
-
-# RFC 0018 server code is waiting for its server program to call these.
-internal/platform/apiroute/answer.go Respond
-
-# RFC 0018 server code is waiting for its server program to call these.
-internal/platform/apiroute/answer.go Count
-
-# RFC 0018 server code is waiting for its server program to call these.
-internal/platform/apiroute/answer.go Code
-
-# RFC 0018 server code is waiting for its server program to call these.
-internal/platform/apiroute/answer.go Time
-
-# RFC 0018 server code is waiting for its server program to call these.
-internal/platform/apiroute/apiroute.go Mux.HandleFunc
-
-# RFC 0018 server code is waiting for its server program to call these.
-internal/platform/apiroute/apiroute.go Invalid
-
-# RFC 0018 server code is waiting for its server program to call these.
-internal/platform/apiroute/apiroute.go Body
-
-# RFC 0018 server code is waiting for its server program to call these.
-internal/platform/apiroute/apiroute.go Object
-
 # Routes that wait, or that act for their caller, will call them: tbhb-dev/afakt#3008.
-internal/platform/httpserver/caller.go CallerFrom
 internal/platform/httpserver/requests.go Stopping
