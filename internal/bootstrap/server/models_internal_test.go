@@ -83,6 +83,15 @@ func waitGone(t *testing.T, socket string, values secrets.ValueStore, count int)
 	}
 }
 
+// requireCut fails the test unless err says that a stop cut an answer on link.sock.
+func requireCut(t *testing.T, err error) {
+	t.Helper()
+
+	if !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "link.sock") {
+		t.Error("the stop that cut an answer:", err)
+	}
+}
+
 // standIn is a model provider. Between the two pieces of an answer, it waits for the
 // channel that it returns.
 func standIn(t *testing.T) (chan<- struct{}, llmupstream.Options) {
@@ -228,12 +237,7 @@ func TestModelRequests(t *testing.T) {
 
 	waitGone(t, link, values, 1)
 	close(values.end)
-
-	// The stop cut an answer, so it fails.
-	err := <-stopped
-	if !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "link.sock") {
-		t.Error(err)
-	}
+	requireCut(t, <-stopped)
 
 	// The next server finds the socket file as a killed one leaves it.
 	requireOK(t, os.Rename(kept, link))

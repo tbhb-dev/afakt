@@ -352,8 +352,8 @@ func saveRenewal(
 	var noImages secrets.Pull
 
 	go func() {
-		done <- runLocked(
-			ctx, log, cfg, hold, shortStop(), open, values, providers, provider(), noImages)
+		done <- runLocked(ctx, log, cfg, hold, shortStop(), open, values, providers,
+			provider(), noImages)
 	}()
 
 	select {

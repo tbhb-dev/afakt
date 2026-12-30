@@ -182,7 +182,6 @@ func runLocked(
 	}
 
 	api.Secrets, api.Creator, api.Profiles, api.Launches.Profiles = service, creator, profiles, profiles
-
 	enablePull(api, images.Signed(service, defaultProject, cfg.Folders.Cache))
 	reports := connectDatabase(ctx, api, cfg.PostgresURL != "", store, files, path)
 
