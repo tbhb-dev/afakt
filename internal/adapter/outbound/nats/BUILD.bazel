@@ -36,6 +36,7 @@ go_test(
     srcs = [
         "bus_test.go",
         "objects_internal_test.go",
+        "reconnect_internal_test.go",
         "streams_internal_test.go",
     ],
     embed = [":nats"],
