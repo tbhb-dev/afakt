@@ -15,7 +15,7 @@ output-options:
   skip-fmt: true
   # credentials.go defines these types so formatting or logging never reveals a token.
   exclude-schemas:
-    - WorkloadCredential
-    - WorkloadCredentials
+    - Credential
+    - Credentials
   # apigen writes it from the $ref lines that lead out of the group's folder.
   overlay: {path: overlay.yaml}
