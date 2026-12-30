@@ -674,7 +674,7 @@ type ClientInterface interface {
 
 	// AppendStartOutputWithBody Send one part of an output stream for a claimed start.
 	//
-	// Accepts one part of stdout or stderr as a stream of raw bytes, verifies its digest, stores it, and returns the next expected offset and whether the server takes no more of this stream. No log line contains any byte of the output.
+	// Accepts one part of stdout or stderr as a stream of raw bytes, verifies its digest, stores it, and returns the next expected offset and whether the server takes no more of this stream. No log line contains any byte of the output. If a part at the expected offset exceeds 128 KiB, the server discards the part, marks the stream as missing, and returns the unchanged next offset with stop set to true. The server takes no more of that stream.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -708,7 +708,7 @@ type ClientInterface interface {
 
 	// ReportWorkerWithBody Report a worker's state and wait for reservations or stops.
 	//
-	// The first report registers the worker. Only a higher run or a higher sequence in the same run can replace the saved report. The server keeps the request open and answers at once when something changes for this worker. The answer has two complete lists, reservations and stops, and one number, control, that covers both. A claimed start is in neither list, unless it has to stop. A caller sets the wait limit through the request context.
+	// The first report registers the worker. Only a higher run or a higher sequence in the same run can replace the saved report. The server answers at once when something changes for this worker, or after waiting up to 10 seconds without a change. The answer has two complete lists, reservations and stops, and one number, control, that covers both. A claimed start is in neither list, unless it has to stop.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -717,7 +717,7 @@ type ClientInterface interface {
 
 	// ReportWorker Report a worker's state and wait for reservations or stops.
 	//
-	// The first report registers the worker. Only a higher run or a higher sequence in the same run can replace the saved report. The server keeps the request open and answers at once when something changes for this worker. The answer has two complete lists, reservations and stops, and one number, control, that covers both. A claimed start is in neither list, unless it has to stop. A caller sets the wait limit through the request context.
+	// The first report registers the worker. Only a higher run or a higher sequence in the same run can replace the saved report. The server answers at once when something changes for this worker, or after waiting up to 10 seconds without a change. The answer has two complete lists, reservations and stops, and one number, control, that covers both. A claimed start is in neither list, unless it has to stop.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -841,7 +841,7 @@ func (c *Client) ReportStartOutcome(ctx context.Context, id StartID, body Report
 
 // AppendStartOutputWithBody Send one part of an output stream for a claimed start.
 //
-// Accepts one part of stdout or stderr as a stream of raw bytes, verifies its digest, stores it, and returns the next expected offset and whether the server takes no more of this stream. No log line contains any byte of the output.
+// Accepts one part of stdout or stderr as a stream of raw bytes, verifies its digest, stores it, and returns the next expected offset and whether the server takes no more of this stream. No log line contains any byte of the output. If a part at the expected offset exceeds 128 KiB, the server discards the part, marks the stream as missing, and returns the unchanged next offset with stop set to true. The server takes no more of that stream.
 //
 // Takes any type of body and a specified content type.
 //
@@ -915,7 +915,7 @@ func (c *Client) RefuseStart(ctx context.Context, id StartID, body RefuseStartJS
 
 // ReportWorkerWithBody Report a worker's state and wait for reservations or stops.
 //
-// The first report registers the worker. Only a higher run or a higher sequence in the same run can replace the saved report. The server keeps the request open and answers at once when something changes for this worker. The answer has two complete lists, reservations and stops, and one number, control, that covers both. A claimed start is in neither list, unless it has to stop. A caller sets the wait limit through the request context.
+// The first report registers the worker. Only a higher run or a higher sequence in the same run can replace the saved report. The server answers at once when something changes for this worker, or after waiting up to 10 seconds without a change. The answer has two complete lists, reservations and stops, and one number, control, that covers both. A claimed start is in neither list, unless it has to stop.
 //
 // Takes any type of body and a specified content type.
 //
@@ -934,7 +934,7 @@ func (c *Client) ReportWorkerWithBody(ctx context.Context, contentType string, b
 
 // ReportWorker Report a worker's state and wait for reservations or stops.
 //
-// The first report registers the worker. Only a higher run or a higher sequence in the same run can replace the saved report. The server keeps the request open and answers at once when something changes for this worker. The answer has two complete lists, reservations and stops, and one number, control, that covers both. A claimed start is in neither list, unless it has to stop. A caller sets the wait limit through the request context.
+// The first report registers the worker. Only a higher run or a higher sequence in the same run can replace the saved report. The server answers at once when something changes for this worker, or after waiting up to 10 seconds without a change. The answer has two complete lists, reservations and stops, and one number, control, that covers both. A claimed start is in neither list, unless it has to stop.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -1451,7 +1451,7 @@ type ClientWithResponsesInterface interface {
 
 	// AppendStartOutputWithBodyWithResponse Send one part of an output stream for a claimed start.
 	//
-	// Accepts one part of stdout or stderr as a stream of raw bytes, verifies its digest, stores it, and returns the next expected offset and whether the server takes no more of this stream. No log line contains any byte of the output.
+	// Accepts one part of stdout or stderr as a stream of raw bytes, verifies its digest, stores it, and returns the next expected offset and whether the server takes no more of this stream. No log line contains any byte of the output. If a part at the expected offset exceeds 128 KiB, the server discards the part, marks the stream as missing, and returns the unchanged next offset with stop set to true. The server takes no more of that stream.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -1487,7 +1487,7 @@ type ClientWithResponsesInterface interface {
 
 	// ReportWorkerWithBodyWithResponse Report a worker's state and wait for reservations or stops.
 	//
-	// The first report registers the worker. Only a higher run or a higher sequence in the same run can replace the saved report. The server keeps the request open and answers at once when something changes for this worker. The answer has two complete lists, reservations and stops, and one number, control, that covers both. A claimed start is in neither list, unless it has to stop. A caller sets the wait limit through the request context.
+	// The first report registers the worker. Only a higher run or a higher sequence in the same run can replace the saved report. The server answers at once when something changes for this worker, or after waiting up to 10 seconds without a change. The answer has two complete lists, reservations and stops, and one number, control, that covers both. A claimed start is in neither list, unless it has to stop.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -1496,7 +1496,7 @@ type ClientWithResponsesInterface interface {
 
 	// ReportWorkerWithResponse Report a worker's state and wait for reservations or stops.
 	//
-	// The first report registers the worker. Only a higher run or a higher sequence in the same run can replace the saved report. The server keeps the request open and answers at once when something changes for this worker. The answer has two complete lists, reservations and stops, and one number, control, that covers both. A claimed start is in neither list, unless it has to stop. A caller sets the wait limit through the request context.
+	// The first report registers the worker. Only a higher run or a higher sequence in the same run can replace the saved report. The server answers at once when something changes for this worker, or after waiting up to 10 seconds without a change. The answer has two complete lists, reservations and stops, and one number, control, that covers both. A claimed start is in neither list, unless it has to stop.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -2128,7 +2128,7 @@ func (c *ClientWithResponses) ReportStartOutcomeWithResponse(ctx context.Context
 
 // AppendStartOutputWithBodyWithResponse Send one part of an output stream for a claimed start.
 //
-// Accepts one part of stdout or stderr as a stream of raw bytes, verifies its digest, stores it, and returns the next expected offset and whether the server takes no more of this stream. No log line contains any byte of the output.
+// Accepts one part of stdout or stderr as a stream of raw bytes, verifies its digest, stores it, and returns the next expected offset and whether the server takes no more of this stream. No log line contains any byte of the output. If a part at the expected offset exceeds 128 KiB, the server discards the part, marks the stream as missing, and returns the unchanged next offset with stop set to true. The server takes no more of that stream.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -2188,7 +2188,7 @@ func (c *ClientWithResponses) RefuseStartWithResponse(ctx context.Context, id St
 
 // ReportWorkerWithBodyWithResponse Report a worker's state and wait for reservations or stops.
 //
-// The first report registers the worker. Only a higher run or a higher sequence in the same run can replace the saved report. The server keeps the request open and answers at once when something changes for this worker. The answer has two complete lists, reservations and stops, and one number, control, that covers both. A claimed start is in neither list, unless it has to stop. A caller sets the wait limit through the request context.
+// The first report registers the worker. Only a higher run or a higher sequence in the same run can replace the saved report. The server answers at once when something changes for this worker, or after waiting up to 10 seconds without a change. The answer has two complete lists, reservations and stops, and one number, control, that covers both. A claimed start is in neither list, unless it has to stop.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -2203,7 +2203,7 @@ func (c *ClientWithResponses) ReportWorkerWithBodyWithResponse(ctx context.Conte
 
 // ReportWorkerWithResponse Report a worker's state and wait for reservations or stops.
 //
-// The first report registers the worker. Only a higher run or a higher sequence in the same run can replace the saved report. The server keeps the request open and answers at once when something changes for this worker. The answer has two complete lists, reservations and stops, and one number, control, that covers both. A claimed start is in neither list, unless it has to stop. A caller sets the wait limit through the request context.
+// The first report registers the worker. Only a higher run or a higher sequence in the same run can replace the saved report. The server answers at once when something changes for this worker, or after waiting up to 10 seconds without a change. The answer has two complete lists, reservations and stops, and one number, control, that covers both. A claimed start is in neither list, unless it has to stop.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //

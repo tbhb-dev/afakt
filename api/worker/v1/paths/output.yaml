@@ -8,7 +8,8 @@ post:
   description: >-
     Accepts one part of stdout or stderr as a stream of raw bytes, verifies its digest, stores it, and returns the
     next expected offset and whether the server takes no more of this stream. No log line contains any byte of the
-    output.
+    output. If a part at the expected offset exceeds 128 KiB, the server discards the part, marks the stream as
+    missing, and returns the unchanged next offset with stop set to true. The server takes no more of that stream.
   parameters:
     - {$ref: ../parameters/StartID.yaml}
     - {$ref: ../parameters/WorkerID.yaml}
@@ -31,10 +32,10 @@ post:
       schema: {type: string, maxLength: 71, pattern: '^sha256:[0-9a-f]{64}$'}
   requestBody:
     required: true
-    description: The raw bytes of this output part, at most 1 MiB.
+    description: The raw bytes of this output part, at most 128 KiB.
     content:
       application/octet-stream:
-        schema: {type: string, format: binary, maxLength: 1048576}
+        schema: {type: string, format: binary, maxLength: 131072}
   responses:
     '200':
       description: How many bytes the server has stored for this stream and whether it takes no more.
