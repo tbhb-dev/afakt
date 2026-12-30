@@ -77,6 +77,7 @@ func TestGroup(t *testing.T) {
 
 	folder := t.TempDir()
 	bad := "components: {schemas: {A: {properties: {b_c: {}}}}}"
+
 	err := os.CopyFS(folder, fstest.MapFS{
 		"lint.json":       {Data: []byte(`{}`), Mode: 0, ModTime: time.Time{}, Sys: nil},
 		"g/v1/index.yaml": {Data: []byte("paths: {}"), Mode: 0, ModTime: time.Time{}, Sys: nil},
