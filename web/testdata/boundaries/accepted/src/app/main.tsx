@@ -1,0 +1,7 @@
+import 'react'
+import 'react-dom/client'
+import 'react-router'
+import '@tanstack/react-query'
+import './router'
+import '../modules/workloads/routes'
+import '../shared/api/client'
