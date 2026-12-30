@@ -48,11 +48,18 @@ func (h *Handler) GetStartCredentials(
 func found(credentials []workloads.Credential) GetStartCredentials200JSONResponse {
 	list := make(api.CredentialList, 0, len(credentials))
 	for _, credential := range credentials {
-		list = append(list, api.Credential{
+		entry := api.Credential{
 			Name:  credential.Name,
 			Kind:  credential.Kind,
 			Token: api.Token(credential.Token.Reveal()),
-		})
+		}
+		if credential.Placeholder != nil {
+			entry.Placeholder = &api.IssuedPlaceholder{
+				EnvNames: credential.Placeholder.EnvNames, Value: credential.Placeholder.Value,
+			}
+		}
+
+		list = append(list, entry)
 	}
 
 	return GetStartCredentials200JSONResponse{

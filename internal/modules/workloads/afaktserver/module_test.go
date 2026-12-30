@@ -69,6 +69,12 @@ func (noGrants) GrantWorkload(context.Context, string, []string) (map[string]sec
 	return nil, secrets.ErrNotFound
 }
 
+func (noGrants) CheckWorkloadPlaceholder(context.Context, string, string) error {
+	return secrets.ErrNotAllowed
+}
+
+func (noGrants) WorkloadPlaceholder(secrets.Type) string { return "" }
+
 // server is the module behind its two sockets, with a client of each.
 type server struct {
 	people *workloads.ClientWithResponses
@@ -843,6 +849,49 @@ func TestCreateRefusals(t *testing.T) {
 	answer, err := srv.report(ctx)
 	if err == nil && answer.JSON200.Reservations != nil {
 		t.Errorf("a refused create left a start: %+v", answer.JSON200.Reservations)
+	}
+}
+
+// Safety: an invalid credential reference is refused before a start can be reserved.
+func TestCreateCredentialPlaceholderRefusals(t *testing.T) {
+	t.Parallel()
+
+	srv := start(t)
+	const (
+		head = `{"type":"Job","resources":{"vcpus":1,"memory":"2GiB"},"containers":[{"name":"main","command":[],"image":"` + image + `"}],"credentials":[`
+		ref  = `{"name":"git","githubPersonalAccessToken":{"secretName":"private"}`
+		ref2 = `{"name":"second","githubPersonalAccessToken":{"secretName":"private"}`
+		good = `,"placeholder":{"envNames":["GH_TOKEN"],"generate":true}}`
+	)
+
+	for name, test := range map[string]struct{ credentials, field string }{
+		"missing generate": {ref + `,"placeholder":{"envNames":["GH_TOKEN"]}}`, "credentials[0].placeholder.generate"},
+		"false generate":   {ref + `,"placeholder":{"envNames":["GH_TOKEN"],"generate":false}}`, "credentials[0].placeholder.generate"},
+		"value":            {ref + `,"placeholder":{"envNames":["GH_TOKEN"],"generate":true,"value":"private"}}`, "credentials[0].placeholder.value"},
+		"required":         {ref + `,"placeholder":{"envNames":["GH_TOKEN"],"generate":true,"required":false}}`, "credentials[0].placeholder.required"},
+		"duplicate entry":  {ref + `},` + ref + `}`, "credentials[1].name"},
+		"duplicate env":    {ref + good + "," + ref2 + good, "credentials[1].placeholder.envNames[0]"},
+		"certificate env":  {ref + `,"placeholder":{"envNames":["SSL_CERT_FILE"],"generate":true}}`, "credentials[0].placeholder.envNames[0]"},
+		"model env":        {ref + `,"placeholder":{"envNames":["CLAUDE_CODE_OAUTH_TOKEN"],"generate":true}}`, "credentials[0].placeholder.envNames[0]"},
+		"malformed name":   {ref + `,"placeholder":{"envNames":["A=B"],"generate":true}}`, "credentials[0].placeholder.envNames[0]"},
+		"too many names":   {ref + `,"placeholder":{"envNames":["A","B","C","D","E"],"generate":true}}`, "credentials[0].placeholder.envNames"},
+		"no provider":      {ref + good, "credentials[0].placeholder.generate"},
+	} {
+		problem, answer := srv.post(t, "/api/v1/workloads", head+test.credentials+`]}`)
+		if problem.Code != invalidRequest || problem.Errors == nil || len(*problem.Errors) != 1 ||
+			(*problem.Errors)[0].Field != test.field || strings.Contains(answer, "private") {
+			t.Errorf("%s: got %s, want InvalidRequest for %s", name, answer, test.field)
+		}
+	}
+
+	ctx, cancel := context.WithTimeout(t.Context(), answerNow)
+	defer cancel()
+
+	go srv.stopAfter(ctx, time.Second)
+
+	answer, err := srv.report(ctx)
+	if err == nil && answer.JSON200.Reservations != nil {
+		t.Errorf("a refused placeholder left a start: %+v", answer.JSON200.Reservations)
 	}
 }
 

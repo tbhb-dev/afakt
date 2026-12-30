@@ -42,6 +42,9 @@ type Credential struct {
 	// Token The credential's token value. Nobody writes it to a log or a disk, and printing or
 	// logging the answer never shows it.
 	Token Token `json:"token"`
+
+	// Placeholder supplies a substitute for the main container's variables.
+	Placeholder *IssuedPlaceholder `json:"placeholder,omitempty"` //exhaustruct:optional
 }
 
 // String formats the credential without revealing its token.

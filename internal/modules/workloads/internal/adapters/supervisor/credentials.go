@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"time"
 	"unicode/utf8"
 
@@ -34,15 +35,22 @@ var (
 	errCredentialRefused = errors.New("the server refused the claimed start's credentials")
 )
 
+type credentialAnswer struct {
+	brokered []handover.Credential
+	env      []string
+}
+
+var placeholderValue = regexp.MustCompile(`^[A-Za-z0-9_]{1,128}$`)
+
 func credentials(
 	ctx context.Context,
 	socket string,
 	claim workloads.Claim,
-) ([]handover.Credential, error) {
+) (credentialAnswer, error) {
 	const requestLimit = 10 * time.Second
 
 	if !filepath.IsAbs(socket) {
-		return nil, errLinkPath
+		return credentialAnswer{}, errLinkPath
 	}
 
 	transport := credentialsTransport(socket)
@@ -53,7 +61,7 @@ func credentials(
 		workload.WithHTTPClient(socketRequest{transport}),
 	)
 	if err != nil {
-		return nil, fmt.Errorf("make the credentials client: %w", err)
+		return credentialAnswer{}, fmt.Errorf("make the credentials client: %w", err)
 	}
 
 	ctx, cancel := context.WithTimeout(ctx, requestLimit)
@@ -70,10 +78,10 @@ func credentials(
 		// The transport error can contain the address or invalid response bytes.
 		cause := context.Cause(ctx)
 		if cause != nil {
-			return nil, fmt.Errorf("get the claimed start's credentials: %w", cause)
+			return credentialAnswer{}, fmt.Errorf("get the claimed start's credentials: %w", cause)
 		}
 
-		return nil, errCredentialLink
+		return credentialAnswer{}, errCredentialLink
 	}
 
 	defer func() { _ = answer.Body.Close() }()
@@ -81,16 +89,16 @@ func credentials(
 	return decodeCredentialResponse(answer)
 }
 
-func decodeCredentialResponse(answer *http.Response) ([]handover.Credential, error) {
+func decodeCredentialResponse(answer *http.Response) (credentialAnswer, error) {
 	if answer.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf(
+		return credentialAnswer{}, fmt.Errorf(
 			"%w (HTTP %d)", errCredentialRefused, answer.StatusCode,
 		)
 	}
 
 	media, _, _ := mime.ParseMediaType(answer.Header.Get("Content-Type"))
 	if media != "application/json" {
-		return nil, errCredentialAnswer
+		return credentialAnswer{}, errCredentialAnswer
 	}
 
 	buffer := make([]byte, maxCredentials+1)
@@ -98,7 +106,7 @@ func decodeCredentialResponse(answer *http.Response) ([]handover.Credential, err
 
 	count, err := io.ReadFull(answer.Body, buffer)
 	if !errors.Is(err, io.ErrUnexpectedEOF) {
-		return nil, errCredentialAnswer
+		return credentialAnswer{}, errCredentialAnswer
 	}
 
 	return takeCredentials(buffer[:count])
@@ -148,7 +156,7 @@ func (r socketRequest) Do(request *http.Request) (*http.Response, error) {
 	return answer, nil
 }
 
-func takeCredentials(data []byte) ([]handover.Credential, error) {
+func takeCredentials(data []byte) (credentialAnswer, error) {
 	const maxEntries, maxName, maxKind, maxToken = 32, 63, 64, 32768
 
 	var answer workload.Credentials
@@ -156,17 +164,21 @@ func takeCredentials(data []byte) ([]handover.Credential, error) {
 	err := json.Unmarshal(data, &answer, json.RejectUnknownMembers(true))
 	if err != nil ||
 		answer.Credentials == nil || len(answer.Credentials) > maxEntries {
-		return nil, errCredentialAnswer
+		return credentialAnswer{}, errCredentialAnswer
 	}
 
 	defer clear(answer.Credentials)
 
-	credentials := make([]handover.Credential, 0, len(answer.Credentials))
+	got := credentialAnswer{
+		brokered: make([]handover.Credential, 0, len(answer.Credentials)),
+		env:      nil,
+	}
+	seen := make(map[string]bool)
 
 	for index, entry := range answer.Credentials {
 		nameLength := utf8.RuneCountInString(entry.Name)
 		if nameLength == 0 || nameLength > maxName {
-			return nil, fmt.Errorf(
+			return credentialAnswer{}, fmt.Errorf(
 				"credential entry %d has an invalid name: %w", index+1, errCredentialAnswer,
 			)
 		}
@@ -174,7 +186,7 @@ func takeCredentials(data []byte) ([]handover.Credential, error) {
 		kindLength := utf8.RuneCountInString(entry.Kind)
 		tokenLength := utf8.RuneCountInString(string(entry.Token))
 		if kindLength > maxKind || tokenLength == 0 || tokenLength > maxToken {
-			return nil, fmt.Errorf(
+			return credentialAnswer{}, fmt.Errorf(
 				"credential entry %d has an invalid token or kind: %w",
 				index+1, errCredentialAnswer,
 			)
@@ -184,8 +196,15 @@ func takeCredentials(data []byte) ([]handover.Credential, error) {
 			continue
 		}
 
-		credentials = append(
-			credentials,
+		if entry.Placeholder != nil {
+			got.env, err = appendPlaceholder(got.env, seen, *entry.Placeholder)
+			if err != nil {
+				return credentialAnswer{}, err
+			}
+		}
+
+		got.brokered = append(
+			got.brokered,
 			handover.Credential{
 				Name:  entry.Name,
 				Kind:  entry.Kind,
@@ -194,5 +213,27 @@ func takeCredentials(data []byte) ([]handover.Credential, error) {
 		)
 	}
 
-	return credentials, nil
+	return got, nil
+}
+
+func appendPlaceholder(
+	env []string,
+	seen map[string]bool,
+	placeholder workload.IssuedPlaceholder,
+) ([]string, error) {
+	if !placeholderValue.MatchString(placeholder.Value) || len(placeholder.EnvNames) == 0 ||
+		len(placeholder.EnvNames) > workloads.MaxPlaceholderEnvNames {
+		return nil, errCredentialAnswer
+	}
+
+	for _, name := range placeholder.EnvNames {
+		if !workloads.ValidPlaceholderEnvName(name) || seen[name] {
+			return nil, errCredentialAnswer
+		}
+
+		seen[name] = true
+		env = append(env, name+"="+placeholder.Value)
+	}
+
+	return env, nil
 }

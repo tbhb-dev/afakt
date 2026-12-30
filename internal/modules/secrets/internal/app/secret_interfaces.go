@@ -81,6 +81,11 @@ type Provider interface {
 	Check(ctx context.Context, home string, data secrets.Data) (secrets.Account, error)
 }
 
+// Placeholderer is a provider that can make a token substitute without secret data.
+type Placeholderer interface {
+	Placeholder() string
+}
+
 // Preparer is a Provider that needs a local tool. Call it only through
 // this package, like Provider.
 type Preparer interface {

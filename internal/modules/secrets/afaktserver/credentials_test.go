@@ -5,9 +5,11 @@ package afaktserver_test
 
 import (
 	"encoding/json/v2"
+	"errors"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -164,8 +166,6 @@ func (both bothModules) claimed(
 ) (workloads.CreatedWorkload, workloads.Claim) {
 	t.Helper()
 
-	var none workloads.Claim
-
 	credentials := make([]workloads.CredentialReference, 0, len(secretNames))
 
 	for _, secretName := range secretNames {
@@ -176,6 +176,17 @@ func (both bothModules) claimed(
 			},
 		})
 	}
+
+	return both.claimWith(t, message, name, credentials)
+}
+
+func (both bothModules) claimWith(
+	t *testing.T,
+	message workloads.Report,
+	name string,
+	credentials []workloads.CredentialReference,
+) (workloads.CreatedWorkload, workloads.Claim) {
+	t.Helper()
 
 	created, err := both.workloads.Reports().CreateWorkload(t.Context(),
 		workloads.CreateWorkloadRequest{
@@ -212,7 +223,7 @@ func (both bothModules) claimed(
 
 	t.Fatalf("no reservation of %s in %+v", created.StartID, answer.Reserved)
 
-	return created, none
+	return created, workloads.Claim{}
 }
 
 func (both bothModules) ask(
@@ -335,6 +346,77 @@ func TestSupervisorGetsTheStoredToken(t *testing.T) {
 	log := both.server.log.String()
 	if strings.Contains(log, pasted) || !strings.Contains(log, created.StartID) {
 		t.Error("the log has the token, or lacks the refused start")
+	}
+}
+
+// Safety: the value intended for the guest is separate from the granted token.
+// Liveness: each claimed start receives a fresh placeholder with its credentials.
+func TestClaimedStartsGetFreshPlaceholders(t *testing.T) {
+	t.Parallel()
+
+	both := newBothModules(t)
+	both.createSecret(t, project, stored)
+
+	names := []string{"GH_TOKEN", "GITHUB_TOKEN"}
+	refs := []workloads.CredentialReference{
+		{
+			Name:                      "forge",
+			GitHubPersonalAccessToken: workloads.GitHubPersonalAccessToken{SecretName: stored},
+			Placeholder: &workloads.CredentialPlaceholder{
+				EnvNames: names,
+				Generate: true,
+			},
+		},
+	}
+
+	get := func(workerID, name string) string {
+		t.Helper()
+
+		worker := report(workerID, name, 1)
+		both.register(t, worker)
+		_, claim := both.claimWith(t, worker, name, refs)
+		answer := both.ask(t, claim)
+		if answer.JSON200 == nil || len(answer.JSON200.Credentials) != 1 {
+			t.Fatal("the claimed start did not receive the credential")
+		}
+
+		credential := answer.JSON200.Credentials[0]
+		placeholder := credential.Placeholder
+		if string(credential.Token) != pasted || placeholder == nil || !slices.Equal(placeholder.EnvNames, names) ||
+			!strings.HasPrefix(placeholder.Value, "ghp_afakt_test") ||
+			strings.Contains(placeholder.Value, pasted) {
+			t.Fatal("the answer did not carry a generated substitute and the separate token")
+		}
+
+		return placeholder.Value
+	}
+
+	first, second := get(firstWorker, "first"), get(secondWorker, "second")
+	if first == second {
+		t.Fatal("two starts received the same placeholder")
+	}
+
+	kind := secrets.ClaudeCodeOAuthToken
+	_, err := both.secrets.CreateSecret(
+		t.Context(),
+		project,
+		"other",
+		kind,
+		secrets.TextData(
+			kind.Field(),
+			"sk-ant-oat01-"+strings.Repeat("MADEUP", 8),
+		),
+		"uid:1000",
+		true,
+	)
+	noError(t, err)
+
+	if err := both.secrets.ForWorkloads().
+		CheckWorkloadPlaceholder(t.Context(), project, "other"); !errors.Is(
+		err,
+		secrets.ErrNotAllowed,
+	) {
+		t.Errorf("a different secret type got a placeholder: %v", err)
 	}
 }
 

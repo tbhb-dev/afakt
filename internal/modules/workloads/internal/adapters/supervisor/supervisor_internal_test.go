@@ -125,6 +125,7 @@ func verifySupervision(t *testing.T, host string, proxy func(*testing.T, string)
 	}
 
 	verifyContainer(t, *create, start.Receipt)
+	verifySidecar(ctx, t, fixture, sessionState, start.Create)
 	fixture.noSecretInProcess(sessionState.proxy.process.Pid)
 
 	status, answer := fixture.request(ctx, create.CACertificate, host)
@@ -138,6 +139,39 @@ func verifySupervision(t *testing.T, host string, proxy func(*testing.T, string)
 
 	verifySession(ctx, t, fixture, sessionState, create.Name, exits)
 	fixture.noSecretInFiles()
+}
+
+func verifySidecar(
+	ctx context.Context,
+	t *testing.T,
+	fixture *world,
+	sessionState *session,
+	raw guestclient.ContainerCreate,
+) {
+	t.Helper()
+
+	raw.Name = "sidecar"
+	_, err := sessionState.guest.CreateContainerWithResponse(ctx, raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	sidecar := receive(ctx, t, fixture.guest.created)
+	if sidecar == nil || sidecar.Name != raw.Name {
+		t.Fatal("the guest did not create the other container")
+
+		return
+	}
+
+	for _, setting := range sidecar.Env {
+		if strings.HasPrefix(setting, "GH_TOKEN=") || strings.HasPrefix(setting, "GITHUB_TOKEN=") {
+			t.Fatal("the other container received a credential placeholder")
+		}
+	}
+
+	if leaks(fmt.Append(nil, sidecar)) {
+		t.Fatal("the other container received a token")
+	}
 }
 
 func verifySession(
@@ -471,7 +505,7 @@ func refuseOrSendCredentials(writer http.ResponseWriter, request *http.Request, 
 	writer.WriteHeader(status)
 	_, _ = fmt.Fprintf(
 		writer,
-		`{"credentials":[{"name":"github","kind":"github-token","token":%q}]}`,
+		`{"credentials":[{"name":"github","kind":"github-token","token":%q,"placeholder":{"envNames":["GH_TOKEN","GITHUB_TOKEN"],"value":"ghp_afakt_test_fixture"}}]}`,
 		testToken,
 	)
 }
@@ -524,6 +558,7 @@ func verifyTrust(t *testing.T, create workloads.GuestContainer) {
 		"ANTHROPIC_BASE_URL=https://llm.afakt.internal", "CLAUDE_CODE_OAUTH_TOKEN=placeholder",
 		"NODE_EXTRA_CA_CERTS=/.afakt/ca/afakt.pem", "CURL_CA_BUNDLE=/.afakt/ca/bundle.pem",
 		"SSL_CERT_FILE=/.afakt/ca/bundle.pem", "GIT_SSL_CAINFO=/.afakt/ca/bundle.pem",
+		"GH_TOKEN=ghp_afakt_test_fixture", "GITHUB_TOKEN=ghp_afakt_test_fixture",
 	} {
 		if !slices.Contains(create.Env, entry) {
 			t.Errorf("the guest is missing %s", entry)
