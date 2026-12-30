@@ -1,0 +1,31 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package worker
+
+import "time"
+
+// Receipt is the server's answer to a claim, which lets the worker boot the
+// start. A repeated claim gets the same one. Only Stopped can change, from false
+// to true.
+type Receipt struct {
+	// Control is the claim's number in the worker's sequence of claims and stops.
+	Control int64
+	// Run is the one of the worker's program that claimed.
+	Run       uint64
+	ClaimedAt time.Time
+	// Deadline is when the command has to end. It's zero without a limit.
+	Deadline time.Time
+	// Stopped says that somebody has stopped the start since.
+	Stopped bool
+}
+
+// Disposition is what stands for a start that has ended.
+type Disposition struct{ Outcome, Reason string }
+
+// ClaimAnswer has a receipt, or the disposition of a start that has ended and
+// that nobody may boot.
+type ClaimAnswer struct {
+	Receipt Receipt
+	Ended   *Disposition
+}

@@ -36,7 +36,11 @@ func (d *Directory) Label(
 		return Worker{}, fmt.Errorf("label worker: %w", err)
 	}
 
-	return Worker{current, current.ConditionAt(time.Now(), d.version)}, nil
+	return Worker{
+		Record: current,
+		Ready:  current.ConditionAt(time.Now(), d.version),
+		Held:   worker.Held{Workloads: nil, Total: 0},
+	}, nil
 }
 
 // Cordon closes the worker that ref names to new workloads, or opens it, if it still has
@@ -56,7 +60,11 @@ func (d *Directory) Cordon(
 		return Worker{}, fmt.Errorf("cordon worker: %w", err)
 	}
 
-	return Worker{current, current.ConditionAt(time.Now(), d.version)}, nil
+	return Worker{
+		Record: current,
+		Ready:  current.ConditionAt(time.Now(), d.version),
+		Held:   worker.Held{Workloads: nil, Total: 0},
+	}, nil
 }
 
 // seen returns the worker that ref names, if it has this ID and revision. It fails with

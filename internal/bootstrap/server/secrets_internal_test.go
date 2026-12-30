@@ -205,7 +205,8 @@ func checkWorkerRoutes(t *testing.T, socket string, sole bool) {
 	const list, one = "/api/v1/workers", "/api/v1/workers/studio"
 
 	api := clientTransport(t, unixNetwork, socket)
-	expect := func(method, path, match string, status int) string {
+	expect := func(method, path, match string) string {
+		status := http.StatusOK
 		if !sole {
 			status = http.StatusServiceUnavailable
 		}
@@ -223,12 +224,12 @@ func checkWorkerRoutes(t *testing.T, socket string, sole bool) {
 		return tag
 	}
 
-	expect(http.MethodGet, list, "", http.StatusOK)
-	tag := expect(http.MethodGet, one, "", http.StatusOK)
-	tag = expect(http.MethodPatch, one, tag, http.StatusOK)
-	tag = expect(http.MethodPost, one+"/cordon", tag, http.StatusOK)
-	tag = expect(http.MethodPost, one+"/uncordon", tag, http.StatusOK)
-	expect(http.MethodDelete, one, tag, http.StatusNoContent)
+	expect(http.MethodGet, list, "")
+	tag := expect(http.MethodGet, one, "")
+	tag = expect(http.MethodPatch, one, tag)
+	tag = expect(http.MethodPost, one+"/cordon", tag)
+	tag = expect(http.MethodPost, one+"/uncordon", tag)
+	expect(http.MethodDelete, one, tag)
 }
 
 // workerExchange sends one request to the API, and returns the ETag and the status.
