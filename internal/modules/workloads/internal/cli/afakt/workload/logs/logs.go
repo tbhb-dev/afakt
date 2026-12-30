@@ -225,12 +225,7 @@ func followStreams(
 	}
 
 	for {
-		outProgressed, err := stdout.drain(ctx, server, found.Id, found.FirstStartID)
-		if err != nil {
-			return err
-		}
-
-		errProgressed, err := stderr.drain(ctx, server, found.Id, found.FirstStartID)
+		progressed, err := pollStreams(ctx, server, found, stdout, stderr)
 		if err != nil {
 			return err
 		}
@@ -239,7 +234,7 @@ func followStreams(
 			return nil
 		}
 
-		if outProgressed || errProgressed {
+		if progressed {
 			continue
 		}
 
@@ -248,6 +243,22 @@ func followStreams(
 			return err
 		}
 	}
+}
+
+func pollStreams(
+	ctx context.Context, server Server, found *workloads.Workload, stdout, stderr *streamReader,
+) (bool, error) {
+	outProgressed, err := stdout.drain(ctx, server, found.Id, found.FirstStartID)
+	if err != nil {
+		return false, err
+	}
+
+	errProgressed, err := stderr.drain(ctx, server, found.Id, found.FirstStartID)
+	if err != nil {
+		return false, err
+	}
+
+	return outProgressed || errProgressed, nil
 }
 
 func waitPoll(ctx context.Context, interval time.Duration) error {

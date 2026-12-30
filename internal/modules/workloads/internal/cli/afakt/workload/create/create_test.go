@@ -21,8 +21,9 @@ import (
 const (
 	testImage = "example.test/agent@sha256:" +
 		"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-	testProfile = "claude-code:primary"
-	marker      = "ghp_NOT_A_NAME_SECRET_VALUE"
+	testProfile    = "claude-code:primary"
+	testSecretName = "work"
+	marker         = "ghp_NOT_A_NAME_SECRET_VALUE"
 )
 
 func options() (create.Options, *cobra.Command) {
@@ -77,7 +78,7 @@ func TestParsing(t *testing.T) {
 		},
 		"--image", testImage,
 		"--llm-profile", testProfile,
-		"--github-token", "work",
+		"--github-token", testSecretName,
 		"--json",
 		"--", "sh", "-c", "echo hi",
 	)
@@ -87,7 +88,7 @@ func TestParsing(t *testing.T) {
 	}
 
 	if got.Image != testImage || got.VCPUs != 4 || got.Memory != "6GiB" ||
-		got.LLMProfile != testProfile || got.GitHubToken != "work" ||
+		got.LLMProfile != testProfile || got.GitHubToken != testSecretName ||
 		got.Format != cli.ModeJSON || !slices.Equal(got.Command, []string{"sh", "-c", "echo hi"}) {
 		t.Errorf("unexpected request: %+v", got)
 	}
@@ -152,9 +153,10 @@ func TestRun(t *testing.T) {
 		var out strings.Builder
 
 		server := new(fakeServer)
+
 		err := create.Run(t.Context(), server, create.Request{
 			Image: testImage, VCPUs: 2, Memory: "4GiB",
-			LLMProfile: testProfile, GitHubToken: "work",
+			LLMProfile: testProfile, GitHubToken: testSecretName,
 			Command: []string{"/bin/agent", "--flag"}, Format: format, Out: &out,
 		})
 		if err != nil {
@@ -174,14 +176,28 @@ func checkSpec(t *testing.T, got []workloads.WorkloadSpec) {
 	}
 
 	spec := got[0]
+	checkSpecContainer(t, spec)
+	checkSpecAuth(t, spec)
+}
+
+func checkSpecContainer(t *testing.T, spec workloads.WorkloadSpec) {
+	t.Helper()
+
 	if spec.Type != workloads.WorkloadSpecTypeJob ||
 		spec.Resources.Vcpus != 2 || spec.Resources.Memory != "4GiB" ||
 		len(spec.Containers) != 1 || spec.Containers[0].Image != testImage ||
-		!slices.Equal(spec.Containers[0].Command, []string{"/bin/agent", "--flag"}) ||
-		spec.LlmProfile == nil || *spec.LlmProfile != testProfile ||
+		!slices.Equal(spec.Containers[0].Command, []string{"/bin/agent", "--flag"}) {
+		t.Errorf("unexpected container spec: %+v", spec)
+	}
+}
+
+func checkSpecAuth(t *testing.T, spec workloads.WorkloadSpec) {
+	t.Helper()
+
+	if spec.LlmProfile == nil || *spec.LlmProfile != testProfile ||
 		spec.Credentials == nil || len(*spec.Credentials) != 1 ||
-		(*spec.Credentials)[0].GithubPersonalAccessToken.SecretName != "work" {
-		t.Errorf("unexpected spec: %+v", spec)
+		(*spec.Credentials)[0].GithubPersonalAccessToken.SecretName != testSecretName {
+		t.Errorf("unexpected auth spec: %+v", spec)
 	}
 }
 

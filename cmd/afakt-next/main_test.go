@@ -22,11 +22,12 @@ import (
 )
 
 const (
-	e2eSecretsPath  = "/api/v1/secrets"
+	e2eStorePath    = "/api/v1/secrets"
 	e2eProfilesPath = "/api/v1/models/llm-profiles"
 	e2eWorkloadID   = "workload_01j00000000000000000000001"
 	e2eStartID      = "workload_start_01j00000000000000000000001"
 	e2eStateKey     = "state"
+	e2eCreatedAtKey = "createdAt"
 	e2eTimestamp    = "2026-12-30T00:00:00Z"
 	e2eImage        = "example.test/agent@sha256:" +
 		"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
@@ -157,67 +158,83 @@ type standInServer struct {
 	stderrReads int
 }
 
-func (s *standInServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	bodyBytes, _ := io.ReadAll(r.Body)
+func (s *standInServer) ServeHTTP(writer http.ResponseWriter, req *http.Request) {
+	bodyBytes, _ := io.ReadAll(req.Body)
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	s.requests = append(s.requests, recordedRequest{
-		method: r.Method, path: r.URL.Path, body: string(bodyBytes),
+		method: req.Method, path: req.URL.Path, body: string(bodyBytes),
 	})
 
-	if s.handleMeta(w, r, bodyBytes) {
+	if s.handleMeta(writer, req, bodyBytes) || s.handleWorkload(writer, req, bodyBytes) {
 		return
 	}
 
-	if s.handleWorkload(w, r, bodyBytes) {
-		return
-	}
-
-	http.Error(w, "unexpected request: "+r.Method+" "+r.URL.Path, http.StatusNotFound)
+	http.Error(writer, "unexpected request: "+req.Method+" "+req.URL.Path, http.StatusNotFound)
 }
 
-func (s *standInServer) handleMeta(w http.ResponseWriter, r *http.Request, body []byte) bool {
+func (s *standInServer) handleMeta(writer http.ResponseWriter, req *http.Request, body []byte) bool {
+	if req.URL.Path == e2eStorePath {
+		s.handleSecretRoute(writer, req.Method, body)
+
+		return true
+	}
+
+	if req.URL.Path == e2eProfilesPath || strings.HasPrefix(req.URL.Path, e2eProfilesPath+"/") {
+		s.handleProfileRoute(writer, req.Method, req.URL.Path, body)
+
+		return true
+	}
+
+	return false
+}
+
+func (s *standInServer) handleSecretRoute(writer http.ResponseWriter, method string, body []byte) {
+	if method == http.MethodPost {
+		s.createSecret(writer, body)
+
+		return
+	}
+
+	writeJSONResp(writer, http.StatusOK, map[string]any{"secrets": s.secrets})
+}
+
+func (s *standInServer) handleProfileRoute(
+	writer http.ResponseWriter, method, path string, body []byte,
+) {
 	switch {
-	case r.Method == http.MethodPost && r.URL.Path == e2eSecretsPath:
-		s.createSecret(w, body)
-	case r.Method == http.MethodGet && r.URL.Path == e2eSecretsPath:
-		writeJSONResp(w, http.StatusOK, map[string]any{"secrets": s.secrets})
-	case r.Method == http.MethodGet && r.URL.Path == e2eProfilesPath:
-		writeJSONResp(w, http.StatusOK, map[string]any{"profiles": s.profiles})
-	case r.Method == http.MethodPost && r.URL.Path == e2eProfilesPath:
-		s.createProfile(w, body)
-	case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, e2eProfilesPath+"/"):
-		writeJSONResp(w, http.StatusOK, s.profiles[0])
+	case method == http.MethodPost:
+		s.createProfile(writer, body)
+	case strings.HasPrefix(path, e2eProfilesPath+"/"):
+		writeJSONResp(writer, http.StatusOK, s.profiles[0])
 	default:
-		return false
+		writeJSONResp(writer, http.StatusOK, map[string]any{"profiles": s.profiles})
 	}
-
-	return true
 }
 
-func (s *standInServer) createSecret(w http.ResponseWriter, body []byte) {
-	var req map[string]any
+func (s *standInServer) createSecret(writer http.ResponseWriter, body []byte) {
+	var payload map[string]any
 
-	_ = json.Unmarshal(body, &req)
+	_ = json.Unmarshal(body, &payload)
 	id := "secret_01j000000000000000000000" + strconv.Itoa(len(s.secrets)+1)
 	rec := map[string]any{
-		"id": id, "name": req["name"], "type": req["type"], e2eStateKey: "Ready",
-		"expiry": "None", "revision": 1, "version": 1, "createdAt": e2eTimestamp,
+		"id": id, "name": payload["name"], "type": payload["type"], e2eStateKey: "Ready",
+		"expiry": "None", "revision": 1, "version": 1, e2eCreatedAtKey: e2eTimestamp,
 	}
 
 	s.secrets = append(s.secrets, rec)
-	writeJSONResp(w, http.StatusCreated, rec)
+	writeJSONResp(writer, http.StatusCreated, rec)
 }
 
-func (s *standInServer) createProfile(w http.ResponseWriter, body []byte) {
-	var req map[string]any
+func (s *standInServer) createProfile(writer http.ResponseWriter, body []byte) {
+	var payload map[string]any
 
-	_ = json.Unmarshal(body, &req)
-	provider, _ := req["provider"].(string)
-	name, _ := req["name"].(string)
-	secretID, _ := req["secretID"].(string)
+	_ = json.Unmarshal(body, &payload)
+	provider, _ := payload["provider"].(string)
+	name, _ := payload["name"].(string)
+	secretID, _ := payload["secretID"].(string)
 	secretName := ""
 
 	for _, sec := range s.secrets {
@@ -230,32 +247,36 @@ func (s *standInServer) createProfile(w http.ResponseWriter, body []byte) {
 		"id": "llm_profile_01j0000000000000000000001", "provider": provider, "name": name,
 		"ref": provider + ":" + name, "secretID": secretID, "secretName": secretName,
 		"revision": 1, e2eStateKey: "Ready",
-		"createdAt": e2eTimestamp, "updatedAt": e2eTimestamp,
+		e2eCreatedAtKey: e2eTimestamp, "updatedAt": e2eTimestamp,
 	}
 
 	s.profiles = append(s.profiles, prof)
-	writeJSONResp(w, http.StatusCreated, prof)
+	writeJSONResp(writer, http.StatusCreated, prof)
 }
 
-func (s *standInServer) handleWorkload(w http.ResponseWriter, r *http.Request, body []byte) bool {
+func (s *standInServer) handleWorkload(
+	writer http.ResponseWriter, req *http.Request, body []byte,
+) bool {
+	if s.handleWorkloadRecord(writer, req.Method, req.URL.Path, body) {
+		return true
+	}
+
+	return s.handleWorkloadAction(writer, req)
+}
+
+func (s *standInServer) handleWorkloadRecord(
+	writer http.ResponseWriter, method, path string, body []byte,
+) bool {
 	workloadPath := "/api/v1/workloads/" + e2eWorkloadID
 	startPath := workloadPath + "/starts/" + e2eStartID
 
 	switch {
-	case r.Method == http.MethodPost && r.URL.Path == "/api/v1/workloads":
-		s.createWorkload(w, body)
-	case r.Method == http.MethodGet && r.URL.Path == workloadPath:
-		writeJSONResp(w, http.StatusOK, s.workload)
-	case r.Method == http.MethodGet && r.URL.Path == startPath:
-		writeJSONResp(w, http.StatusOK, s.start)
-	case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/output/Stdout"):
-		s.serveStdout(w, r.URL.Query().Get("offset"))
-	case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/output/Stderr"):
-		s.serveStderr(w, r.URL.Query().Get("offset"))
-	case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/stop"):
-		s.start[e2eStateKey] = "Ended"
-		s.workload[e2eStateKey] = "Terminated"
-		writeJSONResp(w, http.StatusOK, s.start)
+	case method == http.MethodPost && path == "/api/v1/workloads":
+		s.createWorkload(writer, body)
+	case method == http.MethodGet && path == workloadPath:
+		writeJSONResp(writer, http.StatusOK, s.workload)
+	case method == http.MethodGet && path == startPath:
+		writeJSONResp(writer, http.StatusOK, s.start)
 	default:
 		return false
 	}
@@ -263,7 +284,24 @@ func (s *standInServer) handleWorkload(w http.ResponseWriter, r *http.Request, b
 	return true
 }
 
-func (s *standInServer) createWorkload(w http.ResponseWriter, body []byte) {
+func (s *standInServer) handleWorkloadAction(writer http.ResponseWriter, req *http.Request) bool {
+	switch {
+	case req.Method == http.MethodGet && strings.HasSuffix(req.URL.Path, "/output/Stdout"):
+		s.serveStdout(writer, req.URL.Query().Get("offset"))
+	case req.Method == http.MethodGet && strings.HasSuffix(req.URL.Path, "/output/Stderr"):
+		s.serveStderr(writer, req.URL.Query().Get("offset"))
+	case req.Method == http.MethodPost && strings.HasSuffix(req.URL.Path, "/stop"):
+		s.start[e2eStateKey] = "Ended"
+		s.workload[e2eStateKey] = "Terminated"
+		writeJSONResp(writer, http.StatusOK, s.start)
+	default:
+		return false
+	}
+
+	return true
+}
+
+func (s *standInServer) createWorkload(writer http.ResponseWriter, body []byte) {
 	var spec map[string]any
 
 	_ = json.Unmarshal(body, &spec)
@@ -271,56 +309,56 @@ func (s *standInServer) createWorkload(w http.ResponseWriter, body []byte) {
 		"id": e2eWorkloadID, "firstStartID": e2eStartID, "spec": spec, e2eStateKey: "Running",
 	}
 	s.start = map[string]any{
-		"id": e2eStartID, "workloadID": e2eWorkloadID, "createdAt": e2eTimestamp,
+		"id": e2eStartID, "workloadID": e2eWorkloadID, e2eCreatedAtKey: e2eTimestamp,
 		"command": []string{"/bin/agent", "--hello"}, "exclusive": false,
 		e2eStateKey: "Claimed", "stdout": "Open", "stderr": "Open", "outputMissing": false,
 	}
 
-	writeJSONResp(w, http.StatusCreated, s.workload)
+	writeJSONResp(writer, http.StatusCreated, s.workload)
 }
 
-func (s *standInServer) serveStdout(w http.ResponseWriter, offset string) {
+func (s *standInServer) serveStdout(writer http.ResponseWriter, offset string) {
 	s.stdoutReads++
 
 	switch offset {
 	case "0":
-		writeChunk(w, "hello ", 6, "Open")
+		writeChunk(writer, "hello ", 6, "Open")
 	case "6":
-		writeChunk(w, "world\n", 12, "Complete")
+		writeChunk(writer, "world\n", 12, "Complete")
 	default:
-		writeChunk(w, "", 12, "Complete")
+		writeChunk(writer, "", 12, "Complete")
 	}
 }
 
-func (s *standInServer) serveStderr(w http.ResponseWriter, offset string) {
+func (s *standInServer) serveStderr(writer http.ResponseWriter, offset string) {
 	s.stderrReads++
 
 	if offset == "0" {
-		writeChunk(w, "note\n", 5, "Complete")
+		writeChunk(writer, "note\n", 5, "Complete")
 	} else {
-		writeChunk(w, "", 5, "Complete")
+		writeChunk(writer, "", 5, "Complete")
 	}
 }
 
-func writeJSONResp(w http.ResponseWriter, status int, value any) {
+func writeJSONResp(writer http.ResponseWriter, status int, value any) {
 	data, err := json.Marshal(value)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(writer, err.Error(), http.StatusInternalServerError)
 
 		return
 	}
 
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	_, _ = w.Write(data)
+	writer.Header().Set("Content-Type", "application/json")
+	writer.WriteHeader(status)
+	_, _ = writer.Write(data)
 }
 
-func writeChunk(w http.ResponseWriter, body string, end int64, state string) {
-	w.Header().Set("Content-Type", "application/octet-stream")
-	w.Header().Set("Afakt-Output-End", strconv.FormatInt(end, 10))
-	w.Header().Set("Afakt-Output-State", state)
-	w.WriteHeader(http.StatusOK)
-	_, _ = io.WriteString(w, body)
+func writeChunk(writer http.ResponseWriter, body string, end int64, state string) {
+	writer.Header().Set("Content-Type", "application/octet-stream")
+	writer.Header().Set("Afakt-Output-End", strconv.FormatInt(end, 10))
+	writer.Header().Set("Afakt-Output-State", state)
+	writer.WriteHeader(http.StatusOK)
+	_, _ = io.WriteString(writer, body)
 }
 
 type e2eRunner struct {
@@ -404,31 +442,37 @@ func assertNoLeak(t *testing.T, standIn *standInServer, runner *e2eRunner, value
 	}
 
 	for _, value := range values {
-		hits := 0
+		assertValueOnce(t, standIn.requests, runner, value)
+	}
+}
 
-		for _, req := range standIn.requests {
-			if !strings.Contains(req.body, value) {
-				continue
-			}
+func assertValueOnce(t *testing.T, requests []recordedRequest, runner *e2eRunner, value string) {
+	t.Helper()
 
-			hits++
+	hits := 0
 
-			if req.method != http.MethodPost || req.path != e2eSecretsPath {
-				t.Errorf("value leaked in %s %s", req.method, req.path)
-			}
+	for _, req := range requests {
+		if !strings.Contains(req.body, value) {
+			continue
 		}
 
-		if hits != 1 {
-			t.Errorf("expected value in exactly 1 request body, got %d", hits)
-		}
+		hits++
 
-		if strings.Contains(runner.output.String(), value) {
-			t.Errorf("value leaked in command output/stderr")
+		if req.method != http.MethodPost || req.path != e2eStorePath {
+			t.Errorf("value leaked in %s %s", req.method, req.path)
 		}
+	}
 
-		if strings.Contains(strings.Join(runner.args, " "), value) {
-			t.Errorf("value leaked in command arguments")
-		}
+	if hits != 1 {
+		t.Errorf("expected value in exactly 1 request body, got %d", hits)
+	}
+
+	if strings.Contains(runner.output.String(), value) {
+		t.Errorf("value leaked in command output/stderr")
+	}
+
+	if strings.Contains(strings.Join(runner.args, " "), value) {
+		t.Errorf("value leaked in command arguments")
 	}
 }
 

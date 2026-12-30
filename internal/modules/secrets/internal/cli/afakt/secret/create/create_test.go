@@ -288,7 +288,9 @@ func TestStandardInput(t *testing.T) {
 		var out strings.Builder
 
 		server := new(fake)
-		err := create.Run(t.Context(), server, request(test.kind, strings.NewReader(test.input), &out))
+		err := create.Run(
+			t.Context(), server, request(test.kind, strings.NewReader(test.input), &out),
+		)
 
 		if err != nil || out.String() != printed || !server.limited ||
 			!slices.Equal(server.got, []string{test.kind + " work " + test.sent}) {
@@ -434,10 +436,14 @@ func TestAnswers(t *testing.T) {
 			`{"schema_version":"v1","secret":{"createdAt":"","expiry":"",` +
 				`"id":"secret_1","name":"work","revision":0,"state":"","type":"github-token","version":0}}`,
 		},
-		{&fake{got: nil, limited: false, err: refused, noAnswer: true}, cli.ModePlain, 1,
-			"error: secret-exists: another secret has this name\n"},
-		{&fake{got: nil, limited: false, err: nil, noAnswer: true}, cli.ModePlain, 1,
-			"error: server-answer: "},
+		{
+			&fake{got: nil, limited: false, err: refused, noAnswer: true}, cli.ModePlain, 1,
+			"error: secret-exists: another secret has this name\n",
+		},
+		{
+			&fake{got: nil, limited: false, err: nil, noAnswer: true}, cli.ModePlain, 1,
+			"error: server-answer: ",
+		},
 	} {
 		var out strings.Builder
 
@@ -452,7 +458,8 @@ func TestAnswers(t *testing.T) {
 			got = sorted(t, got)
 		}
 
-		if status != test.status || !strings.HasPrefix(got, test.output) || strings.Contains(got, marker) {
+		if status != test.status || !strings.HasPrefix(got, test.output) ||
+			strings.Contains(got, marker) {
 			t.Errorf("exit %d, out %q", status, got)
 		}
 	}

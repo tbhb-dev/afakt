@@ -170,7 +170,9 @@ func providers() string {
 
 func parse(providerText, name string) (string, string, error) {
 	if _, ok := providerSecrets()[providerText]; !ok {
-		return "", "", fmt.Errorf("%w %q: use one of %s", errUnknownProvider, providerText, providers())
+		return "", "", fmt.Errorf(
+			"%w %q: use one of %s", errUnknownProvider, providerText, providers(),
+		)
 	}
 
 	if !namePattern.MatchString(name) {

@@ -23,6 +23,7 @@ const (
 	claudeProvider = "claude-code"
 	primaryName    = "primary"
 	claudeSecret   = "my-claude"
+	testSecretID   = "secret_1"
 )
 
 func options() (create.Options, *cobra.Command) {
@@ -183,7 +184,7 @@ func readyProfile() *models.LLMProfile {
 	profile.Provider = claudeProvider
 	profile.Name = primaryName
 	profile.Ref = claudeProvider + ":" + primaryName
-	profile.SecretID = "secret_1"
+	profile.SecretID = testSecretID
 	profile.SecretName = claudeSecret
 	profile.Revision = 1
 	profile.State = models.LLMProfileStateReady
@@ -194,7 +195,7 @@ func readyProfile() *models.LLMProfile {
 func testSecrets() []secrets.Secret {
 	var first secrets.Secret
 
-	first.Id = "secret_1"
+	first.Id = testSecretID
 	first.Name = claudeSecret
 	first.Type = "claude-code-oauth-token"
 	first.State = secrets.SecretStateReady
@@ -228,7 +229,7 @@ func TestRunSuccess(t *testing.T) {
 			t.Fatalf("%s: %v", format, err)
 		}
 
-		if len(fakeModel.created) != 1 || fakeModel.created[0].SecretID != "secret_1" {
+		if len(fakeModel.created) != 1 || fakeModel.created[0].SecretID != testSecretID {
 			t.Fatalf("created: %+v", fakeModel.created)
 		}
 
@@ -278,7 +279,8 @@ func TestRunErrors(t *testing.T) {
 			})
 
 		code, _ := cli.ErrorCode(err)
-		if code != test.code || strings.Contains(err.Error(), marker) || len(fakeModel.created) != 0 {
+		if code != test.code || strings.Contains(err.Error(), marker) ||
+			len(fakeModel.created) != 0 {
 			t.Errorf("%s: got %v (code %q)", test.code, err, code)
 		}
 	}
@@ -312,7 +314,7 @@ func testExistingAndNotReady(t *testing.T, fakeSec *fakeSecrets) {
 
 	err = create.Run(t.Context(), create.Servers{Models: fakeUnready, Secrets: fakeSec},
 		create.Request{
-			Provider: claudeProvider, Name: primaryName, Secret: "secret_1",
+			Provider: claudeProvider, Name: primaryName, Secret: testSecretID,
 			Format: cli.ModePlain, Out: &strings.Builder{}, ErrOut: &strings.Builder{},
 		})
 	if code, _ := cli.ErrorCode(err); code != "secret-store-locked" {
@@ -324,7 +326,7 @@ func testExistingAndNotReady(t *testing.T, fakeSec *fakeSecrets) {
 
 	err = create.Run(t.Context(), create.Servers{Models: fakeLoadErr, Secrets: fakeSec},
 		create.Request{
-			Provider: claudeProvider, Name: primaryName, Secret: "secret_1",
+			Provider: claudeProvider, Name: primaryName, Secret: testSecretID,
 			Format: cli.ModePlain, Out: &strings.Builder{}, ErrOut: &strings.Builder{},
 		})
 	if code, _ := cli.ErrorCode(err); code != "server-unreachable" ||

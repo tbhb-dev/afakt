@@ -47,10 +47,10 @@ var (
 	errVCPUs         = errors.New("--vcpus must be between 1 and 1024")
 	errMemory        = errors.New("--memory must be a size such as 6GiB or 512MiB")
 	errLLMProfile    = errors.New("--llm-profile must be PROVIDER:NAME")
-	errGitHubToken = errors.New("--github-token must be the name of a stored secret " +
+	errGitHubToken   = errors.New("--github-token must be the name of a stored secret " +
 		"(lowercase letters, digits, and hyphens, starting with a letter), " +
 		"never a token value")
-	errSeparator     = errors.New("put -- before the command")
+	errSeparator = errors.New("put -- before the command")
 )
 
 // Server is what the command asks the server. The client of the API group workloads has it.
