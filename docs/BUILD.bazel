@@ -185,6 +185,7 @@ SITE = TYPED + glob(
 ) + [
     "public/_headers",
     "public/favicon.svg",
+    "//api:schemas",
     "//docs/src/content/docs/knowledge/engineering/architecture:pages",
     "//docs/src/content/docs/knowledge/design:pages",
     "//docs/src/content/docs/knowledge/engineering/security:pages",
@@ -400,6 +401,29 @@ js_test(
         ":node_modules/yaml",
     ],
     entry_point = "requirements.test.ts",
+)
+
+js_test(
+    name = "schemas_test",
+    size = "small",
+    data = [
+        "src/records/once.ts",
+        "src/records/schemas.ts",
+        "//api:schemas",
+    ],
+    entry_point = "schemas.test.ts",
+)
+
+playwright_js_test(
+    name = "schemas_page_test",
+    data = [
+        ":dist",
+        ":node_modules/axe-core",
+        ":node_modules/playwright",
+        ":node_modules/vite",
+        "//api:schemas",
+    ],
+    entry_point = "schemas-page.test.mjs",
 )
 
 # Looks for the same controls in every catalog that uses the shared component.
