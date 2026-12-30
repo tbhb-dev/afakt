@@ -430,6 +430,7 @@ func TestModuleRules(t *testing.T) {
 		{"M19", modules + "workloads/internal/subscribers/a.go", other, modules + "agents/events"},
 		{platformRule, platFile, modules + shared, mineRoot},
 		{platformRule, platFile, modules + "faults", modules + "faults/sub"},
+		{platformRule, platFile, modules + "faults", modules + "faults/faultstest"},
 		{sharedRule, modules + "shared/x.go", "internal/platform/typeid", "internal/platform/config"},
 		{sdkRule, "sdk/go/x.go", "sdk/go/common", mineRoot},
 		{sdkRule, appDir + "/x.go", domainDir, "sdk/go"},

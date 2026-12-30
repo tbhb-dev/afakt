@@ -1,0 +1,93 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package afaktrelease_test
+
+import (
+	"encoding/json"
+	"errors"
+	"os"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/theupdateframework/go-tuf/v2/metadata"
+
+	"go.tbhb.dev/afakt/internal/modules/afaktdistrib/internal/adapters/releaselist"
+)
+
+func piped(t *testing.T, key string, args ...string) map[string]string {
+	t.Helper()
+
+	reader, writer, pipeErr := os.Pipe()
+	status, stderr := runCommand(writer, "RELEASE_ROOT_KEY", key, args...)
+
+	var keys map[string]string
+
+	err := errors.Join(pipeErr, writer.Close(), json.NewDecoder(reader).Decode(&keys))
+	if status != 0 || err != nil {
+		t.Fatal(status, stderr, err)
+	}
+
+	return keys
+}
+
+func TestRenewReplacesTheOnlineKey(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	keys := piped(t, "", "root", "create", "--root", dir+"/1.root.json")
+	got := piped(
+		t, keys["root"], "root", "renew", "--replace-online-key", "--root", dir+"/1.root.json",
+	)
+
+	key, ok := (releaselist.Signer{Now: time.Now}).ParseKey(got["online"])
+	if !ok {
+		t.Fatal("no new online key")
+	}
+
+	public, publicErr := metadata.KeyFromPublicKey(key.Public())
+	root, rootErr := metadata.Root().FromFile(dir + "/2.root.json")
+
+	if errors.Join(publicErr, rootErr) != nil || public == nil || root == nil {
+		t.Fatal("unexpected root:", publicErr, rootErr)
+
+		return
+	}
+
+	id, err := public.ID()
+	for name, role := range root.Signed.Roles {
+		wrong := role == nil || !slices.Equal(role.KeyIDs, []string{id})
+		if name != metadata.ROOT && (err != nil || wrong) {
+			t.Fatal("the new key isn't the one key of", name, err)
+		}
+	}
+}
+
+func TestNoRootIsLeftWithoutItsKeys(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	keys := piped(t, "", "root", "create", "--root", dir+"/1.root.json")
+	file, fileErr := os.CreateTemp(t.TempDir(), "")
+	reader, gone, pipeErr := os.Pipe()
+
+	if fileErr != nil || pipeErr != nil || reader.Close() != nil {
+		t.Fatal(fileErr, pipeErr)
+	}
+
+	for stdout, want := range map[*os.File]string{file: "is not a pipe", gone: "write keys: "} {
+		for path, args := range map[string][]string{
+			dir + "/new.json":    {"root", "create", "--root", dir + "/new.json"},
+			dir + "/2.root.json": {"root", "renew", "--replace-online-key", "--root", dir + "/1.root.json"},
+		} {
+			status, stderr := runCommand(stdout, "RELEASE_ROOT_KEY", keys["root"], args...)
+			_, err := os.Stat(path)
+
+			if status != 1 || !strings.Contains(stderr, want) || err == nil {
+				t.Fatal(args, status, stderr, err)
+			}
+		}
+	}
+}
