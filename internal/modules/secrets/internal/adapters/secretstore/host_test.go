@@ -17,7 +17,7 @@ func TestUnsupported(t *testing.T) {
 	t.Parallel()
 
 	driver := host.New()
-	if _, unavailable := driver.(secret.Unavailable); !unavailable {
+	if _, unavailable := driver.Driver.(secret.Unavailable); !unavailable {
 		t.Skip("this host has a system secret store")
 	}
 

@@ -86,7 +86,7 @@ func TestCheckAnswers(t *testing.T) {
 func TestCheckStops(t *testing.T) {
 	provider, logs, token := fakeProvider(t), captureLogs(t), testToken()
 
-	for _, tc := range []struct { //nolint:varnamelen // Short table loop var.
+	for _, testCase := range []struct {
 		file, content, token string
 		code                 secrets.Code
 	}{
@@ -97,15 +97,15 @@ func TestCheckStops(t *testing.T) {
 		{"block-work", "1", token, secrets.CheckFailed},
 	} {
 		home := t.TempDir()
-		write(t, home, tc.file, tc.content)
-		requireCode(t, check(t.Context(), provider, home, tc.token), tc.code, tc.token)
-		noLeak(t, logs.String(), tc.token)
+		write(t, home, testCase.file, testCase.content)
+		requireCode(t, check(t.Context(), provider, home, testCase.token), testCase.code, testCase.token)
+		noLeak(t, logs.String(), testCase.token)
 
 		_, err := os.Stat(filepath.Join(home, "work"))
-		if read(home, "ran") != "" || read(home, tc.file) != tc.content ||
-			tc.file != settings && read(home, settings) != "" ||
-			tc.code == secrets.ValueInvalid && err == nil {
-			t.Fatalf("%s: a tool ran, or files changed", tc.file)
+		if read(home, "ran") != "" || read(home, testCase.file) != testCase.content ||
+			testCase.file != settings && read(home, settings) != "" ||
+			testCase.code == secrets.ValueInvalid && err == nil {
+			t.Fatalf("%s: a tool ran, or files changed", testCase.file)
 		}
 	}
 

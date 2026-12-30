@@ -3,8 +3,7 @@
 
 //go:build cgo
 
-//nolint:testpackage // The tests share a keychain with the store's internals.
-package storetest
+package storetest_test
 
 import (
 	"context"

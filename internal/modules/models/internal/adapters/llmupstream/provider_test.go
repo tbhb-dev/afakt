@@ -165,7 +165,7 @@ func (m *modelTrial) checkTimeout(
 	}
 
 	want := faults.Report{
-		Fault: modelfaults.ProviderUnreachable, Subject: "model provider", State: faults.Unresolved,
+		Fault: modelfaults.ProviderUnreachable(), Subject: "model provider", State: faults.Unresolved,
 		Since: detected, Tries: 1, Source: "llmgateway.forward",
 		LastError: "no response head within the time limit",
 	}

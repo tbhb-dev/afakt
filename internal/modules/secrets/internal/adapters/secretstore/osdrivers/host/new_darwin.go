@@ -10,11 +10,10 @@ import (
 	"path/filepath"
 
 	"go.tbhb.dev/afakt/internal/modules/secrets/internal/adapters/secretstore/osdrivers/macos"
-	"go.tbhb.dev/afakt/internal/modules/secrets/internal/adapters/secretstore/osdrivers/secret"
 )
 
 // New returns a store in the user's login keychain.
-func New() secret.Driver { //nolint:ireturn // The type differs between systems.
+func New() Store {
 	// Without a home folder the path doesn't exist, so calls report unavailable.
 	home, _ := os.UserHomeDir()
 
@@ -22,6 +21,6 @@ func New() secret.Driver { //nolint:ireturn // The type differs between systems.
 }
 
 // NewKeychain returns a store in the keychain file at path.
-func NewKeychain(path string) secret.Driver { //nolint:ireturn // As New does.
-	return macos.NewKeychain(path)
+func NewKeychain(path string) Store {
+	return Store{Driver: macos.NewKeychain(path)}
 }

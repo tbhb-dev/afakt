@@ -51,7 +51,7 @@ func Logged(log *slog.Logger, dial Dial) Dial {
 func Timeout(reporter faults.Reporter) func(context.Context) {
 	return func(ctx context.Context) {
 		reporter.Report(ctx, faults.Report{
-			Fault:     modelfaults.ServerHangs,
+			Fault:     modelfaults.ServerHangs(),
 			Subject:   "afakt server",
 			State:     faults.Unresolved,
 			Since:     time.Now(),

@@ -6,13 +6,17 @@ package faults
 
 import "go.tbhb.dev/afakt/internal/modules/faults"
 
-//nolint:gochecknoglobals // A declaration of a fault is an exported value.
-var (
-	// ProviderUnreachable is a model provider that doesn't answer.
-	ProviderUnreachable = faults.NewFailureMode("provider-unreachable")
-	// ServerHangs is an afakt server that stopped answering on an open connection.
-	ServerHangs = faults.NewFailureMode("server-hangs")
-)
+// ProviderUnreachable is a model provider that doesn't answer.
+func ProviderUnreachable() faults.FailureMode {
+	return faults.NewFailureMode("provider-unreachable")
+}
+
+// ServerHangs is an afakt server that stopped answering on an open connection.
+func ServerHangs() faults.FailureMode {
+	return faults.NewFailureMode("server-hangs")
+}
 
 // All returns every fault of model providers.
-func All() []faults.FailureMode { return []faults.FailureMode{ProviderUnreachable, ServerHangs} }
+func All() []faults.FailureMode {
+	return []faults.FailureMode{ProviderUnreachable(), ServerHangs()}
+}

@@ -16,7 +16,7 @@ import (
 func Timeout(reporter faults.Reporter, now func() time.Time) func(context.Context) {
 	return func(ctx context.Context) {
 		reporter.Report(ctx, faults.Report{
-			Fault:     modelfaults.ProviderUnreachable,
+			Fault:     modelfaults.ProviderUnreachable(),
 			Subject:   "model provider",
 			State:     faults.Unresolved,
 			Since:     now(),

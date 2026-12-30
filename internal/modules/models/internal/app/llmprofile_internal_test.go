@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package app //nolint:testpackage // Shares its fixture with the tests that look into memory.
+package app
 
 import (
 	"context"

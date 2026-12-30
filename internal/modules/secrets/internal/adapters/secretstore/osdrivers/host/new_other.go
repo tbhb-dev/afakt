@@ -11,6 +11,6 @@ import (
 
 // New returns a store that reports every call as unavailable, because this
 // build has no driver for a system store.
-func New() secret.Driver { //nolint:ireturn // The type differs between systems.
-	return secret.Unavailable{}
+func New() Store {
+	return Store{Driver: secret.Unavailable{}}
 }

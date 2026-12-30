@@ -42,9 +42,9 @@ go_test(
     name = "app_test",
     srcs = [
         "export_test.go",
-        "llmprofile_resolve_test.go",
-        "llmprofile_test.go",
-        "llmprofile_view_test.go",
+        "llmprofile_internal_test.go",
+        "llmprofile_resolve_internal_test.go",
+        "llmprofile_view_internal_test.go",
         "modelrequest_agy_test.go",
         "modelrequest_body_test.go",
         "modelrequest_codex_test.go",
