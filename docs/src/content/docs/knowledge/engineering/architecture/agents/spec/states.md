@@ -39,7 +39,7 @@ A launch has a `state`. Once it has ended, it also has an `outcome`, and most ou
 | `Failed` | `AnswerTooLarge` | The answer or the standard output went over its limit |
 | `Failed` | `OutputIncomplete` | A part of the stored output is missing, so nobody can tell whether there was an answer |
 | `Failed` | `PatchTooLarge` | The harness succeeded, and its [patch](../../workspaces/contents.md#the-patch-in-the-first-part) was over the limit. From [step 6](steps.md#steps) |
-| `Failed` | `PatchMissing` | The harness succeeded in a launch with a `repository`, and no whole patch arrived. From step 6 |
+| `Failed` | `PatchMissing` | The harness succeeded in a launch with a `workspace.folder`, and no whole patch arrived. From step 6 |
 | `Failed` | `WorkspaceFilesTooLarge` | The harness succeeded in a workspace without a repository, and [the archive of its files](../../workspaces/contents.md#the-archive-of-the-files) was over the limit. From [step 10](steps.md#steps) |
 | `Failed` | `WorkspaceFilesMissing` | The harness succeeded there, and no whole archive arrived. From step 10 |
 | `Failed` | A reason of a [failed output](../../workloads/input-output.md#output), such as `OutputInvalid` | The harness ended without an error, and the output folder failed |
