@@ -159,6 +159,8 @@ func serve(stopping *halt, connect Connect, driver func(dir string) hypervisor.D
 		return err
 	}
 
+	plan.records.orphanedBy(attached.gone)
+
 	room := newReception()
 
 	closeSocket, err := plan.listen(func(conn net.Conn, opcode byte) {

@@ -14,7 +14,10 @@ import (
 	"go.tbhb.dev/afakt/internal/driver/folders"
 )
 
-var errNoManagedFolder = errors.New("no folder for the workloads from the server")
+var (
+	errNoManagedFolder = errors.New("no folder for the workloads from the server")
+	errNoSpace         = errors.New("the disk for workloads has too little space left")
+)
 
 // Server reaches the folders of the workloads from the server on this computer,
 // for the named worker that keeps them.
@@ -92,12 +95,16 @@ func (s Server) Stop(ctx context.Context, start worker.Folder) error {
 func (s Server) Prepare(
 	ctx context.Context, needs worker.Preparation, progress func(int64),
 ) error {
-	provider, err := s.open(ctx)
+	provider, err := s.readied(ctx)
 	if err != nil {
 		return err
 	}
 
-	err = provider.Prepare(ctx, needs, progress)
+	err = s.space(provider.State)
+	if err == nil {
+		err = provider.Prepare(ctx, needs, progress)
+	}
+
 	if err != nil && ctx.Err() == nil {
 		err = worker.PreparationError{Reason: s.reason(provider.State, err), Cause: err}
 	}
@@ -131,7 +138,7 @@ func (s Server) Received(
 func (s Server) Boot(
 	ctx context.Context, start worker.Folder, room func(context.Context) bool,
 ) error {
-	provider, err := s.open(ctx)
+	provider, err := s.readied(ctx)
 	if err != nil {
 		return err
 	}
@@ -155,6 +162,35 @@ func (s Server) Held(ctx context.Context) (workload.Locks, error) {
 	locks.Unread = errors.Join(found.Unread...)
 
 	return locks, nil
+}
+
+// readied is open for a start that's to boot: with the supervisor beside this
+// program, the folders, and the blank disks.
+func (s Server) readied(ctx context.Context) (vmprovider.Provider, error) {
+	provider, err := s.open(ctx)
+	if err != nil {
+		return provider, err
+	}
+
+	starter := &boot{provider: provider}
+
+	_, err = starter.Prepare(ctx)
+
+	return starter.provider, errors.Join(err)
+}
+
+// space refuses a start when the disk of folder has too little room left.
+func (s Server) space(folder string) error {
+	if s.Free == nil {
+		return nil
+	}
+
+	free, err := s.Free(folder)
+	if err == nil && free < workload.MinFreeSpace {
+		err = errNoSpace
+	}
+
+	return errors.Join(err)
 }
 
 // reason says why a preparation in folder failed.

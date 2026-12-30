@@ -23,7 +23,10 @@ type recorder struct {
 	boot   marked
 	now    func() time.Time
 
-	ran       chan struct{} // Closes once startedAt is set.
+	ran chan struct{} // Closes once startedAt is set.
+	// orphaned closes when the worker of the workload has gone. An end after
+	// that is none of the command's own, and isn't recorded.
+	orphaned  <-chan struct{}
 	once      sync.Once
 	startedAt time.Time
 	endedAt   atomic.Pointer[time.Time]
@@ -89,6 +92,13 @@ func readAttempt(dir string, start ManagedStart) (marked, error) {
 	return attempt, err
 }
 
+// orphanedBy has the recorder keep no end that comes after gone has closed.
+func (r *recorder) orphanedBy(gone <-chan struct{}) {
+	if r != nil {
+		r.orphaned = gone
+	}
+}
+
 // watch has the session tell the recorder what happens to the main process.
 func (r *recorder) watch(config *supervisor.Config) {
 	if r == nil {
@@ -120,6 +130,12 @@ func (r *recorder) ranNow() {
 // exitedNow takes the end time. It never waits.
 func (r *recorder) exitedNow() {
 	r.ranNow()
+
+	select {
+	case <-r.orphaned:
+		return // The start is lost with its worker.
+	default:
+	}
 
 	moment := r.now().UTC().Round(0)
 	r.endedAt.CompareAndSwap(nil, &moment)

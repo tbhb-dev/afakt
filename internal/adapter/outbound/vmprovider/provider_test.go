@@ -612,7 +612,7 @@ func managedStandIn(t *testing.T, script string) (Provider, worker.Folder) {
 	claim := anIntent()
 	claim.Image, claim.ImageDigest = publishTools(t, reg)
 
-	err := errors.Join(os.MkdirAll(provider.Logs, privateDir), provider.Intend(claim))
+	err := errors.Join(provider.Intend(claim))
 
 	err = errors.Join(err, provider.Received(onlyStart(t, provider), aReceipt(time.Time{})))
 	if err != nil {
@@ -656,23 +656,27 @@ func TestRunStartKeepsFiles(t *testing.T) {
 }
 
 // A launch has worked if the main process ended before the supervisor's first
-// answer. The supervisor gets exactly what the intent and the receipt say.
+// answer, with any status, also one of a signal. The supervisor gets exactly what
+// the intent and the receipt say.
 func TestRunStartEndsAtOnce(t *testing.T) {
 	t.Parallel()
 
-	provider, start := managedStandIn(t, "touch work; "+wholeRecords)
+	for _, code := range []int{0, 255, workload.KilledStatus} {
+		script := strings.ReplaceAll(wholeRecords, `"code":0`, `"code":`+strconv.Itoa(code))
+		provider, start := managedStandIn(t, "touch work; "+script)
 
-	err := provider.RunStart(t.Context(), start, free)
-	again := provider.RunStart(t.Context(), start, free)
-	record, readErr := readBoot(start.Dir)
-	got := onlyStart(t, provider)
+		err := provider.RunStart(t.Context(), start, free)
+		again := provider.RunStart(t.Context(), start, free)
+		record, readErr := readBoot(start.Dir)
+		got := onlyStart(t, provider)
 
-	if errors.Join(err, again, readErr) != nil || got.ExitCode == nil || *got.ExitCode != 0 ||
-		got.Cause != nil {
-		t.Fatalf("launch: %v, %v, %v, %+v", err, again, readErr, got)
+		if errors.Join(err, again, readErr) != nil || got.ExitCode == nil ||
+			*got.ExitCode != code || got.Cause != nil {
+			t.Fatalf("launch: %v, %v, %v, %+v", err, again, readErr, got)
+		}
+
+		checkBootRecord(t, record)
 	}
-
-	checkBootRecord(t, record)
 }
 
 // checkBootRecord wants what the intent and the receipt of managedStandIn say.

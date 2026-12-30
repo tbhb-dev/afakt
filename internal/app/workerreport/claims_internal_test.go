@@ -30,7 +30,7 @@ type claimWorld struct {
 	claimed, stop bool
 	deadline      time.Time
 	lose, full    bool
-	claims        int
+	claims, boots int
 	stored        []time.Time // Each deadline that the folder has had.
 	broken        string
 }
@@ -105,6 +105,25 @@ func (w *claimWorld) Preparation(context.Context, worker.Claim) (worker.Preparat
 }
 
 func (w *claimWorld) Refuse(context.Context, worker.Refusal) error { return nil }
+
+// Boot boots a claimed start once, as the folder's records allow.
+func (w *claimWorld) Boot(context.Context, worker.Folder, func(context.Context) bool) error {
+	w.locked(func() {
+		if len(w.disks.starts) == 0 || len(w.stored) == 0 {
+			w.broken = "a boot without a receipt on the disk"
+
+			return
+		}
+
+		stored := &w.disks.starts[0]
+		if stored.Unbooted && stored.Cause == nil {
+			stored.Unbooted = false
+			w.boots++
+		}
+	})
+
+	return nil
+}
 
 // Claim claims the reserved start once, and a repeat gets the same receipt. A
 // lost answer comes after the claim.
@@ -236,6 +255,18 @@ func (w *claimWorld) moved() bool {
 	})
 }
 
+// bootFault says what's wrong with the boots.
+func (w *claimWorld) bootFault() string {
+	switch {
+	case w.boots > 1:
+		return "two boots"
+	case w.claimed && !w.stop && w.boots != 1:
+		return "a claimed start never booted"
+	default:
+		return ""
+	}
+}
+
 // claimFault says what's wrong once the faults have ended.
 func (w *claimWorld) claimFault() string {
 	switch {
@@ -248,11 +279,12 @@ func (w *claimWorld) claimFault() string {
 	case !w.claimed && !w.stop:
 		return "the start was never claimed"
 	default:
-		return ""
+		return w.bootFault()
 	}
 }
 
-// Safety: a claim goes out only with a stored intent, and the deadline stays the
+// Safety: a boot comes only with a stored receipt and at most once, a claim only
+// with a stored intent, and the deadline stays the
 // same. Liveness: over any order of losses, restarts, stops and a full disk, the
 // answer to each claim is stored in the end.
 func TestClaimOrders(t *testing.T) {

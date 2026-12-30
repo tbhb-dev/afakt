@@ -248,6 +248,14 @@ func (p Provider) launchStart(
 		return errors.Join(err, lock.Unlock())
 	}
 
+	// The log of the supervisor needs its folder.
+	if p.Logs != "" {
+		err = files.MakePrivate(p.Logs)
+		if err != nil {
+			return errors.Join(err, lock.Unlock())
+		}
+	}
+
 	life, lifeEnd, err := os.Pipe()
 	if err != nil {
 		return errors.Join(err, lock.Unlock())

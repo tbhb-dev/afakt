@@ -6,13 +6,16 @@
 package vmprovider //nolint:testpackage // Exercise private supervision.
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
+	"io/fs"
 	"log/slog"
 	"net"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -23,6 +26,7 @@ import (
 	"time"
 
 	"golang.org/x/sys/unix"
+	"pgregory.net/rapid"
 
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	"go.tbhb.dev/afakt/internal/adapter/control"
@@ -633,4 +637,164 @@ func TestTakeGraceful(t *testing.T) {
 	if err != nil || ack[0] != graceOp || stopping.forced.Err() != nil {
 		t.Errorf("stop: %q, %v", ack, err)
 	}
+}
+
+// frames is a tunnel of a main process that writes out and then ends. It keeps
+// what it got as input.
+type frames struct {
+	out    []shared.Frame
+	stuck  bool // The process never reads.
+	closed chan struct{}
+	mu     sync.Mutex
+	got    bytes.Buffer
+	ended  bool
+}
+
+func (f *frames) ReadFrame() (shared.Frame, error) {
+	if len(f.out) == 0 {
+		var none shared.Frame
+
+		return none, io.ErrUnexpectedEOF
+	}
+
+	next := f.out[0]
+	f.out = f.out[1:]
+
+	if next.Channel == shared.Status && !f.stuck {
+		<-f.closed // Only once the input has arrived.
+	}
+
+	return next, nil
+}
+
+func (f *frames) WriteFrame(frame shared.Frame) error {
+	if f.stuck {
+		<-f.closed
+
+		return io.ErrClosedPipe
+	}
+
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	if frame.Channel == shared.EndOfInput {
+		f.ended = true
+		close(f.closed)
+
+		return nil
+	}
+
+	_, err := f.got.Write(frame.Payload)
+
+	return errors.Join(err)
+}
+
+func (f *frames) Close() error {
+	if f.stuck {
+		close(f.closed)
+	}
+
+	return nil
+}
+
+// attaches hands out the streams of one process.
+func attaches(process *frames) attachMain {
+	return func(
+		context.Context, guestv1.AttachParams,
+	) (guestv1.AttachResult, control.Tunnel, error) {
+		var result guestv1.AttachResult
+
+		return result, process, nil
+	}
+}
+
+func aProcess(stuck bool) *frames {
+	process := new(frames)
+	process.stuck, process.closed = stuck, make(chan struct{})
+	process.out = []shared.Frame{
+		{Channel: shared.Output, Payload: []byte("hello ")},
+		{Channel: shared.ErrorOutput, Payload: []byte("oops")},
+		{Channel: shared.Output, Payload: []byte("world")},
+		{Channel: shared.Status, Payload: nil},
+	}
+
+	return process
+}
+
+// Safety: the command gets exactly the bytes of its input, once, and then its
+// end, however many frames they take. Its output stays, up to the limit.
+func TestRunMainStreams(t *testing.T) {
+	t.Parallel()
+
+	rapid.Check(t, func(run *rapid.T) {
+		dir := t.TempDir()
+		size := rapid.SampledFrom([]int{
+			0, 1, shared.MaxPayload - 1, shared.MaxPayload, 3*shared.MaxPayload + 7,
+		}).Draw(run, "size")
+		input := bytes.Repeat([]byte{'a', 'b', 'c'}, size/3+1)[:size]
+		write(t, dir, inputFile, string(input))
+
+		process := aProcess(false)
+
+		err := runMain(t.Context(), attaches(process), dir, 8)
+		folder := os.DirFS(dir)
+		stdout, outErr := fs.ReadFile(folder, stdoutFile)
+		stderr, errErr := fs.ReadFile(folder, stderrFile)
+
+		if errors.Join(err, outErr, errErr) != nil || !process.ended ||
+			!bytes.Equal(process.got.Bytes(), input) ||
+			string(stdout) != "hello wo" || string(stderr) != "oops" {
+			run.Fatalf("%v: %d bytes in, %q, %q", err, process.got.Len(), stdout, stderr)
+		}
+	})
+}
+
+// A start without input gets an empty one that's closed at once, and a command
+// that never reads holds up neither its output nor its end.
+func TestRunMainWithoutReading(t *testing.T) {
+	t.Parallel()
+
+	empty := aProcess(false)
+	err := runMain(t.Context(), attaches(empty), t.TempDir(), keptOutput)
+
+	if err != nil || !empty.ended || empty.got.Len() != 0 {
+		t.Errorf("without input: %v, %d bytes", err, empty.got.Len())
+	}
+
+	dir := t.TempDir()
+	write(t, dir, inputFile, "unread")
+
+	err = runMain(t.Context(), attaches(aProcess(true)), dir, keptOutput)
+	if err != nil {
+		t.Errorf("never read: %v", err)
+	}
+}
+
+// Safety: an end that comes after the worker has gone isn't the command's own,
+// and isn't recorded.
+func TestOrphanedExit(t *testing.T) {
+	t.Parallel()
+
+	provider := managedProvider(t)
+	dir := managedFolder(t, provider, profileOwner)
+	rec := recorderOf(dir)
+	gone := make(chan struct{})
+	rec.orphanedBy(gone)
+	told := watched(rec)
+	err := told.config.Created()
+
+	close(gone)
+	rec.exitedNow()
+
+	err = errors.Join(err, rec.recordExit(137))
+	_, finished := os.Stat(filepath.Join(dir, finishedRecord))
+	_, started := os.Stat(filepath.Join(dir, startedRecord))
+
+	if err != nil || !errors.Is(finished, os.ErrNotExist) || started != nil {
+		t.Errorf("%v, finished %v, started %v", err, finished, started)
+	}
+
+	var local *recorder
+
+	local.orphanedBy(gone)
 }

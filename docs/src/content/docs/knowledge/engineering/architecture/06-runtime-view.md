@@ -157,7 +157,7 @@ Ending the launch cuts every stream within a second of the commit, and later req
 
 The guest [fills the workspace](workspaces/volume.md#the-first-instance-only) once, before the workload's first container starts.
 
-On `main`, nothing claims a workload yet. A start checks the free disk space first, and then fetches the images and checks each part by its digest, before the supervisor runs.
+On `main`, a named worker claims its reservations, although only a test can make one. A local start checks the free disk space first, and then fetches the images and checks each part by its digest, before the supervisor runs.
 
 ## Idle conversations
 
@@ -179,7 +179,7 @@ A named worker also keeps the workloads that come from the server, in folders of
 
 The supervisor of such a workload records what happens to its command, each record before the step that it allows:
 
-1. The start and its reservation are in the folder before anything boots there. No worker launches such a workload yet.
+1. The start and its reservation are in the folder before anything boots there, with the receipt, and the record of the attempt.
 2. Right after `container.create`, which doesn't start anything, the supervisor writes a marker with the start, the reservation, the attempt, and the identity of this boot. Without the marker on the disk, nothing starts, and nobody can attach. It says that a command may have run, and never that one has.
 3. At the first successful answer to `container.start`, or at `container.exited` if that comes first, it takes the start time from the host's clock. It writes that once, and tries again after a failure.
 4. The exit status and the end time follow the start time onto the disk, once the main process has exited. The guest's own times don't count anywhere.
@@ -189,6 +189,29 @@ Slow work on the folders, such as deleting the boot files of a dead supervisor, 
 1. An exit status goes to the server at once, as an outcome. The server keeps the room of the start, because its virtual machine may still run.
 2. To prove that the virtual machine has ended, the worker checks that no process holds the folder's lock or still runs as its supervisor, and that the boot files don't exist anymore. Only then does the end go, with a note whether there's a marker. With a marker and no exit status, its reason is `lost`: the command may have run, so the worker doesn't start it again. Without a marker, it's `not-started`, because the command didn't run.
 3. The worker repeats a message with a pause that grows up to a minute, also after its own restart. Once the server answers, it writes the answer into the folder and leaves the start out of its reports. The files stay.
+
+The way from a reservation to the end has these steps. No route creates a start yet, so only a test can begin it:
+
+```mermaid
+sequenceDiagram
+    participant S as Server
+    participant W as Worker
+    participant V as Supervisor
+    W->>S: report
+    S-->>W: the start is reserved for you
+    W->>S: preparation
+    W->>W: fetch the images, write the intent
+    W->>S: claim
+    S-->>W: receipt with the command and the deadline
+    W->>W: write the receipt and the attempt
+    W->>V: boot
+    V->>V: marker, start time, exit status
+    W->>S: outcome
+    W->>W: prove that the machine is gone
+    W->>S: end
+```
+
+A worker works from the folders alone, so no workflow takes part. Right before a boot, it looks at the receipt, the folder's lock, the marker, the attempt, a stop, the deadline, and the room. Each check can forbid the boot by itself. The supervisor attaches to the main process itself, and keeps its output in the folder.
 
 For these workloads, `--local` commands answer with a refusal. In the folders of local ones, the worker looks only at the locks of its slot.
 

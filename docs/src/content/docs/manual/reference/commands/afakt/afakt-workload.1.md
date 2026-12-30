@@ -142,7 +142,7 @@ A [named worker](afakt-worker-start.1.md#description) keeps the workloads that c
 workload "ID": it's a workload from the server, so --local commands don't reach it
 ```
 
-`list --local` leaves them out. Nobody can create such a workload yet.
+`list --local` leaves them out. [The worker's page](afakt-worker-start.1.md#workloads-from-the-server) says how it runs them. Nobody can create such a workload yet.
 
 ## Files
 

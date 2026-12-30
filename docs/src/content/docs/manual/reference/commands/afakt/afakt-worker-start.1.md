@@ -39,11 +39,24 @@ Starts the worker and runs it in the foreground until you interrupt it or it get
 
 An unnamed worker only answers health checks. With `--name` on macOS, it connects to Temporal once [no workload has its slot](#crashes-and-restarts-during-a-run), and polls the task queue `agents/NAME` for `AgentLauncher` workflows and `RunHarness` activities. Named startup requires both `--temporal-address` and `--temporal-namespace`. Give each computer its own name, because two workers with the same name share their runs. PostgreSQL and NATS settings have no effect on the worker.
 
-On Linux, a named worker takes no launches yet. It logs the warning `the worker takes no launches` once, never connects to Temporal, and only answers health checks and reports to the server. A launch that names it stays in its queue. It still needs both Temporal options. Windows has no named worker.
+On Linux, a named worker takes no launches yet. It logs the warning `the worker takes no launches` once, never connects to Temporal, and only answers health checks and reports to the server. It does run [workloads from the server](#workloads-from-the-server). A launch that names it stays in its queue. It still needs both Temporal options. Windows has no named worker.
 
 Once it has saved [its ID and run number](#files), a named worker reports to the [server](afakt-server-start.1.md#description) on `link.sock` for as long as it runs. It has one report open at a time. After an answer, the next report follows, but never sooner than ten seconds after the one before it began.
 
 Each report gives the ID, name, run number, sequence number, afakt version, operating system, processor architecture, and hypervisor. The sequence number starts at 1 and goes up with each attempt, also after one that failed. On macOS, the report says `Ready` is true, or false with the reason `LegacyWorkloadBusy` while a workload has the worker's slot. That's while it runs a launch, and while the supervisor of an earlier workload still runs. On Linux, it says `Ready` is false, with the reason `TakesNoLaunchesYet`. A report also lists each start of a [workload from the server](afakt-workload.1.md#workloads-from-the-server) that the worker still has, and takes its slot while its virtual machine isn't proven gone. The worker reads that list from the folders of these workloads before each report. If it can't read one of them or one of its records, the report says that the list isn't complete, and `Ready` is false with the reason `WorkloadFoldersUnread`. The log has the folder's path. It takes no launch then, and looks again at each report. The worker also sends the server the outcome and the end of each such start, and repeats a message until the server answers. Its capacity is the computer's processors and memory, with one workload at a time. Its room for workloads is that capacity less what the computer's owner keeps, which [afakt.toml(5)](afakt.toml.5.md#the-worker-table) sets. By default, that's 8 GiB of memory and no processor. For the memory that each workload takes besides its guest's, it gives 512 MiB, which nobody has measured yet.
+
+## Workloads from the server
+
+The server's answer to a report lists the worker's reservations. No route or command creates such a start yet, so this has no effect today. For each reservation, a named worker does the following on macOS and on Linux amd64:
+
+1. It fetches the images, and checks that the disk has room. If it can't, it tells the server why, and doesn't claim.
+2. It writes its intent into a folder of the workload, and claims the start. It sends the same claim again until an answer is on the disk.
+3. It boots one virtual machine for the start. The image's command doesn't run if the start has one of its own. Nobody attaches to it. The worker's folder keeps the first 64 MiB of each output stream, in the files `stdout` and `stderr`. The server doesn't get the output.
+4. After the command ends or a stop, it sends the server the outcome and the end.
+
+Each start gets one boot at most. If the boot fails, the start ends. A stop sends the command `TERM`, and `KILL` once the grace period is over. A supervisor that doesn't answer within one second ends at once, with its virtual machine.
+
+**If you stop or restart the worker, its running workloads end.** The command gets `TERM`, and the server shows the start as `lost`. Its files stay, and it never boots again. A claimed start that hadn't begun to boot boots after the restart.
 
 If the worker can't read the computer's memory, it doesn't send a report, and logs `worker report failed` with `read the total memory` and the reason. It tries again every ten seconds.
 

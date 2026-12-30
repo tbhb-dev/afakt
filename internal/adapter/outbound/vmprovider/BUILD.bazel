@@ -25,6 +25,7 @@ go_library(
         "managedboot.go",
         "managedrecords.go",
         "managedstop.go",
+        "managedstreams.go",
         "model.go",
         "prepare.go",
         "provider.go",
