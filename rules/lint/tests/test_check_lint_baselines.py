@@ -859,6 +859,9 @@ def old(repo: Path) -> Path:
         "internal/httpapi",
         "internal/guestclient",
         "sdk/go",
+        "cmd/afakt-watchdog-next",
+        "cmd/afakt-entrypoint",
+        "test/e2e/afakt-watchdog-next",
     ],
 )
 def test_copy_passes(old: Path, folder: str) -> None:
@@ -888,7 +891,11 @@ def test_copy_with_the_same_line_passes(old: Path, content: str) -> None:
     ("path", "content"),
     [
         ("internal/app/b.go", OLD_GO),
-        ("cmd/afakt-next/b.go", OLD_GO),
+        ("cmd/afakt-watchdog/b.go", OLD_GO),
+        ("cmd/afakt-entrypointx/b.go", OLD_GO),
+        ("cmd/afakt/watchdog-next/b.go", OLD_GO),
+        ("test/e2e/afakt-watchdog/b.go", OLD_GO),
+        ("test/integration/api-next/b.go", OLD_GO),
         ("internal/platformx/b.go", OLD_GO),
         (NEW_PATH, OLD_GO.replace("var a ", "var b ")),
         (NEW_PATH, OLD_GO.replace("r.Close", "w.Close")),
@@ -1050,7 +1057,8 @@ def test_new_comment_on_moved_code_passes(plain: Path, path: str, content: str) 
         ("internal/platform/renamed.go", noted(SHORT)),
         ("internal/platform/a.sh", f"# shellcheck disable=SC2086  # {GOOD_REASON}\n"),
         ("internal/app/a.go", noted(LONG)),
-        ("cmd/afakt-next/a.go", noted(SHORT)),
+        ("cmd/afakt/a.go", noted(SHORT)),
+        ("test/e2e/afakt-watchdog-next/a.go", noted("\tfor range 3 {\n")),
     ],
 )
 def test_new_comment_on_other_code_fails(plain: Path, path: str, content: str) -> None:

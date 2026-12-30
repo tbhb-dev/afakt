@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+direction: right
+
+created: Workload recorded {shape: oval}
+following: Following the instance
+deleting: Waiting for cleanup
+finished: Workload terminated {shape: oval}
+
+created -> following: server starts workflow
+following -> following: stop at deadline, or request next instance
+following -> deleting: server records deletion
+deleting -> finished: cleanup confirmed

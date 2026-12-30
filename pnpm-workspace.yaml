@@ -15,6 +15,7 @@ packages:
   - design/packages/starlight-sidebar
   - design/packages/starlight-theme
   - docs
+  - sdk/ts
   - web
 
 allowBuilds: {}

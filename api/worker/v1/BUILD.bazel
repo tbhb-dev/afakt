@@ -8,7 +8,6 @@ load("//api:defs.bzl", "api_group")
 repo_files(exclude = ["openapi.yaml"])
 
 api_group(
-    sdk_doc = True,
     uses = [
         "workers",
         "workloads",
