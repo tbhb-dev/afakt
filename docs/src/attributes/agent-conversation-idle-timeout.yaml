@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: Attribute
+title: Idle timeout
+x-afakt-id: 01mb287h99ffyshhxtg0bgpkt5
+x-afakt-attribute-status: draft
+x-afakt-relations:
+  part-of: [../objects/agent-conversation.yaml]
+x-afakt-attribute:
+  kind: core
+  from: {route: "GET /api/v1/agent-conversations/{id}", fields: [spec]}

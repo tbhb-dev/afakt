@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: Attribute
+title: Ended
+x-afakt-id: 01mb286za1e0pre7rqwz1b0bj9
+x-afakt-attribute-status: draft
+x-afakt-relations:
+  part-of: [../objects/agent-launch.yaml]
+x-afakt-attribute:
+  kind: metadata
+  from: The list of launches has it as `endedAt`, and the field names of a record can't have capitals

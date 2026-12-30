@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: Attribute
+title: Started
+x-afakt-id: 01mb286z1neyqawk5x8c2y6rfa
+x-afakt-attribute-status: draft
+x-afakt-relations:
+  part-of: [../objects/agent-launch.yaml]
+x-afakt-attribute:
+  kind: metadata
+  from: The list of launches has it as `startedAt`, and the field names of a record can't have capitals

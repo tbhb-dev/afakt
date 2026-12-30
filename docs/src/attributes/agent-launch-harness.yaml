@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: Attribute
+title: Harness
+x-afakt-id: 01mb286yt5e0r9nw2nhcyqdzn3
+x-afakt-attribute-status: draft
+x-afakt-relations:
+  part-of: [../objects/agent-launch.yaml]
+x-afakt-attribute:
+  kind: metadata
+  from: {route: GET /api/v1/agent-launches, fields: [harness]}

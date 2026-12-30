@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: Attribute
+title: Outcome
+x-afakt-id: 01mb286y20evgsyjgseqy8pdp4
+x-afakt-attribute-status: draft
+x-afakt-relations:
+  part-of: [../objects/agent-launch.yaml]
+x-afakt-attribute:
+  kind: metadata
+  from: {route: GET /api/v1/agent-launches, fields: [outcome]}
+  values:
+    Succeeded:
+      words: Succeeded
+    Failed:
+      words: Failed
+    Cancelled:
+      words: Cancelled
+      means: Somebody stopped it.
+    TimedOut:
+      words: Timed out
+      means: The time limit ended before the harness did.
+    Lost:
+      words: Lost
+    Refused:
+      words: Refused

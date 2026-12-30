@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: Attribute
+title: Harness
+x-afakt-id: 01mb2874npfnsb7mwnepmfr8nz
+x-afakt-attribute-status: draft
+x-afakt-relations:
+  part-of: [../objects/agent-profile.yaml]
+x-afakt-attribute:
+  kind: metadata
+  from: {route: "GET /api/v1/agent-profiles/{name}", fields: [spec]}
+  values:
+    claude:
+      words: Claude Code
+    codex:
+      words: Codex
+    agy:
+      words: agy

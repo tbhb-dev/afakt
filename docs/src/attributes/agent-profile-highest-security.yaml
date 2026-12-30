@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: Attribute
+title: Highest security level
+x-afakt-id: 01mb287688f18rfa3vkvxfv5sr
+x-afakt-attribute-status: draft
+x-afakt-relations:
+  part-of: [../objects/agent-profile.yaml]
+x-afakt-attribute:
+  kind: core
+  from: {route: "GET /api/v1/agent-profiles/{name}", fields: [spec]}
+  values:
+    Strict:
+      words: Strict
+    Standard:
+      words: Standard
+    Privileged:
+      words: Privileged

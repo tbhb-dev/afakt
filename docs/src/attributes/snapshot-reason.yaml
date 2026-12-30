@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: Attribute
+title: Reason
+x-afakt-id: 01mb2871xxedjsaqyp7k6m3c8a
+x-afakt-attribute-status: draft
+x-afakt-relations:
+  part-of: [../objects/snapshot.yaml]
+x-afakt-attribute:
+  kind: core
+  from: The approved pages don't have a route that reads a snapshot

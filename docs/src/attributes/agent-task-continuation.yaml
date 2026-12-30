@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: Attribute
+title: After an interruption
+x-afakt-id: 01mb287bmdeb7saanpv997n07w
+x-afakt-attribute-status: draft
+x-afakt-relations:
+  part-of: [../objects/agent-task.yaml]
+x-afakt-attribute:
+  kind: core
+  from: {route: "GET /api/v1/agent-tasks/{id}", fields: [spec]}
+  values:
+    Session:
+      words: Keep everything
+      means: The new launch gets what the harnesses left behind, and the conversation so far.
+    Memory:
+      words: Keep notes
+      means: The new launch gets what the harnesses noted for themselves, in a new conversation.
+    "None":
+      words: Start fresh
+      means: The new launch gets a new conversation.

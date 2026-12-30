@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: Attribute
+title: Owner
+x-afakt-id: 01mb286v17ek9scnd6mve0nbne
+x-afakt-attribute-status: draft
+x-afakt-relations:
+  part-of: [../objects/workload.yaml]
+x-afakt-attribute:
+  kind: metadata
+  from: The approved pages don't have a route that reads a workload

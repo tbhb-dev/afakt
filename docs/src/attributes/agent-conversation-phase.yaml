@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: Attribute
+title: Phase
+x-afakt-id: 01mb287fyrfg69pf733qqp774w
+x-afakt-attribute-status: draft
+x-afakt-relations:
+  part-of: [../objects/agent-conversation.yaml]
+x-afakt-attribute:
+  kind: metadata
+  from: {route: "GET /api/v1/agent-conversations/{id}", fields: [status]}

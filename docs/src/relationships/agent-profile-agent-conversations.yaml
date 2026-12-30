@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: Relationship
+title: Agent conversations
+x-afakt-id: 01mb2873f0fgb9vaa53cbr044g
+x-afakt-relationship-status: draft
+x-afakt-relations:
+  part-of: [../objects/agent-profile.yaml]
+x-afakt-relationship:
+  to: ../content/docs/knowledge/terms/agent-conversation.md
+  count: many
+  says: They keep the version that they got.

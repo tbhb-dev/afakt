@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: Attribute
+title: Answer
+x-afakt-id: 01mb286yk5f1grj34j8689zh8p
+x-afakt-attribute-status: draft
+x-afakt-relations:
+  part-of: [../objects/agent-launch.yaml]
+x-afakt-attribute:
+  kind: core
+  from: {route: "GET /api/v1/agent-tasks/{id}/launches/{launch}", fields: [answer]}
