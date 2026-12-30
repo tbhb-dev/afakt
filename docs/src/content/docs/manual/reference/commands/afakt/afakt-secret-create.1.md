@@ -51,6 +51,7 @@ First, sign in with the service's own tool, or create a key there. Then paste th
 | `anthropic-api-key`, `openai-api-key`, `gemini-api-key` | The vendor's API | You paste a key |
 | `github-packages-token` | Private images on GitHub | You paste a classic token with only `read:packages` |
 | `ssh-key` | Nothing yet. Later, signing an agent's commits | Send the key's file through the [server's Unix socket](#store-an-ssh-key-through-the-server) |
+| `github-app` | Nothing yet. Later, pushing as a GitHub App | Send the App's ID and key through the [server's Unix socket](#store-the-key-of-a-github-app-through-the-server) |
 
 The server uses `claude` to check a Claude token and checks an imported Codex sign-in locally.
 
@@ -182,7 +183,7 @@ jq -Rs '{name: "signing", type: "ssh-key", data: {privateKey: .}}' "$folder/sign
   curl --unix-socket "$socket" --json @- http://localhost/api/v1/secrets
 ```
 
-Set `socket` to the server's Unix socket, whose default on macOS is under [Files in afakt-server-start(1)](afakt-server-start.1.md#files). The secret has the state `ready`.
+Set `socket` to the server's Unix socket, whose default on macOS is under [Files in afakt-server-start(1)](afakt-server-start.1.md#files). The response shows the state `ready`. Look for it before you go on, because `curl` also ends without an error if the server refuses the key.
 
 Then [add the public key to your GitHub account](https://docs.github.com/en/authentication/connecting-to-github-with-ssh/adding-a-new-ssh-key-to-your-github-account) as a **signing key**. It's the file `signing.pub` in that folder, and afakt doesn't show it yet. After that, delete the folder.
 
@@ -190,6 +191,18 @@ Then [add the public key to your GitHub account](https://docs.github.com/en/auth
 cat "$folder/signing.pub"
 rm -r "$folder"
 ```
+
+### Store the key of a GitHub App through the server
+
+At GitHub, open the settings of your App, note its App ID, and generate a private key. GitHub downloads it as a `.pem` file. Put the file's path and the ID into this command.
+
+```sh
+jq -Rs '{name: "app", type: "github-app", data: {appID: 123456, privateKey: .}, skipCheck: true}' \
+  "$HOME/Downloads/my-app.private-key.pem" |
+  curl --unix-socket "$socket" --json @- http://localhost/api/v1/secrets
+```
+
+The server can't ask GitHub about the key yet, so the secret has the state `unchecked`. Without `skipCheck`, the response has status 502 and `check-failed`. Once the response shows that state, delete the file.
 
 ## Failures
 

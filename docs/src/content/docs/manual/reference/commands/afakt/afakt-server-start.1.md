@@ -62,7 +62,7 @@ To store a `codex-login`, send the contents of Codex's `auth.json`. The server c
 
 To store a `github-packages-token`, use the same route with a classic GitHub token. The server checks the token each time you create a record. See [afakt-secret-create(1)](afakt-secret-create.1.md#store-a-github-packages-token-through-the-server).
 
-To store an `ssh-key`, send the key from its file. [See how to store an SSH key.](afakt-secret-create.1.md#store-an-ssh-key-through-the-server) afakt doesn't use the key yet.
+To store an `ssh-key` or a `github-app`, send the key from its file. [See how to store an SSH key](afakt-secret-create.1.md#store-an-ssh-key-through-the-server) and [the key of a GitHub App](afakt-secret-create.1.md#store-the-key-of-a-github-app-through-the-server). afakt doesn't use these keys yet.
 
 To store an `agy-login`, send the file of `agy`'s sign-in with `skipCheck` set to `true`, because the server can't check it yet. [See how to send it.](afakt-secret-create.1.md#store-an-agy-sign-in-through-the-server)
 
