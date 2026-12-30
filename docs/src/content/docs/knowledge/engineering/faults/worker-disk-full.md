@@ -48,6 +48,7 @@ A [workload from the server](../../../manual/reference/commands/afakt/afakt-work
 The harm depends on which write fails:
 
 - A launch that can't record its start fails, and doesn't leave a folder.
+- A failed write of the boot record after that leaves the folder with only the start. The worker then [can't use the folder](worker-workload-folder-unread.md) until a person moves it away.
 - A workload whose marker write fails doesn't get a container, and ends.
 - A late write can still add the start time and the exit status. If the machine ends first, the server gets an end without one of them.
 
