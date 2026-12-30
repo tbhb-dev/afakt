@@ -55,7 +55,7 @@ The program that runs a workload's virtual machine ends with a restart of the Ma
 : The workload and its files no longer exist.
 
 `1`
-: The deletion failed, or no local workload has that ID. If the workload stopped but some of its files are still there, such as a file that someone locked in Finder, the error says which folder they're in and why. Correct the cause and run the command again.
+: The deletion failed, or no local workload has that ID. `delete` also refuses the ID of a [workload from the server](afakt-workload.1.md#workloads-from-the-server), and keeps its files. If the workload stopped but some of its files are still there, such as a file that someone locked in Finder, the error says which folder they're in and why. Correct the cause and run the command again.
 
 ## Examples
 

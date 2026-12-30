@@ -53,7 +53,7 @@ For reading, the owner calls `GET /api/v1/workloads/{id}/starts/{start}/output/{
 
 ### Entries in a report
 
-In each report on `link.sock`, a named worker can list the starts that it has. For each one, it gives the ID, the reservation number, and a phase: `preparing`, `starting`, `running`, or `ending`. After the main process has started, the entry also has that time. A list has at most 128 entries. If it's longer, the server refuses the whole report. Two more fields say whether the list is complete, and which control number the worker stored last. Today's workers send none of these.
+In each report on `link.sock`, a named worker can list the starts that it has. For each one, it gives the ID, the reservation number, and a phase: `preparing`, `starting`, `running`, or `ending`. After the main process has started, the entry also has that time. A list has at most 128 entries. If it's longer, the server refuses the whole report. Two more fields say whether the list is complete, and which control number the worker stored last.
 
 The server keeps the first time that it gets for a main process, and neither a later report nor an older one can move it. It accepts a report with a start that it doesn't know, or that belongs to another worker. The database keeps the progress of a preparation, and has no column for the phase yet.
 
@@ -109,7 +109,7 @@ A claimed start is different. After a minute without a report, `GET` shows it as
 
 Sometimes a worker knows how the main process ended, but can't confirm that the virtual machine is gone. It then posts the outcome to `/v1/starts/{id}/outcome`, with its own ID, run, and reservation number. The message has the exit code or the reason why there's none, the times, and for each output stream the size and whether something is missing. `GET` on the start shows the outcome at once. Because the virtual machine may still exist, the start stays `claimed` and keeps its room. A deadline, a stop, or a loss that the host saw counts in place of the guest's exit code. The first outcome stays, and a repeated message gets the same answer.
 
-Once the virtual machine is gone, the worker posts the end to `/v1/starts/{id}/end`. Beside what an outcome message has, it says whether a marker for the creation of the machine existed. In one transaction, the server closes both output streams and ends the start, which gives the room back. An outcome that's already stored stays. Otherwise, the end brings it. The server also compares each stream's stored bytes with the expected size. If some didn't arrive, the stream is `missing`, whatever the worker says.
+Once the virtual machine is gone, the worker posts the end to `/v1/starts/{id}/end`. Beside what an outcome message has, it says whether a marker for the container existed. In one transaction, the server closes both output streams and ends the start, which gives the room back. An outcome that's already stored stays. Otherwise, the end brings it. The server also compares each stream's stored bytes with the expected size. If some didn't arrive, the stream is `missing`, whatever the worker says.
 
 A late or repeated end doesn't change anything, so a newer start of the same workload keeps its room.
 
@@ -170,6 +170,27 @@ On `main`, a restarted worker doesn't adopt a supervisor yet, and a launch ends 
 1. It tries the lock of every `.worker-NAME` file in its folder, also those of earlier names, without waiting.
 2. Its health check and its reports begin. As long as a supervisor keeps one of them locked, each report says that the worker isn't ready, with `LegacyWorkloadBusy`.
 3. It looks again every two seconds. Once all locks are free, it connects to Temporal and takes launches.
+
+A named worker also keeps the workloads that come from the server, in folders of their own beside those of local ones. After a restart, and before each report:
+
+1. It stores the control number of the last answer.
+2. It reads each of these folders: the lock first, then the records. Whatever it can't read, or finds contradicting another record, is no evidence, and the report then says that its list isn't complete and the worker isn't ready, with `WorkloadFoldersUnread`.
+3. It sends an entry for each start, until the server has had its last word and the virtual machine is gone. A virtual machine that isn't proven gone takes the worker's slot.
+
+The supervisor of such a workload records what happens to its command, each record before the step that it allows:
+
+1. The start and its reservation are in the folder before anything boots there. No worker launches such a workload yet.
+2. Right after `container.create`, which doesn't start anything, the supervisor writes a marker with the start, the reservation, the attempt, and the identity of this boot. Without the marker on the disk, nothing starts, and nobody can attach. It says that a command may have run, and never that one has.
+3. At the first successful answer to `container.start`, or at `container.exited` if that comes first, it takes the start time from the host's clock. It writes that once, and tries again after a failure.
+4. The exit status and the end time follow the start time onto the disk, once the main process has exited. The guest's own times don't count anywhere.
+
+Slow work on the folders, such as deleting the boot files of a dead supervisor, starts after the first report. The worker then tells the server how each start ran, from the folders alone:
+
+1. An exit status goes to the server at once, as an outcome. The server keeps the room of the start, because its virtual machine may still run.
+2. To prove that the virtual machine has ended, the worker checks that no process holds the folder's lock or still runs as its supervisor, and that the boot files don't exist anymore. Only then does the end go, with a note whether there's a marker. With a marker and no exit status, its reason is `lost`: the command may have run, so the worker doesn't start it again. Without a marker, it's `not-started`, because the command didn't run.
+3. The worker repeats a message with a pause that grows up to a minute, also after its own restart. Once the server answers, it writes the answer into the folder and leaves the start out of its reports. The files stay.
+
+For these workloads, `--local` commands answer with a refusal. In the folders of local ones, the worker looks only at the locks of its slot.
 
 The design goes further:
 
