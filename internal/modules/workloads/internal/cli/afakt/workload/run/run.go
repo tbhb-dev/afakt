@@ -1,0 +1,333 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+// Package run creates a workload on the server, streams its output, and returns its exit status.
+package run
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"time"
+
+	"github.com/spf13/cobra"
+
+	"go.tbhb.dev/afakt/internal/platform/cli"
+	sdk "go.tbhb.dev/afakt/sdk/go"
+	"go.tbhb.dev/afakt/sdk/go/workloads"
+)
+
+const (
+	// stopTimeout bounds the stop request sent after an interrupt or lost output stream.
+	stopTimeout = 10 * time.Second
+	// defaultPollInterval is the wait between polls while waiting for the start to end.
+	defaultPollInterval = 200 * time.Millisecond
+)
+
+// Server is what the command asks the server. The client of the API group workloads has it.
+type Server interface {
+	CreateWorkloadWithResponse(
+		ctx context.Context, body workloads.CreateWorkloadJSONRequestBody,
+		editors ...workloads.RequestEditorFn,
+	) (*workloads.CreateWorkloadResponse, error)
+	ReadWorkloadOutput(
+		ctx context.Context, id workloads.WorkloadID, start workloads.StartID,
+		stream workloads.ReadWorkloadOutputParamsStream, params *workloads.ReadWorkloadOutputParams,
+		editors ...workloads.RequestEditorFn,
+	) (*http.Response, error)
+	GetWorkloadStartWithResponse(
+		ctx context.Context, id workloads.WorkloadID, start workloads.StartID,
+		editors ...workloads.RequestEditorFn,
+	) (*workloads.GetWorkloadStartResponse, error)
+	StopWorkloadStartWithResponse(
+		ctx context.Context, id workloads.WorkloadID, start workloads.StartID,
+		body workloads.StopWorkloadStartJSONRequestBody, editors ...workloads.RequestEditorFn,
+	) (*workloads.StopWorkloadStartResponse, error)
+}
+
+// Spec describes the workload to create.
+type Spec struct {
+	Image       string
+	VCPUs       int
+	Memory      string
+	LLMProfile  string
+	GitHubToken string // Name of a stored github-token secret, never a value.
+	Command     []string
+}
+
+// Operations holds the workload actions reused from create, logs, view, and stop.
+// The parent workload package wires them to satisfy RFC 0018's M15 import rule.
+type Operations struct {
+	CheckArgs    func(*cobra.Command, []string) error
+	BindFlags    func(*cobra.Command) func(*cobra.Command, []string) (Spec, error)
+	Create       func(context.Context, Server, Spec) (*workloads.Workload, error)
+	Screen       func(io.Writer) (io.Writer, func() error)
+	Follow       func(context.Context, Server, string, string, time.Duration, io.Writer, io.Writer) error
+	ReadStart    func(context.Context, Server, string, string) (*workloads.WorkloadStart, error)
+	StopStart    func(context.Context, Server, string, string) (*workloads.WorkloadStart, error)
+	PollInterval time.Duration
+}
+
+// Options is what the command gets from its program.
+type Options struct {
+	Client  func() (*sdk.Client, error) // The server's, once the flags are parsed.
+	Process cli.Process
+	Output  *cli.OutputFlags
+	Ops     Operations
+}
+
+// Request is one workload run.
+type Request struct {
+	Spec         Spec
+	Ops          Operations
+	PollInterval time.Duration
+	Out          io.Writer
+	ErrOut       io.Writer
+	Errors       io.Writer // Raw command stderr for afakt's own warnings.
+}
+
+// Runner creates a workload, streams its output, and returns its exit status.
+type Runner func(context.Context, Server, Request) error
+
+// NewCmdRun constructs the run command.
+func NewCmdRun(opts Options, run Runner) *cobra.Command {
+	cmd := new(cobra.Command)
+	cmd.Use = "run --image REF [--vcpus N] [--memory SIZE] [--llm-profile PROVIDER:NAME] " +
+		"[--github-token SECRET] [-- COMMAND [ARG...]]"
+	cmd.Short = "Run a command in a new workload"
+	cmd.Long = "Create a workload on the server, stream its standard output and standard error " +
+		"as they arrive, and exit with the command's exit status. A command after -- is the " +
+		"container's own main process, sent as typed with no wrapper. An interrupt, SIGTERM, " +
+		"a closed terminal, or a lost output stream asks the server to stop the workload. " +
+		"A terminal shows control characters, control sequences and characters that turn the " +
+		"direction of text as text, other than line breaks, tabs and colors. A file or a " +
+		"pipe gets the bytes as they are.\n\n" +
+		"Exit status: the command's status when it runs, 2 on an interrupt, 125 for afakt's own failures."
+	cmd.Example = "  afakt workload run --image example.test/agent@sha256:0123... -- echo hello\n" +
+		"  afakt workload run --image example.test/agent@sha256:0123... " +
+		"--llm-profile claude-code:primary --github-token work -- agent"
+	// A usage error is afakt's own failure too, or it would read as the command's.
+	cmd.Args = func(command *cobra.Command, args []string) error {
+		return tool(cli.WrapArgs(opts.Ops.CheckArgs)(command, args))
+	}
+	cmd.SetFlagErrorFunc(func(command *cobra.Command, err error) error {
+		return tool(cli.FlagErrorFunc(command, err))
+	})
+
+	readSpec := opts.Ops.BindFlags(cmd)
+	cmd.RunE = func(command *cobra.Command, args []string) error {
+		return opts.execute(command, args, readSpec, run)
+	}
+
+	return cmd
+}
+
+func (opts Options) execute(
+	command *cobra.Command, args []string,
+	readSpec func(*cobra.Command, []string) (Spec, error), run Runner,
+) error {
+	spec, err := readSpec(command, args)
+	if err != nil {
+		return tool(cli.FlagErrorFunc(command, err))
+	}
+
+	mode, err := opts.Process.ReadOutput(opts.Output, command.OutOrStdout())
+	if err != nil {
+		return tool(cli.FlagErrorFunc(command, err))
+	}
+
+	out, endOut := opts.Ops.Screen(command.OutOrStdout())
+	errOut, endErr := opts.Ops.Screen(command.ErrOrStderr())
+
+	interval := opts.Ops.PollInterval
+	if interval <= 0 {
+		interval = defaultPollInterval
+	}
+
+	request := Request{
+		Spec:         spec,
+		Ops:          opts.Ops,
+		PollInterval: interval,
+		Out:          out,
+		ErrOut:       errOut,
+		Errors:       command.ErrOrStderr(),
+	}
+
+	err = opts.send(command.Context(), run, request)
+
+	// What a terminal writer held back shows also after a failure or interrupt.
+	flushErr := errors.Join(endOut(), endErr())
+	if err == nil && flushErr != nil {
+		err = tool(flushErr)
+	} else if flushErr != nil {
+		err = errors.Join(err, flushErr)
+	}
+
+	if err != nil {
+		return &cli.ModeError{Err: err, Mode: mode.OutputMode}
+	}
+
+	return nil
+}
+
+func (opts Options) send(ctx context.Context, run Runner, request Request) error {
+	client, err := opts.Client()
+	if err != nil {
+		return tool(err)
+	}
+
+	server, err := workloads.NewClientWithResponses(client.URL(), workloads.WithHTTPClient(client))
+	if err != nil {
+		return tool(fmt.Errorf("make the client of workloads: %w", err))
+	}
+
+	return run(ctx, server, request)
+}
+
+// Run creates the workload, streams its output, stops it if interrupted or disconnected,
+// and returns the command's exit status.
+func Run(ctx context.Context, server Server, request Request) error {
+	created, err := request.Ops.Create(ctx, server, request.Spec)
+	if err != nil {
+		return tool(err)
+	}
+
+	if ctx.Err() != nil {
+		stopWorkload(ctx, server, request.Ops, created.Id, created.FirstStartID, request.Errors)
+
+		return tool(interruptError(ctx))
+	}
+
+	followErr := request.Ops.Follow(
+		ctx, server, created.Id, created.FirstStartID,
+		request.PollInterval, request.Out, request.ErrOut,
+	)
+	if followErr != nil && !isOutputMissing(followErr) {
+		stopWorkload(ctx, server, request.Ops, created.Id, created.FirstStartID, request.Errors)
+
+		if ctx.Err() != nil {
+			return tool(interruptError(ctx))
+		}
+
+		return tool(followErr)
+	}
+
+	start, err := waitEnded(
+		ctx, server, request.Ops, created.Id, created.FirstStartID, request.PollInterval,
+	)
+	if err != nil {
+		stopWorkload(ctx, server, request.Ops, created.Id, created.FirstStartID, request.Errors)
+
+		if ctx.Err() != nil {
+			return tool(interruptError(ctx))
+		}
+
+		return tool(err)
+	}
+
+	return startResult(start, followErr)
+}
+
+func waitEnded(
+	ctx context.Context, server Server, ops Operations,
+	workloadID, startID string, interval time.Duration,
+) (*workloads.WorkloadStart, error) {
+	if interval <= 0 {
+		interval = defaultPollInterval
+	}
+
+	for {
+		start, err := ops.ReadStart(ctx, server, workloadID, startID)
+		if err != nil {
+			return nil, err
+		}
+
+		if start.State == workloads.WorkloadStartStateEnded {
+			return start, nil
+		}
+
+		err = waitPoll(ctx, interval)
+		if err != nil {
+			return nil, err
+		}
+	}
+}
+
+func waitPoll(ctx context.Context, interval time.Duration) error {
+	timer := time.NewTimer(interval)
+	defer timer.Stop()
+
+	select {
+	case <-ctx.Done():
+		return interruptError(ctx)
+	case <-timer.C:
+		return nil
+	}
+}
+
+func startResult(start *workloads.WorkloadStart, followErr error) error {
+	if start.ExitCode != nil && *start.ExitCode != 0 {
+		return errors.Join(cli.ChildExit(*start.ExitCode, followErr))
+	}
+
+	if followErr != nil {
+		return tool(followErr)
+	}
+
+	if start.Outcome != nil && *start.Outcome != workloads.WorkloadStartOutcomeSucceeded {
+		message := "workload ended with outcome " + cli.Escape(string(*start.Outcome))
+		if start.Reason != nil && *start.Reason != "" {
+			message += " (reason: " + cli.Escape(*start.Reason) + ")"
+		}
+
+		return tool(cli.NewCodeError("workload-failed", message))
+	}
+
+	return nil
+}
+
+func stopWorkload(
+	ctx context.Context, server Server, ops Operations,
+	workloadID, startID string, errorsOut io.Writer,
+) {
+	stopCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), stopTimeout)
+	defer cancel()
+
+	_, err := ops.StopStart(stopCtx, server, workloadID, startID)
+	if err != nil && errorsOut != nil {
+		_, _ = fmt.Fprintf(errorsOut, "warning: could not stop workload %s: %s\n",
+			cli.Escape(workloadID), cli.Escape(err.Error()))
+	}
+}
+
+func isOutputMissing(err error) bool {
+	code, ok := cli.ErrorCode(err)
+
+	return ok && code == "output-missing"
+}
+
+func interruptError(ctx context.Context) error {
+	cause := context.Cause(ctx)
+	if cause == nil {
+		return context.Canceled
+	}
+
+	return errors.Join(cause)
+}
+
+// tool marks err as afakt's own failure, unless it's an interruption.
+func tool(err error) error {
+	if err == nil || isInterrupted(err) {
+		return errors.Join(err)
+	}
+
+	return &cli.ToolError{Err: err}
+}
+
+func isInterrupted(err error) bool {
+	_, canceled := errors.AsType[*cli.CancelError](err)
+
+	return canceled || errors.Is(err, context.Canceled)
+}

@@ -107,6 +107,7 @@ func (s otherServer) ServeHTTP(writer http.ResponseWriter, req *http.Request) {
 		return
 	}
 
+	_, _ = io.Copy(io.Discard, req.Body)
 	s.answer(writer, req)
 }
 
@@ -219,5 +220,52 @@ func TestOtherVersionInJSON(t *testing.T) {
 
 	if !strings.Contains(stderr, `"code":"not-found"`) || !strings.Contains(stderr, olderAdvice) {
 		t.Errorf("JSON: %q", stderr)
+	}
+}
+
+// A version mismatch on workload run preserves afakt's exit status 125.
+func TestOtherVersionWorkloadRun(t *testing.T) {
+	t.Parallel()
+
+	socket := serve(t, shortName, otherServer{oldVersion, unknownRoute})
+
+	status, stdout, stderr := invoke(t, "",
+		socketOption, socket, "workload", "run", "--image", e2eImage, "--", "agent")
+	want := "error: not-found: no such route. " + olderAdvice + "\n"
+
+	if status != 125 || stdout != "" || stderr != want {
+		t.Errorf("exit %d, stdout %q, stderr %q", status, stdout, stderr)
+	}
+}
+
+// TestWorkloadRunEndToEnd exercises workload run over a Unix socket stand-in server.
+func TestWorkloadRunEndToEnd(t *testing.T) {
+	t.Parallel()
+
+	standIn := new(standInServer)
+	socket := serve(
+		t,
+		shortName,
+		http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
+			if req.Method == http.MethodGet &&
+				req.URL.Path == "/api/v1/workloads/"+e2eWorkloadID+"/starts/"+e2eStartID {
+				writeJSONResp(writer, http.StatusOK, map[string]any{
+					"id": e2eStartID, "workloadID": e2eWorkloadID, e2eCreatedAtKey: e2eTimestamp,
+					"command": []string{"/bin/agent"}, "exclusive": false, e2eStateKey: "Ended",
+					"outcome": "Failed", "exitCode": 7, "stdout": "Complete", "stderr": "Complete",
+					"outputMissing": false,
+				})
+
+				return
+			}
+
+			standIn.ServeHTTP(writer, req)
+		}),
+	)
+
+	status, stdout, stderr := invoke(t, "",
+		socketOption, socket, "workload", "run", "--image", e2eImage, "--", "/bin/agent")
+	if status != 7 || stdout != "hello world\n" || stderr != "note\n" {
+		t.Errorf("exit %d, stdout %q, stderr %q", status, stdout, stderr)
 	}
 }

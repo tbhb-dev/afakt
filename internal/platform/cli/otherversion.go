@@ -126,6 +126,10 @@ func ExplainVersion(ctx context.Context, server Requester, own string, failure e
 		out = &ModeError{Err: out, Mode: read.Mode}
 	}
 
+	if _, ok := errors.AsType[*ToolError](failure); ok {
+		out = &ToolError{Err: out}
+	}
+
 	return out
 }
 
