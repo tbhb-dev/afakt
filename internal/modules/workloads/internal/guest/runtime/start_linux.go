@@ -13,80 +13,66 @@ import (
 	"github.com/containerd/containerd/v2/client"
 	"github.com/containerd/containerd/v2/pkg/cio"
 
-	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/guest/hostconn"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 )
 
-// ContainerStart starts process 1. A missing program is no error here: the
-// container exits with 127. With a tunnel, Serve gets its streams.
+// StartContainer starts process 1. A missing program is no error here: the container exits with 127. A start with a
+// task ID records the process's output, which the host then has to read. It reports false if the same request had
+// started it already.
 //
 //nolint:cyclop // One case for each refusal.
-func (w *Workload) ContainerStart(
-	ctx context.Context, params guestv1.ContainerStartParams,
-) (guestv1.ContainerStartResult, error) {
+func (w *Workload) StartContainer(ctx context.Context, params workloads.GuestStart) (bool, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 
-	var result guestv1.ContainerStartResult // of a refusal and of a repeat
-
-	params.UnderscoreMeta = nil
-
 	switch {
 	case w.stopped:
-		return result, refused(guestv1.ErrorCodeUnavailable, "shutting_down")
-	case w.container == nil || params.Name != w.create.Name:
-		return result, refused(guestv1.ErrorCodeNotFound, "no_such_container")
+		return false, refused(workloads.GuestUnavailable, "shutting_down")
+	case w.container == nil || params.Container != w.create.Name:
+		return false, refused(workloads.GuestNotFound, "no_such_container")
 	case w.main != nil && reflect.DeepEqual(w.start, params):
 		main := w.main
 
 		w.mu.Unlock()
 		defer w.mu.Lock()
 
-		return result, main.settle(ctx)
+		return false, main.settle(ctx)
 	case w.main != nil:
-		return result, refused(guestv1.ErrorCodeFailedPrecondition, "container_started")
-	case w.checkout.running():
-		return result, refused(guestv1.ErrorCodeFailedPrecondition, "checkout_running")
-	case w.checkout.failed():
-		return result, refused(guestv1.ErrorCodeFailedPrecondition, "checkout_blocked")
-	case (w.create.Tty || w.create.Stdin) && params.Tunnel == nil:
-		return result, refused(guestv1.ErrorCodeInvalidParams, "tunnel_required")
-	case params.TtySize != nil && !w.create.Tty:
-		return result, refused(guestv1.ErrorCodeInvalidParams, "no_terminal")
+		return false, refused(workloads.GuestFailedPrecondition, "container_started")
+	case (w.create.TTY || w.create.Stdin) && params.TaskID == "":
+		return false, refused(workloads.GuestInvalid, "task_id_required")
+	case params.Size != nil && !w.create.TTY:
+		return false, refused(workloads.GuestInvalid, "no_terminal")
 	}
 
 	//nolint:exhaustruct_v5 // The rest is set later.
-	main := &running{id: value(params.TaskId), tunnel: params.Tunnel, terminal: w.create.Tty}
+	main := &running{id: params.TaskID, terminal: w.create.TTY}
 
 	creator, err := w.mainIO(ctx, main, params)
 	if err != nil {
-		return result, err
+		return false, err
 	}
 
-	// A failed start resets main, but no checkout may follow it.
-	w.main, w.start, w.started = main, params, true
+	w.main, w.start = main, params
 
-	process, err := w.launchMain(ctx, main, creator, params.TtySize)
+	process, err := w.launchMain(ctx, main, creator, params.Size)
 	if err != nil {
-		return result, err
+		return false, err
 	}
 
 	w.process = process
-	end := guestv1.ContainerExitedParams{
-		Name: params.Name, RequestId: hostconn.RequestID(ctx), Reason: guestv1.ExitReasonExited,
-		Code: nil, StartedAtMs: new(int(time.Now().UnixMilli())), FinishedAtMs: 0,
-	}
+	started := time.Now()
 
-	go w.follow(context.WithoutCancel(ctx), main, func() { w.report(main, end) })
+	go w.follow(context.WithoutCancel(ctx), main, func() { w.report(main, started) })
 
-	return guestv1.ContainerStartResult{Started: true}, nil
+	return true, nil
 }
 
 // mainIO prepares containerd's IO creator for process 1.
 func (w *Workload) mainIO(
-	ctx context.Context, main *running, params guestv1.ContainerStartParams,
+	ctx context.Context, main *running, params workloads.GuestStart,
 ) (cio.Creator, error) {
-	if params.Tunnel == nil {
+	if params.TaskID == "" {
 		return cio.NullIO, nil
 	}
 
@@ -95,14 +81,14 @@ func (w *Workload) mainIO(
 		input = main.takeInput(ctx)
 	}
 
-	return main.record(w.Logs, value(params.TaskId), input)
+	return main.record(w.Logs, params.TaskID, input)
 }
 
 // launchMain launches process 1. A repeated call gets the error too.
 //
 //nolint:ireturn // The client's interface.
 func (w *Workload) launchMain(
-	ctx context.Context, main *running, creator cio.Creator, size *guestv1.TtySize,
+	ctx context.Context, main *running, creator cio.Creator, size *workloads.GuestSize,
 ) (client.Task, error) {
 	var process client.Task
 

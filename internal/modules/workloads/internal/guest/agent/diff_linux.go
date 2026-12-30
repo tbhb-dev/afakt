@@ -10,8 +10,7 @@ import (
 	"io"
 	"strings"
 
-	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/guest/hostconn"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/guest/patch"
 )
 
@@ -23,44 +22,28 @@ const (
 	maxFolderBytes = 48 << 10
 )
 
-// workspaceDiff sends a patch of the workspace over a tunnel of the session. It
-// works once no program of the workload runs anymore, because one could make root
-// read a file from outside the workspace.
-func (c Config) workspaceDiff(session *hostconn.Session) func(
-	context.Context, guestv1.WorkspaceDiffParams,
-) (guestv1.WorkspaceDiffResult, error) {
-	source := patch.Source{Workspace: c.Workload.Workspace, Scratch: c.Scratch}
+// Diff writes a patch of the workspace to out. It works once no program of the workload runs anymore, because one
+// could make root read a file from outside the workspace.
+func (g *guest) Diff(
+	ctx context.Context, from string, out io.Writer,
+) (workloads.GuestDiff, error) {
+	var result workloads.GuestDiff
 
-	return func(
-		ctx context.Context, params guestv1.WorkspaceDiffParams,
-	) (guestv1.WorkspaceDiffResult, error) {
-		var (
-			result guestv1.WorkspaceDiffResult
-			left   patch.Left
-		)
-
-		err := c.Workload.Ended()
-		if err != nil {
-			return result, err
-		}
-
-		status, err := session.Transfer(ctx, params.Tunnel.Id,
-			func(ctx context.Context, out io.Writer) error {
-				var err error
-
-				left, err = source.Write(ctx, params.From, out)
-
-				return err
-			})
-		if errors.Is(err, patch.ErrBadFrom) {
-			return result, failure(guestv1.ErrorCodeInvalidParams, "bad_from", err)
-		}
-
-		return guestv1.WorkspaceDiffResult{
-			Bytes: status.Bytes, Sha256: status.Sha256,
-			NestedRepositories: folders(left.Nested), IgnoredNewFiles: left.Ignored,
-		}, err
+	err := g.Ended()
+	if err != nil {
+		return result, err
 	}
+
+	source := patch.Source{Workspace: g.Workspace, Scratch: g.config.Scratch}
+
+	left, err := source.Write(ctx, from, out)
+	if errors.Is(err, patch.ErrBadFrom) {
+		return result, failure(workloads.GuestInvalid, "bad_from", err)
+	}
+
+	result.NestedRepositories, result.IgnoredNewFiles = folders(left.Nested), left.Ignored
+
+	return result, err
 }
 
 // folders returns the first of the names that fit into an answer, as valid UTF-8.

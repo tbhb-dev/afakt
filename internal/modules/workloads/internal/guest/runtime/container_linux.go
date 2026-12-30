@@ -19,7 +19,7 @@ import (
 	"github.com/opencontainers/runtime-spec/specs-go"
 	"golang.org/x/sys/unix"
 
-	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 )
 
 // Root is the folder that the workload's container starts on. It has to hold the
@@ -28,7 +28,7 @@ const Root = "/var/lib/image/rootfs"
 
 // Workspace is the folder on the work disk that each container has as
 // /workspace.
-const Workspace = "/work/workspace"
+const Workspace = workloads.GuestWorkspacePath
 
 const (
 	socket      = "/run/containerd/containerd.sock"
@@ -103,7 +103,7 @@ func containerSpec(root string) []oci.SpecOpts {
 // Cut off, it could still launch the process after the kill.
 //
 //nolint:wrapcheck // The callers say what failed.
-func begin(ctx context.Context, task *running, size *guestv1.TtySize) (err error) {
+func begin(ctx context.Context, task *running, size *workloads.GuestSize) (err error) {
 	lasting := context.WithoutCancel(ctx)
 	waiting, stop := context.WithCancel(lasting)
 
@@ -140,11 +140,10 @@ func begin(ctx context.Context, task *running, size *guestv1.TtySize) (err error
 }
 
 // resize sets the initial terminal size of a created process before it starts.
-func resize(ctx context.Context, process client.Process, size *guestv1.TtySize) error {
+func resize(ctx context.Context, process client.Process, size *workloads.GuestSize) error {
 	limited, cancel := context.WithTimeout(ctx, resizeLimit)
 	defer cancel()
 
-	//nolint:gosec // The schema limits both to 65,535.
 	err := process.Resize(limited, uint32(size.Width), uint32(size.Height))
 	if err != nil {
 		return fmt.Errorf("resize the terminal: %w", err)

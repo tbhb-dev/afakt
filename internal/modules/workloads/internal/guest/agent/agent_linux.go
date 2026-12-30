@@ -4,34 +4,39 @@
 package agent
 
 import (
-	"cmp"
 	"context"
-	"encoding/json/v2"
+	"errors"
 	"fmt"
 	"net"
-	"path/filepath"
+	"net/http"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"golang.org/x/sys/unix"
 
-	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
+	httpguest "go.tbhb.dev/afakt/internal/httpapi/guest"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/guest/capture"
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/guest/hostconn"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/guest/runtime"
-	shared "go.tbhb.dev/afakt/internal/support/guestconn"
 )
 
-// signInLimit is how long the guest tries to sign in. The host gives up after
-// the same time and started to count earlier, so it can say why.
-const signInLimit = time.Minute
+const (
+	// signInLimit is how long the guest tries to sign in. The host gives up after
+	// the same time and started to count earlier, so it can say why.
+	signInLimit = time.Minute
+	retryDelay  = 100 * time.Millisecond
+)
+
+var errSignInTime = errors.New("the host didn't say hello in time")
 
 // Config is what Run needs of the guest.
 type Config struct {
-	// Folder is in memory, and has the folder of the boot files in it.
+	// Folder has the boot files, which Run reads and deletes.
 	Folder string
 	// Dial opens a new connection to the host.
 	Dial func(context.Context) (net.Conn, error)
-	// Workload is fresh. Run sets its Exited and Serve.
+	// Workload is fresh.
 	Workload *runtime.Workload
 	// Scratch is a folder for temporary files that no container has.
 	Scratch  string
@@ -47,60 +52,101 @@ type Config struct {
 	Network func(ctx context.Context, names []string, dial capture.DialFunc) error
 }
 
-// Run signs in once, and serves the host's calls until the session is over. It
-// returns nil only after a successful save whose reply was sent. Either way, the
-// caller powers the guest off: Run doesn't wait for processes or their streams.
+// Run signs in once, and serves the host's calls until the connection is over. It returns nil only after a
+// successful save whose answer was sent. Either way, the caller powers the guest off: Run doesn't wait for
+// processes or their streams.
 func Run(ctx context.Context, config Config) error {
-	guest, err := shared.ReadGuest(filepath.Join(config.Folder, shared.BootFolder))
+	identity, err := readIdentity(config.Folder)
 	if err != nil {
 		return err
 	}
 
-	limited, cancel := context.WithTimeout(ctx, signInLimit)
-	defer cancel()
+	serving, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
 
-	session, err := hostconn.Connect(limited, hostconn.Config{
-		Guest: guest, Dial: config.Dial,
-		SequenceFile: filepath.Join(config.Folder, "sequence"),
-	})
-	if err != nil {
-		return fmt.Errorf("sign in: %w", err)
-	}
+	limit := time.AfterFunc(signInLimit, func() { cancel(errSignInTime) })
+	defer limit.Stop()
 
-	workload := config.Workload
-	workload.Serve = func(id string, tunnel guestv1.ExecTunnel, task *hostconn.Task) error {
-		return session.ServeExec(ctx, id, tunnel, task)
-	}
-	workload.Exited = func(params guestv1.ContainerExitedParams) { report(session, params) }
+	var heard atomic.Bool
 
-	// The network outlasts the call that starts it. Nothing here waits for the
-	// connections that it has captured.
+	// The network outlasts the call that starts it.
 	network, stop := context.WithCancel(ctx)
 	defer stop()
 
-	return session.Serve(ctx, hostconn.Calls{
-		Health: health, SyncClock: config.syncClock,
-		ContainerCreate: config.networkFirst(network, tunnels(session)),
-		ContainerStart:  workload.ContainerStart, WorkspaceCheckout: workload.WorkspaceCheckout,
-		Exec: workload.Exec, Signal: workload.Signal, Shutdown: config.shutdown,
-		WorkspaceDiff: config.workspaceDiff(session),
-		Attach:        nil, // Each process gets its streams when it starts.
-		Canceled:      workload.Cancel,
+	host := newGuest(network, config, func() {
+		heard.Store(true)
+		limit.Stop()
 	})
+
+	handler, err := httpguest.New(httpguest.Deps{Guest: host})
+	if err != nil {
+		return fmt.Errorf("serve the host: %w", err)
+	}
+
+	mux := http.NewServeMux()
+	handler.RegisterHTTP(mux)
+
+	return serve(serving, config.Dial, handler, identity, mux, &heard)
 }
 
-// report tells the host that process 1 has ended. If that can't be sent, the
-// session is over, and the workload with it.
-func report(session *hostconn.Session, params guestv1.ContainerExitedParams) {
-	body, _ := json.Marshal(params) //nolint:errchkjson // Its texts are the host's own.
-	//nolint:errchkjson // And so is this.
-	message, _ := json.Marshal(guestv1.Notification{
-		Jsonrpc: guestv1.VersionN20, Method: "container.exited", Params: body,
-	})
-	_ = session.Send(message)
+// serve dials the host and serves on the connection. It dials again until the host has said hello, and then never,
+// because the host takes one connection for each boot.
+func serve(
+	ctx context.Context,
+	dial func(context.Context) (net.Conn, error),
+	handler *httpguest.Handler,
+	identity httpguest.Identity,
+	mux http.Handler,
+	heard *atomic.Bool,
+) error {
+	for {
+		conn, err := dial(ctx)
+		if err == nil {
+			err = handler.Serve(ctx, conn, identity, mux)
+			if err == nil || heard.Load() {
+				return err
+			}
+		}
+
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("sign in: %w: %w", context.Cause(ctx), err)
+		case <-time.After(retryDelay):
+		}
+	}
 }
 
-func health(context.Context, guestv1.HealthParams) (guestv1.HealthResult, error) {
+// guest does for the host what httpapi/guest asks.
+type guest struct {
+	*runtime.Workload
+	*connections
+
+	config   Config
+	signedIn func()
+	// network is the context of the guest's network, which lasts until Run returns.
+	network context.Context //nolint:containedctx // It starts on a call that ends earlier.
+
+	once   sync.Once
+	failed error // of the network's setup
+}
+
+func newGuest(network context.Context, config Config, signedIn func()) *guest {
+	//nolint:exhaustruct_v5 // Nothing has happened yet.
+	made := &guest{Workload: config.Workload, connections: newConnections(), config: config}
+	made.network, made.signedIn = network, signedIn
+
+	return made
+}
+
+// Hello hears that the host is there.
+func (g *guest) Hello(context.Context) error {
+	g.signedIn()
+
+	return nil
+}
+
+// Health says how long the guest has been up.
+func (*guest) Health(context.Context) (workloads.GuestHealth, error) {
 	var uptime unix.Timespec
 
 	// This clock starts with the kernel, and nobody sets it.
@@ -109,49 +155,35 @@ func health(context.Context, guestv1.HealthParams) (guestv1.HealthResult, error)
 		err = fmt.Errorf("read the uptime: %w", err)
 	}
 
-	//nolint:exhaustruct_v5 // Nobody asks containerd yet.
-	return guestv1.HealthResult{UptimeMs: int(time.Duration(uptime.Nano()).Milliseconds())}, err
+	// Nobody asks containerd yet.
+	return workloads.GuestHealth{Uptime: time.Duration(uptime.Nano()), ContainerdReady: false}, err
 }
 
-func (c Config) syncClock(
-	_ context.Context, params guestv1.SyncClockParams,
-) (guestv1.SyncClockResult, error) {
-	var result guestv1.SyncClockResult
-
-	now, err := time.Parse(time.RFC3339, params.Now) // It takes fractions of a second too.
+// SetClock sets the guest's clock.
+func (g *guest) SetClock(_ context.Context, now time.Time) error {
+	err := g.config.SetClock(now)
 	if err != nil {
-		return result, failure(guestv1.ErrorCodeInvalidParams, "invalid_params", err)
+		return failure(workloads.GuestInternal, "settimeofday_failed", err)
 	}
 
-	err = c.SetClock(now)
-	if err != nil {
-		return result, failure(guestv1.ErrorCodeInternal, "settimeofday_failed", err)
-	}
-
-	return result, nil
+	return nil
 }
 
-// shutdown never waits for a process or its streams before Save ends them all:
+// Shutdown never waits for a process or its streams before Save ends them all:
 // a program that doesn't read its input would hold it up.
-func (c Config) shutdown(
-	ctx context.Context, params guestv1.ShutdownParams,
-) (guestv1.ShutdownResult, error) {
-	var result guestv1.ShutdownResult
-
-	err := c.Workload.Stop(ctx)
+func (g *guest) Shutdown(ctx context.Context, grace time.Duration) ([]string, error) {
+	err := g.Stop(ctx)
 	if err == nil {
-		err = c.Save(time.Duration(*cmp.Or(params.GraceMs, new(int))) * time.Millisecond)
+		err = g.config.Save(grace)
 	}
 
 	if err != nil {
-		return result, failure(guestv1.ErrorCodeInternal, "save_failed", err)
+		return nil, failure(workloads.GuestInternal, "save_failed", err)
 	}
 
-	result.Saved = []guestv1.SavedDisk{guestv1.SavedDiskWorkspace}
-
-	return result, nil
+	return []string{"workspace"}, nil
 }
 
-func failure(code guestv1.ErrorCode, reason string, err error) error {
-	return &hostconn.CallError{Code: code, Reason: reason, Err: err}
+func failure(kind workloads.GuestErrorKind, reason string, err error) error {
+	return &workloads.GuestError{Kind: kind, Reason: reason, Err: err}
 }

@@ -29,8 +29,7 @@ import (
 	"github.com/creack/pty"
 	"github.com/opencontainers/runtime-spec/specs-go"
 
-	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/guest/hostconn"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/guest/launch"
 )
 
@@ -194,6 +193,8 @@ func (f *first) Start(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
+	} else {
+		f.endOutput()
 	}
 
 	if f.starting != nil {
@@ -330,6 +331,21 @@ func (f *first) runCreated(ctx context.Context) error {
 	return nil
 }
 
+// endOutput ends the output of a process without a program, which prints nothing.
+// A pipe that stayed open would keep synctest.Wait from returning.
+func (f *first) endOutput() {
+	for _, path := range []string{f.pipes.Config().Stdout, f.pipes.Config().Stderr} {
+		if path == "" {
+			continue
+		}
+
+		output, err := os.OpenFile(path, os.O_WRONLY, 0) //nolint:gosec // A pipe that cio made.
+		if err == nil {
+			_ = output.Close()
+		}
+	}
+}
+
 // run starts the program as runc does, in a session and a process group of its
 // own. So a signal to that group never reaches the test.
 func (f *first) run(ctx context.Context) error {
@@ -413,15 +429,14 @@ const (
 		"security":{"exec":{"landlock":"wide"}}}`
 )
 
-// workload is one on a made-up containerd, and where its end is reported.
-func workload(t *testing.T) (*Workload, *first, chan guestv1.ContainerExitedParams) {
+// workload is one on a made-up containerd.
+func workload(t *testing.T) (*Workload, *first) {
 	t.Helper()
 
 	//nolint:exhaustruct_v5 // Nothing has happened yet.
 	daemon := &first{
 		exited: make(chan struct{}), records: new(sync.Map), fails: new(sync.Map),
 	}
-	ended := make(chan guestv1.ContainerExitedParams, 1)
 
 	root := t.TempDir()
 	run := []byte("run:x:1000:1000::/home/run:/bin/sh\n")
@@ -433,95 +448,307 @@ func workload(t *testing.T) (*Workload, *first, chan guestv1.ContainerExitedPara
 
 	//nolint:exhaustruct_v5 // The rest is the workload's own state.
 	return &Workload{
-		Daemon: daemon, Root: root, Prepare: func(string) error { return nil },
-		Exited: func(params guestv1.ContainerExitedParams) { ended <- params },
-	}, daemon, ended
+		Daemon: daemon, Root: root, Prepare: func(string) error { return nil }, Logs: t.TempDir(),
+	}, daemon
+}
+
+// The requests of the tests, in the JSON of the guest's HTTP API.
+type (
+	limitsRequest struct {
+		Landlock workloads.GuestLandlock `json:"landlock"`
+	}
+	sizeRequest struct {
+		Width  uint16 `json:"width"`
+		Height uint16 `json:"height"`
+	}
+	createRequest struct {
+		Name       string   `json:"name"`
+		Disk       string   `json:"disk"`
+		Hold       bool     `json:"hold"`
+		Args       []string `json:"args"`
+		WorkingDir string   `json:"workingDir"`
+		ImageEnv   []string `json:"imageEnv"`
+		Env        []string `json:"env"`
+		User       string   `json:"user"`
+		TTY        bool     `json:"tty"`
+		Stdin      bool     `json:"stdin"`
+		Security   struct {
+			Main limitsRequest `json:"main"`
+			Exec limitsRequest `json:"exec"`
+		} `json:"security"`
+		CACertificate string `json:"caCertificate"`
+	}
+	startRequest struct {
+		Name   string       `json:"name"`
+		TaskID string       `json:"taskId"`
+		Size   *sizeRequest `json:"ttySize"`
+	}
+	execRequest struct {
+		ID        string `json:"id"`
+		Container string `json:"container"`
+		Command   struct {
+			Args []string `json:"args"`
+			Env  []string `json:"env"`
+			Dir  string   `json:"dir"`
+		} `json:"command"`
+		TTY  bool         `json:"tty"`
+		Size *sizeRequest `json:"ttySize"`
+	}
+	// signalRequest has what the HTTP API has in the path too: the container, or the task.
+	signalRequest struct {
+		Container *string               `json:"container"`
+		TaskID    string                `json:"taskId"`
+		Signal    workloads.GuestSignal `json:"signal"`
+	}
+)
+
+// decode reads a request, which has no member that the API doesn't know.
+//
+//nolint:ireturn // The caller's own type.
+func decode[T any](t *testing.T, params string) T {
+	t.Helper()
+
+	var request T
+
+	// It matches the API's names with their underscores too.
+	err := json.Unmarshal(
+		[]byte(
+			params,
+		),
+		&request,
+		json.RejectUnknownMembers(true),
+		json.MatchCaseInsensitiveNames(true),
+	)
+	if err != nil {
+		t.Error("the test's request:", err)
+	}
+
+	return request
+}
+
+func (r *sizeRequest) size() *workloads.GuestSize {
+	if r == nil {
+		return nil
+	}
+
+	return &workloads.GuestSize{Width: r.Width, Height: r.Height}
 }
 
 // call makes one call, and returns its result and its error as text.
 //
 //nolint:ireturn // The caller's own type.
-func call[P, R any](
-	t *testing.T, function func(context.Context, P) (R, error), params string,
-) (R, string) {
+func call[R any](t *testing.T, function func(context.Context) (R, error)) (R, string) {
 	t.Helper()
-
-	var request P
 
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel() // As after the answer.
 
-	err := json.Unmarshal([]byte(params), &request)
-	result, failed := function(ctx, request)
+	result, err := function(ctx)
 
-	return result, fmt.Sprint(errors.Join(err, failed))
+	return result, fmt.Sprint(err)
+}
+
+func createContainer(t *testing.T, subject *Workload, params string) string {
+	t.Helper()
+
+	request := decode[createRequest](t, params)
+	_, failed := call(t, func(ctx context.Context) (workloads.GuestSecurity, error) {
+		return subject.CreateContainer(ctx, workloads.GuestContainer{
+			Name: request.Name, Disk: request.Disk, Digest: "", Names: nil, Hold: request.Hold,
+			Args: request.Args, WorkingDir: request.WorkingDir,
+			ImageEnv: request.ImageEnv, Env: request.Env, User: request.User,
+			TTY: request.TTY, Stdin: request.Stdin,
+			Security: workloads.GuestSecurity{
+				Main: request.Security.Main.Landlock, Exec: request.Security.Exec.Landlock,
+			},
+			CACertificate: request.CACertificate,
+		})
+	})
+
+	return failed
+}
+
+func startContainer(t *testing.T, subject *Workload, params string) (bool, string) {
+	t.Helper()
+
+	request := decode[startRequest](t, params)
+
+	return call(t, func(ctx context.Context) (bool, error) {
+		return subject.StartContainer(ctx, workloads.GuestStart{
+			Container: request.Name, TaskID: request.TaskID, Size: request.Size.size(),
+		})
+	})
+}
+
+func execCommand(t *testing.T, subject *Workload, params string) (bool, string) {
+	t.Helper()
+
+	request := decode[execRequest](t, params)
+
+	return call(t, func(ctx context.Context) (bool, error) {
+		return subject.Exec(ctx, workloads.GuestCommand{
+			ID: request.ID, Container: request.Container, Args: request.Command.Args,
+			Env: request.Command.Env, Dir: request.Command.Dir, TTY: request.TTY,
+			Size: request.Size.size(),
+		})
+	})
+}
+
+func sendSignal(t *testing.T, subject *Workload, params string) string {
+	t.Helper()
+
+	request := decode[signalRequest](t, params)
+	_, failed := call(t, func(ctx context.Context) (struct{}, error) {
+		if request.Container != nil {
+			return struct{}{}, subject.SignalContainer(ctx, *request.Container, request.Signal)
+		}
+
+		return struct{}{}, subject.SignalTask(ctx, request.TaskID, request.Signal)
+	})
+
+	return failed
+}
+
+// serve reads a task in the background, as the host does, and hands it to use.
+func serve(
+	t *testing.T, subject *Workload, taskID string, use func(workloads.GuestTask),
+) workloads.GuestTask {
+	t.Helper()
+
+	task, err := subject.Task(t.Context(), taskID, 0)
+	if err != nil || task.Output == nil {
+		panic(
+			fmt.Sprint("read task ", taskID, ": ", err),
+		) // nilaway doesn't see that t.Fatal ends the test.
+	}
+
+	go func() {
+		defer task.Output.Close()
+
+		use(task)
+	}()
+
+	return task
+}
+
+// exited waits for the end of process 1.
+func exited(t *testing.T, subject *Workload) workloads.GuestContainerExit {
+	t.Helper()
+
+	var end workloads.GuestContainerExit
+
+	wait, err := subject.ContainerExit(t.Context(), "main")
+	if err == nil && wait != nil {
+		end, err = wait(t.Context())
+	}
+
+	if err != nil {
+		t.Error(err)
+	}
+
+	return end
+}
+
+// reported says whether the end of process 1 is there for who waits for it.
+func reported(subject *Workload) bool {
+	select {
+	case <-subject.reported:
+		return true
+	default:
+		return false
+	}
+}
+
+// value is what field points at, or the zero value.
+//
+//nolint:ireturn // The field's own type.
+func value[T any](field *T) T {
+	return *cmp.Or(field, new(T))
+}
+
+// specHas checks that the spec has each of the parts.
+func specHas(t *testing.T, spec string, parts ...string) {
+	t.Helper()
+
+	for _, part := range parts {
+		if !strings.Contains(spec, part) {
+			t.Error("the spec lacks", part, spec)
+		}
+	}
 }
 
 func TestContainer(t *testing.T) {
 	t.Parallel()
 
-	subject, daemon, ended := workload(t)
-	_, early := call(t, subject.ContainerStart, `{"name":"main"}`)
+	subject, daemon := workload(t)
+	_, early := startContainer(t, subject, `{"name":"main"}`)
 	got := []string{early} //nolint:prealloc // It grows as the calls are made.
 
 	for _, params := range []string{
 		strings.Replace(command, `"run"`, `"nobody"`, 1),
 		command, command, held,
 	} {
-		_, refusal := call(t, subject.ContainerCreate, params)
-		got = append(got, refusal)
+		got = append(got, createContainer(t, subject, params))
 	}
 
-	for _, part := range []string{
+	// It may be asked for before the start.
+	wait, err := subject.ContainerExit(t.Context(), "main")
+	if err != nil || wait == nil {
+		t.Fatal(err)
+	}
+
+	specHas(
+		t,
+		daemon.spec,
 		`/.afakt/bin/afakt-launch","{\"dir\":\"/src\",\"command\":[\"make\"],\"landlock\"`,
-		`\"rules\":\"launch\",\"home\":\"/home/run\"`, `"A=spec"`, `"HOME=/home/run"`,
-		`"user":{"uid":1000,`, `"capabilities":{}`,
-	} {
-		if !strings.Contains(daemon.spec, part) {
-			t.Error("the spec lacks", part, daemon.spec)
-		}
-	}
-
-	_, noTerminal := call(
-		t, subject.ContainerStart, `{"name":"main","tty_size":{"width":80,"height":24}}`,
+		`\"rules\":\"launch\",\"home\":\"/home/run\"`,
+		`"A=spec"`,
+		`"HOME=/home/run"`,
+		`"user":{"uid":1000,`,
+		`"capabilities":{}`,
 	)
-	started, failed := call(t, subject.ContainerStart, `{"name":"main","task_id":"one"}`)
+
+	_, noTerminal := startContainer(
+		t, subject, `{"name":"main","tty_size":{"width":80,"height":24}}`,
+	)
+	started, failed := startContainer(t, subject, `{"name":"main","task_id":"one"}`)
 
 	daemon.exit(127) // A missing program.
 
-	exit := <-ended
-	again, repeated := call(t, subject.ContainerStart, `{"name":"main","task_id":"one"}`)
-	_, changed := call(t, subject.ContainerStart, `{"name":"main"}`)
+	exit, err := wait(t.Context())
+	again, repeated := startContainer(t, subject, `{"name":"main","task_id":"one"}`)
+	_, changed := startContainer(t, subject, `{"name":"main"}`)
 	got = append(got, noTerminal, failed, repeated, changed)
 
 	if !slices.Equal(got, []string{
 		"no_such_container", "unknown_user",
 		"<nil>", "<nil>", "container_exists", //nolint:goconst // What each call returned.
 		"no_terminal", "<nil>", "<nil>", startedOnce,
-	}) || !started.Started || again.Started || exit.Code == nil || *exit.Code != 127 {
-		t.Fatal(got, started, again, exit)
+	}) || !started || again || err != nil || exit.Code == nil || *exit.Code != 127 {
+		t.Fatal(got, started, again, exit, err)
 	}
 }
 
 func TestContainerStreams(t *testing.T) {
 	t.Parallel()
 
-	subject, daemon, _ := workload(t)
-	_, _ = call(t, subject.ContainerCreate, command)
+	subject, daemon := workload(t)
+	_ = createContainer(t, subject, command)
 
 	if strings.Contains(daemon.spec, `"terminal":true`) || strings.Contains(daemon.spec, `"TERM=`) {
 		t.Errorf("unexpected terminal or TERM in %s", daemon.spec)
 	}
 
 	for _, field := range []string{`"tty":true`, `"stdin":true`} {
-		subject, daemon, _ := workload(t)
+		subject, daemon := workload(t)
 		params := strings.Replace(command, field[:len(field)-5]+":false", field, 1)
-		_, created := call(t, subject.ContainerCreate, params)
-		_, refusal := call(t, subject.ContainerStart, `{"name":"main"}`)
+		created := createContainer(t, subject, params)
+		_, refusal := startContainer(t, subject, `{"name":"main"}`)
 
 		hasTerm := strings.Contains(daemon.spec, `\"terminal\":true`) &&
 			strings.Contains(daemon.spec, `"terminal":true`)
-		if created != worked || refusal != "tunnel_required" || (field == `"tty":true`) != hasTerm {
+		if created != worked || refusal != "task_id_required" ||
+			(field == `"tty":true`) != hasTerm {
 			t.Errorf("%s: created %s, start %s, spec %s", field, created, refusal, daemon.spec)
 		}
 	}
@@ -530,32 +757,32 @@ func TestContainerStreams(t *testing.T) {
 func TestHeldContainerStops(t *testing.T) {
 	t.Parallel()
 
-	subject, daemon, ended := workload(t)
-	_, created := call(t, subject.ContainerCreate, held)
-	_, started := call(t, subject.ContainerStart, `{"name":"main"}`)
+	subject, daemon := workload(t)
+	created := createContainer(t, subject, held)
+	_, started := startContainer(t, subject, `{"name":"main"}`)
 	stopped := subject.Stop(t.Context()) // It doesn't end or await process 1.
-	_, create := call(t, subject.ContainerCreate, held)
-	_, start := call(t, subject.ContainerStart, `{"name":"main"}`)
+	create := createContainer(t, subject, held)
+	_, start := startContainer(t, subject, `{"name":"main"}`)
 
 	if !strings.Contains(daemon.spec, `["/.afakt/bin/catatonit","-P"]`) ||
 		!strings.Contains(daemon.spec, `"user":{"uid":1000,"gid":1000,`) ||
 		!slices.Equal([]string{created, started, create, start},
 			[]string{"<nil>", "<nil>", "shutting_down", "shutting_down"}) ||
-		stopped != nil || len(ended) != 0 {
+		stopped != nil || reported(subject) {
 		t.Fatal(daemon.spec, created, started, create, start, stopped)
 	}
 }
 
 // runTwo starts a command that goes on, and returns it. The other one has ended, and
-// its output keeps it among the tasks.
+// stays among the tasks.
 func runTwo(t *testing.T, subject *Workload) *running {
 	t.Helper()
 
 	const detached = `while [ -d %s ]; do sleep 0.01; done & exit 0` // It holds the output open.
 
-	_, live := call(t, subject.Exec, fmt.Sprintf(request, "a", "exec sleep 60"))
+	_, live := execCommand(t, subject, fmt.Sprintf(request, "a", "exec sleep 60"))
 	behind := fmt.Sprintf(detached, t.TempDir())
-	_, over := call(t, subject.Exec, fmt.Sprintf(request, "b", behind))
+	_, over := execCommand(t, subject, fmt.Sprintf(request, "b", behind))
 
 	busy, left := subject.tasks["a"], subject.tasks["b"]
 	if live+over != "<nil><nil>" || busy == nil || left == nil {
@@ -573,15 +800,14 @@ func TestHeld(t *testing.T) {
 	t.Parallel()
 
 	for _, hold := range []bool{true, false} {
-		subject, daemon, ended := workload(t)
-		subject.Logs, daemon.program = t.TempDir(), "exec sleep 60"
-		subject.Serve = func(string, guestv1.ExecTunnel, *hostconn.Task) error { return nil }
+		subject, daemon := workload(t)
+		daemon.program = "exec sleep 60"
 		main := strings.Replace(command, "/src", "/usr", 1)
 		params := map[bool]string{true: held, false: main}[hold]
 
-		_, _ = call(t, subject.ContainerCreate, params)
+		_ = createContainer(t, subject, params)
 		before := subject.Held()
-		_, started := call(t, subject.ContainerStart, `{"name":"main"}`)
+		_, started := startContainer(t, subject, `{"name":"main"}`)
 		alone := subject.Held()
 
 		if started != "<nil>" {
@@ -606,7 +832,7 @@ func TestHeld(t *testing.T) {
 		got = append(got, subject.Held())
 
 		daemon.kill()
-		<-ended
+		exited(t, subject)
 
 		got = append(got, subject.Held())
 		process, _ := busy.Process.(*first)

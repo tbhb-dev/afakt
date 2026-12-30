@@ -231,7 +231,10 @@ func (r *Reports) Close() error { return r.body.Close() }
 
 // ConnectionOutput streams what the program of a connection sends. It ends with io.EOF once the program has ended its
 // sending side, and with another error if the connection broke. Close ends it.
-func (s *Session) ConnectionOutput(ctx context.Context, connectionID string) (io.ReadCloser, error) {
+func (s *Session) ConnectionOutput(
+	ctx context.Context,
+	connectionID string,
+) (io.ReadCloser, error) {
 	body, err := opened(s.calls.ConnectionOutput(ctx, connectionID))
 	if err != nil {
 		return nil, fmt.Errorf("connection output: %w", err)

@@ -97,10 +97,18 @@ func container(params ContainerCreate) workloads.GuestContainer {
 	}
 
 	return workloads.GuestContainer{
-		Name: params.Name, Disk: params.Disk, Digest: params.Digest, Hold: params.Hold,
-		Args: texts(params.Args), WorkingDir: text(params.WorkingDir),
-		ImageEnv: texts(params.ImageEnv), Env: texts(params.Env),
-		User: params.User, TTY: params.Tty, Stdin: params.Stdin,
+		Name:       params.Name,
+		Disk:       params.Disk,
+		Digest:     params.Digest,
+		Hold:       params.Hold,
+		Names:      texts(params.Names),
+		Args:       texts(params.Args),
+		WorkingDir: text(params.WorkingDir),
+		ImageEnv:   texts(params.ImageEnv),
+		Env:        texts(params.Env),
+		User:       params.User,
+		TTY:        params.Tty,
+		Stdin:      params.Stdin,
 		Security: workloads.GuestSecurity{
 			Main: main, Exec: workloads.GuestLandlock(params.Security.Exec.Landlock),
 		},

@@ -11,7 +11,7 @@ import (
 	"slices"
 	"strings"
 
-	"go.tbhb.dev/afakt/internal/support/guestconn"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 )
 
 const (
@@ -24,12 +24,12 @@ const (
 // writeCertificate puts the certificate of the workload's authority into folder,
 // which the container has as inContainer. Without one, nothing is there, also
 // after a call that failed.
-func writeCertificate(folder string, certificate *string) error {
-	name := filepath.Join(folder, strings.TrimPrefix(guestconn.CACertificatePath, inContainer))
+func writeCertificate(folder, certificate string) error {
+	name := filepath.Join(folder, strings.TrimPrefix(workloads.GuestCACertificatePath, inContainer))
 	parent := filepath.Dir(name)
 
 	err := os.RemoveAll(parent)
-	if err == nil && certificate == nil {
+	if err == nil && certificate == "" {
 		return nil
 	}
 
@@ -38,7 +38,7 @@ func writeCertificate(folder string, certificate *string) error {
 	}
 
 	if err == nil {
-		err = fillCertificate(parent, name, *certificate)
+		err = fillCertificate(parent, name, certificate)
 	}
 
 	if err != nil {

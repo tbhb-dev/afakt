@@ -45,6 +45,8 @@ func (h *Handler) Connections(writer http.ResponseWriter, request *http.Request)
 }
 
 // link finds a connection, and closes it if the host gives up its call before the returned function runs.
+//
+//nolint:ireturn // Each operations value has its own link.
 func (h *Handler) link(
 	writer http.ResponseWriter, request *http.Request, connectionID string,
 ) (workloads.GuestLink, func() bool, bool) {

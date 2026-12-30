@@ -15,8 +15,7 @@ import (
 
 	"github.com/containerd/containerd/v2/pkg/oci"
 
-	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/guest/hostconn"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 )
 
 // Each boot has a folder of its own.
@@ -37,8 +36,8 @@ func TestCertificateFile(t *testing.T) {
 		parent := filepath.Join(folder, "ca")
 		name := filepath.Join(parent, "afakt.pem")
 
-		err := errors.Join(writeCertificate(folder, new("a failed call")),
-			writeCertificate(folder, &certificate))
+		err := errors.Join(writeCertificate(folder, "a failed call"),
+			writeCertificate(folder, certificate))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -48,7 +47,7 @@ func TestCertificateFile(t *testing.T) {
 			t.Errorf("%q with %v in %v", data, mode(name), mode(parent))
 		}
 
-		err = writeCertificate(folder, nil)
+		err = writeCertificate(folder, "")
 		if left, _ := os.ReadDir(folder); err != nil || len(left) != 0 {
 			t.Error("without a certificate:", left, err)
 		}
@@ -80,10 +79,10 @@ func TestCertificateCutOff(t *testing.T) {
 func TestCertificateNotWritten(t *testing.T) {
 	t.Parallel()
 
-	subject, daemon, _ := workload(t)
+	subject, daemon := workload(t)
 	params := strings.Replace(held, "{", `{"ca_certificate":"a",`, 1)
-	_, failed := call(t, subject.ContainerCreate, params)
-	_, start := call(t, subject.ContainerStart, `{"name":"main"}`)
+	failed := createContainer(t, subject, params)
+	_, start := startContainer(t, subject, `{"name":"main"}`)
 
 	if !strings.HasPrefix(failed, "write "+ownFolder+"/ca/afakt.pem: ") ||
 		daemon.spec != "" || start != "no_such_container" {
@@ -111,27 +110,22 @@ func TestEnvironment(t *testing.T) {
 			"PATH=/bin A= B= HOME=/exec HOSTNAME=own C=3 D=2",
 		},
 	} {
-		subject, daemon, _ := workload(t)
+		subject, daemon := workload(t)
 		served := make(chan string, 1)
-		subject.Logs = t.TempDir()
-		subject.Serve = func(_ string, _ guestv1.ExecTunnel, task *hostconn.Task) error {
-			served <- collect(t, task)
-
-			return nil
-		}
 
 		params := strings.Replace(command, `["HOME=/image"]`, image, 1)
 		params = strings.Replace(params, `["A=spec"]`, test.env, 1)
-		_, created := call(t, subject.ContainerCreate, params)
-		_, started := call(t, subject.ContainerStart, `{"name":"main"}`)
+		created := createContainer(t, subject, params)
+		_, started := startContainer(t, subject, `{"name":"main"}`)
 		params = fmt.Sprintf(request, "a", "exit 0")
 		params = strings.Replace(params, `]}`, `],"env":`+test.command+`}`, 1)
-		_, executed := call(t, subject.Exec, params)
+		_, executed := execCommand(t, subject, params)
 
 		if created+started+executed != "<nil><nil><nil>" {
 			t.Fatal(created, started, executed)
 		}
 
+		serve(t, subject, "a", func(task workloads.GuestTask) { served <- collect(t, task) })
 		<-served
 
 		var spec oci.Spec

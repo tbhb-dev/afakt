@@ -436,59 +436,23 @@ func (f *fakeGuest) Shutdown(_ context.Context, grace time.Duration) ([]string, 
 	return []string{"workspace", "home"}, f.note("shutdown " + grace.String())
 }
 
-func (f *fakeGuest) note(what string) error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-
-	f.asked = append(f.asked, what)
-
-	return f.fails
-}
-
-func (f *fakeGuest) notes() ([]string, []string) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-
-	return append([]string(nil), f.asked...), append([]string(nil), f.canceled...)
-}
-
-func (f *fakeGuest) wait(ctx context.Context) error {
-	if f.block != nil {
-		return f.block(ctx)
-	}
-
-	return nil
-}
-
 // fakeLink is a connection of a program, with the two ends that the test has: program and the guest's handlers.
 type fakeLink struct {
-	sent       *io.PipeReader // what the program sends
-	sending    *io.PipeWriter
-	got        *io.PipeReader // what the program receives
-	receiving  *io.PipeWriter
-	done       chan struct{}
-	closing    sync.Once
+	sent      *io.PipeReader // what the program sends
+	sending   *io.PipeWriter
+	got       *io.PipeReader // what the program receives
+	receiving *io.PipeWriter
+	done      chan struct{}
+	closing   sync.Once
 }
 
-// connect makes a program's connection to a name, and reports it.
-func (f *fakeGuest) connect(id, name string, port uint16) *fakeLink {
-	link := new(fakeLink)
-	link.sent, link.sending = io.Pipe()
-	link.got, link.receiving = io.Pipe()
-	link.done = make(chan struct{})
-
-	f.mu.Lock()
-	f.links[id] = link
-	f.mu.Unlock()
-
-	f.reports <- workloads.GuestConnection{ID: id, Name: name, Port: port}
-
-	return link
+func (l *fakeLink) Read(data []byte) (int, error) {
+	return l.sent.Read(data) //nolint:wrapcheck // A pipe's io.EOF has to stay as it is.
 }
 
-func (l *fakeLink) Read(data []byte) (int, error) { return l.sent.Read(data) }
-
-func (l *fakeLink) Write(data []byte) (int, error) { return l.receiving.Write(data) }
+func (l *fakeLink) Write(data []byte) (int, error) {
+	return l.receiving.Write(data) //nolint:wrapcheck // The test looks at the pipe's error.
+}
 
 func (l *fakeLink) CloseWrite() error { return l.receiving.Close() }
 
@@ -513,6 +477,7 @@ func (f *fakeGuest) NextConnection(ctx context.Context) (workloads.GuestConnecti
 	}
 }
 
+//nolint:ireturn // The interface of the guest's handlers.
 func (f *fakeGuest) Connection(_ context.Context, id string) (workloads.GuestLink, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -536,6 +501,46 @@ func (f *fakeGuest) CloseConnection(id string) {
 	if link != nil {
 		link.reset()
 	}
+}
+
+func (f *fakeGuest) note(what string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	f.asked = append(f.asked, what)
+
+	return f.fails
+}
+
+func (f *fakeGuest) notes() ([]string, []string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	return append([]string(nil), f.asked...), append([]string(nil), f.canceled...)
+}
+
+func (f *fakeGuest) wait(ctx context.Context) error {
+	if f.block != nil {
+		return f.block(ctx)
+	}
+
+	return nil
+}
+
+// connect makes a program's connection to a name, and reports it.
+func (f *fakeGuest) connect(connectionID, name string, port uint16) *fakeLink {
+	link := new(fakeLink)
+	link.sent, link.sending = io.Pipe()
+	link.got, link.receiving = io.Pipe()
+	link.done = make(chan struct{})
+
+	f.mu.Lock()
+	f.links[connectionID] = link
+	f.mu.Unlock()
+
+	f.reports <- workloads.GuestConnection{ID: connectionID, Name: name, Port: port}
+
+	return link
 }
 
 func (f *fakeGuest) closedConnections() []string {

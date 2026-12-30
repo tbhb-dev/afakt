@@ -20,41 +20,41 @@ import (
 	"testing/synctest"
 	"time"
 
-	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/guest/hostconn"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 )
 
 const (
 	worked      = "<nil>" // what call returns without an error
 	startedOnce = "container_started"
-	onlyMain    = "1 0 1" // what left returns if only process 1 is there
+	onlyMain    = "1 3 1" // what left returns if only process 1 is there, with its log and pipes
 )
 
 // request is for an exec of a program with an ID.
-const request = `{"id":%q,"command":{"args":[%q]},"tunnel":{"id":"out","input_id":"in"}}`
+const request = `{"id":%q,"command":{"args":[%q]}}`
 
-// started is a workload whose process 1 runs, and what comes of each command,
-// which gets the input "hello".
-func started(t *testing.T, logs string) (*Workload, *first, chan string) {
+// started is a workload whose process 1 runs.
+func started(t *testing.T, logs string) (*Workload, *first) {
 	t.Helper()
 
-	subject, daemon, _ := workload(t)
-	served := make(chan string, 1)
+	subject, daemon := workload(t)
 	subject.Logs = logs
-	subject.Exited = func(guestv1.ContainerExitedParams) { served <- "" }
-	subject.Serve = func(_ string, _ guestv1.ExecTunnel, task *hostconn.Task) error {
+
+	_ = createContainer(t, subject, strings.Replace(command, "/src", "/usr", 1))
+	_, _ = startContainer(t, subject, `{"name":"main","task_id":"one"}`)
+
+	return subject, daemon
+}
+
+// feed gives a command the input "hello", and sends what comes of it.
+func feed(t *testing.T, served chan<- string) func(workloads.GuestTask) {
+	t.Helper()
+
+	return func(task workloads.GuestTask) {
 		_, _ = task.Process.Write([]byte("hello"))
 		_ = task.Process.CloseWrite()
 
 		served <- collect(t, task)
-
-		return nil
 	}
-
-	_, _ = call(t, subject.ContainerCreate, strings.Replace(command, "/src", "/usr", 1))
-	_, _ = call(t, subject.ContainerStart, `{"name":"main","task_id":"one"}`)
-
-	return subject, daemon, served
 }
 
 // left counts the processes that containerd knows, their files, and the IDs in use.
@@ -71,48 +71,60 @@ func left(subject *Workload, daemon *first) string {
 	return fmt.Sprint(records, len(files), len(subject.tasks))
 }
 
-// The commands have the same ID, each once nothing is left of the last one. The
-// bubble only ends once every goroutine has.
-func TestExec(t *testing.T) {
-	t.Parallel()
+// execOnce runs the command of this number, reads what comes of it, and reports whether it had a handle.
+func execOnce(t *testing.T, subject *Workload, served chan string, number int) bool {
+	t.Helper()
 
 	const show = `echo "$PWD $HOME $A" >&2`
+
+	test := [][3]string{
+		{"printf out", `]},"tty":true,"tty_size":{"width":80,"height":24}`, "3 , EOF, true 0"},
+		{"printf out; printf oops >&2; exit 3", `]}`, "3 oops, EOF, true 3"},
+		{"cat >&2", `]}`, "0 hello, EOF, true 0"},
+		{"exec 2>/dev/null; nosuch", `]}`, "0 , EOF, true 127"},
+		{show, `]}`, "0 /usr /home/run spec\n, EOF, true 0"},
+		{show, `],"dir":"/","env":["A=own"]}`, "0 / /home/run own\n, EOF, true 0"},
+	}[(number+3)%6]
+	commandID := strconv.Itoa(number)
+	params := strings.Replace(fmt.Sprintf(request, commandID, test[0]), `]}`, test[1], 1)
+
+	result, failed := execCommand(t, subject, params)
+	if !result {
+		t.Fatal("not started", failed)
+	}
+
+	command, _ := serve(t, subject, commandID, feed(t, served)).Process.(*running)
+
+	got := <-served
+	if got != test[2] {
+		t.Fatal("got", got, "not", test[2])
+	}
+
+	synctest.Wait()
+
+	had := command.handle != nil
+	if command.handle.Close() == nil {
+		t.Fatal("the handle of a command was still open")
+	}
+
+	return had
+}
+
+// Each command has an ID of its own, and keeps it after its end, but nothing else
+// of it stays once its output is read. The bubble only ends once every goroutine
+// has.
+func TestExec(t *testing.T) {
+	t.Parallel()
 
 	logs := t.TempDir()
 
 	synctest.Test(t, func(t *testing.T) {
-		subject, daemon, served := started(t, logs)
-		serve, command, handles := subject.Serve, new(running), 0
-		subject.Serve = func(id string, tunnel guestv1.ExecTunnel, task *hostconn.Task) error {
-			command, _ = task.Process.(*running)
-
-			return serve(id, tunnel, task)
-		}
+		subject, daemon := started(t, logs)
+		served, handles := make(chan string, 1), 0
 
 		for number := range 1000 {
-			test := [][3]string{
-				{"printf out", `]},"tty":true,"tty_size":{"width":80,"height":24}`, "3 , EOF, true 0"},
-				{"printf out; printf oops >&2; exit 3", `]}`, "3 oops, EOF, true 3"},
-				{"cat >&2", `]}`, "0 hello, EOF, true 0"},
-				{"exec 2>/dev/null; nosuch", `]}`, "0 , EOF, true 127"},
-				{show, `]}`, "0 /usr /home/run spec\n, EOF, true 0"},
-				{show, `],"dir":"/","env":["A=own"]}`, "0 / /home/run own\n, EOF, true 0"},
-			}[(number+3)%6]
-			params := strings.Replace(fmt.Sprintf(request, "a", test[0]), `]}`, test[1], 1)
-			result, failed := call(t, subject.Exec, params)
-
-			if !result.Started || <-served != test[2] {
-				t.Fatal("not", test[2], failed)
-			}
-
-			synctest.Wait()
-
-			if command.handle != nil {
+			if execOnce(t, subject, served, number) {
 				handles++
-			}
-
-			if command.handle.Close() == nil {
-				t.Fatal("the handle of a command was still open")
 			}
 		}
 
@@ -121,7 +133,7 @@ func TestExec(t *testing.T) {
 		seen := fmt.Sprint(last.Args, last.Cwd, last.User, last.NoNewPrivileges,
 			last.Capabilities, last.Terminal, last.ConsoleSize, " left ", left(subject, daemon))
 		if seen != `[/.afakt/bin/afakt-launch {"dir":"/usr","command":["printf out"]}]/`+
-			`{1000 1000 <nil> [1000] } true &{[] [] [] [] []} true &{24 80} left 1 0 1` || handles == 0 {
+			`{1000 1000 <nil> [1000] } true &{[] [] [] [] []} true &{24 80} left 1 3 1001` || handles == 0 {
 			t.Error("got", seen, "with handles", handles)
 		}
 
@@ -132,23 +144,25 @@ func TestExec(t *testing.T) {
 func TestExecRefusals(t *testing.T) {
 	t.Parallel()
 
-	fresh, _, _ := workload(t)
-	subject, daemon, served := started(t, t.TempDir())
+	fresh, _ := workload(t)
+	subject, daemon := started(t, t.TempDir())
 	quick, got := fmt.Sprintf(request, "a", "exit 0"), ""
-	ask := func(subject *Workload, params string) {
-		_, refusal := call(t, subject.Exec, params)
+	ask := func(subject *Workload, params string) bool {
+		begun, refusal := execCommand(t, subject, params)
 		got += refusal + ","
+
+		return begun
 	}
 
 	ask(fresh, quick)
-	_, _ = call(t, fresh.ContainerCreate, held)
+	_ = createContainer(t, fresh, held)
 	ask(fresh, quick)
 	ask(subject, strings.Replace(quick, "{", `{"container":"other",`, 1))
-	ask(subject, `{"id":"a","command":{"args":["true"]}}`)
 	ask(subject, strings.Replace(quick, `"a"`, `"one"`, 1))
 
 	daemon.starting = func() error {
-		ask(subject, quick) // The other one still starts, and then fails.
+		// The other one still starts, and then fails. The same request would wait for it.
+		ask(subject, fmt.Sprintf(request, "a", "exit 1"))
 
 		return io.ErrNoProgress
 	}
@@ -156,18 +170,24 @@ func TestExecRefusals(t *testing.T) {
 	ask(subject, quick)
 
 	remains := left(subject, daemon)
+	daemon.starting = nil
+
+	// A repeat of a command starts nothing, and its ID is for no other command.
+	once := ask(subject, fmt.Sprintf(request, "b", "exit 0"))
+	twice := ask(subject, fmt.Sprintf(request, "b", "exit 0"))
+	ask(subject, fmt.Sprintf(request, "b", "exit 1"))
 
 	daemon.exit(0)
-	<-served
+	exited(t, subject)
 	ask(subject, quick)
 
 	_ = subject.Stop(t.Context())
 	ask(subject, quick)
 
-	if got != "no_such_container,container_not_running,no_such_container,tunnel_required,task_exists,"+
-		"task_exists,start the command: "+io.ErrNoProgress.Error()+",container_not_running,shutting_down," ||
-		remains != onlyMain {
-		t.Error("got", got, "left", remains)
+	if got != "no_such_container,container_not_running,no_such_container,task_exists,"+
+		"task_exists,start the command: "+io.ErrNoProgress.Error()+",<nil>,<nil>,task_exists,"+
+		"container_not_running,shutting_down," || remains != onlyMain || !once || twice {
+		t.Error("got", got, "left", remains, once, twice)
 	}
 }
 
@@ -177,9 +197,7 @@ func TestStopStarts(t *testing.T) {
 	t.Parallel()
 
 	for stage, want := range []string{"0 0 0", "0 0 0", "1 3 1"} {
-		subject, daemon, _ := workload(t)
-		subject.Logs = t.TempDir()
-		subject.Serve = func(string, guestv1.ExecTunnel, *hostconn.Task) error { return nil }
+		subject, daemon := workload(t)
 		hanging, succeed := make(chan struct{}), make(chan struct{})
 		hang := func() error {
 			hanging <- struct{}{}
@@ -189,9 +207,15 @@ func TestStopStarts(t *testing.T) {
 			return nil
 		}
 		calls := []func(int){
-			func(int) { _, _ = call(t, subject.ContainerCreate, held) },
-			func(int) { _, _ = call(t, subject.ContainerStart, streamed) },
-			func(id int) { _, _ = call(t, subject.Exec, fmt.Sprintf(request, strconv.Itoa(id), "exec sleep 60")) },
+			func(int) { _ = createContainer(t, subject, held) },
+			func(int) { _, _ = startContainer(t, subject, streamed) },
+			func(id int) {
+				_, _ = execCommand(
+					t,
+					subject,
+					fmt.Sprintf(request, strconv.Itoa(id), "exec sleep 60"),
+				)
+			},
 		}
 
 		for _, before := range calls[:stage] {
@@ -217,7 +241,7 @@ func TestStopStarts(t *testing.T) {
 
 		// It has canceled the starts once it refuses others.
 		for refusal := ""; stage > 0 && !strings.HasPrefix(refusal, "shut"); {
-			_, refusal = call(t, subject.Exec, `{}`)
+			_, refusal = execCommand(t, subject, elsewhere)
 		}
 
 		close(succeed)
@@ -232,6 +256,9 @@ func TestStopStarts(t *testing.T) {
 	}
 }
 
+// elsewhere is a command for another container, which is never started.
+const elsewhere = `{"container":"other"}`
+
 // stopping stops the workload during a start, and returns once that's canceled.
 // The channel gets what Stop returns.
 func stopping(t *testing.T, subject *Workload) <-chan error {
@@ -242,7 +269,7 @@ func stopping(t *testing.T, subject *Workload) <-chan error {
 	go func() { stopped <- subject.Stop(t.Context()) }()
 
 	for refusal := ""; !strings.HasPrefix(refusal, "shut"); {
-		_, refusal = call(t, subject.Exec, `{}`)
+		_, refusal = execCommand(t, subject, elsewhere)
 	}
 
 	return stopped
@@ -257,7 +284,7 @@ func TestStopFails(t *testing.T) {
 		logs := t.TempDir()
 
 		synctest.Test(t, func(t *testing.T) {
-			subject, daemon, _ := started(t, logs)
+			subject, daemon := started(t, logs)
 			defer daemon.exit(0)
 
 			var stopped <-chan error
@@ -271,11 +298,11 @@ func TestStopFails(t *testing.T) {
 				return nil
 			}
 
-			_, _ = call(t, subject.Exec, fmt.Sprintf(request, "a", "exec sleep 60"))
+			_, _ = execCommand(t, subject, fmt.Sprintf(request, "a", "exec sleep 60"))
 			canceled, again, remains := <-stopped, subject.Stop(t.Context()), left(subject, daemon)
 
 			if !errors.Is(canceled, errLingers) || !errors.Is(again, errLingers) ||
-				remains != "2 0 2" {
+				remains != "2 3 2" {
 				t.Error(test, "got", canceled, again, remains)
 			}
 
@@ -298,7 +325,7 @@ func signalCanceled(t *testing.T, subject *Workload) {
 		_ = command.open()
 	}
 
-	_, failed := call(t, subject.Signal, `{"task_id":"a","signal":"HUP"}`)
+	failed := sendSignal(t, subject, `{"task_id":"a","signal":"HUP"}`)
 
 	if command := subject.tasks["a"]; failed == worked && command != nil {
 		process, _ := command.Process.(*first)
@@ -338,7 +365,7 @@ func stopAgain(t *testing.T, subject *Workload, daemon *first, lost bool) {
 	synctest.Wait()
 
 	deleted := left(subject, daemon)
-	if ended != nil || refused != "2 0 2" || last != nil || deleted != onlyMain {
+	if ended != nil || refused != "2 3 2" || last != nil || deleted != onlyMain {
 		t.Error("then", ended, refused, last, deleted)
 	}
 }
@@ -351,7 +378,7 @@ func TestDeletedOnce(t *testing.T) {
 	logs := t.TempDir()
 
 	synctest.Test(t, func(t *testing.T) {
-		subject, daemon, _ := started(t, logs)
+		subject, daemon := started(t, logs)
 		defer daemon.exit(0)
 
 		var (
@@ -371,7 +398,7 @@ func TestDeletedOnce(t *testing.T) {
 			return nil
 		}
 
-		_, _ = call(t, subject.Exec, fmt.Sprintf(request, "a", "exec sleep 60"))
+		_, _ = execCommand(t, subject, fmt.Sprintf(request, "a", "exec sleep 60"))
 		ended := <-stopped
 
 		time.Sleep(time.Hour)
@@ -388,7 +415,7 @@ func TestDeletedOnce(t *testing.T) {
 func TestCanceledChild(t *testing.T) {
 	t.Parallel()
 
-	subject, daemon, _ := started(t, t.TempDir())
+	subject, daemon := started(t, t.TempDir())
 	root, stops, done := t.TempDir(), make(chan (<-chan error), 1), make(chan struct{})
 	group := filepath.Join(root, "default", "job")
 	_ = os.MkdirAll(group, 0o700)
@@ -408,7 +435,7 @@ func TestCanceledChild(t *testing.T) {
 	go func() {
 		defer close(done)
 
-		_, _ = call(t, subject.Exec, fmt.Sprintf(request, "a", program))
+		_, _ = execCommand(t, subject, fmt.Sprintf(request, "a", program))
 	}()
 
 	stopped := <-<-stops
@@ -424,7 +451,55 @@ func TestCanceledChild(t *testing.T) {
 	}
 }
 
-// An ID isn't free while containerd still has it.
+// refusedDelete is a command whose start and deletion fail so, and what two of them answer.
+type refusedDelete struct {
+	id, want      string
+	start, answer error
+}
+
+func (test refusedDelete) run(t *testing.T, subject *Workload, daemon *first, served chan string) {
+	t.Helper()
+
+	daemon.fails.Store("delete", test.answer)
+	daemon.starting = func() error { return test.start }
+
+	var got [2]string
+
+	for try := range got {
+		program := "exit 0"
+		if try > 0 && test.id != "failed-gone" { // Another command with the ID.
+			program = "exit 1"
+		}
+
+		var begun bool
+
+		begun, got[try] = execCommand(t, subject, fmt.Sprintf(request, test.id, program))
+
+		if begun {
+			serve(t, subject, test.id, feed(t, served))
+			<-served
+		}
+
+		synctest.Wait() // Nothing more happens to the command.
+	}
+
+	signaled := sendSignal(t, subject, fmt.Sprintf(`{"task_id":%q,"signal":"INT"}`, test.id))
+	ended := test.start == nil // Its ID is still in use, but it has ended.
+
+	if strings.Join(got[:], " ") != test.want || (signaled == worked) != ended {
+		t.Error(test.id, "got", got, signaled)
+	}
+
+	if test.start == nil {
+		again, repeated := execCommand(t, subject, fmt.Sprintf(request, test.id, "exit 0"))
+		if again || repeated != worked {
+			t.Error(test.id, "repeated", again, repeated)
+		}
+	}
+}
+
+// An ID is for no other command while containerd still has it, and after a start
+// that succeeded, ever.
 func TestRefusedDelete(t *testing.T) {
 	t.Parallel()
 
@@ -433,48 +508,28 @@ func TestRefusedDelete(t *testing.T) {
 	logs := t.TempDir()
 
 	synctest.Test(t, func(t *testing.T) {
-		subject, daemon, served := started(t, logs)
+		subject, daemon := started(t, logs)
+		served := make(chan string, 1)
 
-		for name, test := range map[string]struct{ start, answer error }{
-			"<nil> task_exists":            {nil, syscall.EIO},
-			"<nil> <nil>":                  {nil, errGone},
-			start + "EOF task_exists":      {io.EOF, syscall.EIO},
-			start + "EOF " + start + "EOF": {io.EOF, errGone},
+		for _, test := range []refusedDelete{
+			{"kept", "<nil> task_exists", nil, syscall.EIO},
+			{"gone", "<nil> task_exists", nil, errGone},
+			{"failed-kept", start + "EOF task_exists", io.EOF, syscall.EIO},
+			{"failed-gone", start + "EOF " + start + "EOF", io.EOF, errGone},
 		} {
-			daemon.fails.Store("delete", test.answer)
-			daemon.starting = func() error { return test.start }
-
-			var got [2]string
-
-			for try := range got {
-				_, got[try] = call(t, subject.Exec, fmt.Sprintf(request, name, "exit 0"))
-
-				synctest.Wait() // Nothing more happens to the command.
-
-				if got[try] == worked {
-					<-served
-				}
-			}
-
-			signal := fmt.Sprintf(`{"task_id":%q,"signal":"INT"}`, name)
-			_, signaled := call(t, subject.Signal, signal)
-			ended := name == "<nil> task_exists" // Its ID is still in use, but it has ended.
-
-			if strings.Join(got[:], " ") != name || (signaled == worked) != ended {
-				t.Error(name, "got", got, signaled)
-			}
+			test.run(t, subject, daemon, served)
 		}
 
 		daemon.exit(0)
 
-		subject, daemon, _ = workload(t)
+		subject, daemon = workload(t)
 		daemon.begin = func() error { return io.EOF }
 		daemon.fails.Store("delete", syscall.EIO)
 
-		_, _ = call(t, subject.ContainerCreate, held)
-		_, _ = call(t, subject.ContainerStart, `{"name":"main"}`)
+		_ = createContainer(t, subject, held)
+		_, _ = startContainer(t, subject, `{"name":"main"}`)
 
-		_, other := call(t, subject.ContainerStart, `{"name":"main","task_id":"one"}`)
+		_, other := startContainer(t, subject, `{"name":"main","task_id":"one"}`)
 		if other != startedOnce {
 			t.Error("process 1: got", other)
 		}
@@ -484,27 +539,28 @@ func TestRefusedDelete(t *testing.T) {
 func TestSignal(t *testing.T) {
 	t.Parallel()
 
-	fresh, _, _ := workload(t)
-	subject, daemon, served := started(t, t.TempDir())
+	fresh, _ := workload(t)
+	subject, daemon := started(t, t.TempDir())
+	served := make(chan string, 1)
 	got := ""
 	ask := func(subject *Workload, target, signal string) {
-		_, answer := call(t, subject.Signal, fmt.Sprintf(`{%s,"signal":%q}`, target, signal))
-		got += answer + ","
+		got += sendSignal(t, subject, fmt.Sprintf(`{%s,"signal":%q}`, target, signal)) + ","
 	}
 
 	const container, task = `"container":"main"`, `"task_id":"a"`
 
 	ask(fresh, container, "TERM")
-	_, _ = call(t, fresh.ContainerCreate, held)
+	_ = createContainer(t, fresh, held)
 	ask(fresh, container, "TERM")
-	_, _ = call(t, fresh.ContainerStart, `{"name":"main"}`)
-	ask(fresh, `"task_id":null`, "TERM") // Its process 1 has no ID either.
+	_, _ = startContainer(t, fresh, `{"name":"main"}`)
+	// Its process 1 has no ID, and nothing names it by the empty one.
 	ask(fresh, `"task_id":""`, "TERM")
 	ask(subject, `"container":"other"`, "TERM")
 	ask(subject, task, "TERM")
-	ask(subject, container, "STOP")
+	ask(subject, container, "NOPE") // The HTTP API refuses the other names that it doesn't have.
 
-	_, _ = call(t, subject.Exec, fmt.Sprintf(request, "a", "exec sleep 60"))
+	_, _ = execCommand(t, subject, fmt.Sprintf(request, "a", "exec sleep 60"))
+	serve(t, subject, "a", feed(t, served))
 
 	ask(subject, container, hangUp)
 	ask(subject, task, "KILL")
@@ -522,10 +578,10 @@ func TestSignal(t *testing.T) {
 
 	ask(subject, container, interrupt)
 	daemon.exit(0)
-	<-served
+	exited(t, subject)
 	ask(subject, container, interrupt) // It has just ended.
 
-	if got != "no_such_container,container_not_running,invalid_params,invalid_params,"+
+	if got != "no_such_container,container_not_running,no_such_task,"+
 		"no_such_container,no_such_task,bad_signal,"+
 		"<nil>,<nil>,<nil>,signal the process: bad file descriptor,<nil>,<nil>," {
 		t.Error("got", got)
@@ -544,15 +600,15 @@ func TestDuringStart(t *testing.T) {
 			"signal container_not_running]",
 	} {
 		synctest.Test(t, func(t *testing.T) {
-			subject, daemon, _ := workload(t)
+			subject, daemon := workload(t)
 			begun, answers := make(chan error, 1), make(chan string, waits)
 			daemon.begin = func() error { return <-begun }
 			ask := func() {
-				result, failed := call(t, subject.ContainerStart, start)
-				answers <- fmt.Sprint(result.Started, " ", failed)
+				result, failed := startContainer(t, subject, start)
+				answers <- fmt.Sprint(result, " ", failed)
 			}
 
-			_, _ = call(t, subject.ContainerCreate, held)
+			_ = createContainer(t, subject, held)
 
 			go ask()
 			go ask()
@@ -560,15 +616,12 @@ func TestDuringStart(t *testing.T) {
 			synctest.Wait()
 
 			go func() {
-				_, failed := call(t, subject.Signal, `{"container":"main","signal":"TERM"}`)
-				answers <- "signal " + failed
+				answers <- "signal " + sendSignal(t, subject, `{"container":"main","signal":"TERM"}`)
 			}()
 
-			_, other := call(t, subject.ContainerStart, `{"name":"main","task_id":"one"}`)
+			_, other := startContainer(t, subject, `{"name":"main","task_id":"one"}`)
 			limited, cancel := context.WithTimeout(t.Context(), time.Minute)
-			_, late := subject.Signal(limited, guestv1.SignalParams{
-				UnderscoreMeta: nil, Container: new("main"), TaskId: nil, Signal: interrupt,
-			})
+			late := subject.SignalContainer(limited, "main", interrupt)
 
 			cancel()
 
@@ -586,7 +639,7 @@ func TestDuringStart(t *testing.T) {
 
 			begun <- nil // For a start after the failed one.
 
-			_, again := call(t, subject.ContainerStart, start)
+			_, again := startContainer(t, subject, start)
 			if again != worked {
 				t.Error("again:", again)
 			}

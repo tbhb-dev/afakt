@@ -340,7 +340,7 @@ func simulate(t *testing.T, hold bool, processes []fake) []string {
 
 // Run a failed case again with the seed from its output:
 //
-//	bazelisk test //internal/guest/runtime:runtime_test --test_arg=-rapid.seed=SEED
+//	bazelisk test //internal/modules/workloads/internal/guest/runtime:runtime_test --test_arg=-rapid.seed=SEED
 func TestStopGivesTime(t *testing.T) {
 	t.Parallel()
 

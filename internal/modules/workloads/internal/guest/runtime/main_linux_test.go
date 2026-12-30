@@ -17,43 +17,38 @@ import (
 
 	"pgregory.net/rapid"
 
-	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/guest/hostconn"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 )
 
 const (
 	noneLeft   = "0 0 0"
-	ttyStart   = `{"name":"main","task_id":"one","tty_size":{"width":91,"height":37},"tunnel":{"id":"out","input_id":"in"}}` //nolint:lll // JSON.
+	ttyStart   = `{"name":"main","task_id":"one","tty_size":{"width":91,"height":37}}`
 	mainStream = `{"name":"main","disk":"image","user":"run","hold":false,"tty":%t,"stdin":%t,` +
 		`"args":["sh"],"working_dir":"/src","security":{"main":{"landlock":"none"},"exec":{"landlock":"none"}}}` //nolint:lll // JSON.
 )
 
+// startMain starts process 1 with the task ID "one", and hands its task to use.
 func startMain(
-	t *testing.T, tty, stdin bool, program, start string, serve func(string, *hostconn.Task),
-) (*Workload, *first, <-chan guestv1.ContainerExitedParams) {
+	t *testing.T, tty, stdin bool, program, start string, use func(workloads.GuestTask),
+) (*Workload, *first) {
 	t.Helper()
 
-	subject, daemon, ended := workload(t)
-	subject.Logs, daemon.program = t.TempDir(), program
-	subject.Serve = func(id string, _ guestv1.ExecTunnel, task *hostconn.Task) error {
-		defer task.Output.Close()
+	subject, daemon := workload(t)
+	daemon.program = program
 
-		serve(id, task)
-
-		return nil
-	}
-
-	_, created := call(t, subject.ContainerCreate, fmt.Sprintf(mainStream, tty, stdin))
-	_, failed := call(t, subject.ContainerStart, start)
+	created := createContainer(t, subject, fmt.Sprintf(mainStream, tty, stdin))
+	_, failed := startContainer(t, subject, start)
 
 	if created != worked || failed != worked {
 		t.Fatalf("create %s, start %s", created, failed)
 	}
 
-	return subject, daemon, ended
+	serve(t, subject, "one", use)
+
+	return subject, daemon
 }
 
-func writePieces(process hostconn.Process, pieces []string, pauses []int) error {
+func writePieces(process workloads.GuestProcess, pieces []string, pauses []int) error {
 	for i, piece := range pieces {
 		if pauses[i] > 0 {
 			time.Sleep(time.Duration(pauses[i]) * time.Millisecond)
@@ -77,15 +72,15 @@ func TestMainInput(t *testing.T) {
 		pauses := rapid.SliceOfN(rapid.IntRange(0, 2), len(pieces), len(pieces)).Draw(run, "pauses")
 		want, got, wrote := strings.Join(pieces, ""), make(chan string, 1), make(chan error, 1)
 
-		_, _, ended := startMain(
-			t, false, true, "cat >&2; exit 5", streamed, func(_ string, task *hostconn.Task) {
+		subject, _ := startMain(
+			t, false, true, "cat >&2; exit 5", streamed, func(task workloads.GuestTask) {
 				go func() { wrote <- writePieces(task.Process, pieces, pauses) }()
 
 				got <- collect(t, task)
 			},
 		)
 
-		gotText, exit, err := <-got, <-ended, <-wrote
+		gotText, exit, err := <-got, exited(t, subject), <-wrote
 		expected := fmt.Sprintf("0 %s, EOF, true 5", want)
 
 		if err != nil || gotText != expected || value(exit.Code) != 5 {
@@ -94,7 +89,12 @@ func TestMainInput(t *testing.T) {
 	})
 }
 
-func serveMainTTY(t *testing.T, task *hostconn.Task, release <-chan struct{}, out chan<- string) {
+func serveMainTTY(
+	t *testing.T,
+	task workloads.GuestTask,
+	release <-chan struct{},
+	out chan<- string,
+) {
 	t.Helper()
 
 	var (
@@ -124,18 +124,25 @@ func serveMainTTY(t *testing.T, task *hostconn.Task, release <-chan struct{}, ou
 	out <- strings.ReplaceAll(all.String(), "\r", "")
 }
 
-func checkExecs(t *testing.T, subject *Workload, daemon *first, done <-chan struct{}) {
+func checkExecs(t *testing.T, subject *Workload, daemon *first) {
 	t.Helper()
 
+	done := make(chan struct{})
+
 	for _, wantTTY := range []bool{false, true} {
-		params := fmt.Sprintf(`{"id":"e-%t","command":{"args":["true"]},"tty":%t,`+
-			`"tunnel":{"id":"o","input_id":"i"}}`, wantTTY, wantTTY)
-		_, err := call(t, subject.Exec, params)
+		commandID := fmt.Sprintf("e-%t", wantTTY)
+		params := fmt.Sprintf(`{"id":%q,"command":{"args":["true"]},"tty":%t}`, commandID, wantTTY)
+		_, err := execCommand(t, subject, params)
 
 		if err != worked {
 			t.Fatalf("exec tty=%t failed: %s", wantTTY, err)
 		}
 
+		serve(t, subject, commandID, func(task workloads.GuestTask) {
+			_ = collect(t, task)
+
+			done <- struct{}{}
+		})
 		<-done
 
 		if daemon.described.Terminal != wantTTY ||
@@ -150,31 +157,21 @@ func checkExecs(t *testing.T, subject *Workload, daemon *first, done <-chan stru
 func TestMainTerminal(t *testing.T) {
 	t.Parallel()
 
-	out, execDone, release := make(chan string, 1), make(chan struct{}), make(chan struct{})
-	serve := func(id string, task *hostconn.Task) {
-		if id != "one" {
-			_ = collect(t, task)
-
-			execDone <- struct{}{}
-
-			return
-		}
-
-		serveMainTTY(t, task, release, out)
-	}
-	subject, daemon, ended := startMain(
-		t, true, true, `stty size; read -r _; stty size; exit 7`, ttyStart, serve,
+	out, release := make(chan string, 1), make(chan struct{})
+	subject, daemon := startMain(
+		t, true, true, `stty size; read -r _; stty size; exit 7`, ttyStart,
+		func(task workloads.GuestTask) { serveMainTTY(t, task, release, out) },
 	)
 
-	again, repeated := call(t, subject.ContainerStart, ttyStart)
-	if again.Started || repeated != worked {
+	again, repeated := startContainer(t, subject, ttyStart)
+	if again || repeated != worked {
 		t.Fatalf("repeat: %v %s", again, repeated)
 	}
 
-	checkExecs(t, subject, daemon, execDone)
+	checkExecs(t, subject, daemon)
 	close(release)
 
-	got, exit := <-out, <-ended
+	got, exit := <-out, exited(t, subject)
 	if !strings.Contains(got, "37 91\n") || !strings.Contains(got, "40 120\n") ||
 		value(exit.Code) != 7 {
 		t.Fatalf("got %q exit %v", got, exit.Code)
@@ -185,7 +182,7 @@ func TestMainWithoutInput(t *testing.T) {
 	t.Parallel()
 
 	got, wrote := make(chan string, 1), make(chan error, 1)
-	_, _, ended := startMain(t, false, false, "cat", streamed, func(_ string, task *hostconn.Task) {
+	subject, _ := startMain(t, false, false, "cat", streamed, func(task workloads.GuestTask) {
 		_, err := task.Process.Write([]byte("secret"))
 
 		wrote <- err
@@ -193,7 +190,8 @@ func TestMainWithoutInput(t *testing.T) {
 		got <- collect(t, task)
 	})
 
-	if !errors.Is(<-wrote, errNoInput) || <-got != "0 , EOF, true 0" || value((<-ended).Code) != 0 {
+	if !errors.Is(<-wrote, errNoInput) || <-got != "0 , EOF, true 0" ||
+		value(exited(t, subject).Code) != 0 {
 		t.Fatal("process 1 received unexpected input")
 	}
 }
@@ -202,8 +200,8 @@ func TestMainFullInput(t *testing.T) {
 	t.Parallel()
 
 	blocked := make(chan error, 1)
-	subject, daemon, _ := startMain(
-		t, false, true, "exec sleep 60", streamed, func(_ string, task *hostconn.Task) {
+	subject, daemon := startMain(
+		t, false, true, "exec sleep 60", streamed, func(task workloads.GuestTask) {
 			go func() {
 				_, err := task.Process.Write(make([]byte, 1<<20))
 
@@ -231,8 +229,8 @@ func TestMainFullInput(t *testing.T) {
 func failedResize(t *testing.T, linger bool) (*Workload, *first, string) {
 	t.Helper()
 
-	subject, daemon, _ := workload(t)
-	subject.Logs, daemon.created = t.TempDir(), true
+	subject, daemon := workload(t)
+	daemon.created = true
 	daemon.resize = func(context.Context, uint32, uint32) error {
 		if linger {
 			daemon.pid *= -1 // Guest's own pidfd signal misses, so containerd's kill decides.
@@ -245,8 +243,8 @@ func failedResize(t *testing.T, linger bool) (*Workload, *first, string) {
 		daemon.fails.Store("kill", syscall.EIO)
 	}
 
-	_, _ = call(t, subject.ContainerCreate, fmt.Sprintf(mainStream, true, true))
-	_, failed := call(t, subject.ContainerStart, ttyStart)
+	_ = createContainer(t, subject, fmt.Sprintf(mainStream, true, true))
+	_, failed := startContainer(t, subject, ttyStart)
 
 	return subject, daemon, failed
 }

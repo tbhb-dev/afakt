@@ -35,8 +35,8 @@ type route struct {
 	limit time.Duration // to the headers
 	shape shape
 	pool  func(*Session) chan struct{} // the places that its stream takes one of
-	check func([]byte) error         // of the object with JSON
-	id    func(*http.Request) string // for a call that the host cancels when it gives up
+	check func([]byte) error           // of the object with JSON
+	id    func(*http.Request) string   // for a call that the host cancels when it gives up
 }
 
 func routes() map[string]route {

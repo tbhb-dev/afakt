@@ -9,13 +9,15 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/containerd/containerd/v2/client"
 	"github.com/containerd/containerd/v2/pkg/cio"
 	"golang.org/x/sys/unix"
 
-	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/guest/tasklog"
 )
 
@@ -31,15 +33,15 @@ var (
 // The errortype analyzer needs this to know how unix.Errno is used.
 var _ error = unix.Errno(0)
 
-// running is a started process with its streams, as a hostconn.Process. Its
+// running is a started process with its streams, as a workloads.GuestProcess. Its
 // Resize is containerd's, which ends with its context.
 type running struct {
 	client.Process
 
-	id       string              // empty for a process 1 without one
-	request  guestv1.RequestId   // of the exec, and empty for process 1
-	tunnel   *guestv1.ExecTunnel // nil if nobody reads the output
+	id       string                  // empty for a process 1 without one
+	command  *workloads.GuestCommand // the request of an exec, and nil for process 1
 	terminal bool
+	deleted  bool               // containerd has forgotten it
 	cancel   context.CancelFunc // ends the start
 	settled  chan struct{}      // closes once the start has ended and failed is set
 	failed   error              // why the start failed
@@ -49,11 +51,14 @@ type running struct {
 	// It's nil if the process never ran, or had ended before it could be opened.
 	handle *os.File
 
-	input  *io.PipeWriter  // nil without input
-	log    *tasklog.Log    // nil if nobody reads the output
-	output *tasklog.Reader // all of the log
-	ended  chan struct{}   // closes once the process has ended and code is set
-	code   *int            // nil if nobody knows it
+	input *io.PipeWriter // nil without input
+	log   *tasklog.Log   // nil if nobody reads the output
+	ended chan struct{}  // closes once the process has ended and code is set
+	code  *int           // nil if nobody knows it
+
+	reading sync.Mutex // guards output and removed
+	output  *tasklog.Reader
+	removed bool // the log's files
 }
 
 // ExitCode returns once the process has ended, or with ctx's error.
@@ -188,6 +193,7 @@ func (r *running) record(folder, taskID string, input io.Reader) (cio.Creator, e
 
 	r.log = log
 
+	// Attached before the process starts, so that the log drops nothing before the host reads.
 	r.output, err = log.Attach(0)
 	if err != nil {
 		r.discard()
@@ -208,14 +214,99 @@ func (r *running) record(folder, taskID string, input io.Reader) (cio.Creator, e
 // discard deletes the log and the pipes.
 func (r *running) discard() {
 	r.stopInput() // Without a start, nothing else ends its copy.
+	r.removeLog()
+	r.closeStreams()
+}
 
-	if r.log != nil {
-		_ = r.log.Remove()
+// release gives up what a task no longer needs once its process is gone: its pipes, and after a failed start its log.
+func (r *running) release() {
+	if r.failed != nil {
+		r.discard()
+
+		return
 	}
 
+	r.stopInput()
+	r.closeStreams()
+}
+
+func (r *running) closeStreams() {
 	if r.Process != nil {
 		r.IO().Cancel()
 		_ = r.IO().Close()
+	}
+}
+
+// removeLog deletes the files of the log, once.
+func (r *running) removeLog() {
+	r.reading.Lock()
+	defer r.reading.Unlock()
+
+	if r.log != nil && !r.removed {
+		_ = r.log.Remove()
+		r.removed = true
+	}
+}
+
+// attach reads the output from offset on. The first call gets the reader that was there from the start.
+//
+//nolint:ireturn // The interface of the guest's handlers.
+func (r *running) attach(offset uint64) (workloads.GuestOutput, error) {
+	r.reading.Lock()
+	defer r.reading.Unlock()
+
+	if r.log == nil || r.removed {
+		return nil, refused(workloads.GuestNotFound, "no_output")
+	}
+
+	reader := r.output
+	if reader == nil || offset != 0 {
+		var err error
+
+		reader, err = r.log.Attach(offset)
+		if errors.Is(err, tasklog.ErrBeyondEnd) {
+			return nil, refused(workloads.GuestInvalid, "bad_offset")
+		}
+
+		if err != nil {
+			return nil, fmt.Errorf("read the output: %w", err)
+		}
+
+		if r.output != nil {
+			r.output.Close()
+		}
+	}
+
+	r.output = nil
+
+	return &taskOutput{reader: reader, task: r, whole: atomic.Bool{}}, nil
+}
+
+// taskOutput is one reader of a task's output. Once the host has read all of it, the log goes.
+type taskOutput struct {
+	reader *tasklog.Reader
+	task   *running
+	whole  atomic.Bool
+}
+
+func (o *taskOutput) Missed() uint64 { return o.reader.Missed() }
+
+// Read returns io.EOF, unwrapped, once all of the output has been read.
+func (o *taskOutput) Read(ctx context.Context, data []byte) (workloads.GuestStream, int, error) {
+	stream, count, err := o.reader.Read(ctx, data)
+	if err == io.EOF { //nolint:errorlint // A wrapped one isn't the end of the log.
+		o.whole.Store(true)
+	}
+
+	return workloads.GuestStream(stream), count, err
+}
+
+// Close detaches, and leaves the task alone.
+func (o *taskOutput) Close() {
+	o.reader.Close()
+
+	if o.whole.Load() {
+		o.task.removeLog()
 	}
 }
 

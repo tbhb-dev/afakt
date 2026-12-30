@@ -9,34 +9,21 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"time"
 
-	"github.com/mdlayher/vsock"
 	"golang.org/x/sys/unix"
 
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/guest/agent"
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/guest/launch"
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/guest/runtime"
-	"go.tbhb.dev/afakt/internal/support/guestconn"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 )
 
 const (
-	hostCID        = 2
-	controlPort    = 29173
-	retryDelay     = 100 * time.Millisecond
-	scanSize       = 1 << 20
-	cgroups        = "/sys/fs/cgroup"
-	workDisk       = "/work"
-	bootFileFolder = "/run/afakt" // In memory. /init puts the boot files there.
-	tasks          = "/run/tasks" // On the scratch disk, for the processes' output.
-	scratch        = "/tmp"       // On the scratch disk too. No container has either.
-	private        = 0o700
-	runUser        = 1000 // Runs the containers' commands.
-	sealLimit      = 2 * time.Second
+	guestProgram = "/sbin/afakt-guest"
+	retryDelay   = 100 * time.Millisecond
+	scanSize     = 1 << 20
+	private      = 0o700
+	runUser      = 1000 // Runs the containers' commands.
 )
 
 var _ error = unix.Errno(0)
@@ -47,35 +34,8 @@ var (
 	errCommand    = errors.New("unknown command")
 )
 
-// seal stops the containers, syncs the disks and makes the work disk read-only.
-// Nothing can write to it after that, so the host can be told that it's saved.
-// Powering off under a running writer can leave zeros at the end of its file.
-func seal(grace time.Duration, held runtime.Held) error {
-	go unix.Sync() // Gets ahead while the containers end.
-
-	err := runtime.StopContainers(cgroups, grace, held)
-	if err != nil {
-		return err
-	}
-
-	for deadline := time.Now().Add(sealLimit); ; time.Sleep(retryDelay) {
-		unix.Sync()
-
-		err := unix.Mount("", workDisk, "", unix.MS_REMOUNT|unix.MS_RDONLY, "")
-		if err == nil {
-			return nil
-		}
-
-		if !errors.Is(err, unix.EBUSY) || time.Now().After(deadline) {
-			return fmt.Errorf("make %s read-only: %w", workDisk, err)
-		}
-
-		// Something outside the containers still writes. This spares PID 1.
-		_ = unix.Kill(-1, unix.SIGKILL)
-	}
-}
-
 func poweroff() { _ = unix.Reboot(unix.LINUX_REBOOT_CMD_POWER_OFF) }
+
 func daemon(name string, args ...string) error {
 	//nolint:gosec // Only PID 1 selects the daemon.
 	cmd := exec.CommandContext(
@@ -107,12 +67,12 @@ func loopbackUp() error {
 
 func boot() error {
 	// Only a host that signs the guest in adds them to the initramfs.
-	_, err := os.Stat(filepath.Join(bootFileFolder, guestconn.BootFolder))
+	_, err := os.Stat(workloads.GuestBootFolder)
 	if err != nil {
 		return fmt.Errorf("no boot files from the host: %w", err)
 	}
 
-	for _, p := range []string{"/dev/pts", "/sys/fs/cgroup", runtime.Workspace, "/work/result"} {
+	for _, p := range []string{"/dev/pts", "/sys/fs/cgroup", workloads.GuestWorkspacePath, "/work/result"} {
 		const dirMode = 0o750
 
 		err := os.MkdirAll(p, dirMode)
@@ -122,7 +82,7 @@ func boot() error {
 	}
 
 	// The run user can write to a new disk's workspace. What's in it stays as it is.
-	err = os.Chown(runtime.Workspace, runUser, runUser)
+	err = os.Chown(workloads.GuestWorkspacePath, runUser, runUser)
 	if err != nil {
 		return fmt.Errorf("guest setup: %w", err)
 	}
@@ -147,7 +107,7 @@ func boot() error {
 		return fmt.Errorf("guest setup: %w", err)
 	}
 
-	err = os.Mkdir(tasks, private)
+	err = os.Mkdir(workloads.GuestTasksFolder, private)
 	if err != nil {
 		return fmt.Errorf("guest setup: %w", err)
 	}
@@ -155,35 +115,17 @@ func boot() error {
 	return serve()
 }
 
-// serve signs in to the host, and returns once that session is over.
+// serve runs afakt-guest until its connection to the host is over.
 func serve() error {
-	//nolint:exhaustruct_v5 // Run and Prepare set the rest.
-	container := &runtime.Workload{Root: runtime.Root, Logs: tasks, Workspace: runtime.Workspace}
-	container.Prepare = func(disk string) error {
-		_, err := launch.CheckLandlock()
-		if err != nil {
-			return err
-		}
+	cmd := exec.CommandContext(context.Background(), guestProgram)
+	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 
-		err = errors.Join(runtime.Ready(), mountImage(disk))
-		if err == nil {
-			container.Daemon, err = runtime.Connect()
-		}
-
-		return err
+	err := cmd.Run()
+	if err != nil {
+		return fmt.Errorf("%s: %w", guestProgram, err)
 	}
 
-	return agent.Run(context.Background(), agent.Config{
-		Folder: bootFileFolder, Workload: container, Scratch: scratch,
-		Save: func(grace time.Duration) error { return seal(grace, container.Held()) },
-		Dial: func(ctx context.Context) (net.Conn, error) {
-			return vsock.DialContext(ctx, hostCID, controlPort, nil)
-		},
-		SetClock: func(now time.Time) error {
-			return unix.Settimeofday(new(unix.NsecToTimeval(now.UnixNano())))
-		},
-		Network: nil, // The guest's own network.
-	})
+	return nil
 }
 
 // Main runs PID 1, or one of the checks and helpers of /init. PID 1 always powers

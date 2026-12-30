@@ -16,6 +16,18 @@ type GuestHealth struct {
 	ContainerdReady bool
 }
 
+const (
+	// GuestCACertificatePath is where a container finds the certificate of the workload's own authority.
+	GuestCACertificatePath = "/.afakt/ca/afakt.pem"
+	// GuestWorkspacePath is the folder on the guest's work disk that each container has as /workspace.
+	GuestWorkspacePath = "/work/workspace"
+	// GuestBootFolder is where the guest's /init puts the files that the host adds to the initramfs of one boot. It's
+	// in memory.
+	GuestBootFolder = "/run/afakt-next/guestconn"
+	// GuestTasksFolder is on the guest's scratch disk, for the output of processes.
+	GuestTasksFolder = "/run/tasks"
+)
+
 // GuestLandlock names a set of file rules. It's empty for a task without any.
 type GuestLandlock string
 
@@ -27,20 +39,24 @@ type GuestSecurity struct {
 // GuestContainer is a container to create, with each setting resolved by the host.
 type GuestContainer struct {
 	Name, Disk, Digest string
-	Hold               bool
-	Args               []string
-	WorkingDir         string
-	ImageEnv, Env      []string
-	User               string
-	TTY, Stdin         bool
-	Security           GuestSecurity
-	CACertificate      string
+	// Names get addresses before the container starts, also those of afakt's own services, which the guest
+	// otherwise doesn't know.
+	Names         []string
+	Hold          bool
+	Args          []string
+	WorkingDir    string
+	ImageEnv, Env []string
+	User          string
+	TTY, Stdin    bool
+	Security      GuestSecurity
+	CACertificate string
 }
 
 // GuestSize is the size of a terminal.
 type GuestSize struct{ Width, Height uint16 }
 
 // GuestStart starts a created container. TaskID and Size are for its main process, which a held container hasn't.
+// With a TaskID, the guest records the process's output, which the host then has to read.
 type GuestStart struct {
 	Container, TaskID string
 	Size              *GuestSize

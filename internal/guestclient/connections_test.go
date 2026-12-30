@@ -83,15 +83,15 @@ type streams struct {
 	input  *guestclient.Upload
 }
 
-func openStreams(t *testing.T, session *guestclient.Session, id string) streams {
+func openStreams(t *testing.T, session *guestclient.Session, connectionID string) streams {
 	t.Helper()
 
-	output, err := session.ConnectionOutput(t.Context(), id)
+	output, err := session.ConnectionOutput(t.Context(), connectionID)
 	if err != nil || output == nil {
 		t.Fatal(err)
 	}
 
-	input, err := session.ConnectionInput(t.Context(), id)
+	input, err := session.ConnectionInput(t.Context(), connectionID)
 	if err != nil || input == nil {
 		t.Fatal(err)
 	}
@@ -118,65 +118,73 @@ func connected(t *testing.T) (*guestclient.Session, *fakeGuest, *fakeLink, strea
 	return session, fake, link, openStreams(t, session, got.Id)
 }
 
+// exchange writes data to one end of a connection and reads it from the other.
+func exchange(t *testing.T, writer io.Writer, reader io.Reader, data string) {
+	t.Helper()
+
+	sent := send(writer, data)
+	take(t, reader, data)
+
+	err := <-sent
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// closeInput ends what the program receives, which the program has to see as a clean end.
+func closeInput(t *testing.T, link *fakeLink, stream streams) {
+	t.Helper()
+
+	closed := make(chan error, 1)
+	go func() { closed <- stream.input.CloseWrite() }()
+
+	ends(t, link.got)
+
+	err := <-closed
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func programEndsFirst(t *testing.T, link *fakeLink, stream streams) {
+	t.Helper()
+
+	_ = link.sending.Close()
+
+	ends(t, stream.output)
+	exchange(t, stream.input, link.got, "late")
+	closeInput(t, link, stream)
+}
+
+func hostEndsFirst(t *testing.T, link *fakeLink, stream streams) {
+	t.Helper()
+
+	closeInput(t, link, stream)
+	exchange(t, link.sending, stream.output, "late")
+
+	_ = link.sending.Close()
+
+	ends(t, stream.output)
+}
+
 // Safety: each direction of a connection ends on its own, and what the other one still sends arrives.
 func TestEachDirectionEndsOnItsOwn(t *testing.T) {
 	t.Parallel()
 
-	for _, first := range []string{"program", "host"} {
-		t.Run(first+" ends first", func(t *testing.T) {
+	ends := map[string]func(*testing.T, *fakeLink, streams){
+		"program ends first": programEndsFirst,
+		"host ends first":    hostEndsFirst,
+	}
+	for name, end := range ends {
+		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
 			synctest.Test(t, func(t *testing.T) {
 				_, fake, link, stream := connected(t)
 
-				sent := send(link.sending, "ping")
-				take(t, stream.output, "ping")
-
-				if err := <-sent; err != nil {
-					t.Fatal(err)
-				}
-
-				received := send(stream.input, "pong")
-				take(t, link.got, "pong")
-
-				if err := <-received; err != nil {
-					t.Fatal(err)
-				}
-
-				if first == "program" {
-					_ = link.sending.Close()
-					ends(t, stream.output)
-					received = send(stream.input, "late")
-					take(t, link.got, "late")
-
-					if err := <-received; err != nil {
-						t.Fatal(err)
-					}
-
-					closed := make(chan error, 1)
-					go func() { closed <- stream.input.CloseWrite() }()
-
-					ends(t, link.got)
-
-					if err := <-closed; err != nil {
-						t.Fatal(err)
-					}
-				} else {
-					closed := make(chan error, 1)
-					go func() { closed <- stream.input.CloseWrite() }()
-
-					ends(t, link.got)
-
-					if err := <-closed; err != nil {
-						t.Fatal(err)
-					}
-
-					sent = send(link.sending, "late")
-					take(t, stream.output, "late")
-					_ = link.sending.Close()
-					ends(t, stream.output)
-				}
-
+				exchange(t, link.sending, stream.output, "ping")
+				exchange(t, stream.input, link.got, "pong")
+				end(t, link, stream)
 				synctest.Wait()
 
 				if got := fake.closedConnections(); len(got) > 0 {
@@ -244,9 +252,11 @@ func TestAProgramThatGoesAwayEndsAQuietInput(t *testing.T) {
 
 	synctest.Test(t, func(t *testing.T) {
 		_, _, link, stream := connected(t)
+
 		synctest.Wait()
 
 		link.reset()
+
 		synctest.Wait()
 
 		_, err := stream.input.Write([]byte("x"))
@@ -387,13 +397,22 @@ func TestReportsOfAddressesAndTheirEnd(t *testing.T) {
 
 	synctest.Test(t, func(t *testing.T) {
 		session := hostile(t, map[string]http.HandlerFunc{
-			"GET /v1/connections": say(http.StatusOK,
-				`{"id":"a","name":"192.0.2.1","port":80}`+"\n"+`{"id":"b","name":"2001:db8::1","port":80}`+"\n"),
+			"GET /v1/connections": say(
+				http.StatusOK,
+				`{"id":"a","name":"192.0.2.1","port":80}`+"\n"+`{"id":"b","name":"2001:db8::1","port":80}`+"\n",
+			),
 		})
 
 		reports := reportsOf(t, session)
 
-		if first, second := next(t, reports), next(t, reports); first.Id != "a" || second.Id != "b" {
+		if first, second := next(
+			t,
+			reports,
+		), next(
+			t,
+			reports,
+		); first.Id != "a" ||
+			second.Id != "b" {
 			t.Errorf("got %+v and %+v", first, second)
 		}
 
@@ -402,7 +421,8 @@ func TestReportsOfAddressesAndTheirEnd(t *testing.T) {
 			t.Errorf("want the end of the reports, got %v", err)
 		}
 
-		if err := reports.Close(); err != nil {
+		err = reports.Close()
+		if err != nil {
 			t.Error(err)
 		}
 	})

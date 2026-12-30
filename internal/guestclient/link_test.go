@@ -84,6 +84,7 @@ func container(t *testing.T) guestclient.ContainerCreate {
 		Env:           nil,
 		ImageEnv:      nil,
 		Hold:          false,
+		Names:         nil,
 		Stdin:         false,
 		Tty:           false,
 		Security:      guestclient.Security{Exec: rules, Main: &rules},

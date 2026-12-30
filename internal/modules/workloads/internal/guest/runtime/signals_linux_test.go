@@ -17,13 +17,12 @@ import (
 	"golang.org/x/sys/unix"
 	"pgregory.net/rapid"
 
-	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/guest/hostconn"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 )
 
 // Run a failed case again with the seed from its output:
 //
-//	bazelisk test //internal/guest/runtime:runtime_test --test_arg=-rapid.seed=SEED
+//	bazelisk test //internal/modules/workloads/internal/guest/runtime:runtime_test --test_arg=-rapid.seed=SEED
 
 // How a shell starts a program. In the background, it makes the program ignore
 // INT. With setsid, the program has a session and a process group of its own.
@@ -62,8 +61,7 @@ type household struct {
 func newHousehold(t *testing.T) *household {
 	t.Helper()
 
-	subject, daemon, _ := started(t, t.TempDir())
-	subject.Serve = func(string, guestv1.ExecTunnel, *hostconn.Task) error { return nil }
+	subject, daemon := started(t, t.TempDir())
 	pipe := t.TempDir() + "/pids"
 
 	err := unix.Mkfifo(pipe, private)
@@ -131,7 +129,11 @@ func (h *household) begin(
 ) []relative {
 	t.Helper()
 
-	_, failed := call(t, h.Exec, fmt.Sprintf(request, name, before+h.program(starts, rest)))
+	_, failed := execCommand(
+		t,
+		h.Workload,
+		fmt.Sprintf(request, name, before+h.program(starts, rest)),
+	)
 	if failed != worked {
 		t.Fatal(failed)
 	}
@@ -143,9 +145,7 @@ func (h *household) begin(
 func (h *household) send(t *testing.T, target, name, signal string) string {
 	t.Helper()
 
-	_, answer := call(t, h.Signal, fmt.Sprintf(`{%q:%q,"signal":%q}`, target, name, signal))
-
-	return answer
+	return sendSignal(t, h.Workload, fmt.Sprintf(`{%q:%q,"signal":%q}`, target, name, signal))
 }
 
 // ended waits up to limit for the end of a process.
@@ -260,8 +260,8 @@ func TestSignalGroup(t *testing.T) {
 	})
 }
 
-// A command ends, and is gone before containerd has answered its start. The ID
-// stays in use, because its children hold the output open. They get no signal.
+// A command ends, and is gone before containerd has answered its start, while its
+// children hold the output open. A signal to it then reaches none of them.
 func TestSignalAfterEnd(t *testing.T) {
 	t.Parallel()
 
@@ -320,12 +320,11 @@ func TestSignalMain(t *testing.T) {
 		home, starts := newHousehold(t), []string{background, apart, foreground}
 		home.daemon.exit(0) // The one of the household runs nothing.
 
-		subject, daemon, _ := workload(t)
-		subject.Logs, subject.Serve = t.TempDir(), home.Serve
+		subject, daemon := workload(t)
 		home.Workload, daemon.program = subject, home.program(starts, "true")
 
-		_, _ = call(t, subject.ContainerCreate, held)
-		_, started := call(t, subject.ContainerStart, streamed)
+		_ = createContainer(t, subject, held)
+		_, failed := startContainer(t, subject, streamed)
 
 		family := home.relatives(t, starts)
 		answer := home.send(t, "container", "main", signal)
@@ -338,17 +337,17 @@ func TestSignalMain(t *testing.T) {
 
 		// The children get none either once process 1 has ended.
 		got := wrong(family) + home.send(t, "container", "main", interrupt) + wrong(family)
-		if started != worked || answer != worked || got != worked {
-			t.Error(signal, "got", started, answer, got)
+		if failed != worked || answer != worked || got != worked {
+			t.Error(signal, "got", failed, answer, got)
 		}
 
 		clean(family)
 	}
 }
 
-// A cancel ends the running command of its own request, and its process group. One
-// for no request, or for another one, has no effect, not even on what has none.
-func TestCancelRequest(t *testing.T) {
+// A cancel ends the running command with its ID, and its process group. One for no
+// command, or for another one, has no effect, not even on process 1.
+func TestCancel(t *testing.T) {
 	t.Parallel()
 
 	home, starts := newHousehold(t), []string{background, apart, foreground}
@@ -359,16 +358,15 @@ func TestCancelRequest(t *testing.T) {
 
 	defer clean(canceled, other)
 
-	home.tasks["a"].request = "c_1" //nolint:nilaway // The begin above put it there.
-
-	for range 10 { // It could find any of those without a request.
+	for range 10 { // It could find any of those without an ID.
 		home.Cancel("")
-		home.Cancel("c_2")
+		home.Cancel("c")
+		home.Cancel("one") // It's process 1.
 	}
 
 	got := wrong(canceled, other)
 
-	home.Cancel("c_1")
+	home.Cancel("a")
 	after(canceled, "KILL")
 
 	got += wrong(canceled, other)
@@ -377,7 +375,9 @@ func TestCancelRequest(t *testing.T) {
 	ended, cancel := context.WithCancel(t.Context())
 	cancel()
 
-	_, late := home.Exec(ended, guestv1.ExecParams{}) //nolint:exhaustruct_v5 // It's never valid.
+	var never workloads.GuestCommand // It's never valid.
+
+	_, late := home.Exec(ended, never)
 	if got != "" || !errors.Is(late, context.Canceled) {
 		t.Error("got", got, late)
 	}

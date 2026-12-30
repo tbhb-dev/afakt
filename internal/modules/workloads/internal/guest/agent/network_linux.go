@@ -4,17 +4,14 @@
 package agent
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"os"
 	"strings"
-	"sync"
 
-	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/guest/capture"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/guest/dns"
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/guest/hostconn"
 )
 
 // resolvConf names the resolver of the guest's programs. /init creates it empty.
@@ -22,51 +19,30 @@ const resolvConf = "/etc/resolv.conf"
 
 var errCutOff = errors.New("the setup of the network didn't finish")
 
-// networkFirst is the workload's ContainerCreate behind the network. The first
-// call sets that up, and the others wait for it. If it fails, each call gets the
-// same error, and there's no container. ctx is the network's.
-func (c Config) networkFirst(ctx context.Context, dial capture.DialFunc) func(
-	context.Context, guestv1.ContainerCreateParams,
-) (guestv1.ContainerCreateResult, error) {
-	start := c.Network
-	if start == nil {
-		start = network
-	}
-
-	var once sync.Once
-
-	failed := errCutOff // It stays if start panics.
-
-	return func(
-		call context.Context, params guestv1.ContainerCreateParams,
-	) (guestv1.ContainerCreateResult, error) {
-		once.Do(func() { failed = start(ctx, *cmp.Or(params.Names, new([]string)), dial) })
-
-		if failed == nil {
-			return c.Workload.ContainerCreate(call, params)
+// CreateContainer makes the workload's container, behind the network. The first call sets that up, and the others
+// wait for it. If it fails, each call gets the same error, and there's no container.
+func (g *guest) CreateContainer(
+	ctx context.Context, params workloads.GuestContainer,
+) (workloads.GuestSecurity, error) {
+	g.once.Do(func() {
+		start := g.config.Network
+		if start == nil {
+			start = network
 		}
 
-		var none guestv1.ContainerCreateResult
+		g.failed = errCutOff // It stays if start panics.
+		g.failed = start(g.network, params.Names, g.Dial)
+	})
 
-		if _, known := errors.AsType[*hostconn.CallError](failed); known {
-			return none, failed
-		}
-
-		return none, failure(guestv1.ErrorCodeInternal, "network_setup", failed)
+	if g.failed == nil {
+		return g.Workload.CreateContainer(ctx, params)
 	}
-}
 
-// tunnels opens connections through the host. After an error, the Conn is a
-// plain nil, and not a nil Tunnel.
-func tunnels(session *hostconn.Session) capture.DialFunc {
-	return func(ctx context.Context, name string, port uint16) (capture.Conn, error) {
-		tunnel, err := session.Dial(ctx, name, port)
-		if err != nil {
-			return nil, err
-		}
-
-		return tunnel, nil
+	if _, known := errors.AsType[*workloads.GuestError](g.failed); known {
+		return workloads.GuestSecurity{}, g.failed
 	}
+
+	return workloads.GuestSecurity{}, failure(workloads.GuestInternal, "network_setup", g.failed)
 }
 
 // network is the guest's own network. Without lo, lookups over UDP time out, so
@@ -76,12 +52,12 @@ func tunnels(session *hostconn.Session) capture.DialFunc {
 func network(ctx context.Context, names []string, dial capture.DialFunc) error {
 	table, err := dns.NewTable(names)
 	if err != nil {
-		return failure(guestv1.ErrorCodeInternal, "network_names", err)
+		return failure(workloads.GuestInternal, "network_names", err)
 	}
 
 	server, err := dns.Listen(ctx, dns.Address, table)
 	if err != nil {
-		return failure(guestv1.ErrorCodeInternal, "network_dns", err)
+		return failure(workloads.GuestInternal, "network_dns", err)
 	}
 
 	context.AfterFunc(ctx, server.Close)
@@ -93,12 +69,12 @@ func network(ctx context.Context, names []string, dial capture.DialFunc) error {
 
 	err = os.WriteFile(resolvConf, []byte(line), mode) //nolint:gosec // Programs read it.
 	if err != nil {
-		return failure(guestv1.ErrorCodeInternal, "network_resolver", err)
+		return failure(workloads.GuestInternal, "network_resolver", err)
 	}
 
 	err = capture.Start(ctx, table, dial)
 	if err != nil {
-		return failure(guestv1.ErrorCodeInternal, "network_capture", err)
+		return failure(workloads.GuestInternal, "network_capture", err)
 	}
 
 	return nil

@@ -11,10 +11,10 @@ import (
 
 	"github.com/containerd/containerd/v2/client"
 
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/guest/hostconn"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 )
 
-const stillRuns = "container_running"
+const stillRuns, refusedShutdown = "container_running", "shutting_down"
 
 type liveTask struct{ client.Task }
 
@@ -57,7 +57,7 @@ func TestEnded(t *testing.T) {
 
 		reason := ""
 
-		refusal, _ := errors.AsType[*hostconn.CallError](workload.Ended())
+		refusal, _ := errors.AsType[*workloads.GuestError](workload.Ended())
 		if refusal != nil {
 			reason = refusal.Reason
 		}

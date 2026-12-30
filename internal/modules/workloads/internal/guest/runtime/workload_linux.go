@@ -9,7 +9,6 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
-	"log/slog"
 	"maps"
 	"os"
 	"reflect"
@@ -25,12 +24,16 @@ import (
 
 	passwd "github.com/moby/sys/user"
 
-	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/guest/hostconn"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/guest/launch"
 )
 
 const (
+	// noRules is a GuestLandlock without file rules.
+	noRules = "none"
+	// The reasons of a container's exit.
+	exitedReason, lostReason = "exited", "lost"
+
 	launcher = "/.afakt/bin/afakt-launch"
 	// catatonit is process 1 of a container that's held open without a command.
 	catatonit = "/.afakt/bin/catatonit"
@@ -43,79 +46,74 @@ type Daemon interface {
 	) (client.Container, error)
 }
 
-// Workload is the one container of a workload, behind the host's calls. Set the
-// exported fields before the first call.
+// Workload is the one container of a workload, behind the host's calls. Set the exported fields before the first call.
 type Workload struct {
 	Daemon Daemon
 	Root   string // where Prepare puts the image's files
 	// Prepare mounts the image on the named disk at Root, and gives the
 	// workspace to the run user.
 	Prepare func(disk string) error
-	// Exited is called once for each start, when process 1 has ended.
-	Exited func(guestv1.ContainerExitedParams)
-	// Logs is the folder for the output of running processes, on the scratch disk.
+	// Logs is the folder for the output of processes, on the scratch disk.
 	Logs string
 	// Workspace is the guest's folder that the container has as /workspace.
 	Workspace string
-	// Serve serves a process's streams, and returns once both have ended.
-	Serve func(taskID string, tunnel guestv1.ExecTunnel, task *hostconn.Task) error
 
 	starts sync.WaitGroup // the starts that run; none begins once stopped is set
 
-	mu        sync.Mutex // guards everything below, and no start or checkout holds it
+	mu        sync.Mutex // guards everything below, and no start holds it
 	prepared  bool
 	stopped   bool
-	create    guestv1.ContainerCreateParams // the request that made container
+	create    workloads.GuestContainer // the request that made container
 	container client.Container
-	start     guestv1.ContainerStartParams // the request that made main
-	process   client.Task                  // process 1
-	checkout  *checkout                    // the one of this boot
-	started   bool                         // a container.start got as far as process 1
+	start     workloads.GuestStart // the request that made main
+	process   client.Task          // process 1
+
+	exit     workloads.GuestContainerExit // of process 1, once reported is closed
+	reported chan struct{}                // made with the container
 
 	main *running // process 1 too, from its reservation on, also after its end
-	// tasks has each process, from its reservation until containerd has deleted it.
-	// Process 1 can be without an ID.
+	// tasks has each command and process 1 by its ID, from its reservation on, also after its end. A failed start
+	// leaves nothing. Process 1 can be without an ID.
 	tasks map[string]*running
 }
 
-func refused(code guestv1.ErrorCode, reason string) error {
+func refused(kind workloads.GuestErrorKind, reason string) error {
 	//nolint:err113 // The reason is all there is to say.
-	return &hostconn.CallError{Code: code, Reason: reason, Err: errors.New(reason)}
+	return &workloads.GuestError{Kind: kind, Reason: reason, Err: errors.New(reason)}
 }
 
-// ContainerCreate creates the container, and starts nothing.
+// CreateContainer creates the container, and starts nothing. It returns the limits that it applied.
 //
 //nolint:cyclop // One case for each refusal.
-func (w *Workload) ContainerCreate(
-	ctx context.Context, params guestv1.ContainerCreateParams,
-) (guestv1.ContainerCreateResult, error) {
+func (w *Workload) CreateContainer(
+	ctx context.Context, params workloads.GuestContainer,
+) (workloads.GuestSecurity, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 
-	params.UnderscoreMeta = nil // A repeat can have another time limit.
-	result := guestv1.ContainerCreateResult{Applied: params.Security}
+	applied := params.Security
 
 	switch {
 	case w.stopped:
-		return result, refused(guestv1.ErrorCodeUnavailable, "shutting_down")
+		return applied, refused(workloads.GuestUnavailable, "shutting_down")
 	case w.container != nil && reflect.DeepEqual(w.create, params):
-		return result, nil
+		return applied, nil
 	case w.container != nil:
-		return result, refused(guestv1.ErrorCodeAlreadyExists, "container_exists")
+		return applied, refused(workloads.GuestAlreadyExists, "container_exists")
 	}
 
 	if !w.prepared {
 		err := w.Prepare(params.Disk)
 		if err != nil {
-			return result, err
+			return applied, err
 		}
 
 		w.prepared = true
 	}
 
-	err := writeCertificate(ownFolder, params.CaCertificate)
+	err := writeCertificate(ownFolder, params.CACertificate)
 	if err != nil {
-		return result, err
+		return applied, err
 	}
 
 	account := oci.WithUser(params.User)
@@ -125,27 +123,58 @@ func (w *Workload) ContainerCreate(
 
 	spec := append(
 		containerSpec(w.Root),
-		oci.WithEnv(value(params.ImageEnv)), account, mainProcess(params),
+		oci.WithEnv(params.ImageEnv), account, mainProcess(params),
 	)
 
 	container, err := w.Daemon.NewContainer(ctx, params.Name, client.WithNewSpec(spec...))
 	if errors.Is(err, oci.ErrNoUsersFound) || errors.Is(err, oci.ErrNoGroupsFound) {
-		return result, refused(guestv1.ErrorCodeInvalidParams, "unknown_user")
+		return applied, refused(workloads.GuestInvalid, "unknown_user")
 	}
 
 	if err != nil {
-		return result, fmt.Errorf("create the container: %w", err)
+		return applied, fmt.Errorf("create the container: %w", err)
 	}
 
 	w.container, w.create, w.tasks = container, params, map[string]*running{}
+	w.reported = make(chan struct{})
 
-	return result, nil
+	return applied, nil
+}
+
+// ContainerExit returns what waits for the end of the container's process 1. It may be asked for before the start.
+func (w *Workload) ContainerExit(
+	_ context.Context, name string,
+) (workloads.GuestExitWaiter, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+
+	if w.container == nil || name != w.create.Name {
+		return nil, refused(workloads.GuestNotFound, "no_such_container")
+	}
+
+	reported := w.reported
+
+	return func(ctx context.Context) (workloads.GuestContainerExit, error) {
+		select {
+		case <-reported:
+		case <-ctx.Done():
+			return workloads.GuestContainerExit{}, fmt.Errorf(
+				"wait for the container: %w",
+				ctx.Err(),
+			)
+		}
+
+		w.mu.Lock()
+		defer w.mu.Unlock()
+
+		return w.exit, nil
+	}, nil
 }
 
 // mainProcess sets what runs as process 1, without capabilities: catatonit, or
 // the launcher, which becomes the command. It also adds afakt's variables, and
 // the workload's after them, which override all others. Exec's commands use it too.
-func mainProcess(params guestv1.ContainerCreateParams) oci.SpecOpts {
+func mainProcess(params workloads.GuestContainer) oci.SpecOpts {
 	return func(
 		ctx context.Context, caller oci.Client, meta *containers.Container, spec *oci.Spec,
 	) error {
@@ -161,15 +190,15 @@ func mainProcess(params guestv1.ContainerCreateParams) oci.SpecOpts {
 
 		if !params.Hold {
 			argument, err := json.Marshal(launch.Request{
-				Dir: value(params.WorkingDir), Command: value(params.Args),
-				Landlock: landlock(params.Security.Main, home), Terminal: params.Tty,
+				Dir: params.WorkingDir, Command: params.Args,
+				Landlock: landlock(params.Security.Main, home), Terminal: params.TTY,
 			})
 			if err != nil {
 				return fmt.Errorf("describe the command: %w", err)
 			}
 
 			process.Args = []string{launcher, string(argument)}
-			if params.Tty {
+			if params.TTY {
 				process.Terminal = true
 			}
 		}
@@ -178,22 +207,20 @@ func mainProcess(params guestv1.ContainerCreateParams) oci.SpecOpts {
 		process.Capabilities = new(specs.LinuxCapabilities)
 		host, _ := os.Hostname()
 		own := []string{"HOSTNAME=" + host, "HOME=" + home}
-		process.Env = environment(process.Env, own, value(params.Env))
+		process.Env = environment(process.Env, own, params.Env)
 
 		return nil
 	}
 }
 
 // landlock is the launcher's rules for a kind of task, or nil for none.
-func landlock(security *guestv1.TaskSecurity, home string) *launch.Landlock {
-	if security == nil || security.Landlock == guestv1.LandlockRulesNone {
+func landlock(rules workloads.GuestLandlock, home string) *launch.Landlock {
+	if rules == "" || rules == noRules {
 		return nil
 	}
 
 	//nolint:exhaustruct_v5 // The guest has no other folders yet.
-	return &launch.Landlock{
-		Rules: string(security.Landlock), Home: home, WritePaths: []string{"/result"},
-	}
+	return &launch.Landlock{Rules: string(rules), Home: home, WritePaths: []string{"/result"}}
 }
 
 // homeFolder is the home of a user in the image at root, or "/". HOME is always
@@ -207,9 +234,8 @@ func homeFolder(root string, account uint32) string {
 	return cmp.Or(entry.Home, "/")
 }
 
-// Stop makes all later calls fail, and cancels the starts and the checkout that
-// run. It returns once each start has a running process or none, and nothing of
-// the checkout runs, or with ctx's error. If the
+// Stop makes all later calls fail, and cancels the starts that run. It returns once each start has a running process
+// or none, or with ctx's error. If the
 // process of a failed start may still run, each call tries again to end it. It's
 // an error too if that fails. Stop ends no process that has started:
 // StopContainers does.
@@ -222,10 +248,6 @@ func (w *Workload) Stop(ctx context.Context) error {
 		w.stopped = true
 		for _, task := range w.tasks {
 			task.cancel() // It has no effect on a process that has started.
-		}
-
-		if w.checkout != nil {
-			w.checkout.stop(errStopping) // It has no effect on one that has ended.
 		}
 
 		w.mu.Unlock()
@@ -302,34 +324,17 @@ func (w *Workload) endLingering(ctx context.Context) error {
 	return all
 }
 
-// follow serves the streams of a started process, and forgets it once they and
-// the process have ended. finish reads the rest of the output in between.
+// follow records the end of a started process, and deletes what containerd keeps of it. finish reads the rest of
+// its output in between.
 func (w *Workload) follow(ctx context.Context, task *running, finish func()) {
-	var served sync.WaitGroup
-
-	if task.tunnel != nil {
-		served.Go(func() {
-			streams := &hostconn.Task{Process: task, Output: task.output}
-
-			err := w.Serve(task.id, *task.tunnel, streams)
-			if err != nil {
-				slog.Warn("the streams of a process ended early", "task", task.id, "error", err)
-			}
-		})
-	}
-
 	task.await(task.exited)
 	finish()
 
 	if task.log != nil {
-		task.log.Close()
+		task.log.Close() // The host reads what's left, whenever it asks.
 	}
 
-	served.Wait()
-
 	if !w.isMain(task) {
-		_ = task.log.Remove()
-
 		// Deleting the process closes its output, so this waits for what the
 		// command left running and still prints. containerd has the ID until then.
 		task.IO().Wait()
@@ -338,24 +343,26 @@ func (w *Workload) follow(ctx context.Context, task *running, finish func()) {
 	w.forget(ctx, task)
 }
 
-// report tells the host about the end of process 1, after its output.
-func (w *Workload) report(main *running, end guestv1.ContainerExitedParams) {
+// report records the end of process 1, after its output, for who waits for it.
+func (w *Workload) report(main *running, started time.Time) {
 	w.mu.Lock()
 	w.process = nil // Exec refuses commands from now on.
 	w.mu.Unlock()
 
-	end.Code = main.code
+	end := workloads.GuestContainerExit{
+		Reason: exitedReason, Code: main.code, Started: started, Finished: time.Time{},
+	}
 	if end.Code == nil { // It may still run, and hold its output open.
-		end.Reason = guestv1.ExitReasonLost
+		end.Reason = lostReason
 	} else {
 		main.IO().Wait() // The output precedes the report. It ends with the container.
 	}
 
-	end.FinishedAtMs = int(time.Now().UnixMilli())
-	w.Exited(end) // The exit code in the stream follows it.
-}
+	end.Finished = time.Now()
 
-//nolint:ireturn // The field's own type.
-func value[T any](field *T) T {
-	return *cmp.Or(field, new(T))
+	w.mu.Lock()
+	defer w.mu.Unlock()
+
+	w.exit = end
+	close(w.reported)
 }

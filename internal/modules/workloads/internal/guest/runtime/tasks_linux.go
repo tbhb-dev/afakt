@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"reflect"
 	"slices"
 
 	"github.com/containerd/containerd/v2/client"
@@ -18,70 +19,100 @@ import (
 	"github.com/opencontainers/runtime-spec/specs-go"
 	"golang.org/x/sys/unix"
 
-	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/guest/hostconn"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 )
 
-// Exec starts a command beside process 1, and Serve gets its streams. A missing
-// program is no error here: the command exits with 127.
-func (w *Workload) Exec(
-	ctx context.Context, params guestv1.ExecParams,
-) (guestv1.ExecResult, error) {
+// Exec starts a command beside process 1, and records its output from the start. A missing program is no error here:
+// the command exits with 127. It reports false if the same request had started the command already.
+func (w *Workload) Exec(ctx context.Context, params workloads.GuestCommand) (bool, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 
-	result, name := guestv1.ExecResult{ExecId: params.Id, Started: false}, w.create.Name
+	known := w.tasks[params.ID]
 
 	switch {
 	case ctx.Err() != nil: // After this, Cancel finds the command.
-		return result, fmt.Errorf("start the command: %w", ctx.Err())
+		return false, fmt.Errorf("start the command: %w", ctx.Err())
 	case w.stopped:
-		return result, refused(guestv1.ErrorCodeUnavailable, "shutting_down")
-	case w.container == nil || *cmp.Or(params.Container, &name) != name:
-		return result, refused(guestv1.ErrorCodeNotFound, "no_such_container")
+		return false, refused(workloads.GuestUnavailable, "shutting_down")
+	case w.container == nil || cmp.Or(params.Container, w.create.Name) != w.create.Name:
+		return false, refused(workloads.GuestNotFound, "no_such_container")
+	case known != nil && reflect.DeepEqual(known.command, &params):
+		w.mu.Unlock()
+		defer w.mu.Lock()
+
+		return false, known.settle(ctx)
 	case w.process == nil:
-		return result, refused(guestv1.ErrorCodeFailedPrecondition, "container_not_running")
-	case params.Tunnel == nil:
-		return result, refused(guestv1.ErrorCodeInvalidParams, "tunnel_required")
-	case w.tasks[params.Id] != nil:
-		return result, refused(guestv1.ErrorCodeAlreadyExists, "task_exists")
+		return false, refused(workloads.GuestFailedPrecondition, "container_not_running")
+	case known != nil:
+		return false, refused(workloads.GuestAlreadyExists, "task_exists")
 	}
 
 	//nolint:exhaustruct_v5 // The rest is set later.
-	command := &running{id: params.Id, tunnel: params.Tunnel, terminal: value(params.Tty)}
-	command.request = hostconn.RequestID(ctx)
+	command := &running{id: params.ID, terminal: params.TTY, command: &params}
 	main := w.process
 
 	err := w.launch(ctx, command, func(ctx context.Context) error {
 		return w.startExec(ctx, main, command, params)
 	})
 	if err != nil {
-		return result, fmt.Errorf("start the command: %w", err)
+		return false, fmt.Errorf("start the command: %w", err)
 	}
 
 	go w.follow(context.WithoutCancel(ctx), command, command.drain)
 
-	return guestv1.ExecResult{ExecId: params.Id, Started: true}, nil
+	return true, nil
 }
 
-// Cancel kills the process group of a canceled exec's command. As with Signal, once
-// the command has ended, what it left running goes on. The context of that exec has
-// ended already, so a command that isn't here yet never starts. It returns at once.
-func (w *Workload) Cancel(request guestv1.RequestId) {
+// Task is the command or process 1 with this ID, with its output from offset on, counted across both outputs. A
+// negative offset asks for no output. It waits for a start that still runs.
+func (w *Workload) Task(
+	ctx context.Context,
+	taskID string,
+	offset int64,
+) (workloads.GuestTask, error) {
+	w.mu.Lock()
+	task := w.tasks[taskID]
+	w.mu.Unlock()
+
+	missing := refused(workloads.GuestNotFound, "no_such_task")
+	if task == nil || taskID == "" {
+		return workloads.GuestTask{}, missing
+	}
+
+	err := task.settle(ctx)
+
+	switch {
+	case err == nil || errors.Is(err, errLingers):
+	case ctx.Err() != nil:
+		return workloads.GuestTask{}, err
+	default: // The failed start left no process.
+		return workloads.GuestTask{}, missing
+	}
+
+	found := workloads.GuestTask{Process: task, Output: nil}
+	if offset < 0 {
+		return found, nil
+	}
+
+	found.Output, err = task.attach(uint64(offset))
+	if err != nil {
+		return workloads.GuestTask{}, err
+	}
+
+	return found, nil
+}
+
+// Cancel kills the process group of a canceled exec's command. As with SignalTask, once the command has ended, what
+// it left running goes on. The context of that exec has ended already, so a command that isn't here yet never
+// starts. It returns at once.
+func (w *Workload) Cancel(taskID string) {
 	go func() {
 		w.mu.Lock()
-
-		var command *running
-
-		for _, task := range w.tasks {
-			if request != "" && task.request == request {
-				command = task
-			}
-		}
-
+		command := w.tasks[taskID]
 		w.mu.Unlock()
 
-		if command == nil {
+		if command == nil || command.command == nil {
 			return
 		}
 
@@ -127,17 +158,16 @@ func (w *Workload) launch(
 	return task.failed
 }
 
-// forget deletes what's left of a task that has ended, and then frees its ID and
-// closes its handle. If containerd refuses, it still has the ID, and the task
-// keeps both. containerd's record of a process 1 that ran stays until
-// the shutdown. A failed start and Stop can both do this to the same task, one
-// after the other: once its ID is free, its files can be another's.
+// forget deletes what containerd keeps of a task that has ended, and closes its handle. If containerd refuses, it
+// keeps both. containerd's record of a process 1 that ran stays until the shutdown. A failed start and Stop can
+// both do this to the same task, one after the other. A task whose start failed frees its ID; any other stays, so
+// that the host can still ask for its exit and output.
 func (w *Workload) forget(ctx context.Context, task *running) {
 	task.deleting <- struct{}{}
 	defer func() { <-task.deleting }()
 
 	w.mu.Lock()
-	known := w.tasks[task.id] == task
+	known := w.tasks[task.id] == task && !task.deleted
 	w.mu.Unlock()
 
 	if !known {
@@ -149,7 +179,7 @@ func (w *Workload) forget(ctx context.Context, task *running) {
 		_, err = task.Delete(ctx)
 	}
 
-	task.discard()
+	task.release()
 
 	if err != nil && !errdefs.IsNotFound(err) {
 		slog.Warn("containerd didn't delete a process", "task", task.id, "error", err)
@@ -160,11 +190,17 @@ func (w *Workload) forget(ctx context.Context, task *running) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 
-	delete(w.tasks, task.id)
+	task.deleted = true
 
 	_ = task.handle.Close() // It's an error without one.
 
-	if task == w.main && task.failed != nil {
+	if task.failed == nil {
+		return
+	}
+
+	delete(w.tasks, task.id)
+
+	if task == w.main {
 		w.main = nil // It can start again.
 	}
 }
@@ -177,21 +213,56 @@ func (w *Workload) isMain(task *running) bool {
 	return task == w.main
 }
 
-// Signal signals process 1, or a command and what that started, unless it left
-// the command's process group. If the process still starts, Signal waits for it.
-// It also works after Stop, and does nothing once the process has ended.
-func (w *Workload) Signal(
-	ctx context.Context, params guestv1.SignalParams,
-) (guestv1.SignalResult, error) {
-	var result guestv1.SignalResult
+// SignalContainer signals process 1 of the container. If it still starts, SignalContainer waits for it. It also
+// works after Stop, and does nothing once the process has ended.
+func (w *Workload) SignalContainer(
+	ctx context.Context, name string, signal workloads.GuestSignal,
+) error {
+	w.mu.Lock()
+	known, main := w.container != nil && name == w.create.Name, w.main
+	w.mu.Unlock()
 
-	if !params.Signal.Valid() { // The typed decode lets any name through.
-		return result, refused(guestv1.ErrorCodeInvalidParams, "bad_signal")
+	if !known {
+		return refused(workloads.GuestNotFound, "no_such_container")
 	}
 
-	task, missing := w.find(params)
-	if task == nil {
-		return result, missing
+	return w.signal(
+		ctx,
+		main,
+		refused(workloads.GuestFailedPrecondition, "container_not_running"),
+		signal,
+	)
+}
+
+// SignalTask signals a command and what that started, unless it left the command's process group, or process 1. It
+// waits for a start as SignalContainer does, and does nothing once the task has ended.
+func (w *Workload) SignalTask(
+	ctx context.Context,
+	taskID string,
+	signal workloads.GuestSignal,
+) error {
+	w.mu.Lock()
+	task := w.tasks[taskID]
+	w.mu.Unlock()
+
+	if taskID == "" { // Process 1 can be without one, and nothing names it then.
+		task = nil
+	}
+
+	return w.signal(ctx, task, refused(workloads.GuestNotFound, "no_such_task"), signal)
+}
+
+// signal signals a task, or returns missing if it has no process.
+func (w *Workload) signal(
+	ctx context.Context, task *running, missing error, name workloads.GuestSignal,
+) error {
+	signal := unix.SignalNum("SIG" + string(name))
+
+	switch {
+	case signal == 0:
+		return refused(workloads.GuestInvalid, "bad_signal")
+	case task == nil:
+		return missing
 	}
 
 	err := task.settle(ctx)
@@ -199,19 +270,17 @@ func (w *Workload) Signal(
 	switch {
 	case err == nil || errors.Is(err, errLingers):
 	case ctx.Err() != nil:
-		return result, err
+		return err
 	default: // The failed start left no process.
-		return result, missing
+		return missing
 	}
-
-	signal := unix.SignalNum("SIG" + string(params.Signal))
 
 	err = task.signal(signal, w.reach(task, signal))
 	if err != nil {
-		return result, fmt.Errorf("signal the process: %w", err)
+		return fmt.Errorf("signal the process: %w", err)
 	}
 
-	return result, nil
+	return nil
 }
 
 // reach returns the flags for a signal. As from a terminal, INT is for the whole
@@ -225,27 +294,9 @@ func (w *Workload) reach(task *running, signal unix.Signal) int {
 	return 0
 }
 
-// find returns the task to signal, or nil, and the refusal for when it has no
-// process.
-func (w *Workload) find(params guestv1.SignalParams) (*running, error) {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-
-	switch {
-	case params.Container == nil && value(params.TaskId) == "":
-		return nil, refused(guestv1.ErrorCodeInvalidParams, "invalid_params")
-	case params.Container == nil:
-		return w.tasks[value(params.TaskId)], refused(guestv1.ErrorCodeNotFound, "no_such_task")
-	case w.container == nil || *params.Container != w.create.Name:
-		return nil, refused(guestv1.ErrorCodeNotFound, "no_such_container")
-	default:
-		return w.main, refused(guestv1.ErrorCodeFailedPrecondition, "container_not_running")
-	}
-}
-
 // startExec has containerd start a command, and its output recorded.
 func (w *Workload) startExec(
-	ctx context.Context, main client.Task, command *running, params guestv1.ExecParams,
+	ctx context.Context, main client.Task, command *running, params workloads.GuestCommand,
 ) error {
 	spec, err := w.container.Spec(ctx)
 	if err != nil {
@@ -257,7 +308,7 @@ func (w *Workload) startExec(
 		return err
 	}
 
-	creator, err := command.record(w.Logs, params.Id, command.takeInput(ctx))
+	creator, err := command.record(w.Logs, params.ID, command.takeInput(ctx))
 	if err != nil {
 		return err
 	}
@@ -265,7 +316,7 @@ func (w *Workload) startExec(
 	// This starts nothing yet. Cut off, it could leave a record in containerd.
 	lasting := context.WithoutCancel(ctx)
 
-	command.Process, err = main.Exec(lasting, params.Id, spec.Process, creator)
+	command.Process, err = main.Exec(lasting, params.ID, spec.Process, creator)
 	if err != nil {
 		return err //nolint:wrapcheck // Exec adds what was being done.
 	}
@@ -275,17 +326,21 @@ func (w *Workload) startExec(
 
 // describe turns process 1 of the spec into the command, with the limits of the
 // container. It's the run user's, also beside a process 1 of another user.
-func (w *Workload) describe(ctx context.Context, spec *oci.Spec, params guestv1.ExecParams) error {
+func (w *Workload) describe(
+	ctx context.Context,
+	spec *oci.Spec,
+	params workloads.GuestCommand,
+) error {
 	command, process := w.create, spec.Process
-	command.Hold, command.Tty = false, false
-	command.Args, command.Security.Main = &params.Command.Args, &w.create.Security.Exec
-	command.WorkingDir = new(cmp.Or(value(params.Command.Dir), value(w.create.WorkingDir), "/"))
-	command.Env = new(slices.Concat(value(w.create.Env), value(params.Command.Env)))
+	command.Hold, command.TTY = false, false
+	command.Args, command.Security.Main = params.Args, w.create.Security.Exec
+	command.WorkingDir = cmp.Or(params.Dir, w.create.WorkingDir, "/")
+	command.Env = slices.Concat(w.create.Env, params.Env)
 
 	process.User = specs.User{UID: user, GID: user} //nolint:exhaustruct_v5 // The groups follow.
-	process.Terminal = value(params.Tty)
+	process.Terminal = params.TTY
 
-	if size := params.TtySize; process.Terminal && size != nil {
+	if size := params.Size; process.Terminal && size != nil {
 		process.ConsoleSize = &specs.Box{Height: uint(size.Height), Width: uint(size.Width)}
 	}
 

@@ -21,16 +21,15 @@ import (
 
 	"github.com/containerd/containerd/v2/pkg/cio"
 
-	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/guest/hostconn"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/guest/tasklog"
 )
 
-const streamed = `{"name":"main","task_id":"one","tunnel":{"id":"out","input_id":"in"}}`
+const streamed = `{"name":"main","task_id":"one"}`
 
 // collect reads all of the output. It returns the length of stdout, then stderr,
 // how the output ended, and the exit code.
-func collect(t *testing.T, task *hostconn.Task) string {
+func collect(t *testing.T, task workloads.GuestTask) string {
 	t.Helper()
 
 	var got [tasklog.Stderr + 1]bytes.Buffer // for each stream
@@ -56,51 +55,53 @@ func TestMainProcess(t *testing.T) {
 
 	for name, test := range map[string]struct {
 		program string
-		before  func(*running) // what happens before the reader starts
+		before  func(*running, workloads.GuestOutput) // what happens before the reader starts
 		want    string
+		files   int // of the log, which stays unless all of it has been read
 	}{
 		"paused reader": {
-			bulk + "printf no >&2; exit 7", func(*running) { time.Sleep(time.Minute) },
-			"16785408 no, EOF, true 7, exited 7",
+			bulk + "printf no >&2; exit 7",
+			func(*running, workloads.GuestOutput) { time.Sleep(time.Minute) },
+			"16785408 no, EOF, true 7, exited 7", 0,
 		},
 		"no reader": {
-			bulk + bulk + "exit 3", func(main *running) { main.output.Close() },
-			"0 , task log is closed, true 3, exited 3",
+			bulk + bulk + "exit 3", func(_ *running, output workloads.GuestOutput) { output.Close() },
+			"0 , task log is closed, true 3, exited 3", 2,
 		},
 		"failed log": {
-			bulk + "exit 3", func(main *running) {
+			bulk + "exit 3", func(main *running, _ workloads.GuestOutput) {
 				time.Sleep(time.Minute) // The process has ended, and its last output waits.
 				main.log.Fail(syscall.ENOSPC)
-			}, "16777216 , no space left on device, true 3, exited 3",
+			}, "16777216 , no space left on device, true 3, exited 3", 2,
 		},
-		"lost exit code": {"exit 255", func(*running) {}, "0 , EOF, false 0, lost 0"},
+		"lost exit code": {
+			"exit 255", func(*running, workloads.GuestOutput) {}, "0 , EOF, false 0, lost 0", 0,
+		},
 	} {
 		logs := t.TempDir()
 
 		synctest.Test(t, func(t *testing.T) {
-			subject, daemon, ended := workload(t)
+			subject, daemon := workload(t)
 			subject.Logs, daemon.program = logs, test.program
 			read := make(chan string, 1)
-			subject.Serve = func(_ string, _ guestv1.ExecTunnel, task *hostconn.Task) error {
-				defer task.Output.Close()
 
+			_ = createContainer(t, subject, held)
+			_, started := startContainer(t, subject, streamed)
+
+			serve(t, subject, "one", func(task workloads.GuestTask) {
 				main, _ := task.Process.(*running)
-				test.before(main)
+				test.before(main, task.Output)
 
 				got := collect(t, task)
-				if strings.Contains(got, "EOF") && len(ended) != 1 {
+				if strings.Contains(got, "EOF") && !reported(subject) {
 					t.Error(name, "ended before the report")
 				}
 
 				read <- got
+			})
 
-				return io.ErrClosedPipe // It's only logged.
-			}
-
-			_, _ = call(t, subject.ContainerCreate, held)
-			_, started := call(t, subject.ContainerStart, streamed)
-
-			got, exit := <-read, <-ended
+			got := <-read
+			exit := exited(t, subject)
 
 			got += fmt.Sprintf(", %s %d", exit.Reason, value(exit.Code))
 			if got != test.want {
@@ -108,7 +109,7 @@ func TestMainProcess(t *testing.T) {
 			}
 		})
 
-		if left, _ := filepath.Glob(logs + "/*"); len(left) != 0 {
+		if left, _ := filepath.Glob(logs + "/*"); len(left) != test.files {
 			t.Error(name, "left", left)
 		}
 	}
@@ -117,13 +118,12 @@ func TestMainProcess(t *testing.T) {
 func TestFailedStart(t *testing.T) {
 	t.Parallel()
 
-	subject, daemon, _ := workload(t)
-	subject.Logs = t.TempDir()
+	subject, daemon := workload(t)
 	daemon.begin = func() error { return io.ErrNoProgress }
 
-	_, _ = call(t, subject.ContainerCreate, held)
+	_ = createContainer(t, subject, held)
 
-	_, failed := call(t, subject.ContainerStart, streamed)
+	_, failed := startContainer(t, subject, streamed)
 	left, _ := filepath.Glob(subject.Logs + "/*")
 
 	if !strings.Contains(failed, io.ErrNoProgress.Error()) || len(left) != 0 {
@@ -135,7 +135,7 @@ func TestFailedStart(t *testing.T) {
 func TestStopDuringStart(t *testing.T) {
 	t.Parallel()
 
-	subject, daemon, ended := workload(t)
+	subject, daemon := workload(t)
 	starting, stopped := make(chan struct{}), make(chan error)
 	daemon.begin = func() error {
 		starting <- struct{}{}
@@ -145,9 +145,9 @@ func TestStopDuringStart(t *testing.T) {
 		return nil
 	}
 
-	_, _ = call(t, subject.ContainerCreate, held)
+	_ = createContainer(t, subject, held)
 
-	go func() { _, _ = call(t, subject.ContainerStart, `{"name":"main"}`) }()
+	go func() { _, _ = startContainer(t, subject, `{"name":"main"}`) }()
 
 	<-starting
 
@@ -155,9 +155,21 @@ func TestStopDuringStart(t *testing.T) {
 
 	close(starting)
 
-	if <-stopped != nil || len(ended) != 0 {
+	if <-stopped != nil || reported(subject) {
 		t.Error("stop failed, or ended the process")
 	}
+}
+
+// attached is a command that no workload has, with a reader of its output.
+func attached(t *testing.T, command *running) workloads.GuestTask {
+	t.Helper()
+
+	output, err := command.attach(0)
+	if err != nil {
+		panic(err) // nilaway doesn't see that t.Fatal ends the test.
+	}
+
+	return workloads.GuestTask{Process: command, Output: output}
 }
 
 // runCommand starts a command with input, and follows it to its end.
@@ -207,7 +219,7 @@ func TestPausedReader(t *testing.T) {
 
 		time.Sleep(time.Minute)
 
-		got := collect(t, &hostconn.Task{Process: command, Output: command.output})
+		got := collect(t, attached(t, command))
 		if got != "16785408 , EOF, true 7" {
 			t.Error("got", got)
 		}
@@ -223,7 +235,7 @@ func TestInput(t *testing.T) {
 	_, wrote := command.Write([]byte("hello"))
 	closed := command.CloseWrite()
 
-	got := collect(t, &hostconn.Task{Process: command, Output: command.output})
+	got := collect(t, attached(t, command))
 	if wrote != nil || closed != nil || got != "0 hello, EOF, true 5" {
 		t.Error("got", got, wrote, closed)
 	}
@@ -246,7 +258,7 @@ func TestProcessLeftBehind(t *testing.T) {
 		wrote <- err
 	}()
 
-	got := collect(t, &hostconn.Task{Process: command, Output: command.output})
+	got := collect(t, attached(t, command))
 	waited := time.Since(begun)
 	_, late := command.Write([]byte("late"))
 
@@ -308,7 +320,7 @@ func TestFullDisk(t *testing.T) {
 	close(main.ended)
 	main.log.Close()
 
-	got := collect(t, &hostconn.Task{Process: main, Output: main.output})
+	got := collect(t, attached(t, main))
 	if !errors.Is(err, syscall.ENOSPC) || rest.Len() != 0 ||
 		got != "4 , copy the output: write /dev/full: no space left on device, false 0" {
 		t.Error("got", got, err, rest.Len())

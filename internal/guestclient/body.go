@@ -257,13 +257,20 @@ func (e *events) filled(err error) error {
 		return nil // It gets taken, also if the stream has ended.
 	case len(e.line) >= maxLine:
 		return e.violate(errLong)
-	case isEnd(err) && (e.exited || e.endless && len(e.line) == 0):
-		return io.EOF
 	case isEnd(err):
-		return fmt.Errorf("%w: no exit event", ErrOutputLost)
+		return e.ended()
 	default:
 		return err
 	}
+}
+
+// ended is what the end of the body means for the stream.
+func (e *events) ended() error {
+	if e.exited || e.endless && len(e.line) == 0 {
+		return io.EOF
+	}
+
+	return fmt.Errorf("%w: no exit event", ErrOutputLost)
 }
 
 // pass checks the first line of what has arrived, and makes it ready.
