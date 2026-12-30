@@ -474,7 +474,7 @@ If nothing was running, only the program ends, and the launch ends as `succeeded
 
 ### Launches that follow each other
 
-**Launches that follow each other** have two ways. Both keep the workspace. Each launch gets a new home folder from the image. The conversation comes back with [`carryOver`](spec/later-launches.md#home-folder):
+**Launches that follow each other** have two ways. Both keep the workspace. Each launch gets a new home folder from the image. The conversation comes back with [`continuationPolicy`](spec/later-launches.md#home-folder):
 
 | | A new workload each time | A new start of the same workload |
 | --- | --- | --- |

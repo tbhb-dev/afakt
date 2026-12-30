@@ -62,7 +62,7 @@ After a third refusal, there's a question, whoever the maker is. Each new maker 
 
 ### What carries over
 
-Each launch after the first can choose a level with [`carryOver`](../../agents/spec/later-launches.md#home-folder). Without a choice, the value from the agent's spec counts. The levels belong to the design of agents:
+Each launch after the first can choose a level with [`continuationPolicy`](../../agents/spec/later-launches.md#home-folder). Without a choice, the value from the agent's spec counts. The levels belong to the design of agents:
 
 | Level | What the next launch finds |
 | --- | --- |
