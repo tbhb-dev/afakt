@@ -504,19 +504,17 @@ type (
 )
 
 // decode reads a request, which has no member that the API doesn't know.
-//
-//nolint:ireturn // The request retains the concrete test type.
-func decode[T any](t *testing.T, params string) T {
+func decode[T any](t *testing.T, params string) *T {
 	t.Helper()
 
-	var request T
+	request := new(T)
 
 	// It matches the API's names with their underscores too.
 	err := json.Unmarshal(
 		[]byte(
 			params,
 		),
-		&request,
+		request,
 		json.RejectUnknownMembers(true),
 		json.MatchCaseInsensitiveNames(true),
 	)
@@ -536,9 +534,7 @@ func (r *sizeRequest) size() *workloads.GuestSize {
 }
 
 // call makes one call, and returns its result and its error as text.
-//
-//nolint:ireturn // The helper returns the operation's concrete result.
-func call[R any](t *testing.T, function func(context.Context) (R, error)) (R, string) {
+func call[R any](t *testing.T, function func(context.Context) (R, error)) (*R, string) {
 	t.Helper()
 
 	ctx, cancel := context.WithCancel(t.Context())
@@ -546,7 +542,7 @@ func call[R any](t *testing.T, function func(context.Context) (R, error)) (R, st
 
 	result, err := function(ctx)
 
-	return result, fmt.Sprint(err)
+	return &result, fmt.Sprint(err)
 }
 
 func createContainer(t *testing.T, subject *Workload, params string) string {
@@ -574,11 +570,13 @@ func startContainer(t *testing.T, subject *Workload, params string) (bool, strin
 
 	request := decode[startRequest](t, params)
 
-	return call(t, func(ctx context.Context) (bool, error) {
+	started, failed := call(t, func(ctx context.Context) (bool, error) {
 		return subject.StartContainer(ctx, workloads.GuestStart{
 			Container: request.Name, TaskID: request.TaskID, Size: request.Size.size(),
 		})
 	})
+
+	return *started, failed
 }
 
 func execCommand(t *testing.T, subject *Workload, params string) (bool, string) {
@@ -586,13 +584,15 @@ func execCommand(t *testing.T, subject *Workload, params string) (bool, string) 
 
 	request := decode[execRequest](t, params)
 
-	return call(t, func(ctx context.Context) (bool, error) {
+	started, failed := call(t, func(ctx context.Context) (bool, error) {
 		return subject.Exec(ctx, workloads.GuestCommand{
 			ID: request.ID, Container: request.Container, Args: request.Command.Args,
 			Env: request.Command.Env, Dir: request.Command.Dir, TTY: request.TTY,
 			Size: request.Size.size(),
 		})
 	})
+
+	return *started, failed
 }
 
 func sendSignal(t *testing.T, subject *Workload, params string) string {

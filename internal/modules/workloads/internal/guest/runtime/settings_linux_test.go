@@ -111,7 +111,7 @@ func TestCertificateCutOff(t *testing.T) {
 		parent := filepath.Join(t.TempDir(), "ca")
 		err := errors.Join(os.Mkdir(parent, 0o700), os.Symlink(target, filepath.Join(parent, file)))
 
-		failed := fillCertificates(parent, filepath.Join(parent, "afakt.pem"), t.TempDir(), "a")
+		failed := fillCertificates(parent, t.TempDir(), "a")
 		_, gone := os.Lstat(parent)
 
 		if err != nil || failed == nil || !errors.Is(gone, os.ErrNotExist) {

@@ -40,7 +40,7 @@ func writeCertificate(folder, image, certificate string) error {
 	}
 
 	if err == nil {
-		err = fillCertificates(parent, name, image, certificate)
+		err = fillCertificates(parent, image, certificate)
 	}
 
 	if err != nil {
@@ -51,24 +51,10 @@ func writeCertificate(folder, image, certificate string) error {
 }
 
 // fillCertificates removes both files if either one cannot be installed.
-func fillCertificates(parent, name, image, certificate string) error {
-	roots, err := imageRoots(image)
+func fillCertificates(parent, image, certificate string) error {
+	dir, err := os.OpenRoot(parent)
 	if err == nil {
-		err = writePEM(name, certificate)
-	}
-
-	if err == nil {
-		bundle := certificate
-		if roots != "" {
-			bundle = strings.TrimSuffix(roots, "\n") + "\n" + certificate
-		}
-
-		err = writePEM(filepath.Join(parent, filepath.Base(workloads.GuestCABundlePath)), bundle)
-	}
-
-	if err == nil {
-		//nolint:gosec // The directory is shared with the workload user.
-		err = os.Chmod(parent, certificateFolder)
+		err = errors.Join(installCertificates(dir, image, certificate), dir.Close())
 	}
 
 	if err != nil {
@@ -78,14 +64,38 @@ func fillCertificates(parent, name, image, certificate string) error {
 	return nil
 }
 
-func writePEM(name, pem string) error {
-	err := os.WriteFile(name, []byte(pem), private)
+func installCertificates(dir *os.Root, image, certificate string) error {
+	roots, err := imageRoots(image)
 	if err != nil {
-		return fmt.Errorf("write %s: %w", name, err)
+		return err
 	}
 
-	//nolint:gosec // Workload users need read access regardless of umask.
-	return errors.Join(os.Chmod(name, certificateMode))
+	bundle := certificate
+	if roots != "" {
+		bundle = strings.TrimSuffix(roots, "\n") + "\n" + certificate
+	}
+
+	authorityName := filepath.Base(workloads.GuestCACertificatePath)
+	bundleName := filepath.Base(workloads.GuestCABundlePath)
+
+	err = errors.Join(
+		dir.WriteFile(authorityName, []byte(certificate), private),
+		dir.WriteFile(bundleName, []byte(bundle), private),
+	)
+	if err != nil {
+		return fmt.Errorf("install CA files: %w", err)
+	}
+
+	err = errors.Join(
+		dir.Chmod(authorityName, certificateMode),
+		dir.Chmod(bundleName, certificateMode),
+		dir.Chmod(".", certificateFolder),
+	)
+	if err != nil {
+		return fmt.Errorf("set CA permissions: %w", err)
+	}
+
+	return nil
 }
 
 // imageRoots reads the first system bundle from the image. Path resolution keeps
