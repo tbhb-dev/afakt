@@ -103,7 +103,7 @@ func containerSpec(root string) []oci.SpecOpts {
 // The start itself runs to its end, and ctx only counts before and after it.
 // Cut off, it could still launch the process after the kill.
 //
-//nolint:wrapcheck // The callers say what failed.
+//nolint:wrapcheck // Both callers identify the process that could not start.
 func begin(ctx context.Context, task *running, size *workloads.GuestSize) (err error) {
 	lasting := context.WithoutCancel(ctx)
 	waiting, stop := context.WithCancel(lasting)

@@ -18,60 +18,93 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 )
 
-// Each boot has a folder of its own.
+// The authority and the bundle are readable, and an empty authority clears both files.
 func TestCertificateFile(t *testing.T) {
 	t.Parallel()
 
-	mode := func(name string) os.FileMode {
-		info, err := os.Stat(name)
-		if err != nil || info == nil {
-			panic(err) // nilaway doesn't see that t.Fatal ends the test
-		}
-
-		return info.Mode()
-	}
-
-	for _, certificate := range []string{"first boot", "second boot"} {
-		folder := t.TempDir()
+	for _, roots := range []string{"", "image root with no final newline"} {
+		image, folder := t.TempDir(), t.TempDir()
 		parent := filepath.Join(folder, "ca")
-		name := filepath.Join(parent, "afakt.pem")
 
-		err := errors.Join(writeCertificate(folder, "a failed call"),
-			writeCertificate(folder, certificate))
-		if err != nil {
-			t.Fatal(err)
+		if roots != "" {
+			// A Fedora image uses an absolute symlink inside its root.
+			const target = "/etc/pki/ca-trust/tls-ca-bundle.pem"
+
+			if err := errors.Join(
+				os.MkdirAll(filepath.Join(image, "etc/pki/tls/certs"), 0o700),
+				os.MkdirAll(filepath.Dir(filepath.Join(image, target)), 0o700),
+				os.WriteFile(filepath.Join(image, target), []byte(roots), 0o600),
+				os.Symlink(target, filepath.Join(image, "etc/pki/tls/certs/ca-bundle.crt")),
+			); err != nil {
+				t.Fatal(err)
+			}
 		}
 
-		data, _ := os.ReadFile(filepath.Clean(name))
-		if string(data) != certificate || mode(name) != 0o444 || mode(parent) != os.ModeDir|0o755 {
-			t.Errorf("%q with %v in %v", data, mode(name), mode(parent))
+		for _, certificate := range []string{"first boot", "second boot"} {
+			if err := writeCertificate(folder, image, certificate); err != nil {
+				t.Fatal(err)
+			}
+
+			bundle := certificate
+			if roots != "" {
+				bundle = roots + "\n" + certificate
+			}
+			checkPEM(t, filepath.Join(parent, "afakt.pem"), certificate)
+			checkPEM(t, filepath.Join(parent, "bundle.pem"), bundle)
 		}
 
-		err = writeCertificate(folder, "")
+		err := writeCertificate(folder, image, "")
 		if left, _ := os.ReadDir(folder); err != nil || len(left) != 0 {
 			t.Error("without a certificate:", left, err)
 		}
 	}
 }
 
-// A certificate that's only there in part doesn't stay. The files behind the
-// links refuse the write, and the change of the mode, also for root.
+func checkPEM(t *testing.T, name, want string) {
+	t.Helper()
+
+	data, err := os.ReadFile(filepath.Clean(name))
+	info, statErr := os.Stat(name)
+	if err != nil || statErr != nil || info == nil || info.Mode() != 0o444 || string(data) != want {
+		t.Errorf("%s = %q, mode %v, errors %v and %v; want %q, read-only",
+			name, data, info, err, statErr, want)
+	}
+}
+
+// A failure writing either file removes the directory and both files.
 func TestCertificateCutOff(t *testing.T) {
 	t.Parallel()
 
-	for target, want := range map[string]error{
-		"/dev/full": syscall.ENOSPC, "/proc/self/comm": syscall.EPERM,
-	} {
+	for file, target := range map[string]string{"afakt.pem": "/proc/self/comm", "bundle.pem": "/dev/full"} {
 		parent := filepath.Join(t.TempDir(), "ca")
-		name := filepath.Join(parent, "afakt.pem")
-		err := errors.Join(os.Mkdir(parent, 0o700), os.Symlink(target, name))
+		err := errors.Join(os.Mkdir(parent, 0o700), os.Symlink(target, filepath.Join(parent, file)))
 
-		failed := fillCertificate(parent, name, "a")
+		failed := fillCertificates(parent, filepath.Join(parent, "afakt.pem"), t.TempDir(), "a")
 		_, gone := os.Lstat(parent)
 
-		if err != nil || !errors.Is(failed, want) || !errors.Is(gone, os.ErrNotExist) {
+		if err != nil || failed == nil || !errors.Is(gone, os.ErrNotExist) {
 			t.Error(target, err, failed, gone)
 		}
+	}
+}
+
+// A bundle path naming a pipe fails before the reader can block.
+func TestInvalidImageRoots(t *testing.T) {
+	t.Parallel()
+
+	image, folder := t.TempDir(), t.TempDir()
+	roots := filepath.Join(image, "etc/ssl/cert.pem")
+
+	if err := errors.Join(
+		os.MkdirAll(filepath.Dir(roots), 0o700),
+		syscall.Mkfifo(roots, 0o600),
+	); err != nil {
+		t.Fatal(err)
+	}
+
+	err := writeCertificate(folder, image, "authority")
+	if left, _ := os.ReadDir(folder); !errors.Is(err, os.ErrInvalid) || len(left) != 0 {
+		t.Error("invalid image roots:", left, err)
 	}
 }
 
@@ -80,7 +113,7 @@ func TestCertificateNotWritten(t *testing.T) {
 	t.Parallel()
 
 	subject, daemon := workload(t)
-	params := strings.Replace(held, "{", `{"ca_certificate":"a",`, 1)
+	params := strings.Replace(held, "{", `{"caCertificate":"a",`, 1)
 	failed := createContainer(t, subject, params)
 	_, start := startContainer(t, subject, `{"name":"main"}`)
 

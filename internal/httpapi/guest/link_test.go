@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package guestclient_test
+package guest_test
 
 import (
 	"bytes"
@@ -993,6 +993,7 @@ func TestOnlyTheCertificatesOfThisBoot(t *testing.T) {
 	t.Parallel()
 
 	for name, swap := range map[string]func(host *guestclient.Identity, guestSide *guest.Identity){
+		"the certificates of this boot": nil,
 		"a guest of another boot": func(host *guestclient.Identity, _ *guest.Identity) {
 			other, _ := boot(t)
 			host.Guest = other.Guest
@@ -1005,26 +1006,43 @@ func TestOnlyTheCertificatesOfThisBoot(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			handler, err := guest.New(guest.Deps{Guest: newFake()})
+			fake := newFake()
+			handler, err := guest.New(guest.Deps{Guest: fake})
 			if err != nil {
 				t.Fatal(err)
 			}
 
 			hostIdentity, guestIdentity := boot(t)
-			swap(&hostIdentity, &guestIdentity)
+			if swap != nil {
+				swap(&hostIdentity, &guestIdentity)
+			}
+
+			mux := http.NewServeMux()
+			handler.RegisterHTTP(mux)
 
 			hostEnd, guestEnd := net.Pipe()
 			served := make(chan error, 1)
 
 			go func() {
-				served <- handler.Serve(context.Background(), guestEnd, guestIdentity, http.NotFoundHandler())
+				served <- handler.Serve(t.Context(), guestEnd, guestIdentity, mux)
 			}()
 
 			_, err = guestclient.Connect(t.Context(), hostEnd, hostIdentity)
 			_ = hostEnd.Close()
+			guestErr := <-served
 
-			if err == nil || <-served == nil {
-				t.Errorf("want both ends to fail, got %v at the host", err)
+			asked, _ := fake.notes()
+			if swap == nil {
+				if err != nil || !slices.Equal(asked, []string{"hello"}) {
+					t.Errorf("want hello to succeed, got %v and %q", err, asked)
+				}
+			} else if err == nil || guestErr == nil || len(asked) != 0 {
+				t.Errorf(
+					"want both ends to fail before hello, got %v, %v and %q",
+					err,
+					guestErr,
+					asked,
+				)
 			}
 		})
 	}

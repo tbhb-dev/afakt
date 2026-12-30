@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 
+	"go.tbhb.dev/afakt/internal/guestclient"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 )
 
@@ -27,7 +28,9 @@ func (h *Handler) Connections(writer http.ResponseWriter, request *http.Request)
 			return
 		}
 
-		line, err := json.Marshal(Connection{Id: next.ID, Name: next.Name, Port: int(next.Port)})
+		line, err := json.Marshal(
+			guestclient.Connection{Id: next.ID, Name: next.Name, Port: int(next.Port)},
+		)
 		if err == nil {
 			_, err = writer.Write(append(line, '\n'))
 		}
@@ -65,7 +68,7 @@ func (h *Handler) link(
 // ConnectionOutput sends what a program sends, until it ends its sending side. A connection that breaks resets the
 // call, so that the host doesn't take what it has for whole.
 func (h *Handler) ConnectionOutput(
-	writer http.ResponseWriter, request *http.Request, connectionID ConnectionId,
+	writer http.ResponseWriter, request *http.Request, connectionID guestclient.ConnectionId,
 ) {
 	link, stop, found := h.link(writer, request, connectionID)
 	if !found {
@@ -117,7 +120,7 @@ func relayOutput(writer http.ResponseWriter, sent io.Reader) error {
 // ConnectionInput passes the body to the program, and ends what it receives at the end of the body. A body that's cut
 // off breaks the connection, and a connection that breaks resets the call.
 func (h *Handler) ConnectionInput(
-	writer http.ResponseWriter, request *http.Request, connectionID ConnectionId,
+	writer http.ResponseWriter, request *http.Request, connectionID guestclient.ConnectionId,
 ) {
 	link, stop, found := h.link(writer, request, connectionID)
 	if !found {
@@ -164,7 +167,7 @@ func (h *Handler) ConnectionInput(
 
 // CloseConnection refuses or ends a program's connection.
 func (h *Handler) CloseConnection(
-	writer http.ResponseWriter, _ *http.Request, connectionID ConnectionId,
+	writer http.ResponseWriter, _ *http.Request, connectionID guestclient.ConnectionId,
 ) {
 	h.guest.CloseConnection(connectionID)
 	writer.WriteHeader(http.StatusNoContent)

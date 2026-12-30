@@ -18,5 +18,7 @@ func main() {
 		return
 	}
 
-	afaktguestinit.Main()
+	var module afaktguestinit.Module
+
+	module.Run()
 }

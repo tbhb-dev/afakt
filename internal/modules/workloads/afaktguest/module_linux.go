@@ -25,9 +25,12 @@ const (
 	scratch  = "/tmp" // On the scratch disk. No container has it.
 )
 
+// Module runs the guest program.
+type Module struct{}
+
 // Run signs the guest in to its host and serves it until the connection is over. It needs what afakt-guest-init
 // has set up, and root.
-func Run(ctx context.Context) error {
+func (Module) Run(ctx context.Context) error {
 	container := &runtime.Workload{
 		Daemon: nil, Root: runtime.Root, Prepare: nil, Logs: workloads.GuestTasksFolder,
 		Workspace: runtime.Workspace,

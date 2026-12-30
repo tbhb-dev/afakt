@@ -37,6 +37,10 @@ func TestAGivenUpConnectionIsGone(t *testing.T) {
 			t.Errorf("want the attempt given up, got %v", err)
 		}
 
+		if len(all.waiting) != 0 {
+			t.Errorf("the given-up connection remained queued without a report reader")
+		}
+
 		after, stop := context.WithTimeout(t.Context(), time.Second)
 		defer stop()
 

@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"sync/atomic"
 
+	"go.tbhb.dev/afakt/internal/guestclient"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 )
 
@@ -23,7 +24,7 @@ var errNoTransfer = errors.New("no transfer has this id")
 
 // transfer is what a diff carried, or why it failed.
 type transfer struct {
-	status TransferStatus
+	status guestclient.TransferStatus
 	failed error
 }
 
@@ -80,7 +81,7 @@ func (p *patch) cutShort() {
 
 // Diff streams a patch of the workspace, and keeps what it carried until the host asks.
 func (h *Handler) Diff(writer http.ResponseWriter, request *http.Request) {
-	var params Diff
+	var params guestclient.Diff
 	if !accept(writer, request, &params, checkDiff) {
 		return
 	}
@@ -112,7 +113,7 @@ func (h *Handler) Diff(writer http.ResponseWriter, request *http.Request) {
 	}
 }
 
-func status(diff workloads.GuestDiff, out *patch) TransferStatus {
+func status(diff workloads.GuestDiff, out *patch) guestclient.TransferStatus {
 	nested := []string{}
 	size := 0
 
@@ -126,7 +127,7 @@ func status(diff workloads.GuestDiff, out *patch) TransferStatus {
 		nested = append(nested, folder)
 	}
 
-	return TransferStatus{
+	return guestclient.TransferStatus{
 		Bytes: out.bytes, Sha256: hex.EncodeToString(out.sum.Sum(nil)),
 		NestedRepositories: nested, IgnoredNewFiles: diff.IgnoredNewFiles,
 	}
@@ -149,7 +150,11 @@ func (h *Handler) keep(callID string, done transfer) {
 }
 
 // TransferStatus says what a diff carried, or why it failed. It answers once.
-func (h *Handler) TransferStatus(writer http.ResponseWriter, _ *http.Request, callID TaskId) {
+func (h *Handler) TransferStatus(
+	writer http.ResponseWriter,
+	_ *http.Request,
+	callID guestclient.TaskId,
+) {
 	h.mu.Lock()
 	done, found := h.transfers[callID]
 	delete(h.transfers, callID)

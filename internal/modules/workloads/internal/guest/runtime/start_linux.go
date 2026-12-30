@@ -19,8 +19,6 @@ import (
 // StartContainer starts process 1. A missing program is no error here: the container exits with 127. A start with a
 // task ID records the process's output, which the host then has to read. It reports false if the same request had
 // started it already.
-//
-//nolint:cyclop // One case for each refusal.
 func (w *Workload) StartContainer(ctx context.Context, params workloads.GuestStart) (bool, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -45,8 +43,12 @@ func (w *Workload) StartContainer(ctx context.Context, params workloads.GuestSta
 		return false, refused(workloads.GuestInvalid, "no_terminal")
 	}
 
-	//nolint:exhaustruct_v5 // The rest is set later.
-	main := &running{id: params.TaskID, terminal: w.create.TTY}
+	return w.startMain(ctx, params)
+}
+
+func (w *Workload) startMain(ctx context.Context, params workloads.GuestStart) (bool, error) {
+	main := new(running)
+	main.id, main.terminal = params.TaskID, w.create.TTY
 
 	creator, err := w.mainIO(ctx, main, params)
 	if err != nil {

@@ -303,9 +303,10 @@ components:
   workloads_guest_pid1: {in: internal/modules/workloads/internal/guest/pid1}
   workloads_guest_runtime: {in: internal/modules/workloads/internal/guest/runtime}
   workloads_guest_tasklog: {in: internal/modules/workloads/internal/guest/tasklog}
+  workloads_guesttest: {in: internal/modules/workloads/internal/adapters/guesttest}
   workloads_afaktguest: {in: internal/modules/workloads/afaktguest}
   workloads_afaktguestinit: {in: internal/modules/workloads/afaktguestinit}
-  cmd_afakt_guest: {in: cmd/afakt-guest}
+  cmd_afakt_guest: {in: cmd/afakt-guest-next}
   cmd_afakt_guest_init_next: {in: cmd/afakt-guest-init-next}
   # composition roots
   boot_agent: {in: internal/bootstrap/agent}
@@ -356,6 +357,7 @@ vendors:
   containerd:
     in:
       - github.com/containerd/containerd/v2/**
+      - github.com/containerd/continuity/fs
       - github.com/containerd/errdefs
       - github.com/opencontainers/runtime-spec/**
       - github.com/moby/sys/user
@@ -385,10 +387,9 @@ vendors:
 
 deps:
   # RFC 0018: the guest's HTTP API.
-  # Only the workload proxy may import guestclient. Its test drives the guest's handlers.
-  guestclient: {mayDependOn: [guestclient, httpapi_guest, workloads_root], canUse: [oapi_runtime, rapid]}
+  guestclient: {mayDependOn: [guestclient], canUse: [rapid]}
   # Only its test uses rapid.
-  httpapi_guest: {mayDependOn: [httpapi_guest, workloads_root, platform_safego], canUse: [rapid]}
+  httpapi_guest: {mayDependOn: [guestclient, httpapi_guest, workloads_root, platform_safego], canUse: [rapid]}
   workloads_root: {mayDependOn: [workloads_root]}
 
   cmd_af: {mayDependOn: [af]}
@@ -780,7 +781,8 @@ deps:
     mayDependOn: [workloads_guest_patch, platform_capture]
     canUse: [xsys, rapid]  # Only a test can use rapid.
   workloads_guest_tasklog: {mayDependOn: [workloads_guest_tasklog]}
-  # RFC 0018: the guest's programs. Only the agent's test imports guestclient, to drive the guest as its host does.
+  # RFC 0018: the guest's programs. The host drives the agent test through a test-only adapter.
+  workloads_guesttest: {mayDependOn: [guestclient]}
   workloads_guest_agent:
     mayDependOn:
       - workloads_guest_agent
@@ -792,7 +794,7 @@ deps:
       - workloads_guest_runtime
       - workloads_root
       - httpapi_guest
-      - guestclient
+      - workloads_guesttest
     canUse: [xsys, containerd]
   workloads_guest_capture: {mayDependOn: [workloads_guest_capture], canUse: [xsys, rapid]}  # Only a test can use rapid.
   workloads_guest_dns: {mayDependOn: [workloads_guest_dns], canUse: [dns, rapid]}  # Only a test can use rapid.

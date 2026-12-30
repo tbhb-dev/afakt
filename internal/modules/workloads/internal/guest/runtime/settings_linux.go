@@ -11,6 +11,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/containerd/continuity/fs"
+
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 )
 
@@ -21,10 +23,9 @@ const (
 	certificateMode, certificateFolder = 0o444, 0o755
 )
 
-// writeCertificate puts the certificate of the workload's authority into folder,
-// which the container has as inContainer. Without one, nothing is there, also
-// after a call that failed.
-func writeCertificate(folder, certificate string) error {
+// writeCertificate installs the authority and the combined trust bundle in the
+// folder mounted at /.afakt. An empty authority clears both files.
+func writeCertificate(folder, image, certificate string) error {
 	name := filepath.Join(folder, strings.TrimPrefix(workloads.GuestCACertificatePath, inContainer))
 	parent := filepath.Dir(name)
 
@@ -34,11 +35,14 @@ func writeCertificate(folder, certificate string) error {
 	}
 
 	if err == nil {
-		err = os.Mkdir(parent, certificateFolder) //nolint:gosec // The run user has to get in.
+		err = os.Mkdir(
+			parent,
+			certificateFolder,
+		) //nolint:gosec // The workload user must read the certificates.
 	}
 
 	if err == nil {
-		err = fillCertificate(parent, name, certificate)
+		err = fillCertificates(parent, name, image, certificate)
 	}
 
 	if err != nil {
@@ -48,13 +52,25 @@ func writeCertificate(folder, certificate string) error {
 	return nil
 }
 
-// fillCertificate writes the file name in the new folder parent. After an error,
-// it removes both, so that a part of a certificate never stays.
-func fillCertificate(parent, name, certificate string) error {
-	err := os.WriteFile(name, []byte(certificate), private)
+// fillCertificates removes both files if either one cannot be installed.
+func fillCertificates(parent, name, image, certificate string) error {
+	roots, err := imageRoots(image)
 	if err == nil {
-		//nolint:gosec // The run user reads it, whatever the umask is.
-		err = errors.Join(os.Chmod(name, certificateMode), os.Chmod(parent, certificateFolder))
+		err = writePEM(name, certificate)
+	}
+
+	if err == nil {
+		bundle := certificate
+		if roots != "" {
+			bundle = strings.TrimSuffix(roots, "\n") + "\n" + certificate
+		}
+
+		err = writePEM(filepath.Join(parent, filepath.Base(workloads.GuestCABundlePath)), bundle)
+	}
+
+	if err == nil {
+		//nolint:gosec // The directory is shared with the workload user.
+		err = os.Chmod(parent, certificateFolder)
 	}
 
 	if err != nil {
@@ -62,6 +78,54 @@ func fillCertificate(parent, name, certificate string) error {
 	}
 
 	return nil
+}
+
+func writePEM(name, pem string) error {
+	err := os.WriteFile(name, []byte(pem), private)
+	if err != nil {
+		return fmt.Errorf("write %s: %w", name, err)
+	}
+
+	//nolint:gosec // Workload users need read access regardless of umask.
+	return errors.Join(os.Chmod(name, certificateMode))
+}
+
+// imageRoots reads the first system bundle from the image. Path resolution keeps
+// absolute symlink targets inside the image, as when the container opens them.
+func imageRoots(image string) (string, error) {
+	for _, bundle := range []string{
+		"/etc/ssl/certs/ca-certificates.crt", // Alpine, Debian, Ubuntu
+		"/etc/pki/tls/certs/ca-bundle.crt",   // Fedora and derivatives
+		"/etc/ssl/ca-bundle.pem",             // openSUSE
+		"/etc/ssl/cert.pem",
+	} {
+		name, err := fs.RootPath(image, bundle)
+		if err != nil {
+			return "", fmt.Errorf("resolve image system roots %s: %w", bundle, err)
+		}
+
+		info, err := os.Stat(name)
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+
+		if err != nil {
+			return "", fmt.Errorf("stat image system roots %s: %w", bundle, err)
+		}
+
+		if !info.Mode().IsRegular() {
+			return "", fmt.Errorf("image system roots %s: %w", bundle, os.ErrInvalid)
+		}
+
+		data, err := os.ReadFile(name)
+		if err != nil {
+			return "", fmt.Errorf("read image system roots %s: %w", bundle, err)
+		}
+
+		return string(data), nil
+	}
+
+	return "", nil
 }
 
 // environment merges lists of variables. Each name is there once, at its first

@@ -55,7 +55,7 @@ go_test(
     visibility = ["//:__pkg__"],
     deps = select({
         "@rules_go//go/platform:android": [
-            "//internal/guestclient",
+            "//internal/modules/workloads/internal/adapters/guesttest",
             "//internal/modules/workloads/internal/guest/capture",
             "//internal/modules/workloads/internal/guest/launch",
             "//internal/modules/workloads/internal/guest/runtime",
@@ -67,7 +67,7 @@ go_test(
             "//vendor/github.com/opencontainers/runtime-spec/specs-go",
         ],
         "@rules_go//go/platform:linux": [
-            "//internal/guestclient",
+            "//internal/modules/workloads/internal/adapters/guesttest",
             "//internal/modules/workloads/internal/guest/capture",
             "//internal/modules/workloads/internal/guest/launch",
             "//internal/modules/workloads/internal/guest/runtime",

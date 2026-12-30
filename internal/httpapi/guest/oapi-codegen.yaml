@@ -4,10 +4,9 @@
 # BUILD.bazel gives the output file.
 package: guest
 generate:
-  models: true
   std-http-server: true
-compatibility:
-  always-prefix-enum-values: true
+import-mapping:
+  openapi.yaml: go.tbhb.dev/afakt/internal/guestclient
 output-options:
   skip-prune: true
   # The formatter runs the go command, which a Bazel action doesn't have. apigen -format does its work.
@@ -25,4 +24,6 @@ output-options:
         "net/http"
 
         "github.com/oapi-codegen/runtime"
+
+        {{range .ExternalImports}}{{.}}{{end}}
       )

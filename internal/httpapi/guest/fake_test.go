@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package guestclient_test
+package guest_test
 
 import (
 	"bytes"

@@ -505,7 +505,7 @@ type (
 
 // decode reads a request, which has no member that the API doesn't know.
 //
-//nolint:ireturn // The caller's own type.
+//nolint:ireturn // The request retains the concrete test type.
 func decode[T any](t *testing.T, params string) T {
 	t.Helper()
 
@@ -537,7 +537,7 @@ func (r *sizeRequest) size() *workloads.GuestSize {
 
 // call makes one call, and returns its result and its error as text.
 //
-//nolint:ireturn // The caller's own type.
+//nolint:ireturn // The helper returns the operation's concrete result.
 func call[R any](t *testing.T, function func(context.Context) (R, error)) (R, string) {
 	t.Helper()
 
