@@ -23,7 +23,7 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/bootfiles"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/control"
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/cow"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/cow"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/hypervisor"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
 )

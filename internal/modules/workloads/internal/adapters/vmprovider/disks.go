@@ -12,7 +12,7 @@ import (
 	"strings"
 
 	"go.tbhb.dev/afakt/internal/modules/workloads"
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/cow"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/cow"
 	"go.tbhb.dev/afakt/internal/platform/atomicfile"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/files"
 )

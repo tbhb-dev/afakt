@@ -384,7 +384,7 @@ components:
   # they use from internal/platform
   platform_faults: {in: internal/platform/faults}
   platform_registryhttp: {in: internal/platform/registryhttp}
-  workloads_cow: {in: internal/modules/workloads/internal/cow}
+  workloads_cow: {in: internal/modules/workloads/internal/adapters/cow}
   workloads_faults: {in: internal/modules/workloads/faults}
   workloads_imagecache: {in: internal/modules/workloads/internal/adapters/imagecache}
   workloads_vmimage: {in: internal/modules/workloads/internal/adapters/vmimage}

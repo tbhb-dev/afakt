@@ -1168,12 +1168,12 @@ internal/modules/workloads/internal/adapters/vmimage/progress.go meter.begin
 internal/modules/workloads/internal/adapters/vmimage/progress.go meter.move
 internal/modules/workloads/internal/adapters/vmimage/progress.go transfer.Close
 internal/modules/workloads/internal/adapters/vmimage/progress.go transfer.Read
-internal/modules/workloads/internal/cow/cow.go Blank
-internal/modules/workloads/internal/cow/cow.go Clone
-internal/modules/workloads/internal/cow/cow.go CloneFile
-internal/modules/workloads/internal/cow/cow.go copyData
-internal/modules/workloads/internal/cow/cow.go duplicate
-internal/modules/workloads/internal/cow/cow.go finish
+internal/modules/workloads/internal/adapters/cow/cow.go Blank
+internal/modules/workloads/internal/adapters/cow/cow.go Clone
+internal/modules/workloads/internal/adapters/cow/cow.go CloneFile
+internal/modules/workloads/internal/adapters/cow/cow.go copyData
+internal/modules/workloads/internal/adapters/cow/cow.go duplicate
+internal/modules/workloads/internal/adapters/cow/cow.go finish
 
 # afakt-workload-next and afakt-worker-next will call these for RFC 0018 (tbhb-dev/afakt#3008).
 internal/modules/workloads/errors.go PreparationError.Error

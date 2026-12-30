@@ -9,7 +9,7 @@ repo_files()
 go_library(
     name = "cow",
     srcs = ["cow.go"],
-    importpath = "go.tbhb.dev/afakt/internal/modules/workloads/internal/cow",
+    importpath = "go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/cow",
     visibility = ["//:__subpackages__"],
     deps = ["//internal/platform/osdrivers/files"],
 )
