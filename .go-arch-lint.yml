@@ -115,6 +115,7 @@ components:
   vulnscan_e2e: {in: test/e2e/vulnscan}
   api_guest: {in: api/guest/v1}
   api_server: {in: api/server/v1}
+  api_server_secrets: {in: api/server/secrets/v1}
   api_events: {in: api/events/v1}
   domain_agent: {in: internal/domain/agent}
   domain_history: {in: internal/domain/history}
@@ -406,7 +407,7 @@ deps:
   af_pr:
     mayDependOn: [af_factory, af_pr_check, af_pr_size, af_pr_coverage, cmdutil, lintpackages, prsize]
     canUse: [cobra]
-  af_pr_check: {mayDependOn: [af_factory, af_pr_check, cmdutil], canUse: [cobra]}
+  af_pr_check: {mayDependOn: [af_factory, af_pr_check, cmdutil, prsize], canUse: [cobra]}
   af_pr_coverage: {mayDependOn: [af_factory, af_pr_coverage, cmdutil], canUse: [cobra]}
   af_pr_size: {mayDependOn: [af_factory, af_pr_size, cmdutil, prsize], canUse: [cobra]}
   af_version: {mayDependOn: [af_factory, cmdutil], canUse: [cobra]}
@@ -456,7 +457,7 @@ deps:
     canUse: [rapid]
   app_ownership: {mayDependOn: [app_ownership, domain_ownership, domain_secret]}
   app_secrets:
-    mayDependOn: [app_ownership, domain_ownership, domain_secret, domain_workload, app_secrets,
+    mayDependOn: [api_server_secrets, app_ownership, domain_ownership, domain_secret, domain_workload, app_secrets,
                   s_idbytes, s_safego, out_secretstoretest]
     canUse: [rapid]
   app_supervisor: {mayDependOn: [domain_llmprofile, domain_network], canUse: [rapid]}
@@ -742,6 +743,7 @@ deps:
   vulnscan_e2e: {mayDependOn: [s_testkit], canUse: [testscript]}
   api_guest: {mayDependOn: [api_guest]}
   api_server: {mayDependOn: [api_server]}
+  api_server_secrets: {mayDependOn: [api_server_secrets]}
   afakt:
     mayDependOn: [afakt_factory, afakt_root, boot_afakt, afakt, cmdutil, s_cliprompt, s_faults,
                   s_program, s_telemetry, s_testkit, service, domain_secret]
@@ -786,7 +788,7 @@ deps:
     mayDependOn: [afakt_factory, cmdutil, domain_worker, afakt_worker_label]
     canUse: [cobra, rapid]
   afakt_worker_remove:
-    mayDependOn: [afakt_factory, cmdutil, afakt_worker_remove]
+    mayDependOn: [afakt_factory, cmdutil, afakt_worker_remove, domain_worker]
     canUse: [cobra, rapid]
   afakt_worker_list: {mayDependOn: [afakt_factory, cmdutil, afakt_worker_list], canUse: [cobra, rapid]}
   afakt_worker_start: {mayDependOn: [service], canUse: [cobra]}
@@ -832,6 +834,7 @@ deps:
                   domain_agent, domain_worker, domain_workload, app_agent, app_workers,
                   app_llmgateway, app_llmprofiles, app_ownership, app_secrets, app_content, config, s_idbytes,
                   s_health, in_httpapi, in_web, in_webhook,
+                  s_testkit,  # Only a test writes the stand-ins for the vendors' tools.
                   out_temporalserver, out_sqlite, out_postgres,
                   out_nats, out_secretstore, out_imagecache, out_vmimage, out_vmimagetest, out_releasebundle,
                   out_vmprovider_local, out_secretstoretest, out_vendortool, out_secretprovider_agylogin,

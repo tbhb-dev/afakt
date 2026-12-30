@@ -20,6 +20,7 @@ import (
 	"time"
 	"unicode"
 
+	serverv1 "go.tbhb.dev/afakt/api/server/v1"
 	"go.tbhb.dev/afakt/internal/domain/worker"
 	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/driver/sockets"
@@ -34,13 +35,6 @@ const (
 	maxAnswer = 1 << 20
 	maxList   = 16 << 20
 )
-
-// noAnswer is for a call that expects an empty 204: every answer to decode is wrong.
-type noAnswer struct{}
-
-var errUnexpected = errors.New("an answer where none has a body")
-
-func (*noAnswer) UnmarshalJSON([]byte) error { return errUnexpected }
 
 // Client sends each request once, over a connection of its own.
 type Client struct {
@@ -97,8 +91,7 @@ func (c *Client) do(ctx context.Context, ask call, answer any) error {
 }
 
 // exchange is do for a request with an If-Match of match, unless that's empty. It also
-// returns the answer's header. Without an answer to decode into, only a 204 without a
-// body counts.
+// returns the answer's header.
 func (c *Client) exchange(
 	ctx context.Context, ask call, match string, answer any,
 ) (http.Header, error) {
@@ -109,7 +102,7 @@ func (c *Client) exchange(
 	status, header, raw, err := c.send(limited, ask, match)
 	if err == nil {
 		// The request's own limit can be nearly over by now.
-		err = c.read(ctx, ask.path, status, raw, answer)
+		err = c.decode(ctx, ask.path, status, raw, answer)
 		if ask.path == reportsPath && status == http.StatusConflict {
 			problem, ok := errors.AsType[*errs.CodeError](err)
 			if ok && problem.Code == "name-in-use" {
@@ -218,19 +211,6 @@ func (c *Client) connect(ctx context.Context) (net.Conn, error) {
 	return conn, nil
 }
 
-// read is decode, and also takes the empty 204 of a call that expects no answer.
-func (c *Client) read(ctx context.Context, path string, status int, raw []byte, answer any) error {
-	if answer == nil {
-		if status == http.StatusNoContent && len(raw) == 0 {
-			return nil
-		}
-
-		answer = new(noAnswer)
-	}
-
-	return c.decode(ctx, path, status, raw, answer)
-}
-
 // decode reads the answer from path. An error is an RFC 9457 problem document.
 func (c *Client) decode(
 	ctx context.Context, path string, status int, raw []byte, answer any,
@@ -240,6 +220,8 @@ func (c *Client) decode(
 	var problem struct {
 		Code, Detail string
 		Errors       []struct{ Field string }
+		// Workloads is what a refused removal of a worker adds.
+		Workloads *serverv1.WorkerWorkloads
 	}
 
 	failed := status < http.StatusOK || status >= http.StatusMultipleChoices
@@ -277,7 +259,16 @@ func (c *Client) decode(
 		message += ". " + versions
 	}
 
-	return coded(problem.Code, message)
+	return problemError(problem.Code, message, problem.Workloads)
+}
+
+// problemError is the error of a problem, with the workloads of a refused removal.
+func problemError(code, message string, workloads *serverv1.WorkerWorkloads) error {
+	if code == "worker-has-workloads" && workloads != nil {
+		return fmt.Errorf("%w: %w", coded(code, message), hasWorkloads(*workloads))
+	}
+
+	return coded(code, message)
 }
 
 // hint says what to do about an error of the server, if its own text doesn't.
@@ -285,7 +276,7 @@ func hint(code, field string) string {
 	switch {
 	case code == "profile-not-found", code == "id-prefix-mismatch":
 		return ". Name a profile as PROVIDER:NAME, such as claude-code:primary, or by its ID"
-	case code == "invalid-request" && field == "secret_id":
+	case code == "invalid-request" && field == "secretID":
 		return ". Give one secret's whole ID, which starts with secret_"
 	default:
 		return ""

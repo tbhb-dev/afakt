@@ -18,7 +18,7 @@ sidebar: {order: 6}
 
 An [agent](../../../terms/agent.md) works on one record of this model at a time, and leaves others. That record is the **subject** of its work. Often, it isn't a work item but something else, such as a pull or a review.
 
-A caller creates the agent. Each [launch](../../../terms/agent-launch.md) is one run, and has a subject of its own. For example, the agent that built a pull from a work item gets another launch to fix that pull. [Agents and their launches](workflows/agents.md#agents-and-their-launches) says when afakt creates an agent, and when an earlier one gets more work.
+A caller creates the agent. Each [launch](../../../terms/agent-launch.md) is one run. The launch of a task has one subject. A conversation can answer two or more messages in one launch, and each message with work has a subject of its own. For example, the maker that built a pull from a work item gets the fix of that pull as its next message. Its open launch takes that message, or a new one does. [Agents and their launches](workflows/agents.md#agents-and-their-launches) says when afakt creates an agent, and when an earlier one gets more work.
 
 This page is a proposal, except for the [settled points](index.md#settled-points).
 
@@ -67,13 +67,14 @@ Some launches end without a result. Then the subject shows the failure. It still
 
 ## Parts of the link
 
-The execution layer doesn't know the subject. When work management gives an agent work, it links the launch for that work to the record. Each launch has a link of its own:
+The execution layer doesn't know the subject. When work management gives an agent work, it links the record to the launch for that work. The launch of a task has one link. In a conversation, each message with work has one, so a launch can have links to two or more records:
 
 | Part | Meaning | Number |
 | --- | --- | --- |
 | Kind | One of the kinds of work | 1 |
-| Subject | The record that the agent works on in this launch | 0 or 1 |
-| Inputs | What the launch started from, each in one version, such as the item, the plan, and the findings of a verdict | Any |
+| Message | The message that gave the agent this work | 1 in a conversation, and none for a task |
+| Subject | The record that this work is about | 0 or 1 |
+| Inputs | What the work started from, each in one version, such as the item, the plan, and the findings of a verdict | Any |
 | Results | The records that it left | Any |
 
 The link doesn't repeat the agent, because each launch belongs to one. afakt writes the results into the link itself. It doesn't believe what an agent says about them.
@@ -92,7 +93,7 @@ When the subject changes while a launch runs, the launch can finish. A review th
 
 ## Sessions
 
-An [agent session](../../../terms/agent-session.md) has no subject, because one conversation can go on through two or more launches, each with a subject of its own. After the verdict `changes-requested`, the `fix` can continue the session of the `build`, because the same agent does both. A `review` never continues either one, because it always has another agent.
+An [agent session](../../../terms/agent-session.md) has no subject, because one conversation can get work on two or more records, also within one launch. After the verdict `changes-requested`, the `fix` can continue the session of the `build`, because the same agent does both. A `review` never continues either one, because it always has another agent.
 
 ## Open questions
 

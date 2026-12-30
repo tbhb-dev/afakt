@@ -5,20 +5,20 @@ tags:
 x-afakt-id: 01mak76yayewcss9kp5cz90vvk
 x-afakt-requirement-status: approved
 x-afakt-ears:
-  when: a workload that has input enabled gets a new instance
+  when: a launch uses the workspace of an earlier one
   system: worker
-  shall: write its input anew from the spec and the same digests before its first container starts
-x-afakt-reason: No stored copy has the input, and files of another output could send the work in the wrong direction.
+  shall: replace the caller's files from the earlier launch before the agent starts
+x-afakt-reason: Instructions of the last task could send the agent in the wrong direction.
 x-afakt-relations:
   derived-from:
     - "../../needs/agents-have-what-they-need.yaml"
     - "../../needs/trust-finished-work.yaml"
 x-afakt-verification:
-  same-files:
+  changed-and-missing:
     method: test
     level: whole
-    shows: The source workload writes a newer output between two instances. The second instance still has the same parameters and files as the first.
-  other-worker:
+    shows: The agent sees the new version of a file that changed, and none of the files that only the earlier launch had.
+  places:
     method: test
     level: whole
-    shows: A new instance on another worker has the same input.
+    shows: Files of the new launch replace the old ones in `/context`, and the log of the setup script is still in `/context/setup.log`.

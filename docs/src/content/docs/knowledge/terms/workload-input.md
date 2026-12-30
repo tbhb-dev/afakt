@@ -5,6 +5,8 @@ x-afakt-id: 01mb24efzyfq99hb0neqfbx7bj
 description: The parameters and files that a workload gets from its specification.
 x-afakt-term-status: draft
 tags: [workloads]
+x-afakt-relations:
+  derived-from: [../rfcs/archived/0008-workload-objects/index.md]
 generated:
   by: claude-code/claude-sonnet-5-6
   at: "2026-12-30T00:08:53Z"

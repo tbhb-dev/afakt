@@ -4,6 +4,8 @@ title: Tasks and conversations
 description: AgentTask, AgentConversation, and AgentProfile, their names and routes, and what happens after a crash or a profile change.
 x-afakt-id: 01mb1aay5je2jvehh22terxntc
 x-afakt-architecture-status: draft
+x-afakt-relations:
+  derived-from: [../../../rfcs/archived/0008-workload-objects/index.md]
 generated:
   by: claude-code/claude-sonnet-5-6
   at: "2026-12-29T16:31:28Z"
@@ -141,7 +143,7 @@ Tasks and conversations differ here on purpose, since nobody may be watching a t
 
 A server that takes over a session in the middle of a turn follows these rules too. Its [requirement](../../../../../../requirements/server/interrupted-turn.yaml) then needs two statements. afakt doesn't send that turn's message again. A task may get one new message about it.
 
-Hitting a provider's limit doesn't count as a crash. If a turn ends because of one, a new launch continues the work on [another account of the list](#llm-profiles). With none free, it [continues](../../../../../../requirements/server/agent-goes-on.yaml) when the provider answers again. Neither counts against the limit.
+Hitting a provider's limit doesn't count as a crash. If a turn ends because of one, a new launch continues the work on [another account of the list](#llm-profiles), unless the task or conversation asked for one account in `spec.agent.llmProfile`. In that case, or with no other account free, it [continues](../../../../../../requirements/server/agent-goes-on.yaml) when the provider answers again. Neither counts against the limit.
 
 With a lost host, somebody decides first, as [Crashes](../workloads/instances.md#crashes) says.
 

@@ -26,7 +26,7 @@ const (
 	codexProfile  = "codex:primary"
 	agyProfile    = "agy:primary"
 	noError       = "<nil>"
-	refusedList   = "invalid agent launch: harness_settings.allowed_commands"
+	refusedList   = "invalid agent launch: harnessSettings.allowedCommands"
 )
 
 // validLaunch returns a launch that has the longest prompt.
@@ -86,15 +86,15 @@ func TestLaunchValidate(t *testing.T) {
 		value *string // The field of changed.
 		bad   []string
 	}{
-		"launch_id":   {&changed.LaunchID, []string{"", "01jzzzzzzzzzzzzzzzzzzzzzzz"}},
+		"launchID":    {&changed.LaunchID, []string{"", "01jzzzzzzzzzzzzzzzzzzzzzzz"}},
 		"worker name": {&changed.Worker, []string{"", "Alpha", "1a", "a_b", strings.Repeat("a", 64)}},
 		"harness":     {&changed.Harness, []string{"", "gemini"}},
-		"llm_profile": {&changed.LLMProfile, []string{primary, codexProfile}},
-		"image_digest": {
+		"llmProfile":  {&changed.LLMProfile, []string{primary, codexProfile}},
+		"imageDigest": {
 			&changed.ImageDigest,
 			[]string{"sha256:beef", "sha256:" + strings.Repeat("A", 64)},
 		},
-		"repository_commit": {
+		"repositoryCommit": {
 			&changed.RepositoryCommit,
 			[]string{"main", "--output=FILE", strings.Repeat("A", 40), strings.Repeat("a", 41)},
 		},
@@ -183,8 +183,8 @@ func TestLaunchUnknownField(t *testing.T) {
 
 		depth := rapid.SampledFrom([][2]string{
 			{"", ""},
-			{`,"harness_settings":{"allowed_commands":[]`, "}"},
-			{`,"harness_settings":{"allowed_commands":[{"command":"cat"`, "}]}"},
+			{`,"harnessSettings":{"allowedCommands":[]`, "}"},
+			{`,"harnessSettings":{"allowedCommands":[{"command":"cat"`, "}]}"},
 		}).Draw(trial, "depth")
 		stored.WriteString(`{"worker":"Not valid"` + depth[0])
 
@@ -269,7 +269,7 @@ func TestLaunchTimeLimit(t *testing.T) {
 
 		got := launch.Validate()
 		if (got == nil) != valid ||
-			!valid && !strings.HasSuffix(fmt.Sprint(got), ": time_limit_seconds") {
+			!valid && !strings.HasSuffix(fmt.Sprint(got), ": timeLimitSeconds") {
 			t.Errorf("limit %d: %v", seconds, got)
 		}
 	}
@@ -291,7 +291,7 @@ func TestLaunchValidateProvider(t *testing.T) {
 
 			got, want := fmt.Sprint(err), noError
 			if asked != harness {
-				want = "invalid agent launch: llm_profile"
+				want = "invalid agent launch: llmProfile"
 			}
 
 			if got != want {
@@ -365,7 +365,7 @@ func TestAllows(t *testing.T) {
 func TestWrappedOptions(t *testing.T) {
 	t.Parallel()
 
-	list, err := agent.ParseAllowedCommands(`[{"command":"git diff","refused_options":["-O"]}]`)
+	list, err := agent.ParseAllowedCommands(`[{"command":"git diff","refusedOptions":["-O"]}]`)
 	if err != nil {
 		t.Fatal(err)
 	}

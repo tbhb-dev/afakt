@@ -293,7 +293,7 @@ afakt workload fs read W /etc/os-release -c db
 
 ## Changes
 
-- **`afakt workload diff W`** compares the workspace with the commit that it started from. `--from REV` picks another commit. `--stat` and `--name-only` shorten the output. Without a repository in the spec, there's no such commit, and the command [fails with `no-repository`](../../../../../../requirements/server/no-git-without-repository.yaml).
+- **`afakt workload diff W`** compares the workspace with the commit that it started from. `--from REV` picks another commit. `--stat` and `--name-only` shorten the output. Without a repository in the spec, there's no such commit. The command still has to show [which files changed](../../../../../../requirements/command-line-tool/workload-commands/changed-files.yaml), also in a folder that a person copied in. Nobody has [designed that comparison](../workspaces/contents.md#at-the-end-of-a-workload) yet. Until it's built, the command fails and says so, and the requirement isn't met there.
 - **`afakt workload diff W -c NAME`** compares the root filesystem of a container with its image, as `docker diff` does. A letter stands before each path: `A` for added, `C` for changed, and `D` for deleted.
 
 ## Terminals of the editor

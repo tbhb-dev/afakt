@@ -4,6 +4,8 @@ title: Workloads and instances
 description: The lasting workload, the instance for each boot, who may change them, and what a change of each field does.
 x-afakt-id: 01mb1aawx5etg8d5cvzpcg1qcy
 x-afakt-architecture-status: draft
+x-afakt-relations:
+  derived-from: [../../../rfcs/archived/0008-workload-objects/index.md]
 generated:
   by: claude-code/claude-sonnet-5-6
   at: "2026-12-29T16:31:28Z"
@@ -43,7 +45,7 @@ A **launch** is one run of a harness, which the agents layer records. Each launc
 | Tied to a worker | Only while that worker has the newest copy of its disks | From its claim to its end |
 | Callers | Create, read, change, and delete it | Read it |
 
-Both have `metadata`, `spec`, and `status`, and each has a list type. The server keeps the state of both, and [the scheduler](scheduling.md) gives each instance its worker. [The schemas](../../../rfcs/archived/0008-workload-objects/schemas.md) have every field.
+Both have `metadata`, `spec`, and `status`, and each has a list type. The server keeps the state of both, and [the scheduler](scheduling.md) gives each instance its worker. For every field, see the [schemas](../../../rfcs/archived/0008-workload-objects/schemas.md), which stay with the RFC until a build moves them into `api/`. [Rules and limits](spec/rules.md) has the rest.
 
 The database allows at most one instance of a workload that hasn't ended, and a [suspended](#idle-conversations) one counts. It also allows at most one workload for each disk. To give a worker an instance, it records a reservation, which assigns one slot and one set of disks.
 
@@ -111,7 +113,7 @@ Only the server creates an instance, when:
 - somebody creates a workload,
 - a conversation gets a message and its workload has no instance,
 - a task continues after a crash, once by default,
-- an account reaches its limit during a launch, and the work goes on with [another one from the agent's list](../agents/tasks-and-conversations.md#llm-profiles) at once, or after the limit has passed if none is free,
+- an account reaches its limit during a launch, and the work goes on with [another one from the agent's list](../agents/tasks-and-conversations.md#llm-profiles) at once. If none is free, or the task or conversation asked for one account, it goes on after the limit has passed,
 - a change needs a new instance, as [the table](#effect-of-a-change) says,
 - a start fails before the main process ran, and the workload tries again.
 
@@ -297,7 +299,7 @@ After a crash, afakt can't tell which work already happened. What keeps the next
 | Desired running state | `runStrategy` | None | Callers don't start a workload, and can only stop a one-off one. The owner's layer requests instances |
 | The template inside the lasting object | `spec.template` has the instance's spec | `WorkloadSpec` has the fields itself | afakt's template makes a workload |
 | `apiVersion` and `kind` | In every object | None | The route gives the type, and afakt has one version of its API, without conversion |
-| Names and values | `camelCase`, and `CamelCase` for values | [The same](../../../rfcs/archived/0008-workload-objects/schemas.md#names-and-values) | One style that people know already. The database keeps `snake_case` for its names |
+| Names and values | `camelCase`, and `CamelCase` for values | [The same](../08-crosscutting-concepts.md#naming) | One style that people know already. The database keeps `snake_case` for its names |
 | Identity | `uid` | `id`, a TypeID | Like every other object of afakt |
 | Owners | A list in `ownerReferences` | One in `metadata.owner` | Only one party may change a workload |
 | Running node | `nodeName` | `status.worker` | afakt calls a node a worker |

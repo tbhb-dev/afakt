@@ -4,6 +4,8 @@ title: Trials for workloads and instances
 description: What nobody knows yet about resuming disks and restrictions, and what each unknown blocks.
 x-afakt-id: 01mb1ab4pqepfstq0nc0shbmc3
 x-afakt-architecture-status: draft
+x-afakt-relations:
+  derived-from: [../../../rfcs/archived/0008-workload-objects/index.md]
 generated:
   by: claude-code/claude-sonnet-5-6
   at: "2026-12-29T16:31:28Z"

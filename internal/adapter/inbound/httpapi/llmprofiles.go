@@ -24,7 +24,7 @@ import (
 )
 
 const (
-	secretIDField = "secret_id"
+	secretIDField = "secretID"
 	tagField      = "If-Match"
 )
 
@@ -94,7 +94,7 @@ func createProfile(
 			return 0, nil, errInvalidRequest
 		}
 
-		id, err := typeid.Parse("secret", asked.SecretId)
+		id, err := typeid.Parse("secret", asked.SecretID)
 		if err != nil {
 			return 0, nil, badField(secretIDField)
 		}
@@ -136,7 +136,8 @@ func listProfiles(projectID string, service LLMProfileService) secretHandler {
 // one means all profiles.
 func secretFilter(rawQuery string) (string, error) {
 	query, err := url.ParseQuery(rawQuery)
-	if err != nil {
+	// Another name, such as a misspelled one, would otherwise list every profile.
+	if err != nil || len(query) > 1 || len(query) == 1 && !query.Has(secretIDField) {
 		return "", errInvalidRequest
 	}
 
@@ -341,7 +342,7 @@ func profileBody(view llmprofile.View) serverv1.LLMProfile {
 	profile := view.Record.Profile
 	body := serverv1.LLMProfile{
 		Id: profile.ID, Provider: string(profile.Ref.Provider), Name: profile.Ref.Name,
-		Ref: profile.Ref.String(), SecretId: profile.SecretID, SecretName: view.Record.SecretName,
+		Ref: profile.Ref.String(), SecretID: profile.SecretID, SecretName: view.Record.SecretName,
 		Revision: int(profile.Revision), //nolint:gosec // Revisions count changes.
 		State:    serverv1.LLMProfileState(view.State), StateReason: nil,
 		CreatedAt: profile.CreatedAt.UTC().Format(time.RFC3339),

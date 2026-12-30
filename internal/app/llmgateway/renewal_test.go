@@ -71,7 +71,7 @@ func (test renewalCase) check(t *testing.T) {
 		}
 
 		back.moved = 1
-		_, err := back.Put(ctx, secret.Key("d1", secretID, 2), []byte(renewed))
+		_, err := back.Put(ctx, secret.Key("d1", secretID, 2), item(back.kind, renewed))
 
 		return errors.Join(err)
 	}

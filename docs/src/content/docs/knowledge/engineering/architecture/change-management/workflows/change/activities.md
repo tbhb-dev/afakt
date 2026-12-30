@@ -52,7 +52,7 @@ The targets are then free for others. The attempt stays `halfway` in the history
 
 | It waits for | Ends with | Limit |
 | --- | --- | --- |
-| An agent for `prepare` | The launch's result | The launch's own time limit |
+| An agent for `prepare` | The output of its message, also while the launch goes on. If the launch ends during that turn, its reason | The launch's own time limit |
 | Steps from a person | A wake after the new version | 1 day |
 | A verdict | The end of the review workflow | 1 hour, or 1 day for a person |
 | The operator's yes, or another answer | A wake after it | 1 day |

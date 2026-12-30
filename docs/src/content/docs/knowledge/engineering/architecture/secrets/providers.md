@@ -33,32 +33,33 @@ x-afakt-relations:
 
 # Secret providers
 
-A secret provider is the Go code in `afakt server` that cleans, checks, and refreshes secrets of one [type](types.md). This page is for people and agents who build a provider, or the part of the server that calls one.
+A secret provider is the Go code in `afakt server` that completes, checks, and refreshes secrets of one [type](types.md). This page is for people and agents who build a provider, or the part of the server that calls one.
 
 ## The interface
 
 Each provider is a Go package with the methods of `Provider` in `internal/app/secrets`, and for a type that [changes in use](rotation.md#sign-ins-that-change-in-use) it can add the one of `Refresher`, as the ones for `agy` and Codex do.
 
 ```go
-// Provider cleans and checks secrets of one type.
+// Provider completes and checks secrets of one type.
 type Provider interface {
-	Clean(value secret.Bytes) (secret.Result, error)
-	Check(ctx context.Context, home string, value secret.Bytes) (secret.Account, error)
+	Complete(data secret.Data) (secret.Result, error)
+	Check(ctx context.Context, home string, data secret.Data) (secret.Account, error)
 }
 
 // Refresher is a Provider whose values change in use.
 type Refresher interface {
-	Refresh(ctx context.Context, home string, value secret.Bytes) (secret.Result, error)
+	Refresh(ctx context.Context, home string, data secret.Data) (secret.Result, error)
 }
 ```
 
-- **`Clean`** takes the space around a value that the person already has, and refuses one that can't be of this type. It doesn't connect to anything or run a tool. For Codex, it keeps every byte of the file, and `Check` decides whether afakt can use it. Nobody can skip that check. A provider never talks to a person: they sign in with the vendor's tool in their own terminal, and the command sends the value through the [API](access.md#api).
+- **`Complete`** gets [`data`](types.md#data) that fits the schema of its type. It takes the space around what the person has, and refuses what can't be of this type. It doesn't connect to anything or run a tool. For Codex, it keeps every byte of the file, and `Check` decides whether afakt can use it. Nobody can skip that check. A provider never talks to a person: they sign in with the vendor's tool in their own terminal, and the command sends it as `data` through the [API](access.md#api).
 - **`home`** is the [temporary folder](#vendors-tools) for the vendor's tool. The caller removes it after saving a renewed sign-in.
-- **`secret.Result`** has the value, which prints as `[secret]`, the account, and when the value and its access token end. The server stores it, because a provider doesn't use the store or the database.
+- **`secret.Data`** has the fields. It prints, logs, and encodes as `[secret]`. An explicit call gives out a field or the encoded data.
+- **`secret.Result`** has the `data`, the account, and when the secret and its access token end. The server stores it, because a provider doesn't use the store or the database.
 - **`Refresh`** has the vendor's tool replace a value that's about to end, in an empty folder. The server calls it only for an `agy` or Codex sign-in that's due. It returns an error if the tool didn't replace it.
-- **An error has a code,** and never a part of the value.
+- **An error has a code,** and never a part of `data`.
 
-![The person signs in with the vendor's tool in their own terminal and pastes the value at a hidden prompt. The command sends it to the server, which checks the name. The provider cleans the value, and then checks it with the vendor's tool in an empty folder. The server writes the item and the record, and answers without the value.](./sign-in.d2)
+![The person signs in with the vendor's tool in their own terminal and pastes the value at a hidden prompt. The command sends it to the server, which checks the name. The provider completes the data, and then checks it with the vendor's tool in an empty folder. The server writes the item and the record, and answers without the value.](./sign-in.d2)
 
 ### Looking for the tool first
 
@@ -77,7 +78,7 @@ type Preparer interface {
 
 **Each provider call runs in its own goroutines.** A panic returns `internal-error` and logs only its location. If a check reaches its time limit, the server stops the tool and ignores a late answer.
 
-Both `Check` and `Prepare` have two minutes. `Clean` has no limit, because it waits for nothing. A person can also [end the request](failures.md#creating-and-refreshing).
+Both `Check` and `Prepare` have two minutes. `Complete` has no limit, because it waits for nothing. A person can also [end the request](failures.md#creating-and-refreshing).
 
 For renewal, `agy` gets 45 seconds, and Codex five minutes. Codex 0.171.0 renews while it loads its configuration, and gives that 20 seconds. In a trial with a stand-in, it sent one request and ended after 20 seconds when the answer didn't come or came after 25. The server keeps a replacement that the tool wrote before it stopped. During shutdown, renewal and saving get up to two minutes, and then the program ends. Answers stay out of the database.
 
@@ -146,7 +147,7 @@ For renewal, `agy` gets 45 seconds, and Codex five minutes. Codex 0.171.0 renews
 | --- | --- | --- |
 | `claude-code-oauth-token` | `claude` sends one short model request. The token is in the user settings of the temporary home | A little of the plan |
 | `codex-login` | Reads the file locally, and takes it also when the access token has ended. It requires `tokens.id_token` and rejects `tokens.oauth_provenance` unless it's absent, `null`, or has an `issuer` and a `client_id` that are OpenAI's or empty | None |
-| `agy-login` | None yet. The server reads the tokens and their end time from the file, which has to say `"unified": true`, and saves it only with `skip_check`. | None |
+| `agy-login` | None yet. The server reads the tokens and their end time from the file, which has to say `"unified": true`, and saves it only with `skipCheck`. | None |
 | `anthropic-api-key` | `claude` sends one short model request. The key is in the same settings | About 0.1 cents |
 | `openai-api-key` | `codex` sends one. It gets the key through `codex login --with-api-key`, on standard input | About 0.1 cents |
 | `gemini-api-key` | `agy` sends one, with the key in the variable `GEMINI_API_KEY`, and `modelProvider` set to `gemini` in its settings | About 0.4 cents |

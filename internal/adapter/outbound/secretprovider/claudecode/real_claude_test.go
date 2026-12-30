@@ -26,7 +26,7 @@ func TestRefused(t *testing.T) {
 
 	token := "sk-ant-" + "oat01-" + strings.Repeat("a", 40)
 	_, err := claudecode.New(claudecode.Claude(os.Getenv("HOME"))).
-		Check(ctx, t.TempDir(), secret.NewBytes([]byte(token)))
+		Check(ctx, t.TempDir(), secret.TextData("token", token))
 
 	got, ok := errors.AsType[*secret.Error](err)
 	if !ok || got.Code != secret.ValueRefused ||

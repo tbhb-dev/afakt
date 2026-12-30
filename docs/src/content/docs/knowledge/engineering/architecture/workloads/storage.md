@@ -4,6 +4,8 @@ title: Storage
 description: Which disk belongs to whom, how the server stores copies, and what gets deleted by age.
 x-afakt-id: 01mb1aazfhf7585exmjwf3bz7x
 x-afakt-architecture-status: draft
+x-afakt-relations:
+  derived-from: [../../../rfcs/archived/0008-workload-objects/index.md]
 generated:
   by: claude-code/claude-sonnet-5-6
   at: "2026-12-29T16:31:28Z"
@@ -37,7 +39,7 @@ Each lasting disk has its own stored copy, version, and data key.
 - **A workload saves all its disks together as one set.** Every writer stops, the guest syncs and unmounts, and the worker stores every disk before it publishes the list of the set. Without every disk on it, a list doesn't count. [A trial](instance-trials.md) has used this method with one machine and a local store, and hasn't tried afakt's own disks.
 - **The set has one `disksVersion`,** and [each disk](instances.md#counters) keeps the number of the last set that included it.
 - **The worker stores them at the end of each instance with a confirmed save.** For a suspended instance, the save comes once its memory goes. The worker's copy remains for a day after that, so that the next instance can start there without a transfer.
-- **Only the newest copy ties a workload to a worker.** After the server confirms that copy, any fitting worker can run the next instance. The scheduler prefers the last one while it has a free slot and still has its copy.
+- **Only the newest copy ties a workload to a worker.** After the server confirms that copy, any fitting worker can run the next instance. The scheduler [prefers the last one](scheduling.md#a-pass-of-the-scheduler) while it has a free slot, still has its copy, and no other waiting work needs that worker more.
 - **The next instance may run on another hypervisor.** It needs the same CPU architecture, because the programs on the disks only run on that one. Each pair of hypervisors needs [a trial](instance-trials.md) before the scheduler uses it.
 
 The [stored format](../workspaces/suspend-and-resume.md#the-stored-format) changes in one way. The key, the tag, and the associated data of each chunk use the ID of the disk in place of the workspace's.

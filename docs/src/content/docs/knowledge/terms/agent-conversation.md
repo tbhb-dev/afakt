@@ -5,6 +5,8 @@ x-afakt-id: 01mb24efzwezpsysa0bcjnnmk8
 description: A conversation with an agent that takes further messages, also days apart.
 x-afakt-term-status: draft
 tags: [agents, sessions]
+x-afakt-relations:
+  derived-from: [../rfcs/archived/0008-workload-objects/index.md]
 generated:
   by: claude-code/claude-sonnet-5-6
   at: "2026-12-30T00:08:53Z"
