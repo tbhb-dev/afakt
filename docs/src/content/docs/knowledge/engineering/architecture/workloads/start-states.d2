@@ -18,7 +18,7 @@ waiting -> held: hold
 waiting -> reserved: scheduler
 reserved -> claimed: worker claims
 reserved -> withdrawn: no claim, or refused
-withdrawn -> reserved: scheduler after retry time
+withdrawn -> reserved: scheduler
 withdrawn -> held: hold
 reserved -> held: hold
 claimed -> ended: end reported

@@ -136,7 +136,7 @@ Each current report gets two full lists:
 | List | Contents |
 | --- | --- |
 | `reservations` | The worker's unclaimed reservations |
-| `stops` | Instances and reservation numbers to stop, until the server confirms the stop |
+| `stops` | Instances and reservation numbers to stop. An entry leaves `stops` once a complete report that covers the `control` number of that stop no longer lists the instance with that number, or once the worker has reported its end |
 
 Claimed instances appear only in `stops` and only when they must stop. The worker stops only what that list specifies.
 
@@ -193,7 +193,7 @@ Along with the instance's ID and number, the row keeps a fixed copy of the spec 
 | `held` | A launcher holds it back. The scheduler skips it | No |
 | `waiting` | It's on the waiting list | No |
 | `reserved` | A worker has room for it, under a number | Yes |
-| `withdrawn` | The worker gave back the reservation or missed its claim. A retry time in the row tells the scheduler when it can reserve the instance again | No |
+| `withdrawn` | The worker gave back the reservation or missed its claim. The instance is eligible on the next pass. Any retry time belongs to a worker left out for this instance, not to the instance itself | No |
 | `claimed` | The claim permits the worker to boot its virtual machine | Yes, except while the instance is [`Suspended`](instances.md#idle-conversations) |
 | `ended` | Nothing of it runs anymore, and the row says how it ended. Final | No |
 
@@ -206,8 +206,8 @@ One transaction makes each change and checks the state before it writes:
 | No instance | `held` or `waiting` | Server, with the instance's ID and its copy of the spec | The workload has no other instance that hasn't ended. A repeated call finds the row that's there |
 | `held` | `waiting` | Launcher, with the release of its last [hold](launchers.md#a-hold) | It isn't stopped |
 | `waiting`, `reserved`, or `withdrawn` | `held` | Launcher | It isn't stopped. If reserved, the transaction revokes the reservation and adds its number to the worker's stops |
-| `waiting` or eligible `withdrawn` | `reserved` | Scheduler | It isn't stopped, any retry time has passed, and the worker still has room. The reservation's number is one higher than the last of this workload |
-| `reserved` | `withdrawn` | Server after refusal or timeout | For the current number, the server records the retry time and adds the old number to the worker's stops |
+| `waiting` or `withdrawn` | `reserved` | Scheduler | It isn't stopped, the worker isn't left out for this instance, and the worker still has room. The reservation's number is one higher than the last of this workload |
+| `reserved` | `withdrawn` | Server after refusal or timeout | For the current number, the server adds the old number to the worker's stops. After a refusal or two minutes without progress, it also leaves that worker out for this instance until its retry time. After silence, it doesn't leave a worker out, because a silent worker isn't `Ready` |
 | `reserved` | `claimed` | Server, on the worker's claim | It isn't stopped. The number is current and belongs to this worker |
 | `reserved` | `ended` | Server, after the worker sends a reason that [no worker can get past](#a-worker-that-cant-take-a-workload) | The number is current |
 | `claimed` | `ended` | See [the end](#the-end-of-an-instance) | The number is current |
@@ -224,7 +224,7 @@ For people, the instance's phase is `Waiting` until the claim. Its [condition `P
 
 The scheduler makes a pass when an instance begins to wait, room becomes free, or a report changes something, and also every five seconds. One pass:
 
-1. **Order.** It takes instances in `waiting` and instances in `withdrawn` whose retry time has passed. It orders them by priority, then by age within the same priority.
+1. **Order.** It takes instances in `waiting` and `withdrawn`. It orders them by priority, then by age within the same priority.
 2. **Filter.** For the first one, a worker fits if it has every label and enough room. It also has to be `Ready`. Workers that are `unschedulable`, or [left out for this instance](#a-worker-that-cant-take-a-workload), don't count.
 3. **Rank.** For each worker, it counts the other waiting instances that fit this one and no other worker with room now. It takes the worker with the lowest count, which [keeps the only free Mac](../../../../../../requirements/server/spare-the-only-mac.yaml) for work that needs a Mac. If more than one has the lowest count, the one with the [newest disks](storage.md#stored-copies) gets the instance.
 4. **Break a tie.** The next criterion is the room that would remain. For each worker, it computes the free share of the processors and of the memory after this instance, and compares the smaller of the two. If they're still equal, it takes the first name in the alphabet.
@@ -244,7 +244,7 @@ An instance that doesn't fit now stays on the list with the reason. The pass goe
 4. Before starting the supervisor, the worker stores the receipt with the deadline and container `command`. If the spec uses an LLM profile, the receipt also includes `llmProfile`. After claiming, the worker fetches any standard input from `GET /v1/starts/{id}/input`.
 5. The supervisor boots the virtual machine, and the command runs as PID 1 of its container. To get credentials, the supervisor sends the instance ID and claim to the server. Only the supervisor gets those credentials.
 
-A reservation starts the two-minute timer. Reported progress resets it. After a withdrawal, claims with the old number fail. Once the row allows a retry, the scheduler can make a new reservation.
+A reservation starts the two-minute timer. Reported progress resets it. After a withdrawal, claims with the old number fail. The instance is eligible on the next pass of the scheduler. A worker left out for it waits until its retry time.
 
 Each instance keeps the hypervisor it starts with. A later instance may use another hypervisor with the same CPU architecture.
 
@@ -301,8 +301,8 @@ For the first case, the report's [`control` number](#reports) tells the server w
 
 | What happens | What afakt does |
 | --- | --- |
-| The worker stops reporting before the claim | After 30 seconds the server withdraws the reservation and records when the scheduler can try again. If the worker comes back, its claim has an old number, and the server refuses it |
-| Two minutes pass with no progress since the reservation or the last progress report | The server withdraws the reservation and leaves that worker out for this instance. Its next report answer tells it to stop the preparation |
+| The worker stops reporting before the claim | After 30 seconds the server withdraws the reservation. It doesn't leave a worker out because a silent worker isn't `Ready`. The instance is eligible on the next pass. After a server restart, the 30 seconds count from the start of the server. If the worker comes back, its claim has an old number, and the server refuses it |
+| Two minutes pass with no progress since the reservation or the last progress report | The server withdraws the reservation and leaves that worker out for this instance. After a server restart, the two minutes count from the start of the server. Its next report answer tells it to stop the preparation |
 | The worker stops reporting after the claim | The workload stays there and keeps its room. After a minute, it shows as unreachable, and so does [its launch](../agents/spec/states.md#states) if it runs an agent. The server never starts a second copy. A person can [end the workload or remove the worker](#commands-for-workers) |
 | The worker restarts | It first goes through [the folders of its workloads](#restart-of-a-worker), and only then sends a report. Until that report, the server places nothing new on it |
 | The message with the end doesn't arrive | The worker repeats it, and the instance stays in its reports until the server answers |

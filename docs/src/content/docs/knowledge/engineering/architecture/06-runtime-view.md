@@ -59,21 +59,20 @@ The server keeps the first time that it gets for a main process, and neither a l
 
 ### Preparation
 
-Before the claim, the worker asks `/v1/starts/{id}/preparation` what to prepare, with its ID, its run, and the reservation number. The answer lists:
+Before the claim, the worker asks `/v1/starts/{id}/preparation` what to prepare, with its ID, its run, and the reservation number. On `main`, the answer lists:
 
-- The workload ID, as `workloadID`.
 - The image reference, as the workload's caller wrote it.
 - The digest that the start records for that image.
 - The size of the guest.
 - The disks.
 
-The claim receipt includes `command` and any `llmProfile`. The worker fetches standard input after the claim. Instance credentials go directly to the supervisor when it requests them with its instance and claim. The server turns other senders away before it looks at the image. A start without a digest gets `image-not-resolved`, which today is every start, because the routes that create one don't exist yet.
+Commands, environments, inputs, folders of repositories, and credentials stay on the server. In the design, the preparation answer also includes `workloadID`, the claim receipt includes `command` and any `llmProfile`, the worker fetches standard input after the claim, and instance credentials go directly to the supervisor when it requests them with its instance and claim. The server turns other senders away before it looks at the image. A start without a digest gets `image-not-resolved`, which today is every start, because the routes that create one don't exist yet.
 
 ### Claim
 
-Before a worker boots anything, it writes its intent to disk and claims the start on `link.sock`, at `/v1/starts/{id}/claim`, with its ID, its run, and the reservation number. In one transaction, the server stores the run, the worker's next control number, the time, the deadline, and the workload's first claim. From then on, the workload's disks count as being on that worker. A receipt goes out after the commit, never before.
+Before a worker boots anything, it claims the start on `link.sock`, at `/v1/starts/{id}/claim`, with its ID, its run, and the reservation number. In the design, it writes its intent to disk first and asks again every 10 seconds without an answer. In one transaction, the server stores the run, the worker's next control number, the time, the deadline, and the workload's first claim. From then on, the workload's disks count as being on that worker. A receipt goes out after the commit, never before.
 
-A stored claim counts before any other check. Without an answer, the worker asks again every 10 seconds and gets the same receipt, even from a server that restarted meanwhile. After a restart of the worker, its new run gets the receipt once it has registered with a report. The receipt also says whether somebody has stopped the start since. An ended start gets its outcome in place of a receipt. The server refuses old runs, old numbers, and stops.
+A stored claim counts before any other check. If the answer got lost, the worker asks again and gets the same receipt, even from a server that restarted meanwhile. After a restart of the worker, its new run gets the receipt once it has registered with a report. The receipt also says whether somebody has stopped the start since. An ended start gets its outcome in place of a receipt. The server refuses old runs, old numbers, and stops.
 
 Workers don't send claims yet.
 
@@ -82,9 +81,9 @@ Workers don't send claims yet.
 A worker that can't prepare a reserved start posts the reason and a short text to `/v1/starts/{id}/refusal`. What happens next depends on the reason:
 
 - **The start can't run anywhere,** as with `image-not-found` or `image-invalid`. It ends as `failed` with that reason, and gives its room back.
-- **It doesn't work now,** as with `disk-full`, `registry-unreachable`, or any reason that the server doesn't know. The server withdraws the reservation, which frees the room, and keeps the reason with the worker's name. The proposed scheduler can try on another worker in its next pass. The worker that refused is eligible again after a minute, and that delay doubles with each failure, up to ten minutes. The start keeps its age.
+- **It doesn't work now,** as with `disk-full`, `registry-unreachable`, or any reason that the server doesn't know. The server withdraws the reservation, which frees the room, and keeps the reason with the worker's name. On `main`, the store records `retry_after` on the start, starting at a minute and doubling with each failure up to ten minutes. In the design, the scheduler can try another worker in its next pass. It leaves out the worker that refused until its retry time. The start keeps its age.
 
-`GET` on a withdrawn start shows it as `waiting`, with `refusal` and `retryAfter`. Sending the same refusal again doesn't change anything. After a claim, the server rejects it. The planned scheduler takes withdrawn starts whose retry time has passed.
+`GET` on a withdrawn start shows it as `waiting`, with `refusal` and `retryAfter`. Sending the same refusal again doesn't change anything. After a claim, the server rejects it. In the design, a withdrawn start is eligible on the next pass. The worker that refused waits until its retry time.
 
 ### Input of a claimed start
 
@@ -100,7 +99,7 @@ At most four transfers run at once, and each one ends after five minutes. No wor
 
 Missed reports can expire a reservation. At startup and every five seconds, the server holding the database lock withdraws unclaimed reservations from workers that have been silent for 30 seconds. This doesn't count as a failed preparation.
 
-A separate timer starts with the reservation and resets on each advance the worker reports. When two minutes pass without progress, the server withdraws the reservation. In its next report answer, the worker gets a stop for that preparation.
+A separate timer starts with the reservation and resets on each advance the worker reports. When two minutes pass without progress, the server withdraws the reservation. After a restart, both limits count from the start of the server, as on `main`. In its next report answer, the worker gets a stop for that preparation.
 
 A claim reserves room during silence. After a minute without a report, `GET` shows the instance as `unreachable`.
 
@@ -170,7 +169,7 @@ On `main`, a restarted worker doesn't adopt a supervisor yet, and a launch ends 
 2. Its health check and its reports begin. As long as a supervisor keeps one of them locked, each report says that the worker isn't ready, with `LegacyWorkloadBusy`.
 3. It looks again every two seconds. Once all locks are free, it connects to Temporal and takes launches.
 
-In the design, a worker keeps the records of its workloads in their own folders. After a restart, and before each report:
+On `main`, a named worker also keeps the records of workloads from the server in their own folders. After a restart, and before each report:
 
 1. It stores the control number of the last answer.
 2. It reads each of these folders: the lock first, then the records. Whatever it can't read, or finds contradicting another record, is no evidence, and the report then says that its list isn't complete and the worker isn't ready, with `WorkloadFoldersUnread`.
@@ -178,7 +177,7 @@ In the design, a worker keeps the records of its workloads in their own folders.
 
 The supervisor of such a workload records what happens to its command, each record before the step that it allows:
 
-1. The reservation number and intent are on disk before the claim. The receipt is on disk before the supervisor starts.
+1. On `main`, the start and its reservation are in the folder before anything boots there. No worker launches such a workload yet. In the design, the reservation number and intent are on disk before the claim, and the receipt is on disk before the supervisor starts.
 2. Right after `container.create`, which doesn't start anything, the supervisor writes a marker with the start, the reservation, the attempt, and the identity of this boot. Without the marker on the disk, nothing starts, and nobody can attach. It says that a command may have run, and never that one has.
 3. At the first successful answer to `container.start`, or at `container.exited` if that comes first, it takes the start time from the host's clock. It writes that once, and tries again after a failure.
 4. The exit status and the end time follow the start time onto the disk, once the main process has exited. The guest's own times don't count anywhere.
@@ -186,7 +185,7 @@ The supervisor of such a workload records what happens to its command, each reco
 Slow work on the folders, such as deleting the boot files of a dead supervisor, starts after the first report. The worker then tells the server how each start ran, from the folders alone:
 
 1. An exit status goes to the server at once, as an outcome. The server keeps the room of the start, because its virtual machine may still run.
-2. To prove that the virtual machine has ended, the worker checks that no process holds the folder's lock or still runs as its supervisor, and that the boot files don't exist anymore. Only then does the end go, with a note whether there's a marker. With a marker and no exit status, its reason is `lost`: the command may have run, so the worker doesn't start it again. Without a marker, it's `not-started`, because the command didn't run.
+2. To prove that the virtual machine has ended, the worker checks that no process holds the folder's lock or still runs as its supervisor, and that the boot files don't exist anymore. Only then does the end go, with a note whether there's a marker. On `main`, with a marker and no exit status, its reason is `lost`: the command may have run, so the worker doesn't start it again. Without a marker, it's `not-started`, because the command didn't run. In the design, without a marker the worker prepares the same instance again under the same number, and with a marker and no start time it reports `NotStarted` only if it can prove the command never ran and otherwise `Lost` ([Restart of a worker](workloads/scheduling.md#restart-of-a-worker)).
 3. The worker repeats a message with a pause that grows up to a minute, also after its own restart. Once the server answers, it writes the answer into the folder and leaves the start out of its reports. The files stay.
 
 The design goes further:

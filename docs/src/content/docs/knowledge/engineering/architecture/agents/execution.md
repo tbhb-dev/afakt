@@ -244,7 +244,7 @@ Only a conversation takes messages. This part is for [later](spec/later-launches
 | Reads the output with the harness's adapter | Stores the output as bytes |
 | Decides the launch's outcome | Says how the workload ended |
 
-An `afakt-worker` serves workloads, and doesn't know whether there's an agent in one. For everything that it needs from one, the agents layer uses the [operations that every launcher has](../workloads/launchers.md#operations). A local launch without a server has the same adapters in the `afakt` command, on top of the same local workloads as `afakt workload run --local`.
+An `afakt-worker` serves workloads, and doesn't know whether there's an agent in one. For everything that it needs from one, the agents layer uses the [operations that every launcher has](../workloads/launchers.md#operations).
 
 On `main`, `RunHarness` and `Runner.Launch` do both sides on the worker. Each part gets one owner:
 

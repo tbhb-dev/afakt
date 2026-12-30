@@ -140,7 +140,7 @@ Database columns are `snake_case`. A name whose unit isn't clear ends with the u
 
 ## Versioning
 
-- In the handshake on the worker link, each side sends its build. The server accepts workers at its own version and the one before.
+- In the handshake on the worker link, each side sends its build. The server assigns new work only to workers at its own version, and running workloads go on.
 - Running workload supervisors keep their build until their workload ends.
 - A new server version [replaces open Workload workflows](workloads/scheduling.md#updates). For the other workflows, CI replays recorded histories against each build.
 - Database migrations move forward and never roll back.
