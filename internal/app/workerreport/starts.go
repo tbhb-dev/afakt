@@ -186,7 +186,8 @@ func (m *marks) has(key string) bool {
 
 // heed stores the stops of an answer, so that a worker that starts again still
 // carries them out. Only after that may a report repeat the answer's number.
-// A stop with another reservation than the folder's stops nothing.
+// A stop with another reservation than the folder's stops nothing. One for a
+// start that the server doesn't know only forbids a boot that's still due.
 func (r Reporter) heed(ctx context.Context, log *slog.Logger, stops []worker.Stop) error {
 	if len(stops) == 0 {
 		return nil
@@ -202,6 +203,7 @@ func (r Reporter) heed(ctx context.Context, log *slog.Logger, stops []worker.Sto
 		for _, start := range found.Starts {
 			switch {
 			case start.StartID != stop.StartID || start.Answer != "" || start.Cause != nil:
+			case stop.Unknown && !start.Waits(): // Nothing destroys what runs.
 			case start.Reservation != stop.Reservation:
 				log.WarnContext(ctx, "a stop names another reservation, so it stops nothing",
 					"start", stop.StartID, "stop_reservation", stop.Reservation,
@@ -254,14 +256,17 @@ func (d *delivery) halt(ctx context.Context, start worker.Folder) {
 
 // boot has a claimed start booted, once its input is there. It goes on beside
 // everything else. The limits of the start end a download that never works.
+// Without an accepted report of this run, nothing boots: an answer may have a
+// stop that the worker doesn't know of.
 func (d *delivery) boot(ctx context.Context, sender *worker.Claim, start worker.Folder) {
-	if !start.Unbooted || start.Cause != nil || start.Held || start.Answer != "" || d.Room == nil {
+	due := start.Unbooted && start.Cause == nil && !start.Held && start.Answer == ""
+	if !due || sender == nil || d.Room == nil {
 		return
 	}
 
 	d.work.start(ctx, "boot "+start.Dir,
 		func() error {
-			ready, err := d.input(ctx, sender, start)
+			ready, err := d.input(ctx, *sender, start)
 			if err != nil || !ready {
 				return err
 			}
@@ -276,17 +281,16 @@ func (d *delivery) boot(ctx context.Context, sender *worker.Claim, start worker.
 // input gets the input of a start into its folder, and says whether it's there.
 // A start whose input the server no longer has ends.
 func (d *delivery) input(
-	ctx context.Context, sender *worker.Claim, start worker.Folder,
+	ctx context.Context, claim worker.Claim, start worker.Folder,
 ) (bool, error) {
 	if start.HasInput {
 		return true, nil
 	}
 
-	if sender == nil || d.Starts == nil {
+	if d.Starts == nil {
 		return false, nil
 	}
 
-	claim := *sender
 	claim.StartID, claim.Reservation = start.StartID, start.Reservation
 
 	data, err := d.Starts.Input(ctx, claim)

@@ -391,13 +391,19 @@ func TestPrepareStart(t *testing.T) {
 
 	var heard atomic.Int64
 
-	err := provider.Prepare(t.Context(), needs, func(done int64) { heard.Add(1 + done) })
-	found := provider.Starts(t.Context())
-	left, readErr := os.ReadDir(provider.State)
+	// What a worker that crashed has left doesn't stay.
+	err := os.MkdirAll(filepath.Join(provider.State, partFolder+"crashed"), privateDir)
 
-	if err != nil || readErr != nil || len(left) != 0 || len(found.Unread) != 0 ||
+	err = errors.Join(
+		err,
+		provider.Prepare(t.Context(), needs, func(done int64) { heard.Add(1 + done) }),
+	)
+	found := provider.Starts(t.Context())
+	parts, readErr := os.ReadDir(provider.State)
+
+	if err != nil || readErr != nil || len(parts) != 0 || len(found.Unread) != 0 ||
 		heard.Load() == 0 {
-		t.Fatalf("prepared: %v, %v, left %v, heard %d", err, readErr, left, heard.Load())
+		t.Fatalf("prepared: %v, %v, left %v, heard %d", err, readErr, parts, heard.Load())
 	}
 
 	needs.ImageDigest = "sha256:" + strings.Repeat("0", 64)

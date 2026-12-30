@@ -6,6 +6,7 @@ package workerreport
 import (
 	"context"
 	"log/slog"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -134,7 +135,7 @@ func TestInputBeforeBoot(t *testing.T) {
 
 			var sender worker.Claim
 
-			ready, err := run.input(t.Context(), &sender, folders.look(0))
+			ready, err := run.input(t.Context(), sender, folders.look(0))
 			reason := ""
 
 			if cause := folders.look(0).Cause; cause != nil {
@@ -167,5 +168,49 @@ func TestLimits(t *testing.T) {
 				t.Errorf("%s: %s", name, fault)
 			}
 		})
+	}
+}
+
+// booting counts the boots of its folders.
+type booting struct {
+	noFolders
+
+	boots *atomic.Int32
+}
+
+func (b booting) Boot(context.Context, worker.Folder, func(context.Context) bool) error {
+	b.boots.Add(1)
+
+	return nil
+}
+
+// Safety: a start that's due, with its input there, doesn't boot before the
+// server has taken a report of this run.
+func TestNoBootWithoutAnswer(t *testing.T) {
+	t.Parallel()
+
+	var (
+		boots    atomic.Int32
+		run      delivery
+		accepted worker.Claim
+	)
+
+	start := folder(1)
+	start.Unbooted, start.HasInput, start.Gone = true, true, true
+	run.log, run.Folders = slog.New(slog.DiscardHandler), booting{noFolders{}, &boots}
+	run.Room = func(context.Context) bool { return true }
+
+	run.boot(t.Context(), nil, start)
+	run.work.wait()
+
+	if boots.Load() != 0 {
+		t.Fatal("booted without an answer")
+	}
+
+	run.boot(t.Context(), &accepted, start)
+	run.work.wait()
+
+	if boots.Load() != 1 {
+		t.Errorf("%d boots", boots.Load())
 	}
 }

@@ -139,6 +139,8 @@ Only a test can make a workload from the server yet, so nobody meets these fault
 - [The answer to a claim of a start is missing](../../faults/start-claim-unanswered.md). The worker tries again by itself.
 - [The boot of a claimed start fails](../../faults/start-boot-fails.md). The server shows the start as failed, with the reason.
 - [The input of a claimed start doesn't arrive](../../faults/start-input-missing.md). The worker tries again, or the start fails with the reason.
+- [Somebody removes a worker while its workloads run](../../faults/start-worker-removed.md). The person who removed it sees their starts as lost. It needs an alarm once people can make such workloads.
+- [The server doesn't know a workload that a worker runs](../../faults/start-unknown-to-server.md). It needs an alarm once people can make such workloads.
 
 The parts that these belong to aren't built. Whoever starts the workload or the build then gets the error:
 

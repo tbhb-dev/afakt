@@ -51,6 +51,13 @@ func (p Provider) Prepare(
 		}
 	}
 
+	// A worker prepares one start at a time, so a part that's there was left by one
+	// that crashed.
+	err := removeParts(p.State)
+	if err != nil {
+		return err
+	}
+
 	dir, err := os.MkdirTemp(p.State, partFolder)
 	if err != nil {
 		return errors.Join(err)
@@ -94,6 +101,17 @@ func PreparationReason(failure error) string {
 	default:
 		return worker.PreparationFailed
 	}
+}
+
+// removeParts removes the folders in state that never became a workload's.
+func removeParts(state string) error {
+	parts, err := filepath.Glob(filepath.Join(state, partFolder+"*"))
+
+	for _, part := range parts {
+		err = errors.Join(err, os.RemoveAll(part))
+	}
+
+	return errors.Join(err)
 }
 
 // pinned is the image reference with exactly this digest, in place of any that

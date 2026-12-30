@@ -210,3 +210,25 @@ func playStops(t *testing.T, events []string) string {
 		return ""
 	}
 }
+
+// Safety: a stop for a start that the server doesn't know destroys no machine,
+// and forbids a boot that's still due.
+func TestUnknownStop(t *testing.T) {
+	t.Parallel()
+
+	due := folder(2)
+	due.Unbooted, due.Gone = true, true
+	folders := disksOf(liveStart(1), due)
+
+	stops := []worker.Stop{stopOf(liveStart(1), 1), stopOf(due, 1)}
+	stops[0].Unknown, stops[1].Unknown = true, true
+
+	reporter := serving().reporter()
+	reporter.Folders = folders
+
+	err := reporter.heed(t.Context(), slog.New(slog.DiscardHandler), stops)
+
+	if err != nil || folders.look(0).Cause != nil || folders.look(1).Cause == nil {
+		t.Errorf("%v: %+v and %+v", err, folders.look(0), folders.look(1))
+	}
+}
