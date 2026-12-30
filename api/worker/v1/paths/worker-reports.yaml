@@ -1,0 +1,47 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+post:
+  operationId: reportWorker
+  summary: Report a worker's state and wait for reservations or stops.
+  description: >-
+    The first report registers the worker. Only a higher run or a higher sequence in the same run can replace the
+    saved report. The server keeps the request open and answers at once when something changes for this worker. The
+    answer has two complete lists, reservations and stops, and one number, control, that covers both. A claimed
+    start is in neither list, unless it has to stop. A caller sets the wait limit through the request context.
+  requestBody:
+    required: true
+    description: The worker's current state and starts.
+    content:
+      application/json:
+        schema: {$ref: ../schemas/WorkerReport.yaml}
+  responses:
+    '200':
+      description: >-
+        The worker's reservations, stops, and newest control number, or removed if the worker was removed. Empty
+        if a newer report replaced this one.
+      content:
+        application/json:
+          schema: {$ref: ../schemas/WorkerReportAnswer.yaml}
+    '400':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'InvalidRequest: the report is malformed or over its size limit.'
+    '409':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'NameInUse: another worker already has this name.'
+    '503':
+      description: >-
+        WorkersUnavailable: worker reports aren't available on this server. DatabaseUnavailable: the server
+        couldn't save or answer the report.
+      content:
+        application/problem+json:
+          schema: {$ref: ../../../common/v1/schemas/Error.yaml}
+        text/plain:
+          schema: {$ref: ../../../common/v1/schemas/ServerStopping.yaml}
+    default: {$ref: ../../../common/v1/responses/Problem.yaml}
+  x-afakt-audit:
+    records: []
+    why: >-
+      Reports update the worker's live state and return no secret value or credential, so they write no ledger
+      record.

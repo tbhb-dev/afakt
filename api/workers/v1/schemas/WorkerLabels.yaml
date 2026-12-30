@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: >-
+  The labels that people set, 64 at most, with os, architecture and hypervisor from the worker. The worker's own
+  win.
+type: object
+maxProperties: 67
+propertyNames: {pattern: "^[a-z][a-z0-9_.-]{0,62}$"}
+additionalProperties: {type: string, maxLength: 63}

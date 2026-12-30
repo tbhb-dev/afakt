@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: What the server should have of one output stream.
+type: object
+additionalProperties: false
+required: [size, missing]
+properties:
+  size:
+    description: The number of bytes that the stream should have.
+    type: integer
+    minimum: 0
+    maximum: 9007199254740991
+  missing:
+    description: >-
+      Whether some of the stream is gone for good. The server takes no more of such a stream, so the worker sends
+      what it has first.
+    type: boolean

@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+openapi: 3.2.0
+info: {title: afakt common, version: v1}
+paths: {}
+components:
+  schemas:
+    Error: {$ref: ./schemas/Error.yaml}
+    FieldError: {$ref: ./schemas/FieldError.yaml}
+    ServerStopping: {$ref: ./schemas/ServerStopping.yaml}
+  responses:
+    Problem: {$ref: ./responses/Problem.yaml}
+  parameters:
+    IfMatch: {$ref: ./parameters/IfMatch.yaml}
