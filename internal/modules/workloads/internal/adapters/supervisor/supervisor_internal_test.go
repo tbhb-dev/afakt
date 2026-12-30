@@ -201,6 +201,10 @@ func TestSuperviseRefusesStart(t *testing.T) {
 			start.Guest = listener
 
 			sessionState, err := fixture.supervisor.Supervise(fixture.ctx, start)
+			if sessionState != nil {
+				t.Cleanup(sessionState.Close)
+			}
+
 			if sessionState != nil || err == nil || !strings.Contains(err.Error(), variant.want) {
 				t.Fatal("the supervisor did not report the credential refusal")
 			}

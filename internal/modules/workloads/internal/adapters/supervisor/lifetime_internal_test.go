@@ -286,3 +286,35 @@ func TestExpiredReceiptDoesNotReachLinkOrGuest(t *testing.T) {
 		t.Fatalf("expired boot had %d accepts, returned %v", listener.accepts, err)
 	}
 }
+
+func TestRunningReceiptDeadlineWithoutServer(t *testing.T) {
+	t.Parallel()
+
+	fixture := newWorld(t, realProxy)
+	start := fixture.start(http.StatusOK)
+	start.Receipt.Deadline = time.Now().Add(3 * time.Second)
+
+	running, err := fixture.supervisor.Supervise(fixture.ctx, start)
+	if err != nil || running == nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	t.Cleanup(running.Close)
+
+	// Credentials are already handed over. Only the supervisor can end this
+	// session now: the guest never reports an exit, and the link is gone.
+	err = os.Remove(start.ServerSocket)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	receive(fixture.ctx, t, running.Ended())
+
+	if !errors.Is(running.Err(), context.DeadlineExceeded) {
+		t.Fatalf("the receipt's deadline did not end the session: %v", running.Err())
+	}
+
+	fixture.noSecretInFiles()
+}
