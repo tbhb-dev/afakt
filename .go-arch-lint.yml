@@ -136,6 +136,11 @@ components:
   domain_watchdog: {in: internal/domain/watchdog}
   domain_worker: {in: internal/domain/worker}
   domain_workload: {in: internal/domain/workload}
+  # the types of the workloads module, and the two packages that they need
+  workloads_root: {in: internal/modules/workloads}
+  workloads_domain: {in: internal/modules/workloads/internal/domain}
+  platform_bytesize: {in: internal/platform/bytesize}
+  platform_egress: {in: internal/platform/egress}
   app_agent: {in: internal/app/agent}
   app_kb: {in: internal/app/kb}
   app_llmgateway: {in: internal/app/llmgateway}
@@ -456,6 +461,10 @@ deps:
   # A workload knows nothing of agents, so domain_workload and app_workload never list a package of theirs.
   domain_worker: {mayDependOn: [domain_worker], canUse: [rapid]}
   domain_workload: {mayDependOn: [domain_workload], canUse: [rapid]}
+  workloads_root: {mayDependOn: [workloads_root, platform_bytesize], canUse: [rapid]}
+  workloads_domain: {mayDependOn: [workloads_domain, workloads_root, platform_egress], canUse: [rapid]}
+  platform_bytesize: {mayDependOn: [platform_bytesize], canUse: [rapid]}
+  platform_egress: {mayDependOn: [platform_egress]}
   app_agent:
     mayDependOn: [app_agent, domain_agent, domain_llmprofile, domain_typeid, domain_workload, s_idbytes]
     canUse: [rapid]
