@@ -5,12 +5,14 @@ package afaktworkloadproxy
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"slices"
 	"strings"
 	"testing"
@@ -18,6 +20,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/guestclient"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
+	"go.tbhb.dev/afakt/internal/platform/egress"
 )
 
 // quiet is a Deps with a handover, and nothing of the world around the proxy.
@@ -354,5 +357,55 @@ func TestNewRefuses(t *testing.T) {
 		if err == nil || strings.Contains(err.Error(), madeUp) {
 			t.Errorf("got %v", err)
 		}
+	}
+}
+
+// The default dialer enforces the egress policy and allows only the handover's private targets.
+func TestDefaultDialerUsesEgressPolicy(t *testing.T) {
+	t.Parallel()
+
+	allowed := netip.MustParseAddrPort("10.0.0.1:443")
+
+	build := func(allow []netip.AddrPort) *Module {
+		t.Helper()
+
+		document, _ := linkKeys(t)
+		document.AllowPrivate = allow
+
+		var sent bytes.Buffer
+		if err := document.Encode(&sent); err != nil {
+			t.Fatal(err)
+		}
+
+		module, err := New(quiet(&sent))
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		return module
+	}
+
+	canceled, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	denied := build(nil)
+	for _, host := range []string{"127.0.0.1", "10.0.0.1", "169.254.169.254"} {
+		_, err := denied.outside.Dial(canceled, host, 443)
+		if !errors.Is(err, egress.ErrDenied) {
+			t.Errorf("without AllowPrivate, dialing %s: got %v, want egress.ErrDenied", host, err)
+		}
+	}
+
+	withAllowed := build([]netip.AddrPort{allowed})
+	if _, err := withAllowed.outside.Dial(canceled, "10.0.0.2", 443); !errors.Is(err, egress.ErrDenied) {
+		t.Errorf("unlisted private target: got %v, want egress.ErrDenied", err)
+	}
+
+	if _, err := withAllowed.outside.Dial(canceled, "127.0.0.1", 443); !errors.Is(err, egress.ErrDenied) {
+		t.Errorf("loopback target: got %v, want egress.ErrDenied", err)
+	}
+
+	if _, err := withAllowed.outside.Dial(canceled, "10.0.0.1", 443); errors.Is(err, egress.ErrDenied) || err == nil {
+		t.Errorf("allowed private target: got %v, want non-policy dial error", err)
 	}
 }
