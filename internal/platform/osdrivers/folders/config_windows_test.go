@@ -27,7 +27,8 @@ func TestHostConfigFiles(t *testing.T) {
 
 	system, systemErr := windows.KnownFolderPath(windows.FOLDERID_ProgramData, 0)
 	user, userErr := windows.KnownFolderPath(windows.FOLDERID_RoamingAppData, 0)
-	if err := errors.Join(systemErr, userErr); err != nil {
+	err := errors.Join(systemErr, userErr)
+	if err != nil {
 		t.Fatal(err)
 	}
 

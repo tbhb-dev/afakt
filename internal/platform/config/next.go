@@ -16,7 +16,13 @@ import (
 
 const nextConfigEnv = "AFAKT_NEXT_CONFIG"
 
-var errConfigTarget = errors.New("config target must be a non-nil pointer to a struct")
+var (
+	errConfigTarget = errors.New("config target must be a non-nil pointer to a struct")
+	errInvalidTOML  = errors.New("invalid TOML")
+	errEncodeTOML   = errors.New("could not encode TOML")
+	errUnknownKey   = errors.New("unknown key")
+	errConfigValue  = errors.New("invalid configuration value")
+)
 
 var _ error = (*toml.StrictMissingError)(nil)
 
@@ -55,14 +61,15 @@ func decodeNext(data []byte, dst any, source string, otherTables []string) error
 			line, column := invalid.Position()
 
 			return fmt.Errorf(
-				"config file (%s): invalid TOML at line %d, column %d",
+				"config file (%s): %w at line %d, column %d",
 				source,
+				errInvalidTOML,
 				line,
 				column,
 			)
 		}
 
-		return fmt.Errorf("config file (%s): invalid TOML", source)
+		return fmt.Errorf("config file (%s): %w", source, errInvalidTOML)
 	}
 
 	for _, name := range otherTables {
@@ -74,21 +81,22 @@ func decodeNext(data []byte, dst any, source string, otherTables []string) error
 	// Write maps as tables so an inline table also overlays its keys in place.
 	data, err = toml.Marshal(document)
 	if err != nil {
-		return fmt.Errorf("config file (%s): could not encode TOML", source)
+		return fmt.Errorf("config file (%s): %w", source, errEncodeTOML)
 	}
 
-	err = decode(data, dst)
+	err = strictDecoder(data).Decode(dst)
 	if err != nil {
 		if unknown, ok := errors.AsType[*toml.StrictMissingError](err); ok {
 			return fmt.Errorf(
-				"config file (%s): unknown key %q",
+				"config file (%s): %w %q",
 				source,
+				errUnknownKey,
 				strings.Join(unknown.Errors[0].Key(), "."),
 			)
 		}
 
 		// Decoder errors can include values from the file.
-		return fmt.Errorf("config file (%s): invalid configuration value", source)
+		return fmt.Errorf("config file (%s): %w", source, errConfigValue)
 	}
 
 	return nil

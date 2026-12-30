@@ -388,7 +388,7 @@ func (l Loader) decode(cfg *Config, data []byte, path, source string, committed 
 		file.Worker = &cfg.Worker
 	}
 
-	err := decode(data, &file)
+	err := strictDecoder(data).Decode(&file)
 	if err != nil {
 		return decodeError(source, err)
 	}
@@ -407,8 +407,8 @@ func (l Loader) decode(cfg *Config, data []byte, path, source string, committed 
 	return l.setAssets(cfg, file.Storage, source, committed)
 }
 
-func decode(data []byte, dst any) error {
-	return toml.NewDecoder(bytes.NewReader(data)).DisallowUnknownFields().Decode(dst)
+func strictDecoder(data []byte) *toml.Decoder {
+	return toml.NewDecoder(bytes.NewReader(data)).DisallowUnknownFields()
 }
 
 func configReadError(source string, err error) error {

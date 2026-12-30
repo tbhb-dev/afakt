@@ -43,29 +43,47 @@ func nextFile(t *testing.T, data string) string {
 	t.Helper()
 
 	path := filepath.Join(t.TempDir(), "config.toml")
-	if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
+
+	err := os.WriteFile(path, []byte(data), 0o600)
+	if err != nil {
 		t.Fatal(err)
 	}
 
 	return path
 }
 
-func TestLoadNextLayers(t *testing.T) {
-	dir := t.TempDir()
-	t.Chdir(dir)
-	for _, subdir := range []string{".git", ".afakt"} {
-		if err := os.Mkdir(subdir, 0o700); err != nil {
+func TestLoadNextIgnoresCheckout(t *testing.T) {
+	t.Chdir(t.TempDir())
+
+	for _, subdir := range []string{".git", repositoryConfigDir} {
+		err := os.Mkdir(subdir, 0o700)
+		if err != nil {
 			t.Fatal(err)
 		}
 	}
 
-	if err := os.WriteFile(
-		filepath.Join(".afakt", "config.toml"),
+	err := os.WriteFile(
+		filepath.Join(repositoryConfigDir, "config.toml"),
 		[]byte("invalid!"),
 		0o600,
-	); err != nil {
+	)
+	if err != nil {
 		t.Fatal(err)
 	}
+
+	var (
+		got    nextConfig
+		driver nextResolver
+	)
+
+	err = (config.Loader{Folders: driver}).LoadNext(&got, noEnv)
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestLoadNextLayers(t *testing.T) {
+	t.Parallel()
 
 	system := nextFile(t, `
 [web]
@@ -82,13 +100,13 @@ another_key = true
 	user := nextFile(t, `web = { hosts = [], headers = { overlap = 'user' } }
 worker = { other_key = 'ignored' }
 `)
-	paths := []string{filepath.Join(dir, "missing-system.toml"), system, user}
-	loader := config.Loader{Folders: nextResolver{resolver{files: paths}}}
+	paths := []string{filepath.Join(t.TempDir(), "missing-system.toml"), system, user}
+	loader := config.Loader{Folders: nextResolver{resolver{paths, nil, false}}}
 
 	var got nextConfig
 
 	got.Web.Enabled = true
-	got.Web.Headers = map[string]string{"default": "default"}
+	got.Web.Headers = map[string]string{"retained": "from defaults"}
 
 	lookup := func(name string) (string, bool) {
 		if name != nextConfigEnv {
@@ -97,11 +115,17 @@ worker = { other_key = 'ignored' }
 
 		return "", true
 	}
-	if err := loader.LoadNext(&got, lookup, "worker"); err != nil {
+
+	err := loader.LoadNext(&got, lookup, "worker")
+	if err != nil {
 		t.Fatal(err)
 	}
 
-	wantHeaders := map[string]string{"default": "default", "X.System": "system", "overlap": "user"}
+	wantHeaders := map[string]string{
+		"retained": "from defaults",
+		"X.System": "system",
+		"overlap":  "user",
+	}
 	if got.Web.Origin != "https://system.example" || !got.Web.Enabled ||
 		len(got.Web.Hosts) != 0 || !maps.Equal(got.Web.Headers, wantHeaders) {
 		t.Errorf("web configuration: %+v", got.Web)
@@ -112,20 +136,24 @@ func TestLoadNextOverride(t *testing.T) {
 	t.Parallel()
 
 	path := nextFile(t, "[web]\norigin = 'https://override.example'\n")
-	loader := config.Loader{Folders: nextResolver{resolver{err: errNoFolders}}}
+	loader := config.Loader{Folders: nextResolver{resolver{nil, errNoFolders, false}}}
 
 	var got nextConfig
 
 	got.Web.Enabled = true
-	if err := loader.LoadNext(&got, only(nextConfigEnv, path)); err != nil {
+
+	err := loader.LoadNext(&got, only(nextConfigEnv, path))
+	if err != nil {
 		t.Fatal(err)
 	}
+
 	if got.Web.Origin != "https://override.example" || !got.Web.Enabled {
 		t.Errorf("web configuration: %+v", got.Web)
 	}
 
 	missing := filepath.Join(t.TempDir(), privateValue)
-	err := loader.LoadNext(&got, only(nextConfigEnv, missing))
+
+	err = loader.LoadNext(&got, only(nextConfigEnv, missing))
 	if err == nil || !errors.Is(err, os.ErrNotExist) ||
 		!strings.Contains(err.Error(), nextConfigEnv) ||
 		strings.Contains(err.Error(), privateValue) {
@@ -147,7 +175,7 @@ func TestLoadNextInvalidFile(t *testing.T) {
 			t.Parallel()
 
 			path := nextFile(t, test.data)
-			loader := config.Loader{Folders: nextResolver{resolver{files: []string{path}}}}
+			loader := config.Loader{Folders: nextResolver{resolver{[]string{path}, nil, false}}}
 
 			var got nextConfig
 

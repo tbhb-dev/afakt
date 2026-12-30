@@ -412,8 +412,8 @@ internal/platform/config/binds.go Server.Permits
 
 # cmd/afakt-server-next will call Loader.LoadNext to read its web configuration.
 internal/platform/config/config.go Loader.decode
-internal/platform/config/config.go decode
 internal/platform/config/config.go read
+internal/platform/config/config.go strictDecoder
 internal/platform/config/next.go Loader.LoadNext
 internal/platform/config/next.go decodeNext
 
