@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/adapter/outbound/store/dialect"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
@@ -30,7 +31,7 @@ func (s Store) AdmitOutput(
 		return answer, false, err
 	}
 
-	err = s.transaction(ctx, func(transaction *sql.Tx) error {
+	err = s.database.Transaction(ctx, func(transaction *sql.Tx) error {
 		place, err := s.placePart(ctx, transaction, keys, part)
 		if err != nil || place.done {
 			answer, done = place.answer, place.done
@@ -70,14 +71,14 @@ func (s Store) CommitOutput(
 	var answer workload.OutputAnswer
 
 	keys, keyErr := s.partKeys(part)
-	content, contentErr := s.databaseID("workload_content", contentID)
+	content, contentErr := s.database.ID("workload_content", contentID)
 
 	err := errors.Join(keyErr, contentErr)
 	if err != nil {
 		return answer, err
 	}
 
-	err = s.transaction(ctx, func(transaction *sql.Tx) error {
+	err = s.database.Transaction(ctx, func(transaction *sql.Tx) error {
 		place, err := s.placePart(ctx, transaction, keys, part)
 		if err != nil {
 			return err
@@ -92,8 +93,10 @@ func (s Store) CommitOutput(
 		const complete = `UPDATE workload_content SET state='available', object_nuid=$1,
 			available_at=$2 WHERE id=$3 AND state='writing' AND write_until>$2 RETURNING id`
 
-		err = writeOne(transaction.QueryRowContext(ctx, complete, nuid, s.timeValue(now), content),
-			workload.ErrContentNotAvailable)
+		err = dialect.WriteOne(
+			transaction.QueryRowContext(ctx, complete, nuid, s.database.TimeValue(now), content),
+			workload.ErrContentNotAvailable,
+		)
 		if err != nil {
 			return err
 		}
@@ -145,7 +148,11 @@ const (
 func (s Store) discard(
 	ctx context.Context, transaction *sql.Tx, query string, now time.Time, args ...any,
 ) error {
-	_, err := transaction.ExecContext(ctx, query, append([]any{s.timeValue(now)}, args...)...)
+	_, err := transaction.ExecContext(
+		ctx,
+		query,
+		append([]any{s.database.TimeValue(now)}, args...)...,
+	)
 	if err != nil {
 		return fmt.Errorf("discard content: %w", err)
 	}
@@ -156,8 +163,8 @@ func (s Store) discard(
 type partKeys struct{ start, worker string }
 
 func (s Store) partKeys(part workload.OutputPart) (partKeys, error) {
-	start, startErr := s.databaseID("workload_start", part.StartID)
-	worker, workerErr := s.databaseID("worker", part.WorkerID)
+	start, startErr := s.database.ID("workload_start", part.StartID)
+	worker, workerErr := s.database.ID("worker", part.WorkerID)
 
 	return partKeys{start, worker}, errors.Join(startErr, workerErr)
 }
@@ -249,11 +256,11 @@ func (s Store) checkClaim(
 		state       workload.StartState
 		worker      sql.NullString
 		reservation sql.NullInt64
-		claimed     storedTime
+		claimed     dialect.Time
 	)
 
 	err := transaction.QueryRowContext(ctx, `SELECT state, worker_id, reservation_no, claimed_at
-		FROM workload_starts WHERE id=$1`+s.forUpdate(), keys.start).
+		FROM workload_starts WHERE id=$1`+s.database.ForUpdate(), keys.start).
 		Scan(&state, &worker, &reservation, &claimed)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, workload.ErrNotFound
@@ -300,7 +307,7 @@ func (s Store) fitsLimits(
 	var parts, stored, writing int64
 
 	err := transaction.QueryRowContext(ctx, totals, keys.start, string(part.Stream),
-		s.timeValue(now)).Scan(&parts, &stored, &writing)
+		s.database.TimeValue(now)).Scan(&parts, &stored, &writing)
 	if err != nil {
 		return false, fmt.Errorf("add up the output: %w", err)
 	}

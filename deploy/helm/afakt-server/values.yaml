@@ -20,8 +20,9 @@ nats:
   url: ""  # nats://HOST:PORT, without a user
   credentialsSecret: {name: "", key: ""}  # An existing Secret
 
-# The key of GitHub's webhooks, in an existing Secret. Without it, the server
-# refuses them.
+# The key of GitHub's webhooks, in an existing Secret. Setting it alone leaves
+# webhook reception off: the server also needs server.webhook_address, which
+# the chart doesn't set yet. Without the key, the server refuses webhooks.
 # webhooks:
 #   github:
 #     secret: {name: "", key: ""}

@@ -67,21 +67,23 @@ type registry struct {
 
 func (r *registry) TotalMemory() (uint64, error) { return memory, nil }
 
-func (r *registry) Report(_ context.Context, report worker.Report) error {
+func (r *registry) Report(_ context.Context, report worker.Report) (worker.Answer, error) {
 	r.reports, r.began = append(r.reports, report), append(r.began, time.Since(r.start))
 	if report.ID != r.disk.saved.id || report.Run != r.disk.saved.run {
 		r.unsaved++
 	}
+
+	var none worker.Answer
 
 	if len(r.reports) == r.removeAt {
 		r.removed[report.ID] = true
 	}
 
 	if r.always || r.removed[report.ID] {
-		return worker.ErrRemoved
+		return none, worker.ErrRemoved
 	}
 
-	return nil
+	return none, nil
 }
 
 func run(t *testing.T, server *registry, length time.Duration) string {
@@ -98,6 +100,8 @@ func run(t *testing.T, server *registry, length time.Duration) string {
 		Platform: onLinux,
 		Host:     server,
 		Sender:   server,
+		Folders:  noFolders{},
+		Ends:     newStandIn(),
 		Reserve:  worker.Resources{CPUs: 0, MemoryBytes: 0, Workloads: 0},
 		Open:     server.disk.open,
 		Busy:     nil,

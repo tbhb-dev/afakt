@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/adapter/outbound/store/dialect"
 	"go.tbhb.dev/afakt/internal/domain/worker"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
@@ -38,12 +39,12 @@ type querier interface {
 // HeldWorkloads returns the workloads that the server has on a worker. It leaves
 // none out, because somebody may decide to lose them by this list.
 func (s Store) HeldWorkloads(ctx context.Context, workerID string) (worker.Held, error) {
-	key, err := s.databaseID("worker", workerID)
+	key, err := s.database.ID("worker", workerID)
 	if err != nil {
 		return worker.Held{}, err
 	}
 
-	return s.held(ctx, s.db, key)
+	return s.held(ctx, s.database.DB, key)
 }
 
 func (s Store) held(ctx context.Context, from querier, key string) (worker.Held, error) {
@@ -66,7 +67,7 @@ func (s Store) held(ctx context.Context, from querier, key string) (worker.Held,
 
 		err = rows.Scan(&one.ID, &name, &one.State, &held.Total)
 		if err == nil {
-			one.ID, err = s.publicID("workload", one.ID)
+			one.ID, err = s.database.PublicID("workload", one.ID)
 		}
 
 		if err != nil {
@@ -91,12 +92,12 @@ func (s Store) RemoveWorker(
 ) (worker.Held, error) {
 	var lost worker.Held
 
-	key, err := s.databaseID("worker", identifier)
+	key, err := s.database.ID("worker", identifier)
 	if err != nil {
 		return lost, err
 	}
 
-	err = s.transaction(ctx, func(transaction *sql.Tx) error {
+	err = s.database.Transaction(ctx, func(transaction *sql.Tx) error {
 		err := s.lockRevision(ctx, transaction, key, revision)
 		if err != nil {
 			return err
@@ -118,7 +119,7 @@ func (s Store) RemoveWorker(
 
 		_, err = transaction.ExecContext(ctx,
 			"UPDATE workers SET removed_at=$2, updated_at=$2 WHERE id=$1",
-			key, s.timeValue(time.Now()))
+			key, s.database.TimeValue(time.Now()))
 		if err != nil {
 			return fmt.Errorf("remove the worker: %w", err)
 		}
@@ -172,7 +173,7 @@ func (s Store) endStarts(ctx context.Context, transaction *sql.Tx, key, parent s
 
 	_, err = transaction.ExecContext(ctx, `UPDATE workloads SET state='lost', reason=$2,
 		ended_at=$3, revision=revision+1 WHERE id=$1`,
-		parent, worker.Unconfirmed, s.timeValue(time.Now()))
+		parent, worker.Unconfirmed, s.database.TimeValue(time.Now()))
 	if err != nil {
 		return fmt.Errorf("mark the workload as lost: %w", err)
 	}
@@ -191,7 +192,7 @@ func (s Store) endOpenStart(
 	)
 
 	err := transaction.QueryRowContext(ctx, `SELECT id, state, worker_id FROM workload_starts
-		WHERE workload_id=$1 AND state<>'ended'`+s.forUpdate(), parent).
+		WHERE workload_id=$1 AND state<>'ended'`+s.database.ForUpdate(), parent).
 		Scan(&start, &state, &holder)
 
 	switch {
@@ -224,7 +225,7 @@ func (s Store) failUnclaimed(
 	_, err := transaction.ExecContext(ctx, `UPDATE workload_starts SET state='ended',
 		outcome=$2, reason=$3, ended_at=$4, had_creation_marker=$5, revision=revision+1
 		WHERE id=$1`,
-		start, worker.Failed, reason, s.timeValue(time.Now()), false)
+		start, worker.Failed, reason, s.database.TimeValue(time.Now()), false)
 	if err != nil {
 		return fmt.Errorf("end the start without a claim: %w", err)
 	}
@@ -263,7 +264,7 @@ func (s Store) lockRevision(
 	ctx context.Context, transaction *sql.Tx, key string, revision uint64,
 ) error {
 	query := "SELECT id FROM workers WHERE id=$1 AND revision=$2 AND removed_at IS NULL" +
-		s.forUpdate()
+		s.database.ForUpdate()
 
-	return writeOne(transaction.QueryRowContext(ctx, query, key, revision), worker.ErrStale)
+	return dialect.WriteOne(transaction.QueryRowContext(ctx, query, key, revision), worker.ErrStale)
 }

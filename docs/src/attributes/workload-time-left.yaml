@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: Attribute
+title: Time left
+x-afakt-id: 01mb286vg0f90vr38v5xymyx8r
+x-afakt-attribute-status: draft
+x-afakt-relations:
+  part-of: [../objects/workload.yaml]
+x-afakt-attribute:
+  kind: metadata
+  from: >-
+    Planned as what's left of a workload's lease, see the
+    [design](../content/docs/knowledge/engineering/architecture/workloads/lifecycle.md#lease). `main` doesn't have it
+    yet

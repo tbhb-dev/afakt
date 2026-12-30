@@ -6,6 +6,7 @@ package records
 import (
 	"database/sql"
 
+	"go.tbhb.dev/afakt/internal/adapter/outbound/store/dialect"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
@@ -19,7 +20,7 @@ const startOutputColumns = `is_output_missing,
 type streamStatus struct {
 	size, expected sql.NullInt64
 	missing        sql.NullBool
-	sealed         storedTime
+	sealed         dialect.Time
 }
 
 func (s *streamStatus) targets() []any {

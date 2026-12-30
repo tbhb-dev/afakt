@@ -9,19 +9,18 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+
+	"go.tbhb.dev/afakt/internal/adapter/outbound/store/dialect"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/store/projects"
 )
 
 // Store owns a migrated database.
 type Store struct {
-	connection
+	projects.Store
 
+	database       dialect.Database
 	ReadWorkload   workloadReader
 	workerConflict func(error) string
-}
-
-type connection struct {
-	db       *sql.DB
-	postgres bool
 }
 
 // Open opens the database and runs migrate on it.
@@ -50,18 +49,19 @@ func Open(
 		return Store{}, errors.Join(err, database.Close())
 	}
 
-	conn := connection{db: database, postgres: driver == "pgx"}
+	pool := dialect.Database{DB: database, Postgres: driver == "pgx"}
 
 	return Store{
-		connection:     conn,
-		ReadWorkload:   workloadReader{conn},
+		Store:          projects.New(pool),
+		database:       pool,
+		ReadWorkload:   workloadReader{pool},
 		workerConflict: workerConflict,
 	}, nil
 }
 
 // Close releases the database connection.
 func (s Store) Close() error {
-	err := s.db.Close()
+	err := s.database.DB.Close()
 	if err != nil {
 		return fmt.Errorf("close database: %w", err)
 	}
@@ -70,4 +70,4 @@ func (s Store) Close() error {
 }
 
 // Connected checks the live SQL pool.
-func (s Store) Connected(ctx context.Context) bool { return s.db.PingContext(ctx) == nil }
+func (s Store) Connected(ctx context.Context) bool { return s.database.DB.PingContext(ctx) == nil }

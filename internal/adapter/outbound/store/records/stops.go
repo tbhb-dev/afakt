@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/adapter/outbound/store/dialect"
 	"go.tbhb.dev/afakt/internal/domain/worker"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
@@ -28,9 +29,9 @@ func (s Store) StopStart(
 ) (worker.Notice, error) {
 	var notice worker.Notice
 
-	project, projectErr := s.databaseID("project", projectID)
-	parent, parentErr := s.databaseID("workload", workloadID)
-	start, startErr := s.databaseID("workload_start", startID)
+	project, projectErr := s.database.ID("project", projectID)
+	parent, parentErr := s.database.ID("workload", workloadID)
+	start, startErr := s.database.ID("workload_start", startID)
 
 	err := errors.Join(projectErr, parentErr, startErr)
 	if err != nil {
@@ -41,7 +42,7 @@ func (s Store) StopStart(
 
 	// The worker's lock comes first, and only the start says which one that is.
 	for {
-		err = s.transaction(ctx, func(transaction *sql.Tx) error {
+		err = s.database.Transaction(ctx, func(transaction *sql.Tx) error {
 			var err error
 
 			notice, err = s.stop(ctx, transaction, keys, grace)
@@ -81,11 +82,11 @@ func (s Store) stop(
 	var (
 		state  workload.StartState
 		now    sql.NullString
-		marked storedTime
+		marked dialect.Time
 	)
 
 	err = transaction.QueryRowContext(ctx, `SELECT state, worker_id, stop_requested_at
-		FROM workload_starts WHERE id=$1`+s.forUpdate(), keys.start).Scan(&state, &now, &marked)
+		FROM workload_starts WHERE id=$1`+s.database.ForUpdate(), keys.start).Scan(&state, &now, &marked)
 	if err != nil {
 		return notice, fmt.Errorf("lock workload start: %w", err)
 	}
@@ -131,13 +132,13 @@ func (s Store) markStop(
 	_, err = transaction.ExecContext(ctx, `UPDATE workload_starts SET stop_requested_at=$2,
 		stop_reason=$3, termination_grace=$4, stop_control_no=$5, revision=revision+1
 		WHERE id=$1`,
-		start, s.timeValue(time.Now()), worker.RequestedStop, int64(grace), number)
+		start, s.database.TimeValue(time.Now()), worker.RequestedStop, int64(grace), number)
 	if err != nil {
 		return notice, fmt.Errorf("mark the start to stop: %w", err)
 	}
 
 	notice.Number = number
-	notice.WorkerID, err = s.publicID("worker", holder)
+	notice.WorkerID, err = s.database.PublicID("worker", holder)
 
 	return notice, err
 }
@@ -169,10 +170,18 @@ func (s Store) endUnclaimed(
 		}
 	}
 
-	_, err := transaction.ExecContext(ctx, `UPDATE workload_starts SET state='ended',
+	_, err := transaction.ExecContext(
+		ctx,
+		`UPDATE workload_starts SET state='ended',
 		stop_requested_at=$2, stop_reason=$3, termination_grace=$4, outcome=$5, ended_at=$2,
 		had_creation_marker=$6, revision=revision+1 WHERE id=$1`,
-		start, s.timeValue(time.Now()), worker.RequestedStop, int64(grace), worker.Stopped, false)
+		start,
+		s.database.TimeValue(time.Now()),
+		worker.RequestedStop,
+		int64(grace),
+		worker.Stopped,
+		false,
+	)
 	if err != nil {
 		return fmt.Errorf("stop the start: %w", err)
 	}

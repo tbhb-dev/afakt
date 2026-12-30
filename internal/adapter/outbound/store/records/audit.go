@@ -11,14 +11,15 @@ import (
 	"strconv"
 	"strings"
 
+	"go.tbhb.dev/afakt/internal/adapter/outbound/store/dialect"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 )
 
 // AppendSecretAudit adds an entry. No method changes or removes one.
 func (s Store) AppendSecretAudit(ctx context.Context, entry secret.AuditEntry) error {
-	key, keyErr := s.databaseID("secret", entry.SecretID)
-	grant, grantErr := s.optionalID("grant", entry.GrantID)
-	launch, launchErr := s.optionalID("agent_launch", entry.LaunchID)
+	key, keyErr := s.database.ID("secret", entry.SecretID)
+	grant, grantErr := s.database.OptionalID("grant", entry.GrantID)
+	launch, launchErr := s.database.OptionalID("agent_launch", entry.LaunchID)
 
 	err := errors.Join(keyErr, grantErr, launchErr)
 	if err != nil {
@@ -29,8 +30,18 @@ func (s Store) AppendSecretAudit(ctx context.Context, entry secret.AuditEntry) e
 		(event, secret_id, version, actor, grant_id, part, purpose, launch_id)
 		VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`
 
-	_, err = s.db.ExecContext(ctx, query, entry.Event, key, entry.Version, optional(entry.Actor),
-		grant, optional(entry.Part), optional(entry.Purpose), launch)
+	_, err = s.database.DB.ExecContext(
+		ctx,
+		query,
+		entry.Event,
+		key,
+		entry.Version,
+		dialect.Optional(entry.Actor),
+		grant,
+		dialect.Optional(entry.Part),
+		dialect.Optional(entry.Purpose),
+		launch,
+	)
 	if err != nil {
 		return fmt.Errorf("write audit entry: %w", err)
 	}
@@ -40,7 +51,7 @@ func (s Store) AppendSecretAudit(ctx context.Context, entry secret.AuditEntry) e
 
 // HasSecretCreation reports whether the log has a secret.Created entry for the ID.
 func (s Store) HasSecretCreation(ctx context.Context, secretID string) (bool, error) {
-	key, err := s.databaseID("secret", secretID)
+	key, err := s.database.ID("secret", secretID)
 	if err != nil {
 		return false, err
 	}
@@ -50,7 +61,7 @@ func (s Store) HasSecretCreation(ctx context.Context, secretID string) (bool, er
 	const query = `SELECT EXISTS
 		(SELECT 1 FROM secret_audit_events WHERE secret_id=$1 AND event=$2)`
 
-	err = s.db.QueryRowContext(ctx, query, key, secret.Created).Scan(&found)
+	err = s.database.DB.QueryRowContext(ctx, query, key, secret.Created).Scan(&found)
 	if err != nil {
 		return false, fmt.Errorf("read audit log: %w", err)
 	}
@@ -73,7 +84,7 @@ func (s Store) ReadSecretAudit(
 	}
 
 	if query.SecretID != "" {
-		key, err := s.databaseID("secret", query.SecretID)
+		key, err := s.database.ID("secret", query.SecretID)
 		if err != nil {
 			return nil, err
 		}
@@ -82,11 +93,11 @@ func (s Store) ReadSecretAudit(
 	}
 
 	if !query.From.IsZero() {
-		where("created_at>=", s.timeValue(query.From))
+		where("created_at>=", s.database.TimeValue(query.From))
 	}
 
 	if !query.Until.IsZero() {
-		where("created_at<", s.timeValue(query.Until))
+		where("created_at<", s.database.TimeValue(query.Until))
 	}
 
 	statement := `SELECT event, secret_id, version, actor, grant_id, part, purpose, launch_id,
@@ -97,7 +108,7 @@ func (s Store) ReadSecretAudit(
 
 	// The plus keeps SQLite from walking the whole table in order instead of
 	// finding the rows through the index of a condition.
-	rows, err := s.db.QueryContext(ctx, statement+" ORDER BY +sequence", values...)
+	rows, err := s.database.DB.QueryContext(ctx, statement+" ORDER BY +sequence", values...)
 	if err != nil {
 		return nil, fmt.Errorf("read audit log: %w", err)
 	}
@@ -115,7 +126,7 @@ func (s Store) scanAudit(rows *sql.Rows) ([]secret.AuditRecord, error) {
 			record                              secret.AuditRecord
 			key                                 string
 			actor, grant, part, purpose, launch sql.NullString
-			created                             storedTime
+			created                             dialect.Time
 		)
 
 		err := rows.Scan(&record.Event, &key, &record.Version, &actor, &grant, &part, &purpose,
@@ -126,13 +137,13 @@ func (s Store) scanAudit(rows *sql.Rows) ([]secret.AuditRecord, error) {
 
 		var keyErr, grantErr, launchErr error
 
-		record.SecretID, keyErr = s.publicID("secret", key)
+		record.SecretID, keyErr = s.database.PublicID("secret", key)
 		if grant.Valid {
-			record.GrantID, grantErr = s.publicID("grant", grant.String)
+			record.GrantID, grantErr = s.database.PublicID("grant", grant.String)
 		}
 
 		if launch.Valid {
-			record.LaunchID, launchErr = s.publicID("agent_launch", launch.String)
+			record.LaunchID, launchErr = s.database.PublicID("agent_launch", launch.String)
 		}
 
 		err = errors.Join(keyErr, grantErr, launchErr)
@@ -151,20 +162,4 @@ func (s Store) scanAudit(rows *sql.Rows) ([]secret.AuditRecord, error) {
 	}
 
 	return records, nil
-}
-
-// optional stores an empty string as NULL.
-func optional(value string) sql.NullString {
-	return sql.NullString{String: value, Valid: value != ""}
-}
-
-// optionalID is databaseID for an ID that an entry can leave empty.
-func (s Store) optionalID(prefix, identifier string) (sql.NullString, error) {
-	if identifier == "" {
-		return optional(""), nil
-	}
-
-	key, err := s.databaseID(prefix, identifier)
-
-	return optional(key), err
 }

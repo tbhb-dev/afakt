@@ -22,8 +22,8 @@ func (s Store) ClaimedInput(
 ) (workload.StoredPart, error) {
 	var none workload.StoredPart
 
-	start, startErr := s.databaseID("workload_start", request.StartID)
-	holder, holderErr := s.databaseID("worker", request.WorkerID)
+	start, startErr := s.database.ID("workload_start", request.StartID)
+	holder, holderErr := s.database.ID("worker", request.WorkerID)
 
 	err := errors.Join(startErr, holderErr)
 	if err != nil {
@@ -36,7 +36,7 @@ func (s Store) ClaimedInput(
 	)
 
 	// One statement checks and reads at one moment.
-	err = s.db.QueryRowContext(ctx, `SELECT c.object_name, c.object_nuid, c.size, c.digest
+	err = s.database.DB.QueryRowContext(ctx, `SELECT c.object_name, c.object_nuid, c.size, c.digest
 		FROM workload_starts s JOIN workers k ON k.id=s.worker_id
 		LEFT JOIN workload_content c ON c.id=s.input_content_id
 		WHERE s.id=$1 AND k.id=$2 AND k.removed_at IS NULL AND k.report_run=$3

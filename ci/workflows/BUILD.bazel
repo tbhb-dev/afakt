@@ -24,6 +24,7 @@ pytest_test(
         "test_workflow_bases.py",
         "//.github:actions/affected-targets/action.yml",
         "//.github:actions/ci-conclusion/action.yml",
+        "//.github:actions/delete-replaced-caches/action.yml",
         "//.github:actions/remote-cache/action.yml",
         "//.github:actions/save-disk-cache/action.yml",
         "//.github:workflows",

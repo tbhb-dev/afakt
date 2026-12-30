@@ -562,6 +562,52 @@ func TestLocal(t *testing.T) {
 	}
 }
 
+// found stands in for a driver that finds these folders for local workloads.
+type found struct {
+	resolver
+
+	paths folders.Folders
+	err   error
+}
+
+func (f found) Local(context.Context, folders.Lookup, folders.Assets) (folders.Folders, error) {
+	return f.paths, f.err
+}
+
+// Safety: the workloads from the server never share a folder with local ones.
+func TestManaged(t *testing.T) {
+	t.Parallel()
+
+	data := filepath.Join("data", "afakt")
+	lookup := func(string) (string, bool) { return "set", true }
+
+	for _, test := range []struct {
+		state, logs, wantState, wantLogs string
+		err                              error
+	}{
+		{filepath.Join(data, "local"), "", filepath.Join(data, "managed"), "", nil},
+		{
+			filepath.Join(data, "local"), "logs",
+			filepath.Join(data, "managed"), filepath.Join("logs", "managed"), nil,
+		},
+		{"", "", "", "", os.ErrInvalid},
+	} {
+		var driver found
+
+		driver.paths.State, driver.paths.Logs, driver.err = test.state, test.logs, test.err
+		driver.paths.Cache = "cache"
+
+		got, err := config.Loader{Folders: driver}.Managed(t.Context(), lookup)
+
+		want := driver.paths
+		want.State, want.Logs = test.wantState, test.wantLogs
+
+		if got != want || !errors.Is(err, test.err) {
+			t.Errorf("%+v: got %+v, %v", test, got, err)
+		}
+	}
+}
+
 func TestServerBinds(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()

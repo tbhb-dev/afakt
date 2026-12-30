@@ -1,0 +1,44 @@
+---
+type: Component Reference
+title: Content skeleton
+description: Hold the place of content until the first answer arrives.
+tags: [design-system, components, feedback]
+status: experimental
+updated: "2026-12-30"
+---
+
+import Example from "../../../../../../../components/Example.astro"
+import FirstLoad from "@afakt/ui/ContentSkeleton/FirstLoad.example.tsx"
+import firstLoadSource from "@afakt/ui/ContentSkeleton/FirstLoad.example.tsx?raw"
+
+Hold the place of content until the first answer arrives.
+
+<Example source={firstLoadSource}>
+  <FirstLoad client:visible />
+</Example>
+
+## When to use
+
+Use it for a first load, when there's no earlier content to show.
+
+## When not to use
+
+For a refresh, keep the old content and use the [Spinner](/knowledge/design/components/feedback/spinner/). For work with a known total, use [Progress](/knowledge/design/components/feedback/progress/).
+
+## Anatomy
+
+Bars of different widths. They don't predict what arrives or how much, and you can't set the number of rows.
+
+## States
+
+- For the first 200 ms, the skeleton is invisible and holds its space, so the page doesn't shift. If the answer arrives sooner, the person never sees the skeleton.
+- Then the bars shimmer two times and stop.
+- With reduced motion, the bars never move.
+
+## Content
+
+The bars have no words. Keep the heading in place, mark the region `aria-busy` and say what's loading outside it.
+
+## Phone
+
+The bars take a share of the width of their container.

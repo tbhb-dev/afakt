@@ -119,8 +119,8 @@ func (s *Server) Serve(ctx context.Context, log *slog.Logger) error {
 		return err
 	}
 
-	web, err := listenOn(ctx, s.WebAddresses, "server.web_addresses and server.web_port",
-		listeners)
+	web, err := listenOn(ctx, new(net.ListenConfig).Listen, s.WebAddresses,
+		"server.web_addresses and server.web_port", listeners)
 	if err != nil {
 		return err
 	}
@@ -130,8 +130,8 @@ func (s *Server) Serve(ctx context.Context, log *slog.Logger) error {
 		addresses = []string{s.WebhookAddress}
 	}
 
-	webhooks, err := listenOn(ctx, addresses, "server.webhook_address and server.webhook_port",
-		append(listeners, web...))
+	webhooks, err := listenOn(ctx, listenUnanswered, addresses,
+		"server.webhook_address and server.webhook_port", append(listeners, web...))
 	if err != nil {
 		return err
 	}
@@ -209,16 +209,15 @@ func (s *Server) listen(ctx context.Context, log *slog.Logger) ([]net.Listener, 
 	return listeners, nil
 }
 
-// listenOn opens a listener on each of addresses, which settings name. If one fails, it
-// closes them and opened.
+// listenOn has listen open a listener on each of addresses, which settings name. If one
+// fails, it closes them and opened.
 func listenOn(
-	ctx context.Context, addresses []string, settings string, opened []net.Listener,
+	ctx context.Context, listen func(context.Context, string, string) (net.Listener, error),
+	addresses []string, settings string, opened []net.Listener,
 ) ([]net.Listener, error) {
-	var lc net.ListenConfig
-
 	listeners := make([]net.Listener, 0, len(addresses))
 	for _, address := range addresses {
-		listener, err := lc.Listen(ctx, "tcp", address)
+		listener, err := listen(ctx, "tcp", address)
 		if err != nil {
 			err = fmt.Errorf("listen on %s of %s: %w", address, settings, err)
 

@@ -21,11 +21,15 @@ x-afakt-tests:
     shows: real-service
   - test: "internal/adapter/inbound/httpapi/webhook_test.go#TestWebhookPortTaken"
     shows: real-service
+  - test: "internal/adapter/inbound/httpapi/server_internal_test.go#TestListenUnanswered"
+    shows: real-service
 x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
 x-afakt-code:
   - file: internal/adapter/inbound/httpapi/server.go
     names: [listen, listenOn, serveAll]
+  - file: internal/adapter/inbound/httpapi/webhook.go
+    names: [listenUnanswered]
 ---
 
 # Another program uses the server's port
@@ -40,7 +44,9 @@ The server listens on port 8080 of `127.0.0.1` by default. Other development too
 
 The server doesn't start if the other program listens on the same address, and that program isn't affected. Severity is 2, because a person has to choose another port or stop the other program.
 
-**On a Mac, the server can start anyway.** If the other program listens on all addresses, as `*:8080`, there's no error, and requests to `127.0.0.1:8080` reach afakt instead of that program. Linux refuses. A small Go program showed both, and nobody has tried it with the server itself.
+**On a Mac, the server can start anyway on the API's port or the web UI's.** If the other program listens on all addresses, as `*:8080`, there's no error, and requests to `127.0.0.1:8080` reach afakt instead of that program. Linux refuses. A small Go program showed both, and nobody has tried it with the server itself.
+
+**The port for webhooks works differently.** The server first connects to the address, and doesn't start if something answers within one second. Nobody has tried a program that listens on all addresses against this check on a Mac.
 
 ## Cause
 
@@ -62,11 +68,13 @@ For the web UI, the settings are part of the message:
 server: listen on [::1]:8082 of server.web_addresses and server.web_port: listen tcp [::1]:8082: bind: address already in use
 ```
 
-For webhooks, two other settings are part of the message:
+For webhooks, two other settings are part of the message. When something answers on the port, it says `something answers there already: address already in use` in place of the system's reason:
 
 ```text
-server: listen on 127.0.0.1:8084 of server.webhook_address and server.webhook_port: listen tcp 127.0.0.1:8084: bind: address already in use
+server: listen on 127.0.0.1:8084 of server.webhook_address and server.webhook_port: something answers there already: address already in use
 ```
+
+A `webhook_address` of another computer that answers on that port gives the same message. This comes from reading the code.
 
 If the other program is a server with the same data folder or the same database, the error is `server-already-running: another afakt server uses the folder` with its path, or `server-already-running: another afakt server uses this database`.
 
@@ -90,4 +98,4 @@ If it's another program, also one that listens on `*:8080` on a Mac, start afakt
 
 ### Not built yet
 
-Nothing.
+The plan is to refuse a taken API port or web UI port on a Mac too.
