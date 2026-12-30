@@ -15,7 +15,6 @@ import (
 	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
-	"encoding/pem"
 	"errors"
 	"fmt"
 	"io"
@@ -161,12 +160,6 @@ func (a *authority) pool() *x509.CertPool {
 	pool.AddCert(a.certificate)
 
 	return pool
-}
-
-func (a *authority) pem() []byte {
-	return pem.EncodeToMemory(
-		&pem.Block{Type: "CERTIFICATE", Headers: nil, Bytes: a.certificate.Raw},
-	)
 }
 
 // linkKeys are the keys of one boot's link to the guest, as each end gets them.
@@ -618,10 +611,16 @@ func (w *world) run(document handover.Document, guestIdentity guest.Identity, ro
 	}
 
 	w.module = module
-	id, profile, dial := module.Workload()
+	workload, profile, dial := module.Workload()
 
 	model, err := modelproxy.New(modelproxy.Deps{
-		Log: slog.New(slog.DiscardHandler), WorkloadID: id, Profile: profile, Server: dial, Hosts: module.Hosts(),
+		Log: slog.New(
+			slog.DiscardHandler,
+		),
+		WorkloadID: workload,
+		Profile:    profile,
+		Server:     dial,
+		Hosts:      module.Hosts(),
 	})
 	if err != nil || model == nil {
 		t.Fatal(err)

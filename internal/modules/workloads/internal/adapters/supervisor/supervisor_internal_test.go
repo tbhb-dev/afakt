@@ -45,6 +45,7 @@ const (
 	testToken    = "test-token-which-must-stay-out-of-the-guest"
 	proxyFixture = "proxy-test-github"
 	testLimit    = 10 * time.Second
+	testProfile  = "claude-code:main"
 )
 
 var (
@@ -381,7 +382,7 @@ func (fixture *world) start(ctx context.Context, status int) vmprovider.Boot {
 			ExpiresAt:  time.Time{},
 			Stopped:    false,
 			Command:    []string{"/bin/sh", "-c", "run the claimed command"},
-			LLMProfile: "claude-code:main",
+			LLMProfile: testProfile,
 		},
 		ServerSocket: server.Addr().String(),
 	}

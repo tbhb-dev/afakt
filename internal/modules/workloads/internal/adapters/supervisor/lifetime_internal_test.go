@@ -91,7 +91,7 @@ func verifyParentDeath(t *testing.T, mode string) {
 		"unused.sock",
 	)
 
-	boot.Receipt.LLMProfile = "claude-code:main" // The model proxy needs a profile.
+	boot.Receipt.LLMProfile = testProfile // The model proxy needs a profile.
 
 	document, err := describe(*boot)
 	if err != nil {

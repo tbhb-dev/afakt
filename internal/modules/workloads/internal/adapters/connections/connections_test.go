@@ -141,7 +141,11 @@ type world struct {
 	hold    bool     // The model proxy's connections last until something closes them.
 }
 
-func (w *world) Dial(_ context.Context, name string, port uint16) (connections.Conn, error) {
+func (w *world) Dial(_ context.Context, name string, port uint16) (interface {
+	net.Conn
+	CloseWrite() error
+}, error,
+) {
 	w.mutex.Lock()
 	defer w.mutex.Unlock()
 
@@ -153,7 +157,11 @@ func (w *world) Dial(_ context.Context, name string, port uint16) (connections.C
 // modelProxy stands in for the model proxy of the module models.
 type modelProxy struct{ seen *world }
 
-func (p modelProxy) Dial(_ context.Context, name string, port uint16) (connections.Conn, error) {
+func (p modelProxy) Dial(_ context.Context, name string, port uint16) (interface {
+	net.Conn
+	CloseWrite() error
+}, error,
+) {
 	p.seen.mutex.Lock()
 	defer p.seen.mutex.Unlock()
 

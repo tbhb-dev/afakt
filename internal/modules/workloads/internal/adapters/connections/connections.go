@@ -201,7 +201,13 @@ func (r *Router) carry(ctx context.Context, program Program) {
 }
 
 // splice connects a program to host through to, and passes the bytes on both ways.
-func (r *Router) splice(ctx context.Context, program Program, to Dialer, host string, isModel bool) {
+func (r *Router) splice(
+	ctx context.Context,
+	program Program,
+	to Dialer,
+	host string,
+	isModel bool,
+) {
 	site, err := to.Dial(ctx, host, program.Port)
 	if err != nil {
 		r.refuse(ctx, program, isModel, err)

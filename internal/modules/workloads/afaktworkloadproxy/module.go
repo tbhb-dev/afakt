@@ -242,10 +242,13 @@ func (m *Module) serve(ctx context.Context, session *guestclient.Session) error 
 
 	var carrying sync.WaitGroup
 
-	stopped := make(chan error, 2) // One for each of the two that carry.
+	const carriers = 2 // The model proxy, and the router of the connections.
+
+	stopped := make(chan error, carriers)
 
 	carrying.Go(func() { stopped <- m.models.Run(ctx) })
 	carrying.Go(func() { stopped <- router.Run(ctx, links) })
+
 	defer carrying.Wait()
 	defer cancel()
 
