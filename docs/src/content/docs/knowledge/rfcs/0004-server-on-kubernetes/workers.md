@@ -27,7 +27,7 @@ Workers start virtual machines, and for that they run directly on their hosts. T
 
 | A worker needs | Today | In a cluster |
 | --- | --- | --- |
-| Jobs | It polls Temporal | Temporal needs an address that the worker's host can reach. That's up to the operator |
+| Workload reservations and stops | A named Mac worker polls Temporal on `main` | The worker reports to the server and receives reservations and stops in its answer. The server runs the Temporal workflows |
 | Model requests of its agents | Through a Unix socket of the server, forwarded over SSH | Doesn't work. A pod has no SSH, and the server has no network port for it |
 | Sign-ins and keys for those requests | From the server's store | Doesn't work. On Linux, the server has no store |
 
@@ -66,7 +66,7 @@ The port's design belongs to the links and to identity, not to the chart ([the i
 
 ## Versions
 
-The server updates first, and workers follow. The architecture proposes that a server accepts workers of its own version and the one before. A test environment that takes every release can leave workers behind faster than that, so its workers have to take every release too.
+The server updates first, and workers follow. The scheduler gives new reservations to workers on the server's version. Running workloads continue through the update.
 
 ## More than one server
 

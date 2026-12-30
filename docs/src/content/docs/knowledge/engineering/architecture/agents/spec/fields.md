@@ -127,7 +127,7 @@ The server checks the whole spec before it stores anything. For a bad value, it 
 On `main`, the launch route checks five settings with `ValidateExecutionSettings` in `internal/domain/agent/settings.go`: the harness, the provider of the profile, `model`, `effort`, and `allowedCommands`. A request with a bad one gets an error for the first of them in that order. The routes for tasks and conversations are to use the same function. A launch has no `mode`, and no other key of `harnessSettings`.
 
 - **A restriction without a test** for this harness, mode, and image gets an error with the restriction's field.
-- **An unknown field in a stored launch** ends it as `Failed` with `InvalidLaunch`. Until step 4 of the [order of work](steps.md), the worker gets the launch through Temporal, which drops unknown fields when it decodes a typed value. For that reason, afakt's own decoder keeps the name of an unknown field, at any depth. The workflow then refuses the launch before it schedules anything, and the activity checks what it gets once more. A worker and a guest do the same with the fields of a workload, such as `files`.
+- **An unknown field in a stored launch** ends it as `Failed` with `InvalidLaunch`. On `main`, Temporal drops unknown fields when it decodes a typed value. afakt's decoder keeps the name of an unknown field at any depth, so the server can refuse the launch before it schedules anything. A worker and a guest do the same with fields of a workload, such as `files`.
 
 ## Files that afakt writes
 
