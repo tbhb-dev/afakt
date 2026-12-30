@@ -4,16 +4,46 @@
 # gazelle:ignore
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
 load("@rules_go//go:def.bzl", "go_library")
 load("//api:defs.bzl", "api_types")
 
 # The generate target writes these here, and git ignores them.
 repo_files(exclude = [
     "gen/**",
+    "openapi.yaml",
     "types.gen.go",
 ])
 
 api_types()
+
+# The guest's HTTP API, from index.yaml, paths/ and schemas/.
+genrule(
+    name = "openapi",
+    srcs = glob([
+        "paths/*.yaml",
+        "schemas/*.yaml",
+    ]) + [
+        "index.yaml",
+        "//api:lint.json",
+    ],
+    outs = ["openapi.yaml"],
+    cmd = " ".join([
+        "$(execpath //cmd/apigen)",
+        "-api $$(dirname $(execpath //api:lint.json))",
+        "-folder guest/v1",
+        "-bundle $@",
+    ]),
+    tools = ["//cmd/apigen"],
+    visibility = ["//:__subpackages__"],
+)
+
+write_source_files(
+    name = "generate_openapi",
+    diff_test = False,
+    files = {"openapi.yaml": ":openapi"},
+    visibility = ["//api:__pkg__"],
+)
 
 go_library(
     name = "v1",
