@@ -37,18 +37,18 @@ type changeData struct {
 }
 
 // RecordChange adds the history row of a change and the outbox row of its event,
-// in the transaction that db's module has open, which is the one that changes the
+// in the transaction that the module of handle has open, which is the one that changes the
 // record. Without one, it writes nothing and returns an error. Any other error
 // rolls the whole transaction back, also when the caller handles it, so that no
 // record, revision, or event commits without the others.
-func RecordChange(ctx context.Context, db *database.Handle, change history.Change) error {
-	transaction, err := db.Tx(ctx)
+func RecordChange(ctx context.Context, handle *database.Handle, change history.Change) error {
+	transaction, err := handle.Tx(ctx)
 	if err != nil {
 		return fmt.Errorf("record change: %w", err)
 	}
 
 	// This joins the open transaction, which an error from a nested call ends.
-	return db.InTx(ctx, func(ctx context.Context) error {
+	return handle.InTx(ctx, func(ctx context.Context) error {
 		err := change.Check()
 		if err != nil {
 			return fmt.Errorf("record change: %w", err)
@@ -57,7 +57,7 @@ func RecordChange(ctx context.Context, db *database.Handle, change history.Chang
 		// The column and the event have the same time, as far as the databases keep it.
 		change.HappenedAt = change.HappenedAt.UTC().Truncate(time.Microsecond)
 
-		err = insertRevision(ctx, db, transaction, change)
+		err = insertRevision(ctx, handle, transaction, change)
 		if err != nil {
 			return err
 		}
@@ -68,16 +68,16 @@ func RecordChange(ctx context.Context, db *database.Handle, change history.Chang
 
 func insertRevision(
 	ctx context.Context,
-	db *database.Handle,
+	handle *database.Handle,
 	transaction database.Querier,
 	change history.Change,
 ) error {
 	const prefix = "record_revision"
 
-	key, keyErr := db.ID(prefix, typeid.New(prefix, time.Now(), idbytes.New()))
-	project, projectErr := db.OptionalID(history.Project.IDPrefix(), change.ProjectID)
-	record, recordErr := db.ID(change.Kind.IDPrefix(), change.RecordID)
-	actor, actorErr := db.OptionalID(string(change.Actor.Kind), change.Actor.ID)
+	key, keyErr := handle.ID(prefix, typeid.New(prefix, time.Now(), idbytes.New()))
+	project, projectErr := handle.OptionalID(history.Project.IDPrefix(), change.ProjectID)
+	record, recordErr := handle.ID(change.Kind.IDPrefix(), change.RecordID)
+	actor, actorErr := handle.OptionalID(string(change.Actor.Kind), change.Actor.ID)
 
 	values := map[string]string{}
 	for _, field := range change.Fields {
@@ -106,7 +106,7 @@ func insertRevision(
 		change.Revision,
 		change.Actor.Kind,
 		actor,
-		db.TimeValue(change.HappenedAt),
+		handle.TimeValue(change.HappenedAt),
 		database.Optional(change.Reason),
 		string(fields),
 		database.Optional(change.SourceURL),
