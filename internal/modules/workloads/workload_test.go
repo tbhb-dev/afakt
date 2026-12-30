@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package workload_test
+package workloads_test
 
 import (
 	"strings"
 	"testing"
 
-	workloads "go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 )
 
 // Safety: only a whole ID in lowercase has a format, so no name or option passes as one.

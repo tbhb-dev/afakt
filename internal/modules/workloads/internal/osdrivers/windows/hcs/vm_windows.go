@@ -9,7 +9,7 @@ import (
 	"os"
 	"regexp"
 
-	workloads "go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 )
 
 // The other drivers take the same names.

@@ -14,7 +14,7 @@ import (
 
 	"github.com/Code-Hex/vz/v4"
 
-	workloads "go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 )
 
 // configuration describes spec to the framework. Its devices are a VM socket,

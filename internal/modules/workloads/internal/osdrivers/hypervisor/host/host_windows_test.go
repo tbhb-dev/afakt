@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"testing"
 
-	workloads "go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/hypervisor"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/hypervisor/host"
 )

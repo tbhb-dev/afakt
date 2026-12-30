@@ -10,7 +10,7 @@ import (
 	"errors"
 	"net"
 
-	workloads "go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 )
 
 // ErrNone says that this system can't run virtual machines yet.

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package workload
+package workloads
 
 const (
 	// MinDiskSize is the smallest writable disk size in bytes.

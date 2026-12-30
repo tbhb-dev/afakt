@@ -24,7 +24,7 @@ import (
 	"testing"
 	"time"
 
-	workloads "go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/hypervisor"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/linux/cloudhypervisor"
 )

@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-//nolint:tagliatelle // The CLI output uses snake case JSON fields.
-package workload
+package workloads
 
 import (
 	"net/netip"
@@ -10,8 +9,8 @@ import (
 	"time"
 )
 
-// Record is one workload on the server. A missing time is zero.
-type Record struct {
+// WorkloadRecord is one workload on the server. A missing time is zero.
+type WorkloadRecord struct {
 	ID, ProjectID, Name string
 	Spec                StoredSpec
 	CreatedAt           time.Time
@@ -28,7 +27,7 @@ type Record struct {
 }
 
 // StoredSpec is the complete JSON document for one job. Its command can hold
-// private data. Only the API decodes it, against the Spec schema.
+// private data. Only the API decodes it, against the WorkloadSpec schema.
 type StoredSpec string
 
 // State describes the whole workload, including the time between starts.
@@ -119,10 +118,10 @@ const (
 	StartEnded     StartState = "ended"
 )
 
-// Spec describes the requested guest.
-type Spec struct {
+// WorkloadSpec describes the requested guest.
+type WorkloadSpec struct {
 	ImageRef  string
-	Resources Resources
+	Resources WorkloadResources
 	Labels    map[string]string
 	// Command is the main process of a local workload. It may hold secrets, so
 	// it's never logged. Empty keeps the workload running until it's deleted,
@@ -130,11 +129,11 @@ type Spec struct {
 	Command []string `json:"command,omitempty"`
 	// ImageCommand runs the image's own command as the main process. Command is
 	// empty then. Without both, the container is held open.
-	ImageCommand bool `json:"image_command,omitempty"`
+	ImageCommand bool `json:"imageCommand,omitempty"`
 	// Streams sets input and a terminal for the main process of a local workload.
 	Streams Streams `json:"streams,omitzero"`
 	// AllowPrivate lists private IPv4 targets a local workload may connect to.
-	AllowPrivate []netip.AddrPort `json:"allow_private,omitempty"`
+	AllowPrivate []netip.AddrPort `json:"allowPrivate,omitempty"`
 }
 
 // Streams is what the main process of a local workload has besides its output.
@@ -144,8 +143,8 @@ type Streams struct {
 	Terminal string `json:"terminal,omitempty"`
 }
 
-// Resources describes guest capacity.
-type Resources struct {
+// WorkloadResources describes guest capacity.
+type WorkloadResources struct {
 	VCPUs       int
 	MemoryBytes int64
 	Disks       DiskSizes
@@ -241,10 +240,10 @@ type LocalRun struct {
 type Local struct {
 	ID         string     `json:"id"`
 	State      LocalState `json:"state"`
-	ExitCode   *int       `json:"exit_code,omitempty"`   // Unset while it runs, or if nobody knows it.
-	Image      string     `json:"image,omitempty"`       // Empty only when a record is damaged.
-	CreatedAt  time.Time  `json:"created_at,omitzero"`   // Zero only when a record is damaged.
-	LLMProfile string     `json:"llm_profile,omitempty"` // The saved PROVIDER:NAME reference.
+	ExitCode   *int       `json:"exitCode,omitempty"`   // Unset while it runs, or if nobody knows it.
+	Image      string     `json:"image,omitempty"`      // Empty only when a record is damaged.
+	CreatedAt  time.Time  `json:"createdAt,omitzero"`   // Zero only when a record is damaged.
+	LLMProfile string     `json:"llmProfile,omitempty"` // The saved PROVIDER:NAME reference.
 }
 
 // LocalView describes one workload on this machine in detail. A field that no
@@ -252,9 +251,9 @@ type Local struct {
 type LocalView struct {
 	Local
 
-	ImageDigest string      `json:"image_digest,omitempty"`
-	VMImage     string      `json:"vm_image,omitempty"` // With its digest.
-	HasCommand  *bool       `json:"has_command,omitempty"`
+	ImageDigest string      `json:"imageDigest,omitempty"`
+	VMImage     string      `json:"vmImage,omitempty"` // With its digest.
+	HasCommand  *bool       `json:"hasCommand,omitempty"`
 	Command     []string    `json:"command,omitempty"` // May hold something private.
 	Disks       []LocalDisk `json:"disks"`
 	Folder      string      `json:"folder"`
@@ -265,8 +264,8 @@ type LocalView struct {
 // LocalDisk is one disk of a local workload.
 type LocalDisk struct {
 	Name      string `json:"name"`
-	SizeBytes int64  `json:"size_bytes"`
-	UsedBytes int64  `json:"used_bytes"` // The blocks that it has on this machine.
+	SizeBytes int64  `json:"sizeBytes"`
+	UsedBytes int64  `json:"usedBytes"` // The blocks that it has on this machine.
 }
 
 // Damage names a record that couldn't be read.

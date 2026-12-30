@@ -17,7 +17,7 @@ import (
 
 	"github.com/Code-Hex/vz/v4"
 
-	model "go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/hypervisor"
 )
 
@@ -41,7 +41,7 @@ type machineVM struct {
 	guest     net.Listener
 	destroyed atomic.Bool
 	ended     chan struct{}
-	exited    chan model.VMExit
+	exited    chan workloads.VMExit
 	silence   func() // ends the console, once the VM is off
 	destroy   func() error
 }
@@ -64,7 +64,9 @@ func (Driver) CheckHost(context.Context) error {
 //
 //nolint:ireturn // Start has to match hypervisor.Driver, also on macOS.
 //coverage:ignore Only a real hypervisor runs a VM.
-func (d Driver) Start(ctx context.Context, spec model.Machine) (_ hypervisor.VM, failure error) {
+func (d Driver) Start(
+	ctx context.Context, spec workloads.Machine,
+) (_ hypervisor.VM, failure error) {
 	config, err := configuration(spec)
 	if err != nil {
 		return nil, err
@@ -108,7 +110,7 @@ func (d Driver) Start(ctx context.Context, spec model.Machine) (_ hypervisor.VM,
 
 	started := &machineVM{
 		machine: machine, guest: nil, destroyed: atomic.Bool{}, ended: make(chan struct{}),
-		exited: make(chan model.VMExit, 1), silence: silence, destroy: nil,
+		exited: make(chan workloads.VMExit, 1), silence: silence, destroy: nil,
 	}
 	started.destroy = sync.OnceValue(started.stop)
 
@@ -130,7 +132,7 @@ func (d Driver) Start(ctx context.Context, spec model.Machine) (_ hypervisor.VM,
 func (v *machineVM) Guest() net.Listener { return v.guest }
 
 // Exited delivers one value once the VM has ended.
-func (v *machineVM) Exited() <-chan model.VMExit { return v.exited }
+func (v *machineVM) Exited() <-chan workloads.VMExit { return v.exited }
 
 // Destroy stops the VM without asking the guest.
 func (v *machineVM) Destroy(ctx context.Context) error {
@@ -189,13 +191,13 @@ func (v *machineVM) watch(states <-chan vz.VirtualMachineState, forget func()) {
 		_ = v.guest.Close()
 	}
 
-	exit := model.VMExit{Status: 0, Reason: model.VMStopped}
+	exit := workloads.VMExit{Status: 0, Reason: workloads.VMStopped}
 
 	switch {
 	case state == vz.VirtualMachineStateError:
-		exit = model.VMExit{Status: -1, Reason: model.VMFailed}
+		exit = workloads.VMExit{Status: -1, Reason: workloads.VMFailed}
 	case v.destroyed.Load():
-		exit.Reason = model.VMDestroyed
+		exit.Reason = workloads.VMDestroyed
 	}
 
 	v.exited <- exit

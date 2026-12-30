@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package workload_test
+package workloads_test
 
 import (
 	"errors"
@@ -14,7 +14,7 @@ import (
 
 	"pgregory.net/rapid"
 
-	workloads "go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 )
 
 const dev, ready, release = "dev", "true", "v0.1.0"
