@@ -21,6 +21,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/control"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage"
 	app "go.tbhb.dev/afakt/internal/app/workload"
+	"go.tbhb.dev/afakt/internal/domain/worker"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/driver/process"
@@ -81,6 +82,8 @@ type Provider struct {
 	launch time.Duration // Set only by tests, in place of launchLimit.
 	//exhaustruct:optional
 	slack time.Duration // Set only by tests, in place of stopSlack.
+	//exhaustruct:optional
+	lastLook func() error // Refuses a supervisor right before it starts.
 }
 type guest struct {
 	stops    atomic.Int32 // Stops in progress, or that ended the guest.
@@ -140,6 +143,19 @@ func (p Provider) Launch(ctx context.Context, spec workload.WorkloadSpec) (app.G
 	}
 
 	return handle, nil
+}
+
+// RunStart boots the start from the server in the folder of start, once, if it's
+// due and the worker has the room.
+func (p Provider) RunStart(
+	ctx context.Context, start worker.Folder, room func(context.Context) bool,
+) error {
+	return p.bootOnce(ctx, start, room, p.launchStart)
+}
+
+// launchStart starts the supervisor of a start that's due.
+func (p Provider) launchStart(_ context.Context, lock *files.Lock, _ due) error {
+	return errors.Join(errManagedLaunch, lock.Unlock())
 }
 
 // removes reports whether an attached run asked to delete the folder on exit.
@@ -290,6 +306,10 @@ func (p Provider) spawn(ctx context.Context, handle *guest, lock *files.Lock, pl
 	dir := handle.dir
 
 	err := handle.stageBoot(ctx, dir, plan, p.imageSource())
+	if err == nil && p.lastLook != nil {
+		err = p.lastLook()
+	}
+
 	if err != nil {
 		return err
 	}

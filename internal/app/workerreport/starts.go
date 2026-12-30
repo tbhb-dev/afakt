@@ -49,6 +49,10 @@ type Folders interface {
 	Intend(ctx context.Context, intent worker.Intent) error
 	// Received stores the answer to the claim of a start, so that it lasts.
 	Received(ctx context.Context, start worker.Folder, answer worker.ClaimAnswer) error
+	// Boot boots a claimed start, if it's still due and both room and the other
+	// starts leave it the room. It returns once the supervisor has taken over, and
+	// a start never boots twice.
+	Boot(ctx context.Context, start worker.Folder, room func(context.Context) bool) error
 }
 
 // entries returns the entries of a report, and whether they're all of them.
@@ -213,5 +217,18 @@ func (d *delivery) halt(ctx context.Context, start worker.Folder) {
 		func(err error) {
 			d.log.WarnContext(ctx, "virtual machine not stopped",
 				"start", start.StartID, "error", err)
+		})
+}
+
+// boot has a claimed start booted. It goes on beside everything else.
+func (d *delivery) boot(ctx context.Context, start worker.Folder) {
+	if !start.Unbooted || start.Cause != nil || start.Held || start.Answer != "" || d.Room == nil {
+		return
+	}
+
+	d.work.start(ctx, "boot "+start.Dir,
+		func() error { return d.Folders.Boot(ctx, start, d.Room) },
+		func(err error) {
+			d.log.WarnContext(ctx, "start not booted", "start", start.StartID, "error", err)
 		})
 }

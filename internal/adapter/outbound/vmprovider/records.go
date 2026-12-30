@@ -27,6 +27,7 @@ const (
 	finishedRecord = "finished" // How and when it ended.
 	causeRecord    = "cause"    // The host's reason to end the start.
 	claimRecord    = "claim"    // The server's answer to the claim.
+	attemptRecord  = "attempt"  // A boot has begun, and there's no second one.
 	answerRecord   = "answer"   // The server's last word about the start.
 )
 

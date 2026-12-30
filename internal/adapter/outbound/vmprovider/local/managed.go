@@ -127,6 +127,18 @@ func (s Server) Received(
 	return provider.Received(start, answer)
 }
 
+// Boot boots a claimed start, if it's still due and the worker has the room.
+func (s Server) Boot(
+	ctx context.Context, start worker.Folder, room func(context.Context) bool,
+) error {
+	provider, err := s.open(ctx)
+	if err != nil {
+		return err
+	}
+
+	return provider.RunStart(ctx, start, room)
+}
+
 // Held returns the starts whose virtual machine isn't proven gone. They take
 // room like a launch does.
 func (s Server) Held(ctx context.Context) (workload.Locks, error) {

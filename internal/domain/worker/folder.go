@@ -9,6 +9,12 @@ import "time"
 // the point where a command may run.
 const NotStartedReason = "not-started"
 
+// The reasons of a boot that failed before a command could run.
+const (
+	BootFailedReason = "boot-failed"
+	ImageReason      = "image-not-ready"
+)
+
 // EndedAnswer is the answer of a server that has taken the end of a start.
 const EndedAnswer = "ended"
 
@@ -36,6 +42,8 @@ type Folder struct {
 	// Unclaimed says that the intent to claim is stored, and no answer to the
 	// claim is. Only the same claim again says what stands.
 	Unclaimed bool
+	// Claimed says that a receipt is stored, which alone allows a boot.
+	Claimed bool
 	// Unbooted says that the start is claimed and no boot of it has begun.
 	Unbooted bool
 }
@@ -121,9 +129,17 @@ func (f Folder) phase() Phase {
 		return Starting
 	case !f.Held || f.ExitCode != nil:
 		return Ending
+	default:
+		return f.alive()
+	}
+}
+
+// alive is how far a start is whose supervisor or launch runs.
+func (f Folder) alive() Phase {
+	switch {
 	case !f.StartedAt.IsZero():
 		return Running
-	case f.Marker:
+	case f.Marker || f.Claimed:
 		return Starting
 	default:
 		return Preparing

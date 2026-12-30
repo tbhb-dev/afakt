@@ -392,6 +392,22 @@ func watched(r *recorder) *hooked {
 // recorderOf opens the recorder of dir. It panics, because nilaway doesn't know
 // that t.Fatal ends the test.
 func recorderOf(dir string) *recorder {
+	var writer atomicfile.Writer
+
+	_, err := os.Stat(filepath.Join(dir, attemptRecord))
+	if errors.Is(err, os.ErrNotExist) {
+		err = writeRecord(
+			writer,
+			dir,
+			attemptRecord,
+			marked{ManagedStart: aStart(), Boot: "boot-1"},
+		)
+	}
+
+	if err != nil {
+		panic(err)
+	}
+
 	r, err := openRecorder(dir)
 	if err != nil || r == nil {
 		panic(fmt.Sprintf("recorder of %s: %v", dir, err))

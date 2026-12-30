@@ -82,7 +82,7 @@ func (r Result) Verdict() (string, *int) {
 		return Stopped, nil
 	case r.Reason == LostReason:
 		return Lost, nil
-	case r.Reason == DeadlineReason:
+	case r.Reason == DeadlineReason, r.Reason == ExpiredReason:
 		return Failed, nil
 	case r.Reason == "" && r.ExitCode != nil && *r.ExitCode == 0:
 		return Succeeded, r.ExitCode

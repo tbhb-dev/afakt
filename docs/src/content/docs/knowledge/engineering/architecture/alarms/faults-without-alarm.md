@@ -137,6 +137,7 @@ Only a test can make a workload from the server yet, so nobody meets these fault
 - [The server doesn't take the end of a start](../../faults/start-end-not-taken.md). The worker tries again, and a refusal needs an alarm once people can make such workloads.
 - [The machine of a stopped start doesn't go away](../../faults/start-machine-stays.md). It needs an alarm once people can make such workloads, because the start keeps its room.
 - [The answer to a claim of a start is missing](../../faults/start-claim-unanswered.md). The worker tries again by itself.
+- [The boot of a claimed start fails](../../faults/start-boot-fails.md). The server shows the start as failed, with the reason.
 
 The parts that these belong to aren't built. Whoever starts the workload or the build then gets the error:
 

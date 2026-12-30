@@ -7,6 +7,7 @@ package vmprovider //nolint:testpackage // Damage a disk under its private names
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -26,6 +27,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/supervisor"
 	"go.tbhb.dev/afakt/internal/domain/worker"
 	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/support/atomicfile"
 )
 
@@ -420,4 +422,236 @@ func TestPrepareStart(t *testing.T) {
 			t.Errorf("%v: %s", failure, got)
 		}
 	}
+}
+
+// claimedStart has the folder of a claimed start that's due to boot.
+func claimedStart(t *testing.T, deadline time.Time) (Provider, worker.Folder) {
+	t.Helper()
+
+	provider := managedProvider(t)
+	err := errors.Join(provider.Intend(anIntent()))
+
+	err = errors.Join(err, provider.Received(onlyStart(t, provider), aReceipt(deadline)))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return provider, onlyStart(t, provider)
+}
+
+// launches counts the boots, and ends each one with failure.
+type launches struct {
+	count   int
+	failure error
+}
+
+func (l *launches) launch(_ context.Context, lock *files.Lock, _ due) error {
+	l.count++
+
+	return errors.Join(l.failure, lock.Unlock())
+}
+
+func free(context.Context) bool { return true }
+
+// Safety: a start boots once, and only with its attempt on the disk.
+func TestBootOnce(t *testing.T) {
+	t.Parallel()
+
+	provider, start := claimedStart(t, time.Time{})
+
+	var boots launches
+
+	err := errors.Join(provider.bootOnce(t.Context(), start, free, boots.launch),
+		provider.bootOnce(t.Context(), start, free, boots.launch))
+	got := onlyStart(t, provider)
+
+	if err != nil || boots.count != 1 || got.Unbooted || !got.Claimed {
+		t.Errorf("%d boots, %v, %+v", boots.count, err, got)
+	}
+}
+
+// bootCheck is one thing that forbids a boot, and the reason that it stores.
+type bootCheck struct {
+	deadline time.Time
+	change   func(*testing.T, Provider, worker.Folder)
+	cause    string
+}
+
+func bootChecks() map[string]bootCheck {
+	record := func(name string) func(*testing.T, Provider, worker.Folder) {
+		return func(t *testing.T, _ Provider, start worker.Folder) {
+			t.Helper()
+			write(t, start.Dir, name, "{}")
+		}
+	}
+
+	return map[string]bootCheck{
+		"no receipt": {time.Time{}, func(t *testing.T, _ Provider, start worker.Folder) {
+			t.Helper()
+			remove(t, start.Dir, claimRecord)
+		}, ""},
+		"a held lock": {time.Time{}, func(t *testing.T, _ Provider, start worker.Folder) {
+			t.Helper()
+			hold(t, start.Dir)
+		}, ""},
+		"a marker":        {time.Time{}, record(markerRecord), ""},
+		"an attempt":      {time.Time{}, record(attemptRecord), ""},
+		"a stop":          {time.Time{}, stopBeforeBoot, worker.StoppedReason},
+		"the deadline":    {time.Now().Add(-time.Second), nil, worker.DeadlineReason},
+		"another machine": {time.Time{}, busyElsewhere, ""},
+	}
+}
+
+func stopBeforeBoot(t *testing.T, provider Provider, start worker.Folder) {
+	t.Helper()
+
+	err := provider.Cause(start, worker.Cause{
+		Reason: worker.StoppedReason, At: time.Now(), Grace: 0,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Safety: each of the checks before a boot prevents it alone.
+func TestBootChecks(t *testing.T) {
+	t.Parallel()
+
+	for name, test := range bootChecks() {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			provider, start := claimedStart(t, test.deadline)
+			if test.change != nil {
+				test.change(t, provider, start)
+			}
+
+			var boots launches
+
+			err := provider.bootOnce(t.Context(), start, free, boots.launch)
+			if boots.count != 0 || err != nil || storedCause(t, start.Dir) != test.cause {
+				t.Fatalf("%d boots, %v, cause %q", boots.count, err, storedCause(t, start.Dir))
+			}
+		})
+	}
+}
+
+// Safety: without room, nothing boots.
+func TestBootWithoutRoom(t *testing.T) {
+	t.Parallel()
+
+	provider, start := claimedStart(t, time.Time{})
+
+	var boots launches
+
+	err := provider.bootOnce(t.Context(), start, func(context.Context) bool { return false },
+		boots.launch)
+	if err != nil || boots.count != 0 {
+		t.Errorf("without room: %d boots, %v", boots.count, err)
+	}
+}
+
+// busyElsewhere gives the folders another start whose machine may exist.
+func busyElsewhere(t *testing.T, provider Provider, _ worker.Folder) {
+	t.Helper()
+
+	hold(t, managedFolder(t, provider, "another"))
+}
+
+func storedCause(t *testing.T, dir string) string {
+	t.Helper()
+
+	var record caused
+
+	_, err := readRecord(dir, causeRecord, &record)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return record.Reason
+}
+
+// Safety: a boot that fails before the marker ends the start, with its reason.
+// One with a marker, and one that the worker's own end cuts off, don't.
+func TestBootFailsBeforeMarker(t *testing.T) {
+	t.Parallel()
+
+	ended, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	for name, test := range map[string]struct {
+		failure error
+		marker  bool
+		ctx     context.Context //nolint:containedctx // The row's own.
+		cause   string
+	}{
+		"a supervisor":  {errFull, false, t.Context(), worker.BootFailedReason},
+		"an image":      {workload.ErrImage, false, t.Context(), worker.ImageReason},
+		"after marker":  {errFull, true, t.Context(), ""},
+		"shutting down": {context.Canceled, false, ended, ""},
+	} {
+		provider, start := claimedStart(t, time.Time{})
+		boots := launches{count: 0, failure: test.failure}
+		launch := boots.launch
+
+		if test.marker {
+			launch = func(ctx context.Context, lock *files.Lock, ready due) error {
+				write(t, start.Dir, markerRecord, "{}")
+
+				return boots.launch(ctx, lock, ready)
+			}
+		}
+
+		err := provider.bootOnce(test.ctx, start, free, launch)
+		cause := storedCause(t, start.Dir)
+
+		if !errors.Is(err, test.failure) || cause != test.cause || boots.count != 1 {
+			t.Errorf("%s: %v, cause %q", name, err, cause)
+		}
+	}
+}
+
+// Safety: over any order of crashes, failures, stops and a full disk, a start
+// boots at most once.
+func TestBootOrders(t *testing.T) {
+	t.Parallel()
+
+	rapid.Check(t, func(run *rapid.T) {
+		events := rapid.SliceOfN(rapid.SampledFrom(
+			[]string{"boot it", "crashes", "fails", "stop it", "full", "space"},
+		), 1, 8).Draw(run, "events")
+		step := rapid.SampledFrom(steps()).Draw(run, "step")
+
+		provider, start := claimedStart(t, time.Time{})
+		ended, cancel := context.WithCancel(t.Context())
+		cancel()
+
+		var (
+			boots  launches
+			writer atomicfile.Writer
+		)
+
+		for _, event := range events {
+			switch event {
+			case "boot it":
+				_ = provider.bootOnce(t.Context(), start, free, boots.launch)
+			case "crashes": // The worker ends during the boot, and starts again.
+				_ = provider.bootOnce(ended, start, free, boots.launch)
+			case "fails":
+				boots.failure = errFull
+			case "stop it":
+				_ = provider.Cause(start, worker.Cause{
+					Reason: worker.StoppedReason, At: time.Now(), Grace: 0,
+				})
+			case "full":
+				provider.records = failingDisk(attemptRecord, step).writer()
+			case "space":
+				provider.records = writer
+			}
+		}
+
+		if boots.count > 1 {
+			run.Fatalf("%d boots", boots.count)
+		}
+	})
 }

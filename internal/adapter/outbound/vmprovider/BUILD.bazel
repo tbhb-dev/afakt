@@ -22,6 +22,7 @@ go_library(
         "lost.go",
         "main.go",
         "managed.go",
+        "managedboot.go",
         "managedstop.go",
         "model.go",
         "prepare.go",

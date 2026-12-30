@@ -29,6 +29,7 @@ var (
 	errNoStart       = errors.New("it has no record of its start")
 	errBadStart      = errors.New("its records don't name one start")
 	errNoLock        = errors.New("it has no lock")
+	errNoAttempt     = errors.New("it has no record of a boot attempt")
 	errNoBootRecord  = errors.New("its boot record is gone, and no process holds its lock")
 	errContradiction = errors.New("it contradicts the other records")
 	errNotAFolder    = errors.New("it's neither a folder nor a file")
@@ -191,7 +192,9 @@ func (p Provider) unnamed(dir string) error {
 }
 
 // readClaim adds how far the claim of the start has come.
-func readClaim(dir string, start intent, booted bool, folder *worker.Folder) error {
+func readClaim(
+	dir string, start intent, booted bool, marker marked, folder *worker.Folder,
+) error {
 	var record claimed
 
 	found, err := readRecord(dir, claimRecord, &record)
@@ -205,9 +208,37 @@ func readClaim(dir string, start intent, booted bool, folder *worker.Folder) err
 
 	// An intent to claim names its workload.
 	folder.Unclaimed = !found && !booted && start.Workload != ""
-	folder.Unbooted = found && record.Ended == "" && !folder.Marker
+
+	booting, err := begun(dir, start, found, marker)
+	if err != nil {
+		return err
+	}
+
+	folder.Claimed = found && record.Ended == ""
+	folder.Unbooted = folder.Claimed && !booting && !folder.Marker
 
 	return nil
+}
+
+// begun says whether a boot of the start has begun. An attempt agrees with the
+// marker, and follows the answer to a claim.
+func begun(dir string, start intent, claimed bool, marker marked) (bool, error) {
+	var attempt marked
+
+	found, err := readRecord(dir, attemptRecord, &attempt)
+	if err != nil || !found {
+		return false, err
+	}
+
+	var none marked
+
+	unmarked := marker == none
+	if attempt.ManagedStart != start.ManagedStart || !unmarked && attempt != marker ||
+		!claimed && start.Workload != "" {
+		return true, fmt.Errorf("record %s of %s: %w", attemptRecord, dir, errContradiction)
+	}
+
+	return true, nil
 }
 
 // bootRecords are the records that a supervisor writes.
@@ -293,7 +324,7 @@ func readHost(
 
 	err := boot.fill(folder, start)
 	if err == nil {
-		err = readClaim(dir, record, booted, folder)
+		err = readClaim(dir, record, booted, boot.marker, folder)
 	}
 
 	if err != nil {

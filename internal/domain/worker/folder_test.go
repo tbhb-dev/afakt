@@ -19,7 +19,8 @@ func drawFolder(run *rapid.T) worker.Folder {
 	folder.Held, folder.Marker = rapid.Bool().Draw(run, "held"), rapid.Bool().Draw(run, "marker")
 	folder.Gone = !folder.Held && rapid.Bool().Draw(run, "gone")
 	folder.Unclaimed = rapid.Bool().Draw(run, "unclaimed")
-	folder.Unbooted = !folder.Unclaimed && rapid.Bool().Draw(run, "unbooted")
+	folder.Claimed = !folder.Unclaimed && rapid.Bool().Draw(run, "claimed")
+	folder.Unbooted = folder.Claimed && rapid.Bool().Draw(run, "unbooted")
 	folder.Answer = rapid.SampledFrom([]string{"", worker.EndedAnswer}).Draw(run, "answer")
 
 	if rapid.Bool().Draw(run, "ran") {
@@ -42,12 +43,19 @@ func phaseOf(folder worker.Folder) worker.Phase {
 		return waitingPhase(folder)
 	}
 
-	switch {
-	case !folder.Held || folder.ExitCode != nil:
+	if !folder.Held || folder.ExitCode != nil {
 		return worker.Ending
+	}
+
+	return alivePhase(folder)
+}
+
+// alivePhase is how far a start is whose supervisor or launch runs.
+func alivePhase(folder worker.Folder) worker.Phase {
+	switch {
 	case !folder.StartedAt.IsZero():
 		return worker.Running
-	case folder.Marker:
+	case folder.Marker || folder.Claimed:
 		return worker.Starting
 	default:
 		return worker.Preparing
@@ -215,5 +223,55 @@ func TestFolderMarker(t *testing.T) {
 			result.Reason != want.reason {
 			t.Errorf("marker %t: %s, %+v", marker, got, result)
 		}
+	}
+}
+
+// A limit is over from its moment on, the earlier one counts, and no time is no
+// limit.
+func TestExpired(t *testing.T) {
+	t.Parallel()
+
+	moment := func(second int64) time.Time { return time.Unix(second, 0) }
+
+	var never time.Time
+
+	for _, test := range []struct {
+		now               int64
+		deadline, expires time.Time
+		want              string
+	}{
+		{100, never, never, ""},
+		{99, moment(100), moment(200), ""},
+		{100, moment(100), moment(200), worker.DeadlineReason},
+		{300, moment(100), moment(200), worker.DeadlineReason},
+		{100, moment(200), moment(100), worker.ExpiredReason},
+		{300, moment(200), moment(100), worker.ExpiredReason},
+		{100, moment(100), moment(100), worker.DeadlineReason},
+		{100, never, moment(100), worker.ExpiredReason},
+		{100, moment(100), never, worker.DeadlineReason},
+		{100, moment(101), never, ""},
+	} {
+		if got := worker.Expired(moment(test.now), test.deadline, test.expires); got != test.want {
+			t.Errorf("%+v: %q", test, got)
+		}
+	}
+}
+
+// A claimed start is starting, and an end at its time to live has failed.
+func TestClaimedPhaseAndExpiry(t *testing.T) {
+	t.Parallel()
+
+	var folder worker.Folder
+
+	folder.Held, folder.Claimed = true, true
+
+	var result worker.Result
+
+	result.Reason = worker.ExpiredReason
+	result.ExitCode = new(0)
+
+	outcome, code := result.Verdict()
+	if folder.Entry().Phase != worker.Starting || outcome != worker.Failed || code != nil {
+		t.Errorf("%s, %s", folder.Entry().Phase, outcome)
 	}
 }

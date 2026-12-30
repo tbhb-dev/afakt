@@ -66,6 +66,7 @@ func (d *delivery) pass(ctx context.Context, sender *worker.Claim) {
 	for _, start := range found.Starts {
 		d.clean(ctx, start)
 		d.halt(ctx, start)
+		d.boot(ctx, start)
 
 		if sender != nil && start.Answer == "" {
 			d.claim(ctx, *sender, start)

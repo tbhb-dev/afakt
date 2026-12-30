@@ -4,7 +4,6 @@
 package vmprovider
 
 import (
-	"crypto/rand"
 	"errors"
 	"log/slog"
 	"sync"
@@ -67,11 +66,27 @@ func openRecorder(dir string) (*recorder, error) {
 		return nil, err
 	}
 
+	attempt, err := readAttempt(dir, start)
+	if err != nil {
+		return nil, err
+	}
+
 	r := new(recorder)
-	r.dir, r.now, r.ran = dir, time.Now, make(chan struct{})
-	r.boot.ManagedStart, r.boot.Boot = start, rand.Text()
+	r.dir, r.now, r.ran, r.boot = dir, time.Now, make(chan struct{}), attempt
 
 	return r, nil
+}
+
+// readAttempt reads the record of the boot of start, which names that boot.
+func readAttempt(dir string, start ManagedStart) (marked, error) {
+	var attempt marked
+
+	found, err := readRecord(dir, attemptRecord, &attempt)
+	if err == nil && (!found || attempt.ManagedStart != start || attempt.Boot == "") {
+		err = errNoAttempt
+	}
+
+	return attempt, err
 }
 
 // watch has the session tell the recorder what happens to the main process.
