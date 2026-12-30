@@ -43,7 +43,7 @@ var errTried = errors.New("the write worked")
 func (s Store) CheckSecretValueWrite(ctx context.Context) error {
 	const query = "INSERT INTO secret_values (item_key, key_id, value_sealed) VALUES ($1,$1,$2)"
 
-	err := s.transaction(ctx, func(transaction *sql.Tx) error {
+	err := s.database.Transaction(ctx, func(transaction *sql.Tx) error {
 		_, err := transaction.ExecContext(ctx, query, "check", []byte{})
 		if err != nil {
 			return fmt.Errorf("%w", err)
