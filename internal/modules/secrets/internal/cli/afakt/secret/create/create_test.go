@@ -160,7 +160,9 @@ func TestRunnerErrors(t *testing.T) {
 	}
 
 	opts, root := options()
-	opts.Client = func() (*sdk.Client, error) { return nil, cli.NewCodeError("socket-required", "x") }
+	opts.Client = func() (*sdk.Client, error) {
+		return nil, cli.NewCodeError("socket-required", "x")
+	}
 
 	status, out := execute(t, opts, root, create.Run, strings.NewReader(marker),
 		github, "work")
@@ -413,7 +415,9 @@ func TestPrompt(t *testing.T) {
 
 		if status != test.status || !strings.Contains(out.String(), test.output) ||
 			!slices.Equal(server.got, sent) || strings.Contains(out.String(), marker) {
-			t.Errorf("%s %q: exit %d, out %q, sent %q", test.kind, test.typed, status, &out, server.got)
+			t.Errorf(
+				"%s %q: exit %d, out %q, sent %q", test.kind, test.typed, status, &out, server.got,
+			)
 		}
 	}
 }

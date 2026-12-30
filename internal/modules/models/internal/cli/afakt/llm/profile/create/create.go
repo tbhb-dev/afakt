@@ -293,7 +293,8 @@ func pick(items []secrets.Secret, request Request) (secrets.Secret, error) {
 	switch {
 	case request.Secret == "":
 		return secrets.Secret{}, cli.NewCodeError("secret-required", fmt.Sprintf(
-			"An LLM profile needs a saved secret%s. %s", line(request.Provider, request.Name, ""), hint,
+			"An LLM profile needs a saved secret%s. %s",
+			line(request.Provider, request.Name, ""), hint,
 		))
 	case chosen.Id == "":
 		return secrets.Secret{}, cli.NewCodeError("secret-not-found",

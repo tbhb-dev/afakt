@@ -175,7 +175,9 @@ func (s *standInServer) ServeHTTP(writer http.ResponseWriter, req *http.Request)
 	http.Error(writer, "unexpected request: "+req.Method+" "+req.URL.Path, http.StatusNotFound)
 }
 
-func (s *standInServer) handleMeta(writer http.ResponseWriter, req *http.Request, body []byte) bool {
+func (s *standInServer) handleMeta(
+	writer http.ResponseWriter, req *http.Request, body []byte,
+) bool {
 	if req.URL.Path == e2eStorePath {
 		s.handleSecretRoute(writer, req.Method, body)
 
