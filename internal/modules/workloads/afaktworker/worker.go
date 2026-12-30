@@ -34,17 +34,27 @@ type Module struct {
 }
 
 // New connects the worker's use cases to their adapters.
-func New(d Deps) *Module {
-	gate := app.NewGate(app.Slots{}, app.FolderSlot{Folders: d.Folders}, d.Platform, d.Log)
+func New(deps Deps) *Module {
+	gate := app.NewGate(app.Slots{}, app.FolderSlot{Folders: deps.Folders}, deps.Platform, deps.Log)
 
 	return &Module{
 		reporter: app.Reporter{
-			Name: d.Name, Version: d.Version, Platform: d.Platform, Reserve: d.Reserve,
-			Open: d.Open, Computer: d.Computer, Hypervisor: d.Hypervisor, Faults: d.Faults,
-			Folders: d.Folders, Sender: d.Sender, Starts: d.Starts, Ends: d.Ends, Gate: gate,
-			Busy: nil,
+			Name:       deps.Name,
+			Version:    deps.Version,
+			Platform:   deps.Platform,
+			Reserve:    deps.Reserve,
+			Open:       deps.Open,
+			Computer:   deps.Computer,
+			Hypervisor: deps.Hypervisor,
+			Faults:     deps.Faults,
+			Folders:    deps.Folders,
+			Sender:     deps.Sender,
+			Starts:     deps.Starts,
+			Ends:       deps.Ends,
+			Gate:       gate,
+			Busy:       nil,
 		},
-		log: d.Log,
+		log: deps.Log,
 	}
 }
 

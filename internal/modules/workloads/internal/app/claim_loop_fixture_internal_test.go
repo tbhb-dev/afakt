@@ -58,12 +58,12 @@ func (d *workerDisk) Scan(context.Context) workloads.Folders {
 func readWorkerRecords(path string) (workerRecords, error) {
 	var record workerRecords
 
-	data, err := os.ReadFile(path)
+	data, err := os.ReadFile(filepath.Clean(path))
 	if err == nil {
 		err = gob.NewDecoder(bytes.NewReader(data)).Decode(&record)
 	}
 
-	return record, err
+	return record, errors.Join(err)
 }
 
 func writeWorkerRecords(record workerRecords) error {
@@ -71,13 +71,17 @@ func writeWorkerRecords(record workerRecords) error {
 
 	err := gob.NewEncoder(&data).Encode(record)
 	if err != nil {
-		return err
+		return errors.Join(err)
 	}
 
 	return os.WriteFile(record.Folder.Dir, data.Bytes(), 0o600)
 }
 
-func (d *workerDisk) Prepare(_ context.Context, _ workloads.Preparation, progress func(int64)) error {
+func (d *workerDisk) Prepare(
+	_ context.Context,
+	_ workloads.Preparation,
+	progress func(int64),
+) error {
 	progress(1)
 
 	return d.prepareError
@@ -100,10 +104,14 @@ func (d *workerDisk) Intend(_ context.Context, intent workloads.Intent) error {
 	return err
 }
 
-func (d *workerDisk) Received(_ context.Context, start workloads.Folder, answer workloads.ClaimAnswer) error {
+func (d *workerDisk) Received(
+	_ context.Context,
+	start workloads.Folder,
+	answer workloads.ClaimAnswer,
+) error {
 	record, err := readWorkerRecords(start.Dir)
 	if err != nil {
-		return err
+		return errors.Join(err)
 	}
 
 	record.Receipt = answer.Receipt
@@ -113,7 +121,11 @@ func (d *workerDisk) Received(_ context.Context, start workloads.Folder, answer 
 	return writeWorkerRecords(record)
 }
 
-func (d *workerDisk) Boot(ctx context.Context, start workloads.Folder, room func(context.Context) bool) error {
+func (d *workerDisk) Boot(
+	ctx context.Context,
+	start workloads.Folder,
+	room func(context.Context) bool,
+) error {
 	if !room(ctx) {
 		return nil
 	}
@@ -122,7 +134,7 @@ func (d *workerDisk) Boot(ctx context.Context, start workloads.Folder, room func
 
 	record, err := readWorkerRecords(start.Dir)
 	if err != nil {
-		return err
+		return errors.Join(err)
 	}
 
 	if !record.Folder.Unbooted || len(record.Receipt.Command) == 0 {
@@ -144,7 +156,7 @@ func (d *workerDisk) Cause(_ context.Context, start workloads.Folder, cause work
 
 	record, err := readWorkerRecords(start.Dir)
 	if err != nil {
-		return err
+		return errors.Join(err)
 	}
 
 	if record.Folder.Cause == nil {
@@ -159,7 +171,7 @@ func (d *workerDisk) Stop(_ context.Context, start workloads.Folder) error {
 
 	record, err := readWorkerRecords(start.Dir)
 	if err != nil {
-		return err
+		return errors.Join(err)
 	}
 
 	record.Folder.Held, record.Folder.Gone, record.Folder.FinishedAt = false, true, time.Now()
@@ -170,7 +182,7 @@ func (d *workerDisk) Stop(_ context.Context, start workloads.Folder) error {
 func (d *workerDisk) Answered(_ context.Context, start workloads.Folder, answer string) error {
 	record, err := readWorkerRecords(start.Dir)
 	if err != nil {
-		return err
+		return errors.Join(err)
 	}
 
 	record.Folder.Answer = answer
@@ -178,7 +190,12 @@ func (d *workerDisk) Answered(_ context.Context, start workloads.Folder, answer 
 	return writeWorkerRecords(record)
 }
 
-var errWorkerFixture = errors.New("unexpected worker fixture state")
+const loopStartID = "one"
+
+var (
+	errWorkerFixture = errors.New("unexpected worker fixture state")
+	errLostReply     = errors.New("claim saved, reply lost")
+)
 
 type workerServer struct {
 	dir     string
@@ -189,7 +206,10 @@ type workerServer struct {
 	refusal workloads.Refusal
 }
 
-func (*workerServer) Preparation(_ context.Context, claim workloads.Claim) (workloads.Preparation, error) {
+func (*workerServer) Preparation(
+	_ context.Context,
+	claim workloads.Claim,
+) (workloads.Preparation, error) {
 	var needs workloads.Preparation
 
 	needs.WorkloadID = "workload-" + claim.StartID
@@ -197,7 +217,10 @@ func (*workerServer) Preparation(_ context.Context, claim workloads.Claim) (work
 	return needs, nil
 }
 
-func (s *workerServer) Claim(_ context.Context, claim workloads.Claim) (workloads.ClaimAnswer, error) {
+func (s *workerServer) Claim(
+	_ context.Context,
+	claim workloads.Claim,
+) (workloads.ClaimAnswer, error) {
 	var answer workloads.ClaimAnswer
 
 	s.claims = append(s.claims, claim)
@@ -213,7 +236,7 @@ func (s *workerServer) Claim(_ context.Context, claim workloads.Claim) (workload
 	}
 
 	if len(s.claims) == 1 {
-		return answer, errors.New("claim saved, reply lost")
+		return answer, errLostReply
 	}
 
 	answer.Receipt = s.receipt
@@ -231,7 +254,12 @@ func (s *workerServer) Report(context.Context, workloads.Report) (workloads.Answ
 	return s.offer, nil
 }
 
-func (*workerServer) Outcome(context.Context, workloads.OutcomeReport) error { return errWorkerFixture }
+func (*workerServer) Outcome(
+	context.Context,
+	workloads.OutcomeReport,
+) error {
+	return errWorkerFixture
+}
 
 func (s *workerServer) End(_ context.Context, end workloads.EndReport) error {
 	s.ended = end
@@ -278,7 +306,7 @@ func workerPass(t *testing.T, loop *delivery, sender *workloads.Claim) {
 func loopClaim() workloads.Claim {
 	var claim workloads.Claim
 
-	claim.WorkerID, claim.Run, claim.StartID, claim.Reservation = "worker", 1, "one", 7
+	claim.WorkerID, claim.Run, claim.StartID, claim.Reservation = "worker", 1, loopStartID, 7
 
 	return claim
 }

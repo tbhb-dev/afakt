@@ -25,7 +25,9 @@ func (r Reporter) heed(ctx context.Context, log *slog.Logger, stops []workloads.
 	}
 
 	for _, stop := range stops {
-		r.taken.stop(workloads.Offer{StartID: stop.StartID, Reservation: stop.Reservation})
+		r.taken.stop(
+			workloads.Offer{StartID: stop.StartID, Reservation: stop.Reservation, Number: 0},
+		)
 	}
 
 	found := r.Folders.Scan(ctx)
@@ -101,9 +103,8 @@ func (d *delivery) halt(ctx context.Context, start workloads.Folder) {
 // boot needs a stored receipt and an accepted report of this worker run.
 // The driver rechecks the folder before recording its attempt.
 func (d *delivery) boot(ctx context.Context, sender *workloads.Claim, start workloads.Folder) {
-	due := start.Claimed && start.Unbooted && !start.Held && start.Cause == nil &&
-		start.Answer == "" && !start.RecordedEnd() && start.Overdue(time.Now()) == ""
-	if !due || sender == nil || d.Gate == nil || !d.Hypervisor.RunsWorkloads() ||
+	if !dueToBoot(start, time.Now()) || sender == nil || d.Gate == nil ||
+		!d.Hypervisor.RunsWorkloads() ||
 		d.work.running("claim "+start.Dir) {
 		return
 	}
@@ -113,6 +114,11 @@ func (d *delivery) boot(ctx context.Context, sender *workloads.Claim, start work
 		func(err error) {
 			d.log.WarnContext(ctx, "start not booted", "start", start.StartID, "error", err)
 		})
+}
+
+func dueToBoot(start workloads.Folder, now time.Time) bool {
+	return start.Claimed && start.Unbooted && !start.Held && start.Cause == nil &&
+		start.Answer == "" && !start.RecordedEnd() && start.Overdue(now) == ""
 }
 
 // free says whether a start may boot now.

@@ -230,6 +230,7 @@ internal/modules/workloads/start.go Folder.RecordedEnd
 internal/modules/workloads/start.go Folder.Result
 internal/modules/workloads/start.go Folder.TakesRoom
 internal/modules/workloads/start.go Folder.Waits
+internal/modules/workloads/start.go Folder.causePrecedesEnd
 internal/modules/workloads/start.go Reservation.Judge
 internal/modules/workloads/worker.go LabelChange.Check
 internal/modules/workloads/worker.go Newer
@@ -352,6 +353,7 @@ internal/modules/workloads/internal/app/claim_stop.go delivery.boot
 internal/modules/workloads/internal/app/claim_stop.go delivery.free
 internal/modules/workloads/internal/app/claim_stop.go delivery.halt
 internal/modules/workloads/internal/app/claim_stop.go delivery.limit
+internal/modules/workloads/internal/app/claim_stop.go dueToBoot
 internal/modules/workloads/internal/app/claim_take.go delivery.claim
 internal/modules/workloads/internal/app/claim_take.go delivery.prepare
 internal/modules/workloads/internal/app/claim_take.go delivery.refuse
@@ -1420,5 +1422,4 @@ internal/modules/workloads/internal/adapters/vmprovider/stop.go stopAfterExit
 internal/modules/workloads/internal/adapters/vmprovider/supervisorlog.go endReason
 internal/modules/workloads/internal/adapters/vmprovider/supervisorlog.go guest.openSupervisorLog
 internal/modules/workloads/internal/adapters/vmprovider/supervisorlog.go launchLog.Report
-internal/modules/workloads/start.go Expired
 internal/platform/atomicfile/atomicfile.go Writer.Keep

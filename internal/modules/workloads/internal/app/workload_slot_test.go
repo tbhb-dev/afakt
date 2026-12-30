@@ -94,7 +94,8 @@ func TestGatePlatform(t *testing.T) {
 	} {
 		slot := newSlot(oldSlot)
 
-		err := app.NewGate(slot, newSlot(), platform, slog.New(slog.DiscardHandler)).Open(t.Context())
+		err := app.NewGate(slot, newSlot(), platform, slog.New(slog.DiscardHandler)).
+			Open(t.Context())
 		if !errors.Is(err, want.err) || slot.looks != want.looks {
 			t.Errorf("%s: got %v after %d looks, want %v after %d",
 				platform, err, slot.looks, want.err, want.looks)

@@ -316,10 +316,10 @@ func TestControlBeforeFolders(t *testing.T) {
 		reporter := serving().reporter()
 		reporter.Folders, reporter.Sender = folders, sender
 
-		for range 4 {
+		for _, wantErr := range []error{nil, errReportReplaced, nil, nil} {
 			_, err := reporter.attempt(t.Context(), slog.New(slog.DiscardHandler), &report)
-			if err != nil {
-				t.Fatal(err)
+			if !errors.Is(err, wantErr) {
+				t.Fatalf("report: %v, want %v", err, wantErr)
 			}
 		}
 
@@ -352,6 +352,7 @@ func (n *numbered) Report(_ context.Context, report workloads.Report) (workloads
 
 	if len(n.numbers) > 0 {
 		got.Control, n.numbers = n.numbers[0], n.numbers[1:]
+		got.Replaced = got.Control == 0
 	}
 
 	return got, nil

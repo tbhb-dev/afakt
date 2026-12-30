@@ -283,7 +283,11 @@ func (r Reporter) renew(ctx context.Context, log *slog.Logger, identity *Identit
 // Without a measurement, it sends none, so that the server never gets invented
 // room. It returns why the list of starts isn't complete. The control number of
 // the answer stays in report, stored before the folders are read for the next one.
-func (r Reporter) attempt(ctx context.Context, log *slog.Logger, report *workloads.Report) ([]error, error) {
+func (r Reporter) attempt(
+	ctx context.Context,
+	log *slog.Logger,
+	report *workloads.Report,
+) ([]error, error) {
 	total, err := r.Computer.TotalMemory()
 	if err != nil {
 		return nil, fmt.Errorf("read the total memory: %w", err)
@@ -307,9 +311,10 @@ func (r Reporter) attempt(ctx context.Context, log *slog.Logger, report *workloa
 	case answer.Replaced:
 		r.taken.offer(nil)
 		r.taken.hold(true)
+
 		err = errReportReplaced
 	default:
-		r.acknowledge(ctx, log, report, answer)
+		err = r.acknowledge(ctx, log, report, answer)
 	}
 
 	return found.Unread, errors.Join(err)
@@ -318,7 +323,7 @@ func (r Reporter) attempt(ctx context.Context, log *slog.Logger, report *workloa
 // acknowledge repeats a control number only after its stops are durable.
 func (r Reporter) acknowledge(
 	ctx context.Context, log *slog.Logger, report *workloads.Report, answer workloads.Answer,
-) {
+) error {
 	if len(answer.Stops) > 0 {
 		r.taken.hold(true)
 	}
@@ -327,9 +332,7 @@ func (r Reporter) acknowledge(
 	r.taken.offer(answer.Reserved)
 
 	if err != nil {
-		log.WarnContext(ctx, "stops not stored, so the server sends them again", "error", err)
-
-		return
+		return fmt.Errorf("store stops from worker report: %w", err)
 	}
 
 	r.taken.hold(false)
@@ -337,6 +340,8 @@ func (r Reporter) acknowledge(
 	if answer.Control > 0 {
 		report.Control = &answer.Control
 	}
+
+	return nil
 }
 
 // notReady says why the worker takes no start now, or nothing.

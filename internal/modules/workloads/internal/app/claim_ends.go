@@ -79,7 +79,8 @@ func (d *delivery) pass(ctx context.Context, sender *workloads.Claim) {
 		}
 	}
 
-	if sender != nil && d.Starts != nil && d.Gate != nil && !d.work.running(prepareKey) && !d.taken.holds() {
+	if sender != nil && d.Starts != nil && d.Gate != nil && !d.work.running(prepareKey) &&
+		!d.taken.holds() {
 		d.take(ctx, *sender, found)
 	}
 }

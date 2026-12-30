@@ -63,6 +63,7 @@ type FolderSlot struct{ Folders Folders }
 // Held checks the folders for starts that occupy the slot.
 func (s FolderSlot) Held(ctx context.Context) (workloads.Locks, error) {
 	found := s.Folders.Scan(ctx)
+
 	var locks workloads.Locks
 
 	for _, start := range found.Starts {

@@ -213,15 +213,15 @@ func TestJudgeKeeps(t *testing.T) {
 func TestFolderEndPrecedesLateStop(t *testing.T) {
 	t.Parallel()
 
-	at := time.Unix(200, 0)
+	stoppedAt := time.Unix(200, 0)
 
 	rapid.Check(t, func(run *rapid.T) {
 		var folder workloads.Folder
 
 		offset := rapid.IntRange(-10, 10).Draw(run, "finish offset")
 		folder.Gone, folder.Marker = true, true
-		folder.FinishedAt = at.Add(time.Duration(offset))
-		folder.Cause = &workloads.Cause{At: at, Reason: workloads.StoppedReason, Grace: 0}
+		folder.FinishedAt = stoppedAt.Add(time.Duration(offset))
+		folder.Cause = &workloads.Cause{At: stoppedAt, Reason: workloads.StoppedReason, Grace: 0}
 
 		if rapid.Bool().Draw(run, "exit code") {
 			folder.ExitCode = new(3)

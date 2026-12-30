@@ -242,7 +242,7 @@ offers:
 // prepare gets what a reserved start needs, and stores the intent to claim it.
 // A start that the worker can't take, it refuses.
 func (d *delivery) prepare(ctx context.Context, claim workloads.Claim) error {
-	offer := workloads.Offer{StartID: claim.StartID, Reservation: claim.Reservation}
+	offer := workloads.Offer{StartID: claim.StartID, Reservation: claim.Reservation, Number: 0}
 	own, cancel := context.WithCancel(ctx)
 
 	defer cancel()
@@ -298,7 +298,9 @@ func (d *delivery) refuse(ctx context.Context, claim workloads.Claim, cause erro
 		return errors.Join(err)
 	}
 
-	d.taken.refuse(workloads.Offer{StartID: claim.StartID, Reservation: claim.Reservation})
+	d.taken.refuse(
+		workloads.Offer{StartID: claim.StartID, Reservation: claim.Reservation, Number: 0},
+	)
 
 	return nil
 }

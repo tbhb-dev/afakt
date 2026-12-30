@@ -173,7 +173,7 @@ func (f Folder) Result() (Result, bool) {
 	result.Stdout.Missing, result.Stderr.Missing = true, true
 
 	switch {
-	case f.Cause != nil && (f.FinishedAt.IsZero() || !f.FinishedAt.Before(f.Cause.At)):
+	case f.causePrecedesEnd():
 		result.ExitCode, result.Reason = nil, f.Cause.Reason
 	case f.ExitCode != nil:
 	case f.Marker || f.RecordedEnd():
@@ -183,6 +183,10 @@ func (f Folder) Result() (Result, bool) {
 	}
 
 	return result, true
+}
+
+func (f Folder) causePrecedesEnd() bool {
+	return f.Cause != nil && (f.FinishedAt.IsZero() || !f.FinishedAt.Before(f.Cause.At))
 }
 
 // Preparation is what a worker needs to prepare a start before it claims it. It

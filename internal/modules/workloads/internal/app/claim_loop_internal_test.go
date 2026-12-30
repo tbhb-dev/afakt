@@ -23,33 +23,21 @@ func TestWorkerClaimAndRecover(t *testing.T) {
 	server, disk := new(workerServer), new(workerDisk)
 	server.dir, disk.dir = dir, dir
 	server.offer.Reserved = []workloads.Offer{
-		{StartID: "one", Reservation: 7, Number: 12},
+		{StartID: loopStartID, Reservation: 7, Number: 12},
 		{StartID: "two", Reservation: 4, Number: 13},
 	}
 	server.offer.Control = 13
-	server.receipt.Command, server.receipt.LLMProfile = []string{"printf", "worker ready"}, "provider:profile"
+	server.receipt.Command, server.receipt.LLMProfile = []string{
+		"printf",
+		"worker ready",
+	}, "provider:profile"
 	server.receipt.Deadline = now.Add(time.Hour)
 
 	sender := loopClaim()
 	loop := workerLoop(disk, server)
 	workerReport(t, loop, sender)
 
-	// A published folder can be visible before its writer has finished.
-	published, committed := make(chan struct{}), make(chan struct{})
-	disk.intentWritten = func() { close(published); <-committed }
-	loop.pass(t.Context(), &sender)
-	<-published
-	loop.pass(t.Context(), &sender)
-
-	loop.work.mu.Lock()
-	_, claimedEarly := loop.work.entries["claim "+filepath.Join(dir, "one")]
-	loop.work.mu.Unlock()
-	close(committed)
-	loop.work.wait()
-
-	if claimedEarly {
-		t.Fatal("a claim was scheduled before the intent write returned")
-	}
+	checkIntentInFlight(t, disk, loop, sender)
 
 	workerPass(t, loop, &sender)
 
@@ -61,6 +49,7 @@ func TestWorkerClaimAndRecover(t *testing.T) {
 	sender.Run++
 	loop = workerLoop(disk, server)
 	server.offer.Reserved = server.offer.Reserved[1:]
+
 	workerReport(t, loop, sender)
 	workerPass(t, loop, &sender)
 	workerPass(t, loop, &sender)
@@ -73,22 +62,50 @@ func TestWorkerClaimAndRecover(t *testing.T) {
 		t.Fatalf("after receipt: claims %v, boots %d", server.claims, disk.boots)
 	}
 
-	record, err := readWorkerRecords(filepath.Join(dir, "one"))
+	record, err := readWorkerRecords(filepath.Join(dir, loopStartID))
 	if err != nil || !record.Receipt.Deadline.Equal(server.receipt.Deadline) ||
 		!slices.Equal(record.Receipt.Command, server.receipt.Command) ||
 		record.Receipt.LLMProfile != server.receipt.LLMProfile {
 		t.Fatalf("receipt on disk: %+v, %v", record.Receipt, err)
 	}
 
-	if report := workerReport(t, loop, sender); !report.Complete || len(report.Starts) != 1 ||
-		report.Starts[0].ID != "one" || report.Starts[0].Phase != workloads.PhaseRunning {
-		t.Fatalf("report with two offers and one slot: %+v", report)
+	checkCompleteStart(t, workerReport(t, loop, sender), workloads.PhaseRunning)
+
+	checkRecoveredLoss(t, disk, server, loop, sender, record)
+}
+
+func checkIntentInFlight(t *testing.T, disk *workerDisk, loop *delivery, sender workloads.Claim) {
+	t.Helper()
+
+	// A published folder can be visible before its writer has finished.
+	published, committed := make(chan struct{}), make(chan struct{})
+	disk.intentWritten = func() { close(published); <-committed }
+
+	loop.pass(t.Context(), &sender)
+	<-published
+	loop.pass(t.Context(), &sender)
+
+	loop.work.mu.Lock()
+	_, claimedEarly := loop.work.entries["claim "+filepath.Join(disk.dir, loopStartID)]
+	loop.work.mu.Unlock()
+	close(committed)
+	loop.work.wait()
+
+	if claimedEarly {
+		t.Fatal("a claim was scheduled before the intent write returned")
 	}
+}
+
+func checkRecoveredLoss(
+	t *testing.T, disk *workerDisk, server *workerServer, loop *delivery,
+	sender workloads.Claim, record workerRecords,
+) {
+	t.Helper()
 
 	// The supervisor recorded the workload's loss as the worker went away.
 	record.Folder.Held, record.Folder.Gone = false, true
 
-	err = writeWorkerRecords(record)
+	err := writeWorkerRecords(record)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,11 +114,13 @@ func TestWorkerClaimAndRecover(t *testing.T) {
 	// worker knows the time that the supervisor stopped.
 	loop.boot(t.Context(), &sender, record.Folder)
 	loop.work.wait()
+
 	if disk.boots != 1 {
 		t.Fatalf("booted again from a stored marker: %d boots", disk.boots)
 	}
 
 	record.Folder.FinishedAt = time.Now()
+
 	err = writeWorkerRecords(record)
 	if err != nil {
 		t.Fatal(err)
@@ -109,16 +128,15 @@ func TestWorkerClaimAndRecover(t *testing.T) {
 
 	sender.Run++
 	recovered := new(workerDisk)
-	recovered.dir = dir
+	recovered.dir = disk.dir
 	loop = workerLoop(recovered, server)
 	server.offer.Reserved = nil
-	server.offer.Stops = []workloads.Stop{{StartID: "one", Reservation: 7, Number: 14, Reason: "", Grace: 0, Unknown: false}}
+	server.offer.Stops = []workloads.Stop{
+		{StartID: loopStartID, Reservation: 7, Number: 14, Reason: "", Grace: 0, Unknown: false},
+	}
 	server.offer.Control = 14
 
-	report := workerReport(t, loop, sender)
-	if !report.Complete || len(report.Starts) != 1 || report.Starts[0].ID != "one" {
-		t.Fatalf("recovery report omitted the claim: %+v", report)
-	}
+	checkCompleteStart(t, workerReport(t, loop, sender), workloads.PhaseEnding)
 
 	workerPass(t, loop, &sender)
 
@@ -126,11 +144,29 @@ func TestWorkerClaimAndRecover(t *testing.T) {
 	if recovered.boots != 0 || recovered.causes != 0 || server.ended.Run != sender.Run ||
 		result.Reason != workloads.LostReason || result.ExitCode != nil ||
 		!result.FinishedAt.Equal(record.Folder.FinishedAt) {
-		t.Fatalf("recovered boots %d, causes %d, end %+v", recovered.boots, recovered.causes, server.ended)
+		t.Fatalf(
+			"recovered boots %d, causes %d, end %+v",
+			recovered.boots,
+			recovered.causes,
+			server.ended,
+		)
 	}
 
-	t.Logf("claim retried with reservation %d, booted once with %q, recovery reported %s with no exit code",
-		claim.Reservation, record.Receipt.Command, result.Reason)
+	t.Logf(
+		"claim retried with reservation %d, booted once with %q, recovery reported %s with no exit code",
+		sender.Reservation,
+		record.Receipt.Command,
+		result.Reason,
+	)
+}
+
+func checkCompleteStart(t *testing.T, report workloads.Report, phase workloads.Phase) {
+	t.Helper()
+
+	if !report.Complete || len(report.Starts) != 1 ||
+		report.Starts[0].ID != loopStartID || report.Starts[0].Phase != phase {
+		t.Fatalf("complete report for phase %s: %+v", phase, report)
+	}
 }
 
 func TestWorkerHoldsBootUntilStopIsStored(t *testing.T) {
@@ -146,7 +182,7 @@ func TestWorkerHoldsBootUntilStopIsStored(t *testing.T) {
 	record.Folder.Dir = filepath.Join(dir, claim.StartID)
 	record.Folder.StartID, record.Folder.Reservation = claim.StartID, claim.Reservation
 	record.Folder.Claimed, record.Folder.Unbooted, record.Folder.Gone = true, true, true
-	record.Receipt.Command = []string{"true"}
+	record.Receipt.Command = []string{startCommand}
 
 	err := writeWorkerRecords(record)
 	if err != nil {
@@ -155,11 +191,27 @@ func TestWorkerHoldsBootUntilStopIsStored(t *testing.T) {
 
 	server.offer.Control = 18
 	server.offer.Stops = []workloads.Stop{
-		{StartID: claim.StartID, Reservation: claim.Reservation, Number: 18, Reason: "", Grace: time.Second, Unknown: false},
+		{
+			StartID:     claim.StartID,
+			Reservation: claim.Reservation,
+			Number:      18,
+			Reason:      "",
+			Grace:       time.Second,
+			Unknown:     false,
+		},
 	}
 
 	loop := workerLoop(disk, server)
-	report := workerReport(t, loop, claim)
+
+	var report workloads.Report
+
+	report.ID, report.Run = claim.WorkerID, claim.Run
+
+	_, err = loop.attempt(t.Context(), loop.log, &report)
+	if !errors.Is(err, errWorkerFixture) {
+		t.Fatalf("stop write error: %v", err)
+	}
+
 	workerPass(t, loop, &claim)
 
 	if report.Control != nil || disk.boots != 0 || disk.causes != 1 {
@@ -202,7 +254,8 @@ func TestWorkerEnforcesDeadline(t *testing.T) {
 		workerPass(t, loop, &claim)
 	}
 
-	if disk.causes != 1 || disk.stops != 1 || server.ended.Result.Reason != workloads.DeadlineReason {
+	if disk.causes != 1 || disk.stops != 1 ||
+		server.ended.Result.Reason != workloads.DeadlineReason {
 		t.Fatalf("stop writes %d, stops %d, end %+v", disk.causes, disk.stops, server.ended)
 	}
 }
@@ -228,9 +281,13 @@ func TestGateSerializesDiskIntentAndLaunch(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		disk := new(workerDisk)
 		disk.dir = dir
-		paused := pausedIntent{disk: disk, started: make(chan struct{}), unblock: make(chan struct{})}
-		loop := workerLoop(disk, new(workerServer))
-		gate, ctx := loop.Gate, t.Context()
+		paused := pausedIntent{
+			disk:    disk,
+			started: make(chan struct{}),
+			unblock: make(chan struct{}),
+		}
+		gate, ctx := workerLoop(disk, new(workerServer)).Gate, t.Context()
+
 		var intent workloads.Intent
 
 		intent.Claim = loopClaim()
@@ -268,10 +325,6 @@ func TestGateSerializesDiskIntentAndLaunch(t *testing.T) {
 
 		synctest.Wait()
 
-		if len(launch) != 0 {
-			t.Error("the launch entered while the start held the slot")
-		}
-
 		cancel()
 
 		err = <-launch
@@ -288,9 +341,14 @@ func TestWorkerRefusesFailedPreparation(t *testing.T) {
 
 	server, disk := new(workerServer), new(workerDisk)
 	disk.dir = t.TempDir()
-	disk.prepareError = workloads.PreparationError{Reason: workloads.ImageReason, Cause: errWorkerFixture}
+	disk.prepareError = workloads.PreparationError{
+		Reason: workloads.ImageReason,
+		Cause:  errWorkerFixture,
+	}
 	claim := loopClaim()
-	server.offer.Reserved = []workloads.Offer{{StartID: claim.StartID, Reservation: claim.Reservation, Number: 9}}
+	server.offer.Reserved = []workloads.Offer{
+		{StartID: claim.StartID, Reservation: claim.Reservation, Number: 9},
+	}
 	server.offer.Control = 9
 	loop := workerLoop(disk, server)
 

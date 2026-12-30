@@ -74,7 +74,7 @@ go_test(
     name = "app_test",
     srcs = [
         "claim_ends_internal_test.go",
-        "claim_loop_fake_test.go",
+        "claim_loop_fixture_internal_test.go",
         "claim_loop_internal_test.go",
         "content_fake_test.go",
         "content_output_test.go",

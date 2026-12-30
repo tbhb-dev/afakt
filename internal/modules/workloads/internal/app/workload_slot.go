@@ -75,7 +75,7 @@ type Gate struct {
 
 // NewGate returns the gate of a worker on platform, which a release names such as
 // darwin_arm64.
-func NewGate(launches Slot, starts Slot, platform string, log *slog.Logger) *Gate {
+func NewGate(launches, starts Slot, platform string, log *slog.Logger) *Gate {
 	gate := new(Gate)
 	gate.slot, gate.launches = Slots{launches, starts}, launches
 	gate.platform, gate.log = platform, log
@@ -183,7 +183,11 @@ func (g *Gate) Take(ctx context.Context) error {
 }
 
 // Reserve saves the intent if neither a launch nor another start holds the slot.
-func (g *Gate) Reserve(ctx context.Context, recorder IntentRecorder, intent workloads.Intent) error {
+func (g *Gate) Reserve(
+	ctx context.Context,
+	recorder IntentRecorder,
+	intent workloads.Intent,
+) error {
 	g.taking.Lock()
 	defer g.taking.Unlock()
 
