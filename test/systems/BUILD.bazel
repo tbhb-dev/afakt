@@ -10,7 +10,7 @@ go_test(
     name = "systems_test",
     size = "small",
     srcs = [
-        "moved_test.go",
+        "osdrivers_test.go",
         "systems_test.go",
     ],
     # The test reads every Go file, so every file is its input.
