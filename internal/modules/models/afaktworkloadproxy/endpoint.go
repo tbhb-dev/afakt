@@ -18,8 +18,8 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
 )
 
-// New builds the model and credential endpoints of a workload.
-func New(
+// NewEndpoint builds the model and credential endpoints of a workload.
+func NewEndpoint(
 	workloadID, profile, socket string, brokered map[string]http.Handler,
 ) (*llmproxy.Endpoint, error) {
 	modelHosts := []string{}

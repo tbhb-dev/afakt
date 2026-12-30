@@ -23,7 +23,7 @@ func build(p cli.Process, log *slog.Logger) (*afaktworkloadproxy.Module, error) 
 
 	id, profile, socket := proxy.Workload()
 
-	endpoint, err := models.New(id, profile, socket, proxy.Hosts())
+	endpoint, err := models.NewEndpoint(id, profile, socket, proxy.Hosts())
 	if err != nil {
 		return nil, err
 	}

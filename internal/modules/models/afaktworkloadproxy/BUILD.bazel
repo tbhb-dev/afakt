@@ -8,7 +8,7 @@ repo_files()
 
 go_library(
     name = "afaktworkloadproxy",
-    srcs = ["module.go"],
+    srcs = ["endpoint.go"],
     importpath = "go.tbhb.dev/afakt/internal/modules/models/afaktworkloadproxy",
     visibility = ["//:__subpackages__"],
     deps = [
