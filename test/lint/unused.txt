@@ -3,7 +3,9 @@
 
 # Functions that no program reaches on Linux, for //:deadcode_test. Whoever deletes
 # or uses one takes it off, and nobody adds one: code for later comes with the
-# change that calls it.
+# change that calls it. Entries for the new tree (`internal/modules/`,
+# `internal/platform/`, `internal/httpapi/`, and `sdk/`) go in files under
+# `test/lint/unused/*.txt`, one per area.
 
 # They keep a secret out of logs. Nothing should ever reach them, so they stay.
 internal/domain/secret/agysignin.go AgySignIn.Format

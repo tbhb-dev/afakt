@@ -134,6 +134,15 @@ internal/modules/workloads/internal/adapters/imagedisk/layer.go blobReader.Close
 internal/modules/workloads/internal/adapters/imagedisk/publish.go Open
 internal/modules/workloads/internal/adapters/imagedisk/publish.go Publish
 
+# The image adapters of RFC 0018's workloads module will call cow after the switch:
+# tbhb-dev/afakt#3008.
+internal/modules/workloads/internal/adapters/cow/cow.go Blank
+internal/modules/workloads/internal/adapters/cow/cow.go Clone
+internal/modules/workloads/internal/adapters/cow/cow.go CloneFile
+internal/modules/workloads/internal/adapters/cow/cow.go copyData
+internal/modules/workloads/internal/adapters/cow/cow.go duplicate
+internal/modules/workloads/internal/adapters/cow/cow.go finish
+
 # The server program of the workloads module will call them, from the switch on: tbhb-dev/afakt#2758.
 internal/modules/workloads/internal/store/content_repo.go Store.BeginContent
 internal/modules/workloads/internal/store/content_repo.go Store.CompleteContent
@@ -488,12 +497,3 @@ internal/modules/workloads/internal/app/workload_dial.go window.pass
 internal/modules/workloads/internal/app/workload_model.go Model
 internal/modules/workloads/internal/app/workload_refusals.go newRefusals
 internal/modules/workloads/internal/app/workload_refusals.go refusals.record
-
-# The image adapters of RFC 0018's workloads module will call cow after the switch:
-# tbhb-dev/afakt#3008.
-internal/modules/workloads/internal/adapters/cow/cow.go Blank
-internal/modules/workloads/internal/adapters/cow/cow.go Clone
-internal/modules/workloads/internal/adapters/cow/cow.go CloneFile
-internal/modules/workloads/internal/adapters/cow/cow.go copyData
-internal/modules/workloads/internal/adapters/cow/cow.go duplicate
-internal/modules/workloads/internal/adapters/cow/cow.go finish
