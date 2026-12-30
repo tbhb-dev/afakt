@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/adapter/outbound/store/dialect"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
@@ -37,7 +38,7 @@ func (s workloadReader) Start(
 
 	var (
 		start          workload.Start
-		created, age   storedTime
+		created, age   dialect.Time
 		deadline       sql.NullInt64
 		status         startStatus
 		stdout, stderr streamStatus
