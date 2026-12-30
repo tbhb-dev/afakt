@@ -73,7 +73,7 @@ func TestEventOutlivesItsBody(t *testing.T) {
 
 			return nil
 		})
-	other := strings.NewReplacer(`:42`, `:97`, `1296269`, `7777777`, commit, commit[20:]+commit[:20])
+	other := strings.NewReplacer(`:42`, `:97`, `1296269`, `7777777`, commit, "a"+commit[1:])
 
 	serve(handler, request(t, payload))
 

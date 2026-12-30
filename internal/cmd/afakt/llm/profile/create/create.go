@@ -99,7 +99,9 @@ func NewCmdCreate(deps factory.Factory, run Runner) *cobra.Command {
 		"LLM providers: " + providers() + "\n\n" +
 		"Exit status: 0 if the profile is ready or on help, 1 on failure, 2 on an interrupt."
 	cmd.Example = "  afakt llm profile create claude-code primary"
-	cmd.Args = cmdutil.WrapArgs(cobra.ExactArgs(2)) //nolint:mnd // The provider and the name.
+	const positional = 2 // The provider and the name.
+
+	cmd.Args = cmdutil.WrapArgs(cobra.ExactArgs(positional))
 	given := cmd.Flags().String("secret", "", "Use the saved secret with this name or ID")
 
 	cmd.RunE = func(command *cobra.Command, args []string) error {
