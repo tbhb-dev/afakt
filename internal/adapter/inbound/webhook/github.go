@@ -5,6 +5,7 @@ package webhook
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
@@ -211,9 +212,7 @@ func (r *refusals) add(ctx context.Context, log *slog.Logger, status int, field 
 	defer r.mu.Unlock()
 
 	r.counts[status]++
-	if status == http.StatusUnprocessableEntity {
-		r.field = field
-	}
+	r.field = cmp.Or(field, r.field) // Only a 422 has one.
 
 	r.sometimes.Do(func() {
 		var counts []any

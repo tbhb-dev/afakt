@@ -22,8 +22,6 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/event"
 )
 
-func publishes(context.Context, event.External) error { return nil }
-
 func serve(handler http.Handler, req *http.Request) *httptest.ResponseRecorder {
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
@@ -46,8 +44,7 @@ func lines(logs *bytes.Buffer) []string {
 	var found []string
 
 	for line := range strings.Lines(logs.String()) {
-		_, said, _ := strings.Cut(strings.TrimSuffix(line, "\n"), " ")
-		found = append(found, said)
+		found = append(found, line[strings.Index(line, " ")+1:len(line)-1])
 	}
 
 	logs.Reset()
@@ -57,23 +54,17 @@ func lines(logs *bytes.Buffer) []string {
 
 // refusedLine is the log line about refused webhooks.
 func refusedLine(unauthorized, tooLarge, wrongForm, unavailable int, field string) string {
-	line := fmt.Sprintf(`level=WARN msg="refused webhooks" 401=%d 413=%d 422=%d 503=%d`,
-		unauthorized, tooLarge, wrongForm, unavailable)
-	if field != "" {
-		line += " field=" + field
-	}
+	line := fmt.Sprintf(`level=WARN msg="refused webhooks" 401=%d 413=%d 422=%d 503=%d field=%s`,
+		unauthorized, tooLarge, wrongForm, unavailable, field)
 
-	return line
+	return strings.TrimSuffix(line, " field=") // Only a 422 names a field.
 }
 
 // What an event takes from a body doesn't change when later requests use the same buffers.
 func TestEventOutlivesItsBody(t *testing.T) {
 	t.Parallel()
 
-	var (
-		published []event.External
-		said      []string
-	)
+	published, said := []event.External(nil), []string(nil)
 
 	handler := webhook.GitHub(slog.New(slog.DiscardHandler), keyOf(key),
 		func(_ context.Context, got event.External) error {
