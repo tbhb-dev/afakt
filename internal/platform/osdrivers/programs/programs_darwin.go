@@ -35,9 +35,6 @@ func (MacOS) Platform() string { return "darwin_" + runtime.GOARCH }
 // Executable returns name, because programs have no suffix here.
 func (MacOS) Executable(name string) string { return name }
 
-// CheckWorkloads returns nil, because workloads run here.
-func (MacOS) CheckWorkloads() error { return nil }
-
 // Point moves a symbolic link.
 func (MacOS) Point(link, target string) error {
 	return Point(link, target)

@@ -14,8 +14,6 @@ import (
 
 var _ Driver = Windows{}
 
-var errWorkloads = errors.New("local workloads require macOS or Linux")
-
 // Windows finds the programs of one user. It can't make links yet, so nothing can
 // be installed with it.
 type Windows struct{}
@@ -40,9 +38,6 @@ func (Windows) Platform() string { return "windows_" + runtime.GOARCH }
 
 // Executable adds the suffix that Windows needs to run a program.
 func (Windows) Executable(name string) string { return name + ".exe" }
-
-// CheckWorkloads returns an error, because afakt-workload can't start a VM here yet.
-func (Windows) CheckWorkloads() error { return errWorkloads }
 
 // Point returns [errors.ErrUnsupported]. Symbolic links need a privilege here, and
 // nothing makes junctions yet.

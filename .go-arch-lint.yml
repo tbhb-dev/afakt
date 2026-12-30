@@ -952,7 +952,8 @@ deps:
   platform_capture: {mayDependOn: [platform_capture]}
   workloads_hypervisor: {mayDependOn: [workloads_hypervisor, mod_workloads]}
   workloads_hypervisor_host:
-    mayDependOn: [workloads_hypervisor, workloads_cloudhypervisor, workloads_vz]
+    mayDependOn: [workloads_hypervisor, workloads_cloudhypervisor, workloads_vz, mod_workloads,
+                  workloads_hypervisor_host]  # Its test for Windows is in a package of its own.
   workloads_cloudhypervisor:
     mayDependOn: [workloads_cloudhypervisor, workloads_hypervisor, workloads_vmsandbox, mod_workloads,
                   platform_capture]

@@ -48,11 +48,6 @@ func Run(t *testing.T, driver programs.Driver, system string) {
 		t.Errorf("got the platform %q and the file %q", platform, file)
 	}
 
-	err := driver.CheckWorkloads()
-	if err != nil {
-		t.Errorf("this system runs local workloads, but got %v", err)
-	}
-
 	for name, check := range map[string]func(*testing.T, programs.Driver, string){
 		"replace":      replace,
 		"never absent": neverAbsent,

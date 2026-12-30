@@ -44,11 +44,6 @@ func TestNames(t *testing.T) {
 	if platform != "windows_"+runtime.GOARCH || file != "afakt.exe" {
 		t.Errorf("got the platform %q and the file %q", platform, file)
 	}
-
-	err := driver.CheckWorkloads()
-	if err == nil || err.Error() != "local workloads require macOS or Linux" {
-		t.Errorf("got the error %v for local workloads", err)
-	}
 }
 
 func TestLinks(t *testing.T) {

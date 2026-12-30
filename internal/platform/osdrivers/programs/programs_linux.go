@@ -40,9 +40,6 @@ func (Linux) Platform() string { return "linux_" + runtime.GOARCH }
 // Executable returns name, because programs have no suffix here.
 func (Linux) Executable(name string) string { return name }
 
-// CheckWorkloads returns nil, because workloads run here.
-func (Linux) CheckWorkloads() error { return nil }
-
 // Point moves a symbolic link.
 func (Linux) Point(link, target string) error {
 	return Point(link, target)
