@@ -1,0 +1,30 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+
+repo_files()
+
+go_library(
+    name = "testutil",
+    testonly = True,
+    srcs = [
+        "doc.go",
+        "files.go",
+        "program.go",
+        "scripts.go",
+        "server.go",
+        "service.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/internal/platform/testutil",
+    visibility = ["//:__subpackages__"],
+    deps = ["//vendor/github.com/rogpeppe/go-internal/testscript"],
+)
+
+go_test(
+    name = "testutil_test",
+    srcs = ["service_test.go"],
+    deps = [":testutil"],
+)
