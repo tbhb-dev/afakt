@@ -22,9 +22,8 @@ import (
 	"testing/synctest"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/adapter/inbound/webhook"
-	"go.tbhb.dev/afakt/internal/domain/event"
-	"go.tbhb.dev/afakt/internal/domain/secret"
+	"go.tbhb.dev/afakt/internal/modules/github"
+	"go.tbhb.dev/afakt/internal/modules/github/internal/webhook"
 )
 
 const (
@@ -36,7 +35,7 @@ const (
 
 var errAway = errors.New("NATS is away")
 
-func keyOf(text string) secret.Bytes { return secret.NewBytes([]byte(text)) }
+func keyOf(text string) func() []byte { return func() []byte { return []byte(text) } }
 
 // A refusal that leaves the body unread is sent at once, while the body is still unsent. It
 // needs a real socket, because net/http decides there when the answer leaves.
@@ -48,7 +47,7 @@ func TestAnswersBeforeTheBody(t *testing.T) {
 		"no signature": {key, ""},
 		"too large":    {key, "X-Hub-Signature-256: sha256=00\r\n"},
 	} {
-		server := httptest.NewServer(webhook.GitHub(slog.New(slog.DiscardHandler),
+		server := httptest.NewServer(webhook.Receiver(slog.New(slog.DiscardHandler),
 			keyOf(test.secret), nil))
 		t.Cleanup(server.Close)
 
@@ -228,7 +227,7 @@ func declaredLengths(full string) []delivery {
 	}
 }
 
-func TestGitHub(t *testing.T) {
+func TestReceiver(t *testing.T) {
 	t.Parallel()
 
 	for _, testCase := range deliveries() {
@@ -238,8 +237,8 @@ func TestGitHub(t *testing.T) {
 			var logs bytes.Buffer
 
 			calls := 0
-			handler := webhook.GitHub(slog.New(slog.NewTextHandler(&logs, nil)), keyOf(key),
-				func(context.Context, event.External) error {
+			handler := webhook.Receiver(slog.New(slog.NewTextHandler(&logs, nil)), keyOf(key),
+				func(context.Context, github.Webhook) error {
 					calls++
 
 					return nil
@@ -259,13 +258,13 @@ func TestGitHub(t *testing.T) {
 }
 
 // Without a secret, the handler refuses before it reads the body.
-func TestGitHubWithoutSecret(t *testing.T) {
+func TestReceiverWithoutSecret(t *testing.T) {
 	t.Parallel()
 
 	req := request(t, payload)
 	req.Body = io.NopCloser(unread{t})
 	rec := httptest.NewRecorder()
-	webhook.GitHub(slog.New(slog.DiscardHandler), keyOf(""), nil)(rec, req)
+	webhook.Receiver(slog.New(slog.DiscardHandler), keyOf(""), nil)(rec, req)
 
 	if rec.Code != http.StatusUnauthorized {
 		t.Error("status", rec.Code)
@@ -284,7 +283,7 @@ func (s slow) Read(into []byte) (int, error) {
 	return n, err
 }
 
-func waits(ctx context.Context, _ event.External) error {
+func waits(ctx context.Context, _ github.Webhook) error {
 	<-ctx.Done()
 
 	return ctx.Err()
@@ -292,17 +291,17 @@ func waits(ctx context.Context, _ event.External) error {
 
 // A publish that fails, or that waits, gets 503 four seconds after the start at most,
 // also after a slow upload.
-func TestGitHubPublishFails(t *testing.T) {
+func TestReceiverPublishFails(t *testing.T) {
 	t.Parallel()
 
 	for _, testCase := range []struct {
 		name    string
-		publish func(context.Context, event.External) error
+		publish func(context.Context, github.Webhook) error
 		after   time.Duration
 		logged  string
 		slow    bool
 	}{
-		{"fails", func(context.Context, event.External) error { return errAway }, 0, "NATS is away", false},
+		{"fails", func(context.Context, github.Webhook) error { return errAway }, 0, "NATS is away", false},
 		{"waits", waits, 4 * time.Second, "deadline exceeded", false},
 		{"slow upload", waits, 4 * time.Second, "deadline exceeded", true},
 	} {
@@ -319,7 +318,7 @@ func TestGitHubPublishFails(t *testing.T) {
 					req.Body = io.NopCloser(slow{req.Body})
 				}
 
-				webhook.GitHub(log, keyOf(key), testCase.publish)(rec, req)
+				webhook.Receiver(log, keyOf(key), testCase.publish)(rec, req)
 
 				if rec.Code != http.StatusServiceUnavailable ||
 					time.Since(start) != testCase.after {

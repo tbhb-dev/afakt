@@ -17,8 +17,8 @@ import (
 	"strings"
 	"testing"
 
-	"go.tbhb.dev/afakt/internal/adapter/inbound/webhook"
-	"go.tbhb.dev/afakt/internal/domain/event"
+	"go.tbhb.dev/afakt/internal/modules/github"
+	"go.tbhb.dev/afakt/internal/modules/github/internal/webhook"
 )
 
 func TestWebhookSecretFile(t *testing.T) {
@@ -49,9 +49,12 @@ func TestWebhookSecretFile(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			if got := fmt.Sprintf("%v %#v", secret, secret); got != "[secret] [secret]" {
-				t.Errorf("printed %q, want only the mask", got)
+			if got := string(secret()); got != testCase.key {
+				t.Errorf("the key is %q, want %q", got, testCase.key)
 			}
+
+			checkUnprinted(t, testCase.key, struct{ key func() []byte }{secret}, secret,
+				webhook.Receiver(slog.New(slog.DiscardHandler), secret, nil))
 
 			mac := hmac.New(sha256.New, []byte(testCase.key))
 			_, _ = mac.Write([]byte(payload))
@@ -64,8 +67,8 @@ func TestWebhookSecretFile(t *testing.T) {
 			req.Header.Set("X-Hub-Signature-256", "sha256="+hex.EncodeToString(mac.Sum(nil)))
 
 			resp := httptest.NewRecorder()
-			webhook.GitHub(slog.New(slog.DiscardHandler), secret,
-				func(context.Context, event.External) error { return nil })(resp, req)
+			webhook.Receiver(slog.New(slog.DiscardHandler), secret,
+				func(context.Context, github.Webhook) error { return nil })(resp, req)
 
 			if resp.Code != http.StatusAccepted {
 				t.Errorf("webhook status %d, want %d", resp.Code, http.StatusAccepted)
@@ -80,12 +83,30 @@ func TestWebhookSecretMissing(t *testing.T) {
 	t.Parallel()
 
 	secret, err := webhook.ReadSecret("")
-	if err != nil || secret.Reveal() != nil {
-		t.Fatalf("no path gives %q, %v, want no key and no error", secret.Reveal(), err)
+	if err != nil || secret() != nil {
+		t.Fatalf("no path gives %v, want no key and no error", err)
 	}
 
 	_, err = webhook.ReadSecret(t.TempDir()) // A folder can't be read as a file.
 	if err == nil || !strings.Contains(err.Error(), "AFAKT_WEBHOOKS_GITHUB_SECRET_FILE") {
 		t.Fatalf("unreadable path gives %v, want an error that names the setting", err)
+	}
+}
+
+// checkUnprinted formats each value, and fails if the key's bytes are in the result, as
+// text, in hexadecimal, or as numbers.
+func checkUnprinted(t *testing.T, key string, values ...any) {
+	t.Helper()
+
+	numbers := strings.Trim(fmt.Sprintf("%d", []byte(key)), "[]")
+	forms := []string{key, fmt.Sprintf("%x", key), numbers}
+
+	for _, value := range values {
+		printed := fmt.Sprintf("%v %+v %#v %s %q %x", value, value, value, value, value, value)
+		for _, form := range forms {
+			if strings.Contains(printed, form) {
+				t.Errorf("%T prints the key: %s", value, printed)
+			}
+		}
 	}
 }

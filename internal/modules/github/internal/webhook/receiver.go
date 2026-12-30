@@ -23,8 +23,7 @@ import (
 
 	"golang.org/x/time/rate"
 
-	"go.tbhb.dev/afakt/internal/domain/event"
-	"go.tbhb.dev/afakt/internal/domain/secret"
+	"go.tbhb.dev/afakt/internal/modules/github"
 )
 
 // The limits of what the receiver reads and accepts. The design is
@@ -73,10 +72,10 @@ var (
 	_ error = (*json.SemanticError)(nil) // errortype: json returns it as a pointer.
 )
 
-// GitHub publishes an event for each pull_request webhook that key signed. It answers
-// 202 only if publish succeeds. All requests share the handler's limits.
-func GitHub(
-	log *slog.Logger, key secret.Bytes, publish func(context.Context, event.External) error,
+// Receiver publishes each pull_request webhook that key signed. It answers 202 only if
+// publish succeeds. All requests share the handler's limits.
+func Receiver(
+	log *slog.Logger, key func() []byte, publish func(context.Context, github.Webhook) error,
 ) http.HandlerFunc {
 	refused := new(refusals)
 	refused.counts, refused.sometimes.Interval = map[int]int{}, refusalLogTime
@@ -95,8 +94,8 @@ func GitHub(
 
 type receiver struct {
 	log     *slog.Logger
-	key     secret.Bytes
-	publish func(context.Context, event.External) error
+	key     func() []byte
+	publish func(context.Context, github.Webhook) error
 	// places has a buffer for each body that the receiver can still take.
 	places  chan *bytes.Buffer
 	signed  *rate.Limiter
@@ -118,7 +117,7 @@ func (r *receiver) serve(writer http.ResponseWriter, req *http.Request) {
 	// Nothing may keep a part of the body, because the next request overwrites it.
 	defer func() { r.places <- body }()
 
-	refusal = readSigned(writer, req, r.key.Reveal(), body)
+	refusal = readSigned(writer, req, r.key(), body)
 	// This limit comes after the signature, so that false requests don't use it up.
 	if refusal == 0 && !r.signed.Allow() {
 		refusal = http.StatusServiceUnavailable
@@ -136,7 +135,7 @@ func (r *receiver) serve(writer http.ResponseWriter, req *http.Request) {
 // admit takes a place for the body of req, or returns the status that refuses it unread.
 func (r *receiver) admit(req *http.Request) (*bytes.Buffer, int) {
 	switch {
-	case len(r.key.Reveal()) == 0 || req.Header.Get("X-Hub-Signature-256") == "":
+	case len(r.key()) == 0 || req.Header.Get("X-Hub-Signature-256") == "":
 		return nil, http.StatusUnauthorized
 	case req.ContentLength > maxPayload:
 		return nil, http.StatusRequestEntityTooLarge
@@ -278,11 +277,11 @@ func readSigned(
 	return 0
 }
 
-// translate returns the event of a signed pull_request webhook, without its time of
+// translate returns what a signed pull_request webhook says, without its time of
 // arrival, or else the name of the value that has the wrong form.
-func translate(delivery string, body []byte) (event.External, string) {
+func translate(delivery string, body []byte) (github.Webhook, string) {
 	var (
-		none event.External
+		none github.Webhook
 		hook pullRequestWebhook
 	)
 
@@ -309,9 +308,8 @@ func translate(delivery string, body []byte) (event.External, string) {
 		return none, "pull_request.updated_at"
 	}
 
-	return event.External{
-		ID: "github:" + delivery, System: "github", Source: "https://github.com",
-		Time: time.Time{}, Kind: "pull", Record: string(hook.Number),
+	return github.Webhook{
+		ID: "github:" + delivery, Time: time.Time{}, Kind: "pull", Record: string(hook.Number),
 		RepositoryID: string(hook.Repository.ID), Version: hook.PullRequest.Head.SHA,
 		ChangedAt: changedAt,
 	}, ""

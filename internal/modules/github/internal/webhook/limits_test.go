@@ -18,8 +18,8 @@ import (
 	"testing/synctest"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/adapter/inbound/webhook"
-	"go.tbhb.dev/afakt/internal/domain/event"
+	"go.tbhb.dev/afakt/internal/modules/github"
+	"go.tbhb.dev/afakt/internal/modules/github/internal/webhook"
 )
 
 func serve(handler http.Handler, req *http.Request) *httptest.ResponseRecorder {
@@ -65,10 +65,10 @@ func refusedLine(unauthorized, tooLarge, wrongForm, unavailable int, field strin
 func TestEventOutlivesItsBody(t *testing.T) {
 	t.Parallel()
 
-	published, said := []event.External(nil), []string(nil)
+	published, said := []github.Webhook(nil), []string(nil)
 
-	handler := webhook.GitHub(slog.New(slog.DiscardHandler), keyOf(key),
-		func(_ context.Context, got event.External) error {
+	handler := webhook.Receiver(slog.New(slog.DiscardHandler), keyOf(key),
+		func(_ context.Context, got github.Webhook) error {
 			published, said = append(published, got), append(said, fmt.Sprint(got))
 
 			return nil
@@ -91,8 +91,8 @@ func TestTenPlaces(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		logs, waiting := new(bytes.Buffer), new(sync.WaitGroup)
 		release := make(chan struct{})
-		handler := webhook.GitHub(slog.New(slog.NewTextHandler(logs, nil)), keyOf(key),
-			func(context.Context, event.External) error {
+		handler := webhook.Receiver(slog.New(slog.NewTextHandler(logs, nil)), keyOf(key),
+			func(context.Context, github.Webhook) error {
 				<-release
 
 				return nil
@@ -138,7 +138,7 @@ func TestTenPlaces(t *testing.T) {
 //nolint:paralleltest // It counts the allocations of the whole process.
 func TestBodiesReuseMemory(t *testing.T) {
 	body := strings.Repeat(" ", 5<<20)
-	handler := webhook.GitHub(slog.New(slog.DiscardHandler), keyOf(key), nil)
+	handler := webhook.Receiver(slog.New(slog.DiscardHandler), keyOf(key), nil)
 
 	for index := range 11 {
 		var before, after runtime.MemStats
@@ -165,8 +165,8 @@ func TestSignedRate(t *testing.T) {
 		var logs bytes.Buffer
 
 		calls := 0
-		handler := webhook.GitHub(slog.New(slog.NewTextHandler(&logs, nil)), keyOf(key),
-			func(context.Context, event.External) error {
+		handler := webhook.Receiver(slog.New(slog.NewTextHandler(&logs, nil)), keyOf(key),
+			func(context.Context, github.Webhook) error {
 				calls++
 
 				return nil
@@ -214,7 +214,7 @@ func (c refusalCase) check(t *testing.T) {
 	t.Helper()
 
 	logs, waiting := new(bytes.Buffer), new(sync.WaitGroup)
-	handler := webhook.GitHub(slog.New(slog.NewTextHandler(logs, nil)), keyOf(key), nil)
+	handler := webhook.Receiver(slog.New(slog.NewTextHandler(logs, nil)), keyOf(key), nil)
 	refuse := func(times int) []string {
 		for sent := range times {
 			req := c.build(t, c.body)
@@ -285,7 +285,7 @@ func everyRefusalSequence(t *testing.T) {
 	bodies := []string{with(`:42`, `:"sneaky"`), with(`1296269`, `"sneaky"`)}
 
 	for sequence := range 1 << 12 { // Four steps, six times.
-		handler := webhook.GitHub(log, keyOf(key), nil)
+		handler := webhook.Receiver(log, keyOf(key), nil)
 
 		// count has the refused signatures, and the values in the wrong form.
 		want, count, field, logged := []string(nil), [2]int{}, "", time.Time{}
