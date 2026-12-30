@@ -1,9 +1,6 @@
-//go:build !android
-
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package service schedules jobs with the current user's systemd manager.
 package service
 
 import (
@@ -20,7 +17,6 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/platform/atomicfile"
-	"go.tbhb.dev/afakt/internal/platform/osdrivers/service"
 )
 
 const (
@@ -28,26 +24,33 @@ const (
 	private   = 0o700
 )
 
-var _ error = (*exec.ExitError)(nil)
+var (
+	_ Driver = Systemd{}
+	_ error  = (*exec.ExitError)(nil)
+)
 
 var (
 	errNoBus = errors.New("can't reach systemd's user manager: sign in or enable lingering")
 	errJob   = errors.New("use an absolute command, a positive interval, and no CR, LF, or NUL")
 )
 
-// Driver implements [service.Driver].
-type Driver struct {
-	service.Unsupported
+// Systemd implements [Driver] with the current user's systemd manager. It
+// schedules jobs, and can't control their processes yet.
+type Systemd struct {
+	Unsupported
 
 	Run    func(ctx context.Context, program string, args ...string) (string, error)
 	Prefix string
 }
 
-// New returns the driver for the current user.
-func New() Driver { return Driver{Unsupported: service.Unsupported{}, Run: run, Prefix: "afakt-"} }
+// New returns the driver of this system. afaktup doesn't use [Systemd] yet.
+func New() Unsupported { return Unsupported{} }
 
-// Enable implements [service.Driver].
-func (d Driver) Enable(ctx context.Context, job service.Job) (string, error) {
+// NewSystemd returns the systemd driver for the current user.
+func NewSystemd() Systemd { return Systemd{Unsupported: Unsupported{}, Run: run, Prefix: "afakt-"} }
+
+// Enable implements [Driver].
+func (d Systemd) Enable(ctx context.Context, job Job) (string, error) {
 	timer, unit, err := d.paths(ctx, job.Name)
 	if err != nil {
 		return "", err
@@ -82,8 +85,8 @@ func (d Driver) Enable(ctx context.Context, job service.Job) (string, error) {
 	return d.linger(ctx, job.Name), nil
 }
 
-// Disable implements [service.Driver].
-func (d Driver) Disable(ctx context.Context, name string) error {
+// Disable implements [Driver].
+func (d Systemd) Disable(ctx context.Context, name string) error {
 	timer, unit, err := d.paths(ctx, name)
 	if err == nil {
 		_, err = d.system(ctx, "stop", filepath.Base(timer), filepath.Base(unit))
@@ -112,8 +115,8 @@ func (d Driver) Disable(ctx context.Context, name string) error {
 	return errors.Join(removeErr, err)
 }
 
-// Enabled implements [service.Driver].
-func (d Driver) Enabled(ctx context.Context, name string) (bool, error) {
+// Enabled implements [Driver].
+func (d Systemd) Enabled(ctx context.Context, name string) (bool, error) {
 	props := "--property=LoadState,UnitFileState,ActiveState"
 	out, err := d.system(ctx, "show", props, d.Prefix+name+".timer")
 	lines := strings.Split(out, "\n")
@@ -140,12 +143,12 @@ func run(ctx context.Context, program string, args ...string) (string, error) {
 		}
 	}
 
-	out, err := service.Run(ctx, program, args...)
+	out, err := Run(ctx, program, args...)
 
 	return out, errors.Join(err)
 }
 
-func (d Driver) system(ctx context.Context, command string, args ...string) (string, error) {
+func (d Systemd) system(ctx context.Context, command string, args ...string) (string, error) {
 	out, err := d.Run(ctx, systemctl, append([]string{"--user", command}, args...)...)
 	exit, _ := errors.AsType[*exec.ExitError](err)
 
@@ -161,7 +164,7 @@ func (d Driver) system(ctx context.Context, command string, args ...string) (str
 	}
 }
 
-func (d Driver) paths(ctx context.Context, name string) (string, string, error) {
+func (d Systemd) paths(ctx context.Context, name string) (string, string, error) {
 	out, err := d.system(ctx, "show", "--property=UnitPath", "--value")
 	if err != nil {
 		return "", "", err
@@ -185,7 +188,7 @@ func checkUnit(path string) error {
 		return fmt.Errorf("%s: %w", path, os.ErrInvalid)
 	}
 
-	return errors.Join(service.Ours(path))
+	return errors.Join(Ours(path))
 }
 
 func remove(path string) error {
@@ -197,7 +200,7 @@ func remove(path string) error {
 	return errors.Join(err)
 }
 
-func (d Driver) linger(ctx context.Context, name string) string {
+func (d Systemd) linger(ctx context.Context, name string) string {
 	uid := strconv.Itoa(os.Getuid())
 	out, err := d.Run(ctx, "loginctl", "show-user", uid, "--property=Linger", "--value")
 
@@ -211,7 +214,7 @@ func (d Driver) linger(ctx context.Context, name string) string {
 	}
 }
 
-func render(job service.Job) ([]byte, []byte, error) {
+func render(job Job) ([]byte, []byte, error) {
 	if len(job.Command) == 0 || !filepath.IsAbs(job.Command[0]) || job.Every <= 0 {
 		return nil, nil, errJob
 	}
@@ -227,7 +230,7 @@ func render(job service.Job) ([]byte, []byte, error) {
 		command[i] = `"` + strings.ReplaceAll(escape.Replace(arg), "$", "$$") + `"`
 	}
 
-	header := "# " + service.Marker + "\n"
+	header := "# " + Marker + "\n"
 	unit := header + "[Service]\nType=exec\nRuntimeMaxSec=15min\nTimeoutStopSec=10s\n"
 	unit += "ExecStart=" + strings.Join(command, " ") + "\n"
 

@@ -20,7 +20,6 @@ import (
 	"pgregory.net/rapid"
 
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/service"
-	seam "go.tbhb.dev/afakt/internal/platform/osdrivers/service"
 )
 
 // agent sets a home folder of the test's own, so that no definition gets near
@@ -32,6 +31,16 @@ func agent(t *testing.T, label string) string {
 	t.Setenv("HOME", home)
 
 	return filepath.Join(home, "Library", "LaunchAgents", label+".plist")
+}
+
+// The driver of this system is the one that a person's jobs run with.
+func TestNew(t *testing.T) {
+	t.Parallel()
+
+	driver := service.New()
+	if driver.Run == nil || driver.Session != service.Aqua || driver.Prefix != "dev.afakt." {
+		t.Errorf("got the session %q and the prefix %q", driver.Session, driver.Prefix)
+	}
 }
 
 //nolint:paralleltest // It sets HOME.
@@ -47,7 +56,7 @@ func TestForeignAgentStays(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	_, err = driver.Enable(t.Context(), seam.Job{Name: "it", Command: nil, Every: 0})
+	_, err = driver.Enable(t.Context(), service.Job{Name: "it", Command: nil, Every: 0})
 	if err == nil || driver.Disable(t.Context(), "it") == nil || read(path) != "theirs" {
 		t.Errorf("a foreign agent: %v, now %q", err, read(path))
 	}
@@ -62,7 +71,7 @@ func TestNoSession(t *testing.T) {
 	noSession := exit(t, 125)
 	driver.Run = func(context.Context, string, ...string) (string, error) { return "", noSession }
 
-	job := seam.Job{Name: "it", Command: []string{"/a&b"}, Every: time.Minute}
+	job := service.Job{Name: "it", Command: []string{"/a&b"}, Every: time.Minute}
 
 	note, err := driver.Enable(t.Context(), job)
 	if err != nil || !strings.Contains(note, "sign in") {
@@ -71,7 +80,7 @@ func TestNoSession(t *testing.T) {
 
 	extract := []string{"-extract", "ProgramArguments.0", "raw", path}
 
-	out, err := seam.Run(t.Context(), "/usr/bin/plutil", extract...)
+	out, err := service.Run(t.Context(), "/usr/bin/plutil", extract...)
 	if err != nil || out != "/a&b" {
 		t.Errorf("the definition: %q, %v", out, err)
 	}
@@ -194,7 +203,7 @@ func TestAnyOrder(t *testing.T) {
 }
 
 // expect enables or disables the job and looks at what that leaves behind.
-func (l *launchd) expect(run *rapid.T, driver service.Driver) {
+func (l *launchd) expect(run *rapid.T, driver service.Launchd) {
 	command := rapid.SampledFrom([]string{"", "/one", "/two"}).Draw(run, "command, or disable")
 	l.fails = rapid.IntRange(0, 4).Draw(run, "launchctl fails at 0") == 0
 	// Never a multiple of the time between two questions.
@@ -205,7 +214,7 @@ func (l *launchd) expect(run *rapid.T, driver service.Driver) {
 	if command == "" {
 		err = driver.Disable(run.Context(), "it")
 	} else {
-		job := seam.Job{Name: "it", Command: []string{command}, Every: time.Minute}
+		job := service.Job{Name: "it", Command: []string{command}, Every: time.Minute}
 		_, err = driver.Enable(run.Context(), job)
 	}
 
@@ -221,7 +230,7 @@ func (l *launchd) expect(run *rapid.T, driver service.Driver) {
 }
 
 // expectEnabled compares the driver's answer with what launchd has.
-func (l *launchd) expectEnabled(run *rapid.T, driver service.Driver) {
+func (l *launchd) expectEnabled(run *rapid.T, driver service.Launchd) {
 	enabled, err := driver.Enabled(run.Context(), "it")
 	if (err != nil) != l.fails || enabled != (err == nil && l.has()) {
 		run.Fatalf("enabled: %t, %v; launchd has %q", enabled, err, l.job)
@@ -246,7 +255,7 @@ func TestLaunchd(t *testing.T) {
 	path, folder := agent(t, driver.Prefix+name), t.TempDir()
 	first, last := filepath.Join(folder, "first"), filepath.Join(folder, "last")
 
-	_, err := seam.Run(t.Context(), "/bin/launchctl", "print", "gui/"+strconv.Itoa(os.Getuid()))
+	_, err := service.Run(t.Context(), "/bin/launchctl", "print", "gui/"+strconv.Itoa(os.Getuid()))
 	if err != nil {
 		driver.Session = service.Background
 	}
@@ -290,13 +299,13 @@ func TestLaunchd(t *testing.T) {
 
 // enable gives the job a shell script to run.
 func enable(
-	t *testing.T, driver service.Driver, name string, every time.Duration, script ...string,
+	t *testing.T, driver service.Launchd, name string, every time.Duration, script ...string,
 ) {
 	t.Helper()
 
 	command := append([]string{"/bin/sh", "-c"}, script...)
 
-	note, err := driver.Enable(t.Context(), seam.Job{Name: name, Every: every, Command: command})
+	note, err := driver.Enable(t.Context(), service.Job{Name: name, Every: every, Command: command})
 	if err != nil || note != "" {
 		t.Fatal(note, err)
 	}
@@ -307,7 +316,7 @@ func enable(
 const patience = 2 * time.Minute
 
 // process waits for a process of the job that isn't the old one, and returns its ID.
-func process(t *testing.T, driver service.Driver, name string, old int) int {
+func process(t *testing.T, driver service.Launchd, name string, old int) int {
 	t.Helper()
 
 	for start := time.Now(); ; {
@@ -327,7 +336,7 @@ func process(t *testing.T, driver service.Driver, name string, old int) int {
 
 // expectDumpRequest ends the job's process, because a shell knows no dump. Any other process
 // gets no request: this test stands for one that isn't the job's, and it would end.
-func expectDumpRequest(t *testing.T, driver service.Driver, name string, pid int) {
+func expectDumpRequest(t *testing.T, driver service.Launchd, name string, pid int) {
 	t.Helper()
 
 	start := time.Now()
@@ -392,7 +401,7 @@ func read(path string) string {
 }
 
 // expect fails unless launchd knows the job and its definition is there, or neither.
-func expect(t *testing.T, driver service.Driver, name, path string, want bool) {
+func expect(t *testing.T, driver service.Launchd, name, path string, want bool) {
 	t.Helper()
 
 	enabled, err := driver.Enabled(t.Context(), name)

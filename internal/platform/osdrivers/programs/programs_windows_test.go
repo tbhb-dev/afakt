@@ -13,7 +13,6 @@ import (
 	"golang.org/x/sys/windows"
 
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/programs"
-	host "go.tbhb.dev/afakt/internal/platform/osdrivers/programs"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/programs/programstest"
 )
 
@@ -32,14 +31,14 @@ func TestFolders(t *testing.T) {
 	misleading := t.TempDir()
 	t.Setenv(variable, misleading)
 
-	programstest.Folders(t, host.Driver{}, map[string]string{variable: misleading}, want, nil)
-	programstest.Folders(t, host.Driver{}, nil, want, nil)
+	programstest.Folders(t, programs.New(), map[string]string{variable: misleading}, want, nil)
+	programstest.Folders(t, programs.New(), nil, want, nil)
 }
 
 func TestNames(t *testing.T) {
 	t.Parallel()
 
-	var driver host.Driver
+	driver := programs.New()
 
 	platform, file := driver.Platform(), driver.Executable("afakt")
 	if platform != "windows_"+runtime.GOARCH || file != "afakt.exe" {
@@ -55,7 +54,7 @@ func TestNames(t *testing.T) {
 func TestLinks(t *testing.T) {
 	t.Parallel()
 
-	var driver host.Driver
+	driver := programs.New()
 
 	folder := t.TempDir()
 

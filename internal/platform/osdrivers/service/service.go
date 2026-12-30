@@ -2,7 +2,8 @@
 // Copyright Tony Burns
 
 // Package service lets the system run a program of the current user at an
-// interval, and restart it. Its host package picks the driver for the system.
+// interval, and restart it. Each system has its driver in a file of its own, and
+// [New] returns the one of the present system.
 package service
 
 import (

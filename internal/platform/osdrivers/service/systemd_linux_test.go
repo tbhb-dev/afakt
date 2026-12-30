@@ -1,5 +1,3 @@
-//go:build !android
-
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
@@ -19,7 +17,6 @@ import (
 	"pgregory.net/rapid"
 
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/service"
-	seam "go.tbhb.dev/afakt/internal/platform/osdrivers/service"
 )
 
 const (
@@ -28,8 +25,8 @@ const (
 	echo  = "/bin/echo"
 )
 
-func job(args ...string) seam.Job {
-	return seam.Job{Name: "updater", Command: args, Every: time.Second / 2}
+func job(args ...string) service.Job {
+	return service.Job{Name: "updater", Command: args, Every: time.Second / 2}
 }
 
 func require(t *testing.T, ok bool, detail ...any) {
@@ -38,6 +35,20 @@ func require(t *testing.T, ok bool, detail ...any) {
 	if !ok {
 		t.Fatal(detail...)
 	}
+}
+
+// Linux has the systemd driver, but nothing schedules a job with it yet.
+func TestNew(t *testing.T) {
+	t.Parallel()
+
+	driver, unsupported := any(service.New()).(service.Unsupported)
+	require(t, unsupported, "New returns a driver of its own")
+
+	_, err := driver.Enable(t.Context(), job("/bin/true"))
+	require(t, errors.Is(err, errors.ErrUnsupported), err)
+
+	systemd := service.NewSystemd()
+	require(t, systemd.Run != nil && systemd.Prefix == "afakt-", systemd.Prefix)
 }
 
 func TestForeignUnitStays(t *testing.T) {
@@ -58,7 +69,7 @@ func TestForeignUnitStays(t *testing.T) {
 func TestNoSystemd(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
 
-	driver := service.New()
+	driver := service.NewSystemd()
 	_, err := driver.Enable(t.Context(), job("/bin/true"))
 	require(t, errors.Is(err, errors.ErrUnsupported), err)
 
@@ -128,12 +139,12 @@ type systemd struct {
 	badLogin        bool
 }
 
-func fixture(t *testing.T) (service.Driver, *systemd) {
+func fixture(t *testing.T) (service.Systemd, *systemd) {
 	t.Helper()
 
 	host := new(systemd)
 	host.dir, host.linger = t.TempDir(), "yes"
-	driver := service.New()
+	driver := service.NewSystemd()
 	driver.Run = host.run
 
 	return driver, host
@@ -212,7 +223,7 @@ func TestAnyOrder(t *testing.T) {
 	})
 }
 
-func change(ctx context.Context, driver service.Driver, command string) error {
+func change(ctx context.Context, driver service.Systemd, command string) error {
 	if command == "" {
 		return errors.Join(driver.Disable(ctx, "updater"))
 	}

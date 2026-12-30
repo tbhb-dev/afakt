@@ -3,7 +3,7 @@
 
 // Package programs says where the installed programs of one user live on a host
 // system, and moves the links that choose a version of them. Each system has its
-// driver in internal/driver/<system>/programs.
+// driver in a file of its own, and [New] returns the one of the present system.
 package programs
 
 import (

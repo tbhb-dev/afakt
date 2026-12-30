@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/programs"
-	host "go.tbhb.dev/afakt/internal/platform/osdrivers/programs"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/programs/programstest"
 )
 
@@ -22,7 +21,7 @@ func TestDriver(t *testing.T) {
 	data := programs.Folders{Root: "/data/afaktup", Commands: home.Commands}
 
 	var (
-		driver host.Driver
+		driver = programs.New()
 		none   programs.Folders
 	)
 

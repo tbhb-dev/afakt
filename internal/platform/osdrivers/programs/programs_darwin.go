@@ -1,49 +1,49 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package programs is the driver for installed programs on macOS.
 package programs
 
 import (
 	"path/filepath"
 	"runtime"
-
-	"go.tbhb.dev/afakt/internal/platform/osdrivers/programs"
 )
 
-var _ programs.Driver = Driver{}
+var _ Driver = MacOS{}
 
-// Driver finds and links the programs of one user.
-type Driver struct{}
+// MacOS finds and links the programs of one user.
+type MacOS struct{}
+
+// New returns the driver of this system.
+func New() MacOS { return MacOS{} }
 
 // Folders returns folders below the user's home.
-func (Driver) Folders(lookup programs.Lookup) (programs.Folders, error) {
+func (MacOS) Folders(lookup Lookup) (Folders, error) {
 	home, _ := lookup("HOME")
 	if !filepath.IsAbs(home) {
-		return programs.Folders{}, programs.ErrNoHome
+		return Folders{}, ErrNoHome
 	}
 
-	return programs.Folders{
+	return Folders{
 		Root:     filepath.Join(home, "Library", "Application Support", "dev.afaktup"),
 		Commands: filepath.Join(home, ".local", "bin"),
 	}, nil
 }
 
 // Platform returns the name of this system in a release.
-func (Driver) Platform() string { return "darwin_" + runtime.GOARCH }
+func (MacOS) Platform() string { return "darwin_" + runtime.GOARCH }
 
 // Executable returns name, because programs have no suffix here.
-func (Driver) Executable(name string) string { return name }
+func (MacOS) Executable(name string) string { return name }
 
 // CheckWorkloads returns nil, because workloads run here.
-func (Driver) CheckWorkloads() error { return nil }
+func (MacOS) CheckWorkloads() error { return nil }
 
 // Point moves a symbolic link.
-func (Driver) Point(link, target string) error {
-	return programs.Point(link, target)
+func (MacOS) Point(link, target string) error {
+	return Point(link, target)
 }
 
 // Sync flushes a folder.
-func (Driver) Sync(folder string) error {
-	return programs.Sync(folder)
+func (MacOS) Sync(folder string) error {
+	return Sync(folder)
 }
