@@ -124,6 +124,7 @@ components:
   domain_kblint_rules: {in: internal/domain/kblint/rules}
   domain_kbquery: {in: internal/domain/kbquery}
   domain_event: {in: internal/domain/event}
+  domain_forge: {in: internal/domain/forge}
   domain_llm: {in: internal/domain/llm}
   domain_llmprofile: {in: internal/domain/llmprofile}
   domain_network: {in: internal/domain/network}
@@ -246,6 +247,7 @@ components:
   out_egress: {in: internal/adapter/outbound/egress}
   out_releasebundle: {in: internal/adapter/outbound/releasebundle}
   out_releasefeed: {in: internal/adapter/outbound/releasefeed}
+  out_forge_github: {in: internal/adapter/outbound/forge/github}
   out_installation: {in: internal/adapter/outbound/installation}
   out_releasetest: {in: internal/adapter/outbound/releasetest}
   out_hcs_boot: {in: internal/adapter/outbound/hcs/boottest}
@@ -346,6 +348,7 @@ vendors:
   modfile: {in: golang.org/x/mod/modfile}
   semver: {in: golang.org/x/mod/semver}
   failsafe: {in: [github.com/failsafe-go/failsafe-go, github.com/failsafe-go/failsafe-go/**]}
+  jose: {in: github.com/go-jose/go-jose/v4}
   rapid: {in: pgregory.net/rapid}
 
 deps:
@@ -433,6 +436,7 @@ deps:
   domain_kblint_rules: {mayDependOn: [domain_kb, domain_kblint, domain_kblint_rules], canUse: [rapid]}
   domain_kbquery: {mayDependOn: [domain_kb, domain_kbquery], canUse: [rapid]}
   domain_event: {mayDependOn: [domain_event]}
+  domain_forge: {mayDependOn: [domain_forge]}
   domain_llm: {mayDependOn: [domain_llm]}
   domain_llmprofile: {mayDependOn: [domain_llmprofile, domain_secret, domain_typeid]}
   domain_network: {mayDependOn: [domain_network]}
@@ -614,6 +618,9 @@ deps:
   out_releasefeed:
     mayDependOn: [domain_release, drv_files, out_releasefeed, out_releasetest]
     canUse: [tuf, rapid]  # Only a test can use rapid.
+  out_forge_github:
+    mayDependOn: [domain_forge, domain_secret, s_faults, out_forge_github]
+    canUse: [jose]
   out_installation:
     mayDependOn: [app_update, domain_release, out_installation, driver_programs, driver_programs_host, drv_files,
                   driver_process, driver_service, s_program, s_atomicfile, s_capture]
