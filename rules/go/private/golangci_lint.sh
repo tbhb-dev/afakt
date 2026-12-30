@@ -142,11 +142,12 @@ if ! grep -q '^root=' "$tmp/driver_config"; then
   exit 0
 fi
 
-# golangci-lint can crash with "concurrent map read and map write": while one
-# goroutine checks a package from source, another reads a scope that it still
-# writes. Fewer threads make that rarer but don't rule it out, so the script
-# runs it once more after that crash. Go's race detector reported nothing over
-# all of afakt's packages with 16 threads and version 2.16.0.
+# golangci-lint can crash with "concurrent map read and map write",
+# "concurrent map iteration and map write", or "concurrent map writes": while
+# one goroutine checks a package from source, another reads or iterates a scope
+# that it still writes. Fewer threads make that rarer but don't rule it out, so
+# the script runs it once more after that crash. Go's race detector reported
+# nothing over all of afakt's packages with 16 threads and version 2.16.0.
 export GOMAXPROCS=$threads
 
 # Run from the module root, as `golangci-lint run` would be, so the Go
@@ -175,7 +176,7 @@ lint() {
 
 lint
 # 0 and 1 are a finished run, whatever the log says.
-if ((status > 1)) && grep -qxE 'fatal error: concurrent map (read and map write|writes)' "$tmp/log"; then
+if ((status > 1)) && grep -qxE 'fatal error: concurrent map ((read|iteration) and map write|writes)' "$tmp/log"; then
   echo "golangci_lint.sh: golangci-lint crashed on a concurrent map access, running it once more" >&2
   rm -f "$tmp/issues.json"
   lint
