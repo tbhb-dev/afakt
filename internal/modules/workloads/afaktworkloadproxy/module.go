@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/guestclient"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/connections"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/githubapi"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/handover"
@@ -108,14 +109,18 @@ func New(deps Deps) (*Module, error) {
 		module.outside = new(publicDialer)
 	}
 
-	// The first entry counts.
-	if len(document.Credentials) > 0 {
-		module.brokered[githubapi.Host] = githubapi.New(githubapi.Config{
-			Token:  document.Credentials[0].Token,
-			Dialer: module.outside,
-			Roots:  deps.Roots,
-			Log:    deps.Log,
-		})
+	// The first github-token entry counts.
+	for _, credential := range document.Credentials {
+		if credential.Kind == workloads.GitHubTokenKind {
+			module.brokered[githubapi.Host] = githubapi.New(githubapi.Config{
+				Token:  credential.Token,
+				Dialer: module.outside,
+				Roots:  deps.Roots,
+				Log:    deps.Log,
+			})
+
+			break
+		}
 	}
 
 	return module, nil

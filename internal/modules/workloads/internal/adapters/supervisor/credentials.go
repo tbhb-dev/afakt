@@ -23,9 +23,9 @@ import (
 	"go.tbhb.dev/afakt/sdk/go/workload"
 )
 
-// The contract allows 32 tokens of 4096 characters each. Even with JSON
+// The contract allows 32 tokens of 32768 characters each. Even with JSON
 // escapes, a valid answer fits in this buffer.
-const maxCredentials = 1 << 20
+const maxCredentials = 8 << 20
 
 var (
 	errCredentialAnswer  = errors.New("the server returned an invalid credentials answer")
@@ -186,7 +186,11 @@ func takeCredentials(data []byte) ([]handover.Credential, error) {
 
 		credentials = append(
 			credentials,
-			handover.Credential{Name: entry.Name, Token: handover.NewToken(string(entry.Token))},
+			handover.Credential{
+				Name:  entry.Name,
+				Kind:  entry.Kind,
+				Token: handover.NewToken(string(entry.Token)),
+			},
 		)
 	}
 
