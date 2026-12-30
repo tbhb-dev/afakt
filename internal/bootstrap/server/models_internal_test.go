@@ -625,6 +625,32 @@ type fakeAgyRefresher struct {
 	release chan struct{}
 }
 
+// renewingAgy takes any sign-in, and renews it as its fakeAgyRefresher says.
+type renewingAgy struct{ *fakeAgyRefresher }
+
+func (renewingAgy) Clean(value secret.Bytes) (secret.Result, error) {
+	var result secret.Result
+
+	result.Value = value
+
+	return result, nil
+}
+
+// agyWants is a model provider that expects the access token alone.
+func agyWants(t *testing.T, access string) llmupstream.Options {
+	t.Helper()
+
+	return llmupstreamtest.ServeTLS(t, agyAPIHost,
+		func(writer http.ResponseWriter, request *http.Request) {
+			got := request.Header.Values("Authorization")
+			if !slices.Equal(got, []string{"Bearer " + access}) {
+				t.Errorf("the provider didn't get the renewed token alone: %q", got)
+			}
+
+			_, _ = io.WriteString(writer, "ok")
+		})
+}
+
 func (*fakeAgyRefresher) Clean(secret.Bytes) (secret.Result, error) {
 	return secret.Result{}, secret.ErrSecretStoreUnavailable
 }

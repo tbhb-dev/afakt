@@ -32,7 +32,6 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmlink"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmupstream"
-	"go.tbhb.dev/afakt/internal/adapter/outbound/llmupstream/llmupstreamtest"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/serverprocess"
@@ -925,19 +924,6 @@ func temporaryNATS(t *testing.T) string {
 	return folders[0]
 }
 
-// serverKey returns a made-up key.
-func serverKey() []byte { return bytes.Repeat([]byte("made-up?"), 4) }
-
-func keyFile(t *testing.T, content string, mode os.FileMode) string {
-	t.Helper()
-
-	path := filepath.Join(t.TempDir(), "key")
-	requireOK(t, os.WriteFile(path, []byte(content), mode))
-	requireOK(t, os.Chmod(path, mode)) // The umask took bits away.
-
-	return path
-}
-
 // A server with a key file keeps a sign-in in its database, and after a restart gives
 // the gateway the same value. It uses the system's store on no system, and on Linux
 // that one has nothing to give.
@@ -945,6 +931,30 @@ func TestSecretInDatabaseAfterRestart(t *testing.T) {
 	t.Parallel()
 
 	checkSecretAfterRestart(t, func(*config.Config) {})
+}
+
+// createWithProfile creates the secret of body and the profile try of it, and returns
+// the server's answers.
+func createWithProfile(
+	t *testing.T, send func(target, body string) (int, string), body, provider string,
+) string {
+	t.Helper()
+
+	status, created := send(createRoute, body)
+
+	var record struct {
+		ID string `json:"id"`
+	}
+
+	requireOK(t, json.Unmarshal([]byte(created), &record))
+
+	profiled, profile := send("POST /api/v1/llm-profiles",
+		fmt.Sprintf(`{"provider":%q,"name":"try","secret_id":%q}`, provider, record.ID))
+	if status != http.StatusCreated || profiled != http.StatusCreated {
+		t.Fatalf("secret %d %s, profile %d %s", status, created, profiled, profile)
+	}
+
+	return created + profile
 }
 
 func checkSecretAfterRestart(t *testing.T, database func(*config.Config)) {
@@ -963,19 +973,7 @@ func checkSecretAfterRestart(t *testing.T, database func(*config.Config)) {
 	send, stop := startSignIns(t, &logs, state, secretstore.New(), func(string) {},
 		upstream, withKey)
 
-	status, created := send(createRoute, signIn())
-
-	var record struct {
-		ID string `json:"id"`
-	}
-
-	requireOK(t, json.Unmarshal([]byte(created), &record))
-
-	profiled, profile := send("POST /api/v1/llm-profiles",
-		fmt.Sprintf(`{"provider":"claude-code","name":"try","secret_id":%q}`, record.ID))
-	if status != http.StatusCreated || profiled != http.StatusCreated {
-		t.Fatalf("secret %d %s, profile %d %s, log %s", status, created, profiled, profile, &logs)
-	}
+	answers := createWithProfile(t, send, signIn(), "claude-code")
 
 	requireOK(t, stop())
 
@@ -985,24 +983,12 @@ func checkSecretAfterRestart(t *testing.T, database func(*config.Config)) {
 	finish(t, next, supervisor(t, filepath.Join(state, "link.sock"))(http.StatusOK, "one "))
 	requireOK(t, stop())
 
-	texts := []string{logs.String(), created, profile}
-	checkNoValue(t, state, texts...) // The database file is in state.
+	all := logs.String() + answers
+	checkNoValue(t, state, all) // The database file is in state.
 
-	all := strings.Join(texts, "\n")
 	if strings.Contains(all, encoded) || strings.Contains(all, string(serverKey())) {
 		t.Errorf("the key left its file: %s", all)
 	}
-}
-
-// renewingAgy takes any sign-in, and renews it as its fakeAgyRefresher says.
-type renewingAgy struct{ *fakeAgyRefresher }
-
-func (renewingAgy) Clean(value secret.Bytes) (secret.Result, error) {
-	var result secret.Result
-
-	result.Value = value
-
-	return result, nil
 }
 
 // A renewal saves a second version in the database, and after a restart the gateway
@@ -1026,15 +1012,7 @@ func checkRenewalAfterRestart(t *testing.T, database func(*config.Config)) {
 		database(cfg)
 		cfg.SecretKeyFile = path
 	}
-	upstream := llmupstreamtest.ServeTLS(t, agyAPIHost,
-		func(writer http.ResponseWriter, request *http.Request) {
-			got := request.Header.Values("Authorization")
-			if !slices.Equal(got, []string{"Bearer " + renewed}) {
-				t.Errorf("the provider didn't get the renewed token alone: %q", got)
-			}
-
-			_, _ = io.WriteString(writer, "ok")
-		})
+	upstream := agyWants(t, renewed)
 
 	released := make(chan struct{})
 	close(released)
@@ -1047,20 +1025,8 @@ func checkRenewalAfterRestart(t *testing.T, database func(*config.Config)) {
 		upstream, withKey)
 
 	old := unifiedAgyJSON("made-up-access-v1", "made-up-refresh-v1", time.Now().Add(2*time.Minute))
-	status, created := send(createRoute, `{"name":"agy","type":"agy-login","skip_check":true,`+
-		`"value":"`+base64.StdEncoding.EncodeToString([]byte(old))+`"}`)
-
-	var record struct {
-		ID string `json:"id"`
-	}
-
-	requireOK(t, json.Unmarshal([]byte(created), &record))
-
-	profiled, profile := send("POST /api/v1/llm-profiles",
-		fmt.Sprintf(`{"provider":"agy","name":"try","secret_id":%q}`, record.ID))
-	if status != http.StatusCreated || profiled != http.StatusCreated {
-		t.Fatalf("secret %d %s, profile %d %s, log %s", status, created, profiled, profile, &logs)
-	}
+	createWithProfile(t, send, `{"name":"agy","type":"agy-login","skip_check":true,"value":"`+
+		base64.StdEncoding.EncodeToString([]byte(old))+`"}`, "agy")
 
 	link := filepath.Join(state, "link.sock")
 
@@ -1080,30 +1046,6 @@ func checkRenewalAfterRestart(t *testing.T, database func(*config.Config)) {
 
 	if calls := refresher.calls.Load(); calls != 1 || strings.Contains(logs.String(), renewed) {
 		t.Errorf("renewals: %d, want 1, and no token in the log %s", calls, &logs)
-	}
-}
-
-// One line break at the end of the key file doesn't count, a group can read it, and
-// Kubernetes mounts it as a link.
-func TestSecretKeyFileForms(t *testing.T) {
-	t.Parallel()
-
-	encoded := base64.StdEncoding.EncodeToString(serverKey())
-	link := filepath.Join(t.TempDir(), "link")
-	requireOK(t, os.Symlink(keyFile(t, encoded, 0o600), link))
-
-	for name, path := range map[string]string{
-		"no line break": keyFile(t, encoded, 0o440),
-		"CRLF":          keyFile(t, encoded+"\r\n", 0o660),
-		"a link":        link,
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-
-			cfg := listenerConfig("127.0.0.1", "")
-			cfg.Folders.Store, cfg.SecretKeyFile = stateFolder(t), path
-			requireOK(t, tryStart(t, cfg))
-		})
 	}
 }
 
