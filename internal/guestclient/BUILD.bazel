@@ -59,20 +59,11 @@ go_library(
 go_test(
     name = "guestclient_test",
     srcs = [
-        "connections_test.go",
         "events_internal_test.go",
-        "fake_test.go",
-        "hostile_test.go",
-        "link_test.go",
         "relay_internal_test.go",
-        "relay_test.go",
     ],
     # A failure then prints its seed, and no file that ends with the sandbox.
     args = ["-rapid.nofailfile"],
     embed = [":guestclient"],
-    deps = [
-        "//internal/httpapi/guest",
-        "//internal/modules/workloads",
-        "//vendor/pgregory.net/rapid",
-    ],
+    deps = ["//vendor/pgregory.net/rapid"],
 )

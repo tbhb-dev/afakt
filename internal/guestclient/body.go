@@ -14,8 +14,9 @@ import (
 )
 
 var (
-	errLong      = errors.New("an answer or an event is too long")
-	errAfterExit = errors.New("data after the exit")
+	errLong          = errors.New("an answer or an event is too long")
+	errAfterExit     = errors.New("data after the exit")
+	errPartialReport = errors.New("incomplete connection report")
 )
 
 // exchange is one request with its answer, while its stream is open.
@@ -266,8 +267,11 @@ func (e *events) filled(err error) error {
 
 // ended is what the end of the body means for the stream.
 func (e *events) ended() error {
-	if e.exited || e.endless && len(e.line) == 0 {
+	switch {
+	case e.exited, e.endless && len(e.line) == 0:
 		return io.EOF
+	case e.endless:
+		return e.violate(errPartialReport)
 	}
 
 	return fmt.Errorf("%w: no exit event", ErrOutputLost)

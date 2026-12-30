@@ -20,6 +20,8 @@ type GuestHealth struct {
 const (
 	// GuestCACertificatePath is where a container finds the certificate of the workload's own authority.
 	GuestCACertificatePath = "/.afakt/ca/afakt.pem"
+	// GuestCABundlePath is the image's system CA bundle with the workload's authority appended.
+	GuestCABundlePath = "/.afakt/ca/bundle.pem"
 	// GuestWorkspacePath is the folder on the guest's work disk that each container has as /workspace.
 	GuestWorkspacePath = "/work/workspace"
 	// GuestBootFolder is where the guest's /init puts the files that the host adds to the initramfs of one boot. It's

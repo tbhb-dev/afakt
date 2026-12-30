@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/guestclient"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 )
 
@@ -75,7 +76,10 @@ func begin(writer http.ResponseWriter, kind string) error {
 // what was left in it, and then the end of the stream without an exit event, so that it knows that output is lost.
 // Ending the call detaches, and does nothing to the task.
 func (h *Handler) TaskOutput(
-	writer http.ResponseWriter, request *http.Request, callID TaskId, params TaskOutputParams,
+	writer http.ResponseWriter,
+	request *http.Request,
+	callID guestclient.TaskId,
+	params guestclient.TaskOutputParams,
 ) {
 	var offset int64
 	if params.Offset != nil {
@@ -118,7 +122,7 @@ func sendExit(ctx context.Context, writer http.ResponseWriter, process workloads
 		return
 	}
 
-	event := event(TaskEventTypeExit)
+	event := event(guestclient.TaskEventTypeExit)
 	event.Code = code
 
 	if code == nil {
@@ -130,8 +134,8 @@ func sendExit(ctx context.Context, writer http.ResponseWriter, process workloads
 }
 
 // event is an event of this type, to which its members get added.
-func event(kind TaskEventType) TaskEvent {
-	return TaskEvent{Type: kind, Code: nil, Data: nil, Lost: nil, MissedBytes: nil}
+func event(kind guestclient.TaskEventType) guestclient.TaskEvent {
+	return guestclient.TaskEvent{Type: kind, Code: nil, Data: nil, Lost: nil, MissedBytes: nil}
 }
 
 // sendOutput sends the output until its log ends.
@@ -141,7 +145,7 @@ func sendOutput(
 	output workloads.GuestOutput,
 ) error {
 	if missed := output.Missed(); missed > 0 {
-		truncated := event(TaskEventTypeTruncated)
+		truncated := event(guestclient.TaskEventTypeTruncated)
 		count := int(min(missed, maxInteger))
 		truncated.MissedBytes = &count
 
@@ -164,9 +168,9 @@ func sendOutput(
 			return fmt.Errorf("read the task's output: %w", err)
 		}
 
-		piece := event(TaskEventTypeStdout)
+		piece := event(guestclient.TaskEventTypeStdout)
 		if from == workloads.GuestStderr {
-			piece = event(TaskEventTypeStderr)
+			piece = event(guestclient.TaskEventTypeStderr)
 		}
 
 		encoded := base64.StdEncoding.EncodeToString(data[:count])
@@ -180,7 +184,7 @@ func sendOutput(
 }
 
 // send writes one event on its line, and sends it on its way.
-func send(writer http.ResponseWriter, event TaskEvent) error {
+func send(writer http.ResponseWriter, event guestclient.TaskEvent) error {
 	line, err := json.Marshal(event)
 	if err == nil {
 		_, err = writer.Write(append(line, '\n'))
@@ -199,7 +203,11 @@ func send(writer http.ResponseWriter, event TaskEvent) error {
 
 // TaskInput writes the body to the task until the body or the task ends. The end of the body leaves the input open,
 // and so does a call that's cut off, after the bytes that had arrived.
-func (h *Handler) TaskInput(writer http.ResponseWriter, request *http.Request, callID TaskId) {
+func (h *Handler) TaskInput(
+	writer http.ResponseWriter,
+	request *http.Request,
+	callID guestclient.TaskId,
+) {
 	ctx, cancel := context.WithCancel(request.Context())
 	defer cancel()
 

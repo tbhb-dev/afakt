@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strconv"
 	"sync"
 
@@ -105,6 +106,11 @@ func (c *connections) CloseConnection(id string) {
 	c.mu.Lock()
 	found := c.open[id]
 	delete(c.open, id)
+
+	if index := slices.Index(c.waiting, found); index >= 0 {
+		c.waiting = slices.Delete(c.waiting, index, index+1)
+	}
+
 	c.mu.Unlock()
 
 	if found != nil {
@@ -150,6 +156,7 @@ func (c *connections) take() (workloads.GuestConnection, bool) {
 
 	for len(c.waiting) > 0 {
 		next := c.waiting[0]
+		clear(c.waiting[:1])
 		c.waiting = c.waiting[1:]
 
 		if c.open[next.what.ID] != next {

@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/guestclient"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 )
 
@@ -45,7 +46,7 @@ func (h *Handler) Health(writer http.ResponseWriter, request *http.Request) {
 	h.serve(writer, request, spec, func(ctx context.Context) (any, error) {
 		health, err := h.guest.Health(ctx)
 
-		return Health{
+		return guestclient.Health{
 			UptimeMs:        int(health.Uptime.Milliseconds()),
 			ContainerdReady: &health.ContainerdReady,
 		}, err
@@ -55,13 +56,13 @@ func (h *Handler) Health(writer http.ResponseWriter, request *http.Request) {
 // Hello hears the host's first call.
 func (h *Handler) Hello(writer http.ResponseWriter, request *http.Request) {
 	h.serve(writer, request, ordinary(quickLimit), func(ctx context.Context) (any, error) {
-		return struct{}{}, h.guest.Hello(ctx)
+		return guestclient.Hello{}, h.guest.Hello(ctx)
 	})
 }
 
 // SyncClock sets the guest's clock.
 func (h *Handler) SyncClock(writer http.ResponseWriter, request *http.Request) {
-	var params Clock
+	var params guestclient.Clock
 	if !accept(writer, request, &params, checkClock) {
 		return
 	}
@@ -78,7 +79,7 @@ func (h *Handler) SyncClock(writer http.ResponseWriter, request *http.Request) {
 
 // CreateContainer creates a container.
 func (h *Handler) CreateContainer(writer http.ResponseWriter, request *http.Request) {
-	var params ContainerCreate
+	var params guestclient.ContainerCreate
 	if !accept(writer, request, &params, checkContainer) {
 		return
 	}
@@ -86,11 +87,11 @@ func (h *Handler) CreateContainer(writer http.ResponseWriter, request *http.Requ
 	h.serve(writer, request, ordinary(0), func(ctx context.Context) (any, error) {
 		applied, err := h.guest.CreateContainer(ctx, container(params))
 
-		return ContainerCreated{Applied: security(applied)}, err
+		return guestclient.ContainerCreated{Applied: security(applied)}, err
 	})
 }
 
-func container(params ContainerCreate) workloads.GuestContainer {
+func container(params guestclient.ContainerCreate) workloads.GuestContainer {
 	var main workloads.GuestLandlock
 	if params.Security.Main != nil {
 		main = workloads.GuestLandlock(params.Security.Main.Landlock)
@@ -116,10 +117,13 @@ func container(params ContainerCreate) workloads.GuestContainer {
 	}
 }
 
-func security(applied workloads.GuestSecurity) Security {
-	result := Security{Exec: TaskSecurity{Landlock: LandlockRules(applied.Exec)}, Main: nil}
+func security(applied workloads.GuestSecurity) guestclient.Security {
+	result := guestclient.Security{
+		Exec: guestclient.TaskSecurity{Landlock: guestclient.LandlockRules(applied.Exec)},
+		Main: nil,
+	}
 	if applied.Main != "" {
-		result.Main = &TaskSecurity{Landlock: LandlockRules(applied.Main)}
+		result.Main = &guestclient.TaskSecurity{Landlock: guestclient.LandlockRules(applied.Main)}
 	}
 
 	return result
@@ -129,9 +133,9 @@ func security(applied workloads.GuestSecurity) Security {
 func (h *Handler) StartContainer(
 	writer http.ResponseWriter,
 	request *http.Request,
-	name ContainerName,
+	name guestclient.ContainerName,
 ) {
-	var params ContainerStart
+	var params guestclient.ContainerStart
 	if !accept(writer, request, &params, checkStart) {
 		return
 	}
@@ -141,7 +145,7 @@ func (h *Handler) StartContainer(
 			Container: name, TaskID: text(params.TaskId), Size: size(params.TtySize),
 		})
 
-		return Started{Started: started}, err
+		return guestclient.Started{Started: started}, err
 	})
 }
 
@@ -149,7 +153,7 @@ func (h *Handler) StartContainer(
 func (h *Handler) SignalContainer(
 	writer http.ResponseWriter,
 	request *http.Request,
-	name ContainerName,
+	name guestclient.ContainerName,
 ) {
 	h.signal(writer, request, func(ctx context.Context, signal workloads.GuestSignal) error {
 		return h.guest.SignalContainer(ctx, name, signal)
@@ -157,7 +161,11 @@ func (h *Handler) SignalContainer(
 }
 
 // SignalTask sends a signal to a command.
-func (h *Handler) SignalTask(writer http.ResponseWriter, request *http.Request, callID TaskId) {
+func (h *Handler) SignalTask(
+	writer http.ResponseWriter,
+	request *http.Request,
+	callID guestclient.TaskId,
+) {
 	h.signal(writer, request, func(ctx context.Context, signal workloads.GuestSignal) error {
 		return h.guest.SignalTask(ctx, callID, signal)
 	})
@@ -167,7 +175,7 @@ func (h *Handler) signal(
 	writer http.ResponseWriter, request *http.Request,
 	send func(context.Context, workloads.GuestSignal) error,
 ) {
-	var params Signal
+	var params guestclient.Signal
 	if !accept(writer, request, &params, checkSignal) {
 		return
 	}
@@ -179,7 +187,7 @@ func (h *Handler) signal(
 
 // Exec starts a command.
 func (h *Handler) Exec(writer http.ResponseWriter, request *http.Request) {
-	var params Exec
+	var params guestclient.Exec
 	if !accept(writer, request, &params, checkExec) {
 		return
 	}
@@ -198,19 +206,23 @@ func (h *Handler) Exec(writer http.ResponseWriter, request *http.Request) {
 			Size:      size(params.TtySize),
 		})
 
-		return Started{Started: started}, err
+		return guestclient.Started{Started: started}, err
 	})
 }
 
 // CancelCall cancels an exec or a diff. It doesn't wait for it, and isn't counted.
-func (h *Handler) CancelCall(writer http.ResponseWriter, _ *http.Request, callID TaskId) {
+func (h *Handler) CancelCall(
+	writer http.ResponseWriter,
+	_ *http.Request,
+	callID guestclient.TaskId,
+) {
 	h.cancel(callID)
 	writer.WriteHeader(http.StatusNoContent)
 }
 
 // Shutdown ends the containers and saves the disks. Serve returns once the answer has left.
 func (h *Handler) Shutdown(writer http.ResponseWriter, request *http.Request) {
-	var params Shutdown
+	var params guestclient.Shutdown
 	if !accept(writer, request, &params, checkShutdown) {
 		return
 	}
@@ -221,10 +233,10 @@ func (h *Handler) Shutdown(writer http.ResponseWriter, request *http.Request) {
 
 	result, err := h.run(request.Context(), spec, func(ctx context.Context) (any, error) {
 		saved, err := h.guest.Shutdown(ctx, grace)
-		result := ShutdownResult{Saved: []SavedDisk{}}
+		result := guestclient.ShutdownResult{Saved: []guestclient.SavedDisk{}}
 
 		for _, disk := range saved {
-			result.Saved = append(result.Saved, SavedDisk(disk))
+			result.Saved = append(result.Saved, guestclient.SavedDisk(disk))
 		}
 
 		return result, err

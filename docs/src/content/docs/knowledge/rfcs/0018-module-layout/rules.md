@@ -59,7 +59,7 @@ These are the rules that the layout makes possible. None is in force yet. Approv
 | M21 | `sdk/` doesn't import a module. In a module, only `cli`, `adapters`, and program packages import `sdk/` | Layer test |
 | M22 | `domain` imports only `shared`, the public parts of modules, and the packages of `internal/platform/` that a list names, and none of Go's packages for input or output | `depguard` |
 | M23 | Only the folders on a list import a library from outside. For a database driver, that's `internal/platform/database` | `depguard` |
-| M51 | Only the `adapters` of `workloads`, `afaktworkloadproxy`, and `internal/httpapi/guest` import `internal/guestclient` in production. The guest link integration test uses it on the host side | Layer test |
+| M51 | Only the `adapters` of `workloads`, `afaktworkloadproxy`, and `internal/httpapi/guest` import `internal/guestclient` | Layer test |
 | M52 | `workflows` doesn't import `app` | Layer test |
 
 ## Programs

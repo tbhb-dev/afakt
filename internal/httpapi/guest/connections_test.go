@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package guestclient_test
+package guest_test
 
 import (
 	"context"
@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -49,9 +50,21 @@ func take(t *testing.T, from io.Reader, want string) {
 
 	got := make([]byte, len(want))
 
-	_, err := io.ReadFull(from, got)
-	if err != nil || string(got) != want {
-		t.Fatalf("want %q, got %q and %v", want, got, err)
+	count, err := io.ReadFull(from, got)
+	if err != nil {
+		t.Fatalf("read %d of %d bytes: %v", count, len(want), err)
+	}
+
+	for index := range len(want) {
+		if got[index] != want[index] {
+			t.Fatalf(
+				"byte %d of %d: got %02x, want %02x",
+				index,
+				len(want),
+				got[index],
+				want[index],
+			)
+		}
 	}
 }
 
@@ -182,8 +195,9 @@ func TestEachDirectionEndsOnItsOwn(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				_, fake, link, stream := connected(t)
 
-				exchange(t, link.sending, stream.output, "ping")
-				exchange(t, stream.input, link.got, "pong")
+				// More than the initial 64 KiB flow-control window, with non-text bytes.
+				exchange(t, link.sending, stream.output, strings.Repeat("\x00\xff", 64<<10))
+				exchange(t, stream.input, link.got, strings.Repeat("\xff\x00", 64<<10))
 				end(t, link, stream)
 				synctest.Wait()
 
@@ -224,6 +238,8 @@ func TestABrokenConnectionIsReset(t *testing.T) {
 
 			synctest.Test(t, func(t *testing.T) {
 				session, fake, link, stream := connected(t)
+				exchange(t, link.sending, stream.output, "\x00\xffpartial")
+				exchange(t, stream.input, link.got, "\xff\x00partial")
 
 				end(t, session, stream)
 				synctest.Wait()
@@ -363,28 +379,34 @@ func TestAHostileReportEndsTheSession(t *testing.T) {
 	t.Parallel()
 
 	for name, line := range map[string]string{
-		"no name":      `{"id":"c1","port":80}`,
-		"an empty one": `{"id":"c1","name":"","port":80}`,
-		"a line break": `{"id":"c1","name":"a\nb","port":80}`,
-		"a zone":       `{"id":"c1","name":"fe80::1%eth0","port":80}`,
-		"port 0":       `{"id":"c1","name":"example.com","port":0}`,
-		"a port":       `{"id":"c1","name":"example.com","port":65536}`,
-		"an id":        `{"id":"../c","name":"example.com","port":80}`,
-		"a member":     `{"id":"c1","name":"example.com","port":80,"x":1}`,
+		"no name":               `{"id":"c1","port":80}` + "\n",
+		"an empty one":          `{"id":"c1","name":"","port":80}` + "\n",
+		"a line break":          `{"id":"c1","name":"a\nb","port":80}` + "\n",
+		"a zone":                `{"id":"c1","name":"fe80::1%eth0","port":80}` + "\n",
+		"port 0":                `{"id":"c1","name":"example.com","port":0}` + "\n",
+		"a port":                `{"id":"c1","name":"example.com","port":65536}` + "\n",
+		"an id":                 `{"id":"../c","name":"example.com","port":80}` + "\n",
+		"a member":              `{"id":"c1","name":"example.com","port":80,"x":1}` + "\n",
+		"an interrupted report": `{"id":"c1","name":"example.com"`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
 			synctest.Test(t, func(t *testing.T) {
 				session := hostile(t, map[string]http.HandlerFunc{
-					"GET /v1/connections": say(http.StatusOK, line+"\n"),
+					"GET /v1/connections": say(http.StatusOK, line),
 				})
 
 				reports := reportsOf(t, session)
 
 				_, err := reports.Next()
-				if !errors.Is(err, guestclient.ErrViolation) {
-					t.Errorf("want a violation, got %v", err)
+				if !errors.Is(err, guestclient.ErrViolation) ||
+					!errors.Is(session.Err(), guestclient.ErrViolation) {
+					t.Errorf(
+						"want a violation at the report and the session, got %v and %v",
+						err,
+						session.Err(),
+					)
 				}
 			})
 		})

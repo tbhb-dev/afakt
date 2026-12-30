@@ -77,14 +77,15 @@ type Workload struct {
 	tasks map[string]*running
 }
 
+type refusalError string
+
+func (reason refusalError) Error() string { return string(reason) }
+
 func refused(kind workloads.GuestErrorKind, reason string) error {
-	//nolint:err113 // The reason is all there is to say.
-	return &workloads.GuestError{Kind: kind, Reason: reason, Err: errors.New(reason)}
+	return &workloads.GuestError{Kind: kind, Reason: reason, Err: refusalError(reason)}
 }
 
 // CreateContainer creates the container, and starts nothing. It returns the limits that it applied.
-//
-//nolint:cyclop // One case for each refusal.
 func (w *Workload) CreateContainer(
 	ctx context.Context, params workloads.GuestContainer,
 ) (workloads.GuestSecurity, error) {
@@ -102,16 +103,7 @@ func (w *Workload) CreateContainer(
 		return applied, refused(workloads.GuestAlreadyExists, "container_exists")
 	}
 
-	if !w.prepared {
-		err := w.Prepare(params.Disk)
-		if err != nil {
-			return applied, err
-		}
-
-		w.prepared = true
-	}
-
-	err := writeCertificate(ownFolder, params.CACertificate)
+	err := w.prepareContainer(params)
 	if err != nil {
 		return applied, err
 	}
@@ -219,8 +211,10 @@ func landlock(rules workloads.GuestLandlock, home string) *launch.Landlock {
 		return nil
 	}
 
-	//nolint:exhaustruct_v5 // The guest has no other folders yet.
-	return &launch.Landlock{Rules: string(rules), Home: home, WritePaths: []string{"/result"}}
+	return &launch.Landlock{
+		Rules: string(rules), Home: home, WritePaths: []string{"/result"},
+		RuntimeDir: "", ReadPaths: nil,
+	}
 }
 
 // homeFolder is the home of a user in the image at root, or "/". HOME is always
@@ -293,6 +287,19 @@ func (w *Workload) Held() Held {
 	}
 
 	return held
+}
+
+func (w *Workload) prepareContainer(params workloads.GuestContainer) error {
+	if !w.prepared {
+		err := w.Prepare(params.Disk)
+		if err != nil {
+			return err
+		}
+
+		w.prepared = true
+	}
+
+	return writeCertificate(ownFolder, w.Root, params.CACertificate)
 }
 
 // endLingering tries again to end the processes of failed starts that may still

@@ -15,15 +15,17 @@ genrule(
     srcs = [
         "oapi-codegen.yaml",
         "//api/guest/v1:openapi",
+        "//api/guest/v1:server_openapi",
     ],
     outs = ["gen.go"],
     cmd = " ".join([
         "$(execpath @com_github_oapi_codegen_oapi_codegen_v2//cmd/oapi-codegen)",
         "-config $(execpath oapi-codegen.yaml)",
         "-o $@",
-        "$(execpath //api/guest/v1:openapi)",
+        "$(execpath //api/guest/v1:server_openapi)",
         # The generator has a function with the name of the package's Handler.
-        "&& sed -i.bak 's/^func Handler(/func plainHandler(/' $@",
+        # oapi-codegen leaves operation parameter structs unqualified with models off.
+        "&& sed -i.bak -e 's/^func Handler(/func plainHandler(/' -e 's/ TaskOutputParams/ externalRef0.TaskOutputParams/g' $@",
         "&& $(execpath //cmd/apigen) -format $@",
     ]),
     tools = [
@@ -57,6 +59,7 @@ go_library(
     importpath = "go.tbhb.dev/afakt/internal/httpapi/guest",
     visibility = ["//:__subpackages__"],
     deps = [
+        "//internal/guestclient",
         "//internal/modules/workloads",
         "//internal/platform/safego",
         "//vendor/github.com/oapi-codegen/runtime",
@@ -65,9 +68,20 @@ go_library(
 
 go_test(
     name = "guest_test",
-    srcs = ["admission_internal_test.go"],
+    srcs = [
+        "admission_internal_test.go",
+        "connections_test.go",
+        "fake_test.go",
+        "hostile_test.go",
+        "link_test.go",
+        "relay_test.go",
+    ],
     # A failure then prints its seed, and no file that ends with the sandbox.
     args = ["-rapid.nofailfile"],
     embed = [":guest"],
-    deps = ["//vendor/pgregory.net/rapid"],
+    deps = [
+        "//internal/guestclient",
+        "//internal/modules/workloads",
+        "//vendor/pgregory.net/rapid",
+    ],
 )

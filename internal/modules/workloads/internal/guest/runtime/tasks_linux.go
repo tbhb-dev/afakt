@@ -48,8 +48,8 @@ func (w *Workload) Exec(ctx context.Context, params workloads.GuestCommand) (boo
 		return false, refused(workloads.GuestAlreadyExists, "task_exists")
 	}
 
-	//nolint:exhaustruct_v5 // The rest is set later.
-	command := &running{id: params.ID, terminal: params.TTY, command: &params}
+	command := new(running)
+	command.id, command.terminal, command.command = params.ID, params.TTY, &params
 	main := w.process
 
 	err := w.launch(ctx, command, func(ctx context.Context) error {

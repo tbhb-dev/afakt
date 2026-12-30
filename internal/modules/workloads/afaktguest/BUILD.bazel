@@ -10,7 +10,7 @@ go_library(
     name = "afaktguest",
     srcs = [
         "doc.go",
-        "program_linux.go",
+        "module_linux.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/modules/workloads/afaktguest",
     visibility = ["//:__subpackages__"],

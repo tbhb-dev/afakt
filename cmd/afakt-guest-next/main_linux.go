@@ -20,7 +20,9 @@ func main() {
 		return
 	}
 
-	err := afaktguest.Run(context.Background())
+	var module afaktguest.Module
+
+	err := module.Run(context.Background())
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)

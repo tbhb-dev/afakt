@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/guestclient"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/platform/safego"
 )
@@ -242,7 +243,7 @@ func fail(writer http.ResponseWriter, failed error) {
 	_, _ = writer.Write(data) // The host is gone, and there's nobody to tell.
 }
 
-func refusal(failed error) (int, Error) {
+func refusal(failed error) (int, guestclient.Error) {
 	kind, reason := workloads.GuestInternal, "internal"
 
 	known, found := errors.AsType[*workloads.GuestError](failed)
@@ -268,5 +269,5 @@ func refusal(failed error) (int, Error) {
 	text := strings.ToValidUTF8(failed.Error(), "�")
 	text = strings.ToValidUTF8(text[:min(len(text), maxText)], "") // drops half a character
 
-	return status, Error{Reason: reason, Message: text}
+	return status, guestclient.Error{Reason: reason, Message: text}
 }
