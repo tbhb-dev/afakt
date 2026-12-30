@@ -1,22 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package workload_test
+package workloads_test
 
 import (
 	"errors"
 	"testing"
 
-	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 )
 
 func TestImageError(t *testing.T) {
 	t.Parallel()
 
-	for want, err := range map[string]*workload.ImageError{
-		"image-not-signed": {Kind: workload.ErrImageUnsigned, Reason: ""},
+	for want, err := range map[string]*workloads.ImageError{
+		"image-not-signed": {Kind: workloads.ErrImageUnsigned, Reason: ""},
 		"image-pull-failed: the disk is full": {
-			Kind: workload.ErrImagePull, Reason: "the disk is full",
+			Kind: workloads.ErrImagePull, Reason: "the disk is full",
 		},
 	} {
 		if err.Error() != want || !errors.Is(err, err.Kind) {

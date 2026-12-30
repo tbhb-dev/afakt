@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package workload_test
+package domain_test
 
 import (
 	"errors"
@@ -10,7 +10,8 @@ import (
 
 	"pgregory.net/rapid"
 
-	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
 )
 
 func TestParsePrivateTarget(t *testing.T) {
@@ -36,13 +37,13 @@ func TestParsePrivateTarget(t *testing.T) {
 		ip := rapid.SampledFrom(pool).Draw(run, "ip")
 		port := rapid.Uint16Range(1, 65535).Draw(run, "port")
 		text := netip.AddrPortFrom(netip.MustParseAddr(ip), port).String()
-		got, err := workload.ParsePrivateTarget(text)
+		got, err := domain.ParsePrivateTarget(text)
 
 		if valid && (err != nil || got.String() != text) {
 			run.Fatalf("ParsePrivateTarget(%q) = %v, %v", text, got, err)
 		}
 
-		if !valid && !errors.Is(err, workload.ErrPrivateTarget) {
+		if !valid && !errors.Is(err, workloads.ErrPrivateTarget) {
 			run.Fatalf("ParsePrivateTarget(%q) = %v, %v, want ErrPrivateTarget", text, got, err)
 		}
 	})
@@ -52,8 +53,8 @@ func TestParsePrivateTarget(t *testing.T) {
 		"010.0.0.5:5432", "[10.0.0.5]:5432", "[::ffff:10.0.0.5]:5432",
 		"[fd00::1]:5432", "10.0.0.5%eth0:5432", "db.example:5432",
 	} {
-		_, err := workload.ParsePrivateTarget(bad)
-		if !errors.Is(err, workload.ErrPrivateTarget) {
+		_, err := domain.ParsePrivateTarget(bad)
+		if !errors.Is(err, workloads.ErrPrivateTarget) {
 			t.Errorf("ParsePrivateTarget(%q) = %v, want ErrPrivateTarget", bad, err)
 		}
 	}

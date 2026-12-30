@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package worker
+package domain
 
 import (
 	"strings"
@@ -26,13 +26,6 @@ const (
 
 // MaxRefusalText is how many characters of a worker's text the server keeps.
 const MaxRefusalText = 200
-
-// Refusal is a worker's word that it doesn't take a reserved start.
-type Refusal struct {
-	Claim
-
-	Reason, Message string
-}
 
 // Permanent says whether no worker could ever run a start that got this reason.
 func Permanent(reason string) bool {
@@ -77,12 +70,3 @@ func CleanText(text string) string {
 
 	return clean
 }
-
-// RefusalError is the server's final answer that it takes no message about a start
-// from this worker.
-type RefusalError struct {
-	// Answer is the server's code for it, such as not-found.
-	Answer string
-}
-
-func (r RefusalError) Error() string { return "the server refused it for good: " + r.Answer }

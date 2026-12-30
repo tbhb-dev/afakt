@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package workload
+package domain
 
 import (
 	"cmp"
@@ -10,28 +10,9 @@ import (
 	"math/big"
 	"regexp"
 	"strings"
+
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 )
-
-const (
-	// MinDiskSize is the smallest writable disk size in bytes.
-	MinDiskSize = 2 << 30
-	// MaxDiskSize is the largest writable disk size in bytes.
-	MaxDiskSize = 1 << 40
-
-	workspaceSize = 32 << 30
-	scratchSize   = 64 << 30
-)
-
-// DiskSizes holds the logical sizes in bytes of a workload's writable disks.
-type DiskSizes struct {
-	Workspace int64
-	Scratch   int64
-}
-
-// DefaultDiskSizes returns the sizes for a workload with no disk options.
-func DefaultDiskSizes() DiskSizes {
-	return DiskSizes{Workspace: workspaceSize, Scratch: scratchSize}
-}
 
 var (
 	binarySize    = regexp.MustCompile(`^([0-9]+(?:\.[0-9]+)?)(B|KiB|MiB|GiB|TiB)$`)
@@ -53,8 +34,8 @@ func binaryUnitExponent(unit string) int {
 
 // ParseDisks reads disk sizes such as "workspace=64GiB". It rounds each one up
 // to a power of two, from 2 GiB. A disk that isn't named keeps its default.
-func ParseDisks(values []string) (DiskSizes, error) {
-	var sizes DiskSizes
+func ParseDisks(values []string) (workloads.DiskSizes, error) {
+	var sizes workloads.DiskSizes
 
 	targets := map[string]*int64{"workspace": &sizes.Workspace, "scratch": &sizes.Scratch}
 
@@ -64,24 +45,26 @@ func ParseDisks(values []string) (DiskSizes, error) {
 
 		switch {
 		case !ok || name == "":
-			return DiskSizes{}, errDiskOption
+			return workloads.DiskSizes{}, errDiskOption
 		case name == "home":
-			return DiskSizes{}, errHomeDisk
+			return workloads.DiskSizes{}, errHomeDisk
 		case target == nil:
-			return DiskSizes{}, fmt.Errorf("--disk has no disk %q: %w", name, errDiskName)
+			return workloads.DiskSizes{}, fmt.Errorf("--disk has no disk %q: %w", name, errDiskName)
 		case *target != 0:
-			return DiskSizes{}, fmt.Errorf("--disk %s %w", name, errDiskTwice)
+			return workloads.DiskSizes{}, fmt.Errorf("--disk %s %w", name, errDiskTwice)
 		}
 
 		*target = roundedDiskSize(size)
 		if *target == 0 {
-			return DiskSizes{}, fmt.Errorf("--disk %s %w", name, errDiskSize)
+			return workloads.DiskSizes{}, fmt.Errorf("--disk %s %w", name, errDiskSize)
 		}
 	}
 
-	return DiskSizes{
-		Workspace: cmp.Or(sizes.Workspace, workspaceSize),
-		Scratch:   cmp.Or(sizes.Scratch, scratchSize),
+	defaults := workloads.DefaultDiskSizes()
+
+	return workloads.DiskSizes{
+		Workspace: cmp.Or(sizes.Workspace, defaults.Workspace),
+		Scratch:   cmp.Or(sizes.Scratch, defaults.Scratch),
 	}, nil
 }
 
@@ -116,7 +99,7 @@ func roundedDiskSize(value string) int64 {
 
 	amount.Mul(amount, limit.SetInt64(1<<exponent))
 
-	for size := int64(MinDiskSize); size <= MaxDiskSize; size *= 2 {
+	for size := int64(workloads.MinDiskSize); size <= workloads.MaxDiskSize; size *= 2 {
 		if amount.Cmp(limit.SetInt64(size)) <= 0 {
 			return size
 		}

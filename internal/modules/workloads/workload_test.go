@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package workload_test
+package workloads_test
 
 import (
 	"strings"
 	"testing"
 
-	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 )
 
 // Safety: only a whole ID in lowercase has a format, so no name or option passes as one.
@@ -22,9 +22,44 @@ func TestCommitFormat(t *testing.T) {
 		"main":                  "",
 		"":                      "",
 	} {
-		got := workload.CommitFormat(commit)
+		got := workloads.CommitFormat(commit)
 		if got != want {
 			t.Errorf("CommitFormat(%q) = %q, want %q", commit, got, want)
+		}
+	}
+}
+
+// Safety: a renamed constant keeps its value, which the store and the API have.
+func TestStoredValues(t *testing.T) {
+	t.Parallel()
+
+	const lost = "lost"
+
+	for _, pair := range [][2]string{
+		{string(workloads.WorkloadWaiting), "waiting"},
+		{string(workloads.WorkloadProvisioning), "provisioning"},
+		{string(workloads.WorkloadCreated), "created"},
+		{string(workloads.WorkloadRunning), "running"},
+		{string(workloads.WorkloadExited), "exited"},
+		{string(workloads.WorkloadTerminating), "terminating"},
+		{string(workloads.WorkloadTerminated), "terminated"},
+		{string(workloads.WorkloadQuarantined), "quarantined"},
+		{string(workloads.WorkloadLost), lost},
+		{string(workloads.OutcomeSucceeded), "succeeded"},
+		{string(workloads.OutcomeFailed), "failed"},
+		{string(workloads.OutcomeStopped), "stopped"},
+		{string(workloads.OutcomeLost), lost},
+		{workloads.ResultSucceeded, "succeeded"},
+		{workloads.ResultFailed, "failed"},
+		{workloads.ResultStopped, "stopped"},
+		{workloads.ResultLost, lost},
+		{string(workloads.PhasePreparing), "preparing"},
+		{string(workloads.PhaseStarting), "starting"},
+		{string(workloads.PhaseRunning), "running"},
+		{string(workloads.PhaseEnding), "ending"},
+	} {
+		if pair[0] != pair[1] {
+			t.Errorf("got %q, want %q", pair[0], pair[1])
 		}
 	}
 }

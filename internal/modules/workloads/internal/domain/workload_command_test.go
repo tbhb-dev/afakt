@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package workload_test
+package domain_test
 
 import (
 	"errors"
@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
 )
 
 func TestCheckCommand(t *testing.T) {
@@ -17,7 +17,7 @@ func TestCheckCommand(t *testing.T) {
 
 	// JSON would alter the first, and the second doesn't fit in a guest request.
 	for _, arg := range []string{"\xff", strings.Repeat("a", 32<<10)} {
-		err := workload.CheckCommand([]string{"echo", arg})
+		err := domain.CheckCommand([]string{"echo", arg})
 		if err == nil {
 			t.Fatal("a command that the guest can't get as written has no error")
 
@@ -31,7 +31,7 @@ func TestCheckCommand(t *testing.T) {
 		}
 	}
 
-	err := workload.CheckCommand([]string{"echo", "\u00e9\n"})
+	err := domain.CheckCommand([]string{"echo", "\u00e9\n"})
 	if err != nil {
 		t.Fatalf("a usable command: %v", err)
 	}

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package workload
+package workloads
 
 // Output is how far one output stream of a start is stored. A stream that
 // nothing has arrived for is the zero value.
@@ -64,14 +64,6 @@ type OutputAnswer struct {
 	Stop bool
 }
 
-// The errors of an output part.
-const (
-	// ErrOutputRefused means that the sender doesn't hold this start's claim.
-	ErrOutputRefused Error = "output-not-accepted"
-	// ErrOutputConflict means that the offset leaves a gap, or has other bytes.
-	ErrOutputConflict Error = "output-conflict"
-)
-
 // OutputQuery asks for the bytes of one stream of a start from Offset.
 type OutputQuery struct {
 	ProjectID, WorkloadID, StartID string
@@ -93,6 +85,3 @@ type OutputSlice struct {
 	End   int64
 	State StreamState
 }
-
-// ErrOutputOffset means that a read starts behind what's stored of the stream.
-const ErrOutputOffset Error = "output-offset-past-end"

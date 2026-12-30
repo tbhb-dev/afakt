@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package workload_test
+package workloads_test
 
 import (
 	"testing"
 
-	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
 )
 
 // A stream is complete or empty only when it's sealed, has its expected size and
@@ -18,7 +18,7 @@ func TestStreamState(t *testing.T) {
 	for size := range int64(4) {
 		for _, missing := range []bool{false, true} {
 			for _, sealed := range []bool{false, true} {
-				output := workload.Output{
+				output := workloads.Output{
 					Size: size, Expected: nil, Missing: missing, Sealed: sealed,
 				}
 				checkState(t, output)
@@ -32,20 +32,20 @@ func TestStreamState(t *testing.T) {
 	}
 }
 
-func checkState(t *testing.T, output workload.Output) {
+func checkState(t *testing.T, output workloads.Output) {
 	t.Helper()
 
 	whole := output.Sealed && output.Expected != nil && *output.Expected == output.Size
-	want := workload.StreamMissing
+	want := workloads.StreamMissing
 
 	switch {
 	case output.Missing:
 	case !output.Sealed:
-		want = workload.StreamOpen
+		want = workloads.StreamOpen
 	case whole && output.Size == 0:
-		want = workload.StreamEmpty
+		want = workloads.StreamEmpty
 	case whole:
-		want = workload.StreamComplete
+		want = workloads.StreamComplete
 	}
 
 	if got := output.State(); got != want {
@@ -57,8 +57,8 @@ func checkState(t *testing.T, output workload.Output) {
 func TestEmptyStream(t *testing.T) {
 	t.Parallel()
 
-	output := workload.Output{Size: 0, Expected: new(int64(0)), Missing: false, Sealed: true}
-	if got := output.State(); got != workload.StreamEmpty {
+	output := workloads.Output{Size: 0, Expected: new(int64(0)), Missing: false, Sealed: true}
+	if got := output.State(); got != workloads.StreamEmpty {
 		t.Errorf("got %s", got)
 	}
 }

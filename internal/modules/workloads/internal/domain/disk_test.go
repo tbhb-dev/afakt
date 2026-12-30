@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package workload_test
+package domain_test
 
 import (
 	"fmt"
@@ -12,7 +12,8 @@ import (
 
 	"pgregory.net/rapid"
 
-	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/domain"
 )
 
 func TestParseDisks(t *testing.T) {
@@ -28,7 +29,7 @@ func TestParseDisks(t *testing.T) {
 		{[]string{"home=2GiB"}, "--disk home: a local workload keeps its home folder on the scratch disk, so set scratch"},
 		{[]string{"workspace=1GiB", "workspace=2GiB"}, "--disk workspace is given twice"},
 	} {
-		_, err := workload.ParseDisks(test.flags)
+		_, err := domain.ParseDisks(test.flags)
 		if err == nil || err.Error() != test.want {
 			t.Errorf("%v: got %v, want %s", test.flags, err, test.want)
 		}
@@ -39,7 +40,7 @@ func TestParseDisks(t *testing.T) {
 	for _, value := range []string{
 		"", "-1GiB", "1GB", "1e1GiB", "0B", "1.0000000000000001TiB", strings.Repeat("9", 4096) + "B",
 	} {
-		_, err := workload.ParseDisks([]string{"workspace=" + value})
+		_, err := domain.ParseDisks([]string{"workspace=" + value})
 		if err == nil || err.Error() != badSize {
 			t.Errorf("%.24q: got %v, want %s", value, err, badSize)
 		}
@@ -63,8 +64,8 @@ func TestParseDisksBoundaries(t *testing.T) {
 	}
 
 	for value, size := range cases {
-		got, err := workload.ParseDisks([]string{"workspace=" + value})
-		want := workload.DiskSizes{Workspace: size, Scratch: 64 << 30}
+		got, err := domain.ParseDisks([]string{"workspace=" + value})
+		want := workloads.DiskSizes{Workspace: size, Scratch: 64 << 30}
 
 		if size > 1<<40 {
 			if err == nil {
@@ -97,7 +98,7 @@ func TestParseDisksProperties(t *testing.T) {
 		request := scaled(whole)
 		request.Add(request, big.NewInt(fraction)).Mul(request, big.NewInt(multiplier))
 
-		got, err := workload.ParseDisks(flags)
+		got, err := domain.ParseDisks(flags)
 		if request.Sign() == 0 || request.Cmp(scaled(1<<40)) > 0 {
 			if err == nil {
 				draw.Fatalf("%s: accepted %+v", value, got)
@@ -112,14 +113,14 @@ func TestParseDisksProperties(t *testing.T) {
 
 		slices.Reverse(flags)
 
-		reversed, err := workload.ParseDisks(flags)
+		reversed, err := domain.ParseDisks(flags)
 		if err != nil || got != reversed {
 			draw.Fatalf("same flags in reverse order: %+v, %v", reversed, err)
 		}
 
 		duplicate := rapid.IntRange(0, 1).Draw(draw, "duplicate")
 
-		_, err = workload.ParseDisks(append(flags, flags[duplicate]))
+		_, err = domain.ParseDisks(append(flags, flags[duplicate]))
 		if err == nil {
 			draw.Fatalf("accepted duplicate %s", flags[duplicate])
 		}
@@ -133,6 +134,6 @@ func validRoundedSize(size int64, request *big.Int, scaled func(int64) *big.Int)
 
 func FuzzParseDisks(f *testing.F) {
 	f.Fuzz(func(_ *testing.T, value string) {
-		_, _ = workload.ParseDisks([]string{value})
+		_, _ = domain.ParseDisks([]string{value})
 	})
 }

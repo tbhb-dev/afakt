@@ -1,22 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package worker
+package workloads
 
 import (
-	"errors"
 	"maps"
+	"regexp"
 	"time"
 )
-
-// ErrNotFound means that no worker has this name or ID, or that somebody removed it.
-var ErrNotFound = errors.New("worker not found")
-
-// ErrStale means that the worker with this ID isn't at this revision.
-var ErrStale = errors.New("worker changed")
-
-// ErrRemoved means that somebody removed the worker with this ID. It never comes back.
-var ErrRemoved = errors.New("worker removed")
 
 // Silence is how long a worker may go without a report and still count as reporting.
 const Silence = 30 * time.Second
@@ -36,10 +27,6 @@ const (
 	NotPolling = "NotPolling"
 )
 
-// PollQueue is the Temporal task queue that the worker with this ID takes its
-// workloads from. Its poller there has the worker's ID as its identity.
-func PollQueue(id string) string { return "workloads/" + id }
-
 // Unpolled is a worker that's marked as NotPolling since a time.
 type Unpolled struct {
 	ID    string
@@ -49,9 +36,9 @@ type Unpolled struct {
 // Condition says whether a worker is ready, and why it isn't. A ready one has no reason.
 type Condition struct{ Status, Reason string }
 
-// Record is what the server knows about a worker that nobody has removed. Its report is
+// WorkerRecord is what the server knows about a worker that nobody has removed. Its report is
 // the last one, without the numbers that order reports.
-type Record struct {
+type WorkerRecord struct {
 	Report
 
 	Revision      uint64 // Grows when a person changes the worker. A report leaves it alone.
@@ -65,7 +52,7 @@ type Record struct {
 
 // Labels joins the labels that people set with the ones that describe the computer.
 // The worker's own win.
-func (r Record) Labels() map[string]string {
+func (r WorkerRecord) Labels() map[string]string {
 	all := make(map[string]string)
 	maps.Copy(all, r.UserLabels)
 	all["os"], all["architecture"], all["hypervisor"] = r.OS, r.Architecture, r.Hypervisor
@@ -81,7 +68,7 @@ func VersionMatches(worker, server string) bool { return worker == server }
 // After more than [Silence] without a report, nobody knows. A worker of another version
 // isn't ready, and neither is one that takes no work. Otherwise, its own reason
 // counts.
-func (r Record) ConditionAt(now time.Time, serverVersion string) Condition {
+func (r WorkerRecord) ConditionAt(now time.Time, serverVersion string) Condition {
 	switch {
 	case now.Sub(r.ReportedAt) > Silence:
 		return Condition{ReadyUnknown, NoReports}
@@ -95,3 +82,97 @@ func (r Record) ConditionAt(now time.Time, serverVersion string) Condition {
 		return Condition{ReadyTrue, ""}
 	}
 }
+
+// Report contains the worker's part of its record. An empty reason means ready.
+type Report struct {
+	ID, Name, Version            string
+	OS, Architecture, Hypervisor string
+	Run, Sequence                int
+	Capacity, Allocatable        WorkerResources
+	OverheadMemoryBytes          int64
+	NotReadyReason               string
+	// Starts has the starts on the worker, and Complete says that it has all of them.
+	Starts   []StartReport
+	Complete bool
+	// Control is the last control number that the worker has stored. It's nil if
+	// the report has none.
+	Control *int64
+}
+
+// WorkerResources describes the size of the computer or the part available for workloads.
+type WorkerResources struct {
+	CPUs        int
+	MemoryBytes int64
+	Workloads   int
+}
+
+// Less returns what remains of r for workloads after the owner's reserve of
+// processors and memory, neither of which is negative. It's never below zero.
+func (r WorkerResources) Less(reserve WorkerResources) WorkerResources {
+	r.CPUs = max(r.CPUs-reserve.CPUs, 0)
+	r.MemoryBytes = max(r.MemoryBytes-reserve.MemoryBytes, 0)
+
+	return r
+}
+
+// Newer reports whether a report follows the saved one, counting runs first.
+func Newer(run, sequence, lastRun, lastSequence int64) bool {
+	return run > lastRun || run == lastRun && sequence > lastSequence
+}
+
+// The operations of a change to labels, as in JSON Patch.
+const (
+	LabelAdd     = "add"     // Sets the label, also one that's there.
+	LabelReplace = "replace" // Sets a label that's there.
+	LabelRemove  = "remove"  // Removes a label that's there.
+)
+
+var (
+	labelKey   = regexp.MustCompile(`^[a-z][a-z0-9_.-]{0,62}$`)
+	labelValue = regexp.MustCompile(`^[A-Za-z0-9_.-]{0,63}$`)
+)
+
+// LabelChange is one change to the labels that people set. A removal has no value.
+// An empty value is a value, so a label with one isn't a missing label.
+type LabelChange struct{ Op, Key, Value string }
+
+// OwnLabel reports whether the worker itself sets the label with this key, so that
+// no person can.
+func OwnLabel(key string) bool {
+	return key == "os" || key == "architecture" || key == "hypervisor"
+}
+
+// Check fails with [ErrInvalidLabel] unless a person can ask for this change.
+func (c LabelChange) Check() error {
+	sets := c.Op == LabelAdd || c.Op == LabelReplace
+	removes := c.Op == LabelRemove && c.Value == ""
+
+	if !sets && !removes || OwnLabel(c.Key) || !labelKey.MatchString(c.Key) ||
+		!labelValue.MatchString(c.Value) {
+		return ErrInvalidLabel
+	}
+
+	return nil
+}
+
+// HeldWorkload is a workload that the server still has on a worker. Its name can
+// be empty.
+type HeldWorkload struct{ ID, Name, State string }
+
+// Held is what the server still has on a worker. Total counts the workloads.
+type Held struct {
+	Workloads []HeldWorkload
+	Total     int
+}
+
+// Removal is one worker that the server has removed. Lost are the workloads
+// that it has marked as lost. Their disks are still on the worker's computer.
+type Removal struct {
+	ID, Name string
+	Lost     Held
+}
+
+var workerName = regexp.MustCompile(`^[a-z][a-z0-9-]{0,62}$`)
+
+// ValidWorkerName reports whether name matches the worker name syntax.
+func ValidWorkerName(name string) bool { return workerName.MatchString(name) }

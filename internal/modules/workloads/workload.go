@@ -1,12 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package workload
+//nolint:tagliatelle // The CLI output and boot record use snake case.
+package workloads
 
-import "time"
+import (
+	"net/netip"
+	"strings"
+	"time"
+)
 
-// Record is one workload on the server. A missing time is zero.
-type Record struct {
+// WorkloadRecord is one workload on the server. A missing time is zero.
+type WorkloadRecord struct {
 	ID, ProjectID, Name string
 	Spec                StoredSpec
 	CreatedAt           time.Time
@@ -29,21 +34,18 @@ type StoredSpec string
 // State describes the whole workload, including the time between starts.
 type State string
 
-// Only Terminated and Lost are final.
+// Only WorkloadTerminated and WorkloadLost are final.
 const (
-	Waiting      State = "waiting"
-	Provisioning State = "provisioning"
-	Created      State = "created"
-	Running      State = "running"
-	Exited       State = "exited"
-	Terminating  State = "terminating"
-	Terminated   State = "terminated"
-	Quarantined  State = "quarantined"
-	Lost         State = "lost"
+	WorkloadWaiting      State = "waiting"
+	WorkloadProvisioning State = "provisioning"
+	WorkloadCreated      State = "created"
+	WorkloadRunning      State = "running"
+	WorkloadExited       State = "exited"
+	WorkloadTerminating  State = "terminating"
+	WorkloadTerminated   State = "terminated"
+	WorkloadQuarantined  State = "quarantined"
+	WorkloadLost         State = "lost"
 )
-
-// ErrNotFound also covers a workload outside the caller's project.
-const ErrNotFound Error = "no such workload"
 
 // RequestNamespace keeps the request keys of two kinds of callers apart, so
 // that neither can reach the other's starts.
@@ -98,10 +100,10 @@ type Outcome string
 
 // Only a succeeded start has to have the exit code zero.
 const (
-	Succeeded Outcome = "succeeded"
-	Failed    Outcome = "failed"
-	Stopped   Outcome = "stopped"
-	StartLost Outcome = "lost"
+	OutcomeSucceeded Outcome = "succeeded"
+	OutcomeFailed    Outcome = "failed"
+	OutcomeStopped   Outcome = "stopped"
+	OutcomeLost      Outcome = "lost"
 )
 
 // StartState describes one start.
@@ -116,3 +118,165 @@ const (
 	StartClaimed   StartState = "claimed"
 	StartEnded     StartState = "ended"
 )
+
+// WorkloadSpec describes the requested guest.
+type WorkloadSpec struct {
+	ImageRef  string
+	Resources WorkloadResources
+	Labels    map[string]string
+	// Command is the main process of a local workload. It may hold secrets, so
+	// it's never logged. Empty keeps the workload running until it's deleted,
+	// unless ImageCommand is set.
+	Command []string `json:"command,omitempty"`
+	// ImageCommand runs the image's own command as the main process. Command is
+	// empty then. Without both, the container is held open.
+	ImageCommand bool `json:"image_command,omitempty"`
+	// Streams sets input and a terminal for the main process of a local workload.
+	Streams Streams `json:"streams,omitzero"`
+	// AllowPrivate lists private IPv4 targets a local workload may connect to.
+	AllowPrivate []netip.AddrPort `json:"allow_private,omitempty"`
+}
+
+// Streams is what the main process of a local workload has besides its output.
+type Streams struct {
+	Input bool `json:"input,omitempty"` // Keep the input open for the caller.
+	// Terminal is the type of its terminal, such as xterm-256color. Empty is none.
+	Terminal string `json:"terminal,omitempty"`
+}
+
+// WorkloadResources describes guest capacity.
+type WorkloadResources struct {
+	VCPUs       int
+	MemoryBytes int64
+	Disks       DiskSizes
+}
+
+// Exit reports a completed command.
+type Exit struct{ Code int }
+
+// TerminalSize gives the dimensions of a terminal.
+type TerminalSize struct{ Rows, Columns uint16 }
+
+// Command specifies argv, environment overrides and working directory.
+type Command struct {
+	TTY       bool
+	Args, Env []string
+	Dir       string
+	Size      *TerminalSize
+}
+
+// Signal identifies a guest process signal.
+type Signal string
+
+// Supported process signals.
+const (
+	Interrupt Signal = "INT"
+	Terminate Signal = "TERM"
+	Hangup    Signal = "HUP"
+	Kill      Signal = "KILL"
+)
+
+// LocalState says whether a local workload's supervisor and main process are there.
+type LocalState string
+
+// States of a local workload.
+const (
+	LocalRunning LocalState = "running" // A process holds the workload, even while it boots.
+	LocalExited  LocalState = "exited"  // Its main process has ended.
+	LocalLost    LocalState = "lost"    // The supervisor ended first. The disks remain.
+	LocalUnknown LocalState = "unknown" // The records don't say.
+)
+
+// LocalOptions are the settings of a new workload on this machine.
+type LocalOptions struct {
+	Image string // Empty means the default image.
+	//exhaustruct:optional
+	Disks DiskSizes
+	//exhaustruct:optional
+	LLMProfile string // The profile for model requests, as PROVIDER:NAME. Empty means none.
+	//exhaustruct:optional
+	Repository string // Path to a repository to copy into /workspace. Empty means none.
+	//exhaustruct:optional
+	AllowPrivate []netip.AddrPort // Private IPv4 ADDRESS:PORT targets to allow.
+
+	//exhaustruct:optional
+	Worker string // The worker that asked for the workload, if any.
+}
+
+// BundleInfo describes a bundle of one commit of a repository, with its history.
+type BundleInfo struct {
+	Size       int64
+	Source     string   // The commit in the person's repository.
+	Commit     string   // The commit in the bundle, the same as Source.
+	Format     string   // sha1 or sha256
+	Submodules []string // Their paths. The bundle doesn't have their files.
+}
+
+// CommitFormat returns the format of a commit's whole ID in lowercase, sha1 or sha256. It
+// returns "" for anything else.
+func CommitFormat(commit string) string {
+	const sha1, sha256 = 40, 64 // Digits.
+
+	switch {
+	case strings.Trim(commit, "0123456789abcdef") != "":
+		return ""
+	case len(commit) == sha1:
+		return "sha1"
+	case len(commit) == sha256:
+		return "sha256"
+	default:
+		return ""
+	}
+}
+
+// LocalRun describes a workload launched for a foreground run.
+type LocalRun struct {
+	Options LocalOptions
+	Command []string
+	Remove  bool
+	Streams Streams
+}
+
+// Local describes a workload on this machine.
+type Local struct {
+	ID         string     `json:"id"`
+	State      LocalState `json:"state"`
+	ExitCode   *int       `json:"exit_code,omitempty"`   // Unset while it runs, or if nobody knows it.
+	Image      string     `json:"image,omitempty"`       // Empty only when a record is damaged.
+	CreatedAt  time.Time  `json:"created_at,omitzero"`   // Zero only when a record is damaged.
+	LLMProfile string     `json:"llm_profile,omitempty"` // The saved PROVIDER:NAME reference.
+}
+
+// LocalView describes one workload on this machine in detail. A field that no
+// record gives is left empty.
+type LocalView struct {
+	Local
+
+	ImageDigest string      `json:"image_digest,omitempty"`
+	VMImage     string      `json:"vm_image,omitempty"` // With its digest.
+	HasCommand  *bool       `json:"has_command,omitempty"`
+	Command     []string    `json:"command,omitempty"` // May hold something private.
+	Disks       []LocalDisk `json:"disks"`
+	Folder      string      `json:"folder"`
+	Log         string      `json:"log"`
+	Damaged     []Damage    `json:"damaged,omitempty"`
+}
+
+// LocalDisk is one disk of a local workload.
+type LocalDisk struct {
+	Name      string `json:"name"`
+	SizeBytes int64  `json:"size_bytes"`
+	UsedBytes int64  `json:"used_bytes"` // The blocks that it has on this machine.
+}
+
+// Damage names a record that couldn't be read.
+type Damage struct {
+	Record string `json:"record"` // Its path in the workload's folder.
+	Reason string `json:"reason"`
+}
+
+// Locks is what one look at the locks of a worker's slot found.
+type Locks struct {
+	Held   []string // The workload of each lock that a supervisor holds.
+	Unread error    // Why a lock couldn't be read or tried.
+}
