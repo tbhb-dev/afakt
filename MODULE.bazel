@@ -314,7 +314,6 @@ npm.npm_translate_lock(
         "//:package.json",
         "//:pnpm-workspace.yaml",
         "//api:package.json",
-        "//api/openapi-typescript:package.json",
         "//design:package.json",
         "//design/agent-use:package.json",
         "//design/packages/fixtures:package.json",
