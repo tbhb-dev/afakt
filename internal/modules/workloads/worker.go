@@ -32,6 +32,7 @@ type Unpolled struct {
 	ID    string
 	Since time.Time
 }
+
 // Condition says whether a worker is ready, and why it isn't. A ready one has no reason.
 type Condition struct{ Status, Reason string }
 

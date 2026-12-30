@@ -540,6 +540,7 @@ internal/modules/workloads/internal/domain/start_hold.go holdForOutput
 internal/modules/workloads/internal/domain/start_hold.go holdForRefusal
 internal/modules/workloads/internal/domain/start_hold.go holdForResult
 internal/modules/workloads/internal/domain/start_hold.go holdForWork
+internal/modules/workloads/internal/domain/start_hold.go holdNamed
 internal/modules/workloads/internal/domain/start_hold.go standing
 internal/modules/workloads/internal/domain/start_refusal.go RefuseStart
 internal/modules/workloads/internal/domain/start_refusal.go ReservationOf

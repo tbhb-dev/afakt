@@ -54,3 +54,24 @@ func TestReservable(t *testing.T) {
 		}
 	})
 }
+
+func TestReservableWorkerMatch(t *testing.T) {
+	t.Parallel()
+
+	var (
+		start domain.StartRecord
+		job   workloads.WorkloadRecord
+	)
+
+	now := time.Unix(10, 0).UTC()
+	start.State = workloads.StartWaiting
+	job.State, job.WorkerID = workloads.WorkloadExited, "w"
+
+	if !domain.Reservable(job, start, "w", now) {
+		t.Error("expected matching worker to be reservable")
+	}
+
+	if domain.Reservable(job, start, "x", now) {
+		t.Error("expected other worker not to be reservable")
+	}
+}

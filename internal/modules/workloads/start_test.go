@@ -122,6 +122,16 @@ func TestNewSince(t *testing.T) {
 	if !answer.NewSince(0) || !answer.NewSince(1) || answer.NewSince(2) {
 		t.Error("wrong answer about what's new")
 	}
+
+	offered := workloads.Answer{
+		Replaced: false,
+		Control:  2,
+		Stops:    nil,
+		Reserved: []workloads.Offer{{StartID: "s", Reservation: 1, Number: 2}},
+	}
+	if !offered.NewSince(1) || offered.NewSince(2) {
+		t.Error("wrong answer about new reserved offers")
+	}
 }
 
 func TestJudge(t *testing.T) {

@@ -187,6 +187,10 @@ func TestHoldByRun(t *testing.T) {
 			workloads.StartReserved, func(s *situation) { s.worker.Removed = true },
 			standings{refused, refused, refused, refused, refused, refused},
 		},
+		"removed, claimed": {
+			workloads.StartClaimed, func(s *situation) { s.worker.Removed = true },
+			standings{refused, refused, refused, refused, refused, refused},
+		},
 		"removed, ended": {
 			workloads.StartEnded, func(s *situation) { s.worker.Removed = true },
 			standings{repeats, repeats, repeats, refused, refused, refused},

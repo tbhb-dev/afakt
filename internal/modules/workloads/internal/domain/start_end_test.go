@@ -190,6 +190,14 @@ func TestEndings(t *testing.T) {
 	if *failed.CreationMarker || lost.CreationMarker != nil || lost.Stdout.Expected != nil {
 		t.Errorf("markers: %+v and %+v", failed, lost)
 	}
+
+	sealedClaimed := claimed()
+	sealedClaimed.Stdout.Sealed = true
+
+	alreadySealed := endOf(t, sealedClaimed, domain.Lost("why"))
+	if alreadySealed.Stdout.Missing {
+		t.Errorf("sealed stream became missing: %+v", alreadySealed.Stdout)
+	}
 }
 
 // recorded is a claimed start with an outcome that counts five bytes of output.
@@ -234,5 +242,43 @@ func TestOutcomeAndConfirmedEnd(t *testing.T) {
 
 	if _, changed := domain.RecordOutcome(ended, none); changed {
 		t.Error("an ended start takes an outcome")
+	}
+}
+
+func TestRecordOutcomeKeepsMissing(t *testing.T) {
+	t.Parallel()
+
+	var none, stderrMissing workloads.Result
+
+	missing := claimed()
+	missing.OutputMissing, missing.Stdout.Missing = true, true
+
+	afterMissing, changed := domain.RecordOutcome(missing, none)
+	if !changed || !afterMissing.OutputMissing || !afterMissing.Stdout.Missing {
+		t.Errorf("lost missing flag: %+v", afterMissing)
+	}
+
+	stderrMissing.Stderr.Missing = true
+
+	afterStderr, changed := domain.RecordOutcome(claimed(), stderrMissing)
+	if !changed || !afterStderr.OutputMissing || !afterStderr.Stderr.Missing {
+		t.Errorf("lost stderr missing flag: %+v", afterStderr)
+	}
+}
+
+func TestRecordOutcomeKeepsTimes(t *testing.T) {
+	t.Parallel()
+
+	start := claimed()
+	earlier := now().Add(-time.Minute)
+	start.StartedAt, start.FinishedAt = earlier, earlier
+
+	var later workloads.Result
+
+	later.StartedAt, later.FinishedAt = now(), now()
+
+	after, changed := domain.RecordOutcome(start, later)
+	if !changed || !after.StartedAt.Equal(earlier) || !after.FinishedAt.Equal(earlier) {
+		t.Errorf("overwrote times: %+v", after)
 	}
 }

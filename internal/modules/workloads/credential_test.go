@@ -38,4 +38,9 @@ func TestCredentialTokenMasks(t *testing.T) {
 	if token.Reveal() != value {
 		t.Error("the credential has the wrong value")
 	}
+
+	var zero workloads.CredentialToken
+	if zero.Reveal() != "" {
+		t.Error("a zero credential token should reveal empty")
+	}
 }

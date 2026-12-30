@@ -59,16 +59,24 @@ func Hold(
 		return NotHeld
 	}
 
-	switch message {
-	case RefusalMessage:
-		return holdForRefusal(start, worker.Removed)
-	case ResultMessage:
-		return holdForResult(start, worker.Removed)
-	case OutputMessage:
-		return holdForOutput(start, worker.Removed)
-	case CredentialsMessage, PreparationMessage:
-		return holdForWork(message, start, worker.Removed, claim.Run)
-	case ClaimMessage: // Answered above.
+	return holdNamed(message, start, worker.Removed, claim.Run)
+}
+
+func holdNamed(message Message, start StartRecord, removed bool, run int64) Standing {
+	if message == RefusalMessage {
+		return holdForRefusal(start, removed)
+	}
+
+	if message == ResultMessage {
+		return holdForResult(start, removed)
+	}
+
+	if message == OutputMessage {
+		return holdForOutput(start, removed)
+	}
+
+	if message == CredentialsMessage || message == PreparationMessage {
+		return holdForWork(message, start, removed, run)
 	}
 
 	return NotHeld
