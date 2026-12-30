@@ -41,6 +41,7 @@ In the sidebar, a ring marks each design page that's in progress or a draft.
 | [Input and output](input-output.md) | How a workload gets parameters and files, how it hands back results and files, and how a workflow passes them on to the next workload. |
 | [Kept files and saved memory](kept-files.md) | What kept disks and saved memory change for security, which files each boot takes fresh, and which rights a change adds. |
 | [Trials for workloads and instances](instance-trials.md) | What nobody knows yet about resuming, disks, and restrictions, and what each unknown blocks. |
+| [Trial: the guest serves HTTP/2](guest-serves-http-trial.md) | What a trial showed about a guest that opens the connection and is the HTTP/2 server on it. |
 | [Workload spec](spec/index.md) | The document that says what one workload runs. Has an example and a list of the pages about the fields, rules, volumes, and resources. |
 | [Workload lifecycle](lifecycle.md) | The commands and events that move a workload and its instances on, how the end of the command stops the virtual machine, how a lease ends an instance, how afakt deletes a workload, and what each step keeps or drops. |
 | [Workload scheduling](scheduling.md) | How a workload gets its worker. Covers the needs in a spec, the list of workers, the waiting list, the choice, the reservation and its claim, the end of an instance, failures, and a comparison with Kubernetes. |
