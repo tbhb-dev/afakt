@@ -2,5 +2,5 @@
 // Copyright Tony Burns
 
 // Package site answers the browsers that open the web UI. Its router has a closed list of
-// routes, and none of them leads to the API's router.
+// the API's routes, and it never passes a request on to the API's router.
 package site

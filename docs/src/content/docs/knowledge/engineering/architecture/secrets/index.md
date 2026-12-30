@@ -19,7 +19,7 @@ The server keeps secret records and audit entries in the database, and values in
 
 ## The whole in five minutes
 
-![afakt secret calls the secrets service in afakt server. The service calls a secret provider in the server, which runs the vendor's tool. Values go into the secret store, and records into the database. The service lends one version to the LLM gateway, which adds it to a workload's model request. As a proposal, afakt gets an image token for local workloads.](./overview.d2)
+![afakt secret calls the secrets service in afakt server. The service calls a secret provider in the server, which runs the vendor's tool. Values go into the secret store, and records into the database. The service lends one version to the LLM gateway, which adds it to a workload's model request.](./overview.d2)
 
 - **A secret has a [type](types.md) and a name,** such as `codex-login` and `codex-primary`.
 - **A person gets the value from the vendor,** with the vendor's own sign-in in their terminal, or as a key. Then they give it to afakt.
