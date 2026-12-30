@@ -13,7 +13,8 @@ cmd: "cmd/afakt-server"
 
 module: "internal/modules/workloads" {
   program: afaktserver
-  edges: "mcp, store, workflows, activities"
+  edges: "mcp, store, activities"
+  workflows
   subscribers
   app
   domain
@@ -21,6 +22,9 @@ module: "internal/modules/workloads" {
 
   program -> edges
   program -> app
+  program -> workflows
+  workflows -> edges: starts activities
+  workflows -> domain
   program -> subscribers
   subscribers -> app
   edges -> app

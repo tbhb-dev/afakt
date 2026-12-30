@@ -76,11 +76,13 @@ Much of [the present design](../../engineering/architecture/web-ui/frontend.md) 
 `internal/modules/web` is the Go module for the listener. Everything in `internal/adapter/inbound/web` moves there, with the page's files and the checks of each request. Its [closed list of routes](../../engineering/architecture/web-ui/bff.md#routes) stays, and the [sign-in](../../engineering/architecture/web-ui/auth.md) goes there later.
 
 ```go
-// internal/modules/models/afaktserver
-func (m *Module) RegisterWeb(routes webroutes.Registry) error
+// internal/httpapi/models/handler.go
+func (h *Handler) RegisterWeb(routes webroutes.Registry) error
 ```
 
-A module hands over the same handler that it gives to the API. Each entry of the list is a method and an exact path, such as `GET /api/v1/llm-profiles`, and registering anything else is an error. After its checks of a request, `internal/modules/web` calls the handler. No other module imports it, because the interface is in `internal/platform/webroutes`. For health and the version, `cmd/` passes the handlers in.
+The [handler of a group](api.md#handlers) has this method beside `RegisterHTTP`, and `cmd/` calls both. The browser then reaches the same code as any other client. Each entry of the list is a method and a path as `api/` has it, such as `GET /api/v1/workloads/{id}`, where `{id}` stands for one segment. Registering anything else is an error, and so is a pattern for everything below a path. Until people can sign in, the list has only the health and the version of the server. After its checks of a request, `internal/modules/web` calls the handler. No handler imports it, because the interface is in `internal/platform/webroutes`.
+
+The first screen reads the health and the version of the server. They're in the group `system`, which `cmd/afakt-server` serves without a module.
 
 ## The present server
 

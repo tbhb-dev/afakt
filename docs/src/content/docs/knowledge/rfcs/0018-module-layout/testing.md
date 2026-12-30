@@ -32,7 +32,8 @@ test/
 
 ## Helpers
 
-- **No helper imports a module.** A database helper takes the migrations as an argument, so a module that writes audit records passes `audit`'s migrations too. `testutil` also takes in today's `internal/support/testkit`.
+- **No helper in `internal/platform/testutil` imports a module.** A database helper takes the migrations as an argument, so a module that writes audit records passes `audit`'s migrations too. The helper itself adds those for the outbox and the history. With no other tables there, a query that names another module's table fails.
+- **A module's fakes are in its own `<module>test`.** Other modules' unit tests can use them. `testutil` also takes in today's `internal/support/testkit`.
 - **`pgtest` makes a schema for each test,** as the store tests do today. CI runs one PostgreSQL with PgBouncer for every module's store tests, and it fails if any of them skips.
 - **`sqlitetest` makes a file and not a database in memory.** With a pool, each `:memory:` connection gets an empty database of its own. Locking differs from a file too.
 - **There's no shared stand-in for transactions.** A manager that does nothing can't show a rollback, and it skips the check of which module opened the transaction. For what has to commit together, tests use `sqlitetest` and the real `InTx`. An `app` test that fakes its store can fake `InTx` in the same file.

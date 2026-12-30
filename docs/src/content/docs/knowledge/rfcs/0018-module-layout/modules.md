@@ -16,7 +16,7 @@ sidebar: {label: Module structure, order: 1}
 
 # The structure of a module
 
-Modules are laid out alike. Folder names, filenames, and exported names come from fixed lists, so a test can check them without knowing what a module does. [Rules](rules.md) has each rule and its check.
+Modules are laid out alike. Folder names and exported names come from fixed lists, so a test can check them without knowing what a module does. Most filenames are a habit and not a rule. [Rules](rules.md) has each rule and its check.
 
 ## A full module
 
@@ -32,6 +32,7 @@ internal/modules/workloads/
   events/workload.go
   afaktserver/                  module.go, register.go, flags.go
   afaktworker/  afakt/  af/     the same names
+  afaktworkloadproxy/
   afaktguest/  afaktguestinit/  afaktlaunch/   the programs in the guest
   workloadstest/                fakes that other modules' tests need
   internal/
@@ -42,10 +43,11 @@ internal/modules/workloads/
     cli/afakt/workload/create/  create.go, the command `afakt workload create`
     workflows/                  register.go, workload.go
     activities/                 register.go, workload.go
-    subscribers/                agents.go
+    subscribers/                secrets.go
     adapters/containerd/        containerd.go
-    osdrivers/files/            files_linux.go, files_darwin.go, files_windows.go
+    osdrivers/hypervisor/       the interface, linux/, macos/, windows/, and host/
     wiring/                     what two of its program packages share
+    guest/runtime/              what runs inside a workload, in packages of its own
 ```
 
 ## Folders
@@ -61,9 +63,13 @@ These are the public folders that a module can have:
 
 In `internal/`, the names in the tree have a fixed meaning. A folder with any other name, such as `forge/internal/prsize`, is a package for one job, and it imports only the root. A misspelled `stores` then fails as soon as it imports anything more.
 
+A layer such as `domain` starts as one package. One that grows can have packages below it, such as `domain/lint` in `knowledge`. For their imports, use the row of the layer in the [import table](#imports).
+
 ## Resources and files
 
-A **resource** is a root file with records of its own. `doc.go`, `errors.go`, `config.go`, and `registry.go` aren't resources. The last one is for a `Registry` that other modules plug into, such as the one for loggers in `audit`. The layers reuse its name. A reader who knows that `workloads` has a `workload` can find its rules, use cases, queries, and handlers without a search.
+A **resource** is a root file with records of its own. `doc.go`, `errors.go`, `config.go`, and `registry.go` aren't resources. The last one is for a `Registry` that other modules plug into, such as the one for loggers in `audit`. The layers reuse its name where they have something for it. A reader who knows that `workloads` has a `workload` can then find its rules, use cases, queries, and handlers without a search.
+
+This table is the usual form. No test refuses another filename that says what's in it, such as `machine.go`, and every package can have a `doc.go`.
 
 | Folder | Fixed files | For each resource |
 | --- | --- | --- |
@@ -83,7 +89,7 @@ A file for a resource or a command can have a topic after the name, such as `wor
 
 ## Commands
 
-A module can have commands for more than one program. The first folder in `cli` names the program, as its program package does. Below that, there's a folder for each word that runs the command, and the file has the last word's name, with `_` for `-`:
+A command declares the calls that it needs, in an options struct that its constructor takes. No factory for a whole program exists. A module can have commands for more than one program. The first folder in `cli` names the program, as its program package does. Below that, there's a folder for each word that runs the command, and the file has the last word's name, with `_` for `-`:
 
 | Command | File |
 | --- | --- |
@@ -94,22 +100,25 @@ A module can have commands for more than one program. The first folder in `cli` 
 
 A command that groups others imports the folders below it. A program's package imports only its own folder of `cli`, so `af` doesn't link the commands of `afakt`. Each folder below `cli` is a command. What commands share goes in a package for one job.
 
+When a command belongs to no module, such as `afakt version` or `afakt server start`, its code is in `internal/platform/cli` and `cmd/` adds it.
+
 ## Exported names
 
 | In | What it exports |
 | --- | --- |
-| A program's package | `Deps`, `Sources`, `Module`, `New`, `AddFlags`, and `Migrations`. On `Module`, `Run` and the [`Register` methods](wiring.md#a-programs-package) |
+| A program's package | `Deps`, `Sources`, `Module`, `New`, `AddFlags`, and `Migrations`. The methods of `Module` are free: `Run`, `Start`, and `Stop`, the [`Register` methods](wiring.md#a-programs-package), and those that hand `cmd/` a value for another module or a handler, such as `Facade` |
 | A folder of declarations | `All`, and a handle for each declaration |
 | `config.go` | `Config` with `Validate`, and `DefaultConfig` |
-| A group in [`internal/httpapi`](api.md#handlers) | `Deps`, `Handler`, `New`, and `RegisterHTTP` |
-| `store/workload_repo.go` | `WorkloadRepo` |
+| A group in [`internal/httpapi`](api.md#handlers) | `Deps` and the interfaces in it, `Handler`, `New`, `RegisterHTTP`, and `RegisterWeb` |
 | A command | [`NewCmd<Name>`](../../../../../rules/engineering/go/cli.yaml#go-cli-002) |
 
 ## Code for one operating system
 
 - **It's below a folder named `osdrivers`.** Its first place is under its only user, such as `internal/adapters/<name>/osdrivers`. When a second folder of the module needs it, it goes in `internal/osdrivers`, and when a second module does, in `internal/platform/osdrivers`.
-- **A small job is one package,** such as `osdrivers/files`, with a file for each system and `_unix.go` for what Linux and macOS share. What only one system has goes in a folder `linux`, `macos`, or `windows`.
-- **A file's path says which systems build it.** A file for one system ends in `_linux.go`, `_darwin.go`, or `_windows.go`, or it's in that system's folder. What Linux and macOS share ends in `_unix.go`, and has a `unix` constraint, because Go doesn't read one from that name. Any other file is for all three.
+- **A small job is one package,** such as `osdrivers/files`, with a file for each system and `_unix.go` for what Linux and macOS share. What only one system has goes in a folder `linux`, `macos`, or `windows`. A `host` folder beside those three picks the one for the present system.
+- **It has types of its own** where the module's would make a cycle or point upward. For example, `internal/platform/osdrivers/signals` has a `Signal`, and `workloads` converts its own.
+- **A file's path says which systems build it.** A file for one system ends in `_linux.go`, `_darwin.go`, or `_windows.go`, or it's in that system's folder. What Linux and macOS share ends in `_unix.go`, and has a `unix` constraint, because Go doesn't read one from that name. Any other file is for all three. Tests follow the same endings, as in `files_linux_test.go`.
+- **Two more endings are for code without a file for each system.** `_other.go` has what the rest of the systems get. When code needs C, its file adds the `cgo` constraint, and `_other.go` also covers a build without it.
 
 ### Choosing the CI runners
 
@@ -124,7 +133,7 @@ With the rule on paths, the script can tell the system of any file below `osdriv
 | `windows/`, or `_windows.go` | Linux and Windows |
 | Any other | All three |
 
-The list by hand stays, for code outside `osdrivers` whose tests differ by system. A new test fails when one of the script's patterns matches no file.
+The list by hand stays, for code outside `osdrivers` whose tests differ by system, and so do the Bazel targets that the script names. A copy of something in either list adds its new path in the same change. A new test fails when one of the script's patterns matches no file, and it checks which jobs a sample of paths gets.
 
 ## Imports
 
@@ -132,18 +141,20 @@ The list by hand stays, for code outside `osdrivers` whose tests differ by syste
 | --- | --- |
 | Root | Nothing |
 | `events` | Root |
-| `internal/osdrivers` | Nothing |
+| An `osdrivers` | Root, other packages of `osdrivers` |
 | A package for one job | Root |
 | `actions`, `alarms`, `faults`, `settings` | Root |
 | `internal/domain` | Root |
-| `internal/app` | `domain`, root, `events` |
-| `store`, `adapters` | `app`, `domain`, root, `events` |
-| `mcp`, `activities` | `app`, `domain`, root, `events` |
-| `workflows` | `activities`, `app`, `domain`, root, `events` |
-| `subscribers` | `app`, `domain`, root, `events` |
-| `cli` | `domain`, root, a package for one job, and the command folders below it |
+| `internal/app` | `domain`, root, `events`, packages for one job |
+| `store` | `app`, `domain`, root, `events`, packages for one job |
+| `adapters` | The same as `store`, other adapters, and `osdrivers` |
+| `mcp`, `activities` | `app`, `domain`, root, `events`, packages for one job |
+| `workflows` | `activities`, `domain`, root, `events` |
+| `subscribers` | `app`, `domain`, root, `events`, packages for one job |
+| `internal/guest` | Root, packages for one job, `osdrivers`, and other packages of `guest` |
+| `cli` | `domain`, root, packages for one job, and the command folders below it |
 | A program's package, `internal/wiring` | Everything in the module |
 
-No folder imports another folder of the same row, apart from what a later decision names. Each folder in `internal/`, and each program's package, can import the declarations too. The one exception is `workflows`, which can't import `settings`. A replay then never reads a value that has changed since the first run. Every folder can use `internal/platform/` and the public parts of other modules. The root, `events`, `domain`, and `app` don't import an `osdrivers`.
+A package can also import others of its own layer. The table says so where that's between folders with separate jobs. Each folder in `internal/`, and each program's package, can import the declarations too. The one exception is `workflows`, which can't import `settings`. A replay then never reads a value that has changed since the first run. Every folder can use the public parts of other modules, and all but `domain` can use `internal/platform/`. For `domain`, the check has a list of packages with only values in them, such as `internal/platform/typeid`. Only `adapters`, `guest`, the program packages, and `internal/wiring` import an `osdrivers`.
 
-In the other direction, `sdk/` doesn't import a module. Inside one, `cli`, `adapters`, and the program packages can use it. Handlers are stricter. One in `internal/httpapi` imports only the roots and declarations of modules.
+In the other direction, `sdk/` doesn't import a module. Inside one, `cli`, `adapters`, and the program packages can use it. Handlers are stricter. One in `internal/httpapi` imports only the roots and declarations of modules. Only the workload proxy's program package and `internal/httpapi/guest` import `internal/guestclient`.

@@ -25,6 +25,7 @@ sidebar: {label: Programs and wiring, order: 3}
 | `afakt-server` | `afaktserver` of each module |
 | `afakt-worker` | `afaktworker` of each module |
 | `afakt-workload` | `workloads/afaktworkload` |
+| `afakt-workload-proxy` | `afaktworkloadproxy` of `workloads` and `models` |
 | `afakt-watchdog` | `watchdog/afaktwatchdog` |
 | `afakt-guest`, `afakt-guest-init`, `afakt-launch` | `afaktguest`, `afaktguestinit`, and `afaktlaunch` in `workloads` |
 | `afaktup`, `afakt-release` | `afaktup` and `afaktrelease` in `afaktdistrib` |
@@ -83,9 +84,9 @@ func build(cfg config, c connections) (*program, error)
 ```
 
 - **A program without one of these jobs doesn't have the file.** For example, `afakt-dev` has no `connections.go`.
-- **A `cmd/` package has no other files.** Code that doesn't fit these goes in a module or in `internal/platform/`.
+- **A `cmd/` package has no other Go files,** apart from a `doc.go`, though it can have scripts and Bazel files. Go code that doesn't fit these goes in a module or in `internal/platform/`.
 - **One `cmd/` package can't import another.** Wiring that two program packages of a module share goes in its `internal/wiring`.
-- **The guest's programs are the exception.** `afakt-guest`, `afakt-guest-init`, and `afakt-launch` run on Linux only and don't read configuration. Each has `main_linux.go`, and a `doc.go` so that the folder builds on other systems.
+- **The guest's programs are the exception.** `afakt-guest`, `afakt-guest-init`, and `afakt-launch` run on Linux only and don't read configuration. They watch signals in their own way. Each has `main_linux.go`, and a `doc.go` so that the folder builds on other systems.
 
 ## A program's package
 
@@ -93,7 +94,7 @@ func build(cfg config, c connections) (*program, error)
 // internal/modules/workloads/afaktserver
 type Deps struct {
 	Config   workloads.Config
-	DB       *sql.DB
+	DB       *database.Handle // bound to this module
 	Temporal client.Client
 	Settings settings.Reader
 }
@@ -118,19 +119,21 @@ A method that starts with `Register` hooks running code into the program. Each p
 | `RegisterTemporalServer` | Workflows and activities that `afakt-server` runs |
 | `RegisterTemporalWorker` | Workflows and activities that `afakt-worker` runs |
 | `RegisterHealth` | Checks of readiness and, apart from them, of liveness |
-| `RegisterWeb` | The module's [routes for the browser](web.md#the-servers-side) |
 | `RegisterAuditLogger` | The module's [audited actions](#audit), in exchange for the logger that writes them |
 
-A module's activities are in its `internal/activities`, whichever program runs them, and these two methods pick from there. Activities that more than one module runs are in `internal/platform/activities`. `cmd/` registers those once, because Temporal refuses a name that's already registered.
+A module's activities are in its `internal/activities`, whichever program runs them, and these two methods pick from there. Interfaces declare what an activity needs, and the program's package passes in the adapters. Without that, an activity that only the server runs would link the database into the worker. Activities that more than one module runs are in `internal/platform/activities`. `cmd/` registers those once, because Temporal refuses a name that's already registered.
 
 `cmd/` calls them by name. A list of optional interfaces would be shorter to write. It has one large fault. A module whose method name has a mistake drops out of the list, and the compiler says nothing.
 
 ```go
 // cmd/afakt-server/modules.go
-secrets, err := secretsserver.New(secretsserver.Deps{DB: db})
+secrets, err := secretsserver.New(secretsserver.Deps{DB: c.DB.For("secrets")})
 // ...
+models, err := modelsserver.New(modelsserver.Deps{
+	DB: c.DB.For("models"), Secrets: secrets.ForGateway(),
+})
 workloads, err := workloadsserver.New(workloadsserver.Deps{
-	DB: db, Temporal: temporal, Settings: values, Secrets: secrets.Reader(),
+	DB: c.DB.For("workloads"), Temporal: c.Temporal, Settings: values,
 })
 // ...
 err = workloads.RegisterAuditLogger(auditLog.Registry())
@@ -140,10 +143,13 @@ api.RegisterHTTP(mux)
 workloads.RegisterTemporalServer(temporalWorker)
 
 // after every New
-err = workloads.RegisterEvents(bus, workloadsserver.Sources{Launches: agents.Reader()})
+err = forge.RegisterEvents(bus, forgeserver.Sources{GitHub: github.Reader()})
+err = github.RegisterEvents(bus, githubserver.Sources{Forge: forge.Reader()})
 ```
 
-`Sources` has what the module's subscribers read from other modules, and it isn't part of `Deps`. A module can hear another one that needs it in `New`. With one struct for both, `cmd/` couldn't build either of the two first.
+**`secrets` has no general way to read a value.** It offers one grant for each part of the server that may use one, such as `ForGateway` for model requests. A grant gives the value together with its version, so that `models` can tell when a cached one is old.
+
+`Sources` has what the module's subscribers read from other modules, and it isn't part of `Deps`. `forge` and `github` hear each other. With one struct for both, `cmd/` couldn't build either of the two first.
 
 ## Audit
 
@@ -172,7 +178,7 @@ func (m *Module) RegisterAuditLogger(reg *audit.Registry) error
 
 ## Start and stop
 
-Work in the background is one `Run(ctx)` that returns when the context ends. A separate start is a pair of start and stop. `cmd/` starts after every module has registered, and stops in the reverse order. Order matters. The server keeps serving while its workers drain, so one signal can't cancel every `Run` together, and each gets a context of its own that `cmd/` cancels when its turn comes. If one returns earlier, with or without an error, the program stops.
+Work in the background is one `Run(ctx)` that returns when the context ends. A separate start is a pair, `Start` and `Stop`. `cmd/` starts after every module has registered, and stops in the reverse order. Order matters. The server keeps serving while its workers drain, so one signal can't cancel every `Run` together, and each gets a context of its own that `cmd/` cancels when its turn comes. If one returns earlier, with or without an error, the program stops.
 
 ## Listeners
 
@@ -182,14 +188,16 @@ A program has these shared servers:
 | --- | --- | --- |
 | The API, over HTTP | `RegisterHTTP`, on each [group's handler](api.md#handlers) | `afakt-server` |
 | The link that workers and supervisors dial | `RegisterHTTP`, on the handlers of [`worker` and `workload`](api.md#workers-and-workloads) | `afakt-server` |
-| [Administration](#the-administration-server) | `RegisterHTTP`, on the handler of the administration API | `afakt-server` and `afakt-worker` |
+| [Administration](#the-administration-server), health | None | `afakt-server` and `afakt-worker` |
+| [Administration](#the-administration-server), on a Unix socket | `RegisterHTTP`, on the handler of the administration API | `afakt-server` and `afakt-worker` |
 
 Their code is in `internal/platform/httpserver`. Modules and handlers only add routes to them. Each server has a `Run` like a module's, and `cmd/` starts and stops them the same way.
 
 - **Paths follow resources,** so a resource can move to another module and keep its path. `http.ServeMux` panics when two patterns conflict, and a test that builds the program finds that.
+- **Each route has a caller check and a limit on its body.** See [who can call](#who-can-call).
 - **Middleware for every request wraps a server once,** in `internal/platform/httpserver`, as with recovery from a panic and traces. A module adds only what its routes need, such as the check of a webhook's signature.
 
-A module has a listener of its own when it needs another protocol or address, such as the receiver of webhooks in `github`, or DNS in the guest. It's in the package of the program that needs it. `workloads/afaktguestinit` opens DNS and the capture proxy, and `workloads/afaktworkload` opens its control socket. Neither listener is in `afakt-server`, though `workloads` has an `afaktserver` package too.
+A module has a listener of its own when it needs another protocol or address, such as the receiver of webhooks in `github`, or DNS in the guest. It's in the package of the program that needs it. `workloads/afaktguest` opens DNS and the capture proxy, and `workloads/afaktworkload` opens its control socket. Neither listener is in `afakt-server`, though `workloads` has an `afaktserver` package too.
 
 - **The protocol's code takes a `net.Listener`,** or a function that opens one, and never calls `net.Listen`. Its tests pass a listener on a free port.
 - **The module's program package opens it** at start, and never in `New` or a `Register` method. A test can then build the module without taking a port.
@@ -197,13 +205,19 @@ A module has a listener of its own when it needs another protocol or address, su
 - **An address that can change is a key** in the module's `Config`, and an empty one leaves the listener off. The `config` of a `cmd/` package has each of these types, so a program's addresses are in one place.
 - **Stopping has a deadline.** The listener takes no new connections, waits for the open ones, and then closes what's left.
 
+### Who can call
+
+**Each API route refuses a caller that it doesn't know.** `internal/platform/httpserver` checks the caller and limits the body before the generated code decodes it. A route that anybody can call, such as health, is on a short list. Until people sign in, all other routes answer only the server's own user on the Unix socket.
+
 ### The administration server
 
-The server and the worker each have one, on an address of its own. It has `/healthz`, `/readyz`, and `pprof`, and on the server the [administration API](api.md). What `/readyz` returns depends on the checks from `RegisterHealth`.
+The server and the worker each have one, in two parts. The first part has `/healthz` and `/readyz`, on an address of its own. What `/readyz` returns depends on the checks from `RegisterHealth`.
 
-By default it listens only on the computer's own address, so probes from outside, as on Kubernetes, need another address in the configuration. `pprof` and the health routes only read, and have no sign-in. An API that writes can't go without one, and [an open question](index.md#open-questions) has the proposal.
+By default it listens only on the computer's own address, so probes from outside, as on Kubernetes, need another address in the configuration. These routes only read, and have no sign-in.
 
-Clients ask `/healthz` on the listener of the server's API today. They move to `GET /api/v1/health`.
+The second part is a Unix socket that only the program's own account can open. It has `pprof`, and in the server also the [administration API](api.md), which can change data. Neither has a TCP address, because any page in a browser can send requests to one on the same computer.
+
+Clients ask `/healthz` on the listener of the server's API today. They move to `GET /api/v1/system/health`.
 
 ## Configuration and settings
 

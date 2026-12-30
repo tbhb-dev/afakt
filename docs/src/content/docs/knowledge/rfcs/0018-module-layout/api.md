@@ -35,7 +35,7 @@ api/
   events/v1/                JSON Schema
 ```
 
-A person writes `index.yaml` and the files in the folders beside it, one component to a file. From those, the `redocly` bundler writes each `openapi.yaml`. Git ignores them. `api/openapi.yaml` joins the groups, and leaves the other APIs out.
+A person writes `index.yaml` and the files in the folders beside it, one component to a file. From those, the `redocly` bundler writes each `openapi.yaml`. Bazel doesn't have that bundler yet, so it comes in the first step of [the move](moving.md). It drops a file that `index.yaml` doesn't list without a word, and a test catches that. Git ignores the joined files. `api/openapi.yaml` joins the groups, and leaves the other APIs out.
 
 Each path has its own file in `paths/`, and `index.yaml` points to it. A group also gets `responses/`, `parameters/`, `requests/`, `examples/`, or `links/` when it needs them.
 
@@ -48,12 +48,13 @@ Each path has its own file in `paths/`, and `index.yaml` points to it. A group a
 | `workers/v1` | People and programs | List workers and change them |
 | `worker/v1` | A worker | Report its state, claim a start, and send the result |
 | `workloads/v1` | People and programs | Create, list, and delete workloads |
-| `workload/v1` | A workload's proxy | Model requests, then network rules, name lookups, telemetry, and audit records |
+| `workload/v1` | A workload's supervisor and proxy | The supervisor gets the credentials of its own workload. The proxy sends model requests, then name lookups, telemetry, and audit records, and gets network rules |
 
 `internal/httpapi` and `sdk/go` have the same four names.
 
-- **The certificate of the connection decides who calls.** The handlers of `worker` accept only a worker, and those of `workload` only a workload's proxy. Neither API is below `/api/v1`.
-- **Programs in a workload use the public API.** `af` calls [`api.afakt.internal`](../../engineering/architecture/workloads/network-egress.md#internal-names), which leads to the groups. Those requests use the proxy's connection too, and `workload/v1` doesn't repeat them.
+- **The certificate of the connection decides who calls.** The handlers of `worker` accept only a worker, and those of `workload` only a workload's supervisor or proxy. Neither API is below `/api/v1`.
+- **Programs in a workload use the public API,** once that API can tell who calls. Until then, the proxy refuses `api.afakt.internal`. `af` calls [`api.afakt.internal`](../../engineering/architecture/workloads/network-egress.md#internal-names), which leads to the groups. Those requests use the proxy's connection too, and `workload/v1` doesn't repeat them. The certificate says only which workload such a request comes from, and never that a person sent it.
+- **The proxy never passes a guest's request to `workload/v1` or `worker/v1`.** Whatever runs in the guest counts as hostile.
 - **An object has one definition.** `worker/v1` refers to the `Worker` schema in `workers/v1`, and `workload/v1` to `Workload` in `workloads/v1`.
 - **No request is there twice.** When a worker needs an ordinary object, it calls the public API with narrow rights. `worker/v1` has no copy of that request.
 
@@ -95,11 +96,12 @@ type Deps struct{ Workloads Workloads }
 func New(d Deps) (*Handler, error)
 
 func (h *Handler) RegisterHTTP(mux *http.ServeMux)
+func (h *Handler) RegisterWeb(routes webroutes.Registry) error // only what the browser can use
 ```
 
-`cmd/` passes in a value with those methods, which it gets from the module's program package. Methods of the handler convert between the types of the API and of the module, and call. They don't make decisions. A group with more than one resource has a file for each.
+`cmd/` passes in a value with those methods, which it gets from the module's program package. Methods of the handler convert between the types of the API and of the module, and call. They don't make decisions. A group with more than one resource has a file for each. The group `system` has the server's health and version. It has no module, so its `Deps` take them from `internal/platform/health` and the program.
 
-An error has the same `application/problem+json` body on each server, and `internal/platform/problemdetails` writes it with its trace ID. That package also has the two error handlers for a generated server: one for a request that doesn't decode, and one for an error from a method. Status codes for a package's own errors stay in that package.
+An error has the same `application/problem+json` body on each server, and `internal/platform/problemdetails` writes it with its trace ID. That package also has the two error handlers for a generated server: one for a request that doesn't decode, and one for an error from a method. Status codes for a package's own errors stay in that package. The check of a request against the API's schema stays, and an error about a request never quotes it.
 
 ### The guest
 
@@ -111,12 +113,12 @@ Everything shares that one connection. A program in the guest that connects to t
 
 ## Clients
 
-`sdk/` is outside `internal/`, because programs that aren't afakt's can import it too. It has one folder for each language. A person writes the shared part, and the build generates the rest.
+`sdk/` is outside `internal/`, so programs that aren't afakt's can import it too. It has one folder for each language. A person writes the shared part, and the build generates the rest.
 
 ```text
 sdk/
   go/
-    client.go               base URL, sign-in, retries, and OpenTelemetry
+    client.go               base URL, sign-in, and OpenTelemetry
     common/                 types from api/common/v1
     workloads/              oapi.cfg.yaml, gen.go
     worker/  workload/      client.go, oapi.cfg.yaml, gen.go
@@ -142,15 +144,15 @@ A folder has the name of its group, as in `/api/v1/<group>`. The APIs for worker
 
 The build generates the Go types of a group once, in `sdk/go/<group>`. The `gen.go` in `internal/httpapi` has only the server's interface and imports them, so the server, the client, and the commands share one `Workload` type. Types from `api/common/v1`, such as the body of an error, are in `sdk/go/common`. For one of those, or a schema from another group, the generated code imports the type instead of making a second one. The guest's types are in `internal/guestclient`, and `internal/httpapi/guest` imports them.
 
-This layout is untried. `oapi-codegen` has to make a server interface whose types are in another package, and the joined file of a group has to keep where each schema came from. `common/v1` has no paths, so it also needs a file that the generator can read.
+A trial has generated Go code from a joined file, with streams of JSON lines in both directions. The split into two packages is untried. `oapi-codegen` has to make a server interface whose types are in another package, and the joined file of a group has to keep where each schema came from. `common/v1` has no paths, so it also needs a file that the generator can read.
 
 For Go, a generate target writes each file into the tree, as it does for the types today. TypeScript differs. Its types come from the build each time and the tree doesn't have them, as [the web UI's design](../../engineering/architecture/web-ui/frontend.md) says. Planned operations have no client.
 
-`sdk/go` is part of the repository's Go module.
+`sdk/go` is part of the repository's Go module, so another program that imports it also gets the server's long list of requirements. It can get a Go module of its own when somebody outside needs it.
 
 ## The written part
 
-Beside sign-in and retries, it has any stream that the generator can't produce. In a browser, [a session has two halves](../../engineering/architecture/web-ui/auth.md#the-halves-of-a-session): a cookie that the browser sends, and a key that the page sends as a header. `client.ts` lets its caller add headers and doesn't keep the key.
+Beside sign-in, it has any stream that the generator can't produce. The client sends a request once. It repeats only a read, or an operation whose description allows a second request. After a lost answer to anything else, it says that the result is unknown. In a browser, [a session has two halves](../../engineering/architecture/web-ui/auth.md#the-halves-of-a-session): a cookie that the browser sends, and a key that the page sends as a header. `client.ts` lets its caller add headers and doesn't keep the key.
 
 ## Languages
 
