@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"strings"
+	"sync"
 )
 
 // serveHandler has handler answer the requests on one connection of an agent to
@@ -18,9 +19,21 @@ func serveHandler(ctx context.Context, conn net.Conn, name string, handler http.
 		conn: stalling{conn}, addr: conn.LocalAddr(), done: make(chan struct{}),
 	}
 
+	// A handler that takes the connection over still runs when the server is done.
+	var running sync.WaitGroup
+
+	defer running.Wait()
+
+	checked := onlyFor(name, handler)
+
 	var server http.Server
 
-	server.Handler = onlyFor(name, handler)
+	server.Handler = http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		running.Add(1)
+		defer running.Done()
+
+		checked.ServeHTTP(writer, request)
+	})
 	server.ReadHeaderTimeout, server.IdleTimeout = headTimeout, idleTimeout
 	server.BaseContext = func(net.Listener) context.Context { return ctx }
 	server.ConnState = func(_ net.Conn, state http.ConnState) {

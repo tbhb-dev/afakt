@@ -31,7 +31,18 @@ go_test(
     srcs = [
         "export_test.go",
         "module_test.go",
+        "wholeway_test.go",
     ],
     embed = [":afaktserver"],
-    deps = ["//internal/modules/models/internal/adapters/llmupstream"],
+    deps = [
+        "//internal/modules/models",
+        "//internal/modules/models/afaktworkloadproxy",
+        "//internal/modules/models/internal/adapters/llmupstream",
+        "//internal/modules/models/internal/adapters/llmupstream/llmupstreamtest",
+        "//internal/modules/models/internal/store",
+        "//internal/modules/secrets",
+        "//internal/platform/egress",
+        "//internal/platform/idbytes",
+        "//internal/platform/testutil/sqlitetest",
+    ],
 )
