@@ -35,7 +35,7 @@ func start(t *testing.T, server link, localTokenHosts ...string) workload {
 
 	authority, roots := newCA(t, localTokenHosts...)
 
-	proxy, err := llmproxy.New(authority, server, localTokenHosts...)
+	proxy, err := llmproxy.New(authority, server, nil, localTokenHosts...)
 	if err != nil {
 		t.Fatal(err)
 	}

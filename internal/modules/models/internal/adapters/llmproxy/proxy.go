@@ -8,7 +8,9 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
+	"maps"
 	"net"
+	"net/http"
 	"slices"
 	"strings"
 	"sync"
@@ -33,12 +35,15 @@ var (
 var (
 	errServerName = errors.New("the handshake doesn't ask for the tunnel's name")
 	errModelName  = errors.New("the model host cannot serve local token requests")
+	errExtraName  = errors.New("an extra host needs a handler and a name of its own")
 )
 
 type proxyHost struct {
 	name  string
 	tls   *tls.Config
 	slots chan struct{}
+	// handler answers an extra host's requests. It's nil for the other hosts.
+	handler http.Handler
 }
 
 type accepted struct {
@@ -56,13 +61,17 @@ type Proxy struct {
 
 // Open returns a proxy as [New] does, with a CA of its own, and the CA's certificate
 // that the guest has to trust, as PEM.
-func Open(link Link, localTokenHosts ...string) (*Proxy, []byte, error) {
-	authority, err := NewCA(localTokenHosts...)
+func Open(
+	link Link, extra map[string]http.Handler, localTokenHosts ...string,
+) (*Proxy, []byte, error) {
+	names := append(slices.Sorted(maps.Keys(extra)), localTokenHosts...)
+
+	authority, err := NewCA(names...)
 	if err != nil {
 		return nil, nil, fmt.Errorf("make the workload's CA: %w", err)
 	}
 
-	proxy, err := New(authority, link, localTokenHosts...)
+	proxy, err := New(authority, link, extra, localTokenHosts...)
 	if err != nil {
 		return nil, nil, fmt.Errorf("make the model proxy: %w", err)
 	}
@@ -71,15 +80,26 @@ func Open(link Link, localTokenHosts ...string) (*Proxy, []byte, error) {
 }
 
 // New returns a proxy that sends requests for [egress.ModelName] over link and answers
-// requests for localTokenHosts itself. It takes connections while [Proxy.Run] runs.
-func New(authority *CA, link Link, localTokenHosts ...string) (*Proxy, error) {
+// requests for localTokenHosts itself. The requests for each name of extra go to its
+// handler. It takes connections while [Proxy.Run] runs.
+func New(
+	authority *CA, link Link, extra map[string]http.Handler, localTokenHosts ...string,
+) (*Proxy, error) {
 	if slices.Contains(localTokenHosts, egress.ModelName) {
 		return nil, errModelName
 	}
 
-	hosts := make(map[string]proxyHost, 1+len(localTokenHosts))
+	for name, handler := range extra {
+		if handler == nil || name == egress.ModelName || slices.Contains(localTokenHosts, name) {
+			return nil, fmt.Errorf("%w: %q", errExtraName, name)
+		}
+	}
 
-	for _, name := range append([]string{egress.ModelName}, localTokenHosts...) {
+	names := append([]string{egress.ModelName}, localTokenHosts...)
+	names = append(names, slices.Sorted(maps.Keys(extra))...)
+	hosts := make(map[string]proxyHost, len(names))
+
+	for _, name := range names {
 		if _, configured := hosts[name]; configured {
 			continue
 		}
@@ -90,9 +110,10 @@ func New(authority *CA, link Link, localTokenHosts ...string) (*Proxy, error) {
 		}
 
 		hosts[name] = proxyHost{
-			name:  name,
-			tls:   serverTLS(name, certificate),
-			slots: make(chan struct{}, maxConnections),
+			name:    name,
+			tls:     serverTLS(name, certificate),
+			slots:   make(chan struct{}, maxConnections),
+			handler: extra[name],
 		}
 	}
 
@@ -195,11 +216,12 @@ func (p *Proxy) serve(ctx context.Context, item accepted) {
 		return
 	}
 
-	if item.host.name == egress.ModelName {
+	switch {
+	case item.host.name == egress.ModelName:
 		Serve(ctx, secured, p.link)
-
-		return
+	case item.host.handler != nil:
+		serveHandler(ctx, secured, item.host.name, item.host.handler)
+	default:
+		ServeToken(ctx, secured, item.host.name)
 	}
-
-	ServeToken(ctx, secured, item.host.name)
 }
