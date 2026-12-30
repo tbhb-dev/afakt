@@ -1,0 +1,79 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "store",
+    srcs = [
+        "content_repo.go",
+        "output_read_repo.go",
+        "output_repo.go",
+        "output_status_repo.go",
+        "store.go",
+        "worker_answer_repo.go",
+        "worker_change_repo.go",
+        "worker_removal_repo.go",
+        "worker_repo.go",
+        "worker_report_repo.go",
+        "workload_claim_repo.go",
+        "workload_create_repo.go",
+        "workload_credentials_repo.go",
+        "workload_end_repo.go",
+        "workload_lost_repo.go",
+        "workload_preparation_repo.go",
+        "workload_repo.go",
+        "workload_report_repo.go",
+        "workload_reserve_repo.go",
+        "workload_stale_repo.go",
+        "workload_start_repo.go",
+        "workload_start_status_repo.go",
+        "workload_stop_repo.go",
+    ],
+    embedsrcs = [
+        "migrate/postgresql/20261230122001_create_workers.sql",
+        "migrate/postgresql/20261230122002_create_workloads.sql",
+        "migrate/postgresql/20261230122003_create_workload_starts.sql",
+        "migrate/postgresql/20261230122004_create_workload_content.sql",
+        "migrate/postgresql/20261230122005_create_workload_outputs.sql",
+        "migrate/sqlite/20261230122001_create_workers.sql",
+        "migrate/sqlite/20261230122002_create_workloads.sql",
+        "migrate/sqlite/20261230122003_create_workload_starts.sql",
+        "migrate/sqlite/20261230122004_create_workload_content.sql",
+        "migrate/sqlite/20261230122005_create_workload_outputs.sql",
+    ],
+    importpath = "go.tbhb.dev/afakt/internal/modules/workloads/internal/store",
+    visibility = ["//internal/modules/workloads:__subpackages__"],
+    deps = [
+        "//internal/modules/workloads",
+        "//internal/modules/workloads/internal/app",
+        "//internal/modules/workloads/internal/domain",
+        "//internal/platform/database",
+    ],
+)
+
+go_test(
+    name = "store_test",
+    srcs = [
+        "ordinary_use_test.go",
+        "store_test.go",
+    ],
+    visibility = [
+        "//:__pkg__",
+        "//ci/run:__pkg__",
+    ],
+    deps = [
+        ":store",
+        "//internal/modules/workloads",
+        "//internal/modules/workloads/internal/app",
+        "//internal/modules/workloads/internal/domain",
+        "//internal/modules/workloads/internal/store/storetest",
+        "//internal/platform/database/postgres",
+        "//internal/platform/database/sqlite",
+        "//internal/platform/testutil/pgtest",
+        "//internal/platform/testutil/sqlitetest",
+    ],
+)
