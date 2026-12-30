@@ -48,6 +48,8 @@ type Request struct {
 // which keeps the process ID and the environment. It returns only on failure,
 // with the exit code for the launcher. With Terminal, the command is a child,
 // and Run returns the command's exit code without an error when it ends.
+//
+//coverage:ignore Run replaces its process with the command, so children test it.
 func Run(args []string) (int, error) {
 	request, err := parse(args)
 	if err != nil {
@@ -130,6 +132,8 @@ func candidates(name string) []string {
 
 // execute runs the first program that the command names. It tries execve itself,
 // so nothing checks a file before the kernel does.
+//
+//coverage:ignore execve replaces the process, so only launcher children reach this.
 func execute(command []string) (int, error) {
 	name := command[0]
 

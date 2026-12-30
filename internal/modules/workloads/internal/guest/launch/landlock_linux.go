@@ -120,6 +120,8 @@ type ruleset struct {
 
 // restrict limits the calling thread, which must be the one that runs execve.
 // The goroutine stays on it.
+//
+//coverage:ignore Landlock cannot be lifted, so only launcher children apply it.
 func (l *Landlock) restrict() error {
 	abi, err := CheckLandlock()
 	if err != nil {
@@ -170,6 +172,7 @@ func (l *Landlock) restrict() error {
 	return nil
 }
 
+//coverage:ignore TestLandlock checks these folder rules from below the launcher.
 func (l *Landlock) allowFiles(rules ruleset) error {
 	paths := []string{"/workspace", "/output", "/tmp", "/var/tmp", "/dev/shm", l.RuntimeDir, l.Home}
 
@@ -241,6 +244,7 @@ func (r ruleset) allowTop() error {
 	return nil
 }
 
+//coverage:ignore TestLandlock opens these devices from a command below the launcher.
 func (r ruleset) allowDevices() error {
 	for path, access := range map[string]uint64{
 		"/dev/null": device, "/dev/zero": device, "/dev/full": device,
@@ -273,6 +277,8 @@ func (r ruleset) allowDevices() error {
 
 // allowPath adds a rule for a path without following any link in it. A path
 // that doesn't exist gets no rule.
+//
+//coverage:ignore Path rules are only built in the launcher that tests start.
 func (r ruleset) allowPath(path string, flags, access uint64) error {
 	// A user without a home has "/", which would open everything.
 	if path == "" || filepath.Clean(path) == "/" {
@@ -337,6 +343,7 @@ func commonPorts() ([]uint64, []uint64) {
 	return servers, []uint64{80, 443, 8443, 22, 9418, 53, 853, 25, 465, 587, 110, 995, 143, 993}
 }
 
+//coverage:ignore TestLandlock probes the allowed ports from below the launcher.
 func (r ruleset) allowPorts() error {
 	const connect = unix.LANDLOCK_ACCESS_NET_CONNECT_TCP | unix.LANDLOCK_ACCESS_NET_CONNECT_SEND_UDP
 
