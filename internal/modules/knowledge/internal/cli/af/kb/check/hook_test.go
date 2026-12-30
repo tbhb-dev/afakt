@@ -116,10 +116,10 @@ func answerCall(
 	return out
 }
 
-//nolint:exhaustruct_v5 // Tests supply only the fields used by the command.
 func mistake(level lint.Level, page string, related ...lint.Related) lint.Finding {
 	return lint.Finding{
 		Rule: ruleName, Level: level, Page: page, Message: "Bad.", Related: related,
+		Got: "", Key: "", At: domain.Span{Start: 0, End: 0}, Allowed: nil,
 	}
 }
 

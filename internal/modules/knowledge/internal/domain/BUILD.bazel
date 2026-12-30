@@ -12,10 +12,7 @@ go_library(
     srcs = [
         "errors.go",
         "page.go",
-        "page_context.go",
-        "page_export.go",
         "page_place.go",
-        "page_query.go",
         "view.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain",
@@ -25,16 +22,10 @@ go_library(
 go_test(
     name = "domain_test",
     srcs = [
-        "page_export_test.go",
-        "page_query_test.go",
-        "page_relation_test.go",
-        "page_rule_test.go",
         "page_rules_test.go",
         "page_test.go",
         "page_text_test.go",
     ],
-    data = glob(["testdata/**"]),
-    embedsrcs = ["testdata/context.json"],
     deps = [
         ":domain",
         "//vendor/pgregory.net/rapid",

@@ -8,6 +8,7 @@ import (
 	"errors"
 
 	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain"
+	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain/kbquery"
 )
 
 // revisionError is a failed lookup of the commit that a command reads.
@@ -30,11 +31,11 @@ func (c commitFolders) HasFolder(_, name string) bool {
 }
 
 // Export reads the pages and records of one commit that match every filter. A
-// filter that can't be used is a *domain.UsageError.
+// filter that can't be used is a *kbquery.UsageError.
 func (r *Reader) Export(
 	ctx context.Context, dir, rev string, filters []string,
-) (domain.Export, error) {
-	var none domain.Export
+) (kbquery.Export, error) {
+	var none kbquery.Export
 
 	paths, err := r.commitPaths(ctx, dir)
 	if err != nil {
@@ -51,7 +52,7 @@ func (r *Reader) Export(
 	}
 
 	// No filter can tell whether an unreadable file belongs to the export.
-	err = domain.CheckReadable(then.commit, then.corpus)
+	err = kbquery.CheckReadable(then.commit, then.corpus)
 	if err != nil {
 		return none, errors.Join(err)
 	}

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package domain_test
+package kbquery_test
 
 import (
 	"reflect"
@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain"
+	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain/kbquery"
 )
 
 func TestRuleID(t *testing.T) {
@@ -17,18 +18,18 @@ func TestRuleID(t *testing.T) {
 	const name, own = "docs/src/rules/a.yaml", "ns:topic"
 
 	topic := file(name, "Rules", own, "A", "")
-	words := map[string]any{levelKey: must, ruleKey: "Do it."}
-	topic.Data["x-afakt-rules"] = map[string]any{activeRuleID: words}
-	topic.Data["x-afakt-retired-rules"] = []any{oldRuleID}
+	words := map[string]any{"level": "must", "rule": "Do it."}
+	topic.Data["x-afakt-rules"] = map[string]any{"a-002": words}
+	topic.Data["x-afakt-retired-rules"] = []any{"a-001"}
 	corpus := &domain.Corpus{SitePages: nil, Files: nil, Pages: []*domain.Page{topic}}
 
-	active := &domain.Rule{ID: activeRuleID, State: "active", Level: must, Text: "Do it."}
-	retired := &domain.Rule{ID: oldRuleID, State: "retired", Level: "", Text: ""}
+	active := &kbquery.Rule{ID: "a-002", State: "active", Level: "must", Text: "Do it."}
+	retired := &kbquery.Rule{ID: "a-001", State: "retired", Level: "", Text: ""}
 
 	for _, row := range []struct {
 		filters []string
 		found   bool
-		rule    *domain.Rule
+		rule    *kbquery.Rule
 	}{
 		{[]string{"id:a-002"}, true, active},
 		{[]string{"id:a-001"}, true, retired},
@@ -36,7 +37,7 @@ func TestRuleID(t *testing.T) {
 		{[]string{"id:" + own}, true, nil},
 		{[]string{"type:Rules"}, true, nil},
 	} {
-		input := domain.Input{Corpus: corpus, Relations: nil, Texts: nil}
+		input := kbquery.Input{Corpus: corpus, Relations: nil, Texts: nil}
 
 		answer, err := query(input, row.filters, asIs)
 		if err != nil {

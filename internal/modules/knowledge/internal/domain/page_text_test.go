@@ -56,6 +56,8 @@ func TestText(t *testing.T) {
 func TestLines(t *testing.T) {
 	t.Parallel()
 
+	const level, must = "level", "must"
+
 	page := new(domain.Page)
 	page.Data = map[string]any{
 		"x-afakt-scope": "S", "x-afakt-reason": "R", "x-afakt-consequence": "",
@@ -64,9 +66,9 @@ func TestLines(t *testing.T) {
 		},
 		"x-afakt-requirements": []any{map[string]any{"id": "z", "text": "Z"}},
 		"x-afakt-rules": map[string]any{
-			"r-2": map[string]any{levelKey: "should", ruleKey: "two"},
-			"r-1": map[string]any{levelKey: must, ruleKey: "one"},
-			"r-3": map[string]any{levelKey: must},
+			"r-2": map[string]any{level: "should", "rule": "two"},
+			"r-1": map[string]any{level: must, "rule": "one"},
+			"r-3": map[string]any{level: must},
 		},
 		"x-afakt-exceptions": []any{"E", 1},
 	}

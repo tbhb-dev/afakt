@@ -8,7 +8,10 @@ repo_files()
 
 go_library(
     name = "check",
-    srcs = ["check.go"],
+    srcs = [
+        "check.go",
+        "check_report.go",
+    ],
     importpath = "go.tbhb.dev/afakt/internal/modules/knowledge/internal/cli/af/kb/check",
     visibility = ["//:__subpackages__"],
     deps = [

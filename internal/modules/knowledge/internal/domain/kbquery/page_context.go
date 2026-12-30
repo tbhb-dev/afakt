@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package domain
+package kbquery
 
 import (
 	"fmt"
 	"maps"
 	"slices"
 	"strings"
+
+	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain"
 )
 
 // Step records how an item entered the context.
@@ -15,16 +17,16 @@ type Step struct {
 	From string `json:"from"` // A starting point, the code below one that a page names, or a page's path.
 	By   string `json:"by"`   // A field or the relation between the two pages.
 	Back bool   `json:"back"` // The page itself has the relation, and From is its target.
-	page *Page
+	page *domain.Page
 }
 
 // Item is a page or record with its reason for inclusion.
 type Item struct {
 	Result
 
-	Lines  []Line `json:"lines,omitempty"` // What a binding item asks for and why.
-	Number string `json:"number,omitempty"`
-	Step   Step   `json:"step"`
+	Lines  []domain.Line `json:"lines,omitempty"` // What a binding item asks for and why.
+	Number string        `json:"number,omitempty"`
+	Step   Step          `json:"step"`
 }
 
 // Context lists what a set of starting points needs from a knowledge base.
@@ -37,7 +39,7 @@ type Context struct {
 
 // Assemble follows relations from files, folders, page paths, and permanent IDs.
 // The snapshot supplies the corpus in path order.
-func Assemble(corpus *Corpus, texts map[string][]Piece, start []string) Context {
+func Assemble(corpus *domain.Corpus, texts map[string][]domain.Piece, start []string) Context {
 	answer := Context{Commit: "", Binding: []Item{}, Index: []Item{}, Gaps: []string{}}
 	links := contextLinks(corpus, &answer.Gaps)
 	seen := make(map[string]bool)
@@ -95,7 +97,7 @@ func follow(links []Step, all bool, add func(Step, bool)) {
 	}
 }
 
-func addStarts(name string, pages []*Page, add func(Step, bool), gaps *[]string) {
+func addStarts(name string, pages []*domain.Page, add func(Step, bool), gaps *[]string) {
 	matched, covered := false, false
 	below := strings.TrimPrefix(strings.TrimSuffix(name, "/")+"/", "./") // The root is ".".
 
@@ -115,7 +117,7 @@ func addStarts(name string, pages []*Page, add func(Step, bool), gaps *[]string)
 		}
 
 		if key != "" && page.Unreadable == "" {
-			matched, covered = true, page.Type() != rulesType || covered
+			matched, covered = true, page.Type() != "Rules" || covered
 			add(Step{From: from, By: key, Back: false, page: page}, true)
 		}
 	}
@@ -128,14 +130,14 @@ func addStarts(name string, pages []*Page, add func(Step, bool), gaps *[]string)
 	}
 }
 
-func binds(page *Page) bool {
-	types := []string{"Requirement", "Constraint", "Security Control", rulesType}
+func binds(page *domain.Page) bool {
+	types := []string{"Requirement", "Constraint", "Security Control", "Rules"}
 
-	return slices.Contains(types, page.Type()) && page.Status() != retiredStatus &&
+	return slices.Contains(types, page.Type()) && page.Status() != "retired" &&
 		page.Status() != "deprecated"
 }
 
-func contextLinks(corpus *Corpus, gaps *[]string) map[string][]Step {
+func contextLinks(corpus *domain.Corpus, gaps *[]string) map[string][]Step {
 	links := make(map[string][]Step)
 
 	for _, page := range corpus.Pages {
@@ -156,7 +158,7 @@ func contextLinks(corpus *Corpus, gaps *[]string) map[string][]Step {
 	return links
 }
 
-func connect(corpus *Corpus, links map[string][]Step, back Step, gaps *[]string) {
+func connect(corpus *domain.Corpus, links map[string][]Step, back Step, gaps *[]string) {
 	if strings.HasPrefix(back.From, "https://") {
 		return
 	}

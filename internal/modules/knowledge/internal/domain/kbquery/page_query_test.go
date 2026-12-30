@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package domain_test
+package kbquery_test
 
 import (
 	"errors"
@@ -10,22 +10,14 @@ import (
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain"
+	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain/kbquery"
 )
 
 const (
-	must         = "must"
-	tagsKey      = "tags"
-	titleKey     = "title"
-	typeKey      = "type"
-	levelKey     = "level"
-	policyType   = "Policy"
-	oldRuleID    = "a-001"
-	activeRuleID = "a-002"
-	ruleKey      = "rule"
-	apple        = "a/apple.md"
-	pear         = "b/pear.md"
-	carrot       = "c/carrot.yaml"
-	broken       = "a/broken.md"
+	apple  = "a/apple.md"
+	pear   = "b/pear.md"
+	carrot = "c/carrot.yaml"
+	broken = "a/broken.md"
 
 	idKey  = "x-afakt-id"
 	fruit  = "Fruit"
@@ -41,7 +33,7 @@ const (
 //nolint:exhaustruct_v5 // The query reads only these fields.
 func file(name, kind, id, title, description string, tags ...any) *domain.Page {
 	return &domain.Page{Path: name, Data: map[string]any{
-		typeKey: kind, idKey: id, titleKey: title, "description": description, tagsKey: tags,
+		"type": kind, idKey: id, "title": title, "description": description, "tags": tags,
 	}}
 }
 
@@ -62,7 +54,7 @@ func corpus() *domain.Corpus {
 	pears := file(pear, fruit, "ns:pear", "", "", "green", sweet)
 	pears.Data["status"] = "raw"
 	pears.Data["x-afakt-paths"] = []any{"cmd/"}
-	pears.Data["x-risk"] = map[string]any{levelKey: "high", "score": 6.15}
+	pears.Data["x-risk"] = map[string]any{"level": "high", "score": 6.15}
 
 	return &domain.Corpus{SitePages: nil, Files: nil, Pages: []*domain.Page{
 		carrots,
@@ -73,15 +65,15 @@ func corpus() *domain.Corpus {
 }
 
 // asIs takes each argument for a path of a folder.
-func asIs(argument string) domain.Place {
-	return domain.Place{Path: argument, Folder: true, Err: nil}
+func asIs(argument string) kbquery.Place {
+	return kbquery.Place{Path: argument, Folder: true, Err: nil}
 }
 
 // newQuery adds the filters as the command does, with the places that place knows.
 func newQuery(
-	input domain.Input, filters []string, place func(argument string) domain.Place,
-) (*domain.Query, error) {
-	query, err := domain.NewQuery(input)
+	input kbquery.Input, filters []string, place func(argument string) kbquery.Place,
+) (*kbquery.Query, error) {
+	query, err := kbquery.NewQuery(input)
 	if err != nil {
 		return nil, errors.Join(err)
 	}
@@ -102,21 +94,21 @@ func newQuery(
 }
 
 func query(
-	input domain.Input, filters []string, place func(argument string) domain.Place,
-) (domain.Answer, error) {
+	input kbquery.Input, filters []string, place func(argument string) kbquery.Place,
+) (kbquery.Answer, error) {
 	query, err := newQuery(input, filters, place)
 	if err != nil {
-		return domain.Answer{}, err
+		return kbquery.Answer{}, err
 	}
 
 	return query.Run(), nil
 }
 
-func run(t *testing.T, filters ...string) domain.Answer {
+func run(t *testing.T, filters ...string) kbquery.Answer {
 	t.Helper()
 
 	answer, err := query(
-		domain.Input{Corpus: corpus(), Relations: nil, Texts: nil}, filters, asIs,
+		kbquery.Input{Corpus: corpus(), Relations: nil, Texts: nil}, filters, asIs,
 	)
 	if err != nil {
 		t.Fatalf("%q: %v", filters, err)
@@ -175,7 +167,7 @@ func TestRun(t *testing.T) {
 func TestResultFields(t *testing.T) {
 	t.Parallel()
 
-	want := []domain.Result{
+	want := []kbquery.Result{
 		{
 			ID: "apple", Path: apple, Type: fruit, Status: ripe,
 			Title: "Apple", Description: "Red.", Rule: nil,
@@ -213,7 +205,7 @@ func TestResultTexts(t *testing.T) {
 	} {
 		page := file(pear, row.kind, "pear", row.title, row.description)
 
-		answer, err := query(domain.Input{
+		answer, err := query(kbquery.Input{
 			Corpus:    &domain.Corpus{SitePages: nil, Files: nil, Pages: []*domain.Page{page}},
 			Relations: nil, Texts: texts,
 		}, nil, asIs)
@@ -241,7 +233,7 @@ func TestUsageErrors(t *testing.T) {
 		{[]string{"Policy"}, `"Policy" isn't a filter. Write NAME:VALUE, such as tag:docs`},
 		{[]string{":Fruit"}, `":Fruit" isn't a filter. Write NAME:VALUE, such as tag:docs`},
 		{[]string{"tag:"}, `"tag:" isn't a filter. Write NAME:VALUE, such as tag:docs`},
-		{[]string{fruits, reds, "type:Root"}, typeKey + once},
+		{[]string{fruits, reds, "type:Root"}, "type" + once},
 		{[]string{oneID, oneID}, "id" + once},
 		{[]string{raw, raw}, "status" + once},
 		{[]string{"field.typo:x"}, `no file has a value to compare in the field "typo"`},
@@ -249,10 +241,10 @@ func TestUsageErrors(t *testing.T) {
 		{[]string{"field.title:"}, `"field.title:" isn't a filter. Write NAME:VALUE, such as tag:docs`},
 	} {
 		_, err := query(
-			domain.Input{Corpus: corpus(), Relations: nil, Texts: nil}, row.filters, asIs,
+			kbquery.Input{Corpus: corpus(), Relations: nil, Texts: nil}, row.filters, asIs,
 		)
 
-		usage, ok := errors.AsType[*domain.UsageError](err)
+		usage, ok := errors.AsType[*kbquery.UsageError](err)
 		if !ok || usage.Error() != row.want {
 			t.Errorf("%q: got %v, want %s", row.filters, err, row.want)
 		}

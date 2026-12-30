@@ -12,7 +12,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain"
+	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain/kbquery"
 	"go.tbhb.dev/afakt/internal/platform/cli"
 )
 
@@ -21,15 +21,15 @@ var errFormat = errors.New("an export is always JSON, so use --json")
 var errCommit = errors.New("--at requires a commit")
 
 // Run reads the files of a commit that match every filter. A filter that can't
-// be used is a *domain.UsageError.
-type Run func(ctx context.Context, dir, rev string, filters []string) (domain.Export, error)
+// be used is a *kbquery.UsageError.
+type Run func(ctx context.Context, dir, rev string, filters []string) (kbquery.Export, error)
 
 //nolint:tagliatelle // The first key of an export is schema_version.
 type report struct {
 	SchemaVersion string `json:"schema_version"`
 
 	//nolint:embeddedstructfieldcheck // The output has to start with the schema version.
-	domain.Export
+	kbquery.Export
 }
 
 // Options holds the dependencies of the export command.
@@ -62,7 +62,7 @@ func NewCmdExport(opts Options) *cobra.Command {
 		}
 
 		export, err := opts.Run(command.Context(), cli.StartDir(opts.Getenv), *rev, filters)
-		if usage, ok := errors.AsType[*domain.UsageError](err); ok {
+		if usage, ok := errors.AsType[*kbquery.UsageError](err); ok {
 			return cli.FlagErrorFunc(command, usage)
 		}
 
