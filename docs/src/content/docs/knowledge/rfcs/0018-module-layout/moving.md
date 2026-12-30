@@ -29,11 +29,12 @@ The new code goes in `internal/modules/`, `internal/platform/`, `internal/httpap
 - **The checks that go by path get the new paths first.** Among them are the analyzer for Temporal workflows, `.golangci.yml`, the coverage check, and the list of top folders. Such a check passes when its path is wrong, and nobody notices.
 - **[The web app](web.md) is the one part without two copies.** It changes in place, for the new server.
 - **Each area moves as a whole,** from the bottom of the module graph up. A change copies the code and restructures it. It doesn't wrap the old code.
+- **All drivers move in one change,** and at the switch the old ones go in one change too. Each change to them starts the macOS and Windows jobs in CI.
 - **The end-to-end tests run against the `-next` programs too,** as soon as `afakt-next workload run --local` works. They're how to tell that an area does what it did.
 
 ## Order
 
-1. The empty trees, the [rules](rules.md) as tests, and the parts of `internal/platform/` that a program without a database needs
+1. The empty trees, the [rules](rules.md) as tests, `internal/modules/shared`, the bundler for [the API's files](api.md), and the parts of `internal/platform/` that a program without a database needs
 2. The workload's own programs in `workloads`: `afakt-workload`, `afakt-workload-proxy`, and those in the guest, with [the guest's API](api.md#the-guest)
 3. The rest of `internal/platform/`, with the outbox relay and the first reader of change events, which don't exist yet
 4. `projects`, as the trial of a module with a database, then `audit`, `secrets`, and `models`

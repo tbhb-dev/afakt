@@ -208,7 +208,7 @@ These change only after the operator's approval of this RFC.
 | [Go boundaries](../../../../../rules/engineering/go/boundaries.yaml) | Layers are folders of a module. The list of imports for each package goes, and with it `go-boundaries-006`. `internal/cmd`, `internal/bootstrap`, and the rules for composition roots go, and the files of a `cmd/` package take their place |
 | [Go layout](../../../../../rules/engineering/go/layout.yaml) | `go-layout-005` allows the standard files of a `cmd/` package, `sdk/` is outside `internal/`, and `go-layout-011` allows code for one system below any `osdrivers` folder |
 | Rules for testing, commands, configuration, databases, and [the web app](../../../../../rules/engineering/web.yaml) | The paths that they name |
-| [Database rules](../../../../../rules/engineering/database.yaml) | `database-029` names a migration by its time and not by the next number |
+| [Database rules](../../../../../rules/engineering/database.yaml) | `database-029` names a migration by its time and not by the next number. `database-020` asks for no foreign key to another module's table |
 | [How to test Go code](../../engineering/guides/go-testing.md) | Its paths, and the shared helpers |
 | [The integration service](../../engineering/architecture/project-management/integration-service/index.md) | Its parts go to `github` and `forge`, and two events replace the transaction that a read shares with the work service |
 | [Events architecture](../../engineering/architecture/events/index.md) and [events standard](../../../../../rules/engineering/events.yaml) | Parts of the server react to each other's records through a module's `subscribers` |

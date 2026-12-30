@@ -54,4 +54,4 @@ test/
 
 - **Most property tests with `rapid` are in `domain`,** where the rules are functions of values. Its full condition coverage moves with it, into each module.
 - **A fuzz target goes beside its parser or decoder.** The rules require one wherever input comes from outside, which is often `internal/httpapi` or `internal/platform/`.
-- **Store contracts run against both databases,** from a `storetest` beside each `store`.
+- **Store contracts run against both databases,** from a `storetest` in each `store`.

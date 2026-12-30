@@ -27,14 +27,14 @@ These are the rules that the layout makes possible. None is in force yet. Approv
 | M1 | Each folder of `internal/modules/` is one module and has a `doc.go` | Layer test |
 | M55 | [`shared`](modules.md#the-shared-module) is one package without folders, and of afakt's packages it imports only `internal/platform/typeid` | Layer test |
 | M2 | A public folder of a module is `events`, a folder of declarations, `<module>test`, or a program's name. The name of a `cmd/` folder counts without its `-next` | Layer test |
-| M3 | A folder of a module's `internal/` with a name that [the module tree](modules.md#a-full-module) doesn't list is a package for one job, and imports only the root | Layer test |
+| M3 | A folder of a module's `internal/` with a name that [the module tree](modules.md#a-full-module) doesn't list is a package for one job. Of its module, it imports only the root and the declarations | Layer test |
 | M4 | Test helpers are `testonly`, and production code doesn't import them | Bazel |
 
 ## Files and names
 
 | ID | Rule | Check |
 | --- | --- | --- |
-| M6 | Migrations are in `store/migrate/{sqlite,postgresql}/` | Layer test |
+| M6 | A module's migrations are in `store/migrate/{sqlite,postgresql}/`, and those of a package in `internal/platform/` in its own `migrate/{sqlite,postgresql}/` | Layer test |
 | M7 | `subscribers` has one file for each module that it hears, with that module's name | Layer test |
 | M9 | Apart from the methods of `Module`, a program's package exports only [the listed names](modules.md#exported-names) | Layer test |
 | M10 | A folder of declarations exports `All` | Layer test |
@@ -89,7 +89,7 @@ These are the rules that the layout makes possible. None is in force yet. Approv
 | M30 | The SQL in a module uses only the tables that the module's migrations create | [Layer test](#tables-in-sql), and the store contract tests, which run only those migrations and the ones for the outbox, history, and audit |
 | M31 | A migration's name starts with a time as `YYYYMMDDHHMMSS`. No two migrations have the same time, and each has a file for each database | Layer test |
 | M57 | A module's new migration is later than its newest one on `main` | `af pr check`, which compares with `main` |
-| M53 | No foreign key points to another module's table | The same two |
+| M53 | No foreign key points to another module's table | The same as for M30 |
 | M32 | A store joins only its module's transactions | `internal/platform/database`, while the program runs |
 | M33 | A change and its event commit together | Store contract tests |
 | M34 | Code in a transaction doesn't call another module, Temporal, NATS, or another server | Review |
@@ -103,9 +103,9 @@ These are the rules that the layout makes possible. None is in force yet. Approv
 A handle of `internal/platform/database` knows its module, but not what a statement reads. The layer test reads the SQL in the files instead:
 
 - **The migrations say which module a table belongs to,** also after they rename it. A table that two modules create fails.
-- **Each constant string in a module's Go files counts,** with joined strings as one. If it names another module's table where SQL expects a table, the check fails and names that module. Migrations get the same check, so it also finds foreign keys.
-- **SQL takes a table's name only from a constant.** The check can't see a name that the program puts together, so it refuses such a statement.
-- **The tables of `internal/platform/` belong to no module.** A store writes to the outbox and the history through `internal/platform/events`.
+- **Each constant string with SQL in a module's Go files counts,** with joined strings as one. Stores write SQL's words in capitals, and that tells a statement from other text. If one names another module's table where SQL expects a table, the check fails and names that module. That includes the second table after a comma, and a name in quotes or with a schema. Migrations and other `.sql` files get the same check, so it also finds foreign keys.
+- **SQL takes a table's name only from a constant.** The check can't see a name that the program puts together, so it refuses such a statement. The rest of a statement can still come from code, such as its conditions or a list of IDs.
+- **The tables of `internal/platform/` belong to no module.** The check refuses them in a module's SQL. A store writes to the outbox and the history through `internal/platform/events`.
 
 ## Configuration and settings
 

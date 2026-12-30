@@ -35,6 +35,7 @@ module: "internal/modules/workloads" {
 other: "Another module"
 httpapi: "internal/httpapi/<group>"
 platform: "internal/platform/"
+shared: "internal/modules/shared"
 
 cmd -> module.program
 cmd -> httpapi
@@ -42,3 +43,5 @@ httpapi -> module.root: imports
 other -> module.root: calls
 module.subscribers -> other: hears
 module -> platform
+module -> shared
+platform -> shared
