@@ -6,8 +6,8 @@ post:
   operationId: createWorkload
   summary: Create a workload and record its first start.
   description: >-
-    The server picks the worker that will run the start. A workload that fits no registered worker is not
-    refused and stays Waiting.
+    The server picks the worker that will run the start. When a workload fits a registered worker that is
+    off, busy, or closed to new workloads, the server accepts it and the workload waits.
   requestBody:
     required: true
     description: What the workload runs and which named credentials it needs.
@@ -39,7 +39,10 @@ post:
         ProfileNotFound: the named LLM profile does not exist. SecretNotFound: a named secret does not exist.
     '422':
       $ref: ../../../common/v1/responses/Problem.yaml
-      description: 'ProfileNotReady: the profile is unavailable.'
+      description: >-
+        ProfileNotReady: the profile is unavailable. NoWorkerFits: no registered worker can meet the workload's
+        requirements after accounting for worker overhead. The problem says what is missing. The server
+        refuses the request without creating a workload or a start.
     '500':
       $ref: ../../../common/v1/responses/Problem.yaml
       description: 'InternalError: the server failed, such as on a write to its database.'

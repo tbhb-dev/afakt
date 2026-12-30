@@ -496,7 +496,7 @@ type ClientInterface interface {
 
 	// CreateWorkloadWithBody Create a workload and record its first start.
 	//
-	// The server picks the worker that will run the start. A workload that fits no registered worker is not refused and stays Waiting.
+	// The server picks the worker that will run the start. When a workload fits a registered worker that is off, busy, or closed to new workloads, the server accepts it and the workload waits.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -505,7 +505,7 @@ type ClientInterface interface {
 
 	// CreateWorkload Create a workload and record its first start.
 	//
-	// The server picks the worker that will run the start. A workload that fits no registered worker is not refused and stays Waiting.
+	// The server picks the worker that will run the start. When a workload fits a registered worker that is off, busy, or closed to new workloads, the server accepts it and the workload waits.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -553,7 +553,7 @@ type ClientInterface interface {
 
 // CreateWorkloadWithBody Create a workload and record its first start.
 //
-// The server picks the worker that will run the start. A workload that fits no registered worker is not refused and stays Waiting.
+// The server picks the worker that will run the start. When a workload fits a registered worker that is off, busy, or closed to new workloads, the server accepts it and the workload waits.
 //
 // Takes any type of body and a specified content type.
 //
@@ -572,7 +572,7 @@ func (c *Client) CreateWorkloadWithBody(ctx context.Context, contentType string,
 
 // CreateWorkload Create a workload and record its first start.
 //
-// The server picks the worker that will run the start. A workload that fits no registered worker is not refused and stays Waiting.
+// The server picks the worker that will run the start. When a workload fits a registered worker that is off, busy, or closed to new workloads, the server accepts it and the workload waits.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -1041,7 +1041,7 @@ type ClientWithResponsesInterface interface {
 
 	// CreateWorkloadWithBodyWithResponse Create a workload and record its first start.
 	//
-	// The server picks the worker that will run the start. A workload that fits no registered worker is not refused and stays Waiting.
+	// The server picks the worker that will run the start. When a workload fits a registered worker that is off, busy, or closed to new workloads, the server accepts it and the workload waits.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -1050,7 +1050,7 @@ type ClientWithResponsesInterface interface {
 
 	// CreateWorkloadWithResponse Create a workload and record its first start.
 	//
-	// The server picks the worker that will run the start. A workload that fits no registered worker is not refused and stays Waiting.
+	// The server picks the worker that will run the start. When a workload fits a registered worker that is off, busy, or closed to new workloads, the server accepts it and the workload waits.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -1680,7 +1680,7 @@ func (r StopWorkloadStartResponse) ContentType() string {
 
 // CreateWorkloadWithBodyWithResponse Create a workload and record its first start.
 //
-// The server picks the worker that will run the start. A workload that fits no registered worker is not refused and stays Waiting.
+// The server picks the worker that will run the start. When a workload fits a registered worker that is off, busy, or closed to new workloads, the server accepts it and the workload waits.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -1695,7 +1695,7 @@ func (c *ClientWithResponses) CreateWorkloadWithBodyWithResponse(ctx context.Con
 
 // CreateWorkloadWithResponse Create a workload and record its first start.
 //
-// The server picks the worker that will run the start. A workload that fits no registered worker is not refused and stays Waiting.
+// The server picks the worker that will run the start. When a workload fits a registered worker that is off, busy, or closed to new workloads, the server accepts it and the workload waits.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //

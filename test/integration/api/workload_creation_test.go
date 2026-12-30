@@ -12,6 +12,7 @@ import (
 	"io"
 	"net/http"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -29,7 +30,11 @@ const (
 	githubReader     = "github-reader"
 	registryReader   = "registry-reader" // A secret of another type.
 	invalidRequest   = "InvalidRequest"
+	noWorkerFits     = "NoWorkerFits"
 	credentialField  = "credentials"
+
+	largestWorkerMemoryGiB = 28
+	workerOverheadMiB      = 512
 )
 
 type workloadCreationServer struct{}
@@ -82,6 +87,17 @@ func (workloadCreationServer) createWorkload(
 		}
 	}
 
+	// The fixture sends guest memory in whole GiB. The registered worker is busy.
+	guestGiB, err := strconv.ParseUint(strings.TrimSuffix(spec.Resources.Memory, "GiB"), 10, 32)
+	if err != nil {
+		return nil, fmt.Errorf("read fixture memory: %w", err)
+	}
+
+	const mibPerGiB = 1024
+	if guestGiB*mibPerGiB+workerOverheadMiB > largestWorkerMemoryGiB*mibPerGiB {
+		return workerMemoryProblem(guestGiB), nil
+	}
+
 	return server.CreateWorkload201JSONResponse{
 		Body: workloads.Workload{
 			Id:           workloadID,
@@ -93,6 +109,19 @@ func (workloadCreationServer) createWorkload(
 		},
 		Headers: server.CreateWorkload201ResponseHeaders{Location: workloadLocation},
 	}, nil
+}
+
+func workerMemoryProblem(
+	guestGiB uint64,
+) server.CreateWorkload422ApplicationProblemPlusJSONResponse {
+	problem := workloadProblem(http.StatusUnprocessableEntity, noWorkerFits, "resources.memory")
+	problem.Detail = fmt.Sprintf(
+		"The workload needs %d GiB of memory plus %d MiB of worker overhead. "+
+			"The largest registered worker offers %d GiB.",
+		guestGiB, workerOverheadMiB, largestWorkerMemoryGiB,
+	)
+
+	return server.CreateWorkload422ApplicationProblemPlusJSONResponse(problem)
 }
 
 func checkProfileName(profile *string) any {
@@ -379,6 +408,37 @@ func TestCreateWorkloadRefusals(t *testing.T) {
 			checkWorkloadRefusal(t, client, name, test)
 		})
 	}
+
+	t.Run("worker memory limit", func(t *testing.T) {
+		t.Parallel()
+
+		checkWorkloadMemoryLimit(t, client)
+	})
+}
+
+func checkWorkloadMemoryLimit(t *testing.T, client *workloads.ClientWithResponses) {
+	t.Helper()
+
+	spec := creationSpec()
+	spec.Resources.Memory = "32GiB"
+
+	_, err := client.CreateWorkloadWithResponse(t.Context(), spec)
+
+	problem, ok := errors.AsType[*sdk.Error](err)
+	if !ok || problem.Status != http.StatusUnprocessableEntity ||
+		problem.Problem.Code != noWorkerFits {
+		t.Fatalf("create workload refusal: %+v", err)
+
+		return
+	}
+
+	if !strings.Contains(problem.Problem.Detail, "needs 32 GiB") ||
+		!strings.Contains(problem.Problem.Detail, "offers 28 GiB") {
+		t.Fatalf("memory refusal detail: %q", problem.Problem.Detail)
+	}
+
+	spec.Resources.Memory = "24GiB"
+	checkCreatedWorkload(t, client, spec)
 }
 
 type workloadRefusal struct {
