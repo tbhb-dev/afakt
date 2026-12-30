@@ -22,7 +22,7 @@ Take out a patch, and read it before you use it. Treat it like a pull request fr
 ## Before you start
 
 - **Turn off clipboard access** for programs in your terminal's settings. `afakt` passes on what a command prints without a filter, and some terminals let that text change your clipboard. In tmux, `set -s set-clipboard off` does this.
-- **Commit your own work.** [`create --repo`](../../reference/commands/afakt/afakt-workload-create.1.md#options) copies only the checked-out commit, without its history. Ignored files, uncommitted changes, and `.git/config` stay on your Mac. A secret that's in the checked-out commit itself still goes along.
+- **Commit your own work.** [`create --repo`](../../reference/commands/afakt/afakt-workload-create.1.md#options) copies the checked-out commit with its history. Ignored files, uncommitted changes, other branches, and `.git/config` stay on your Mac. A secret that's in that commit or in an earlier one still goes along, and so does each author's name and email address.
 
 ## Copy a repository in
 
@@ -32,20 +32,19 @@ Run all steps in one terminal, in your repository. The image needs `sh` and `git
 cd "$(git rev-parse --show-toplevel)"
 out=$(mktemp -d)
 start=$(git rev-parse HEAD)
-tree=$(git rev-parse "$start^{tree}")
 id=$(afakt workload create --local --repo .)
 ```
 
-Check that the commit ID printed on standard error matches `$start`. The copy has a different commit ID, though its tree ID matches `$tree`. `out` holds the patch and the review clone.
+Check that the commit ID printed on standard error matches `$start`. The copy has that commit under the same ID. `out` holds the patch and the review clone.
 
 ## Get the patch
 
-1. Write everything that changed since `$tree` into a file, with the commits made in the workload:
+1. Write everything that changed since `$start` into a file, with the commits made in the workload:
 
    ```sh
    afakt workload exec --local "$id" -- \
      sh -c 'git add -A && git diff --cached --binary --ignore-submodules=none "$1"' \
-     sh "$tree" >"$out/work.patch"
+     sh "$start" >"$out/work.patch"
    ```
 
 2. Apply it in a new clone checked out at `$start`. This runs nothing from the patch:

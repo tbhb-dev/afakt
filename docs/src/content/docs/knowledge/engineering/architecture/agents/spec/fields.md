@@ -56,7 +56,7 @@ Files for `/input` or `/context` and a work key aren't part of the first build. 
 
 Any other key gets `400`, because afakt adds the harness's command, the files, and the time limit itself. The meaning of each key is in the [workload spec](../../workloads/spec/fields.md#fields-of-the-workload).
 
-**With a `repository`, the workspace has the commit without its history.** A `git show` there prints every file as new. Put the change itself into the prompt of a review, with the IDs of both commits. The prompt's limit of 256 KiB then also limits the change, until files in `/context` can take it. For a larger one, the caller has to split the review.
+**With a `repository`, the workspace has the commit with its history,** on a detached `HEAD`. A `git diff` there compares it with an earlier commit of that history, so the prompt of a review can give the IDs of both commits. For a base that isn't in the history, or an agent that may not run `git diff`, put the change itself into the prompt. The prompt's limit of 256 KiB then also limits the change, until files in `/context` can take it. For a larger one, the caller has to split the review.
 
 ### Providers
 
