@@ -22,8 +22,8 @@ import (
 	"oras.land/oras-go/v2/errdef"
 	"oras.land/oras-go/v2/registry/remote/errcode"
 
-	"go.tbhb.dev/afakt/internal/adapter/outbound/registryhttp"
-	"go.tbhb.dev/afakt/internal/support/faults"
+	"go.tbhb.dev/afakt/internal/platform/faults"
+	"go.tbhb.dev/afakt/internal/platform/registryhttp"
 )
 
 var (

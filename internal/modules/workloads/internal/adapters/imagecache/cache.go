@@ -20,9 +20,9 @@ import (
 	"strings"
 	"syscall"
 
-	"go.tbhb.dev/afakt/internal/domain/workload"
-	"go.tbhb.dev/afakt/internal/driver/files"
-	"go.tbhb.dev/afakt/internal/support/atomicfile"
+	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/platform/atomicfile"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/files"
 )
 
 const (
@@ -34,8 +34,8 @@ const (
 	UsesFile = "cache-uses"
 
 	lockFile = "lock"
-	// workloads holds the absolute path of each workload folder that recorded its uses.
-	workloads = "workload-folders"
+	// workloadFolders holds the absolute path of each workload folder that recorded its uses.
+	workloadFolders = "workload-folders"
 
 	private = 0o600
 )
@@ -47,8 +47,10 @@ var _ error = syscall.Errno(0) // The errortype analyzer needs it.
 func Use(ctx context.Context, dir string) (*files.Lock, error) {
 	name := filepath.Join(dir, lockFile)
 
-	err := errors.Join(os.MkdirAll(filepath.Join(dir, workloads), 0o700), //nolint:mnd // Private.
-		atomicfile.Create(name))
+	err := errors.Join(
+		os.MkdirAll(filepath.Join(dir, workloadFolders), 0o700), //nolint:mnd // Private.
+		atomicfile.Create(name),
+	)
 	if err != nil {
 		return nil, fmt.Errorf("prepare the image cache: %w", err)
 	}
@@ -85,13 +87,13 @@ func (Cache) Clean(dir string) error {
 }
 
 // failed says in fixed words why the cache didn't work.
-func failed(err error) *workload.ImageError {
+func failed(err error) *workloads.ImageError {
 	reason := "the cache can't be used"
 	if errors.Is(err, syscall.ENOSPC) {
 		reason = "the disk is full"
 	}
 
-	return &workload.ImageError{Kind: workload.ErrImagePull, Reason: reason}
+	return &workloads.ImageError{Kind: workloads.ErrImagePull, Reason: reason}
 }
 
 // Record says that the workload in folder uses the files at these slash-separated paths in the
@@ -109,7 +111,7 @@ func Record(dir, folder string, uses []string) error {
 
 	sum := sha256.Sum256([]byte(folder))
 
-	return errors.Join(os.WriteFile(filepath.Join(dir, workloads, hex.EncodeToString(sum[:])),
+	return errors.Join(os.WriteFile(filepath.Join(dir, workloadFolders, hex.EncodeToString(sum[:])),
 		[]byte(folder), private))
 }
 
@@ -223,9 +225,9 @@ func removePartials(folder string) error {
 
 // forget drops records for workload folders that are gone.
 func forget(dir string) error {
-	list, err := os.ReadDir(filepath.Join(dir, workloads))
+	list, err := os.ReadDir(filepath.Join(dir, workloadFolders))
 	for _, record := range list {
-		name := filepath.Join(dir, workloads, record.Name())
+		name := filepath.Join(dir, workloadFolders, record.Name())
 
 		folder, readErr := readFolder(name)
 		if readErr == nil {
@@ -243,7 +245,7 @@ func forget(dir string) error {
 
 // used is what the workloads use.
 func used(dir string) (map[string]bool, error) {
-	list, err := os.ReadDir(filepath.Join(dir, workloads))
+	list, err := os.ReadDir(filepath.Join(dir, workloadFolders))
 	if err != nil {
 		return nil, errors.Join(err)
 	}
@@ -251,7 +253,7 @@ func used(dir string) (map[string]bool, error) {
 	kept := make(map[string]bool)
 
 	for _, record := range list {
-		folder, err := readFolder(filepath.Join(dir, workloads, record.Name()))
+		folder, err := readFolder(filepath.Join(dir, workloadFolders, record.Name()))
 		if err != nil {
 			return nil, err
 		}

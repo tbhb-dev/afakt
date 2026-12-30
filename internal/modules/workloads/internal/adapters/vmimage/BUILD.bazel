@@ -6,18 +6,6 @@ load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 repo_files()
 
-# prune_bases_test checks the pins.
-exports_files(
-    [
-        "hyperv/images.txt",
-        "images.txt",
-    ],
-    visibility = [
-        "//ci/release:__pkg__",
-        "//ci/renovate:__pkg__",
-    ],
-)
-
 go_library(
     name = "vmimage",
     srcs = [
@@ -33,16 +21,16 @@ go_library(
         "hyperv/images.txt",
         "images.txt",
     ],
-    importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/vmimage",
+    importpath = "go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmimage",
     visibility = ["//:__subpackages__"],
     deps = [
-        "//internal/adapter/outbound/registryhttp",
-        "//internal/domain/secret",
-        "//internal/domain/workload",
-        "//internal/driver/files",
-        "//internal/support/atomicfile",
-        "//internal/support/cow",
-        "//internal/support/faults",
+        "//internal/modules/workloads",
+        "//internal/modules/workloads/faults",
+        "//internal/modules/workloads/internal/cow",
+        "//internal/platform/atomicfile",
+        "//internal/platform/faults",
+        "//internal/platform/osdrivers/files",
+        "//internal/platform/registryhttp",
         "//vendor/github.com/opencontainers/go-digest",
         "//vendor/github.com/opencontainers/image-spec/specs-go/v1:specs-go",
         "//vendor/oras.land/oras-go/v2/content",
@@ -67,10 +55,10 @@ go_test(
     embed = [":vmimage"],
     visibility = ["//:__pkg__"],
     deps = [
-        "//internal/adapter/outbound/registryhttp",
-        "//internal/adapter/outbound/vmimage/vmimagetest",
-        "//internal/domain/secret",
-        "//internal/support/faults",
+        "//internal/modules/workloads/faults",
+        "//internal/platform/faults",
+        "//internal/platform/registryhttp",
+        "//internal/platform/testutil/vmimagetest",
         "//vendor/github.com/opencontainers/image-spec/specs-go/v1:specs-go",
         "//vendor/oras.land/oras-go/v2/content",
         "//vendor/oras.land/oras-go/v2/errdef",

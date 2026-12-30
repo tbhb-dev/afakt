@@ -17,7 +17,8 @@ import (
 
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 
-	"go.tbhb.dev/afakt/internal/support/faults"
+	workloadfaults "go.tbhb.dev/afakt/internal/modules/workloads/faults"
+	"go.tbhb.dev/afakt/internal/platform/faults"
 )
 
 const (
@@ -127,7 +128,11 @@ func (p *pull) checkSigner(ctx context.Context, image ocispec.Descriptor) error 
 
 	var bundles [][]byte
 
-	limits := p.limits("vmimage.signatures", resolveLimit, faults.ImageRegistryUnreachable)
+	limits := p.limits(
+		"vmimage.signatures",
+		resolveLimit,
+		workloadfaults.ImageRegistryUnreachable(),
+	)
 
 	err := faults.Retry(ctx, limits, func(ctx context.Context) error {
 		var err error

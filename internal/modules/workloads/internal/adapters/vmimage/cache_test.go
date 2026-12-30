@@ -21,7 +21,7 @@ import (
 
 	"pgregory.net/rapid"
 
-	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmimage"
 )
 
 const (

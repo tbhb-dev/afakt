@@ -11,7 +11,8 @@ import (
 	"sync"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/support/faults"
+	workloadfaults "go.tbhb.dev/afakt/internal/modules/workloads/faults"
+	"go.tbhb.dev/afakt/internal/platform/faults"
 )
 
 const (
@@ -127,7 +128,9 @@ func (t *transfer) Read(data []byte) (int, error) {
 		return count, classify(t.ctx, err)
 	}
 
-	return count, errors.Join(faults.Wrap(faults.ImageDownloadSlow, t.host, classify(t.ctx, err)))
+	return count, errors.Join(
+		faults.Wrap(workloadfaults.ImageDownloadSlow(), t.host, classify(t.ctx, err)),
+	)
 }
 
 func (t *transfer) Close() error { return errors.Join(t.body.Close()) }

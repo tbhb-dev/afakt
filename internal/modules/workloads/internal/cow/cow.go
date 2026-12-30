@@ -14,7 +14,7 @@ import (
 	"io"
 	"os"
 
-	"go.tbhb.dev/afakt/internal/driver/files"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/files"
 )
 
 const (

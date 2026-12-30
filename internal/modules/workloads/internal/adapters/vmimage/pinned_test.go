@@ -8,7 +8,7 @@ import (
 	"regexp"
 	"testing"
 
-	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/vmimage"
 )
 
 func TestPinned(t *testing.T) {

@@ -23,9 +23,10 @@ import (
 
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 
-	"go.tbhb.dev/afakt/internal/adapter/outbound/registryhttp"
-	"go.tbhb.dev/afakt/internal/support/atomicfile"
-	"go.tbhb.dev/afakt/internal/support/faults"
+	workloadfaults "go.tbhb.dev/afakt/internal/modules/workloads/faults"
+	"go.tbhb.dev/afakt/internal/platform/atomicfile"
+	"go.tbhb.dev/afakt/internal/platform/faults"
+	"go.tbhb.dev/afakt/internal/platform/registryhttp"
 )
 
 // DownloadLimit is how long the download of one part of an image may take.
@@ -136,9 +137,17 @@ func (f Fetcher) open(reference string) (*pull, error) {
 // limits are the limits of one operation. fault is what it means if they pass.
 func (p *pull) limits(operation string, limit time.Duration, fault faults.Fault) faults.Options {
 	return faults.Options{
-		Operation: operation, Subject: p.repo.Reference.Registry, Limit: limit, Tries: fetchTries,
-		Again: []faults.Fault{faults.ImageRegistryUnreachable, faults.ImageDownloadSlow},
-		Fault: fault, Reporter: p.Reporter, Telemetry: p.Telemetry,
+		Operation: operation,
+		Subject:   p.repo.Reference.Registry,
+		Limit:     limit,
+		Tries:     fetchTries,
+		Again: []faults.Fault{
+			workloadfaults.ImageRegistryUnreachable(),
+			workloadfaults.ImageDownloadSlow(),
+		},
+		Fault:     fault,
+		Reporter:  p.Reporter,
+		Telemetry: p.Telemetry,
 	}
 }
 
@@ -149,7 +158,7 @@ func (p *pull) resolve(ctx context.Context) (ocispec.Descriptor, error) {
 
 	var desc ocispec.Descriptor
 
-	limits := p.limits("vmimage.resolve", resolveLimit, faults.ImageRegistryUnreachable)
+	limits := p.limits("vmimage.resolve", resolveLimit, workloadfaults.ImageRegistryUnreachable())
 
 	err := faults.Retry(ctx, limits, func(ctx context.Context) error {
 		var err error
@@ -194,7 +203,11 @@ func (p *pull) ask(ctx context.Context, path string) (ocispec.Descriptor, error)
 // client's own error, shows that. A fault that failure already names stays.
 func (p *pull) unanswered(ctx context.Context, raw, failure error) error {
 	if registryhttp.Unreachable(ctx, raw) {
-		failure = faults.Wrap(faults.ImageRegistryUnreachable, p.repo.Reference.Registry, failure)
+		failure = faults.Wrap(
+			workloadfaults.ImageRegistryUnreachable(),
+			p.repo.Reference.Registry,
+			failure,
+		)
 	}
 
 	return errors.Join(failure)
@@ -216,7 +229,7 @@ func (p *pull) place(
 		if err != nil {
 			failure := classify(ctx, err)
 			if errors.Is(failure, faults.ErrSilent) {
-				failure = faults.Wrap(faults.ImageDownloadSlow, registry, failure)
+				failure = faults.Wrap(workloadfaults.ImageDownloadSlow(), registry, failure)
 			}
 
 			return nil, 0, p.unanswered(ctx, err, failure)
@@ -229,12 +242,12 @@ func (p *pull) place(
 
 	cache := Cache{Dir: p.Cache}
 	download := func() error {
-		limits := p.limits("vmimage.download", DownloadLimit, faults.ImageDownloadSlow)
+		limits := p.limits("vmimage.download", DownloadLimit, workloadfaults.ImageDownloadSlow())
 
 		return errors.Join(faults.Retry(ctx, limits, func(ctx context.Context) error {
 			err := cache.Place(ctx, blob, dest, source)
 			if errors.Is(err, ErrShort) { // The connection can also end without an error.
-				err = faults.Wrap(faults.ImageDownloadSlow, registry, err)
+				err = faults.Wrap(workloadfaults.ImageDownloadSlow(), registry, err)
 			}
 
 			return err
@@ -288,7 +301,7 @@ func (p *pull) fetch(ctx context.Context, digest string, why error, download fun
 	}
 
 	report := faults.Report{
-		Fault: faults.CachedImageDamaged, Subject: digest, State: faults.Handling,
+		Fault: workloadfaults.CachedImageDamaged(), Subject: digest, State: faults.Handling,
 		Since: time.Now(), Tries: 1, LastError: why.Error(), Source: "vmimage.cache",
 	}
 	p.Reporter.Report(ctx, report)

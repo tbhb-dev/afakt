@@ -14,12 +14,12 @@ import (
 
 	"pgregory.net/rapid"
 
-	"go.tbhb.dev/afakt/internal/driver/files"
+	"go.tbhb.dev/afakt/internal/platform/osdrivers/files"
 )
 
 // Run a failed case again with the seed from its output:
 //
-//	bazelisk test //internal/support/cow:cow_test --test_arg=-rapid.seed=SEED
+//	bazelisk test //internal/modules/workloads/internal/cow:cow_test --test_arg=-rapid.seed=SEED
 
 const size = 8 << 20
 
