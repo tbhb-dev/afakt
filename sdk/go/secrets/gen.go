@@ -148,7 +148,7 @@ type Problem = Error
 
 // CreateSecretParams defines parameters for CreateSecret.
 type CreateSecretParams struct {
-	// DryRun Only say whether the server could create the secret.
+	// DryRun Set it only to true, to ask whether the server could create the secret. Leave it out to create the secret. The server answers InvalidRequest to dryRun=false.
 	DryRun *bool `form:"dryRun,omitempty" json:"dryRun,omitempty"`
 }
 

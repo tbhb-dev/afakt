@@ -35,6 +35,9 @@ type FieldError struct {
 	Field string `json:"field"`
 }
 
+// ServerStopping The server refused the request before dispatching it because it is stopping.
+type ServerStopping = string
+
 // IfMatch defines model for IfMatch.
 type IfMatch = string
 
