@@ -24,10 +24,9 @@ const (
 	// The rows of the table "Imports" that more than one place names.
 	rootRow, eventsRow, declRow, jobRow       = "root", "events", "declarations", "job"
 	cliRow, programRow, fakesRow, subscribers = "cli", "program", "fakes", "subscribers"
-	osRow, flowsRow                           = "osdrivers", "workflows"
+	osRow, flowsRow, shared                   = "osdrivers", "workflows", "shared"
 
 	modules = "internal/modules/"
-	shared  = "shared" // The module that M55 puts at the bottom.
 	trees   = "RFC 0018's two trees"
 
 	sdkRule, guestRule, tableRule = "M21", "M51", "M15"
@@ -62,11 +61,10 @@ func imports() map[string]string {
 
 	return map[string]string{
 		rootRow: "", eventsRow: rootRow, declRow: rootRow, jobRow: rootRow, "domain": rootRow,
-		osRow: "root osdrivers", "app": "domain root events job",
+		osRow: "root osdrivers", "app": "domain root events job", cliRow: "domain root job",
 		"store": edge, "mcp": edge, "activities": edge, subscribers: edge,
 		"adapters": edge + " osdrivers", flowsRow: "activities domain root events",
-		"guest": "root job osdrivers", cliRow: "domain root job",
-		programRow: everything, "wiring": everything,
+		"guest": "root job osdrivers", programRow: everything, "wiring": everything,
 	}
 }
 
@@ -254,11 +252,9 @@ func reaches(calls map[string][]call, from, end string, seen map[string]bool) bo
 func checkFolder(file source, names []string) {
 	own := placeOf(path.Dir(file.name))
 
-	if path.Dir(file.name)+"/" == modules {
-		file.refuse(file.code, "is in no module", "M1", "Move it into "+modules+"<module>/")
-	}
-
 	switch {
+	case path.Dir(file.name)+"/" == modules:
+		file.refuse(file.code, "is in no module", "M1", "Move it into "+modules+"<module>/")
 	case own.module == shared && own.rel != "":
 		file.refuse(file.code, "is in a folder of shared", "M55",
 			"shared is one package. Put this into it, or into the module that owns it")
@@ -480,10 +476,8 @@ func TestModuleFolders(t *testing.T) {
 func TestModuleCycles(t *testing.T) {
 	t.Parallel()
 
-	const (
-		first, second = modules + "a/internal/app/x.go", modules + "b/internal/app/x.go"
-		third, heard  = modules + "c/internal/app/x.go", modules + "b/internal/subscribers/a.go"
-	)
+	const first, second = modules + "a/internal/app/x.go", modules + "b/internal/app/x.go"
+	const third, heard = modules + "c/internal/app/x.go", modules + "b/internal/subscribers/a.go"
 
 	for _, test := range []struct {
 		files map[string]string
