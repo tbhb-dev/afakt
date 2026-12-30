@@ -137,16 +137,20 @@ func start(
 	prog *program,
 ) (listeners, error) {
 	prog.checks.Ready("temporal", conn.workflows.temporal.Healthy)
-	conn.workflows.outboxRelay(ctx, log, conn.db, prog.bus)
+
+	err := conn.workflows.outboxRelay(ctx, log, conn.db, prog.bus)
+	if err != nil {
+		return listeners{}, err
+	}
 
 	for i, module := range prog.starts {
-		err := module(ctx)
+		err = module(ctx)
 		if err != nil {
 			return listeners{}, fmt.Errorf("start module-%d: %w", i, err)
 		}
 	}
 
-	err := conn.workflows.start(ctx, log)
+	err = conn.workflows.start(ctx, log)
 	if err != nil {
 		return listeners{}, err
 	}

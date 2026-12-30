@@ -100,18 +100,21 @@ func (w workflows) close() {
 }
 
 // outboxRelay sets up the stream of change events, and registers with the worker the
-// relay that publishes the outbox to it.
+// relay that publishes the outbox to it. The bus is the server's own, so a stream that
+// can't be set up is a fault of the data folder, and the server doesn't start.
 func (w workflows) outboxRelay(
 	ctx context.Context, log *slog.Logger, db *database.DB, bus nats.Bus,
-) {
+) error {
 	publisher := relay.New(events.NewOutbox(db.For("events")), bus, log)
 
 	err := publisher.SetUpStream(ctx)
 	if err != nil {
-		log.WarnContext(ctx, "the outbox relay sets up its stream later", "error", err)
+		return fmt.Errorf("start the outbox relay: %w", err)
 	}
 
 	publisher.Register(w.worker)
+
+	return nil
 }
 
 // start starts the worker, and then the relay on it. Everything has to be registered.
