@@ -23,6 +23,7 @@ import (
 	"go.tbhb.dev/afakt/sdk/go/workload"
 )
 
+//nolint:gosec // Synthetic test value used to verify token redaction.
 const testFakeToken = "afakt_fake_token_do_not_log_1234567890"
 
 type workloadCredentialsServer struct {
@@ -34,7 +35,12 @@ func (s *workloadCredentialsServer) answer(
 	_ workloadhttp.StrictHandlerFunc,
 	_ string,
 ) workloadhttp.StrictHandlerFunc {
-	return func(_ context.Context, _ http.ResponseWriter, _ *http.Request, request any) (any, error) {
+	return func(
+		_ context.Context,
+		_ http.ResponseWriter,
+		_ *http.Request,
+		request any,
+	) (any, error) {
 		req, ok := request.(workloadhttp.GetStartCredentialsRequestObject)
 		if !ok {
 			return nil, errWrongRequest
@@ -66,7 +72,7 @@ func (s *workloadCredentialsServer) answer(
 
 		return workloadhttp.GetStartCredentials200JSONResponse{
 			Body:    workload.WorkloadCredentials{Credentials: creds},
-			Headers: workloadhttp.GetStartCredentials200ResponseHeaders{CacheControl: "no-store"},
+			Headers: workloadhttp.GetStartCredentials200ResponseHeaders{CacheControl: cacheNoStore},
 		}, nil
 	}
 }
@@ -101,8 +107,11 @@ func workloadCredentialsClient(
 	t.Cleanup(server.Close)
 
 	client, err := workload.New(sdk.Config{
+		Address:   "",
 		Socket:    socket,
 		CheckPeer: func(*net.UnixConn) error { return nil },
+		Timeout:   0,
+		MaxAnswer: 0,
 	})
 	if err != nil {
 		panic(err)
@@ -114,7 +123,7 @@ func workloadCredentialsClient(
 func TestWorkloadCredentialsOperations(t *testing.T) {
 	t.Parallel()
 
-	handlers := &workloadCredentialsServer{}
+	handlers := &workloadCredentialsServer{empty: false, refuse: false}
 	client := workloadCredentialsClient(t, handlers)
 	params := &workload.GetStartCredentialsParams{
 		Id:          testWorkerID,
@@ -122,32 +131,47 @@ func TestWorkloadCredentialsOperations(t *testing.T) {
 		Reservation: 2,
 	}
 
-	resp, err := client.GetStartCredentialsWithResponse(t.Context(), startID, params)
-	if err != nil || resp == nil || resp.JSON200 == nil || len(resp.JSON200.Credentials) != 1 ||
-		resp.HTTPResponse == nil ||
-		resp.HTTPResponse.Header.Get("Cache-Control") != "no-store" ||
-		resp.JSON200.Credentials[0].Kind != workload.WorkloadCredentialKindGithubToken ||
-		string(resp.JSON200.Credentials[0].Token) != testFakeToken {
-		t.Fatalf("get credentials: resp=%v err=%v", resp, err)
-
-		return
-	}
-
+	resp := mustGetCredentials(t, client, params)
 	assertTokenRedacted(t, resp)
 
 	handlers.empty = true
 	emptyResp, err := client.GetStartCredentialsWithResponse(t.Context(), startID, params)
-	if err != nil || emptyResp.JSON200 == nil || len(emptyResp.JSON200.Credentials) != 0 {
+
+	if err != nil || emptyResp == nil || emptyResp.JSON200 == nil ||
+		len(emptyResp.JSON200.Credentials) != 0 {
 		t.Fatalf("get empty credentials: resp=%v err=%v", emptyResp, err)
 	}
 
 	handlers.empty = false
 	handlers.refuse = true
 	_, err = client.GetStartCredentialsWithResponse(t.Context(), startID, params)
+
 	refused, ok := errors.AsType[*sdk.Error](err)
-	if !ok || refused.Status != http.StatusConflict || refused.Problem.Code != "CredentialsNotAccepted" {
+	if !ok || refused.Status != http.StatusConflict ||
+		refused.Problem.Code != "CredentialsNotAccepted" {
 		t.Errorf("expected CredentialsNotAccepted refusal, got %v", err)
 	}
+}
+
+func mustGetCredentials(
+	t *testing.T,
+	client *workload.ClientWithResponses,
+	params *workload.GetStartCredentialsParams,
+) *workload.GetStartCredentialsResponse {
+	t.Helper()
+
+	resp, err := client.GetStartCredentialsWithResponse(t.Context(), startID, params)
+	if err != nil || resp == nil || resp.JSON200 == nil || len(resp.JSON200.Credentials) != 1 ||
+		resp.HTTPResponse == nil ||
+		resp.HTTPResponse.Header.Get("Cache-Control") != cacheNoStore ||
+		resp.JSON200.Credentials[0].Kind != workload.WorkloadCredentialKindGithubToken ||
+		string(resp.JSON200.Credentials[0].Token) != testFakeToken {
+		t.Fatalf("get credentials: resp=%v err=%v", resp, err)
+
+		panic(err)
+	}
+
+	return resp
 }
 
 func assertTokenRedacted(t *testing.T, resp *workload.GetStartCredentialsResponse) {
@@ -157,7 +181,7 @@ func assertTokenRedacted(t *testing.T, resp *workload.GetStartCredentialsRespons
 	cred := creds.Credentials[0]
 	serverResp := workloadhttp.GetStartCredentials200JSONResponse{
 		Body:    creds,
-		Headers: workloadhttp.GetStartCredentials200ResponseHeaders{CacheControl: "no-store"},
+		Headers: workloadhttp.GetStartCredentials200ResponseHeaders{CacheControl: cacheNoStore},
 	}
 
 	for name, value := range map[string]any{
@@ -171,30 +195,36 @@ func assertTokenRedacted(t *testing.T, resp *workload.GetStartCredentialsRespons
 		"serverRespPtr":   &serverResp,
 		"credentialsList": creds.Credentials,
 	} {
-		for _, verb := range []string{"%s", "%v", "%+v", "%#v"} {
-			formatted := fmt.Sprintf(verb, value)
-			if strings.Contains(formatted, testFakeToken) {
-				t.Errorf("%s formatted with %s leaked token: %s", name, verb, formatted)
-			}
-		}
-
-		var textLog, jsonLog bytes.Buffer
-
-		slog.New(slog.NewTextHandler(&textLog, nil)).Info("got", "value", value)
-		slog.New(slog.NewJSONHandler(&jsonLog, nil)).Info("got", "value", value)
-
-		if strings.Contains(textLog.String(), testFakeToken) {
-			t.Errorf("%s text log leaked token: %s", name, textLog.String())
-		}
-
-		if strings.Contains(jsonLog.String(), testFakeToken) {
-			t.Errorf("%s json log leaked token: %s", name, jsonLog.String())
-		}
+		assertValueRedacted(t, name, value)
 	}
 
 	// JSON encoding still carries the token for the supervisor to send over the wire.
 	raw, err := json.Marshal(creds)
 	if err != nil || !strings.Contains(string(raw), testFakeToken) {
 		t.Errorf("json marshal should preserve token: err=%v len=%d", err, len(raw))
+	}
+}
+
+func assertValueRedacted(t *testing.T, name string, value any) {
+	t.Helper()
+
+	for _, verb := range []string{"%s", "%v", "%+v", "%#v"} {
+		formatted := fmt.Sprintf(verb, value)
+		if strings.Contains(formatted, testFakeToken) {
+			t.Errorf("%s formatted with %s leaked token: %s", name, verb, formatted)
+		}
+	}
+
+	var textLog, jsonLog bytes.Buffer
+
+	slog.New(slog.NewTextHandler(&textLog, nil)).Info("got", "value", value)
+	slog.New(slog.NewJSONHandler(&jsonLog, nil)).Info("got", "value", value)
+
+	if strings.Contains(textLog.String(), testFakeToken) {
+		t.Errorf("%s text log leaked token: %s", name, textLog.String())
+	}
+
+	if strings.Contains(jsonLog.String(), testFakeToken) {
+		t.Errorf("%s json log leaked token: %s", name, jsonLog.String())
 	}
 }

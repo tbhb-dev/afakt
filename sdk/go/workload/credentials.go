@@ -30,6 +30,8 @@ func (Token) LogValue() slog.Value { return slog.StringValue(redactedToken) }
 
 // WorkloadCredentialKind defines the secret type of a workload credential.
 // Secret type names stay as RFC 0020 spells them.
+//
+//nolint:revive // Matches the OpenAPI schema name in api/workload/v1.
 type WorkloadCredentialKind string
 
 // Defines values for WorkloadCredentialKind.
@@ -44,6 +46,8 @@ func (e WorkloadCredentialKind) Valid() bool {
 
 // WorkloadCredential is one credential issued to a workload supervisor for its own workload.
 // Formatting or logging it never reveals Token.
+//
+//nolint:revive // Matches the OpenAPI schema name in api/workload/v1.
 type WorkloadCredential struct {
 	// Kind The secret type of the credential. Names of secret types stay as RFC 0020 spells them.
 	Kind WorkloadCredentialKind `json:"kind"`
@@ -51,7 +55,8 @@ type WorkloadCredential struct {
 	// Name The name of the credential in the server.
 	Name string `json:"name"`
 
-	// Token The credential's token value. Nobody writes it to a log or a disk, and printing or logging the answer never shows it.
+	// Token The credential's token value. Nobody writes it to a log or a disk, and printing or
+	// logging the answer never shows it.
 	Token Token `json:"token"`
 }
 
@@ -91,6 +96,8 @@ func (c WorkloadCredential) LogValue() slog.Value {
 }
 
 // WorkloadCredentialList is a slice of credentials that redacts tokens when formatted or logged.
+//
+//nolint:revive // Matches the OpenAPI schema name in api/workload/v1.
 type WorkloadCredentialList []WorkloadCredential
 
 // String formats the credential slice without revealing any token.
@@ -136,6 +143,8 @@ func (l WorkloadCredentialList) LogValue() slog.Value {
 
 // WorkloadCredentials is the credentials issued to a workload supervisor for its own workload.
 // Formatting or logging it never reveals any token.
+//
+//nolint:revive // Matches the OpenAPI schema name in api/workload/v1.
 type WorkloadCredentials struct {
 	// Credentials The credentials for the workload. Empty when the workload has none.
 	Credentials WorkloadCredentialList `json:"credentials"`
@@ -169,7 +178,12 @@ func (c WorkloadCredentials) LogValue() slog.Value {
 
 // String formats the response without revealing the raw body or any token.
 func (r GetStartCredentialsResponse) String() string {
-	return fmt.Sprintf("{Status:%s Body:%s JSON200:%s}", r.Status(), redactedToken, formatCreds(r.JSON200))
+	return fmt.Sprintf(
+		"{Status:%s Body:%s JSON200:%s}",
+		r.Status(),
+		redactedToken,
+		formatCreds(r.JSON200),
+	)
 }
 
 // GoString formats the response as Go syntax without revealing the raw body or any token.

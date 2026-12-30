@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
+// Package workload provides the generated types and client for the workload supervisor API.
 package workload
 
 import (
