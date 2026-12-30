@@ -15,7 +15,7 @@ import (
 func drawFolder(run *rapid.T) workloads.Folder {
 	var folder workloads.Folder
 
-	folder.StartID, folder.Reservation = "start", rapid.Uint64Range(1, 9).Draw(run, "reservation")
+	folder.StartID, folder.Reservation = "start", rapid.Int64Range(1, 9).Draw(run, "reservation")
 	folder.Held, folder.Marker = rapid.Bool().Draw(run, "held"), rapid.Bool().Draw(run, "marker")
 	folder.Gone = !folder.Held && rapid.Bool().Draw(run, "gone")
 	folder.Answer = rapid.SampledFrom([]string{"", "ended"}).Draw(run, "answer")

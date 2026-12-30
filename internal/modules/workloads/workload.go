@@ -17,7 +17,7 @@ type WorkloadRecord struct {
 	CreatedAt           time.Time
 	FirstClaimedAt      time.Time
 	TTL                 time.Duration
-	LastReservation     uint64
+	LastReservation     int64
 	WorkerID            string
 	State               State
 	// Reason says why the server ended the workload without a plan.
@@ -72,7 +72,7 @@ type Start struct {
 	State                     StartState
 	// The reservation stays on a start that has ended, if it had one.
 	WorkerID                       string
-	Reservation                    uint64
+	Reservation                    int64
 	ReservedAt, ClaimedAt          time.Time
 	StartedAt, FinishedAt, EndedAt time.Time
 	StopRequestedAt                time.Time

@@ -21,7 +21,7 @@ const (
 // StartReport is one start in a worker's report.
 type StartReport struct {
 	ID          string
-	Reservation uint64
+	Reservation int64
 	Phase       Phase
 	// StartedAt is when the main process started. It's zero until that's known.
 	StartedAt time.Time
@@ -38,7 +38,7 @@ const NotStartedReason = "not-started"
 type Folder struct {
 	// Dir has the records.
 	Dir, WorkloadID, StartID string
-	Reservation              uint64
+	Reservation              int64
 	// Held says that a supervisor, or a launch, holds the folder's lock.
 	Held bool
 	// Gone says that the virtual machine is proven gone. It's never true while
@@ -141,7 +141,7 @@ type Answer struct {
 // Stop tells a worker to stop one start with one reservation.
 type Stop struct {
 	StartID     string
-	Reservation uint64
+	Reservation int64
 	// Number is the stop's control number. It's zero for a start that the server
 	// doesn't know.
 	Number int64

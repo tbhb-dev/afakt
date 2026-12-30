@@ -14,7 +14,7 @@ type Receipt struct {
 	// Control is the claim's number in the worker's sequence of claims and stops.
 	Control int64
 	// Run is the one of the worker's program that claimed.
-	Run       uint64
+	Run       int64
 	ClaimedAt time.Time
 	// Deadline is when the command has to end. It's zero without a limit.
 	Deadline time.Time
@@ -36,7 +36,7 @@ type ClaimAnswer struct {
 type Claim struct {
 	StartID, WorkerID string
 	// Run is the current one of the worker's program.
-	Run, Reservation uint64
+	Run, Reservation int64
 }
 
 // The reasons for an end that the host saw. Each counts in place of the exit

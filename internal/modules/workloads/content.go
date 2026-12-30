@@ -37,7 +37,7 @@ type Content struct {
 // claimed with this reservation, in its current run.
 type InputRequest struct {
 	StartID, WorkerID string
-	Run, Reservation  uint64
+	Run, Reservation  int64
 }
 
 // Input is the whole input of a start, checked against its digest.
