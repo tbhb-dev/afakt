@@ -40,16 +40,19 @@ func (b Bus) EnableStreams() error {
 	return b.streams()
 }
 
+// Client is the NATS library's client for the streams and buckets on a bus.
+type Client struct {
+	jetstream.JetStream
+}
+
 // JetStream returns a client for the streams and buckets on this bus.
-//
-//nolint:ireturn // The NATS library's client is an interface.
-func (b Bus) JetStream() (jetstream.JetStream, error) {
+func (b Bus) JetStream() (Client, error) {
 	client, err := jetstream.New(b.conn)
 	if err != nil {
-		return nil, StreamError("use JetStream", err)
+		return Client{}, StreamError("use JetStream", err)
 	}
 
-	return client, nil
+	return Client{JetStream: client}, nil
 }
 
 // EnsureStream creates the stream of cfg, or updates it to cfg. It ignores
