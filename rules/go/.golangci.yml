@@ -124,6 +124,7 @@ linters:
             - "**/internal/modules/*/{actions,events}/**.go"
             - "**/internal/modules/*/*.go"
             - "!**/internal/modules/*/{config,registry}{,_*}.go"
+            - "!**/internal/modules/faults/*.go"
             - "**/internal/platform/{bytesize,history,typeid}/**.go"
             - "**/internal/platform/egress/{address,network}{,_test}.go"
             - "**/internal/platform/ownership/status{,_test}.go"
@@ -214,9 +215,10 @@ linters:
             # Packages for one job that use a library.
             - "!**/internal/modules/afaktdev/internal/{genapi,genfaults,scanvulns}/**"
             - "!**/internal/modules/afaktdistrib/internal/app/**"
+            - "!**/internal/modules/faults/**"
             - "!**/internal/modules/forge/internal/prsize/**"
             - "!**/internal/modules/github/internal/webhook/**"
-            - "!**/internal/platform/{activities,cli,cliprompt,config,database,dropwriter,events,faults,health}/**"
+            - "!**/internal/platform/{activities,cli,cliprompt,config,database,dropwriter,events,health}/**"
             - "!**/internal/platform/{httpserver,lintpackages,osdrivers,problemdetails,registryhttp}/**"
             - "!**/internal/platform/{telemetry,temporalserver,temporalworker,testutil}/**"
           allow:
@@ -336,6 +338,10 @@ linters:
           ownership/status(_test)?\\.go$)"
         linters: [forbidigo]
         text: '(Pass the clock into|Return the text from) domain code'
+      # Fault handling wraps calls with deadlines and timestamps its reports.
+      - path: '(^|/)internal/modules/faults/[^/]+\.go$'
+        linters: [forbidigo]
+        text: 'Pass the clock into domain code'
       # go-cli-008: commands don't print past their factory's streams or exit. Their tests may.
       - path-except: "^internal/(cmd|cmdutil)/|^internal/modules/[^/]+/internal/(cli|commands)/|\
           ^internal/modules/afaktdev/internal/(genapi|genfaults|scanvulns)/|\
