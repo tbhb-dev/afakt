@@ -42,7 +42,7 @@ An artifact is one record in one project. It has a title and any number of versi
 | `kind` | `page`, `document`, `image`, `data`, or `other`. It follows from the entry file of the newest version, and nobody sets it. Lists use it for an icon and a filter |
 | `revision` | Grows with every change to the record, for `ETag` and `If-Match` |
 
-Agent tasks and agent conversations get separate records, in a design of their own. The owner of an artifact can be either.
+[Agent tasks and agent conversations](../agents/tasks-and-conversations.md) are separate records. The owner of an artifact can be either.
 
 ## Versions
 

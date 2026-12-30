@@ -120,7 +120,7 @@ An agent without the right gets neither the sentence nor the tools that write. I
 
 ## Files that a task names
 
-A task's result is an answer in text or data, and its code is the workspace's patch. Everything else goes into the workload's output, the folder `/mnt/workload/output`. RFC 0008 describes it, with the field `output` of a workload's spec. **A task can name files in there that become artifacts.** The others stay in the output, for a later step.
+A task's result is an answer in text or data, and its code is the workspace's patch. Everything else goes into the workload's output, the folder `/mnt/workload/output`. [A workload's input and output](../workloads/input-output.md) describes it, with the field `output` of a workload's spec. **A task can name files in there that become artifacts.** The others stay in the output, for a later step.
 
 For that, the spec of a task has a list, `artifacts`:
 
@@ -152,7 +152,7 @@ These cases need a rule:
 | --- | --- |
 | A required path is missing or too large | The launch is `failed` with `output-missing` or `output-too-large`. The other paths still become artifacts |
 | The launch fails, or runs out of time | afakt still publishes what's in the output, and the result says that the launch failed |
-| The output is `output-lost` | There's nothing to publish, and the result says so |
+| The output is `Failed` with `OutputLost` | There's nothing to publish, and the result says so |
 | The workload that publishes fails | The output is still in the server, so afakt starts it once more. After that, the launch is `failed`, and a person can still get the files from the output |
 | The agent has already published the same files in this launch | The result names that version, and no second artifact appears |
 | `updates` names an artifact that got another version since the launch started | The files become a new artifact of the agent. The result has `version-outdated`, and the work isn't lost |

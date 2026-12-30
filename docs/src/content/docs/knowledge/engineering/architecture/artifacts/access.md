@@ -93,16 +93,16 @@ If somebody deletes that agent, the version stays, and its maker is an ID withou
 
 ## Deletion of an agent
 
-An agent that somebody deletes takes its artifacts along, unless somebody promoted them. So that [nobody loses a report by accident](../../../../../../requirements/server/artifact-agent-delete.yaml), the request has to say it:
+An agent goes away when somebody deletes its [task or conversation](../agents/tasks-and-conversations.md). It takes its artifacts along, unless somebody promoted them. So that [nobody loses a report by accident](../../../../../../requirements/server/artifact-agent-delete.yaml), the request has to say it:
 
-| Request to delete an agent | What happens |
+| Request to delete | What happens |
 | --- | --- |
 | The agent has no artifacts of its own | The deletion works as it does without this design |
 | It has some, and the request doesn't mention them | `409 agent-has-artifacts`. The answer has their number and their titles |
 | `artifacts: promote` | The project gets them, in the same transaction |
 | `artifacts: delete` | They go with the agent. Versions that other agents made of them go too |
 
-The end of a launch, a workload, or a workspace doesn't matter here. A version that the agent added to somebody else's artifact stays there after the deletion.
+The end of a launch or a workload doesn't matter here. A version that the agent added to somebody else's artifact stays there after the deletion.
 
 ## Deletion
 
