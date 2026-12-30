@@ -5,7 +5,9 @@ package logs_test
 
 import (
 	"context"
+	"io"
 	"net/http"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -36,7 +38,7 @@ func options() (logs.Options, *cobra.Command) {
 				MaxAnswer: 0,
 			})
 		},
-		Process: process, Output: cli.RegisterOutputFlags(root),
+		Process: process, Output: cli.RegisterOutputFlags(root, "AFAKT_NEXT_"),
 	}, root
 }
 
@@ -88,6 +90,7 @@ func TestParsingAndErrors(t *testing.T) {
 	}
 }
 
+// chunk is one answer: its bytes, the offset after them, and the stream's state.
 type chunk struct {
 	body  string
 	end   int64
@@ -115,43 +118,43 @@ func (f *fakeServer) GetWorkloadWithResponse(
 	return resp, nil
 }
 
-func (f *fakeServer) ReadWorkloadOutputWithResponse(
+func (f *fakeServer) ReadWorkloadOutput(
 	ctx context.Context, _ workloads.WorkloadID, _ workloads.StartID,
-	stream workloads.ReadWorkloadOutputParamsStream, _ *workloads.ReadWorkloadOutputParams,
+	stream workloads.ReadWorkloadOutputParamsStream, params *workloads.ReadWorkloadOutputParams,
 	_ ...workloads.RequestEditorFn,
-) (*workloads.ReadWorkloadOutputResponse, error) {
+) (*http.Response, error) {
 	deadline, ok := ctx.Deadline()
 	if ok && !deadline.IsZero() {
 		f.limited = true
 	}
 
-	var next chunk
-
+	chunks, index := f.stderr, &f.errIdx
 	if stream == workloads.ReadWorkloadOutputParamsStreamStdout {
-		next = f.stdout[f.outIdx]
-		if f.outIdx+1 < len(f.stdout) {
-			f.outIdx++
-		}
-	} else {
-		next = f.stderr[f.errIdx]
-		if f.errIdx+1 < len(f.stderr) {
-			f.errIdx++
-		}
+		chunks, index = f.stdout, &f.outIdx
 	}
 
-	httpResp := new(http.Response)
-	httpResp.StatusCode = http.StatusOK
-
-	resp := new(workloads.ReadWorkloadOutputResponse)
-	resp.Body = []byte(next.body)
-	resp.HTTPResponse = httpResp
-	resp.Headers200 = &workloads.ReadWorkloadOutputResponse200Headers{
-		AfaktOutputEnd:   next.end,
-		AfaktOutputState: next.state,
-		ContentLength:    int64(len(next.body)),
+	next := chunks[*index]
+	if *index+1 < len(chunks) {
+		*index++
 	}
 
-	return resp, nil
+	// The last answer repeats. A read from its end gets nothing.
+	if params.Offset == strconv.FormatInt(next.end, 10) {
+		next.body = ""
+	}
+
+	return answer(next), nil
+}
+
+func answer(next chunk) *http.Response {
+	resp := new(http.Response)
+	resp.StatusCode = http.StatusOK
+	resp.Header = make(http.Header)
+	resp.Header.Set("Afakt-Output-End", strconv.FormatInt(next.end, 10))
+	resp.Header.Set("Afakt-Output-State", string(next.state))
+	resp.Body = io.NopCloser(strings.NewReader(next.body))
+
+	return resp
 }
 
 func TestLogsStored(t *testing.T) {

@@ -52,7 +52,7 @@ func options(env ...string) (create.Options, *cobra.Command) {
 				MaxAnswer: 0,
 			})
 		},
-		Process: process, Output: cli.RegisterOutputFlags(root), Prompter: new(person),
+		Process: process, Output: cli.RegisterOutputFlags(root, "AFAKT_NEXT_"), Prompter: new(person),
 	}, root
 }
 

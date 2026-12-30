@@ -14,8 +14,11 @@ import (
 
 const (
 	socketFlag = "socket"
+	// envPrefix starts each environment variable of this program. A -next program shares
+	// none with a present one.
+	envPrefix = "AFAKT_NEXT_"
 	// socketVariable names the server's socket when --socket doesn't.
-	socketVariable = "AFAKT_SOCKET"
+	socketVariable = envPrefix + "SOCKET"
 )
 
 type config struct {

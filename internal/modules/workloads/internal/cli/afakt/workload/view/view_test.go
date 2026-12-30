@@ -38,7 +38,7 @@ func options() (view.Options, *cobra.Command) {
 				MaxAnswer: 0,
 			})
 		},
-		Process: process, Output: cli.RegisterOutputFlags(root),
+		Process: process, Output: cli.RegisterOutputFlags(root, "AFAKT_NEXT_"),
 	}, root
 }
 

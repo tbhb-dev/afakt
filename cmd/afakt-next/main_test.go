@@ -19,6 +19,7 @@ import (
 	"github.com/spf13/pflag"
 
 	"go.tbhb.dev/afakt/internal/platform/cli"
+	clitest "go.tbhb.dev/afakt/internal/platform/testutil/cli"
 )
 
 const (
@@ -68,6 +69,79 @@ func TestStart(t *testing.T) {
 	}
 }
 
+// Each command of the program has a name from the vocabulary of go-cli-007.
+func TestCommandNames(t *testing.T) {
+	t.Parallel()
+
+	var process cli.Process
+
+	process.LookupEnv = func(string) (string, bool) { return "", false }
+
+	root, output := newRoot(process)
+
+	var with shared
+
+	with.process, with.output = process, output
+
+	err := build(root, with)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	clitest.CheckTree(t, root)
+}
+
+// The variables of this program start with AFAKT_NEXT_, those of the present afakt
+// change nothing, and a broken one doesn't stop the version.
+func TestVariables(t *testing.T) {
+	t.Parallel()
+
+	const (
+		output      = "AFAKT_NEXT_OUTPUT"
+		socket      = "AFAKT_NEXT_SOCKET"
+		versionJSON = `{"schema_version":"v1","version":"v1.2.3"}` + "\n"
+		stopped     = "workload stop workload_1"
+	)
+
+	for _, test := range []struct {
+		env    map[string]string
+		args   string
+		status int
+		stdout string
+		stderr string // The start of it.
+	}{
+		{map[string]string{output: "broken"}, "--version", 0, "v1.2.3\n", ""},
+		{map[string]string{output: "broken"}, "version", 0, "v1.2.3\n", ""},
+		{map[string]string{output: "broken"}, "version --json", 0, versionJSON, ""},
+		{map[string]string{socket: "relative"}, "--version", 0, "v1.2.3\n", ""},
+		{map[string]string{output: "json"}, "version", 0, versionJSON, ""},
+		{map[string]string{output: "broken"}, "version --format=yaml", 1, "", "error: usage: --format: "},
+		{map[string]string{output: "broken"}, stopped, 1, "", "error: usage: " + output + ": "},
+		{
+			map[string]string{"AFAKT_OUTPUT": "broken", "AFAKT_SOCKET": "/present.sock"},
+			stopped, 1, "", "error: socket-required: ",
+		},
+	} {
+		var stdout, stderr strings.Builder
+
+		status := run(t.Context(), cli.Process{
+			Args: strings.Fields(test.args), Stdin: strings.NewReader(""),
+			Stdout: &stdout, Stderr: &stderr, Version: "v1.2.3",
+			LookupEnv: func(key string) (string, bool) {
+				value, set := test.env[key]
+
+				return value, set
+			},
+		})
+		if status != test.status || stdout.String() != test.stdout ||
+			!strings.HasPrefix(stderr.String(), test.stderr) ||
+			(test.stderr == "") != (stderr.Len() == 0) {
+			t.Errorf("%v %s: exit %d, stdout %q, stderr %q",
+				test.env, test.args, status, &stdout, &stderr)
+		}
+	}
+}
+
 // The socket has no default, and comes from the flag before the variable.
 func TestSocket(t *testing.T) {
 	t.Parallel()
@@ -85,7 +159,7 @@ func TestSocket(t *testing.T) {
 		var process cli.Process
 
 		process.LookupEnv = func(key string) (string, bool) {
-			return test.variable, key == "AFAKT_SOCKET" && test.variable != ""
+			return test.variable, key == "AFAKT_NEXT_SOCKET" && test.variable != ""
 		}
 
 		flags := pflag.NewFlagSet("test", pflag.ContinueOnError)

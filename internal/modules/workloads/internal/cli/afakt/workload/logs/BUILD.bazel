@@ -21,12 +21,16 @@ go_library(
 
 go_test(
     name = "logs_test",
-    srcs = ["logs_test.go"],
+    srcs = [
+        "logs_test.go",
+        "stream_test.go",
+    ],
     deps = [
         ":logs",
         "//internal/platform/cli",
         "//sdk/go",
         "//sdk/go/workloads",
+        "//vendor/github.com/creack/pty",
         "//vendor/github.com/spf13/cobra",
     ],
 )

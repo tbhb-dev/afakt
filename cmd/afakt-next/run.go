@@ -41,7 +41,7 @@ func run(ctx context.Context, process cli.Process) int {
 
 	// A command that ran has its own format in the error. This is for the errors before that.
 	if _, usage := errors.AsType[*cli.FlagError](err); usage {
-		mode = cli.UsageMode(ran, err, process.Args, process.Getenv)
+		mode = output.UsageMode(ran, err, process.Args, process.Getenv)
 	}
 
 	return cli.Exit(err, process.Stderr, mode)
@@ -64,13 +64,12 @@ func newRoot(process cli.Process) (*cobra.Command, *cli.OutputFlags) {
 	help.Hidden = true
 	root.SetHelpCommand(help)
 
-	output := cli.RegisterOutputFlags(root)
+	output := cli.RegisterOutputFlags(root, envPrefix)
 	addFlags(root.PersistentFlags())
 
 	version := cli.NewCmdVersion("afakt", process, func() (cli.OutputMode, error) {
-		mode, err := process.ReadOutput(output, process.Stdout)
-
-		return mode.OutputMode, err
+		// The version has to show with a broken setting too.
+		return output.LenientMode(process.Getenv, false)
 	})
 	root.AddCommand(version)
 

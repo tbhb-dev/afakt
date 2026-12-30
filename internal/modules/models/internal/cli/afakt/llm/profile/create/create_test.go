@@ -42,7 +42,7 @@ func options() (create.Options, *cobra.Command) {
 				MaxAnswer: 0,
 			})
 		},
-		Process: process, Output: cli.RegisterOutputFlags(root),
+		Process: process, Output: cli.RegisterOutputFlags(root, "AFAKT_NEXT_"),
 	}, root
 }
 
@@ -100,6 +100,9 @@ func TestUsageErrors(t *testing.T) {
 		{"claude-code primary --secret=  ", "--secret is required"},
 		{"unknown primary --secret s", "unknown LLM provider"},
 		{"claude-code BadName --secret s", "invalid LLM profile name"},
+		// Neither a refused provider nor a refused name is repeated.
+		{marker + "_1 primary --secret s", "unknown LLM provider"},
+		{"claude-code " + marker + "_1 --secret s", "invalid LLM profile name"},
 		{"claude-code primary --secret s --format yaml", "output format must be"},
 	} {
 		opts, root := options()
@@ -111,7 +114,8 @@ func TestUsageErrors(t *testing.T) {
 			}, strings.Fields(test.args)...)
 
 		if status != 1 || !strings.HasPrefix(out, "error: usage: ") ||
-			!strings.Contains(out, test.want) {
+			!strings.Contains(out, test.want) || strings.Contains(out, marker) ||
+			strings.Contains(out, "BadName") {
 			t.Errorf("%s: exit %d, out %q", test.args, status, out)
 		}
 	}

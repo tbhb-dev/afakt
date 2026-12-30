@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"strconv"
 	"time"
 
@@ -26,6 +27,8 @@ const (
 	defaultPollInterval = 200 * time.Millisecond
 	// readLimit covers the server's 25-second store read and 30-second write deadline.
 	readLimit = 35 * time.Second
+	// maxDrops is how many answers in a row can break off without a byte.
+	maxDrops = 5
 )
 
 // Server is what the command asks the server.
@@ -33,11 +36,13 @@ type Server interface {
 	GetWorkloadWithResponse(
 		ctx context.Context, id workloads.WorkloadID, editors ...workloads.RequestEditorFn,
 	) (*workloads.GetWorkloadResponse, error)
-	ReadWorkloadOutputWithResponse(
+	// ReadWorkloadOutput leaves the body unread, so that an answer that breaks off still
+	// gives the bytes that arrived.
+	ReadWorkloadOutput(
 		ctx context.Context, id workloads.WorkloadID, start workloads.StartID,
 		stream workloads.ReadWorkloadOutputParamsStream, params *workloads.ReadWorkloadOutputParams,
 		editors ...workloads.RequestEditorFn,
-	) (*workloads.ReadWorkloadOutputResponse, error)
+	) (*http.Response, error)
 }
 
 // Options is what the command gets from its program.
@@ -64,7 +69,9 @@ func NewCmdLogs(opts Options, run Runner) *cobra.Command {
 	cmd.Use, cmd.Short = "logs [--follow] ID", "Show workload output"
 	cmd.Long = "Write the stored standard output and standard error of a workload's first start " +
 		"to standard output and standard error. With --follow, keep reading until both streams " +
-		"are Complete, Empty, or Missing.\n\n" +
+		"are Complete, Empty, or Missing. A terminal shows control characters, control " +
+		"sequences and characters that turn the direction of text as text, other than line " +
+		"breaks, tabs and colors. A file or a pipe gets the bytes as they are.\n\n" +
 		"Exit status: 0 on success or help, 1 on failure or missing output, 2 on an interrupt."
 	cmd.Example = "  afakt workload logs ID\n  afakt workload logs --follow ID"
 	cmd.Args = cli.WrapArgs(cobra.ExactArgs(1))
@@ -77,15 +84,21 @@ func NewCmdLogs(opts Options, run Runner) *cobra.Command {
 			return cli.FlagErrorFunc(command, err)
 		}
 
+		out, endOut := screen(command.OutOrStdout())
+		errOut, endErr := screen(command.ErrOrStderr())
+
 		request := Request{
 			ID:           args[0],
 			Follow:       *follow,
 			PollInterval: defaultPollInterval,
-			Out:          command.OutOrStdout(),
-			ErrOut:       command.ErrOrStderr(),
+			Out:          out,
+			ErrOut:       errOut,
 		}
 
 		err = opts.send(command.Context(), run, request)
+		// What a terminal writer held back shows also after a failure.
+		err = errors.Join(err, endOut(), endErr())
+
 		if err != nil {
 			return &cli.ModeError{Err: err, Mode: mode.OutputMode}
 		}
@@ -94,6 +107,18 @@ func NewCmdLogs(opts Options, run Runner) *cobra.Command {
 	}
 
 	return cmd
+}
+
+// screen returns where a stream of the workload goes, and what shows its end. Each stream
+// is judged alone, because one can go to a file while the other stays on the terminal.
+func screen(out io.Writer) (io.Writer, func() error) {
+	if !cli.IsTerminal(out) {
+		return out, func() error { return nil }
+	}
+
+	text := cli.NewTerminalText(out)
+
+	return text, text.Flush
 }
 
 func (opts Options) send(ctx context.Context, run Runner, request Request) error {
@@ -113,41 +138,43 @@ func (opts Options) send(ctx context.Context, run Runner, request Request) error
 type streamReader struct {
 	kind    workloads.ReadWorkloadOutputParamsStream
 	dst     io.Writer
-	offset  int64
+	offset  int64 // Of the first byte that dst doesn't have yet.
+	drops   int   // Answers in a row that broke off without a byte.
 	done    bool
 	missing bool
 }
 
+// drain reads until an answer has nothing more. The state is that of the whole stream, so
+// it doesn't say that the bytes read so far are all of them.
 func (s *streamReader) drain(
-	ctx context.Context, server Server, workloadID, startID string,
+	ctx context.Context, server Server, workloadID, startID string, pause time.Duration,
 ) (bool, error) {
 	progressed := false
 
 	for !s.done {
-		advanced, err := s.readOnce(ctx, server, workloadID, startID)
+		advanced, err := s.readOnce(ctx, server, workloadID, startID, pause)
 		if err != nil {
 			return progressed, err
-		}
-
-		if advanced {
-			progressed = true
 		}
 
 		if !advanced {
 			break
 		}
+
+		progressed = true
 	}
 
 	return progressed, nil
 }
 
+// readOnce reads one range, and reports whether there can be more to read right away.
 func (s *streamReader) readOnce(
-	ctx context.Context, server Server, workloadID, startID string,
+	ctx context.Context, server Server, workloadID, startID string, pause time.Duration,
 ) (bool, error) {
 	readCtx, cancel := context.WithTimeout(ctx, readLimit)
 	defer cancel()
 
-	resp, err := server.ReadWorkloadOutputWithResponse(
+	resp, err := server.ReadWorkloadOutput(
 		readCtx, workloadID, startID, s.kind, &workloads.ReadWorkloadOutputParams{
 			Offset: strconv.FormatInt(s.offset, 10),
 			Size:   strconv.Itoa(maxChunk),
@@ -157,34 +184,68 @@ func (s *streamReader) readOnce(
 		return false, cli.ServerError(err)
 	}
 
-	if resp.Headers200 == nil || !resp.Headers200.AfaktOutputState.Valid() ||
-		resp.Headers200.AfaktOutputEnd < s.offset {
+	defer func() { _ = resp.Body.Close() }()
+
+	state := workloads.WorkloadOutputState(resp.Header.Get("Afakt-Output-State"))
+
+	end, err := strconv.ParseInt(resp.Header.Get("Afakt-Output-End"), 10, 64)
+	if err != nil || resp.StatusCode != http.StatusOK || !state.Valid() ||
+		end < s.offset || end-s.offset > maxChunk {
 		return false, cli.AnswerError()
 	}
 
-	if len(resp.Body) > 0 {
-		_, err = s.dst.Write(resp.Body)
+	want := end - s.offset
+
+	// What arrived before a failure is written, and the next read goes on after it.
+	body, readErr := io.ReadAll(io.LimitReader(resp.Body, want+1))
+	if int64(len(body)) > want {
+		return false, cli.AnswerError()
+	}
+
+	if len(body) > 0 {
+		_, err = s.dst.Write(body)
 		if err != nil {
 			return false, fmt.Errorf("write %s: %w", s.kind, err)
 		}
+
+		s.offset += int64(len(body))
+		s.drops = 0
 	}
 
-	advanced := resp.Headers200.AfaktOutputEnd > s.offset || len(resp.Body) > 0
-	s.offset = resp.Headers200.AfaktOutputEnd
-	s.updateState(resp.Headers200.AfaktOutputState)
+	if readErr != nil || s.offset < end {
+		return s.dropped(ctx, len(body), pause)
+	}
 
-	return advanced, nil
+	s.drops = 0
+	s.updateState(state, want == 0)
+
+	return want > 0, nil
 }
 
-func (s *streamReader) updateState(state workloads.WorkloadOutputState) {
-	switch state {
-	case workloads.WorkloadOutputStateComplete, workloads.WorkloadOutputStateEmpty:
-		s.done = true
-	case workloads.WorkloadOutputStateMissing:
-		s.done = true
-		s.missing = true
-	case workloads.WorkloadOutputStateOpen:
+// dropped waits before the next read, after an answer that broke off.
+func (s *streamReader) dropped(ctx context.Context, got int, pause time.Duration) (bool, error) {
+	if got == 0 {
+		s.drops++
 	}
+
+	if s.drops >= maxDrops {
+		return false, cli.NewCodeError("output-interrupted", "The connection to the server "+
+			"keeps breaking off in the middle of the output. Run the command again.")
+	}
+
+	err := waitPoll(ctx, pause)
+
+	return err == nil, err
+}
+
+// updateState takes the state of the stream from an answer, which was empty at the end of
+// what's stored.
+func (s *streamReader) updateState(state workloads.WorkloadOutputState, atEnd bool) {
+	if state == workloads.WorkloadOutputStateMissing {
+		s.missing = true
+	}
+
+	s.done = atEnd && state != workloads.WorkloadOutputStateOpen
 }
 
 // Run reads stdout and stderr from the workload's first start.
@@ -201,11 +262,11 @@ func Run(ctx context.Context, server Server, request Request) error {
 
 	stdout := &streamReader{
 		kind: workloads.ReadWorkloadOutputParamsStreamStdout, dst: request.Out,
-		offset: 0, done: false, missing: false,
+		offset: 0, drops: 0, done: false, missing: false,
 	}
 	stderr := &streamReader{
 		kind: workloads.ReadWorkloadOutputParamsStreamStderr, dst: request.ErrOut,
-		offset: 0, done: false, missing: false,
+		offset: 0, drops: 0, done: false, missing: false,
 	}
 
 	err = followStreams(ctx, server, found, request, stdout, stderr)
@@ -230,7 +291,7 @@ func followStreams(
 	}
 
 	for {
-		progressed, err := pollStreams(ctx, server, found, stdout, stderr)
+		progressed, err := pollStreams(ctx, server, found, pollInterval, stdout, stderr)
 		if err != nil {
 			return err
 		}
@@ -251,14 +312,15 @@ func followStreams(
 }
 
 func pollStreams(
-	ctx context.Context, server Server, found *workloads.Workload, stdout, stderr *streamReader,
+	ctx context.Context, server Server, found *workloads.Workload, pause time.Duration,
+	stdout, stderr *streamReader,
 ) (bool, error) {
-	outProgressed, err := stdout.drain(ctx, server, found.Id, found.FirstStartID)
+	outProgressed, err := stdout.drain(ctx, server, found.Id, found.FirstStartID, pause)
 	if err != nil {
 		return false, err
 	}
 
-	errProgressed, err := stderr.drain(ctx, server, found.Id, found.FirstStartID)
+	errProgressed, err := stderr.drain(ctx, server, found.Id, found.FirstStartID, pause)
 	if err != nil {
 		return false, err
 	}

@@ -57,7 +57,7 @@ func runHook(
 	}
 	root := new(cobra.Command)
 	root.SilenceErrors, root.SilenceUsage = true, true
-	cli.RegisterOutputFlags(root)
+	cli.RegisterOutputFlags(root, "AFAKT_")
 	root.AddCommand(check.NewCmdCheck(check.Options{
 		Stdout: &out, Mode: mode, Load: load, Changed: changed, Rules: ruleSet(t),
 	}))

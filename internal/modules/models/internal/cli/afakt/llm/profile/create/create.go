@@ -168,17 +168,17 @@ func providers() string {
 	return strings.Join(slices.Sorted(maps.Keys(providerSecrets())), ", ")
 }
 
+// parse checks the two arguments. A refused one isn't repeated, because someone can have
+// pasted a token in its place.
 func parse(providerText, name string) (string, string, error) {
 	if _, ok := providerSecrets()[providerText]; !ok {
-		return "", "", fmt.Errorf(
-			"%w %q: use one of %s", errUnknownProvider, providerText, providers(),
-		)
+		return "", "", fmt.Errorf("%w: use one of %s", errUnknownProvider, providers())
 	}
 
 	if !namePattern.MatchString(name) {
 		return "", "", fmt.Errorf(
-			"%w %q: use 1 to 63 lowercase letters, digits, and hyphens, and start with a letter",
-			errInvalidName, name,
+			"%w: use 1 to 63 lowercase letters, digits, and hyphens, and start with a letter",
+			errInvalidName,
 		)
 	}
 

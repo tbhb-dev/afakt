@@ -13,14 +13,15 @@ import (
 	"io"
 	"io/fs"
 	"maps"
-	"os"
+	"net/http/httptrace"
+	"regexp"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
 	"github.com/spf13/cobra"
-	"golang.org/x/term"
 
 	"go.tbhb.dev/afakt/api/secrets/v1/data"
 	"go.tbhb.dev/afakt/internal/platform/cli"
@@ -41,6 +42,10 @@ const (
 	// lineEnding is the longest end of a line, which piped input can have after the value.
 	lineEnding = len("\r\n")
 )
+
+// namePattern is the form of a name that the server takes. A name of another form can be
+// a value in the wrong place, so no message repeats one.
+var namePattern = regexp.MustCompile(`^[a-z][a-z0-9-]{0,62}$`)
 
 var (
 	errArguments = errors.New("give TYPE and NAME, and nothing more. The value never goes " +
@@ -146,7 +151,7 @@ func (opts Options) mayAsk(request Request) bool {
 	mode, err := opts.Output.Mode(opts.Process.Getenv, true)
 
 	return err == nil && mode.Format == cli.ModeHuman &&
-		cli.Interactive(request.Stdin, request.ErrOut, opts.Process.Getenv)
+		opts.Output.Interactive(request.Stdin, request.ErrOut, opts.Process.Getenv)
 }
 
 func (opts Options) send(ctx context.Context, run Runner, request Request) error {
@@ -180,11 +185,18 @@ func Run(ctx context.Context, server Server, request Request) error {
 	ctx, cancel := context.WithTimeout(ctx, createLimit)
 	defer cancel()
 
-	response, err := server.CreateSecretWithResponse(ctx, nil, secrets.NewSecret{
-		Name: request.Name, Type: request.Type, Data: &hidden, SkipCheck: nil,
-	})
+	// Whether a connection opened tells if the server can have the value.
+	var connected atomic.Bool
+
+	trace := new(httptrace.ClientTrace)
+	trace.GotConn = func(httptrace.GotConnInfo) { connected.Store(true) }
+
+	response, err := server.CreateSecretWithResponse(
+		httptrace.WithClientTrace(ctx, trace), nil, secrets.NewSecret{
+			Name: request.Name, Type: request.Type, Data: &hidden, SkipCheck: nil,
+		})
 	if err != nil {
-		return cli.ServerError(err)
+		return unstored(request, err, connected.Load())
 	}
 
 	created := response.JSON201
@@ -200,6 +212,85 @@ func Run(ctx context.Context, server Server, request Request) error {
 	_, err = fmt.Fprintln(request.Out, cli.Escape(created.Name))
 
 	return errors.Join(err)
+}
+
+// signInError says what became of a value that the server never answered for.
+type signInError struct {
+	message, command string
+	cause            error // It has the exit status.
+}
+
+func (e *signInError) Error() string { return e.message }
+
+// Hint is the command that goes on from here.
+func (e *signInError) Hint() string  { return e.command }
+func (e *signInError) Unwrap() error { return e.cause }
+
+// unstored reports a failed request for a new secret. connected says whether it reached a
+// server.
+func unstored(request Request, err error, connected bool) error {
+	if _, answered := errors.AsType[*sdk.Error](err); answered {
+		return cli.ServerError(err)
+	}
+
+	interrupted := errors.Is(err, context.Canceled)
+	if _, canceled := errors.AsType[*cli.CancelError](err); canceled {
+		interrupted = true
+	}
+
+	code, message, command := "server-unreachable", "The server didn't get the value, "+
+		"so it isn't stored.", ""
+
+	switch {
+	case connected:
+		code = "unknown-result"
+		message, command = maybeStored(request)
+	case !interrupted:
+		message += " " + err.Error()
+	}
+
+	cause := err
+	if !interrupted {
+		cause = cli.NewCodeError(code, message)
+	}
+
+	return &signInError{message: message, command: command, cause: cause}
+}
+
+// maybeStored says that the server may have the value, and returns the command that uses
+// the secret, or else the one that tells whether it's there.
+func maybeStored(request Request) (string, string) {
+	name := request.Name
+	if !namePattern.MatchString(name) {
+		name = "NAME"
+	}
+
+	providers := map[string]string{
+		"agy-login": "agy", "anthropic-api-key": "anthropic-api",
+		claudeKind: "claude-code", "codex-login": "codex",
+		"gemini-api-key": "gemini-api", "openai-api-key": "openai-api",
+	}
+	again := "afakt secret create " + request.Type + " " + name
+
+	var command string
+
+	switch provider, forModels := providers[request.Type]; {
+	case forModels:
+		command = "afakt llm profile create " + provider + " " + name + " --secret " + name
+	case request.Type == "github-token":
+		command = "afakt workload create --image IMAGE --github-token " + name
+	}
+
+	message := "The server gave no answer, so it may have the value, as the secret " + name + ". "
+
+	// Each command ends its message, so that a copy of it has no period.
+	if command == "" {
+		return message + "To see whether it does, run this again, which answers secret-exists " +
+			"if the secret is there: " + again, again
+	}
+
+	return message + "If it has no such secret, run " + again + " once more. When the " +
+		"server runs, use the secret: " + command, command
 }
 
 // read returns the value from the prompt, or else from standard input. Nothing that it
@@ -262,7 +353,7 @@ func asked(ctx context.Context, request Request) ([]byte, error) {
 // piped returns standard input. A value of one line loses its line ending, which a shell or
 // an editor added. One of several lines is a file, and stays whole.
 func piped(ctx context.Context, request Request) ([]byte, error) {
-	if file, ok := request.Stdin.(*os.File); ok && term.IsTerminal(int(file.Fd())) {
+	if cli.IsTerminal(request.Stdin) {
 		return nil, cli.NewCodeError("interactive-required", "No hidden prompt can run here, "+
 			"and a terminal would show the value. Pipe it in, or redirect a file: "+
 			"afakt secret create "+request.Type+" NAME < FILE")

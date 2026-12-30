@@ -43,6 +43,7 @@ go_test(
     embed = [":afakt-next_lib"],
     deps = [
         "//internal/platform/cli",
+        "//internal/platform/testutil/cli",
         "//vendor/github.com/spf13/pflag",
     ],
 )

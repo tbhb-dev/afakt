@@ -146,7 +146,10 @@ func checkJSONExit(t *testing.T, err error, want int, reported bool, hint string
 
 const agentKey = "AI_AGENT"
 
-const outputKey = "AFAKT_OUTPUT"
+const (
+	prefix    = "AFAKT_NEXT_"
+	outputKey = prefix + "OUTPUT"
+)
 
 const codexKey = "CODEX_THREAD_ID"
 
@@ -184,7 +187,7 @@ func TestOutputFlags(t *testing.T) {
 		{"", map[string]string{outputKey: "bad"}, true, ""},
 	} {
 		root := new(cobra.Command)
-		opts := cli.RegisterOutputFlags(root)
+		opts := cli.RegisterOutputFlags(root, prefix)
 
 		err := root.ParseFlags(strings.Fields(testCase.flags))
 		if err != nil {
@@ -206,7 +209,7 @@ func TestSubcommandOutput(t *testing.T) {
 	t.Parallel()
 
 	root := new(cobra.Command)
-	opts := cli.RegisterOutputFlags(root)
+	opts := cli.RegisterOutputFlags(root, prefix)
 	child := new(cobra.Command)
 	child.Use = "read"
 	root.AddCommand(child)
@@ -227,13 +230,52 @@ func TestSubcommandOutput(t *testing.T) {
 func TestInvalidOutputEnvironment(t *testing.T) {
 	t.Parallel()
 
-	opts := cli.RegisterOutputFlags(new(cobra.Command))
+	opts := cli.RegisterOutputFlags(new(cobra.Command), prefix)
 
 	env := map[string]string{outputKey: "bad"}
 	_, err := opts.Mode(func(key string) string { return env[key] }, false)
 
 	if err == nil || !strings.Contains(err.Error(), outputKey) {
 		t.Fatalf("expected %s in error, got %v", outputKey, err)
+	}
+}
+
+// The variables of another program, such as the present afakt, change nothing.
+func TestOutputPrefix(t *testing.T) {
+	t.Parallel()
+
+	opts := cli.RegisterOutputFlags(new(cobra.Command), prefix)
+	env := map[string]string{"AFAKT_OUTPUT": "bad"}
+
+	got, err := opts.Mode(func(key string) string { return env[key] }, false)
+	if err != nil || got.Format != cli.ModePlain {
+		t.Errorf("got %+v, %v", got, err)
+	}
+}
+
+func TestLenientMode(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []struct{ flags, variable, want string }{
+		{"", "bad", cli.ModePlain},
+		{"", cli.ModeJSON, cli.ModeJSON},
+		{"--json", "bad", cli.ModeJSON},
+		{"--format=bad", cli.ModeJSON, ""},
+	} {
+		root := new(cobra.Command)
+		opts := cli.RegisterOutputFlags(root, prefix)
+
+		err := root.ParseFlags(strings.Fields(test.flags))
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		env := map[string]string{outputKey: test.variable}
+
+		got, err := opts.LenientMode(func(key string) string { return env[key] }, false)
+		if got.Format != test.want || (err != nil) != (test.want == "") {
+			t.Errorf("%q and %q: %+v, %v", test.flags, test.variable, got, err)
+		}
 	}
 }
 
