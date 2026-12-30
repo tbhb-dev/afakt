@@ -53,6 +53,6 @@ The workflow's [checks and hooks](../../../workloads/snapshots.md#the-build-work
 - **The title, the description, and each commit message** have the form that the project's settings require.
 - **The size of the patch** is at most twice the estimate. Without a plan, the project's limit for one pull takes the place of the estimate. If the operator has allowed more in an answer, that number counts.
 
-A failed check goes back to the maker as its next message. For a secret, the operator also gets a message. It has the name of the file and the kind of secret, never the secret itself. For the size, the maker gets one more try. If the change is still over the limit after that, the build ends as `too-big` (proposed).
+A failed check goes back to the maker as its next message. For a secret, the operator also gets a message. It has the name of the file and the kind of secret, never the secret itself. For the size, the maker gets one more try. If the change is still over the limit after that, the build ends as `TooBig` (proposed).
 
 A short report only has to pass the check for secrets, because nothing pushes it. A report with a secret never leaves the server. The build ends as `Failed`, and the operator gets the same message.
