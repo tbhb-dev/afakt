@@ -176,7 +176,7 @@
               "stdout",
               "stderr"
             ],
-            "x-afakt-enum-as-is": "Names of the output streams."
+            "description": "Not CamelCase: names of the output streams."
           }
         },
         {

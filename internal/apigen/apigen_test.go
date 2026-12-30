@@ -156,8 +156,7 @@ const (
 	oldEnum    = `{"description":"d","type":"string","enum":["timed-out"]}`
 	nestedEnum = `{"description":"d","type":"object","additionalProperties":false,"properties":` +
 		`{"default":{"description":"d","type":"array","maxItems":1,"items":` + oldEnum + `}}}`
-	markedEnum = `{"description":"d","type":"string","x-afakt-enum-as-is":"Another standard has it.",` +
-		`"enum":["timed-out"]}`
+	markedEnum = `{"description":"d. Not CamelCase: another standard has it.","type":"string","enum":["timed-out"]}`
 )
 
 // Safety: in the server's and the events' folders, no enum value has another spelling than the API's, at any depth.
@@ -173,14 +172,15 @@ func TestEnumValuesRefused(t *testing.T) {
 			_, _, err := documentsOf(t, folder, schemas{
 				typeFile: enumDocument(folder, strings.Replace(oldEnum, "timed-out", spelled, 1)),
 			})
-			if err == nil || !strings.Contains(err.Error(), "x-afakt-enum-as-is") {
+			if err == nil || !strings.Contains(err.Error(), "Not CamelCase") {
 				t.Errorf("%s: want %q refused, got %v", folder, spelled, err)
 			}
 		}
 
 		for name, files := range map[string]schemas{
-			"nested": {typeFile: enumDocument(folder, nestedEnum)},
-			"path":   {typeFile: enumDocument(folder, markedEnum), pathFile: jsontext.Value(parameter)},
+			"no reason": {typeFile: enumDocument(folder, strings.Replace(oldEnum, `"d"`, `"Not CamelCase: "`, 1))},
+			"nested":    {typeFile: enumDocument(folder, nestedEnum)},
+			"path":      {typeFile: enumDocument(folder, markedEnum), pathFile: jsontext.Value(parameter)},
 		} {
 			_, _, err := documentsOf(t, folder, files)
 			if err == nil || !strings.Contains(err.Error(), "timed-out") {

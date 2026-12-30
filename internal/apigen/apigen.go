@@ -41,8 +41,8 @@ var (
 	capitalCase = regexp.MustCompile(`^[A-Z][^-_]*$`)
 )
 
-// asIs is the marker of an enum that keeps another spelling. It says why.
-const asIs = "x-afakt-enum-as-is"
+// asIs is what the description of an enum says before the reason why it keeps another spelling.
+const asIs = "Not CamelCase: "
 
 // Documents lints and merges the schema files of one folder, such as core/v1. It returns the folder's published
 // schema, which holds each definition under its name in $defs, then the same definitions as the components of an
@@ -52,7 +52,7 @@ const asIs = "x-afakt-enum-as-is"
 // the same bytes, and numbers stay as written. A file that breaks lint.json, a duplicate name, a reference with no
 // target, a type that contains itself, a required name with no property and a field's name in the other folders' case
 // are errors, and so is what paths refuses. In server and events folders, an enum value that doesn't start with a
-// capital letter, or has - or _, is an error too, unless its schema has x-afakt-enum-as-is with the reason.
+// capital letter, or has - or _, is an error too, unless the schema's description has "Not CamelCase: " and why.
 func Documents(api fs.FS, folder string) ([]byte, []byte, error) {
 	all, err := merge(api, folder)
 	if err != nil {
@@ -194,17 +194,23 @@ func casedMembers(node map[string]any) error {
 	return nil
 }
 
-// casedEnum checks the enum of one schema, if it has one without a marker.
+// casedEnum checks the enum of one schema, if it has one without a reason.
 func casedEnum(schema map[string]any) error {
-	if reason, _ := schema[asIs].(string); reason != "" {
+	text, _ := schema["description"].(string)
+	if _, reason, _ := strings.Cut(text, asIs); strings.TrimSpace(reason) != "" {
 		return nil
 	}
 
 	values, _ := schema["enum"].([]any)
 	for _, value := range values {
 		if text, ok := value.(string); ok && !capitalCase.MatchString(text) {
-			return fmt.Errorf("%w: the enum value %q doesn't match %s, and its schema has no %s",
-				errRefused, text, capitalCase, asIs)
+			return fmt.Errorf(
+				"%w: the enum value %q doesn't match %s, and its description has no %q",
+				errRefused,
+				text,
+				capitalCase,
+				asIs,
+			)
 		}
 	}
 

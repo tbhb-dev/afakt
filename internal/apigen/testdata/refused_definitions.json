@@ -30,8 +30,6 @@
   {"description": "d", "type": "string", "maxLength": 1, "pattern": 1},
   {"description": "d", "type": "string", "maxLength": 1, "pattern": "a"},
   {"description": "d", "type": "string", "maxLength": 1, "x-go-name": "X"},
-  {"description": "d", "type": "string", "enum": ["a"], "x-afakt-enum-as-is": ""},
-  {"description": "d", "type": "string", "enum": ["a"], "x-afakt-enum-as-is": true},
 
   {"description": "d", "type": "integer", "minimum": 0},
   {"description": "d", "type": "integer", "maximum": 0},

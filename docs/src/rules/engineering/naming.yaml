@@ -37,7 +37,7 @@ x-afakt-rules:
         shows: Each field in the schemas under `api/guest/` matches `^_?[a-z][a-z0-9_]*$`, and each field in the other schemas under `api/` matches `^[a-z][A-Za-z0-9]*$` without the word `Id`, or Bazel can't build the documents that it makes from them.
       - method: test
         program: bazel build
-        shows: Each enum value in the schemas under `api/server/` and `api/events/` starts with a capital letter and has no `-` or `_`, unless its schema has `x-afakt-enum-as-is` with the reason, or Bazel can't build the documents that it makes from them.
+        shows: Each enum value in the schemas under `api/server/` and `api/events/` starts with a capital letter and has no `-` or `_`, unless the schema's description gives the reason after `Not CamelCase:`, or Bazel can't build the documents that it makes from them.
       - method: inspection
         shows: Each new query parameter of the server's API, which Bazel doesn't check, is in `camelCase`.
       - method: inspection

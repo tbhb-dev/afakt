@@ -64,7 +64,7 @@
       "additionalProperties": false,
       "required": ["name", "size"],
       "properties": {
-        "name": {"description": "The disk's name.", "type": "string", "enum": ["workspace", "scratch"], "x-afakt-enum-as-is": "Names of disks, as names of containers are."},
+        "name": {"description": "The disk's name. Not CamelCase: names of disks, as names of containers are.", "type": "string", "enum": ["workspace", "scratch"]},
         "size": {"description": "The logical size with its unit, as in 32GiB.", "type": "string", "maxLength": 24, "pattern": "^[0-9]+(B|KiB|MiB|GiB|TiB)$"}
       }
     },

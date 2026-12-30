@@ -9,15 +9,15 @@
       "additionalProperties": false,
       "required": ["specversion", "id", "source", "type", "time", "data"],
       "properties": {
-        "specversion": {"description": "The version of CloudEvents.", "type": "string", "enum": ["1.0"], "x-afakt-enum-as-is": "The version that CloudEvents 1.0 defines."},
+        "specversion": {"description": "The version of CloudEvents. Not CamelCase: the version that CloudEvents 1.0 defines.", "type": "string", "enum": ["1.0"]},
         "id": {
           "description": "The outside system's name and its ID for the delivery.",
           "type": "string",
           "maxLength": 71,
           "pattern": "^github:[A-Za-z0-9-]{1,64}$"
         },
-        "source": {"description": "The address of the outside system.", "type": "string", "enum": ["https://github.com"], "x-afakt-enum-as-is": "A URI, as CloudEvents requires of a source."},
-        "type": {"description": "The event's type.", "type": "string", "enum": ["dev.afakt.external.pull.changed"], "x-afakt-enum-as-is": "A type in the reverse-DNS form that CloudEvents recommends."},
+        "source": {"description": "The address of the outside system. Not CamelCase: a URI, as CloudEvents requires of a source.", "type": "string", "enum": ["https://github.com"]},
+        "type": {"description": "The event's type. Not CamelCase: a type in the reverse-DNS form that CloudEvents recommends.", "type": "string", "enum": ["dev.afakt.external.pull.changed"]},
         "time": {
           "description": "When the webhook arrived, in UTC.",
           "type": "string",
