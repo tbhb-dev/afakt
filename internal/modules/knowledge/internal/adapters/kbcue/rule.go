@@ -49,7 +49,10 @@ func (n *ruleNames) number(file *ast.File) error {
 			rule, known := n.set.Get(lint.Name(name))
 			if !known || string(rule.Name) != name || rule.Scope() != lint.SchemaScope {
 				err = fmt.Errorf(
-					"%w: %s: @rule(%s) names no schema rule", domain.ErrSchema, attribute.Pos(), body,
+					"%w: %s: @rule(%s) names no schema rule",
+					domain.ErrSchema,
+					attribute.Pos(),
+					body,
 				)
 			}
 

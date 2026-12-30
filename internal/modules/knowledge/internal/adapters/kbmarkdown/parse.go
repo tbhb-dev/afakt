@@ -21,7 +21,6 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	app "go.tbhb.dev/afakt/internal/modules/knowledge/internal/app"
-
 	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain"
 )
 

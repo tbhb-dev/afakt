@@ -11,7 +11,6 @@ import (
 	"pgregory.net/rapid"
 
 	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/adapters/kbmarkdown"
-
 	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain"
 )
 
@@ -158,7 +157,12 @@ func TestCitationUseAndFallback(t *testing.T) {
 	for _, scalar := range []string{`"` + "`go-0" + `\x30` + "1`" + `"`, "*example"} {
 		body := "type: Rules\nother: &example '`go-001`'\ntitle: " + scalar + "\n"
 		page = new(kbmarkdown.Parser).Parse(rulesPath, []byte(body))
-		citation := domain.Citation{ID: "go-001", Key: "title", At: page.Place("title"), InCode: true}
+		citation := domain.Citation{
+			ID:     "go-001",
+			Key:    "title",
+			At:     page.Place("title"),
+			InCode: true,
+		}
 		assertCitations(t, page, []domain.Citation{citation})
 		checkSpan(t, page, page.Citations[0].At, scalar)
 	}

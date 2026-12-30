@@ -27,7 +27,6 @@ func execute(t *testing.T, out io.Writer, milliseconds int64, args ...string) er
 
 	var flags *cli.OutputFlags
 
-	//nolint:exhaustruct_v5 // The command writes to Stdout alone.
 	cmd := generateid.NewCmdGenerateID(generateid.Options{
 		Stdout: out, IDBytes: idBytes,
 		Mode: func() (cli.OutputMode, error) {
@@ -57,7 +56,8 @@ func idBytes() [10]byte {
 //
 // Run a failed case again with the seed from its output:
 //
-//	bazelisk test //internal/modules/knowledge/internal/cli/af/kb/generate-id:generate-id_test --test_arg=-rapid.seed=SEED
+//	bazelisk test //internal/modules/knowledge/internal/cli/af/kb/generate-id:generate-id_test \
+//	  --test_arg=-rapid.seed=SEED
 func TestIDs(t *testing.T) {
 	t.Parallel()
 

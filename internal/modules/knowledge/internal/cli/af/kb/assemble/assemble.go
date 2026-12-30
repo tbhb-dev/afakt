@@ -15,9 +15,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"go.tbhb.dev/afakt/internal/platform/cli"
-
 	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain"
+	"go.tbhb.dev/afakt/internal/platform/cli"
 )
 
 var errOptions = errors.New("give --file or --id and use nonempty values")

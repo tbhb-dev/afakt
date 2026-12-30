@@ -20,10 +20,9 @@ import (
 	"pgregory.net/rapid"
 
 	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/cli/af/kb/check"
-	"go.tbhb.dev/afakt/internal/platform/cli"
-
 	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain"
 	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain/lint"
+	"go.tbhb.dev/afakt/internal/platform/cli"
 )
 
 const (

@@ -17,13 +17,13 @@ func TestRuleID(t *testing.T) {
 	const name, own = "docs/src/rules/a.yaml", "ns:topic"
 
 	topic := file(name, "Rules", own, "A", "")
-	words := map[string]any{"level": "must", "rule": "Do it."}
-	topic.Data["x-afakt-rules"] = map[string]any{"a-002": words}
-	topic.Data["x-afakt-retired-rules"] = []any{"a-001"}
+	words := map[string]any{levelKey: must, ruleKey: "Do it."}
+	topic.Data["x-afakt-rules"] = map[string]any{activeRuleID: words}
+	topic.Data["x-afakt-retired-rules"] = []any{oldRuleID}
 	corpus := &domain.Corpus{SitePages: nil, Files: nil, Pages: []*domain.Page{topic}}
 
-	active := &domain.Rule{ID: "a-002", State: "active", Level: "must", Text: "Do it."}
-	retired := &domain.Rule{ID: "a-001", State: "retired", Level: "", Text: ""}
+	active := &domain.Rule{ID: activeRuleID, State: "active", Level: must, Text: "Do it."}
+	retired := &domain.Rule{ID: oldRuleID, State: "retired", Level: "", Text: ""}
 
 	for _, row := range []struct {
 		filters []string

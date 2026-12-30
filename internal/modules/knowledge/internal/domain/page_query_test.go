@@ -13,10 +13,19 @@ import (
 )
 
 const (
-	apple  = "a/apple.md"
-	pear   = "b/pear.md"
-	carrot = "c/carrot.yaml"
-	broken = "a/broken.md"
+	must         = "must"
+	tagsKey      = "tags"
+	titleKey     = "title"
+	typeKey      = "type"
+	levelKey     = "level"
+	policyType   = "Policy"
+	oldRuleID    = "a-001"
+	activeRuleID = "a-002"
+	ruleKey      = "rule"
+	apple        = "a/apple.md"
+	pear         = "b/pear.md"
+	carrot       = "c/carrot.yaml"
+	broken       = "a/broken.md"
 
 	idKey  = "x-afakt-id"
 	fruit  = "Fruit"
@@ -32,7 +41,7 @@ const (
 //nolint:exhaustruct_v5 // The query reads only these fields.
 func file(name, kind, id, title, description string, tags ...any) *domain.Page {
 	return &domain.Page{Path: name, Data: map[string]any{
-		"type": kind, idKey: id, "title": title, "description": description, "tags": tags,
+		typeKey: kind, idKey: id, titleKey: title, "description": description, tagsKey: tags,
 	}}
 }
 
@@ -53,7 +62,7 @@ func corpus() *domain.Corpus {
 	pears := file(pear, fruit, "ns:pear", "", "", "green", sweet)
 	pears.Data["status"] = "raw"
 	pears.Data["x-afakt-paths"] = []any{"cmd/"}
-	pears.Data["x-risk"] = map[string]any{"level": "high", "score": 6.15}
+	pears.Data["x-risk"] = map[string]any{levelKey: "high", "score": 6.15}
 
 	return &domain.Corpus{SitePages: nil, Files: nil, Pages: []*domain.Page{
 		carrots,
@@ -232,7 +241,7 @@ func TestUsageErrors(t *testing.T) {
 		{[]string{"Policy"}, `"Policy" isn't a filter. Write NAME:VALUE, such as tag:docs`},
 		{[]string{":Fruit"}, `":Fruit" isn't a filter. Write NAME:VALUE, such as tag:docs`},
 		{[]string{"tag:"}, `"tag:" isn't a filter. Write NAME:VALUE, such as tag:docs`},
-		{[]string{fruits, reds, "type:Root"}, "type" + once},
+		{[]string{fruits, reds, "type:Root"}, typeKey + once},
 		{[]string{oneID, oneID}, "id" + once},
 		{[]string{raw, raw}, "status" + once},
 		{[]string{"field.typo:x"}, `no file has a value to compare in the field "typo"`},

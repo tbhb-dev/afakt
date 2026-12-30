@@ -110,7 +110,10 @@ func TestCheck(t *testing.T) {
 	page.Data["x"] = []any{
 		map[string]any{"a.b": 1, "y": map[any]any{1: "CUE has no text for this key"}},
 	}
-	page.Fields = map[string]domain.Span{"x[0].a.b": {Start: 1, End: 2}, "x[0].y": {Start: 5, End: 9}}
+	page.Fields = map[string]domain.Span{
+		"x[0].a.b": {Start: 1, End: 2},
+		"x[0].y":   {Start: 5, End: 9},
+	}
 
 	const want = "error page.bad-value 5-9 x[0].y: x[0].y has a key that isn't text. Put quotes around it. []"
 	if got := findings(t, schema, *page); !slices.Equal(got, []string{want}) {

@@ -14,7 +14,6 @@ import (
 	"time"
 
 	app "go.tbhb.dev/afakt/internal/modules/knowledge/internal/app"
-
 	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain"
 )
 

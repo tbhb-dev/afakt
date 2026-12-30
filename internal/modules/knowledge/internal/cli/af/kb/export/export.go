@@ -12,9 +12,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"go.tbhb.dev/afakt/internal/platform/cli"
-
 	"go.tbhb.dev/afakt/internal/modules/knowledge/internal/domain"
+	"go.tbhb.dev/afakt/internal/platform/cli"
 )
 
 var errFormat = errors.New("an export is always JSON, so use --json")

@@ -10,7 +10,11 @@ import (
 	"go.tbhb.dev/afakt/internal/platform/cli"
 )
 
-func registerModules(root *cobra.Command, process cli.Process, mode func() (cli.OutputMode, error)) error {
+func registerModules(
+	root *cobra.Command,
+	process cli.Process,
+	mode func() (cli.OutputMode, error),
+) error {
 	knowledge, err := knowledgeaf.New(knowledgeaf.Deps{Process: process, Mode: mode})
 	if err != nil {
 		return err

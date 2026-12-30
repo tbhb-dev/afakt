@@ -187,7 +187,7 @@ func rule(page *Page, want string) *Rule {
 
 		state := "active"
 		if found.Retired {
-			state = "retired"
+			state = retiredStatus
 		}
 
 		return &Rule{ID: want, State: state, Level: found.Level, Text: found.Text}
@@ -382,6 +382,25 @@ func (q *Query) Run() Answer {
 	return answer
 }
 
+// Export collects the files that match every filter, whole, in the order of their paths.
+func (q *Query) Export(commit string) Export {
+	selected, answer, found := q.run()
+	pages := make([]ExportPage, 0, len(selected))
+
+	for _, page := range selected {
+		// maps.Collect gives no nil map, so missing front matter is {} in JSON.
+		pages = append(pages, ExportPage{
+			Result: result(page, q.input.Texts[page.Type()]), Body: string(page.Body),
+			FrontMatter: maps.Collect(maps.All(page.Data)), Relations: page.Relations(),
+		})
+	}
+
+	return Export{
+		Commit: commit, Read: answer.Read, Total: len(pages), Pages: pages,
+		Unmatched: unmatched(q.filters, found),
+	}
+}
+
 // run selects the readable files that match every filter, in the order of their
 // paths. The answer counts the files that it read, and has no results yet. The last
 // result says whether each filter matches any file.
@@ -460,24 +479,5 @@ func result(page *Page, pieces []Piece) Result {
 		Title:       cmp.Or(page.Title(), text, page.Path),
 		Description: description,
 		Rule:        nil,
-	}
-}
-
-// Export collects the files that match every filter, whole, in the order of their paths.
-func (q *Query) Export(commit string) Export {
-	selected, answer, found := q.run()
-	pages := make([]ExportPage, 0, len(selected))
-
-	for _, page := range selected {
-		// maps.Collect gives no nil map, so missing front matter is {} in JSON.
-		pages = append(pages, ExportPage{
-			Result: result(page, q.input.Texts[page.Type()]), Body: string(page.Body),
-			FrontMatter: maps.Collect(maps.All(page.Data)), Relations: page.Relations(),
-		})
-	}
-
-	return Export{
-		Commit: commit, Read: answer.Read, Total: len(pages), Pages: pages,
-		Unmatched: unmatched(q.filters, found),
 	}
 }

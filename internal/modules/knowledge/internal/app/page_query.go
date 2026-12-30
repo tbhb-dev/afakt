@@ -52,7 +52,12 @@ type folders interface{ HasFolder(root, name string) bool }
 // newQuery adds each filter to a query of the pages of a view. It reads one filter
 // only after it added the one before. A path in a filter starts at the folder of paths.
 func (r *Reader) newQuery(
-	ctx context.Context, view View, pages loaded, paths domain.Paths, tree folders, filters []string,
+	ctx context.Context,
+	view View,
+	pages loaded,
+	paths domain.Paths,
+	tree folders,
+	filters []string,
 ) (*domain.Query, error) {
 	texts, err := readTexts(ctx, view, pages.corpus)
 	if err != nil {
