@@ -431,7 +431,7 @@ deps:
     mayDependOn: [domain_agent, domain_llmprofile, domain_typeid, domain_workload]
     canUse: [rapid]
   domain_history: {mayDependOn: [domain_history, domain_typeid]}
-  domain_integration: {mayDependOn: [domain_history, domain_integration]}
+  domain_integration: {mayDependOn: [domain_history, domain_integration], canUse: [rapid]}
   domain_kb: {mayDependOn: [domain_kb], canUse: [rapid]}
   domain_kblint: {mayDependOn: [domain_kb, domain_kblint]}
   domain_kblint_rules: {mayDependOn: [domain_kb, domain_kblint, domain_kblint_rules], canUse: [rapid]}
@@ -540,7 +540,7 @@ deps:
     canUse: [pgx]
   out_dialect: {mayDependOn: [domain_typeid]}
   out_projects:
-    mayDependOn: [domain_history, domain_project, domain_typeid, out_dialect, s_idbytes]
+    mayDependOn: [domain_history, domain_integration, domain_project, domain_typeid, out_dialect, s_idbytes]
   out_records:
     mayDependOn: [domain_llmprofile, domain_secret, domain_worker, domain_workload, out_dialect, out_projects]
   out_storetest:

@@ -33,6 +33,7 @@ go_library(
         "properties.go",
         "refusals.go",
         "removal.go",
+        "repositories.go",
         "secretaudit.go",
         "secrets.go",
         "serverlock.go",

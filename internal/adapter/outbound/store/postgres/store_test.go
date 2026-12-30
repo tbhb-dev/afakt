@@ -290,6 +290,13 @@ func TestProjectProperties(t *testing.T) {
 	storetest.ProjectProperties(t, openStore(t, path), openStore(t, path), database)
 }
 
+func TestRepositories(t *testing.T) {
+	t.Parallel()
+
+	path := emptySchema(t) + strictest
+	storetest.Repositories(t, openStore(t, path), storetest.OpenSQL(t, "pgx", path), true)
+}
+
 func TestHistoryCoverage(t *testing.T) {
 	t.Parallel()
 

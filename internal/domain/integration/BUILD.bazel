@@ -2,14 +2,36 @@
 # Copyright Tony Burns
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
-load("@rules_go//go:def.bzl", "go_library")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 repo_files()
 
 go_library(
     name = "integration",
-    srcs = ["integration.go"],
+    srcs = [
+        "address.go",
+        "integration.go",
+    ],
     importpath = "go.tbhb.dev/afakt/internal/domain/integration",
     visibility = ["//:__subpackages__"],
     deps = ["//internal/domain/history"],
+)
+
+go_test(
+    name = "integration_test",
+    srcs = ["integration_test.go"],
+    # A failure then prints its seed, and no file that ends with the sandbox.
+    args = [
+        "-rapid.checks=1000",
+        "-rapid.nofailfile",
+    ],
+    data = glob(["testdata/**"]),
+    visibility = [
+        "//:__pkg__",
+        "//internal/domain:__pkg__",
+    ],
+    deps = [
+        ":integration",
+        "//vendor/pgregory.net/rapid",
+    ],
 )

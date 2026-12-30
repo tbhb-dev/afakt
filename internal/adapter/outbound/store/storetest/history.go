@@ -30,6 +30,7 @@ func HistoryCoverage(t *testing.T, database *sql.DB, postgres bool) {
 		"forge_connections":   integration.ConnectionKind,
 		"forge_installations": integration.InstallationKind,
 		"integrations":        integration.IntegrationKind,
+		"repositories":        integration.RepositoryKind,
 	}
 	// The history itself, and the tables that don't record theirs yet.
 	without := []string{
