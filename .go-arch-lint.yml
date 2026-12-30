@@ -381,6 +381,9 @@ components:
   workloads_cloudhypervisor: {in: internal/modules/workloads/internal/osdrivers/linux/cloudhypervisor}
   workloads_vz: {in: internal/modules/workloads/internal/osdrivers/macos/vz}
   workloads_hcs: {in: internal/modules/workloads/internal/osdrivers/windows/hcs}
+  # The control socket of the workloads module of RFC 0018
+  workloads_control: {in: internal/modules/workloads/internal/adapters/control}
+  workloads_controlwire: {in: internal/modules/workloads/internal/controlwire}
 
   # RFC 0018: the guest's HTTP API.
   guestclient: {in: internal/guestclient}
@@ -1124,3 +1127,6 @@ deps:
   workloads_hcs:
     mayDependOn: [workloads_hcs, workloads_hypervisor, workloads_root]
     canUse: [winio, xsys]
+  # The control socket of the workloads module
+  workloads_control: {mayDependOn: [workloads_control, workloads_controlwire, api_guest]}
+  workloads_controlwire: {mayDependOn: [workloads_controlwire, api_guest], canUse: [jsonschema_go]}
