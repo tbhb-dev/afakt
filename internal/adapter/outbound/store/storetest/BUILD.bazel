@@ -19,6 +19,7 @@ go_library(
         "ends.go",
         "history.go",
         "input.go",
+        "keysecrets.go",
         "late.go",
         "lifecycle.go",
         "llmprofiles.go",

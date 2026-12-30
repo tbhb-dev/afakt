@@ -25,6 +25,8 @@ x-afakt-code:
     names: [GitHub, signedBody, translate]
   - file: internal/adapter/inbound/webhook/secret.go
     names: [ReadSecret]
+  - file: internal/adapter/inbound/httpapi/webhook.go
+    names: [serveWebhooks]
 x-afakt-requirements:
   - id: signed
     text: An event comes only from a body that the secret signed.
@@ -74,6 +76,8 @@ From a signed `pull_request` webhook, it decodes only the fields that the event 
 
 The route doesn't change any record in afakt's database. It writes the event and nothing else.
 
+Its listener is separate from the ones of the API.
+
 ## Requirements
 
 | What must be true | Tests |
@@ -88,7 +92,7 @@ The route doesn't change any record in afakt's database. It writes the event and
 ## Limits
 
 - The signature covers the body alone. Somebody with a signed body can [send it again](../threats/repeated-webhook.md) under another delivery ID.
-- The receiver doesn't check which repository or installation a webhook is about.
+- The receiver doesn't check which repository a webhook is about.
 - To check a signature, it has to read the whole body. A request with a made-up signature takes as much memory as a real one.
 - The server doesn't limit connections, bodies in memory, or the rate of requests ([R16](../threats/webhook-flood.md)).
 - The receiver doesn't log a refused signature.

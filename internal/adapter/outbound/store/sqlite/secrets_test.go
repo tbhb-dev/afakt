@@ -121,3 +121,26 @@ func TestSecretValues(t *testing.T) {
 
 	storetest.SecretValues(t, store, storetest.OpenSQL(t, "sqlite", path))
 }
+
+func TestKeySecrets(t *testing.T) {
+	t.Parallel()
+
+	folder := t.TempDir()
+	storetest.KeySecrets(t, func() storetest.KeyStore { return openFolder(t, folder) })
+}
+
+func TestKeyTypeMigration(t *testing.T) {
+	t.Parallel()
+
+	path := filepath.Join(t.TempDir(), "afakt.db")
+	database := storetest.OpenSQL(t, "sqlite", path)
+
+	storetest.KeyTypeMigration(t, sqlite.Migrations(), database, func() error {
+		store, err := sqlite.Open(t.Context(), path)
+		if err != nil {
+			return err
+		}
+
+		return store.Close()
+	})
+}
