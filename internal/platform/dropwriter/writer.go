@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
+// Package dropwriter passes writes on to a reader that may never take them, and
+// drops them rather than wait.
 package dropwriter
 
 import (

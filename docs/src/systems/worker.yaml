@@ -1,9 +1,9 @@
 ---
 type: System
 title: worker
-description: Runs on each computer that gets jobs from a server. Prepares the files for each job, and starts the supervisors. Local workloads use no worker.
+description: Runs on each computer that gets jobs from a server. Prepares the files for each job, and starts the supervisors.
 x-afakt-id: 01maj8vy11fh2v87fg3b7jvj6c
-x-afakt-system-status: approved
+x-afakt-system-status: draft
 x-afakt-relations:
   part-of:
     - afakt.yaml

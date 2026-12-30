@@ -39,7 +39,7 @@ A workload's ID looks like `workload_01kd2y8m3zf5s9q7v4x6n0t1ab`. It's a [TypeID
 - **It's not a secret.** Knowing an ID doesn't give access.
 - **It's never used again.** Every instance of a workload has the same ID, and its [number](instances.md#counters) tells them apart.
 - **Both forms work as input.** URL paths leave out `workload_`, as in `/workloads/01kd2y8m3zf5s9q7v4x6n0t1ab`, and accept it too.
-- **The server makes it.** With `--local`, `afakt` does, in the same format. Two of them can't collide in practice.
+- **The server makes it.** Two of them can't collide in practice.
 
 **The hostname** in all containers of a workload is the ID in lowercase, without `workload_`. A log line with a hostname leads to the workload that way. The name doesn't resolve anywhere outside.
 
@@ -83,7 +83,7 @@ A worker can only vouch for workloads that the server placed on it. A stolen wor
 
 | Key | Made by | Kept in | Lifetime | Good for |
 | --- | --- | --- | --- | --- |
-| Control key, 32 random bytes | Worker, or `afakt` with `--local` | Workload configuration | The workload | Using the control socket |
+| Control key, 32 random bytes | Worker | Workload configuration | The workload | Using the control socket |
 | Host certificate of the guest connection, and its key | Supervisor | Proxy. The guest has only the certificate | One boot | Authenticating the proxy to the guest |
 | Guest certificate of the guest connection, and its key | Supervisor | Guest. The proxy has only the certificate | One boot | Authenticating the guest to the proxy |
 | Certificate and key for `dns.afakt.internal` | Supervisor | Guest | One boot | Encrypted name lookups inside the guest (proposed) |
@@ -131,7 +131,6 @@ A model request, or another request to one of afakt's own services, goes to the 
 | Path | Who decides |
 | --- | --- |
 | The server's API | Policy on the server, for each request. It looks at the user, the project, and the operation |
-| `--local` | The file system. Whoever can open the workload's folder can use the workload |
 | Control socket | The control key |
 | Supervisor connection | The server refuses a connection that doesn't fit its records. The supervisor checks the server's certificate |
 | From another workload | Nobody. Workloads can't connect to each other |
@@ -173,10 +172,12 @@ These run on all three systems before a release that uses certificates:
 
 ## In the first iteration
 
+On `main`, the first iteration has these differences:
+
 - **`create` makes the ID** from random text, without the prefix. The hostname doesn't follow from it yet.
 - **There's a control key,** as this page describes. `create` makes it, and the supervisor reads it from its standard input.
 - **The guest signs in.** For each boot, the supervisor makes two certificates and puts the guest's files into its initrd. [One connection for each boot](../../security/controls/one-connection-per-boot.md) says how they protect the connection and where the key stays.
-- **The supervisor of a local workload has no certificate.** On a Mac, the server takes model requests on a Unix socket that only its own user can open. It treats every program of that user as a supervisor. No supervisor connects yet. Certificates come with the worker.
+- **The supervisor of a local workload has no certificate.** On macOS and Linux, the server takes model requests on a Unix socket (`link.sock`) that only its own user can open. It treats every program of that user as a supervisor. Certificates come with the worker.
 - **SPIFFE IDs and certificates** come with the server. Commands in a local workload don't need them.
 
 ## Open questions

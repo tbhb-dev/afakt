@@ -13,4 +13,4 @@ generated:
 updated: "2026-12-24"
 ---
 
-It takes in the API, workflows, admission, placement, policy, the database, and the operator's configuration, upgrade, and audit functions. It places work on workers but never runs a workload. Every worker belongs to the [data plane](data-plane.md), also one on the server's own machine. afakt has no separate management plane. afakt still has to build much of this list, and local workloads need none of it. See the [solution strategy](../engineering/architecture/04-solution-strategy.md).
+It takes in the API, workflows, admission, placement, policy, the database, and the operator's configuration, upgrade, and audit functions. It places work on workers but never runs a workload. Every worker belongs to the [data plane](data-plane.md), also one on the server's own machine. afakt has no separate management plane. afakt still has to build much of this list. See the [solution strategy](../engineering/architecture/04-solution-strategy.md).

@@ -3,7 +3,7 @@ type: Requirement
 tags:
   - workloads
 x-afakt-id: 01mafxg3yqfxd9m9wtbn50gw48
-x-afakt-requirement-status: approved
+x-afakt-requirement-status: retired
 x-afakt-ears:
   system: workload commands
   shall: take the same options and give the same output with `--local` as through a server

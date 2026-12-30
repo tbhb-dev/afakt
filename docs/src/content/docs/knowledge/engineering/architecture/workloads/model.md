@@ -73,7 +73,7 @@ All workload pages use these words in this sense.
 | **Guest connection** | The HTTP/2 connection from the guest agent to the proxy. Everything between the virtual machine and the host goes over it. See [VM control API](vm-control-api.md) |
 | **Control stream** | The stream on the guest connection for requests to the guest agent. Unrelated to the control socket |
 | **Supervisor connection** | The connection from the supervisor to the server |
-| **Control socket** | The supervisor's private Unix socket, or named pipe on Windows. The worker and the `afakt` command use it |
+| **Control socket** | The supervisor's private Unix socket, or named pipe on Windows. The worker uses it |
 | **Control key** | The secret that a caller of the control socket has to present. See [Workload identity](identity.md) |
 | **Forge** | A service that hosts Git repositories, such as GitHub |
 
@@ -129,7 +129,7 @@ Because order matters, sidecars belong in the list of init containers rather tha
 
 **Restarts.** After a main process ends, afakt starts its container again in the same virtual machine if the policy says so. Files that it wrote are still there, and commands from `exec` have ended. The delay grows from 10 seconds to 5 minutes, and starts over after 10 minutes without a restart. When a plain init container fails, `Never` fails the instance, and the other two policies try again.
 
-**The host decides, and the guest carries out.** The reconcile loop runs in the workload proxy, so a local workload has it too, without a worker. The guest agent creates, starts, and stops containers when the host asks, and reports what happened. If the guest made those decisions, it could lie about them. [Supervision](supervision.md) has the loop's place among the processes.
+**The host decides, and the guest carries out.** The reconcile loop runs in the workload proxy. The guest agent creates, starts, and stops containers when the host asks, and reports what happened. If the guest made those decisions, it could lie about them. [Supervision](supervision.md) has the loop's place among the processes.
 
 ### User of the main process
 
@@ -275,7 +275,7 @@ For readers who know how Kubernetes works inside, these parts have the same job:
 
 ## In the first iteration
 
-The first iteration runs [local workloads](../../../../manual/explanation/workloads/index.md) on macOS, with `--local` on every command. Linux and Windows follow.
+On `main`, the first iteration runs [local workloads](../../../../manual/explanation/workloads/index.md) on macOS, with `--local` on every command. Linux and Windows follow.
 
 - **A workload has one container.** It runs Alpine Linux. A spec file isn't available yet, and neither are probes and restarts. `create` can only set the command of the main process.
 - **Every workload has 4 virtual CPUs** and 6 GiB of memory.
