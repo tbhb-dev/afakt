@@ -73,10 +73,10 @@ var (
 	_ error = (*json.SemanticError)(nil) // errortype: json returns it as a pointer.
 )
 
-// GitHub publishes an event for each pull_request webhook that key signed. It answers
-// 202 only if publish succeeds. All requests share the handler's limits.
+// GitHub publishes an event for each pull_request webhook that key's value signed, and
+// answers 202 only if publish succeeds. All requests share the handler's limits.
 func GitHub(
-	log *slog.Logger, key secret.Bytes, publish func(context.Context, event.External) error,
+	log *slog.Logger, key func() secret.Bytes, publish func(context.Context, event.External) error,
 ) http.HandlerFunc {
 	refused := new(refusals)
 	refused.counts, refused.sometimes.Interval = map[int]int{}, refusalLogTime
@@ -95,7 +95,7 @@ func GitHub(
 
 type receiver struct {
 	log     *slog.Logger
-	key     secret.Bytes
+	key     func() secret.Bytes
 	publish func(context.Context, event.External) error
 	// places has a buffer for each body that the receiver can still take.
 	places  chan *bytes.Buffer
@@ -106,8 +106,10 @@ type receiver struct {
 // serve checks a request from the cheapest check to the dearest.
 func (r *receiver) serve(writer http.ResponseWriter, req *http.Request) {
 	arrived := time.Now()
+	// Once for each request: a second call can return nothing, and anybody can sign with that.
+	key := r.key().Reveal()
 
-	body, refusal := r.admit(req)
+	body, refusal := r.admit(req, key)
 	if refusal != 0 {
 		r.refuseUnread(writer, req, refusal)
 
@@ -118,7 +120,7 @@ func (r *receiver) serve(writer http.ResponseWriter, req *http.Request) {
 	// Nothing may keep a part of the body, because the next request overwrites it.
 	defer func() { r.places <- body }()
 
-	refusal = readSigned(writer, req, r.key.Reveal(), body)
+	refusal = readSigned(writer, req, key, body)
 	// This limit comes after the signature, so that false requests don't use it up.
 	if refusal == 0 && !r.signed.Allow() {
 		refusal = http.StatusServiceUnavailable
@@ -134,9 +136,9 @@ func (r *receiver) serve(writer http.ResponseWriter, req *http.Request) {
 }
 
 // admit takes a place for the body of req, or returns the status that refuses it unread.
-func (r *receiver) admit(req *http.Request) (*bytes.Buffer, int) {
+func (r *receiver) admit(req *http.Request, key []byte) (*bytes.Buffer, int) {
 	switch {
-	case len(r.key.Reveal()) == 0 || req.Header.Get("X-Hub-Signature-256") == "":
+	case len(key) == 0 || req.Header.Get("X-Hub-Signature-256") == "":
 		return nil, http.StatusUnauthorized
 	case req.ContentLength > maxPayload:
 		return nil, http.StatusRequestEntityTooLarge

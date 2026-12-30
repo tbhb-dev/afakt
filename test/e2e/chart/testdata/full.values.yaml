@@ -15,9 +15,6 @@ temporal:
 nats:
   url: tls://nats-a.example.com:4222,tls://nats-b.example.com:4222
   credentialsSecret: {name: bus, key: user.creds}
-webhooks:
-  github:
-    secret: {name: github, key: webhook}
 config: |
   # The web UI's port, for "later".
   [server]

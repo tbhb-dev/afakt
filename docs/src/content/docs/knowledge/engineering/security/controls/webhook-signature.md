@@ -44,8 +44,8 @@ x-afakt-relations:
 x-afakt-code:
   - file: internal/adapter/inbound/webhook/github.go
     names: [GitHub, serve, readSigned, translate, add]
-  - file: internal/adapter/inbound/webhook/secret.go
-    names: [ReadSecret]
+  - file: internal/app/secrets/webhook.go
+    names: [GrantWebhookCheck, Follow, Read, Value]
   - file: internal/adapter/inbound/httpapi/webhook.go
     names: [serveWebhooks, limitBodyTime]
 x-afakt-requirements:
@@ -53,6 +53,8 @@ x-afakt-requirements:
     text: An event comes only from a body that the secret signed.
     evidence:
       - test: internal/bootstrap/server/server_internal_test.go#TestPullRequestWebhook
+        shows: stand-in
+      - test: internal/adapter/inbound/webhook/github_test.go#TestKeyReadOnce
         shows: stand-in
   - id: unsigned-unread
     text: A request gets 401, and the receiver doesn't read its body, if it has no signature or the server has no secret.
@@ -96,7 +98,7 @@ x-afakt-requirements:
   - id: masked
     text: The secret prints only as a mask.
     evidence:
-      - test: internal/adapter/inbound/webhook/secret_test.go#TestWebhookSecretFile
+      - test: internal/app/secrets/webhook_test.go#TestWebhookKeyReads
         shows: stand-in
 ---
 
@@ -110,13 +112,13 @@ x-afakt-requirements:
 
 The receiver checks a request from the cheapest check to the dearest:
 
-1. It refuses a request without a signature, and each request if the server has no [secret](../assets/webhook-secret.md), before it looks at the body or its size.
+1. It refuses a request without a signature, and each request if the server has no [secret](../assets/webhook-secret.md), before it looks at the body or its size. It takes the secret once for each request, so an empty one never checks a signature.
 2. It refuses a declared length over 5 MiB, without reading the body.
 3. It keeps at most ten bodies in memory, and refuses the next request without reading its body.
 4. It reads the body, up to 5 MiB, and compares its HMAC-SHA256 under the secret with `X-Hub-Signature-256` in constant time. A test checks the answers, but not the timing.
 5. It takes at most 100 signed webhooks each second, with a burst of 100.
 
-Go's HTTP server may still read a small rest of a refused body from the connection, and then throws it away. Refused webhooks share one warning in the log, at most once a minute, with a count of each status and the latest value in the wrong form.
+A refusal that leaves the body unread also closes the connection, and its answer leaves first. Before Go's HTTP server closes it, it can still read a rest of up to 256 KiB, which it throws away. Refused webhooks share one warning in the log, at most once a minute, with a count of each status and the latest value in the wrong form.
 
 From a signed `pull_request` webhook, it decodes only the fields that the event needs. These are the numbers of the pull request and the repository, the ID of the head commit, and the time of the last change, each in the expected form. The time may be missing. An event's ID comes from the `X-GitHub-Delivery` header, which may have only letters, digits, and hyphens. Last, it adds the time of arrival and publishes the event to NATS. Any other signed event gets 204.
 
@@ -128,7 +130,7 @@ Its listener is separate, and takes at most 100 connections at once. Within 2 se
 
 | What must be true | Tests |
 | --- | --- |
-| An event comes only from a body that the secret signed. | `TestPullRequestWebhook` |
+| An event comes only from a body that the secret signed. | `TestPullRequestWebhook`, `TestKeyReadOnce` |
 | A request gets 401, and the receiver doesn't read its body, if it has no signature or the server has no secret. | `TestGitHub`, `TestGitHubWithoutSecret` |
 | A body over 5 MiB gets 413 and publishes nothing. | `TestGitHub` |
 | With ten bodies in memory, the next webhook gets 503, and the receiver doesn't read its body. | `TestTenPlaces` |
@@ -136,7 +138,7 @@ Its listener is separate, and takes at most 100 connections at once. Within 2 se
 | Refused webhooks share one log line a minute at most, with a count of each status and nothing that a sender wrote. | `TestRefusalsShareALine`, `TestRefusalSequences` |
 | An event has only identifiers, a commit's ID, and times, and no other text from the body. | `TestPullRequestWebhook` |
 | A signed value in the wrong form gets 422, and the log has the field's name without the value. | `TestGitHub` |
-| The secret prints only as a mask. | `TestWebhookSecretFile` |
+| The secret prints only as a mask. | `TestWebhookKeyReads` |
 
 ## Limits
 
@@ -145,8 +147,8 @@ Its listener is separate, and takes at most 100 connections at once. Within 2 se
 - To check a signature, it has to read the whole body. A request with a made-up signature takes as much memory as a real one.
 - Requests with a made-up signature can take all ten places, so that GitHub's webhooks get 503 ([R16](../threats/webhook-flood.md)).
 - The log doesn't say who sent a refused webhook.
-- The server accepts a secret of any length, even one character, and reads it only at its start.
+- Only the newest secret counts, so during a rotation, webhooks signed with the other one get 401.
 
 ## Source files
 
-`GitHub`, `serve`, `readSigned`, and `translate` in [`github.go`](../../../../../../../../internal/adapter/inbound/webhook/github.go) check a webhook and make its event. `ReadSecret` in [`secret.go`](../../../../../../../../internal/adapter/inbound/webhook/secret.go) reads the secret.
+`GitHub`, `serve`, `readSigned`, and `translate` in [`github.go`](../../../../../../../../internal/adapter/inbound/webhook/github.go) check a webhook and make its event. `GrantWebhookCheck` and `Read` in [`webhook.go`](../../../../../../../../internal/app/secrets/webhook.go) read the secret from the store.

@@ -172,6 +172,7 @@ func badSecrets(store *memoryStore) []struct {
 	wrong := store.addSecret(testProject, "app", secret.GitHubPackagesToken, secret.Ready)
 	gone := store.addSecret(testProject, "old", tok, secret.Deleted)
 	other := store.addSecret(otherProject, "theirs", tok, secret.Ready)
+	hooks := store.addSecret(testProject, "hooks", secret.GitHubWebhookKey, secret.Ready)
 
 	return []struct {
 		name, id string
@@ -181,6 +182,7 @@ func badSecrets(store *memoryStore) []struct {
 		{"missing", "secret_missing", secret.ErrNotFound},
 		{"deleted", gone, secret.ErrNotFound},
 		{"other", other, secret.ErrNotFound},
+		{"webhook secret", hooks, llmprofile.ErrSecretTypeMismatch},
 	}
 }
 

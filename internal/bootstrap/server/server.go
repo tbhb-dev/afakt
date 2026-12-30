@@ -27,6 +27,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/codexlogin"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/githubapp"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/githubpackages"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/githubwebhook"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/sshkey"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/serverfiles"
@@ -80,6 +81,7 @@ func secretProviders(home string) map[secret.Type]secrets.Provider {
 		secret.CodexLogin:           codexlogin.New(codexlogin.Codex(home)),
 		secret.GitHubApp:            githubapp.New(),
 		secret.GitHubPackagesToken:  githubpackages.New(nil, nil),
+		secret.GitHubWebhookKey:     githubwebhook.Provider{},
 		secret.SSHKey:               sshkey.New(),
 	}
 }
@@ -143,11 +145,6 @@ func runLocked(
 	open func(context.Context) (records.Store, string, error), values secrets.ValueStore,
 	providers map[secret.Type]secrets.Provider, upstream llmupstream.Options, images secrets.Pull,
 ) error {
-	secret, err := webhook.ReadSecret(cfg.WebhookSecretFile)
-	if err != nil {
-		return err
-	}
-
 	store, path, err := open(ctx)
 	// A stop while waiting for the database is a clean one.
 	if err != nil && ctx.Err() != nil {
@@ -175,6 +172,7 @@ func runLocked(
 	creator := secrets.NewCreator(service, providers, homes, refusal)
 	// The API and the gateway share it, and so the values that it has in memory.
 	profiles := llmprofiles.New(store, store, service)
+	key := secrets.NewWebhookKey(service, defaultProject)
 
 	api, err := newAPI(cfg, files)
 	if err != nil {
@@ -184,11 +182,16 @@ func runLocked(
 	api.Secrets, api.Creator, api.Profiles, api.Launches.Profiles = service, creator, profiles, profiles
 
 	enablePull(api, images.Signed(service, defaultProject, cfg.Folders.Cache))
+	// Without the listener, nothing reads the webhook's secret.
+	if cfg.Server.WebhookListen() != "" {
+		defer key.Follow(ctx, creator)()
+	}
+
 	reports := connectDatabase(ctx, api, cfg.PostgresURL != "", store, files, path)
 
 	// Without the lock there's no loss of it to watch, and no secret for a model request.
 	if !hold.Sole {
-		return runServer(ctx, log, cfg, secret, creator, nil, files, api, nil)
+		return runServer(ctx, log, cfg, key, creator, nil, files, api, nil)
 	}
 
 	serveCtx, cancelServe := context.WithCancel(ctx)
@@ -200,7 +203,7 @@ func runLocked(
 	gateway := newGateway(log, profiles, upstream, creator.Refresh)
 	// Only a server that alone holds its database lists and removes workers.
 	api.Workers = workers.NewDirectory(store, cfg.Version, reports)
-	err = runServer(serveCtx, log, cfg, secret, creator, gateway, files, api, reports)
+	err = runServer(serveCtx, log, cfg, key, creator, gateway, files, api, reports)
 
 	return errors.Join(err, unwatch())
 }
@@ -257,7 +260,7 @@ func newAPI(cfg config.Config, files *serverfiles.Files) (*httpapi.Server, error
 // runServer takes no gateway from a server without a usable lock on its database. It
 // completes api with what it starts itself.
 func runServer(
-	ctx context.Context, log *slog.Logger, cfg config.Config, secret secret.Bytes,
+	ctx context.Context, log *slog.Logger, cfg config.Config, key *secrets.WebhookKey,
 	creator *secrets.Creator, gateway supervisorlink.Gateway, files *serverfiles.Files,
 	api *httpapi.Server, reports *workers.Service,
 ) error {
@@ -293,7 +296,7 @@ func runServer(
 		defer workers.Watch(ctx, log, reports.Reservations, srv)()
 	}
 
-	api.Webhook = webhook.GitHub(log, secret, bus.PublishExternal)
+	api.Webhook = webhook.GitHub(log, key.Value, bus.PublishExternal)
 	api.Launches.Launches = srv.AgentStarter()
 
 	models := modelOptions(cfg, api.Requests, files, api.Checks, api.Launches.Repositories)

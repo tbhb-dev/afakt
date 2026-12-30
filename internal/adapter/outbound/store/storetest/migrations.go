@@ -15,7 +15,7 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/history"
 )
 
-const latestMigration = 42
+const latestMigration = 44
 
 const defaultProject = "project_01kc000000e008000000000001"
 

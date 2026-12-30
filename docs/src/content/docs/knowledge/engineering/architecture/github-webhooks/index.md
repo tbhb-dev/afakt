@@ -41,9 +41,9 @@ The table of GitHub's events is in [Translation](translation.md). [Receiving](re
 
 A false webhook does little harm, because afakt reads the record at GitHub before it changes anything. The worst case is needless calls to GitHub, so one secret is enough.
 
-**The secret is in afakt's [secret store](../secrets/index.md),** with the type [`github-webhook-secret`](../secrets/types.md#types) (proposed). afakt refuses one with fewer than 32 characters. [Today](#today), the receiver reads it from a file, so put only a test value there. The secret store comes before the first real delivery from GitHub, and no server ever gets a real secret by way of a file.
+**The secret is in afakt's [secret store](../secrets/index.md),** with the type [`github-webhook-secret`](../secrets/types.md#types). It has 32 to 1,024 characters, and afakt refuses one with space or a line break at either end. There's no setting for the secret or for a file that has it. A person [stores it through the server's Unix socket](../../../../manual/reference/commands/afakt/afakt-secret-create.1.md#store-a-github-webhook-secret-through-the-server).
 
-**A new secret doesn't lose webhooks.** After a rotation, the receiver accepts the old secret as well, for a day at most. After a theft, the operator can end the old one at once with a restart of the server. Deleting the secret ends it too, and removes the new one.
+**A new secret doesn't lose webhooks (proposed).** After a rotation, the receiver accepts the old secret as well, for a day at most. After a theft, the operator can end the old one at once with a restart of the server. Deleting the secret ends it too, and removes the new one.
 
 ## The way in from the internet
 
@@ -94,16 +94,19 @@ afakt starts with GitHub alone, so this design goes no further.
 
 | Choice | Recommendation |
 | --- | --- |
-| How GitHub reaches afakt's own servers | A tunnel that passes on only this route, after step 3, once the secret is in the secret store. Until then, they compare with GitHub |
+| How GitHub reaches afakt's own servers | A tunnel that passes on only this route |
 | Whether afakt keeps the original webhook for a while | No. The integration service reads GitHub anyway, and GitHub keeps each delivery for three days |
 
 ## Today
 
 - `POST /webhooks/github` is on a port of its own, which has no other route. The [settings `webhook_address` and `webhook_port`](../../../../manual/reference/commands/afakt/afakt.toml.5.md#the-server-table) turn it on. By default, the address is unset.
-- It [checks the signature](../../../../../../../../internal/adapter/inbound/webhook/github.go) with one secret from a file.
+- It [checks the signature](../../../../../../../../internal/adapter/inbound/webhook/github.go) with the newest [`github-webhook-secret`](../secrets/types.md#types) of the default project that isn't deleted. It uses one in the state `ready` or `unchecked`. If the newest one is past an exact expiry or in another state, the receiver has no secret, and it never takes an older one. Later, each [forge connection](../project-management/integrations.md#parts-of-an-integration) says which secret it uses (proposed).
+- The server reads the secret once at its start, without holding up the start, and once after it has stored a new one. It keeps the value in memory. No request causes a read of the secret store. Until the read at start ends, every webhook gets 401.
+- Without a secret, every webhook gets 401, and the server doesn't read its body. The causes include a secret that nobody has stored and a store that doesn't answer. In each case, the server [logs why](../../faults/webhook-secret-missing.md). It doesn't try again by itself, because each try can open a window on a Mac, but a restart or a new secret does.
+- **During a rotation, webhooks get 401.** Only the newest secret counts, so between the change in afakt and the one on GitHub, the two don't match. GitHub doesn't send those webhooks again by itself. [Taking the old secret for one more day](https://github.com/tbhb-dev/afakt/issues/2977) isn't built.
+- Only a server that can [create secrets](../../../../manual/reference/commands/afakt/afakt-server-start.1.md#description) can receive webhooks, which today is one on a Mac with the built-in database on disk.
 - The port takes at most 100 connections at once, and a header of at most 16 KiB within 2 seconds. A body then has 3 seconds.
 - For each `pull_request` webhook, it publishes an [external event](../events/index.md) to `AFAKT_EXTERNAL_EVENTS`. It answers 202 once NATS has the event, and 503 if NATS doesn't confirm it within four seconds. It answers any other event with 204.
 - It refuses a body over 5 MiB with 413, and a [value in the wrong form](../../faults/github-webhook-unreadable.md) with 422.
 - It keeps at most ten bodies in memory, and takes at most 100 signed webhooks each second. Above either limit, it answers 503. Refused webhooks share one log line a minute at most.
-- **Don't open the route to the internet yet.** The receiver still reads its secret from a file.
 - afakt doesn't read the events, and can't read pull requests from GitHub yet. It also has no way to find a lost webhook later.

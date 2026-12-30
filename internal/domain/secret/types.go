@@ -20,6 +20,7 @@ const (
 	OpenAIAPIKey         Type = "openai-api-key"    //nolint:gosec // A type's name.
 	GeminiAPIKey         Type = "gemini-api-key"    //nolint:gosec // A type's name.
 	GitHubPackagesToken  Type = "github-packages-token"
+	GitHubWebhookKey     Type = "github-webhook-secret"
 	SSHKey               Type = "ssh-key"
 	GitHubApp            Type = "github-app"
 )
@@ -35,6 +36,8 @@ func (t Type) Field() string {
 		return "signIn"
 	case AnthropicAPIKey, OpenAIAPIKey, GeminiAPIKey:
 		return "apiKey"
+	case GitHubWebhookKey:
+		return "secret"
 	case SSHKey, GitHubApp:
 		return "privateKey"
 	}
@@ -45,8 +48,8 @@ func (t Type) Field() string {
 // The lint test fails when a type is missing here.
 var gatewayTypes = map[Type]bool{ //nolint:gochecknoglobals // The table of types.
 	AgyLogin: true, AnthropicAPIKey: true, ClaudeCodeOAuthToken: true, CodexLogin: true,
-	GeminiAPIKey: true, GitHubApp: false, GitHubPackagesToken: false, OpenAIAPIKey: true,
-	SSHKey: false,
+	GeminiAPIKey: true, GitHubApp: false, GitHubPackagesToken: false,
+	GitHubWebhookKey: false, OpenAIAPIKey: true, SSHKey: false,
 }
 
 // Types returns every secret type in lexical order.

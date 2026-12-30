@@ -125,8 +125,6 @@ spec:
               value: "tls://nats-a.example.com:4222,tls://nats-b.example.com:4222"
             - name: AFAKT_NATS_CREDENTIALS_FILE
               value: /run/secrets/afakt/nats/credentials
-            - name: AFAKT_WEBHOOKS_GITHUB_SECRET_FILE
-              value: /run/secrets/afakt/webhooks-github/secret
           # The server updates the database before it listens: up to 10 minutes.
           startupProbe:
             httpGet: {path: /healthz, port: http}
@@ -154,7 +152,6 @@ spec:
             - {name: state, mountPath: /var/lib/afakt}
             - {name: postgres-password, mountPath: /run/secrets/afakt/postgres, readOnly: true}
             - {name: nats-credentials, mountPath: /run/secrets/afakt/nats, readOnly: true}
-            - {name: webhook-secret, mountPath: /run/secrets/afakt/webhooks-github, readOnly: true}
       volumes:
         - name: config
           configMap:
@@ -175,12 +172,6 @@ spec:
             defaultMode: 0440
             items:
               - {key: "user.creds", path: credentials}
-        - name: webhook-secret
-          secret:
-            secretName: "github"
-            defaultMode: 0440
-            items:
-              - {key: "webhook", path: secret}
       nodeSelector:
         kubernetes.io/arch: arm64
       tolerations:

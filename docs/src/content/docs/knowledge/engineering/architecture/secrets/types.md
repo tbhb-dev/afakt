@@ -92,9 +92,9 @@ Each type has a [provider](providers.md) of the same name:
 | `github-packages-token` | `token`, a classic token for `tbhb-agent` with only `read:packages` | `exact` from GitHub | No | Known | [Pulls of private images](access.md#tokens-for-private-images) |
 | `ssh-key` | `privateKey`, a key in OpenSSH's format without a passphrase | `unknown` | No | Unknown | Nothing yet |
 | `github-app` | `appID`, a whole number, and `privateKey`, an RSA key as in a `.pem` file | `unknown` | No | Unknown | Nothing yet |
-| `github-webhook-secret` (proposed) | `secret`, a text of 32 to 1024 characters | `unknown` | No | Unknown | The [webhook receiver](../github-webhooks/index.md#app-and-secret) |
+| `github-webhook-secret` | `secret`, a text of 32 to 1024 characters without space or a line break at either end | `unknown` | No | Unknown | The [webhook receiver](../github-webhooks/index.md#today) |
 
-No entry in a workload's spec takes a `github-webhook-secret`. Its schema is beside the pages of the [integration service](../project-management/integration-service/calls.md#credentials).
+No entry in a workload's spec, no LLM profile, and no image pull takes a `github-webhook-secret`.
 
 For a `codex-login` and an `agy-login`, the server [renews the access token](rotation.md#sign-ins-that-change-in-use). The end of that token isn't the end of the sign-in. Expiry stays `unknown`.
 

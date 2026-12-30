@@ -62,7 +62,6 @@ A schema checks the values. If an address is missing, Helm and Argo CD refuse to
 | `postgres.passwordSecret` | Yes | The name and key of an existing Secret |
 | `temporal.address`, `temporal.namespace` | Yes | |
 | `nats.url`, `nats.credentialsSecret` | Yes | |
-| `webhooks.github.secret` | No | The name and key of an existing Secret. Without it, the server refuses webhooks. A secret alone doesn't turn reception on |
 | `networkPolicy.from` | Yes, unless the policy is off | Who can reach the port |
 | `route.parentRefs`, `route.hostnames` | No | Turns the `HTTPRoute` on |
 | `config` | No | More settings for `config.toml`, as TOML text in a string. Helm reads each number in the values as a float, so a map would turn `8443` into `8443.0`, which the server refuses |
@@ -87,7 +86,7 @@ The web UI's own address needs the same, and so does the address for webhooks, `
 
 ## Who can reach it
 
-The API's port has no sign-in, and answers health checks. Signed webhooks arrive on a second port. Because the server opens it only with a `server.webhook_address`, a webhook secret alone no longer turns reception on, and the chart still has to get both. The web UI comes later on a port of its own, and can only read until afakt has a sign-in. Routes that change something or handle secrets answer only on a Unix socket, and the chart turns no socket on.
+The API's port has no sign-in, and answers health checks. Signed webhooks arrive on a second port. Because the server opens it only with a `server.webhook_address`, the chart still has to get one. For the webhook's secret, which the server keeps in its [secret store](../../engineering/architecture/github-webhooks/index.md#today), the chart doesn't need a value. The web UI comes later on a port of its own, and can only read until afakt has a sign-in. Routes that change something or handle secrets answer only on a Unix socket, and the chart turns no socket on.
 
 - **The network policy** lets in only the sources from the values. The schema refuses an empty source, because that would let in every pod. The policy needs a network plugin that enforces it. It separates pods from each other, but another network program on the node can accept traffic before the policy sees it. The rehearsal showed that.
 - **The route** passes on only GitHub's webhooks, because its Gateway can be public. It has to lead to the port for webhooks, since the API's port no longer has that route. The web UI later gets a route of its own. With a shared one, one wrong value could publish a web UI without a sign-in.
@@ -109,7 +108,7 @@ Liveness never asks `/readyz`, because a restart doesn't repair Temporal or NATS
 
 The chart mounts each Secret as a file and passes only the path. That way, passwords don't get into the values, the rendered chart, or an environment variable. `fsGroup` gives the files to the server's group, with the mode `0440`. Kubernetes' usual `0644` would let every user in the container read them.
 
-A new value needs a restart, because the server reads the PostgreSQL password and the webhook key only when it starts. Argo CD renders the chart without looking into the cluster, and doesn't notice that a Secret has changed. The operator restarts the pod. Tools exist that do it automatically, and `podAnnotations` is there for them.
+Only at its start does the server read the PostgreSQL password. A new value needs a restart, and Argo CD, which renders the chart without looking into the cluster, doesn't notice that a Secret has changed. Somebody restarts the pod. Tools exist that do it automatically, and `podAnnotations` is there for them.
 
 Where the Secrets come from is up to the operator.
 

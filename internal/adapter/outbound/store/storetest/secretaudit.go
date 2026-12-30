@@ -53,18 +53,23 @@ func SecretAudit(t *testing.T, log auditLog, database *sql.DB) {
 	pulled.GrantID = secret.NewGrantID(time.Now(), idbytes.New())
 	pulled.Part, pulled.Purpose = secret.ImageRegistry, secret.ImagePull
 
+	checked := loaded // A check of webhooks, which has no launch.
+	checked.GrantID = secret.NewGrantID(time.Now(), idbytes.New())
+	checked.Part, checked.Purpose = secret.WebhookReceiver, secret.WebhookSignature
+
 	other := created
 	other.SecretID, other.Actor = secret.NewID(time.Now(), idbytes.New()), "second"
 
 	var everything secret.AuditQuery
 
-	refuseValues(t, log, created, granted, loaded, pulled)
-	refuseLaunches(t, log, granted, created, loaded, pulled)
+	refuseValues(t, log, created, granted, loaded, pulled, checked)
+	refuseLaunches(t, log, granted, created, loaded, pulled, checked)
 	refuseMismatchedParts(t, log, loaded, pulled)
+	refuseMismatchedParts(t, log, loaded, checked)
 	checkEntries(t, log, everything)
 	checkCreation(t, log, created.SecretID, false)
 
-	for _, entry := range []secret.AuditEntry{created, other, granted, loaded, pulled} {
+	for _, entry := range []secret.AuditEntry{created, other, granted, loaded, pulled, checked} {
 		must(t, log.AppendSecretAudit(t.Context(), entry))
 	}
 
@@ -81,12 +86,13 @@ func SecretAudit(t *testing.T, log auditLog, database *sql.DB) {
 	last := created
 	last.Actor = "last"
 
-	records := checkEntries(t, log, everything, created, other, granted, loaded, pulled, last)
+	records := checkEntries(t, log, everything, created, other, granted, loaded, pulled,
+		checked, last)
 	checkQueries(t, log, created.SecretID, sharedTime(t, records),
-		created, granted, loaded, pulled, last)
+		created, granted, loaded, pulled, checked, last)
 	checkNoColumnHolds(t, database, madeUp)
 	refuseChanges(t, database)
-	checkEntries(t, log, everything, created, other, granted, loaded, pulled, last)
+	checkEntries(t, log, everything, created, other, granted, loaded, pulled, checked, last)
 }
 
 // sharedTime returns the time of the first and the last entry, which is one.
@@ -178,15 +184,15 @@ func refuseLaunches(
 	}
 }
 
-// refuseMismatchedParts expects image-registry and image-pull to appear only together.
+// refuseMismatchedParts expects a part with a purpose of its own to appear only with it.
 func refuseMismatchedParts(
-	t *testing.T, log secrets.AuditLog, loaded, pulled secret.AuditEntry,
+	t *testing.T, log secrets.AuditLog, loaded, own secret.AuditEntry,
 ) {
 	t.Helper()
 
-	loaded.Purpose, pulled.Purpose = secret.ImagePull, secret.ProfileLoad
+	loaded.Purpose, own.Purpose = own.Purpose, secret.ProfileLoad
 
-	for _, entry := range []secret.AuditEntry{loaded, pulled} {
+	for _, entry := range []secret.AuditEntry{loaded, own} {
 		err := log.AppendSecretAudit(t.Context(), entry)
 		checkRefusal(t, err, "secret_audit_events_event_grant_check")
 	}

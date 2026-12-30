@@ -23,7 +23,7 @@ import (
 )
 
 const (
-	madeUpValue = "made-up-91c4"
+	madeUpValue = "made-up-91c4-as-long-as-each-type-takes"
 	secretName  = "claude"
 )
 
@@ -337,7 +337,7 @@ func TestCreateAndGrant(t *testing.T) {
 		grant, err := fix.service.GrantModelRequests(t.Context(), record.ID, "launch")
 
 		switch {
-		case kind == secret.GitHubPackagesToken, kind == secret.SSHKey, kind == secret.GitHubApp:
+		case !kind.ForGateway():
 			if !errors.Is(err, secrets.ErrNotAllowed) || len(fix.database.entries) != 1 {
 				t.Errorf("%s: %v", kind, err)
 			}
@@ -472,7 +472,7 @@ func TestGrantForProfile(t *testing.T) {
 		want.GrantID, want.Part, want.Purpose = grant.ID, secret.LLMGateway, secret.ProfileLoad
 
 		switch {
-		case kind == secret.GitHubPackagesToken, kind == secret.SSHKey, kind == secret.GitHubApp:
+		case !kind.ForGateway():
 			if !errors.Is(err, secrets.ErrNotAllowed) || len(fix.database.entries) != 1 {
 				t.Errorf("%s: %v", kind, err)
 			}

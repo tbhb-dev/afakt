@@ -20,12 +20,9 @@ nats:
   url: ""  # nats://HOST:PORT, without a user
   credentialsSecret: {name: "", key: ""}  # An existing Secret
 
-# The key of GitHub's webhooks, in an existing Secret. Setting it alone leaves
-# webhook reception off: the server also needs server.webhook_address, which
-# the chart doesn't set yet. Without the key, the server refuses webhooks.
-# webhooks:
-#   github:
-#     secret: {name: "", key: ""}
+# No value here turns GitHub's webhooks on. The chart doesn't set
+# server.webhook_address yet. Their secret is a github-webhook-secret in the
+# server's secret store, which a server with PostgreSQL can't create yet.
 
 # More settings for config.toml, as TOML text in a string. The text goes into a
 # ConfigMap and the schema can't check it, so don't put a password into it.

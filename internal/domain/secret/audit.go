@@ -23,11 +23,13 @@ const (
 
 // The part of the server that gets a grant, and what it gets it for.
 const (
-	LLMGateway    = "llm-gateway"
-	ModelRequests = "model-requests"
-	ProfileLoad   = "profile-load" // Loading an LLM profile's secret, for no launch.
-	ImageRegistry = "image-registry"
-	ImagePull     = "image-pull" // One pull of afakt's private image, for no launch.
+	LLMGateway       = "llm-gateway"
+	ModelRequests    = "model-requests"
+	ProfileLoad      = "profile-load" // Loading an LLM profile's secret, for no launch.
+	ImageRegistry    = "image-registry"
+	ImagePull        = "image-pull"       // One pull of afakt's private image, for no launch.
+	WebhookReceiver  = "webhook-receiver" // Checks the signatures of webhooks, for no launch.
+	WebhookSignature = "webhook-signature"
 )
 
 // AuditEntry is one entry of the audit log. It never holds a value. Fields that

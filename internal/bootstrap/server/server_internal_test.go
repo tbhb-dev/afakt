@@ -8,13 +8,10 @@ import (
 	"bytes"
 	"context"
 	"crypto/ed25519"
-	"crypto/hmac"
 	"crypto/rand"
 	"crypto/rsa"
-	"crypto/sha256"
 	"crypto/x509"
 	"encoding/base64"
-	"encoding/hex"
 	"encoding/json/v2"
 	"encoding/pem"
 	"errors"
@@ -50,6 +47,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/temporalserver"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage/vmimagetest"
+	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/config"
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
 	"go.tbhb.dev/afakt/internal/domain/secret"
@@ -59,6 +57,9 @@ import (
 )
 
 const unixNetwork, apiListens = "unix", "listening" // apiListens is a log message.
+
+// saveMargin is far more than what doesn't wait for a save needs to end before it.
+const saveMargin = 200 * time.Millisecond
 
 // Capture the actual ephemeral ports without reserving and releasing a port.
 type listenerLog struct {
@@ -91,14 +92,6 @@ func (l listenerLog) Handle(ctx context.Context, record slog.Record) error {
 
 func (l listenerLog) WithAttrs(attrs []slog.Attr) slog.Handler {
 	return listenerLog{l.Handler.WithAttrs(attrs), l.addresses, l.message}
-}
-
-func requireOK(t *testing.T, err error) {
-	t.Helper()
-
-	if err != nil {
-		t.Fatal(err)
-	}
 }
 
 // socketFolder returns a private folder whose path is short enough for a socket.
@@ -180,7 +173,7 @@ func listenerConfig(host, socket string) config.Config {
 	return config.Config{
 		Addresses:            addresses,
 		Folders:              unset.Folders,
-		PostgresPasswordFile: "", NATSCredsFile: "", WebhookSecretFile: "",
+		PostgresPasswordFile: "", NATSCredsFile: "",
 		Version: "test",
 
 		Port: 0, Source: "test", WorkerName: "", Worker: unset.Worker,
@@ -275,7 +268,9 @@ func checkStreamFault(t *testing.T, state, fault string, use ...func(webhooks st
 
 	cfg := listenerConfig("127.0.0.1", "")
 	cfg.Folders.Store = state
-	address, webhooks, stop := serve(t, cfg, slog.NewTextHandler(&logs, nil))
+	address, webhooks, send, stop := serve(t, cfg, slog.NewTextHandler(&logs, nil),
+		secretstoretest.NewFake(0))
+	createWebhookSecret(t, send, "hooks", webhookKey)
 
 	status, _ := caller(t, "tcp", address)("GET /healthz", "")
 	if status != http.StatusOK {
@@ -299,8 +294,8 @@ func checkStreamFault(t *testing.T, state, fault string, use ...func(webhooks st
 
 const pullRequestCommit = "6dcb09b5b57875f334f61aebed695e2e4193db5e"
 
-// webhookKey signs the webhooks of these tests.
-const webhookKey = "test"
+// webhookKey signs the webhooks of these tests. It's as short as a secret can be.
+const webhookKey = "made-up-webhook-key-of-the-tests"
 
 // marked is in each text of pullRequest that a stranger can write.
 const marked = "text-of-a-stranger-7c1f"
@@ -311,17 +306,20 @@ const pullRequest = `{"action":"opened","number":42,"repository":{"id":1296269},
 	`"head":{"ref":"` + marked + `","sha":"` + pullRequestCommit + `"},` +
 	`"updated_at":"2026-01-15T09:30:00Z"}}`
 
-// serve starts the server with the webhook's key. It returns the address of the API, that
-// of the webhook route, and what stops the server.
-func serve(t *testing.T, cfg config.Config, handler slog.Handler) (string, string, func()) {
+// sender sends one request to the server's socket.
+type sender = func(target, body string) (int, string)
+
+// serve starts the server with the webhook's listener. It returns the address of the API,
+// that of the webhook route, what sends a request to the socket, and what stops the server.
+func serve(
+	t *testing.T, cfg config.Config, handler slog.Handler, values secrets.ValueStore,
+) (string, string, sender, func()) {
 	t.Helper()
 
 	cfg.Server.WebhookAddress = "127.0.0.1"
+	cfg.Server.Socket = filepath.Join(socketFolder(t), "s")
 
-	cfg.WebhookSecretFile = filepath.Join(t.TempDir(), "webhook-secret")
-	requireOK(t, os.WriteFile(cfg.WebhookSecretFile, []byte(webhookKey), 0o600))
-
-	addresses, done := make(chan string, 1), make(chan error, 1)
+	addresses, done := make(chan string, 2), make(chan error, 1)
 	webhooks := make(chan string, 1)
 	ctx, stop := context.WithCancel(t.Context())
 	t.Cleanup(stop)
@@ -330,29 +328,29 @@ func serve(t *testing.T, cfg config.Config, handler slog.Handler) (string, strin
 		listenerLog{handler, webhooks, "listening for webhooks"}, addresses, apiListens,
 	})
 
-	go func() { done <- Run("")(ctx, log, cfg) }()
+	var images secrets.Pull
+
+	go func() { done <- run(ctx, log, cfg, values, secretProviders(""), noProvider(), images) }()
 
 	var address string
 
-	select {
-	case address = <-addresses:
-	case err := <-done:
-		t.Fatal("the server didn't start:", err)
-	case <-time.After(time.Minute):
-		t.Fatal("no listener")
+	for range 2 {
+		select {
+		case listening := <-addresses:
+			if listening != cfg.Server.Socket {
+				address = listening
+			}
+		case err := <-done:
+			t.Fatal("the server didn't start:", err)
+		case <-time.After(time.Minute):
+			t.Fatal("no listener")
+		}
 	}
 
-	return address, <-webhooks, func() {
+	return address, <-webhooks, caller(t, unixNetwork, cfg.Server.Socket), func() {
 		stop()
 		requireOK(t, <-done)
 	}
-}
-
-func sign(key, body string) string {
-	mac := hmac.New(sha256.New, []byte(key))
-	_, _ = mac.Write([]byte(body))
-
-	return "sha256=" + hex.EncodeToString(mac.Sum(nil))
 }
 
 // deliver sends a pull_request webhook as GitHub does, and returns the status.
@@ -433,9 +431,10 @@ func TestPullRequestWebhook(t *testing.T) {
 	var stream func() jetstream.Stream
 
 	cfg.NATSURL, stream = startBroker(t)
+	values := secretstoretest.NewFake(0)
 
-	_, address, stop := serve(t, cfg, slog.Default().Handler())
-	defer stop()
+	_, address, send, stop := serve(t, cfg, slog.Default().Handler(), values)
+	addWebhookSecrets(t, address, send)
 
 	signed := sign(webhookKey, pullRequest)
 	changed := strings.Replace(pullRequest, `"number":42`, `"number":43`, 1)
@@ -475,6 +474,8 @@ func TestPullRequestWebhook(t *testing.T) {
 			`"version":"`+pullRequestCommit+`","changedAt":"2026-01-15T09:30:00Z"}`)
 	checkEvent(t, stream(), 2, "afakt.external.github.9.pull", "bare",
 		`{"kind":"pull","id":"7","repositoryID":"9","version":"`+pullRequestCommit+`"}`)
+	stop()
+	checkWebhookRestarts(t, cfg, values)
 }
 
 // checkEvent compares a whole message of the stream, so that nothing else can be in it.

@@ -57,6 +57,8 @@ go_library(
         "migrations/0040_create_forge_connections.up.sql",
         "migrations/0041_create_forge_installations.up.sql",
         "migrations/0042_create_integrations.up.sql",
+        "migrations/0043_allow_webhook_secret.up.sql",
+        "migrations/0044_validate_webhook_secret.up.sql",
     ],
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite",
     visibility = ["//:__subpackages__"],

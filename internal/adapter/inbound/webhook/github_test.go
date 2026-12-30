@@ -36,7 +36,9 @@ const (
 
 var errAway = errors.New("NATS is away")
 
-func keyOf(text string) secret.Bytes { return secret.NewBytes([]byte(text)) }
+func keyOf(text string) func() secret.Bytes {
+	return func() secret.Bytes { return secret.NewBytes([]byte(text)) }
+}
 
 // A refusal that leaves the body unread is sent at once, while the body is still unsent. It
 // needs a real socket, because net/http decides there when the answer leaves.
@@ -269,6 +271,33 @@ func TestGitHubWithoutSecret(t *testing.T) {
 
 	if rec.Code != http.StatusUnauthorized {
 		t.Error("status", rec.Code)
+	}
+}
+
+// The copy of the key can be empty a moment after it wasn't. A request asks for it once,
+// so no second answer lets a body through that anybody can sign: one under the empty key.
+func TestKeyReadOnce(t *testing.T) {
+	t.Parallel()
+
+	for signedWith, status := range map[string]int{
+		key: http.StatusAccepted, "": http.StatusUnauthorized,
+	} {
+		reads := 0
+		handler := webhook.GitHub(slog.New(slog.DiscardHandler), func() secret.Bytes {
+			if reads++; reads > 1 {
+				return secret.Bytes{}
+			}
+
+			return keyOf(key)()
+		}, func(context.Context, event.External) error { return nil })
+		mac := hmac.New(sha256.New, []byte(signedWith))
+		_, _ = mac.Write([]byte(payload))
+		req := request(t, payload)
+		req.Header.Set("X-Hub-Signature-256", "sha256="+hex.EncodeToString(mac.Sum(nil)))
+
+		if got := serve(handler, req).Code; got != status || reads != 1 {
+			t.Errorf("signed with %q: status %d after %d reads of the key", signedWith, got, reads)
+		}
 	}
 }
 

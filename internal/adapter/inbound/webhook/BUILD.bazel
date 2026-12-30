@@ -11,7 +11,6 @@ go_library(
     srcs = [
         "doc.go",
         "github.go",
-        "secret.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/adapter/inbound/webhook",
     visibility = ["//:__subpackages__"],
@@ -27,7 +26,6 @@ go_test(
     srcs = [
         "github_test.go",
         "limits_test.go",
-        "secret_test.go",
     ],
     visibility = ["//:__pkg__"],
     deps = [

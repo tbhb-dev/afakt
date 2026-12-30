@@ -763,6 +763,7 @@ func TestSecretProviders(t *testing.T) {
 	want[secret.GitHubApp] = "*githubapp.Provider"
 	want[secret.GitHubPackagesToken] = "*githubpackages.Provider"
 	want[secret.SSHKey] = "*sshkey.Provider"
+	want[secret.GitHubWebhookKey] = "githubwebhook.Provider"
 
 	if !maps.Equal(got, want) {
 		t.Errorf("providers %v, want %v", got, want)
@@ -1132,5 +1133,13 @@ func checkSignIn(t *testing.T, test signInCase) {
 	if string(second.Value()) != test.renewed || second.Version != 2 {
 		t.Errorf("the renewed file changed: %d bytes, version %d",
 			len(second.Value()), second.Version)
+	}
+}
+
+func requireOK(t *testing.T, err error) {
+	t.Helper()
+
+	if err != nil {
+		t.Fatal(err)
 	}
 }

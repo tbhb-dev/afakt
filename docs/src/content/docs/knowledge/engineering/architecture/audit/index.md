@@ -138,7 +138,7 @@ One operator doesn't need these yet. They can come later without a change to the
 
 - **There's one table, `secret_audit_events`,** for two actions.
 - **`created` is an attempt.** `internal/app/secrets` writes it before it stores the value and the secret's record. After a crash halfway, the next start uses the entry to find the value and delete it.
-- **`granted` is a load.** The code in `internal/app/llmprofiles` asks for it when it loads the secret of an LLM profile into memory, with the purpose `profile-load`. Later requests use the value from memory. The renewal of an `agy` sign-in loads it with the same purpose, and each download of afakt's private image has an entry with the purpose `image-pull`. A third purpose, `model-requests`, has code, and nothing calls it.
+- **`granted` is a load.** The code in `internal/app/llmprofiles` asks for it when it loads the secret of an LLM profile into memory, with the purpose `profile-load`. Later requests use the value from memory. The renewal of an `agy` sign-in loads it with the same purpose, and each download of afakt's private image has an entry with the purpose `image-pull`. The webhook receiver's read of its secret has one with `webhook-signature`. A third purpose, `model-requests`, has code, and nothing calls it.
 - **Model requests don't have the grant's ID yet.** `Resolve` in the same package returns the secret and its version, and drops the ID. The decision for that link exists, and nobody has built it.
 - **The entry comes first.** If the server can't write it, the action fails with `audit-unavailable`.
 - **The table only grows.** Triggers in both databases refuse to change or delete an entry.

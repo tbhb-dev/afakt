@@ -126,6 +126,10 @@ func checkFields(t *testing.T, kind secret.Type, fields map[string]schemaField) 
 		want.Description, want.Type = field.Description, "string"
 		want.MinLength, want.MaxLength = 1, longest
 
+		if kind == secret.GitHubWebhookKey {
+			want.MinLength, want.MaxLength = 32, 1024
+		}
+
 		if name == "appID" {
 			want.Type, want.MinLength, want.MaxLength = "integer", 0, 0
 			want.Minimum, want.Maximum = 1, 1<<53-1
@@ -151,6 +155,10 @@ func grantAny(ctx context.Context, fix fixture, record secret.Secret) (secrets.G
 		return fix.service.GrantImagePull(ctx, record.ProjectID)
 	}
 
+	if record.Type == secret.GitHubWebhookKey {
+		return fix.service.GrantWebhookCheck(ctx, record.ProjectID)
+	}
+
 	return fix.service.GrantForProfile(ctx, record.ID)
 }
 
@@ -168,6 +176,7 @@ func TestOldItemsAreMissing(t *testing.T) {
 		secret.OpenAIAPIKey:        "12345",
 		secret.GeminiAPIKey:        `"made-up"`,
 		secret.GitHubPackagesToken: "ghp_madeUp",
+		secret.GitHubWebhookKey:    "made-up-short",
 		// The types of keys came after data, so they have no old items.
 		secret.GitHubApp: "", secret.SSHKey: "",
 	}

@@ -102,6 +102,8 @@ afakt corrects these faults itself, or they're over after a while. Nobody has to
 
 [afakt can't read a value in GitHub's webhook](../../faults/github-webhook-unreadable.md): the first reader brings the need for this alarm too.
 
+[The server has no secret for GitHub's webhooks](../../faults/webhook-secret-missing.md): each webhook gets 401. The first reader brings the need for this alarm as well.
+
 [NATS can't keep the store for workload content](../../faults/content-store-unavailable.md). Workloads don't use the bucket yet.
 
 [A worker's name is in use](../../faults/worker-name-in-use.md): the server refuses its reports, and nothing places a workload by those reports yet. Once the server picks the worker, the fault needs an alarm. Workers don't claim starts yet either. When they do, [a claimed start that its worker no longer has](../../faults/workload-start-lost.md) needs one too, because someone loses their work.

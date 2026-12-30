@@ -157,13 +157,11 @@ func TestRenamedEnvironmentBindings(t *testing.T) {
 
 	assets := filepath.Join(root, "assets")
 	credentials := filepath.Join(root, "nats.creds")
-	secret := filepath.Join(root, "github.secret")
 	env := map[string]string{
-		configEnv:                           path,
-		"AFAKT_SERVER_PORT":                 "4321",
-		assetsEnv:                           assets,
-		"AFAKT_NATS_CREDENTIALS_FILE":       credentials,
-		"AFAKT_WEBHOOKS_GITHUB_SECRET_FILE": secret,
+		configEnv:                     path,
+		"AFAKT_SERVER_PORT":           "4321",
+		assetsEnv:                     assets,
+		"AFAKT_NATS_CREDENTIALS_FILE": credentials,
 	}
 	lookup := func(key string) (string, bool) {
 		value, ok := env[key]
@@ -177,7 +175,7 @@ func TestRenamedEnvironmentBindings(t *testing.T) {
 	}
 
 	if got.Port != 4321 || got.Source != "AFAKT_SERVER_PORT" || got.Folders.Assets != assets ||
-		got.NATSCredsFile != credentials || got.WebhookSecretFile != secret {
+		got.NATSCredsFile != credentials {
 		t.Errorf("unexpected configuration: %+v", got)
 	}
 }

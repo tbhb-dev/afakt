@@ -57,6 +57,7 @@ type Creator struct {
 	stopped   chan struct{}
 	saving    sync.WaitGroup
 	renewals  map[string]*renewal
+	webhook   *WebhookKey // Set by Follow, for a server that takes webhooks.
 }
 
 // Refusal says why a server can create no secrets, or returns nil. postgres says that its
@@ -328,7 +329,12 @@ func (c *Creator) save(
 	saveCtx, stop := context.WithTimeout(context.WithoutCancel(ctx), SaveLimit)
 	defer stop()
 
-	return c.service.Create(saveCtx, req.Actor, rec, res.Data)
+	stored, err := c.service.Create(saveCtx, req.Actor, rec, res.Data)
+	if err == nil && stored.Type == secret.GitHubWebhookKey && c.webhook != nil {
+		c.webhook.Read(saveCtx) // A failure leaves the secret stored.
+	}
+
+	return stored, err
 }
 
 func errCheckRequired() error {

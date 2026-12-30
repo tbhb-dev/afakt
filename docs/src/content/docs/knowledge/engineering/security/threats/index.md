@@ -38,7 +38,7 @@ On each page, **Taxonomy** gives the threat's number in the Agentic Security Ini
 | [R18](proxy-past-the-receiver.md) | Proxy that leads past the receiver | Critical | `Unlikely` | High | None |
 | [R19](receiver-takeover.md) | Server taken over through the webhook receiver | Critical | `Unlikely` | High | [C19](../controls/webhook-signature.md) |
 
-**The ratings of the webhook threats assume that the operator has opened the route to the internet** with a proxy or tunnel. Without one, strangers can't reach it. [Don't open it yet](../../architecture/github-webhooks/index.md#today).
+**The ratings of the webhook threats assume that the operator has opened the route to the internet** with a proxy or tunnel. Without one, strangers can't reach it.
 
 ## Not registered
 
