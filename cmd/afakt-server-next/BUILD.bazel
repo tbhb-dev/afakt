@@ -65,9 +65,12 @@ go_test(
     srcs = [
         "main_test.go",
         "modules_test.go",
+        "routes_test.go",
         "temporal_test.go",
     ],
+    data = [":afakt-server-next"],
     embed = [":afakt-server-next_lib"],
+    env = {"AFAKT_SERVER_NEXT_TEST_BIN": "$(rlocationpath :afakt-server-next)"},
     deps = [
         "//internal/modules/projects",
         "//internal/platform/cli",
@@ -79,7 +82,12 @@ go_test(
         "//internal/platform/idbytes",
         "//internal/platform/temporalserver",
         "//internal/platform/typeid",
+        "//sdk/go/common",
+        "//sdk/go/models",
+        "//sdk/go/secrets",
+        "//sdk/go/system",
         "//vendor/go.temporal.io/sdk/client",
         "//vendor/go.temporal.io/sdk/workflow",
+        "@rules_go//go/runfiles",
     ],
 )

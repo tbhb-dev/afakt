@@ -118,14 +118,18 @@ func registerModules(deps moduleDeps) (moduleHooks, error) {
 	}
 
 	secretsHandler, err := secretsapi.New(secretsapi.Deps{
-		Log: deps.log.With("api", "secrets"), Secrets: secretsMod.Facade(), ProjectID: projects.DefaultID,
+		Log:       deps.log.With("api", "secrets"),
+		Secrets:   secretsMod.Facade(),
+		ProjectID: projects.DefaultID,
 	})
 	if err != nil {
 		return moduleHooks{}, fmt.Errorf("build secrets routes: %w", err)
 	}
 
 	modelsHandler, err := modelsapi.New(modelsapi.Deps{
-		Log: deps.log.With("api", "models"), Profiles: modelsMod.Facade(), ProjectID: projects.DefaultID,
+		Log:       deps.log.With("api", "models"),
+		Profiles:  modelsMod.Facade(),
+		ProjectID: projects.DefaultID,
 	})
 	if err != nil {
 		return moduleHooks{}, fmt.Errorf("build models routes: %w", err)
