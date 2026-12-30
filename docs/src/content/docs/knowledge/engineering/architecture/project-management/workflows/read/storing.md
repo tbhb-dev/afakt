@@ -29,7 +29,7 @@ This page says what the [read workflow](index.md) does with a record from the fo
 | afakt has the last word, as for a work item | The edit is a [request](#edits-that-need-a-right) |
 | Both sides changed, and afakt has the last word | afakt's version stays, for the parts that both changed. The one outside gets it back through the list of changes to send |
 | afakt doesn't know the record | It makes one that has a link and its [source](../../../work-management/index.md#parts-of-every-record). A [stranger's](#strangers) issue arrives as a request |
-| The forge [no longer has the record](../../integrations.md#external-records) | The link says so. An open pull ends as `closed`, and a work item or a question goes on without its issue |
+| The forge [no longer has the record](../../integrations.md#external-records) | The link says so. An open pull ends as `Closed`, and a work item or a question goes on without its issue |
 
 **All that belongs together changes in one transaction.** A pull changes together with its head, and with the reviews and checks of that head. Workflows then never see a new verdict next to an old head. The [change events](../../../events/delivery.md#from-a-change-to-the-stream) commit there too.
 
@@ -57,7 +57,7 @@ A pull can contain [configuration files](../../../change-management/environments
 | Edit on the forge | If the person may do that | Otherwise |
 | --- | --- | --- |
 | Another title or text for an issue | The item gets a new version | The issue gets the old text back |
-| Closing an issue as finished | The item becomes `done` if [its conditions](../../../work-management/work-items.md#conditions-for-done) hold. If not, the issue opens again, with a comment that says what's missing | The issue opens again |
+| Closing an issue as finished | The item becomes `Done` if [its conditions](../../../work-management/work-items.md#conditions-for-done) hold. If not, the issue opens again, with a comment that says what's missing | The issue opens again |
 | Closing an issue as not planned | afakt [drops the item](../../../work-management/work-items.md#parents-and-children) with that reason, unless it still has an open child, pull, or change. In that case, the issue opens again, with a comment that names them | The issue opens again |
 | Opening an issue again | The item opens again too | The issue closes again |
 | A comment on a question's issue | It becomes an answer, if [the right person](#approvals) wrote it | Only a comment, without an effect |
@@ -77,6 +77,6 @@ Nobody gets around an approval by editing on the forge:
 
 - **A changed text is a new version.** The approval belongs to the old one, and the item goes [back to a review](../../../work-management/workflows/work-item/index.md#moves). That's the same for an edit in afakt.
 - **A verdict is about one commit,** and never about a later head. For an approval, afakt also has to know which versions of the items and the plan [the reviewer saw](../../../work-management/reviews.md#verdicts).
-- **When somebody dismisses a review on GitHub,** an approval stops counting. After `changes-requested`, the findings are still open, because only [a reviewer closes them](../../../work-management/reviews.md#verdicts) (proposed).
+- **When somebody dismisses a review on GitHub,** an approval stops counting. After `ChangesRequested`, the findings are still open, because only [a reviewer closes them](../../../work-management/reviews.md#verdicts) (proposed).
 - **An answer needs the right author, and nobody else may have edited it.** On GitHub, others with write access can change a comment, and its [API says who did](https://docs.github.com/en/graphql/reference/interfaces). An edited answer counts only if each editor is the person that the question is for.
 - **What comes from afakt's own account never counts as a person's.** Agents write under it.

@@ -32,7 +32,7 @@ A [build](../architecture/work-management/workflows/build/index.md) starts from 
 
 ## Effect
 
-The build ends as `outdated`, without sending its commit to the forge. Severity is 3, because the work needs one more run.
+The build ends as `Outdated`, without sending its commit to the forge. Severity is 3, because the work needs one more run.
 
 ## Cause
 

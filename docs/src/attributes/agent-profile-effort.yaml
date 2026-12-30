@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: Attribute
+title: Effort
+x-afakt-id: 01mb2875mtegvvqdne828z6k7m
+x-afakt-attribute-status: draft
+x-afakt-relations:
+  part-of: [../objects/agent-profile.yaml]
+x-afakt-attribute:
+  kind: core
+  from: >-
+    Planned as `spec` of `GET /api/v1/agent-profiles/{name}`, see the
+    [design](../content/docs/knowledge/engineering/architecture/agents/tasks-and-conversations.md#routes). `main`
+    doesn't have it yet
+  values:
+    Low:
+      words: Low
+    Medium:
+      words: Medium
+    High:
+      words: High
+    XHigh:
+      words: Extra high
+    Max:
+      words: Max

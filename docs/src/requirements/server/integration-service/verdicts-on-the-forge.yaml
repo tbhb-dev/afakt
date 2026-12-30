@@ -24,7 +24,7 @@ x-afakt-verification:
   changes-requested:
     method: test
     level: part
-    shows: After the verdict `changes-requested`, the check on the forge has failed, and links to the findings.
+    shows: After the verdict `ChangesRequested`, the check on the forge has failed, and links to the findings.
   new-head:
     method: test
     level: part

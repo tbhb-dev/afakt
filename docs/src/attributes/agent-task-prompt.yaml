@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: Attribute
+title: Prompt
+x-afakt-id: 01mb287aprfh8rc7p5npqhfn00
+x-afakt-attribute-status: draft
+x-afakt-relations:
+  part-of: [../objects/agent-task.yaml]
+x-afakt-attribute:
+  kind: core
+  from: >-
+    Planned as `spec` of `GET /api/v1/agent-tasks/{id}`, see the
+    [design](../content/docs/knowledge/engineering/architecture/agents/tasks-and-conversations.md#routes). `main`
+    doesn't have it yet

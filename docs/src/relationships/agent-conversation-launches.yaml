@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: Relationship
+title: Launches
+x-afakt-id: 01mb287c0xe41t4w00nr9fpyt0
+x-afakt-relationship-status: draft
+x-afakt-relations:
+  part-of: [../objects/agent-conversation.yaml]
+x-afakt-relationship:
+  to: ../content/docs/knowledge/terms/agent-launch.md
+  count: many
+  says: Each one is a run of the harness.

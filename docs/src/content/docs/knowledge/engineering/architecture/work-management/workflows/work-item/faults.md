@@ -30,9 +30,9 @@ The [common rules](../common-rules.md#pauses-stops-and-cancellation) apply. For 
 
 | Fault | Effect | What shows it | Response | Score |
 | --- | --- | --- | --- | --- |
-| A criterion counts as met with evidence from another commit or release, or from before the last change | The item is `done`, and the product doesn't do what it says | `FinishItem` compares the commit, or those of the release, with the merges of all pulls, and the time with the end of the last change | Treat the evidence as missing | 3 × 2 = 6, critical |
+| A criterion counts as met with evidence from another commit or release, or from before the last change | The item is `Done`, and the product doesn't do what it says | `FinishItem` compares the commit, or those of the release, with the merges of all pulls, and the time with the end of the last change | Treat the evidence as missing | 3 × 2 = 6, critical |
 | A criterion without a result counts as met | The same | `FinishItem` needs a verification for each criterion | Verify again | 3 × 2 = 6, critical |
-| A criterion, a child, a pull, or a change isn't the same any more while the item finishes | The item is over with open work below it | The check and the change are one transaction | The item is still `open`, and the workflow reads it again | 3 × 2 = 6, critical |
+| A criterion, a child, a pull, or a change isn't the same any more while the item finishes | The item is over with open work below it | The check and the change are one transaction | The item is still `Open`, and the workflow reads it again | 3 × 2 = 6, critical |
 | A build begins for a version without an approval | An agent works for nothing, and its head can't merge | The versions in the build's result | Keep the head, and wait for the review of the new version | 1 × 3 = 3 |
 | A second build works on the same item and branch | One of them is for nothing | Temporal refuses the second ID, and `MayStart` a second launch | Wait for the first one | 1 × 2 = 2 |
 | The third failure doesn't count, because the workflow began again or another agent had the work | Launches go on without an end | The count comes from the database, and not from the workflow | Ask the operator | 2 × 2 = 4 |

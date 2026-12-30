@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: Call to Action
+title: Update
+x-afakt-id: 01mb2j8sjrfpkvk7rhgbftj05f
+x-afakt-call-to-action-status: draft
+x-afakt-relations:
+  part-of: [../objects/workload.yaml]
+x-afakt-call-to-action:
+  who: anyone
+  says: >-
+    Changes the lease, the restart policy, or a container's CPUs and memory. The priority can change until a worker
+    claims the instance. The server refuses the workload of a task or conversation with `WorkloadOwned`. Planned, and
+    `afakt` doesn't have the command yet.

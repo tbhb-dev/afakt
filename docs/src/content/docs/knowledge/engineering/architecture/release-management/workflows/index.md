@@ -78,9 +78,9 @@ In three cases, a program writes a work item, and nobody else does. Each case ha
 
 | After | Activity | Item |
 | --- | --- | --- |
-| The [second failed build](release/build-and-notes.md#a-failed-build) | `DropRelease` | A `defect` for the line, or the release as one more case in the open one |
+| The [second failed build](release/build-and-notes.md#a-failed-build) | `DropRelease` | A `Defect` for the line, or the release as one more case in the open one |
 | A [refusal](publication/attempts.md#after-a-refusal) by a destination | `OpenItem` | A work item with the reasons of the destination |
-| A [withdrawal](release/channels.md#a-withdrawal) | `OpenDefects` | A `defect` for each product with the bad code |
+| A [withdrawal](release/channels.md#a-withdrawal) | `OpenDefects` | A `Defect` for each product with the bad code |
 
 **Each of these items waits for the operator's yes,** after another agent has approved it. Completing the text and reviewing it [don't need that yes](../../work-management/workflows/common-rules.md#before-each-launch). These workflows are a new kind of automation, and [the rights of each origin](../../work-management/origins.md#rights-of-each-origin) have no row for them. Should they get one? That's an [open question](#open-questions). A withdrawal goes ahead without that yes, because only the repair has to wait.
 
@@ -92,7 +92,7 @@ A release counts as settled when nothing more has to happen for it. afakt works 
 | --- | --- |
 | `open` | Never |
 | `released` | Once it's in each channel that still takes it, at each destination there. After an undone withdrawal, that includes [taking off the mark](publication/attempts.md#the-writes-of-an-attempt) |
-| `withdrawn` | Once no destination offers it any more, unless the operator has left it there. Each product with the bad code has its `defect`, even if that still waits for a yes |
+| `withdrawn` | Once no destination offers it any more, unless the operator has left it there. Each product with the bad code has its `Defect`, even if that still waits for a yes |
 | `dropped` | Always |
 
 **A closed channel doesn't take the release any more.** That's the case if a newer one [has taken its place](release/channels.md#newer-releases) there, or if the operator has said no. A [wrong version](release/build-and-notes.md#a-wrong-version) closes every channel that the release isn't in yet. A refusal or the operator's answer can do the same for one destination. If the operator later says yes, the channel is open again.

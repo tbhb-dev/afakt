@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: Relationship
+title: Agent profile
+x-afakt-id: 01mb28787vft9s6vw5dy6d71rf
+x-afakt-relationship-status: draft
+x-afakt-relations:
+  part-of: [../objects/agent-task.yaml]
+x-afakt-relationship:
+  to: ../content/docs/knowledge/terms/agent-profile.md
+  count: one
+  says: Gives the settings, if the task uses one.

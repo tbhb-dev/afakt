@@ -24,7 +24,7 @@ Everything on this page is a proposal.
 
 Work often takes a detour, and the model has a place for each one:
 
-- a failed check, a failed [merge](pulls.md#merges), or the verdict `changes-requested`,
+- a failed check, a failed [merge](pulls.md#merges), or the verdict `ChangesRequested`,
 - a [question](questions.md) without an answer,
 - a change to the same record on both sides, where [one side has the last word](../project-management/integrations.md#what-afakt-syncs),
 - a pull that somebody merges on the forge without the verdicts that it needs.

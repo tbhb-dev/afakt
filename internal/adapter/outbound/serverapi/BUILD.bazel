@@ -15,6 +15,7 @@ go_library(
         "link.go",
         "llmprofiles.go",
         "report.go",
+        "results.go",
         "secrets.go",
         "status.go",
         "version.go",

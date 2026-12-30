@@ -101,6 +101,75 @@ func TestReplace(t *testing.T) {
 	}
 }
 
+var errFull = errors.New("the disk is full")
+
+// A step that fails leaves the old file, except for the folder's sync, which comes
+// after the rename. Record leaves no file after any of them.
+func TestFailedStep(t *testing.T) {
+	t.Parallel()
+
+	for _, step := range []atomicfile.Step{
+		atomicfile.Write, atomicfile.Sync, atomicfile.Rename, atomicfile.SyncFolder,
+	} {
+		t.Run(string(step), func(t *testing.T) {
+			t.Parallel()
+			checkFailedStep(t, step)
+		})
+	}
+}
+
+func checkFailedStep(t *testing.T, step atomicfile.Step) {
+	t.Helper()
+
+	folder := t.TempDir()
+	replaced, recorded := filepath.Join(folder, "old"), filepath.Join(folder, "new")
+
+	err := atomicfile.Replace(replaced, []byte("old"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var writer atomicfile.Writer
+
+	writer.Fail = func(at atomicfile.Step, _ string) error {
+		if at == step {
+			return errFull
+		}
+
+		return nil
+	}
+
+	replaceErr := writer.Replace(replaced, []byte("new"))
+	recordErr := writer.Record(recorded, []byte("new"))
+	got, err := atomicfile.Read(replaced)
+	left, globErr := filepath.Glob(filepath.Join(folder, "*"))
+
+	want := "old"
+	if step == atomicfile.SyncFolder {
+		want = "new"
+	}
+
+	failed := errors.Is(replaceErr, errFull) && errors.Is(recordErr, errFull)
+	if !failed || string(got) != want || len(left) != 1 || errors.Join(err, globErr) != nil {
+		t.Errorf("replace: %v, record: %v, old: %q, left: %v, %v",
+			replaceErr, recordErr, got, left, errors.Join(err, globErr))
+	}
+}
+
+func TestRecord(t *testing.T) {
+	t.Parallel()
+
+	var writer atomicfile.Writer
+
+	path := filepath.Join(t.TempDir(), "file")
+	err := writer.Record(path, []byte("once"))
+	got, readErr := atomicfile.Read(path)
+
+	if errors.Join(err, readErr) != nil || string(got) != "once" {
+		t.Errorf("record: %q, %v", got, errors.Join(err, readErr))
+	}
+}
+
 // Two commands that fetch the same image replace the same record. On Windows, an
 // ordinary rename or an ordinary read lets some of these fail.
 func TestReplaceTogether(t *testing.T) {
