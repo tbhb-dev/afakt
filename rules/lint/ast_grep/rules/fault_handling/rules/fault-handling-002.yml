@@ -19,7 +19,7 @@ ignores:
   - "internal/guest/**"
   - "internal/platform/testutil/**"
   - "internal/modules/faults/**"
-  - "internal/platform/faults/**"
+  - "internal/platform/retry/**"
   - "internal/modules/*/internal/guest/**"
   - "internal/httpapi/guest/**"
 constraints:

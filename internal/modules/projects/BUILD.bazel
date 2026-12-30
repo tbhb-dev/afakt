@@ -21,10 +21,7 @@ go_library(
 go_test(
     name = "projects_test",
     srcs = ["project_test.go"],
-    deps = [
-        ":projects",
-        "//internal/platform/typeid",
-    ],
+    deps = [":projects"],
 )
 
 gobco_test(

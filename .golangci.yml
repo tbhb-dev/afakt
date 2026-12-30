@@ -220,6 +220,7 @@ linters:
             - "!**/internal/modules/github/internal/webhook/**"
             - "!**/internal/platform/{activities,cli,cliprompt,config,database,dropwriter,events,faults,health}/**"
             - "!**/internal/platform/{httpserver,lintpackages,osdrivers,problemdetails,registryhttp}/**"
+            - "!**/internal/platform/retry/**"
             - "!**/internal/platform/{telemetry,temporalserver,temporalworker,testutil}/**"
           allow:
             - $gostd

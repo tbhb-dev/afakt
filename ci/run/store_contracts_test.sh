@@ -4,8 +4,8 @@
 
 # Runs the store contracts, the server's secret tests, and the PostgreSQL tests of the
 # database and events packages and of the modules' stores against Postgres 18 and PgBouncer
-# in transaction mode. The test programs skip without a database, so this fails when anything
-# it needs is missing, and when a program skips.
+# in transaction mode. The test programs skip without a database, so this fails when anything it needs is missing,
+# and when a program skips.
 # Bazel's cache can't see the version of PgBouncer, which comes from the host.
 set -euo pipefail
 

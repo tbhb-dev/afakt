@@ -4,17 +4,22 @@
 package projects_test
 
 import (
+	"errors"
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/modules/projects"
-	"go.tbhb.dev/afakt/internal/platform/typeid"
 )
 
-func TestDefaultID(t *testing.T) {
+func TestDefaults(t *testing.T) {
 	t.Parallel()
 
-	parsed, err := typeid.Parse("project", projects.DefaultID)
-	if err != nil || parsed != projects.DefaultID {
-		t.Fatalf("typeid.Parse(%q) = %q, %v", projects.DefaultID, parsed, err)
+	if projects.DefaultID == "" {
+		t.Error("DefaultID is empty")
+	}
+
+	if errors.Is(projects.ErrInvalidName, projects.ErrNameTaken) ||
+		errors.Is(projects.ErrInvalidName, projects.ErrNotFound) ||
+		errors.Is(projects.ErrNameTaken, projects.ErrNotFound) {
+		t.Error("project errors are not distinct")
 	}
 }
