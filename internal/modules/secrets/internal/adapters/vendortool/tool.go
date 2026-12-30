@@ -13,7 +13,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/domain/secret"
+	"go.tbhb.dev/afakt/internal/modules/secrets"
 	"go.tbhb.dev/afakt/internal/platform/capture"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/process"
 )
@@ -53,7 +53,7 @@ func (t Tool) Output(
 
 	reader, writer, err := os.Pipe()
 	if err != nil {
-		return nil, -1, failure(ctx, secret.ToolFailed, "could not collect tool output")
+		return nil, -1, failure(ctx, secrets.ToolFailed, "could not collect tool output")
 	}
 	defer func() { _ = reader.Close() }()
 
@@ -71,11 +71,11 @@ func (t Tool) Output(
 
 	switch {
 	case ctx.Err() != nil || len(out) > outputLimit:
-		return nil, -1, failure(ctx, secret.ToolFailed, "tool output incomplete")
+		return nil, -1, failure(ctx, secrets.ToolFailed, "tool output incomplete")
 	case err != nil && !exited:
-		return nil, -1, failure(ctx, secret.ToolFailed, "could not collect tool output")
+		return nil, -1, failure(ctx, secrets.ToolFailed, "could not collect tool output")
 	case !inTime && len(out) == 0:
-		return nil, -1, failure(ctx, secret.ToolFailed, "the tool didn't answer in time")
+		return nil, -1, failure(ctx, secrets.ToolFailed, "the tool didn't answer in time")
 	}
 
 	return out, cmd.ProcessState.ExitCode(), nil
@@ -126,14 +126,14 @@ func within(ctx context.Context, ended <-chan struct{}, limit time.Duration) boo
 
 func (t Tool) command(ctx context.Context, home string, env, args []string) (*exec.Cmd, error) {
 	if t.path == "" || ctx.Err() != nil {
-		return nil, failure(ctx, secret.ToolFailed, "tool cannot run")
+		return nil, failure(ctx, secrets.ToolFailed, "tool cannot run")
 	}
 
 	work, tmp := filepath.Join(home, "work"), filepath.Join(home, "tmp")
 	for _, folder := range []string{work, tmp} {
 		err := os.MkdirAll(folder, privateDirPerm)
 		if err != nil {
-			return nil, failure(ctx, secret.ToolFailed, "could not prepare tool home")
+			return nil, failure(ctx, secrets.ToolFailed, "could not prepare tool home")
 		}
 	}
 
@@ -152,7 +152,7 @@ func (t Tool) command(ctx context.Context, home string, env, args []string) (*ex
 func start(ctx context.Context, cmd *exec.Cmd, home string) error {
 	err := cmd.Start()
 	if err != nil {
-		return failure(ctx, secret.ToolFailed, "could not start tool")
+		return failure(ctx, secrets.ToolFailed, "could not start tool")
 	}
 
 	identity, err := process.Identity(ctx, cmd.Process.Pid)
@@ -163,7 +163,7 @@ func start(ctx context.Context, cmd *exec.Cmd, home string) error {
 	_ = process.KillGroup(ctx, cmd.Process.Pid)
 	_ = cmd.Wait()
 
-	return failure(ctx, secret.ToolFailed, "could not record tool process")
+	return failure(ctx, secrets.ToolFailed, "could not record tool process")
 }
 
 func record(home, identity string) bool {
@@ -180,13 +180,13 @@ func record(home, identity string) bool {
 		os.Rename(file.Name(), filepath.Join(home, processFile)) == nil
 }
 
-func failure(ctx context.Context, code secret.Code, detail string) *secret.Error {
+func failure(ctx context.Context, code secrets.Code, detail string) *secrets.Error {
 	switch {
 	case errors.Is(ctx.Err(), context.DeadlineExceeded):
-		code, detail = secret.Timeout, ""
+		code, detail = secrets.Timeout, ""
 	case ctx.Err() != nil:
-		code, detail = secret.Cancelled, ""
+		code, detail = secrets.Cancelled, ""
 	}
 
-	return &secret.Error{Code: code, Detail: detail}
+	return &secrets.Error{Code: code, Detail: detail}
 }

@@ -12,7 +12,7 @@ import (
 
 	"pgregory.net/rapid"
 
-	"go.tbhb.dev/afakt/internal/domain/secret"
+	"go.tbhb.dev/afakt/internal/modules/secrets"
 )
 
 // Check takes a sign-in whether or not its access token has ended, and reports no end for
@@ -32,7 +32,7 @@ func TestCheckExpiry(t *testing.T) {
 		for _, left := range values.Draw(run, "seconds to expiry") {
 			raw := authJSON("check", oldAcct, time.Now().Unix()+left, 0)
 
-			account, err := provider.Check(run.Context(), "", secret.TextData("auth", raw))
+			account, err := provider.Check(run.Context(), "", secrets.TextData("auth", raw))
 			if err != nil || account.Name != "" || !account.Expires.IsZero() {
 				run.Fatalf("Check() = %v, %v with %d seconds left", account, err, left)
 			}
@@ -48,16 +48,16 @@ func TestCheckRefuses(t *testing.T) {
 	provider := fakeProvider(t)
 	whole := " " + authJSON("check", oldAcct, oldUnix, 0) + "\n"
 
-	cleaned, err := provider.Complete(secret.TextData("auth", whole))
+	cleaned, err := provider.Complete(secrets.TextData("auth", whole))
 	if err != nil || cleaned.Data.Text("auth") != whole {
 		t.Errorf("Complete() changed the file or failed: %v", err)
 	}
 
 	wrong := strings.Replace(whole, "chatgpt", marker+"-mode", 1)
-	_, err = provider.Check(t.Context(), "", secret.TextData("auth", wrong))
+	_, err = provider.Check(t.Context(), "", secrets.TextData("auth", wrong))
 
-	failed, ok := errors.AsType[*secret.Error](err)
-	if !ok || failed.Code != secret.ValueInvalid || !strings.Contains(failed.Detail, "auth_mode") {
+	failed, ok := errors.AsType[*secrets.Error](err)
+	if !ok || failed.Code != secrets.ValueInvalid || !strings.Contains(failed.Detail, "auth_mode") {
 		t.Fatalf("another mode: %v", err)
 	}
 

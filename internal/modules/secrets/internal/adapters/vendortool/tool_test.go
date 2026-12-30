@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/domain/secret"
+	"go.tbhb.dev/afakt/internal/modules/secrets"
 	"go.tbhb.dev/afakt/internal/modules/secrets/internal/adapters/vendortool"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/process"
 	testkit "go.tbhb.dev/afakt/internal/platform/testutil"
@@ -55,10 +55,10 @@ func script(t *testing.T, path, body string) {
 	testkit.WriteProgram(t, path, []byte("#!/bin/sh\n"+body))
 }
 
-func requireCode(t *testing.T, err error, code secret.Code) {
+func requireCode(t *testing.T, err error, code secrets.Code) {
 	t.Helper()
 
-	failure, ok := errors.AsType[*secret.Error](err)
+	failure, ok := errors.AsType[*secrets.Error](err)
 	if !ok || failure.Code != code || strings.Contains(err.Error(), privateMarker) {
 		t.Fatalf("want redacted %s, got %v", code, err)
 	}
@@ -71,12 +71,12 @@ func TestFind(t *testing.T) {
 
 	_, err := spec.Find(t.Context(), home)
 	if !process.Groups() {
-		requireCode(t, err, secret.ToolUntested)
+		requireCode(t, err, secrets.ToolUntested)
 
 		return
 	}
 
-	requireCode(t, err, secret.ToolMissing)
+	requireCode(t, err, secrets.ToolMissing)
 
 	path := filepath.Join(spec.Folders[0], spec.Name)
 	script(t, filepath.Join(spec.Folders[1], spec.Name), "echo 'v1.9.0 (fixture)'")
@@ -88,12 +88,12 @@ func TestFind(t *testing.T) {
 	} {
 		script(t, path, body)
 		_, err = spec.Find(t.Context(), home)
-		requireCode(t, err, secret.ToolUntested)
+		requireCode(t, err, secrets.ToolUntested)
 	}
 
 	// Who else can write to the program doesn't count, only that it's a file, and its version.
-	for body, want := range map[string]secret.Code{
-		"echo '2.0.0 (fixture)'": secret.ToolUntested,
+	for body, want := range map[string]secrets.Code{
+		"echo '2.0.0 (fixture)'": secrets.ToolUntested,
 		"echo '1.2.3 (fixture)'": "",
 	} {
 		script(t, path, body)
@@ -111,7 +111,7 @@ func TestFind(t *testing.T) {
 	must(t, os.Remove(path))
 	must(t, os.Mkdir(path, fixtureMode))
 	_, err = spec.Find(t.Context(), home)
-	requireCode(t, err, secret.ToolUntested)
+	requireCode(t, err, secrets.ToolUntested)
 }
 
 // The version can come late, from a child of the tool, and then it still counts. Without one, the
@@ -185,11 +185,11 @@ func TestOutput(t *testing.T) {
 	}
 
 	_, _, err = tool.Output(t.Context(), home, nil, "overflow")
-	requireCode(t, err, secret.ToolFailed)
+	requireCode(t, err, secrets.ToolFailed)
 	must(t, os.RemoveAll(filepath.Join(home, processFile)))
 	must(t, os.Mkdir(filepath.Join(home, processFile), fixtureMode))
 	_, _, err = tool.Output(t.Context(), home, nil, "wait")
-	requireCode(t, err, secret.ToolFailed)
+	requireCode(t, err, secrets.ToolFailed)
 }
 
 // The tool of a child has ended by itself, and the other one waits. The end of the call doesn't
@@ -231,7 +231,7 @@ func TestOutputEndsChildren(t *testing.T) {
 			began := time.Now()
 
 			cancel()
-			requireCode(t, <-done, secret.Cancelled)
+			requireCode(t, <-done, secrets.Cancelled)
 
 			if took := time.Since(began); took > waitLimit {
 				t.Errorf("the end took %s", took)

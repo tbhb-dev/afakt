@@ -17,7 +17,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"go.tbhb.dev/afakt/internal/domain/secret"
+	"go.tbhb.dev/afakt/internal/modules/secrets"
 	"go.tbhb.dev/afakt/internal/modules/secrets/internal/adapters/vendortool"
 )
 
@@ -53,23 +53,23 @@ func New(codex vendortool.Vendor) *Provider { return &Provider{codex: codex} }
 // Only the files under .codex say what happened, so a new sign-in isn't lost if Codex then
 // fails or hangs, or stops between writing .auth-* and renaming it to auth.json.
 func (p *Provider) Refresh(
-	ctx context.Context, home string, data secret.Data,
-) (secret.Result, error) {
-	raw := []byte(data.Text(secret.CodexLogin.Field()))
+	ctx context.Context, home string, data secrets.Data,
+) (secrets.Result, error) {
+	raw := []byte(data.Text(secrets.CodexLogin.Field()))
 
 	old, err := readSignIn(raw)
 	if err != nil {
-		return secret.Result{}, fail(secret.ValueInvalid, "saved Codex sign-in unreadable")
+		return secrets.Result{}, fail(secrets.ValueInvalid, "saved Codex sign-in unreadable")
 	}
 
 	tool, err := p.codex.Find(ctx, home)
 	if err != nil {
-		return secret.Result{}, fmt.Errorf("find codex: %w", err)
+		return secrets.Result{}, fmt.Errorf("find codex: %w", err)
 	}
 
 	if !writePrivate(filepath.Join(home, configDir), "auth.json", raw) ||
 		!writePrivate(filepath.Join(home, configDir), "config.toml", []byte(codexConfig)) {
-		return secret.Result{}, fail(secret.ToolFailed, "could not write Codex's sign-in")
+		return secrets.Result{}, fail(secrets.ToolFailed, "could not write Codex's sign-in")
 	}
 
 	run := ctx
@@ -108,27 +108,27 @@ func writePrivate(dir, name string, value []byte) bool {
 	return errors.Join(err, file.Close()) == nil
 }
 
-func renewed(home string, old signIn) (secret.Result, error) {
+func renewed(home string, old signIn) (secrets.Result, error) {
 	root, err := os.OpenRoot(home)
 	if err != nil {
-		return secret.Result{}, fail(secret.ToolFailed, errNotRenew)
+		return secrets.Result{}, fail(secrets.ToolFailed, errNotRenew)
 	}
 	defer func() { _ = root.Close() }()
 
 	dir, err := root.OpenRoot(configDir)
 	if err != nil {
-		return secret.Result{}, fail(secret.ToolFailed, errNotRenew)
+		return secrets.Result{}, fail(secrets.ToolFailed, errNotRenew)
 	}
 	defer func() { _ = dir.Close() }()
 
 	handle, err := dir.Open(".")
 	if err != nil {
-		return secret.Result{}, fail(secret.ToolFailed, errNotRenew)
+		return secrets.Result{}, fail(secrets.ToolFailed, errNotRenew)
 	}
 
 	entries, err := handle.ReadDir(-1)
 	if errors.Join(err, handle.Close()) != nil {
-		return secret.Result{}, fail(secret.ToolFailed, errNotRenew)
+		return secrets.Result{}, fail(secrets.ToolFailed, errNotRenew)
 	}
 
 	best, bestExp, unusable := newest(dir, entries, old)
@@ -136,15 +136,15 @@ func renewed(home string, old signIn) (secret.Result, error) {
 	switch {
 	case best != nil:
 	case unusable:
-		return secret.Result{}, fail(secret.SignInUnusable,
+		return secrets.Result{}, fail(secrets.SignInUnusable,
 			"Codex saved a new sign-in that afakt can't use")
 	default:
-		return secret.Result{}, fail(secret.ToolFailed, errNotRenew)
+		return secrets.Result{}, fail(secrets.ToolFailed, errNotRenew)
 	}
 
-	var res secret.Result
+	var res secrets.Result
 
-	res.Data = secret.TextData(secret.CodexLogin.Field(), string(best))
+	res.Data = secrets.TextData(secrets.CodexLogin.Field(), string(best))
 	res.AccessExpires = bestExp
 
 	return res, nil
@@ -193,9 +193,9 @@ func readRenewed(dir *os.Root, name string, old signIn) ([]byte, time.Time) {
 // readSignIn returns what tells a sign-in from the one that replaces it. Its error names a
 // field of auth.json, and never a value.
 func readSignIn(raw []byte) (signIn, error) {
-	_, account, expiry, err := secret.ParseCodexLogin(raw)
+	_, account, expiry, err := secrets.ParseCodexLogin(raw)
 	if err != nil {
-		return signIn{}, fail(secret.ValueInvalid, err.Error())
+		return signIn{}, fail(secrets.ValueInvalid, err.Error())
 	}
 
 	return signIn{account, refreshToken(raw), expiry}, nil
@@ -227,7 +227,7 @@ func parseRenewed(file *os.File, old signIn) ([]byte, time.Time) {
 	data, err := io.ReadAll(io.LimitReader(file, signInLimit+1))
 	// A file that isn't UTF-8 can't be a field of data, and nothing repairs it.
 	if err == nil && len(data) <= signInLimit && utf8.Valid(data) {
-		_, acct, exp, parseErr := secret.ParseCodexLogin(data)
+		_, acct, exp, parseErr := secrets.ParseCodexLogin(data)
 		if parseErr == nil && acct == old.account && exp.After(old.expiry) {
 			return data, exp
 		}
@@ -236,13 +236,13 @@ func parseRenewed(file *os.File, old signIn) ([]byte, time.Time) {
 	return data, time.Time{}
 }
 
-func fail(code secret.Code, detail string) error {
-	return &secret.Error{Code: code, Detail: detail}
+func fail(code secrets.Code, detail string) error {
+	return &secrets.Error{Code: code, Detail: detail}
 }
 
 // Complete keeps every byte of the file. Check says whether afakt can use it.
-func (*Provider) Complete(data secret.Data) (secret.Result, error) {
-	var result secret.Result
+func (*Provider) Complete(data secrets.Data) (secrets.Result, error) {
+	var result secrets.Result
 
 	result.Data = data
 
@@ -252,11 +252,11 @@ func (*Provider) Complete(data secret.Data) (secret.Result, error) {
 // Check reads the file locally and sends nothing to ChatGPT. It reports no end, because
 // the server renews the access token, whose end isn't the sign-in's.
 func (*Provider) Check(
-	_ context.Context, _ string, data secret.Data,
-) (secret.Account, error) {
-	var account secret.Account
+	_ context.Context, _ string, data secrets.Data,
+) (secrets.Account, error) {
+	var account secrets.Account
 
-	raw := []byte(data.Text(secret.CodexLogin.Field()))
+	raw := []byte(data.Text(secrets.CodexLogin.Field()))
 
 	_, err := readSignIn(raw)
 

@@ -17,7 +17,7 @@ import (
 
 	"pgregory.net/rapid"
 
-	"go.tbhb.dev/afakt/internal/domain/secret"
+	"go.tbhb.dev/afakt/internal/modules/secrets"
 	"go.tbhb.dev/afakt/internal/modules/secrets/internal/adapters/codexlogin"
 	testkit "go.tbhb.dev/afakt/internal/platform/testutil"
 )
@@ -75,7 +75,7 @@ func checkRefresh(gen *rapid.T, prov *codexlogin.Provider, home, old, kind strin
 
 	taken := acct == oldAcct && delta > 0 && size <= limit
 	want, exp := stage(gen, home, kind, content, taken, delta)
-	res, err := prov.Refresh(gen.Context(), home, secret.TextData("auth", old))
+	res, err := prov.Refresh(gen.Context(), home, secrets.TextData("auth", old))
 	code := failureOf(kind, size > limit || spent)
 
 	if !okResult(want, code, exp, res, err) ||
@@ -96,19 +96,19 @@ func TestRefreshLimits(t *testing.T) {
 
 	for name, test := range map[string]struct {
 		content string
-		code    secret.Code // Empty for a sign-in that's taken.
+		code    secrets.Code // Empty for a sign-in that's taken.
 	}{
 		"just later and as large as allowed": {authJSON(newVal, oldAcct, later, limit), ""},
 		"one byte too large": {
-			authJSON(newVal, oldAcct, later, limit+1), secret.SignInUnusable,
+			authJSON(newVal, oldAcct, later, limit+1), secrets.SignInUnusable,
 		},
 		// A JSON reader would take it, and data could keep it only if something repaired it.
 		"not UTF-8": {
 			strings.Replace(authJSON(newVal, oldAcct, later, 0), marker+"-r", marker+"-\xff", 1),
-			secret.SignInUnusable,
+			secrets.SignInUnusable,
 		},
-		"the same end":    {authJSON(newVal, oldAcct, oldUnix, 0), secret.ToolFailed},
-		"another account": {authJSON(newVal, marker+"-o", later, 0), secret.ToolFailed},
+		"the same end":    {authJSON(newVal, oldAcct, oldUnix, 0), secrets.ToolFailed},
+		"another account": {authJSON(newVal, marker+"-o", later, 0), secrets.ToolFailed},
 	} {
 		home := t.TempDir()
 		mustWrite(t, home, "after", test.content)
@@ -118,7 +118,7 @@ func TestRefreshLimits(t *testing.T) {
 			want, exp = test.content, time.Unix(later, 0).UTC()
 		}
 
-		res, err := prov.Refresh(t.Context(), home, secret.TextData("auth", old))
+		res, err := prov.Refresh(t.Context(), home, secrets.TextData("auth", old))
 		if !okResult(want, test.code, exp, res, err) {
 			t.Errorf("%s: %v", name, err)
 		}
@@ -128,12 +128,12 @@ func TestRefreshLimits(t *testing.T) {
 // failureOf is the code of a Refresh that takes nothing. A sign-in that Codex wrote is its
 // own failure if it's too large, or has another refresh token, which means that Codex has
 // spent the saved one.
-func failureOf(kind string, spent bool) secret.Code {
+func failureOf(kind string, spent bool) secrets.Code {
 	if spent && (kind == newVal || kind == tempVal) {
-		return secret.SignInUnusable
+		return secrets.SignInUnusable
 	}
 
-	return secret.ToolFailed
+	return secrets.ToolFailed
 }
 
 func stage(
@@ -179,7 +179,7 @@ func TestRefreshEnds(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 
-	res, err := fakeProvider(t).Refresh(ctx, home, secret.TextData("auth", old))
+	res, err := fakeProvider(t).Refresh(ctx, home, secrets.TextData("auth", old))
 	if ctx.Err() != nil || read(home, "args") == "" ||
 		!okResult(fresh, "", time.Unix(oldUnix+3600, 0).UTC(), res, err) {
 		t.Fatalf("err=%v ctx=%v", err, ctx.Err())
@@ -190,16 +190,16 @@ func TestRefreshEnds(t *testing.T) {
 func TestRefreshRefuses(t *testing.T) {
 	t.Parallel()
 
-	for saved, want := range map[string]secret.Code{
-		marker:                               secret.ValueInvalid,
-		authJSON("old", oldAcct, oldUnix, 0): secret.ToolFailed, // The home has a sign-in already.
+	for saved, want := range map[string]secrets.Code{
+		marker:                               secrets.ValueInvalid,
+		authJSON("old", oldAcct, oldUnix, 0): secrets.ToolFailed, // The home has a sign-in already.
 	} {
 		home := t.TempDir()
 		mustWrite(t, home, ".codex/auth.json", marker)
 
-		_, err := fakeProvider(t).Refresh(t.Context(), home, secret.TextData("auth", saved))
+		_, err := fakeProvider(t).Refresh(t.Context(), home, secrets.TextData("auth", saved))
 
-		failed, ok := errors.AsType[*secret.Error](err)
+		failed, ok := errors.AsType[*secrets.Error](err)
 		if !ok || failed.Code != want || strings.Contains(err.Error(), marker) ||
 			read(home, "args") != "" || read(home, ".codex/auth.json") != marker {
 			t.Errorf("want %s, got %v", want, err)
@@ -231,10 +231,10 @@ func fakeProvider(t *testing.T) *codexlogin.Provider {
 }
 
 func okResult(
-	want string, code secret.Code, wantExp time.Time, res secret.Result, err error,
+	want string, code secrets.Code, wantExp time.Time, res secrets.Result, err error,
 ) bool {
 	if want == "" {
-		failed, ok := errors.AsType[*secret.Error](err)
+		failed, ok := errors.AsType[*secrets.Error](err)
 
 		return ok && failed.Code == code &&
 			!strings.Contains(err.Error(), marker) &&
