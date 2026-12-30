@@ -78,8 +78,8 @@ func (s *Store) GetWorkloadsByIDs(
 	}
 
 	// The list has only the numbers of parameters.
-	query := selectWorkloads + " WHERE project_id=$1 AND id IN (" + // #nosec G202 -- Placeholders.
-		strings.Join(places, ",") + ") ORDER BY id"
+	list := strings.Join(places, ",")
+	query := selectWorkloads + " WHERE project_id=$1 AND id IN (" + list + ") ORDER BY id"
 
 	var found []workloads.WorkloadRecord
 
