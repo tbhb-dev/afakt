@@ -28,9 +28,9 @@ func (s Store) StopStart(
 ) (worker.Notice, error) {
 	var notice worker.Notice
 
-	project, projectErr := s.databaseID("project", projectID)
-	parent, parentErr := s.databaseID("workload", workloadID)
-	start, startErr := s.databaseID("workload_start", startID)
+	project, projectErr := s.database.ID("project", projectID)
+	parent, parentErr := s.database.ID("workload", workloadID)
+	start, startErr := s.database.ID("workload_start", startID)
 
 	err := errors.Join(projectErr, parentErr, startErr)
 	if err != nil {
@@ -137,7 +137,7 @@ func (s Store) markStop(
 	}
 
 	notice.Number = number
-	notice.WorkerID, err = s.publicID("worker", holder)
+	notice.WorkerID, err = s.database.PublicID("worker", holder)
 
 	return notice, err
 }

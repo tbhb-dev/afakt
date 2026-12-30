@@ -13,10 +13,10 @@ import (
 func (s Store) DeploymentID(ctx context.Context) (string, error) {
 	var key string
 
-	err := s.db.QueryRowContext(ctx, "SELECT id FROM deployments").Scan(&key)
+	err := s.database.DB.QueryRowContext(ctx, "SELECT id FROM deployments").Scan(&key)
 	if err != nil {
 		return "", fmt.Errorf("read deployment ID: %w", err)
 	}
 
-	return s.publicID("deployment", key)
+	return s.database.PublicID("deployment", key)
 }
