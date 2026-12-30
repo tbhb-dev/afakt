@@ -368,7 +368,7 @@ const reportBody = `{"id":"worker_01kc000000e008000000000001","name":"studio","v
 	"run":3,"sequence":1,"labels":{"os":"linux","architecture":"amd64","hypervisor":""},
 	"capacity":{"cpus":4,"memory":"8GiB","workloads":2},
 	"allocatable":{"cpus":2,"memory":"4GiB","workloads":1},"workloadOverhead":{"memory":"1MiB"},
-	"conditions":[{"type":"Ready","status":"true","reason":""}]}`
+	"conditions":[{"type":"Ready","status":"True","reason":""}]}`
 
 type savedReports chan struct{}
 
@@ -485,7 +485,7 @@ func TestReportRefusals(t *testing.T) {
 
 	full := reportBody + strings.Repeat(" ", (64<<10)-len(reportBody))
 	for _, body := range badReports(full) {
-		send(body, 400, "invalid-request")
+		send(body, 400, "InvalidRequest")
 	}
 
 	if len(saved) != 0 {
@@ -495,7 +495,7 @@ func TestReportRefusals(t *testing.T) {
 	send(full, 200, "{}")
 
 	next := strings.Replace(reportBody, `"sequence":1`, `"sequence":2`, 1)
-	send(strings.Replace(next, "studio", "other", 1), 409, "name-in-use")
+	send(strings.Replace(next, "studio", "other", 1), 409, "NameInUse")
 	send(strings.Replace(next, "8GiB", "9GiB", 1), 200, "{}")
 
 	if len(saved) != 2 || saved[1].Capacity.MemoryBytes != 9<<30 {
@@ -531,7 +531,8 @@ func badReports(full string) []string {
 		{"worker_0", "worker_8"},
 		{"8GiB", "0.5GiB"},
 		{"1MiB", "9223372036854775808B"},
-		{"true", "false"},
+		{"True", "False"},
+		{"True", "true"}, // The old spelling.
 		{`"reason":""`, `"reason":"busy"`},
 		{reportBody, full + " "},
 	}

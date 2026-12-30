@@ -18,7 +18,7 @@ import (
 // claim takes a worker's claim of a reserved start. The answer goes out only
 // after the database has committed the claim.
 func claim(log *slog.Logger, starts workers.Starts, timeout time.Duration) http.HandlerFunc {
-	route := claimRoute{log: log, timeout: timeout, refused: "claim-not-accepted"}
+	route := claimRoute{log: log, timeout: timeout, refused: "ClaimNotAccepted"}
 
 	return route.serve(starts != nil, func(start string, checker *wirecheck.Checker, raw []byte) (
 		worker.Claim, func(context.Context) (any, error),
@@ -48,10 +48,10 @@ func encodeClaim(answer worker.ClaimAnswer) serverv1.StartClaimAnswer {
 
 	if ended := answer.Ended; ended != nil {
 		msg.Ended = &serverv1.StartDisposition{
-			Outcome: serverv1.StartDispositionOutcome(ended.Outcome), Reason: nil,
+			Outcome: serverv1.StartDispositionOutcome(serverv1.Value(ended.Outcome)), Reason: nil,
 		}
 		if ended.Reason != "" {
-			msg.Ended.Reason = &ended.Reason
+			msg.Ended.Reason = new(serverv1.Value(ended.Reason))
 		}
 
 		return msg
@@ -73,7 +73,7 @@ func encodeClaim(answer worker.ClaimAnswer) serverv1.StartClaimAnswer {
 
 // refusal takes a worker's word that it doesn't take a reserved start.
 func refusal(log *slog.Logger, starts workers.Starts, timeout time.Duration) http.HandlerFunc {
-	route := claimRoute{log: log, timeout: timeout, refused: "refusal-not-accepted"}
+	route := claimRoute{log: log, timeout: timeout, refused: "RefusalNotAccepted"}
 
 	return route.serve(starts != nil, func(start string, checker *wirecheck.Checker, raw []byte) (
 		worker.Claim, func(context.Context) (any, error),
@@ -90,7 +90,12 @@ func refusal(log *slog.Logger, starts workers.Starts, timeout time.Duration) htt
 			return asked, nil
 		}
 
-		refused := worker.Refusal{Claim: asked, Reason: msg.Reason, Message: ""}
+		reason, err := reasonWord(msg.Reason)
+		if err != nil {
+			return asked, nil
+		}
+
+		refused := worker.Refusal{Claim: asked, Reason: reason, Message: ""}
 		if msg.Message != nil {
 			refused.Message = *msg.Message
 		}

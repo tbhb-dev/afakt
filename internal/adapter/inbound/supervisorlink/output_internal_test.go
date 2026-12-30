@@ -127,14 +127,14 @@ func TestOutputRoute(t *testing.T) {
 		status int
 		err    error
 	}{
-		codeNotFound:                {http.StatusNotFound, workload.ErrNotFound},
-		"output-not-accepted":       {http.StatusConflict, workload.ErrOutputRefused},
-		"output-conflict":           {http.StatusConflict, workload.ErrOutputConflict},
-		"content-size-mismatch":     {http.StatusBadRequest, workload.ErrContentSize},
-		"content-digest-mismatch":   {http.StatusBadRequest, workload.ErrContentDigest},
-		"content-store-full":        {http.StatusInsufficientStorage, workload.ErrContentStoreFull},
-		"content-store-unavailable": {http.StatusServiceUnavailable, workload.ErrContentStoreUnavailable},
-		codeNoDatabase:              {http.StatusServiceUnavailable, context.DeadlineExceeded},
+		codeNotFound:              {http.StatusNotFound, workload.ErrNotFound},
+		"OutputNotAccepted":       {http.StatusConflict, workload.ErrOutputRefused},
+		"OutputConflict":          {http.StatusConflict, workload.ErrOutputConflict},
+		"ContentSizeMismatch":     {http.StatusBadRequest, workload.ErrContentSize},
+		"ContentDigestMismatch":   {http.StatusBadRequest, workload.ErrContentDigest},
+		"ContentStoreFull":        {http.StatusInsufficientStorage, workload.ErrContentStoreFull},
+		"ContentStoreUnavailable": {http.StatusServiceUnavailable, workload.ErrContentStoreUnavailable},
+		codeNoDatabase:            {http.StatusServiceUnavailable, context.DeadlineExceeded},
 	} {
 		fake.err = row.err
 		checkRefused(t, row.status, want, func() (int, string) { return post(fake, sent) })

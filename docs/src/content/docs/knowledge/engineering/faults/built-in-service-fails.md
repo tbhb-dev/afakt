@@ -62,7 +62,7 @@ The server doesn't notice by itself. `/readyz` and `/api/v1/health` still answer
 
 Only a request that needs the failed service shows it:
 
-- **Temporal doesn't answer.** The start of an agent launch, or a read of its result, fails with status 503 and `temporal-unavailable`. The message is `Temporal did not acknowledge the launch` or `Temporal didn't answer`.
+- **Temporal doesn't answer.** The start of an agent launch, or a read of its result, fails with status 503 and `TemporalUnavailable`. The message is `Temporal did not acknowledge the launch` or `Temporal didn't answer`.
 - **The server can't read the database.** Model requests fail with status 503, `database-unavailable`, and `afakt can't read its database`. Most requests about secrets, LLM profiles, and new agent launches fail with status 500.
 - **The server can't write to the database.** Model requests that have to load a secret fail with status 503, `audit-unavailable`, and `the audit log can't be written`.
 

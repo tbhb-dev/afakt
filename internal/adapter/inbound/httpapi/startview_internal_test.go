@@ -166,8 +166,8 @@ func TestStartViewAfterARefusal(t *testing.T) {
 		has, lacks []string
 	}{
 		{workload.StartWithdrawn, []string{
-			`"state":"waiting"`, `"retryAfter":"2026-12-29T10:01:00Z"`, `"workerName":"studio"`,
-			`"reason":"disk-full"`, `"message":"no space"`, `"count":1`,
+			`"state":"Waiting"`, `"retryAfter":"2026-12-29T10:01:00Z"`, `"workerName":"studio"`,
+			`"reason":"DiskFull"`, `"message":"no space"`, `"count":1`,
 		}, []string{"workerID", "reservation", "reservedAt"}},
 		{workload.StartReserved, []string{`"workerID":"worker_1"`}, []string{"refusal", "retryAfter"}},
 	} {

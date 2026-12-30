@@ -70,8 +70,8 @@ func TestPreparationRoute(t *testing.T) {
 		{nil, claimQuery, nil, http.StatusServiceUnavailable, codeNoWorkers},
 		{fake, claimQuery + "&run=4", nil, http.StatusBadRequest, codeInvalid},
 		{fake, "id=" + partWorker + "&run=3", nil, http.StatusBadRequest, codeInvalid},
-		{fake, claimQuery, worker.ErrImageNotResolved, http.StatusConflict, "image-not-resolved"},
-		{fake, claimQuery, worker.ErrClaimRefused, http.StatusConflict, "preparation-not-accepted"},
+		{fake, claimQuery, worker.ErrImageNotResolved, http.StatusConflict, "ImageNotResolved"},
+		{fake, claimQuery, worker.ErrClaimRefused, http.StatusConflict, "PreparationNotAccepted"},
 		{fake, claimQuery, workload.ErrNotFound, http.StatusNotFound, codeNotFound},
 	} {
 		fake.err = row.err

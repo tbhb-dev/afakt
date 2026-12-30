@@ -135,7 +135,9 @@ func heldBody(held worker.Held) serverv1.WorkerWorkloads {
 	items := make([]serverv1.WorkerWorkload, 0, len(held.Workloads))
 	for _, one := range held.Workloads {
 		items = append(items, serverv1.WorkerWorkload{
-			Id: one.ID, Name: optional(one.Name), State: serverv1.WorkerWorkloadState(one.State),
+			Id:    one.ID,
+			Name:  optional(one.Name),
+			State: serverv1.WorkerWorkloadState(serverv1.Value(one.State)),
 		})
 	}
 
@@ -189,7 +191,7 @@ func workerBody(one workers.Worker) serverv1.Worker {
 
 	ready := serverv1.WorkerCondition{
 		Type:   serverv1.WorkerConditionTypeReady,
-		Status: serverv1.WorkerConditionStatus(one.Ready.Status), Reason: nil,
+		Status: serverv1.WorkerConditionStatus(serverv1.Value(one.Ready.Status)), Reason: nil,
 	}
 	if one.Ready.Reason != "" {
 		ready.Reason = &one.Ready.Reason

@@ -14,6 +14,7 @@ import (
 	"strings"
 	"testing"
 
+	serverv1 "go.tbhb.dev/afakt/api/server/v1"
 	"go.tbhb.dev/afakt/internal/domain/worker"
 )
 
@@ -138,7 +139,7 @@ func TestWorkerAnswers(t *testing.T) {
 		{412, "revision-mismatch"},
 		{428, "precondition-required"},
 	} {
-		body := `{"code":"` + test.code + `","detail":"Said."}`
+		body := `{"code":"` + serverv1.Value(test.code) + `","detail":"Said."}`
 		stand := &standIn{[]response{{test.status, "", body}, {test.status, "", body}}, nil}
 		client := stand.serve(t)
 
@@ -184,9 +185,9 @@ func TestReportRemoved(t *testing.T) {
 func TestDeleteWorkerWithWorkloads(t *testing.T) {
 	t.Parallel()
 
-	body := `{"code":"worker-has-workloads","detail":"Said.","workloads":{"total":2,` +
-		`"items":[{"id":"workload_1","name":"build","state":"exited"},` +
-		`{"id":"workload_2","state":"running"}]}}`
+	body := `{"code":"WorkerHasWorkloads","detail":"Said.","workloads":{"total":2,` +
+		`"items":[{"id":"workload_1","name":"build","state":"Exited"},` +
+		`{"id":"workload_2","state":"Running"}]}}`
 	stand := &standIn{[]response{{409, "", body}}, nil}
 
 	_, err := stand.serve(t).DeleteWorker(t.Context(), workerID, workerTag, false)

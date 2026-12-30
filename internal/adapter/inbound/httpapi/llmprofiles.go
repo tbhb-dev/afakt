@@ -344,13 +344,13 @@ func profileBody(view llmprofile.View) serverv1.LLMProfile {
 		Id: profile.ID, Provider: string(profile.Ref.Provider), Name: profile.Ref.Name,
 		Ref: profile.Ref.String(), SecretID: profile.SecretID, SecretName: view.Record.SecretName,
 		Revision: int(profile.Revision), //nolint:gosec // Revisions count changes.
-		State:    serverv1.LLMProfileState(view.State), StateReason: nil,
+		State:    serverv1.LLMProfileState(serverv1.Value(view.State)), StateReason: nil,
 		CreatedAt: profile.CreatedAt.UTC().Format(time.RFC3339),
 		UpdatedAt: profile.UpdatedAt.UTC().Format(time.RFC3339),
 	}
 
 	if view.Reason != "" {
-		body.StateReason = new(serverv1.LLMProfileStateReason(view.Reason))
+		body.StateReason = new(serverv1.LLMProfileStateReason(serverv1.Value(view.Reason)))
 	}
 
 	return body

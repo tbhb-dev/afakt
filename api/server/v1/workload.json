@@ -13,11 +13,11 @@
         "name": {"description": "Unique in the project until the workload ends.", "type": "string", "maxLength": 63, "pattern": "^[a-z][a-z0-9-]*$"},
         "spec": {"$ref": "#/$defs/WorkloadSpec"},
         "state": {
-          "description": "The current state. Only terminated and lost are final.",
+          "description": "The current state. Only Terminated and Lost are final.",
           "type": "string",
-          "enum": ["waiting", "provisioning", "created", "running", "exited", "terminating", "terminated", "quarantined", "lost"]
+          "enum": ["Waiting", "Provisioning", "Created", "Running", "Exited", "Terminating", "Terminated", "Quarantined", "Lost"]
         },
-        "reason": {"description": "Why the server ended the workload without a plan, such as unconfirmed.", "type": "string", "maxLength": 63, "pattern": "^[a-z]+(-[a-z]+)*$"}
+        "reason": {"description": "Why the server ended the workload without a plan, such as Unconfirmed.", "type": "string", "maxLength": 63, "pattern": "^[A-Z][A-Za-z]*$"}
       }
     },
     "WorkloadSpec": {
@@ -26,7 +26,7 @@
       "additionalProperties": false,
       "required": ["type", "resources", "containers"],
       "properties": {
-        "type": {"description": "The purpose of the workload.", "type": "string", "enum": ["job"]},
+        "type": {"description": "The purpose of the workload.", "type": "string", "enum": ["Job"]},
         "resources": {
           "description": "The size of the virtual machine.",
           "type": "object",
@@ -84,9 +84,9 @@
         "activeDeadline": {"description": "How long the command may run from the worker's claim, for example 1h30m.", "type": "string", "maxLength": 32},
         "exclusive": {"description": "Whether one launcher uses the workload alone.", "type": "boolean"},
         "state": {
-          "description": "Where the start is. Only ended is final. A start whose reservation the server took back is waiting.",
+          "description": "Where the start is. Only Ended is final. A start whose reservation the server took back is Waiting.",
           "type": "string",
-          "enum": ["held", "waiting", "reserved", "claimed", "ended"]
+          "enum": ["Held", "Waiting", "Reserved", "Claimed", "Ended"]
         },
         "workerID": {"description": "The worker of the reservation, once there is one.", "type": "string", "maxLength": 33, "pattern": "^worker_[0-7][0-9a-hjkmnp-tv-z]{25}$"},
         "reservation": {"description": "The number of the reservation, once there is one.", "type": "integer", "minimum": 1, "maximum": 9007199254740991},
@@ -96,12 +96,12 @@
         "finishedAt": {"description": "When the main process ended, in RFC 3339, once it has.", "type": "string", "maxLength": 32},
         "endedAt": {"description": "When the start ended, in RFC 3339, on an ended start.", "type": "string", "maxLength": 32},
         "stopRequestedAt": {"description": "When someone asked to stop the start, in RFC 3339, after such a request.", "type": "string", "maxLength": 32},
-        "stopReason": {"description": "Why the start has to stop, after a request to stop it.", "type": "string", "maxLength": 63, "pattern": "^[a-z]+(-[a-z]+)*$"},
-        "outcome": {"description": "How the start ended, once that's known.", "type": "string", "enum": ["succeeded", "failed", "stopped", "lost"]},
-        "reason": {"description": "Why the outcome is what it is, when a reason came with it.", "type": "string", "maxLength": 63, "pattern": "^[a-z]+(-[a-z]+)*$"},
+        "stopReason": {"description": "Why the start has to stop, after a request to stop it.", "type": "string", "maxLength": 63, "pattern": "^[A-Z][A-Za-z]*$"},
+        "outcome": {"description": "How the start ended, once that's known.", "type": "string", "enum": ["Succeeded", "Failed", "Stopped", "Lost"]},
+        "reason": {"description": "Why the outcome is what it is, when a reason came with it.", "type": "string", "maxLength": 63, "pattern": "^[A-Z][A-Za-z]*$"},
         "exitCode": {"description": "The exit status of the main process, when it came with the outcome.", "type": "integer", "minimum": 0, "maximum": 255},
-        "stdout": {"description": "What became of the output that the main process wrote to standard output.", "type": "string", "enum": ["open", "complete", "empty", "missing"]},
-        "stderr": {"description": "What became of the output that the main process wrote to standard error.", "type": "string", "enum": ["open", "complete", "empty", "missing"]},
+        "stdout": {"description": "What became of the output that the main process wrote to standard output.", "type": "string", "enum": ["Open", "Complete", "Empty", "Missing"]},
+        "stderr": {"description": "What became of the output that the main process wrote to standard error.", "type": "string", "enum": ["Open", "Complete", "Empty", "Missing"]},
         "outputMissing": {"description": "Whether some output of the start is gone for good.", "type": "boolean"},
         "exclusiveText": {"description": "Why the launcher needs the workload to itself.", "type": "string", "maxLength": 1024},
         "refusal": {"$ref": "#/$defs/WorkloadStartRefusal", "description": "The last time that a worker didn't take the start."},
@@ -116,7 +116,7 @@
       "required": ["workerName", "reason", "count"],
       "properties": {
         "workerName": {"description": "The name that the worker had then.", "type": "string", "maxLength": 63},
-        "reason": {"description": "The worker's reason, or no-progress from the server.", "type": "string", "maxLength": 63, "pattern": "^[a-z]+(-[a-z]+)*$"},
+        "reason": {"description": "The worker's reason, or NoProgress from the server.", "type": "string", "maxLength": 63, "pattern": "^[A-Z][A-Za-z]*$"},
         "message": {"description": "The worker's own text.", "type": "string", "maxLength": 200},
         "count": {"description": "How many tries have failed, which sets the delay.", "type": "integer", "minimum": 0, "maximum": 9007199254740991}
       }

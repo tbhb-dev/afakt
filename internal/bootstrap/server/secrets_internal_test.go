@@ -99,7 +99,7 @@ func checkRefused(t *testing.T, cfg config.Config) {
 	}
 
 	if cfg.PostgresDirectURL == "" {
-		checkReport(t, cfg.Folders.Link, reportBody, 503, "workers-unavailable")
+		checkReport(t, cfg.Folders.Link, reportBody, 503, "WorkersUnavailable")
 
 		database, err := sql.Open("pgx", cfg.PostgresURL)
 		requireOK(t, err)
@@ -644,7 +644,7 @@ func checkRestart(
 	askForDump(t)
 
 	_, list := send("GET /api/v1/secrets", "")
-	for _, want := range []string{`"name":"claude"`, `"state":"ready"`, `"createdAt":"2`} {
+	for _, want := range []string{`"name":"claude"`, `"state":"Ready"`, `"createdAt":"2`} {
 		if strings.Count(list, want) != 1 {
 			t.Errorf("after the restart: %s, want %s once", list, want)
 		}
@@ -656,7 +656,7 @@ func checkRestart(
 	}
 
 	_, pulled := send("POST /api/v1/image-pulls", `{"reference":"latest"}`)
-	if !strings.Contains(pulled, "image-token-missing") {
+	if !strings.Contains(pulled, "ImageTokenMissing") {
 		t.Errorf("a pull without a token for images: %s", pulled)
 	}
 

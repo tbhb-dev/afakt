@@ -122,22 +122,22 @@ func checkPullFailures(check func(string, string, error, int, int, ...string), l
 	check(postPull+"?image=other", pullBody, nil, 400, 0, invalid)
 	check(postPull+"?no-peer", pullBody, nil, 403, 0, notAllowed)
 	check(postPull+"?no-deadline", pullBody, nil, 500, 0, internal)
-	check(postPull, pullBody+strings.Repeat(" ", 64<<10), nil, 413, 0, "request-too-large")
+	check(postPull, pullBody+strings.Repeat(" ", 64<<10), nil, 413, 0, "RequestTooLarge")
 
-	check(postPull, pullBody, workload.ErrNoImageToken, 422, 1, "image-token-missing", "new name")
-	check(postPull, pullBody, secret.ErrSecretStoreLocked, 503, 1, "secret-store-locked")
+	check(postPull, pullBody, workload.ErrNoImageToken, 422, 1, "ImageTokenMissing", "new name")
+	check(postPull, pullBody, secret.ErrSecretStoreLocked, 503, 1, "SecretStoreLocked")
 	check(postPull, pullBody, fmt.Errorf("store: %w", leaked), 500, 1, internal)
 	check(postPull, pullBody, fmt.Errorf("%w: %w", workload.ErrImagePull, leaked),
-		502, 1, "image-pull-failed")
+		502, 1, "ImagePullFailed")
 	check(postPull, pullBody, &workload.ImageError{Kind: workload.ErrImageRefused, Reason: ""},
-		502, 1, "image-token-refused", "new name")
+		502, 1, "ImageTokenRefused", "new name")
 	check(postPull, pullBody, &workload.ImageError{Kind: workload.ErrImageNotFound, Reason: ""},
-		404, 1, "image-not-found", "tbhb-agent")
+		404, 1, "ImageNotFound", "tbhb-agent")
 	check(postPull, pullBody, &workload.ImageError{Kind: workload.ErrImageUnsigned, Reason: ""},
-		502, 1, "image-not-signed", "signature")
+		502, 1, "ImageNotSigned", "signature")
 	check(postPull, pullBody,
 		&workload.ImageError{Kind: workload.ErrImagePull, Reason: "the disk is full"},
-		502, 1, "image-pull-failed", "server's log")
+		502, 1, "ImagePullFailed", "server's log")
 }
 
 func TestImagePullRefusesOthers(t *testing.T) {

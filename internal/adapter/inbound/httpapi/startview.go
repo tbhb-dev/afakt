@@ -22,12 +22,13 @@ func startView(start workload.Start) serverv1.WorkloadStart {
 	view.Id, view.WorkloadID = start.ID, start.WorkloadID
 	view.CreatedAt = start.CreatedAt.UTC().Format(time.RFC3339Nano)
 	view.Exclusive, view.ExclusiveText = start.Exclusive, start.ExclusiveText
-	view.State = serverv1.WorkloadStartState(start.State)
-	view.Stdout = serverv1.WorkloadStartStdout(start.Stdout.State())
-	view.Stderr = serverv1.WorkloadStartStderr(start.Stderr.State())
+	view.State = serverv1.WorkloadStartState(serverv1.Value(start.State))
+	view.Stdout = serverv1.WorkloadStartStdout(serverv1.Value(start.Stdout.State()))
+	view.Stderr = serverv1.WorkloadStartStderr(serverv1.Value(start.Stderr.State()))
 	view.OutputMissing = start.OutputMissing
 	view.WorkerID, view.ExitCode = optional(start.WorkerID), start.ExitCode
-	view.StopReason, view.Reason = optional(start.StopReason), optional(start.Reason)
+	view.StopReason = optional(serverv1.Value(start.StopReason))
+	view.Reason = optional(serverv1.Value(start.Reason))
 	view.ReservedAt, view.ClaimedAt = timestamp(start.ReservedAt), timestamp(start.ClaimedAt)
 	view.StartedAt, view.FinishedAt = timestamp(start.StartedAt), timestamp(start.FinishedAt)
 	view.EndedAt, view.StopRequestedAt = timestamp(start.EndedAt), timestamp(start.StopRequestedAt)
@@ -37,7 +38,7 @@ func startView(start workload.Start) serverv1.WorkloadStart {
 	}
 
 	if start.Outcome != "" {
-		view.Outcome = new(serverv1.WorkloadStartOutcome(start.Outcome))
+		view.Outcome = new(serverv1.WorkloadStartOutcome(serverv1.Value(start.Outcome)))
 	}
 
 	if start.ActiveDeadline > 0 {
@@ -72,7 +73,7 @@ func showRefusal(view *serverv1.WorkloadStart, start workload.Start) {
 	waited := view.State == serverv1.WorkloadStartStateWaiting || start.State == workload.StartEnded
 	if waited && start.RefusalReason != "" {
 		view.Refusal = &serverv1.WorkloadStartRefusal{
-			WorkerName: start.RefusedBy, Reason: start.RefusalReason,
+			WorkerName: start.RefusedBy, Reason: serverv1.Value(start.RefusalReason),
 			Message: optional(start.RefusalMessage), Count: start.Refusals,
 		}
 	}

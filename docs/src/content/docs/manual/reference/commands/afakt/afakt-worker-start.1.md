@@ -43,7 +43,7 @@ On Linux, a named worker takes no launches yet. It logs the warning `the worker 
 
 Once it has saved [its ID and run number](#files), a named worker reports to the [server](afakt-server-start.1.md#description) on `link.sock` for as long as it runs. It has one report open at a time. After an answer, the next report follows, but never sooner than ten seconds after the one before it began.
 
-Each report gives the ID, name, run number, sequence number, afakt version, operating system, processor architecture, and hypervisor. The sequence number starts at 1 and goes up with each attempt, also after one that failed. On macOS, the report says `Ready` is true, or false with the reason `LegacyWorkloadBusy` while a workload has the worker's slot. That's while it runs a launch, and while the supervisor of an earlier workload still runs. On Linux, it says `Ready` is false, with the reason `TakesNoLaunchesYet`. Its capacity is the computer's processors and memory, with one workload at a time. Its room for workloads is that capacity less what the computer's owner keeps, which [afakt.toml(5)](afakt.toml.5.md#the-worker-table) sets. By default, that's 8 GiB of memory and no processor. For the memory that each workload takes besides its guest's, it gives 512 MiB, which nobody has measured yet.
+Each report gives the ID, name, run number, sequence number, afakt version, operating system, processor architecture, and hypervisor. The sequence number starts at 1 and goes up with each attempt, also after one that failed. On macOS, the report says `Ready` is `True`, or `False` with the reason `LegacyWorkloadBusy` while a workload has the worker's slot. That's while it runs a launch, and while the supervisor of an earlier workload still runs. On Linux, it says `Ready` is `False`, with the reason `TakesNoLaunchesYet`. Its capacity is the computer's processors and memory, with one workload at a time. Its room for workloads is that capacity less what the computer's owner keeps, which [afakt.toml(5)](afakt.toml.5.md#the-worker-table) sets. By default, that's 8 GiB of memory and no processor. For the memory that each workload takes besides its guest's, it gives 512 MiB, which nobody has measured yet.
 
 If the worker can't read the computer's memory, it doesn't send a report, and logs `worker report failed` with `read the total memory` and the reason. It tries again every ten seconds.
 
@@ -137,7 +137,7 @@ A launch waits at most an hour for its worker, counted from its submission. Then
 
 The wait takes nothing from the run. Once a worker takes a launch, the run has the whole [time limit](afakt-server-start.1.md#start-an-agent-launch) of its request: 30 minutes without one, and up to 2 hours. After that, removing the workload can keep the worker busy for up to a minute more.
 
-The server ends each launch's workflow an hour, the time limit, and 2 minutes after the submission. If no worker polls, a read of the launch can answer `running` until then.
+The server ends each launch's workflow an hour, the time limit, and 2 minutes after the submission. If no worker polls, a read of the launch can answer `Running` until then.
 
 ### Crashes and restarts during a run
 

@@ -73,7 +73,7 @@ In a terminal, `create` and `run` show the progress in one line that starts with
 
 A download that stops three times fails with the error `image-download-slow`. The message has the registry and the reason, such as `the transfer ended early` or `no data arrived within the time limit`. A worker's log has `agent workload didn't start` with this error, also when the launch runs out of time during the download.
 
-For afakt's private image, the server's `POST /api/v1/image-pulls` answers `image-pull-failed` after a download that stops three times. `create` and `run` show that code, and the server's log has `image-pull-failed: the transfer was interrupted or damaged`. A pull has 30 minutes. After that, the answer is status 504, for a timeout, and the server's log has `pull the private image (the cause may hold private data)`.
+For afakt's private image, the server's `POST /api/v1/image-pulls` answers `ImagePullFailed` after a download that stops three times. `create` and `run` show `image-pull-failed`, and the server's log has `image-pull-failed: the transfer was interrupted or damaged`. A pull has 30 minutes. After that, the answer is status 504, for a timeout, and the server's log has `pull the private image (the cause may hold private data)`.
 
 ## Handling
 
@@ -83,7 +83,7 @@ It waits for a slow download. After 30 seconds of silence or a broken connection
 
 If a later try works, the workload's log has a line for the start of the fault and one for its end. A failed `create` deletes that log.
 
-An agent launch on a worker has a time limit, 30 minutes unless its request names another, and downloading the VM image counts. When it passes, the launch ends as `timed-out` with `time-limit`. A download that fails three times ends it sooner, as `failed` with `workload-not-started`. Either way, the worker doesn't start it again. A pull of the private image has 30 minutes in total.
+An agent launch on a worker has a time limit, 30 minutes unless its request names another, and downloading the VM image counts. When it passes, the launch ends as `TimedOut` with `TimeLimit`. A download that fails three times ends it sooner, as `Failed` with `WorkloadNotStarted`. Either way, the worker doesn't start it again. A pull of the private image has 30 minutes in total.
 
 ### What to do
 

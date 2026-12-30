@@ -65,7 +65,7 @@ None on afakt's side.
 
 ## Detection
 
-The pull fails with status 502, `image-not-signed`, and `The server couldn't verify the publishing workflow's signature`. `create` and `run` show the same code, with the image's name in front of the message. Similar failures have names of their own:
+The pull fails with status 502, `ImageNotSigned`, and `The server couldn't verify the publishing workflow's signature`. `create` and `run` show `image-not-signed`, with the image's name in front of the message. In `create` and `run`, similar failures have codes of their own:
 
 - `image-not-found`: the registry has no such tag or digest.
 - `image-pull-failed`: the download or the check itself failed, such as when the disk is full or `sigstore` doesn't answer. That leaves open whether the signature is good.

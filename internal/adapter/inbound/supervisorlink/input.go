@@ -49,7 +49,7 @@ func (t *inputTransfers) ServeHTTP(writer http.ResponseWriter, request *http.Req
 	_ = control.SetWriteDeadline(time.Now().Add(reportWriteLimit))
 
 	if t.inputs == nil {
-		refuse(ctx, t.log, writer, "", http.StatusServiceUnavailable, "workers-unavailable",
+		refuse(ctx, t.log, writer, "", http.StatusServiceUnavailable, "WorkersUnavailable",
 			"input needs a direct connection to PostgreSQL")
 
 		return
@@ -57,7 +57,7 @@ func (t *inputTransfers) ServeHTTP(writer http.ResponseWriter, request *http.Req
 
 	claim, valid := decodeClaimQuery(request.PathValue("id"), request.URL.RawQuery)
 	if !valid {
-		refuse(ctx, t.log, writer, "", http.StatusBadRequest, "invalid-request",
+		refuse(ctx, t.log, writer, "", http.StatusBadRequest, "InvalidRequest",
 			"invalid request about a start")
 
 		return
@@ -68,7 +68,7 @@ func (t *inputTransfers) ServeHTTP(writer http.ResponseWriter, request *http.Req
 		defer func() { <-t.slots }()
 	default:
 		refuse(ctx, t.log, writer, claim.WorkerID, http.StatusServiceUnavailable,
-			"input-transfers-busy", "the server sends other inputs, so try again shortly")
+			"InputTransfersBusy", "the server sends other inputs, so try again shortly")
 
 		return
 	}
@@ -116,19 +116,19 @@ func refuseInput(
 	case errors.Is(err, workload.ErrNoInput):
 		writer.WriteHeader(http.StatusNoContent)
 	case errors.Is(err, workload.ErrNotFound):
-		refuse(ctx, log, writer, worker, http.StatusNotFound, "not-found", "no such start")
+		refuse(ctx, log, writer, worker, http.StatusNotFound, "NotFound", "no such start")
 	case errors.Is(err, workload.ErrInputRefused):
-		refuse(ctx, log, writer, worker, http.StatusConflict, "input-not-accepted",
+		refuse(ctx, log, writer, worker, http.StatusConflict, "InputNotAccepted",
 			"this worker and run don't hold this start's claim with this reservation, "+
 				"or the start has ended or has a stop")
 	case errors.Is(err, workload.ErrContentDamaged):
 		refuse(ctx, log.With("error", err), writer, worker, http.StatusInternalServerError,
-			"input-damaged", "the stored input is missing or damaged")
+			"InputDamaged", "the stored input is missing or damaged")
 	case errors.Is(err, workload.ErrContentStoreUnavailable):
 		refuse(ctx, log.With("error", err), writer, worker, http.StatusServiceUnavailable,
-			"content-store-unavailable", "try again shortly")
+			"ContentStoreUnavailable", "try again shortly")
 	default:
 		refuse(ctx, log.With("error", err), writer, worker, http.StatusServiceUnavailable,
-			"database-unavailable", "couldn't read the input")
+			"DatabaseUnavailable", "couldn't read the input")
 	}
 }

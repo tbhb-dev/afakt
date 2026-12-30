@@ -48,13 +48,15 @@ Someone updates the server before a worker, or goes back to an earlier version o
 
 A test with the built-in Temporal and a stand-in for the workload reproduced the refusal in the change that added it, for a launch with a made-up field. The test also covers unknown fields in the settings and in a command entry. That a worker from before it drops a field comes from reading the code.
 
+Reports have values of the server's API too. If only one side has the change to `CamelCase` values, such as `True` for `true`, each report gets status 400 and `InvalidRequest`, and that worker never shows as ready. Update the server and all workers together.
+
 ## Prevention
 
 None. The server doesn't check a worker's version when it takes a launch. Update the workers before the server. To go back, change the server first.
 
 ## Detection
 
-A refused launch is `failed` with `invalid-launch`, and `stderr` in [its result](../../../manual/reference/commands/afakt/afakt-server-start.1.md#read-the-result-of-a-launch) has `invalid agent launch: unknown field`, followed by the field's name. afakt doesn't notice a worker that drops a field.
+A refused launch is `Failed` with `InvalidLaunch`, and `stderr` in [its result](../../../manual/reference/commands/afakt/afakt-server-start.1.md#read-the-result-of-a-launch) has `invalid agent launch: unknown field`, followed by the field's name. afakt doesn't notice a worker that drops a field.
 
 ## Handling
 

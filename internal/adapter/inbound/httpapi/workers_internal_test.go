@@ -26,7 +26,7 @@ const (
 	fixtureRoute  = "/api/v1/workers/" + fixtureName
 
 	// The codes of problems with a worker.
-	noTag, staleTag, noWorker = "precondition-required", "revision-mismatch", "worker-not-found"
+	noTag, staleTag, noWorker = "PreconditionRequired", "RevisionMismatch", "WorkerNotFound"
 )
 
 // workerFixture has one worker with every field, and fails with err.
@@ -126,7 +126,7 @@ func TestWorkerRoutesRefused(t *testing.T) {
 		for _, service := range []WorkerService{nil, untouched{t}} {
 			for _, uid := range []*int{nil, &other} {
 				status, body := askWorkers(t, service, uid, route[0], route[1])
-				if status != http.StatusForbidden || !strings.Contains(body, `"not-allowed"`) {
+				if status != http.StatusForbidden || !strings.Contains(body, `"NotAllowed"`) {
 					t.Errorf("%s %s by a stranger: %d %s", route[0], route[1], status, body)
 				}
 			}
@@ -134,7 +134,7 @@ func TestWorkerRoutesRefused(t *testing.T) {
 
 		status, body := askWorkers(t, nil, &own, route[0], route[1])
 		if status != http.StatusServiceUnavailable ||
-			!strings.Contains(body, `"code":"workers-unavailable"`) {
+			!strings.Contains(body, `"code":"WorkersUnavailable"`) {
 			t.Errorf("%s %s without the lock: %d %s", route[0], route[1], status, body)
 		}
 	}
@@ -178,7 +178,7 @@ func TestWorkerList(t *testing.T) {
 		`"name":"studio","spec":{"unschedulable":false},"status":{` +
 		`"allocatable":{"cpus":12,"memory":"56GiB","workloads":1},` +
 		`"capacity":{"cpus":12,"memory":"64GiB","workloads":1},` +
-		`"conditions":[{"reason":"VersionMismatch","status":"false","type":"Ready"}],` +
+		`"conditions":[{"reason":"VersionMismatch","status":"False","type":"Ready"}],` +
 		`"reportedAt":"2026-12-28T20:14:10Z","version":"dev",` +
 		`"workloadOverhead":{"memory":"512MiB"}}}]}`
 
@@ -220,7 +220,7 @@ func TestWorkerView(t *testing.T) {
 	}
 
 	status, body := askWorkers(t, workerFixture{nil}, &own, http.MethodGet, "/api/v1/workers/gone")
-	if status != http.StatusNotFound || !strings.Contains(body, `"code":"worker-not-found"`) {
+	if status != http.StatusNotFound || !strings.Contains(body, `"code":"WorkerNotFound"`) {
 		t.Errorf("an unknown worker: %d %s", status, body)
 	}
 }
@@ -304,9 +304,9 @@ func TestWorkerRemovalWithWorkloads(t *testing.T) {
 	body := recorder.Body.String()
 	if recorder.Code != http.StatusConflict ||
 		recorder.Header().Get("Content-Type") != "application/problem+json" ||
-		!strings.Contains(body, `"code":"worker-has-workloads"`) ||
+		!strings.Contains(body, `"code":"WorkerHasWorkloads"`) ||
 		!strings.Contains(body, `"workloads":{"items":[{"id":"workload_1","name":"build",`+
-			`"state":"exited"}],"total":1}`) {
+			`"state":"Exited"}],"total":1}`) {
 		t.Errorf("got %d %s", recorder.Code, body)
 	}
 }

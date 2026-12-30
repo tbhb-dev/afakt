@@ -35,7 +35,7 @@
       "properties": {
         "id": {"description": "The workload's ID.", "type": "string", "maxLength": 35},
         "name": {"description": "The workload's name, if it has one.", "type": "string", "maxLength": 63},
-        "state": {"description": "The workload's state.", "type": "string", "enum": ["waiting", "provisioning", "created", "running", "exited", "terminating", "quarantined"]}
+        "state": {"description": "The workload's state.", "type": "string", "enum": ["Waiting", "Provisioning", "Created", "Running", "Exited", "Terminating", "Quarantined"]}
       }
     },
     "WorkerRemoval": {
@@ -58,7 +58,7 @@
         "title": {"description": "The name of the HTTP status.", "type": "string", "maxLength": 64},
         "status": {"description": "The HTTP status.", "type": "integer", "minimum": 400, "maximum": 599},
         "detail": {"description": "Text for people.", "type": "string", "maxLength": 2048},
-        "code": {"description": "A stable name for the cause.", "type": "string", "maxLength": 64, "pattern": "^[a-z]+(-[a-z]+)*$"},
+        "code": {"description": "A stable name for the cause.", "type": "string", "maxLength": 64, "pattern": "^[A-Z][A-Za-z]*$"},
         "traceID": {"description": "Unique to this answer.", "type": "string", "maxLength": 32, "pattern": "^[0-9a-f]{32}$"},
         "workloads": {"$ref": "#/$defs/WorkerWorkloads", "description": "What the server has on the worker."}
       }
@@ -106,7 +106,7 @@
       "required": ["type", "status"],
       "properties": {
         "type": {"description": "The condition.", "type": "string", "enum": ["Ready"]},
-        "status": {"description": "Unknown after 30 seconds without a report.", "type": "string", "enum": ["true", "false", "unknown"]},
+        "status": {"description": "Unknown after 30 seconds without a report.", "type": "string", "enum": ["True", "False", "Unknown"]},
         "reason": {"description": "Why the worker isn't ready, missing when it is.", "type": "string", "maxLength": 128}
       }
     },
@@ -147,7 +147,7 @@
       "additionalProperties": false,
       "required": ["op", "path"],
       "properties": {
-        "op": {"description": "What to do with the label.", "type": "string", "enum": ["add", "replace", "remove"]},
+        "op": {"description": "What to do with the label.", "type": "string", "enum": ["add", "replace", "remove"], "x-afakt-enum-as-is": "The operations of JSON Patch (RFC 6902)."},
         "path": {"description": "The label, as /labels/KEY. os, architecture and hypervisor belong to the worker.", "type": "string", "pattern": "^/labels/[a-z][a-z0-9_.-]{0,62}$", "maxLength": 71},
         "value": {"description": "The new value, which can be empty. add and replace need it, and remove has none.", "type": "string", "maxLength": 63, "pattern": "^[A-Za-z0-9_.-]{0,63}$"}
       }

@@ -36,16 +36,16 @@ Every start has two output streams, `stdout` and `stderr`, and each is in one of
 
 | State | Meaning |
 | --- | --- |
-| `open` | More output can arrive. |
-| `complete` | No more arrives, and the stream has the size that it should have. |
-| `empty` | As `complete`, with a size of zero. |
-| `missing` | Some of the stream can't come back anymore. |
+| `Open` | More output can arrive. |
+| `Complete` | No more arrives, and the stream has the size that it should have. |
+| `Empty` | As `Complete`, with a size of zero. |
+| `Missing` | Some of the stream can't come back anymore. |
 
 `GET /api/v1/workloads/{id}/starts/{start}` returns the state of both, and `outputMissing` for the whole start.
 
 To send output, a worker posts one part at a time to `/v1/starts/{id}/output` on `link.sock`. It names itself, its run, and the reservation number, and it gives the stream, offset, and digest of the part. Only the worker that has claimed the start gets through, and each part has to follow directly on the last one. Sending the same part again gets the same answer.
 
-A part has at most 128 KiB. Streams take 320 parts and 8 MiB, and both of them together at most 12 MiB. Going beyond one of these marks the stream as `missing`, and the answer tells the worker to stop. Today's workers don't send output yet, and agent launches return their results another way.
+A part has at most 128 KiB. Streams take 320 parts and 8 MiB, and both of them together at most 12 MiB. Going beyond one of these marks the stream as `Missing`, and the answer tells the worker to stop. Today's workers don't send output yet, and agent launches return their results another way.
 
 For reading, the owner calls `GET /api/v1/workloads/{id}/starts/{start}/output/{stream}` with an offset and a size, also after the worker is gone. Each answer has at most 1 MiB of raw bytes and two headers. `Afakt-Output-End` says where it stops, and `Afakt-Output-State` names the state of the stream. Before the first byte leaves, the server checks the size and digest of every part. For a damaged or lost part, it returns `content-damaged` instead of a shorter answer. These bytes come from a guest. Their type is `application/octet-stream` with `nosniff`. Logs never contain them.
 
@@ -66,7 +66,7 @@ Before the claim, the worker asks `/v1/starts/{id}/preparation` what to prepare,
 - The size of the guest.
 - The disks.
 
-Commands, environments, inputs, folders of repositories, and credentials stay on the server. The server turns other senders away before it looks at the image. A start without a digest gets `image-not-resolved`, which today is every start, because the routes that create one don't exist yet.
+Commands, environments, inputs, folders of repositories, and credentials stay on the server. The server turns other senders away before it looks at the image. A start without a digest gets `ImageNotResolved`, which today is every start, because the routes that create one don't exist yet.
 
 ### Claim
 
@@ -80,18 +80,18 @@ Workers don't send claims yet.
 
 A worker that can't prepare a reserved start posts the reason and a short text to `/v1/starts/{id}/refusal`. What happens next depends on the reason:
 
-- **The start can't run anywhere,** as with `image-not-found` or `image-invalid`. It ends as `failed` with that reason, and gives its room back.
-- **It doesn't work now,** as with `disk-full`, `registry-unreachable`, or any reason that the server doesn't know. The server withdraws the reservation, which frees the room, and keeps the reason with the worker's name. The next try is due after a minute, and the delay doubles with each failure, up to ten minutes. The start keeps its age.
+- **The start can't run anywhere,** as with `ImageNotFound` or `ImageInvalid`. It ends as `Failed` with that reason, and gives its room back.
+- **It doesn't work now,** as with `DiskFull`, `RegistryUnreachable`, or any reason that the server doesn't know. The server withdraws the reservation, which frees the room, and keeps the reason with the worker's name. The next try is due after a minute, and the delay doubles with each failure, up to ten minutes. The start keeps its age.
 
-`GET` on a withdrawn start shows it as `waiting`, with `refusal` and `retryAfter`. Sending the same refusal again doesn't change anything. After a claim, the server rejects it. Putting a withdrawn start back on the list is the job of the planned scheduler.
+`GET` on a withdrawn start shows it as `Waiting`, with `refusal` and `retryAfter`. Sending the same refusal again doesn't change anything. After a claim, the server rejects it. Putting a withdrawn start back on the list is the job of the planned scheduler.
 
 ### Input of a claimed start
 
 `GET /v1/starts/{id}/input` sends a worker the input of a start that it has claimed, after the same three values as above. Before the first byte leaves, the server reads the whole object from the content store and compares its size and digest with the record. Both travel in front of the content, as `Content-Length` and `Afakt-Content-Digest`.
 
 - A start without an input gets 204.
-- Before the claim, for another worker or an old run, and after a stop or the end, the code is `input-not-accepted`.
-- A lost or damaged object is `input-damaged`.
+- Before the claim, for another worker or an old run, and after a stop or the end, the code is `InputNotAccepted`.
+- A lost or damaged object is `InputDamaged`.
 
 At most four transfers run at once, and each one ends after five minutes. No worker fetches an input yet.
 
@@ -101,33 +101,33 @@ The server with the database lock checks the unclaimed reservations when it star
 
 It also withdraws one whose preparation gets no further for two minutes, and counts that like a refusal with a later retry. Progress counts, not time: the report's entry has a number that grows, and a download of ten minutes stays as long as its number goes up. After a restart, both limits count from the start of the server. The worker learns from the next answer that it has to stop the preparation.
 
-Reports can also arrive from a worker that takes no work, for example without a connection to Temporal. If two minutes after the reservation they haven't listed the start, the server withdraws the reservation and sets the worker's `Ready` to `false` with the reason `NotPolling`. It then asks Temporal for the last time that the worker's poller, whose identity is the worker's ID, asked the queue `workloads/WORKER_ID` for work. A later poll clears the mark, while reports and server restarts leave it. If Temporal doesn't answer, marks don't change. No worker polls that queue yet.
+Reports can also arrive from a worker that takes no work, for example without a connection to Temporal. If two minutes after the reservation they haven't listed the start, the server withdraws the reservation and sets the worker's `Ready` to `False` with the reason `NotPolling`. It then asks Temporal for the last time that the worker's poller, whose identity is the worker's ID, asked the queue `workloads/WORKER_ID` for work. A later poll clears the mark, while reports and server restarts leave it. If Temporal doesn't answer, marks don't change. No worker polls that queue yet.
 
 A claimed start is different. After a minute without a report, `GET` shows it as `unreachable`, which the server works out at each read. It keeps its room for as long as the worker stays away.
 
 ### Outcome and end
 
-Sometimes a worker knows how the main process ended, but can't confirm that the virtual machine is gone. It then posts the outcome to `/v1/starts/{id}/outcome`, with its own ID, run, and reservation number. The message has the exit code or the reason why there's none, the times, and for each output stream the size and whether something is missing. `GET` on the start shows the outcome at once. Because the virtual machine may still exist, the start stays `claimed` and keeps its room. A deadline, a stop, or a loss that the host saw counts in place of the guest's exit code. The first outcome stays, and a repeated message gets the same answer.
+Sometimes a worker knows how the main process ended, but can't confirm that the virtual machine is gone. It then posts the outcome to `/v1/starts/{id}/outcome`, with its own ID, run, and reservation number. The message has the exit code or the reason why there's none, the times, and for each output stream the size and whether something is missing. `GET` on the start shows the outcome at once. Because the virtual machine may still exist, the start stays `Claimed` and keeps its room. A deadline, a stop, or a loss that the host saw counts in place of the guest's exit code. The first outcome stays, and a repeated message gets the same answer.
 
-Once the virtual machine is gone, the worker posts the end to `/v1/starts/{id}/end`. Beside what an outcome message has, it says whether a marker for the creation of the machine existed. In one transaction, the server closes both output streams and ends the start, which gives the room back. An outcome that's already stored stays. Otherwise, the end brings it. The server also compares each stream's stored bytes with the expected size. If some didn't arrive, the stream is `missing`, whatever the worker says.
+Once the virtual machine is gone, the worker posts the end to `/v1/starts/{id}/end`. Beside what an outcome message has, it says whether a marker for the creation of the machine existed. In one transaction, the server closes both output streams and ends the start, which gives the room back. An outcome that's already stored stays. Otherwise, the end brings it. The server also compares each stream's stored bytes with the expected size. If some didn't arrive, the stream is `Missing`, whatever the worker says.
 
 A late or repeated end doesn't change anything, so a newer start of the same workload keeps its room.
 
 ### Stop
 
-To stop a start, its owner calls `POST /api/v1/workloads/{id}/starts/{start}/stop`, with a `terminationGrace` of up to 60 seconds in place of the default 10. That mark never goes away, so a second stop doesn't change anything, not even the grace. Without a claim, the start ends at once as `stopped`, with empty output, and gives its room back. After the claim, it keeps its room until the worker confirms the end, and the stop gets the next control number of that worker. Claims and stops share one sequence. An outcome that's already there doesn't change.
+To stop a start, its owner calls `POST /api/v1/workloads/{id}/starts/{start}/stop`, with a `terminationGrace` of up to 60 seconds in place of the default 10. That mark never goes away, so a second stop doesn't change anything, not even the grace. Without a claim, the start ends at once as `Stopped`, with empty output, and gives its room back. After the claim, it keeps its room until the worker confirms the end, and the stop gets the next control number of that worker. Claims and stops share one sequence. An outcome that's already there doesn't change.
 
 ### Stops in the answer
 
 After ten seconds at the latest, each report gets its answer, with every pending stop of that worker. For each stop, it gives the start and the reservation number, and also why and with which `terminationGrace`. It also has the latest control number. The worker stores that number and repeats it in its next report. Until the server has the end, each answer has the stop again, so a lost answer doesn't lose a stop.
 
-Entries for a start that the server doesn't know get a stop as well, and so do entries for an ended start or another reservation. Each of these stops has the mark `unknown`. For one of them, the worker removes only the virtual machine of that start and reservation.
+Entries for a start that the server doesn't know get a stop as well, and so do entries for an ended start or another reservation. Each of these stops has the mark `Unknown`. For one of them, the worker removes only the virtual machine of that start and reservation.
 
 A new stop ends the wait of the open report at once. It doesn't if the report already repeats the stop's number, or has no number, so server and worker never go round in a quick loop. A replaced report gets an empty answer.
 
 ### A lost start
 
-A report ends a claimed start as `lost` if it leaves the start out, but only under three conditions. Its list says that it's complete, it's the newest report of the worker's current run, and its control number is at least the one of the claim. In that case, an outcome that's already known stays, and each output stream that's still open becomes `missing`. To find out what the command did, somebody can still look at the files on the worker, because the server doesn't delete any. Silence isn't enough.
+A report ends a claimed start as `Lost` if it leaves the start out, but only under three conditions. Its list says that it's complete, it's the newest report of the worker's current run, and its control number is at least the one of the claim. In that case, an outcome that's already known stays, and each output stream that's still open becomes `Missing`. To find out what the command did, somebody can still look at the files on the worker, because the server doesn't delete any. Silence isn't enough.
 
 ## Model request
 

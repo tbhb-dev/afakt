@@ -19,10 +19,10 @@ import (
 
 // The codes that several routes of starts answer with.
 const (
-	codeNoWorkers  = "workers-unavailable"
-	codeInvalid    = "invalid-request"
-	codeNotFound   = "not-found"
-	codeNoDatabase = "database-unavailable"
+	codeNoWorkers  = "WorkersUnavailable"
+	codeInvalid    = "InvalidRequest"
+	codeNotFound   = "NotFound"
+	codeNoDatabase = "DatabaseUnavailable"
 )
 
 const (
@@ -54,7 +54,7 @@ func TestClaimRoute(t *testing.T) {
 
 	fake.answer.Ended = &worker.Disposition{Outcome: "failed", Reason: "no-worker-fits"}
 	if _, body = post(fake, claimBody); !sameMembers(t, body,
-		`{"ended":{"outcome":"failed","reason":"no-worker-fits"}}`) {
+		`{"ended":{"outcome":"Failed","reason":"NoWorkerFits"}}`) {
 		t.Errorf("an ended start got %s", body)
 	}
 
@@ -67,7 +67,7 @@ func TestClaimRoute(t *testing.T) {
 	}{
 		{nil, claimBody, nil, http.StatusServiceUnavailable, codeNoWorkers},
 		{fake, `{"id":"x"}`, nil, http.StatusBadRequest, codeInvalid},
-		{fake, claimBody, worker.ErrClaimRefused, http.StatusConflict, "claim-not-accepted"},
+		{fake, claimBody, worker.ErrClaimRefused, http.StatusConflict, "ClaimNotAccepted"},
 		{fake, claimBody, workload.ErrNotFound, http.StatusNotFound, codeNotFound},
 	} {
 		fake.err = row.err
@@ -99,7 +99,7 @@ func TestRefusalRoute(t *testing.T) {
 
 	const (
 		routed = "POST /v1/starts/{id}/refusal"
-		body   = `{"id":"` + partWorker + `","run":3,"reservation":4,"reason":"disk-full",` +
+		body   = `{"id":"` + partWorker + `","run":3,"reservation":4,"reason":"DiskFull",` +
 			`"message":"no space"}`
 	)
 
@@ -118,7 +118,10 @@ func TestRefusalRoute(t *testing.T) {
 
 	for _, invalid := range []string{
 		`{"id":"` + partWorker + `","run":3,"reservation":4}`,
-		strings.Replace(body, "disk-full", "Disk full", 1),
+		strings.Replace(body, "DiskFull", "Disk full", 1),
+		strings.Replace(body, "DiskFull", "disk-full", 1), // The old spelling.
+		// Its hyphens make the word too long for the database.
+		strings.Replace(body, "DiskFull", strings.Repeat("Ab", 31), 1),
 		strings.Replace(body, "no space", strings.Repeat("x", 201), 1),
 	} {
 		if status, answer := post(invalid); status != http.StatusBadRequest {
@@ -129,7 +132,7 @@ func TestRefusalRoute(t *testing.T) {
 	fake.err = worker.ErrClaimRefused
 
 	if status, answer := post(body); status != http.StatusConflict ||
-		!strings.Contains(answer, `"code":"refusal-not-accepted"`) {
+		!strings.Contains(answer, `"code":"RefusalNotAccepted"`) {
 		t.Errorf("after a claim: got %d %s", status, answer)
 	}
 }

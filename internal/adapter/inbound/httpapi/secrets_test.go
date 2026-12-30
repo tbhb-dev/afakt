@@ -66,8 +66,8 @@ func TestSecretAnswers(t *testing.T) {
 	t.Parallel()
 
 	const (
-		missing = `"code":"secret-not-found"`
-		whole   = `"name":"claude","revision":1,"state":"unchecked","type":"claude-code-oauth-token"`
+		missing = `"code":"SecretNotFound"`
+		whole   = `"name":"claude","revision":1,"state":"Unchecked","type":"claude-code-oauth-token"`
 	)
 
 	checker, err := wirecheck.New(serverv1.Schemas)

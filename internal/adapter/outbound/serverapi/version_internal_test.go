@@ -19,6 +19,7 @@ import (
 
 	"pgregory.net/rapid"
 
+	serverv1 "go.tbhb.dev/afakt/api/server/v1"
 	"go.tbhb.dev/afakt/internal/support/errs"
 )
 
@@ -133,7 +134,9 @@ type outcome struct {
 }
 
 func refused(status int, code string, asks bool) outcome {
-	return outcome{status, `{"code":"` + code + `","detail":"no"}`, code + ": no", asks}
+	body := `{"code":"` + serverv1.Value(code) + `","detail":"no"}`
+
+	return outcome{status, body, code + ": no", asks}
 }
 
 func unread(status int, body string) outcome {

@@ -6,21 +6,21 @@
     "LLMProfileState": {
       "description": "Whether the LLM gateway can use the profile's secret.",
       "type": "string",
-      "enum": ["ready", "not-loaded", "unavailable", "needs-rotation", "secret-deleted"]
+      "enum": ["Ready", "NotLoaded", "Unavailable", "NeedsRotation", "SecretDeleted"]
     },
     "LLMProfileStateReason": {
-      "description": "Why the profile isn't ready. With secret-refused, the provider last answered 401 to a request with the secret, and the gateway goes on using it.",
+      "description": "Why the profile isn't ready. With SecretRefused, the provider last answered 401 to a request with the secret, and the gateway goes on using it.",
       "type": "string",
       "enum": [
-        "secret-store-locked",
-        "secret-store-denied",
-        "secret-store-unanswered",
-        "secret-store-unavailable",
-        "audit-unavailable",
-        "secret-needs-rotation",
-        "secret-missing",
-        "secret-deleted",
-        "secret-refused"
+        "SecretStoreLocked",
+        "SecretStoreDenied",
+        "SecretStoreUnanswered",
+        "SecretStoreUnavailable",
+        "AuditUnavailable",
+        "SecretNeedsRotation",
+        "SecretMissing",
+        "SecretDeleted",
+        "SecretRefused"
       ]
     },
     "LLMProfile": {
@@ -96,7 +96,7 @@
       "additionalProperties": false,
       "required": ["op", "path", "value"],
       "properties": {
-        "op": {"description": "What to do with the field.", "type": "string", "enum": ["replace"]},
+        "op": {"description": "What to do with the field.", "type": "string", "enum": ["replace"], "x-afakt-enum-as-is": "An operation of JSON Patch (RFC 6902)."},
         "path": {"description": "The field, always /secretID.", "type": "string", "pattern": "^/secretID$", "maxLength": 9},
         "value": {"description": "The other secret's ID.", "type": "string", "maxLength": 64}
       }

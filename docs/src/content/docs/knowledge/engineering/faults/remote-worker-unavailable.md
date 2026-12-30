@@ -107,15 +107,15 @@ A 202 response to a launch means that Temporal accepted it. The worker may still
 
 A worker has an hour from the submission to take the launch. If it comes back after more than an hour, it takes no launch from before. Once a worker takes it, the run has the whole [time limit](../../../manual/reference/commands/afakt/afakt-server-start.1.md#start-an-agent-launch) of the request, and its activity a minute more to remove the workload. The server ends the launch's workflow an hour, the time limit, and 2 minutes after the submission. Temporal also times out a running activity after a minute without a heartbeat.
 
-A read of the launch's result answers 202 while its workflow is open. After that, the outcome is `timed-out` or `lost`, with a reason such as one of these:
+A read of the launch's result answers 202 while its workflow is open. After that, the outcome is `TimedOut` or `Lost`, with a reason such as one of these:
 
-- `activity-not-started`: no worker ran it.
-- `heartbeat-timeout-workload-may-still-run`: the worker stopped sending heartbeats during the run, or the server was away for more than some seconds. A read says this about a minute after the last heartbeat.
-- `execution-timeout-workload-may-still-run`: the time ran out, and a worker may have had the launch. The server also says this if it can't read the launch's history.
+- `ActivityNotStarted`: no worker ran it.
+- `HeartbeatTimeoutWorkloadMayStillRun`: the worker stopped sending heartbeats during the run, or the server was away for more than some seconds. A read says this about a minute after the last heartbeat.
+- `ExecutionTimeoutWorkloadMayStillRun`: the time ran out, and a worker may have had the launch. The server also says this if it can't read the launch's history.
 
 After a run times out or loses its exit status, the worker may log `agent workload remains after launch` or `agent workload removal could not be confirmed`, with the workload ID.
 
-A waiting worker reports `Ready` false with the reason `LegacyWorkloadBusy`. Its log has one line with the IDs of the workloads in the way:
+A waiting worker reports `Ready` as `False` with the reason `LegacyWorkloadBusy`. Its log has one line with the IDs of the workloads in the way:
 
 ```text
 worker slot check
@@ -135,9 +135,9 @@ A worker also exits if Temporal doesn't answer at its start, with `worker: dial 
 
 ### What afakt does
 
-When someone reads the result, the server reports the launch as `timed-out` or `lost`. afakt doesn't start it again. If Temporal gave up on the launch, the result has only the launch ID, the outcome, and the reason.
+When someone reads the result, the server reports the launch as `TimedOut` or `Lost`. afakt doesn't start it again. If Temporal gave up on the launch, the result has only the launch ID, the outcome, and the reason.
 
-If the worker itself ends a run as `timed-out` or `lost` and knows the workload's ID, it checks that workload. If the workload remains, or if the check can't confirm its removal, the worker logs a warning and ends the reason with `-workload-may-still-run`.
+If the worker itself ends a run as `TimedOut` or `Lost` and knows the workload's ID, it checks that workload. If the workload remains, or if the check can't confirm its removal, the worker logs a warning and ends the reason with `WorkloadMayStillRun`.
 
 ### What to do
 
@@ -147,7 +147,7 @@ If the worker itself ends a run as `timed-out` or `lost` and knows the workload'
 4. If the worker reports `LegacyWorkloadBusy` and doesn't run a launch of its own, an old workload has its slot. It takes launches by itself once that one ends. Otherwise, save its files and delete it, as [a restart describes](../../../manual/reference/commands/afakt/afakt-worker-start.1.md#crashes-and-restarts-during-a-run). If the worker runs with the right values and takes launches, leave it running, and go on with step 6. Before you stop a worker that still runs, [check it for a running launch](../../../manual/reference/commands/afakt/afakt-worker-start.1.md#before-you-restart-a-worker). Save the launch's files, and wait until it ends. Stopping the worker ends the launch and deletes those files. Do this also after a 404, which doesn't show that the worker is free.
 5. A remote worker keeps the address of its [SSH forward](../../../manual/reference/commands/afakt/afakt-worker-start.1.md#connecting-a-remote-mac-worker), so restart the forward first if it leads to an old address. Then, if the worker stopped or has the wrong values, start it again with the same name. A restart of the server alone isn't a reason, if the address is the same: in tests, a worker on the server's computer connected again by itself. If a worker on another computer doesn't take launches after that, start it again too. After a restart of a server with the built-in Temporal, [the steps for its launches](agent-result-lost.md#what-to-do) apply too. Launches still in the queue run after that, if you sent their requests less than an hour before the worker takes them.
 6. Read the result again. As long as the answer has status 202, the launch is still in the queue or at work, so don't send the request again, because both launches would run.
-7. If the launch has ended without the result that you need, you can send the request again. Unless the reason is `activity-not-started` or `repository-unavailable`, the agent may have done part of it already.
+7. If the launch has ended without the result that you need, you can send the request again. Unless the reason is `ActivityNotStarted` or `RepositoryUnavailable`, the agent may have done part of it already.
 
 ### Not built yet
 

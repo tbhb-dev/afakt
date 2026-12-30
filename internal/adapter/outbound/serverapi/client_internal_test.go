@@ -24,9 +24,9 @@ import (
 
 const (
 	madeUp = "made-up-value-3d17"
-	record = `{"id":"secret_1","name":"claude","type":"token","state":"ready","version":1,` +
-		`"revision":1,"expiry":"none","createdAt":"2026-12-24T00:00:00Z"}`
-	profile    = `{"ref":"claude-code:primary","state":"unavailable","revision":7}`
+	record = `{"id":"secret_1","name":"claude","type":"token","state":"Ready","version":1,` +
+		`"revision":1,"expiry":"None","createdAt":"2026-12-24T00:00:00Z"}`
+	profile    = `{"ref":"claude-code:primary","state":"Unavailable","revision":7}`
 	unreached  = "server-unreachable: No afakt server answers on this computer. "
 	distrusted = "server-not-trusted: "
 	latestTag  = "latest"
@@ -208,10 +208,10 @@ func TestErrorAnswers(t *testing.T) {
 		body, start, more string
 	}{
 		{http.StatusConflict, nameConflict, "name-in-use: ", ""},
-		{failed, `{"code":"no-route","detail":"none","status":502}`, "no-route: none", ""},
-		{failed, `{"code":"timeout","detail":"a\u001b[2J\nb\u009bc"}`, "timeout: a [2J b c", ""},
-		{failed, `{"code":"profile-not-found"}`, "profile-not-found: . Name", ":primary"},
-		{failed, `{"code":"invalid-request"` + field, "invalid-request: . Give", "secret_"},
+		{failed, `{"code":"NoRoute","detail":"none","status":502}`, "no-route: none", ""},
+		{failed, `{"code":"Timeout","detail":"a\u001b[2J\nb\u009bc"}`, "timeout: a [2J b c", ""},
+		{failed, `{"code":"ProfileNotFound"}`, "profile-not-found: . Name", ":primary"},
+		{failed, `{"code":"InvalidRequest"` + field, "invalid-request: . Give", "secret_"},
 		{failed, "<p>" + madeUp, unreadable, "status 502"},
 		{failed, `{"detail":"` + madeUp + `"}`, unreadable, "status 502"},
 		{http.StatusTemporaryRedirect, "", unreadable, "status 307"},
@@ -302,10 +302,10 @@ func TestInterruptions(t *testing.T) {
 	}
 
 	short := call{http.MethodGet, "/", nil, 50 * time.Millisecond, maxAnswer, false}
-	requireCode(t, client.do(t.Context(), short, nil), "server-timeout: ", "")
+	requireCode(t, client.do(t.Context(), short, new(any)), "server-timeout: ", "")
 
 	short.saves = true
-	requireCode(t, client.do(t.Context(), short, nil), "server-timeout: ", "may have saved")
+	requireCode(t, client.do(t.Context(), short, new(any)), "server-timeout: ", "may have saved")
 }
 
 // Once the server has a request that saves something, only its answer says what

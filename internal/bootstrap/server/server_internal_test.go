@@ -432,10 +432,10 @@ func TestPullRequestWebhook(t *testing.T) {
 	}
 
 	checkEvent(t, stream(), 1, "afakt.external.github.1296269.pull", "72d3162e",
-		`{"kind":"pull","id":"42","repositoryID":"1296269","installationID":"12345678",`+
+		`{"kind":"Pull","id":"42","repositoryID":"1296269","installationID":"12345678",`+
 			`"version":"`+pullRequestCommit+`","changedAt":"2026-01-15T09:30:00Z"}`)
 	checkEvent(t, stream(), 2, "afakt.external.github.9.pull", "bare",
-		`{"kind":"pull","id":"7","repositoryID":"9","version":"`+pullRequestCommit+`"}`)
+		`{"kind":"Pull","id":"7","repositoryID":"9","version":"`+pullRequestCommit+`"}`)
 }
 
 // checkEvent compares a whole message of the stream, so that nothing else can be in it.
@@ -635,7 +635,7 @@ func checkNoWorkload(ctx context.Context, t *testing.T, socket string) {
 	answer, err := io.ReadAll(resp.Body)
 	requireOK(t, err)
 
-	if resp.StatusCode != http.StatusNotFound || !strings.Contains(string(answer), `"not-found"`) {
+	if resp.StatusCode != http.StatusNotFound || !strings.Contains(string(answer), `"NotFound"`) {
 		t.Errorf("a workload that the database doesn't have: %d %s", resp.StatusCode, answer)
 	}
 }
@@ -947,7 +947,7 @@ func checkVersions(t *testing.T, cfg config.Config, driver, path string) {
 	const reason = "TakesNoLaunchesYet"
 
 	report := strings.NewReplacer(`"version":"dev"`, `"version":"v1"`,
-		`"status":"true","reason":""`, `"status":"false","reason":"`+reason+`"`).Replace(reportBody)
+		`"status":"True","reason":""`, `"status":"False","reason":"`+reason+`"`).Replace(reportBody)
 
 	stop := startListening(t, cfg, "v1")
 	database := storetest.OpenSQL(t, driver, path)
@@ -961,14 +961,14 @@ func checkVersions(t *testing.T, cfg config.Config, driver, path string) {
 	t.Cleanup(empty)
 	checkReport(t, cfg.Folders.Link, report, 200, "{}")
 
-	if got := readiness(t, cfg.Server.Socket); got != "false "+reason {
+	if got := readiness(t, cfg.Server.Socket); got != "False "+reason {
 		t.Errorf("after the report: %s", got)
 	}
 
 	for _, step := range []struct{ version, want string }{
-		{"v1", "false " + reason},       // A restart.
-		{"v2", "false VersionMismatch"}, // An update.
-		{"v1", "false " + reason},       // A rollback.
+		{"v1", "False " + reason},       // A restart.
+		{"v2", "False VersionMismatch"}, // An update.
+		{"v1", "False " + reason},       // A rollback.
 	} {
 		stop()
 

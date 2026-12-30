@@ -415,7 +415,7 @@ func TestWorkloadStart(t *testing.T) {
 	other := missing("01kc000000e008000000000004", startID)
 	server.Project = "other"
 
-	if !strings.Contains(want, `"code":"not-found"`) || other != want ||
+	if !strings.Contains(want, `"code":"NotFound"`) || other != want ||
 		missing(parentID, startID) != want {
 		t.Error("a missing start, another workload and another project must look the same")
 	}
@@ -423,7 +423,7 @@ func TestWorkloadStart(t *testing.T) {
 	server.Project, server.ReadWorkload = testProject, workloadFixture{`["confidential",null]`, nil}
 
 	body := get(parentID, startID, http.StatusInternalServerError)
-	if !strings.Contains(body, "internal-error") || !strings.Contains(logs.String(), startID) ||
+	if !strings.Contains(body, "InternalError") || !strings.Contains(logs.String(), startID) ||
 		strings.Contains(body+logs.String(), "confidential") {
 		t.Errorf("invalid command: %s, log %s", body, logs.String())
 	}
@@ -495,19 +495,20 @@ func TestWorkloadRead(t *testing.T) {
 	}
 
 	checkStored(t, get(parentID, http.StatusOK),
-		`{"id":"`+parentID+`","name":"build","state":"waiting","spec":`+spec+`}`)
+		`{"id":"`+parentID+`","name":"build","state":"Waiting","spec":`+
+			strings.Replace(spec, `"job"`, `"Job"`, 1)+`}`)
 
 	want := get(missing, http.StatusNotFound)
 	server.Project = "other"
 
-	if !strings.Contains(want, `"code":"not-found"`) || get(parentID, http.StatusNotFound) != want {
+	if !strings.Contains(want, `"code":"NotFound"`) || get(parentID, http.StatusNotFound) != want {
 		t.Error("a missing workload and another project's one must look the same:", want)
 	}
 
 	server.Project = testProject
 
 	body := get(broken, http.StatusInternalServerError)
-	if !strings.Contains(body, "internal-error") || !strings.Contains(logs.String(), broken) ||
+	if !strings.Contains(body, "InternalError") || !strings.Contains(logs.String(), broken) ||
 		strings.Contains(body+logs.String(), "private-field") {
 		t.Errorf("invalid spec: %s, log %s", body, logs.String())
 	}

@@ -98,7 +98,7 @@ func TestStopEndsHeldReport(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	const want = `{"control":1,"stops":[{"reason":"user-request","reservation":2,` +
+	const want = `{"control":1,"stops":[{"reason":"UserRequest","reservation":2,` +
 		`"start":"workload_start_01kc000000e008000000000001","terminationGrace":"30s",` +
 		`"unknown":false}]}`
 
@@ -117,7 +117,7 @@ func TestAnswerFails(t *testing.T) {
 	starts.fails = io.ErrClosedPipe
 
 	status, answer, err := running.fetch(t, "/v1/worker-reports", reportBody, nil)
-	if err != nil || status != 503 || !strings.Contains(answer, "database-unavailable") {
+	if err != nil || status != 503 || !strings.Contains(answer, "DatabaseUnavailable") {
 		t.Errorf("got %d %s, %v", status, answer, err)
 	}
 }

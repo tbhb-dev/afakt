@@ -22,6 +22,20 @@ import (
 
 var errResult = errors.New("invalid result")
 
+// maxReason is how many characters a reason has at most as the database keeps it.
+const maxReason = 63
+
+// reasonWord returns a worker's reason as the database keeps it. That form has the
+// hyphens that the API leaves out, so it can be too long although the value isn't.
+func reasonWord(value string) (string, error) {
+	word, err := serverv1.Word(value)
+	if err == nil && len(word) > maxReason {
+		err = errResult
+	}
+
+	return word, errors.Join(err)
+}
+
 // claimRoute takes one message about a claimed start, of at most reportLimit
 // bytes. The message names the worker, its run and the reservation. A repeated
 // or late one gets the same answer as the first.
@@ -49,7 +63,7 @@ func (r claimRoute) serve(
 		_ = control.SetWriteDeadline(time.Now().Add(reportWriteLimit))
 
 		if !ready || setup != nil {
-			refuse(ctx, r.log, writer, "", http.StatusServiceUnavailable, "workers-unavailable",
+			refuse(ctx, r.log, writer, "", http.StatusServiceUnavailable, "WorkersUnavailable",
 				"this needs a direct connection to PostgreSQL")
 
 			return
@@ -59,7 +73,7 @@ func (r claimRoute) serve(
 		claim, apply := take(req.PathValue("id"), checker.Within(reportLimit), raw)
 
 		if readErr != nil || apply == nil {
-			refuse(ctx, r.log, writer, claim.WorkerID, http.StatusBadRequest, "invalid-request",
+			refuse(ctx, r.log, writer, claim.WorkerID, http.StatusBadRequest, "InvalidRequest",
 				"invalid message about a start")
 
 			return
@@ -87,20 +101,20 @@ func (r claimRoute) refuseClaim(
 
 	switch {
 	case errors.Is(err, workload.ErrNotFound):
-		refuse(ctx, log, writer, claim.WorkerID, http.StatusNotFound, "not-found",
+		refuse(ctx, log, writer, claim.WorkerID, http.StatusNotFound, "NotFound",
 			"no such start")
 	case errors.Is(err, worker.ErrClaimRefused):
 		refuse(ctx, log, writer, claim.WorkerID, http.StatusConflict, r.refused,
 			"this worker and run don't hold this start's claim with this reservation")
 	default:
 		refuse(ctx, log.With("error", err), writer, claim.WorkerID,
-			http.StatusServiceUnavailable, "database-unavailable", "couldn't save the message")
+			http.StatusServiceUnavailable, "DatabaseUnavailable", "couldn't save the message")
 	}
 }
 
 // outcome takes how the main process of a claimed start ended.
 func outcome(log *slog.Logger, starts workers.Starts, timeout time.Duration) http.HandlerFunc {
-	route := claimRoute{log: log, timeout: timeout, refused: "outcome-not-accepted"}
+	route := claimRoute{log: log, timeout: timeout, refused: "OutcomeNotAccepted"}
 
 	return route.serve(starts != nil, func(start string, checker *wirecheck.Checker, raw []byte) (
 		worker.Claim, func(context.Context) (any, error),
@@ -136,7 +150,7 @@ func decodeOutcome(
 
 // end takes the end of a claimed start, after its virtual machine is gone.
 func end(log *slog.Logger, starts workers.Starts, timeout time.Duration) http.HandlerFunc {
-	route := claimRoute{log: log, timeout: timeout, refused: "end-not-accepted"}
+	route := claimRoute{log: log, timeout: timeout, refused: "EndNotAccepted"}
 
 	return route.serve(starts != nil, func(start string, checker *wirecheck.Checker, raw []byte) (
 		worker.Claim, func(context.Context) (any, error),
@@ -182,7 +196,7 @@ func decodeClaim(start, sender string, run, reservation int) (worker.Claim, erro
 // decodeResult reads a result with an exit code or a reason, and an end of the
 // main process only with its start.
 func decodeResult(msg serverv1.StartResult) (worker.Result, error) {
-	var startedErr, finishedErr error
+	var startedErr, finishedErr, reasonErr error
 
 	result := worker.Result{
 		ExitCode: msg.ExitCode, Reason: "",
@@ -191,13 +205,13 @@ func decodeResult(msg serverv1.StartResult) (worker.Result, error) {
 		Stderr: worker.ResultStream{Size: int64(msg.Stderr.Size), Missing: msg.Stderr.Missing},
 	}
 	if msg.Reason != nil {
-		result.Reason = *msg.Reason
+		result.Reason, reasonErr = reasonWord(*msg.Reason)
 	}
 
 	result.StartedAt, startedErr = decodeTime(msg.StartedAt)
 	result.FinishedAt, finishedErr = decodeTime(msg.FinishedAt)
 
-	err := errors.Join(startedErr, finishedErr)
+	err := errors.Join(startedErr, finishedErr, reasonErr)
 	if result.ExitCode == nil && result.Reason == "" ||
 		result.StartedAt.IsZero() && !result.FinishedAt.IsZero() {
 		err = errors.Join(err, errResult)

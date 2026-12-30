@@ -60,7 +60,7 @@ None.
 
 ## Detection
 
-If Temporal runs on another computer, a read of an agent launch's result answers `running` while the worker's Mac sleeps. After a sleep of about a minute or more that ends before the launch's workflow does, an hour, its time limit, and 2 minutes after the submission, a run that had started has the outcome `lost`, with the reason `heartbeat-timeout-workload-may-still-run`. After a longer one, expect `timed-out`, with the reason `execution-timeout-workload-may-still-run`, or `activity-not-started` if the worker hadn't taken the launch yet.
+If Temporal runs on another computer, a read of an agent launch's result answers `Running` while the worker's Mac sleeps. After a sleep of about a minute or more that ends before the launch's workflow does, an hour, its time limit, and 2 minutes after the submission, a run that had started has the outcome `Lost`, with the reason `HeartbeatTimeoutWorkloadMayStillRun`. After a longer one, expect `TimedOut`, with the reason `ExecutionTimeoutWorkloadMayStillRun`, or `ActivityNotStarted` if the worker hadn't taken the launch yet.
 
 For other workloads, there's no message in most cases. A person notices only that a command took longer, or that the time in the workload is behind until the correction. If [the guest doesn't answer](guest-stops-answering.md) after the Mac wakes, a new `exec` waits for up to 60 seconds, and then fails without having started its command. An `exec` whose command the guest has already accepted fails with `the connection to the guest was lost, and the command may still be running` when the guest takes more than a minute to open its streams.
 
@@ -76,9 +76,9 @@ Temporal doesn't try a lost launch again. After the Mac wakes, the worker ends t
 
 For a workload that you started yourself, nothing. If the time in it matters, [compare the clocks](guest-clock-wrong.md#what-to-do).
 
-After an agent launch, [read its result](../../../manual/reference/commands/afakt/afakt-server-start.1.md#read-the-result-of-a-launch). If it's `lost` or `timed-out`:
+After an agent launch, [read its result](../../../manual/reference/commands/afakt/afakt-server-start.1.md#read-the-result-of-a-launch). If it's `Lost` or `TimedOut`:
 
-1. Unless the reason is `activity-not-started`, check the worker for [a workload left running](workload-left-running.md#what-to-do). You can't undo deleting it, and its files go too.
+1. Unless the reason is `ActivityNotStarted`, check the worker for [a workload left running](workload-left-running.md#what-to-do). You can't undo deleting it, and its files go too.
 2. Send the request again if you still want the work. That can be a second run of the same work.
 
 ### Not built yet

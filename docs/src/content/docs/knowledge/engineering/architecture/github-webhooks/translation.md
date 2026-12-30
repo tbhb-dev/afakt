@@ -29,15 +29,15 @@ The [list of GitHub's events](https://docs.github.com/en/webhooks/webhook-events
 
 | GitHub's event | Kind in afakt | `id` | `parent` | `version` |
 | --- | --- | --- | --- | --- |
-| `pull_request`, every action | `pull` | Its number | | The newest commit |
-| `push` to a branch | `branch` | The branch's name | | The newest commit. After a deletion, there's none |
-| `pull_request_review` | `review` | The review's ID | The pull | The commit that the review is about |
-| `check_run`, `check_suite`, `status` | `check` | The commit that it belongs to | | |
-| `issue_comment`, for a comment on an issue or in the conversation of a pull request | `comment` | The comment's ID | The pull or the issue | |
-| `pull_request_review_comment`, for a comment on a line of code | `review-comment` | The comment's ID | The pull | The commit that it's about |
-| `issues` | `issue` | Its number | | |
+| `pull_request`, every action | `Pull` | Its number | | The newest commit |
+| `push` to a branch | `Branch` | The branch's name | | The newest commit. After a deletion, there's none |
+| `pull_request_review` | `Review` | The review's ID | The pull | The commit that the review is about |
+| `check_run`, `check_suite`, `status` | `Check` | The commit that it belongs to | | |
+| `issue_comment`, for a comment on an issue or in the conversation of a pull request | `Comment` | The comment's ID | The pull or the issue | |
+| `pull_request_review_comment`, for a comment on a line of code | `ReviewComment` | The comment's ID | The pull | The commit that it's about |
+| `issues` | `Issue` | Its number | | |
 
-Each event also has the repository's ID, the installation's ID, and the time of the change if GitHub says it. The build of a workspace image starts from a `branch` event (planned).
+Each event also has the repository's ID, the installation's ID, and the time of the change if GitHub says it. The build of a workspace image starts from a `Branch` event (planned).
 
 - **A merge has no kind of its own.** It arrives as a change of the pull request, and so does its way through a merge queue.
 - **For a check, the reader reads all check runs, check suites, and statuses of the commit.** GitHub's API can [list the statuses of a commit](https://docs.github.com/en/rest/commits/statuses), but can't look one up by its ID.
@@ -71,7 +71,7 @@ GitHub reports a new commit in pull request 42. afakt publishes this to `afakt.e
   "type": "dev.afakt.external.pull.changed",
   "time": "2026-01-15T09:30:01Z",
   "data": {
-    "kind": "pull",
+    "kind": "Pull",
     "id": "42",
     "repositoryID": "1296269",
     "installationID": "12345678",

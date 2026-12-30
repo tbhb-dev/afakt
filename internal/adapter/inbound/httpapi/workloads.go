@@ -4,6 +4,7 @@
 package httpapi
 
 import (
+	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
@@ -15,6 +16,7 @@ import (
 	serverv1 "go.tbhb.dev/afakt/api/server/v1"
 	"go.tbhb.dev/afakt/internal/domain/typeid"
 	"go.tbhb.dev/afakt/internal/domain/worker"
+	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/support/wirecheck"
 )
 
@@ -40,22 +42,20 @@ func (s *Server) registerWorkloads(mux *http.ServeMux, log *slog.Logger, uid int
 				return 0, nil, &profileError{"read workload " + identifier, "", err}
 			}
 
-			spec, err := wirecheck.Decode[serverv1.WorkloadSpec](
-				checker.Within(specLimit), "WorkloadSpec", []byte(record.Spec),
-			)
+			spec, err := decodeSpec(checker.Within(specLimit), record.Spec)
 			if err != nil {
 				return 0, nil, &profileError{"invalid spec for " + identifier, "", err}
 			}
 
 			view := serverv1.Workload{
-				Id: record.ID, Name: nil, Spec: spec, State: serverv1.WorkloadState(record.State),
-				Reason: nil,
+				Id: record.ID, Name: nil, Spec: spec, Reason: nil,
+				State: serverv1.WorkloadState(serverv1.Value(record.State)),
 			}
 			if record.Name != "" {
 				view.Name = &record.Name
 			}
 
-			view.Reason = optional(record.Reason)
+			view.Reason = optional(serverv1.Value(record.Reason))
 
 			return http.StatusOK, view, nil
 		},
@@ -65,6 +65,46 @@ func (s *Server) registerWorkloads(mux *http.ServeMux, log *slog.Logger, uid int
 	handle("POST /api/v1/workloads/{id}/starts/{start}/stop", s.stopWorkloadStart(checker))
 
 	return nil
+}
+
+var errStoredSpec = errors.New("the stored spec has no type")
+
+// decodeSpec reads a stored spec as the API shows it. The database has the type as the
+// domain writes it, so it gets the API's spelling before the schema checks it.
+func decodeSpec(
+	checker *wirecheck.Checker, stored workload.StoredSpec,
+) (serverv1.WorkloadSpec, error) {
+	var (
+		spec     map[string]jsontext.Value
+		kind     string
+		answered serverv1.WorkloadSpec
+	)
+
+	err := json.Unmarshal([]byte(stored), &spec)
+	if err == nil {
+		err = json.Unmarshal(spec["type"], &kind) // It fails for a missing type.
+	}
+
+	if err != nil || spec == nil {
+		return answered, fmt.Errorf("read the stored spec: %w", errors.Join(errStoredSpec, err))
+	}
+
+	spec["type"], err = json.Marshal(serverv1.Value(kind))
+	if err != nil {
+		return answered, fmt.Errorf("write the type of the spec: %w", err)
+	}
+
+	data, err := json.Marshal(spec)
+	if err != nil {
+		return answered, fmt.Errorf("write the spec: %w", err)
+	}
+
+	answered, err = wirecheck.Decode[serverv1.WorkloadSpec](checker, "WorkloadSpec", data)
+	if err != nil {
+		return answered, fmt.Errorf("check the spec: %w", err)
+	}
+
+	return answered, nil
 }
 
 // stopWorkloadStart records a stop, and answers with the start as it is then.

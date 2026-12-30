@@ -24,7 +24,7 @@ const within = (system, whole) => system === whole || (above.has(system) && with
 // The messages of a "Detection" section, chosen as the site chooses them but read by the test itself.
 const parser = unified().use(markdown).use(gfm)
 const code = node => node.type === "inlineCode" ? [node.value.trim()] : (node.children ?? []).flatMap(code)
-const message = text => (/[ :-]/.test(text) || text === "Killed" || text === "timeout") && !/^(?:afakt-|(?:\w+ )*-)/.test(text)
+const message = text => (/[ :-]/.test(text) || /^(?:[A-Z]+[a-z]+){2,}$/.test(text) || ["Killed", "timeout", "Timeout"].includes(text)) && !/^(?:afakt-|(?:\w+ )*-)/.test(text)
 const faults = globSync("src/content/docs/knowledge/engineering/faults/*.md").map(file => {
   const source = readFileSync(file, "utf8")
   const data = parse(source.split(/^---$/m)[1])

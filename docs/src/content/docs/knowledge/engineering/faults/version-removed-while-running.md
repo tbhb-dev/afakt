@@ -66,7 +66,7 @@ A program that starts while its version changes says `afaktup is changing this v
 
 If `in-use` is missing, the cleanup says `keep`, with the folder and `run "afaktup install" to repair it`. That works only for the newest version. An older one gets the same warning at each cleanup, until someone deletes its folder.
 
-When a worker's launch fails, its log says `agent workload didn't start`, with `afakt-workload is missing from`, the folder, and `install the release again`. The result has the reason `workload-not-started`.
+When a worker's launch fails, its log says `agent workload didn't start`, with `afakt-workload is missing from`, the folder, and `install the release again`. The result has the reason `WorkloadNotStarted`.
 
 If the home folder moved or the installation is gone, the shell doesn't find `afakt` and `afaktup`, although their links are still in `~/.local/bin`.
 

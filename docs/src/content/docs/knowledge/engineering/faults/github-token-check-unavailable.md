@@ -50,7 +50,7 @@ The server contacts the GitHub API directly over HTTPS and waits up to 30 second
 
 ## Detection
 
-The request to create the secret gets `check-failed` with HTTP status 502. The message is `the server couldn't check the value` if the server can't connect to GitHub, or if GitHub answers with an error or sends too much. If afakt can't read the answer, it's `GitHub returned an unreadable account` or `GitHub's end date can't be read`. Failed checks of other secret types have the same code.
+The request to create the secret gets `CheckFailed` with HTTP status 502. The message is `the server couldn't check the value` if the server can't connect to GitHub, or if GitHub answers with an error or sends too much. If afakt can't read the answer, it's `GitHub returned an unreadable account` or `GitHub's end date can't be read`. Failed checks of other secret types have the same code.
 
 ## Handling
 

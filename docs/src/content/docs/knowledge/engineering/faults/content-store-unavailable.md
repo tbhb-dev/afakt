@@ -40,7 +40,7 @@ JetStream answers, but the server can't open or create the `AFAKT_CONTENT` bucke
 
 ## Effect
 
-Even without the bucket, the server starts and can use the stream for external events. Neither `/healthz` nor `/readyz` checks the bucket. An upload of a workload's input then fails with `content-store-unavailable` or `content-store-full`, and everything that the server has confirmed stays. No workload on the server uses the content yet, so severity is 1.
+Even without the bucket, the server starts and can use the stream for external events. Neither `/healthz` nor `/readyz` checks the bucket. An upload of a workload's input then fails with `ContentStoreUnavailable` or `ContentStoreFull`, and everything that the server has confirmed stays. No workload on the server uses the content yet, so severity is 1.
 
 ## Cause
 

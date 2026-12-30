@@ -36,7 +36,7 @@ import (
 
 const (
 	postLaunch      = "POST /api/v1/agent-launch-requests"
-	profileNotReady = "profile-not-ready"
+	profileNotReady = "ProfileNotReady"
 )
 
 const launchBody = `{"worker":"alpha","harness":"claude","llmProfile":"claude-code:primary",` +
@@ -124,12 +124,12 @@ func TestLaunchResult(t *testing.T) {
 	}{
 		{os.Geteuid(), launchID, lost, nil, 200, `"exitCode":null`},
 		{os.Geteuid(), launchID, done, nil, 200, `"exitCode":0`},
-		{os.Geteuid(), launchID, lost, agent.ErrLaunchPending, 202, `"outcome":"running"`},
-		{os.Geteuid(), launchID, lost, agent.ErrLaunchNotFound, 404, "launch-not-found"},
-		{os.Geteuid(), launchID, lost, unavailable, 503, "temporal-unavailable"},
+		{os.Geteuid(), launchID, lost, agent.ErrLaunchPending, 202, `"outcome":"Running"`},
+		{os.Geteuid(), launchID, lost, agent.ErrLaunchNotFound, 404, "LaunchNotFound"},
+		{os.Geteuid(), launchID, lost, unavailable, 503, "TemporalUnavailable"},
 		{os.Geteuid(), launchID, lost, left, 503, "cancelled"},
-		{os.Geteuid(), strings.ToUpper(launchID), lost, nil, 404, "launch-not-found"},
-		{os.Geteuid() + 1, launchID, lost, nil, 403, "not-allowed"},
+		{os.Geteuid(), strings.ToUpper(launchID), lost, nil, 404, "LaunchNotFound"},
+		{os.Geteuid() + 1, launchID, lost, nil, 403, "NotAllowed"},
 	} {
 		reader := launchReader(func() (agent.Result, error) { return test.sent, test.err })
 		register := func(_ context.Context, mux *http.ServeMux, log *slog.Logger) error {
@@ -150,13 +150,21 @@ func TestLaunchResult(t *testing.T) {
 			t.Errorf("reading %s got %d %s, %v", test.id, status, body, err)
 		}
 
-		var got agent.Result // Its JSON has the same fields as the API's.
+		var got agent.Result // Its JSON has the same fields as the API's, with other values.
 
-		if status == http.StatusOK &&
-			(json.Unmarshal([]byte(body), &got) != nil || !reflect.DeepEqual(got, test.sent)) {
+		if status == http.StatusOK && (json.Unmarshal([]byte(body), &got) != nil ||
+			!reflect.DeepEqual(got, spelled(test.sent))) {
 			t.Errorf("reading %s got %+v, want %+v", test.id, got, test.sent)
 		}
 	}
+}
+
+// spelled is a result with its outcome and reason as the API writes them.
+func spelled(result agent.Result) agent.Result {
+	result.Outcome = agent.Outcome(serverv1.Value(result.Outcome))
+	result.Reason = serverv1.Value(result.Reason)
+
+	return result
 }
 
 // The caller learns that Temporal didn't answer. Only the log has the cause.
@@ -303,7 +311,7 @@ func refusedLaunches() []refusedLaunch {
 		},
 		{`"worker":"alpha",`, `"worker":"alpha","worker":"beta",`, ready, nil, 400, invalid},
 		{"{", `{"extra":true,`, ready, nil, 400, invalid},
-		{"- Reply", strings.Repeat("a", 256<<10+1), ready, nil, 413, "prompt-too-large"},
+		{"- Reply", strings.Repeat("a", 256<<10+1), ready, nil, 413, "PromptTooLarge"},
 		{launchBody, longPrompt(agyBody(), 184<<10+1), ready, nil, 413, "184 KiB for agy"},
 		{"sha256:", "sha512:", ready, nil, 400, invalid},
 		{"claude-code:primary", "codex:primary", ready, nil, 400, invalid},
@@ -318,10 +326,10 @@ func refusedLaunches() []refusedLaunch {
 			ready,
 			nil,
 			422,
-			"unsupported-repository",
+			"UnsupportedRepository",
 		},
 		{"", "", llmprofile.StateUnavailable, nil, 422, profileNotReady},
-		{"", "", "", llmprofile.ErrNotFound, 404, "profile-not-found"},
+		{"", "", "", llmprofile.ErrNotFound, 404, "ProfileNotFound"},
 		{"", "", "", errStorage, 500, internal},
 	}
 }
@@ -750,7 +758,7 @@ func TestLaunchResponse(t *testing.T) {
 
 	status, headers, body := send(srv.dial(t), postLaunch, len(launchBody), launchBody)
 	if status != 503 || headers.Get("Location") == "" ||
-		!strings.Contains(body, "temporal-unavailable") {
+		!strings.Contains(body, "TemporalUnavailable") {
 		t.Errorf("delayed start returned %d, %v, %s", status, headers, body)
 	}
 }

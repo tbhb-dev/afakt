@@ -58,7 +58,7 @@ The server assigns one ID before the start and Temporal rejects a duplicate work
 
 ## Detection
 
-The server answers 503 with the problem code `temporal-unavailable` and a `Location` header with the launch ID. It says `Temporal did not acknowledge the launch. The workflow may have started. Read the result at Location before you submit again`.
+The server answers 503 with the problem code `TemporalUnavailable` and a `Location` header with the launch ID. It says `Temporal did not acknowledge the launch. The workflow may have started. Read the result at Location before you submit again`.
 
 In the server's log, the entry for the failed request says `launch start was not acknowledged`, with the launch ID before it and the error from Temporal after it. afakt itself doesn't put the prompt into it.
 

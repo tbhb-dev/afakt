@@ -18,7 +18,7 @@ func (c *Client) versions(
 	ctx context.Context, path, code string, status int, raw []byte,
 ) string {
 	switch code {
-	case "", "invalid-request", "unknown-provider", "unknown-type":
+	case "", "InvalidRequest", "UnknownProvider", "UnknownType":
 		// An older server gives these codes for a field or a value that it doesn't know.
 	default:
 		return ""

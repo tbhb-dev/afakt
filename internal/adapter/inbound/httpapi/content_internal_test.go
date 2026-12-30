@@ -117,9 +117,9 @@ func TestUpload(t *testing.T) {
 	}
 
 	for target, code := range map[string]string{
-		query("4", "input"):                 "content-size-mismatch",
-		query("5", "other"):                 "content-digest-mismatch",
-		query("8388609", "input"):           "content-too-large",
+		query("4", "input"):                 "ContentSizeMismatch",
+		query("5", "other"):                 "ContentDigestMismatch",
+		query("8388609", "input"):           "ContentTooLarge",
 		"":                                  badRequest,
 		"?size=5":                           badRequest,
 		query("-1", "input"):                badRequest,
@@ -174,7 +174,7 @@ func TestReadOutput(t *testing.T) {
 
 	for name, want := range map[string]string{
 		"Content-Type": "application/octet-stream", "X-Content-Type-Options": "nosniff",
-		"Afakt-Output-End": strconv.Itoa(len(script)), "Afakt-Output-State": "open",
+		"Afakt-Output-End": strconv.Itoa(len(script)), "Afakt-Output-State": "Open",
 		"Cache-Control": "no-store",
 	} {
 		if headers.Get(name) != want {

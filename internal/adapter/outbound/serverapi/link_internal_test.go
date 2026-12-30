@@ -203,7 +203,7 @@ func TestLaunchRepositoryTime(t *testing.T) {
 	}
 }
 
-const nameConflict = `{"code":"name-in-use"}`
+const nameConflict = `{"code":"NameInUse"}`
 
 // checkReport wants the report of TestReport on the wire, with this condition.
 func checkReport(t *testing.T, checker *wirecheck.Checker, req *http.Request, ready string) {
@@ -241,7 +241,7 @@ func TestReport(t *testing.T) {
 	checker, err := wirecheck.New(serverv1.Schemas)
 	requireOK(t, err)
 
-	const ready = `{"type":"Ready","status":"true","reason":""}`
+	const ready = `{"type":"Ready","status":"True","reason":""}`
 
 	for _, test := range []struct {
 		status            int
@@ -251,12 +251,12 @@ func TestReport(t *testing.T) {
 		{200, "{}", "", "", ready},
 		{
 			200, "{}", "", "TakesNoLaunchesYet",
-			`{"type":"Ready","status":"false","reason":"TakesNoLaunchesYet"}`,
+			`{"type":"Ready","status":"False","reason":"TakesNoLaunchesYet"}`,
 		},
 		{409, nameConflict, "conflict", "", ready},
-		{409, `{"code":"other"}`, "other", "", ready},
+		{409, `{"code":"Other"}`, "other", "", ready},
 		{503, nameConflict, "name-in-use", "", ready},
-		{503, `{"code":"workers-unavailable"}`, "workers-unavailable", "", ready},
+		{503, `{"code":"WorkersUnavailable"}`, "workers-unavailable", "", ready},
 	} {
 		report.NotReadyReason = test.reason
 		listener := listen(t)
@@ -390,7 +390,7 @@ func TestReportCloses(t *testing.T) {
 				_, _ = io.WriteString(writer, "{}")
 			case "refuses":
 				writer.WriteHeader(http.StatusServiceUnavailable)
-				_, _ = io.WriteString(writer, `{"code":"workers-unavailable"}`)
+				_, _ = io.WriteString(writer, `{"code":"WorkersUnavailable"}`)
 			case "garbles":
 				_, _ = io.WriteString(writer, "<")
 			case "breaks":

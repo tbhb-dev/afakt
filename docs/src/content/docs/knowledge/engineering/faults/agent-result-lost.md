@@ -64,12 +64,12 @@ With a folder for data, the built-in Temporal keeps its history in the file `bui
 The folder doesn't protect everything:
 
 - **The retention period** still applies.
-- **A launch that runs** still ends as `lost` when the server is away for more than some seconds. Temporal keeps the launch. With the reason `exit-unknown`, its result can have a part of what the agent wrote, as a test with a stand-in shows. With `heartbeat-timeout-workload-may-still-run`, it has none of it. The page on [an unavailable worker](remote-worker-unavailable.md#cause) has the details.
-- **A launch in the queue with a repository** ends as `failed` with `repository-unavailable`, because the server [forgets the repository](server-crash.md#effect). This comes from reading the code.
+- **A launch that runs** still ends as `Lost` when the server is away for more than some seconds. Temporal keeps the launch. With the reason `ExitUnknown`, its result can have a part of what the agent wrote, as a test with a stand-in shows. With `HeartbeatTimeoutWorkloadMayStillRun`, it has none of it. The page on [an unavailable worker](remote-worker-unavailable.md#cause) has the details.
+- **A launch in the queue with a repository** ends as `Failed` with `RepositoryUnavailable`, because the server [forgets the repository](server-crash.md#effect). This comes from reading the code.
 
 ## Detection
 
-A read of the result answers 404 with the problem code `launch-not-found` and the text `no such agent launch`. An ID that no launch ever had gets the same answer.
+A read of the result answers 404 with the problem code `LaunchNotFound` and the text `no such agent launch`. An ID that no launch ever had gets the same answer.
 
 ## Handling
 
@@ -87,8 +87,8 @@ The server reports that it doesn't know the launch. It doesn't start the launch 
 
 1. Look in the server's log for its address, `temporal`. Compare it with the worker's `--temporal-address`. For a remote worker, compare it with the address that its [SSH forward](../../../manual/reference/commands/afakt/afakt-worker-start.1.md#connecting-a-remote-mac-worker) leads to. The address stays the same, unless another program has the port, or `builtin-temporal.port` is missing or damaged. If it's new, follow the steps for a new address instead.
 2. [Read the result](../../../manual/reference/commands/afakt/afakt-server-start.1.md#read-the-result-of-a-launch) of each launch that you need. After a 202, the launch is still open, so don't send the request again, because both launches would run. A launch that the restart has ended can answer 202 for about a minute more.
-3. If the outcome is `lost`, check the worker for [a workload left running](workload-left-running.md#what-to-do). You can't undo deleting it, and its files go too.
-4. If the launch ended without the result that you need, send the request again if you still want the work. With the reason `repository-unavailable`, the agent didn't run.
+3. If the outcome is `Lost`, check the worker for [a workload left running](workload-left-running.md#what-to-do). You can't undo deleting it, and its files go too.
+4. If the launch ended without the result that you need, send the request again if you still want the work. With the reason `RepositoryUnavailable`, the agent didn't run.
 5. If a launch stays at 202 and its worker doesn't take it, [look at the worker](remote-worker-unavailable.md#what-to-do).
 
 **After a start with a new address, with an empty history, or without a folder for data:** restart each worker too. It keeps the old address, and nobody has tried one with an empty history. The restart ends the launch that the worker still runs, and deletes its files. Always start with step 1, also if the server no longer knows any launch.
@@ -98,7 +98,7 @@ The server reports that it doesn't know the launch. It doesn't start the launch 
 3. Read `temporal` and `namespace` in the server's log. The namespace of the built-in Temporal is always `afakt`. If a server with a folder for data couldn't keep its address, the log says `Temporal can't have its port from before, so its address is new`, but not if the file is missing or empty. Without a folder, the address is new after each start.
 4. When the worker has finished its launch, stop it, and start it again with these values as `--temporal-address` and `--temporal-namespace`. [Restart the SSH forward](../../../manual/reference/commands/afakt/afakt-worker-start.1.md#connecting-a-remote-mac-worker) of a remote worker first, and keep the forward's address.
 5. Check the worker for [a workload left running](workload-left-running.md#what-to-do). You can't undo deleting it, and its files go too.
-6. Read the result again. As long as the answer is 202, don't send the request again, because both launches would run. After a 404, or if the launch ended without the result that you need, send the request again if you still want the work. With the reason `repository-unavailable`, the agent didn't run: the launch was in the queue during the restart, and the server [forgot its repository](server-crash.md#effect).
+6. Read the result again. As long as the answer is 202, don't send the request again, because both launches would run. After a 404, or if the launch ended without the result that you need, send the request again if you still want the work. With the reason `RepositoryUnavailable`, the agent didn't run: the launch was in the queue during the restart, and the server [forgot its repository](server-crash.md#effect).
 
 ### Not built yet
 

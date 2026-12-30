@@ -17,6 +17,7 @@ go_library(
         "report.go",
         "secrets.go",
         "status.go",
+        "values.go",
         "version.go",
         "watch.go",
         "workerchanges.go",
@@ -42,6 +43,7 @@ go_test(
     srcs = [
         "client_internal_test.go",
         "link_internal_test.go",
+        "values_internal_test.go",
         "version_internal_test.go",
         "watch_internal_test.go",
         "workers_internal_test.go",
@@ -56,6 +58,7 @@ go_test(
         "//api/server/v1",
         "//internal/domain/secret",
         "//internal/domain/worker",
+        "//internal/domain/workload",
         "//internal/support/errs",
         "//internal/support/wirecheck",
         "//vendor/pgregory.net/rapid",

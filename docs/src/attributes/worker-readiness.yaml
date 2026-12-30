@@ -11,9 +11,9 @@ x-afakt-attribute:
   kind: metadata
   from: {route: GET /api/v1/workers, fields: [status]}
   values:
-    "true":
+    "True":
       words: Ready
       means: The worker reports, has the server's version, and says that it's ready.
       needs-person: only-with-a-reason
-    "false": {words: Not ready, needs-person: only-with-a-reason}
-    "unknown": {words: Unknown, needs-person: only-with-a-reason}
+    "False": {words: Not ready, needs-person: only-with-a-reason}
+    "Unknown": {words: Unknown, needs-person: only-with-a-reason}

@@ -24,7 +24,7 @@ const bareReport = `{"id":"worker_01kc000000e008000000000001","name":"studio","v
 	"run":3,"sequence":1,"labels":{"os":"linux","architecture":"amd64","hypervisor":""},
 	"capacity":{"cpus":4,"memory":"8GiB","workloads":2},
 	"allocatable":{"cpus":2,"memory":"4GiB","workloads":1},"workloadOverhead":{"memory":"1MiB"},
-	"conditions":[{"type":"Ready","status":"true","reason":""}]`
+	"conditions":[{"type":"Ready","status":"True","reason":""}]`
 
 func checkerOf(tb testing.TB) *wirecheck.Checker {
 	tb.Helper()
@@ -39,7 +39,7 @@ func checkerOf(tb testing.TB) *wirecheck.Checker {
 
 // entries is a report with this many starts.
 func entries(count int) string {
-	one := `{"id":"` + partStart + `","reservation":2,"phase":"preparing","progress":7}`
+	one := `{"id":"` + partStart + `","reservation":2,"phase":"Preparing","progress":7}`
 	all := strings.TrimSuffix(strings.Repeat(one+",", count), ",")
 
 	return bareReport + `,"starts":[` + all + `],"complete":true,"control":4}`
@@ -98,7 +98,8 @@ func TestDecodeStartsRefusals(t *testing.T) {
 	refused := [][2]string{
 		{`"progress":7`, `"startedAt":"yesterday"`},
 		{`"reservation":2`, `"reservation":0`},
-		{`"preparing"`, `"sleeping"`},
+		{`"Preparing"`, `"Sleeping"`},
+		{`"Preparing"`, `"preparing"`}, // The old spelling.
 		{partStart, partWorker},
 		{`"control":4`, `"control":-1`},
 	}
@@ -156,7 +157,7 @@ func TestReportSaveError(t *testing.T) {
 
 	if writer.Code != http.StatusServiceUnavailable ||
 		!strings.Contains(logs.String(), io.ErrClosedPipe.Error()) ||
-		!strings.Contains(writer.Body.String(), "database-unavailable") ||
+		!strings.Contains(writer.Body.String(), "DatabaseUnavailable") ||
 		strings.Contains(writer.Body.String(), io.ErrClosedPipe.Error()) {
 		t.Errorf("log %s, answer %d %s", &logs, writer.Code, writer.Body)
 	}

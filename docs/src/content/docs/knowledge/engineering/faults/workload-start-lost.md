@@ -37,7 +37,7 @@ A worker has claimed a start, and later its complete list of starts doesn't have
 
 ## Effect
 
-The server ends the start as `lost`, unless it already has an outcome, which then stays. Either way, the room gets free, and output that hadn't arrived is `missing`. Nobody can tell from the start whether the command ran, but its files are still on the worker if the worker has them. Severity is 4, because whatever ran in the workload can't report its result anymore.
+The server ends the start as `Lost`, unless it already has an outcome, which then stays. Either way, the room gets free, and output that hadn't arrived is `Missing`. Nobody can tell from the start whether the command ran, but its files are still on the worker if the worker has them. Severity is 4, because whatever ran in the workload can't report its result anymore.
 
 ## Cause
 
@@ -49,7 +49,7 @@ The server only draws this conclusion from a report that says that its list is c
 
 ## Detection
 
-None, until someone reads the start: it has the state `ended` and the outcome `lost`.
+None, until someone reads the start: it has the state `Ended` and the outcome `Lost`.
 
 ## Handling
 

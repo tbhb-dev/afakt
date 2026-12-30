@@ -16,7 +16,7 @@ func TestWorkerReport(t *testing.T) {
 	t.Parallel()
 
 	const (
-		ready  = `{"type":"Ready","status":"true","reason":""}`
+		ready  = `{"type":"Ready","status":"True","reason":""}`
 		report = `{"id":"worker_01kc000000e008000000000001","name":"studio","run":3,"sequence":17,"version":"v0.1.0",
 			"labels":{"os":"macos","architecture":"arm64","hypervisor":"vz"},
 			"capacity":{"cpus":12,"memory":"64GiB","workloads":1},
@@ -28,7 +28,7 @@ func TestWorkerReport(t *testing.T) {
 	requireOK(t, err)
 
 	for _, body := range []string{report, strings.Replace(report, ready,
-		`{"type":"Ready","status":"false","reason":"NoHypervisor"}`, 1)} {
+		`{"type":"Ready","status":"False","reason":"NoHypervisor"}`, 1)} {
 		_, err = wirecheck.Decode[serverv1.WorkerReport](checker, "WorkerReport", []byte(body))
 		requireOK(t, err)
 	}
@@ -43,9 +43,10 @@ func TestWorkerReport(t *testing.T) {
 	for _, change := range [][2]string{
 		{ready, ""},
 		{ready, ready + "," + ready},
-		{"Ready", "Other"},
-		{"true", "unknown"},
-		{`"true"`, "true"},
+		{readyValue, "Other"},
+		{"True", "Unknown"},
+		{`"True"`, "true"},
+		{`"True"`, `"true"`}, // The old spelling.
 		{`"hypervisor"`, `"other":"x","hypervisor"`},
 		{`"sequence":17,`, ""},
 		{`"workloadOverhead":{"memory":"512MiB"},`, ""},

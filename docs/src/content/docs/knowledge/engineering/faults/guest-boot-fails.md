@@ -125,7 +125,7 @@ When an agent launch fails this way, the worker's log has the error after `agent
 
 It stops the virtual machine and deletes its folder. The supervisor's log goes to `ID.failed.log` in the folder for logs, and afakt keeps the last 5 of these. If files of the folder stay, the error says which command deletes them. On Linux, a failed hypervisor writes `the hypervisor failed`, its status, and the last 2 KiB of the console as a quoted attribute before cleanup. A stand-in emits a console line and exits with a failure status to exercise this. If the guest hangs, the log may omit the cause. After a Ctrl-C, afakt deletes the log too.
 
-A worker tries once. The launch then ends as `failed` with the reason `workload-not-started`.
+A worker tries once. The launch then ends as `Failed` with the reason `WorkloadNotStarted`.
 
 Every 100 milliseconds, the guest tries to sign in again. A lost or late attempt doesn't stop the next one, but the first refused certificate or broken rule ends the start.
 

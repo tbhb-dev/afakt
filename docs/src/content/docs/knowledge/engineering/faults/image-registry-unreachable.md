@@ -93,7 +93,7 @@ For a pull of the private image, the server's answer has the code `image-pull-fa
 
 ### What afakt does
 
-`create` and `run` make at most three tries, with a short wait between them. If a registry takes requests but doesn't answer them, that takes about 90 seconds. Then the command fails. For a container image by tag, it doesn't use the saved image. An agent launch on a worker fails after the same tries, as `failed` with `workload-not-started`, and the worker doesn't start it again.
+`create` and `run` make at most three tries, with a short wait between them. If a registry takes requests but doesn't answer them, that takes about 90 seconds. Then the command fails. For a container image by tag, it doesn't use the saved image. An agent launch on a worker fails after the same tries, as `Failed` with `WorkloadNotStarted`, and the worker doesn't start it again.
 
 If a later try works, the workload's log has a line for the start of the fault and one for its end. A failed `create` deletes that log.
 

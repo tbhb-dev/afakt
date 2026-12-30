@@ -452,7 +452,7 @@ func TestReportDrain(t *testing.T) {
 	<-answered
 
 	if err != nil || status != http.StatusServiceUnavailable ||
-		!strings.Contains(answer, "workers-unavailable") || saves.Load() != 1 {
+		!strings.Contains(answer, "WorkersUnavailable") || saves.Load() != 1 {
 		t.Errorf("after the drain: %d %s, %v, %d saves", status, answer, err, saves.Load())
 	}
 }

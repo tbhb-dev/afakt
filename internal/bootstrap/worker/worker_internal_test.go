@@ -259,7 +259,7 @@ func TestRunRenamed(t *testing.T) {
 
 	awaitPolling(t, lines, ` msg="worker slot free"`+own)
 
-	for got := ""; got != "true "; { // The next report is ten seconds away at most.
+	for got := ""; got != "True "; { // The next report is ten seconds away at most.
 		got = readiness(nextBody(ctx, t, bodies))
 	}
 
@@ -297,7 +297,7 @@ func checkBusy(ctx context.Context, t *testing.T, line string, report []byte) {
 	_, address, _ := strings.Cut(line, " address=")
 
 	_, err := testkit.Get(ctx, address, "/healthz")
-	if got := readiness(report); err != nil || got != "false LegacyWorkloadBusy" {
+	if got := readiness(report); err != nil || got != "False LegacyWorkloadBusy" {
 		t.Fatalf("while the old workload runs: health %v, reported %q", err, got)
 	}
 }
@@ -679,7 +679,7 @@ func TestServerKilled(t *testing.T) {
 	}
 
 	if after := readResult(ctx, t, socket, ended); after != before ||
-		!strings.Contains(after, `"outcome":"succeeded"`) {
+		!strings.Contains(after, `"outcome":"Succeeded"`) {
 		t.Errorf("the ended launch had %s, and now has %s", before, after)
 	}
 
@@ -688,8 +688,8 @@ func TestServerKilled(t *testing.T) {
 	close(release)
 
 	for launchID, want := range map[string]string{
-		running: `"outcome":"succeeded"`, queued: `"reason":"workload-not-started"`,
-		later: `"reason":"repository-unavailable"`,
+		running: `"outcome":"Succeeded"`, queued: `"reason":"WorkloadNotStarted"`,
+		later: `"reason":"RepositoryUnavailable"`,
 	} {
 		if got := readResult(ctx, t, socket, launchID); !strings.Contains(got, want) {
 			t.Errorf("%s: want %s in %s", launchID, want, got)
@@ -1040,7 +1040,7 @@ func checkNotReady(t *testing.T, body []byte) {
 	}
 
 	err := json.Unmarshal(body, &got)
-	want := map[string]string{"type": "Ready", "status": "false", "reason": "TakesNoLaunchesYet"}
+	want := map[string]string{"type": "Ready", "status": "False", "reason": "TakesNoLaunchesYet"}
 	// JSON numbers are float64. Without a reserve of memory, all of it is free.
 	cpus := float64(runtime.NumCPU())
 	all, free := got.Capacity, got.Allocatable

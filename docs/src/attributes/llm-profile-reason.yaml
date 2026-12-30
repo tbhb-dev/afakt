@@ -11,14 +11,14 @@ x-afakt-attribute:
   kind: metadata
   from: {route: GET /api/v1/llm-profiles, fields: [stateReason]}
   values:
-    secret-refused:
+    SecretRefused:
       words: The provider refused this secret the last time. Replace it if that goes on
       help: ../content/docs/knowledge/engineering/faults/provider-refuses-secret.md#what-to-do
-    secret-needs-rotation:
+    SecretNeedsRotation:
       words: The secret no longer works. Give the profile a new one
       help: ../content/docs/knowledge/engineering/faults/provider-refuses-secret.md#what-to-do
-    secret-missing:
+    SecretMissing:
       words: The server's store has lost the secret. Give the profile a new one
       help: ../content/docs/knowledge/engineering/faults/secrets-database-mismatch.md#what-to-do
-    secret-deleted:
+    SecretDeleted:
       words: Somebody deleted the secret. Give the profile another one

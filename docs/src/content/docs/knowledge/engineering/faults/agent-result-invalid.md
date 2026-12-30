@@ -57,7 +57,7 @@ None.
 
 ## Detection
 
-A read of the launch's result answers 200 with the outcome `lost`. After a failed workflow, the reason is `execution-failed-workload-may-still-run`. For a result that the server can't decode or refuses, it's `result-invalid-workload-may-still-run`.
+A read of the launch's result answers 200 with the outcome `Lost`. After a failed workflow, the reason is `ExecutionFailedWorkloadMayStillRun`. For a result that the server can't decode or refuses, it's `ResultInvalidWorkloadMayStillRun`.
 
 ## Handling
 

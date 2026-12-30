@@ -88,42 +88,42 @@ type outputProblem struct {
 // outputProblems has the answers to the errors of a part. The first match counts.
 func outputProblems() []outputProblem {
 	return []outputProblem{
-		{workload.ErrNotFound, http.StatusNotFound, "not-found", "no such start"},
+		{workload.ErrNotFound, http.StatusNotFound, "NotFound", "no such start"},
 		{
 			workload.ErrOutputRefused,
 			http.StatusConflict,
-			"output-not-accepted",
+			"OutputNotAccepted",
 			"this worker and run don't hold this " +
 				"start's claim with this reservation, or the start has ended",
 		},
 		{
 			workload.ErrOutputConflict,
 			http.StatusConflict,
-			"output-conflict",
+			"OutputConflict",
 			"the offset leaves a gap, or has other bytes",
 		},
 		{
 			workload.ErrContentSize,
 			http.StatusBadRequest,
-			"content-size-mismatch",
+			"ContentSizeMismatch",
 			"the part has no bytes, or broke off",
 		},
 		{
 			workload.ErrContentDigest,
 			http.StatusBadRequest,
-			"content-digest-mismatch",
+			"ContentDigestMismatch",
 			"the part doesn't have this digest",
 		},
 		{
 			workload.ErrContentStoreFull,
 			http.StatusInsufficientStorage,
-			"content-store-full",
+			"ContentStoreFull",
 			"the store is full",
 		},
 		{
 			workload.ErrContentStoreUnavailable,
 			http.StatusServiceUnavailable,
-			"content-store-unavailable",
+			"ContentStoreUnavailable",
 			"try again shortly",
 		},
 	}
@@ -139,7 +139,7 @@ func output(log *slog.Logger, outputs Outputs, timeout time.Duration) http.Handl
 		_ = control.SetWriteDeadline(time.Now().Add(reportWriteLimit))
 
 		if outputs == nil {
-			refuse(ctx, log, writer, "", http.StatusServiceUnavailable, "workers-unavailable",
+			refuse(ctx, log, writer, "", http.StatusServiceUnavailable, "WorkersUnavailable",
 				"output needs a direct connection to PostgreSQL")
 
 			return
@@ -147,7 +147,7 @@ func output(log *slog.Logger, outputs Outputs, timeout time.Duration) http.Handl
 
 		part, valid := decodePart(req.PathValue("id"), req.URL.RawQuery)
 		if !valid {
-			refuse(ctx, log, writer, "", http.StatusBadRequest, "invalid-request",
+			refuse(ctx, log, writer, "", http.StatusBadRequest, "InvalidRequest",
 				"invalid output part")
 
 			return
@@ -187,5 +187,5 @@ func refusePart(
 	}
 
 	refuse(ctx, log.With("error", err), writer, worker, http.StatusServiceUnavailable,
-		"database-unavailable", "couldn't store the output")
+		"DatabaseUnavailable", "couldn't store the output")
 }

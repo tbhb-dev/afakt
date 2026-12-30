@@ -43,7 +43,7 @@
       "properties": {
         "id": {"description": "The start's ID.", "type": "string", "maxLength": 41, "pattern": "^workload_start_[0-7][0-9a-hjkmnp-tv-z]{25}$"},
         "reservation": {"description": "The number of the reservation.", "type": "integer", "minimum": 1, "maximum": 9007199254740991},
-        "phase": {"description": "How far the start is on the worker.", "type": "string", "enum": ["preparing", "starting", "running", "ending"]},
+        "phase": {"description": "How far the start is on the worker.", "type": "string", "enum": ["Preparing", "Starting", "Running", "Ending"]},
         "progress": {"description": "How far the preparation is: a number that only grows while the reservation lasts, also across a restart of the worker, such as the bytes of images and disks that are there. Only a larger number counts as progress, so a repeated one doesn't. After two minutes without progress, the server takes the reservation back.", "type": "integer", "minimum": 0, "maximum": 9007199254740991},
         "startedAt": {"description": "When the main process started, in RFC 3339, once that's known.", "type": "string", "maxLength": 35}
       }
@@ -66,7 +66,7 @@
       "required": ["type", "status", "reason"],
       "properties": {
         "type": {"description": "The condition the worker reports.", "type": "string", "enum": ["Ready"]},
-        "status": {"description": "Whether the worker is ready.", "type": "string", "enum": ["true", "false"]},
+        "status": {"description": "Whether the worker is ready.", "type": "string", "enum": ["True", "False"]},
         "reason": {"description": "Why the worker isn't ready, empty when ready.", "type": "string", "maxLength": 128}
       }
     },
@@ -88,7 +88,7 @@
       "properties": {
         "start": {"description": "The start's ID.", "type": "string", "maxLength": 41, "pattern": "^workload_start_[0-7][0-9a-hjkmnp-tv-z]{25}$"},
         "reservation": {"description": "The number of the reservation to stop.", "type": "integer", "minimum": 1, "maximum": 9007199254740991},
-        "reason": {"description": "Why the start has to stop.", "type": "string", "maxLength": 63, "pattern": "^[a-z]+(-[a-z]+)*$"},
+        "reason": {"description": "Why the start has to stop.", "type": "string", "maxLength": 63, "pattern": "^[A-Z][A-Za-z]*$"},
         "terminationGrace": {"description": "The time between TERM and KILL, in whole seconds.", "type": "string", "maxLength": 3, "pattern": "^([0-9]|[1-5][0-9]|60)s$"},
         "unknown": {"description": "Whether the server has no such current start and reservation. The worker then removes only this virtual machine.", "type": "boolean"}
       }

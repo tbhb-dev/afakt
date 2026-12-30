@@ -56,9 +56,9 @@ None.
 
 ## Detection
 
-The pull fails with status 502, `image-token-refused`, and `Check that tbhb-agent can read the package`. `create` and `run` show the same code, with the image's name in front of the message. The server's log has `image-token-refused` too. They don't repeat the registry's answer, because that could contain the token.
+The pull fails with status 502, `ImageTokenRefused`, and `Check that tbhb-agent can read the package`. `create` and `run` show `image-token-refused`, with the image's name in front of the message. The server's log has `image-token-refused` too. They don't repeat the registry's answer, because that could contain the token.
 
-If the server has no usable token, such as after its only one expired, the pull fails with status 422 and `image-token-missing` instead.
+If the server has no usable token, such as after its only one expired, the pull fails with status 422 and `ImageTokenMissing` instead.
 
 ## Handling
 

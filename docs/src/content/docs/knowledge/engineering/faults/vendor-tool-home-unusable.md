@@ -76,13 +76,13 @@ At its start, the server refuses anything but a folder in place of `sign-ins`.
 
 Each step fails with its own message:
 
-- **The server can't make the folder:** `internal-error`, status 500, with `the server's log says what failed`. The log has `create secret: create home` or `prepare secret: create home`, with the path. `create homes root` means the folder `sign-ins` itself.
-- **`sign-ins` was unusable when the server started:** `secret-store-unavailable`, status 503, with `the store failed, see the server's log`. The log has `the server can't create secrets` with the reason, at the start only. It isn't the keychain.
-- **The tool's own folders:** `tool-failed`, with `could not prepare tool home`.
-- **The record of the process:** `tool-failed`, with `could not record tool process`.
-- **The settings of Claude:** `check-failed`, with `could not create a new folder for Claude's settings` or `could not write Claude's settings`.
+- **The server can't make the folder:** `InternalError`, status 500, with `the server's log says what failed`. The log has `create secret: create home` or `prepare secret: create home`, with the path. `create homes root` means the folder `sign-ins` itself.
+- **`sign-ins` was unusable when the server started:** `SecretStoreUnavailable`, status 503, with `the store failed, see the server's log`. The log has `the server can't create secrets` with the reason, at the start only. It isn't the keychain.
+- **The tool's own folders:** `ToolFailed`, with `could not prepare tool home`.
+- **The record of the process:** `ToolFailed`, with `could not record tool process`.
+- **The settings of Claude:** `CheckFailed`, with `could not create a new folder for Claude's settings` or `could not write Claude's settings`.
 
-`claude` runs twice: once to say its version, and once to check. A failure of the second run to start, to prepare its folders, or to record its process gets `check-failed`, with `the server couldn't check the value`. That message and the log don't say why, and the token isn't the problem.
+`claude` runs twice: once to say its version, and once to check. A failure of the second run to start, to prepare its folders, or to record its process gets `CheckFailed`, with `the server couldn't check the value`. That message and the log don't say why, and the token isn't the problem.
 
 In a renewal, the reason is in the log line [`sign-in-not-renewed`](sign-in-not-renewed.md#detection), such as `could not write agy's sign-in` or `could not write Codex's sign-in`. Nobody has triggered that one.
 

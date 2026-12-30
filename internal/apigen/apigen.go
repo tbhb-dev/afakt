@@ -37,7 +37,12 @@ var (
 	camelCase = regexp.MustCompile(`^[a-z][A-Za-z0-9]*$`)
 	mixedID   = regexp.MustCompile(`Ids?([A-Z0-9]|$)`)
 	snakeCase = regexp.MustCompile(`^_?[a-z][a-z0-9_]*$`)
+	// The form of an enum value of the server's API and of events.
+	capitalCase = regexp.MustCompile(`^[A-Z][^-_]*$`)
 )
+
+// asIs is the marker of an enum that keeps another spelling. It says why.
+const asIs = "x-afakt-enum-as-is"
 
 // Documents lints and merges the schema files of one folder, such as core/v1. It returns the folder's published
 // schema, which holds each definition under its name in $defs, then the same definitions as the components of an
@@ -46,7 +51,8 @@ var (
 // object names jsontext.Value, so that no decode changes it before its own schema has checked it. The same files give
 // the same bytes, and numbers stay as written. A file that breaks lint.json, a duplicate name, a reference with no
 // target, a type that contains itself, a required name with no property and a field's name in the other folders' case
-// are errors, and so is what paths refuses.
+// are errors, and so is what paths refuses. In server and events folders, an enum value that doesn't start with a
+// capital letter, or has - or _, is an error too, unless its schema has x-afakt-enum-as-is with the reason.
 func Documents(api fs.FS, folder string) ([]byte, []byte, error) {
 	all, err := merge(api, folder)
 	if err != nil {
@@ -72,6 +78,13 @@ func Documents(api fs.FS, folder string) ([]byte, []byte, error) {
 	routes, err := paths(api, folder, all)
 	if err != nil {
 		return nil, nil, err
+	}
+
+	if strings.HasPrefix(folder, "server/") || strings.HasPrefix(folder, "events/") {
+		err = errors.Join(cased(all), cased(routes))
+		if err != nil {
+			return nil, nil, err
+		}
 	}
 
 	components, err := encode(folder, map[string]any{
@@ -138,6 +151,61 @@ func spelled(node any, spelling *regexp.Regexp) error {
 
 	if items, ok := schema["items"]; ok {
 		return spelled(items, spelling)
+	}
+
+	return nil
+}
+
+// cased checks the enum values of every schema in node. It leaves default and examples alone, as they hold data.
+func cased(node any) error {
+	switch node := node.(type) {
+	case []any:
+		for _, child := range node {
+			err := cased(child)
+			if err != nil {
+				return err
+			}
+		}
+	case map[string]any:
+		return errors.Join(casedEnum(node), casedMembers(node))
+	}
+
+	return nil
+}
+
+// casedMembers checks what's inside one object.
+func casedMembers(node map[string]any) error {
+	for _, key := range slices.Sorted(maps.Keys(node)) {
+		child := node[key]
+
+		// The members of properties are names of fields, so none of them holds data.
+		if fields, ok := child.(map[string]any); ok && key == "properties" {
+			child = slices.Collect(maps.Values(fields))
+		} else if key == "default" || key == "examples" || key == "example" {
+			continue
+		}
+
+		err := cased(child)
+		if err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+// casedEnum checks the enum of one schema, if it has one without a marker.
+func casedEnum(schema map[string]any) error {
+	if reason, _ := schema[asIs].(string); reason != "" {
+		return nil
+	}
+
+	values, _ := schema["enum"].([]any)
+	for _, value := range values {
+		if text, ok := value.(string); ok && !capitalCase.MatchString(text) {
+			return fmt.Errorf("%w: the enum value %q doesn't match %s, and its schema has no %s",
+				errRefused, text, capitalCase, asIs)
+		}
 	}
 
 	return nil

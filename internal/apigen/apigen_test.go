@@ -102,7 +102,7 @@ func TestAllows(t *testing.T) {
 
 	load(t, "testdata", "allowed.json", &allowed)
 
-	got, openapi, err := documents(t, schemas{"a.json": allowed})
+	got, openapi, err := documents(t, schemas{typeFile: allowed})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -143,6 +143,74 @@ func TestRefuses(t *testing.T) {
 	}
 }
 
+// enumDocument is a folder's schema file with one definition.
+func enumDocument(folder, definition string) jsontext.Value {
+	return jsontext.Value(`{"$schema":"https://json-schema.org/draft/2020-12/schema",` +
+		`"$id":"https://schemas.afakt.dev/` + folder + `/a.json","title":"A","$defs":{"A":` + definition + "}}")
+}
+
+const serverFolder, eventsFolder = "server/v1", "events/v1"
+
+// An enum in another spelling, the same one deep inside an object, and that one with a marker.
+const (
+	oldEnum    = `{"description":"d","type":"string","enum":["timed-out"]}`
+	nestedEnum = `{"description":"d","type":"object","additionalProperties":false,"properties":` +
+		`{"default":{"description":"d","type":"array","maxItems":1,"items":` + oldEnum + `}}}`
+	markedEnum = `{"description":"d","type":"string","x-afakt-enum-as-is":"Another standard has it.",` +
+		`"enum":["timed-out"]}`
+)
+
+// Safety: in the server's and the events' folders, no enum value has another spelling than the API's, at any depth.
+func TestEnumValuesRefused(t *testing.T) {
+	t.Parallel()
+
+	const parameter = `{"/a":{"get":{"operationId":"a","x-afakt-audit":{"records":[],"why":"d"},` +
+		`"parameters":[{"name":"a","in":"query","schema":` + oldEnum + `}],` +
+		`"responses":{"204":{"description":"d"}}}}}`
+
+	for _, folder := range []string{serverFolder, eventsFolder} {
+		for _, spelled := range []string{"timed-out", "timedOut", "Timed_Out", "Timed-Out", "1.0", ""} {
+			_, _, err := documentsOf(t, folder, schemas{
+				typeFile: enumDocument(folder, strings.Replace(oldEnum, "timed-out", spelled, 1)),
+			})
+			if err == nil || !strings.Contains(err.Error(), "x-afakt-enum-as-is") {
+				t.Errorf("%s: want %q refused, got %v", folder, spelled, err)
+			}
+		}
+
+		for name, files := range map[string]schemas{
+			"nested": {typeFile: enumDocument(folder, nestedEnum)},
+			"path":   {typeFile: enumDocument(folder, markedEnum), pathFile: jsontext.Value(parameter)},
+		} {
+			_, _, err := documentsOf(t, folder, files)
+			if err == nil || !strings.Contains(err.Error(), "timed-out") {
+				t.Errorf("%s, %s: want a refusal, got %v", folder, name, err)
+			}
+		}
+	}
+}
+
+// The API's spelling and a marked value pass, and the guest's API keeps its values, as does what it shares.
+func TestEnumValuesAccepted(t *testing.T) {
+	t.Parallel()
+
+	spelled := strings.Replace(oldEnum, "timed-out", "TimedOut", 1)
+
+	for folder, definitions := range map[string][]string{
+		serverFolder: {spelled, markedEnum},
+		eventsFolder: {spelled, markedEnum},
+		"guest/v1":   {oldEnum},
+		"core/v1":    {oldEnum},
+	} {
+		for _, definition := range definitions {
+			_, _, err := documentsOf(t, folder, schemas{typeFile: enumDocument(folder, definition)})
+			if err != nil {
+				t.Errorf("%s: %s: %v", folder, definition, err)
+			}
+		}
+	}
+}
+
 // Safety: each folder refuses the other folders' case of a field's name, at any depth.
 func TestFieldNames(t *testing.T) {
 	t.Parallel()
@@ -172,7 +240,7 @@ func TestFieldNames(t *testing.T) {
 					`"$id":"https://schemas.afakt.dev/` + folder + `/a.json","title":"A",` +
 					`"$defs":{"A":` + definition + `}}`
 
-				_, _, err := documentsOf(t, folder, schemas{"a.json": []byte(source)})
+				_, _, err := documentsOf(t, folder, schemas{typeFile: []byte(source)})
 				if (err != nil) != refused {
 					t.Errorf("%s with %s: %v", folder, definition, err)
 				}
@@ -205,7 +273,7 @@ func TestPaths(t *testing.T) {
 	load(t, "testdata", "paths.json", &operations)
 	load(t, "testdata", "refused_paths.json", &folders)
 
-	_, got, err := documents(t, schemas{typeFile: []byte(boolean), "paths/a.json": operations})
+	_, got, err := documents(t, schemas{typeFile: []byte(boolean), pathFile: operations})
 	if err != nil || !strings.Contains(got, `"paths":{"/x":{"get":{"operationId":"a",`) {
 		t.Errorf("want the path, got %s and %v", got, err)
 	}

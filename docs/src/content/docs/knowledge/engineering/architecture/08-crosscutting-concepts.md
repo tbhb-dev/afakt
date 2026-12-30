@@ -73,7 +73,7 @@ Transcript appends also include the stream's expected last sequence and a messag
 
 ## Identifiers
 
-- The API shows TypeIDs: a prefix for the entity, then a 26-character base32 suffix. A path takes the suffix, with or without its prefix, and a wrong prefix returns `404 id-prefix-mismatch`.
+- The API shows TypeIDs: a prefix for the entity, then a 26-character base32 suffix. A path takes the suffix, with or without its prefix, and a wrong prefix returns `404 IDPrefixMismatch`.
 - PostgreSQL stores UUIDv7 and SQLite stores TypeID text. Lists page newest first by ID.
 - Temporal workflow IDs derive from the resource, such as `agent-launch/<id>`. At most one workflow is open for each ID. After a failed one, the server can start another, which goes on from the records in the database.
 - Identifiers are stable for life and never reused. A retired identifier keeps its record, except after the deletion of an agent (proposed). That also removes the records of its launches and sessions. Their IDs stay in audit entries and events, and in alarm occurrences.
@@ -83,7 +83,7 @@ Transcript appends also include the stream's expected last sequence and a messag
 - A start's request key belongs to its project and to one of two namespaces, `api` or `internal`. A worker's messages about a start are safe to repeat. A repeated claim gets its first receipt. Sending a refusal again doesn't change anything. The first outcome and the first end stay, and so does the mark of a stop.
 - A change of a start that has a worker locks the worker, then the workload, then the start, then what depends on the start. A change with more than one workload locks them in the order of their IDs.
 - A mutating request may include an `Idempotency-Key`, which afakt keeps for 24 hours. It keeps the key that created an agent as long as the agent (proposed). A repeat returns the first result.
-- Resources have a `revision` behind their `ETag`. `PATCH`, `DELETE`, and verbs on spec-bearing resources need `If-Match`: a missing header returns 428, and a stale one returns `412 revision-mismatch`. `PATCH` takes JSON Patch.
+- Resources have a `revision` behind their `ETag`. `PATCH`, `DELETE`, and verbs on spec-bearing resources need `If-Match`: a missing header returns 428, and a stale one returns `412 RevisionMismatch`. `PATCH` takes JSON Patch.
 - The setup script, attach actions, and transcript appends are idempotent, and a failed hydration starts again on empty disks, so retries are safe.
 
 ## Configuration

@@ -13,7 +13,7 @@ import (
 )
 
 // The folder's one file of types.
-const typeFile = "a.json"
+const typeFile, pathFile = "a.json", "paths/a.json"
 
 const aType = `{"$schema":"https://json-schema.org/draft/2020-12/schema",` +
 	`"$id":"https://schemas.afakt.dev/core/v1/a.json","title":"A","$defs":{"A":{"description":"d","type":"boolean"}}}`
@@ -49,7 +49,7 @@ func answering(t *testing.T, answers map[string]any) (string, error) {
 
 	_, openapi, err := documents(
 		t,
-		schemas{typeFile: []byte(aType), "paths/a.json": jsontext.Value(data)},
+		schemas{typeFile: []byte(aType), pathFile: jsontext.Value(data)},
 	)
 
 	return openapi, err

@@ -39,7 +39,7 @@ A worker has a reservation and can't get the start ready, so it sends a reason i
 
 ## Effect
 
-The command doesn't run. With a reason that another try can get past, the start waits. With `image-not-found` or `image-invalid`, it ends as `failed`. Severity is 2, because it costs no work or data.
+The command doesn't run. With a reason that another try can get past, the start waits. With `ImageNotFound` or `ImageInvalid`, it ends as `Failed`. Severity is 2, because it costs no work or data.
 
 ## Cause
 
@@ -55,17 +55,17 @@ Keep free space on the worker's disk, and check the image reference before you u
 
 ## Detection
 
-None from the server's log. `GET` on the start shows it as `waiting` or `ended`, with `refusal`. That object has the worker's name, the reason (such as `disk-full`), the worker's text, and a count of failed tries. `retryAfter` says when the next try is due.
+None from the server's log. `GET` on the start shows it as `Waiting` or `Ended`, with `refusal`. That object has the worker's name, the reason (such as `DiskFull`), the worker's text, and a count of failed tries. `retryAfter` says when the next try is due.
 
 ## Handling
 
 ### What afakt does
 
-The server frees the room. For a reason that another try can get past, it withdraws the reservation and sets the next try a minute later. The delay doubles with each failure, up to ten minutes. A preparation that gets no further for two minutes counts the same way, with the reason `no-progress`.
+The server frees the room. For a reason that another try can get past, it withdraws the reservation and sets the next try a minute later. The delay doubles with each failure, up to ten minutes. A preparation that gets no further for two minutes counts the same way, with the reason `NoProgress`.
 
 ### What to do
 
-Read the reason and the worker's name from the start, and fix that computer, for example by freeing disk space. For `image-not-found`, correct the image reference and start again.
+Read the reason and the worker's name from the start, and fix that computer, for example by freeing disk space. For `ImageNotFound`, correct the image reference and start again.
 
 ### Not built yet
 

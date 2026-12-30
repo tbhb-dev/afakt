@@ -38,7 +38,7 @@ An agent's program cuts a long prompt and goes on with the rest, without an erro
 
 ## Effect
 
-The answer covers only part of the task, and the launch can end as `succeeded`. An audit can then miss what the lost part asked for. Severity is 3, because someone can repeat the run with a shorter prompt, once they notice.
+The answer covers only part of the task, and the launch can end as `Succeeded`. An audit can then miss what the lost part asked for. Severity is 3, because someone can repeat the run with a shorter prompt, once they notice.
 
 ## Cause
 

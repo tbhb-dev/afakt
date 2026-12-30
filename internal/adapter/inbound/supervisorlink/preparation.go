@@ -45,7 +45,7 @@ func preparation(log *slog.Logger, starts workers.Starts, timeout time.Duration)
 		defer cancel()
 
 		if starts == nil {
-			refuse(ctx, log, writer, "", http.StatusServiceUnavailable, "workers-unavailable",
+			refuse(ctx, log, writer, "", http.StatusServiceUnavailable, "WorkersUnavailable",
 				"this needs a direct connection to PostgreSQL")
 
 			return
@@ -53,7 +53,7 @@ func preparation(log *slog.Logger, starts workers.Starts, timeout time.Duration)
 
 		claim, valid := decodeClaimQuery(request.PathValue("id"), request.URL.RawQuery)
 		if !valid {
-			refuse(ctx, log, writer, "", http.StatusBadRequest, "invalid-request",
+			refuse(ctx, log, writer, "", http.StatusBadRequest, "InvalidRequest",
 				"invalid request about a start")
 
 			return
@@ -62,14 +62,14 @@ func preparation(log *slog.Logger, starts workers.Starts, timeout time.Duration)
 		needs, err := starts.Preparation(ctx, claim)
 		if errors.Is(err, worker.ErrImageNotResolved) {
 			refuse(ctx, log.With("start", claim.StartID), writer, claim.WorkerID,
-				http.StatusConflict, "image-not-resolved",
+				http.StatusConflict, "ImageNotResolved",
 				"the server has no digest for the image of this start")
 
 			return
 		}
 
 		if err != nil {
-			route := claimRoute{log: log, timeout: timeout, refused: "preparation-not-accepted"}
+			route := claimRoute{log: log, timeout: timeout, refused: "PreparationNotAccepted"}
 			route.refuseClaim(ctx, writer, claim, err)
 
 			return

@@ -110,7 +110,7 @@ func (s *Server) readOutput(
 	}
 
 	writer.Header().Set("Afakt-Output-End", strconv.FormatInt(slice.End, 10))
-	writer.Header().Set("Afakt-Output-State", string(slice.State))
+	writer.Header().Set("Afakt-Output-State", serverv1.Value(slice.State))
 
 	return http.StatusOK, rawBody(slice.Data), nil
 }

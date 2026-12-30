@@ -179,12 +179,12 @@ func TestInputRouteRefuses(t *testing.T) {
 		{nil, http.StatusServiceUnavailable, codeNoWorkers},
 		{failing(workload.ErrNoInput), http.StatusNoContent, ""},
 		{failing(workload.ErrNotFound), http.StatusNotFound, codeNotFound},
-		{failing(workload.ErrInputRefused), http.StatusConflict, "input-not-accepted"},
-		{failing(workload.ErrContentDamaged), http.StatusInternalServerError, "input-damaged"},
+		{failing(workload.ErrInputRefused), http.StatusConflict, "InputNotAccepted"},
+		{failing(workload.ErrContentDamaged), http.StatusInternalServerError, "InputDamaged"},
 		{
 			failing(workload.ErrContentStoreUnavailable),
 			http.StatusServiceUnavailable,
-			"content-store-unavailable",
+			"ContentStoreUnavailable",
 		},
 		{failing(io.ErrUnexpectedEOF), http.StatusServiceUnavailable, codeNoDatabase},
 	} {

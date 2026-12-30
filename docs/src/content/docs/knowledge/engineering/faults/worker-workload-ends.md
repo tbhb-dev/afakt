@@ -51,11 +51,11 @@ None.
 
 ## Detection
 
-A read of the launch's result shows the outcome `lost`, the reason `exit-unknown`, and no exit status. [Other causes](agent-result-incomplete.md) give the same reason. Neither the result nor the worker's log says why the machine ended.
+A read of the launch's result shows the outcome `Lost`, the reason `ExitUnknown`, and no exit status. [Other causes](agent-result-incomplete.md) give the same reason. Neither the result nor the worker's log says why the machine ended.
 
-If the worker can't confirm that the workload is gone, the reason is `exit-unknown-workload-may-still-run`. Its log then has `agent workload remains after launch` or `agent workload removal could not be confirmed`, with the workload's ID.
+If the worker can't confirm that the workload is gone, the reason is `ExitUnknownWorkloadMayStillRun`. Its log then has `agent workload remains after launch` or `agent workload removal could not be confirmed`, with the workload's ID.
 
-If the machine ends before the agent starts, the reason is `workload-not-started`. In that case, the worker logs `agent workload didn't start`, with the cause.
+If the machine ends before the agent starts, the reason is `WorkloadNotStarted`. In that case, the worker logs `agent workload didn't start`, with the cause.
 
 ## Handling
 
@@ -66,7 +66,7 @@ The worker returns the result and deletes the workload with its files. It doesn'
 ### What to do
 
 1. [Read the launch's result](../../../manual/reference/commands/afakt/afakt-server-start.1.md#read-the-result-of-a-launch), and save any output that you need.
-2. If the reason ends in `-workload-may-still-run`, look for the workload's ID with `afakt workload list --local` on the worker's computer. If it's there, [copy the files that you need](main-process-ends-first.md#what-to-do) first. The next launch or `run` on that computer can delete them, and so does `afakt workload delete --local ID`. You can't undo that. Then run `delete`.
+2. If the reason ends in `WorkloadMayStillRun`, look for the workload's ID with `afakt workload list --local` on the worker's computer. If it's there, [copy the files that you need](main-process-ends-first.md#what-to-do) first. The next launch or `run` on that computer can delete them, and so does `afakt workload delete --local ID`. You can't undo that. Then run `delete`.
 3. Send the request again if you still want the work. The agent may have done part of it already.
 
 ### Not built yet

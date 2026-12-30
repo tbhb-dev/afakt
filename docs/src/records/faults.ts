@@ -44,8 +44,9 @@ type Block = ReturnType<typeof parser.parse>["children"][number]
 const words = (block: Block): string =>
   "children" in block && !["paragraph", "heading", "tableCell"].includes(block.type) ? block.children.map(child => words(child as Block)).join(" ") : toString(block, { includeHtml: false })
 
-// A message has a space, a colon, or a hyphen, or is one of two words. Names of tools, and commands with an option, aren't messages.
-const message = (code: string) => (/[ :-]/.test(code) || ["Killed", "timeout"].includes(code)) && !/^(?:afakt-|(?:\w+ )*-)/.test(code)
+// A message has a space, a colon, or a hyphen, or is a code of the API such as LaunchNotFound, or is one of two words. Names of tools,
+// and commands with an option, aren't messages.
+const message = (code: string) => (/[ :-]/.test(code) || /^(?:[A-Z]+[a-z]+){2,}$/.test(code) || ["Killed", "timeout", "Timeout"].includes(code)) && !/^(?:afakt-|(?:\w+ )*-)/.test(code)
 const quoted = (node: Block): string[] => node.type === "inlineCode" ? [node.value.trim()] : "children" in node ? node.children.flatMap(child => quoted(child as Block)) : []
 
 /** What people see of a fault: the sections "Effect" and "Detection" of its page, as plain text, and the messages under "Detection". */

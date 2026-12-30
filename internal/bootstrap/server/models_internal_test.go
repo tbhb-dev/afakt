@@ -259,7 +259,7 @@ const reportBody = `{"id":"worker_01kc000000e008000000000001","name":"studio","v
 	"run":3,"sequence":1,"labels":{"os":"linux","architecture":"amd64","hypervisor":""},
 	"capacity":{"cpus":4,"memory":"8GiB","workloads":2},
 	"allocatable":{"cpus":2,"memory":"4GiB","workloads":1},"workloadOverhead":{"memory":"1MiB"},
-	"conditions":[{"type":"Ready","status":"true","reason":""}]}`
+	"conditions":[{"type":"Ready","status":"True","reason":""}]}`
 
 func checkReport(t *testing.T, link, body string, status int, want string) {
 	t.Helper()
@@ -554,8 +554,8 @@ func TestGatewaySharesProfiles(t *testing.T) {
 
 	requireOK(t, stop())
 
-	if !strings.Contains(before, `"state":"not-loaded"`) ||
-		!strings.Contains(after, `"state":"ready"`) {
+	if !strings.Contains(before, `"state":"NotLoaded"`) ||
+		!strings.Contains(after, `"state":"Ready"`) {
 		t.Errorf("before a model request: %s, after it: %s", before, after)
 	}
 }

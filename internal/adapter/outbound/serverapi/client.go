@@ -102,15 +102,7 @@ func (c *Client) exchange(
 	status, header, raw, err := c.send(limited, ask, match)
 	if err == nil {
 		// The request's own limit can be nearly over by now.
-		err = c.decode(ctx, ask.path, status, raw, answer)
-		if ask.path == reportsPath && status == http.StatusConflict {
-			problem, ok := errors.AsType[*errs.CodeError](err)
-			if ok && problem.Code == "name-in-use" {
-				return header, worker.ErrNameInUse
-			}
-		}
-
-		return header, err
+		return header, c.decode(ctx, ask.path, status, raw, answer)
 	}
 
 	if limited.Err() != nil {
@@ -211,32 +203,40 @@ func (c *Client) connect(ctx context.Context) (net.Conn, error) {
 	return conn, nil
 }
 
-// decode reads the answer from path. An error is an RFC 9457 problem document.
+// problem is an RFC 9457 problem document, as far as the client reads it.
+type problem struct {
+	Code, Detail string
+	Errors       []struct{ Field string }
+	// Workloads is what a refused removal of a worker adds.
+	Workloads *serverv1.WorkerWorkloads
+}
+
+// decode reads the answer from path. An error is a problem document.
 func (c *Client) decode(
 	ctx context.Context, path string, status int, raw []byte, answer any,
 ) error {
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 
-	var problem struct {
-		Code, Detail string
-		Errors       []struct{ Field string }
-		// Workloads is what a refused removal of a worker adds.
-		Workloads *serverv1.WorkerWorkloads
-	}
+	var refusal problem
 
 	failed := status < http.StatusOK || status >= http.StatusMultipleChoices
 	if failed {
-		answer = &problem
+		answer = &refusal
 	} else {
 		decoder.DisallowUnknownFields()
 	}
 
 	err := decoder.Decode(answer)
 	if err == nil && !failed {
+		err = translate(answer)
+		if err != nil {
+			return c.unknownValue(ctx, path, status, raw, err)
+		}
+
 		return nil
 	}
 
-	if err != nil || problem.Code == "" {
+	if err != nil || refusal.Code == "" {
 		if versions := c.versions(ctx, path, "", status, raw); versions != "" {
 			return coded("version-mismatch", versions)
 		}
@@ -245,6 +245,13 @@ func (c *Client) decode(
 			"that this command can't read. The server's log can say why.", status))
 	}
 
+	return c.refused(ctx, path, status, raw, refusal)
+}
+
+// refused is the error of a problem document with a code.
+func (c *Client) refused(
+	ctx context.Context, path string, status int, raw []byte, problem problem,
+) error {
 	// A server's text must not control the terminal.
 	words := strings.FieldsFunc(problem.Detail, unicode.IsControl)
 
@@ -259,24 +266,58 @@ func (c *Client) decode(
 		message += ". " + versions
 	}
 
-	return problemError(problem.Code, message, problem.Workloads)
-}
-
-// problemError is the error of a problem, with the workloads of a refused removal.
-func problemError(code, message string, workloads *serverv1.WorkerWorkloads) error {
-	if code == "worker-has-workloads" && workloads != nil {
-		return fmt.Errorf("%w: %w", coded(code, message), hasWorkloads(*workloads))
+	if path == reportsPath && status == http.StatusConflict && problem.Code == "NameInUse" {
+		return worker.ErrNameInUse
 	}
 
-	return coded(code, message)
+	failure := problemError(problem, message)
+	if errors.Is(failure, serverv1.ErrValue) {
+		return c.unknownValue(ctx, path, status, raw, failure)
+	}
+
+	return failure
+}
+
+// problemError is the error of a problem, with the workloads of a refused removal. The
+// commands report and compare the word of its code, not the API's value.
+func problemError(refusal problem, message string) error {
+	code, err := serverv1.Word(refusal.Code)
+	if err != nil {
+		return errors.Join(err)
+	}
+
+	if refusal.Code != "WorkerHasWorkloads" || refusal.Workloads == nil {
+		return coded(code, message)
+	}
+
+	err = heldWords(refusal.Workloads)
+	if err != nil {
+		return err
+	}
+
+	return fmt.Errorf("%w: %w", coded(code, message), hasWorkloads(*refusal.Workloads))
+}
+
+// unknownValue is the error of an answer with a value that this client can't read. It
+// quotes the value, and says how the versions differ if they do.
+func (c *Client) unknownValue(
+	ctx context.Context, path string, status int, raw []byte, cause error,
+) error {
+	message := fmt.Sprintf("The afakt server's answer with status %d has a value that this "+
+		"command doesn't know: %v.", status, cause)
+	if versions := c.versions(ctx, path, "", status, raw); versions != "" {
+		return coded("version-mismatch", message+" "+versions)
+	}
+
+	return coded("server-error", message+" The server's log can say why.")
 }
 
 // hint says what to do about an error of the server, if its own text doesn't.
 func hint(code, field string) string {
 	switch {
-	case code == "profile-not-found", code == "id-prefix-mismatch":
+	case code == "ProfileNotFound", code == "IDPrefixMismatch":
 		return ". Name a profile as PROVIDER:NAME, such as claude-code:primary, or by its ID"
-	case code == "invalid-request" && field == "secretID":
+	case code == "InvalidRequest" && field == "secretID":
 		return ". Give one secret's whole ID, which starts with secret_"
 	default:
 		return ""

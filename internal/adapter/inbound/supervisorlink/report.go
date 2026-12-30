@@ -110,7 +110,7 @@ func reports(log *slog.Logger, opts Options, timeout time.Duration) (http.Handle
 		if readErr != nil || !valid {
 			saves.RUnlock()
 
-			refused.refuse(ctx, log, writer, report.ID, http.StatusBadRequest, "invalid-request",
+			refused.refuse(ctx, log, writer, report.ID, http.StatusBadRequest, "InvalidRequest",
 				"invalid worker report")
 
 			return
@@ -141,12 +141,12 @@ func (r *refusals) answerReport(ctx context.Context, log *slog.Logger, writer ht
 
 	switch {
 	case errors.Is(err, worker.ErrNameInUse):
-		r.refuse(ctx, log, writer, identifier, http.StatusConflict, "name-in-use",
+		r.refuse(ctx, log, writer, identifier, http.StatusConflict, "NameInUse",
 			"another worker has that name, maybe one that's gone for good: "+
 				"afakt worker remove NAME frees it")
 	case err != nil:
 		r.refuse(ctx, log.With("error", err), writer, identifier, http.StatusServiceUnavailable,
-			"database-unavailable", "couldn't save the report")
+			"DatabaseUnavailable", "couldn't save the report")
 	default:
 		r.accepted(identifier)
 		writer.Header().Set("Content-Type", "application/json")
@@ -172,7 +172,7 @@ func (r *refusals) refuse(ctx context.Context, log *slog.Logger, writer http.Res
 func (r *refusals) unavailable(
 	ctx context.Context, log *slog.Logger, writer http.ResponseWriter, detail string,
 ) {
-	r.refuse(ctx, log, writer, "", http.StatusServiceUnavailable, "workers-unavailable", detail)
+	r.refuse(ctx, log, writer, "", http.StatusServiceUnavailable, "WorkersUnavailable", detail)
 }
 
 func refuse(ctx context.Context, log *slog.Logger, writer http.ResponseWriter,
@@ -192,7 +192,10 @@ func refuse(ctx context.Context, log *slog.Logger, writer http.ResponseWriter,
 
 	err := json.MarshalWrite(writer, problem)
 
-	log.WarnContext(ctx, "refused a worker's request", "code", code, "worker_id", identifier,
+	// The log keeps afakt's word for the code.
+	word, _ := serverv1.Word(code)
+
+	log.WarnContext(ctx, "refused a worker's request", "code", word, "worker_id", identifier,
 		"trace_id", problem.TraceID, "disconnected", err != nil)
 }
 
@@ -246,7 +249,8 @@ func decodeStarts(entries *[]serverv1.WorkerReportStart) ([]worker.StartReport, 
 	for _, entry := range *entries {
 		identifier, idErr := typeid.Parse("workload_start", entry.Id)
 		started, timeErr := decodeTime(entry.StartedAt)
-		failed = errors.Join(failed, idErr, timeErr)
+		phase, phaseErr := serverv1.Word(entry.Phase)
+		failed = errors.Join(failed, idErr, timeErr, phaseErr)
 
 		var progress *int64
 		if entry.Progress != nil {
@@ -255,7 +259,7 @@ func decodeStarts(entries *[]serverv1.WorkerReportStart) ([]worker.StartReport, 
 
 		starts = append(starts, worker.StartReport{
 			ID: identifier, Reservation: uint64(max(entry.Reservation, 0)),
-			Phase: worker.Phase(entry.Phase), StartedAt: started, Progress: progress,
+			Phase: worker.Phase(phase), StartedAt: started, Progress: progress,
 		})
 	}
 
@@ -290,7 +294,7 @@ func encodeAnswer(answer worker.Answer) serverv1.WorkerReportAnswer {
 	for _, stop := range answer.Stops {
 		stops = append(stops, serverv1.WorkerStop{
 			Start: stop.StartID, Reservation: int(min(stop.Reservation, maxNumber)),
-			Reason:           stop.Reason,
+			Reason:           serverv1.Value(stop.Reason),
 			TerminationGrace: strconv.FormatInt(int64(stop.Grace/time.Second), 10) + "s",
 			Unknown:          stop.Unknown,
 		})

@@ -68,7 +68,7 @@ After afakt removes the workload, its files and any missing output are gone. Wit
 
 - A stand-in for Claude Code wrote more than 256 KiB to standard output and more than 16 KiB to standard error. Only excess standard output failed the run. Once standard error fills up, the result has no room for further command refusals.
 - **Codex's answer is over 256 KiB.** For Codex, the limit of standard output counts its last answer alone, not its events. The result keeps the first 16 KiB of standard error, and more than that doesn't make it incomplete. afakt skips a line of events over 2 MiB, so an answer on such a line is missing from the result.
-- **The answer of `agy` is over 256 KiB.** It counts and skips lines as for Codex. An answer on a skipped line is missing, and without an earlier result, the run ends with `harness-failed`.
+- **The answer of `agy` is over 256 KiB.** It counts and skips lines as for Codex. An answer on a skipped line is missing, and without an earlier result, the run ends with `HarnessFailed`.
 - **The caller cancels the run or its time limit passes.** afakt stops reading and stops the workload. Canceling a run in a real guest reproduced this fault.
 - **The output stream ends without an exit status,** for example because [it breaks](main-output-stream-breaks.md) or [the workload ends](workload-ends-during-command.md).
 
@@ -80,17 +80,17 @@ The agent starts after the reader connects. The capture writers keep a fixed amo
 
 ## Detection
 
-If the exit status arrives, and the answer of a harness exceeds 256 KiB, the result keeps the status and reports `failed` with `output-too-large`. If the stream ends without a status, the result reports `lost` with `exit-unknown`. If the working deadline passed before a status arrived, it reports `timed-out` with `time-limit`. In both cases the exit status is null. If the workload never started, the result has only `workload-not-started`, and the worker's log has the reason under the launch ID.
+If the exit status arrives, and the answer of a harness exceeds 256 KiB, the result keeps the status and reports `Failed` with `OutputTooLarge`. If the stream ends without a status, the result reports `Lost` with `ExitUnknown`. If the working deadline passed before a status arrived, it reports `TimedOut` with `TimeLimit`. In both cases the exit status is null. If the workload never started, the result has only `WorkloadNotStarted`, and the worker's log has the reason under the launch ID.
 
 ## Handling
 
 ### What afakt does
 
-afakt attempts removal and closes the pipe that the supervisor watches. If removal is unconfirmed, the outcome is `failed` even after exit status 0, and [the workload may still run](workload-left-running.md). A `timed-out` or `lost` run without a confirmed removal gets `-workload-may-still-run` at the end of its reason. A result with `output-too-large` doesn't say whether the removal worked. Callers read the result from the server's result route.
+afakt attempts removal and closes the pipe that the supervisor watches. If removal is unconfirmed, the outcome is `Failed` even after exit status 0, and [the workload may still run](workload-left-running.md). A `TimedOut` or `Lost` run without a confirmed removal gets `WorkloadMayStillRun` at the end of its reason. A result with `OutputTooLarge` doesn't say whether the removal worked. Callers read the result from the server's result route.
 
 ### What to do
 
-If the reason is `output-too-large` or ends in `-workload-may-still-run`, look for the result's workload ID on the worker's computer, as for [a workload left running](workload-left-running.md#what-to-do). You can't undo `delete`, and the files go too, so [copy what you need](main-process-ends-first.md#what-to-do) first.
+If the reason is `OutputTooLarge` or ends in `WorkloadMayStillRun`, look for the result's workload ID on the worker's computer, as for [a workload left running](workload-left-running.md#what-to-do). You can't undo `delete`, and the files go too, so [copy what you need](main-process-ends-first.md#what-to-do) first.
 
 Then start a new run, which repeats the work and its model requests. After excess output or a timeout, give it a smaller task or ask for a shorter answer.
 

@@ -54,7 +54,7 @@ The first five qualities are the quality goals in [section 1](01-introduction-an
 | A stale session owner appends. | The append fails on the owner epoch and the expected last sequence. | Transcript tests. |
 | Resumes race for one workspace. | The second fails with `workload-busy`. One live workload per workspace. | A unique index and a test. |
 | A client retries a request with its idempotency key. | It gets the first response. The same key with a different body gets 422. | API tests. |
-| A client writes with a stale revision. | `412 revision-mismatch`, and the command-line tool exits 75. | API and command-line tool tests. |
+| A client writes with a stale revision. | `412 RevisionMismatch`, and the command-line tool exits 75. | API and command-line tool tests. |
 | 50 requests meet an expired model token at once. | One refresh, and all 50 succeed. | Gateway tests. |
 
 ### Record

@@ -74,7 +74,7 @@ An external event has other fields, because the outside system has its own IDs a
 
 | Field | Value |
 | --- | --- |
-| `kind` | What to read there, in afakt's words, such as `pull` for a pull request |
+| `kind` | What to read there, in afakt's words, such as `Pull` for a pull request |
 | `id` | How to find it there, such as the number of the pull request |
 | `parent` | The `kind` and `id` of the record that it belongs to, if a reader needs that to find it. GitHub finds a review only through its pull request |
 | `repositoryID` | The repository's ID in the outside system, because its name can change |

@@ -55,13 +55,13 @@ None. The server doesn't check whether the worker has the image before it takes 
 
 ## Detection
 
-The launch's result only says `workload-not-started`. The worker's log has `agent workload didn't start`, and the reason in it says `the image isn't in this computer's cache`, with the folder, and `the cache doesn't have the whole image`.
+The launch's result only says `WorkloadNotStarted`. The worker's log has `agent workload didn't start`, and the reason in it says `the image isn't in this computer's cache`, with the folder, and `the cache doesn't have the whole image`.
 
 ## Handling
 
 ### What afakt does
 
-The launch ends as `failed`, and the worker doesn't try it again. It stays ready for other launches.
+The launch ends as `Failed`, and the worker doesn't try it again. It stays ready for other launches.
 
 ### What to do
 

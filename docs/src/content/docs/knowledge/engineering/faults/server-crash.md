@@ -51,11 +51,11 @@ By default, one process runs the API, the built-in Temporal, the message bus, an
 
 ## Effect
 
-No API and no new agent launches until the server starts again. The [model requests of running agents](server-away-during-request.md) fail too. If the server is away for too long, an agent gives up, and afakt removes the workload of its launch with the files. With the built-in Temporal, a running launch [ends as `lost`](remote-worker-unavailable.md#cause) sooner, after some seconds without the server. Severity is 4, because people lose that work.
+No API and no new agent launches until the server starts again. The [model requests of running agents](server-away-during-request.md) fail too. If the server is away for too long, an agent gives up, and afakt removes the workload of its launch with the files. With the built-in Temporal, a running launch [ends as `Lost`](remote-worker-unavailable.md#cause) sooner, after some seconds without the server. Severity is 4, because people lose that work.
 
 **With a folder for data,** the built-in Temporal keeps the history of the launches there. After a `SIGKILL` and a new start with the same folder, the server still has its launches and their results, and Temporal has the same address and namespace. A test shows this on Linux, with a worker that keeps running. The worker connects again by itself. Without such a folder, a crash [loses all launches and their results](agent-result-lost.md). With a separate Temporal service, as in the Docker deployment, the launches stay.
 
-Each restart, also after a normal stop and with any Temporal, loses the repositories of the queued launches, because the server keeps only in memory which repository belongs to each one. The commit isn't lost with it, because it's in the input of the launch's workflow in Temporal. When a worker takes such a launch, it fails with `repository-unavailable` before its agent starts. This comes from reading the code.
+Each restart, also after a normal stop and with any Temporal, loses the repositories of the queued launches, because the server keeps only in memory which repository belongs to each one. The commit isn't lost with it, because it's in the input of the launch's workflow in Temporal. When a worker takes such a launch, it fails with `RepositoryUnavailable` before its agent starts. This comes from reading the code.
 
 With a folder for data, the built-in NATS keeps the messages it confirmed before the crash. Without one, it leaves its temporary folder behind, as `afakt-nats-` and a number.
 

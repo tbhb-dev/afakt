@@ -32,8 +32,8 @@ const (
 	madeUp    = "made-up-value-9c41"
 	newSecret = `{"name":"claude","type":"claude-code-oauth-token"`
 	create    = "POST /api/v1/secrets"
-	invalid   = "invalid-request"
-	large     = "secret-too-large"
+	invalid   = "InvalidRequest"
+	large     = "SecretTooLarge"
 	dryRun    = "?dryRun=true"
 )
 
@@ -188,8 +188,8 @@ func answerTests(good string) []answerTest {
 		{"", withValue(strings.Repeat("x", 32768)), nil, 201, `"id":"secret_1","name":"claude"`},
 		{"", withValue(strings.Repeat("x", 32769)), nil, 413, large},
 		{"", withValue(strings.Repeat("x", 32770)), nil, 413, large},
-		{"", good + strings.Repeat(" ", 64<<10), nil, 413, "request-too-large"},
-		{"", withValue(""), nil, 422, "value-invalid"},
+		{"", good + strings.Repeat(" ", 64<<10), nil, 413, "RequestTooLarge"},
+		{"", withValue(""), nil, 422, "ValueInvalid"},
 		{"", newSecret + "}", nil, 400, invalid},
 		{"", newSecret + `,"value":"` + encode(madeUp) + `!"}`, nil, 400, invalid},
 		{"", newSecret + `,"value":"` + madeUp, nil, 400, invalid},
@@ -197,32 +197,32 @@ func answerTests(good string) []answerTest {
 		{dryRun, newSecret + "}", nil, 200, `{"tool":"/project/claude/false"}`},
 		{dryRun, newSecret + `,"skipCheck":true}`, nil, 200, "/project/claude/true"},
 		{dryRun, newSecret + "}", failure(secret.ToolMissing), 422, "detail of tool"},
-		{dryRun, newSecret + "}", secret.ErrNameTaken, 409, "secret-exists"},
+		{dryRun, newSecret + "}", secret.ErrNameTaken, 409, "SecretExists"},
 		{dryRun, good, nil, 400, invalid},
 		{"?dryRun=false", good, nil, 400, invalid},
 		{"?dryRun=false", newSecret + "}", nil, 400, invalid},
 		{dryRun + "&dryRun=false", newSecret + "}", nil, 400, invalid},
-		{"", good, secret.ErrNameTaken, 409, "secret-exists"},
+		{"", good, secret.ErrNameTaken, 409, "SecretExists"},
 		{"", good, secret.ErrSecretTooLarge, 413, large},
-		{"", good, secret.ErrInvalidName, 422, "invalid-name"},
-		{"", good, secrets.ErrUnknownType, 422, "unknown-type"},
-		{"", good, secrets.ErrTypeUnavailable, 422, "type-unavailable"},
+		{"", good, secret.ErrInvalidName, 422, "InvalidName"},
+		{"", good, secrets.ErrUnknownType, 422, "UnknownType"},
+		{"", good, secrets.ErrTypeUnavailable, 422, "TypeUnavailable"},
 		{"", good, failure(secret.ValueInvalid), 422, "detail of value-invalid"},
-		{"", good, failure(secret.ValueRefused), 422, "value-refused"},
-		{"", good, failure(secret.ToolMissing), 422, "tool-missing"},
-		{"", good, failure(secret.ToolUntested), 422, "tool-untested"},
-		{"", good, failure(secret.ToolFailed), 422, "tool-failed"},
-		{"", good, failure(secret.Internal), 500, "internal-error"},
-		{"", good, io.ErrUnexpectedEOF, 500, "internal-error"},
-		{"", good, failure(secret.CheckFailed), 502, "check-failed"},
+		{"", good, failure(secret.ValueRefused), 422, "ValueRefused"},
+		{"", good, failure(secret.ToolMissing), 422, "ToolMissing"},
+		{"", good, failure(secret.ToolUntested), 422, "ToolUntested"},
+		{"", good, failure(secret.ToolFailed), 422, "ToolFailed"},
+		{"", good, failure(secret.Internal), 500, "InternalError"},
+		{"", good, io.ErrUnexpectedEOF, 500, "InternalError"},
+		{"", good, failure(secret.CheckFailed), 502, "CheckFailed"},
 		{"", good, failure(secret.Timeout), 504, "timeout"},
-		{"", good, secret.ErrSecretStoreLocked, 503, "secret-store-locked"},
-		{"", good, secret.ErrSecretStoreUnanswered, 503, "secret-store-unanswered"},
-		{"", good, secret.ErrSecretStoreDenied, 503, "secret-store-denied"},
+		{"", good, secret.ErrSecretStoreLocked, 503, "SecretStoreLocked"},
+		{"", good, secret.ErrSecretStoreUnanswered, 503, "SecretStoreUnanswered"},
+		{"", good, secret.ErrSecretStoreDenied, 503, "SecretStoreDenied"},
 		{dryRun, newSecret + "}", secret.ErrNoSecretStore, 503, "Mac's keychain so far"},
 		{dryRun, newSecret + "}", secrets.ErrPostgres, 503, "postgres_url in its"},
 		{"", good, secret.ErrSecretStoreUnavailable, 503, "see the server's log"},
-		{"", good, secrets.ErrAuditUnavailable, 503, "audit-unavailable"},
+		{"", good, secrets.ErrAuditUnavailable, 503, "AuditUnavailable"},
 	}
 }
 
@@ -250,10 +250,10 @@ func TestNewSecretAnswers(t *testing.T) {
 
 	// Where the keychain stopped a create, the answer also says that there's no secret.
 	said := map[string]string{
-		"secret-store-locked": "the keychain is locked, so the server didn't create the secret",
-		"secret-store-unanswered": "the keychain didn't answer in time, so the server " +
+		"SecretStoreLocked": "the keychain is locked, so the server didn't create the secret",
+		"SecretStoreUnanswered": "the keychain didn't answer in time, so the server " +
 			"didn't create the secret",
-		"secret-store-denied": "refused access to the keychain, so the server didn't create",
+		"SecretStoreDenied": "refused access to the keychain, so the server didn't create",
 	}
 
 	for _, test := range answerTests(withValue(madeUp)) {
@@ -292,7 +292,7 @@ func TestNewSecretRefusesCallerFirst(t *testing.T) {
 
 		status, _, body := send(srv.dial(t), create, 99, "")
 		if took := time.Since(begin); took > 4*time.Second ||
-			status != http.StatusForbidden || !strings.Contains(body, "not-allowed") {
+			status != http.StatusForbidden || !strings.Contains(body, "NotAllowed") {
 			t.Errorf("%s: got %d %s after %s", network, status, body, took)
 		}
 
@@ -389,7 +389,7 @@ func TestPackagesSkipCheck(t *testing.T) {
 		"": prefix + `,"value":"` + encode(token) + `"}`, dryRun: prefix + "}",
 	} {
 		status, _, body := send(srv.dial(t), create+query, len(data), data)
-		if status != http.StatusUnprocessableEntity || !strings.Contains(body, "value-invalid") {
+		if status != http.StatusUnprocessableEntity || !strings.Contains(body, "ValueInvalid") {
 			t.Errorf("skip check with query %q: status %d, want value-invalid", query, status)
 		}
 

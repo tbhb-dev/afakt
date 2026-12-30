@@ -57,7 +57,7 @@ None.
 
 With a restored database, the server logs `kept a secret value without a record` at each start, for each value that it can't explain. With a new database, it logs nothing about the old values, because their names have the ID of the old one. It doesn't log a missing value either. That shows only when something uses the LLM profile:
 
-- **`afakt workload create` or `run` with `--llm-profile`:** `profile-not-ready`, with `isn't ready: needs-rotation, secret-missing`. The API shows the same state and reason for the profile. An agent launch gives only the code.
+- **`afakt workload create` or `run` with `--llm-profile`:** `profile-not-ready`, with `isn't ready: needs-rotation, secret-missing`. The API shows the same state and reason for the profile, as `NeedsRotation` and `SecretMissing`. An agent launch gives only the code.
 - **A model request from a running workload:** `secret-missing`, with `its secret has no stored value`.
 
 A new database has no LLM profiles either. Both then fail with `profile-not-found`, and the commands add `The afakt server has no LLM profile`.

@@ -69,7 +69,7 @@ None.
 
 ## Detection
 
-The request gets `value-invalid` with HTTP status 422. A dry run takes no value, so it can't find this. The server doesn't log it. The message depends on the type:
+The request gets `ValueInvalid` with HTTP status 422. A dry run takes no value, so it can't find this. The server doesn't log it. The message depends on the type:
 
 - **Claude, with a token that has a part missing:** `This Claude Code token looks incomplete or mixed with other text`.
 - **Claude, with an API key:** `This looks like an Anthropic API key`.
@@ -78,7 +78,7 @@ The request gets `value-invalid` with HTTP status 422. A dry run takes no value,
 - **GitHub:** `this isn't a classic GitHub token`.
 - **An empty value:** `this isn't a whole secret value`.
 
-An incomplete value can still have the right form, such as the first line of a Claude token that takes up two. Then only the vendor notices. The request gets `value-refused`, also with status 422, and one of these messages:
+An incomplete value can still have the right form, such as the first line of a Claude token that takes up two. Then only the vendor notices. The request gets `ValueRefused`, also with status 422, and one of these messages:
 
 - **Claude:** `Claude refused this token, so check that you copied all of it and nothing else and, if you did, run claude setup-token to make a new one.` If the account or its organization is the reason, it's only `Claude refused the token`.
 - **GitHub:** `GitHub refused the token`. A whole token with the wrong settings gets `the token needs the scope read:packages and no other`, `the token has to belong to the account tbhb-agent`, `the token needs an end date`, or `the token has to end within 366 days`.
@@ -93,17 +93,17 @@ The server looks at the form first. It refuses a bad one before it writes a valu
 
 Copy the whole value again, and send it. Get a new Claude token with `claude setup-token`. For `agy`, sign in again, and send the file unchanged. For GitHub, create a classic token, as [the manual says](../../../manual/reference/commands/afakt/afakt-secret-create.1.md#store-a-github-packages-token-through-the-server).
 
-To tell whether the value or the server is wrong after a check fails, look at the code:
+To tell whether the value or the server is wrong after a check fails, look at the code. `afakt llm profile create` shows the same codes in kebab case, as in `value-invalid`:
 
 | Code | What's wrong | What to do |
 | --- | --- | --- |
-| `value-invalid` | The value has the wrong form. A request that skips the check gets this too, even as a dry run, if the type needs one | Copy it again. For Codex, [send the whole file](../../../manual/reference/commands/afakt/afakt-secret-create.1.md#store-a-codex-sign-in-through-the-server). Don't skip the check |
-| `value-refused` | The vendor refused the value, or a GitHub token has the wrong account, scope, or end date | Copy it again, and then make a new token. If the message is only `Claude refused the token`, a new one doesn't help. Claude has put the account on hold, or the organization doesn't allow it |
-| `check-failed` | Nobody knows. The check didn't finish with an answer, so the value may be right. afakt can't check an `agy` sign-in at all yet | [Check the server's network](provider-unreachable.md), or [GitHub's side](github-token-check-unavailable.md), and [the folder of the vendor's tool](vendor-tool-home-unusable.md) |
-| `timeout` | The check took over 2 minutes, such as when [the vendor's program hangs](vendor-tool-hangs.md) | Try again |
-| `tool-missing`, `tool-untested`, `tool-failed` | [The vendor's program on the server's computer](vendor-tool-unusable.md) | Fix it there |
-| `internal-error` | The server | Read its log. [Its folder](vendor-tool-home-unusable.md) or [a panic](secret-check-panics.md) can cause this |
-| `secret-store-locked`, `secret-store-denied`, `secret-store-unanswered`, `secret-store-unavailable` | The server's store of secrets | See [the keychain](keychain-locked.md), [access to it](keychain-asks-again.md), [the database](deployment-id-unreadable.md), and [the server's folder](vendor-tool-home-unusable.md) |
+| `ValueInvalid` | The value has the wrong form. A request that skips the check gets this too, even as a dry run, if the type needs one | Copy it again. For Codex, [send the whole file](../../../manual/reference/commands/afakt/afakt-secret-create.1.md#store-a-codex-sign-in-through-the-server). Don't skip the check |
+| `ValueRefused` | The vendor refused the value, or a GitHub token has the wrong account, scope, or end date | Copy it again, and then make a new token. If the message is only `Claude refused the token`, a new one doesn't help. Claude has put the account on hold, or the organization doesn't allow it |
+| `CheckFailed` | Nobody knows. The check didn't finish with an answer, so the value may be right. afakt can't check an `agy` sign-in at all yet | [Check the server's network](provider-unreachable.md), or [GitHub's side](github-token-check-unavailable.md), and [the folder of the vendor's tool](vendor-tool-home-unusable.md) |
+| `Timeout` | The check took over 2 minutes, such as when [the vendor's program hangs](vendor-tool-hangs.md) | Try again |
+| `ToolMissing`, `ToolUntested`, `ToolFailed` | [The vendor's program on the server's computer](vendor-tool-unusable.md) | Fix it there |
+| `InternalError` | The server | Read its log. [Its folder](vendor-tool-home-unusable.md) or [a panic](secret-check-panics.md) can cause this |
+| `SecretStoreLocked`, `SecretStoreDenied`, `SecretStoreUnanswered`, `SecretStoreUnavailable` | The server's store of secrets | See [the keychain](keychain-locked.md), [access to it](keychain-asks-again.md), [the database](deployment-id-unreadable.md), and [the server's folder](vendor-tool-home-unusable.md) |
 
 ### Not built yet
 

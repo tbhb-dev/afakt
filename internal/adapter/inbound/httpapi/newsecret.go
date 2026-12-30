@@ -31,7 +31,7 @@ const (
 )
 
 var (
-	errInvalidRequest  = errors.New(badRequest)
+	errInvalidRequest  = errors.New("invalid-request")
 	errRequestTooLarge = errors.New("request-too-large")
 
 	_ error = (*http.MaxBytesError)(nil) // Tells errortype how net/http uses it.

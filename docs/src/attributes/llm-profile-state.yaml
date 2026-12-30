@@ -11,10 +11,10 @@ x-afakt-attribute:
   kind: metadata
   from: {route: GET /api/v1/llm-profiles, fields: [state]}
   values:
-    ready: {words: Ready, needs-person: only-with-a-reason}
-    not-loaded:
+    Ready: {words: Ready, needs-person: only-with-a-reason}
+    NotLoaded:
       words: Not loaded yet
       means: The server reads the secret when an agent needs it, and only then knows whether that works.
       needs-person: only-with-a-reason
-    needs-rotation: {words: Needs a new secret, needs-person: "yes"}
-    secret-deleted: {words: Has a deleted secret, needs-person: "yes"}
+    NeedsRotation: {words: Needs a new secret, needs-person: "yes"}
+    SecretDeleted: {words: Has a deleted secret, needs-person: "yes"}

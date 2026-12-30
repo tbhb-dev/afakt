@@ -175,7 +175,7 @@ func TestWorkerLabelBodies(t *testing.T) {
 	// The fixture has two labels, so 62 more make 64.
 	patch(operations(62), http.StatusOK, next, `"k61":""`)
 	patch(strings.Repeat(" ", maxRequest+1),
-		http.StatusRequestEntityTooLarge, "", "request-too-large")
+		http.StatusRequestEntityTooLarge, "", "RequestTooLarge")
 
 	for body, says := range refusedPatches() {
 		patch(body, http.StatusBadRequest, "", says)
@@ -199,7 +199,7 @@ func TestWorkerLabelTarget(t *testing.T) {
 		{fixtureRoute, badRequest, 400, nil, []string{"W/" + fixtureTag}},
 		{fixtureRoute, badRequest, 400, nil, []string{fixtureTag, fixtureTag}},
 		{"/api/v1/workers/gone", noWorker, 404, nil, []string{fixtureTag}},
-		{fixtureRoute, "internal-error", 500, io.ErrClosedPipe, []string{fixtureTag}},
+		{fixtureRoute, "InternalError", 500, io.ErrClosedPipe, []string{fixtureTag}},
 	} {
 		status, tag, body := change(t, workerFixture{test.fails}, http.MethodPatch,
 			test.target, addRoom, test.tags...)
@@ -238,7 +238,7 @@ func TestWorkerCordonStatuses(t *testing.T) {
 			{route, "", staleTag, "", 412, nil, []string{old}},
 			{route, "", badRequest, "", 400, nil, []string{fixtureTag, fixtureTag}},
 			{"/api/v1/workers/gone/" + action, "", noWorker, "", 404, nil, []string{fixtureTag}},
-			{route, "", "internal-error", "", 500, io.ErrClosedPipe, []string{fixtureTag}},
+			{route, "", "InternalError", "", 500, io.ErrClosedPipe, []string{fixtureTag}},
 		} {
 			status, tag, body := change(t, workerFixture{test.fails}, http.MethodPost,
 				test.target, test.body, test.match...)

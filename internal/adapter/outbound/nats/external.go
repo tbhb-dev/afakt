@@ -24,7 +24,7 @@ func (b Bus) PublishExternal(ctx context.Context, changed event.External) error 
 		Type:   eventsv1.ExternalPullChangedType("dev.afakt.external." + changed.Kind + ".changed"),
 		Time:   changed.Time.UTC().Format(time.RFC3339),
 		Data: eventsv1.ExternalPullData{
-			Kind: eventsv1.ExternalPullDataKind(changed.Kind), Id: changed.Record,
+			Kind: eventsv1.ExternalPullDataKindPull, Id: changed.Record,
 			RepositoryID: changed.RepositoryID, InstallationID: nil,
 			Version: changed.Version, ChangedAt: nil,
 		},

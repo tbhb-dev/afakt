@@ -303,7 +303,7 @@ func TestRoutes(t *testing.T) {
 		"GET /api/v1/llm-profiles", "POST /api/v1/agent-launch-requests", pulls,
 	} {
 		status, body := ask(t, tcpNetwork, tcp, target)
-		if status != http.StatusForbidden || !strings.Contains(body, "not-allowed") {
+		if status != http.StatusForbidden || !strings.Contains(body, "NotAllowed") {
 			t.Errorf("%s: got %d %s", target, status, body)
 		}
 	}

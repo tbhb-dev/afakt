@@ -18,30 +18,30 @@
           "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Workload"}}}
         },
         "400": {
-          "description": "invalid-request: the ID isn't a workload ID.",
+          "description": "InvalidRequest: the ID isn't a workload ID.",
           "content": {"application/problem+json": {"schema": {"$ref": "#/components/schemas/Error"}}}
         },
         "403": {
-          "description": "not-allowed: the caller isn't the server's own user on its Unix socket.",
+          "description": "NotAllowed: the caller isn't the server's own user on its Unix socket.",
           "content": {"application/problem+json": {"schema": {"$ref": "#/components/schemas/Error"}}}
         },
         "404": {
-          "description": "not-found: no workload in the project has this ID.",
+          "description": "NotFound: no workload in the project has this ID.",
           "content": {"application/problem+json": {"schema": {"$ref": "#/components/schemas/Error"}}}
         },
         "500": {
-          "description": "internal-error: the server failed, such as on a read of its database.",
+          "description": "InternalError: the server failed, such as on a read of its database.",
           "content": {"application/problem+json": {"schema": {"$ref": "#/components/schemas/Error"}}}
         },
         "503": {
-          "description": "The server is about to stop, in plain text, or cancelled: the request ended during the read.",
+          "description": "The server is about to stop, in plain text, or Cancelled: the request ended during the read.",
           "content": {
             "application/problem+json": {"schema": {"$ref": "#/components/schemas/Error"}},
             "text/plain": {"schema": {"$ref": "#/components/schemas/ServerStopping"}}
           }
         },
         "504": {
-          "description": "timeout: a read of the database took too long.",
+          "description": "Timeout: a read of the database took too long.",
           "content": {"application/problem+json": {"schema": {"$ref": "#/components/schemas/Error"}}}
         }
       },
@@ -77,30 +77,30 @@
           "content": {"application/json": {"schema": {"$ref": "#/components/schemas/WorkloadStart"}}}
         },
         "400": {
-          "description": "invalid-request: the workload ID or start ID is invalid.",
+          "description": "InvalidRequest: the workload ID or start ID is invalid.",
           "content": {"application/problem+json": {"schema": {"$ref": "#/components/schemas/Error"}}}
         },
         "403": {
-          "description": "not-allowed: the caller isn't the server's own user on its Unix socket.",
+          "description": "NotAllowed: the caller isn't the server's own user on its Unix socket.",
           "content": {"application/problem+json": {"schema": {"$ref": "#/components/schemas/Error"}}}
         },
         "404": {
-          "description": "not-found: no such start of this workload in the project.",
+          "description": "NotFound: no such start of this workload in the project.",
           "content": {"application/problem+json": {"schema": {"$ref": "#/components/schemas/Error"}}}
         },
         "500": {
-          "description": "internal-error: the server failed, such as on a read of its database.",
+          "description": "InternalError: the server failed, such as on a read of its database.",
           "content": {"application/problem+json": {"schema": {"$ref": "#/components/schemas/Error"}}}
         },
         "503": {
-          "description": "The server is about to stop, in plain text, or cancelled: the request ended during the read.",
+          "description": "The server is about to stop, in plain text, or Cancelled: the request ended during the read.",
           "content": {
             "application/problem+json": {"schema": {"$ref": "#/components/schemas/Error"}},
             "text/plain": {"schema": {"$ref": "#/components/schemas/ServerStopping"}}
           }
         },
         "504": {
-          "description": "timeout: a read of the database took too long.",
+          "description": "Timeout: a read of the database took too long.",
           "content": {"application/problem+json": {"schema": {"$ref": "#/components/schemas/Error"}}}
         }
       },
@@ -141,30 +141,30 @@
           "content": {"application/json": {"schema": {"$ref": "#/components/schemas/WorkloadStart"}}}
         },
         "400": {
-          "description": "invalid-request: an ID or the body is invalid.",
+          "description": "InvalidRequest: an ID or the body is invalid.",
           "content": {"application/problem+json": {"schema": {"$ref": "#/components/schemas/Error"}}}
         },
         "403": {
-          "description": "not-allowed: the caller isn't the server's own user on its Unix socket.",
+          "description": "NotAllowed: the caller isn't the server's own user on its Unix socket.",
           "content": {"application/problem+json": {"schema": {"$ref": "#/components/schemas/Error"}}}
         },
         "404": {
-          "description": "not-found: no such start of this workload in the project.",
+          "description": "NotFound: no such start of this workload in the project.",
           "content": {"application/problem+json": {"schema": {"$ref": "#/components/schemas/Error"}}}
         },
         "500": {
-          "description": "internal-error: the server failed, such as on a write to its database.",
+          "description": "InternalError: the server failed, such as on a write to its database.",
           "content": {"application/problem+json": {"schema": {"$ref": "#/components/schemas/Error"}}}
         },
         "503": {
-          "description": "The server is about to stop, in plain text, or cancelled: the request ended during the call.",
+          "description": "The server is about to stop, in plain text, or Cancelled: the request ended during the call.",
           "content": {
             "application/problem+json": {"schema": {"$ref": "#/components/schemas/Error"}},
             "text/plain": {"schema": {"$ref": "#/components/schemas/ServerStopping"}}
           }
         },
         "504": {
-          "description": "timeout: the database took too long. The stop may have been recorded.",
+          "description": "Timeout: the database took too long. The stop may have been recorded.",
           "content": {"application/problem+json": {"schema": {"$ref": "#/components/schemas/Error"}}}
         }
       },

@@ -93,9 +93,9 @@ func readLaunch(launches app.Service) secretHandler {
 
 		return http.StatusOK, serverv1.AgentLaunchResult{
 			LaunchID: result.LaunchID, Worker: result.Worker, WorkloadID: result.WorkloadID,
-			Outcome:  serverv1.AgentLaunchResultOutcome(result.Outcome),
+			Outcome:  serverv1.AgentLaunchResultOutcome(serverv1.Value(result.Outcome)),
 			ExitCode: result.ExitCode, Stdout: result.Stdout, Stderr: result.Stderr,
-			Reason: result.Reason,
+			Reason: serverv1.Value(result.Reason),
 		}, errors.Join(err)
 	}
 }

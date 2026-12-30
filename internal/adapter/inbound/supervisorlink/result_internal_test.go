@@ -117,9 +117,9 @@ func TestOutcomeRoute(t *testing.T) {
 		status int
 		err    error
 	}{
-		codeNotFound:           {http.StatusNotFound, workload.ErrNotFound},
-		"outcome-not-accepted": {http.StatusConflict, worker.ErrClaimRefused},
-		codeNoDatabase:         {http.StatusServiceUnavailable, context.DeadlineExceeded},
+		codeNotFound:         {http.StatusNotFound, workload.ErrNotFound},
+		"OutcomeNotAccepted": {http.StatusConflict, worker.ErrClaimRefused},
+		codeNoDatabase:       {http.StatusServiceUnavailable, context.DeadlineExceeded},
 	} {
 		fake.err = row.err
 		checkRefused(t, row.status, code, func() (int, string) { return post(fake, outcomeBody) })
@@ -143,16 +143,18 @@ func TestOutcomeRefusals(t *testing.T) {
 	fake := new(startsFake)
 
 	for name, change := range map[string][2]string{
-		"a code below the range":   {code, `"exitCode":-1`},
-		"a code above the range":   {code, `"exitCode":256`},
-		"neither code nor reason":  {code + ",", ""},
-		"an end without a start":   {`"startedAt":"2026-12-02T01:00:00Z",`, ""},
-		"an unknown field":         {`"run":3`, `"run":3,"extra":1`},
-		"another kind of worker":   {partWorker, partStart},
-		"an empty reason":          {code, `"reason":""`},
-		"a time that isn't a time": {`2026-12-02T02:00:00Z`, "later"},
-		"a negative size":          {`"size":9`, `"size":-9`},
-		"a body beyond the limit":  {`"run":3`, `"run":3` + strings.Repeat(" ", reportLimit)},
+		"a code below the range":    {code, `"exitCode":-1`},
+		"a code above the range":    {code, `"exitCode":256`},
+		"neither code nor reason":   {code + ",", ""},
+		"an end without a start":    {`"startedAt":"2026-12-02T01:00:00Z",`, ""},
+		"an unknown field":          {`"run":3`, `"run":3,"extra":1`},
+		"another kind of worker":    {partWorker, partStart},
+		"an empty reason":           {code, `"reason":""`},
+		"a reason as it was":        {code, `"reason":"deadline-exceeded"`},
+		"a reason too long to keep": {code, `"reason":"` + strings.Repeat("Ab", 31) + `"`},
+		"a time that isn't a time":  {`2026-12-02T02:00:00Z`, "later"},
+		"a negative size":           {`"size":9`, `"size":-9`},
+		"a body beyond the limit":   {`"run":3`, `"run":3` + strings.Repeat(" ", reportLimit)},
 	} {
 		body := strings.Replace(outcomeBody, change[0], change[1], 1)
 
@@ -193,7 +195,7 @@ func TestEndRoute(t *testing.T) {
 
 	fake.err = worker.ErrClaimRefused
 
-	checkRefused(t, http.StatusConflict, "end-not-accepted", func() (int, string) {
+	checkRefused(t, http.StatusConflict, "EndNotAccepted", func() (int, string) {
 		return post(body)
 	})
 }
