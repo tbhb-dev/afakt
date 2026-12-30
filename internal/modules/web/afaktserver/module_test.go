@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/modules/web/afaktserver"
+	"go.tbhb.dev/afakt/internal/platform/webroutes"
 	"go.tbhb.dev/afakt/internal/support/health"
 )
 
@@ -54,6 +55,61 @@ func TestNew(t *testing.T) {
 			err != nil && !strings.Contains(err.Error(), test.want) {
 			t.Errorf("got %v, want %q", err, test.want)
 		}
+	}
+}
+
+// system is the handler of a group. It registers what a browser can use with a
+// webroutes.Registry, and a program passes it the module's Routes.
+type system struct{}
+
+func (system) RegisterWeb(routes webroutes.Registry) error {
+	var result error
+
+	for _, name := range []string{"health", "version"} {
+		handler := func(writer http.ResponseWriter, _ *http.Request) {
+			_, _ = io.WriteString(writer, name)
+		}
+		pattern := "GET /api/v1/system/" + name
+		result = errors.Join(result, routes.Handle(pattern, http.HandlerFunc(handler)))
+	}
+
+	return result
+}
+
+// A program can leave the logger out. The module then starts and runs, and the two open
+// routes answer with what the group's handler registered.
+func TestWithoutLogger(t *testing.T) {
+	t.Parallel()
+
+	listeners := new(opened)
+	with := deps(config(1), listeners.listen)
+	with.Log = nil
+	built := module(t, with)
+
+	err := new(system).RegisterWeb(built.Routes())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = built.Start(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	stop, ended := run(t, built)
+
+	for _, name := range []string{"health", "version"} {
+		got := exchange(t, listeners.listeners[0], "GET /api/v1/system/"+name, right)
+		if got.status != http.StatusOK || got.body != name {
+			t.Errorf("%s: %d %q", name, got.status, got.body)
+		}
+	}
+
+	stop()
+
+	err = result(t, ended)
+	if err != nil {
+		t.Error(err)
 	}
 }
 
