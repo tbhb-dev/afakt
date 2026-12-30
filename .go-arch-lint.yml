@@ -123,6 +123,7 @@ components:
   api_guest: {in: api/guest/v1}
   api_server: {in: api/server/v1}
   api_server_secrets: {in: api/server/secrets/v1}
+  api_secrets_data: {in: api/secrets/v1/data}
   api_events: {in: api/events/v1}
   domain_agent: {in: internal/domain/agent}
   domain_history: {in: internal/domain/history}
@@ -774,7 +775,7 @@ deps:
   httpapi:
     mayDependOn: [httpapi, sdk, plat_health, plat_problemdetails, plat_webroutes]
     canUse: [oapi_runtime]
-  api_integration: {mayDependOn: [sdk, httpapi]}
+  api_integration: {mayDependOn: [sdk, httpapi, api_secrets_data]}
   cmd_apigen: {mayDependOn: [apigen_command]}
   faultgen: {mayDependOn: [faultgen], canUse: [yaml]}
   cmd_faultgen: {mayDependOn: [faultgen]}
@@ -786,6 +787,7 @@ deps:
   api_guest: {mayDependOn: [api_guest]}
   api_server: {mayDependOn: [api_server]}
   api_server_secrets: {mayDependOn: [api_server_secrets]}
+  api_secrets_data: {mayDependOn: [api_secrets_data]}
   afakt:
     mayDependOn: [afakt_factory, afakt_root, boot_afakt, afakt, cmdutil, s_cliprompt, s_faults,
                   s_program, s_telemetry, s_testkit, service, domain_secret]

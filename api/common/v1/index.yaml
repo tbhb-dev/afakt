@@ -9,6 +9,7 @@ components:
   schemas:
     Error: {$ref: ./schemas/Error.yaml}
     FieldError: {$ref: ./schemas/FieldError.yaml}
+    ServerStopping: {$ref: ./schemas/ServerStopping.yaml}
   responses:
     Problem: {$ref: ./responses/Problem.yaml}
   parameters:

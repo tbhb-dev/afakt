@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: How a launch ended.
+type: object
+additionalProperties: false
+required: [launchID, worker, workloadID, outcome, exitCode, stdout, stderr, reason]
+properties:
+  launchID: {description: The ID of the launch., type: string, maxLength: 39}
+  worker: {description: 'The name of the worker that ran it, empty if unknown.', type: string, maxLength: 63}
+  workloadID: {description: 'The ID of the workload, empty if unknown.', type: string, maxLength: 35}
+  outcome:
+    description: How the launch ended.
+    type: string
+    enum: [Succeeded, Failed, TimedOut, Lost]
+    maxLength: 9
+  exitCode:
+    description: The agent's exit status. It's null if nobody knows it.
+    type: [integer, 'null']
+    minimum: 0
+    maximum: 255
+  stdout: {description: The captured standard output., type: string, maxLength: 262144}
+  stderr: {description: The captured standard error., type: string, maxLength: 16384}
+  reason:
+    description: A CamelCase reason code, empty after success.
+    type: string
+    maxLength: 63
+    pattern: ^([A-Z][A-Za-z]*)?$

@@ -1,0 +1,45 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+get:
+  operationId: getStartPreparation
+  summary: Read what a worker needs to prepare a reserved start before claiming it.
+  description: >-
+    Returns the workload ID, image, image digest, guest resources, and writable disks for a reserved start. It
+    contains no command, environment, repository folder, or credential.
+  parameters:
+    - {$ref: ../parameters/StartID.yaml}
+    - {$ref: ../parameters/WorkerID.yaml}
+    - {$ref: ../parameters/Run.yaml}
+    - {$ref: ../parameters/Reservation.yaml}
+  responses:
+    '200':
+      description: What the worker needs to prepare the start.
+      content:
+        application/json:
+          schema: {$ref: ../schemas/StartPreparation.yaml}
+    '400':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'InvalidRequest: the start ID, worker ID, run, or reservation is missing or malformed.'
+    '404':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: 'NotFound: no such start.'
+    '409':
+      $ref: ../../../common/v1/responses/Problem.yaml
+      description: >-
+        ImageNotResolved: the server has no digest for the image. PreparationNotAccepted: this worker and run
+        don't hold this start's reservation.
+    '503':
+      description: >-
+        WorkersUnavailable: start routes aren't available on this server. DatabaseUnavailable: the server couldn't
+        read the start.
+      content:
+        application/problem+json:
+          schema: {$ref: ../../../common/v1/schemas/Error.yaml}
+        text/plain:
+          schema: {$ref: ../../../common/v1/schemas/ServerStopping.yaml}
+    default: {$ref: ../../../common/v1/responses/Problem.yaml}
+  x-afakt-audit:
+    records: []
+    why: The call returns only preparation metadata, no secret value, and no credential, so it writes no ledger record.
