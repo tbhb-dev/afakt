@@ -8,6 +8,7 @@ import (
 	"crypto/aes"
 	"crypto/cipher"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -140,7 +141,7 @@ func TestPutPending(t *testing.T) {
 
 	_, pending := errors.AsType[*secret.PutPendingError](err)
 	if settled == nil || !pending || !errors.Is(err, secret.ErrSecretStoreUnavailable) ||
-		strings.Contains(err.Error(), value) {
+		strings.Contains(fmt.Sprint(err), value) {
 		t.Fatalf("Put() = %v, settled %v", err, settled)
 	}
 
