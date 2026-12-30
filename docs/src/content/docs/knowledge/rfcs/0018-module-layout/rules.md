@@ -25,6 +25,7 @@ These are the rules that the layout makes possible. None is in force yet. Approv
 | ID | Rule | Check |
 | --- | --- | --- |
 | M1 | Each folder of `internal/modules/` is one module and has a `doc.go` | Layer test |
+| M55 | [`shared`](modules.md#the-shared-module) is one package without folders, and of afakt's packages it imports only `internal/platform/typeid` | Layer test |
 | M2 | A public folder of a module is `events`, a folder of declarations, `<module>test`, or a program's name. The name of a `cmd/` folder counts without its `-next` | Layer test |
 | M3 | A folder of a module's `internal/` with a name that [the module tree](modules.md#a-full-module) doesn't list is a package for one job, and imports only the root | Layer test |
 | M4 | Test helpers are `testonly`, and production code doesn't import them | Bazel |
@@ -51,14 +52,14 @@ These are the rules that the layout makes possible. None is in force yet. Approv
 | M14 | No module imports another module's `internal/` | Compiler |
 | M15 | A folder of a module imports only what [its row](modules.md#imports) names | Layer test |
 | M16 | `workflows` doesn't import `settings` | Layer test |
-| M17 | Only `adapters`, `internal/guest`, program packages, and `internal/wiring` import an `osdrivers` | Layer test |
+| M17 | In a module, only `adapters`, `internal/guest`, program packages, `internal/wiring`, and another `osdrivers` import an `osdrivers`. `internal/platform/` can import its own | Layer test |
 | M18 | Imports between modules, apart from those in `subscribers`, form a graph without cycles | Layer test |
 | M19 | `workloads` doesn't import `agents` | Layer test |
-| M20 | `internal/platform/` doesn't import a module | Layer test |
+| M20 | `internal/platform/` doesn't import a module, apart from `shared` | Layer test |
 | M21 | `sdk/` doesn't import a module. In a module, only `cli`, `adapters`, and program packages import `sdk/` | Layer test |
-| M22 | `domain` imports only the packages of `internal/platform/` that a list names, and none of Go's packages for input or output | `depguard` |
+| M22 | `domain` imports only `shared`, the public parts of modules, and the packages of `internal/platform/` that a list names, and none of Go's packages for input or output | `depguard` |
 | M23 | Only the folders on a list import a library from outside. For a database driver, that's `internal/platform/database` | `depguard` |
-| M51 | Only `afaktworkloadproxy` and `internal/httpapi/guest` import `internal/guestclient` | Layer test |
+| M51 | Only the `adapters` of `workloads`, `afaktworkloadproxy`, and `internal/httpapi/guest` import `internal/guestclient` | Layer test |
 | M52 | `workflows` doesn't import `app` | Layer test |
 
 ## Programs
@@ -85,15 +86,26 @@ These are the rules that the layout makes possible. None is in force yet. Approv
 
 | ID | Rule | Check |
 | --- | --- | --- |
-| M30 | A module's `store` names only tables that the module's migrations create | Store contract tests, which run only those migrations and the ones for the outbox, history, and audit |
-| M31 | Each migration number belongs to one module and has a file for each database, and no number is missing | A migration test |
-| M53 | No foreign key points to another module's table | The same contract tests |
+| M30 | The SQL in a module uses only the tables that the module's migrations create | [Layer test](#tables-in-sql), and the store contract tests, which run only those migrations and the ones for the outbox, history, and audit |
+| M31 | A migration's name starts with a time as `YYYYMMDDHHMMSS`. No two migrations have the same time, and each has a file for each database | Layer test |
+| M57 | A module's new migration is later than its newest one on `main` | `af pr check`, which compares with `main` |
+| M53 | No foreign key points to another module's table | The same two |
 | M32 | A store joins only its module's transactions | `internal/platform/database`, while the program runs |
 | M33 | A change and its event commit together | Store contract tests |
 | M34 | Code in a transaction doesn't call another module, Temporal, NATS, or another server | Review |
 | M35 | Records that must commit together belong to one module, apart from the audit record | Review |
+| M56 | A module that others list from [offers `Get<Resources>ByIDs`](index.md#questions-about-two-modules), and a list calls it once for a page | A test of each list that counts the calls, and review |
 | M36 | A subscriber copes with a late, repeated, or missing event | Its tests, and review |
 | M37 | An event says what happened, not what to do | Review |
+
+### Tables in SQL
+
+A handle of `internal/platform/database` knows its module, but not what a statement reads. The layer test reads the SQL in the files instead:
+
+- **The migrations say which module a table belongs to,** also after they rename it. A table that two modules create fails.
+- **Each constant string in a module's Go files counts,** with joined strings as one. If it names another module's table where SQL expects a table, the check fails and names that module. Migrations get the same check, so it also finds foreign keys.
+- **SQL takes a table's name only from a constant.** The check can't see a name that the program puts together, so it refuses such a statement.
+- **The tables of `internal/platform/` belong to no module.** A store writes to the outbox and the history through `internal/platform/events`.
 
 ## Configuration and settings
 

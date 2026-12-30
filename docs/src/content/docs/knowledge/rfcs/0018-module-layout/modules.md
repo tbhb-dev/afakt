@@ -32,7 +32,7 @@ internal/modules/workloads/
   events/workload.go
   afaktserver/                  module.go, register.go, flags.go
   afaktworker/  afakt/  af/     the same names
-  afaktworkloadproxy/
+  afaktworkload/  afaktworkloadproxy/
   afaktguest/  afaktguestinit/  afaktlaunch/   the programs in the guest
   workloadstest/                fakes that other modules' tests need
   internal/
@@ -135,6 +135,16 @@ With the rule on paths, the script can tell the system of any file below `osdriv
 
 The list by hand stays, for code outside `osdrivers` whose tests differ by system, and so do the Bazel targets that the script names. A copy of something in either list adds its new path in the same change. A new test fails when one of the script's patterns matches no file, and it checks which jobs a sample of paths gets.
 
+## The shared module
+
+`internal/modules/shared` is the exception to this structure. Modules import it to mean the same thing by the same word, so each type there is an agreement between them.
+
+- **It's one package, without folders.** It has values and the functions that check them. It has no store, use case, event, or program package.
+- **A type goes there when two modules need it with the same meaning and neither owns it.** The ID of a project stays in `projects`, although others store it. Types that only look alike stay apart, each in its module.
+- **It's at the bottom.** Of afakt's packages, it imports only `internal/platform/typeid`. Every folder of a module can import it, `domain` too.
+- **`internal/platform/` can import it, and no other module.** `internal/platform/events` needs `Change` to write the history of records.
+- **Code without a word of afakt's own stays in `internal/platform/`,** such as sizes in bytes or the format of an ID.
+
 ## Imports
 
 | Folder in a module | Can import from its module |
@@ -155,6 +165,6 @@ The list by hand stays, for code outside `osdrivers` whose tests differ by syste
 | `cli` | `domain`, root, packages for one job, and the command folders below it |
 | A program's package, `internal/wiring` | Everything in the module |
 
-A package can also import others of its own layer. The table says so where that's between folders with separate jobs. Each folder in `internal/`, and each program's package, can import the declarations too. The one exception is `workflows`, which can't import `settings`. A replay then never reads a value that has changed since the first run. Every folder can use the public parts of other modules, and all but `domain` can use `internal/platform/`. For `domain`, the check has a list of packages with only values in them, such as `internal/platform/typeid`. Only `adapters`, `guest`, the program packages, and `internal/wiring` import an `osdrivers`.
+A package can also import others of its own layer. The table says so where that's between folders with separate jobs. Each folder in `internal/`, and each program's package, can import the declarations too. The one exception is `workflows`, which can't import `settings`. A replay then never reads a value that has changed since the first run. Every folder can use `shared` and the public parts of other modules, and all but `domain` can use `internal/platform/`. For `domain`, the check has a list of packages with only values in them, such as `internal/platform/typeid`. Only `adapters`, `guest`, the program packages, `internal/wiring`, and other packages of `osdrivers` import an `osdrivers`. Those in `internal/platform/osdrivers` are for `internal/platform/` and for the same folders of each module.
 
-In the other direction, `sdk/` doesn't import a module. Inside one, `cli`, `adapters`, and the program packages can use it. Handlers are stricter. One in `internal/httpapi` imports only the roots and declarations of modules. Only the workload proxy's program package and `internal/httpapi/guest` import `internal/guestclient`.
+In the other direction, `sdk/` doesn't import a module. Inside one, `cli`, `adapters`, and the program packages can use it. Handlers are stricter. One in `internal/httpapi` imports only the roots and declarations of modules. Only the `adapters` of `workloads`, the workload proxy's program package, and `internal/httpapi/guest` import `internal/guestclient`.

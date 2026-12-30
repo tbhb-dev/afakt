@@ -65,6 +65,7 @@ internal/
         wiring/                   what two program packages share
         osdrivers/                code for one system
         guest/                    what runs inside a workload
+    shared/                       the few types that no area owns, as one package
     projects/  audit/  agents/    more areas, in the same shape
     web/                          serves the web app
     forge/                        pulls, reviews, and checks, from any forge
@@ -102,9 +103,10 @@ test/
 - **The root of a module has its types,** such as IDs, records, and errors, and its `Config` in `config.go`. It imports nothing from the module's `internal/`.
 - **Actions, alarms, faults, and settings have a package each,** such as `internal/modules/workloads/faults`. Like `events`, they're public. `internal/platform/` has the types for alarms, faults, and settings. Code that needs both packages of one name gives the module's an alias, such as `workloadsettings`.
 - **`internal/platform/` has nothing that belongs to one area.** Most of `internal/support` and `internal/cmdutil` goes there, and `internal/config` becomes `internal/platform/config`. What only one module uses goes in that module’s `internal/`.
+- **`internal/modules/shared` has the types that different areas use and none owns.** Its first ones are `Actor`, for who made a change, and `Change`, for one revision of any record. It's one package of plain values and their checks.
 - **The tools for the build are a module too,** `afaktdev`. It never imports code that it generates, such as `internal/platform/faults`, or Bazel couldn’t build either one.
 
-The proposed modules are `projects`, `workloads`, `agents`, `models`, `secrets`, `knowledge`, `audit`, `watchdog`, `forge`, `github`, `web`, `afaktdistrib`, and `afaktdev`. Most names come from an area of the architecture, and each new area gets a module. A worker is a resource of `workloads`, because one transaction often changes both.
+The proposed modules are `projects`, `workloads`, `agents`, `models`, `secrets`, `knowledge`, `audit`, `watchdog`, `forge`, `github`, `web`, `afaktdistrib`, and `afaktdev`. Most names come from an area of the architecture, and each new area gets a module. Beside them is [`shared`](modules.md#the-shared-module). A worker is a resource of `workloads`, because one transaction often changes both.
 
 ## Forge and GitHub
 
@@ -167,7 +169,29 @@ A direct call is for the cases that an event can't serve:
 - **`internal/platform/database` has `InTx`.** It puts the transaction in the context, where a `store` finds it, and joins one that's already open. An error inside rolls back the whole transaction, even if the outer code handles it, so half of the work can't commit. Nor does code in a transaction call another module, Temporal, NATS, or any other server.
 - **Each module gets its own handle from `internal/platform/database`.** The pool of connections stays inside that package, so no code can go around the open transaction by mistake. The transaction in the context remembers which module opened it. Another module's handle returns an error when it finds that transaction, so no module can join by accident. The [audit writer](wiring.md#audit) is the exception.
 - **Across two modules, a workflow repeats the call until it gets an answer.** To start an agent, `agents` writes the launch and starts its workflow, which calls `workloads` with the launch's ID. If the server stops before the workflow starts, a sweep finds the launch and starts it, as [the launch design](../../engineering/architecture/agents/execution.md) has it. A second call with that ID doesn't make another workload. If `workloads` refuses, the workflow marks the launch as failed. Separate commits are on purpose. They keep a clear boundary between `workloads` and whatever builds on it.
-- **Migrations have one sequence of numbers** for the whole repository. A number stands for one migration, with a file for each database. A module's folder has its migration files, `internal/platform/events` has those for the outbox and the history of records, the server applies them in order, and a test fails when two modules use the same number or one is missing.
+- **A migration's name starts with its time in UTC,** as `YYYYMMDDHHMMSS`, with a file of that name for each database. Modules can then add migrations side by side without agreeing on the next number. A module's folder has its migration files, and `internal/platform/events` has those for the outbox and the history of records.
+- **[goose](https://github.com/pressly/goose) applies them,** in place of today's own runner. It keeps a row for each applied migration, and applies every file without one in the order of their times. Today's stores only the highest number, and would skip a migration that merges after a later one. The server takes its lock before goose starts, and refuses a database with a row that it has no file for.
+- **A module's new migration has to be later than its own on `main`,** because it can change what they created. The times of other modules don't matter for it, since no foreign key crosses.
+
+### Questions about two modules
+
+No query joins the tables of two modules. The module that asks stitches the answer together from two queries:
+
+- **The module that makes a link stores it.** `agents` creates a launch's workload, so it stores the workload's ID, with an index. It answers which launches used a workload, too.
+- **For details from both, it reads its own page of records first.** Then it asks the other module once, with the list of their IDs.
+- **The module above asks.** `agents` knows `workloads`, and never the other way around. A page about a workload gets its launches from the API of `agents`.
+
+A list that filters or sorts by fields of both modules can't work this way. It would need a copy of those fields in the asking module, which events keep current. That copy waits until a screen needs it.
+
+What a module offers to others has a batch method for each resource that they list:
+
+```go
+GetWorkloadsByIDs(ctx context.Context, ids []workloads.WorkloadID) (map[workloads.WorkloadID]workloads.Workload, error)
+```
+
+- **It's one query** for the whole list.
+- **An ID without a record is missing from the map,** and that isn't an error. The other module can delete a record at any time. The list then shows the row without those details.
+- **A call for one record never stands in a loop over rows.** With 50 launches on a page, that would be 51 queries in place of 2.
 
 ## Imports and checks
 
@@ -184,6 +208,7 @@ These change only after the operator's approval of this RFC.
 | [Go boundaries](../../../../../rules/engineering/go/boundaries.yaml) | Layers are folders of a module. The list of imports for each package goes, and with it `go-boundaries-006`. `internal/cmd`, `internal/bootstrap`, and the rules for composition roots go, and the files of a `cmd/` package take their place |
 | [Go layout](../../../../../rules/engineering/go/layout.yaml) | `go-layout-005` allows the standard files of a `cmd/` package, `sdk/` is outside `internal/`, and `go-layout-011` allows code for one system below any `osdrivers` folder |
 | Rules for testing, commands, configuration, databases, and [the web app](../../../../../rules/engineering/web.yaml) | The paths that they name |
+| [Database rules](../../../../../rules/engineering/database.yaml) | `database-029` names a migration by its time and not by the next number |
 | [How to test Go code](../../engineering/guides/go-testing.md) | Its paths, and the shared helpers |
 | [The integration service](../../engineering/architecture/project-management/integration-service/index.md) | Its parts go to `github` and `forge`, and two events replace the transaction that a read shares with the work service |
 | [Events architecture](../../engineering/architecture/events/index.md) and [events standard](../../../../../rules/engineering/events.yaml) | Parts of the server react to each other's records through a module's `subscribers` |

@@ -178,7 +178,7 @@ func (m *Module) RegisterAuditLogger(reg *audit.Registry) error
 
 ## Start and stop
 
-Work in the background is one `Run(ctx)` that returns when the context ends. A separate start is a pair, `Start` and `Stop`. `cmd/` starts after every module has registered, and stops in the reverse order. Order matters. The server keeps serving while its workers drain, so one signal can't cancel every `Run` together, and each gets a context of its own that `cmd/` cancels when its turn comes. If one returns earlier, with or without an error, the program stops.
+Work in the background is one `Run(ctx)` that returns when the context ends. `Start` prepares what `Run` needs, and `Stop` is only for what a context can't end. `cmd/` starts after every module has registered, and stops in the reverse order. Order matters. The server keeps serving while its workers drain, so one signal can't cancel every `Run` together, and each gets a context of its own that `cmd/` cancels when its turn comes. If one returns earlier, with or without an error, the program stops.
 
 ## Listeners
 
@@ -191,7 +191,7 @@ A program has these shared servers:
 | [Administration](#the-administration-server), health | None | `afakt-server` and `afakt-worker` |
 | [Administration](#the-administration-server), on a Unix socket | `RegisterHTTP`, on the handler of the administration API | `afakt-server` and `afakt-worker` |
 
-Their code is in `internal/platform/httpserver`. Modules and handlers only add routes to them. Each server has a `Run` like a module's, and `cmd/` starts and stops them the same way.
+Their code is in `internal/platform/httpserver`. Modules and handlers only add routes to them. Each server has a `Start` and a `Run` like a module's, and `cmd/` uses them the same way.
 
 - **Paths follow resources,** so a resource can move to another module and keep its path. `http.ServeMux` panics when two patterns conflict, and a test that builds the program finds that.
 - **Each route has a caller check and a limit on its body.** See [who can call](#who-can-call).
@@ -201,13 +201,13 @@ A module has a listener of its own when it needs another protocol or address, su
 
 - **The protocol's code takes a `net.Listener`,** or a function that opens one, and never calls `net.Listen`. Its tests pass a listener on a free port.
 - **The module's program package opens it** at start, and never in `New` or a `Register` method. A test can then build the module without taking a port.
-- **It opens before it serves,** in the start of a pair, and `Run` isn't used for it. A port that's in use fails the program before it reports that it's ready.
+- **It opens in `Start` and serves in `Run`.** A port that's in use then fails the program before it reports that it's ready. If serving ends before the context does, `Run` returns, and the program stops.
 - **An address that can change is a key** in the module's `Config`, and an empty one leaves the listener off. The `config` of a `cmd/` package has each of these types, so a program's addresses are in one place.
-- **Stopping has a deadline.** The listener takes no new connections, waits for the open ones, and then closes what's left.
+- **Stopping has a deadline.** When the context of `Run` ends, the listener takes no new connections, waits for the open ones, and then closes what's left.
 
 ### Who can call
 
-**Each API route refuses a caller that it doesn't know.** `internal/platform/httpserver` checks the caller and limits the body before the generated code decodes it. A route that anybody can call, such as health, is on a short list. Until people sign in, all other routes answer only the server's own user on the Unix socket.
+**Each API route refuses a caller that it doesn't know.** `internal/platform/httpserver` checks the caller and limits the body before the generated code decodes it. Only two routes are open to anybody: `GET /api/v1/system/health` and `GET /api/v1/system/version`. A test compares the server's list with these. Until people sign in, all other routes answer only the server's own user on the Unix socket.
 
 ### The administration server
 
