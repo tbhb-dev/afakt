@@ -685,7 +685,7 @@ func checkPicker(found map[string][]string, file source, concern string) {
 		first, _, _ := strings.Cut(what, "/")
 
 		if strings.Contains(first, ".") && !trees.MatchString(folder) &&
-			!strings.HasPrefix(folder+"/", concern+"/") {
+			!strings.HasPrefix(folder+"/", concern+"/") && !isModuleRoot(concern, folder) {
 			reportf(found, file.name, "picks a driver, but imports %s: it may import %s and the "+
 				"drivers alone", what, concern)
 		}

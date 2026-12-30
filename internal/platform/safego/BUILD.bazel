@@ -1,4 +1,4 @@
-load("@rules_go//go:def.bzl", "go_library")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
@@ -12,4 +12,10 @@ go_library(
     srcs = ["safego.go"],
     importpath = "go.tbhb.dev/afakt/internal/platform/safego",
     visibility = ["//:__subpackages__"],
+)
+
+go_test(
+    name = "safego_test",
+    srcs = ["safego_test.go"],
+    deps = [":safego"],
 )

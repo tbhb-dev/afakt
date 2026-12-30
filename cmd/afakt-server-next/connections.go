@@ -82,7 +82,7 @@ func (c connections) close(ctx context.Context) error {
 	}
 
 	if c.telemetry != nil {
-		c.telemetry.StopContext(context.WithoutCancel(ctx), telemetryStopLimit)
+		c.telemetry.Stop(telemetryStopLimit)
 	}
 
 	if c.release != nil {

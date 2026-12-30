@@ -77,6 +77,7 @@ jobs:
             //internal/adapter/outbound/installation:installation_test \
             //internal/adapter/outbound/llmlink:llmlink_test \
             //internal/adapter/outbound/secretstore:secretstore_test \
+            //internal/modules/secrets/internal/adapters/secretstore/osdrivers/macos:macos_test \
             //internal/adapter/outbound/serverprocess:serverprocess_test \
             //internal/adapter/outbound/vendortool:vendortool_test \
             //internal/adapter/outbound/terminaltool:terminaltool_test \
@@ -90,7 +91,8 @@ jobs:
             //internal/support/atomicfile:atomicfile_test //internal/support/capture:capture_test \
             //internal/support/cliprompt:cliprompt_test \
             //internal/support/program:program_test \
-            //internal/driver/... //internal/modules/workloads/internal/osdrivers/... \
+            //internal/driver/... //internal/platform/osdrivers/... \
+            //internal/modules/workloads/internal/osdrivers/... \
             //ci/release:macos_sign_test
       - name: Save Bazel's disk cache
         if: ${{ !cancelled() }}
@@ -137,7 +139,8 @@ jobs:
           //internal/modules/workloads/internal/adapters/imagedisk:imagedisk_test
           //internal/adapter/outbound/imagecache:imagecache_test
           //internal/adapter/outbound/vmimage:vmimage_test
-          //internal/driver/... //internal/modules/workloads/internal/osdrivers/...
+          //internal/driver/... //internal/platform/osdrivers/...
+          //internal/modules/workloads/internal/osdrivers/...
       - name: Save Bazel's disk cache
         if: ${{ !cancelled() }}
         uses: ./.github/actions/save-disk-cache

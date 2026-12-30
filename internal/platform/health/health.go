@@ -45,7 +45,9 @@ func Handler(
 	mux.Handle("/", handler)
 	// A program that stops is still alive, so these checks don't end with service.
 	mux.HandleFunc("GET /healthz", healthz(reused(context.WithoutCancel(service), checks.live)))
-	mux.HandleFunc("GET /readyz", readyz(service, reused(service, checks.ready)))
+	mux.HandleFunc("GET /readyz", readyz(
+		func() bool { return service.Err() != nil }, reused(service, checks.ready),
+	))
 
 	return mux, nil
 }
@@ -74,9 +76,8 @@ func healthz(live ask) http.HandlerFunc {
 
 // readyz reports each check of readiness. It answers with the status 503 when one fails,
 // or when the service stops.
-func readyz(service context.Context, ready ask) http.HandlerFunc {
+func readyz(stopping func() bool, ready ask) http.HandlerFunc {
 	return func(writer http.ResponseWriter, request *http.Request) {
-		//nolint:contextcheck // A run of checks outlasts its probe.
 		states, answered := ready(request.Context())
 		if !answered {
 			return
@@ -84,7 +85,7 @@ func readyz(service context.Context, ready ask) http.HandlerFunc {
 
 		writer.Header().Set("Content-Type", "application/json")
 
-		if service.Err() != nil || !passed(states) {
+		if stopping() || !passed(states) {
 			writer.WriteHeader(http.StatusServiceUnavailable)
 		}
 

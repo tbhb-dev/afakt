@@ -78,6 +78,18 @@ func mayPick(packages map[string][]source, folder string) bool {
 	return false
 }
 
+// isModuleRoot reports whether folder is the root package of the module that
+// contains concern. RFC 0018 lets an osdrivers package import its module root.
+func isModuleRoot(concern, folder string) bool {
+	if !strings.HasPrefix(concern, "internal/modules/") {
+		return false
+	}
+
+	root, _, ok := strings.Cut(strings.TrimPrefix(concern, "internal/modules/"), "/")
+
+	return ok && folder == "internal/modules/"+root
+}
+
 // isJob reports whether a folder holds one job's code for every system.
 func isJob(packages map[string][]source, folder string) bool {
 	return job.MatchString(folder) && !trees.MatchString(folder) && !picker.MatchString(folder) &&
