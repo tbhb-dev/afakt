@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package vmprovider //nolint:testpackage // Exercise private record and stop helpers.
+package vmprovider
 
 import (
 	"errors"

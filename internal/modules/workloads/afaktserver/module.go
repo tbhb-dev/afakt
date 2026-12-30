@@ -11,6 +11,7 @@ package afaktserver
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"log/slog"
 	"sync"
@@ -97,24 +98,17 @@ func New(server Deps) (*Module, error) {
 	}, nil
 }
 
-// NewWithContent opens the server's output store and builds the module. A bucket
-// setup failure is logged because store operations reopen the bucket on demand.
+// NewWithContent opens the server's output store and builds the module. It fails if
+// the bucket of the output can't be set up.
 func NewWithContent(ctx context.Context, bus nats.Bus, server Deps) (*Module, error) {
-	content, openErr := contentnats.Open(ctx, bus)
-	server.Content = content
-
-	module, err := New(server)
-	// ast-grep-ignore: fault-handling-002 -- The store reopens the bucket on each operation.
-	if err == nil && openErr != nil {
-		server.Log.WarnContext(
-			ctx,
-			"workload output store unavailable at startup",
-			"error",
-			openErr,
-		)
+	content, err := contentnats.Open(ctx, bus)
+	if err != nil {
+		return nil, fmt.Errorf("open the workload output store: %w", err)
 	}
 
-	return module, err
+	server.Content = content
+
+	return New(server)
 }
 
 // Migrations returns the files that make the module's tables.
