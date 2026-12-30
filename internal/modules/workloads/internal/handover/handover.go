@@ -107,6 +107,11 @@ func Decode(from io.Reader) (Document, error) {
 		return Document{}, errDocument // The decoder's own error can quote a secret.
 	}
 
+	credentials, err := credentialsOf(got)
+	if err != nil {
+		return Document{}, err
+	}
+
 	made := Document{
 		WorkloadID:       got.WorkloadID,
 		LLMProfile:       got.LLMProfile,
@@ -114,22 +119,9 @@ func Decode(from io.Reader) (Document, error) {
 		HostCertificate:  got.HostCertificate,
 		HostKey:          NewKey(got.HostKey),
 		GuestCertificate: got.GuestCertificate,
-		Credentials:      nil,
+		Credentials:      credentials,
 		AllowPrivate:     got.AllowPrivate,
 	}
-	for _, credential := range got.Credentials {
-		if credential.Name == "" || credential.Kind == "" || credential.Token == "" {
-			return Document{}, fmt.Errorf("%w: a credential's name, kind or token", errIncomplete)
-		}
-
-		made.Credentials = append(made.Credentials,
-			Credential{
-				Name:  credential.Name,
-				Kind:  credential.Kind,
-				Token: NewToken(credential.Token),
-			})
-	}
-
 	if got.WorkloadID == "" || got.ServerSocket == "" || len(got.HostCertificate) == 0 ||
 		len(got.HostKey) == 0 ||
 		len(got.GuestCertificate) == 0 {
@@ -137,6 +129,25 @@ func Decode(from io.Reader) (Document, error) {
 			"%w: the workload, the server's socket or a key",
 			errIncomplete,
 		)
+	}
+
+	return made, nil
+}
+
+// credentialsOf returns the credentials of the document, each with all of its values.
+func credentialsOf(got wire) ([]Credential, error) {
+	var made []Credential
+
+	for _, credential := range got.Credentials {
+		if credential.Name == "" || credential.Kind == "" || credential.Token == "" {
+			return nil, fmt.Errorf("%w: a credential's name, kind or token", errIncomplete)
+		}
+
+		made = append(made, Credential{
+			Name:  credential.Name,
+			Kind:  credential.Kind,
+			Token: NewToken(credential.Token),
+		})
 	}
 
 	return made, nil
