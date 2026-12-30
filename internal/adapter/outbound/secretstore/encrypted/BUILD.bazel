@@ -23,10 +23,7 @@ go_library(
 
 go_test(
     name = "encrypted_test",
-    srcs = [
-        "key_test.go",
-        "store_internal_test.go",
-    ],
+    srcs = ["store_internal_test.go"],
     embed = [":encrypted"],
     visibility = ["//:__pkg__"],
     deps = ["//internal/domain/secret"],

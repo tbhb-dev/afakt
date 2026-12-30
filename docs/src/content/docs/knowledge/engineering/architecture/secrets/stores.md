@@ -70,7 +70,7 @@ One test suite runs against every adapter. It covers `not-found`, `exists`, a va
 | [Credential Manager](#windows) | Windows | No | 2,560 bytes |
 | [Encrypted in the database](#linux-server) | A Linux server, or any server with a key file | Only by permissions on the key file and the database | None |
 
-Without `AFAKT_SECRET_KEY_FILE`, the server picks a store by system, and with it, the database. It never [switches](failures.md#rules) by itself. It doesn't copy values from one store to another. If you change the store, you save your secrets again.
+Without `AFAKT_SECRET_KEY_FILE`, the server picks a store by system, and with it, the database. It never [switches](failures.md#rules) by itself. Nor does it copy values from one store to another, so after a change of store you save your secrets again.
 
 One key in the keychain and all values in encrypted files would have no size limits. It lost because the system would then protect only that key, and not each item.
 

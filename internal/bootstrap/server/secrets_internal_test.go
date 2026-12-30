@@ -994,18 +994,56 @@ func checkSecretAfterRestart(t *testing.T, database func(*config.Config)) {
 	}
 }
 
-// A server doesn't start with a key file that it can't use, and says why.
-func TestSecretKeyFileRefused(t *testing.T) {
+// One line break at the end of the key file doesn't count, a group can read it, and
+// Kubernetes mounts it as a link.
+func TestSecretKeyFileForms(t *testing.T) {
 	t.Parallel()
 
 	encoded := base64.StdEncoding.EncodeToString(serverKey())
+	link := filepath.Join(t.TempDir(), "link")
+	requireOK(t, os.Symlink(keyFile(t, encoded, 0o600), link))
+
+	for name, path := range map[string]string{
+		"no line break": keyFile(t, encoded, 0o440),
+		"CRLF":          keyFile(t, encoded+"\r\n", 0o660),
+		"a link":        link,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			cfg := listenerConfig("127.0.0.1", "")
+			cfg.Folders.Store, cfg.SecretKeyFile = stateFolder(t), path
+			requireOK(t, tryStart(t, cfg))
+		})
+	}
+}
+
+// A server doesn't start with a key file that it can't use. It names the path and what's
+// wrong there, and nothing of the content.
+func TestSecretKeyFileRefused(t *testing.T) {
+	t.Parallel()
+
+	const wrongLength, notBase64 = "32 bytes", "isn't base64"
+
+	const openToOthers = "outside its owner and group"
+
+	key := serverKey()
+	encoded := base64.StdEncoding.EncodeToString(key)
+	short := base64.StdEncoding.EncodeToString(key[1:])
+	long := base64.StdEncoding.EncodeToString(append([]byte("x"), key...))
 
 	for name, test := range map[string]struct{ path, want string }{
-		"missing":      {filepath.Join(t.TempDir(), "none"), "no such file"},
-		"short":        {keyFile(t, encoded[4:], 0o600), "32 bytes"},
-		"not base64":   {keyFile(t, "?"+encoded[1:], 0o600), "isn't base64"},
-		"others read":  {keyFile(t, encoded, 0o644), "outside its owner and group"},
-		"others write": {keyFile(t, encoded, 0o662), "outside its owner and group"},
+		"missing":         {filepath.Join(t.TempDir(), "none"), "no such file"},
+		"a folder":        {t.TempDir(), "it's a folder"},
+		"empty":           {keyFile(t, "", 0o600), wrongLength},
+		"31 bytes":        {keyFile(t, short, 0o600), wrongLength},
+		"33 bytes":        {keyFile(t, long, 0o600), wrongLength},
+		"a long file":     {keyFile(t, strings.Repeat(encoded, 100), 0o600), wrongLength},
+		"not base64":      {keyFile(t, "?"+encoded[1:], 0o600), notBase64},
+		"two line breaks": {keyFile(t, encoded+"\n\n", 0o600), notBase64},
+		"a split line":    {keyFile(t, encoded[:8]+"\n"+encoded[8:], 0o600), notBase64},
+		"others read":     {keyFile(t, encoded, 0o604), openToOthers},
+		"others write":    {keyFile(t, encoded, 0o602), openToOthers},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -1016,7 +1054,7 @@ func TestSecretKeyFileRefused(t *testing.T) {
 			err := tryStart(t, cfg)
 			message := fmt.Sprint(err)
 
-			if err == nil || !strings.Contains(message, test.path) ||
+			if err == nil || !strings.Contains(message, "AFAKT_SECRET_KEY_FILE: "+test.path+": ") ||
 				!strings.Contains(message, test.want) || strings.Contains(message, encoded[8:20]) {
 				t.Errorf("Run() = %v, want %s and %q", err, test.path, test.want)
 			}
