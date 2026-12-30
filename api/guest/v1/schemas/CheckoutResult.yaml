@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: "object"
+description: "HEAD of the workspace is this commit, and the files match it."
+additionalProperties: false
+required:
+  - "commit"
+properties:
+  commit:
+    $ref: "./ObjectId.yaml"

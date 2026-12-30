@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: "object"
+description: "A container's first process ended."
+additionalProperties: false
+required:
+  - "reason"
+  - "finished_at_ms"
+properties:
+  reason:
+    $ref: "./ExitReason.yaml"
+  code:
+    type: "integer"
+    description: "The exit code. After a signal, 128 plus its number. Absent for lost."
+    minimum: 0
+    maximum: 255
+  started_at_ms:
+    type: "integer"
+    description: "Unix milliseconds by the guest's clock. Absent if the guest doesn't know."
+    minimum: 0
+    maximum: 253402300799999
+  finished_at_ms:
+    type: "integer"
+    description: "When it ended, or when the guest noticed, in Unix milliseconds by the guest's clock."
+    minimum: 0
+    maximum: 253402300799999
