@@ -23,10 +23,10 @@ const telemetryStopLimit = 5 * time.Second
 // connections holds the shared resources opened before modules start and closed
 // after modules and the event bus have stopped.
 type connections struct {
-	release   func()
-	hold      ownership.Hold
-	db        *database.DB
-	telemetry *telemetry.Providers
+	release       func()
+	hold          ownership.Hold
+	db            *database.DB
+	stopTelemetry func(limit time.Duration) // Nil without telemetry.
 }
 
 // connect locks the data folder, opens the SQLite database with the given module
@@ -65,12 +65,12 @@ func connect(
 		return connections{}, errors.Join(fmt.Errorf("start telemetry: %w", err), closeErr)
 	}
 
-	return connections{
-		release:   release,
-		hold:      hold,
-		db:        database,
-		telemetry: providers,
-	}, nil
+	conn := connections{release: release, hold: hold, db: database, stopTelemetry: nil}
+	if providers != nil {
+		conn.stopTelemetry = providers.Stop
+	}
+
+	return conn, nil
 }
 
 // close shuts down the database, flushes telemetry, and releases the folder lock last.
@@ -81,8 +81,8 @@ func (c connections) close() error {
 		err = errors.Join(err, c.db.Close())
 	}
 
-	if c.telemetry != nil {
-		c.telemetry.Stop(telemetryStopLimit)
+	if c.stopTelemetry != nil {
+		c.stopTelemetry(telemetryStopLimit)
 	}
 
 	if c.release != nil {
