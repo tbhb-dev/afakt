@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/cmd/apigen/apigen"
@@ -49,9 +50,19 @@ func TestBundles(t *testing.T) {
 	t.Parallel()
 
 	out := filepath.Join(t.TempDir(), "openapi.yaml")
-	status := apigen.Main([]string{"-api", t.TempDir(), "-folder", "guest/v1", "-bundle", out}, io.Discard)
+	args := []string{"-api", "../../../../api", "-folder", "guest/v1", "-bundle", out}
 
-	if _, err := os.Stat(out); status != 1 || err == nil {
-		t.Errorf("want status 1 and no file for a folder without files, got %d and %v", status, err)
+	if status := apigen.Main(args, io.Discard); status != 0 {
+		t.Fatalf("want status 0, got %d", status)
+	}
+
+	data, err := os.ReadFile(filepath.Clean(out))
+	if err != nil || !strings.Contains(string(data), `"operationId":"health"`) {
+		t.Errorf("got %d bytes and %v", len(data), err)
+	}
+
+	args[1] = t.TempDir()
+	if status := apigen.Main(args, io.Discard); status != 1 {
+		t.Errorf("want status 1 for a folder without files, got %d", status)
 	}
 }

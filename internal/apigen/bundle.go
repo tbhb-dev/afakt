@@ -61,34 +61,7 @@ func components(api fs.FS, folder string) (map[string]any, error) {
 		all[strings.TrimSuffix(path.Base(file), ".yaml")] = schema
 	}
 
-	rules, err := linter(api)
-	if err != nil {
-		return nil, err
-	}
-
-	err = rules.Validate(map[string]any{
-		"$schema": "https://json-schema.org/draft/2020-12/schema",
-		"$id":     host + folder + "/bundle.json",
-		"title":   folder,
-		"$defs":   all,
-	})
-	if err != nil {
-		return nil, fmt.Errorf("%w: %s: %w", errRefused, folder, err)
-	}
-
-	spelling := camelCase
-	if strings.HasPrefix(folder, "guest/") {
-		spelling = snakeCase
-	}
-
-	for _, name := range slices.Sorted(maps.Keys(all)) {
-		err = spelled(all[name], spelling)
-		if err != nil {
-			return nil, err
-		}
-	}
-
-	err = join(all)
+	err = linted(api, folder, all)
 	if err != nil {
 		return nil, err
 	}
@@ -105,6 +78,39 @@ func components(api fs.FS, folder string) (map[string]any, error) {
 	}
 
 	return all, nil
+}
+
+// linted checks the schemas of a folder by lint.json and for how their fields are spelled, and points their references
+// at each other.
+func linted(api fs.FS, folder string, all map[string]any) error {
+	rules, err := linter(api)
+	if err != nil {
+		return err
+	}
+
+	err = rules.Validate(map[string]any{
+		"$schema": "https://json-schema.org/draft/2020-12/schema",
+		"$id":     host + folder + "/bundle.json",
+		"title":   folder,
+		"$defs":   all,
+	})
+	if err != nil {
+		return fmt.Errorf("%w: %s: %w", errRefused, folder, err)
+	}
+
+	spelling := camelCase
+	if strings.HasPrefix(folder, "guest/") {
+		spelling = snakeCase
+	}
+
+	for _, name := range slices.Sorted(maps.Keys(all)) {
+		err = spelled(all[name], spelling)
+		if err != nil {
+			return err
+		}
+	}
+
+	return join(all)
 }
 
 // indexed returns the paths of the index, each read from its file.

@@ -10,37 +10,44 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"go.tbhb.dev/afakt/internal/apigen"
 )
 
 const (
-	index = "openapi: 3.0.3\npaths:\n  /v1/x:\n    $ref: ./paths/x.yaml\n"
-	item  = "get:\n  operationId: x\n  responses:\n    \"200\":\n      description: d\n" +
+	lintFile  = "lint.json"
+	indexFile = "index.yaml"
+	index     = "openapi: 3.0.3\npaths:\n  /v1/x:\n    $ref: ./paths/x.yaml\n"
+	item      = "get:\n  operationId: x\n  responses:\n    \"200\":\n      description: d\n" +
 		"      content:\n        application/json:\n          schema:\n            $ref: ../schemas/A.yaml\n"
 	object = "type: object\ndescription: d\nadditionalProperties: false\nproperties:\n  b:\n    $ref: ./B.yaml\n"
 	word   = "type: string\ndescription: d\nmaxLength: 1\n"
 )
 
+func file(data []byte) *fstest.MapFile {
+	return &fstest.MapFile{Data: data, Mode: 0, ModTime: time.Time{}, Sys: nil}
+}
+
 // bundled bundles a folder of the files above, with the changes.
 func bundled(t *testing.T, changes map[string]string) (string, error) {
 	t.Helper()
 
-	lint, err := fs.ReadFile(os.DirFS("../../api"), "lint.json")
+	lint, err := fs.ReadFile(os.DirFS("../../api"), lintFile)
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	files := map[string]string{
-		"index.yaml": index, "paths/x.yaml": item, "schemas/A.yaml": object, "schemas/B.yaml": word,
+		indexFile: index, "paths/x.yaml": item, "schemas/A.yaml": object, "schemas/B.yaml": word,
 	}
 	maps.Copy(files, changes)
 
-	api := fstest.MapFS{"lint.json": {Data: lint}}
+	api := fstest.MapFS{lintFile: file(lint)}
 
 	for name, text := range files {
 		if text != "" {
-			api["guest/v1/"+name] = &fstest.MapFile{Data: []byte(text)}
+			api["guest/v1/"+name] = file([]byte(text))
 		}
 	}
 
@@ -71,8 +78,8 @@ func TestBundleRefuses(t *testing.T) {
 
 	for name, test := range map[string]struct{ file, text, want string }{
 		"a ref to no file":  {"schemas/A.yaml", "", "names no type"},
-		"no index":          {"index.yaml", "", "index.yaml"},
-		"an empty index":    {"index.yaml", "# nothing", "index.yaml"},
+		"no index":          {indexFile, "", indexFile},
+		"an empty index":    {indexFile, "# nothing", indexFile},
 		"broken YAML":       {"schemas/B.yaml", "{", "B.yaml"},
 		"no path file":      {"paths/x.yaml", "", "/v1/x"},
 		"a path left out":   {"paths/y.yaml", item, "leaves it out"},
@@ -111,5 +118,24 @@ func TestBundleTheGuestsAPI(t *testing.T) {
 	_, err := apigen.Bundle(os.DirFS("../../api"), "guest/v1")
 	if err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestBundleWithoutItsFiles(t *testing.T) {
+	t.Parallel()
+
+	lint, err := fs.ReadFile(os.DirFS("../../api"), lintFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for name, api := range map[string]fstest.MapFS{
+		"no schemas in": {lintFile: file(lint)},
+		lintFile:        {"guest/v1/schemas/B.yaml": file([]byte(word))},
+	} {
+		_, err := apigen.Bundle(api, "guest/v1")
+		if err == nil || !strings.Contains(err.Error(), name) {
+			t.Errorf("want an error with %q, got %v", name, err)
+		}
 	}
 }

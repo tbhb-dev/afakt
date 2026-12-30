@@ -9,8 +9,10 @@
 // guest sends, so no caller can leave them out, and a guest that breaks one of them loses its session.
 package guestclient
 
-// Bazel makes gen.go, and go mod vendor doesn't see the imports of a file that Git ignores. This names the one that
-// vendor/ would otherwise lack.
-import _ "github.com/oapi-codegen/runtime"
+import (
+	// Bazel makes gen.go, and go mod vendor doesn't see the imports of a file
+	// that Git ignores. This names the one that vendor/ would otherwise lack.
+	_ "github.com/oapi-codegen/runtime"
+)
 
 //go:generate bazel run :generate
