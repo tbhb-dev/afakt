@@ -21,9 +21,8 @@ import (
 	"time"
 
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
-	"go.tbhb.dev/afakt/internal/adapter/control"
-	"go.tbhb.dev/afakt/internal/adapter/inbound/guestconn"
-	shared "go.tbhb.dev/afakt/internal/support/guestconn"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/control"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/controlwire"
 )
 
 const (
@@ -95,7 +94,7 @@ func TestCallGuestError(t *testing.T) {
 	t.Parallel()
 
 	//nolint:exhaustruct_v5 // fixture
-	conn := connect(t, &fakeBackend{execErr: &guestconn.GuestError{
+	conn := connect(t, &fakeBackend{execErr: &control.GuestError{
 		Code: guestv1.ErrorCodeNotFound, Message: "no \x1b[2Jmain",
 		Data: guestv1.ErrorData{Reason: "no_such_container"},
 	}})
@@ -129,7 +128,7 @@ func (r *replay) Write(data []byte) (int, error) {
 func answered(message string) *replay {
 	var data bytes.Buffer
 
-	_ = shared.WriteMessage(&data, []byte(message))
+	_ = controlwire.WriteMessage(&data, []byte(message))
 
 	return &replay{Conn: nil, from: bytes.NewReader(data.Bytes()), sent: 0}
 }
@@ -156,7 +155,7 @@ func TestCallRefusals(t *testing.T) {
 	}
 
 	large := execParams()
-	large.Command.Args = []string{strings.Repeat("x", shared.MaxMessage)}
+	large.Command.Args = []string{strings.Repeat("x", controlwire.MaxMessage)}
 
 	for method, params := range map[string]any{
 		execMethod: large, "shutdown": nil, health: "\xff",
@@ -205,7 +204,7 @@ func TestCallNoReply(t *testing.T) {
 				return
 			}
 
-			_, _ = shared.ReadMessage(peer)
+			_, _ = controlwire.ReadMessage(peer)
 			_ = peer.SetLinger(linger)
 			_ = peer.Close()
 		}()
@@ -299,7 +298,7 @@ func TestCallLargest(t *testing.T) {
 	}
 
 	params := execParams()
-	params.Command.Args[0] += strings.Repeat("x", shared.MaxMessage+header-small.sent)
+	params.Command.Args[0] += strings.Repeat("x", controlwire.MaxMessage+header-small.sent)
 
 	var started guestv1.ExecResult
 
@@ -360,12 +359,12 @@ func open(t *testing.T, method string, params any, tunnel *fakeTunnel) *control.
 func echo(tunnel *fakeTunnel) {
 	for frame := range tunnel.in {
 		switch frame.Channel { //nolint:exhaustive // the others are output
-		case shared.Input:
-			tunnel.out <- shared.Frame{Channel: shared.Output, Payload: frame.Payload}
-		case shared.WindowSize:
-			tunnel.out <- shared.Frame{Channel: shared.ErrorOutput, Payload: frame.Payload}
-		case shared.EndOfInput:
-			tunnel.out <- shared.Frame{Channel: shared.Status, Payload: []byte(exit7)}
+		case controlwire.Input:
+			tunnel.out <- controlwire.Frame{Channel: controlwire.Output, Payload: frame.Payload}
+		case controlwire.WindowSize:
+			tunnel.out <- controlwire.Frame{Channel: controlwire.ErrorOutput, Payload: frame.Payload}
+		case controlwire.EndOfInput:
+			tunnel.out <- controlwire.Frame{Channel: controlwire.Status, Payload: []byte(exit7)}
 
 			return
 		}
@@ -387,7 +386,7 @@ func TestStreamSlowReader(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		tunnel := newTun()
 		stream := open(t, execMethod, execParams(), tunnel)
-		input := bytes.Repeat([]byte("0123456789"), 40*shared.MaxPayload/10)
+		input := bytes.Repeat([]byte("0123456789"), 40*controlwire.MaxPayload/10)
 
 		synctest.Wait() // The end of the call's context has had its chance.
 
@@ -437,15 +436,15 @@ func TestStreamRefusedInput(t *testing.T) {
 		tunnel.refused = io.ErrClosedPipe
 		stream := open(t, row.method, row.params, tunnel)
 
-		_, err := stream.Write(make([]byte, 3*shared.MaxPayload))
+		_, err := stream.Write(make([]byte, 3*controlwire.MaxPayload))
 		if err != nil {
 			t.Error(err)
 		}
 
-		tunnel.out <- shared.Frame{Channel: shared.Output, Payload: []byte("out")}
+		tunnel.out <- controlwire.Frame{Channel: controlwire.Output, Payload: []byte("out")}
 
 		if row.status != "" {
-			tunnel.out <- shared.Frame{Channel: shared.Status, Payload: []byte(row.status)}
+			tunnel.out <- controlwire.Frame{Channel: controlwire.Status, Payload: []byte(row.status)}
 		}
 
 		close(tunnel.out)
@@ -469,7 +468,7 @@ func TestStreamResizeDuringWrite(t *testing.T) {
 		written := make(chan error, 1)
 
 		go func() {
-			_, err := stream.Write(make([]byte, 5*shared.MaxPayload))
+			_, err := stream.Write(make([]byte, 5*controlwire.MaxPayload))
 			written <- err
 		}()
 
@@ -479,10 +478,10 @@ func TestStreamResizeDuringWrite(t *testing.T) {
 
 		synctest.Wait()
 
-		channels := make([]shared.Channel, 0, 3)
+		channels := make([]controlwire.Channel, 0, 3)
 
 		for range cap(channels) {
-			frame, err := shared.ReadInput(server)
+			frame, err := controlwire.ReadInput(server)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -490,7 +489,7 @@ func TestStreamResizeDuringWrite(t *testing.T) {
 			channels = append(channels, frame.Channel)
 		}
 
-		if !slices.Contains(channels, shared.WindowSize) {
+		if !slices.Contains(channels, controlwire.WindowSize) {
 			t.Error("the size waits for the whole input", channels)
 		}
 
@@ -513,21 +512,21 @@ func TestStreamRefusals(t *testing.T) {
 	t.Parallel()
 
 	for _, row := range []struct {
-		channel shared.Channel
+		channel controlwire.Channel
 		payload string
 		want    string
 	}{
-		{shared.Status, `{"type":"truncated","missed_bytes":1}`, "a status other than exit"},
-		{shared.Status, `{"type":"exit"}`, "code is absent"},
-		{shared.Status, `{"type":"exit","code":256}`, "ExecStatus: invalid message"},
-		{shared.Status, `{"type":"\u001b[2J"}`, "ExecStatus: invalid message"},
-		{shared.Input, "in", "malformed frame"},
-		{shared.ErrorOutput, "err", errFull.Error()},
+		{controlwire.Status, `{"type":"truncated","missed_bytes":1}`, "a status other than exit"},
+		{controlwire.Status, `{"type":"exit"}`, "code is absent"},
+		{controlwire.Status, `{"type":"exit","code":256}`, "ExecStatus: invalid message"},
+		{controlwire.Status, `{"type":"\u001b[2J"}`, "ExecStatus: invalid message"},
+		{controlwire.Input, "in", "malformed frame"},
+		{controlwire.ErrorOutput, "err", errFull.Error()},
 	} {
 		var data bytes.Buffer
 
-		frame := shared.Frame{Channel: row.channel, Payload: []byte(row.payload)}
-		_ = shared.WriteFrame(&data, frame)
+		frame := controlwire.Frame{Channel: row.channel, Payload: []byte(row.payload)}
+		_ = controlwire.WriteFrame(&data, frame)
 		conn := &replay{Conn: nil, from: &data, sent: 0}
 
 		_, err := control.NewStream(conn).Copy(io.Discard, full{})
@@ -544,7 +543,7 @@ func TestCallContext(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		client, server := net.Pipe()
 
-		go func() { _, _ = shared.ReadMessage(server) }() // and never answer
+		go func() { _, _ = controlwire.ReadMessage(server) }() // and never answer
 
 		ctx, cancel := context.WithTimeout(t.Context(), time.Hour)
 		defer cancel()
@@ -607,12 +606,12 @@ func FuzzStream(f *testing.F) {
 		}
 
 		var (
-			frame  shared.Frame
+			frame  controlwire.Frame
 			status guestv1.ExecStatus
 		)
 
-		for rest := bytes.NewReader(data); err == nil && frame.Channel != shared.Status; {
-			frame, err = shared.ReadOutput(rest)
+		for rest := bytes.NewReader(data); err == nil && frame.Channel != controlwire.Status; {
+			frame, err = controlwire.ReadOutput(rest)
 		}
 
 		err = errors.Join(err, json.Unmarshal(frame.Payload, &status))

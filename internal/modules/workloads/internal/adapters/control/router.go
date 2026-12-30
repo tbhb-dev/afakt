@@ -16,10 +16,7 @@ import (
 	"time"
 
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
-	"go.tbhb.dev/afakt/internal/adapter/inbound/guestconn"
-	shared "go.tbhb.dev/afakt/internal/support/guestconn"
-	"go.tbhb.dev/afakt/internal/support/wire/guestrules"
-	"go.tbhb.dev/afakt/internal/support/wirecheck"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/controlwire"
 )
 
 const (
@@ -30,10 +27,36 @@ const (
 	unavailable              = "unavailable"
 )
 
+// The errors of a [Backend] and its [Tunnel] that say what happened between the
+// supervisor and the guest. The one who implements them turns the errors of the
+// guest's client into these.
+var (
+	// ErrCallNotSent is a call that never reached the guest, so it did nothing.
+	ErrCallNotSent = errors.New("call not sent to the guest")
+	// ErrSessionEnded is a call that the end of its session cut off.
+	ErrSessionEnded = errors.New("guest session ended")
+	// ErrGuestLost is a connection to the guest that closed for any other reason.
+	ErrGuestLost = errors.New("guest connection lost")
+	// ErrNotOpened is a stream of a command that the guest didn't open in time.
+	// WriteFrame returns it.
+	ErrNotOpened = errors.New("guest didn't open the command's stream in time")
+	// ErrOutputLost is a stream that the guest closed cleanly without an exit
+	// status. ReadFrame returns it.
+	ErrOutputLost = errors.New("the guest gave up the command's output")
+)
+
+// GuestError is the guest's answer to a call that failed. Its Reason and Message
+// are text from the guest, which Error quotes.
+type GuestError guestv1.Error
+
+func (e *GuestError) Error() string {
+	return fmt.Sprintf("guest error %d %q: %q", e.Code, e.Data.Reason, e.Message)
+}
+
 // Tunnel carries raw command frames. Close detaches without ending the command.
 type Tunnel interface {
-	ReadFrame() (shared.Frame, error)
-	WriteFrame(frame shared.Frame) error
+	ReadFrame() (controlwire.Frame, error)
+	WriteFrame(frame controlwire.Frame) error
 	Close() error
 }
 
@@ -59,14 +82,14 @@ type Router struct {
 	Backend Backend
 	// WriteTimeout is for the reply alone. Output waits for its reader.
 	WriteTimeout time.Duration
-	checker      *wirecheck.Checker
+	checker      *controlwire.Checker
 	log          *slog.Logger
 }
 
 // NewRouter builds a Router validating requests against the guest schemas. log
 // gets the internal errors.
 func NewRouter(backend Backend, log *slog.Logger) (*Router, error) {
-	checker, err := wirecheck.New(guestv1.Schemas)
+	checker, err := controlwire.New(guestv1.Schemas)
 	if err != nil {
 		return nil, fmt.Errorf("control schemas: %w", err)
 	}
@@ -89,12 +112,12 @@ func (r *Router) Serve(ctx context.Context, conn net.Conn) {
 		return
 	}
 
-	raw, err := shared.ReadMessage(conn)
+	raw, err := controlwire.ReadMessage(conn)
 	if err != nil || conn.SetReadDeadline(time.Time{}) != nil {
 		return
 	}
 
-	req, err := wirecheck.Decode[guestv1.Request](r.checker, "Request", raw)
+	req, err := controlwire.Decode[guestv1.Request](r.checker, "Request", raw)
 	if err != nil {
 		return
 	}
@@ -103,7 +126,7 @@ func (r *Router) Serve(ctx context.Context, conn net.Conn) {
 	msg, merr := json.Marshal(r.makeReply(ctx, req, result, err))
 
 	if merr != nil || conn.SetWriteDeadline(time.Now().Add(timeout)) != nil ||
-		shared.WriteMessage(conn, msg) != nil || err != nil || tunnel == nil ||
+		controlwire.WriteMessage(conn, msg) != nil || err != nil || tunnel == nil ||
 		conn.SetWriteDeadline(time.Time{}) != nil {
 		if tunnel != nil {
 			_ = tunnel.Close()
@@ -138,11 +161,11 @@ func (r *Router) makeReply(ctx context.Context, req guestv1.Request, result any,
 func (r *Router) dispatch(ctx context.Context, req guestv1.Request) (Tunnel, any, error) {
 	switch req.Method {
 	case "exec":
-		return call(ctx, r, "ExecParams", req.Params, guestrules.Exec, r.Backend.Exec)
+		return call(ctx, r, "ExecParams", req.Params, controlwire.CheckExec, r.Backend.Exec)
 	case "attach":
-		return call(ctx, r, "AttachParams", req.Params, guestrules.Attach, r.Backend.Attach)
+		return call(ctx, r, "AttachParams", req.Params, controlwire.CheckAttach, r.Backend.Attach)
 	case "signal":
-		return call(ctx, r, "SignalParams", req.Params, guestrules.Signal, unary(r.Backend.Signal))
+		return call(ctx, r, "SignalParams", req.Params, controlwire.CheckSignal, unary(r.Backend.Signal))
 	case "health":
 		return call(ctx, r, "HealthParams", req.Params, nil, unary(r.Backend.Health))
 	default:
@@ -159,7 +182,7 @@ func call[P, R any](
 	ctx context.Context, router *Router, def string, data []byte,
 	rule func(P) error, run func(context.Context, P) (R, Tunnel, error),
 ) (Tunnel, any, error) {
-	params, err := wirecheck.Decode[P](router.checker, def, data)
+	params, err := controlwire.Decode[P](router.checker, def, data)
 	if err == nil && rule != nil {
 		err = rule(params)
 	}
@@ -191,16 +214,16 @@ func toError(err error) guestv1.Error {
 		return guestv1.Error(*controlErr)
 	}
 
-	if guestErr, ok := errors.AsType[*guestconn.GuestError](err); ok {
+	if guestErr, ok := errors.AsType[*GuestError](err); ok {
 		return guestv1.Error(*guestErr)
 	}
 
 	code, reason, msg := guestv1.ErrorCodeInternal, "internal", "internal error"
 
 	switch {
-	case errors.Is(err, guestconn.ErrNotSent):
+	case errors.Is(err, ErrCallNotSent):
 		code, reason, msg = guestv1.ErrorCodeUnavailable, "not_sent", "call not sent to the guest"
-	case errors.Is(err, guestconn.ErrSessionEnded), errors.Is(err, guestconn.ErrLost):
+	case errors.Is(err, ErrSessionEnded), errors.Is(err, ErrGuestLost):
 		code, reason, msg = guestv1.ErrorCodeUnavailable, unavailable, "guest connection lost"
 	case errors.Is(err, context.DeadlineExceeded):
 		code, reason, msg = guestv1.ErrorCodeDeadlineExceeded, "deadline_exceeded", "timeout"
@@ -222,13 +245,13 @@ func bridge(ctx context.Context, conn net.Conn, tunnel Tunnel) {
 		defer func() { _ = tunnel.Close() }()
 
 		for {
-			frame, err := shared.ReadInput(conn)
+			frame, err := controlwire.ReadInput(conn)
 			if err != nil {
 				return
 			}
 
 			err = tunnel.WriteFrame(frame)
-			if errors.Is(err, guestconn.ErrNotOpened) {
+			if errors.Is(err, ErrNotOpened) {
 				return // The command never gets its input, and could wait for it forever.
 			}
 
@@ -259,16 +282,16 @@ func forwardOutput(conn net.Conn, tunnel Tunnel) {
 			return
 		}
 
-		if shared.WriteFrame(conn, frame) != nil {
+		if controlwire.WriteFrame(conn, frame) != nil {
 			return
 		}
 	}
 }
 
 func writeLost(conn net.Conn, err error) {
-	if errors.Is(err, guestconn.ErrOutputLost) {
-		_ = shared.WriteFrame(conn, shared.Frame{
-			Channel: shared.Status, Payload: []byte(`{"type":"exit","lost":true}`),
+	if errors.Is(err, ErrOutputLost) {
+		_ = controlwire.WriteFrame(conn, controlwire.Frame{
+			Channel: controlwire.Status, Payload: []byte(`{"type":"exit","lost":true}`),
 		})
 	}
 }

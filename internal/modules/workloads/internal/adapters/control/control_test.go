@@ -15,7 +15,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/adapter/control"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/control"
 )
 
 var errAccept = errors.New("injected accept error")

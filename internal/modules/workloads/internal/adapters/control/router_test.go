@@ -5,6 +5,7 @@ package control_test
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json/v2"
 	"errors"
@@ -22,9 +23,8 @@ import (
 	"time"
 
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
-	"go.tbhb.dev/afakt/internal/adapter/control"
-	"go.tbhb.dev/afakt/internal/adapter/inbound/guestconn"
-	shared "go.tbhb.dev/afakt/internal/support/guestconn"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/control"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/controlwire"
 )
 
 const (
@@ -39,32 +39,33 @@ const (
 )
 
 type fakeTunnel struct {
-	in, out chan shared.Frame
+	in, out chan controlwire.Frame
 	closed  chan struct{}
 	once    sync.Once
 	endIn   atomic.Bool
 	refused error // of WriteFrame
+	ended   error // of ReadFrame once out is closed, or io.EOF
 }
 
-func (f *fakeTunnel) ReadFrame() (shared.Frame, error) {
+func (f *fakeTunnel) ReadFrame() (controlwire.Frame, error) {
 	select {
 	case frame, ok := <-f.out:
 		if !ok {
-			return shared.Frame{}, io.EOF
+			return controlwire.Frame{}, cmp.Or(f.ended, io.EOF)
 		}
 
 		return frame, nil
 	case <-f.closed:
-		return shared.Frame{}, io.ErrClosedPipe
+		return controlwire.Frame{}, io.ErrClosedPipe
 	}
 }
 
-func (f *fakeTunnel) WriteFrame(frame shared.Frame) error {
+func (f *fakeTunnel) WriteFrame(frame controlwire.Frame) error {
 	if f.refused != nil {
 		return f.refused
 	}
 
-	f.endIn.Store(f.endIn.Load() || frame.Channel == shared.EndOfInput)
+	f.endIn.Store(f.endIn.Load() || frame.Channel == controlwire.EndOfInput)
 
 	f.in <- frame
 
@@ -131,9 +132,9 @@ func serve(
 	go func() { router.Serve(ctx, server); close(done) }()
 
 	_ = client.SetDeadline(time.Now().Add(patience))
-	_ = shared.WriteMessage(client, []byte(reqPrefix+body))
+	_ = controlwire.WriteMessage(client, []byte(reqPrefix+body))
 
-	reply, err := shared.ReadMessage(client)
+	reply, err := controlwire.ReadMessage(client)
 	if err != nil {
 		panic(err)
 	}
@@ -191,8 +192,11 @@ func TestRouterAuthAndCalls(t *testing.T) {
 func TestRouterErrors(t *testing.T) {
 	t.Parallel()
 
+	// errNoAnswer is what a backend can wrap around the reason of a call.
+	errNoAnswer := errors.New("no answer from the guest")
+
 	failed := func(code guestv1.ErrorCode, reason, message string) error {
-		return fmt.Errorf("exec: %w", &guestconn.GuestError{
+		return fmt.Errorf("exec: %w", &control.GuestError{
 			Code: code, Message: message, Data: guestv1.ErrorData{Reason: reason},
 		})
 	}
@@ -211,15 +215,15 @@ func TestRouterErrors(t *testing.T) {
 			`control error -32603 disk_full: "no space left"`, "no space left",
 		},
 		{
-			fmt.Errorf("%w: %w", guestconn.ErrNoAnswer, context.DeadlineExceeded),
+			fmt.Errorf("%w: %w", errNoAnswer, context.DeadlineExceeded),
 			`control error -32005 deadline_exceeded: "timeout"`, "",
 		},
 		{
-			fmt.Errorf("%w: %w", guestconn.ErrNotSent, guestconn.ErrSessionEnded),
+			fmt.Errorf("%w: %w", control.ErrCallNotSent, control.ErrSessionEnded),
 			`control error -32006 not_sent: "call not sent to the guest"`, "",
 		},
-		{fmt.Errorf("%w: %w", guestconn.ErrNoAnswer, guestconn.ErrSessionEnded), lost, ""},
-		{errors.Join(context.Canceled, guestconn.ErrLost), lost, ""},
+		{fmt.Errorf("%w: %w", errNoAnswer, control.ErrSessionEnded), lost, ""},
+		{errors.Join(context.Canceled, control.ErrGuestLost), lost, ""},
 		{io.ErrUnexpectedEOF, `control error -32603 internal: "internal error"`, "unexpected EOF"},
 	} {
 		backend := fakeBackend{execErr: row.err} //nolint:exhaustruct_v5 // fixture
@@ -255,12 +259,12 @@ func TestRouterFramesUnchanged(t *testing.T) {
 
 	_ = conn.SetDeadline(time.Time{})
 
-	for _, frame := range []shared.Frame{
-		{Channel: shared.Input, Payload: []byte("hi")},
-		{Channel: shared.WindowSize, Payload: []byte(`{"width":80,"height":24}`)},
-		{Channel: shared.EndOfInput, Payload: []byte{byte(shared.Input)}},
+	for _, frame := range []controlwire.Frame{
+		{Channel: controlwire.Input, Payload: []byte("hi")},
+		{Channel: controlwire.WindowSize, Payload: []byte(`{"width":80,"height":24}`)},
+		{Channel: controlwire.EndOfInput, Payload: []byte{byte(controlwire.Input)}},
 	} {
-		_ = shared.WriteFrame(conn, frame)
+		_ = controlwire.WriteFrame(conn, frame)
 
 		got := <-tun.in
 		if got.Channel != frame.Channel || !bytes.Equal(got.Payload, frame.Payload) {
@@ -268,10 +272,10 @@ func TestRouterFramesUnchanged(t *testing.T) {
 		}
 	}
 
-	outFrames := []shared.Frame{
-		{Channel: shared.Output, Payload: []byte("out")},
-		{Channel: shared.ErrorOutput, Payload: []byte("err")},
-		{Channel: shared.Status, Payload: []byte(`{"type":"exit","code":0}`)},
+	outFrames := []controlwire.Frame{
+		{Channel: controlwire.Output, Payload: []byte("out")},
+		{Channel: controlwire.ErrorOutput, Payload: []byte("err")},
+		{Channel: controlwire.Status, Payload: []byte(`{"type":"exit","code":0}`)},
 	}
 	tun.out <- outFrames[0]
 
@@ -282,13 +286,13 @@ func TestRouterFramesUnchanged(t *testing.T) {
 	close(tun.out)
 
 	for _, want := range outFrames {
-		got, err := shared.ReadOutput(conn)
+		got, err := controlwire.ReadOutput(conn)
 		if err != nil || got.Channel != want.Channel || !bytes.Equal(got.Payload, want.Payload) {
 			t.Fatalf("out: %+v %v != %+v", got, err, want)
 		}
 	}
 
-	_, err := shared.ReadOutput(conn)
+	_, err := controlwire.ReadOutput(conn)
 	if !errors.Is(err, io.EOF) {
 		t.Fatalf("want EOF, got %v", err)
 	}
@@ -297,7 +301,7 @@ func TestRouterFramesUnchanged(t *testing.T) {
 func newTun() *fakeTunnel {
 	//nolint:exhaustruct_v5 // zero values
 	return &fakeTunnel{
-		in: make(chan shared.Frame, 4), out: make(chan shared.Frame, 4),
+		in: make(chan controlwire.Frame, 4), out: make(chan controlwire.Frame, 4),
 		closed: make(chan struct{}),
 	}
 }
@@ -338,10 +342,10 @@ func checkLifecycle(t *testing.T, mode string) {
 }
 
 // expect reads the next frame of a command's output.
-func expect(t *testing.T, conn net.Conn, channel shared.Channel, payload string) {
+func expect(t *testing.T, conn net.Conn, channel controlwire.Channel, payload string) {
 	t.Helper()
 
-	got, err := shared.ReadOutput(conn)
+	got, err := controlwire.ReadOutput(conn)
 	if err != nil || got.Channel != channel || string(got.Payload) != payload {
 		t.Errorf("got %d %.40q, want %d %.40q: %v", got.Channel, got.Payload, channel, payload, err)
 	}
@@ -357,16 +361,72 @@ func TestRouterRefusedInput(t *testing.T) {
 	conn, _, done := serve(t.Context(), &fakeBackend{tunnel: tun}, execReq+`,`+tunJ+`}}`)
 
 	for range 2 {
-		_ = shared.WriteFrame(conn, shared.Frame{Channel: shared.Input, Payload: []byte("hi")})
+		_ = controlwire.WriteFrame(conn, controlwire.Frame{Channel: controlwire.Input, Payload: []byte("hi")})
 	}
 
-	tun.out <- shared.Frame{Channel: shared.Output, Payload: []byte("out")}
+	tun.out <- controlwire.Frame{Channel: controlwire.Output, Payload: []byte("out")}
 
-	expect(t, conn, shared.Output, "out")
+	expect(t, conn, controlwire.Output, "out")
 
 	_ = conn.Close()
 
 	<-done
+}
+
+// Safety: output that the guest gave up never ends in an exit code. The client
+// learns that the status is lost.
+func TestRouterLostOutput(t *testing.T) {
+	t.Parallel()
+
+	tun := newTun()
+	tun.ended = fmt.Errorf("%w: missing exit status", control.ErrOutputLost)
+	//nolint:exhaustruct_v5 // fixture
+	conn, _, done := serve(t.Context(), &fakeBackend{tunnel: tun}, execReq+`,`+tunJ+`}}`)
+
+	defer func() { _ = conn.Close() }()
+
+	tun.out <- controlwire.Frame{Channel: controlwire.Output, Payload: []byte("out")}
+
+	close(tun.out)
+
+	var out bytes.Buffer
+
+	code, err := control.NewStream(conn).Copy(&out, io.Discard)
+	if code != 0 || !errors.Is(err, control.ErrStatusLost) || out.String() != "out" {
+		t.Errorf("%d %q %v", code, out.String(), err)
+	}
+
+	<-done
+}
+
+// Liveness: a command whose stream the guest never opened gets no input, and
+// could wait for it forever. So the client's connection ends at once.
+func TestRouterStreamNotOpened(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+
+		tun := newTun()
+		tun.refused = control.ErrNotOpened
+		//nolint:exhaustruct_v5 // fixture
+		conn, _, done := serve(ctx, &fakeBackend{tunnel: tun}, execReq+`,`+tunJ+`}}`)
+
+		defer func() { _ = conn.Close() }()
+
+		_ = controlwire.WriteFrame(conn, controlwire.Frame{
+			Channel: controlwire.Input, Payload: []byte("hi"),
+		})
+
+		synctest.Wait()
+
+		select {
+		case <-done:
+		default:
+			t.Error("the router still serves a command that gets no input")
+		}
+	})
 }
 
 func TestRouterPausedReader(t *testing.T) {
@@ -377,24 +437,24 @@ func TestRouterPausedReader(t *testing.T) {
 		//nolint:exhaustruct_v5 // fixture
 		conn, _, done := serve(t.Context(), &fakeBackend{tunnel: tun}, execReq+`,`+tunJ+`}}`)
 		_ = conn.SetDeadline(time.Time{})
-		chunk := strings.Repeat("x", shared.MaxPayload)
+		chunk := strings.Repeat("x", controlwire.MaxPayload)
 
 		go func() {
 			for range 32 {
-				tun.out <- shared.Frame{Channel: shared.Output, Payload: []byte(chunk)}
+				tun.out <- controlwire.Frame{Channel: controlwire.Output, Payload: []byte(chunk)}
 			}
 
-			tun.out <- shared.Frame{Channel: shared.Status, Payload: []byte(`{"type":"exit","code":0}`)}
+			tun.out <- controlwire.Frame{Channel: controlwire.Status, Payload: []byte(`{"type":"exit","code":0}`)}
 
 			close(tun.out)
 		}()
 
 		for range 32 {
 			time.Sleep(time.Hour)
-			expect(t, conn, shared.Output, chunk)
+			expect(t, conn, controlwire.Output, chunk)
 		}
 
-		expect(t, conn, shared.Status, `{"type":"exit","code":0}`)
+		expect(t, conn, controlwire.Status, `{"type":"exit","code":0}`)
 		<-done
 	})
 }
@@ -424,9 +484,9 @@ func stallClient(t *testing.T) {
 		return
 	}
 
-	_ = shared.WriteMessage(conn, []byte(reqPrefix+execReq+`,`+tunJ+`}}`))
-	_, _ = shared.ReadMessage(conn)
-	_ = shared.WriteFrame(conn, shared.Frame{Channel: shared.Input, Payload: []byte("hi")})
+	_ = controlwire.WriteMessage(conn, []byte(reqPrefix+execReq+`,`+tunJ+`}}`))
+	_, _ = controlwire.ReadMessage(conn)
+	_ = controlwire.WriteFrame(conn, controlwire.Frame{Channel: controlwire.Input, Payload: []byte("hi")})
 	_, _ = os.Stdout.WriteString("ready")
 	_, _ = io.Copy(io.Discard, os.Stdin) // Wait for the end of the test at most.
 }
@@ -486,9 +546,9 @@ func killClient(t *testing.T, refused error) {
 	_, _ = io.ReadFull(stdout, make([]byte, len("ready")))
 
 	if refused == nil {
-		chunk := bytes.Repeat([]byte("x"), shared.MaxPayload)
+		chunk := bytes.Repeat([]byte("x"), controlwire.MaxPayload)
 		for range cap(tun.out) + 1 { // The router has taken one.
-			tun.out <- shared.Frame{Channel: shared.Output, Payload: chunk}
+			tun.out <- controlwire.Frame{Channel: controlwire.Output, Payload: chunk}
 		}
 	}
 

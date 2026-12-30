@@ -18,10 +18,7 @@ import (
 	"sync"
 
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
-	shared "go.tbhb.dev/afakt/internal/support/guestconn"
-	"go.tbhb.dev/afakt/internal/support/wire"
-	"go.tbhb.dev/afakt/internal/support/wire/guestrules"
-	"go.tbhb.dev/afakt/internal/support/wirecheck"
+	"go.tbhb.dev/afakt/internal/modules/workloads/internal/controlwire"
 )
 
 // requestID is the same each time, because a connection has only one request.
@@ -60,8 +57,8 @@ var results = map[string]string{
 // schemas resolves the guest's schemas once, when the first answer needs them.
 //
 //nolint:gochecknoglobals // a value that nothing changes
-var schemas = sync.OnceValues(func() (*wirecheck.Checker, error) {
-	return wirecheck.New(guestv1.Schemas)
+var schemas = sync.OnceValues(func() (*controlwire.Checker, error) {
+	return controlwire.New(guestv1.Schemas)
 })
 
 // TunnelIDs fills the tunnel of exec and attach, which the schema requires. The
@@ -128,8 +125,8 @@ func NewStream(conn net.Conn) *Stream {
 func (s *Stream) Write(data []byte) (int, error) {
 	written := 0
 
-	for chunk := range slices.Chunk(data, shared.MaxPayload) {
-		err := s.send(shared.Input, chunk)
+	for chunk := range slices.Chunk(data, controlwire.MaxPayload) {
+		err := s.send(controlwire.Input, chunk)
 		if err != nil {
 			return written, err
 		}
@@ -142,7 +139,7 @@ func (s *Stream) Write(data []byte) (int, error) {
 
 // CloseWrite ends the command's input. The output goes on.
 func (s *Stream) CloseWrite() error {
-	return s.send(shared.EndOfInput, []byte{byte(shared.Input)})
+	return s.send(controlwire.EndOfInput, []byte{byte(controlwire.Input)})
 }
 
 // Resize sends the new size of the command's terminal. It can go between the
@@ -153,7 +150,7 @@ func (s *Stream) Resize(size guestv1.TtySize) error {
 		return fmt.Errorf("window size: %w", err)
 	}
 
-	return s.send(shared.WindowSize, body)
+	return s.send(controlwire.WindowSize, body)
 }
 
 // Close closes the connection, which ends each call that waits. The command goes
@@ -166,10 +163,10 @@ func (s *Stream) Close() error {
 // that. Nobody else may read from s.
 func (s *Stream) Copy(out, stderr io.Writer) (int, error) {
 	for {
-		frame, err := shared.ReadOutput(s.conn)
+		frame, err := controlwire.ReadOutput(s.conn)
 
 		switch {
-		case errors.Is(err, shared.ErrMalformed):
+		case errors.Is(err, controlwire.ErrMalformedFrame):
 			return 0, fmt.Errorf("%w: %w", errOutput, err)
 		case endedHere(err):
 			return 0, fmt.Errorf("%w: %w", ErrLost, err)
@@ -180,9 +177,9 @@ func (s *Stream) Copy(out, stderr io.Writer) (int, error) {
 		dest := out
 
 		switch frame.Channel { //nolint:exhaustive // ReadOutput refuses the others.
-		case shared.Status:
+		case controlwire.Status:
 			return exitCode(frame.Payload)
-		case shared.ErrorOutput:
+		case controlwire.ErrorOutput:
 			dest = stderr
 		}
 
@@ -193,12 +190,12 @@ func (s *Stream) Copy(out, stderr io.Writer) (int, error) {
 	}
 }
 
-func (s *Stream) send(channel shared.Channel, payload []byte) error {
+func (s *Stream) send(channel controlwire.Channel, payload []byte) error {
 	s.writing <- struct{}{}
 
 	defer func() { <-s.writing }()
 
-	err := shared.WriteFrame(s.conn, shared.Frame{Channel: channel, Payload: payload})
+	err := controlwire.WriteFrame(s.conn, controlwire.Frame{Channel: channel, Payload: payload})
 	if err != nil {
 		return fmt.Errorf("send to the command: %w", err)
 	}
@@ -224,10 +221,10 @@ func encodeRequest(method string, params any) ([]byte, error) {
 		return nil, fmt.Errorf("encode the request: %w", err)
 	}
 
-	if len(request) > shared.MaxMessage {
+	if len(request) > controlwire.MaxMessage {
 		return nil, fmt.Errorf(
 			"%w: its request has %d bytes, and the limit is %d",
-			errTooLarge, len(request), shared.MaxMessage,
+			errTooLarge, len(request), controlwire.MaxMessage,
 		)
 	}
 
@@ -239,15 +236,15 @@ func exchange(conn net.Conn, request []byte) ([]byte, error) {
 
 	received := new(bytes.Buffer)
 
-	err := shared.WriteMessage(conn, request)
+	err := controlwire.WriteMessage(conn, request)
 	if err == nil {
-		answer, err = shared.ReadMessage(io.TeeReader(conn, received))
+		answer, err = controlwire.ReadMessage(io.TeeReader(conn, received))
 	}
 
 	switch {
 	case err == nil:
 		return answer, nil
-	case errors.Is(err, shared.ErrMalformed):
+	case errors.Is(err, controlwire.ErrMalformedFrame):
 		return nil, fmt.Errorf("%w: %w", errAnswer, err)
 	case endedHere(err):
 		return nil, fmt.Errorf("%w: %w", errFailed, err)
@@ -282,7 +279,7 @@ func decodeAnswer(answer []byte, definition string, result any) error {
 	_ = json.Unmarshal(answer, &probe)
 
 	if probe.Error != nil {
-		failed, err := wirecheck.Decode[guestv1.ErrorResponse](checker, "ErrorResponse", answer)
+		failed, err := controlwire.Decode[guestv1.ErrorResponse](checker, "ErrorResponse", answer)
 		if err == nil && failed.Id == requestID {
 			return (*Error)(&failed.Error)
 		}
@@ -301,16 +298,16 @@ func decodeAnswer(answer []byte, definition string, result any) error {
 
 	err = json.Unmarshal(body, result)
 	if err != nil {
-		return fmt.Errorf("%w: %s", errAnswer, wire.Quote(err.Error()))
+		return fmt.Errorf("%w: %s", errAnswer, controlwire.Quote(err.Error()))
 	}
 
 	return nil
 }
 
 func checkResult(
-	checker *wirecheck.Checker, answer []byte, definition string,
+	checker *controlwire.Checker, answer []byte, definition string,
 ) (jsontext.Value, error) {
-	response, err := wirecheck.Decode[guestv1.ResultResponse](checker, "ResultResponse", answer)
+	response, err := controlwire.Decode[guestv1.ResultResponse](checker, "ResultResponse", answer)
 	if err == nil && response.Id != requestID {
 		err = errID
 	}
@@ -319,7 +316,7 @@ func checkResult(
 		return nil, err
 	}
 
-	return wirecheck.Decode[jsontext.Value](checker, definition, response.Result)
+	return controlwire.Decode[jsontext.Value](checker, definition, response.Result)
 }
 
 func exitCode(payload []byte) (int, error) {
@@ -328,9 +325,9 @@ func exitCode(payload []byte) (int, error) {
 		return 0, fmt.Errorf("control schemas: %w", err)
 	}
 
-	status, err := wirecheck.Decode[guestv1.ExecStatus](checker, "ExecStatus", payload)
+	status, err := controlwire.Decode[guestv1.ExecStatus](checker, "ExecStatus", payload)
 	if err == nil {
-		err = guestrules.ExecStatus(status)
+		err = controlwire.CheckExecStatus(status)
 	}
 
 	// The output starts at its beginning, so none of it can be missing.
