@@ -7,8 +7,8 @@ x-afakt-requirement-status: approved
 x-afakt-ears:
   when: a person creates a local workload with `--repo PATH`
   system: workload commands
-  shall: put the files of the checked-out commit in /workspace without history, uncommitted files, or running repository programs
-x-afakt-reason: An agent needs the project's checked-out files without exposing earlier commits, local secrets, or running untrusted repository settings on the Mac.
+  shall: put the checked-out commit with its history in /workspace, without other branches, uncommitted files, or running repository programs
+x-afakt-reason: An agent needs the checked-out commit and its history to read earlier changes and build on that commit. Other content of the repository isn't part of its work, and untrusted repository settings mustn't run on the Mac.
 x-afakt-relations:
   derived-from:
     - "../../../needs/agents-have-what-they-need.yaml"
@@ -16,15 +16,15 @@ x-afakt-verification:
   commit:
     method: test
     level: part
-    shows: "`TestCommit` and `TestBundle` read the checked-out commit and produce a single-commit bundle with the same tree ID."
+    shows: "`TestCommit` and `TestBundle` read the checked-out commit and produce a bundle with that commit under its own ID, and the same history."
   secrets:
     method: test
     level: part
-    shows: "`TestSecretsStay` keeps uncommitted, untracked, ignored, config, stash, and earlier-commit secrets, author details, and branch name out of the bundle."
+    shows: "`TestSecretsStay` keeps uncommitted, untracked, ignored, config, stash, other-branch, and reset-away secrets and the branch name out of the bundle, and finds a secret and the author of an earlier commit in it."
   isolation:
     method: test
     level: part
-    shows: "`TestNothingRuns` and `TestMissingObject` don't run any program named by the repository and fetch nothing when an object is missing."
+    shows: "`TestNothingRuns`, `TestMissingObject`, and `TestShallowRepository` don't run any program named by the repository and fetch nothing when an object is missing."
   unpack:
     method: test
     level: part

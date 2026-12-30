@@ -115,7 +115,9 @@ An error of the server's secret store, such as `secret-store-locked`, has the im
 `--repo PATH`
 : Copy the checked-out commit of the Git repository at `PATH` into `/workspace`. You can't combine this option with a `COMMAND` after `--`. Leave out the command and use [`exec`](afakt-workload-exec.1.md) or [`shell`](afakt-workload-shell.1.md) instead.
 
-  Everything in the checked-out commit goes into the workload, including any secret in it. The copy keeps the commit's ID in its message and its timestamp, on a new branch named `copy`. It leaves out the author's name and email address, the commit message, and the branch's name. Uncommitted, untracked, and ignored files, older commits, other branches, and the repository's settings stay on this Mac. Submodules are empty folders, and Git Large File Storage (LFS) files are only pointers.
+  The checked-out commit goes into the workload with its history, under the same IDs, so `git log`, `git blame`, and `git diff` work there. That includes each earlier file and commit message, with any secret in them, and the name and email address of each author and committer. `HEAD` points straight at the commit. The copy doesn't have a branch or a remote. Uncommitted, untracked, and ignored files, stashes, other branches, tags, and the repository's settings stay on this Mac. Submodules are empty folders, and Git Large File Storage (LFS) files are only pointers.
+
+  `create` can't copy a repository that's shallow or lacks objects of the history, such as some partial clones. It then fails before it starts a workload. `git fetch --unshallow` gets the rest of a shallow one. For a partial clone, use a full clone.
 
   Any program in the workload can send everything in the copy to any public server. With `--llm-profile`, the model provider can get it too, even in somebody else's account. Programs in the workload can follow the repository's own settings. In the agent image, Claude Code starts its hooks and Model Context Protocol (MCP) servers without a question.
 
