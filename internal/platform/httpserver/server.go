@@ -73,6 +73,8 @@ type Options struct {
 
 	// HTTP2 has the settings of HTTP/2. Nil means Go's defaults. It takes effect only with TLS.
 	HTTP2 *http.HTTP2Config //exhaustruct:optional
+	// UnencryptedHTTP2 serves HTTP/2 without TLS alongside HTTP/1.1, for local sockets.
+	UnencryptedHTTP2 bool //exhaustruct:optional
 
 	// Zero means Timeout for the first four, and StopLimit for the last.
 	HeaderTimeout time.Duration //exhaustruct:optional
@@ -209,6 +211,15 @@ func (s *Server) httpServer(requests context.Context) *http.Server {
 	srv := new(http.Server)
 	srv.Handler = http.HandlerFunc(s.serve)
 	srv.ConnContext, srv.HTTP2 = withSocketUser, s.opts.HTTP2
+
+	if s.opts.UnencryptedHTTP2 {
+		var protocols http.Protocols
+
+		protocols.SetHTTP1(true)
+		protocols.SetUnencryptedHTTP2(true)
+		srv.Protocols = &protocols
+	}
+
 	srv.BaseContext = func(net.Listener) context.Context { return requests }
 	srv.ErrorLog = slog.NewLogLogger(s.log.Handler(), slog.LevelWarn)
 	srv.ReadHeaderTimeout, srv.ReadTimeout = s.opts.HeaderTimeout, s.opts.ReadTimeout
@@ -278,7 +289,7 @@ func (s *Server) route(response *answer, writer http.ResponseWriter, request *ht
 	open := slices.Contains(s.opts.Open, pattern)
 
 	if !known && !open {
-		s.refuse(response, request, problemdetails.New(http.StatusForbidden, "NotAllowed",
+		s.refuse(response, request, problemdetails.New(http.StatusForbidden, "not-allowed",
 			"this is served only on the server's Unix socket, to its own user"))
 
 		return
@@ -348,7 +359,7 @@ func (s *Server) count(pattern string) (func(), bool) {
 }
 
 func errStopping() error {
-	return problemdetails.New(http.StatusServiceUnavailable, "ServerStopping",
+	return problemdetails.New(http.StatusServiceUnavailable, "server-stopping",
 		"the server is about to stop, so try again shortly")
 }
 
@@ -372,11 +383,11 @@ func (s *Server) unmatched(
 
 	switch tried.status {
 	case http.StatusNotFound:
-		problem = problemdetails.New(tried.status, "NotFound", "no such route")
+		problem = problemdetails.New(tried.status, "not-found", "no such route")
 	case http.StatusMethodNotAllowed:
 		writer.Header().Set("Allow", tried.header.Get("Allow"))
 
-		problem = problemdetails.New(tried.status, "MethodNotAllowed",
+		problem = problemdetails.New(tried.status, "method-not-allowed",
 			"this path takes another method")
 	default:
 		return false
