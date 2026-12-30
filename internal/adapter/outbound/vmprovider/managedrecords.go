@@ -43,6 +43,10 @@ func readClaim(
 
 	folder.Claimed = found && record.Ended == ""
 	folder.Deadline, folder.ExpiresAt = record.Deadline, record.ExpiresAt
+
+	// The file appears only once it's whole.
+	_, noInput := os.Lstat(filepath.Join(dir, inputFile))
+	folder.HasInput = noInput == nil
 	folder.Unbooted = folder.Claimed && !booting && !folder.Marker
 
 	return nil

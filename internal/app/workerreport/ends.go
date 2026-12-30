@@ -67,7 +67,8 @@ func (d *delivery) pass(ctx context.Context, sender *worker.Claim) {
 		d.clean(ctx, start)
 		d.limit(ctx, start)
 		d.halt(ctx, start)
-		d.boot(ctx, start)
+		d.boot(ctx, sender, start)
+		d.drop(ctx, start)
 
 		if sender != nil && start.Answer == "" {
 			d.claim(ctx, *sender, start)

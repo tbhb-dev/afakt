@@ -100,6 +100,54 @@ func (l limited) play(t *testing.T) string {
 	return ""
 }
 
+// inputs is a server with one answer about each input.
+type inputs struct {
+	Starts
+
+	data []byte
+	err  error
+}
+
+func (i inputs) Input(context.Context, worker.Claim) ([]byte, error) { return i.data, i.err }
+
+// Safety: nothing boots without the whole input, an input that the server no
+// longer has ends the start, and the file goes only once the machine is gone.
+func TestInputBeforeBoot(t *testing.T) {
+	t.Parallel()
+
+	for name, test := range map[string]struct {
+		err    error
+		ready  bool
+		reason string
+	}{
+		"there": {nil, true, ""},
+		"cut":   {errUnreadable, false, ""},
+		"gone":  {worker.RefusalError{Answer: "input-damaged"}, false, worker.InputReason},
+	} {
+		synctest.Test(t, func(t *testing.T) {
+			folders := disksOf(folder(1))
+
+			var run delivery
+
+			run.log, run.Folders = slog.New(slog.DiscardHandler), folders
+			run.Starts = inputs{Starts: nil, data: []byte("x"), err: test.err}
+
+			var sender worker.Claim
+
+			ready, err := run.input(t.Context(), &sender, folders.look(0))
+			reason := ""
+
+			if cause := folders.look(0).Cause; cause != nil {
+				reason = cause.Reason
+			}
+
+			if ready != test.ready || reason != test.reason || (err != nil) != (name == "cut") {
+				t.Errorf("%s: ready %t, %q, %v", name, ready, reason, err)
+			}
+		})
+	}
+}
+
 // Safety: a start isn't stopped before a limit of its receipt. Liveness: within
 // two seconds after it, the start has the limit's reason and gets stopped, also
 // during a boot and after a time in which the worker was off.

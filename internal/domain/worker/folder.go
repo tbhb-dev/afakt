@@ -13,6 +13,8 @@ const NotStartedReason = "not-started"
 const (
 	BootFailedReason = "boot-failed"
 	ImageReason      = "image-not-ready"
+	// InputReason is that of a start whose input the server no longer has.
+	InputReason = "input-unavailable"
 )
 
 // EndedAnswer is the answer of a server that has taken the end of a start.
@@ -49,6 +51,8 @@ type Folder struct {
 	// Deadline is when the command has to end, and ExpiresAt when the workload's
 	// time to live ends. Both are of the stored receipt, and zero without a limit.
 	Deadline, ExpiresAt time.Time
+	// HasInput says that the folder has the whole input of the start.
+	HasInput bool
 }
 
 // Overdue says which limit of a start that may still run is over at now, or

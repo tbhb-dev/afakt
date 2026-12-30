@@ -203,7 +203,8 @@ sequenceDiagram
     W->>W: fetch the images, write the intent
     W->>S: claim
     S-->>W: receipt with the command and the deadline
-    W->>W: write the receipt and the attempt
+    W->>S: input
+    W->>W: write the receipt, the input, and the attempt
     W->>V: boot
     V->>V: marker, start time, exit status
     W->>S: outcome

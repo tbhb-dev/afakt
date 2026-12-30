@@ -146,6 +146,26 @@ func (s Server) Boot(
 	return provider.RunStart(ctx, start, room)
 }
 
+// Input puts the input of a start into its folder.
+func (s Server) Input(ctx context.Context, start worker.Folder, data []byte) error {
+	provider, err := s.open(ctx)
+	if err != nil {
+		return err
+	}
+
+	return provider.Input(start, data)
+}
+
+// DropInput deletes the input of a start whose virtual machine is gone.
+func (s Server) DropInput(ctx context.Context, start worker.Folder) error {
+	provider, err := s.open(ctx)
+	if err != nil {
+		return err
+	}
+
+	return provider.DropInput(start)
+}
+
 // Held returns the starts whose virtual machine isn't proven gone. They take
 // room like a launch does.
 func (s Server) Held(ctx context.Context) (workload.Locks, error) {

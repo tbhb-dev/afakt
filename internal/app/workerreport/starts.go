@@ -42,6 +42,13 @@ type Folders interface {
 	// Stop ends the virtual machine of a start with a stored reason. It can take
 	// the whole grace period.
 	Stop(ctx context.Context, start worker.Folder) error
+	// Taking is what the worker does with a start before and at its boot.
+	Taking
+}
+
+// Taking is how a reserved start gets from its preparation to its boot, in the
+// folders of the starts.
+type Taking interface {
 	// Prepare gets the images of a start, without booting. progress hears a
 	// number that only grows. A [worker.PreparationError] says why it can't.
 	Prepare(ctx context.Context, needs worker.Preparation, progress func(int64)) error
@@ -53,6 +60,10 @@ type Folders interface {
 	// starts leave it the room. It returns once the supervisor has taken over, and
 	// a start never boots twice.
 	Boot(ctx context.Context, start worker.Folder, room func(context.Context) bool) error
+	// Input puts the whole input of a start into a private file of it.
+	Input(ctx context.Context, start worker.Folder, data []byte) error
+	// DropInput deletes that file.
+	DropInput(ctx context.Context, start worker.Folder) error
 }
 
 // entries returns the entries of a report, and whether they're all of them.
@@ -241,15 +252,69 @@ func (d *delivery) halt(ctx context.Context, start worker.Folder) {
 		})
 }
 
-// boot has a claimed start booted. It goes on beside everything else.
-func (d *delivery) boot(ctx context.Context, start worker.Folder) {
+// boot has a claimed start booted, once its input is there. It goes on beside
+// everything else. The limits of the start end a download that never works.
+func (d *delivery) boot(ctx context.Context, sender *worker.Claim, start worker.Folder) {
 	if !start.Unbooted || start.Cause != nil || start.Held || start.Answer != "" || d.Room == nil {
 		return
 	}
 
 	d.work.start(ctx, "boot "+start.Dir,
-		func() error { return d.Folders.Boot(ctx, start, d.Room) },
+		func() error {
+			ready, err := d.input(ctx, sender, start)
+			if err != nil || !ready {
+				return err
+			}
+
+			return d.Folders.Boot(ctx, start, d.Room)
+		},
 		func(err error) {
 			d.log.WarnContext(ctx, "start not booted", "start", start.StartID, "error", err)
+		})
+}
+
+// input gets the input of a start into its folder, and says whether it's there.
+// A start whose input the server no longer has ends.
+func (d *delivery) input(
+	ctx context.Context, sender *worker.Claim, start worker.Folder,
+) (bool, error) {
+	if start.HasInput {
+		return true, nil
+	}
+
+	if sender == nil || d.Starts == nil {
+		return false, nil
+	}
+
+	claim := *sender
+	claim.StartID, claim.Reservation = start.StartID, start.Reservation
+
+	data, err := d.Starts.Input(ctx, claim)
+	if _, gone := errors.AsType[worker.RefusalError](err); gone {
+		d.log.WarnContext(ctx, "the input of a start is gone, so it ends",
+			"start", start.StartID, "error", err)
+
+		return false, d.Folders.Cause(ctx, start, worker.Cause{
+			Reason: worker.InputReason, At: time.Now(), Grace: worker.DefaultTerminationGrace,
+		})
+	}
+
+	if err == nil {
+		err = d.Folders.Input(ctx, start, data)
+	}
+
+	return err == nil, errors.Join(err)
+}
+
+// drop deletes the input of a start once its virtual machine is proven gone.
+func (d *delivery) drop(ctx context.Context, start worker.Folder) {
+	if !start.HasInput || !start.Gone || start.Waits() {
+		return
+	}
+
+	d.work.start(ctx, "input "+start.Dir,
+		func() error { return d.Folders.DropInput(ctx, start) },
+		func(err error) {
+			d.log.WarnContext(ctx, "input not deleted", "start", start.StartID, "error", err)
 		})
 }

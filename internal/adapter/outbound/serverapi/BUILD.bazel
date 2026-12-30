@@ -12,6 +12,7 @@ go_library(
     srcs = [
         "client.go",
         "images.go",
+        "input.go",
         "link.go",
         "llmprofiles.go",
         "report.go",
@@ -59,6 +60,7 @@ go_test(
         "//api/server/v1",
         "//internal/domain/secret",
         "//internal/domain/worker",
+        "//internal/domain/workload",
         "//internal/support/errs",
         "//internal/support/wirecheck",
         "//vendor/pgregory.net/rapid",

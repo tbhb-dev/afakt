@@ -678,6 +678,9 @@ func refuses(t *testing.T, server local.Server, dir string) {
 		"intend":   server.Intend(t.Context(), intent),
 		"received": server.Received(t.Context(), start, answer),
 		"cause":    server.Cause(t.Context(), start, cause),
+		"input":    server.Input(t.Context(), start, nil),
+		"drop":     server.DropInput(t.Context(), start),
+		"boot":     server.Boot(t.Context(), start, nil),
 		"stop":     server.Stop(t.Context(), start),
 	} {
 		if err == nil {

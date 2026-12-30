@@ -28,6 +28,7 @@ type claimWorld struct {
 
 	reservation   uint64
 	claimed, stop bool
+	hasInput      bool
 	deadline      time.Time
 	lose, full    bool
 	claims, boots int
@@ -106,6 +107,28 @@ func (w *claimWorld) Preparation(context.Context, worker.Claim) (worker.Preparat
 
 func (w *claimWorld) Refuse(context.Context, worker.Refusal) error { return nil }
 
+// claimFolders is the folder side of a claimWorld, whose Input stores.
+type claimFolders struct{ *claimWorld }
+
+func (w claimFolders) Input(context.Context, worker.Folder, []byte) error {
+	w.locked(func() { w.hasInput = true })
+
+	return nil
+}
+
+// Input answers with the input, unless the answer gets lost.
+func (w *claimWorld) Input(context.Context, worker.Claim) ([]byte, error) {
+	var err error
+
+	w.locked(func() {
+		if w.lose {
+			err = errUnreadable
+		}
+	})
+
+	return []byte("input"), err
+}
+
 // Boot boots a claimed start once, as the folder's records allow.
 func (w *claimWorld) Boot(context.Context, worker.Folder, func(context.Context) bool) error {
 	w.locked(func() {
@@ -116,6 +139,10 @@ func (w *claimWorld) Boot(context.Context, worker.Folder, func(context.Context) 
 		}
 
 		stored := &w.disks.starts[0]
+		if !w.hasInput {
+			w.broken = "a boot before the input"
+		}
+
 		if stored.Unbooted && stored.Cause == nil {
 			stored.Unbooted = false
 			w.boots++
@@ -196,7 +223,7 @@ func (w *claimWorld) run(t *testing.T) func() {
 
 	ctx, cancel := context.WithCancel(t.Context())
 	reporter := serving().reporter()
-	reporter.Folders, reporter.Sender, reporter.Ends, reporter.Starts = w, w, w, w
+	reporter.Folders, reporter.Sender, reporter.Ends, reporter.Starts = claimFolders{w}, w, w, w
 	reporter.Room = func(context.Context) bool { return true }
 	done := make(chan struct{})
 

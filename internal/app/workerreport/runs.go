@@ -22,6 +22,9 @@ type Starts interface {
 	Preparation(ctx context.Context, claim worker.Claim) (worker.Preparation, error)
 	Claim(ctx context.Context, claim worker.Claim) (worker.ClaimAnswer, error)
 	Refuse(ctx context.Context, refusal worker.Refusal) error
+	// Input returns the whole input of a claimed start, checked. A
+	// [worker.RefusalError] says that the server no longer has it.
+	Input(ctx context.Context, claim worker.Claim) ([]byte, error)
 }
 
 // taken is what the worker has of its reservations before they have folders. A

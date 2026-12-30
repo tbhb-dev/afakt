@@ -4,15 +4,19 @@
 package serverapi
 
 import (
+	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"io"
 	"net/http"
 	"slices"
+	"strconv"
 	"testing"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/domain/worker"
+	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
 const (
@@ -116,6 +120,88 @@ func TestClaimAnswers(t *testing.T) {
 	_, err := client.Claim(t.Context(), theClaim())
 	if err == nil {
 		t.Error("an empty answer is no receipt")
+	}
+}
+
+// inputCase is one answer about an input, and what the client makes of it.
+type inputCase struct {
+	status       int
+	body         []byte
+	length, sent int
+	digest       string
+	ok, gone     bool
+}
+
+func inputCases() map[string]inputCase {
+	full := bytes.Repeat([]byte{7}, workload.MaxInputSize)
+	answered := func(status int, body string, gone bool) inputCase {
+		return inputCase{status, []byte(body), 0, -1, "", false, gone}
+	}
+
+	return map[string]inputCase{
+		"empty":       {http.StatusNoContent, nil, 0, 0, "", true, false},
+		"one byte":    {http.StatusOK, []byte{1}, 1, 1, "", true, false},
+		"the largest": {http.StatusOK, full, len(full), len(full), "", true, false},
+		"too large": {
+			http.StatusOK,
+			append(full, 1),
+			len(full) + 1,
+			len(full) + 1,
+			"",
+			false,
+			false,
+		},
+		"cut off":      {http.StatusOK, []byte("abc"), 3, 2, "", false, false},
+		"wrong digest": {http.StatusOK, []byte("abc"), 3, 3, workload.Digest(nil), false, false},
+		"not held":     answered(http.StatusConflict, `{"code":"input-not-accepted"}`, false),
+		"damaged":      answered(http.StatusInternalServerError, `{"code":"input-damaged"}`, true),
+		"no answer":    answered(http.StatusBadGateway, "?", false),
+	}
+}
+
+// answer sends the case's answer, in parts of an odd size, as a network gives
+// them.
+func (c inputCase) answer(writer http.ResponseWriter, _ *http.Request) {
+	sent := c.body
+
+	if c.status == http.StatusOK {
+		writer.Header().Set(digestField, cmp.Or(c.digest, workload.Digest(c.body)))
+		writer.Header().Set("Content-Length", strconv.Itoa(c.length))
+		sent = c.body[:c.sent]
+	}
+
+	writer.WriteHeader(c.status)
+
+	for part := range slices.Chunk(sent, 4093) {
+		_, _ = writer.Write(part)
+		_ = http.NewResponseController(writer).Flush()
+	}
+}
+
+// Safety: an input arrives whole, with its size and digest, or not at all, in
+// whatever parts it comes. One that the server no longer has is its last word.
+func TestInputDownload(t *testing.T) {
+	t.Parallel()
+
+	for name, test := range inputCases() {
+		listener := listen(t)
+		client := NewLink(func() (string, error) { return listener.Addr().String(), nil })
+
+		var server http.Server
+
+		server.Protocols, server.Handler = client.protocols, http.HandlerFunc(test.answer)
+
+		go func() { _ = server.Serve(listener) }()
+
+		data, err := client.Input(t.Context(), theClaim())
+		_, gone := errors.AsType[worker.RefusalError](err)
+
+		if (err == nil) != test.ok || gone != test.gone ||
+			test.ok && !bytes.Equal(data, test.body) || !test.ok && data != nil {
+			t.Errorf("%s: %d bytes, %v", name, len(data), err)
+		}
+
+		_ = server.Close()
 	}
 }
 

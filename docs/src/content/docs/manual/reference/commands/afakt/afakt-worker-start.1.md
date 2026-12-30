@@ -51,8 +51,9 @@ The server's answer to a report lists the worker's reservations. No route or com
 
 1. It fetches the images, and checks that the disk has room. If it can't, it tells the server why, and doesn't claim.
 2. It writes its intent into a folder of the workload, and claims the start. It sends the same claim again until an answer is on the disk.
-3. It boots one virtual machine for the start. The image's command doesn't run if the start has one of its own. Nobody attaches to it. The worker's folder keeps the first 64 MiB of each output stream, in the files `stdout` and `stderr`. The server doesn't get the output.
-4. After the command ends or a stop, it sends the server the outcome and the end.
+3. It downloads the input of the start into a private file, at most 8 MiB, and checks its size and SHA-256. The command gets these bytes once. The worker deletes the file after the virtual machine has gone. A start whose input the server no longer has ends with `input-unavailable`.
+4. It boots one virtual machine for the start. The image's command doesn't run if the start has one of its own. Nobody attaches to it. The worker's folder keeps the first 64 MiB of each output stream, in the files `stdout` and `stderr`. The server doesn't get the output.
+5. After the command ends or a stop, it sends the server the outcome and the end.
 
 Each start gets one boot at most. If the boot fails, the start ends. A stop sends the command `TERM`, and `KILL` once the grace period is over. A supervisor that doesn't answer within one second ends at once, with its virtual machine.
 

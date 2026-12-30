@@ -671,3 +671,49 @@ func publishTools(t *testing.T, reg *fixtureRegistry) (string, string) {
 
 	return reg.Host() + "/custom/tools:latest", image.Digest.String()
 }
+
+// Safety: the input is a private file of its start, which only a whole write
+// leaves behind, and it goes on request.
+func TestInputFile(t *testing.T) {
+	t.Parallel()
+
+	provider, start := claimedStart(t, time.Time{})
+
+	for _, step := range steps() {
+		provider.records = failingDisk(inputFile, step).writer()
+
+		err := provider.Input(start, []byte("secret"))
+		if err == nil || onlyStart(t, provider).HasInput {
+			t.Fatalf("%s: %v", step, err)
+		}
+	}
+
+	var writer atomicfile.Writer
+
+	provider.records = writer
+	err := provider.Input(start, []byte("secret"))
+	info, statErr := os.Stat(filepath.Join(start.Dir, inputFile))
+
+	if errors.Join(err, statErr) != nil || info == nil || info.Mode().Perm() != privateFile ||
+		!onlyStart(t, provider).HasInput {
+		t.Fatalf("stored: %v, %v", err, statErr)
+	}
+
+	checkDropInput(t, provider, start)
+}
+
+// checkDropInput wants the input gone on request, also a second time, and no
+// write or delete for another reservation.
+func checkDropInput(t *testing.T, provider Provider, start worker.Folder) {
+	t.Helper()
+
+	other := start
+	other.Reservation++
+
+	err := errors.Join(provider.DropInput(start), provider.DropInput(start))
+	if err != nil || onlyStart(t, provider).HasInput ||
+		!errors.Is(provider.DropInput(other), errOtherStart) ||
+		!errors.Is(provider.Input(other, nil), errOtherStart) {
+		t.Errorf("dropped: %v", err)
+	}
+}

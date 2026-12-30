@@ -288,3 +288,29 @@ func endedReason(ended worker.Disposition) string {
 		return worker.NotStartedReason
 	}
 }
+
+// Input puts the whole input of a start into a private file of its folder, so
+// that a boot finds it.
+func (p Provider) Input(start worker.Folder, data []byte) error {
+	_, err := startOf(start)
+	if err != nil {
+		return err
+	}
+
+	return errors.Join(p.records.Record(filepath.Join(start.Dir, inputFile), data))
+}
+
+// DropInput deletes the input of a start whose virtual machine is gone.
+func (p Provider) DropInput(start worker.Folder) error {
+	_, err := startOf(start)
+	if err != nil {
+		return err
+	}
+
+	err = os.Remove(filepath.Join(start.Dir, inputFile))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+
+	return errors.Join(err)
+}

@@ -47,13 +47,13 @@ func (noFolders) Intend(context.Context, worker.Intent) error { return nil }
 
 func (noFolders) Received(context.Context, worker.Folder, worker.ClaimAnswer) error { return nil }
 
-func (noFolders) Boot(
-	context.Context,
-	worker.Folder,
-	func(context.Context) bool,
-) error {
+func (noFolders) Boot(context.Context, worker.Folder, func(context.Context) bool) error {
 	return nil
 }
+
+func (noFolders) Input(context.Context, worker.Folder, []byte) error { return nil }
+
+func (noFolders) DropInput(context.Context, worker.Folder) error { return nil }
 
 // disks stands in for the folders of the workloads from the server.
 type disks struct {
