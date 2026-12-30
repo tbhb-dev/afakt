@@ -5,6 +5,7 @@
 package supervisor
 
 import (
+	"cmp"
 	"context"
 	"crypto/x509"
 	"errors"
@@ -12,7 +13,6 @@ import (
 	"io"
 	"net"
 	"os"
-	"slices"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/guestclient"
@@ -33,6 +33,9 @@ var (
 type Supervisor struct {
 	Proxy  string
 	Stderr io.Writer
+	// OutputDir holds stdout and stderr from the main container. Empty uses ".".
+	//exhaustruct:optional
+	OutputDir string
 }
 
 // Supervise owns the boot's listener. The provider owns the VM and stops it
@@ -58,7 +61,9 @@ func (s Supervisor) Supervise(
 		return nil, err
 	}
 
-	err = createAndStart(ctx, guest, start, certificate, github)
+	mainTaskID := "main"
+
+	err = createAndStart(ctx, guest, start, certificate, github, mainTaskID)
 	if err != nil {
 		cancel()
 
@@ -73,8 +78,8 @@ func (s Supervisor) Supervise(
 		guest: guest, proxy: proxy, container: start.Create.Name, cancel: cancel,
 		ended: make(chan struct{}), outputDone: make(chan struct{}), err: nil,
 	}
-	close(session.outputDone) // This start has no attached output stream.
 
+	go session.drainOutput(ctx, mainTaskID, cmp.Or(s.OutputDir, "."), s.Stderr)
 	go session.awaitExit(ctx, start.Exited)
 
 	return session, nil
@@ -217,6 +222,7 @@ func createAndStart(
 	start vmprovider.Boot,
 	certificate string,
 	github bool,
+	taskID string,
 ) error {
 	clock := guestclient.Clock{Now: time.Now().UTC().Format(time.RFC3339Nano)}
 
@@ -243,7 +249,11 @@ func createAndStart(
 		}
 	}
 
-	request := guestclient.ContainerStart{TaskId: nil, TtySize: nil}
+	if start.OnAttach != nil && !start.OnAttach() {
+		return errStopped
+	}
+
+	request := guestclient.ContainerStart{TaskId: &taskID, TtySize: nil}
 
 	_, err = guest.StartContainerWithResponse(ctx, create.Name, request)
 	if err != nil {
@@ -260,7 +270,6 @@ func createAndStart(
 func container(start vmprovider.Boot, certificate string, github bool) guestclient.ContainerCreate {
 	create := start.Create
 	create.Hold, create.Tty, create.Stdin = false, false, false
-	create.Args = new(slices.Clone(start.Receipt.Command))
 	setEnvironment(&create, start.Receipt.LLMProfile, certificate, github)
 
 	return create
