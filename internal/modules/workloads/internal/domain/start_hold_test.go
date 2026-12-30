@@ -143,6 +143,10 @@ func TestHoldBySender(t *testing.T) {
 			func(s *situation) { s.start.StopRequestedAt = time.Unix(2, 0) },
 			standings{repeats, refused, holds, holds, refused, refused},
 		},
+		"reserved, another worker": {
+			workloads.StartReserved, func(s *situation) { s.claim.WorkerID = "x" },
+			standings{refused, refused, refused, refused, refused, refused},
+		},
 		// A claim alone gets the end of a start that it doesn't hold.
 		"ended, another worker": {
 			workloads.StartEnded, func(s *situation) { s.claim.WorkerID = "x" },

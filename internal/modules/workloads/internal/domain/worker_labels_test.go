@@ -86,6 +86,32 @@ func TestChangeLabels(t *testing.T) {
 	})
 }
 
+func TestChangeLabelsRejectsBatch(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []struct {
+		change workloads.LabelChange
+		want   error
+	}{
+		{workloads.LabelChange{Op: workloads.LabelAdd, Key: "os", Value: "x"}, workloads.ErrInvalidLabel},
+		{workloads.LabelChange{Op: workloads.LabelReplace, Key: "absent", Value: "x"}, workloads.ErrNoLabel},
+	} {
+		before := map[string]string{"existing": ""}
+		changes := []workloads.LabelChange{
+			{Op: workloads.LabelAdd, Key: "added", Value: "x"},
+			test.change,
+		}
+		after, err := domain.ChangeLabels(before, changes)
+		if after != nil || !errors.Is(err, test.want) {
+			t.Errorf("%+v left %v and returned %v, want %v", test.change, after, err, test.want)
+		}
+
+		if !maps.Equal(before, map[string]string{"existing": ""}) {
+			t.Errorf("changed caller's labels: %v", before)
+		}
+	}
+}
+
 // modelChanges is what ChangeLabels has to do with a few changes to a few labels.
 func modelChanges(
 	before map[string]string, changes []workloads.LabelChange,

@@ -75,3 +75,34 @@ func TestReservableWorkerMatch(t *testing.T) {
 		t.Error("expected other worker not to be reservable")
 	}
 }
+
+func TestReservableStart(t *testing.T) {
+	t.Parallel()
+
+	at := now()
+	for _, test := range []struct {
+		name       string
+		state      workloads.StartState
+		retryAfter time.Time
+		stop       time.Time
+		terminate  time.Time
+		want       bool
+	}{
+		{name: "waiting without a worker", state: workloads.StartWaiting, want: true},
+		{name: "withdrawn at retry time", state: workloads.StartWithdrawn, retryAfter: at, want: true},
+		{name: "withdrawn before retry time", state: workloads.StartWithdrawn, retryAfter: at.Add(time.Second)},
+		{name: "already reserved", state: workloads.StartReserved},
+		{name: "stop requested", state: workloads.StartWaiting, stop: at},
+		{name: "termination requested", state: workloads.StartWaiting, terminate: at},
+	} {
+		var start domain.StartRecord
+		start.State, start.RetryAfter, start.StopRequestedAt = test.state, test.retryAfter, test.stop
+		job := workloads.WorkloadRecord{
+			State:                  workloads.WorkloadWaiting,
+			TerminationRequestedAt: test.terminate,
+		}
+		if got := domain.Reservable(job, start, "w", at); got != test.want {
+			t.Errorf("%s: reservable = %t, want %t", test.name, got, test.want)
+		}
+	}
+}

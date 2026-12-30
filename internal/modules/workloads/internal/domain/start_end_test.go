@@ -4,6 +4,7 @@
 package domain_test
 
 import (
+	"reflect"
 	"testing"
 	"time"
 
@@ -166,6 +167,12 @@ func TestEndings(t *testing.T) {
 	t.Parallel()
 
 	var waiting domain.StartRecord
+	waiting.State = workloads.StartWaiting
+
+	if after, changed := domain.End(waiting, domain.Lost("why"), now()); changed ||
+		!reflect.DeepEqual(after, waiting) {
+		t.Errorf("lost end changed a waiting start: %+v", after)
+	}
 
 	empty, gone := workloads.StreamEmpty, workloads.StreamMissing
 
@@ -243,12 +250,44 @@ func TestOutcomeAndConfirmedEnd(t *testing.T) {
 	if _, changed := domain.RecordOutcome(ended, none); changed {
 		t.Error("an ended start takes an outcome")
 	}
+
+	again, changed := domain.End(ended, domain.Lost("why"), now().Add(time.Hour))
+	if changed || !reflect.DeepEqual(again, ended) {
+		t.Errorf("a second end changed the start: %+v", again)
+	}
+}
+
+func TestLostKeepsRecordedOutcome(t *testing.T) {
+	t.Parallel()
+
+	start := recorded(t)
+	start.OutputMissing = true
+	start.Stdout.Size = 5
+	start.Stdout.Sealed, start.Stderr.Sealed = true, true
+
+	after := endOf(t, start, domain.Lost("why"))
+	wantEnd(t, after, end{
+		workloads.OutcomeSucceeded, "", "", workloads.StreamComplete, workloads.StreamEmpty, true,
+	})
+}
+
+func TestConfirmedEndWithoutOutcome(t *testing.T) {
+	t.Parallel()
+
+	var result workloads.Result
+	code := 0
+	result.ExitCode, result.Stdout.Missing = &code, true
+
+	after := endOf(t, claimed(), domain.Confirmed(result, true))
+	wantEnd(t, after, end{
+		workloads.OutcomeSucceeded, "", "", workloads.StreamMissing, workloads.StreamEmpty, true,
+	})
 }
 
 func TestRecordOutcomeKeepsMissing(t *testing.T) {
 	t.Parallel()
 
-	var none, stderrMissing workloads.Result
+	var none, stdoutMissing, stderrMissing workloads.Result
 
 	missing := claimed()
 	missing.OutputMissing, missing.Stdout.Missing = true, true
@@ -256,6 +295,13 @@ func TestRecordOutcomeKeepsMissing(t *testing.T) {
 	afterMissing, changed := domain.RecordOutcome(missing, none)
 	if !changed || !afterMissing.OutputMissing || !afterMissing.Stdout.Missing {
 		t.Errorf("lost missing flag: %+v", afterMissing)
+	}
+
+	stdoutMissing.Stdout.Missing = true
+
+	afterStdout, changed := domain.RecordOutcome(claimed(), stdoutMissing)
+	if !changed || !afterStdout.OutputMissing || !afterStdout.Stdout.Missing {
+		t.Errorf("lost stdout missing flag: %+v", afterStdout)
 	}
 
 	stderrMissing.Stderr.Missing = true

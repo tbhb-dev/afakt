@@ -52,6 +52,12 @@ func TestCleanText(t *testing.T) {
 		t.Errorf("got %q", got)
 	}
 
+	full := strings.Repeat("é", domain.MaxRefusalText)
+	if got := domain.CleanText(full + "x"); got != full {
+		t.Errorf("cleaned long text to %d runes, want %d unchanged runes",
+			utf8.RuneCountInString(got), domain.MaxRefusalText)
+	}
+
 	rapid.Check(t, func(run *rapid.T) {
 		text := rapid.StringN(0, 3*domain.MaxRefusalText, -1).Draw(run, "text")
 		got := domain.CleanText(
