@@ -143,49 +143,6 @@ components:
   domain_watchdog: {in: internal/domain/watchdog}
   domain_worker: {in: internal/domain/worker}
   domain_workload: {in: internal/domain/workload}
-  # the types of the workloads module, and the two packages that they need
-  workloads_root: {in: internal/modules/workloads}
-  workloads_domain: {in: internal/modules/workloads/internal/domain}
-  workloads_app: {in: internal/modules/workloads/internal/app}
-  workloads_store: {in: internal/modules/workloads/internal/store}
-  workloads_storetest: {in: internal/modules/workloads/internal/store/storetest}
-  platform_idbytes: {in: internal/platform/idbytes}
-  platform_typeid: {in: internal/platform/typeid}
-  platform_bytesize: {in: internal/platform/bytesize}
-  platform_egress: {in: internal/platform/egress}
-  platform_atomicfile: {in: internal/platform/atomicfile}
-  platform_files: {in: internal/platform/osdrivers/files}
-  platform_folders: {in: internal/platform/osdrivers/folders}
-  platform_ownership: {in: internal/platform/ownership}
-  platform_privatefolder: {in: internal/platform/privatefolder}
-  platform_databasetest: {in: internal/platform/database/databasetest}
-  platform_database: {in: internal/platform/database}
-  platform_database_postgres: {in: internal/platform/database/postgres}
-  platform_database_sqlite: {in: internal/platform/database/sqlite}
-  platform_pgtest: {in: internal/platform/testutil/pgtest}
-  platform_sqlitetest: {in: internal/platform/testutil/sqlitetest}
-  platform_capture: {in: internal/platform/capture}
-  platform_cli: {in: internal/platform/cli}
-  platform_cli_service: {in: internal/platform/cli/service}
-  platform_cliprompt: {in: internal/platform/cliprompt}
-  platform_config: {in: internal/platform/config}
-  platform_dropwriter: {in: internal/platform/dropwriter}
-  platform_errs: {in: internal/platform/errs}
-  platform_history: {in: internal/platform/history}
-  platform_hostresources: {in: internal/platform/hostresources}
-  platform_lintpackages: {in: internal/platform/lintpackages}
-  platform_diskspace: {in: internal/platform/osdrivers/diskspace}
-  platform_memory: {in: internal/platform/osdrivers/memory}
-  platform_process: {in: internal/platform/osdrivers/process}
-  platform_signals: {in: internal/platform/osdrivers/signals}
-  platform_sockets: {in: internal/platform/osdrivers/sockets}
-  platform_terminal: {in: internal/platform/osdrivers/terminal}
-  platform_program: {in: internal/platform/program}
-  platform_safego: {in: internal/platform/safego}
-  platform_stackdump: {in: internal/platform/stackdump}
-  platform_testutil: {in: internal/platform/testutil}
-  platform_testutil_cli: {in: internal/platform/testutil/cli}
-  platform_vmimagetest: {in: internal/platform/testutil/vmimagetest}
   app_agent: {in: internal/app/agent}
   app_kb: {in: internal/app/kb}
   app_llmgateway: {in: internal/app/llmgateway}
@@ -359,7 +316,6 @@ components:
 vendors:
   cgo: {in: C}
   cobra: {in: github.com/spf13/cobra}
-  goose: {in: github.com/pressly/goose/v3}
   dns: {in: [codeberg.org/miekg/dns, codeberg.org/miekg/dns/**]}
   temporal_client: {in: go.temporal.io/sdk/client}
   temporal_sdk: {in: [go.temporal.io/sdk/**, go.temporal.io/api/**]}
@@ -510,63 +466,6 @@ deps:
   # A workload knows nothing of agents, so domain_workload and app_workload never list a package of theirs.
   domain_worker: {mayDependOn: [domain_worker], canUse: [rapid]}
   domain_workload: {mayDependOn: [domain_workload], canUse: [rapid]}
-  workloads_root: {mayDependOn: [workloads_root, platform_bytesize], canUse: [rapid]}
-  workloads_domain: {mayDependOn: [workloads_domain, workloads_root, platform_egress], canUse: [rapid]}
-  workloads_app:
-    mayDependOn: [workloads_app, workloads_root, workloads_domain, platform_egress, platform_idbytes,
-                  platform_typeid]
-    canUse: [rapid]
-  workloads_store:
-    mayDependOn: [workloads_store, workloads_app, workloads_domain, workloads_root, platform_database,
-                  # Only its test opens a database and runs the contracts.
-                  workloads_storetest, platform_database_postgres, platform_database_sqlite,
-                  platform_pgtest, platform_sqlitetest]
-  workloads_storetest:
-    mayDependOn: [workloads_storetest, workloads_store, workloads_app, workloads_domain,
-                  workloads_root, platform_database, platform_idbytes, platform_typeid]
-    canUse: [rapid]
-  platform_idbytes: {mayDependOn: [platform_idbytes]}
-  platform_typeid: {mayDependOn: [platform_typeid], canUse: [rapid]}
-  platform_bytesize: {mayDependOn: [platform_bytesize], canUse: [rapid]}
-  platform_egress: {mayDependOn: [platform_egress]}
-  platform_database: {mayDependOn: [platform_database, platform_typeid], canUse: [goose]}
-  platform_atomicfile: {mayDependOn: [platform_atomicfile, platform_files]}
-  platform_files: {mayDependOn: [platform_files, platform_atomicfile], canUse: [rapid, xsys]}
-  platform_folders: {mayDependOn: [platform_folders], canUse: [rapid, xsys]}
-  platform_ownership: {mayDependOn: [platform_ownership]}
-  platform_privatefolder: {mayDependOn: [platform_privatefolder, platform_folders]}
-  platform_databasetest: {mayDependOn: [platform_database, platform_ownership, platform_typeid]}
-  platform_database_postgres:
-    mayDependOn: [platform_database_postgres, platform_database, platform_ownership, platform_databasetest,
-                  platform_pgtest]
-    canUse: [pgx]
-  platform_database_sqlite:
-    mayDependOn: [platform_database_sqlite, platform_database, platform_atomicfile, platform_files,
-                  platform_ownership, platform_privatefolder, platform_databasetest, platform_sqlitetest]
-    canUse: [sqlite]
-  platform_pgtest: {mayDependOn: [platform_pgtest, platform_database, platform_database_postgres]}
-  platform_sqlitetest: {mayDependOn: [platform_sqlitetest, platform_database, platform_database_sqlite]}
-  platform_capture: {mayDependOn: [platform_capture]}
-  platform_cli: {mayDependOn: [platform_cli, platform_errs], canUse: [cobra, pty, term]}
-  platform_cli_service:
-    mayDependOn: [platform_cli_service, platform_cli, platform_config, platform_testutil_cli]
-    canUse: [cobra]
-  platform_cliprompt: {mayDependOn: [platform_terminal], canUse: [pty, rapid, term]}
-  platform_config: {mayDependOn: [platform_config, platform_folders], canUse: [toml]}
-  platform_history: {mayDependOn: [platform_history, platform_typeid]}
-  platform_hostresources: {mayDependOn: [platform_hostresources, platform_diskspace, platform_memory]}
-  platform_lintpackages: {mayDependOn: [platform_lintpackages], canUse: [modfile]}
-  platform_diskspace: {mayDependOn: [platform_diskspace], canUse: [xsys]}
-  platform_memory: {mayDependOn: [platform_memory], canUse: [xsys]}
-  platform_process: {mayDependOn: [platform_process], canUse: [xsys]}
-  platform_signals: {mayDependOn: [platform_signals]}
-  platform_sockets: {mayDependOn: [platform_sockets], canUse: [xsys]}
-  platform_terminal: {mayDependOn: [platform_terminal], canUse: [charm_windows, rapid, xsys]}
-  platform_program: {mayDependOn: [platform_atomicfile, platform_files]}
-  platform_stackdump: {mayDependOn: [platform_stackdump, platform_signals], canUse: [rapid]}
-  platform_testutil: {mayDependOn: [platform_testutil], canUse: [testscript]}
-  platform_testutil_cli: {canUse: [cobra]}
-  platform_vmimagetest: {canUse: [oci_registry]}
   app_agent:
     mayDependOn: [app_agent, domain_agent, domain_llmprofile, domain_typeid, domain_workload, s_idbytes]
     canUse: [rapid]
