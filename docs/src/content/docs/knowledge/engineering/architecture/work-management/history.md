@@ -50,6 +50,7 @@ Some records have a history of their own. Everything else is a part. It's in the
 | [Integrations](../project-management/integrations.md) | Integrations, forge connections, installations, outside accounts, and external records | What an integration syncs, and in which direction |
 | [Pulls](pulls.md) | Repositories, branches, pulls, heads, and merges | The blockers and pauses of a pull |
 | [Work items](work-items.md) | Work items and plans | The criteria, blockers, and pauses of an item |
+| [Builds](workflows/build/index.md) | Builds | |
 | [Reviews and checks](reviews.md) | Reviews, verdicts, findings, and checks | The answers to findings |
 | [Questions](questions.md) | Questions and answers | The choices |
 | [Requirements](requirements.md) | Verifications and validations | |
@@ -68,16 +69,16 @@ This matters for a pause or a comment. Each gives a record a new revision but no
 
 ## Texts
 
-The description of a pull can reach 256 KiB. On a public repository, any stranger can open a pull and then edit it for weeks. Without a limit, one of them could fill the disk. A credential can also be in any text, however short. These rules cover both:
+The description of a pull can reach 256 KiB. On a public repository, any stranger can open a pull and then edit it for weeks. Without a limit, one of them could fill the disk. Even a short text can contain a credential. These rules cover both:
 
-- **afakt keeps every text that somebody writes outside the revision,** which has only a reference to it. That includes a title, a comment, and the reason. Equal texts can share one copy.
+- **afakt keeps every text that somebody writes outside the revision,** which has only a reference to it. That includes a title, a comment, and the reason. Equal texts can share one copy, which stays as long as any record needs it.
 - **The old texts of one record can take up 10 MiB together.** Above that, afakt removes the oldest one first. It never removes the current text, or one that a verdict, a build, or a merge relied on.
-- **The revision stays,** with its author and time. Reading it then says that afakt no longer keeps the text, and never shows an empty one.
-- **The operator can remove any old text,** for example one with a credential in it. It's then gone from every record that had it. afakt records who removed it, and when. To remove a current text, write a new one first.
+- **The revision stays.** It still shows who made the change and when. Reading it then says that afakt no longer keeps the text, and never shows an empty one.
+- **The operator can remove any old text,** for example one with a credential in it. It's then gone from every old revision that had it. A record that has the same text now keeps it until somebody writes a new one. afakt records who removed it, and when. To remove a current text, write a new one first.
 
 ## Reading
 
-Whoever can read a record can read its history. The history doesn't get anybody past the rule for [edits from outside](../project-management/integrations.md#edits-from-outside): an agent doesn't get a stranger's text from an old revision before somebody has accepted that text. The API has it below the record, and `afakt` next to the command that shows the record. Their names follow with the routes and commands.
+Whoever can read a record can read its history. An agent can read a stranger's text in an old revision only after someone accepts that text, as for [edits from outside](../project-management/integrations.md#edits-from-outside). The API has it below the record, and `afakt` next to the command that shows the record. Their names follow with the routes and commands.
 
 | Action | What it gives |
 | --- | --- |
