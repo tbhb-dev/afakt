@@ -98,7 +98,12 @@ func TestCheckStops(t *testing.T) {
 	} {
 		home := t.TempDir()
 		write(t, home, testCase.file, testCase.content)
-		requireCode(t, check(t.Context(), provider, home, testCase.token), testCase.code, testCase.token)
+		requireCode(
+			t,
+			check(t.Context(), provider, home, testCase.token),
+			testCase.code,
+			testCase.token,
+		)
 		noLeak(t, logs.String(), testCase.token)
 
 		_, err := os.Stat(filepath.Join(home, "work"))

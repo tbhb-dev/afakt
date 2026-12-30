@@ -1020,6 +1020,8 @@ internal/modules/models/afaktworkloadproxy/module.go Module.Dial
 internal/modules/models/afaktworkloadproxy/module.go Module.Run
 internal/modules/models/afaktworkloadproxy/module.go New
 internal/modules/models/faults/faults.go All
+internal/modules/models/faults/faults.go ProviderUnreachable
+internal/modules/models/faults/faults.go ServerHangs
 internal/modules/models/internal/adapters/llmlink/client.go Client.Send
 internal/modules/models/internal/adapters/llmlink/client.go Client.sendError
 internal/modules/models/internal/adapters/llmlink/client.go New
