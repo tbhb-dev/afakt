@@ -1,14 +1,14 @@
 ---
 type: RFC Page
 title: Tests and trials
-description: The results of trials with virtual passkeys, the browser's history, and OAuth libraries, and the tests that follow from them.
+description: The results of trials with virtual passkeys, browsers, OAuth libraries, and attacks on the design, and the tests that follow from them.
 x-afakt-id: 01mb3yy5pwfvfs6xbt4s3ejw7m
 generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-30T17:20:00Z"
 x-afakt-relations: {part-of: [index.md]}
 tags: [security, web-ui]
-sidebar: {label: Tests and trials, order: 7}
+sidebar: {label: Tests and trials, order: 9}
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -16,7 +16,7 @@ sidebar: {label: Tests and trials, order: 7}
 
 # Tests and trials
 
-All trials here ran on 2026-12-30, on one Linux host.
+All trials here ran on 2026-12-30, on Linux. The ones for the [threat model](threat-model.md) start with [one answer for two requests](#one-answer-for-two-requests). They used made-up keys and only loopback addresses, and names such as `web.tail1234.ts.net` led there too.
 
 ## Virtual passkeys
 
@@ -74,7 +74,93 @@ Both ran with one public client and the scope `api`, without `openid`, and with 
 
 The checks of a request without PKCE and of the metadata called the first library directly, without a client.
 
-Stores in memory say little about simultaneous requests, and that check has to run again with afakt's database.
+Stores in memory say little about simultaneous requests. The [next trial of this library](#tokens-in-a-database) used databases.
+
+## One answer for two requests
+
+A server in Go with `go-webauthn` v0.18.2 got answers from `virtualwebauthn` v1.0.5. It ran once with only the library's checks, and once with [afakt's own](sessions.md#approvals):
+
+| Answer | The library alone | With afakt's checks |
+| --- | --- | --- |
+| For one action, sent with a second one | **Accepted** | Refused |
+| The same answer again | **Accepted** | Refused |
+| To a sign-in, sent as an approval | **Accepted** | Refused |
+| Requested in one session, sent in another | **Accepted** | Refused |
+| With a counter that went back | **Accepted,** with a mark in the result | Refused |
+| With the counter at zero, twice | Accepted | Accepted |
+| From another port, another name, a name below the web UI's, or without HTTPS | Refused | Refused |
+
+After a copy of the passkey had signed with the highest counter, the server refused the operator's own one. Whoever can do that has the private key.
+
+## Tokens in a database
+
+`authelia.com/provider/oauth2` v0.4.10 ran with a store of about 250 lines. It used SQLite once and PostgreSQL once. Both gave the same results, except in the second row. The rows about processes, day 90, and kinds of tokens ran with SQLite alone:
+
+| Case | Result |
+| --- | --- |
+| Renewal by two requests at once, with one refresh token, 50 times | One got new tokens, and each time the sign-in had ended afterward |
+| The same, with a store without transactions | One got new tokens. But the sign-in **went on** in 19 of 50 cases with SQLite, and in 45 of 50 with PostgreSQL |
+| A used refresh token comes back later | Refused, and the newest tokens stopped working |
+| The same, and the store returns the error without the original grant | Status 500, and the newest tokens **went on working** |
+| Renewal by two processes from one file, with a lock on it, 20 times | One renewed, and the other took its new token. The sign-in went on each time |
+| The same without the lock | One failed, and the sign-in had ended each time |
+| One approved device code, with eight requests at once, 30 times | One got tokens. The others counted as a replay, and ended them again |
+| A question that started before the yes writes its time after it, as a whole row | The server had **lost** the yes |
+| The same, but it writes only the time | The yes stayed |
+| A renewal ten minutes before day 90 | An access token for an hour that **worked after day 90.** With `RefreshTokenMaximumLifespan`, it lasted ten minutes |
+| A refresh token in `IntrospectToken`, with `access_token` as the kind to check | **Accepted.** The result says `refresh_token`. With `afakt_at_` in the place of its own start, refused |
+| An access token at the token endpoint | Refused |
+
+## Made-up headers
+
+A small server had a copy of the checks in [`web.go`](../../../../../../../internal/adapter/inbound/web/web.go), and a session of two halves. A proxy stood in front, made with Go's `httputil.ReverseProxy`. It ended the encryption, and passed on the client's headers. Each request went through the proxy, and also past it to the server's own port:
+
+| Request | Answer on both ways |
+| --- | --- |
+| Another `Host`, or the address of the listener | 403 |
+| Another `Host`, and the right one in `X-Forwarded-Host` and `Forwarded` | 403 |
+| Another address in the request's first line | 403 |
+| Two `Host` headers | 400, from Go itself |
+| The right `Origin` and `Sec-Fetch-Site`, made up, without a session | 403 |
+| The same with `X-Forwarded-For: 127.0.0.1`, `X-Real-IP`, and `Tailscale-User-Login` | 403, although the made-up address and name got to the server |
+| Two `Sec-Fetch-Site`, or two session cookies | 403 |
+| The cookie without the key, or the key without the cookie | 403 |
+| Both halves, as a thief would send them | 200 |
+
+For the server, each request through the proxy came from `127.0.0.1`.
+
+**Go's server refuses a header with an escape character.** But it accepts the control character `CSI`, which some terminals read as the start of a command. It also accepts a character that turns the text around.
+
+**Requests without end:** 100,000 open challenges take 45 MB. Over 64 connections, a program started about 19,000 a second. If the server only kept the newest 100,000, it would drop the operator's own one after 5 seconds. That's the reason for [challenges that the server doesn't store](sessions.md#signing-in).
+
+## Neighbors of the name
+
+In Chromium 160 and Firefox 162, the test signed in to the web UI, and then opened a page at another address. It did this for two names of the web UI. One was `web.tail1234.ts.net`, whose parent is below a public suffix, as with a private network's service. At `afakt.example.com`, the parent is an ordinary domain. Everything came out the same:
+
+| Page at | Counts as | Cookie sent with its `fetch` or form | Cookie sent with a link |
+| --- | --- | --- | --- |
+| Another name below the same parent | `same-site` | **Yes** | Yes |
+| A name below the web UI's | `same-site` | **Yes** | Yes |
+| Another port of the web UI's name | `same-site` | **Yes** | Yes |
+| The same name in another private network | `cross-site` | No | Yes |
+| A forwarded port, `http://127.0.0.1:PORT` | `cross-site` | No | Yes |
+
+- **The checks refused each `fetch` and each form,** also those with the cookie. The pages never got to read an answer.
+- **The web UI didn't show up in a frame,** and a page that opened the web UI in a window lost its handle to it.
+- **Planted cookies:** the browsers refused `__Host-afakt-session` with a `Domain`. Before the sign-in, a page on another port of the same name could plant one without a `Domain`, and the sign-in replaced it. After the sign-in, pages couldn't change the cookie anymore.
+- **On the way to `/oauth/authorize`,** a link or a script of another page gave `same-site` or `cross-site`, and so did its redirect. An address that a person types gave `none`. That stays so if the address leads to another page first, which then redirects, as [the standard](https://www.w3.org/TR/fetch-metadata/#sec-fetch-site-header) suggests.
+
+**Passkeys,** in Chromium with a virtual device below the browser. The device had a passkey for the name that the page requested:
+
+| Page at | Requests the web UI's name | Requests its parent domain |
+| --- | --- | --- |
+| Another name below the same parent | `SecurityError` | Signed, with the page's own address |
+| The same name in another private network | `SecurityError` | `SecurityError` |
+| A name below the web UI's, or another port of its name | **Signed,** with the page's own address | Signed, with the page's own address |
+
+The library refuses each of these addresses, as the first table shows.
+
+**WebKit didn't run here.** It ended while it opened its first page, and the reason isn't clear. An [earlier test](../../../../../constraints/cookies-shared-by-ports.yaml) on macOS had the same result for cookies on another port.
 
 ## The tests
 
@@ -82,19 +168,23 @@ Stores in memory say little about simultaneous requests, and that check has to r
 
 | Test | Runs | Checks |
 | --- | --- | --- |
-| The whole path, in `test/e2e` | The built server and command, in all three browsers | `afakt admin passkey create` runs in a terminal that the test controls. In the browser, Playwright's device enrolls. The test compares the number and answers yes, and then signs out and in |
+| The whole path, in `test/e2e` | The built server and command, in all three browsers | `afakt admin passkey create` runs in a terminal that the test controls. In the browser, Playwright's device enrolls. The test reads the number from the page and types it, and then signs out and in |
 | The browser's own checks, in `test/e2e` | Chromium, with the DevTools protocol | The relying party ID is right for the page's name. A device without verification doesn't get in |
-| The commands, in `test/e2e` | The same server | `afakt auth login` waits, and the test approves its code in the web UI. After `delete`, the command's next request fails. In a workload, `afakt auth login` refuses |
-| Refusals, in `internal/modules/users` | Go, with `virtualwebauthn` | A wrong address, no verification, an old or used challenge, a counter that goes backward, a deleted passkey, and a yes for a number that a newer passkey replaced |
-| Codes and tokens, in `internal/modules/users` | Go, against each of the two databases | Simultaneous requests with one code, a used refresh token, a passkey deleted between the approval and the tokens, each limit of time with a clock that the test sets |
-| The [rules that afakt adds](oauth.md#checks-in-the-library-and-in-afakt), in `internal/modules/users` | Go, with requests to afakt's own endpoints | After five wrong codes, the session waits. Device codes over the limit fail. The server refuses a request without PKCE or with `plain`. Without a session, `/oauth/authorize` never redirects, also not with an error. Both pages have the web UI's headers, and no answer lets another site read it. The metadata has the fields of its step, and no others |
+| The commands, in `test/e2e` | The same server | `afakt auth login` waits, and the test approves its code in the web UI and types the number from there. Without the number, and after three wrong ones, there's no token. After `delete`, the command's next request fails. In a workload, `afakt auth login` refuses |
+| Refusals, in `internal/modules/users` | Go, with `virtualwebauthn` | A wrong address, no verification, an old or used challenge, a counter that goes backward, a deleted passkey, and a number that a newer passkey replaced. An answer that doesn't fit the action, the session, or the kind of its challenge |
+| Codes and tokens, in `internal/modules/users` | Go, against each of the two databases | Simultaneous requests with one code, a used refresh token, a passkey deleted between the approval and the tokens, each limit of time with a clock that the test sets. A late question after a yes, and a store that fails in the middle |
+| Each [kind of credential](threat-model.md#credentials-that-somebody-could-mix-up) at each API, in `test/e2e` | The built server | One request for each cell of that table. Only the cells with a yes get in |
+| Other pages, in `test/e2e` | Chromium, Firefox, and WebKit | The [trial with neighbors](#neighbors-of-the-name), against the built server. `/oauth/authorize` refuses each page |
+| Secrets in records, in `test/e2e` | The built server and command | After every kind of sign-in with marked values, the test finds none of them in logs, traces, and records |
+| Long connections, in `test/e2e` | The built server | After `delete`, a connection for events and one for a terminal end at once |
+| The [rules that afakt adds](oauth.md#checks-in-the-library-and-in-afakt), in `internal/modules/users` | Go, with requests to afakt's own endpoints | After five wrong codes, the session waits. With 10,001 device codes, the oldest one no longer works. The server refuses a request without PKCE or with `plain`. The `POST` endpoints refuse a request with `Origin`. Without a session, `/oauth/authorize` never redirects, also not with an error. Both pages have the web UI's headers, and no answer lets another site read it. The metadata has the fields of its step, and no others |
 | All other tests of the web UI | One browser | Start from the saved session of the first test |
 
 - **A test that signs in enrolls its own passkey.** If it shared a copy with another test, both would send the same counter, and the server would refuse the later one.
 - **The key of a session is in `localStorage`,** which Playwright saves with the state. It doesn't save `sessionStorage`.
 - **CI needs Firefox and WebKit.** The [present rules](../../../../../../../rules/playwright/README.md) bring only Chromium, and the other two need more system libraries.
 
-**A person tries the real devices once** before the first release: 1Password, an iPhone, Android, and Safari on a Mac. No test covers those.
+**A person tries the real devices once** before the first release: 1Password, an iPhone, Android, and Safari on a Mac. No test covers those. They also find out which passkey app [signs without a check of the person](security.md#a-passkey-app-that-doesnt-ask). For 1Password's extension, that's once with its desktop app and once without.
 
 ## Unknowns
 
@@ -102,5 +192,6 @@ Stores in memory say little about simultaneous requests, and that check has to r
 | --- | --- |
 | Safari and 1Password at `http://afakt.localhost` | The step for your own computer |
 | Whether passkeys enrolled in 1Password on one computer work on the others at once | The manual's words on further devices |
-| The library's behavior with SQLite and PostgreSQL, and with simultaneous requests | The device code |
+| The value of `Sec-Fetch-Site` when `afakt` opens the browser, on macOS, Linux, and Windows, and in Safari. The standard suggests `none` | A browser on the same computer |
+| Whether 1Password's extension still signs without asking | Nothing. It decides what the manual says |
 | Whether launchd's port and the second name work with a sign-in | The step for your own computer |
