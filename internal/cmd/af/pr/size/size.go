@@ -7,7 +7,6 @@ package size
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -22,14 +21,6 @@ import (
 const (
 	codeLimit = 400
 	rawLimit  = 1500
-)
-
-// ExemptVariable names the environment variable with patterns that don't count.
-const ExemptVariable = "PR_SIZE_EXEMPT"
-
-// ErrOverLimit reports a change that's too large.
-var ErrOverLimit = errors.New(
-	"the change is over the size limit, so split it into stacked pull requests",
 )
 
 // NewCmdSize constructs the size command.
@@ -51,7 +42,7 @@ Prose, generated files, and vendored files don't count. Neither do paths with
 
 The environment variable %s leaves out more paths. It has patterns as in
 .gitattributes, separated by colons, such as internal/app/**:api/**. A line with
-pr-size in .gitattributes wins over it.`, codeLimit, rawLimit, ExemptVariable)
+pr-size in .gitattributes wins over it.`, codeLimit, rawLimit, prsize.ExemptVariable)
 	cmd.Args = cmdutil.WrapArgs(cobra.ExactArgs(2)) //nolint:mnd // BASE and HEAD.
 	cmd.RunE = func(command *cobra.Command, args []string) error {
 		output, err := mode()
@@ -60,7 +51,7 @@ pr-size in .gitattributes wins over it.`, codeLimit, rawLimit, ExemptVariable)
 		}
 
 		got, exempt, err := measure(command.Context(), ".", args[0], args[1],
-			strings.Split(deps.Getenv(ExemptVariable), ":"))
+			strings.Split(deps.Getenv(prsize.ExemptVariable), ":"))
 		if err != nil {
 			return err
 		}
@@ -78,9 +69,9 @@ func report(out io.Writer, got prsize.Size, exempt int, format string) error {
 
 	switch {
 	case exempt == 1:
-		note = ExemptVariable + " leaves out 1 file\n"
+		note = prsize.ExemptVariable + " leaves out 1 file\n"
 	case exempt > 1:
-		note = fmt.Sprintf("%s leaves out %d files\n", ExemptVariable, exempt)
+		note = fmt.Sprintf("%s leaves out %d files\n", prsize.ExemptVariable, exempt)
 	}
 
 	if format == cmdutil.ModeJSON {
@@ -107,7 +98,7 @@ func report(out io.Writer, got prsize.Size, exempt int, format string) error {
 	}
 
 	if got.Code > codeLimit || got.Raw > rawLimit {
-		return ErrOverLimit
+		return prsize.ErrOverLimit
 	}
 
 	return nil

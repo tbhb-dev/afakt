@@ -18,7 +18,7 @@ import (
 	"strings"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/cmd/af/pr/size"
+	"go.tbhb.dev/afakt/internal/prsize"
 )
 
 // askLimit is how long GitHub has for its answer.
@@ -269,15 +269,15 @@ func (c *checker) checkSize(ctx context.Context, base string) {
 	var out strings.Builder
 
 	err := c.size(ctx, &out, c.getenv, base, "HEAD")
-	if errors.Is(err, size.ErrOverLimit) && c.getenv(size.ExemptVariable) == "" {
+	if errors.Is(err, prsize.ErrOverLimit) && c.getenv(prsize.ExemptVariable) == "" {
 		patterns, askErr := c.askGitHub(ctx)
 		if askErr != nil {
-			out.WriteString(size.ExemptVariable + " isn't set, and " + askErr.Error() + "\n")
+			out.WriteString(prsize.ExemptVariable + " isn't set, and " + askErr.Error() + "\n")
 		} else {
 			out.Reset()
 
 			err = c.size(ctx, &out, func(name string) string {
-				if name == size.ExemptVariable {
+				if name == prsize.ExemptVariable {
 					return patterns
 				}
 
@@ -301,7 +301,7 @@ func (c *checker) askGitHub(ctx context.Context) (string, error) {
 
 	var out, stderr strings.Builder
 
-	err := c.run(ctx, &out, &stderr, "gh", "variable", "get", size.ExemptVariable,
+	err := c.run(ctx, &out, &stderr, "gh", "variable", "get", prsize.ExemptVariable,
 		"--repo", "tbhb-dev/afakt")
 	if err == nil {
 		return strings.TrimSpace(out.String()), nil

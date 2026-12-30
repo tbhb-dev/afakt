@@ -16,8 +16,8 @@ go_library(
     visibility = ["//:__subpackages__"],
     deps = [
         "//internal/cmd/af/factory",
-        "//internal/cmd/af/pr/size",
         "//internal/cmdutil",
+        "//internal/prsize",
         "//vendor/github.com/spf13/cobra",
     ],
 )
@@ -29,7 +29,7 @@ go_test(
     deps = [
         ":check",
         "//internal/cmd/af/factory",
-        "//internal/cmd/af/pr/size",
         "//internal/cmdutil",
+        "//internal/prsize",
     ],
 )

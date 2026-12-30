@@ -53,7 +53,15 @@ const (
 	sheBangMax = 200 // scc looks no further for an interpreter.
 )
 
-var errPattern = errors.New("a pattern in PR_SIZE_EXEMPT can't have a space, a tab, " +
+// ExemptVariable names the environment variable with patterns that don't count.
+const ExemptVariable = "PR_SIZE_EXEMPT"
+
+// ErrOverLimit reports a change that's too large.
+var ErrOverLimit = errors.New(
+	"the change is over the size limit, so split it into stacked pull requests",
+)
+
+var errPattern = errors.New("a pattern in " + ExemptVariable + " can't have a space, a tab, " +
 	"or a line break, or start with a quote or an exclamation mark")
 
 type change struct{ old, path string }

@@ -404,7 +404,7 @@ deps:
   af_pr:
     mayDependOn: [af_factory, af_pr_check, af_pr_size, af_pr_coverage, cmdutil, lintpackages, prsize]
     canUse: [cobra]
-  af_pr_check: {mayDependOn: [af_factory, af_pr_check, af_pr_size, cmdutil], canUse: [cobra]}
+  af_pr_check: {mayDependOn: [af_factory, af_pr_check, cmdutil, prsize], canUse: [cobra]}
   af_pr_coverage: {mayDependOn: [af_factory, af_pr_coverage, cmdutil], canUse: [cobra]}
   af_pr_size: {mayDependOn: [af_factory, af_pr_size, cmdutil, prsize], canUse: [cobra]}
   af_version: {mayDependOn: [af_factory, cmdutil], canUse: [cobra]}

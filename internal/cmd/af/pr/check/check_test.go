@@ -18,8 +18,8 @@ import (
 
 	"go.tbhb.dev/afakt/internal/cmd/af/factory"
 	"go.tbhb.dev/afakt/internal/cmd/af/pr/check"
-	"go.tbhb.dev/afakt/internal/cmd/af/pr/size"
 	"go.tbhb.dev/afakt/internal/cmdutil"
+	"go.tbhb.dev/afakt/internal/prsize"
 )
 
 var errFake = errors.New("fake failure")
@@ -363,7 +363,7 @@ func oversized(_ context.Context, out io.Writer, getenv func(string) string, _ .
 	_, _ = io.WriteString(out, "measured without <"+patterns+">\n")
 
 	if patterns != "big/**" {
-		return size.ErrOverLimit
+		return prsize.ErrOverLimit
 	}
 
 	return nil
