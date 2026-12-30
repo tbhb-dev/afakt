@@ -1,0 +1,9 @@
+POST /v1internal:streamGenerateContent?alt=sse HTTP/1.1
+Host: llm.afakt.internal
+User-Agent: antigravity/cli/1.6.4 (aidev_client; os_type=linux; arch=arm64; auth_method=consumer)
+Content-Length: 111
+Authorization: Bearer placeholder
+Content-Type: application/json
+Accept-Encoding: gzip
+
+{"project":"made-up","model":"gemini-3-flash","request":{"contents":[{"role":"user","parts":[{"text":"hi"}]}]}}

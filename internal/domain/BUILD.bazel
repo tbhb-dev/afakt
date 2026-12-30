@@ -46,5 +46,6 @@ sh_test(
     size = "small",
     srcs = ["gobco_packages_test.sh"],
     args = LOGIC_PACKAGES,
-    data = [":repo_files"],
+    # The script also reads the new tree of RFC 0018.
+    data = ["//internal:repo_files"],
 )
