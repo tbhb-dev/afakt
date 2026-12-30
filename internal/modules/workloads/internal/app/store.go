@@ -21,6 +21,9 @@ type Transactor interface {
 
 // Store is the server's records of the module. A store reads and writes, and the
 // use cases ask the domain what to write.
+//
+// The rules compare IDs as text. A store returns each ID in its canonical form,
+// with the prefix, and whoever calls a use case passes it in that form.
 type Store interface {
 	ClaimStore
 	StopStore
@@ -45,7 +48,7 @@ type StartRows interface {
 	// [workloads.ErrWorkloadNotFound].
 	LockStart(ctx context.Context, startID string) (domain.StartRecord, error)
 	// SaveStart writes a locked start with its output streams, and raises its
-	// revision.
+	// revision. It creates the record of a stream that has none.
 	SaveStart(ctx context.Context, start domain.StartRecord) error
 }
 
@@ -233,10 +236,11 @@ type OutputRecords interface {
 	OutputUsage(ctx context.Context, part workloads.OutputPart, now time.Time) (
 		domain.OutputUsage, error)
 	// MarkOutputMissing records that a stream of a locked start misses something
-	// for good.
+	// for good, and so does the start. It creates the record of a stream that has
+	// none.
 	MarkOutputMissing(ctx context.Context, startID string, stream workloads.Stream) error
 	// AppendPart records a stored part with its content, and moves the end of its
-	// stream behind it.
+	// stream behind it. It creates the record of a stream that has none.
 	AppendPart(ctx context.Context, part workloads.OutputPart, contentID string) error
 	// DiscardStreamContent discards everything that's still being written to a
 	// stream of a start.
