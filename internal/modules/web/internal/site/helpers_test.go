@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package web_test
+package site_test
 
 import (
 	"context"
@@ -9,7 +9,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"go.tbhb.dev/afakt/internal/adapter/inbound/web"
+	"go.tbhb.dev/afakt/internal/modules/web/internal/site"
 )
 
 const (
@@ -28,7 +28,7 @@ type sent struct {
 func listen(t *testing.T) http.Handler {
 	t.Helper()
 
-	listener, err := web.New(origin)
+	listener, err := site.New(origin)
 	if err != nil {
 		t.Error(err)
 

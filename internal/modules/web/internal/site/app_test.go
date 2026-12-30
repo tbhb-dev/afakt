@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package web_test
+package site_test
 
 import (
 	"net/http"

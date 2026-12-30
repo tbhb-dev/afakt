@@ -27,19 +27,19 @@ genrule(
 _APP = [] if "@platforms//os:windows" in HOST_CONSTRAINTS else ["page.tar"]
 
 go_library(
-    name = "web",
+    name = "site",
     srcs = [
         "doc.go",
         "files.go",
         "web.go",
     ],
     embedsrcs = ["page.html"] + _APP,  # keep
-    importpath = "go.tbhb.dev/afakt/internal/adapter/inbound/web",
-    visibility = ["//:__subpackages__"],
+    importpath = "go.tbhb.dev/afakt/internal/modules/web/internal/site",
+    visibility = ["//internal/modules/web:__subpackages__"],
 )
 
 go_test(
-    name = "web_test",
+    name = "site_test",
     srcs = [
         "files_internal_test.go",
         "helpers_test.go",
@@ -47,7 +47,7 @@ go_test(
     ],
     # The API's routes, which the test sends to this listener.
     data = ["//internal/adapter/inbound/httpapi:go_files"],
-    embed = [":web"],
+    embed = [":site"],
     visibility = ["//:__pkg__"],
 )
 
@@ -61,7 +61,7 @@ go_test(
             "helpers_test.go",
         ],
         visibility = ["//:__pkg__"],
-        deps = [":web"],
+        deps = [":site"],
     )
     for _ in _APP
 ]

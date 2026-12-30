@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package web_test
+package site_test
 
 import (
 	"net/http"
@@ -96,7 +96,8 @@ func TestEveryRequest(t *testing.T) {
 func apiSource(t *testing.T) []byte {
 	t.Helper()
 
-	files, _ := filepath.Glob("../httpapi/*.go") // The test of the list fails if it finds none.
+	// The test of the list fails if it finds none.
+	files, _ := filepath.Glob("../../../../adapter/inbound/httpapi/*.go")
 
 	var source []byte
 
