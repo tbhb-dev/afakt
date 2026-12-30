@@ -13,9 +13,10 @@ import (
 	"strings"
 	"testing"
 
-	cmdutiltest "go.tbhb.dev/afakt/internal/platform/testutil/cli"
+	"go.tbhb.dev/afakt/internal/platform/cli"
 	"go.tbhb.dev/afakt/internal/platform/cli/service"
 	"go.tbhb.dev/afakt/internal/platform/config"
+	clitest "go.tbhb.dev/afakt/internal/platform/testutil/cli"
 )
 
 const (
@@ -56,7 +57,10 @@ func startService(
 
 		return value, ok
 	}
-	streams := service.Streams{Stdout: &stdout, Stderr: &stderr, LookupEnv: lookup}
+	process := cli.Process{
+		Args: args, Stdin: nil, Stdout: &stdout, Stderr: &stderr,
+		LookupEnv: lookup, Version: version,
+	}
 	run := func(_ context.Context, _ *slog.Logger, cfg config.Config) error {
 		got.cfg = cfg
 
@@ -72,8 +76,8 @@ func startService(
 		port = service.ServerPort
 	}
 
-	handle := service.Configured(port, version, streams, run)
-	got.status = service.Main(t.Context(), name, version, args, streams, handle)
+	handle := service.Configured(port, process, run)
+	got.status = service.Main(t.Context(), name, process, handle)
 	got.stdout, got.stderr = stdout.String(), stderr.String()
 
 	return got
@@ -209,7 +213,7 @@ func TestOutput(t *testing.T) {
 func TestTree(t *testing.T) {
 	t.Parallel()
 
-	cmdutiltest.CheckTree(t, service.NewCmdStart("afakt-server", service.Server, nil))
+	clitest.CheckTree(t, service.NewCmdStart("afakt-server", service.Server, nil))
 }
 
 func TestWorkerNameFlag(t *testing.T) {

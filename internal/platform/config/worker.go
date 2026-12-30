@@ -7,11 +7,11 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/pelletier/go-toml/v2"
-
-	"go.tbhb.dev/afakt/internal/domain/worker"
 )
 
 // Worker holds the settings of a named worker: what the computer's owner keeps
@@ -54,7 +54,7 @@ func (c *Config) checkTables(committed, listeners, reserve bool) error {
 func (w *Worker) check() error {
 	const maxCPUs = 65535 // The most that a report can give.
 
-	bytes, err := worker.ParseBytes(w.ReservedMemory)
+	bytes, err := parseBytes(w.ReservedMemory)
 	if err != nil {
 		return fmt.Errorf("worker.reserved_memory must be a size such as 8GiB: %w", err)
 	}
@@ -76,4 +76,26 @@ func decodeError(source string, err error) error {
 	}
 
 	return fmt.Errorf("config file (%s): expected port = 0..65535: %w", source, err)
+}
+
+var memorySize = regexp.MustCompile(`^([0-9]+)(B|KiB|MiB|GiB|TiB)$`)
+
+// parseBytes converts a whole number in binary units to bytes.
+func parseBytes(value string) (int64, error) {
+	parts := memorySize.FindStringSubmatch(value)
+	if parts == nil {
+		return 0, strconv.ErrSyntax
+	}
+
+	// Leave room for the unit before shifting, including the sign bit.
+	const unitBits, width = 10, 64
+
+	shift := unitBits * strings.IndexByte("BKMGT", parts[2][0])
+
+	count, err := strconv.ParseInt(parts[1], 10, width-shift)
+	if err != nil {
+		return 0, strconv.ErrRange
+	}
+
+	return count << shift, nil
 }

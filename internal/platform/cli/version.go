@@ -9,34 +9,35 @@ import (
 	"io"
 
 	"github.com/spf13/cobra"
-
-	"go.tbhb.dev/afakt/internal/cmd/af/factory"
 )
 
-// NewCmdVersion constructs the version command.
-func NewCmdVersion(
-	deps factory.Factory,
-	mode func() (OutputMode, error),
-	run func(io.Writer, string, string) error,
-) *cobra.Command {
+// NewCmdVersion constructs the version command of program. With a nil mode, it prints
+// only the build label of p. With a mode, it also has a JSON form.
+func NewCmdVersion(program string, p Process, mode func() (OutputMode, error)) *cobra.Command {
 	cmd := new(cobra.Command)
 	cmd.Use = "version"
-	cmd.Short = "Print the af version"
+	cmd.Short = "Print the " + program + " version"
 	cmd.Args = WrapArgs(cobra.NoArgs)
 	cmd.RunE = func(c *cobra.Command, _ []string) error {
-		output, err := mode()
-		if err != nil {
-			return FlagErrorFunc(c, err)
+		var output OutputMode
+
+		if mode != nil {
+			var err error
+
+			output, err = mode()
+			if err != nil {
+				return FlagErrorFunc(c, err)
+			}
 		}
 
-		return run(deps.Stdout, deps.Version, output.Format)
+		return writeVersion(p.Stdout, p.Version, output.Format)
 	}
 
 	return cmd
 }
 
-// Run writes the build label in the selected format.
-func Run(out io.Writer, label, format string) error {
+// writeVersion writes the build label in the selected format.
+func writeVersion(out io.Writer, label, format string) error {
 	var err error
 
 	if format == ModeJSON {

@@ -8,7 +8,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"maps"
 	"slices"
@@ -36,12 +35,6 @@ type Runner func(context.Context, *slog.Logger, config.Config) error
 // Handler starts a service. It gets only the options that a person set, by name
 // without dashes.
 type Handler func(cmd *cobra.Command, options map[string]string) error
-
-// Streams holds a command's output and its environment.
-type Streams struct {
-	Stdout, Stderr io.Writer
-	LookupEnv      func(string) (string, bool)
-}
 
 // NewCmdStart builds the command use, which starts the service name.
 func NewCmdStart(use, name string, handle Handler) *cobra.Command {
@@ -95,17 +88,17 @@ func NewCmdStart(use, name string, handle Handler) *cobra.Command {
 }
 
 // Configured returns a handler that reads the configuration and runs the
-// service in this process. version is the version of the program.
-func Configured(port uint16, version string, streams Streams, run Runner) Handler {
+// service in the process p.
+func Configured(port uint16, p cli.Process, run Runner) Handler {
 	return func(cmd *cobra.Command, options map[string]string) error {
-		cfg, err := config.LoadFlags(options, streams.LookupEnv, port, streams.Stderr)
+		cfg, err := config.LoadFlags(options, p.LookupEnv, port, p.Stderr)
 		if err != nil {
 			return cmd.FlagErrorFunc()(cmd, err)
 		}
 
-		cfg.Version = version
+		cfg.Version = p.Version
 
-		return run(cmd.Context(), slog.New(slog.NewJSONHandler(streams.Stderr, nil)), cfg)
+		return run(cmd.Context(), slog.New(slog.NewJSONHandler(p.Stderr, nil)), cfg)
 	}
 }
 
@@ -159,19 +152,13 @@ func RefuseCompletion(cmd *cobra.Command, args []string) error {
 
 // Main runs the program afakt-NAME, which is one service and has no commands. It
 // returns the process status.
-func Main(
-	ctx context.Context,
-	name, version string,
-	args []string,
-	streams Streams,
-	handle Handler,
-) int {
+func Main(ctx context.Context, name string, p cli.Process, handle Handler) int {
 	cmd := NewCmdStart("afakt-"+name, name, handle)
 	start := cmd.RunE
 	showVersion := cmd.Flags().Bool("version", false, "Print the version")
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		if *showVersion {
-			_, err := fmt.Fprintln(cmd.OutOrStdout(), version)
+			_, err := fmt.Fprintln(cmd.OutOrStdout(), p.Version)
 
 			return errors.Join(err)
 		}
@@ -179,17 +166,17 @@ func Main(
 		return start(cmd, args)
 	}
 	cmd.SilenceErrors, cmd.SilenceUsage = true, true
-	cmd.SetOut(streams.Stdout)
-	cmd.SetErr(streams.Stderr)
+	cmd.SetOut(p.Stdout)
+	cmd.SetErr(p.Stderr)
 	cmd.SetFlagErrorFunc(cli.FlagErrorFunc)
-	cmd.SetArgs(append([]string{}, args...))
+	cmd.SetArgs(append([]string{}, p.Args...))
 
-	err := RefuseCompletion(cmd, args)
+	err := RefuseCompletion(cmd, p.Args)
 	if err == nil {
 		err = cmd.ExecuteContext(ctx)
 	}
 
 	var mode cli.OutputMode
 
-	return cli.Exit(Redact(err), streams.Stderr, mode)
+	return cli.Exit(Redact(err), p.Stderr, mode)
 }

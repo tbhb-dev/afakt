@@ -9,7 +9,6 @@ import (
 	"os"
 
 	"golang.org/x/term"
-
 )
 
 // ReadOutput is the output selection of one data read.
@@ -20,7 +19,7 @@ type ReadOutput struct {
 }
 
 // ReadOutput resolves the output of a data read that writes to out.
-func (deps Factory) ReadOutput(flags *OutputFlags, out io.Writer) (ReadOutput, error) {
+func (p Process) ReadOutput(flags *OutputFlags, out io.Writer) (ReadOutput, error) {
 	var result ReadOutput
 
 	file, ok := out.(*os.File)
@@ -30,25 +29,19 @@ func (deps Factory) ReadOutput(flags *OutputFlags, out io.Writer) (ReadOutput, e
 		result.Width, _, _ = term.GetSize(int(file.Fd()))
 	}
 
-	mode, err := flags.Mode(deps.Getenv, terminal)
+	mode, err := flags.Mode(p.Getenv, terminal)
 	result.OutputMode = mode
 
 	return result, errors.Join(err)
 }
 
-// Getenv returns a variable of the environment, and nothing if it isn't set.
-func (deps Factory) Getenv(key string) string {
-	value, _ := deps.LookupEnv(key)
-
-	return value
-}
-
 // Interactive reports whether a command may ask questions: a person sees them on stderr
 // and can answer on stdin, in human mode, and neither an agent nor CI runs the command.
-func Interactive(stdin *os.File, stderr io.Writer, getenv func(string) string) bool {
-	screen, ok := stderr.(*os.File)
+func Interactive(stdin io.Reader, stderr io.Writer, getenv func(string) string) bool {
+	keys, typed := stdin.(*os.File)
+	screen, seen := stderr.(*os.File)
 
-	return ok && term.IsTerminal(int(stdin.Fd())) && term.IsTerminal(int(screen.Fd())) &&
+	return typed && seen && term.IsTerminal(int(keys.Fd())) && term.IsTerminal(int(screen.Fd())) &&
 		!IsAgent(getenv) && getenv("CI") == "" &&
 		(getenv("AFAKT_OUTPUT") == "" || getenv("AFAKT_OUTPUT") == ModeHuman)
 }

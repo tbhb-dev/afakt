@@ -20,7 +20,6 @@ import (
 
 	"github.com/pelletier/go-toml/v2"
 
-	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/folders"
 )
 
@@ -51,6 +50,11 @@ var (
 	errWorkerAddress   = errors.New("--name requires --temporal-address")
 	errWorkerNamespace = errors.New("--name requires --temporal-namespace")
 )
+
+var workerName = regexp.MustCompile(`^[a-z][a-z0-9-]{0,62}$`)
+
+// validWorkerName says whether name can be a worker's, as errWorkerName puts it.
+func validWorkerName(name string) bool { return workerName.MatchString(name) }
 
 const (
 	webPort     = 8082 // The web UI's default, beside 8080 and 8081.
@@ -184,7 +188,7 @@ func (c *Config) load(
 
 func (c *Config) loadWorkerName(invalid error, name string) error {
 	switch {
-	case !workload.ValidWorkerName(name):
+	case !validWorkerName(name):
 		return errors.Join(invalid, errWorkerName)
 	case c.TemporalAddress == "" && c.TemporalNamespace == "":
 		return errors.Join(invalid, errWorkerTemporal)
