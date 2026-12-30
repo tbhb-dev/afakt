@@ -9,18 +9,27 @@ vars: {
 
 direction: down
 
-main: "main.tsx\nwires everything"
-routes: "routes/\none for each address"
-features: "features/NAME/\none for each object"
-data: "data/NAME.ts\none for each resource"
-api: "api/\nthe one client"
+app: "app/\nwires everything"
+routes: "modules/NAME/\nroutes.ts and index.ts"
+pages: "modules/NAME/pages/\none for each address"
+components: "modules/NAME/components/"
+data: "modules/NAME/api/\none file for each resource"
+shared: "shared/\nits api/ is the one client"
 ui: "Design system\n@afakt/ui"
 server: afakt-server
 
-main -> routes
-routes -> features
+app -> routes
+app -> shared
+routes -> shared
+pages -> shared
+components -> shared
+routes -> pages
+routes -> components
 routes -> data
-features -> data
-features -> ui
-data -> api
-api -> server: "/api/v1/"
+pages -> components
+pages -> data
+pages -> ui
+components -> data
+components -> ui
+data -> shared
+shared -> server: "/api/v1/"

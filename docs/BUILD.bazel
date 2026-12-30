@@ -20,6 +20,7 @@ load("@afakt_rules_playwright//:defs.bzl", "playwright_js_test")
 load("@afakt_rules_typescript//:defs.bzl", "depcruise_rules_test", "depcruise_test")
 load("@aspect_rules_js//js:defs.bzl", "js_test")
 load("@design_npm//:defs.bzl", "npm_link_all_packages")
+load("//docs:d2-images.bzl", "d2_images")
 load("//docs:sidebar.bzl", "sidebar_configs")
 
 # testdata holds imports that //docs:boundaries_rules_test wants refused.
@@ -192,9 +193,16 @@ SITE = TYPED + glob(
     "//docs/src/content/docs/knowledge/engineering/security:pages",
 ]
 
+# The images of each `.d2` file have their own action, so a change to a page draws
+# none of them again. A `.d2` file that imports others lists them all in `imports`.
+d2_images(
+    name = "d2-images",
+    srcs = SITE,
+)
+
 astro_build(
     name = "dist",
-    srcs = SITE,
+    srcs = SITE + [":d2-images"],
     # Bazel would send all files of the site, about 3,500, to the remote cache after
     # each build, also those that the cache has. Tests that end meanwhile wait to
     # send their results. The disk cache still keeps the site. As a tag, this would
@@ -593,6 +601,17 @@ js_test(
 )
 
 js_test(
+    name = "d2_images_test",
+    data = PAGES + glob(["src/content/docs/**/*.d2"]) + [
+        ":d2-images",
+        ":node_modules/@afakt/starlight-d2",
+        ":node_modules/@astrojs/markdown-satteri",
+        ":node_modules/yaml",
+    ],
+    entry_point = "d2-images.test.mjs",
+)
+
+js_test(
     name = "diagrams_test",
     data = [
         "diagram-fixture.mjs",
@@ -672,6 +691,7 @@ js_test(
         "src/records/*",
         "src/terms/*",
     ]) + [
+        ":node_modules/@afakt/starlight-as-markdown",
         ":node_modules/@afakt/starlight-d2",
         ":node_modules/@afakt/starlight-links",
         ":node_modules/@afakt/starlight-theme",

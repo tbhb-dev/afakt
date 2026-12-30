@@ -29,7 +29,9 @@ go_test(
     srcs = [
         "config_test.go",
         "copies_internal_test.go",
+        "errors_test.go",
         "listen_test.go",
+        "repository_test.go",
         "worker_test.go",
     ],
     embed = [":config"],

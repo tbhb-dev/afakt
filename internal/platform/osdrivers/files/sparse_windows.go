@@ -44,11 +44,11 @@ func nextData(file *os.File, offset int64) (int64, error) {
 		return 0, fmt.Errorf("find data: %w", err)
 	}
 
-	if offset < info.Size() && flush(file) != nil {
-		return offset, nil
+	if offset >= info.Size() || flush(file) == nil {
+		return allocated(file, offset)
 	}
 
-	return allocated(file, offset)
+	return offset, nil
 }
 
 // flush writes to the disk what Windows still has of file in memory. That takes the
@@ -57,6 +57,7 @@ func nextData(file *os.File, offset int64) (int64, error) {
 func flush(file *os.File) error {
 	// golang.org/x/sys doesn't have this function.
 	reopen := windows.NewLazySystemDLL("kernel32.dll").NewProc("ReOpenFile")
+
 	handle, _, err := reopen.Call(file.Fd(), windows.GENERIC_WRITE,
 		windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE|windows.FILE_SHARE_DELETE, 0)
 	if windows.Handle(handle) == windows.InvalidHandle {
@@ -64,7 +65,10 @@ func flush(file *os.File) error {
 	}
 
 	return errors.Join(
-		windows.FlushFileBuffers(windows.Handle(handle)), windows.CloseHandle(windows.Handle(handle)),
+		windows.FlushFileBuffers(
+			windows.Handle(handle),
+		),
+		windows.CloseHandle(windows.Handle(handle)),
 	)
 }
 
