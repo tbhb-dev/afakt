@@ -57,7 +57,7 @@ A key has the form `afakt/DEPLOYMENT/SECRET_ID/VERSION`. The deployment ID keeps
 `Status()` also has these capabilities:
 
 - `may_prompt`: whether a call can open a window and wait for a person. If so, calls have a limit of 30 seconds, after which they fail with `unanswered`, and run at start instead of in a request where possible.
-- `max_bytes`: the size of the largest value. The server refuses a type that needs more, before a sign-in starts.
+- `max_bytes`: the size of the largest value. The server refuses a type that needs more before a sign-in starts, and it doesn't start a [renewal](rotation.md#sign-ins-that-change-in-use) if the store can't take the longest item that one can make.
 
 One test suite runs against every adapter. It covers `not-found`, `exists`, a value of the largest size, and, for a store that has them, `locked` and `too-large`.
 
@@ -126,6 +126,7 @@ The database is the record of which secrets exist, and which version counts. At 
 | --- | --- | --- |
 | Record at version 8, item 7 still exists | A [crash](rotation.md#after-a-crash) before the cleanup | Keeps item 7 until the next renewal, which deletes it |
 | Record at version 7, no item | Someone deleted it, or a backup came back on another machine | Notices it when something needs the value. A model request gets `secret-missing`, and a pull of a private image gets `image-token-missing`. At start, it sets the state to `missing` (proposed) |
+| An item from before a secret had [`data`](types.md#data) | An update of afakt | Counts it as missing when something needs it, and sets the state to `missing`. The item stays, and a person signs in again |
 | An item for a deleted secret | An interrupted deletion | Deletes the item (proposed) |
 | An item with an unknown secret ID, and an entry for its creation in the audit log | An interrupted [creation](access.md#creating-a-secret) | Deletes the item |
 | An item with an unknown secret ID and no such entry | An older backup of the database came back | Keeps it, and warns. It never deletes a value that it can't explain |

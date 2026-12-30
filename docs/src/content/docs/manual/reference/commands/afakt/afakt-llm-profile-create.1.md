@@ -118,7 +118,7 @@ These happen before the command creates a profile:
 : The new secret can't have the name `claude-code-NAME` or `agy-NAME`, because another one has it or it's too long. No command replaces the value of a secret yet. Choose another name for the profile, with at most 51 characters for `claude-code` and 59 for `agy`.
 
 `value-invalid`
-: What you pasted isn't one whole Claude token. The message says whether it looks like an API key, a damaged token, or something else. Run the command again, and copy the whole token and nothing else. For `agy`, it means that you didn't paste the whole line that [the sign-in command](#sign-in-to-agy) prints. Sign in again with that command.
+: What you pasted isn't one whole Claude token. The message says whether it looks like an API key, a damaged token, or something else. Run the command again, and copy the whole token and nothing else. For `agy`, it means that you didn't paste the whole line that [the sign-in command](#sign-in-to-agy) prints. Sign in again with that command. The command also refuses a paste that isn't UTF-8 text.
 
 `value-refused`
 : Claude refuses the token. Either it no longer works, or a part is missing, such as the second of two lines. Copy the whole token again, or make a new one with `claude setup-token`. If Claude refuses your organization or your account, a new token doesn't help.
@@ -166,7 +166,7 @@ In these cases, the profile exists, but the server can't use its secret:
 : The secret needs replacement. Save a new secret and create another profile, or [point this profile to the new secret](afakt-server-start.1.md#description).
 
 `secret-missing`, `secret-deleted`
-: The keychain no longer has the value. Save a new secret, and create a profile with another name.
+: The keychain no longer has the value, or a version of afakt before secrets had `data` saved it. Sign in again for a new secret, and create a profile with another name.
 
 `secret-store-unavailable`, `audit-unavailable`
 : The server can't use the keychain or its audit log. The server's log can say why.

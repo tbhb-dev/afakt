@@ -178,7 +178,7 @@ func saveProfile(
 
 	record.ProjectID, record.Name = defaultProject, "model"
 	record.Type, record.Expiry = secret.ClaudeCodeOAuthToken, secret.ExpiryUnknown
-	record, err = service.Create(ctx, "tester", record, []byte(routeValue))
+	record, err = service.Create(ctx, "tester", record, secret.TextData("token", routeValue))
 	requireOK(t, err)
 
 	view, err := llmprofiles.New(store, store, service).Create(ctx, defaultProject,
@@ -347,7 +347,7 @@ func TestFailureDuringSave(t *testing.T) {
 
 	request.Record.Name, request.Record.Type = "claude", secret.ClaudeCodeOAuthToken
 	request.Record.ProjectID, request.Actor, request.SkipCheck = defaultProject, "tester", true
-	request.Value = secret.NewBytes([]byte(routeValue))
+	request.Data = secret.TextData("token", routeValue)
 	saved, done, files := make(chan error, 1), make(chan error, 1), serverfiles.New(nil)
 
 	go func() { _, err := creator.Create(ctx, request); saved <- err }()
@@ -628,10 +628,10 @@ type fakeAgyRefresher struct {
 // renewingAgy takes any sign-in, and renews it as its fakeAgyRefresher says.
 type renewingAgy struct{ *fakeAgyRefresher }
 
-func (renewingAgy) Clean(value secret.Bytes) (secret.Result, error) {
+func (renewingAgy) Complete(data secret.Data) (secret.Result, error) {
 	var result secret.Result
 
-	result.Value = value
+	result.Data = data
 
 	return result, nil
 }
@@ -651,18 +651,18 @@ func agyWants(t *testing.T, access string) llmupstream.Options {
 		})
 }
 
-func (*fakeAgyRefresher) Clean(secret.Bytes) (secret.Result, error) {
+func (*fakeAgyRefresher) Complete(secret.Data) (secret.Result, error) {
 	return secret.Result{}, secret.ErrSecretStoreUnavailable
 }
 
 func (*fakeAgyRefresher) Check(
-	context.Context, string, secret.Bytes,
+	context.Context, string, secret.Data,
 ) (secret.Account, error) {
 	return secret.Account{Name: "", Expires: time.Time{}}, nil
 }
 
 func (f *fakeAgyRefresher) Refresh(
-	ctx context.Context, _ string, _ secret.Bytes,
+	ctx context.Context, _ string, _ secret.Data,
 ) (secret.Result, error) {
 	f.calls.Add(1)
 	f.once.Do(func() { close(f.started) })
@@ -675,7 +675,7 @@ func (f *fakeAgyRefresher) Refresh(
 
 	var result secret.Result
 
-	result.Value = secret.NewBytes([]byte(f.next))
+	result.Data = secret.TextData("signIn", f.next)
 
 	return result, nil
 }
@@ -703,7 +703,7 @@ func createUnifiedAgy(
 
 	rec.ProjectID, rec.Type = defaultProject, secret.AgyLogin
 	rec.Name, rec.Expiry = "agy", secret.ExpiryUnknown
-	created, err := svc.Create(t.Context(), "tester", rec, []byte(value))
+	created, err := svc.Create(t.Context(), "tester", rec, secret.TextData("signIn", value))
 	requireOK(t, err)
 
 	_, err = llmprofiles.New(store, store, svc).Create(
@@ -931,9 +931,11 @@ func checkAgyRenewalState(
 		t.Errorf("refreshes=%d upstream=%d, want 1 and 2", refreshes, upstream)
 	}
 
-	saved, err := values.Get(t.Context(), secret.Key(deployment, secretID, 2))
-	if err != nil || string(saved) != wantFile {
-		t.Errorf("saved version 2 = %q, %v", saved, err)
+	item, err := values.Get(t.Context(), secret.Key(deployment, secretID, 2))
+	saved, unread := secret.DecodeData(item)
+
+	if errors.Join(err, unread) != nil || saved.Text("signIn") != wantFile {
+		t.Errorf("saved version 2 = %q, %v, %v", item, err, unread)
 	}
 
 	store, _, err := sqlite.Folder{State: state, Log: nil}.Open(t.Context())
