@@ -34,7 +34,8 @@ After approval, the pages change in the same way.
 | [Types of secrets](../../engineering/architecture/secrets/types.md#types) | Doesn't list a type for the secret of a webhook | `github-webhook-secret` is a new type |
 | [Access to secrets](../../engineering/architecture/secrets/access.md#who-can-do-what) | No part of the server uses the secrets of a forge | The receiver uses the webhook secret, and the port uses the App's key |
 | [App and secret](../../engineering/architecture/github-webhooks/index.md#app-and-secret) | The webhook of a private GitHub App delivers the events | A webhook of the organization delivers them, and the App is for the calls |
-| [App and secret](../../engineering/architecture/github-webhooks/index.md#app-and-secret) | At first, the webhook secret comes from the server's configuration | It's in the secret store from the start, with the type `github-webhook-secret` |
+| [App and secret](../../engineering/architecture/github-webhooks/index.md#app-and-secret) | At first, the webhook secret comes from the server's configuration | No server gets a real one that way. It's in the secret store first, with the type `github-webhook-secret` |
+| [Common rules](../../engineering/architecture/project-management/workflows/common-rules.md) | Somebody who opens an issue makes a new work item, and a stranger's waits for a person | A stranger's makes none by default, until a design of request management says what it becomes |
 | [Receiving](../../engineering/architecture/github-webhooks/receiving.md#calls-to-github) | afakt drops the events of repositories and installations that the operator hasn't added | The repository alone decides, because an event from such a webhook doesn't include an installation |
 | [Faults](../../engineering/architecture/work-management/faults.md#alarms) | The alarm ends when a call to that system with afakt's credentials succeeds | It ends when a call for that connection or installation succeeds |
 
