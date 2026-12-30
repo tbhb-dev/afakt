@@ -230,7 +230,7 @@ func (s Server) readied(ctx context.Context) (vmprovider.Provider, error) {
 
 // SupervisorBinary finds the supervisor beside the worker.
 func SupervisorBinary() (string, error) {
-	binary, err := program.Find("afakt-workload")
+	binary, err := program.Find("afakt-workload-next")
 
 	return binary, errors.Join(err)
 }
