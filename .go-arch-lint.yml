@@ -180,6 +180,7 @@ components:
   plat_dropwriter: {in: internal/platform/dropwriter}
   plat_egress: {in: internal/platform/egress}
   plat_errs: {in: internal/platform/errs}
+  plat_events_nats: {in: internal/platform/events/nats}
   plat_health: {in: internal/platform/health}
   plat_history: {in: internal/platform/history}
   plat_idbytes: {in: internal/platform/idbytes}
@@ -549,6 +550,7 @@ deps:
   plat_dropwriter: {mayDependOn: [plat_dropwriter]}
   plat_egress: {mayDependOn: [plat_egress], canUse: [rapid]}  # Only a test can use rapid.
   plat_errs: {mayDependOn: [plat_errs]}
+  plat_events_nats: {mayDependOn: [plat_events_nats], canUse: [nats, rapid]}  # Only a test can use rapid.
   plat_health: {mayDependOn: [plat_health], canUse: [rapid]}  # Only a test can use rapid.
   plat_history: {mayDependOn: [plat_history, plat_typeid]}
   plat_idbytes: {mayDependOn: [plat_idbytes]}
