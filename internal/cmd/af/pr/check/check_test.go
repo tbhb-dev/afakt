@@ -14,10 +14,12 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 
 	"go.tbhb.dev/afakt/internal/cmd/af/factory"
 	"go.tbhb.dev/afakt/internal/cmd/af/pr/check"
 	"go.tbhb.dev/afakt/internal/cmdutil"
+	"go.tbhb.dev/afakt/internal/prsize"
 )
 
 var errFake = errors.New("fake failure")
@@ -65,6 +67,9 @@ type scenario struct {
 	commits             string   // The pushed commit and HEAD.
 	stderr              io.Writer
 	log                 *bytes.Buffer
+
+	size   check.Part // In place of one that only logs its arguments.
+	github func(ctx context.Context, stdout, stderr io.Writer) error
 }
 
 // call logs a program or a part that ran.
@@ -78,8 +83,14 @@ func (s scenario) call(line string) error {
 	return nil
 }
 
-func (s scenario) exec(_ context.Context, stdout, _ io.Writer, name string, args ...string) error {
+func (s scenario) exec(
+	ctx context.Context, stdout, stderr io.Writer, name string, args ...string,
+) error {
 	line := name + " " + strings.Join(args, " ")
+
+	if name == "gh" {
+		return errors.Join(s.call(line), s.github(ctx, stdout, stderr))
+	}
 
 	for prefix, answer := range map[string]string{
 		"git merge-base": "base\n", "git rev-parse": s.commits,
@@ -108,7 +119,7 @@ func (s scenario) tests(_ context.Context, _ io.Writer, args ...string) (string,
 
 // part logs its arguments, and what p's test wrote if one names that profile.
 func (s scenario) part(name string) check.Part {
-	return func(_ context.Context, _ io.Writer, args ...string) error {
+	return func(_ context.Context, _ io.Writer, _ func(string) string, args ...string) error {
 		for _, arg := range args {
 			content, _ := os.ReadFile(arg) //nolint:gosec // The test's own file.
 			s.log.Write(content)
@@ -133,10 +144,16 @@ func run(t *testing.T, test scenario) (string, error) {
 		Getenv: os.Getenv,
 	}
 	lint := func(_ context.Context, base string) string { return "only:p-since-" + base }
+
+	measure := test.size
+	if measure == nil {
+		measure = test.part(sizePart)
+	}
+
 	cmd := check.NewCmdCheck(
 		deps,
 		mode,
-		test.part(sizePart),
+		measure,
 		test.part(coveragePart),
 		lint,
 		test.exec,
@@ -336,6 +353,85 @@ func TestHookSkips(t *testing.T) {
 				!strings.Contains(log.String(), test.want) {
 				t.Errorf("skipped is not %t:\n%s%s", test.skipped, got, log.String())
 			}
+		})
+	}
+}
+
+// oversized is a change that only the pattern big/** brings within the limit.
+func oversized(_ context.Context, out io.Writer, getenv func(string) string, _ ...string) error {
+	patterns := getenv("PR_SIZE_EXEMPT")
+	_, _ = io.WriteString(out, "measured without <"+patterns+">\n")
+
+	if patterns != "big/**" {
+		return prsize.ErrOverLimit
+	}
+
+	return nil
+}
+
+func small(context.Context, io.Writer, func(string) string, ...string) error { return nil }
+
+func broken(context.Context, io.Writer, func(string) string, ...string) error { return errFake }
+
+func TestAsksGitHubForExemptions(t *testing.T) {
+	const (
+		question = "gh variable get PR_SIZE_EXEMPT --repo tbhb-dev/afakt\n"
+		failed   = "FAIL size\nmeasured without <>\nPR_SIZE_EXEMPT isn't set, and GitHub gave no answer: "
+	)
+
+	says := func(answer, diagnostic string, err error) func(context.Context, io.Writer, io.Writer) error {
+		return func(_ context.Context, stdout, stderr io.Writer) error {
+			_, _ = io.WriteString(stdout, answer)
+			_, _ = io.WriteString(stderr, diagnostic)
+
+			return err
+		}
+	}
+
+	for name, test := range map[string]struct {
+		size   check.Part
+		set    string
+		github func(context.Context, io.Writer, io.Writer) error // Without one, a question panics.
+		want   string
+	}{
+		"exempt by GitHub": {
+			oversized, "", says("big/**\n", "", nil), "PASS size\nmeasured without <big/**>\nPASS",
+		},
+		"not exempt by GitHub": {
+			oversized, "", says("a:b\n", "", nil), "FAIL size\nmeasured without <a:b>\nfor a stacked",
+		},
+		"refused by GitHub": {
+			oversized, "", says("", "HTTP 403: no\nmore\n", errFake), failed + "HTTP 403: no\nfor a stacked",
+		},
+		"without gh": {
+			oversized, "", says("", "", errFake), failed + "fake failure\nfor a stacked",
+		},
+		"without an answer in time": {
+			oversized, "", func(ctx context.Context, _, _ io.Writer) error {
+				<-ctx.Done()
+
+				return errFake
+			}, failed + "it took over 30s\nfor a stacked",
+		},
+		"exempt here":      {oversized, "big/**", nil, "PASS size\nmeasured without <big/**>\nPASS"},
+		"not exempt here":  {oversized, "a", nil, "FAIL size\nmeasured without <a>\nfor a stacked"},
+		"within the limit": {small, "", nil, "PASS size\nPASS"},
+		"without a count":  {broken, "", nil, "FAIL size\nfor a stacked"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv("PR_SIZE_EXEMPT", test.set)
+			synctest.Test(t, func(t *testing.T) {
+				var change scenario
+
+				change.size, change.github = test.size, test.github
+				got, _ := run(t, change)
+
+				asked := strings.Count(got, question)
+				if !strings.Contains(got, test.want) || (asked == 1) != (test.github != nil) ||
+					asked > 1 {
+					t.Errorf("asked %d times, and %q may be missing in:\n%s", asked, test.want, got)
+				}
+			})
 		})
 	}
 }
