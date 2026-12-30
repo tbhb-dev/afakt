@@ -10,16 +10,16 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/secrets"
 )
 
-// Facade is the module's [secrets.Manager].
-type Facade struct{ module *Module }
+// facade is the module's [secrets.Manager].
+type facade struct{ module *Module }
 
-var _ secrets.Manager = Facade{module: nil}
+var _ secrets.Manager = facade{module: nil}
 
 // Facade returns what the server's API gets.
-func (m *Module) Facade() Facade { return Facade{m} }
+func (m *Module) Facade() secrets.Manager { return facade{m} }
 
 // List returns what [secrets.Manager] says.
-func (f Facade) List(ctx context.Context) ([]secrets.Secret, error) {
+func (f facade) List(ctx context.Context) ([]secrets.Secret, error) {
 	started, err := f.module.started()
 	if err != nil {
 		return nil, err
@@ -34,7 +34,7 @@ func (f Facade) List(ctx context.Context) ([]secrets.Secret, error) {
 }
 
 // View returns what [secrets.Manager] says.
-func (f Facade) View(ctx context.Context, secretID string) (secrets.Secret, error) {
+func (f facade) View(ctx context.Context, secretID string) (secrets.Secret, error) {
 	started, err := f.module.started()
 	if err != nil {
 		return secrets.Secret{}, err
@@ -49,7 +49,7 @@ func (f Facade) View(ctx context.Context, secretID string) (secrets.Secret, erro
 }
 
 // Prepare returns what [secrets.Manager] says.
-func (f Facade) Prepare(
+func (f facade) Prepare(
 	ctx context.Context, record secrets.Secret, skipCheck bool,
 ) (string, error) {
 	started, err := f.module.started()
@@ -66,7 +66,7 @@ func (f Facade) Prepare(
 }
 
 // Create returns what [secrets.Manager] says.
-func (f Facade) Create(
+func (f facade) Create(
 	ctx context.Context, request secrets.NewSecret,
 ) (secrets.Secret, error) {
 	started, err := f.module.started()

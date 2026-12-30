@@ -10,25 +10,25 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/secrets"
 )
 
-// GatewayGrants is the module's [secrets.GatewayGrants].
-type GatewayGrants struct{ module *Module }
+// gatewayGrants implements [secrets.GatewayGrants].
+type gatewayGrants struct{ module *Module }
 
-// WorkloadGrants is the module's [secrets.WorkloadGrants].
-type WorkloadGrants struct{ module *Module }
+// workloadGrants implements [secrets.WorkloadGrants].
+type workloadGrants struct{ module *Module }
 
 var (
-	_ secrets.GatewayGrants  = GatewayGrants{module: nil}
-	_ secrets.WorkloadGrants = WorkloadGrants{module: nil}
+	_ secrets.GatewayGrants  = gatewayGrants{module: nil}
+	_ secrets.WorkloadGrants = workloadGrants{module: nil}
 )
 
 // ForGateway returns what the LLM gateway gets, which models needs.
-func (m *Module) ForGateway() GatewayGrants { return GatewayGrants{m} }
+func (m *Module) ForGateway() secrets.GatewayGrants { return gatewayGrants{m} }
 
 // ForWorkloads returns what the part of the server that runs workloads gets.
-func (m *Module) ForWorkloads() WorkloadGrants { return WorkloadGrants{m} }
+func (m *Module) ForWorkloads() secrets.WorkloadGrants { return workloadGrants{m} }
 
 // ReadSecret returns a secret's record, also a deleted one, and no value.
-func (g GatewayGrants) ReadSecret(
+func (g gatewayGrants) ReadSecret(
 	ctx context.Context, secretID string,
 ) (secrets.Secret, error) {
 	started, err := g.module.started()
@@ -45,7 +45,7 @@ func (g GatewayGrants) ReadSecret(
 }
 
 // GetSecretsByIDs returns the records, also deleted ones, for the IDs that exist.
-func (g GatewayGrants) GetSecretsByIDs(
+func (g gatewayGrants) GetSecretsByIDs(
 	ctx context.Context, ids []string,
 ) (map[string]secrets.Secret, error) {
 	started, err := g.module.started()
@@ -62,7 +62,7 @@ func (g GatewayGrants) GetSecretsByIDs(
 }
 
 // GrantForProfile grants the value of the secret that an LLM profile names.
-func (g GatewayGrants) GrantForProfile(
+func (g gatewayGrants) GrantForProfile(
 	ctx context.Context, secretID string,
 ) (secrets.Grant, error) {
 	started, err := g.module.started()
@@ -79,7 +79,7 @@ func (g GatewayGrants) GrantForProfile(
 }
 
 // Refresh renews the secret's sign-in if this version is still current and due.
-func (g GatewayGrants) Refresh(ctx context.Context, secretID string, version uint64) error {
+func (g gatewayGrants) Refresh(ctx context.Context, secretID string, version uint64) error {
 	started, err := g.module.started()
 	if err != nil {
 		return err
@@ -94,7 +94,7 @@ func (g GatewayGrants) Refresh(ctx context.Context, secretID string, version uin
 }
 
 // GrantWorkload returns what [secrets.WorkloadGrants] says.
-func (g WorkloadGrants) GrantWorkload(
+func (g workloadGrants) GrantWorkload(
 	ctx context.Context, projectID string, names []string,
 ) (map[string]secrets.Data, error) {
 	started, err := g.module.started()

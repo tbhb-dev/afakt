@@ -11,17 +11,17 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/models/internal/app"
 )
 
-// Facade is the module's [models.ProfileManager].
-type Facade struct{ profiles *app.Service }
+// facade is the module's [models.ProfileManager].
+type facade struct{ profiles *app.Service }
 
-var _ models.ProfileManager = Facade{profiles: nil}
+var _ models.ProfileManager = facade{profiles: nil}
 
 // Facade returns what the server's API gets. It shares the gateway's profiles, so a deleted
 // one also leaves the gateway's memory.
-func (m *Module) Facade() Facade { return Facade{m.profiles} }
+func (m *Module) Facade() models.ProfileManager { return facade{m.profiles} }
 
 // Create returns what [models.ProfileManager] says.
-func (f Facade) Create(
+func (f facade) Create(
 	ctx context.Context, projectID, provider, name, secretID string,
 ) (models.View, error) {
 	view, err := f.profiles.Create(ctx, projectID, provider, name, secretID)
@@ -33,7 +33,7 @@ func (f Facade) Create(
 }
 
 // List returns what [models.ProfileManager] says.
-func (f Facade) List(ctx context.Context, projectID, secretID string) ([]models.View, error) {
+func (f facade) List(ctx context.Context, projectID, secretID string) ([]models.View, error) {
 	views, err := f.profiles.List(ctx, projectID, secretID)
 	if err != nil {
 		return nil, fmt.Errorf("models: %w", err)
@@ -43,7 +43,7 @@ func (f Facade) List(ctx context.Context, projectID, secretID string) ([]models.
 }
 
 // Get returns what [models.ProfileManager] says.
-func (f Facade) Get(
+func (f facade) Get(
 	ctx context.Context, projectID string, key models.Lookup,
 ) (models.View, error) {
 	view, err := f.profiles.Get(ctx, projectID, key)
@@ -55,7 +55,7 @@ func (f Facade) Get(
 }
 
 // Update returns what [models.ProfileManager] says.
-func (f Facade) Update(
+func (f facade) Update(
 	ctx context.Context, projectID string, key models.Lookup,
 	profileID string, revision uint64, secretID string,
 ) (models.View, error) {
@@ -68,7 +68,7 @@ func (f Facade) Update(
 }
 
 // Delete returns what [models.ProfileManager] says.
-func (f Facade) Delete(
+func (f facade) Delete(
 	ctx context.Context, projectID string, key models.Lookup,
 	profileID string, revision uint64,
 ) error {
