@@ -11,7 +11,7 @@ import (
 
 	"pgregory.net/rapid"
 
-	"go.tbhb.dev/afakt/internal/domain/secret"
+	"go.tbhb.dev/afakt/internal/modules/secrets"
 	"go.tbhb.dev/afakt/internal/modules/secrets/internal/adapters/claudecode"
 )
 
@@ -39,9 +39,9 @@ func oauthToken(length int) string { return oauthStart + "01-" + strings.Repeat(
 // checkPaste compares what Complete does with a paste: it keeps the paste without the spaces
 // around it, or refuses it with this detail.
 func checkPaste(paste, detail string) error {
-	result, err := claudecode.New(claudecode.Claude("")).Complete(secret.TextData("token", paste))
+	result, err := claudecode.New(claudecode.Claude("")).Complete(secrets.TextData("token", paste))
 	if detail != "" {
-		return checkDetail(err, secret.ValueInvalid, detail)
+		return checkDetail(err, secrets.ValueInvalid, detail)
 	}
 
 	if kept := result.Data.Text("token"); err != nil || kept != strings.TrimSpace(paste) {
@@ -51,8 +51,8 @@ func checkPaste(paste, detail string) error {
 	return nil
 }
 
-func checkDetail(err error, code secret.Code, detail string) error {
-	got, ok := errors.AsType[*secret.Error](err)
+func checkDetail(err error, code secrets.Code, detail string) error {
+	got, ok := errors.AsType[*secrets.Error](err)
 	if !ok || got.Code != code || got.Detail != detail {
 		return fmt.Errorf("want %s: %s\ngot %w", code, detail, err)
 	}
@@ -175,11 +175,11 @@ func TestRefusalAdvice(t *testing.T) {
 		"oauth_org_not_allowed": "Claude refused the token",
 		"account_on_hold":       "Claude refused the token",
 	} {
-		for status, want := range map[string]secret.Error{
-			"401": {Code: secret.ValueRefused, Detail: advice},
-			"403": {Code: secret.ValueRefused, Detail: advice},
+		for status, want := range map[string]secrets.Error{
+			"401": {Code: secrets.ValueRefused, Detail: advice},
+			"403": {Code: secrets.ValueRefused, Detail: advice},
 			"500": {
-				Code: secret.CheckFailed, Detail: "Claude could not check the token",
+				Code: secrets.CheckFailed, Detail: "Claude could not check the token",
 			},
 		} {
 			home := t.TempDir()

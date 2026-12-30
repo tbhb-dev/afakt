@@ -21,7 +21,7 @@ import (
 	"sync"
 	"time"
 
-	llm "go.tbhb.dev/afakt/internal/modules/models"
+	"go.tbhb.dev/afakt/internal/modules/models"
 )
 
 const (
@@ -50,14 +50,14 @@ type Client struct {
 	dial  Dial
 	roots *x509.CertPool
 	mu    sync.Mutex
-	idle  map[llm.ModelScope]*idleConn
+	idle  map[models.ModelScope]*idleConn
 }
 
 // New returns a client. A nil pool of roots means the system's.
 func New(options Options) *Client {
 	//nolint:exhaustruct_v5 // The mutex starts unlocked.
 	return &Client{
-		dial: options.Dial, roots: options.Roots, idle: make(map[llm.ModelScope]*idleConn),
+		dial: options.Dial, roots: options.Roots, idle: make(map[models.ModelScope]*idleConn),
 	}
 }
 
@@ -91,9 +91,9 @@ func (s *source) Read(into []byte) (int, error) {
 // Send writes the request and reads the head of the answer. It never sends a
 // request twice, because the provider may have acted on the first one.
 func (c *Client) Send(
-	ctx context.Context, scope llm.ModelScope, request llm.ModelRequest,
-) (llm.ModelResponse, io.ReadCloser, error) {
-	var none llm.ModelResponse
+	ctx context.Context, scope models.ModelScope, request models.ModelRequest,
+) (models.ModelResponse, io.ReadCloser, error) {
+	var none models.ModelResponse
 
 	if scope.WorkloadID == "" || scope.Host == "" ||
 		(scope.SecretID == "") != (scope.SecretVersion == 0) {
@@ -144,7 +144,7 @@ func (c *Client) connect(ctx context.Context, host string) (*connection, error) 
 
 		// The text of this error quotes the certificate, so it ends here.
 		if _, refused := errors.AsType[*tls.CertificateVerificationError](err); refused {
-			err = llm.ErrModelCertificate
+			err = models.ErrModelCertificate
 		}
 
 		return nil, fmt.Errorf("handshake with the model provider: %w", err)
@@ -158,10 +158,10 @@ func (c *Client) connect(ctx context.Context, host string) (*connection, error) 
 }
 
 func (c *Client) exchange(
-	ctx context.Context, scope llm.ModelScope, conn *connection,
-	head []byte, request llm.ModelRequest,
-) (llm.ModelResponse, io.ReadCloser, bool, error) {
-	var none llm.ModelResponse
+	ctx context.Context, scope models.ModelScope, conn *connection,
+	head []byte, request models.ModelRequest,
+) (models.ModelResponse, io.ReadCloser, bool, error) {
+	var none models.ModelResponse
 
 	finish := conn.watch(ctx)
 
@@ -215,7 +215,7 @@ func (c *Client) exchange(
 		response.Header.Del(name)
 	}
 
-	return llm.ModelResponse{
+	return models.ModelResponse{
 		Status: response.StatusCode,
 		Header: response.Header,
 	}, answer, false, nil
@@ -246,7 +246,7 @@ func readHead(reader *bufio.Reader, method string) (*http.Response, error) {
 // length are the client's own.
 //
 //nolint:cyclop // One switch decides what becomes of each header line.
-func encodeHead(host string, request llm.ModelRequest) ([]byte, error) {
+func encodeHead(host string, request models.ModelRequest) ([]byte, error) {
 	if !token(request.Method) || !token(request.Target) || !strings.HasPrefix(request.Target, "/") {
 		return nil, errRequest
 	}

@@ -8,7 +8,7 @@ import (
 	"errors"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/domain/secret"
+	"go.tbhb.dev/afakt/internal/modules/secrets"
 	"go.tbhb.dev/afakt/internal/platform/safego"
 )
 
@@ -21,12 +21,12 @@ const (
 
 // refreshLimit is how long a renewal of a sign-in of this type can take, and zero for a
 // type that the server doesn't renew.
-func refreshLimit(kind secret.Type) time.Duration {
-	if kind == secret.AgyLogin {
+func refreshLimit(kind secrets.Type) time.Duration {
+	if kind == secrets.AgyLogin {
 		return agyRenewalLimit
 	}
 
-	if kind == secret.CodexLogin {
+	if kind == secrets.CodexLogin {
 		return codexRenewalLimit
 	}
 
@@ -34,21 +34,21 @@ func refreshLimit(kind secret.Type) time.Duration {
 }
 
 // Complete has the provider complete data that a person supplied. Every error is a
-// *secret.Error.
+// *secrets.Error.
 func Complete(
-	ctx context.Context, provider Provider, data secret.Data,
-) (secret.Result, error) {
-	return guarded(ctx, 0, func(context.Context) (secret.Result, error) {
+	ctx context.Context, provider Provider, data secrets.Data,
+) (secrets.Result, error) {
+	return guarded(ctx, 0, func(context.Context) (secrets.Result, error) {
 		return provider.Complete(data)
 	})
 }
 
 // Check gives the provider at most 2 minutes to validate the data. Every error
-// is a *secret.Error.
+// is a *secrets.Error.
 func Check(
-	ctx context.Context, provider Provider, home string, data secret.Data,
-) (secret.Account, error) {
-	return guarded(ctx, checkLimit, func(ctx context.Context) (secret.Account, error) {
+	ctx context.Context, provider Provider, home string, data secrets.Data,
+) (secrets.Account, error) {
+	return guarded(ctx, checkLimit, func(ctx context.Context) (secrets.Account, error) {
 		return provider.Check(ctx, home, data)
 	})
 }
@@ -57,11 +57,11 @@ func Check(
 // A replacement returned at the deadline must still be saved.
 func Refresh(
 	ctx context.Context, refresher Refresher, limit time.Duration, home string,
-	data secret.Data,
-) (secret.Result, error) {
+	data secrets.Data,
+) (secrets.Result, error) {
 	wait := context.WithoutCancel(ctx)
 
-	return guarded(wait, 0, func(run context.Context) (secret.Result, error) {
+	return guarded(wait, 0, func(run context.Context) (secrets.Result, error) {
 		run, stop := context.WithTimeout(run, limit)
 		defer stop()
 		defer context.AfterFunc(ctx, stop)()
@@ -71,14 +71,14 @@ func Refresh(
 }
 
 // Prepare asks the provider for the path of the program for a person's sign-in, for at
-// most 2 minutes. Every error is a *secret.Error.
+// most 2 minutes. Every error is a *secrets.Error.
 func Prepare(ctx context.Context, preparer Preparer, home string) (string, error) {
 	return guarded(ctx, checkLimit, func(ctx context.Context) (string, error) {
 		return preparer.Prepare(ctx, home)
 	})
 }
 
-// guarded drops the text of any error that isn't a *secret.Error, because it
+// guarded drops the text of any error that isn't a *secrets.Error, because it
 // can quote a value or a vendor.
 //
 //nolint:ireturn // The result has the type that the caller chose.
@@ -99,15 +99,15 @@ func guarded[T any](
 
 	var none T
 
-	known, isKnown := errors.AsType[*secret.Error](err)
-	failure := &secret.Error{Code: secret.Internal, Detail: ""}
+	known, isKnown := errors.AsType[*secrets.Error](err)
+	failure := &secrets.Error{Code: secrets.Internal, Detail: ""}
 
 	switch {
 	case errors.Is(err, safego.ErrPanic):
 	case errors.Is(ctx.Err(), context.DeadlineExceeded):
-		failure.Code = secret.Timeout
+		failure.Code = secrets.Timeout
 	case ctx.Err() != nil:
-		failure.Code = secret.Cancelled
+		failure.Code = secrets.Cancelled
 	case isKnown:
 		return none, known
 	}

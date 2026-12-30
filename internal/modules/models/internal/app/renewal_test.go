@@ -16,9 +16,9 @@ import (
 	"testing/synctest"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/domain/secret"
-	llm "go.tbhb.dev/afakt/internal/modules/models"
-	llmgateway "go.tbhb.dev/afakt/internal/modules/models/internal/app"
+	"go.tbhb.dev/afakt/internal/modules/models"
+	"go.tbhb.dev/afakt/internal/modules/models/internal/app"
+	"go.tbhb.dev/afakt/internal/modules/secrets/secretstest"
 )
 
 const newToken, oldToken = "new", "old"
@@ -71,19 +71,19 @@ func (test renewalCase) check(t *testing.T) {
 		}
 
 		back.moved = 1
-		_, err := back.Put(ctx, secret.Key("d1", secretID, 2), item(back.kind, renewed))
+		_, err := back.Put(ctx, secretstest.Key(secretID, 2), item(back.kind, renewed))
 
 		return errors.Join(err)
 	}
 	upstream := provider(func(
-		ctx context.Context, request llm.ModelRequest,
-	) (llm.ModelResponse, io.ReadCloser, error) {
+		ctx context.Context, request models.ModelRequest,
+	) (models.ModelResponse, io.ReadCloser, error) {
 		sent = request.Header[1].Value
 
 		return full(ctx, request)
 	})
-	forwarder := llmgateway.NewForwarder(upstream, slog.New(slog.DiscardHandler), ignoreTimeout)
-	gateway := llmgateway.NewGateway(back.profiles, forwarder, project, renew)
+	forwarder := app.NewForwarder(upstream, slog.New(slog.DiscardHandler), ignoreTimeout)
+	gateway := app.NewGateway(back.profiles, forwarder, project, renew)
 	answer := httptest.NewRecorder()
 
 	message := strings.NewReader(post(credential, ""))

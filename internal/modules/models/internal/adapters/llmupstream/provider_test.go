@@ -25,7 +25,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/modules/models/internal/adapters/llmupstream"
 	"go.tbhb.dev/afakt/internal/modules/models/internal/adapters/llmupstream/llmupstreamtest"
-	llmgateway "go.tbhb.dev/afakt/internal/modules/models/internal/app"
+	"go.tbhb.dev/afakt/internal/modules/models/internal/app"
 	"go.tbhb.dev/afakt/internal/platform/faults"
 )
 
@@ -50,7 +50,7 @@ func (m *preparedModel) Read(data []byte) (int, error) {
 }
 
 type modelTrial struct {
-	gateway *llmgateway.Forwarder
+	gateway *app.Forwarder
 	logs    bytes.Buffer
 	reports []faults.Report
 }
@@ -63,7 +63,7 @@ func newModelTrial(upstream llmupstream.Options) *modelTrial {
 	trial := new(modelTrial)
 	log := slog.New(slog.NewTextHandler(&trial.logs, nil))
 	client := llmupstream.New(upstream)
-	trial.gateway = llmgateway.NewForwarder(client, log, llmgateway.Timeout(trial, time.Now))
+	trial.gateway = app.NewForwarder(client, log, app.Timeout(trial, time.Now))
 
 	return trial
 }

@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/domain/secret"
+	"go.tbhb.dev/afakt/internal/modules/secrets"
 	"go.tbhb.dev/afakt/internal/modules/secrets/internal/adapters/claudecode"
 )
 
@@ -26,11 +26,11 @@ func TestRefused(t *testing.T) {
 
 	token := "sk-ant-" + "oat01-" + strings.Repeat("a", 40)
 	_, err := claudecode.New(claudecode.Claude(os.Getenv("HOME"))).
-		Check(ctx, t.TempDir(), secret.TextData("token", token))
+		Check(ctx, t.TempDir(), secrets.TextData("token", token))
 
-	got, ok := errors.AsType[*secret.Error](err)
-	if !ok || got.Code != secret.ValueRefused ||
+	got, ok := errors.AsType[*secrets.Error](err)
+	if !ok || got.Code != secrets.ValueRefused ||
 		strings.Contains(got.Error(), token) {
-		t.Fatalf("want %q, got %v", secret.ValueRefused, err)
+		t.Fatalf("want %q, got %v", secrets.ValueRefused, err)
 	}
 }

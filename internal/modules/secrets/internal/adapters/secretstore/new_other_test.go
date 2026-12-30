@@ -9,8 +9,8 @@ import (
 	"errors"
 	"testing"
 
-	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore"
-	"go.tbhb.dev/afakt/internal/domain/secret"
+	"go.tbhb.dev/afakt/internal/modules/secrets"
+	"go.tbhb.dev/afakt/internal/modules/secrets/internal/adapters/secretstore"
 )
 
 func TestUnsupported(t *testing.T) {
@@ -29,8 +29,8 @@ func TestUnsupported(t *testing.T) {
 		"List":   list,
 		"Status": status,
 	} {
-		if !errors.Is(err, secret.ErrNoSecretStore) ||
-			!errors.Is(err, secret.ErrSecretStoreUnavailable) {
+		if !errors.Is(err, secrets.ErrNoSecretStore) ||
+			!errors.Is(err, secrets.ErrSecretStoreUnavailable) {
 			t.Errorf("%s = %v, want no secret store", name, err)
 		}
 	}

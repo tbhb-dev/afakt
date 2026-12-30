@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package secretstoretest
+package secretstest
 
 import (
 	"bytes"
@@ -11,7 +11,7 @@ import (
 	"strings"
 	"sync"
 
-	"go.tbhb.dev/afakt/internal/domain/secret"
+	"go.tbhb.dev/afakt/internal/modules/secrets"
 )
 
 // Fake is a secrets.ValueStore in memory.
@@ -31,7 +31,7 @@ func NewFake(maxBytes int) *Fake {
 	}
 }
 
-// Fail makes every later call fail with err, such as secret.ErrSecretStoreLocked.
+// Fail makes every later call fail with err, such as secrets.ErrSecretStoreLocked.
 func (f *Fake) Fail(err error) { f.FailAfter(0, err) }
 
 // FailAfter lets the next calls work, as many as working says, and makes every
@@ -55,9 +55,9 @@ func (f *Fake) Put(_ context.Context, key string, value []byte) (<-chan struct{}
 	case err != nil:
 		return nil, err
 	case f.maxBytes > 0 && len(value) > f.maxBytes:
-		return nil, secret.ErrSecretTooLarge
+		return nil, secrets.ErrSecretTooLarge
 	case exists:
-		return nil, secret.ErrSecretExists
+		return nil, secrets.ErrSecretExists
 	}
 
 	f.items[key] = bytes.Clone(value)
@@ -79,7 +79,7 @@ func (f *Fake) Get(_ context.Context, key string) ([]byte, error) {
 	case err != nil:
 		return nil, err
 	case !exists:
-		return nil, secret.ErrSecretNotFound
+		return nil, secrets.ErrSecretNotFound
 	}
 
 	return bytes.Clone(value), nil
@@ -120,11 +120,11 @@ func (f *Fake) List(_ context.Context, prefix string) ([]string, error) {
 }
 
 // Status reports the size limit and the failure that Fail or FailAfter set.
-func (f *Fake) Status(context.Context) (secret.StoreCapabilities, error) {
+func (f *Fake) Status(context.Context) (secrets.StoreCapabilities, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
-	can := secret.StoreCapabilities{
+	can := secrets.StoreCapabilities{
 		MayPrompt: false, MaxBytes: f.maxBytes,
 	}
 

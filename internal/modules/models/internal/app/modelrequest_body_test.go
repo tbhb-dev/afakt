@@ -17,8 +17,8 @@ import (
 	"testing/iotest"
 	"time"
 
-	llm "go.tbhb.dev/afakt/internal/modules/models"
-	llmgateway "go.tbhb.dev/afakt/internal/modules/models/internal/app"
+	"go.tbhb.dev/afakt/internal/modules/models"
+	"go.tbhb.dev/afakt/internal/modules/models/internal/app"
 )
 
 const (
@@ -37,8 +37,8 @@ func inner(method, target, fields, body string) string {
 }
 
 // given is the credential of a request that needs one.
-func given() (llmgateway.Credential, error) {
-	return llmgateway.Credential{Token: token, AccountID: "", ExpiresAt: time.Time{}}, nil
+func given() (app.Credential, error) {
+	return app.Credential{Token: token, AccountID: "", ExpiresAt: time.Time{}}, nil
 }
 
 // unlimited has room for every body.
@@ -49,7 +49,7 @@ func post(fields, body string) string { return inner(http.MethodPost, messages, 
 func TestRebuildKeepsTheHarnessLines(t *testing.T) {
 	t.Parallel()
 
-	got, err := llmgateway.Rebuild(strings.NewReader(post(
+	got, err := app.Rebuild(strings.NewReader(post(
 		"User-Agent: claude-cli\r\n"+
 			"x-Repeated: one\r\n"+
 			"AUTHORIZATION: Bearer placeholder\r\n"+
@@ -65,9 +65,9 @@ func TestRebuildKeepsTheHarnessLines(t *testing.T) {
 			"traceparent: 00-1-2-01\r\n", "{}",
 	)), given, unlimited)
 
-	want := llm.ModelRequest{
+	want := models.ModelRequest{
 		Method: http.MethodPost, Target: messages, Body: []byte("{}"),
-		Header: []llm.HeaderField{
+		Header: []models.HeaderField{
 			{Name: "Host", Value: "llm.afakt.internal"},
 			{Name: "User-Agent", Value: "claude-cli"},
 			{Name: "x-Repeated", Value: "one"},
@@ -90,27 +90,27 @@ func TestRebuildKeepsTheHarnessLines(t *testing.T) {
 func TestRebuildReadsChunks(t *testing.T) {
 	t.Parallel()
 
-	got, err := llmgateway.Rebuild(strings.NewReader(post(
+	got, err := app.Rebuild(strings.NewReader(post(
 		credential+beta+"Transfer-Encoding: chunked\r\n", "1\r\n{\r\n1\r\n}\r\n0\r\n\r\n",
 	)), given, unlimited)
 
-	last := llm.HeaderField{Name: "Transfer-Encoding", Value: "chunked"}
+	last := models.HeaderField{Name: "Transfer-Encoding", Value: "chunked"}
 	if err != nil || string(got.Body) != "{}" || got.Header[len(got.Header)-1] != last {
 		t.Fatalf("got %+v, error %v", got, err)
 	}
 }
 
 // refuse returns the refusal of a request, and searches all of it for the token.
-func refuse(t *testing.T, source io.Reader) (*llmgateway.RefusalError, *httptest.ResponseRecorder) {
+func refuse(t *testing.T, source io.Reader) (*app.RefusalError, *httptest.ResponseRecorder) {
 	t.Helper()
 
-	got, err := llmgateway.Rebuild(source, given, unlimited)
+	got, err := app.Rebuild(source, given, unlimited)
 
-	var refused *llmgateway.RefusalError
+	var refused *app.RefusalError
 	if !errors.As(err, &refused) || refused == nil || !reflect.ValueOf(got).IsZero() {
 		t.Fatalf("got %+v, error %v", got, err)
 
-		return new(llmgateway.RefusalError), httptest.NewRecorder()
+		return new(app.RefusalError), httptest.NewRecorder()
 	}
 
 	answer := httptest.NewRecorder()
@@ -186,7 +186,7 @@ func TestRefusalKeepsTheReadError(t *testing.T) {
 	}
 }
 
-func tokenOnlyInItsField(t *testing.T, got llm.ModelRequest, calls int) {
+func tokenOnlyInItsField(t *testing.T, got models.ModelRequest, calls int) {
 	t.Helper()
 
 	var rest strings.Builder
@@ -223,13 +223,13 @@ func FuzzRebuild(f *testing.F) {
 		}
 
 		calls := 0
-		counted := func() (llmgateway.Credential, error) {
+		counted := func() (app.Credential, error) {
 			calls++
 
 			return given()
 		}
 
-		got, err := llmgateway.Rebuild(bytes.NewReader(data), counted, unlimited)
+		got, err := app.Rebuild(bytes.NewReader(data), counted, unlimited)
 		if err == nil {
 			tokenOnlyInItsField(t, got, calls)
 
@@ -245,8 +245,8 @@ func FuzzRebuild(f *testing.F) {
 
 // rebuilt returns what Rebuild should make of a harness's request: its lines in their
 // order and case, with the placeholder of each credential line swapped for the token.
-func rebuilt(method, target, body string, lines ...string) llm.ModelRequest {
-	want := llm.ModelRequest{Method: method, Target: target, Header: nil, Body: []byte(body)}
+func rebuilt(method, target, body string, lines ...string) models.ModelRequest {
+	want := models.ModelRequest{Method: method, Target: target, Header: nil, Body: []byte(body)}
 
 	for _, line := range lines {
 		name, value, _ := strings.Cut(line, ": ")
@@ -254,14 +254,14 @@ func rebuilt(method, target, body string, lines ...string) llm.ModelRequest {
 			value = "Bearer " + token
 		}
 
-		want.Header = append(want.Header, llm.HeaderField{Name: name, Value: value})
+		want.Header = append(want.Header, models.HeaderField{Name: name, Value: value})
 	}
 
 	return want
 }
 
 // recorded returns what Rebuild should make of the request in file.
-func recorded(file []byte, method, target, body string) llm.ModelRequest {
+func recorded(file []byte, method, target, body string) models.ModelRequest {
 	text := strings.ReplaceAll(strings.TrimSuffix(string(file), "\n"), "\n", "\r\n")
 	text = strings.ReplaceAll(text, "\r\r\n", "\r\n")
 	head, _, _ := strings.Cut(text, "\r\n\r\n")
@@ -299,7 +299,7 @@ func TestRebuildRecordedRequests(t *testing.T) {
 
 	for name, test := range map[string]struct {
 		message string
-		want    llm.ModelRequest
+		want    models.ModelRequest
 	}{
 		"claude code": {string(claude), recorded(claude, "POST", "/v1/messages?beta=true", claudeBody)},
 		"agy": {
@@ -327,14 +327,14 @@ func TestRebuildRecordedRequests(t *testing.T) {
 				"Accept-Encoding: zstd", "Content-Length: 2"),
 		},
 	} {
-		got, err := llmgateway.Rebuild(strings.NewReader(test.message), given, unlimited)
+		got, err := app.Rebuild(strings.NewReader(test.message), given, unlimited)
 		if err != nil || !requestsEqual(got, test.want) {
 			t.Errorf("%s: got %+v, %v\nwant %+v", name, got.Header, err, test.want.Header)
 		}
 	}
 }
 
-func requestsEqual(got, want llm.ModelRequest) bool {
+func requestsEqual(got, want models.ModelRequest) bool {
 	if got.Method != want.Method || got.Target != want.Target ||
 		string(got.Body) != string(want.Body) ||
 		len(got.Header) != len(want.Header) {

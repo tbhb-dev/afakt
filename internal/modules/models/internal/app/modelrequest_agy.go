@@ -10,10 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/app/secrets"
-	"go.tbhb.dev/afakt/internal/domain/llmprofile"
-	"go.tbhb.dev/afakt/internal/domain/secret"
-	llmprofiles "go.tbhb.dev/afakt/internal/modules/models/internal/app"
+	"go.tbhb.dev/afakt/internal/modules/models"
+	"go.tbhb.dev/afakt/internal/modules/secrets"
 )
 
 const (
@@ -24,8 +22,8 @@ const (
 
 // hostOf returns the fixed host for the request. For agy, only the exact raw path
 // /oauth2/v2/userinfo (before any decoding or cleaning) goes to www.googleapis.com.
-func hostOf(provider llmprofile.Provider, target string) string {
-	if provider == llmprofile.Agy {
+func hostOf(provider models.Provider, target string) string {
+	if provider == models.Agy {
 		if path, _, _ := strings.Cut(target, "?"); path == agyUserInfoPath {
 			return agyUserInfoHost
 		}
@@ -36,8 +34,8 @@ func hostOf(provider llmprofile.Provider, target string) string {
 
 // agyCredential reads the access token and expiry from agy's sign-in file.
 // Every failure returns secret-needs-rotation without quoting the value.
-func agyCredential(profile llmprofile.Ref, value string) (Credential, error) {
-	signIn, err := secret.ParseAgySignIn([]byte(value))
+func agyCredential(profile models.Ref, value string) (Credential, error) {
+	signIn, err := secrets.ParseAgySignIn([]byte(value))
 	if err != nil {
 		return Credential{}, unresolved(profile, secrets.ErrUnusable)
 	}
@@ -46,7 +44,7 @@ func agyCredential(profile llmprofile.Ref, value string) (Credential, error) {
 }
 
 // checkExpiry refuses an access token at or after its expiry time.
-func checkExpiry(profile llmprofile.Ref, expiresAt time.Time) *RefusalError {
+func checkExpiry(profile models.Ref, expiresAt time.Time) *RefusalError {
 	if expiresAt.IsZero() || time.Now().Before(expiresAt) {
 		return nil
 	}
@@ -54,22 +52,22 @@ func checkExpiry(profile llmprofile.Ref, expiresAt time.Time) *RefusalError {
 	return signInNotRenewed(profile)
 }
 
-func signInNotRenewed(profile llmprofile.Ref) *RefusalError {
+func signInNotRenewed(profile models.Ref) *RefusalError {
 	return finalRefusal(http.StatusForbidden, "sign-in-not-renewed",
 		"LLM profile "+profile.String()+": afakt couldn't renew its sign-in. "+
-			"Check the server log, secret store, network, and "+string(profile.Provider)+". "+
+			"Check the server log, keychain, network, and "+string(profile.Provider)+". "+
 			"If renewal still fails, sign in again and update the profile")
 }
 
 // renew renews a sign-in that's about to end, and returns what the profile then names.
 // Only the sign-ins of agy and Codex have an end.
 func (g *Gateway) renew(
-	ctx context.Context, out *callerWriter, resolved llmprofiles.Resolved,
-) (llmprofiles.Resolved, error) {
+	ctx context.Context, out *callerWriter, resolved Resolved,
+) (Resolved, error) {
 	ref, started := out.binding.Profile, time.Now()
 
 	cred, err := credentialOf(ref, string(resolved.Value()))
-	if err != nil || cred.ExpiresAt.IsZero() || !secret.Due(cred.ExpiresAt, started) {
+	if err != nil || cred.ExpiresAt.IsZero() || !secrets.Due(cred.ExpiresAt, started) {
 		return resolved, nil // Credential parsing reports an unreadable sign-in.
 	}
 
@@ -95,7 +93,7 @@ func (g *Gateway) renew(
 	return next, nil
 }
 
-func checkDispatch(profile llmprofile.Ref, expiresAt time.Time, left time.Duration) *RefusalError {
+func checkDispatch(profile models.Ref, expiresAt time.Time, left time.Duration) *RefusalError {
 	if left <= 0 {
 		return refused(os.ErrDeadlineExceeded)
 	}

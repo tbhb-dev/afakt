@@ -19,8 +19,8 @@ import (
 
 	"pgregory.net/rapid"
 
-	llm "go.tbhb.dev/afakt/internal/modules/models"
-	llmgateway "go.tbhb.dev/afakt/internal/modules/models/internal/app"
+	"go.tbhb.dev/afakt/internal/modules/models"
+	"go.tbhb.dev/afakt/internal/modules/models/internal/app"
 )
 
 // Run a failed case again with the seed from its output:
@@ -112,8 +112,8 @@ func TestRelay(t *testing.T) {
 		header, sent := drawHeader(run), bytes.Join(body.left, nil)
 
 		upstream := provider(
-			func(context.Context, llm.ModelRequest) (llm.ModelResponse, io.ReadCloser, error) {
-				return llm.ModelResponse{
+			func(context.Context, models.ModelRequest) (models.ModelResponse, io.ReadCloser, error) {
+				return models.ModelResponse{
 					Status: status,
 					Header: maps.Clone(header),
 				}, io.NopCloser(
@@ -121,7 +121,7 @@ func TestRelay(t *testing.T) {
 				), nil
 			},
 		)
-		forwarder := llmgateway.NewForwarder(upstream, slog.New(slog.DiscardHandler), ignoreTimeout)
+		forwarder := app.NewForwarder(upstream, slog.New(slog.DiscardHandler), ignoreTimeout)
 		cut := false
 
 		func() {
@@ -196,7 +196,7 @@ func compressed() map[string][2]string {
 func forwardTo(t *testing.T, upstream provider, method string) *http.Response {
 	t.Helper()
 
-	forwarder := llmgateway.NewForwarder(upstream, slog.New(slog.DiscardHandler), ignoreTimeout)
+	forwarder := app.NewForwarder(upstream, slog.New(slog.DiscardHandler), ignoreTimeout)
 	server := httptest.NewServer(
 		http.HandlerFunc(func(writer http.ResponseWriter, r *http.Request) {
 			forwarder.Forward(r.Context(), writer, strings.NewReader(harness()), token, binding())
@@ -254,8 +254,8 @@ func TestRelayAnswers(t *testing.T) {
 		},
 	} {
 		upstream := provider(
-			func(context.Context, llm.ModelRequest) (llm.ModelResponse, io.ReadCloser, error) {
-				return llm.ModelResponse{Status: test.status, Header: test.header.Clone()},
+			func(context.Context, models.ModelRequest) (models.ModelResponse, io.ReadCloser, error) {
+				return models.ModelResponse{Status: test.status, Header: test.header.Clone()},
 					io.NopCloser(strings.NewReader(test.body)), nil
 			},
 		)
@@ -298,8 +298,8 @@ func TestRelayCompressedAnswers(t *testing.T) {
 		}
 
 		upstream := provider(
-			func(context.Context, llm.ModelRequest) (llm.ModelResponse, io.ReadCloser, error) {
-				return llm.ModelResponse{Status: http.StatusOK, Header: header.Clone()},
+			func(context.Context, models.ModelRequest) (models.ModelResponse, io.ReadCloser, error) {
+				return models.ModelResponse{Status: http.StatusOK, Header: header.Clone()},
 					io.NopCloser(&gated{parts: parts, next: next, read: 0}), nil
 			},
 		)

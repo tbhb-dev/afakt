@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	domain "go.tbhb.dev/afakt/internal/domain/secret"
+	"go.tbhb.dev/afakt/internal/modules/secrets"
 	"go.tbhb.dev/afakt/internal/modules/secrets/internal/adapters/secretstore/osdrivers/secret"
 	"go.tbhb.dev/afakt/internal/platform/safego"
 )
@@ -57,7 +57,7 @@ func (s *store) Put(
 	case <-settled:
 		return nil, err
 	default:
-		return settled, &domain.PutPendingError{Err: err}
+		return settled, &secrets.PutPendingError{Err: err}
 	}
 }
 
@@ -72,7 +72,7 @@ func (s *store) Get(ctx context.Context, key string) ([]byte, error) {
 
 	value, ok := bytes.CutPrefix(item, append([]byte(key), 0))
 	if !ok {
-		return nil, fmt.Errorf(foreignItem, domain.ErrSecretStoreDenied, key)
+		return nil, fmt.Errorf(foreignItem, secrets.ErrSecretStoreDenied, key)
 	}
 
 	return value, nil
@@ -83,7 +83,7 @@ func (s *store) Delete(ctx context.Context, key string) error {
 	_, err := bounded(ctx, s, func(ctx context.Context) (struct{}, error) {
 		return struct{}{}, s.driver.Delete(ctx, key)
 	})
-	if errors.Is(err, domain.ErrSecretNotFound) {
+	if errors.Is(err, secrets.ErrSecretNotFound) {
 		return nil
 	}
 
@@ -104,10 +104,10 @@ func (s *store) List(ctx context.Context, prefix string) ([]string, error) {
 }
 
 // Status reports the store's capabilities and whether it works.
-func (s *store) Status(ctx context.Context) (domain.StoreCapabilities, error) {
+func (s *store) Status(ctx context.Context) (secrets.StoreCapabilities, error) {
 	can, err := bounded(ctx, s, s.driver.Status)
 
-	return domain.StoreCapabilities(can), err
+	return secrets.StoreCapabilities(can), err
 }
 
 // bounded runs use, which calls the driver. A native call can't be cancelled, so
@@ -144,7 +144,7 @@ func bounded[T any](
 			return value, nil
 		})
 		if errors.Is(err, safego.ErrPanic) {
-			return none, fmt.Errorf("%w: %w", domain.ErrSecretStoreUnavailable, err)
+			return none, fmt.Errorf("%w: %w", secrets.ErrSecretStoreUnavailable, err)
 		}
 
 		// A driver that heeds ctx returns its error, which is no answer either.
@@ -158,10 +158,10 @@ func bounded[T any](
 	}
 
 	if parent.Err() == nil {
-		return none, domain.ErrSecretStoreUnanswered
+		return none, secrets.ErrSecretStoreUnanswered
 	}
 
-	return none, errors.Join(domain.ErrSecretStoreUnavailable, parent.Err())
+	return none, errors.Join(secrets.ErrSecretStoreUnavailable, parent.Err())
 }
 
 // failure gives a driver's error the port's kind, and keeps its message.
@@ -177,18 +177,18 @@ func translate(err error) error {
 	}
 
 	for from, kind := range map[error]error{
-		secret.ErrNotFound:    domain.ErrSecretNotFound,
-		secret.ErrExists:      domain.ErrSecretExists,
-		secret.ErrLocked:      domain.ErrSecretStoreLocked,
-		secret.ErrDenied:      domain.ErrSecretStoreDenied,
-		secret.ErrUnavailable: domain.ErrSecretStoreUnavailable,
-		secret.ErrNoStore:     domain.ErrNoSecretStore,
-		secret.ErrTooLarge:    domain.ErrSecretTooLarge,
+		secret.ErrNotFound:    secrets.ErrSecretNotFound,
+		secret.ErrExists:      secrets.ErrSecretExists,
+		secret.ErrLocked:      secrets.ErrSecretStoreLocked,
+		secret.ErrDenied:      secrets.ErrSecretStoreDenied,
+		secret.ErrUnavailable: secrets.ErrSecretStoreUnavailable,
+		secret.ErrNoStore:     secrets.ErrNoSecretStore,
+		secret.ErrTooLarge:    secrets.ErrSecretTooLarge,
 	} {
 		if errors.Is(err, from) {
 			return failure{kind: kind, cause: err}
 		}
 	}
 
-	return fmt.Errorf("%w: %w", domain.ErrSecretStoreUnavailable, err)
+	return fmt.Errorf("%w: %w", secrets.ErrSecretStoreUnavailable, err)
 }

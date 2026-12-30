@@ -19,7 +19,7 @@ import (
 
 	"pgregory.net/rapid"
 
-	domain "go.tbhb.dev/afakt/internal/domain/secret"
+	"go.tbhb.dev/afakt/internal/modules/secrets"
 	"go.tbhb.dev/afakt/internal/modules/secrets/internal/adapters/secretstore/osdrivers/secret"
 	"go.tbhb.dev/afakt/internal/modules/secrets/internal/adapters/secretstore/secretstoretest"
 )
@@ -110,7 +110,7 @@ func TestCorruptItem(t *testing.T) {
 		driver.items["key"] = []byte(item)
 
 		value, err := newStore(driver).Get(t.Context(), "key")
-		if !errors.Is(err, domain.ErrSecretStoreDenied) || value != nil {
+		if !errors.Is(err, secrets.ErrSecretStoreDenied) || value != nil {
 			t.Errorf("Get of %q = %d bytes, %v, want denied", item, len(value), err)
 		}
 	}
@@ -120,14 +120,14 @@ func TestErrors(t *testing.T) {
 	t.Parallel()
 
 	for cause, want := range map[error]error{
-		secret.ErrNotFound:    domain.ErrSecretNotFound,
-		secret.ErrExists:      domain.ErrSecretExists,
-		secret.ErrLocked:      domain.ErrSecretStoreLocked,
-		secret.ErrDenied:      domain.ErrSecretStoreDenied,
-		secret.ErrUnavailable: domain.ErrSecretStoreUnavailable,
-		secret.ErrNoStore:     domain.ErrNoSecretStore,
-		secret.ErrTooLarge:    domain.ErrSecretTooLarge,
-		context.Canceled:      domain.ErrSecretStoreUnavailable,
+		secret.ErrNotFound:    secrets.ErrSecretNotFound,
+		secret.ErrExists:      secrets.ErrSecretExists,
+		secret.ErrLocked:      secrets.ErrSecretStoreLocked,
+		secret.ErrDenied:      secrets.ErrSecretStoreDenied,
+		secret.ErrUnavailable: secrets.ErrSecretStoreUnavailable,
+		secret.ErrNoStore:     secrets.ErrNoSecretStore,
+		secret.ErrTooLarge:    secrets.ErrSecretTooLarge,
+		context.Canceled:      secrets.ErrSecretStoreUnavailable,
 	} {
 		driver := newMemory(0)
 		driver.failure = cause
@@ -173,7 +173,7 @@ func TestCancellation(t *testing.T) {
 	_, after := values.List(ctx, "")
 
 	for _, err := range []error{during, after} {
-		if !errors.Is(err, domain.ErrSecretStoreUnavailable) || !errors.Is(err, context.Canceled) {
+		if !errors.Is(err, secrets.ErrSecretStoreUnavailable) || !errors.Is(err, context.Canceled) {
 			t.Errorf("List = %v, want unavailable and cancelled", err)
 		}
 	}
@@ -283,13 +283,13 @@ func (p pending) wanted() []error {
 	switch {
 	case p.answers < min(p.leaves, limit):
 		return map[error][]error{
-			secret.ErrLocked: {domain.ErrSecretStoreLocked},
-			secret.ErrDenied: {domain.ErrSecretStoreDenied},
+			secret.ErrLocked: {secrets.ErrSecretStoreLocked},
+			secret.ErrDenied: {secrets.ErrSecretStoreDenied},
 		}[p.failure]
 	case limit < p.leaves:
-		return []error{domain.ErrSecretStoreUnanswered}
+		return []error{secrets.ErrSecretStoreUnanswered}
 	default:
-		return []error{domain.ErrSecretStoreUnavailable, context.Canceled}
+		return []error{secrets.ErrSecretStoreUnavailable, context.Canceled}
 	}
 }
 
@@ -297,8 +297,11 @@ func (p pending) wanted() []error {
 func (p pending) judge(took time.Duration, got []byte, err error) string {
 	want := p.wanted()
 	kinds := slices.DeleteFunc([]error{
-		domain.ErrSecretStoreLocked, domain.ErrSecretStoreDenied, domain.ErrSecretStoreUnanswered,
-		domain.ErrSecretStoreUnavailable, context.Canceled,
+		secrets.ErrSecretStoreLocked,
+		secrets.ErrSecretStoreDenied,
+		secrets.ErrSecretStoreUnanswered,
+		secrets.ErrSecretStoreUnavailable,
+		context.Canceled,
 	}, func(kind error) bool { return !errors.Is(err, kind) })
 
 	value := ""
@@ -307,7 +310,7 @@ func (p pending) judge(took time.Duration, got []byte, err error) string {
 	}
 
 	// Only a save that can still write says so.
-	_, late := errors.AsType[*domain.PutPendingError](err)
+	_, late := errors.AsType[*secrets.PutPendingError](err)
 	if took != min(p.answers, p.leaves, limit) || !slices.Equal(kinds, want) ||
 		(err == nil) != (want == nil) || string(got) != value ||
 		late != (p.save && took < p.answers) {
@@ -371,7 +374,7 @@ func TestPanic(t *testing.T) {
 	driver.before = func(context.Context) { panic("made-up value") }
 
 	_, err := newStore(driver).Get(t.Context(), "key")
-	if !errors.Is(err, domain.ErrSecretStoreUnavailable) ||
+	if !errors.Is(err, secrets.ErrSecretStoreUnavailable) ||
 		strings.Contains(err.Error(), "made-up") {
 		t.Fatalf("Get = %v, want unavailable without the panic's value", err)
 	}

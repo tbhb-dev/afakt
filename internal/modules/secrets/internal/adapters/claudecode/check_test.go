@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/domain/secret"
+	"go.tbhb.dev/afakt/internal/modules/secrets"
 	"go.tbhb.dev/afakt/internal/modules/secrets/internal/adapters/claudecode"
 	"go.tbhb.dev/afakt/internal/platform/safego"
 	testkit "go.tbhb.dev/afakt/internal/platform/testutil"
@@ -34,13 +34,13 @@ func failed(category, status string) string {
 //nolint:paralleltest // Captures slog default logger.
 func TestCheckAnswers(t *testing.T) {
 	provider, logs, token := fakeProvider(t), captureLogs(t), testToken()
-	refused, undecided := secret.ValueRefused, secret.CheckFailed
+	refused, undecided := secrets.ValueRefused, secrets.CheckFailed
 	other := `{"type":"assistant","error":"other"}` + "\n"
 
 	for _, tc := range []struct { //nolint:varnamelen // Short table loop var.
 		name, out string
 		status    int
-		code      secret.Code
+		code      secrets.Code
 	}{
 		{"accepted", okLine, 0, ""},
 		{"null status", strings.Replace(okLine, "}", apiCode+"null}", 1), 0, ""},
@@ -88,13 +88,13 @@ func TestCheckStops(t *testing.T) {
 
 	for _, tc := range []struct { //nolint:varnamelen // Short table loop var.
 		file, content, token string
-		code                 secret.Code
+		code                 secrets.Code
 	}{
-		{"unused", "", "bad-token", secret.ValueInvalid},
-		{settings, "keep", token, secret.CheckFailed},
-		{"config/other", "keep", token, secret.CheckFailed},
-		{"version", "1.0.0 (Claude Code)", token, secret.ToolUntested},
-		{"block-work", "1", token, secret.CheckFailed},
+		{"unused", "", "bad-token", secrets.ValueInvalid},
+		{settings, "keep", token, secrets.CheckFailed},
+		{"config/other", "keep", token, secrets.CheckFailed},
+		{"version", "1.0.0 (Claude Code)", token, secrets.ToolUntested},
+		{"block-work", "1", token, secrets.CheckFailed},
 	} {
 		home := t.TempDir()
 		write(t, home, tc.file, tc.content)
@@ -104,7 +104,7 @@ func TestCheckStops(t *testing.T) {
 		_, err := os.Stat(filepath.Join(home, "work"))
 		if read(home, "ran") != "" || read(home, tc.file) != tc.content ||
 			tc.file != settings && read(home, settings) != "" ||
-			tc.code == secret.ValueInvalid && err == nil {
+			tc.code == secrets.ValueInvalid && err == nil {
 			t.Fatalf("%s: a tool ran, or files changed", tc.file)
 		}
 	}
@@ -112,20 +112,20 @@ func TestCheckStops(t *testing.T) {
 	missing := claudecode.Claude("")
 	missing.Folders = []string{t.TempDir()}
 	err := check(t.Context(), claudecode.New(missing), t.TempDir(), token)
-	requireCode(t, err, secret.ToolMissing, token)
+	requireCode(t, err, secrets.ToolMissing, token)
 }
 
 //nolint:paralleltest // Captures slog default logger.
 func TestCheckEnds(t *testing.T) {
 	provider, logs, token := fakeProvider(t), captureLogs(t), testToken()
 
-	for _, code := range []secret.Code{secret.Cancelled, secret.Timeout} {
+	for _, code := range []secrets.Code{secrets.Cancelled, secrets.Timeout} {
 		home := t.TempDir()
 		write(t, home, "sleep", "1")
 
 		ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
 
-		if code == secret.Cancelled {
+		if code == secrets.Cancelled {
 			go func() {
 				for ctx.Err() == nil && read(home, "ran") == "" {
 					time.Sleep(time.Millisecond)
@@ -189,7 +189,7 @@ func TestPrepare(t *testing.T) {
 	provider := claudecode.New(vendor)
 
 	tool, err := provider.Prepare(t.Context(), home)
-	requireCode(t, err, secret.ToolMissing)
+	requireCode(t, err, secrets.ToolMissing)
 
 	if tool != "" || !strings.Contains(err.Error(), folder) {
 		t.Fatalf("missing: %q, %v", tool, err)
@@ -211,7 +211,7 @@ func TestPrepare(t *testing.T) {
 
 	write(t, home, "version", "1.0.0 (Claude Code) private")
 	tool, err = provider.Prepare(t.Context(), home)
-	requireCode(t, err, secret.ToolUntested, "private")
+	requireCode(t, err, secrets.ToolUntested, "private")
 
 	if tool != "" {
 		t.Fatalf("refused, but got %q", tool)
@@ -248,8 +248,8 @@ func copyScript(t *testing.T, folder string) string {
 func check(ctx context.Context, provider *claudecode.Provider, home, token string) error {
 	// Run waits for Check, also when ctx ends.
 	free := context.WithoutCancel(ctx)
-	_, err := safego.Run(free, func(context.Context) (secret.Account, error) {
-		return provider.Check(ctx, home, secret.TextData("token", token))
+	_, err := safego.Run(free, func(context.Context) (secrets.Account, error) {
+		return provider.Check(ctx, home, secrets.TextData("token", token))
 	})
 
 	return err

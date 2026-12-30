@@ -10,18 +10,16 @@ import (
 	"net/http"
 	"sync"
 
-	"go.tbhb.dev/afakt/internal/app/secrets"
-	"go.tbhb.dev/afakt/internal/domain/llmprofile"
-	"go.tbhb.dev/afakt/internal/domain/secret"
-	llmprofiles "go.tbhb.dev/afakt/internal/modules/models/internal/app"
+	"go.tbhb.dev/afakt/internal/modules/models"
+	"go.tbhb.dev/afakt/internal/modules/secrets"
 )
 
 // ProfileResolver finds the secret that an LLM profile names. A call can wait for a
 // person at a prompt, within the caller's context.
 type ProfileResolver interface {
 	Resolve(
-		ctx context.Context, projectID string, ref llmprofile.Ref,
-	) (llmprofiles.Resolved, error)
+		ctx context.Context, projectID string, ref models.Ref,
+	) (Resolved, error)
 	// NoteAnswer keeps for the profile's state whether the provider refused this
 	// version of the secret.
 	NoteAnswer(secretID string, version uint64, refused bool)
@@ -58,7 +56,7 @@ func (g *Gateway) Serve(
 	binding.Scope.WorkloadID = workloadID
 
 	g.forwarder.answer(ctx, writer, message, binding, func(out *callerWriter) *RefusalError {
-		ref, err := llmprofile.ParseRef(profile)
+		ref, err := models.ParseRef(profile)
 		if err != nil {
 			return finalRefusal(http.StatusForbidden, "profile-invalid",
 				"the LLM profile needs a provider and a name, such as claude-code:primary")
@@ -97,9 +95,9 @@ func (g *Gateway) Serve(
 
 // unresolved is the refusal for an error of Resolve. The error's own text goes only
 // to the log, because it can quote the database or the secret store.
-func unresolved(ref llmprofile.Ref, err error) *RefusalError {
+func unresolved(ref models.Ref, err error) *RefusalError {
 	retry := "Try again once this is fixed"
-	if errors.Is(err, llmprofiles.ErrLoadPaused) {
+	if errors.Is(err, ErrLoadPaused) {
 		retry = "afakt can try again after one minute, or at once with a new version of the secret"
 	}
 
@@ -133,22 +131,22 @@ type failure struct {
 
 // failures are the errors of Resolve that have a refusal of their own.
 var failures = []failure{ //nolint:gochecknoglobals // The table of refusals.
-	{llmprofile.ErrNotFound, forbidden, "profile-not-found", "it doesn't exist"},
-	{llmprofile.ErrSecretDeleted, forbidden, "secret-not-found", "its secret was deleted"},
-	{secret.ErrNotFound, forbidden, "secret-not-found", "its secret was deleted"},
-	{llmprofile.ErrSecretNeedsRotation, forbidden, "secret-needs-rotation", "its secret is broken"},
+	{models.ErrNotFound, forbidden, "profile-not-found", "it doesn't exist"},
+	{models.ErrSecretDeleted, forbidden, "secret-not-found", "its secret was deleted"},
+	{secrets.ErrNotFound, forbidden, "secret-not-found", "its secret was deleted"},
+	{models.ErrSecretNeedsRotation, forbidden, "secret-needs-rotation", "its secret is broken"},
 	{secrets.ErrUnusable, forbidden, "secret-needs-rotation", "its secret is broken"},
 	{
-		llmprofile.ErrSecretMissing, forbidden, "secret-missing", "its secret has no stored " +
+		models.ErrSecretMissing, forbidden, "secret-missing", "its secret has no stored " +
 			"value, so sign in again and use the new secret",
 	},
 	{secrets.ErrAuditUnavailable, down, "audit-unavailable", "the audit log can't be written"},
-	{secret.ErrDatabaseUnavailable, down, "database-unavailable", "afakt can't read its database"},
-	{secret.ErrSecretStoreLocked, down, "secret-store-locked", "the secret store is locked"},
+	{secrets.ErrDatabaseUnavailable, down, "database-unavailable", "afakt can't read its database"},
+	{secrets.ErrSecretStoreLocked, down, "secret-store-locked", "the secret store is locked"},
 	{
-		secret.ErrSecretStoreUnanswered, down, "secret-store-unanswered", "the keychain didn't " +
+		secrets.ErrSecretStoreUnanswered, down, "secret-store-unanswered", "the keychain didn't " +
 			"answer in time. If the Mac shows a window about afakt, a person has to choose " +
 			"Always Allow there",
 	},
-	{secret.ErrSecretStoreDenied, down, "secret-store-denied", "the secret store refused access"},
+	{secrets.ErrSecretStoreDenied, down, "secret-store-denied", "the secret store refused access"},
 }

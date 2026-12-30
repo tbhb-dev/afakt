@@ -15,7 +15,7 @@ import (
 	"slices"
 	"strings"
 
-	"go.tbhb.dev/afakt/internal/domain/secret"
+	"go.tbhb.dev/afakt/internal/modules/secrets"
 )
 
 const configPerm, settingsPerm = 0o700, 0o600
@@ -46,11 +46,11 @@ type checkLine struct {
 // is only in a private settings file, which is gone when Check returns. Claude has
 // its own time limits and retries, so ctx has to end, which stops the process.
 func (p *Provider) Check(
-	ctx context.Context, home string, data secret.Data,
-) (secret.Account, error) {
-	var none secret.Account
+	ctx context.Context, home string, data secrets.Data,
+) (secrets.Account, error) {
+	var none secrets.Account
 
-	raw := []byte(data.Text(secret.ClaudeCodeOAuthToken.Field()))
+	raw := []byte(data.Text(secrets.ClaudeCodeOAuthToken.Field()))
 
 	err := validateToken(raw)
 	if err != nil {
@@ -85,7 +85,7 @@ func (p *Provider) Check(
 		"--setting-sources", "user", "--no-session-persistence",
 		"--system-prompt", "Answer with OK.", "--output-format", "stream-json", "--verbose")
 	if err != nil {
-		return none, callFailure(ctx, secret.CheckFailed)
+		return none, callFailure(ctx, secrets.CheckFailed)
 	}
 
 	return none, parseCheck(out, status)
@@ -193,10 +193,10 @@ func evalError(category string, status *int) error {
 	case category == "rate_limit" && *status == http.StatusTooManyRequests:
 		return nil
 	case refused && (*status == http.StatusUnauthorized || *status == http.StatusForbidden):
-		return errCode(secret.ValueRefused, advice)
+		return errCode(secrets.ValueRefused, advice)
 	}
 
 	return undecided("Claude could not check the token")
 }
 
-func undecided(detail string) error { return errCode(secret.CheckFailed, detail) }
+func undecided(detail string) error { return errCode(secrets.CheckFailed, detail) }

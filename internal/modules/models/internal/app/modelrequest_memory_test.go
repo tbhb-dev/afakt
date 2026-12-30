@@ -18,8 +18,8 @@ import (
 	"testing"
 	"testing/synctest"
 
-	"go.tbhb.dev/afakt/internal/domain/llmprofile"
-	llmgateway "go.tbhb.dev/afakt/internal/modules/models/internal/app"
+	"go.tbhb.dev/afakt/internal/modules/models"
+	"go.tbhb.dev/afakt/internal/modules/models/internal/app"
 )
 
 const (
@@ -38,7 +38,7 @@ func verdict(status int, header http.Header) string {
 		header.Get("Retry-After"), header.Get("X-Should-Retry"))
 }
 
-func wantHeld(t *testing.T, forwarder *llmgateway.Forwarder, want int64) {
+func wantHeld(t *testing.T, forwarder *app.Forwarder, want int64) {
 	t.Helper()
 
 	if got, workloads := forwarder.Held(); got != want || (got == 0) != (workloads == 0) {
@@ -46,7 +46,7 @@ func wantHeld(t *testing.T, forwarder *llmgateway.Forwarder, want int64) {
 	}
 }
 
-func bindingOf(workload string) llmgateway.Binding {
+func bindingOf(workload string) app.Binding {
 	bound := binding()
 	bound.Scope.WorkloadID = workload
 
@@ -61,7 +61,7 @@ type upload struct {
 	cut    chan bool
 }
 
-func startUpload(t *testing.T, forwarder *llmgateway.Forwarder, workload, part string) upload {
+func startUpload(t *testing.T, forwarder *app.Forwarder, workload, part string) upload {
 	t.Helper()
 
 	request, send := io.Pipe()
@@ -88,7 +88,7 @@ func TestForwardLimitsMemory(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		log := slog.New(slog.DiscardHandler)
-		forwarder := llmgateway.NewForwarder(provider(full), log, ignoreTimeout)
+		forwarder := app.NewForwarder(provider(full), log, ignoreTimeout)
 		claim := post(credential+beta+"Content-Length: 33554432\r\n", "")
 		open := make([]upload, 0, 18)
 
@@ -130,7 +130,7 @@ func TestForwardLimitsMemory(t *testing.T) {
 }
 
 // wantVerdict sends a whole request.
-func wantVerdict(t *testing.T, forwarder *llmgateway.Forwarder, workload, message, want string) {
+func wantVerdict(t *testing.T, forwarder *app.Forwarder, workload, message, want string) {
 	t.Helper()
 
 	answer := httptest.NewRecorder()
@@ -162,7 +162,7 @@ func TestRebuildCountsChunks(t *testing.T) {
 		"over":       {chunk(largest+1) + last, "request-too-large", 48<<20 + 1, 0},
 	} {
 		room := test.room
-		got, err := llmgateway.Rebuild(
+		got, err := app.Rebuild(
 			strings.NewReader(post(chunked, test.body)), given, func(size int64) error {
 				if size > room {
 					return errNoRoom
@@ -229,10 +229,10 @@ func TestRefusalWaitsForUpload(t *testing.T) {
 	body := strings.Repeat("x", 5<<20)
 	fields := credential + beta + "Content-Length: " + strconv.Itoa(len(body)) + "\r\n"
 	other := binding()
-	other.Profile.Provider = llmprofile.OpenAIAPI
+	other.Profile.Provider = models.OpenAIAPI
 
 	// Without a provider, sending would panic.
-	forwarder := llmgateway.NewForwarder(nil, slog.New(slog.DiscardHandler), ignoreTimeout)
+	forwarder := app.NewForwarder(nil, slog.New(slog.DiscardHandler), ignoreTimeout)
 
 	got, _, _ := uploadAll(t, func(w http.ResponseWriter, r *http.Request) {
 		forwarder.Forward(r.Context(), w, r.Body, token, other)

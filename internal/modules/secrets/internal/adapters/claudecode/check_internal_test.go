@@ -7,7 +7,7 @@ import (
 	"errors"
 	"testing"
 
-	"go.tbhb.dev/afakt/internal/domain/secret"
+	"go.tbhb.dev/afakt/internal/modules/secrets"
 )
 
 func FuzzParseCheck(f *testing.F) {
@@ -26,9 +26,9 @@ func FuzzParseCheck(f *testing.F) {
 	f.Fuzz(func(t *testing.T, out []byte, status int) {
 		err := parseCheck(out, status)
 
-		got, ok := errors.AsType[*secret.Error](err)
+		got, ok := errors.AsType[*secrets.Error](err)
 		if err != nil && (!ok ||
-			got.Code != secret.ValueRefused && got.Code != secret.CheckFailed) {
+			got.Code != secrets.ValueRefused && got.Code != secrets.CheckFailed) {
 			t.Fatalf("unexpected error: %v", err)
 		}
 	})

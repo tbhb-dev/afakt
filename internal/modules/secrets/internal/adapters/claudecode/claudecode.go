@@ -11,9 +11,9 @@ import (
 	"regexp"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/app/secrets"
-	"go.tbhb.dev/afakt/internal/domain/secret"
+	"go.tbhb.dev/afakt/internal/modules/secrets"
 	"go.tbhb.dev/afakt/internal/modules/secrets/internal/adapters/vendortool"
+	"go.tbhb.dev/afakt/internal/modules/secrets/internal/app"
 )
 
 const (
@@ -51,8 +51,8 @@ func Claude(personHome string) vendortool.Vendor {
 type Provider struct{ claude vendortool.Vendor }
 
 var (
-	_ secrets.Provider = (*Provider)(nil)
-	_ secrets.Preparer = (*Provider)(nil)
+	_ app.Provider = (*Provider)(nil)
+	_ app.Preparer = (*Provider)(nil)
 )
 
 // New returns a provider for claude-code-oauth-token secrets.
@@ -66,10 +66,10 @@ func (p *Provider) Prepare(ctx context.Context, home string) (string, error) {
 }
 
 // Complete refuses anything but a whole Claude Code OAuth token.
-func (*Provider) Complete(data secret.Data) (secret.Result, error) {
-	var result secret.Result
+func (*Provider) Complete(data secrets.Data) (secrets.Result, error) {
+	var result secrets.Result
 
-	raw := []byte(data.Text(secret.ClaudeCodeOAuthToken.Field()))
+	raw := []byte(data.Text(secrets.ClaudeCodeOAuthToken.Field()))
 	trimmed := bytes.TrimSpace(raw)
 
 	err := validateToken(trimmed)
@@ -77,7 +77,7 @@ func (*Provider) Complete(data secret.Data) (secret.Result, error) {
 		return result, err
 	}
 
-	result.Data = secret.TextData(secret.ClaudeCodeOAuthToken.Field(), string(trimmed))
+	result.Data = secrets.TextData(secrets.ClaudeCodeOAuthToken.Field(), string(trimmed))
 	result.Expires = time.Now().UTC().Add(tokenLifetime)
 
 	return result, nil
@@ -91,26 +91,26 @@ func validateToken(raw []byte) error {
 	case tokenRe.Match(raw):
 		return nil
 	case bytes.Contains(raw, []byte(oauthPrefix)):
-		return errCode(secret.ValueInvalid, damagedToken)
+		return errCode(secrets.ValueInvalid, damagedToken)
 	case bytes.Contains(raw, []byte(apiKeyPrefix)):
-		return errCode(secret.ValueInvalid, apiKey)
+		return errCode(secrets.ValueInvalid, apiKey)
 	}
 
-	return errCode(secret.ValueInvalid, noToken)
+	return errCode(secrets.ValueInvalid, noToken)
 }
 
-func callFailure(ctx context.Context, code secret.Code) error {
+func callFailure(ctx context.Context, code secrets.Code) error {
 	if errors.Is(ctx.Err(), context.Canceled) {
-		return errCode(secret.Cancelled, "")
+		return errCode(secrets.Cancelled, "")
 	}
 
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-		return errCode(secret.Timeout, "")
+		return errCode(secrets.Timeout, "")
 	}
 
 	return errCode(code, "")
 }
 
-func errCode(code secret.Code, detail string) error {
-	return &secret.Error{Code: code, Detail: detail}
+func errCode(code secrets.Code, detail string) error {
+	return &secrets.Error{Code: code, Detail: detail}
 }

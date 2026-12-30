@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package llmgateway owns how a model request reaches its provider and how the
-// answer comes back.
 package app
 
 import (
@@ -10,7 +8,7 @@ import (
 	"maps"
 	"net/http"
 
-	llm "go.tbhb.dev/afakt/internal/modules/models"
+	"go.tbhb.dev/afakt/internal/modules/models"
 )
 
 const readSize = 32 << 10
@@ -20,7 +18,7 @@ const readSize = 32 << 10
 //
 // If the answer breaks off, relay cuts it by panicking with
 // [http.ErrAbortHandler], so that a part of it can't pass for the whole.
-func relay(writer http.ResponseWriter, response llm.ModelResponse, body io.Reader) {
+func relay(writer http.ResponseWriter, response models.ModelResponse, body io.Reader) {
 	out := http.NewResponseController(writer)
 
 	writer.Header()["Date"] = nil // Or Go adds one when the provider sent none.

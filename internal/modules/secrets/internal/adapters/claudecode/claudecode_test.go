@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/domain/secret"
+	"go.tbhb.dev/afakt/internal/modules/secrets"
 	"go.tbhb.dev/afakt/internal/modules/secrets/internal/adapters/claudecode"
 )
 
@@ -34,7 +34,7 @@ func captureLogs(t *testing.T) *bytes.Buffer {
 	return &buf
 }
 
-func requireCode(t *testing.T, err error, code secret.Code, secrets ...string) {
+func requireCode(t *testing.T, err error, code secrets.Code, private ...string) {
 	t.Helper()
 
 	if code == "" {
@@ -45,18 +45,18 @@ func requireCode(t *testing.T, err error, code secret.Code, secrets ...string) {
 		return
 	}
 
-	got, ok := errors.AsType[*secret.Error](err)
+	got, ok := errors.AsType[*secrets.Error](err)
 	if !ok || got.Code != code {
 		t.Fatalf("want %q, got %v", code, err)
 	}
 
-	noLeak(t, fmt.Sprintf("%v %+v %#v", err, err, err), secrets...)
+	noLeak(t, fmt.Sprintf("%v %+v %#v", err, err, err), private...)
 }
 
-func noLeak(t *testing.T, text string, secrets ...string) {
+func noLeak(t *testing.T, text string, private ...string) {
 	t.Helper()
 
-	for _, secret := range secrets {
+	for _, secret := range private {
 		if secret != "" && strings.Contains(text, secret) {
 			t.Fatal("leaked sensitive text")
 		}
@@ -87,16 +87,16 @@ func TestComplete(t *testing.T) {
 
 	for name, test := range map[string]struct {
 		given string
-		code  secret.Code
+		code  secrets.Code
 	}{
 		"good":       {token, ""},
 		"whitespace": {" \t" + token + "\n ", ""},
-		"api key":    {apiKey, secret.ValueInvalid},
-		"empty":      {"", secret.ValueInvalid},
+		"api key":    {apiKey, secrets.ValueInvalid},
+		"empty":      {"", secrets.ValueInvalid},
 	} {
 		t.Run(name, func(t *testing.T) {
 			before := time.Now().UTC()
-			result, err := provider.Complete(secret.TextData("token", test.given))
+			result, err := provider.Complete(secrets.TextData("token", test.given))
 			after := time.Now().UTC()
 
 			requireCode(t, err, test.code, token, apiKey)
@@ -110,11 +110,11 @@ func TestComplete(t *testing.T) {
 }
 
 func assertCleanToken(
-	t *testing.T, res secret.Result, token string, before, after time.Time,
+	t *testing.T, res secrets.Result, token string, before, after time.Time,
 ) {
 	t.Helper()
 
-	var noAccount secret.Account
+	var noAccount secrets.Account
 
 	year := 365 * 24 * time.Hour
 	if res.Data.Text("token") != token || res.Account != noAccount ||

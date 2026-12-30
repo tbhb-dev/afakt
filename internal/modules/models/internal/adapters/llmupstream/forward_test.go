@@ -19,12 +19,11 @@ import (
 	"testing"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/domain/llmprofile"
-	"go.tbhb.dev/afakt/internal/domain/network"
-	llm "go.tbhb.dev/afakt/internal/modules/models"
+	"go.tbhb.dev/afakt/internal/modules/models"
 	"go.tbhb.dev/afakt/internal/modules/models/internal/adapters/llmupstream"
 	"go.tbhb.dev/afakt/internal/modules/models/internal/adapters/llmupstream/llmupstreamtest"
-	llmgateway "go.tbhb.dev/afakt/internal/modules/models/internal/app"
+	"go.tbhb.dev/afakt/internal/modules/models/internal/app"
+	"go.tbhb.dev/afakt/internal/platform/egress"
 	"go.tbhb.dev/afakt/internal/platform/faults"
 )
 
@@ -37,12 +36,12 @@ const (
 )
 
 // binding is what the gateway finds for a workload's request with a claude-code profile.
-func binding(profile string) llmgateway.Binding {
-	return llmgateway.Binding{
-		Scope: llm.ModelScope{
+func binding(profile string) app.Binding {
+	return app.Binding{
+		Scope: models.ModelScope{
 			WorkloadID: "workload", SecretID: "secret", SecretVersion: 1, Host: "",
 		},
-		Profile: llmprofile.Ref{Provider: llmprofile.ClaudeCode, Name: profile},
+		Profile: models.Ref{Provider: models.ClaudeCode, Name: profile},
 	}
 }
 
@@ -54,8 +53,8 @@ func checkRefusal(t *testing.T, upstream llmupstream.Options, told, logged strin
 	var logs bytes.Buffer
 
 	answer, log := httptest.NewRecorder(), slog.New(slog.NewTextHandler(&logs, nil))
-	forwarder := llmgateway.NewForwarder(llmupstream.New(upstream), log,
-		llmgateway.Timeout(faults.LogReporter{Log: log}, time.Now))
+	forwarder := app.NewForwarder(llmupstream.New(upstream), log,
+		app.Timeout(faults.LogReporter{Log: log}, time.Now))
 	forwarder.Forward(
 		t.Context(), answer, strings.NewReader(modelMessage), secretValue, binding("try"),
 	)
@@ -124,11 +123,11 @@ func refuse(_ context.Context, host string, number uint16) (interface {
 
 	switch host {
 	case "127.0.0.1":
-		return nil, &network.DeniedError{
-			Kind: "loopback address", Reason: fmt.Errorf("%w: %s", network.ErrDenied, host),
+		return nil, &egress.DeniedError{
+			Kind: "loopback address", Reason: fmt.Errorf("%w: %s", egress.ErrDenied, host),
 		}
 	case "afakt.internal":
-		return nil, fmt.Errorf("%w: %s is an internal name", network.ErrDenied, host)
+		return nil, fmt.Errorf("%w: %s is an internal name", egress.ErrDenied, host)
 	}
 
 	return nil, errFake
@@ -176,7 +175,7 @@ func TestStrictDial(t *testing.T) {
 		"no-port": noNumber, "127.0.0.1:https": noNumber, "127.0.0.1:65536": noNumber, "[::1]": noNumber,
 		"127.0.0.1:443": "refused the address of 127.0.0.1: loopback address",
 		// A refusal without a kind, and any other error, pass on unchanged.
-		"afakt.internal:443": network.ErrDenied.Error(),
+		"afakt.internal:443": egress.ErrDenied.Error(),
 		"other.example:443":  errFake.Error(),
 	} {
 		conn, err := dial(t.Context(), "tcp", address)

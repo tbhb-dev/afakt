@@ -16,10 +16,10 @@ import (
 	"testing/synctest"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/domain/llmprofile"
-	"go.tbhb.dev/afakt/internal/domain/secret"
-	llm "go.tbhb.dev/afakt/internal/modules/models"
-	llmgateway "go.tbhb.dev/afakt/internal/modules/models/internal/app"
+	"go.tbhb.dev/afakt/internal/modules/models"
+	"go.tbhb.dev/afakt/internal/modules/models/internal/app"
+	"go.tbhb.dev/afakt/internal/modules/secrets"
+	"go.tbhb.dev/afakt/internal/modules/secrets/secretstest"
 )
 
 const (
@@ -39,8 +39,8 @@ func agyJSON(access, refresh string, expiry time.Time) string {
 func agyBack(t *testing.T, value string) *backing {
 	t.Helper()
 
-	back, key := newBacking(t), secret.Key("d1", secretID, 1)
-	back.kind = secret.AgyLogin
+	back, key := newBacking(t), secretstest.Key(secretID, 1)
+	back.kind = secrets.AgyLogin
 
 	gone := back.Delete(t.Context(), key)
 
@@ -73,8 +73,8 @@ func TestGatewayAgyHostSelection(t *testing.T) {
 		}
 
 		upstream := scoped(func(
-			ctx context.Context, scope llm.ModelScope, req llm.ModelRequest,
-		) (llm.ModelResponse, io.ReadCloser, error) {
+			ctx context.Context, scope models.ModelScope, req models.ModelRequest,
+		) (models.ModelResponse, io.ReadCloser, error) {
 			gotHost, gotAuth = scope.Host, req.Header[1].Value
 
 			return full(ctx, req)
@@ -103,8 +103,8 @@ func TestGatewayUserInfoPathOfOtherProviders(t *testing.T) {
 	} {
 		sent := ""
 		upstream := scoped(func(
-			ctx context.Context, scope llm.ModelScope, req llm.ModelRequest,
-		) (llm.ModelResponse, io.ReadCloser, error) {
+			ctx context.Context, scope models.ModelScope, req models.ModelRequest,
+		) (models.ModelResponse, io.ReadCloser, error) {
 			sent = scope.Host
 
 			return full(ctx, req)
@@ -135,20 +135,20 @@ func TestGatewayAgyRefusals(t *testing.T) {
 
 	back := agyBack(t, agyJSON(agyAccess, agyRefresh, time.Now().Add(time.Hour)))
 	deny := scoped(func(
-		ctx context.Context, _ llm.ModelScope, req llm.ModelRequest,
-	) (llm.ModelResponse, io.ReadCloser, error) {
+		ctx context.Context, _ models.ModelScope, req models.ModelRequest,
+	) (models.ModelResponse, io.ReadCloser, error) {
 		got, body, err := full(ctx, req)
 		got.Status = http.StatusUnauthorized
 
 		return got, body, err
 	})
 	_, _, line := back.ask(t, deny, agyName, inner("GET", agyInfoPath, credential, ""), "401|||")
-	lookup := llmprofile.Lookup{
-		ID: "", Ref: llmprofile.Ref{Provider: llmprofile.Agy, Name: profileName},
+	lookup := models.Lookup{
+		ID: "", Ref: models.Ref{Provider: models.Agy, Name: profileName},
 	}
 	view, err := back.profiles.Get(t.Context(), project, lookup)
 
-	if err != nil || view.Reason != llmprofile.ReasonSecretRefused ||
+	if err != nil || view.Reason != models.ReasonSecretRefused ||
 		!strings.Contains(line, "reason=secret-refused") {
 		t.Errorf("401: %+v %v %q", view, err, line)
 	}
@@ -186,16 +186,16 @@ func TestGatewayAgyExpiry(t *testing.T) {
 			var logs bytes.Buffer
 
 			upstream := provider(func(
-				ctx context.Context, req llm.ModelRequest,
-			) (llm.ModelResponse, io.ReadCloser, error) {
+				ctx context.Context, req models.ModelRequest,
+			) (models.ModelResponse, io.ReadCloser, error) {
 				calls++
 
 				return full(ctx, req)
 			})
 			log := slog.New(slog.NewTextHandler(&logs, nil))
 			back.stallOnRenewal = item.offset < 0
-			gateway := llmgateway.NewGateway(back.profiles,
-				llmgateway.NewForwarder(upstream, log, ignoreTimeout), project, back.Refresh)
+			gateway := app.NewGateway(back.profiles,
+				app.NewForwarder(upstream, log, ignoreTimeout), project, back.Refresh)
 			reader, writer := io.Pipe()
 
 			go func() {

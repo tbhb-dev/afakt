@@ -14,10 +14,10 @@ import (
 
 	"pgregory.net/rapid"
 
-	"go.tbhb.dev/afakt/internal/domain/llmprofile"
-	"go.tbhb.dev/afakt/internal/domain/secret"
-	llm "go.tbhb.dev/afakt/internal/modules/models"
-	llmgateway "go.tbhb.dev/afakt/internal/modules/models/internal/app"
+	"go.tbhb.dev/afakt/internal/modules/models"
+	"go.tbhb.dev/afakt/internal/modules/models/internal/app"
+	"go.tbhb.dev/afakt/internal/modules/secrets"
+	"go.tbhb.dev/afakt/internal/modules/secrets/secretstest"
 )
 
 const (
@@ -45,12 +45,12 @@ func TestRebuildAccount(t *testing.T) {
 		want, swapped := wantHeader(lines, accountID)
 
 		reads := 0
-		got, err := llmgateway.Rebuild(
+		got, err := app.Rebuild(
 			strings.NewReader(post(strings.Join(append(lines, ""), "\r\n"), "")),
-			func() (llmgateway.Credential, error) {
+			func() (app.Credential, error) {
 				reads++
 
-				return llmgateway.Credential{
+				return app.Credential{
 					Token: token, AccountID: accountID, ExpiresAt: time.Time{},
 				}, nil
 			}, unlimited,
@@ -64,12 +64,12 @@ func TestRebuildAccount(t *testing.T) {
 
 // wantHeader is what goes on for a request with these lines, and whether it needs the
 // credential.
-func wantHeader(lines []string, accountID string) ([]llm.HeaderField, bool) {
+func wantHeader(lines []string, accountID string) ([]models.HeaderField, bool) {
 	swapped := slices.ContainsFunc(lines, func(line string) bool {
 		return strings.HasSuffix(line, ": "+placeholder)
 	})
 	added := swapped && accountID != ""
-	want := []llm.HeaderField{{Name: "Host", Value: "llm.afakt.internal"}}
+	want := []models.HeaderField{{Name: "Host", Value: "llm.afakt.internal"}}
 
 	for _, line := range lines {
 		name, value, _ := strings.Cut(line, ": ")
@@ -81,11 +81,11 @@ func wantHeader(lines []string, accountID string) ([]llm.HeaderField, bool) {
 			value, added = accountID, false
 		}
 
-		want = append(want, llm.HeaderField{Name: name, Value: value})
+		want = append(want, models.HeaderField{Name: name, Value: value})
 	}
 
 	if added {
-		want = append(want, llm.HeaderField{Name: "ChatGPT-Account-ID", Value: accountID})
+		want = append(want, models.HeaderField{Name: "ChatGPT-Account-ID", Value: accountID})
 	}
 
 	return want, swapped
@@ -96,9 +96,9 @@ func codexBacking(t *testing.T, authFile string) *backing {
 	t.Helper()
 
 	back := newBacking(t)
-	back.kind = secret.CodexLogin
+	back.kind = secrets.CodexLogin
 
-	key := secret.Key("d1", secretID, 1)
+	key := secretstest.Key(secretID, 1)
 
 	gone := back.Delete(t.Context(), key)
 
@@ -117,8 +117,8 @@ func TestGatewayCodex(t *testing.T) {
 
 	back, sent := codexBacking(t, authFile), ""
 	upstream := scoped(func(
-		ctx context.Context, scope llm.ModelScope, request llm.ModelRequest,
-	) (llm.ModelResponse, io.ReadCloser, error) {
+		ctx context.Context, scope models.ModelScope, request models.ModelRequest,
+	) (models.ModelResponse, io.ReadCloser, error) {
 		sent = scope.Host + " " + request.Header[1].Value + " " + request.Header[2].Value
 		got, body, err := full(ctx, request)
 		got.Status = http.StatusUnauthorized
@@ -132,10 +132,10 @@ func TestGatewayCodex(t *testing.T) {
 		t.Errorf("sent %q, log %q", sent, line)
 	}
 
-	view, err := back.profiles.Get(t.Context(), project, llmprofile.Lookup{
-		ID: "", Ref: llmprofile.Ref{Provider: llmprofile.Codex, Name: profileName},
+	view, err := back.profiles.Get(t.Context(), project, models.Lookup{
+		ID: "", Ref: models.Ref{Provider: models.Codex, Name: profileName},
 	})
-	if err != nil || view.Reason != llmprofile.ReasonSecretRefused {
+	if err != nil || view.Reason != models.ReasonSecretRefused {
 		t.Errorf("profile %+v, %v", view, err)
 	}
 }
@@ -162,10 +162,10 @@ func TestGatewayCodexRefusesTheFile(t *testing.T) {
 
 // FuzzCodexAuthFile checks that no file gives half a credential.
 func FuzzCodexAuthFile(f *testing.F) {
-	codex := llmprofile.Ref{Provider: llmprofile.Codex, Name: profileName}
+	codex := models.Ref{Provider: models.Codex, Name: profileName}
 
 	f.Fuzz(func(t *testing.T, authFile string) {
-		got, err := llmgateway.CredentialOf(codex, authFile)
+		got, err := app.CredentialOf(codex, authFile)
 		if (err == nil) != (got.Token != "" && got.AccountID != "") {
 			t.Fatalf("%q gave %+v, %v", authFile, got, err)
 		}

@@ -8,9 +8,8 @@ import (
 	"errors"
 	"fmt"
 
-	"go.tbhb.dev/afakt/internal/app/secrets"
-	"go.tbhb.dev/afakt/internal/domain/llmprofile"
-	"go.tbhb.dev/afakt/internal/domain/secret"
+	"go.tbhb.dev/afakt/internal/modules/models"
+	"go.tbhb.dev/afakt/internal/modules/secrets"
 	"go.tbhb.dev/afakt/internal/platform/ownership"
 )
 
@@ -18,19 +17,19 @@ import (
 // wait for a person at a prompt. A failed load is a state of the profile, and no
 // error.
 func (s *Service) Get(
-	ctx context.Context, projectID string, key llmprofile.Lookup,
-) (llmprofile.View, error) {
+	ctx context.Context, projectID string, key models.Lookup,
+) (models.View, error) {
 	record, _, err := s.load(ctx, projectID, key)
 
 	reason := err
 	if ctx.Err() != nil && errors.Is(err, ctx.Err()) {
 		// Only this caller stopped waiting. The load goes on, and can still succeed.
-		reason = secret.ErrSecretStoreUnavailable
+		reason = secrets.ErrSecretStoreUnavailable
 	}
 
 	view, known := viewAfter(record, reason)
 	if !known || record.Profile.ID == "" { // Without an ID, the profile itself wasn't read.
-		return llmprofile.View{}, fmt.Errorf("get LLM profile: %w", err)
+		return models.View{}, fmt.Errorf("get LLM profile: %w", err)
 	}
 
 	return s.withRefusal(view), nil
@@ -40,14 +39,19 @@ func (s *Service) Get(
 // It loads no secret, so it never waits for a person.
 func (s *Service) List(
 	ctx context.Context, projectID, secretID string,
-) ([]llmprofile.View, error) {
-	records, err := s.profiles.ListLLMProfiles(ctx, projectID, secretID)
+) ([]models.View, error) {
+	profiles, err := s.profiles.ListLLMProfiles(ctx, projectID, secretID)
 	if err != nil {
 		return nil, fmt.Errorf("list LLM profiles: %w", err)
 	}
 
-	views := make([]llmprofile.View, 0, len(records))
-	for _, record := range records {
+	views := make([]models.View, 0, len(profiles))
+	for _, profile := range profiles {
+		record, err := s.record(ctx, profile)
+		if err != nil {
+			return nil, fmt.Errorf("list LLM profiles: %w", err)
+		}
+
 		views = append(views, s.view(record))
 	}
 
@@ -64,22 +68,22 @@ func (s *Service) NoteAnswer(secretID string, version uint64, refused bool) {
 }
 
 // view tells the profile's state from its record and from memory alone.
-func (s *Service) view(record llmprofile.Record) llmprofile.View {
+func (s *Service) view(record models.Record) models.View {
 	view, _ := viewAfter(record, record.CheckSecret())
-	if view.State == llmprofile.StateReady &&
+	if view.State == models.StateReady &&
 		!s.memory.has(loadKey{record.Profile.SecretID, record.SecretVersion}) {
-		view.State = llmprofile.StateNotLoaded
+		view.State = models.StateNotLoaded
 	}
 
 	return s.withRefusal(view)
 }
 
 // withRefusal adds the reason if the provider refused a secret that's still in use.
-func (s *Service) withRefusal(view llmprofile.View) llmprofile.View {
+func (s *Service) withRefusal(view models.View) models.View {
 	record := view.Record
 	if view.Reason == "" &&
 		s.memory.wasRefused(loadKey{record.Profile.SecretID, record.SecretVersion}) {
-		view.Reason = llmprofile.ReasonSecretRefused
+		view.Reason = models.ReasonSecretRefused
 	}
 
 	return view
@@ -89,30 +93,30 @@ func (s *Service) withRefusal(view llmprofile.View) llmprofile.View {
 // reports false for an error that isn't a state.
 //
 //nolint:cyclop // One case for each error that's a state.
-func viewAfter(record llmprofile.Record, err error) (llmprofile.View, bool) {
-	view := llmprofile.View{Record: record, State: llmprofile.StateUnavailable, Reason: ""}
+func viewAfter(record models.Record, err error) (models.View, bool) {
+	view := models.View{Record: record, State: models.StateUnavailable, Reason: ""}
 
 	switch {
 	case err == nil:
-		view.State = llmprofile.StateReady
-	case errors.Is(err, llmprofile.ErrSecretDeleted):
-		view.State, view.Reason = llmprofile.StateSecretDeleted, llmprofile.ReasonSecretDeleted
-	case errors.Is(err, llmprofile.ErrSecretNeedsRotation):
-		view.State = llmprofile.StateNeedsRotation
-		view.Reason = llmprofile.ReasonSecretNeedsRotation
-	case errors.Is(err, llmprofile.ErrSecretMissing):
-		view.State, view.Reason = llmprofile.StateNeedsRotation, llmprofile.ReasonSecretMissing
+		view.State = models.StateReady
+	case errors.Is(err, models.ErrSecretDeleted):
+		view.State, view.Reason = models.StateSecretDeleted, models.ReasonSecretDeleted
+	case errors.Is(err, models.ErrSecretNeedsRotation):
+		view.State = models.StateNeedsRotation
+		view.Reason = models.ReasonSecretNeedsRotation
+	case errors.Is(err, models.ErrSecretMissing):
+		view.State, view.Reason = models.StateNeedsRotation, models.ReasonSecretMissing
 	case errors.Is(err, secrets.ErrAuditUnavailable):
-		view.Reason = llmprofile.ReasonAuditUnavailable
-	case errors.Is(err, secret.ErrSecretStoreLocked):
-		view.Reason = llmprofile.ReasonSecretStoreLocked
-	case errors.Is(err, secret.ErrSecretStoreUnanswered):
-		view.Reason = llmprofile.ReasonSecretStoreUnanswered
-	case errors.Is(err, secret.ErrSecretStoreDenied):
-		view.Reason = llmprofile.ReasonSecretStoreDenied
-	case errors.Is(err, secret.ErrSecretStoreUnavailable),
+		view.Reason = models.ReasonAuditUnavailable
+	case errors.Is(err, secrets.ErrSecretStoreLocked):
+		view.Reason = models.ReasonSecretStoreLocked
+	case errors.Is(err, secrets.ErrSecretStoreUnanswered):
+		view.Reason = models.ReasonSecretStoreUnanswered
+	case errors.Is(err, secrets.ErrSecretStoreDenied):
+		view.Reason = models.ReasonSecretStoreDenied
+	case errors.Is(err, secrets.ErrSecretStoreUnavailable),
 		errors.Is(err, ownership.ErrServerLockLost):
-		view.Reason = llmprofile.ReasonSecretStoreUnavailable
+		view.Reason = models.ReasonSecretStoreUnavailable
 	default:
 		return view, false
 	}

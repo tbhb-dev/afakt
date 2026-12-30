@@ -21,7 +21,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	llm "go.tbhb.dev/afakt/internal/modules/models"
+	"go.tbhb.dev/afakt/internal/modules/models"
 	"go.tbhb.dev/afakt/internal/modules/models/internal/adapters/llmupstream"
 )
 
@@ -112,24 +112,24 @@ func answer(reply string) play {
 	}
 }
 
-func scope() llm.ModelScope {
-	return llm.ModelScope{
+func scope() models.ModelScope {
+	return models.ModelScope{
 		WorkloadID: "workload", SecretID: "secret", SecretVersion: 1, Host: "api.anthropic.com",
 	}
 }
 
-func model() llm.ModelRequest {
-	return llm.ModelRequest{
+func model() models.ModelRequest {
+	return models.ModelRequest{
 		Method: "POST", Target: "/v1/messages?beta=true", Body: nil,
-		Header: []llm.HeaderField{{Name: "Host", Value: "llm.afakt.internal"}},
+		Header: []models.HeaderField{{Name: "Host", Value: "llm.afakt.internal"}},
 	}
 }
 
 // fetch sends one request and reads the whole answer.
 func fetch(
 	ctx context.Context, client *llmupstream.Client,
-	binding llm.ModelScope, request llm.ModelRequest,
-) (llm.ModelResponse, string, error) {
+	binding models.ModelScope, request models.ModelRequest,
+) (models.ModelResponse, string, error) {
 	response, answer, err := client.Send(ctx, binding, request)
 	if err != nil {
 		return response, "", err
@@ -160,13 +160,13 @@ func TestBytesOnTheWire(t *testing.T) {
 	})
 
 	//nolint:exhaustruct_v5 // The header comes next.
-	request := llm.ModelRequest{Method: "PUT", Target: "//v1%2Fany?x=1", Body: []byte("body")}
+	request := models.ModelRequest{Method: "PUT", Target: "//v1%2Fany?x=1", Body: []byte("body")}
 
 	lines := "x-ZULU: 1,host: llm.afakt.internal,Transfer-Encoding: chunked,Afakt-Any: p," +
 		"anthropic-beta: b,anthropic-beta: a"
 	for line := range strings.SplitSeq(lines, ",") {
 		name, value, _ := strings.Cut(line, ": ")
-		request.Header = append(request.Header, llm.HeaderField{Name: name, Value: value})
+		request.Header = append(request.Header, models.HeaderField{Name: name, Value: value})
 	}
 
 	_, _, err := fetch(t.Context(), client, scope(), request)
@@ -175,9 +175,9 @@ func TestBytesOnTheWire(t *testing.T) {
 	}
 
 	named := model().Header[0]
-	length := llm.HeaderField{Name: "content-length", Value: "4"}
+	length := models.HeaderField{Name: "content-length", Value: "4"}
 
-	for name, header := range map[string][]llm.HeaderField{
+	for name, header := range map[string][]models.HeaderField{
 		"a line break": {named, length, {Name: "x", Value: "1\r\nHost: elsewhere"}},
 		"no host":      {length},
 		"two hosts":    {named, length, named},
@@ -358,7 +358,7 @@ func TestConnectionReuse(t *testing.T) {
 		agyAPI.Host, agyInfo.Host = "daily-cloudcode-pa.googleapis.com", "www.googleapis.com"
 
 		for _, test := range []struct {
-			scope llm.ModelScope
+			scope models.ModelScope
 			want  int32
 		}{
 			{first, 1},
@@ -404,7 +404,7 @@ func TestNoRetryAfterWrite(t *testing.T) {
 	// The peer closes after receiving bytes of this request. A second TLS
 	// write is needed so the failure happens during the write of the body.
 	request := model()
-	request.Header = append(request.Header, llm.HeaderField{Name: "Content-Length", Value: "4"})
+	request.Header = append(request.Header, models.HeaderField{Name: "Content-Length", Value: "4"})
 	request.Body = []byte("body")
 
 	_, _, err = fetch(t.Context(), client, scope(), request)

@@ -11,11 +11,11 @@ import (
 	"testing"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/app/secrets"
-	"go.tbhb.dev/afakt/internal/domain/secret"
+	"go.tbhb.dev/afakt/internal/modules/secrets"
+	"go.tbhb.dev/afakt/internal/modules/secrets/internal/app"
+	"go.tbhb.dev/afakt/internal/modules/secrets/internal/domain"
 	"go.tbhb.dev/afakt/internal/platform/idbytes"
 	"go.tbhb.dev/afakt/internal/platform/ownership"
-	app "go.tbhb.dev/afakt/internal/platform/ownership"
 )
 
 // named is a database that has the ID d1, or fails to give it.
@@ -32,12 +32,12 @@ func (n named) DeploymentID(context.Context) (string, error) { return "d1", n.er
 func orphan(t *testing.T, fix fixture, explained bool) {
 	t.Helper()
 
-	id := secret.NewID(time.Now(), idbytes.New())
+	id := secrets.NewID(time.Now(), idbytes.New())
 	if explained {
 		fix.database.entries = append(fix.database.entries, created(id))
 	}
 
-	_, err := fix.values.Put(t.Context(), secret.Key("d1", id, 1), []byte(madeUpValue))
+	_, err := fix.values.Put(t.Context(), domain.Key("d1", id, 1), []byte(madeUpValue))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,7 +65,7 @@ func TestStart(t *testing.T) {
 			false, nil, nil, nil, true, nil, 1, "kept a secret value", 1,
 		},
 		"warns if the store is away": {
-			true, secret.ErrSecretStoreUnavailable, nil, nil, true, nil, 1,
+			true, secrets.ErrSecretStoreUnavailable, nil, nil, true, nil, 1,
 			"secret recovery incomplete", 0,
 		},
 		"without the lock, leaves it": {true, nil, nil, nil, false, nil, 1, "", 0},
@@ -96,7 +96,7 @@ func checkStart(t *testing.T, test startCase) {
 	fix.lock.err, fix.database.logErr = test.lockErr, test.logErr
 
 	log := slog.New(slog.NewTextHandler(fix.output, nil))
-	service, err := secrets.Start(
+	service, err := app.Start(
 		t.Context(), log, named{fix.database, nil}, fix.lock, test.sole, fix.values,
 	)
 
@@ -123,7 +123,7 @@ func TestStartWithoutDeploymentID(t *testing.T) {
 
 	log := slog.New(slog.NewTextHandler(fix.output, nil))
 
-	service, err := secrets.Start(
+	service, err := app.Start(
 		t.Context(), log, named{fix.database, errDown}, fix.lock, true, fix.values,
 	)
 	if err != nil || service == nil {
@@ -132,8 +132,8 @@ func TestStartWithoutDeploymentID(t *testing.T) {
 		return // For the nil analyzer.
 	}
 
-	_, err = service.GrantForProfile(t.Context(), secret.NewID(time.Now(), idbytes.New()))
-	if !errors.Is(err, secret.ErrSecretStoreUnavailable) ||
+	_, err = service.GrantForProfile(t.Context(), secrets.NewID(time.Now(), idbytes.New()))
+	if !errors.Is(err, secrets.ErrSecretStoreUnavailable) ||
 		!strings.Contains(fix.output.String(), "secrets unavailable") || fix.lock.calls != 0 {
 		t.Errorf("without an ID: %v, log %s, %d calls of Held", err, fix.output, fix.lock.calls)
 	}
@@ -148,14 +148,18 @@ func TestNoLockMeansUnavailable(t *testing.T) {
 
 	fix := newFixture()
 
-	kept, err := fix.add(t, secret.ClaudeCodeOAuthToken)
+	kept, err := fix.add(t, secrets.ClaudeCodeOAuthToken)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	service, err := secrets.Start(
-		t.Context(), slog.New(slog.DiscardHandler), named{fix.database, nil}, app.Unavailable{},
-		false, fix.values,
+	service, err := app.Start(
+		t.Context(),
+		slog.New(slog.DiscardHandler),
+		named{fix.database, nil},
+		ownership.Unavailable{},
+		false,
+		fix.values,
 	)
 	if err != nil || service == nil {
 		t.Fatal(err)
@@ -173,7 +177,7 @@ func TestNoLockMeansUnavailable(t *testing.T) {
 	_, forImage := service.GrantImagePull(t.Context(), kept.ProjectID)
 
 	for _, err := range []error{forModels, forProfile, forImage} {
-		if !errors.Is(err, secret.ErrSecretStoreUnavailable) || errors.Is(err, errDown) {
+		if !errors.Is(err, secrets.ErrSecretStoreUnavailable) || errors.Is(err, errDown) {
 			t.Errorf("grant without the lock = %v, want unavailable", err)
 		}
 	}

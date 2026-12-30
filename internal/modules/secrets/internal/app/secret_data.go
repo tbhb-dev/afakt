@@ -8,19 +8,19 @@ import (
 	"errors"
 	"fmt"
 
-	serversecretsv1 "go.tbhb.dev/afakt/api/secrets/v1/data"
-	"go.tbhb.dev/afakt/internal/domain/secret"
+	serversecretsv1 "go.tbhb.dev/afakt/api/server/secrets/v1"
+	"go.tbhb.dev/afakt/internal/modules/secrets"
 )
 
 // checkData checks data against the schema of the type. Data that doesn't fit is a
-// *secret.Error.
-func checkData(kind secret.Type, data secret.Data) error {
+// *secrets.Error.
+func checkData(kind secrets.Type, data secrets.Data) error {
 	file, err := serversecretsv1.Schemas.ReadFile(string(kind) + ".json")
 	if err != nil {
-		return ErrUnknownType
+		return secrets.ErrUnknownType
 	}
 
-	schema, err := secret.ParseSchema(file)
+	schema, err := secrets.ParseSchema(file)
 	if err != nil {
 		return fmt.Errorf("check data: %w", err)
 	}
@@ -30,14 +30,14 @@ func checkData(kind secret.Type, data secret.Data) error {
 
 // openItem reads a stored item as data of the type. An item from before a secret had data
 // doesn't fit the schema, and counts as missing. Nothing converts it.
-func openItem(kind secret.Type, item []byte) (secret.Data, error) {
-	data, err := secret.DecodeData(item)
+func openItem(kind secrets.Type, item []byte) (secrets.Data, error) {
+	data, err := secrets.DecodeData(item)
 	if err == nil {
 		err = checkData(kind, data)
 	}
 
-	if _, unfit := errors.AsType[*secret.Error](err); unfit {
-		err = secret.ErrSecretNotFound
+	if _, unfit := errors.AsType[*secrets.Error](err); unfit {
+		err = secrets.ErrSecretNotFound
 	}
 
 	return data, err
@@ -45,10 +45,10 @@ func openItem(kind secret.Type, item []byte) (secret.Data, error) {
 
 // markMissing records that an item can't be read and never will be, so that a command no
 // longer offers its secret, and asks a person to sign in again. It deletes nothing.
-func (s *Service) markMissing(ctx context.Context, record secret.Secret) error {
+func (s *Service) markMissing(ctx context.Context, record secrets.Secret) error {
 	err := s.lock.Held(ctx)
 	if err == nil {
-		err = s.records.SetSecretState(ctx, record, secret.Missing, "secret-missing")
+		err = s.records.SetSecretState(ctx, record, secrets.Missing, "secret-missing")
 	}
 
 	if err != nil {
@@ -68,7 +68,7 @@ func (s *Service) checkRoom(ctx context.Context, size int) error {
 
 	caps, err := s.values.Status(ctx)
 	if err == nil && caps.MaxBytes > 0 && size > caps.MaxBytes {
-		err = secret.ErrSecretTooLarge
+		err = secrets.ErrSecretTooLarge
 	}
 
 	return err

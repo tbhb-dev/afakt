@@ -9,8 +9,8 @@ import (
 	"fmt"
 	"log/slog"
 
+	"go.tbhb.dev/afakt/internal/modules/secrets"
 	"go.tbhb.dev/afakt/internal/platform/ownership"
-	app "go.tbhb.dev/afakt/internal/platform/ownership"
 )
 
 // Database is what Start needs of a server's database.
@@ -37,7 +37,7 @@ func Start(
 	if err != nil {
 		log.ErrorContext(ctx, "secrets unavailable: the database didn't give its ID", "error", err)
 
-		return New(database, values, database, app.Unavailable{}, log, ""), nil
+		return New(database, values, database, ownership.Unavailable{}, log, ""), nil
 	}
 
 	service := New(database, values, database, auth, log, deployment)
@@ -46,7 +46,7 @@ func Start(
 	}
 
 	err = service.Recover(ctx)
-	if errors.Is(err, ownership.ErrServerLockLost) || errors.Is(err, ErrAuditUnavailable) {
+	if errors.Is(err, ownership.ErrServerLockLost) || errors.Is(err, secrets.ErrAuditUnavailable) {
 		return nil, fmt.Errorf("recover secrets: %w", err)
 	}
 

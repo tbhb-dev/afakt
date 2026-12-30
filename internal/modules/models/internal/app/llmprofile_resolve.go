@@ -9,9 +9,8 @@ import (
 	"errors"
 	"fmt"
 
-	"go.tbhb.dev/afakt/internal/app/secrets"
-	"go.tbhb.dev/afakt/internal/domain/llmprofile"
-	"go.tbhb.dev/afakt/internal/domain/secret"
+	"go.tbhb.dev/afakt/internal/modules/models"
+	"go.tbhb.dev/afakt/internal/modules/secrets"
 )
 
 // SecretGranter hands out the value of a secret for an LLM profile. A call can
@@ -23,7 +22,7 @@ type SecretGranter interface {
 // Resolved is what an LLM profile stood for when a model request asked. Later
 // changes to the profile or its secret don't reach it.
 type Resolved struct {
-	Profile       llmprofile.Ref
+	Profile       models.Ref
 	SecretID      string
 	SecretVersion uint64
 	value         func() []byte // A function, so that printing shows no value.
@@ -37,9 +36,9 @@ func (r Resolved) Value() []byte { return bytes.Clone(r.value()) }
 //
 // An error with [ErrLoadPaused] comes back for each call until the pause is over.
 func (s *Service) Resolve(
-	ctx context.Context, projectID string, ref llmprofile.Ref,
+	ctx context.Context, projectID string, ref models.Ref,
 ) (Resolved, error) {
-	var key llmprofile.Lookup
+	var key models.Lookup
 
 	key.Ref = ref
 
@@ -54,8 +53,8 @@ func (s *Service) Resolve(
 
 // load reads the profile and gets its secret, from memory or from the store.
 func (s *Service) load(
-	ctx context.Context, projectID string, key llmprofile.Lookup,
-) (llmprofile.Record, secrets.Grant, error) {
+	ctx context.Context, projectID string, key models.Lookup,
+) (models.Record, secrets.Grant, error) {
 	record, err := s.readUsable(ctx, projectID, key)
 	if err != nil {
 		return record, secrets.Grant{}, err
@@ -69,9 +68,9 @@ func (s *Service) load(
 		})
 
 	switch {
-	case errors.Is(err, secret.ErrSecretNotFound):
-		err = fmt.Errorf("%w: %w", llmprofile.ErrSecretMissing, err)
-	case errors.Is(err, secret.ErrNotFound), errors.Is(err, secrets.ErrUnusable):
+	case errors.Is(err, secrets.ErrSecretNotFound):
+		err = fmt.Errorf("%w: %w", models.ErrSecretMissing, err)
+	case errors.Is(err, secrets.ErrNotFound), errors.Is(err, secrets.ErrUnusable):
 		// The secret changed after the first read, and the profile says how.
 		latest, readErr := s.readUsable(ctx, projectID, key)
 		if readErr != nil {
@@ -89,9 +88,9 @@ func (s *Service) load(
 // readUsable reads the profile. A secret that nobody can use anymore also leaves
 // memory.
 func (s *Service) readUsable(
-	ctx context.Context, projectID string, key llmprofile.Lookup,
-) (llmprofile.Record, error) {
-	record, err := s.profiles.ReadLLMProfile(ctx, projectID, key)
+	ctx context.Context, projectID string, key models.Lookup,
+) (models.Record, error) {
+	record, err := s.readRecord(ctx, projectID, key)
 	if err != nil {
 		return record, fmt.Errorf("read LLM profile: %w", err)
 	}

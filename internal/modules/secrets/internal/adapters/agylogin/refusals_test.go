@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"go.tbhb.dev/afakt/internal/domain/secret"
+	"go.tbhb.dev/afakt/internal/modules/secrets"
 	"go.tbhb.dev/afakt/internal/modules/secrets/internal/adapters/agylogin"
 )
 
@@ -17,10 +17,10 @@ const wholeFile = `{"token":{"access_token":"marker-a","token_type":"Bearer",` +
 	`"refresh_token":"marker-r","expiry":"2026-12-25T16:34:31.99Z","expires_in":3599},` +
 	`"auth_method":"consumer","unified":true}`
 
-func detail(t *testing.T, err error, code secret.Code) string {
+func detail(t *testing.T, err error, code secrets.Code) string {
 	t.Helper()
 
-	failed, ok := errors.AsType[*secret.Error](err)
+	failed, ok := errors.AsType[*secrets.Error](err)
 	if !ok || failed.Code != code {
 		t.Fatalf("want %s, got %v", code, err)
 
@@ -42,8 +42,8 @@ func TestCompleteRefuses(t *testing.T) {
 		"not unified": strings.Replace(wholeFile, `,"unified":true`, "", 1),
 		"empty":       "",
 	} {
-		_, err := provider.Complete(secret.TextData("signIn", file))
-		text := detail(t, err, secret.ValueInvalid)
+		_, err := provider.Complete(secrets.TextData("signIn", file))
+		text := detail(t, err, secrets.ValueInvalid)
 
 		for _, part := range []string{
 			"sign in again with the command in afakt-llm-profile-create(1)",
@@ -55,7 +55,7 @@ func TestCompleteRefuses(t *testing.T) {
 		}
 	}
 
-	cleaned, err := provider.Complete(secret.TextData("signIn", "\n"+wholeFile+"\n"))
+	cleaned, err := provider.Complete(secrets.TextData("signIn", "\n"+wholeFile+"\n"))
 	if err != nil || cleaned.Data.Text("signIn") != wholeFile {
 		t.Errorf("a whole file: %v", err)
 	}
@@ -66,11 +66,11 @@ func TestCompleteRefuses(t *testing.T) {
 func TestCheckFails(t *testing.T) {
 	t.Parallel()
 
-	file := secret.TextData("signIn", wholeFile)
+	file := secrets.TextData("signIn", wholeFile)
 	provider := agylogin.New(agylogin.Agy(""))
 
 	_, err := provider.Check(t.Context(), "", file)
-	text := detail(t, err, secret.CheckFailed)
+	text := detail(t, err, secrets.CheckFailed)
 
 	if text != "afakt can't check an agy sign-in yet" {
 		t.Errorf("the check says %q", text)

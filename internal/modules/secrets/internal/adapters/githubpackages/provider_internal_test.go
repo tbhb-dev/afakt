@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/domain/secret"
+	"go.tbhb.dev/afakt/internal/modules/secrets"
 )
 
 const validUser = `{"login":"tbhb-agent"}`
@@ -28,16 +28,16 @@ func TestComplete(t *testing.T) {
 
 	for _, input := range []struct {
 		given, want string
-		code        secret.Code
+		code        secrets.Code
 	}{
 		{" \n" + fakeToken() + "\t ", fakeToken(), ""},
 		{"ghp_" + strings.Repeat("b", 251), "ghp_" + strings.Repeat("b", 251), ""},
-		{"ghp_" + strings.Repeat("b", 35), "", secret.ValueInvalid},
-		{"ghp_" + strings.Repeat("b", 252), "", secret.ValueInvalid},
-		{"ghp_" + strings.Repeat("b", 35) + "-", "", secret.ValueInvalid},
-		{"github_pat_" + strings.Repeat("A", 80), "", secret.ValueInvalid},
+		{"ghp_" + strings.Repeat("b", 35), "", secrets.ValueInvalid},
+		{"ghp_" + strings.Repeat("b", 252), "", secrets.ValueInvalid},
+		{"ghp_" + strings.Repeat("b", 35) + "-", "", secrets.ValueInvalid},
+		{"github_pat_" + strings.Repeat("A", 80), "", secrets.ValueInvalid},
 	} {
-		result, err := provider.Complete(secret.TextData("token", input.given))
+		result, err := provider.Complete(secrets.TextData("token", input.given))
 		assertCode(t, err, input.code)
 
 		if result.Data.Text("token") != input.want ||
@@ -53,10 +53,10 @@ type roundTripFunc func(*http.Request) (*http.Response, error)
 
 func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
-func assertCode(t *testing.T, err error, code secret.Code) {
+func assertCode(t *testing.T, err error, code secrets.Code) {
 	t.Helper()
 
-	got, ok := errors.AsType[*secret.Error](err)
+	got, ok := errors.AsType[*secrets.Error](err)
 	if code == "" && err != nil || code != "" && (!ok || got.Code != code) {
 		t.Errorf("expected code %q, got an unexpected error", code)
 	}
@@ -78,21 +78,21 @@ func TestCheck(t *testing.T) {
 		name, body, date string
 		scopes           []string
 		status           int
-		code             secret.Code
+		code             secrets.Code
 	}{
 		{"UTC", validUser, date, scopes, 200, ""},
 		{"offset", validUser, "2027-12-25 17:00:00 -0700", scopes, 200, ""},
-		{"second scope", validUser, date, []string{"read:packages, repo"}, 200, secret.ValueRefused},
-		{"missing scope", validUser, date, nil, 200, secret.ValueRefused},
-		{"other user", `{"login":"somebody-else"}`, date, scopes, 200, secret.ValueRefused},
-		{"missing date", validUser, "", scopes, 200, secret.ValueRefused},
-		{"too far", validUser, expires.Add(24 * time.Hour).Format(utcDate), scopes, 200, secret.ValueRefused},
-		{"unknown zone", validUser, strings.ReplaceAll(date, "UTC", "GMT"), scopes, 200, secret.CheckFailed},
-		{"large answer", validUser + strings.Repeat(" ", 256<<10), date, scopes, 200, secret.CheckFailed},
-		{"bad JSON", token, date, scopes, 200, secret.CheckFailed},
-		{"refused", token, date, scopes, 401, secret.ValueRefused},
-		{"unavailable", token, date, scopes, 500, secret.CheckFailed},
-		{"redirect", token, date, scopes, 302, secret.CheckFailed},
+		{"second scope", validUser, date, []string{"read:packages, repo"}, 200, secrets.ValueRefused},
+		{"missing scope", validUser, date, nil, 200, secrets.ValueRefused},
+		{"other user", `{"login":"somebody-else"}`, date, scopes, 200, secrets.ValueRefused},
+		{"missing date", validUser, "", scopes, 200, secrets.ValueRefused},
+		{"too far", validUser, expires.Add(24 * time.Hour).Format(utcDate), scopes, 200, secrets.ValueRefused},
+		{"unknown zone", validUser, strings.ReplaceAll(date, "UTC", "GMT"), scopes, 200, secrets.CheckFailed},
+		{"large answer", validUser + strings.Repeat(" ", 256<<10), date, scopes, 200, secrets.CheckFailed},
+		{"bad JSON", token, date, scopes, 200, secrets.CheckFailed},
+		{"refused", token, date, scopes, 401, secrets.ValueRefused},
+		{"unavailable", token, date, scopes, 500, secrets.CheckFailed},
+		{"redirect", token, date, scopes, 302, secrets.CheckFailed},
 	} {
 		requests := 0
 		client := new(http.Client)
@@ -114,7 +114,7 @@ func TestCheck(t *testing.T) {
 		})
 
 		provider := New(client, func() time.Time { return now })
-		acct, err := provider.Check(t.Context(), "", secret.TextData("token", token))
+		acct, err := provider.Check(t.Context(), "", secrets.TextData("token", token))
 		assertCode(t, err, test.code)
 
 		if requests != 1 || strings.Contains(fmt.Sprint(err, logs.String()), token) ||

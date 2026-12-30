@@ -11,7 +11,7 @@ import (
 	"net/http"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/domain/secret"
+	"go.tbhb.dev/afakt/internal/modules/secrets"
 )
 
 const (
@@ -24,30 +24,30 @@ const (
 
 func readAccount(
 	ctx context.Context, res *http.Response, now time.Time,
-) (secret.Account, error) {
-	var none secret.Account
+) (secrets.Account, error) {
+	var none secrets.Account
 
 	scopes := res.Header.Values(scopeHeader)
 	if len(scopes) != 1 || scopes[0] != "read:packages" {
-		return none, errCode(secret.ValueRefused,
+		return none, errCode(secrets.ValueRefused,
 			"the token needs the scope read:packages and no other")
 	}
 
 	data, err := io.ReadAll(io.LimitReader(res.Body, maxResponseBytes+1))
 
 	if err != nil || len(data) > maxResponseBytes {
-		return none, callFailure(ctx, secret.CheckFailed)
+		return none, callFailure(ctx, secrets.CheckFailed)
 	}
 
 	var user struct {
 		Login string `json:"login"`
 	}
 	if json.Unmarshal(data, &user) != nil {
-		return none, errCode(secret.CheckFailed, "GitHub returned an unreadable account")
+		return none, errCode(secrets.CheckFailed, "GitHub returned an unreadable account")
 	}
 
 	if user.Login != accountName {
-		return none, errCode(secret.ValueRefused,
+		return none, errCode(secrets.ValueRefused,
 			"the token has to belong to the account tbhb-agent")
 	}
 
@@ -56,12 +56,12 @@ func readAccount(
 		return none, err
 	}
 
-	return secret.Account{Name: user.Login, Expires: expires}, nil
+	return secrets.Account{Name: user.Login, Expires: expires}, nil
 }
 
 func readExpiration(dates []string, now time.Time) (time.Time, error) {
 	if len(dates) == 0 || dates[0] == "" {
-		return time.Time{}, errCode(secret.ValueRefused, "the token needs an end date")
+		return time.Time{}, errCode(secrets.ValueRefused, "the token needs an end date")
 	}
 
 	date, layout := dates[0], utcDate
@@ -73,9 +73,9 @@ func readExpiration(dates []string, now time.Time) (time.Time, error) {
 
 	switch {
 	case len(dates) != 1 || err != nil || len(date) != len(layout) || expires.IsZero():
-		return time.Time{}, errCode(secret.CheckFailed, "GitHub's end date can't be read")
+		return time.Time{}, errCode(secrets.CheckFailed, "GitHub's end date can't be read")
 	case expires.After(now.Add(366 * 24 * time.Hour)):
-		return time.Time{}, errCode(secret.ValueRefused, "the token has to end within 366 days")
+		return time.Time{}, errCode(secrets.ValueRefused, "the token has to end within 366 days")
 	default:
 		return expires.UTC(), nil
 	}

@@ -14,8 +14,9 @@ import (
 	"testing"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/app/secrets"
-	"go.tbhb.dev/afakt/internal/domain/secret"
+	"go.tbhb.dev/afakt/internal/modules/secrets"
+	"go.tbhb.dev/afakt/internal/modules/secrets/internal/app"
+	"go.tbhb.dev/afakt/internal/modules/secrets/internal/domain"
 )
 
 type fakeHomes struct {
@@ -48,29 +49,29 @@ type fakeProvider struct {
 	checks         atomic.Int32
 }
 
-func (p *fakeProvider) Complete(data secret.Data) (secret.Result, error) {
+func (p *fakeProvider) Complete(data secrets.Data) (secrets.Result, error) {
 	if p.boom {
 		panic(madeUpValue)
 	} else if p.err != nil {
-		return secret.Result{}, p.err
+		return secrets.Result{}, p.err
 	}
 
-	return secret.Result{
-		Data: data, Account: secret.Account{Name: "", Expires: time.Time{}},
+	return secrets.Result{
+		Data: data, Account: secrets.Account{Name: "", Expires: time.Time{}},
 		Expires: p.expires, AccessExpires: time.Time{},
 	}, nil
 }
 
 func (p *fakeProvider) Check(
-	context.Context, string, secret.Data,
-) (secret.Account, error) {
+	context.Context, string, secrets.Data,
+) (secrets.Account, error) {
 	p.checks.Add(1)
 
 	if p.onCheck != nil {
 		p.onCheck()
 	}
 
-	return secret.Account{Name: "", Expires: p.exact}, p.checkErr
+	return secrets.Account{Name: "", Expires: p.exact}, p.checkErr
 }
 
 func (p *fakeProvider) Prepare(ctx context.Context, home string) (string, error) {
@@ -90,13 +91,13 @@ type creatorFix struct {
 
 	homes *fakeHomes
 	prov  *fakeProvider
-	cr    *secrets.Creator
+	cr    *app.Creator
 }
 
-func oneProv(prov secrets.Provider) map[secret.Type]secrets.Provider {
+func oneProv(prov app.Provider) map[secrets.Type]app.Provider {
 	//nolint:exhaustive // The two providers that the server can create.
-	return map[secret.Type]secrets.Provider{
-		secret.ClaudeCodeOAuthToken: prov, secret.GitHubPackagesToken: prov,
+	return map[secrets.Type]app.Provider{
+		secrets.ClaudeCodeOAuthToken: prov, secrets.GitHubPackagesToken: prov,
 	}
 }
 
@@ -106,26 +107,26 @@ func newCFix() creatorFix {
 		time.Time{}, time.Time{}, nil, nil, false, nil, atomic.Int32{},
 	}
 
-	return creatorFix{fix, homes, prov, secrets.NewCreator(fix.service, oneProv(prov), homes, nil)}
+	return creatorFix{fix, homes, prov, app.NewCreator(fix.service, oneProv(prov), homes, nil)}
 }
 
-func newReq(data []byte, skip bool) secrets.NewSecret {
-	var rec secret.Secret
+func newReq(data []byte, skip bool) app.NewSecret {
+	var rec secrets.Secret
 
-	rec.ProjectID, rec.Name, rec.Type = "p1", secretName, secret.ClaudeCodeOAuthToken
+	rec.ProjectID, rec.Name, rec.Type = "p1", secretName, secrets.ClaudeCodeOAuthToken
 
-	return secrets.NewSecret{
+	return app.NewSecret{
 		Record: rec, Data: dataOf(rec.Type, string(data)), SkipCheck: skip, Actor: "uid:501",
 	}
 }
 
-func hasCode(err error, code secret.Code) bool {
-	se, ok := errors.AsType[*secret.Error](err)
+func hasCode(err error, code secrets.Code) bool {
+	se, ok := errors.AsType[*secrets.Error](err)
 
 	return ok && se.Code == code
 }
 
-func assertCreate(t *testing.T, fix creatorFix, req secrets.NewSecret, want error, items int) {
+func assertCreate(t *testing.T, fix creatorFix, req app.NewSecret, want error, items int) {
 	t.Helper()
 
 	_, err := fix.cr.Create(t.Context(), req)
@@ -145,17 +146,17 @@ func TestCreatorSuccessAndSkipCheck(t *testing.T) {
 	var zero time.Time
 
 	for _, test := range []struct {
-		kind                     secret.Type
+		kind                     secrets.Type
 		skip                     bool
 		estimated, checked, want time.Time
-		state                    secret.State
-		xpy                      secret.Expiry
+		state                    secrets.State
+		xpy                      secrets.Expiry
 		chk                      int32
 	}{
-		{secret.ClaudeCodeOAuthToken, false, exp, zero, exp, secret.Ready, secret.ExpiryEstimated, 1},
-		{secret.ClaudeCodeOAuthToken, false, zero, zero, zero, secret.Ready, secret.ExpiryUnknown, 1},
-		{secret.ClaudeCodeOAuthToken, true, exp, zero, exp, secret.Unchecked, secret.ExpiryEstimated, 0},
-		{secret.GitHubPackagesToken, false, exp.Add(time.Hour), exp, exp, secret.Ready, secret.ExpiryExact, 1},
+		{secrets.ClaudeCodeOAuthToken, false, exp, zero, exp, secrets.Ready, secrets.ExpiryEstimated, 1},
+		{secrets.ClaudeCodeOAuthToken, false, zero, zero, zero, secrets.Ready, secrets.ExpiryUnknown, 1},
+		{secrets.ClaudeCodeOAuthToken, true, exp, zero, exp, secrets.Unchecked, secrets.ExpiryEstimated, 0},
+		{secrets.GitHubPackagesToken, false, exp.Add(time.Hour), exp, exp, secrets.Ready, secrets.ExpiryExact, 1},
 	} {
 		fix := newCFix()
 		fix.prov.expires, fix.prov.exact = test.estimated, test.checked
@@ -177,22 +178,22 @@ func TestCreatorSuccessAndSkipCheck(t *testing.T) {
 func TestCreatorProviderFailures(t *testing.T) {
 	t.Parallel()
 
-	refused := &secret.Error{Code: secret.ValueRefused, Detail: ""}
-	failed := &secret.Error{Code: secret.CheckFailed, Detail: ""}
+	refused := &secrets.Error{Code: secrets.ValueRefused, Detail: ""}
+	failed := &secrets.Error{Code: secrets.CheckFailed, Detail: ""}
 
 	for _, test := range []struct {
-		code  secret.Code
+		code  secrets.Code
 		setup func(*fakeProvider)
 	}{
-		{secret.ValueRefused, func(p *fakeProvider) { p.err = refused }},
-		{secret.CheckFailed, func(p *fakeProvider) { p.checkErr = failed }},
-		{secret.Internal, func(p *fakeProvider) { p.boom = true }},
+		{secrets.ValueRefused, func(p *fakeProvider) { p.err = refused }},
+		{secrets.CheckFailed, func(p *fakeProvider) { p.checkErr = failed }},
+		{secrets.Internal, func(p *fakeProvider) { p.boom = true }},
 	} {
 		fix := newCFix()
 		test.setup(fix.prov)
 
 		req := newReq([]byte(madeUpValue), false)
-		req.Record.Type = secret.GitHubPackagesToken
+		req.Record.Type = secrets.GitHubPackagesToken
 
 		_, err := fix.cr.Create(t.Context(), req)
 		if !hasCode(err, test.code) || len(fix.database.records) != 0 ||
@@ -212,13 +213,13 @@ func TestCreatorPreconditions(t *testing.T) {
 	val := []byte(madeUpValue)
 
 	_, emptyErr := newCFix().cr.Create(t.Context(), newReq(nil, false))
-	if !hasCode(emptyErr, secret.ValueInvalid) {
+	if !hasCode(emptyErr, secrets.ValueInvalid) {
 		t.Fatalf("empty: %v", emptyErr)
 	}
 
 	// The limit counts for the encoded data, which has the field's name too.
 	largest := bytes.Repeat([]byte("x"), limit-len(`{"token":""}`))
-	assertCreate(t, newCFix(), newReq(append(largest, 'x'), false), secret.ErrSecretTooLarge, 0)
+	assertCreate(t, newCFix(), newReq(append(largest, 'x'), false), secrets.ErrSecretTooLarge, 0)
 	assertCreate(t, newCFix(), newReq(largest, false), nil, 1)
 
 	fix := newCFix()
@@ -230,13 +231,13 @@ func TestCreatorPreconditions(t *testing.T) {
 	}
 
 	req := newReq(val, false)
-	req.Record.Type, req.Data = secret.CodexLogin, dataOf(secret.CodexLogin, madeUpValue)
-	assertCreate(t, newCFix(), req, secrets.ErrTypeUnavailable, 0)
+	req.Record.Type, req.Data = secrets.CodexLogin, dataOf(secrets.CodexLogin, madeUpValue)
+	assertCreate(t, newCFix(), req, app.ErrTypeUnavailable, 0)
 
 	fix = newCFix()
-	fix.cr = secrets.NewCreator(fix.service, oneProv(fix.prov), nil, secrets.ErrPostgres)
-	assertCreate(t, fix, newReq(val, false), secrets.ErrPostgres, 0)
-	assertCreate(t, fix, newReq(val, true), secrets.ErrPostgres, 0)
+	fix.cr = app.NewCreator(fix.service, oneProv(fix.prov), nil, app.ErrPostgres)
+	assertCreate(t, fix, newReq(val, false), app.ErrPostgres, 0)
+	assertCreate(t, fix, newReq(val, true), app.ErrPostgres, 0)
 
 	fix = newCFix()
 	fix.homes.makeErr = errDown
@@ -244,32 +245,32 @@ func TestCreatorPreconditions(t *testing.T) {
 	assertCreate(t, fix, newReq(val, true), nil, 1) // Without a check, nothing needs a folder.
 
 	fix = newCFix()
-	fix.prov.onCheck = func() { fix.values.Fail(secret.ErrSecretStoreLocked) }
-	assertCreate(t, fix, newReq(val, false), secret.ErrSecretStoreLocked, 0)
+	fix.prov.onCheck = func() { fix.values.Fail(secrets.ErrSecretStoreLocked) }
+	assertCreate(t, fix, newReq(val, false), secrets.ErrSecretStoreLocked, 0)
 
 	fix = newCFix()
 	old := newReq(val, false).Record
-	old.ID, old.State = "o", secret.Ready
+	old.ID, old.State = "o", secrets.Ready
 	fix.database.records[old.ID] = old
-	assertCreate(t, fix, newReq(val, false), secret.ErrNameTaken, 0)
+	assertCreate(t, fix, newReq(val, false), secrets.ErrNameTaken, 0)
 }
 
 func TestCreatorPrepare(t *testing.T) {
 	t.Parallel()
 
-	missing := &secret.Error{Code: secret.ToolMissing, Detail: ""}
+	missing := &secrets.Error{Code: secrets.ToolMissing, Detail: ""}
 
 	for _, test := range []struct {
-		code  secret.Code
+		code  secrets.Code
 		setup func(*fakeProvider, context.CancelFunc)
 	}{
 		{"", func(*fakeProvider, context.CancelFunc) {}},
-		{secret.ToolMissing, func(p *fakeProvider, _ context.CancelFunc) { p.err = missing }},
-		{secret.Internal, func(p *fakeProvider, _ context.CancelFunc) {
+		{secrets.ToolMissing, func(p *fakeProvider, _ context.CancelFunc) { p.err = missing }},
+		{secrets.Internal, func(p *fakeProvider, _ context.CancelFunc) {
 			p.err = fmt.Errorf("%w: %s", errDown, madeUpValue)
 		}},
-		{secret.Internal, func(p *fakeProvider, _ context.CancelFunc) { p.boom = true }},
-		{secret.Cancelled, func(p *fakeProvider, stop context.CancelFunc) { p.onCheck = stop }},
+		{secrets.Internal, func(p *fakeProvider, _ context.CancelFunc) { p.boom = true }},
+		{secrets.Cancelled, func(p *fakeProvider, stop context.CancelFunc) { p.onCheck = stop }},
 	} {
 		fix := newCFix()
 		ctx, cancel := context.WithCancel(t.Context())
@@ -293,7 +294,7 @@ func TestCreatorPrepare(t *testing.T) {
 func TestCreatorPrepareStops(t *testing.T) {
 	t.Parallel()
 
-	stops := func(fix creatorFix, rec secret.Secret, skipTool bool, want error) {
+	stops := func(fix creatorFix, rec secrets.Secret, skipTool bool, want error) {
 		t.Helper()
 
 		fix.prov.boom = true // No case may reach the provider.
@@ -313,41 +314,41 @@ func TestCreatorPrepareStops(t *testing.T) {
 	stops(fix, rec, false, errDown)
 	stops(fix, rec, true, nil)
 
-	fix.cr = secrets.NewCreator(
-		fix.service, oneProv(struct{ secrets.Provider }{fix.prov}), fix.homes, nil,
+	fix.cr = app.NewCreator(
+		fix.service, oneProv(struct{ app.Provider }{fix.prov}), fix.homes, nil,
 	)
 	stops(fix, rec, false, nil)
 
-	fix.cr = secrets.NewCreator(fix.service, oneProv(fix.prov), nil, secrets.ErrPostgres)
-	stops(fix, rec, true, secrets.ErrPostgres)
-	stops(fix, rec, false, secrets.ErrPostgres)
+	fix.cr = app.NewCreator(fix.service, oneProv(fix.prov), nil, app.ErrPostgres)
+	stops(fix, rec, true, app.ErrPostgres)
+	stops(fix, rec, false, app.ErrPostgres)
 	checkRefusalOrder(t, fix, rec)
 
 	other := rec
-	other.Type = secret.AgyLogin
-	stops(newCFix(), other, true, secrets.ErrTypeUnavailable)
+	other.Type = secrets.AgyLogin
+	stops(newCFix(), other, true, app.ErrTypeUnavailable)
 
 	fix = newCFix()
-	rec.ID, rec.State = "o", secret.Ready
+	rec.ID, rec.State = "o", secrets.Ready
 	fix.database.records[rec.ID] = rec
-	stops(fix, rec, true, secret.ErrNameTaken)
+	stops(fix, rec, true, secrets.ErrNameTaken)
 }
 
-func checkRefusalOrder(t *testing.T, fix creatorFix, rec secret.Secret) {
+func checkRefusalOrder(t *testing.T, fix creatorFix, rec secrets.Secret) {
 	t.Helper()
 
-	fix.values.Fail(secret.ErrSecretStoreLocked)
+	fix.values.Fail(secrets.ErrSecretStoreLocked)
 
 	_, err := fix.cr.Prepare(t.Context(), rec, true)
-	if !errors.Is(err, secrets.ErrPostgres) {
-		t.Fatalf("refusal over locked = %v, want %v", err, secrets.ErrPostgres)
+	if !errors.Is(err, app.ErrPostgres) {
+		t.Fatalf("refusal over locked = %v, want %v", err, app.ErrPostgres)
 	}
 
-	fix.values.Fail(secret.ErrNoSecretStore)
+	fix.values.Fail(secrets.ErrNoSecretStore)
 
 	_, err = fix.cr.Prepare(t.Context(), rec, true)
-	if !errors.Is(err, secret.ErrNoSecretStore) {
-		t.Fatalf("no store over refusal = %v, want %v", err, secret.ErrNoSecretStore)
+	if !errors.Is(err, secrets.ErrNoSecretStore) {
+		t.Fatalf("no store over refusal = %v, want %v", err, secrets.ErrNoSecretStore)
 	}
 
 	fix.values.Fail(nil)
@@ -364,8 +365,8 @@ func checkRefusalOrder(t *testing.T, fix creatorFix, rec secret.Secret) {
 	badName.Name = "BAD"
 
 	_, err = fix.cr.Prepare(t.Context(), badName, true)
-	if !errors.Is(err, secret.ErrInvalidName) {
-		t.Fatalf("invalid name over refusal = %v, want %v", err, secret.ErrInvalidName)
+	if !errors.Is(err, secrets.ErrInvalidName) {
+		t.Fatalf("invalid name over refusal = %v, want %v", err, secrets.ErrInvalidName)
 	}
 
 	ctx, cancel := context.WithCancel(t.Context())
@@ -382,7 +383,7 @@ func checkRefusalOrder(t *testing.T, fix creatorFix, rec secret.Secret) {
 }
 
 type blockingValues struct {
-	secrets.ValueStore
+	app.ValueStore
 
 	started, release chan struct{}
 }
@@ -413,7 +414,7 @@ func TestCreatorCancelAndShutdown(t *testing.T) {
 		fix.prov.onCheck = func() { act(fix, cancel) }
 
 		_, err := fix.cr.Create(ctx, newReq([]byte(madeUpValue), false))
-		if !hasCode(err, secret.Cancelled) || len(fix.database.records) != 0 {
+		if !hasCode(err, secrets.Cancelled) || len(fix.database.records) != 0 {
 			t.Fatalf("cancelled check: err=%v", err)
 		}
 
@@ -422,11 +423,11 @@ func TestCreatorCancelAndShutdown(t *testing.T) {
 
 	fix := newCFix()
 	blocked := &blockingValues{fix.values, make(chan struct{}), make(chan struct{})}
-	svc := secrets.New(
+	svc := app.New(
 		fix.database, blocked, fix.database, fix.lock,
 		slog.New(slog.NewTextHandler(fix.output, nil)), "d1",
 	)
-	fix.cr = secrets.NewCreator(svc, oneProv(fix.prov), fix.homes, nil)
+	fix.cr = app.NewCreator(svc, oneProv(fix.prov), fix.homes, nil)
 
 	ctx, cancel := context.WithCancel(t.Context())
 	res := make(chan error, 1)
@@ -442,7 +443,7 @@ func TestCreatorCancelAndShutdown(t *testing.T) {
 	err := fix.cr.Shutdown(shortCtx)
 	_, lateErr := fix.cr.Create(t.Context(), newReq([]byte(madeUpValue), false))
 
-	if !errors.Is(err, context.DeadlineExceeded) || !hasCode(lateErr, secret.Cancelled) {
+	if !errors.Is(err, context.DeadlineExceeded) || !hasCode(lateErr, secrets.Cancelled) {
 		t.Fatalf("Shutdown=%v late=%v", err, lateErr)
 	}
 
@@ -466,7 +467,7 @@ func TestCreatorSaveAfterCancel(t *testing.T) {
 	fix.prov.onCheck = cancel
 
 	_, err := fix.cr.Create(ctx, newReq([]byte(madeUpValue), false))
-	if !hasCode(err, secret.Cancelled) {
+	if !hasCode(err, secrets.Cancelled) {
 		t.Fatalf("canceled save: %v", err)
 	}
 
@@ -492,12 +493,12 @@ func TestCreatorSaveAfterCancel(t *testing.T) {
 }
 
 // trimming cuts the space around a token, as a provider's Complete can.
-type trimming struct{ secrets.Provider }
+type trimming struct{ app.Provider }
 
-func (trimming) Complete(data secret.Data) (secret.Result, error) {
-	var result secret.Result
+func (trimming) Complete(data secrets.Data) (secrets.Result, error) {
+	var result secrets.Result
 
-	result.Data = secret.TextData("token", strings.TrimSpace(data.Text("token")))
+	result.Data = secrets.TextData("token", strings.TrimSpace(data.Text("token")))
 
 	return result, nil
 }
@@ -508,14 +509,14 @@ func TestCreatorStoresTheCompletedData(t *testing.T) {
 
 	for _, skip := range []bool{false, true} {
 		fix := newCFix()
-		cr := secrets.NewCreator(fix.service, oneProv(trimming{fix.prov}), fix.homes, nil)
+		cr := app.NewCreator(fix.service, oneProv(trimming{fix.prov}), fix.homes, nil)
 
 		got, err := cr.Create(t.Context(), newReq([]byte(" "+madeUpValue+"\n"), skip))
 		if err != nil {
 			t.Fatal(err)
 		}
 
-		kept, err := fix.values.Get(t.Context(), secret.Key("d1", got.ID, 1))
+		kept, err := fix.values.Get(t.Context(), domain.Key("d1", got.ID, 1))
 		if err != nil || string(kept) != `{"token":"`+madeUpValue+`"}` {
 			t.Errorf("skip %t: stored %q, %v", skip, kept, err)
 		}
@@ -528,12 +529,12 @@ func TestCreatorRequiresPackagesCheck(t *testing.T) {
 	fix := newCFix()
 	fix.prov.boom = true // Reaching the provider must produce a different error.
 	req := newReq([]byte(madeUpValue), true)
-	req.Record.Type = secret.GitHubPackagesToken
+	req.Record.Type = secrets.GitHubPackagesToken
 
 	_, err := fix.cr.Create(t.Context(), req)
 	_, dryErr := fix.cr.Prepare(t.Context(), req.Record, req.SkipCheck)
 
-	if !hasCode(err, secret.ValueInvalid) || !hasCode(dryErr, secret.ValueInvalid) ||
+	if !hasCode(err, secrets.ValueInvalid) || !hasCode(dryErr, secrets.ValueInvalid) ||
 		fix.prov.checks.Load() != 0 || len(fix.database.records) != 0 {
 		t.Fatal("unchecked creation or preparation reached the provider or wrote a record")
 	}

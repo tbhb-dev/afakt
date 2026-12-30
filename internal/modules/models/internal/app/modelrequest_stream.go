@@ -15,8 +15,7 @@ import (
 	"sync"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/domain/llmprofile"
-	llm "go.tbhb.dev/afakt/internal/modules/models"
+	"go.tbhb.dev/afakt/internal/modules/models"
 	"go.tbhb.dev/afakt/internal/modules/models/internal/httphead"
 )
 
@@ -42,11 +41,11 @@ type Provider interface {
 	//
 	// The caller controls how long to wait for the head through ctx. Send never sends a
 	// request twice, and returns a redirect without following it. The text of an error
-	// can quote the provider's bytes. Those of [llm.ErrModelCertificate] and
-	// [*llm.ModelAddressError] in its chain don't.
+	// can quote the provider's bytes. Those of [models.ErrModelCertificate] and
+	// [*models.ModelAddressError] in its chain don't.
 	Send(
-		ctx context.Context, scope llm.ModelScope, request llm.ModelRequest,
-	) (llm.ModelResponse, io.ReadCloser, error)
+		ctx context.Context, scope models.ModelScope, request models.ModelRequest,
+	) (models.ModelResponse, io.ReadCloser, error)
 }
 
 // Forwarder sends a harness's model requests to the provider and streams the
@@ -67,8 +66,8 @@ func NewForwarder(
 
 // Binding identifies the workload, profile and secret version approved for a request.
 type Binding struct {
-	Scope   llm.ModelScope
-	Profile llmprofile.Ref
+	Scope   models.ModelScope
+	Profile models.Ref
 }
 
 // profile is empty for a name that didn't parse.
@@ -104,14 +103,14 @@ func (f *Forwarder) Forward(
 }
 
 // providerHosts has the default host of each provider that the gateway can send to.
-var providerHosts = map[llmprofile.Provider]string{ //nolint:gochecknoglobals,exhaustive // Those it sends to.
-	llmprofile.ClaudeCode: "api.anthropic.com",
-	llmprofile.Codex:      "chatgpt.com",
-	llmprofile.Agy:        agyHost,
+var providerHosts = map[models.Provider]string{ //nolint:gochecknoglobals,exhaustive // Those it sends to.
+	models.ClaudeCode: "api.anthropic.com",
+	models.Codex:      "chatgpt.com",
+	models.Agy:        agyHost,
 }
 
 // checkProvider refuses a profile of a provider without a host.
-func checkProvider(profile llmprofile.Ref) *RefusalError {
+func checkProvider(profile models.Ref) *RefusalError {
 	if providerHosts[profile.Provider] != "" {
 		return nil
 	}
@@ -248,12 +247,12 @@ func refused(err error) *RefusalError {
 // unreachable is the refusal for an error of Send. Its cause goes to the log.
 func unreachable(err error) *RefusalError {
 	// Each cause is the error with the fixed text, without what wraps it.
-	if errors.Is(err, llm.ErrModelCertificate) {
+	if errors.Is(err, models.ErrModelCertificate) {
 		return refusal(http.StatusBadGateway, upstreamFailed,
-			"afakt refused the model provider's certificate", llm.ErrModelCertificate)
+			"afakt refused the model provider's certificate", models.ErrModelCertificate)
 	}
 
-	if address, ok := errors.AsType[*llm.ModelAddressError](err); ok {
+	if address, ok := errors.AsType[*models.ModelAddressError](err); ok {
 		return refusal(http.StatusBadGateway, upstreamFailed,
 			"afakt refused the model provider's address", address)
 	}

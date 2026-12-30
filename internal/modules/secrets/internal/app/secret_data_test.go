@@ -16,11 +16,11 @@ import (
 	"strings"
 	"testing"
 
-	serversecretsv1 "go.tbhb.dev/afakt/api/secrets/v1/data"
-	"go.tbhb.dev/afakt/internal/app/secrets"
-	"go.tbhb.dev/afakt/internal/domain/secret"
-	"go.tbhb.dev/afakt/internal/domain/workload"
-	"go.tbhb.dev/afakt/internal/modules/secrets/internal/adapters/secretstore/secretstoretest"
+	serversecretsv1 "go.tbhb.dev/afakt/api/server/secrets/v1"
+	"go.tbhb.dev/afakt/internal/modules/secrets"
+	"go.tbhb.dev/afakt/internal/modules/secrets/internal/app"
+	"go.tbhb.dev/afakt/internal/modules/secrets/internal/domain"
+	"go.tbhb.dev/afakt/internal/modules/secrets/secretstest"
 	"go.tbhb.dev/afakt/internal/platform/ownership"
 )
 
@@ -34,9 +34,9 @@ func TestSchemaFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	want := make([]string, 0, len(secret.Types()))
+	want := make([]string, 0, len(secrets.Types()))
 
-	for _, kind := range secret.Types() {
+	for _, kind := range secrets.Types() {
 		want = append(want, string(kind)+".json")
 
 		file, err := serversecretsv1.Schemas.ReadFile(string(kind) + ".json")
@@ -44,7 +44,7 @@ func TestSchemaFiles(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		schema, err := secret.ParseSchema(file)
+		schema, err := secrets.ParseSchema(file)
 		if err != nil {
 			t.Fatalf("%s: %v", kind, err)
 		}
@@ -87,7 +87,7 @@ type schemaField struct {
 
 // checkKeywords holds a file to what the server applies: one closed object, whose fields
 // are required strings or whole numbers with limits, and no other keyword.
-func checkKeywords(t *testing.T, kind secret.Type, file []byte) {
+func checkKeywords(t *testing.T, kind secrets.Type, file []byte) {
 	t.Helper()
 
 	var document schemaDocument
@@ -111,12 +111,12 @@ func checkKeywords(t *testing.T, kind secret.Type, file []byte) {
 	}
 }
 
-func checkFields(t *testing.T, kind secret.Type, fields map[string]schemaField) {
+func checkFields(t *testing.T, kind secrets.Type, fields map[string]schemaField) {
 	t.Helper()
 
 	// A renewed file of 32 KiB has to fit, also in ASCII alone. No tool renews a key.
 	longest := 32 << 10
-	if kind == secret.GitHubApp || kind == secret.SSHKey {
+	if kind == secrets.GitHubApp || kind == secrets.SSHKey {
 		longest = 16 << 10
 	}
 
@@ -137,17 +137,17 @@ func checkFields(t *testing.T, kind secret.Type, fields map[string]schemaField) 
 	}
 }
 
-func dataOf(kind secret.Type, value string) secret.Data {
-	if kind == secret.GitHubApp {
-		return secret.NewData(map[string]any{"appID": 1.0, kind.Field(): value})
+func dataOf(kind secrets.Type, value string) secrets.Data {
+	if kind == secrets.GitHubApp {
+		return secrets.NewData(map[string]any{"appID": 1.0, kind.Field(): value})
 	}
 
-	return secret.TextData(kind.Field(), value)
+	return secrets.TextData(kind.Field(), value)
 }
 
 // grantAny grants a secret to the part of the server that uses its type.
-func grantAny(ctx context.Context, fix fixture, record secret.Secret) (secrets.Grant, error) {
-	if record.Type == secret.GitHubPackagesToken {
+func grantAny(ctx context.Context, fix fixture, record secrets.Secret) (secrets.Grant, error) {
+	if record.Type == secrets.GitHubPackagesToken {
 		return fix.service.GrantImagePull(ctx, record.ProjectID)
 	}
 
@@ -159,53 +159,53 @@ func grantAny(ctx context.Context, fix fixture, record secret.Secret) (secrets.G
 func TestOldItemsAreMissing(t *testing.T) {
 	t.Parallel()
 
-	old := map[secret.Type]string{
-		secret.ClaudeCodeOAuthToken: "sk-ant-made-up",
-		secret.CodexLogin: `{"auth_mode":"chatgpt","tokens":{"access_token":"made-up"},` +
+	old := map[secrets.Type]string{
+		secrets.ClaudeCodeOAuthToken: "sk-ant-made-up",
+		secrets.CodexLogin: `{"auth_mode":"chatgpt","tokens":{"access_token":"made-up"},` +
 			`"last_refresh":"2026-12-01T00:00:00Z"}`,
-		secret.AgyLogin:            oldSignIn,
-		secret.AnthropicAPIKey:     "sk-made-up",
-		secret.OpenAIAPIKey:        "12345",
-		secret.GeminiAPIKey:        `"made-up"`,
-		secret.GitHubPackagesToken: "ghp_madeUp",
+		secrets.AgyLogin:            oldSignIn,
+		secrets.AnthropicAPIKey:     "sk-made-up",
+		secrets.OpenAIAPIKey:        "12345",
+		secrets.GeminiAPIKey:        `"made-up"`,
+		secrets.GitHubPackagesToken: "ghp_madeUp",
 		// The types of keys came after data, so they have no old items.
-		secret.GitHubApp: "", secret.SSHKey: "",
+		secrets.GitHubApp: "", secrets.SSHKey: "",
 	}
 
-	for _, kind := range secret.Types() {
+	for _, kind := range secrets.Types() {
 		if old[kind] != "" {
 			checkOldItem(t, kind, old[kind])
 		}
 	}
 }
 
-func checkOldItem(t *testing.T, kind secret.Type, old string) {
+func checkOldItem(t *testing.T, kind secrets.Type, old string) {
 	t.Helper()
 
 	fix := newFixture()
 
-	var record secret.Secret
+	var record secrets.Secret
 
 	record.ID, record.ProjectID, record.Name = "before-data", "p1", "before-data"
-	record.Type, record.State, record.Version = kind, secret.Ready, 1
+	record.Type, record.State, record.Version = kind, secrets.Ready, 1
 	fix.database.records[record.ID] = record
-	key := secret.Key("d1", record.ID, 1)
+	key := domain.Key("d1", record.ID, 1)
 
 	_, err := fix.values.Put(t.Context(), key, []byte(old))
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	_, err = secrets.Start(t.Context(), slog.Default(), named{fix.database, nil}, fix.lock,
+	_, err = app.Start(t.Context(), slog.Default(), named{fix.database, nil}, fix.lock,
 		true, fix.values)
 	if err != nil {
 		t.Fatalf("%s: the server didn't start: %v", kind, err)
 	}
 
 	// A pull has its own error for a token that's gone.
-	want := secret.ErrSecretNotFound
-	if kind == secret.GitHubPackagesToken {
-		want = workload.ErrNoImageToken
+	want := secrets.ErrSecretNotFound
+	if kind == secrets.GitHubPackagesToken {
+		want = secrets.ErrNoImageToken
 	}
 
 	_, err = grantAny(t.Context(), fix, record)
@@ -216,7 +216,7 @@ func checkOldItem(t *testing.T, kind secret.Type, old string) {
 	kept, err := fix.values.Get(t.Context(), key)
 	marked := fix.database.records[record.ID]
 
-	if err != nil || string(kept) != old || marked.State != secret.Missing {
+	if err != nil || string(kept) != old || marked.State != secrets.Missing {
 		t.Errorf("%s: item %q, %v, state %s", kind, kept, err, marked.State)
 	}
 
@@ -226,12 +226,12 @@ func checkOldItem(t *testing.T, kind secret.Type, old string) {
 	checkNewSecret(t, fix, kind)
 }
 
-func checkNewSecret(t *testing.T, fix fixture, kind secret.Type) {
+func checkNewSecret(t *testing.T, fix fixture, kind secrets.Type) {
 	t.Helper()
 
-	var fresh secret.Secret
+	var fresh secrets.Secret
 
-	fresh.ProjectID, fresh.Name, fresh.Type, fresh.State = "p1", "new", kind, secret.Ready
+	fresh.ProjectID, fresh.Name, fresh.Type, fresh.State = "p1", "new", kind, secrets.Ready
 
 	fresh, err := fix.service.Create(t.Context(), "user", fresh, dataOf(kind, madeUpValue))
 	if err != nil {
@@ -250,13 +250,13 @@ func TestOldItemStaysMissing(t *testing.T) {
 
 	fix := newFixture()
 
-	var record secret.Secret
+	var record secrets.Secret
 
-	record.ID, record.Type = "old", secret.ClaudeCodeOAuthToken
-	record.State, record.Version = secret.Ready, 1
+	record.ID, record.Type = "old", secrets.ClaudeCodeOAuthToken
+	record.State, record.Version = secrets.Ready, 1
 	fix.database.records[record.ID] = record
 
-	_, err := fix.values.Put(t.Context(), secret.Key("d1", record.ID, 1), []byte(madeUpValue))
+	_, err := fix.values.Put(t.Context(), domain.Key("d1", record.ID, 1), []byte(madeUpValue))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -265,8 +265,8 @@ func TestOldItemStaysMissing(t *testing.T) {
 
 	_, err = fix.service.GrantForProfile(t.Context(), record.ID)
 
-	if !errors.Is(err, secret.ErrSecretNotFound) || !errors.Is(err, ownership.ErrServerLockLost) ||
-		fix.database.records[record.ID].State != secret.Ready ||
+	if !errors.Is(err, secrets.ErrSecretNotFound) || !errors.Is(err, ownership.ErrServerLockLost) ||
+		fix.database.records[record.ID].State != secrets.Ready ||
 		strings.Contains(fmt.Sprint(err, fix.output), madeUpValue) {
 		t.Errorf("grant: %v, log %q", err, fix.output)
 	}
@@ -279,9 +279,9 @@ func TestRenewalNeedsRoom(t *testing.T) {
 
 	fix, calls := newFixture(), 0
 	record := fix.addSignIn(t)
-	small := secretstoretest.NewFake(64 << 10)
+	small := secretstest.NewFake(64 << 10)
 
-	_, err := small.Put(t.Context(), secret.Key("d1", record.ID, 1), item(record.Type, oldSignIn))
+	_, err := small.Put(t.Context(), domain.Key("d1", record.ID, 1), item(record.Type, oldSignIn))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -293,7 +293,7 @@ func TestRenewalNeedsRoom(t *testing.T) {
 	})
 
 	err = creator.Refresh(t.Context(), record.ID, 1)
-	if !errors.Is(err, secret.ErrSecretTooLarge) || calls != 0 {
+	if !errors.Is(err, secrets.ErrSecretTooLarge) || calls != 0 {
 		t.Errorf("Refresh() = %v after %d runs of the tool", err, calls)
 	}
 }
@@ -304,5 +304,5 @@ func TestEncodedLimit(t *testing.T) {
 
 	quotes := bytes.Repeat([]byte(`"`), 20<<10)
 
-	assertCreate(t, newCFix(), newReq(quotes, false), secret.ErrSecretTooLarge, 0)
+	assertCreate(t, newCFix(), newReq(quotes, false), secrets.ErrSecretTooLarge, 0)
 }

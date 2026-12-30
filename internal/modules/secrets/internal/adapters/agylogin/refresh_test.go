@@ -20,7 +20,7 @@ import (
 
 	"pgregory.net/rapid"
 
-	"go.tbhb.dev/afakt/internal/domain/secret"
+	"go.tbhb.dev/afakt/internal/modules/secrets"
 	"go.tbhb.dev/afakt/internal/modules/secrets/internal/adapters/agylogin"
 	testkit "go.tbhb.dev/afakt/internal/platform/testutil"
 )
@@ -110,7 +110,7 @@ func TestRefresh(t *testing.T) {
 					leave(test, home, left)
 
 					result, err := provider.Refresh(
-						test.Context(), home, secret.TextData("signIn", old),
+						test.Context(), home, secrets.TextData("signIn", old),
 					)
 					verify(test, left, result, err)
 					noLeak(test, logs, err, result)
@@ -139,7 +139,7 @@ func TestRefresh(t *testing.T) {
 	} {
 		home := t.TempDir()
 		leave(t, home, left)
-		result, err := provider.Refresh(t.Context(), home, secret.TextData("signIn", old))
+		result, err := provider.Refresh(t.Context(), home, secrets.TextData("signIn", old))
 		verify(t, left, result, err)
 		noLeak(t, logs, err, result)
 	}
@@ -168,13 +168,13 @@ func leave(test fataler, home string, left after) {
 	}
 }
 
-func verify(test fataler, left after, result secret.Result, err error) {
+func verify(test fataler, left after, result secrets.Result, err error) {
 	test.Helper()
 
 	got := result.Data.Text("signIn")
 
 	if left.renewed.IsZero() {
-		requireCode(test, err, secret.ToolFailed)
+		requireCode(test, err, secrets.ToolFailed)
 
 		if got != "" || !result.AccessExpires.IsZero() {
 			test.Fatalf("%s: returned a sign-in", left.kind)
@@ -193,8 +193,8 @@ func TestRefreshRun(t *testing.T) {
 	t.Setenv("AFAKT_PRIVATE", "private")
 
 	home, old := t.TempDir(), signIn(oldToken, oldExpiry(), 0)
-	_, err := fakeProvider(t).Refresh(t.Context(), home, secret.TextData("signIn", old))
-	requireCode(t, err, secret.ToolFailed)
+	_, err := fakeProvider(t).Refresh(t.Context(), home, secrets.TextData("signIn", old))
+	requireCode(t, err, secrets.ToolFailed)
 
 	var names []string
 
@@ -229,19 +229,19 @@ func TestRefreshRefuses(t *testing.T) {
 
 	for _, tc := range []struct { //nolint:varnamelen // Short table loop var.
 		file, content, value string
-		code                 secret.Code
+		code                 secrets.Code
 	}{
-		{"unused", "", "{" + marker, secret.ValueInvalid},
-		{"unused", "", strings.Replace(old, `"unified":true,`, "", 1), secret.ValueInvalid},
-		{signInFile, "keep", old, secret.ToolFailed},
-		{".gemini", "a file", old, secret.ToolFailed},
-		{"version", "1.6.3", old, secret.ToolUntested},
-		{"version", "2.0.0", old, secret.ToolUntested},
+		{"unused", "", "{" + marker, secrets.ValueInvalid},
+		{"unused", "", strings.Replace(old, `"unified":true,`, "", 1), secrets.ValueInvalid},
+		{signInFile, "keep", old, secrets.ToolFailed},
+		{".gemini", "a file", old, secrets.ToolFailed},
+		{"version", "1.6.3", old, secrets.ToolUntested},
+		{"version", "2.0.0", old, secrets.ToolUntested},
 	} {
 		home := t.TempDir()
 		write(t, home, tc.file, tc.content)
 
-		result, err := provider.Refresh(t.Context(), home, secret.TextData("signIn", tc.value))
+		result, err := provider.Refresh(t.Context(), home, secrets.TextData("signIn", tc.value))
 		requireCode(t, err, tc.code)
 		noLeak(t, logs, err, result)
 
@@ -269,7 +269,7 @@ func TestRefreshEnds(t *testing.T) {
 		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 		defer cancel()
 
-		result, err := provider.Refresh(ctx, home, secret.TextData("signIn", old))
+		result, err := provider.Refresh(ctx, home, secrets.TextData("signIn", old))
 
 		if ctx.Err() != nil || read(home, "args") == "" {
 			t.Fatalf("%s: agy didn't run, or Refresh took all the time", left.kind)
@@ -321,7 +321,7 @@ func captureLogs(t *testing.T) *bytes.Buffer {
 	return &logs
 }
 
-func noLeak(t fataler, logs *bytes.Buffer, err error, result secret.Result) {
+func noLeak(t fataler, logs *bytes.Buffer, err error, result secrets.Result) {
 	t.Helper()
 
 	out := fmt.Sprintf("%v %+v %#v %s", err, result, result, logs)
@@ -330,10 +330,10 @@ func noLeak(t fataler, logs *bytes.Buffer, err error, result secret.Result) {
 	}
 }
 
-func requireCode(t fataler, err error, code secret.Code) {
+func requireCode(t fataler, err error, code secrets.Code) {
 	t.Helper()
 
-	failed, ok := errors.AsType[*secret.Error](err)
+	failed, ok := errors.AsType[*secrets.Error](err)
 	if !ok || failed.Code != code || strings.Contains(err.Error(), marker) {
 		t.Fatalf("want %s, got %v", code, err)
 	}

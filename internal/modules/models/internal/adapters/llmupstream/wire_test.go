@@ -14,7 +14,7 @@ import (
 	"strings"
 	"testing"
 
-	llm "go.tbhb.dev/afakt/internal/modules/models"
+	"go.tbhb.dev/afakt/internal/modules/models"
 )
 
 const (
@@ -24,10 +24,10 @@ const (
 )
 
 // field returns a header line of a request from "Name: value".
-func field(line string) llm.HeaderField {
+func field(line string) models.HeaderField {
 	name, value, _ := strings.Cut(line, ": ")
 
-	return llm.HeaderField{Name: name, Value: value}
+	return models.HeaderField{Name: name, Value: value}
 }
 
 // readRaw returns the next request with all its bytes. It reads the head to its empty line,
@@ -92,7 +92,7 @@ func TestRequestShapes(t *testing.T) {
 
 		sent.WriteString(test.method + " " + test.target + " HTTP/1.1\r\n")
 
-		request := llm.ModelRequest{
+		request := models.ModelRequest{
 			Method: test.method,
 			Target: test.target,
 			Header: nil,
@@ -246,7 +246,7 @@ func checkCompressed(t *testing.T, coding string, parts [2]string, next chan str
 	request := model()
 	if coding != "" {
 		request.Header = append(request.Header,
-			llm.HeaderField{Name: "Accept-Encoding", Value: coding})
+			models.HeaderField{Name: "Accept-Encoding", Value: coding})
 	}
 
 	client := provider(t, compress(t, coding, parts, next))

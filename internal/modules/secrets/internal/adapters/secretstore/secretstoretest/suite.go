@@ -11,8 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/app/secrets"
-	"go.tbhb.dev/afakt/internal/domain/secret"
+	"go.tbhb.dev/afakt/internal/modules/secrets"
+	"go.tbhb.dev/afakt/internal/modules/secrets/internal/app"
+	"go.tbhb.dev/afakt/internal/modules/secrets/internal/domain"
 )
 
 const (
@@ -25,7 +26,7 @@ const (
 
 // Fixture is one empty store under test.
 type Fixture struct {
-	Store secrets.ValueStore
+	Store app.ValueStore
 	// Lock locks the store, so that a person would have to open it. It's nil for a
 	// store that has no locked state, and then Unlock is too.
 	Lock func(t *testing.T)
@@ -33,7 +34,7 @@ type Fixture struct {
 	Unlock func(t *testing.T)
 }
 
-// Run checks the contract of secrets.ValueStore. Each call of open returns a
+// Run checks the contract of app.ValueStore. Each call of open returns a
 // fixture without items. All cases use the same keys, so each one deletes its
 // items when it ends. All values are made up.
 func Run(t *testing.T, open func(t *testing.T) Fixture) {
@@ -52,21 +53,21 @@ func Run(t *testing.T, open func(t *testing.T) Fixture) {
 func item(t *testing.T, fix Fixture) {
 	t.Helper()
 
-	ctx, key := t.Context(), secret.Key("deployment", "secret", 1)
+	ctx, key := t.Context(), domain.Key("deployment", "secret", 1)
 	deleteAfter(t, fix.Store, key)
 
 	value := []byte("made-up\x00value\n\xff")
 
 	_, err := fix.Store.Get(ctx, key)
-	want(t, "Get of a missing item", err, secret.ErrSecretNotFound)
+	want(t, "Get of a missing item", err, secrets.ErrSecretNotFound)
 	want(t, "Delete of a missing item", fix.Store.Delete(ctx, key), nil)
 	put(t, "Put", fix.Store, key, value, nil)
-	put(t, "second Put", fix.Store, key, []byte("other"), secret.ErrSecretExists)
+	put(t, "second Put", fix.Store, key, []byte("other"), secrets.ErrSecretExists)
 	holds(t, fix.Store, key, value)
 	want(t, "Delete", fix.Store.Delete(ctx, key), nil)
 
 	_, err = fix.Store.Get(ctx, key)
-	want(t, "Get after Delete", err, secret.ErrSecretNotFound)
+	want(t, "Get after Delete", err, secrets.ErrSecretNotFound)
 	put(t, "Put of an empty value", fix.Store, key, nil, nil)
 	holds(t, fix.Store, key, nil)
 }
@@ -74,9 +75,9 @@ func item(t *testing.T, fix Fixture) {
 func list(t *testing.T, fix Fixture) {
 	t.Helper()
 
-	first := secret.Key("deployment", "secret", 1)
-	second := secret.Key("deployment", "secret", next)
-	other := secret.Key("other", "secret", 1)
+	first := domain.Key("deployment", "secret", 1)
+	second := domain.Key("deployment", "secret", next)
+	other := domain.Key("other", "secret", 1)
 
 	deleteAfter(t, fix.Store, first, second, other)
 	lists(t, fix.Store, "afakt/")
@@ -95,7 +96,7 @@ func size(t *testing.T, fix Fixture) {
 	can, err := fix.Store.Status(t.Context())
 	want(t, "Status", err, nil)
 
-	limit, key := can.MaxBytes, secret.Key("deployment", "secret", 1)
+	limit, key := can.MaxBytes, domain.Key("deployment", "secret", 1)
 	deleteAfter(t, fix.Store, key)
 
 	if limit == 0 {
@@ -107,7 +108,7 @@ func size(t *testing.T, fix Fixture) {
 			fix.Store,
 			key,
 			make([]byte, limit+1),
-			secret.ErrSecretTooLarge,
+			secrets.ErrSecretTooLarge,
 		)
 	}
 
@@ -123,7 +124,7 @@ func locked(t *testing.T, fix Fixture) {
 		return
 	}
 
-	key := secret.Key("deployment", "secret", 1)
+	key := domain.Key("deployment", "secret", 1)
 	deleteAfter(t, fix.Store, key)
 	put(t, "Put", fix.Store, key, []byte("made-up"), nil)
 	fix.Lock(t)
@@ -139,16 +140,16 @@ func locked(t *testing.T, fix Fixture) {
 	_, status := fix.Store.Status(ctx)
 	_, put := fix.Store.Put(ctx, key, []byte("other"))
 
-	want(t, "Put", put, secret.ErrSecretStoreLocked)
-	want(t, "Get", get, secret.ErrSecretStoreLocked)
-	want(t, "Delete", fix.Store.Delete(ctx, key), secret.ErrSecretStoreLocked)
-	want(t, "List", listed, secret.ErrSecretStoreLocked)
-	want(t, "Status", status, secret.ErrSecretStoreLocked)
+	want(t, "Put", put, secrets.ErrSecretStoreLocked)
+	want(t, "Get", get, secrets.ErrSecretStoreLocked)
+	want(t, "Delete", fix.Store.Delete(ctx, key), secrets.ErrSecretStoreLocked)
+	want(t, "List", listed, secrets.ErrSecretStoreLocked)
+	want(t, "Status", status, secrets.ErrSecretStoreLocked)
 	want(t, "deadline", ctx.Err(), nil)
 }
 
 // deleteAfter deletes the case's items when it ends, also after a failure.
-func deleteAfter(t *testing.T, store secrets.ValueStore, keys ...string) {
+func deleteAfter(t *testing.T, store app.ValueStore, keys ...string) {
 	t.Helper()
 
 	t.Cleanup(func() {
@@ -174,7 +175,7 @@ func want(t *testing.T, call string, err, target error) {
 
 // put writes an item, and fails unless the write is over and has the error target.
 func put(
-	t *testing.T, call string, store secrets.ValueStore, key string, value []byte, target error,
+	t *testing.T, call string, store app.ValueStore, key string, value []byte, target error,
 ) {
 	t.Helper()
 
@@ -187,7 +188,7 @@ func put(
 }
 
 // holds fails without printing a value, which callers may search output for.
-func holds(t *testing.T, store secrets.ValueStore, key string, value []byte) {
+func holds(t *testing.T, store app.ValueStore, key string, value []byte) {
 	t.Helper()
 
 	got, err := store.Get(t.Context(), key)
@@ -198,7 +199,7 @@ func holds(t *testing.T, store secrets.ValueStore, key string, value []byte) {
 	}
 }
 
-func lists(t *testing.T, store secrets.ValueStore, prefix string, keys ...string) {
+func lists(t *testing.T, store app.ValueStore, prefix string, keys ...string) {
 	t.Helper()
 
 	got, err := store.List(t.Context(), prefix)
