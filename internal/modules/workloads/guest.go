@@ -5,6 +5,7 @@ package workloads
 
 import (
 	"context"
+	"io"
 	"time"
 )
 
@@ -141,16 +142,14 @@ type GuestConnection struct {
 	Port     uint16
 }
 
-// GuestLink is the host's end of one connection of a program. Read gives what the program sends, and io.EOF,
-// unwrapped, once the program has ended its sending side. Write takes what the program receives. Both unblock once
-// the connection is closed.
-type GuestLink interface {
-	Read(data []byte) (int, error)
-	Write(data []byte) (int, error)
-	// CloseWrite ends what the program receives.
-	CloseWrite() error
+// GuestLink is the host's end of one connection of a program. Both of its ends unblock once the connection is closed.
+type GuestLink struct {
+	// Sent gives what the program sends, and io.EOF, unwrapped, once the program has ended its sending side.
+	Sent io.Reader
+	// Received takes what the program receives, and its Close ends that.
+	Received io.WriteCloser
 	// Done closes once the connection has ended.
-	Done() <-chan struct{}
+	Done <-chan struct{}
 }
 
 // GuestDiff says what a patch of the workspace doesn't have.

@@ -25,13 +25,8 @@ func (g *guest) CreateContainer(
 	ctx context.Context, params workloads.GuestContainer,
 ) (workloads.GuestSecurity, error) {
 	g.once.Do(func() {
-		start := g.config.Network
-		if start == nil {
-			start = network
-		}
-
 		g.failed = errCutOff // It stays if start panics.
-		g.failed = start(g.network, params.Names, g.Dial)
+		g.failed = g.start(params.Names)
 	})
 
 	if g.failed == nil {

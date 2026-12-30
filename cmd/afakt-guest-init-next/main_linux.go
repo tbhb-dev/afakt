@@ -11,7 +11,6 @@ import (
 
 var version = "dev"
 
-//coverage:ignore A main function, which only the program's process runs.
 func main() {
 	if len(os.Args) == 2 && os.Args[1] == "--version" {
 		_, _ = os.Stdout.WriteString(version + "\n")

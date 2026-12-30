@@ -15,6 +15,9 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/guest/capture"
 )
 
+// streamsOfEach is how many streams the host opens for a connection, one for each direction.
+const streamsOfEach = 2
+
 var (
 	errRefused = errors.New("the host refused the connection")
 	errBroken  = errors.New("the connection broke")
@@ -42,31 +45,12 @@ type connection struct {
 	opened, done chan struct{}
 	accept, end  sync.Once
 	closed       bool // the program's side has closed
-	drained      bool // the host has read the end of what the program sends
+	handed       int  // the streams of the host that have it
 }
 
 func newConnections() *connections {
 	//nolint:exhaustruct_v5 // Nothing has happened yet.
 	return &connections{open: map[string]*connection{}, reported: make(chan struct{}, 1)}
-}
-
-// Dial reports a program's connection to the host, and waits until the host opens its streams, or refuses it, or ctx
-// ends. The end of ctx gives the attempt up, but not a connection that it has returned.
-//
-//nolint:ireturn // The interface that capture takes.
-func (c *connections) Dial(ctx context.Context, name string, port uint16) (capture.Conn, error) {
-	made := c.add(name, port)
-
-	select {
-	case <-made.opened:
-		return program{made}, nil
-	case <-made.done:
-		return nil, errRefused
-	case <-ctx.Done():
-		c.CloseConnection(made.what.ID)
-
-		return nil, fmt.Errorf("open the connection: %w", context.Cause(ctx))
-	}
 }
 
 // NextConnection waits for a connection that no caller has had yet.
@@ -88,20 +72,30 @@ func (c *connections) NextConnection(ctx context.Context) (workloads.GuestConnec
 }
 
 // Connection is the open one with this id. The first call accepts it.
-//
-//nolint:ireturn // The interface of the guest's handlers.
 func (c *connections) Connection(_ context.Context, id string) (workloads.GuestLink, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
 	found := c.open[id]
 	if found == nil {
-		return nil, failure(workloads.GuestNotFound, "no_such_connection", errRefused)
+		var none workloads.GuestLink
+
+		return none, failure(
+			workloads.GuestNotFound,
+			"no_such_connection",
+			errRefused,
+		)
 	}
 
 	found.accept.Do(func() { close(found.opened) })
+	found.handed++
+	found.forget()
 
-	return host{found}, nil
+	return workloads.GuestLink{
+		Sent:     found.fromProgram,
+		Received: found.toProgram,
+		Done:     found.done,
+	}, nil
 }
 
 // CloseConnection refuses or ends the one with this id, which the program sees as a reset.
@@ -176,6 +170,35 @@ func (c *connections) take() (workloads.GuestConnection, bool) {
 	return none, false
 }
 
+// dialer is dial as capture takes it, with a plain nil for a connection that it doesn't return.
+func (c *connections) dialer() capture.DialFunc {
+	return func(ctx context.Context, name string, port uint16) (capture.Conn, error) {
+		conn, err := c.dial(ctx, name, port)
+		if err != nil {
+			return nil, err
+		}
+
+		return conn, nil
+	}
+}
+
+// dial reports a program's connection to the host, and waits until the host opens its streams, or refuses it, or ctx
+// ends. The end of ctx gives the attempt up, but not a connection that it has returned.
+func (c *connections) dial(ctx context.Context, name string, port uint16) (*program, error) {
+	made := c.add(name, port)
+
+	select {
+	case <-made.opened:
+		return &program{made.fromHost, made.toHost, made}, nil
+	case <-made.done:
+		return nil, errRefused
+	case <-ctx.Done():
+		c.CloseConnection(made.what.ID)
+
+		return nil, fmt.Errorf("open the connection: %w", context.Cause(ctx))
+	}
+}
+
 // breakOff ends both directions with an error, and unblocks what waits on them. A direction that had ended cleanly
 // stays so for its reader.
 func (c *connection) breakOff() {
@@ -184,33 +207,29 @@ func (c *connection) breakOff() {
 	c.end.Do(func() { close(c.done) })
 }
 
-// forget drops a connection whose program's side has closed, once the host has its end. The caller holds mu.
+// forget drops a connection whose program's side has closed, once the host has both streams of it. The caller holds
+// mu.
 func (c *connection) forget() {
-	if c.closed && c.drained && c.all.open[c.what.ID] == c {
+	if c.closed && c.handed >= streamsOfEach && c.all.open[c.what.ID] == c {
 		delete(c.all.open, c.what.ID)
 	}
 }
 
-// program is a connection as capture sees it.
-type program struct{ c *connection }
+// program is a connection as capture sees it: it reads what the program receives, and writes what it sends.
+type program struct {
+	*io.PipeReader
+	*io.PipeWriter
 
-// Read returns what the program receives.
-//
-//nolint:wrapcheck // A pipe's io.EOF has to stay as it is.
-func (p program) Read(data []byte) (int, error) { return p.c.fromHost.Read(data) }
-
-// Write takes what the program sends.
-//
-//nolint:wrapcheck // Capture only asks whether the write failed.
-func (p program) Write(data []byte) (int, error) { return p.c.toHost.Write(data) }
+	c *connection
+}
 
 // CloseWrite ends what the program sends.
-func (p program) CloseWrite() error { return p.c.toHost.Close() }
+func (p *program) CloseWrite() error { return p.PipeWriter.Close() }
 
 // Close ends the connection. What the program had ended before stays ended cleanly, and the rest breaks.
-func (p program) Close() error {
-	_ = p.c.toHost.CloseWithError(errBroken) // No effect after CloseWrite.
-	_ = p.c.fromHost.CloseWithError(errBroken)
+func (p *program) Close() error {
+	_ = p.PipeWriter.CloseWithError(errBroken) // No effect after CloseWrite.
+	_ = p.PipeReader.CloseWithError(errBroken)
 	p.c.end.Do(func() { close(p.c.done) })
 
 	p.c.all.mu.Lock()
@@ -221,31 +240,3 @@ func (p program) Close() error {
 
 	return nil
 }
-
-// host is a connection as the guest's HTTP API sees it.
-type host struct{ c *connection }
-
-// Read returns what the program sends, and io.EOF once the program has ended its sending side.
-func (h host) Read(data []byte) (int, error) {
-	count, err := h.c.fromProgram.Read(data)
-	if err != nil {
-		h.c.all.mu.Lock()
-		defer h.c.all.mu.Unlock()
-
-		h.c.drained = true
-		h.c.forget()
-	}
-
-	return count, err //nolint:wrapcheck // io.EOF stays as it is.
-}
-
-// Write passes on what the program receives, and waits for a program that reads slowly.
-//
-//nolint:wrapcheck // The handler only asks whether it failed.
-func (h host) Write(data []byte) (int, error) { return h.c.toProgram.Write(data) }
-
-// CloseWrite ends what the program receives.
-func (h host) CloseWrite() error { return h.c.toProgram.Close() }
-
-// Done closes once the connection has ended.
-func (h host) Done() <-chan struct{} { return h.c.done }

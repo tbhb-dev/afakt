@@ -95,10 +95,12 @@ func (w *Workload) Task(
 		return found, nil
 	}
 
-	found.Output, err = task.attach(uint64(offset))
+	output, err := task.attach(uint64(offset))
 	if err != nil {
 		return workloads.GuestTask{}, err
 	}
+
+	found.Output = output
 
 	return found, nil
 }
@@ -120,6 +122,7 @@ func (w *Workload) Cancel(taskID string) {
 		<-command.settled
 
 		err := command.signal(unix.SIGKILL, unix.PIDFD_SIGNAL_PROCESS_GROUP)
+		// ast-grep-ignore: fault-handling-002 -- A cancel has no caller left to hear of it.
 		if err != nil {
 			slog.Warn("a canceled command may still run", "task", command.id, "error", err)
 		}
@@ -181,6 +184,7 @@ func (w *Workload) forget(ctx context.Context, task *running) {
 
 	task.release()
 
+	// ast-grep-ignore: fault-handling-002 -- The task keeps its record, and Stop tries again.
 	if err != nil && !errdefs.IsNotFound(err) {
 		slog.Warn("containerd didn't delete a process", "task", task.id, "error", err)
 

@@ -28,8 +28,6 @@ var _ error = unix.Errno(0)
 // Seal stops the containers, syncs the disks and makes the work disk read-only.
 // Nothing can write to it after that, so the host can be told that it's saved.
 // Powering off under a running writer can leave zeros at the end of its file.
-//
-//coverage:ignore Needs root in a VM: it remounts the work disk.
 func Seal(grace time.Duration, held runtime.Held) error {
 	go unix.Sync() // Gets ahead while the containers end.
 
@@ -38,6 +36,7 @@ func Seal(grace time.Duration, held runtime.Held) error {
 		return err
 	}
 
+	// ast-grep-ignore: fault-handling-003 -- It goes on while something still writes to the disk.
 	for deadline := time.Now().Add(sealLimit); ; time.Sleep(retryDelay) {
 		unix.Sync()
 
@@ -57,8 +56,6 @@ func Seal(grace time.Duration, held runtime.Held) error {
 
 // MountImage lays the scratch disk, which holds /var/lib, over the named disk and
 // mounts the result at [runtime.Root]. The named disk stays as it is.
-//
-//coverage:ignore Needs root in a VM: it mounts the disks.
 func MountImage(disk string) error {
 	device, err := pid1.DeviceOf(disk)
 	if err != nil {

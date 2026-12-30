@@ -12,6 +12,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -339,7 +340,7 @@ func (f *first) endOutput() {
 			continue
 		}
 
-		output, err := os.OpenFile(path, os.O_WRONLY, 0) //nolint:gosec // A pipe that cio made.
+		output, err := os.OpenFile(filepath.Clean(path), os.O_WRONLY, 0)
 		if err == nil {
 			_ = output.Close()
 		}

@@ -446,18 +446,6 @@ type fakeLink struct {
 	closing   sync.Once
 }
 
-func (l *fakeLink) Read(data []byte) (int, error) {
-	return l.sent.Read(data) //nolint:wrapcheck // A pipe's io.EOF has to stay as it is.
-}
-
-func (l *fakeLink) Write(data []byte) (int, error) {
-	return l.receiving.Write(data) //nolint:wrapcheck // The test looks at the pipe's error.
-}
-
-func (l *fakeLink) CloseWrite() error { return l.receiving.Close() }
-
-func (l *fakeLink) Done() <-chan struct{} { return l.done }
-
 // reset is the end of a connection that breaks.
 func (l *fakeLink) reset() {
 	l.closing.Do(func() {
@@ -477,19 +465,20 @@ func (f *fakeGuest) NextConnection(ctx context.Context) (workloads.GuestConnecti
 	}
 }
 
-//nolint:ireturn // The interface of the guest's handlers.
 func (f *fakeGuest) Connection(_ context.Context, id string) (workloads.GuestLink, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
 	link, found := f.links[id]
 	if !found {
-		return nil, &workloads.GuestError{
+		var none workloads.GuestLink
+
+		return none, &workloads.GuestError{
 			Kind: workloads.GuestNotFound, Reason: "no_connection", Err: errGone,
 		}
 	}
 
-	return link, nil
+	return workloads.GuestLink{Sent: link.sent, Received: link.receiving, Done: link.done}, nil
 }
 
 func (f *fakeGuest) CloseConnection(id string) {

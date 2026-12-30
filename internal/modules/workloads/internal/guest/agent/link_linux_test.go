@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"math/big"
 	"net"
 	"net/netip"
@@ -50,7 +51,8 @@ var _ error = syscall.Errno(0)
 // daemon is a made-up containerd that runs each command as a program of its own, in a session of its own, so that
 // a signal to its process group never reaches the test.
 type daemon struct {
-	ctx context.Context //nolint:containedctx // The programs end with the test.
+	// command makes the program that runs script, and ends with the test.
+	command func(script string) *exec.Cmd
 }
 
 type box struct {
@@ -98,7 +100,7 @@ func (b *box) NewTask(
 		return nil, err
 	}
 
-	return newProcess(b.daemon, pipes, []string{"sleep", "600"}), nil
+	return newProcess(b.daemon, pipes, "sleep 600"), nil
 }
 
 type process struct {
@@ -106,16 +108,16 @@ type process struct {
 
 	daemon *daemon
 	pipes  cio.IO
-	args   []string
+	script string
 	held   *os.File
-	pid    int
+	pid    uint32
 	code   uint32
 	exited chan struct{}
 }
 
-func newProcess(owner *daemon, pipes cio.IO, args []string) *process {
+func newProcess(owner *daemon, pipes cio.IO, script string) *process {
 	return &process{
-		Task: nil, daemon: owner, pipes: pipes, args: args, held: nil, pid: 0, code: 0,
+		Task: nil, daemon: owner, pipes: pipes, script: script, held: nil, pid: 0, code: 0,
 		exited: make(chan struct{}),
 	}
 }
@@ -136,12 +138,17 @@ func (p *process) Exec(
 		return nil, fmt.Errorf("read the request: %w", err)
 	}
 
-	return newProcess(p.daemon, pipes, request.Command), nil
+	// A command is a shell script, or a program with its arguments.
+	script := strings.Join(request.Command, " ")
+	if request.Command[0] == "/bin/sh" {
+		script = request.Command[2]
+	}
+
+	return newProcess(p.daemon, pipes, script), nil
 }
 
 func (p *process) Start(context.Context) error {
-	//nolint:contextcheck,gosec // The programs end with the test, not the start.
-	child := exec.CommandContext(p.daemon.ctx, p.args[0], p.args[1:]...)
+	child := p.daemon.command(p.script)
 	attributes := new(syscall.SysProcAttr)
 	attributes.Setsid = true
 	child.SysProcAttr = attributes
@@ -152,7 +159,10 @@ func (p *process) Start(context.Context) error {
 		return fmt.Errorf("start the program: %w", err)
 	}
 
-	p.pid = child.Process.Pid
+	pid := child.Process.Pid
+	if pid > 0 && pid <= math.MaxInt32 {
+		p.pid = uint32(pid)
+	}
 
 	go p.reap(child, opened)
 
@@ -174,7 +184,7 @@ func (p *process) Wait(ctx context.Context) (<-chan client.ExitStatus, error) {
 	return statuses, nil
 }
 
-func (p *process) Pid() uint32 { return uint32(p.pid) } //nolint:gosec // It fits.
+func (p *process) Pid() uint32 { return p.pid }
 
 //nolint:ireturn // The client's interface.
 func (p *process) IO() cio.IO { return p.pipes }
@@ -236,7 +246,9 @@ func (p *process) reap(child *exec.Cmd, opened []*os.File) {
 		code = 128 + int(status.Signal())
 	}
 
-	p.code = uint32(max(code, 0)) //nolint:gosec // It's 0 to 255.
+	if code >= 0 && code <= math.MaxUint8 {
+		p.code = uint32(code)
+	}
 
 	close(p.exited)
 }
@@ -327,20 +339,30 @@ type guestEnd struct {
 	names    chan []string
 }
 
+// shortPath is a socket's path in a new folder. The system limits its length, which a test's own folder can pass.
+func shortPath() (string, error) {
+	folder, err := os.MkdirTemp("/tmp", "link")
+	if err != nil {
+		return "", fmt.Errorf("a short folder: %w", err)
+	}
+
+	return filepath.Join(folder, "s"), nil
+}
+
 // listen opens a Unix socket, whose path has a limit that a test's own folder can pass.
 func listen(t *testing.T) net.Listener {
 	t.Helper()
 
-	short, err := os.MkdirTemp("/tmp", "link") //nolint:usetesting // A test's folder is too long.
+	socket, err := shortPath()
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	t.Cleanup(func() { _ = os.RemoveAll(short) })
+	t.Cleanup(func() { _ = os.RemoveAll(filepath.Dir(socket)) })
 
 	var config net.ListenConfig
 
-	listener, err := config.Listen(t.Context(), "unix", filepath.Join(short, "s"))
+	listener, err := config.Listen(t.Context(), "unix", socket)
 	if err != nil || listener == nil {
 		t.Fatal(err)
 
@@ -356,14 +378,17 @@ func listen(t *testing.T) net.Listener {
 func (g *guestEnd) run(t *testing.T, address string) {
 	t.Helper()
 
+	ctx := t.Context()
+	runs := &daemon{command: func(script string) *exec.Cmd {
+		// The script comes in the environment, so that the command line stays fixed.
+		child := exec.CommandContext(ctx, "/bin/sh", "-c", `eval "$SCRIPT"`)
+		child.Env = []string{"SCRIPT=" + script, "PATH=/usr/bin:/bin"}
+
+		return child
+	}}
 	workload := &runtime.Workload{
-		Daemon: &daemon{
-			ctx: t.Context(),
-		},
-		Root:      rootfs(t),
-		Logs:      t.TempDir(),
-		Workspace: t.TempDir(),
-		Prepare:   func(string) error { return nil },
+		Daemon: runs, Root: rootfs(t), Logs: t.TempDir(), Workspace: t.TempDir(),
+		Prepare: func(string) error { return nil },
 	}
 	config := agent.Config{
 		Folder: g.folder, Workload: workload, Scratch: t.TempDir(),

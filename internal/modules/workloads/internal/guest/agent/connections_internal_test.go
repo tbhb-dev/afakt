@@ -32,7 +32,7 @@ func TestAGivenUpConnectionIsGone(t *testing.T) {
 		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 		defer cancel()
 
-		_, err := all.Dial(ctx, "example.com", 443)
+		_, err := all.dial(ctx, "example.com", 443)
 		if !errors.Is(err, context.DeadlineExceeded) {
 			t.Errorf("want the attempt given up, got %v", err)
 		}
@@ -62,7 +62,7 @@ func TestARefusedConnection(t *testing.T) {
 
 		for range 2 {
 			go func() {
-				_, err := all.Dial(t.Context(), "example.com", 80)
+				_, err := all.dial(t.Context(), "example.com", 80)
 				refused <- err
 			}()
 		}
@@ -96,8 +96,8 @@ func connectAndClose(t *testing.T, all *connections, clean bool, done chan<- str
 
 	defer close(done)
 
-	conn, err := all.Dial(t.Context(), "example.com", 80)
-	if err != nil {
+	conn, err := all.dialer()(t.Context(), "example.com", 80)
+	if err != nil || conn == nil {
 		t.Error(err)
 
 		return
@@ -125,17 +125,22 @@ func theEnd(t *testing.T, clean bool) {
 		t.Fatal(err)
 	}
 
+	// The host's two streams.
 	link, err := all.Connection(t.Context(), reported.ID)
-	if err != nil || link == nil {
+	if err != nil {
 		t.Fatal(err)
-
-		return
 	}
 
-	<-link.Done()
+	_, err = all.Connection(t.Context(), reported.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	<-link.Done
+
 	synctest.Wait()
 
-	_, err = link.Read(make([]byte, 1))
+	_, err = link.Sent.Read(make([]byte, 1))
 	if clean != errors.Is(err, io.EOF) {
 		t.Errorf("clean %v: the host got %v", clean, err)
 	}

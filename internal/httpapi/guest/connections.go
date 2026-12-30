@@ -45,8 +45,6 @@ func (h *Handler) Connections(writer http.ResponseWriter, request *http.Request)
 }
 
 // link finds a connection, and closes it if the host gives up its call before the returned function runs.
-//
-//nolint:ireturn // Each operations value has its own link.
 func (h *Handler) link(
 	writer http.ResponseWriter, request *http.Request, connectionID string,
 ) (workloads.GuestLink, func() bool, bool) {
@@ -54,7 +52,9 @@ func (h *Handler) link(
 	if err != nil {
 		fail(writer, err)
 
-		return nil, nil, false
+		var none workloads.GuestLink
+
+		return none, nil, false
 	}
 
 	stop := context.AfterFunc(request.Context(), func() { h.guest.CloseConnection(connectionID) })
@@ -76,7 +76,7 @@ func (h *Handler) ConnectionOutput(
 
 	err := begin(writer, "application/octet-stream")
 	if err == nil {
-		err = relayOutput(writer, link)
+		err = relayOutput(writer, link.Sent)
 	}
 
 	if err != nil {
@@ -86,12 +86,12 @@ func (h *Handler) ConnectionOutput(
 }
 
 // relayOutput sends each piece of the program's bytes on its way at once.
-func relayOutput(writer http.ResponseWriter, link workloads.GuestLink) error {
+func relayOutput(writer http.ResponseWriter, sent io.Reader) error {
 	data := make([]byte, maxPiece)
 	controller := http.NewResponseController(writer)
 
 	for {
-		count, err := link.Read(data)
+		count, err := sent.Read(data)
 		if count > 0 {
 			_, failed := writer.Write(data[:count])
 			if failed == nil {
@@ -139,17 +139,21 @@ func (h *Handler) ConnectionInput(
 		// A program that goes away must end a read of a host that has nothing to send.
 		go func() {
 			select {
-			case <-link.Done():
+			case <-link.Done:
 				reply.interruptRead()
 			case <-ctx.Done():
 			}
 		}()
 
-		_, err = io.CopyBuffer(link, struct{ io.Reader }{request.Body}, make([]byte, maxPiece))
+		_, err = io.CopyBuffer(
+			link.Received,
+			struct{ io.Reader }{request.Body},
+			make([]byte, maxPiece),
+		)
 	}
 
 	if err == nil {
-		err = link.CloseWrite()
+		err = link.Received.Close()
 	}
 
 	if err != nil {

@@ -249,9 +249,7 @@ func (r *running) removeLog() {
 }
 
 // attach reads the output from offset on. The first call gets the reader that was there from the start.
-//
-//nolint:ireturn // The interface of the guest's handlers.
-func (r *running) attach(offset uint64) (workloads.GuestOutput, error) {
+func (r *running) attach(offset uint64) (*taskOutput, error) {
 	r.reading.Lock()
 	defer r.reading.Unlock()
 

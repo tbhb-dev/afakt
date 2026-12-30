@@ -27,12 +27,10 @@ const (
 
 // Run signs the guest in to its host and serves it until the connection is over. It needs what afakt-guest-init
 // has set up, and root.
-//
-//coverage:ignore Needs a virtual machine: its disks, vsock and containerd.
 func Run(ctx context.Context) error {
-	//nolint:exhaustruct_v5 // Prepare sets the daemon.
 	container := &runtime.Workload{
-		Root: runtime.Root, Logs: workloads.GuestTasksFolder, Workspace: runtime.Workspace,
+		Daemon: nil, Root: runtime.Root, Prepare: nil, Logs: workloads.GuestTasksFolder,
+		Workspace: runtime.Workspace,
 	}
 	container.Prepare = func(disk string) error {
 		_, err := launch.CheckLandlock()

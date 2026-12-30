@@ -52,6 +52,7 @@ func DeviceOf(disk string) (string, error) {
 // waitForDisk returns the device node of a disk. Linux can start the guest before
 // it has found every disk, so it looks again for one that's missing.
 func waitForDisk(blocks, nodes, arguments, disk string) (string, error) {
+	// ast-grep-ignore: fault-handling-003 -- It only waits for Linux to find the disk.
 	for deadline := time.Now().Add(diskLimit); ; time.Sleep(diskPause) {
 		name, err := findDisk(blocks, arguments, disk)
 		node := filepath.Join(nodes, name)

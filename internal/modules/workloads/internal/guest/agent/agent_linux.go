@@ -99,6 +99,7 @@ func serve(
 	mux http.Handler,
 	heard *atomic.Bool,
 ) error {
+	// ast-grep-ignore: fault-handling-003 -- The guest has one host, and dials until its hello.
 	for {
 		conn, err := dial(ctx)
 		if err == nil {
@@ -123,17 +124,25 @@ type guest struct {
 
 	config   Config
 	signedIn func()
-	// network is the context of the guest's network, which lasts until Run returns.
-	network context.Context //nolint:containedctx // It starts on a call that ends earlier.
+	// start sets the network up, which lasts until Run returns.
+	start func(names []string) error
 
 	once   sync.Once
 	failed error // of the network's setup
 }
 
-func newGuest(network context.Context, config Config, signedIn func()) *guest {
-	//nolint:exhaustruct_v5 // Nothing has happened yet.
-	made := &guest{Workload: config.Workload, connections: newConnections(), config: config}
-	made.network, made.signedIn = network, signedIn
+func newGuest(ctx context.Context, config Config, signedIn func()) *guest {
+	made := new(guest)
+	made.Workload, made.connections = config.Workload, newConnections()
+	made.config, made.signedIn = config, signedIn
+	made.start = func(names []string) error {
+		set := config.Network
+		if set == nil {
+			set = network
+		}
+
+		return set(ctx, names, made.dialer())
+	}
 
 	return made
 }
