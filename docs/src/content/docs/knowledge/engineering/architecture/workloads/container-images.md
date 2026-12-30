@@ -150,7 +150,7 @@ The images with agents are private packages on GitHub's registry, `ghcr.io`, for
 
 The private repository's workflow signs `ghcr.io/tbhb-dev/afakt-workload-agents` with `cosign`. [`sigstore`](https://docs.sigstore.dev/about/overview/) confirms which workflow that was. There's no key to keep. The registry stores each signature beside the image, as a manifest that refers to the image's digest.
 
-The server's `POST /api/v1/image-pulls` route [pulls the private image](#sign-in-to-a-private-registry) on a Mac and always checks this, before any part of the image arrives. With `--local`, `create` and `run` call it for every start from this image.
+On `main`, the server's `POST /api/v1/image-pulls` route [pulls the private image](#sign-in-to-a-private-registry) on a Mac and always checks the signature before any part of the image arrives. With `--local`, `create` and `run` call it for every start from this image.
 
 1. It turns the tag into a digest. A digest that's already in the cache gets the same check, because the cache only shows that content is whole.
 2. It lists the signatures of that digest. More than 16 end the fetch, even if a good one is among them.
@@ -220,15 +220,13 @@ RUN apt-get update && apt-get install -y postgresql-client
 
 | Step | Who | What happens |
 | --- | --- | --- |
-| 1 | Server | Turns the tag into the digest of the image's index, once, when it accepts the spec. It records that digest and the CPU types. With the [reservation](scheduling.md#needs-of-a-workload), it records the digest for the worker's CPU type. The worker only attaches disks for recorded digests |
+| 1 | Server | Turns the tag into the digest of the image's index, once, when it accepts the spec. It records that digest and the CPU types. With the [reservation](scheduling.md#a-pass-of-the-scheduler), it records the digest for the worker's CPU type. The worker only attaches disks for recorded digests |
 | 2 | Worker | Looks for the finished disk in its cache |
 | 3 | Worker | Downloads each part by digest, if the disk is missing. No command or worker gets a credential for private images. On a Mac, the server pulls afakt's private image with its stored token and checks the signature on every pull. A part only gets its final name in the cache after the check |
 | 4 | Worker | Has the layers unpacked into one file with the [Enhanced Read-Only File System (EROFS)](https://docs.kernel.org/filesystems/erofs.html) |
 | 5 | Supervisor | Attaches the file to the virtual machine as a disk, before it boots |
 | 6 | Guest agent | Mounts it. containerd uses it as the lower layer of the container's root |
 
-- **With `--local`,** `afakt` does the steps of the server and the worker. It uses the cache of the user.
-- **With `--local`, the private image is the exception.** The cache only shows that content is whole. The server checks who published it, for each start and also for a cached digest, and downloads what's missing. `afakt` then takes the digest that the server answered with, and no other, from that cache, without a request to the registry. For a tag, that's the digest of the index for all CPU types, and the workload records the digest of the manifest for this Mac instead. Both programs have to use the same cache, and there's no way to start the private image offline yet.
 - **A tag can't change a workload.** The server records the digest in `status.images`, and it [holds until somebody changes `image`](instances.md#spec-and-status). The next instance uses it, even if the tag has moved.
 - **On `main`, one preparation fetches and checks the images** of steps 2 to 4, and the VM image. It runs at each start, after the workload's folder exists and before its supervisor runs, in `internal/adapter/outbound/vmprovider`. It takes the cache's lock, and it doesn't boot a virtual machine. A canceled start ends it. The check of the free disk space comes first.
 - **Containers with the same image share the disk.** Workloads on one host can share it too, because nobody can write to it. [Virtual machines on Windows](windows-vmm.md) has the exception.
