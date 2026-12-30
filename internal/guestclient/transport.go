@@ -25,6 +25,8 @@ const (
 	nothing               // 204
 	open                  // 200 without a body, which ends when the guest has taken the request's body
 	lines                 // a task's events
+	reports               // the reports of the programs' connections
+	received              // what a program sends on a connection
 	patched               // a patch
 )
 
@@ -32,14 +34,15 @@ const (
 type route struct {
 	limit time.Duration // to the headers
 	shape shape
-	check func([]byte) error         // of the object with JSON
-	id    func(*http.Request) string // for a call that the host cancels when it gives up
+	pool  func(*Session) chan struct{} // the places that its stream takes one of
+	check func([]byte) error           // of the object with JSON
+	id    func(*http.Request) string   // for a call that the host cancels when it gives up
 }
 
 func routes() map[string]route {
 	all := map[string]route{}
 	add := func(pattern string, limit time.Duration, form shape, check func([]byte) error) {
-		all[pattern] = route{limit: limit, shape: form, check: check, id: nil}
+		all[pattern] = route{limit: limit, shape: form, check: check, id: nil, pool: calls}
 	}
 	cancels := func(pattern string, id func(*http.Request) string) {
 		known := all[pattern]
@@ -63,20 +66,31 @@ func routes() map[string]route {
 	add("POST /v1/tasks/{id}/signal", briefLimit, nothing, nil)
 	add("GET /v1/tasks/{id}/exit", startLimit, waits, checked(validTaskExit))
 	add("POST /v1/calls/{id}/cancel", briefLimit, nothing, nil)
-	add("POST /v1/workspace/checkout", checkoutLimit, answered, checked(validCheckout, "commit"))
+	add("GET /v1/connections", startLimit, reports, nil)
+	add("GET /v1/connections/{id}", startLimit, received, nil)
+	add("PUT /v1/connections/{id}", startLimit, open, nil)
+	add("DELETE /v1/connections/{id}", briefLimit, nothing, nil)
 	add("POST /v1/workspace/diff", patchLimit, patched, nil)
 	add("GET /v1/transfers/{id}", briefLimit, answered,
 		checked(validTransfer, "bytes", "sha256", "nested_repositories", "ignored_new_files"))
 	add("POST /v1/shutdown", shutdownLimit, answered, checked(validShutdown, "saved"))
 
 	cancels("POST /v1/execs", bodyID)
-	cancels("POST /v1/workspace/checkout", queryID)
 	cancels("POST /v1/workspace/diff", bodyID)
+
+	for pattern, pool := range map[string]func(*Session) chan struct{}{
+		"GET /v1/connections/{id}": func(s *Session) chan struct{} { return s.outputs },
+		"PUT /v1/connections/{id}": func(s *Session) chan struct{} { return s.inputs },
+	} {
+		known := all[pattern]
+		known.pool = pool
+		all[pattern] = known
+	}
 
 	return all
 }
 
-func queryID(request *http.Request) string { return request.URL.Query().Get("id") }
+func calls(s *Session) chan struct{} { return s.slots }
 
 func bodyID(request *http.Request) string {
 	if request.GetBody == nil {
@@ -149,14 +163,16 @@ func (t *transport) open(request *http.Request) (*exchange, route, error) {
 		return nil, known, err
 	}
 
+	pool := known.pool(t.session)
+
 	select {
-	case t.session.slots <- struct{}{}:
+	case pool <- struct{}{}:
 	default:
 		return nil, known, ErrBusy
 	}
 
 	made := new(exchange)
-	made.session, made.done = t.session, func() { <-t.session.slots }
+	made.session, made.done = t.session, func() { <-pool }
 
 	return made, known, nil
 }
@@ -209,9 +225,9 @@ func (x *exchange) respond(known route, request *http.Request, got int) (*http.R
 	switch known.shape {
 	case nothing:
 		status = http.StatusNoContent
-	case lines:
+	case lines, reports:
 		kind = "application/x-ndjson"
-	case open, patched:
+	case open, patched, received:
 		kind = "application/octet-stream"
 	case answered, waits:
 	}
@@ -271,9 +287,16 @@ func (x *exchange) bounded(known route) (io.ReadCloser, error) {
 		return &body{&waited{exchange: x, check: known.check, held: nil, err: nil}, x}, nil
 	case lines:
 		made := new(events)
-		made.exchange, made.left = x, messageLimit
+		made.exchange, made.left, made.take = x, messageLimit, isExit
 
 		return &body{made, x}, nil
+	case reports:
+		made := new(events)
+		made.exchange, made.left, made.take, made.endless = x, messageLimit, isReport, true
+
+		return &body{made, x}, nil
+	case received:
+		return &body{&raw{x}, x}, nil
 	case patched:
 		return &body{&patchBody{exchange: x, total: 0}, x}, nil
 	case open:

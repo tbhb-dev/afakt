@@ -1,8 +1,0 @@
-# SPDX-License-Identifier: Apache-2.0
-# Copyright Tony Burns
----
-type: "string"
-description: "The format of a repository's object IDs."
-enum:
-  - "sha1"
-  - "sha256"

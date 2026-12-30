@@ -215,8 +215,7 @@ func (c *checker) check(ctx context.Context, ref string) error {
 
 	// golangci_lint_test includes the formatters, but the hook leaves it out.
 	if len(c.files) > 0 {
-		format := []string{"@afakt_rules_go//private:golangci_fmt_tool", "--", "fmt", "--diff"}
-		c.report.add("Go formatting", "", c.bazel(ctx, slices.Concat(format, c.files)...))
+		c.report.add("Go formatting", "", c.checkFormat(ctx))
 	}
 
 	named, err := c.checkLint(ctx, base)
@@ -235,6 +234,22 @@ func (c *checker) check(ctx context.Context, ref string) error {
 	}
 
 	return ctx.Err()
+}
+
+// checkFormat bounds each Bazel command line, which Bazel may pass as one
+// argument to its shell. Every changed Go file is still checked.
+func (c *checker) checkFormat(ctx context.Context) error {
+	const batchSize = 128
+
+	format := []string{"@afakt_rules_go//private:golangci_fmt_tool", "--", "fmt", "--diff"}
+
+	var failed error
+
+	for batch := range slices.Chunk(c.files, batchSize) {
+		failed = errors.Join(failed, c.bazel(ctx, slices.Concat(format, batch)...))
+	}
+
+	return failed
 }
 
 // checkDocs checks the knowledge base if the branch changes a page or its schema.

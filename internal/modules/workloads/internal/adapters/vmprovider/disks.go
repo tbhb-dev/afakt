@@ -4,6 +4,7 @@
 package vmprovider
 
 import (
+	"context"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -162,4 +163,83 @@ func growDisk(path string, size int64) error {
 	}
 
 	return errors.Join(os.Truncate(path, size))
+}
+
+func (plan boot) storage(
+	ctx context.Context, scratchBytes, workBytes int64,
+) ([]workloads.Disk, string, error) {
+	var disks []workloads.Disk
+
+	var diskArgs strings.Builder
+
+	for _, serial := range []string{baseDisk, scratchDisk, workDisk} {
+		path, err := plan.clone(ctx, serial)
+		if err != nil {
+			return nil, "", err
+		}
+
+		err = plan.growCopy(serial, path, scratchBytes, workBytes)
+		if err != nil {
+			return nil, "", err
+		}
+
+		info, err := os.Stat(path)
+		if err != nil {
+			return nil, "", errors.Join(err)
+		}
+
+		fmt.Fprintf(&diskArgs, " afakt.%s=%d", serial, info.Size())
+
+		if serial == scratchDisk {
+			argument, err := scratchArgument(path)
+			if err != nil {
+				return nil, "", err
+			}
+
+			diskArgs.WriteString(argument)
+		}
+
+		disks = append(
+			disks, workloads.Disk{Name: serial, Path: path, ReadOnly: serial == baseDisk},
+		)
+	}
+
+	// The cache's own file: no VM writes to it, so workloads share it.
+	disks = append(disks, workloads.Disk{Name: "image", Path: plan.Image.Disk, ReadOnly: true})
+
+	return disks, diskArgs.String(), nil
+}
+
+func (plan boot) growCopy(serial, path string, scratchBytes, workBytes int64) error {
+	switch serial {
+	case scratchDisk:
+		return growDisk(path, scratchBytes)
+	case workDisk:
+		format, err := plan.formatsWork(path)
+		if err != nil || !format {
+			return err
+		}
+
+		return growDisk(path, workBytes)
+	default:
+		return nil
+	}
+}
+
+func (plan boot) clone(ctx context.Context, serial string) (string, error) {
+	if serial == baseDisk {
+		return filepath.Join(plan.Assets, serial), nil
+	}
+
+	name := serial
+	if serial == workDisk {
+		name = workspaceDisk
+	}
+
+	err := cow.Clone(ctx, filepath.Join(plan.Templates, name), serial)
+	if err != nil {
+		return "", fmt.Errorf("clone %s: %w", serial, err)
+	}
+
+	return serial, nil
 }

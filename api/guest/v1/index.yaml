@@ -37,8 +37,10 @@ paths:
     $ref: "./paths/task-exit.yaml"
   "/v1/calls/{id}/cancel":
     $ref: "./paths/call-cancel.yaml"
-  "/v1/workspace/checkout":
-    $ref: "./paths/workspace-checkout.yaml"
+  "/v1/connections":
+    $ref: "./paths/connections.yaml"
+  "/v1/connections/{id}":
+    $ref: "./paths/connection.yaml"
   "/v1/workspace/diff":
     $ref: "./paths/workspace-diff.yaml"
   "/v1/transfers/{id}":

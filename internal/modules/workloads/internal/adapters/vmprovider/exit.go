@@ -108,6 +108,7 @@ func keepTrying(
 
 	close(tried)
 
+	// ast-grep-ignore: fault-handling-003 -- Retries the exit record while running, with one last try at shutdown.
 	for err != nil {
 		report(err)
 

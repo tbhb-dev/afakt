@@ -14,16 +14,14 @@ import (
 	"strings"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/guestclient"
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 )
 
 // What a request's JSON can't state. The host is trusted, so these keep a mistake of the host out of the guest.
 const (
-	maxCertificate           = 8192
-	maxBundle                = 512 << 20
-	maxGraceMs               = 60_000
-	sha1Digits, sha256Digits = 40, 64
-	hexadecimal              = "0123456789abcdef"
+	maxCertificate = 8192
+	maxGraceMs     = 60_000
 )
 
 var (
@@ -40,7 +38,6 @@ var (
 	errTaskID   = errors.New("tty_size needs a task_id")
 	errCA       = errors.New("ca_certificate isn't just one PEM certificate of an authority")
 	errID       = errors.New("id isn't a task's id")
-	errFormat   = errors.New("format isn't sha1 or sha256")
 	errCommit   = errors.New("commit isn't a whole object ID of its format")
 	errRange    = errors.New("a number is out of range")
 	errSignal   = errors.New("unknown signal")
@@ -72,7 +69,7 @@ func number(field *int) int {
 }
 
 // size is the size of a checked terminal, or nil.
-func size(tty *TtySize) *workloads.GuestSize {
+func size(tty *guestclient.TtySize) *workloads.GuestSize {
 	if tty == nil {
 		return nil
 	}
@@ -85,7 +82,7 @@ func size(tty *TtySize) *workloads.GuestSize {
 	return &workloads.GuestSize{Width: uint16(width), Height: uint16(height)}
 }
 
-func checkSize(tty TtySize) error {
+func checkSize(tty guestclient.TtySize) error {
 	if size(&tty) == nil {
 		return invalid(errRange)
 	}
@@ -93,7 +90,7 @@ func checkSize(tty TtySize) error {
 	return nil
 }
 
-func checkClock(params Clock) error {
+func checkClock(params guestclient.Clock) error {
 	_, err := time.Parse(time.RFC3339Nano, params.Now)
 	if err != nil {
 		return invalid(err)
@@ -102,7 +99,7 @@ func checkClock(params Clock) error {
 	return nil
 }
 
-func checkContainer(params ContainerCreate) error {
+func checkContainer(params guestclient.ContainerCreate) error {
 	err := checkMain(params)
 	if err != nil {
 		return err
@@ -120,7 +117,7 @@ func checkContainer(params ContainerCreate) error {
 	return noNUL(texts(params.Args), texts(params.ImageEnv), texts(params.Env), []string{dir})
 }
 
-func checkMain(params ContainerCreate) error {
+func checkMain(params guestclient.ContainerCreate) error {
 	parts := []bool{params.Args != nil, params.WorkingDir != nil, params.Security.Main != nil}
 
 	switch {
@@ -152,7 +149,7 @@ func authority(certificate string) bool {
 	return err == nil && parsed != nil && parsed.IsCA
 }
 
-func checkStart(params ContainerStart) error {
+func checkStart(params guestclient.ContainerStart) error {
 	if params.TtySize == nil {
 		return nil
 	}
@@ -164,7 +161,7 @@ func checkStart(params ContainerStart) error {
 	return checkSize(*params.TtySize)
 }
 
-func checkExec(params Exec) error {
+func checkExec(params guestclient.Exec) error {
 	if !taskIDForm.MatchString(params.Id) {
 		return invalid(errID)
 	}
@@ -181,7 +178,7 @@ func checkExec(params Exec) error {
 	)
 }
 
-func checkSignal(params Signal) error {
+func checkSignal(params guestclient.Signal) error {
 	if !params.Signal.Valid() {
 		return invalid(errSignal)
 	}
@@ -189,7 +186,7 @@ func checkSignal(params Signal) error {
 	return nil
 }
 
-func checkShutdown(params Shutdown) error {
+func checkShutdown(params guestclient.Shutdown) error {
 	if grace := number(params.GraceMs); grace < 0 || grace > maxGraceMs {
 		return invalid(errRange)
 	}
@@ -197,26 +194,7 @@ func checkShutdown(params Shutdown) error {
 	return nil
 }
 
-func checkCheckout(params CheckoutParams) error {
-	digits := map[ObjectFormat]int{
-		ObjectFormatSha1: sha1Digits, ObjectFormatSha256: sha256Digits,
-	}[params.Format]
-
-	switch {
-	case !taskIDForm.MatchString(params.Id):
-		return invalid(errID)
-	case digits == 0:
-		return invalid(errFormat)
-	case len(params.Commit) != digits || strings.Trim(params.Commit, hexadecimal) != "":
-		return invalid(errCommit)
-	case params.Size < 1 || params.Size > maxBundle:
-		return invalid(errRange)
-	}
-
-	return nil
-}
-
-func checkDiff(params Diff) error {
+func checkDiff(params guestclient.Diff) error {
 	switch {
 	case !taskIDForm.MatchString(params.Id):
 		return invalid(errID)

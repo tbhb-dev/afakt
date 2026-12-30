@@ -25,6 +25,16 @@ properties:
     pattern: "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$"
   digest:
     $ref: "./Digest.yaml"
+  names:
+    type: "array"
+    description: >-
+      Names to give synthetic addresses before the container starts, also those of afakt's own services. The guest
+      assigns addresses for public names as programs look them up.
+    maxItems: 64
+    items:
+      type: "string"
+      maxLength: 253
+      pattern: "^[a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9_])?(\\.[a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9_])?)*$"
   hold:
     type: "boolean"
     description: "True: catatonit keeps the container open for commands, and there's no main process."

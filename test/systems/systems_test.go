@@ -73,7 +73,7 @@ var (
 
 	// exempt folders hold code that never runs on a host system.
 	exempt = regexp.MustCompile(`^(internal/guest|images|third_party|test/systems|` +
-		`cmd/afakt-guest-init|cmd/afakt-launch|cmd/afakt-(guest|guest-init|launch)-next|` +
+		`cmd/afakt-(guest|guest-init|launch)(-next)?|` +
 		`internal/modules/[^/]+/(internal/guest|afaktguest|afaktguestinit|afaktlaunch))(/|$)`)
 
 	// skipped folders aren't part of the module's packages. Bazel leaves some of

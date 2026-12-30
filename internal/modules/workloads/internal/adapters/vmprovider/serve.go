@@ -14,7 +14,6 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
-	"strings"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -23,7 +22,6 @@ import (
 	"go.tbhb.dev/afakt/internal/modules/workloads"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/bootfiles"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/control"
-	"go.tbhb.dev/afakt/internal/modules/workloads/internal/adapters/cow"
 	"go.tbhb.dev/afakt/internal/modules/workloads/internal/osdrivers/hypervisor"
 	"go.tbhb.dev/afakt/internal/platform/osdrivers/sockets"
 )
@@ -76,9 +74,9 @@ func (plan boot) machine(ctx context.Context) (workloads.Machine, error) {
 	}, nil
 }
 
-// Serve runs in a private workload directory. The worker can disconnect without
-// losing the guest's session or its running container. The error of an end
-// that nobody asked for has [errEnded] and the reason, for [endReason] to find.
+// Serve runs in a private workload directory for one worker. If that worker
+// leaves, the life pipe ends the boot. Unexpected ends carry [errEnded] and
+// their reason.
 //
 //coverage:ignore Only a supervisor process runs Serve.
 func Serve(superviseFn Supervise, driver func(dir string) hypervisor.Driver) error {
@@ -200,12 +198,17 @@ func (h *halt) see(room *reception, run func(context.Context) error) error {
 	case err = <-ended:
 	case <-h.stopped.Done():
 		h.waitForGuest(room, ended)
-		cancel() // It has no effect on a guest that's ready.
 
-		// Some boot steps can't be canceled. Exiting ends the VM whichever is running.
 		select {
 		case <-room.ready:
+			// A ready guest retains its session while the provider saves it.
 			return <-ended
+		default:
+		}
+
+		cancel()
+		// Some boot steps can't be canceled. Exiting ends the VM whichever is running.
+		select {
 		case err = <-ended:
 		case <-time.After(abortLimit):
 		}
@@ -288,9 +291,16 @@ func (plan boot) runGuest(
 		return err
 	}
 
+	claim, receipt, err := plan.records.claim()
+	if err != nil {
+		return fmt.Errorf("open the claimed start: %w", err)
+	}
+
 	bootCfg := Boot{
 		ID:           plan.Spec.Labels[idLabel],
-		Claim:        plan.records.claim(),
+		Claim:        claim,
+		Receipt:      receipt,
+		ServerSocket: plan.Link,
 		Guest:        machine.Guest(),
 		Identity:     identity,
 		Create:       create,
@@ -464,67 +474,6 @@ func awaitEnd(
 	return none, false
 }
 
-func (plan boot) storage(
-	ctx context.Context, scratchBytes, workBytes int64,
-) ([]workloads.Disk, string, error) {
-	var disks []workloads.Disk
-
-	var diskArgs strings.Builder
-
-	for _, serial := range []string{baseDisk, scratchDisk, workDisk} {
-		path, err := plan.clone(ctx, serial)
-		if err != nil {
-			return nil, "", err
-		}
-
-		err = plan.growCopy(serial, path, scratchBytes, workBytes)
-		if err != nil {
-			return nil, "", err
-		}
-
-		info, err := os.Stat(path)
-		if err != nil {
-			return nil, "", errors.Join(err)
-		}
-
-		fmt.Fprintf(&diskArgs, " afakt.%s=%d", serial, info.Size())
-
-		if serial == scratchDisk {
-			argument, err := scratchArgument(path)
-			if err != nil {
-				return nil, "", err
-			}
-
-			diskArgs.WriteString(argument)
-		}
-
-		disks = append(
-			disks, workloads.Disk{Name: serial, Path: path, ReadOnly: serial == baseDisk},
-		)
-	}
-
-	// The cache's own file: no VM writes to it, so workloads share it.
-	disks = append(disks, workloads.Disk{Name: "image", Path: plan.Image.Disk, ReadOnly: true})
-
-	return disks, diskArgs.String(), nil
-}
-
-func (plan boot) growCopy(serial, path string, scratchBytes, workBytes int64) error {
-	switch serial {
-	case scratchDisk:
-		return growDisk(path, scratchBytes)
-	case workDisk:
-		format, err := plan.formatsWork(path)
-		if err != nil || !format {
-			return err
-		}
-
-		return growDisk(path, workBytes)
-	default:
-		return nil
-	}
-}
-
 func handleRequest(conn net.Conn, opcode byte, stop stopFunc) {
 	if opcode == 'K' || opcode == 'S' {
 		stop(opcode == 'K', conn)
@@ -560,22 +509,4 @@ func watchHangup(ctx context.Context, conn net.Conn, cancel context.CancelFunc) 
 			}
 		}
 	}
-}
-
-func (plan boot) clone(ctx context.Context, serial string) (string, error) {
-	if serial == baseDisk {
-		return filepath.Join(plan.Assets, serial), nil
-	}
-
-	name := serial
-	if serial == workDisk {
-		name = workspaceDisk
-	}
-
-	err := cow.Clone(ctx, filepath.Join(plan.Templates, name), serial)
-	if err != nil {
-		return "", fmt.Errorf("clone %s: %w", serial, err)
-	}
-
-	return serial, nil
 }

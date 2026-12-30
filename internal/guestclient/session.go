@@ -10,7 +10,6 @@ import (
 	"crypto/x509"
 	"errors"
 	"fmt"
-	"io"
 	"net"
 	"net/http"
 	"sync"
@@ -69,7 +68,7 @@ type TaskCalls interface {
 	) (*CancelCallResponse, error)
 }
 
-// MachineCalls are the calls on the guest as a whole, and the checkout of its workspace.
+// MachineCalls are the calls on the guest as a whole, and the closing of a program's connection.
 type MachineCalls interface {
 	HealthWithResponse(ctx context.Context, editors ...RequestEditorFn) (*HealthResponse, error)
 	SyncClockWithResponse(
@@ -80,12 +79,12 @@ type MachineCalls interface {
 	ShutdownWithResponse(
 		ctx context.Context, body Shutdown, editors ...RequestEditorFn,
 	) (*ShutdownResponse, error)
-	CheckoutWithBodyWithResponse(
-		ctx context.Context, params *CheckoutParams, contentType string, body io.Reader, editors ...RequestEditorFn,
-	) (*CheckoutResponse, error)
+	CloseConnectionWithResponse(
+		ctx context.Context, id ConnectionId, editors ...RequestEditorFn,
+	) (*CloseConnectionResponse, error)
 }
 
-// API has the calls whose answers come whole and bounded. Output, Input and Diff are the calls with streams, so the
+// API has the calls whose answers come whole and bounded. The calls with streams are methods of Session, so the
 // generated calls that would read a stream whole aren't here.
 type API interface {
 	ContainerCalls
@@ -97,10 +96,15 @@ type API interface {
 type Session struct {
 	API // the calls that aren't streams
 
-	raw   net.Conn // the connection under TLS
-	conn  *http.ClientConn
-	calls *ClientWithResponses
-	slots chan struct{} // the places for open streams
+	raw    net.Conn // the connection under TLS, or the plain one
+	scheme string
+	conn   *http.ClientConn
+	calls  *ClientWithResponses
+	sends  *transport    // what calls sends on, and what a relay sends on
+	slots  chan struct{} // the places for open calls and streams of tasks
+	// The places for the two streams of the programs' connections, apart from slots, so that neither holds the other
+	// up.
+	outputs, inputs chan struct{}
 
 	once sync.Once
 	done chan struct{}
@@ -115,11 +119,25 @@ func Connect(ctx context.Context, conn net.Conn, identity Identity) (*Session, e
 		return nil, fmt.Errorf("sign the guest in: %w", err)
 	}
 
-	session := new(Session)
-	session.raw, session.done = conn, make(chan struct{})
-	session.slots = make(chan struct{}, maxStreams)
+	return openSession(ctx, conn, secured, "https")
+}
 
-	err = session.start(ctx, secured)
+// ConnectPlain opens the same session on a connection to another program of this computer, which holds the guest's
+// connection and serves [Session.Relay] there. The connection has no TLS, so it has to be one that no other program
+// can reach, such as an end of a socket pair. It says hello, and closes conn if that fails.
+func ConnectPlain(ctx context.Context, conn net.Conn) (*Session, error) {
+	return openSession(ctx, conn, conn, "http")
+}
+
+// openSession starts the session on secured, which ends by closing raw.
+func openSession(ctx context.Context, raw, secured net.Conn, scheme string) (*Session, error) {
+	session := new(Session)
+	session.raw, session.scheme, session.done = raw, scheme, make(chan struct{})
+	session.slots = make(chan struct{}, maxStreams)
+	session.outputs = make(chan struct{}, maxConnections)
+	session.inputs = make(chan struct{}, maxConnections)
+
+	err := session.start(ctx, secured)
 	if err != nil {
 		session.end(err)
 
@@ -170,7 +188,7 @@ func (s *Session) start(ctx context.Context, secured net.Conn) error {
 
 	stop := context.AfterFunc(within, func() { _ = s.raw.Close() })
 
-	conn, err := startHTTP2(within, secured)
+	conn, err := startHTTP2(within, secured, s.scheme)
 	if !stop() {
 		err = errors.Join(context.Cause(within), err)
 	}
@@ -188,7 +206,9 @@ func (s *Session) start(ctx context.Context, secured net.Conn) error {
 		}
 	})
 
-	api, err := NewClientWithResponses("https://guest", WithHTTPClient(doer{newTransport(s)}))
+	s.sends = newTransport(s)
+
+	api, err := NewClientWithResponses(s.scheme+"://guest", WithHTTPClient(doer{s.sends}))
 	if err != nil {
 		return fmt.Errorf("client: %w", err)
 	}
@@ -212,11 +232,16 @@ func (d doer) Do(request *http.Request) (*http.Response, error) {
 	return d.transport.RoundTrip(request)
 }
 
-// startHTTP2 starts HTTP/2 on the one connection that the guest dialed. It dials nothing.
-func startHTTP2(ctx context.Context, secured net.Conn) (*http.ClientConn, error) {
+// startHTTP2 starts HTTP/2 on the one connection that's there. It dials nothing. With the scheme http, the
+// connection has no TLS.
+func startHTTP2(ctx context.Context, secured net.Conn, scheme string) (*http.ClientConn, error) {
 	var protocols http.Protocols
 
-	protocols.SetHTTP2(true)
+	if scheme == "http" {
+		protocols.SetUnencryptedHTTP2(true)
+	} else {
+		protocols.SetHTTP2(true)
+	}
 
 	accepted := make(chan net.Conn, 1)
 	accepted <- secured
@@ -230,7 +255,7 @@ func startHTTP2(ctx context.Context, secured net.Conn) (*http.ClientConn, error)
 	dialer := new(http.Transport) //nolint:forbidigo // The guest dialed, so nothing retries.
 	dialer.Protocols, dialer.HTTP2 = &protocols, limits
 	dialer.DisableCompression, dialer.MaxResponseHeaderBytes = true, maxHeaderBytes
-	dialer.DialTLSContext = func(context.Context, string, string) (net.Conn, error) {
+	once := func(context.Context, string, string) (net.Conn, error) {
 		select {
 		case conn := <-accepted:
 			return conn, nil
@@ -238,8 +263,10 @@ func startHTTP2(ctx context.Context, secured net.Conn) (*http.ClientConn, error)
 			return nil, errAgain
 		}
 	}
+	// Each scheme uses one of the two.
+	dialer.DialContext, dialer.DialTLSContext = once, once
 
-	conn, err := dialer.NewClientConn(ctx, "https", "guest:443")
+	conn, err := dialer.NewClientConn(ctx, scheme, "guest:443")
 	if err != nil {
 		return nil, fmt.Errorf("start HTTP/2: %w", err)
 	}

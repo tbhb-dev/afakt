@@ -89,28 +89,6 @@ func take(conn net.Conn, opcode byte, room *reception, attached attachment, stop
 	}
 }
 
-// feeding runs the main process of a workload from the server beside the
-// supervisor, in the folder that the supervisor runs in. What it returns waits a
-// moment for that process's streams to end, and says what they lost.
-func feeding(ctx context.Context, guest control.Backend, managed bool) func() error {
-	if !managed {
-		return func() error { return nil }
-	}
-
-	fed := make(chan error, 1)
-
-	go func() { fed <- runMain(ctx, guest.Attach, ".", keptOutput) }()
-
-	return func() error {
-		select {
-		case err := <-fed:
-			return err
-		case <-time.After(powerLimit):
-			return nil
-		}
-	}
-}
-
 // takeGraceful reads the grace period of a stop on conn, acknowledges the stop,
 // and then ends the main process and the machine.
 func takeGraceful(conn net.Conn, attached attachment, stopping *halt) {
@@ -246,8 +224,6 @@ func (plan boot) finish(room *reception, attached attachment, stopping *halt) fi
 			stopping.main.Store(&end)
 		}
 
-		lost := feeding(context.WithoutCancel(stopping.forced), guest, plan.Managed)
-
 		router, err := control.NewRouter(guest, slog.Default())
 		room.router = router
 
@@ -263,7 +239,7 @@ func (plan boot) finish(room *reception, attached attachment, stopping *halt) fi
 
 		go stopAfterExit(exit.tried, over, output, stopping.stop)
 
-		return errors.Join(supervise(machine, guest, stopping, pingEvery, os.Stderr), lost())
+		return supervise(machine, guest, stopping, pingEvery, os.Stderr)
 	}
 }
 

@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"net/http"
 	"time"
+
+	"go.tbhb.dev/afakt/internal/guestclient"
 )
 
 const (
@@ -18,7 +20,11 @@ const (
 )
 
 // EndTaskInput ends a task's input.
-func (h *Handler) EndTaskInput(writer http.ResponseWriter, request *http.Request, callID TaskId) {
+func (h *Handler) EndTaskInput(
+	writer http.ResponseWriter,
+	request *http.Request,
+	callID guestclient.TaskId,
+) {
 	task, err := h.guest.Task(request.Context(), callID, noOutput)
 	if err == nil {
 		err = task.Process.CloseWrite()
@@ -28,8 +34,12 @@ func (h *Handler) EndTaskInput(writer http.ResponseWriter, request *http.Request
 }
 
 // ResizeTask sets the size of a task's terminal. A size that fails isn't worth a failure of the host's session.
-func (h *Handler) ResizeTask(writer http.ResponseWriter, request *http.Request, callID TaskId) {
-	var params TtySize
+func (h *Handler) ResizeTask(
+	writer http.ResponseWriter,
+	request *http.Request,
+	callID guestclient.TaskId,
+) {
+	var params guestclient.TtySize
 	if !accept(writer, request, &params, checkSize) {
 		return
 	}
@@ -52,7 +62,11 @@ func (h *Handler) ResizeTask(writer http.ResponseWriter, request *http.Request, 
 }
 
 // TaskExit waits for a task to end.
-func (h *Handler) TaskExit(writer http.ResponseWriter, request *http.Request, callID TaskId) {
+func (h *Handler) TaskExit(
+	writer http.ResponseWriter,
+	request *http.Request,
+	callID guestclient.TaskId,
+) {
 	task, err := h.guest.Task(request.Context(), callID, noOutput)
 	if err != nil {
 		fail(writer, err)
@@ -66,7 +80,7 @@ func (h *Handler) TaskExit(writer http.ResponseWriter, request *http.Request, ca
 			return nil, fmt.Errorf("wait for the task: %w", err)
 		}
 
-		result := TaskExit{Code: code, Lost: nil}
+		result := guestclient.TaskExit{Code: code, Lost: nil}
 		if code == nil {
 			lost := true
 			result.Lost = &lost
@@ -80,7 +94,7 @@ func (h *Handler) TaskExit(writer http.ResponseWriter, request *http.Request, ca
 func (h *Handler) ContainerExit(
 	writer http.ResponseWriter,
 	request *http.Request,
-	name ContainerName,
+	name guestclient.ContainerName,
 ) {
 	waiter, err := h.guest.ContainerExit(request.Context(), name)
 	if err != nil {
@@ -95,8 +109,8 @@ func (h *Handler) ContainerExit(
 			return nil, fmt.Errorf("wait for the container: %w", err)
 		}
 
-		result := ContainerExit{
-			Reason: ExitReason(exit.Reason), Code: exit.Code,
+		result := guestclient.ContainerExit{
+			Reason: guestclient.ExitReason(exit.Reason), Code: exit.Code,
 			FinishedAtMs: int(max(exit.Finished.UnixMilli(), 0)), StartedAtMs: nil,
 		}
 
