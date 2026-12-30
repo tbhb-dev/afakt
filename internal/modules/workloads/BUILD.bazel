@@ -2,17 +2,48 @@
 # Copyright Tony Burns
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
-load("@rules_go//go:def.bzl", "go_library")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 repo_files()
 
 go_library(
     name = "workloads",
     srcs = [
+        "claim.go",
+        "config.go",
+        "content.go",
+        "credential.go",
+        "disk.go",
         "doc.go",
+        "errors.go",
+        "image.go",
+        "machine.go",
+        "output.go",
+        "start.go",
         "worker.go",
         "workload.go",
+        "workload_create.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/modules/workloads",
     visibility = ["//:__subpackages__"],
+    deps = ["//internal/platform/bytesize"],
+)
+
+go_test(
+    name = "workloads_test",
+    srcs = [
+        "claim_test.go",
+        "config_test.go",
+        "credential_test.go",
+        "errors_test.go",
+        "image_test.go",
+        "output_test.go",
+        "start_test.go",
+        "worker_test.go",
+        "workload_test.go",
+    ],
+    deps = [
+        ":workloads",
+        "//vendor/pgregory.net/rapid",
+    ],
 )
