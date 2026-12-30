@@ -392,6 +392,7 @@ components:
   workloads_faults: {in: internal/modules/workloads/faults}
   workloads_imagecache: {in: internal/modules/workloads/internal/adapters/imagecache}
   workloads_vmimage: {in: internal/modules/workloads/internal/adapters/vmimage}
+  workloads_workerapi: {in: internal/modules/workloads/internal/adapters/workerapi}
 
   # RFC 0018: the guest's HTTP API.
   guestclient: {in: internal/guestclient}
@@ -1104,6 +1105,7 @@ deps:
     canUse: [failsafe, otel, rapid]  # Only a test can use rapid.
   platform_registryhttp: {mayDependOn: [platform_faults], canUse: [oci_registry]}
   workloads_cow: {mayDependOn: [workloads_cow, platform_files], canUse: [rapid]}
+  workloads_workerapi: {mayDependOn: [workloads_workerapi, workloads_root, workloads_app, platform_bytesize, sdk]}
   workloads_faults: {mayDependOn: [workloads_faults, platform_faults]}
   workloads_imagecache:
     mayDependOn: [workloads_imagecache, workloads_root, platform_atomicfile, platform_files]

@@ -55,6 +55,13 @@ type Sender interface {
 	Report(ctx context.Context, report workloads.Report) (workloads.Answer, error)
 }
 
+// WorkerServer is the server port used by a named worker for its starts.
+type WorkerServer interface {
+	Sender
+	Starts
+	Ends
+}
+
 // Computer measures the computer that the worker runs on.
 type Computer interface {
 	// TotalMemory returns the computer's memory in bytes.

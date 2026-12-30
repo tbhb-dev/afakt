@@ -1,0 +1,236 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package workerapi
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"strings"
+	"time"
+
+	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/platform/bytesize"
+	"go.tbhb.dev/afakt/sdk/go/worker"
+)
+
+const outputMediaType = "application/octet-stream"
+
+// Preparation reads the image and resources of a reserved start.
+func (c Client) Preparation(ctx context.Context, claim workloads.Claim) (workloads.Preparation, error) {
+	ctx, cancel := context.WithTimeout(ctx, callTimeout)
+	defer cancel()
+
+	params := worker.GetStartPreparationParams{
+		Id: claim.WorkerID, Run: int(claim.Run), Reservation: int(claim.Reservation),
+	}
+
+	reply, err := receive(c.wire.GetStartPreparationWithResponse(ctx, claim.StartID, &params))
+	if err != nil {
+		return workloads.Preparation{}, fmt.Errorf("read preparation: %w", err)
+	}
+
+	return readPreparation(reply)
+}
+
+func readPreparation(reply worker.StartPreparation) (workloads.Preparation, error) {
+	result := workloads.Preparation{
+		WorkloadID: reply.WorkloadID, Image: reply.Image, ImageDigest: reply.ImageDigest,
+		VCPUs: reply.Resources.Vcpus, Memory: reply.Resources.Memory, WorkspaceBytes: 0, ScratchBytes: 0,
+	}
+
+	for _, disk := range reply.Disks {
+		size, err := bytesize.ParseBytes(disk.Size)
+		if err != nil || size <= 0 {
+			return workloads.Preparation{}, fmt.Errorf("invalid size for disk %q", disk.Name)
+		}
+
+		switch {
+		case disk.Name == worker.StartDiskNameWorkspace && result.WorkspaceBytes == 0:
+			result.WorkspaceBytes = size
+		case disk.Name == worker.StartDiskNameScratch && result.ScratchBytes == 0:
+			result.ScratchBytes = size
+		default:
+			return workloads.Preparation{}, fmt.Errorf("unexpected disk %q", disk.Name)
+		}
+	}
+
+	return result, nil
+}
+
+// Claim returns the server's stored receipt or the disposition of an ended start.
+func (c Client) Claim(ctx context.Context, claim workloads.Claim) (workloads.ClaimAnswer, error) {
+	ctx, cancel := context.WithTimeout(ctx, callTimeout)
+	defer cancel()
+
+	body := worker.StartClaimRequest{
+		Id: claim.WorkerID, Run: int(claim.Run), Reservation: int(claim.Reservation),
+	}
+
+	reply, err := receive(c.wire.ClaimStartWithResponse(ctx, claim.StartID, body))
+	if err != nil {
+		return workloads.ClaimAnswer{}, fmt.Errorf("claim start: %w", err)
+	}
+
+	return readClaim(reply)
+}
+
+func readClaim(reply worker.StartClaimAnswer) (workloads.ClaimAnswer, error) {
+	switch {
+	case reply.Receipt != nil && reply.Ended == nil:
+		receipt, err := readReceipt(*reply.Receipt)
+
+		return workloads.ClaimAnswer{Receipt: receipt, Ended: nil}, err
+	case reply.Receipt == nil && reply.Ended != nil:
+		return workloads.ClaimAnswer{
+			Receipt: workloads.Receipt{},
+			Ended: &workloads.Disposition{
+				Outcome: strings.ToLower(string(reply.Ended.Outcome)), Reason: value(reply.Ended.Reason),
+			},
+		}, nil
+	default:
+		return workloads.ClaimAnswer{}, errors.New("claim answer needs a receipt or an ended start")
+	}
+}
+
+func readReceipt(wire worker.StartClaimReceipt) (workloads.Receipt, error) {
+	claimed, claimedErr := time.Parse(time.RFC3339, wire.ClaimedAt)
+	deadline, deadlineErr := readTime(wire.Deadline)
+	expires, expiresErr := readTime(wire.ExpiresAt)
+
+	if err := errors.Join(claimedErr, deadlineErr, expiresErr); err != nil {
+		return workloads.Receipt{}, fmt.Errorf("invalid time in claim receipt: %w", err)
+	}
+
+	return workloads.Receipt{
+		Control: int64(wire.Control), Run: int64(wire.Run), ClaimedAt: claimed,
+		Deadline: deadline, ExpiresAt: expires, Stopped: wire.Stopped,
+		Command: wire.Command, LLMProfile: value(wire.LlmProfile),
+	}, nil
+}
+
+func value(text *string) string {
+	if text != nil {
+		return *text
+	}
+
+	return ""
+}
+
+func readTime(text *string) (time.Time, error) {
+	if text == nil {
+		return time.Time{}, nil
+	}
+
+	at, err := time.Parse(time.RFC3339, *text)
+
+	return at, errors.Join(err)
+}
+
+// Refuse says why a worker cannot take a reserved start.
+func (c Client) Refuse(ctx context.Context, refusal workloads.Refusal) error {
+	ctx, cancel := context.WithTimeout(ctx, callTimeout)
+	defer cancel()
+
+	body := worker.StartRefusal{
+		Id: refusal.WorkerID, Run: int(refusal.Run), Reservation: int(refusal.Reservation),
+		Reason: wireReason(refusal.Reason), Message: optionalText(refusal.Message),
+	}
+
+	_, err := receive(c.wire.RefuseStartWithResponse(ctx, refusal.StartID, body))
+
+	return err
+}
+
+// Outcome sends the result of the main process while the machine is still held.
+func (c Client) Outcome(ctx context.Context, report workloads.OutcomeReport) error {
+	ctx, cancel := context.WithTimeout(ctx, callTimeout)
+	defer cancel()
+
+	body := worker.StartOutcomeReport{
+		Id: report.WorkerID, Run: int(report.Run), Reservation: int(report.Reservation),
+		Result: wireResult(report.Result),
+	}
+
+	_, err := receive(c.wire.ReportStartOutcomeWithResponse(ctx, report.StartID, body))
+
+	return err
+}
+
+// End confirms that the virtual machine is gone.
+func (c Client) End(ctx context.Context, report workloads.EndReport) error {
+	ctx, cancel := context.WithTimeout(ctx, callTimeout)
+	defer cancel()
+
+	body := worker.StartEndReport{
+		Id: report.WorkerID, Run: int(report.Run), Reservation: int(report.Reservation),
+		CreationMarker: report.CreationMarker, Result: wireResult(report.Result),
+	}
+
+	_, err := receive(c.wire.ConfirmStartEndWithResponse(ctx, report.StartID, body))
+
+	return err
+}
+
+// AppendOutput sends the raw bytes of one output part.
+func (c Client) AppendOutput(
+	ctx context.Context, part workloads.OutputPart, body io.Reader,
+) (workloads.OutputAnswer, error) {
+	ctx, cancel := context.WithTimeout(ctx, callTimeout)
+	defer cancel()
+
+	stream := worker.AppendStartOutputParamsStreamStdout
+	switch part.Stream {
+	case workloads.Stdout:
+	case workloads.Stderr:
+		stream = worker.AppendStartOutputParamsStreamStderr
+	default:
+		return workloads.OutputAnswer{}, fmt.Errorf("unknown output stream %q", part.Stream)
+	}
+
+	params := worker.AppendStartOutputParams{
+		Id: part.WorkerID, Run: int(part.Run), Reservation: int(part.Reservation),
+		Offset: int(part.Offset), Stream: stream, Digest: part.Digest,
+	}
+
+	reply, err := receive(c.wire.AppendStartOutputWithBodyWithResponse(
+		ctx, part.StartID, &params, outputMediaType, body,
+	))
+	if err != nil {
+		return workloads.OutputAnswer{}, fmt.Errorf("append output: %w", err)
+	}
+
+	return workloads.OutputAnswer{NextOffset: int64(reply.NextOffset), Stop: reply.Stop}, nil
+}
+
+func wireResult(result workloads.Result) worker.StartResult {
+	return worker.StartResult{
+		ExitCode: result.ExitCode, Reason: optionalText(wireReason(result.Reason)),
+		StartedAt: stamp(result.StartedAt), FinishedAt: stamp(result.FinishedAt),
+		Stdout: worker.StartStreamResult{Size: int(result.Stdout.Size), Missing: result.Stdout.Missing},
+		Stderr: worker.StartStreamResult{Size: int(result.Stderr.Size), Missing: result.Stderr.Missing},
+	}
+}
+
+func optionalText(text string) *string {
+	if text == "" {
+		return nil
+	}
+
+	return &text
+}
+
+func wireReason(reason string) string {
+	var result strings.Builder
+
+	for part := range strings.SplitSeq(reason, "-") {
+		if part != "" {
+			result.WriteString(strings.ToUpper(part[:1]))
+			result.WriteString(part[1:])
+		}
+	}
+
+	return result.String()
+}
