@@ -652,11 +652,8 @@ func selfSignedCert(t *testing.T, host string) ([]byte, *ecdsa.PrivateKey, *x509
 	)
 
 	subject.CommonName = host
-	tmpl.SerialNumber = big.NewInt(1)
-	tmpl.Subject = subject
-	tmpl.DNSNames = []string{host}
-	tmpl.NotBefore = time.Now().Add(-time.Hour)
-	tmpl.NotAfter = time.Now().Add(time.Hour)
+	tmpl.SerialNumber, tmpl.Subject, tmpl.DNSNames = big.NewInt(1), subject, []string{host}
+	tmpl.NotBefore, tmpl.NotAfter = time.Now().Add(-time.Hour), time.Now().Add(time.Hour)
 	tmpl.KeyUsage = x509.KeyUsageDigitalSignature
 	tmpl.ExtKeyUsage = []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}
 
@@ -689,10 +686,8 @@ func startTLSStandIn(
 		srv    http.Server
 	)
 
-	leaf.Certificate = [][]byte{der}
-	leaf.PrivateKey = key
-	tlsCfg.MinVersion = tls.VersionTLS13
-	tlsCfg.Certificates = []tls.Certificate{leaf}
+	leaf.Certificate, leaf.PrivateKey = [][]byte{der}, key
+	tlsCfg.MinVersion, tlsCfg.Certificates = tls.VersionTLS13, []tls.Certificate{leaf}
 
 	listener, err := tls.Listen("tcp", "127.0.0.1:0", &tlsCfg)
 	if err != nil || listener == nil {
@@ -701,8 +696,7 @@ func startTLSStandIn(
 		return nil, nil
 	}
 
-	srv.Handler = handler
-	srv.ReadHeaderTimeout = time.Minute
+	srv.Handler, srv.ReadHeaderTimeout = handler, time.Minute
 
 	go func() { _ = srv.Serve(listener) }()
 
@@ -719,10 +713,7 @@ func startTLSStandIn(
 }
 
 func startServerWithLogs(
-	ctx context.Context,
-	t *testing.T,
-	args []string,
-	mods moduleSet,
+	ctx context.Context, t *testing.T, args []string, mods moduleSet,
 ) (func() string, <-chan int) {
 	t.Helper()
 
@@ -829,9 +820,7 @@ func workloadHTTPClient(t *testing.T, proxy *afaktworkloadproxy.Module) *http.Cl
 
 		var tlsCfg tls.Config
 
-		tlsCfg.MinVersion = tls.VersionTLS13
-		tlsCfg.RootCAs = roots
-		tlsCfg.ServerName = host
+		tlsCfg.MinVersion, tlsCfg.RootCAs, tlsCfg.ServerName = tls.VersionTLS13, roots, host
 
 		return tls.Client(conn, &tlsCfg), nil
 	}
@@ -839,8 +828,7 @@ func workloadHTTPClient(t *testing.T, proxy *afaktworkloadproxy.Module) *http.Cl
 
 	var client http.Client
 
-	client.Transport = &transport
-	client.Timeout = 30 * time.Second
+	client.Transport, client.Timeout = &transport, 30*time.Second
 
 	return &client
 }
@@ -879,11 +867,8 @@ func sendWorkloadModelRequest(t *testing.T, linkSocket, profile string) (int, st
 
 	client := workloadHTTPClient(t, proxy)
 
-	req, err := http.NewRequestWithContext(
-		t.Context(), http.MethodPost,
-		"https://"+egress.ModelName+"/v1/messages",
-		strings.NewReader(`{"stream":false}`),
-	)
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost,
+		"https://"+egress.ModelName+"/v1/messages", strings.NewReader(`{"stream":false}`))
 	if err != nil || req == nil {
 		t.Fatal(err)
 
@@ -925,14 +910,8 @@ func TestRefusesStartWithoutAudit(t *testing.T) {
 }
 
 func runAndCheckModelRequest(
-	t *testing.T,
-	args []string,
-	linkSocket string,
-	mods moduleSet,
-	arrived <-chan string,
-	signIn string,
-	label string,
-	setup func(),
+	t *testing.T, args []string, linkSocket string, mods moduleSet,
+	arrived <-chan string, signIn, label string, setup func(),
 ) {
 	t.Helper()
 
@@ -983,10 +962,8 @@ func writeTestKeyFile(t *testing.T, dir string) string {
 }
 
 func wiredModuleSet(
-	auditLog secretAuditLog,
-	dial func(context.Context, string, string) (net.Conn, error),
-	roots *x509.CertPool,
-	onWired func(*secretsserver.Module, *modelsserver.Module),
+	auditLog secretAuditLog, dial func(context.Context, string, string) (net.Conn, error),
+	roots *x509.CertPool, onWired func(*secretsserver.Module, *modelsserver.Module),
 ) moduleSet {
 	return moduleSet{
 		migrations: defaultModules().migrations,
@@ -1010,10 +987,7 @@ func wiredModuleSet(
 }
 
 func seedSecretAndProfile(
-	t *testing.T,
-	secretsMod *secretsserver.Module,
-	modelsMod *modelsserver.Module,
-	signIn string,
+	t *testing.T, secretsMod *secretsserver.Module, modelsMod *modelsserver.Module, signIn string,
 ) {
 	t.Helper()
 
@@ -1023,17 +997,15 @@ func seedSecretAndProfile(
 		return
 	}
 
-	record, err := secretsMod.CreateSecret(
-		t.Context(), defaultProject, "claude", secrets.ClaudeCodeOAuthToken,
-		secrets.TextData(secrets.ClaudeCodeOAuthToken.Field(), signIn), "uid:1000", true,
-	)
+	record, err := secretsMod.CreateSecret(t.Context(), defaultProject, "claude",
+		secrets.ClaudeCodeOAuthToken,
+		secrets.TextData(secrets.ClaudeCodeOAuthToken.Field(), signIn), "uid:1000", true)
 	if err != nil {
 		t.Fatalf("create secret: %v", err)
 	}
 
-	_, err = modelsMod.CreateProfile(
-		t.Context(), defaultProject, string(models.ClaudeCode), "try", record.ID,
-	)
+	_, err = modelsMod.CreateProfile(t.Context(), defaultProject,
+		string(models.ClaudeCode), "try", record.ID)
 	if err != nil {
 		t.Fatalf("create profile: %v", err)
 	}
