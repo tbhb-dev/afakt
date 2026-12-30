@@ -745,6 +745,7 @@ tdbg
 telemetrygen
 tempfail
 temproot
+Tekton
 Temurin
 Tera
 testdata

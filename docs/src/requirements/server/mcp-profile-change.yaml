@@ -1,0 +1,24 @@
+---
+type: Requirement
+tags:
+  - mcp
+  - agents
+x-afakt-id: 01mb1re4rbenks60xtay3c9rw3
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: somebody removes a tool from a profile of the Model Context Protocol (MCP) while an agent that uses it runs
+  system: server
+  shall: refuse the next call of that tool, unless the agent also has it from elsewhere
+x-afakt-reason: The operator has to be able to take a right away from all agents in one place.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  removed-tool:
+    method: test
+    level: part
+    shows: The next call of a removed tool fails for a running agent. An agent whose own spec lists the tool can still call it.
+  added-tool:
+    method: test
+    level: part
+    shows: A tool joins the profile. An agent from before can't call it, and a new one can.

@@ -1,0 +1,28 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright Tony Burns */
+
+/* Layout only. Colors, type and controls come from the design system. */
+.screen { max-width: 60rem; display: grid; gap: var(--afakt-space-16); }
+.screen h1, .screen h2, .screen p, .screen ul, .screen dl, .screen dd { margin: 0; }
+.screen ul { list-style: none; padding: 0; }
+.head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--afakt-space-16); }
+.quiet { color: var(--afakt-color-fg-muted); }
+.nav { display: grid; gap: var(--afakt-space-2); }
+.nav a { padding: var(--afakt-space-8) var(--afakt-space-12); color: var(--afakt-color-fg-default); text-decoration: none; }
+.nav a[aria-current] { background: var(--afakt-color-surface-selected); font-weight: var(--afakt-font-weight-semibold); }
+.list { border-top: var(--afakt-stroke-rule-width) solid var(--afakt-color-border-subtle); }
+.list > li { border-bottom: var(--afakt-stroke-rule-width) solid var(--afakt-color-border-subtle); }
+.row { display: grid; grid-template-columns: 1rem 10rem 11rem minmax(0, 1fr); gap: var(--afakt-space-4) var(--afakt-space-12); align-items: center; padding: var(--afakt-space-12) var(--afakt-space-8); cursor: pointer; list-style: none; }
+.row::-webkit-details-marker { display: none; }
+.row:hover { background: var(--afakt-color-surface-level-1-hover); }
+.row strong { font-weight: var(--afakt-font-weight-semibold); }
+.mark { display: inline-grid; place-items: center; width: 1rem; height: 1rem; line-height: 1; color: var(--afakt-color-fg-muted); }
+details[open] > .row .mark { rotate: 90deg; }
+.facts { display: grid; grid-template-columns: 7rem minmax(0, 1fr); gap: var(--afakt-space-8) var(--afakt-space-12); padding: var(--afakt-space-4) var(--afakt-space-8) var(--afakt-space-16) calc(1rem + var(--afakt-space-12) + var(--afakt-space-8)); }
+.facts dt { color: var(--afakt-color-fg-muted); }
+.box { display: grid; gap: var(--afakt-space-12); padding: var(--afakt-space-16); background: var(--afakt-color-surface-level-1); border: var(--afakt-stroke-rule-width) solid var(--afakt-color-state-decision-border); border-radius: var(--afakt-shape-panel-corner); }
+.box .afakt-code-block { background: var(--afakt-color-surface-canvas); }
+@media (max-width: 42rem) {
+  .row { grid-template-columns: 1rem minmax(0, 1fr); }
+  .row > :not(.mark) { grid-column: 2; }
+}

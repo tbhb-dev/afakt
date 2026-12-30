@@ -20,6 +20,8 @@ repository: Repository {
   class: forge
 }
 integration: Integration
+connection: Forge connection
+installation: Installation
 product: Product
 item: Work item {
   style.bold: true
@@ -46,7 +48,10 @@ knowledge: Knowledge base {
   requirement: Requirement
 }
 
+connection -> installation: has
 project -> integration: has
+integration -> installation: refers to
+integration -> repository: lists
 project -> repository: has
 project -> product: has
 project -> item: has
@@ -60,8 +65,7 @@ item <-> pull: "any number,\nboth ways"
 repository -> pull: has
 pull -> head: "one at\na time"
 head <- merge: brings in
-head <- check: ran on
-merge <- check: ran on
+repository <- check: "ran on a\ncommit of"
 item <- review: asks about
 plan <- review: asks about
 head <- review: asks about

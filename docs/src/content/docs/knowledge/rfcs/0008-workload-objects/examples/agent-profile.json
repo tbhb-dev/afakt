@@ -1,0 +1,15 @@
+{
+  "metadata": {
+    "id": "agent_profile_01mb1c2d3e4f5g6h7j8k9m0n1r",
+    "name": "reviewer",
+    "generation": 1,
+    "createdAt": "2027-01-04T09:00:00Z"
+  },
+  "spec": {
+    "harness": "claude",
+    "llmProfiles": ["claude-code:primary", "claude-code:secondary"],
+    "mode": "ACP",
+    "harnessSettings": {"deniedTools": ["Web"], "repositorySettings": "Text"},
+    "security": {"default": "Strict", "max": "Strict"}
+  }
+}

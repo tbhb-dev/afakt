@@ -3,8 +3,6 @@
 
 // The filter of a catalog. The page's script uses it, so it can't import the records.
 
-import { fold, rank } from "../terms/filter.ts"
-
 /** The values in each group, by the group's name in the address. */
 type Values = Record<string, string[]>
 /** A search, and what's chosen in each group. An empty list chooses everything. */
@@ -19,6 +17,25 @@ export interface Row {
   values: Values
   /** Messages that a line from a terminal can have in it. */
   messages?: string[]
+  /** A row that only leads to another one, such as “See …”. It shows only while nothing is searched or chosen. */
+  pointer?: boolean
+}
+
+// A phone types curly apostrophes and quotation marks, and the pages have straight ones.
+export const fold = (value: string) =>
+  value.normalize("NFKD").replace(/\p{M}/gu, "").replace(/[‘’]/g, "'").replace(/[“”]/g, '"').toLowerCase().replace(/[\s-]+/g, " ").trim()
+
+/** How well a row matches a search: 0 is best, and -1 isn't a match. */
+export function rank({ names, text }: Pick<Row, "names" | "text">, q: string): number {
+  const wanted = fold(q)
+  if (!wanted) return 0
+  const folded = names.map(fold)
+  const words = wanted.split(" ")
+  if (folded.includes(wanted)) return 0
+  if (folded.some(name => name.startsWith(wanted))) return 1
+  if (folded.some(name => words.every(word => name.includes(word)))) return 2
+  const all = folded.join(" ") + " " + fold(text)
+  return words.every(word => all.includes(word)) ? 3 : -1
 }
 
 /** Any chosen value in a group matches, every group has to match, and so does every word. */
@@ -31,11 +48,12 @@ export function matches(row: Pick<Row, "text" | "values">, { q, chosen }: Filter
 /** The rows that a search and the filters choose, the best match first. */
 export function matchingRows<T extends Row>(rows: T[], filter: Filter): T[] {
   // A row that only quotes a message has no tier, and those rows keep the order of the list.
-  const tier = ({ names, text }: Row) => {
-    const found = rank({ names, text, areas: [] }, filter.q, [])
+  const tier = (row: Row) => {
+    const found = rank(row, filter.q)
     return found < 0 ? 4 : found
   }
-  return chosenRows(rows, filter).toSorted((a, b) => tier(a) - tier(b))
+  const active = filter.q.trim() !== "" || Object.values(filter.chosen).some(values => values.length > 0)
+  return chosenRows(active ? rows.filter(({ pointer }) => !pointer) : rows, filter).toSorted((a, b) => tier(a) - tier(b))
 }
 
 /** Finds the words of a search in the text of a row, in any case, and with straight or curly quotation marks. */
