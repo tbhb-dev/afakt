@@ -155,10 +155,11 @@ needs() {
       touches 'internal/adapter/outbound/gitbundle/*' 'internal/adapter/outbound/egress/*' \
         'internal/adapter/outbound/serverprocess/*' 'internal/adapter/outbound/watchdogrecord/*' \
         'internal/adapter/outbound/vendortool/*' 'internal/bootstrap/watchdog/*' \
+        'internal/modules/secrets/internal/adapters/vendortool/*' \
         'internal/adapter/outbound/llmlink/*' 'internal/adapter/outbound/vmprovider/local/*' \
         'internal/cmd/afakt-watchdog/*' 'test/e2e/afakt-watchdog/*' 'internal/domain/network/*' \
         'internal/app/workload/*' 'internal/adapter/inbound/temporalworker/*' \
-        'internal/bootstrap/localworkload/*' ||
+        'internal/bootstrap/localworkload/*' 'internal/platform/egress/*' ||
       mac_rules || mac_driver || mac_code || mac_signing
     ;;
   # The macOS and Windows jobs. No job of another system builds Linux's drivers for
