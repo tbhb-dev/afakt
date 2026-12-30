@@ -221,9 +221,11 @@ components:
   in_guestconn: {in: internal/adapter/inbound/guestconn}
   mod_web: {in: internal/modules/web}
   mod_web_site: {in: internal/modules/web/internal/site}
+  mod_web_server: {in: internal/modules/web/afaktserver}
   plat_events_nats: {in: internal/platform/events/nats}
   plat_health: {in: internal/platform/health}
   plat_telemetry: {in: internal/platform/telemetry}
+  plat_webroutes: {in: internal/platform/webroutes}
   # outbound adapters, one each
   out_temporalserver: {in: internal/adapter/outbound/temporalserver}
   out_dialect: {in: internal/adapter/outbound/store/dialect}
@@ -725,10 +727,14 @@ deps:
     canUse: [temporal_sdk, rapid]
   in_web: {mayDependOn: [in_web]}
   mod_web: {mayDependOn: [mod_web], canUse: [toml]}  # Only a test can use toml.
-  mod_web_site: {mayDependOn: [mod_web_site]}
+  mod_web_site: {mayDependOn: [mod_web_site, plat_webroutes], canUse: [rapid]}  # Only a test uses rapid.
+  mod_web_server:
+    mayDependOn: [mod_web_server, mod_web, mod_web_site, plat_webroutes, plat_health]
+    canUse: [rapid]  # Only a test can use rapid.
   plat_events_nats: {mayDependOn: [plat_events_nats], canUse: [nats, rapid]}  # Only a test can use rapid.
   plat_health: {mayDependOn: [plat_health], canUse: [rapid]}  # Only a test can use rapid.
   plat_telemetry: {mayDependOn: [plat_telemetry, platform_faults], canUse: [logr, otel, otel_proto, grpc]}
+  plat_webroutes: {mayDependOn: [plat_webroutes]}
   in_webhook: {mayDependOn: [in_webhook, domain_event, domain_secret], canUse: [xrate]}
   in_guestconn:
     mayDependOn: [in_guestconn, domain_typeid, s_guestconn, s_idbytes, s_wirecheck, s_guestrules, api_guest]
