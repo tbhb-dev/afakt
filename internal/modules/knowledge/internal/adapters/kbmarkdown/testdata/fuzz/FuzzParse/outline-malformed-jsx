@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("---\ntitle: Example\n---\n\n<Component note={\n\n## Broken\n\n> # Nested\n\n##\n")
