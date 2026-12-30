@@ -101,13 +101,14 @@ A server without a desktop has no keychain. There, it keeps each value in its ow
 
 - **A value opens only in its own row.** The cipher also covers the item's key, so nobody can swap two rows unnoticed.
 - **Each row says which key encrypted it,** with the start of a hash of that key. A value that another key encrypted gives `denied`. afakt can't replace a key yet.
-- **The server only reads the file.** It doesn't start if the file is missing or doesn't have such a key, or if users outside its owner and group can read or write it. A group can read it, as Kubernetes mounts it. On Windows, the server doesn't check who can read the file.
+- **The server only reads the file.** It doesn't start if the file is missing or doesn't have such a key. It doesn't check yet who else can read the file, so make it readable only for the server's user.
+- **Before a sign-in, the server tries a write in the database,** and rolls it back. If the database refuses it, the server says so, and the person doesn't sign in for nothing.
 - **Only the server's database user needs the table.** As for the other tables, don't give another user rights on it. Encryption doesn't stop a user with write access from deleting a value.
 
 The key gets to the server in one of two ways:
 
 - **With systemd:** a [credential](https://systemd.io/CREDENTIALS/) that `systemd-creds` encrypted, with the machine's security chip where there is one. systemd decrypts it into memory for the service. Make it with `openssl rand -base64 32 | systemd-creds encrypt --name=secret-key - secret-key.cred`. The unit then has `LoadCredentialEncrypted=secret-key:PATH`, with the path of that file, and `Environment=AFAKT_SECRET_KEY_FILE=%d/secret-key`. For a user service, add [`--user`](https://www.freedesktop.org/software/systemd/man/latest/systemd-creds.html) to the command, which needs systemd 256 or later.
-- **In a container:** a file that the platform mounts, with `AFAKT_SECRET_KEY_FILE` set to its path. A Kubernetes Secret has the mode 0644 by default, which the server refuses, so set `defaultMode: 0440`.
+- **In a container:** a file that the platform mounts, with `AFAKT_SECRET_KEY_FILE` set to its path. A Kubernetes Secret has the mode 0644 by default, so set `defaultMode: 0440`.
 
 systemd credentials can't be the store itself, because a service can't change them while it runs.
 

@@ -37,7 +37,6 @@ import (
 	"go.tbhb.dev/afakt/internal/app/llmprofiles"
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/app/workers"
-	"go.tbhb.dev/afakt/internal/config"
 	"go.tbhb.dev/afakt/internal/domain/network"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/domain/worker"
@@ -625,32 +624,6 @@ type fakeAgyRefresher struct {
 	release chan struct{}
 }
 
-// renewingAgy takes any sign-in, and renews it as its fakeAgyRefresher says.
-type renewingAgy struct{ *fakeAgyRefresher }
-
-func (renewingAgy) Complete(data secret.Data) (secret.Result, error) {
-	var result secret.Result
-
-	result.Data = data
-
-	return result, nil
-}
-
-// agyWants is a model provider that expects the access token alone.
-func agyWants(t *testing.T, access string) llmupstream.Options {
-	t.Helper()
-
-	return llmupstreamtest.ServeTLS(t, agyAPIHost,
-		func(writer http.ResponseWriter, request *http.Request) {
-			got := request.Header.Values("Authorization")
-			if !slices.Equal(got, []string{"Bearer " + access}) {
-				t.Errorf("the provider didn't get the renewed token alone: %q", got)
-			}
-
-			_, _ = io.WriteString(writer, "ok")
-		})
-}
-
 func (*fakeAgyRefresher) Complete(secret.Data) (secret.Result, error) {
 	return secret.Result{}, secret.ErrSecretStoreUnavailable
 }
@@ -716,16 +689,12 @@ func createUnifiedAgy(
 
 func startAgyServer(
 	t *testing.T, logs *bytes.Buffer, state string, values secrets.ValueStore,
-	agy secrets.Provider, upstream llmupstream.Options, edits ...func(*config.Config),
+	agy secrets.Provider, upstream llmupstream.Options,
 ) (func(target, body string) (int, string), func() error) {
 	t.Helper()
 
 	cfg := listenerConfig("127.0.0.1", filepath.Join(socketFolder(t), "s"))
 	cfg.Folders.Store, cfg.Folders.Link = state, filepath.Join(state, "link.sock")
-
-	for _, edit := range edits {
-		edit(&cfg)
-	}
 
 	addresses, done := make(chan string, 2), make(chan error, 1)
 	log := slog.New(listenerLog{slog.NewTextHandler(logs, nil), addresses})

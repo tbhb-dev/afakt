@@ -36,6 +36,28 @@ func (s Store) InsertSecretValue(ctx context.Context, itemKey, keyID string, sea
 	}
 }
 
+var errTried = errors.New("the write worked")
+
+// CheckSecretValueWrite writes a row in a transaction that it rolls back, because a
+// database can answer and still refuse writes.
+func (s Store) CheckSecretValueWrite(ctx context.Context) error {
+	const query = "INSERT INTO secret_values (item_key, key_id, value_sealed) VALUES ($1,$1,$2)"
+
+	err := s.transaction(ctx, func(transaction *sql.Tx) error {
+		_, err := transaction.ExecContext(ctx, query, "check", []byte{})
+		if err != nil {
+			return fmt.Errorf("%w", err)
+		}
+
+		return errTried
+	})
+	if errors.Is(err, errTried) {
+		return nil
+	}
+
+	return fmt.Errorf("try to write a secret value: %w", err)
+}
+
 // ReadSecretValue returns a row, or secret.ErrSecretNotFound.
 func (s Store) ReadSecretValue(ctx context.Context, itemKey string) (string, []byte, error) {
 	const query = "SELECT key_id, value_sealed FROM secret_values WHERE item_key=$1"

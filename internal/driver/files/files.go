@@ -71,7 +71,3 @@ func wrap(what string, err error) error {
 
 	return nil
 }
-
-// OpenToOthers says whether users outside a file's owner and group can read or write
-// it. On Windows, it can't tell, and says no.
-func OpenToOthers(info os.FileInfo) bool { return openToOthers(info) }

@@ -9,7 +9,6 @@ import (
 	"context"
 	"database/sql"
 	"encoding/base64"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -34,13 +33,11 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmupstream"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/agylogin"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/codexlogin"
-	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/serverprocess"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/stackdump"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/postgres"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
-	"go.tbhb.dev/afakt/internal/adapter/outbound/store/storetest"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/temporalserver"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vendortool"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/watchdogrecord"
@@ -703,7 +700,7 @@ func TestStopWaitsForSave(t *testing.T) {
 	slow := newSlowStore(values)
 	send, stop := startSignIns(t, &logs, state, slow, func(string) {}, noProvider())
 
-	address, err := os.ReadFile(filepath.Clean(filepath.Join(state, tcpAddress)))
+	address, err := os.ReadFile(filepath.Join(state, tcpAddress)) // #nosec G304 -- As above.
 	requireOK(t, err)
 
 	folder, server := t.TempDir(), serverprocess.New(netip.MustParseAddrPort(string(address)))
@@ -735,7 +732,8 @@ func TestStopWaitsForSave(t *testing.T) {
 		checkOnce(t, server, folder, 0)
 	}
 
-	record, err := os.ReadFile(filepath.Clean(filepath.Join(folder, "watchdog.json")))
+	// #nosec G304 -- As above.
+	record, err := os.ReadFile(filepath.Join(folder, "watchdog.json"))
 	if err != nil || !strings.HasPrefix(string(record), `{"state":"down",`) {
 		t.Errorf("the watchdog's record: %s, %v", record, err)
 	}
@@ -927,237 +925,6 @@ func temporaryNATS(t *testing.T) string {
 	}
 
 	return folders[0]
-}
-
-// A server with a key file keeps a sign-in in its database, and after a restart gives
-// the gateway the same value. It uses the system's store on no system, and on Linux
-// that one has nothing to give.
-func TestSecretInDatabaseAfterRestart(t *testing.T) {
-	t.Parallel()
-
-	checkSecretAfterRestart(t, func(*config.Config) {})
-}
-
-// createWithProfile creates the secret of body and the profile try of it, and returns
-// the server's answers.
-func createWithProfile(
-	t *testing.T, send func(target, body string) (int, string), body, provider string,
-) string {
-	t.Helper()
-
-	status, created := send(createRoute, body)
-
-	var record struct {
-		ID string `json:"id"`
-	}
-
-	requireOK(t, json.Unmarshal([]byte(created), &record))
-
-	profiled, profile := send("POST /api/v1/llm-profiles",
-		fmt.Sprintf(`{"provider":%q,"name":"try","secretID":%q}`, provider, record.ID))
-	if status != http.StatusCreated || profiled != http.StatusCreated {
-		t.Fatalf("secret %d %s, profile %d %s", status, created, profiled, profile)
-	}
-
-	return created + profile
-}
-
-func checkSecretAfterRestart(t *testing.T, database func(*config.Config)) {
-	t.Helper()
-
-	var logs bytes.Buffer
-
-	state, encoded := stateFolder(t), base64.StdEncoding.EncodeToString(serverKey())
-	path := keyFile(t, encoded+"\n", 0o440)
-	withKey := func(cfg *config.Config) {
-		database(cfg)
-		cfg.SecretKeyFile = path
-	}
-
-	next, upstream := standIn(t)
-	send, stop := startSignIns(t, &logs, state, secretstore.New(), func(string) {},
-		upstream, withKey)
-
-	answers := createWithProfile(t, send, signIn(), "claude-code")
-
-	requireOK(t, stop())
-
-	_, stop = startSignIns(t, &logs, state, secretstore.New(), nil, upstream, withKey)
-
-	// The provider checks that it gets the value.
-	finish(t, next, supervisor(t, filepath.Join(state, "link.sock"))(http.StatusOK, "one "))
-	requireOK(t, stop())
-
-	all := logs.String() + answers
-	checkNoValue(t, state, all) // The database file is in state.
-
-	if strings.Contains(all, encoded) || strings.Contains(all, string(serverKey())) {
-		t.Errorf("the key left its file: %s", all)
-	}
-}
-
-// A renewal saves a second version in the database, and after a restart the gateway
-// uses that one.
-func TestRenewedSignInAfterRestart(t *testing.T) {
-	t.Parallel()
-
-	checkRenewalAfterRestart(t, func(*config.Config) {})
-}
-
-func checkRenewalAfterRestart(t *testing.T, database func(*config.Config)) {
-	t.Helper()
-
-	const renewed = "made-up-access-v2"
-
-	var logs bytes.Buffer
-
-	state := stateFolder(t)
-	path := keyFile(t, base64.StdEncoding.EncodeToString(serverKey()), 0o600)
-	withKey := func(cfg *config.Config) {
-		database(cfg)
-		cfg.SecretKeyFile = path
-	}
-	upstream := agyWants(t, renewed)
-
-	released := make(chan struct{})
-	close(released)
-
-	refresher := &fakeAgyRefresher{
-		next:  unifiedAgyJSON(renewed, "made-up-refresh-v2", time.Now().Add(time.Hour)),
-		calls: atomic.Int64{}, started: make(chan struct{}), once: sync.Once{}, release: released,
-	}
-	send, stop := startAgyServer(t, &logs, state, secretstore.New(), renewingAgy{refresher},
-		upstream, withKey)
-
-	old := unifiedAgyJSON("made-up-access-v1", "made-up-refresh-v1", time.Now().Add(2*time.Minute))
-	createWithProfile(t, send, fmt.Sprintf(`{"name":"agy","type":"agy-login","skipCheck":true,`+
-		`"data":{"signIn":%q}}`, old), "agy")
-
-	link := filepath.Join(state, "link.sock")
-
-	for start := range 2 {
-		if start > 0 {
-			_, stop = startAgyServer(t, &logs, state, secretstore.New(), renewingAgy{refresher},
-				upstream, withKey)
-		}
-
-		answer := agyProxy(t, link)(network.ModelName, agyRequest)
-		if answer.status != http.StatusOK || answer.body != "ok" {
-			t.Errorf("start %d: %d %q, log %s", start, answer.status, answer.body, &logs)
-		}
-
-		requireOK(t, stop())
-	}
-
-	if calls := refresher.calls.Load(); calls != 1 || strings.Contains(logs.String(), renewed) {
-		t.Errorf("renewals: %d, want 1, and no token in the log %s", calls, &logs)
-	}
-}
-
-// A server doesn't start with a key file that it can't use. It names the path and what's
-// wrong there, and nothing of the content.
-func TestSecretKeyFileRefused(t *testing.T) {
-	t.Parallel()
-
-	const wrongLength, notBase64 = "32 bytes", "isn't base64"
-
-	const openToOthers = "outside its owner and group"
-
-	key := serverKey()
-	encoded := base64.StdEncoding.EncodeToString(key)
-	short := base64.StdEncoding.EncodeToString(key[1:])
-	long := base64.StdEncoding.EncodeToString(append([]byte("x"), key...))
-
-	for name, test := range map[string]struct{ path, want string }{
-		"missing":         {filepath.Join(t.TempDir(), "none"), "no such file"},
-		"a folder":        {t.TempDir(), "it's a folder"},
-		"empty":           {keyFile(t, "", 0o600), wrongLength},
-		"31 bytes":        {keyFile(t, short, 0o600), wrongLength},
-		"33 bytes":        {keyFile(t, long, 0o600), wrongLength},
-		"a long file":     {keyFile(t, strings.Repeat(encoded, 100), 0o600), wrongLength},
-		"not base64":      {keyFile(t, "?"+encoded[1:], 0o600), notBase64},
-		"two line breaks": {keyFile(t, encoded+"\n\n", 0o600), notBase64},
-		"a split line":    {keyFile(t, encoded[:8]+"\n"+encoded[8:], 0o600), notBase64},
-		"others read":     {keyFile(t, encoded, 0o604), openToOthers},
-		"others write":    {keyFile(t, encoded, 0o602), openToOthers},
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-
-			cfg := listenerConfig("127.0.0.1", "")
-			cfg.Folders.Store, cfg.SecretKeyFile = stateFolder(t), test.path
-
-			err := tryStart(t, cfg)
-			message := fmt.Sprint(err)
-
-			if err == nil || !strings.Contains(message, "AFAKT_SECRET_KEY_FILE: "+test.path+": ") ||
-				!strings.Contains(message, test.want) || strings.Contains(message, encoded[8:20]) {
-				t.Errorf("Run() = %v, want %s and %q", err, test.path, test.want)
-			}
-
-			_, err = os.Stat(filepath.Join(cfg.Folders.Store, "server.db"))
-			if !os.IsNotExist(err) {
-				t.Errorf("the server opened its database: %v", err)
-			}
-		})
-	}
-}
-
-// CI runs this beside the store contracts. Each server has a schema, and so a database
-// and a lock of its own.
-func TestSecretsWithPostgres(t *testing.T) {
-	t.Parallel()
-
-	direct := os.Getenv("AFAKT_TEST_SERVER_POSTGRES")
-	if direct == "" {
-		t.Skip("set AFAKT_TEST_SERVER_POSTGRES")
-	}
-
-	// emptied runs reset, which empties the schema name, and returns what makes it the
-	// database of a server.
-	emptied := func(t *testing.T, name, reset string) func(*config.Config) {
-		t.Helper()
-
-		_, err := storetest.OpenSQL(t, "pgx", direct).ExecContext(t.Context(), reset)
-		requireOK(t, err)
-
-		return func(cfg *config.Config) { cfg.PostgresURL = direct + " search_path=" + name }
-	}
-
-	t.Run("after a restart", func(t *testing.T) {
-		t.Parallel()
-
-		const reset = "DROP SCHEMA IF EXISTS key_file CASCADE; CREATE SCHEMA key_file"
-
-		checkSecretAfterRestart(t, emptied(t, "key_file", reset))
-	})
-
-	t.Run("after a renewal and a restart", func(t *testing.T) {
-		t.Parallel()
-
-		const reset = "DROP SCHEMA IF EXISTS renewal CASCADE; CREATE SCHEMA renewal"
-
-		checkRenewalAfterRestart(t, emptied(t, "renewal", reset))
-	})
-
-	t.Run("without a key file", func(t *testing.T) {
-		t.Parallel()
-
-		const reset = "DROP SCHEMA IF EXISTS no_key_file CASCADE; CREATE SCHEMA no_key_file"
-
-		var logs bytes.Buffer
-
-		send, stop := startSignIns(t, &logs, stateFolder(t), secretstore.New(),
-			func(string) {}, noProvider(), emptied(t, "no_key_file", reset))
-
-		status, refused := send(createRoute, signIn())
-		if status != http.StatusServiceUnavailable ||
-			!strings.Contains(refused, "AFAKT_SECRET_KEY_FILE") {
-			t.Errorf("create: %d %s", status, refused)
-		}
-
-		requireOK(t, stop())
-	})
 }
 
 // Text that JSON escapes, and text outside ASCII, as it stands in a sign-in file.

@@ -4,22 +4,13 @@
 package encrypted
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"slices"
 	"strings"
-	"time"
 
 	"go.tbhb.dev/afakt/internal/domain/secret"
-)
-
-const (
-	// callLimit bounds each call of the database.
-	callLimit = 30 * time.Second
-	// settlePause separates the tries to repeat a write with an unknown outcome.
-	settlePause = time.Second
 )
 
 // Rows is the table of encrypted values. records.Store has it.
@@ -31,49 +22,37 @@ type Rows interface {
 	ReadSecretValue(ctx context.Context, id string) (keyID string, sealed []byte, err error)
 	DeleteSecretValue(ctx context.Context, id string) error
 	SecretValueIDs(ctx context.Context) ([]string, error)
-	Connected(ctx context.Context) bool
+	// CheckSecretValueWrite tries a write, and leaves nothing behind.
+	CheckSecretValueWrite(ctx context.Context) error
 }
 
 // Store is a secrets.ValueStore. Each value is encrypted with AES-256-GCM, with the
 // item's key as additional data, so that it doesn't open in another row.
 type Store struct {
-	rows  Rows
-	key   Key
-	pause time.Duration
+	rows Rows
+	key  Key
 }
 
 // New returns the store of the values in rows.
-func New(rows Rows, key Key) *Store { return &Store{rows: rows, key: key, pause: settlePause} }
+func New(rows Rows, key Key) *Store { return &Store{rows: rows, key: key} }
 
-// Put writes a new item. After a write with an unknown outcome, it repeats the write,
-// because the first one can still commit. If that fails too, a goroutine goes on with it,
-// and the channel closes at its end.
+// Put writes a new item. After an error of the database, the write can still commit.
+// The store never overwrites an item, so that one does no harm.
 func (s *Store) Put(ctx context.Context, key string, value []byte) (<-chan struct{}, error) {
 	// #nosec G407 -- NewGCMWithRandomNonce takes no nonce here, and makes its own.
 	sealed := s.key.aead.Seal(nil, nil, value, []byte(key))
 
-	err := s.insert(ctx, key, sealed)
+	err := s.rows.InsertSecretValue(ctx, key, s.key.id, sealed)
 	if err == nil || errors.Is(err, secret.ErrSecretExists) {
 		return nil, err
 	}
 
-	// A caller that gave up still needs to know what happened.
-	after := context.WithoutCancel(ctx)
-
-	again := s.repeat(after, key, sealed)
-	if !errors.Is(again, secret.ErrSecretStoreUnavailable) {
-		return nil, again
-	}
-
-	settled := make(chan struct{})
-	go s.settle(after, key, sealed, settled)
-
-	return settled, &secret.PutPendingError{Err: errors.Join(unavailable(err), again)}
+	return nil, unavailable(err)
 }
 
 // Get returns the value.
 func (s *Store) Get(ctx context.Context, key string) ([]byte, error) {
-	keyID, sealed, err := s.read(ctx, key)
+	keyID, sealed, err := s.rows.ReadSecretValue(ctx, key)
 
 	switch {
 	case errors.Is(err, secret.ErrSecretNotFound):
@@ -96,9 +75,6 @@ func (s *Store) Get(ctx context.Context, key string) ([]byte, error) {
 
 // Delete deletes the item. Deleting a missing item succeeds.
 func (s *Store) Delete(ctx context.Context, key string) error {
-	ctx, cancel := context.WithTimeout(ctx, callLimit)
-	defer cancel()
-
 	err := s.rows.DeleteSecretValue(ctx, key)
 	if err != nil {
 		return unavailable(err)
@@ -109,9 +85,6 @@ func (s *Store) Delete(ctx context.Context, key string) error {
 
 // List returns the keys that start with prefix, in order.
 func (s *Store) List(ctx context.Context, prefix string) ([]string, error) {
-	ctx, cancel := context.WithTimeout(ctx, callLimit)
-	defer cancel()
-
 	keys, err := s.rows.SecretValueIDs(ctx)
 	if err != nil {
 		return nil, unavailable(err)
@@ -124,65 +97,16 @@ func (s *Store) List(ctx context.Context, prefix string) ([]string, error) {
 }
 
 // Status reports a store without a prompt or a size limit, and whether the database
-// answers.
+// takes a write.
 func (s *Store) Status(ctx context.Context) (secret.StoreCapabilities, error) {
-	ctx, cancel := context.WithTimeout(ctx, callLimit)
-	defer cancel()
-
 	can := secret.StoreCapabilities{MayPrompt: false, MaxBytes: 0}
-	if !s.rows.Connected(ctx) {
-		return can, fmt.Errorf("%w: the database doesn't answer", secret.ErrSecretStoreUnavailable)
+
+	err := s.rows.CheckSecretValueWrite(ctx)
+	if err != nil {
+		return can, unavailable(err)
 	}
 
 	return can, nil
-}
-
-func (s *Store) read(ctx context.Context, key string) (string, []byte, error) {
-	ctx, cancel := context.WithTimeout(ctx, callLimit)
-	defer cancel()
-
-	return s.rows.ReadSecretValue(ctx, key)
-}
-
-func (s *Store) insert(ctx context.Context, key string, sealed []byte) error {
-	ctx, cancel := context.WithTimeout(ctx, callLimit)
-	defer cancel()
-
-	return s.rows.InsertSecretValue(ctx, key, s.key.id, sealed)
-}
-
-// repeat writes sealed again. A database lets the second write of a key wait for the
-// first, so the outcome is certain unless repeat returns ErrSecretStoreUnavailable. The
-// nonce is random, so equal bytes are the ones that this Put wrote.
-func (s *Store) repeat(ctx context.Context, key string, sealed []byte) error {
-	err := s.insert(ctx, key, sealed)
-
-	switch {
-	case err == nil:
-		return nil
-	case !errors.Is(err, secret.ErrSecretExists):
-		return unavailable(err)
-	}
-
-	_, stored, readErr := s.read(ctx, key)
-
-	switch {
-	case readErr != nil:
-		return unavailable(readErr)
-	case !bytes.Equal(stored, sealed):
-		return err
-	default:
-		return nil
-	}
-}
-
-// settle repeats the write until its outcome is certain, and closes settled.
-func (s *Store) settle(ctx context.Context, key string, sealed []byte, settled chan<- struct{}) {
-	defer close(settled)
-
-	for errors.Is(s.repeat(ctx, key, sealed), secret.ErrSecretStoreUnavailable) {
-		<-time.After(s.pause)
-	}
 }
 
 func unavailable(err error) error {

@@ -60,6 +60,7 @@ go_test(
     srcs = [
         "models_internal_test.go",
         "secrets_internal_test.go",
+        "secretvalues_internal_test.go",
         "server_internal_test.go",
     ],
     # A failure then prints its seed, and no file.

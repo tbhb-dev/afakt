@@ -2,7 +2,7 @@
 # Copyright Tony Burns
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
-load("@rules_go//go:def.bzl", "go_library", "go_test")
+load("@rules_go//go:def.bzl", "go_library")
 
 repo_files()
 
@@ -15,16 +15,5 @@ go_library(
     ],
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/encrypted",
     visibility = ["//:__subpackages__"],
-    deps = [
-        "//internal/domain/secret",
-        "//internal/driver/files",
-    ],
-)
-
-go_test(
-    name = "encrypted_test",
-    srcs = ["store_internal_test.go"],
-    embed = [":encrypted"],
-    visibility = ["//:__pkg__"],
     deps = ["//internal/domain/secret"],
 )

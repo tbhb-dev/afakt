@@ -59,8 +59,3 @@ func owner(info os.FileInfo) (int, bool) {
 
 	return int(stat.Uid), true
 }
-
-// Read and write, for users who are neither the owner nor in the group.
-const othersReadWrite = 0o006
-
-func openToOthers(info os.FileInfo) bool { return info.Mode().Perm()&othersReadWrite != 0 }
