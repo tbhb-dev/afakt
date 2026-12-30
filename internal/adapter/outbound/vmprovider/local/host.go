@@ -31,6 +31,8 @@ func Unavailable() error { return errors.Join(host.Driver{}.CheckWorkloads()) }
 type Host struct {
 	// Folders resolves the folders for local workloads. Each call of a method asks once.
 	Folders func(context.Context) (folders.Folders, error)
+	// Managed resolves the folders for the workloads from the server.
+	Managed func(context.Context) (folders.Folders, error)
 	// Progress returns where a person sees the progress of a start, or nil if nobody does.
 	Progress func() io.Writer
 	// Telemetry records the calls of image fetches. Nil records nothing.
@@ -230,19 +232,19 @@ func (h Host) open(ctx context.Context) (vmprovider.Provider, error) {
 func (h Host) openFor(ctx context.Context, workloadID string) (vmprovider.Provider, error) {
 	var none vmprovider.Provider
 
-	paths, err := h.Folders(ctx)
+	paths, err := h.Managed(ctx)
 	if err != nil {
 		return none, errors.Join(err)
 	}
 
-	if paths.Managed != "" {
+	if paths.State != "" {
 		_, err = os.Lstat(managed(paths).Folder(workloadID))
 		if err == nil {
 			return none, fmt.Errorf("workload %q: %w", workloadID, workload.ErrManaged)
 		}
 	}
 
-	return local(paths), nil
+	return h.open(ctx)
 }
 
 // local is the provider of the local workloads in paths.

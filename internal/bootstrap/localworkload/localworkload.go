@@ -25,7 +25,7 @@ import (
 // named worker reads. lookup finds the settings in the environment.
 func Server(lookup func(string) (string, bool)) local.Server {
 	return local.Server{Folders: func(ctx context.Context) (folders.Folders, error) {
-		return config.LocalFolders(ctx, lookup)
+		return config.ManagedFolders(ctx, lookup)
 	}}
 }
 
@@ -40,6 +40,9 @@ func New(
 	host := local.Host{
 		Folders: func(ctx context.Context) (folders.Folders, error) {
 			return config.LocalFolders(ctx, lookup)
+		},
+		Managed: func(ctx context.Context) (folders.Folders, error) {
+			return config.ManagedFolders(ctx, lookup)
 		},
 		Progress: terminaltool.Progress, Telemetry: telemetry, PullImage: pull,
 	}

@@ -29,6 +29,13 @@ import (
 	"go.tbhb.dev/afakt/internal/driver/folders"
 )
 
+// noFolders stands in for the folders of the workloads from the server.
+func noFolders(context.Context) (folders.Folders, error) {
+	var none folders.Folders
+
+	return none, nil
+}
+
 // newHost returns a host with folders of its own, and the folder of the workload with
 // this ID. The folder of a test is too long for a socket's address under Bazel.
 func newHost(t *testing.T, workloadID string) (local.Host, string) {
@@ -54,6 +61,7 @@ func newHost(t *testing.T, workloadID string) (local.Host, string) {
 
 	paths.State, provider.State = state, state
 	here.Folders = func(context.Context) (folders.Folders, error) { return paths, nil }
+	here.Managed = noFolders
 
 	return here, provider.Folder(workloadID)
 }
@@ -570,13 +578,7 @@ func TestManagedWorkload(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	paths, err := here.Folders(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	paths.Managed = managed
-	here.Folders = func(context.Context) (folders.Folders, error) { return paths, nil }
+	here.Managed = managedOnly(managed, nil).Folders
 
 	_, viewed := here.View(t.Context(), "one")
 	_, entered := here.Enter(t.Context(), "one", time.Minute)
@@ -604,7 +606,7 @@ func managedOnly(state string, failure error) local.Server {
 	server.Folders = func(context.Context) (folders.Folders, error) {
 		var paths folders.Folders
 
-		paths.Managed = state
+		paths.State = state
 
 		return paths, failure
 	}

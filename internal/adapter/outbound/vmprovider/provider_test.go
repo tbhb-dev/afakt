@@ -623,8 +623,8 @@ func managedStandIn(t *testing.T, script string) (Provider, workload.WorkloadSpe
 	return provider, spec
 }
 
-// Safety: a workload from the server has its start on record from the launch on,
-// and neither the end of its supervisor nor a kill deletes its files.
+// Safety: a workload from the server has its start on record from the launch on. The
+// end of its supervisor fails the launch, but doesn't delete its files.
 func TestRunStartKeepsFiles(t *testing.T) {
 	t.Parallel()
 
@@ -637,21 +637,38 @@ func TestRunStartKeepsFiles(t *testing.T) {
 
 			provider, spec := managedStandIn(t, script)
 
-			attached, err := provider.RunStart(t.Context(), spec, aStart())
-			if err == nil {
-				err = errors.Join(attached.Remove(t.Context()), attached.Close())
-			}
+			_, err := provider.RunStart(t.Context(), spec, aStart())
 
 			_, workErr := os.Stat(filepath.Join(provider.Folder(profileOwner), workDisk))
 			start := onlyStart(t, provider)
 
-			if workErr != nil || start.StartID != aStart().Start ||
+			if err == nil || workErr != nil || start.StartID != aStart().Start ||
 				start.WorkloadID != profileOwner ||
 				!start.Gone ||
 				start.Marker {
 				t.Errorf("launch: %v, files: %v, start: %+v", err, workErr, start)
 			}
 		})
+	}
+}
+
+// A launch has worked if the main process ended before the supervisor's first answer.
+// A kill doesn't delete the files.
+func TestRunStartEndsAtOnce(t *testing.T) {
+	t.Parallel()
+
+	provider, spec := managedStandIn(t, "touch work; echo '{}' > "+finishedRecord)
+
+	attached, err := provider.RunStart(t.Context(), spec, aStart())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = errors.Join(attached.Remove(t.Context()), attached.Close())
+	_, workErr := os.Stat(filepath.Join(provider.Folder(profileOwner), workDisk))
+
+	if err != nil || workErr != nil {
+		t.Errorf("kill: %v, files: %v", err, workErr)
 	}
 }
 

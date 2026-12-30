@@ -18,7 +18,7 @@ var errNoManagedFolder = errors.New("no folder for the workloads from the server
 // Server reaches the folders of the workloads from the server on this computer,
 // for the named worker that keeps them.
 type Server struct {
-	// Folders resolves the folders for workloads. Each call of a method asks once.
+	// Folders resolves the folders for these workloads. Each call of a method asks once.
 	Folders func(context.Context) (folders.Folders, error)
 }
 
@@ -77,7 +77,7 @@ func (s Server) Held(ctx context.Context) (workload.Locks, error) {
 
 func (s Server) open(ctx context.Context) (vmprovider.Provider, error) {
 	paths, err := s.Folders(ctx)
-	if err == nil && paths.Managed == "" {
+	if err == nil && paths.State == "" {
 		err = errNoManagedFolder
 	}
 
@@ -90,12 +90,9 @@ func (s Server) open(ctx context.Context) (vmprovider.Provider, error) {
 	return managed(paths), nil
 }
 
-// managed is the provider of the workloads from the server in paths.
+// managed is the provider of the workloads from the server in paths, their folders.
 func managed(paths folders.Folders) vmprovider.Provider {
-	var provider vmprovider.Provider
-
-	provider.Assets, provider.State, provider.Logs = paths.Assets, paths.Managed, paths.ManagedLogs
-	provider.Cache, provider.Sockets, provider.Link = paths.Cache, paths.Runtime, paths.Link
+	provider := local(paths)
 	provider.Managed = true
 
 	return provider

@@ -22,10 +22,7 @@ const socketLimit = 107
 func local(
 	_ context.Context, lookup Lookup, assets Assets,
 ) (Folders, error) {
-	paths, err := workloads(lookup, assets)
-	paths.besideLocal()
-
-	return paths, err
+	return workloads(lookup, assets)
 }
 
 // Windows has no secret store yet, so the server has no default socket.

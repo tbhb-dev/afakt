@@ -395,7 +395,7 @@ func (g *guest) ready(ctx context.Context, limit time.Duration) error {
 
 		select {
 		case <-g.done:
-			if g.keepsFiles() {
+			if g.hasRun() {
 				return nil
 			}
 

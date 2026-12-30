@@ -235,10 +235,11 @@ func (handle *guest) removeFiles(dir string) {
 }
 
 func (handle *guest) keepsFiles() bool {
-	if handle.managed {
-		return true
-	}
+	return handle.managed || handle.hasRun()
+}
 
+// hasRun reports whether the main process has ended by itself, or may have.
+func (handle *guest) hasRun() bool {
 	if handle.kills.Load() > 0 || handle.remove {
 		return false
 	}
@@ -247,7 +248,16 @@ func (handle *guest) keepsFiles() bool {
 		return true
 	}
 
-	_, exited, err := readExit(handle.dir)
+	var (
+		exited bool
+		err    error
+	)
+
+	if handle.managed {
+		exited, err = readRecord(handle.dir, finishedRecord, new(exitRecord))
+	} else {
+		_, exited, err = readExit(handle.dir)
+	}
 
 	return exited || err != nil // A status that can't be read is one, too.
 }

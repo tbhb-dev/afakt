@@ -88,15 +88,6 @@ func TestLocal(t *testing.T) {
 			t.Errorf("%+v: got %+v, %v", test, got, err)
 		}
 
-		logs := ""
-		if test.logs != "" {
-			logs = test.logs + "/managed"
-		}
-
-		if got.Managed != filepath.Dir(test.state)+"/managed" || got.ManagedLogs != logs {
-			t.Errorf("%+v: managed folders %q and %q", test, got.Managed, got.ManagedLogs)
-		}
-
 		if !filepath.IsAbs(got.Runtime) || got.Runtime == support+"/run" {
 			t.Errorf("%+v: runtime folder %q", test, got.Runtime)
 		}
