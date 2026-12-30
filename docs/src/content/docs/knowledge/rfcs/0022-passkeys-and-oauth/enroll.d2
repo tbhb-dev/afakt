@@ -17,7 +17,8 @@ page -> passkey: create a passkey
 passkey -> page: public key
 page -> server: public key
 server -> page: number 4719
-server -> command: browser, address,\nand number 4719
-command -> server: yes
+server -> command: which browser
+page -> command: the person types 4719
+command -> server: 4719
 server -> server: save account, passkey,\nand audit record
 server -> page: signed in
