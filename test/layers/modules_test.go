@@ -30,6 +30,7 @@ const (
 	trees   = "RFC 0018's two trees"
 
 	sdkRule, guestRule, sharedRule, tableRule = "M21", "M51", "M55", "M15"
+	platformRule                              = "M20"
 )
 
 var (
@@ -165,8 +166,9 @@ func refusal(name, local string) (string, string) {
 // fromOutside is refusal for a file outside the modules that imports one.
 func fromOutside(name string, target place) (string, string) {
 	switch {
-	case strings.HasPrefix(name, "internal/platform/") && target.module != shared:
-		return "M20", "Of the modules, use only shared here, or move this code into the module"
+	case strings.HasPrefix(name, "internal/platform/") && !platformAllowed(target):
+		return platformRule, "Of the modules, use only shared and the root of faults here, or " +
+			"move this code into the module"
 	case strings.HasPrefix(name, "sdk/"):
 		return sdkRule, "Other programs import sdk. Use its own types, and convert in cli"
 	case strings.HasPrefix(name, "internal/httpapi/") && !strings.HasSuffix(name, "_test.go") &&
@@ -176,6 +178,10 @@ func fromOutside(name string, target place) (string, string) {
 	default:
 		return "", ""
 	}
+}
+
+func platformAllowed(target place) bool {
+	return target.module == shared || (target.module == "faults" && target.row == rootRow)
 }
 
 // ruled says whether the rules inside a module hold a file. Tests and fakes are free.
@@ -399,6 +405,8 @@ const (
 func TestModuleRules(t *testing.T) {
 	t.Parallel()
 
+	const platformFile = "internal/platform/q/x.go"
+
 	for _, test := range []struct{ rule, file, may, mayNot string }{
 		{tableRule, mine + "x.go", "internal/platform/health", mine + "events"},
 		{tableRule, mine + "events/x.go", mineRoot, domainDir},
@@ -423,7 +431,8 @@ func TestModuleRules(t *testing.T) {
 		{"M16", flowsDir + "/x.go", domainDir, mine + "settings"},
 		{"M52", flowsDir + "/x.go", actsDir, appDir},
 		{"M19", modules + "workloads/internal/subscribers/a.go", other, modules + "agents/events"},
-		{"M20", "internal/platform/q/x.go", modules + shared, mineRoot},
+		{platformRule, platformFile, modules + shared, mineRoot},
+		{platformRule, platformFile, modules + "faults", modules + "faults/faultstest"},
 		{sharedRule, modules + "shared/x.go", "internal/platform/typeid", "internal/platform/config"},
 		{sdkRule, "sdk/go/x.go", "sdk/go/common", mineRoot},
 		{sdkRule, appDir + "/x.go", domainDir, "sdk/go"},

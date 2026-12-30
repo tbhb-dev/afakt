@@ -1,0 +1,127 @@
+{
+  "signatures": [
+    {
+      "keyid": "e2a60a1ccc09057bb926651e92f77afea5ea3d2d7cd0fcfd02cbfcffcb956954",
+      "sig": "c0c1a2ed79551f6402d39e3c89beb13a1fe0a23bf6d6cb7b1d473527fa5acdba39e6d829d57c620cc67558c283dedc3851ea606a1424afe7c62a5c8d5cd3f601"
+    }
+  ],
+  "signed": {
+    "_type": "targets",
+    "expires": "2098-01-17T00:00:00Z",
+    "spec_version": "1.0.37",
+    "targets": {
+      "dev/1.json": {
+        "custom": {
+          "release": {
+            "version": "v1",
+            "commit": "abc1234",
+            "sequence": 1,
+            "identity": "i",
+            "platforms": {
+              "darwin_arm64": {
+                "address": "r.test/bundle@sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+                "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "size": 1
+              },
+              "linux_amd64": {
+                "address": "r.test/bundle@sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+                "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "size": 1
+              },
+              "linux_arm64": {
+                "address": "r.test/bundle@sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+                "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "size": 1
+              },
+              "windows_amd64": {
+                "address": "r.test/bundle@sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+                "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "size": 1
+              }
+            }
+          },
+          "published": "2098-01-01T00:00:00Z"
+        },
+        "hashes": {
+          "sha256": "7866dcfe9f28cd09d1692ebc27e5c5c9f1f737e087e08d20ffbcbd0b71b5a9fc"
+        },
+        "length": 904
+      },
+      "dev/3.json": {
+        "custom": {
+          "release": {
+            "version": "v3",
+            "commit": "abc1234",
+            "sequence": 3,
+            "identity": "i",
+            "platforms": {
+              "darwin_arm64": {
+                "address": "r.test/bundle@sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+                "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "size": 1
+              },
+              "linux_amd64": {
+                "address": "r.test/bundle@sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+                "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "size": 1
+              },
+              "linux_arm64": {
+                "address": "r.test/bundle@sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+                "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "size": 1
+              },
+              "windows_amd64": {
+                "address": "r.test/bundle@sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+                "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "size": 1
+              }
+            }
+          },
+          "published": "2098-01-03T00:00:00Z"
+        },
+        "hashes": {
+          "sha256": "c35676fb79809522781a8aaab133c9d125cce2ed312fa8c72617e1f95f3cc1f8"
+        },
+        "length": 904
+      },
+      "dev/latest.json": {
+        "custom": {
+          "release": {
+            "version": "v3",
+            "commit": "abc1234",
+            "sequence": 3,
+            "identity": "i",
+            "platforms": {
+              "darwin_arm64": {
+                "address": "r.test/bundle@sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+                "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "size": 1
+              },
+              "linux_amd64": {
+                "address": "r.test/bundle@sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+                "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "size": 1
+              },
+              "linux_arm64": {
+                "address": "r.test/bundle@sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+                "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "size": 1
+              },
+              "windows_amd64": {
+                "address": "r.test/bundle@sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+                "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "size": 1
+              }
+            }
+          },
+          "published": "2098-01-03T00:00:00Z"
+        },
+        "hashes": {
+          "sha256": "c35676fb79809522781a8aaab133c9d125cce2ed312fa8c72617e1f95f3cc1f8"
+        },
+        "length": 904
+      }
+    },
+    "version": 4039545600
+  }
+}

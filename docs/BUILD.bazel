@@ -244,7 +244,10 @@ filegroup(
 filegroup(
     name = "afaktup_command_pages",
     srcs = glob(["src/content/docs/manual/reference/commands/afaktup/*.md"]),
-    visibility = ["//internal/cmd/afaktup/root:__pkg__"],
+    visibility = [
+        "//internal/cmd/afaktup/root:__pkg__",
+        "//internal/modules/afaktdistrib/afaktup:__pkg__",
+    ],
 )
 
 filegroup(
