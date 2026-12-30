@@ -310,6 +310,7 @@ func jobOf(spec api.WorkloadSpec) workloads.JobSpec {
 				GitHubPersonalAccessToken: workloads.GitHubPersonalAccessToken{
 					SecretName: credential.GithubPersonalAccessToken.SecretName,
 				},
+				Placeholder: nil,
 			}
 			if credential.Placeholder != nil {
 				ref.Placeholder = &workloads.CredentialPlaceholder{

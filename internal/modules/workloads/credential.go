@@ -16,7 +16,7 @@ const GitHubTokenKind = "github-token"
 type Credential struct {
 	Name, Kind  string
 	Token       CredentialToken
-	Placeholder *IssuedPlaceholder //exhaustruct:optional
+	Placeholder *IssuedPlaceholder
 }
 
 // IssuedPlaceholder is the substitute supplied to the supervisor for one start.

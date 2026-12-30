@@ -46,7 +46,7 @@ type JobContainer struct {
 type CredentialReference struct {
 	Name                      string                    `json:"name"`
 	GitHubPersonalAccessToken GitHubPersonalAccessToken `json:"githubPersonalAccessToken"`
-	Placeholder               *CredentialPlaceholder    `json:"placeholder,omitempty"` //exhaustruct:optional
+	Placeholder               *CredentialPlaceholder    `json:"placeholder,omitempty"`
 }
 
 // CredentialPlaceholder requests a generated substitute for the named variables.

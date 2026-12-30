@@ -96,6 +96,7 @@ func createOn(
 					GitHubPersonalAccessToken: workloads.GitHubPersonalAccessToken{
 						SecretName: "demo-token",
 					},
+					Placeholder: nil,
 				},
 			},
 		},

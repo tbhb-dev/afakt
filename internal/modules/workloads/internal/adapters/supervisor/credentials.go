@@ -153,7 +153,7 @@ func (r socketRequest) Do(request *http.Request) (*http.Response, error) {
 }
 
 func takeCredentials(data []byte) (credentialAnswer, error) {
-	const maxEntries, maxName, maxKind, maxToken = 32, 63, 64, 32768
+	const maxEntries = 32
 
 	var answer workload.Credentials
 
@@ -172,18 +172,9 @@ func takeCredentials(data []byte) (credentialAnswer, error) {
 	seen := make(map[string]bool)
 
 	for index, entry := range answer.Credentials {
-		if !credentialLength(entry.Name, maxName) {
-			return credentialAnswer{}, fmt.Errorf(
-				"credential entry %d has an invalid name: %w", index+1, errCredentialAnswer,
-			)
-		}
-
-		kindLength := utf8.RuneCountInString(entry.Kind)
-		if kindLength > maxKind || !credentialLength(string(entry.Token), maxToken) {
-			return credentialAnswer{}, fmt.Errorf(
-				"credential entry %d has an invalid token or kind: %w",
-				index+1, errCredentialAnswer,
-			)
+		err = checkCredential(index, entry)
+		if err != nil {
+			return credentialAnswer{}, err
 		}
 
 		if entry.Kind != workloads.GitHubTokenKind {
@@ -206,6 +197,25 @@ func takeCredentials(data []byte) (credentialAnswer, error) {
 	}
 
 	return got, nil
+}
+
+func checkCredential(index int, entry workload.Credential) error {
+	const maxName, maxKind, maxToken = 63, 64, 32768
+
+	if !credentialLength(entry.Name, maxName) {
+		return fmt.Errorf(
+			"credential entry %d has an invalid name: %w", index+1, errCredentialAnswer,
+		)
+	}
+
+	if utf8.RuneCountInString(entry.Kind) > maxKind ||
+		!credentialLength(string(entry.Token), maxToken) {
+		return fmt.Errorf(
+			"credential entry %d has an invalid token or kind: %w", index+1, errCredentialAnswer,
+		)
+	}
+
+	return nil
 }
 
 func appendPlaceholder(
