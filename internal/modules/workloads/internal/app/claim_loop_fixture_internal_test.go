@@ -32,12 +32,13 @@ type workerDisk struct {
 	boots, stops, causes int
 	causeError           error
 	prepareError         error
+	keepError            error
 	intentWritten        func()
 }
 
 func (d *workerDisk) OpenOutput(
 	ctx context.Context, start workloads.Folder, stream workloads.Stream,
-) (io.ReadCloser, error) {
+) (io.ReadSeekCloser, error) {
 	if d.outputDir == "" {
 		return d.noFolders.OpenOutput(ctx, start, stream)
 	}
@@ -55,6 +56,44 @@ func (d *workerDisk) OpenOutput(
 	}
 
 	return file, nil
+}
+
+func (d *workerDisk) Parts(
+	_ context.Context, _ workloads.Folder, stream workloads.Stream,
+) ([]int64, error) {
+	if d.outputDir == "" {
+		return nil, nil
+	}
+
+	var sizes []int64
+
+	data, err := os.ReadFile(filepath.Clean(filepath.Join(d.outputDir, string(stream)+"-parts")))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+
+	if err == nil {
+		err = gob.NewDecoder(bytes.NewReader(data)).Decode(&sizes)
+	}
+
+	return sizes, errors.Join(err)
+}
+
+func (d *workerDisk) KeepParts(
+	_ context.Context, _ workloads.Folder, stream workloads.Stream, sizes []int64,
+) error {
+	if d.keepError != nil {
+		return d.keepError
+	}
+
+	var data bytes.Buffer
+
+	err := gob.NewEncoder(&data).Encode(sizes)
+	if err != nil {
+		return errors.Join(err)
+	}
+
+	return os.WriteFile(filepath.Join(d.outputDir, string(stream)+"-parts"), data.Bytes(), 0o600)
 }
 
 func (d *workerDisk) Scan(context.Context) workloads.Folders {

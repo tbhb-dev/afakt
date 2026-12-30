@@ -42,12 +42,24 @@ type Folders interface {
 	Cause(ctx context.Context, start workloads.Folder, cause workloads.Cause) error
 	// Stop ends a supervisor with the grace of the stored cause.
 	Stop(ctx context.Context, start workloads.Folder) error
-	// OpenOutput opens the retained bytes of a stream after the supervisor is gone.
+	// OpenOutput opens the retained bytes of a stream. They only grow while the
+	// start's supervisor runs.
 	OpenOutput(
 		ctx context.Context,
 		start workloads.Folder,
 		stream workloads.Stream,
-	) (io.ReadCloser, error)
+	) (io.ReadSeekCloser, error)
+	// Parts returns the sizes, in order, of the parts of a stream that the worker
+	// has set out to send.
+	Parts(ctx context.Context, start workloads.Folder, stream workloads.Stream) ([]int64, error)
+	// KeepParts stores those sizes so that they last. A part goes only after that,
+	// because the server takes it again only with the same bytes.
+	KeepParts(
+		ctx context.Context,
+		start workloads.Folder,
+		stream workloads.Stream,
+		sizes []int64,
+	) error
 	Taking
 }
 

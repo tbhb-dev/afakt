@@ -101,13 +101,37 @@ func (s Server) Stop(ctx context.Context, start workloads.Folder) error {
 // OpenOutput opens a stream kept in the start's folder.
 func (s Server) OpenOutput(
 	ctx context.Context, start workloads.Folder, stream workloads.Stream,
-) (io.ReadCloser, error) {
+) (io.ReadSeekCloser, error) {
 	provider, err := s.open(ctx)
 	if err != nil {
 		return nil, err
 	}
 
 	return provider.OpenOutput(start, stream)
+}
+
+// Parts reads the sizes of the parts of a stream that the worker set out to send.
+func (s Server) Parts(
+	ctx context.Context, start workloads.Folder, stream workloads.Stream,
+) ([]int64, error) {
+	provider, err := s.open(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	return provider.Parts(start, stream)
+}
+
+// KeepParts stores those sizes in the start's folder.
+func (s Server) KeepParts(
+	ctx context.Context, start workloads.Folder, stream workloads.Stream, sizes []int64,
+) error {
+	provider, err := s.open(ctx)
+	if err != nil {
+		return err
+	}
+
+	return provider.KeepParts(start, stream, sizes)
 }
 
 // Prepare gets the images of a start, without booting. It refuses a start whose

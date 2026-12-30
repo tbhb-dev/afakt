@@ -48,8 +48,16 @@ func (noFolders) OpenOutput(
 	context.Context,
 	workloads.Folder,
 	workloads.Stream,
-) (io.ReadCloser, error) {
+) (io.ReadSeekCloser, error) {
 	return nil, fs.ErrNotExist
+}
+
+func (noFolders) Parts(context.Context, workloads.Folder, workloads.Stream) ([]int64, error) {
+	return nil, nil
+}
+
+func (noFolders) KeepParts(context.Context, workloads.Folder, workloads.Stream, []int64) error {
+	return nil
 }
 
 // disks stands in for the folders of the workloads from the server.

@@ -37,6 +37,8 @@ type delivery struct {
 	work attempts
 	// told has the folders whose outcome the server has taken in this run.
 	told marks
+	// sent has how far the output of each stream is sent.
+	sent progresses
 }
 
 // deliver does that work from the first report on, until ctx ends. It sends to
@@ -106,18 +108,21 @@ func (d *delivery) clean(ctx context.Context, start workloads.Folder) {
 }
 
 // send sends what's due for a start: its end once the virtual machine is gone,
-// and before that its outcome, once. Each message has a turn of its own, so
-// that none waits behind one that the server doesn't answer.
+// and before that its output as it grows, and its outcome, once. Each message has
+// a turn of its own, so that none waits behind one that the server doesn't
+// answer. The output and the end share theirs, so that two never send one part.
 func (d *delivery) send(ctx context.Context, sender workloads.Claim, start workloads.Folder) {
-	result, decided := start.Result()
-	if !decided || !start.Gone && d.told.has(start.Dir) {
-		return
-	}
-
 	sender.StartID, sender.Reservation = start.StartID, start.Reservation
 	failed := func(err error) {
 		d.log.WarnContext(ctx, "the server didn't take a message about a start",
 			"start", start.StartID, "error", err)
+	}
+	turn := "output and end " + start.Dir
+	d.sendLive(ctx, sender, start, turn, failed)
+
+	result, decided := start.Result()
+	if !decided || !start.Gone && d.told.has(start.Dir) {
+		return
 	}
 
 	if !start.Gone {
@@ -136,7 +141,7 @@ func (d *delivery) send(ctx context.Context, sender workloads.Claim, start workl
 		return
 	}
 
-	d.work.start(ctx, "end "+start.Dir, func() error {
+	d.work.start(ctx, turn, func() error {
 		err := d.sendOutput(ctx, sender, start, &result)
 		if err != nil {
 			return d.refused(ctx, start, err)
@@ -157,6 +162,18 @@ func (d *delivery) send(ctx context.Context, sender workloads.Claim, start workl
 
 		return errors.Join(err)
 	}, failed)
+}
+
+// sendLive sends the output of a start that may still run, in the start's turn.
+func (d *delivery) sendLive(
+	ctx context.Context, sender workloads.Claim, start workloads.Folder,
+	turn string, failed func(error),
+) {
+	if start.Gone || !start.Claimed {
+		return
+	}
+
+	d.work.start(ctx, turn, func() error { return d.liveOutput(ctx, sender, start) }, failed)
 }
 
 // refused records a refusal, after which nothing about the start goes to the
