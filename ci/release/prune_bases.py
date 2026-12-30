@@ -38,7 +38,6 @@ from typing import TYPE_CHECKING
 from prune import (
     CEILING,
     PACKAGES,
-    RELEASE,
     blobs,
     children,
     delete,
@@ -62,6 +61,8 @@ IMAGES = (
     "vm-base-hyperv-amd64",
 )
 PINS = ":(glob)**/images.txt"
+# A development image tag, or a next- image tag in the same VM image package.
+IMAGE_TAG = re.compile(r"(?:next-)?v\d+\.\d+\.0-dev\.(\d+)_([0-9a-f]{7,40})")
 SIGNATURE = re.compile(r"sha256-([0-9a-f]{64})")
 MAX_AGE = timedelta(days=30)
 # The image of a younger signature may still be on its way.
@@ -132,7 +133,7 @@ def last_published(listed: Versions) -> Dates:
     for digest, version in listed.items():
         created = datetime.fromisoformat(version["created_at"])
         builds = [
-            build for tag in tags_of(version) if (build := RELEASE.fullmatch(tag))
+            build for tag in tags_of(version) if (build := IMAGE_TAG.fullmatch(tag))
         ]
         if not builds:
             dates[digest] = created
@@ -174,7 +175,7 @@ def find_stale(
         if digest in dates
         and dates[digest] < now - MAX_AGE
         and digest not in pins
-        and all(RELEASE.fullmatch(tag) for tag in tags_of(version))
+        and all(IMAGE_TAG.fullmatch(tag) for tag in tags_of(version))
         # Nothing but a signature shows what an untagged version is.
         and (tags_of(version) or digest in signed)
     }
@@ -224,19 +225,30 @@ def make_entries(
 def may_go(listed: Versions, images: set[str], dates: Dates) -> list[str]:
     """Return the images that the ceiling may take, oldest first.
 
-    It never takes the newest one, one of unknown date, or one with another tag.
+    It never takes the newest image of either kind, one of unknown date, or one
+    with another tag.
     """
 
     def age(digest: str) -> tuple[datetime, str]:
         return dates[digest], digest
 
-    newest = max(images & dates.keys(), key=age, default=None)
+    def is_next(digest: str) -> bool:
+        tags = tags_of(listed[digest])
+        return bool(tags) and all(
+            tag == "next" or tag.startswith("next-") for tag in tags
+        )
+
+    dated = images & dates.keys()
+    newest = {
+        max((d for d in dated if is_next(d) == kind), key=age, default=None)
+        for kind in (False, True)
+    }
     return sorted(
         (
             digest
-            for digest in images - {newest}
+            for digest in images - newest
             if digest in dates
-            and all(RELEASE.fullmatch(tag) for tag in tags_of(listed[digest]))
+            and all(IMAGE_TAG.fullmatch(tag) for tag in tags_of(listed[digest]))
         ),
         key=age,
     )
