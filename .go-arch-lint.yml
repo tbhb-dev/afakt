@@ -170,6 +170,9 @@ components:
   in_web: {in: internal/adapter/inbound/web}
   in_webhook: {in: internal/adapter/inbound/webhook}
   in_guestconn: {in: internal/adapter/inbound/guestconn}
+  # RFC 0018's modules, one for each folder
+  mod_web: {in: internal/modules/web}
+  mod_web_site: {in: internal/modules/web/internal/site}
   # outbound adapters, one each
   out_temporalserver: {in: internal/adapter/outbound/temporalserver}
   out_dialect: {in: internal/adapter/outbound/store/dialect}
@@ -193,6 +196,7 @@ components:
   out_vmprovidertest: {in: internal/adapter/outbound/vmprovider/vmprovidertest}
   out_secretstoretest: {in: internal/adapter/outbound/secretstore/secretstoretest}
   out_secretstore: {in: internal/adapter/outbound/secretstore}
+  out_secretstore_encrypted: {in: internal/adapter/outbound/secretstore/encrypted}
   out_secretprovider_githubpackages: {in: internal/adapter/outbound/secretprovider/githubpackages}
   out_secretprovider_claudecode: {in: internal/adapter/outbound/secretprovider/claudecode}
   out_secretprovider_agylogin: {in: internal/adapter/outbound/secretprovider/agylogin}
@@ -287,6 +291,13 @@ components:
   guest_runtime: {in: internal/guest/runtime}
   guest_tasklog: {in: internal/guest/tasklog}
   guest_hosttest: {in: internal/guest/hostconn/hosttest}  # the guest's end against the host's
+  platform_capture: {in: internal/platform/capture}  # patch writes through it
+  # the guest of the workloads module
+  workloads_guest_launch: {in: internal/modules/workloads/internal/guest/launch}
+  workloads_guest_launch_launcher: {in: internal/modules/workloads/internal/guest/launch/testdata/launcher}
+  workloads_guest_launch_limits: {in: internal/modules/workloads/internal/guest/launch/limits}
+  workloads_guest_patch: {in: internal/modules/workloads/internal/guest/patch}
+  workloads_guest_tasklog: {in: internal/modules/workloads/internal/guest/tasklog}
   # composition roots
   boot_agent: {in: internal/bootstrap/agent}
   boot_kb: {in: internal/bootstrap/kb}
@@ -535,6 +546,8 @@ deps:
                   workflow, activities, out_temporalserver, s_idbytes, drv_files, s_atomicfile]
     canUse: [temporal_sdk, rapid]
   in_web: {mayDependOn: [in_web]}
+  mod_web: {mayDependOn: [mod_web], canUse: [toml]}  # Only a test can use toml.
+  mod_web_site: {mayDependOn: [mod_web_site]}
   in_webhook: {mayDependOn: [in_webhook, domain_event, domain_secret], canUse: [xrate]}
   in_guestconn:
     mayDependOn: [in_guestconn, domain_typeid, s_guestconn, s_idbytes, s_wirecheck, s_guestrules, api_guest]
@@ -565,7 +578,8 @@ deps:
   out_storetest:
     mayDependOn: [app_content, app_llmprofiles, app_ownership, app_secrets, domain_history,
                   domain_integration, domain_llmprofile, domain_ownership, domain_project, domain_secret,
-                  domain_typeid, domain_worker, domain_workload, out_records, out_secretstoretest, s_idbytes]
+                  domain_typeid, domain_worker, domain_workload, out_records, out_secretstore_encrypted,
+                  out_secretstoretest, s_idbytes]
     canUse: [rapid]
   out_nats: {mayDependOn: [app_content, domain_event, domain_workload, out_nats, s_faults, api_events], canUse: [nats]}
   out_kbmarkdown: {mayDependOn: [domain_kb, app_kb, out_kbmarkdown], canUse: [goldmark, yaml, rapid]}
@@ -578,6 +592,8 @@ deps:
     canUse: [rapid]
   out_gitsnapshot: {mayDependOn: [domain_kb, app_kb]}
   out_secretstoretest: {mayDependOn: [app_secrets, domain_secret, out_secretstoretest]}
+  out_secretstore_encrypted:
+    mayDependOn: [domain_secret, out_secretstore_encrypted]
   out_secretstore:
     mayDependOn: [app_secrets, domain_secret, driver_secret, out_secretstore, out_secretstoretest, s_safego]
     canUse: [cgo, rapid]  # Only a test can use rapid.
@@ -745,6 +761,17 @@ deps:
     canUse: [containerd, xsys, pty, rapid]  # Only a test can use rapid.
   guest_tasklog: {mayDependOn: [guest_tasklog]}
 
+  platform_capture: {mayDependOn: [platform_capture]}
+  workloads_guest_launch:
+    mayDependOn: [workloads_guest_launch]
+    canUse: [xsys, pty, rapid]  # Only a test can use rapid.
+  workloads_guest_launch_launcher: {mayDependOn: [workloads_guest_launch]}
+  workloads_guest_launch_limits: {mayDependOn: [workloads_guest_launch], canUse: [containerd]}
+  workloads_guest_patch:
+    mayDependOn: [workloads_guest_patch, platform_capture]
+    canUse: [xsys, rapid]  # Only a test can use rapid.
+  workloads_guest_tasklog: {mayDependOn: [workloads_guest_tasklog]}
+
   guest_hosttest:
     mayDependOn: [guest_agent, guest_capture, guest_hostconn, guest_runtime, guest_tasklog, in_guestconn, s_guestconn,
                   api_guest]
@@ -866,7 +893,8 @@ deps:
                   s_health, in_httpapi, in_web, in_webhook,
                   s_testkit,  # Only a test writes the stand-ins for the vendors' tools.
                   out_temporalserver, out_sqlite, out_postgres,
-                  out_nats, out_secretstore, out_imagecache, out_vmimage, out_vmimagetest, out_releasebundle,
+                  out_nats, out_secretstore, out_secretstore_encrypted, out_imagecache, out_vmimage,
+                  out_vmimagetest, out_releasebundle,
                   out_vmprovider_local, out_secretstoretest, out_vendortool, out_secretprovider_agylogin,
                   out_secretprovider_claudecode,
                   out_secretprovider_codexlogin, out_secretprovider_githubpackages,
