@@ -101,13 +101,14 @@ Failed checks come first, and the others follow in the order of the catalog.
 
 ## How old the answer may be
 
-A fault has to show within minutes, also in a window that a person leaves open for hours. For that reason, the screen sends its requests again every 30 seconds for as long as somebody can see it. Nobody should notice a refresh unless it brings news, which rules out a loading state. Hidden windows wait.
+A fault has to show within minutes, also in a window that a person leaves open for hours. For that reason, the screen sends its requests again every 30 seconds for as long as somebody can see it. Nobody should notice a quick refresh unless it brings news. The results stay where they're shown, and an answer that takes longer than 200 ms turns a small spinner at the Refresh button. A request with no answer after ten seconds counts as failed. Hidden windows wait.
 
 ## States of the screen
 
 | State | When | First line | Below it |
 | --- | --- | --- | --- |
-| Loading | No answer has arrived | Asking the server | Nothing. No check looks passed or failed yet |
+| Loading | No answer has arrived | Asking the server | A [skeleton](../../design/patterns/loading.mdx) in place of the checks. No check looks passed or failed yet |
+| Refreshing | A refresh takes longer than 200 ms | As before it | As before it, with a spinner at the Refresh button |
 | Passed | Every check is `true` | 6 of 6 checks pass | The checks |
 | Failed | At least one check is `false`. The status is still 200 | 1 of 6 checks fails | The failed checks with their meaning and help, then the others |
 | Empty | The answer is `{"status":"ok"}`, because the server has nothing to check | The server answers | It has no checks |

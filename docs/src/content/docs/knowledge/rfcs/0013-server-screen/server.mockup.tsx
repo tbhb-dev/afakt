@@ -25,7 +25,26 @@ const CHECKS = [
   { id: 'modelSocket', words: 'Socket for workloads and workers', means: 'New connections for model requests and repository downloads fail.' },
 ]
 
-function Page({ line, asOf, version = '0.4.0', children }: { line: ReactNode; asOf?: string; version?: string | null; children?: ReactNode }) {
+// Stand-ins for two parts that the design system lacks. A spinner turns while a refresh takes long.
+function Spinner() {
+  return (
+    <>
+      <span className="spinner" aria-hidden="true" />
+      <span className="still">Refreshing</span>
+    </>
+  )
+}
+
+type PageProps = { line: ReactNode; asOf?: string; version?: string | null; refreshing?: boolean; children?: ReactNode }
+
+function Page({ line, asOf, version = '0.4.0', refreshing = false, children }: PageProps) {
+  // Beside the button, so the button keeps its width, its place and the focus.
+  const action = (
+    <span className="refresh">
+      {refreshing && <Spinner />}
+      <Button>Refresh</Button>
+    </span>
+  )
   return (
     <AppShell>
       <AppShellHeader>
@@ -42,7 +61,7 @@ function Page({ line, asOf, version = '0.4.0', children }: { line: ReactNode; as
       <AppShellContent>
         <div className="screen">
           <div>
-            <PageHeader title="Server" action={<Button>Refresh</Button>} asOf={asOf}>{line}</PageHeader>
+            <PageHeader title="Server" action={action} asOf={asOf}>{line}</PageHeader>
             {/* Which server this is, in view at any window size. A person may have more than one. */}
             <p className="quiet">http://afakt.localhost{version && ` · version ${version}`}</p>
           </div>
@@ -87,6 +106,20 @@ function Checks({ failed = [], stale = false }: { failed?: string[]; stale?: boo
   )
 }
 
+// Before the first answer, shapes hold the place of the checks. They claim no number and no result.
+function ContentSkeleton() {
+  return (
+    <section className="group" aria-labelledby="checks" aria-busy="true">
+      <h2 id="checks">Checks</h2>
+      <div className="skeleton" aria-hidden="true">
+        <span />
+        <span />
+        <span />
+      </div>
+    </section>
+  )
+}
+
 // What needs a person somewhere else on this server. With nothing to say, there's no line.
 function Elsewhere() {
   return (
@@ -99,7 +132,16 @@ function Elsewhere() {
 
 export default function Server() {
   const state = new URLSearchParams(window.location.search).get('state')
-  if (state === 'loading') return <Page line="Asking the server" version={null} />
+  if (state === 'loading') return (
+    <Page line="Asking the server" version={null}>
+      <ContentSkeleton />
+    </Page>
+  )
+  if (state === 'refreshing') return (
+    <Page line="6 of 6 checks pass" asOf={NOW} refreshing>
+      <Checks />
+    </Page>
+  )
   if (state === 'error') return (
     <Page line="The server doesn’t answer" version={null}>
       <p>Start it on its own computer:</p>
