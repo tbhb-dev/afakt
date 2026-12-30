@@ -60,7 +60,11 @@ func New(deps Deps) (*Handler, error) {
 	const schemas = "workloads/v1/schemas/"
 
 	guard, err := apiwire.Guard(api.Schemas, map[string]apiwire.Route{
-		"POST /api/v1/workloads": {Schema: schemas + "WorkloadSpec.yaml", Limit: 0, Refusal: unpinned},
+		"POST /api/v1/workloads": {
+			Schema:  schemas + "WorkloadSpec.yaml",
+			Limit:   0,
+			Refusal: unpinned,
+		},
 		"POST /api/v1/workloads/{id}/starts/{start}/stop": {
 			Schema: schemas + "WorkloadStopRequest.yaml", Limit: 0, Refusal: nil,
 		},

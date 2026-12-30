@@ -80,7 +80,8 @@ func TestGuardLimit(t *testing.T) {
 	mux.Handle("POST /v1/x", guard(http.HandlerFunc(
 		func(writer http.ResponseWriter, _ *http.Request) {
 			writer.WriteHeader(http.StatusNoContent)
-		})))
+		},
+	)))
 
 	for body, want := range map[string]int{
 		`{"a":12}`:  http.StatusNoContent,
