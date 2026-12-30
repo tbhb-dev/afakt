@@ -65,17 +65,19 @@ func TestWorkerSendsOutputInParts(t *testing.T) {
 			}
 
 			// A fresh worker knows the output files, but no upload progress.
+			first := sender
+			sender.Run++
 			loop = workerLoop(disk, server)
 			loop.send(t.Context(), sender, start)
 			loop.work.wait()
 
 			want := []workloads.OutputPart{
-				outputPart(sender, 0, data[:maxBytes]),
+				outputPart(first, 0, data[:maxBytes]),
 				outputPart(sender, 0, data[:maxBytes]),
 				outputPart(sender, maxBytes, data[maxBytes:]),
 			}
 			result := server.ended.Result
-			if !slices.Equal(parts, want) || !bytes.Equal(stored, data) ||
+			if !slices.Equal(parts, want) || !bytes.Equal(stored, data) || server.ended.Run != sender.Run ||
 				result.Stdout.Size != int64(len(data)) || result.Stdout.Missing || result.Stderr.Size != 0 ||
 				result.Stderr.Missing {
 				t.Fatalf("parts %+v, stored %d/%d bytes, result %+v", parts, len(stored), len(data), result)

@@ -21,7 +21,9 @@ func TestAll(t *testing.T) {
 		names = append(names, fault.String())
 	}
 
-	want := []string{"cached-image-damaged", "image-download-slow", "image-registry-unreachable"}
+	want := []string{
+		"cached-image-damaged", "image-download-slow", "image-registry-unreachable", "worker-identity-unavailable",
+	}
 	if !slices.Equal(names, want) {
 		t.Errorf("faults %q, want %q", names, want)
 	}

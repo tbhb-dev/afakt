@@ -216,7 +216,7 @@ func (s Server) readied(ctx context.Context) (vmprovider.Provider, error) {
 		return provider, err
 	}
 
-	binary, err := program.Find("afakt-workload")
+	binary, err := SupervisorBinary()
 	if err != nil {
 		return provider, errors.Join(err)
 	}
@@ -226,6 +226,13 @@ func (s Server) readied(ctx context.Context) (vmprovider.Provider, error) {
 	err = storage(provider)
 
 	return provider, errors.Join(err)
+}
+
+// SupervisorBinary finds the supervisor beside the worker.
+func SupervisorBinary() (string, error) {
+	binary, err := program.Find("afakt-workload")
+
+	return binary, errors.Join(err)
 }
 
 // storage checks the control path, makes the folders private, and prepares the disks.

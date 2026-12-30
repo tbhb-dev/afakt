@@ -12,7 +12,10 @@ go_binary(
     name = "afakt-worker-next",
     embed = [":afakt-worker-next_lib"],
     importpath = "go.tbhb.dev/afakt/cmd/afakt-worker-next",
-    pure = "on",
+    pure = select({
+        "@platforms//os:macos": "off",
+        "//conditions:default": "on",
+    }),
     x_defs = {"main.version": "{BUILD_EMBED_LABEL}"},
 )
 
@@ -27,6 +30,7 @@ go_library(
     ],
     importpath = "go.tbhb.dev/afakt/cmd/afakt-worker-next",
     deps = [
+        "//internal/modules/workloads/afaktworker",
         "//internal/platform/atomicfile",
         "//internal/platform/cli",
         "//internal/platform/cli/service",
@@ -39,6 +43,7 @@ go_library(
         "//internal/platform/ownership",
         "//internal/platform/privatefolder",
         "//internal/platform/telemetry",
+        "//sdk/go/worker",
         "//vendor/github.com/spf13/cobra",
     ],
 )

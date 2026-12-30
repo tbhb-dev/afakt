@@ -20,11 +20,9 @@ type Deps struct {
 	Open                    app.Open
 	Computer                app.Computer
 	Hypervisor              app.Hypervisor
-	Faults                  app.Faults
+	Faults                  app.WorkerFaults
 	Folders                 app.Folders
-	Sender                  app.Sender
-	Starts                  app.Starts
-	Ends                    app.Ends
+	Server                  app.WorkerServer
 }
 
 // Module runs the named worker.
@@ -48,9 +46,9 @@ func New(deps Deps) *Module {
 			Hypervisor: deps.Hypervisor,
 			Faults:     deps.Faults,
 			Folders:    deps.Folders,
-			Sender:     deps.Sender,
-			Starts:     deps.Starts,
-			Ends:       deps.Ends,
+			Sender:     deps.Server,
+			Starts:     deps.Server,
+			Ends:       deps.Server,
 			Gate:       gate,
 			Busy:       nil,
 		},

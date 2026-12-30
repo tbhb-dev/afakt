@@ -120,7 +120,7 @@ func serve(
 		return err
 	}
 
-	prog, err := build(cfg, log, conn, mods)
+	prog, err := build(ctx, cfg, version, log, conn, mods)
 	if err != nil {
 		conn.close(ctx)
 

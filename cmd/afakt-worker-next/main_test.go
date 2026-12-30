@@ -367,7 +367,7 @@ func newLifecycleModule(t *testing.T, saveClient func(*http.Client)) moduleSet {
 	t.Helper()
 
 	return moduleSet{
-		register: func(deps moduleDeps) ([]runnerFunc, error) {
+		register: func(_ context.Context, deps moduleDeps) ([]runnerFunc, error) {
 			if deps.name != "worker-1" {
 				t.Errorf("moduleDeps.name = %q, want worker-1", deps.name)
 			}
@@ -505,7 +505,7 @@ func newShutdownModule(
 	modCanceled chan struct{}, releaseMod <-chan struct{}, record func(string),
 ) moduleSet {
 	return moduleSet{
-		register: func(deps moduleDeps) ([]runnerFunc, error) {
+		register: func(_ context.Context, deps moduleDeps) ([]runnerFunc, error) {
 			deps.health.Ready("probe", func(context.Context) bool { return true })
 
 			return []runnerFunc{func(ctx context.Context) error {
@@ -594,7 +594,7 @@ func TestModuleErrorStopsWorker(t *testing.T) {
 	otherStopped := make(chan struct{})
 
 	mods := moduleSet{
-		register: func(_ moduleDeps) ([]runnerFunc, error) {
+		register: func(_ context.Context, _ moduleDeps) ([]runnerFunc, error) {
 			return []runnerFunc{
 				func(context.Context) error {
 					return errProbeBoom
@@ -644,7 +644,7 @@ func TestModuleStopTimeout(t *testing.T) {
 	defer close(release)
 
 	mods := moduleSet{
-		register: func(_ moduleDeps) ([]runnerFunc, error) {
+		register: func(_ context.Context, _ moduleDeps) ([]runnerFunc, error) {
 			return []runnerFunc{func(context.Context) error {
 				<-release
 

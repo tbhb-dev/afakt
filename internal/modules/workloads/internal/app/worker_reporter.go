@@ -75,7 +75,7 @@ type Reporter struct {
 	Open                    Open
 	Computer                Computer
 	Hypervisor              Hypervisor
-	Faults                  Faults
+	Faults                  WorkerFaults
 	Sender                  Sender
 	Folders                 Folders
 	Ends                    Ends

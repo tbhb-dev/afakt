@@ -15,9 +15,15 @@ x-afakt-fault-severity: 4
 x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 8
 x-afakt-fault-evidence: assumed
-x-afakt-tests: []
+x-afakt-tests:
+  - test: "internal/modules/workloads/internal/app/claim_output_internal_test.go#TestWorkerSendsOutputInParts"
+    shows: stand-in
+  - test: "internal/modules/workloads/internal/app/claim_output_internal_test.go#TestWorkerOutputStops"
+    shows: stand-in
 x-afakt-code:
   - file: internal/app/workload/content/output.go
+  - file: internal/modules/workloads/internal/app/claim_output.go
+    names: [sendOutput, sendStream]
 x-afakt-relations:
   handled-by: [../../../../../systems/worker.yaml]
 ---
@@ -26,7 +32,7 @@ x-afakt-relations:
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Worker](../../../../../systems/worker.yaml) | None | 4 | 2 | 8, critical | Assumed | No |
+| [Worker](../../../../../systems/worker.yaml) | None | 4 | 2 | 8, critical | Assumed | Stand in |
 
 The worker keeps the [output disk](../architecture/workloads/input-output.md#when-afakt-collects-it) until the server confirms that it has the files. The disk can go away before that.
 
@@ -42,23 +48,25 @@ Nobody can get the files back. Severity is 4 because people can lose work.
 
 The probability is a guess.
 
+For a claimed start, a stand-in server stores a part and loses the reply. The restarted worker sends the same bytes and offsets from the retained stream. Loss of the disk is covered by reading the code.
+
 ## Prevention
 
 The worker keeps the disk and tries again while it can't reach the server. A delete of the workload waits for the confirmation, unless a person forces it.
 
 ## Detection
 
-None, because nothing can report it yet. The design gives the output the reason `OutputLost`. A silent worker alone doesn't set it, because the worker can come back.
+The next worker marks a retained stream as `missing` in its end report if bytes are gone. The design gives files from the output disk the reason `OutputLost` once it proves their loss.
 
 ## Handling
 
 ### What afakt does
 
-Nothing yet, because this part isn't built.
+The next worker sends retained standard output and standard error after the virtual machine is gone. It waits to confirm the end until the sends succeed or the server stops accepting a stream. A missing stream file after a recorded start, a recorded loss, or a stream rejected at a server limit can leave the output marked missing. The upload keeps the retained files in place.
 
 ### What to do
 
-Nothing yet, because nobody can reach this path.
+Look in the worker's workload folder for any retained stream files.
 
 ### Not built yet
 
