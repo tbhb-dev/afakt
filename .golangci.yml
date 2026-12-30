@@ -499,7 +499,7 @@ linters:
         linters: [depguard]
         text: "^import '(crypto/ed25519)' is not allowed from list 'crypto building blocks'"
       # Reason: signs and parses Ed25519 keys for TUF release metadata
-      - path: '(^|/)internal/modules/afaktdistrib/internal/adapters/releaselist/[^/]+\.go$'
+      - path: '(^|/)internal/modules/afaktdistrib/afaktrelease/[^/]+\.go$'
         linters: [depguard]
         text: "^import '(crypto/ed25519)' is not allowed from list 'crypto building blocks'"
       # Reason: passes the Ed25519 signing key to releaselist for TUF metadata
@@ -511,7 +511,7 @@ linters:
         linters: [depguard]
         text: "^import '(crypto/ed25519)' is not allowed from list 'crypto building blocks'"
       # Reason: makes the keys of a test's own list, which releaselist signs
-      - path: '(^|/)internal/modules/afaktdistrib/internal/adapters/releaselist/releasetest/[^/]+\.go$'
+      - path: '(^|/)internal/modules/afaktdistrib/afaktdistribtest/[^/]+\.go$'
         linters: [depguard]
         text: "^import '(crypto/ed25519)' is not allowed from list 'crypto building blocks'"
       # Reason: generates and passes Ed25519 keys to releaselist for TUF root metadata
