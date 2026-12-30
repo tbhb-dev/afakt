@@ -16,7 +16,7 @@ sidebar: {order: 7}
 
 # What work waits for
 
-For each open [work item](work-items.md), [pull](pulls.md), [change](../change-management/changes.md), [release](../release-management/releases.md), [incident](../incident-management/incidents.md), and [problem](../problem-management/problems.md), afakt answers one question: who or what does it wait for, why, and since when? There can be two or more answers at once, and it shows them all. The server works this out in one place, so screens, commands, and notifications all agree.
+For each open [work item](work-items.md), [pull](pulls.md), [change](../change-management/changes.md), [release](../release-management/releases.md), [incident](../incident-management/incidents.md), [problem](../problem-management/problems.md), and [request](../request-management/requests.md), afakt answers one question: who or what does it wait for, why, and since when? There can be two or more answers at once, and it shows them all. The server works this out in one place, so screens, commands, and notifications all agree.
 
 **After a change to any record, the server works out again what waits for it.** Examples are a pull with that blocker, and everything below an item whose pause has ended. The [event](../events/index.md) is only about the record that changed. For limits and dates, the server has timers. Every five minutes, it also goes through everything that's open, in case it missed something.
 
@@ -39,6 +39,7 @@ This page is a proposal, except for the [settled points](index.md#settled-points
 | Another work item | Whoever that one waits for | Somebody adds the blocker, or the other one opens again | None |
 | Another pull | Whoever that one waits for | Somebody adds the blocker | None |
 | A [change](../change-management/changes.md) | Whoever that one waits for | Somebody writes it, or adds it as a blocker | None |
+| A [request](../request-management/requests.md#waiting) | Whoever that one waits for | Somebody adds it as a blocker | None |
 | A [target](../change-management/environments.md#changes-to-the-same-target) that another attempt has | Whoever works on that attempt | The change or the pull could start | 1 hour |
 | The end of a [hold](../change-management/environments.md#holds) | Whoever has to meet its condition, or else its author | The hold starts | 1 day |
 | A condition of a [channel](../release-management/publishing.md#channels) | afakt, or the person whose yes it needs | The release is ready for it | The condition's own time, or 1 day for a person |
@@ -90,6 +91,7 @@ One list shows a person everything that waits for them, across projects:
 - incidents and alarms that an agent has handed over to them, and those that only they can close,
 - questions that they have to answer, with the [sign-offs](questions.md#sign-offs) among them,
 - text from strangers that somebody has to accept,
+- [requests](../request-management/requests.md) that they handle, or that ask them for something that's missing,
 - improvements and other work that needs their yes,
 - reviews that wait for their verdict,
 - fixes and drafts of their own pulls,

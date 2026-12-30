@@ -49,7 +49,7 @@ These pages have the rest:
 
 The diagram also leaves out `dropped` and the way back to `checking` after a change to the item. Both can follow any state.
 
-An item without an intent or criteria goes to `writing` at once (proposed). An agent as its reviewer would only say what a program already knows. If the text comes from a stranger, nothing starts until somebody with access [accepts it](../../../project-management/integrations.md#edits-from-outside).
+An item without an intent or criteria goes to `writing` at once (proposed). An agent as its reviewer would only say what a program already knows. A stranger's issue doesn't make an item, but a [request](../../../request-management/handling.md#strangers).
 
 ## Moves
 

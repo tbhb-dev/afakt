@@ -99,7 +99,7 @@ An event goes to the project whose integration has it in its scope. On a forge, 
 
 **Closing an issue is a request too.** The work item becomes `done` only if it meets [the conditions](../work-management/work-items.md#conditions-for-done), and otherwise the issue opens again, with a comment that says what's missing. When somebody closes it as not planned, afakt drops the item with that reason, unless it still has an open child, pull, or change. In that case, the issue opens again too.
 
-**People without access can still report something.** In a public repository, anybody can open an issue. It becomes an open work item, and its text becomes the description. The [intent](../work-management/work-items.md#intent) is still missing, because a stranger can't start any work. Somebody with access accepts the item by writing one, or by adopting the text. Agents don't get the text before that, because it could try to give them orders. Comments, reviews, and pulls by strangers wait in the same way. Once somebody has accepted the issue, afakt reverts a stranger's changes to it like any other edit without permission.
+**People without access can still report something.** In a public repository, anybody can open an issue. It becomes a [request](../request-management/handling.md#strangers), and not a work item. Agents don't get its title or text until somebody with access accepts them, because either could try to give them orders. Comments, reviews, and pulls by strangers wait in the same way. Once somebody has accepted the issue, afakt reverts a stranger's changes to it like any other edit without permission. The stranger can still close it, which withdraws the request.
 
 ## Outages
 

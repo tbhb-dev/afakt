@@ -1,7 +1,7 @@
 ---
 type: System
 title: work service
-description: Keeps the work items, pulls, questions, incidents, problems, changes, and releases of each project, and says what has to happen next.
+description: Keeps the work items, pulls, questions, requests, incidents, problems, changes, and releases of each project, and says what has to happen next.
 x-afakt-id: 01maxh0bd7fwys3qt9npcte4p6
 x-afakt-system-status: draft
 x-afakt-relations:

@@ -1,0 +1,53 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+vars: {
+  d2-config: {
+    layout-engine: elk
+  }
+}
+
+classes: {
+  elsewhere: {
+    style.stroke-dash: 5
+  }
+}
+
+direction: right
+
+requester: "Person, agent,\nafakt, or stranger"
+issue: "Issue in a\npublic tracker" {
+  class: elsewhere
+}
+work: "Waiting work" {
+  class: elsewhere
+}
+question: Question {
+  class: elsewhere
+}
+request: Request {
+  style.bold: true
+}
+handler: "Program, agent,\nor person"
+item: Work item {
+  class: elsewhere
+}
+change: Change {
+  class: elsewhere
+}
+pull: Pull {
+  class: elsewhere
+}
+incident: Incident {
+  class: elsewhere
+}
+
+requester -> request: files
+issue -> request: can stand for
+work -> request: waits for
+question -> request: asks about
+handler -> request: "one at\na time"
+request -> item: can lead to
+request -> change: can lead to
+request -> pull: can lead to
+request -> incident: can lead to

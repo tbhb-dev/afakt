@@ -32,7 +32,7 @@ Workflows outside this area never see an event from the forge. Read changes the 
 | A pull merges or closes | The state of the pull and of its merge | The workflows of the pull, of its items, and of the pulls that it blocks. If the pull is a step of an [attempt](../../change-management/changes.md#attempts), also that attempt |
 | A pull with configuration files merges, and it isn't part of an attempt | The same, and a [new change](read/storing.md#merges-of-configuration-files) that applies the commit | The same, and the change, whose workflow the work service starts |
 | A push to a branch | The newest commit in the branch's record | The pulls for that branch, since they may have a conflict now |
-| Somebody opens an issue | A new work item. A stranger's waits until a person accepts it | Its workflow, which starts nothing before that |
+| Somebody opens an issue | A new work item, or a [request](../../request-management/handling.md#strangers) if a stranger opens it | The item's workflow. For a stranger's issue, only after a person accepts it |
 | Somebody edits or closes an issue | The work item, if [the person may do that](read/storing.md#edits-that-need-a-right) | The item |
 | A person answers in a comment | An answer | The question |
 

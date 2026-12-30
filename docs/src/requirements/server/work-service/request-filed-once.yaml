@@ -1,0 +1,23 @@
+---
+type: Requirement
+tags:
+  - work
+x-afakt-id: 01mb287nn6ft38pk52y230tdep
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a filing that already made a request arrives again
+  system: work service
+  shall: keep the one request and not add another
+x-afakt-reason: An event from outside can arrive twice, and a caller can repeat a call that didn't get an answer.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/see-whats-going-on.yaml"
+x-afakt-verification:
+  repeated-event:
+    method: test
+    level: part
+    shows: The same event for an issue arrives twice, and the project has one request.
+  repeated-call:
+    method: test
+    level: part
+    shows: An agent repeats a filing with the same key, and gets the request from the first call.

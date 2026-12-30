@@ -1,0 +1,24 @@
+---
+type: Requirement
+tags:
+  - work
+x-afakt-id: 01mb287m9peqja26d69hkrtx9e
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a record comes from a request
+  system: work service
+  shall: ask for the same reviews, verdicts, and yes as for one that nobody requested
+x-afakt-reason: Otherwise a program could get around a limit by asking for what it may not do.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/unattended-without-risk.yaml"
+    - "../../../needs/decide-spending.yaml"
+x-afakt-verification:
+  loop:
+    method: test
+    level: part
+    shows: A loop files a request that leads to a work item. The item has the loop as its origin and waits for the operator, as an item that the loop writes itself would.
+  reserved-change:
+    method: test
+    level: part
+    shows: A request leads to a change that needs the operator's yes. Closing the request as fulfilled doesn't let an attempt start.

@@ -42,7 +42,7 @@ try {
     "Building block view", "Runtime view", "Deployment view", "Cross-cutting concepts", "Architecture decisions",
     "Quality requirements", "Risks and technical debt", "Agents", "Workloads", "Workspaces", "Artifacts", "Secrets", "MCP gateway", "MCP server", "Audit log", "FDIR", "Observability", "Web UI", "Alarms",
     "Events", "GitHub webhooks",
-    "Project management", "Work management",
+    "Project management", "Work management", "Request management",
     "Incident management", "Problem management", "Change management", "Release management",
     "Service levels",
   ]])
