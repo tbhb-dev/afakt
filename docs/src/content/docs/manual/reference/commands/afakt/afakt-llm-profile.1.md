@@ -34,7 +34,7 @@ afakt llm profile create LLM-PROVIDER NAME [--secret SECRET]
 
 An LLM profile is a name for one secret of an LLM provider, such as `claude-code:primary`. The provider comes before the colon, and a name that you choose comes after it. With two profiles, you can use two subscriptions of the same provider, such as `claude-code:work` and `claude-code:home`.
 
-The server keeps profiles in its database, and the secrets in your keychain. On a Mac, both are still there after a restart of the server, and you don't sign in again. A profile never contains the secret itself.
+The server keeps profiles in its database, and the secrets in your keychain or, with [`AFAKT_SECRET_KEY_FILE`](afakt-server-start.1.md#environment), encrypted in the database too. Both are still there after a restart of the server, and you don't sign in again. A profile never contains the secret itself.
 
 To use one, start a workload [with `--llm-profile`](afakt-workload-create.1.md#options).
 

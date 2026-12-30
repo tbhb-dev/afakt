@@ -57,7 +57,7 @@ func checkExpiry(profile llmprofile.Ref, expiresAt time.Time) *RefusalError {
 func signInNotRenewed(profile llmprofile.Ref) *RefusalError {
 	return finalRefusal(http.StatusForbidden, "sign-in-not-renewed",
 		"LLM profile "+profile.String()+": afakt couldn't renew its sign-in. "+
-			"Check the server log, keychain, network, and "+string(profile.Provider)+". "+
+			"Check the server log, secret store, network, and "+string(profile.Provider)+". "+
 			"If renewal still fails, sign in again and update the profile")
 }
 
