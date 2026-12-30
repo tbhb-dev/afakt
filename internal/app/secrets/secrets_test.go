@@ -24,26 +24,31 @@ const madeUp = "made-up-value-7f3a"
 // provider is a made-up provider that does what its function says.
 type provider func(context.Context) error
 
-func (provider) Clean(value secret.Bytes) (secret.Result, error) {
+func (provider) Complete(data secret.Data) (secret.Result, error) {
 	var result secret.Result
 
-	result.Value = value
+	result.Data = data
 
 	return result, nil
 }
 
 func (p provider) Check(
-	ctx context.Context, _ string, _ secret.Bytes,
+	ctx context.Context, _ string, _ secret.Data,
 ) (secret.Account, error) {
 	return secret.Account{Name: "made-up", Expires: time.Time{}}, p(ctx)
 }
 
 func (p provider) Refresh(
-	ctx context.Context, _ string, _ secret.Bytes,
+	ctx context.Context, _ string, old secret.Data,
 ) (secret.Result, error) {
 	var result secret.Result
 
-	result.Value = secret.NewBytes([]byte(madeUp))
+	kind := secret.CodexLogin
+	if old.Text(secret.AgyLogin.Field()) != "" {
+		kind = secret.AgyLogin
+	}
+
+	result.Data = secret.TextData(kind.Field(), madeUp)
 
 	return result, p(ctx)
 }
@@ -92,7 +97,7 @@ func check(t *testing.T, test testCase) {
 	}
 
 	start := time.Now()
-	account, err := secrets.Check(ctx, test.run, "", secret.NewBytes([]byte(madeUp)))
+	account, err := secrets.Check(ctx, test.run, "", secret.TextData("token", madeUp))
 	took := time.Since(start)
 
 	// A cancelled or late call still has to end inside the bubble.
@@ -126,27 +131,27 @@ func captureLogs(t *testing.T) *bytes.Buffer {
 	return logs
 }
 
-// crashing panics with the value that it has to clean.
+// crashing panics with the data that it has to complete.
 type crashing struct{ provider }
 
-func (crashing) Clean(value secret.Bytes) (secret.Result, error) {
-	panic(string(value.Reveal()))
+func (crashing) Complete(data secret.Data) (secret.Result, error) {
+	panic(data.Text("token"))
 }
 
 //nolint:paralleltest // It reads the default logger, which is global.
-func TestCleanPanic(t *testing.T) {
+func TestCompletePanic(t *testing.T) {
 	logs := captureLogs(t)
 
 	var err error
 
-	// Clean can return before the log has the panic. The bubble waits for both.
+	// Complete can return before the log has the panic. The bubble waits for both.
 	synctest.Test(t, func(t *testing.T) {
-		_, err = secrets.Clean(t.Context(), crashing{nil}, secret.NewBytes([]byte(madeUp)))
+		_, err = secrets.Complete(t.Context(), crashing{nil}, secret.TextData("token", madeUp))
 	})
 
 	failure, ok := errors.AsType[*secret.Error](err)
 	if !ok || failure.Code != secret.Internal {
-		t.Errorf("Clean() = %v, want %s", err, secret.Internal)
+		t.Errorf("Complete() = %v, want %s", err, secret.Internal)
 	}
 
 	if text := fmt.Sprintf("%v %#v %s", err, err, logs); strings.Contains(text, madeUp) ||

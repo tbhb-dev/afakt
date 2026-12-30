@@ -32,7 +32,7 @@ func TestCheckExpiry(t *testing.T) {
 		for _, left := range values.Draw(run, "seconds to expiry") {
 			raw := authJSON("check", oldAcct, time.Now().Unix()+left, 0)
 
-			account, err := provider.Check(run.Context(), "", secret.NewBytes([]byte(raw)))
+			account, err := provider.Check(run.Context(), "", secret.TextData("auth", raw))
 			if err != nil || account.Name != "" || !account.Expires.IsZero() {
 				run.Fatalf("Check() = %v, %v with %d seconds left", account, err, left)
 			}
@@ -40,7 +40,7 @@ func TestCheckExpiry(t *testing.T) {
 	})
 }
 
-// Clean keeps every byte of the file. Check refuses another kind of sign-in by the name of
+// Complete keeps every byte of the file. Check refuses another kind of sign-in by the name of
 // a field, and its error has nothing of the file.
 func TestCheckRefuses(t *testing.T) {
 	t.Parallel()
@@ -48,13 +48,13 @@ func TestCheckRefuses(t *testing.T) {
 	provider := fakeProvider(t)
 	whole := " " + authJSON("check", oldAcct, oldUnix, 0) + "\n"
 
-	cleaned, err := provider.Clean(secret.NewBytes([]byte(whole)))
-	if err != nil || string(cleaned.Value.Reveal()) != whole {
-		t.Errorf("Clean() changed the file or failed: %v", err)
+	cleaned, err := provider.Complete(secret.TextData("auth", whole))
+	if err != nil || cleaned.Data.Text("auth") != whole {
+		t.Errorf("Complete() changed the file or failed: %v", err)
 	}
 
 	wrong := strings.Replace(whole, "chatgpt", marker+"-mode", 1)
-	_, err = provider.Check(t.Context(), "", secret.NewBytes([]byte(wrong)))
+	_, err = provider.Check(t.Context(), "", secret.TextData("auth", wrong))
 
 	failed, ok := errors.AsType[*secret.Error](err)
 	if !ok || failed.Code != secret.ValueInvalid || !strings.Contains(failed.Detail, "auth_mode") {
