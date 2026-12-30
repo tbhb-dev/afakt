@@ -24,15 +24,17 @@ import (
 func TestWebhookSecretFile(t *testing.T) {
 	t.Parallel()
 
-	const key = "signing-key"
+	key := strings.Repeat("sign", 8) // 32 bytes.
 
+	// Each key has 32 bytes or more after the last line break is gone.
 	for _, testCase := range []struct{ name, contents, key string }{
 		{"plain", key, key},
 		{"LF", key + "\n", key},
 		{"CRLF", key + "\r\n", key},
-		{"one break", "test\n\r\n", "test\n"},
-		{"spaces", " test \n", " test "},
-		{"bare CR", "test\r", "test\r"},
+		{"one break", key + "\n\r\n", key + "\n"},
+		{"spaces", " " + key + " \n", " " + key + " "},
+		{"bare CR", key + "\r", key + "\r"},
+		{"32 with the CR", key[1:] + "\r", key[1:] + "\r"},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
@@ -74,6 +76,31 @@ func TestWebhookSecretFile(t *testing.T) {
 				t.Errorf("webhook status %d, want %d", resp.Code, http.StatusAccepted)
 			}
 		})
+	}
+}
+
+// A secret of fewer than 32 bytes is refused, and the error says nothing of its contents.
+func TestWebhookSecretShort(t *testing.T) {
+	t.Parallel()
+
+	short := strings.Repeat("s", 31)
+
+	for name, contents := range map[string]string{
+		"empty": "", "a line break": "\n", "31 bytes": short,
+		"31 bytes and a line feed": short + "\n", "31 bytes, CR and LF": short + "\r\n",
+	} {
+		path := filepath.Join(t.TempDir(), "webhook-secret")
+
+		err := os.WriteFile(path, []byte(contents), 0o600)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		secret, err := webhook.ReadSecret(path)
+		if secret != nil || err == nil || err.Error() !=
+			"AFAKT_WEBHOOKS_GITHUB_SECRET_FILE: the secret has fewer than 32 bytes" {
+			t.Errorf("%s: %v", name, err)
+		}
 	}
 }
 
