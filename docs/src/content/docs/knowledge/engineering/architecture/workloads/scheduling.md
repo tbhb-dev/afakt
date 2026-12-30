@@ -83,7 +83,7 @@ On the command line, the options are `--worker-selector NAME=VALUE` and `--prior
 
 A virtual machine takes more memory from its computer than its guest sees, for example for the hypervisor and the supervisor. The spec has only the size of the guest, and the server adds the rest, as [KubeVirt does](https://kubevirt.io/user-guide/compute/resources_requests_and_limits/):
 
-- **Memory:** a workload reserves its `memory` and the worker's `workload_overhead`. The worker reports that amount, because it depends on the hypervisor. It needs a measurement. With 28 GiB for workloads and an overhead of 512 MiB, the largest possible guest has 27.5 GiB.
+- **Memory:** a workload reserves its `memory` and the worker's `workloadOverhead`. The worker reports that amount, because it depends on the hypervisor. It needs a measurement. With 28 GiB for workloads and an overhead of 512 MiB, the largest possible guest has 27.5 GiB.
 - **Processors:** each virtual CPU reserves one processor of the worker. Builds that share processors slow each other down. Agents often only wait for a model, so this is stricter than necessary, and a measurement can show how much sharing works.
 - **Disk space:** nothing reserves it. The worker checks it before the claim.
 - **One number instead of two.** Kubernetes and KubeVirt have a request and a limit, so a pod can use more than it reserved. A virtual machine in afakt has a [fixed size](../../../../../../requirements/supervisor/workload-fixed-size.yaml), so what it reserves is also the most that it can use.

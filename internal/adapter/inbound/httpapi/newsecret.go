@@ -24,7 +24,7 @@ const (
 	maxRequest     = 64 << 10   // For a new secret, this has the value in base64.
 	maxLaunch      = 1600 << 10 // For a launch, whose prompt can have 6 bytes for one.
 	maxSecretValue = 32 << 10
-	dryRunQuery    = "dry_run=true"
+	dryRunQuery    = "dryRun=true"
 	// A vendor's check takes up to 2 minutes, and the answer needs time after it.
 	newSecretLimit  = 3 * time.Minute
 	newSecretAnswer = newSecretLimit + 15*time.Second
@@ -45,7 +45,7 @@ type SecretCreator interface {
 
 // RegisterNewSecret adds the route that creates a secret in the project, for the same
 // callers as RegisterSecrets. The end of ctx cancels the open requests. With
-// ?dry_run=true, the route only says whether the server could create the secret.
+// ?dryRun=true, the route only says whether the server could create the secret.
 func RegisterNewSecret(
 	ctx context.Context, mux *http.ServeMux, log *slog.Logger, creator SecretCreator,
 	project string, uid int,

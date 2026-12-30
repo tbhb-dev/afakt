@@ -1,0 +1,21 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+import StarlightPage from "@astrojs/starlight/components/StarlightPage.astro"
+import Catalog from "../../../../components/Catalog.astro"
+import { schemasByApi, SCHEMAS_DESCRIPTION } from "../../../../records/schemas"
+
+const apis = await schemasByApi()
+const count = apis.reduce((sum, { files }) => sum + files.length, 0)
+const groups = [{ name: "api", label: "API", text: (value: string) => apis.find(({ api }) => api === value)!.title }]
+const sections = apis.map(({ api, title, files }) => ({
+  path: `${api}/`,
+  level: 2,
+  title,
+  rows: files.map(file => ({ href: file.href, title: file.name, facts: [file.title], search: file.names.join(" "), values: { api: [api] } })),
+}))
+---
+<StarlightPage frontmatter={{ type: "Schema List", title: "Schemas", description: SCHEMAS_DESCRIPTION, header: { note: `${count} schemas`, lead: SCHEMAS_DESCRIPTION }, tableOfContents: false }}>
+  <Catalog things="schemas" {groups} {sections} />
+</StarlightPage>

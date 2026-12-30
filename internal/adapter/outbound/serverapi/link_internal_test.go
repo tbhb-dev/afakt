@@ -212,7 +212,7 @@ func checkReport(t *testing.T, checker *wirecheck.Checker, req *http.Request, re
 	const body = `{"id":"worker_01kc000000e008000000000001","name":"studio","version":"v1.2.3",
 		"run":3,"sequence":1,"labels":{"os":"macos","architecture":"arm64","hypervisor":"vz"},
 		"capacity":{"cpus":8,"memory":"32GiB","workloads":1},
-		"allocatable":{"cpus":0,"memory":"0B","workloads":0},"workload_overhead":{"memory":"512MiB"},
+		"allocatable":{"cpus":0,"memory":"0B","workloads":0},"workloadOverhead":{"memory":"512MiB"},
 		"conditions":[%s]}`
 
 	var want serverv1.WorkerReport

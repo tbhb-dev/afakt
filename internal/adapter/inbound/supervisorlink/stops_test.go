@@ -99,7 +99,7 @@ func TestStopEndsHeldReport(t *testing.T) {
 	}
 
 	const want = `{"control":1,"stops":[{"reason":"user-request","reservation":2,` +
-		`"start":"workload_start_01kc000000e008000000000001","termination_grace":"30s",` +
+		`"start":"workload_start_01kc000000e008000000000001","terminationGrace":"30s",` +
 		`"unknown":false}]}`
 
 	answer := <-answers

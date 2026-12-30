@@ -210,7 +210,7 @@ func checkUnreadableLimits(
 		data, err := json.Marshal(launch)
 		check(t, err)
 
-		raw := strings.Replace(string(data), `seconds":1800`, `seconds":`+seconds, 1)
+		raw := strings.Replace(string(data), `Seconds":1800`, `Seconds":`+seconds, 1)
 
 		var opts client.StartWorkflowOptions
 

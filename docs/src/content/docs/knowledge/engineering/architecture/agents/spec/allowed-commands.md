@@ -56,7 +56,7 @@ A *fixed word* has its whole value in the text. Quotes are fine, and the check c
 
 ### Refused options
 
-These rules hold for a call whose entry has `refused_options`. **They look at every word after the entry's words, also after `--`.** A `--` can end the options, but it can also be the value of the option before it. For a file with such a name, the agent writes `./-O`.
+These rules hold for a call whose entry has `refusedOptions`. **They look at every word after the entry's words, also after `--`.** A `--` can end the options, but it can also be the value of the option before it. For a file with such a name, the agent writes `./-O`.
 
 | Rule | Detail |
 | --- | --- |

@@ -146,7 +146,7 @@ For renewal, `agy` gets 45 seconds, and Codex five minutes. Codex 0.171.0 renews
 | --- | --- | --- |
 | `claude-code-oauth-token` | `claude` sends one short model request. The token is in the user settings of the temporary home | A little of the plan |
 | `codex-login` | Reads the file locally, and takes it also when the access token has ended. It requires `tokens.id_token` and rejects `tokens.oauth_provenance` unless it's absent, `null`, or has an `issuer` and a `client_id` that are OpenAI's or empty | None |
-| `agy-login` | None yet. The server reads the tokens and their end time from the file, which has to say `"unified": true`, and saves it only with `skip_check`. | None |
+| `agy-login` | None yet. The server reads the tokens and their end time from the file, which has to say `"unified": true`, and saves it only with `skipCheck`. | None |
 | `anthropic-api-key` | `claude` sends one short model request. The key is in the same settings | About 0.1 cents |
 | `openai-api-key` | `codex` sends one. It gets the key through `codex login --with-api-key`, on standard input | About 0.1 cents |
 | `gemini-api-key` | `agy` sends one, with the key in the variable `GEMINI_API_KEY`, and `modelProvider` set to `gemini` in its settings | About 0.4 cents |
