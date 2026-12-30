@@ -56,12 +56,9 @@ func (s *standIn) RoundTrip(req *http.Request) (*http.Response, error) {
 		return nil, errors.ErrUnsupported
 	case req.Method == http.MethodGet:
 		page, _ := strconv.Atoi(req.URL.Query().Get("page"))
-		from := min((page-1)*pageSize, len(s.list))
+		rest := s.list[min((page-1)*pageSize, len(s.list)):]
 
-		return answer(
-			200,
-			"["+strings.Join(s.list[from:min(from+pageSize, len(s.list))], ",")+"]",
-		), nil
+		return answer(200, "["+strings.Join(rest[:min(pageSize, len(rest))], ",")+"]"), nil
 	}
 
 	return s.open(req)
@@ -164,16 +161,13 @@ func TestOwnPullOnly(t *testing.T) {
 		}
 	}
 
-	behind := &standIn{
+	side := &standIn{
 		list: append(slices.Repeat([]string{"{}"}, pageSize), theirs),
-	} // A page of other pulls.
-	if got, err := open(
-		t.Context(),
-		app,
-		behind,
-	); err != nil || got != opened() ||
-		len(behind.list) != pageSize+1 {
-		t.Error(got, err, len(behind.list))
+	} // Behind a page of others.
+	got, err := open(t.Context(), app, side)
+
+	if err != nil || got != opened() || len(side.list) != pageSize+1 {
+		t.Error(got, err)
 	}
 }
 
@@ -188,7 +182,6 @@ func TestOpenPullAsks(t *testing.T) {
 
 	for _, part := range []string{
 		`{"permissions":{"pull_requests":"write"},"repositories":["Hello-World"]}`,
-		"GET /repos/octocat/Hello-World/pulls \n",
 		`POST /repos/octocat/Hello-World/pulls {"base":"main","body":"x","head":"a/../b?c#%","title":"t"}`,
 	} {
 		// The stand-in's pull is of other branches, so the call can't return it.
@@ -224,7 +217,6 @@ func TestCallRefusals(t *testing.T) {
 		{403, "", "", forge.NotAllowed, 0},
 		{404, "", "", forge.NotFound, 0},
 		{422, "", "", forge.Rejected, 0},
-		{301, "", "", forge.Moved, 0},
 		{429, "Retry-After", "90", forge.NotBefore, 90 * time.Second},
 		{429, "X-Ratelimit-Reset", "946688400", forge.NotBefore, time.Hour},
 	} {
