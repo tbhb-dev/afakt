@@ -1,0 +1,33 @@
+{
+  "metadata": {
+    "id": "workload_01mb1c2d3e4f5g6h7j8k9m0n1p",
+    "name": "fix-docs",
+    "generation": 2,
+    "createdAt": "2027-01-04T09:00:00Z",
+    "owner": {"type": "AgentConversation", "id": "agent_conversation_01mb1c2d3e4f5g6h7j8k9m0n1t"}
+  },
+  "spec": {
+    "resources": {"vcpus": 4, "memory": "12GiB"},
+    "priority": "Normal",
+    "restartPolicy": "Never",
+    "workspace": {"folder": {"path": "/Users/me/src/example", "commit": "1111111111111111111111111111111111111111"}},
+    "containers": [
+      {
+        "name": "main",
+        "image": "ghcr.io/example/agent:1.4",
+        "user": "Run"
+      }
+    ]
+  },
+  "status": {
+    "phase": "Active",
+    "instanceNumber": 3,
+    "workspace": {"commit": "1111111111111111111111111111111111111111"},
+    "instanceID": "workload_instance_01mb1c2d3e4f5g6h7j8k9m0n1q",
+    "observedGeneration": 1,
+    "pendingChanges": ["resources.memory"],
+    "images": [{"container": "main", "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"}],
+    "disks": {"version": 2, "storedVersion": 2},
+    "conditions": [{"type": "RestartRequired", "status": "True", "reason": "FieldsChanged"}]
+  }
+}
