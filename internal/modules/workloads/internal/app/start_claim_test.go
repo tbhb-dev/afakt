@@ -64,8 +64,13 @@ func TestClaim(t *testing.T) {
 		store.starts["s"] = start
 
 		want := workloads.Receipt{
-			Control: 1, Run: 2, ClaimedAt: time.Now(), Deadline: time.Now().Add(time.Hour),
-			Stopped: false, Command: []string{"claude", "--print"}, LLMProfile: "claude-code:primary",
+			Control:    1,
+			Run:        2,
+			ClaimedAt:  time.Now(),
+			Deadline:   time.Now().Add(time.Hour),
+			Stopped:    false,
+			Command:    []string{"claude", "--print"},
+			LLMProfile: "claude-code:primary",
 		}
 		wantReceipt(t, store, want)
 
@@ -240,7 +245,7 @@ func TestClaimRefused(t *testing.T) {
 
 		answer, err := claims(store).Claim(t.Context(), claim)
 		if !errors.Is(err, test.want) || answer.Ended != nil ||
-			answer.Receipt != none {
+			!reflect.DeepEqual(answer.Receipt, none) {
 			t.Errorf("%s: %+v, %v", test.name, answer, err)
 		}
 
@@ -328,7 +333,13 @@ func TestPreparation(t *testing.T) {
 		t.Errorf("without a digest: %v", err)
 	}
 
-	want := workloads.Preparation{WorkloadID: "a", Image: "i", ImageDigest: "d", VCPUs: 2, Memory: "8GiB"}
+	want := workloads.Preparation{
+		WorkloadID:  "a",
+		Image:       "i",
+		ImageDigest: "d",
+		VCPUs:       2,
+		Memory:      "8GiB",
+	}
 
 	var none workloads.Preparation
 

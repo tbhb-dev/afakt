@@ -146,6 +146,12 @@ components:
   platform_typeid: {in: internal/platform/typeid}
   platform_bytesize: {in: internal/platform/bytesize}
   platform_egress: {in: internal/platform/egress}
+  platform_atomicfile: {in: internal/platform/atomicfile}
+  platform_files: {in: internal/platform/osdrivers/files}
+  platform_folders: {in: internal/platform/osdrivers/folders}
+  platform_ownership: {in: internal/platform/ownership}
+  platform_privatefolder: {in: internal/platform/privatefolder}
+  platform_databasetest: {in: internal/platform/database/databasetest}
   platform_database: {in: internal/platform/database}
   platform_database_postgres: {in: internal/platform/database/postgres}
   platform_database_sqlite: {in: internal/platform/database/sqlite}
@@ -492,10 +498,22 @@ deps:
   platform_bytesize: {mayDependOn: [platform_bytesize], canUse: [rapid]}
   platform_egress: {mayDependOn: [platform_egress]}
   platform_database: {mayDependOn: [platform_database, platform_typeid], canUse: [goose]}
-  platform_database_postgres: {mayDependOn: [platform_database]}
-  platform_database_sqlite: {mayDependOn: [platform_database]}
-  platform_pgtest: {mayDependOn: [platform_database, platform_database_postgres]}
-  platform_sqlitetest: {mayDependOn: [platform_database, platform_database_sqlite]}
+  platform_atomicfile: {mayDependOn: [platform_atomicfile, platform_files]}
+  platform_files: {mayDependOn: [platform_files, platform_atomicfile]}
+  platform_folders: {mayDependOn: [platform_folders]}
+  platform_ownership: {mayDependOn: [platform_ownership]}
+  platform_privatefolder: {mayDependOn: [platform_privatefolder, platform_folders]}
+  platform_databasetest: {mayDependOn: [platform_database, platform_ownership, platform_typeid]}
+  platform_database_postgres:
+    mayDependOn: [platform_database_postgres, platform_database, platform_ownership, platform_databasetest,
+                  platform_pgtest]
+    canUse: [pgx]
+  platform_database_sqlite:
+    mayDependOn: [platform_database_sqlite, platform_database, platform_atomicfile, platform_files,
+                  platform_ownership, platform_privatefolder, platform_databasetest, platform_sqlitetest]
+    canUse: [sqlite]
+  platform_pgtest: {mayDependOn: [platform_pgtest]}
+  platform_sqlitetest: {mayDependOn: [platform_sqlitetest]}
   app_agent:
     mayDependOn: [app_agent, domain_agent, domain_llmprofile, domain_typeid, domain_workload, s_idbytes]
     canUse: [rapid]

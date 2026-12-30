@@ -152,7 +152,14 @@ func checkRepeatedClaim(t *testing.T, fixture reservations) {
 	want := first
 	want.Receipt.Stopped = true
 
-	if again := claimWith(t, fixture.second, claim); !reflect.DeepEqual(again.Receipt, want.Receipt) {
+	if again := claimWith(
+		t,
+		fixture.second,
+		claim,
+	); !reflect.DeepEqual(
+		again.Receipt,
+		want.Receipt,
+	) {
 		t.Errorf("got %+v, want %+v", again.Receipt, want.Receipt)
 	}
 
@@ -166,7 +173,14 @@ func checkRepeatedClaim(t *testing.T, fixture reservations) {
 	mine.report.Sequence = 1
 	must(t, fixture.records.SaveWorkerReport(ctx, mine.report))
 
-	if again := claimWith(t, fixture.second, newer); !reflect.DeepEqual(again.Receipt, want.Receipt) {
+	if again := claimWith(
+		t,
+		fixture.second,
+		newer,
+	); !reflect.DeepEqual(
+		again.Receipt,
+		want.Receipt,
+	) {
 		t.Errorf("after a restart of the worker: got %+v", again.Receipt)
 	}
 
@@ -236,7 +250,7 @@ func checkRefusedClaims(t *testing.T, fixture reservations) {
 		row.before(t, fixture, start, &claim)
 
 		answer, err := fixture.records.Claim(ctx, claim)
-		if !errors.Is(err, workloads.ErrClaimRefused) || answer != noAnswer {
+		if !errors.Is(err, workloads.ErrClaimRefused) || !reflect.DeepEqual(answer, noAnswer) {
 			t.Errorf("%s: got %+v, %v", row.name, answer, err)
 		}
 
@@ -278,7 +292,8 @@ func checkClaimsAtOnce(t *testing.T, fixture reservations) {
 		}()
 
 		one := claimWith(t, fixture.records, claim)
-		if two := <-other; !reflect.DeepEqual(one.Receipt, two.Receipt) || one.Receipt.Control != int64(round+1) {
+		if two := <-other; !reflect.DeepEqual(one.Receipt, two.Receipt) ||
+			one.Receipt.Control != int64(round+1) {
 			t.Fatalf("got %+v and %+v", one.Receipt, two.Receipt)
 		}
 	}
@@ -457,7 +472,7 @@ func checkClaimBesideRemoval(t *testing.T, fixture reservations) {
 		(SELECT worker_id FROM workload_starts WHERE id=$1)`)
 	wantError(t, err, workloads.ErrClaimRefused)
 
-	if removed != noAnswer {
+	if !reflect.DeepEqual(removed, noAnswer) {
 		t.Errorf("a removed worker got %+v", removed)
 	}
 }

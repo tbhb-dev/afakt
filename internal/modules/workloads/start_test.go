@@ -112,7 +112,12 @@ func TestNewSince(t *testing.T) {
 	var known, unknown workloads.Stop
 
 	known.Number = 2
-	answer := workloads.Answer{Replaced: false, Control: 2, Stops: []workloads.Stop{unknown, known}, Reserved: nil}
+	answer := workloads.Answer{
+		Replaced: false,
+		Control:  2,
+		Stops:    []workloads.Stop{unknown, known},
+		Reserved: nil,
+	}
 
 	if !answer.NewSince(0) || !answer.NewSince(1) || answer.NewSince(2) {
 		t.Error("wrong answer about what's new")

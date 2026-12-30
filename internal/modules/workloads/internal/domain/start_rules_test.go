@@ -61,7 +61,7 @@ func TestClaimStart(t *testing.T) {
 	var want workloads.Receipt
 
 	want.Control, want.Run, want.ClaimedAt = 7, 2, now()
-	if got := start.Receipt(); got != want {
+	if got := start.Receipt(); !reflect.DeepEqual(got, want) {
 		t.Errorf("receipt %+v", got)
 	}
 
