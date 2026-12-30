@@ -174,6 +174,22 @@ components:
   mod_web: {in: internal/modules/web}
   mod_web_site: {in: internal/modules/web/internal/site}
   mod_web_server: {in: internal/modules/web/afaktserver}
+  # RFC 0018's shared platform packages without a driver or faults
+  plat_bytesize: {in: internal/platform/bytesize}
+  plat_capture: {in: internal/platform/capture}
+  plat_cli: {in: internal/platform/cli}
+  plat_dropwriter: {in: internal/platform/dropwriter}
+  plat_egress: {in: internal/platform/egress}
+  plat_errs: {in: internal/platform/errs}
+  plat_health: {in: internal/platform/health}
+  plat_history: {in: internal/platform/history}
+  plat_idbytes: {in: internal/platform/idbytes}
+  plat_lintpackages: {in: internal/platform/lintpackages}
+  plat_safego: {in: internal/platform/safego}
+  plat_telemetry: {in: internal/platform/telemetry}
+  plat_testutil: {in: internal/platform/testutil}
+  plat_testutil_cli: {in: internal/platform/testutil/cli}
+  plat_typeid: {in: internal/platform/typeid}
   plat_webroutes: {in: internal/platform/webroutes}
   # outbound adapters, one each
   out_temporalserver: {in: internal/adapter/outbound/temporalserver}
@@ -532,6 +548,21 @@ deps:
   mod_web_server:
     mayDependOn: [mod_web_server, mod_web, mod_web_site, plat_webroutes, s_health]
     canUse: [rapid]  # Only a test can use rapid.
+  plat_bytesize: {mayDependOn: [plat_bytesize], canUse: [rapid]}  # Only a test can use rapid.
+  plat_capture: {mayDependOn: [plat_capture]}
+  plat_cli: {mayDependOn: [plat_cli, plat_errs], canUse: [cobra, pty, term]}  # Only a test can use pty.
+  plat_dropwriter: {mayDependOn: [plat_dropwriter]}
+  plat_egress: {mayDependOn: [plat_egress], canUse: [rapid]}  # Only a test can use rapid.
+  plat_errs: {mayDependOn: [plat_errs]}
+  plat_health: {mayDependOn: [plat_health], canUse: [rapid]}  # Only a test can use rapid.
+  plat_history: {mayDependOn: [plat_history, plat_typeid]}
+  plat_idbytes: {mayDependOn: [plat_idbytes]}
+  plat_lintpackages: {mayDependOn: [plat_lintpackages], canUse: [modfile]}
+  plat_safego: {mayDependOn: [plat_safego]}
+  plat_telemetry: {mayDependOn: [plat_telemetry], canUse: [logr, otel]}
+  plat_testutil: {mayDependOn: [plat_testutil], canUse: [testscript]}
+  plat_testutil_cli: {mayDependOn: [plat_testutil_cli], canUse: [cobra]}
+  plat_typeid: {mayDependOn: [plat_typeid], canUse: [rapid]}  # Only a test can use rapid.
   plat_webroutes: {mayDependOn: [plat_webroutes]}
   in_webhook: {mayDependOn: [in_webhook, domain_event, domain_secret], canUse: [xrate]}
   in_guestconn:

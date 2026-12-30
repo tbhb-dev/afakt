@@ -30,7 +30,7 @@ The new code goes in `internal/modules/`, `internal/platform/`, `internal/httpap
 - **[The web app](web.md) is the one part without two copies.** It changes in place, for the new server.
 - **Each area moves as a whole,** from the bottom of the module graph up. A change copies the code and restructures it. It doesn't wrap the old code.
 - **All drivers move in one change,** and at the switch the old ones go in one change too. Each change to them starts the macOS and Windows jobs in CI.
-- **The end-to-end tests run against the `-next` programs too,** as soon as `afakt-next workload run --local` works. They're how to tell that an area does what it did.
+- **The end-to-end tests run against the `-next` programs too,** as soon as `afakt-next workload run` works against `afakt-server-next` and `afakt-worker-next` on the same computer. They're how to tell that an area does what it did.
 
 ## Order
 
@@ -40,7 +40,7 @@ The new code goes in `internal/modules/`, `internal/platform/`, `internal/httpap
 4. `projects`, as the trial of a module with a database, then `audit`, `secrets`, and `models`
 5. The server's and the worker's side of `workloads`, with the records of workers, then `agents`
 
-The second step doesn't wait for the third, because the network of a workload is due for a new design. It brings `-next` images for the VM and a signed `afakt-workload-next` for macOS. Until `afakt-next` exists, this step has a small test of its own. The test puts the programs in an empty folder and makes sure that no present program is among them. Then it starts a workload and runs a command that uses the network. It cancels a second command before it stops the workload. Its programs run without the database and Temporal, and from the other modules they need only the part of `models` that passes on model requests. They give the layout its first trial.
+The second step doesn't wait for the third, because the network of a workload is due for a new design. It brings `-next` images for the VM and a signed `afakt-workload-next` for macOS. Until `afakt-next` exists, this step has a small test of its own. The test puts the programs in an empty folder and makes sure that no present program is among them. Then it starts a workload and runs a command that uses the network. This test alone starts a workload without a server and a worker, because those come with the fifth step. It cancels a second command before it stops the workload. Its programs run without the database and Temporal, and from the other modules they need only the part of `models` that passes on model requests. They give the layout its first trial.
 
 `knowledge`, `afaktdistrib`, `watchdog`, and `afaktdev` have no database, so they can move at any time after the first step. `github` keeps its App's key and the secret of its webhook in `secrets`, so it follows that module, and `forge` follows `github`. Before the first screen, `internal/modules/web` has to move. That screen shows the health and the version of the server. LLM profiles get their own screen after `models` moves and people can sign in.
 
