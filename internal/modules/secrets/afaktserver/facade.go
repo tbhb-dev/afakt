@@ -16,6 +16,8 @@ type facade struct{ module *Module }
 var _ secrets.Manager = facade{module: nil}
 
 // Facade returns what the server's API gets.
+//
+//nolint:ireturn // RFC 0018 lets the package export only Module, so this hands out the root package's interface.
 func (m *Module) Facade() secrets.Manager { return facade{m} }
 
 // List returns what [secrets.Manager] says.

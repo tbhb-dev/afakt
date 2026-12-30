@@ -22,9 +22,13 @@ var (
 )
 
 // ForGateway returns what the LLM gateway gets, which models needs.
+//
+//nolint:ireturn // RFC 0018 lets the package export only Module, so this hands out the root package's interface.
 func (m *Module) ForGateway() secrets.GatewayGrants { return gatewayGrants{m} }
 
 // ForWorkloads returns what the part of the server that runs workloads gets.
+//
+//nolint:ireturn // RFC 0018 lets the package export only Module, so this hands out the root package's interface.
 func (m *Module) ForWorkloads() secrets.WorkloadGrants { return workloadGrants{m} }
 
 // ReadSecret returns a secret's record, also a deleted one, and no value.
