@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package cmdutiltest checks conventions shared by command trees.
+// Package cli checks conventions shared by command trees.
 package cli
 
 import (

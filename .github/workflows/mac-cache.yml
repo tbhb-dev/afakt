@@ -69,6 +69,7 @@ jobs:
             //internal/adapter/inbound/temporalworker/servertest:servertest_test \
             //internal/support/cow:cow_test \
             //internal/adapter/outbound/egress:egress_test //internal/domain/network:network_test \
+            //internal/platform/egress:egress_test \
             //internal/adapter/outbound/gitbundle:gitbundle_test \
             //internal/adapter/outbound/imagecache:imagecache_test \
             //internal/adapter/outbound/imagedisk:imagedisk_test \
@@ -125,6 +126,7 @@ jobs:
           //internal/adapter/control:control_test //internal/config:config_test
           //internal/support/cow:cow_test
           //internal/adapter/outbound/egress:egress_test //internal/domain/network:network_test
+          //internal/platform/egress:egress_test
           //internal/app/watchdog:watchdog_test
           //internal/support/atomicfile:atomicfile_test //internal/support/capture:capture_test
           //internal/support/cliprompt:cliprompt_test

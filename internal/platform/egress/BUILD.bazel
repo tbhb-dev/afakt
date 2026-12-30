@@ -2,13 +2,33 @@
 # Copyright Tony Burns
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
-load("@rules_go//go:def.bzl", "go_library")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 repo_files()
 
 go_library(
     name = "egress",
-    srcs = ["egress.go"],
+    srcs = [
+        "address.go",
+        "dialer.go",
+        "doc.go",
+        "network.go",
+        "policy.go",
+    ],
     importpath = "go.tbhb.dev/afakt/internal/platform/egress",
     visibility = ["//:__subpackages__"],
+)
+
+go_test(
+    name = "egress_test",
+    srcs = [
+        "address_test.go",
+        "dialer_internal_test.go",
+        "network_test.go",
+        "policy_internal_test.go",
+        "policy_test.go",
+    ],
+    embed = [":egress"],
+    visibility = ["//:__pkg__"],
+    deps = ["//vendor/pgregory.net/rapid"],
 )
