@@ -660,7 +660,7 @@ func TestRunStartEndsAtOnce(t *testing.T) {
 	provider, spec := managedStandIn(t, "touch work; echo '{}' > "+finishedRecord)
 
 	attached, err := provider.RunStart(t.Context(), spec, aStart())
-	if err != nil {
+	if err != nil || attached == nil {
 		t.Fatal(err)
 	}
 
