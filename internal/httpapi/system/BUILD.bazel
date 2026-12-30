@@ -18,7 +18,6 @@ exports_files(
 go_library(
     name = "system",
     srcs = [
-        "doc.go",
         "gen.go",
         "handler.go",
         "system.go",
