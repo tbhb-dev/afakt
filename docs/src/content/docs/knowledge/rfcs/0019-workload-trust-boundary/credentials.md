@@ -36,7 +36,7 @@ An older version of RFC-0009 had the server add each credential and call the sit
 
 ### The way of a credential
 
-1. **The supervisor sends one request.** It does that on its link, after the proxy has reported its sandbox and before the virtual machine boots. A machine that boots ahead of its workload gets the values once it has one. The request lasts as long as the instance runs, and doesn't refer to an entry or a secret.
+1. **The supervisor sends one request.** It does that on its link, after the proxy has reported its sandbox and before the virtual machine boots, while the [first version](steps.md#order-of-the-start) starts the machine first. A machine that boots ahead of its workload gets the values once it has one. The request lasts as long as the instance runs, and doesn't refer to an entry or a secret.
 2. **The server decides by its own record.** The link's certificate has the instance, and the server's record has the entries. For each one, it checks the right to use the secret and the secret's state. The entry's host also has to be one of the [secret's own hosts](../0009-credential-brokering/rules.md#secret-types).
 3. **The server records it, and then sends it.** Each value that it gives out gets an [audit record](../0009-credential-brokering/requests.md#records) first, with the instance, entry, host, secret, and version. Without the record, the value stays in the server.
 4. **Each message goes on to the proxy.** It has the entry's name, the version, the hosts, and the value as a block of bytes with its length. The supervisor copies the block into the pipe without decoding it, and overwrites its buffer.
@@ -76,7 +76,7 @@ The next request uses the new value. Requests that run finish with the old one.
 | --- | --- |
 | Somebody removes an entry or the right to use the secret, or deletes the secret | The server sends the entry's name without a value. Within 1 second, the proxy forgets the value and closes each connection that used it, also in the middle of a request |
 | The instance ends | The proxy ends with it. The server revokes each token that it requested for the instance |
-| The link is down | The news waits for the link. [After 5 minutes](#while-the-server-is-away), the proxy forgets the values anyway. To be faster, end the workload, which works without the server |
+| The link is down | The news waits for the link. [After 5 minutes](#while-the-server-is-away), the proxy forgets the values anyway. To be faster, end the workload, with an order that needs the server but not this link. Without the server, the worker and the supervisor end an instance only at its time limit |
 
 - **Each connection to a site belongs to one entry and one version of its value,** so the proxy can end the right ones. OpenShell [does the same](https://github.com/NVIDIA/OpenShell/blob/cc323cf2bf5c65111aa3a65e41291b7608bf1b94/crates/openshell-core/src/secrets.rs#L285).
 - **Later requests to that host go on without the credential,** as RFC-0009 says.

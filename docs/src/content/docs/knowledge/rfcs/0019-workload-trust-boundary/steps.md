@@ -32,6 +32,15 @@ This start is the operator's decision.
 4. **Model requests,** which the proxy passes on to the server.
 5. **The workload's certificate** in the image's list, and the variables for it, as the page on images [describes](../../engineering/architecture/workloads/container-images.md#certificates). On `main`, only Node.js gets it. Without this part, `curl` and `gh` refuse the proxy's certificate for `api.github.com`.
 
+### Order of the start
+
+1. The supervisor starts the virtual machine.
+2. Then it asks the server for the values. If that fails, the start fails, and no container has run.
+3. Once it has accepted the guest's connection, it starts the proxy, and hands over that connection and the pipe with the values.
+4. Containers start through the proxy, and only after it has every value.
+
+With the sandbox, the proxy comes first, and [the values arrive before the machine boots](credentials.md#the-way-of-a-credential).
+
 ### Pass mark
 
 An agent on Linux and one on macOS each get an answer that GitHub gives only with the token, once with `curl` and once with `gh`.

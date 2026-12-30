@@ -64,7 +64,7 @@ The proxy sends back a small fixed set of messages. Some report that the sandbox
 
 ## The sandbox on each system
 
-As in [today's design](../../engineering/architecture/workloads/vm-hardening.md#proxy), a virtual machine doesn't start before the proxy is in its sandbox. The network is new. Until now, the sandbox refused every connection.
+As in [today's design](../../engineering/architecture/workloads/vm-hardening.md#proxy), a virtual machine doesn't start before the proxy is in its sandbox. This section shows the later design, because the first version has no sandbox and [starts the machine first](steps.md#order-of-the-start). The network is new. Until now, the sandbox refused every connection.
 
 | | Linux | macOS | Windows |
 | --- | --- | --- | --- |
@@ -164,7 +164,7 @@ A connection to a site ends with the old proxy. Programs have to open it again.
 | Block the network | Proxy, on an order through the supervisor | Resets each connection, and refuses new ones and name lookups. Commands go on. Without an answer in 1 second, the supervisor kills it |
 | End of the time limit | Supervisor | As a destroy. The proxy has no say |
 
-- **These orders still come through the control socket,** from the worker or from `afakt`, because they have to work while the proxy hangs and while the server is away.
+- **These orders still come through the control socket,** from the worker, because they have to work while the proxy hangs. That socket also works for the worker while the server is away. A person's order needs the server.
 - **Lifting a quarantine isn't possible with this.** It already isn't, because the guest can't sign in a second time. Both come back together with a [second session](../../engineering/architecture/workloads/containment.md#lift-a-quarantine).
 
 ## Needs of the guest's HTTP API
