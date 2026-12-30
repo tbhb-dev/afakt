@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+description: The program and its arguments, without a shell.
+type: array
+maxItems: 128
+items: {description: The executable or one argument., type: string, maxLength: 65536}

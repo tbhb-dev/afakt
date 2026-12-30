@@ -1,0 +1,144 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+// Package workload serves the workload supervisor API.
+//
+//nolint:godoclint // gen.go carries a generated package comment.
+package workload
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+
+	"go.tbhb.dev/afakt/internal/modules/workloads"
+	"go.tbhb.dev/afakt/internal/platform/typeid"
+	api "go.tbhb.dev/afakt/sdk/go/workload"
+)
+
+// maxNumber is the largest run and reservation that the API's schema allows.
+const maxNumber = 1<<53 - 1
+
+// GetStartCredentials gives the supervisor of a claimed start the credentials of its
+// workload. It's the only place that takes a token out of its wrapper.
+func (h *Handler) GetStartCredentials(
+	ctx context.Context, request GetStartCredentialsRequestObject,
+) (GetStartCredentialsResponseObject, error) {
+	var (
+		none     workloads.Claim
+		response GetStartCredentialsResponseObject
+	)
+
+	claim, valid := claimOf(request)
+	if !valid {
+		return h.refuse(ctx, none, invalidRequest()), nil
+	}
+
+	credentials, err := h.claims.Credentials(ctx, claim)
+	if err != nil {
+		response = h.refuse(ctx, claim, refusalOf(ctx, err))
+	} else {
+		response = found(credentials)
+	}
+
+	return response, nil
+}
+
+// found is the answer with the credentials of a claimed start.
+func found(credentials []workloads.Credential) GetStartCredentials200JSONResponse {
+	list := make(api.WorkloadCredentialList, 0, len(credentials))
+	for _, credential := range credentials {
+		list = append(list, api.WorkloadCredential{
+			Name:  credential.Name,
+			Kind:  api.WorkloadCredentialKind(credential.Kind),
+			Token: api.Token(credential.Token.Reveal()),
+		})
+	}
+
+	return GetStartCredentials200JSONResponse{
+		Body:    api.WorkloadCredentials{Credentials: list},
+		Headers: GetStartCredentials200ResponseHeaders{CacheControl: "no-store"},
+	}
+}
+
+// claimOf reads the claim that a request names.
+func claimOf(request GetStartCredentialsRequestObject) (workloads.Claim, bool) {
+	params := request.Params
+	start, startErr := typeid.Parse("workload_start", request.Id)
+	worker, workerErr := typeid.Parse("worker", params.Id)
+
+	claim := workloads.Claim{
+		StartID: start, WorkerID: worker,
+		Run: int64(params.Run), Reservation: int64(params.Reservation),
+	}
+
+	// The API wants the prefix, which Parse doesn't.
+	return claim, startErr == nil && workerErr == nil &&
+		start == request.Id && worker == params.Id &&
+		claim.Run >= 1 && claim.Run <= maxNumber &&
+		claim.Reservation >= 1 && claim.Reservation <= maxNumber
+}
+
+// refusalOf says how to answer an error of the claims. An answer about credentials
+// names no secret and no reason, and only a failure of the database has a cause to log.
+func refusalOf(ctx context.Context, err error) problem {
+	switch {
+	case errors.Is(err, workloads.ErrClaimRefused):
+		return problem{
+			http.StatusConflict, "CredentialsNotAccepted",
+			"this worker and run don't hold this start's claim with this reservation, " +
+				"or the start has ended or has a stop", nil,
+		}
+	case errors.Is(err, workloads.ErrWorkloadNotFound):
+		return problem{http.StatusNotFound, "NotFound", "no such start", nil}
+	case ctx.Err() != nil:
+		return problem{
+			http.StatusServiceUnavailable, "Cancelled", "the request was cancelled", nil,
+		}
+	case errors.Is(err, workloads.ErrCredentialsUnavailable):
+		return problem{
+			http.StatusServiceUnavailable, "CredentialsUnavailable",
+			"the server can't hand out the workload's credentials", nil,
+		}
+	default:
+		return problem{
+			http.StatusServiceUnavailable, "DatabaseUnavailable", "couldn't read the start", err,
+		}
+	}
+}
+
+// String formats the server response without revealing any token.
+func (r GetStartCredentials200JSONResponse) String() string {
+	return fmt.Sprintf("{Body:%s Headers:%+v}", r.Body.String(), r.Headers)
+}
+
+// GoString formats the server response as Go syntax without revealing any token.
+func (r GetStartCredentials200JSONResponse) GoString() string {
+	return fmt.Sprintf(
+		"workload.GetStartCredentials200JSONResponse{Body:%s, Headers:%#v}",
+		r.Body.GoString(),
+		r.Headers,
+	)
+}
+
+// Format writes the server response without revealing any token for every format verb.
+func (r GetStartCredentials200JSONResponse) Format(state fmt.State, verb rune) {
+	if verb == 'v' && state.Flag('#') {
+		_, _ = io.WriteString(state, r.GoString())
+
+		return
+	}
+
+	_, _ = io.WriteString(state, r.String())
+}
+
+// LogValue returns a structured log value without any token.
+func (r GetStartCredentials200JSONResponse) LogValue() slog.Value {
+	return slog.GroupValue(
+		slog.Any("body", r.Body.LogValue()),
+		slog.String("cacheControl", r.Headers.CacheControl),
+	)
+}
