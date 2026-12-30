@@ -140,7 +140,7 @@ func (s *Service) Create(
 
 	var entry audit.Entry
 
-	entry.Event, entry.SecretID, entry.Version, entry.Actor = actions.Created, record.ID, 1, actor
+	entry.Action, entry.SecretID, entry.Version, entry.Actor = actions.Created(), record.ID, 1, actor
 
 	err = s.record(ctx, entry)
 	if err != nil {
@@ -301,7 +301,7 @@ func (s *Service) grantHeld(
 		none  secrets.Data
 	)
 
-	entry.Event, entry.SecretID, entry.Version = actions.Granted, record.ID, record.Version
+	entry.Action, entry.SecretID, entry.Version = actions.Granted(), record.ID, record.Version
 	entry.GrantID, entry.LaunchID = secrets.NewGrantID(time.Now(), idbytes.New()), launchID
 	entry.Part, entry.Purpose = part, purpose
 

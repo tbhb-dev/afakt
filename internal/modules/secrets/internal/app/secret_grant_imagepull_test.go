@@ -169,7 +169,7 @@ func TestGrantImagePull(t *testing.T) {
 func checkPull(run *rapid.T, values imageValues, grant secrets.Grant, got secrets.Secret) {
 	var want audit.Entry
 
-	want.Event, want.SecretID, want.Version = actions.Granted, got.ID, got.Version
+	want.Action, want.SecretID, want.Version = actions.Granted(), got.ID, got.Version
 	want.GrantID, want.Part, want.Purpose = grant.ID, secrets.ImageRegistry, secrets.ImagePull
 
 	if !slices.Equal(values.database.entries, []audit.Entry{want}) ||

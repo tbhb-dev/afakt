@@ -116,7 +116,7 @@ func (d *database) AppendSecretAudit(_ context.Context, entry audit.Entry) error
 
 func (d *database) HasSecretCreation(_ context.Context, id string) (bool, error) {
 	return slices.ContainsFunc(d.entries, func(e audit.Entry) bool {
-		return e.Event == actions.Created && e.SecretID == id
+		return e.Action == actions.Created() && e.SecretID == id
 	}), d.fail(d.logErr)
 }
 
@@ -477,7 +477,7 @@ func TestGrantForProfile(t *testing.T) {
 
 		var want audit.Entry
 
-		want.Event, want.SecretID, want.Version = actions.Granted, record.ID, record.Version
+		want.Action, want.SecretID, want.Version = actions.Granted(), record.ID, record.Version
 		want.GrantID, want.Part, want.Purpose = grant.ID, secrets.LLMGateway, secrets.ProfileLoad
 
 		switch {
@@ -546,7 +546,7 @@ func TestGrantForProfileRefuses(t *testing.T) {
 func created(id string) audit.Entry {
 	var entry audit.Entry
 
-	entry.Event, entry.SecretID = actions.Created, id
+	entry.Action, entry.SecretID = actions.Created(), id
 
 	return entry
 }
