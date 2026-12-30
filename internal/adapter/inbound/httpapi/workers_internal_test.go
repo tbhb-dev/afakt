@@ -287,7 +287,7 @@ func TestWorkerRemovalWithWorkloads(t *testing.T) {
 
 	refused := &worker.HasWorkloadsError{Held: worker.Held{
 		Workloads: []worker.HeldWorkload{{ID: "workload_1", Name: "build", State: "exited"}},
-		Total:     3,
+		Total:     1,
 	}}
 	mux := http.NewServeMux()
 	own := os.Geteuid()
@@ -306,7 +306,7 @@ func TestWorkerRemovalWithWorkloads(t *testing.T) {
 		recorder.Header().Get("Content-Type") != "application/problem+json" ||
 		!strings.Contains(body, `"code":"worker-has-workloads"`) ||
 		!strings.Contains(body, `"workloads":{"items":[{"id":"workload_1","name":"build",`+
-			`"state":"exited"}],"total":3}`) {
+			`"state":"exited"}],"total":1}`) {
 		t.Errorf("got %d %s", recorder.Code, body)
 	}
 }
