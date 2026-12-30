@@ -24,9 +24,11 @@ import (
 )
 
 const (
+	draft   = "https://json-schema.org/draft/2020-12/schema"
 	host    = "https://schemas.afakt.dev/"
 	defs    = "#/$defs/"
 	openAPI = "#/components/schemas/"
+	title   = "title"
 )
 
 var errRefused = errors.New("schema refused")
@@ -54,7 +56,7 @@ func Documents(api fs.FS, folder string) ([]byte, []byte, error) {
 	}
 
 	published, err := encode(folder, map[string]any{
-		"$schema": "https://json-schema.org/draft/2020-12/schema",
+		"$schema": draft,
 		"$id":     host + folder + "/schema.json",
 		"$defs":   all,
 	})
@@ -76,7 +78,7 @@ func Documents(api fs.FS, folder string) ([]byte, []byte, error) {
 
 	components, err := encode(folder, map[string]any{
 		"openapi":    "3.0.3",
-		"info":       map[string]any{"title": folder, "version": path.Base(folder)},
+		"info":       map[string]any{title: folder, "version": path.Base(folder)},
 		"paths":      routes,
 		"components": map[string]any{"schemas": all},
 	})
