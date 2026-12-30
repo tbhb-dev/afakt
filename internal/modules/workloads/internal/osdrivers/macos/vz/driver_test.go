@@ -86,12 +86,20 @@ func TestGuestFileUsesVZRawConn(t *testing.T) {
 	}
 	defer func() { _ = conn.Close() }()
 
+	peerConn, err := net.FileConn(peer)
+	if err != nil || peerConn == nil {
+		t.Fatal(err)
+
+		return
+	}
+	defer func() { _ = peerConn.Close() }()
+
 	// A real socket must remain usable after the original descriptor closes.
 	deadline := time.Now().Add(time.Second)
-	if err := errors.Join(conn.SetDeadline(deadline), peer.SetDeadline(deadline)); err != nil {
+	if err := errors.Join(conn.SetDeadline(deadline), peerConn.SetDeadline(deadline)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := io.WriteString(peer, "guest"); err != nil {
+	if _, err := io.WriteString(peerConn, "guest"); err != nil {
 		t.Fatal(err)
 	}
 	received := make([]byte, 5)
