@@ -173,17 +173,26 @@ func copyInto(
 func copyGit(t *testing.T, folder string, args ...string) string {
 	t.Helper()
 
+	out, err := tryGit(t, folder, args...)
+	if err != nil {
+		t.Fatalf("git %v: %v: %s", args, err, out)
+	}
+
+	return out
+}
+
+// tryGit is copyGit for a command that can fail.
+func tryGit(t *testing.T, folder string, args ...string) (string, error) {
+	t.Helper()
+
 	//nolint:gosec // The test fixture supplies Git's arguments.
 	cmd := exec.CommandContext(t.Context(), "git",
 		append([]string{"-c", "maintenance.auto=false"}, args...)...)
 	cmd.Dir = folder
 
 	out, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Fatalf("git %v: %v: %s", args, err, out)
-	}
 
-	return strings.TrimSpace(string(out))
+	return strings.TrimSpace(string(out)), errors.Join(err)
 }
 
 // copyFixture makes a repository with one commit, and a guest that runs its
@@ -334,10 +343,8 @@ func checkInterruptedCopy(
 		t.Fatalf("%s at %d: copy must fail before the test deadline, got %v", mode, cut, err)
 	}
 
-	//nolint:gosec // The test's own folder.
-	head, err := exec.CommandContext(t.Context(), "git",
-		"--git-dir", filepath.Join(guest.folder, ".git"), "rev-parse", "--verify", "-q",
-		"HEAD^{commit}").Output()
+	head, err := tryGit(t, guest.folder, "--git-dir=.git", "rev-parse", "--verify", "-q",
+		"HEAD^{commit}")
 	if err == nil {
 		t.Fatalf("%s at %d: HEAD of an unfinished copy resolves to %s", mode, cut, head)
 	}
