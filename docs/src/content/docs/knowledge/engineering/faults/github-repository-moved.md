@@ -35,7 +35,7 @@ A request has the old name or owner of a repository, and GitHub answers with the
 
 ## Effect
 
-The server can't get a token for the repository. Severity is 2, because work on it stops until a person changes the name, without a loss.
+The server can't get a token for the repository, or open a pull there. Severity is 2, because work on it stops until a person changes the name, without a loss.
 
 ## Cause
 

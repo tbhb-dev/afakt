@@ -51,7 +51,7 @@ The probability is a guess.
 
 ## Prevention
 
-Both requests to GitHub together get 30 seconds, and the server reads at most 256 KiB of each answer.
+Both requests to GitHub together get 30 seconds, and the server reads at most 4 MiB of each answer.
 
 ## Detection
 

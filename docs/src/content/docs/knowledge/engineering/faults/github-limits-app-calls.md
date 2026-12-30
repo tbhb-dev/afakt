@@ -1,7 +1,7 @@
 ---
 type: Fault
 title: GitHub limits the calls of the App
-description: GitHub allows no more requests for a token for some time.
+description: GitHub allows the App no more requests for some time.
 x-afakt-id: 01mb2gs2yeewvsqzhbcwyd7zh5
 x-afakt-fault-status: draft
 generated:
@@ -18,11 +18,13 @@ x-afakt-fault-evidence: read-in-code
 x-afakt-tests:
   - test: internal/adapter/outbound/forge/github/github_internal_test.go#TestRefusals
     shows: stand-in
+  - test: internal/adapter/outbound/forge/github/pulls_internal_test.go#TestCallRefusals
+    shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
 x-afakt-code:
   - file: internal/adapter/outbound/forge/github/github.go
-    names: [refusal]
+    names: [refusal, allowedAgain]
 ---
 
 # GitHub limits the calls of the App
@@ -31,11 +33,11 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | [Server](../../../../../systems/server.yaml) | Fail | 1 | 3 | 3 | Read in code | Stand in |
 
-GitHub answers a request for a token with a rate limit.
+GitHub answers a request for a token, or about a pull, with a rate limit.
 
 ## Effect
 
-The server can't get a token for a while. People keep their work. Severity is 1, because a later try works.
+The server can't get a token or open a pull for a while. People keep their work. Severity is 1, because a later try works.
 
 ## Cause
 
@@ -53,7 +55,7 @@ The error is `the forge allows no more calls for now`.
 
 ### What afakt does
 
-It returns the error with a time one minute from now, and doesn't try again. It doesn't read the time that GitHub gives.
+It returns the error with the time that GitHub gives, or one minute from now without one. It doesn't try again.
 
 ### What to do
 
@@ -61,4 +63,4 @@ Wait, and try again. If GitHub still refuses, wait up to an hour.
 
 ### Not built yet
 
-The plan has a limiter that holds calls back until the time that GitHub gives, and a cache of tokens.
+The plan has a limiter that holds calls back until that time, and a cache of tokens.
