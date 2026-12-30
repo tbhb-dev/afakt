@@ -787,16 +787,17 @@ func TestKeyRoutes(t *testing.T) {
 		appKey = `{"name":"app","type":"github-app","skipCheck":true,"data":{"appID":%s,"privateKey":%q}}`
 	)
 
-	for body, want := range map[string]string{
-		fmt.Sprintf(sshKey, locked):             "has a passphrase",
-		fmt.Sprintf(appKey, `"918273645"`, app): "appID: NotInteger",
-		fmt.Sprintf(appKey, "918273645", plain): "privateKey: ",
-		fmt.Sprintf(sshKey, plain):              `"state":"ready"`,
-		fmt.Sprintf(appKey, "918273645", app):   `"state":"unchecked"`,
+	// The refusals come first, because a saved key takes its name.
+	for _, test := range []struct{ body, want string }{
+		{fmt.Sprintf(sshKey, locked), "has a passphrase"},
+		{fmt.Sprintf(appKey, `"918273645"`, app), "appID: NotInteger"},
+		{fmt.Sprintf(appKey, "918273645", plain), "privateKey: "},
+		{fmt.Sprintf(sshKey, plain), `"state":"ready"`},
+		{fmt.Sprintf(appKey, "918273645", app), `"state":"unchecked"`},
 	} {
-		_, answer := send(createRoute, body)
-		if !strings.Contains(answer, want) {
-			t.Errorf("%s, want %s", answer, want)
+		_, answer := send(createRoute, test.body)
+		if !strings.Contains(answer, test.want) {
+			t.Errorf("%s, want %s", answer, test.want)
 		}
 
 		answers.WriteString(answer)
