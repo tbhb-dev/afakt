@@ -61,7 +61,11 @@ func encodeClaim(answer worker.ClaimAnswer) serverv1.StartClaimAnswer {
 	msg.Receipt = &serverv1.StartClaimReceipt{
 		Control: int(receipt.Control), Run: int(min(receipt.Run, maxNumber)),
 		ClaimedAt: receipt.ClaimedAt.UTC().Format(time.RFC3339Nano), Deadline: nil,
-		Stopped: receipt.Stopped,
+		Stopped: receipt.Stopped, Command: append([]string{}, answer.Command...), ExpiresAt: nil,
+	}
+
+	if !receipt.ExpiresAt.IsZero() {
+		msg.Receipt.ExpiresAt = new(receipt.ExpiresAt.UTC().Format(time.RFC3339Nano))
 	}
 
 	if !receipt.Deadline.IsZero() {

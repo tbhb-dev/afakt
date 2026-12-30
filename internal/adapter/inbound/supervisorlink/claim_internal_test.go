@@ -37,14 +37,17 @@ func TestClaimRoute(t *testing.T) {
 	fake := new(startsFake)
 	fake.answer.Receipt = worker.Receipt{
 		Control: 7, Run: 3, ClaimedAt: claimedAt, Deadline: claimedAt.Add(time.Hour), Stopped: true,
+		ExpiresAt: claimedAt.Add(2 * time.Hour),
 	}
+	fake.answer.Command = []string{"make", "test"}
 	post := func(starts workers.Starts, body string) (int, string) {
 		return postTo(t, claimRouted, claim(quiet(), starts, time.Minute), body)
 	}
 
 	status, body := post(fake, claimBody)
 	want := `{"receipt":{"claimedAt":"2026-12-29T10:00:00.000005Z","control":7,` +
-		`"deadline":"2026-12-29T11:00:00.000005Z","run":3,"stopped":true}}`
+		`"deadline":"2026-12-29T11:00:00.000005Z","run":3,"stopped":true,` +
+		`"command":["make","test"],"expiresAt":"2026-12-29T12:00:00.000005Z"}}`
 
 	if status != http.StatusOK || !sameMembers(t, body, want) || fake.claimed != (worker.Claim{
 		StartID: partStart, WorkerID: partWorker, Run: 3, Reservation: 4,

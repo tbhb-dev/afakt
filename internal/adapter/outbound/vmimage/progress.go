@@ -61,6 +61,14 @@ func (p *Progress) Say(text string) {
 	_, _ = fmt.Fprintln(p.Out, text)
 }
 
+// Done returns how many bytes of the images are there.
+func (p *Progress) Done() int64 {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	return p.done
+}
+
 // count moves the line. Only bytes that arrive redraw it.
 func (p *Progress) count(total, done int64, arrived bool) {
 	p.mu.Lock()

@@ -26,7 +26,7 @@ import (
 func Server(lookup func(string) (string, bool)) local.Server {
 	return local.Server{Folders: func(ctx context.Context) (folders.Folders, error) {
 		return config.ManagedFolders(ctx, lookup)
-	}}
+	}, Free: hostresources.Host{}.Free}
 }
 
 // New returns the service for local workloads and its host, which a worker asks for its

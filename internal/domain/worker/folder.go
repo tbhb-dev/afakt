@@ -33,7 +33,20 @@ type Folder struct {
 	Answer string
 	// Cause is the host's reason to end the start. It's nil without one.
 	Cause *Cause
+	// Unclaimed says that the intent to claim is stored, and no answer to the
+	// claim is. Only the same claim again says what stands.
+	Unclaimed bool
+	// Unbooted says that the start is claimed and no boot of it has begun.
+	Unbooted bool
 }
+
+// Waits says that no machine of the start has booted, and one still may: the
+// claim has no answer, or the boot is due.
+func (f Folder) Waits() bool { return f.Unclaimed || f.Unbooted && f.Cause == nil }
+
+// TakesRoom says whether the start counts against the worker's room: from the
+// intent to claim it until its virtual machine is proven gone.
+func (f Folder) TakesRoom() bool { return f.Answer == "" && (!f.Gone || f.Waits()) }
 
 // Cause is why the host ends a start, such as a stop. The first one that the
 // host has stored stays.
@@ -58,19 +71,8 @@ func (f Folder) Listed() bool { return !f.Gone || f.Answer == "" }
 
 // Entry is the start as a report has it.
 func (f Folder) Entry() StartReport {
-	phase := Preparing
-
-	switch {
-	case !f.Held || f.ExitCode != nil || f.Cause != nil:
-		phase = Ending
-	case !f.StartedAt.IsZero():
-		phase = Running
-	case f.Marker:
-		phase = Starting
-	}
-
 	return StartReport{
-		ID: f.StartID, Reservation: f.Reservation, Phase: phase, StartedAt: f.StartedAt,
+		ID: f.StartID, Reservation: f.Reservation, Phase: f.phase(), StartedAt: f.StartedAt,
 		Progress: nil,
 	}
 }
@@ -80,7 +82,7 @@ func (f Folder) Entry() StartReport {
 func (f Folder) Result() (Result, bool) {
 	var result Result
 
-	if f.ExitCode == nil && !f.Gone {
+	if f.ExitCode == nil && (!f.Gone || f.Waits()) {
 		return result, false
 	}
 
@@ -106,4 +108,24 @@ func (f Folder) Result() (Result, bool) {
 // one, and no exit that came before it.
 func (f Folder) overrules() bool {
 	return f.Cause != nil && (f.ExitCode == nil || !f.FinishedAt.Before(f.Cause.At))
+}
+
+// phase is how far the start is.
+func (f Folder) phase() Phase {
+	switch {
+	case f.Cause != nil:
+		return Ending
+	case f.Unclaimed:
+		return Preparing
+	case f.Unbooted && f.StartedAt.IsZero():
+		return Starting
+	case !f.Held || f.ExitCode != nil:
+		return Ending
+	case !f.StartedAt.IsZero():
+		return Running
+	case f.Marker:
+		return Starting
+	default:
+		return Preparing
+	}
 }

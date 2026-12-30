@@ -50,21 +50,31 @@ func (r Reporter) deliver(
 	defer work.work.wait()
 
 	for ctx.Err() == nil {
-		sender := claim()
-
-		for _, start := range work.Folders.Scan(ctx).Starts {
-			work.clean(ctx, start)
-			work.halt(ctx, start)
-
-			if sender != nil && start.Answer == "" {
-				work.send(ctx, *sender, start)
-			}
-		}
+		work.pass(ctx, claim())
 
 		select {
 		case <-ctx.Done():
 		case <-time.After(glance):
 		}
+	}
+}
+
+// pass does what each folder calls for now, and takes what's offered.
+func (d *delivery) pass(ctx context.Context, sender *worker.Claim) {
+	found := d.Folders.Scan(ctx)
+
+	for _, start := range found.Starts {
+		d.clean(ctx, start)
+		d.halt(ctx, start)
+
+		if sender != nil && start.Answer == "" {
+			d.claim(ctx, *sender, start)
+			d.send(ctx, *sender, start)
+		}
+	}
+
+	if sender != nil && d.Starts != nil {
+		d.take(ctx, *sender, found)
 	}
 }
 

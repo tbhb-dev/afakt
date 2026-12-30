@@ -12,14 +12,21 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
+	"oras.land/oras-go/v2/errdef"
 	"pgregory.net/rapid"
 
+	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage/vmimagetest"
 	"go.tbhb.dev/afakt/internal/adapter/supervisor"
+	"go.tbhb.dev/afakt/internal/domain/worker"
 	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/support/atomicfile"
 )
 
 func TestPrepareDisksTogether(t *testing.T) {
@@ -202,4 +209,215 @@ func TestCommandLinePrintable(t *testing.T) {
 			draw.Fatalf("kernel command line: %q, %v", line, err)
 		}
 	})
+}
+
+// anIntent is what a worker means to claim of the workload of profileOwner.
+func anIntent() worker.Intent {
+	var intent worker.Intent
+
+	intent.StartID, intent.Reservation = aStartID, aStart().Reservation
+	intent.WorkerID = "worker_01kc000000e008000000000001"
+	intent.WorkloadID, intent.Image = profileOwner, fixtureImage
+	_, intent.ImageDigest, _ = strings.Cut(fixtureImage, "@")
+	intent.VCPUs, intent.Memory = 1, "1GiB"
+	intent.WorkspaceBytes, intent.ScratchBytes = workload.MinDiskSize, workload.MinDiskSize
+
+	return intent
+}
+
+// aReceipt is the server's answer that lets a start boot until deadline.
+func aReceipt(deadline time.Time) worker.ClaimAnswer {
+	var answer worker.ClaimAnswer
+
+	answer.Receipt.Control, answer.Receipt.Run = 1, 1
+	answer.Receipt.ClaimedAt = time.Now().UTC().Round(0)
+	answer.Receipt.Deadline = deadline
+	answer.Command = []string{"make"}
+
+	return answer
+}
+
+// Safety: a claim has one intent, an intent without a receipt makes way for a
+// later reservation, and one with a receipt never does.
+func TestIntend(t *testing.T) {
+	t.Parallel()
+
+	provider := managedProvider(t)
+	first := anIntent()
+	later := first
+	later.Reservation++
+
+	err := errors.Join(provider.Intend(first), provider.Intend(first))
+	checkIntent(t, err, onlyStart(t, provider))
+
+	err = provider.Intend(later)
+	replaced := onlyStart(t, provider)
+
+	if err != nil || replaced.Reservation != later.Reservation {
+		t.Fatalf("replaced: %v, %+v", err, replaced)
+	}
+
+	err = provider.Received(replaced, aReceipt(time.Time{}))
+	if err != nil || !errors.Is(provider.Intend(first), errOtherStart) {
+		t.Fatalf("an intent over a receipt: %v", err)
+	}
+
+	got := onlyStart(t, provider)
+	if got.Reservation != later.Reservation || got.Unclaimed || !got.Unbooted {
+		t.Errorf("after the receipt: %+v", got)
+	}
+}
+
+// checkIntent wants a folder that waits for the answer to its claim.
+func checkIntent(t *testing.T, err error, start worker.Folder) {
+	t.Helper()
+
+	if err != nil || !start.Unclaimed || !start.Waits() || !start.TakesRoom() ||
+		start.WorkloadID != profileOwner {
+		t.Fatalf("intent: %v, %+v", err, start)
+	}
+}
+
+// Safety: a repeated answer never changes the stored deadline.
+func TestReceivedKeepsDeadline(t *testing.T) {
+	t.Parallel()
+
+	provider := managedProvider(t)
+	deadline := time.Now().Add(time.Hour).UTC().Round(0)
+
+	err := errors.Join(provider.Intend(anIntent()))
+	start := onlyStart(t, provider)
+	err = errors.Join(err, provider.Received(start, aReceipt(deadline)),
+		provider.Received(start, aReceipt(deadline)))
+	other := provider.Received(start, aReceipt(deadline.Add(time.Second)))
+
+	var stored claimed
+
+	_, readErr := readRecord(start.Dir, claimRecord, &stored)
+
+	if err != nil || readErr != nil || !errors.Is(other, errOtherReceipt) ||
+		!stored.Deadline.Equal(deadline) {
+		t.Errorf("%v, %v, %v, deadline %s", err, readErr, other, stored.Deadline)
+	}
+}
+
+// Safety: a receipt with a stop, and a start that has ended, store the reason to
+// end, so that nothing boots.
+func TestReceivedEnds(t *testing.T) {
+	t.Parallel()
+
+	stopped := aReceipt(time.Time{})
+	stopped.Receipt.Stopped = true
+
+	ended := func(outcome, reason string) worker.ClaimAnswer {
+		var answer worker.ClaimAnswer
+
+		answer.Ended = &worker.Disposition{Outcome: outcome, Reason: reason}
+
+		return answer
+	}
+
+	for name, test := range map[string]struct {
+		answer worker.ClaimAnswer
+		reason string
+	}{
+		"a stop":        {stopped, worker.StoppedReason},
+		"stopped early": {ended(worker.Stopped, ""), worker.StoppedReason},
+		"no worker":     {ended(worker.Failed, "no-worker-fits"), "no-worker-fits"},
+		"without words": {ended(worker.Failed, ""), worker.NotStartedReason},
+	} {
+		provider := managedProvider(t)
+		err := provider.Intend(anIntent())
+		err = errors.Join(err, provider.Received(onlyStart(t, provider), test.answer))
+		start := onlyStart(t, provider)
+		result, decided := start.Result()
+
+		if err != nil || start.Waits() || !decided || result.Reason != test.reason {
+			t.Errorf("%s: %v, %+v", name, err, start)
+		}
+	}
+}
+
+// Safety: without its receipt on the disk, a start stays unclaimed.
+func TestReceivedFullDisk(t *testing.T) {
+	t.Parallel()
+
+	for _, step := range steps() {
+		provider := managedProvider(t)
+
+		err := provider.Intend(anIntent())
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		provider.records = failingClaim(step)
+
+		err = provider.Received(onlyStart(t, provider), aReceipt(time.Time{}))
+		if got := onlyStart(t, provider); err == nil || !got.Unclaimed {
+			t.Errorf("%s: %v, %+v", step, err, got)
+		}
+	}
+}
+
+// failingClaim fails the given step of each write of the answer to a claim.
+func failingClaim(step atomicfile.Step) atomicfile.Writer {
+	var writer atomicfile.Writer
+
+	writer.Fail = func(at atomicfile.Step, path string) error {
+		if at == step && strings.HasPrefix(filepath.Base(path), claimRecord+".") {
+			return errFull
+		}
+
+		return nil
+	}
+
+	return writer
+}
+
+// A preparation gets the image by exactly the digest of the start, and leaves no
+// folder of a workload. A digest that the registry doesn't have is its reason.
+func TestPrepareStart(t *testing.T) {
+	t.Parallel()
+
+	reg := newFixtureRegistry(t)
+	provider := standInProvider(t, reg, "exit 1")
+	provider.Managed = true
+	layer := reg.Put("application/vnd.oci.image.layer.v1.tar", vmimagetest.Tar(t, nil))
+	config := reg.Put("application/vnd.oci.image.config.v1+json", fmt.Appendf(nil,
+		`{"os":"linux","architecture":%q,"rootfs":{"type":"layers","diff_ids":[%q]}}`,
+		runtime.GOARCH, layer.Digest))
+	image := reg.Manifest(t, config, layer)
+	reg.Tag("custom/tools", latestTag, image)
+
+	var needs worker.Preparation
+
+	needs.Image, needs.ImageDigest = reg.Host()+"/custom/tools:latest", image.Digest.String()
+
+	var heard atomic.Int64
+
+	err := provider.Prepare(t.Context(), needs, func(done int64) { heard.Add(1 + done) })
+	found := provider.Starts(t.Context())
+	left, readErr := os.ReadDir(provider.State)
+
+	if err != nil || readErr != nil || len(left) != 0 || len(found.Unread) != 0 ||
+		heard.Load() == 0 {
+		t.Fatalf("prepared: %v, %v, left %v, heard %d", err, readErr, left, heard.Load())
+	}
+
+	needs.ImageDigest = "sha256:" + strings.Repeat("0", 64)
+
+	err = provider.Prepare(t.Context(), needs, func(int64) {})
+	if err == nil || PreparationReason(err) == "" {
+		t.Errorf("another digest: %v", err)
+	}
+
+	for failure, want := range map[error]string{
+		errdef.ErrNotFound:      worker.ImageNotFound,
+		workload.ErrUnsupported: worker.ImageInvalid,
+		errFull:                 worker.PreparationFailed,
+	} {
+		if got := PreparationReason(failure); got != want {
+			t.Errorf("%v: %s", failure, got)
+		}
+	}
 }

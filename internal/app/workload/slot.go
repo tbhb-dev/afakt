@@ -73,6 +73,9 @@ func NewGate(slot Slot, platform string, log *slog.Logger) *Gate {
 	return gate
 }
 
+// Running says whether a launch runs now.
+func (g *Gate) Running() bool { return g.running.Load() }
+
 // Open refuses a platform whose workers take no launches, before it looks at any lock.
 // Otherwise it looks at the locks once, without waiting.
 func (g *Gate) Open(ctx context.Context) error {

@@ -72,18 +72,39 @@ func (c *Client) Report(ctx context.Context, report worker.Report) (worker.Answe
 		got.Control = int64(*answer.Control)
 	}
 
-	if err == nil && answer.Stops != nil {
-		got.Stops, err = stops(*answer.Stops)
+	if err == nil {
+		got.Reserved = offers(answer.Reservations)
+		got.Stops, err = stops(answer.Stops)
 	}
 
 	return got, err
 }
 
-// stops reads the stops of an answer. The schema bounds each grace period.
-func stops(wire []serverv1.WorkerStop) ([]worker.Stop, error) {
-	list := make([]worker.Stop, 0, len(wire))
+// offers reads the reservations of an answer.
+func offers(wire *[]serverv1.WorkerReservation) []worker.Offer {
+	if wire == nil {
+		return nil
+	}
 
-	for _, entry := range wire {
+	list := make([]worker.Offer, 0, len(*wire))
+	for _, offer := range *wire {
+		list = append(list, worker.Offer{
+			StartID: offer.Start, Reservation: uint64(max(offer.Reservation, 0)),
+		})
+	}
+
+	return list
+}
+
+// stops reads the stops of an answer. The schema bounds each grace period.
+func stops(wire *[]serverv1.WorkerStop) ([]worker.Stop, error) {
+	if wire == nil {
+		return nil, nil
+	}
+
+	list := make([]worker.Stop, 0, len(*wire))
+
+	for _, entry := range *wire {
 		grace, err := time.ParseDuration(entry.TerminationGrace)
 		if err != nil {
 			return nil, fmt.Errorf("read the grace period of a stop: %w", err)

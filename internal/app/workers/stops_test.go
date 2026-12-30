@@ -39,6 +39,7 @@ func (f *fakeStarts) ReportAnswer(_ context.Context, report worker.Report) (work
 
 	return worker.Answer{
 		Replaced: false, Control: f.control[report.ID], Stops: f.pending[report.ID],
+		Reserved: nil,
 	}, nil
 }
 

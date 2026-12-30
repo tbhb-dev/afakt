@@ -44,7 +44,7 @@ func (s *stopping) StopStart(
 	s.answer = worker.Answer{Replaced: false, Control: 1, Stops: []worker.Stop{{
 		StartID: start, Reservation: 2, Number: 1, Reason: worker.RequestedStop,
 		Grace: 30 * time.Second, Unknown: false,
-	}}}
+	}}, Reserved: []worker.Offer{{StartID: start, Reservation: 3}}}
 
 	return worker.Notice{WorkerID: "worker_01kc000000e008000000000001", Number: 1}, nil
 }
@@ -98,7 +98,9 @@ func TestStopEndsHeldReport(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	const want = `{"control":1,"stops":[{"reason":"user-request","reservation":2,` +
+	const want = `{"control":1,"reservations":[{"reservation":3,` +
+		`"start":"workload_start_01kc000000e008000000000001"}],` +
+		`"stops":[{"reason":"user-request","reservation":2,` +
 		`"start":"workload_start_01kc000000e008000000000001","terminationGrace":"30s",` +
 		`"unknown":false}]}`
 

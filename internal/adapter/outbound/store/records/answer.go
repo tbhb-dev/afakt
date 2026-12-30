@@ -50,6 +50,11 @@ func (s Store) ReportAnswer(ctx context.Context, report worker.Report) (worker.A
 			return err
 		}
 
+		answer.Reserved, err = s.reserved(ctx, transaction, key)
+		if err != nil {
+			return err
+		}
+
 		return s.stopUnknown(ctx, transaction, key, report.Starts, &answer)
 	})
 
@@ -101,6 +106,45 @@ func (s Store) pendingStops(
 	}
 
 	return stops, errors.Join(rows.Err())
+}
+
+// reserved returns the starts that are reserved for a worker and that nobody has
+// stopped, the oldest reservation first. It stops at what one answer can have.
+func (s Store) reserved(
+	ctx context.Context, transaction *sql.Tx, key string,
+) ([]worker.Offer, error) {
+	rows, err := transaction.QueryContext(ctx, `SELECT id, reservation_no FROM workload_starts
+		WHERE worker_id=$1 AND state='reserved' AND stop_requested_at IS NULL
+		ORDER BY reserved_at, id LIMIT 128`, key)
+	if err != nil {
+		return nil, fmt.Errorf("list the reservations: %w", err)
+	}
+
+	defer func() { _ = rows.Close() }()
+
+	var offers []worker.Offer
+
+	for rows.Next() {
+		var (
+			identifier  string
+			reservation int64
+		)
+
+		err = rows.Scan(&identifier, &reservation)
+		if err == nil {
+			identifier, err = s.database.PublicID("workload_start", identifier)
+		}
+
+		if err != nil {
+			return nil, fmt.Errorf("read a reservation: %w", err)
+		}
+
+		offers = append(offers, worker.Offer{
+			StartID: identifier, Reservation: uint64(max(reservation, 0)),
+		})
+	}
+
+	return offers, errors.Join(rows.Err())
 }
 
 // stopUnknown adds a stop for each entry whose start and reservation aren't a

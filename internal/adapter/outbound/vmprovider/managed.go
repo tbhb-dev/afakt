@@ -13,6 +13,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/domain/worker"
@@ -45,31 +46,36 @@ func (p Provider) Starts(ctx context.Context) worker.Folders {
 	}
 
 	for _, entry := range entries {
-		dir := filepath.Join(p.State, entry.Name())
-
-		switch {
-		case entry.IsDir():
-		case entry.Type().IsRegular(): // A log, or a file that isn't ours.
-			continue
-		case entry.Type()&fs.ModeSymlink != 0:
-			found.Unread = append(found.Unread, fmt.Errorf("folder %s: %w", dir, errNotAFolder))
-
-			continue
-		default:
-			continue
-		}
-
-		start, err := p.look(ctx, dir)
-
-		switch {
-		case err == nil:
-			found.Starts = append(found.Starts, start)
-		case !errors.Is(err, os.ErrNotExist):
-			found.Unread = append(found.Unread, fmt.Errorf("folder %s: %w", dir, err))
-		}
+		p.addStart(ctx, entry, &found)
 	}
 
 	return found
+}
+
+// addStart adds what one entry of the folder of the workloads says.
+func (p Provider) addStart(ctx context.Context, entry os.DirEntry, found *worker.Folders) {
+	dir := filepath.Join(p.State, entry.Name())
+
+	switch {
+	case entry.IsDir() && strings.HasPrefix(entry.Name(), partFolder):
+		return
+	case entry.IsDir():
+	case entry.Type()&fs.ModeSymlink != 0:
+		found.Unread = append(found.Unread, fmt.Errorf("folder %s: %w", dir, errNotAFolder))
+
+		return
+	default: // A log, or a file that isn't ours.
+		return
+	}
+
+	start, err := p.look(ctx, dir)
+
+	switch {
+	case err == nil:
+		found.Starts = append(found.Starts, start)
+	case !errors.Is(err, os.ErrNotExist):
+		found.Unread = append(found.Unread, fmt.Errorf("folder %s: %w", dir, err))
+	}
 }
 
 // look reads the records of one folder. It returns [os.ErrNotExist] for a folder
@@ -89,9 +95,10 @@ func (p Provider) look(ctx context.Context, dir string) (worker.Folder, error) {
 		return folder, err
 	}
 
-	var start ManagedStart
+	var record intent
 
-	found, err := readRecord(dir, startRecord, &start)
+	found, err := readRecord(dir, startRecord, &record)
+	start := record.ManagedStart
 
 	switch {
 	case err != nil:
@@ -106,17 +113,14 @@ func (p Provider) look(ctx context.Context, dir string) (worker.Folder, error) {
 
 	folder.StartID, folder.Reservation, folder.Held = start.Start, start.Reservation, held
 
-	folder.WorkloadID, err = p.kind(dir, held)
+	var booted bool
+
+	folder.WorkloadID, booted, err = p.kind(dir, record, held || !boot.marked)
 	if err != nil {
 		return folder, err
 	}
 
-	err = boot.fill(&folder, start)
-	if err != nil {
-		return folder, err
-	}
-
-	err = readSaid(dir, start, &folder)
+	err = readHost(dir, record, booted, boot, &folder)
 	if err != nil {
 		return folder, err
 	}
@@ -142,29 +146,68 @@ func withoutStart(dir string) error {
 	return errNoStart
 }
 
-// kind checks that the boot record agrees that the workload in dir comes from the
-// server, and returns its ID. A launch that holds the lock may not have written
-// one yet.
-func (p Provider) kind(dir string, held bool) (string, error) {
+// kind returns the ID of the workload in dir, and whether it has a boot record,
+// which has to agree that the workload comes from the server. Without one, the
+// intent names the workload, and unborn says that nothing has booted.
+func (p Provider) kind(dir string, start intent, unborn bool) (string, bool, error) {
 	record, err := readBoot(dir)
 
 	switch {
-	case errors.Is(err, os.ErrNotExist) && held:
-		return "", nil
+	case errors.Is(err, os.ErrNotExist) && unborn && start.Workload != "":
+		return start.Workload, false, p.filed(dir, start.Workload)
+	case errors.Is(err, os.ErrNotExist) && unborn:
+		return "", false, p.unnamed(dir)
 	case errors.Is(err, os.ErrNotExist):
-		return "", errNoBootRecord
+		return "", false, errNoBootRecord
 	case err != nil:
-		return "", err
+		return "", false, err
 	case !record.Managed:
-		return "", errKind
+		return "", true, errKind
 	}
 
 	workloadID := record.Spec.Labels[idLabel]
+
+	return workloadID, true, p.filed(dir, workloadID)
+}
+
+// filed checks that dir is the folder of the workload with this ID.
+func (p Provider) filed(dir, workloadID string) error {
 	if p.Folder(workloadID) != dir {
-		return "", errMisfiled
+		return errMisfiled
 	}
 
-	return workloadID, nil
+	return nil
+}
+
+// unnamed is the error of a folder that nothing names a workload for. A launch
+// that holds the lock may not have written its boot record yet.
+func (p Provider) unnamed(dir string) error {
+	held, err := isHeld(dir)
+	if err == nil && !held {
+		err = errNoBootRecord
+	}
+
+	return err
+}
+
+// readClaim adds how far the claim of the start has come.
+func readClaim(dir string, start intent, booted bool, folder *worker.Folder) error {
+	var record claimed
+
+	found, err := readRecord(dir, claimRecord, &record)
+
+	switch {
+	case err != nil:
+		return err
+	case found && record.ManagedStart != start.ManagedStart:
+		return fmt.Errorf("record %s of %s: %w", claimRecord, dir, errContradiction)
+	}
+
+	// An intent to claim names its workload.
+	folder.Unclaimed = !found && !booted && start.Workload != ""
+	folder.Unbooted = found && record.Ended == "" && !folder.Marker
+
+	return nil
 }
 
 // bootRecords are the records that a supervisor writes.
@@ -239,6 +282,25 @@ func (b bootRecords) endsStart() bool {
 
 	return b.hasStart && b.finished.marked == b.marker && !b.finished.At.IsZero() &&
 		b.finished.Code >= 0 && b.finished.Code <= highest
+}
+
+// readHost adds what the supervisor, the host and the server have said about
+// the start.
+func readHost(
+	dir string, record intent, booted bool, boot bootRecords, folder *worker.Folder,
+) error {
+	start := record.ManagedStart
+
+	err := boot.fill(folder, start)
+	if err == nil {
+		err = readClaim(dir, record, booted, folder)
+	}
+
+	if err != nil {
+		return err
+	}
+
+	return readSaid(dir, start, folder)
 }
 
 // readSaid adds what the host and the server have said about the start.
@@ -348,16 +410,16 @@ func (p Provider) Answered(start worker.Folder, answer string) error {
 // startOf reads the start that the folder of start is for, and refuses another
 // one, such as after a later reservation has taken the folder.
 func startOf(start worker.Folder) (ManagedStart, error) {
-	var record ManagedStart
+	var record intent
 
 	found, err := readRecord(start.Dir, startRecord, &record)
 	if err != nil {
-		return record, err
+		return record.ManagedStart, err
 	}
 
 	if !found || record.Start != start.StartID || record.Reservation != start.Reservation {
-		return record, fmt.Errorf("folder %s: %w", start.Dir, errOtherStart)
+		return record.ManagedStart, fmt.Errorf("folder %s: %w", start.Dir, errOtherStart)
 	}
 
-	return record, nil
+	return record.ManagedStart, nil
 }

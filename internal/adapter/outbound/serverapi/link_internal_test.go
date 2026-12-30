@@ -13,7 +13,6 @@ import (
 	"net"
 	"net/http"
 	"reflect"
-	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -708,7 +707,7 @@ func TestStartRefusals(t *testing.T) {
 		"end-not-accepted":     {409, true},
 		"outcome-not-accepted": {409, true},
 		"invalid-request":      {400, false},
-		"database-unavailable": {503, false},
+		databaseDown:           {503, false},
 		"server-draining":      {503, false},
 	} {
 		stand := &standIn{[]response{{test.status, "", `{"code":"` + code + `"}`}}, nil}
@@ -731,18 +730,21 @@ func TestReportAnswerStops(t *testing.T) {
 	var report worker.Report
 
 	report.ID, report.Name, report.Version = workerID, workerName, "v1"
-	report.Run, report.Sequence, report.OS, report.Architecture = 1, 1, runtime.GOOS, runtime.GOARCH
+	report.Run, report.Sequence, report.OS, report.Architecture = 1, 1, "plan9", "riscv64"
 
 	const startID = "workload_start_01kc000000e008000000000001"
 
 	answer, _ := sendOnce(t, report, `{"control":7,"stops":[{"start":"`+startID+`",
-		"reservation":2,"reason":"user-request","terminationGrace":"30s","unknown":false}]}`)
+		"reservation":2,"reason":"user-request","terminationGrace":"30s","unknown":false}],
+		"reservations":[{"start":"`+startID+`","reservation":3}]}`)
 
 	want := []worker.Stop{{
 		StartID: startID, Reservation: 2, Number: 0, Reason: worker.RequestedStop,
 		Grace: 30 * time.Second, Unknown: false,
 	}}
-	if !slices.Equal(answer.Stops, want) {
-		t.Errorf("stops %+v", answer.Stops)
+	offers := []worker.Offer{{StartID: startID, Reservation: 3}}
+
+	if !slices.Equal(answer.Stops, want) || !slices.Equal(answer.Reserved, offers) {
+		t.Errorf("answer %+v", answer)
 	}
 }

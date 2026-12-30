@@ -73,6 +73,17 @@ type Reporter struct {
 	Ends                    Ends
 	// Busy says, at each report of a worker on a Mac, whether a workload has its slot.
 	Busy func(context.Context) bool
+	// Starts has what a worker asks about a reservation. Without it, the worker
+	// takes none.
+	//exhaustruct:optional
+	Starts Starts
+	// Room says whether nothing but the starts from the server takes the
+	// worker's room.
+	//exhaustruct:optional
+	Room func(context.Context) bool
+
+	//exhaustruct:optional
+	taken *taken // What Run keeps of the reservations.
 }
 
 // Run gets the worker's identity, reports until ctx ends, and then closes the
@@ -87,6 +98,8 @@ func (r Reporter) Run(ctx context.Context, log *slog.Logger) {
 	defer func() { _ = identity.Close() }()
 
 	// The work on the folders waits for the first report.
+	r.taken = new(taken)
+
 	var (
 		reported = make(chan struct{})
 		claim    atomic.Pointer[worker.Claim]
@@ -283,8 +296,12 @@ func (r Reporter) attempt(
 		return nil, fmt.Errorf("read the total memory: %w", err)
 	}
 
+	// Before the folders, so that a preparation that just got its folder isn't
+	// left out.
+	preparations := r.taken.entries()
 	found := r.Folders.Scan(ctx)
 	report.Starts, report.Complete = entries(found)
+	report.Starts = merge(report.Starts, preparations)
 	report.NotReadyReason = r.notReady(ctx, report.OS, report.Complete)
 	report.Capacity.MemoryBytes = int64(min(total, math.MaxInt64))
 	report.Allocatable = report.Capacity.Less(r.Reserve)
@@ -305,6 +322,8 @@ func (r Reporter) acknowledge(
 	ctx context.Context, log *slog.Logger, report *worker.Report, answer worker.Answer,
 ) {
 	err := r.heed(ctx, log, answer.Stops)
+
+	r.taken.offer(answer.Reserved)
 
 	switch {
 	case err != nil:

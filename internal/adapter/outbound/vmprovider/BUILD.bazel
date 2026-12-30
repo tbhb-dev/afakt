@@ -16,6 +16,7 @@ go_library(
         "guest.go",
         "halt.go",
         "images.go",
+        "intent.go",
         "launch.go",
         "list.go",
         "lost.go",

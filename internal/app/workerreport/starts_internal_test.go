@@ -41,8 +41,16 @@ func (noFolders) Cause(context.Context, worker.Folder, worker.Cause) error { ret
 
 func (noFolders) Stop(context.Context, worker.Folder) error { return nil }
 
+func (noFolders) Prepare(context.Context, worker.Preparation, func(int64)) error { return nil }
+
+func (noFolders) Intend(context.Context, worker.Intent) error { return nil }
+
+func (noFolders) Received(context.Context, worker.Folder, worker.ClaimAnswer) error { return nil }
+
 // disks stands in for the folders of the workloads from the server.
 type disks struct {
+	noFolders
+
 	mu      sync.Mutex
 	starts  []worker.Folder
 	unread  []error

@@ -16,6 +16,8 @@ type Receipt struct {
 	ClaimedAt time.Time
 	// Deadline is when the command has to end. It's zero without a limit.
 	Deadline time.Time
+	// ExpiresAt is when the workload's time to live ends. It's zero without one.
+	ExpiresAt time.Time
 	// Stopped says that somebody has stopped the start since.
 	Stopped bool
 }
@@ -28,4 +30,15 @@ type Disposition struct{ Outcome, Reason string }
 type ClaimAnswer struct {
 	Receipt Receipt
 	Ended   *Disposition
+	// Command is the main process that a receipt lets the worker boot. Empty
+	// runs the image's own command.
+	Command []string
+}
+
+// Intent is what a worker stores about a start before it claims it: who claims
+// which reservation, and what the preparation said the start needs. The run of a
+// claim is the one of the moment, so the intent doesn't keep it.
+type Intent struct {
+	Claim
+	Preparation
 }

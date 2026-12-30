@@ -282,6 +282,17 @@ func encodeAnswer(answer worker.Answer) serverv1.WorkerReportAnswer {
 		msg.Control = new(int(answer.Control))
 	}
 
+	if len(answer.Reserved) > 0 {
+		offers := make([]serverv1.WorkerReservation, 0, len(answer.Reserved))
+		for _, offer := range answer.Reserved {
+			offers = append(offers, serverv1.WorkerReservation{
+				Start: offer.StartID, Reservation: int(min(offer.Reservation, maxNumber)),
+			})
+		}
+
+		msg.Reservations = &offers
+	}
+
 	if len(answer.Stops) == 0 {
 		return msg
 	}

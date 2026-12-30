@@ -124,20 +124,11 @@ func (p Provider) Stop(ctx context.Context, start worker.Folder, grace time.Dura
 
 // watchRelease closes done once no supervisor holds the lock of dir.
 func watchRelease(ctx context.Context, dir string, done chan<- struct{}) {
-	// ast-grep-ignore: fault-handling-003 -- Looks at a lock until the stop returns.
-	for {
-		held, err := isHeld(dir)
-		if err == nil && !held {
-			close(done)
+	lock, err := files.WaitLock(ctx, filepath.Join(dir, ownerLock), files.Shared)
+	if err == nil {
+		_ = lock.Unlock()
 
-			return
-		}
-
-		select {
-		case <-ctx.Done():
-			return
-		case <-time.After(retryDelay):
-		}
+		close(done)
 	}
 }
 

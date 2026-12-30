@@ -41,7 +41,9 @@ func TestPreparationRoute(t *testing.T) {
 
 	fake := new(startsFake)
 	fake.needs = worker.Preparation{
-		Image: "example.test/tools:1", ImageDigest: workload.Digest(nil), VCPUs: 4, Memory: "8GiB",
+		WorkloadID: "workload_01kc000000e008000000000001", Image: "example.test/tools:1",
+		ImageDigest: workload.Digest(nil), VCPUs: 4, Memory: "8GiB",
+		WorkspaceBytes: 0, ScratchBytes: 0,
 	}
 
 	var logged strings.Builder
@@ -52,7 +54,10 @@ func TestPreparationRoute(t *testing.T) {
 	}
 
 	status, body := ask(fake, claimQuery)
-	want := `{"image":"example.test/tools:1","imageDigest":"` + workload.Digest(nil) + `",` +
+	want := `{"workloadID":"workload_01kc000000e008000000000001",` +
+		`"image":"example.test/tools:1","imageDigest":"` + workload.Digest(
+		nil,
+	) + `",` +
 		`"resources":{"vcpus":4,"memory":"8GiB"},"disks":[` +
 		`{"name":"workspace","size":"32GiB"},{"name":"scratch","size":"64GiB"}]}`
 

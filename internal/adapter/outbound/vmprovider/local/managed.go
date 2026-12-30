@@ -21,6 +21,9 @@ var errNoManagedFolder = errors.New("no folder for the workloads from the server
 type Server struct {
 	// Folders resolves the folders for these workloads. Each call of a method asks once.
 	Folders func(context.Context) (folders.Folders, error)
+	// Free returns the free space of the disk with a folder. Nil doesn't look.
+	//exhaustruct:optional
+	Free func(folder string) (uint64, error)
 }
 
 // Scan looks at each folder, and changes nothing. A list that may lack a start
@@ -84,6 +87,46 @@ func (s Server) Stop(ctx context.Context, start worker.Folder) error {
 	return provider.Stop(ctx, start, grace)
 }
 
+// Prepare gets the images of a start, without booting. It refuses a start whose
+// disks the computer has too little space for.
+func (s Server) Prepare(
+	ctx context.Context, needs worker.Preparation, progress func(int64),
+) error {
+	provider, err := s.open(ctx)
+	if err != nil {
+		return err
+	}
+
+	err = provider.Prepare(ctx, needs, progress)
+	if err != nil && ctx.Err() == nil {
+		err = worker.PreparationError{Reason: s.reason(provider.State, err), Cause: err}
+	}
+
+	return err
+}
+
+// Intend stores the intent to claim a start.
+func (s Server) Intend(ctx context.Context, intent worker.Intent) error {
+	provider, err := s.open(ctx)
+	if err != nil {
+		return err
+	}
+
+	return provider.Intend(intent)
+}
+
+// Received stores the answer to the claim of a start.
+func (s Server) Received(
+	ctx context.Context, start worker.Folder, answer worker.ClaimAnswer,
+) error {
+	provider, err := s.open(ctx)
+	if err != nil {
+		return err
+	}
+
+	return provider.Received(start, answer)
+}
+
 // Held returns the starts whose virtual machine isn't proven gone. They take
 // room like a launch does.
 func (s Server) Held(ctx context.Context) (workload.Locks, error) {
@@ -92,7 +135,7 @@ func (s Server) Held(ctx context.Context) (workload.Locks, error) {
 	var locks workload.Locks
 
 	for _, start := range found.Starts {
-		if !start.Gone {
+		if start.TakesRoom() {
 			locks.Held = append(locks.Held, start.WorkloadID)
 		}
 	}
@@ -100,6 +143,18 @@ func (s Server) Held(ctx context.Context) (workload.Locks, error) {
 	locks.Unread = errors.Join(found.Unread...)
 
 	return locks, nil
+}
+
+// reason says why a preparation in folder failed.
+func (s Server) reason(folder string, failure error) string {
+	if s.Free != nil {
+		free, err := s.Free(folder)
+		if err == nil && free < workload.MinFreeSpace {
+			return worker.DiskFull
+		}
+	}
+
+	return vmprovider.PreparationReason(failure)
 }
 
 func (s Server) open(ctx context.Context) (vmprovider.Provider, error) {

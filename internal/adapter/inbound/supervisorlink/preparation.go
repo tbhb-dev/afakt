@@ -88,7 +88,7 @@ func encodePreparation(needs worker.Preparation) serverv1.StartPreparation {
 	sizes := workload.DefaultDiskSizes()
 
 	return serverv1.StartPreparation{
-		Image: needs.Image, ImageDigest: needs.ImageDigest,
+		WorkloadID: needs.WorkloadID, Image: needs.Image, ImageDigest: needs.ImageDigest,
 		Resources: serverv1.StartGuestSize{Vcpus: needs.VCPUs, Memory: needs.Memory},
 		Disks: []serverv1.StartDisk{
 			{Name: serverv1.StartDiskNameWorkspace, Size: worker.FormatBytes(sizes.Workspace)},

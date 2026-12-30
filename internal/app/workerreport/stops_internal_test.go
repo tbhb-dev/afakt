@@ -117,7 +117,7 @@ func TestStopOrders(t *testing.T) {
 
 	rapid.Check(t, func(run *rapid.T) {
 		events := rapid.SliceOfN(rapid.SampledFrom(
-			[]string{"stop first", "stop old", loseEvent, "find", restartEvent, "fail", "heal"},
+			[]string{"stop first", "stop old", loseEvent, findEvent, restartEvent, "fail", "heal"},
 		), 1, 12).Draw(run, "events")
 
 		var failed string
@@ -145,7 +145,7 @@ func (w *stopWorld) happen(event string) {
 		w.sender.stops = append(w.sender.stops, stopOf(liveStart(1), 1))
 	case "stop old":
 		w.sender.stops = append(w.sender.stops, stopOf(liveStart(2), 9))
-	case loseEvent, "find":
+	case loseEvent, findEvent:
 		w.sender.lose = event == loseEvent
 	case "fail":
 		w.broken = errUnreadable

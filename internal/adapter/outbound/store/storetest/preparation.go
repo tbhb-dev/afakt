@@ -57,13 +57,19 @@ func checkPreparation(t *testing.T, fixture reservations) {
 	fixture.resolve(ctx, t, start, workload.Digest(nil))
 
 	want := worker.Preparation{
-		Image: "example.test/tools:1", ImageDigest: workload.Digest(nil), VCPUs: specVCPUs,
-		Memory: "8GiB",
+		WorkloadID: "", Image: "example.test/tools:1", ImageDigest: workload.Digest(nil),
+		VCPUs: specVCPUs, Memory: "8GiB", WorkspaceBytes: 0, ScratchBytes: 0,
 	}
 
 	for range 2 {
 		got, err := fixture.records.Preparation(ctx, claim)
 		must(t, err)
+
+		if !strings.HasPrefix(got.WorkloadID, "workload_") {
+			t.Errorf("the workload of the start: %q", got.WorkloadID)
+		}
+
+		want.WorkloadID = got.WorkloadID
 
 		if got != want {
 			t.Errorf("got %+v, want %+v", got, want)

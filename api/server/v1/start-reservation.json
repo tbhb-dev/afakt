@@ -27,21 +27,24 @@
       "description": "The claim that the server has stored. A repeated claim gets the same one, also after a restart of the server. Only stopped can change.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["control", "run", "claimedAt", "stopped"],
+      "required": ["control", "run", "claimedAt", "stopped", "command"],
       "properties": {
         "control": {"description": "The claim's number in the worker's sequence of claims and stops, for the next report to repeat.", "type": "integer", "minimum": 1, "maximum": 9007199254740991},
         "run": {"description": "The run of the worker's program that claimed.", "type": "integer", "minimum": 1, "maximum": 9007199254740991},
         "claimedAt": {"description": "When the server stored the claim, in RFC 3339.", "type": "string", "maxLength": 35},
         "deadline": {"description": "When the command has to end, in RFC 3339, by the server's clock. It's missing for a start without a limit.", "type": "string", "maxLength": 35},
-        "stopped": {"description": "Whether somebody has stopped the start. The answer to a report says how.", "type": "boolean"}
+        "stopped": {"description": "Whether somebody has stopped the start. The answer to a report says how.", "type": "boolean"},
+        "command": {"description": "The program and its arguments, without a shell. Empty runs the image's own command.", "type": "array", "maxItems": 128, "items": {"type": "string", "maxLength": 65536}},
+        "expiresAt": {"description": "When the start's time to live ends, in RFC 3339, by the server's clock.", "type": "string", "maxLength": 35}
       }
     },
     "StartPreparation": {
       "description": "What a worker needs to prepare a start before it claims it. It has no command, environment, input, folder of a repository or credential.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["image", "imageDigest", "resources", "disks"],
+      "required": ["workloadID", "image", "imageDigest", "resources", "disks"],
       "properties": {
+        "workloadID": {"description": "The ID of the start's workload.", "type": "string", "maxLength": 35, "pattern": "^workload_[0-7][0-9a-hjkmnp-tv-z]{25}$"},
         "image": {"description": "The image reference, as the workload's caller wrote it.", "type": "string", "maxLength": 512},
         "imageDigest": {"description": "The digest of the image that the server recorded for this start.", "type": "string", "maxLength": 71, "pattern": "^sha256:[0-9a-f]{64}$"},
         "resources": {"$ref": "#/$defs/StartGuestSize"},

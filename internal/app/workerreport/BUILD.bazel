@@ -10,6 +10,7 @@ go_library(
     name = "workerreport",
     srcs = [
         "ends.go",
+        "runs.go",
         "starts.go",
         "workerreport.go",
     ],
@@ -24,6 +25,7 @@ go_library(
 go_test(
     name = "workerreport_test",
     srcs = [
+        "claims_internal_test.go",
         "ends_internal_test.go",
         "removed_internal_test.go",
         "starts_internal_test.go",

@@ -50,6 +50,31 @@ func checkAnswers(t *testing.T, fixture *lifecycle) {
 
 	checkPendingStops(t, fixture)
 	checkUnknownEntries(t, fixture)
+	checkReservations(t, fixture)
+}
+
+// Each answer lists the reservations of its worker until it claims them, and none
+// with a stop.
+func checkReservations(t *testing.T, fixture *lifecycle) {
+	t.Helper()
+
+	ctx := t.Context()
+	mine := fixture.worker(t)
+	start := fixture.reserved(ctx, t, mine)
+	want := []worker.Offer{{StartID: start, Reservation: claimNumber}}
+
+	for range 2 {
+		got := fixture.answer(ctx, t, mine)
+		if !reflect.DeepEqual(got.Reserved, want) {
+			t.Errorf("got %+v, want %+v", got.Reserved, want)
+		}
+	}
+
+	claimWith(t, fixture.records, mine.claim(start))
+
+	if got := fixture.answer(ctx, t, mine); got.Reserved != nil {
+		t.Errorf("after the claim: %+v", got.Reserved)
+	}
 }
 
 func checkPendingStops(t *testing.T, fixture *lifecycle) {
@@ -72,7 +97,9 @@ func checkPendingStops(t *testing.T, fixture *lifecycle) {
 	_, err = fixture.stop(ctx, second, time.Minute)
 	must(t, err)
 
-	want := worker.Answer{Replaced: false, Control: fixture.control(ctx, t, mine), Stops: nil}
+	want := worker.Answer{
+		Replaced: false, Control: fixture.control(ctx, t, mine), Stops: nil, Reserved: nil,
+	}
 	for _, stopped := range []struct {
 		start string
 		grace time.Duration
@@ -116,7 +143,10 @@ func checkReplaced(t *testing.T, fixture *lifecycle, mine *testWorker) {
 	got, err := fixture.records.ReportAnswer(ctx, older)
 	must(t, err)
 
-	if !reflect.DeepEqual(got, worker.Answer{Replaced: true, Control: 0, Stops: nil}) {
+	if !reflect.DeepEqual(
+		got,
+		worker.Answer{Replaced: true, Control: 0, Stops: nil, Reserved: nil},
+	) {
 		t.Errorf("a replaced report got %+v", got)
 	}
 }

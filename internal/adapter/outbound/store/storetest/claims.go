@@ -7,6 +7,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"reflect"
 	"testing"
 	"time"
 
@@ -236,7 +237,7 @@ func checkRefusedClaims(t *testing.T, fixture reservations) {
 		row.before(t, fixture, start, &claim)
 
 		answer, err := fixture.records.Claim(ctx, claim)
-		if !errors.Is(err, worker.ErrClaimRefused) || answer != noAnswer {
+		if !errors.Is(err, worker.ErrClaimRefused) || !reflect.DeepEqual(answer, noAnswer) {
 			t.Errorf("%s: got %+v, %v", row.name, answer, err)
 		}
 
@@ -456,7 +457,7 @@ func checkClaimBesideRemoval(t *testing.T, fixture reservations) {
 		(SELECT worker_id FROM workload_starts WHERE id=$1)`)
 	wantError(t, err, worker.ErrClaimRefused)
 
-	if removed != noAnswer {
+	if !reflect.DeepEqual(removed, noAnswer) {
 		t.Errorf("a removed worker got %+v", removed)
 	}
 }

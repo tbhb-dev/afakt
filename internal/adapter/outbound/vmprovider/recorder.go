@@ -50,9 +50,11 @@ func openRecords(plan *boot, dir string) error {
 // openRecorder returns the recorder of a boot of the start in the folder dir.
 // Nothing boots without a start to record.
 func openRecorder(dir string) (*recorder, error) {
-	var start ManagedStart
+	var record intent
 
-	found, err := readRecord(dir, startRecord, &start)
+	found, err := readRecord(dir, startRecord, &record)
+	start := record.ManagedStart
+
 	if err == nil && !found {
 		err = errNoStart
 	}

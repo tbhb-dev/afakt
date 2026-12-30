@@ -17,6 +17,14 @@ type Answer struct {
 	// Control is the newest control number of the worker.
 	Control int64
 	Stops   []Stop
+	// Reserved has the starts that the worker has to claim.
+	Reserved []Offer
+}
+
+// Offer is a start that's reserved for a worker, with its reservation.
+type Offer struct {
+	StartID     string
+	Reservation uint64
 }
 
 // Stop tells a worker to stop one start with one reservation.

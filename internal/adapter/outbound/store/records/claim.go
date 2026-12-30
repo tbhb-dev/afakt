@@ -6,6 +6,7 @@ package records
 import (
 	"context"
 	"database/sql"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"time"
@@ -15,6 +16,8 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
+var errCommand = errors.New("the stored command of the start isn't a list of words")
+
 // claimRow is what a claim reads of a locked start.
 type claimRow struct {
 	state                     workload.StartState
@@ -22,6 +25,8 @@ type claimRow struct {
 	reservation, run, control sql.NullInt64
 	limit                     sql.NullInt64
 	claimed, deadline, stop   storedTime
+	command                   string
+	ttl                       int64
 }
 
 // claimKeys are a claim in the database's spelling.
@@ -89,7 +94,7 @@ func (s Store) claim(
 	// The receipt comes before any look at a stop or a hold. Otherwise, a lost
 	// answer would leave a start that nobody ends.
 	case row.claimedBy(keys.claim.Run):
-		return row.answer(), nil
+		return row.answer()
 	case row.open():
 		return s.newClaim(ctx, transaction, keys, parent, row.limit)
 	default:
@@ -189,8 +194,11 @@ func (s Store) newClaim(
 
 	// Read back, so that each repetition gets these very values.
 	row, err := s.claimRow(ctx, transaction, keys.start)
+	if err != nil {
+		return none, err
+	}
 
-	return row.answer(), err
+	return row.answer()
 }
 
 func (s Store) claimRow(ctx context.Context, transaction *sql.Tx, start string) (claimRow, error) {
@@ -198,9 +206,12 @@ func (s Store) claimRow(ctx context.Context, transaction *sql.Tx, start string) 
 
 	err := transaction.QueryRowContext(ctx, `SELECT state, worker_id, outcome, reason,
 		reservation_no, claim_run, claim_control_no, active_deadline, claimed_at, deadline_at,
-		stop_requested_at FROM workload_starts WHERE id=$1`+s.forUpdate(), start).
+		stop_requested_at, command,
+		(SELECT ttl FROM workloads WHERE workloads.id=workload_starts.workload_id)
+		FROM workload_starts WHERE id=$1`+s.forUpdate(), start).
 		Scan(&row.state, &row.holder, &row.outcome, &row.reason, &row.reservation, &row.run,
-			&row.control, &row.limit, &row.claimed, &row.deadline, &row.stop)
+			&row.control, &row.limit, &row.claimed, &row.deadline, &row.stop, &row.command,
+			&row.ttl)
 	if err != nil {
 		return row, fmt.Errorf("lock the start for a claim: %w", err)
 	}
@@ -208,9 +219,18 @@ func (s Store) claimRow(ctx context.Context, transaction *sql.Tx, start string) 
 	return row, nil
 }
 
-func (r claimRow) answer() worker.ClaimAnswer {
-	return worker.ClaimAnswer{Ended: nil, Receipt: worker.Receipt{
+// answer is the receipt of a claim. The time to live counts from the claim.
+func (r claimRow) answer() (worker.ClaimAnswer, error) {
+	var command []string
+
+	// The error of the decoder could quote the command, which can hold private data.
+	if json.Unmarshal([]byte(r.command), &command) != nil {
+		return worker.ClaimAnswer{}, errCommand
+	}
+
+	return worker.ClaimAnswer{Ended: nil, Command: command, Receipt: worker.Receipt{
 		Control: r.control.Int64, Run: uint64(max(r.run.Int64, 0)), ClaimedAt: r.claimed.Time,
-		Deadline: r.deadline.Time, Stopped: !r.stop.IsZero(),
-	}}
+		Deadline: r.deadline.Time, ExpiresAt: r.claimed.Add(time.Duration(r.ttl)),
+		Stopped: !r.stop.IsZero(),
+	}}, nil
 }

@@ -119,7 +119,7 @@ func (s *Service) Report(ctx context.Context, report worker.Report) (func() bool
 // Answer returns what the answer to a report says now, after its wait.
 func (s *Service) Answer(ctx context.Context, report worker.Report) (worker.Answer, error) {
 	if s.Starts == nil {
-		return worker.Answer{Replaced: false, Control: 0, Stops: nil}, nil
+		return worker.Answer{Replaced: false, Control: 0, Stops: nil, Reserved: nil}, nil
 	}
 
 	answer, err := s.Starts.ReportAnswer(ctx, report)

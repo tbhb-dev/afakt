@@ -43,17 +43,17 @@ func (s Store) Preparation(ctx context.Context, claim worker.Claim) (worker.Prep
 	}
 
 	var (
-		spec   string
-		digest sql.NullString
+		spec, parent string
+		digest       sql.NullString
 	)
 
 	// One statement checks and reads at one moment.
-	err = s.database.DB.QueryRowContext(ctx, `SELECT w.spec, s.image_digest FROM workload_starts s
+	err = s.database.DB.QueryRowContext(ctx, `SELECT w.id, w.spec, s.image_digest FROM workload_starts s
 		JOIN workloads w ON w.id=s.workload_id JOIN workers k ON k.id=s.worker_id
 		WHERE s.id=$1 AND k.id=$2 AND k.removed_at IS NULL AND k.report_run=$3
 		AND s.reservation_no=$4 AND s.state IN ('reserved','claimed')
 		AND s.stop_requested_at IS NULL`, start, holder, claim.Run, claim.Reservation).
-		Scan(&spec, &digest)
+		Scan(&parent, &spec, &digest)
 
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
@@ -71,10 +71,14 @@ func (s Store) Preparation(ctx context.Context, claim worker.Claim) (worker.Prep
 		return none, errSpec
 	}
 
+	workloadID, err := s.database.PublicID("workload", parent)
+
 	return worker.Preparation{
-		Image: parsed.Containers[0].Image, ImageDigest: digest.String,
+		WorkloadID: workloadID,
+		Image:      parsed.Containers[0].Image, ImageDigest: digest.String,
 		VCPUs: parsed.Resources.VCPUs, Memory: parsed.Resources.Memory,
-	}, nil
+		WorkspaceBytes: 0, ScratchBytes: 0,
+	}, errors.Join(err)
 }
 
 // absentOr returns [workload.ErrNotFound] for a start that doesn't exist, and

@@ -18,6 +18,8 @@ func drawFolder(run *rapid.T) worker.Folder {
 	folder.StartID, folder.Reservation = "start", rapid.Uint64Range(1, 9).Draw(run, "reservation")
 	folder.Held, folder.Marker = rapid.Bool().Draw(run, "held"), rapid.Bool().Draw(run, "marker")
 	folder.Gone = !folder.Held && rapid.Bool().Draw(run, "gone")
+	folder.Unclaimed = rapid.Bool().Draw(run, "unclaimed")
+	folder.Unbooted = !folder.Unclaimed && rapid.Bool().Draw(run, "unbooted")
 	folder.Answer = rapid.SampledFrom([]string{"", worker.EndedAnswer}).Draw(run, "answer")
 
 	if rapid.Bool().Draw(run, "ran") {
@@ -34,7 +36,14 @@ func drawFolder(run *rapid.T) worker.Folder {
 // phaseOf is how far the start in a folder is.
 func phaseOf(folder worker.Folder) worker.Phase {
 	switch {
-	case !folder.Held || folder.ExitCode != nil || folder.Cause != nil:
+	case folder.Cause != nil:
+		return worker.Ending
+	case folder.Unclaimed || folder.Unbooted && folder.StartedAt.IsZero():
+		return waitingPhase(folder)
+	}
+
+	switch {
+	case !folder.Held || folder.ExitCode != nil:
 		return worker.Ending
 	case !folder.StartedAt.IsZero():
 		return worker.Running
@@ -43,6 +52,20 @@ func phaseOf(folder worker.Folder) worker.Phase {
 	default:
 		return worker.Preparing
 	}
+}
+
+// waitingPhase is the phase of a start whose boot is still to come.
+func waitingPhase(folder worker.Folder) worker.Phase {
+	if folder.Unclaimed {
+		return worker.Preparing
+	}
+
+	return worker.Starting
+}
+
+// decidedOf says whether how the start in a folder ran is decided.
+func decidedOf(folder worker.Folder) bool {
+	return folder.ExitCode != nil || folder.Gone && !folder.Waits()
 }
 
 // reasonOf is why the start in a folder has no exit code, if it has none.
@@ -87,7 +110,7 @@ func TestFolderResult(t *testing.T) {
 		folder := drawFolder(run)
 
 		result, decided := folder.Result()
-		if decided != (folder.ExitCode != nil || folder.Gone) {
+		if decided != decidedOf(folder) {
 			run.Fatalf("decided: %t for %+v", decided, folder)
 		}
 
@@ -105,6 +128,20 @@ func TestFolderResult(t *testing.T) {
 	})
 }
 
+// A stopped start is ending, whatever else holds.
+func TestFolderStoppedPhase(t *testing.T) {
+	t.Parallel()
+
+	rapid.Check(t, func(run *rapid.T) {
+		folder := drawFolder(run)
+		folder.Cause = &worker.Cause{Reason: worker.StoppedReason, At: time.Unix(1, 0), Grace: 0}
+
+		if folder.Entry().Phase != worker.Ending {
+			run.Fatalf("phase of %+v", folder)
+		}
+	})
+}
+
 // Safety: of a stop and an exit, the one that the host saw first stays.
 func TestFolderCause(t *testing.T) {
 	t.Parallel()
@@ -115,12 +152,8 @@ func TestFolderCause(t *testing.T) {
 		folder.Cause = &worker.Cause{Reason: worker.StoppedReason, At: stopped, Grace: time.Second}
 
 		result, decided := folder.Result()
-		if decided != (folder.ExitCode != nil || folder.Gone) {
+		if decided != (folder.ExitCode != nil || folder.Gone && !folder.Waits()) {
 			run.Fatalf("decided: %t for %+v", decided, folder)
-		}
-
-		if folder.Entry().Phase != worker.Ending {
-			run.Fatalf("phase of %+v", folder)
 		}
 
 		if decided && !standsFirst(folder, result, stopped) {
@@ -136,4 +169,51 @@ func standsFirst(folder worker.Folder, result worker.Result, stopped time.Time) 
 	}
 
 	return result.Reason == worker.StoppedReason && result.ExitCode == nil
+}
+
+// Safety: a start takes room from the intent to claim it until its virtual
+// machine is proven gone and no boot is due.
+func TestFolderRoom(t *testing.T) {
+	t.Parallel()
+
+	rapid.Check(t, func(run *rapid.T) {
+		folder := drawFolder(run)
+		if rapid.Bool().Draw(run, "cause") {
+			folder.Cause = &worker.Cause{
+				Reason: worker.StoppedReason, At: time.Unix(1, 0), Grace: 0,
+			}
+		}
+
+		waits := folder.Unclaimed || folder.Unbooted && folder.Cause == nil
+		room := folder.Answer == "" && (!folder.Gone || waits)
+
+		if folder.Waits() != waits || folder.TakesRoom() != room {
+			run.Fatalf("waits %t, room %t for %+v", folder.Waits(), folder.TakesRoom(), folder)
+		}
+	})
+}
+
+// A supervisor that runs is starting from its marker on, and the marker tells a
+// lost start from one that never ran.
+func TestFolderMarker(t *testing.T) {
+	t.Parallel()
+
+	for marker, want := range map[bool]struct {
+		phase  worker.Phase
+		reason string
+	}{
+		true:  {worker.Starting, worker.LostReason},
+		false: {worker.Preparing, worker.NotStartedReason},
+	} {
+		var running, ended worker.Folder
+
+		running.Held, running.Marker = true, marker
+		ended.Gone, ended.Marker = true, marker
+		result, decided := ended.Result()
+
+		if got := running.Entry().Phase; got != want.phase || !decided ||
+			result.Reason != want.reason {
+			t.Errorf("marker %t: %s, %+v", marker, got, result)
+		}
+	}
 }

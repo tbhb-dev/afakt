@@ -663,10 +663,25 @@ func refuses(t *testing.T, server local.Server, dir string) {
 	var start worker.Folder
 
 	start.Dir = dir
-	cleaned := server.Clean(t.Context(), start)
-	answered := server.Answered(t.Context(), start, worker.EndedAnswer)
 
-	if cleaned == nil || answered == nil {
-		t.Errorf("clean %v, answered %v", cleaned, answered)
+	var (
+		needs  worker.Preparation
+		intent worker.Intent
+		answer worker.ClaimAnswer
+		cause  worker.Cause
+	)
+
+	for name, err := range map[string]error{
+		"clean":    server.Clean(t.Context(), start),
+		"answered": server.Answered(t.Context(), start, worker.EndedAnswer),
+		"prepare":  server.Prepare(t.Context(), needs, func(int64) {}),
+		"intend":   server.Intend(t.Context(), intent),
+		"received": server.Received(t.Context(), start, answer),
+		"cause":    server.Cause(t.Context(), start, cause),
+		"stop":     server.Stop(t.Context(), start),
+	} {
+		if err == nil {
+			t.Errorf("%s: no error", name)
+		}
 	}
 }

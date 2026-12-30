@@ -42,6 +42,13 @@ type Folders interface {
 	// Stop ends the virtual machine of a start with a stored reason. It can take
 	// the whole grace period.
 	Stop(ctx context.Context, start worker.Folder) error
+	// Prepare gets the images of a start, without booting. progress hears a
+	// number that only grows. A [worker.PreparationError] says why it can't.
+	Prepare(ctx context.Context, needs worker.Preparation, progress func(int64)) error
+	// Intend stores the intent to claim a start, so that it lasts.
+	Intend(ctx context.Context, intent worker.Intent) error
+	// Received stores the answer to the claim of a start, so that it lasts.
+	Received(ctx context.Context, start worker.Folder, answer worker.ClaimAnswer) error
 }
 
 // entries returns the entries of a report, and whether they're all of them.
@@ -175,6 +182,8 @@ func (r Reporter) heed(ctx context.Context, log *slog.Logger, stops []worker.Sto
 	failed := errors.Join(found.Unread...)
 
 	for _, stop := range stops {
+		r.taken.stop(worker.Offer{StartID: stop.StartID, Reservation: stop.Reservation})
+
 		for _, start := range found.Starts {
 			switch {
 			case start.StartID != stop.StartID || start.Answer != "" || start.Cause != nil:

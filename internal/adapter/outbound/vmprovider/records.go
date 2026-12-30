@@ -26,6 +26,7 @@ const (
 	startedRecord  = "started"  // When the main process started.
 	finishedRecord = "finished" // How and when it ended.
 	causeRecord    = "cause"    // The host's reason to end the start.
+	claimRecord    = "claim"    // The server's answer to the claim.
 	answerRecord   = "answer"   // The server's last word about the start.
 )
 
@@ -37,6 +38,22 @@ var startIDs = regexp.MustCompile(`^workload_start_[0-7][0-9a-hjkmnp-tv-z]{25}$`
 
 // maxNumber is the highest reservation that a message to the server can have.
 const maxNumber = 1<<53 - 1
+
+// intent is the record of the start that a folder is for: what the worker means
+// to claim, and what that start needs. Its zero parts after the start are those
+// of a test.
+type intent struct {
+	ManagedStart
+
+	Worker      string `json:"worker,omitempty"`
+	Workload    string `json:"workload,omitempty"`
+	Image       string `json:"image,omitempty"`
+	ImageDigest string `json:"imageDigest,omitempty"`
+	VCPUs       int    `json:"vcpus,omitempty"`
+	Memory      string `json:"memory,omitempty"`
+	Workspace   int64  `json:"workspace,omitempty"`
+	Scratch     int64  `json:"scratch,omitempty"`
+}
 
 // ManagedStart names the start from the server that a new workload is for.
 type ManagedStart struct {
@@ -80,6 +97,22 @@ type caused struct {
 	Reason string        `json:"reason"`
 	At     time.Time     `json:"at"`
 	Grace  time.Duration `json:"grace"`
+}
+
+// claimed is the server's answer to the claim of a start: the receipt that lets
+// it boot, or how the start has ended.
+type claimed struct {
+	ManagedStart
+
+	Control   int64     `json:"control,omitempty"`
+	Run       uint64    `json:"run,omitempty"`
+	ClaimedAt time.Time `json:"claimedAt,omitzero"`
+	Deadline  time.Time `json:"deadline,omitzero"`
+	ExpiresAt time.Time `json:"expiresAt,omitzero"`
+	Command   []string  `json:"command,omitempty"`
+	Stopped   bool      `json:"stopped,omitempty"`
+	Ended     string    `json:"ended,omitempty"` // The outcome of a start that has ended.
+	Reason    string    `json:"reason,omitempty"`
 }
 
 // answered is what the server said last about a start.

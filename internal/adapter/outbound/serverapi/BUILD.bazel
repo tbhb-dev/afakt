@@ -17,6 +17,7 @@ go_library(
         "report.go",
         "results.go",
         "secrets.go",
+        "starts.go",
         "status.go",
         "version.go",
         "watch.go",
@@ -43,6 +44,7 @@ go_test(
     srcs = [
         "client_internal_test.go",
         "link_internal_test.go",
+        "starts_internal_test.go",
         "version_internal_test.go",
         "watch_internal_test.go",
         "workers_internal_test.go",

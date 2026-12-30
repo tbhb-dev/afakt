@@ -76,10 +76,25 @@ func run(
 					Reserve: reserve, Open: open,
 					Host: hostresources.Host{}, Sender: server, Busy: gate.Busy,
 					Folders: localworkload.Server(lookup), Ends: server,
+					Starts: server, Room: room(lookup, gate),
 				}
 
 				return serve(ctx, own, reporter, probes)
 			})
+	}
+}
+
+// room says whether no launch and no other supervisor takes the worker's room,
+// so that a start from the server can have it.
+func room(
+	lookup func(string) (string, bool), gate *app.Gate,
+) func(context.Context) bool {
+	_, here := localworkload.New(lookup, nil, nil)
+
+	return func(ctx context.Context) bool {
+		locks, err := here.Held(ctx)
+
+		return err == nil && locks.Unread == nil && len(locks.Held) == 0 && !gate.Running()
 	}
 }
 
