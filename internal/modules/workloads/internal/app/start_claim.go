@@ -177,7 +177,8 @@ func (c Claims) lockStart(
 // no error.
 func (c Claims) held(
 	ctx context.Context, message domain.Message, claim workloads.Claim,
-	act func(ctx context.Context, worker domain.WorkerRow, start domain.StartRecord) error,
+	act func(ctx context.Context, worker domain.WorkerRow, workload workloads.WorkloadRecord,
+		start domain.StartRecord) error,
 ) error {
 	return c.store.InTx(ctx, func(ctx context.Context) error {
 		worker, err := c.sender(
@@ -189,14 +190,14 @@ func (c Claims) held(
 			return err
 		}
 
-		_, start, err := c.lockStart(ctx, claim.StartID)
+		workload, start, err := c.lockStart(ctx, claim.StartID)
 		if err != nil {
 			return err
 		}
 
 		switch domain.Hold(message, start, worker, claim) {
 		case domain.Holds:
-			return act(ctx, worker, start)
+			return act(ctx, worker, workload, start)
 		case domain.Repeats:
 			return nil
 		case domain.NotHeld:

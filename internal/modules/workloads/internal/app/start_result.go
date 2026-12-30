@@ -16,7 +16,9 @@ import (
 // stays.
 func (c Claims) RecordOutcome(ctx context.Context, report workloads.OutcomeReport) error {
 	return c.held(ctx, domain.ResultMessage, report.Claim,
-		func(ctx context.Context, _ domain.WorkerRow, start domain.StartRecord) error {
+		func(ctx context.Context, _ domain.WorkerRow, _ workloads.WorkloadRecord,
+			start domain.StartRecord,
+		) error {
 			after, changed := domain.RecordOutcome(start, report.Result)
 			if !changed {
 				return nil
@@ -28,10 +30,12 @@ func (c Claims) RecordOutcome(ctx context.Context, report workloads.OutcomeRepor
 
 // ConfirmEnd ends a claimed start in one transaction. It stores the outcome if
 // there's none yet, closes both output streams and ends the start, which gives
-// its room back. A repeated end changes nothing.
+// its room back, and its workload has exited. A repeated end changes nothing.
 func (c Claims) ConfirmEnd(ctx context.Context, report workloads.EndReport) error {
 	return c.held(ctx, domain.ResultMessage, report.Claim,
-		func(ctx context.Context, _ domain.WorkerRow, start domain.StartRecord) error {
+		func(ctx context.Context, _ domain.WorkerRow, workload workloads.WorkloadRecord,
+			start domain.StartRecord,
+		) error {
 			after, changed := domain.End(
 				start, domain.Confirmed(report.Result, report.CreationMarker), time.Now(),
 			)
@@ -39,6 +43,6 @@ func (c Claims) ConfirmEnd(ctx context.Context, report workloads.EndReport) erro
 				return nil
 			}
 
-			return c.store.SaveStart(ctx, after)
+			return saveStart(ctx, c.store, workload, after)
 		})
 }

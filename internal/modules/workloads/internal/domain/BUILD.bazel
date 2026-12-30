@@ -61,6 +61,7 @@ go_test(
         "workload_local_test.go",
         "workload_refusal_test.go",
         "workload_route_test.go",
+        "workload_state_test.go",
         "workload_worker_test.go",
     ],
     data = glob(["testdata/**"]),

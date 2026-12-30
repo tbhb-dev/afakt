@@ -23,6 +23,54 @@ func Claimable(workload workloads.WorkloadRecord) bool {
 	return workload.TerminationRequestedAt.IsZero()
 }
 
+// RunWorkload returns the workload of a claimed start whose worker reports that
+// its main process runs, and whether that changes it. An entry with another
+// reservation says nothing, and a workload that has exited or is past running
+// stays as it is.
+func RunWorkload(
+	workload workloads.WorkloadRecord, start StartRecord, entry workloads.StartReport,
+) (workloads.WorkloadRecord, bool) {
+	if start.State != workloads.StartClaimed || entry.Reservation != start.Reservation ||
+		entry.Phase != workloads.PhaseRunning {
+		return workload, false
+	}
+
+	switch workload.State {
+	case workloads.WorkloadWaiting, workloads.WorkloadProvisioning, workloads.WorkloadCreated:
+		workload.State = workloads.WorkloadRunning
+
+		return workload, true
+	case workloads.WorkloadRunning, workloads.WorkloadExited, workloads.WorkloadTerminating,
+		workloads.WorkloadTerminated, workloads.WorkloadQuarantined, workloads.WorkloadLost:
+	}
+
+	return workload, false
+}
+
+// ExitWorkload returns the workload of a start that has ended, with any outcome,
+// and whether that changes it. A new claim takes an exited workload back to
+// provisioning. One that is terminating, terminated, quarantined or lost stays
+// as it is.
+func ExitWorkload(
+	workload workloads.WorkloadRecord, start StartRecord,
+) (workloads.WorkloadRecord, bool) {
+	if start.State != workloads.StartEnded {
+		return workload, false
+	}
+
+	switch workload.State {
+	case workloads.WorkloadWaiting, workloads.WorkloadProvisioning, workloads.WorkloadCreated,
+		workloads.WorkloadRunning:
+		workload.State = workloads.WorkloadExited
+
+		return workload, true
+	case workloads.WorkloadExited, workloads.WorkloadTerminating, workloads.WorkloadTerminated,
+		workloads.WorkloadQuarantined, workloads.WorkloadLost:
+	}
+
+	return workload, false
+}
+
 // ClaimStart returns the start and its workload after a new claim of a sender
 // that [Hold]s the start. control is the worker's next control number. The disks
 // are on that worker from here on.

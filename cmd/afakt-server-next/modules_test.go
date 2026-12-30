@@ -63,6 +63,11 @@ func assertMigrated(t *testing.T, dbPath string) {
 	for _, query := range []string{
 		`SELECT count(*) FROM record_revisions`,
 		`SELECT count(*) FROM outbox_messages`,
+		`SELECT count(*) FROM audit_events`,
+		`SELECT count(*) FROM projects`,
+		`SELECT count(*) FROM secrets`,
+		`SELECT count(*) FROM secret_values`,
+		`SELECT count(*) FROM llm_profiles`,
 	} {
 		var count int
 
@@ -147,10 +152,10 @@ func TestFailedModuleStartStopsStarted(t *testing.T) {
 	code := run(t.Context(), newTestProcess(args, io.Discard, &stderr, "test"),
 		recordingStarts(&order, 2))
 
-	if code == 0 || !strings.Contains(stderr.String(), "start module-2") {
+	if code == 0 || !strings.Contains(stderr.String(), errModuleStartFailed.Error()) {
 		t.Fatalf(
-			"exit = %d, stderr = %q; want non-zero with module-2 failure",
-			code, stderr.String(),
+			"exit = %d, stderr = %q; want non-zero with %q",
+			code, stderr.String(), errModuleStartFailed,
 		)
 	}
 
