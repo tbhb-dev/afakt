@@ -7,29 +7,17 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"time"
 
 	"github.com/nats-io/nats-server/v2/server"
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
-
-	"go.tbhb.dev/afakt/internal/support/faults"
 )
 
-// The stream for events from outside afakt, such as webhooks.
-const (
-	externalStream   = "AFAKT_EXTERNAL_EVENTS"
-	externalSubjects = "afakt.external.>"
-	externalAge      = 72 * time.Hour
-	externalBytes    = 64 << 20
-	// An event has at most 8 KiB, and the limit counts its NATS headers too.
-	externalMessage = 9 << 10
-	externalRepeats = 2 * time.Minute
+// ClusterCopies is how many copies a new stream or bucket asks for.
+const ClusterCopies = 3
 
-	clusterCopies = 3
-	// NATS's own text: "replicas > 1 not supported in non-clustered mode".
-	replicasNotSupported jetstream.ErrorCode = 10074
-)
+// NATS's own text: "replicas > 1 not supported in non-clustered mode".
+const replicasNotSupported jetstream.ErrorCode = 10074
 
 // What JetStream may use in the embedded server.
 const (
@@ -39,77 +27,68 @@ const (
 
 var _ error = (*jetstream.APIError)(nil) // errortype: NATS returns it as a pointer.
 
-// StreamErrors holds the failures of the two independent startup operations.
-// A failure of JetStream itself appears only under Events.
-type StreamErrors struct {
-	Events, Content error
-}
-
-// EnsureStreams sets up the event stream and the workload content store. Each gets
-// its own time limit. Call it only once, as it turns on the embedded JetStream.
-func (b Bus) EnsureStreams(ctx context.Context, limit time.Duration) StreamErrors {
-	var failed StreamErrors
-
-	// Not in the options of the start: NATS would only log a fault in the folder.
-	if b.srv != nil {
-		var cfg server.JetStreamConfig
-
-		cfg.StoreDir, cfg.MaxStore, cfg.MaxMemory = b.folder, embeddedDisk, embeddedMemory
-		cfg.SyncAlways = true
-
-		err := b.srv.EnableJetStream(&cfg)
-		if err != nil {
-			failed.Events = fmt.Errorf("turn on JetStream in %s: %w", b.folder, err)
-
-			return failed
-		}
-	}
-
-	client, err := jetstream.New(b.conn)
-	if err != nil {
-		failed.Events = streamError("use JetStream", err)
-
-		return failed
-	}
-
-	events, stop := context.WithTimeout(ctx, limit)
-	failed.Events = ensureExternal(events, client)
-
-	stop()
-
-	if errors.Is(failed.Events, nats.ErrNoResponders) ||
-		errors.Is(failed.Events, jetstream.ErrJetStreamNotEnabled) ||
-		errors.Is(failed.Events, jetstream.ErrJetStreamNotEnabledForAccount) {
-		return failed
-	}
-
-	content, cancel := context.WithTimeout(ctx, limit)
-	defer cancel()
-
-	failed.Content = ensureContent(content, client)
-
-	return failed
-}
-
-// Report sends one report for each failure at startup.
-func (failed StreamErrors) Report(ctx context.Context, reporter faults.Reporter) {
-	report := func(fault faults.Fault, subject string, err error) {
-		if err != nil {
-			reporter.Report(ctx, faults.Report{
-				Fault: fault, Subject: subject, State: faults.Unresolved,
-				Since: time.Now(), Tries: 1, LastError: err.Error(), Source: "start the server",
-			})
-		}
-	}
-
-	report(faults.EventStreamUnavailable, externalStream, failed.Events)
-	report(faults.ContentStoreUnavailable, contentBucket, failed.Content)
-}
-
 var errStreamRequest = errors.New("NATS request failed")
 
-// Keep addresses and descriptions from a remote server out of both log entries.
-func streamError(action string, err error) error {
+// EnableStreams turns on JetStream of the embedded server, which keeps its data in
+// the folder of Start and syncs every write. It does nothing for a connection to
+// another server. A later call changes nothing and returns what the first one did.
+func (b Bus) EnableStreams() error {
+	if b.streams == nil {
+		return nil
+	}
+
+	return b.streams()
+}
+
+// JetStream returns a client for the streams and buckets on this bus.
+//
+//nolint:ireturn // The NATS library's client is an interface.
+func (b Bus) JetStream() (jetstream.JetStream, error) {
+	client, err := jetstream.New(b.conn)
+	if err != nil {
+		return nil, StreamError("use JetStream", err)
+	}
+
+	return client, nil
+}
+
+// EnsureStream creates the stream of cfg, or updates it to cfg. It ignores
+// cfg.Replicas: a stream that exists keeps its number of copies, and a new one gets
+// ClusterCopies, or one from a single server.
+func EnsureStream(
+	ctx context.Context, client jetstream.JetStream, cfg jetstream.StreamConfig,
+) error {
+	existing, err := client.Stream(ctx, cfg.Name)
+	if errors.Is(err, jetstream.ErrStreamNotFound) {
+		return createStream(ctx, client, cfg)
+	}
+
+	if err != nil {
+		return StreamError("read "+cfg.Name, err)
+	}
+
+	// Never ask for more copies of an existing stream. A single server of version 2.11.8
+	// accepts that, and loses the stream at its next restart (tried on 2026-12-28).
+	cfg.Replicas = existing.CachedInfo().Config.Replicas
+
+	_, err = client.UpdateStream(ctx, cfg)
+	if err != nil {
+		return StreamError("update "+cfg.Name, err)
+	}
+
+	return nil
+}
+
+// SingleServer says whether NATS refused more than one copy because it isn't a cluster.
+func SingleServer(err error) bool {
+	refused, ok := errors.AsType[*jetstream.APIError](err)
+
+	return ok && refused.ErrorCode == replicasNotSupported
+}
+
+// StreamError says that action failed with err. It keeps addresses and descriptions
+// from a remote server out of the text, so that both stay out of logs.
+func StreamError(action string, err error) error {
 	for _, safe := range []error{
 		nats.ErrNoResponders, jetstream.ErrNoStreamResponse, jetstream.ErrJetStreamNotEnabled,
 		jetstream.ErrJetStreamNotEnabledForAccount, context.DeadlineExceeded, context.Canceled,
@@ -126,30 +105,17 @@ func streamError(action string, err error) error {
 	return fmt.Errorf("%s: %w", action, errStreamRequest)
 }
 
-func ensureExternal(ctx context.Context, client jetstream.JetStream) error {
-	var cfg jetstream.StreamConfig
+// enableJetStream isn't part of the options of the start: NATS would only log a
+// fault in the folder.
+func enableJetStream(srv *server.Server, folder string) error {
+	var cfg server.JetStreamConfig
 
-	cfg.Name, cfg.Subjects = externalStream, []string{externalSubjects}
-	cfg.MaxAge, cfg.MaxBytes, cfg.MaxMsgSize = externalAge, externalBytes, externalMessage
-	cfg.Discard, cfg.Duplicates = jetstream.DiscardOld, externalRepeats
-	cfg.Storage = jetstream.FileStorage
+	cfg.StoreDir, cfg.MaxStore, cfg.MaxMemory = folder, embeddedDisk, embeddedMemory
+	cfg.SyncAlways = true
 
-	existing, err := client.Stream(ctx, externalStream)
-	if errors.Is(err, jetstream.ErrStreamNotFound) {
-		return createStream(ctx, client, cfg)
-	}
-
+	err := srv.EnableJetStream(&cfg)
 	if err != nil {
-		return streamError("read "+externalStream, err)
-	}
-
-	// Never ask for more copies of an existing stream. A single server of version 2.11.8
-	// accepts that, and loses the stream at its next restart (tried on 2026-12-28).
-	cfg.Replicas = existing.CachedInfo().Config.Replicas
-
-	_, err = client.UpdateStream(ctx, cfg)
-	if err != nil {
-		return streamError("update "+externalStream, err)
+		return fmt.Errorf("turn on JetStream in %s: %w", folder, err)
 	}
 
 	return nil
@@ -159,24 +125,18 @@ func ensureExternal(ctx context.Context, client jetstream.JetStream) error {
 func createStream(
 	ctx context.Context, client jetstream.JetStream, cfg jetstream.StreamConfig,
 ) error {
-	cfg.Replicas = clusterCopies
+	cfg.Replicas = ClusterCopies
 
 	_, err := client.CreateStream(ctx, cfg)
 
-	if singleServer(err) {
+	if SingleServer(err) {
 		cfg.Replicas = 1
 		_, err = client.CreateStream(ctx, cfg)
 	}
 
 	if err != nil {
-		return streamError("create "+externalStream, err)
+		return StreamError("create "+cfg.Name, err)
 	}
 
 	return nil
-}
-
-func singleServer(err error) bool {
-	refused, ok := errors.AsType[*jetstream.APIError](err)
-
-	return ok && refused.ErrorCode == replicasNotSupported
 }

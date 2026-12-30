@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"sync"
 	"time"
 
 	"github.com/nats-io/nats-server/v2/server"
@@ -16,19 +17,22 @@ import (
 
 var errNotReady = errors.New("embedded NATS server did not become ready")
 
-// Bus owns an embedded NATS server and its in-process connection.
+// Bus owns a connection to NATS, and the embedded server if it started one.
 type Bus struct {
 	srv  *server.Server
 	conn *nats.Conn
 	// folder is where the embedded server keeps its streams. Stop removes a temporary one.
 	folder    string
 	temporary bool
+	// streams turns on JetStream of the embedded server, once for all copies of the Bus.
+	streams func() error
 }
 
 // Start runs an embedded broker without opening a TCP listener. It keeps its streams in
-// folder, or in a temporary folder of its own if folder is empty.
+// folder, or in a temporary folder of its own if folder is empty. EnableStreams turns
+// them on.
 func Start(folder string) (Bus, error) {
-	bus := Bus{srv: nil, conn: nil, folder: folder, temporary: folder == ""}
+	bus := Bus{srv: nil, conn: nil, folder: folder, temporary: folder == "", streams: nil}
 
 	if bus.temporary {
 		var err error
@@ -52,7 +56,9 @@ func Start(folder string) (Bus, error) {
 		return Bus{}, fmt.Errorf("create NATS server: %w", err)
 	}
 
+	kept := bus.folder
 	bus.srv = srv
+	bus.streams = sync.OnceValue(func() error { return enableJetStream(srv, kept) })
 
 	go srv.Start()
 
@@ -82,7 +88,7 @@ func Connect(address, credsFile, folder string) (Bus, error) {
 		return Bus{}, errConnect
 	}
 
-	return Bus{srv: nil, conn: conn, folder: "", temporary: false}, nil
+	return Bus{srv: nil, conn: conn, folder: "", temporary: false, streams: nil}, nil
 }
 
 var errConnect = errors.New("cannot connect to NATS, check URL and AFAKT_NATS_CREDENTIALS_FILE")

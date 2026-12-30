@@ -10,8 +10,7 @@ import (
 	"net"
 	"os"
 	"os/exec"
-	"reflect"
-	"slices"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -21,13 +20,25 @@ import (
 	"github.com/nats-io/nats-server/v2/server"
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
+	"pgregory.net/rapid"
 )
 
-func requireOK(t *testing.T, err error) {
-	t.Helper()
+// A stream of the tests' own.
+const (
+	testStream  = "TEST_EVENTS"
+	testSubject = "test.events"
+	loopback    = "127.0.0.1"
+)
+
+func requireOK(test interface {
+	Helper()
+	Fatal(args ...any)
+}, err error,
+) {
+	test.Helper()
 
 	if err != nil {
-		t.Fatal(err)
+		test.Fatal(err)
 	}
 }
 
@@ -40,55 +51,77 @@ func limit(t *testing.T) context.Context {
 	return ctx
 }
 
-// ensured connects as the server does, sets up the stream, and stops the bus at the end.
-func ensured(t *testing.T, address, folder string) Bus {
+// testConfig has the settings of the test's stream.
+func testConfig(name string) jetstream.StreamConfig {
+	var cfg jetstream.StreamConfig
+
+	cfg.Name, cfg.Subjects = name, []string{testSubject}
+	if name != testStream {
+		cfg.Subjects = []string{testSubject + "." + name}
+	}
+
+	cfg.MaxAge, cfg.MaxBytes, cfg.Storage = time.Hour, 1<<20, jetstream.FileStorage
+
+	return cfg
+}
+
+// streaming is a bus with its client for JetStream.
+type streaming struct {
+	bus    Bus
+	client jetstream.JetStream
+}
+
+func streams(t *testing.T, bus Bus) streaming {
+	t.Helper()
+
+	client, err := bus.JetStream()
+	requireOK(t, err)
+
+	return streaming{bus: bus, client: client}
+}
+
+// connected connects as a server does, turns on streams, and stops the bus at the end.
+func connected(t *testing.T, address, folder string) streaming {
 	t.Helper()
 
 	bus, err := Connect(address, "", folder)
 	requireOK(t, err)
 	t.Cleanup(bus.Stop)
-	failed := bus.EnsureStreams(limit(t), 10*time.Second)
-	requireOK(t, errors.Join(failed.Events, failed.Content))
+	requireOK(t, bus.EnableStreams())
 
-	return bus
+	return streams(t, bus)
 }
 
-// use runs do with a JetStream client on the bus.
-func use(t *testing.T, bus Bus, do func(context.Context, jetstream.JetStream)) {
+// ensured is the built-in NATS with the test's stream set up.
+func ensured(t *testing.T, folder string) streaming {
 	t.Helper()
 
-	client, err := jetstream.New(bus.conn)
-	if err == nil {
-		do(limit(t), client)
-	}
-
-	requireOK(t, err)
-}
-
-func info(t *testing.T, bus Bus, name string) jetstream.StreamInfo {
-	t.Helper()
-
-	var found jetstream.StreamInfo
-
-	use(t, bus, func(ctx context.Context, client jetstream.JetStream) {
-		stream, err := client.Stream(ctx, name)
-		if err == nil {
-			found = *stream.CachedInfo()
-		}
-
-		requireOK(t, err)
-	})
+	found := connected(t, "", folder)
+	requireOK(t, EnsureStream(limit(t), found.client, testConfig(testStream)))
 
 	return found
 }
 
-func publish(t *testing.T, bus Bus) {
+func info(t *testing.T, client jetstream.JetStream, name string) jetstream.StreamInfo {
 	t.Helper()
 
-	use(t, bus, func(ctx context.Context, client jetstream.JetStream) {
-		_, err := client.Publish(ctx, "afakt.external.github.1.pull", nil)
-		requireOK(t, err)
-	})
+	var found jetstream.StreamInfo
+
+	stream, err := client.Stream(limit(t), name)
+	if err != nil {
+		t.Fatal(err)
+
+		return found
+	}
+
+	return *stream.CachedInfo()
+}
+
+func publish(t *testing.T, client jetstream.JetStream, body string) {
+	t.Helper()
+
+	_, err := client.Publish(limit(t), testSubject, []byte(body))
+	requireOK(t, err)
 }
 
 // freeAddresses returns three addresses on loopback that nothing listens on.
@@ -101,7 +134,7 @@ func freeAddresses(t *testing.T) []*net.TCPAddr {
 	)
 
 	for range 3 {
-		free, err := listen.Listen(t.Context(), "tcp", "127.0.0.1:0")
+		free, err := listen.Listen(t.Context(), "tcp", loopback+":0")
 		if err != nil {
 			t.Fatal(err)
 
@@ -139,10 +172,10 @@ func startCluster(t *testing.T) ([]*server.Server, bool) {
 	for index, address := range addresses {
 		var opts server.Options
 
-		opts.ServerName, opts.Host, opts.Port = "n"+strconv.Itoa(index), "127.0.0.1", -1
+		opts.ServerName, opts.Host, opts.Port = "n"+strconv.Itoa(index), loopback, -1
 		// Its own name, so that another test's cluster can't join on a port that it reused.
 		opts.Cluster.Name = "test-" + strconv.Itoa(addresses[0].Port)
-		opts.Cluster.Host, opts.Cluster.Port = "127.0.0.1", address.Port
+		opts.Cluster.Host, opts.Cluster.Port = loopback, address.Port
 		opts.Routes = server.RoutesFromStr(strings.Join(routes, ","))
 		opts.JetStream, opts.StoreDir, opts.NoSigs = true, t.TempDir(), true
 
@@ -200,503 +233,327 @@ func cluster(t *testing.T) string {
 	return ""
 }
 
-func TestEnsureStreams(t *testing.T) {
+// Every order of two calls, on a stream that's new or has one or three copies, with
+// every number of copies that a caller might put into its config. A cluster of three
+// would accept a change of the copies, so only EnsureStream keeps them.
+func TestEnsureStreamCopies(t *testing.T) {
 	t.Parallel()
+
+	asked := []int{0, 1, ClusterCopies}
 
 	for name, test := range map[string]struct {
 		address func(*testing.T) string
-		copies  int
+		// had is the copies of the stream before the first call, or 0 without a stream.
+		had  []int
+		most int
 	}{
-		"built-in":         {address: func(*testing.T) string { return "" }, copies: 1},
-		"cluster of three": {address: cluster, copies: 3},
+		"built-in":         {address: func(*testing.T) string { return "" }, had: []int{0, 1}, most: 1},
+		"cluster of three": {address: cluster, had: []int{0, 1, 3}, most: 3},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			address := test.address(t)
-			bus := ensured(t, address, "")
-			checkContent(t, bus, test.copies)
+			client := connected(t, test.address(t), "").client
 
-			if address != "" {
-				checkContent(t, ensured(t, address, ""), test.copies)
-			}
-
-			cfg := info(t, bus, externalStream).Config
-
-			got := fmt.Sprint(cfg.Subjects, cfg.MaxAge, cfg.MaxBytes, cfg.MaxMsgSize, cfg.Discard,
-				cfg.Duplicates, cfg.Storage, cfg.Replicas)
-			want := fmt.Sprint([]string{"afakt.external.>"}, 72*time.Hour, 64<<20, 9<<10,
-				jetstream.DiscardOld, 2*time.Minute, jetstream.FileStorage, test.copies)
-
-			if got != want {
-				t.Error("stream:", got, "want:", want)
-			}
-		})
-	}
-}
-
-// A cluster of three would accept three copies of a stream that has one.
-func TestEnsureStreamsKeepsCopies(t *testing.T) {
-	t.Parallel()
-
-	address := cluster(t)
-	bus, err := Connect(address, "", "")
-	requireOK(t, err)
-	t.Cleanup(bus.Stop)
-
-	var old jetstream.StreamConfig
-
-	old.Name, old.Subjects, old.Replicas = externalStream, []string{externalSubjects}, 1
-
-	use(t, bus, func(ctx context.Context, client jetstream.JetStream) {
-		_, err := client.CreateStream(ctx, old)
-		requireOK(t, err)
-
-		var bucket jetstream.ObjectStoreConfig
-
-		bucket.Bucket, bucket.Replicas, bucket.TTL = "AFAKT_CONTENT", 1, time.Hour
-		_, err = client.CreateObjectStore(ctx, bucket)
-		requireOK(t, err)
-	})
-	failed := bus.EnsureStreams(limit(t), 10*time.Second)
-	requireOK(t, errors.Join(failed.Events, failed.Content))
-
-	checkContent(t, bus, 1)
-
-	cfg := info(t, bus, externalStream).Config
-	if cfg.Replicas != 1 || cfg.MaxAge != externalAge {
-		t.Error("copies and age:", cfg.Replicas, cfg.MaxAge)
-	}
-}
-
-// Another program on a shared NATS server can own a bucket called CONTENT.
-func TestContentLeavesOtherBucket(t *testing.T) {
-	t.Parallel()
-
-	bus, err := Connect(cluster(t), "", "")
-	requireOK(t, err)
-	t.Cleanup(bus.Stop)
-
-	use(t, bus, func(ctx context.Context, client jetstream.JetStream) {
-		var cfg jetstream.ObjectStoreConfig
-
-		cfg.Bucket, cfg.MaxBytes, cfg.TTL, cfg.Replicas = "CONTENT", 1<<20, time.Hour, 1
-		store, err := client.CreateObjectStore(ctx, cfg)
-		requireOK(t, err)
-		_, err = store.PutString(ctx, "theirs", "another program's object")
-		requireOK(t, err)
-	})
-
-	before := info(t, bus, "OBJ_CONTENT")
-	requests, err := bus.conn.SubscribeSync("$JS.API.>")
-	requireOK(t, err)
-
-	failed := bus.EnsureStreams(limit(t), 10*time.Second)
-	requireOK(t, errors.Join(failed.Events, failed.Content))
-	checkUnasked(t, bus, requests, "OBJ_CONTENT", "OBJ_AFAKT_CONTENT")
-
-	after := info(t, bus, "OBJ_CONTENT")
-	if !reflect.DeepEqual(after.Config, before.Config) || !after.Created.Equal(before.Created) ||
-		after.State.LastSeq != before.State.LastSeq || after.State.Msgs != before.State.Msgs {
-		t.Errorf("the other bucket changed: %+v, was %+v", after, before)
-	}
-
-	use(t, bus, func(ctx context.Context, client jetstream.JetStream) {
-		store, err := client.ObjectStore(ctx, "CONTENT")
-		requireOK(t, err)
-
-		got, err := store.GetString(ctx, "theirs")
-		if err != nil || got != "another program's object" {
-			t.Errorf("the other object: %q, %v", got, err)
-		}
-	})
-	checkContent(t, bus, 3)
-}
-
-// checkUnasked fails if a JetStream request named the stream unwanted. It also fails if
-// none named wanted, because then the subscription saw nothing to judge by.
-func checkUnasked(
-	t *testing.T, bus Bus, requests *nats.Subscription, unwanted, wanted string,
-) {
-	t.Helper()
-	requireOK(t, bus.conn.Flush())
-
-	waiting, _, err := requests.Pending()
-	requireOK(t, err)
-
-	seen := false
-
-	for range waiting {
-		request, err := requests.NextMsg(time.Second)
-		if err != nil {
-			t.Fatal(err)
-
-			return
-		}
-
-		tokens := strings.Split(request.Subject, ".")
-		if slices.Contains(tokens, unwanted) {
-			t.Error("asked about the other bucket:", request.Subject)
-		}
-
-		seen = seen || slices.Contains(tokens, wanted)
-	}
-
-	if !seen {
-		t.Error("saw no request for", wanted)
-	}
-}
-
-// Exercise every combination of drift in the three mutable settings, then open
-// again. Only the first open of a changed configuration may send an update.
-func TestContentSettings(t *testing.T) {
-	t.Parallel()
-
-	bus := ensured(t, "", "")
-
-	var trace jetstream.ClientTrace
-
-	updates := 0
-	trace.RequestSent = func(subject string, payload []byte) {
-		if strings.Contains(subject, ".STREAM.UPDATE.") {
-			updates++
-
-			if !strings.Contains(string(payload), `"num_replicas":1`) {
-				t.Error("update omitted or changed the copy count")
-			}
-		}
-	}
-
-	client, err := jetstream.New(bus.conn, jetstream.WithClientTrace(&trace))
-	if err != nil {
-		t.Fatal(err)
-
-		return
-	}
-
-	ctx := limit(t)
-	for mask := range 8 {
-		cfg := info(t, bus, "OBJ_AFAKT_CONTENT").Config
-		if mask&1 != 0 {
-			cfg.MaxAge = time.Hour
-		}
-
-		if mask&2 != 0 {
-			cfg.MaxBytes = 4096
-		}
-
-		if mask&4 != 0 {
-			cfg.Discard = jetstream.DiscardOld
-		}
-
-		_, err = client.UpdateStream(ctx, cfg)
-		requireOK(t, err)
-
-		updates = 0
-
-		requireOK(t, ensureContent(ctx, client))
-		requireOK(t, ensureContent(ctx, client))
-		checkContent(t, bus, 1)
-
-		if updates != min(mask, 1) {
-			t.Errorf("settings %d: %d updates", mask, updates)
-		}
-	}
-}
-
-// Each step that can fail says which bucket it was about.
-func TestContentErrorsNameBucket(t *testing.T) {
-	t.Parallel()
-
-	bus := ensured(t, "", "")
-
-	for _, test := range []struct {
-		request string
-		nth     int
-		action  string
-	}{
-		{"INFO", 1, "open AFAKT_CONTENT"},
-		{"INFO", 2, "read AFAKT_CONTENT status"},
-		{"UPDATE", 1, "update AFAKT_CONTENT MaxBytes, MaxAge or Discard"},
-		{"CREATE", 1, "create AFAKT_CONTENT"},
-	} {
-		cfg := info(t, bus, "OBJ_AFAKT_CONTENT").Config
-		cfg.MaxBytes = 4096 // So that there's something to update.
-
-		use(t, bus, func(ctx context.Context, client jetstream.JetStream) {
-			_, err := client.UpdateStream(ctx, cfg)
-			requireOK(t, err)
-
-			if test.request == "CREATE" {
-				requireOK(t, client.DeleteObjectStore(ctx, "AFAKT_CONTENT"))
-			}
-		})
-
-		ctx, cancel := context.WithCancel(limit(t))
-		seen := 0
-
-		var trace jetstream.ClientTrace
-
-		trace.RequestSent = func(subject string, _ []byte) {
-			if strings.Contains(subject, ".STREAM."+test.request+".") {
-				seen++
-				if seen == test.nth {
-					cancel()
+			for _, had := range test.had {
+				for _, first := range asked {
+					for _, second := range asked {
+						checkCopies(t, client, had, test.most, first, second)
+					}
 				}
 			}
-		}
-
-		client, err := jetstream.New(bus.conn, jetstream.WithClientTrace(&trace))
-		if err != nil {
-			t.Fatal(err)
-
-			return
-		}
-
-		got := fmt.Sprint(ensureContent(ctx, client))
-		if got != test.action+": context canceled" {
-			t.Error("want a failure to", test.action, "got:", got)
-		}
-
-		cancel()
+		})
 	}
 }
 
-func checkContent(t *testing.T, bus Bus, copies int) {
+// checkCopies calls EnsureStream twice, and compares the stream with what it should be.
+func checkCopies(t *testing.T, client jetstream.JetStream, had, most, first, second int) {
 	t.Helper()
 
-	cfg := info(t, bus, "OBJ_AFAKT_CONTENT").Config
-	if cfg.Storage != jetstream.FileStorage || cfg.Replicas != copies || cfg.MaxAge != 0 ||
-		cfg.MaxBytes != 512<<20 || cfg.Discard != jetstream.DiscardNew {
-		t.Errorf("content settings: %+v", cfg)
+	name := fmt.Sprintf("COPIES_%d_%d_%d", had, first, second)
+	cfg := testConfig(name)
+	want := had
+
+	if had == 0 {
+		want = most
+	} else {
+		cfg.Replicas = had
+		_, err := client.CreateStream(limit(t), cfg)
+		requireOK(t, err)
+	}
+
+	for call, copies := range []int{first, second} {
+		cfg.Replicas, cfg.MaxAge = copies, time.Duration(call+2)*time.Hour
+		requireOK(t, EnsureStream(limit(t), client, cfg))
+
+		got := info(t, client, name).Config
+		if got.Replicas != want || got.MaxAge != cfg.MaxAge ||
+			got.Storage != jetstream.FileStorage {
+			t.Errorf("%s, call %d: %d copies and age %v, want %d and %v",
+				name, call, got.Replicas, got.MaxAge, want, cfg.MaxAge)
+		}
+	}
+
+	requireOK(t, client.DeleteStream(limit(t), name))
+}
+
+// A stream that keeps its data in memory can't switch to files. It stays as it was.
+func TestEnsureStreamRefused(t *testing.T) {
+	t.Parallel()
+
+	client := connected(t, cluster(t), "").client
+
+	cfg := testConfig(testStream)
+	cfg.Storage = jetstream.MemoryStorage
+	_, err := client.CreateStream(limit(t), cfg)
+	requireOK(t, err)
+
+	err = EnsureStream(limit(t), client, testConfig(testStream))
+	refused(t, err, "update TEST_EVENTS: ")
+
+	if got := info(t, client, testStream).Config.Storage; got != jetstream.MemoryStorage {
+		t.Error("storage:", got)
+	}
+
+	other := testConfig("OTHER")
+	other.Subjects = []string{testSubject} // The first stream has it.
+
+	err = EnsureStream(limit(t), client, other)
+	refused(t, err, "create OTHER: ")
+}
+
+func refused(t *testing.T, err error, action string) {
+	t.Helper()
+
+	if !errors.Is(err, errStreamRequest) || !strings.HasPrefix(fmt.Sprint(err), action) {
+		t.Errorf("want a refusal to %q, got %v", action, err)
 	}
 }
 
-func TestContentFull(t *testing.T) {
-	t.Parallel()
-
-	bus := ensured(t, "", "")
-	cfg := info(t, bus, "OBJ_AFAKT_CONTENT").Config
-	cfg.MaxBytes = 4096
-
-	use(t, bus, func(ctx context.Context, client jetstream.JetStream) {
-		_, err := client.UpdateStream(ctx, cfg)
-		requireOK(t, err)
-		store, err := client.ObjectStore(ctx, "AFAKT_CONTENT")
-		requireOK(t, err)
-
-		body := strings.Repeat("x", 2500)
-		_, err = store.PutString(ctx, "first", body)
-		requireOK(t, err)
-
-		_, err = store.PutString(ctx, "second", body)
-
-		api, ok := errors.AsType[*jetstream.APIError](err)
-		if !ok || api.ErrorCode != 10077 {
-			t.Errorf("write past limit: %v", err)
-		}
-
-		got, err := store.GetString(ctx, "first")
-		if err != nil || got != body {
-			t.Errorf("first object after refusal: %d bytes, %v", len(got), err)
-		}
-	})
-}
-
-func TestNoJetStream(t *testing.T) {
+func TestEnableStreams(t *testing.T) {
 	t.Parallel()
 
 	bus, err := Start("")
 	requireOK(t, err)
 	t.Cleanup(bus.Stop)
 
-	// Only the connection, as with a separate server that has JetStream off.
-	bus.srv = nil
+	client := streams(t, bus).client
 
-	failed := bus.EnsureStreams(limit(t), 5*time.Second)
-	if failed.Events == nil || failed.Content != nil {
-		t.Errorf("want one JetStream failure, got %+v", failed)
+	err = EnsureStream(limit(t), client, testConfig(testStream))
+	if !errors.Is(err, nats.ErrNoResponders) && !errors.Is(err, jetstream.ErrJetStreamNotEnabled) {
+		t.Error("before EnableStreams:", err)
+	}
+
+	// Modules may turn it on at the same time.
+	results := make(chan error)
+
+	for range 8 {
+		go func() { results <- bus.EnableStreams() }()
+	}
+
+	for range 8 {
+		requireOK(t, <-results)
+	}
+
+	requireOK(t, EnsureStream(limit(t), client, testConfig(testStream)))
+	publish(t, client, "kept")
+	requireOK(t, bus.EnableStreams())
+
+	if got := info(t, client, testStream).State.Msgs; got != 1 {
+		t.Error("messages after another call:", got)
 	}
 }
 
-func TestStreamError(t *testing.T) {
+// NATS counts JetStream as on even after it failed to start, so a call that asked
+// NATS would report success.
+func TestEnableStreamsKeepsFailure(t *testing.T) {
 	t.Parallel()
 
-	address := "nats://" + t.Name() + "@example.invalid"
-
-	var api jetstream.APIError
-
-	api.Description, api.ErrorCode = address, 10075
-	for _, err := range []error{&api, fmt.Errorf("%s: %w", address, errStreamRequest)} {
-		if singleServer(err) || strings.Contains(streamError("read", err).Error(), address) {
-			t.Error("retried or exposed the address")
-		}
-	}
-}
-
-func TestContentUnavailable(t *testing.T) {
-	t.Parallel()
-
-	bus, err := Connect(cluster(t), "", "")
-	requireOK(t, err)
-	t.Cleanup(bus.Stop)
-
-	use(t, bus, func(ctx context.Context, client jetstream.JetStream) {
-		var cfg jetstream.ObjectStoreConfig
-
-		cfg.Bucket, cfg.Storage, cfg.MaxBytes = "AFAKT_CONTENT", jetstream.MemoryStorage, 4096
-		_, err := client.CreateObjectStore(ctx, cfg)
-		requireOK(t, err)
-	})
-
-	failed := bus.EnsureStreams(limit(t), 5*time.Second)
-	requireOK(t, failed.Events)
-	publish(t, bus)
-
-	got := info(t, bus, "OBJ_AFAKT_CONTENT").Config
-	if !errors.Is(failed.Content, errContentStorage) || got.Storage != jetstream.MemoryStorage ||
-		got.MaxBytes != 4096 {
-		t.Errorf("memory bucket: %v, %+v", failed.Content, got)
-	}
-}
-
-func TestEventUnavailable(t *testing.T) {
-	t.Parallel()
-
-	bus, err := Connect(cluster(t), "", "")
-	requireOK(t, err)
-	t.Cleanup(bus.Stop)
-
-	use(t, bus, func(ctx context.Context, client jetstream.JetStream) {
-		var cfg jetstream.StreamConfig
-
-		cfg.Name, cfg.Storage = externalStream, jetstream.MemoryStorage
-		_, err := client.CreateStream(ctx, cfg)
-		requireOK(t, err)
-	})
-
-	failed := bus.EnsureStreams(limit(t), 5*time.Second)
-	if failed.Events == nil {
-		t.Error("updated a memory stream to file storage")
-	}
-
-	requireOK(t, failed.Content)
-	checkContent(t, bus, 3)
-}
-
-func TestStreamSurvivesRestart(t *testing.T) {
-	t.Parallel()
-
-	if folder := os.Getenv("AFAKT_TEST_STREAM"); folder != "" {
-		serverStream(t, folder)
-
-		return
-	}
-
-	folder := t.TempDir()
-	first := ensured(t, "", folder)
-	publish(t, first)
-	object(t, first, "publish")
-	first.Stop()
-
-	if first.srv.Running() {
-		t.Error("NATS still running after Stop")
-	}
-
-	again := ensured(t, "", folder)
-	object(t, again, "read")
-
-	if got := info(t, again, externalStream).State.Msgs; got != 1 {
-		t.Error("messages after the restart:", got)
-	}
-}
-
-// serverStream opens the stream left by a stopped afakt server. Don't call
-// EnsureStreams here: that could create a stream that the server never made.
-func serverStream(t *testing.T, folder string) {
-	t.Helper()
+	folder := filepath.Join(t.TempDir(), "nats")
+	requireOK(t, os.WriteFile(folder, nil, 0o600))
 
 	bus, err := Start(folder)
 	requireOK(t, err)
 	t.Cleanup(bus.Stop)
 
-	var cfg server.JetStreamConfig
-
-	cfg.StoreDir, cfg.SyncAlways = folder, true
-	requireOK(t, bus.srv.EnableJetStream(&cfg))
-
-	const body = "external event"
-
-	action := os.Getenv("AFAKT_TEST_ACTION")
-	if action == "seal" {
-		use(t, bus, func(ctx context.Context, client jetstream.JetStream) {
-			requireOK(t, ensureContent(ctx, client))
-			store, err := client.ObjectStore(ctx, "AFAKT_CONTENT")
-			requireOK(t, err)
-			requireOK(t, store.Seal(ctx))
-		})
-		t.Log("seal NATS data")
-
-		return
+	for call := range 2 {
+		err = bus.EnableStreams()
+		if err == nil || !strings.HasPrefix(err.Error(), "turn on JetStream in "+folder+": ") {
+			t.Errorf("call %d: %v", call, err)
+		}
 	}
-
-	if action == "publish" {
-		use(t, bus, func(ctx context.Context, client jetstream.JetStream) {
-			_, err := client.Publish(ctx, "afakt.external.github.1.pull", []byte(body))
-			requireOK(t, err)
-		})
-	} else {
-		checkFirstMessage(t, bus, body)
-	}
-
-	object(t, bus, action)
-	t.Log(action, "NATS data")
 }
 
-func object(t *testing.T, bus Bus, action string) {
+// outside runs a NATS server on loopback with JetStream off, as one outside.
+func outside(t *testing.T) *server.Server {
 	t.Helper()
-	checkContent(t, bus, 1)
 
-	use(t, bus, func(ctx context.Context, client jetstream.JetStream) {
-		store, err := client.ObjectStore(ctx, "AFAKT_CONTENT")
-		requireOK(t, err)
+	var opts server.Options
 
-		const body = "workload input"
+	opts.Host, opts.Port, opts.NoSigs = loopback, -1, true
 
-		if action == "publish" {
-			_, err = store.PutString(ctx, "input", body)
-			requireOK(t, err)
+	srv, err := server.NewServer(&opts)
+	if err != nil {
+		t.Fatal(err)
 
-			return
+		return nil
+	}
+
+	t.Cleanup(srv.Shutdown)
+
+	go srv.Start()
+
+	if !srv.ReadyForConnections(5 * time.Second) {
+		t.Fatal("the server isn't ready")
+	}
+
+	return srv
+}
+
+// A server outside keeps its settings: here JetStream stays off.
+func TestEnableStreamsLeavesOtherServer(t *testing.T) {
+	t.Parallel()
+
+	srv := outside(t)
+	client := connected(t, srv.ClientURL(), "").client
+
+	if srv.JetStreamEnabled() {
+		t.Error("JetStream is on")
+	}
+
+	err := EnsureStream(limit(t), client, testConfig(testStream))
+	if !errors.Is(err, nats.ErrNoResponders) && !errors.Is(err, jetstream.ErrJetStreamNotEnabled) {
+		t.Error("with JetStream off:", err)
+	}
+}
+
+// The server here asks for nothing, so only the missing file can fail the connection.
+func TestConnectReadsCredentials(t *testing.T) {
+	t.Parallel()
+
+	bus, err := Connect(outside(t).ClientURL(), filepath.Join(t.TempDir(), "missing.creds"), "")
+	if !errors.Is(err, errConnect) {
+		bus.Stop()
+		t.Error("connected without the credentials file:", err)
+	}
+}
+
+var errElsewhere = errors.New("an error from elsewhere")
+
+// Whatever a remote server or the address says stays out of the text.
+func TestStreamError(t *testing.T) {
+	t.Parallel()
+
+	safe := []error{
+		nats.ErrNoResponders, jetstream.ErrNoStreamResponse, jetstream.ErrJetStreamNotEnabled,
+		jetstream.ErrJetStreamNotEnabledForAccount, context.DeadlineExceeded, context.Canceled,
+	}
+
+	rapid.Check(t, func(run *rapid.T) {
+		remote := "remote-" + rapid.String().Draw(run, "remote")
+
+		var api jetstream.APIError
+
+		api.Description = remote
+		api.ErrorCode = rapid.SampledFrom([]jetstream.ErrorCode{0, 10074, 10075, 10077}).
+			Draw(run, "code")
+
+		kept := rapid.SampledFrom(safe).Draw(run, "kept")
+		other := fmt.Errorf("%w: %s", errElsewhere, remote)
+		cause := rapid.SampledFrom([]error{&api, other, kept}).Draw(run, "cause")
+		err := fmt.Errorf("%s: %w", remote, cause)
+
+		got := StreamError("read", err)
+		if strings.Contains(got.Error(), "remote-") {
+			run.Error("exposed the server's text:", got)
 		}
 
-		got, err := store.GetString(ctx, "input")
-		if err != nil || got != body {
-			t.Errorf("input after restart: %q, %v", got, err)
+		// The code of a refusal stays, and so does a cause that says nothing remote. Some
+		// of the client's own errors carry a code too.
+		found, refused := errors.AsType[*jetstream.APIError](cause)
+		switch {
+		case errors.Is(cause, kept):
+			if !errors.Is(got, kept) {
+				run.Error("lost the cause:", got)
+			}
+		case refused:
+			if !strings.HasSuffix(got.Error(), "(code "+strconv.Itoa(int(found.ErrorCode))+")") {
+				run.Error("lost the code:", got)
+			}
 		}
+
+		if SingleServer(err) != (refused && found.ErrorCode == 10074) {
+			run.Error("single server:", cause, SingleServer(err))
+		}
+	})
+}
+
+// Whatever order a server publishes, sets up its stream and restarts in, the built-in
+// NATS has every confirmed message, and one copy of the stream.
+func TestStreamSurvivesRestart(t *testing.T) {
+	t.Parallel()
+
+	rapid.Check(t, func(run *rapid.T) {
+		folder := t.TempDir()
+		server := ensured(t, folder)
+		sent := []string{}
+		steps := rapid.SliceOfN(rapid.SampledFrom([]string{"publish", "ensure", "restart"}), 1, 5).
+			Draw(run, "steps")
+
+		for _, step := range append(steps, "restart") {
+			switch step {
+			case "publish":
+				body := strconv.Itoa(len(sent))
+				publish(t, server.client, body)
+				sent = append(sent, body)
+			case "ensure":
+				requireOK(run, EnsureStream(limit(t), server.client, testConfig(testStream)))
+			default:
+				server.bus.Stop()
+
+				if server.bus.srv.Running() {
+					run.Error("NATS still running after Stop")
+				}
+
+				// Without EnsureStream, which would create a stream that's gone.
+				server = connected(t, "", folder)
+			}
+		}
+
+		got := info(t, server.client, testStream)
+		if got.Config.Replicas != 1 || got.State.Msgs != uint64(len(sent)) {
+			run.Errorf("%d copies and %d messages, want 1 and %d",
+				got.Config.Replicas, got.State.Msgs, len(sent))
+		}
+
+		for index, body := range sent {
+			checkMessage(t, server.client, uint64(index)+1, body)
+		}
+
+		server.bus.Stop()
 	})
 }
 
 func TestStartWithoutFolder(t *testing.T) {
 	t.Parallel()
 
-	buses := []Bus{ensured(t, "", ""), ensured(t, "", "")}
-	if buses[0].folder == buses[1].folder {
-		t.Error("both use", buses[0].folder)
+	servers := []streaming{ensured(t, ""), ensured(t, "")}
+	if servers[0].bus.folder == servers[1].bus.folder {
+		t.Error("both use", servers[0].bus.folder)
 	}
 
-	for _, bus := range buses {
-		publish(t, bus)
+	for _, server := range servers {
+		publish(t, server.client, "one")
 	}
 
-	for _, bus := range buses {
-		if got := info(t, bus, externalStream).State.Msgs; got != 1 {
+	for _, server := range servers {
+		if got := info(t, server.client, testStream).State.Msgs; got != 1 {
 			t.Error("messages:", got)
 		}
 
-		bus.Stop()
+		server.bus.Stop()
 
-		_, err := os.Stat(bus.folder)
+		_, err := os.Stat(server.bus.folder)
 		if !os.IsNotExist(err) {
 			t.Error("the temporary folder is still there:", err)
 		}
@@ -706,17 +563,17 @@ func TestStartWithoutFolder(t *testing.T) {
 func TestEmbeddedSync(t *testing.T) {
 	t.Parallel()
 
-	bus := ensured(t, "", t.TempDir())
-	if !bus.srv.JetStreamConfig().SyncAlways {
+	built := ensured(t, t.TempDir())
+	if !built.bus.srv.JetStreamConfig().SyncAlways {
 		t.Error("JetStream doesn't sync every write")
 	}
 
-	if info(t, bus, externalStream).Config.PersistMode == jetstream.AsyncPersistMode {
+	if info(t, built.client, testStream).Config.PersistMode == jetstream.AsyncPersistMode {
 		t.Error("asynchronous persistence overrides SyncAlways")
 	}
 
 	// Stream files take SyncAlways from the server options, independently of the
-	// config in EnsureStreams. Let NATS derive a config from those options too.
+	// config in EnableStreams. Let NATS derive a config from those options too.
 	other, err := Start("")
 	requireOK(t, err)
 	t.Cleanup(other.Stop)
@@ -744,11 +601,8 @@ func TestStreamSurvivesCrash(t *testing.T) {
 	)
 
 	if folder := os.Getenv(key); folder != "" {
-		use(t, ensured(t, "", folder), func(ctx context.Context, client jetstream.JetStream) {
-			_, err := client.Publish(ctx, "afakt.external.github.1.pull", []byte(body))
-			requireOK(t, err)
-			os.Exit(crashed)
-		})
+		publish(t, ensured(t, folder).client, body)
+		os.Exit(crashed)
 	}
 
 	folder := t.TempDir()
@@ -766,27 +620,25 @@ func TestStreamSurvivesCrash(t *testing.T) {
 		t.Fatalf("child didn't exit after confirmation: %v\n%s", err, output)
 	}
 
-	checkFirstMessage(t, ensured(t, "", folder), body)
+	checkMessage(t, connected(t, "", folder).client, 1, body)
 }
 
-func checkFirstMessage(t *testing.T, bus Bus, body string) {
+func checkMessage(t *testing.T, client jetstream.JetStream, sequence uint64, body string) {
 	t.Helper()
 
-	use(t, bus, func(ctx context.Context, client jetstream.JetStream) {
-		stream, err := client.Stream(ctx, externalStream)
-		if err != nil {
-			t.Fatal(err)
+	stream, err := client.Stream(limit(t), testStream)
+	if err != nil {
+		t.Fatal(err)
 
-			return
-		}
+		return
+	}
 
-		msg, err := stream.GetMsg(ctx, 1)
-		if err != nil {
-			t.Fatal(err)
-		} else if string(msg.Data) != body {
-			t.Errorf("first message: %q", msg.Data)
-		}
-	})
+	msg, err := stream.GetMsg(limit(t), sequence)
+	if err != nil {
+		t.Fatal(err)
+	} else if string(msg.Data) != body {
+		t.Errorf("message %d: %q, want %q", sequence, msg.Data, body)
+	}
 }
 
 // Hold the first Shutdown at its last notice, after it releases the server lock.
@@ -868,7 +720,7 @@ func TestFailedStart(t *testing.T) {
 				srv.Shutdown()
 			}
 
-			bus := Bus{srv: srv, conn: nil, folder: t.TempDir(), temporary: true}
+			bus := Bus{srv: srv, conn: nil, folder: t.TempDir(), temporary: true, streams: nil}
 
 			_, err = bus.connect()
 			if err == nil || errors.Is(err, errNotReady) == ready {
@@ -887,29 +739,22 @@ func TestFailedStart(t *testing.T) {
 
 func BenchmarkConfirmedPublish(b *testing.B) {
 	bus, err := Start(b.TempDir())
-	if err != nil {
-		b.Fatal(err)
-	}
-
+	requireOK(b, err)
 	b.Cleanup(bus.Stop)
+	requireOK(b, bus.EnableStreams())
 
-	failed := bus.EnsureStreams(b.Context(), 5*time.Second)
-
-	err = errors.Join(failed.Events, failed.Content)
-	if err != nil {
-		b.Fatal(err)
-	}
-
-	client, err := jetstream.New(bus.conn)
+	client, err := bus.JetStream()
 	if err != nil {
 		b.Fatal(err)
 
 		return
 	}
 
+	requireOK(b, EnsureStream(b.Context(), client, testConfig(testStream)))
+
 	message := []byte("webhook")
 	for b.Loop() {
-		_, err = client.Publish(b.Context(), "afakt.external.github.1.pull", message)
+		_, err = client.Publish(b.Context(), testSubject, message)
 		if err != nil {
 			b.Fatal(err)
 		}

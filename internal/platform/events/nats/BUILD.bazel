@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "nats",
+    srcs = [
+        "bus.go",
+        "doc.go",
+        "streams.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/internal/platform/events/nats",
+    visibility = ["//:__subpackages__"],
+    deps = [
+        "//vendor/github.com/nats-io/nats.go:nats_go",
+        "//vendor/github.com/nats-io/nats.go/jetstream",
+        "//vendor/github.com/nats-io/nats-server/v2/server",
+    ],
+)
+
+go_test(
+    name = "nats_test",
+    srcs = [
+        "bus_test.go",
+        "streams_internal_test.go",
+    ],
+    embed = [":nats"],
+    deps = [
+        "//vendor/github.com/nats-io/nats.go:nats_go",
+        "//vendor/github.com/nats-io/nats.go/jetstream",
+        "//vendor/github.com/nats-io/nats-server/v2/server",
+        "//vendor/pgregory.net/rapid",
+    ],
+)
