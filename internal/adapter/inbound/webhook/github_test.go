@@ -218,10 +218,7 @@ func declaredLengths(full string) []delivery {
 	}
 
 	return []delivery{
-		{
-			"too big", large, refused, logged, commit,
-			func(t *testing.T, req *http.Request) { req.Body = io.NopCloser(unread{t}) },
-		},
+		{"too big", large, refused, logged, commit, nil}, // TestAnswersBeforeTheBody: unread.
 		{"unknown length at the limit", full, http.StatusAccepted, "", "", declare(-1)},
 		{"unknown length too big", large, refused, logged, commit, declare(-1)},
 		{

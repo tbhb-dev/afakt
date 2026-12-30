@@ -107,24 +107,7 @@ type receiver struct {
 func (r *receiver) serve(writer http.ResponseWriter, req *http.Request) {
 	arrived := time.Now()
 
-	var (
-		body    *bytes.Buffer
-		refusal int
-	)
-
-	switch {
-	case len(r.key.Reveal()) == 0 || req.Header.Get("X-Hub-Signature-256") == "":
-		refusal = http.StatusUnauthorized
-	case req.ContentLength > maxPayload:
-		refusal = http.StatusRequestEntityTooLarge
-	default:
-		select {
-		case body = <-r.places:
-		default:
-			refusal = http.StatusServiceUnavailable
-		}
-	}
-
+	body, refusal := r.admit(req)
 	if refusal != 0 {
 		r.refuseUnread(writer, req, refusal)
 
@@ -148,6 +131,23 @@ func (r *receiver) serve(writer http.ResponseWriter, req *http.Request) {
 	}
 
 	r.accept(writer, req, body.Bytes(), arrived)
+}
+
+// admit takes a place for the body of req, or returns the status that refuses it unread.
+func (r *receiver) admit(req *http.Request) (*bytes.Buffer, int) {
+	switch {
+	case len(r.key.Reveal()) == 0 || req.Header.Get("X-Hub-Signature-256") == "":
+		return nil, http.StatusUnauthorized
+	case req.ContentLength > maxPayload:
+		return nil, http.StatusRequestEntityTooLarge
+	}
+
+	select {
+	case body := <-r.places:
+		return body, 0
+	default:
+		return nil, http.StatusServiceUnavailable
+	}
 }
 
 // accept publishes the event of a signed webhook.

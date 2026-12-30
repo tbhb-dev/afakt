@@ -54,8 +54,9 @@ func lines(logs *bytes.Buffer) []string {
 
 // refusedLine is the log line about refused webhooks.
 func refusedLine(unauthorized, tooLarge, wrongForm, unavailable int, field string) string {
-	line := fmt.Sprintf(`level=WARN msg="refused webhooks" 401=%d 413=%d 422=%d 503=%d field=%s`,
-		unauthorized, tooLarge, wrongForm, unavailable, field)
+	const form = `level=WARN msg="refused webhooks" 401=%d 413=%d 422=%d 503=%d field=%s`
+
+	line := fmt.Sprintf(form, unauthorized, tooLarge, wrongForm, unavailable, field)
 
 	return strings.TrimSuffix(line, " field=") // Only a 422 names a field.
 }
@@ -271,44 +272,48 @@ func TestRefusalsShareALine(t *testing.T) {
 // a line at once, and then each refusal in the next line, a minute later at the earliest.
 func TestRefusalSequences(t *testing.T) {
 	t.Parallel()
-	synctest.Test(t, func(t *testing.T) {
-		var logs bytes.Buffer
+	synctest.Test(t, everyRefusalSequence)
+}
 
-		log := slog.New(slog.NewTextHandler(&logs, nil))
-		fields := []string{"number", "repository.id"}
-		bodies := []string{with(`:42`, `:"sneaky"`), with(`1296269`, `"sneaky"`)}
+func everyRefusalSequence(t *testing.T) {
+	t.Helper()
 
-		for sequence := range 1 << 12 { // Four steps, six times.
-			handler := webhook.GitHub(log, keyOf(key), nil)
+	var logs bytes.Buffer
 
-			// count has the refused signatures, and the values in the wrong form.
-			want, count, field, logged := []string(nil), [2]int{}, "", time.Time{}
+	log := slog.New(slog.NewTextHandler(&logs, nil))
+	fields := []string{"number", "repository.id"}
+	bodies := []string{with(`:42`, `:"sneaky"`), with(`1296269`, `"sneaky"`)}
 
-			for steps, rest := 0, sequence; steps < 6; steps, rest = steps+1, rest/4 {
-				switch step := rest % 4; step {
-				case 3:
-					time.Sleep(30 * time.Second)
+	for sequence := range 1 << 12 { // Four steps, six times.
+		handler := webhook.GitHub(log, keyOf(key), nil)
 
-					continue
-				case 2:
-					serve(handler, forged(t, "sneaky"))
+		// count has the refused signatures, and the values in the wrong form.
+		want, count, field, logged := []string(nil), [2]int{}, "", time.Time{}
 
-					count[0]++
-				default:
-					serve(handler, request(t, bodies[step]))
+		for steps, rest := 0, sequence; steps < 6; steps, rest = steps+1, rest/4 {
+			switch step := rest % 4; step {
+			case 3:
+				time.Sleep(30 * time.Second)
 
-					count[1], field = count[1]+1, fields[step]
-				}
+				continue
+			case 2:
+				serve(handler, forged(t, "sneaky"))
 
-				if time.Since(logged) >= time.Minute {
-					want = append(want, refusedLine(count[0], 0, count[1], 0, field))
-					count, field, logged = [2]int{}, "", time.Now()
-				}
+				count[0]++
+			default:
+				serve(handler, request(t, bodies[step]))
+
+				count[1], field = count[1]+1, fields[step]
 			}
 
-			if got := lines(&logs); fmt.Sprint(got) != fmt.Sprint(want) {
-				t.Fatal("sequence", sequence, "logs", got, "want", want)
+			if time.Since(logged) >= time.Minute {
+				want = append(want, refusedLine(count[0], 0, count[1], 0, field))
+				count, field, logged = [2]int{}, "", time.Now()
 			}
 		}
-	})
+
+		if got := lines(&logs); fmt.Sprint(got) != fmt.Sprint(want) {
+			t.Fatal("sequence", sequence, "logs", got, "want", want)
+		}
+	}
 }
