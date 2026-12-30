@@ -580,6 +580,12 @@ internal/platform/httpserver/requests.go gate.stop
 internal/platform/httpserver/requests.go gate.settle
 
 # RFC 0018 server code is waiting for its server program to call these.
+internal/platform/httpserver/requests.go gate.stopping
+
+# RFC 0018 server code is waiting for its server program to call these.
+internal/platform/httpserver/requests.go Stopping
+
+# RFC 0018 server code is waiting for its server program to call these.
 internal/platform/httpserver/server.go New
 
 # RFC 0018 server code is waiting for its server program to call these.

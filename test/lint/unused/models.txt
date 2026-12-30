@@ -199,16 +199,19 @@ internal/modules/models/internal/store/store.go Migrations
 internal/modules/models/internal/store/store.go New
 
 # RFC 0018 server code is waiting for its server program to call these.
-internal/modules/models/afaktserver/facade.go facade.Create
+internal/modules/models/internal/wiring/profiles.go NewProfileManager
 
 # RFC 0018 server code is waiting for its server program to call these.
-internal/modules/models/afaktserver/facade.go facade.List
+internal/modules/models/internal/wiring/profiles.go ProfileManager.Create
 
 # RFC 0018 server code is waiting for its server program to call these.
-internal/modules/models/afaktserver/facade.go facade.Get
+internal/modules/models/internal/wiring/profiles.go ProfileManager.List
 
 # RFC 0018 server code is waiting for its server program to call these.
-internal/modules/models/afaktserver/facade.go facade.Update
+internal/modules/models/internal/wiring/profiles.go ProfileManager.Get
 
 # RFC 0018 server code is waiting for its server program to call these.
-internal/modules/models/afaktserver/facade.go facade.Delete
+internal/modules/models/internal/wiring/profiles.go ProfileManager.Update
+
+# RFC 0018 server code is waiting for its server program to call these.
+internal/modules/models/internal/wiring/profiles.go ProfileManager.Delete

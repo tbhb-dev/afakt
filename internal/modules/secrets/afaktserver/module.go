@@ -106,6 +106,7 @@ func New(deps Deps) (*Module, error) {
 		database:  startDatabase{records, deps.Audit, deps.DeploymentID},
 		values:    values,
 		providers: providers(deps.Home),
+		services:  wiring.Services{},
 	}, nil
 }
 
