@@ -77,7 +77,7 @@ func GitHub(
 	log *slog.Logger, key secret.Bytes, publish func(context.Context, event.External) error,
 ) http.HandlerFunc {
 	refused := new(refusals)
-	refused.sometimes.Interval = refusalLogTime
+	refused.counts, refused.sometimes.Interval = map[int]int{}, refusalLogTime
 
 	intake := &receiver{
 		log: log, key: key, publish: publish, refused: refused,
@@ -196,12 +196,12 @@ func (r *receiver) refuse(writer http.ResponseWriter, req *http.Request, status 
 	r.refused.add(req.Context(), r.log, status, field)
 }
 
-// refusals counts the refused webhooks since the last log line about them.
+// refusals counts the refused webhooks, by status, since the last log line about them.
 type refusals struct {
-	mu                                             sync.Mutex
-	unauthorized, tooLarge, wrongForm, unavailable int
-	field                                          string
-	sometimes                                      rate.Sometimes
+	mu        sync.Mutex
+	counts    map[int]int
+	field     string
+	sometimes rate.Sometimes
 }
 
 // add counts a refusal, and logs the counts at most once in refusalLogTime.
@@ -209,29 +209,24 @@ func (r *refusals) add(ctx context.Context, log *slog.Logger, status int, field 
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	switch status {
-	case http.StatusUnauthorized:
-		r.unauthorized++
-	case http.StatusRequestEntityTooLarge:
-		r.tooLarge++
-	case http.StatusUnprocessableEntity:
-		r.wrongForm++
+	r.counts[status]++
+	if status == http.StatusUnprocessableEntity {
 		r.field = field
-	case http.StatusServiceUnavailable:
-		r.unavailable++
 	}
 
 	r.sometimes.Do(func() {
 		counts := []any{
-			"401", r.unauthorized, "413", r.tooLarge, "422", r.wrongForm, "503", r.unavailable,
+			"401", r.counts[http.StatusUnauthorized],
+			"413", r.counts[http.StatusRequestEntityTooLarge],
+			"422", r.counts[http.StatusUnprocessableEntity],
+			"503", r.counts[http.StatusServiceUnavailable],
 		}
-		if r.wrongForm > 0 {
+		if r.counts[http.StatusUnprocessableEntity] > 0 {
 			counts = append(counts, "field", r.field)
 		}
 
 		log.WarnContext(ctx, "refused webhooks", counts...)
-
-		r.unauthorized, r.tooLarge, r.wrongForm, r.unavailable = 0, 0, 0, 0
+		clear(r.counts)
 	})
 }
 

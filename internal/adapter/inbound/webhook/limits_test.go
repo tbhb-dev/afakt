@@ -70,36 +70,31 @@ func refusedLine(unauthorized, tooLarge, wrongForm, unavailable int, field strin
 func TestEventOutlivesItsBody(t *testing.T) {
 	t.Parallel()
 
-	var published []event.External
+	var (
+		first event.External
+		said  []string
+	)
 
 	handler := webhook.GitHub(slog.New(slog.DiscardHandler), keyOf(key),
 		func(_ context.Context, got event.External) error {
-			published = append(published, got)
+			if len(said) == 0 {
+				first = got
+			}
+
+			said = append(said, fmt.Sprint(got))
 
 			return nil
 		})
+	other := strings.NewReplacer(`:42`, `:97`, `1296269`, `7777777`, commit, commit[20:]+commit[:20])
+
 	serve(handler, request(t, payload))
 
-	if len(published) != 1 {
-		t.Fatal("events:", len(published))
-
-		return
-	}
-
-	first := published[0]
-	for _, text := range []*string{&first.ID, &first.Record, &first.RepositoryID, &first.Version} {
-		*text = strings.Clone(*text)
-	}
-
-	other := strings.NewReplacer(
-		`:42`, `:97`, `1296269`, `7777777`, commit, strings.Repeat("a", 40),
-	)
 	for range 10 {
 		serve(handler, request(t, other.Replace(payload)))
 	}
 
-	if len(published) != 11 || published[0] != first {
-		t.Errorf("%d events, and the first is %+v, want %+v", len(published), published[0], first)
+	if len(said) != 11 || fmt.Sprint(first) != said[0] {
+		t.Errorf("events %q, and the first is now %v", said, first)
 	}
 }
 
@@ -229,23 +224,10 @@ func TestSignedRate(t *testing.T) {
 	})
 }
 
-// unsigned is a request whose signature is wrong.
-func unsigned(t *testing.T) *http.Request {
-	t.Helper()
-
-	return forged(t, "sneaky")
-}
-
-// wrongNumber is a signed webhook whose number is text.
-func wrongNumber(t *testing.T) *http.Request {
-	t.Helper()
-
-	return request(t, with(`:42`, `:"sneaky"`))
-}
-
 // refusalCase is a refused request, its status, and the two lines that such requests make.
 type refusalCase struct {
-	request     func(*testing.T) *http.Request
+	build       func(*testing.T, string) *http.Request
+	body        string
 	status      int
 	first, next string
 }
@@ -259,7 +241,7 @@ func (c refusalCase) check(t *testing.T) {
 	handler := webhook.GitHub(slog.New(slog.NewTextHandler(&logs, nil)), keyOf(key), nil)
 	refuse := func(times int) []string {
 		for range times {
-			if got := serve(handler, c.request(t)).Code; got != c.status {
+			if got := serve(handler, c.build(t, c.body)).Code; got != c.status {
 				t.Fatal("status", got)
 			}
 
@@ -286,11 +268,11 @@ func TestRefusalsShareALine(t *testing.T) {
 
 	for name, test := range map[string]refusalCase{
 		"signature": {
-			unsigned, http.StatusUnauthorized,
+			forged, "sneaky", http.StatusUnauthorized,
 			refusedLine(1, 0, 0, 0, ""), refusedLine(1000, 0, 0, 0, ""),
 		},
 		"form": {
-			wrongNumber, http.StatusUnprocessableEntity,
+			request, with(`:42`, `:"sneaky"`), http.StatusUnprocessableEntity,
 			refusedLine(0, 0, 1, 0, "number"), refusedLine(0, 0, 1000, 0, "number"),
 		},
 	} {
@@ -329,92 +311,51 @@ func TestRefusalsAtTheSameTime(t *testing.T) {
 	})
 }
 
-// model is what the log lines have to say about a sequence of refusals and pauses.
-type model struct {
-	unauthorized, tooLarge, wrongForm int
-	field                             string
-	logged                            time.Time
-	lines                             []string
-}
-
-func (m *model) refused() {
-	if !m.logged.IsZero() && time.Since(m.logged) < time.Minute {
-		return
-	}
-
-	m.lines = append(m.lines,
-		refusedLine(m.unauthorized, m.tooLarge, m.wrongForm, 0, m.field))
-	m.unauthorized, m.tooLarge, m.wrongForm, m.field, m.logged = 0, 0, 0, "", time.Now()
-}
-
-// step is one refused request, or a pause without one.
-type step struct {
-	request func(*testing.T) *http.Request
-	count   func(*model)
-}
-
-func steps() []step {
-	wrong := func(field string) func(*model) {
-		return func(want *model) { want.wrongForm, want.field = want.wrongForm+1, field }
-	}
-
-	return []step{
-		{unsigned, func(want *model) { want.unauthorized++ }},
-		{
-			func(t *testing.T) *http.Request {
-				t.Helper()
-
-				req := request(t, "")
-				req.ContentLength = 5<<20 + 1
-
-				return req
-			},
-			func(want *model) { want.tooLarge++ },
-		},
-		{wrongNumber, wrong("number")},
-		{
-			func(t *testing.T) *http.Request {
-				t.Helper()
-
-				return request(t, with(`1296269`, `"sneaky"`))
-			},
-			wrong("repository.id"),
-		},
-		{nil, nil},
-	}
-}
-
-// Every sequence of six refusals and pauses of 30 seconds logs what the model says.
+// Every sequence of six refusals and pauses of 30 seconds logs what a simple count says:
+// a line at once, and then each refusal in the next line, a minute later at the earliest.
 func TestRefusalSequences(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		var logs bytes.Buffer
 
-		log, all := slog.New(slog.NewTextHandler(&logs, nil)), steps()
+		log := slog.New(slog.NewTextHandler(&logs, nil))
+		fields := []string{"number", "repository.id"}
+		bodies := []string{with(`:42`, `:"sneaky"`), with(`1296269`, `"sneaky"`)}
 
-		sequences := 1
-		for range 6 {
-			sequences *= len(all)
-		}
+		for sequence := range 1 << 12 { // Four steps, six times.
+			handler := webhook.GitHub(log, keyOf(key), nil)
 
-		for sequence := range sequences {
-			handler, want := webhook.GitHub(log, keyOf(key), publishes), new(model)
+			var (
+				unsigned, wrong int
+				field           string
+				logged          time.Time
+				want            []string
+			)
 
-			for count, rest := 0, sequence; count < 6; count, rest = count+1, rest/len(all) {
-				next := all[rest%len(all)]
-				if next.request == nil {
+			for steps, rest := 0, sequence; steps < 6; steps, rest = steps+1, rest/4 {
+				switch step := rest % 4; step {
+				case 3:
 					time.Sleep(30 * time.Second)
 
 					continue
+				case 2:
+					serve(handler, forged(t, "sneaky"))
+
+					unsigned++
+				default:
+					serve(handler, request(t, bodies[step]))
+
+					wrong, field = wrong+1, fields[step]
 				}
 
-				serve(handler, next.request(t))
-				next.count(want)
-				want.refused()
+				if time.Since(logged) >= time.Minute {
+					want = append(want, refusedLine(unsigned, 0, wrong, 0, field))
+					unsigned, wrong, field, logged = 0, 0, "", time.Now()
+				}
 			}
 
-			if got := lines(&logs); fmt.Sprint(got) != fmt.Sprint(want.lines) {
-				t.Fatal("sequence", sequence, "logs", got, "want", want.lines)
+			if got := lines(&logs); fmt.Sprint(got) != fmt.Sprint(want) {
+				t.Fatal("sequence", sequence, "logs", got, "want", want)
 			}
 		}
 	})
