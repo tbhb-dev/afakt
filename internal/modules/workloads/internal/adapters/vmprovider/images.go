@@ -245,7 +245,7 @@ func (plan boot) fetchContainer(ctx context.Context, dir string, from source) (s
 
 	if reference, private := domain.PrivateReference(plan.Spec.ImageRef); private {
 		fetch := from.fetchPrivate
-		if plan.Client != nil && plan.Client.Worker != "" {
+		if plan.Managed || plan.Client != nil && plan.Client.Worker != "" {
 			fetch = from.fetchCached
 		}
 
