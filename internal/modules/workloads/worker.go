@@ -87,7 +87,8 @@ func (r WorkerRecord) ConditionAt(now time.Time, serverVersion string) Condition
 type Report struct {
 	ID, Name, Version            string
 	OS, Architecture, Hypervisor string
-	Run, Sequence                int
+	Run                          int64
+	Sequence                     int
 	Capacity, Allocatable        WorkerResources
 	OverheadMemoryBytes          int64
 	NotReadyReason               string
