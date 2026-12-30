@@ -7,39 +7,36 @@ classes: {
 
 direction: right
 
-host: Workload host {
+host: Worker's computer {
   class: trust-boundary
 
-  guest: Guest VM {
+  guest: Guest {
     class: trust-boundary
-    program: "af / harness" {class: process}
+    program: "af, harness" {class: process}
   }
 
-  sandbox: Proxy sandbox {
+  sandbox: Proxy's sandbox {
     class: trust-boundary
     proxy: "afakt-workload-proxy" {class: process}
   }
 
   supervisor: "afakt-workload" {class: process}
 
-  guest.program -> sandbox.proxy: "api.afakt.internal + AFAKT_TOKEN,\nHTTPS over VM socket"
-  guest.program -> sandbox.proxy: "llm.afakt.internal + placeholder,\nHTTPS over VM socket"
-  supervisor -> sandbox.proxy: "X.509-SVID, api/llm JWT-SVIDs,\nlocal pipe"
+  guest.program -> sandbox.proxy: "API and model requests\nwith a placeholder,\nHTTPS"
+  supervisor -> sandbox.proxy: "X.509-SVID with key,\ntokens for api and llm,\npipe"
 }
 
-server: afakt server {
+server: afakt-server {
   class: trust-boundary
 
-  rest: "api.afakt.internal" {class: process}
-  llm: "llm.afakt.internal" {class: process}
-  workload_api: "workload-api.afakt.internal" {class: process}
-  db: "Server database" {class: data-store}
+  rest: "REST API" {class: process}
+  workload: "Workload API" {class: process}
+  db: "Server's database" {class: data-store}
 
-  rest -> db: "instance, launch, policies,\nSQL"
-  llm -> db: "instance, launch, profile,\nSQL"
-  workload_api -> db: "instance, worker run,\nSQL"
+  rest -> db: "reads instance, launch,\nand policies, SQL"
+  workload -> db: "reads instance\nand launch, SQL"
 }
 
-host.sandbox.proxy -> server.rest: "REST request + api JWT-SVID,\nHTTPS (TLS 1.3)"
-host.sandbox.proxy -> server.llm: "Model request + llm JWT-SVID,\nHTTPS (TLS 1.3)"
-host.supervisor -> server.workload_api: "Token/CSR + workload-api JWT-SVID,\nHTTPS (TLS 1.3)"
+host.sandbox.proxy -> server.rest: "API requests, token for api,\nHTTPS"
+host.sandbox.proxy -> server.workload: "model requests, token for llm,\nHTTPS"
+host.supervisor -> server.workload: "renewals, token for\nworkload-api, HTTPS"

@@ -1,14 +1,14 @@
 ---
 type: RFC Page
 title: Issuing and lifecycle
-description: Step-by-step identity flows for worker enrollment, start claims, supervisor launch, guest boot, renewal, resume, restarts, and long laptop sleep.
+description: How a workload gets its identity at the start, how each party renews, and what happens at a resume, a restart, a long sleep, and the end. All lifetimes are in one table.
 x-afakt-id: 01mb43qh9xej18b4dtcfz0ebw2
 generated:
-  by: antigravity/gemini-neon
-  at: "2026-12-30T18:35:00Z"
+  by: claude-code/claude-opus-5-6
+  at: "2026-12-30T19:45:00Z"
 x-afakt-relations: {part-of: [index.md]}
 tags: [workloads, security]
-sidebar: {label: Issuing and lifecycle, order: 2}
+sidebar: {label: Lifecycle, order: 3}
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -16,92 +16,101 @@ sidebar: {label: Issuing and lifecycle, order: 2}
 
 # Issuing and lifecycle
 
-Each stage below uses Transport Layer Security (TLS) 1.3 on the worker-server connection, supervisor-server connection, and proxy-server connection. Clients verify the server's X.509 [SVID](../../terms/svid.md) against the deployment trust bundle. Each private key stays inside the process that created it, with one exception: `afakt-workload` passes the workload's X.509-SVID key to its own confined `afakt-workload-proxy` child over their private pipe.
+A private key stays in the process that made it. There's one exception. For the guest's connection, the supervisor makes the key, and its proxy uses it.
 
-## Workload start overview
+## The start of a workload
 
-![The worker claims a reserved start on worker-api and receives the claim receipt, trust bundle, and initial workload-api JSON Web Token SVID. It starts afakt-workload and passes the token and bundle privately. The supervisor creates an X.509 key in memory, sends a certificate request to workload-api, and receives the signed X.509-SVID. It starts afakt-workload-proxy, hands over the X.509-SVID and key, writes the public bundle, workload ID, and host time into the boot archive, and boots the VM. The guest agent dials the virtual socket, verifies the proxy's X.509-SVID against the bundle and expected workload ID with no client certificate, and serves HTTP/2 back to the proxy.](./issuing.d2)
+![With its certificate, the worker claims a start on the worker API. It gets the receipt, a token for the workload API, and the trust bundle, and passes the last two to the supervisor through a pipe. The supervisor makes a key. With its token, it sends a certificate request to the workload API, which returns a certificate for the workload. Its proxy starts and gets the certificate, the key, and the tokens for the API and the models. Then the guest boots with files that contain no secret. Its agent connects, and the proxy shows the certificate. After that passes, the proxy sends its first call.](./issuing.d2)
 
-## 1. Worker joins the deployment
+1. **The worker claims the start** with `POST /v1/starts/{id}/claim`. If the worker has the reservation, the answer has the receipt, and beside it a token for the workload API and the trust bundle.
+2. **The worker starts the supervisor** and passes the token, the bundle, and the [control key](../../engineering/security/controls/control-key.md) through a pipe. They're never in an argument, a variable, or a file.
+3. **A new key comes next.** With it, the supervisor sends a certificate request to the workload API, and the server signs a certificate for the token's workload.
+4. **Then it starts the proxy** and passes it the certificate with its key, and the tokens for the API and the models if the spec allows them. It deletes its own copy of the key.
+5. **The guest boots** with [files that aren't secret](authority.md#the-guests-files). The guest agent dials the host and checks the certificate.
+6. **The rest is as today:** `hello`, the clock, and the control stream, in this order. Then the port closes.
 
-A worker enrolls once per machine with a short-lived, single-use join grant created on the server by an operator:
+A repeated claim gets the same receipt with a new token. The server never stores the token beside the receipt, and neither the token nor the bundle goes through Temporal.
 
-1. An operator runs a server command to create a one-time join grant bound to a worker name (valid for 10 minutes) and copies the grant token, server address, server SPIFFE ID, and initial trust bundle to the worker host.
-2. `afakt-worker` generates an asymmetric enrollment key pair (ECDSA P-256) and stores the private key in the operating system's keychain (macOS Keychain, Linux secret service or root-owned sealed key file for headless workers, Windows Credential Manager).
-3. `afakt-worker` connects to the server over TLS 1.3 (verifying the server's X.509-SVID against the initial trust bundle and expected server SPIFFE ID) and calls `POST /v1/enroll` on `worker-api.afakt.internal` with the join grant and its enrollment public key.
-4. In one transaction, the server consumes the join grant and stores the enrollment public key for `worker_<id>`. It then returns the worker's SPIFFE ID, initial 15-minute `worker-api` JSON Web Token (JWT) SVID, and current trust bundle. A second join with the same grant fails.
+## Renewal
 
-### Getting and renewing `worker-api` tokens
+| What | Who renews it | Where | When |
+| --- | --- | --- | --- |
+| Server's certificate | The server | In its own process | At a handshake, in the second half of the lifetime |
+| Worker's certificate | The worker | `POST /v1/token`, worker API | About halfway |
+| Token for the workload API | The supervisor | `POST /v1/token`, workload API | About halfway |
+| Workload's certificate | The supervisor, with a new key each time | The same | About halfway |
+| Tokens for the API and the models | The supervisor | The same | With less than 90 seconds left, or when the proxy needs one |
 
-Whenever `afakt-worker` starts, nears halfway through its 15-minute `worker-api` token, or wakes from sleep with an expired token, it calls `POST /v1/token` on `worker-api.afakt.internal`. The request sends a 60-second client assertion signed by its permanent enrollment key (`alg: ES256`, `sub: spiffe://<td-name>/worker/<worker-id>`, `aud: spiffe://worker-api.afakt.internal`, `jti`, `iat`, `exp`, and its current `run` number). The server checks the signature and confirms the worker is active. After checking the monotonic `run` epoch, it returns a fresh 15-minute `worker-api` JWT-SVID and current trust bundle.
+- **About halfway means a random moment** between 40% and 60% of the lifetime. Otherwise, all workers that start together would also renew together.
+- **After a failure,** a client tries again after 1 second, and then after twice as long each time, up to 1 minute, each with a random part.
+- **A new certificate doesn't disturb the guest's connection.** An open one goes on, and the next one gets the new certificate. A [trial](changes-and-plan.md#trial-results) showed that.
+- **A stop never waits for a renewal.**
 
-Revoking the key on the server (or running `afakt worker remove`) stops future tokens at once.
+## Resume from saved memory
 
-## 2. Worker claims a start
+A resume continues the same instance with a new supervisor and a new proxy. The saved memory has no key and no token of afakt's.
 
-1. `afakt-worker` receives a reservation in the answer to its `worker-api` report and prepares images and disks. It writes its claim intent to disk. Then it calls `POST /v1/starts/{id}/claim` with its `worker-api` JWT-SVID, current `run`, and `reservation` number.
-2. The server verifies the worker's JWT-SVID and confirms the reservation belongs to that worker at its current `run` epoch. It marks the instance `claimed` and issues an initial 15-minute `workload-api` JWT-SVID (`sub: spiffe://<td-name>/workload/<workload-id>`, `aud: spiffe://workload-api.afakt.internal`, `instance: <number>`, and `worker_run: <run>`).
-3. The server returns the `StartClaimReceipt` containing that token and the current trust bundle, with `Cache-Control: no-store`. Retries return the same receipt with a fresh bootstrap token. No token enters disk logs or Temporal.
+1. With its claim of the resume, the worker gets a new token. The instance number is the same.
+2. As at a start, the new supervisor gets a new certificate.
+3. The guest agent loses its connection and dials again. It checks the new certificate with the files that it has.
+4. Before anything else, the proxy sets the guest's clock.
 
-## 3. Supervisor and proxy start
+If the check fails, because the authority changed in the meantime, the worker discards the memory and starts a new instance from the disks.
 
-1. `afakt-worker` creates the workload folder and writes the control key and non-secret configuration. It launches `afakt-workload`. The worker passes the control key, initial `workload-api` JWT-SVID, and trust bundle over stdin or an inherited private pipe, never via arguments, environment variables, or disk files.
-2. Next, `afakt-workload` generates an ECDSA P-256 private key in memory for the guest listener and sends a `PKCS#10` certificate request to `POST /v1/token` on `workload-api.afakt.internal`, authenticating with its `workload-api` JWT-SVID.
-3. On the server, the handler checks the token and confirms the instance is `claimed` at the worker's current `run`. Ignoring any subject or Uniform Resource Identifier (URI) Subject Alternative Name (SAN) in the certificate request, it signs a 1-hour leaf X.509-SVID with URI SAN `spiffe://<td-name>/workload/<workload-id>` from its online intermediate CA and returns the chain (leaf plus intermediate) and current bundle.
-4. `afakt-workload` starts `afakt-workload-proxy` (confined in its sandbox once RFC-0019's sandbox step arrives) and sends the X.509-SVID chain, its private key, and the trust bundle over the supervisor-proxy pipe. It clears its copy of that private key. The supervisor **never** sends its `workload-api` JWT-SVID to the proxy.
-5. When the workload spec includes an `afaktAPI` credential entry or an `llmProfile`, `afakt-workload` fetches the initial 5-minute `api` or `llm` JWT-SVID from `POST /v1/token` (or on the proxy's first request) and hands only those audience-scoped tokens to the proxy over the pipe.
+## Restarts
 
-## 4. Guest boot and handshake
+**The worker restarts.** Meanwhile, supervisors run on, and renew their tokens by themselves.
 
-1. `afakt-workload` writes `bundle.json`, `workload-id`, and `host-time` into the appended `cpio` `initrd` (`guestconn.WriteInitrd`) and boots the virtual machine.
-2. During boot, guest `init` mounts `/run/afakt` (`tmpfs`, 64 KiB, `0700`) and copies `/guestconn/` into it. `afakt-guest-agent` reads the three files and keeps them in place for crash recovery.
-3. `afakt-guest-agent` dials the host over the virtual socket and runs a TLS 1.3 handshake (`ALPN: h2`, `SessionTicketsDisabled: true`, hybrid key exchange `X25519MLKEM768`). It verifies the proxy's X.509-SVID against `bundle.json` and `tlsconfig.AuthorizeID(workloadID)` using `x509svid.WithTime(hostTime + monotonicElapsed)`. It doesn't present a client certificate.
-4. Once TLS completes, `afakt-guest-agent` serves HTTP/2 over that dialed connection. The proxy acts as the HTTP/2 client, sending `POST /v1/hello` and `syncClock` before opening `/v1/control`. That preserves the watchdog and startup order from the guest control design. Once the proxy accepts the session, the supervisor closes the listener port until a reconnect happens.
-5. The supervisor and proxy never sign in to the guest's HTTP API: TLS already proved the host's identity to the guest, and the host trusts nothing the guest sends.
+1. At its start, the new process raises the [run number](tokens-and-routes.md#the-run-of-a-worker).
+2. With the lasting key, it gets a certificate.
+3. Each supervisor changes over to it through the control socket, as [today](../../engineering/architecture/workloads/supervision.md#adoption). A supervisor then refuses a worker with a lower run number.
 
-## 5. Renewal while running
+**The server restarts.** After it has loaded its keys from the secret store, every certificate and token still works. Clients connect again.
 
-Both credentials renew near halfway through their lifetimes with random jitter (at 40% to 60% of lifetime):
+**A supervisor crashes.** Its keys and tokens go with it, and the instance is `Lost`. Its successor has a new number.
 
-- **`workload-api` JWT-SVID (15 minutes):** `afakt-workload` calls `POST /v1/token` on `workload-api.afakt.internal` with its current token. The server checks that the instance is still `claimed`, not quarantined, not superseded by a higher instance number, and assigned to the worker's current `run`, then issues a fresh 15-minute token.
-- **Workload X.509-SVID (1 hour):** `afakt-workload` creates a fresh ECDSA P-256 key pair in memory and sends a new certificate request to `POST /v1/token`. It then hands the new chain and key to `afakt-workload-proxy`, which atomically swaps its `x509svid.Source`. Existing guest HTTP/2 sessions continue without interruption (verified in Trial 3), and any later reconnect receives the new X.509-SVID.
-- **`api` and `llm` JWT-SVIDs (5 minutes):** `afakt-workload` renews them when fewer than 90 seconds remain (or on demand when the proxy asks) and pushes the replacement to the proxy.
+## Three hours of sleep
 
-If a workload stops or enters quarantine, stopping never waits for an in-flight renewal. The server refuses further renewals for that instance at once.
+A laptop with a worker and a running agent sleeps for three hours.
 
-## 6. Resume from saved memory
+1. During the sleep, every certificate and every token runs out.
+2. After the laptop wakes up, the worker's requests fail. It proves its [lasting key](joining.md#the-signed-statement) and gets a new certificate.
+3. A supervisor can't renew with a token that has run out, so it asks its worker through the control socket.
+4. On `POST /v1/starts/{id}/reissue`, the server checks that the instance is still on this worker and hasn't ended. The answer has a new token.
+5. With that, the supervisor gets a new certificate and new tokens for the proxy.
+6. The guest's connection never closed. Its clock is late, and the supervisor corrects that, [as today](../../engineering/faults/mac-sleeps.md).
 
-A suspended instance has neither a supervisor nor a proxy running, and saved memory excludes all tokens and credentials. Unlike today's design, saved memory omits the boot keys of the guest-proxy connection too, because the guest verifies the host with the public trust bundle and workload ID already in `/run/afakt/guestconn/` (only the workload's egress CA key remains in saved memory if containers keep trusting it).
+**Nobody signs in.** The first `af` after that may take some seconds, because a request waits in the proxy until there's a token.
 
-1. The server reserves a slot on the worker holding the saved memory and marks the instance resuming with the same instance `number`.
-2. `afakt-worker` claims the resume on `worker-api.afakt.internal` and receives a fresh `workload-api` JWT-SVID for the same workload ID and instance `number`.
-3. The worker starts a fresh `afakt-workload` and `afakt-workload-proxy`, which fetch a fresh X.509-SVID with a certificate request and restore VM memory.
-4. On thaw, `afakt-guest-agent` detects session loss and redials the virtual socket, verifying the new proxy's X.509-SVID against its kept `bundle.json` and `workload-id`. The proxy runs `syncClock` first, then pushes any newer bundle via `POST /v1/trust-bundle` and thaws the guest.
-5. Because the guest's wall clock stood still while suspended, `afakt-guest-agent` faces the same clock skew on reconnect as on boot. [Threats and trade-offs](security.md#guest-clock-and-withtime) explains how `WithTime` and `CLOCK_BOOTTIME` handle that window.
+**If the instance ended during the sleep,** for example at its time limit, step 4 gets 403 with `InstanceEnded`. The worker stops the virtual machine.
 
-## 7. Worker restarts
+## The end of an instance
 
-Running supervisors keep going when a worker restarts.
+**An instance's tokens stop working when the server records its end,** whatever their expiry says. That goes for a stop, a quarantine, a crash, and a newer instance. The server also closes the instance's open requests.
 
-1. Live `afakt-workload` processes continue renewing directly at `workload-api.afakt.internal` while their 15-minute tokens remain valid.
-2. The restarted `afakt-worker` increments its local `run` number and signs a fresh assertion with its permanent enrollment key to get a `worker-api` JWT-SVID (registering the new `run` on the server). After that, it scans workload folders.
-3. For each live supervisor, the worker connects over the control socket with the control key and calls `Adopt` with its higher `run`. The supervisor records the new `run` on disk and refuses any older worker with a lower `run`.
-4. During adoption, the worker calls `POST /v1/starts/{id}/reissue` on `worker-api.afakt.internal` with its new `run` and passes a fresh `workload-api` JWT-SVID (containing the new `worker_run`) to the supervisor over the control socket. Both the supervisor and the server now refuse any stale worker instance from before the crash.
+## Lifetimes
 
-## 8. Server restarts
+These are constants in one file of the module `identity`. They can become settings later.
 
-1. `afakt-server` reloads its intermediate CA key, active JWT signing keys, and current bundle sequence from the secret store and database.
-2. Running workloads keep serving containers, existing guest-proxy connections, and cached `api` and `llm` tokens until expiry. Requests that need the server retry with backoff.
-3. Once the server answers again, supervisors resume renewals and `POST /v1/token` calls without restarting any workload.
+| What | Value |
+| --- | --- |
+| Join token | 5 minutes |
+| Worker's signed statement | 5 minutes |
+| Certificate of the server, a worker, or a workload | 1 hour, valid from 1 minute before its issue |
+| Token for the workload API | 15 minutes |
+| Token for the API or the models | 5 minutes |
+| Difference of clocks that a token's check allows | 1 minute |
+| Root | 5 years |
+| Intermediate | 30 days, with a new one after 15 |
+| Token key | 7 days, with a new one after 3 |
+| Lasting key | Until somebody removes the worker |
 
-## 9. Three-hour laptop sleep and wake
+## When something fails
 
-Consider the ordinary case. An agent runs `af`, then the laptop sleeps for three hours and wakes up.
-
-1. During the three-hour sleep, every short-lived credential expires: the worker's 15-minute `worker-api` token and the supervisor's 15-minute `workload-api` token expire, along with the proxy's 5-minute `api` and `llm` tokens and 1-hour X.509-SVID.
-2. On wake, the existing guest-proxy connection remains open (local sessions don't fail on silence alone), though the guest's wall clock may lag by three hours.
-3. `afakt-worker` detects its expired token (by local clock or a `401` from `worker-api`) and signs a fresh assertion with its permanent enrollment key from the OS keychain. It gets a new 15-minute `worker-api` JWT-SVID with no person signing in.
-4. `afakt-workload` sees its renewal fail with `401` (or detects expiry on wake) and asks `afakt-worker` over the control socket for a fresh bootstrap token (or receives one in advance when the worker detects wake).
-5. `afakt-worker` calls `POST /v1/starts/{id}/reissue` on `worker-api.afakt.internal` with its fresh `worker-api` token, current `run`, and instance `number`. The server confirms the instance belongs to that worker and is still `claimed` (not stopped, expired, or quarantined), and returns a fresh 15-minute `workload-api` JWT-SVID and current trust bundle.
-6. `afakt-workload` fetches a fresh 1-hour X.509-SVID (with a fresh key and certificate request) and fresh 5-minute `api` and `llm` JWT-SVIDs, and hands them to `afakt-workload-proxy`.
-7. The proxy sends `syncClock` to `afakt-guest-agent` on wake so the guest's wall clock catches up. The next `af` command inside the workload then reaches `api.afakt.internal` with the fresh `api` JWT-SVID.
+| Failure | Result |
+| --- | --- |
+| The worker's or the server's clock is wrong by more than an hour | The worker refuses the server's certificate before it sends anything. The error has both times |
+| The server is away | Containers run on. Everything that needs the server fails, and works again after the next try |
+| The worker is away | Supervisors renew by themselves. Only a sleep needs the worker |
+| Somebody locked the keychain before the worker's start | The worker says so and tries again each minute. [Its supervisors run on](../../engineering/faults/keychain-locked.md) |
+| The worker was off while the root changed | It can't check the server anymore. It joins again with `afakt worker leave` and a new token, and [stays the same worker](joining.md#a-token-works-once) |

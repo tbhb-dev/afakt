@@ -1,142 +1,190 @@
 ---
 type: RFC Page
-title: Tokens, routes, and authorization
-description: Claims, algorithms, lifetimes, caching, verification order, worker-api and workload-api routes, model requests, launch and agent lookup, and policy checks.
+title: Tokens and routes
+description: The server's five services with their addresses, the audience and claims of a token, the checks in their order, each route of the worker API and the workload API, and how a request becomes an agent's.
 x-afakt-id: 01mb43qh9yf47bzdq2n9bf46be
 generated:
-  by: antigravity/gemini-neon
-  at: "2026-12-30T18:35:00Z"
+  by: claude-code/claude-opus-5-6
+  at: "2026-12-30T19:45:00Z"
 x-afakt-relations: {part-of: [index.md]}
 tags: [workloads, security, agents]
-sidebar: {label: Tokens and routes, order: 3}
+sidebar: {label: Tokens and routes, order: 4}
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Copyright Tony Burns -->
 
-# Tokens, routes, and authorization
+# Tokens and routes
 
-## Token format and claims
+## Services and addresses
 
-Every token is a compact-serialized JSON Web Token (JWT) [SVID](../../terms/svid.md) conforming to the [JWT-SVID specification](https://github.com/spiffe/spiffe/blob/14c9d4ff5094a8a6bd1613136bba3d4e46a799f7/standards/JWT-SVID.md) and validated by `jwtsvid.ParseAndValidate` in `go-spiffe` v2.9.0.
+**Each service of the server has its own listener and port.** Whatever is in front of the server can then treat each one differently.
 
-- **Header:** `alg: ES256` (ECDSA P-256 with SHA-256), `typ: JWT`, and required `kid` naming the active signing key in the SPIFFE bundle. The verifier refuses any other header parameter.
-- **Standard claims:**
-  - `sub`: the caller's SPIFFE ID (`spiffe://<td-name>/worker/<worker-id>` or `spiffe://<td-name>/workload/<workload-id>`).
-  - `aud`: a JSON array containing **one** audience string (enforced by afakt's verifier beside `jwtsvid.ParseAndValidate`).
-  - `exp`: expiry time (Unix seconds).
-  - `iat`: issued-at time (Unix seconds).
-  - `jti`: unique random identifier for audit correlation.
-- **Private collision-resistant claims:**
-  - `https://afakt.internal/instance`: integer `number` of the workload's current instance (present on every workload token: `workload-api`, `api`, and `llm`). Fences off older boots so a late request from an ended instance never attaches to a new launch.
-  - `https://afakt.internal/worker_run`: integer `run` epoch of the worker assigned to the instance (present on `worker-api` and `workload-api` tokens). Fences off a stale worker instance after restart or crash.
+| Service | Callers | They show | Who ends the encryption | Key for its address |
+| --- | --- | --- | --- | --- |
+| Web UI | Browsers | [A session](../0022-passkeys-and-oauth/sessions.md) | The server, or an ingress gateway | `web_origin`, as today |
+| REST API | `afakt` on another computer, and programs in a workload | A token | The server, or an ingress gateway | `server.api_origin`, as in RFC-0022 |
+| Worker API | Workers | A certificate | **The server** | `server.worker_api_origin` |
+| Workload API | Supervisors and proxies | A token | **The server** | `server.workload_api_origin` |
+| Artifacts | Not designed yet | Not designed yet | | A key of its own, with its design |
 
-### Lifetimes and reuse
+- **Each address is a full one,** such as `https://worker-api.example.com:8443`. The server can't work one out from another, because the name may belong to something in front of it.
+- **Whatever forwards the worker API or the workload API passes the encrypted bytes on.** If it ended the encryption, the server wouldn't see the worker's certificate, and the caller would see the wrong one. RFC-0004 [plans that already](../0004-server-on-kubernetes/workers.md#a-port-for-links) for a cluster.
+- **On these two, the server shows its X.509-SVID.** The caller checks for the ID `spiffe://prod.example.com/server`, and not for the name in the address.
+- **On the REST API, the certificate depends on who ends the encryption.** If the server does it without a certificate of its own for the name, it's the X.509-SVID. Otherwise, it's an ordinary certificate for the name in the address. The server knows which from its configuration, and says so with each token for the API. The proxy accepts only that one.
 
-| Token audience | Who holds it | Lifetime | Renewal or caching rule |
-| --- | --- | --- | --- |
-| `spiffe://worker-api.afakt.internal` | `afakt-worker` | 15 minutes | Renew at 40% to 60% of lifetime using the permanent enrollment key |
-| `spiffe://workload-api.afakt.internal` | `afakt-workload` only | 15 minutes | Renew at 40% to 60% of lifetime at `POST /v1/token`. Re-bootstrap through `afakt-worker` after sleep |
-| `spiffe://api.afakt.internal` | `afakt-workload` caches and passes to `afakt-workload-proxy` | 5 minutes | Cached in memory and reused across `af` requests. Refresh when fewer than 90 seconds remain (or on first request after start) |
-| `spiffe://llm.afakt.internal` | `afakt-workload` caches and passes to `afakt-workload-proxy` | 5 minutes | Same reuse and 90-second refresh threshold so bursts of model calls don't hit `POST /v1/token` per request |
+A worker beside its server uses these addresses too, on the computer's own address `127.0.0.1`.
 
-Caching the 5-minute `api` and `llm` tokens keeps bursts of `af` commands and streaming model turns off the signing path while bounding exposure of a leaked token to at most 5 minutes, or to zero as soon as the instance ends or enters quarantine.
+## Audiences
 
-## Exact verification order on each API
+A token is for one service, which is its audience. The name is below the deployment's trust domain:
 
-Each API runs the same fast pre-check before touching cryptographic code:
+| Audience | Accepted by | Who has the token |
+| --- | --- | --- |
+| `spiffe://prod.example.com/service/worker-api` | `POST /v1/join`, and the signed statement at `POST /v1/token`, both on the worker API | A joining worker |
+| `spiffe://prod.example.com/service/workload-api` | The workload API, apart from the route for models | The supervisor |
+| `spiffe://prod.example.com/service/llm` | The route for models on the workload API | The proxy |
+| `spiffe://prod.example.com/service/api` | The REST API | The proxy |
 
-1. **Transport and framing:** require Transport Layer Security (TLS) 1.3 (except in RFC-0019's initial Unix-socket step), reject missing `Authorization: Bearer <token>`, and verify compact `JWS` format (three base64url dot-separated segments, `ASCII` only, total length at most 4 KiB) **before** base64-decoding or verifying signatures.
-2. **Cryptographic SVID validation:** run `jwtsvid.ParseAndValidate(token, bundleSource, []string{expectedAudience})` against the server's active JWT bundle. Confirm `len(svid.Audience) == 1` and `svid.Audience[0] == expectedAudience`.
-3. **Subject path check:** verify `svid.ID` belongs to the server's trust domain and matches the required path pattern for this API (`/worker/<worker-id>` for `worker-api`, `/workload/<workload-id>` for `workload-api`, `api`, and `llm`).
-4. **Private claims check:** extract and type-check `https://afakt.internal/instance` (positive integer) and, where required, `https://afakt.internal/worker_run` (positive integer).
-5. **Live database state check:**
-   - On `worker-api`: load the `workers` row for `worker_id` and confirm the worker is active with `worker_run` equal to its registered `run`.
-   - On `workload-api`: load `workload_instances` for `(workload_id, instance)`, confirm its placement state is `claimed` (not `ended`, `Lost`, or `Quarantined`), confirm it's the workload's current instance number, and confirm the assigned worker's current `run` equals `worker_run`.
-   - On `api` and `llm`: load `workload_instances` for `(workload_id, instance)`, confirm state is `claimed` (not `ended`, `Lost`, or `Quarantined`) and `number` is current.
-6. **Launch and agent resolution (on `api` and `llm` only):** resolve the open launch and agent from the database (see [From token to agent](#from-token-to-agent)).
-7. **Policy check (on `api` only):** run the narrowing policy chain across deployment limits and workload rules (see [Policies](#policies)).
+- **The form is the same everywhere,** and code builds it in one place from the trust domain and the service. The standard [recommends](https://github.com/spiffe/spiffe/blob/14c9d4ff5094a8a6bd1613136bba3d4e46a799f7/standards/JWT-SVID.md#32-audience) an audience for one service, and one per token.
+- **The trust domain is in it,** so a token of one deployment has the wrong audience in another.
+- **No certificate and no token has a subject below `/service/`.** These names are only audiences.
 
-## Token flow on guest requests
+## Claims
 
-![A program in the guest sends an API call with the AFAKT_TOKEN placeholder to api.afakt.internal and a model call with its placeholder to llm.afakt.internal. Inside the host boundary, the sandboxed workload proxy strips guest credentials on API calls and attaches the API or LLM JWT-SVID before forwarding to the afakt server. The supervisor alone calls workload-api with its workload-api JWT-SVID to renew tokens and fetch credentials. Inside the server boundary, the API, LLM gateway, and workload-api read the database to check instance state, open launches, and policies.](./tokens.d2)
+A token is a JSON Web Token (JWT) in the [JWT-SVID format](https://github.com/spiffe/spiffe/blob/14c9d4ff5094a8a6bd1613136bba3d4e46a799f7/standards/JWT-SVID.md):
 
-## Routes
+```json
+{
+  "sub": "spiffe://prod.example.com/workload/01kd2y8m3zf5s9q7v4x6n0t1ab",
+  "aud": ["spiffe://prod.example.com/service/api"],
+  "iat": 1798660800,
+  "exp": 1798661100,
+  "jti": "01kd2y9a7wq3e5r8t2y6u4i0pb",
+  "https://afakt.internal/instance": 7
+}
+```
 
-### `worker-api.afakt.internal`
+- **The header has only these fields:** `alg` with `ES256`, `typ` with `JWT`, and `kid`.
+- **`https://afakt.internal/instance` is the number of the instance.** Each token of a workload has it, unlike the join token.
+- **`jti` is for records only.** An audit record then refers to a token by a harmless number.
+- **There's no launch and no agent in it.** [The server looks both up](#from-a-token-to-an-agent).
 
-`api/worker/v1/index.yaml` on `main` already defines `POST /v1/starts/{id}/claim` (documented in [Workload scheduling](../../engineering/architecture/workloads/scheduling.md#from-the-reservation-to-the-start)), along with `/v1/worker-reports`, `/v1/starts/{id}/preparation`, `/v1/starts/{id}/refusal`, `/v1/starts/{id}/output`, `/v1/starts/{id}/outcome`, and `/v1/starts/{id}/end`. Rather than adding a duplicate `POST /v1/claims` route from the base proposal (which would violate afakt's rule against keeping two paths for the same operation), this RFC keeps `POST /v1/starts/{id}/claim` and extends its answer.
+## Checks of a token
 
-| Method and path | Auth | Request body | Response (`200`, `Cache-Control: no-store`) |
-| --- | --- | --- | --- |
-| `POST /v1/enroll` | One-time join grant in body | `{grant, publicKeyJWK, name}` | `{workerID, spiffeID, token, expiresAt, bundle}` |
-| `POST /v1/token` | Client assertion JWT signed by enrollment key | `{assertion, run}` | `{token, expiresAt, bundle}` |
-| `POST /v1/starts/{id}/claim` | `worker-api` JWT-SVID | Existing `StartClaimRequest` (`{id, run, reservation}`) | Existing `StartClaimAnswer` with `receipt.bootstrapToken`, `receipt.bootstrapTokenExpiresAt`, and `receipt.bundle` added |
-| `POST /v1/starts/{id}/reissue` | `worker-api` JWT-SVID | `{run, instance}` | `{token, expiresAt, bundle}` (fresh `workload-api` JWT-SVID after sleep, resume, or worker adoption) |
+The order is the same in each service, with the cheap ones first.
 
-Every existing route under `api/worker/v1` switches from trusting the `id` in the payload to requiring the `worker-api` JWT-SVID and confirming `sub` matches the worker ID.
+1. **Form.** `Authorization` has `Bearer` and up to 4 KiB in three parts. In the token, the header has only the three fields, with the values from the [claims](#claims).
+2. **Signature, expiry, and audience,** with `jwtsvid.ParseAndValidate` and this route's one audience.
+3. **One audience.** `go-spiffe` also accepts a token with more than one, if the right one is among them. afakt doesn't.
+4. **Subject.** `/worker-token/ID` at the join, and `/workload/ID` elsewhere. The ID has one part.
+5. **Number of the instance,** a whole number from 1 up.
+6. **Record in the server,** for each request. There, the instance is this workload's newest. Its worker has claimed it, and it hasn't ended and isn't in quarantine.
+7. **Rights.** On the REST API, that's [the launch and the policies](#from-a-token-to-an-agent).
 
-### `workload-api.afakt.internal`
+A token with a mistake in steps 1 to 5 gets 401, and a failure in 6 or 7 gets 403. The answer has the reason, and never quotes the token.
 
-`api/workload/v1/index.yaml` on `main` has `GET /v1/starts/{id}/credentials`. This RFC adds `POST /v1/token` (matching the base proposal's single renewal and issuing route) and replaces query-parameter worker and claim auth on `GET /v1/starts/{id}/credentials` with the `workload-api` JWT-SVID.
+**The REST API takes two kinds of token.** One that starts with `afakt_at_` belongs to a [person](../0022-passkeys-and-oauth/oauth.md#checking-a-request), and the server looks it up. Any other has to pass the checks here. A token that fails one way doesn't get a try the other way.
 
-| Method and path | Auth | Request body | Response (`200`, `Cache-Control: no-store`) |
-| --- | --- | --- | --- |
-| `POST /v1/token` | `workload-api` JWT-SVID | `{audience?: string, csrPEM?: string, bundleSequence?: uint64}` | `{token?: string, expiresAt?: string, x509ChainPEM?: [string], x509ExpiresAt?: string, bundle?: object}` |
-| `GET /v1/starts/{id}/credentials` | `workload-api` JWT-SVID | None (server derives workload and instance from token) | Existing `Credentials` payload |
+## Checks of a certificate
 
-How `POST /v1/token` serves all three supervisor operations without extra endpoints:
+| Who checks | Accepts only |
+| --- | --- |
+| Every caller of the worker API or the workload API | The ID `spiffe://prod.example.com/server` |
+| Server, on the worker API | `spiffe://prod.example.com/worker/ID`, of a worker that nobody removed |
+| Guest | The ID of its own workload |
 
-- **Renew `workload-api` token:** send `{audience: "spiffe://workload-api.afakt.internal"}` (or empty `audience`, which defaults to renewing the caller's own `workload-api` token).
-- **Issue or renew `api` or `llm` token:** send `{audience: "spiffe://api.afakt.internal"}` or `{audience: "spiffe://llm.afakt.internal"}`. The server checks that the workload spec grants `afaktAPI` (for `api`) or has an active `llmProfile` or bound launch (for `llm`) before issuing.
-- **Sign or renew guest-listener X.509-SVID:** include `csrPEM` (`PKCS#10` `PEM`, either alongside a token renewal or by itself). The server verifies proof of possession on the certificate request and ignores all subject and Subject Alternative Name (SAN) fields inside it. It then stamps the Uniform Resource Identifier (URI) SAN `spiffe://<td-name>/workload/<workload-id>` from the verified token and returns `x509ChainPEM` (leaf followed by intermediate).
-- **Bundle sync:** if the caller passes `bundleSequence` lower than the server's current `spiffe_sequence` (or omits it), the server includes `bundle` in the response.
+**Nobody accepts every certificate of the trust domain.** The library offers that check as `AuthorizeMemberOf`, and afakt's code doesn't use it.
 
-## Model requests
+`POST /v1/join` works without a certificate, and so does `POST /v1/token` with a signed statement.
 
-The proxy also sends model requests to the server's LLM gateway (`llm.afakt.internal`, `POST /v1/llm/requests`). The options for authenticating those requests differ in how much access a compromised proxy gains:
+## Worker API
 
-- **Dedicated audience `spiffe://llm.afakt.internal` (recommended).** The supervisor requests a 5-minute `llm` JWT-SVID from `POST /v1/token` and gives it to the proxy. A compromised proxy can call only the LLM gateway with it, never `workload-api` (credential fetching and renewal) and never `api` (REST API actions).
-- **Reuse `spiffe://workload-api.afakt.internal` (rejected).** Handing the `workload-api` token to the proxy breaks the two-process isolation of RFC-0019 because the proxy could request tokens for other audiences and read brokered secrets directly.
-- **Reuse `spiffe://api.afakt.internal` (rejected).** A workload with an `llmProfile` but no `afaktAPI` entry shouldn't hold a token accepted by the REST API, and a workload with `afaktAPI` but no `llmProfile` shouldn't reach the LLM gateway.
+`main` has the routes for starts and reports, and each takes the worker's ID from the request. **From now on, the ID comes from the certificate,** and the field goes.
 
-On `POST /v1/llm/requests`, the outer `Authorization: Bearer <llm-jwt-svid>` replaces `main`'s unauthenticated `Afakt-Workload-Id` header. The guest's inner model request still contains only its inert placeholder, as [Network credentials](../../engineering/architecture/workloads/network-credentials.md#a-model-request) specifies.
+| Route | Does |
+| --- | --- |
+| `POST /v1/join` | [Joins a worker](joining.md#the-requests) |
+| `POST /v1/token` | [Gives a new certificate](joining.md#renewal), with the trust bundle |
+| `GET /v1/whoami` | Answers with the `Worker` of the certificate |
+| `POST /v1/worker-reports` | As today |
+| `POST /v1/starts/{id}/claim` | As today. The answer also has a token for the workload API and the trust bundle |
+| `POST /v1/starts/{id}/reissue` | A new token for the workload API, for an instance that this worker has claimed |
+| The other routes below `/v1/starts/{id}/` | As today |
 
-## Credential entry and `af` placeholder
+**There's no route `POST /v1/claims`** beside `POST /v1/starts/{id}/claim`, because `main` has the second one already.
 
-To call `api.afakt.internal`, a workload's spec must declare an entry in `credentials`:
+### The run of a worker
+
+Each start of the worker's program has a higher number, the run. It tells a new process from an old one of the same worker that hasn't ended yet. It isn't a proof.
+
+- **Reports, claims, and `reissue` have the run,** as the first two do on `main`.
+- **The server compares it with the run in the worker's row,** which the newest report has set. A lower one gets 409 with `RunSuperseded`. For a claim and `reissue`, that happens in the transaction that answers.
+- **The supervisor compares it too.** It takes orders only from the highest run that it has seen.
+
+A workload's token doesn't have the worker's run. Otherwise, each restart of a worker would end the tokens of all its running workloads. The number of the instance is enough, because an instance stays with the worker that claimed it.
+
+## Workload API
+
+| Route | Token for | Does |
+| --- | --- | --- |
+| `POST /v1/token` | `workload-api` | Gives a new token, a new certificate, or both |
+| `GET /v1/starts/{id}/credentials` | `workload-api` | The [values for the proxy](../0019-workload-trust-boundary/credentials.md#from-the-server-to-the-proxy). The worker's ID and claim leave the address |
+| `POST /v1/llm/requests` | `llm` | Passes a model request to the [LLM gateway](../../engineering/architecture/workloads/network-credentials.md#a-model-request) |
+
+`POST /v1/token` takes a list of audiences and perhaps a certificate request:
+
+```json
+{"audiences": ["workload-api", "api", "llm"], "certificateRequest": "-----BEGIN CERTIFICATE REQUEST-----\n…"}
+```
+
+- **Each audience gets a token of its own.** `api` needs an `afaktAPI` entry in the workload's spec. `llm` needs a model account.
+- **The certificate has the workload's ID,** from the token. The server takes only the public key from the request.
+- **Each answer has the trust bundle** and has `Cache-Control: no-store`.
+
+**A start ID in an address that isn't the token's own gets 404,** the same as one that doesn't exist.
+
+## A program in the workload
+
+![A program in the guest sends requests for the API and for a model to the workload proxy, each with a placeholder. The supervisor gives the proxy a certificate, and tokens for the API and the models. The proxy replaces the placeholder, and sends requests to the server's REST API and model requests to its workload API. The supervisor requests new tokens from the workload API. The REST API and the workload API read the state of the instance from the server's database.](./tokens.d2)
+
+A workload may call afakt's API if its spec has an entry for that in [`credentials`](../0009-credential-brokering/rules.md#one-kind-for-each-entry):
 
 ```yaml
 credentials:
-  - name: afakt-api
+  - name: afakt
     afaktAPI: {}
 ```
 
-- **Empty object in YAML:** callers write `afaktAPI: {}` because the entry has no required settings. Leaving the value empty (`afaktAPI:`) parses as null in YAML, and schema validation refuses it.
-- **Fixed destination:** `afaktAPI` applies only to `https://api.afakt.internal` on port 443. It can't target any external host.
-- **Placeholder in `AFAKT_TOKEN`:** when `afaktAPI` is present, the supervisor generates an inert placeholder (such as `afakt_tok_` followed by 32 random alphanumeric characters) and puts it in `AFAKT_TOKEN` for the container. The placeholder never expires inside the guest, so harnesses and `af` never try to refresh it themselves.
-- **Client and server format checks:** `af` validates `AFAKT_TOKEN` before opening a connection, failing fast if misconfigured. On `api.afakt.internal`, the proxy checks for the expected placeholder (once RFC-0019's placeholder-check step is active). It then strips the guest's `Authorization` header and cookies and writes `Authorization: Bearer <api-jwt-svid>`. The REST API server rejects any malformed `Authorization` token before decoding or verifying signatures.
-- **Name comparison:** RFC-0009's existing kinds (`http`, `githubPersonalAccessToken`, `githubAppInstallationToken`, `gitSigning`, `gitPush`) name the target service or operation rather than a generic wire format. `afaktAPI` follows that pattern. The base proposal's `afaktJWT` names the token encoding instead, so Question 2 puts this choice to the operator.
+- **The entry has no settings.** It covers `https://api.afakt.internal`, and no other address.
+- **The programs find `AFAKT_TOKEN`** in the main container. That's a [placeholder](../0009-credential-brokering/rules.md#placeholders), `afakt_placeholder_` with random text. It never runs out, so nothing in the guest tries to renew it.
+- **`af` checks its form** before it connects. A wrong setup fails at once that way.
+- **The proxy removes `Authorization` and cookies** from the program's request and adds the token for the API. The server refuses a token of any other form before it decodes it.
 
-## From token to agent
+Without the entry, `api.afakt.internal` fails, as today.
 
-No token contains an agent ID or a launch ID. When a request reaches `api.afakt.internal` or `llm.afakt.internal`, the server resolves the acting principal from its own database records alone:
+## From a token to an agent
 
-1. Extract `workload_id` from `svid.ID` and `instance_number` from `https://afakt.internal/instance`.
-2. Query `workload_instances` for `(workload_id, instance_number)`. Refuse with `403` if missing, ended, quarantined, or superseded by a higher instance number.
-3. Query `workloads` for `workload_id` and inspect `metadata.owner`:
-   - **Agent workload (`owner` is a task or conversation):** query `agent_launches` for the open launch (`Queued` or `Running`) bound to that `instance_id`.
-     - If found, the request acts as that launch and its durable `agent_id`, under the agent's fixed creation-time rights. Both `afakt.agent.id` and `afakt.agent_launch.id` go into audit and telemetry records.
-     - If **no open launch** is bound to that instance (before binding or after the launch ends), refuse both `llm.afakt.internal` and `api.afakt.internal` requests with `403 launch-not-running`. That preserves the “one principal per boot” rule and keeps leftover processes from acting after a launch finishes. Supervisor-side port reports and telemetry travel on the supervisor-server connection (`workload-api.afakt.internal`), so they continue working after a launch ends.
-   - **One-off workload (no `owner`):** no launch lookup runs. Model requests proceed under the workload's `llmProfile`, and `api.afakt.internal` requests proceed only if the workload spec declares `afaktAPI` and policies allow the operation.
+The server finds out by itself who's behind a request:
+
+1. The token gives the workload and the number of its instance.
+2. The instance's record says whether an agent's launch is [bound](../../engineering/architecture/agents/execution.md#the-binding) to it.
+3. With a launch, the request counts for that launch and its agent, with the [rights from the agent's creation](../../engineering/architecture/agents/identity.md#rights-fixed-at-creation).
+
+| Workload | Before the launch is bound, or after its end | Otherwise |
+| --- | --- | --- |
+| An agent's | 403 with `LaunchNotRunning`, also for models | The launch's rights |
+| One without an agent | Doesn't apply | Its own rights, from its spec |
+
+An instance runs one launch at most. A late request with an old number can't take the next launch.
 
 ## Policies
 
-Without designing the policy language itself, `api.afakt.internal` checks policies in a strict narrowing chain where every applicable layer must allow the request:
+Each layer can only take rights away:
 
-1. **Authentication and state gate:** valid `api` JWT-SVID and active `claimed` instance, plus an open bound launch for agent workloads.
-2. **Global deployment policies:** server-wide deny and allow ceilings that bound every workload and agent (for example, blocking worker administration, secret management, and mutations of other workloads).
-3. **Agent fixed rights (agent workloads only):** the policy snapshot, grants, and project scope stored when the server created the agent. A later policy change can narrow these rights, and never widens them.
-4. **Workload spec policies:** any per-workload restrictions declared in the workload's spec, further narrowing what `af` can call inside this workload.
+1. **The route.** Each route of the REST API lists the kinds of caller that it takes, as in [RFC-0022](../0022-passkeys-and-oauth/oauth.md#checking-a-request). A route that doesn't list `workload` refuses one.
+2. **The deployment's policies,** which apply to every workload.
+3. **The agent's rights,** if there's an agent.
+4. **The policies in the workload's spec.**
 
-Workload policies never apply to `workload-api.afakt.internal` or `worker-api.afakt.internal`. Those internal APIs check only verified SPIFFE ID, audience, instance ownership, and worker `run` epoch.
+The worker API and the workload API have no policies. A caller there can only act on its own worker or its own instance.
