@@ -10,18 +10,22 @@ load("@design_npm//api:@redocly/cli/package_json.bzl", redocly_cli = "bin")
 
 # Every folder of schemas with Go types.
 _FOLDERS = [
+    "agents/v1",
     "common/v1",
     "events/v1",
     "guest/v1",
     "server/v1",
     "system/v1",
     "workers/v1",
+    "workloads/v1",
 ]
 
 # The groups of the public API, which openapi.yaml joins.
 _GROUPS = [
+    "agents",
     "system",
     "workers",
+    "workloads",
 ]
 
 # The generate target writes openapi.yaml here, and git ignores it.
