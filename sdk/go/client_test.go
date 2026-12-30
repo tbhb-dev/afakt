@@ -58,6 +58,9 @@ var errRefused = errors.New("another user")
 
 func refuse(*net.UnixConn) error { return errRefused }
 
+// shortFolder is for a socket, whose path has a limit that the one of t.TempDir passes under Bazel.
+func shortFolder() (string, error) { return os.MkdirTemp("/tmp", "sdk") }
+
 // send does one request with a client of config, and returns the answer's body. A
 // deadline above 0 is the caller's own.
 func send(t *testing.T, config sdk.Config, method string, deadline time.Duration) (string, error) {
@@ -188,8 +191,7 @@ func TestSocket(t *testing.T) {
 	t.Parallel()
 
 	// A socket's path has a short limit, which a test's own folder can pass.
-	//nolint:usetesting // A socket path in t.TempDir is too long.
-	folder, err := os.MkdirTemp("/tmp", "sdk")
+	folder, err := shortFolder()
 	if err != nil {
 		t.Fatal(err)
 	}

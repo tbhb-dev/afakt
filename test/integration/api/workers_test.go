@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -29,7 +30,11 @@ const (
 )
 
 // fake is a server with one worker, which has one workload. It notes what each operation got.
-type fake struct{ got []string }
+type fake struct {
+	server.StrictServerInterface // Nil, because answer replaces each of its methods.
+
+	got []string
+}
 
 func studio(unschedulable bool) workers.Worker {
 	var one workers.Worker
@@ -45,39 +50,57 @@ func held() workers.WorkerWorkloads {
 	}}
 }
 
-//nolint:ireturn // The generated StrictServerInterface sets each result's type.
-func (f *fake) ListWorkers(
-	context.Context, server.ListWorkersRequestObject,
-) (server.ListWorkersResponseObject, error) {
-	f.got = append(f.got, "list")
+// answer takes the place of the methods, after the generated server has decoded the request into its object.
+func (f *fake) answer(server.StrictHandlerFunc, string) server.StrictHandlerFunc {
+	return func(_ context.Context, _ http.ResponseWriter, _ *http.Request, request any) (any, error) {
+		switch request := request.(type) {
+		case server.ListWorkersRequestObject:
+			f.got = append(f.got, "list")
 
-	return server.ListWorkers200JSONResponse{Workers: []workers.Worker{studio(false)}}, nil
+			return server.ListWorkers200JSONResponse{Workers: []workers.Worker{studio(false)}}, nil
+		case server.GetWorkerRequestObject:
+			return f.get(request.Ref), nil
+		case server.UpdateWorkerRequestObject:
+			return f.update(request), nil
+		case server.RemoveWorkerRequestObject:
+			return f.remove(request), nil
+		case server.CordonWorkerRequestObject:
+			f.got = append(f.got, "cordon", request.Ref, request.Params.IfMatch)
+
+			return server.CordonWorker200JSONResponse{
+				Body: studio(true), Headers: server.CordonWorker200ResponseHeaders{ETag: tag},
+			}, nil
+		case server.UncordonWorkerRequestObject:
+			f.got = append(f.got, "uncordon", request.Ref, request.Params.IfMatch)
+
+			return server.UncordonWorker200JSONResponse{
+				Body: studio(false), Headers: server.UncordonWorker200ResponseHeaders{ETag: tag},
+			}, nil
+		default:
+			return nil, fmt.Errorf("%w: %T", errors.ErrUnsupported, request)
+		}
+	}
 }
 
-//nolint:ireturn // The generated StrictServerInterface sets each result's type.
-func (f *fake) GetWorker(
-	_ context.Context, request server.GetWorkerRequestObject,
-) (server.GetWorkerResponseObject, error) {
-	f.got = append(f.got, "get", request.Ref)
+func (f *fake) get(ref string) any {
+	f.got = append(f.got, "get", ref)
 
-	if request.Ref != name {
+	if ref != name {
 		var missing server.GetWorkerdefaultApplicationProblemPlusJSONResponse
 
 		missing.StatusCode, missing.Body.Code, missing.Body.Detail = http.StatusNotFound, "WorkerNotFound",
 			"no such worker"
 
-		return missing, nil
+		return missing
 	}
 
 	return server.GetWorker200JSONResponse{
-		Body: studio(false), Headers: server.GetWorker200ResponseHeaders{ETag: tag},
-	}, nil
+		Body:    studio(false),
+		Headers: server.GetWorker200ResponseHeaders{ETag: tag},
+	}
 }
 
-//nolint:ireturn // The generated StrictServerInterface sets each result's type.
-func (f *fake) UpdateWorker(
-	_ context.Context, request server.UpdateWorkerRequestObject,
-) (server.UpdateWorkerResponseObject, error) {
+func (f *fake) update(request server.UpdateWorkerRequestObject) any {
 	change := (*request.Body)[0]
 	f.got = append(
 		f.got,
@@ -91,13 +114,10 @@ func (f *fake) UpdateWorker(
 
 	return server.UpdateWorker200JSONResponse{
 		Body: studio(false), Headers: server.UpdateWorker200ResponseHeaders{ETag: tag},
-	}, nil
+	}
 }
 
-//nolint:ireturn // The generated StrictServerInterface sets each result's type.
-func (f *fake) RemoveWorker(
-	_ context.Context, request server.RemoveWorkerRequestObject,
-) (server.RemoveWorkerResponseObject, error) {
+func (f *fake) remove(request server.RemoveWorkerRequestObject) any {
 	force := request.Params.Force != nil && *request.Params.Force
 	f.got = append(f.got, "remove", request.Ref, request.Params.IfMatch, strconv.FormatBool(force))
 
@@ -106,41 +126,21 @@ func (f *fake) RemoveWorker(
 
 		refused.Code, refused.Status, refused.Workloads = "WorkerHasWorkloads", http.StatusConflict, held()
 
-		return refused, nil
+		return refused
 	}
 
-	return server.RemoveWorker200JSONResponse{Id: workerID, Name: name, Workloads: held()}, nil
+	return server.RemoveWorker200JSONResponse{Id: workerID, Name: name, Workloads: held()}
 }
 
-//nolint:ireturn // The generated StrictServerInterface sets each result's type.
-func (f *fake) CordonWorker(
-	_ context.Context, request server.CordonWorkerRequestObject,
-) (server.CordonWorkerResponseObject, error) {
-	f.got = append(f.got, "cordon", request.Ref, request.Params.IfMatch)
-
-	return server.CordonWorker200JSONResponse{
-		Body: studio(true), Headers: server.CordonWorker200ResponseHeaders{ETag: tag},
-	}, nil
-}
-
-//nolint:ireturn // The generated StrictServerInterface sets each result's type.
-func (f *fake) UncordonWorker(
-	_ context.Context, request server.UncordonWorkerRequestObject,
-) (server.UncordonWorkerResponseObject, error) {
-	f.got = append(f.got, "uncordon", request.Ref, request.Params.IfMatch)
-
-	return server.UncordonWorker200JSONResponse{
-		Body: studio(false), Headers: server.UncordonWorker200ResponseHeaders{ETag: tag},
-	}, nil
-}
+// shortFolder is for a socket, whose path has a limit that the one of t.TempDir passes under Bazel.
+func shortFolder() (string, error) { return os.MkdirTemp("/tmp", "api") }
 
 // serve answers on a Unix socket with the generated server, and returns a client of it.
-func serve(t *testing.T, handlers server.StrictServerInterface) *workers.ClientWithResponses {
+func serve(t *testing.T, handlers *fake) *workers.ClientWithResponses {
 	t.Helper()
 
 	// A socket's path has a short limit, which a test's own folder can pass.
-	//nolint:usetesting // A socket path in t.TempDir is too long.
-	folder, err := os.MkdirTemp("/tmp", "sdk")
+	folder, err := shortFolder()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -153,7 +153,13 @@ func serve(t *testing.T, handlers server.StrictServerInterface) *workers.ClientW
 	}
 
 	answering := httptest.NewUnstartedServer(
-		server.HandlerFromMux(server.NewStrictHandler(handlers, nil), http.NewServeMux()),
+		server.HandlerFromMux(
+			server.NewStrictHandler(
+				handlers,
+				[]server.StrictMiddlewareFunc{handlers.answer},
+			),
+			http.NewServeMux(),
+		),
 	)
 	answering.Listener = listener
 	answering.Start()
@@ -236,7 +242,7 @@ func changes(ctx context.Context, t *testing.T, client *workers.ClientWithRespon
 func TestEachOperation(t *testing.T) {
 	t.Parallel()
 
-	handlers := &fake{got: nil}
+	handlers := &fake{StrictServerInterface: nil, got: nil}
 	client, ctx := serve(t, handlers), t.Context()
 
 	reads(ctx, t, client)
@@ -263,7 +269,7 @@ func TestEachOperation(t *testing.T) {
 func TestProblems(t *testing.T) {
 	t.Parallel()
 
-	client, ctx := serve(t, &fake{got: nil}), t.Context()
+	client, ctx := serve(t, &fake{StrictServerInterface: nil, got: nil}), t.Context()
 
 	_, err := client.GetWorkerWithResponse(ctx, "attic")
 

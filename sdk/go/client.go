@@ -65,10 +65,10 @@ type Config struct {
 // Client sends each request once, over a connection of its own, and follows no
 // redirect. It repeats only a read whose answer was lost.
 type Client struct {
-	url       string
-	timeout   time.Duration
-	size      int64
-	transport *http.Transport //nolint:forbidigo // Do limits each request, and faults is internal.
+	url     string
+	timeout time.Duration
+	size    int64
+	through http.RoundTripper
 }
 
 // New returns a client for one server.
@@ -77,9 +77,7 @@ func New(config Config) (*Client, error) {
 		url:     config.Address,
 		timeout: config.Timeout,
 		size:    config.MaxAnswer,
-		transport: &http.Transport{ //nolint:exhaustruct_v5,forbidigo // Do limits each request, and faults is internal.
-			DisableKeepAlives: true, // So the transport never sends a request again.
-		},
+		through: nil,
 	}
 
 	if client.timeout <= 0 {
@@ -92,15 +90,52 @@ func New(config Config) (*Client, error) {
 
 	switch {
 	case config.Socket == "" && config.Address != "":
-		client.transport.DialContext = dial
 	case config.Address == "" && filepath.IsAbs(config.Socket) && config.CheckPeer != nil:
 		client.url = "http://afakt"
-		client.transport.DialContext = dialSocket(config.Socket, config.CheckPeer)
 	default:
 		return nil, fmt.Errorf("new client: %w", ErrConfig)
 	}
 
+	client.through = transport(config.Socket, config.CheckPeer)
+
 	return client, nil
+}
+
+// transport opens a connection for each request, so it never sends one again by itself. It has no proxy and
+// follows no redirect. With a socket, check sees who answers before a byte is sent.
+//
+//nolint:forbidigo // sdk can't import the faults package, which has the client.
+func transport(socket string, check func(*net.UnixConn) error) http.RoundTripper {
+	through := new(http.Transport)
+	through.DisableKeepAlives = true
+	through.DialContext = func(ctx context.Context, network, address string) (net.Conn, error) {
+		if socket == "" {
+			conn, err := new(net.Dialer).DialContext(ctx, network, address)
+			if err != nil {
+				return nil, fmt.Errorf("%w: %w", ErrUnreachable, err)
+			}
+
+			return conn, nil
+		}
+
+		at := &net.UnixAddr{Name: socket, Net: "unix"}
+
+		conn, err := new(net.Dialer).DialUnix(ctx, at.Net, nil, at)
+		if err != nil {
+			return nil, fmt.Errorf("%w: %w", ErrUnreachable, err)
+		}
+
+		err = check(conn)
+		if err != nil {
+			_ = conn.Close()
+
+			return nil, fmt.Errorf("%w: don't trust %q: %w", ErrUnreachable, socket, err)
+		}
+
+		return conn, nil
+	}
+
+	return through
 }
 
 // URL is the base URL for a generated client.
@@ -151,7 +186,7 @@ func again(ctx context.Context, err error) bool {
 
 // exchange sends a request once, and returns its answer with the body.
 func (c *Client) exchange(request *http.Request) (*http.Response, []byte, error) {
-	response, err := c.transport.RoundTrip(request)
+	response, err := c.through.RoundTrip(request)
 	if err != nil {
 		return nil, nil, fmt.Errorf("send the request: %w", err)
 	}
@@ -168,40 +203,6 @@ func (c *Client) exchange(request *http.Request) (*http.Response, []byte, error)
 	}
 
 	return response, body, nil
-}
-
-//nolint:forbidigo // The request's context limits the dial.
-func dial(ctx context.Context, network, address string) (net.Conn, error) {
-	conn, err := new(net.Dialer).DialContext(ctx, network, address)
-	if err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrUnreachable, err)
-	}
-
-	return conn, nil
-}
-
-// dialSocket connects to the socket, and checks who answers before a byte is sent.
-func dialSocket(
-	path string, check func(*net.UnixConn) error,
-) func(context.Context, string, string) (net.Conn, error) {
-	return func(ctx context.Context, _, _ string) (net.Conn, error) {
-		//nolint:forbidigo // The request's context limits the dial.
-		conn, err := new(
-			net.Dialer,
-		).DialUnix(ctx, "unix", nil, &net.UnixAddr{Name: path, Net: "unix"})
-		if err != nil {
-			return nil, fmt.Errorf("%w: %w", ErrUnreachable, err)
-		}
-
-		err = check(conn)
-		if err != nil {
-			_ = conn.Close()
-
-			return nil, fmt.Errorf("%w: don't trust %q: %w", ErrUnreachable, path, err)
-		}
-
-		return conn, nil
-	}
 }
 
 // Error is an answer of the server that isn't a success.

@@ -55,7 +55,7 @@ func documentsOf(t *testing.T, folder string, files schemas) (string, string, er
 
 	load(t, "../../api", rulesFile, &lint)
 
-	api := fstest.MapFS{rulesFile: {Data: lint}} //nolint:exhaustruct_v5 // Only the data matters.
+	api := fstest.MapFS{rulesFile: mapFile(lint)}
 	for file, data := range files {
 		api[folder+"/"+file] = &fstest.MapFile{Data: data} //nolint:exhaustruct_v5 // Data only.
 	}
@@ -245,7 +245,7 @@ func TestDocuments(t *testing.T) {
 	load(t, "../../api", rulesFile, &lint)
 
 	api := fstest.MapFS{
-		rulesFile:        {Data: lint},           //nolint:exhaustruct_v5 // Only the data matters.
+		rulesFile:        mapFile(lint),
 		"core/v1/a.json": {Data: []byte(source)}, //nolint:exhaustruct_v5 // Only the data matters.
 	}
 
