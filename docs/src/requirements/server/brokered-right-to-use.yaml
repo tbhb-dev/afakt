@@ -1,0 +1,24 @@
+---
+type: Requirement
+tags:
+  - credentials
+  - secrets
+x-afakt-id: 01mb28bb3jenp8my3j37fpp02s
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  system: server
+  shall: "use a secret for a workload only while whoever created the workload has the right to use it"
+x-afakt-reason: "A workload could otherwise spend somebody else's secret, or keep using one after that right ends."
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/rfcs/0009-credential-brokering/index.md"
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  creation:
+    method: test
+    level: part
+    shows: "A creation with a secret that the creator may not use gets a refusal."
+  later:
+    method: test
+    level: part
+    shows: "After the creator loses the right, the site doesn't receive the credential with the next matching request."
