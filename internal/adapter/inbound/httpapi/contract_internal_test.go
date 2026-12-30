@@ -128,7 +128,7 @@ func otherAnswers() map[string][]asked {
 			{"", false, false, workload.ErrContentStoreUnavailable, down},
 		}, common...),
 		"listLLMProfiles": append([]asked{
-			{"?secret_id=x", false, false, nil, http.StatusBadRequest},
+			{"?secretID=x", false, false, nil, http.StatusBadRequest},
 		}, common...),
 	}
 }
@@ -321,7 +321,7 @@ func verifyQuery(t *testing.T, method, route string, contract operation) {
 	const secretID = "secret_01kc000000e008000000000001"
 
 	// The server reads the filter only as one optional string in the query.
-	filter := parameter{"secret_id", "query", false, struct {
+	filter := parameter{"secretID", "query", false, struct {
 		Type string `json:"type"`
 	}{"string"}}
 	if contract.OperationID == "listLLMProfiles" && !slices.Contains(contract.Parameters, filter) {
@@ -407,7 +407,7 @@ func TestWorkloadStart(t *testing.T) {
 
 	checkStartBody(t, server, get)
 
-	trace := regexp.MustCompile(`"trace_id":"[0-9a-f]+"`)
+	trace := regexp.MustCompile(`"traceID":"[0-9a-f]+"`)
 	missing := func(parent, id string) string {
 		return trace.ReplaceAllString(get(parent, id, http.StatusNotFound), "")
 	}
@@ -480,7 +480,7 @@ func TestWorkloadRead(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	trace := regexp.MustCompile(`"trace_id":"[0-9a-f]+"`)
+	trace := regexp.MustCompile(`"traceID":"[0-9a-f]+"`)
 	get := func(id string, status int) string {
 		ctx := context.WithValue(t.Context(), callerKey{}, 0)
 		recorder := httptest.NewRecorder()
@@ -530,7 +530,7 @@ func checkStartBody(t *testing.T, server *Server, get func(string, string, int) 
 
 	body := get(parentID, startID, http.StatusOK)
 
-	for _, field := range []string{`"active_deadline":"1h"`, `"command":["true"]`, `"exclusive_text":"build"`} {
+	for _, field := range []string{`"activeDeadline":"1h"`, `"command":["true"]`, `"exclusiveText":"build"`} {
 		if !strings.Contains(body, field) || strings.Contains(body, "private") {
 			t.Errorf("expected %s and no private data in %s", field, body)
 		}
@@ -539,8 +539,8 @@ func checkStartBody(t *testing.T, server *Server, get func(string, string, int) 
 	server.ReadWorkload = workloadFixture{"[]", nil}
 
 	body = get(parentID, startID, http.StatusOK)
-	if !strings.Contains(body, `"command":[]`) || strings.Contains(body, "active_deadline") ||
-		strings.Contains(body, "exclusive_text") {
+	if !strings.Contains(body, `"command":[]`) || strings.Contains(body, "activeDeadline") ||
+		strings.Contains(body, "exclusiveText") {
 		t.Errorf("start without options: %s", body)
 	}
 }

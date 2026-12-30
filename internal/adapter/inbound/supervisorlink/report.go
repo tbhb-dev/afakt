@@ -184,7 +184,7 @@ func refuse(ctx context.Context, log *slog.Logger, writer http.ResponseWriter,
 
 	problem := serverv1.Error{
 		Title: http.StatusText(status), Status: status, Code: code, Detail: detail,
-		TraceId: hex.EncodeToString(trace[:]), Errors: nil,
+		TraceID: hex.EncodeToString(trace[:]), Errors: nil,
 	}
 
 	writer.Header().Set("Content-Type", "application/problem+json")
@@ -193,7 +193,7 @@ func refuse(ctx context.Context, log *slog.Logger, writer http.ResponseWriter,
 	err := json.MarshalWrite(writer, problem)
 
 	log.WarnContext(ctx, "refused a worker's request", "code", code, "worker_id", identifier,
-		"trace_id", problem.TraceId, "disconnected", err != nil)
+		"trace_id", problem.TraceID, "disconnected", err != nil)
 }
 
 func decodeReport(checker *wirecheck.Checker, raw []byte) (worker.Report, bool) {

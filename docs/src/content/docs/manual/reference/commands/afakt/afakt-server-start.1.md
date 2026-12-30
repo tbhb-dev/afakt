@@ -50,25 +50,25 @@ The routes for secrets, LLM profiles, workloads, agent launches, and the server'
 
 `GET /api/v1/secrets` lists the secrets by name, and `GET /api/v1/secrets/{id}` shows one. No route returns a value.
 
-`GET /api/v1/workloads/{id}` shows the ID, name if present, spec, and state of one workload in the server's project. The ID works with or without `workload_`. An unknown ID gives `not-found`. `GET /api/v1/workloads/{id}/starts/{start}` shows when the server recorded one start, its command, any deadline, and whether a launcher uses the workload alone. It also shows the state of the start, and what a worker has said about how it ran. `POST /api/v1/workloads/{id}/starts/{start}/stop` asks a start to stop, with a `termination_grace` from `0s` to `60s`, or `10s` without one. A repeated request doesn't change anything. Before a claim, the start ends at once. The server can't create workloads or starts yet.
+`GET /api/v1/workloads/{id}` shows the ID, name if present, spec, and state of one workload in the server's project. The ID works with or without `workload_`. An unknown ID gives `not-found`. `GET /api/v1/workloads/{id}/starts/{start}` shows when the server recorded one start, its command, any deadline, and whether a launcher uses the workload alone. It also shows the state of the start, and what a worker has said about how it ran. `POST /api/v1/workloads/{id}/starts/{start}/stop` asks a start to stop, with a `terminationGrace` from `0s` to `60s`, or `10s` without one. A repeated request doesn't change anything. Before a claim, the start ends at once. The server can't create workloads or starts yet.
 
 `GET /api/v1/server` shows the server's version (`version`), its process number (`pid`), and the number of API requests and model requests that it's working on (`requests`). That number leaves out worker reports and requests for the status itself, `/healthz`, and `/readyz`.
 
-`POST /api/v1/secrets` stores a credential that you supply as base64 in the `value` field. [`afakt llm profile create`](afakt-llm-profile-create.1.md#sign-in-to-claude) uses it. For `claude-code-oauth-token`, the server checks the token with `claude` and keeps it in your login keychain. It refuses a token with spaces or line breaks inside it, and `tr` in [the example](#examples) removes them. With `?dry_run=true` and no value, it doesn't store a secret. It then says whether it could create the secret, and which `claude` it accepts. Creating a secret works only on a Mac, with the built-in database on disk. Otherwise, such as with `--postgres-url`, the response has status 503 and `secret-store-unavailable`, and its message gives the reason and what to change. When you stop the server while it saves a secret, it waits up to one minute for that.
+`POST /api/v1/secrets` stores a credential that you supply as base64 in the `value` field. [`afakt llm profile create`](afakt-llm-profile-create.1.md#sign-in-to-claude) uses it. For `claude-code-oauth-token`, the server checks the token with `claude` and keeps it in your login keychain. It refuses a token with spaces or line breaks inside it, and `tr` in [the example](#examples) removes them. With `?dryRun=true` and no value, it doesn't store a secret. It then says whether it could create the secret, and which `claude` it accepts. Creating a secret works only on a Mac, with the built-in database on disk. Otherwise, such as with `--postgres-url`, the response has status 503 and `secret-store-unavailable`, and its message gives the reason and what to change. When you stop the server while it saves a secret, it waits up to one minute for that.
 
 To store a `codex-login`, send the contents of Codex's `auth.json`. The server checks the file locally, and takes it also when its access token has ended. It [renews the sign-in](afakt-llm-profile-create.1.md#renewal) when a model request needs that. [See how to import a Codex sign-in.](afakt-secret-create.1.md#store-a-codex-sign-in-through-the-server)
 
 To store a `github-packages-token`, use the same route with a classic GitHub token. The server checks the token each time you create a record. See [afakt-secret-create(1)](afakt-secret-create.1.md#store-a-github-packages-token-through-the-server).
 
-To store an `agy-login`, send the file of `agy`'s sign-in with `skip_check` set to `true`, because the server can't check it yet. [See how to send it.](afakt-secret-create.1.md#store-an-agy-sign-in-through-the-server)
+To store an `agy-login`, send the file of `agy`'s sign-in with `skipCheck` set to `true`, because the server can't check it yet. [See how to send it.](afakt-secret-create.1.md#store-an-agy-sign-in-through-the-server)
 
 `afakt workload create` and `run` call this route for each start from [afakt's private image](afakt-workload-create.1.md#afakts-private-image). A [named worker](afakt-worker-start.1.md#connecting-a-remote-mac-worker) reads only its Mac's cache and doesn't call this route. No other workload command uses the server for an image. `POST /api/v1/image-pulls` downloads that image into your user's cache and answers with the signed SHA-256 digest (`digest`). Its body is `{"reference":"TAG_OR_DIGEST"}`, and it doesn't specify a package. The server checks the publishing workflow's signature on every pull before any part of the image arrives, and a pull can take up to 30 minutes. After each successful pull, the server cleans that cache down to 50 GB, unless somebody is using it. It never returns the token or a link. Every server on macOS and Linux has this route, also one that starts without `afakt server start`. On Windows, it answers 404. Storing the token needs the built-in database on disk and the login keychain of a Mac, so on Linux the route answers `image-token-missing`.
 
-An LLM profile is a name for one secret of a model provider, such as `claude-code:primary`. `POST /api/v1/llm-profiles` creates one from a `provider`, a `name`, and a `secret_id`. `GET /api/v1/llm-profiles` lists them with the newest first, and `?secret_id=` limits the list to one secret. `GET /api/v1/llm-profiles/{ref}` shows one, and `{ref}` is its ID or its name. This request also loads the secret, so your Mac can ask for permission. The `state` in the response is then `ready`, or `state_reason` says why not. After that, model requests use the loaded secret without asking you. A `ready` profile can have the `state_reason` `secret-refused`. In that case, the provider answered 401 to the last request with this secret, and the server still uses it. To stop them all, or after a token leaked, see [Stop all model use at once](../../../guides/workloads/stop-model-use.md).
+An LLM profile is a name for one secret of a model provider, such as `claude-code:primary`. `POST /api/v1/llm-profiles` creates one from a `provider`, a `name`, and a `secretID`. `GET /api/v1/llm-profiles` lists them with the newest first, and `?secretID=` limits the list to one secret. Any other name in the query gets status 400. `GET /api/v1/llm-profiles/{ref}` shows one, and `{ref}` is its ID or its name. This request also loads the secret, so your Mac can ask for permission. The `state` in the response is then `ready`, or `stateReason` says why not. After that, model requests use the loaded secret without asking you. A `ready` profile can have the `stateReason` `secret-refused`. In that case, the provider answered 401 to the last request with this secret, and the server still uses it. To stop them all, or after a token leaked, see [Stop all model use at once](../../../guides/workloads/stop-model-use.md).
 
-`PATCH /api/v1/llm-profiles/{ref}` points a profile to another secret, such as after the model provider refused the old one. The body is a JSON Patch with one operation, `[{"op":"replace","path":"/secret_id","value":"SECRET_ID"}]`. Running workloads use the other secret from their next model request, and the profile loses a `state_reason` about the old secret at once. `DELETE /api/v1/llm-profiles/{ref}` deletes a profile, and its name is free again. The secret stays. Both need the `ETag` from a view of the profile in `If-Match`. Without it, the response has status 428. If the profile has changed since that view, the response has status 412 and `revision-mismatch`, and nothing happens.
+`PATCH /api/v1/llm-profiles/{ref}` points a profile to another secret, such as after the model provider refused the old one. The body is a JSON Patch with one operation, `[{"op":"replace","path":"/secretID","value":"SECRET_ID"}]`. Running workloads use the other secret from their next model request, and the profile loses a `stateReason` about the old secret at once. `DELETE /api/v1/llm-profiles/{ref}` deletes a profile, and its name is free again. The secret stays. Both need the `ETag` from a view of the profile in `If-Match`. Without it, the response has status 428. If the profile has changed since that view, the response has status 412 and `revision-mismatch`, and nothing happens.
 
-`GET /api/v1/workers` lists the [workers](afakt-worker-start.1.md#description) that the server knows from their reports, by name. Each item has the worker's `id`, `name`, and `labels`, and `spec.unschedulable`, which is `true` once someone closes the worker to new workloads. Its `status` has the `capacity`, the `allocatable` room, the `workload_overhead`, the `version`, the time of the last report (`reported_at`), and one condition, `Ready`. The labels are `os`, `architecture`, and `hypervisor` from the worker, and any that people gave it. The server works out `Ready` at each read. After more than 30 seconds without a report, it's `unknown`, with the reason `NoReports`. A worker with another version than the server has `false`, with the reason `VersionMismatch`. Otherwise, the worker's own statement counts. Without a lock on its database, the server answers 503 with `workers-unavailable`.
+`GET /api/v1/workers` lists the [workers](afakt-worker-start.1.md#description) that the server knows from their reports, by name. Each item has the worker's `id`, `name`, and `labels`, and `spec.unschedulable`, which is `true` once someone closes the worker to new workloads. Its `status` has the `capacity`, the `allocatable` room, the `workloadOverhead`, the `version`, the time of the last report (`reportedAt`), and one condition, `Ready`. The labels are `os`, `architecture`, and `hypervisor` from the worker, and any that people gave it. The server works out `Ready` at each read. After more than 30 seconds without a report, it's `unknown`, with the reason `NoReports`. A worker with another version than the server has `false`, with the reason `VersionMismatch`. Otherwise, the worker's own statement counts. Without a lock on its database, the server answers 503 with `workers-unavailable`.
 
 `GET /api/v1/workers/{ref}` shows one of them, and `{ref}` is its name or its ID. The `ETag` of the response comes from the ID and the worker's revision, and a report doesn't change it. A name or ID that no worker has, or that belongs to a removed one, gets 404 with `worker-not-found`.
 
@@ -121,7 +121,7 @@ The `afakt workload` commands run workloads on this computer with `--local`. The
 
 ### Start an agent launch
 
-`POST /api/v1/agent-launch-requests` takes a JSON object with these fields, in a body of up to 1600 KiB. `model`, `effort`, `harness_settings`, `time_limit_seconds`, and `repository` are optional. Every other field is a required string. [The worker's page](afakt-worker-start.1.md#connecting-a-remote-mac-worker) shows a request with `curl`.
+`POST /api/v1/agent-launch-requests` takes a JSON object with these fields, in a body of up to 1600 KiB. `model`, `effort`, `harnessSettings`, `timeLimitSeconds`, and `repository` are optional. Every other field is a required string. [The worker's page](afakt-worker-start.1.md#connecting-a-remote-mac-worker) shows a request with `curl`.
 
 `worker`
 : The worker's [configured name](afakt-worker-start.1.md#options): 1 to 63 of a-z, 0-9, and hyphens, starting with a letter.
@@ -129,7 +129,7 @@ The `afakt workload` commands run workloads on this computer with `--local`. The
 `harness`
 : `claude` for Claude Code, `codex` for Codex, or `agy` for Antigravity, which runs the Gemini models.
 
-`llm_profile`
+`llmProfile`
 : A ready profile of the harness's provider: `claude-code:NAME` for `claude`, `codex:NAME` for `codex`, or `agy:NAME` for `agy`. `NAME` has 1 to 63 of a-z, 0-9, and hyphens, and starts with a letter.
 
 `model`
@@ -138,30 +138,30 @@ The `afakt workload` commands run workloads on this computer with `--local`. The
 `effort`
 : Optional: how hard the model reasons: `low`, `medium`, `high`, `xhigh`, or `max`, which every harness gets as `--effort`. Without it, the harness uses its default.
 
-`harness_settings`
-: An optional object with one optional field, `allowed_commands`. Without a list, the harness can run any shell command. An empty list (`[]`) allows none. For example, `{"allowed_commands":[{"command":"git diff","refused_options":["--output"]},{"command":"cat"}]}` allows `git diff` without `--output`, and `cat`. Each command can appear once. The list that [the hook](../af/af-agent-check-command.1.md) gets as JSON can take up to 8 KiB. A refusal tells the model why, and the run goes on. The list helps prevent mistakes. An allowed program can start other programs, and the agent can still edit files. `agy` takes no list, because nothing enforces one in it. With `agy`, a list, even `[]`, gets status 400 with `harness_settings.allowed_commands` in `errors[].field`.
+`harnessSettings`
+: An optional object with one optional field, `allowedCommands`. Without a list, the harness can run any shell command. An empty list (`[]`) allows none. For example, `{"allowedCommands":[{"command":"git diff","refusedOptions":["--output"]},{"command":"cat"}]}` allows `git diff` without `--output`, and `cat`. Each command can appear once. The list that [the hook](../af/af-agent-check-command.1.md) gets as JSON can take up to 8 KiB. A refusal tells the model why, and the run goes on. The list helps prevent mistakes. An allowed program can start other programs, and the agent can still edit files. `agy` takes no list, because nothing enforces one in it. With `agy`, a list, even `[]`, gets status 400 with `harnessSettings.allowedCommands` in `errors[].field`.
 
-`image_digest`
+`imageDigest`
 : The private image's digest: `sha256:` and 64 of 0-9 and a-f.
 
 `prompt`
 : At most 256 KiB of UTF-8, not blank, and without a NUL character. The agent reads it from its standard input. For `agy`, the limit is 184 KiB (188,416 bytes), because `agy` cuts a longer message and still reports success. `agy` gets the prompt as one line of JSON.
 
-`time_limit_seconds`
+`timeLimitSeconds`
 : The longest that the run may take, as a whole number from 60 to 7200. Without it, the server puts in 1800, which is 30 minutes. The time counts from the moment when the worker takes the launch, so it includes the start of the workload. A run that reaches the limit has the outcome `timed-out` and the reason `time-limit`, and time spent [waiting for the worker](afakt-worker-start.1.md#how-long-a-launch-can-wait) doesn't count toward it.
 
 `repository`
 : Optional: an object with the strings `folder`, the absolute path of a Git repository on the server's computer, and `commit`, the whole ID of one of its commits. The agent then starts in a checkout of that commit. The commit goes into the workload with its history, so also the files, messages, and authors of earlier commits, and the workload checks it out without a branch. Neither the repository's settings nor other branches, uncommitted changes, or the files of submodules go along. A shallow repository, or one that lacks objects of the history, fails the launch with `repository-unavailable`. Leave the folder and the commit in place until the agent runs, because the worker fetches them only when it starts the launch. If they're gone by then, the launch fails with `repository-unavailable`. It also fails like that if the server restarts before the worker has fetched them, because the server keeps the folder and the commit only in memory.
 
-**A list needs an image that afakt has tested.** Each release knows the digests of the images whose hook passed the tests in a workload, so far only for `arm64`. Give the digest of the `arm64` image, and not the one of the index for both CPU types. With any other digest, a request with a list, even `[]`, gets status 400 with `harness_settings.allowed_commands` in `errors[].field`. Leave the list out to start a launch with that image.
+**A list needs an image that afakt has tested.** Each release knows the digests of the images whose hook passed the tests in a workload, so far only for `arm64`. Give the digest of the `arm64` image, and not the one of the index for both CPU types. With any other digest, a request with a list, even `[]`, gets status 400 with `harnessSettings.allowedCommands` in `errors[].field`. Leave the list out to start a launch with that image.
 
 Update the workers first, then the server. To go back, change the server first, then the workers. An [older worker](../../../../knowledge/engineering/faults/worker-older-than-server.md) can miss a restriction.
 
 The agent uses its shell and changes files without asking, because its workload keeps it away from the computer. It can reach the internet, so everything in the prompt can leave the workload. With `claude`, the agent starts none of the Model Context Protocol (MCP) servers that a repository names. With `codex`, it runs without a sandbox of its own, and ignores the settings in the home folder of the workload's user. With `agy`, it runs without a sandbox of its own, reads the settings in that home folder, and can start MCP servers that a repository names.
 
-A field that's missing, unknown, repeated, or outside its limit gets status 400 with `invalid-request`. For most bad values, `errors[].field` in the response has the field's name, such as `model`. It doesn't for a field that's missing, unknown, repeated, `null`, or of the wrong type, for a `time_limit_seconds` or `commit` outside its limit, or for a text far over its length. Without a name, check each field against this list. Only a prompt that's too long has a code of its own, `prompt-too-large` with status 413. A missing profile gives 404, and an unready one gives 422 with `profile-not-ready`. A folder or commit that the server can't read gives 422 with `unsupported-repository`. The profile check may wait for the keychain. Without an answer about the profile after 35 seconds, the status is 504 with `timeout`. If the server can't read its database, the status is 500 with `internal-error`. These answers mean that the launch didn't start. An interrupted request may have started one, but only if the server had finished checking the profile.
+A field that's missing, unknown, repeated, or outside its limit gets status 400 with `invalid-request`. For most bad values and for an unknown field, such as `llm_profile`, `errors[].field` in the response has the field's name, such as `model`. It doesn't for a field that's missing, repeated, `null`, or of the wrong type, for a `timeLimitSeconds` or `commit` outside its limit, or for a text far over its length. Without a name, check each field against this list. Only a prompt that's too long has a code of its own, `prompt-too-large` with status 413. A missing profile gives 404, and an unready one gives 422 with `profile-not-ready`. A folder or commit that the server can't read gives 422 with `unsupported-repository`. The profile check may wait for the keychain. Without an answer about the profile after 35 seconds, the status is 504 with `timeout`. If the server can't read its database, the status is 500 with `internal-error`. These answers mean that the launch didn't start. An interrupted request may have started one, but only if the server had finished checking the profile.
 
-When Temporal accepts the launch on `agents/<worker>`, the server replies with 202, a `launch_id`, and a `Location` header, `/api/v1/agent-launches/LAUNCH_ID/result`, where you [read the result](#read-the-result-of-a-launch). No `afakt` command starts a launch yet. Each request starts new work. Sending one again runs the agent, with its model requests, a second time.
+When Temporal accepts the launch on `agents/<worker>`, the server replies with 202, a `launchID`, and a `Location` header, `/api/v1/agent-launches/LAUNCH_ID/result`, where you [read the result](#read-the-result-of-a-launch). No `afakt` command starts a launch yet. Each request starts new work. Sending one again runs the agent, with its model requests, a second time.
 
 A 503 with `temporal-unavailable` includes the same header, because the launch may already have started. The server's `request failed` log entry has the launch's ID and the error from Temporal. Keep the ID and read the result at `Location` before you submit again. A 404 there means that Temporal has no record of the launch. Keep credentials out of the prompt and the command list. Temporal stores both with the result.
 
@@ -169,18 +169,18 @@ A 503 with `temporal-unavailable` includes the same header, because the launch m
 
 `GET /api/v1/agent-launches/LAUNCH_ID/result` answers only on the server's Unix socket, to its own user, and waits up to two seconds for the launch to end. A read doesn't change the launch. Repeat it as often as you like, or interrupt it, and the launch goes on. A script can ask in a loop until it has the answer, as [this example](#run-an-agent-on-a-worker-and-wait-for-it) does.
 
-While the launch waits or runs, the response has status 202, the `launch_id`, and the `outcome` `running`. Once it has ended, the response has status 200 and these fields:
+While the launch waits or runs, the response has status 202, the `launchID`, and the `outcome` `running`. Once it has ended, the response has status 200 and these fields:
 
-`launch_id`
+`launchID`
 : The launch that you asked for.
 
-`worker`, `workload_id`
+`worker`, `workloadID`
 : The worker that ran it, and its workload. Either is empty if nobody knows it.
 
 `outcome`
 : `succeeded`, `failed`, `timed-out`, or `lost`. A run has `succeeded` only if the agent's exit status was 0, its answer fit within 256 KiB, and the worker removed its workload. A `codex` run also has to complete its last turn, because Codex can end with status 0 without that. An `agy` run also has to end with a result whose status is `SUCCESS` and whose response isn't blank.
 
-`exit_code`
+`exitCode`
 : The agent's exit status, or `null` if nobody knows it.
 
 `stdout`, `stderr`
@@ -281,7 +281,7 @@ On a Mac, ask whether the server could create a secret:
 ```sh
 curl --unix-socket ~/Library/Application\ Support/dev.afakt/run/server.sock \
   --json '{"name":"claude","type":"claude-code-oauth-token"}' \
-  'http://localhost/api/v1/secrets?dry_run=true'
+  'http://localhost/api/v1/secrets?dryRun=true'
 ```
 
 Copy a token from `claude setup-token`, and create a secret from the clipboard. The token isn't in a command line this way:
@@ -300,8 +300,8 @@ You need a Mac with a ready profile `claude-code:primary`, and [a worker](afakt-
 ```sh
 socket="$HOME/Library/Application Support/dev.afakt/run/server.sock"
 location=$(jq -n --arg image "$image" '{worker: "alpha", harness: "claude",
-    llm_profile: "claude-code:primary", image_digest: $image,
-    prompt: "Reply with exactly READY-A", time_limit_seconds: 600}' |
+    llmProfile: "claude-code:primary", imageDigest: $image,
+    prompt: "Reply with exactly READY-A", timeLimitSeconds: 600}' |
   curl --silent --show-error --max-time 60 --unix-socket "$socket" --json @- \
     --output /dev/stderr --write-out '%header{location}' \
     http://localhost/api/v1/agent-launch-requests)
