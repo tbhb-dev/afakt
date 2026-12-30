@@ -1,9 +1,9 @@
-load("@rules_go//go:def.bzl", "go_library", "go_test")
-
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@afakt_rules_go//:defs.bzl", "gobco_test")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 repo_files()
 
@@ -39,4 +39,12 @@ go_test(
         "//internal/modules/forge",
         "//vendor/pgregory.net/rapid",
     ],
+)
+
+gobco_test(
+    name = "gobco_test",
+    # Go reads vendored packages only beside this list.
+    data = ["//vendor:modules.txt"] + glob(["testdata/**"]),
+    go_mod = "//:go.mod",
+    tests = [":domain_test"],
 )
