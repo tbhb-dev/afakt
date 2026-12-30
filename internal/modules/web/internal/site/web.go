@@ -14,14 +14,14 @@ const policy = "default-src 'self'; object-src 'none'; base-uri 'none'; " +
 	"frame-ancestors 'none'; form-action 'self'"
 
 // New returns the handler of the web listener. Browsers reach it at origin, such as
-// https://afakt.example.com.
+// https://afakt.example.com. It answers the API's routes that have a handler in routes.
 //
 // The checks of each request keep other pages in the same browser out. A program can
 // write any header, so only the listener's address keeps programs out.
 //
 // An error means that Bazel built a program with a web app that nobody can read.
-func New(origin string) (http.Handler, error) {
-	site, err := open(built)
+func New(origin string, routes *Routes) (http.Handler, error) {
+	app, err := open(built)
 	if err != nil {
 		return nil, err
 	}
@@ -38,24 +38,35 @@ func New(origin string) (http.Handler, error) {
 			return
 		}
 
-		asset, found := site.assets[request.URL.Path]
-
-		switch {
-		case !found && (api || strings.HasPrefix(request.URL.Path, "/assets/")):
-			http.NotFound(writer, request)
-		case request.Method != http.MethodGet:
-			writer.Header().Set("Allow", http.MethodGet)
-			http.Error(writer, "this address only answers GET", http.StatusMethodNotAllowed)
-		case found:
-			writer.Header().Set("Content-Type", contentType(request.URL.Path))
-			// Another version of this file gets another name, so a browser can keep it.
-			writer.Header().Set("Cache-Control", "max-age=31536000, immutable")
-			_, _ = writer.Write(asset)
-		default:
-			writer.Header().Set("Content-Type", "text/html; charset=utf-8")
-			_, _ = writer.Write(site.page)
-		}
+		// The path as the request wrote it, so that an encoded slash doesn't count as one.
+		app.answer(writer, request, routes.route(request.URL.EscapedPath()))
 	}), nil
+}
+
+// answer answers a request that passed the checks. route is nil for any path but that of a
+// route with a handler.
+func (s site) answer(writer http.ResponseWriter, request *http.Request, route http.Handler) {
+	name := request.URL.Path
+	asset, found := s.assets[name]
+	below := strings.HasPrefix(name, "/api/") || strings.HasPrefix(name, "/assets/")
+
+	switch {
+	case !found && route == nil && below:
+		http.NotFound(writer, request)
+	case request.Method != http.MethodGet:
+		writer.Header().Set("Allow", http.MethodGet)
+		http.Error(writer, "this address only answers GET", http.StatusMethodNotAllowed)
+	case route != nil:
+		route.ServeHTTP(writer, request)
+	case found:
+		writer.Header().Set("Content-Type", contentType(name))
+		// Another version of this file gets another name, so a browser can keep it.
+		writer.Header().Set("Cache-Control", "max-age=31536000, immutable")
+		_, _ = writer.Write(asset)
+	default:
+		writer.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = writer.Write(s.page)
+	}
 }
 
 // setHeaders sets the headers of every answer. None of them lets another site read one.

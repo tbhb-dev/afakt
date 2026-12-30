@@ -37,7 +37,6 @@ This page is for people and agents who build the API, the audit log, or a part o
 | LLM gateway | Lists and views its own types, and can ask for a refresh | Its own types | |
 | Webhook receiver (proposed) | No | The webhook secret of a [forge connection](../project-management/integrations.md#parts-of-an-integration) | No |
 | Forge port (proposed) | No | The App's key of a forge connection | No |
-| `afakt` with `--local` | No | No. It asks the server to download the [private image](#tokens-for-private-images) | No |
 | A worker, or an agent with an identity of its own | No | No | No |
 | A workload | No | Through the gateway, which adds the credential outside the workload | No |
 

@@ -1,7 +1,7 @@
 ---
 type: Architecture
 title: The path of a command
-description: How afakt workload exec reaches a process in a local workload, through the control socket, the signed-in guest connection, and containerd, with the limits and the ways it fails.
+description: How afakt workload exec reaches a process in a local workload on main, through the control socket, the signed-in guest connection, and containerd, with the limits and the ways it fails.
 x-afakt-id: 01mafsfqeje8yr3jdpwcvhhxc0
 x-afakt-architecture-status: draft
 generated:
@@ -38,7 +38,7 @@ x-afakt-relations:
 
 # The path of a command
 
-This page follows `afakt workload exec --local ID -- COMMAND` from the command line to the process in the container, and back. It's for people and agents who change that code. [How local workloads work](../../../../manual/explanation/workloads/index.md) introduces the parts.
+This page follows `afakt workload exec --local ID -- COMMAND` on `main` from the command line to the process in the container, and back. It's for people and agents who change that code. [How local workloads work](../../../../manual/explanation/workloads/index.md) introduces the parts.
 
 `shell` takes the same path with a terminal. `delete` finds the workload in the same way, and then asks the supervisor to stop it.
 

@@ -57,7 +57,7 @@ People and scripts run commands in a workload while it does its own work. A pers
 | `afakt workload diff W` | Shows what changed. See [Changes](#changes) |
 | `afakt workload stats`, `top` | Show the use of resources, and the processes. See [Resource use](#resource-use) |
 
-[Workload lifecycle](lifecycle.md) has the commands that change a workload or `wait` for it, and [Network ingress](network-ingress.md) has `port`, `preview`, and `editor`. All commands on this page also work with [`--local`](supervision.md#local-workloads).
+[Workload lifecycle](lifecycle.md) has the commands that change a workload or `wait` for it, and [Network ingress](network-ingress.md) has `port`, `preview`, and `editor`.
 
 Options of `exec`:
 
@@ -105,19 +105,17 @@ Options of `attach` and `logs`:
 - **It runs under Landlock,** with the rules from [Container hardening](container-hardening.md). `sudo` doesn't work for that reason.
 - **It has the image's `PATH`,** groups, and home folder. It starts in `/workspace`. A container that doesn't mount `/workspace` has its own working folder as the start (proposed).
 - **`shell` takes the shell from `/etc/passwd`** in the container, and `/bin/sh` if there's none.
-- **While a launcher [uses the workload alone](launchers.md#exclusive-use), `exec` fails with `workload-busy`,** unless you pass `--force`. An agent launch is such a use. The command and the agent would both change `/workspace`, and the network traffic of the command would count as the agent's. When the main process ends, the command ends too, because its container does. With a server, `--force` needs a permission of its own, and the [audit record](#audit) says that somebody used it.
+- **While a launcher [uses the workload alone](launchers.md#exclusive-use), `exec` fails with `workload-busy`,** unless you pass `--force`. An agent launch is such a use. The command and the agent would both change `/workspace`, and the network traffic of the command would count as the agent's. When the main process ends, the command ends too, because its container does. `--force` needs a permission of its own, and the [audit record](#audit) says that somebody used it.
 
 ## Path of a command
 
-With a server, the steps are:
+The steps are:
 
 1. `afakt` sends `POST /api/v1/workloads/{id}/execs`. After the permission check and the audit record, it gets an ID for the command, `workload_exec_…`.
 2. With this ID, it opens a WebSocket to the server. A terminal in the dashboard does the same, over the same route.
 3. Over the connection that the supervisor keeps, the server sends `exec` to the [workload proxy](supervision.md).
 4. From there, the guest agent gets it, and has containerd start the command in the container. A small [launcher](container-init.md#the-launcher) applies Landlock and then becomes the command.
 5. The guest agent writes the output to a log. To send it, it opens a stream to the proxy and begins with the first entry. From the proxy, the output goes through the server to the client.
-
-With `--local`, `afakt` connects to the supervisor's control socket. Behind it, the proxy does the server's part: it creates the ID (proposed), and passes output on to the clients. The folder's permissions replace the check in step 1.
 
 **The host picks the ID,** and the guest uses it for the task and its log. If no answer arrives, the host sends the request again with the same ID, and the guest then finds the task that already exists, and doesn't start a second one.
 
@@ -150,7 +148,6 @@ The server writes a record before a command starts. If it can't, the command doe
 - **The record has** the caller, the workload and container, the number of the instance, the ID of the command, the program's name, the number of arguments, and the names of the variables from `-e`. After the end, the server writes a second one with the exit code and the time.
 - **It never has** the arguments, the values of variables, the input, or the output. Somebody can [type a password](../audit/record.md#what-never-gets-in) into an argument. The command's own row in the database has them, as long as the workload exists.
 - **`attach` and `logs` have records too** (proposed). They have the caller and the ID of the command. For `attach`, they also say whether the client could send input. A client that connects again gets a new record.
-- **With `--local`,** the supervisor writes an event log in the workload's folder.
 
 ## The stream
 
@@ -224,7 +221,6 @@ A position counts the bytes of standard output and standard error together, from
 - After the detach keys, the client sends `detach` and closes the connection. For `run`, this means that the workload goes on.
 - After any other end, the server waits 30 seconds for the client to come back. Until then, `run` goes on, and a short break of the network doesn't stop it. After that, it's a disconnect. The time without a connection between the server and the worker doesn't count.
 - Some clients vanish without closing the connection. To notice that, the server sends a WebSocket `Ping` every 10 seconds. The 30 seconds count from its last answer.
-- With `--local`, there's no wait. The control socket only closes when `afakt` ends.
 - Only the client that started the `run` matters. When someone with `attach` leaves, nothing changes.
 - A break between the server, the supervisor, and the guest isn't a disconnect, and the server keeps the client's connection in the meantime.
 
@@ -378,7 +374,7 @@ The verbs come from Docker, and `-c` comes from `kubectl`. These commands do som
 
 ## In the first iteration
 
-Only `exec`, `shell`, and `run` exist, and only for local workloads. [The path of a command](command-path.md) describes each step in the code.
+On `main`, only `exec`, `shell`, and `run` exist, and only for local workloads. [The path of a command](command-path.md) describes each step in the code.
 
 - **The path** goes from `afakt` through the supervisor to the guest. The proxy and the server aren't part of it. The guest init starts each command with containerd's Go client and the launcher, as user 1000.
 - **`run -it` gives the main process a terminal.** `afakt` turns raw mode on once the process has started, so Ctrl-C is a signal until then. After that, the terminal of the guest turns it into `INT`. The [launcher](container-init.md#the-launcher) continues a main process that stops. When `afakt` goes, the supervisor sends `HUP`.

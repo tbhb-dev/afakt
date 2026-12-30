@@ -298,7 +298,7 @@ Mistakes in this area are in settings and in the order, where unit tests don't f
 - **A `shutdown` already saves before it answers.** `afakt-guest-init` ends the containers, syncs, and makes the workspace disk read-only. In a held container, `catatonit` gets `TERM` once the first process of each running command has ended, or at once if none runs. If a command outlasts the grace period, `catatonit` gets `TERM` when that's over, before `KILL`. Processes get the call's grace period after `TERM`. If one is still there a second after `KILL`, the answer is an error, because that process may still write.
 - **`delete` doesn't use `shutdown`,** and destroys the virtual machine directly.
 
-[Local workloads](../../../../manual/explanation/workloads/index.md) describes what works today.
+On `main`, [local workloads](../../../../manual/explanation/workloads/index.md) describes what works today.
 
 ## Open questions
 
