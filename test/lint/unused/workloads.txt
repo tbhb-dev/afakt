@@ -13,8 +13,6 @@ internal/modules/workloads/errors.go HasWorkloadsError.Unwrap
 internal/modules/workloads/errors.go ImageError.Error
 internal/modules/workloads/errors.go ImageError.Unwrap
 internal/modules/workloads/errors.go RefusalError.Error
-internal/modules/workloads/guest.go GuestError.Error
-internal/modules/workloads/guest.go GuestError.Unwrap
 internal/modules/workloads/internal/osdrivers/hypervisor/host/host_linux.go Commands
 internal/modules/workloads/internal/osdrivers/hypervisor/host/host_linux.go New
 internal/modules/workloads/internal/osdrivers/hypervisor/host/host_linux.go pick
@@ -142,3 +140,26 @@ internal/modules/workloads/internal/adapters/cow/cow.go CloneFile
 internal/modules/workloads/internal/adapters/cow/cow.go copyData
 internal/modules/workloads/internal/adapters/cow/cow.go duplicate
 internal/modules/workloads/internal/adapters/cow/cow.go finish
+
+# RFC 0018's new launcher, which comes with the guest's image, will call them:
+# tbhb-dev/afakt#3008. The DNS server's address is for its test, as in the present
+# guest.
+internal/modules/workloads/internal/guest/dns/server.go Server.Addr
+internal/modules/workloads/internal/guest/launch/landlock_linux.go Landlock.allowFiles
+internal/modules/workloads/internal/guest/launch/landlock_linux.go Landlock.restrict
+internal/modules/workloads/internal/guest/launch/landlock_linux.go Landlock.valid
+internal/modules/workloads/internal/guest/launch/landlock_linux.go commonPorts
+internal/modules/workloads/internal/guest/launch/landlock_linux.go ruleset.add
+internal/modules/workloads/internal/guest/launch/landlock_linux.go ruleset.allowDevices
+internal/modules/workloads/internal/guest/launch/landlock_linux.go ruleset.allowFile
+internal/modules/workloads/internal/guest/launch/landlock_linux.go ruleset.allowPath
+internal/modules/workloads/internal/guest/launch/landlock_linux.go ruleset.allowPorts
+internal/modules/workloads/internal/guest/launch/landlock_linux.go ruleset.allowTop
+internal/modules/workloads/internal/guest/launch/launch_linux.go Run
+internal/modules/workloads/internal/guest/launch/launch_linux.go candidates
+internal/modules/workloads/internal/guest/launch/launch_linux.go execute
+internal/modules/workloads/internal/guest/launch/launch_linux.go missing
+internal/modules/workloads/internal/guest/launch/launch_linux.go parse
+internal/modules/workloads/internal/guest/launch/terminal_linux.go closeInherited
+internal/modules/workloads/internal/guest/launch/terminal_linux.go parent
+internal/modules/workloads/internal/guest/launch/terminal_linux.go wait

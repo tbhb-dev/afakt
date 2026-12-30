@@ -13,7 +13,10 @@ allow:
 exclude:
   - internal/modules
   - internal/platform
+  - internal/httpapi/guest
   - cmd/af-next
+  - cmd/afakt-guest-next
+  - cmd/afakt-guest-init-next
 
 components:
   cmd_af: {in: cmd/af}
@@ -299,6 +302,7 @@ components:
   # RFC 0018's API, for every group
   sdk: {in: [sdk/go, sdk/go/*]}
   httpapi: {in: internal/httpapi/*}
+  guestclient: {in: internal/guestclient}
   api_integration: {in: test/integration/api}
   # composition roots
   boot_agent: {in: internal/bootstrap/agent}
@@ -769,6 +773,8 @@ deps:
   apigen_command: {mayDependOn: [apigen, apigen_command], canUse: [gotools]}
   sdk: {mayDependOn: [sdk], canUse: [oapi_runtime]}
   httpapi: {mayDependOn: [sdk], canUse: [oapi_runtime]}
+  # RFC 0018: the guest's HTTP API.
+  guestclient: {mayDependOn: [guestclient], canUse: [oapi_runtime, rapid]}
   api_integration: {mayDependOn: [sdk, httpapi, api_secrets_data]}
   cmd_apigen: {mayDependOn: [apigen_command]}
   faultgen: {mayDependOn: [faultgen], canUse: [yaml]}
