@@ -379,6 +379,15 @@ components:
   workloads_control: {in: internal/modules/workloads/internal/adapters/control}
   workloads_controlwire: {in: internal/modules/workloads/internal/controlwire}
 
+  # The image cache and the VM images of the workloads module of RFC 0018, and what
+  # they use from internal/platform
+  platform_faults: {in: internal/platform/faults}
+  platform_registryhttp: {in: internal/platform/registryhttp}
+  workloads_cow: {in: internal/modules/workloads/internal/cow}
+  workloads_faults: {in: internal/modules/workloads/faults}
+  workloads_imagecache: {in: internal/modules/workloads/internal/adapters/imagecache}
+  workloads_vmimage: {in: internal/modules/workloads/internal/adapters/vmimage}
+
   # RFC 0018: the guest's HTTP API.
   guestclient: {in: internal/guestclient}
   httpapi_guest: {in: internal/httpapi/guest}
@@ -1078,3 +1087,17 @@ deps:
   # The control socket of the workloads module
   workloads_control: {mayDependOn: [workloads_control, workloads_controlwire, api_guest]}
   workloads_controlwire: {mayDependOn: [workloads_controlwire, api_guest], canUse: [jsonschema_go]}
+  # The image cache and the VM images of the workloads module
+  platform_errs: {mayDependOn: [platform_errs]}
+  platform_faults:
+    mayDependOn: [platform_faults, platform_errs]
+    canUse: [failsafe, otel, rapid]  # Only a test can use rapid.
+  platform_registryhttp: {mayDependOn: [platform_faults], canUse: [oci_registry]}
+  workloads_cow: {mayDependOn: [workloads_cow, platform_files], canUse: [rapid]}
+  workloads_faults: {mayDependOn: [workloads_faults, platform_faults]}
+  workloads_imagecache:
+    mayDependOn: [workloads_imagecache, workloads_root, platform_atomicfile, platform_files]
+  workloads_vmimage:
+    mayDependOn: [workloads_vmimage, workloads_root, workloads_cow, workloads_faults, platform_atomicfile,
+                  platform_files, platform_faults, platform_registryhttp, platform_vmimagetest]
+    canUse: [oci_registry, rapid]

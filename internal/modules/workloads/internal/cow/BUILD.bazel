@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "cow",
+    srcs = ["cow.go"],
+    importpath = "go.tbhb.dev/afakt/internal/modules/workloads/internal/cow",
+    visibility = ["//:__subpackages__"],
+    deps = ["//internal/platform/osdrivers/files"],
+)
+
+go_test(
+    name = "cow_test",
+    srcs = ["cow_test.go"],
+    # A failure then prints its seed, and no file that ends with the sandbox.
+    args = ["-rapid.nofailfile"],
+    embed = [":cow"],
+    visibility = ["//:__pkg__"],
+    deps = [
+        "//internal/platform/osdrivers/files",
+        "//vendor/pgregory.net/rapid",
+    ],
+)
