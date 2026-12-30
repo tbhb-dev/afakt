@@ -27,8 +27,7 @@ sidebar: {label: "Dropped, replaced, later", order: 3}
 | Tables in the server's code that say who may use a type and whether it needs a check | `internal/domain/secret/types.go`, `internal/app/secrets/secrets.go` | **Replaced by** the provider's facts |
 | `--stdin` | [The manual page](../../../manual/reference/commands/afakt/afakt-secret-create.1.md) | **Replaced by** `-` as the path of a field's file |
 | The scripts with `curl` for a Codex sign-in, an `agy` sign-in, and a packages token | The same page | **Dropped.** The command does it |
-| `privateKeyBase64` of a `github-app` | [RFC-0009](../0009-credential-brokering/rules.md#secret-types) | **Replaced by** `privateKey`, as text |
-| The hosts of a secret on its record, as a part of their own | The same page | **Replaced by** the public field `hosts` |
+| The hosts of a secret on its record, as a part of their own | [RFC-0009](../0009-credential-brokering/rules.md#secret-types) | **Replaced by** the public field `hosts` |
 
 ## Work left out
 

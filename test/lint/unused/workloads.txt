@@ -130,3 +130,12 @@ internal/modules/workloads/internal/adapters/imagedisk/layer.go blobReader.Read
 internal/modules/workloads/internal/adapters/imagedisk/layer.go blobReader.Close
 internal/modules/workloads/internal/adapters/imagedisk/publish.go Open
 internal/modules/workloads/internal/adapters/imagedisk/publish.go Publish
+
+# The image adapters of RFC 0018's workloads module will call cow after the switch:
+# tbhb-dev/afakt#3008.
+internal/modules/workloads/internal/adapters/cow/cow.go Blank
+internal/modules/workloads/internal/adapters/cow/cow.go Clone
+internal/modules/workloads/internal/adapters/cow/cow.go CloneFile
+internal/modules/workloads/internal/adapters/cow/cow.go copyData
+internal/modules/workloads/internal/adapters/cow/cow.go duplicate
+internal/modules/workloads/internal/adapters/cow/cow.go finish
