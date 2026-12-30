@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"log/slog"
 	"net"
 	"net/http"
 	"os"
@@ -48,8 +49,8 @@ func cliCases() []cliCase {
 	dir := testDataDirFlag
 
 	return []cliCase{
-		{"explicit version", "v1.2.3", []string{"--version"}, 0, "v1.2.3\n", ""},
-		{"default version", "", []string{"--version"}, 0, "dev\n", ""},
+		{"explicit version", "v1.2.3", []string{"--version"}, 0, "afakt-server-next v1.2.3\n", ""},
+		{"default version", "", []string{"--version"}, 0, "afakt-server-next dev\n", ""},
 		{"unknown flag", "", []string{"--bad"}, 1, "", "error: usage: unknown flag: --bad"},
 		{"missing data dir", "", nil, 1, "", "a data folder is required"},
 		{"relative data dir", "", []string{"--data-dir=rel"}, 1, "", "must be an absolute path"},
@@ -102,6 +103,74 @@ func newTestProcess(args []string, stdout, stderr io.Writer, version string) cli
 	proc.Version = version
 
 	return proc
+}
+
+func TestIgnoresPresentServerEnv(t *testing.T) {
+	t.Parallel()
+
+	oldEnv := map[string]string{
+		"AFAKT_STORAGE_ASSETS":     "/tmp/old-afakt",
+		"AFAKT_HEALTH_ADDRESS":     "127.0.0.1:9999",
+		"AFAKT_LOG_LEVEL":          "debug",
+		"AFAKT_LOG_FORMAT":         "text",
+		"AFAKT_TEMPORAL_ADDRESS":   "127.0.0.1:7233",
+		"AFAKT_TEMPORAL_NAMESPACE": "afakt",
+	}
+	lookup := func(env map[string]string) func(string) (string, bool) {
+		return func(name string) (string, bool) {
+			value, ok := env[name]
+
+			return value, ok
+		}
+	}
+
+	proc := newTestProcess(nil, io.Discard, io.Discard, "test")
+	proc.LookupEnv = lookup(oldEnv)
+
+	if _, _, err := load(proc); !errors.Is(err, errMissingDataDir) {
+		t.Fatalf("without --data-dir and with AFAKT_STORAGE_ASSETS: err = %v, want %v",
+			err, errMissingDataDir)
+	}
+
+	proc = newTestProcess([]string{testDataDirFlag}, io.Discard, io.Discard, "test")
+	proc.LookupEnv = lookup(oldEnv)
+
+	cfg, _, err := load(proc)
+	if err != nil {
+		t.Fatalf("load with old env: %v", err)
+	}
+
+	if cfg.dataDir != "/tmp/af" || cfg.healthAddress != defaultHealthAddress ||
+		cfg.logLevel != slog.LevelInfo || cfg.logFormat != defaultLogFormat ||
+		cfg.temporalAddress != "" || cfg.temporalNamespace != "" {
+		t.Fatalf("old env leaked into config: %+v", cfg)
+	}
+
+	both := map[string]string{
+		dataDirEnv:           "/tmp/next-af",
+		healthAddressEnv:     "127.0.0.1:8081",
+		logLevelEnv:          "warn",
+		logFormatEnv:         "text",
+		temporalAddressEnv:   "127.0.0.1:17233",
+		temporalNamespaceEnv: "custom-next",
+	}
+	for k, v := range oldEnv {
+		both[k] = v
+	}
+
+	proc = newTestProcess(nil, io.Discard, io.Discard, "test")
+	proc.LookupEnv = lookup(both)
+
+	cfg, _, err = load(proc)
+	if err != nil {
+		t.Fatalf("load with AFAKT_NEXT_* env: %v", err)
+	}
+
+	if cfg.dataDir != "/tmp/next-af" || cfg.healthAddress != "127.0.0.1:8081" ||
+		cfg.logLevel != slog.LevelWarn || cfg.logFormat != "text" ||
+		cfg.temporalAddress != "127.0.0.1:17233" || cfg.temporalNamespace != "custom-next" {
+		t.Fatalf("AFAKT_NEXT_* env not applied: %+v", cfg)
+	}
 }
 
 func probeMigrations() fs.FS {

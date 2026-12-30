@@ -38,10 +38,17 @@ type moduleDeps struct {
 	folder   string
 }
 
+// moduleStarter starts a module before listeners open. When a later start fails,
+// stop runs in reverse order with a canceled context.
+type moduleStarter struct {
+	start runnerFunc
+	stop  runnerFunc
+}
+
 // moduleHooks returns work that runs before listeners open, streaming link routes,
 // and work that runs beside listeners until shutdown.
 type moduleHooks struct {
-	starts      []runnerFunc
+	starts      []moduleStarter
 	runners     []runnerFunc
 	linkStreams []string
 }
@@ -56,7 +63,7 @@ func defaultModules() moduleSet {
 	return moduleSet{migrations: nil, register: registerModules}
 }
 
-// registerModules builds and registers every module of afakt-server. A module adds its
+// registerModules builds and registers every module of afakt-server-next. A module adds its
 // migrations to [defaultModules], and its wiring here. None is compiled in yet.
 func registerModules(moduleDeps) (moduleHooks, error) {
 	return moduleHooks{starts: nil, runners: nil, linkStreams: nil}, nil
@@ -70,7 +77,7 @@ type program struct {
 	apiMux      *http.ServeMux
 	linkMux     *http.ServeMux
 	checks      *health.Checklist
-	starts      []runnerFunc
+	starts      []moduleStarter
 	modules     []runnerFunc
 	linkStreams []string
 }

@@ -6,10 +6,8 @@ package main
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"io"
 	"log/slog"
-	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -83,19 +81,6 @@ func finishModuleWorkflow(t *testing.T, temporal client.Client, runID string) {
 	}
 }
 
-func assertTemporalReady(t *testing.T, healthAddr string) {
-	t.Helper()
-
-	status, body := doRequest(t, tcpClient(), http.MethodGet, "http://"+healthAddr+"/readyz")
-
-	var ready map[string]bool
-
-	err := json.Unmarshal([]byte(body), &ready)
-	if err != nil || status != http.StatusOK || !ready["temporal"] {
-		t.Fatalf("GET /readyz = %d %q, want temporal ready", status, body)
-	}
-}
-
 // runOnce runs the server on dir while use runs.
 func runOnce(t *testing.T, dir string, use func(client.Client)) {
 	t.Helper()
@@ -105,14 +90,25 @@ func runOnce(t *testing.T, dir string, use func(client.Client)) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 
-	healthAddr, done := startServer(ctx, t, dir, capturedModules(&deps))
-	assertTemporalReady(t, healthAddr)
+	args := []string{"--data-dir=" + dir, testHealthFlag}
+	logs, done := startServerWithLogs(ctx, t, args, capturedModules(&deps))
+
+	_, err := deps.temporal.CheckHealth(t.Context(), nil)
+	if err != nil {
+		t.Fatalf("temporal health: %v", err)
+	}
+
 	use(deps.temporal)
 
 	cancel()
 
 	if code := <-done; code != 0 {
 		t.Fatalf("server exit = %d", code)
+	}
+
+	if got := logs(); !strings.Contains(got, `"namespace":"afakt-next"`) ||
+		!strings.Contains(got, `"task_queue":"afakt-server-next"`) {
+		t.Errorf("worker log missing -next namespace or task queue:\n%s", got)
 	}
 }
 

@@ -4,13 +4,25 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
 	"net/http"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/platform/database/databasetest"
+)
+
+var (
+	errModuleStartFailed = errors.New("module start boom")
+	errStopNotCanceled   = errors.New("stop expected a canceled context")
 )
 
 func assertDefaultReady(t *testing.T, healthAddr string) {
@@ -79,5 +91,152 @@ func TestDefaultModulesStartAndRestart(t *testing.T) {
 		if code := <-done; code != 0 {
 			t.Fatalf("server exit = %d", code)
 		}
+	}
+}
+
+func recordingStarts(order *[]string, failAt int) moduleSet {
+	mods := defaultModules()
+	mods.register = func(deps moduleDeps) (moduleHooks, error) {
+		hooks, err := registerModules(deps)
+		if err != nil {
+			return moduleHooks{}, err
+		}
+
+		for i := range 3 {
+			idx := i
+			hooks.starts = append(hooks.starts, moduleStarter{
+				start: func(context.Context) error {
+					*order = append(*order, fmt.Sprintf("start-%d", idx))
+					if idx == failAt {
+						return errModuleStartFailed
+					}
+
+					return nil
+				},
+				stop: func(ctx context.Context) error {
+					if ctx.Err() == nil {
+						return errStopNotCanceled
+					}
+
+					*order = append(*order, fmt.Sprintf("stop-%d", idx))
+
+					return nil
+				},
+			})
+		}
+
+		return hooks, nil
+	}
+
+	return mods
+}
+
+func TestFailedModuleStartStopsStarted(t *testing.T) {
+	// Bazel's own temp folder can exceed Unix socket path limits on macOS.
+	t.Setenv("TMPDIR", "/tmp")
+
+	dir := t.TempDir()
+
+	var (
+		order  []string
+		stderr bytes.Buffer
+	)
+
+	args := []string{"--data-dir=" + dir, testHealthFlag}
+	code := run(t.Context(), newTestProcess(args, io.Discard, &stderr, "test"),
+		recordingStarts(&order, 2))
+
+	if code == 0 || !strings.Contains(stderr.String(), "start module-2") {
+		t.Fatalf("exit = %d, stderr = %q; want non-zero with module-2 failure", code, stderr.String())
+	}
+
+	want := []string{"start-0", "start-1", "start-2", "stop-1", "stop-0"}
+	if !slices.Equal(order, want) {
+		t.Fatalf("lifecycle = %v, want %v", order, want)
+	}
+
+	// The data folder lock is released so another server can start on the same folder.
+	ctx, cancel := context.WithCancel(t.Context())
+	healthAddr, done := startServer(ctx, t, dir, defaultModules())
+	assertDefaultReady(t, healthAddr)
+	cancel()
+
+	if next := <-done; next != 0 {
+		t.Fatalf("subsequent server exit = %d", next)
+	}
+}
+
+func TestFailedListenerStartStopsStarted(t *testing.T) {
+	// Bazel's own temp folder can exceed Unix socket path limits on macOS.
+	t.Setenv("TMPDIR", "/tmp")
+
+	busy, err := new(net.ListenConfig).Listen(t.Context(), "tcp", "127.0.0.1:0")
+	if err != nil || busy == nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	t.Cleanup(func() { _ = busy.Close() })
+
+	var (
+		order  []string
+		stderr bytes.Buffer
+	)
+
+	args := []string{"--data-dir=" + t.TempDir(), "--health-address=" + busy.Addr().String()}
+	code := run(t.Context(), newTestProcess(args, io.Discard, &stderr, "test"),
+		recordingStarts(&order, -1))
+
+	if code == 0 {
+		t.Fatalf("exit = 0, stderr = %q; want non-zero for busy health port", stderr.String())
+	}
+
+	want := []string{"start-0", "start-1", "start-2", "stop-2", "stop-1", "stop-0"}
+	if !slices.Equal(order, want) {
+		t.Fatalf("lifecycle = %v, want %v", order, want)
+	}
+}
+
+func TestSystemStatusRefusedOnHealthAndLink(t *testing.T) {
+	// Bazel's own temp folder can exceed Unix socket path limits on macOS.
+	t.Setenv("TMPDIR", "/tmp")
+
+	dir := t.TempDir()
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+
+	healthAddr, done := startServer(ctx, t, dir, defaultModules())
+
+	status, body := doRequest(
+		t, tcpClient(), http.MethodGet, "http://"+healthAddr+"/api/v1/system/status",
+	)
+	if status != http.StatusForbidden {
+		t.Errorf("health listener GET /api/v1/system/status = %d %q, want 403", status, body)
+	}
+
+	linkSocket := filepath.Join(dir, linkSocketFile)
+
+	status, body = doRequest(
+		t, unixClient(linkSocket), http.MethodGet, "http://unix/api/v1/system/status",
+	)
+	if status != http.StatusNotFound {
+		t.Errorf("link.sock GET /api/v1/system/status = %d %q, want 404", status, body)
+	}
+
+	apiSocket := filepath.Join(dir, apiSocketFile)
+
+	status, body = doRequest(
+		t, unixClient(apiSocket), http.MethodGet, "http://unix/api/v1/system/status",
+	)
+	if status != http.StatusOK {
+		t.Errorf("server.sock GET /api/v1/system/status = %d %q, want 200", status, body)
+	}
+
+	cancel()
+
+	if code := <-done; code != 0 {
+		t.Fatalf("server exit = %d", code)
 	}
 }

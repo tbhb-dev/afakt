@@ -75,7 +75,7 @@ func run(ctx context.Context, proc cli.Process, mods moduleSet) int {
 	}
 
 	if showVersion {
-		_, err = fmt.Fprintln(proc.Stdout, proc.Version)
+		_, err = fmt.Fprintf(proc.Stdout, "%s %s\n", programName, proc.Version)
 
 		return cli.Exit(errors.Join(err), proc.Stderr, mode)
 	}
@@ -140,19 +140,50 @@ func start(
 ) (listeners, error) {
 	prog.checks.Ready("temporal", conn.workflows.temporal.Healthy)
 
+	var started []runnerFunc
+
 	for i, module := range prog.starts {
-		err := module(ctx)
+		err := module.start(ctx)
 		if err != nil {
-			return listeners{}, fmt.Errorf("start module-%d: %w", i, err)
+			return listeners{}, errors.Join(
+				fmt.Errorf("start module-%d: %w", i, err),
+				stopStarted(ctx, started),
+			)
+		}
+
+		if module.stop != nil {
+			started = append(started, module.stop)
 		}
 	}
 
 	err := conn.workflows.start(ctx, log)
 	if err != nil {
-		return listeners{}, err
+		return listeners{}, errors.Join(err, stopStarted(ctx, started))
 	}
 
-	return startListeners(ctx, readyCtx, log, cfg, version, prog)
+	srv, err := startListeners(ctx, readyCtx, log, cfg, version, prog)
+	if err != nil {
+		conn.workflows.worker.Stop() // Its activities call the modules.
+
+		return listeners{}, errors.Join(err, stopStarted(ctx, started))
+	}
+
+	return srv, nil
+}
+
+// stopStarted stops modules whose start succeeded before a later start failed, in
+// reverse order, with a canceled context.
+func stopStarted(ctx context.Context, started []runnerFunc) error {
+	canceled, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	cancel()
+
+	var err error
+
+	for i := len(started) - 1; i >= 0; i-- {
+		err = errors.Join(err, started[i](canceled))
+	}
+
+	return err
 }
 
 func startListeners(

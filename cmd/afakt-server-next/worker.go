@@ -15,7 +15,7 @@ import (
 )
 
 // serverQueue is the task queue of the server's own worker.
-const serverQueue = "afakt-server"
+const serverQueue = "afakt-server-next"
 
 // How long a stop waits for the activities, which it has canceled by then, to return.
 const stopLimit = 10 * time.Second

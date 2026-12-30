@@ -21,7 +21,7 @@ import (
 )
 
 const (
-	programName = "afakt-server"
+	programName = "afakt-server-next"
 
 	apiSocketFile  = "server.sock"
 	linkSocketFile = "link.sock"
@@ -30,15 +30,15 @@ const (
 	defaultLogLevel      = "info"
 	defaultLogFormat     = "json"
 
-	dataDirEnv       = "AFAKT_STORAGE_ASSETS"
-	healthAddressEnv = "AFAKT_HEALTH_ADDRESS"
-	logLevelEnv      = "AFAKT_LOG_LEVEL"
-	logFormatEnv     = "AFAKT_LOG_FORMAT"
+	dataDirEnv       = "AFAKT_NEXT_STORAGE_ASSETS"
+	healthAddressEnv = "AFAKT_NEXT_HEALTH_ADDRESS"
+	logLevelEnv      = "AFAKT_NEXT_LOG_LEVEL"
+	logFormatEnv     = "AFAKT_NEXT_LOG_FORMAT"
 )
 
 var (
 	errMissingDataDir = errors.New(
-		"a data folder is required: pass --data-dir or set AFAKT_STORAGE_ASSETS " +
+		"a data folder is required: pass --data-dir or set AFAKT_NEXT_STORAGE_ASSETS " +
 			"to an absolute path",
 	)
 	errRelativeDataDir = errors.New("data folder must be an absolute path")
@@ -61,7 +61,7 @@ type serverConfig struct {
 func (c serverConfig) apiSocket() string  { return filepath.Join(c.dataDir, apiSocketFile) }
 func (c serverConfig) linkSocket() string { return filepath.Join(c.dataDir, linkSocketFile) }
 
-// load parses flags and environment variables for afakt-server. It returns
+// load parses flags and environment variables for afakt-server-next. It returns
 // showVersion as true when --version was passed.
 //
 // The data folder has no default. Today's server uses the default folder on
@@ -127,7 +127,7 @@ func newRootCommand(
 	cmd := new(cobra.Command)
 	cmd.Use = programName
 	cmd.Short = "Start the afakt server"
-	cmd.Example = "  afakt-server --data-dir /var/lib/afakt-next"
+	cmd.Example = "  afakt-server-next --data-dir /var/lib/afakt-next"
 	cmd.Args = cli.WrapArgs(cobra.NoArgs)
 	cmd.SilenceErrors = true
 	cmd.SilenceUsage = true

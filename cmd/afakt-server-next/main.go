@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Command afakt-server runs the afakt server.
+// Command afakt-server-next runs the afakt server.
 package main
 
 import (

@@ -24,8 +24,8 @@ const (
 
 	temporalAddressFlag   = "temporal-address"
 	temporalNamespaceFlag = "temporal-namespace"
-	temporalAddressEnv    = "AFAKT_TEMPORAL_ADDRESS"
-	temporalNamespaceEnv  = "AFAKT_TEMPORAL_NAMESPACE"
+	temporalAddressEnv    = "AFAKT_NEXT_TEMPORAL_ADDRESS"
+	temporalNamespaceEnv  = "AFAKT_NEXT_TEMPORAL_NAMESPACE"
 )
 
 func addTemporalFlags(cmd *cobra.Command) {
