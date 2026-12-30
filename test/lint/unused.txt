@@ -168,3 +168,33 @@ internal/platform/events/nats/streams.go SingleServer
 internal/platform/events/nats/streams.go StreamError
 internal/platform/events/nats/streams.go createStream
 internal/platform/events/nats/streams.go enableJetStream
+
+# cmd/afakt-server-next of RFC 0018 will start its Temporal with them: tbhb-dev/afakt#3008.
+internal/platform/temporalserver/config.go serverConfig
+internal/platform/temporalserver/history.go checkFree
+internal/platform/temporalserver/history.go choosePorts
+internal/platform/temporalserver/history.go frontendPort
+internal/platform/temporalserver/history.go history
+internal/platform/temporalserver/history.go schemaTransaction.Exec
+internal/platform/temporalserver/history.go setUpSchema
+internal/platform/temporalserver/running.go Open
+internal/platform/temporalserver/running.go Running.Address
+internal/platform/temporalserver/running.go Running.Healthy
+internal/platform/temporalserver/running.go Running.LastPoll
+internal/platform/temporalserver/running.go Running.Namespace
+internal/platform/temporalserver/running.go Running.Stop
+internal/platform/temporalserver/server.go Server.GetDefaultNamespace
+internal/platform/temporalserver/server.go Server.GetFrontendHostPort
+internal/platform/temporalserver/server.go Server.Stop
+internal/platform/temporalserver/server.go Start
+
+# cmd/afakt-worker-next of RFC 0018 will take work from Temporal with them: tbhb-dev/afakt#3008.
+internal/platform/temporalworker/slots.go PollOptions
+internal/platform/temporalworker/slots.go slotSupplier.MarkSlotUsed
+internal/platform/temporalworker/slots.go slotSupplier.MaxSlots
+internal/platform/temporalworker/slots.go slotSupplier.ReleaseSlot
+internal/platform/temporalworker/slots.go slotSupplier.ReserveSlot
+internal/platform/temporalworker/slots.go slotSupplier.TryReserveSlot
+internal/platform/temporalworker/worker.go Run
+internal/platform/temporalworker/worker.go poll
+internal/platform/temporalworker/worker.go run
