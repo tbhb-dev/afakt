@@ -8,7 +8,7 @@ generated:
   at: "2026-12-30T17:20:00Z"
 x-afakt-relations: {part-of: [index.md]}
 tags: [security, web-ui, server]
-sidebar: {label: Security, order: 4}
+sidebar: {label: Security, order: 6}
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->

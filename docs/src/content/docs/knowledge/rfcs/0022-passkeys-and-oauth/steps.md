@@ -8,7 +8,7 @@ generated:
   at: "2026-12-30T17:20:00Z"
 x-afakt-relations: {part-of: [index.md]}
 tags: [security, web-ui, go]
-sidebar: {label: Order of work, order: 6}
+sidebar: {label: Order of work, order: 8}
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -23,7 +23,7 @@ One new module, `users`, in the layout of [RFC-0018](../0018-module-layout/index
 ```text
 internal/modules/users/
   user.go  passkey.go  session.go  signin.go
-  config.go                       limits of time
+  config.go                       limits of time, until they're settings
   actions/  events/  faults/
   afaktserver/                    for the server
   afakt/                          for the command
@@ -52,7 +52,7 @@ internal/modules/users/
 **The work starts after RFC-0018 and the first version of RFC-0019.** Each step is useful without the next one.
 
 1. **A Web UI RFC with mockups** for the pages: enrolling, signing in, the list of sessions, and typing a device code. This RFC says only what they do.
-2. **Passkeys and sessions** at a real HTTPS name. That's `users` with its tables, `afakt admin passkey` with `create`, `list`, and `delete`, and `afakt admin session delete`. The web UI then needs a session for everything but health and version.
+2. **Passkeys and sessions** at a real HTTPS name. That's `users` with its tables, `afakt admin passkey` with `create`, `list`, and `delete`, and `afakt admin session delete`. The web UI then has the sign-in page, and [behind it](sessions.md#from-a-web-ui-without-a-sign-in) the lists of sessions and passkeys.
 3. **The device code** for `afakt auth login`, with the API's own address, tokens, `status`, and `logout`. This also brings the approval with a passkey.
 4. **A browser on the same computer,** for `afakt auth login`. It becomes the default.
 5. **Your own computer** at `afakt.localhost`. A trial with Safari and 1Password comes first.
@@ -80,7 +80,7 @@ These change with the step that they belong to.
 | Page | Update |
 | --- | --- |
 | [Signing in to the web UI](../../engineering/architecture/web-ui/auth.md) | Rewritten, as [listed](sessions.md#changes-to-todays-design) |
-| [The web UI's backend](../../engineering/architecture/web-ui/bff.md) | The routes for signing in, a column for the session, the endpoints for programs, and the second address |
+| [The web UI's backend](../../engineering/architecture/web-ui/bff.md) | The routes for signing in, a column for the session, the endpoints for programs, and the [address of the REST API](addresses.md) |
 | [RFC-0018](../0018-module-layout/index.md) | The module `users`, the group `auth`, and the [open routes](../0018-module-layout/wiring.md#who-can-call) |
 | [Audited actions](../../engineering/architecture/audit/actions.md#sign-ins) | The [new actions](security.md#audit-records) |
 | [Access to secrets](../../engineering/architecture/secrets/access.md#reaching-the-server) | What a signed-in person may do over the network |

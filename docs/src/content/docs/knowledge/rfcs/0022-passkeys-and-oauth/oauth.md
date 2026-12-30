@@ -20,22 +20,9 @@ OAuth lets a program act for a person without ever having the person's passkey. 
 
 On the server's own machine, `afakt` goes on using the Unix socket, without a sign-in.
 
-## Two addresses
+## Addresses
 
-| Address | For | Key |
-| --- | --- | --- |
-| `https://afakt.example.com` | Browsers, and the endpoints of this page | `web_origin`, as today |
-| `https://afakt-api.example.com`, or another port of the first name | The API for programs, with a token | `server.api_origin` (new) |
-
-**The web UI's address [refuses an API request](../../../../../requirements/server/web-other-sites.yaml) that doesn't come from its own page.** A command isn't a browser, and doesn't send what that check looks for. For that reason, the API for programs has a listener of its own, which takes only tokens and ignores cookies. The other way round, the web UI's API ignores tokens.
-
-A person types only the first address. The command reads the second one from the metadata, in the field [`protected_resources`](https://www.rfc-editor.org/rfc/rfc9728.html#section-4).
-
-One address for both would need a weaker rule: refuse a request without the browser's header, unless it has a token. That's possible, but each route would then have two ways in.
-
-**A path at the web UI's address, such as `/api/programs/`, lost too.** It would take only tokens. A second address costs a name, a certificate, and a route in the ingress, and the path would save these. But two approved rules hold for that whole address: it [never passes a request on to the API's router](../../../../../rules/engineering/web-bff.yaml#web-bff-014), and it [refuses each API request without the browser's header](../../../../../rules/engineering/web-bff.yaml#web-bff-015). Both would need an exception, and a mistake in matching the path could then open the whole API where browsers are.
-
-**Another port of the first name is the cheaper form of the second address.** The name and its certificate stay the same, and the ingress gets one more port with a route.
+The endpoints of this page are at the web UI's address, where the browser is. The REST API has [a listener and an address of its own](addresses.md), and takes only access tokens.
 
 ## Endpoints
 
@@ -50,8 +37,9 @@ One address for both would need a weaker rule: refuse a request without the brow
 
 - **The three `POST` endpoints are for programs.** They refuse a request from a page in a browser.
 - **The metadata lists what the server can do today.** The step that adds a grant also adds it there.
-- **With only the device code, the metadata has no `response_types_supported`.** RFC 8414 [requires that field](https://www.rfc-editor.org/rfc/rfc8414.html#section-2), and also says that one with zero elements [must stay out](https://www.rfc-editor.org/rfc/rfc8414.html#section-3.2). There's no value for it in that step, and an invented one would promise a grant that doesn't exist. Only the `afakt` command reads the document then, and it doesn't need the field.
+- **Until the second step, the metadata is afakt's own form of RFC 8414.** It has no `response_types_supported`. The standard [requires that field](https://www.rfc-editor.org/rfc/rfc8414.html#section-2), and also says that one with zero elements [must stay out](https://www.rfc-editor.org/rfc/rfc8414.html#section-3.2). There's no value for it with only the device code, and an invented one would promise a grant that doesn't exist. Another program that follows the standard may refuse the document. Only the `afakt` command reads it then, and doesn't need the field. With the second step, the document follows the standard.
 - **There's no endpoint to register a client,** and none to look up a token. The server checks its own.
+- **The command refuses metadata of another server.** `issuer` has to be [the same address](https://www.rfc-editor.org/rfc/rfc8414.html#section-3.3) that the person typed. The command compares the two before it uses any endpoint from the document.
 
 | Step | Fields of the metadata |
 | --- | --- |
@@ -93,7 +81,9 @@ Signed in as operator.
 - **The person types the code.** A link that already contains the code would be easier, but then a stranger's link and one click would be enough.
 - **The page shows which computer asks.** The person sees the name that it gave, and its [network address](security.md#network-addresses) where the server knows it. The page tells them to go on only if they started this sign-in themselves a moment ago, and to say no if a workload shows the code. [Nobody signs in from a workload](security.md#who-never-gets-in-this-way).
 - **The approval needs the [passkey](sessions.md#approvals),** and not only the session.
-- **The code ends after 5 minutes,** and works once.
+- **The code ends after 5 minutes.**
+- **An approved code gives tokens once.** On either database, the server uses up the code and creates the tokens in one transaction. If two requests come at the same moment, one gets tokens.
+- **A late question can't undo an approval.** While the command waits, it asks every five seconds, and the server writes down when. That write changes only the time. With the library's plain form of it, a question that started before the yes could write the old state back.
 - **Only a signed-in person can try codes.** After five wrong ones, the session waits. A code has eight letters out of 20, as the standard suggests.
 
 ### A browser on the same computer
@@ -103,22 +93,23 @@ This is the second step, and then the default. The command opens a port on `127.
 - **A stolen code is useless without the command's secret.** The command sends that secret only to the token endpoint, and it never goes through the browser. That's the job of [PKCE](https://www.rfc-editor.org/rfc/rfc7636.html), here always with the method `S256`. The server refuses a request for an authorization code without PKCE, and an authorization code without its secret.
 - **A stranger gains nothing from the address,** because the browser takes the code to its own computer.
 - **The server compares the whole redirect address, except for its port,** as the [standard for native apps](https://www.rfc-editor.org/rfc/rfc8252.html#section-7.3) requires.
+- **Each server has a callback path of its own,** `/callback/` with a hash of its issuer. The command keeps the full redirect address of each sign-in, with its port, and takes an answer only at [that same address](https://www.rfc-editor.org/rfc/rfc8252.html#section-8.10) and with the right `state`. A hostile server then can't get the code of another one.
 - **The page goes to that address with a script.** The web UI's policy (`form-action 'self'`) would stop a form that ends up there.
 - **`--device` picks the device code.** The command also picks it by itself in an SSH session, or when it can't find a browser.
 
 ## Tokens
 
-| Token | Starts with | Lasts (proposed) |
+| Token | Starts with | Lasts |
 | --- | --- | --- |
 | Access token | `afakt_at_` | 1 hour |
-| Refresh token | `afakt_rt_` | 30 days without use, and 90 days after the sign-in at the latest |
+| Refresh token | `afakt_rt_` | 30 days without use, and 90 days after the sign-in at the latest. The [last access token](limits.md) ends then, too |
 | Device code | `afakt_dc_` | 5 minutes |
 | Authorization code | `afakt_ac_` | 1 minute |
 
 - **Each token is random, without any content.** A signed one, such as a JSON Web Token (JWT), helps when others check it without the server. Nobody else checks them here, and the server couldn't take back a signed one before its end.
 - **The prefix helps to find a leaked token,** such as with a scanner for secrets.
 - **The database has only a part of each token,** its signature, which nobody can turn into the token. The key for those signatures is one of the [server's own keys](../../engineering/architecture/secrets/stores.md), beside the secrets.
-- **Each renewal brings a new refresh token** and uses up the old one. If a used one comes back, two programs have it, and either could be the thief. The server then [ends the whole sign-in](https://www.rfc-editor.org/rfc/rfc9700.html#section-4.14.2).
+- **Each renewal brings a new refresh token** and uses up the old one. If a used one comes back, two programs have it, and either could be the thief. The server then [ends the whole sign-in](https://www.rfc-editor.org/rfc/rfc9700.html#section-4.14.2). For that, the store keeps used tokens until the sign-in ends, and returns the original grant together with the error. Without the grant, the library doesn't know what to end.
 - **Commands that run at the same moment must not look like a thief.** Before a renewal, the command takes a lock on a file, and then reads the stored tokens again. If another command has renewed them in the meantime, it uses those and doesn't renew. Otherwise, it holds the lock until it has saved the new tokens. When the network loses the answer to a renewal, the person signs in again.
 
 ### Scopes
@@ -151,11 +142,13 @@ The web UI lists these sign-ins with the name of the computer and the last use, 
 
 ### What stays on the person's computer
 
-**The tokens go into the system's own store,** which is the Keychain, the Secret Service, or the Credential Manager. The configuration file has only the server's address.
+**The tokens go into the system's own store,** which is the Keychain, the Secret Service, or the Credential Manager. The configuration file has the server's address.
 
 **Of these three, only the Keychain has an adapter on `main`.** The ones for the Secret Service on Linux and the Credential Manager on Windows are missing, although the page on the [secret store](../../engineering/architecture/secrets/stores.md#adapters) describes them. On those systems, each call to the system's store fails. The code for the Keychain moves to `internal/platform/osdrivers`, because the command needs it too. Until the other two exist, Linux and Windows count as machines without a store.
 
 **On a machine without such a store, the person has to decide.** There, `afakt auth login` stops and shows the option `--token-file PATH`, for a file that only the user can read. It never picks that by itself, because every program of the same user can read such a file without a prompt.
+
+**Later commands find that file through the configuration.** `afakt auth login` writes its full path there, as `token_file` beside the server's address. `afakt auth status` shows it, and `afakt auth logout` deletes the file and that line.
 
 ## The parts of OpenID Connect that are missing
 
@@ -206,9 +199,34 @@ This comes from the code of the library's version 0.4.10. The [trial](trials.md#
 | RFC 8628, 5.4: the person knows what they approve | Leaves out the link with the code by default | The page with the computer, and the passkey |
 | [RFC 7636](https://www.rfc-editor.org/rfc/rfc7636.html): no code without PKCE, and only `S256` | Yes for a public client, but only if afakt registers the part for PKCE. Without it, the trial got a code | Register that part, and leave the options for `plain` and for no PKCE off |
 | [RFC 9700](https://www.rfc-editor.org/rfc/rfc9700.html), 2.1: the exact redirect address | Yes, except for the port of a loopback address | Keep the address in the client's entry |
-| RFC 9700, 4.14.2: a used refresh token ends the sign-in | Yes. With two requests at once, only if the store has transactions | A store with transactions |
+| RFC 9700, 4.14.2: a used refresh token ends the sign-in | Yes. With two requests at once, only if the store has transactions | A store with transactions, which returns the original grant with a used token |
 | RFC 9700, 4.11.2: no redirect before the person has signed in | No | Check the session first, also before an error goes back |
 | RFC 9700, 2.6, 4.2.4, and 4.16: other sites can't read an answer or show the page in a frame, and don't get its address | No | The [headers of the web UI](../../engineering/architecture/web-ui/bff.md#checks-of-each-request), on `/device` and `/oauth/authorize` too |
 | A limit on started device codes and sign-ins | No | A limit for each address and one for all |
 
 In the `afakt` command, `golang.org/x/oauth2` speaks both grants. It's among afakt's modules already.
+
+### Obligations for afakt's own parts
+
+The library covers most of the standards. These obligations are afakt's, or need something from it:
+
+| Obligation | Section | Who |
+| --- | --- | --- |
+| Show the address and the user code, also if a browser opens by itself | [RFC 8628](https://www.rfc-editor.org/rfc/rfc8628.html#section-3.3), 3.3.1 | `afakt` |
+| Wait five seconds longer after each `slow_down` | RFC 8628, 3.5 | `golang.org/x/oauth2` |
+| After a lost connection, ask less often and go on | RFC 8628, 3.5 | `afakt`, because `golang.org/x/oauth2` stops with an error |
+| Limit the wrong user codes | RFC 8628, 5.1 | The server |
+| Say on the page that a device gets access, and which | RFC 8628, 5.4 | The server's page |
+| A new random verifier for each sign-in, with `S256` | [RFC 7636](https://www.rfc-editor.org/rfc/rfc7636.html#section-4.1), 4.1 and 4.2 | `golang.org/x/oauth2`, called by `afakt` |
+| Keep the challenge with the code, and compare the verifier | RFC 7636, 4.4 and 4.6 | The library, with afakt's store |
+| Use the person's own browser, and never a window inside the program | [RFC 8252](https://www.rfc-editor.org/rfc/rfc8252.html#section-8.12), 8.12 | `afakt` |
+| Listen on the loopback address only, and only during the sign-in | RFC 8252, 8.3 | `afakt` |
+| No approval of a public client without asking the person | RFC 8252, 8.6 | The server's page |
+| A callback for each server, compared as a whole | RFC 8252, 8.10 | Both |
+| `issuer` is the address that the person typed | [RFC 8414](https://www.rfc-editor.org/rfc/rfc8414.html#section-3.3), 3.3 | `afakt` |
+| Leave out empty fields of the metadata | RFC 8414, 3.2 | The server, which writes the document until the second step |
+| Refuse a verifier for a code that had no challenge | [RFC 9700](https://www.rfc-editor.org/rfc/rfc9700.html#section-4.8.2), 4.8.2 | The library |
+| Never redirect with the status 307 | RFC 9700, 4.12 | The server's page, which moves on with a script |
+| Take nothing from a header that a client could have sent through the proxy | RFC 9700, 4.13 | The server, which [believes no such header](addresses.md) |
+| New refresh tokens at each renewal, and an end after a used one | RFC 9700, 4.14.2 | The library, with afakt's store |
+| No other site can show the pages in a frame | RFC 9700, 4.16 | The server's headers |

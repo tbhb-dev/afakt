@@ -1,10 +1,10 @@
 ---
 type: RFC
 title: Passkeys and an OAuth server
-description: Proposes that people sign in to afakt with a passkey that they enroll from the server's own machine, and that afakt is the OAuth server for its own command.
+description: People sign in to afakt with a passkey that they enroll from the server's own machine, and afakt is the OAuth server for its own command.
 x-afakt-id: 01mb3yy3gses8v176j5ehb68qs
 x-afakt-label: RFC-0022
-x-afakt-rfc-status: draft
+x-afakt-rfc-status: approved
 generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-30T17:20:00Z"
@@ -35,7 +35,13 @@ The operator decided these points:
 - afakt is an OAuth server and not an OpenID Connect provider.
 - Its first use is the device code. Mobile and native clients come later, with an authorization code and Proof Key for Code Exchange (PKCE).
 
-**Everything else in these pages is a proposal.** afakt hasn't built any of it.
+**The operator approved the rest of these pages on 2026-12-30, and afakt hasn't built any of it.** Their approval includes these five points:
+
+- **A [browser on the same computer](oauth.md#a-browser-on-the-same-computer) follows right after the device code,** and is then the default there. Somebody can trick a person into approving a stranger's device code, and with a browser on the same computer that's much harder. SSH and machines without a browser still get the device code.
+- **[Your own computer](enrolling.md#your-own-computer) waits.** The web UI at `afakt.localhost` has no sign-in until its step.
+- **The operator compares a [number from the page](enrolling.md#the-number) in the terminal** before a new passkey counts. Browsers keep the address with the code in their history, also when the page removes it at once. With the number, a stranger who finds the code can't enroll anything.
+- **A person signs in to the web UI again** after 12 hours without use, and after 7 days at the latest. For the `afakt` command, it's 30 and 90 days. These and all other limits are [settings](limits.md).
+- **The API for programs has [an address of its own](oauth.md#addresses).** People still only type the web UI's address.
 
 ## The smallest version
 
@@ -64,31 +70,23 @@ The [device code](oauth.md#approval-from-another-device) for the `afakt` command
 | --- | --- |
 | [Enrolling a passkey](enrolling.md) | Accounts, the path from the command to the stored passkey, names of the server, lost devices, and backups |
 | [Sessions and approvals](sessions.md) | Signing in, the session of the web UI, what replaces today's design, and approvals |
-| [The OAuth server](oauth.md) | Endpoints, clients, grants, tokens, the commands, life without OpenID Connect, and libraries |
+| [The OAuth server](oauth.md) | Endpoints, clients, grants, tokens, the commands, life without OpenID Connect, libraries, and what the standards require |
+| [Addresses and proxies](addresses.md) | The server's listeners, and a server behind a private network's proxy |
+| [Limits](limits.md) | Each limit of time and number, its value, and what goes wrong with a higher or lower one |
 | [Security](security.md) | Who never gets in, threats with their answers, and what the first version doesn't protect against |
 | [Tests and trials](trials.md) | What a trial found out about virtual passkeys and two OAuth libraries, and the tests that follow from it |
 | [Order of work](steps.md) | Where the code goes, the steps, work left out, and pages that change after approval |
 
-## Proposals from the security review
+## The security review
 
-The operator has read these and hasn't ruled on them. This RFC checked each one:
+A security review before this RFC proposed these points, and each one is in the design:
 
-| Proposal | Here |
+| Point | Here |
 | --- | --- |
-| `list` beside `create` and `delete` | Yes. Nobody can delete the right passkey without a list |
-| A code that works once, for a short time, and a server that keeps only its hash | Yes, and stricter. The hash is only in memory, and the [terminal has to confirm](enrolling.md#the-number) the result |
-| The command needs the server's Unix socket | Yes, the one for administration, which only the server's own account can open |
-| Each enrollment and each deletion is in the audit log | Yes, in the same transaction |
-| The server needs its lasting HTTPS name before the first enrollment | Yes. The command refuses to run without one |
-| Metadata at `/.well-known/oauth-authorization-server` | Yes, as [RFC 8414](https://www.rfc-editor.org/rfc/rfc8414.html) has it |
-| PKCE with a loopback address where a browser is on the same machine, and the device code elsewhere | Yes, as the step right after the device code. See the first question |
-
-## Questions
-
-| # | Question | Recommendation |
-| --- | --- | --- |
-| 1 | You named the device code first. May the sign-in through a [browser on the same computer](oauth.md#a-browser-on-the-same-computer) follow right after it, and then be the default there? | Yes. Somebody can trick a person into approving a stranger's device code. With a browser on the same computer, that trick fails. SSH and machines without a browser still get the device code |
-| 2 | May [your own computer](enrolling.md#names-of-the-server) wait? Until its step, the web UI at `afakt.localhost` shows only the server's health and version | Yes. The standard allows a page without HTTPS at `localhost`, and doesn't mention names below it. A trial in Safari is still missing |
-| 3 | Before a new passkey counts, should you compare a [number from the page](enrolling.md#the-number) in the terminal? It's one more step in your command | Yes. Browsers keep the address with the code in their history, also when the page removes it at once. With the number, a stranger who finds the code can't enroll anything |
-| 4 | How often do you want to sign in again? | The web UI after 12 hours without use, and after 7 days at the latest. The `afakt` command after 30 days without use, and after 90 days at the latest |
-| 5 | May the API for programs have [an address of its own](oauth.md#two-addresses), such as a second name or port? | Yes. The web UI's address refuses every API request that doesn't come from its own page, and one address for both would weaken that rule. It costs one more port in the ingress, or a second name with a certificate. You still only type the web UI's address |
+| `list` beside `create` and `delete` | Nobody can delete the right passkey without a list |
+| A code that works once, for a short time, and a server that keeps only its hash | Stricter. The hash is only in memory, and the [terminal has to confirm](enrolling.md#the-number) the result |
+| The command needs the server's Unix socket | The one for administration, which only the server's own account can open |
+| Each enrollment and each deletion is in the audit log | In the same transaction |
+| The server needs its lasting HTTPS name before the first enrollment | The command refuses to run without one |
+| Metadata at `/.well-known/oauth-authorization-server` | As [RFC 8414](https://www.rfc-editor.org/rfc/rfc8414.html) has it |
+| PKCE with a loopback address where a browser is on the same machine, and the device code elsewhere | As the step right after the device code |

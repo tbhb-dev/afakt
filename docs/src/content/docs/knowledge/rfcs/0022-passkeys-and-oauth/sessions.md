@@ -35,7 +35,7 @@ A session is a row in the table `sessions`. The browser has two random values of
 
 **No OAuth token ever gets to the page.** An earlier trial compared a session in the server with tokens in the page. An injected script could read the tokens, and not the cookie.
 
-| Limit | Value (proposed) |
+| [Limit](limits.md) | Value |
 | --- | --- |
 | Without use | 12 hours. Requests that the page sends by itself don't count |
 | In total | 7 days |
@@ -63,10 +63,13 @@ The page on [signing in](../../engineering/architecture/web-ui/auth.md) is a dra
 
 ### From a web UI without a sign-in
 
+Today, the web UI is an empty frame: a header with the name `afakt`, and a navigation without entries. Its address answers no request to the API. The design has routes for the server's health and version there, and nobody has built them.
+
 An update brings the sign-in, and there's no switch for the old way.
 
 - **With an HTTPS address in `web_origin`,** the server shows the sign-in page from its first start with the new version. The operator runs `afakt admin passkey create` once.
-- **Anybody can read health and version,** as [required](../../../../../requirements/server/web-server-state.yaml). Everything else needs a session. That includes every screen with a module's data.
+- **The first step shows a signed-in person their sessions and passkeys,** with a button to sign out. Whoever isn't signed in sees the sign-in page.
+- **The server's health and version come with [their own screen](../../../../../requirements/server/web-server-state.yaml).** In its design, anybody can read these two without a session. Everything else needs one, and that includes every screen with a module's data.
 - **With another address,** nothing changes before the step for your own computer.
 - **The closed [list of routes](../../engineering/architecture/web-ui/bff.md#routes) stays.** It gets a column that says which routes need a session. The server refuses each route that isn't in the list, also with a session.
 - **The limit to private addresses stays,** because health and version are still open to anybody who can connect.

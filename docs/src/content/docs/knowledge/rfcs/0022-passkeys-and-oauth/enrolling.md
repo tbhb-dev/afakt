@@ -100,7 +100,7 @@ A passkey belongs to one host name, the [relying party ID](https://www.w3.org/TR
 
 A later step brings the sign-in there, with `afakt.localhost` as the relying party ID. It keeps the [second name](../../engineering/architecture/web-ui/auth.md#a-fixed-name-and-an-old-page), and the server accepts answers only from that full address. An old service worker at the first name could still request a passkey, but its answer would have the wrong address.
 
-Until then, a server without an HTTPS name has no sign-in. Its web UI shows only the health and the version, as [required](../../../../../requirements/server/web-server-state.yaml).
+Until then, a server without an HTTPS name has no sign-in, and its web UI stays the [empty frame](sessions.md#from-a-web-ui-without-a-sign-in), as today.
 
 ## Lost devices and deleting
 

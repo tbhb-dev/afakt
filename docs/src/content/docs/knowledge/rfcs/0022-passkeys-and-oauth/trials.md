@@ -8,7 +8,7 @@ generated:
   at: "2026-12-30T17:20:00Z"
 x-afakt-relations: {part-of: [index.md]}
 tags: [security, web-ui]
-sidebar: {label: Tests and trials, order: 5}
+sidebar: {label: Tests and trials, order: 7}
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
