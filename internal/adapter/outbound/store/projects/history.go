@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package records
+package projects
 
 import (
 	"context"
@@ -83,9 +83,21 @@ func (s Store) insertRevision(
 		happened_at, reason, changed_fields, source_url)
 		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`
 
-	_, err = transaction.ExecContext(ctx, query, key, project, change.Kind, record, change.Revision,
-		change.Actor.Kind, actor, s.timeValue(change.HappenedAt), dialect.Optional(change.Reason),
-		string(fields), dialect.Optional(change.SourceURL))
+	_, err = transaction.ExecContext(
+		ctx,
+		query,
+		key,
+		project,
+		change.Kind,
+		record,
+		change.Revision,
+		change.Actor.Kind,
+		actor,
+		s.database.TimeValue(change.HappenedAt),
+		dialect.Optional(change.Reason),
+		string(fields),
+		dialect.Optional(change.SourceURL),
+	)
 	if err != nil {
 		return fmt.Errorf("write revision: %w", err)
 	}
