@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "gooseutil",
+    srcs = ["resolve.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/pressly/goose/v3/internal/gooseutil",
+    importpath = "github.com/pressly/goose/v3/internal/gooseutil",
+    visibility = ["//vendor/github.com/pressly/goose/v3:__subpackages__"],
+)

@@ -2,9 +2,10 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-# Runs the store contracts and the server's secret tests against Postgres 18 and
-# PgBouncer in transaction mode. Both test programs skip without a database, so
-# this fails when anything it needs is missing, and when either program skips.
+# Runs the store contracts, the server's secret tests, and the PostgreSQL tests of the
+# database and events packages and of the modules' stores against Postgres 18 and PgBouncer
+# in transaction mode. The test programs skip without a database, so this fails when anything it needs is missing,
+# and when a program skips.
 # Bazel's cache can't see the version of PgBouncer, which comes from the host.
 set -euo pipefail
 
@@ -14,6 +15,7 @@ die() {
 }
 
 store=${1:?} server=${2:?}
+shift 2
 export PATH="$PATH:/usr/sbin:/usr/bin"
 scratch=$(mktemp -d "${TEST_TMPDIR:?}/store.XXXXXX")
 pooler_pid=
@@ -100,19 +102,29 @@ export AFAKT_TEST_POSTGRES="host=127.0.0.1 port=$port user=postgres dbname=postg
 export AFAKT_TEST_PGBOUNCER="host=127.0.0.1 port=$pooler_port sslmode=disable"
 export AFAKT_TEST_SERVER_POSTGRES="${AFAKT_TEST_POSTGRES/dbname=postgres/dbname=afakt_server_test}"
 # With coverage on, each program writes the same go.cover in the outputs folder, and the
-# second would overwrite the first. Keep the first one, and add it to the second one's
-# without its mode line.
+# next would overwrite it. So set each one aside, and join them at the end, with one mode
+# line.
 profile=${TEST_UNDECLARED_OUTPUTS_DIR:-$scratch}/go.cover
-"$store" -rapid.checks=40 -rapid.nofailfile -test.v | tee "$scratch/store.out"
-if [[ -f $profile ]]; then mv "$profile" "$scratch/store.cover"; fi
-"$server" -rapid.nofailfile -test.v | tee "$scratch/server.out"
-if [[ -f $scratch/store.cover ]]; then
+programs=0
+# run PROGRAM [FLAG...]: run one test program, and keep what it writes.
+run() {
+  programs=$((programs + 1))
+  "$@" -test.v | tee "$scratch/$programs.out"
+  if [[ -f $profile ]]; then mv "$profile" "$scratch/$programs.cover"; fi
+}
+run "$store" -rapid.checks=40 -rapid.nofailfile
+run "$server" -rapid.nofailfile
+for program in "$@"; do
+  run "$program"
+done
+for cover in "$scratch"/*.cover; do
+  [[ -f $cover ]] || continue
   if [[ -f $profile ]]; then
-    tail -n +2 "$scratch/store.cover" >>"$profile"
+    tail -n +2 "$cover" >>"$profile"
   else
-    mv "$scratch/store.cover" "$profile"
+    cp "$cover" "$profile"
   fi
-fi
-if grep -q -- '--- SKIP' "$scratch/store.out" "$scratch/server.out"; then
+done
+if grep -q -- '--- SKIP' "$scratch"/*.out; then
   die "a test skipped, so it didn't reach the database"
 fi

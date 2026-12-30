@@ -1,0 +1,59 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+
+repo_files()
+
+go_library(
+    name = "store",
+    srcs = [
+        "connection_repo.go",
+        "installation_repo.go",
+        "integration_repo.go",
+        "repository_repo.go",
+        "store.go",
+    ],
+    embedsrcs = [
+        "migrate/postgresql/20261230125301_create_forge_connections.sql",
+        "migrate/postgresql/20261230125302_create_forge_installations.sql",
+        "migrate/postgresql/20261230125303_create_integrations.sql",
+        "migrate/postgresql/20261230125304_create_repositories.sql",
+        "migrate/sqlite/20261230125301_create_forge_connections.sql",
+        "migrate/sqlite/20261230125302_create_forge_installations.sql",
+        "migrate/sqlite/20261230125303_create_integrations.sql",
+        "migrate/sqlite/20261230125304_create_repositories.sql",
+    ],
+    importpath = "go.tbhb.dev/afakt/internal/modules/forge/internal/store",
+    visibility = ["//internal/modules/forge:__subpackages__"],
+    deps = [
+        "//internal/modules/forge",
+        "//internal/modules/forge/internal/app",
+        "//internal/platform/database",
+        "//internal/platform/events",
+        "//internal/platform/history",
+        "//internal/platform/idbytes",
+        "//internal/platform/typeid",
+    ],
+)
+
+go_test(
+    name = "store_test",
+    srcs = ["store_test.go"],
+    visibility = [
+        "//:__pkg__",
+        "//ci/run:__pkg__",
+    ],
+    deps = [
+        ":store",
+        "//internal/modules/forge/internal/store/storetest",
+        "//internal/platform/database",
+        "//internal/platform/database/postgres",
+        "//internal/platform/database/sqlite",
+        "//internal/platform/events",
+        "//internal/platform/testutil/pgtest",
+        "//internal/platform/testutil/sqlitetest",
+    ],
+)
