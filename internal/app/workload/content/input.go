@@ -5,6 +5,7 @@ package content
 
 import (
 	"context"
+	"fmt"
 	"io"
 
 	"go.tbhb.dev/afakt/internal/domain/workload"
@@ -70,4 +71,25 @@ func readInput(size int64, digest string, body io.Reader) ([]byte, error) {
 	}
 
 	return data, nil
+}
+
+// ReadInput returns the input of a start for the worker that has claimed it,
+// once the bytes in the store have the recorded size and digest. An input that's
+// gone or damaged is [workload.ErrContentDamaged], never a shorter answer.
+func (s *Service) ReadInput(
+	ctx context.Context, request workload.InputRequest,
+) (workload.Input, error) {
+	var none workload.Input
+
+	stored, err := s.records.ClaimedInput(ctx, request)
+	if err != nil {
+		return none, err
+	}
+
+	data, err := s.readPart(ctx, stored)
+	if err != nil {
+		return none, fmt.Errorf("read the input: %w", err)
+	}
+
+	return workload.Input{Data: data, Digest: stored.Digest}, nil
 }

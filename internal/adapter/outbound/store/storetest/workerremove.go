@@ -27,10 +27,10 @@ func WorkerRemoval(t *testing.T, first, second records.Store, database *sql.DB) 
 	// Only this ID at this revision goes away, and only once.
 	const later = 2
 
-	wantError(t, second.RemoveWorker(ctx, report.ID, later), worker.ErrStale)
-	wantError(t, second.RemoveWorker(ctx, workerPrefix+"2", 1), worker.ErrStale)
-	must(t, second.RemoveWorker(ctx, report.ID, 1))
-	wantError(t, second.RemoveWorker(ctx, report.ID, 1), worker.ErrStale)
+	wantError(t, removeWorker(t, second, report.ID, later), worker.ErrStale)
+	wantError(t, removeWorker(t, second, workerPrefix+"2", 1), worker.ErrStale)
+	must(t, removeWorker(t, second, report.ID, 1))
+	wantError(t, removeWorker(t, second, report.ID, 1), worker.ErrStale)
 
 	// The name is free at once, and no report of the removed ID takes it back.
 	other := sample(workerPrefix+"2", "studio")
@@ -45,6 +45,15 @@ func WorkerRemoval(t *testing.T, first, second records.Store, database *sql.DB) 
 	execute(t, database, "DELETE FROM workers")
 	beside(t, first, second, database)
 	execute(t, database, "DELETE FROM workers")
+}
+
+// removeWorker removes a worker without force.
+func removeWorker(t *testing.T, store records.Store, id string, revision uint64) error {
+	t.Helper()
+
+	_, err := store.RemoveWorker(t.Context(), id, revision, false)
+
+	return errors.Join(err)
 }
 
 // beside runs a removal and a report at once, many times. Whichever comes first, the
@@ -67,7 +76,7 @@ func beside(t *testing.T, first, second records.Store, database *sql.DB) {
 
 		go func() { done <- first.SaveWorkerReport(ctx, report) }()
 
-		must(t, second.RemoveWorker(ctx, report.ID, 1))
+		must(t, removeWorker(t, second, report.ID, 1))
 
 		err := <-done
 		if err != nil && !errors.Is(err, worker.ErrRemoved) {
@@ -128,7 +137,7 @@ func WorkerRemovalOrders(t *testing.T, first records.Store, database *sql.DB) {
 	}), worker.ErrRemoved)
 
 	// The report is first: the removal that waited for it still removes the worker.
-	must(t, during(touch, func() error { return first.RemoveWorker(ctx, report.ID, 1) }))
+	must(t, during(touch, func() error { return removeWorker(t, first, report.ID, 1) }))
 
 	_, err := first.ReadWorker(ctx, report.ID)
 	wantError(t, err, worker.ErrNotFound)

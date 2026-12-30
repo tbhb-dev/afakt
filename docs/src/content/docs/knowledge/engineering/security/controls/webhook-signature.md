@@ -1,0 +1,99 @@
+---
+type: Security Control
+title: "Signature on each webhook (C19)"
+sidebar:
+  order: 19
+description: "The server publishes an event only for a webhook that its secret signed, and keeps none of its free text."
+tags: [afakt, security, controls]
+status: draft
+updated: "2026-12-29"
+x-afakt-id: 01mb27y1dbf2k9e1m17w0c6kb4
+x-afakt-label: C19
+x-afakt-tested: automated
+x-afakt-values:
+  - text: 5 MiB
+    file: internal/adapter/inbound/webhook/github.go
+    code: "maxPayload = 5 << 20"
+x-afakt-relations:
+  mitigates:
+    - ../threats/forged-webhook.md
+    - ../threats/webhook-flood.md
+    - ../threats/strangers-text-in-a-webhook.md
+    - ../threats/receiver-takeover.md
+x-afakt-code:
+  - file: internal/adapter/inbound/webhook/github.go
+    names: [GitHub, signedBody, translate]
+  - file: internal/adapter/inbound/webhook/secret.go
+    names: [ReadSecret]
+x-afakt-requirements:
+  - id: signed
+    text: An event comes only from a body that the secret signed.
+    evidence:
+      - test: internal/bootstrap/server/server_internal_test.go#TestPullRequestWebhook
+        shows: stand-in
+  - id: unsigned-unread
+    text: A request gets 401, and the receiver doesn't read its body, if it has no signature or the server has no secret.
+    evidence:
+      - test: internal/adapter/inbound/webhook/github_test.go#TestGitHub
+        shows: stand-in
+      - test: internal/adapter/inbound/webhook/github_test.go#TestGitHubWithoutSecret
+        shows: stand-in
+  - id: body-size
+    text: A body over 5 MiB gets 413 and publishes nothing.
+    evidence:
+      - test: internal/adapter/inbound/webhook/github_test.go#TestGitHub
+        shows: stand-in
+  - id: identifiers-only
+    text: An event has only identifiers, a commit's ID, and times, and no other text from the body.
+    evidence:
+      - test: internal/bootstrap/server/server_internal_test.go#TestPullRequestWebhook
+        shows: stand-in
+  - id: wrong-form
+    text: A signed value in the wrong form gets 422, and the log has the field's name without the value.
+    evidence:
+      - test: internal/adapter/inbound/webhook/github_test.go#TestGitHub
+        shows: stand-in
+  - id: masked
+    text: The secret prints only as a mask.
+    evidence:
+      - test: internal/adapter/inbound/webhook/secret_test.go#TestWebhookSecretFile
+        shows: stand-in
+---
+
+# Signature on each webhook (C19)
+
+| Satisfies | Mitigates | Tested |
+| --- | --- | --- |
+| None | [R14](../threats/forged-webhook.md), [R16](../threats/webhook-flood.md), [R17](../threats/strangers-text-in-a-webhook.md), [R19](../threats/receiver-takeover.md) | Yes |
+
+## How it works
+
+The receiver refuses a request without a signature, and each request if the server has no [secret](../assets/webhook-secret.md). It does that before it looks at the body or its size. Go's HTTP server may still read a small rest of such a body from the connection, and then throws it away. With both, the receiver reads the body, up to 5 MiB. It compares the body's HMAC-SHA256 under the secret with `X-Hub-Signature-256` in constant time. A test checks the answers, but not the timing.
+
+From a signed `pull_request` webhook, it decodes only the fields that the event needs. These are the numbers of the pull request, the repository, and the installation, the ID of the head commit, and the time of the last change, each in the expected form. The ID of the installation and the time may be missing. An event's ID comes from the `X-GitHub-Delivery` header, which may have only letters, digits, and hyphens. Last, it adds the time of arrival and publishes the event to NATS. Any other signed event gets 204.
+
+The route doesn't change any record in afakt's database. It writes the event and nothing else.
+
+## Requirements
+
+| What must be true | Tests |
+| --- | --- |
+| An event comes only from a body that the secret signed. | `TestPullRequestWebhook` |
+| A request gets 401, and the receiver doesn't read its body, if it has no signature or the server has no secret. | `TestGitHub`, `TestGitHubWithoutSecret` |
+| A body over 5 MiB gets 413 and publishes nothing. | `TestGitHub` |
+| An event has only identifiers, a commit's ID, and times, and no other text from the body. | `TestPullRequestWebhook` |
+| A signed value in the wrong form gets 422, and the log has the field's name without the value. | `TestGitHub` |
+| The secret prints only as a mask. | `TestWebhookSecretFile` |
+
+## Limits
+
+- The signature covers the body alone. Somebody with a signed body can [send it again](../threats/repeated-webhook.md) under another delivery ID.
+- The receiver doesn't check which repository or installation a webhook is about.
+- To check a signature, it has to read the whole body. A request with a made-up signature takes as much memory as a real one.
+- The server doesn't limit connections, bodies in memory, or the rate of requests ([R16](../threats/webhook-flood.md)).
+- The receiver doesn't log a refused signature.
+- The server accepts a secret of any length, even one character, and reads it only at its start.
+
+## Source files
+
+`GitHub`, `signedBody`, and `translate` in [`github.go`](../../../../../../../../internal/adapter/inbound/webhook/github.go) check a webhook and make its event. `ReadSecret` in [`secret.go`](../../../../../../../../internal/adapter/inbound/webhook/secret.go) reads the secret.
