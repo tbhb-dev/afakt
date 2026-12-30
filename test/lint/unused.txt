@@ -718,8 +718,33 @@ internal/platform/atomicfile/atomicfile.go Writer.Replace
 internal/platform/atomicfile/atomicfile.go Writer.step
 internal/platform/atomicfile/atomicfile.go rename
 internal/platform/atomicfile/atomicfile.go wrap
-internal/platform/bytesize/bytesize.go FormatBytes
+# RFC 0018's new server and modules (starting with models) will call faults and errs: tbhb-dev/afakt#3008.
+internal/modules/faults/faults.go FailureMode.String
+internal/modules/faults/faults.go NewFailureMode
+internal/modules/faults/faults.go Of
+internal/modules/faults/faults.go Wrap
+internal/modules/faults/faults.go faultError.Error
+internal/modules/faults/faults.go faultError.Unwrap
+internal/modules/faults/http.go NewHTTPClient
+internal/modules/faults/http.go transport.RoundTrip
+internal/modules/faults/http.go watched.Close
+internal/modules/faults/http.go watched.Read
+internal/modules/faults/report.go LogReporter.Report
+internal/modules/faults/report.go history.finish
+internal/modules/faults/report.go history.meet
+internal/modules/faults/report.go history.report
+internal/modules/faults/report.go history.retry
+internal/modules/faults/retry.go Call
+internal/modules/faults/retry.go Retry
+internal/modules/faults/retry.go outOfTime
+internal/modules/faults/retry.go retry
+internal/modules/faults/telemetry.go NewTelemetry
+internal/modules/faults/telemetry.go Telemetry.start
+internal/platform/errs/errs.go CodeError.Error
+
+# RFC 0018's new programs and modules will call these shared platform packages: tbhb-dev/afakt#3008.
 internal/platform/bytesize/bytesize.go ParseBytes
+internal/platform/bytesize/bytesize.go FormatBytes
 internal/platform/cli/exit.go CancelError.Error
 internal/platform/cli/exit.go ChildExit
 internal/platform/cli/exit.go ErrorCode
@@ -854,7 +879,6 @@ internal/platform/config/worker.go defaultWorker
 internal/platform/config/worker.go parseBytes
 internal/platform/dropwriter/writer.go lines.Write
 internal/platform/dropwriter/writer.go newWriter
-internal/platform/errs/errs.go CodeError.Error
 internal/platform/history/history.go Actor.valid
 internal/platform/history/history.go Change.Check
 internal/platform/history/history.go Change.EventType
