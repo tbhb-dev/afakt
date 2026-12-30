@@ -423,22 +423,22 @@ const (
 )
 
 func signIn() string {
-	return newSignIn + `,"value":"` + base64.StdEncoding.EncodeToString([]byte(routeValue)) + `"}`
+	return newSignIn + `,"data":{"token":"` + routeValue + `"}}`
 }
 
 // fakeClaude keeps the value that it gets, and hands the home of a check to the test.
 type fakeClaude func(home string)
 
-func (fakeClaude) Clean(value secret.Bytes) (secret.Result, error) {
+func (fakeClaude) Complete(data secret.Data) (secret.Result, error) {
 	var result secret.Result
 
-	result.Value = value
+	result.Data = data
 
 	return result, nil
 }
 
 func (f fakeClaude) Check(
-	_ context.Context, home string, _ secret.Bytes,
+	_ context.Context, home string, _ secret.Data,
 ) (secret.Account, error) {
 	f(home)
 

@@ -25,8 +25,6 @@ var (
 	// ErrAuditUnavailable means that the audit entry couldn't be written, so
 	// nothing else happened.
 	ErrAuditUnavailable = errors.New("audit-unavailable")
-	// ErrEmptyValue means that the value has no bytes.
-	ErrEmptyValue = errors.New("empty-value")
 	// ErrUnknownType means that the secret's type isn't one of afakt's.
 	ErrUnknownType = errors.New("unknown-type")
 	// ErrNotAllowed means that the type doesn't allow this use.
@@ -93,16 +91,19 @@ func (s *Service) CheckNew(ctx context.Context, record secret.Secret) error {
 	return nil
 }
 
-// Create keeps a new value and then its record, whose project, name, type and
+// Create keeps new data and then its record, whose project, name, type and
 // expiry come from the caller.
 func (s *Service) Create(
-	ctx context.Context, actor string, record secret.Secret, value []byte,
+	ctx context.Context, actor string, record secret.Secret, data secret.Data,
 ) (secret.Secret, error) {
-	switch {
-	case !slices.Contains(secret.Types(), record.Type):
-		return secret.Secret{}, ErrUnknownType
-	case len(value) == 0:
-		return secret.Secret{}, ErrEmptyValue
+	err := checkData(record.Type, data)
+	if err != nil {
+		return secret.Secret{}, err
+	}
+
+	value, err := data.Encode()
+	if err != nil {
+		return secret.Secret{}, fmt.Errorf("create secret: %w", err)
 	}
 
 	done, err := s.wait(ctx)
@@ -149,9 +150,10 @@ type Grant struct {
 	ID, SecretID string
 	Version      uint64
 	value        func() []byte // A function, so that printing a grant shows no value.
+	data         secret.Data   // All fields, for a renewal.
 }
 
-// Value returns the secret's value.
+// Value returns the one field of the secret's data that a user of its type gets.
 func (g Grant) Value() []byte { return g.value() }
 
 // GrantModelRequests lets the LLM gateway use a secret for the model requests of
@@ -297,7 +299,16 @@ func (s *Service) grantHeld(
 		return Grant{}, err
 	}
 
-	value, err := s.values.Get(ctx, secret.Key(s.deployment, record.ID, record.Version))
+	item, err := s.values.Get(ctx, secret.Key(s.deployment, record.ID, record.Version))
+	if err != nil {
+		return Grant{}, fmt.Errorf("grant: %w", err)
+	}
+
+	data, err := openItem(record.Type, item)
+	if errors.Is(err, secret.ErrSecretNotFound) {
+		err = errors.Join(err, s.markMissing(ctx, record))
+	}
+
 	if err != nil {
 		return Grant{}, fmt.Errorf("grant: %w", err)
 	}
@@ -308,7 +319,15 @@ func (s *Service) grantHeld(
 		return Grant{}, fmt.Errorf("grant: %w", err)
 	}
 
-	return Grant{entry.GrantID, record.ID, record.Version, func() []byte { return value }}, nil
+	value := []byte(data.Text(record.Type.Field()))
+
+	return Grant{
+		entry.GrantID,
+		record.ID,
+		record.Version,
+		func() []byte { return value },
+		data,
+	}, nil
 }
 
 func (s *Service) insertHeld(

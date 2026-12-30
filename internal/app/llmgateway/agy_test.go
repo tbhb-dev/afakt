@@ -44,7 +44,7 @@ func agyBack(t *testing.T, value string) *backing {
 
 	gone := back.Delete(t.Context(), key)
 
-	_, err := back.Put(t.Context(), key, []byte(value))
+	_, err := back.Put(t.Context(), key, item(back.kind, value))
 	if gone != nil || err != nil {
 		t.Fatal(gone, err)
 	}
